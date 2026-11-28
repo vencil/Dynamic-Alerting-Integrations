@@ -65,6 +65,7 @@ import _lib_input  # noqa: E402  (#3445: --readiness-json is read by the lib)
 from _lib_shadow_report import READINESS_FIELDS  # noqa: E402  (#4227: the one definition)
 from _lib_kubectl import KubectlError, kubectl_run  # noqa: E402  (#3539)
 import _lib_confedit  # noqa: E402  (ADR-036 §2: only Go writes conf.d)
+from _grar_routes import MIGRATED_SHADOW_RECEIVER  # noqa: E402  (#4277: the one spelling)
 import _lib_exitcodes  # noqa: E402
 import _lib_parse_cache  # noqa: E402  (#4227: --config-dir is a declared conf.d)
 from _lib_confd import printable_name  # noqa: E402
@@ -178,11 +179,11 @@ def remove_old_rules(namespace="monitoring",
     return ok, msg
 
 
-#: #4277: the conf.d key whose `active` ends the tenant's shadow routing, and
-#: the receiver its migrated alerts go to until the routes are regenerated.
+#: #4277: the conf.d key whose `active` ends the tenant's shadow routing. The
+#: receiver its migrated alerts go to until the routes are regenerated is the
+#: route generator's (`_grar_routes`, the one spelling).
 ROUTING_MIGRATED_KEY = "_routing_migrated"
 ROUTING_MIGRATED_ACTIVE = "active"
-MIGRATED_SHADOW_RECEIVER = "migrated-alerts-shadow"
 
 
 class TenantFileError(Exception):
