@@ -845,6 +845,87 @@ def test_a_trace_without_listings_is_unlisted_unless_the_ledger_names_it(
     assert f"UNLISTED    {WORKFLOW}" in err
 
 
+def test_a_listed_directory_whose_present_files_are_hand_covered_keeps_its_entry(
+        repo: Path, tmp_path: Path, capsys) -> None:
+    """#3756, second review: `generate` judged `<dir>/*` by the files there
+    NOW and dropped it when hand-written patterns covered them all (da-guard's
+    `selfcheck/conf.d`: only `_defaults.yaml`), while `assert` judged by the
+    next file's name and asked for it — red on every run, and a re-record
+    could not fix it. One predicate now: the entry stays, `assert` is green,
+    and a file added there starts the workflow."""
+    _edit(repo, '      - "zdata/**"\n',
+          '      - "zdata/**"\n      - "zlist/za.txt"\n      - "zlist/zb.txt"\n')
+    _git(repo, "add", "-A")
+    state = tmp_path / "t"
+    _record_and_generate(repo, state)
+    assert "zlist/*" in _block(repo)
+    capsys.readouterr()
+    assert _main(repo, "assert", *_job_args(state)) == 0, capsys.readouterr().err
+    assert _main(repo, "generate", "--check") == 0
+    traced = wpf.Traced(repo, _workflow(repo), wpf.tracked_files(repo))
+    assert paths_filter_glob.on_paths_covers(traced.paths_now(), "zlist/zz-added.md")
+
+
+def test_generate_asks_the_same_predicate_of_a_committed_listing(
+        repo: Path, tmp_path: Path, capsys) -> None:
+    """A committed `listed` that `record` would not keep now — a directory
+    whose next file a hand-written pattern takes, one Python imports from —
+    gets no `<dir>/*` from `generate` either; `assert` asks for neither."""
+    state = tmp_path / "t"
+    _record_and_generate(repo, state)
+    doc = json.loads(_trace_file(repo).read_text(encoding="utf-8"))
+    doc["jobs"]["zjob"]["listed"] += ["zdata", "zlib"]
+    _trace_file(repo).write_text(wpf.dump_trace(doc), encoding="utf-8")
+    _git(repo, "add", "-A")
+    assert _main(repo, "generate") == 0
+    block = _block(repo)
+    assert "zlist/*" in block and "zdata/*" not in block and "zlib/*" not in block
+    assert _main(repo, "assert", *_job_args(state)) == 0
+
+
+def test_record_merge_and_assert_refuse_to_hide_a_measured_read_under_data(
+        repo: Path, tmp_path: Path, capsys) -> None:
+    """#3756, second review: `data=` declared over files the committed trace
+    measured, THEN `record`: the new record dropped them, `generate --check`
+    was green, and they left `paths`. Now `record` and `merge` refuse (rc 1,
+    nothing written) and `assert` names them."""
+    state = tmp_path / "t"
+    _record_and_generate(repo, state)
+    trace = _trace_file(repo).read_bytes()
+    _declare_data(repo, "zlib/zopened.txt", "zlist/**")
+    capsys.readouterr()
+    assert _main(repo, "record", *_job_args(state)) == 1
+    err = capsys.readouterr().err
+    for name in ("zlib/zopened.txt", "zlist/za.txt", "zlist/*"):
+        assert f"HIDDEN     {name}" in err, (name, err)
+    assert _trace_file(repo).read_bytes() == trace
+    out = tmp_path / "out.json"
+    assert _main(repo, "assert", *_job_args(state), "--out", str(out)) == 1
+    assert "HIDDEN     zlib/zopened.txt" in capsys.readouterr().err
+    assert _main(repo, "merge", "--workflow", WORKFLOW, "--job", "zjob", str(out)) == 1
+    assert "HIDDEN     zlib/zopened.txt" in capsys.readouterr().err
+    assert _trace_file(repo).read_bytes() == trace
+
+
+def test_listing_nearly_every_directory_is_no_answer(
+        repo: Path, tmp_path: Path, monkeypatch) -> None:
+    """The floor the read set has, applied to the listings by the same rule
+    (`nearly_whole`, one WHOLE_TREE_FLOOR): a state listing (almost) every
+    tracked directory would otherwise put a `<dir>/*` on each."""
+    state = tmp_path / "t"
+    _measure(repo, state)
+    dirs = sorted({"."} | {d for f in wpf.tracked_files(repo) for d in wpf._parents(f)})
+    every = _doctored(state, tmp_path / "every.json",
+                      lambda doc: doc["segments"][-1].__setitem__("dirs", dirs))
+    tracked = frozenset(wpf.tracked_files(repo))
+    assert wpf.read_listed(every, tracked)  # below the floor: a fixture is small
+    monkeypatch.setattr(wpf, "WHOLE_TREE_FLOOR", len(dirs))
+    with pytest.raises(CallerError, match="tracked directories as listed"):
+        wpf.read_listed(every, tracked)
+    assert wpf.read_listed(state, tracked) >= {"zlist"}
+    assert wpf.nearly_whole(9, 10) is False and wpf.nearly_whole(len(dirs), len(dirs))
+
+
 def test_merge_carries_the_listings_of_every_leg(repo: Path, tmp_path: Path) -> None:
     _record_and_generate(repo, tmp_path / "t")
     outs = []
@@ -962,10 +1043,13 @@ def test_a_data_declaration_out_of_place_is_no_answer(
     # …the workflow itself, and a file beside a `.go` the trace holds, which
     # `//go:embed` can compile in although no `.go` names it here.
     ((".github/workflows/*",), f"data= covers .github/workflows/{WORKFLOW}"),
+    # anything under `.github/` (an action, a config the job's steps read)
+    ((".github/zconfig.yml",), "data= covers .github/zconfig.yml, which is the job's code"),
     (("zapp/zpkg/*.md",), "data= covers zapp/zpkg/znotes.md, which is the job's code"),
 ])
 def test_a_data_glob_is_judged_like_a_pattern_and_kept_off_the_code(
         repo: Path, tmp_path: Path, capsys, globs: tuple[str, ...], finding: str) -> None:
+    _extra_tracked(repo, ".github/zconfig.yml")
     _record_and_generate(repo, tmp_path / "t")
     _declare_data(repo, *globs)
     capsys.readouterr()
@@ -1770,6 +1854,30 @@ def test_the_real_ledger_holds_both_kinds_and_the_ruled_members() -> None:
     assert all(len(why) > 20 for why in wpf.LISTINGS_NOT_RECORDED.values())
 
 
+def test_every_listed_directory_of_every_traced_workflow_is_covered_for_a_new_file() -> None:
+    """#3756, second review, as an invariant of the real tree: for each
+    directory a committed trace says its job listed (and `listing_kept`
+    keeps), the name a file ADDED there would have is in that workflow's own
+    `paths`. Whatever `generate` and `assert` each decide, they must agree on
+    this, or `assert` is red on every run."""
+    tracked = wpf.tracked_files(ROOT)
+    checked = 0
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
+        if not wpf.find_regions(path.read_text(encoding="utf-8").splitlines(True), path.name):
+            continue
+        traced = wpf.Traced(ROOT, path, tracked)
+        for job_id, job in traced.trace["jobs"].items():
+            lookup = wpf.python_lookup_dirs(job["import_dirs"])
+            for d in job.get("listed", ()):
+                if not wpf.listing_kept(d, traced.manual, traced.data, lookup,
+                                        wpf.direct_dirs(tracked)):
+                    continue
+                checked += 1
+                assert paths_filter_glob.on_paths_covers(
+                    traced.paths_now(), wpf.listing_probe(d)), (path.name, job_id, d)
+    assert checked >= 40, f"only {checked} listed directories checked"
+
+
 @pytest.mark.parametrize("name, data, subject, code", [
     ("guard-defaults-impact.yml",
      ("**/conf.d/**", "!components/threshold-exporter/app/**"),
@@ -1796,6 +1904,14 @@ def test_the_diff_driven_advisories_are_traced_with_their_subject_declared(
     assert set(code) <= set(traced.block), sorted(set(code) - set(traced.block))
     tracked = wpf.tracked_files(ROOT)
     for entry in traced.block:
+        if entry.endswith("/*"):
+            # A listed directory: judged on the next file's name, and its
+            # present files may be subject as well (`selfcheck/conf.d/*`
+            # beside `_defaults.yaml`, which the topic pair takes).
+            probe = wpf.listing_probe(entry[:-2])
+            assert not wpf.in_data(data, probe), entry
+            assert not paths_filter_glob.on_paths_covers(subject, probe), entry
+            continue
         for f in wpf.matching(entry, tracked):
             assert not wpf.in_data(data, f), (entry, f)
             assert not paths_filter_glob.on_paths_covers(subject, f) or f.endswith(".go"), (entry, f)

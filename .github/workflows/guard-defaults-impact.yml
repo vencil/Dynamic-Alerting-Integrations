@@ -143,6 +143,7 @@ on:
       - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/*"
       - "components/threshold-exporter/app/cmd/da-guard/*"
       - "components/threshold-exporter/app/cmd/da-guard/selfcheck/*"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d/*"
       - "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d/team/*"
       - "components/threshold-exporter/app/go.mod"
       - "components/threshold-exporter/app/go.sum"
