@@ -594,7 +594,7 @@ RECIPES: list[Recipe] = [
 
     R("cutover_tenant",
       lambda t, s: ["--readiness-json", _jsc._readiness_json(t / "fix"),
-                    "--tenant", "tenant-one",
+                    "--tenant", "tenant-one", "--config-dir", _jsc._cutover_confd(t / "fix"),
                     "--prometheus", s, "--dry-run", "--json-output"]),
 
     # ok_exits: the CURRENT in-repo packs carry a clickhouse edge/central

@@ -13,6 +13,9 @@ import pytest
 import cutover_tenant as ct
 from _kubectl_fake import install as install_kubectl  # (#3539)
 
+# #4227: step 3 writes conf.d through the real da-guard (`_lib_confedit`).
+pytestmark = pytest.mark.usefixtures("da_guard_env")
+
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -33,6 +36,39 @@ def _readiness(ready=True, clean=5, tenant="t1"):
     }
 
 
+#: The tenant's own file, and the root platform file: `tenants:` there is
+#: the platform's per-tenant default, which the tenant's file overrides.
+_TENANT_FILE = 'tenants:\n  {t}:\n    mysql_connections: "70"  # the tenant\'s own\n'
+_PLATFORM_FILE = ("defaults:\n  mysql_connections: 80\n"
+                  "tenants:\n  {t}:\n    _routing_migrated: shadow\n")
+
+
+def _confd(tmp_path, tenant="t1", files=None):
+    """A conf.d root: *files* (rel → text), by default the root platform
+    file and *tenant*'s own file."""
+    root = tmp_path / "conf.d"
+    root.mkdir()
+    if files is None:
+        files = {"_defaults.yaml": _PLATFORM_FILE.format(t=tenant),
+                 f"team/{tenant}.yaml": _TENANT_FILE.format(t=tenant)}
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    return root
+
+
+def _snapshot(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes()
+            for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def _served_state(root, rel, tenant):
+    """*tenant*'s `_routing_migrated` in *rel*, as parse-tree reads it back."""
+    import _lib_parse_cache
+    data = _lib_parse_cache.ConfdReader(root).read(rel)
+    return data["tenants"][tenant].get("_routing_migrated")
+
+
 # ---------------------------------------------------------------------------
 # TestLoadCutoverReadiness
 # ---------------------------------------------------------------------------
@@ -46,10 +82,11 @@ class TestLoadCutoverReadiness:
         assert data["ready"]
         assert data["clean_rounds"] == 5
 
-    def test_another_tenants_readiness_is_a_caller_error(self):
+    def test_another_tenants_readiness_is_a_caller_error(self, tmp_path):
         """#4227 review: the readiness names its tenant; one tenant's
         readiness cut another over. --force does not override it."""
         report = ct.apply_cutover(_readiness(tenant="t1"), "t2", "http://prom:9090",
+                                  config_dir=str(_confd(tmp_path, "t2")),
                                   dry_run=True, force=True)
         assert (report["failed_step"], report["caller_error"]) == ("load_readiness", True)
         assert "tenant 't1'" in report["message"]
@@ -92,17 +129,19 @@ class TestReadinessFileIsReadByTheLib:
         path = tmp_path / "r.json"
         path.write_bytes(content)
         monkeypatch.setattr("sys.argv", ["cutover", "--readiness-json", str(path),
-                                         "--tenant", "t", "--dry-run"])
+                                         "--tenant", "t", "--dry-run",
+                                         "--config-dir", str(_confd(tmp_path, "t"))])
         with mock.patch("cutover_tenant._run_kubectl") as kube:
             with pytest.raises(CallerError) as exc:
                 ct.main()
         assert str(exc.value) == f"--readiness-json {path}: {detail}"
         kube.assert_not_called()
 
-    def test_file_not_found(self, monkeypatch):
+    def test_file_not_found(self, monkeypatch, tmp_path):
         from _lib_exitcodes import CallerError
         monkeypatch.setattr("sys.argv", ["cutover", "--readiness-json", "/no/such/file.json",
-                                         "--tenant", "t"])
+                                         "--tenant", "t",
+                                         "--config-dir", str(_confd(tmp_path, "t"))])
         with pytest.raises(CallerError) as exc:
             ct.main()
         assert exc.value.reason == "file_not_found"
@@ -117,7 +156,8 @@ class TestDryRunDoesNotJudgeTheEnv:
         path.write_text(json.dumps(_readiness()), encoding="utf-8")
         monkeypatch.setenv("PROMETHEUS_URL", "ftp://x")
         monkeypatch.setattr("sys.argv", ["cutover", "--readiness-json", str(path),
-                                         "--tenant", "t1", *extra])
+                                         "--tenant", "t1", "--config-dir",
+                                         str(_confd(tmp_path)), *extra])
         seen = {}
 
         def fake_apply(**kwargs):
@@ -151,8 +191,11 @@ def _kubectl(monkeypatch, answer):
     taking the argv (it starts with `kubectl`) that returns `(rc, stdout,
     stderr)` or raises what starting it raised. Returns the recorded argvs."""
     calls = []
+    real = subprocess.run
 
-    def fake(cmd, **kw):
+    def fake(cmd, *args, **kw):
+        if cmd[0] != "kubectl":   # #4227: da-guard (step 3's conf.d write) runs for real
+            return real(cmd, *args, **kw)
         calls.append(cmd)
         return subprocess.CompletedProcess(cmd, *answer(cmd, **kw))
     install_kubectl(monkeypatch, fake)
@@ -241,9 +284,11 @@ class TestPartWayCutover:
         _kubectl(monkeypatch, kubectl)
         readiness = tmp_path / "ready.json"
         readiness.write_text(json.dumps(_readiness()), encoding="utf-8")
+        confd = _confd(tmp_path)
+        before = _snapshot(confd)
         monkeypatch.setattr(sys, "argv", [
             "cutover_tenant.py", "--readiness-json", str(readiness), "--tenant", "t1",
-            "--prometheus", "http://127.0.0.1:9", "--json-output"])
+            "--config-dir", str(confd), "--prometheus", "http://127.0.0.1:9", "--json-output"])
         rc = _lib_exitcodes.emit_result(ct.main())
         out, err = capsys.readouterr()
         assert rc == 2
@@ -253,6 +298,7 @@ class TestPartWayCutover:
         assert doc["steps_completed"] == ["Stop Shadow Monitor Job"]
         assert doc["failed_step"] == "Remove old Recording Rules"
         assert "Cutover completed successfully" not in err
+        assert _snapshot(confd) == before   # step 3 never ran: conf.d untouched
 
 
 # ---------------------------------------------------------------------------
@@ -275,20 +321,6 @@ class TestStepFunctions:
     def test_remove_old_rules(self, mock_kube):
         """移除舊規則的步驟。"""
         ok, msg = ct.remove_old_rules(configmap="my-cm")
-        assert ok
-
-    @mock.patch("cutover_tenant._run_kubectl",
-                return_value=(False, "not labeled"))
-    def test_remove_shadow_label_already_absent(self, _mock):
-        """移除 shadow label (已缺失的情況)。"""
-        ok, msg = ct.remove_shadow_label()
-        assert ok
-        assert "already absent" in msg
-
-    @mock.patch("cutover_tenant._run_kubectl", return_value=(True, "labeled"))
-    def test_remove_shadow_route(self, _mock):
-        """移除 shadow route 的步驟。"""
-        ok, msg = ct.remove_shadow_route()
         assert ok
 
     def test_verify_health_dry_run(self):
@@ -336,62 +368,327 @@ class TestStepFunctions:
 # ---------------------------------------------------------------------------
 
 class TestApplyCutover:
-    """apply_cutover() integration tests。"""
+    """apply_cutover() integration tests（第 3 步寫真的 tmp conf.d）。"""
 
     @mock.patch("cutover_tenant._run_kubectl", return_value=(True, "ok"))
     @mock.patch("cutover_tenant.verify_health", return_value=(True, "healthy"))
-    def test_all_steps_succeed(self, _vh, _kube):
-        """所有步驟成功。"""
-        with tempfile.TemporaryDirectory() as tmp:
-            report = ct.apply_cutover(_readiness(tenant="db-a"), "db-a", "http://prom:9090")
-            assert report["success"]
-            assert len(report["steps_completed"]) == 5
-            assert report["failed_step"] is None
+    def test_all_steps_succeed(self, _vh, kube, tmp_path):
+        """所有步驟成功；kubectl 只跑第 1、2 步（#4227：第 3、4 步不再用 kubectl）。"""
+        confd = _confd(tmp_path, "db-a")
+        report = ct.apply_cutover(_readiness(tenant="db-a"), "db-a", "http://prom:9090",
+                                  config_dir=str(confd))
+        assert report["success"]
+        assert report["steps_completed"] == [
+            "Stop Shadow Monitor Job", "Remove old Recording Rules",
+            "Set _routing_migrated: active in conf.d", ct.ROUTES_STEP,
+            "Verify tenant health"]
+        assert report["failed_step"] is None
+        assert [c.args[0][:2] for c in kube.call_args_list] == [
+            ["delete", "job"], ["delete", "configmap"]]
+        assert _served_state(confd, "team/db-a.yaml", "db-a") == "active"
 
-    def test_not_ready_without_force(self):
-        """未準備好時不強制執行。"""
-        with tempfile.TemporaryDirectory() as tmp:
-            report = ct.apply_cutover(_readiness(ready=False, clean=2, tenant="db-a"), "db-a",
-                                      "http://prom:9090")
-            assert not report["success"]
-            assert report["failed_step"] == "readiness_check"
-            assert "--force" in report["message"]
+    def test_not_ready_without_force(self, tmp_path):
+        """未準備好時不強制執行，conf.d 不動。"""
+        confd = _confd(tmp_path, "db-a")
+        before = _snapshot(confd)
+        report = ct.apply_cutover(_readiness(ready=False, clean=2, tenant="db-a"), "db-a",
+                                  "http://prom:9090", config_dir=str(confd))
+        assert not report["success"]
+        assert report["failed_step"] == "readiness_check"
+        assert "--force" in report["message"]
+        assert _snapshot(confd) == before
 
     @mock.patch("cutover_tenant._run_kubectl", return_value=(True, "ok"))
     @mock.patch("cutover_tenant.verify_health", return_value=(True, "ok"))
-    def test_force_overrides_not_ready(self, _vh, _kube):
+    def test_force_overrides_not_ready(self, _vh, _kube, tmp_path):
         """--force 覆蓋未準備好的檢查。"""
-        with tempfile.TemporaryDirectory() as tmp:
-            report = ct.apply_cutover(_readiness(ready=False, clean=2, tenant="db-a"), "db-a",
-                                      "http://prom:9090", force=True)
-            assert report["success"]
+        report = ct.apply_cutover(_readiness(ready=False, clean=2, tenant="db-a"), "db-a",
+                                  "http://prom:9090", config_dir=str(_confd(tmp_path, "db-a")),
+                                  force=True)
+        assert report["success"]
 
     @mock.patch("cutover_tenant._run_kubectl",
                 side_effect=[(True, "ok"), (False, "permission denied")])
-    def test_fails_at_second_step(self, _kube):
-        """在第二步失敗。"""
-        with tempfile.TemporaryDirectory() as tmp:
-            report = ct.apply_cutover(_readiness(tenant="db-a"), "db-a", "http://prom:9090")
-            assert not report["success"]
-            assert len(report["steps_completed"]) == 1
-            assert report["failed_step"] == "Remove old Recording Rules"
+    def test_fails_at_second_step(self, _kube, tmp_path):
+        """在第二步失敗：第 3 步沒跑，conf.d 不動。"""
+        confd = _confd(tmp_path, "db-a")
+        before = _snapshot(confd)
+        report = ct.apply_cutover(_readiness(tenant="db-a"), "db-a", "http://prom:9090",
+                                  config_dir=str(confd))
+        assert not report["success"]
+        assert len(report["steps_completed"]) == 1
+        assert report["failed_step"] == "Remove old Recording Rules"
+        assert _snapshot(confd) == before
 
-    @mock.patch("cutover_tenant._run_kubectl", return_value=(True, "ok"))
-    @mock.patch("cutover_tenant.verify_health", return_value=(True, "ok"))
-    def test_dry_run(self, _vh, _kube):
-        """Dry-run 模式。"""
-        with tempfile.TemporaryDirectory() as tmp:
-            report = ct.apply_cutover(_readiness(tenant="db-a"), "db-a", "http://prom:9090",
-                                      dry_run=True)
-            assert report["success"]
-
-    def test_readiness_without_its_fields(self):
+    def test_readiness_without_its_fields(self, tmp_path):
         """就緒檔缺欄位：caller error 類的 load_readiness 失敗（缺檔改由
         `TestReadinessFileIsReadByTheLib` 在步驟前判）。"""
-        report = ct.apply_cutover({"ready": True}, "db-a", "http://prom:9090")
+        report = ct.apply_cutover({"ready": True}, "db-a", "http://prom:9090",
+                                  config_dir=str(_confd(tmp_path, "db-a")))
         assert not report["success"]
         assert report["failed_step"] == "load_readiness"
         assert report["caller_error"]
+
+
+# ---------------------------------------------------------------------------
+# TestRoutingMigratedInConfd — step 3 (#4227)
+# ---------------------------------------------------------------------------
+
+def _cli(tmp_path, monkeypatch, confd, tenant="t1", *extra):
+    """The CLI on *confd* (kubectl a fake that answers 0; Prometheus not
+    queried: `verify_health` stubbed): (rc, stderr, kubectl argvs)."""
+    import _lib_exitcodes
+    ready = tmp_path / "ready.json"
+    ready.write_text(json.dumps(_readiness(tenant=tenant)), encoding="utf-8")
+    calls = _kubectl(monkeypatch, lambda cmd, **kw: (0, "ok\n", ""))
+    monkeypatch.setattr(ct, "verify_health", lambda *a, **kw: (True, "healthy"))
+    monkeypatch.setattr(sys, "argv", ["cutover_tenant.py", "--readiness-json", str(ready),
+                                      "--tenant", tenant, "--config-dir", str(confd), *extra])
+    try:
+        rc = _lib_exitcodes.emit_result(ct.main())
+    except SystemExit as exc:
+        rc = exc.code
+    return rc, calls
+
+
+class TestRoutingMigratedInConfd:
+    """第 3 步：`tenants.<t>._routing_migrated: active` 經 da-guard write 寫進宣告
+    該租戶的那一個租戶檔；找不到檔、檔不只一個、被拒都是 rc 2 且什麼都不做。"""
+
+    def test_written_into_the_tenants_own_file_and_read_back(self, tmp_path, monkeypatch,
+                                                             capsys):
+        confd = _confd(tmp_path)
+        platform = (confd / "_defaults.yaml").read_bytes()
+        rc, calls = _cli(tmp_path, monkeypatch, confd)
+        err = capsys.readouterr().err
+        assert rc == 0, err
+        assert _served_state(confd, "team/t1.yaml", "t1") == "active"
+        # the root platform file (its tenants.t1._routing_migrated: shadow) is
+        # not changed: the tenant's own file overrides it
+        assert (confd / "_defaults.yaml").read_bytes() == platform
+        # da-guard's edit keeps what the edit does not touch (ADR-036 §4)
+        assert "mysql_connections: \"70\"" in (confd / "team" / "t1.yaml").read_text()
+        assert "# the tenant's own" in (confd / "team" / "t1.yaml").read_text()
+        assert f"{confd}/team/t1.yaml: tenants.t1._routing_migrated: active written" in err
+        assert [c[1:3] for c in calls] == [["delete", "job"], ["delete", "configmap"]]
+
+    def test_the_generator_reads_the_tenant_as_active(self, tmp_path, monkeypatch, capsys):
+        """The merge the route generator makes (platform file first, the
+        tenant's file over it) gives `active` after the write."""
+        confd = _confd(tmp_path)
+        from _grar_parse import load_tenant_tree
+        assert "t1" not in load_tenant_tree(str(confd)).migrated_active
+        rc, _ = _cli(tmp_path, monkeypatch, confd)
+        assert rc == 0, capsys.readouterr().err
+        assert "t1" in load_tenant_tree(str(confd)).migrated_active
+
+    @pytest.mark.parametrize("value", ["active", '"active"', "'active'"])
+    def test_already_active_is_unchanged_and_a_success(self, tmp_path, monkeypatch, capsys,
+                                                       value):
+        """Whatever the spelling of the string: nothing written (da-guard
+        alone would rewrite a plain `active` as `"active"`)."""
+        confd = _confd(tmp_path, files={
+            "t1.yaml": f"tenants:\n  t1:\n    _routing_migrated: {value}\n"})
+        before = _snapshot(confd)
+        rc, _ = _cli(tmp_path, monkeypatch, confd)
+        err = capsys.readouterr().err
+        assert rc == 0, err
+        assert "already active (unchanged)" in err
+        assert _snapshot(confd) == before
+
+    @pytest.mark.parametrize("files, words", [
+        ({"other.yaml": "tenants:\n  t2: {}\n"}, "no tenant file declares tenant 't1'"),
+        # a root platform file cannot declare a tenant
+        ({"_defaults.yaml": "tenants:\n  t1:\n    _routing_migrated: shadow\n",
+          "other.yaml": "tenants:\n  t2: {}\n"}, "no tenant file declares tenant 't1'"),
+        ({"a.yaml": "tenants:\n  t1: {}\n", "b.yaml": "tenants:\n  t1: {}\n"},
+         "tenant 't1' is declared in 2 files (a.yaml, b.yaml)"),
+    ], ids=["undeclared", "only-in-the-platform-file", "declared-twice"])
+    def test_no_one_file_to_write_is_rc_2_before_any_step(self, tmp_path, monkeypatch, capsys,
+                                                         files, words):
+        confd = _confd(tmp_path, files=files)
+        before = _snapshot(confd)
+        rc, calls = _cli(tmp_path, monkeypatch, confd)
+        err = capsys.readouterr().err
+        assert rc == 2, err
+        assert "Cutover failed at step: locate_tenant_file" in err
+        assert words in err and "nothing was written" in err
+        assert calls == []                # no kubectl step ran
+        assert _snapshot(confd) == before
+
+    def test_a_write_da_guard_refuses_when_judged_is_rc_2_before_any_step(
+            self, tmp_path, monkeypatch, capsys):
+        """The file is found; da-guard refuses the write itself (tenants.t1
+        an alias, not a mapping): named as the write's judgement, not as
+        "locate the file", the file under --config-dir."""
+        confd = _confd(tmp_path, files={"t1.yaml": 'tenants:\n  t0: &a {x: "1"}\n  t1: *a\n'})
+        before = _snapshot(confd)
+        rc, calls = _cli(tmp_path, monkeypatch, confd)
+        err = capsys.readouterr().err
+        assert rc == 2, err
+        assert "Cutover failed at step: judge_confd_write" in err
+        assert f"--config-dir {confd}: t1.yaml: da-guard write:" in err
+        assert "edit_not_applicable" in err and "nothing was written" in err
+        assert calls == [] and _snapshot(confd) == before
+
+    @staticmethod
+    def _change_the_tree_in_step_1(monkeypatch, confd, path="team/t1.yaml", text=None):
+        """kubectl's first call (step 1) changes *path* under *confd*: the
+        tree is no longer the one judged when step 3 writes."""
+        def run(cmd, **kw):
+            if cmd[1:3] == ["delete", "job"]:
+                f = confd / path
+                f.write_text(text if text is not None else f.read_text() + "# edited\n",
+                             encoding="utf-8")
+            return 0, "ok\n", ""
+        return _kubectl(monkeypatch, run)
+
+    def test_the_tree_changed_after_its_judgement_is_rc_2_with_the_steps_run(
+            self, tmp_path, monkeypatch, capsys):
+        """A real change (no fake da-guard): da-guard refuses the write
+        (tree_changed, `InputChanged`, a BaseException). The step fails as a
+        caller error and the report still names the steps already run."""
+        import _lib_exitcodes
+        confd = _confd(tmp_path)
+        ready = tmp_path / "ready.json"
+        ready.write_text(json.dumps(_readiness(tenant="t1")), encoding="utf-8")
+        self._change_the_tree_in_step_1(monkeypatch, confd)
+        monkeypatch.setattr(ct, "verify_health", lambda *a, **kw: (True, "healthy"))
+        monkeypatch.setattr(sys, "argv", [
+            "cutover_tenant.py", "--readiness-json", str(ready), "--tenant", "t1",
+            "--config-dir", str(confd), "--json-output"])
+        rc = _lib_exitcodes.emit_result(ct.main())
+        out, err = capsys.readouterr()
+        assert rc == 2, err
+        assert "Cutover failed at step: Set _routing_migrated: active in conf.d" in err
+        assert "changed after it was judged" in err and "nothing was written" in err
+        doc = json.loads(out)
+        assert doc["caller_error"] is True
+        assert doc["steps_completed"] == ["Stop Shadow Monitor Job", "Remove old Recording Rules"]
+        assert "_routing_migrated" not in (confd / "team" / "t1.yaml").read_text()
+
+    def test_already_active_then_changed_is_not_reported_as_active(
+            self, tmp_path, monkeypatch, capsys):
+        """Judged `active` (no write planned), then set back to shadow while
+        steps 1–2 ran: not a success "already active" — the judgement is
+        confirmed against the tree before it is trusted."""
+        confd = _confd(tmp_path, files={
+            "t1.yaml": "tenants:\n  t1:\n    _routing_migrated: active\n"})
+        self._change_the_tree_in_step_1(
+            monkeypatch, confd, "t1.yaml", "tenants:\n  t1:\n    _routing_migrated: shadow\n")
+        import _lib_exitcodes
+        ready = tmp_path / "ready.json"
+        ready.write_text(json.dumps(_readiness(tenant="t1")), encoding="utf-8")
+        monkeypatch.setattr(ct, "verify_health", lambda *a, **kw: (True, "healthy"))
+        monkeypatch.setattr(sys, "argv", [
+            "cutover_tenant.py", "--readiness-json", str(ready), "--tenant", "t1",
+            "--config-dir", str(confd)])
+        with pytest.raises(SystemExit) as exc:
+            _lib_exitcodes.emit_result(ct.main())
+        err = capsys.readouterr().err
+        assert exc.value.code == 2, err
+        assert "already active" not in err
+        assert "changed after it was judged" in err
+
+    def test_a_tenant_set_parse_tree_cannot_close_is_rc_2(self, tmp_path, monkeypatch, capsys):
+        """A path parse-tree cannot read may declare the tenant too (the
+        exporter would refuse the duplicate): not one file, so nothing."""
+        import _lib_parse_cache
+        from _lib_parse_tree import FileUnreadable
+        confd = _confd(tmp_path)
+        before = _snapshot(confd)
+        monkeypatch.setattr(_lib_parse_cache, "declared_tenants", lambda reader: (
+            {"t1": ["team/t1.yaml"]}, [FileUnreadable("other.yaml", "read_failure", "denied")]))
+        rc, calls = _cli(tmp_path, monkeypatch, confd)
+        err = capsys.readouterr().err
+        assert rc == 2, err
+        assert "cannot tell which file declares tenant 't1'" in err
+        assert "other.yaml (read_failure)" in err
+        assert calls == [] and _snapshot(confd) == before
+
+    def test_a_refusal_of_the_real_write_is_rc_2_named(self, tmp_path, monkeypatch, capsys):
+        """The judgement before the steps passed, the write itself refused
+        (the tree changed in between, say): rc 2, the file named."""
+        import _lib_confedit
+        confd = _confd(tmp_path)
+        real = _lib_confedit.edit
+
+        def edit(root, rel, ops, *, dry_run=False, **kw):
+            if dry_run:
+                return real(root, rel, ops, dry_run=True, **kw)
+            raise _lib_confedit.EditRefused({"path": rel, "status": "refused",
+                                             "reason": "edit_not_applicable",
+                                             "message": "op 0 (set): no"})
+        monkeypatch.setattr(_lib_confedit, "edit", edit)
+        rc, calls = _cli(tmp_path, monkeypatch, confd, "t1", "--json-output")
+        out, err = capsys.readouterr()
+        assert rc == 2, err
+        assert "Cutover failed at step: Set _routing_migrated: active in conf.d" in err
+        assert "team/t1.yaml: da-guard write:" in err and "edit_not_applicable" in err
+        doc = json.loads(out)
+        assert doc["caller_error"] is True
+        assert doc["steps_completed"] == ["Stop Shadow Monitor Job", "Remove old Recording Rules"]
+
+    def test_dry_run_writes_nothing_and_names_the_file(self, tmp_path, monkeypatch, capsys):
+        confd = _confd(tmp_path)
+        before = _snapshot(confd)
+        rc, calls = _cli(tmp_path, monkeypatch, confd, "t1", "--dry-run")
+        err = capsys.readouterr().err
+        assert rc == 0, err
+        assert _snapshot(confd) == before
+        assert (f"[dry-run] would write {confd}/team/t1.yaml: "
+                "tenants.t1._routing_migrated: active") in err
+        assert calls == []
+
+    def test_the_step_alone_in_a_dry_run_writes_nothing(self, tmp_path, capsys):
+        """`mark_routing_migrated` without the judgement before the steps
+        (a library caller): a dry run is judged now, nothing written."""
+        confd = _confd(tmp_path)
+        before = _snapshot(confd)
+        ok, msg = ct.mark_routing_migrated(str(confd), "team/t1.yaml", "t1", dry_run=True)
+        assert (ok, msg) == (True, "(dry-run)")
+        assert "would write" in capsys.readouterr().err
+        assert _snapshot(confd) == before
+
+    def test_step_4_prints_the_generate_routes_commands(self, tmp_path, monkeypatch, capsys):
+        confd = _confd(tmp_path)
+        rc, _ = _cli(tmp_path, monkeypatch, confd, "t1", "--namespace", "mon2")
+        err = capsys.readouterr().err
+        assert rc == 0, err
+        assert (f"da-tools generate-routes --config-dir {confd} --apply --namespace mon2"
+                in err)
+        assert "--output-configmap" in err and "migrated-alerts-shadow" in err
+        # the end of the run says the routes are not switched yet
+        assert "still go to migrated-alerts-shadow until the routes are re-generated" in err
+
+    def test_step_4_quotes_a_path_for_the_shell(self, tmp_path, monkeypatch, capsys):
+        import shlex
+        base = tmp_path / "with space $HOME"
+        base.mkdir()
+        confd = _confd(base)
+        rc, _ = _cli(tmp_path, monkeypatch, confd)
+        err = capsys.readouterr().err
+        assert rc == 0, err
+        line = next(l for l in err.splitlines() if "--apply --namespace" in l)
+        assert shlex.split(line.strip())[:4] == ["da-tools", "generate-routes",
+                                                 "--config-dir", str(confd)]
+
+    def test_config_dir_is_required(self, tmp_path, monkeypatch, capsys):
+        ready = tmp_path / "ready.json"
+        ready.write_text(json.dumps(_readiness()), encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", ["cutover_tenant.py", "--readiness-json", str(ready),
+                                          "--tenant", "t1", "--dry-run"])
+        with pytest.raises(SystemExit) as exc:
+            ct.main()
+        assert exc.value.code == 2
+        assert "--config-dir" in capsys.readouterr().err
+
+    def test_an_empty_config_dir_is_refused_naming_the_flag(self, tmp_path, monkeypatch):
+        from _lib_exitcodes import CallerError
+        confd = _confd(tmp_path, files={})
+        with pytest.raises(CallerError) as exc:
+            _cli(tmp_path, monkeypatch, confd, "t1", "--dry-run")
+        assert "--config-dir" in str(exc.value)
 
 
 # ---------------------------------------------------------------------------
@@ -411,9 +708,11 @@ class TestCLI:
         args = parser.parse_args([
             "--readiness-json", "r.json",
             "--tenant", "db-a",
+            "--config-dir", "conf.d",
         ])
         assert args.readiness_json == "r.json"
         assert args.tenant == "db-a"
+        assert args.config_dir == "conf.d"
         assert args.prometheus is None
         assert ct.prometheus_url(args.prometheus) == "http://localhost:9090"
         assert not args.dry_run
@@ -426,6 +725,7 @@ class TestCLI:
         args = parser.parse_args([
             "--readiness-json", "r.json",
             "--tenant", "db-a",
+            "--config-dir", "conf.d",
         ])
         assert ct.prometheus_url(args.prometheus) == "http://test:1234"
 
@@ -436,6 +736,7 @@ class TestCLI:
         args = parser.parse_args([
             "--readiness-json", "r.json",
             "--tenant", "db-a",
+            "--config-dir", "conf.d",
             "--prometheus", "http://cli:9099",
         ])
         assert args.prometheus == "http://cli:9099"
@@ -446,6 +747,7 @@ class TestCLI:
         args = parser.parse_args([
             "--readiness-json", "r.json",
             "--tenant", "db-b",
+            "--config-dir", "conf.d",
             "--prometheus", "http://prom:9090",
             "--namespace", "custom-ns",
             "--dry-run",

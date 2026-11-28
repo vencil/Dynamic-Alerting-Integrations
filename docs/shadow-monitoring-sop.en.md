@@ -11,7 +11,7 @@ lang: en
 >
 > **Audience**: SRE / Platform Engineer / DevOps
 > **Prerequisites**: Completed `da-tools migrate` conversion with the legacy rules and the migrated rules running simultaneously in Prometheus
-> **Note**: the current `da-tools migrate` migrates rules verbatim (alerts carry `da_migrated: "true"`) and its migration mapping is `.migration/mapping/<tenant>.yaml`; `da-tools validate` reads that mapping and compares the sets of alerts each side fires ([#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)). The numeric comparison (`--old` / `--new`, `prefix-mapping.yaml`, `--tolerance`) is removed. The `migration_status: shadow` in the cutover steps of §7 belongs to the earlier migrate. ⚠️ The v2.9.0 image still has the old, numeric validate; this SOP's validate commands do not apply on that image. <!-- image-caveat: v2.9.0 -->
+> **Note**: the current `da-tools migrate` migrates rules verbatim (alerts carry `da_migrated: "true"`) and its migration mapping is `.migration/mapping/<tenant>.yaml`; `da-tools validate` reads that mapping and compares the sets of alerts each side fires ([#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)). The numeric comparison (`--old` / `--new`, `prefix-mapping.yaml`, `--tolerance`) is removed. The cutover of §7 is the conf.d's `_routing_migrated: active` plus re-generated routes (the earlier migrate's `migration_status: shadow` label is no longer used). ⚠️ The v2.9.0 image still has the old, numeric validate; this SOP's validate commands do not apply on that image. <!-- image-caveat: v2.9.0 -->
 > **Tools**: `da-tools validate` (`--watch` continuous mode / single-run mode), `da-tools diagnose` (health checks)
 
 ---
@@ -282,52 +282,67 @@ da-tools shadow-verify all \
 v1.10.0 provides `da-tools cutover`, which automatically completes all steps in a single command:
 
 ```bash
-# Step 1: Dry run — preview cutover steps without making changes
-docker run --rm --network=host \
+# Run from the directory above conf.d: step 3 writes the conf.d (the container writes it as your uid, mounted read-write)
+# Step 1: Dry run — preview the cutover steps and the conf.d file it would write, changing nothing
+docker run --rm --network=host --user $(id -u):$(id -g) \
   -v $(pwd)/validation_output:/data:ro \
+  -v $(pwd)/conf.d:/work/conf.d -w /work \
   -e PROMETHEUS_URL=http://localhost:9090 \
   ghcr.io/vencil/da-tools:v2.9.0 \
   cutover --readiness-json /data/cutover-readiness.json \
-    --tenant db-a --dry-run
+    --tenant db-a --config-dir conf.d --dry-run
 
-# Expected output (lists the kubectl commands it would run, changes nothing;
-# the v2.9.0 image prints this on stdout, later versions on stderr):
+# Expected output (stderr; lists the kubectl commands it would run and the file step 3 would write, changes nothing):
 # ▸ Stop Shadow Monitor Job...
 #   [dry-run] kubectl delete job shadow-monitor -n monitoring --ignore-not-found=true
 #   ✓ (dry-run)
 # ▸ Remove old Recording Rules...
 #   [dry-run] kubectl delete configmap prometheus-rules-old -n monitoring --ignore-not-found=true
 #   ✓ (dry-run)
-# ▸ Remove shadow label from rules...
-#   [dry-run] kubectl label configmap prometheus-rules -n monitoring migration_status-
+# ▸ Set _routing_migrated: active in conf.d...
+#   [dry-run] would write conf.d/db-a.yaml: tenants.db-a._routing_migrated: active
 #   ✓ (dry-run)
-# ▸ Remove Alertmanager shadow route...
-#   [dry-run] kubectl label configmap alertmanager-config -n monitoring migration_status-
-#   ✓ (dry-run)
+# ▸ Print the Alertmanager route re-generation commands...
+#   Re-generate the Alertmanager routes from the same conf.d root; until then the tenant's migrated alerts still go to migrated-alerts-shadow:
+#     da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
+#     # GitOps: da-tools generate-routes --config-dir conf.d --output-configmap --namespace monitoring --base-config <your-alertmanager.yml> -o <file>, then commit and apply it
+#   ✓ routes NOT yet re-generated: run one of the commands above
 # ▸ Verify tenant health...
 #   [dry-run] query http://localhost:9090 for tenant=db-a health
 #   ✓ (dry-run)
 #
-# ✅ Cutover completed successfully.
+# ✅ Cutover steps completed.
+# ⚠️  The tenant's migrated alerts still go to migrated-alerts-shadow until the routes are re-generated: run the generate-routes command of step 4.
 # Next: run 'da-tools batch-diagnose' for full health report.
 
-# Step 2: Execute cutover
-docker run --rm --network=host \
+# Step 2: Execute cutover (step 3 writes `_routing_migrated: active` into conf.d/db-a.yaml)
+docker run --rm --network=host --user $(id -u):$(id -g) \
   -v $(pwd)/validation_output:/data:ro \
+  -v $(pwd)/conf.d:/work/conf.d -w /work \
   -e PROMETHEUS_URL=http://localhost:9090 \
   ghcr.io/vencil/da-tools:v2.9.0 \
-  cutover --readiness-json /data/cutover-readiness.json --tenant db-a
+  cutover --readiness-json /data/cutover-readiness.json --tenant db-a --config-dir conf.d
 
-# Step 3: Batch cutover multiple tenants (execute sequentially; each tenant with its own readiness, validate run with -o validation_output/<tenant> per tenant)
+# Step 3: re-generate the routes with the command step 4 printed (or GitOps' --output-configmap):
+#   until then, db-a's migrated alerts still go to migrated-alerts-shadow, which notifies no one
+docker run --rm -it --network=host \
+  -v $(pwd)/conf.d:/work/conf.d:ro -w /work \
+  ghcr.io/vencil/da-tools:v2.9.0 \
+  generate-routes --config-dir conf.d --apply --namespace monitoring
+
+# Step 4: Batch cutover multiple tenants (one at a time; re-generate the routes once all are done)
 for tenant in db-a db-b db-c; do
-  docker run --rm --network=host \
-    -v $(pwd)/validation_output:/data:ro \
+  docker run --rm --network=host --user $(id -u):$(id -g) \
+    -v "$(pwd)/validation_output/$tenant":/data:ro \
+    -v $(pwd)/conf.d:/work/conf.d -w /work \
     -e PROMETHEUS_URL=http://localhost:9090 \
     ghcr.io/vencil/da-tools:v2.9.0 \
-    cutover --readiness-json "/data/$tenant/cutover-readiness.json" --tenant "$tenant"
+    cutover --readiness-json /data/cutover-readiness.json --tenant "$tenant" --config-dir conf.d
 done
 ```
-<!-- image-caveat: v2.9.0 — the "v2.9.0 image prints this on stdout" comment in the block above -->
+<!-- image-caveat: v2.9.0 — the v2.9.0 image's cutover has no --config-dir; its steps 3 and 4 are still kubectl label … migration_status- -->
+
+`--config-dir` takes the conf.d root. Step 3 writes into the one tenant file that declares the tenant (the generator merges a root platform file's `tenants:` first and the tenant's own file over it); the root platform file is not changed. No such file, two or more files declaring the tenant, or a write da-guard refuses: exit code 2 before any `kubectl` step, named, nothing written. A readiness is one tenant's, so a batch cutover takes one `cutover-readiness.json` per tenant.
 
 **When to Use `--force`:**
 
@@ -351,10 +366,12 @@ kubectl delete job shadow-monitor -n monitoring
 # 2. Remove old Recording Rules
 #    (specific operation depends on environment: delete ConfigMap or Helm remove)
 
-# 3. Remove migration_status: shadow label from new rules
-#    Update Alert Rule definition to remove shadow label
+# 3. Set _routing_migrated: active in the tenant's conf.d file (the one tenant file declaring db-a,
+#    e.g. add `_routing_migrated: active` under tenants.db-a in conf.d/db-a.yaml)
 
-# 4. Remove shadow interception route from Alertmanager
+# 4. Re-generate the Alertmanager routes: only then do db-a's migrated alerts leave migrated-alerts-shadow
+docker run --rm -it --network=host -v $(pwd)/conf.d:/work/conf.d:ro -w /work \
+  ghcr.io/vencil/da-tools:v2.9.0 generate-routes --config-dir conf.d --apply
 
 # 5. Verify alerts fire normally after cutover
 docker run --rm --network=host ghcr.io/vencil/da-tools:v2.9.0 \
@@ -372,7 +389,10 @@ docker run --rm --network=host ghcr.io/vencil/da-tools:v2.9.0 diagnose db-a
 # 1. Restore old Recording Rules (if original YAML preserved)
 kubectl apply -f old-recording-rules.yaml
 
-# 2. Re-apply shadow label (return new rules to shadow state)
+# 2. Send the migrated alerts back to the shadow route: set the tenant file's `_routing_migrated`
+#    back to `shadow` (or delete the line: absent is shadow), then re-generate the routes
+docker run --rm -it --network=host -v $(pwd)/conf.d:/work/conf.d:ro -w /work \
+  ghcr.io/vencil/da-tools:v2.9.0 generate-routes --config-dir conf.d --apply
 
 # 3. Restart Shadow Monitor
 docker run --rm --network=host \

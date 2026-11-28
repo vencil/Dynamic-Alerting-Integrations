@@ -100,6 +100,8 @@ EDITS_THE_SERVED_TREE = {
     "ops/migrate_builtin_defaults.py": "edits the conf.d it is given in place (--apply); its "
                                       "proof edits a scratch copy of that tree",
     "ops/patch_config.py": "patches a tenant's keys in the conf.d it is given",
+    "ops/cutover_tenant.py": "sets the cut-over tenant's _routing_migrated: active in "
+                             "the conf.d it is given (step 3): the routes read it served",
     "ops/_registry_lib.py": "writes back the conf.d files the threshold registry generates "
                             "in the repo (`write_planned`)",
     "lint/check_threshold_registry.py": "`--regen` rewrites the repo's generated conf.d "

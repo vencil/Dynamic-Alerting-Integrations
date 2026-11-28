@@ -76,8 +76,11 @@ def inputs(tmp_path):
 def _entries(inputs: Path, work: Path) -> dict[str, list[str]]:
     """entry → its argv (after the interpreter). Each reaches kubectl on its
     first cluster step with these inputs."""
+    # #4227: cutover writes `_routing_migrated: active` into the tenant's
+    # conf.d file (step 3, after both kubectl steps).
     cutover = [str(OPS / "cutover_tenant.py"), "--readiness-json", str(inputs / "ready.json"),
-               "--tenant", TENANT, "--prometheus", "http://127.0.0.1:9"]
+               "--tenant", TENANT, "--config-dir", str(inputs / "confd"),
+               "--prometheus", "http://127.0.0.1:9"]
     grafana = [str(OPS / "grafana_import.py"), "--dashboard", str(inputs / "dash.json")]
     bench = str(REPO / "scripts" / "ops" / "bench_synth_tenants.py")
     return {
@@ -245,8 +248,10 @@ _PART_WAY = [
      ["create configmap", "apply -f", "label configmap"], ['"status": "pass",\n  "actions"']),
     ("cutover-tenant", 1, {"data": {}}, ["delete job"],
      ["Cutover completed successfully"]),
-    ("cutover-tenant --json-output", 3, {"data": {}},
-     ["delete job", "delete configmap", "label configmap"],
+    # #4227: cutover's kubectl calls are its first two steps (steps 3 and 4
+    # write conf.d and print the generate-routes command): the row strikes
+    # the last one.
+    ("cutover-tenant --json-output", 1, {"data": {}}, ["delete job"],
      ["Cutover completed successfully", '"success": true']),
     ("bench-synth-tenants inject", 1, {"data": {}}, ["get configmap"], ["Injected"]),
     ("bench-synth-tenants cleanup", 1, {"data": {}}, ["patch configmap"], ["Removed"]),
