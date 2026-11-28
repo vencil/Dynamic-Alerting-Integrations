@@ -7,29 +7,42 @@
 
   1. 停止 Shadow Monitor Job
   2. 移除舊 Recording Rules
-  3. 移除新規則的 migration_status: shadow label
-  4. 移除 Alertmanager 的 shadow 攔截 route
+  3. 在 conf.d 的租戶檔寫入 `tenants.<tenant>._routing_migrated: active`
+  4. 印出重新產生路由的指令（`da-tools generate-routes --config-dir …`；本工具不執行它，
+     路由要等 operator 跑完才切換）
   5. 驗證 alert 正常觸發 + 租戶健康檢查
+
+第 3 步（#4227、#4277）：migrated 告警的切換是 conf.d 的 `_routing_migrated:
+active` 加上重新產生的路由——不再是 ConfigMap 上的 `migration_status` label。
+寫入走 `da-guard write`（`_lib_confedit`，ADR-036 §2：只有 Go 寫 conf.d），
+寫進宣告該租戶的那一個租戶檔（產生器先合併根目錄平台檔的 `tenants:`、再以租戶
+自己的檔覆蓋，所以寫租戶檔一定生效）。沒有任何租戶檔宣告它、有兩個以上的檔宣告
+它、或有 parse-tree 讀不了而可能宣告它的路徑時是呼叫端錯誤（rc 2，點名），在
+任何步驟之前就結束、什麼都不寫；寫入被 da-guard 拒絕也一樣（先以 --dry-run 判過
+一次，才動叢集）。租戶檔裡已經是 `active` 時不寫（不論引號寫法），照樣成功。
+第 4 步不碰叢集：重新產生路由之前，該租戶的 migrated 告警仍送往
+`migrated-alerts-shadow`。
 
 用法:
   # 正常切換（需 cutover-readiness.json 顯示 ready: true）
   python3 cutover_tenant.py \\
     --readiness-json validation_output/cutover-readiness.json \\
-    --tenant db-a \\
+    --tenant db-a --config-dir conf.d \\
     --prometheus http://localhost:9090
 
-  # 預覽模式（印出步驟，不執行）
+  # 預覽模式（印出步驟與會改的檔，不執行、不寫檔）
   python3 cutover_tenant.py \\
     --readiness-json validation_output/cutover-readiness.json \\
-    --tenant db-a --dry-run
+    --tenant db-a --config-dir conf.d --dry-run
 
   # 強制切換（忽略 readiness 狀態）
   python3 cutover_tenant.py \\
     --readiness-json validation_output/cutover-readiness.json \\
-    --tenant db-a --force
+    --tenant db-a --config-dir conf.d --force
 
 需求:
   - kubectl 已配置且可存取目標叢集
+  - da-guard（`$DA_GUARD_BINARY`，否則 `$PATH`）：讀寫 --config-dir
   - cutover-readiness.json 由 validate_migration.py --auto-detect-convergence 產出
   - Prometheus Query API 可存取（用於 health check）
 """
@@ -38,6 +51,7 @@ import sys
 import os
 import argparse
 import datetime
+import shlex
 
 # Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
 # Migrated in #489 Phase B (was missing encoding setup → would crash on
@@ -50,7 +64,14 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, partial_answer)
 from _lib_python import add_prometheus_arg, prometheus_url  # noqa: E402
 import _lib_input  # noqa: E402  (#3445: --readiness-json is read by the lib)
+from _lib_shadow_report import READINESS_FIELDS  # noqa: E402  (#4227: the one definition)
 from _lib_kubectl import KubectlError, kubectl_run  # noqa: E402  (#3539)
+import _lib_confedit  # noqa: E402  (ADR-036 §2: only Go writes conf.d)
+from _grar_routes import MIGRATED_SHADOW_RECEIVER  # noqa: E402  (#4277: the one spelling)
+import _lib_exitcodes  # noqa: E402
+import _lib_parse_cache  # noqa: E402  (#4227: --config-dir is a declared conf.d)
+from _lib_confd import printable_name  # noqa: E402
+from _lib_parse_tree import ParseTreeError  # noqa: E402
 from _lib_prometheus import (  # noqa: E402
     QueryError, collapse_replicas, prometheus_instant, vector_count,
 )
@@ -67,8 +88,10 @@ def threshold_rows_query(tenant: str) -> str:
 # Readiness JSON
 # ---------------------------------------------------------------------------
 
-REQUIRED_READINESS_FIELDS = {"ready", "timestamp", "convergence_percentage",
-                             "converged_count", "total_pairs"}
+#: #4227: the fields `validate --auto-detect-convergence` writes, one
+#: definition (`_lib_shadow_report.READINESS_FIELDS`). A readiness of the
+#: numeric comparison (convergence_percentage …) lacks them: rc 2, named.
+REQUIRED_READINESS_FIELDS = frozenset(READINESS_FIELDS)
 
 # #452/#737: machine-readable marker prefix for caller-error-class step
 # failures (transport to Prometheus, env precondition) so the orchestrator
@@ -83,16 +106,23 @@ CALLER_ERROR_PREFIX = "[caller-error] "
 READINESS_DOCUMENT = _lib_input.Document("json", dict)
 
 
-def load_cutover_readiness(data):
-    """Validate a parsed cutover-readiness.json (`READINESS_DOCUMENT`).
+def load_cutover_readiness(data, tenant=None):
+    """Validate a parsed cutover-readiness.json (`READINESS_DOCUMENT`): every
+    field there, ``ready`` a boolean, and — given *tenant* — the readiness
+    of that tenant (#4227: one tenant's readiness cut another over).
 
-    Returns *data*, which holds at least: ready, timestamp,
-    convergence_percentage, converged_count, total_pairs.
+    Returns *data*, which holds at least every field of
+    ``_lib_shadow_report.READINESS_FIELDS``.
     Raises ValueError on schema violation.
     """
     missing = REQUIRED_READINESS_FIELDS - set(data.keys())
     if missing:
         raise ValueError(f"Missing required fields: {sorted(missing)}")
+    if not isinstance(data["ready"], bool):
+        raise ValueError(f"'ready' is not a boolean (got {data['ready']!r})")
+    if tenant is not None and data["tenant"] != tenant:
+        raise ValueError(f"the readiness is tenant {data['tenant']!r}'s, not {tenant!r}'s: "
+                         "run validate --auto-detect-convergence for this tenant")
     return data
 
 
@@ -151,46 +181,158 @@ def remove_old_rules(namespace="monitoring",
     return ok, msg
 
 
-def remove_shadow_label(namespace="monitoring",
-                        configmap="prometheus-rules",
-                        dry_run=False):
-    """Step 3: Remove migration_status: shadow label from alert rules.
-
-    Patches the ConfigMap to remove all occurrences of the shadow label
-    from alert rule definitions.  The actual label removal is done by
-    re-applying the rules without the label — this step removes the
-    ConfigMap so the updated (label-free) version can be re-applied.
-    """
-    # In practice, the operator re-applies rules from conf.d/ without
-    # the shadow label.  This step deletes the shadow-annotated copy.
-    ok, msg = _run_kubectl(
-        ["label", "configmap", configmap, "-n", namespace,
-         "migration_status-"],
-        dry_run=dry_run,
-    )
-    # Label removal on a CM that doesn't have the label is not an error
-    if not ok and "not labeled" in msg:
-        return True, "label already absent"
-    return ok, msg
+#: #4277: the conf.d key whose `active` ends the tenant's shadow routing. The
+#: receiver its migrated alerts go to until the routes are regenerated is the
+#: route generator's (`_grar_routes`, the one spelling).
+ROUTING_MIGRATED_KEY = "_routing_migrated"
+ROUTING_MIGRATED_ACTIVE = "active"
 
 
-def remove_shadow_route(namespace="monitoring",
-                        configmap="alertmanager-config",
-                        dry_run=False):
-    """Step 4: Remove Alertmanager shadow intercept route.
+#: Step 4's name: it prints the commands, it does not run them.
+ROUTES_STEP = "Print the Alertmanager route re-generation commands"
 
-    This removes the migration_status label from the Alertmanager
-    ConfigMap metadata.  The actual route removal is handled by
-    re-running generate_alertmanager_routes.py without shadow config.
-    """
-    ok, msg = _run_kubectl(
-        ["label", "configmap", configmap, "-n", namespace,
-         "migration_status-"],
-        dry_run=dry_run,
-    )
-    if not ok and "not labeled" in msg:
-        return True, "label already absent"
-    return ok, msg
+
+class TenantFileError(Exception):
+    """The tenant file step 3 writes cannot be chosen: a caller error (rc 2),
+    before any step runs."""
+
+
+class WriteJudgementError(TenantFileError):
+    """The file is chosen, but da-guard refuses the write step 3 makes when
+    judged (`--dry-run`): a caller error (rc 2), before any step runs."""
+
+
+def _routing_migrated_ops(tenant):
+    return [_lib_confedit.set_op(["tenants", tenant, ROUTING_MIGRATED_KEY],
+                                 _lib_confedit.str_value(ROUTING_MIGRATED_ACTIVE))]
+
+
+def tenant_file(config_dir, tenant):
+    """The one tenant file of *config_dir* (root-relative, '/') that declares
+    *tenant* (`_lib_parse_cache.declared_tenants`: tenant files only — a root
+    platform file's `tenants:` cannot create a tenant, and the tenant's own
+    file overrides it). Raises TenantFileError when no file declares it, two
+    or more do, or a path parse-tree cannot read may (the tenant set is
+    unknown); ParseTreeError for no usable da-guard."""
+    declared, unknown = _lib_parse_cache.declared_tenants(
+        _lib_parse_cache.reader_for(config_dir))
+    shown = printable_name(tenant)
+    if unknown:
+        raise TenantFileError(
+            f"--config-dir {printable_name(str(config_dir))}: cannot tell which file declares "
+            f"tenant '{shown}': da-guard parse-tree cannot read {len(unknown)} path(s) that are "
+            "or may hide a tenant file: " + "; ".join(
+                f"{printable_name(u.file)} ({printable_name(u.kind)})" for u in unknown)
+            + "; nothing was written")
+    files = declared.get(tenant, [])
+    if not files:
+        raise TenantFileError(
+            f"--config-dir {printable_name(str(config_dir))}: no tenant file declares tenant "
+            f"'{shown}' — {ROUTING_MIGRATED_KEY} is written "
+            "into the tenant's own file (a root platform file's tenants: cannot declare one); "
+            "nothing was written")
+    if len(files) > 1:
+        raise TenantFileError(
+            f"--config-dir {printable_name(str(config_dir))}: tenant '{shown}' is declared in "
+            f"{len(files)} files ({', '.join(printable_name(f) for f in files)}) — "
+            "threshold-exporter rejects such a tree; keep the tenant in one file; "
+            "nothing was written")
+    return files[0]
+
+
+def _edit_failure(exc):
+    """The message of a `da-guard write` that did not write *exc*'s file."""
+    if isinstance(exc, _lib_confedit.PartialWrite):
+        return (f"the write stopped part-way: {exc.cause}; may have been written, not rolled "
+                f"back: {', '.join(printable_name(p) for p in (*exc.written, *exc.maybe_written)) or '(none)'}")
+    if isinstance(exc, ParseTreeError):
+        return (f"cannot write the conf.d file through `da-guard write` (ADR-036 §2): {exc}; "
+                "nothing was written")
+    return f"{exc} — nothing was written"
+
+
+_EDIT_ERRORS = (_lib_confedit.EditError, _lib_confedit.PartialWrite, ParseTreeError,
+                _lib_exitcodes.CallerError)
+
+
+def plan_routing_migrated(config_dir, tenant):
+    """Before any step: the tenant file step 3 writes, and da-guard's
+    judgement of that write (`--dry-run`, nothing written): `(rel, result)`.
+    Raises TenantFileError (rc 2)."""
+    rel = tenant_file(config_dir, tenant)
+    # Already `active` in the tenant's own file (the value that wins): no
+    # write at all. da-guard would answer `unchanged` only for the very text
+    # it writes (`"active"`), and rewrite a plain `active` to it.
+    block = (_lib_parse_cache.reader_for(config_dir).read(rel).get("tenants") or {}).get(tenant)
+    if isinstance(block, dict) and block.get(ROUTING_MIGRATED_KEY) == ROUTING_MIGRATED_ACTIVE:
+        return rel, {"path": rel, "status": _lib_confedit.UNCHANGED}
+    try:
+        result = _lib_confedit.edit(config_dir, rel, _routing_migrated_ops(tenant), dry_run=True)
+    except _EDIT_ERRORS as exc:
+        raise WriteJudgementError(
+            f"--config-dir {printable_name(str(config_dir))}: {printable_name(rel)}: "
+            f"da-guard write: {_edit_failure(exc)}") from exc
+    return rel, result
+
+
+def mark_routing_migrated(config_dir, rel, tenant, dry_run=False, planned=None):
+    """Step 3: `tenants.<tenant>._routing_migrated: active` in the tenant file
+    *rel* of *config_dir*, through `da-guard write` (ADR-036 §2). A dry run
+    writes nothing: it names the file (*planned*: `plan_routing_migrated`'s
+    judgement, else judged now). Already `active` (*planned* `unchanged`):
+    nothing written, a success — once the tree is confirmed the one judged
+    (a `--dry-run` that carries its identity: steps 1–2 ran in between, and
+    the file may have been changed since).
+
+    The tree changed after its judgement (da-guard `tree_changed`,
+    `InputChanged`): nothing written, a caller-error failure of this step,
+    so the steps already run are reported (`InputChanged` is caught only
+    to owe that report, as its docstring allows)."""
+    shown = printable_name(os.path.join(str(config_dir), rel))
+    where = f"{shown}: tenants.{printable_name(tenant)}.{ROUTING_MIGRATED_KEY}"
+    try:
+        if planned is not None and dry_run:
+            result = planned
+        elif planned is not None and planned["status"] == _lib_confedit.UNCHANGED:
+            # The judgement still holds only for the tree it was made on.
+            _lib_confedit.edit(config_dir, rel, _routing_migrated_ops(tenant), dry_run=True)
+            result = planned
+        elif dry_run:
+            result = _lib_confedit.edit(config_dir, rel, _routing_migrated_ops(tenant),
+                                        dry_run=True)
+        else:
+            result = _lib_confedit.edit(config_dir, rel, _routing_migrated_ops(tenant))
+    except _lib_exitcodes.InputChanged as exc:
+        return False, (f"{CALLER_ERROR_PREFIX}{shown}: da-guard write: {exc}; "
+                       "nothing was written")
+    except _EDIT_ERRORS as exc:
+        return False, f"{CALLER_ERROR_PREFIX}{shown}: da-guard write: {_edit_failure(exc)}"
+    for warning in result.get("warnings") or []:
+        print(f"  ⚠ {printable_name(rel)}: {printable_name(str(warning))}", file=sys.stderr)
+    if result["status"] == _lib_confedit.UNCHANGED:
+        return True, f"{where} is already {ROUTING_MIGRATED_ACTIVE} (unchanged)"
+    if dry_run:
+        print(f"  [dry-run] would write {where}: {ROUTING_MIGRATED_ACTIVE}", file=sys.stderr)
+        return True, "(dry-run)"
+    return True, f"{where}: {ROUTING_MIGRATED_ACTIVE} written"
+
+
+def regenerate_routes_hint(config_dir, namespace="monitoring"):
+    """Step 4: the routes are regenerated by the operator, not here — the
+    two commands (cluster or GitOps), on stderr, each argument shell-quoted
+    (a path with a space or a `$` pastes as one word). Always a success:
+    nothing in the cluster changed."""
+    shown = shlex.quote(printable_name(str(config_dir)))
+    ns = shlex.quote(printable_name(str(namespace)))
+    print(f"  Re-generate the Alertmanager routes from the same conf.d root; until then "
+          f"the tenant's migrated alerts still go to {MIGRATED_SHADOW_RECEIVER}:",
+          file=sys.stderr)
+    print(f"    da-tools generate-routes --config-dir {shown} --apply --namespace {ns}",
+          file=sys.stderr)
+    print(f"    # GitOps: da-tools generate-routes --config-dir {shown} --output-configmap "
+          f"--namespace {ns} --base-config <your-alertmanager.yml> -o <file>, "
+          "then commit and apply it", file=sys.stderr)
+    return True, "routes NOT yet re-generated: run one of the commands above"
 
 
 def verify_health(tenant, prometheus_url, dry_run=False):
@@ -223,10 +365,13 @@ def verify_health(tenant, prometheus_url, dry_run=False):
 # Orchestrator
 # ---------------------------------------------------------------------------
 
-def apply_cutover(readiness_doc, tenant, prometheus_url,
+def apply_cutover(readiness_doc, tenant, prometheus_url, *, config_dir,
                   namespace="monitoring", dry_run=False, force=False):
     """Execute all cutover steps in sequence. *readiness_doc* is the parsed
-    --readiness-json (``_lib_input.document``: read and judged before this).
+    --readiness-json (``_lib_input.document``: read and judged before this);
+    *config_dir* the conf.d root (--config-dir, judged before this). The
+    tenant file step 3 writes, and that write, are judged before any step
+    (`plan_routing_migrated`): a caller error stops the run there.
 
     Returns dict: {success, steps_completed, failed_step, message, timestamp}
     """
@@ -245,7 +390,7 @@ def apply_cutover(readiness_doc, tenant, prometheus_url,
 
     # ── Check readiness ───────────────────────────────────────────────
     try:
-        readiness = load_cutover_readiness(readiness_doc)
+        readiness = load_cutover_readiness(readiness_doc, tenant)
     except ValueError as exc:
         # #452/#737: a readiness JSON without its fields = input precondition
         # failure = caller-error (exit 2), not a cutover finding (exit 1).
@@ -256,9 +401,9 @@ def apply_cutover(readiness_doc, tenant, prometheus_url,
 
     if not readiness.get("ready") and not force:
         report["failed_step"] = "readiness_check"
-        pct = readiness.get("convergence_percentage", "?")
         report["message"] = (
-            f"Not ready for cutover (convergence={pct}%). "
+            f"Not ready for cutover ({readiness.get('clean_rounds', '?')}/"
+            f"{readiness.get('stability_window', '?')} consecutive clean rounds). "
             "Use --force to override."
         )
         return report
@@ -267,16 +412,31 @@ def apply_cutover(readiness_doc, tenant, prometheus_url,
         print("⚠️  WARNING: Readiness check shows NOT READY — "
               "proceeding due to --force", file=sys.stderr)
 
+    # ── The conf.d write of step 3, judged before any step (#4227) ────
+    try:
+        rel, planned = plan_routing_migrated(config_dir, tenant)
+    except WriteJudgementError as exc:
+        report["failed_step"] = "judge_confd_write"
+        report["message"] = str(exc)
+        report["caller_error"] = True
+        return report
+    except TenantFileError as exc:
+        report["failed_step"] = "locate_tenant_file"
+        report["message"] = str(exc)
+        report["caller_error"] = True
+        return report
+
     # ── Execute steps ─────────────────────────────────────────────────
     steps = [
         ("Stop Shadow Monitor Job",
          lambda: stop_shadow_job(namespace=namespace, dry_run=dry_run)),
         ("Remove old Recording Rules",
          lambda: remove_old_rules(namespace=namespace, dry_run=dry_run)),
-        ("Remove shadow label from rules",
-         lambda: remove_shadow_label(namespace=namespace, dry_run=dry_run)),
-        ("Remove Alertmanager shadow route",
-         lambda: remove_shadow_route(namespace=namespace, dry_run=dry_run)),
+        ("Set _routing_migrated: active in conf.d",
+         lambda: mark_routing_migrated(config_dir, rel, tenant, dry_run=dry_run,
+                                       planned=planned)),
+        (ROUTES_STEP,
+         lambda: regenerate_routes_hint(config_dir, namespace=namespace)),
         ("Verify tenant health",
          lambda: verify_health(tenant, prometheus_url, dry_run=dry_run)),
     ]
@@ -299,7 +459,8 @@ def apply_cutover(readiness_doc, tenant, prometheus_url,
             return report
 
     report["success"] = True
-    report["message"] = "All cutover steps completed successfully"
+    report["message"] = ("All cutover steps completed successfully; the Alertmanager routes "
+                         "are not switched until they are re-generated (step 4)")
     return report
 
 
@@ -319,7 +480,18 @@ def build_parser():
     )
     parser.add_argument(
         "--tenant", required=True,
-        help="Tenant name for post-cutover health verification",
+        help="Tenant name: the one cut over (conf.d and the health verification)",
+    )
+    # #4227: the conf.d root step 3 writes `_routing_migrated: active` into,
+    # judged once before any step (`declared_trees`): the path, a root
+    # da-guard cannot list and a tree with no config file are refused
+    # naming the flag (rc 2).
+    _lib_input.add_input(
+        parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
+        empty=_lib_input.EMPTY_REFUSED, required=True,
+        help="conf.d root (read and written through da-guard): the tenant's file gets "
+             "_routing_migrated: active. The root generate-routes reads, not a directory "
+             "below it (its tenant files and platform files are judged together)",
     )
     add_prometheus_arg(
         parser,
@@ -327,11 +499,13 @@ def build_parser():
     )
     parser.add_argument(
         "--namespace", default="monitoring",
-        help="Kubernetes namespace (default: monitoring)",
+        help="Kubernetes namespace (default: monitoring); also named in the "
+             "generate-routes command step 4 prints",
     )
     parser.add_argument(
         "--dry-run", action="store_true",
-        help="Print kubectl commands without executing",
+        help="Print the kubectl commands and the conf.d file step 3 would write, "
+             "without executing or writing",
     )
     parser.add_argument(
         "--force", action="store_true",
@@ -344,26 +518,39 @@ def build_parser():
     return parser
 
 
+@_lib_parse_cache.exit_on_parse_tree_error  # ADR-036 §2: no usable da-guard → rc 2
 def main():
     """CLI entrypoint."""
     try_utf8_stdout()
     parser = build_parser()
     args = parser.parse_args()
+    with _lib_parse_cache.session():  # one parse-tree document for the run
+        return _run(args)
 
+
+def _run(args):
+    # #3415 / #3445: missing, unreadable, not JSON, not an object — rc 2,
+    # named, before any step runs.
+    readiness_doc = _lib_input.document(args, "readiness_json", lang="en")
+    # #4227: judged once, before any step (rc 2 naming --config-dir).
+    [config_dir] = (str(r) for r in _lib_parse_cache.declared_trees(args, "config_dir",
+                                                                    lang="en"))
     report = apply_cutover(
-        # #3415 / #3445: missing, unreadable, not JSON, not an object — rc 2,
-        # named, before any step runs.
-        readiness_doc=_lib_input.document(args, "readiness_json", lang="en"),
+        readiness_doc=readiness_doc,
         tenant=args.tenant,
         # #3528: a dry run sends nothing — the URL it would use, env not judged
         prometheus_url=prometheus_url(args.prometheus, judge=not args.dry_run),
+        config_dir=config_dir,
         namespace=args.namespace,
         dry_run=args.dry_run,
         force=args.force,
     )
 
     if report["success"]:
-        print("\n✅ Cutover completed successfully.", file=sys.stderr)
+        print("\n✅ Cutover steps completed.", file=sys.stderr)
+        print(f"⚠️  The tenant's migrated alerts still go to {MIGRATED_SHADOW_RECEIVER} until "
+              "the routes are re-generated: run the generate-routes command of step 4.",
+              file=sys.stderr)
         print("Next: run 'da-tools batch-diagnose' for full health report.",
               file=sys.stderr)
     else:
@@ -375,7 +562,7 @@ def main():
               file=sys.stderr)
 
     # #452/#737: caller-error (bad/missing readiness JSON, unreachable
-    # Prometheus, missing kubectl) → exit 2; genuine cutover-step failure
+    # Prometheus, missing kubectl, a conf.d write that cannot be made) → exit 2; genuine cutover-step failure
     # (rollback-worthy finding) → exit 1.
     if args.json_output:
         # #3216: run() encodes it, after the stderr summary above.
@@ -395,5 +582,4 @@ def main():
 
 
 if __name__ == "__main__":
-    import _lib_exitcodes  # noqa: E402
     _lib_exitcodes.run(main)
