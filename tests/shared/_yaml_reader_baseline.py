@@ -180,7 +180,7 @@ ALLOWED = {
     ('scripts/tools/ops/analyze_rule_pack_gaps.py', '_main'):
         (2, "a metric-dictionary.yaml given with --metric-dictionary, the repo's own metric catalogue read only by Python tools; "
             "and --tenant-config, read through _lib_input.document as text (#3797): no YAML is parsed in Python, da-guard parse-tree reads it"),
-    ('scripts/tools/ops/cutover_tenant.py', 'main'):
+    ('scripts/tools/ops/cutover_tenant.py', '_run'):
         (1, "cutover-readiness.json (--readiness-json), read through _lib_input.document as JSON (#3445): the scan reads names, no YAML is parsed"),
     ('scripts/tools/ops/federation_keygen.py', 'main'):
         (1, "the JWKS to rotate into (--existing-jwks), read through _lib_input.document as JSON (#3445): the scan reads names, no YAML is parsed"),
