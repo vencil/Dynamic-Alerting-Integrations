@@ -728,7 +728,7 @@ jobs:
         # below carries --retry so a transient upstream blip doesn't flake the required
         # job; steady state is a cache hit (no download at all).
         run: |
-          pip install pytest -c requirements/ci-constraints.txt
+          pip install pytest pytest-xdist -c requirements/ci-constraints.txt
           # VM engine version comes from the single pins SSOT
           # (tests/rulepacks/vm_engine_version) shared with the equivalence
           # anchor (test_vm_backend_parity.py)
@@ -773,12 +773,14 @@ jobs:
         # --durations: the slowest fixtures are printed at the end of the log, so one
         # creeping toward the per-fixture limit (_VMALERT_TIMEOUT_S) is seen before it
         # fails the required check (#4118).
-        # Serial on purpose: with `-n auto --dist worksteal` (#4351) the step got
-        # SLOWER on the 4-core runner (110 fixtures 287 s serial -> 306 s; the
-        # heaviest fixture 72 s -> 153 s): vmalert-tool already uses every core,
-        # so parallel fixtures only contend for them (#4224). A local 4-core box
-        # sped up 689 s -> 301 s, which is why only a runner measurement counts.
-        run: python -m pytest tests/rulepacks/test_vm_alert_parity.py -v --durations=15 --durations-min=5.0
+        # -n auto --dist worksteal: each fixture is its own vmalert-tool process,
+        # sharing nothing but a per-worker translated copy (xlate_dir). This
+        # only pays because the test runs each vmalert-tool with GOMAXPROCS=1
+        # (_VMALERT_GOMAXPROCS in the module): with the default runtime a
+        # single run already wastes CPU on extra threads, and #4351, parallel
+        # without it, was no faster on the runner (287 s serial vs 306 s). On a
+        # 4-core machine: 689 s serial, 191 s with both (#4224).
+        run: python -m pytest tests/rulepacks/test_vm_alert_parity.py -v -n auto --dist worksteal --durations=15 --durations-min=5.0
 
       # pint (ADR-025 supporting check): static analysis of the rule-pack SOURCE.
       # The high-ROI check is alerts/template — it mechanically catches the
