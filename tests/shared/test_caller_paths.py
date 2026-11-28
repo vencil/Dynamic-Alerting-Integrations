@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import errno
 import importlib
+import json
 import os
 import pathlib
 import shutil
@@ -187,8 +188,12 @@ OPS_SITES = [
      "file_not_accessible"),
     ("validate --mapping", "validate_migration.py", ["--mapping", "{F}"], "--mapping", None),
     ("cutover --readiness-json", "cutover_tenant.py",
-     ["--readiness-json", "{F}", "--tenant", "t", "--dry-run", "--json"], "--readiness-json",
-     None),
+     ["--readiness-json", "{F}", "--tenant", "t", "--config-dir", "{CONF}", "--dry-run",
+      "--json"], "--readiness-json", None),
+    # #4227: the conf.d step 3 writes `_routing_migrated: active` into.
+    ("cutover --config-dir", "cutover_tenant.py",
+     ["--readiness-json", "{BOX}/cutover-readiness.json", "--tenant", "t", "--config-dir", "{D}",
+      "--dry-run", "--json"], "--config-dir", None),
     ("scaffold --from-onboard", "scaffold_tenant.py", ["--from-onboard", "{F}"],
      "--from-onboard", None),
     ("rule-pack-split --rule-packs-dir", "generate_rule_pack_split.py",
@@ -344,6 +349,13 @@ DX_SITES = [
 ]
 
 
+#: A cutover-readiness.json of tenant `t`, ready (`_lib_shadow_report.READINESS_FIELDS`).
+_READINESS = json.dumps({
+    "ready": True, "timestamp": "2026-03-07T12:00:00Z", "tenant": "t", "round_count": 10,
+    "stability_window": 5, "clean_rounds": 5, "last_round": {},
+    "recommendation": "Safe to cutover"}) + "\n"
+
+
 @pytest.fixture(scope="module")
 def box():
     """One sandbox for the table: a locked parent holding a directory and a
@@ -362,6 +374,8 @@ def box():
                           / "examples", "mapped")):
             shutil.copytree(src, root / dst)
         (root / "silences.json").write_text("[]\n", encoding="utf-8")
+        # cutover's readiness (#4227: the --config-dir row reads it first).
+        (root / "cutover-readiness.json").write_text(_READINESS, encoding="utf-8")
         (root / "rp").mkdir()
         shutil.copy2(REPO / "rule-packs" / "rule-pack-mariadb.yaml", root / "rp")
         # inject-waveform: its fixtures, and the VM harness it loads before
@@ -370,7 +384,8 @@ def box():
         (root / "tests" / "rulepacks").mkdir(parents=True)
         shutil.copy2(REPO / "tests" / "rulepacks" / "vm_harness.py",
                      root / "tests" / "rulepacks" / "vm_harness.py")
-        for top in ("locked", "confd-flat", "mapped", "silences.json", "wf", "tests", "rp"):
+        for top in ("locked", "confd-flat", "mapped", "silences.json", "cutover-readiness.json",
+                    "wf", "tests", "rp"):
             for p in [root / top, *(root / top).rglob("*")]:
                 p.chmod(0o755 if p.is_dir() else 0o644)
         # 000, not 0700: the owner is root, but a non-root CI runs the table
@@ -778,7 +793,9 @@ INPUT_SITES_3415 = [
     ("alert-correlate --input", "alert_correlate.py", ["--input", "{P}"], "--input", "file", "en"),
     ("validate --mapping", "validate_migration.py", ["--mapping", "{P}"], "--mapping", "file", "zh"),
     ("cutover --readiness-json", "cutover_tenant.py",
-     ["--readiness-json", "{P}", "--tenant", "t", "--dry-run"], "--readiness-json", "file", "en"),
+     ["--readiness-json", "{P}", "--tenant", "t", "--config-dir",
+      str(REPO / "tests" / "golden" / "fixtures" / "flat" / "conf.d"), "--dry-run"],
+     "--readiness-json", "file", "en"),
     ("scaffold --from-onboard", "scaffold_tenant.py", ["--from-onboard", "{P}"],
      "--from-onboard", "file", "en"),
     ("rule-pack-split --rule-packs-dir", "generate_rule_pack_split.py",
@@ -1238,6 +1255,7 @@ def _declared_run(box, script, argv, case_dir_name, holder):
     scratch.mkdir()
     scratch.chmod(0o777)
     shutil.copy2(root / "silences.json", scratch / "silences.json")
+    shutil.copy2(root / "cutover-readiness.json", scratch / "cutover-readiness.json")
     local = {**subst, "{BOX}": str(scratch), "{D}": holder}
     args = [_expand(a, local) for a in argv]
     proc = run(["env", "DA_LANG=en", f"PATH={stub.parent}{os.pathsep}{os.environ['PATH']}",
@@ -1268,7 +1286,8 @@ def _not_read_as_empty(rid, out):
 
 
 def _written(scratch):
-    return sorted(p.name for p in scratch.rglob("*") if p.name != "silences.json")
+    return sorted(p.name for p in scratch.rglob("*")
+                  if p.name not in ("silences.json", "cutover-readiness.json"))
 
 
 def _named(flag, path):
@@ -1459,6 +1478,9 @@ JUDGED_DECLARATIONS = {
     "backtest --config-dir": ("refused", None, "refused"),
     "opa-evaluate --config-dir": ("refused", None, "refused"),
     "offboard --config-dir": ("allowed", "refused", "refused"),
+    # #4227: new — the conf.d cutover writes `_routing_migrated: active`
+    # into; an empty tree declares no tenant to cut over, refused naming the flag.
+    "cutover --config-dir": ("refused", None, "refused"),
     # #3901, measured on main as uid 65534: lint without --ci reads targets
     # holding no YAML as advisory (rc 0, #3462); the other two were rc 2.
     "lint paths": ("allowed", None, "refused"),
