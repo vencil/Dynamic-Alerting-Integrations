@@ -380,7 +380,7 @@ class TestApplyCutover:
         assert report["success"]
         assert report["steps_completed"] == [
             "Stop Shadow Monitor Job", "Remove old Recording Rules",
-            "Set _routing_migrated: active in conf.d", "Re-generate Alertmanager routes",
+            "Set _routing_migrated: active in conf.d", ct.ROUTES_STEP,
             "Verify tenant health"]
         assert report["failed_step"] is None
         assert [c.args[0][:2] for c in kube.call_args_list] == [
@@ -476,13 +476,11 @@ class TestRoutingMigratedInConfd:
         """The merge the route generator makes (platform file first, the
         tenant's file over it) gives `active` after the write."""
         confd = _confd(tmp_path)
+        from _grar_parse import load_tenant_tree
+        assert "t1" not in load_tenant_tree(str(confd)).migrated_active
         rc, _ = _cli(tmp_path, monkeypatch, confd)
         assert rc == 0, capsys.readouterr().err
-        import _lib_parse_cache
-        reader = _lib_parse_cache.ConfdReader(confd)
-        merged = {**reader.read("_defaults.yaml")["tenants"]["t1"],
-                  **reader.read("team/t1.yaml")["tenants"]["t1"]}
-        assert merged["_routing_migrated"] == "active"
+        assert "t1" in load_tenant_tree(str(confd)).migrated_active
 
     @pytest.mark.parametrize("value", ["active", '"active"', "'active'"])
     def test_already_active_is_unchanged_and_a_success(self, tmp_path, monkeypatch, capsys,
@@ -505,9 +503,7 @@ class TestRoutingMigratedInConfd:
           "other.yaml": "tenants:\n  t2: {}\n"}, "no tenant file declares tenant 't1'"),
         ({"a.yaml": "tenants:\n  t1: {}\n", "b.yaml": "tenants:\n  t1: {}\n"},
          "tenant 't1' is declared in 2 files (a.yaml, b.yaml)"),
-        # da-guard refuses the edit: tenants.t1 is an alias, not a mapping
-        ({"t1.yaml": 'tenants:\n  t0: &a {x: "1"}\n  t1: *a\n'}, "edit_not_applicable"),
-    ], ids=["undeclared", "only-in-the-platform-file", "declared-twice", "refused"])
+    ], ids=["undeclared", "only-in-the-platform-file", "declared-twice"])
     def test_no_one_file_to_write_is_rc_2_before_any_step(self, tmp_path, monkeypatch, capsys,
                                                          files, words):
         confd = _confd(tmp_path, files=files)
@@ -519,6 +515,80 @@ class TestRoutingMigratedInConfd:
         assert words in err and "nothing was written" in err
         assert calls == []                # no kubectl step ran
         assert _snapshot(confd) == before
+
+    def test_a_write_da_guard_refuses_when_judged_is_rc_2_before_any_step(
+            self, tmp_path, monkeypatch, capsys):
+        """The file is found; da-guard refuses the write itself (tenants.t1
+        an alias, not a mapping): named as the write's judgement, not as
+        "locate the file", the file under --config-dir."""
+        confd = _confd(tmp_path, files={"t1.yaml": 'tenants:\n  t0: &a {x: "1"}\n  t1: *a\n'})
+        before = _snapshot(confd)
+        rc, calls = _cli(tmp_path, monkeypatch, confd)
+        err = capsys.readouterr().err
+        assert rc == 2, err
+        assert "Cutover failed at step: judge_confd_write" in err
+        assert f"--config-dir {confd}: t1.yaml: da-guard write:" in err
+        assert "edit_not_applicable" in err and "nothing was written" in err
+        assert calls == [] and _snapshot(confd) == before
+
+    @staticmethod
+    def _change_the_tree_in_step_1(monkeypatch, confd, path="team/t1.yaml", text=None):
+        """kubectl's first call (step 1) changes *path* under *confd*: the
+        tree is no longer the one judged when step 3 writes."""
+        def run(cmd, **kw):
+            if cmd[1:3] == ["delete", "job"]:
+                f = confd / path
+                f.write_text(text if text is not None else f.read_text() + "# edited\n",
+                             encoding="utf-8")
+            return 0, "ok\n", ""
+        return _kubectl(monkeypatch, run)
+
+    def test_the_tree_changed_after_its_judgement_is_rc_2_with_the_steps_run(
+            self, tmp_path, monkeypatch, capsys):
+        """A real change (no fake da-guard): da-guard refuses the write
+        (tree_changed, `InputChanged`, a BaseException). The step fails as a
+        caller error and the report still names the steps already run."""
+        import _lib_exitcodes
+        confd = _confd(tmp_path)
+        ready = tmp_path / "ready.json"
+        ready.write_text(json.dumps(_readiness(tenant="t1")), encoding="utf-8")
+        self._change_the_tree_in_step_1(monkeypatch, confd)
+        monkeypatch.setattr(ct, "verify_health", lambda *a, **kw: (True, "healthy"))
+        monkeypatch.setattr(sys, "argv", [
+            "cutover_tenant.py", "--readiness-json", str(ready), "--tenant", "t1",
+            "--config-dir", str(confd), "--json-output"])
+        rc = _lib_exitcodes.emit_result(ct.main())
+        out, err = capsys.readouterr()
+        assert rc == 2, err
+        assert "Cutover failed at step: Set _routing_migrated: active in conf.d" in err
+        assert "changed after it was judged" in err and "nothing was written" in err
+        doc = json.loads(out)
+        assert doc["caller_error"] is True
+        assert doc["steps_completed"] == ["Stop Shadow Monitor Job", "Remove old Recording Rules"]
+        assert "_routing_migrated" not in (confd / "team" / "t1.yaml").read_text()
+
+    def test_already_active_then_changed_is_not_reported_as_active(
+            self, tmp_path, monkeypatch, capsys):
+        """Judged `active` (no write planned), then set back to shadow while
+        steps 1–2 ran: not a success "already active" — the judgement is
+        confirmed against the tree before it is trusted."""
+        confd = _confd(tmp_path, files={
+            "t1.yaml": "tenants:\n  t1:\n    _routing_migrated: active\n"})
+        self._change_the_tree_in_step_1(
+            monkeypatch, confd, "t1.yaml", "tenants:\n  t1:\n    _routing_migrated: shadow\n")
+        import _lib_exitcodes
+        ready = tmp_path / "ready.json"
+        ready.write_text(json.dumps(_readiness(tenant="t1")), encoding="utf-8")
+        monkeypatch.setattr(ct, "verify_health", lambda *a, **kw: (True, "healthy"))
+        monkeypatch.setattr(sys, "argv", [
+            "cutover_tenant.py", "--readiness-json", str(ready), "--tenant", "t1",
+            "--config-dir", str(confd)])
+        with pytest.raises(SystemExit) as exc:
+            _lib_exitcodes.emit_result(ct.main())
+        err = capsys.readouterr().err
+        assert exc.value.code == 2, err
+        assert "already active" not in err
+        assert "changed after it was judged" in err
 
     def test_a_tenant_set_parse_tree_cannot_close_is_rc_2(self, tmp_path, monkeypatch, capsys):
         """A path parse-tree cannot read may declare the tenant too (the
@@ -588,6 +658,20 @@ class TestRoutingMigratedInConfd:
         assert (f"da-tools generate-routes --config-dir {confd} --apply --namespace mon2"
                 in err)
         assert "--output-configmap" in err and "migrated-alerts-shadow" in err
+        # the end of the run says the routes are not switched yet
+        assert "still go to migrated-alerts-shadow until the routes are re-generated" in err
+
+    def test_step_4_quotes_a_path_for_the_shell(self, tmp_path, monkeypatch, capsys):
+        import shlex
+        base = tmp_path / "with space $HOME"
+        base.mkdir()
+        confd = _confd(base)
+        rc, _ = _cli(tmp_path, monkeypatch, confd)
+        err = capsys.readouterr().err
+        assert rc == 0, err
+        line = next(l for l in err.splitlines() if "--apply --namespace" in l)
+        assert shlex.split(line.strip())[:4] == ["da-tools", "generate-routes",
+                                                 "--config-dir", str(confd)]
 
     def test_config_dir_is_required(self, tmp_path, monkeypatch, capsys):
         ready = tmp_path / "ready.json"

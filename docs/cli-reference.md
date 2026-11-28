@@ -574,7 +574,7 @@ da-tools cutover --readiness-json <FILE> --tenant <name> --config-dir <DIR> [opt
 |------|------|
 | `--readiness-json <FILE>` | `validate_migration --auto-detect-convergence` 產出的 `cutover-readiness.json` |
 | `--tenant <NAME>` | 要切換的 Tenant ID（寫 conf.d 與切換後的健康檢查） |
-| `--config-dir <DIR>` | conf.d 根目錄（經 da-guard 讀寫）：第 3 步把 `_routing_migrated: active` 寫進這個租戶自己的檔。不存在、不是目錄、da-guard 列不出、或裡面沒有任何設定檔時，任何步驟之前以結束碼 2 點名這個旗標 |
+| `--config-dir <DIR>` | conf.d 根目錄（經 da-guard 讀寫）：第 3 步把 `_routing_migrated: active` 寫進這個租戶自己的檔。要給 `generate-routes` 讀的那個根目錄，不是它底下的子目錄。不存在、不是目錄、da-guard 列不出、或裡面沒有任何設定檔時，任何步驟之前以結束碼 2 點名這個旗標 |
 
 **選項**
 
@@ -591,11 +591,11 @@ da-tools cutover --readiness-json <FILE> --tenant <name> --config-dir <DIR> [opt
 0. 讀 readiness JSON：缺欄位、租戶不是 `--tenant`、或讀不到即中止；`ready` 為 false 時中止（除非 `--force`）。接著找第 3 步要寫的檔，並以 `da-guard write --dry-run` 先判一次那筆寫入：找不到、不只一個、或被拒都在任何步驟之前以結束碼 2 中止（見下方）
 1. `kubectl delete job shadow-monitor`
 2. `kubectl delete configmap prometheus-rules-old`
-3. 在宣告該租戶的租戶檔寫入 `tenants.<tenant>._routing_migrated: active`（經 `da-guard write`，[ADR-036](adr/036-single-parser-effective-config.md) §2：只有 Go 寫 conf.d；檔裡其他內容與註解不動）。已經是 `active` 時不寫，照樣成功
-4. 不碰叢集：在 stderr 印出要重跑的 `da-tools generate-routes --config-dir <DIR> --apply --namespace <NS>`（GitOps 改用 `--output-configmap … -o <file>` 再提交）。重新產生路由之前，該租戶的 migrated 告警仍送往 `migrated-alerts-shadow`；這一步永遠成功
+3. 在宣告該租戶的租戶檔寫入 `tenants.<tenant>._routing_migrated: active`（經 `da-guard write`，[ADR-036](adr/036-single-parser-effective-config.md) §2：只有 Go 寫 conf.d；檔裡其他內容與註解不動）。已經是 `active` 時不寫，照樣成功——但先確認樹還是判定時那一棵（第 1、2 步跑的期間檔可能被改）。樹在判定之後被改了：什麼都不寫，本步以結束碼 2 失敗，已跑完的步驟照樣列在報告（`--json-output` 的 `steps_completed`）
+4. 不碰叢集：在 stderr 印出要重跑的 `da-tools generate-routes --config-dir <DIR> --apply --namespace <NS>`（GitOps 改用 `--output-configmap … -o <file>` 再提交）。重新產生路由之前，該租戶的 migrated 告警仍送往 `migrated-alerts-shadow`；這一步永遠成功。指令裡的路徑與 namespace 經 shell 引號處理，可直接貼上。全部成功時結尾仍提醒路由還沒切換
 5. 查詢 `count(user_threshold{tenant="<tenant>"})`，確認租戶的閾值指標存在
 
-**寫哪個檔**：產生器先合併根目錄平台檔（`_` 開頭）的 `tenants:`、再以租戶自己的檔逐鍵覆蓋，所以寫租戶自己的檔一定生效；平台檔不被修改。下列情況是結束碼 2、點名原因、什麼都不寫也不跑任何 `kubectl`：沒有任何租戶檔宣告這個租戶（只在平台檔的 `tenants:` 出現也算——平台檔不能宣告租戶）；兩個以上的檔宣告它（exporter 拒收這種樹）；有 parse-tree 讀不了、可能宣告它的路徑；`da-guard write` 拒絕這筆寫入（例如 `tenants.<tenant>` 不是 mapping）。
+**寫哪個檔**：產生器先合併根目錄平台檔（`_` 開頭）的 `tenants:`、再以租戶自己的檔逐鍵覆蓋，所以寫租戶自己的檔一定生效；平台檔不被修改。下列情況是結束碼 2、點名原因、什麼都不寫也不跑任何 `kubectl`：沒有任何租戶檔宣告這個租戶（只在平台檔的 `tenants:` 出現也算——平台檔不能宣告租戶）；兩個以上的檔宣告它（exporter 拒收這種樹）；有 parse-tree 讀不了、可能宣告它的路徑；`da-guard write` 拒絕這筆寫入（例如 `tenants.<tenant>` 不是 mapping）。前三種的失敗步驟是 `locate_tenant_file`，最後一種是 `judge_confd_write`，訊息以 `--config-dir <DIR>: <檔>` 起頭。
 
 工具沒有回退選項；任一步失敗時會指向 `shadow-monitoring-sop.md` §7.2 的手動回退步驟。
 
