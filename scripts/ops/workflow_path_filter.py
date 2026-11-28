@@ -35,15 +35,18 @@ times (owner ruling on #3756). Three pieces:
             `listed`: a `go:embed` directory, a `glob` over `rule-packs/`,
             Go's own package scan), so a file ADDED there starts the
             workflow — a list of the files present at recording time does
-            not. Which directories get one is decided by ONE predicate,
-            `listing_kept`, asked by `record`, `generate` and `assert` alike
-            and on the name a file added there would have (`listing_probe`),
-            never on the files there now: not a directory Python's import
-            system lists (`python_lookup_dirs`), not one with no tracked
-            file directly in it, not one whose next file `data=` or a
-            hand-written pattern already takes. A `<dir>/*` is kept even when
-            hand-written patterns cover every file present (da-guard's
-            `selfcheck/conf.d`: only `_defaults.yaml`). A file directly in a
+            not. Which directories get one is decided by `listing_kept`:
+            not a directory with no tracked file directly in it, not one
+            whose next file (`listing_probe`) `data=` declares subject, and —
+            at `record` only, by that measurement's own import directories —
+            not a directory Python's import system lists
+            (`python_lookup_dirs`); a merged trace holds the union of the
+            legs' kept listings, never re-judged by the union of their
+            imports. No hand-written pattern drops a `<dir>/*`: matching the
+            files there now (da-guard's `selfcheck/conf.d`: only
+            `_defaults.yaml`) or one name says nothing of the next file, so
+            a hand-written `<dir>/**` leaves the entry redundant, never
+            wrong. A file directly in a
             listed directory is not listed again. A state that lists nine
             tenths of the tracked directories is no answer, by the same
             floor as the read set (`nearly_whole`);
@@ -90,7 +93,10 @@ refuse (exit 1, nothing written) to replace a committed record that holds a
 file or listed directory now under `data=` — the new record would leave it
 out, and `generate --check` would then be green with it gone from `paths`
 (HIDDEN; `assert` names them too). To make one of them subject, delete it
-from the trace by hand, where the diff shows it. `data=` on any
+from the trace by hand, where the diff shows it. ⚠️ Only against a COMMITTED trace: on a
+workflow's first recording there is none, `record` leaves every read under
+`data=` out, and only the name layer above stands — `data=Makefile` declared
+before the first `record` is not caught. `data=` on any
 other line — another region's BEGIN, an END line — is exit 2. That the
 hand-written entries are exactly the subject, and that `data=` is exactly the
 trees the job validates, is pinned beside each workflow's own tests
@@ -767,21 +773,27 @@ def python_lookup_dirs(import_dirs: list[str] | set[str]) -> set[str]:
     return out
 
 
-def listing_kept(directory: str, manual: list[str], data: tuple[str, ...],
-                 lookup: set[str], direct: set[str]) -> bool:
-    """Does a directory the job listed get its `<dir>/*`? The ONE predicate,
-    asked by `record` (and so `assert --out` and `assert`'s own check) and by
-    `generate`: judged on the name a file ADDED there would have
-    (`listing_probe`), never on the files there now — a directory whose
-    present files a hand-written pattern happens to cover (da-guard's
-    `selfcheck/conf.d`: only `_defaults.yaml`) still gains the next file
-    uncovered. Not for Python's import directories (`lookup`), a directory
-    with no tracked file directly in it (`direct`: `<dir>/*` would match
-    nothing), or one whose next file `data=` or a hand-written pattern
-    already takes."""
-    probe = listing_probe(directory)
+def listing_kept(directory: str, data: tuple[str, ...], direct: set[str],
+                 lookup: set[str] | frozenset[str] = frozenset()) -> bool:
+    """Does a directory the job listed get its `<dir>/*`? Asked by `record`
+    (and so `assert --out` and `assert`'s own check), with `lookup`, and by
+    `generate`, without. Not for a directory with no tracked file directly
+    in it (`direct`: `<dir>/*` would match nothing), or one whose next file
+    (`listing_probe`) `data=` declares subject.
+
+    `lookup` — Python's import directories of THE measurement being recorded
+    — is a fact of one run, so only `record` applies it: a trace's `listed`
+    is each leg's kept listings, and judging their union again by the union
+    of the legs' import directories dropped a directory one leg globbed
+    because another imported from it (#4385 review).
+
+    ⛔ No hand-written pattern makes `<dir>/*` redundant: a pattern matching
+    the files there now (`selfcheck/conf.d`: only `_defaults.yaml`) or one
+    name (`zlist/zz*` takes a probe `zz-…`, not `new.txt`) says nothing about
+    the next file. A hand-written `<dir>/**` makes the entry redundant, never
+    wrong."""
     return (directory not in lookup and directory in direct
-            and not in_data(data, probe) and not on_paths_covers(manual, probe))
+            and not in_data(data, listing_probe(directory)))
 
 
 def direct_dirs(tracked) -> set[str]:
@@ -804,10 +816,11 @@ def job_record(read: set[str], manual: list[str], data: tuple[str, ...] = (),
     directory, a `glob` over `rule-packs/`). Each becomes `<dir>/*` in
     `paths`, so a file ADDED there starts the workflow — a list of the files
     present when it was recorded does not. Left out: a directory with no
-    tracked file directly in it (`<dir>/*` would match nothing), one under
-    `data=` or a hand-written pattern (a file added there is covered
-    already), and `python_lookup_dirs` (Python's import system lists them;
-    the literal-import closure answers what it loads).
+    tracked file directly in it (`<dir>/*` would match nothing), one whose
+    next file `data=` declares subject, and `python_lookup_dirs` of THIS
+    measurement (Python's import system lists them; the literal-import
+    closure answers what it loads) — `listing_kept`. Not one a hand-written
+    pattern covers: no pattern but `<dir>/**` covers every next file.
 
     A file under the workflow's `data=` globs is left out, whatever its kind:
     which of them a run reads follows the PR (the conf.d files a defaults
@@ -830,7 +843,7 @@ def job_record(read: set[str], manual: list[str], data: tuple[str, ...] = (),
         "files": sorted(python | {f for f in read if not on_paths_covers(manual, f)}),
         "import_dirs": import_dirs,
         "listed": sorted(d for d in listed
-                         if listing_kept(d, manual, data, lookup, direct)),
+                         if listing_kept(d, data, direct, lookup)),
     }
 
 
@@ -975,13 +988,11 @@ def required_entries(root: Path, workflow: str, trace: dict,
         list(MACHINERY_IMPORT_DIRS), tracked)
     for job in trace["jobs"].values():
         files = {f for f in job["files"] if f in tracked}
-        # Judged again here, by the predicate `record` used: a committed
-        # directory it would not keep now gets no entry, and `assert` (which
-        # judges by the same) does not ask for one either.
-        lookup = python_lookup_dirs(job["import_dirs"])
+        # Each leg's kept listings, as `record` / `assert --out` judged them
+        # (with that leg's import directories); not judged again by the
+        # merged `import_dirs` (see `listing_kept`).
         direct = direct_dirs(tracked)
-        listed = {d for d in job.get("listed", ())
-                  if listing_kept(d, list(manual), data, lookup, direct)}
+        listed = {d for d in job.get("listed", ()) if listing_kept(d, data, direct)}
         entries |= {listing_entry(d) for d in listed}
         # The root too: a job started as `python -m pkg.main` resolves
         # `import pkg.lazy` from it, whichever directories it read files in.

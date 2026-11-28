@@ -845,16 +845,16 @@ def test_a_trace_without_listings_is_unlisted_unless_the_ledger_names_it(
     assert f"UNLISTED    {WORKFLOW}" in err
 
 
-def test_a_listed_directory_whose_present_files_are_hand_covered_keeps_its_entry(
+def test_a_listed_directory_keeps_its_entry_whatever_hand_written_patterns_cover(
         repo: Path, tmp_path: Path, capsys) -> None:
-    """#3756, second review: `generate` judged `<dir>/*` by the files there
-    NOW and dropped it when hand-written patterns covered them all (da-guard's
-    `selfcheck/conf.d`: only `_defaults.yaml`), while `assert` judged by the
-    next file's name and asked for it — red on every run, and a re-record
-    could not fix it. One predicate now: the entry stays, `assert` is green,
-    and a file added there starts the workflow."""
-    _edit(repo, '      - "zdata/**"\n',
-          '      - "zdata/**"\n      - "zlist/za.txt"\n      - "zlist/zb.txt"\n')
+    """#3756 (second review, then CodeRabbit on #4385): no hand-written
+    pattern makes `<dir>/*` redundant by matching some name. First the files
+    there now (da-guard's `selfcheck/conf.d`: only `_defaults.yaml`), then a
+    probe name — `zlist/zz*` takes the probe `zz-path-trace-new-file` and
+    `zz-existing.txt`, not `new.txt`. The entry stays, `assert` is green, and
+    `zlist/new.txt` would start the workflow."""
+    _extra_tracked(repo, "zlist/zz-existing.txt")
+    _edit(repo, '      - "zdata/**"\n', '      - "zdata/**"\n      - "zlist/zz*"\n')
     _git(repo, "add", "-A")
     state = tmp_path / "t"
     _record_and_generate(repo, state)
@@ -863,24 +863,33 @@ def test_a_listed_directory_whose_present_files_are_hand_covered_keeps_its_entry
     assert _main(repo, "assert", *_job_args(state)) == 0, capsys.readouterr().err
     assert _main(repo, "generate", "--check") == 0
     traced = wpf.Traced(repo, _workflow(repo), wpf.tracked_files(repo))
-    assert paths_filter_glob.on_paths_covers(traced.paths_now(), "zlist/zz-added.md")
+    assert paths_filter_glob.on_paths_covers(traced.paths_now(), "zlist/new.txt")
 
 
-def test_generate_asks_the_same_predicate_of_a_committed_listing(
+def test_a_merged_listing_stays_when_another_leg_imports_from_that_directory(
         repo: Path, tmp_path: Path, capsys) -> None:
-    """A committed `listed` that `record` would not keep now — a directory
-    whose next file a hand-written pattern takes, one Python imports from —
-    gets no `<dir>/*` from `generate` either; `assert` asks for neither."""
+    """CodeRabbit on #4385: each leg's `listed` is already judged by THAT
+    leg's import directories (`record` / `assert --out`). Leg 0 listed
+    `zlist` (a glob); leg 1 imported a module from `zlist`. Judging the union
+    again by the union of import directories dropped `zlist/*`, and leg 0's
+    `assert` asked for it on every run — merge and generate again, same."""
     state = tmp_path / "t"
     _record_and_generate(repo, state)
-    doc = json.loads(_trace_file(repo).read_text(encoding="utf-8"))
-    doc["jobs"]["zjob"]["listed"] += ["zdata", "zlib"]
-    _trace_file(repo).write_text(wpf.dump_trace(doc), encoding="utf-8")
+    leg0 = tmp_path / "leg0.json"
+    assert _main(repo, "assert", *_job_args(state), "--out", str(leg0), "--leg", "0/2") == 0
+    assert json.loads(leg0.read_text(encoding="utf-8"))["jobs"]["zjob"]["listed"] == ["zlist"]
+    leg1 = tmp_path / "leg1.json"
+    leg1.write_text(json.dumps({"workflow": WORKFLOW, "leg": "1/2", "jobs": {"zjob": {
+        "files": ["zlib/zdirect.py"], "import_dirs": ["zlist"], "listed": []}}}),
+        encoding="utf-8")
+    assert _main(repo, "merge", "--workflow", WORKFLOW, "--job", "zjob", str(leg0), str(leg1)) == 0
     _git(repo, "add", "-A")
     assert _main(repo, "generate") == 0
-    block = _block(repo)
-    assert "zlist/*" in block and "zdata/*" not in block and "zlib/*" not in block
-    assert _main(repo, "assert", *_job_args(state)) == 0
+    assert "zlist/*" in _block(repo)
+    _git(repo, "add", "-A")
+    capsys.readouterr()
+    assert _main(repo, "assert", *_job_args(state), "--leg", "0/2") == 0, capsys.readouterr().err
+    assert _main(repo, "generate", "--check") == 0
 
 
 def test_record_merge_and_assert_refuse_to_hide_a_measured_read_under_data(
@@ -1869,8 +1878,7 @@ def test_every_listed_directory_of_every_traced_workflow_is_covered_for_a_new_fi
         for job_id, job in traced.trace["jobs"].items():
             lookup = wpf.python_lookup_dirs(job["import_dirs"])
             for d in job.get("listed", ()):
-                if not wpf.listing_kept(d, traced.manual, traced.data, lookup,
-                                        wpf.direct_dirs(tracked)):
+                if not wpf.listing_kept(d, traced.data, wpf.direct_dirs(tracked), lookup):
                     continue
                 checked += 1
                 assert paths_filter_glob.on_paths_covers(
@@ -1905,12 +1913,11 @@ def test_the_diff_driven_advisories_are_traced_with_their_subject_declared(
     tracked = wpf.tracked_files(ROOT)
     for entry in traced.block:
         if entry.endswith("/*"):
-            # A listed directory: judged on the next file's name, and its
-            # present files may be subject as well (`selfcheck/conf.d/*`
-            # beside `_defaults.yaml`, which the topic pair takes).
-            probe = wpf.listing_probe(entry[:-2])
-            assert not wpf.in_data(data, probe), entry
-            assert not paths_filter_glob.on_paths_covers(subject, probe), entry
+            # A listed directory: never subject data, but it may overlap the
+            # hand-written subject (`selfcheck/conf.d/*` beside
+            # `_defaults.yaml`; config-diff's `<CONF_D>/*` inside
+            # `<CONF_D>/**`, redundant there) — no hand-written pattern drops it.
+            assert not wpf.in_data(data, wpf.listing_probe(entry[:-2])), entry
             continue
         for f in wpf.matching(entry, tracked):
             assert not wpf.in_data(data, f), (entry, f)

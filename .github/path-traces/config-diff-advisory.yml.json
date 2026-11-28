@@ -637,6 +637,8 @@
         "components/threshold-exporter/app/pkg/receiverspec",
         "components/threshold-exporter/app/pkg/tenantid",
         "components/threshold-exporter/app/third_party/yaml.v3",
+        "components/threshold-exporter/config/conf.d",
+        "components/threshold-exporter/config/conf.d/examples",
         "rule-packs"
       ]
     }
