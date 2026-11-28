@@ -1712,8 +1712,9 @@ def _real_platform_label_sets():
     Deriving instead of hardcoding keeps the guard from going stale when platform
     alerts are added or renamed.
 
-    ⛔ The "does this expr produce a `tenant` label" test is IMPORTED from the
-    production module, not re-expressed here. It used to be a second regex, and
+    ⛔ The "does this expr keep a `tenant` label" answer is the parse tree's
+    (`_lib_metric_sources.label_flow`, #4264), the same one production asks,
+    not re-expressed here. It used to be a second regex, and
     the two had already drifted: production required an aggregator keyword
     immediately before `by` and knew seven of them, so `sum(x) by (tenant)`,
     `stddev by (tenant) (x)` and `quantile by (tenant) (…)` were tenant-bearing
@@ -1724,16 +1725,20 @@ def _real_platform_label_sets():
     ConfigMap docs; that part stays here as a deliberately narrow second reader,
     and TestPlatformReaderParity is what makes the narrowness visible.
     """
+    import _lib_metric_sources  # noqa: PLC0415
     from _grar_validate import (  # noqa: PLC0415
-        _EXPR_TENANT_AGG_RE, _FIRE_TIME_LABEL_VALUE, _LABEL_TEMPLATE_RE)
+        _FIRE_TIME_LABEL_VALUE, _LABEL_TEMPLATE_RE)
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     path = os.path.join(
         repo_root, "k8s", "03-monitoring", "configmap-rules-platform.yaml")
     cm = yaml.safe_load(open(path, encoding="utf-8").read())
-    out = []
+    platform, records = [], {}
     for body in (cm.get("data") or {}).values():
         for group in (yaml.safe_load(body) or {}).get("groups", []):
             for rule in group.get("rules", []):
+                if "record" in rule:
+                    records.setdefault(rule["record"], []).append(
+                        {"expr": rule["expr"], "labels": rule.get("labels") or {}})
                 if "alert" not in rule:
                     continue
                 labels = dict(rule.get("labels") or {})
@@ -1745,9 +1750,13 @@ def _real_platform_label_sets():
                           if isinstance(v, str) else v
                           for k, v in labels.items()}
                 labels["alertname"] = rule["alert"]
-                if _EXPR_TENANT_AGG_RE.search(str(rule.get("expr", ""))):
-                    labels.setdefault("tenant", _FIRE_TIME_LABEL_VALUE)
-                out.append(labels)
+                platform.append((labels, str(rule.get("expr", ""))))
+    out = []
+    for (labels, _), flow in zip(platform, _lib_metric_sources.label_flow(
+            "tenant", [e for _, e in platform], records)):
+        out.append(labels)
+        if "tenant" not in labels and flow["result"] != "dropped":
+            out.append({**labels, "tenant": _FIRE_TIME_LABEL_VALUE})
     return out
 
 
@@ -1773,15 +1782,16 @@ class TestPlatformAlertsNotTenantSilenceable:
         # this floor too, instead of leaving a second number to go stale.
         assert len(sets) >= _MIN_PLATFORM_ALERTS - len(_heartbeat_alertnames()), (
             f"only {len(sets)} platform alerts derived")
-        tenant_bearing = sorted(s["alertname"] for s in sets if "tenant" in s)
-        assert tenant_bearing == [
+        # #4264: every alert whose expr may keep `tenant` is also probed with
+        # it, so the tenant-bearing set is no longer the warning-only handful
+        # this used to pin; the alerts the silent-mode fix was about stay in it.
+        tenant_bearing = {s["alertname"] for s in sets if "tenant" in s}
+        assert tenant_bearing >= {
             "CustomAlertReplicasDisagree",
             "FederationGatewayBackendErrors",
             "FederationRejectionRateAnomaly",
             "TenantMetricsOverLimit",
-        ], tenant_bearing
-        assert all(s["severity"] == "warning"
-                   for s in sets if "tenant" in s), sets
+        }, sorted(tenant_bearing)
 
     def test_runtime_default_is_the_derived_set_not_a_sample(self):
         """The guard's DEFAULT probe set must be the full pack, not a sample.
@@ -4906,8 +4916,12 @@ class TestPlatformReaderParity:
         from _grar_validate import platform_alert_identities  # noqa: PLC0415
 
         def key(sets):
-            return {s["alertname"]: {k: v for k, v in sorted(s.items())}
-                    for s in sets}
+            # #4264: an alert that may keep `tenant` is probed with and
+            # without it — two identities under one alertname.
+            out = {}
+            for s in sets:
+                out.setdefault(s["alertname"], []).append(dict(sorted(s.items())))
+            return {n: sorted(v, key=lambda d: sorted(d.items())) for n, v in out.items()}
 
         prod, reader = key(platform_alert_identities()), key(
             _real_platform_label_sets())
@@ -4925,7 +4939,7 @@ class TestPlatformReaderParity:
         # Non-vacuity on the label that decides the outcome: if no identity
         # carries `tenant`, every dict above could be `{alertname, severity}`
         # and the comparison would prove nothing about the drift it targets.
-        tenant_bearing = sorted(n for n, s in prod.items() if "tenant" in s)
+        tenant_bearing = sorted(n for n, v in prod.items() if any("tenant" in s for s in v))
         assert len(tenant_bearing) >= 3, (
             f"only {len(tenant_bearing)} tenant-bearing identities "
             f"({tenant_bearing}) — the expr-derived label this test exists for "
@@ -4969,7 +4983,10 @@ class TestPlatformIdentityReaderCompleteness:
                         encoding="utf-8")
         # Explicit path => the module-level cache is bypassed (see the guard on
         # `configmap_path is None`), so these never poison the real probe set.
-        return {i["alertname"]: i for i in platform_alert_identities(path)}
+        got = {}
+        for i in platform_alert_identities(path):
+            got.setdefault(i["alertname"], []).append(i)
+        return got
 
     def test_second_data_key_in_the_same_configmap_is_read(self, tmp_path):
         got = self._identities(tmp_path, [self._cm("rules", data={
@@ -5017,9 +5034,35 @@ class TestPlatformIdentityReaderCompleteness:
                      "max by (namespace, tenant) (x) > 1"):
             got = self._identities(tmp_path, [self._cm("rules", data={
                 "a.yml": self._rules_body("ReformatAlert", expr=expr)})])
-            assert got["ReformatAlert"].get("tenant") == "any-tenant", (
+            assert any(i.get("tenant") == "any-tenant" for i in got["ReformatAlert"]), (
                 f"{expr!r} produces a `tenant` label at fire time but the "
                 "identity reader did not record one")
+
+    def test_an_alert_that_may_keep_tenant_is_probed_with_and_without_it(self, tmp_path):
+        """#4264: whether the expr keeps `tenant` is the parse tree's label
+        flow. A regex over `by (… tenant …)` read `max without (instance) (x)`
+        — which keeps `tenant` — as tenant-less, fail-open. Unless the flow
+        is `dropped`, both identities are probed: a matcher on an absent
+        label matches it as "", so neither guess covers the other."""
+        for expr in ("max without (instance) (x) > 1",
+                     "sum by (tenant) (rate(x[5m])) > 1",
+                     "x > 1"):
+            got = self._identities(tmp_path, [self._cm("rules", data={
+                "a.yml": self._rules_body("KeepsTenant", expr=expr)})])
+            assert sorted(i.get("tenant", "") for i in got["KeepsTenant"]) == \
+                ["", "any-tenant"], (expr, got["KeepsTenant"])
+
+    def test_a_with_tenant_probe_catches_what_the_tenant_less_one_misses(self):
+        """The union matters: `tenant=~"a.*"` on the target misses a probe
+        without `tenant` (it matches ""), and only the with-`tenant` probe of
+        an alert that keeps it is silenced."""
+        from _grar_validate import find_tenant_silenceable_platform_inhibits  # noqa: PLC0415
+        rule = {"source_matchers": ['tenant=~".+"'],
+                "target_matchers": ['alertname="KeepsTenant"', 'tenant=~"any.*"']}
+        bare = {"alertname": "KeepsTenant", "alert_source": "platform"}
+        assert find_tenant_silenceable_platform_inhibits([rule], [bare]) == []
+        assert find_tenant_silenceable_platform_inhibits(
+            [rule], [bare, {**bare, "tenant": "any-tenant"}])
 
     def test_by_without_tenant_does_not_invent_the_label(self, tmp_path):
         """The counterweight: over-detection is fail-closed but not free.
@@ -5033,7 +5076,7 @@ class TestPlatformIdentityReaderCompleteness:
                      "sum without (tenant) (x) > 1"):
             got = self._identities(tmp_path, [self._cm("rules", data={
                 "a.yml": self._rules_body("NoTenantAlert", expr=expr)})])
-            assert "tenant" not in got["NoTenantAlert"], (
+            assert not any("tenant" in i for i in got["NoTenantAlert"]), (
                 f"{expr!r} does not group by `tenant`, but the reader claimed a "
                 f"tenant label: {got['NoTenantAlert']}")
 
