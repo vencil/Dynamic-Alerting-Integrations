@@ -364,14 +364,15 @@ python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner
 # 影子比對讀 .migration/mapping/db-a.yaml；validate 對它的支援在後續的 #4227
 
 # Phase C: 收斂後切換
-# ⚠️ cutover 不會設 _routing_migrated：先在 conf.d 的租戶檔設 `_routing_migrated: active`，
-#    重新 generate-routes 並套用 Alertmanager 設定，migrated 告警才會通知租戶的值班
-da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a --dry-run
-da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a
+# cutover 把 `_routing_migrated: active` 寫進 conf.d 的租戶檔；之後照它印出的指令重新
+#    generate-routes 並套用 Alertmanager 設定，migrated 告警才會通知租戶的值班
+da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a --config-dir /data/conf.d --dry-run
+da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a --config-dir /data/conf.d
+da-tools generate-routes --config-dir /data/conf.d --apply
 da-tools batch-diagnose && da-tools blind-spot --config-dir /data/conf.d
 ```
 
-完整 SOP（shadow route 攔截、`migration_status` label、K8s Job 範例、`shadow-verify all` 替代步驟、收斂判斷、Metric Dictionary 黃金標準比對、`backtest` / `config-diff` / `patch-config` 等遷移自動化工具）：[Shadow Monitoring SRE SOP](shadow-monitoring-sop.md) · [漸進式遷移 Playbook](scenarios/incremental-migration-playbook.md)。CLI 詳解：[`cli-reference.md`](cli-reference.md) 對應命令 anchor。
+完整 SOP（shadow route 攔截、`_routing_migrated` 切換、K8s Job 範例、`shadow-verify all` 替代步驟、收斂判斷、Metric Dictionary 黃金標準比對、`backtest` / `config-diff` / `patch-config` 等遷移自動化工具）：[Shadow Monitoring SRE SOP](shadow-monitoring-sop.md) · [漸進式遷移 Playbook](scenarios/incremental-migration-playbook.md)。CLI 詳解：[`cli-reference.md`](cli-reference.md) 對應命令 anchor。
 
 ### 14. Rule Pack 動態開關
 
