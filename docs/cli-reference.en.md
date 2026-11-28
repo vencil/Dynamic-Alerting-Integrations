@@ -560,50 +560,57 @@ da-tools validate --mapping migration_output/.migration/mapping/tenant-x.yaml --
 
 #### cutover
 
-Shadow Monitoring one-click cutover (the last step of the migrate / shadow flow): stop the shadow monitor Job, delete the old Recording Rules, remove the shadow label and the Alertmanager intercept, then confirm the tenant's threshold metrics exist.
+Shadow Monitoring one-click cutover (the last step of the migrate / shadow flow): stop the shadow monitor Job, delete the old Recording Rules, write `_routing_migrated: active` into the tenant's conf.d file, print the command that re-generates the routes, then confirm the tenant's threshold metrics exist.
 
-**Purpose**: Final migration step, automates complete cutover workflow. Applies only to the migrate / shadow flow; the objects it deletes and edits (the `shadow-monitor` Job, the `prometheus-rules-old` ConfigMap, the `migration_status` label) are created by that flow.
+**Purpose**: Final migration step, automates complete cutover workflow. Applies only to the migrate / shadow flow; the objects it deletes (the `shadow-monitor` Job, the `prometheus-rules-old` ConfigMap) are created by that flow. The cutover of migrated alerts is the conf.d's `_routing_migrated: active` plus re-generated routes (see [generate-routes](#generate-routes), [#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)): steps 3 and 4 used to remove a `migration_status` label from ConfigMaps, which the current migrate no longer writes, so they switched nothing. ⚠️ The v2.9.0 image still behaves the old way: no `--config-dir`, and steps 3 and 4 are `kubectl label … migration_status-` <!-- image-caveat: v2.9.0 -->
+
+When the conf.d holds a path da-guard validation names, this tool refuses with `2` before any step, each path named (the [shared refusal](#confd-refusal)).
 
 **Syntax**
 
 ```bash
-da-tools cutover --readiness-json <FILE> --tenant <name> [options]
+da-tools cutover --readiness-json <FILE> --tenant <name> --config-dir <DIR> [options]
 ```
 
 **Required Parameters**
 
 | Parameter | Description |
 |-----------|-------------|
-| `--readiness-json <FILE>` | `cutover-readiness.json` produced by `validate_migration --auto-detect-convergence` |
-| `--tenant <NAME>` | Tenant ID (used by the post-cutover health check) |
+| `--readiness-json <FILE>` | `cutover-readiness.json` from `validate_migration --auto-detect-convergence` |
+| `--tenant <NAME>` | The tenant ID cut over (the conf.d write and the post-cutover health check) |
+| `--config-dir <DIR>` | conf.d root (read and written through da-guard): step 3 writes `_routing_migrated: active` into this tenant's own file. Not there, not a directory, not listable by da-guard, or holding no config file: exit code 2 naming the flag, before any step |
 
 **Options**
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `--dry-run` | Print the `kubectl` commands it would run, change nothing | false |
-| `--force` | Proceed even when the readiness JSON says `ready: false`; `--readiness-json` is still required | false |
-| `--namespace <NS>` | K8s namespace | `monitoring` |
+| `--dry-run` | Print the `kubectl` commands and the file step 3 would write, without executing anything or writing | false |
+| `--force` | Cut over even when the readiness JSON says `ready: false`; `--readiness-json` is still required | false |
+| `--namespace <NS>` | K8s namespace; also named in the `generate-routes` command step 4 prints | `monitoring` |
 | `--json-output` | Also print a JSON report on stdout | false |
-| `--prometheus <URL>` | Prometheus Query API URL. When the flag is not given, the tool reads (and checks) `$PROMETHEUS_URL` only when it queries Prometheus | `$PROMETHEUS_URL`, else `http://localhost:9090` |
+| `--prometheus <URL>` | Prometheus Query API URL. Without the flag, the tool reads `$PROMETHEUS_URL` (and checks it) only when it queries Prometheus | `$PROMETHEUS_URL`, else `http://localhost:9090` |
 
 **Automated Steps**
 
-0. Read the readiness JSON: stop if it is unreadable or missing fields; stop if `ready` is false (unless `--force`)
+0. Read the readiness JSON: stop when a field is missing, its tenant is not `--tenant`, or it cannot be read; stop when `ready` is false (unless `--force`). Then choose the file step 3 writes and judge that write once with `da-guard write --dry-run`: no such file, more than one, or a refusal stops the run with exit code 2 before any step (see below)
 1. `kubectl delete job shadow-monitor`
 2. `kubectl delete configmap prometheus-rules-old`
-3. `kubectl label configmap prometheus-rules migration_status-`
-4. `kubectl label configmap alertmanager-config migration_status-`
+3. Write `tenants.<tenant>._routing_migrated: active` into the tenant file that declares the tenant (through `da-guard write`, [ADR-036](adr/036-single-parser-effective-config.md) §2: only Go writes conf.d; the rest of the file and its comments are left as they are). Already `active`: nothing is written, and the step succeeds
+4. No cluster call: print on stderr the `da-tools generate-routes --config-dir <DIR> --apply --namespace <NS>` to re-run (GitOps: `--output-configmap … -o <file>`, then commit it). Until the routes are re-generated, the tenant's migrated alerts still go to `migrated-alerts-shadow`; this step always succeeds
 5. Query `count(user_threshold{tenant="<tenant>"})` to confirm the tenant's threshold metrics exist
+
+**Which file is written**: the generator merges a root platform file's (`_`-prefixed) `tenants:` first and the tenant's own file over it key by key, so a write to the tenant's own file always takes effect; the platform file is not changed. Each of these is exit code 2, the reason named, nothing written and no `kubectl` run: no tenant file declares the tenant (appearing only under a platform file's `tenants:` counts — a platform file cannot declare a tenant); two or more files declare it (the exporter refuses such a tree); a path parse-tree cannot read may declare it; `da-guard write` refuses the write (for example, `tenants.<tenant>` is not a mapping).
 
 There is no rollback option; when a step fails the tool points to the manual rollback in `shadow-monitoring-sop.md` §7.2.
 
 **Examples**
 
 ```bash
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --dry-run
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --force
+da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d --dry-run
+da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d
+da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d --force
+# The command step 4 prints: re-generate the routes so db-a's migrated alerts leave migrated-alerts-shadow
+da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
 ```
 
 **Exit Codes**
@@ -612,7 +619,7 @@ da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --force
 |------|-------------|
 | `0` | Cutover successful |
 | `1` | Readiness says not ready (without `--force`), or a cutover step failed |
-| `2` | Caller error: a required argument is missing, the readiness JSON does not exist, cannot be read (not UTF-8, not valid JSON, a top level that is not an object — one line naming `--readiness-json` and the path before any step runs, stdout empty under `--json-output`, [#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)) or is missing fields, Prometheus is unreachable or its answer is malformed, or `kubectl` is not on PATH, is on PATH but cannot be started (no execute permission, `Exec format error`, a `#!` interpreter that does not exist; these used to be a traceback) or does not finish within 30 seconds — the failure names the `kubectl` command, the steps already done stay listed (`steps_completed`), and a step that ran out of time or was killed by a signal may have reached the cluster (a `kubectl` killed by a signal used to be exit code `1`, now `2`) ([#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)). A malformed answer used to read by its shape: `status` other than `success` as "no threshold metrics", exit 1; a `NaN` count or no `resultType` as a pass, exit 0; `data: null` crashed ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)) |
+| `2` | Caller error: a required argument is missing, the readiness JSON does not exist, cannot be read (not UTF-8, not valid JSON, a top level that is not an object — one line naming `--readiness-json` and the path before any step runs, stdout empty under `--json-output`, [#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)) or is missing fields; `--config-dir` cannot be used, or the file step 3 writes cannot be chosen or its write is refused (see "Which file is written" above, before any step; refused only when step 3 really writes is 2 too, the steps already done stay listed); no usable da-guard; Prometheus is unreachable or its answer is malformed, or `kubectl` is not on PATH, is on PATH but cannot be started (no execute permission, `Exec format error`, a `#!` interpreter that does not exist; these used to be a traceback) or does not finish within 30 seconds — the failure names the `kubectl` command, the steps already done stay listed (`steps_completed`), and a step that ran out of time or was killed by a signal may have reached the cluster (a `kubectl` killed by a signal used to be exit code `1`, now `2`) ([#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)). A malformed answer used to read by its shape: `status` other than `success` as "no threshold metrics", exit 1; a `NaN` count or no `resultType` as a pass, exit 0; `data: null` crashed ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)) |
 
 ---
 

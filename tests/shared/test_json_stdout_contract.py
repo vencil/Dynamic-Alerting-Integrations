@@ -565,6 +565,14 @@ def _readiness_json(tmp: Path) -> str:
     }))
 
 
+def _cutover_confd(tmp: Path) -> str:
+    """#4227: the conf.d cutover writes `_routing_migrated: active` into —
+    tenant-one's own file, in the test's own directory (apply writes it)."""
+    _write(tmp / "cutover-conf.d" / "tenant-one.yaml",
+           'tenants:\n  tenant-one:\n    mysql_connections: "70"\n')
+    return str(tmp / "cutover-conf.d")
+
+
 def _policy_file(tmp: Path) -> str:
     """A standalone Policy-as-Code doc in the shape `--policy` expects.
 
@@ -1099,9 +1107,11 @@ RECIPES: list[Recipe] = [
     # ── cutover_tenant  (--json-output spelling; confirmed violator) ───────
     R("cutover_tenant", "dry-run",
       lambda t, s: ["--readiness-json", _readiness_json(t), "--tenant", "tenant-one",
+                    "--config-dir", _cutover_confd(t),
                     "--prometheus", s, "--dry-run", "--json-output"]),
     R("cutover_tenant", "apply",
       lambda t, s: ["--readiness-json", _readiness_json(t), "--tenant", "tenant-one",
+                    "--config-dir", _cutover_confd(t),
                     "--prometheus", s, "--json-output"], needs_kubectl=True),
 
     # ── diagnose ───────────────────────────────────────────────────────────

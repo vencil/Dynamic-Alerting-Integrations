@@ -556,14 +556,16 @@ da-tools validate --mapping migration_output/.migration/mapping/tenant-x.yaml --
 
 #### cutover
 
-Shadow Monitoring 一鍵切換（migrate／shadow 流程的最後一步）：依序停止 shadow monitor Job、刪除舊 Recording Rules、移除 shadow label 與 Alertmanager 攔截，最後確認租戶的閾值指標存在。
+Shadow Monitoring 一鍵切換（migrate／shadow 流程的最後一步）：依序停止 shadow monitor Job、刪除舊 Recording Rules、在 conf.d 的租戶檔寫入 `_routing_migrated: active`、印出重新產生路由的指令，最後確認租戶的閾值指標存在。
 
-**用途**：遷移最後一步，自動化完整切換流程。只適用 migrate／shadow 流程；它要刪、要改的物件（`shadow-monitor` Job、`prometheus-rules-old` ConfigMap、`migration_status` label）要由那條流程產生。
+**用途**：遷移最後一步，自動化完整切換流程。只適用 migrate／shadow 流程；它要刪的物件（`shadow-monitor` Job、`prometheus-rules-old` ConfigMap）要由那條流程產生。migrated 告警的切換是 conf.d 的 `_routing_migrated: active` 加上重新產生的路由（見 [generate-routes](#generate-routes)，[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)）：先前第 3、4 步移除 ConfigMap 上的 `migration_status` label，現在的 migrate 已不寫這個 label，那兩步什麼都沒切換。⚠️ v2.9.0 映像仍是舊行為：沒有 `--config-dir`，第 3、4 步是 `kubectl label … migration_status-` <!-- image-caveat: v2.9.0 -->
+
+conf.d 上有 da-guard 驗證會點名的路徑時，本工具在任何步驟之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)）。
 
 **語法**
 
 ```bash
-da-tools cutover --readiness-json <FILE> --tenant <name> [options]
+da-tools cutover --readiness-json <FILE> --tenant <name> --config-dir <DIR> [options]
 ```
 
 **必需參數**
@@ -571,35 +573,40 @@ da-tools cutover --readiness-json <FILE> --tenant <name> [options]
 | 參數 | 說明 |
 |------|------|
 | `--readiness-json <FILE>` | `validate_migration --auto-detect-convergence` 產出的 `cutover-readiness.json` |
-| `--tenant <NAME>` | Tenant ID（用於切換後的健康檢查） |
+| `--tenant <NAME>` | 要切換的 Tenant ID（寫 conf.d 與切換後的健康檢查） |
+| `--config-dir <DIR>` | conf.d 根目錄（經 da-guard 讀寫）：第 3 步把 `_routing_migrated: active` 寫進這個租戶自己的檔。不存在、不是目錄、da-guard 列不出、或裡面沒有任何設定檔時，任何步驟之前以結束碼 2 點名這個旗標 |
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--dry-run` | 印出會執行的 `kubectl` 命令，不做任何變更 | false |
+| `--dry-run` | 印出會執行的 `kubectl` 命令與第 3 步會寫的檔，不做任何變更、不寫檔 | false |
 | `--force` | readiness JSON 的 `ready` 為 false 也照樣切換；`--readiness-json` 仍然必填 | false |
-| `--namespace <NS>` | K8s namespace | `monitoring` |
+| `--namespace <NS>` | K8s namespace；第 4 步印出的 `generate-routes` 指令也帶這個值 | `monitoring` |
 | `--json-output` | 另在 stdout 印一份 JSON 報告 | false |
 | `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
 
 **自動化步驟**
 
-0. 讀 readiness JSON：缺欄位或讀不到即中止；`ready` 為 false 時中止（除非 `--force`）
+0. 讀 readiness JSON：缺欄位、租戶不是 `--tenant`、或讀不到即中止；`ready` 為 false 時中止（除非 `--force`）。接著找第 3 步要寫的檔，並以 `da-guard write --dry-run` 先判一次那筆寫入：找不到、不只一個、或被拒都在任何步驟之前以結束碼 2 中止（見下方）
 1. `kubectl delete job shadow-monitor`
 2. `kubectl delete configmap prometheus-rules-old`
-3. `kubectl label configmap prometheus-rules migration_status-`
-4. `kubectl label configmap alertmanager-config migration_status-`
+3. 在宣告該租戶的租戶檔寫入 `tenants.<tenant>._routing_migrated: active`（經 `da-guard write`，[ADR-036](adr/036-single-parser-effective-config.md) §2：只有 Go 寫 conf.d；檔裡其他內容與註解不動）。已經是 `active` 時不寫，照樣成功
+4. 不碰叢集：在 stderr 印出要重跑的 `da-tools generate-routes --config-dir <DIR> --apply --namespace <NS>`（GitOps 改用 `--output-configmap … -o <file>` 再提交）。重新產生路由之前，該租戶的 migrated 告警仍送往 `migrated-alerts-shadow`；這一步永遠成功
 5. 查詢 `count(user_threshold{tenant="<tenant>"})`，確認租戶的閾值指標存在
+
+**寫哪個檔**：產生器先合併根目錄平台檔（`_` 開頭）的 `tenants:`、再以租戶自己的檔逐鍵覆蓋，所以寫租戶自己的檔一定生效；平台檔不被修改。下列情況是結束碼 2、點名原因、什麼都不寫也不跑任何 `kubectl`：沒有任何租戶檔宣告這個租戶（只在平台檔的 `tenants:` 出現也算——平台檔不能宣告租戶）；兩個以上的檔宣告它（exporter 拒收這種樹）；有 parse-tree 讀不了、可能宣告它的路徑；`da-guard write` 拒絕這筆寫入（例如 `tenants.<tenant>` 不是 mapping）。
 
 工具沒有回退選項；任一步失敗時會指向 `shadow-monitoring-sop.md` §7.2 的手動回退步驟。
 
 **範例**
 
 ```bash
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --dry-run
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --force
+da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d --dry-run
+da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d
+da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d --force
+# 第 4 步印出的指令：重新產生路由，db-a 的 migrated 告警才離開 migrated-alerts-shadow
+da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
 ```
 
 **結束碼**
@@ -608,7 +615,7 @@ da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --force
 |------|------|
 | `0` | 切換成功 |
 | `1` | readiness 顯示未就緒（沒帶 `--force`），或某個切換步驟失敗 |
-| `2` | 呼叫端錯誤：缺必填參數、readiness JSON 不存在、讀不了（不是 UTF-8、不是合法 JSON、頂層不是物件——任何步驟執行之前就以一行點名 `--readiness-json` 與路徑，`--json-output` 時 stdout 為空，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）或缺欄位、Prometheus 連不到或回應格式不對、`kubectl` 不在 PATH、在 PATH 上但起不來（沒有執行權限、`Exec format error`、`#!` 直譯器不存在；先前是 traceback）或 30 秒內沒結束——失敗訊息點名是哪個 `kubectl` 指令，已完成的步驟照列（`steps_completed`），逾時或被 signal 中止的那一步可能已送達叢集（`kubectl` 被 signal 中止先前是結束碼 `1`，現在是 `2`）（[#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)）。回應格式不對先前依形狀而異：`status` 不是 `success` 被當成「沒有閾值指標」、rc 1；計數是 `NaN` 或缺 `resultType` 被當成通過、rc 0；`data: null` crash（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)） |
+| `2` | 呼叫端錯誤：缺必填參數、readiness JSON 不存在、讀不了（不是 UTF-8、不是合法 JSON、頂層不是物件——任何步驟執行之前就以一行點名 `--readiness-json` 與路徑，`--json-output` 時 stdout 為空，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）或缺欄位；`--config-dir` 不能用，或第 3 步要寫的檔選不出、寫入被拒（見上方「寫哪個檔」，任何步驟之前；第 3 步真正寫入時才被拒也是 2，已完成的步驟照列）；沒有可用的 da-guard；Prometheus 連不到或回應格式不對、`kubectl` 不在 PATH、在 PATH 上但起不來（沒有執行權限、`Exec format error`、`#!` 直譯器不存在；先前是 traceback）或 30 秒內沒結束——失敗訊息點名是哪個 `kubectl` 指令，已完成的步驟照列（`steps_completed`），逾時或被 signal 中止的那一步可能已送達叢集（`kubectl` 被 signal 中止先前是結束碼 `1`，現在是 `2`）（[#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)）。回應格式不對先前依形狀而異：`status` 不是 `success` 被當成「沒有閾值指標」、rc 1；計數是 `NaN` 或缺 `resultType` 被當成通過、rc 0；`data: null` crash（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)） |
 
 ---
 
