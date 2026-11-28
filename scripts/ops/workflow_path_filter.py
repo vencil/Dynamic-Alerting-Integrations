@@ -45,6 +45,32 @@ times (owner ruling on #3756). Three pieces:
         comparison of the parsed step plus a check of WHERE it sits (see
         `Traced.wiring_errors`), not a search for a command name.
 
+A DIFF-DRIVEN job (guard-defaults-impact.yml, config-diff-advisory.yml) reads
+two kinds of file: its code — the same on every run — and its SUBJECT, the
+files whose change it reports on, of which a run reads whatever the PR's diff
+reaches. The subject is declared, never measured, in two places of the
+workflow and nowhere else:
+
+  * its trigger entries, hand-written in `on.pull_request.paths` outside the
+    region (the `**/_*` pair; `<CONF_D>/**`). As every hand-written pattern,
+    a read under one is accepted and left out of the trace;
+  * `data=<glob>` on the `path-trace` BEGIN line, once per glob, read in
+    order with `!` taking one back (as `paths`): subject data the job reads
+    that does NOT start it — the tenant files of a conf.d tree a defaults
+    change reaches. A read under these is left out of the trace, whatever
+    its kind, and accepted by `assert`; `generate` prunes such a name from a
+    committed trace. They are not in `on.pull_request.paths`.
+
+`generate --check` judges the `data=` globs as it judges `paths` (DEAD,
+UNMODELLED) and for what they must not hide (DATA): a glob that reaches a
+tracked `.py` or `.go` file, the workflow or its trace, or a file below the
+directory of a `.go` file the trace holds (`//go:embed` reads beneath its
+package) would let the job's code change without starting it. That the
+hand-written entries are exactly the subject is pinned beside each
+workflow's own tests (tests/ops/test_guard_defaults_scopes.py,
+tests/ops/test_config_diff_advisory_workflow.py), which compare them with the
+set the job picks its work items from.
+
 A MATRIX job is one job id with several legs, each reading its own part
 (component-docker-build.yaml: eight images). Every leg runs the same two
 generated steps and is asserted on its own reads; the committed record of the
@@ -184,6 +210,9 @@ BEGIN = re.compile(
 END = re.compile(
     r"^[ \t]*# END GENERATED (?P<kind>path-trace(?:-env|-assert)?)(?![\w-])")
 JOB_ARG = re.compile(r"\bjob=(?P<job>[\w-]+)")
+# `data=<glob>` on the `path-trace` BEGIN line, once per glob: the workflow's
+# subject data (module docstring). Whitespace ends a glob, so a glob holds none.
+DATA_ARG = re.compile(r"(?<!\S)data=(?P<glob>\S*)")
 ENTRY = re.compile(r"""^[ \t]*-[ \t]+(?P<q>["'])(?P<v>[^"']+)(?P=q)[ \t]*$""")
 SENTINEL = "zz-path-trace-position-probe/zz"
 
@@ -243,18 +272,21 @@ def parse_leg(text: object) -> tuple[int, int]:
 # the generated regions, by KIND (#3756, owner ruling 2026-11-14). The kind
 # says what the workflow's `paths` list IS, and so what may be asked of it:
 #
-#   DIFF_DRIVEN   the list is meant to be the workflow's SUBJECT — the files
-#                 whose change is what the job reports on (a defaults file, a
-#                 conf.d tree, a benchmark's own inputs) — and is never
-#                 compared with what the job reads: no read assertion, now or
-#                 later. A change to the tool's own code is held by the pytest
-#                 legs, which run on every PR.
-#                 ⚠️ Not there yet: the ruling (point 2) has the list
-#                 GENERATED from the glob the tool picks its work items with.
-#                 Today the lists of guard-defaults-impact and
-#                 config-diff-advisory are hand-written and still name tool
-#                 code beside the subject; nothing here generates or checks
-#                 them. That step is open on #3756.
+#   DIFF_DRIVEN   the list is meant to be the workflow's SUBJECT — a
+#                 benchmark's own inputs, the scripts a self-test runs — and
+#                 is never compared with what the job reads: no read
+#                 assertion. The short list is deliberate (ruling point 3); a
+#                 change to the code around it is held by the pytest legs,
+#                 which run on every PR.
+#                 A diff-driven job whose list must ALSO hold the code it runs
+#                 is not in this ledger: it is traced, with its subject
+#                 declared in the workflow — the hand-written trigger entries
+#                 and `data=` (module docstring) — and its code measured.
+#                 guard-defaults-impact and config-diff-advisory left here
+#                 that way (owner ruling 2026-11-28 on #3756, replacing point
+#                 2 of the 11-14 one: their hand-written code entries had
+#                 drifted from what the job reads — Go compiles a package
+#                 whole, and nine of pkg/config's files were listed).
 #   AWAITS_READ_ASSERTION
 #                 the list is meant to be everything the job reads, and the
 #                 job is too expensive to run on every PR. It gets the read
@@ -291,14 +323,6 @@ ADVISORY_PATH_GATES: dict[str, tuple[str, str]] = {
     "bench-workload-record.yaml": (
         DIFF_DRIVEN,
         "the benchmark test files whose workload it records"),
-    "config-diff-advisory.yml": (
-        DIFF_DRIVEN,
-        "the conf.d tree whose base/head pair it diffs; what it loads depends "
-        "on that pair, so one run's reads say nothing about the next"),
-    "guard-defaults-impact.yml": (
-        DIFF_DRIVEN,
-        "the defaults files whose blast radius it reports; which scopes it "
-        "runs depends on the files the PR changes"),
 }
 
 # The order the AWAITS_READ_ASSERTION workflows are wired in (ruling point 4).
@@ -471,8 +495,10 @@ def path_filter_steps(workflow: dict) -> list[tuple[str, object, str]]:
 # ── the generated regions (text, never a YAML round-trip) ───────────────────
 
 class Region:
-    def __init__(self, kind: str, job: str | None, begin: int, end: int, indent: str):
+    def __init__(self, kind: str, job: str | None, begin: int, end: int, indent: str,
+                 data: tuple[str, ...] = ()):
         self.kind, self.job, self.begin, self.end, self.indent = kind, job, begin, end, indent
+        self.data = data
 
 
 def find_regions(lines: list[str], where: str) -> list[Region]:
@@ -495,8 +521,19 @@ def find_regions(lines: list[str], where: str) -> list[Region]:
                     "without a matching BEGIN line before it.")
             start, match = open_at
             job = JOB_ARG.search(match.group("rest"))
+            data = tuple(m.group("glob") for m in DATA_ARG.finditer(match.group("rest")))
+            if data and match.group("kind") != "path-trace":
+                raise _caller_error(
+                    f"{where}:{start + 1}: `data=` belongs on the `# BEGIN "
+                    f"GENERATED path-trace` line, not on a {match.group('kind')} "
+                    "region's: it names the workflow's subject data, not a step.")
+            if data and (not all(data) or data[0].startswith("!")):
+                raise _caller_error(
+                    f"{where}:{start + 1}: `data=` needs a glob after it, and the "
+                    "first one must be positive (a leading `!` takes back "
+                    f"nothing): {' '.join(data)!r}.")
             regions.append(Region(match.group("kind"), job.group("job") if job else None,
-                                  start, i, match.group("indent")))
+                                  start, i, match.group("indent"), data))
             open_at = None
     if open_at is not None:
         raise _caller_error(
@@ -608,8 +645,18 @@ def read_state(root: Path, state_path: Path, tracked: frozenset[str]) -> set[str
     return read
 
 
-def job_record(read: set[str], manual: list[str]) -> dict:
+def in_data(data: tuple[str, ...] | list[str], path: str) -> bool:
+    """Is *path* subject data of a workflow whose `data=` globs are *data*?
+    Read in order, the last matching glob deciding, as `paths` is."""
+    return bool(data) and on_paths_covers(list(data), path)
+
+
+def job_record(read: set[str], manual: list[str], data: tuple[str, ...] = ()) -> dict:
     """The committed form of one job's trace.
+
+    A file under the workflow's `data=` globs is left out, whatever its kind:
+    which of them a run reads follows the PR (the conf.d files a defaults
+    change reaches), so it is the subject the job reports on, never a list.
 
     A file a hand-written pattern covers is left out — a job that reads a
     whole tree (`k8s/**`) would otherwise make every file added there a change
@@ -619,6 +666,7 @@ def job_record(read: set[str], manual: list[str]) -> dict:
     read is not covered by hand). `import_dirs` is where the import lookups
     go: the directories holding the `.py` files the job read; the checkout
     root is always looked in as well (`required_entries`)."""
+    read = {f for f in read if not in_data(data, f)}
     python = {f for f in read if f.endswith((".py", ".go"))}
     return {
         "files": sorted(python | {f for f in read if not on_paths_covers(manual, f)}),
@@ -756,14 +804,16 @@ def go_package_glob(path: str) -> str:
 
 
 def required_entries(root: Path, workflow: str, trace: dict,
-                     tracked: frozenset[str]) -> set[str]:
+                     tracked: frozenset[str], data: tuple[str, ...] = ()) -> set[str]:
     entries = {f"{WORKFLOWS}/{workflow}",
                trace_path(root, workflow).relative_to(root).as_posix()}
     entries |= literal_import_closure(
         root, {f for f in MACHINERY if f in tracked},
         list(MACHINERY_IMPORT_DIRS), tracked)
     for job in trace["jobs"].values():
-        files = {f for f in job["files"] if f in tracked}
+        # Not a file under `data=`: `generate` prunes one from the trace, and
+        # until then it must not reach the trigger either.
+        files = {f for f in job["files"] if f in tracked and not in_data(data, f)}
         # The root too: a job started as `python -m pkg.main` resolves
         # `import pkg.lazy` from it, whichever directories it read files in.
         closure = literal_import_closure(
@@ -801,6 +851,7 @@ class Traced:
                 f"{self.name}: expected exactly one `# BEGIN GENERATED "
                 f"path-trace` region, found {len(paths_regions)}.")
         self.block = self._block_entries(paths_regions[0])
+        self.data = paths_regions[0].data
         self.manual, self.at = self._paths_position()
         self._check_job_regions()
         self.trace = load_trace(root, self.name)
@@ -868,8 +919,46 @@ class Traced:
 
     def expected_block(self) -> list[str]:
         entries = required_entries(self.root, self.name, self.trace,
-                                   frozenset(self.tracked))
+                                   frozenset(self.tracked), self.data)
         return generated_block(entries, self.manual, self.tracked)
+
+    def data_findings(self) -> list[str]:
+        """The `data=` globs, judged like a `paths` pattern (modelled, alive)
+        and for what they must not hide: a read under them is accepted
+        unlisted, so a glob that reaches the job's CODE would let the code
+        change without starting the workflow. Code is a tracked `.py` or
+        `.go` file, the workflow and its trace, and any tracked file below
+        the directory of a `.go` file the job's trace holds (`//go:embed`
+        reads files beneath the package: da-guard's `selfcheck/conf.d`)."""
+        findings = []
+        for glob in self.data:
+            positive = glob[1:] if glob.startswith("!") else glob
+            why = unmodelled(positive)
+            if why is not None:
+                findings.append(
+                    f"UNMODELLED  {self.name} data=: {glob!r} — {why}. Rewrite "
+                    "it in the modelled alphabet or teach "
+                    "scripts/ops/paths_filter_glob.py the shape")
+            elif not glob.startswith("!") and not any(covers(glob, f) for f in self.tracked):
+                findings.append(
+                    f"DEAD        {self.name} data=: {glob!r} matches no tracked "
+                    "file — the subject it names has moved or gone")
+        if any(f.startswith("UNMODELLED") for f in findings):
+            return findings
+        packages = {f.rpartition("/")[0] for job in self.trace["jobs"].values()
+                    for f in job["files"] if f.endswith(".go")}
+        own = {f"{WORKFLOWS}/{self.name}",
+               trace_path(self.root, self.name).relative_to(self.root).as_posix()}
+        for f in self.tracked:
+            if not in_data(self.data, f):
+                continue
+            if (f.endswith((".py", ".go")) or f in own
+                    or any(f.startswith(f"{d}/") for d in packages if d)):
+                findings.append(
+                    f"DATA        {self.name} data= covers {f}, which is the "
+                    "job's code, not its subject: a change to it would start "
+                    "nothing. Narrow the globs (a later `data=!…` takes it back)")
+        return findings
 
     def full_patterns(self, block: list[str]) -> list[str]:
         return self.manual[:self.at] + block + self.manual[self.at:]
@@ -1165,7 +1254,7 @@ def _job_trace(args: argparse.Namespace) -> tuple[Traced, set[str], dict]:
             f"{args.workflow} has no job `{args.job}` (it has: "
             f"{', '.join(traced.job_ids()) or 'none'}).")
     read = read_state(args.root, Path(args.state), frozenset(tracked))
-    return traced, read, job_record(read, traced.manual)
+    return traced, read, job_record(read, traced.manual, traced.data)
 
 
 def cmd_assert(args: argparse.Namespace) -> int:
@@ -1182,9 +1271,13 @@ def cmd_assert(args: argparse.Namespace) -> int:
         write_repo_artifact(out, dump_trace(
             {"workflow": traced.name, "leg": args.leg, "jobs": {args.job: record}}),
             flag="--out")
-    uncovered = sorted(f for f in read if not on_paths_covers(traced.paths_now(), f))
+    subject = {f for f in read if in_data(traced.data, f)}
+    uncovered = sorted(f for f in read - subject
+                       if not on_paths_covers(traced.paths_now(), f))
     print(f"{traced.name} job `{args.job}`: {len(read)} tracked file(s) read "
-          "(by access time).")
+          "(by access time)"
+          + (f", {len(subject)} of them subject data (`data=`), accepted unlisted."
+             if traced.data else "."))
     if not uncovered:
         print("Every one is covered by `on.pull_request.paths`.")
         return EXIT_OK
@@ -1379,8 +1472,11 @@ def cmd_generate(args: argparse.Namespace) -> int:
             continue
         traced_names.add(path.name)
         traced = Traced(root, path, tracked)
-        # Trace entries for files that are gone: `generate` prunes them.
-        stale = {job_id: sorted(set(job["files"]) - set(tracked))
+        # Trace entries for files that are gone, or that are subject data
+        # (`data=` declared after the recording): `generate` prunes them.
+        known = frozenset(tracked)
+        stale = {job_id: sorted(f for f in job["files"]
+                                if f not in known or in_data(traced.data, f))
                  for job_id, job in traced.trace["jobs"].items()}
         stale = {j: s for j, s in stale.items() if s}
         if stale and not args.check:
@@ -1401,6 +1497,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
         findings += [
             f"EXCLUDED    {path.name}: {f} is in the generated region but a "
             "later `!` pattern excludes it again" for f in excluded]
+        findings += traced.data_findings()
         if args.check:
             findings += [f"WIRING      {e}" for e in traced.wiring_errors()]
             if new_text != traced.text:
@@ -1417,7 +1514,9 @@ def cmd_generate(args: argparse.Namespace) -> int:
                        "entry order differs)"))
             findings += [
                 f"DRIFT       {TRACES}/{path.name}.json: job `{j}` names "
-                f"{f}, which is no longer a tracked file"
+                f"{f}, which is "
+                + ("subject data (`data=`)" if in_data(traced.data, f)
+                   else "no longer a tracked file")
                 for j, files in stale.items() for f in files]
             findings += pattern_findings(workflow, path.name, tracked, seen)
         else:

@@ -2464,9 +2464,21 @@ def _upload_steps(workflow: Path) -> list[Step]:
     `[0]` silently stops governing the second upload, which is the one most
     likely to be gated wrong. Judging each upload independently costs nothing
     and has no cheapest-wrong-fix.
+
+    Except ONE, named by its exact path: the upload of the path-trace that the
+    generated assert step writes (#3756). Its producer is a generated step
+    whose text is fixed (no `id:`), and its wiring — the assert step's own
+    `if:`, the only step after it — is held by
+    `workflow_path_filter.py generate --check` (`_upload_errors`), which is
+    the one place that knows what that step must look like.
     """
+    ops = str(Path(__file__).resolve().parents[2] / "scripts" / "ops")
+    if ops not in sys.path:
+        sys.path.insert(0, ops)
+    import workflow_path_filter as wpf  # noqa: PLC0415
     return [s for s in _steps(workflow)
-            if "actions/upload-artifact" in str(s.raw.get("uses") or "")]
+            if "actions/upload-artifact" in str(s.raw.get("uses") or "")
+            and (s.raw.get("with") or {}).get("path") != wpf.UPLOAD_PATH]
 
 
 def _upload_path_entries(upload: Step) -> list[str]:

@@ -78,7 +78,8 @@ name: Dangling Defaults Guard
 
 on:
   pull_request:
-    branches: [main]
+    # No `branches:` (#3756): a traced job asserts on every PR its paths
+    # start, and workflow_path_filter.py refuses a narrowed trigger.
     paths:
       # Every `_`-prefixed YAML, any casing (#2192). This covers every file
       # that feeds da-guard as configuration rather than as a tenant: the
@@ -109,68 +110,141 @@ on:
       # pins both.
       - "**/_*.[Yy][Aa][Mm][Ll]"
       - "**/_*.[Yy][Mm][Ll]"
-      - "components/threshold-exporter/app/cmd/da-guard/**"
-      - "components/threshold-exporter/app/internal/guard/**"
-      - "components/threshold-exporter/app/pkg/config/scope.go"
-      - "components/threshold-exporter/app/pkg/config/hierarchy.go"
-      # What ScopeEffective reads besides the two files above (#1968 nit 1,
-      # #2117): the walker and its name classifier decide which files are
-      # tenants / chain carriers / root platform files, and the platform
-      # overlay and profile expansion are merged into every tenant the guard
-      # sees (aliases.go carries the profile fill-in's spelling rule). A PR
-      # changing only one of them changes the guard's input without running
-      # the guard.
-      - "components/threshold-exporter/app/pkg/confdname/**"
-      - "components/threshold-exporter/app/pkg/config/tree_scan.go"
-      - "components/threshold-exporter/app/pkg/config/platform_overlay.go"
-      - "components/threshold-exporter/app/pkg/config/profile_overlay.go"
-      - "components/threshold-exporter/app/pkg/config/aliases.go"
-      # WHICH root `_` files count as platform files (#2192):
-      # `isRootPlatformKey` / `rootPlatformKeys` live here and are called by
-      # both platform_overlay.go and profile_overlay.go above.
-      - "components/threshold-exporter/app/pkg/config/flat_build.go"
-      # `rootDefaultsCarrier` lives here and max_metrics.go (below) reads the
-      # cap through it; the root-platform loading itself is shared with the
-      # tenant-api merge core.
-      - "components/threshold-exporter/app/pkg/config/merge_tenant.go"
-      # ParseConfigFile decides whether a root platform file is read at all
-      # (a file its typed decode rejects contributes no `tenants:` and no
-      # `profiles:` to any tenant the guard sees).
-      - "components/threshold-exporter/app/pkg/config/config_file.go"
-      # (Profile definitions — `_profiles.yaml`, #2117 — used to have their
-      # own two entries here. They are a subset of the `**/_*` pair at the
-      # top of this list, and the scope step now resolves a changed
-      # `_profiles.yaml` to the tree it lives in instead of routing it to the
-      # zero-target whole-detected-tree run, which validated the wrong tree
-      # whenever the file sat anywhere but the auto-detected root.)
-      # The cardinality cap da-guard uses when --cardinality-limit is omitted
-      # (#2043) — the call below omits it, so a change here changes every run.
-      - "components/threshold-exporter/app/pkg/config/max_metrics.go"
-      # #2295: the receiver types pkg/config's routing resolver looks up
-      # (receiverspec.Known; ADR-036 step 3, #2905, deleted the rest of the
-      # package and pkg/routingpolicy, which da-guard no longer calls).
-      - "components/threshold-exporter/app/pkg/receiverspec/**"
-      # #2904: the route generator this workflow runs beside da-guard, what it
-      # imports, and the constraints its PyYAML is installed from. Over-trigger
-      # on purpose (every `_lib_*`), never under.
-      - "scripts/tools/ops/generate_alertmanager_routes.py"
-      - "scripts/tools/ops/_grar_*.py"
-      - "scripts/tools/_lib_*.py"
-      # #3601: the scope helper the `Determine scope` step runs. It decides
-      # which trees da-guard validates, so a PR changing only it must run
-      # this workflow. (Its imports — `_lib_exitcodes` / `_lib_compat` —
-      # resolve to scripts/tools/ and are covered by the `_lib_*` entry
-      # above.) Pinned by invariant 4 of tests/ops/test_ci_path_filter_coverage.py.
-      - "scripts/ops/guard_defaults_scopes.py"
-      # The build flags of the da-guard this workflow builds (#3601 follow-up):
-      # a change to them changes the binary under test.
-      - "scripts/ops/go_build.sh"
-      # #3797: the deployment policy the route generator step judges under.
-      # Not a config file of a tree, so the scope step's pathspec (the
-      # `**/_*` pair above) does not list it.
+      # ⛔ The two entries above are the SUBJECT, hand-written, and the only
+      # hand-written entries (tests/ops/test_guard_defaults_scopes.py pins
+      # both). Everything below is the tool's code — da-guard and the Go it
+      # compiles, the route generator, the scope helper, what the steps read —
+      # GENERATED from what this job was measured to read (#3756, owner
+      # ruling 2026-11-28): `scripts/ops/workflow_path_filter.py generate`
+      # from `.github/path-traces/guard-defaults-impact.yml.json`. The job's
+      # last `run:` step fails when it reads a tracked file this list does
+      # not cover. The hand list it replaces had drifted: Go compiles a
+      # package whole, and it named nine of pkg/config's files.
+      # `data=` below is the subject data the job reads that does NOT start
+      # it: the files of the conf.d tree a defaults change reaches (tenants
+      # included). A read there is accepted and never listed. The tree
+      # inside the Go module is not data — da-guard embeds its selfcheck
+      # conf.d, so it is code, and `generate --check` says so if it is
+      # ever left in.
+      # BEGIN GENERATED path-trace data=**/conf.d/** data=!components/threshold-exporter/app/**
+      - ".github/actions/go-build-cache/action.yml"
       - ".github/deployment-policy.yaml"
-      - "requirements/ci-constraints.txt"
+      - ".github/path-traces/guard-defaults-impact.yml.json"
       - ".github/workflows/guard-defaults-impact.yml"
+      - ".python-version"
+      - "Makefile"
+      - "components/da-read/*.go"
+      - "components/da-read/go.mod"
+      - "components/da-read/go.sum"
+      - "components/da-read/selfcheck/alertmanager-loader-reason.input"
+      - "components/da-read/selfcheck/alertmanager-loader-reason.stderr"
+      - "components/da-read/selfcheck/alertmanager-loader-reason.want"
+      - "components/da-read/selfcheck/alertmanager.input"
+      - "components/da-read/selfcheck/alertmanager.want"
+      - "components/da-read/selfcheck/prometheus-features.input"
+      - "components/da-read/selfcheck/prometheus-features.want"
+      - "components/da-read/selfcheck/prometheus-rules.input"
+      - "components/da-read/selfcheck/prometheus-rules.want"
+      - "components/da-read/selfcheck/prometheus.input"
+      - "components/da-read/selfcheck/prometheus.want"
+      - "components/da-read/selfcheck/promql-label-flow.input"
+      - "components/da-read/selfcheck/promql-label-flow.want"
+      - "components/da-read/selfcheck/promql-names.input"
+      - "components/da-read/selfcheck/promql-names.want"
+      - "components/da-read/selfcheck/promql-pin.input"
+      - "components/da-read/selfcheck/promql-pin.want"
+      - "components/da-read/selfcheck/promql-reads.input"
+      - "components/da-read/selfcheck/promql-reads.want"
+      - "components/da-read/selfcheck/promql-selectors.input"
+      - "components/da-read/selfcheck/promql-selectors.want"
+      - "components/da-read/selfcheck/promql-shape.input"
+      - "components/da-read/selfcheck/promql-shape.want"
+      - "components/da-tools/app/VERSION"
+      - "components/threshold-exporter/app/cmd/da-crdecode/*.go"
+      - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/any-shape.input"
+      - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/any-shape.want"
+      - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/manifest.input"
+      - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/manifest.want"
+      - "components/threshold-exporter/app/cmd/da-guard/*.go"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/compile-custom-alerts.want"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d/team/t1.yaml"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/default.stderr"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/default.want"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/effective.want"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/key-refs.want"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/key-spellings.input"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/key-spellings.want"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/key-verdict.want"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/parse-tree.want"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/served-values.want"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/severity-dedup.want"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/threshold-values.input"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/threshold-values.want"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/write.input"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/write.want"
+      - "components/threshold-exporter/app/go.mod"
+      - "components/threshold-exporter/app/go.sum"
+      - "components/threshold-exporter/app/internal/confdlayout/*.go"
+      - "components/threshold-exporter/app/internal/guard/*.go"
+      - "components/threshold-exporter/app/internal/guard/findingkind/*.go"
+      - "components/threshold-exporter/app/internal/scrape/*.go"
+      - "components/threshold-exporter/app/internal/thresholdmetric/*.go"
+      - "components/threshold-exporter/app/pkg/confdname/*.go"
+      - "components/threshold-exporter/app/pkg/confedit/*.go"
+      - "components/threshold-exporter/app/pkg/config/*.go"
+      - "components/threshold-exporter/app/pkg/config/recipe_contract.json"
+      - "components/threshold-exporter/app/pkg/keyverdict/*.go"
+      - "components/threshold-exporter/app/pkg/parsetree/*.go"
+      - "components/threshold-exporter/app/pkg/receiverspec/*.go"
+      - "components/threshold-exporter/app/pkg/tenantid/*.go"
+      - "components/threshold-exporter/app/pkg/tenantid/tenant_id.json"
+      - "components/threshold-exporter/app/third_party/yaml.v3/*.go"
+      - "components/threshold-exporter/app/third_party/yaml.v3/go.mod"
+      - "docs/schemas/tenant-config.schema.json"
+      - "helm/threshold-exporter/Chart.yaml"
+      - "k8s/03-monitoring/configmap-rules-platform.yaml"
+      - "requirements/ci-constraints.txt"
+      - "scripts/ops/atime_trace.py"
+      - "scripts/ops/go_build.sh"
+      - "scripts/ops/guard_defaults_scopes.py"
+      - "scripts/ops/paths_filter_glob.py"
+      - "scripts/ops/workflow_path_filter.py"
+      - "scripts/tools/_lib_atomic_write.py"
+      - "scripts/tools/_lib_compat.py"
+      - "scripts/tools/_lib_confd.py"
+      - "scripts/tools/_lib_constants.py"
+      - "scripts/tools/_lib_consumer_read.py"
+      - "scripts/tools/_lib_engine.py"
+      - "scripts/tools/_lib_exitcodes.py"
+      - "scripts/tools/_lib_godispatch.py"
+      - "scripts/tools/_lib_input.py"
+      - "scripts/tools/_lib_io.py"
+      - "scripts/tools/_lib_key_verdict.py"
+      - "scripts/tools/_lib_kubectl.py"
+      - "scripts/tools/_lib_label.py"
+      - "scripts/tools/_lib_metric_sources.py"
+      - "scripts/tools/_lib_output.py"
+      - "scripts/tools/_lib_parse_cache.py"
+      - "scripts/tools/_lib_parse_tree.py"
+      - "scripts/tools/_lib_paths.py"
+      - "scripts/tools/_lib_prometheus.py"
+      - "scripts/tools/_lib_prompt.py"
+      - "scripts/tools/_lib_python.py"
+      - "scripts/tools/_lib_tenant_values.py"
+      - "scripts/tools/_lib_tool_fault.py"
+      - "scripts/tools/_lib_validation.py"
+      - "scripts/tools/_lib_yaml_strict.py"
+      - "scripts/tools/ops/_grar_merge.py"
+      - "scripts/tools/ops/_grar_parse.py"
+      - "scripts/tools/ops/_grar_render.py"
+      - "scripts/tools/ops/_grar_routes.py"
+      - "scripts/tools/ops/_grar_validate.py"
+      - "scripts/tools/ops/_threshold_alerts.py"
+      - "scripts/tools/ops/generate_alertmanager_routes.py"
+      - "scripts/tools/ops/guard_dispatch.py"
+      - "scripts/tools/ops/lint_custom_rules.py"
+      - "scripts/tools/ops/policy_engine.py"
+      # END GENERATED path-trace
   workflow_dispatch:
     inputs:
       config_dir:
@@ -226,6 +300,11 @@ jobs:
           # by `|| true`, the guard silently validated a directory the PR had
           # never touched and posted a green sticky comment (#1219 / TRK-345).
           fetch-depth: 0
+
+      # BEGIN GENERATED path-trace-env job=guard
+      - name: Set access times back, to measure what this job reads (#3756)
+        run: python3 -I scripts/ops/atime_trace.py reset --state "$RUNNER_TEMP/atime-trace.json" --canary-dir "$GITHUB_WORKSPACE/.git/atime-canary"
+      # END GENERATED path-trace-env
 
       - name: Set up Go
         uses: ./.github/actions/go-build-cache
@@ -898,3 +977,17 @@ jobs:
               exit 1
               ;;
           esac
+
+      # BEGIN GENERATED path-trace-assert job=guard
+      - name: Path filter covers everything this job read (#3756)
+        if: ${{ !cancelled() }}
+        run: python3 -I scripts/ops/atime_trace.py finish --state "$RUNNER_TEMP/atime-trace.json" && python3 scripts/ops/workflow_path_filter.py assert --workflow guard-defaults-impact.yml --job guard --state "$RUNNER_TEMP/atime-trace.json" --out "$RUNNER_TEMP/path-trace.json" --leg "${{ strategy.job-index }}/${{ strategy.job-total }}"
+      # END GENERATED path-trace-assert
+
+      - name: Upload the trace
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: path-trace-guard-defaults-impact-guard
+          path: ${{ runner.temp }}/path-trace.json
+          if-no-files-found: warn

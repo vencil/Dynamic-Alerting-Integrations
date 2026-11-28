@@ -769,6 +769,123 @@ def test_a_go_file_is_recorded_even_when_a_hand_written_pattern_covers_it() -> N
     assert record["files"] == ["zgo/za.go"] and record["import_dirs"] == []
 
 
+# ── subject data (`data=` on the path-trace BEGIN line) ──────────────────────
+
+_BEGIN = "# BEGIN GENERATED path-trace (do not edit)"
+
+
+def _declare_data(repo: Path, *globs: str) -> None:
+    _edit(repo, _BEGIN, "# BEGIN GENERATED path-trace "
+          + " ".join(f"data={g}" for g in globs) + " (do not edit)")
+    _git(repo, "add", "-A")
+
+
+def test_subject_data_is_not_recorded_not_listed_and_accepted_by_assert(
+        repo: Path, tmp_path: Path, capsys) -> None:
+    """#3756, owner ruling 2026-11-28: what a diff-driven job reads of its
+    subject follows the PR, so it is declared, not measured. The two `.txt`
+    files the job reads under `data=zlib/*.txt` stay out of the trace and out
+    of `paths`, and `assert` accepts them; without the declaration the same
+    measurement names them."""
+    _declare_data(repo, "zlib/*.txt")
+    state = tmp_path / "t"
+    _record_and_generate(repo, state)
+    files = json.loads(_trace_file(repo).read_text(encoding="utf-8"))["jobs"]["zjob"]["files"]
+    assert "zlib/zopened.txt" not in files and "zlib/zcat.txt" not in files, files
+    assert "zlib/zdirect.py" in files
+    block = _block(repo)
+    assert "zlib/zopened.txt" not in block and "zlib/zcat.txt" not in block
+    traced = wpf.Traced(repo, _workflow(repo), wpf.tracked_files(repo))
+    assert traced.data == ("zlib/*.txt",)
+    assert not paths_filter_glob.on_paths_covers(traced.paths_now(), "zlib/zcat.txt")
+    capsys.readouterr()
+    assert _main(repo, "assert", *_job_args(state)) == 0
+    assert "2 of them subject data" in capsys.readouterr().out
+    assert _main(repo, "generate", "--check") == 0
+    # Control: the same measurement, the declaration gone.
+    _edit(repo, "data=zlib/*.txt ", "")
+    assert _main(repo, "assert", *_job_args(state)) == 1
+    err = capsys.readouterr().err
+    assert "UNCOVERED  zlib/zopened.txt" in err and "UNCOVERED  zlib/zcat.txt" in err
+
+
+def test_the_record_itself_leaves_subject_data_out_whatever_its_kind() -> None:
+    """At the source, not only through `generate`'s pruning: `assert --out`
+    (what `merge` takes from CI) is this record, and nothing prunes it."""
+    record = wpf.job_record({"zd/x.txt", "zd/y.py", "zd/z.go", "za.txt"}, [], ("zd/**",))
+    assert record == {"files": ["za.txt"], "import_dirs": []}
+
+
+def test_generate_prunes_a_recorded_name_that_is_now_subject_data(
+        repo: Path, tmp_path: Path, capsys) -> None:
+    """Declared after the recording: `--check` says the trace and the region
+    hold subject data, `generate` takes both out."""
+    _record_and_generate(repo, tmp_path / "t")
+    _declare_data(repo, "zlib/zopened.txt")
+    capsys.readouterr()
+    assert _main(repo, "generate", "--check") == 1
+    err = capsys.readouterr().err
+    assert ("job `zjob` names zlib/zopened.txt, which is subject data (`data=`)"
+            in err), err
+    assert "not derived: zlib/zopened.txt" in err, err
+    assert _main(repo, "generate") == 0
+    files = json.loads(_trace_file(repo).read_text(encoding="utf-8"))["jobs"]["zjob"]["files"]
+    assert "zlib/zopened.txt" not in files and "zlib/zopened.txt" not in _block(repo)
+    _git(repo, "add", "-A")
+    assert _main(repo, "generate", "--check") == 0
+
+
+@pytest.mark.parametrize("old, new, message", [
+    ("# BEGIN GENERATED path-trace-env job=zjob",
+     "# BEGIN GENERATED path-trace-env job=zjob data=zlib/**", "belongs on the"),
+    (_BEGIN, "# BEGIN GENERATED path-trace data=!zlib/**", "first one must be positive"),
+    (_BEGIN, "# BEGIN GENERATED path-trace data=", "needs a glob after it"),
+])
+def test_a_data_declaration_out_of_place_is_no_answer(
+        repo: Path, old: str, new: str, message: str) -> None:
+    _edit(repo, old, new)
+    before = _workflow(repo).read_bytes()
+    with pytest.raises(CallerError, match=message):
+        _main(repo, "generate")
+    assert _workflow(repo).read_bytes() == before
+
+
+@pytest.mark.parametrize("globs, finding", [
+    (("znowhere/**",), "DEAD        zflow.yaml data=: 'znowhere/**'"),
+    (("zlib/z**/x",), "UNMODELLED  zflow.yaml data=: 'zlib/z**/x'"),
+    # code: a `.py` (and the next one, a `.go`)…
+    (("zlib/**",), "data= covers zlib/zdirect.py, which is the job's code"),
+    (("zdata/**",), "data= covers zdata/zplug.py, which is the job's code"),
+    (("zapp/**",), "data= covers zapp/zpkg/zsrc.go, which is the job's code"),
+    # …the workflow itself, and a file beside a `.go` the trace holds, which
+    # `//go:embed` can compile in although no `.go` names it here.
+    ((".github/workflows/*",), f"data= covers .github/workflows/{WORKFLOW}"),
+    (("zapp/zpkg/*.md",), "data= covers zapp/zpkg/znotes.md, which is the job's code"),
+])
+def test_a_data_glob_is_judged_like_a_pattern_and_kept_off_the_code(
+        repo: Path, tmp_path: Path, capsys, globs: tuple[str, ...], finding: str) -> None:
+    _record_and_generate(repo, tmp_path / "t")
+    _declare_data(repo, *globs)
+    capsys.readouterr()
+    assert _main(repo, "generate", "--check") == 1
+    assert finding in capsys.readouterr().err
+
+
+def test_a_later_negative_data_glob_takes_the_code_back(
+        repo: Path, tmp_path: Path, capsys) -> None:
+    """Control for the DATA rule, and the shape guard-defaults-impact.yml
+    uses: every conf.d tree, less the one inside the Go module."""
+    _record_and_generate(repo, tmp_path / "t")
+    _declare_data(repo, "zdata/**", "!zdata/zplug.py")
+    capsys.readouterr()
+    code = _main(repo, "generate")
+    err = capsys.readouterr().err
+    assert code == 0 and "DATA" not in err, err
+    traced = wpf.Traced(repo, _workflow(repo), wpf.tracked_files(repo))
+    assert wpf.in_data(traced.data, "zdata/zconfig.txt")
+    assert not wpf.in_data(traced.data, "zdata/zplug.py")
+
+
 def _out_file(path: Path, files: list[str], dirs: list[str], *, workflow: str = WORKFLOW,
               job: str = "zjob", leg: str | None = "0/1") -> Path:
     doc = {"workflow": workflow, "jobs": {job: {"files": files, "import_dirs": dirs}}}
@@ -1535,11 +1652,45 @@ def test_the_real_ledger_holds_both_kinds_and_the_ruled_members() -> None:
     # Empty since #3756 stage 3: component-docker-build.yaml, backtest.yaml
     # and forge-e2e-github.yaml each left this list when it was wired.
     assert by_kind[wpf.AWAITS_READ_ASSERTION] == []
+    # The two diff-driven jobs that run code left with #3756's 11-28 ruling:
+    # they are traced (the next test).
     assert by_kind[wpf.DIFF_DRIVEN] == [
         "bench-gate-pr.yaml", "bench-probe-write-latency.yaml",
-        "bench-workload-effect.yaml", "bench-workload-record.yaml",
-        "config-diff-advisory.yml", "guard-defaults-impact.yml"]
+        "bench-workload-effect.yaml", "bench-workload-record.yaml"]
     assert wpf.READ_ASSERTION_ORDER == ()
+
+
+@pytest.mark.parametrize("name, data, subject, code", [
+    ("guard-defaults-impact.yml",
+     ("**/conf.d/**", "!components/threshold-exporter/app/**"),
+     ["**/_*.[Yy][Aa][Mm][Ll]", "**/_*.[Yy][Mm][Ll]"],
+     # the Go of pkg/config whole (nine of its files were listed by hand),
+     # the platform rule ConfigMap the route generator reads (never listed)
+     ["components/threshold-exporter/app/pkg/config/*.go",
+      "k8s/03-monitoring/configmap-rules-platform.yaml",
+      "scripts/ops/guard_defaults_scopes.py"]),
+    ("config-diff-advisory.yml", (),
+     ["components/threshold-exporter/config/conf.d/**"],
+     ["components/threshold-exporter/app/cmd/da-guard/*.go",
+      "scripts/tools/ops/config_diff.py", "scripts/tools/_lib_io.py"]),
+])
+def test_the_diff_driven_advisories_are_traced_with_their_subject_declared(
+        name: str, data: tuple[str, ...], subject: list[str], code: list[str]) -> None:
+    """#3756, owner ruling 2026-11-28: the subject is declared (hand-written
+    entries, `data=`), the code is measured. No entry of the region is a
+    file of the subject, and the job is wired like every traced job."""
+    traced = wpf.Traced(ROOT, ROOT / ".github" / "workflows" / name, wpf.tracked_files(ROOT))
+    assert traced.data == data
+    assert traced.manual == subject
+    assert set(code) <= set(traced.block), sorted(set(code) - set(traced.block))
+    tracked = wpf.tracked_files(ROOT)
+    for entry in traced.block:
+        for f in wpf.matching(entry, tracked):
+            assert not wpf.in_data(data, f), (entry, f)
+            assert not paths_filter_glob.on_paths_covers(subject, f) or f.endswith(".go"), (entry, f)
+    assert traced.wiring_errors() == []
+    assert traced.data_findings() == []
+    assert name not in wpf.ADVISORY_PATH_GATES
 
 
 def _all_real_patterns() -> list[str]:
