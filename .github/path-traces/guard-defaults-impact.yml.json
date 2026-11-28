@@ -596,6 +596,29 @@
         "scripts/ops",
         "scripts/tools",
         "scripts/tools/ops"
+      ],
+      "listed": [
+        "components/da-read",
+        "components/da-read/selfcheck",
+        "components/threshold-exporter/app/cmd/da-crdecode",
+        "components/threshold-exporter/app/cmd/da-crdecode/selfcheck",
+        "components/threshold-exporter/app/cmd/da-guard",
+        "components/threshold-exporter/app/cmd/da-guard/selfcheck",
+        "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d",
+        "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d/team",
+        "components/threshold-exporter/app/internal/confdlayout",
+        "components/threshold-exporter/app/internal/guard",
+        "components/threshold-exporter/app/internal/guard/findingkind",
+        "components/threshold-exporter/app/internal/scrape",
+        "components/threshold-exporter/app/internal/thresholdmetric",
+        "components/threshold-exporter/app/pkg/confdname",
+        "components/threshold-exporter/app/pkg/confedit",
+        "components/threshold-exporter/app/pkg/config",
+        "components/threshold-exporter/app/pkg/keyverdict",
+        "components/threshold-exporter/app/pkg/parsetree",
+        "components/threshold-exporter/app/pkg/receiverspec",
+        "components/threshold-exporter/app/pkg/tenantid",
+        "components/threshold-exporter/app/third_party/yaml.v3"
       ]
     }
   },

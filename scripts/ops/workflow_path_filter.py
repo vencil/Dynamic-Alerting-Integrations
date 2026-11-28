@@ -31,6 +31,14 @@ times (owner ruling on #3756). Three pieces:
             the job read. A `.go` file is written as `<its directory>/*.go` —
             wider than the build (`_test.go`, other platforms), and so a new
             source file of a package already built is covered before any run;
+          · `<dir>/*` for each directory the job LISTED (the trace's
+            `listed`: a `go:embed` directory, a `glob` over `rule-packs/`,
+            Go's own package scan), so a file ADDED there starts the
+            workflow — a list of the files present at recording time does
+            not. Not for a directory Python's import system lists
+            (`python_lookup_dirs`), one under `data=` or a hand-written
+            pattern, or one with no tracked file directly in it. A file
+            directly in a listed directory is not listed again;
           · literal `import` statements, at any depth, in the `.py` files of
             the trace, looked up in the directories holding those files and
             followed to a fixpoint — what a branch the CI arguments do not
@@ -58,18 +66,26 @@ workflow and nowhere else:
     order with `!` taking one back (as `paths`): subject data the job reads
     that does NOT start it — the tenant files of a conf.d tree a defaults
     change reaches. A read under these is left out of the trace, whatever
-    its kind, and accepted by `assert`; `generate` prunes such a name from a
-    committed trace. They are not in `on.pull_request.paths`.
+    its kind, and accepted by `assert`. They are not in
+    `on.pull_request.paths`.
 
-`generate --check` judges the `data=` globs as it judges `paths` (DEAD,
-UNMODELLED) and for what they must not hide (DATA): a glob that reaches a
-tracked `.py` or `.go` file, the workflow or its trace, or a file below the
-directory of a `.go` file the trace holds (`//go:embed` reads beneath its
-package) would let the job's code change without starting it. That the
-hand-written entries are exactly the subject is pinned beside each
-workflow's own tests (tests/ops/test_guard_defaults_scopes.py,
+`generate` and `generate --check` judge the `data=` globs as `paths` is
+judged (DEAD, UNMODELLED) and for what they must not hide (DATA), and exit 1
+on any of it: a glob that reaches a file or listed directory the committed
+trace MEASURED (`record` never writes a read under `data=`, so such a glob
+was declared over code — `data=Makefile` — and the trace is never pruned to
+fit it); and, as a net for what no run read yet, a tracked `.py` or `.go`
+file, the workflow or its trace, or a file below the directory of a `.go`
+file the trace holds (`//go:embed` reads beneath its package). `data=` on any
+other line — another region's BEGIN, an END line — is exit 2. That the
+hand-written entries are exactly the subject, and that `data=` is exactly the
+trees the job validates, is pinned beside each workflow's own tests
+(tests/ops/test_guard_defaults_scopes.py,
 tests/ops/test_config_diff_advisory_workflow.py), which compare them with the
-set the job picks its work items from.
+set the job picks its work items from. ⚠️ Those tests are the only thing that
+notices `data=` deleted from a workflow altogether: nothing here knows a
+workflow ought to declare one, and the job's `assert` then names the subject
+files it read — red on the next run, not on the PR that deleted it.
 
 A MATRIX job is one job id with several legs, each reading its own part
 (component-docker-build.yaml: eight images). Every leg runs the same two
@@ -114,9 +130,14 @@ time that did not move is not proof that a file was not used
   * what runs before `reset` — the checkout — and after `finish` — an
     action's post step, an upload — is outside the measurement. So is a step
     that did not run (an earlier step failed): it read nothing;
-  * a directory listing is not a read: a file ADDED to a directory a job scans
-    starts the workflow only if a pattern covers the directory (the `.go`
-    widening above is the one place this tool adds such a pattern itself);
+  * a directory listing is not a read, and is recorded as `listed`: a file
+    ADDED to a listed directory starts the workflow through its `<dir>/*`
+    (`assert` names a listed directory `paths` does not cover). Not covered:
+    a SUBdirectory added to a listed one (`*` does not cross `/`; the next
+    run lists it and `assert` names it); a file added to a directory the
+    exemptions above leave out — Python's import directories and their
+    ancestors, read by a `glob` as well; a trace recorded before `listed`
+    existed (LISTINGS_NOT_RECORDED);
   * a tracked file the job REPLACED (a new inode at the path) or deleted is
     reported by atime_trace.py as replaced / gone. Whether the old content
     was read first is unknown, so both are COUNTED as read here — a job that
@@ -208,7 +229,8 @@ BEGIN = re.compile(
     r"^(?P<indent>[ \t]*)# BEGIN GENERATED (?P<kind>path-trace(?:-env|-assert)?)"
     r"(?![\w-])(?P<rest>[^\r\n]*)")
 END = re.compile(
-    r"^[ \t]*# END GENERATED (?P<kind>path-trace(?:-env|-assert)?)(?![\w-])")
+    r"^[ \t]*# END GENERATED (?P<kind>path-trace(?:-env|-assert)?)(?![\w-])"
+    r"(?P<rest>[^\r\n]*)")
 JOB_ARG = re.compile(r"\bjob=(?P<job>[\w-]+)")
 # `data=<glob>` on the `path-trace` BEGIN line, once per glob: the workflow's
 # subject data (module docstring). Whitespace ends a glob, so a glob holds none.
@@ -339,6 +361,25 @@ READ_ASSERTION_ORDER: tuple[str, ...] = ()
 # Empty since #3756: its one entry was a pattern of ci.yml's `portal` dorny
 # filter, which is gone with the gate.
 RESERVED_PATTERNS: dict[tuple[str, str, str], str] = {}
+
+# Traced workflows whose committed trace was recorded before `record` wrote
+# the directories a job LISTED (#3756, review of the 11-28 work: a file added
+# to a `go:embed` directory or to a directory read by `glob` started nothing).
+# Their `paths` hold no `<dir>/*` entry yet, and `assert` does not check their
+# listings — it says so — until the trace is recorded again: every CI run's
+# `--out` file now carries `listed`, and `merge` of it (all legs) fills it in.
+# Their jobs need what this checkout cannot run (a registry, Docker, a
+# Prometheus, the GitHub API). Checked both ways by `generate --check`: a
+# trace without `listed` that is not here is UNLISTED, an entry whose trace
+# has it (or that is not traced) is STALE.
+_LISTINGS_WHY = ("recorded before `listed` existed; the job needs {what}, so it "
+                 "is re-recorded from a CI run's `--out` file with `merge`")
+LISTINGS_NOT_RECORDED: dict[str, str] = {
+    "backtest.yaml": _LISTINGS_WHY.format(what="a Prometheus"),
+    "component-docker-build.yaml": _LISTINGS_WHY.format(what="Docker builds of eight images"),
+    "forge-e2e-github.yaml": _LISTINGS_WHY.format(what="the GitHub API"),
+    "image-ref-resolve.yaml": _LISTINGS_WHY.format(what="image registries"),
+}
 
 
 def _caller_error(message: str) -> _lib_exitcodes.CallerError:
@@ -515,6 +556,10 @@ def find_regions(lines: list[str], where: str) -> list[Region]:
                     "before the previous region's END.")
             open_at = (i, begin)
         elif end:
+            if DATA_ARG.search(end.group("rest")):
+                raise _caller_error(
+                    f"{where}:{i + 1}: `data=` on an END line is read by nothing; "
+                    "it belongs on the `# BEGIN GENERATED path-trace` line.")
             if open_at is None or open_at[1].group("kind") != end.group("kind"):
                 raise _caller_error(
                     f"{where}:{i + 1}: `# END GENERATED {end.group('kind')}` "
@@ -645,14 +690,72 @@ def read_state(root: Path, state_path: Path, tracked: frozenset[str]) -> set[str
     return read
 
 
+def read_listed(state_path: Path, tracked: frozenset[str]) -> set[str]:
+    """The tracked directories the measurement names as LISTED (the union of
+    every segment's `dirs`; `.` is the checkout root). Read after
+    `read_state` has judged the same file a finished measurement."""
+    with open(state_path, encoding="utf-8") as handle:
+        segments = json.load(handle)["segments"]
+    listed: set[str] = set()
+    for segment in segments:
+        dirs = segment.get("dirs", [])
+        if not (isinstance(dirs, list) and all(isinstance(d, str) for d in dirs)):
+            raise _caller_error(
+                f"{state_path}: a segment's `dirs` is not a list of paths, so "
+                "which directories the job listed is unknown.")
+        listed |= set(dirs)
+    known = {"."} | {d for f in tracked for d in _parents(f)}
+    return listed & known
+
+
+#: The name a file ADDED to a listed directory is judged by: `D/*` covers it,
+#: a list of D's present files does not.
+LISTING_PROBE = "zz-path-trace-new-file"
+
+
+def listing_probe(directory: str) -> str:
+    return LISTING_PROBE if directory == "." else f"{directory}/{LISTING_PROBE}"
+
+
+def listing_entry(directory: str) -> str:
+    """What a listed directory puts in `paths`: every file directly in it.
+    `*` does not cross `/`; a walk lists each subdirectory it enters, and each
+    is its own entry."""
+    return "*" if directory == "." else f"{directory}/*"
+
+
+def python_lookup_dirs(import_dirs: list[str] | set[str]) -> set[str]:
+    """Directories whose listing is Python's import system, not the job: the
+    directories holding a `.py` the job read, and every ancestor of them —
+    the interpreter lists each `sys.path` entry, and scripts here put their
+    parents there (`os.path.join(here, '..')`: measured, the generator lists
+    `scripts/` through `scripts/tools/..`). What an import can load from them
+    is the literal-import closure's to list."""
+    out: set[str] = set()
+    for d in import_dirs:
+        out |= {d, "."} | set(_parents(f"{d}/x")) if d != "." else {"."}
+    return out
+
+
 def in_data(data: tuple[str, ...] | list[str], path: str) -> bool:
     """Is *path* subject data of a workflow whose `data=` globs are *data*?
     Read in order, the last matching glob deciding, as `paths` is."""
     return bool(data) and on_paths_covers(list(data), path)
 
 
-def job_record(read: set[str], manual: list[str], data: tuple[str, ...] = ()) -> dict:
+def job_record(read: set[str], manual: list[str], data: tuple[str, ...] = (),
+               listed: set[str] | frozenset[str] = frozenset(),
+               tracked: tuple[str, ...] | frozenset[str] = ()) -> dict:
     """The committed form of one job's trace.
+
+    `listed`: the directories the job LISTED (#3756 review: a `go:embed`
+    directory, a `glob` over `rule-packs/`). Each becomes `<dir>/*` in
+    `paths`, so a file ADDED there starts the workflow — a list of the files
+    present when it was recorded does not. Left out: a directory with no
+    tracked file directly in it (`<dir>/*` would match nothing), one under
+    `data=` or a hand-written pattern (a file added there is covered
+    already), and `python_lookup_dirs` (Python's import system lists them;
+    the literal-import closure answers what it loads).
 
     A file under the workflow's `data=` globs is left out, whatever its kind:
     which of them a run reads follows the PR (the conf.d files a defaults
@@ -668,10 +771,16 @@ def job_record(read: set[str], manual: list[str], data: tuple[str, ...] = ()) ->
     root is always looked in as well (`required_entries`)."""
     read = {f for f in read if not in_data(data, f)}
     python = {f for f in read if f.endswith((".py", ".go"))}
+    import_dirs = sorted({f.rpartition("/")[0] or "." for f in python if f.endswith(".py")})
+    lookup = python_lookup_dirs(import_dirs)
+    direct = {f.rpartition("/")[0] or "." for f in tracked}
     return {
         "files": sorted(python | {f for f in read if not on_paths_covers(manual, f)}),
-        "import_dirs": sorted({f.rpartition("/")[0] or "." for f in python
-                               if f.endswith(".py")}),
+        "import_dirs": import_dirs,
+        "listed": sorted(d for d in listed
+                         if d not in lookup and d in direct
+                         and not in_data(data, listing_probe(d))
+                         and not on_paths_covers(manual, listing_probe(d))),
     }
 
 
@@ -680,18 +789,21 @@ def trace_path(root: Path, workflow: str) -> Path:
 
 
 TRACE_JOB_KEYS = ("files", "import_dirs")
+# Written since #3756's review round; a trace recorded before it has none and
+# is named in LISTINGS_NOT_RECORDED until it is recorded again.
+TRACE_JOB_OPTIONAL = ("listed",)
 
 
 def _check_job_record(job: object) -> None:
     """Raises unless *job* is one job's record as this tool writes it."""
     if not isinstance(job, dict):
         raise TypeError("a job's record is not a mapping")
-    other = sorted(set(job) - set(TRACE_JOB_KEYS))
+    other = sorted(set(job) - set(TRACE_JOB_KEYS) - set(TRACE_JOB_OPTIONAL))
     if other:
         raise TypeError(
             f"a job holds {', '.join(f'`{k}`' for k in other)}, which this tool "
             "does not write (a `go` key is the pre-atime format)")
-    for key in TRACE_JOB_KEYS:
+    for key in TRACE_JOB_KEYS + tuple(k for k in TRACE_JOB_OPTIONAL if k in job):
         if not (isinstance(job[key], list) and all(isinstance(v, str) for v in job[key])):
             raise TypeError(f"`{key}` is not a list of strings")
 
@@ -811,14 +923,16 @@ def required_entries(root: Path, workflow: str, trace: dict,
         root, {f for f in MACHINERY if f in tracked},
         list(MACHINERY_IMPORT_DIRS), tracked)
     for job in trace["jobs"].values():
-        # Not a file under `data=`: `generate` prunes one from the trace, and
-        # until then it must not reach the trigger either.
-        files = {f for f in job["files"] if f in tracked and not in_data(data, f)}
+        files = {f for f in job["files"] if f in tracked}
+        listed = set(job.get("listed", ()))
+        entries |= {listing_entry(d) for d in listed}
         # The root too: a job started as `python -m pkg.main` resolves
         # `import pkg.lazy` from it, whichever directories it read files in.
         closure = literal_import_closure(
             root, files, sorted({".", *job["import_dirs"]}), tracked)
-        entries |= {go_package_glob(f) if f.endswith(".go") else f for f in closure}
+        # A file directly in a listed directory is covered by its `<dir>/*`.
+        entries |= {go_package_glob(f) if f.endswith(".go") else f for f in closure
+                    if (f.rpartition("/")[0] or ".") not in listed}
     return entries
 
 
@@ -926,10 +1040,16 @@ class Traced:
         """The `data=` globs, judged like a `paths` pattern (modelled, alive)
         and for what they must not hide: a read under them is accepted
         unlisted, so a glob that reaches the job's CODE would let the code
-        change without starting the workflow. Code is a tracked `.py` or
-        `.go` file, the workflow and its trace, and any tracked file below
-        the directory of a `.go` file the job's trace holds (`//go:embed`
-        reads files beneath the package: da-guard's `selfcheck/conf.d`)."""
+        change without starting the workflow.
+
+        Code is, first, whatever the committed trace MEASURED: `record` never
+        writes a read under `data=` there, so a trace file or listed
+        directory that a `data=` glob reaches is a glob declared over code
+        (`data=Makefile`), and is refused — not pruned. Second, as a net for
+        what no run read yet: a tracked `.py` or `.go` file, the workflow and
+        its trace, and any tracked file below the directory of a `.go` file
+        the trace holds (`//go:embed` reads files beneath the package:
+        da-guard's `selfcheck/conf.d`)."""
         findings = []
         for glob in self.data:
             positive = glob[1:] if glob.startswith("!") else glob
@@ -945,12 +1065,23 @@ class Traced:
                     "file — the subject it names has moved or gone")
         if any(f.startswith("UNMODELLED") for f in findings):
             return findings
+        reported: set[str] = set()
+        for job_id, job in sorted(self.trace["jobs"].items()):
+            measured = [f for f in job["files"] if in_data(self.data, f)]
+            measured += [listing_entry(d) for d in job.get("listed", ())
+                         if in_data(self.data, listing_probe(d))]
+            findings += [
+                f"DATA        {self.name} data= covers {f}, which job "
+                f"`{job_id}` was measured to read as code ({TRACES}/"
+                f"{self.name}.json): a change to it would start nothing. "
+                "Narrow the globs" for f in measured if f not in reported]
+            reported |= set(measured)
         packages = {f.rpartition("/")[0] for job in self.trace["jobs"].values()
                     for f in job["files"] if f.endswith(".go")}
         own = {f"{WORKFLOWS}/{self.name}",
                trace_path(self.root, self.name).relative_to(self.root).as_posix()}
         for f in self.tracked:
-            if not in_data(self.data, f):
+            if not in_data(self.data, f) or f in reported:
                 continue
             if (f.endswith((".py", ".go")) or f in own
                     or any(f.startswith(f"{d}/") for d in packages if d)):
@@ -1254,7 +1385,8 @@ def _job_trace(args: argparse.Namespace) -> tuple[Traced, set[str], dict]:
             f"{args.workflow} has no job `{args.job}` (it has: "
             f"{', '.join(traced.job_ids()) or 'none'}).")
     read = read_state(args.root, Path(args.state), frozenset(tracked))
-    return traced, read, job_record(read, traced.manual, traced.data)
+    listed = read_listed(Path(args.state), frozenset(tracked))
+    return traced, read, job_record(read, traced.manual, traced.data, listed, tracked)
 
 
 def cmd_assert(args: argparse.Namespace) -> int:
@@ -1278,14 +1410,29 @@ def cmd_assert(args: argparse.Namespace) -> int:
           "(by access time)"
           + (f", {len(subject)} of them subject data (`data=`), accepted unlisted."
              if traced.data else "."))
-    if not uncovered:
-        print("Every one is covered by `on.pull_request.paths`.")
+    # A directory the job listed: a file ADDED there must start the workflow
+    # (`record` already left out what needs no entry).
+    unlisted = sorted(d for d in record["listed"]
+                      if not on_paths_covers(traced.paths_now(), listing_probe(d)))
+    if unlisted and traced.name in LISTINGS_NOT_RECORDED:
+        print(f"{len(unlisted)} listed director(ies) not checked: {traced.name} "
+              "is in LISTINGS_NOT_RECORDED (its trace predates them) — merge "
+              "this run's `--out` file to record them.")
+        unlisted = []
+    if not uncovered and not unlisted:
+        print("Every one is covered by `on.pull_request.paths`"
+              + (f", and so is a file added to any of the {len(record['listed'])} "
+                 "director(ies) it listed." if record["listed"] else "."))
         return EXIT_OK
-    print(f"\n{len(uncovered)} file(s) this job read are NOT covered by "
-          f"{traced.name}'s `on.pull_request.paths` — a PR changing only one of "
-          "them would not start this workflow:", file=sys.stderr)
+    print(f"\n{len(uncovered) + len(unlisted)} read(s) of this job are NOT covered "
+          f"by {traced.name}'s `on.pull_request.paths` — a PR changing only one "
+          "of these files, or adding a file to one of these directories, would "
+          "not start this workflow:", file=sys.stderr)
     for f in uncovered:
         print(f"  UNCOVERED  {f}", file=sys.stderr)
+    for d in unlisted:
+        print(f"  UNCOVERED  {listing_entry(d)}  (a directory the job listed)",
+              file=sys.stderr)
     if legs > 1:
         how = (f"this is leg {args.leg} of a matrix job, and the job's entry is "
                f"the union of all {legs}: download every leg's `--out` file "
@@ -1364,6 +1511,8 @@ def cmd_merge(args: argparse.Namespace) -> int:
             f"{', '.join(traced.job_ids()) or 'none'}).")
     files: set[str] = set()
     dirs: set[str] = set()
+    listed: set[str] = set()
+    all_listed = True
     seen: dict[int, str] = {}
     totals: set[int] = set()
     known = frozenset(tracked)
@@ -1381,7 +1530,7 @@ def cmd_merge(args: argparse.Namespace) -> int:
             job = doc["jobs"][args.job]
             _check_job_record(job)
             strange = sorted(set(job["files"]) - known)[:3] + sorted(
-                set(job["import_dirs"]) - known_dirs)[:3]
+                (set(job["import_dirs"]) | set(job.get("listed", ()))) - known_dirs)[:3]
             if strange:
                 raise ValueError(
                     f"it names {', '.join(strange)}, not tracked in this checkout")
@@ -1392,13 +1541,17 @@ def cmd_merge(args: argparse.Namespace) -> int:
                 "written.") from exc
         files |= set(job["files"])
         dirs |= set(job["import_dirs"])
+        listed |= set(job.get("listed", ()))
+        all_listed = all_listed and "listed" in job
     if len(totals) != 1 or len(seen) != next(iter(totals)):
         raise _caller_error(
             f"`merge` needs every leg of job `{args.job}`, each once: got "
             f"leg(s) {', '.join(str(i) for i in sorted(seen))} of "
             f"{' or '.join(str(t) for t in sorted(totals))}. Nothing was written.")
-    out = _write_job_record(args.root, traced, args.job,
-                            {"files": sorted(files), "import_dirs": sorted(dirs)})
+    record = {"files": sorted(files), "import_dirs": sorted(dirs)}
+    if all_listed:
+        record["listed"] = sorted(listed)
+    out = _write_job_record(args.root, traced, args.job, record)
     print(f"merged {len(args.out_files)} measurement(s) of job `{args.job}`: "
           f"{len(files)} file(s) in {out.relative_to(args.root).as_posix()}; now "
           "run `workflow_path_filter.py generate`.")
@@ -1455,6 +1608,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
     traced_names: set[str] = set()
     gated: set[str] = set()
     seen: set[tuple[str, str, str]] = set()
+    unlisted_names: set[str] = set()
     for path in _workflow_files(root):
         workflow = load_workflow(path)
         if _gate_or_caller_error(workflow, path.name) is not None:
@@ -1472,11 +1626,13 @@ def cmd_generate(args: argparse.Namespace) -> int:
             continue
         traced_names.add(path.name)
         traced = Traced(root, path, tracked)
-        # Trace entries for files that are gone, or that are subject data
-        # (`data=` declared after the recording): `generate` prunes them.
+        if any("listed" not in job for job in traced.trace["jobs"].values()):
+            unlisted_names.add(path.name)
+        # Trace entries for files that are gone: `generate` prunes them. (Not
+        # a measured file under `data=`: that is a DATA finding, never pruned
+        # — pruning let a `data=` glob take code out of `paths` silently.)
         known = frozenset(tracked)
-        stale = {job_id: sorted(f for f in job["files"]
-                                if f not in known or in_data(traced.data, f))
+        stale = {job_id: sorted(f for f in job["files"] if f not in known)
                  for job_id, job in traced.trace["jobs"].items()}
         stale = {j: s for j, s in stale.items() if s}
         if stale and not args.check:
@@ -1514,9 +1670,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
                        "entry order differs)"))
             findings += [
                 f"DRIFT       {TRACES}/{path.name}.json: job `{j}` names "
-                f"{f}, which is "
-                + ("subject data (`data=`)" if in_data(traced.data, f)
-                   else "no longer a tracked file")
+                f"{f}, which is no longer a tracked file"
                 for j, files in stale.items() for f in files]
             findings += pattern_findings(workflow, path.name, tracked, seen)
         else:
@@ -1528,6 +1682,16 @@ def cmd_generate(args: argparse.Namespace) -> int:
             # not reported as dead by the same run.
             findings += pattern_findings(result, path.name, tracked, seen)
     findings += _ledger_findings(traced_names, gated, seen)
+    findings += [
+        f"UNLISTED    {name}: a job's trace has no `listed` (the directories it "
+        "listed), so a file added to one would start nothing. Record it again "
+        "(`record`, or `merge` of a CI run's `--out` files)"
+        for name in sorted(unlisted_names - set(LISTINGS_NOT_RECORDED))]
+    findings += [
+        f"STALE       LISTINGS_NOT_RECORDED names {name}, whose trace "
+        + ("records its listings now" if name in traced_names else "does not exist")
+        + " — delete the entry"
+        for name in sorted(set(LISTINGS_NOT_RECORDED) - unlisted_names)]
     # Every workflow has been read and every region placed by now: a caller
     # error above leaves the tree as it was. Every target is judged before the
     # first write (#3981), and each is named as it is written, so a write

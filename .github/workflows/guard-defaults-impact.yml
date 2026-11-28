@@ -125,7 +125,10 @@ on:
       # included). A read there is accepted and never listed. The tree
       # inside the Go module is not data — da-guard embeds its selfcheck
       # conf.d, so it is code, and `generate --check` says so if it is
-      # ever left in.
+      # ever left in. A directory the job LISTS is `<dir>/*` below, so a file
+      # added to one (a selfcheck case) starts the job. ⚠️ Deleting `data=`
+      # altogether is caught only by tests/ops/test_guard_defaults_scopes.py;
+      # without it the job's last step names the tenant files it read.
       # BEGIN GENERATED path-trace data=**/conf.d/** data=!components/threshold-exporter/app/**
       - ".github/actions/go-build-cache/action.yml"
       - ".github/deployment-policy.yaml"
@@ -133,73 +136,29 @@ on:
       - ".github/workflows/guard-defaults-impact.yml"
       - ".python-version"
       - "Makefile"
-      - "components/da-read/*.go"
-      - "components/da-read/go.mod"
-      - "components/da-read/go.sum"
-      - "components/da-read/selfcheck/alertmanager-loader-reason.input"
-      - "components/da-read/selfcheck/alertmanager-loader-reason.stderr"
-      - "components/da-read/selfcheck/alertmanager-loader-reason.want"
-      - "components/da-read/selfcheck/alertmanager.input"
-      - "components/da-read/selfcheck/alertmanager.want"
-      - "components/da-read/selfcheck/prometheus-features.input"
-      - "components/da-read/selfcheck/prometheus-features.want"
-      - "components/da-read/selfcheck/prometheus-rules.input"
-      - "components/da-read/selfcheck/prometheus-rules.want"
-      - "components/da-read/selfcheck/prometheus.input"
-      - "components/da-read/selfcheck/prometheus.want"
-      - "components/da-read/selfcheck/promql-label-flow.input"
-      - "components/da-read/selfcheck/promql-label-flow.want"
-      - "components/da-read/selfcheck/promql-names.input"
-      - "components/da-read/selfcheck/promql-names.want"
-      - "components/da-read/selfcheck/promql-pin.input"
-      - "components/da-read/selfcheck/promql-pin.want"
-      - "components/da-read/selfcheck/promql-reads.input"
-      - "components/da-read/selfcheck/promql-reads.want"
-      - "components/da-read/selfcheck/promql-selectors.input"
-      - "components/da-read/selfcheck/promql-selectors.want"
-      - "components/da-read/selfcheck/promql-shape.input"
-      - "components/da-read/selfcheck/promql-shape.want"
+      - "components/da-read/*"
+      - "components/da-read/selfcheck/*"
       - "components/da-tools/app/VERSION"
-      - "components/threshold-exporter/app/cmd/da-crdecode/*.go"
-      - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/any-shape.input"
-      - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/any-shape.want"
-      - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/manifest.input"
-      - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/manifest.want"
-      - "components/threshold-exporter/app/cmd/da-guard/*.go"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/compile-custom-alerts.want"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d/team/t1.yaml"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/default.stderr"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/default.want"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/effective.want"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/key-refs.want"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/key-spellings.input"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/key-spellings.want"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/key-verdict.want"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/parse-tree.want"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/served-values.want"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/severity-dedup.want"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/threshold-values.input"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/threshold-values.want"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/write.input"
-      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/write.want"
+      - "components/threshold-exporter/app/cmd/da-crdecode/*"
+      - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/*"
+      - "components/threshold-exporter/app/cmd/da-guard/*"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/*"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d/team/*"
       - "components/threshold-exporter/app/go.mod"
       - "components/threshold-exporter/app/go.sum"
-      - "components/threshold-exporter/app/internal/confdlayout/*.go"
-      - "components/threshold-exporter/app/internal/guard/*.go"
-      - "components/threshold-exporter/app/internal/guard/findingkind/*.go"
-      - "components/threshold-exporter/app/internal/scrape/*.go"
-      - "components/threshold-exporter/app/internal/thresholdmetric/*.go"
-      - "components/threshold-exporter/app/pkg/confdname/*.go"
-      - "components/threshold-exporter/app/pkg/confedit/*.go"
-      - "components/threshold-exporter/app/pkg/config/*.go"
-      - "components/threshold-exporter/app/pkg/config/recipe_contract.json"
-      - "components/threshold-exporter/app/pkg/keyverdict/*.go"
-      - "components/threshold-exporter/app/pkg/parsetree/*.go"
-      - "components/threshold-exporter/app/pkg/receiverspec/*.go"
-      - "components/threshold-exporter/app/pkg/tenantid/*.go"
-      - "components/threshold-exporter/app/pkg/tenantid/tenant_id.json"
-      - "components/threshold-exporter/app/third_party/yaml.v3/*.go"
-      - "components/threshold-exporter/app/third_party/yaml.v3/go.mod"
+      - "components/threshold-exporter/app/internal/confdlayout/*"
+      - "components/threshold-exporter/app/internal/guard/*"
+      - "components/threshold-exporter/app/internal/guard/findingkind/*"
+      - "components/threshold-exporter/app/internal/scrape/*"
+      - "components/threshold-exporter/app/internal/thresholdmetric/*"
+      - "components/threshold-exporter/app/pkg/confdname/*"
+      - "components/threshold-exporter/app/pkg/confedit/*"
+      - "components/threshold-exporter/app/pkg/config/*"
+      - "components/threshold-exporter/app/pkg/keyverdict/*"
+      - "components/threshold-exporter/app/pkg/parsetree/*"
+      - "components/threshold-exporter/app/pkg/receiverspec/*"
+      - "components/threshold-exporter/app/pkg/tenantid/*"
+      - "components/threshold-exporter/app/third_party/yaml.v3/*"
       - "docs/schemas/tenant-config.schema.json"
       - "helm/threshold-exporter/Chart.yaml"
       - "k8s/03-monitoring/configmap-rules-platform.yaml"
@@ -614,9 +573,10 @@ jobs:
             # ordering is stated.
             # ⚠️ The removal was right; the reason first given for it was not.
             # It said the numbers "point at a file in another component that
-            # this workflow never reads". False, and measured so: `paths:`
-            # above lists `cmd/da-guard/**` as a trigger and the build step
-            # below compiles that very package. main.go is the thing this
+            # this workflow never reads". False, and measured so: the build
+            # step compiles that very package, and the generated `paths:`
+            # region (#3756) lists it because the job was measured reading
+            # it (`cmd/da-guard/*`). main.go is the thing this
             # workflow exists to run. The numbers had to go because nothing
             # checks them and an unrelated edit to that file moves them all,
             # not because the file is far away.
@@ -798,8 +758,10 @@ jobs:
           if [ "$RAN_TARGET" -eq 0 ]; then
             # No conf.d tree resolved from this diff. This is NOT necessarily a
             # broken scope computation: apart from the `**/_*` pair, every
-            # entry in the `paths:` filter above is the guard's own source /
-            # this workflow. A PR that touches only those (plus, possibly, `_`
+            # entry in the `paths:` filter above is generated from what this
+            # job was measured to read — the guard's code, the route
+            # generator's, the files they load — or this workflow (#3756). A
+            # PR that touches only those (plus, possibly, `_`
             # files outside every conf.d tree, or golden-fixture files — both
             # reported above as NOT CHECKED) legitimately resolves no tree — and validating the whole detected tree is
             # exactly the right smoke test for "does the guard still work

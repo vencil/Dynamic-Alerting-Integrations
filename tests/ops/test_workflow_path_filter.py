@@ -107,6 +107,8 @@ open(os.path.join(ROOT, 'zlib', 'zopened.txt')).read()
 os.close(os.open(os.path.join(ROOT, 'zlib', 'zunread.txt'), os.O_RDONLY))
 for name in ('zlib/zcat.txt', 'zapp/zpkg/zsrc.go'):
     subprocess.run(['cat', os.path.join(ROOT, name)], stdout=subprocess.DEVNULL, check=True)
+for name in sorted(os.listdir(os.path.join(ROOT, 'zlist'))):
+    open(os.path.join(ROOT, 'zlist', name)).read()
 if len(sys.argv) > 1:
     import zlazy
 """
@@ -125,6 +127,8 @@ FILES = {
     "zpkg/zmod.py": "def f():\n    from . import zsibling\n",
     "zpkg/zsibling.py": "VALUE = 5\n",
     "zdata/zconfig.txt": "y\n",
+    "zlist/za.txt": "a\n",       # read by listing the directory (a `glob`)
+    "zlist/zb.txt": "b\n",
     "zdata/zplug.py": "def f():\n    import zhidden\n",
     "zapp/zpkg/zsrc.go": "package zpkg\n",
     "zapp/zpkg/zother_test.go": "package zpkg\n",
@@ -144,13 +148,14 @@ EXPECTED_BLOCK = {
     "zlib/zdeep.py",              # …and the import inside zlazy's function
     "zlib/zhidden.py",            # literal import inside a hand-covered `.py`
     "zapp/zpkg/*.go",             # a `.go` file read → its package directory
+    "zlist/*",                    # a LISTED directory → every file directly in it
 }
 # What the measured job read. `zlib/zunread.txt` is not in it: opened and
 # closed, never read.
 EXPECTED_READ = {
     "ztool/zmain.py", "zlib/zdirect.py", "zdata/zplug.py", "zpkg/__init__.py",
     "zpkg/zmod.py", "zdata/zconfig.txt", "zlib/zopened.txt", "zlib/zcat.txt",
-    "zapp/zpkg/zsrc.go",
+    "zapp/zpkg/zsrc.go", "zlist/za.txt", "zlist/zb.txt",
 }
 
 
@@ -174,6 +179,7 @@ def repo(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(wpf, "ADVISORY_PATH_GATES", {})
     monkeypatch.setattr(wpf, "READ_ASSERTION_ORDER", ())
     monkeypatch.setattr(wpf, "RESERVED_PATTERNS", {})
+    monkeypatch.setattr(wpf, "LISTINGS_NOT_RECORDED", {})
     monkeypatch.setattr(wpf, "MACHINERY", ())
     return repo.resolve()
 
@@ -266,7 +272,8 @@ def test_the_record_keeps_python_files_and_drops_other_hand_covered_ones(
     state = tmp_path / "s.json"
     _record_and_generate(repo, state)
     job = json.loads(_trace_file(repo).read_text(encoding="utf-8"))["jobs"]["zjob"]
-    assert sorted(job) == ["files", "import_dirs"]
+    assert sorted(job) == ["files", "import_dirs", "listed"]
+    assert job["listed"] == ["zlist"]
     assert job["files"] == sorted(EXPECTED_READ - {"zdata/zconfig.txt"})
     assert job["import_dirs"] == ["zdata", "zlib", "zpkg", "ztool"]
     block = _block(repo)
@@ -769,6 +776,89 @@ def test_a_go_file_is_recorded_even_when_a_hand_written_pattern_covers_it() -> N
     assert record["files"] == ["zgo/za.go"] and record["import_dirs"] == []
 
 
+# ── listed directories ──────────────────────────────────────────────────────
+
+def test_a_listed_directory_is_listed_as_every_file_directly_in_it(
+        repo: Path, tmp_path: Path) -> None:
+    """#3756 review: the job reads `zlist/` by listing it (a `glob`, a
+    `go:embed` directory). Its two files used to be listed one by one, and a
+    file ADDED there started nothing; now the entry is `zlist/*`."""
+    _record_and_generate(repo, tmp_path / "t")
+    block = _block(repo)
+    assert "zlist/*" in block
+    assert "zlist/za.txt" not in block and "zlist/zb.txt" not in block
+    traced = wpf.Traced(repo, _workflow(repo), wpf.tracked_files(repo))
+    assert paths_filter_glob.on_paths_covers(traced.paths_now(), "zlist/zz-added.txt")
+
+
+def test_the_directories_python_imports_from_are_not_listed(
+        repo: Path, tmp_path: Path) -> None:
+    """Python's import system lists every `sys.path` directory (the job puts
+    `zlib`, `zdata` and the root there); what it loads from them is the
+    literal-import closure's to list, and `zlib/*` would start the workflow
+    on any file of a library directory."""
+    state = tmp_path / "t"
+    _measure(repo, state)
+    listed = wpf.read_listed(state, frozenset(wpf.tracked_files(repo)))
+    assert {"zlist", "zlib"} <= listed, listed
+    _main(repo, "record", *_job_args(state))
+    job = json.loads(_trace_file(repo).read_text(encoding="utf-8"))["jobs"]["zjob"]
+    assert job["listed"] == ["zlist"], job["listed"]
+    assert wpf.python_lookup_dirs(["a/b"]) == {".", "a", "a/b"}
+
+
+def test_assert_names_a_listed_directory_its_paths_do_not_cover(
+        repo: Path, tmp_path: Path, capsys) -> None:
+    state = tmp_path / "t"
+    _record_and_generate(repo, state)
+    _edit(repo, '      - "zlist/*"\n', '      - "zlist/za.txt"\n      - "zlist/zb.txt"\n')
+    capsys.readouterr()
+    assert _main(repo, "assert", *_job_args(state)) == 1
+    err = capsys.readouterr().err
+    assert "UNCOVERED  zlist/*  (a directory the job listed)" in err, err
+    assert err.count("UNCOVERED") == 1, err
+
+
+def test_a_trace_without_listings_is_unlisted_unless_the_ledger_names_it(
+        repo: Path, tmp_path: Path, capsys, monkeypatch) -> None:
+    """A trace recorded before `listed` existed (the four traced before the
+    #3756 review) has no `<dir>/*` entries: named in LISTINGS_NOT_RECORDED,
+    or UNLISTED. The ledger is checked both ways, and `assert` says it
+    skipped the listings."""
+    state = tmp_path / "t"
+    _record_and_generate(repo, state)
+    doc = json.loads(_trace_file(repo).read_text(encoding="utf-8"))
+    del doc["jobs"]["zjob"]["listed"]
+    _trace_file(repo).write_text(wpf.dump_trace(doc), encoding="utf-8")
+    assert _main(repo, "generate") == 1
+    assert f"UNLISTED    {WORKFLOW}" in capsys.readouterr().err
+    _git(repo, "add", "-A")
+    monkeypatch.setattr(wpf, "LISTINGS_NOT_RECORDED", {WORKFLOW: "why"})
+    assert _main(repo, "generate", "--check") == 0
+    capsys.readouterr()
+    assert _main(repo, "assert", *_job_args(state)) == 0
+    assert "is in LISTINGS_NOT_RECORDED" in capsys.readouterr().out
+    monkeypatch.setattr(wpf, "LISTINGS_NOT_RECORDED", {"zgone.yaml": "why"})
+    _main(repo, "generate", "--check")
+    err = capsys.readouterr().err
+    assert "STALE       LISTINGS_NOT_RECORDED names zgone.yaml" in err
+    assert f"UNLISTED    {WORKFLOW}" in err
+
+
+def test_merge_carries_the_listings_of_every_leg(repo: Path, tmp_path: Path) -> None:
+    _record_and_generate(repo, tmp_path / "t")
+    outs = []
+    for i, listed in enumerate((["zlist"], ["zapp/zpkg"])):
+        path = tmp_path / f"leg{i}.json"
+        path.write_text(json.dumps({"workflow": WORKFLOW, "leg": f"{i}/2", "jobs": {"zjob": {
+            "files": ["zlib/zdirect.py"], "import_dirs": ["zlib"], "listed": listed}}}),
+            encoding="utf-8")
+        outs.append(path)
+    assert _main(repo, "merge", "--workflow", WORKFLOW, "--job", "zjob", *map(str, outs)) == 0
+    job = json.loads(_trace_file(repo).read_text(encoding="utf-8"))["jobs"]["zjob"]
+    assert job["listed"] == ["zapp/zpkg", "zlist"]
+
+
 # ── subject data (`data=` on the path-trace BEGIN line) ──────────────────────
 
 _BEGIN = "# BEGIN GENERATED path-trace (do not edit)"
@@ -813,26 +903,34 @@ def test_the_record_itself_leaves_subject_data_out_whatever_its_kind() -> None:
     """At the source, not only through `generate`'s pruning: `assert --out`
     (what `merge` takes from CI) is this record, and nothing prunes it."""
     record = wpf.job_record({"zd/x.txt", "zd/y.py", "zd/z.go", "za.txt"}, [], ("zd/**",))
-    assert record == {"files": ["za.txt"], "import_dirs": []}
+    assert record == {"files": ["za.txt"], "import_dirs": [], "listed": []}
 
 
-def test_generate_prunes_a_recorded_name_that_is_now_subject_data(
-        repo: Path, tmp_path: Path, capsys) -> None:
-    """Declared after the recording: `--check` says the trace and the region
-    hold subject data, `generate` takes both out."""
+@pytest.mark.parametrize("globs, measured", [
+    # a file the job was measured to read, not code by any name rule
+    (("zlib/zopened.txt",), ["zlib/zopened.txt"]),
+    # several at once, and a listed directory's `<dir>/*` (review of #3756:
+    # `data=scripts/ops/*.sh data=Makefile …` took them out of `paths`)
+    (("zlib/*.txt", "zlist/**"), ["zlib/zcat.txt", "zlib/zopened.txt", "zlist/*"]),
+])
+def test_a_data_glob_over_what_the_job_was_measured_to_read_is_refused(
+        repo: Path, tmp_path: Path, capsys, globs: tuple[str, ...],
+        measured: list[str]) -> None:
+    """`record` never writes a read under `data=` into the trace, so one
+    there was declared subject AFTER it was measured as code. Refused by
+    `generate` and `--check` alike, and the trace is left as it is — it used
+    to be pruned, and the glob took code out of `paths` silently."""
     _record_and_generate(repo, tmp_path / "t")
-    _declare_data(repo, "zlib/zopened.txt")
-    capsys.readouterr()
-    assert _main(repo, "generate", "--check") == 1
-    err = capsys.readouterr().err
-    assert ("job `zjob` names zlib/zopened.txt, which is subject data (`data=`)"
-            in err), err
-    assert "not derived: zlib/zopened.txt" in err, err
-    assert _main(repo, "generate") == 0
-    files = json.loads(_trace_file(repo).read_text(encoding="utf-8"))["jobs"]["zjob"]["files"]
-    assert "zlib/zopened.txt" not in files and "zlib/zopened.txt" not in _block(repo)
-    _git(repo, "add", "-A")
-    assert _main(repo, "generate", "--check") == 0
+    trace = _trace_file(repo).read_bytes()
+    _declare_data(repo, *globs)
+    for argv in (("generate", "--check"), ("generate",)):
+        capsys.readouterr()
+        assert _main(repo, *argv) == 1, argv
+        err = capsys.readouterr().err
+        for name in measured:
+            assert (f"data= covers {name}, which job `zjob` was measured to read "
+                    "as code") in err, (argv, name, err)
+    assert _trace_file(repo).read_bytes() == trace
 
 
 @pytest.mark.parametrize("old, new, message", [
@@ -840,6 +938,9 @@ def test_generate_prunes_a_recorded_name_that_is_now_subject_data(
      "# BEGIN GENERATED path-trace-env job=zjob data=zlib/**", "belongs on the"),
     (_BEGIN, "# BEGIN GENERATED path-trace data=!zlib/**", "first one must be positive"),
     (_BEGIN, "# BEGIN GENERATED path-trace data=", "needs a glob after it"),
+    # On the END line it was read by nothing, and so ignored without a word.
+    ("      # END GENERATED path-trace\n", "      # END GENERATED path-trace data=zlib/**\n",
+     "on an END line is read by nothing"),
 ])
 def test_a_data_declaration_out_of_place_is_no_answer(
         repo: Path, old: str, new: str, message: str) -> None:
@@ -853,10 +954,11 @@ def test_a_data_declaration_out_of_place_is_no_answer(
 @pytest.mark.parametrize("globs, finding", [
     (("znowhere/**",), "DEAD        zflow.yaml data=: 'znowhere/**'"),
     (("zlib/z**/x",), "UNMODELLED  zflow.yaml data=: 'zlib/z**/x'"),
-    # code: a `.py` (and the next one, a `.go`)…
-    (("zlib/**",), "data= covers zlib/zdirect.py, which is the job's code"),
-    (("zdata/**",), "data= covers zdata/zplug.py, which is the job's code"),
-    (("zapp/**",), "data= covers zapp/zpkg/zsrc.go, which is the job's code"),
+    # code by its name, though this run did not read it: a `.py`, a `.go`…
+    (("zlib/zunrelated.py",), "data= covers zlib/zunrelated.py, which is the job's code"),
+    (("zapp/zelse/**",), "data= covers zapp/zelse/zelse.go, which is the job's code"),
+    # …and code because the trace measured it (the first layer)
+    (("zdata/**",), "data= covers zdata/zplug.py, which job `zjob` was measured"),
     # …the workflow itself, and a file beside a `.go` the trace holds, which
     # `//go:embed` can compile in although no `.go` names it here.
     ((".github/workflows/*",), f"data= covers .github/workflows/{WORKFLOW}"),
@@ -1265,6 +1367,7 @@ def _repo_with_the_tools(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(wpf, "ADVISORY_PATH_GATES", {})
     monkeypatch.setattr(wpf, "READ_ASSERTION_ORDER", ())
     monkeypatch.setattr(wpf, "RESERVED_PATTERNS", {})
+    monkeypatch.setattr(wpf, "LISTINGS_NOT_RECORDED", {})
     return repo.resolve()
 
 
@@ -1658,20 +1761,28 @@ def test_the_real_ledger_holds_both_kinds_and_the_ruled_members() -> None:
         "bench-gate-pr.yaml", "bench-probe-write-latency.yaml",
         "bench-workload-effect.yaml", "bench-workload-record.yaml"]
     assert wpf.READ_ASSERTION_ORDER == ()
+    # Traced before `listed` existed, and runnable only in CI; each leaves
+    # with a `merge` of a CI run's `--out` files. The two recorded with it
+    # are not here (generate --check: UNLISTED / STALE).
+    assert sorted(wpf.LISTINGS_NOT_RECORDED) == [
+        "backtest.yaml", "component-docker-build.yaml", "forge-e2e-github.yaml",
+        "image-ref-resolve.yaml"]
+    assert all(len(why) > 20 for why in wpf.LISTINGS_NOT_RECORDED.values())
 
 
 @pytest.mark.parametrize("name, data, subject, code", [
     ("guard-defaults-impact.yml",
      ("**/conf.d/**", "!components/threshold-exporter/app/**"),
      ["**/_*.[Yy][Aa][Mm][Ll]", "**/_*.[Yy][Mm][Ll]"],
-     # the Go of pkg/config whole (nine of its files were listed by hand),
+     # pkg/config whole, as the listed directory it is (nine of its files
+     # were listed by hand; `go:embed recipe_contract.json` is in it),
      # the platform rule ConfigMap the route generator reads (never listed)
-     ["components/threshold-exporter/app/pkg/config/*.go",
+     ["components/threshold-exporter/app/pkg/config/*",
       "k8s/03-monitoring/configmap-rules-platform.yaml",
       "scripts/ops/guard_defaults_scopes.py"]),
     ("config-diff-advisory.yml", (),
      ["components/threshold-exporter/config/conf.d/**"],
-     ["components/threshold-exporter/app/cmd/da-guard/*.go",
+     ["components/threshold-exporter/app/cmd/da-guard/*", "rule-packs/*",
       "scripts/tools/ops/config_diff.py", "scripts/tools/_lib_io.py"]),
 ])
 def test_the_diff_driven_advisories_are_traced_with_their_subject_declared(
