@@ -28,7 +28,7 @@ Revised 2026-11-28: infrastructure metrics no longer have `namespace` written in
 
 Revised 2026-11-25: the warning and the critical of one `metric_group` must have the same cluster scope, checked in CI; what is per cluster and what is not in "One tenant in several clusters" now describes the current state, with two limitations added for `MariaDBNoPrimary` and `da-tools migrate`.
 
-Revised 2026-11-28: one instance serving several tenants (1:N) is no longer supported; producing mapped series with recording rules is removed together with its tools. A shared instance now runs one exporter per schema, or the user writes `metric_relabel_configs` at scrape time (see "Shared instances").
+Revised 2026-11-28: the 1:N approach of producing mapped series with recording rules is removed together with its tools. Shared instances are planned to get their tenant at rule evaluation from "partition ownership" ([#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)); until then the user writes `metric_relabel_configs` at scrape time (see "Shared instances").
 
 ## Decision
 
@@ -41,10 +41,15 @@ When one namespace holds several tenants, each with its own exporter, the scrape
 
 A common case of N:1 is one tenant running in several clusters. Each Prometheus then also says which cluster it is in, and rules are computed per (tenant, cluster); see "One tenant in several clusters" below.
 
-**Several tenants on one instance (1:N, for example several schemas on one Oracle) are not supported.** The platform's rule packs read `tenant` on the scraped series themselves, so the tenant has to be written into those series at scrape time; producing a separate parallel series that carries `tenant` does not change which tenant an alert lands on (see "Alternatives considered"). A shared instance is handled in this order:
+**Several tenants on one instance (1:N, for example several schemas on one Oracle) are not supported yet; support is planned at rule evaluation through "partition ownership" ([#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)).** A shared instance's metrics are of two kinds: those carrying a partition label (`tablespace`, `schema` and the like) can be given to tenants; instance-level ones (connections, memory, wait events, the liveness check) belong to the whole instance and go to its owner, the namespace's tenant. The planned approach:
 
-1. **Run one exporter per schema.** Each exporter connects with that schema's own database account and is deployed in that tenant's namespace. The topology becomes 1:1 and needs no mapping.
-2. **When per-schema accounts are not available, write `metric_relabel_configs` at scrape time yourself** (relabel rules Prometheus applies to every scraped series before storing it): rewrite `tenant` from the label that tells tenants apart on the series (`tablespace`, `schema` and the like). The platform neither produces nor checks this snippet.
+1. A tenant declares in conf.d which partitions it owns (instance, partition label, exact values).
+2. threshold-exporter emits a partition-ownership info metric from the declarations (a series that only carries labels, always 1, meant to be joined).
+3. Partition-level rules join the tenant on; an undeclared partition stays with the instance's owner.
+
+The rule packs read `tenant` on the scraped series, so a separate parallel series carrying `tenant` does not change which tenant an alert lands on (see "Alternatives considered"). Nor can each schema run its own exporter: the platform's Oracle and DB2 exporter configurations (`rule-packs/exporters/`) read instance-wide views (Oracle's `v$session` and `dba_tablespace_usage_metrics`, DB2's `MON_GET_DATABASE`), so every exporter would send the same numbers: duplicate alerts and multiplied connections.
+
+Until that is supported, **write `metric_relabel_configs` at scrape time yourself** (relabel rules Prometheus applies to every scraped series before storing it): rewrite `tenant` from the label that tells tenants apart on the series. The platform neither produces nor checks this snippet.
 
 ### Example: `metric_relabel_configs` for a shared instance
 
@@ -201,7 +206,8 @@ In enterprise environments, the mapping between database instances and tenants i
 
 ### Shared instances
 
-- **One exporter per schema: connections and resources grow with the number of schemas.** Each exporter opens its own database connections and needs its own account.
+These are the limitations of the interim `metric_relabel_configs` snippet; the first two (instance-level metrics cannot be split, only the owner declares the exporter) hold for the planned approach as well.
+
 - **`metric_relabel_configs` can split only series that carry a tenant label.** Instance-level metrics (the liveness check, the connection count of the whole instance) stay with the namespace's tenant, and alerts reading them do not reach the schema tenants.
 - **Only the namespace's tenant declares the exporter.** The series the exporter liveness check reads (for Oracle, `query_interval{query="oracle_liveness"}`) has no tablespace label and stays with the namespace's tenant. A schema tenant that declares `oracle` in `_expected_exporters` has no liveness series of its own, so `TenantExporterAbsent` keeps firing for it.
 - **The user maintains the snippet.** The platform neither produces nor checks it; a regex that matches nothing leaves the series on its original `tenant` without an error. The author has to know how schemas map to the exporter's labels.
@@ -242,7 +248,9 @@ In enterprise environments, the mapping between database instances and tenants i
 - **Built into the exporter**: one component does it all, but the exporter's job is turning YAML configuration into metrics; mapping is data normalization and does not belong there. A mapping change would require restarting the exporter, affecting every tenant's metrics, and in an HA deployment two exporters would have to keep identical mappings.
 - **In Alertmanager**: affects only the notification path, but it is too late: Alertmanager handles only alerts that have already fired and cannot split at the metric level; tools such as Grafana query Prometheus directly and never see the mapping.
 - **An external proxy**: fully decoupled, but adds a component, latency and operational complexity.
-- **Writing `tenant` at scrape time** (chosen): the rule packs need no change and the series count does not double. The cost is under "Shared instances" in "Consequences and known limitations".
+- **One exporter per schema**: no mapping needed. But the platform's exporter configurations read instance-wide views, so every exporter sends the same numbers: duplicate alerts and multiplied connections.
+- **Writing `tenant` at scrape time** (the interim approach until support lands): the rule packs need no change and the series count does not double. But it carries the same trade-off as for infrastructure metrics: it holds only if every kind of installation (the Prometheus the platform ships, a self-managed one, the Prometheus Operator's ServiceMonitor) does it, a change needs a reload, a regex that matches nothing raises no error, and the platform cannot check the configuration in effect. The cost is under "Shared instances" in "Consequences and known limitations".
+- **Joining the tenant at rule evaluation from partition ownership** (planned, [#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)): the declarations live in conf.d and are emitted by threshold-exporter with hot reload, with no change to the Prometheus configuration and independent of the installation, in line with the choice to derive infrastructure metrics' tenant in rules. Declarations use exact values, so two tenants claiming one partition can be refused when the configuration is read. The cost is one join in each partition-level rule, generated by the rule-pack tooling.
 
 ### Where the tenant of an infrastructure metric is written
 

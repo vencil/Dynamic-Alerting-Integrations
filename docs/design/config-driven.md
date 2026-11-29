@@ -347,7 +347,7 @@ relabel_configs:
 
 **自動化工具**：`scaffold_tenant.py --namespaces ns1,ns2` 可自動產出 N:1 relabel_configs snippet，並在 tenant YAML 中寫入 `_namespaces` 元資料欄位供工具參考（不影響 metric 邏輯）。
 
-**一個資料庫實例服務多個租戶**（[ADR-006](../adr/006-tenant-mapping-topologies.md) 的 1:N，例如一台 Oracle 的多個 schema）**不支援**：每個 schema 各跑一個 exporter（退化成 1:1），拿不到各 schema 帳號時在抓取時自己寫 `metric_relabel_configs`，寫法見 ADR-006 的範例。
+**一個資料庫實例服務多個租戶**（[ADR-006](../adr/006-tenant-mapping-topologies.md) 的 1:N，例如一台 Oracle 的多個 schema）**目前不支援**，規劃在規則評估時依分區歸屬接上租戶（[#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)）。在那之前於抓取時自己寫 `metric_relabel_configs`，寫法見 ADR-006 的範例。每個 schema 各跑一個 exporter 行不通：平台附的 exporter 讀整台實例的視圖，每個 exporter 會送出同一份數字。
 
 **設計原則**：平台核心（threshold-exporter + Rule Packs）完全不感知 namespace 結構。映射彈性完全由 Prometheus scrape config 提供，無需修改平台任何元件。詳見 [BYO Prometheus 整合指南](../integration/byo-prometheus-integration.md)。
 

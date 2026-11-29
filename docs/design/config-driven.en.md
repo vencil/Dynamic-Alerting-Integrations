@@ -346,7 +346,7 @@ With a shared namespace, infrastructure metrics such as disk, PVC and container 
 
 **Automation**: `scaffold_tenant.py --namespaces ns1,ns2` auto-generates N:1 relabel_configs snippet and writes a `_namespaces` metadata field in the tenant YAML for tool reference (does not affect metric logic).
 
-**One database instance serving several tenants** (1:N in [ADR-006](../adr/006-tenant-mapping-topologies.en.md), for example several schemas on one Oracle) **is not supported**: run one exporter per schema (it becomes 1:1); when per-schema accounts are not available, write `metric_relabel_configs` at scrape time yourself, as in the example in ADR-006.
+**One database instance serving several tenants** (1:N in [ADR-006](../adr/006-tenant-mapping-topologies.en.md), for example several schemas on one Oracle) **is not supported yet**; support is planned at rule evaluation through partition ownership ([#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)). Until then, write `metric_relabel_configs` at scrape time yourself, as in the example in ADR-006. One exporter per schema does not work: the platform's exporters read instance-wide views, so every exporter would send the same numbers.
 
 **Design principle**: The platform core (threshold-exporter + Rule Packs) is completely namespace-agnostic. Mapping flexibility is entirely provided by Prometheus scrape config — no platform component changes needed. See [BYO Prometheus Integration Guide](../integration/byo-prometheus-integration.en.md).
 
