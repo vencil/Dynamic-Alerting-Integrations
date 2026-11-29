@@ -106,7 +106,7 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
 | baseline 列的檔案已不存在 | 過期的條目要清掉 |
 | 不在 baseline 的檔案有色票 | 新檔從零開始 |
 
-另外，在 diff 模式（CI 與 pre-commit 的預設）下，baseline 本身也要與 diff base 上 commit 的那份比對：任何條目比 base 高、或出現 base 沒有且大於 0 的條目，都擋。所以加了色票再跑 `--update-baseline` 也過不了；刻意保留的色票只能逐行豁免。diff base 上還沒有這份檔案時（引入它的那次變更）不比對，由那次變更定下第一個上限；base 上的檔案讀不到或解析失敗時結束碼 2。PR 描述裡的 `bypass-lint: design-token-usage` 只放行 hex、px 與飽和 token 當文字色三條規則，不放行色票：色票是每次都全量比對的上限，放行的增加一合併，之後 main 上每一次執行都會擋。
+另外，在 diff 模式（CI 與 pre-commit 的預設）下，baseline 本身也要與 diff base 上 commit 的那份比對：任何條目比 base 高、或出現 base 沒有且大於 0 的條目，只要本次 diff 在那個檔新增的行（`git diff -M`，會偵測改名）裡有色票，就擋。所以加了色票再跑 `--update-baseline` 也過不了，因為新的色票一定在新增的行上；刻意保留的色票只能逐行豁免。新增的行裡沒有色票時放行，並印一行說明（例如 `raised 21 -> 30 without palette on added lines: counting change or move`）：這是檔案改名或搬家（偵測到改名後沒有新增行），或計數定義改變（原始碼沒動，數字變了）。diff base 上還沒有這份檔案時（引入它的那次變更）不比對，由那次變更定下第一個上限；base 上的檔案讀不到或解析失敗時結束碼 2。PR 描述裡的 `bypass-lint: design-token-usage` 只放行 hex、px 與飽和 token 當文字色三條規則，不放行色票：色票是每次都全量比對的上限，放行的增加一合併，之後 main 上每一次執行都會擋。
 
 舊的色票不要求改；要改時改完跑 `--update-baseline`，與程式碼一起 commit。
 
@@ -167,7 +167,7 @@ function severityBadgeClass(severity) {
 - **Writer 只有 0 與 2。** 判斷靠 key 名稱與原始碼字串比對，沒有中間值；名稱碰巧含 heatmap、setup 之類的字也會拿到 2。
 - **掃描器只給建議。** 掃描器純讀取、正常結束碼是 0，沒有接進 pre-commit 或 CI；輸出檔 `docs/internal/component-health-snapshot.json` 列在 `.gitignore`。會擋東西的只有 lint 的色票 baseline。
 - **baseline 要跟著程式碼維護。** 遷掉色票或刪檔都要重跑 `--update-baseline`；兩支 PR 改到同一個檔的計數時，baseline 的同一行會衝突，rebase 後重跑即可。
-- **搬檔與計數定義的改變會被擋。** 有色票的檔案改名或搬家，新路徑是 diff base 沒有的條目；名單或註解判斷改變讓既有檔案的數字變大時，條目會比 base 高。兩者都沒有放行的路徑，要先把色票遷掉，或逐行豁免。
+- **上升是否放行，看新增的行。** 改名、搬家與計數定義改變會讓條目相對 diff base 上升，但新增的行裡沒有色票，所以放行；同一次 diff 既搬檔又在那個檔新增色票的行，則照擋。改名偵測用 git 預設的相似度門檻，改動太多的搬檔會被當成新檔，新檔的每一行都算新增。
 - **需要 node 與 portal 的 typescript。** 沒有就不給結論（結束碼 2），不會當成通過。
 - **拼接出來的 class 看不到。** 見上文終態；在那之前靠 review。
 - **`white`／`black` 也算。** `text-white` 疊在飽和底色上很常見，改的時候要選對應的 token，不能只換成另一個寫死的顏色。

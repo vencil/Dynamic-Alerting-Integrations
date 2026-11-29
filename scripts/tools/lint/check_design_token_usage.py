@@ -38,9 +38,12 @@ baseline, when it drops below the baseline without the baseline being
 updated, when the baseline lists a file that no longer exists, and when a
 file missing from the baseline has any palette class. In diff mode the
 baseline itself is also compared with the one committed at the diff base:
-an entry above the base's, or a new entry > 0, fails, so --update-baseline
-cannot raise the ceiling (a base without the file counts as empty; a base
-that cannot be read is exit 2). After removing palette classes, run
+an entry above the base's, or a new entry > 0, fails when the lines this
+diff added to that file (git diff -M, rename detection) carry a palette
+class, so --update-baseline cannot launder a new class. A rise with no
+palette on added lines (a moved file, a change in what counts) is printed
+as a note and allowed. A base without the file sets the first ceiling (no
+comparison); a base that cannot be read is exit 2. After removing palette classes, run
 --update-baseline and commit the baseline. Comments are located by the
 portal's TypeScript parser (node; no node or typescript = exit 2). A class
 built by string concatenation is not seen.
@@ -570,6 +573,63 @@ def compare_with_base_baseline(
     return findings
 
 
+_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+
+
+def added_lines_by_file(base: str) -> Dict[str, set]:
+    """{repo-relative path: {line numbers added since ``base``}} for the
+    portal source tree, from ONE ``git diff -M`` (rename detection: a moved
+    file whose content did not change has no added lines). The diff is of
+    the working tree against ``base``. Raises BaselineError if git fails."""
+    try:
+        rel_src = PORTAL_SRC.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        rel_src = str(PORTAL_SRC)
+    proc = _git(["-c", "core.quotePath=false", "diff", "-M", "--unified=0", "--no-color",
+                 "--no-ext-diff", base, "--", rel_src])
+    if proc.returncode != 0:
+        raise BaselineError(f"git diff -M {base} failed: {proc.stderr.strip()}")
+    out: Dict[str, set] = {}
+    current = None
+    for line in proc.stdout.splitlines():
+        if line.startswith("+++ "):
+            target = line[4:]
+            current = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
+            if current is not None:
+                out.setdefault(current, set())
+            continue
+        m = _HUNK_RE.match(line)
+        if m and current is not None:
+            start = int(m.group(1))
+            count = 1 if m.group(2) is None else int(m.group(2))
+            out[current].update(range(start, start + count))
+    return out
+
+
+def split_unexplained_rises(
+    base_findings: List[Dict], counts: Dict[str, List[Tuple[int, str]]],
+    added: Dict[str, set],
+) -> Tuple[List[Dict], List[Dict]]:
+    """Split raised / added findings into (blocking, notes).
+
+    A rise is blocking only when the diff ADDED lines to that file that carry
+    a palette class. With none — a moved or renamed file (``git diff -M``
+    sees no added line), or a change in what counts (the source did not
+    change) — it is a note: the number moved, nothing new was written.
+    Laundering a new class through --update-baseline still blocks: the new
+    class sits on an added line.
+    """
+    blocking: List[Dict] = []
+    notes: List[Dict] = []
+    for f in base_findings:
+        new_lines = added.get(f["path"], set())
+        if any(ln in new_lines for ln, _ in counts.get(f["path"], [])):
+            blocking.append(f)
+        else:
+            notes.append(f)
+    return blocking, notes
+
+
 def render_palette_baseline(counts: Dict[str, List[Tuple[int, str]]]) -> str:
     """Serialize the baseline: files with a non-zero count, sorted keys."""
     data = {k: len(v) for k, v in sorted(counts.items()) if v}
@@ -812,8 +872,22 @@ def main():
 
     hex_issues, px_issues, token_issues = scan_jsx_files(diff_base=diff_base)
     palette_findings = compare_palette_baseline(palette_counts, baseline)
+    palette_notes: List[Dict] = []
     if base_baseline is not None:
-        palette_findings += compare_with_base_baseline(baseline, base_baseline)
+        rises = compare_with_base_baseline(baseline, base_baseline)
+        if rises:
+            try:
+                added = added_lines_by_file(diff_base)
+            except BaselineError as e:
+                print(f"ERROR: {e}", file=sys.stderr)
+                sys.exit(EXIT_CALLER_ERROR)
+            blocking, palette_notes = split_unexplained_rises(rises, palette_counts, added)
+            palette_findings += blocking
+    for n in palette_notes:
+        what = ("raised {baseline} -> {count}" if n["kind"] == "raised"
+                else "new entry {count}").format(**n)
+        print(f"note: [{n['path']}] {what} without palette on added lines: "
+              f"counting change or move (allowed)")
     palette_total = sum(len(v) for v in palette_counts.values())
 
     all_files = set(hex_issues.keys()) | set(px_issues.keys()) | set(token_issues.keys())

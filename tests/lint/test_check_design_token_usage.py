@@ -611,11 +611,20 @@ import _lib_palette as palette  # noqa: E402
 
 # Rule (d) locates comments with the portal lockfile's TypeScript (node).
 # CI installs it (`npm ci --prefix tools/portal`); locally `make portal-deps`.
-needs_ts = pytest.mark.skipif(
-    not ((palette.PORTAL_DIR / "node_modules" / "typescript" / "package.json").is_file()
-         and shutil.which("node")),
-    reason="the portal's typescript is not installed (make portal-deps) or node is missing",
-)
+_lib_palette = palette
+
+
+def _ts_missing():
+    """What the palette count needs and this host lacks, or None."""
+    if not shutil.which("node"):
+        return "node is not on PATH (the palette count runs the portal's typescript in node)"
+    if not (_lib_palette.PORTAL_DIR / "node_modules" / "typescript" / "package.json").is_file():
+        return ("the portal's typescript is not installed under tools/portal/node_modules "
+                "(make portal-deps)")
+    return None
+
+
+needs_ts = pytest.mark.skipif(_ts_missing() is not None, reason=_ts_missing() or "")
 
 
 def _classes(content):
@@ -861,7 +870,8 @@ class TestBaselineAgainstDiffBase:
             dtu.load_base_palette_baseline(second)
 
 
-def _run_main(monkeypatch, tmp_path, argv, *, src, baseline, base_baseline=None, pr_body=None):
+def _run_main(monkeypatch, tmp_path, argv, *, src, baseline, base_baseline=None, pr_body=None,
+              added=None):
     """Run main() on a tmp tree; returns (exit code, stdout)."""
     import io
     root = tmp_path / "src"
@@ -875,6 +885,7 @@ def _run_main(monkeypatch, tmp_path, argv, *, src, baseline, base_baseline=None,
     monkeypatch.setattr(dtu, "resolve_diff_base_labeled", lambda explicit=None: ("BASE", "base"))
     monkeypatch.setattr(dtu, "load_base_palette_baseline", lambda base: base_baseline)
     monkeypatch.setattr(dtu, "get_diff_added_lines", lambda path, base: [])
+    monkeypatch.setattr(dtu, "added_lines_by_file", lambda base: added or {})
     if pr_body is None:
         monkeypatch.delenv("PR_BODY", raising=False)
     else:
@@ -888,6 +899,86 @@ def _run_main(monkeypatch, tmp_path, argv, *, src, baseline, base_baseline=None,
 
 
 @needs_ts
+class TestRiseExplainedByAddedLines:
+    """A rise against the diff base blocks only when this diff's added lines
+    (git diff -M) in that file carry a palette class."""
+
+    BL = "tools/portal/palette-baseline.json"
+
+    @staticmethod
+    def _git(root, *a):
+        import subprocess as sp
+        return sp.run(["git", *a], cwd=root, check=True, capture_output=True,
+                      text=True, encoding="utf-8", timeout=30).stdout.strip()
+
+    def _base(self, root, files, baseline):
+        g = self._git
+        g(root, "init", "-q")
+        g(root, "config", "user.email", "t@example.invalid")
+        g(root, "config", "user.name", "t")
+        for rel, content in files.items():
+            _write(root, rel, content)
+        (root / self.BL).parent.mkdir(parents=True, exist_ok=True)
+        (root / self.BL).write_text(json.dumps(baseline), encoding="utf-8")
+        g(root, "add", "-A")
+        g(root, "commit", "-q", "-m", "base")
+        return g(root, "rev-parse", "HEAD")
+
+    def _main(self, monkeypatch, root, base, baseline):
+        import io
+        (root / self.BL).write_text(json.dumps(baseline), encoding="utf-8")
+        monkeypatch.setattr(dtu, "REPO_ROOT", root)
+        monkeypatch.setattr(dtu, "PORTAL_SRC", root / "tools" / "portal" / "src")
+        monkeypatch.setattr(dtu, "PALETTE_BASELINE", root / self.BL)
+        monkeypatch.setattr(dtu, "scan_jsx_files", lambda diff_base=None: ({}, {}, {}))
+        monkeypatch.setattr(dtu, "resolve_diff_base_labeled", lambda explicit=None: (base, "base"))
+        monkeypatch.setattr(dtu, "get_diff_added_lines", lambda path, b: [])
+        monkeypatch.delenv("PR_BODY", raising=False)
+        monkeypatch.setattr(sys, "argv", ["check_design_token_usage.py", "--ci"])
+        out = io.StringIO()
+        monkeypatch.setattr(sys, "stdout", out)
+        with pytest.raises(SystemExit) as exc:
+            dtu.main()
+        return exc.value.code, out.getvalue()
+
+    A = "tools/portal/src/a.jsx"
+    B = "tools/portal/src/moved/b.jsx"
+    BODY = 'export default function A() {\n  return <p className="text-red-600 bg-gray-50" />;\n}\n'
+
+    def test_rename_is_allowed(self, monkeypatch, tmp_path):
+        base = self._base(tmp_path, {self.A: self.BODY}, {self.A: 2})
+        self._git(tmp_path, "mv", self.A, "tools/portal/src/b.jsx")
+        (tmp_path / "tools/portal/src/moved").mkdir()
+        self._git(tmp_path, "mv", "tools/portal/src/b.jsx", self.B)
+        code, out = self._main(monkeypatch, tmp_path, base, {self.B: 2})
+        assert code == 0, out
+        assert "without palette on added lines: counting change or move" in out
+
+    def test_counting_change_is_allowed(self, monkeypatch, tmp_path):
+        # The base's baseline recorded 1 for a file that counts 2 today (what
+        # counts changed); the source itself is untouched.
+        base = self._base(tmp_path, {self.A: self.BODY}, {self.A: 1})
+        code, out = self._main(monkeypatch, tmp_path, base, {self.A: 2})
+        assert code == 0, out
+        assert "raised 1 -> 2 without palette on added lines" in out
+
+    def test_new_palette_line_is_blocked(self, monkeypatch, tmp_path):
+        base = self._base(tmp_path, {self.A: self.BODY}, {self.A: 2})
+        with open(tmp_path / self.A, "a", encoding="utf-8") as fh:
+            fh.write("export const DEMO = 'text-gray-500';\n")
+        code, out = self._main(monkeypatch, tmp_path, base, {self.A: 3})
+        assert code == 1, out
+        assert "baseline entry rose 2 -> 3" in out
+
+    def test_added_lines_by_file_sees_rename_as_no_additions(self, monkeypatch, tmp_path):
+        base = self._base(tmp_path, {self.A: self.BODY}, {self.A: 2})
+        self._git(tmp_path, "mv", self.A, "tools/portal/src/c.jsx")
+        monkeypatch.setattr(dtu, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(dtu, "PORTAL_SRC", tmp_path / "tools" / "portal" / "src")
+        assert dtu.added_lines_by_file(base).get("tools/portal/src/c.jsx", set()) == set()
+
+
+@needs_ts
 class TestMainWiring:
     def test_update_baseline_cannot_launder_an_increase(self, monkeypatch, tmp_path):
         # The tree and the committed baseline agree (2 == 2), but the diff
@@ -895,7 +986,7 @@ class TestMainWiring:
         src = {"a.jsx": '<p className="text-red-600 bg-gray-50" />\n'}
         rel = (tmp_path / "src" / "a.jsx").as_posix()
         code, out = _run_main(monkeypatch, tmp_path, ["--ci"], src=src,
-                              baseline={rel: 2}, base_baseline={rel: 1})
+                              baseline={rel: 2}, base_baseline={rel: 1}, added={rel: {1}})
         assert code == 1 and "against the diff base" in out
 
     def test_base_without_baseline_file_sets_first_ceiling(self, monkeypatch, tmp_path):
@@ -949,6 +1040,7 @@ class TestScanResults:
         assert any(v in ["14px", "20px"] for v in px_vals)
 
 
+@needs_ts
 class TestCLISubprocess:
     def test_cli_subprocess_with_ci_flag(self):
         """Test running the script via subprocess with --ci flag.

@@ -23,6 +23,22 @@ _TOOLS_DIR = os.path.join(
 sys.path.insert(0, _TOOLS_DIR)
 
 import scan_component_health as sch  # noqa: E402
+import shutil  # noqa: E402
+
+import _lib_palette  # noqa: E402
+
+
+def _ts_missing():
+    """What the palette count needs and this host lacks, or None."""
+    if not shutil.which("node"):
+        return "node is not on PATH (the palette count runs the portal's typescript in node)"
+    if not (_lib_palette.PORTAL_DIR / "node_modules" / "typescript" / "package.json").is_file():
+        return ("the portal's typescript is not installed under tools/portal/node_modules "
+                "(make portal-deps)")
+    return None
+
+
+needs_ts = pytest.mark.skipif(_ts_missing() is not None, reason=_ts_missing() or "")
 
 
 # ---------------------------------------------------------------------------
@@ -175,6 +191,7 @@ def scan_env(tmp_path, monkeypatch):
     return tmp_path
 
 
+@needs_ts
 class TestScanArchivedHandling:
     TODAY = datetime(2026, 4, 19, tzinfo=timezone.utc)
 
@@ -313,7 +330,6 @@ _LINT_DIR = os.path.join(
 )
 sys.path.insert(0, _LINT_DIR)
 
-import _lib_palette  # noqa: E402
 import check_design_token_usage as dtu  # noqa: E402
 
 
@@ -325,6 +341,7 @@ class TestPaletteSingleSource:
         assert not hasattr(sch, "_TAILWIND_PALETTE_RE")
         assert not hasattr(dtu, "_SLATE_CLASS_RE")
 
+    @needs_ts
     def test_scanner_count_equals_lint_count_and_baseline(self):
         counts = dtu.scan_palette_counts()
         baseline = dtu.load_palette_baseline()
