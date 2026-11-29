@@ -251,10 +251,10 @@ CALLERS: dict[str, Caller] = {
         "add_frontmatter", "scripts/tools/dx/add_frontmatter.py:272",
         None, _setup_add_frontmatter),
     "rule_pack_stats_fragment": Caller(
-        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:481",
+        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:496",
         None, _setup_rule_pack_stats_fragment),
     "rule_pack_stats_inject": Caller(
-        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:481",
+        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:496",
         None, _setup_rule_pack_stats_inject),
     "tool_map": Caller(
         "generate_tool_map", "scripts/tools/dx/generate_tool_map.py:370", None,

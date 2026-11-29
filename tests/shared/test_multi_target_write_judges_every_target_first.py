@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import stat
 import shutil
 import subprocess
 import sys
@@ -472,3 +473,37 @@ def test_rule_pack_stats_two_names_of_one_doc_keep_both_languages_edits(tmp_path
     assert real.read_text(encoding="utf-8") == "OLD[zh][en]"
     # An unchanged fragment is no longer rewritten (#4250: only what changes).
     assert (tmp_path / "docs" / "fragment.zh.md").stat().st_ino == before
+
+
+def test_rule_pack_stats_rewrites_a_fragment_that_differs_only_in_bytes_or_mode(tmp_path, monkeypatch):
+    """Blind review (#4250): "unchanged" is judged on the file's BYTES and
+    mode, not the newline-normalised text it reads as — a CRLF fragment and
+    a 0600 one are rewritten (to LF, 0644), as every run did before this tool
+    stopped rewriting unchanged files; an identical 0644 one is left alone."""
+    mod = importlib.import_module("generate_rule_pack_stats")
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    frag = {lang: docs / f"fragment.{lang}.md" for lang in ("zh", "en")}
+    frag["zh"].write_bytes(b"[zh]")
+    os.chmod(frag["zh"], 0o600)
+    frag["en"].write_bytes(b"[en]\r\n")
+    os.chmod(frag["en"], 0o644)
+    for lang in ("zh", "en"):
+        (docs / f"arch.{lang}.md").write_text("A", encoding="utf-8")
+        (docs / f"design.{lang}.md").write_text("D", encoding="utf-8")
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(mod, "gather_stats", lambda: {})
+    monkeypatch.setattr(mod, "generate_markdown_table", lambda stats, lang="zh": f"[{lang}]")
+    monkeypatch.setattr(mod, "_table_body", lambda table: table)
+    monkeypatch.setattr(mod, "render_design_table", lambda stats, lang="zh": "")
+    monkeypatch.setattr(mod, "_get_stats_file", lambda lang: frag[lang])
+    monkeypatch.setattr(mod, "_arch_doc", lambda lang: docs / f"arch.{lang}.md")
+    monkeypatch.setattr(mod, "_design_doc", lambda lang: docs / f"design.{lang}.md")
+    monkeypatch.setattr(mod, "_replace_arch_block", lambda cur, body, rel: cur)
+    monkeypatch.setattr(mod, "_replace_block", lambda cur, *a, **k: cur)
+    monkeypatch.setattr(sys, "argv", ["x", "--generate", "--lang", "all"])
+    untouched = (docs / "arch.zh.md").stat().st_ino
+    assert mod.main() is None
+    assert frag["en"].read_bytes() == b"[en]"
+    assert stat.S_IMODE(frag["zh"].stat().st_mode) == 0o644
+    assert (docs / "arch.zh.md").stat().st_ino == untouched

@@ -13,6 +13,7 @@
 import argparse
 import os
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -351,6 +352,20 @@ def format_summary(stats: dict) -> str:
             f"{stats['total']} rules")
 
 
+def _needs_write(path: Path, text: str) -> bool:
+    """Does *path* differ from what ``--generate`` would leave there? Its
+    BYTES and its mode, not the newline-normalised text it was read as
+    (blind review, #4250): a CRLF copy or a 0600 one reads equal to the
+    generated LF text, and was rewritten by every run before this tool
+    stopped rewriting unchanged files. A file not there is written."""
+    try:
+        st = path.stat()
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return True
+    return raw != text.encode("utf-8") or stat.S_IMODE(st.st_mode) not in (0o644, 0o755)
+
+
 @exit_on_output_write_error
 def main():
     """CLI entry point: Rule Pack 統計單一來源產生器."""
@@ -479,14 +494,14 @@ def main():
         # ZH ones rewritten. #2128: internal paths (flag=None); a write
         # failure is rc 2 + one line naming the file, not a traceback.
         write_repo_artifacts([(path, text) for path, original, text in files.values()
-                              if text != original], make_dirs=True)
+                              if _needs_write(path, text)], make_dirs=True)
 
     has_drift = False
     for kind, path, rel, current, updated in plan:
         if args.generate:
             if kind == "fragment":
                 # #4250: an unchanged fragment is no longer rewritten.
-                print(f"✅ {rel} is up to date." if updated == current
+                print(f"✅ {rel} is up to date." if not _needs_write(path, updated)
                       else f"✅ Generated {rel}")
             elif updated != current:
                 print(f"✅ Injected table into {rel}")
