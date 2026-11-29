@@ -61,10 +61,11 @@ def test_top_level_or_is_parenthesised_before_the_tail():
 
 
 def test_or_inside_parens_or_label_values_is_not_top_level():
-    assert not grd._top_level_or('(a or b) > 1')
-    assert not grd._top_level_or('x{job="or"} > 1')
-    assert not grd._top_level_or('x_or_y > 1')
-    assert grd._top_level_or('a or b')
+    """Only an `or` at the root of the parse tree is parenthesised before the
+    tail; one in parentheses, a label value or a name is not an `or`."""
+    for expr in ('(a or b) > 1', 'x{job="or"} > 1', 'x_or_y > 1'):
+        assert grd.derive_expr(expr, mute=True) == expr + "\n" + grd.MAINTENANCE_TAIL
+    assert grd.derive_expr("a or b", mute=True).startswith("(\n")
 
 
 def test_two_clauses_are_refused():
@@ -276,7 +277,6 @@ def test_a_near_miss_filter_value_is_refused():
 _STRAY_SELECTORS = [
     'user_state_filter{filter=~"main.*"}',
     'user_state_filter{filter!="container_crashloop"}',
-    r'user_state_filter{filter="mai\x6etenance"}',
     '{__name__=~"user_state_.*", filter=~"main.*"}',
     '{__name__=~"user_state_.*", filter=`maintenance`}',
     "{__name__=~\"user_state_.*\", filter='maintenance'}",
@@ -297,6 +297,16 @@ def _page_alert_muted_by(tmp_path, selector: str) -> Path:
         '          redis_up == 0\n'
         f'          unless on(tenant) ({selector} == 1)\n'), 1), encoding="utf-8")
     return rp
+
+
+def test_an_escaped_spelling_of_the_clause_is_the_clause(da_read_env, tmp_path, capsys):
+    """#4264: `"mai\\x6etenance"` is "maintenance" once Prometheus' parser
+    decodes it, so the clause is the canonical one — on a `page` alert it is
+    a clause to remove (stale), not a stray selector; the check fails
+    either way."""
+    rp = _page_alert_muted_by(tmp_path, r'user_state_filter{filter="mai\x6etenance"}')
+    assert grd.main(["--check", "--rule-packs-dir", str(rp)]) == 1
+    assert "are stale" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("selector", _STRAY_SELECTORS)
@@ -663,3 +673,11 @@ def test_a_refused_pack_leaves_the_earlier_stale_one_alone(da_read_env, tmp_path
     assert str(second) in err and "--rule-packs-dir" in err, err
     assert len(err.strip().splitlines()) == 1, err
     assert first.read_bytes() == before
+
+
+def test_a_clause_on_one_side_of_an_or_is_refused():
+    """#4264: `a or b unless M` is `a or (b unless M)` — the clause mutes `b`
+    only. The text scan took the trailing clause for the whole expr's; the
+    parse tree says where it binds, and anywhere but the root is refused."""
+    with pytest.raises(grd.ShapeError, match="not the whole expr's last operator"):
+        grd.derive_expr("a or b\n" + TAIL, mute=True)
