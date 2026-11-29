@@ -124,12 +124,11 @@ Run by the CI promtool loop (`for t in tests/rulepacks/*_test.yaml`); locally: `
 
 ### Running it live in try-local
 
-To watch the canary **actually** travel exporter→Prometheus and fire (rather than promtool feeding series), [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local) needs two steps — and the fact that these are *steps* rather than *built-in* is exactly what the next section defers:
+To watch the canary **actually** travel exporter→Prometheus and fire (rather than promtool feeding series), [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local) needs one step — and the fact that it is a *step* rather than *built-in* is exactly what the next section defers. try-local's threshold-exporter now builds from the same checkout (#4260), so it already supports `_custom_alerts`:
 
-1. Run try-local's threshold-exporter from an **S3-capable image** (source-build, mirroring what `tenant-api` already does; or point `EXPORTER_TAG` at a post-S3 release) — the published `v2.8.0` image predates S3 and does not emit custom `user_threshold`.
-2. Add the reserved canary tenant (the recipe above) to `try-local/seed/conf.d/`, and push `canary_pipeline_heartbeat=1` via `seed/push-metrics.sh`.
+1. Add the reserved canary tenant (the recipe above) to `try-local/seed/conf.d/`, and push `canary_pipeline_heartbeat=1` via `seed/push-metrics.sh`.
 
-> The exporter **source already supports** `_custom_alerts` (`custom_alert_collector_test.go`: a valid declaration emits `user_threshold{component="custom",…}`), and production already wires the whole chain off one conf.d. **The capability is not missing**; try-local merely pins a pre-S3 published image.
+> The exporter **source already supports** `_custom_alerts` (`custom_alert_collector_test.go`: a valid declaration emits `user_threshold{component="custom",…}`), and production already wires the whole chain off one conf.d. **The capability is not missing**; try-local only lacks the canary tenant and the heartbeat series.
 
 ## Why "resident deployment" still defers (triggers)
 
