@@ -36,16 +36,15 @@
 # sticky comment was stamped with, what the report said (or did not say),
 # and what the config change actually did.
 #
-# What triggers it: the platform's conf.d tree, config-diff and the modules
-# that decide what it compares (the renderers, the masking, which files count
-# as config files), `scripts/ops/go_build.sh`, and this file. ⚠️ Not
-# everything the result depends on is in the list — the da-guard Go sources
-# and the other shared `_lib_*` modules are not — so a change there alone does
-# not run this; the next conf.d PR does. go_build.sh is the exception because
-# a flag change can stop this job's own "Build da-guard" step from building or
-# starting the binary at all, which nothing else runs this workflow to notice;
-# what the Go sources compute is covered by the Go tests and
-# guard-defaults-impact.yml.
+# What triggers it: the platform's conf.d tree (the subject, the one
+# hand-written entry of `paths`), and everything else this job was measured
+# to read — config-diff and what it imports, the Go that da-guard, da-read
+# and da-crdecode compile from, the files the steps and the binaries read —
+# GENERATED into `paths` from `.github/path-traces/config-diff-advisory.yml.json`
+# (#3756, owner ruling 2026-11-28; `scripts/ops/workflow_path_filter.py`).
+# The job's last `run:` step fails when it reads a tracked file the list
+# does not cover: re-record then. A file the base side reads is in the
+# second worktree, outside the checkout, and not measured.
 #
 # A PR from a fork gets a read-only token: the comment step then fails and
 # the job is red although the report was computed (it is in the artifact).
@@ -55,24 +54,93 @@ name: Config Diff (rendered, advisory)
 
 on:
   pull_request:
-    branches: [main]
+    # No `branches:` (#3756): a traced job asserts on every PR its paths
+    # start, and workflow_path_filter.py refuses a narrowed trigger.
     paths:
       - "components/threshold-exporter/config/conf.d/**"
-      - "scripts/tools/ops/config_diff.py"
-      - "scripts/tools/ops/_render_diff.py"
-      - "scripts/tools/ops/generate_alertmanager_routes.py"
-      - "scripts/tools/ops/_grar_*.py"
-      - "scripts/tools/_lib_redact.py"
-      - "scripts/tools/_lib_parse_tree.py"
-      - "scripts/tools/_lib_confd.py"
-      - "scripts/tools/_lib_parse_cache.py"
-      - "scripts/tools/ops/_threshold_alerts.py"
-      - "scripts/tools/_lib_tenant_values.py"
-      # The build flags of the da-guard this workflow builds (#3601 follow-up).
-      # Unlike the Go sources (see the header): a flag change can break this
-      # job's own build/start of the binary, which only this run would show.
-      - "scripts/ops/go_build.sh"
+      # ⛔ The entry above is the subject and the only hand-written one
+      # (tests/ops/test_config_diff_advisory_workflow.py pins it to CONF_D).
+      # A read under it is accepted and not listed: which tenant files a run
+      # reads follows the PR. The rest is generated (see the header).
+      # BEGIN GENERATED path-trace
+      - ".github/actions/go-build-cache/action.yml"
+      - ".github/path-traces/config-diff-advisory.yml.json"
       - ".github/workflows/config-diff-advisory.yml"
+      - ".python-version"
+      - "Makefile"
+      - "components/da-read/*"
+      - "components/da-read/selfcheck/*"
+      - "components/threshold-exporter/app/cmd/da-crdecode/*"
+      - "components/threshold-exporter/app/cmd/da-crdecode/selfcheck/*"
+      - "components/threshold-exporter/app/cmd/da-guard/*"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/*"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d/*"
+      - "components/threshold-exporter/app/cmd/da-guard/selfcheck/conf.d/team/*"
+      - "components/threshold-exporter/app/go.mod"
+      - "components/threshold-exporter/app/go.sum"
+      - "components/threshold-exporter/app/internal/confdlayout/*"
+      - "components/threshold-exporter/app/internal/guard/*"
+      - "components/threshold-exporter/app/internal/guard/findingkind/*"
+      - "components/threshold-exporter/app/internal/scrape/*"
+      - "components/threshold-exporter/app/internal/thresholdmetric/*"
+      - "components/threshold-exporter/app/pkg/confdname/*"
+      - "components/threshold-exporter/app/pkg/confedit/*"
+      - "components/threshold-exporter/app/pkg/config/*"
+      - "components/threshold-exporter/app/pkg/keyverdict/*"
+      - "components/threshold-exporter/app/pkg/parsetree/*"
+      - "components/threshold-exporter/app/pkg/receiverspec/*"
+      - "components/threshold-exporter/app/pkg/tenantid/*"
+      - "components/threshold-exporter/app/third_party/yaml.v3/*"
+      - "components/threshold-exporter/config/conf.d/*"
+      - "components/threshold-exporter/config/conf.d/examples/*"
+      - "docs/schemas/tenant-config.schema.json"
+      - "helm/threshold-exporter/Chart.yaml"
+      - "k8s/03-monitoring/configmap-rules-platform.yaml"
+      - "requirements/ci-constraints.txt"
+      - "rule-packs/*"
+      - "scripts/ops/atime_trace.py"
+      - "scripts/ops/go_build.sh"
+      - "scripts/ops/paths_filter_glob.py"
+      - "scripts/ops/workflow_path_filter.py"
+      - "scripts/tools/_lib_atomic_write.py"
+      - "scripts/tools/_lib_compat.py"
+      - "scripts/tools/_lib_confd.py"
+      - "scripts/tools/_lib_constants.py"
+      - "scripts/tools/_lib_consumer_read.py"
+      - "scripts/tools/_lib_engine.py"
+      - "scripts/tools/_lib_exitcodes.py"
+      - "scripts/tools/_lib_godispatch.py"
+      - "scripts/tools/_lib_input.py"
+      - "scripts/tools/_lib_io.py"
+      - "scripts/tools/_lib_key_verdict.py"
+      - "scripts/tools/_lib_kubectl.py"
+      - "scripts/tools/_lib_label.py"
+      - "scripts/tools/_lib_metric_sources.py"
+      - "scripts/tools/_lib_output.py"
+      - "scripts/tools/_lib_parse_cache.py"
+      - "scripts/tools/_lib_parse_tree.py"
+      - "scripts/tools/_lib_paths.py"
+      - "scripts/tools/_lib_prometheus.py"
+      - "scripts/tools/_lib_prompt.py"
+      - "scripts/tools/_lib_python.py"
+      - "scripts/tools/_lib_redact.py"
+      - "scripts/tools/_lib_tenant_values.py"
+      - "scripts/tools/_lib_tool_fault.py"
+      - "scripts/tools/_lib_validation.py"
+      - "scripts/tools/_lib_yaml_strict.py"
+      - "scripts/tools/ops/_grar_merge.py"
+      - "scripts/tools/ops/_grar_parse.py"
+      - "scripts/tools/ops/_grar_render.py"
+      - "scripts/tools/ops/_grar_routes.py"
+      - "scripts/tools/ops/_grar_validate.py"
+      - "scripts/tools/ops/_render_diff.py"
+      - "scripts/tools/ops/_threshold_alerts.py"
+      - "scripts/tools/ops/config_diff.py"
+      - "scripts/tools/ops/generate_alertmanager_routes.py"
+      - "scripts/tools/ops/guard_dispatch.py"
+      - "scripts/tools/ops/lint_custom_rules.py"
+      - "scripts/tools/ops/policy_engine.py"
+      # END GENERATED path-trace
 
 permissions:
   contents: read
@@ -97,6 +165,11 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0  # the merge-base and its commit time
+
+      # BEGIN GENERATED path-trace-env job=config-diff
+      - name: Set access times back, to measure what this job reads (#3756)
+        run: python3 -I scripts/ops/atime_trace.py reset --state "$RUNNER_TEMP/atime-trace.json" --canary-dir "$GITHUB_WORKSPACE/.git/atime-canary"
+      # END GENERATED path-trace-env
 
       - name: Set up Go
         uses: ./.github/actions/go-build-cache
@@ -270,4 +343,18 @@ jobs:
             ${{ runner.temp }}/config-diff/report.md
             ${{ runner.temp }}/config-diff/report.json
           retention-days: 90
+          if-no-files-found: warn
+
+      # BEGIN GENERATED path-trace-assert job=config-diff
+      - name: Path filter covers everything this job read (#3756)
+        if: ${{ !cancelled() }}
+        run: python3 -I scripts/ops/atime_trace.py finish --state "$RUNNER_TEMP/atime-trace.json" && python3 scripts/ops/workflow_path_filter.py assert --workflow config-diff-advisory.yml --job config-diff --state "$RUNNER_TEMP/atime-trace.json" --out "$RUNNER_TEMP/path-trace.json" --leg "${{ strategy.job-index }}/${{ strategy.job-total }}"
+      # END GENERATED path-trace-assert
+
+      - name: Upload the trace
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: path-trace-config-diff-advisory-config-diff
+          path: ${{ runner.temp }}/path-trace.json
           if-no-files-found: warn
