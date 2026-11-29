@@ -124,11 +124,17 @@ ADR-025〈還沒做〉表原本把 canary 的信任資產寫成：「故意注�
 
 ### try-local 現場跑法
 
-要在 [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local) 看到 canary**真的**穿過 exporter→Prometheus 觸發（而非 promtool 餵 series），只差一步——之所以是「步驟」而非「現成」，正是下一節 defer 的原因。try-local 的 threshold-exporter 已改為從同一份 checkout 建置（#4260），本身就支援 `_custom_alerts`：
+要在 [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local) 看到 canary**真的**穿過 exporter→Prometheus 觸發（而非 promtool 餵 series），需要以下步驟——之所以是「步驟」而非「現成」，正是下一節 defer 的原因。try-local 的 threshold-exporter 已改為從同一份 checkout 建置（#4260），本身就支援 `_custom_alerts`；缺的是租戶、heartbeat 序列與規則：
 
-1. 在 `try-local/seed/conf.d/` 加保留 canary 租戶（上面的 recipe），並用 `seed/push-metrics.sh` 推 `canary_pipeline_heartbeat=1`。
+1. 在 `try-local/seed/conf.d/` 加保留 canary 租戶（上面的 recipe）。
+2. 推 heartbeat 序列。`seed/push-metrics.sh` 只推 mysql 指標，不能拿來推這個；直接推到 pushgateway：
+   ```bash
+   echo 'canary_pipeline_heartbeat{tenant="platform-canary"} 1' \
+     | curl -sf --data-binary @- http://localhost:9091/metrics/job/platform-canary
+   ```
+3. 讓 Prometheus 載入 canary 規則：`make runtime-canary-compile` 重產 `tests/rulepacks/runtime-canary.compiled.rules.yaml`，把它與 `tests/rulepacks/runtime-canary.meta.rules.yaml` 掛進 Prometheus 容器並加進 `try-local/prometheus.yml` 的 `rule_files`（try-local 預設只載入 mariadb 與 operational 兩個 pack），再 `curl -X POST http://localhost:9090/-/reload`。
 
-> exporter 的**原始碼已支援** `_custom_alerts`（`custom_alert_collector_test.go`：一條合法宣告即發 `user_threshold{component="custom",…}`），production 也已用同一份 conf.d 串起整條鏈。**能力不缺**；try-local 缺的只是那個 canary 租戶與 heartbeat 序列。
+> exporter 的**原始碼已支援** `_custom_alerts`（`custom_alert_collector_test.go`：一條合法宣告即發 `user_threshold{component="custom",…}`），production 也已用同一份 conf.d 串起整條鏈。**能力不缺**；try-local 預設不帶 canary 的租戶、序列與規則。
 
 ## 為什麼「常駐部署」仍 defer（觸發條件）
 

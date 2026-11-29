@@ -280,7 +280,9 @@ def seed_reader_problems(services: dict, seed_dir: str = "./seed/conf.d") -> lis
     while every container was healthy."""
     out = []
     for name, svc in services.items():
-        mounts = [str(v).split(":", 1)[0] for v in (svc.get("volumes") or [])]
+        # Short form "src:dst[:mode]" and long form {type: bind, source: ...}.
+        mounts = [str(v.get("source", "")) if isinstance(v, dict)
+                  else str(v).split(":", 1)[0] for v in (svc.get("volumes") or [])]
         if seed_dir in mounts and "build" not in svc:
             out.append(f"{name}: mounts {seed_dir} but runs {svc.get('image')!r}, "
                        f"not an image built from this checkout")
@@ -300,5 +302,9 @@ def test_the_seed_reader_rule_can_fail():
     other = {"x": {"image": "prom/prometheus:v3.16.0",
                    "volumes": ["./prometheus.yml:/etc/p.yml:ro"]}}
     assert seed_reader_problems(pulled)
+    long_form = {"x": {"image": "ghcr.io/vencil/threshold-exporter:v2.8.0",
+                       "volumes": [{"type": "bind", "source": "./seed/conf.d",
+                                    "target": "/etc/x", "read_only": True}]}}
+    assert seed_reader_problems(long_form)
     assert not seed_reader_problems(built)
     assert not seed_reader_problems(other)

@@ -124,11 +124,17 @@ Run by the CI promtool loop (`for t in tests/rulepacks/*_test.yaml`); locally: `
 
 ### Running it live in try-local
 
-To watch the canary **actually** travel exporter→Prometheus and fire (rather than promtool feeding series), [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local) needs one step — and the fact that it is a *step* rather than *built-in* is exactly what the next section defers. try-local's threshold-exporter now builds from the same checkout (#4260), so it already supports `_custom_alerts`:
+To watch the canary **actually** travel exporter→Prometheus and fire (rather than promtool feeding series), [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local) needs the steps below — and the fact that these are *steps* rather than *built-in* is exactly what the next section defers. try-local's threshold-exporter now builds from the same checkout (#4260), so it already supports `_custom_alerts`; what is missing is the tenant, the heartbeat series and the rules:
 
-1. Add the reserved canary tenant (the recipe above) to `try-local/seed/conf.d/`, and push `canary_pipeline_heartbeat=1` via `seed/push-metrics.sh`.
+1. Add the reserved canary tenant (the recipe above) to `try-local/seed/conf.d/`.
+2. Push the heartbeat series. `seed/push-metrics.sh` pushes only the mysql metrics and cannot do it; push to pushgateway directly:
+   ```bash
+   echo 'canary_pipeline_heartbeat{tenant="platform-canary"} 1' \
+     | curl -sf --data-binary @- http://localhost:9091/metrics/job/platform-canary
+   ```
+3. Have Prometheus load the canary rules: regenerate `tests/rulepacks/runtime-canary.compiled.rules.yaml` with `make runtime-canary-compile`, mount it and `tests/rulepacks/runtime-canary.meta.rules.yaml` into the Prometheus container, add both to `rule_files` in `try-local/prometheus.yml` (try-local loads only the mariadb and operational packs by default), then `curl -X POST http://localhost:9090/-/reload`.
 
-> The exporter **source already supports** `_custom_alerts` (`custom_alert_collector_test.go`: a valid declaration emits `user_threshold{component="custom",…}`), and production already wires the whole chain off one conf.d. **The capability is not missing**; try-local only lacks the canary tenant and the heartbeat series.
+> The exporter **source already supports** `_custom_alerts` (`custom_alert_collector_test.go`: a valid declaration emits `user_threshold{component="custom",…}`), and production already wires the whole chain off one conf.d. **The capability is not missing**; try-local just does not ship the canary's tenant, series and rules by default.
 
 ## Why "resident deployment" still defers (triggers)
 
