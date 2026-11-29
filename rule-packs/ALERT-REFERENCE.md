@@ -257,6 +257,8 @@ lang: zh
 
 ## Redis Rule Pack
 
+> 本 pack 的告警以 `oliver006/redis_exporter` v1.97.0 的實際輸出核對過。
+
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
 | RedisDown | critical | 照常觸發 |  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | redis_up |

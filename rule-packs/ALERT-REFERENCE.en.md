@@ -257,6 +257,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## Redis Rule Pack
 
+> This pack's alerts were checked against what `oliver006/redis_exporter` v1.97.0 serves.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | RedisDown | critical | fires |  | Immediately check server status and network connectivity; review system logs | redis_up |

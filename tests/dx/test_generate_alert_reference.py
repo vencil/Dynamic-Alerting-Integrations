@@ -485,10 +485,10 @@ def test_a_pack_with_exporters_names_its_checked_exporter_and_flags() -> None:
         assert entry["name"] in text and entry["tag"] in text
         for flag in entry["flags"]:
             assert f"`{flag}`" in text, (lang, flag)
-    assert gar.exporter_note("redis", "zh") == []
-    md = gar.generate_markdown_zh({"postgresql": [], "redis": []})
+    assert gar.exporter_note("nginx", "zh") == []
+    md = gar.generate_markdown_zh({"postgresql": [], "nginx": []})
     section = md.split("## PostgreSQL Rule Pack", 1)[1].split("\n## ", 1)[0]
     assert "--collector.postmaster" in section
-    md_en = gar.generate_markdown_en({"postgresql": [], "redis": []})
+    md_en = gar.generate_markdown_en({"postgresql": [], "nginx": []})
     section_en = md_en.split("## PostgreSQL Rule Pack", 1)[1].split("\n## ", 1)[0]
     assert "--collector.postmaster" in section_en

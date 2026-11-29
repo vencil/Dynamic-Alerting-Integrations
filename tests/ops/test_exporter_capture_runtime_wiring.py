@@ -244,10 +244,17 @@ printf '%s\\n' "$*" >> "$REC/checker"
 exit "${CHECKER_RC:-0}"
 """
 
-# A scrape in which the exporter reports the server up, unless $SCRAPE says otherwise.
+# The scrape the exporter answers with: $SCRAPE (the run below defaults it to
+# the pack's presence series at 1, the exporter reporting the server up).
 _CURL_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "${SCRAPE-pg_up 1}"
+printf '%s\\n' "${SCRAPE-}"
 """
+
+
+def _up(pack: str, value: int = 1) -> str:
+    """The scrape line by which *pack*'s exporter reports its server up (or
+    not): its registry presence series."""
+    return f"{DOC['packs'][pack]['presence'][0]} {value}"
 
 
 @pytest.fixture
@@ -265,7 +272,7 @@ def stubbed(tmp_path):
     def run(pack: str, path: "str | None" = None, **extra):
         env = {**os.environ, "PATH": path or f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                "REC": str(rec), "PYTHON": str(bin_dir / "pystub"),
-               "REAL_PYTHON": sys.executable, **extra}
+               "REAL_PYTHON": sys.executable, "SCRAPE": _up(pack) if pack in PACKS else "", **extra}
         proc = subprocess.run([BASH, str(SCRIPT), pack], capture_output=True, text=True,
                               encoding="utf-8", timeout=180, env=env, cwd=tmp_path)
 
@@ -317,16 +324,17 @@ def test_the_exit_code_is_the_checkers(stubbed, rc) -> None:
     ({"FAIL": "pull"}, "image pull failed"),
     ({"FAIL": "network"}, "could not create the docker network"),
     ({"FAIL": "run"}, "could not start the container"),
-    ({"FAIL": "exec:pg_isready"}, "did not become ready"),
     ({"FAIL": "exec"}, "did not become ready"),
     ({"FAIL": "run:-exp-"}, "could not start the container"),
     ({"FAIL": "port"}, "is not listening"),
-    ({"SCRAPE": "pg_up 0"}, "never reported the server up"),
+    ({"SCRAPE": "down"}, "never reported the server up"),
     ({"SCRAPE": ""}, "never reported the server up"),
-], ids=["no-daemon", "pull", "network", "server-container", "server-never-ready", "exec-unavailable",
+], ids=["no-daemon", "pull", "network", "server-container", "server-never-ready",
         "exporter-container", "exporter-port", "exporter-reports-down", "empty-scrape"])
 def test_failing_infrastructure_is_exit_2_by_name(stubbed, env, message) -> None:
     for pack in PACKS:
+        if env.get("SCRAPE") == "down":
+            env = {**env, "SCRAPE": _up(pack, 0)}
         proc, read = stubbed(pack, **env)
         assert proc.returncode == 2, (pack, proc.returncode, proc.stderr)
         assert message in proc.stderr, proc.stderr
