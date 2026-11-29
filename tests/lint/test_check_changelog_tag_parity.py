@@ -60,8 +60,9 @@ def test_versions_compare_numerically_not_as_text():
     assert ctp.compare([V("2.10.0"), V("2.9.0")], {V("2.9.0"), V("2.10.0")}) == ([], [])
 
 
-def _run(monkeypatch, capsys, tags, text):
+def _run(monkeypatch, capsys, tags, text, changed=True):
     monkeypatch.setattr(ctp, "_git_tags", lambda: tags)
+    monkeypatch.setattr(ctp, "changelog_changed", lambda base: changed)
     monkeypatch.setattr(ctp, "CHANGELOG", _write(text))
     monkeypatch.setattr(sys, "argv", ["check_changelog_tag_parity.py", "--ci"])
     rc = ctp.main()
@@ -105,10 +106,47 @@ def test_a_difference_is_exit_1_and_names_both_sides(monkeypatch, capsys):
     assert "heading `## [v2.1.0]` has no git tag v2.1.0" in out.out
 
 
-def test_the_repository_changelog_matches_its_tags():
-    """The real CHANGELOG.md against the real tags (skipped on a checkout
-    without them; CI's Lint job fetches them)."""
+def test_a_missing_heading_with_changelog_untouched_only_warns(monkeypatch, capsys):
+    """A hotfix tag pushed from a release branch must not turn every unrelated
+    pull request red: without a change to CHANGELOG.md it is a CI warning."""
+    rc, out = _run(monkeypatch, capsys, ["v2.0.0", "v2.0.1"], "## [v2.0.0] — c\n",
+                   changed=False)
+    assert rc == 0, out
+    assert "::warning title=changelog-tag-parity::tag v2.0.1 has no" in out.out
+    assert "❌" not in out.out
+
+
+def test_a_missing_heading_fails_once_changelog_is_touched(monkeypatch, capsys):
+    rc, out = _run(monkeypatch, capsys, ["v2.0.0", "v2.0.1"], "## [v2.0.0] — c\n",
+                   changed=True)
+    assert rc == 1 and "tag v2.0.1 has no `## [v2.0.1]` heading" in out.out
+    assert "git show v2.0.1:CHANGELOG.md" in out.out
+
+
+def test_a_missing_tag_fails_with_changelog_untouched(monkeypatch, capsys):
+    """Only an edit to CHANGELOG.md adds a heading, so this direction is
+    always enforced."""
+    rc, out = _run(monkeypatch, capsys, ["v2.0.0", "v2.2.0"],
+                   "## [v2.2.0] — a\n## [v2.1.0] — b\n## [v2.0.0] — c\n", changed=False)
+    assert rc == 1 and "heading `## [v2.1.0]` has no git tag v2.1.0" in out.out
+
+
+def test_an_unresolvable_diff_base_is_exit_2(monkeypatch, capsys):
+    def boom(base):
+        raise ctp._lint_helpers.DiffBaseMissingError("no origin/main")
+    monkeypatch.setattr(ctp, "_git_tags", lambda: ["v2.0.0", "v2.0.1"])
+    monkeypatch.setattr(ctp, "changelog_changed", boom)
+    monkeypatch.setattr(ctp, "CHANGELOG", _write("## [v2.0.0] — c\n"))
+    monkeypatch.setattr(sys, "argv", ["check_changelog_tag_parity.py", "--ci"])
+    assert ctp.main() == 2
+    assert "cannot tell whether CHANGELOG.md changed" in capsys.readouterr().err
+
+
+def test_the_repository_headings_all_have_tags():
+    """The real CHANGELOG.md: every heading has its tag. Only this direction —
+    a tag pushed elsewhere (a hotfix) must not fail an unrelated run. Skipped
+    on a checkout without tags; CI's Lint job runs the gate itself."""
     if not ctp.final_tags(ctp._git_tags()):
         pytest.skip("no v* tags in this checkout")
     heads = ctp.headings(ctp.CHANGELOG.read_text(encoding="utf-8"))
-    assert ctp.compare(heads, ctp.final_tags(ctp._git_tags())) == ([], [])
+    assert ctp.compare(heads, ctp.final_tags(ctp._git_tags()))[1] == []

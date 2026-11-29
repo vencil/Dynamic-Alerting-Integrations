@@ -13,19 +13,20 @@ All notable changes to the **Dynamic Alerting Integrations** project will be doc
 
 <!-- ⛔ 本區已凍結（#2102）：還沒發布的變更一律寫成 changelog.d/ 片段檔（格式見 changelog.d/README.md），在這裡新增條目會被 changelog-format 擋下。凍結前累積的條目已在 A1 濃縮成 changelog.d/legacy-*.md。預覽：`python3 scripts/tools/dx/generate_changelog.py --assemble`；release 收尾時組裝、濃縮成正式 `## [vX.Y.Z]` heading。 -->
 
-## [v2.9.1] — Security hotfix：身分 header 信任面的 NetworkPolicy 強化（GHSA-3g2h-rf85-5rrv）(2026-07-02)
+## [v2.9.1] — 安全 hotfix：header-trust NetworkPolicy 硬化 (GHSA-3g2h-rf85-5rrv) (2026-07-02)
 
-補在 v2.9.0 上的安全修補（release 分支，不在 main 的歷史上）。強化 **tenant-api** 與 **da-portal** 的身分 header 信任面：叢集內的權限提升面（RED / High，**無法從遠端利用**），只有已在 `monitoring` 或租戶 namespace 取得 pod 立足點時才碰得到。
+Security hotfix，backport 於 v2.9.0 之上。收斂 tenant-api / da-portal 的身分標頭信任面（GHSA-3g2h-rf85-5rrv）——一個叢集內、需 monitoring/租戶 ns 立足點才可觸發的提權面（RED/High，非遠端可利用）。純 Helm chart / 運維文件變更，無 component binary 改動。
 
-### 🔒 Security
+### Security
 
-- **tenant-api**：繞過 oauth2-proxy、信任 `X-Forwarded-Groups`／`X-Forwarded-Email` 的內部 port 8080，改由 **pod 層級** NetworkPolicy 限制（只放 Prometheus 與 threshold-govern；原為 namespace 層級），並加 namespace `default-deny-ingress`。`networkPolicy.enabled=false` 與空的 `internalPortAllow` selector 在 render 時直接失敗（fail-closed）。
-- **da-portal**：`allowedNamespaces` 拿掉租戶 namespace；新增 render 時的 open-proxy 防護，auth proxy 關閉時不得設定非空的 `portal.tenantApiUrl`。
-- **文件**：`governance-security.md` 記載 header 信任面與 CNI 限制（NetworkPolicy 只在支援 policy 的 CNI 上生效，例如 Calico、Cilium、Antrea）；tenant-api 與 da-portal chart 附安裝時的 `NOTES.txt`。
-- **相依套件 CVE**：tenant-api 的 Go binary 升 `golang.org/x/net` v0.55.0 與 `golang.org/x/crypto` v0.52.0，清掉 v2.9.0 之後揭露的 HIGH CVE（CVE-2026-46595、CVE-2026-39821、x/net HTTP/2 DoS）。
-### 升級
+- **tenant-api header-trust 面硬化（GHSA-3g2h-rf85-5rrv）**：內部 8080 埠刻意繞過 oauth2-proxy、盲信 `X-Forwarded-Groups` / `X-Forwarded-Email`，原 NetworkPolicy 僅 namespace 級 → monitoring ns 內任一 pod 可偽造身分（含 `platform-admins`）。收斂為 **pod 級白名單**（僅 `app=prometheus` + `component=threshold-govern`）＋ namespace **default-deny-ingress**；並把 `networkPolicy.enabled=false`（及空 `internalPortAllow` selector）codified 為 `helm template` 硬失敗（fail-closed）。
+- **da-portal 收斂 + open-proxy guard**：`allowedNamespaces` 移除租戶 ns（`db-a`/`db-b`）；新增 render-time guard——`oauth2Proxy.enabled=false` 時強制 `portal.tenantApiUrl` 為空（否則 nginx 無 strip proxy 會把 client 原始標頭直送 header-trusting 後端＝未認證開放代理）。
+- **文件 / 運維可見性**：`governance-security.md` 補 header-trust + **CNI-enforcement（security theater）** 警告；tenant-api / da-portal chart 新增 install-time `NOTES.txt`。此為 **L4 縱深止血**；與 CNI 無關的根因層 L7 caller 身分驗證另行追蹤。
+- **依賴 CVE 清理（backport #895/#940）**：tenant-api Go binary 的 `golang.org/x/net`（→ `v0.55.0`）+ `golang.org/x/crypto`（→ `v0.52.0`），清掉 v2.9.0 發版後才披露的 HIGH CVE（CVE-2026-46595 SSH auth-bypass、CVE-2026-39821 IDNA punycode privesc、x/net HTTP/2 DoS 等）。appVersion `2.7.0` 不變（image tag rebuild 帶入新 deps）——release-time Trivy gate 所需。
 
-- tenant-api chart `2.9.7 → 2.9.8`（`oci://ghcr.io/vencil/charts/tenant-api`，appVersion `2.7.0` 不變、映像以修補後的相依套件重建）；da-portal chart 與 raw k8s manifest 取 `v2.9.1` 原始碼樹。沒有應用程式碼變更。
+### 版號
+
+- 平台 `v2.9.0 → v2.9.1`；tenant-api chart `2.9.7 → 2.9.8`（OCI 重發，appVersion `2.7.0` 不變）。da-portal chart 不變（image 未動、chart 隨 repo 樹發佈）。
 
 ## [v2.9.0] — 租戶自助告警 (Custom Alerts) + 租戶聯邦 + 寫入平面韌性 (2026-06-06)
 
