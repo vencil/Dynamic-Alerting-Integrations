@@ -36,6 +36,7 @@ is skipped (CI provisions it like promtool).
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -189,6 +190,18 @@ def xlate_dir(tmp_path_factory) -> Path:
 #: required check on a slow runner with nothing wrong (#4118).
 _VMALERT_TIMEOUT_S = 600
 
+#: The Go runtime of each vmalert-tool run gets ONE OS thread for Go code.
+#: Measured on a 4-core machine, the heaviest fixture (tenant-log-query-platform)
+#: alone: GOMAXPROCS=1 took 109-112 s wall at 0.99 CPU/wall, while 2, 4 or the
+#: default took 171-229 s at 1.2-1.35 CPU/wall — more threads spend ~120 s of
+#: extra CPU and finish LATER. So the extra threads are pure contention, and
+#: with xdist running one fixture per core they also starve the neighbours:
+#: the whole module took 689 s serial and 301 s on four workers by default,
+#: 404 s serial and 191 s on four workers with GOMAXPROCS=1 (#4224). Set on
+#: the vmalert-tool child only, never on the job: the session's `go build` of
+#: the repo's binaries keeps every core.
+_VMALERT_GOMAXPROCS = "1"
+
 
 def _run_vmalert_unittest(fixture: str, xlate_dir: Path) -> subprocess.CompletedProcess:
     """Run one translated fixture through ``vmalert-tool unittest``. Running
@@ -203,6 +216,7 @@ def _run_vmalert_unittest(fixture: str, xlate_dir: Path) -> subprocess.Completed
             cmd, cwd=str(xlate_dir), capture_output=True,
             text=True, encoding="utf-8", errors="replace",
             timeout=_VMALERT_TIMEOUT_S,
+            env={**os.environ, "GOMAXPROCS": _VMALERT_GOMAXPROCS},
         )
     except subprocess.TimeoutExpired:
         pytest.fail(
@@ -302,6 +316,10 @@ def test_a_timeout_is_reported_as_a_timeout_not_a_divergence(tmp_path, monkeypat
     assert f"{_VMALERT_TIMEOUT_S}s" in message
     assert seen["timeout"] == _VMALERT_TIMEOUT_S
     assert seen["cmd"][-1] == f"--files={(tmp_path / 'slow_test.yaml').as_posix()}"
+    # The single-thread runtime is what makes the fixtures parallelisable
+    # (see _VMALERT_GOMAXPROCS); a call that dropped it would quietly make the
+    # parallel step slower than the serial one it replaced.
+    assert seen["env"]["GOMAXPROCS"] == "1"
     # The measured heaviest fixtures need 70-150 s on a loaded 4-core machine;
     # a limit near that is the bug this test is here for.
     assert _VMALERT_TIMEOUT_S >= 4 * 150

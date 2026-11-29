@@ -364,14 +364,15 @@ python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner
 # The shadow comparison reads .migration/mapping/db-a.yaml; validate support for it comes in the follow-up #4227
 
 # Phase C: cutover after convergence
-# ⚠️ cutover does not set _routing_migrated: set `_routing_migrated: active` in the tenant's conf.d file,
-#    re-run generate-routes and apply the Alertmanager config, or migrated alerts notify no one
-da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a --dry-run
-da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a
+# cutover writes `_routing_migrated: active` into the tenant's conf.d file; then re-run generate-routes
+#    as it prints and apply the Alertmanager config, or migrated alerts notify no one
+da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a --config-dir /data/conf.d --dry-run
+da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a --config-dir /data/conf.d
+da-tools generate-routes --config-dir /data/conf.d --apply
 da-tools batch-diagnose && da-tools blind-spot --config-dir /data/conf.d
 ```
 
-Full SOP (shadow route interception, `migration_status` label, K8s Job sample, the `shadow-verify all` shortcut, convergence detection, Metric Dictionary golden-standard match, plus `backtest` / `config-diff` / `patch-config` and other automation tools): [Shadow Monitoring SRE SOP](shadow-monitoring-sop.en.md) · [Incremental Migration Playbook](scenarios/incremental-migration-playbook.en.md). CLI deep dive: [`cli-reference.md`](cli-reference.md) under the matching command anchor.
+Full SOP (shadow route interception, the `_routing_migrated` cutover, K8s Job sample, the `shadow-verify all` shortcut, convergence detection, Metric Dictionary golden-standard match, plus `backtest` / `config-diff` / `patch-config` and other automation tools): [Shadow Monitoring SRE SOP](shadow-monitoring-sop.en.md) · [Incremental Migration Playbook](scenarios/incremental-migration-playbook.en.md). CLI deep dive: [`cli-reference.md`](cli-reference.md) under the matching command anchor.
 
 ### 14. Rule Pack Dynamic Toggle
 
