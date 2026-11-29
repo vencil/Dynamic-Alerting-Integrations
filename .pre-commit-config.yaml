@@ -2129,9 +2129,11 @@ repos:
         language: pygrep
         files: ^tools/portal/src/.*\.(jsx|js)$
         # #4290: dark mode is the data-theme attribute and the tokens of
-        # design-tokens.css alone; the loader sets no class `dark` and no
-        # Tailwind darkMode, so the CDN's default (`media`) would make a
-        # `dark:` class follow the OS setting instead of the theme toggle.
+        # design-tokens.css alone; the loader sets no class `dark`, and its
+        # Tailwind darkMode is a variant that never matches (#4372), so a
+        # `dark:` class is silently inert. This hook is the early, loud
+        # failure; theme-single-track.spec.ts and the per-tool smoke checks
+        # fail on the `:not(*)` rule such a class generates at runtime.
         # .js too: shared helpers there build class strings. The pattern
         # needs a class right after `dark:` (a letter or digit, `[`, `!`,
         # `*`, `@`, `-`), so prose ("removed its dark: classes") is not hit.

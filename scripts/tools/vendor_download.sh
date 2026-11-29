@@ -1,14 +1,34 @@
 #!/usr/bin/env bash
 # vendor_download.sh — Download CDN dependencies for offline/air-gapped usage
-# Usage: ./scripts/tools/vendor_download.sh [--check]
+# Usage: ./scripts/tools/vendor_download.sh [--check | --print-urls]
+#   --check       report which vendor files are present; download nothing
+#   --print-urls  print "<file> <url>" for each resource; download nothing
 set -euo pipefail
 
 VENDOR_DIR="docs/assets/vendor"
-CHECK_ONLY=false
+LOADER="docs/assets/jsx-loader.html"
+MODE=download
 
-if [[ "${1:-}" == "--check" ]]; then
-  CHECK_ONLY=true
-fi
+case "${1:-}" in
+  --check) MODE=check ;;
+  --print-urls) MODE=print ;;
+  "") ;;
+  *) echo "usage: $0 [--check | --print-urls]" >&2; exit 2 ;;
+esac
+
+# The Tailwind Play CDN version is written once, in the loader's CDN table, and
+# read from there: the offline copy must be the same build the loader fetches
+# online. Exactly one pinned URL must be found.
+tailwind_url() {
+  local urls
+  urls=$(grep -oE 'https://cdn\.tailwindcss\.com/[0-9]+\.[0-9]+\.[0-9]+' "$LOADER" | sort -u || true)
+  if [[ -z "$urls" || "$urls" == *$'\n'* ]]; then
+    echo "ERROR: expected exactly one pinned Tailwind CDN URL in $LOADER, found: ${urls:-none}" >&2
+    return 1
+  fi
+  printf '%s\n' "$urls"
+}
+TAILWIND_URL=$(tailwind_url)
 
 # Runtime globals loaded by jsx-loader.html (vendor probe → local, else CDN).
 # Babel-standalone was dropped: tools are pre-built ESM bundles (esbuild), so
@@ -17,10 +37,17 @@ declare -A RESOURCES=(
   ["react.production.min.js"]="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"
   ["react-dom.production.min.js"]="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"
   ["lucide-react.min.js"]="https://unpkg.com/lucide-react@0.436.0/dist/umd/lucide-react.min.js"
-  ["tailwindcss.js"]="https://cdn.tailwindcss.com"
+  ["tailwindcss.js"]="$TAILWIND_URL"
 )
 
-if $CHECK_ONLY; then
+if [[ "$MODE" == print ]]; then
+  for file in "${!RESOURCES[@]}"; do
+    echo "$file ${RESOURCES[$file]}"
+  done | sort
+  exit 0
+fi
+
+if [[ "$MODE" == check ]]; then
   echo "Checking vendor files in $VENDOR_DIR ..."
   missing=0
   for file in "${!RESOURCES[@]}"; do
