@@ -67,7 +67,10 @@ ENV_EXAMPLE = os.path.join(TRY_LOCAL, ".env.example")
 # fewer test case and zero failures.
 # generator (#2903): try-local/generator/Dockerfile, scanned with the other
 # self-built images (test_nightly_scan_matrix_drift.py).
-BUILT_FROM_SOURCE = frozenset({"tenant-api", "recipe-preview", "generator"})
+# threshold-exporter (#4260): it reads ./seed/conf.d, which follows this
+# checkout's config format — see test_seed_readers_build_from_this_checkout.
+BUILT_FROM_SOURCE = frozenset({"tenant-api", "recipe-preview", "generator",
+                               "threshold-exporter"})
 
 # A pinned release: MAJOR.MINOR.PATCH, optional `v`, optional suffix
 # (`-alpine`, `-distroless-libc`, …). Rejects `latest`, `v2`, `8`, `12.4`,
@@ -266,3 +269,42 @@ def test_the_classifier_actually_classifies():
     # message "Docker resolves that to :latest".
     assert _classify("alpine/git@sha256:" + "0" * 64) == "digest"
     assert _classify("alpine/git:v2.54.0@sha256:" + "0" * 64) == "digest"
+
+
+def seed_reader_problems(services: dict, seed_dir: str = "./seed/conf.d") -> list[str]:
+    """Services that mount the seed conf.d but run a PULLED image. PURE.
+
+    The seed tree follows this checkout's config format; a released image may
+    read another one. #4260: the pinned v2.8.0 exporter skipped both tenant
+    files of the #4203 seed as unparseable and the demo served no threshold,
+    while every container was healthy."""
+    out = []
+    for name, svc in services.items():
+        # Short form "src:dst[:mode]" and long form {type: bind, source: ...}.
+        mounts = [str(v.get("source", "")) if isinstance(v, dict)
+                  else str(v).split(":", 1)[0] for v in (svc.get("volumes") or [])]
+        if seed_dir in mounts and "build" not in svc:
+            out.append(f"{name}: mounts {seed_dir} but runs {svc.get('image')!r}, "
+                       f"not an image built from this checkout")
+    return out
+
+
+def test_seed_readers_build_from_this_checkout():
+    problems = seed_reader_problems(_services())
+    assert not problems, "\n".join(problems)
+
+
+def test_the_seed_reader_rule_can_fail():
+    pulled = {"x": {"image": "ghcr.io/vencil/threshold-exporter:v2.8.0",
+                    "volumes": ["./seed/conf.d:/etc/x:ro"]}}
+    built = {"x": {"build": {"context": ".."}, "image": "x:source",
+                   "volumes": ["./seed/conf.d:/etc/x:ro"]}}
+    other = {"x": {"image": "prom/prometheus:v3.16.0",
+                   "volumes": ["./prometheus.yml:/etc/p.yml:ro"]}}
+    assert seed_reader_problems(pulled)
+    long_form = {"x": {"image": "ghcr.io/vencil/threshold-exporter:v2.8.0",
+                       "volumes": [{"type": "bind", "source": "./seed/conf.d",
+                                    "target": "/etc/x", "read_only": True}]}}
+    assert seed_reader_problems(long_form)
+    assert not seed_reader_problems(built)
+    assert not seed_reader_problems(other)
