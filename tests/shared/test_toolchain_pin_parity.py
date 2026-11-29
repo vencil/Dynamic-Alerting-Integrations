@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 from collections import defaultdict
 from pathlib import Path
@@ -673,7 +674,8 @@ def test_vendor_download_fetches_the_tailwind_build_the_loader_loads() -> None:
     script is asked what it would fetch (`--print-urls` reads files only),
     rather than grepped, so a URL built any other way is still compared."""
     pin = _tailwind_pin()
-    proc = subprocess.run(["bash", str(_VENDOR_DOWNLOAD), "--print-urls"], cwd=_REPO,
+    bash = shutil.which("bash") or pytest.skip("bash is not on PATH")
+    proc = subprocess.run([bash, str(_VENDOR_DOWNLOAD), "--print-urls"], cwd=_REPO,
                           capture_output=True, text=True, encoding="utf-8",
                           timeout=30, check=False)
     assert proc.returncode == 0, f"vendor_download.sh --print-urls rc={proc.returncode}: {proc.stderr}"
