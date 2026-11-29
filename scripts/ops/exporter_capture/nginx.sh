@@ -22,8 +22,8 @@ capture_server_up() {
   # The image's default site has no stub_status: replace it before nginx starts.
   run_container "$server" "$image" sh -c \
     'printf "%s\n" "server { listen 80; location /stub_status { stub_status; } location / { return 200 ok; } }" > /etc/nginx/conf.d/default.conf && exec nginx -g "daemon off;"'
-  # The master writes its pid once the configuration is loaded (the image has
-  # no curl to ask stub_status itself).
+  # The master writes its pid once the configuration is loaded; that
+  # stub_status answers is the runtime script's wait for nginx_up 1.
   wait_until 60 "the nginx master" docker exec "$server" test -s /var/run/nginx.pid
 }
 
