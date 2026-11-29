@@ -240,13 +240,21 @@ def parse_exposition(text: str) -> "list[tuple[str, dict[str, str], float]]":
     return out
 
 
+#: The target labels the tenant exporter scrape contract sets on every series
+#: (check_scrape_reachability.tenant_scrape_contract): `job` is the contract's
+#: one value, `tenant` comes from relabeling, `instance` from Prometheus.
+TARGET_LABELS = ("job", "instance", "tenant")
+
+
 def as_scraped(labels: dict[str, str]) -> dict[str, str]:
     """*labels* as Prometheus stores them after the tenant exporter job scrapes
-    the series: `job` is the job's (an exposed `job` label becomes
-    `exported_job`, honor_labels being off)."""
-    out = dict(labels)
-    if "job" in out:
-        out["exported_job"] = out.pop("job")
+    the series. An exposed label named like a target label is renamed
+    `exported_<name>` (honor_labels is off); `job` is then the job's, while
+    `instance` and `tenant` have no value a capture could know — a selector
+    matching on one of those selects nothing here."""
+    out = {}
+    for name, value in labels.items():
+        out[f"exported_{name}" if name in TARGET_LABELS else name] = value
     out["job"] = TENANT_EXPORTER_JOB
     return out
 

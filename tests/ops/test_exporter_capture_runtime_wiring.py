@@ -333,9 +333,9 @@ def test_the_exit_code_is_the_checkers(stubbed, rc) -> None:
         "exporter-container", "exporter-port", "exporter-reports-down", "empty-scrape"])
 def test_failing_infrastructure_is_exit_2_by_name(stubbed, env, message) -> None:
     for pack in PACKS:
-        if env.get("SCRAPE") == "down":
-            env = {**env, "SCRAPE": _up(pack, 0)}
-        proc, read = stubbed(pack, **env)
+        # "down" is each pack's own presence line at 0 — per pack, not carried over
+        pack_env = {**env, "SCRAPE": _up(pack, 0)} if env.get("SCRAPE") == "down" else env
+        proc, read = stubbed(pack, **pack_env)
         assert proc.returncode == 2, (pack, proc.returncode, proc.stderr)
         assert message in proc.stderr, proc.stderr
         assert read("checker") == "", "the checker ran although the infrastructure failed"

@@ -1,6 +1,3 @@
-# HELP redis_config_maxclients config_maxclients metric
-# TYPE redis_config_maxclients gauge
-redis_config_maxclients 10000
 # HELP redis_connected_clients connected_clients metric
 # TYPE redis_connected_clients gauge
 redis_connected_clients 1
@@ -22,9 +19,6 @@ redis_keyspace_hits_total 20
 # HELP redis_keyspace_misses_total keyspace_misses_total metric
 # TYPE redis_keyspace_misses_total counter
 redis_keyspace_misses_total 20
-# HELP redis_memory_max_bytes memory_max_bytes metric
-# TYPE redis_memory_max_bytes gauge
-redis_memory_max_bytes 6.7108864e+07
 # HELP redis_memory_used_bytes memory_used_bytes metric
 # TYPE redis_memory_used_bytes gauge
 redis_memory_used_bytes 1.281064e+06
