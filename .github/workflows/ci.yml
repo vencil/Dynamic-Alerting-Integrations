@@ -992,9 +992,11 @@ jobs:
     # 2026-11-29, replacing the 2026-11-20 "a job of its own per pack"): this
     # job lists them with the runtime script's own --list, the matrix below
     # runs one leg per pack, and the `Exporter Capture` gate is the one
-    # required check. Giving a pack `exporters:` (and a driver) is the whole
-    # change; no CI edit, no new branch-protection name.
-    # tests/ops/test_exporter_capture_runtime_wiring.py holds that shape.
+    # required check. A pack joins by its registry `exporters:`, a driver and
+    # leaving check_exporter_capture.py's UNVERIFIED ledger; no CI edit, no
+    # new branch-protection name.
+    # tests/ops/test_exporter_capture_runtime_wiring.py holds that shape, and
+    # the list step's `run:` word for word (LIST_RUN there).
     name: Exporter Capture (packs)
     runs-on: ubuntu-24.04
     permissions:
