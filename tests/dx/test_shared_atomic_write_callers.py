@@ -239,10 +239,10 @@ CALLERS: dict[str, Caller] = {
         "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:361",
         None, _setup_rule_pack_readme),
     "alert_reference_zh": Caller(
-        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:560",
+        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:561",
         None, _setup_alert_reference_zh),
     "alert_reference_en": Caller(
-        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:562",
+        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:561",
         None, _setup_alert_reference_en),
     "repo_name_fix": Caller(
         "check_repo_name", "scripts/tools/lint/check_repo_name.py:127",
@@ -273,10 +273,10 @@ CALLERS: dict[str, Caller] = {
         _setup_planning_index),
     # #3981, fourth batch: both write through sync_schema.write_targets.
     "reserved_key_lists": Caller(
-        "sync_schema", "scripts/tools/dx/sync_schema.py:668", None,
+        "sync_schema", "scripts/tools/dx/sync_schema.py:663", None,
         _setup_reserved_key_lists),
     "recipe_contract": Caller(
-        "gen_recipe_contract", "scripts/tools/dx/sync_schema.py:668", None,
+        "gen_recipe_contract", "scripts/tools/dx/sync_schema.py:663", None,
         _setup_recipe_contract),
 }
 

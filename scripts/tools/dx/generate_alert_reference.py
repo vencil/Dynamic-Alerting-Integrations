@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_io import (  # noqa: E402  (#3981: the two references are repo artifacts)
-    check_repo_artifact, exit_on_output_write_error, write_repo_artifact)
+    exit_on_output_write_error, write_repo_artifacts)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 # The metadata annotation templates (#3483): shown as the bare label name, so a
@@ -552,15 +552,14 @@ def main():
     # that is not a regular file is refused before it is opened (a FIFO there
     # used to hang this run). BOTH targets are judged before either is
     # written, so an English target of that kind does not leave the Chinese
-    # file regenerated alone. That is all the pre-check covers: a write that
-    # fails later (a read-only file, a failing rename) still leaves the first
-    # file updated. A failure is rc 2, named, by `exit_on_output_write_error`
-    # on `main`.
-    for target in (file_zh, file_en):
-        check_repo_artifact(target)
-    write_repo_artifact(file_zh, content_zh)
+    # file regenerated alone. #4250: so does one this process may not write
+    # (a read-only file): the batch judges both writable before the first.
+    # Only what the write alone meets (a full disk, a failing rename) can
+    # still leave the first file updated, and the error names it. Both are
+    # written every run, changed or not, as before. A failure is rc 2, named,
+    # by `exit_on_output_write_error` on `main`.
+    write_repo_artifacts([(file_zh, content_zh), (file_en, content_en)])
     print(f"Generated {file_zh}")
-    write_repo_artifact(file_en, content_en)
     print(f"Generated {file_en}")
 
 
