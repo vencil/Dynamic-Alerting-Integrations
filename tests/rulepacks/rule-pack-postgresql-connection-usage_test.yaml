@@ -1,0 +1,87 @@
+# promtool unit test — tenant:pg_connection_usage:ratio is the server's
+# connection count against its own max_connections (#4374).
+#
+# pg_stat_activity_count is one series per (datname, state, …); the labels
+# below are a subset of what postgres_exporter v0.21.1 serves (it also sends
+# application_name, wait_event, wait_event_type). One tenant per case:
+#   t-spread  one server, 85 connections over three series      -> 85 %, fires
+#             (reading the largest single series gives 30 % — red)
+#   t-pair    a primary at 60 of 100, a replica at 90 of 200    -> 60 %, the
+#             primary's (one max_connections for both gives 45 % — red)
+#   t-workers 50 client backends, 20 parallel workers and 10 database
+#             walsenders of 100                                 -> 50 %
+#             (counting every backend_type gives 80 % and fires — red)
+#   t-old     postgres_exporter v0.12.1's shape: no backend_type, a `server`
+#             per DSN; one exporter with two DSNs, 40 of 100 and 70 of 100
+#                                                               -> 70 %
+#             (dropping the rows without backend_type gives none — red;
+#             one sum per instance gives 110 % — red)
+rule_files:
+  - ../../rule-packs/rule-pack-postgresql.yaml
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'pg_stat_activity_count{tenant="t-spread", instance="pg-0", backend_type="client backend", datname="app", state="active", usename="app"}'
+        values: '30x20'
+      - series: 'pg_stat_activity_count{tenant="t-spread", instance="pg-0", backend_type="client backend", datname="app", state="idle", usename="app"}'
+        values: '30x20'
+      - series: 'pg_stat_activity_count{tenant="t-spread", instance="pg-0", backend_type="client backend", datname="report", state="active", usename="app"}'
+        values: '25x20'
+      - series: 'pg_stat_activity_count{tenant="t-spread", instance="pg-0", backend_type="", datname="report", state="disabled", usename=""}'
+        values: '0x20'
+      - series: 'pg_settings_max_connections{tenant="t-spread", instance="pg-0"}'
+        values: '100x20'
+      - series: 'pg_stat_activity_count{tenant="t-pair", instance="pg-primary", backend_type="client backend", datname="app", state="active", usename="app"}'
+        values: '60x20'
+      - series: 'pg_settings_max_connections{tenant="t-pair", instance="pg-primary"}'
+        values: '100x20'
+      - series: 'pg_stat_activity_count{tenant="t-pair", instance="pg-replica", backend_type="client backend", datname="app", state="active", usename="app"}'
+        values: '90x20'
+      - series: 'pg_settings_max_connections{tenant="t-pair", instance="pg-replica"}'
+        values: '200x20'
+      - series: 'pg_stat_activity_count{tenant="t-workers", instance="pg-0", backend_type="client backend", datname="app", state="active", usename="app"}'
+        values: '50x20'
+      - series: 'pg_stat_activity_count{tenant="t-workers", instance="pg-0", backend_type="parallel worker", datname="app", state="active", usename="app"}'
+        values: '20x20'
+      - series: 'pg_stat_activity_count{tenant="t-workers", instance="pg-0", backend_type="walsender", datname="app", state="active", usename="cdc"}'
+        values: '10x20'
+      - series: 'pg_settings_max_connections{tenant="t-workers", instance="pg-0"}'
+        values: '100x20'
+      - series: 'user_threshold{tenant="t-workers", component="pg", metric="connections", severity="warning"}'
+        values: '70x20'
+      - series: 'pg_stat_activity_count{tenant="t-old", instance="pg-x", server="db-a:5432", datname="app", state="active", usename="app", application_name=""}'
+        values: '40x20'
+      - series: 'pg_settings_max_connections{tenant="t-old", instance="pg-x", server="db-a:5432"}'
+        values: '100x20'
+      - series: 'pg_stat_activity_count{tenant="t-old", instance="pg-x", server="db-b:5432", datname="app", state="active", usename="app", application_name=""}'
+        values: '70x20'
+      - series: 'pg_settings_max_connections{tenant="t-old", instance="pg-x", server="db-b:5432"}'
+        values: '100x20'
+      - series: 'user_threshold{tenant="t-old", component="pg", metric="connections", severity="warning"}'
+        values: '80x20'
+      - series: 'user_threshold{tenant="t-spread", component="pg", metric="connections", severity="warning"}'
+        values: '80x20'
+      - series: 'user_threshold{tenant="t-pair", component="pg", metric="connections", severity="warning"}'
+        values: '80x20'
+    promql_expr_test:
+      - expr: tenant:pg_connection_usage:ratio
+        eval_time: 2m
+        exp_samples:
+          - labels: 'tenant:pg_connection_usage:ratio{tenant="t-spread"}'
+            value: 85
+          - labels: 'tenant:pg_connection_usage:ratio{tenant="t-pair"}'
+            value: 60
+          - labels: 'tenant:pg_connection_usage:ratio{tenant="t-workers"}'
+            value: 50
+          - labels: 'tenant:pg_connection_usage:ratio{tenant="t-old"}'
+            value: 70
+      # 30s `for:` served well before 2m: t-spread is above its 80 %; t-pair
+      # (60 of 80), t-workers (50 of 70) and t-old (70 of 80) are not.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLHighConnections"})
+        eval_time: 2m
+        exp_samples:
+          - labels: '{alertname="PostgreSQLHighConnections", tenant="t-spread"}'
+            value: 1
