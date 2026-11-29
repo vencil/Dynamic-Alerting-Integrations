@@ -389,7 +389,7 @@ func platformLayerNotice(file, tenantID, msg string) string {
 // Consolidating these call sites on one merge core is deliberate: a previous
 // copy in the write path did NOT merge defaults, so a tenant-only body validated
 // clean on GET//validate but was rejected at write time — the asymmetry tracked
-// by ADR-024 PR4 / #704.
+// by #704.
 //
 // It is intentionally NOT the full L0..Ln cascade that ResolveEffective walks
 // (that one is parity-pinned to describe_tenant.py for the /effective
@@ -624,6 +624,7 @@ func mergeTenantConfig(root rootPlatform, tenantCfg ThresholdConfig) TenantMerge
 			defaults := c.parsed.cfg
 			for k, v := range defaults.Defaults {
 				merged.Defaults[k] = v
+				mergeRootFold(&merged, defaults, k)
 			}
 			// Carried for the same reason as Defaults: this function is the
 			// whole of what the tenant-api write path knows about the platform

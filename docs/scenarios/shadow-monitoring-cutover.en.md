@@ -67,9 +67,9 @@ Organizations migrating from legacy alerting systems (vendor-specific rule sets 
 Dynamic Alerting provides an end-to-end migration workflow:
 
 1. **Compliance scanning** (`onboard_platform.py`) — Parse the legacy Alertmanager config and rule files, generate routing snippets and a migration plan
-2. **Rule transformation** (`migrate_rule.py`) — Convert old rules into platform recording / alert rules plus tenant config; the alert rules carry a `migration_status: shadow` label
+2. **Rule migration** (`migrate_rule.py`) — Migrate old rules verbatim into migrated rules (tenant isolation injected into every selector; the alerts carry a `da_migrated: "true"` label)
 3. **Parallel validation** (`validate_migration.py`) — Continuously compare new vs old outputs until auto-detecting convergence
-4. **One-click cutover** (`cutover_tenant.py`) — In order: stop the shadow monitor job, delete the old recording rules, remove the shadow label and the Alertmanager intercept, then confirm the tenant's threshold metrics exist
+4. **One-click cutover** (`cutover_tenant.py`) — In order: stop the shadow monitor job, delete the old recording rules, write `_routing_migrated: active` into the tenant's conf.d file and print the command that re-generates the routes, then confirm the tenant's threshold metrics exist
 5. **Rollback** — The tool has no automatic rollback; if cutover fails, restore by hand per [Shadow Monitoring SOP §7.2](../shadow-monitoring-sop.en.md) (`cutover_tenant.py` prints the same pointer when it fails)
 
 ## Workflow Diagram
@@ -78,8 +78,8 @@ Dynamic Alerting provides an end-to-end migration workflow:
 graph LR
     A["Existing Alerts<br/>(Legacy System)"] -->|Import| B["onboard_platform.py<br/>Reverse-engineer"]
     B -->|Generate| C["migration-plan.csv<br/>Migration plan"]
-    C -->|Reference| D["migrate_rule.py<br/>Transform rules"]
-    D -->|Deploy| E["New Rules<br/>migration_status: shadow<br/>(Alertmanager blocks)"]
+    C -->|Reference| D["migrate_rule.py<br/>Migrate rules"]
+    D -->|Deploy| E["New Rules<br/>da_migrated: true<br/>(AM sends to migrated-alerts-shadow)"]
     A -->|Run in parallel| E
     E -->|Validate| F["validate_migration.py<br/>--watch continuous check"]
     F -->|7+ days zero delta| G["cutover-readiness.json<br/>Auto-generated<br/>(auto-detect-convergence)"]
@@ -89,8 +89,8 @@ graph LR
     I -->|No| K["Adjust config<br/>Re-validate"]
     K -->|Re-check| F
     J -->|Step 1–2| L["Stop shadow-monitor job<br/>Delete old recording rules"]
-    L -->|Step 3| M["Remove migration_status<br/>shadow label"]
-    M -->|Step 4| N["Alertmanager remove<br/>shadow intercept route"]
+    L -->|Step 3| M["conf.d tenant file:<br/>_routing_migrated: active"]
+    M -->|Step 4| N["Re-generate routes<br/>generate-routes"]
     N -->|Step 5| O["Confirm tenant threshold metrics<br/>count(user_threshold)"]
     O -->|Pass| P["Cutover complete ✓"]
     O -->|Fail| Q["Manual rollback<br/>(SOP §7.2)"]
@@ -101,11 +101,11 @@ graph LR
 
 ### 1. Convergence Detection
 
-New and old rules are deemed "behaviorally equivalent" when:
+The legacy rules and the migrated rules are deemed to "behave the same" when:
 
 | Condition | Verification | Notes |
 |-----------|--------------|-------|
-| **Numeric accuracy** | delta < tolerance (default 0.1%) | Rate-based metrics can relax to 1% |
+| **Same alert sets** | In every round's window both sides fired the same alert series (firing and pending compared apart), with a clean pre-check and nothing unverifiable | Comparison key and tenant ownership: [validate](../cli-reference.en.md#validate) |
 | **Continuous period** | 7 consecutive days of zero mismatches | Spans full business week |
 | **Peak/valley coverage** | Timestamps cover peak and off-peak hours | Validates scaling scenarios |
 | **All tenants** | Every tenant has validation data | No orphaned tenants |
@@ -116,34 +116,33 @@ New and old rules are deemed "behaviorally equivalent" when:
 ```bash
 # validate_migration.py auto-detects and generates cutover-readiness.json
 python3 scripts/tools/ops/validate_migration.py \
-  --mapping migration_output/.migration/prefix-mapping.yaml \
+  --mapping migration_output/.migration/mapping/db-a.yaml \
   --prometheus http://localhost:9090 \
   --watch --interval 300 --rounds 4032 \
   --auto-detect-convergence --stability-window 5
-  # stability-window=5: 5 consecutive rounds of zero mismatch → convergence declared
+  # stability-window=5: 5 consecutive clean rounds (every rule loaded, a clean pre-check, no mismatch, nothing unverifiable) → convergence declared; this only shows the flags: 5 rounds cover about 4 × --interval, the 7-day setting is in Phase 3
 ```
 
-Output: `validation_output/cutover-readiness.json` (contains `ready`, `timestamp`, `convergence_percentage`, `converged_count`, `total_pairs`, `unconverged_pairs`, `recommendation` and other fields). Use `da-tools shadow-verify convergence --readiness-json <path>` to auto-interpret.
+Output: `validation_output/cutover-readiness.json` (fields `ready`, `timestamp`, `tenant`, `round_count`, `stability_window`, `clean_rounds`, `last_round`, `recommendation`). `cutover` accepts only a readiness of the same tenant. Use `da-tools shadow-verify convergence --readiness-json <path>` to auto-interpret.
 
-### 2. Tolerance Thresholds
+### 2. Comparison Window
 
-Different metric types warrant different tolerances:
+`validate` compares alert sets, not values, so there is no tolerance to tune. Each round both sides query `max_over_time(ALERTS{…}[<interval>])`, the series that fired within this round's window; the window is `--interval`. A window rather than an instant value, because instant values raise false mismatches when the two Prometheus servers evaluate out of phase; the cost is that a lag shorter than one round is not seen.
 
-| Metric type | Default tolerance | Adjustment scenario |
-|-------------|-------------------|-------------------|
-| Absolute values (connections, threads) | 0.1% | Rarely adjusted |
-| Rate (QPS, throughput) | 1% | Higher volatility, can relax |
-| Percentile (p95 latency) | 5% | Spike-sensitive, higher margin |
-| Ratio (utilization %) | 0.5% | Moderate sensitivity |
+| Setting | Constraint |
+|---------|------------|
+| `--interval` | Neither side's rule groups may be evaluated less often (the window could hold no evaluation), or the exit code is 2 |
+| `--prometheus` | The Prometheus holding the migrated rules |
+| `--legacy-prometheus` | The Prometheus holding the legacy rules; defaults to `--prometheus` |
 
-Pass `--tolerance` to `validate_migration.py`:
+With the legacy rules still on the customer's original Prometheus, name the two sides apart:
 
 ```bash
 python3 scripts/tools/ops/validate_migration.py \
-  --mapping migration_output/.migration/prefix-mapping.yaml \
-  --prometheus http://localhost:9090 \
-  --watch \
-  --tolerance 0.01  # 1% tolerance
+  --mapping migration_output/.migration/mapping/db-a.yaml \
+  --prometheus http://edge-prometheus:9090 \
+  --legacy-prometheus http://legacy-prometheus:9090 \
+  --watch
 ```
 
 ### 3. Rollback Triggers
@@ -195,36 +194,32 @@ python3 scripts/tools/ops/validate_config.py \
 
 ### Phase 2: Transformation (Day 0)
 
+> Running `migrate_rule.py` directly needs three binaries, da-read, da-guard and da-crdecode: build them and set the variables as in [the migration guide §4](../migration-guide.en.md#4-migrate-existing-rules-da-tools-migrate).
+
 ```bash
-# 2.1 Execute rule transformation (input is a legacy Prometheus rule file, one file per run)
+# 2.1 Execute rule migration (input is one tenant's legacy Prometheus rule file, one file per run)
 python3 scripts/tools/ops/migrate_rule.py /path/to/old_rules/alerts.yaml \
-  --tenant db-a --output-dir migration_output/
+  --tenant db-a --owner team-db --expiry 2027-03-31 --output-dir migration_output/
 # Output (migration_output/):
-#   - .migration/platform-recording-rules.yaml, .migration/platform-alert-rules.yaml
-#     (new rules; the alert rules carry the migration_status: shadow label)
-#   - .migration/conf.d/_defaults.yaml (merge its defaults: block into the conf.d root _defaults.yaml first,
-#     merging rather than overwriting the whole file; the exporter only emits declared
-#     keys. Values come from the original rules; the warning tier applies to every tenant)
-#   - .migration/conf.d/db-a.yaml (the tenant given by --tenant, thresholds under tenants.db-a. For the
-#     warning tier, only tenants that need a value different from the default;
-#     <key>_critical cannot go in defaults, so every tenant that wants the critical tier
-#     writes it into its own conf.d file; a legacy rule that only had a critical tier is
-#     the exception: it reads the base row, already in _defaults.yaml)
-#   - .migration/prefix-mapping.yaml (comparison pairs for validate_migration in Phase 3)
-#   - migration-report.txt, triage-report.csv (conversion reports)
-# There is no "only these tenants" option; to keep a tenant from getting this alert, set
-# the key to "disable" in that tenant's file.
-# ⚠️ The migrate in the v2.9.0 image does not have these fixes yet (its threshold selector
-#    does not match the labels the exporter emits, its recording rule reads a prefixed
-#    metric name, and it produces no defaults-snippet.yaml); review its output by hand
-#    before deploying.
+#   - .migration/migrated/db-a/rules.yml (rules kept verbatim, tenant isolation injected; alerts
+#     carry the da_migrated: "true" label and owner / expiry annotations, plus
+#     MigratedRulesExpiring, which carries no da_migrated)
+#   - .migration/mapping/db-a.yaml (each rule's selectors before and after injection;
+#     validate_migration reads it through --mapping)
+#   - migration-report-db-a.txt (migration report)
+# Platform-level rules that select no single tenant (kube_node_*, up) are refused: exit 2,
+# nothing written.
+# ⚠️ The migrate in the v2.9.0 image is still the old conversion engine (platform
+#    recording / alert rules, a tenant conf.d file, prefix-mapping.yaml); on that image
+#    the outputs in this section do not apply.
 
-# 2.2 Deploy the new rules (shadow state): merge both rule files into Prometheus's rule
-#     ConfigMap (environment-specific: ConfigMap or Helm)
+# 2.2 Deploy the new rules (shadow state): hand the rule file to the Prometheus that
+#     scrapes the raw metrics (the edge in a federation setup) to load
+#     (environment-specific: ConfigMap or Helm)
 
-# 2.3 Update Alertmanager to intercept shadow alerts
-kubectl patch configmap alertmanager-config -n monitoring \
-  --patch-file alertmanager-shadow-route.patch
+# 2.3 Re-generate the Alertmanager routes: the shadow route of migrated alerts (da_migrated="true")
+#     is generated by generate-routes and goes to migrated-alerts-shadow, which notifies no one; do not hand-write it
+da-tools generate-routes --config-dir conf.d --apply
 
 # 2.4 Reload Prometheus and Alertmanager
 kubectl rollout restart deployment prometheus -n monitoring
@@ -234,20 +229,28 @@ kubectl rollout restart deployment alertmanager -n monitoring
 
 ### Phase 3: Validation (Days 1–14)
 
+`validate_migration.py` reads the `.migration/mapping/db-a.yaml` migrate writes and makes the comparisons below every round by itself, with no manual query (**matching alert counts are not convergence**: it compares every alert series):
+
+1. **Whether the rules are loaded**: the legacy side must have the same-named alert rules without `da_migrated` loaded, the migrated side the migrated rules of `db-a`; a side without them, or a rule group evaluated less often than `--interval`, is exit code 2.
+2. **Whether each selector selects data**: every `legacy` / `pinned` pair in the mapping is counted once on its side. Legacy with series and pinned with none is an injection that selects nothing (commonly a recording rule of another rule file whose producer does not write `tenant`): exit code 2, named; neither side with series → unverifiable.
+3. **The alerts' label sets**: both sides query `max_over_time(ALERTS{…}[<interval>])`, firing and pending compared apart. The comparison key is (tenant, `da_cluster`, alertname, state) plus the series' other labels, with `tenant`, `da_migrated` and `alertstate` removed (the series' own `component` is kept). The legacy side's tenant is the alert's `tenant`, else its `namespace`; neither → unverifiable; a legacy alert of another tenant is listed as `other_tenant`, not a mismatch. The added expiry alert `MigratedRulesExpiring` (`added: true` in the mapping) has no legacy counterpart and is not compared.
+
+What cannot be verified never passes; cutting over then takes `cutover --force`.
+
 ```bash
-# 3.1 Start parallel validation
+# 3.1 Start parallel validation (2017 consecutive clean rounds write cutover-readiness.json and stop: after the first round each round waits 300 s, so 2017 rounds = 2016 waits = at least 7 days; convergence counts rounds. The queries of each round leave small gaps between windows: the coverage is not seamless)
 python3 scripts/tools/ops/validate_migration.py \
-  --mapping migration_output/.migration/prefix-mapping.yaml \
+  --mapping migration_output/.migration/mapping/db-a.yaml \
   --prometheus http://localhost:9090 \
   --watch --interval 300 --rounds 4032 \
-  --auto-detect-convergence --stability-window 7 \
+  --auto-detect-convergence --stability-window 2017 \
   -o validation_output/
 
 # 3.2 Daily inspection (automated via shadow-verify)
 da-tools shadow-verify runtime \
   --report-csv validation_output/validation-report.csv \
   --prometheus http://localhost:9090
-# If mismatches appear, see shadow-monitoring-sop.md §5 for troubleshooting
+# A mismatch or an unverifiable row is a FAIL; see shadow-monitoring-sop.md §5 for troubleshooting
 ```
 
 ### Phase 4: Pre-Cutover Verification (Day 14+)
@@ -262,28 +265,31 @@ da-tools shadow-verify convergence \
 # 4.2 Dry-run mode (--dry-run)
 python3 scripts/tools/ops/cutover_tenant.py \
   --readiness-json validation_output/cutover-readiness.json \
-  --tenant db-a \
+  --tenant db-a --config-dir conf.d \
   --prometheus http://localhost:9090 \
   --dry-run
 
-# Expected output (stderr; lists the kubectl commands it would run, changes nothing):
+# Expected output (stderr; lists the kubectl commands it would run and the file step 3 would write, changes and writes nothing):
 # ▸ Stop Shadow Monitor Job...
 #   [dry-run] kubectl delete job shadow-monitor -n monitoring --ignore-not-found=true
 #   ✓ (dry-run)
 # ▸ Remove old Recording Rules...
 #   [dry-run] kubectl delete configmap prometheus-rules-old -n monitoring --ignore-not-found=true
 #   ✓ (dry-run)
-# ▸ Remove shadow label from rules...
-#   [dry-run] kubectl label configmap prometheus-rules -n monitoring migration_status-
+# ▸ Set _routing_migrated: active in conf.d...
+#   [dry-run] would write conf.d/db-a.yaml: tenants.db-a._routing_migrated: active
 #   ✓ (dry-run)
-# ▸ Remove Alertmanager shadow route...
-#   [dry-run] kubectl label configmap alertmanager-config -n monitoring migration_status-
-#   ✓ (dry-run)
+# ▸ Print the Alertmanager route re-generation commands...
+#   Re-generate the Alertmanager routes from the same conf.d root; until then the tenant's migrated alerts still go to migrated-alerts-shadow:
+#     da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
+#     # GitOps: da-tools generate-routes --config-dir conf.d --output-configmap --namespace monitoring --base-config <your-alertmanager.yml> -o <file>, then commit and apply it
+#   ✓ routes NOT yet re-generated: run one of the commands above
 # ▸ Verify tenant health...
 #   [dry-run] query http://localhost:9090 for tenant=db-a health
 #   ✓ (dry-run)
 #
-# ✅ Cutover completed successfully.
+# ✅ Cutover steps completed.
+# ⚠️  The tenant's migrated alerts still go to migrated-alerts-shadow until the routes are re-generated: run the generate-routes command of step 4.
 # Next: run 'da-tools batch-diagnose' for full health report.
 
 # 4.3 Confirm preview and execute cutover
@@ -295,32 +301,44 @@ python3 scripts/tools/ops/cutover_tenant.py \
 # 5.1 Execute single-tenant cutover
 python3 scripts/tools/ops/cutover_tenant.py \
   --readiness-json validation_output/cutover-readiness.json \
-  --tenant db-a \
+  --tenant db-a --config-dir conf.d \
   --prometheus http://localhost:9090
 
-# Expected flow (auto-executed: the same five steps as 4.2, this time running kubectl):
+# Expected flow (auto-executed: the same five steps as 4.2, this time running kubectl and writing conf.d/db-a.yaml):
 # ▸ Stop Shadow Monitor Job...
+#   ✓ <kubectl's output>
 # ▸ Remove old Recording Rules...
-# ▸ Remove shadow label from rules...
-# ▸ Remove Alertmanager shadow route...
+#   ✓ <kubectl's output>
+# ▸ Set _routing_migrated: active in conf.d...
+#   ✓ conf.d/db-a.yaml: tenants.db-a._routing_migrated: active written
+# ▸ Print the Alertmanager route re-generation commands...
+#   Re-generate the Alertmanager routes from the same conf.d root; until then the tenant's migrated alerts still go to migrated-alerts-shadow:
+#     da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
+#     # GitOps: da-tools generate-routes --config-dir conf.d --output-configmap --namespace monitoring --base-config <your-alertmanager.yml> -o <file>, then commit and apply it
+#   ✓ routes NOT yet re-generated: run one of the commands above
 # ▸ Verify tenant health...
 #   ✓ tenant=db-a: <N> threshold metrics active
 #
-# ✅ Cutover completed successfully.
+# ✅ Cutover steps completed.
+# ⚠️  The tenant's migrated alerts still go to migrated-alerts-shadow until the routes are re-generated: run the generate-routes command of step 4.
+# Next: run 'da-tools batch-diagnose' for full health report.
 # If any step fails it prints ❌ Cutover failed at step: <step> with the reason, and points to SOP §7.2 for rollback.
 
-# 5.2 Batch cutover multiple tenants (sequential execution)
+# 5.2 Re-generate the routes with the command step 4 printed: only then do db-a's migrated alerts leave migrated-alerts-shadow
+da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
+
+# 5.3 Batch cutover multiple tenants (one at a time; one readiness per tenant; re-generate the routes once all are done)
 for tenant in db-a db-b db-c; do
   echo "[INFO] Cutting over $tenant..."
   python3 scripts/tools/ops/cutover_tenant.py \
-    --readiness-json validation_output/cutover-readiness.json \
-    --tenant "$tenant" \
+    --readiness-json "validation_output/$tenant/cutover-readiness.json" \
+    --tenant "$tenant" --config-dir conf.d \
     --prometheus http://localhost:9090
 
   sleep 60  # 60-second interval between tenants to avoid Prometheus reload conflicts
 done
 
-# 5.3 Verify all cutovers succeeded (multi-tenant health report)
+# 5.4 Verify all cutovers succeeded (multi-tenant health report)
 python3 scripts/tools/ops/batch_diagnose.py \
   --tenants db-a,db-b,db-c \
   --prometheus http://localhost:9090
@@ -341,36 +359,11 @@ rm -rf conf.d.bak alertmanager.yml.bak
 
 ## Common Scenarios and Responses
 
-### Scenario 1: Numeric Mismatch During Validation
+### Scenario 1: Alert-Set Mismatch During Validation
 
-**Symptom**: `validation-report.csv` shows persistent `mismatch` entries
+**Symptom**: `validation-report.csv` shows persistent `mismatch` entries (an alert series firing on one side only)
 
-**Diagnosis**:
-
-```bash
-# View specific mismatched metric pairs
-grep "mismatch" validation_output/validation-report.csv | head -5
-
-# Manual comparison query
-curl -s "http://localhost:9090/api/v1/query?query=<old_query>" | python3 -m json.tool
-curl -s "http://localhost:9090/api/v1/query?query=<new_query>" | python3 -m json.tool
-```
-
-**Common causes**:
-
-| Cause | Signature | Fix |
-|-------|-----------|-----|
-| Aggregation logic differs | new = old × N | Check `max by` vs `sum by` |
-| Label mismatch | old_missing / new_missing | Check recording rule `by` clause |
-| Eval window differs | delta constant but tiny | Verify rate[5m] / [1m] consistency |
-| Tolerance too strict | delta < 0.05% but still mismatches | Increase tolerance (e.g., 0.01 = 1%) |
-
-**Fix workflow**:
-
-1. Adjust `migrate_rule.py` transformation logic or tolerance parameter
-2. Re-transform rules (Phase 2)
-3. Restart validation (Phase 3, new watch cycle)
-4. Confirm 7 days zero-mismatch before re-executing Phase 4
+**Diagnosis and fix**: see the mismatch / unverifiable diagnosis tables in [Shadow Monitoring SOP §5](../shadow-monitoring-sop.en.md). Common causes are different label sets on the two sides' alerts, an injection that selects fewer series, and another same-named legacy rule that was not migrated. After the fix, re-transform the rules and restart validation (a new watch cycle + 7 days zero-mismatch).
 
 ### Scenario 2: Alert Doesn't Fire Post-Cutover
 
@@ -395,7 +388,7 @@ python3 scripts/tools/ops/diagnose.py db-a
 | Cause | Fix |
 |-------|-----|
 | New rules not loaded by Prometheus | Confirm ConfigMap reload completed, wait 1–2 eval intervals |
-| Alertmanager route still intercepts | Verify shadow route fully removed |
+| Migrated alerts still go to `migrated-alerts-shadow` | Confirm the tenant file's `_routing_migrated` is `active` and the routes were re-generated and applied after it (`generate-routes --config-dir conf.d --apply`); written to conf.d but not re-generated, Alertmanager still runs the old routes |
 | Tenant in silent/maintenance mode | Wait for `expires` to elapse for automatic recovery, or clear it manually |
 | Threshold set too high | Use `baseline_discovery.py` to re-suggest thresholds |
 
@@ -409,8 +402,8 @@ kubectl patch configmap alertmanager-config -n monitoring \
   --patch-file alertmanager-block-custom.patch  # Temporarily intercept custom_* alerts
 
 # 3.2 Execute full rollback: cutover has no rollback option (not implemented yet); follow
-#     shadow-monitoring-sop.md §7.2 to restore the old recording rules and Alertmanager
-#     config by hand, then restart validate_migration
+#     shadow-monitoring-sop.md §7.2 to restore the old recording rules by hand, set the tenant file's
+#     _routing_migrated back to shadow (or delete it) and re-generate the routes, then restart validate_migration
 
 # 3.3 Root cause analysis
 # - Check new rule logic for bugs
@@ -451,21 +444,20 @@ kubectl patch configmap alertmanager-config -n monitoring \
 
 ## Advanced Options
 
-### Option A: Accelerated Validation (--tolerance relaxed + --stability-window shortened)
+### Option A: Accelerated Validation (--stability-window shortened)
 
 To accept higher risk and speed up validation:
 
 ```bash
-# Relax tolerance to 5%, declare convergence at 3 consecutive zero-mismatch rounds
+# Declare convergence at 289 consecutive clean rounds (288 waits of 300 s = at least 1 day)
 python3 scripts/tools/ops/validate_migration.py \
-  --mapping migration_output/.migration/prefix-mapping.yaml \
+  --mapping migration_output/.migration/mapping/db-a.yaml \
   --prometheus http://localhost:9090 \
-  --watch --interval 300 --rounds 288 \
-  --auto-detect-convergence --stability-window 3 \
-  --tolerance 0.05
+  --watch --interval 300 --rounds 576 \
+  --auto-detect-convergence --stability-window 289
 
-# Validation period reduces from 14 days to ~3 days
-# Risk: rate-based metrics susceptible to short-term volatility false positives
+# The validation period drops from 7 days to 1 day; keep --rounds above --stability-window to leave room to converge
+# Risk: a short observation misses alerts that fire only at business peaks, off-peak or in maintenance windows
 ```
 
 **When to use**: Test environments, low-risk tenants (e.g., dev)
@@ -478,7 +470,7 @@ When manual validation is thorough, skip the readiness verdict:
 # Proceed even when the readiness JSON says ready: false
 python3 scripts/tools/ops/cutover_tenant.py \
   --readiness-json validation_output/cutover-readiness.json \
-  --tenant db-a \
+  --tenant db-a --config-dir conf.d \
   --prometheus http://localhost:9090 \
   --force
 ```
@@ -497,7 +489,7 @@ Before starting migration:
 - [ ] `validate_config.py` passes
 - [ ] `onboard_platform.py` complete, its output (`phase2-rules/migration-plan.csv` etc.) reviewed
 - [ ] `migrate_rule.py` complete, new rules deployed
-- [ ] Alertmanager shadow route deployed
+- [ ] Alertmanager routes re-generated and applied with `generate-routes` (including `migrated-alerts-shadow` for migrated alerts)
 - [ ] Prometheus reload complete
 - [ ] `validate_migration.py` running without errors
 

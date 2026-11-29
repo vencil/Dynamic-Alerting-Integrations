@@ -26,8 +26,12 @@ that takes a value to be declared in ``caller_path_manifest.yaml`` as one of:
   pair and the write audit); there is no exception list.
 * ``runtime`` (#3983) — a path the tool creates for its own running and does
   not leave as a result: the socket a service binds, the scratch directory
-  it builds in and empties. No write entry is on it and no control run ends
-  with a file to read, so it is not an ``output``; like a ``reader`` it is
+  it builds in and empties. It is the third write class (#3981): a
+  directory there, and every file in it, is made by the runtime entry of
+  ``_lib_output`` (private to the euid: 0700 / 0600, never through a
+  symlink) — only a command that declares a ``runtime`` path may call it,
+  and each one that does must (``test_runtime_entry_callers.py``). No
+  control run ends with a file to read, so it is not an ``output``; like a ``reader`` it is
   held by ``pinned_by``, the test that runs the tool on a path it cannot use
   — and that test's own source must spell the flag (a ``pinned_by`` naming
   some test that exists pinned nothing).
@@ -768,8 +772,8 @@ def test_a_pinning_test_is_a_collected_test_function(tmp_path):
     here = "tests/shared/test_caller_path_manifest.py"
     assert _test_exists(f"{here}::test_a_pinning_test_is_a_collected_test_function")
     # a method of a test class counts
-    assert _test_exists("tests/ops/test_migrate_rule_outputs.py::"
-                        "test_missing_input_file_exits_caller_error")
+    assert _test_exists("tests/lint/test_check_cli_contract.py::"
+                        "test_the_tree_is_green_under_the_ledger")
     # product code, a conftest docstring, a non-test name: not tests
     assert not _test_exists("scripts/tools/ops/lint_custom_rules.py::load_policy")
     assert not _test_exists("tests/conftest.py::test_x")

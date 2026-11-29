@@ -2,7 +2,7 @@ package config
 
 // Key checks (ADR-038 §11): the two checks on a tenant's keys as written
 // that the CI readers print and no longer judge themselves — a dimensional
-// key's `version` label (ADR-024 OQ-6) and a key in a retired spelling
+// key's `version` label (ADR-024 §1) and a key in a retired spelling
 // (#1231). One record per finding (KeyCheck), from which both of its
 // renderings come:
 //
@@ -43,6 +43,10 @@ const (
 	// KeyCheckRenamed: a retired spelling, still resolved during the
 	// transition window.
 	KeyCheckRenamed KeyCheckKind = "renamed"
+	// KeyCheckRenamedOverRefused: a retired spelling served because the
+	// replacement the same map also sets is not a value the layer takes
+	// (#4253).
+	KeyCheckRenamedOverRefused KeyCheckKind = "renamed_over_refused"
 )
 
 // KeyCheckKinds is every KeyCheckKind, in declaration order.
@@ -50,6 +54,7 @@ func KeyCheckKinds() []KeyCheckKind {
 	return []KeyCheckKind{
 		KeyCheckVersionRegex, KeyCheckVersionEmpty, KeyCheckVersionDefault, KeyCheckVersionCharset,
 		KeyCheckRenamedShadowed, KeyCheckRenamedCriticalDimensional, KeyCheckRenamed,
+		KeyCheckRenamedOverRefused,
 	}
 }
 
@@ -57,7 +62,8 @@ func KeyCheckKinds() []KeyCheckKind {
 // KeyValidation.Notices) rather than a `version` label (KeyValidation.Errors).
 func (k KeyCheckKind) IsRenamed() bool {
 	switch k {
-	case KeyCheckRenamedShadowed, KeyCheckRenamedCriticalDimensional, KeyCheckRenamed:
+	case KeyCheckRenamedShadowed, KeyCheckRenamedCriticalDimensional, KeyCheckRenamed,
+		KeyCheckRenamedOverRefused:
 		return true
 	}
 	return false
@@ -68,14 +74,14 @@ func (k KeyCheckKind) IsRenamed() bool {
 // pattern, the ADR and issue numbers). KeyCheck.Reason panics on a kind
 // missing here; TestKeyCheckEveryKind holds the two lists together.
 var keyCheckReasons = map[KeyCheckKind]string{
-	KeyCheckVersionRegex: "a regex matcher on the `version` label: ADR-024 Phase 1 expects an exact " +
-		`version="..." selector`,
-	KeyCheckVersionEmpty: "an empty `version` label: ADR-024 OQ-6 forbids it — it collides with the " +
+	KeyCheckVersionRegex: "a regex matcher on the `version` label: an exact " +
+		`version="..." selector is expected`,
+	KeyCheckVersionEmpty: "an empty `version` label: forbidden — it collides with the " +
 		"unversioned baseline",
 	KeyCheckVersionDefault: "the literal `version` label \"default\" is reserved for the normalize-layer " +
-		"fallback (ADR-024 OQ-6)",
+		"fallback (ADR-024 §1)",
 	KeyCheckVersionCharset: "the `version` label violates " + versionLabelPattern +
-		" (ADR-024 OQ-6; pilot-calibratable)",
+		" (pilot-calibratable)",
 	KeyCheckRenamedShadowed: "a retired spelling (#1231), ignored because its replacement is also " +
 		"set: remove it",
 	KeyCheckRenamedCriticalDimensional: "a retired spelling (#1231), but a `_critical` tier takes no " +
@@ -83,6 +89,8 @@ var keyCheckReasons = map[KeyCheckKind]string{
 		"the value \"N:critical\", declared for the base under the root `dimensions:`",
 	KeyCheckRenamed: "a retired spelling (#1231): the old name still resolves during the 2-release " +
 		"transition window; update it to the replacement",
+	KeyCheckRenamedOverRefused: "a retired spelling (#1231), served because its replacement is also " +
+		"set but with no value the layer takes (#4253): fix the replacement and remove this one",
 }
 
 // KeyCheck is one key check on one tenant key.
@@ -134,20 +142,24 @@ func (c KeyCheck) Message() string {
 	switch c.Kind {
 	case KeyCheckVersionRegex:
 		return fmt.Sprintf(
-			"WARN: tenant=%s: regex version matcher %q in key %q — ADR-024 "+
-				"Phase 1 expects an exact version=\"...\" selector", c.Tenant, c.label, c.judged)
+			"WARN: tenant=%s: regex version matcher %q in key %q — "+
+				"an exact version=\"...\" selector is expected", c.Tenant, c.label, c.judged)
 	case KeyCheckVersionEmpty:
 		return fmt.Sprintf(
-			"WARN: tenant=%s: empty version label in key %q (ADR-024 OQ-6 "+
-				"forbids empty — it collides with the unversioned baseline)", c.Tenant, c.judged)
+			"WARN: tenant=%s: empty version label in key %q (empty is "+
+				"forbidden — it collides with the unversioned baseline)", c.Tenant, c.judged)
 	case KeyCheckVersionDefault:
 		return fmt.Sprintf(
 			"WARN: tenant=%s: literal version=\"default\" in key %q is reserved "+
-				"for the normalize-layer fallback (ADR-024 OQ-6)", c.Tenant, c.judged)
+				"for the normalize-layer fallback (ADR-024 §1)", c.Tenant, c.judged)
 	case KeyCheckVersionCharset:
 		return fmt.Sprintf(
 			"WARN: tenant=%s: version %q in key %q violates %s "+
-				"(ADR-024 OQ-6; pilot-calibratable)", c.Tenant, c.label, c.judged, versionLabelPattern)
+				"(pilot-calibratable)", c.Tenant, c.label, c.judged, versionLabelPattern)
+	case KeyCheckRenamedOverRefused:
+		return fmt.Sprintf(
+			"NOTICE: tenant=%s: %q has no value this layer takes, so the deprecated %q beside it is served — fix %q and remove %q (#1231 rename)",
+			c.Tenant, c.judged, c.Key, c.judged, c.Key)
 	case KeyCheckRenamedShadowed:
 		return fmt.Sprintf(
 			"NOTICE: tenant=%s: deprecated key %q is ignored because its replacement %q is also set — remove %q (#1231 rename)",

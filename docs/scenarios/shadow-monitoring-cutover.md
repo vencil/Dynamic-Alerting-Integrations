@@ -62,9 +62,9 @@ da-tools alert-quality --prometheus http://localhost:9090 --period 30d \
 Dynamic Alerting 提供端到端的遷移工作流，包含：
 
 1. **合規性掃描**（`onboard_platform.py`）— 解析舊的 Alertmanager 設定與規則檔，產出路由片段與遷移計畫
-2. **規則轉換**（`migrate_rule.py`）— 舊規則 → 平台的 recording／alert rule 與租戶配置，alert rule 帶 `migration_status: shadow` label
+2. **規則遷移**（`migrate_rule.py`）— 舊規則原樣遷移成 migrated 規則（每個 selector 注入租戶隔離，告警帶 `da_migrated: "true"` label）
 3. **並行驗證**（`validate_migration.py`）— 連續比對新舊規則輸出，直到自動檢測到收斂
-4. **一鍵切換**（`cutover_tenant.py`）— 依序停止 shadow monitor job、刪除舊 recording rule、移除 shadow label 與 Alertmanager 攔截，最後確認租戶的閾值指標存在
+4. **一鍵切換**（`cutover_tenant.py`）— 依序停止 shadow monitor job、刪除舊 recording rule、在 conf.d 的租戶檔寫入 `_routing_migrated: active` 並印出重新產生路由的指令，最後確認租戶的閾值指標存在
 5. **回退** — 工具沒有自動回退；切換失敗時照 [Shadow Monitoring SOP §7.2](../shadow-monitoring-sop.md) 手動恢復（`cutover_tenant.py` 失敗時也會印出這個指引）
 
 ## 工作流程圖
@@ -73,8 +73,8 @@ Dynamic Alerting 提供端到端的遷移工作流，包含：
 graph LR
     A["現有告警<br/>（舊系統）"] -->|導入| B["onboard_platform.py<br/>反向分析"]
     B -->|產出| C["migration-plan.csv<br/>遷移計畫"]
-    C -->|參考| D["migrate_rule.py<br/>規則轉換"]
-    D -->|部署| E["新規則<br/>migration_status: shadow<br/>（被 AM 攔截）"]
+    C -->|參考| D["migrate_rule.py<br/>規則遷移"]
+    D -->|部署| E["新規則<br/>da_migrated: true<br/>（AM 送往 migrated-alerts-shadow）"]
     A -->|並行運行| E
     E -->|驗證| F["validate_migration.py<br/>--watch 持續監測"]
     F -->|7天+ 無差異| G["cutover-readiness.json<br/>自動產出<br/>（auto-detect-convergence）"]
@@ -84,8 +84,8 @@ graph LR
     I -->|否| K["修改配置<br/>重新驗證"]
     K -->|再驗| F
     J -->|Step 1–2| L["停止 Shadow Monitor Job<br/>刪除舊 Recording Rules"]
-    L -->|Step 3| M["移除 migration_status<br/>shadow label"]
-    M -->|Step 4| N["Alertmanager 移除<br/>shadow 攔截 route"]
+    L -->|Step 3| M["conf.d 租戶檔寫入<br/>_routing_migrated: active"]
+    M -->|Step 4| N["重新產生路由<br/>generate-routes"]
     N -->|Step 5| O["確認租戶閾值指標存在<br/>count(user_threshold)"]
     O -->|通過| P["完成切換 ✓"]
     O -->|失敗| Q["手動回退<br/>（SOP §7.2）"]
@@ -96,11 +96,11 @@ graph LR
 
 ### 1. 收斂偵測（Convergence Detection）
 
-新舊規則「行為等價」由以下條件判定：
+legacy 規則與 migrated 規則「行為一致」由以下條件判定：
 
 | 條件 | 驗證方式 | 說明 |
 |------|--------|------|
-| **數值誤差** | delta < tolerance（預設 0.1%） | rate-based metrics 可適度放寬至 1% |
+| **告警集合一致** | 每一輪窗口內兩邊響過的告警序列相同（firing 與 pending 分開比），預檢乾淨、沒有不可驗 | 比對鍵與租戶歸屬見 [validate](../cli-reference.md#validate) |
 | **連續週期** | 連續 7 天 0 mismatch | 涵蓋週一至週日完整業務週期 |
 | **峰谷覆蓋** | 時間戳跨越業務高峰+低谷 | 確保 scaling 場景也通過驗證 |
 | **所有 tenant** | 每個 tenant 至少有驗證數據 | 無遺漏租戶 |
@@ -111,34 +111,33 @@ graph LR
 ```bash
 # validate_migration.py 自動偵測收斂並產出 cutover-readiness.json
 python3 scripts/tools/ops/validate_migration.py \
-  --mapping migration_output/.migration/prefix-mapping.yaml \
+  --mapping migration_output/.migration/mapping/db-a.yaml \
   --prometheus http://localhost:9090 \
   --watch --interval 300 --rounds 4032 \
   --auto-detect-convergence --stability-window 5
-  # stability-window=5 表示連續 5 輪無 mismatch 即宣告收斂
+  # stability-window=5 表示連續 5 輪乾淨（規則都已載入、預檢乾淨、沒有 mismatch、沒有不可驗）即宣告收斂；這裡只示範旗標，5 輪只涵蓋約 4 × --interval，7 天驗證的設定見階段 3
 ```
 
-輸出：`validation_output/cutover-readiness.json`（包含 `ready`、`timestamp`、`convergence_percentage`、`converged_count`、`total_pairs`、`unconverged_pairs`、`recommendation` 等欄位）。可用 `da-tools shadow-verify convergence --readiness-json <path>` 自動解讀。
+輸出：`validation_output/cutover-readiness.json`（欄位為 `ready`、`timestamp`、`tenant`、`round_count`、`stability_window`、`clean_rounds`、`last_round`、`recommendation`）。`cutover` 只收同一個租戶的 readiness。可用 `da-tools shadow-verify convergence --readiness-json <path>` 自動解讀。
 
-### 2. 容忍度閾值（Tolerance Thresholds）
+### 2. 比對窗口（Comparison Window）
 
-不同類型的指標應設置差異化的容忍度：
+`validate` 比的是告警集合，不是數值，所以沒有容忍度可調。每一輪兩邊各查 `max_over_time(ALERTS{…}[<interval>])`，即這一輪窗口內響過的序列；窗口就是 `--interval`。用窗口而不是瞬時值，是因為兩台 Prometheus 的評估相位不同時瞬時值會誤報；代價是短於一輪的時差看不到。
 
-| 指標類型 | 預設容忍度 | 調整場景 |
-|---------|----------|--------|
-| 絕對值（connections、threads） | 0.1% | 極少調整 |
-| Rate（QPS、throughput） | 1% | 波動較大，可放寬 |
-| Percentile（p95 latency） | 5% | 尖峰敏感，容忍度較高 |
-| Ratio（利用率 %） | 0.5% | 中等敏感 |
+| 設定 | 限制 |
+|------|------|
+| `--interval` | 兩邊規則組的評估間隔都不可大於它（窗口裡可能沒有任何一次評估），否則結束碼 2 |
+| `--prometheus` | migrated 規則所在的 Prometheus |
+| `--legacy-prometheus` | legacy 規則所在的 Prometheus，預設與 `--prometheus` 相同 |
 
-在 `validate_migration.py` 中傳入 `--tolerance` 參數：
+legacy 規則還在客戶原本的 Prometheus 上時，兩端分別指定：
 
 ```bash
 python3 scripts/tools/ops/validate_migration.py \
-  --mapping migration_output/.migration/prefix-mapping.yaml \
-  --prometheus http://localhost:9090 \
-  --watch \
-  --tolerance 0.01  # 1% 容忍度
+  --mapping migration_output/.migration/mapping/db-a.yaml \
+  --prometheus http://edge-prometheus:9090 \
+  --legacy-prometheus http://legacy-prometheus:9090 \
+  --watch
 ```
 
 ### 3. 回退條件（Rollback Triggers）
@@ -189,30 +188,27 @@ python3 scripts/tools/ops/validate_config.py \
 
 ### 階段 2：轉換（Day 0）
 
+> 直接跑 `migrate_rule.py` 需要 da-read、da-guard、da-crdecode 三支執行檔：照[遷移指南 §4](../migration-guide.md#4-遷移既有規則da-tools-migrate) 建好並設環境變數。
+
 ```bash
-# 2.1 執行規則轉換（輸入是舊的 Prometheus 規則檔，一次一個檔）
+# 2.1 執行規則遷移（輸入是一個租戶的舊 Prometheus 規則檔，一次一個檔）
 python3 scripts/tools/ops/migrate_rule.py /path/to/old_rules/alerts.yaml \
-  --tenant db-a --output-dir migration_output/
+  --tenant db-a --owner team-db --expiry 2027-03-31 --output-dir migration_output/
 # 產出（migration_output/）：
-#   - .migration/platform-recording-rules.yaml、.migration/platform-alert-rules.yaml
-#     （新規則；alert rule 帶 migration_status: shadow label）
-#   - .migration/conf.d/_defaults.yaml（它的 defaults: 區塊先合併進 conf.d 根的 _defaults.yaml，合併、
-#     不要整份覆蓋；exporter 只發射宣告過的 key。值取自原規則，warning 層對所有租戶生效）
-#   - .migration/conf.d/db-a.yaml（--tenant 給的租戶，閾值寫在 tenants.db-a 底下。warning 層只有要和預設值
-#     不同的租戶才需要；<key>_critical 不能放 defaults，要 critical 的租戶都要寫進自己的
-#     conf.d 檔；只有 critical 的舊規則例外，它改讀 base 列，值已在 _defaults.yaml）
-#   - .migration/prefix-mapping.yaml（階段 3 validate_migration 的比對組）
-#   - migration-report.txt、triage-report.csv（轉換報告）
-# 工具沒有「只轉某些租戶」的選項；某個租戶不要這條告警，在該租戶檔把 key 設成 "disable"。
-# ⚠️ v2.9.0 映像的 migrate 還沒有這些修正（閾值 selector 對不上 exporter 發射的 label、
-#    recording rule 讀加了前綴的指標名、沒有 defaults-snippet.yaml），用它時部署前請人工核對。
+#   - .migration/migrated/db-a/rules.yml（規則原樣保留、注入租戶隔離；告警帶 da_migrated: "true"
+#     label 與 owner／expiry annotation，另附不帶 da_migrated 的 MigratedRulesExpiring）
+#   - .migration/mapping/db-a.yaml（每條規則的 selector 注入前後；validate_migration 以 --mapping 讀它）
+#   - migration-report-db-a.txt（遷移報告）
+# 選不出一個租戶的平台層級規則（kube_node_*、up）整批拒絕、結束碼 2、一個檔都不寫。
+# ⚠️ v2.9.0 映像的 migrate 仍是舊的轉換引擎（平台 recording／alert rule、租戶 conf.d 檔、
+#    prefix-mapping.yaml），用它時本節的產出不適用。
 
-# 2.2 部署新規則（shadow 狀態）：把兩份規則檔合併進 Prometheus 的規則 ConfigMap
-#     （具體操作依環境：ConfigMap 或 Helm）
+# 2.2 部署新規則（shadow 狀態）：把規則檔交給抓取原始指標的那台 Prometheus
+#     （federation 架構下是 edge）載入（具體操作依環境：ConfigMap 或 Helm）
 
-# 2.3 更新 Alertmanager，攔截 shadow alert
-kubectl patch configmap alertmanager-config -n monitoring \
-  --patch-file alertmanager-shadow-route.patch
+# 2.3 重新產生 Alertmanager 路由：migrated 告警（da_migrated="true"）的影子路由由
+#     generate-routes 產生，送往不通知任何人的 migrated-alerts-shadow，不要手寫
+da-tools generate-routes --config-dir conf.d --apply
 
 # 2.4 reload Prometheus 和 Alertmanager
 kubectl rollout restart deployment prometheus -n monitoring
@@ -222,20 +218,28 @@ kubectl rollout restart deployment alertmanager -n monitoring
 
 ### 階段 3：驗證（Day 1–14）
 
+`validate_migration.py` 讀 migrate 寫的 `.migration/mapping/db-a.yaml`，每一輪自動做完以下比對，不必手動查（**告警數量一致不算收斂**，它比的是每一條告警序列）：
+
+1. **規則有沒有載入**：legacy 端要載入不帶 `da_migrated` 的同名告警規則，migrated 端要載入 `db-a` 的 migrated 規則；任一邊沒載入，或規則組的評估間隔大於 `--interval`，結束碼 2。
+2. **selector 有沒有選到資料**：對照裡每一組 `legacy`／`pinned` 各數一次序列。legacy 有、pinned 是 0 代表注入選不到（常見原因是它其實是另一個規則檔的 recording rule，而那邊沒寫 `tenant`），結束碼 2 並點名；兩邊都是 0 → 不可驗。
+3. **告警的 label 組合**：兩邊各查 `max_over_time(ALERTS{…}[<interval>])`，firing 與 pending 分開比。比對鍵是（租戶, `da_cluster`, alertname, 狀態）加上序列其餘的 label，去掉 `tenant`、`da_migrated`、`alertstate`（序列自己的 `component` 保留）。legacy 側的租戶取告警的 `tenant`，沒有就取 `namespace`，兩者都沒有 → 不可驗；legacy 側其他租戶的告警列為 `other_tenant`，不算 mismatch。新增的到期告警 `MigratedRulesExpiring`（對照裡 `added: true`）沒有 legacy 對應，不比。
+
+不可驗一律不放行；要切換只能用 `cutover --force`。
+
 ```bash
-# 3.1 啟動並行驗證
+# 3.1 啟動並行驗證（連續 2017 輪乾淨就寫 cutover-readiness.json 並停止：第一輪之後每輪先等 300 秒，2017 輪＝2016 次等待＝至少 7 天；收斂看的是輪數。各輪的查詢耗時讓窗口之間有小縫，不是無縫覆蓋）
 python3 scripts/tools/ops/validate_migration.py \
-  --mapping migration_output/.migration/prefix-mapping.yaml \
+  --mapping migration_output/.migration/mapping/db-a.yaml \
   --prometheus http://localhost:9090 \
   --watch --interval 300 --rounds 4032 \
-  --auto-detect-convergence --stability-window 7 \
+  --auto-detect-convergence --stability-window 2017 \
   -o validation_output/
 
 # 3.2 日常巡檢（每日一次，使用 shadow-verify 自動化）
 da-tools shadow-verify runtime \
   --report-csv validation_output/validation-report.csv \
   --prometheus http://localhost:9090
-# 若有 mismatch，參見 shadow-monitoring-sop.md §5 異常處理
+# 有 mismatch 或不可驗列（unverifiable）都是 FAIL，參見 shadow-monitoring-sop.md §5 異常處理
 ```
 
 ### 階段 4：切換前確認（Day 14+）
@@ -250,28 +254,31 @@ da-tools shadow-verify convergence \
 # 4.2 乾運行模式（--dry-run）
 python3 scripts/tools/ops/cutover_tenant.py \
   --readiness-json validation_output/cutover-readiness.json \
-  --tenant db-a \
+  --tenant db-a --config-dir conf.d \
   --prometheus http://localhost:9090 \
   --dry-run
 
-# 預期輸出（stderr；列出會執行的 kubectl 命令，不做任何變更）：
+# 預期輸出（stderr；列出會執行的 kubectl 命令與第 3 步會寫的檔，不做任何變更、不寫檔）：
 # ▸ Stop Shadow Monitor Job...
 #   [dry-run] kubectl delete job shadow-monitor -n monitoring --ignore-not-found=true
 #   ✓ (dry-run)
 # ▸ Remove old Recording Rules...
 #   [dry-run] kubectl delete configmap prometheus-rules-old -n monitoring --ignore-not-found=true
 #   ✓ (dry-run)
-# ▸ Remove shadow label from rules...
-#   [dry-run] kubectl label configmap prometheus-rules -n monitoring migration_status-
+# ▸ Set _routing_migrated: active in conf.d...
+#   [dry-run] would write conf.d/db-a.yaml: tenants.db-a._routing_migrated: active
 #   ✓ (dry-run)
-# ▸ Remove Alertmanager shadow route...
-#   [dry-run] kubectl label configmap alertmanager-config -n monitoring migration_status-
-#   ✓ (dry-run)
+# ▸ Print the Alertmanager route re-generation commands...
+#   Re-generate the Alertmanager routes from the same conf.d root; until then the tenant's migrated alerts still go to migrated-alerts-shadow:
+#     da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
+#     # GitOps: da-tools generate-routes --config-dir conf.d --output-configmap --namespace monitoring --base-config <your-alertmanager.yml> -o <file>, then commit and apply it
+#   ✓ routes NOT yet re-generated: run one of the commands above
 # ▸ Verify tenant health...
 #   [dry-run] query http://localhost:9090 for tenant=db-a health
 #   ✓ (dry-run)
 #
-# ✅ Cutover completed successfully.
+# ✅ Cutover steps completed.
+# ⚠️  The tenant's migrated alerts still go to migrated-alerts-shadow until the routes are re-generated: run the generate-routes command of step 4.
 # Next: run 'da-tools batch-diagnose' for full health report.
 
 # 4.3 確認預覽無誤後執行切換
@@ -283,32 +290,44 @@ python3 scripts/tools/ops/cutover_tenant.py \
 # 5.1 執行單個 tenant 切換
 python3 scripts/tools/ops/cutover_tenant.py \
   --readiness-json validation_output/cutover-readiness.json \
-  --tenant db-a \
+  --tenant db-a --config-dir conf.d \
   --prometheus http://localhost:9090
 
-# 預期流程（自動執行，同 4.2 的五步，這次真的執行 kubectl）：
+# 預期流程（自動執行，同 4.2 的五步，這次真的執行 kubectl、寫 conf.d/db-a.yaml）：
 # ▸ Stop Shadow Monitor Job...
+#   ✓ <kubectl 的輸出>
 # ▸ Remove old Recording Rules...
-# ▸ Remove shadow label from rules...
-# ▸ Remove Alertmanager shadow route...
+#   ✓ <kubectl 的輸出>
+# ▸ Set _routing_migrated: active in conf.d...
+#   ✓ conf.d/db-a.yaml: tenants.db-a._routing_migrated: active written
+# ▸ Print the Alertmanager route re-generation commands...
+#   Re-generate the Alertmanager routes from the same conf.d root; until then the tenant's migrated alerts still go to migrated-alerts-shadow:
+#     da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
+#     # GitOps: da-tools generate-routes --config-dir conf.d --output-configmap --namespace monitoring --base-config <your-alertmanager.yml> -o <file>, then commit and apply it
+#   ✓ routes NOT yet re-generated: run one of the commands above
 # ▸ Verify tenant health...
 #   ✓ tenant=db-a: <N> threshold metrics active
 #
-# ✅ Cutover completed successfully.
+# ✅ Cutover steps completed.
+# ⚠️  The tenant's migrated alerts still go to migrated-alerts-shadow until the routes are re-generated: run the generate-routes command of step 4.
+# Next: run 'da-tools batch-diagnose' for full health report.
 # 任一步失敗時印出 ❌ Cutover failed at step: <步驟> 與原因，並指向 SOP §7.2 的回退步驟。
 
-# 5.2 批次切換多個 tenant（逐一執行）
+# 5.2 照第 4 步印出的指令重新產生路由：之後 db-a 的 migrated 告警才離開 migrated-alerts-shadow
+da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
+
+# 5.3 批次切換多個 tenant（逐一執行；readiness 一個租戶一份；全部切完再重新產生一次路由）
 for tenant in db-a db-b db-c; do
   echo "[INFO] Cutting over $tenant..."
   python3 scripts/tools/ops/cutover_tenant.py \
-    --readiness-json validation_output/cutover-readiness.json \
-    --tenant "$tenant" \
+    --readiness-json "validation_output/$tenant/cutover-readiness.json" \
+    --tenant "$tenant" --config-dir conf.d \
     --prometheus http://localhost:9090
 
   sleep 60  # 每個 tenant 間隔 60 秒，避免 Prometheus reload 沖突
 done
 
-# 5.3 驗證全部切換成功（多租戶健康報告）
+# 5.4 驗證全部切換成功（多租戶健康報告）
 python3 scripts/tools/ops/batch_diagnose.py \
   --tenants db-a,db-b,db-c \
   --prometheus http://localhost:9090
@@ -329,11 +348,11 @@ rm -rf conf.d.bak alertmanager.yml.bak
 
 ## 常見情況與應對
 
-### 情況 1：驗證期間發現數值 Mismatch
+### 情況 1：驗證期間發現告警集合 Mismatch
 
-**症狀**：`validation-report.csv` 中持續出現 `mismatch` 項目
+**症狀**：`validation-report.csv` 中持續出現 `mismatch` 項目（某條告警序列只在一邊響）
 
-**診斷與修復**：詳見 [Shadow Monitoring SOP §5](../shadow-monitoring-sop.md) 的完整 Mismatch/Missing 診斷表。常見原因包括聚合邏輯差異、label 不匹配、評估窗口差異。修復後需重新轉換規則並重啟驗證（新一輪 watch + 7 天無 mismatch）。
+**診斷與修復**：詳見 [Shadow Monitoring SOP §5](../shadow-monitoring-sop.md) 的 Mismatch／不可驗診斷表。常見原因包括兩邊告警的 label 組合不同、注入後選到的序列較少、另一條同名但沒有遷移的 legacy 規則。修復後需重新轉換規則並重啟驗證（新一輪 watch + 7 天無 mismatch）。
 
 ### 情況 2：切換後 Alert 仍未觸發
 
@@ -344,7 +363,7 @@ rm -rf conf.d.bak alertmanager.yml.bak
 | 原因 | 修復 |
 |------|------|
 | 新規則未被 Prometheus 載入 | 確認 ConfigMap reload 完成，等待 1–2 個 eval interval |
-| Alertmanager route 還在攔截 | 檢查 shadow route 是否被完全移除 |
+| migrated 告警仍送往 `migrated-alerts-shadow` | 確認租戶檔的 `_routing_migrated` 是 `active`，且之後重新產生並套用了路由（`generate-routes --config-dir conf.d --apply`）；只寫進 conf.d、沒重新產生，Alertmanager 仍是舊路由 |
 | Tenant 處於 silent/maintenance 模式 | 等待 `expires` 期滿自動恢復，或手動清除 |
 | 閾值設置過高 | 使用 `baseline_discovery.py` 重新建議閾值 |
 
@@ -360,7 +379,8 @@ kubectl patch configmap alertmanager-config -n monitoring \
   --patch-file alertmanager-block-custom.patch  # 臨時攔截 custom_* alerts
 
 # 3.2 執行完整回退：cutover 沒有回退選項（尚未實作），照 shadow-monitoring-sop.md
-#     §7.2 手動恢復舊 recording rule 與 Alertmanager 設定，再重啟 validate_migration
+#     §7.2 手動恢復舊 recording rule、把租戶檔的 _routing_migrated 改回 shadow（或刪掉）
+#     並重新產生路由，再重啟 validate_migration
 
 # 3.3 根本原因分析
 # - 檢查新規則邏輯是否有誤
@@ -401,21 +421,20 @@ kubectl patch configmap alertmanager-config -n monitoring \
 
 ## 高級選項
 
-### Option A: Accelerated Validation (--tolerance relaxed + --stability-window shortened)
+### Option A: Accelerated Validation (--stability-window shortened)
 
 若組織願意接受更高風險，可加速驗證期：
 
 ```bash
-# 容忍度提寬至 5%，連續 3 輪無 mismatch 即宣告收斂
+# 連續 289 輪乾淨即宣告收斂（288 次 300 秒的等待＝至少 1 天）
 python3 scripts/tools/ops/validate_migration.py \
-  --mapping migration_output/.migration/prefix-mapping.yaml \
+  --mapping migration_output/.migration/mapping/db-a.yaml \
   --prometheus http://localhost:9090 \
-  --watch --interval 300 --rounds 288 \
-  --auto-detect-convergence --stability-window 3 \
-  --tolerance 0.05
+  --watch --interval 300 --rounds 576 \
+  --auto-detect-convergence --stability-window 289
 
-# 驗證週期從 14 天降至 ~3 天
-# 風險：rate-based metrics 容易出現短期波動誤報
+# 驗證期從 7 天降至 1 天；--rounds 要大於 --stability-window，留出等待收斂的餘裕
+# 風險：觀察期短，沒涵蓋業務高峰、低谷與維護窗口時才會響的告警
 ```
 
 **何時使用**：測試環境、低風險租戶（如開發環境）
@@ -428,7 +447,7 @@ python3 scripts/tools/ops/validate_migration.py \
 # readiness JSON 顯示 ready: false 也照樣切換
 python3 scripts/tools/ops/cutover_tenant.py \
   --readiness-json validation_output/cutover-readiness.json \
-  --tenant db-a \
+  --tenant db-a --config-dir conf.d \
   --prometheus http://localhost:9090 \
   --force
 ```
@@ -447,7 +466,7 @@ python3 scripts/tools/ops/cutover_tenant.py \
 - [ ] 執行 `validate_config.py` 通過
 - [ ] 執行 `onboard_platform.py` 完成，產出（`phase2-rules/migration-plan.csv` 等）已審視
 - [ ] 執行 `migrate_rule.py` 完成，新規則已部署
-- [ ] Alertmanager shadow route 已部署
+- [ ] 已用 `generate-routes` 重新產生並套用 Alertmanager 路由（含 migrated 告警的 `migrated-alerts-shadow`）
 - [ ] Prometheus reload 完成
 - [ ] `validate_migration.py` 正常運行，無錯誤日誌
 

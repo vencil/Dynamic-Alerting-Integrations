@@ -28,8 +28,8 @@ Functions:
 
   Severity-dedup inhibit rules (#3899: for every tenant at once; #4097: per cluster):
     build_dedup_inhibit_rules / generate_inhibit_rules
-    (pre3899_dedup_inhibit_rule / pre4097_dedup_inhibit_rule: older shapes,
-    recognition only)
+    (pre3899_dedup_inhibit_rule / pre4097_dedup_inhibit_rule /
+    pre4355_dedup_inhibit_rules: older shapes, recognition only)
 """
 from __future__ import annotations
 
@@ -57,6 +57,7 @@ from _grar_merge import (  # noqa: E402
     unclassified,
 )
 from _grar_validate import (  # noqa: E402
+    _split_matcher_element,
     group_by_problem_text,
     group_by_problems,
     receiver_name_collisions,
@@ -1116,13 +1117,71 @@ def _build_custom_alert_routes(tenant_names: list[str] | None = None,
 #: name-only, so it notifies no one; the alerts stay visible in Alertmanager.
 MIGRATED_SHADOW_RECEIVER = "migrated-alerts-shadow"
 
+#: ⛔ THE label every migrated alert carries (#4226: migrate-rule writes it,
+#: this route matches it; #4355: every other platform route and every inhibit
+#: source excludes it): ``da_migrated="true"``. Static, so the alert's
+#: identity is the same before and after cutover. A label of its own, not a
+#: ``component`` value: the series keep their own ``component``, and a
+#: platform route matching that (``component="custom"``) excludes the
+#: migrated label instead of relying on a value that cannot be both.
+MIGRATED_LABEL = "da_migrated"
+MIGRATED_VALUE = "true"
+
+# #4368: an element of `_routing_enforced.match` that ``_split_matcher_element``
+# cannot read (a quoted label name, Alertmanager's UTF-8 matcher syntax) is
+# still asked whether it names MIGRATED_LABEL, as a name before an operator.
+# `--validate` refuses such an element (da-read's loader: "bad matcher
+# format"); render mode writes it as is, for an Alertmanager that may read it.
+_MIGRATED_NAME_RE = re.compile(
+    r'(?:^|[{,])\s*(?:' + re.escape(MIGRATED_LABEL) + r'|"' + re.escape(MIGRATED_LABEL)
+    + r'")\s*(=~|!~|!=|=)')
+
+
+def enforced_match_migrated_label(enforced_routing: object) -> list[tuple[int, str]]:
+    """``(index, operator)`` per element of ``_routing_enforced.match`` that
+    holds a matcher on ``MIGRATED_LABEL`` (#4368), in order; ``[]`` for none.
+
+    Whatever the value or operator: only migrate-rule's alerts carry the
+    label (``da_migrated="true"``), and the migrated-alerts shadow route
+    takes a shadow tenant's before the enforced route is reached, so a
+    matcher on it leaves the NOC route only a cut-over tenant's migrated
+    alerts (``=`` / ``=~``) or none of them (``!=`` / ``!~``, ``=""``) —
+    where after cutover they are meant to route as the tenant's other
+    alerts. Judged as written: an element is one Alertmanager matcher line
+    (several matchers comma-separated, ``{}`` around them, a value quoted or
+    bare — ``_split_matcher_element``), a quoted label name included. A
+    ``match`` that ``enforced_match_invalid`` refuses is not judged here.
+    """
+    if not isinstance(enforced_routing, dict) or enforced_match_invalid(enforced_routing):
+        return []
+    out: list[tuple[int, str]] = []
+    for idx, element in enumerate(enforced_routing.get("match") or []):
+        atoms = _split_matcher_element(element)
+        if atoms is not None:
+            ops = [op for name, op, _value in atoms if name == MIGRATED_LABEL]
+        else:
+            ops = _MIGRATED_NAME_RE.findall(element)
+        if ops:
+            out.append((idx, ops[0]))
+    return out
+
+
+def enforced_match_migrated_label_text(where: str, idx: int, op: str) -> str:
+    """The WARN text (no prefix) for one ``enforced_match_migrated_label`` row."""
+    return (f"_routing_enforced{where}: match[{idx}] is a matcher on "
+            f"{MIGRATED_LABEL} ({op}), the label only migrate-rule's alerts carry "
+            f"({MIGRATED_LABEL}=\"{MIGRATED_VALUE}\") — the migrated-alerts shadow route "
+            f"takes them before this route, so it leaves the NOC route only a cut-over "
+            f"tenant's migrated alerts, or none of them, where after cutover they "
+            f"route as the tenant's other alerts (#4368); drop it from match")
+
 
 def _build_migrated_alert_routes(active_tenants: "Iterable[str]" = ()
                                  ) -> tuple[list[dict], list[dict]]:
     """The migrated-alerts shadow route + its receiver (#4277).
 
     migrate-rule writes the tenant's legacy rules back as they were, each
-    labelled ``component="migrated"``; while the old rules still run beside
+    alert labelled ``da_migrated="true"`` (``MIGRATED_LABEL``); while the old rules still run beside
     them (the shadow period), their alerts must page no one. This route takes
     every such alert to ``migrated-alerts-shadow`` (name-only) — except a
     tenant whose ``_routing_migrated`` is ``active``: a ``tenant!~`` matcher
@@ -1138,7 +1197,7 @@ def _build_migrated_alert_routes(active_tenants: "Iterable[str]" = ()
     without it a shadow alert would reach the NOC — and adds its name-only
     receiver. A merge given no set: every tenant in shadow.
     """
-    matchers = ['component="migrated"']
+    matchers = [f'{MIGRATED_LABEL}="{MIGRATED_VALUE}"']
     active = sorted(set(active_tenants))
     if active:
         matchers.append(
@@ -1368,8 +1427,29 @@ CLUSTER_LABEL = "da_cluster"
 
 
 def build_dedup_inhibit_rules(excluded: "Iterable[str]") -> list[dict]:
-    """Build THE severity dedup inhibit rules (#3899, #4097): two rules for
-    every tenant, however many tenants there are.
+    """THE severity dedup rules (``pre4355_dedup_inhibit_rules``) with the
+    migrated gate on each source (#4355): ``da_migrated=""`` — a migrated
+    alert (``MIGRATED_LABEL``) is the twin of a legacy one and never mutes
+    another alert, so a migrated critical does not dedup the tenant's
+    warning; a migrated warning is still a target."""
+    rules = pre4355_dedup_inhibit_rules(excluded)
+    for rule in rules:
+        rule["source_matchers"].append(MIGRATED_SOURCE_GATE)
+    return rules
+
+
+#: #4355: the matcher every inhibit source carries — an alert with
+#: ``MIGRATED_LABEL`` never mutes another (``_grar_validate.
+#: assert_migrated_alerts_mute_nothing``).
+MIGRATED_SOURCE_GATE = f'{MIGRATED_LABEL}=""'
+
+
+def pre4355_dedup_inhibit_rules(excluded: "Iterable[str]") -> list[dict]:
+    """The severity dedup inhibit rules as written from #4097 until #4355
+    (no migrated gate) — rendered only through ``build_dedup_inhibit_rules``,
+    and kept for recognising an older output fed back as a source
+    (``_grar_validate.is_generated_dedup_rule``). Two rules for every
+    tenant, however many tenants there are.
 
     A critical alert suppresses the warning alert of the SAME tenant, the
     SAME metric_group and the SAME cluster. A tenant may run in several
@@ -1441,7 +1521,7 @@ def pre4097_dedup_inhibit_rule(excluded: "Iterable[str]") -> dict:
     (``_grar_validate.is_generated_dedup_rule``); never rendered. Kept in a
     source it would go on suppressing across clusters next to the rules
     rendered now."""
-    labelled = build_dedup_inhibit_rules(excluded)[0]
+    labelled = pre4355_dedup_inhibit_rules(excluded)[0]
     gate = f'{CLUSTER_LABEL}=~".+"'
     return {
         "source_matchers": [m for m in labelled["source_matchers"] if m != gate],

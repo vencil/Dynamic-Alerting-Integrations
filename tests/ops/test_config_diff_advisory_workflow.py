@@ -36,6 +36,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -86,6 +87,14 @@ def _conf_d() -> str:
     return _job()["env"]["CONF_D"]
 
 
+def _traced():
+    """The workflow as scripts/ops/workflow_path_filter.py reads it."""
+    if str(ROOT / "scripts" / "ops") not in sys.path:
+        sys.path.insert(0, str(ROOT / "scripts" / "ops"))
+    import workflow_path_filter as wpf  # noqa: PLC0415
+    return wpf.Traced(ROOT, WORKFLOW, wpf.tracked_files(ROOT))
+
+
 def test_the_trigger_names_exactly_the_tree_it_diffs() -> None:
     """#3756: the work item is the one conf.d tree `CONF_D` names (the tool
     picks no file by glob), and the trigger's topic entry is that tree. The
@@ -94,8 +103,23 @@ def test_the_trigger_names_exactly_the_tree_it_diffs() -> None:
     paths = _workflow()[True]["pull_request"]["paths"]
     tree = f"{_conf_d()}/**"
     assert tree in paths, f"{tree} is not in on.pull_request.paths: a change to the tree it diffs does not start it"
-    others = [p for p in paths if "conf.d" in p and p != tree]
+    # Not the GENERATED entries (#3756): those are code the job was measured
+    # to read — da-guard compiles its own selfcheck conf.d in (`//go:embed`).
+    generated = set(_traced().block)
+    others = [p for p in paths if "conf.d" in p and p != tree and p not in generated]
     assert others == [], f"paths name another conf.d tree the run does not diff: {others}"
+
+
+def test_the_only_hand_written_entry_is_the_tree_it_diffs() -> None:
+    """#3756, owner ruling 2026-11-28: the workflow is traced. The subject —
+    the tree `CONF_D` names — is the one hand-written `paths` entry and needs
+    no `data=` (a read under a hand-written entry is accepted unlisted); the
+    code it runs is generated from a measurement, so a hand-written tool entry
+    here is drift waiting to happen."""
+    traced = _traced()
+    assert traced.manual == [f"{_conf_d()}/**"]
+    assert traced.data == ()
+    assert "scripts/tools/ops/config_diff.py" in traced.block
 
 
 def _run_step(step: dict, cwd: Path, env: dict) -> tuple[subprocess.CompletedProcess, dict]:

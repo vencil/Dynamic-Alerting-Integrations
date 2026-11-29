@@ -2,8 +2,9 @@
 
 WHAT THIS GATE IS FOR
 ---------------------
-A tool's file writes are meant to go through the two entries of
-``_lib_output.OUTPUT_ENTRY_POINTS`` — an operator output or a repo artifact
+A tool's file writes are meant to go through the entries of
+``_lib_output.OUTPUT_ENTRY_POINTS`` — an operator output, a repo artifact,
+or (#3981) a runtime directory a service makes for its own running
 (``docs/internal/lint-policy.md``). The run-time write gate
 (``test_output_path_write_failure``) holds the tools that take an output
 flag to that, per flag. It never sees a tool with no such flag, or one that
@@ -28,7 +29,7 @@ moves code does not touch the list. Both lists are EXACT in both
 directions: a sink that is not listed is red, and so is an entry whose sink
 is gone.
 
-* ``DEBT`` — a write the two-class contract covers and that does not go
+* ``DEBT`` — a write the three-class contract covers and that does not go
   through an entry yet: a tracked repo file (``artifact``), a path a flag
   named (``operator``), a CI-provided file such as ``$GITHUB_OUTPUT``
   (``ci_env_file``: append, so operator), a working directory a flag named
@@ -194,10 +195,6 @@ DEBT: dict[str, dict[str, int]] = {
         "on_pre_build .mkdir [work_dir]": 1,
         "on_pre_build shutil.copy2 [work_dir]": 1,
     },
-    "scripts/ops/parse_go_test_json.py": {
-        "main .mkdir [operator]": 1,
-        "main .write_text [operator]": 1,
-    },
     "scripts/tools/dx/analyze_bench_history.py": {
         "download_artifact .mkdir [work_dir]": 1,
         "download_artifact .write_text [work_dir]": 1,
@@ -215,32 +212,14 @@ DEBT: dict[str, dict[str, int]] = {
     "scripts/tools/dx/suggest_related.py": {
         "main .write_text [artifact]": 1,
     },
-    "scripts/tools/ops/_gsvc_child.py": {
-        "_parent_dir os.mkdir [work_dir]": 1,
-        "_write_file os.fdopen [work_dir]": 1,
-        "apply_writes os.makedirs [work_dir]": 1,
-        "materialise os.makedirs [work_dir]": 1,
-        "materialise os.mkdir [work_dir]": 1,
-        "read_tree open(w) [work_dir]": 1,
-        "read_tree os.chmod [work_dir]": 1,
-    },
-    "scripts/tools/ops/generator_service.py": {
-        "Service._new_job_dir os.mkdir [work_dir]": 1,
-        "Service._new_self_check_dir os.mkdir [work_dir]": 1,
-        "Service._policy_now os.makedirs [work_dir]": 1,
-        "_prepare_work_dir os.makedirs [operator]": 1,
-        "_prepare_work_dir os.mkdir [work_dir]": 1,
-        "snapshot_policy open(w) [work_dir]": 1,
-        "snapshot_policy os.chmod [work_dir]": 1,
-    },
 }
 
 #: How many sinks DEBT holds: one number to read. A site that moves to an
 #: entry lowers it. What stops it going UP is not this line (it is edited in
 #: the same diff as the list) but the comparison with the base commit below.
-_DEBT_CEILING = 27
+_DEBT_CEILING = 11
 
-#: Writes the two-class contract does not cover. Exact, not shrink-only.
+#: Writes the three-class contract does not cover. Exact, not shrink-only.
 REGISTERED: dict[str, dict[str, int]] = {
     "scripts/tools/_lib_atomic_write.py": {
         "_try_atomic os.chmod [entry]": 1,
@@ -263,6 +242,9 @@ REGISTERED: dict[str, dict[str, int]] = {
         "_operator_text io.open(w) [entry]": 1,
         "ensure_dir .mkdir [entry]": 1,
         "write_repo_artifact atomic_write_text() [entry]": 1,
+        # #3981: the runtime entries' private directory and file.
+        "_make_private_dir os.mkdir [entry]": 1,
+        "write_runtime_file os.fdopen [entry]": 1,
     },
     # #3756. The state file and the per-segment list beside it are the
     # measurement's own working files (in CI under $RUNNER_TEMP); the canaries
@@ -413,6 +395,12 @@ REGISTERED: dict[str, dict[str, int]] = {
         "_still_refused open(w) [scratch]": 1,
         "_still_refused os.chmod [scratch]": 1,
         "_still_refused shutil.copytree [scratch]": 1,
+    },
+    # #4226: the self-lint writes migrate's own output into a TemporaryDirectory
+    # laid out as <scan>/<tenant>/rules.yml, the layout lint_custom_rules reads.
+    "scripts/tools/ops/migrate_rule.py": {
+        "lint_output open(w) [scratch]": 1,
+        "lint_output os.makedirs [scratch]": 1,
     },
     "scripts/tools/ops/patch_config.py": {
         "_ConfdView.__init__ open(w) [scratch]": 1,
@@ -611,10 +599,18 @@ def test_a_comparison_that_cannot_be_made_is_a_failure(monkeypatch):
     """Not a skip, not a pass: a base ref that does not resolve, and a base
     that does not hold this file. Softened to either, this is what turns red."""
     assert base_commit(), "control: the base resolves on this checkout"
-    roots = subprocess.run(["git", "rev-list", "--max-parents=0", "HEAD"], cwd=REPO_ROOT,
-                           capture_output=True, text=True, encoding="utf-8", timeout=60)
-    root = roots.stdout.split()[0]
-    unreadable = _how_it_ends(lambda: lists_at(root))
+    # #4337: git's empty tree, not the root commit. A shallow clone's root is
+    # where the history was cut, and that commit already holds this file. The
+    # empty tree holds no file, in a shallow clone or a full one.
+    empty = subprocess.run(["git", "hash-object", "-t", "tree", "/dev/null"], cwd=REPO_ROOT,
+                           capture_output=True, text=True, encoding="utf-8", timeout=60,
+                           check=True).stdout.strip()
+    def _has(spec: str) -> bool:
+        return subprocess.run(["git", "cat-file", "-e", spec], cwd=REPO_ROOT,
+                              capture_output=True, timeout=60, check=False).returncode == 0
+    assert _has(empty), "control: the base resolves"
+    assert not _has(f"{empty}:{_SELF}"), "control: the base holds no copy of this file"
+    unreadable = _how_it_ends(lambda: lists_at(empty))
     assert unreadable.startswith("failed:") and "NOT made" in unreadable, unreadable
     monkeypatch.setenv("LINT_DIFF_BASE", "origin/no-such-branch-3981")
     unresolved = _how_it_ends(base_commit)

@@ -21,6 +21,12 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# #3756 ③c (zizmor excessive-permissions): without a top-level block every
+# job that sets none gets the repository's default token scopes. Read-only;
+# a job that needs more says so itself.
+permissions:
+  contents: read
+
 jobs:
   # No job in this workflow is path-gated (#3756). Until then a `detect-changes`
   # job ran dorny/paths-filter and the test legs carried `if:` on its outputs,
@@ -274,6 +280,9 @@ jobs:
           # #1200: a key in the registry's retired_keys is named nowhere a
           # reader learns keys from (docs, samples, scripts, portal).
           pre-commit run retired-keys-not-taught --all-files
+          # #4290: ADR-015 rule 1 — no Tailwind `dark:` variant in portal
+          # source (pygrep; no other CI entry point).
+          pre-commit run jsx-no-dark-variant --all-files
           pre-commit run skip-a11y-justification-check --all-files
           # CI-ROI 6C blind-spot fix: these 4 lints' live-dogfood pytest
           # twins (tests/lint/*::TestLiveRepo*) had "Python Tests" as
@@ -315,6 +324,9 @@ jobs:
           pre-commit run vmalert-coverage-check --all-files
           # #3833: rule packs read only what their query-exporter config serves.
           pre-commit run exporter-queries-check --all-files
+          # #3833: every rule pack is checked against its real exporter or
+          # listed as not (the static half; the capture is its own job).
+          pre-commit run exporter-capture-check --all-files
           # #4097: rules keep da_cluster wherever they keep an identity label
           # (zero findings; a deliberate tenant-wide read is declared above its rule).
           pre-commit run cluster-identity-check --all-files
@@ -426,6 +438,9 @@ jobs:
           # for the job; no setup-go step needed). shellcheck/pyflakes are
           # pinned OFF in .pre-commit-config.yaml args for host/CI parity.
           pre-commit run actionlint --all-files
+          # GHA security audit (zizmor; #3756 ③c): the hook and the audits it
+          # runs are .pre-commit-config.yaml and .github/zizmor.yml.
+          pre-commit run zizmor --all-files
           # Shell lint (ShellCheck; SC2006 plus the SC10xx codes and --norc that
           # keep it fail-closed — see .pre-commit-config.yaml for which silences
           # each one covers). Auto-stage in the config, so contributors also get
@@ -716,7 +731,7 @@ jobs:
         # below carries --retry so a transient upstream blip doesn't flake the required
         # job; steady state is a cache hit (no download at all).
         run: |
-          pip install pytest -c requirements/ci-constraints.txt
+          pip install pytest pytest-xdist -c requirements/ci-constraints.txt
           # VM engine version comes from the single pins SSOT
           # (tests/rulepacks/vm_engine_version) shared with the equivalence
           # anchor (test_vm_backend_parity.py)
@@ -761,7 +776,14 @@ jobs:
         # --durations: the slowest fixtures are printed at the end of the log, so one
         # creeping toward the per-fixture limit (_VMALERT_TIMEOUT_S) is seen before it
         # fails the required check (#4118).
-        run: python -m pytest tests/rulepacks/test_vm_alert_parity.py -v --durations=15 --durations-min=5.0
+        # -n auto --dist worksteal: each fixture is its own vmalert-tool process,
+        # sharing nothing but a per-worker translated copy (xlate_dir). This
+        # only pays because the test runs each vmalert-tool with GOMAXPROCS=1
+        # (_VMALERT_GOMAXPROCS in the module): with the default runtime a
+        # single run already wastes CPU on extra threads, and #4351, parallel
+        # without it, was no faster on the runner (287 s serial vs 306 s). On a
+        # 4-core machine: 689 s serial, 191 s with both (#4224).
+        run: python -m pytest tests/rulepacks/test_vm_alert_parity.py -v -n auto --dist worksteal --durations=15 --durations-min=5.0
 
       # pint (ADR-025 supporting check): static analysis of the rule-pack SOURCE.
       # The high-ROI check is alerts/template — it mechanically catches the
@@ -803,24 +825,24 @@ jobs:
       - name: Lint Prometheus rules (pint — alerts/template label-flow gate)
         run: python3 scripts/tools/lint/check_pint.py --ci
 
-      # ADR-024 PR3-pre Commit 4: the configmap↔source copy is now a HARD gate.
+      # The configmap↔source copy is a HARD gate.
       # The DEPLOYED configmaps (k8s/03-monitoring/configmap-rules-*.yaml, the
       # production source of truth via ADR-005 projected volume) must never drift
       # from rule-packs/ source again — that ~2-month silent drift is exactly what
       # caused the onboarding-vacuum bug (#709). Edit a rule pack → run
       # `make rulepack-configmaps` (or generate_rulepack_configmaps.py) → commit
       # both. The pre-commit `rulepack-configmap-drift` hook catches this locally.
-      - name: "Rule-pack configmap drift (HARD gate — ADR-024 Commit 4)"
+      - name: "Rule-pack configmap drift (HARD gate)"
         run: python scripts/tools/dx/generate_rulepack_configmaps.py --check
 
-      # ADR-024 PR3-pre: rule-packs/ ↔ configmap copies must match
+      # rule-packs/ ↔ configmap copies must match
       # semantically. The third copy (committed operator-manifests/
       # PrometheusRule CRDs) is gone (#3427) — it drifted on the `release`
       # selector label, which this content comparison never saw. The CRDs are
       # generated on demand; what operator-generate writes is pinned by
       # tests/ops/test_operator_generate_rule_copies.py (Python Tests). The
       # pre-commit `rulepack-3copy-drift` hook catches drift locally.
-      - name: "Rule-pack copy sync (HARD gate — ADR-024 PR3-pre)"
+      - name: "Rule-pack copy sync (HARD gate)"
         run: python scripts/tools/lint/check_rulepack_sync.py --ci
 
       # #3206 (ADR-036 §12): the manifests are read through da-crdecode
@@ -956,6 +978,52 @@ jobs:
       # The comparison reads the rule pack the way Prometheus does (da-read).
       - name: "DB2 queries run against a real DB2 and serve the derived names (HARD gate — #3833)"
         run: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/exporter_queries_runtime.sh db2
+
+  exporter-capture-postgresql:
+    # #3833 (owner ruling 2026-11-28): the list of metrics an exporter serves
+    # comes from the REAL exporter, at a pinned version. The postgresql pack's
+    # `exporters:` entry in rule-packs/threshold-registry.yaml names
+    # postgres_exporter (tag + digest), its flags, the postgres image and the
+    # states; scripts/ops/exporter_capture_runtime.sh starts exactly that,
+    # scrapes /metrics per state and fails when a raw selector the pack's
+    # rules read selects no captured series.
+    #
+    # A job of its own per pack, on every PR, no path gate — the 2026-11-20
+    # ruling recorded on exporter-queries-db2 above, for the same reasons: what
+    # this reads (the rule pack, the registry entry, the driver, the checker,
+    # da-read, two images) is not a list to keep by hand.
+    #
+    # Its required-check status is in .github/required-checks.yaml.
+    # tests/ops/test_exporter_capture_runtime_wiring.py holds "every registry
+    # pack with `exporters:` is run by a CI step" — deleting this job, or giving
+    # a second pack `exporters:` without a step, fails there.
+    name: Exporter Capture (PostgreSQL)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    # The whole job took 76 s on its first run (PR #4363, 2026-11-28), the two
+    # image pulls included. The script exits 2 by name when a pull fails 3 times.
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - name: Install dependencies
+        run: pip install pyyaml jsonschema -c requirements/ci-constraints.txt
+
+      - name: Set up Go (da-read / da-crdecode)
+        uses: ./.github/actions/go-build-cache
+
+      # ⛔ One command, nothing around it (see the Oracle step in Lint Rule Packs).
+      # The comparison reads the rule pack and judges each selector the way
+      # Prometheus does (da-read).
+      - name: "PostgreSQL pack selectors are served by the pinned postgres_exporter (HARD gate — #3833)"
+        run: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/exporter_capture_runtime.sh postgresql
 
   iac-helm-sast:
     # Container/k8s SAST Layers 2 + 4 (#448 / TRK-312 + TRK-314).
@@ -1249,7 +1317,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-pytests-vector-0.61.0-actionlint-1.7.12
+          key: ${{ runner.os }}-vibe-dl-pytests-vector-0.62.0-actionlint-1.7.12
 
       # ⛔ VECTOR_VERSION must equal the version the chart actually DEPLOYS
       # (helm/vector values.yaml `image.tag` + Chart.yaml `appVersion`) and the
@@ -1261,9 +1329,9 @@ jobs:
       # bump them together (version + SHA-256 + the cache key above).
       - name: Install Vector
         run: |
-          VECTOR_VERSION=0.61.0
-          # Pinned SHA-256 of vector-0.61.0-x86_64-unknown-linux-gnu.tar.gz (upstream SHA256SUMS).
-          VECTOR_SHA256=84a27c3ad6b772fdb05bb76ea01a31498bfc8f5e71f32cc78a0d96841f1aa827
+          VECTOR_VERSION=0.62.0
+          # Pinned SHA-256 of vector-0.62.0-x86_64-unknown-linux-gnu.tar.gz (upstream SHA256SUMS).
+          VECTOR_SHA256=e9d9cb3ee12288544c813453d0548524ab2bcc8f7e81b601f5e9d378fa6ac2f6
           DL="$HOME/.cache/vibe-ci-downloads"
           mkdir -p "$DL"
           if [ ! -f "$DL/vector-${VECTOR_VERSION}.tgz" ]; then
