@@ -15,7 +15,7 @@ All notable changes to the **Dynamic Alerting Integrations** project will be doc
 
 ## [v2.9.1] — 安全 hotfix：header-trust NetworkPolicy 硬化 (GHSA-3g2h-rf85-5rrv) (2026-07-02)
 
-Security hotfix，backport 於 v2.9.0 之上。收斂 tenant-api / da-portal 的身分標頭信任面（GHSA-3g2h-rf85-5rrv）——一個叢集內、需 monitoring/租戶 ns 立足點才可觸發的提權面（RED/High，非遠端可利用）。純 Helm chart / 運維文件變更，無 component binary 改動。
+Security hotfix，backport 於 v2.9.0 之上。收斂 tenant-api / da-portal 的身分標頭信任面（GHSA-3g2h-rf85-5rrv）——一個叢集內、需 monitoring/租戶 ns 立足點才可觸發的提權面（RED/High，非遠端可利用）。本版包含 Helm chart 與運維文件變更；da-portal 映像不變，tenant-api 映像以更新後的相依套件重建，應用程式碼不變。
 
 ### Security
 
