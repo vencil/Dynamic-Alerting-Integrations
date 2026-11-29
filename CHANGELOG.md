@@ -13,6 +13,20 @@ All notable changes to the **Dynamic Alerting Integrations** project will be doc
 
 <!-- ⛔ 本區已凍結（#2102）：還沒發布的變更一律寫成 changelog.d/ 片段檔（格式見 changelog.d/README.md），在這裡新增條目會被 changelog-format 擋下。凍結前累積的條目已在 A1 濃縮成 changelog.d/legacy-*.md。預覽：`python3 scripts/tools/dx/generate_changelog.py --assemble`；release 收尾時組裝、濃縮成正式 `## [vX.Y.Z]` heading。 -->
 
+## [v2.9.1] — Security hotfix：身分 header 信任面的 NetworkPolicy 強化（GHSA-3g2h-rf85-5rrv）(2026-07-02)
+
+補在 v2.9.0 上的安全修補（release 分支，不在 main 的歷史上）。強化 **tenant-api** 與 **da-portal** 的身分 header 信任面：叢集內的權限提升面（RED / High，**無法從遠端利用**），只有已在 `monitoring` 或租戶 namespace 取得 pod 立足點時才碰得到。
+
+### 🔒 Security
+
+- **tenant-api**：繞過 oauth2-proxy、信任 `X-Forwarded-Groups`／`X-Forwarded-Email` 的內部 port 8080，改由 **pod 層級** NetworkPolicy 限制（只放 Prometheus 與 threshold-govern；原為 namespace 層級），並加 namespace `default-deny-ingress`。`networkPolicy.enabled=false` 與空的 `internalPortAllow` selector 在 render 時直接失敗（fail-closed）。
+- **da-portal**：`allowedNamespaces` 拿掉租戶 namespace；新增 render 時的 open-proxy 防護，auth proxy 關閉時不得設定非空的 `portal.tenantApiUrl`。
+- **文件**：`governance-security.md` 記載 header 信任面與 CNI 限制（NetworkPolicy 只在支援 policy 的 CNI 上生效，例如 Calico、Cilium、Antrea）；tenant-api 與 da-portal chart 附安裝時的 `NOTES.txt`。
+- **相依套件 CVE**：tenant-api 的 Go binary 升 `golang.org/x/net` v0.55.0 與 `golang.org/x/crypto` v0.52.0，清掉 v2.9.0 之後揭露的 HIGH CVE（CVE-2026-46595、CVE-2026-39821、x/net HTTP/2 DoS）。
+### 升級
+
+- tenant-api chart `2.9.7 → 2.9.8`（`oci://ghcr.io/vencil/charts/tenant-api`，appVersion `2.7.0` 不變、映像以修補後的相依套件重建）；da-portal chart 與 raw k8s manifest 取 `v2.9.1` 原始碼樹。沒有應用程式碼變更。
+
 ## [v2.9.0] — 租戶自助告警 (Custom Alerts) + 租戶聯邦 + 寫入平面韌性 (2026-06-06)
 
 v2.9.0 把平台從「平台 authored 告警」推進為**租戶自助的宣告式告警引擎**，並讓 v2.8.0 outline 的多項深水區能力落地。戰略主題是**從第一個客戶的實際使用去 harden — reactive > predictive**：三條主線是 (1) **Custom Alerts**（租戶用平台 authored 的參數化 recipe 自訂告警、**不寫 PromQL**，ADR-024 能力 B）、(2) **Tenant Federation**（ADR-020 token endpoint + gateway + policy + offboarding 從 outline 走到可部署）、(3) **寫入平面 single-writer 韌性**（ADR-023 把 GitOps 寫入路徑的幽靈寫者 / 孤兒寫入 / rate-limit / 優雅關機系統性補強）。同時平台日誌彙整、IaC SAST 四層、與一輪 silent-failure 反應式硬化（含一個燒了兩個月的 P0 prod drift）一併收斂。
@@ -903,7 +917,7 @@ Python 測試總數從 v2.0.0 的 1,759 提升至 **3,070**（+75%）。v2.1.0 �
 
 v2.0.0 正式版。自 v1.11.0 起的全量升級：76 個 commits、346 個檔案變更（+73,057 / -12,023）。涵蓋 Go Exporter 增強、Rule Pack 擴展、告警智能化、互動工具生態、文件全面重構、測試工程化、專案結構正規化。
 
-> **版號說明**：v1.12.0 / v1.13.0 / v2.0.0-preview 系列皆為開發中版本（無 Git tag / GitHub Release），統一於 `v2.6.0` 正式釋出。
+> **版號說明**：v1.12.0 / v1.13.0 是開發期間的內部版號，那段期間的變更都收在本版。
 
 ### 🔧 Go Exporter 增強
 

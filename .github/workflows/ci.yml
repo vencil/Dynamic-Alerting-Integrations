@@ -400,6 +400,9 @@ jobs:
           # is why the gate lives here rather than only in local pre-commit.
           # Fail-closed: an unfetched tag is exit 2, never a silent pass.
           pre-commit run image-pin-capability-check --all-files
+          # #4294: CHANGELOG `## [vX.Y.Z]` headings ⇔ v* platform tags; needs the
+          # tags this job's fetch-depth: 0 checkout has (exit 2 without them).
+          pre-commit run changelog-tag-parity --all-files
           # #1269: a git-only chart's version must name one package — its
           # packaged content must equal the commit that first carried that
           # version. Stateless, so a main run superseded by a later push leaves
