@@ -365,7 +365,7 @@ nav:
     - Operator GitOps 部署: integration/operator-gitops-deployment.md
     - Tenant Log Query: integration/tenant-log-query.md
     - GitLab CE SSO: integration/gitlab-ce-sso.md
-    - VCS 整合 (GitHub / GitLab): vcs-integration-guide.md
+    - VCS 整合 (GitHub / GitLab): vcs-integration-guide.md  # trufflehog:ignore — Gitlab detector 誤判 nav 標題
   - 遷移:
     - 遷移指南: migration-guide.md
     - 遷移引擎: migration-engine.md
