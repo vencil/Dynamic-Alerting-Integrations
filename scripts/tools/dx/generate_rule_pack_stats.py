@@ -25,8 +25,8 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
-from _lib_io import (  # noqa: E402  (#2128, #3981)
-    check_repo_artifact, ensure_dir, exit_on_output_write_error, write_repo_artifact)
+from _lib_output import (  # noqa: E402  (#2128, #3981, #4250)
+    check_repo_artifact, exit_on_output_write_error, write_repo_artifacts)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, Report  # noqa: E402
 
@@ -412,25 +412,54 @@ def main():
             for target in (_get_stats_file(lang), _arch_doc(lang), _design_doc(lang)):
                 check_repo_artifact(target)
     plan = []          # (kind, path, rel, current, updated)
+    # #4250 (--generate): one entry per file, `[path, original, text]` — two
+    # names of one file (a symlink, a hard link) are one `(st_dev, st_ino)`,
+    # read once, and the later name edits the text the earlier one left.
+    files: dict = {}
+
+    def _current(path, absent_ok=False):
+        """(key, the text to edit): the file's `files` key under --generate
+        (None otherwise), and its text — None for an absent fragment."""
+        if not args.generate:
+            if absent_ok and not path.exists():
+                return None, None
+            return None, path.read_text(encoding="utf-8")
+        try:
+            st = os.stat(path)
+            key = (st.st_dev, st.st_ino)
+        except FileNotFoundError:
+            if not absent_ok:
+                raise
+            key = ("absent", os.path.realpath(path))
+        if key not in files:
+            text = None if key[0] == "absent" else path.read_text(encoding="utf-8")
+            files[key] = [path, text, text]
+        return key, files[key][2]
+
+    def _planned(kind, path, rel, key, current, updated):
+        plan.append((kind, path, rel, current, updated))
+        if key is not None:
+            files[key][2] = updated
+
     try:
         for lang in langs:
             table = generate_markdown_table(stats, lang=lang)
             sf = _get_stats_file(lang)
-            plan.append(("fragment", sf, sf.relative_to(REPO_ROOT).as_posix(),
-                         sf.read_text(encoding="utf-8") if sf.exists() else None, table))
+            _planned("fragment", sf, sf.relative_to(REPO_ROOT).as_posix(),
+                     *_current(sf, absent_ok=True), table)
 
             arch = _arch_doc(lang)
             arch_rel = arch.relative_to(REPO_ROOT).as_posix()
-            a_cur = arch.read_text(encoding="utf-8")
-            plan.append(("inject", arch, arch_rel, a_cur,
-                         _replace_arch_block(a_cur, _table_body(table), arch_rel)))
+            a_key, a_cur = _current(arch)
+            _planned("inject", arch, arch_rel, a_key, a_cur,
+                     _replace_arch_block(a_cur, _table_body(table), arch_rel))
 
             design = _design_doc(lang)
             d_rel = design.relative_to(REPO_ROOT).as_posix()
-            d_cur = design.read_text(encoding="utf-8")
-            plan.append(("inject", design, d_rel, d_cur,
-                         _replace_block(d_cur, render_design_table(stats, lang=lang),
-                                        d_rel, DESIGN_SENTINEL_START, DESIGN_SENTINEL_END)))
+            d_key, d_cur = _current(design)
+            _planned("inject", design, d_rel, d_key, d_cur,
+                     _replace_block(d_cur, render_design_table(stats, lang=lang),
+                                    d_rel, DESIGN_SENTINEL_START, DESIGN_SENTINEL_END))
     except ValueError as exc:
         # 缺 sentinel／PACK_ORDER 與來源不一致 —— caller error，不是 drift。
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -443,17 +472,23 @@ def main():
         print(f"ERROR: 讀取目標文件失敗：{exc}", file=sys.stderr)
         return 2
 
+    if args.generate:
+        # #4250: only the files that change, every one judged writable (or,
+        # new, its directory — made first, the fragment's INCLUDE_DIR) before
+        # the first is written: a read-only EN document no longer leaves the
+        # ZH ones rewritten. #2128: internal paths (flag=None); a write
+        # failure is rc 2 + one line naming the file, not a traceback.
+        write_repo_artifacts([(path, text) for path, original, text in files.values()
+                              if text != original], make_dirs=True)
+
     has_drift = False
     for kind, path, rel, current, updated in plan:
         if args.generate:
-            # #2128: internal paths (flag=None); a write failure is rc 2 +
-            # one line naming the file, not a traceback.
             if kind == "fragment":
-                ensure_dir(INCLUDE_DIR, flag=None)
-                write_repo_artifact(path, updated)
-                print(f"✅ Generated {rel}")
+                # #4250: an unchanged fragment is no longer rewritten.
+                print(f"✅ {rel} is up to date." if updated == current
+                      else f"✅ Generated {rel}")
             elif updated != current:
-                write_repo_artifact(path, updated)
                 print(f"✅ Injected table into {rel}")
         elif args.check:
             if current is None:

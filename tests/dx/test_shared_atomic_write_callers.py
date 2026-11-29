@@ -251,10 +251,10 @@ CALLERS: dict[str, Caller] = {
         "add_frontmatter", "scripts/tools/dx/add_frontmatter.py:272",
         None, _setup_add_frontmatter),
     "rule_pack_stats_fragment": Caller(
-        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:445",
+        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:481",
         None, _setup_rule_pack_stats_fragment),
     "rule_pack_stats_inject": Caller(
-        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:448",
+        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:481",
         None, _setup_rule_pack_stats_inject),
     "tool_map": Caller(
         "generate_tool_map", "scripts/tools/dx/generate_tool_map.py:370", None,
@@ -263,7 +263,7 @@ CALLERS: dict[str, Caller] = {
         "generate_doc_map", "scripts/tools/dx/generate_doc_map.py:506", None,
         _setup_doc_map),
     "byo_rulepack_table": Caller(
-        "generate_byo_rulepack_table", "scripts/tools/dx/generate_byo_rulepack_table.py:284",
+        "generate_byo_rulepack_table", "scripts/tools/dx/generate_byo_rulepack_table.py:289",
         None, _setup_byo),
     "adr_index": Caller(
         "generate_adr_index", "scripts/dx/generate_adr_index.py:376", "--target",

@@ -246,3 +246,229 @@ def test_tenant_id_json_with_a_read_only_second_copy_rewrites_neither():
         assert [p.read_text(encoding="utf-8") for p in copies] == ['"stale"\n', '"stale"\n']
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+# --- second batch: the generators that write only the files that change ------
+#
+# Each read every target and computed every text before writing, but wrote
+# the changed ones one by one: a later one this process may not write was
+# refused by the atomic write with the earlier ones already rewritten. They
+# hand the changed files to `write_repo_artifacts` now.
+#
+# One driver per tool, in a child: two stale targets, the second refused — by
+# a faked `os.access` (runs as anyone), and for real as uid 65534 on a 0444
+# file (root only). The control run without a refusal proves the driver
+# reaches the writes at all.
+
+_ADR = """# ADR-042: t
+
+### 9. s
+
+1. p:
+   - **1a** a.
+
+## w
+
+<!-- BEGIN GENERATED: adr-checks section=9 -->
+(stale)
+<!-- END GENERATED: adr-checks -->
+"""
+
+#: tool → (the target written first, the one written second, their stale
+#: text, other files the run reads and leaves unchanged).
+_BATCH2 = {
+    "generate_byo_rulepack_table": ("docs/t.zh.md", "docs/t.en.md", "OLD\n", {}),
+    "generate_rule_pack_stats": ("docs/t.zh.md", "docs/t.en.md", "OLD\n", {
+        "docs/fragment.zh.md": "TABLE\n", "docs/fragment.en.md": "TABLE\n",
+        "docs/design.zh.md": "D\n", "docs/design.en.md": "D\n"}),
+    "validate_docs_versions": ("docs/t.zh.md", "docs/t.en.md", "bilingual-1%20pairs\n", {}),
+    # `[0-9][0-9][0-9]-*.md`, sorted: the EN file is read (and written) first.
+    "gen_adr_checks": ("docs/adr/042-t.en.md", "docs/adr/042-t.md", _ADR, {}),
+}
+
+_BATCH2_DRIVER = r'''
+import os, sys
+from pathlib import Path
+tools, work, deny, tool, first, second = sys.argv[1:7]
+tools, work = Path(tools), Path(work)
+sys.path[:0] = [str(tools), str(tools / "dx"), str(tools / "lint")]
+if deny:
+    real = os.access
+    def access(path, mode, *a, **k):
+        if mode & os.W_OK and os.path.realpath(path) == os.path.realpath(deny):
+            return False
+        return real(path, mode, *a, **k)
+    os.access = access
+import importlib
+from _lib_output import exit_on_output_write_error
+mod = importlib.import_module(tool)
+mod.REPO_ROOT = work
+docs = work / "docs"
+if tool == "generate_byo_rulepack_table":
+    mod._doc_path = lambda lang: work / (first if lang == "zh" else second)
+    mod.render_table = lambda lang: ""
+    mod.replace_sentinel_block = lambda cur, table, doc: "NEW\n"
+    sys.argv = [tool, "--generate", "--lang", "all"]
+    run = mod.main
+elif tool == "generate_rule_pack_stats":
+    # The old code made INCLUDE_DIR (beside the copied tree) for the fragment.
+    mod.INCLUDE_DIR = docs
+    mod.gather_stats = lambda: {}
+    mod.generate_markdown_table = lambda stats, lang="zh": "TABLE\n"
+    mod._table_body = lambda table: table
+    mod.render_design_table = lambda stats, lang="zh": ""
+    mod._get_stats_file = lambda lang: docs / f"fragment.{lang}.md"
+    mod._arch_doc = lambda lang: work / (first if lang == "zh" else second)
+    mod._design_doc = lambda lang: docs / f"design.{lang}.md"
+    mod._replace_arch_block = lambda cur, body, rel: "NEW\n"
+    mod._replace_block = lambda cur, *a, **k: cur
+    sys.argv = [tool, "--generate", "--lang", "all"]
+    run = mod.main
+elif tool == "validate_docs_versions":
+    run = exit_on_output_write_error(lambda: mod._auto_fix(
+        [mod.Issue("bilingual-count", "error", first, 1, "x"),
+         mod.Issue("bilingual-count", "error", second, 1, "y")],
+        96, {"pack_count": 16, "alert": 161}, quiet=True))
+elif tool == "gen_adr_checks":
+    mod._tracked = lambda root: []
+    run = lambda: mod.main(["--write"])
+try:
+    rc = run()
+except SystemExit as exc:
+    rc = exc.code
+sys.exit(rc if isinstance(rc, int) else 0)
+'''
+
+
+def _batch2_tree(work: Path, tool: str) -> "tuple[Path, Path, str]":
+    first_rel, second_rel, stale, others = _BATCH2[tool]
+    for rel, text in {first_rel: stale, second_rel: stale, **others}.items():
+        (work / rel).parent.mkdir(parents=True, exist_ok=True)
+        (work / rel).write_text(text, encoding="utf-8")
+    return work / first_rel, work / second_rel, stale
+
+
+def _batch2_run(tools: Path, work: Path, tool: str, deny: str = "",
+                as_uid: "int | None" = None) -> subprocess.CompletedProcess:
+    first_rel, second_rel = _BATCH2[tool][:2]
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("COV_CORE_", "COVERAGE_"))}
+    cmd = [sys.executable, "-B", "-c", _BATCH2_DRIVER, str(tools), str(work), deny, tool,
+           first_rel, second_rel]
+    if as_uid is not None:
+        cmd = ["setpriv", f"--reuid={as_uid}", f"--regid={as_uid}", "--clear-groups", *cmd]
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=120, env=env, cwd=work)
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH2))
+def test_batch2_control_both_stale_targets_are_rewritten(tool, tmp_path):
+    """Must fire: without a refusal the driver reaches the writes, so the
+    refused runs below are not green for writing nothing anyway."""
+    first, second, stale = _batch2_tree(tmp_path, tool)
+    proc = _batch2_run(TOOLS, tmp_path, tool)
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    assert first.read_text(encoding="utf-8") != stale, proc.stdout
+    assert second.read_text(encoding="utf-8") != stale, proc.stdout
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH2))
+def test_batch2_a_refused_second_target_leaves_the_first_unwritten(tool, tmp_path):
+    """`os.access(W_OK)` false for the second target (what uid 65534 sees on
+    a 0444 file): rc 2 naming it, and the first is not rewritten. Before:
+    rc 2 with the first already rewritten."""
+    first, second, stale = _batch2_tree(tmp_path, tool)
+    proc = _batch2_run(TOOLS, tmp_path, tool, deny=str(second))
+    assert first.read_text(encoding="utf-8") == stale, (proc.stdout, proc.stderr)
+    assert second.read_text(encoding="utf-8") == stale
+    assert proc.returncode == 2, (proc.stdout, proc.stderr)
+    assert "not writable" in proc.stderr and str(second) in proc.stderr, proc.stderr
+
+
+@pytest.fixture(scope="module")
+def unprivileged_tools():
+    """A copy of scripts/tools that uid 65534 can read, under /var/tmp."""
+    if not hasattr(os, "geteuid") or os.geteuid() != 0:
+        pytest.skip("needs root to run the child as another uid")
+    if shutil.which("setpriv") is None:
+        pytest.skip("needs setpriv")
+    base = Path(tempfile.mkdtemp(dir="/var/tmp"))
+    try:
+        os.chmod(base, 0o755)
+        shutil.copytree(TOOLS, base / "tools", ignore=shutil.ignore_patterns("__pycache__"))
+        yield base / "tools"
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH2))
+def test_batch2_a_read_only_second_target_as_uid_65534_rewrites_neither(
+        tool, unprivileged_tools):
+    """For real: uid 65534 owns the directory and the first target; the
+    second is root's, 0444."""
+    work = Path(tempfile.mkdtemp(dir="/var/tmp"))
+    try:
+        first, second, stale = _batch2_tree(work, tool)
+        for d in [work, *(p for p in work.rglob("*") if p.is_dir())]:
+            os.chown(d, 65534, 65534)
+            os.chmod(d, 0o755)
+        for p in work.rglob("*"):
+            if p.is_file() and p != second:
+                os.chown(p, 65534, 65534)
+                os.chmod(p, 0o644)
+        os.chmod(second, 0o444)
+        proc = _batch2_run(unprivileged_tools, work, tool, as_uid=65534)
+        assert first.read_text(encoding="utf-8") == stale, (proc.stdout, proc.stderr)
+        assert second.read_text(encoding="utf-8") == stale
+        assert proc.returncode == 2, (proc.stdout, proc.stderr)
+        assert "not writable" in proc.stderr and str(second) in proc.stderr, proc.stderr
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _two_names_of_one_doc(tmp_path: Path) -> "tuple[Path, Path]":
+    from _platform_fs import symlink_or_skip
+    real = tmp_path / "docs" / "doc.md"
+    real.parent.mkdir(parents=True, exist_ok=True)
+    real.write_text("OLD", encoding="utf-8")
+    symlink_or_skip(real, tmp_path / "docs" / "doc.en.md")
+    return real, tmp_path / "docs" / "doc.en.md"
+
+
+def test_byo_two_names_of_one_doc_keep_both_languages_edits(tmp_path, monkeypatch):
+    """Both languages read up front: keyed by name, each would edit its own
+    copy of the text and the second write would drop the first's edit. One
+    `(st_dev, st_ino)` is read once and edited in turn."""
+    mod = importlib.import_module("generate_byo_rulepack_table")
+    real, link = _two_names_of_one_doc(tmp_path)
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(mod, "_doc_path", lambda lang: real if lang == "zh" else link)
+    monkeypatch.setattr(mod, "render_table", lambda lang: f"[{lang}]")
+    monkeypatch.setattr(mod, "replace_sentinel_block", lambda cur, table, doc: cur + table)
+    monkeypatch.setattr(sys, "argv", ["x", "--generate", "--lang", "all"])
+    assert mod.main() == 0
+    assert real.read_text(encoding="utf-8") == "OLD[zh][en]"
+    assert link.is_symlink()
+
+
+def test_rule_pack_stats_two_names_of_one_doc_keep_both_languages_edits(tmp_path, monkeypatch):
+    mod = importlib.import_module("generate_rule_pack_stats")
+    real, link = _two_names_of_one_doc(tmp_path)
+    for lang in ("zh", "en"):
+        (tmp_path / "docs" / f"fragment.{lang}.md").write_text(f"[{lang}]", encoding="utf-8")
+        (tmp_path / "docs" / f"design.{lang}.md").write_text("D", encoding="utf-8")
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(mod, "gather_stats", lambda: {})
+    monkeypatch.setattr(mod, "generate_markdown_table", lambda stats, lang="zh": f"[{lang}]")
+    monkeypatch.setattr(mod, "_table_body", lambda table: table)
+    monkeypatch.setattr(mod, "render_design_table", lambda stats, lang="zh": "")
+    monkeypatch.setattr(mod, "_get_stats_file", lambda lang: tmp_path / "docs" / f"fragment.{lang}.md")
+    monkeypatch.setattr(mod, "_arch_doc", lambda lang: real if lang == "zh" else link)
+    monkeypatch.setattr(mod, "_design_doc", lambda lang: tmp_path / "docs" / f"design.{lang}.md")
+    monkeypatch.setattr(mod, "_replace_arch_block", lambda cur, body, rel: cur + body)
+    monkeypatch.setattr(mod, "_replace_block", lambda cur, *a, **k: cur)
+    monkeypatch.setattr(sys, "argv", ["x", "--generate", "--lang", "all"])
+    before = (tmp_path / "docs" / "fragment.zh.md").stat().st_ino
+    assert mod.main() is None
+    assert real.read_text(encoding="utf-8") == "OLD[zh][en]"
+    # An unchanged fragment is no longer rewritten (#4250: only what changes).
+    assert (tmp_path / "docs" / "fragment.zh.md").stat().st_ino == before
