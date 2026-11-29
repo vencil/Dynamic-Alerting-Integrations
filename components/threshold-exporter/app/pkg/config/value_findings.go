@@ -254,8 +254,8 @@ func newValueFinding(tenant, key string, sv ScheduledValue, problem string) Valu
 		Key:     key,
 		Value:   sv,
 		Problem: problem,
-		Message: fmt.Sprintf("WARN: tenant=%s: %s %q is not a value the exporter reads (%s) — %s",
-			tenant, key, strings.TrimSpace(sv.Default), problem, valueEffect(key)),
+		Message: fmt.Sprintf("WARN: tenant=%s: %s %q is not a value %s reads (%s) — %s",
+			tenant, key, strings.TrimSpace(sv.Default), readerPhrase(valueReader(key)), problem, valueEffect(key)),
 	}
 }
 
@@ -327,10 +327,10 @@ func (f ValueFinding) notice() string {
 			f.Tenant, f.Key, scheduleFields(f.Value), f.Problem,
 			strings.TrimSpace(f.Value.Default), scheduleFields(f.Value), f.Key, scheduleHint(f.Key))
 	}
-	return fmt.Sprintf("NOTICE: tenant=%s: %s %q is not a value the exporter reads (%s) — %s. "+
+	return fmt.Sprintf("NOTICE: tenant=%s: %s %q is not a value %s reads (%s) — %s. "+
 		"It is already in the tenant file, so it does not block a write that leaves it as it is; "+
 		"fix it the next time %s is changed",
-		f.Tenant, f.Key, strings.TrimSpace(f.Value.Default), f.Problem, valueEffect(f.Key), f.Key)
+		f.Tenant, f.Key, strings.TrimSpace(f.Value.Default), readerPhrase(valueReader(f.Key)), f.Problem, valueEffect(f.Key), f.Key)
 }
 
 // Ratchet moves each value finding whose key prev had with a value the

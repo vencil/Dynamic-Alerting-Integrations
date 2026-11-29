@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 )
 
 // The value shapes a registry `value.shape` names.
@@ -23,6 +24,11 @@ const (
 // valueCheck is what a registry `value.check` name is bound to: the
 // exporter's own reading of the value, in the two forms the write gate needs.
 type valueCheck struct {
+	// reader is the registry reader (reserved_keys.json `readers`) whose
+	// reading this is (#4358): a value is judged in the layers that reader
+	// reads the key in, and a finding names it. Every key naming the check
+	// lists the reader in its `read_by` (TestValueChecks_BoundBothWays).
+	reader string
 	// problem judges a value of key k: "" when the exporter reads it,
 	// otherwise the reason it ignores it, in one tenant-free sentence built
 	// from constants only — never from the value (#3703: it is
@@ -54,7 +60,16 @@ type valueCheck struct {
 // TestValueChecks_BoundBothWays keeps it equal to the names the registry
 // uses, in both directions.
 var valueChecks = map[string]valueCheck{
+	// #4358: `_log_projection`, by the log projection generator's reading
+	// (LogProjectionOf).
+	"log_projection": {
+		reader:  readerLogProjection,
+		problem: func(_ string, sv ScheduledValue) string { return logProjectionProblem(sv) },
+		reading: func(_ string, sv ScheduledValue) any { return logProjectionReading(sv) },
+		effect:  "the tenant's logs are not projected while it is set",
+	},
 	"silent_mode": {
+		reader:  readerExporter,
 		problem: func(_ string, sv ScheduledValue) string { return silentModeProblem(sv) },
 		reading: func(_ string, sv ScheduledValue) any {
 			r := silentModeOf(sv)
@@ -65,6 +80,7 @@ var valueChecks = map[string]valueCheck{
 	// #3620: every `_state_<filter>` (prefixes._state_), by the one reading
 	// of such a value (stateValueOf).
 	"state_filter": {
+		reader:  readerExporter,
 		problem: stateFilterValueProblem,
 		reading: stateFilterValueReading,
 		effect:  "the state filter is not switched on while it is set",
@@ -73,6 +89,7 @@ var valueChecks = map[string]valueCheck{
 	// (decodeTenantMetadata); a field TenantMetadata does not know is a part
 	// the exporter ignores.
 	"metadata": {
+		reader:  readerExporter,
 		problem: metadataProblem,
 		reading: metadataReading,
 		effect:  "what the exporter cannot read of it is not served",
@@ -83,6 +100,7 @@ var valueChecks = map[string]valueCheck{
 	// #4097: `_expected_exporters`, by the one reading the collector serves
 	// tenant_expected_exporter from (expectedExportersOf).
 	"expected_exporters": {
+		reader:     readerExporter,
 		problem:    expectedExportersProblem,
 		reading:    expectedExportersReading,
 		effect:     "no exporter is expected (TenantExporterAbsent stays off for every kind) while it is set",
@@ -91,6 +109,7 @@ var valueChecks = map[string]valueCheck{
 	// #3591: `_severity_dedup`, by the resolver's own words
 	// (severityDedupModeOf).
 	"severity_dedup": {
+		reader:  readerExporter,
 		problem: func(_ string, sv ScheduledValue) string { return severityDedupProblem(sv) },
 		reading: func(_ string, sv ScheduledValue) any { return severityDedupReading(sv) },
 		effect:  "severity dedup stays on (the default) while it is set",
@@ -221,6 +240,27 @@ func readAlike(k string, a, b ScheduledValue) bool {
 func valueErrorInEveryLayer(k string, sv ScheduledValue) bool {
 	c, ok := reservedCheck(k)
 	return ok && c.everyLayer != nil && c.everyLayer(k, sv)
+}
+
+// The registry readers a value check belongs to.
+const (
+	readerExporter      = "exporter"
+	readerLogProjection = "log_projection"
+)
+
+// valueReader is the registry reader whose reading judges k's value (the
+// check's), "exporter" when k has no check.
+func valueReader(k string) string {
+	if c, ok := reservedCheck(k); ok && c.reader != "" {
+		return c.reader
+	}
+	return readerExporter
+}
+
+// readerPhrase names reader in a finding: "the exporter", "the log
+// projection" — the registry's own reader name, spelt out.
+func readerPhrase(reader string) string {
+	return "the " + strings.ReplaceAll(reader, "_", " ")
 }
 
 // valueEffect is what happens while the reader ignores a value of k ("" when
