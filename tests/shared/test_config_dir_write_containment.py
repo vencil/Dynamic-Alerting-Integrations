@@ -37,6 +37,7 @@ must-fire control says so; the rest are read-only tools.
 from __future__ import annotations
 
 import ast
+import json
 import os
 import shutil
 import subprocess
@@ -104,6 +105,11 @@ SHAPES: dict[str, list[list[str]]] = {
     "deprecate_rule.py": [["{metric}"], ["{metric}", "--execute"]],
     "offboard_tenant.py": [["{tenant}"], ["{tenant}", "--execute", "--skip-state-check"]],
     "diagnose.py": [["{tenant}"]],
+    # #4227: a dry run only — a real one starts kubectl against whatever
+    # cluster the environment names; step 3's write is the conf.d's own
+    # (tests/ops/test_cutover_tenant.py).
+    "cutover_tenant.py": [["--readiness-json", "{named}/ready.json", "--tenant", "{tenant}",
+                           "--dry-run"]],
     "policy_opa_bridge.py": [["--policy-path", "{named}/p.rego"]],
     "run_chaos_soak.py": [["--target-url", "http://127.0.0.1:9",
                            "--output-dir", "{named}/soak"]],
@@ -119,7 +125,8 @@ SHAPES: dict[str, list[list[str]]] = {
 # generate_alertmanager_routes — a required mode: rc 2 "no mode given"); their
 # measured shapes are all in SHAPES.
 NO_BARE_SHAPE = {"run_chaos_soak.py", "config_history.py", "deprecate_rule.py",
-                 "offboard_tenant.py", "diagnose.py", "generate_alertmanager_routes.py"}
+                 "offboard_tenant.py", "diagnose.py", "generate_alertmanager_routes.py",
+                 "cutover_tenant.py"}
 # Tools reading a required `--source-dir` beside their `--config-dir`. (#3572:
 # `migrate_to_operator`, the one such tool, reads no conf.d any more and left
 # the population with `operator_generate`.)
@@ -248,6 +255,11 @@ def test_a_tool_pointed_elsewhere_does_not_write_into_the_repo(
         "metadata:\n  name: probe\n  namespace: monitoring\n"
         f"spec:\n  tenants:\n    {subst['tenant']}-probe:\n"
         f"      {subst['metric']}: '1'\n", encoding="utf-8")
+    # cutover's readiness (#4227), of the fixture's tenant.
+    (named / "ready.json").write_text(json.dumps({
+        "ready": True, "timestamp": "2026-03-07T12:00:00Z", "tenant": subst["tenant"],
+        "round_count": 10, "stability_window": 5, "clean_rounds": 5, "last_round": {},
+        "recommendation": "Safe to cutover"}), encoding="utf-8")
     src = named / "src"
     src.mkdir()
     shutil.copy2(cr.CONFIGMAP_RULES.files_under(repo_copy)[0], src)

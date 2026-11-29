@@ -140,7 +140,7 @@ da-tools <command> --help
 | `diagnose` | Tenant 健康檢查（config + metric + alert 狀態） | `<tenant>` |
 | `batch-diagnose` | 批次租戶健康檢查（auto-discover + 並行診斷） | （自動探索） |
 | `baseline` | 觀測指標 + 推薦閾值 | `--tenant <name>` |
-| `validate` | Shadow Monitoring 雙軌比對（含 auto-convergence） | `--mapping <file>` 或 `--old <query> --new <query>` |
+| `validate` | Shadow Monitoring 比對 legacy 與 migrated 規則的告警集合（含 auto-convergence） | `--mapping <file>` |
 | `cutover` | Shadow Monitoring 一鍵切換 | `--tenant <name>` |
 | `blind-spot` | 掃描 cluster targets 與 tenant config 交叉比對盲區 | `--config-dir <dir>` |
 | `backtest` | PR threshold 變更歷史回測 | `--config-dir` + `--baseline` 或 `--tenant` + `--metric` + `--old-value`／`--new-value` |
@@ -473,91 +473,98 @@ da-tools baseline --tenant db-a --duration 1800 --interval 30 -o baseline_out
 
 #### validate
 
-Shadow Monitoring 驗證工具：比對新舊 Recording Rule 數值，偵測自動收斂。
+Shadow Monitoring 驗證工具：比對 legacy 規則與 migrated 規則（`migrate-rule` 原樣遷移、注入租戶的規則）各自響的告警集合，偵測收斂。
 
-**用途**：遷移階段持續監控新舊規則行為等價性；確認何時可安全切換。
+**用途**：影子期持續確認 migrated 規則的行為與 legacy 規則一致；判定何時可安全切換（`cutover` 讀它寫的 readiness）。
 
 **語法**
 
 ```bash
-da-tools validate [--mapping <file> | --old <query> --new <query>] [options]
+da-tools validate --mapping <file> [options]
 ```
 
 **必需參數**
 
-選擇一種模式：
+`--mapping <file>`：`migrate-rule` 寫的遷移對照 `.migration/mapping/<租戶>.yaml`。內容長這樣：
 
-1. **Mapping 模式**：`--mapping <file>`
-   讀舊版 `da-tools migrate` 在輸出目錄的 `.migration/` 下產生的 `prefix-mapping.yaml`（現在的 `migrate` 不再產生它，遷移對照改為 `.migration/mapping/<tenant>.yaml`，`validate` 讀新對照的支援在後續的 [#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)），不接受 CSV（餵 CSV、或內容不是合法 YAML、頂層不是 mapping 時，結束碼 2，stderr 一行點名 `--mapping` 與路徑，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)；先前是 traceback）。檔案長這樣（舊版 `migrate` 的輸出）：
-   ```yaml
-   custom_mysql_global_status_threads_connected:
-     original_metric: mysql_global_status_threads_connected
-     alert_name: MySQLTooManyConnections
-     golden_match: null
-     golden_rule: null
-     old_query: max by(tenant, da_cluster) (mysql_global_status_threads_connected)
-     new_query: tenant:custom_mysql_global_status_threads_connected:max
-   ```
-   每一項產生一組比對：新查詢 `new_query` 是 migrate 產生的 recording rule；舊查詢 `old_query` 是原規則的左半邊以同一種方式逐（租戶、叢集）聚合，rate 類規則保留 `rate()`（例如 `sum by(tenant, da_cluster) (rate(mysql_global_status_slow_queries[5m]))` 對 `tenant:custom_mysql_global_status_slow_queries:sum`）。兩邊量綱相同，recording rule 有載入並正常評估時數值會一致。兩邊以（租戶、`da_cluster`）配對：收了多個叢集資料的 Prometheus 對同一個租戶回好幾列，各叢集各比一次，報告的 `Tenant` 欄寫成 `<租戶> (da_cluster=<叢集>)`；只在一邊出現的叢集列為 `mismatch` 並點名叢集（叢集名裡的 `\`、`(`、`)` 與換行在該欄以 `\` 跳脫）（例如一邊還是舊版 migrate 產的 `by(tenant)` 規則）。序列沒有 `da_cluster` 時，比對與報告與先前相同。v2.9.0 映像的 migrate 產生 `by(tenant)`，validate 只以租戶配對（同一個租戶有兩列時後一列蓋掉前一列） <!-- image-caveat: v2.9.0 -->原始 series 沒有 `tenant` label 時，舊查詢會多出一個沒有租戶的組，報告裡列為新側缺值。字典判定改用黃金標準的項（有 `golden_rule`）migrate 不產出 recording rule，沒有這兩欄，validate 跳過並在 stderr 列出。
-   舊版 migrate 產的檔沒有 `old_query`／`new_query`，validate 會在 stderr 警告並退回「原始指標 對 `tenant:<key>:max`」：rate 類與 `:sum` 的組在這種檔上比不出來：手動補上這兩欄，或以產生它的那一版 migrate 重產（#4226 起的 migrate 不再產生這份檔，新的對照檔由 #4227 接上 validate）。⚠️ v2.9.0 映像的 migrate 與 validate 都還是舊行為。 <!-- image-caveat: v2.9.0 -->
-   不能用的項目會讓整次執行以結束碼 2 停下，stderr 一行點名每個項目的 key 與原因，不比對任何一組（[#4210](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4210)；先前是靜默略過，剩下的組照常比對）。不能用的形狀：值不是 mapping（例如留空成 null）、key 不是字串、`old_query`／`new_query` 有寫但不是非空字串、退回舊格式比對時 `original_metric` 不是非空字串、`old_query` 與 `new_query` 只寫了一個、兩者都沒有且也沒有 `original_metric` 或 `golden_rule`。migrate 正常產出的檔不會碰到；`original_metric` 只在退回舊格式比對時才檢查。
+```yaml
+tenant: tenant-x
+rules_file: .migration/migrated/tenant-x/rules.yml
+rules:
+- group: mysql
+  alert: MySQLTooManyConnections
+  selectors:
+  - legacy: mysql_global_status_threads_connected
+    pinned: mysql_global_status_threads_connected{tenant="tenant-x"}
+- group: migrated-expiry
+  alert: MigratedRulesExpiring
+  added: true
+  selectors: []
+```
 
-2. **Query 模式**：`--old <query> --new <query>`
-   直接指定兩組 PromQL
+⛔ 數值比對（`--old`／`--new`、`prefix-mapping.yaml`、`--tolerance`）已移除（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)）。給 prefix-mapping 時結束碼 `2`，stderr 一行說明要用新版 `migrate-rule` 重產對照。對照裡不是 `migrate-rule` 寫的形狀的地方（欄位型別、`tenant` 不是合法租戶 id、同一條 alert 既要比又標了 `added`、`added` 標在 `MigratedRulesExpiring` 以外的告警上；兩個 group 定義的同名告警只比一次）全部點名後結束碼 `2`，不比對任何一組；沒有任何有 legacy 對應的告警也是 `2`。
+
+**每一輪做什麼**
+
+1. **規則檢查**：legacy 端要載入不帶 `da_migrated` 的同名告警規則，migrated 端要載入該租戶的 migrated 規則（`/api/v1/rules`）。任一邊沒載入，或所在規則組的評估間隔大於 `--interval`（窗口裡可能沒有任何一次評估），結束碼 `2`；有載入但評估失敗（`lastError` 非空，不寫 ALERTS）→ 不可驗。
+2. **count 預檢**：對照裡每組 selector，`legacy` 在 legacy 端、`pinned` 在 migrated 端各數一次序列。legacy 有、pinned 是 0 → 注入後選不到資料（租戶歸屬的假設錯了，或 `job=`／`instance=` 與平台的抓取設定不一致），結束碼 `2` 並點名；兩邊都是 0 → 不可驗。
+3. **告警集合比對**：兩邊各查 `max_over_time(ALERTS{…}[<interval>])`，即這一輪窗口內響過的序列，firing 與 pending 分開比。比對鍵是（租戶, `da_cluster`, alertname, 狀態）加上序列其餘的 label，去掉 `tenant`、`da_migrated`、`alertstate`。租戶歸屬：migrated 側取規則寫的靜態 `tenant`；legacy 側取告警的 `tenant`，沒有就取 `namespace`，兩者都沒有 → 不可驗。legacy 側其他租戶的告警是注入本來就會收窄的部分，列為 `other_tenant`，不算 mismatch。`added: true` 的告警不比。
+
+不可驗一律不放行（結束碼 `1`，readiness 不 ready）；要切換只能用 `cutover --force`。用窗口而不是瞬時值，是因為兩台 Prometheus 的評估相位不同時瞬時值會誤報；代價是短於一輪的時差看不到。已知限制：legacy 端以 alertname 查，另一條同名但沒有遷移的 legacy 規則會一直是 mismatch。
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--mapping <FILE>` | Mapping 模式：`prefix-mapping.yaml` 路徑（見上方） | （無） |
-| `--old <QUERY>` | Query 模式：舊 Recording Rule 的 PromQL（搭配 `--new`） | （無） |
-| `--new <QUERY>` | Query 模式：新 Recording Rule 的 PromQL（搭配 `--old`） | （無） |
-| `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--mapping <FILE>` | 遷移對照（見上方） | （必需） |
+| `--prometheus <URL>` | migrated 規則所在的 Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
+| `--legacy-prometheus <URL>` | legacy 規則所在的 Prometheus（legacy 規則還在客戶原本的 Prometheus 上時） | 與 `--prometheus` 相同 |
 | `--watch` | 持續監控模式（每 N 秒比對一次） | false |
-| `--interval <SEC>` | 監控間隔（秒，≥ 0，可帶小數；`0` = 輪與輪之間不等待，由 `--rounds` 封頂；負數、`nan`、`inf` 回 `2`） | `60` |
-| `--rounds <N>` | 監控輪數。⚠️ `0` 不是無限，是**一輪都不跑**（`for i in range(rounds)`） | `10` |
-| `--tolerance <RATIO>` | 容許誤差**比值**（不是百分比）：`0.01` = 1%。必須是 ≥ 0 的有限數，`inf`、`nan`、負值回 2 | `0.001` |
-| `--auto-detect-convergence` | 自動偵測收斂並產出 readiness JSON | false |
+| `--interval <SEC>` | 每輪的間隔，也是告警取樣窗口（秒，> 0，可帶小數；`0`、負數、`nan`、`inf` 回 `2`） | `60` |
+| `--rounds <N>` | 監控輪數（≥ 1） | `10` |
+| `--auto-detect-convergence` | 連續 `--stability-window` 輪乾淨就寫 readiness JSON 並停止 | false |
 | `-o, --output-dir <DIR>` | 輸出目錄；`validation-report.csv`（與 watch 模式的 `cutover-readiness.json`）寫在這裡。`-` 不是目錄，會被拒絕（結束碼 `2`，[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | `validation_output` |
-| `--stability-window <N>` | `--auto-detect-convergence` 判定收斂所需的連續全部 match 輪數 | `5` |
+| `--stability-window <N>` | 判定收斂所需的連續乾淨輪數（≥ 1）：規則都已載入、預檢乾淨、沒有 mismatch、沒有不可驗、查詢都有回答 | `5` |
 | `--convergence-output <FILE>` | readiness JSON 的寫入路徑（`--watch --auto-detect-convergence`）。`-`、空值與本次 stdout 已在寫的檔（如 `/dev/stdout`）是結束碼 `2`（stdout 已印進度與摘要；要名為 `-` 的檔請給 `./-`）；權限 `0600`，只對自己擁有的一般檔設定（[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)） | `-o/--output-dir` 下的 `cutover-readiness.json` |
 
 **輸出**
 
-`<output-dir>/validation-report.csv`，每個 rule 對每個租戶一列，欄位固定為 `Label,Tenant,Old Query,New Query,Old Value,New Value,Delta,Status,Timestamp`（`Timestamp` 為 UTC；沒有任何比對結果時只寫表頭，這樣的檔 `shadow-verify --report-csv` 會拒收；`shadow-verify` 依同一份欄位定義讀，[#3662](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3662)）；摘要另印到 stdout。⚠️ 沒有「輸出到單一檔案」的旗標——`--output <FILE>` 會被 argparse 當成 `--output-dir` 的縮寫，於是產生一個叫 `<FILE>` 的**目錄**。
+`<output-dir>/validation-report.csv`，欄位固定為 `Kind,Rule,Tenant,State,Labels,Legacy,Migrated,Status,Timestamp`（`shadow-verify --report-csv` 依同一份欄位定義讀，[#3662](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3662)）。`Kind` 是 `rule`（規則檢查，只列有問題的）、`selector`（預檢，`Legacy`／`Migrated` 是兩邊的序列數）或 `alert`（一條告警序列，`Legacy`／`Migrated` 是 1／0）；`Status` 是 `match`、`mismatch`、`other_tenant`、`unverifiable`、`ok`、`pin_selects_nothing`、`rule_not_loaded`、`window_too_short` 之一。查詢沒得到回答的地方也留一列 `unverifiable`（`Labels` 以「查詢失敗」開頭），所以單讀這份報告也不會把缺了答案的一輪當成乾淨。帶 `da_cluster` 的列，`Tenant` 寫成 `<租戶> (da_cluster=<叢集>)`（叢集名裡的 `\`、`(`、`)` 與換行以 `\` 跳脫）。`Timestamp` 為 UTC；摘要另印到 stdout。⚠️ 沒有「輸出到單一檔案」的旗標——`--output <FILE>` 會被 argparse 當成 `--output-dir` 的縮寫，於是產生一個叫 `<FILE>` 的**目錄**。
 
-`--watch` 搭配 `--auto-detect-convergence` 時，額外在同一目錄寫入 `cutover-readiness.json` 供 `cutover` 命令使用（`--convergence-output <FILE>` 可改路徑）；單次模式（無 `--watch`）不會產出這個檔。
+`--watch` 搭配 `--auto-detect-convergence` 時，額外在同一目錄寫入 `cutover-readiness.json` 供 `cutover` 使用（`--convergence-output <FILE>` 可改路徑），欄位為 `ready`、`timestamp`、`tenant`、`round_count`、`stability_window`、`clean_rounds`、`last_round`、`recommendation`；`cutover` 只收這個租戶的 readiness。單次模式（無 `--watch`）不會產出這個檔。
 
 **範例**
 
 ```bash
-da-tools validate --mapping migration_output/.migration/prefix-mapping.yaml
-da-tools validate --mapping migration_output/.migration/prefix-mapping.yaml --watch --interval 60 --rounds 1440
-da-tools validate --mapping migration_output/.migration/prefix-mapping.yaml --watch --auto-detect-convergence -o ./validation_output
+da-tools validate --mapping migration_output/.migration/mapping/tenant-x.yaml
+da-tools validate --mapping migration_output/.migration/mapping/tenant-x.yaml --prometheus http://edge:9090 --legacy-prometheus http://legacy:9090
+da-tools validate --mapping migration_output/.migration/mapping/tenant-x.yaml --watch --interval 60 --rounds 1440 --auto-detect-convergence -o ./validation_output
 ```
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 全部比對組一致；`--watch --auto-detect-convergence` 時為已收斂 |
-| `1` | 有 mismatch 或單邊查不到值（`old_missing`／`new_missing`）；`--watch --auto-detect-convergence` 時為跑滿 `--rounds` 仍未收斂 |
-| `2` | 呼叫端錯誤：參數錯誤、mapping 裡沒有任何比對組、Prometheus 連線或查詢失敗、或回應格式不對（樣本值讀不懂先前被報成 `old_missing`／`new_missing`、結束碼 `1`，[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）（`--watch` 只看最後一輪；已收斂時不看），或 `-o/--output-dir`／`--convergence-output` 指到的輸出路徑寫不進去（#1641）。`--mapping` 不存在、不是一般檔、打不開，或內容讀不了（不是 UTF-8、不是合法 YAML、頂層不是 mapping，空檔亦同）時，stderr 一行點名旗標與路徑（例如 `ERROR: --mapping /x/m.yaml: 頂層不是映射（實為清單）`），不是 traceback（[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)；空檔先前以「No comparison pairs found」結束，同樣是 2） |
+| `0` | 這一輪乾淨（規則都已載入、預檢乾淨、告警集合一致）；`--watch --auto-detect-convergence` 時為已收斂 |
+| `1` | 有 mismatch 或不可驗；`--watch --auto-detect-convergence` 時為跑滿 `--rounds` 仍未收斂（即使最後一輪碰巧乾淨） |
+| `2` | 呼叫端錯誤：參數錯誤；`--mapping` 讀不了、是 prefix-mapping、或不是 `migrate-rule` 寫的形狀；Prometheus 連線或查詢失敗、回應格式不對；規則沒載入、評估間隔大於窗口、注入後選不到資料（等不掉的設定問題，`--watch` 也立刻停止）；或 `-o/--output-dir`／`--convergence-output` 寫不進去（#1641）。`--mapping` 不存在、不是一般檔、打不開，或內容不是 UTF-8、不是合法 YAML、頂層不是 mapping 時，stderr 一行點名旗標與路徑（[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)） |
 
-⚠️ v2.9.0 映像還沒有這套結束碼：除了參數錯誤回 `2`，其餘一律回 `0`，連不上 Prometheus 時也照樣印「🎉 可以安全切換」。用 v2.9.0 時不要拿結束碼當閘門，要讀摘要裡的 mismatch／missing 計數。 <!-- image-caveat: v2.9.0 -->
+⚠️ v2.9.0 映像還是數值比對的舊版 validate，沒有這套行為與結束碼。 <!-- image-caveat: v2.9.0 -->
 
 ---
 
 #### cutover
 
-Shadow Monitoring 一鍵切換（migrate／shadow 流程的最後一步）：依序停止 shadow monitor Job、刪除舊 Recording Rules、移除 shadow label 與 Alertmanager 攔截，最後確認租戶的閾值指標存在。
+Shadow Monitoring 一鍵切換（migrate／shadow 流程的最後一步）：依序停止 shadow monitor Job、刪除舊 Recording Rules、在 conf.d 的租戶檔寫入 `_routing_migrated: active`、印出重新產生路由的指令，最後確認租戶的閾值指標存在。
 
-**用途**：遷移最後一步，自動化完整切換流程。只適用 migrate／shadow 流程；它要刪、要改的物件（`shadow-monitor` Job、`prometheus-rules-old` ConfigMap、`migration_status` label）要由那條流程產生。
+**用途**：遷移最後一步，自動化完整切換流程。只適用 migrate／shadow 流程；它要刪的物件（`shadow-monitor` Job、`prometheus-rules-old` ConfigMap）要由那條流程產生。migrated 告警的切換是 conf.d 的 `_routing_migrated: active` 加上重新產生的路由（見 [generate-routes](#generate-routes)，[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)）：先前第 3、4 步移除 ConfigMap 上的 `migration_status` label，現在的 migrate 已不寫這個 label，那兩步什麼都沒切換。⚠️ v2.9.0 映像仍是舊行為：沒有 `--config-dir`，第 3、4 步是 `kubectl label … migration_status-` <!-- image-caveat: v2.9.0 -->
+
+conf.d 上有 da-guard 驗證會點名的路徑時，本工具在任何步驟之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)）。
 
 **語法**
 
 ```bash
-da-tools cutover --readiness-json <FILE> --tenant <name> [options]
+da-tools cutover --readiness-json <FILE> --tenant <name> --config-dir <DIR> [options]
 ```
 
 **必需參數**
@@ -565,35 +572,40 @@ da-tools cutover --readiness-json <FILE> --tenant <name> [options]
 | 參數 | 說明 |
 |------|------|
 | `--readiness-json <FILE>` | `validate_migration --auto-detect-convergence` 產出的 `cutover-readiness.json` |
-| `--tenant <NAME>` | Tenant ID（用於切換後的健康檢查） |
+| `--tenant <NAME>` | 要切換的 Tenant ID（寫 conf.d 與切換後的健康檢查） |
+| `--config-dir <DIR>` | conf.d 根目錄（經 da-guard 讀寫）：第 3 步把 `_routing_migrated: active` 寫進這個租戶自己的檔。要給 `generate-routes` 讀的那個根目錄，不是它底下的子目錄。不存在、不是目錄、da-guard 列不出、或裡面沒有任何設定檔時，任何步驟之前以結束碼 2 點名這個旗標 |
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--dry-run` | 印出會執行的 `kubectl` 命令，不做任何變更 | false |
+| `--dry-run` | 印出會執行的 `kubectl` 命令與第 3 步會寫的檔，不做任何變更、不寫檔 | false |
 | `--force` | readiness JSON 的 `ready` 為 false 也照樣切換；`--readiness-json` 仍然必填 | false |
-| `--namespace <NS>` | K8s namespace | `monitoring` |
+| `--namespace <NS>` | K8s namespace；第 4 步印出的 `generate-routes` 指令也帶這個值 | `monitoring` |
 | `--json-output` | 另在 stdout 印一份 JSON 報告 | false |
 | `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
 
 **自動化步驟**
 
-0. 讀 readiness JSON：缺欄位或讀不到即中止；`ready` 為 false 時中止（除非 `--force`）
+0. 讀 readiness JSON：缺欄位、租戶不是 `--tenant`、或讀不到即中止；`ready` 為 false 時中止（除非 `--force`）。接著找第 3 步要寫的檔，並以 `da-guard write --dry-run` 先判一次那筆寫入：找不到、不只一個、或被拒都在任何步驟之前以結束碼 2 中止（見下方）
 1. `kubectl delete job shadow-monitor`
 2. `kubectl delete configmap prometheus-rules-old`
-3. `kubectl label configmap prometheus-rules migration_status-`
-4. `kubectl label configmap alertmanager-config migration_status-`
+3. 在宣告該租戶的租戶檔寫入 `tenants.<tenant>._routing_migrated: active`（經 `da-guard write`，[ADR-036](adr/036-single-parser-effective-config.md) §2：只有 Go 寫 conf.d；檔裡其他內容與註解不動）。已經是 `active` 時不寫，照樣成功——但先確認樹還是判定時那一棵（第 1、2 步跑的期間檔可能被改）。樹在判定之後被改了：什麼都不寫，本步以結束碼 2 失敗，已跑完的步驟照樣列在報告（`--json-output` 的 `steps_completed`）
+4. 不碰叢集：在 stderr 印出要重跑的 `da-tools generate-routes --config-dir <DIR> --apply --namespace <NS>`（GitOps 改用 `--output-configmap … -o <file>` 再提交）。重新產生路由之前，該租戶的 migrated 告警仍送往 `migrated-alerts-shadow`；這一步永遠成功。指令裡的路徑與 namespace 經 shell 引號處理，可直接貼上。全部成功時結尾仍提醒路由還沒切換
 5. 查詢 `count(user_threshold{tenant="<tenant>"})`，確認租戶的閾值指標存在
+
+**寫哪個檔**：產生器先合併根目錄平台檔（`_` 開頭）的 `tenants:`、再以租戶自己的檔逐鍵覆蓋，所以寫租戶自己的檔一定生效；平台檔不被修改。下列情況是結束碼 2、點名原因、什麼都不寫也不跑任何 `kubectl`：沒有任何租戶檔宣告這個租戶（只在平台檔的 `tenants:` 出現也算——平台檔不能宣告租戶）；兩個以上的檔宣告它（exporter 拒收這種樹）；有 parse-tree 讀不了、可能宣告它的路徑；`da-guard write` 拒絕這筆寫入（例如 `tenants.<tenant>` 不是 mapping）。前三種的失敗步驟是 `locate_tenant_file`，最後一種是 `judge_confd_write`，訊息以 `--config-dir <DIR>: <檔>` 起頭。
 
 工具沒有回退選項；任一步失敗時會指向 `shadow-monitoring-sop.md` §7.2 的手動回退步驟。
 
 **範例**
 
 ```bash
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --dry-run
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a
-da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --force
+da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d --dry-run
+da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d
+da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d --force
+# 第 4 步印出的指令：重新產生路由，db-a 的 migrated 告警才離開 migrated-alerts-shadow
+da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
 ```
 
 **結束碼**
@@ -602,7 +614,7 @@ da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --force
 |------|------|
 | `0` | 切換成功 |
 | `1` | readiness 顯示未就緒（沒帶 `--force`），或某個切換步驟失敗 |
-| `2` | 呼叫端錯誤：缺必填參數、readiness JSON 不存在、讀不了（不是 UTF-8、不是合法 JSON、頂層不是物件——任何步驟執行之前就以一行點名 `--readiness-json` 與路徑，`--json-output` 時 stdout 為空，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）或缺欄位、Prometheus 連不到或回應格式不對、`kubectl` 不在 PATH、在 PATH 上但起不來（沒有執行權限、`Exec format error`、`#!` 直譯器不存在；先前是 traceback）或 30 秒內沒結束——失敗訊息點名是哪個 `kubectl` 指令，已完成的步驟照列（`steps_completed`），逾時或被 signal 中止的那一步可能已送達叢集（`kubectl` 被 signal 中止先前是結束碼 `1`，現在是 `2`）（[#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)）。回應格式不對先前依形狀而異：`status` 不是 `success` 被當成「沒有閾值指標」、rc 1；計數是 `NaN` 或缺 `resultType` 被當成通過、rc 0；`data: null` crash（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)） |
+| `2` | 呼叫端錯誤：缺必填參數、readiness JSON 不存在、讀不了（不是 UTF-8、不是合法 JSON、頂層不是物件——任何步驟執行之前就以一行點名 `--readiness-json` 與路徑，`--json-output` 時 stdout 為空，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）或缺欄位；`--config-dir` 不能用，或第 3 步要寫的檔選不出、寫入被拒（見上方「寫哪個檔」，任何步驟之前；第 3 步真正寫入時才被拒也是 2，已完成的步驟照列）；沒有可用的 da-guard；Prometheus 連不到或回應格式不對、`kubectl` 不在 PATH、在 PATH 上但起不來（沒有執行權限、`Exec format error`、`#!` 直譯器不存在；先前是 traceback）或 30 秒內沒結束——失敗訊息點名是哪個 `kubectl` 指令，已完成的步驟照列（`steps_completed`），逾時或被 signal 中止的那一步可能已送達叢集（`kubectl` 被 signal 中止先前是結束碼 `1`，現在是 `2`）（[#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)）。回應格式不對先前依形狀而異：`status` 不是 `success` 被當成「沒有閾值指標」、rc 1；計數是 `NaN` 或缺 `resultType` 被當成通過、rc 0；`data: null` crash（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)） |
 
 ---
 
@@ -827,25 +839,25 @@ da-tools shadow-verify <phase> [options]
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--mapping <FILE>` | prefix-mapping.yaml 路徑（preflight 用） | （無） |
-| `--report-csv <FILE>` | `validate` 產出的 validation-report.csv 路徑（runtime/convergence 用）。表頭必須正好是 `validate` 寫出的那 9 欄（`Label,Tenant,Old Query,New Query,Old Value,New Value,Delta,Status,Timestamp`，同一份定義），至少一筆資料列，每列欄數相同、`Timestamp` 為 `YYYY-MM-DD HH:MM:SS`（UTC）；否則結束碼 2、點名旗標與路徑。⚠️ 先前空檔、只有表頭、別的工具的 CSV、欄位過多的列、時間格式錯都讀成「沒有 mismatch」，`runtime` 判 PASS、`convergence` 的 7 天檢查只給 warn，結束碼 0；欄位過少的列是 traceback（結束碼 2）（[#3662](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3662)） | （無） |
+| `--mapping <FILE>` | `migrate-rule` 寫的遷移對照 `.migration/mapping/<租戶>.yaml`（preflight 用）。prefix-mapping、不是 `migrate-rule` 寫的形狀、沒有任何可比的告警時，該項 FAIL、結束碼 2（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)；零比對組先前判 pass） | （無） |
+| `--report-csv <FILE>` | `validate` 產出的 validation-report.csv 路徑（runtime/convergence 用）。表頭必須正好是 `validate` 寫出的那 9 欄（`Kind,Rule,Tenant,State,Labels,Legacy,Migrated,Status,Timestamp`，同一份定義；數值比對時代的舊表頭同樣拒收，#4227），至少一筆資料列，每列欄數相同、`Timestamp` 為 `YYYY-MM-DD HH:MM:SS`（UTC）；否則結束碼 2、點名旗標與路徑。⚠️ 先前空檔、只有表頭、別的工具的 CSV、欄位過多的列、時間格式錯都讀成「沒有 mismatch」，`runtime` 判 PASS、`convergence` 的 7 天檢查只給 warn，結束碼 0；欄位過少的列是 traceback（結束碼 2）（[#3662](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3662)） | （無） |
 | `--readiness-json <FILE>` | cutover-readiness.json 路徑（convergence 用） | （無） |
 | `--prometheus <URL>` | Prometheus Query API URL | `http://localhost:9090` |
-| `--alertmanager <URL>` | Alertmanager API URL。明確給了卻讀不到（連不上、回錯或回應格式不對）時 shadow 路由那一項 FAIL、結束碼 2；不給時讀預設值，讀不到照舊 skip（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）。回應格式不對包含缺 `config` 或 `config.original`（AM v2 API 必填）：這種回答先前被當成空設定、報 warn「No migration_status matcher found」、結束碼 0 | `http://localhost:9093` |
+| `--alertmanager <URL>` | Alertmanager API URL。明確給了卻讀不到（連不上、回錯或回應格式不對）時 shadow 路由那一項 FAIL、結束碼 2；不給時讀預設值，讀不到照舊 skip（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）。回應格式不對包含缺 `config` 或 `config.original`（AM v2 API 必填）：這種回答先前被當成空設定、報 warn、結束碼 0。讀到的設定裡沒有 receiver `migrated-alerts-shadow`（`generate-routes` 產生的影子路由，#4277）時那一項是 warn | `http://localhost:9093` |
 | `--json` | JSON 結構化輸出（CI 用） | false |
 
 **三階段檢查內容**
 
 | 階段 | 檢查項目 |
 |------|----------|
-| `preflight` | Mapping 檔案存在、Recording rules loaded、AM interception route |
-| `runtime` | Mismatch 計數、tenant 覆蓋率、三態模式一致性 |
-| `convergence` | cutover-readiness 評估、7 天 zero-mismatch 檢查 |
+| `preflight` | 遷移對照可讀且有可比的告警、對照裡的告警已以該租戶的 migrated 規則載入、AM 設定裡有影子 receiver |
+| `runtime` | Mismatch 計數（含注入選不到資料、規則沒載入）、不可驗列（FAIL）、tenant 覆蓋率、三態模式一致性 |
+| `convergence` | cutover-readiness 評估（欄位不齊即結束碼 2）、7 天內沒有 mismatch 或不可驗列 |
 
 **範例**
 
 ```bash
-da-tools shadow-verify preflight --mapping migration_output/.migration/prefix-mapping.yaml
+da-tools shadow-verify preflight --mapping migration_output/.migration/mapping/tenant-x.yaml
 da-tools shadow-verify runtime --report-csv validation_output/validation-report.csv
 da-tools shadow-verify convergence --report-csv validation_output/validation-report.csv --readiness-json validation_output/cutover-readiness.json
 da-tools shadow-verify all --mapping mapping.yaml --report-csv report.csv --json
@@ -1960,7 +1972,7 @@ da-tools rule-pack-split --rule-packs-dir rule-packs/ --output-dir federation-sp
 
 **用途**：GitOps 配置管理；自動產生告警路由與通知接收器。
 
-**migrated 告警的影子與切換（`_routing_migrated`，[#4277](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4277)）**：migrate-rule 寫回的 legacy 告警帶 `da_migrated="true"`（⚠️ Breaking：以前是 `component="migrated"`，[#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)）。其他每條平台路由（Watchdog、custom 隔離、synthetic probe、sentinel sink）都帶 `da_migrated=""`，所以名叫 `Watchdog`、或序列自帶 `component=custom`／`sentinel`／`synthetic-probe` 的 migrated 告警不會被它們攔走；產生器寫的 inhibit rule 與 repo 自帶 base 的規則，source 也都帶 `da_migrated=""`，migrated 告警不經它們靜音別的告警；你自己寫在 base 的 inhibit rule 若 source 沒排除，`--strict` 下拒絕、結束碼 1，不帶 `--strict` 時只 WARN、規則照留，仍可能被 migrated 告警觸發。產生器在平台路由的第 5 條（sentinel sink 之後、enforced NOC 路由之前）放一條路由，把它們送到只有名字、不通知任何人的 `migrated-alerts-shadow`：影子期新舊規則並存，同一件事不能 page 兩次；告警仍看得到（Alertmanager UI、ALERTS series），供影子比對。租戶設定 `_routing_migrated: active`（租戶檔或根目錄平台檔的 `tenants:`）時，這條路由以 `tenant!~` 排除該租戶，它的 migrated 告警就與它的其他告警走同一條路（自己的路由、enforced NOC、root）。不寫或 null 是 `shadow`；`shadow`、`active` 以外的值（`yes`、`Active`、布林、mapping）整棵樹拒收，結束碼 1，finding kind `routing_migrated_invalid`。切換只改 conf.d 再重新產生，規則不動，所以告警的 label set 前後相同。
+**migrated 告警的影子與切換（`_routing_migrated`，[#4277](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4277)）**：migrate-rule 寫回的 legacy 告警帶 `da_migrated="true"`（⚠️ Breaking：以前是 `component="migrated"`，[#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)）。其他每條平台路由（Watchdog、custom 隔離、synthetic probe、sentinel sink）都帶 `da_migrated=""`，所以名叫 `Watchdog`、或序列自帶 `component=custom`／`sentinel`／`synthetic-probe` 的 migrated 告警不會被它們攔走；產生器寫的 inhibit rule 與 repo 自帶 base 的規則，source 也都帶 `da_migrated=""`，migrated 告警不經它們靜音別的告警；你自己寫在 base 的 inhibit rule 若 source 沒排除，`--strict` 下拒絕、結束碼 1，不帶 `--strict` 時只 WARN、規則照留，仍可能被 migrated 告警觸發。產生器在平台路由的第 5 條（sentinel sink 之後、enforced NOC 路由之前）放一條路由，把它們送到只有名字、不通知任何人的 `migrated-alerts-shadow`：影子期新舊規則並存，同一件事不能 page 兩次；告警仍看得到（Alertmanager UI、ALERTS series），供影子比對。租戶設定 `_routing_migrated: active`（租戶檔或根目錄平台檔的 `tenants:`）時，這條路由以 `tenant!~` 排除該租戶，它的 migrated 告警就與它的其他告警走同一條路（自己的路由、enforced NOC、root）。不寫或 null 是 `shadow`；`shadow`、`active` 以外的值（`yes`、`Active`、布林、mapping）整棵樹拒收，結束碼 1，finding kind `routing_migrated_invalid`。切換只改 conf.d 再重新產生，規則不動，所以告警的 label set 前後相同。`_routing_enforced.match` 不要寫 `da_migrated`：寫了路由照產出，但印 WARN（`routing_enforced_match_migrated`，不擋，[#4368](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4368)）。
 
 **模式（恰好一個，[#1211](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1211)）**
 
@@ -3173,6 +3185,7 @@ routing 檢查的對象是租戶**解析後**的 routing，與 route generator�
 | `invalid_tenant_id` | error | 宣告的租戶 id 不是 DNS-1123 label（1–63 個小寫英數與 `-`，首尾為英數；[ADR-035](adr/035-tenant-id-single-source.md)）：空字串、含大寫、`_`、`.`、空白，或超過 63 字元；generator 在所有模式拒收整棵樹（回 1，#2341、ADR-035）。訊息引用 schema 的規則說明。空 id 先前會產生 `tenant=""` 的 matcher，把沒有 tenant label 的平台告警導走。tenant 欄為該 id（空 id 時空白），Field 為 `<租戶檔>:tenants.<id>` |
 | `routing_defaults_not_mapping` | error | `_routing_defaults`（根目錄 `_` 檔，或子目錄的 defaults 載體）既不是 mapping 也不是 null；這一層不貢獻任何值，generator 的 `--validate` 與 `--strict` 都擋（#2341）。tenant 欄空白，Field 為 `<檔案>:_routing_defaults` |
 | `routing_enforced_match_invalid` | error | 根目錄已啟用的 `_routing_enforced` 的 `match` 不是非空字串組成的 list（例如 `routes[i].match` 的 mapping 寫法 `{severity: critical}`、單一字串、`[1]`、`[~]`）；generator 不從這個區塊產出 enforced route，`--validate` 擋（#2989）。先前 generator 靜默丟掉這種 `match`，NOC route 收全部告警。tenant 欄空白，Field 為 `<檔案>:_routing_enforced.match` |
+| `routing_enforced_match_migrated` | warn | 生效中的 `_routing_enforced` 的 `match` 有 matcher 寫在 `da_migrated` 上（任何運算子與值，一個元素寫多個 matcher 也算；名字只出現在值裡，例如 `alertname="da_migrated"`，不算）；這個 label 只有 migrate-rule 的告警帶，影子期的 migrated 告警在 enforced 路由之前就被影子路由收走，所以這種 matcher 讓 NOC 路由只收、或完全不收已切換租戶的 migrated 告警。路由照寫的產出，任何模式都不擋，`--strict` 也是（[#4368](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4368)）。tenant 欄空白，Field 為 `<檔案>:_routing_enforced.match[i]` |
 | `routing_in_unread_location` | error | `_routing` 或 `_routing_*` 寫在 generator 不讀的位置：任一層 `_defaults.yaml` 的 `defaults:` 區塊內、根目錄平台檔 `profiles:` 的某個閾值 profile 內（`_` 檔頂層讀不到的 `_routing*` 鍵自 #2983 起報 `routing_key_ignored`，不報本 finding）。defaults 區塊裡的會被 exporter 併進有效設定，但不會產生任何 route。**閾值 profile**（[#2914](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2914)）：報的是所有路由層的鍵——`_severity_dedup` 與任何以 `_routing` 開頭的鍵，與 exporter 不補入租戶的鍵同一個判定——不論有沒有租戶綁定該 profile、不論 `--scope`。generator 只從租戶自己的條目（租戶檔，或根目錄平台檔 `tenants:` 裡該租戶的條目）讀這些鍵，exporter 也不把 profile 裡的補入租戶（每次 load 印一行 ERROR，計入 `da_config_profile_routing_keys`），所以它們對任何租戶都沒有作用，實際送出的 route 與 inhibit rule 不受影響。遷移：`_routing` 改寫成 `_routing_profiles.yaml` 的 routing profile，再於租戶條目設 `_routing_profile`（或寫進租戶自己的 `_routing`）；`_severity_dedup`、`_routing_profile` 寫進租戶自己的條目；最後從 profile 刪掉。tenant 欄空白，Field 為 `<檔案>:<鍵路徑>`（例如 `_profiles.yaml:profiles.p1._routing`）；訊息指引改寫到根目錄的 `_routing_defaults`、`_routing_profiles.yaml` 或租戶自己的檔。⚠️ **根目錄** `_defaults.yaml` 的 `defaults:` 區塊帶 `_routing*` 時 exporter 會 decode 失敗、整份丟掉，這種寫法以 exit 3（`parse_failed`）呈現，不出本 finding；子目錄的 `defaults:` 區塊才會出本 finding。子目錄 `_defaults.yaml` 頂層的 `_routing_defaults` 自 #2326 起會被讀、不報；但寫在子目錄**其他** `_` 檔（例如 `team/_routing.yaml`）頂層的 `_routing_defaults` 不會被讀（同一個檔放在根目錄會被讀），報本 finding，generator 的 `--validate` 同樣擋。自 #2904 起上述每一處 generator 都報同名 finding、`--validate` 同樣擋（根目錄 `defaults:` 那一種 da-guard 以 exit 3 呈現，generator 照報）。`profiles:` 或 profile 裡有非字串鍵時，旁邊的 `_routing` 照報（#2904）。另外，`_routing: disable` 的租戶遇到 `--required-fields _routing*` 仍報 `missing_required`，訊息會註明是明示停用 |
 | `routing_enforced_below_root` | error | 子目錄的檔有 `_routing_enforced`（只在根目錄讀；#2326）。generator 拒收整棵樹（結束碼 2） |
 | `routing_defaults_null_below_root` | error | 子目錄層 `_routing_defaults` 的 `receiver` 或 `overrides` 寫成 null；generator 拒收（結束碼 2） |
@@ -3229,7 +3242,7 @@ routing 檢查的對象是租戶**解析後**的 routing，與 route generator�
 | `--disable-effects` | 關 | 另外為 `keys` 裡一天中任何時段讀到 `disable` 的 key 輸出 `disable`（`noop`／`effective`，見下），並為被某個 base 的 `disable` 在某個時段連帶關掉的同族鍵輸出 `switched_off_with`（那個 base，[#3046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3046)）；重算的輪數是單一租戶最多幾個 `disable`，沒給時不計算 |
 | `--tenant <id>` | （全部租戶） | 只算這個租戶，可重複；整棵樹照常讀，平台檔、`parse_failed`／`unreadable`／`skipped`、同一租戶重複宣告的拒收都與全樹相同。每個要求的租戶，其條目與全樹輸出中的那一條相同；文件另帶 `tenants_requested`（排序、去重）與 `tenants_absent`（樹裡沒有的，例如被刪、寫在 exporter 不讀的位置；沒有時為 `[]`），不因此回 2。`/metrics` 能不能 `Gather` 只就要求的租戶判：每條 series 都帶 tenant label，其他租戶造成的整份 500 與它在 `--schedules` 的錯誤時段在這裡看不到——判一筆寫入時，要列出被寫的檔在寫入前後宣告的每個租戶（[ADR-038](adr/038-unread-keys-judged-by-readers.md) §5） |
 
-值由 exporter 自己的載入與解析算出，這個子命令不另做判斷。輸出 JSON：`schema`（目前為 `da-guard.served-values/v6`；Python 讀取端遇到其他值即拒收：較舊的版本與沒有這個欄位都當成比工具舊的 da-guard、要求升級，認不得的值（可能比工具新）只說 schema 不合、不說較舊，結束碼都是 2，[ADR-037](adr/037-config-diff-compares-rendered-output.md)）、`parse_failed`（exporter 載入時整份跳過的檔，沒有時為 `[]`）、`skipped`（exporter 讀了但不當租戶的檔：檔名不以 `_` 開頭、沒有 `tenants:` 或其為空；每筆是 `file` 與 `reason`，沒有時為 `[]`）、`unreadable`（exporter 載入時 stat 或讀取失敗而跳過的檔，例如權限不足、懸空 symlink，以及無法列出內容的子目錄（其下全部略過）；每筆是 `file` 與 `reason`，`reason` 只會是 `stat_error`、`read_error`、`walk_error`（此時 `file` 是該目錄）或 `special_file`（不是一般檔：FIFO、socket、裝置檔，或指向它們的 symlink；不開不讀，#2939）；指向目錄的 symlink 不列入；沒有時為 `[]`）與 `tenants`；每個租戶有 `values`（`/metrics` 會發列的閾值 key 取 canonical 名與值，加上 reserved key 在 `--at` 當下由 exporter resolver 讀出的值）、`severities`（每個閾值 key 的 severity label）、`unserved`（租戶合併後設定中沒出現在 `values` 的 key，含被停用者；另含根目錄 `defaults:` 裡租戶自己沒寫、卻不給它任何列的 key——維度 key 與登錄表沒有的 `_` key（[#3045](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3045)），值為根目錄的值；另含租戶從子目錄 `_defaults.yaml` 繼承、exporter 送不出去的閾值 key（根目錄 `_defaults.yaml` 與 `optional_overrides:` 都沒宣告它；不含保留鍵、exporter 本來就不產生閾值列的鍵與被關掉的 key），與 da-guard 的 `subtree_default_undeliverable` 同一份——這類 key 的值是最深一層「寫成閾值形狀」的那個值（更深一層若寫成非閾值形狀，例如 YAML 布林，就略過它），且為 exporter 解析後的正規化寫法（例如 `1e6` 變成 `"1e+06"`），[#1976](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1976)）、`dropped`（exporter 建不出 series、`/metrics` 丟掉該列的 key，值為每個被丟列的原因）與 `state_filters`（`--at` 當下對這個租戶開啟的每個 state filter → `{"severity": …}`，即 `/metrics` 上 `user_state_filter` 那一列的 severity label；關掉的 filter 沒有條目，沒有時為 `{}`。`values` 裡的 `_state_<filter>` 仍是 true／false，[ADR-037](adr/037-config-diff-compares-rendered-output.md)）與 `time_boxes`（exporter 會套用的運作模式時效：`_silent_mode` 每個被靜默的 severity 一筆、結構化的 `_state_maintenance` 一筆（maintenance filter 有宣告時；沒宣告時維護本身不生效），各為 `{"target"（只有 `_silent_mode` 有）, "expires", "expired"}`，`expires` 為 exporter 解析後的 RFC3339（保留秒以下），`expired` 為它在 `--at` 的判定；沒有時效或 exporter 不套用的為無條目，沒有時為 `{}`。`values` 只說模式在 `--at` 是否生效，延長或改成無期限只會反映在這裡）、`custom_alert_rows`（租戶的 `_custom_alerts` 要 `/metrics` 送出的列數，在每租戶指標上限 `max_metrics_per_tenant` 截斷之前數：停用的不計、`slo_burn_rate` 計 2、被當成重複丟掉的不計；`values` 裡的 `_custom_alerts` 是截斷後留下的。每租戶自訂告警上限判的就是它，[#3042](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3042)；沒有時為 `0`），`custom_alerts`（租戶 `_custom_alerts` 的每一條，依宣告順序，為 exporter resolver 的判定：`index`、`spec`（解碼後的那一條）、`status`（`served` 送出；`disabled` 關掉、給了值就會送出，否則為 `rejected`；`rejected` 拒收；`duplicate` 前面某條已送出同形狀同 severity 的列而丟掉）、`reason`（`rejected` 與 `duplicate` 的原因）、`recipe_id` 與 `severities`（`served` 與 `disabled` 才有：送出、或重新打開後會送出的列）。不受每租戶指標上限截斷。自訂告警編譯器就照它編譯，[#3042](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3042)；沒有時、以及清單解碼失敗時為 `[]`；`rejected` 的條目若是因 `threshold:` 被拒收——讀不懂或不是有限數，與閾值列同一個判定——另帶 `refused`（`non_finite`／`unparsed`，[#3209](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3209)）；`finding`：da-guard 對這一筆報的 finding kind——`value_not_served`、`custom_alert_duplicate_series` 或 `custom_alert_rejected`，送出、停用、關掉的為 `null`，欄位一定在（Go 的 `guard.CustomAlertFindingKind`，[#3234](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3234)、[#3235](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3235)））、`custom_alerts_error`（`_custom_alerts` 解碼失敗的原因，exporter 整份不送；解碼成功時沒有這個欄位）、`custom_alerts_finding`（解碼失敗時 da-guard 報的 finding kind，`custom_alert_rejected`；解碼成功時為 `null`，欄位一定在；[#3235](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3235)），以及 `routing`、`keys` 與 `key_checks`。`key_checks`（[ADR-038](adr/038-unread-keys-judged-by-readers.md) 決定 11）是 exporter 對這個租戶 key 的兩項檢查，每項一筆記錄 `{kind, key, head, replacement_head, reason}`，依 key、kind 排序，沒有時為 `[]`，欄位一定在（[#3703](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3703)）：`kind` 是封閉集合——`version_label_regex`／`version_label_empty`／`version_label_default`／`version_label_charset`（維度 key 的 `version` label 不合 exporter 的檢查）與 `renamed`／`renamed_shadowed`／`renamed_critical_dimensional`（用了舊拼法的 key，#1231）；`key` 是設定裡寫的整個 key、`head` 是它的指標名（`{` 之前），只有這兩欄帶作者寫的字；`replacement_head` 是改名類的新指標名（其餘為 `null`）；`reason` 是該 kind 的固定說明句。`generate-routes --validate`（即 validate-config 的 `routes` 列）由這些欄位組句印出，不自己判。舊版 da-guard 把它寫成 `{version_labels, renames}` 句子，那是 `v1` 文件，由 `schema` 判定為比工具舊、要求升級；之後版本的文件裡出現這個形狀是壞掉的輸出。`routing` 是 exporter 模組的路由 resolver 讀到的 `_routing`（`receiver_type`、`receiver`、`group_by`、`group_wait`、`group_interval`、`repeat_interval`）；collector 不讀 `_routing`（讀它的是路由產生器），所以它不在 `values` 裡；resolver 不收的 `_routing` 以原文留在 `unserved`，此時沒有 `routing`。`keys`（[ADR-038](adr/038-unread-keys-judged-by-readers.md) 決定 5）列出租戶合併後設定與 `unserved` 裡的每個 key（拼法同該處），另加租戶沒寫、exporter 拒收根 `defaults:` 值的閾值 key（canonical 拼法，`reason` 為下方的 `root_default_refused`）：`exporter`（exporter 是否讀它：閾值 key 與 `_custom_alerts` 看有沒有 `/metrics` 列——收下或被丟掉都算；登錄表沒有的 `_` key 一律為 false，exporter 在任何一層都不讀它（[#3045](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3045)）；其他登錄表有的 `_` key 依登錄表的宣告，值 resolver 收不收都算讀了，但 root 沒宣告該 filter 的 `_state_<filter>` 為 false）、`reason`（exporter 不讀時的原因，只會是 `disabled`（`--at` 當下的值關掉了它；有沒有因此少送什麼，要加 `--disable-effects` 才判）、`no_row`（resolver 沒為這個閾值 key 或 `_custom_alerts` 產生任何列：拼錯與平台沒宣告的 key 同一個原因）、`value_non_finite`／`value_unparsed`（resolver 讀到這個 key 在 `--at` 的值但拒收——NaN、±Inf，或讀不懂的值——所以不送列；這不是停用，為它寫的告警永遠不會響；[#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)）、`root_default_refused`（租戶沒寫這個 key，而 exporter 拒收根 `_defaults.yaml` 的 `defaults:` 給它的值，所以沒有預設列；`refused` 說為什麼，與租戶值同一份詞彙：`non_finite` 或 `unparsed`，[#3250](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3250)）、`undeliverable`（同上方子目錄送不出去的 key）、`shadowed`（同一租戶也寫了 canonical 拼法的退役拼法）、`not_exporter_key`（登錄表有、但 exporter 不讀的 `_` key）、`state_filter_undeclared`、`unregistered`（登錄表沒有的 `_` key：exporter 在任何一層都不讀，根目錄 `defaults:` 宣告了也一樣；寫成 `disable` 也不關掉任何東西）、`retired`（已退役的 key，`hint` 寫明改用什麼）、`base_disabled`（`<key>_critical` 或維度鍵 `<key>{…}`，含根目錄 `defaults:` 給的維度預設值：租戶在 `--at` 那一刻把 base `<key>` 停用，它跟著不送，[#3046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3046)））、`registered`（只有 `_` 開頭的 key 有：登錄表是否列出它或它的前綴）與 `declared`（登錄表宣告的其他讀取端 → 在哪些層讀；要配合 `da-guard effective` 的 `key_sources` 判斷實際那一層）。這只是事實，不是判決：產生器負責的 key 由產生器自己判。沒有時為 `{}`。加 `--disable-effects` 時，一天中任何時段讀到 `disable` 的 key（登錄表有的 `_` key 除外，它們由各自的讀取端判）另有 `disable`：把該 `disable` 拿掉（只在它讀到 `disable` 的時段）、經同一組 collector 在租戶自己的每個排程切點重算一次，`user_threshold` 列完全不變為 `noop`，有變為 `effective`。base 的 `disable` 連帶關掉同一族（`<key>_critical`、`<key>{…}`），所以它關掉的時段裡同族不會有列；萬一有，da-guard 以內部錯誤結束（結束碼 2），不當成判定（[#3046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3046)）；某個時段兩邊都整份 Gather 失敗（`/metrics` 回 500）時，該時段不算證據，由其他時段決定。重算的輪數是「單一租戶最多幾個 `disable`」，與租戶數無關（每輪只建入該輪的租戶）；`disable` 從合併後設定拿掉，所以下層也寫了 `disable` 時，比較的是平台預設值。哪些列會被收下，是把 exporter `/metrics` 的同一組 collector 放進私有 registry 跑一次 `Gather` 決定的。閾值 key 寫成排程時另有 `dead_entries`（[#3502](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3502)）：排程裡一天中沒有任何一分鐘會送出的條目，格式同 `da-guard effective` 的 `dead_entries`；沒有時不帶這欄。閾值 key 另有 `refused`（[#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)）：resolver 拒收它在 `--at` 的值時寫 `non_finite`（NaN、±Inf）或 `unparsed`（其他讀不懂的值），不論接著送的是平台預設值（base key，`exporter` 為 true）還是不送（`reason` 為 `value_non_finite`／`value_unparsed`）；只在 resolver 自己記下拒收時才寫，所以平台沒宣告的 key 寫什麼都還是 `no_row`。加 `--schedules` 時，值為 null 的時段另帶 `reason`：`disabled`（那段時間寫了 `disable`）、`value_non_finite` 或 `value_unparsed`（那段時間的值被拒收）、`base_disabled`（那段時間 base 被停用，同族跟著不送，[#3046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3046)），沒有東西可送時不帶。讀取端據此分辨「使用者停用」與「值被拒、告警消失」，不必自己重讀值。Exit code：0 成功；2 caller error、exporter 拒收整棵樹（例如同一租戶跨檔重複宣告、樹中根本沒有任何設定檔、`--config-dir` 不存在），或 `Gather` 失敗（例如兩個 key 產生同一條 series；exporter 的 `/metrics` 此時整份回 500），stderr 帶出原因並盡量點名 key；3 有檔被整份跳過或讀不到，JSON 照樣輸出並在 `parse_failed`／`unreadable` 點名——所有設定檔都讀不到（含 `_defaults.yaml`，若存在）、或 `--config-dir` 本身讀不到（`unreadable` 以 `.` 列出：無法列出內容為 `walk_error`、無法 stat 為 `stat_error`）時也是 3，`tenants` 為空，不再回 2（[#2627](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2627)）。輸出中任何字串不是合法 UTF-8 時也 exit 2（JSON 裝不下），即使 exporter 對這種 key 只是丟掉該列、`/metrics` 仍回 200。exit 2 以 production `/metrics` 同一組 collector 的 `Gather` 為準。判定以 UTF-8 協商的 scrape（Prometheus 3 預設）為準；若以 legacy 或 underscores escaping 抓取，`{a-b}` 與 `{a.b}` 這類 label 可能在文字輸出上重名。`dropped` 的 key 用 canonical 拼法，`unserved` 的 key 用原文拼法。維度 key 的 `{…}` 段在 `values`、`severities`、`unserved`、`dropped`、`schedules` 一律寫成提供該值那一層的原文，與 `da-guard effective` 相同，讀取端可以直接以 key 對照兩份輸出（[#2031](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2031)）。另有頂層 `unread_keys`（[#2296](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2296)）：exporter 載入時沒有讀的 key，每筆是 `file`、`key` 與 `reason`；目前只有一種 `reason`：`root_defaults_unwrapped`——根目錄 `_defaults.yaml` 沒有 `defaults:` mapping 時，它頂層被 da-guard 同名 finding 點名的那些 key（與該 finding 用同一個判定；`/effective` 會顯示它、`/metrics` 不送，`effective` 的 `not_served` 同樣點名）。不影響 exit code，沒有時為 `[]`。另有頂層 `root_defaults_refused`（[#3250](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3250)）：exporter 拒收值的根 `defaults:` 閾值（`_` 開頭的 key 不列），每筆是 `key`、`text`（寫下的原文）與 `refused`，依 key 排序；這是整棵樹的判定，租戶沒寫該 key 時 `keys` 也另列。不影響 exit code，沒有時為 `[]`，exporter 丟掉根目錄 `_defaults.yaml` 本身時為 `null`（沒有判定，與 `effective` 同）；Python 讀取端遇到沒有這個欄位的輸出，當成比工具舊的 da-guard、要求升級。
+值由 exporter 自己的載入與解析算出，這個子命令不另做判斷。輸出 JSON：`schema`（目前為 `da-guard.served-values/v6`；Python 讀取端遇到其他值即拒收：較舊的版本與沒有這個欄位都當成比工具舊的 da-guard、要求升級，認不得的值（可能比工具新）只說 schema 不合、不說較舊，結束碼都是 2，[ADR-037](adr/037-config-diff-compares-rendered-output.md)）、`parse_failed`（exporter 載入時整份跳過的檔，沒有時為 `[]`）、`skipped`（exporter 讀了但不當租戶的檔：檔名不以 `_` 開頭、沒有 `tenants:` 或其為空；每筆是 `file` 與 `reason`，沒有時為 `[]`）、`unreadable`（exporter 載入時 stat 或讀取失敗而跳過的檔，例如權限不足、懸空 symlink，以及無法列出內容的子目錄（其下全部略過）；每筆是 `file` 與 `reason`，`reason` 只會是 `stat_error`、`read_error`、`walk_error`（此時 `file` 是該目錄）或 `special_file`（不是一般檔：FIFO、socket、裝置檔，或指向它們的 symlink；不開不讀，#2939）；指向目錄的 symlink 不列入；沒有時為 `[]`）與 `tenants`；每個租戶有 `values`（`/metrics` 會發列的閾值 key 取 canonical 名與值，加上 reserved key 在 `--at` 當下由 exporter resolver 讀出的值）、`severities`（每個閾值 key 的 severity label）、`unserved`（租戶合併後設定中沒出現在 `values` 的 key，含被停用者；另含根目錄 `defaults:` 裡租戶自己沒寫、卻不給它任何列的 key——維度 key 與登錄表沒有的 `_` key（[#3045](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3045)），值為根目錄的值；另含租戶從子目錄 `_defaults.yaml` 繼承、exporter 送不出去的閾值 key（根目錄 `_defaults.yaml` 與 `optional_overrides:` 都沒宣告它；不含保留鍵、exporter 本來就不產生閾值列的鍵與被關掉的 key），與 da-guard 的 `subtree_default_undeliverable` 同一份——這類 key 的值是最深一層「寫成閾值形狀」的那個值（更深一層若寫成非閾值形狀，例如 YAML 布林，就略過它），且為 exporter 解析後的正規化寫法（例如 `1e6` 變成 `"1e+06"`），[#1976](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1976)）、`dropped`（exporter 建不出 series、`/metrics` 丟掉該列的 key，值為每個被丟列的原因）與 `state_filters`（`--at` 當下對這個租戶開啟的每個 state filter → `{"severity": …}`，即 `/metrics` 上 `user_state_filter` 那一列的 severity label；關掉的 filter 沒有條目，沒有時為 `{}`。`values` 裡的 `_state_<filter>` 仍是 true／false，[ADR-037](adr/037-config-diff-compares-rendered-output.md)）與 `time_boxes`（exporter 會套用的運作模式時效：`_silent_mode` 每個被靜默的 severity 一筆、結構化的 `_state_maintenance` 一筆（maintenance filter 有宣告時；沒宣告時維護本身不生效），各為 `{"target"（只有 `_silent_mode` 有）, "expires", "expired"}`，`expires` 為 exporter 解析後的 RFC3339（保留秒以下），`expired` 為它在 `--at` 的判定；沒有時效或 exporter 不套用的為無條目，沒有時為 `{}`。`values` 只說模式在 `--at` 是否生效，延長或改成無期限只會反映在這裡）、`custom_alert_rows`（租戶的 `_custom_alerts` 要 `/metrics` 送出的列數，在每租戶指標上限 `max_metrics_per_tenant` 截斷之前數：停用的不計、`slo_burn_rate` 計 2、被當成重複丟掉的不計；`values` 裡的 `_custom_alerts` 是截斷後留下的。每租戶自訂告警上限判的就是它，[#3042](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3042)；沒有時為 `0`），`custom_alerts`（租戶 `_custom_alerts` 的每一條，依宣告順序，為 exporter resolver 的判定：`index`、`spec`（解碼後的那一條）、`status`（`served` 送出；`disabled` 關掉、給了值就會送出，否則為 `rejected`；`rejected` 拒收；`duplicate` 前面某條已送出同形狀同 severity 的列而丟掉）、`reason`（`rejected` 與 `duplicate` 的原因）、`recipe_id` 與 `severities`（`served` 與 `disabled` 才有：送出、或重新打開後會送出的列）。不受每租戶指標上限截斷。自訂告警編譯器就照它編譯，[#3042](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3042)；沒有時、以及清單解碼失敗時為 `[]`；`rejected` 的條目若是因 `threshold:` 被拒收——讀不懂或不是有限數，與閾值列同一個判定——另帶 `refused`（`non_finite`／`unparsed`，[#3209](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3209)）；`finding`：da-guard 對這一筆報的 finding kind——`value_not_served`、`custom_alert_duplicate_series` 或 `custom_alert_rejected`，送出、停用、關掉的為 `null`，欄位一定在（Go 的 `guard.CustomAlertFindingKind`，[#3234](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3234)、[#3235](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3235)））、`custom_alerts_error`（`_custom_alerts` 解碼失敗的原因，exporter 整份不送；解碼成功時沒有這個欄位）、`custom_alerts_finding`（解碼失敗時 da-guard 報的 finding kind，`custom_alert_rejected`；解碼成功時為 `null`，欄位一定在；[#3235](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3235)），以及 `routing`、`keys` 與 `key_checks`。`key_checks`（[ADR-038](adr/038-unread-keys-judged-by-readers.md) 決定 11）是 exporter 對這個租戶 key 的兩項檢查，每項一筆記錄 `{kind, key, head, replacement_head, reason}`，依 key、kind 排序，沒有時為 `[]`，欄位一定在（[#3703](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3703)）：`kind` 是封閉集合——`version_label_regex`／`version_label_empty`／`version_label_default`／`version_label_charset`（維度 key 的 `version` label 不合 exporter 的檢查）與 `renamed`／`renamed_shadowed`／`renamed_critical_dimensional`／`renamed_over_refused`（用了舊拼法的 key，#1231；最後一種是新拼法寫了這一層不採用的值，所以改送旁邊舊拼法的值，#4253）；`key` 是設定裡寫的整個 key、`head` 是它的指標名（`{` 之前），只有這兩欄帶作者寫的字；`replacement_head` 是改名類的新指標名（其餘為 `null`）；`reason` 是該 kind 的固定說明句。`generate-routes --validate`（即 validate-config 的 `routes` 列）由這些欄位組句印出，不自己判。舊版 da-guard 把它寫成 `{version_labels, renames}` 句子，那是 `v1` 文件，由 `schema` 判定為比工具舊、要求升級；之後版本的文件裡出現這個形狀是壞掉的輸出。`routing` 是 exporter 模組的路由 resolver 讀到的 `_routing`（`receiver_type`、`receiver`、`group_by`、`group_wait`、`group_interval`、`repeat_interval`）；collector 不讀 `_routing`（讀它的是路由產生器），所以它不在 `values` 裡；resolver 不收的 `_routing` 以原文留在 `unserved`，此時沒有 `routing`。`keys`（[ADR-038](adr/038-unread-keys-judged-by-readers.md) 決定 5）列出租戶合併後設定與 `unserved` 裡的每個 key（拼法同該處），另加租戶沒寫、exporter 拒收根 `defaults:` 值的閾值 key（canonical 拼法，`reason` 為下方的 `root_default_refused`）：`exporter`（exporter 是否讀它：閾值 key 與 `_custom_alerts` 看有沒有 `/metrics` 列——收下或被丟掉都算；登錄表沒有的 `_` key 一律為 false，exporter 在任何一層都不讀它（[#3045](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3045)）；其他登錄表有的 `_` key 依登錄表的宣告，值 resolver 收不收都算讀了，但 root 沒宣告該 filter 的 `_state_<filter>` 為 false）、`reason`（exporter 不讀時的原因，只會是 `disabled`（`--at` 當下的值關掉了它；有沒有因此少送什麼，要加 `--disable-effects` 才判）、`no_row`（resolver 沒為這個閾值 key 或 `_custom_alerts` 產生任何列：拼錯與平台沒宣告的 key 同一個原因）、`value_non_finite`／`value_unparsed`（resolver 讀到這個 key 在 `--at` 的值但拒收——NaN、±Inf，或讀不懂的值——所以不送列；這不是停用，為它寫的告警永遠不會響；[#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)）、`root_default_refused`（租戶沒寫這個 key，而 exporter 拒收根 `_defaults.yaml` 的 `defaults:` 給它的值，所以沒有預設列；`refused` 說為什麼，與租戶值同一份詞彙：`non_finite` 或 `unparsed`，[#3250](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3250)）、`undeliverable`（同上方子目錄送不出去的 key）、`shadowed`（同一租戶也寫了 canonical 拼法的退役拼法）、`not_exporter_key`（登錄表有、但 exporter 不讀的 `_` key）、`state_filter_undeclared`、`unregistered`（登錄表沒有的 `_` key：exporter 在任何一層都不讀，根目錄 `defaults:` 宣告了也一樣；寫成 `disable` 也不關掉任何東西）、`retired`（已退役的 key，`hint` 寫明改用什麼）、`base_disabled`（`<key>_critical` 或維度鍵 `<key>{…}`，含根目錄 `defaults:` 給的維度預設值：租戶在 `--at` 那一刻把 base `<key>` 停用，它跟著不送，[#3046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3046)））、`registered`（只有 `_` 開頭的 key 有：登錄表是否列出它或它的前綴）與 `declared`（登錄表宣告的其他讀取端 → 在哪些層讀；要配合 `da-guard effective` 的 `key_sources` 判斷實際那一層）。這只是事實，不是判決：產生器負責的 key 由產生器自己判。沒有時為 `{}`。加 `--disable-effects` 時，一天中任何時段讀到 `disable` 的 key（登錄表有的 `_` key 除外，它們由各自的讀取端判）另有 `disable`：把該 `disable` 拿掉（只在它讀到 `disable` 的時段）、經同一組 collector 在租戶自己的每個排程切點重算一次，`user_threshold` 列完全不變為 `noop`，有變為 `effective`。base 的 `disable` 連帶關掉同一族（`<key>_critical`、`<key>{…}`），所以它關掉的時段裡同族不會有列；萬一有，da-guard 以內部錯誤結束（結束碼 2），不當成判定（[#3046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3046)）；某個時段兩邊都整份 Gather 失敗（`/metrics` 回 500）時，該時段不算證據，由其他時段決定。重算的輪數是「單一租戶最多幾個 `disable`」，與租戶數無關（每輪只建入該輪的租戶）；`disable` 從合併後設定拿掉，所以下層也寫了 `disable` 時，比較的是平台預設值。哪些列會被收下，是把 exporter `/metrics` 的同一組 collector 放進私有 registry 跑一次 `Gather` 決定的。閾值 key 寫成排程時另有 `dead_entries`（[#3502](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3502)）：排程裡一天中沒有任何一分鐘會送出的條目，格式同 `da-guard effective` 的 `dead_entries`；沒有時不帶這欄。閾值 key 另有 `refused`（[#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)）：resolver 拒收它在 `--at` 的值時寫 `non_finite`（NaN、±Inf）或 `unparsed`（其他讀不懂的值），不論接著送的是平台預設值（base key，`exporter` 為 true）還是不送（`reason` 為 `value_non_finite`／`value_unparsed`）；只在 resolver 自己記下拒收時才寫，所以平台沒宣告的 key 寫什麼都還是 `no_row`。加 `--schedules` 時，值為 null 的時段另帶 `reason`：`disabled`（那段時間寫了 `disable`）、`value_non_finite` 或 `value_unparsed`（那段時間的值被拒收）、`base_disabled`（那段時間 base 被停用，同族跟著不送，[#3046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3046)），沒有東西可送時不帶。讀取端據此分辨「使用者停用」與「值被拒、告警消失」，不必自己重讀值。Exit code：0 成功；2 caller error、exporter 拒收整棵樹（例如同一租戶跨檔重複宣告、樹中根本沒有任何設定檔、`--config-dir` 不存在），或 `Gather` 失敗（例如兩個 key 產生同一條 series；exporter 的 `/metrics` 此時整份回 500），stderr 帶出原因並盡量點名 key；3 有檔被整份跳過或讀不到，JSON 照樣輸出並在 `parse_failed`／`unreadable` 點名——所有設定檔都讀不到（含 `_defaults.yaml`，若存在）、或 `--config-dir` 本身讀不到（`unreadable` 以 `.` 列出：無法列出內容為 `walk_error`、無法 stat 為 `stat_error`）時也是 3，`tenants` 為空，不再回 2（[#2627](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2627)）。輸出中任何字串不是合法 UTF-8 時也 exit 2（JSON 裝不下），即使 exporter 對這種 key 只是丟掉該列、`/metrics` 仍回 200。exit 2 以 production `/metrics` 同一組 collector 的 `Gather` 為準。判定以 UTF-8 協商的 scrape（Prometheus 3 預設）為準；若以 legacy 或 underscores escaping 抓取，`{a-b}` 與 `{a.b}` 這類 label 可能在文字輸出上重名。`dropped` 的 key 用 canonical 拼法，`unserved` 的 key 用原文拼法。維度 key 的 `{…}` 段在 `values`、`severities`、`unserved`、`dropped`、`schedules` 一律寫成提供該值那一層的原文，與 `da-guard effective` 相同，讀取端可以直接以 key 對照兩份輸出（[#2031](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2031)）。另有頂層 `unread_keys`（[#2296](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2296)）：exporter 載入時沒有讀的 key，每筆是 `file`、`key` 與 `reason`；目前只有一種 `reason`：`root_defaults_unwrapped`——根目錄 `_defaults.yaml` 沒有 `defaults:` mapping 時，它頂層被 da-guard 同名 finding 點名的那些 key（與該 finding 用同一個判定；`/effective` 會顯示它、`/metrics` 不送，`effective` 的 `not_served` 同樣點名）。不影響 exit code，沒有時為 `[]`。另有頂層 `root_defaults_refused`（[#3250](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3250)）：exporter 拒收值的根 `defaults:` 閾值（`_` 開頭的 key 不列），每筆是 `key`、`text`（寫下的原文）與 `refused`，依 key 排序；這是整棵樹的判定，租戶沒寫該 key 時 `keys` 也另列。不影響 exit code，沒有時為 `[]`，exporter 丟掉根目錄 `_defaults.yaml` 本身時為 `null`（沒有判定，與 `effective` 同）；Python 讀取端遇到沒有這個欄位的輸出，當成比工具舊的 da-guard、要求升級。
 
 逐時段閾值（[#2115](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2115) (c)）：給 `--schedules` 時，每個租戶另有 `schedules`（沒給時不輸出這個欄位，其餘輸出不變），key 為 canonical 名，涵蓋一天中任一時刻 `/metrics` 有送出的閾值 key（含 `values` 裡全部閾值 key；`_custom_alerts` 不列），另加 exporter 會處理其 `expires:` 的 key（只有 base key）。每個 key 的 `segments` 依序、無縫涵蓋 UTC `00:00`–`24:00`，每段是 `from`、`to`（`"HH:MM"`，最後一段止於 `"24:00"`）、`value`（與 `values` 同寫法；該段沒有 row，例如 `disable` 時段，為 `null`）與 `severity`（`value` 有值時一定輸出，空字串也照寫，例如 `"70:"` 為 `""`，與 `severities` 相同；`value` 為 `null` 時省略），相鄰同值同 severity 的段合併。各段不是讀設定原文推出來的：da-guard 在任一 key 的時段可能改變的分鐘切開一天，把整棵樹固定在每段的時刻，用 exporter 同一個 resolver 與 `user_threshold` 建構程式在 `--at` 解析並 `Gather`；含 `--at` 的那一段必須與 `values` 完全一致。`expires`（原文）與 `expired`（exporter 在 `--at` 的判定）只在 exporter 會處理該 key 的 `expires:` 時出現；各段已依此判定（已過期時整天為平台預設），不會反映 `--at` 之後才到期：例如 `expires` 為當天 10:00、`--at` 為 03:00，整天各段都是到期前的值，10:00 之後並不會變成平台預設。`--at` 以外的時段若 `Gather` 會失敗（例如只在某時段兩個 key 產生同一條 series；exporter 的 `/metrics` 那段時間整份回 500，任何 key 都不送），不影響結束碼：每個租戶的每個 key 在該段都輸出 `{"from","to","error"}`，`error` 是該次 `Gather` 失敗的說明，不帶 `value`／`severity`；`--at` 落在該段時，`--schedules` 照舊以 exit 2 結束（`values` 等 `--at` 那一刻的欄位讀不出來），`--schedules-only` 則照樣輸出、該段帶 `error`。給 `--schedules` 或 `--schedules-only` 時，文件頂層另有 `ungathered`（[#3991](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3991)）：一天中 `/metrics` 整份 `Gather` 失敗的每一段，依序、相鄰且 `error` 相同的段合併，每段 `{"from","to","error"}`，`error` 與該段各 key segment 的 `error` 同一句；沒有時為 `[]`，沒給這兩個旗標時不輸出這個欄位。segment 只掛在租戶有送出的 key 上，所以那段時間沒有送出任何 key 的租戶、或整天都 `Gather` 不了（每個租戶的 `schedules` 都是 `{}`）只能從這裡讀到；給 `--tenant` 時只算被要求的租戶。`values`／`severities`／`schedules`／`dropped` 的 key 都是 canonical 拼法；文件不帶別名表（[#3556](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3556)）。讀取端手上的 key 若是 #1231 舊拼法，向 `da-guard key-spellings` 取得 canonical 拼法，它套用 exporter 唯一的一條規則（`CanonicalKeyFor`）：舊 key 的前段（`{` 之前，或整個 key），完全相同或去掉結尾 `_critical` 後在表中，就換成 canonical key，`_critical` 與 `{…}` 維度段原樣接回。只是前綴相同的 key（例如舊 key 後面接其他字）不換算。
 
@@ -3785,7 +3798,7 @@ spec:
 
 ### Q: 如何指定多個 metric 用於 validate？
 
-**A**: 使用 `--mapping` 指向舊版 `da-tools migrate` 產生的 `prefix-mapping.yaml`（不接受 CSV）；現在的 `migrate` 寫的是 `.migration/mapping/<tenant>.yaml`，`validate` 讀它的支援在後續的 #4227。詳見 [validate](#validate) 命令說明。
+**A**: 不必指定 metric：`validate` 以 `--mapping` 讀 `migrate-rule` 寫的 `.migration/mapping/<tenant>.yaml`，對照裡每條告警、每組 selector 都會比（數值比對與 `prefix-mapping.yaml` 已移除，#4227）。詳見 [validate](#validate) 命令說明。
 
 ### Q: blind-spot 與 analyze-gaps 有什麼區別？
 

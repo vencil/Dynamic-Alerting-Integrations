@@ -219,6 +219,15 @@ def _threshold_cr(cell: pathlib.Path) -> None:
         "    newt: {}\n", encoding="utf-8")
 
 
+def _cutover_readiness(cell: pathlib.Path) -> None:
+    """A ready cutover-readiness.json of tenant `a` (#4227: cutover writes
+    `_routing_migrated: active` into a's file; a dry run writes nothing)."""
+    (cell / "ready.json").write_text(json.dumps({
+        "ready": True, "timestamp": "2026-03-07T12:00:00Z", "tenant": "a", "round_count": 10,
+        "stability_window": 5, "clean_rounds": 5, "last_round": {},
+        "recommendation": "Safe to cutover"}), encoding="utf-8")
+
+
 def _what_if(cell: pathlib.Path) -> None:
     (cell / "what-if.yaml").write_text("tenants:\n  a:\n    mysql_connection_usage_percent: \"90\"\n",
                                        encoding="utf-8")
@@ -238,6 +247,11 @@ TOOLS: dict[str, Tool] = {
     "deprecate_rule": Tool((_PY, _T + "ops/deprecate_rule.py", "mysql_slave_lag",
                             "--config-dir", "{conf}")),
     "offboard_tenant": Tool((_PY, _T + "ops/offboard_tenant.py", "a", "--config-dir", "{conf}")),
+    # A dry run: kubectl and Prometheus are not reached, the conf.d is read
+    # and its write judged (`da-guard write --dry-run`).
+    "cutover_tenant": Tool((_PY, _T + "ops/cutover_tenant.py", "--readiness-json",
+                            "{cell}/ready.json", "--tenant", "a", "--config-dir", "{conf}",
+                            "--dry-run"), prep=_cutover_readiness),
     "explain_keys": Tool((_PY, _T + "ops/explain_keys.py", "--config-dir", "{conf}")),
     "migrate_builtin_defaults": Tool((_PY, _T + "ops/migrate_builtin_defaults.py",
                                       "--config-dir", "{conf}")),
@@ -340,7 +354,6 @@ NOT_IN_MATRIX: dict[str, str] = {
     "tools/ops/patch_config.py": "reads a ConfigMap through kubectl (flat keys), not a conf.d tree",
     "tools/ops/diagnose.py": ("reads conf.d, but needs a live Prometheus: without one it exits 2 "
                               "whatever the tree (a precondition the sandbox does not provide)"),
-    "tools/ops/cutover_tenant.py": "drives a cluster (kubectl); takes no conf.d operand",
     "tools/ops/byo_check.py": "queries a live Prometheus / Alertmanager; takes no conf.d operand",
     "tools/ops/baseline_discovery.py": "queries a live Prometheus and writes suggestions; reads no conf.d",
     "tools/ops/generator_service.py": "tenant-api's long-running judge over a stdin protocol, "

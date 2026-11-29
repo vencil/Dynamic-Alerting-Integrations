@@ -51,7 +51,8 @@ CASES = [
     ("config_diff", ["--old-dir", "{tmp}/conf.d", "--new-dir", "{tmp}/conf.d",
                      "--json-output", "--at", "2026-10-10T00:00:00Z"], 0),
     ("cutover_tenant", ["--readiness-json", "{tmp}/ready.json", "--tenant", "t",
-                        "--prometheus", REFUSED, "--json-output"], 2),
+                        "--config-dir", "{tmp}/conf.d", "--prometheus", REFUSED,
+                        "--json-output"], 2),
     ("diagnose", ["tenant-é", "--prometheus", REFUSED], 2),
     ("diagnose", ["db-a", "--config-dir", "{tmp}/conf.d", "--show-inheritance"], 0),
     ("drift_detect", ["--dirs", "{tmp}/conf.d,{tmp}/other", "--json", "--ci"], 1),
@@ -227,12 +228,16 @@ def test_federation_check_json_status(monkeypatch, capsys, checks, status):
     ({"success": False, "failed_step": "s", "message": "m"}, 1),
     ({"success": False, "failed_step": "s", "message": "m", "caller_error": True}, 2)],
     ids=["success", "step-failed", "caller-error"])
+@pytest.mark.usefixtures("da_guard_env")  # --config-dir is judged before apply_cutover (#4227)
 def test_cutover_json_status(monkeypatch, capsys, tmp_path, report, status):
     monkeypatch.setattr(cutover_tenant, "apply_cutover", lambda **kw: report)
     ready = tmp_path / "r.json"  # read before apply_cutover (#3445)
     ready.write_text("{}", encoding="utf-8")
+    (tmp_path / "conf.d").mkdir()
+    (tmp_path / "conf.d" / "t.yaml").write_text("tenants:\n  t: {}\n", encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["cutover_tenant", "--readiness-json", str(ready),
-                                      "--tenant", "t", "--json-output"])
+                                      "--tenant", "t", "--config-dir", str(tmp_path / "conf.d"),
+                                      "--json-output"])
     assert _rc(cutover_tenant.main) == status
     out = capsys.readouterr()
     if status == 2:  # #3617: the one step unanswered — no document

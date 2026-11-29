@@ -136,6 +136,17 @@ EXTRA_ARGS: dict[str, list[str]] = {
     # the conf.d). `--dry-run` prints the merged alertmanager.yml to stdout
     # and writes nothing — the stdout the old flagless render printed.
     "generate_alertmanager_routes.py": ["--output-alertmanager", "--dry-run"],
+    # #4227: cutover reads --config-dir to find the tenant's file (step 3) once its
+    # readiness is read; `--dry-run` runs no kubectl and asks no Prometheus. The
+    # readiness file is SANDBOX_FILES'.
+    "cutover_tenant.py": ["--readiness-json", "ready.json", "--tenant", "evilt",
+                          "--dry-run"],
+}
+
+# Files a tool reads besides the conf.d, written into its sandbox (its cwd)
+# before it runs: rel path -> text.
+SANDBOX_FILES: dict[str, dict[str, str]] = {
+    "cutover_tenant.py": {"ready.json": '{"ready": true, "timestamp": "2026-11-28T00:00:00+00:00", "tenant": "evilt", "round_count": 3, "stability_window": 3, "clean_rounds": 3, "last_round": {}, "recommendation": "cut over"}'},
 }
 
 # Tools that query Prometheus while they read the conf.d. #3133: one that
@@ -243,6 +254,8 @@ def _run(tool: Path, config_dir: str, sandbox: Path) -> tuple[bytes, bytes, int]
         args += [REPO_ANCHORED_OUTPUT[tool.name], str(sandbox / "out.yaml")]
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     sandbox.mkdir(parents=True, exist_ok=True)
+    for rel, text in SANDBOX_FILES.get(tool.name, {}).items():
+        (sandbox / rel).write_text(text, encoding="utf-8")
     try:
         # cwd=sandbox contains every tool whose default output path is
         # cwd-relative (operator_generate, migrate_to_operator, ...).

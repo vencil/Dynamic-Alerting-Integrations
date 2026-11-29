@@ -509,8 +509,9 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def _topic_paths() -> list[str]:
     """The `paths` entries that name the topic set — the `_*` files at any
-    depth. The rest of the list is the tool's own code (#3756, 11-14 ruling
-    point 2 is open on whether it stays)."""
+    depth. The rest of the list is the tool's own code, generated from what
+    the job reads (#3756, owner ruling 2026-11-28; see
+    TestTheSubjectIsDeclaredAndTheCodeMeasured)."""
     paths = TestWorkflowContract._wf()[True]["pull_request"]["paths"]
     topic = [p for p in paths if p.startswith("**/_")]
     assert topic, "no `**/_…` entry in paths: the comparison below would be empty"
@@ -539,6 +540,44 @@ class TestTopicSetOverTheWholeTree:
         # Every listed file starts the workflow through the WHOLE list too (a
         # later negation in `paths` could take one back).
         assert {f for f in listed if not _gh_paths_trigger(paths, f)} == set()
+
+
+class TestTheSubjectIsDeclaredAndTheCodeMeasured:
+    """#3756, owner ruling 2026-11-28: the workflow is traced. Its subject is
+    declared — the hand-written `paths` entries (the topic set above) and the
+    `data=` globs (the conf.d trees the job reads but is not started by) —
+    and everything else in `paths` is generated from a measurement. Both
+    declarations are pinned here to what the scope helper does, so neither
+    can grow tool code or lose a tree."""
+
+    @staticmethod
+    def _traced():
+        import workflow_path_filter as wpf  # noqa: PLC0415  (scripts/ops, on sys.path)
+        return wpf, wpf.Traced(_REPO_ROOT, _WORKFLOW, wpf.tracked_files(_REPO_ROOT))
+
+    def test_the_hand_written_entries_are_exactly_the_topic_entries(self):
+        _wpf, traced = self._traced()
+        assert traced.manual == _topic_paths(), (
+            "a hand-written `paths` entry that is not the topic set: tool code "
+            "belongs in the generated region (re-record the trace instead)")
+
+    def test_data_is_every_tree_the_scope_step_can_validate_and_nothing_else(self):
+        wpf, traced = self._traced()
+        tracked = [f for f in _git(_REPO_ROOT, "ls-files", "-z").split("\0") if f]
+        module = "components/threshold-exporter/app/"
+        validated = {f for f in tracked if mod.conf_d_root(f) is not None
+                     and mod.excluded_reason(f) is None and not f.startswith(module)}
+        assert validated, "no tracked file in a conf.d tree: nothing was compared"
+        missing = sorted(f for f in validated if not wpf.in_data(traced.data, f))
+        assert missing == [], (
+            "files of a tree da-guard validates that `data=` does not declare — "
+            f"a run over that tree fails its read assertion: {missing[:5]}")
+        beyond = sorted(f for f in tracked if wpf.in_data(traced.data, f)
+                        and mod.conf_d_root(f) is None)
+        assert beyond == [], f"`data=` declares files outside every conf.d tree: {beyond[:5]}"
+        # The tree inside the Go module is compiled in (`//go:embed`): code.
+        assert not wpf.in_data(
+            traced.data, f"{module}cmd/da-guard/selfcheck/conf.d/team/t1.yaml")
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git")

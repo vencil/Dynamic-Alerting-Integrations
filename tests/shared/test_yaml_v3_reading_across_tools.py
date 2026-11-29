@@ -260,7 +260,11 @@ _NOT_PROBED: dict[str, str] = {
     "_lib_metric_sources.py": _PROSE_ONLY + ("; the metric family → source table and "
                                              "operator-generate's portability derivation "
                                              "(#1595 D1b): reads PromQL strings handed to it"),
-    "ops/cutover_tenant.py": _PROSE_ONLY + "; reads a readiness JSON and drives kubectl",
+    # #4227: step 3 changes the tenant's own file through `da-guard write`.
+    "ops/cutover_tenant.py": (_GO + "; changes the tenant's conf.d file through `da-guard "
+                              "write` (Go writes) and reads one value of it, "
+                              "`_routing_migrated`, against the string `active` (no yes / "
+                              "true reading) — tests/ops/test_cutover_tenant.py"),
     "ops/baseline_discovery.py": _PROSE_ONLY + "; reads Prometheus",
     "ops/blind_spot_discovery.py": _GO,
     "dx/compile_custom_alerts.py": _GO,

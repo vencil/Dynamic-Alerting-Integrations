@@ -169,8 +169,8 @@ ALLOWED = {
         (1, "the customer repo's GitHub workflows, read by GitHub Actions; no Go consumer"),
     ('scripts/tools/ops/migrate_rule.py', 'load_metric_dictionary'):
         (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
-    ('scripts/tools/ops/validate_migration.py', 'load_mapping_pairs'):
-        (1, 'the prefix-mapping file, a migration input read only by Python tools'),
+    ('scripts/tools/ops/validate_migration.py', 'load_mapping'):
+        (1, 'the migration mapping migrate-rule writes (#4227), a migration input read only by Python tools'),
     # #3445: `_lib_input.document` reads a declared input file (`decode_bytes`,
     # which parses YAML for a YAML declaration only); each call is a point.
     ('scripts/tools/ops/alert_correlate.py', 'main'):
@@ -178,7 +178,7 @@ ALLOWED = {
     ('scripts/tools/ops/analyze_rule_pack_gaps.py', '_main'):
         (2, "a metric-dictionary.yaml given with --metric-dictionary, the repo's own metric catalogue read only by Python tools; "
             "and --tenant-config, read through _lib_input.document as text (#3797): no YAML is parsed in Python, da-guard parse-tree reads it"),
-    ('scripts/tools/ops/cutover_tenant.py', 'main'):
+    ('scripts/tools/ops/cutover_tenant.py', '_run'):
         (1, "cutover-readiness.json (--readiness-json), read through _lib_input.document as JSON (#3445): the scan reads names, no YAML is parsed"),
     ('scripts/tools/ops/federation_keygen.py', 'main'):
         (1, "the JWKS to rotate into (--existing-jwks), read through _lib_input.document as JSON (#3445): the scan reads names, no YAML is parsed"),
