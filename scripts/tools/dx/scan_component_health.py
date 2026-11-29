@@ -6,6 +6,12 @@ Tier 分級（多訊號加權，DEC-08）、i18n 覆蓋、Design Token 遵循、
 Token Density / Migration Group 自動分群（v2.7.0 Day 4 DEC-M 新增）、
 Playwright 覆蓋、git 活躍度。
 
+Palette count (`tailwind_palette`) uses scripts/tools/_lib_palette.py, the
+same definition and counting function as the design-token-usage lint, and
+summary.palette_baseline reports the totals recorded in
+tools/portal/palette-baseline.json (ADR-013). `token_group` is a reference
+signal only; nothing gates on it.
+
 **純讀取，不修改任何檔案。**
 
 用法:
@@ -35,6 +41,7 @@ Archived (registry opt-in, v2.8.0 A-5b):
 """
 from __future__ import annotations
 import argparse
+import json
 import re
 import os
 import subprocess
@@ -54,6 +61,7 @@ from _lib_io import (  # noqa: E402  (#1789; #3982)
 from _lib_validation import operator_file_type  # noqa: E402  (#3982)
 
 from _lib_compat import require_git_project_root  # noqa: E402  (#2852)
+from _lib_palette import count_palette  # noqa: E402  (#4292: shared with the lint)
 
 # --- repo 根目錄：本檔所在的 scripts/tools 樹，且須是 git 自己的工作樹根 ---
 # ⛔ 不再「往上找最近的 .git」：被 vendor 進別的 repo 時會找到外層的 .git，
@@ -68,19 +76,16 @@ E2E_DIR = REPO / "tests/e2e"
 # this default was left stale at REPO/"docs", silently reporting 0 active tools.)
 JSX_ROOT = REPO / "tools" / "portal" / "src"
 DEFAULT_OUTPUT = REPO / "docs/internal/component-health-snapshot.json"
+# Written by check_design_token_usage.py --update-baseline (ADR-013).
+PALETTE_BASELINE = REPO / "tools" / "portal" / "palette-baseline.json"
 
 # --- Regex / 常數 ---
 _HEX_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 _PX_RE = re.compile(r"\b([1-9]\d*)px\b")
 _TOKEN_RE = re.compile(r"var\(\s*--da-[\w-]+\s*\)")
-# Tailwind palette utilities (for measuring "unmigrated" Tailwind usage that
-# competes with design tokens). Matches slate / blue / gray / neutral palette.
-_TAILWIND_PALETTE_RE = re.compile(
-    r"(?<![A-Za-z0-9_])(?:bg|text|border|ring|from|to|via|fill|stroke)-"
-    r"(?:slate|gray|zinc|neutral|blue|sky|indigo|red|green|emerald|amber|yellow|orange)-"
-    r"(?:50|100|200|300|400|500|600|700|800|900|950)"
-    r"(?![A-Za-z0-9_-])"
-)
+# Tailwind palette classes are NOT defined here: `tailwind_palette` uses the
+# same constant and counting function as the design-token-usage lint's
+# per-file ratchet, so the two numbers agree for any file (#4292).
 _I18N_DECL_RE = re.compile(r"=\s*window\.__t\b")
 _I18N_CALL_RE = re.compile(r"(?<![A-Za-z0-9_\.])t\(\s*['\"`]")
 _CJK_PATTERNS = [
@@ -178,8 +183,26 @@ def count_design_tokens(content: str) -> int:
 
 
 def count_tailwind_palette(content: str) -> int:
-    """Count hardcoded Tailwind palette utility classes (unmigrated legacy)."""
-    return len(_TAILWIND_PALETTE_RE.findall(content))
+    """Count raw Tailwind palette classes (see _lib_palette; same count as
+    the design-token-usage lint's per-file baseline)."""
+    return count_palette(content)
+
+
+def palette_baseline_summary(path: Path | None = None) -> dict | None:
+    """Migration progress as recorded in the palette baseline file.
+
+    Returns {"files": N, "total": M} (files with palette classes and their
+    sum), or None when the baseline is missing or unreadable.
+    """
+    path = PALETTE_BASELINE if path is None else path
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    counts = [v for v in data.values() if isinstance(v, int) and v > 0]
+    return {"files": len(counts), "total": sum(counts)}
 
 
 def classify_token_group(
@@ -489,6 +512,7 @@ def scan(today: datetime | None = None) -> dict:
         "tools_with_hardcoded_hex": hex_offenders,
         "tools_with_hardcoded_px": px_offenders,
         "token_group_distribution": dict(token_group_dist),
+        "palette_baseline": palette_baseline_summary(),
         "tier1_token_group_a_mature": sorted(tier1_group_a),
         "tier1_token_group_c_unmigrated": sorted(tier1_group_c),
         "i18n_coverage_distribution": {

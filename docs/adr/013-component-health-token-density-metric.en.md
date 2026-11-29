@@ -1,12 +1,12 @@
 ---
-title: "ADR-013: Component Health Scanner — Tier Scoring Algorithm and token_density Auxiliary Metric"
+title: "ADR-013: Component Health Tier Scoring and a Per-File Baseline for Tailwind Palette Classes"
 tags: [adr, metrics, component-health, design-tokens, tier-scoring, v2.7.0]
 audience: [frontend-developers, platform-engineers, maintainers]
 version: v2.9.0
 lang: en
 ---
 
-# ADR-013: Component Health Scanner — Tier Scoring Algorithm and token_density Auxiliary Metric
+# ADR-013: Component Health Tier Scoring and a Per-File Baseline for Tailwind Palette Classes
 
 > **Language / 語言：** **English (Current)** | [中文](./013-component-health-token-density-metric.md)
 
@@ -16,12 +16,13 @@ lang: en
 
 Revised 2026-11-24: rewritten to describe current behavior; the decision is unchanged.
 
+Revised 2026-11-29: decision 2 now reads "every new palette class is blocked, existing ones are not forced out; progress is a per-file count baseline, computed from one shared constant", and the end state with its trigger is recorded. The `token_density` ratio is no longer the progress metric.
+
 ## Decision
 
-`scripts/tools/dx/scan_component_health.py` scans every portal interactive tool (a JSX file) registered in `docs/assets/tool-registry.yaml` and makes two kinds of judgement. Both live in the same tool, so they share one ADR.
-
-1. **Tier is the sum of five signals, not "how many documents reference the tool"** (the registry's `appears_in`). `appears_in` is still copied into the output but is not scored.
-2. **Design-token migration progress looks at both tokens and leftover palette classes, not the token count alone.** A design token here is a CSS variable such as `var(--da-…)`; a palette class is a hard-coded Tailwind color class such as `bg-slate-100`. The ratio metric `token_density` that this ADR originally defined is **not implemented**; see below.
+1. **Tier is the sum of five signals, not "how many documents reference the tool"** (the registry's `appears_in`). `appears_in` is still copied into the output but is not scored. This part is produced by `scripts/tools/dx/scan_component_health.py`, which scans every portal interactive tool registered in `docs/assets/tool-registry.yaml`.
+2. **Every new hard-coded Tailwind palette class is blocked; existing ones are not forced out. Migration progress is a per-file count baseline, and the lint and the scanner compute it from the same constant.** A palette class is a Tailwind class that hard-codes a color, such as `text-gray-600`, `bg-red-50` or `text-white`; it does not flip in the dark theme. A design token is a CSS variable such as `var(--da-color-…)`, which flips under `[data-theme="dark"]`.
+3. **End state**: once the baseline sums to zero (or everything left is a per-line waiver), jsx-loader sets `tailwind.config.theme.colors` to tokens only, so even classes assembled from strings are closed off by the mechanism itself. This step has not been taken; its trigger is below.
 
 ### Tier classification
 
@@ -73,33 +74,38 @@ In the registry, `threshold-heatmap` has an empty `appears_in`; under the old si
   appears_in: []
 ```
 
-Running `python3 scripts/tools/dx/scan_component_health.py --stdout --today 2026-11-24` gives, for this tool (excerpt):
+Running `python3 scripts/tools/dx/scan_component_health.py --stdout --today 2026-11-29` gives, for this tool (excerpt):
 
 ```json
 "tier": "Tier 1",
 "tier_score": 7,
 "tier_breakdown": {"loc": 2, "audience": 1, "phase": 1, "writer": 2, "recency": 1, "_total": 7},
 "design_tokens": 99,
-"tailwind_palette": 0,
+"tailwind_palette": 1,
 "token_density_per_100_loc": 19.6,
 "token_group": "A"
 ```
 
 504 lines → LOC 2; three audiences without `tenant` → Audience 1; `monitor` → Phase 1; the key contains heatmap → Writer 2; the file changed within 90 days before `--today` → Recency 1. Total 7, Tier 1. Recency depends on the git history and `--today`, so another clone may produce a different value for it.
 
-### Token migration progress
+### Palette classes: new ones blocked, progress as per-file counts
 
-Each tool's output carries these fields:
+**What counts as a palette class.** There is one list, in `scripts/tools/_lib_palette.py`: a color utility (`bg-`, `text-`, `border-`, `ring-`, `from-`/`to-`/`via-`, `divide-`, `placeholder-`, `outline-`, `fill-`, `stroke-`, `shadow-` and similar) followed by one of the 22 Tailwind v3 default color families with a shade (`slate` `gray` `zinc` `neutral` `stone` `red` `orange` `amber` `yellow` `lime` `green` `emerald` `teal` `cyan` `sky` `blue` `indigo` `violet` `purple` `fuchsia` `pink` `rose`, shades 50–950), or by `white`/`black`. Prefixes such as `md:` and `hover:` and opacity suffixes such as `/50` still count. Text inside `//` and `/* */` comments and a leading YAML frontmatter block does not. `gray-*` is treated like every other family; there is no permitted neutral palette.
 
-| Field | Meaning |
+**How it is enforced.** The `design-token-usage` hook (`scripts/tools/lint/check_design_token_usage.py`), in pre-commit and CI, scans every `.jsx` and `.js` file under `tools/portal/src/` on every run, counts per file, and compares with `tools/portal/palette-baseline.json`. That file is `{repo-relative path: count}`, lists only files with a count above 0, keys sorted, and is written by `--update-baseline`. Each of these fails:
+
+| Case | Why it fails |
 |---|---|
-| `design_tokens` | occurrences of `var(--da-…)` |
-| `tailwind_palette` | occurrences of hard-coded Tailwind color classes (`bg-`/`text-`/`border-` etc. with shades 50–950 of slate, gray, blue, red and similar families) |
-| `hex_colors_hardcoded` | occurrences of `#` followed by 3–8 hex digits on lines that are not comments (starting with `//` or `*`) |
-| `token_density_per_100_loc` | tokens per 100 lines |
-| `token_group` | migration group, rules below |
+| A file's count is above the baseline | Palette classes were added |
+| A file's count is below the baseline and the baseline was not updated | The lower number must become the new ceiling, or the classes could come back later |
+| The baseline lists a file that no longer exists | Stale entries are removed |
+| A file not in the baseline has palette classes | New files start at zero |
 
-The group looks at the token count together with leftover palette and hex:
+Existing palette classes do not have to be changed; whoever removes some runs `--update-baseline` and commits it with the code.
+
+**Per-line waiver.** A line whose comment contains `palette-ok: <reason>` is not counted; the reason is required. In JSX write `{/* palette-ok: dark code preview */}`, in JS `// palette-ok: …`. There is no waiver by color family or shade.
+
+**How progress is read.** The baseline's sum is what is left to migrate: 1504 occurrences in 32 files at head on 2026-11-29. The scanner's `tailwind_palette` uses the same counting function, and `summary.palette_baseline` reports the baseline's file count and sum, so the scanner and the lint always give the same number for the same file. `token_group` (the A/B/C grouping) stays as a reference signal that blocks nothing; its rule is the code:
 
 ```python {.quote src="scripts/tools/dx/scan_component_health.py"}
     if tokens >= 80 and tailwind_palette <= 5 and hex_hardcoded <= 5:
@@ -111,27 +117,53 @@ The group looks at the token count together with leftover palette and hex:
     return "C"  # unmigrated
 ```
 
-So "80 tokens with 20 palette classes left" lands in B, not A.
+### Example: one more gray in a file that already has 4 palette classes
 
-**What is not implemented.** The ratio this ADR defines, `token_density = tokens / (tokens + palette_hits)` (0.0–1.0; closer to 1 means fewer palette classes left), and the three output fields `token_count`, `palette_count` and `token_density` are not produced by the scanner today; the existing `token_density_per_100_loc` is tokens per hundred lines, not this ratio. The usage rules from the original decision are kept, for when the ratio is implemented:
+`tools/portal/src/interactive/tools/_common/format/severity.js` is recorded as 4 in the baseline:
 
-- **Appropriate**: finding tools on a dashboard that are "almost migrated" (ratio ≥0.9 and palette > 0); comparing migration completeness across tools.
-- **Inappropriate**: replacing the token count as the primary metric (a tool with 3 tokens and 0 palette has a ratio of 1.0 but is not mature); setting a hard gate on it (penalizes tools that never had many palette classes); using it as the sole basis for grouping.
+```js {.quote src="tools/portal/src/interactive/tools/_common/format/severity.js"}
+function severityBadgeClass(severity) {
+  return severity === 'critical' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700';
+}
+```
+
+After appending `export const DEMO = 'text-gray-500';` to the file, `python3 scripts/tools/lint/check_design_token_usage.py --ci` exits 1 and prints (excerpt):
+
+```text
+[tools/portal/src/interactive/tools/_common/format/severity.js]
+  (d) palette count rose 4 -> 5 (+1); new raw Tailwind palette classes are blocked — use a --da-color-* token
+    L19: bg-red-100
+    L19: text-red-700
+    L19: bg-amber-100
+    L19: text-amber-700
+    L23: text-gray-500
+```
+
+Conversely, switching line 19 to tokens without updating the baseline gives `palette count dropped 4 -> 0 but the baseline was not updated`, also exit 1.
+
+### End state and its trigger
+
+A class assembled by string concatenation or a template literal (for example `'bg-' + color + '-500'`) is invisible to a line scan, so the count baseline cannot stop it. The way to close it is to have Tailwind generate no palette at all: when jsx-loader loads Tailwind, set `tailwind.config.theme.colors` to entries that map to `--da-color-*` only, with none of the default families.
+
+Trigger: the sum of `palette-baseline.json` is 0, or every remaining count comes from lines waived with `palette-ok` (those lines then have to move to tokens or get a matching theme color first). Not before: setting it now would strip the color from all 1504 occurrences in the baseline at once.
 
 ## Background
 
 **Ranking by references alone systematically underrates standalone tools.** The early scanner judged Tier solely by `appears_in` (how many documents reference a tool): a tool referenced by many documents went to Tier 1, while an equally complex portal tool mentioned in only one document fell to Tier 3. Tier decides the order of token migration and how the regression-test budget is spent, so a wrong ranking misdirects the effort.
 
-**Grouping by token count alone hides how much is left to migrate.** The early grouping cut on token count only (≥80 → A, ≥20 → B, otherwise C): 80 tokens with 0 palette and 80 tokens with 20 palette were both A, although the latter still had a fair amount of palette left.
+**Palette classes do not flip, and they must be measured one way.** Hard-coded Tailwind palette classes keep their color under `[data-theme="dark"]`; no CSS in the repo overrides them. `gray` and `slate` serve the same purposes (neutral foreground, borders, backgrounds), so blocking only one of them blocks nothing. To track a migration, what the lint blocks and what the scanner counts have to be the same list; otherwise the two numbers disagree and progress cannot be judged.
 
 ## Consequences and Known Limitations
 
 - **The weights are guesses, not calibrated.** Adding the five signals equally and every tier threshold are estimates that have not been checked against actual migration results; the group thresholds (80/20, palette and hex each ≤5) are likewise hard-coded.
 - **Recency needs the full git history.** Dates come from `git log`; in a shallow clone (one that fetched only the latest commits), many files' last-modified date falls on the clone's boundary commit, which distorts Recency and `first_commit` and, through them, `archive_candidates`.
 - **Writer is only 0 or 2.** It relies on matching the key name and source strings, with no middle value; a name that happens to contain heatmap, setup and the like also gets 2.
-- **It advises; it blocks nothing.** The scanner only reads, exits 0 on success, and is not wired into pre-commit or CI. Its output file `docs/internal/component-health-snapshot.json` is listed in `.gitignore` and is regenerated locally.
-- **The portal's component-health page is not live data.** `tools/portal/src/interactive/tools/component-health.jsx` embeds a hard-coded snapshot (the page states a snapshot date of 2026-04-17) that does not follow the scanner.
-- **Tests hold only part of this.** `tests/dx/test_scan_component_health.py` holds the exclusion of archived tools, the `archive_candidates` criteria, and the field list of a normal tool's output (including `token_group` and `token_density_per_100_loc`). The Tier score thresholds, the per-signal scoring rules and the `token_group` grouping rule have no direct unit test.
+- **The scanner only advises.** It only reads, exits 0 on success, and is not wired into pre-commit or CI; its output file `docs/internal/component-health-snapshot.json` is listed in `.gitignore`. The only thing that blocks is the lint's palette baseline.
+- **The baseline is maintained with the code.** Removing palette classes, deleting or moving a file all need `--update-baseline`; two PRs that change the count of the same file conflict on the same baseline line, and rerunning after the rebase resolves it.
+- **Assembled classes are invisible.** See the end state above; until then, review catches them.
+- **`white`/`black` count too.** `text-white` on a saturated background is common; replacing it means choosing the matching token, not another hard-coded color.
+- **The portal's component-health page is not live data.** `tools/portal/src/interactive/tools/component-health.jsx` embeds a hard-coded snapshot (the page states a snapshot date of 2026-04-17) that does not follow the scanner; the page no longer shows the grouping, and the current palette state is the baseline.
+- **Tests hold only part of this.** `tests/lint/test_check_design_token_usage.py` holds what counts as a palette class, the per-line waiver, the four failing cases, that `.js` is scanned, and that the repo's baseline matches head; `tests/dx/test_scan_component_health.py` holds that the scanner and the lint import the same function and compute the baseline's number for every registered tool, plus the exclusion of archived tools and the `archive_candidates` criteria. The Tier score thresholds, the per-signal scoring rules and the `token_group` grouping rule have no direct unit test.
 
 ## Alternatives Considered
 
@@ -140,13 +172,16 @@ So "80 tokens with 20 palette classes left" lands in B, not A.
 | Keep the single `appears_in` signal | Systematically underrates standalone portal tools |
 | 10 or more signals | High maintenance cost; calibration needs regression data |
 | Machine-learning classifier | Only a few dozen tools, and no labelled training set |
-| Token ratio as the main axis for grouping | Small tools (3 tokens, 0 palette) would be misclassified as mature |
-| Sorting by `palette_count` descending | Large tools always come first; does not reflect completeness |
-| A separate composite `migration_score` | One more metric to maintain; the token ratio is enough |
+| Block only lines added in the current diff | The backlog never goes down and progress is invisible; editing one line can count that line's existing classes as new |
+| Block only `slate-*` and allow `gray-*` | Both serve the same purpose, so switching family bypasses it; and it does not match the scanner's list |
+| A baseline of the repo-wide total only | When one file drops and another rises the total is unchanged, so new classes get through |
+| The ratio `token_density = tokens / (tokens + palette)` as progress | Never implemented; a small tool (3 tokens, 0 palette) has a ratio of 1.0 without being mature; per-file counts say directly how much is left |
+| Set `tailwind.config.theme.colors` to tokens only right away | The 1504 existing occurrences would lose their color at once; kept as the end state |
 
 ## Related
 
-- `scripts/tools/dx/scan_component_health.py` (implementation)
-- `tests/dx/test_scan_component_health.py` (tests)
-- [`dev-rules.md`](../internal/dev-rules.md) §T tool lifecycle (archived and `archive_candidates`)
+- `scripts/tools/_lib_palette.py` (the palette list and counting function)
+- `scripts/tools/lint/check_design_token_usage.py`, `tools/portal/palette-baseline.json` (the lint and its baseline)
+- `scripts/tools/dx/scan_component_health.py` (the scanner)
+- [`dev-rules.md`](../internal/dev-rules.md) S1 (palette rule and waiver syntax), §T tool lifecycle
 - [`component-health-snapshot.md`](../internal/component-health-snapshot.md)

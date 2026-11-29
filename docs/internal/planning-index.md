@@ -43,7 +43,7 @@ lang: zh
 | `ADR-010` | adr | ADR-010: Multi-Tenant Grouping Architecture | tenant-api | — | [docs/adr/010-multi-tenant-grouping.md](../adr/010-multi-tenant-grouping.md) |
 | `ADR-011` | adr | ADR-011: PR-based Write-back 模式 | tenant-api | — | [docs/adr/011-pr-based-write-back.md](../adr/011-pr-based-write-back.md) |
 | `ADR-012` | adr | ADR-012: threshold-heatmap 色盲補丁 — 結構化 severity 返回值 | portal | — | [docs/adr/012-colorblind-hotfix-structured-severity-return.md](../adr/012-colorblind-hotfix-structured-severity-return.md) |
-| `ADR-013` | adr | ADR-013: Component Health Scanner — Tier 評分演算法與 token_density 輔助指標 | dx | — | [docs/adr/013-component-health-token-density-metric.md](../adr/013-component-health-token-density-metric.md) |
+| `ADR-013` | adr | ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline | dx | — | [docs/adr/013-component-health-token-density-metric.md](../adr/013-component-health-token-density-metric.md) |
 | `ADR-014` | adr | ADR-014: wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫） | portal | — | [docs/adr/014-wizard-arbitrary-value-token-migration.md](../adr/014-wizard-arbitrary-value-token-migration.md) |
 | `ADR-015` | adr | ADR-015: 全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體 | portal | — | [docs/adr/015-data-theme-single-track-dark-mode.md](../adr/015-data-theme-single-track-dark-mode.md) |
 | `ADR-016` | adr | ADR-016: conf.d/ 目錄分層 + 混合模式 + 遷移策略 | exporter | — | [docs/adr/016-conf-d-directory-hierarchy-mixed-mode.md](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) |

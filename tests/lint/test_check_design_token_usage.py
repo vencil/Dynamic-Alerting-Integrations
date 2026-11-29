@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Tests for check_design_token_usage.py — Design token usage lint."""
 
+import json
 import os
 import subprocess
 import sys
 import textwrap
+from pathlib import Path
 
 import pytest
 
@@ -600,43 +602,157 @@ class TestSaturatedTokenAsText:
 
 
 # ---------------------------------------------------------------------------
-# Tests for check_hardcoded_slate_classes (dev-rules S1)
+# Tests for rule (d): raw Tailwind palette classes, per-file count ratchet
 # ---------------------------------------------------------------------------
 
-class TestSlateClasses:
-    """Raw slate-* Tailwind classes are not theme-aware (dev-rules S1)."""
+import _lib_palette as palette  # noqa: E402
 
-    def test_flags_common_slate_shades(self):
-        content = '<div className="bg-white text-slate-600 border-slate-200" />'
-        found = {i["cls"] for i in dtu.check_hardcoded_slate_classes(content, "x.jsx")}
-        assert found == {"text-slate-600", "border-slate-200"}
 
-    def test_waiver_shades_900_100_allowed(self):
-        # S1 Waiver: dark IDE / code-preview chrome pair
-        content = '<pre className="bg-slate-900 text-slate-100" />'
-        assert dtu.check_hardcoded_slate_classes(content, "x.jsx") == []
+def _classes(content):
+    return [cls for _, cls in palette.find_palette_classes(content)]
 
-    def test_responsive_and_state_prefixes_still_flagged(self):
-        content = '<div className="md:text-slate-500 hover:bg-slate-50" />'
-        found = {i["cls"] for i in dtu.check_hardcoded_slate_classes(content, "x.jsx")}
-        assert found == {"text-slate-500", "bg-slate-50"}
 
-    def test_token_exempt_marker_allows_slate(self):
-        content = '<div className="text-slate-600" /> {/* token-exempt: legacy */}'
-        assert dtu.check_hardcoded_slate_classes(content, "x.jsx") == []
+class TestPaletteClasses:
+    """Which strings count as a raw palette class (shared _lib_palette)."""
 
-    def test_slate_inside_comment_not_flagged(self):
-        content = "// avoid text-slate-500 here\nconst x = 1;"
-        assert dtu.check_hardcoded_slate_classes(content, "x.jsx") == []
+    def test_every_default_family_and_white_black_counted(self):
+        for fam in palette.TAILWIND_COLOR_FAMILIES:
+            assert _classes(f'<p className="text-{fam}-600" />') == [f"text-{fam}-600"], fam
+        assert _classes('<p className="bg-white text-black" />') == ["bg-white", "text-black"]
 
-    def test_no_false_match_on_translate(self):
-        # "translate" contains "slate" but has no `-slate-` boundary
-        content = '<div className="translate-x-4 select-none" />'
-        assert dtu.check_hardcoded_slate_classes(content, "x.jsx") == []
+    def test_gray_is_no_longer_allowed(self):
+        assert _classes('<p className="text-gray-500 border-gray-200" />') == [
+            "text-gray-500", "border-gray-200"]
 
-    def test_clean_token_based_file_no_slate(self):
-        content = '<div className="bg-[color:var(--da-color-surface)] text-[color:var(--da-color-fg)]" />'
-        assert dtu.check_hardcoded_slate_classes(content, "x.jsx") == []
+    def test_no_shade_waiver(self):
+        # The old S1 shade waiver (slate-900 / slate-100) is gone.
+        assert _classes('<pre className="bg-slate-900 text-slate-100" />') == [
+            "bg-slate-900", "text-slate-100"]
+
+    def test_responsive_state_and_opacity_forms(self):
+        assert _classes('<p className="md:text-red-500 hover:bg-blue-50 bg-black/50" />') == [
+            "text-red-500", "bg-blue-50", "bg-black"]
+
+    def test_no_false_match(self):
+        content = ('<div className="translate-x-4 text-[color:var(--da-color-fg)] '
+                   'bg-[color:var(--da-color-surface)] text-sm text-red-5000 bg-whitesmoke" />')
+        assert _classes(content) == []
+
+    def test_comment_and_frontmatter_ignored(self):
+        content = "---\ntitle: text-red-500\n---\n// text-slate-500\n/* bg-gray-50 */ const x = 1;"
+        assert _classes(content) == []
+
+    def test_per_line_waiver(self):
+        content = ('<pre className="bg-slate-900" /> {/* palette-ok: dark code preview */}\n'
+                   'const c = "text-red-600"; // palette-ok: brand logo\n'
+                   '<p className="text-red-600" />\n')
+        assert palette.find_palette_classes(content) == [(3, "text-red-600")]
+
+    def test_waiver_needs_a_reason(self):
+        assert palette.count_palette('<p className="text-red-600" /> {/* palette-ok: */}') == 1
+
+    def test_token_exempt_does_not_waive_palette(self):
+        assert palette.count_palette('<p className="text-red-600" /> {/* token-exempt: x */}') == 1
+
+
+def _write(root, rel, content):
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(content, encoding="utf-8")
+    return p.as_posix()
+
+
+class TestPaletteRatchet:
+    """compare_palette_baseline: the four failure kinds and the pass case."""
+
+    def _counts(self, tmp_path, files):
+        for rel, content in files.items():
+            _write(tmp_path, rel, content)
+        return dtu.scan_palette_counts(tmp_path)
+
+    def test_equal_counts_pass(self, tmp_path):
+        counts = self._counts(tmp_path, {"a.jsx": '<p className="text-red-600" />'})
+        baseline = {(tmp_path / "a.jsx").as_posix(): 1}
+        assert dtu.compare_palette_baseline(counts, baseline) == []
+
+    def test_increase_fails(self, tmp_path):
+        counts = self._counts(tmp_path, {"a.jsx": '<p className="text-red-600 bg-gray-50" />'})
+        path = (tmp_path / "a.jsx").as_posix()
+        [f] = dtu.compare_palette_baseline(counts, {path: 1})
+        assert (f["kind"], f["count"], f["baseline"]) == ("increased", 2, 1)
+
+    def test_decrease_without_update_fails(self, tmp_path):
+        counts = self._counts(tmp_path, {"a.jsx": '<p className="text-[color:var(--da-color-fg)]" />'})
+        path = (tmp_path / "a.jsx").as_posix()
+        [f] = dtu.compare_palette_baseline(counts, {path: 3})
+        assert (f["kind"], f["count"], f["baseline"]) == ("stale", 0, 3)
+
+    def test_zero_entry_is_stale(self, tmp_path):
+        counts = self._counts(tmp_path, {"a.jsx": "const x = 1;"})
+        [f] = dtu.compare_palette_baseline(counts, {(tmp_path / "a.jsx").as_posix(): 0})
+        assert f["kind"] == "stale"
+
+    def test_vanished_file_fails(self, tmp_path):
+        counts = self._counts(tmp_path, {"a.jsx": "const x = 1;"})
+        [f] = dtu.compare_palette_baseline(counts, {"gone/old.jsx": 4})
+        assert (f["path"], f["kind"]) == ("gone/old.jsx", "gone")
+
+    def test_new_file_with_palette_fails(self, tmp_path):
+        counts = self._counts(tmp_path, {"new.jsx": '<p className="text-white" />'})
+        [f] = dtu.compare_palette_baseline(counts, {})
+        assert (f["kind"], f["count"]) == ("new", 1)
+
+    def test_new_file_without_palette_passes(self, tmp_path):
+        counts = self._counts(tmp_path, {"new.jsx": "const x = 1;"})
+        assert dtu.compare_palette_baseline(counts, {}) == []
+
+    def test_waived_line_not_counted(self, tmp_path):
+        counts = self._counts(tmp_path, {
+            "a.jsx": '<p className="text-red-600" /> {/* palette-ok: brand mark */}\n'})
+        assert dtu.compare_palette_baseline(counts, {}) == []
+
+    def test_js_files_are_scanned(self, tmp_path):
+        counts = self._counts(tmp_path, {
+            "styles.js": "export const cls = 'bg-blue-50 text-blue-700';\n",
+            "notes.md": "text-red-500\n",
+        })
+        assert {Path(k).name: len(v) for k, v in counts.items()} == {"styles.js": 2}
+
+    def test_baseline_round_trip_is_sorted_and_skips_zero(self, tmp_path):
+        counts = self._counts(tmp_path, {
+            "b.jsx": '<p className="text-red-600" />',
+            "a.js": "const cls = 'bg-white text-black';",
+            "c.jsx": "const x = 1;",
+        })
+        text = dtu.render_palette_baseline(counts)
+        assert text.endswith("\n")
+        data = json.loads(text)
+        assert list(data) == sorted(data)
+        assert {Path(k).name: v for k, v in data.items()} == {"a.js": 2, "b.jsx": 1}
+        p = tmp_path / "baseline.json"
+        p.write_text(text, encoding="utf-8")
+        assert dtu.compare_palette_baseline(counts, dtu.load_palette_baseline(p)) == []
+
+    def test_malformed_baseline_is_caller_error(self, tmp_path):
+        p = tmp_path / "baseline.json"
+        p.write_text('{"a.jsx": "3"}', encoding="utf-8")
+        with pytest.raises(dtu.BaselineError):
+            dtu.load_palette_baseline(p)
+        with pytest.raises(dtu.BaselineError):
+            dtu.load_palette_baseline(tmp_path / "missing.json")
+
+    def test_repo_baseline_matches_head(self):
+        """The committed baseline equals the tree (what CI enforces)."""
+        counts = dtu.scan_palette_counts()
+        assert dtu.compare_palette_baseline(counts, dtu.load_palette_baseline()) == []
+
+    def test_rules_abc_scan_js_too(self, tmp_path, monkeypatch):
+        _write(tmp_path, "tools/x/calc.js", "const c = { color: '#abcdef' };\n")
+        monkeypatch.setattr(dtu, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(dtu, "JSX_TOOLS_DIR", tmp_path / "tools")
+        monkeypatch.setattr(dtu, "WIZARD_DIR", tmp_path / "wizard")
+        hex_issues, _, _ = dtu.scan_jsx_files()
+        assert list(hex_issues) == [str(Path("tools/x/calc.js"))]
 
 
 # ---------------------------------------------------------------------------
@@ -645,12 +761,12 @@ class TestSlateClasses:
 
 class TestScanResults:
     def test_scan_jsx_files_returns_tuple(self):
-        """scan_jsx_files returns (hex, px, token, slate) issue dicts."""
-        hex_issues, px_issues, token_issues, slate_issues = dtu.scan_jsx_files()
+        """scan_jsx_files returns (hex, px, token) issue dicts; rule (d) is
+        the separate palette ratchet."""
+        hex_issues, px_issues, token_issues = dtu.scan_jsx_files()
         assert isinstance(hex_issues, dict)
         assert isinstance(px_issues, dict)
         assert isinstance(token_issues, dict)
-        assert isinstance(slate_issues, dict)
 
     def test_direct_function_hex_detection(self, jsx_file_hex_violation):
         """Direct test of hex detection logic."""

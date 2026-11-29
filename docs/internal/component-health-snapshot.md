@@ -24,15 +24,7 @@ lang: zh
 
 ## Design Token Migration 狀態
 
-| Token Group | 定義 | Count | 佔比 |
-|:------------|:-----|------:|-----:|
-| A (mature) | density ≥10/100LOC, 0 palette | 11 | 29% |
-| B (partial) | density 5-9.9 或 <5 palette | 4 | 11% |
-| C (unmigrated) | density <5 且 ≥5 palette | 23 | 60% |
-
-**Tier 1 Group C（未遷移）**: 0/11 — ✅ Phase .a0 fully closed
-
-**Tier 1 Group A（成熟）**: 8/11 — cicd-setup-wizard、cost-estimator、notification-previewer、operator-setup-wizard、playground、rbac-setup-wizard、tenant-manager、threshold-heatmap
+本快照不再手寫分組規則或分組數字。遷移進度以每檔的 Tailwind 色票計數為準，記在 [`tools/portal/palette-baseline.json`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tools/portal/palette-baseline.json)，由 `design-token-usage` lint 守住只降不升；`scan_component_health.py` 的 `token_group` 只是參考訊號，分組規則以 `classify_token_group()` 為準。決策與終態見 [ADR-013](../adr/013-component-health-token-density-metric.md)。
 
 ## Playwright E2E 覆蓋
 

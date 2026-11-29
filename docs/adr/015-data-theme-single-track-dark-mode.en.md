@@ -20,6 +20,8 @@ Revised 2026-11-24: rewritten to describe current behavior; the decision is unch
 
 Revised 2026-11-28: the loader now sets only `data-theme`, and rule 1 is enforced by a pre-commit hook ([#4290](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4290)).
 
+Revised 2026-11-29: the description of the `design-token-usage` lint now matches the per-file palette baseline; the decision is unchanged.
+
 ## Decision
 
 The portal's JSX tools have exactly one dark mode mechanism: the `data-theme` attribute on `<html>`. All light/dark color switching is done by the tokens (CSS variables) in `docs/assets/design-tokens.css`. **JSX does not use Tailwind's `dark:` variant** (for example `dark:bg-slate-900`).
@@ -90,7 +92,7 @@ Why a single track:
 
 ### Known limitations
 
-- **Colors without a token do not switch.** Tailwind's built-in palette classes (such as `bg-red-500 text-white`) bypass the tokens and keep the same color in the dark theme. Many such classes remain in the JSX under `tools/portal/src/`, e.g. status colors and step-completed colors. This decision only solves "two mechanisms side by side on screens that have tokens", not "colors that never entered the tokens"; the latter is tracked separately. The `design-token-usage` lint looks only at added lines and catches hex color codes, px values in styles, the error/warning tokens used as foreground color, and `slate-*` classes; other palette classes are not caught.
+- **Colors without a token do not switch.** Tailwind's built-in palette classes (such as `bg-red-500 text-white`) bypass the tokens and keep the same color in the dark theme. Many such classes remain in the JSX under `tools/portal/src/`, e.g. status colors and step-completed colors. This decision only solves "two mechanisms side by side on screens that have tokens", not "colors that never entered the tokens"; the latter is tracked separately. On lines added in the current diff, the `design-token-usage` lint catches hex color codes, px values in styles and the error/warning tokens used as foreground color; palette classes (every default family, plus `white`/`black`) are counted per file against a baseline that may only go down (see [ADR-013](./013-component-health-token-density-metric.en.md)).
 - **A `dark:` that gets past the hook follows the OS, not the theme button.** The loader leaves Tailwind's `darkMode` unset, and the Tailwind CDN's default follows the OS `prefers-color-scheme`: with Light chosen and a dark OS, a `dark:bg-black` still renders black. The hook only looks at the `.jsx` and `.js` files under `tools/portal/src/`; a `dark:` written anywhere else (for example in the HTML under `docs/`) is not blocked, and none of those places carries a `dark:` class today.
 
 ## Considered Alternatives

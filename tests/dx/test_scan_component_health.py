@@ -302,3 +302,47 @@ class TestDefaultJsxRoot:
             f"{len(missing)} registry file: entries do not resolve under "
             f"JSX_ROOT default {sch.JSX_ROOT}: {missing[:5]}"
         )
+
+
+# ---------------------------------------------------------------------------
+# One palette definition (#4292): the scanner and the design-token-usage lint
+# must count the same thing, and both must import the SAME constant object.
+# ---------------------------------------------------------------------------
+_LINT_DIR = os.path.join(
+    os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
+)
+sys.path.insert(0, _LINT_DIR)
+
+import _lib_palette  # noqa: E402
+import check_design_token_usage as dtu  # noqa: E402
+
+
+class TestPaletteSingleSource:
+    def test_scanner_and_lint_share_the_constant_object(self):
+        assert sch.count_palette is _lib_palette.count_palette
+        assert dtu.find_palette_classes is _lib_palette.find_palette_classes
+        assert not hasattr(sch, "_TAILWIND_PALETTE_RE")
+        assert not hasattr(dtu, "_SLATE_CLASS_RE")
+
+    def test_scanner_count_equals_lint_count_and_baseline(self):
+        counts = dtu.scan_palette_counts()
+        baseline = dtu.load_palette_baseline()
+        reg = yaml.safe_load(sch.REGISTRY.read_text(encoding="utf-8"))
+        checked = 0
+        for tool in reg["tools"]:
+            path = sch.JSX_ROOT / tool["file"]
+            if not path.exists():
+                continue
+            rel = path.relative_to(sch.REPO).as_posix()
+            scanner_n = sch.count_tailwind_palette(
+                path.read_text(encoding="utf-8", errors="replace"))
+            assert scanner_n == len(counts[rel]), rel
+            assert scanner_n == baseline.get(rel, 0), rel
+            checked += 1
+        assert checked > 0
+
+    def test_summary_reports_baseline_totals(self, tmp_path):
+        p = tmp_path / "b.json"
+        p.write_text('{"a.jsx": 3, "b.js": 2}', encoding="utf-8")
+        assert sch.palette_baseline_summary(p) == {"files": 2, "total": 5}
+        assert sch.palette_baseline_summary(tmp_path / "missing.json") is None
