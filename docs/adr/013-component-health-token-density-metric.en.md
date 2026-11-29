@@ -101,11 +101,11 @@ Running `python3 scripts/tools/dx/scan_component_health.py --stdout --today 2026
 | The baseline lists a file that no longer exists | Stale entries are removed |
 | A file not in the baseline has palette classes | New files start at zero |
 
-In addition, in diff mode (the default in CI and pre-commit) the baseline itself is compared with the one committed at the diff base: an entry above the base's, or an entry above 0 that the base does not have, fails when the lines this diff added to that file (`git diff -M`, with rename detection) carry a palette class. So adding a class and then running `--update-baseline` does not pass, because the new class sits on an added line; a deliberate class can only be waived per line. When the added lines carry no palette class the rise is allowed and a note is printed (for example `raised 21 -> 30 without palette on added lines: counting change or move`): the file was renamed or moved (after rename detection it has no added line), or what counts changed (the source did not change, the number did). When the diff base does not have the file yet (the change that introduces it) there is nothing to compare, and that change sets the first ceiling; a file at the base that cannot be read or parsed is exit 2. `bypass-lint: design-token-usage` in the PR description covers only the hex, px and saturated-token-as-text rules, not palette classes: the palette ceiling is checked in full on every run, so a bypassed increase would merge and then fail every later run on main.
+In addition, in diff mode (the default in CI and pre-commit) every file whose head count is above 0 is recounted, by the same counter, as it was at the diff base (`git show <base>:<path>`); call that `base_recount`. A renamed file is recounted from its old path (rename pairs come from `git diff --name-status -M -z`), and a file that does not exist at the base has a `base_recount` of 0. A head count above `base_recount` fails, and the classes the head has beyond the base are listed first. The judgement does not look at the baseline file's numbers, so adding a class and then running `--update-baseline` does not pass; both sides use the same counter, so a change in what counts moves both and is not read as new classes; a rename or move is matched to its old content and is not new either; uncommenting existing classes counts 0 at the base and the real number at head, so it fails. A git failure or a base file that cannot be read is exit 2. `bypass-lint: design-token-usage` in the PR description covers only the hex, px and saturated-token-as-text rules, not palette classes: the palette ceiling is checked in full on every run, so a bypassed increase would merge and then fail every later run on main.
 
 Existing palette classes do not have to be changed; whoever removes some runs `--update-baseline` and commits it with the code.
 
-**Per-line waiver.** A line whose comment contains `palette-ok: <reason>` is not counted; the reason is required. In JSX write `{/* palette-ok: dark code preview */}`, in JS `// palette-ok: …`. There is no waiver by color family or shade.
+**Per-line waiver.** A line whose comment contains `palette-ok: <reason>` is not counted. Only a comment counts (a string such as `title="palette-ok: x"` does not), and the reason needs at least one letter or digit. In JSX write `{/* palette-ok: dark code preview */}`, in JS `// palette-ok: …`. There is no waiver by color family or shade.
 
 **How progress is read.** The baseline's sum is what is left to migrate: 1513 occurrences in 32 files at head on 2026-11-29. The scanner's `tailwind_palette` uses the same counting function, and `summary.palette_baseline` reports the baseline's file count and sum, so the scanner and the lint always give the same number for the same file. `token_group` (the A/B/C grouping) stays as a reference signal that blocks nothing; its rule is the code:
 
@@ -129,12 +129,12 @@ function severityBadgeClass(severity) {
 }
 ```
 
-After appending `export const DEMO = 'text-gray-500';` to the file, `python3 scripts/tools/lint/check_design_token_usage.py --ci` exits 1 and prints (excerpt; occurrences on lines added in this diff come first):
+After appending `export const DEMO = 'text-gray-500';` to the file, `python3 scripts/tools/lint/check_design_token_usage.py --ci` exits 1 and prints (excerpt; classes the diff base does not have come first. The same file also gets a `base_recount 4 -> head 5` finding in the same format):
 
 ```text
 [tools/portal/src/interactive/tools/_common/format/severity.js]
   (d) palette count rose 4 -> 5 (+1); new raw Tailwind palette classes are blocked — use a --da-color-* token
-    L23: text-gray-500  (added in this diff)
+    L23: text-gray-500  (not in the diff base)
     L19: bg-red-100
     L19: text-red-700
     L19: bg-amber-100
@@ -162,12 +162,13 @@ Trigger: the sum of `palette-baseline.json` is 0, and every line marked `palette
 - **Writer is only 0 or 2.** It relies on matching the key name and source strings, with no middle value; a name that happens to contain heatmap, setup and the like also gets 2.
 - **The scanner only advises.** It only reads, exits 0 on success, and is not wired into pre-commit or CI; its output file `docs/internal/component-health-snapshot.json` is listed in `.gitignore`. The only thing that blocks is the lint's palette baseline.
 - **The baseline is maintained with the code.** Removing palette classes or deleting a file needs `--update-baseline`; two PRs that change the count of the same file conflict on the same baseline line, and rerunning after the rebase resolves it.
-- **Whether a rise is allowed depends on the added lines.** A rename, a move or a change in what counts raises an entry against the diff base with no palette class on added lines, so it is allowed; a diff that moves a file and also adds palette lines to it is blocked. Rename detection uses git's default similarity threshold: a move with heavy edits is seen as a new file, and every line of a new file is an added line.
+- **Rename detection has a threshold.** Rename pairs use git's default similarity threshold; a move with heavy edits is seen as a delete plus a new file, the new file's `base_recount` is 0, and all its classes count as new.
+- **A parse error is no verdict.** When the TypeScript parser reports a parse error for any file (the head version or the base one), the lint exits 2 and names the file: its comments may not have been seen.
 - **Node and the portal's typescript are required.** Without them there is no verdict (exit 2), never a pass.
 - **Assembled classes are invisible.** See the end state above; until then, review catches them.
 - **`white`/`black` count too.** `text-white` on a saturated background is common; replacing it means choosing the matching token, not another hard-coded color.
 - **The portal's component-health page is not live data.** `tools/portal/src/interactive/tools/component-health.jsx` embeds a hard-coded snapshot (the page states a snapshot date of 2026-04-17) that does not follow the scanner; the page no longer shows the grouping, and the current palette state is the baseline.
-- **Tests hold only part of this.** `tests/lint/test_check_design_token_usage.py` holds what counts as a palette class, that comments are judged by the parser (a `/*` inside a string is not a comment), the per-line waiver, the four failing cases, that the baseline may not exceed the diff base's, that the bypass does not cover palette classes, that `.js` is counted, and that the repo's baseline matches head; `tests/dx/test_scan_component_health.py` holds that the scanner and the lint import the same function and compute the baseline's number for every registered tool, plus the exclusion of archived tools and the `archive_candidates` criteria. The Tier score thresholds, the per-signal scoring rules and the `token_group` grouping rule have no direct unit test.
+- **Tests hold only part of this.** `tests/lint/test_check_design_token_usage.py` holds what counts as a palette class, that comments are judged by the parser (a `/*` inside a string is not a comment), the per-line waiver, the four failing cases, that head may not exceed `base_recount` (uncommenting and turning a JSDoc block into a template literal fail; a rename and a counting change pass; `diff.mnemonicPrefix` does not change the result), that a parse error is exit 2, that `palette-ok` inside a string is no waiver, that the bypass does not cover palette classes, that `.js` is counted, and that the repo's baseline matches head; `tests/dx/test_scan_component_health.py` holds that the scanner and the lint import the same function and compute the baseline's number for every registered tool, plus the exclusion of archived tools and the `archive_candidates` criteria. The Tier score thresholds, the per-signal scoring rules and the `token_group` grouping rule have no direct unit test.
 
 ## Alternatives Considered
 
@@ -179,6 +180,8 @@ Trigger: the sum of `palette-baseline.json` is 0, and every line marked `palette
 | Block only lines added in the current diff | The backlog never goes down and progress is invisible; editing one line can count that line's existing classes as new |
 | Block only `slate-*` and allow `gray-*` | Both serve the same purpose, so switching family bypasses it; and it does not match the scanner's list |
 | A baseline of the repo-wide total only | When one file drops and another rises the total is unchanged, so new classes get through |
+| Compare with the numbers in the diff base's baseline file | A change in what counts moves the numbers, so new classes and a different measure look the same; a moved file becomes a new entry |
+| Block a rise only when this diff's added lines carry a palette class | Uncommenting existing classes (deleting only `/*` and `*/`) leaves no class on the changed lines, so the new classes pass |
 | The ratio `token_density = tokens / (tokens + palette)` as progress | Never implemented; a small tool (3 tokens, 0 palette) has a ratio of 1.0 without being mature; per-file counts say directly how much is left |
 | Set `tailwind.config.theme.colors` to tokens only right away | The 1513 existing occurrences would lose their color at once; kept as the end state |
 

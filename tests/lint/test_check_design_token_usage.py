@@ -663,16 +663,25 @@ class TestPaletteClasses:
         assert _classes(content) == []
 
     def test_per_line_waiver(self):
-        content = ('<pre className="bg-slate-900" /> {/* palette-ok: dark code preview */}\n'
+        content = ('<pre className="bg-slate-900">{/* palette-ok: dark code preview */}</pre>\n'
                    'const c = "text-red-600"; // palette-ok: brand logo\n'
                    '<p className="text-red-600" />\n')
         assert palette.find_palette_classes(content) == [(3, "text-red-600")]
 
     def test_waiver_needs_a_reason(self):
-        assert palette.count_palette('<p className="text-red-600" /> {/* palette-ok: */}') == 1
+        assert palette.count_palette('<p className="text-red-600">{/* palette-ok: */}</p>') == 1
+
+    def test_waiver_inside_a_string_is_not_a_waiver(self):
+        assert palette.count_palette('<p title="palette-ok: x" className="text-red-600" />') == 1
+        assert palette.count_palette("const s = 'palette-ok: brand'; const c = 'bg-white';") == 1
+
+    def test_waiver_reason_needs_a_letter_or_digit(self):
+        assert palette.count_palette('<p className="text-red-600">{/* palette-ok: - . */}</p>') == 1
+        assert palette.count_palette('<p className="text-red-600">{/* palette-ok: 深色預覽 */}</p>') == 0
+        assert palette.count_palette("const c = 'bg-white'; // palette-ok: logo 2\n") == 0
 
     def test_token_exempt_does_not_waive_palette(self):
-        assert palette.count_palette('<p className="text-red-600" /> {/* token-exempt: x */}') == 1
+        assert palette.count_palette('<p className="text-red-600">{/* token-exempt: x */}</p>') == 1
 
 
 def _write(root, rel, content):
@@ -729,7 +738,7 @@ class TestPaletteRatchet:
 
     def test_waived_line_not_counted(self, tmp_path):
         counts = self._counts(tmp_path, {
-            "a.jsx": '<p className="text-red-600" /> {/* palette-ok: brand mark */}\n'})
+            "a.jsx": '<p className="text-red-600">{/* palette-ok: brand mark */}</p>\n'})
         assert dtu.compare_palette_baseline(counts, {}) == []
 
     def test_js_files_are_scanned(self, tmp_path):
@@ -819,60 +828,143 @@ class TestPaletteCommentsByParser:
             palette.find_palette_classes_many({"a.jsx": "const a = 1;\n"})
 
 
-class TestBaselineAgainstDiffBase:
-    """--update-baseline cannot raise the ceiling: the diff base's committed
-    baseline is the reference."""
+@needs_ts
+class TestRiseAgainstBaseRecount:
+    """Diff mode: a head count above the same file recounted at the diff
+    base (by this counter; through a rename, the old path) is a rise."""
 
-    def test_raised_entry_fails(self):
-        [f] = dtu.compare_with_base_baseline({"a.jsx": 5}, {"a.jsx": 4})
-        assert (f["kind"], f["count"], f["baseline"]) == ("raised", 5, 4)
-
-    def test_new_entry_fails(self):
-        [f] = dtu.compare_with_base_baseline({"a.jsx": 4, "b.js": 2}, {"a.jsx": 4})
-        assert (f["path"], f["kind"]) == ("b.js", "added")
-
-    def test_equal_or_lower_passes(self):
-        assert dtu.compare_with_base_baseline({"a.jsx": 3}, {"a.jsx": 4, "gone.jsx": 1}) == []
+    BL = "tools/portal/palette-baseline.json"
+    A = "tools/portal/src/a.jsx"
+    BODY = ('export default function A() {\n'
+            '  return <p className="text-red-600 bg-gray-50" />;\n'
+            '}\n')
 
     @staticmethod
-    def _repo(tmp_path, baseline):
+    def _git(root, *a):
         import subprocess as sp
+        return sp.run(["git", *a], cwd=root, check=True, capture_output=True,
+                      text=True, encoding="utf-8", timeout=30).stdout.strip()
 
-        def git(*a):
-            return sp.run(["git", *a], cwd=tmp_path, check=True, capture_output=True,
-                          text=True, encoding="utf-8", timeout=30).stdout.strip()
-        git("init", "-q")
-        git("config", "user.email", "t@example.invalid")
-        git("config", "user.name", "t")
-        (tmp_path / "README").write_text("x\n", encoding="utf-8")
-        git("add", "README")
-        git("commit", "-q", "-m", "first")
-        first = git("rev-parse", "HEAD")
-        p = tmp_path / "tools" / "portal" / "palette-baseline.json"
-        p.parent.mkdir(parents=True)
-        p.write_text(baseline, encoding="utf-8")
-        git("add", "-A")
-        git("commit", "-q", "-m", "baseline")
-        return first, git("rev-parse", "HEAD")
+    def _base(self, root, files):
+        g = self._git
+        g(root, "init", "-q")
+        g(root, "config", "user.email", "t@example.invalid")
+        g(root, "config", "user.name", "t")
+        for rel, content in files.items():
+            _write(root, rel, content)
+        (root / self.BL).parent.mkdir(parents=True, exist_ok=True)
+        (root / self.BL).write_text("{}", encoding="utf-8")
+        g(root, "add", "-A")
+        g(root, "commit", "-q", "-m", "base")
+        return g(root, "rev-parse", "HEAD")
 
-    def test_reads_base_file_absent_and_bad_base(self, tmp_path, monkeypatch):
-        first, second = self._repo(tmp_path, '{"a.jsx": 4}\n')
-        monkeypatch.setattr(dtu, "REPO_ROOT", tmp_path)
-        assert dtu.load_base_palette_baseline(second) == {"a.jsx": 4}
-        assert dtu.load_base_palette_baseline(first) is None  # introducing change
-        with pytest.raises(dtu.BaselineError):
-            dtu.load_base_palette_baseline("no-such-ref")
+    def _main(self, monkeypatch, root, base, *, update=True, argv=("--ci",)):
+        """Run --update-baseline (so rule (d)'s tree-vs-baseline half is
+        satisfied, as a laundering author would), then the check."""
+        import io
+        monkeypatch.setattr(dtu, "REPO_ROOT", root)
+        monkeypatch.setattr(dtu, "PORTAL_SRC", root / "tools" / "portal" / "src")
+        monkeypatch.setattr(dtu, "PALETTE_BASELINE", root / self.BL)
+        monkeypatch.setattr(dtu, "scan_jsx_files", lambda diff_base=None: ({}, {}, {}))
+        monkeypatch.setattr(dtu, "resolve_diff_base_labeled", lambda explicit=None: (base, "base"))
+        monkeypatch.delenv("PR_BODY", raising=False)
+        out = io.StringIO()
+        monkeypatch.setattr(sys, "stdout", out)
+        if update:
+            monkeypatch.setattr(sys, "argv", ["x", "--update-baseline"])
+            with pytest.raises(SystemExit):
+                dtu.main()
+        monkeypatch.setattr(sys, "argv", ["x", *argv])
+        with pytest.raises(SystemExit) as exc:
+            dtu.main()
+        return exc.value.code, out.getvalue()
 
-    def test_unparsable_base_file_is_caller_error(self, tmp_path, monkeypatch):
-        _, second = self._repo(tmp_path, "{not json\n")
-        monkeypatch.setattr(dtu, "REPO_ROOT", tmp_path)
-        with pytest.raises(dtu.BaselineError):
-            dtu.load_base_palette_baseline(second)
+    def _append(self, root, rel, text):
+        with open(root / rel, "a", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def test_unchanged_tree_passes(self, monkeypatch, tmp_path):
+        base = self._base(tmp_path, {self.A: self.BODY})
+        assert self._main(monkeypatch, tmp_path, base)[0] == 0
+
+    def test_new_palette_line_is_blocked_even_after_update_baseline(self, monkeypatch, tmp_path):
+        base = self._base(tmp_path, {self.A: self.BODY})
+        self._append(tmp_path, self.A, "export const DEMO = 'text-gray-500';\n")
+        code, out = self._main(monkeypatch, tmp_path, base)
+        assert code == 1, out
+        assert "base_recount 2 -> head 3" in out
+        assert "L4: text-gray-500  (not in the diff base)" in out
+
+    def test_uncommenting_a_block_comment_is_blocked(self, monkeypatch, tmp_path):
+        # Blind-review experiment 1: delete only `/*` and `*/` around existing classes.
+        base = self._base(tmp_path, {self.A: self.BODY + "/*\nconst X = 'bg-blue-50 text-blue-700';\n*/\n"})
+        p = tmp_path / self.A
+        p.write_text(p.read_text(encoding="utf-8").replace("/*\n", "").replace("*/\n", ""),
+                     encoding="utf-8")
+        code, out = self._main(monkeypatch, tmp_path, base)
+        assert code == 1 and "base_recount 2 -> head 4" in out, out
+
+    def test_jsdoc_turned_template_literal_is_blocked(self, monkeypatch, tmp_path):
+        # Blind-review experiment 2: `/**` ... `*/` becomes const DOC = ` ... `;
+        base = self._base(tmp_path, {self.A: self.BODY + "/**\n * bg-blue-50 text-blue-700\n */\n"})
+        p = tmp_path / self.A
+        text = p.read_text(encoding="utf-8").replace("/**\n", "const DOC = `\n").replace(" */\n", "`;\n")
+        p.write_text(text, encoding="utf-8")
+        code, out = self._main(monkeypatch, tmp_path, base)
+        assert code == 1 and "base_recount 2 -> head 4" in out, out
+
+    def test_rename_is_allowed(self, monkeypatch, tmp_path):
+        base = self._base(tmp_path, {self.A: self.BODY})
+        (tmp_path / "tools/portal/src/moved").mkdir()
+        self._git(tmp_path, "mv", self.A, "tools/portal/src/moved/b.jsx")
+        code, out = self._main(monkeypatch, tmp_path, base)
+        assert code == 0, out
+
+    def test_counting_change_is_allowed(self, monkeypatch, tmp_path):
+        # The base's committed baseline says 1 for a file this counter counts
+        # 2 in both versions: what counts changed, nothing was written.
+        base = self._base(tmp_path, {self.A: self.BODY})
+        (tmp_path / self.BL).write_text(json.dumps({self.A: 1}), encoding="utf-8")
+        self._git(tmp_path, "commit", "-q", "-am", "old baseline")
+        base = self._git(tmp_path, "rev-parse", "HEAD")
+        code, out = self._main(monkeypatch, tmp_path, base)
+        assert code == 0, out
+
+    def test_new_file_counts_zero_at_base(self, monkeypatch, tmp_path):
+        base = self._base(tmp_path, {self.A: self.BODY})
+        _write(tmp_path, "tools/portal/src/new.jsx", "const c = 'text-white';\n")
+        self._git(tmp_path, "add", "-A")
+        code, out = self._main(monkeypatch, tmp_path, base)
+        assert code == 1 and "base_recount 0 -> head 1" in out, out
+
+    def test_mnemonic_prefix_does_not_change_the_result(self, monkeypatch, tmp_path):
+        base = self._base(tmp_path, {self.A: self.BODY})
+        self._git(tmp_path, "config", "diff.mnemonicPrefix", "true")
+        (tmp_path / "tools/portal/src/moved").mkdir()
+        self._git(tmp_path, "mv", self.A, "tools/portal/src/moved/b.jsx")
+        assert self._main(monkeypatch, tmp_path, base)[0] == 0
+        self._append(tmp_path, "tools/portal/src/moved/b.jsx", "const d = 'text-black';\n")
+        assert self._main(monkeypatch, tmp_path, base)[0] == 1
+
+    def test_unreadable_base_is_caller_error(self, monkeypatch, tmp_path):
+        self._base(tmp_path, {self.A: self.BODY})
+        assert self._main(monkeypatch, tmp_path, "no-such-ref")[0] == 2
+
+    def test_parse_error_is_caller_error(self, monkeypatch, tmp_path):
+        base = self._base(tmp_path, {self.A: self.BODY})
+        self._append(tmp_path, self.A, "const broken = <p className='text-white'>;\n")
+        code, _ = self._main(monkeypatch, tmp_path, base, update=False)
+        assert code == 2
+
+    def test_extra_occurrences_first(self):
+        head = [(3, "text-red-600"), (9, "bg-gray-50"), (12, "text-red-600")]
+        base = [(3, "text-red-600"), (7, "bg-gray-50")]
+        assert dtu.extra_occurrences(head, base) == [
+            (12, "text-red-600", True), (3, "text-red-600", False), (9, "bg-gray-50", False)]
 
 
-def _run_main(monkeypatch, tmp_path, argv, *, src, baseline, base_baseline=None, pr_body=None,
-              added=None):
-    """Run main() on a tmp tree; returns (exit code, stdout)."""
+def _run_main(monkeypatch, tmp_path, argv, *, src, baseline, pr_body=None):
+    """Run main() on a tmp tree (no git); returns (exit code, stdout)."""
     import io
     root = tmp_path / "src"
     for rel, content in src.items():
@@ -882,10 +974,6 @@ def _run_main(monkeypatch, tmp_path, argv, *, src, baseline, base_baseline=None,
     monkeypatch.setattr(dtu, "PORTAL_SRC", root)
     monkeypatch.setattr(dtu, "PALETTE_BASELINE", bl)
     monkeypatch.setattr(dtu, "scan_jsx_files", lambda diff_base=None: ({}, {}, {}))
-    monkeypatch.setattr(dtu, "resolve_diff_base_labeled", lambda explicit=None: ("BASE", "base"))
-    monkeypatch.setattr(dtu, "load_base_palette_baseline", lambda base: base_baseline)
-    monkeypatch.setattr(dtu, "get_diff_added_lines", lambda path, base: [])
-    monkeypatch.setattr(dtu, "added_lines_by_file", lambda base: added or {})
     if pr_body is None:
         monkeypatch.delenv("PR_BODY", raising=False)
     else:
@@ -899,103 +987,7 @@ def _run_main(monkeypatch, tmp_path, argv, *, src, baseline, base_baseline=None,
 
 
 @needs_ts
-class TestRiseExplainedByAddedLines:
-    """A rise against the diff base blocks only when this diff's added lines
-    (git diff -M) in that file carry a palette class."""
-
-    BL = "tools/portal/palette-baseline.json"
-
-    @staticmethod
-    def _git(root, *a):
-        import subprocess as sp
-        return sp.run(["git", *a], cwd=root, check=True, capture_output=True,
-                      text=True, encoding="utf-8", timeout=30).stdout.strip()
-
-    def _base(self, root, files, baseline):
-        g = self._git
-        g(root, "init", "-q")
-        g(root, "config", "user.email", "t@example.invalid")
-        g(root, "config", "user.name", "t")
-        for rel, content in files.items():
-            _write(root, rel, content)
-        (root / self.BL).parent.mkdir(parents=True, exist_ok=True)
-        (root / self.BL).write_text(json.dumps(baseline), encoding="utf-8")
-        g(root, "add", "-A")
-        g(root, "commit", "-q", "-m", "base")
-        return g(root, "rev-parse", "HEAD")
-
-    def _main(self, monkeypatch, root, base, baseline):
-        import io
-        (root / self.BL).write_text(json.dumps(baseline), encoding="utf-8")
-        monkeypatch.setattr(dtu, "REPO_ROOT", root)
-        monkeypatch.setattr(dtu, "PORTAL_SRC", root / "tools" / "portal" / "src")
-        monkeypatch.setattr(dtu, "PALETTE_BASELINE", root / self.BL)
-        monkeypatch.setattr(dtu, "scan_jsx_files", lambda diff_base=None: ({}, {}, {}))
-        monkeypatch.setattr(dtu, "resolve_diff_base_labeled", lambda explicit=None: (base, "base"))
-        monkeypatch.setattr(dtu, "get_diff_added_lines", lambda path, b: [])
-        monkeypatch.delenv("PR_BODY", raising=False)
-        monkeypatch.setattr(sys, "argv", ["check_design_token_usage.py", "--ci"])
-        out = io.StringIO()
-        monkeypatch.setattr(sys, "stdout", out)
-        with pytest.raises(SystemExit) as exc:
-            dtu.main()
-        return exc.value.code, out.getvalue()
-
-    A = "tools/portal/src/a.jsx"
-    B = "tools/portal/src/moved/b.jsx"
-    BODY = 'export default function A() {\n  return <p className="text-red-600 bg-gray-50" />;\n}\n'
-
-    def test_rename_is_allowed(self, monkeypatch, tmp_path):
-        base = self._base(tmp_path, {self.A: self.BODY}, {self.A: 2})
-        self._git(tmp_path, "mv", self.A, "tools/portal/src/b.jsx")
-        (tmp_path / "tools/portal/src/moved").mkdir()
-        self._git(tmp_path, "mv", "tools/portal/src/b.jsx", self.B)
-        code, out = self._main(monkeypatch, tmp_path, base, {self.B: 2})
-        assert code == 0, out
-        assert "without palette on added lines: counting change or move" in out
-
-    def test_counting_change_is_allowed(self, monkeypatch, tmp_path):
-        # The base's baseline recorded 1 for a file that counts 2 today (what
-        # counts changed); the source itself is untouched.
-        base = self._base(tmp_path, {self.A: self.BODY}, {self.A: 1})
-        code, out = self._main(monkeypatch, tmp_path, base, {self.A: 2})
-        assert code == 0, out
-        assert "raised 1 -> 2 without palette on added lines" in out
-
-    def test_new_palette_line_is_blocked(self, monkeypatch, tmp_path):
-        base = self._base(tmp_path, {self.A: self.BODY}, {self.A: 2})
-        with open(tmp_path / self.A, "a", encoding="utf-8") as fh:
-            fh.write("export const DEMO = 'text-gray-500';\n")
-        code, out = self._main(monkeypatch, tmp_path, base, {self.A: 3})
-        assert code == 1, out
-        assert "baseline entry rose 2 -> 3" in out
-
-    def test_added_lines_by_file_sees_rename_as_no_additions(self, monkeypatch, tmp_path):
-        base = self._base(tmp_path, {self.A: self.BODY}, {self.A: 2})
-        self._git(tmp_path, "mv", self.A, "tools/portal/src/c.jsx")
-        monkeypatch.setattr(dtu, "REPO_ROOT", tmp_path)
-        monkeypatch.setattr(dtu, "PORTAL_SRC", tmp_path / "tools" / "portal" / "src")
-        assert dtu.added_lines_by_file(base).get("tools/portal/src/c.jsx", set()) == set()
-
-
-@needs_ts
 class TestMainWiring:
-    def test_update_baseline_cannot_launder_an_increase(self, monkeypatch, tmp_path):
-        # The tree and the committed baseline agree (2 == 2), but the diff
-        # base's baseline says 1: someone ran --update-baseline over a new class.
-        src = {"a.jsx": '<p className="text-red-600 bg-gray-50" />\n'}
-        rel = (tmp_path / "src" / "a.jsx").as_posix()
-        code, out = _run_main(monkeypatch, tmp_path, ["--ci"], src=src,
-                              baseline={rel: 2}, base_baseline={rel: 1}, added={rel: {1}})
-        assert code == 1 and "against the diff base" in out
-
-    def test_base_without_baseline_file_sets_first_ceiling(self, monkeypatch, tmp_path):
-        src = {"a.jsx": '<p className="text-red-600" />\n'}
-        rel = (tmp_path / "src" / "a.jsx").as_posix()
-        code, _ = _run_main(monkeypatch, tmp_path, ["--ci"], src=src,
-                            baseline={rel: 1}, base_baseline=None)
-        assert code == 0
-
     def test_bypass_does_not_cover_palette_rule(self, monkeypatch, tmp_path):
         src = {"a.jsx": '<p className="text-red-600 bg-gray-50" />\n'}
         rel = (tmp_path / "src" / "a.jsx").as_posix()
@@ -1003,12 +995,6 @@ class TestMainWiring:
         code, out = _run_main(monkeypatch, tmp_path, ["--ci", "--full-scan"], src=src,
                               baseline={rel: 1}, pr_body=body)
         assert code == 1 and "does not cover rule (d)" in out
-
-    def test_added_lines_listed_first(self):
-        occ = [(3, "text-red-600"), (9, "bg-gray-50"), (12, "text-white")]
-        assert dtu.order_occurrences(occ, {9}) == [
-            (9, "bg-gray-50", True), (3, "text-red-600", False), (12, "text-white", False)]
-        assert [o[0] for o in dtu.order_occurrences(occ, None)] == [3, 9, 12]
 
 
 # ---------------------------------------------------------------------------

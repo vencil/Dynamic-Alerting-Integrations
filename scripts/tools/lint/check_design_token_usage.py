@@ -36,15 +36,15 @@ Rule (d) is a per-file count ratchet and ALWAYS counts every .jsx / .js file
 under tools/portal/src. It fails when a file's count rises above the
 baseline, when it drops below the baseline without the baseline being
 updated, when the baseline lists a file that no longer exists, and when a
-file missing from the baseline has any palette class. In diff mode the
-baseline itself is also compared with the one committed at the diff base:
-an entry above the base's, or a new entry > 0, fails when the lines this
-diff added to that file (git diff -M, rename detection) carry a palette
-class, so --update-baseline cannot launder a new class. A rise with no
-palette on added lines (a moved file, a change in what counts) is printed
-as a note and allowed. A base without the file sets the first ceiling (no
-comparison); a base that cannot be read is exit 2. After removing palette classes, run
---update-baseline and commit the baseline. Comments are located by the
+file missing from the baseline has any palette class. In diff mode every
+file with palette classes is also recounted AT THE DIFF BASE with this
+same counter (git show <base>:<path>; a renamed file through its old path,
+from git diff --name-status -M -z; a file new at head counts 0): a head
+count above that base_recount fails. The baseline's numbers play no part
+in it, so --update-baseline cannot launder a rise; a change in what counts
+applies to both sides and cancels; uncommenting existing classes counts
+0 at the base. A git or base read failure is exit 2. After removing
+palette classes, run --update-baseline and commit the baseline. Comments are located by the
 portal's TypeScript parser (node; no node or typescript = exit 2). A class
 built by string concatenation is not seen.
 
@@ -72,7 +72,7 @@ import os
 import re
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -459,7 +459,7 @@ def check_saturated_token_as_text(content: str, filename: str) -> List[Dict]:
 # NOT flip under `[data-theme="dark"]`; the `--da-color-*` tokens do. The class
 # definition lives in _lib_palette (shared with scan_component_health.py), and
 # this rule is a ratchet over PER-FILE COUNTS, not a diff-only line check
-# (plus, in diff mode, the baseline vs. the diff base's baseline):
+# (plus, in diff mode, head count vs. the same file recounted at the diff base):
 #   - count > baseline                 -> fail (new palette classes)
 #   - count < baseline                 -> fail (run --update-baseline, so the
 #                                         lower number becomes the new ceiling)
@@ -528,106 +528,98 @@ def _git(args: List[str]) -> subprocess.CompletedProcess:
     )
 
 
-def load_base_palette_baseline(base: str) -> Dict[str, int] | None:
-    """The baseline as committed at the diff base ``base``.
-
-    None when the file does not exist at the base: the change that
-    introduces it sets the first ceiling, so there is nothing to compare
-    with (treating it as an empty ceiling would fail every entry of the
-    introducing change itself). A base that is not a commit, or a file
-    there that cannot be read or parsed, raises BaselineError (exit 2).
-    """
-    spec = f"{base}:{PALETTE_BASELINE_REL}"
-    if _git(["cat-file", "-e", spec]).returncode != 0:
-        if _git(["rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"]).returncode != 0:
-            raise BaselineError(f"diff base {base!r} is not a commit; cannot read "
-                                f"{PALETTE_BASELINE_REL} there")
-        return None
-    shown = _git(["show", spec])
-    if shown.returncode != 0:
-        raise BaselineError(f"cannot read {spec}: {shown.stderr.strip()}")
-    return parse_palette_baseline(shown.stdout, spec)
-
-
-def compare_with_base_baseline(
-    baseline: Dict[str, int], base_baseline: Dict[str, int]
-) -> List[Dict]:
-    """The baseline itself may only go down relative to the diff base.
-
-    Returns findings {path, kind, count, baseline} with kind "raised" (an
-    entry above its value at the base) or "added" (an entry > 0 for a path
-    the base does not list). ``--update-baseline`` cannot launder an
-    increase: the base's file is the ceiling, and a deliberate palette class
-    is waived per line with ``palette-ok: <reason>``, which is not counted.
-    """
-    findings: List[Dict] = []
-    for path, n in baseline.items():
-        if path in base_baseline:
-            if n > base_baseline[path]:
-                findings.append({"path": path, "kind": "raised", "count": n,
-                                 "baseline": base_baseline[path], "occurrences": []})
-        elif n > 0:
-            findings.append({"path": path, "kind": "added", "count": n,
-                             "baseline": 0, "occurrences": []})
-    findings.sort(key=lambda f: f["path"])
-    return findings
-
-
-_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
-
-
-def added_lines_by_file(base: str) -> Dict[str, set]:
-    """{repo-relative path: {line numbers added since ``base``}} for the
-    portal source tree, from ONE ``git diff -M`` (rename detection: a moved
-    file whose content did not change has no added lines). The diff is of
-    the working tree against ``base``. Raises BaselineError if git fails."""
+def _portal_src_rel() -> str:
     try:
-        rel_src = PORTAL_SRC.relative_to(REPO_ROOT).as_posix()
+        return PORTAL_SRC.relative_to(REPO_ROOT).as_posix()
     except ValueError:
-        rel_src = str(PORTAL_SRC)
-    proc = _git(["-c", "core.quotePath=false", "diff", "-M", "--unified=0", "--no-color",
-                 "--no-ext-diff", base, "--", rel_src])
+        return str(PORTAL_SRC)
+
+
+def rename_map(base: str) -> Dict[str, str]:
+    """{new path: old path} for files renamed since ``base`` under the portal
+    source tree, from ``git diff --name-status -M -z`` (NUL-separated, no
+    ``a/`` / ``b/`` prefixes, so ``diff.mnemonicPrefix`` and quoting do not
+    matter). Raises BaselineError if git fails."""
+    proc = _git(["diff", "--name-status", "-M", "-z", "--no-ext-diff", base,
+                 "--", _portal_src_rel()])
     if proc.returncode != 0:
-        raise BaselineError(f"git diff -M {base} failed: {proc.stderr.strip()}")
-    out: Dict[str, set] = {}
-    current = None
-    for line in proc.stdout.splitlines():
-        if line.startswith("+++ "):
-            target = line[4:]
-            current = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
-            if current is not None:
-                out.setdefault(current, set())
-            continue
-        m = _HUNK_RE.match(line)
-        if m and current is not None:
-            start = int(m.group(1))
-            count = 1 if m.group(2) is None else int(m.group(2))
-            out[current].update(range(start, start + count))
+        raise BaselineError(f"git diff --name-status -M {base} failed: {proc.stderr.strip()}")
+    fields = proc.stdout.split("\0")
+    out: Dict[str, str] = {}
+    i = 0
+    while i < len(fields) and fields[i]:
+        status = fields[i]
+        if status[:1] in ("R", "C"):
+            old, new = fields[i + 1], fields[i + 2]
+            if status[:1] == "R":  # a copy is new content: no old path for it
+                out[new] = old
+            i += 3
+        else:
+            i += 2
     return out
 
 
-def split_unexplained_rises(
-    base_findings: List[Dict], counts: Dict[str, List[Tuple[int, str]]],
-    added: Dict[str, set],
-) -> Tuple[List[Dict], List[Dict]]:
-    """Split raised / added findings into (blocking, notes).
+def base_recount(
+    base: str, head_counts: Dict[str, List[Tuple[int, str]]]
+) -> Dict[str, List[Tuple[int, str]]]:
+    """For every head file with palette classes, its content at ``base``
+    (through a rename, its old path's content) counted by THIS counter.
+    A file that does not exist at ``base`` counts 0. One TypeScript run for
+    all base contents. Raises BaselineError if git fails, and
+    CommentScanUnavailable if the count cannot run."""
+    renames = rename_map(base)
+    sources: Dict[str, str] = {}
+    origin: Dict[str, str] = {}
+    for path, occ in head_counts.items():
+        if not occ:
+            continue
+        old = renames.get(path, path)
+        spec = f"{base}:{old}"
+        if _git(["cat-file", "-e", spec]).returncode != 0:
+            continue  # new at head: base_recount 0
+        shown = _git(["show", spec])
+        if shown.returncode != 0:
+            raise BaselineError(f"cannot read {spec}: {shown.stderr.strip()}")
+        sources[old] = shown.stdout
+        origin[path] = old
+    counted = find_palette_classes_many(sources)
+    return {path: (counted[origin[path]] if path in origin else [])
+            for path, occ in head_counts.items() if occ}
 
-    A rise is blocking only when the diff ADDED lines to that file that carry
-    a palette class. With none — a moved or renamed file (``git diff -M``
-    sees no added line), or a change in what counts (the source did not
-    change) — it is a note: the number moved, nothing new was written.
-    Laundering a new class through --update-baseline still blocks: the new
-    class sits on an added line.
-    """
-    blocking: List[Dict] = []
-    notes: List[Dict] = []
-    for f in base_findings:
-        new_lines = added.get(f["path"], set())
-        if any(ln in new_lines for ln, _ in counts.get(f["path"], [])):
-            blocking.append(f)
+
+def extra_occurrences(head: List[Tuple[int, str]], base: List[Tuple[int, str]]):
+    """Head occurrences that the base does not have (multiset difference by
+    class), in line order, followed by the rest; each tagged True when extra."""
+    remaining = Counter(cls for _, cls in base)
+    extra, rest = [], []
+    for ln, cls in head:
+        if remaining[cls] > 0:
+            remaining[cls] -= 1
+            rest.append((ln, cls, False))
         else:
-            notes.append(f)
-    return blocking, notes
+            extra.append((ln, cls, True))
+    return extra + rest
+
+
+def compare_with_base_recount(
+    head_counts: Dict[str, List[Tuple[int, str]]],
+    recount: Dict[str, List[Tuple[int, str]]],
+) -> List[Dict]:
+    """A file whose head count exceeds its base recount gained palette
+    classes in this diff (kind "raised"). The baseline file's numbers play
+    no part, so --update-baseline cannot launder a rise; a change in what
+    counts applies to both sides and cancels; a renamed file is compared
+    with its old content."""
+    findings: List[Dict] = []
+    for path, occ in sorted(head_counts.items()):
+        if not occ:
+            continue
+        base_occ = recount.get(path, [])
+        if len(occ) > len(base_occ):
+            findings.append({"path": path, "kind": "raised", "count": len(occ),
+                             "baseline": len(base_occ), "occurrences": occ,
+                             "base_occurrences": base_occ})
+    return findings
 
 
 def render_palette_baseline(counts: Dict[str, List[Tuple[int, str]]]) -> str:
@@ -753,44 +745,34 @@ _PALETTE_KIND_TEXT = {
             "({baseline}) — run --update-baseline and commit it",
     "new": "file is not in the baseline and has {count} raw Tailwind palette "
            "class(es) — use --da-color-* tokens",
-    "raised": "baseline entry rose {baseline} -> {count} (+{delta}) against the "
-              "diff base — the baseline may only go down; use a --da-color-* "
-              "token, or `palette-ok: <reason>` on a deliberate line",
-    "added": "baseline gained an entry ({count}) the diff base does not have — "
-             "new palette classes are blocked even through --update-baseline; "
-             "use --da-color-* tokens, or `palette-ok: <reason>` per line",
+    "raised": "palette classes rose against the diff base: base_recount {baseline} "
+              "-> head {count} (+{delta}), both counted by this lint — new raw "
+              "Tailwind palette classes are blocked (--update-baseline does not "
+              "change this); use a --da-color-* token, or `palette-ok: <reason>` "
+              "in a comment on a deliberate line",
 }
 _MAX_OCCURRENCES_SHOWN = 20
 
 
-def order_occurrences(occ: List[Tuple[int, str]], added_lines) -> List[Tuple[int, str, bool]]:
-    """Occurrences on lines added in the diff first (flagged True), the rest
-    after, each group in line order. ``added_lines`` None = unknown."""
-    added = set(added_lines or ())
-    fresh = [(ln, c, True) for ln, c in occ if ln in added]
-    old = [(ln, c, False) for ln, c in occ if ln not in added]
-    return fresh + old
-
-
-def _added_lines_for(path: str, diff_base: str | None):
-    if diff_base is None:
-        return None
-    try:
-        return {ln for ln, _ in get_diff_added_lines(REPO_ROOT / path, diff_base)}
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
-        return None
-
-
-def _print_palette_findings(findings: List[Dict], diff_base: str | None = None) -> None:
+def _print_palette_findings(findings: List[Dict],
+                            recount: Dict[str, List[Tuple[int, str]]] | None = None) -> None:
+    """Print rule (d) findings. With the diff base's recount, the classes the
+    head has beyond the base (multiset difference) are listed first."""
     for f in findings:
         delta = f["count"] - f["baseline"]
         print(f"[{f['path']}]")
         print("  (d) " + _PALETTE_KIND_TEXT[f["kind"]].format(
             baseline=f["baseline"], count=f["count"], delta=delta))
-        if f["kind"] in ("increased", "new"):
-            occ = order_occurrences(f["occurrences"], _added_lines_for(f["path"], diff_base))
-            for line, cls, fresh in occ[:_MAX_OCCURRENCES_SHOWN]:
-                mark = "  (added in this diff)" if fresh else ""
+        if f["kind"] in ("increased", "new", "raised"):
+            base_occ = f.get("base_occurrences")
+            if base_occ is None and recount is not None:
+                base_occ = recount.get(f["path"])
+            if base_occ is None:
+                occ = [(ln, c, False) for ln, c in f["occurrences"]]
+            else:
+                occ = extra_occurrences(f["occurrences"], base_occ)
+            for line, cls, extra in occ[:_MAX_OCCURRENCES_SHOWN]:
+                mark = "  (not in the diff base)" if extra else ""
                 print(f"    L{line}: {cls}{mark}")
             if len(occ) > _MAX_OCCURRENCES_SHOWN:
                 print(f"    ... {len(occ) - _MAX_OCCURRENCES_SHOWN} more")
@@ -811,7 +793,7 @@ def main():
         "--full-scan", action="store_true",
         help="Rules (a)(b)(c): scan ALL existing violations (default: diff-only — "
              "only added lines). Rule (d) always counts every file; with "
-             "--full-scan it is not compared with the diff base's baseline.",
+             "--full-scan files are not recounted at the diff base.",
     )
     parser.add_argument(
         "--diff-base", default=None,
@@ -826,7 +808,7 @@ def main():
         "--update-baseline", action="store_true",
         help="Rewrite tools/portal/palette-baseline.json from the current "
              "per-file palette counts, then exit (rules (a)(b)(c) are not run). "
-             "An entry raised above the diff base's still fails the next run.",
+             "A file above its count at the diff base still fails the next run.",
     )
     args = parser.parse_args()
 
@@ -851,9 +833,9 @@ def main():
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    # Resolve scan mode for rules (a)(b)(c); the same base is the ceiling
-    # for rule (d)'s baseline.
-    base_baseline = None
+    # Resolve scan mode for rules (a)(b)(c); in diff mode the same base is
+    # what rule (d) recounts.
+    recount = None
     if args.full_scan:
         scan_mode = "full-scan"
         diff_base = None
@@ -865,29 +847,15 @@ def main():
             sys.exit(EXIT_CALLER_ERROR)
         scan_mode = f"diff vs {base_label}"
         try:
-            base_baseline = load_base_palette_baseline(diff_base)
-        except BaselineError as e:
+            recount = base_recount(diff_base, palette_counts)
+        except (BaselineError, CommentScanUnavailable) as e:
             print(f"ERROR: {e}", file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
 
     hex_issues, px_issues, token_issues = scan_jsx_files(diff_base=diff_base)
     palette_findings = compare_palette_baseline(palette_counts, baseline)
-    palette_notes: List[Dict] = []
-    if base_baseline is not None:
-        rises = compare_with_base_baseline(baseline, base_baseline)
-        if rises:
-            try:
-                added = added_lines_by_file(diff_base)
-            except BaselineError as e:
-                print(f"ERROR: {e}", file=sys.stderr)
-                sys.exit(EXIT_CALLER_ERROR)
-            blocking, palette_notes = split_unexplained_rises(rises, palette_counts, added)
-            palette_findings += blocking
-    for n in palette_notes:
-        what = ("raised {baseline} -> {count}" if n["kind"] == "raised"
-                else "new entry {count}").format(**n)
-        print(f"note: [{n['path']}] {what} without palette on added lines: "
-              f"counting change or move (allowed)")
+    if recount is not None:
+        palette_findings += compare_with_base_recount(palette_counts, recount)
     palette_total = sum(len(v) for v in palette_counts.values())
 
     all_files = set(hex_issues.keys()) | set(px_issues.keys()) | set(token_issues.keys())
@@ -926,7 +894,7 @@ def main():
         print()
 
     # Rule (d): per-file palette ratchet (always a full count)
-    _print_palette_findings(palette_findings, diff_base)
+    _print_palette_findings(palette_findings, recount)
     total_violations = abc_violations + len(palette_findings)
 
     # Summary

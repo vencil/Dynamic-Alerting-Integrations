@@ -106,11 +106,11 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
 | baseline 列的檔案已不存在 | 過期的條目要清掉 |
 | 不在 baseline 的檔案有色票 | 新檔從零開始 |
 
-另外，在 diff 模式（CI 與 pre-commit 的預設）下，baseline 本身也要與 diff base 上 commit 的那份比對：任何條目比 base 高、或出現 base 沒有且大於 0 的條目，只要本次 diff 在那個檔新增的行（`git diff -M`，會偵測改名）裡有色票，就擋。所以加了色票再跑 `--update-baseline` 也過不了，因為新的色票一定在新增的行上；刻意保留的色票只能逐行豁免。新增的行裡沒有色票時放行，並印一行說明（例如 `raised 21 -> 30 without palette on added lines: counting change or move`）：這是檔案改名或搬家（偵測到改名後沒有新增行），或計數定義改變（原始碼沒動，數字變了）。diff base 上還沒有這份檔案時（引入它的那次變更）不比對，由那次變更定下第一個上限；base 上的檔案讀不到或解析失敗時結束碼 2。PR 描述裡的 `bypass-lint: design-token-usage` 只放行 hex、px 與飽和 token 當文字色三條規則，不放行色票：色票是每次都全量比對的上限，放行的增加一合併，之後 main 上每一次執行都會擋。
+另外，在 diff 模式（CI 與 pre-commit 的預設）下，每個 head 計數大於 0 的檔，都用同一個計數器重新數一次它在 diff base 上的內容（`git show <base>:<路徑>`），稱為 `base_recount`；改名的檔用舊路徑的內容（改名配對取自 `git diff --name-status -M -z`），base 上不存在的新檔 `base_recount` 為 0。head 的計數高於 `base_recount` 就擋，並把 head 比 base 多出來的色票排在最前面。這個判定不看 baseline 檔的數字，所以加了色票再跑 `--update-baseline` 也過不了；兩邊用同一個計數器，計數定義改變時兩邊一起變，不會被當成新增；改名或搬檔對到舊內容，也不算新增；把既有的註解解開，base 那份數成 0、head 數成實際的數目，照擋。git 失敗或 base 上的檔讀不到，結束碼 2。PR 描述裡的 `bypass-lint: design-token-usage` 只放行 hex、px 與飽和 token 當文字色三條規則，不放行色票：色票是每次都全量比對的上限，放行的增加一合併，之後 main 上每一次執行都會擋。
 
 舊的色票不要求改；要改時改完跑 `--update-baseline`，與程式碼一起 commit。
 
-**逐行豁免。** 同一行的註解寫 `palette-ok: <理由>`，該行不計數，理由必填。JSX 裡寫成 `{/* palette-ok: 深色程式碼預覽 */}`，JS 裡寫成 `// palette-ok: …`。沒有依色系或色階的豁免。
+**逐行豁免。** 同一行的註解寫 `palette-ok: <理由>`，該行不計數。只有寫在註解裡才算（`title="palette-ok: x"` 這種字串不算），理由至少要有一個字母或數字。JSX 裡寫成 `{/* palette-ok: 深色程式碼預覽 */}`，JS 裡寫成 `// palette-ok: …`。沒有依色系或色階的豁免。
 
 **進度怎麼看。** baseline 的加總就是剩下要遷的量；在 2026-11-29 的 head 上是 32 個檔、1513 處。掃描器輸出的 `tailwind_palette` 用同一個計數函式，`summary.palette_baseline` 直接回報 baseline 的檔數與加總，所以掃描器與 lint 對同一個檔的數字一定相同。`token_group`（A／B／C 分組）保留為參考訊號，不擋任何東西，規則以程式為準：
 
@@ -134,12 +134,12 @@ function severityBadgeClass(severity) {
 }
 ```
 
-在檔尾加一行 `export const DEMO = 'text-gray-500';` 後執行 `python3 scripts/tools/lint/check_design_token_usage.py --ci`，結束碼 1，輸出（節錄；落在本次 diff 新增行上的排在最前面）：
+在檔尾加一行 `export const DEMO = 'text-gray-500';` 後執行 `python3 scripts/tools/lint/check_design_token_usage.py --ci`，結束碼 1，輸出（節錄；diff base 上沒有的色票排在最前面。同一檔另有一則 `base_recount 4 -> head 5` 的判定，格式相同）：
 
 ```text
 [tools/portal/src/interactive/tools/_common/format/severity.js]
   (d) palette count rose 4 -> 5 (+1); new raw Tailwind palette classes are blocked — use a --da-color-* token
-    L23: text-gray-500  (added in this diff)
+    L23: text-gray-500  (not in the diff base)
     L19: bg-red-100
     L19: text-red-700
     L19: bg-amber-100
@@ -167,12 +167,13 @@ function severityBadgeClass(severity) {
 - **Writer 只有 0 與 2。** 判斷靠 key 名稱與原始碼字串比對，沒有中間值；名稱碰巧含 heatmap、setup 之類的字也會拿到 2。
 - **掃描器只給建議。** 掃描器純讀取、正常結束碼是 0，沒有接進 pre-commit 或 CI；輸出檔 `docs/internal/component-health-snapshot.json` 列在 `.gitignore`。會擋東西的只有 lint 的色票 baseline。
 - **baseline 要跟著程式碼維護。** 遷掉色票或刪檔都要重跑 `--update-baseline`；兩支 PR 改到同一個檔的計數時，baseline 的同一行會衝突，rebase 後重跑即可。
-- **上升是否放行，看新增的行。** 改名、搬家與計數定義改變會讓條目相對 diff base 上升，但新增的行裡沒有色票，所以放行；同一次 diff 既搬檔又在那個檔新增色票的行，則照擋。改名偵測用 git 預設的相似度門檻，改動太多的搬檔會被當成新檔，新檔的每一行都算新增。
+- **改名偵測有門檻。** 改名配對用 git 預設的相似度門檻；改動太多的搬檔會被當成刪除加新檔，新檔的 `base_recount` 為 0，檔內的色票全部算新增。
+- **parse error 不給結論。** TypeScript parser 對任何一份檔（head 或 base 那份）回報 parse error 時，結束碼 2 並點名檔案：那份檔的註解可能沒被看到。
 - **需要 node 與 portal 的 typescript。** 沒有就不給結論（結束碼 2），不會當成通過。
 - **拼接出來的 class 看不到。** 見上文終態；在那之前靠 review。
 - **`white`／`black` 也算。** `text-white` 疊在飽和底色上很常見，改的時候要選對應的 token，不能只換成另一個寫死的顏色。
 - **portal 的 component-health 頁面不是即時資料。** `tools/portal/src/interactive/tools/component-health.jsx` 內嵌的是一份寫死的快照（頁面標示快照日期 2026-04-17），不會隨掃描器更新；頁面已拿掉分組欄位，色票的現況以 baseline 為準。
-- **測試只守住一部分。** `tests/lint/test_check_design_token_usage.py` 守住色票的判定、註解由 parser 判斷（字串裡的 `/*` 不是註解）、逐行豁免、四種擋下的情況、baseline 不得高於 diff base、bypass 不適用於色票、`.js` 有被計數，以及 repo 的 baseline 與 head 一致；`tests/dx/test_scan_component_health.py` 守住掃描器與 lint 匯入同一個函式、對每個註冊工具算出與 baseline 相同的數字，以及 archived 工具的排除與 `archive_candidates` 的判準。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則沒有直接的單元測試。
+- **測試只守住一部分。** `tests/lint/test_check_design_token_usage.py` 守住色票的判定、註解由 parser 判斷（字串裡的 `/*` 不是註解）、逐行豁免、四種擋下的情況、head 不得高於 `base_recount`（解開註解、JSDoc 改成模板字串會擋；改名與計數定義改變放行；`diff.mnemonicPrefix` 不影響結果）、parse error 結束碼 2、字串裡的 `palette-ok` 不算豁免、bypass 不適用於色票、`.js` 有被計數，以及 repo 的 baseline 與 head 一致；`tests/dx/test_scan_component_health.py` 守住掃描器與 lint 匯入同一個函式、對每個註冊工具算出與 baseline 相同的數字，以及 archived 工具的排除與 `archive_candidates` 的判準。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則沒有直接的單元測試。
 
 ## 考慮過的替代方案
 
@@ -184,6 +185,8 @@ function severityBadgeClass(severity) {
 | 只擋本次 diff 新增的行 | 存量永遠不會往下走，也看不出進度；改一行就可能把整行既有的色票算成新增 |
 | 只擋 `slate-*`、准用 `gray-*` | 兩者用途相同，換個色系就繞過；與掃描器的名單也對不起來 |
 | 只記全 repo 總數的 baseline | 一個檔降、另一個檔升時總數不變，新增的色票擋不到 |
+| 比對 diff base 上的 baseline 檔數字 | 計數定義一改，數字就跟著變，分不出是新寫的色票還是量法不同；搬檔也會變成新條目 |
+| 只在本次 diff 新增的行含色票時才擋上升 | 把既有註解解開（只刪 `/*`、`*/`）時，改動的行上沒有色票，新的色票照樣放行 |
 | 以 `token_density = tokens / (tokens + palette)` 比例當進度 | 從未實作；小工具（3 個 token、0 個色票）比例是 1.0 卻不成熟；每檔計數直接說明還剩多少 |
 | 立刻設 `tailwind.config.theme.colors` 只留 token | 存量 1513 處會同時失去顏色；留作終態 |
 

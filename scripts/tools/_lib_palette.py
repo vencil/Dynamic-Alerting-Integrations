@@ -32,8 +32,12 @@ Waiver
 ------
 A line carrying ``palette-ok: <reason>`` (in any comment form, e.g.
 ``// palette-ok: dark code preview`` or ``{/* palette-ok: dark code preview */}``
-in JSX) is not counted. The reason is required. There is no shade-based
-waiver.
+in JSX) is not counted. The marker counts only inside a comment (in a
+string, ``title="palette-ok: x"``, it is text), and the reason needs a letter
+or digit. There is no shade-based waiver.
+
+A source the TypeScript parser reports a parse error for is no verdict
+(CommentScanUnavailable, exit 2): its comments may not have been seen.
 
 Known limit
 -----------
@@ -88,9 +92,12 @@ PALETTE_CLASS_RE = re.compile(
     + r")(?![\w-])"
 )
 
-#: Per-line waiver marker; a reason after the colon is mandatory (the
-#: closing ``*/`` or ``}`` of an empty JSX comment does not count as one).
-PALETTE_WAIVER_RE = re.compile(r"palette-ok:[ \t]*[^\s*/}]")
+#: Per-line waiver marker. It counts only inside a comment (the raw line has
+#: it, the comment-free line does not), and its reason — the text after the
+#: colon up to the end of the comment or line — needs at least one letter or
+#: digit (``-`` or ``.`` alone is no reason).
+PALETTE_WAIVER_RE = re.compile(r"palette-ok:(.*?)(?:\*/|$)")
+_REASON_RE = re.compile(r"[^\W_]")
 
 #: Which portal source files are scanned.
 PALETTE_SUFFIXES: Tuple[str, ...] = (".jsx", ".js")
@@ -130,20 +137,34 @@ def code_lines_many(sources: Dict[str, str]) -> Dict[str, List[str]]:
     if isinstance(result, _lib_engine.NoVerdict):
         raise CommentScanUnavailable(
             f"{result.message()}\nthe palette count did not run")
+    unparsed = [f"{r['path']}:{r['error']}" for r in result.data if r.get("error")]
+    if unparsed:
+        # A file the parser could not read may have comments it never saw:
+        # no verdict (as #4369's visible-text treats parseDiagnostics).
+        raise CommentScanUnavailable(
+            "typescript could not parse " + "; ".join(unparsed)
+            + "\nthe palette count did not run")
     return {r["path"]: r["code"].splitlines() for r in result.data}
 
 
-def is_palette_waived(line: str) -> bool:
-    """True when the raw line carries a ``palette-ok: <reason>`` marker."""
-    return bool(PALETTE_WAIVER_RE.search(line))
+def is_palette_waived(line: str, code_line: str | None = None) -> bool:
+    """True when the raw ``line`` carries ``palette-ok: <reason>`` in a
+    comment: ``code_line`` (the same line with comments blanked) no longer
+    has the marker, and the reason has a letter or digit. Without
+    ``code_line`` only the reason is checked."""
+    m = PALETTE_WAIVER_RE.search(line)
+    if not m or not _REASON_RE.search(m.group(1)):
+        return False
+    return code_line is None or "palette-ok:" not in code_line
 
 
 def _palette_in(content: str, code_lines: List[str]) -> List[Tuple[int, str]]:
     found: List[Tuple[int, str]] = []
     for i, line in enumerate(content.splitlines(), 1):
-        if is_palette_waived(line):
+        code = code_lines[i - 1]
+        if is_palette_waived(line, code):
             continue
-        for m in PALETTE_CLASS_RE.finditer(code_lines[i - 1]):
+        for m in PALETTE_CLASS_RE.finditer(code):
             found.append((i, m.group(0)))
     return found
 

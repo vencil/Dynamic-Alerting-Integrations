@@ -471,17 +471,20 @@ def _node_esbuild_parse(proc: subprocess.CompletedProcess, expect: dict) -> list
 def _node_comment_free(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
     """_lib_palette's comment blanker (``lint/_ts_comment_free.mjs``,
     TypeScript from the portal's lockfile, #4292; shaped like #4369's
-    ``visible-text``): rc 0 and exactly one ``{path, code}`` result per
-    source file it was handed (``expect["paths"]``), ``code`` a string. A
+    ``visible-text``): rc 0 and exactly one ``{path, code, error}`` result
+    per source file it was handed (``expect["paths"]``), ``code`` a string,
+    ``error`` the first parse diagnostic or null (the caller refuses a file
+    with one). A
     missing or doubled path is a file never read; a non-zero exit
     (typescript not installed: rc 3, the remedy on stderr) is no run."""
     if proc.returncode != 0:
         raise NoProof("non-zero exit")
     doc = _json_stdout(proc)
     if not (isinstance(doc, list)
-            and all(isinstance(r, dict) and {"path", "code"} <= r.keys()
-                    and isinstance(r["code"], str) for r in doc)):
-        raise NoProof("stdout is not a list of {path, code} results")
+            and all(isinstance(r, dict) and {"path", "code", "error"} <= r.keys()
+                    and isinstance(r["code"], str)
+                    and (r["error"] is None or isinstance(r["error"], str)) for r in doc)):
+        raise NoProof("stdout is not a list of {path, code, error} results")
     if sorted(r["path"] for r in doc) != sorted(expect["paths"]):
         raise NoProof(f"{len(doc)} result(s) for {len(expect['paths'])} file(s), "
                       "not one per file")

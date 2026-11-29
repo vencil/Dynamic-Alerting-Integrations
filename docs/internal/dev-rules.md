@@ -239,9 +239,9 @@ Phase .a0 token 遷移期間確立的慣例，適用所有 JSX 互動工具。
 
 **為什麼**：寫死的色票 class **不會隨主題翻色**——`text-gray-600` 在 `[data-theme="dark"]` 下仍是 gray-600，repo 內沒有任何 CSS 覆寫它；`--da-color-*` token 才會翻色（如 `--da-color-muted` 淺 `#475569` → 深 `#94a3b8`）。重點是「用會翻色的 token」，不是避開某個色調——`--da-color-muted` 本身就是 slate-600。
 
-**豁免**：逐行標記，同一行的註解寫 `palette-ok: <理由>`（JSX 裡寫成 `{/* palette-ok: 深色程式碼預覽 */}`，JS 裡 `// palette-ok: …`），理由必填；該行不計數。沒有依色階的豁免（舊的 `slate-900`／`slate-100` 例外已取消）。
+**豁免**：逐行標記，同一行的註解寫 `palette-ok: <理由>`（JSX 裡寫成 `{/* palette-ok: 深色程式碼預覽 */}`，JS 裡 `// palette-ok: …`），只認註解裡的標記，理由至少要有一個字母或數字；該行不計數。沒有依色階的豁免（舊的 `slate-900`／`slate-100` 例外已取消）。
 
-**強制**：pre-commit `design-token-usage`（`scripts/tools/lint/check_design_token_usage.py`）每次全量掃描，以每檔計數比對 `tools/portal/palette-baseline.json`：某檔計數增加、計數下降但 baseline 沒更新、baseline 列的檔案已不存在、不在 baseline 的新檔有色票，四種都擋；baseline 本身也不得高於 diff base 上的那份（加了色票再跑 `--update-baseline` 也會擋），PR body 的 `bypass-lint` 不適用於色票。註解由 portal 的 TypeScript parser 判斷，需要 node 與 `make portal-deps`。遷掉一些之後跑 `python3 scripts/tools/lint/check_design_token_usage.py --update-baseline` 並一起 commit。用字串拼接組出的 class 掃不到；終態與後續見 [ADR-013](../adr/013-component-health-token-density-metric.md)。
+**強制**：pre-commit `design-token-usage`（`scripts/tools/lint/check_design_token_usage.py`）每次全量掃描，以每檔計數比對 `tools/portal/palette-baseline.json`：某檔計數增加、計數下降但 baseline 沒更新、baseline 列的檔案已不存在、不在 baseline 的新檔有色票，四種都擋；diff 模式下每檔還會用同一個計數器重數它在 diff base 上的內容（改名對到舊路徑），head 較多就擋（加了色票再跑 `--update-baseline` 也會擋），PR body 的 `bypass-lint` 不適用於色票。註解由 portal 的 TypeScript parser 判斷，需要 node 與 `make portal-deps`。遷掉一些之後跑 `python3 scripts/tools/lint/check_design_token_usage.py --update-baseline` 並一起 commit。用字串拼接組出的 class 掃不到；終態與後續見 [ADR-013](../adr/013-component-health-token-density-metric.md)。
 
 ### S2. Playwright spec 含 `assertNoAbsoluteRootHrefs` 守門
 

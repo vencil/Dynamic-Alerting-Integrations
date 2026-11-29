@@ -63,7 +63,11 @@ function commentRanges(sf, text) {
   const visit = (node) => {
     // JSDoc nodes sit inside a comment; the comment itself is collected below.
     if (node.kind >= K.FirstJSDocNode && node.kind <= K.LastJSDocNode) return;
-    const children = node.getChildren(sf);
+    // getChildren() lists a node's attached JSDoc first; those are not
+    // tokens. A token that carries JSDoc (the end-of-file token after a
+    // trailing `/** ... */`) is still a leaf, so they are filtered out first.
+    const children = node.getChildren(sf).filter(
+      (c) => !(c.kind >= K.FirstJSDocNode && c.kind <= K.LastJSDocNode));
     if (children.length > 0) { children.forEach(visit); return; }
     // A leaf token: its comments are in the trivia between its full start and
     // its start. JSX text has no trivia (a `//` in it is text).
