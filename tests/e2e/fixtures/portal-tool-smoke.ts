@@ -131,7 +131,10 @@ export async function runToolSmokeChecks(
 
   // A `dark:` class in the rendered tool: the loader's Tailwind darkMode never
   // matches, so the class is silently inert — fail here instead (ADR-015).
-  const { neverMatching } = await tailwindGeneratedRules(page);
+  const { tailwindRan, neverMatching } = await tailwindGeneratedRules(page);
+  // No `--tw-` rule means the CDN never ran: an empty list would then be
+  // "not measured", not "no dark: class" — fail instead of passing.
+  expect(tailwindRan, 'Tailwind generated no CSS: the :not(*) scan measured nothing').toBe(true);
   expect(
     neverMatching,
     'Tailwind generated `:not(*)` rules: a `dark:` class reached the page (ADR-015)'
