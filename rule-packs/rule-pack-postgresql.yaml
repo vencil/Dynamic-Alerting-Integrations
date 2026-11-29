@@ -38,19 +38,25 @@ groups:
       #   - pg_stat_activity_count is one series per (datname, state,
       #     usename, application_name, backend_type, wait_event…), so the
       #     server's connections are their SUM, not the largest series.
-      #   - It counts client backends only (measured on postgres_exporter
-      #     v0.21.1: autovacuum, checkpointer, walwriter… are not in it) —
-      #     the backends max_connections limits; autovacuum workers,
-      #     walsenders and background workers have slots of their own.
-      #     Idle connections hold a slot too, so they are counted.
-      #   - Per `instance`, against that server's own max_connections: a
-      #     primary and a replica each have one.
+      #   - Only `client backend` rows: those are what max_connections
+      #     limits (idle ones hold a slot too). The exporter's count also
+      #     takes in parallel workers and database walsenders (measured on
+      #     postgres_exporter v0.21.1), which have slots of their own
+      #     (max_worker_processes, max_wal_senders). backend_type="" keeps
+      #     the exporter's zero-filled rows and exporters without the label
+      #     (v0.12.1 serves none, measured).
+      #   - Per server, against that server's own max_connections: a primary
+      #     and a replica each have one. A server is its `instance` plus
+      #     `server`, the label an exporter up to v0.12.1 puts on each of its
+      #     DSNs (measured; v0.21.1 serves none, so it is "" there). Assumes
+      #     each server is scraped once — a second target with the same
+      #     `instance` (two Services selecting one exporter) doubles the sum.
       - record: tenant:pg_connection_usage:ratio
         expr: |
           100 * max by(tenant, da_cluster) (
-            sum by(tenant, da_cluster, instance) (pg_stat_activity_count)
-            / on(tenant, da_cluster, instance)
-            clamp_min(max by(tenant, da_cluster, instance) (pg_settings_max_connections), 1)
+            sum by(tenant, da_cluster, instance, server) (pg_stat_activity_count{backend_type=~"client backend|"})
+            / on(tenant, da_cluster, instance, server)
+            clamp_min(max by(tenant, da_cluster, instance, server) (pg_settings_max_connections), 1)
           )
 
       # Replication lag in seconds (max across replicas)
