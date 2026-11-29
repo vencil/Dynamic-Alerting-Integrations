@@ -2245,7 +2245,8 @@ SPAWNS: dict[Key, tuple[str, ...]] = {
     ("../ops/bench_synth_tenants.py", "--state-file"): ("da-guard", "kubectl"),
     ("../ops/workflow_path_filter.py", "--out"): ("git",),
     ("../ops/configmap_assemble.py", "--output"): ("da-crdecode", "da-guard", "da-read", "kubectl", "python"),
-    ("dx/compile_custom_alerts.py", "--out"): ("da-guard",),
+    # #4264: the compiled rules are compared as Prometheus prints them (da-read).
+    ("dx/compile_custom_alerts.py", "--out"): ("da-guard", "da-read"),
     ("dx/describe_tenant.py", "-o/--output"): ("da-guard",),
     ("dx/generate_changelog.py", "-o/--output"): ("git",),
     ("dx/generate_tenant_fixture.py", "-o/--output"): ("da-guard",),
