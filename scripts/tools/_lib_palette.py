@@ -22,7 +22,11 @@ followed by either a Tailwind v3 default color family plus a shade
 (``slate-50`` .. ``rose-950``) or ``white`` / ``black``. Responsive / state
 prefixes (``md:``, ``hover:``) and opacity suffixes (``/50``) still match.
 Text inside ``//`` and ``/* */`` comments and a leading YAML frontmatter
-block is ignored.
+block is ignored. Where the comments are is asked of the portal's own
+TypeScript parser (``lint/_ts_comment_free.mjs`` run by node), so the same
+characters inside a string, a template literal, a regex or JSX text are
+code, not a comment. No node or no typescript under ``tools/portal``
+(``make portal-deps``) raises CommentScanUnavailable: no count, exit 2.
 
 Waiver
 ------
@@ -40,9 +44,12 @@ ADR-013 records the end state that closes that gap (restricting
 """
 from __future__ import annotations
 
+import functools
+import json
+import os
 import re
 from pathlib import Path
-from typing import Iterable, List, Tuple
+from typing import Dict, Iterable, List, Tuple
 
 #: Tailwind v3 default color families (every one in the default theme).
 TAILWIND_COLOR_FAMILIES: Tuple[str, ...] = (
@@ -89,77 +96,41 @@ PALETTE_WAIVER_RE = re.compile(r"palette-ok:[ \t]*[^\s*/}]")
 PALETTE_SUFFIXES: Tuple[str, ...] = (".jsx", ".js")
 
 
-def strip_js_comments(content: str) -> List[str]:
-    """Return one entry per line with comments and frontmatter blanked.
+#: The node helper that blanks comments (the portal's TypeScript).
+TS_COMMENT_HELPER = Path(__file__).resolve().parent / "lint" / "_ts_comment_free.mjs"
+#: The portal package whose node_modules/typescript (and esbuild-shared.mjs)
+#: the helper loads.
+PORTAL_DIR = Path(__file__).resolve().parents[2] / "tools" / "portal"
 
-    ``//`` line comments (but not the ``//`` of ``https://``) and ``/* */``
-    block comments are replaced by spaces, keeping columns and line count,
-    so code on the same line as a trailing comment is still scanned. A
-    leading YAML frontmatter block (``---`` .. ``---``) is blanked too:
-    jsx-loader tools carry one. A ``/* token-exempt`` marker is kept
-    verbatim so a caller can still see it.
-    """
-    raw_lines = content.splitlines()
 
-    fm_end = -1
-    if raw_lines and raw_lines[0].strip() == "---":
-        for idx in range(1, len(raw_lines)):
-            if raw_lines[idx].strip() == "---":
-                fm_end = idx
-                break
+class CommentScanUnavailable(Exception):
+    """The TypeScript comment scan could not run: no node, typescript not
+    installed under tools/portal (``make portal-deps``) or not the lockfile's
+    version, or the helper's output had no proof. Callers exit 2."""
 
-    out: List[str] = []
-    in_block = False
-    for li, line in enumerate(raw_lines):
-        if fm_end != -1 and li <= fm_end:
-            out.append(" " * len(line))
-            continue
-        buf = []
-        i = 0
-        n = len(line)
-        while i < n:
-            if in_block:
-                end = line.find("*/", i)
-                if end == -1:
-                    buf.append(" " * (n - i))
-                    i = n
-                else:
-                    buf.append(" " * (end + 2 - i))
-                    i = end + 2
-                    in_block = False
-                continue
-            if line.startswith("/* token-exempt", i) or line.startswith(
-                "/*token-exempt", i
-            ):
-                buf.append(line[i:])
-                i = n
-                continue
-            star = line.find("/*", i)
-            slash = -1
-            probe = i
-            while True:
-                cand = line.find("//", probe)
-                if cand == -1:
-                    break
-                if cand > 0 and line[cand - 1] == ":":
-                    probe = cand + 2
-                    continue
-                slash = cand
-                break
-            if slash != -1 and (star == -1 or slash < star):
-                buf.append(line[i:slash])
-                buf.append(" " * (n - slash))
-                i = n
-            elif star != -1:
-                buf.append(line[i:star])
-                buf.append("  ")
-                i = star + 2
-                in_block = True
-            else:
-                buf.append(line[i:])
-                i = n
-        out.append("".join(buf))
-    return out
+
+def code_lines_many(sources: Dict[str, str]) -> Dict[str, List[str]]:
+    """Per source, one entry per line (``str.splitlines``) with the front
+    matter emptied and every comment blanked, from ONE node run of the
+    portal's TypeScript parser (``lint/_ts_comment_free.mjs``). ``sources``
+    maps a label (its suffix picks JSX / JS parsing) to text. Line numbers
+    are the file's. Raises CommentScanUnavailable when there is no verdict."""
+    if not sources:
+        return {}
+    import _lib_engine  # local: _lib_engine imports nothing from here
+    node = _lib_engine.locate("node")
+    if isinstance(node, _lib_engine.NoVerdict):
+        raise CommentScanUnavailable(f"{node.reason}; the palette count did not run")
+    payload = [{"path": k, "source": v} for k, v in sources.items()]
+    env = dict(os.environ, DA_PORTAL_DIR=str(PORTAL_DIR.resolve()))
+    result = _lib_engine.run(
+        node, "comment-free", [str(TS_COMMENT_HELPER)],
+        stdin_text=json.dumps(payload), env=env, timeout=180,
+        expect={"paths": list(sources)})
+    if isinstance(result, _lib_engine.NoVerdict):
+        raise CommentScanUnavailable(
+            f"{result.message()}\nthe palette count did not run")
+    return {r["path"]: r["code"].splitlines() for r in result.data}
 
 
 def is_palette_waived(line: str) -> bool:
@@ -167,12 +138,9 @@ def is_palette_waived(line: str) -> bool:
     return bool(PALETTE_WAIVER_RE.search(line))
 
 
-def find_palette_classes(content: str) -> List[Tuple[int, str]]:
-    """Return ``(line_number, class)`` for every counted palette class."""
+def _palette_in(content: str, code_lines: List[str]) -> List[Tuple[int, str]]:
     found: List[Tuple[int, str]] = []
-    lines = content.splitlines()
-    code_lines = strip_js_comments(content)
-    for i, line in enumerate(lines, 1):
+    for i, line in enumerate(content.splitlines(), 1):
         if is_palette_waived(line):
             continue
         for m in PALETTE_CLASS_RE.finditer(code_lines[i - 1]):
@@ -180,9 +148,27 @@ def find_palette_classes(content: str) -> List[Tuple[int, str]]:
     return found
 
 
-def count_palette(content: str) -> int:
+def find_palette_classes_many(sources: Dict[str, str]) -> Dict[str, List[Tuple[int, str]]]:
+    """``(line_number, class)`` for every counted palette class, per source,
+    with one TypeScript run for all of them."""
+    code = code_lines_many(sources)
+    return {k: _palette_in(v, code[k]) for k, v in sources.items()}
+
+
+@functools.lru_cache(maxsize=256)
+def _find_one(content: str, label: str) -> Tuple[Tuple[int, str], ...]:
+    return tuple(find_palette_classes_many({label: content})[label])
+
+
+def find_palette_classes(content: str, label: str = "source.jsx") -> List[Tuple[int, str]]:
+    """``(line_number, class)`` for every counted palette class in one
+    source (``label``'s suffix picks JSX or JS parsing)."""
+    return list(_find_one(content, label))
+
+
+def count_palette(content: str, label: str = "source.jsx") -> int:
     """Number of counted palette classes in ``content``."""
-    return len(find_palette_classes(content))
+    return len(_find_one(content, label))
 
 
 def iter_palette_files(root: Path) -> Iterable[Path]:

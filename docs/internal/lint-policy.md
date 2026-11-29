@@ -215,7 +215,7 @@ JS lint。偵測刻意**窄**（只認目錄 content-scanning、排除
 ### Design-token migration 準則（#444 收尾上抬）
 
 `check_design_token_usage.py`（(b) class；以下三項為 diff-only fatal gate，另有
-Tailwind 色票的每檔計數 ratchet，見 [dev-rules S1](dev-rules.md)）擋 portal JSX／JS 裡
+Tailwind 色票的每檔計數 ratchet，見 [dev-rules S1](dev-rules.md)）擋 portal JSX 裡
 新增的硬編碼 hex/px，以及**飽和 error/warning token 當文字色**（`text-[…--da-color-error)]`
 → 改 AA 版 `-error-text`/`-warning-text`，WCAG 1.4.3；#904 codify 防 stroke-as-text 復發）。
 **遇到既有違規要遷移成 `var(--da-*)` token 時，依下列耐久準則**

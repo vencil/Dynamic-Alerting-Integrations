@@ -25,7 +25,7 @@
   "tools/portal/src/interactive/tools/rule-pack-detail.jsx": 28,
   "tools/portal/src/interactive/tools/rule-pack-matrix.jsx": 46,
   "tools/portal/src/interactive/tools/rule-pack-selector.jsx": 52,
-  "tools/portal/src/interactive/tools/runbook-viewer.jsx": 21,
+  "tools/portal/src/interactive/tools/runbook-viewer.jsx": 30,
   "tools/portal/src/interactive/tools/schema-explorer.jsx": 42,
   "tools/portal/src/interactive/tools/self-service-portal.jsx": 12,
   "tools/portal/src/interactive/tools/template-gallery.jsx": 82,

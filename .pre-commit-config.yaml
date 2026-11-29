@@ -546,13 +546,15 @@ repos:
         entry: python3 -X utf8 scripts/tools/lint/check_design_token_usage.py --ci
         language: python
         pass_filenames: false
-        files: ^(tools/portal/src/.*\.jsx?|tools/portal/palette-baseline\.json|scripts/tools/_lib_palette\.py|scripts/tools/lint/check_design_token_usage\.py)$
+        files: ^(tools/portal/src/.*\.jsx?|tools/portal/(palette-baseline\.json|package-lock\.json)|scripts/tools/_lib_palette\.py|scripts/tools/lint/(check_design_token_usage\.py|_ts_comment_free\.mjs))$
         # PR #387: rules (a)(b)(c) diff-only (lint-policy.md §3 class b);
         # promoted from [manual] to default pre-commit stage to match
         # other class (b) lints and let CI Lint job invoke directly.
         # #4292: rule (d) is a per-file palette-count ratchet against
-        # tools/portal/palette-baseline.json — always a full scan, and .js
-        # is scanned too, so both are in `files:`.
+        # tools/portal/palette-baseline.json — always a full count, .js
+        # included — whose comments the lockfile's typescript locates
+        # (lint/_ts_comment_free.mjs; a lockfile bump changes the answer),
+        # so all of them are in `files:`. (a)(b)(c) stay on .jsx.
 
       # WCAG 1.4.1 / 3.3.2 / 4.1.2 floor — auto-runs on changed JSX files,
       # exit 1 if any new violation surfaces. Codifies the WCAG cleanup

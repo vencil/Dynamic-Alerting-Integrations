@@ -29,20 +29,28 @@ Lint class & scope (lint-policy.md §3)
 Class **(b)** — negative pattern + token-exempt allowlist.
 Rules (a)(b)(c) default scope: **diff-only** — only lines ADDED in current
 diff vs base emit findings. Override with --full-scan for periodic manual
-audit. Scanned files: .jsx and .js under tools/portal/src.
+audit. Scanned files: .jsx under tools/portal/src/interactive/tools and
+tools/portal/src/getting-started.
 
-Rule (d) is a per-file count ratchet and ALWAYS scans every .jsx / .js file
+Rule (d) is a per-file count ratchet and ALWAYS counts every .jsx / .js file
 under tools/portal/src. It fails when a file's count rises above the
 baseline, when it drops below the baseline without the baseline being
 updated, when the baseline lists a file that no longer exists, and when a
-file missing from the baseline has any palette class. After removing
-palette classes, run --update-baseline and commit the baseline. A class
-built by string concatenation is not seen (line-based regex).
+file missing from the baseline has any palette class. In diff mode the
+baseline itself is also compared with the one committed at the diff base:
+an entry above the base's, or a new entry > 0, fails, so --update-baseline
+cannot raise the ceiling (a base without the file counts as empty; a base
+that cannot be read is exit 2). After removing palette classes, run
+--update-baseline and commit the baseline. Comments are located by the
+portal's TypeScript parser (node; no node or typescript = exit 2). A class
+built by string concatenation is not seen.
 
-Bypass (per lint-policy.md §4):
+Bypass (per lint-policy.md §4), rules (a)(b)(c) only:
     Add to PR description body:
         bypass-lint: design-token-usage
         reason: <≥30 words explaining why this case is legitimate>
+    Rule (d) cannot be bypassed: a bypassed increase would merge and then
+    fail every later run on main. Use `palette-ok: <reason>` per line.
 
 用法:
     # Diff-only (default; CI sets LINT_DIFF_BASE / GITHUB_BASE_REF)
@@ -78,9 +86,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_palette import (  # noqa: E402  (#4292: one palette definition)
-    find_palette_classes,
+    CommentScanUnavailable,
+    find_palette_classes_many,
     iter_palette_files,
-    strip_js_comments,
 )
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
@@ -102,8 +110,9 @@ DESIGN_TOKENS = REPO_ROOT / "docs" / "assets" / "design-tokens.css"
 # compares per-file counts with this baseline (#4292).
 PORTAL_SRC = REPO_ROOT / "tools" / "portal" / "src"
 PALETTE_BASELINE = REPO_ROOT / "tools" / "portal" / "palette-baseline.json"
-# Rules (a)(b)(c) scan the same suffixes as rule (d).
-SCAN_SUFFIXES = (".jsx", ".js")
+PALETTE_BASELINE_REL = "tools/portal/palette-baseline.json"
+# Rules (a)(b)(c) scan .jsx only (rule (d) alone also scans .js).
+SCAN_SUFFIXES = (".jsx",)
 
 
 # ---------------------------------------------------------------------------
@@ -122,10 +131,95 @@ def _is_exempt(line: str) -> bool:
     return bool(_EXEMPT_RE.search(line))
 
 
-# The comment stripper is shared with rule (d) and the component-health
-# scanner, so a palette class inside a comment is ignored identically by
-# both (see _lib_palette.strip_js_comments for the exact rules).
-_strip_comments = strip_js_comments
+def _strip_comments(content: str) -> List[str]:
+    """Return per-line code with // line comments and /* */ block comments
+    blanked out (replaced by spaces, preserving column positions and line
+    count). This stops false positives where a hex-shaped token sits inside a
+    comment — most commonly issue/PR references like `(extracted in PR #153)`
+    inside a multi-line /* ... */ doc block, which the old per-line
+    startswith("*") check could not see (continuation lines don't start with
+    '*'). A /* token-exempt */ marker is preserved verbatim so the exempt
+    check still sees it.
+
+    Blanking (not deleting) keeps each line's other code intact, so a real
+    violation on the same line as a trailing comment is still caught, e.g.
+    ``color: '#abcdef' /* note */`` still reports #abcdef.
+
+    Leading YAML frontmatter (a ``---`` fence at the very top of the file
+    through the closing ``---``) is also blanked: jsx-loader tools carry a
+    metadata block whose prose routinely contains issue refs like ``PR #158``
+    that are hex-shaped but obviously not colors.
+    """
+    raw_lines = content.splitlines()
+
+    # Blank a leading YAML frontmatter block (--- ... ---).
+    fm_end = -1
+    if raw_lines and raw_lines[0].strip() == "---":
+        for idx in range(1, len(raw_lines)):
+            if raw_lines[idx].strip() == "---":
+                fm_end = idx
+                break
+
+    out: List[str] = []
+    in_block = False
+    for li, line in enumerate(raw_lines):
+        if fm_end != -1 and li <= fm_end:
+            out.append(" " * len(line))
+            continue
+        buf = []
+        i = 0
+        n = len(line)
+        while i < n:
+            if in_block:
+                end = line.find("*/", i)
+                if end == -1:
+                    buf.append(" " * (n - i))
+                    i = n
+                else:
+                    buf.append(" " * (end + 2 - i))
+                    i = end + 2
+                    in_block = False
+                continue
+            # not in a block comment
+            # token-exempt marker: keep the rest of the line verbatim so
+            # _is_exempt() still matches it.
+            if line.startswith("/* token-exempt", i) or line.startswith(
+                "/*token-exempt", i
+            ):
+                buf.append(line[i:])
+                i = n
+                continue
+            star = line.find("/*", i)
+            # Find a // that starts a line comment, skipping :// (URL schemes
+            # like https://) so we don't mistake a URL for a comment and blank
+            # out the rest of the line (which would hide real violations after
+            # it). A bare // not preceded by ':' is treated as a comment.
+            slash = -1
+            probe = i
+            while True:
+                cand = line.find("//", probe)
+                if cand == -1:
+                    break
+                if cand > 0 and line[cand - 1] == ":":
+                    probe = cand + 2
+                    continue
+                slash = cand
+                break
+            # whichever comment opener comes first
+            if slash != -1 and (star == -1 or slash < star):
+                buf.append(line[i:slash])
+                buf.append(" " * (n - slash))
+                i = n
+            elif star != -1:
+                buf.append(line[i:star])
+                buf.append("  ")
+                i = star + 2
+                in_block = True
+            else:
+                buf.append(line[i:])
+                i = n
+        out.append("".join(buf))
+    return out
 
 
 def check_hardcoded_hex_colors(content: str, filename: str) -> List[Dict]:
@@ -361,7 +455,8 @@ def check_saturated_token_as_text(content: str, filename: str) -> List[Dict]:
 # utility (`text-gray-600`, `bg-red-50`, `text-white`) is hardcoded and does
 # NOT flip under `[data-theme="dark"]`; the `--da-color-*` tokens do. The class
 # definition lives in _lib_palette (shared with scan_component_health.py), and
-# this rule is a ratchet over PER-FILE COUNTS, not a diff-only line check:
+# this rule is a ratchet over PER-FILE COUNTS, not a diff-only line check
+# (plus, in diff mode, the baseline vs. the diff base's baseline):
 #   - count > baseline                 -> fail (new palette classes)
 #   - count < baseline                 -> fail (run --update-baseline, so the
 #                                         lower number becomes the new ceiling)
@@ -373,9 +468,10 @@ def check_saturated_token_as_text(content: str, filename: str) -> List[Dict]:
 def scan_palette_counts(root: Path | None = None) -> Dict[str, List[Tuple[int, str]]]:
     """Return {repo-relative posix path: [(line, class), ...]} for every
     scanned file under ``root`` (default PORTAL_SRC), including files with
-    zero palette classes."""
+    zero palette classes. One TypeScript run covers every file; raises
+    CommentScanUnavailable when it cannot run."""
     root = PORTAL_SRC if root is None else root
-    out: Dict[str, List[Tuple[int, str]]] = {}
+    sources: Dict[str, str] = {}
     for path in iter_palette_files(root):
         try:
             content = path.read_text(encoding="utf-8")
@@ -385,12 +481,28 @@ def scan_palette_counts(root: Path | None = None) -> Dict[str, List[Tuple[int, s
             rel = path.relative_to(REPO_ROOT).as_posix()
         except ValueError:
             rel = path.as_posix()
-        out[rel] = find_palette_classes(content)
-    return out
+        sources[rel] = content
+    return find_palette_classes_many(sources)
 
 
 class BaselineError(Exception):
-    """The baseline file is missing or malformed."""
+    """The baseline file is missing or malformed (here or at the diff base)."""
+
+
+def parse_palette_baseline(raw: str, where: str) -> Dict[str, int]:
+    """Parse baseline text; raise BaselineError naming ``where``."""
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise BaselineError(f"palette baseline is not valid JSON: {where}: {e}") from e
+    if not isinstance(data, dict) or not all(
+        isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool)
+        for k, v in data.items()
+    ):
+        raise BaselineError(
+            f"palette baseline must be an object of {{path: int}}: {where}"
+        )
+    return data
 
 
 def load_palette_baseline(path: Path | None = None) -> Dict[str, int]:
@@ -403,18 +515,59 @@ def load_palette_baseline(path: Path | None = None) -> Dict[str, int]:
             f"palette baseline not found: {path} "
             f"(create it with --update-baseline)"
         ) from e
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as e:
-        raise BaselineError(f"palette baseline is not valid JSON: {path}: {e}") from e
-    if not isinstance(data, dict) or not all(
-        isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool)
-        for k, v in data.items()
-    ):
-        raise BaselineError(
-            f"palette baseline must be an object of {{path: int}}: {path}"
-        )
-    return data
+    return parse_palette_baseline(raw, str(path))
+
+
+def _git(args: List[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", *args], capture_output=True, text=True, encoding="utf-8",
+        errors="replace", cwd=str(REPO_ROOT), timeout=30,
+    )
+
+
+def load_base_palette_baseline(base: str) -> Dict[str, int] | None:
+    """The baseline as committed at the diff base ``base``.
+
+    None when the file does not exist at the base: the change that
+    introduces it sets the first ceiling, so there is nothing to compare
+    with (treating it as an empty ceiling would fail every entry of the
+    introducing change itself). A base that is not a commit, or a file
+    there that cannot be read or parsed, raises BaselineError (exit 2).
+    """
+    spec = f"{base}:{PALETTE_BASELINE_REL}"
+    if _git(["cat-file", "-e", spec]).returncode != 0:
+        if _git(["rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"]).returncode != 0:
+            raise BaselineError(f"diff base {base!r} is not a commit; cannot read "
+                                f"{PALETTE_BASELINE_REL} there")
+        return None
+    shown = _git(["show", spec])
+    if shown.returncode != 0:
+        raise BaselineError(f"cannot read {spec}: {shown.stderr.strip()}")
+    return parse_palette_baseline(shown.stdout, spec)
+
+
+def compare_with_base_baseline(
+    baseline: Dict[str, int], base_baseline: Dict[str, int]
+) -> List[Dict]:
+    """The baseline itself may only go down relative to the diff base.
+
+    Returns findings {path, kind, count, baseline} with kind "raised" (an
+    entry above its value at the base) or "added" (an entry > 0 for a path
+    the base does not list). ``--update-baseline`` cannot launder an
+    increase: the base's file is the ceiling, and a deliberate palette class
+    is waived per line with ``palette-ok: <reason>``, which is not counted.
+    """
+    findings: List[Dict] = []
+    for path, n in baseline.items():
+        if path in base_baseline:
+            if n > base_baseline[path]:
+                findings.append({"path": path, "kind": "raised", "count": n,
+                                 "baseline": base_baseline[path], "occurrences": []})
+        elif n > 0:
+            findings.append({"path": path, "kind": "added", "count": n,
+                             "baseline": 0, "occurrences": []})
+    findings.sort(key=lambda f: f["path"])
+    return findings
 
 
 def render_palette_baseline(counts: Dict[str, List[Tuple[int, str]]]) -> str:
@@ -540,20 +693,45 @@ _PALETTE_KIND_TEXT = {
             "({baseline}) — run --update-baseline and commit it",
     "new": "file is not in the baseline and has {count} raw Tailwind palette "
            "class(es) — use --da-color-* tokens",
+    "raised": "baseline entry rose {baseline} -> {count} (+{delta}) against the "
+              "diff base — the baseline may only go down; use a --da-color-* "
+              "token, or `palette-ok: <reason>` on a deliberate line",
+    "added": "baseline gained an entry ({count}) the diff base does not have — "
+             "new palette classes are blocked even through --update-baseline; "
+             "use --da-color-* tokens, or `palette-ok: <reason>` per line",
 }
 _MAX_OCCURRENCES_SHOWN = 20
 
 
-def _print_palette_findings(findings: List[Dict]) -> None:
+def order_occurrences(occ: List[Tuple[int, str]], added_lines) -> List[Tuple[int, str, bool]]:
+    """Occurrences on lines added in the diff first (flagged True), the rest
+    after, each group in line order. ``added_lines`` None = unknown."""
+    added = set(added_lines or ())
+    fresh = [(ln, c, True) for ln, c in occ if ln in added]
+    old = [(ln, c, False) for ln, c in occ if ln not in added]
+    return fresh + old
+
+
+def _added_lines_for(path: str, diff_base: str | None):
+    if diff_base is None:
+        return None
+    try:
+        return {ln for ln, _ in get_diff_added_lines(REPO_ROOT / path, diff_base)}
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+        return None
+
+
+def _print_palette_findings(findings: List[Dict], diff_base: str | None = None) -> None:
     for f in findings:
         delta = f["count"] - f["baseline"]
         print(f"[{f['path']}]")
         print("  (d) " + _PALETTE_KIND_TEXT[f["kind"]].format(
             baseline=f["baseline"], count=f["count"], delta=delta))
         if f["kind"] in ("increased", "new"):
-            occ = f["occurrences"]
-            for line, cls in occ[:_MAX_OCCURRENCES_SHOWN]:
-                print(f"    L{line}: {cls}")
+            occ = order_occurrences(f["occurrences"], _added_lines_for(f["path"], diff_base))
+            for line, cls, fresh in occ[:_MAX_OCCURRENCES_SHOWN]:
+                mark = "  (added in this diff)" if fresh else ""
+                print(f"    L{line}: {cls}{mark}")
             if len(occ) > _MAX_OCCURRENCES_SHOWN:
                 print(f"    ... {len(occ) - _MAX_OCCURRENCES_SHOWN} more")
         print()
@@ -572,7 +750,8 @@ def main():
     parser.add_argument(
         "--full-scan", action="store_true",
         help="Rules (a)(b)(c): scan ALL existing violations (default: diff-only — "
-             "only added lines). Rule (d) always scans everything.",
+             "only added lines). Rule (d) always counts every file; with "
+             "--full-scan it is not compared with the diff base's baseline.",
     )
     parser.add_argument(
         "--diff-base", default=None,
@@ -580,23 +759,29 @@ def main():
     )
     parser.add_argument(
         "--pr-body-file", default=None,
-        help="Path to file containing PR body for bypass tag check.",
+        help="Path to file containing PR body for bypass tag check "
+             "(rules (a)(b)(c) only; rule (d) cannot be bypassed).",
     )
     parser.add_argument(
         "--update-baseline", action="store_true",
         help="Rewrite tools/portal/palette-baseline.json from the current "
-             "per-file palette counts, then exit (rules (a)(b)(c) are not run).",
+             "per-file palette counts, then exit (rules (a)(b)(c) are not run). "
+             "An entry raised above the diff base's still fails the next run.",
     )
     args = parser.parse_args()
 
-    palette_counts = scan_palette_counts()
+    try:
+        palette_counts = scan_palette_counts()
+    except CommentScanUnavailable as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(EXIT_CALLER_ERROR)
 
     if args.update_baseline:
         text = render_palette_baseline(palette_counts)
         PALETTE_BASELINE.write_text(text, encoding="utf-8", newline="\n")
         total = sum(len(v) for v in palette_counts.values())
         files = sum(1 for v in palette_counts.values() if v)
-        print(f"Wrote {PALETTE_BASELINE.relative_to(REPO_ROOT).as_posix()}: "
+        print(f"Wrote {PALETTE_BASELINE_REL}: "
               f"{total} palette class(es) in {files} file(s).")
         sys.exit(EXIT_OK)
 
@@ -606,7 +791,9 @@ def main():
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    # Resolve scan mode for rules (a)(b)(c)
+    # Resolve scan mode for rules (a)(b)(c); the same base is the ceiling
+    # for rule (d)'s baseline.
+    base_baseline = None
     if args.full_scan:
         scan_mode = "full-scan"
         diff_base = None
@@ -617,13 +804,20 @@ def main():
             print(f"ERROR: {e}", file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
         scan_mode = f"diff vs {base_label}"
+        try:
+            base_baseline = load_base_palette_baseline(diff_base)
+        except BaselineError as e:
+            print(f"ERROR: {e}", file=sys.stderr)
+            sys.exit(EXIT_CALLER_ERROR)
 
     hex_issues, px_issues, token_issues = scan_jsx_files(diff_base=diff_base)
     palette_findings = compare_palette_baseline(palette_counts, baseline)
+    if base_baseline is not None:
+        palette_findings += compare_with_base_baseline(baseline, base_baseline)
     palette_total = sum(len(v) for v in palette_counts.values())
 
     all_files = set(hex_issues.keys()) | set(px_issues.keys()) | set(token_issues.keys())
-    total_violations = 0
+    abc_violations = 0
 
     if not all_files and not palette_findings:
         print(f"✓ 設計 token 使用檢查通過 (mode={scan_mode}; palette "
@@ -639,43 +833,52 @@ def main():
             for issue in hex_issues[filename]:
                 print(f"  L{issue['line']}: hardcoded hex {issue['hex']} "
                       f"(use --da-color-* token)")
-                total_violations += 1
+                abc_violations += 1
 
         # PX value violations
         if filename in px_issues:
             for issue in px_issues[filename]:
                 print(f"  L{issue['line']}: hardcoded px '{issue['px']}' "
                       f"in {issue['property']} (use --da-space-* or --da-font-size-*)")
-                total_violations += 1
+                abc_violations += 1
 
         # Saturated stroke token used as a text color (WCAG 1.4.3, #885/#904)
         if filename in token_issues:
             for issue in token_issues[filename]:
                 print(f"  L{issue['line']}: saturated var({issue['token']}) used as text color "
                       f"— fails WCAG AA contrast in light theme; use var({issue['suggestion']})")
-                total_violations += 1
+                abc_violations += 1
 
         print()
 
-    # Rule (d): per-file palette ratchet (always a full scan)
-    _print_palette_findings(palette_findings)
-    total_violations += len(palette_findings)
+    # Rule (d): per-file palette ratchet (always a full count)
+    _print_palette_findings(palette_findings, diff_base)
+    total_violations = abc_violations + len(palette_findings)
 
     # Summary
     print(f"TOTAL: {total_violations} violation(s) in "
           f"{len(all_files | {f['path'] for f in palette_findings})} file(s) "
-          f"(mode={scan_mode}; palette ratchet: full scan, {palette_total} counted)")
+          f"(mode={scan_mode}; palette ratchet: full count, {palette_total} counted)")
 
-    # Bypass check (lint-policy.md §4)
+    # Bypass check (lint-policy.md §4) — rules (a)(b)(c) only.
     pr_body = _read_pr_body(args.pr_body_file)
     bypass_reason = parse_bypass_tag(pr_body, "design-token-usage")
     if bypass_reason:
         print(
             f"\n⚠️  BYPASSED via PR body: {bypass_reason}\n"
-            f"   {total_violations} finding(s) above are author-acknowledged.\n"
+            f"   {abc_violations} (a)(b)(c) finding(s) above are author-acknowledged.\n"
             f"   Reviewer must confirm bypass is justified."
         )
-        sys.exit(EXIT_OK)
+        if not palette_findings:
+            sys.exit(EXIT_OK)
+        print(
+            f"\n✗ The bypass does not cover rule (d) ({len(palette_findings)} palette "
+            f"finding(s)).\n"
+            "   The palette baseline is a ratchet checked on every run, not on\n"
+            "   the diff: a bypassed increase would merge and then fail every\n"
+            "   later run on main. Mark a deliberate class with\n"
+            "   `palette-ok: <reason>` on its line instead."
+        )
 
     # Exit with appropriate code
     if args.ci and total_violations > 0:
@@ -690,7 +893,7 @@ def main():
             "  comment on the same line; after removing some, run\n"
             "    python3 scripts/tools/lint/check_design_token_usage.py --update-baseline\n"
             "  and commit tools/portal/palette-baseline.json.\n"
-            "Or add to PR description (per lint-policy.md §4):\n"
+            "Or, for (a)(b)(c) only, add to PR description (per lint-policy.md §4):\n"
             "  bypass-lint: design-token-usage\n"
             "  reason: <≥30 words explaining why this is legitimate>",
         )

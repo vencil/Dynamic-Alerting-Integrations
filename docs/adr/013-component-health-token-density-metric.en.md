@@ -22,7 +22,7 @@ Revised 2026-11-29: decision 2 now reads "every new palette class is blocked, ex
 
 1. **Tier is the sum of five signals, not "how many documents reference the tool"** (the registry's `appears_in`). `appears_in` is still copied into the output but is not scored. This part is produced by `scripts/tools/dx/scan_component_health.py`, which scans every portal interactive tool registered in `docs/assets/tool-registry.yaml`.
 2. **Every new hard-coded Tailwind palette class is blocked; existing ones are not forced out. Migration progress is a per-file count baseline, and the lint and the scanner compute it from the same constant.** A palette class is a Tailwind class that hard-codes a color, such as `text-gray-600`, `bg-red-50` or `text-white`; it does not flip in the dark theme. A design token is a CSS variable such as `var(--da-color-…)`, which flips under `[data-theme="dark"]`.
-3. **End state**: once the baseline sums to zero (or everything left is a per-line waiver), jsx-loader sets `tailwind.config.theme.colors` to tokens only, so even classes assembled from strings are closed off by the mechanism itself. This step has not been taken; its trigger is below.
+3. **End state**: once the baseline sums to zero and every per-line waived line has moved to a token or has a matching theme color, jsx-loader sets `tailwind.config.theme.colors` to tokens only, so even classes assembled from strings are closed off by the mechanism itself. This step has not been taken; its trigger is below.
 
 ### Tier classification
 
@@ -90,7 +90,7 @@ Running `python3 scripts/tools/dx/scan_component_health.py --stdout --today 2026
 
 ### Palette classes: new ones blocked, progress as per-file counts
 
-**What counts as a palette class.** There is one list, in `scripts/tools/_lib_palette.py`: a color utility (`bg-`, `text-`, `border-`, `ring-`, `from-`/`to-`/`via-`, `divide-`, `placeholder-`, `outline-`, `fill-`, `stroke-`, `shadow-` and similar) followed by one of the 22 Tailwind v3 default color families with a shade (`slate` `gray` `zinc` `neutral` `stone` `red` `orange` `amber` `yellow` `lime` `green` `emerald` `teal` `cyan` `sky` `blue` `indigo` `violet` `purple` `fuchsia` `pink` `rose`, shades 50–950), or by `white`/`black`. Prefixes such as `md:` and `hover:` and opacity suffixes such as `/50` still count. Text inside `//` and `/* */` comments and a leading YAML frontmatter block does not. `gray-*` is treated like every other family; there is no permitted neutral palette.
+**What counts as a palette class.** There is one list, in `scripts/tools/_lib_palette.py`: a color utility (`bg-`, `text-`, `border-`, `ring-`, `from-`/`to-`/`via-`, `divide-`, `placeholder-`, `outline-`, `fill-`, `stroke-`, `shadow-` and similar) followed by one of the 22 Tailwind v3 default color families with a shade (`slate` `gray` `zinc` `neutral` `stone` `red` `orange` `amber` `yellow` `lime` `green` `emerald` `teal` `cyan` `sky` `blue` `indigo` `violet` `purple` `fuchsia` `pink` `rose`, shades 50–950), or by `white`/`black`. Prefixes such as `md:` and `hover:` and opacity suffixes such as `/50` still count. Text inside `//` and `/* */` comments and a leading YAML frontmatter block does not; where the comments are is decided by the portal's own TypeScript parser (node runs `scripts/tools/lint/_ts_comment_free.mjs`), so a `/*` or `//` inside a string, a template literal, a regex or JSX text is still code. Without node, or without the lockfile's typescript under `tools/portal` (`make portal-deps`), the lint exits 2 with no verdict. `gray-*` is treated like every other family; there is no permitted neutral palette.
 
 **How it is enforced.** The `design-token-usage` hook (`scripts/tools/lint/check_design_token_usage.py`), in pre-commit and CI, scans every `.jsx` and `.js` file under `tools/portal/src/` on every run, counts per file, and compares with `tools/portal/palette-baseline.json`. That file is `{repo-relative path: count}`, lists only files with a count above 0, keys sorted, and is written by `--update-baseline`. Each of these fails:
 
@@ -101,11 +101,13 @@ Running `python3 scripts/tools/dx/scan_component_health.py --stdout --today 2026
 | The baseline lists a file that no longer exists | Stale entries are removed |
 | A file not in the baseline has palette classes | New files start at zero |
 
+In addition, in diff mode (the default in CI and pre-commit) the baseline itself is compared with the one committed at the diff base: an entry above the base's, or an entry above 0 that the base does not have, fails. So adding a class and then running `--update-baseline` does not pass; a deliberate class can only be waived per line. When the diff base does not have the file yet (the change that introduces it) there is nothing to compare, and that change sets the first ceiling; a file at the base that cannot be read or parsed is exit 2. `bypass-lint: design-token-usage` in the PR description covers only the hex, px and saturated-token-as-text rules, not palette classes: the palette ceiling is checked in full on every run, so a bypassed increase would merge and then fail every later run on main.
+
 Existing palette classes do not have to be changed; whoever removes some runs `--update-baseline` and commits it with the code.
 
 **Per-line waiver.** A line whose comment contains `palette-ok: <reason>` is not counted; the reason is required. In JSX write `{/* palette-ok: dark code preview */}`, in JS `// palette-ok: …`. There is no waiver by color family or shade.
 
-**How progress is read.** The baseline's sum is what is left to migrate: 1504 occurrences in 32 files at head on 2026-11-29. The scanner's `tailwind_palette` uses the same counting function, and `summary.palette_baseline` reports the baseline's file count and sum, so the scanner and the lint always give the same number for the same file. `token_group` (the A/B/C grouping) stays as a reference signal that blocks nothing; its rule is the code:
+**How progress is read.** The baseline's sum is what is left to migrate: 1513 occurrences in 32 files at head on 2026-11-29. The scanner's `tailwind_palette` uses the same counting function, and `summary.palette_baseline` reports the baseline's file count and sum, so the scanner and the lint always give the same number for the same file. `token_group` (the A/B/C grouping) stays as a reference signal that blocks nothing; its rule is the code:
 
 ```python {.quote src="scripts/tools/dx/scan_component_health.py"}
     if tokens >= 80 and tailwind_palette <= 5 and hex_hardcoded <= 5:
@@ -127,16 +129,16 @@ function severityBadgeClass(severity) {
 }
 ```
 
-After appending `export const DEMO = 'text-gray-500';` to the file, `python3 scripts/tools/lint/check_design_token_usage.py --ci` exits 1 and prints (excerpt):
+After appending `export const DEMO = 'text-gray-500';` to the file, `python3 scripts/tools/lint/check_design_token_usage.py --ci` exits 1 and prints (excerpt; occurrences on lines added in this diff come first):
 
 ```text
 [tools/portal/src/interactive/tools/_common/format/severity.js]
   (d) palette count rose 4 -> 5 (+1); new raw Tailwind palette classes are blocked — use a --da-color-* token
+    L23: text-gray-500  (added in this diff)
     L19: bg-red-100
     L19: text-red-700
     L19: bg-amber-100
     L19: text-amber-700
-    L23: text-gray-500
 ```
 
 Conversely, switching line 19 to tokens without updating the baseline gives `palette count dropped 4 -> 0 but the baseline was not updated`, also exit 1.
@@ -145,7 +147,7 @@ Conversely, switching line 19 to tokens without updating the baseline gives `pal
 
 A class assembled by string concatenation or a template literal (for example `'bg-' + color + '-500'`) is invisible to a line scan, so the count baseline cannot stop it. The way to close it is to have Tailwind generate no palette at all: when jsx-loader loads Tailwind, set `tailwind.config.theme.colors` to entries that map to `--da-color-*` only, with none of the default families.
 
-Trigger: the sum of `palette-baseline.json` is 0, or every remaining count comes from lines waived with `palette-ok` (those lines then have to move to tokens or get a matching theme color first). Not before: setting it now would strip the color from all 1504 occurrences in the baseline at once.
+Trigger: the sum of `palette-baseline.json` is 0, and every line marked `palette-ok` has moved to a token or has a matching theme color (waived lines are not counted, so they are still there when the sum is 0). Not before: setting it now would strip the color from all 1513 occurrences in the baseline at once.
 
 ## Background
 
@@ -159,11 +161,13 @@ Trigger: the sum of `palette-baseline.json` is 0, or every remaining count comes
 - **Recency needs the full git history.** Dates come from `git log`; in a shallow clone (one that fetched only the latest commits), many files' last-modified date falls on the clone's boundary commit, which distorts Recency and `first_commit` and, through them, `archive_candidates`.
 - **Writer is only 0 or 2.** It relies on matching the key name and source strings, with no middle value; a name that happens to contain heatmap, setup and the like also gets 2.
 - **The scanner only advises.** It only reads, exits 0 on success, and is not wired into pre-commit or CI; its output file `docs/internal/component-health-snapshot.json` is listed in `.gitignore`. The only thing that blocks is the lint's palette baseline.
-- **The baseline is maintained with the code.** Removing palette classes, deleting or moving a file all need `--update-baseline`; two PRs that change the count of the same file conflict on the same baseline line, and rerunning after the rebase resolves it.
+- **The baseline is maintained with the code.** Removing palette classes or deleting a file needs `--update-baseline`; two PRs that change the count of the same file conflict on the same baseline line, and rerunning after the rebase resolves it.
+- **Moving a file and changing what counts are blocked.** A renamed or moved file with palette classes is an entry the diff base does not have; a change to the list or to the comment judgement that raises an existing file's number puts the entry above the base's. Neither has a way through: migrate the classes first, or waive them per line.
+- **Node and the portal's typescript are required.** Without them there is no verdict (exit 2), never a pass.
 - **Assembled classes are invisible.** See the end state above; until then, review catches them.
 - **`white`/`black` count too.** `text-white` on a saturated background is common; replacing it means choosing the matching token, not another hard-coded color.
 - **The portal's component-health page is not live data.** `tools/portal/src/interactive/tools/component-health.jsx` embeds a hard-coded snapshot (the page states a snapshot date of 2026-04-17) that does not follow the scanner; the page no longer shows the grouping, and the current palette state is the baseline.
-- **Tests hold only part of this.** `tests/lint/test_check_design_token_usage.py` holds what counts as a palette class, the per-line waiver, the four failing cases, that `.js` is scanned, and that the repo's baseline matches head; `tests/dx/test_scan_component_health.py` holds that the scanner and the lint import the same function and compute the baseline's number for every registered tool, plus the exclusion of archived tools and the `archive_candidates` criteria. The Tier score thresholds, the per-signal scoring rules and the `token_group` grouping rule have no direct unit test.
+- **Tests hold only part of this.** `tests/lint/test_check_design_token_usage.py` holds what counts as a palette class, that comments are judged by the parser (a `/*` inside a string is not a comment), the per-line waiver, the four failing cases, that the baseline may not exceed the diff base's, that the bypass does not cover palette classes, that `.js` is counted, and that the repo's baseline matches head; `tests/dx/test_scan_component_health.py` holds that the scanner and the lint import the same function and compute the baseline's number for every registered tool, plus the exclusion of archived tools and the `archive_candidates` criteria. The Tier score thresholds, the per-signal scoring rules and the `token_group` grouping rule have no direct unit test.
 
 ## Alternatives Considered
 
@@ -176,7 +180,7 @@ Trigger: the sum of `palette-baseline.json` is 0, or every remaining count comes
 | Block only `slate-*` and allow `gray-*` | Both serve the same purpose, so switching family bypasses it; and it does not match the scanner's list |
 | A baseline of the repo-wide total only | When one file drops and another rises the total is unchanged, so new classes get through |
 | The ratio `token_density = tokens / (tokens + palette)` as progress | Never implemented; a small tool (3 tokens, 0 palette) has a ratio of 1.0 without being mature; per-file counts say directly how much is left |
-| Set `tailwind.config.theme.colors` to tokens only right away | The 1504 existing occurrences would lose their color at once; kept as the end state |
+| Set `tailwind.config.theme.colors` to tokens only right away | The 1513 existing occurrences would lose their color at once; kept as the end state |
 
 ## Related
 

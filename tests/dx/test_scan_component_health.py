@@ -320,7 +320,8 @@ import check_design_token_usage as dtu  # noqa: E402
 class TestPaletteSingleSource:
     def test_scanner_and_lint_share_the_constant_object(self):
         assert sch.count_palette is _lib_palette.count_palette
-        assert dtu.find_palette_classes is _lib_palette.find_palette_classes
+        assert dtu.find_palette_classes_many is _lib_palette.find_palette_classes_many
+        assert sch.find_palette_classes_many is _lib_palette.find_palette_classes_many
         assert not hasattr(sch, "_TAILWIND_PALETTE_RE")
         assert not hasattr(dtu, "_SLATE_CLASS_RE")
 

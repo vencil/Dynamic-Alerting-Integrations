@@ -97,8 +97,10 @@ ALLOWLIST: dict[str, str] = {
         "version-literal consistency across many file types incl .jsx; version governance, not a JS rule",
     # --- migratable to ESLint someday (lint-policy.md §8) — Migratable=YES
     "check_design_token_usage.py":
-        "Migratable=YES(§8): style={{}} hex/px; kept DIY for diff-only+bypass+"
-        "bilingual (ESLint <60% coverage today; revisit if FE adopts Tailwind)",
+        "Migratable=YES(§8): style={{}} hex/px diff-only+bypass; the Tailwind "
+        "palette rule is a per-file count ratchet over a committed baseline "
+        "(full count, compared with the diff base's) whose comments are located "
+        "by the portal's TypeScript parser (lint/_ts_comment_ranges.mjs)",
     "check_jsx_i18n.py":
         "Migratable=YES(§8): window.__t dup-param + language-toggle "
         "same-value detection in jsx-loader.html",

@@ -605,13 +605,24 @@ class TestSaturatedTokenAsText:
 # Tests for rule (d): raw Tailwind palette classes, per-file count ratchet
 # ---------------------------------------------------------------------------
 
+import shutil  # noqa: E402
+
 import _lib_palette as palette  # noqa: E402
+
+# Rule (d) locates comments with the portal lockfile's TypeScript (node).
+# CI installs it (`npm ci --prefix tools/portal`); locally `make portal-deps`.
+needs_ts = pytest.mark.skipif(
+    not ((palette.PORTAL_DIR / "node_modules" / "typescript" / "package.json").is_file()
+         and shutil.which("node")),
+    reason="the portal's typescript is not installed (make portal-deps) or node is missing",
+)
 
 
 def _classes(content):
     return [cls for _, cls in palette.find_palette_classes(content)]
 
 
+@needs_ts
 class TestPaletteClasses:
     """Which strings count as a raw palette class (shared _lib_palette)."""
 
@@ -662,6 +673,7 @@ def _write(root, rel, content):
     return p.as_posix()
 
 
+@needs_ts
 class TestPaletteRatchet:
     """compare_palette_baseline: the four failure kinds and the pass case."""
 
@@ -746,13 +758,166 @@ class TestPaletteRatchet:
         counts = dtu.scan_palette_counts()
         assert dtu.compare_palette_baseline(counts, dtu.load_palette_baseline()) == []
 
-    def test_rules_abc_scan_js_too(self, tmp_path, monkeypatch):
+    def test_rules_abc_do_not_scan_js(self, tmp_path, monkeypatch):
+        """(a)(b)(c) stay on .jsx: in .js their regexes read issue refs such
+        as '#1302' inside strings as hex colors (all false positives)."""
         _write(tmp_path, "tools/x/calc.js", "const c = { color: '#abcdef' };\n")
+        _write(tmp_path, "tools/x/view.jsx", "const c = { color: '#abcdef' };\n")
         monkeypatch.setattr(dtu, "REPO_ROOT", tmp_path)
         monkeypatch.setattr(dtu, "JSX_TOOLS_DIR", tmp_path / "tools")
         monkeypatch.setattr(dtu, "WIZARD_DIR", tmp_path / "wizard")
         hex_issues, _, _ = dtu.scan_jsx_files()
-        assert list(hex_issues) == [str(Path("tools/x/calc.js"))]
+        assert list(hex_issues) == [str(Path("tools/x/view.jsx"))]
+
+
+@needs_ts
+class TestPaletteCommentsByParser:
+    """Comments are located by the TypeScript parser, not by hand."""
+
+    def test_comment_opener_inside_string_is_code(self):
+        # runbook-viewer.jsx shape: a shell glob in a string used to open a
+        # fake block comment and hide every class after it.
+        content = ("const cmd = 'du -sh /* | sort -h';\n"
+                   '<p className="text-red-600" />\n'
+                   "const tail = '*/';\n"
+                   '<p className="bg-gray-50" />\n')
+        assert _classes(content) == ["text-red-600", "bg-gray-50"]
+
+    def test_line_comment_shape_in_jsx_text_and_template_is_code(self):
+        content = ('<p>see // docs <span className="text-blue-700" /></p>;\n'
+                   "const t = `// ${x} bg-white`;\n"
+                   "const r = /\\/*/; const k = 'text-black';\n")
+        assert _classes(content) == ["text-blue-700", "bg-white", "text-black"]
+
+    def test_real_comments_still_ignored(self):
+        content = ("// text-red-500\n"
+                   "/* bg-gray-50\n   text-white */\n"
+                   '<p>{/* text-slate-500 */}</p>; const a = 1; // text-black\n')
+        assert _classes(content) == []
+
+    def test_offsets_survive_astral_characters(self):
+        content = "const a = '🚀'; /* text-red-500 */ const b = 'text-red-600';\n"
+        assert _classes(content) == ["text-red-600"]
+
+    def test_js_label_parses_as_js(self):
+        assert palette.find_palette_classes(
+            "export const c = 'bg-blue-50'; // text-white\n", "x.js") == [(1, "bg-blue-50")]
+
+    def test_no_typescript_is_no_verdict(self, tmp_path, monkeypatch):
+        (tmp_path / "package.json").write_text("{}", encoding="utf-8")
+        monkeypatch.setattr(palette, "PORTAL_DIR", tmp_path)
+        with pytest.raises(palette.CommentScanUnavailable):
+            palette.find_palette_classes_many({"a.jsx": "const a = 1;\n"})
+
+
+class TestBaselineAgainstDiffBase:
+    """--update-baseline cannot raise the ceiling: the diff base's committed
+    baseline is the reference."""
+
+    def test_raised_entry_fails(self):
+        [f] = dtu.compare_with_base_baseline({"a.jsx": 5}, {"a.jsx": 4})
+        assert (f["kind"], f["count"], f["baseline"]) == ("raised", 5, 4)
+
+    def test_new_entry_fails(self):
+        [f] = dtu.compare_with_base_baseline({"a.jsx": 4, "b.js": 2}, {"a.jsx": 4})
+        assert (f["path"], f["kind"]) == ("b.js", "added")
+
+    def test_equal_or_lower_passes(self):
+        assert dtu.compare_with_base_baseline({"a.jsx": 3}, {"a.jsx": 4, "gone.jsx": 1}) == []
+
+    @staticmethod
+    def _repo(tmp_path, baseline):
+        import subprocess as sp
+
+        def git(*a):
+            return sp.run(["git", *a], cwd=tmp_path, check=True, capture_output=True,
+                          text=True, encoding="utf-8", timeout=30).stdout.strip()
+        git("init", "-q")
+        git("config", "user.email", "t@example.invalid")
+        git("config", "user.name", "t")
+        (tmp_path / "README").write_text("x\n", encoding="utf-8")
+        git("add", "README")
+        git("commit", "-q", "-m", "first")
+        first = git("rev-parse", "HEAD")
+        p = tmp_path / "tools" / "portal" / "palette-baseline.json"
+        p.parent.mkdir(parents=True)
+        p.write_text(baseline, encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "baseline")
+        return first, git("rev-parse", "HEAD")
+
+    def test_reads_base_file_absent_and_bad_base(self, tmp_path, monkeypatch):
+        first, second = self._repo(tmp_path, '{"a.jsx": 4}\n')
+        monkeypatch.setattr(dtu, "REPO_ROOT", tmp_path)
+        assert dtu.load_base_palette_baseline(second) == {"a.jsx": 4}
+        assert dtu.load_base_palette_baseline(first) is None  # introducing change
+        with pytest.raises(dtu.BaselineError):
+            dtu.load_base_palette_baseline("no-such-ref")
+
+    def test_unparsable_base_file_is_caller_error(self, tmp_path, monkeypatch):
+        _, second = self._repo(tmp_path, "{not json\n")
+        monkeypatch.setattr(dtu, "REPO_ROOT", tmp_path)
+        with pytest.raises(dtu.BaselineError):
+            dtu.load_base_palette_baseline(second)
+
+
+def _run_main(monkeypatch, tmp_path, argv, *, src, baseline, base_baseline=None, pr_body=None):
+    """Run main() on a tmp tree; returns (exit code, stdout)."""
+    import io
+    root = tmp_path / "src"
+    for rel, content in src.items():
+        _write(root, rel, content)
+    bl = tmp_path / "palette-baseline.json"
+    bl.write_text(json.dumps(baseline), encoding="utf-8")
+    monkeypatch.setattr(dtu, "PORTAL_SRC", root)
+    monkeypatch.setattr(dtu, "PALETTE_BASELINE", bl)
+    monkeypatch.setattr(dtu, "scan_jsx_files", lambda diff_base=None: ({}, {}, {}))
+    monkeypatch.setattr(dtu, "resolve_diff_base_labeled", lambda explicit=None: ("BASE", "base"))
+    monkeypatch.setattr(dtu, "load_base_palette_baseline", lambda base: base_baseline)
+    monkeypatch.setattr(dtu, "get_diff_added_lines", lambda path, base: [])
+    if pr_body is None:
+        monkeypatch.delenv("PR_BODY", raising=False)
+    else:
+        monkeypatch.setenv("PR_BODY", pr_body)
+    monkeypatch.setattr(sys, "argv", ["check_design_token_usage.py", *argv])
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", out)
+    with pytest.raises(SystemExit) as exc:
+        dtu.main()
+    return exc.value.code, out.getvalue()
+
+
+@needs_ts
+class TestMainWiring:
+    def test_update_baseline_cannot_launder_an_increase(self, monkeypatch, tmp_path):
+        # The tree and the committed baseline agree (2 == 2), but the diff
+        # base's baseline says 1: someone ran --update-baseline over a new class.
+        src = {"a.jsx": '<p className="text-red-600 bg-gray-50" />\n'}
+        rel = (tmp_path / "src" / "a.jsx").as_posix()
+        code, out = _run_main(monkeypatch, tmp_path, ["--ci"], src=src,
+                              baseline={rel: 2}, base_baseline={rel: 1})
+        assert code == 1 and "against the diff base" in out
+
+    def test_base_without_baseline_file_sets_first_ceiling(self, monkeypatch, tmp_path):
+        src = {"a.jsx": '<p className="text-red-600" />\n'}
+        rel = (tmp_path / "src" / "a.jsx").as_posix()
+        code, _ = _run_main(monkeypatch, tmp_path, ["--ci"], src=src,
+                            baseline={rel: 1}, base_baseline=None)
+        assert code == 0
+
+    def test_bypass_does_not_cover_palette_rule(self, monkeypatch, tmp_path):
+        src = {"a.jsx": '<p className="text-red-600 bg-gray-50" />\n'}
+        rel = (tmp_path / "src" / "a.jsx").as_posix()
+        body = ("bypass-lint: design-token-usage\nreason: " + "word " * 40 + "\n")
+        code, out = _run_main(monkeypatch, tmp_path, ["--ci", "--full-scan"], src=src,
+                              baseline={rel: 1}, pr_body=body)
+        assert code == 1 and "does not cover rule (d)" in out
+
+    def test_added_lines_listed_first(self):
+        occ = [(3, "text-red-600"), (9, "bg-gray-50"), (12, "text-white")]
+        assert dtu.order_occurrences(occ, {9}) == [
+            (9, "bg-gray-50", True), (3, "text-red-600", False), (12, "text-white", False)]
+        assert [o[0] for o in dtu.order_occurrences(occ, None)] == [3, 9, 12]
 
 
 # ---------------------------------------------------------------------------

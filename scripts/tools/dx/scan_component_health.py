@@ -55,13 +55,14 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
-from _lib_exitcodes import EXIT_OK, Report, encode_json  # noqa: E402
+from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, Report, encode_json  # noqa: E402
 from _lib_io import (  # noqa: E402  (#1789; #3982)
     ensure_dir, exit_on_output_write_error, write_operator_output)
 from _lib_validation import operator_file_type  # noqa: E402  (#3982)
 
 from _lib_compat import require_git_project_root  # noqa: E402  (#2852)
-from _lib_palette import count_palette  # noqa: E402  (#4292: shared with the lint)
+from _lib_palette import (  # noqa: E402  (#4292: shared with the lint)
+    CommentScanUnavailable, count_palette, find_palette_classes_many)
 
 # --- repo 根目錄：本檔所在的 scripts/tools 樹，且須是 git 自己的工作樹根 ---
 # ⛔ 不再「往上找最近的 .git」：被 vendor 進別的 repo 時會找到外層的 .git，
@@ -186,6 +187,14 @@ def count_tailwind_palette(content: str) -> int:
     """Count raw Tailwind palette classes (see _lib_palette; same count as
     the design-token-usage lint's per-file baseline)."""
     return count_palette(content)
+
+
+def _palette_counts(paths: list[Path]) -> dict[str, int]:
+    """Palette count per file, from one TypeScript run (the lint's counting
+    function); keyed by repo-relative posix path."""
+    sources = {p.relative_to(REPO).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+               for p in paths}
+    return {k: len(v) for k, v in find_palette_classes_many(sources).items()}
 
 
 def palette_baseline_summary(path: Path | None = None) -> dict | None:
@@ -355,6 +364,7 @@ def scan(today: datetime | None = None) -> dict:
     # per-file calls on FUSE mounts.
     tool_paths = [JSX_ROOT / t["file"] for t in tools if (JSX_ROOT / t["file"]).exists()]
     last_mtime_map, first_mtime_map = build_git_mtime_cache(tool_paths)
+    palette_map = _palette_counts(tool_paths)
 
     results = []
     for tool in tools:
@@ -382,7 +392,7 @@ def scan(today: datetime | None = None) -> dict:
         hex_total, hex_hardcoded = count_hex_colors(content)
         px_count = len(_PX_RE.findall(content))
         design_tokens = count_design_tokens(content)
-        tailwind_palette = count_tailwind_palette(content)
+        tailwind_palette = palette_map[file_path.relative_to(REPO).as_posix()]
         token_density_per_100_loc = (
             round(design_tokens / loc * 100, 1) if loc > 0 else 0.0
         )
@@ -555,7 +565,11 @@ def main() -> "int | Report":
     if args.today:
         today = datetime.fromisoformat(args.today).replace(tzinfo=timezone.utc)
 
-    data = scan(today=today)
+    try:
+        data = scan(today=today)
+    except CommentScanUnavailable as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     if args.stdout:
         return Report(data)  # #3216: run() encodes it
