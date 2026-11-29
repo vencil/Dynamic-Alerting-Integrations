@@ -979,34 +979,73 @@ jobs:
       - name: "DB2 queries run against a real DB2 and serve the derived names (HARD gate — #3833)"
         run: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/exporter_queries_runtime.sh db2
 
-  exporter-capture-postgresql:
+  exporter-capture-packs:
     # #3833 (owner ruling 2026-11-28): the list of metrics an exporter serves
-    # comes from the REAL exporter, at a pinned version. The postgresql pack's
-    # `exporters:` entry in rule-packs/threshold-registry.yaml names
-    # postgres_exporter (tag + digest), its flags, the postgres image and the
-    # states; scripts/ops/exporter_capture_runtime.sh starts exactly that,
+    # comes from the REAL exporter, at a pinned version. A registry pack with
+    # `exporters:` (rule-packs/threshold-registry.yaml) names the exporter
+    # (tag + digest), its flags, the server image and the states;
+    # scripts/ops/exporter_capture_runtime.sh <pack> starts exactly that,
     # scrapes /metrics per state and fails when a raw selector the pack's
     # rules read selects no captured series.
     #
-    # A job of its own per pack, on every PR, no path gate — the 2026-11-20
-    # ruling recorded on exporter-queries-db2 above, for the same reasons: what
-    # this reads (the rule pack, the registry entry, the driver, the checker,
-    # da-read, two images) is not a list to keep by hand.
-    #
-    # Its required-check status is in .github/required-checks.yaml.
-    # tests/ops/test_exporter_capture_runtime_wiring.py holds "every registry
-    # pack with `exporters:` is run by a CI step" — deleting this job, or giving
-    # a second pack `exporters:` without a step, fails there.
-    name: Exporter Capture (PostgreSQL)
+    # The packs come from the registry, not from this file (owner ruling
+    # 2026-11-29, replacing the 2026-11-20 "a job of its own per pack"): this
+    # job lists them with the runtime script's own --list, the matrix below
+    # runs one leg per pack, and the `Exporter Capture` gate is the one
+    # required check. Giving a pack `exporters:` (and a driver) is the whole
+    # change; no CI edit, no new branch-protection name.
+    # tests/ops/test_exporter_capture_runtime_wiring.py holds that shape.
+    name: Exporter Capture (packs)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    # The whole job took 76 s on its first run (PR #4363, 2026-11-28), the two
-    # image pulls included. The script exits 2 by name when a pull fails 3 times.
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      packs: ${{ steps.list.outputs.packs }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - name: Install dependencies
+        run: pip install pyyaml jsonschema -c requirements/ci-constraints.txt
+
+      - name: List the packs with `exporters:`
+        id: list
+        shell: bash
+        # An empty list is a failure: the matrix below would have no leg and
+        # the gate nothing to weigh.
+        run: |
+          packs=$(bash scripts/ops/exporter_capture_runtime.sh --list)
+          json=$(printf '%s\n' "$packs" | python3 -c 'import json, sys; print(json.dumps(sys.stdin.read().split()))')
+          echo "packs: $json"
+          [ "$json" != "[]" ] || { echo "::error::no registry pack has exporters:"; exit 1; }
+          echo "packs=$json" >> "$GITHUB_OUTPUT"
+
+  exporter-capture:
+    name: Exporter Capture (${{ matrix.pack }})
+    needs: [exporter-capture-packs]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    # The postgresql leg took 67-76 s (PR #4363, 2026-11-28), the two image
+    # pulls included. The script exits 2 by name when a pull fails 3 times.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        pack: ${{ fromJSON(needs.exporter-capture-packs.outputs.packs) }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -1022,8 +1061,37 @@ jobs:
       # ⛔ One command, nothing around it (see the Oracle step in Lint Rule Packs).
       # The comparison reads the rule pack and judges each selector the way
       # Prometheus does (da-read).
-      - name: "PostgreSQL pack selectors are served by the pinned postgres_exporter (HARD gate — #3833)"
-        run: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/exporter_capture_runtime.sh postgresql
+      - name: "Pack selectors are served by the pinned exporter (HARD gate — #3833)"
+        env:
+          PACK: ${{ matrix.pack }}
+        run: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/exporter_capture_runtime.sh "$PACK"
+
+  exporter-capture-gate:
+    # Aggregation gate for the matrix above: the required check, whatever the
+    # packs are. Same contract as the Go Tests gate (#3756): every leg
+    # `success` → pass, anything else → fail. A failed list job skips every
+    # matrix leg, and `skipped` fails here.
+    name: Exporter Capture
+    runs-on: ubuntu-24.04
+    permissions: {}
+    needs: [exporter-capture-packs, exporter-capture]
+    if: always()
+    steps:
+      - name: Verify every pack's capture succeeded
+        env:
+          R_LIST: ${{ needs.exporter-capture-packs.result }}
+          R_CAP: ${{ needs.exporter-capture.result }}
+        run: |
+          echo "pack list: $R_LIST"
+          echo "captures:  $R_CAP"
+          for r in "$R_LIST" "$R_CAP"; do
+            if [ "$r" = "success" ]; then
+              continue
+            fi
+            echo "::error::an exporter capture job did not succeed (result=$r)"
+            exit 1
+          done
+          echo "Exporter capture gate satisfied."
 
   iac-helm-sast:
     # Container/k8s SAST Layers 2 + 4 (#448 / TRK-312 + TRK-314).
