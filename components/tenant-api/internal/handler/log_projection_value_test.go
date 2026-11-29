@@ -26,6 +26,17 @@ func TestBatchTenants_LogProjectionValue_RefusedAsTheOp(t *testing.T) {
 	}
 }
 
+// A value with surrounding space is not the word: refused, and the reason
+// says so (the finding shows the value trimmed).
+func TestBatchTenants_LogProjectionValue_SpaceIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newSilentModeFixture(t, "tenants:\n  t-a:\n    mysql_connections: \"70\"\n")
+	code, results, _ := f.run(t, "", `{"operations":[{"tenant_id":"t-a","patch":{"_log_projection":"enable "}}]}`, false)
+	if code != http.StatusUnprocessableEntity || !strings.Contains(results[0].Message, "no surrounding space") {
+		t.Errorf("status %d results %+v: %s", code, results, f.lastBody)
+	}
+}
+
 func TestBatchTenants_LogProjectionValue_ReadableValuesPass(t *testing.T) {
 	t.Parallel()
 	for _, v := range []string{"enable", "disable"} {
@@ -44,7 +55,8 @@ func TestBatchTenants_LogProjectionValue_ExistingDoesNotBlock(t *testing.T) {
 	t.Parallel()
 	f := newSilentModeFixture(t, "tenants:\n  t-a:\n    _log_projection: Enable\n    mysql_connections: \"70\"\n")
 	code, results, _ := f.run(t, "", `{"operations":[{"tenant_id":"t-a","patch":{"mysql_connections":"71"}}]}`, false)
-	if code != http.StatusOK || statuses(results) != "ok" {
+	if code != http.StatusOK || statuses(results) != "ok" ||
+		!strings.Contains(strings.Join(results[0].Warnings, "\n"), "NOTICE: tenant=t-a: "+lpEnable) {
 		t.Errorf("status %d results %+v: %s", code, results, f.lastBody)
 	}
 }

@@ -16,9 +16,9 @@ const (
 
 // LogProjectionOf is the one reading of a `_log_projection` value: on for
 // `enable`, off for `disable` or a null (no value), and ok=false for anything
-// else — another spelling, a boolean, a mapping leaves the tenant
-// unprojected. A reserved key has no schedule (#3269): only the default is
-// read.
+// else — another spelling or case, surrounding space, a boolean, a mapping
+// leaves the tenant unprojected: only the one word turns it on. A reserved
+// key has no schedule (#3269): only the default is read.
 func LogProjectionOf(sv ScheduledValue) (enabled, ok bool) {
 	switch sv.Default {
 	case LogProjectionEnable:
@@ -33,7 +33,7 @@ func logProjectionProblem(sv ScheduledValue) string {
 	if _, ok := LogProjectionOf(sv); ok {
 		return ""
 	}
-	return "it reads `" + LogProjectionEnable + "` or `" + LogProjectionDisable + "` only, as written"
+	return "it reads `" + LogProjectionEnable + "` or `" + LogProjectionDisable + "` only, exactly: lower case, no surrounding space"
 }
 
 func logProjectionReading(sv ScheduledValue) any {
