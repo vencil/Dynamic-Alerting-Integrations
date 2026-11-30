@@ -114,7 +114,7 @@ RUN chmod +x /usr/local/bin/da-read
 # buildx resolves this ref per TARGETPLATFORM, which relies on the digest
 # being the multi-arch index (the form Renovate pins). Upstream's Dockerfile
 # puts amtool at /bin/amtool; it is a static Go binary, so musl is fine.
-COPY --from=prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c /bin/amtool /usr/local/bin/amtool
+COPY --from=prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36 /bin/amtool /usr/local/bin/amtool
 # Apache-2.0 §4: the upstream image carries no LICENSE / NOTICE, so they are
 # vendored verbatim from the same Alertmanager release the COPY --from above pins.
 COPY third_party/alertmanager/LICENSE third_party/alertmanager/NOTICE /usr/share/doc/amtool/
