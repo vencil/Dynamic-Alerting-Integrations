@@ -420,14 +420,16 @@ class TestMain:
     def test_every_generate_goes_through_the_artifact_entry(self, fake_repo, monkeypatch,
                                                            capsys, cli_argv):
         """#3981: no flag chooses the writer any more — `--generate` alone
-        replaces the map through `write_repo_artifact` (it was `--safe`)."""
+        replaces the map through the artifact entry (it was `--safe`);
+        #4250: through its batch form, `write_repo_artifacts`."""
         written = []
 
-        def fake_artifact(path, content, **kwargs):
-            written.append((Path(path).name, kwargs))
-            Path(path).parent.mkdir(parents=True, exist_ok=True)
-            Path(path).write_text(content, encoding="utf-8")
-        monkeypatch.setattr(gdm, "write_repo_artifact", fake_artifact)
+        def fake_artifacts(items, **kwargs):
+            for path, content in items:
+                written.append((Path(path).name, kwargs))
+                Path(path).parent.mkdir(parents=True, exist_ok=True)
+                Path(path).write_text(content, encoding="utf-8")
+        monkeypatch.setattr(gdm, "write_repo_artifacts", fake_artifacts)
         cli_argv('generate_doc_map.py', '--generate')
         gdm.main()
         assert written and all(kwargs == {} for _name, kwargs in written), written

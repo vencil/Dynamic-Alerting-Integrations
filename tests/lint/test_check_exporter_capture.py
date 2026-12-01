@@ -94,7 +94,7 @@ def test_a_ledger_row_for_no_pack_or_without_a_reason_fails() -> None:
     assert any("not a registry pack" in p for p in
                cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "gone": "x"}))
     assert any("has no reason" in p for p in
-               cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "elasticsearch": " "}))
+               cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "kafka": " "}))
 
 
 def test_a_driver_without_exporters_and_exporters_without_a_driver_fail(tmp_path) -> None:
@@ -103,8 +103,8 @@ def test_a_driver_without_exporters_and_exporters_without_a_driver_fail(tmp_path
     del doc["packs"]["postgresql"]["exporters"]
     assert any("postgresql.sh is a driver for a pack without" in p
                for p in cec.driver_problems(doc, drivers))
-    doc = _doc(elasticsearch={"exporters": DOC["packs"]["postgresql"]["exporters"]})
-    assert any("'elasticsearch' has `exporters:` but no driver" in p for p in cec.driver_problems(doc, drivers))
+    doc = _doc(kafka={"exporters": DOC["packs"]["postgresql"]["exporters"]})
+    assert any("'kafka' has `exporters:` but no driver" in p for p in cec.driver_problems(doc, drivers))
 
 
 # ── the registry gate: `exporter:` is derived from `exporters:` ────────────
@@ -113,7 +113,7 @@ def test_the_exporter_line_is_the_entries_names() -> None:
     assert registry_lib.exporters_problems(DOC) == []
     doc = _doc(postgresql={"exporter": "some other text"})
     assert any("exporter is 'some other text'" in p for p in registry_lib.exporters_problems(doc))
-    doc = _doc(elasticsearch={"unchecked_alternatives": [{"metric": "elasticsearch_x", "reason": "r"}]})
+    doc = _doc(kafka={"unchecked_alternatives": [{"metric": "kafka_x", "reason": "r"}]})
     assert any("without exporters" in p for p in registry_lib.exporters_problems(doc))
     doc = _doc(postgresql={"unchecked_alternatives": [{"metric": "mysql_x", "reason": "r"}]})
     assert any("under none of the pack's metric_prefixes" in p
@@ -142,12 +142,47 @@ def test_every_state_of_a_multi_state_entry_names_its_identity() -> None:
                for p in registry_lib.exporters_problems(_doc(postgresql={"exporters": [stray]})))
 
 
+@pytest.mark.parametrize("flag", ["--es.uri", "--es.uri=http://localhost:9200"])
+def test_flags_may_not_also_set_the_address_flag(flag) -> None:
+    """The capture passes `address_flag` the server's address; the same flag
+    in `flags:` would reach the exporter twice and the docs as two values."""
+    entry = DOC["packs"]["elasticsearch"]["exporters"][0]
+    assert entry["address_flag"] == "--es.uri"
+    doc = _doc(elasticsearch={"exporters": [{**entry, "flags": [flag]}]})
+    assert any("would get it twice" in p for p in registry_lib.exporters_problems(doc))
+    ok = _doc(elasticsearch={"exporters": [{**entry, "flags": ["--es.uri.extra"]}]})
+    assert not any("twice" in p for p in registry_lib.exporters_problems(ok))
+
+
+def test_a_bare_double_dash_and_an_address_flag_do_not_mix() -> None:
+    """The address goes after the flags: past a bare `--` it is no option."""
+    entry = DOC["packs"]["elasticsearch"]["exporters"][0]
+    doc = _doc(elasticsearch={"exporters": [{**entry, "flags": ["--", "--x=1"]}]})
+    assert any("bare `--`" in p for p in registry_lib.exporters_problems(doc))
+    assert not any("bare `--`" in p for p in registry_lib.exporters_problems(DOC))
+
+
 _ENTRY = DOC["packs"]["postgresql"]["exporters"][0]
+
+
+def test_an_entry_without_a_server_is_the_server_itself() -> None:
+    """No `server:` — the image serves /metrics itself (ClickHouse): valid,
+    the plan names no server to start, and the header says what was checked."""
+    entry = DOC["packs"]["clickhouse"]["exporters"][0]
+    assert "server" not in entry
+    assert registry_lib.validate_registry(DOC) == []
+    plan = cec.plan_lines(DOC, "clickhouse")
+    assert not any(line.startswith("server ") for line in plan), plan
+    assert f"flag --" in plan
+    text = "\n".join(registry_lib.render_exporter_capture_lines(DOC, "clickhouse"))
+    assert "核對對象：映像本身" in text and "-- --prometheus.endpoint=/metrics" in text
+    with_server = {**entry, "server": DOC["packs"]["postgresql"]["exporters"][0]["server"]}
+    assert "server " in "\n".join(cec.plan_lines(_doc(clickhouse={"exporters": [with_server]}), "clickhouse"))
 
 
 @pytest.mark.parametrize("exporters", [
     *([{k: v for k, v in _ENTRY.items() if k != field}]
-      for field in ("flags", "digest", "states", "server", "name")),
+      for field in ("flags", "digest", "states", "name")),
     [{**_ENTRY, "identity": [{"metric": "pg_replication_is_replica", "value": 0}]}],
     [{**_ENTRY, "identity": {"replica": {"metric": "pg_x", "value": "1"}}}],
     [{**_ENTRY, "flags": [1]}],
@@ -175,9 +210,20 @@ def test_the_pack_header_states_version_flags_and_states() -> None:
     for want in (entry["name"], entry["tag"], entry["digest"], *entry["flags"],
                  entry["server"]["tag"], *entry["states"], "pg_replication_lag"):
         assert want in text, want
-    assert registry_lib.render_exporter_capture_lines(DOC, "elasticsearch") == []
+    assert registry_lib.render_exporter_capture_lines(DOC, "kafka") == []
     header = (ROOT / DOC["packs"]["postgresql"]["rule_pack_file"]).read_text(encoding="utf-8")
     assert text in header
+
+
+def test_the_pack_header_names_an_address_flag_as_a_start_flag() -> None:
+    """`address_flag:` is a flag every deployment sets (#3833): the header that
+    says which flags the rules need must not read 「全用預設值」 without it."""
+    flagged = [(p, e) for p, entries in registry_lib.pack_exporters(DOC).items()
+               for e in entries if e.get("address_flag")]
+    assert flagged, "no pack has an address_flag for this test to bite"
+    for pack, e in flagged:
+        text = "\n".join(registry_lib.render_exporter_capture_lines(DOC, pack))
+        assert f"{e['address_flag']}=<伺服器位址>" in text, pack
 
 
 # ── the exposition reader ──────────────────────────────────────────────────
@@ -325,17 +371,31 @@ def test_the_scrape_job_is_on_every_captured_series(tmp_path, da_read_env) -> No
     other = _findings(tmp_path, ['demo_up{job="something-else"}'], captures)
     assert len(other) == 1 and "no series of demo_up matches the matchers" in other[0], other
     assert cec.as_scraped({"job": "x", "a": "1"}) == {"exported_job": "x", "a": "1",
-                                                     "job": TENANT_EXPORTER_JOB}
+                                                     "job": TENANT_EXPORTER_JOB,
+                                                     "tenant": cec.SCRAPED_TENANT}
     # an `exported_job` the exporter exposes itself is kept, whatever the
     # label order; the exposed `job` moves one prefix further
     for exposed in ({"job": "x", "exported_job": "keep"}, {"exported_job": "keep", "job": "x"}):
         assert cec.as_scraped(exposed) == {"exported_job": "keep", "exported_exported_job": "x",
-                                           "job": TENANT_EXPORTER_JOB}, exposed
+                                           "job": TENANT_EXPORTER_JOB,
+                                           "tenant": cec.SCRAPED_TENANT}, exposed
     # an exposed `instance` / `tenant` is the exporter's, not the target's
     own = {"0:a": _UP + 'demo_x{instance="exp-own", tenant="t"} 1\n'}
     for sel in ('demo_x{instance="exp-own"}', 'demo_x{tenant="t"}'):
         assert len(_findings(tmp_path, [sel], own)) == 1, sel
     assert _findings(tmp_path, ['demo_x{exported_instance="exp-own", exported_tenant="t"}'], own) == []
+
+
+def test_the_scrape_tenant_is_present_with_no_known_value(tmp_path, da_read_env) -> None:
+    """Every tenant scrape config writes `tenant` (the scrape contract): a
+    captured series carries it, value unknown. `tenant!=""` and `tenant=~".+"`
+    select it; a selector naming a tenant does not, and `instance` — which the
+    contract leaves to Prometheus — still selects nothing."""
+    captures = {"0:a": _UP + "demo_x 1\n"}
+    for sel in ('demo_x{tenant!=""}', 'demo_x{tenant=~".+"}', "demo_x"):
+        assert _findings(tmp_path, [sel], captures) == [], sel
+    for sel in ('demo_x{tenant="db-a"}', 'demo_x{tenant=""}', 'demo_x{instance!=""}'):
+        assert len(_findings(tmp_path, [sel], captures)) == 1, sel
 
 
 def test_a_selector_without_a_metric_name_is_judged(tmp_path, da_read_env) -> None:
@@ -404,10 +464,31 @@ def test_the_redis_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
         "capture 0:primary", "capture 0:replica"], out
 
 
+def test_the_mariadb_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """mysqld_exporter v0.21.0 with its default collectors serves every name
+    the pack reads — the semi-sync names off the primary, the slave_status
+    ones off the replica (fixtures: see their README) — and a primary's scrape
+    filed as the replica's, or the other way round, fails on identity."""
+    captures = {"0:primary": _fixture("mariadb.primary.prom"), "0:replica": _fixture("mariadb.replica.prom")}
+    assert cec.capture_findings("mariadb", DOC, captures) == []
+    swapped = {"0:primary": captures["0:replica"], "0:replica": captures["0:primary"]}
+    out = cec.capture_findings("mariadb", DOC, swapped)
+    assert sorted(f.split(":")[0] + ":" + f.split(":")[1].split()[0] for f in out) == [
+        "capture 0:primary", "capture 0:replica"], out
+
+
 def test_the_nginx_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
     """nginx-prometheus-exporter 1.5.3 with its defaults serves every name
     the pack reads off stub_status (fixture: see its README)."""
     assert cec.capture_findings("nginx", DOC, {"0:serving": _fixture("nginx.serving.prom")}) == []
+
+
+def test_the_elasticsearch_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """elasticsearch_exporter v1.11.0 with its defaults serves every name the
+    pack reads, the `color` and `area` matchers included (fixture: see its
+    README)."""
+    capture = {"0:serving": _fixture("elasticsearch.serving.prom")}
+    assert cec.capture_findings("elasticsearch", DOC, capture) == []
 
 
 def test_reading_only_the_old_lag_name_is_a_finding(tmp_path, da_read_env) -> None:

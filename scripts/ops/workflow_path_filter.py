@@ -220,8 +220,8 @@ sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.par
 
 import _lib_exitcodes  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, ensure_dir, exit_on_output_write_error, is_special_file,
-    write_repo_artifact)
+    ensure_dir, exit_on_output_write_error, is_special_file, write_repo_artifact,
+    write_repo_artifacts)
 from paths_filter_glob import (  # noqa: E402
     Unmodelled,
     covers,
@@ -1811,12 +1811,12 @@ def cmd_generate(args: argparse.Namespace) -> int:
         for name in sorted(set(LISTINGS_NOT_RECORDED) - unlisted_names)]
     # Every workflow has been read and every region placed by now: a caller
     # error above leaves the tree as it was. Every target is judged before the
-    # first write (#3981), and each is named as it is written, so a write
-    # refused part-way leaves the earlier ones named.
-    for path, _data, _label in writes:
-        check_repo_artifact(path)
-    for path, data, label in writes:
-        write_repo_artifact(path, data)
+    # first write (#3981) — #4250: writable by this process too, so a
+    # read-only workflow no longer leaves the trace files before it
+    # rewritten — and each is named once all are written (a write that still
+    # fails part-way names the ones already written in its error).
+    write_repo_artifacts([(path, data) for path, data, _label in writes])
+    for _path, _data, label in writes:
         print(f"wrote {label}")
     if findings:
         print(f"{len(findings)} finding(s):", file=sys.stderr)

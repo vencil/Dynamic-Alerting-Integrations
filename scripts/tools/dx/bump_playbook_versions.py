@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, exit_on_output_write_error, is_special_file, write_repo_artifact)
+    exit_on_output_write_error, is_special_file, write_repo_artifacts)
 
 # Canonical list, mirrored from check_playbook_freshness.py. Kept as a literal
 # (not imported) so this tool works when the lint module is not on sys.path
@@ -84,15 +84,15 @@ def apply_bump(filepath: Path, target: str, write: bool) -> tuple[str, str]:
 
 
 def write_bumps(writes: "list[tuple[Path, bytes]]") -> None:
-    """Every planned playbook is judged before the first is written, then
-    written through the artifact entry (bytes as computed: CRLF stays CRLF)
-    — `main` and :func:`apply_bump` share this one path (#3981)."""
+    """Every planned playbook is judged before the first is written — #4250:
+    writable by this process too, so a read-only later one leaves the
+    earlier ones as they were — then written through the artifact entry
+    (bytes as computed: CRLF stays CRLF); `main` and :func:`apply_bump`
+    share this one path (#3981). Each is named once all are written; a
+    write that still fails part-way (a full disk) names the playbooks
+    already bumped in its error (#4312 review)."""
+    write_repo_artifacts(writes)
     for filepath, _new in writes:
-        check_repo_artifact(filepath)
-    for filepath, new in writes:
-        write_repo_artifact(filepath, new)
-        # Named as it is written: a later refusal (rc 2) still shows which
-        # playbooks were already bumped (#4312 review).
         print(f"  wrote {filepath}", flush=True)
 
 

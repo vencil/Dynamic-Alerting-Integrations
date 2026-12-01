@@ -101,7 +101,7 @@
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["name", "image", "tag", "digest", "flags", "server", "states"],
+                "required": ["name", "image", "tag", "digest", "flags", "states"],
                 "properties": {
                   "name": {"type": "string", "minLength": 1, "pattern": "^[^\\s]+$"},
                   "image": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._/-]*$"},
@@ -110,11 +110,17 @@
                   "flags": {
                     "type": "array",
                     "uniqueItems": true,
-                    "items": {"type": "string", "pattern": "^--[A-Za-z0-9][^\\s]*$"},
-                    "description": "Command-line flags the exporter is started with, beyond its defaults. [] = defaults only."
+                    "items": {"type": "string", "pattern": "^--([A-Za-z0-9][^\\s]*)?$"},
+                    "description": "Command-line flags the exporter is started with, beyond its defaults, in order. [] = defaults only. A bare `--` is the end-of-options separator some servers need before setting overrides (clickhouse-server)."
+                  },
+                  "address_flag": {
+                    "type": "string",
+                    "pattern": "^--[A-Za-z0-9][A-Za-z0-9._-]*$",
+                    "description": "The flag that names the server to scrape, for an exporter that takes its target only as a flag (no environment variable, no usable default). Every deployment sets it, to its own server; the capture passes it the address its driver's capture_server_address prints."
                   },
                   "server": {
                     "type": "object",
+                    "description": "The server the exporter is pointed at. Absent when the image IS the server, serving /metrics itself (ClickHouse): the capture then starts that image alone.",
                     "additionalProperties": false,
                     "required": ["image", "tag", "digest"],
                     "properties": {

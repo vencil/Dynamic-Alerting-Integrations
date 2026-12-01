@@ -101,12 +101,33 @@ def _line_violates(line):
 # don't break; new code prefers scan_file_full for clarity vs scan_file_diff.
 def scan_file_full(filepath, fix=False):
     """Full-file scan: returns list of (line_num, line). If fix=True, rewrites file."""
+    violations, fixed_text = _scan_full(filepath, fix)
+    if fixed_text is not None:
+        write_fixes([(filepath, fixed_text)])
+    return violations
+
+
+def write_fixes(fixes):
+    """Rewrite every ``(filepath, text)`` of *fixes* — each one judged
+    writable before the first is written (#4250), so a read-only later file
+    no longer leaves the earlier ones rewritten."""
+    # #3981: atomic, through the artifact entry — a write that fails
+    # half-way no longer leaves the file truncated, and the failure is
+    # rc 2, named (`main` wraps the `--fix` run). Imported here, not at
+    # the top: `_lib_io` imports PyYAML, and the `repo-name-check` hook
+    # runs `--ci` in its own environment, which has none.
+    from _lib_io import write_repo_artifacts  # noqa: E402, PLC0415
+    write_repo_artifacts(fixes)
+
+
+def _scan_full(filepath, fix):
+    """``(violations, the fixed text or None)`` of one full-file scan."""
     violations = []
     try:
         with open(filepath, 'r', encoding='utf-8') as f:
             lines = f.readlines()
     except (UnicodeDecodeError, PermissionError):
-        return []
+        return [], None
 
     fixed_lines = []
     changed = False
@@ -118,16 +139,7 @@ def scan_file_full(filepath, fix=False):
                 changed = True
         fixed_lines.append(line)
 
-    if fix and changed:
-        # #3981: atomic, through the artifact entry — a write that fails
-        # half-way no longer leaves the file truncated, and the failure is
-        # rc 2, named (`main` wraps the `--fix` run). Imported here, not at
-        # the top: `_lib_io` imports PyYAML, and the `repo-name-check` hook
-        # runs `--ci` in its own environment, which has none.
-        from _lib_io import write_repo_artifact  # noqa: E402, PLC0415
-        write_repo_artifact(filepath, "".join(fixed_lines))
-
-    return violations
+    return violations, ("".join(fixed_lines) if fix and changed else None)
 
 
 def scan_file_diff(filepath, base):
@@ -262,17 +274,41 @@ def _run(args):
         print(f'ERROR: {e}', file=sys.stderr)
         return EXIT_CALLER_ERROR
 
+    # #4250: with --fix, every file is scanned, and every one to rewrite
+    # judged writable, before the first is written; the fixes are named once
+    # all are. A file reached under a second name (a link) is fixed once, as
+    # when the second scan read it already fixed.
+    found = []
+    fixes = []
+    seen = set()
     for filepath, rel_path in targets:
-        if args.full_scan:
-            violations = scan_file_full(filepath, fix=args.fix)
+        if args.fix:
+            try:
+                st = os.stat(filepath)
+                key = (st.st_dev, st.st_ino)
+            except OSError:
+                key = None
+            if key is not None and key in seen:
+                continue
+            violations, fixed_text = _scan_full(filepath, fix=True)
+            if fixed_text is not None:
+                fixes.append((filepath, fixed_text))
+                if key is not None:
+                    seen.add(key)
+        elif args.full_scan:
+            violations = scan_file_full(filepath)
         else:
             violations = scan_file_diff(filepath, base)
         if violations:
-            files_with_violations += 1
-            total_violations += len(violations)
-            action = 'FIXED' if args.fix else 'ERROR'
-            for line_num, line_text in violations:
-                print(f'  {action}: {rel_path}:{line_num}: {line_text}')
+            found.append((rel_path, violations))
+    if fixes:
+        write_fixes(fixes)
+    for rel_path, violations in found:
+        files_with_violations += 1
+        total_violations += len(violations)
+        action = 'FIXED' if args.fix else 'ERROR'
+        for line_num, line_text in violations:
+            print(f'  {action}: {rel_path}:{line_num}: {line_text}')
 
     # Bypass check (lint-policy.md §4)
     pr_body = _read_pr_body(args.pr_body_file)

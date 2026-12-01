@@ -58,12 +58,15 @@ with `exporters:` has a driver the runtime script can source.
   * Series that only appear under conditions the captured states do not
     produce. The states are the registry's; what each means is the pack's
     driver (scripts/ops/exporter_capture/<pack>.sh).
-  * The target labels Prometheus adds at scrape time other than `job`
-    (`instance`, `tenant`, …): the capture is the exporter's own /metrics, so
-    a selector matching on one of those reads as "no series matches" — a
-    finding, not a pass. `job` IS added, as the scrape contract's one value
+  * The value of a target label Prometheus adds at scrape time. `job` IS
+    added, as the scrape contract's one value
     (`_lib_metric_sources.TENANT_EXPORTER_JOB`): every tenant rule pack is
-    scraped by that job, and the liveness rules select it.
+    scraped by that job, and the liveness rules select it. `tenant` is
+    added too, as SCRAPED_TENANT — present, value unknown: every tenant
+    scrape config writes it (tests/k8s/test_tenant_scrape_contract.py), so
+    `tenant!=""` selects and `tenant="<some id>"` does not. `instance` is not
+    added: a selector matching on it reads as "no series matches" — a
+    finding, not a pass.
 
 Usage:
   check_exporter_capture.py                 # static half (0 ok / 1 finding / 2 cannot run)
@@ -113,10 +116,7 @@ COVERED_ELSEWHERE: dict[str, str] = {
 _PILOT = ("not yet checked against a real exporter: the PostgreSQL pack is the #3833 pilot "
           "(owner ruling 2026-11-28), the remaining packs wait on its numbers")
 UNVERIFIED: dict[str, str] = {
-    "mariadb": _PILOT,
     "mongodb": _PILOT + "; #4354 lists two names no percona/mongodb_exporter version serves together",
-    "elasticsearch": _PILOT,
-    "clickhouse": _PILOT,
     "kafka": _PILOT,
     "rabbitmq": _PILOT,
     "jvm": _PILOT,
@@ -189,13 +189,18 @@ def capture_ids(entries: list[dict]) -> list[str]:
 
 def plan_lines(doc: dict, pack: str) -> list[str]:
     """What the runtime script must start for *pack*, one `<word> <value>` per
-    line: per exporter `exporter <index>`, `name`, `image` and `server` (both
-    `<image>:<tag>@<digest>`), a `flag` line per flag, a `state` line per state."""
+    line: per exporter `exporter <index>`, `name`, `image` and — unless the
+    image is the server itself — `server` (both `<image>:<tag>@<digest>`), a
+    `flag` line per flag, `address_flag` when the entry has one, a `state` line
+    per state."""
     lines = []
     for i, e in enumerate(_entries(doc, pack)):
-        lines += [f"exporter {i}", f"name {e['name']}", f"image {registry_lib.image_ref(e)}",
-                  f"server {registry_lib.image_ref(e['server'])}"]
+        lines += [f"exporter {i}", f"name {e['name']}", f"image {registry_lib.image_ref(e)}"]
+        if e.get("server"):
+            lines.append(f"server {registry_lib.image_ref(e['server'])}")
         lines += [f"flag {f}" for f in e["flags"]]
+        if e.get("address_flag"):
+            lines.append(f"address_flag {e['address_flag']}")
         lines += [f"state {s}" for s in e["states"]]
     return lines
 
@@ -244,13 +249,18 @@ def parse_exposition(text: str) -> "list[tuple[str, dict[str, str], float]]":
 #: one value, `tenant` comes from relabeling, `instance` from Prometheus.
 TARGET_LABELS = ("job", "instance", "tenant")
 
+#: The `tenant` a capture's series carry once scraped: the scrape contract
+#: guarantees the label, never its value — no rule pack names a tenant (it
+#: may not: tenant-agnostic), so no selector should select this one value.
+SCRAPED_TENANT = "__scraped_tenant__"
+
 
 def as_scraped(labels: dict[str, str]) -> dict[str, str]:
     """*labels* as Prometheus stores them after the tenant exporter job scrapes
     the series. An exposed label named like a target label is renamed
-    `exported_<name>` (honor_labels is off); `job` is then the job's, while
-    `instance` and `tenant` have no value a capture could know — a selector
-    matching on one of those selects nothing here."""
+    `exported_<name>` (honor_labels is off); `job` is then the job's and
+    `tenant` SCRAPED_TENANT (present, value unknown), while `instance` has no
+    value a capture could know — a selector matching on it selects nothing."""
     # Prometheus' own order: the exposed labels that are not target labels
     # stay; a target label's value moves to `exported_<name>`, and when that
     # is taken too, `exported_` is prefixed again until the name is free.
@@ -262,6 +272,7 @@ def as_scraped(labels: dict[str, str]) -> dict[str, str]:
                 moved = f"exported_{moved}"
             out[moved] = labels[name]
     out["job"] = TENANT_EXPORTER_JOB
+    out["tenant"] = SCRAPED_TENANT
     return out
 
 

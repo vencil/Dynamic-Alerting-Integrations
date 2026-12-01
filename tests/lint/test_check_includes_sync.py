@@ -413,7 +413,8 @@ def umask(request):
 def test_a_stub_that_cannot_be_written_is_rc2_one_line(umask):
     """The includes directory takes no new file: rc 2, one line naming the
     stub, where a bare write ended in the crash handler (`unexpected internal
-    error (PermissionError)`)."""
+    error (PermissionError)`). #4250: refused by the judgement before the
+    first stub is written, which names the directory as the cause."""
     def shape(inc, privileged):
         if not privileged:
             inc.chmod(0o555)
@@ -421,7 +422,7 @@ def test_a_stub_that_cannot_be_written_is_rc2_one_line(umask):
     stub = inc / "a.en.md"
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
-        f"ERROR: cannot write {stub}: Permission denied (errno 13)"
+        f"ERROR: cannot write {stub}: {inc} takes no new file from this process"
         " — internal output path, this is a bug or an unwritable workspace"], proc.stderr
     assert not stub.exists()
 

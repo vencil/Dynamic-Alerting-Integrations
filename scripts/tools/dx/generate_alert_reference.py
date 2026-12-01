@@ -45,6 +45,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, "..", "ops"))
 # The registry's projection (#3833): which real exporter a pack was checked
 # against, and the start-up flags its alerts need.
 from _rule_packs_generated import THRESHOLD_PACKS  # noqa: E402
+from _registry_lib import start_flags  # noqa: E402
 
 
 def exporter_note(pack_name: str, lang: str) -> List[str]:
@@ -54,16 +55,18 @@ def exporter_note(pack_name: str, lang: str) -> List[str]:
     a pack without `exporters:`."""
     lines = []
     for e in (THRESHOLD_PACKS.get(pack_name) or {}).get("exporters") or []:
-        flags = "、".join(f"`{f}`" for f in e["flags"]) if lang == "zh" else \
-            ", ".join(f"`{f}`" for f in e["flags"])
+        # One span, in order: `--` and what follows it are positional.
+        zh, en = start_flags(e, "<伺服器位址>"), start_flags(e, "<server address>")
+        flags = (f"`{' '.join(zh)}`" if zh else "") if lang == "zh" else (f"`{' '.join(en)}`" if en else "")
         if lang == "zh":
             text = f"> 本 pack 的告警以 `{e['name']}` {e['tag']} 的實際輸出核對過。"
             if flags:
-                text += f"exporter 要帶這些啟動旗標，否則有告警沒有資料：{flags}。"
+                text += f"exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：{flags}。"
         else:
             text = f"> This pack's alerts were checked against what `{e['name']}` {e['tag']} serves."
             if flags:
-                text += f" Start the exporter with these flags, or some alerts have no data: {flags}."
+                text += (" Start the exporter (the server itself, where there is no separate exporter) "
+                         f"with these arguments, in this order, or some alerts have no data: {flags}.")
         lines += [text, ""]
     return lines
 

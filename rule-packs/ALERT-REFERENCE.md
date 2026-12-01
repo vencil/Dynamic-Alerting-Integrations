@@ -19,6 +19,8 @@ lang: zh
 
 ## ClickHouse Rule Pack
 
+> 本 pack 的告警以 `clickhouse/clickhouse-server` 25.8.33.6 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`-- --prometheus.endpoint=/metrics --prometheus.port=9363`。
+
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
 | ClickHouseHighQueryRate | warning | 靜音 | [tier] {{ $labels.tenant }}: ClickHouse query rate elevated  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_queries:rate5m |
@@ -52,6 +54,8 @@ lang: zh
 ---
 
 ## Elasticsearch Rule Pack
+
+> 本 pack 的告警以 `prometheus-community/elasticsearch_exporter` v1.11.0 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--es.uri=<伺服器位址>`。
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
@@ -132,6 +136,8 @@ lang: zh
 ---
 
 ## MariaDB Rule Pack
+
+> 本 pack 的告警以 `prometheus/mysqld_exporter` v0.21.0 的實際輸出核對過。
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
@@ -223,7 +229,7 @@ lang: zh
 
 ## PostgreSQL Rule Pack
 
-> 本 pack 的告警以 `prometheus-community/postgres_exporter` v0.21.1 的實際輸出核對過。exporter 要帶這些啟動旗標，否則有告警沒有資料：`--collector.postmaster`。
+> 本 pack 的告警以 `prometheus-community/postgres_exporter` v0.21.1 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--collector.postmaster`。
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|

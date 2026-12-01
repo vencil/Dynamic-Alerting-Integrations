@@ -485,10 +485,32 @@ def test_a_pack_with_exporters_names_its_checked_exporter_and_flags() -> None:
         assert entry["name"] in text and entry["tag"] in text
         for flag in entry["flags"]:
             assert f"`{flag}`" in text, (lang, flag)
-    assert gar.exporter_note("elasticsearch", "zh") == []
-    md = gar.generate_markdown_zh({"postgresql": [], "elasticsearch": []})
+    assert gar.exporter_note("kafka", "zh") == []
+    md = gar.generate_markdown_zh({"postgresql": [], "kafka": []})
     section = md.split("## PostgreSQL Rule Pack", 1)[1].split("\n## ", 1)[0]
     assert "--collector.postmaster" in section
-    md_en = gar.generate_markdown_en({"postgresql": [], "elasticsearch": []})
+    md_en = gar.generate_markdown_en({"postgresql": [], "kafka": []})
     section_en = md_en.split("## PostgreSQL Rule Pack", 1)[1].split("\n## ", 1)[0]
     assert "--collector.postmaster" in section_en
+
+
+def test_an_address_flag_is_named_as_a_flag_the_tenant_sets() -> None:
+    """An exporter that takes its server only as a flag (`address_flag:`) runs
+    with no data without it — the reference names it like any other flag."""
+    flagged = [p for p, m in gar.THRESHOLD_PACKS.items()
+               if any(e.get("address_flag") for e in m.get("exporters") or [])]
+    assert flagged, "no pack has an address_flag for this test to bite"
+    for pack in flagged:
+        for e in gar.THRESHOLD_PACKS[pack]["exporters"]:
+            if e.get("address_flag"):
+                assert f"`{e['address_flag']}=<伺服器位址>`" in "\n".join(gar.exporter_note(pack, "zh"))
+                assert f"`{e['address_flag']}=<server address>`" in "\n".join(gar.exporter_note(pack, "en"))
+
+
+def test_start_arguments_are_one_span_in_order() -> None:
+    """`--` and the overrides after it are positional (clickhouse-server): the
+    reference shows them as one span, in the registry's order, not a list."""
+    entry = gar.THRESHOLD_PACKS["clickhouse"]["exporters"][0]
+    assert entry["flags"][0] == "--"
+    for lang in ("zh", "en"):
+        assert f"`{' '.join(entry['flags'])}`" in "\n".join(gar.exporter_note("clickhouse", lang)), lang

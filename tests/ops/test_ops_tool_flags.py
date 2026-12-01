@@ -211,7 +211,9 @@ def umask(request):
 def test_a_write_that_fails_is_rc2_one_line_naming_the_positional(tool, umask):
     """The target can be read but neither replaced nor written in place:
     rc 2, one line naming the file and the positional, where a bare write
-    was `unexpected internal error (PermissionError)`."""
+    was `unexpected internal error (PermissionError)`. #4250: refused by the
+    batch's judgement before any write (`os.access`, so no errno), not by
+    the write's own EACCES."""
     def setup(d: Path, target: Path, privileged: bool) -> None:
         if privileged:  # root-owned 0644 file in a root-owned 0755 directory
             d.chmod(0o755)
@@ -221,7 +223,7 @@ def test_a_write_that_fails_is_rc2_one_line_naming_the_positional(tool, umask):
     proc, target = _as_another_user(tool, setup)
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
-        f"ERROR: cannot write {target}: Permission denied (errno 13)"
+        f"ERROR: cannot write {target}: not writable by this process"
         f" — check the value given to {_CHANGES[tool][0]}"], proc.stderr
     assert target.read_text(encoding="utf-8") == _CHANGES[tool][1]
 
