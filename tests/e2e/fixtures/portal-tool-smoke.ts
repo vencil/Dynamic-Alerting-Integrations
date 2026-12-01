@@ -76,7 +76,8 @@ export async function loadPortalTool(page: Page, toolKey: string): Promise<void>
  *   2. #root contains rendered content (blank #root = bundle never mounted)
  *   3. Title matches expected regex (if provided)
  *   4. No "Failed to load" / "404" text anywhere on page
- *   5. axe-core WCAG 2.1 AA scan — 0 Critical violations
+ *   5. No Tailwind rule ending in `:not(*)` (a `dark:` class reached the page)
+ *   6. axe-core WCAG 2.1 AA scan — 0 Critical violations
  */
 export async function runToolSmokeChecks(
   page: Page,
@@ -128,6 +129,17 @@ export async function runToolSmokeChecks(
     /Failed to load|404 Not Found/i
   );
 
+  // A `dark:` class in the rendered tool: the loader's Tailwind darkMode never
+  // matches, so the class is silently inert — fail here instead (ADR-015).
+  const { tailwindRan, neverMatching } = await tailwindGeneratedRules(page);
+  // No `--tw-` rule means the CDN never ran: an empty list would then be
+  // "not measured", not "no dark: class" — fail instead of passing.
+  expect(tailwindRan, 'Tailwind generated no CSS: the :not(*) scan measured nothing').toBe(true);
+  expect(
+    neverMatching,
+    'Tailwind generated `:not(*)` rules: a `dark:` class reached the page (ADR-015)'
+  ).toEqual([]);
+
   if (skipA11y) return;
 
   const { violations } = await checkA11y(page, { exclude: axeExclude });
@@ -145,6 +157,42 @@ export async function runToolSmokeChecks(
       `Non-critical a11y violations (${nonCritical.length}) exceed budget (${allowedNonCriticalViolations}):\n${formatA11yViolations(nonCritical)}`
     );
   }
+}
+
+/**
+ * Walk every style rule on the page (nested @media / @supports included).
+ *
+ * jsx-loader sets Tailwind's `darkMode: ['variant', '&:not(*)']`, so each
+ * `dark:` class that reaches the DOM makes the Play CDN generate a rule whose
+ * selector ends in `:not(*)` — a rule no element can match. `neverMatching`
+ * lists those selectors; any entry means a `dark:` class got past the
+ * jsx-no-dark-variant hook. `tailwindRan` tells "no such rule" apart from
+ * "Tailwind generated nothing": its preflight always declares `--tw-*`.
+ */
+export async function tailwindGeneratedRules(
+  page: Page
+): Promise<{ tailwindRan: boolean; neverMatching: string[] }> {
+  return page.evaluate(() => {
+    const neverMatching: string[] = [];
+    let tailwindRan = false;
+    const walk = (rules: CSSRuleList) => {
+      for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSStyleRule) {
+          if (rule.selectorText.includes(':not(*)')) neverMatching.push(rule.selectorText);
+          if (rule.style.cssText.includes('--tw-')) tailwindRan = true;
+        }
+        if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules);
+      }
+    };
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        walk(sheet.cssRules);
+      } catch {
+        /* cross-origin sheet: not Tailwind's, which is an inline <style> */
+      }
+    }
+    return { tailwindRan, neverMatching };
+  });
 }
 
 /**

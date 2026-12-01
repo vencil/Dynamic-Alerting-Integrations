@@ -165,6 +165,23 @@ packs:
     metric_prefixes: [redis_]
     presence:
       - redis_up
+    exporters:
+      - name: oliver006/redis_exporter
+        image: oliver006/redis_exporter
+        tag: v1.97.0
+        digest: sha256:f5f903fbe77571d455ede0453b084d6840bc62fc105efac001034421cab83b99
+        # Every name the pack reads is served with the exporter's defaults.
+        flags: []
+        server:
+          image: redis
+          tag: "7.4.11"
+          digest: sha256:44960b3100c48159a66d28c18b0588c193492e25f7551d60e51dd464fc3eca5b
+        # primary: the exporter on the master of a master/replica pair (the
+        # replica's lag is reported here); replica: the exporter on the replica.
+        states: [primary, replica]
+        identity:
+          primary: {metric: redis_connected_slaves, value: 1}
+          replica: {metric: redis_master_link_up, value: 1}
   mongodb:
     display: MongoDB (percona/mongodb_exporter)
     exporter: percona/mongodb_exporter
