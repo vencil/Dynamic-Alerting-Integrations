@@ -59,11 +59,10 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 PORTAL_REL = "tools/portal"
 SUPPRESSIONS_REL = f"{PORTAL_REL}/eslint-suppressions.json"
 RULE = "da/no-tailwind-palette"
-#: What the rule lints (tools/portal/eslint.config.mjs): every JavaScript-family
-#: file under tools/portal except its own node_modules/ and tests/.
+#: The tree whose changes are looked at. Which of those files the rule lints
+#: is NOT decided here: the Node lister asks ESLint (isPathIgnored and the
+#: config for the file), so there is no second copy of eslint.config.mjs's scope.
 SCOPE_ROOTS = (PORTAL_REL,)
-SCOPE_SUFFIXES = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts")
-SCOPE_EXCLUDED = (f"{PORTAL_REL}/node_modules/", f"{PORTAL_REL}/tests/")
 LISTER = REPO_ROOT / PORTAL_REL / "eslint-rules" / "list-palette-directives.mjs"
 
 Suppressions = Dict[str, Dict[str, int]]
@@ -196,10 +195,13 @@ def compare(head: Suppressions, base: Suppressions,
     return findings
 
 
-def _in_scope(repo_path: str | None) -> bool:
-    return bool(repo_path) and repo_path.endswith(SCOPE_SUFFIXES) and any(
-        repo_path.startswith(r + "/") for r in SCOPE_ROOTS) and not repo_path.startswith(
-        SCOPE_EXCLUDED)
+def _utf8_or_none(raw: bytes) -> str | None:
+    """The text, or None when it is not UTF-8: a binary file outside the lint
+    scope is fine; ESLint (the lister) refuses one that is in scope."""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) -> List[Dict]:
@@ -211,23 +213,23 @@ def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) ->
     exempted line and one directive covering a multi-line template."""
     items: List[Dict] = []
     for status, old, new in chg:
-        if not _in_scope(new):
+        # Every changed file under tools/portal goes to the lister; ESLint
+        # answers which of them it lints (the rest come back "skipped").
+        if not new or not new.startswith(PORTAL_REL + "/"):
             continue
         try:
-            head_text = (REPO_ROOT / new).read_text(encoding="utf-8")
+            head_raw = (REPO_ROOT / new).read_bytes()
         except FileNotFoundError:
             continue  # deleted in the working tree but not in the index
-        except (OSError, UnicodeDecodeError) as exc:
+        except OSError as exc:
             raise NoVerdict(f"cannot read {new}: {exc}") from exc
-        items.append({"key": f"head:{new}", "filePath": _portal_key(new), "text": head_text})
+        items.append({"key": f"head:{new}", "filePath": _portal_key(new),
+                      "text": _utf8_or_none(head_raw)})
         if old is not None and status != "A":
             shown = _git_ok(["show", f"{base}:{old}"], binary=True)
-            try:
-                base_text = shown.stdout.decode("utf-8")
-            except UnicodeDecodeError as exc:
-                raise NoVerdict(f"{base}:{old}: not UTF-8: {exc}") from exc
             # Linted under the head path so the same config block applies.
-            items.append({"key": f"base:{new}", "filePath": _portal_key(new), "text": base_text})
+            items.append({"key": f"base:{new}", "filePath": _portal_key(new),
+                          "text": _utf8_or_none(shown.stdout)})
     if not any(k["key"].startswith("head:") for k in items):
         return []
     node = _lib_engine.locate("node")
@@ -245,6 +247,8 @@ def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) ->
         raise NoVerdict("eslint could not parse " + "; ".join(fatal))
     out: List[Dict] = []
     for key in sorted(k for k in by_key if k.startswith("head:")):
+        if by_key[key]["skipped"]:
+            continue
         path = key[len("head:"):]
         head_d = by_key[key]["directives"]
         base_d = by_key.get(f"base:{path}", {"directives": []})["directives"]

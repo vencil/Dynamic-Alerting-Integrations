@@ -15,6 +15,29 @@ import { noTailwindPalette, paletteRegExp, loadPalette, checkPalette } from '../
 
 const PORTAL = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
+/**
+ * Palette classes in a JSON document: every key and string value, decoded
+ * (JSON.parse), so an escaped `\u0074ext-red-500` counts as the bundle's
+ * `text-red-500` does. ESLint does not lint JSON, so bundled JSON is held
+ * to zero by this.
+ */
+const jsonPaletteCount = (text: string): number => {
+  const re = paletteRegExp();
+  let n = 0;
+  const walk = (v: unknown) => {
+    if (typeof v === 'string') n += (v.match(re) || []).length;
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') {
+      for (const [k, x] of Object.entries(v)) {
+        walk(k);
+        walk(x);
+      }
+    }
+  };
+  walk(JSON.parse(text));
+  return n;
+};
+
 RuleTester.describe = describe;
 RuleTester.it = it;
 RuleTester.afterAll = afterAll;
@@ -147,7 +170,6 @@ describe('through tools/portal/eslint.config.mjs', () => {
   // ESLint does not lint JSON: those inputs must hold none at all.
   const unlinted = async (inputs: string[]) => {
     const out: string[] = [];
-    const re = paletteRegExp();
     for (const p of inputs) {
       if (/^[\w-]+:/.test(p)) {
         // A virtual module's text is written in build.mjs, which is linted.
@@ -160,7 +182,7 @@ describe('through tools/portal/eslint.config.mjs', () => {
         continue;
       }
       if (p.endsWith('.json')) {
-        const n = (readFileSync(p, 'utf8').match(re) || []).length;
+        const n = jsonPaletteCount(readFileSync(p, 'utf8'));
         if (n) out.push(`${p}: bundled JSON with ${n} palette class(es)`);
         continue;
       }
@@ -211,6 +233,11 @@ describe('through tools/portal/eslint.config.mjs', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 180_000);
+
+  it('counts palette classes in bundled JSON after decoding, keys included', () => {
+    expect(jsonPaletteCount('{"cls": "\\u0074ext-red-500", "text-blue-500": [1, "bg-white p-2"]}')).toBe(3);
+    expect(jsonPaletteCount('{"note": "p-2", "n": 5}')).toBe(0);
+  });
 
   it('has no nested eslint.config.* (ESLint 10 would read it for its subtree)', () => {
     const found: string[] = [];

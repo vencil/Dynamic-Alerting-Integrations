@@ -6,7 +6,9 @@ pure rename and a drop pass; a git or JSON failure is no verdict (2). New
 `eslint-disable-next-line da/no-tailwind-palette -- <reason>` directives
 are listed (from ESLint's suppressedMessages) without changing the exit.
 
-Each case builds a throwaway git repo and points the module at it.
+Each case builds a throwaway git repo and points the module at it. Any
+change under tools/portal goes to the Node lister, which asks ESLint which
+files it lints, so those cases need node and the portal's eslint.
 """
 from __future__ import annotations
 
@@ -99,6 +101,7 @@ def _run(base: str, capsys) -> tuple[int, str]:
     return rc, out.out + out.err
 
 
+@needs_eslint
 def test_rise_fails(repo, capsys):
     base = _base(repo, {"src/a.jsx": 2})
     _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": 3}))
@@ -107,6 +110,7 @@ def test_rise_fails(repo, capsys):
     assert "src/a.jsx: da/no-tailwind-palette count rose 2 -> 3" in out
 
 
+@needs_eslint
 def test_drop_and_unchanged_pass(repo, capsys):
     base = _base(repo, {"src/a.jsx": 2, "src/b.jsx": 5})
     _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/b.jsx": 4}))
@@ -114,6 +118,7 @@ def test_drop_and_unchanged_pass(repo, capsys):
     assert rc == 0, out
 
 
+@needs_eslint
 def test_new_file_counts_from_zero(repo, capsys):
     base = _base(repo, {"src/a.jsx": 2})
     _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": 2, "src/new.jsx": 1}))
@@ -122,6 +127,7 @@ def test_new_file_counts_from_zero(repo, capsys):
     assert "src/new.jsx: da/no-tailwind-palette count rose 0 -> 1" in out
 
 
+@needs_eslint
 def test_other_rule_suppressed_fails(repo, capsys):
     base = _base(repo, {"src/a.jsx": 2})
     _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {RULE: {"count": 2},
@@ -159,6 +165,7 @@ def test_rename_with_more_classes_fails(repo, capsys, mnemonic):
     assert "src/renamed.jsx (renamed from src/old.jsx): da/no-tailwind-palette count rose 2 -> 3" in out
 
 
+@needs_eslint
 def test_no_suppressions_at_base_is_a_note(repo, capsys):
     _write(repo, "README", "x")
     base = _commit(repo)
@@ -265,3 +272,31 @@ def test_one_directive_over_a_multiline_template_is_counted(repo, capsys):
     assert rc == 0, out
     assert "tools/portal/src/a.jsx: 1 -> 9 suppressed" in out
     assert "(9 個)" in out
+
+
+@needs_eslint
+def test_new_exemption_in_an_mjs_outside_src_is_listed(repo, capsys):
+    """Which files count is ESLint's answer (the Node lister), not a suffix
+    list in Python: an .mjs outside src/ is linted, so its new exemption is
+    listed."""
+    rel = "tools/portal/shared/theme.mjs"
+    base = _base(repo, {}, {rel: 'export const a = "p-2";\n'})
+    _write(repo, rel, 'export const a = "p-2";\n' + DIRECTIVE + 'export const b = "bg-white";\n')
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "tools/portal/shared/theme.mjs: 0 -> 1 suppressed" in out
+    assert "tools/portal/shared/theme.mjs:3  -- dark code preview (1 個)" in out
+
+
+@needs_eslint
+def test_files_eslint_does_not_lint_are_skipped(repo, capsys):
+    """tests/ is not linted and a binary file is not JS: neither is listed,
+    and neither is a reason for no verdict."""
+    base = _base(repo, {}, {"tools/portal/tests/x.test.ts": "export const a = 1;\n"})
+    _write(repo, "tools/portal/tests/x.test.ts",
+           "export const a = 1;\n" + DIRECTIVE + 'export const b = "bg-white";\n')
+    p = repo / "tools" / "portal" / "logo.png"
+    p.write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe")
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "note:" not in out

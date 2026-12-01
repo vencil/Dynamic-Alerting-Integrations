@@ -14,7 +14,10 @@
  * whatever an entry imports, wherever it sits. Excluded, each for a reason:
  *   node_modules/   (this directory's only) npm dependencies, not our code;
  *                   a node_modules/ nested under src/ IS linted, so ESLint's
- *                   default ignore of every node_modules/ is undone below
+ *                   default ignore of every node_modules/ is undone below.
+ *                   In CI this changes nothing (.gitignore keeps every
+ *                   node_modules/ out of the repo); locally a stray nested
+ *                   install could show up red, which is the safe side.
  *   tests/          Vitest specs, never imported by an entry
  * The build writes to docs/assets/dist/, outside this tree, so there is no
  * build-output directory to exclude. tests/eslint-palette-rule.test.ts

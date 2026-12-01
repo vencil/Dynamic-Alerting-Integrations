@@ -7,10 +7,14 @@
  * _lib_engine (proof `("node", "palette-directives")`).
  *
  * stdin:  [{key, filePath, text}]  filePath under tools/portal (picks the
- *                                  config block: parser, processor, rules)
- * stdout: [{key, directives: [{line, reason, count}], fatal}]  one per input;
- *         count = how many palette reports that directive suppressed on that line;
- *         fatal is ESLint's parse error for that text, or null
+ *                                  config block: parser, processor, rules);
+ *                                  text null = the file is not UTF-8
+ * stdout: [{key, skipped, directives: [{line, reason, count}], fatal}]  one
+ *         per input; skipped = ESLint does not lint that path with the rule
+ *         (ignored, or no config block turns it on), which is the scope's one
+ *         definition; count = how many palette reports that directive
+ *         suppressed on that line; fatal is ESLint's parse error for that
+ *         text (or "not UTF-8" for an in-scope file), or null
  * exit 3 when ESLint is not installed under tools/portal (make portal-deps).
  */
 import { dirname, resolve } from 'node:path';
@@ -37,12 +41,19 @@ const items = JSON.parse(Buffer.concat(chunks).toString('utf8'));
 const eslint = new ESLint({ cwd: PORTAL });
 const out = [];
 for (const { key, filePath, text } of items) {
-  const [result] = await eslint.lintText(text, {
-    filePath: resolve(PORTAL, filePath),
-    warnIgnored: false,
-  });
+  const abs = resolve(PORTAL, filePath);
+  const config = (await eslint.isPathIgnored(abs)) ? undefined : await eslint.calculateConfigForFile(abs);
+  if (config?.rules?.[RULE]?.[0] !== 2) {
+    out.push({ key, skipped: true, directives: [], fatal: null });
+    continue;
+  }
+  if (text === null) {
+    out.push({ key, skipped: false, directives: [], fatal: 'not UTF-8' });
+    continue;
+  }
+  const [result] = await eslint.lintText(text, { filePath: abs, warnIgnored: false });
   if (!result) {
-    out.push({ key, directives: [], fatal: `${filePath} is outside the lint scope` });
+    out.push({ key, skipped: false, directives: [], fatal: `${filePath}: ESLint returned no result` });
     continue;
   }
   const fatal = result.messages.find((m) => m.fatal);
@@ -60,6 +71,6 @@ for (const { key, filePath, text } of items) {
     seen.set(key, entry);
   }
   const directives = [...seen.values()];
-  out.push({ key, directives, fatal: fatal ? `${fatal.line}:${fatal.column} ${fatal.message}` : null });
+  out.push({ key, skipped: false, directives, fatal: fatal ? `${fatal.line}:${fatal.column} ${fatal.message}` : null });
 }
 process.stdout.write(JSON.stringify(out));

@@ -35,7 +35,7 @@
 import * as esbuild from 'esbuild';
 import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import { dirname, resolve, relative } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 // #3669: the strip, loader and JSX settings the syntax lint reads the same way.
 import { stripFrontmatter, loaderFor, TRANSFORM_OPTIONS } from './esbuild-shared.mjs';
 
@@ -260,9 +260,7 @@ async function main() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  main().catch((err) => {
-    console.error('[portal-build] FAILED:', err);
-    process.exit(1);
-  });
-}
+main().catch((err) => {
+  console.error('[portal-build] FAILED:', err);
+  process.exit(1);
+});
