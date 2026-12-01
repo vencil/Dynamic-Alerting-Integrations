@@ -638,10 +638,28 @@ repos:
         entry: python3 -X utf8 scripts/tools/lint/check_codename_leak.py --ci
         language: python
         pass_filenames: false
-        # Re-run only when files in the path-allowlist (DEFAULT_SCAN_PATHS in
-        # the script) actually change. Match the same set here so unrelated
-        # commits don't pay the cost.
-        files: ^(README(\.en)?\.md|components/(da-tools|da-portal|threshold-exporter|tenant-api)/README\.md|components/da-tools/app/entrypoint\.py)$
+        # Re-run only when a file under DEFAULT_SCAN_PATHS (in the script)
+        # changes, so unrelated commits don't pay the cost (the portal parse
+        # starts node). #4369: this used to be a hand list that had drifted
+        # far behind the script's. The two are held equal by
+        # tests/lint/test_check_codename_leak_portal.py over every tracked
+        # file: edit both together. A directory entry is `<dir>/.*`, except
+        # the portal tree, where only the bundled sources are scanned.
+        files: |
+          (?x)^(
+            README(\.en)?\.md
+          | components/(da-tools|da-portal|threshold-exporter|tenant-api)/README\.md
+          | components/da-tools/app/entrypoint\.py
+          | docs/(getting-started|integration|scenarios|api|design|adr)/.*
+          | docs/(migration-guide|migration-engine|migration-toolkit-installation
+                |troubleshooting|cheat-sheet|cli-reference|architecture-and-design
+                |glossary|governance-security|custom-rule-governance|benchmarks
+                |shadow-monitoring-sop|grafana-dashboards|interactive-tools)(\.en)?\.md
+          | docs/vcs-integration-guide\.md
+          | rule-packs/README\.md
+          | tools/portal/README\.md
+          | tools/portal/src/.*\.(js|jsx|ts|tsx)
+          )$
 
       - id: engagement-disclosure-check
         name: Engagement disclosure guard (dev-rules §E — in-flight engagement assertions)

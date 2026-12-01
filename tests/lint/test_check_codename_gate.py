@@ -421,3 +421,17 @@ def test_main_returns_2_on_empty_internal(tmp_path, monkeypatch):
     # renamed / removed), never a silent pass.
     rc = _drive_main(monkeypatch, tmp_path, "anything", argv=["--ci"], internal=[])
     assert rc == 2
+
+
+def test_portal_sources_are_left_to_layer_1():
+    """#4369: Layer 1's scope now includes tools/portal/src, whose .js/.jsx it
+    reads through a parser (literals and JSX text only). Layer 2 reads lines,
+    so it must skip those files rather than flag every comment line in them."""
+    import check_codename_leak as ccl
+    assert ccl.PORTAL_SRC in mod.DEFAULT_SCAN_PATHS
+    assert mod.is_portal_source is ccl.is_portal_source
+    src = REPO_ROOT / ccl.PORTAL_SRC
+    assert mod.is_portal_source(src / "x.jsx")
+    assert not mod.is_portal_source(src / "x" / "README.md")
+    scanned = mod.iter_files(mod.DEFAULT_SCAN_PATHS)
+    assert not [p for p in scanned if ccl._in_portal_src(p) and not ccl.is_portal_source(p)]
