@@ -46,8 +46,8 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 # #3981: the artifact entry, from the module that loads no PyYAML.
 from _lib_output import (  # noqa: E402
-    OutputWriteError, check_repo_artifact, exit_on_output_write_error, is_special_file,
-    write_repo_artifact)
+    OutputWriteError, exit_on_output_write_error, is_special_file,
+    write_repo_artifacts)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ADR_DIR = "docs/adr"
@@ -280,11 +280,10 @@ def run(root: Path, paths: list[str], write: bool) -> list[str]:
     if write:
         # #3981: written only once every block and marker checked out, and
         # every target was judged — a violation found later, or a target no
-        # regular file, leaves all of them as they were.
-        for path, _new in pending:
-            check_repo_artifact(path)
-        for path, new in pending:
-            write_repo_artifact(path, new)
+        # regular file, leaves all of them as they were. #4250: so does one
+        # this process may not write (a read-only ADR): the batch judges
+        # every changed file writable before the first is written.
+        write_repo_artifacts(pending)
     return changed
 
 

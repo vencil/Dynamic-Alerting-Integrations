@@ -1853,6 +1853,18 @@ repos:
         # is supposed to be cheap to find out.)
         files: ^(k8s/.*\.ya?ml|rule-packs/rule-pack-.*\.ya?ml|scripts/tools/(ops/generate_rule_pack_split|lint/check_scrape_reachability|_lib_consumer_read)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/cmd/da-crdecode/.*)$
 
+      - id: changelog-tag-parity
+        name: "CHANGELOG release headings match the v* platform tags (#4294)"
+        # A released version is a git fact; the `## [vX.Y.Z]` heading restates
+        # it, so the two sets are held equal instead of trusted (#4294: a note
+        # contradicted three existing tags). Needs the tags: a checkout without
+        # any final v* tag exits 2. CI runs it in the Lint job, whose checkout
+        # has fetch-depth: 0.
+        entry: python3 -X utf8 scripts/tools/lint/check_changelog_tag_parity.py --ci
+        language: python
+        pass_filenames: false
+        files: ^(CHANGELOG\.md|scripts/tools/lint/check_changelog_tag_parity\.py)$
+
       - id: image-pin-capability-check
         name: "image-pin capability — a pinned da-tools image must CONTAIN the program the workload runs"
         # #3206: manifests, values files and the `helm template` output (the
