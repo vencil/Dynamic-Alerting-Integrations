@@ -252,9 +252,16 @@ def as_scraped(labels: dict[str, str]) -> dict[str, str]:
     `exported_<name>` (honor_labels is off); `job` is then the job's, while
     `instance` and `tenant` have no value a capture could know — a selector
     matching on one of those selects nothing here."""
-    out = {}
-    for name, value in labels.items():
-        out[f"exported_{name}" if name in TARGET_LABELS else name] = value
+    # Prometheus' own order: the exposed labels that are not target labels
+    # stay; a target label's value moves to `exported_<name>`, and when that
+    # is taken too, `exported_` is prefixed again until the name is free.
+    out = {k: v for k, v in labels.items() if k not in TARGET_LABELS}
+    for name in TARGET_LABELS:
+        if name in labels:
+            moved = f"exported_{name}"
+            while moved in out:
+                moved = f"exported_{moved}"
+            out[moved] = labels[name]
     out["job"] = TENANT_EXPORTER_JOB
     return out
 

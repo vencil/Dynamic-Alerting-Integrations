@@ -326,6 +326,11 @@ def test_the_scrape_job_is_on_every_captured_series(tmp_path, da_read_env) -> No
     assert len(other) == 1 and "no series of demo_up matches the matchers" in other[0], other
     assert cec.as_scraped({"job": "x", "a": "1"}) == {"exported_job": "x", "a": "1",
                                                      "job": TENANT_EXPORTER_JOB}
+    # an `exported_job` the exporter exposes itself is kept, whatever the
+    # label order; the exposed `job` moves one prefix further
+    for exposed in ({"job": "x", "exported_job": "keep"}, {"exported_job": "keep", "job": "x"}):
+        assert cec.as_scraped(exposed) == {"exported_job": "keep", "exported_exported_job": "x",
+                                           "job": TENANT_EXPORTER_JOB}, exposed
     # an exposed `instance` / `tenant` is the exporter's, not the target's
     own = {"0:a": _UP + 'demo_x{instance="exp-own", tenant="t"} 1\n'}
     for sel in ('demo_x{instance="exp-own"}', 'demo_x{tenant="t"}'):
