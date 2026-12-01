@@ -58,9 +58,12 @@ with `exporters:` has a driver the runtime script can source.
   * Series that only appear under conditions the captured states do not
     produce. The states are the registry's; what each means is the pack's
     driver (scripts/ops/exporter_capture/<pack>.sh).
-  * The labels Prometheus adds at scrape time (`job`, `instance`, `tenant`):
-    the capture is the exporter's own /metrics, so a selector matching on one
-    of those reads as "no series matches" — a finding, not a pass.
+  * The target labels Prometheus adds at scrape time other than `job`
+    (`instance`, `tenant`, …): the capture is the exporter's own /metrics, so
+    a selector matching on one of those reads as "no series matches" — a
+    finding, not a pass. `job` IS added, as the scrape contract's one value
+    (`_lib_metric_sources.TENANT_EXPORTER_JOB`): every tenant rule pack is
+    scraped by that job, and the liveness rules select it.
 
 Usage:
   check_exporter_capture.py                 # static half (0 ok / 1 finding / 2 cannot run)
@@ -80,6 +83,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ops"))
 import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat)
 import _lib_consumer_read  # noqa: E402  (rule packs and selectors as Prometheus reads them)
+from _lib_metric_sources import TENANT_EXPORTER_JOB  # noqa: E402  (the scrape job, #3720)
 import _registry_lib as registry_lib  # noqa: E402
 from _lib_exitcodes import Report  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
@@ -110,7 +114,6 @@ _PILOT = ("not yet checked against a real exporter: the PostgreSQL pack is the #
           "(owner ruling 2026-11-28), the remaining packs wait on its numbers")
 UNVERIFIED: dict[str, str] = {
     "mariadb": _PILOT,
-    "redis": _PILOT,
     "mongodb": _PILOT + "; #4354 lists two names no percona/mongodb_exporter version serves together",
     "elasticsearch": _PILOT,
     "clickhouse": _PILOT,
@@ -237,6 +240,32 @@ def parse_exposition(text: str) -> "list[tuple[str, dict[str, str], float]]":
     return out
 
 
+#: The target labels the tenant exporter scrape contract sets on every series
+#: (check_scrape_reachability.tenant_scrape_contract): `job` is the contract's
+#: one value, `tenant` comes from relabeling, `instance` from Prometheus.
+TARGET_LABELS = ("job", "instance", "tenant")
+
+
+def as_scraped(labels: dict[str, str]) -> dict[str, str]:
+    """*labels* as Prometheus stores them after the tenant exporter job scrapes
+    the series. An exposed label named like a target label is renamed
+    `exported_<name>` (honor_labels is off); `job` is then the job's, while
+    `instance` and `tenant` have no value a capture could know — a selector
+    matching on one of those selects nothing here."""
+    # Prometheus' own order: the exposed labels that are not target labels
+    # stay; a target label's value moves to `exported_<name>`, and when that
+    # is taken too, `exported_` is prefixed again until the name is free.
+    out = {k: v for k, v in labels.items() if k not in TARGET_LABELS}
+    for name in TARGET_LABELS:
+        if name in labels:
+            moved = f"exported_{name}"
+            while moved in out:
+                moved = f"exported_{moved}"
+            out[moved] = labels[name]
+    out["job"] = TENANT_EXPORTER_JOB
+    return out
+
+
 def series_text(name: str, labels: dict[str, str]) -> str:
     """The series as `da-read promql-selectors` takes it: equality matchers,
     values as PromQL double-quoted strings."""
@@ -334,7 +363,8 @@ def _why(node: dict, captures: dict) -> str:
         return "no series of any capture matches"
     if not seen_in:
         return f"the family {name} is in no capture ({', '.join(captures)})"
-    carried = {k for samples in captures.values() for n, lb, _ in samples if n == name for k in lb}
+    carried = {k for samples in captures.values() for n, lb, _ in samples if n == name
+               for k in as_scraped(lb)}
     absent = sorted({m["name"] for m in node.get("matchers") or []
                      if m["name"] != "__name__" and m["name"] not in carried})
     what = (f"no series of {name} carries the label {', '.join(absent)}" if absent
@@ -385,7 +415,7 @@ def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path |
             need_presence = not presence_in[cid] and name in presence_names
             if not (wanted or need_presence):
                 continue
-            whole = {**dict.fromkeys(matched_on, ""), **labels}
+            whole = {**dict.fromkeys(matched_on, ""), **as_scraped(labels)}
             hits = _lib_consumer_read.promql_selectors(series_text(name, whole), exprs + presence, binary)
             for i, found in enumerate(hits[:len(exprs)]):
                 matched |= {(i, h["start"]) for h in found}

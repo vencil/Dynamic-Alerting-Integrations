@@ -1,0 +1,41 @@
+# shellcheck shell=bash
+# Driver of scripts/ops/exporter_capture_runtime.sh for the redis pack (the
+# contract is in that script's header): the official `redis` image as a
+# master/replica pair, redis_exporter pointed at one node of it.
+#
+# States:
+#   primary   the exporter on the master, with the replica attached and online
+#             (redis_connected_slave_lag_seconds is reported per replica here)
+#   replica   the exporter on the replica, its link to the master up
+
+capture_states() {
+  printf '%s\n' primary replica
+}
+
+capture_exporter_port() {
+  echo 9121
+}
+
+capture_server_up() {
+  local image=$1 primary="$CAP-srv-primary" replica="$CAP-srv-replica"
+  run_container "$primary" "$image"
+  wait_until 60 "the redis primary" docker exec "$primary" redis-cli ping
+  run_container "$replica" "$image" redis-server --replicaof "$primary" 6379
+  wait_until 60 "the redis replica's link to the primary" \
+    sh_in "$replica" 'redis-cli info replication | grep -q "^master_link_status:up"'
+  wait_until 30 "the replica as seen by the redis primary" \
+    sh_in "$primary" 'redis-cli info replication | grep -q "^slave0:.*state=online"'
+}
+
+# sh_in <container> <script>: a shell pipeline inside the container.
+sh_in() {
+  docker exec "$1" sh -c "$2"
+}
+
+capture_exporter_args() {
+  printf '%s\n' -e "REDIS_ADDR=redis://$CAP-srv-$1:6379"
+}
+
+capture_scrape_ready() {
+  grep -q '^redis_up 1$' "$1"
+}
