@@ -507,3 +507,287 @@ def test_rule_pack_stats_rewrites_a_fragment_that_differs_only_in_bytes_or_mode(
     assert frag["en"].read_bytes() == b"[en]"
     assert stat.S_IMODE(frag["zh"].stat().st_mode) == 0o644
     assert (docs / "arch.zh.md").stat().st_ino == untouched
+
+
+# --- third batch: the generators that judged every target, but not writable --
+#
+# Each already ran `check_repo_artifact` over every target before the first
+# write — so a FIFO, a directory or a standard stream stopped the run with
+# nothing written — but that check does not ask whether this process may
+# write the file. A read-only LAST target was refused by the atomic write
+# with every earlier one already rewritten. They hand the batch to
+# `write_repo_artifacts` now.
+#
+# One setup per tool, in process: its inputs stubbed (what to render, where
+# the targets are), its real `main` and write path run. The targets are
+# listed in the order the tool writes them; the refused runs deny the LAST
+# one (a faked `os.access`, what a non-root run sees on a 0444 file) and
+# check every target kept its bytes AND its inode (a replace keeps the bytes
+# of an unchanged render, never the inode). The control run without a
+# refusal proves the setup reaches the writes at all.
+
+_STALE = b"OLD\n"
+
+
+def _stale(*paths: Path) -> None:
+    for p in paths:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(_STALE)
+
+
+def _snap(paths) -> dict:
+    """``{path: (bytes, inode)}``; ``None`` for a path not there."""
+    out = {}
+    for p in paths:
+        try:
+            out[p] = (p.read_bytes(), p.stat().st_ino)
+        except FileNotFoundError:
+            out[p] = None
+    return out
+
+
+def _rc(run) -> int:
+    try:
+        rc = run()
+    except SystemExit as exc:
+        rc = exc.code
+    return 0 if rc is None else rc
+
+
+def _b3_alert_reference(tmp_path, mp, request):
+    mod = importlib.import_module("generate_alert_reference")
+    zh, en = tmp_path / "ALERT-REFERENCE.md", tmp_path / "ALERT-REFERENCE.en.md"
+    _stale(zh, en)
+    mp.setattr(mod, "load_rule_packs", lambda d: {"p": []})
+    mp.setattr(mod, "generate_markdown_zh", lambda alerts: "NEW zh\n")
+    mp.setattr(mod, "generate_markdown_en", lambda alerts: "NEW en\n")
+    mp.setattr(mod, "_reference_paths", lambda d: (str(zh), str(en)))
+    mp.setattr(sys, "argv", ["generate_alert_reference.py", "--output-dir", str(tmp_path)])
+    return mod.main, [zh, en]
+
+
+_B3_PACK = """groups:
+  - name: t-normalization
+    rules:
+      - record: tenant:x:rate
+        expr: rate(x[5m])
+  - name: t-alerts
+    rules:
+      - alert: XHigh
+        expr: tenant:x:rate > 1
+        labels:
+          severity: warning
+"""
+
+
+def _b3_rulepack_configmaps(tmp_path, mp, request):
+    request.getfixturevalue("da_read_env")
+    mod = importlib.import_module("generate_rulepack_configmaps")
+    (tmp_path / "rule-packs").mkdir()
+    out = tmp_path / "k8s" / "03-monitoring"
+    for name in ("alpha", "beta"):
+        (tmp_path / "rule-packs" / f"rule-pack-{name}.yaml").write_text(_B3_PACK, encoding="utf-8")
+    targets = [out / mod.target_name(name) for name in ("alpha", "beta")]
+    _stale(*targets)
+    mp.setattr(mod, "_repo_root", lambda: tmp_path)
+    mp.setattr(sys, "argv", ["generate_rulepack_configmaps.py"])
+    return mod.main, targets
+
+
+_B3_CLAUSE = '          unless on(tenant)\n          (user_state_filter{filter="maintenance"} == 1)\n'
+
+
+def _b3_rulepack_derived(tmp_path, mp, request):
+    """Two real packs made stale by dropping one maintenance clause each;
+    the rest of the copied tree is in step and is not written."""
+    request.getfixturevalue("da_read_env")
+    mod = importlib.import_module("generate_rulepack_derived")
+    rp = tmp_path / "rule-packs"
+    shutil.copytree(REPO / "rule-packs", rp, ignore=shutil.ignore_patterns("recipes", "exporters"))
+    targets = [rp / "rule-pack-clickhouse.yaml", rp / "rule-pack-redis.yaml"]
+    for p in targets:
+        text = p.read_text(encoding="utf-8")
+        assert _B3_CLAUSE in text, p
+        p.write_text(text.replace(_B3_CLAUSE, "", 1), encoding="utf-8")
+    return (lambda: mod.main(["--rule-packs-dir", str(rp)])), targets
+
+
+def _b3_crd_schemas(tmp_path, mp, request):
+    """One pinned source, offline: its schema, then the lock (written every
+    run)."""
+    mod = importlib.import_module("generate_crd_schemas")
+    crd = tmp_path / "crd"
+    crd.mkdir()
+    (crd / "SOURCES.yaml").write_text(
+        "sources:\n"
+        "  - id: one\n    url: https://example.invalid/v1.0.0/one.yaml\n    ref: v1.0.0\n"
+        "    kinds: [{group: a.example, kind: Alpha, version: v1}]\n", encoding="utf-8")
+    doc = {"kind": "CustomResourceDefinition",
+           "spec": {"group": "a.example", "names": {"kind": "Alpha"},
+                    "versions": [{"name": "v1", "schema": {"openAPIV3Schema": {
+                        "type": "object", "description": "Alpha schema"}}}]}}
+    schema, lock = crd / "a.example" / "Alpha_v1.json", crd / "GENERATED.json"
+    _stale(schema)
+    lock.write_bytes(b'{"sources": {}}\n')
+    mp.setattr(mod, "REPO_ROOT", tmp_path)
+    mp.setattr(mod, "CRD_DIR", crd)
+    mp.setattr(mod, "SOURCES", crd / "SOURCES.yaml")
+    mp.setattr(mod, "LOCK", lock)
+    mp.setattr(mod, "_fetch", lambda url: url.rsplit("/", 1)[1].encode())
+    mp.setattr(mod, "_load_crd_docs", lambda text: [doc])
+    mp.setattr(sys, "argv", ["generate_crd_schemas.py"])
+    return mod.main, [schema, lock]
+
+
+def _b3_platform_data(tmp_path, mp, request):
+    """The real build; only the two outputs are moved. The data file is read
+    for its `charts` block, so its stale copy is the committed one plus a
+    key the build does not write."""
+    import json
+    mod = importlib.import_module("generate_platform_data")
+    out, fallback = tmp_path / "platform-data.json", tmp_path / "data" / "fallback.json"
+    _stale(fallback)
+    committed = json.loads(mod.OUTPUT_PATH.read_text(encoding="utf-8"))
+    out.write_text(json.dumps({**committed, "stale": True}) + "\n", encoding="utf-8")
+    mp.setattr(mod, "OUTPUT_PATH", out)
+    mp.setattr(mod, "FALLBACK_PATH", fallback)
+    mp.setattr(sys, "argv", ["generate_platform_data.py"])
+    return mod.main, [out, fallback]
+
+
+def _b3_sync_schema(tmp_path, mp, request):
+    mod = importlib.import_module("sync_schema")
+    a, b = tmp_path / "a.py", tmp_path / "b.go"
+    _stale(a, b)
+    mp.setattr(mod, "load_registry", lambda path: {})
+    mp.setattr(mod, "derive", lambda reg: {})
+    mp.setattr(mod, "targets", lambda root, d: [(str(a), lambda t: "NEW a\n"),
+                                                (str(b), lambda t: "NEW b\n")])
+    return (lambda: mod.main(["--update", "--root", str(tmp_path)])), [a, b]
+
+
+def _b3_recipe_contract(tmp_path, mp, request):
+    """Through sync_schema's `write_targets`, with `make_parents`: the first
+    copy is a whole-file one not there yet, in a directory not there yet —
+    the refused run must not have made the directory either."""
+    mod = importlib.import_module("gen_recipe_contract")
+    a, b = tmp_path / "portal" / "data" / "a.json", tmp_path / "b.md"
+    _stale(b)
+    mp.setattr(mod, "load", lambda root: (None, None))
+    mp.setattr(mod, "WHOLE_FILE_TARGETS", frozenset({str(a)}))
+    mp.setattr(mod, "targets", lambda root, c, grammar: [(str(a), lambda t: "NEW a\n"),
+                                                         (str(b), lambda t: "NEW b\n")])
+    return (lambda: mod.main(["--update", "--root", str(tmp_path)])), [a, b]
+
+
+def _b3_tool_registry(tmp_path, mp, request):
+    mod = importlib.import_module("sync_tool_registry")
+    reg = tmp_path / "tool-registry.yaml"
+    reg.write_text("tools: []\n", encoding="utf-8")
+    loader, hub = tmp_path / "jsx-loader.html", tmp_path / "index.html"
+    _stale(loader, hub)
+
+    def meta(tools, dry_run, verbose, pending):
+        pending.append((loader, "NEW loader\n", ["[flow_map] Updated"]))
+        return True
+
+    def cards(tools, dry_run, verbose, pending):
+        pending.append((hub, "NEW hub\n", ["[hub] Applied"]))
+        return True
+    mp.setattr(mod, "REGISTRY_PATH", reg)
+    mp.setattr(mod, "parse_registry", lambda path: [])
+    mp.setattr(mod, "sync_tool_meta", meta)
+    mp.setattr(mod, "sync_hub_cards", cards)
+    mp.setattr(sys, "argv", ["sync_tool_registry.py"])
+    return mod.main, [loader, hub]
+
+
+def _b3_agent_adapters(tmp_path, mp, request):
+    """A generated tree, then the role and the skill's description edited in
+    the SSOT: the role adapter, the skill adapter and the AGENTS.md index all
+    change (written in that order: sorted)."""
+    mod = importlib.import_module("gen_agent_adapters")
+    skill = tmp_path / mod.SSOT_SKILLS / "alpha" / "SKILL.md"
+    role = tmp_path / mod.SSOT_ROLES / "r.md"
+    skill.parent.mkdir(parents=True)
+    role.parent.mkdir(parents=True)
+    skill.write_bytes(b"---\nname: alpha\ndescription: does alpha\n---\nbody\n")
+    role.write_bytes(b"---\nname: r\n---\nrole\n")
+    (tmp_path / mod.OUT_ENTRY).write_text(
+        f"# Head\n\n{mod.INDEX_BEGIN}\nstale\n{mod.INDEX_END}\n\ntail\n", encoding="utf-8")
+    mp.setattr(mod, "REPO_ROOT", str(tmp_path))
+    assert _rc(lambda: mod.main(["--generate"])) == 0
+    skill.write_bytes(b"---\nname: alpha\ndescription: does alpha, edited\n---\nbody\n")
+    role.write_bytes(b"---\nname: r\n---\nrole, edited\n")
+    targets = [tmp_path / mod.OUT_ROLES / "r.md", tmp_path / mod.OUT_SKILLS / "alpha" / "SKILL.md",
+               tmp_path / mod.OUT_ENTRY]
+    rels = [p.relative_to(tmp_path).as_posix() for p in targets]
+    assert sorted(mod.planned_outputs()) == rels  # the order they are written in
+    return (lambda: mod.main(["--generate"])), targets
+
+
+def _b3_scaffold_lint(tmp_path, mp, request):
+    """`--force` over an existing script and test, and a hook entry inserted
+    into the config: three writes, the config last."""
+    mod = importlib.import_module("scaffold_lint")
+    root = tmp_path / "fake_project"
+    lint_dir, test_dir = root / "scripts" / "tools" / "lint", root / "tests" / "lint"
+    script, test = lint_dir / "check_dummy.py", test_dir / "test_check_dummy.py"
+    _stale(script, test)
+    config = root / ".pre-commit-config.yaml"
+    config.write_text("repos:\n  - repo: local\n    hooks:\n      - id: a\n\n", encoding="utf-8")
+    mp.setattr(mod, "PROJECT_ROOT", root)
+    mp.setattr(mod, "LINT_DIR", lint_dir)
+    mp.setattr(mod, "TESTS_DIR", test_dir)
+    mp.setattr(mod, "PRECOMMIT_CONFIG", config)
+    return (lambda: mod.main(["--name", "dummy", "--kind", "text", "--description", "d",
+                              "--force"])), [script, test, config]
+
+
+_BATCH3 = {
+    "generate_alert_reference": _b3_alert_reference,
+    "generate_rulepack_configmaps": _b3_rulepack_configmaps,
+    "generate_rulepack_derived": _b3_rulepack_derived,
+    "generate_crd_schemas": _b3_crd_schemas,
+    "generate_platform_data": _b3_platform_data,
+    "sync_schema": _b3_sync_schema,
+    "gen_recipe_contract": _b3_recipe_contract,
+    "sync_tool_registry": _b3_tool_registry,
+    "gen_agent_adapters": _b3_agent_adapters,
+    "scaffold_lint": _b3_scaffold_lint,
+}
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH3))
+def test_batch3_control_every_target_is_written(tool, tmp_path, monkeypatch, request, capsys):
+    """Must fire: without a refusal every target is rewritten, so the
+    refused runs below are not green for writing nothing anyway."""
+    run, targets = _BATCH3[tool](tmp_path, monkeypatch, request)
+    before = _snap(targets)
+    rc = _rc(run)
+    err = capsys.readouterr().err
+    assert rc == 0, err
+    after = _snap(targets)
+    for p in targets:
+        assert after[p] is not None and after[p][0] != (before[p] or (None,))[0], (p, err)
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH3))
+def test_batch3_a_read_only_last_target_leaves_every_target_untouched(
+        tool, tmp_path, monkeypatch, request, capsys):
+    """`os.access(W_OK)` false for the last target the tool writes: rc 2
+    naming it, and every target — the earlier ones included — keeps its
+    bytes and its inode (and one not there stays absent). Before: rc 2 with
+    the earlier ones already rewritten."""
+    run, targets = _BATCH3[tool](tmp_path, monkeypatch, request)
+    before = _snap(targets)
+    capsys.readouterr()
+    _deny_write(monkeypatch, targets[-1])
+    rc = _rc(run)
+    err = capsys.readouterr().err
+    assert _snap(targets) == before, err
+    for p in targets:
+        if before[p] is None:
+            assert not p.parent.exists(), f"{p.parent} was made before the refusal"
+    assert rc == 2, err
+    assert "not writable" in err and str(targets[-1]) in err, err

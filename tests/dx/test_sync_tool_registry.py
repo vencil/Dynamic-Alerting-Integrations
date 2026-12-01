@@ -452,15 +452,16 @@ def test_a_rewritten_page_gets_the_mode_a_checkout_would_give(wired):
 def test_each_page_reports_its_change_after_it_is_written(wired, monkeypatch, capsys):
     """The `[flow_map] Updated …` / `[hub] Applied …` lines are printed by
     `write_pending`, once that page is written — not by the step that
-    computed it."""
+    computed it. #4250: once both are, the batch judging both first."""
+    import _lib_output
     _reg, hub, loader = wired
     seen = []
-    real = srt.write_repo_artifact
+    real = _lib_output.write_repo_artifact
 
     def spy(path, text, **kw):
         seen.append(("write", path))
         real(path, text, **kw)
-    monkeypatch.setattr(srt, "write_repo_artifact", spy)
+    monkeypatch.setattr(_lib_output, "write_repo_artifact", spy)
     monkeypatch.setattr("builtins.print", lambda *a, **k: seen.append(("print", " ".join(map(str, a)))))
     monkeypatch.setattr(sys, "argv", ["sync_tool_registry.py"])
     with pytest.raises(SystemExit) as exc:
@@ -469,5 +470,5 @@ def test_each_page_reports_its_change_after_it_is_written(wired, monkeypatch, ca
     lines = [x for kind, x in seen if kind == "print"]
     flow = seen.index(("print", "[flow_map] Updated CUSTOM_FLOW_MAP (3 entries)"))
     applied = next(i for i, (k, x) in enumerate(seen) if k == "print" and x.startswith("[hub] Applied "))
-    assert seen.index(("write", loader)) < flow < seen.index(("write", hub)) < applied, seen
+    assert seen.index(("write", loader)) < seen.index(("write", hub)) < flow < applied, seen
     assert any(x.startswith("  new card: gamma") for x in lines), lines

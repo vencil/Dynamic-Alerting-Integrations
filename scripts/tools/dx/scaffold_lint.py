@@ -125,8 +125,8 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    OutputWriteError, check_repo_artifact, ensure_dir, exit_on_output_write_error,
-    is_special_file, write_repo_artifact)
+    OutputWriteError, exit_on_output_write_error, is_special_file,
+    write_repo_artifacts)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 LINT_DIR = PROJECT_ROOT / "scripts" / "tools" / "lint"
@@ -1099,14 +1099,16 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     # #3981: every target is judged before the first is written, so a
     # refused one (a directory where the script goes, a FIFO, this process's
-    # stdout) writes nothing. The config was read (and refused if not a
-    # regular file) above.
+    # stdout) writes nothing. #4250: so does one this process may not write
+    # (a read-only .pre-commit-config.yaml, a directory that takes no new
+    # file) — the batch judges them all, then writes them all, before the
+    # report below. The config was read (and refused if not a regular file)
+    # above.
     if not args.dry_run:
-        for action, target, _content in actions:
-            if action in ("write", "hook-insert"):
-                check_repo_artifact(target)
+        write_repo_artifacts([(target, content) for action, target, content in actions
+                              if action in ("write", "hook-insert")], make_dirs=True)
 
-    # Apply / report
+    # Report
     print(f"Scaffolding lint: {paths.name} (kind={paths.kind})")
     print(f"  hook id: {paths.hook_id}")
     print(f"  ignore marker: {paths.ignore_marker}")
@@ -1121,8 +1123,6 @@ def main(argv: Optional[list[str]] = None) -> int:
         if args.dry_run:
             print(f"  + would {action}: {rel} ({len(content)} bytes)")
             continue
-        ensure_dir(target.parent)
-        write_repo_artifact(target, content)
         print(f"  ✓ {action}: {rel}")
 
     if args.dry_run:

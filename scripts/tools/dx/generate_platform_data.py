@@ -33,8 +33,8 @@ import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads 
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, OutputNotSerializable, Report, encode_json  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: Chart.yaml, read Helm's way)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    OutputWriteError, check_repo_artifact, ensure_dir, exit_on_output_write_error,
-    is_special_file, write_repo_artifact)
+    OutputWriteError, exit_on_output_write_error, is_special_file,
+    write_repo_artifacts)
 from _lib_tenant_values import (  # noqa: E402  (#2115 0-B/B4)
     DaGuardError,
     DaGuardNotFoundError,
@@ -1003,13 +1003,11 @@ def main():
         return
 
     # #3981: both targets are judged before either is written, then written
-    # through the artifact entry (atomic, the mode a checkout gives).
-    writes = ((OUTPUT_PATH, content), (FALLBACK_PATH, fallback_content))
-    for path, _text in writes:
-        check_repo_artifact(path)
-    for path, text in writes:
-        ensure_dir(path.parent)
-        write_repo_artifact(path, text)
+    # through the artifact entry (atomic, the mode a checkout gives). #4250:
+    # judged writable too, so a read-only fallback no longer leaves the data
+    # file rewritten alone. Both are written every run, as before.
+    write_repo_artifacts(((OUTPUT_PATH, content), (FALLBACK_PATH, fallback_content)),
+                         make_dirs=True)
     print(f"✅ Generated {_display_path(OUTPUT_PATH)}")
     print(f"✅ Generated {_display_path(FALLBACK_PATH)} "
           f"(the portal's offline fallback)")

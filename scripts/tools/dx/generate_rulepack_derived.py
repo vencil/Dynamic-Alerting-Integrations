@@ -95,7 +95,7 @@ from check_leftouterjoin_enrichment import METADATA_ANNOTATIONS  # noqa: E402
 assert not any('"' in v or "\\" in v for v in METADATA_ANNOTATIONS.values())
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, exit_on_output_write_error, write_repo_artifact)
+    exit_on_output_write_error, write_repo_artifacts)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 
 try:
@@ -744,11 +744,10 @@ def main(argv: list[str] | None = None) -> int:
                 pending.append((p, new))
     # #3981: every rewrite was checked above and every target is judged here
     # before the first is written — a later pack that cannot be rewritten no
-    # longer leaves the earlier ones changed.
-    for p, _new in pending:
-        check_repo_artifact(p, flag=flag)
-    for p, new in pending:
-        write_repo_artifact(p, new, flag=flag)
+    # longer leaves the earlier ones changed. #4250: neither does one this
+    # process may not write (a read-only pack): only the changed packs are
+    # in *pending*, and the batch judges each writable before the first.
+    write_repo_artifacts(pending, flag=flag)
 
     # Always judge the result as Prometheus reads it — after a write too, so a
     # rewrite this tool got wrong cannot exit 0.
