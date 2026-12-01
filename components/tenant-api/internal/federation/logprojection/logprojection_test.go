@@ -470,7 +470,38 @@ func TestSumMetric(t *testing.T) {
 	if err != nil || v != 5 {
 		t.Errorf("%v %v", v, err)
 	}
-	if _, err := SumMetric(strings.NewReader("other 1\n"), "vector_reloaded_total"); err == nil {
-		t.Error("a page without the metric summed")
+	// #4212: Vector puts no `vector_reloaded_total` on the page before its
+	// first reload (measured on 0.62.0) — that is 0, not a page unread.
+	if v, err := SumMetric(strings.NewReader("other 1\n"), "vector_reloaded_total"); err != nil || v != 0 {
+		t.Errorf("a page without the metric: %v %v", v, err)
+	}
+	if _, err := SumMetric(strings.NewReader("vector_reloaded_total x\n"), "vector_reloaded_total"); err == nil {
+		t.Error("a sample that is no number summed")
+	}
+}
+
+// #4212: Vector fresh from a start has no reload counter on its page; the
+// first write is confirmed when the counter appears with 1.
+func TestRunner_ConfirmsTheFirstReloadOfAFreshVector(t *testing.T) {
+	t.Parallel()
+	in := &fakeInputs{state: map[string][]byte{"_account_registry.yaml": []byte(ledger)},
+		c: writeTree(t, map[string]string{"t1.yaml": tenantFile("t1", "enable")})}
+	r := newRunner(t, in)
+	pages := []string{"other 1\n", "vector_reloaded_total 1\n"}
+	r.Reloads = func(context.Context) (float64, error) {
+		page := pages[0]
+		if len(pages) > 1 {
+			pages = pages[1:]
+		}
+		return SumMetric(strings.NewReader(page), "vector_reloaded_total")
+	}
+	r.ReloadTimeout = 2 * time.Second
+	if err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	r.WriteMetrics(&b)
+	if !strings.Contains(b.String(), "da_log_projection_reload_unconfirmed 0") {
+		t.Errorf("metrics:\n%s", b.String())
 	}
 }
