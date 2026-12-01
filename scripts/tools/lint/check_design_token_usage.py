@@ -12,53 +12,27 @@
       變數間接（`color: c`）屬 #1075 範圍，line-based lint 不涵蓋。
       — 淺色主題對比 3.76:1 / 2.15:1 < AA 4.5:1（WCAG 1.4.3）；應改 AA 版
       `-error-text` / `-warning-text`。#885/#904 的 stroke-as-text 類，codify 防復發。
-  (d) raw Tailwind palette class（任何 Tailwind 預設色系加色階，以及 white／black；
-      定義在 scripts/tools/_lib_palette.py，與 scan_component_health.py 共用）。
-      深色主題下不翻色。以每檔計數 ratchet 比對 tools/portal/palette-baseline.json。
 
 例外規則:
-  - 行末註解 /* token-exempt */ 豁免整行（只對 (a)(b)(c)）
-  - 同一行註解寫 palette-ok: <理由> 豁免該行的 (d)（理由必填）
+  - 行末註解 /* token-exempt */ 豁免整行
   - // 單行註解中的 hex 不檢查
   - #fff 和 #000 過於常見，不檢查
   - 0px, 1px, 2px（邊框 / hairline）不檢查
   - design-tokens.css 本身不掃描（定義端）
 
+raw Tailwind 色票 class（`text-red-600` 之類）不在本檔：由 ESLint 的
+`da/no-tailwind-palette`（tools/portal/eslint-rules/，#4292）以每檔計數 ratchet 管。
+
 Lint class & scope (lint-policy.md §3)
 --------------------------------------
 Class **(b)** — negative pattern + token-exempt allowlist.
-Rules (a)(b)(c) default scope: **diff-only** — only lines ADDED in current
-diff vs base emit findings. Override with --full-scan for periodic manual
-audit. Scanned files: .jsx under tools/portal/src/interactive/tools and
-tools/portal/src/getting-started.
+Default scope: **diff-only** — only lines ADDED in current diff vs base
+emit findings. Override with --full-scan for periodic manual audit.
 
-Rule (d) is a per-file count ratchet and ALWAYS counts every file the portal
-build bundles: .jsx / .js / .ts / .tsx under tools/portal/src and
-tools/portal/entries (_lib_palette.PALETTE_ROOTS / PALETTE_SUFFIXES, bound to
-build.mjs by a test). A file that is not UTF-8 or cannot be read is exit 2.
-In diff mode, a file with more palette-ok waivers than at the diff base is
-listed (each new waiver and the file's unwaived classes beyond the base) for
-review; that note does not change the exit code. It fails when a file's count rises above the
-baseline, when it drops below the baseline without the baseline being
-updated, when the baseline lists a file that no longer exists, and when a
-file missing from the baseline has any palette class. In diff mode every
-file with palette classes is also recounted AT THE DIFF BASE with this
-same counter (git show <base>:<path>; a renamed file through its old path,
-from git diff --name-status -M -z; a file new at head counts 0): a head
-count above that base_recount fails. The baseline's numbers play no part
-in it, so --update-baseline cannot launder a rise; a change in what counts
-applies to both sides and cancels; uncommenting existing classes counts
-0 at the base. A git or base read failure is exit 2. After removing
-palette classes, run --update-baseline and commit the baseline. Comments are located by the
-portal's TypeScript parser (node; no node or typescript = exit 2). A class
-built by string concatenation is not seen.
-
-Bypass (per lint-policy.md §4), rules (a)(b)(c) only:
+Bypass (per lint-policy.md §4):
     Add to PR description body:
         bypass-lint: design-token-usage
         reason: <≥30 words explaining why this case is legitimate>
-    Rule (d) cannot be bypassed: a bypassed increase would merge and then
-    fail every later run on main. Use `palette-ok: <reason>` per line.
 
 用法:
     # Diff-only (default; CI sets LINT_DIFF_BASE / GITHUB_BASE_REF)
@@ -66,18 +40,14 @@ Bypass (per lint-policy.md §4), rules (a)(b)(c) only:
 
     # Full-scan (manual audit)
     python3 scripts/tools/lint/check_design_token_usage.py --full-scan [--ci]
-
-    # Rewrite the palette baseline after removing palette classes
-    python3 scripts/tools/lint/check_design_token_usage.py --update-baseline
 """
 
 import argparse
-import json
 import os
 import re
 import subprocess
 import sys
-from collections import Counter, defaultdict
+from collections import defaultdict
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -93,12 +63,6 @@ if hasattr(sys.stdout, "reconfigure"):
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
-from _lib_palette import (  # noqa: E402  (#4292: one palette definition)
-    CommentScanUnavailable,
-    find_palette_classes_many,
-    iter_palette_files,
-    scan_palette_many,
-)
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     get_diff_added_lines,
@@ -115,14 +79,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 JSX_TOOLS_DIR = REPO_ROOT / "tools" / "portal" / "src" / "interactive" / "tools"
 WIZARD_DIR = REPO_ROOT / "tools" / "portal" / "src" / "getting-started"
 DESIGN_TOKENS = REPO_ROOT / "docs" / "assets" / "design-tokens.css"
-# Rule (d) scans the whole portal source tree (.jsx AND .js) on every run and
-# compares per-file counts with this baseline (#4292).
-PORTAL_SRC = REPO_ROOT / "tools" / "portal" / "src"
-PORTAL_ENTRIES = REPO_ROOT / "tools" / "portal" / "entries"
-PALETTE_BASELINE = REPO_ROOT / "tools" / "portal" / "palette-baseline.json"
-PALETTE_BASELINE_REL = "tools/portal/palette-baseline.json"
-# Rules (a)(b)(c) scan .jsx only (rule (d) alone also scans .js).
-SCAN_SUFFIXES = (".jsx",)
 
 
 # ---------------------------------------------------------------------------
@@ -461,321 +417,15 @@ def check_saturated_token_as_text(content: str, filename: str) -> List[Dict]:
     return issues
 
 
-# (d) Raw Tailwind palette classes (dev-rules S1, ADR-013). A raw palette
-# utility (`text-gray-600`, `bg-red-50`, `text-white`) is hardcoded and does
-# NOT flip under `[data-theme="dark"]`; the `--da-color-*` tokens do. The class
-# definition lives in _lib_palette (shared with scan_component_health.py), and
-# this rule is a ratchet over PER-FILE COUNTS, not a diff-only line check
-# (plus, in diff mode, head count vs. the same file recounted at the diff base):
-#   - count > baseline                 -> fail (new palette classes)
-#   - count < baseline                 -> fail (run --update-baseline, so the
-#                                         lower number becomes the new ceiling)
-#   - baseline names a missing file    -> fail (prune it)
-#   - file not in baseline, count > 0  -> fail (new file with palette classes)
-# A line carrying `palette-ok: <reason>` is not counted.
-
-
-def palette_roots() -> List[Path]:
-    """The trees rule (d) counts: what the portal build bundles
-    (_lib_palette.PALETTE_ROOTS — the entries and the source they import)."""
-    return [PORTAL_SRC, PORTAL_ENTRIES]
-
-
-def _rel(path: Path) -> str:
-    try:
-        return path.relative_to(REPO_ROOT).as_posix()
-    except ValueError:
-        return path.as_posix()
-
-
-def _decode(raw: bytes, where: str) -> str:
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise SourceReadError(
-            f"{where}: not UTF-8 ({exc.reason} at byte {exc.start}) — the palette "
-            f"count cannot read it; save it as UTF-8") from exc
-
-
-def scan_palette(root: Path | None = None):
-    """``(classes, waivers)`` per repo-relative posix path for every scanned
-    file under ``root`` (default: every palette root), including files with
-    none. One TypeScript run covers every file. A file that cannot be read
-    or is not UTF-8 raises SourceReadError (exit 2): skipping it would drop
-    its classes from the count, and a baseline entry for it would then read
-    as a file that no longer exists."""
-    roots = palette_roots() if root is None else [root]
-    sources: Dict[str, str] = {}
-    for r in roots:
-        for path in iter_palette_files(r):
-            rel = _rel(path)
-            try:
-                raw = path.read_bytes()
-            except OSError as exc:
-                raise SourceReadError(f"{rel}: cannot read ({exc})") from exc
-            sources[rel] = _decode(raw, rel)
-    scanned = scan_palette_many(sources)
-    return ({k: v[0] for k, v in scanned.items()},
-            {k: v[1] for k, v in scanned.items()})
-
-
-def scan_palette_counts(root: Path | None = None) -> Dict[str, List[Tuple[int, str]]]:
-    """Return {repo-relative posix path: [(line, class), ...]} (see
-    scan_palette)."""
-    return scan_palette(root)[0]
-
-
-class BaselineError(Exception):
-    """The baseline file is missing or malformed, or the diff base cannot be
-    read: no verdict (exit 2)."""
-
-
-class SourceReadError(BaselineError):
-    """A scanned source file cannot be read or is not UTF-8 (exit 2)."""
-
-
-def parse_palette_baseline(raw: str, where: str) -> Dict[str, int]:
-    """Parse baseline text; raise BaselineError naming ``where``."""
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as e:
-        raise BaselineError(f"palette baseline is not valid JSON: {where}: {e}") from e
-    if not isinstance(data, dict) or not all(
-        isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool)
-        for k, v in data.items()
-    ):
-        raise BaselineError(
-            f"palette baseline must be an object of {{path: int}}: {where}"
-        )
-    return data
-
-
-def load_palette_baseline(path: Path | None = None) -> Dict[str, int]:
-    """Read the per-file baseline; raise BaselineError if unusable."""
-    path = PALETTE_BASELINE if path is None else path
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except FileNotFoundError as e:
-        raise BaselineError(
-            f"palette baseline not found: {path} "
-            f"(create it with --update-baseline)"
-        ) from e
-    return parse_palette_baseline(raw, str(path))
-
-
-def _git_bytes(args: List[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], capture_output=True, cwd=str(REPO_ROOT), timeout=30)
-
-
-def _git(args: List[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["git", *args], capture_output=True, text=True, encoding="utf-8",
-        errors="replace", cwd=str(REPO_ROOT), timeout=30,
-    )
-
-
-def _palette_pathspecs() -> List[str]:
-    return [_rel(r) for r in palette_roots()]
-
-
-def rename_map(base: str) -> Dict[str, str]:
-    """{new path: old path} for files renamed since ``base`` under the portal
-    source tree, from ``git diff --name-status -M -z`` (NUL-separated, no
-    ``a/`` / ``b/`` prefixes, so ``diff.mnemonicPrefix`` and quoting do not
-    matter). Raises BaselineError if git fails."""
-    proc = _git(["diff", "--name-status", "-M", "-z", "--no-ext-diff", base,
-                 "--", *_palette_pathspecs()])
-    if proc.returncode != 0:
-        raise BaselineError(f"git diff --name-status -M {base} failed: {proc.stderr.strip()}")
-    fields = proc.stdout.split("\0")
-    out: Dict[str, str] = {}
-    i = 0
-    while i < len(fields) and fields[i]:
-        status = fields[i]
-        if status[:1] in ("R", "C"):
-            old, new = fields[i + 1], fields[i + 2]
-            if status[:1] == "R":  # a copy is new content: no old path for it
-                out[new] = old
-            i += 3
-        else:
-            i += 2
-    return out
-
-
-def base_rescan(base: str, head_counts: Dict[str, List[Tuple[int, str]]],
-                head_waivers: Dict[str, List[Tuple[int, str]]] | None = None):
-    """For every head file with palette classes or waivers, its content at
-    ``base`` (through a rename, its old path's content) scanned by THIS
-    counter: ``(classes, waivers)`` per head path. A file that does not
-    exist at ``base`` has none. One TypeScript run for all base contents.
-    Raises BaselineError if git fails or a base file is not UTF-8, and
-    CommentScanUnavailable if the count cannot run."""
-    head_waivers = head_waivers or {}
-    wanted = [p for p in head_counts if head_counts[p] or head_waivers.get(p)]
-    renames = rename_map(base)
-    sources: Dict[str, str] = {}
-    origin: Dict[str, str] = {}
-    for path in wanted:
-        old = renames.get(path, path)
-        spec = f"{base}:{old}"
-        if _git(["cat-file", "-e", spec]).returncode != 0:
-            continue  # new at head: nothing at the base
-        shown = _git_bytes(["show", spec])
-        if shown.returncode != 0:
-            raise BaselineError(f"cannot read {spec}: "
-                                f"{shown.stderr.decode('utf-8', 'replace').strip()}")
-        sources[old] = _decode(shown.stdout, spec)
-        origin[path] = old
-    scanned = scan_palette_many(sources)
-    classes = {p: (scanned[origin[p]][0] if p in origin else []) for p in wanted}
-    waivers = {p: (scanned[origin[p]][1] if p in origin else []) for p in wanted}
-    return classes, waivers
-
-
-def base_recount(
-    base: str, head_counts: Dict[str, List[Tuple[int, str]]]
-) -> Dict[str, List[Tuple[int, str]]]:
-    """The base_rescan classes of every head file with palette classes."""
-    return base_rescan(base, head_counts)[0]
-
-
-def new_waivers(head_waivers: Dict[str, List[Tuple[int, str]]],
-                base_waivers: Dict[str, List[Tuple[int, str]]],
-                head_counts: Dict[str, List[Tuple[int, str]]],
-                base_classes: Dict[str, List[Tuple[int, str]]]) -> List[Dict]:
-    """Files with more ``palette-ok`` waivers than at the diff base.
-
-    A new waiver on an existing line frees one count, which a new unwaived
-    class elsewhere in the file can take without any rise; the two are not
-    told apart by counting, and blocking new waivers would make the waiver
-    useless. So this only REPORTS: each new waiver (by reason, multiset
-    difference) and the unwaived classes the head has beyond the base.
-    """
-    out: List[Dict] = []
-    for path, hw in sorted(head_waivers.items()):
-        bw = base_waivers.get(path, [])
-        if len(hw) <= len(bw):
-            continue
-        left = Counter(r for _, r in bw)
-        fresh = []
-        for ln, reason in hw:
-            if left[reason] > 0:
-                left[reason] -= 1
-            else:
-                fresh.append((ln, reason))
-        extra = [(ln, c) for ln, c, x in extra_occurrences(
-            head_counts.get(path, []), base_classes.get(path, [])) if x]
-        out.append({"path": path, "waivers": fresh, "extra": extra})
-    return out
-
-
-def print_new_waivers(report: List[Dict]) -> None:
-    if not report:
-        return
-    print("note: palette-ok waivers rose against the diff base — a reviewer must "
-          "judge each one; the lint only makes them visible (exit code unchanged):")
-    for r in report:
-        for ln, reason in r["waivers"]:
-            print(f"  {r['path']}:{ln}  {reason}")
-        extra = ", ".join(f"L{ln} {c}" for ln, c in r["extra"]) or "none"
-        print(f"    unwaived classes in {r['path']} not in the diff base: {extra}")
-    print()
-
-
-def extra_occurrences(head: List[Tuple[int, str]], base: List[Tuple[int, str]]):
-    """Head occurrences that the base does not have (multiset difference by
-    class), in line order, followed by the rest; each tagged True when extra."""
-    remaining = Counter(cls for _, cls in base)
-    extra, rest = [], []
-    for ln, cls in head:
-        if remaining[cls] > 0:
-            remaining[cls] -= 1
-            rest.append((ln, cls, False))
-        else:
-            extra.append((ln, cls, True))
-    return extra + rest
-
-
-def compare_with_base_recount(
-    head_counts: Dict[str, List[Tuple[int, str]]],
-    recount: Dict[str, List[Tuple[int, str]]],
-) -> List[Dict]:
-    """A file whose head count exceeds its base recount gained palette
-    classes in this diff (kind "raised"). The baseline file's numbers play
-    no part, so --update-baseline cannot launder a rise; a change in what
-    counts applies to both sides and cancels; a renamed file is compared
-    with its old content."""
-    findings: List[Dict] = []
-    for path, occ in sorted(head_counts.items()):
-        if not occ:
-            continue
-        base_occ = recount.get(path, [])
-        if len(occ) > len(base_occ):
-            findings.append({"path": path, "kind": "raised", "count": len(occ),
-                             "baseline": len(base_occ), "occurrences": occ,
-                             "base_occurrences": base_occ})
-    return findings
-
-
-def render_palette_baseline(counts: Dict[str, List[Tuple[int, str]]]) -> str:
-    """Serialize the baseline: files with a non-zero count, sorted keys."""
-    data = {k: len(v) for k, v in sorted(counts.items()) if v}
-    return json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
-
-
-def compare_palette_baseline(
-    counts: Dict[str, List[Tuple[int, str]]], baseline: Dict[str, int]
-) -> List[Dict]:
-    """Return ratchet findings, sorted by path.
-
-    Each finding is {path, kind, count, baseline, occurrences} with kind one
-    of "increased", "stale" (count dropped, or a zero entry), "gone"
-    (baseline names a file that no longer exists) and "new" (a file with
-    palette classes that the baseline does not list).
-    """
-    findings: List[Dict] = []
-    for path, base in baseline.items():
-        if path not in counts:
-            findings.append({"path": path, "kind": "gone", "count": 0,
-                             "baseline": base, "occurrences": []})
-            continue
-        occ = counts[path]
-        n = len(occ)
-        if n > base:
-            kind = "increased"
-        elif n < base or base == 0:
-            kind = "stale"
-        else:
-            continue
-        findings.append({"path": path, "kind": kind, "count": n,
-                         "baseline": base, "occurrences": occ})
-    for path, occ in counts.items():
-        if path not in baseline and occ:
-            findings.append({"path": path, "kind": "new", "count": len(occ),
-                             "baseline": 0, "occurrences": occ})
-    findings.sort(key=lambda f: f["path"])
-    return findings
-
-
-def _iter_rule_files() -> List[Path]:
-    files: List[Path] = []
-    for scan_dir in (JSX_TOOLS_DIR, WIZARD_DIR):
-        if not scan_dir.is_dir():
-            continue
-        files.extend(
-            p for p in scan_dir.rglob("*")
-            if p.is_file() and p.suffix in SCAN_SUFFIXES
-        )
-    return sorted(set(files))
-
-
 def scan_jsx_files(diff_base: str | None = None) -> Tuple[Dict[str, List[Dict]], Dict[str, List[Dict]], Dict[str, List[Dict]]]:
-    """Scan portal .jsx / .js files for rules (a)(b)(c).
+    """Scan JSX files for design token violations.
 
-    If ``diff_base`` is None: full-scan every file under JSX_TOOLS_DIR +
-    WIZARD_DIR. If ``diff_base`` is a ref: only flag findings on lines ADDED
-    in the current diff vs that base. Rule (d) is not here: it always scans
-    the whole tree (see scan_palette_counts / compare_palette_baseline).
+    If ``diff_base`` is None: full-scan all JSX files in JSX_TOOLS_DIR + WIZARD_DIR.
+    If ``diff_base`` is a ref: only flag findings on lines ADDED in the current
+    diff vs that base. Existing pre-existing violations are not re-emitted.
+
+    Raw Tailwind palette classes are not checked here: ESLint's
+    ``da/no-tailwind-palette`` (tools/portal/eslint-rules/, #4292) owns them.
 
     Returns (hex_issues, px_issues, token_issues) by file.
     """
@@ -783,36 +433,47 @@ def scan_jsx_files(diff_base: str | None = None) -> Tuple[Dict[str, List[Dict]],
     px_issues = defaultdict(list)
     token_issues = defaultdict(list)
 
-    for jsx_file in _iter_rule_files():
-        try:
-            content = jsx_file.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
+    jsx_dirs = [JSX_TOOLS_DIR, WIZARD_DIR]
+
+    for jsx_dir in jsx_dirs:
+        if not jsx_dir.is_dir():
             continue
 
-        rel_path = str(jsx_file.relative_to(REPO_ROOT))
+        for jsx_file in sorted(jsx_dir.glob("**/*.jsx")):
+            # Skip design-tokens.css itself
+            if jsx_file.name == "design-tokens.css":
+                continue
 
-        hex_found = check_hardcoded_hex_colors(content, jsx_file.name)
-        px_found = check_hardcoded_px_values(content, jsx_file.name)
-        token_found = check_saturated_token_as_text(content, jsx_file.name)
-
-        # If diff-only, filter findings to lines actually added in current diff
-        if diff_base is not None:
             try:
-                added_lines = {ln for ln, _ in get_diff_added_lines(jsx_file, diff_base)}
-            except subprocess.CalledProcessError:
-                # Git error — keep all findings (safer than silent suppress)
-                added_lines = None
-            if added_lines is not None:
-                hex_found = [h for h in hex_found if h["line"] in added_lines]
-                px_found = [h for h in px_found if h["line"] in added_lines]
-                token_found = [h for h in token_found if h["line"] in added_lines]
+                content = jsx_file.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
 
-        if hex_found:
-            hex_issues[rel_path] = hex_found
-        if px_found:
-            px_issues[rel_path] = px_found
-        if token_found:
-            token_issues[rel_path] = token_found
+            rel_path = str(jsx_file.relative_to(REPO_ROOT))
+
+            # Run full scan to get all findings
+            hex_found = check_hardcoded_hex_colors(content, jsx_file.name)
+            px_found = check_hardcoded_px_values(content, jsx_file.name)
+            token_found = check_saturated_token_as_text(content, jsx_file.name)
+
+            # If diff-only, filter findings to lines actually added in current diff
+            if diff_base is not None:
+                try:
+                    added_lines = {ln for ln, _ in get_diff_added_lines(jsx_file, diff_base)}
+                except subprocess.CalledProcessError:
+                    # Git error — keep all findings (safer than silent suppress)
+                    added_lines = None
+                if added_lines is not None:
+                    hex_found = [h for h in hex_found if h["line"] in added_lines]
+                    px_found = [h for h in px_found if h["line"] in added_lines]
+                    token_found = [h for h in token_found if h["line"] in added_lines]
+
+            if hex_found:
+                hex_issues[rel_path] = hex_found
+            if px_found:
+                px_issues[rel_path] = px_found
+            if token_found:
+                token_issues[rel_path] = token_found
 
     return dict(hex_issues), dict(px_issues), dict(token_issues)
 
@@ -831,49 +492,6 @@ def _read_pr_body(pr_body_file: str | None) -> str | None:
 # Main check logic
 # ---------------------------------------------------------------------------
 
-_PALETTE_KIND_TEXT = {
-    "increased": "palette count rose {baseline} -> {count} (+{delta}); new raw "
-                 "Tailwind palette classes are blocked — use a --da-color-* token",
-    "stale": "palette count dropped {baseline} -> {count} but the baseline was "
-             "not updated — run --update-baseline and commit it",
-    "gone": "file no longer exists but the baseline still lists it "
-            "({baseline}) — run --update-baseline and commit it",
-    "new": "file is not in the baseline and has {count} raw Tailwind palette "
-           "class(es) — use --da-color-* tokens",
-    "raised": "palette classes rose against the diff base: base_recount {baseline} "
-              "-> head {count} (+{delta}), both counted by this lint — new raw "
-              "Tailwind palette classes are blocked (--update-baseline does not "
-              "change this); use a --da-color-* token, or `palette-ok: <reason>` "
-              "in a comment on a deliberate line",
-}
-_MAX_OCCURRENCES_SHOWN = 20
-
-
-def _print_palette_findings(findings: List[Dict],
-                            recount: Dict[str, List[Tuple[int, str]]] | None = None) -> None:
-    """Print rule (d) findings. With the diff base's recount, the classes the
-    head has beyond the base (multiset difference) are listed first."""
-    for f in findings:
-        delta = f["count"] - f["baseline"]
-        print(f"[{f['path']}]")
-        print("  (d) " + _PALETTE_KIND_TEXT[f["kind"]].format(
-            baseline=f["baseline"], count=f["count"], delta=delta))
-        if f["kind"] in ("increased", "new", "raised"):
-            base_occ = f.get("base_occurrences")
-            if base_occ is None and recount is not None:
-                base_occ = recount.get(f["path"])
-            if base_occ is None:
-                occ = [(ln, c, False) for ln, c in f["occurrences"]]
-            else:
-                occ = extra_occurrences(f["occurrences"], base_occ)
-            for line, cls, extra in occ[:_MAX_OCCURRENCES_SHOWN]:
-                mark = "  (not in the diff base)" if extra else ""
-                print(f"    L{line}: {cls}{mark}")
-            if len(occ) > _MAX_OCCURRENCES_SHOWN:
-                print(f"    ... {len(occ) - _MAX_OCCURRENCES_SHOWN} more")
-        print()
-
-
 def main():
     """Run all design token usage checks."""
     parser = argparse.ArgumentParser(
@@ -886,9 +504,7 @@ def main():
     )
     parser.add_argument(
         "--full-scan", action="store_true",
-        help="Rules (a)(b)(c): scan ALL existing violations (default: diff-only — "
-             "only added lines). Rule (d) always counts every file; with "
-             "--full-scan files are not recounted at the diff base.",
+        help="Scan ALL existing violations (default: diff-only — only added lines).",
     )
     parser.add_argument(
         "--diff-base", default=None,
@@ -896,42 +512,11 @@ def main():
     )
     parser.add_argument(
         "--pr-body-file", default=None,
-        help="Path to file containing PR body for bypass tag check "
-             "(rules (a)(b)(c) only; rule (d) cannot be bypassed).",
-    )
-    parser.add_argument(
-        "--update-baseline", action="store_true",
-        help="Rewrite tools/portal/palette-baseline.json from the current "
-             "per-file palette counts, then exit (rules (a)(b)(c) are not run). "
-             "A file above its count at the diff base still fails the next run.",
+        help="Path to file containing PR body for bypass tag check.",
     )
     args = parser.parse_args()
 
-    try:
-        palette_counts, palette_waivers = scan_palette()
-    except (CommentScanUnavailable, BaselineError) as e:
-        print(f"ERROR: {e}", file=sys.stderr)
-        sys.exit(EXIT_CALLER_ERROR)
-
-    if args.update_baseline:
-        text = render_palette_baseline(palette_counts)
-        PALETTE_BASELINE.write_text(text, encoding="utf-8", newline="\n")
-        total = sum(len(v) for v in palette_counts.values())
-        files = sum(1 for v in palette_counts.values() if v)
-        print(f"Wrote {PALETTE_BASELINE_REL}: "
-              f"{total} palette class(es) in {files} file(s).")
-        sys.exit(EXIT_OK)
-
-    try:
-        baseline = load_palette_baseline()
-    except BaselineError as e:
-        print(f"ERROR: {e}", file=sys.stderr)
-        sys.exit(EXIT_CALLER_ERROR)
-
-    # Resolve scan mode for rules (a)(b)(c); in diff mode the same base is
-    # what rule (d) recounts.
-    recount = None
-    waiver_report: List[Dict] = []
+    # Resolve scan mode
     if args.full_scan:
         scan_mode = "full-scan"
         diff_base = None
@@ -942,26 +527,14 @@ def main():
             print(f"ERROR: {e}", file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
         scan_mode = f"diff vs {base_label}"
-        try:
-            recount, base_waivers = base_rescan(diff_base, palette_counts, palette_waivers)
-            waiver_report = new_waivers(palette_waivers, base_waivers, palette_counts, recount)
-        except (BaselineError, CommentScanUnavailable) as e:
-            print(f"ERROR: {e}", file=sys.stderr)
-            sys.exit(EXIT_CALLER_ERROR)
 
     hex_issues, px_issues, token_issues = scan_jsx_files(diff_base=diff_base)
-    palette_findings = compare_palette_baseline(palette_counts, baseline)
-    if recount is not None:
-        palette_findings += compare_with_base_recount(palette_counts, recount)
-    palette_total = sum(len(v) for v in palette_counts.values())
 
     all_files = set(hex_issues.keys()) | set(px_issues.keys()) | set(token_issues.keys())
-    abc_violations = 0
-    print_new_waivers(waiver_report)
+    total_violations = 0
 
-    if not all_files and not palette_findings:
-        print(f"✓ 設計 token 使用檢查通過 (mode={scan_mode}; palette "
-              f"{palette_total} == baseline)。")
+    if not all_files:
+        print(f"✓ 設計 token 使用檢查通過 (mode={scan_mode})。")
         sys.exit(EXIT_OK)
 
     # Print results grouped by file
@@ -973,52 +546,37 @@ def main():
             for issue in hex_issues[filename]:
                 print(f"  L{issue['line']}: hardcoded hex {issue['hex']} "
                       f"(use --da-color-* token)")
-                abc_violations += 1
+                total_violations += 1
 
         # PX value violations
         if filename in px_issues:
             for issue in px_issues[filename]:
                 print(f"  L{issue['line']}: hardcoded px '{issue['px']}' "
                       f"in {issue['property']} (use --da-space-* or --da-font-size-*)")
-                abc_violations += 1
+                total_violations += 1
 
         # Saturated stroke token used as a text color (WCAG 1.4.3, #885/#904)
         if filename in token_issues:
             for issue in token_issues[filename]:
                 print(f"  L{issue['line']}: saturated var({issue['token']}) used as text color "
                       f"— fails WCAG AA contrast in light theme; use var({issue['suggestion']})")
-                abc_violations += 1
+                total_violations += 1
 
         print()
 
-    # Rule (d): per-file palette ratchet (always a full count)
-    _print_palette_findings(palette_findings, recount)
-    total_violations = abc_violations + len(palette_findings)
-
     # Summary
-    print(f"TOTAL: {total_violations} violation(s) in "
-          f"{len(all_files | {f['path'] for f in palette_findings})} file(s) "
-          f"(mode={scan_mode}; palette ratchet: full count, {palette_total} counted)")
+    print(f"TOTAL: {total_violations} violation(s) in {len(all_files)} file(s) (mode={scan_mode})")
 
-    # Bypass check (lint-policy.md §4) — rules (a)(b)(c) only.
+    # Bypass check (lint-policy.md §4)
     pr_body = _read_pr_body(args.pr_body_file)
     bypass_reason = parse_bypass_tag(pr_body, "design-token-usage")
     if bypass_reason:
         print(
             f"\n⚠️  BYPASSED via PR body: {bypass_reason}\n"
-            f"   {abc_violations} (a)(b)(c) finding(s) above are author-acknowledged.\n"
+            f"   {total_violations} finding(s) above are author-acknowledged.\n"
             f"   Reviewer must confirm bypass is justified."
         )
-        if not palette_findings:
-            sys.exit(EXIT_OK)
-        print(
-            f"\n✗ The bypass does not cover rule (d) ({len(palette_findings)} palette "
-            f"finding(s)).\n"
-            "   The palette baseline is a ratchet checked on every run, not on\n"
-            "   the diff: a bypassed increase would merge and then fail every\n"
-            "   later run on main. Mark a deliberate class with\n"
-            "   `palette-ok: <reason>` on its line instead."
-        )
+        sys.exit(EXIT_OK)
 
     # Exit with appropriate code
     if args.ci and total_violations > 0:
@@ -1027,13 +585,7 @@ def main():
             "  error/warning token used as text, switch to its -text variant\n"
             "  (--da-color-error-text / --da-color-warning-text). OR add\n"
             "  /* token-exempt */ on the line if intentional (e.g. on a dark bg).\n"
-            "Palette ratchet (d): replace raw Tailwind palette classes (any\n"
-            "  default color family, plus white / black) with --da-color-*\n"
-            "  tokens; mark a deliberate one with `palette-ok: <reason>` in a\n"
-            "  comment on the same line; after removing some, run\n"
-            "    python3 scripts/tools/lint/check_design_token_usage.py --update-baseline\n"
-            "  and commit tools/portal/palette-baseline.json.\n"
-            "Or, for (a)(b)(c) only, add to PR description (per lint-policy.md §4):\n"
+            "Or add to PR description (per lint-policy.md §4):\n"
             "  bypass-lint: design-token-usage\n"
             "  reason: <≥30 words explaining why this is legitimate>",
         )

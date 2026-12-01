@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: portal
 created_at: 2026-04-18
-updated_at: 2026-11-29
+updated_at: 2026-12-01
 ---
 # ADR-015: 全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體
 
@@ -25,7 +25,7 @@ updated_at: 2026-11-29
 
 2026-11-28 修訂：loader 改為只設 `data-theme`，第 1 條改由 pre-commit hook 強制（[#4290](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4290)）。
 
-2026-11-29 修訂：`design-token-usage` lint 的描述改為現行的色票每檔計數 baseline。決策不變。
+2026-12-01 修訂：已知限制裡的 lint 描述改為現行的色票 ESLint 規則與每檔計數 ratchet。決策不變。
 
 ## 決策
 
@@ -97,7 +97,7 @@ loader 自己的外框（返回連結、主題按鈕、載入動畫）也用 `ht
 
 ### 已知限制
 
-- **沒有 token 的顏色不會換色。** Tailwind 內建調色盤的 class（例如 `bg-red-500 text-white`）不經過 token，深色主題下仍是同一個顏色。這類 class 目前在 `tools/portal/src/` 的 JSX 裡仍大量存在，例如狀態色、步驟完成色。本決策只解決「有 token 的畫面上兩套機制並存」，不解決「顏色根本沒進 token」；後者另案追蹤。`design-token-usage` lint 對本次 diff 新增的行抓 hex 色碼、style 裡的 px 數值與錯誤／警告 token 當前景色；調色盤 class（全部預設色系，以及 `white`／`black`）則以每檔計數比對 baseline，只准下降（見 [ADR-013](./013-component-health-token-density-metric.md)）。
+- **沒有 token 的顏色不會換色。** Tailwind 內建調色盤的 class（例如 `bg-red-500 text-white`）不經過 token，深色主題下仍是同一個顏色。這類 class 目前在 `tools/portal/src/` 的 JSX 裡仍大量存在，例如狀態色、步驟完成色。本決策只解決「有 token 的畫面上兩套機制並存」，不解決「顏色根本沒進 token」；後者另案追蹤。`design-token-usage` lint 對本次 diff 新增的行抓 hex 色碼、style 裡的 px 數值與錯誤／警告 token 當前景色；調色盤 class（全部預設色系，以及 `white`／`black`）由 ESLint 規則 `da/no-tailwind-palette` 以每檔計數管，只准下降（見 [ADR-013](./013-component-health-token-density-metric.md)）。
 - **漏過 hook 的 `dark:` 會跟著作業系統，不跟主題按鈕。** loader 不設 Tailwind 的 `darkMode`，Tailwind CDN 的預設是跟作業系統的 `prefers-color-scheme`：使用者選了 Light、作業系統是深色時，一個 `dark:bg-black` 仍會顯示成黑色。hook 只看 `tools/portal/src/` 的 `.jsx` 與 `.js`；其他地方（例如 `docs/` 底下的 HTML）寫進 `dark:` 不會被擋，目前這些地方也沒有 `dark:` class。
 
 ## 考慮過的替代方案

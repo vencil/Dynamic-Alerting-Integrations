@@ -1153,7 +1153,7 @@ lint-e2e: ## Playwright 專用 lint（test.fixme/skip guard，A-13 enforcement�
 	@bash scripts/tools/lint/e2e_spec_lint.sh
 
 .PHONY: lint-portal
-lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / jsx-i18n / esbuild parse / line-count / registry-jsx parity
+lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / jsx-i18n / esbuild parse / line-count / registry-jsx parity / palette ratchet
 	@# Bundle of every lint that protects the docs/interactive/ tree.
 	@# Each script exits 0 on success / 1 on findings. Run from repo
 	@# root; designed for CI + local pre-tag verification.
@@ -1175,6 +1175,28 @@ lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / j
 	@python3 scripts/tools/lint/check_portal_audience_enum.py
 	@echo "==> portal runtime assets shipped in da-portal image"
 	@python3 scripts/tools/lint/check_portal_asset_shipping.py
+	@echo "==> Tailwind palette ratchet (ESLint + suppressions diff)"
+	@$(MAKE) --no-print-directory lint-palette
+
+# #4292 (ADR-013): raw Tailwind palette classes are ESLint's da/no-tailwind-palette
+# (tools/portal/eslint-rules/); the per-file counts it tolerates are ESLint's bulk
+# suppressions (tools/portal/eslint-suppressions.json) and may only go down.
+# 同樣的兩步由 pre-commit 的 palette-eslint / palette-suppressions-diff 執行（CI Lint job 逐條列出）。
+.PHONY: lint-palette
+lint-palette: portal-deps ## Tailwind 色票 ratchet：ESLint（新增或殘留 suppressions 都擋）＋ suppressions 對 diff base 不得上升
+	@cd tools/portal && npx --no-install eslint src entries
+	@python3 scripts/tools/lint/check_palette_suppressions.py
+
+# 遷掉色票、刪檔或改名後重寫 suppressions：先 prune（rc 1 代表還有未 suppress 的報告，
+# 例如改名後的新路徑，交給下一步），再 --suppress-rule 補上。新增的色票也會被這一步
+# 吸收，所以最後跑 diff 檢查：任一檔高於 diff base 即 rc 1。ESLint 寫出的檔沒有結尾換行，
+# 補上以免 file-hygiene 每次都改它。
+.PHONY: palette-suppressions
+palette-suppressions: portal-deps ## 重寫 tools/portal/eslint-suppressions.json（prune ＋ re-suppress），再跑 diff 檢查
+	@cd tools/portal && { npx --no-install eslint src entries --prune-suppressions >/dev/null; rc=$$?; [ $$rc -le 1 ] || exit $$rc; } \
+		&& npx --no-install eslint src entries --suppress-rule da/no-tailwind-palette \
+		&& node -e "const f='eslint-suppressions.json',fs=require('fs'),t=fs.readFileSync(f,'utf8');if(!t.endsWith('\\n'))fs.writeFileSync(f,t+'\\n')"
+	@python3 scripts/tools/lint/check_palette_suppressions.py
 
 .PHONY: lint-new-script
 lint-new-script: ## Run all CLI/SAST conventions on a single new lint script (PR-portal-6) — usage: make lint-new-script SCRIPT=scripts/tools/lint/check_foo.py

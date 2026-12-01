@@ -468,26 +468,27 @@ def _node_esbuild_parse(proc: subprocess.CompletedProcess, expect: dict) -> list
     return doc
 
 
-def _node_comment_free(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
-    """_lib_palette's comment blanker (``lint/_ts_comment_free.mjs``,
-    TypeScript from the portal's lockfile, #4292; shaped like #4369's
-    ``visible-text``): rc 0 and exactly one ``{path, code, error}`` result
-    per source file it was handed (``expect["paths"]``), ``code`` a string,
-    ``error`` the first parse diagnostic or null (the caller refuses a file
-    with one). A
-    missing or doubled path is a file never read; a non-zero exit
-    (typescript not installed: rc 3, the remedy on stderr) is no run."""
+def _node_palette_directives(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
+    """check_palette_suppressions' directive lister
+    (``tools/portal/eslint-rules/list-palette-directives.mjs``, ESLint from the
+    portal's lockfile, #4292): rc 0 and exactly one ``{key, directives, fatal}``
+    result per text it was handed (``expect["keys"]``), ``directives`` a list
+    of ``{line, reason}``, ``fatal`` a parse error or null. A missing or
+    doubled key is a text never linted; a non-zero exit (eslint not
+    installed: rc 3, the remedy on stderr) is no run."""
     if proc.returncode != 0:
         raise NoProof("non-zero exit")
     doc = _json_stdout(proc)
     if not (isinstance(doc, list)
-            and all(isinstance(r, dict) and {"path", "code", "error"} <= r.keys()
-                    and isinstance(r["code"], str)
-                    and (r["error"] is None or isinstance(r["error"], str)) for r in doc)):
-        raise NoProof("stdout is not a list of {path, code, error} results")
-    if sorted(r["path"] for r in doc) != sorted(expect["paths"]):
-        raise NoProof(f"{len(doc)} result(s) for {len(expect['paths'])} file(s), "
-                      "not one per file")
+            and all(isinstance(r, dict) and {"key", "directives", "fatal"} <= r.keys()
+                    and isinstance(r["directives"], list)
+                    and all(isinstance(d, dict) and isinstance(d.get("line"), int)
+                            and isinstance(d.get("reason"), str) for d in r["directives"])
+                    and (r["fatal"] is None or isinstance(r["fatal"], str)) for r in doc)):
+        raise NoProof("stdout is not a list of {key, directives, fatal} results")
+    if sorted(r["key"] for r in doc) != sorted(expect["keys"]):
+        raise NoProof(f"{len(doc)} result(s) for {len(expect['keys'])} text(s), "
+                      "not one per text")
     return doc
 
 
@@ -619,7 +620,7 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("mmdc", "render"): _mmdc_render,
     ("node", "esbuild-parse"): _node_esbuild_parse,
     ("node", "cli-playground"): _node_cli_playground,
-    ("node", "comment-free"): _node_comment_free,  # #4292: _lib_palette
+    ("node", "palette-directives"): _node_palette_directives,  # #4292
     ("pint", "lint"): _pint_lint,
     ("promtool", "check-rules"): _promtool_check_rules,
     ("promtool", "test-rules"): _promtool_test_rules,

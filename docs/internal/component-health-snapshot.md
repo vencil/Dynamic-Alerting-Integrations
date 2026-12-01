@@ -24,7 +24,7 @@ lang: zh
 
 ## Design Token Migration 狀態
 
-本快照不再手寫分組規則或分組數字。遷移進度以每檔的 Tailwind 色票計數為準，記在 [`tools/portal/palette-baseline.json`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tools/portal/palette-baseline.json)，由 `design-token-usage` lint 守住只降不升；`scan_component_health.py` 的 `token_group` 只是參考訊號，分組規則以 `classify_token_group()` 為準。決策與終態見 [ADR-013](../adr/013-component-health-token-density-metric.md)。
+本快照不再手寫分組規則或分組數字。遷移進度以每檔的 Tailwind 色票計數為準，記在 ESLint 的 bulk suppressions [`tools/portal/eslint-suppressions.json`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tools/portal/eslint-suppressions.json)，由 `da/no-tailwind-palette` 與 `palette-suppressions-diff` 守住只降不升；`scan_component_health.py` 的 `token_group` 只是參考訊號，分組規則以 `classify_token_group()` 為準。決策與終態見 [ADR-013](../adr/013-component-health-token-density-metric.md)。
 
 ## Playwright E2E 覆蓋
 

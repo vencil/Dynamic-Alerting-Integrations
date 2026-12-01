@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""check_palette_suppressions.py — the palette ratchet may only go down (#4292).
+
+ESLint's rule ``da/no-tailwind-palette`` (tools/portal/eslint-rules/) reports
+every raw Tailwind palette class in the portal source, and ESLint's bulk
+suppressions (``tools/portal/eslint-suppressions.json``) hold the per-file
+counts that are tolerated. ESLint fails a file above its count and a file
+below it (left-over suppressions). What ESLint does not stop is rewriting the
+suppressions with ``--suppress-rule`` so a new class is absorbed. This check
+stops that: it compares the suppressions file with the one at the diff base
+and fails when any file's count rose.
+
+* A file renamed since the base (``git diff --name-status -M -z``) is
+  compared with its old key; a file with no base entry counts 0.
+* Only ``da/no-tailwind-palette`` may be bulk-suppressed: any other rule in
+  the file is a finding.
+* No suppressions file at the base (the change that introduces it): nothing
+  to compare, exit 0 with a note.
+* Only the JSON files are compared; no JavaScript is read for the verdict.
+
+It also LISTS, without changing the exit code, the
+``eslint-disable-next-line da/no-tailwind-palette -- <reason>`` directives
+that changed files gained against the base (as ESLint reports them in
+``suppressedMessages``, linting the base text and the head text), so a
+reviewer sees each new exemption.
+
+Exit: 0 no rise, 1 a count rose (or another rule is suppressed), 2 no
+verdict (git, the JSON, or the directive listing failed).
+
+Usage:
+    python3 scripts/tools/lint/check_palette_suppressions.py [--diff-base REF]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import _lib_engine  # noqa: E402
+import _lib_exitcodes  # noqa: E402
+from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lint_helpers import DiffBaseMissingError, resolve_diff_base_labeled  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PORTAL_REL = "tools/portal"
+SUPPRESSIONS_REL = f"{PORTAL_REL}/eslint-suppressions.json"
+RULE = "da/no-tailwind-palette"
+#: What the rule lints (tools/portal/eslint.config.mjs PALETTE_FILES).
+SCOPE_ROOTS = (f"{PORTAL_REL}/src", f"{PORTAL_REL}/entries")
+SCOPE_SUFFIXES = (".js", ".jsx", ".ts", ".tsx")
+LISTER = REPO_ROOT / PORTAL_REL / "eslint-rules" / "list-palette-directives.mjs"
+
+Suppressions = Dict[str, Dict[str, int]]
+
+
+class NoVerdict(Exception):
+    """git, a suppressions file, or the directive listing failed: exit 2."""
+
+
+def _git(args: List[str], *, binary: bool = False) -> subprocess.CompletedProcess:
+    # -c core.quotePath=false keeps non-ASCII names readable; -z output is
+    # unquoted anyway. diff.* config (mnemonicPrefix, noprefix, relative) does
+    # not reach --name-status -z output, and --no-relative pins the paths.
+    cmd = ["git", "-c", "core.quotePath=false", *args]
+    try:
+        if binary:
+            return subprocess.run(cmd, capture_output=True, cwd=str(REPO_ROOT), timeout=60)
+        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                              errors="strict", cwd=str(REPO_ROOT), timeout=60)
+    except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError) as exc:
+        raise NoVerdict(f"git {' '.join(args[:2])} failed: {exc}") from exc
+
+
+def _git_ok(args: List[str], **kw) -> subprocess.CompletedProcess:
+    proc = _git(args, **kw)
+    if proc.returncode != 0:
+        err = proc.stderr if isinstance(proc.stderr, str) else proc.stderr.decode("utf-8", "replace")
+        raise NoVerdict(f"git {' '.join(args)} failed (rc {proc.returncode}): {err.strip()}")
+    return proc
+
+
+def parse_suppressions(raw: str, where: str) -> Suppressions:
+    """``{portal-relative path: {rule: count}}``; NoVerdict when the text is
+    not ESLint's suppressions shape."""
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise NoVerdict(f"{where}: not valid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise NoVerdict(f"{where}: not an object of {{file: {{rule: {{count}}}}}}")
+    out: Suppressions = {}
+    for path, rules in data.items():
+        if not isinstance(rules, dict):
+            raise NoVerdict(f"{where}: {path!r} is not an object of rules")
+        out[path] = {}
+        for rule, entry in rules.items():
+            count = entry.get("count") if isinstance(entry, dict) else None
+            if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+                raise NoVerdict(f"{where}: {path!r} {rule!r} has no non-negative integer count")
+            out[path][rule] = count
+    return out
+
+
+def read_head(path: Path | None = None) -> Suppressions:
+    path = REPO_ROOT / SUPPRESSIONS_REL if path is None else path
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise NoVerdict(f"cannot read {SUPPRESSIONS_REL}: {exc}") from exc
+    return parse_suppressions(raw, SUPPRESSIONS_REL)
+
+
+def read_base(base: str) -> Suppressions | None:
+    """The suppressions at ``base``, or None when the file is not there."""
+    _git_ok(["rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"])
+    listed = _git_ok(["ls-tree", "-z", "--name-only", base, "--", SUPPRESSIONS_REL])
+    if not listed.stdout.strip("\0"):
+        return None
+    shown = _git_ok(["show", f"{base}:{SUPPRESSIONS_REL}"], binary=True)
+    try:
+        raw = shown.stdout.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise NoVerdict(f"{base}:{SUPPRESSIONS_REL}: not UTF-8: {exc}") from exc
+    return parse_suppressions(raw, f"{base}:{SUPPRESSIONS_REL}")
+
+
+def changes(base: str) -> List[Tuple[str, str | None, str | None]]:
+    """``(status, old repo path, new repo path)`` for every file under the
+    lint scope that differs from ``base`` (working tree), renames paired by
+    ``git diff --name-status -M -z``. A copy is new content: no old path."""
+    proc = _git_ok(["diff", "--name-status", "-M", "-z", "--no-ext-diff",
+                    "--no-textconv", "--no-relative", base, "--", *SCOPE_ROOTS])
+    fields = proc.stdout.split("\0")
+    out: List[Tuple[str, str | None, str | None]] = []
+    i = 0
+    while i < len(fields) and fields[i]:
+        status = fields[i][:1]
+        if status in ("R", "C"):
+            if i + 2 >= len(fields):
+                raise NoVerdict("git diff --name-status -z: truncated rename record")
+            old, new = fields[i + 1], fields[i + 2]
+            out.append(("R", old, new) if status == "R" else ("A", None, new))
+            i += 3
+        else:
+            if i + 1 >= len(fields):
+                raise NoVerdict("git diff --name-status -z: truncated record")
+            path = fields[i + 1]
+            if status == "D":
+                out.append(("D", path, None))
+            elif status == "A":
+                out.append(("A", None, path))
+            else:
+                out.append((status, path, path))
+            i += 2
+    return out
+
+
+def _portal_key(repo_path: str) -> str:
+    return repo_path[len(PORTAL_REL) + 1:] if repo_path.startswith(PORTAL_REL + "/") else repo_path
+
+
+def compare(head: Suppressions, base: Suppressions,
+            renames: Dict[str, str]) -> List[str]:
+    """One line per finding: a rule other than RULE is suppressed, or a
+    file's RULE count is above its base count (through ``renames``, head key
+    -> base key; no base entry is 0)."""
+    findings: List[str] = []
+    for path in sorted(head):
+        for rule, count in sorted(head[path].items()):
+            if rule != RULE:
+                findings.append(f"{path}: {rule} is bulk-suppressed ({count}); only "
+                                f"{RULE} may be — fix those reports instead")
+                continue
+            old = renames.get(path, path)
+            before = base.get(old, {}).get(RULE, 0)
+            if count > before:
+                via = f" (renamed from {old})" if old != path else ""
+                findings.append(f"{path}{via}: {RULE} count rose {before} -> {count} "
+                                f"against the diff base")
+    return findings
+
+
+def _in_scope(repo_path: str | None) -> bool:
+    return bool(repo_path) and repo_path.endswith(SCOPE_SUFFIXES) and any(
+        repo_path.startswith(r + "/") for r in SCOPE_ROOTS)
+
+
+def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) -> List[Dict]:
+    """Per changed file, the palette disable directives at head that the base
+    text did not have (multiset by reason): ``[{path, added: [(line, reason)]}]``."""
+    items: List[Dict] = []
+    for status, old, new in chg:
+        if not _in_scope(new):
+            continue
+        try:
+            head_text = (REPO_ROOT / new).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            continue  # deleted in the working tree but not in the index
+        except (OSError, UnicodeDecodeError) as exc:
+            raise NoVerdict(f"cannot read {new}: {exc}") from exc
+        items.append({"key": f"head:{new}", "filePath": _portal_key(new), "text": head_text})
+        if old is not None and status != "A":
+            shown = _git_ok(["show", f"{base}:{old}"], binary=True)
+            try:
+                base_text = shown.stdout.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise NoVerdict(f"{base}:{old}: not UTF-8: {exc}") from exc
+            # Linted under the head path so the same config block applies.
+            items.append({"key": f"base:{new}", "filePath": _portal_key(new), "text": base_text})
+    if not any(k["key"].startswith("head:") for k in items):
+        return []
+    node = _lib_engine.locate("node")
+    if isinstance(node, _lib_engine.NoVerdict):
+        raise NoVerdict(f"{node.reason}; the directive listing did not run")
+    result = _lib_engine.run(node, "palette-directives", [str(LISTER)],
+                             stdin_text=json.dumps(items), timeout=300,
+                             cwd=str(REPO_ROOT / PORTAL_REL),
+                             expect={"keys": [i["key"] for i in items]})
+    if isinstance(result, _lib_engine.NoVerdict):
+        raise NoVerdict(f"{result.message()}\nthe directive listing did not run")
+    by_key = {r["key"]: r for r in result.data}
+    fatal = [f"{k}: {r['fatal']}" for k, r in by_key.items() if r["fatal"]]
+    if fatal:
+        raise NoVerdict("eslint could not parse " + "; ".join(fatal))
+    out: List[Dict] = []
+    for key in sorted(k for k in by_key if k.startswith("head:")):
+        path = key[len("head:"):]
+        head_d = by_key[key]["directives"]
+        left = Counter(d["reason"] for d in by_key.get(f"base:{path}", {"directives": []})["directives"])
+        added = []
+        for d in sorted(head_d, key=lambda d: d["line"]):
+            if left[d["reason"]] > 0:
+                left[d["reason"]] -= 1
+            else:
+                added.append((d["line"], d["reason"]))
+        if added:
+            out.append({"path": path, "added": added})
+    return out
+
+
+def main(argv: List[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--diff-base", default=None,
+                        help="Base ref (default: LINT_DIFF_BASE / GITHUB_BASE_REF / origin/main merge base).")
+    args = parser.parse_args(argv)
+
+    try:
+        base, label = resolve_diff_base_labeled(args.diff_base)
+    except DiffBaseMissingError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+    try:
+        head = read_head()
+        base_supp = read_base(base)
+        chg = changes(base)
+        added = list_directives(base, chg)
+    except NoVerdict as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+
+    if added:
+        print(f"note: {RULE} disable directives added against {label} — a reviewer "
+              "must judge each one (exit code unchanged):")
+        for entry in added:
+            for line, reason in entry["added"]:
+                print(f"  {entry['path']}:{line}  -- {reason}")
+        print()
+
+    if base_supp is None:
+        print(f"note: {SUPPRESSIONS_REL} does not exist at {label}; nothing to compare "
+              "(the change that introduces it).")
+        return EXIT_OK
+
+    renames = {_portal_key(new): _portal_key(old)
+               for status, old, new in chg if status == "R" and old and new}
+    findings = compare(head, base_supp, renames)
+    total = sum(r.get(RULE, 0) for r in head.values())
+    if not findings:
+        print(f"✓ palette suppressions: no file above {label} ({total} suppressed).")
+        return EXIT_OK
+    for line in findings:
+        print(f"  {line}")
+    print(f"\n✗ {len(findings)} palette suppression finding(s) against {label}.\n"
+          "New raw Tailwind palette classes are blocked: use a --da-color-* token,\n"
+          f"or `// eslint-disable-next-line {RULE} -- <reason>` on a deliberate line.\n"
+          "Do not absorb them with `--suppress-rule`; after a rename, re-run\n"
+          "`make palette-suppressions` (the old key maps to the new one here).")
+    return EXIT_VIOLATION
+
+
+if __name__ == "__main__":
+    _lib_exitcodes.run(main)

@@ -431,8 +431,8 @@ export default function ComponentHealth() {
           <div>
             <strong>{t('Palette', 'Palette')}</strong>
             <p style={{ margin: 'var(--da-space-1) 0' }}>{t(
-              '快照當時的寫死 Tailwind 色票 class 數。現行的每檔計數以 tools/portal/palette-baseline.json 為準（ADR-013）。',
-              'Hardcoded Tailwind palette classes at snapshot time. Current per-file counts live in tools/portal/palette-baseline.json (ADR-013).'
+              '快照當時的寫死 Tailwind 色票 class 數。現行的每檔計數以 tools/portal/eslint-suppressions.json 為準（ADR-013）。',
+              'Hardcoded Tailwind palette classes at snapshot time. Current per-file counts live in tools/portal/eslint-suppressions.json (ADR-013).'
             )}</p>
           </div>
         </div>

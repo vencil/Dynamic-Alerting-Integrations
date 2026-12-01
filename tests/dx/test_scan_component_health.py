@@ -23,22 +23,6 @@ _TOOLS_DIR = os.path.join(
 sys.path.insert(0, _TOOLS_DIR)
 
 import scan_component_health as sch  # noqa: E402
-import shutil  # noqa: E402
-
-import _lib_palette  # noqa: E402
-
-
-def _ts_missing():
-    """What the palette count needs and this host lacks, or None."""
-    if not shutil.which("node"):
-        return "node is not on PATH (the palette count runs the portal's typescript in node)"
-    if not (_lib_palette.PORTAL_DIR / "node_modules" / "typescript" / "package.json").is_file():
-        return ("the portal's typescript is not installed under tools/portal/node_modules "
-                "(make portal-deps)")
-    return None
-
-
-needs_ts = pytest.mark.skipif(_ts_missing() is not None, reason=_ts_missing() or "")
 
 
 # ---------------------------------------------------------------------------
@@ -171,6 +155,12 @@ def scan_env(tmp_path, monkeypatch):
         yaml.safe_dump(registry, sort_keys=False), encoding="utf-8"
     )
 
+    # Palette counts come from ESLint's bulk suppressions (#4292); keys are
+    # relative to tools/portal, so none of these fixture files is listed.
+    portal = tmp_path / "tools" / "portal"
+    portal.mkdir(parents=True)
+    (portal / "eslint-suppressions.json").write_text("{}", encoding="utf-8")
+
     # Point module globals at tmp_path fixtures.
     monkeypatch.setattr(sch, "REPO", tmp_path)
     monkeypatch.setattr(sch, "REGISTRY", registry_path)
@@ -191,7 +181,6 @@ def scan_env(tmp_path, monkeypatch):
     return tmp_path
 
 
-@needs_ts
 class TestScanArchivedHandling:
     TODAY = datetime(2026, 4, 19, tzinfo=timezone.utc)
 
@@ -322,45 +311,46 @@ class TestDefaultJsxRoot:
 
 
 # ---------------------------------------------------------------------------
-# One palette definition (#4292): the scanner and the design-token-usage lint
-# must count the same thing, and both must import the SAME constant object.
+# Palette counts (#4292): one definition, ESLint's. The scanner reads the
+# per-file counts from ESLint's bulk suppressions and defines no pattern.
 # ---------------------------------------------------------------------------
-_LINT_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
-)
-sys.path.insert(0, _LINT_DIR)
-
-import check_design_token_usage as dtu  # noqa: E402
-
-
-class TestPaletteSingleSource:
-    def test_scanner_and_lint_share_the_constant_object(self):
-        assert sch.count_palette is _lib_palette.count_palette
-        assert dtu.find_palette_classes_many is _lib_palette.find_palette_classes_many
-        assert sch.find_palette_classes_many is _lib_palette.find_palette_classes_many
+class TestPaletteCountsFromSuppressions:
+    def test_scanner_defines_no_palette_pattern(self):
         assert not hasattr(sch, "_TAILWIND_PALETTE_RE")
-        assert not hasattr(dtu, "_SLATE_CLASS_RE")
+        assert not hasattr(sch, "count_tailwind_palette")
 
-    @needs_ts
-    def test_scanner_count_equals_lint_count_and_baseline(self):
-        counts = dtu.scan_palette_counts()
-        baseline = dtu.load_palette_baseline()
+    def test_reads_rule_counts_with_repo_relative_keys(self, tmp_path):
+        p = tmp_path / "s.json"
+        p.write_text(
+            '{"src/a.jsx": {"da/no-tailwind-palette": {"count": 3}},'
+            ' "src/b.js": {"da/no-tailwind-palette": {"count": 2}},'
+            ' "src/c.js": {"other/rule": {"count": 9}}}', encoding="utf-8")
+        assert sch.load_palette_counts(p) == {
+            "tools/portal/src/a.jsx": 3, "tools/portal/src/b.js": 2}
+
+    @pytest.mark.parametrize("text", ["", "[]", '{"a": {"da/no-tailwind-palette": {}}}',
+                                      '{"a": {"da/no-tailwind-palette": {"count": true}}}'])
+    def test_unreadable_or_malformed_is_no_verdict(self, tmp_path, text):
+        p = tmp_path / "s.json"
+        p.write_text(text, encoding="utf-8")
+        with pytest.raises(sch.PaletteCountsUnavailable):
+            sch.load_palette_counts(p)
+        with pytest.raises(sch.PaletteCountsUnavailable):
+            sch.load_palette_counts(tmp_path / "missing.json")
+
+    def test_scan_uses_the_suppressions_count(self, scan_env, monkeypatch):
+        monkeypatch.setattr(sch, "load_palette_counts", lambda: {
+            "docs/interactive/tools/ActiveTool.jsx": 4})
+        data = sch.scan(today=datetime(2026, 4, 19, tzinfo=timezone.utc))
+        by_key = {r["key"]: r for r in data["tools"]}
+        assert by_key["active-tool"]["tailwind_palette"] == 4
+        assert by_key["legacy-tool"]["tailwind_palette"] == 0
+        assert data["summary"]["palette_suppressions"] == {"files": 1, "total": 4}
+
+    def test_repo_counts_cover_registered_tools(self):
+        counts = sch.load_palette_counts()
+        assert sum(counts.values()) > 0
         reg = yaml.safe_load(sch.REGISTRY.read_text(encoding="utf-8"))
-        checked = 0
-        for tool in reg["tools"]:
-            path = sch.JSX_ROOT / tool["file"]
-            if not path.exists():
-                continue
-            rel = path.relative_to(sch.REPO).as_posix()
-            scanner_n = sch.count_tailwind_palette(
-                path.read_text(encoding="utf-8", errors="replace"))
-            assert scanner_n == len(counts[rel]), rel
-            assert scanner_n == baseline.get(rel, 0), rel
-            checked += 1
-        assert checked > 0
-
-    def test_summary_reports_baseline_totals(self, tmp_path):
-        p = tmp_path / "b.json"
-        p.write_text('{"a.jsx": 3, "b.js": 2}', encoding="utf-8")
-        assert sch.palette_baseline_summary(p) == {"files": 2, "total": 5}
-        assert sch.palette_baseline_summary(tmp_path / "missing.json") is None
+        registered = {(sch.JSX_ROOT / t["file"]).relative_to(sch.REPO).as_posix()
+                      for t in reg["tools"]}
+        assert registered & set(counts), "no registered tool has a palette count"

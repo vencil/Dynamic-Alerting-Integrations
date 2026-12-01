@@ -207,6 +207,7 @@ lang: en
 | `check_orphan_docs.py` | 孤兒文件偵測 |
 | `check_orphan_lint.py` | orphan / dead-lint detector (#717; supersedes #456 residue). |
 | `check_orphan_recordings.py` | Orphan recording-rule gate — every recording rule must have a consumer somewhere in the platform (TRK-339 WS2a / #1200). |
+| `check_palette_suppressions.py` | the palette ratchet may only go down (#4292). |
 | `check_path_metadata_consistency.py` | Refuse (with --ci) a conf.d/ hierarchical path that contradicts `_metadata`. |
 | `check_percent_render_pinned.py` | check_percent_render_pinned — a percent-rendered annotation must be pinned by a firing test. |
 | `check_pint.py` | Prometheus rule linting (pint engine + thin Vibe wrapper). |
@@ -273,7 +274,6 @@ lang: en
 - `scripts/tools/_lib_label.py`: `safe_label`: neutralise control characters in a value before it is printed.
 - `scripts/tools/_lib_metric_sources.py`: Where each metric a rule reads comes from — and whether a Prometheus Operator install has that source.
 - `scripts/tools/_lib_output.py`: The output entry points: every write to an output path goes through here.
-- `scripts/tools/_lib_palette.py`: the one definition of "a raw Tailwind palette class".
 - `scripts/tools/_lib_parse_cache.py`: the conf.d reader of the routing tools, with a cache.
 - `scripts/tools/_lib_parse_tree.py`: read `da-guard parse-tree`'s document (ADR-036 §2).
 - `scripts/tools/_lib_paths.py`: The one judgement of a path the caller gave (#3276).

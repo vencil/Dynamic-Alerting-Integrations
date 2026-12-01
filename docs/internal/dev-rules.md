@@ -235,13 +235,13 @@ Phase .a0 token 遷移期間確立的慣例，適用所有 JSX 互動工具。
 
 ### S1. 顏色一律用 `--da-color-*` token，不用寫死的 Tailwind 色票 class
 
-**規則**：`tools/portal/src/` 下的 `.jsx`／`.js` 不新增 Tailwind 色票 class——Tailwind v3 預設的全部色系（`slate` `gray` `zinc` `neutral` `stone` `red` `orange` `amber` `yellow` `lime` `green` `emerald` `teal` `cyan` `sky` `blue` `indigo` `violet` `purple` `fuchsia` `pink` `rose`）加色階，以及 `white`／`black`，接在 `bg-`／`text-`／`border-`／`ring-`／`fill-` 等色彩 utility 之後都算。`gray-*` 不再是替代品。中性色用 `--da-color-fg`／`--da-color-muted`／`--da-color-surface`／`--da-color-surface-border`／`--da-color-tile-muted`；狀態色用 `--da-color-{success,warning,error,info}`，文字疊在 `-soft` 底上時用對應的 `-text`。名單只有一份：`scripts/tools/_lib_palette.py`。
+**規則**：portal 原始碼不新增 Tailwind 色票 class——Tailwind v3 預設的全部色系（`slate` `gray` `zinc` `neutral` `stone` `red` `orange` `amber` `yellow` `lime` `green` `emerald` `teal` `cyan` `sky` `blue` `indigo` `violet` `purple` `fuchsia` `pink` `rose`）加色階，以及 `white`／`black`，接在 `bg-`／`text-`／`border-`／`ring-`／`fill-` 等色彩 utility 之後都算。`gray-*` 不再是替代品。中性色用 `--da-color-fg`／`--da-color-muted`／`--da-color-surface`／`--da-color-surface-border`／`--da-color-tile-muted`；狀態色用 `--da-color-{success,warning,error,info}`，文字疊在 `-soft` 底上時用對應的 `-text`。名單只有一份：`tools/portal/eslint-rules/palette-rule.json`。
 
 **為什麼**：寫死的色票 class **不會隨主題翻色**——`text-gray-600` 在 `[data-theme="dark"]` 下仍是 gray-600，repo 內沒有任何 CSS 覆寫它；`--da-color-*` token 才會翻色（如 `--da-color-muted` 淺 `#475569` → 深 `#94a3b8`）。重點是「用會翻色的 token」，不是避開某個色調——`--da-color-muted` 本身就是 slate-600。
 
-**豁免**：逐行標記，同一行的註解寫 `palette-ok: <理由>`（JSX 裡寫成 `{/* palette-ok: 深色程式碼預覽 */}`，JS 裡 `// palette-ok: …`），只認註解裡的標記，理由至少要有一個字母或數字；該行不計數。沒有依色階的豁免（舊的 `slate-900`／`slate-100` 例外已取消）。
+**豁免**：在該行上一行寫 `// eslint-disable-next-line da/no-tailwind-palette -- <理由>`（JSX 裡寫成 `{/* eslint-disable-next-line da/no-tailwind-palette -- 深色程式碼預覽 */}`）。沒寫理由、整檔或整段停用、指令沒有壓住任何報告，都會讓 lint 失敗。沒有依色階的豁免。
 
-**強制**：pre-commit `design-token-usage`（`scripts/tools/lint/check_design_token_usage.py`）每次全量掃描 build 會打包的原始碼（`tools/portal/src`、`tools/portal/entries` 的 `.jsx`／`.js`／`.ts`／`.tsx`；非 UTF-8 結束碼 2），以每檔計數比對 `tools/portal/palette-baseline.json`：某檔計數增加、計數下降但 baseline 沒更新、baseline 列的檔案已不存在、不在 baseline 的新檔有色票，四種都擋；diff 模式下每檔還會用同一個計數器重數它在 diff base 上的內容（改名對到舊路徑），head 較多就擋（加了色票再跑 `--update-baseline` 也會擋），PR body 的 `bypass-lint` 不適用於色票。註解由 portal 的 TypeScript parser 判斷，需要 node 與 `make portal-deps`。遷掉一些之後跑 `python3 scripts/tools/lint/check_design_token_usage.py --update-baseline` 並一起 commit。用字串拼接組出的 class 掃不到；終態與後續見 [ADR-013](../adr/013-component-health-token-density-metric.md)。
+**強制**：ESLint 規則 `da/no-tailwind-palette`（`tools/portal/eslint-rules/`），範圍是 build 會打包的原始碼（`tools/portal/src`、`tools/portal/entries` 的 `.jsx`／`.js`／`.ts`／`.tsx`），每個色票 class 報一次。既有的量記在 ESLint 的 bulk suppressions `tools/portal/eslint-suppressions.json`（每檔計數）：某檔多出色票、或遷掉之後沒更新 suppressions，`make lint-palette`（pre-commit `palette-eslint`）都擋；`palette-suppressions-diff` 再比對 diff base 上的 suppressions，任一檔計數上升就擋，所以用 `--suppress-rule` 把新色票吸收進去也過不了，並列出新增的豁免供 review。遷掉一些、刪檔或改名之後跑 `make palette-suppressions` 並一起 commit。用字串拼接組出的 class 掃不到；終態與後續見 [ADR-013](../adr/013-component-health-token-density-metric.md)。
 
 ### S2. Playwright spec 含 `assertNoAbsoluteRootHrefs` 守門
 

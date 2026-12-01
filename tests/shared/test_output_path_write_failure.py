@@ -2228,7 +2228,7 @@ SPAWNS: dict[Key, tuple[str, ...]] = {
     ("dx/generate_tenant_metadata.py", "--output"): ("da-guard", "git"),
     ("dx/migrate_conf_d.py", "-o/--output-plan"): ("da-guard", "git"),
     ("dx/run_chaos_soak.py", "--output-dir"): ("da-guard",),
-    ("dx/scan_component_health.py", "--output"): ("git", "node"),  # node: #4292 palette count (reads only)
+    ("dx/scan_component_health.py", "--output"): ("git",),
     ("ops/analyze_rule_pack_gaps.py", "-o/--output"): ("da-guard",),
     ("ops/assemble_config_dir.py", "--manifest"): ("da-crdecode", "da-guard", "da-read", "python"),
     ("ops/assemble_config_dir.py", "--output"): ("da-crdecode", "da-guard", "da-read", "python"),

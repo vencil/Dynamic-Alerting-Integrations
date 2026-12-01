@@ -16,7 +16,7 @@ lang: en
 
 Revised 2026-11-24: rewritten to describe current behavior; the decision is unchanged.
 
-Revised 2026-11-29: the "mechanical enforcement" item now describes the per-file palette count baseline; the decision is unchanged.
+Revised 2026-12-01: the "mechanical enforcement" item now describes the ESLint palette rule and its per-file count ratchet; the decision is unchanged.
 
 ## Decision
 
@@ -74,7 +74,7 @@ The wizard is the front door of onboarding, so using it to demonstrate the new s
 - **Longer classNames.** Each color class goes from `bg-blue-600` to `bg-[color:var(--da-color-accent)]`, which is harder to read.
 - **A defect in a token definition spreads further.** Every tool consumes the same tokens, so one low-contrast token pair shows up everywhere that pair is used. Example: `--da-color-muted` text on a `--da-color-tag-bg` background once had insufficient contrast, and every place using that pair failed together. That was a token-definition problem; the current definitions meet WCAG AA in both the light and dark themes, but it shows the shape of the risk. The upside scales the same way: fix the token once and every tool is fixed.
 - **No contrast acceptance check on token pairs.** Contrast is currently measured per tool on the rendered page: `tests/e2e/wizard.spec.ts` runs axe-core (automated accessibility checks) with the WCAG 2 A / AA rules, and any violation fails the test. It only measures the wizard's first step in the default theme; later steps and the dark theme are not measured. Example: the "START HERE" badge, which appears only after a role and goal are chosen, uses the saturated `--da-color-warning` as text color on `--da-color-warning-soft`; computed from the token values its light-theme contrast is about 2.07:1 (AA needs 4.5:1). axe does not reach that step, and the lint looks only at added lines, so neither caught it. Separately, the `design-token-usage` lint blocks new uses of the saturated `--da-color-error` / `--da-color-warning` tokens as text color.
-- **Mechanical enforcement is partial.** The pre-commit `design-token-usage` hook blocks hardcoded hex colors added in the current diff; Tailwind palette classes (every default family including `gray-*`, plus `white`/`black`) are counted per file against a baseline, and any file whose count rises is blocked (rule in [dev-rules S1](../internal/dev-rules.md), mechanism in [ADR-013](./013-component-health-token-density-metric.en.md)). Classes assembled from strings are not caught and rely on review. A good number of older tools still contain hardcoded palette classes, as not-yet-migrated backlog recorded in the baseline.
+- **Mechanical enforcement is partial.** The pre-commit `design-token-usage` hook blocks hardcoded hex colors added in the current diff; Tailwind palette classes (every default family including `gray-*`, plus `white`/`black`) are reported one by one by the ESLint rule `da/no-tailwind-palette`, the existing ones are recorded as per-file counts in ESLint's bulk suppressions, and any file whose count rises is blocked (rule in [dev-rules S1](../internal/dev-rules.md), mechanism in [ADR-013](./013-component-health-token-density-metric.en.md)). Classes assembled from strings are not caught and rely on review. A good number of older tools still contain hardcoded palette classes, as not-yet-migrated backlog recorded in the suppressions.
 - **A misspelled token name is not caught.** When `var(--da-color-…)` names a token that does not exist, that color simply is not applied on screen, with no error. The `undefined-tokens-check` hook that looks for undefined tokens currently scans only files under `docs/`, while the JSX sources live in `tools/portal/src/`, so a misspelling in JSX is outside its reach.
 
 ## Alternatives considered
@@ -90,4 +90,4 @@ The wizard is the front door of onboarding, so using it to demonstrate the new s
 - `tools/portal/src/getting-started/wizard.jsx` — the first tool migrated under this ADR
 - `docs/assets/design-tokens.css` — the `--da-color-*` token definitions (light `:root`, dark `[data-theme="dark"]`)
 - [ADR-015: `[data-theme]` Single-track Dark Mode](015-data-theme-single-track-dark-mode.en.md) — the paired dark-theme decision
-- [dev-rules S1](../internal/dev-rules.md) — no hard-coded Tailwind palette classes, and the per-line waiver syntax
+- [dev-rules S1](../internal/dev-rules.md) — no hard-coded Tailwind palette classes, and the exemption syntax

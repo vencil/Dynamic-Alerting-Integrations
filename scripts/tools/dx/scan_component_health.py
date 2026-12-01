@@ -6,11 +6,10 @@ Tier 分級（多訊號加權，DEC-08）、i18n 覆蓋、Design Token 遵循、
 Token Density / Migration Group 自動分群（v2.7.0 Day 4 DEC-M 新增）、
 Playwright 覆蓋、git 活躍度。
 
-Palette count (`tailwind_palette`) uses scripts/tools/_lib_palette.py, the
-same definition and counting function as the design-token-usage lint, and
-summary.palette_baseline reports the totals recorded in
-tools/portal/palette-baseline.json (ADR-013). `token_group` is a reference
-signal only; nothing gates on it.
+`tailwind_palette` 不在這裡重新定義或計數：它讀 ESLint 的 bulk suppressions
+（tools/portal/eslint-suppressions.json）裡該檔 `da/no-tailwind-palette` 的計數，
+那份檔由 `make lint-palette` 守住與程式碼一致（ADR-013，#4292）；不在檔裡的工具為 0。
+summary.palette_suppressions 回報該檔的檔數與加總。
 
 **純讀取，不修改任何檔案。**
 
@@ -61,8 +60,6 @@ from _lib_io import (  # noqa: E402  (#1789; #3982)
 from _lib_validation import operator_file_type  # noqa: E402  (#3982)
 
 from _lib_compat import require_git_project_root  # noqa: E402  (#2852)
-from _lib_palette import (  # noqa: E402  (#4292: shared with the lint)
-    CommentScanUnavailable, count_palette, find_palette_classes_many)
 
 # --- repo 根目錄：本檔所在的 scripts/tools 樹，且須是 git 自己的工作樹根 ---
 # ⛔ 不再「往上找最近的 .git」：被 vendor 進別的 repo 時會找到外層的 .git，
@@ -77,16 +74,14 @@ E2E_DIR = REPO / "tests/e2e"
 # this default was left stale at REPO/"docs", silently reporting 0 active tools.)
 JSX_ROOT = REPO / "tools" / "portal" / "src"
 DEFAULT_OUTPUT = REPO / "docs/internal/component-health-snapshot.json"
-# Written by check_design_token_usage.py --update-baseline (ADR-013).
-PALETTE_BASELINE = REPO / "tools" / "portal" / "palette-baseline.json"
 
 # --- Regex / 常數 ---
 _HEX_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 _PX_RE = re.compile(r"\b([1-9]\d*)px\b")
 _TOKEN_RE = re.compile(r"var\(\s*--da-[\w-]+\s*\)")
-# Tailwind palette classes are NOT defined here: `tailwind_palette` uses the
-# same constant and counting function as the design-token-usage lint's
-# per-file ratchet, so the two numbers agree for any file (#4292).
+# Raw Tailwind palette classes are NOT defined here (#4292): the counts are
+# ESLint's, read from the portal's bulk suppressions (load_palette_counts).
+PALETTE_RULE = "da/no-tailwind-palette"
 _I18N_DECL_RE = re.compile(r"=\s*window\.__t\b")
 _I18N_CALL_RE = re.compile(r"(?<![A-Za-z0-9_\.])t\(\s*['\"`]")
 _CJK_PATTERNS = [
@@ -183,35 +178,36 @@ def count_design_tokens(content: str) -> int:
     return len(_TOKEN_RE.findall(content))
 
 
-def count_tailwind_palette(content: str) -> int:
-    """Count raw Tailwind palette classes (see _lib_palette; same count as
-    the design-token-usage lint's per-file baseline)."""
-    return count_palette(content)
+class PaletteCountsUnavailable(Exception):
+    """eslint-suppressions.json is missing or not ESLint's shape (exit 2)."""
 
 
-def _palette_counts(paths: list[Path]) -> dict[str, int]:
-    """Palette count per file, from one TypeScript run (the lint's counting
-    function); keyed by repo-relative posix path."""
-    sources = {p.relative_to(REPO).as_posix(): p.read_text(encoding="utf-8", errors="replace")
-               for p in paths}
-    return {k: len(v) for k, v in find_palette_classes_many(sources).items()}
+def palette_suppressions_path() -> Path:
+    return REPO / "tools" / "portal" / "eslint-suppressions.json"
 
 
-def palette_baseline_summary(path: Path | None = None) -> dict | None:
-    """Migration progress as recorded in the palette baseline file.
-
-    Returns {"files": N, "total": M} (files with palette classes and their
-    sum), or None when the baseline is missing or unreadable.
-    """
-    path = PALETTE_BASELINE if path is None else path
+def load_palette_counts(path: Path | None = None) -> dict[str, int]:
+    """``{repo-relative posix path: count}`` of ``da/no-tailwind-palette``
+    from ESLint's bulk suppressions (keys there are relative to tools/portal).
+    Raises PaletteCountsUnavailable when the file cannot be read or parsed:
+    an empty map would report every tool as migrated."""
+    path = palette_suppressions_path() if path is None else path
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    except (OSError, ValueError) as exc:
+        raise PaletteCountsUnavailable(f"cannot read palette counts from {path}: {exc}") from exc
     if not isinstance(data, dict):
-        return None
-    counts = [v for v in data.values() if isinstance(v, int) and v > 0]
-    return {"files": len(counts), "total": sum(counts)}
+        raise PaletteCountsUnavailable(f"{path}: not an object of {{file: {{rule: {{count}}}}}}")
+    out: dict[str, int] = {}
+    for key, rules in data.items():
+        entry = rules.get(PALETTE_RULE) if isinstance(rules, dict) else None
+        if entry is None:
+            continue
+        count = entry.get("count") if isinstance(entry, dict) else None
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            raise PaletteCountsUnavailable(f"{path}: {key!r} has no integer count")
+        out[f"tools/portal/{key}"] = count
+    return out
 
 
 def classify_token_group(
@@ -364,7 +360,7 @@ def scan(today: datetime | None = None) -> dict:
     # per-file calls on FUSE mounts.
     tool_paths = [JSX_ROOT / t["file"] for t in tools if (JSX_ROOT / t["file"]).exists()]
     last_mtime_map, first_mtime_map = build_git_mtime_cache(tool_paths)
-    palette_map = _palette_counts(tool_paths)
+    palette_counts = load_palette_counts()
 
     results = []
     for tool in tools:
@@ -392,7 +388,7 @@ def scan(today: datetime | None = None) -> dict:
         hex_total, hex_hardcoded = count_hex_colors(content)
         px_count = len(_PX_RE.findall(content))
         design_tokens = count_design_tokens(content)
-        tailwind_palette = palette_map[file_path.relative_to(REPO).as_posix()]
+        tailwind_palette = palette_counts.get(file_path.relative_to(REPO).as_posix(), 0)
         token_density_per_100_loc = (
             round(design_tokens / loc * 100, 1) if loc > 0 else 0.0
         )
@@ -522,7 +518,10 @@ def scan(today: datetime | None = None) -> dict:
         "tools_with_hardcoded_hex": hex_offenders,
         "tools_with_hardcoded_px": px_offenders,
         "token_group_distribution": dict(token_group_dist),
-        "palette_baseline": palette_baseline_summary(),
+        "palette_suppressions": {
+            "files": sum(1 for v in palette_counts.values() if v),
+            "total": sum(palette_counts.values()),
+        },
         "tier1_token_group_a_mature": sorted(tier1_group_a),
         "tier1_token_group_c_unmigrated": sorted(tier1_group_c),
         "i18n_coverage_distribution": {
@@ -567,7 +566,7 @@ def main() -> "int | Report":
 
     try:
         data = scan(today=today)
-    except CommentScanUnavailable as exc:
+    except PaletteCountsUnavailable as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 

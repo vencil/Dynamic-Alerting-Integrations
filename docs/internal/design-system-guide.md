@@ -15,7 +15,7 @@ lang: zh
 **新增 JSX 工具必做 3 件事**:
 1. 色彩用 `var(--da-color-*)` token，**禁止 hardcoded hex**（如 `#64748b`），也**禁止寫死的 Tailwind 色票 class**（任何預設色系含 `gray-*`，以及 `white`／`black`；見 [dev-rules S1](dev-rules.md)）
 2. 間距用 `var(--da-space-*)` 或 8px grid 倍數，**禁止任意 px**（布局常數除外，需頂部註解）
-3. 跑 `python3 scripts/tools/lint/check_design_token_usage.py --ci` 確認 0 violation（新檔不在 palette baseline，計數必須為 0）
+3. 跑 `python3 scripts/tools/lint/check_design_token_usage.py --ci` 與 `make lint-palette` 確認 0 violation（新檔不在 `eslint-suppressions.json`，色票計數必須為 0）
 
 **主題切換**: 用 `[data-theme="dark"]` selector，**禁止 Tailwind `dark:` prefix**（DEC-F 決策）
 
