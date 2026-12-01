@@ -364,16 +364,18 @@ def test_fix_rewrites_every_damaged_working_copy(git_repo, capsys, cli_argv):
 def test_fix_refused_target_writes_nothing(git_repo, capsys, monkeypatch, cli_argv):
     """The entry refuses the second working copy: rc 2, one line naming it,
     and the first keeps its bytes — the bare loop wrote each as it went and
-    reported a refused write as a `write failed` note under rc 0."""
+    reported a refused write as a `write failed` note under rc 0. #4250: the
+    judgement is `write_repo_artifacts`' now, so it is refused there."""
+    import _lib_output
     from _lib_output import OutputWriteError
     repo = _damaged_repo(git_repo)
-    real_check = chbh.check_repo_artifact
+    real_check = _lib_output.check_repo_artifact
 
     def refuse_b(path, **kw):
         if Path(path).name == "b.txt":
             raise OutputWriteError(path, OSError(13, "Permission denied"))
         return real_check(path, **kw)
-    monkeypatch.setattr(chbh, "check_repo_artifact", refuse_b)
+    monkeypatch.setattr(_lib_output, "check_repo_artifact", refuse_b)
     cli_argv("check_head_blob_hygiene.py", "--fix")
     with pytest.raises(SystemExit) as exc:
         chbh.main()
@@ -428,35 +430,40 @@ def test_fix_keeps_non_utf8_bytes_and_the_file_mode(git_repo, capsys, cli_argv):
 
 
 def test_fix_names_what_it_wrote_before_a_refusal(git_repo, capsys, monkeypatch, cli_argv):
-    """A refusal at the write (after the judgement, e.g. a file the user may
-    not write) leaves the earlier working copies fixed — and named, printed
-    as each was written."""
+    """A refusal at the write (after the judgement, e.g. a full disk) leaves
+    the earlier working copies fixed — and named in the error line (#4250:
+    the `✓` lines are printed once all are written)."""
+    import _lib_output
     from _lib_output import OutputWriteError
     repo = _damaged_repo(git_repo)
-    real = chbh.write_repo_artifact
+    real = _lib_output.write_repo_artifact
 
     def refuse_b(path, data, **kw):
         if Path(path).name == "b.txt":
             raise OutputWriteError(path, OSError(13, "Permission denied"))
         return real(path, data, **kw)
-    monkeypatch.setattr(chbh, "write_repo_artifact", refuse_b)
+    monkeypatch.setattr(_lib_output, "write_repo_artifact", refuse_b)
     cli_argv("check_head_blob_hygiene.py", "--fix")
     with pytest.raises(SystemExit):
         chbh.main()
-    assert "✓ a.txt: fixed working copy" in capsys.readouterr().out
+    assert (repo / "a.txt").read_bytes() == b"badbyte\n"
+    assert f"already written, not rolled back: {repo / 'a.txt'}" in capsys.readouterr().err
 
 
 def test_fix_working_copy_gone_after_the_judgement_is_rc2(git_repo, capsys, monkeypatch, cli_argv):
-    """#4312 review: a working copy removed between the judgement and its
-    write is the one-line rc 2, not a FileNotFoundError out of `main`."""
+    """#4312 review: a working copy removed between its read and the look at
+    its mode is the one-line rc 2, not a FileNotFoundError out of `main`.
+    (#4250: the mode is read before the batch is judged, so the copy goes
+    after it was read, not after the judgement.)"""
     repo = _damaged_repo(git_repo)
-    real = chbh.check_repo_artifact
+    real = chbh._plan_fix
 
-    def judge_then_remove(path, **kw):
-        real(path, **kw)
+    def plan_then_remove(path):
+        planned = real(path)
         if Path(path).name == "a.txt":
-            Path(path).unlink()
-    monkeypatch.setattr(chbh, "check_repo_artifact", judge_then_remove)
+            (repo / path).unlink()
+        return planned
+    monkeypatch.setattr(chbh, "_plan_fix", plan_then_remove)
     cli_argv("check_head_blob_hygiene.py", "--fix")
     with pytest.raises(SystemExit) as exc:
         chbh.main()

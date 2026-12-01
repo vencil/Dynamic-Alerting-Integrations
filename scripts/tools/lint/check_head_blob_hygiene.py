@@ -62,8 +62,8 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    OutputWriteError, check_repo_artifact, exit_on_output_write_error, is_special_file,
-    write_repo_artifact)
+    OutputWriteError, exit_on_output_write_error, is_special_file,
+    write_repo_artifacts)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -498,22 +498,23 @@ def main() -> int:
     if plans:
         # #3981: every working copy is judged before the first is written,
         # through the artifact entry (bytes, as computed); a refused one is
-        # rc 2, one line, from the decorator on main.
-        # Each line is printed as its file is written, so a later refusal
-        # (rc 2) still shows which working copies were already fixed; the
+        # rc 2, one line, from the decorator on main. #4250: judged writable
+        # too, so a read-only later one leaves the earlier ones as they were.
+        # The lines are printed once all are written (a write that still
+        # fails part-way names the ones already fixed in its error); the
         # file's own permission bits are kept (it is the user's working copy).
+        batch = []
         for path, new, _note in plans:
-            if new is not None:
-                check_repo_artifact(PROJECT_ROOT / path)
-        print("--fix:")
-        for path, new, note in plans:
             if new is not None:
                 target = PROJECT_ROOT / path
                 try:
                     mode = stat.S_IMODE(os.stat(target).st_mode)
-                except OSError as exc:  # gone since the judgement (#4312 review)
+                except OSError as exc:  # gone since it was read (#4312 review)
                     raise OutputWriteError(target, exc) from exc
-                write_repo_artifact(target, new, mode=mode)
+                batch.append((target, new, mode))
+        write_repo_artifacts(batch)
+        print("--fix:")
+        for path, new, note in plans:
             print(f"  {'✓' if new is not None else '…'} {path}: {note}", flush=True)
         print()
 

@@ -56,7 +56,7 @@ from _lib_python import (  # noqa: E402
     detect_cli_lang, ensure_dir_or_die, exit_on_output_write_error, output_dir_type,
 )
 from _lib_io import (  # noqa: E402  (#4085)
-    OutputWriteError, check_repo_artifact, write_repo_artifact,
+    OutputWriteError, check_writable_artifact, write_repo_artifact,
 )
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError  # noqa: E402
 from _lib_prompt import prompt_line  # noqa: E402  (#3822: an unreadable stdin is rc 2, named)
@@ -3373,16 +3373,22 @@ def _refuse_unwritable_targets(config: dict, output_dir: str,
     this process's standard streams. Met at the write, that refusal came
     after the files before it were already rewritten and before the ledger
     was — the next run then called init's own files "edited since init wrote
-    it". Met here, the run ends at rc 2 with the tree as it was. What can
-    only fail DURING a write (a full disk) still stops part-way: a replaced
-    file is whole, the run is not rolled back.
+    it". Met here, the run ends at rc 2 with the tree as it was. #4250: a
+    file this process may not write (a read-only `.da-init.yaml`) or a
+    directory that takes no new file is judged here too
+    (`check_writable_artifact`, a directory still to be made by the one it
+    is made in) — before, conf.d and the files before it were already
+    written when the write met it. What can only fail DURING a write (a
+    full disk) still stops part-way: a replaced file is whole, the run is
+    not rolled back. Not one `write_repo_artifacts` batch: the marker is
+    written last, from the digests of what the writes before it left.
     """
     conf_d = (Path(output_dir) / 'conf.d').as_posix() + '/'
     for path in _preview_files(config, output_dir, plan):
         if path.startswith(conf_d):
             continue  # `da-guard write` judges its own batch
         try:
-            check_repo_artifact(path, flag="-o/--output-dir")
+            check_writable_artifact(path, flag="-o/--output-dir", make_dirs=True)
         except OutputWriteError as exc:
             # A parent that is a file: `ensure_dir` names it, at the write.
             if exc.errno != errno.ENOTDIR:

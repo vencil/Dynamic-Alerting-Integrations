@@ -147,7 +147,7 @@ if _HERE not in sys.path:
 import _lib_exitcodes  # noqa: E402  (the one exit path: tests/shared/test_single_exit_path.py)
 from _lib_consumer_read import RULE_PACKS  # noqa: E402  (#3471: the rule-pack file names)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, exit_on_output_write_error, is_special_file, write_repo_artifact)
+    exit_on_output_write_error, is_special_file, write_repo_artifacts)
 from _lib_python import detect_cli_lang  # noqa: E402  (dev-rules §9: CLI help 語言)
 
 #: The label of ``tenant_expected_exporter`` that carries the kind — the label
@@ -540,12 +540,10 @@ def main(argv: list[str] | None = None) -> int:
     # #3981: only the packs that change, every one judged before the first
     # is written; a bad `--root` fails on the read above, before this. No
     # `flag=`: the write gate reads a `_`-prefixed module's writers as a
-    # library's, forwarding a caller's flag.
-    changed = [path for path, text in texts.items() if text != originals[path]]
-    for path in changed:
-        check_repo_artifact(path)
-    for path in changed:
-        write_repo_artifact(path, texts[path])
+    # library's, forwarding a caller's flag. #4250: judged writable too, so
+    # a read-only last pack no longer leaves the earlier ones rewritten.
+    write_repo_artifacts([(path, text) for path, text in texts.items()
+                          if text != originals[path]])
     for item in stale:
         print(f"{item}: expr rewritten")
     return 0

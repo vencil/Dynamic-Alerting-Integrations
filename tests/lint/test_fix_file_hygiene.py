@@ -264,37 +264,44 @@ def test_bytes_that_are_not_utf8_are_written_unchanged(tmp_path, cli_argv):
 
 
 def test_files_fixed_before_a_refusal_are_named(tmp_path, monkeypatch, capsys, cli_argv):
-    """A refusal at the write of the second file (one the user may not
-    write): the first is already fixed — and named, as it was written."""
+    """A refusal at the write of the second file (one that passed the
+    judgement — a full disk): the first is already fixed — and named, in
+    the error line (#4250: the `fixed` lines are printed once all are
+    written)."""
+    import _lib_output
     from _lib_output import OutputWriteError
     a, b = tmp_path / "a.txt", tmp_path / "b.txt"
     a.write_bytes(b"x")
     b.write_bytes(b"x")
-    real = ffh.write_repo_artifact
+    real = _lib_output.write_repo_artifact
 
     def refuse_b(path, data, **kw):
         if Path(path) == b:
             raise OutputWriteError(path, OSError(13, "Permission denied"), flag="FILE")
         return real(path, data, **kw)
-    monkeypatch.setattr(ffh, "write_repo_artifact", refuse_b)
+    monkeypatch.setattr(_lib_output, "write_repo_artifact", refuse_b)
     cli_argv("fix_file_hygiene.py", str(a), str(b))
     with pytest.raises(SystemExit) as exc:
         ffh.main()
     assert exc.value.code == 2
-    assert f"  fixed {a}" in capsys.readouterr().out
+    assert a.read_bytes() == b"x\n"
+    assert f"already written, not rolled back: {a}" in capsys.readouterr().err
 
 
 def test_a_file_gone_after_the_judgement_is_rc2_one_line(tmp_path, monkeypatch, capsys, cli_argv):
-    """#4312 review: a file removed between the judgement and its write was a
-    FileNotFoundError out of `main`; it is the one-line rc 2."""
+    """#4312 review: a file removed between its read and the look at its
+    mode was a FileNotFoundError out of `main`; it is the one-line rc 2.
+    (#4250: the mode is read before the batch is judged, so the file goes
+    after it was read, not after the judgement.)"""
     a = tmp_path / "a.txt"
     a.write_bytes(b"x")
-    real = ffh.check_repo_artifact
+    real = ffh.plan_fix
 
-    def judge_then_remove(path, **kw):
-        real(path, **kw)
+    def plan_then_remove(path, check_only):
+        planned = real(path, check_only)
         Path(path).unlink()
-    monkeypatch.setattr(ffh, "check_repo_artifact", judge_then_remove)
+        return planned
+    monkeypatch.setattr(ffh, "plan_fix", plan_then_remove)
     cli_argv("fix_file_hygiene.py", str(a))
     with pytest.raises(SystemExit) as exc:
         ffh.main()

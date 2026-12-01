@@ -4397,12 +4397,14 @@ UNREACHED_WRITER_CALLS: dict[tuple[str, str, str], int] = {
     # their trace files, and `record` / `merge` the trace file — paths under
     # --root, which names a checkout, not an output (flag=None). The row runs
     # `assert --out`. Held by tests/ops/test_workflow_path_filter.py:
-    # `cmd_generate`'s by test_generate_judges_every_target_before_the_first_write,
+    # `cmd_generate`'s by test_generate_judges_every_target_before_the_first_write
+    # (#4250: through `write_repo_artifacts`; and
+    # test_batch4_a_read_only_workflow_leaves_the_trace_untouched),
     # `_write_job_record`'s write by test_record_whose_write_is_refused_is_rc2_one_line
     # (its `ensure_dir` has no refusal test of its own).
     ("../ops/workflow_path_filter.py", "_write_job_record", "ensure_dir"): 1,
     ("../ops/workflow_path_filter.py", "_write_job_record", "write_repo_artifact"): 1,
-    ("../ops/workflow_path_filter.py", "cmd_generate", "write_repo_artifact"): 1,
+    ("../ops/workflow_path_filter.py", "cmd_generate", "write_repo_artifacts"): 1,
     ("../ops/plan_race_shards.py", "_write_github_output", "write_operator_output"): 1,
     ("../ops/plan_race_shards.py", "fetch_timings", "ensure_dir"): 1,
     ("../ops/plan_race_shards.py", "fetch_timings", "write_repo_artifact"): 1,
