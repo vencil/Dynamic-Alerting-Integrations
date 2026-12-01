@@ -132,6 +132,7 @@ var reservedValueShapes = map[string]string{
 // judges its value (`value.check`; bound in valueChecks).
 var reservedValueChecks = map[string]string{
 	"_expected_exporters": "expected_exporters",
+	"_log_projection":     "log_projection",
 	"_metadata":           "metadata",
 	"_severity_dedup":     "severity_dedup",
 	"_silent_mode":        "silent_mode",
