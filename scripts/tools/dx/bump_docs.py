@@ -73,8 +73,8 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), "..", "lint"))
 from _lib_compat import SEMVER_PATTERN, try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    OutputWriteError, check_repo_artifact, exit_on_output_write_error, is_special_file,
-    write_repo_artifact)
+    OutputWriteError, exit_on_output_write_error, is_special_file,
+    write_repo_artifacts)
 from _lib_toolcount import count_by_subdir, count_scope  # noqa: E402
 from _version_patterns import (  # noqa: E402
     DOCS_TREE_SYMLINK_ALIASES,
@@ -1578,9 +1578,11 @@ class _Staged:
     names (a symlink): texts are keyed by ``(st_dev, st_ino)`` so every rule
     edits the same accumulated text. :meth:`read` refuses a file that is not
     regular and turns a read error or non-UTF-8 text into
-    ``OutputWriteError(action="read")`` (:func:`_read_target`). :meth:`commit` judges every changed
-    target with ``check_repo_artifact`` before the first is written, then
-    writes them through ``write_repo_artifact``.
+    ``OutputWriteError(action="read")`` (:func:`_read_target`). :meth:`commit` hands every changed
+    target — and any *extra* ``(path, text)`` the caller writes with them —
+    to ``write_repo_artifacts``: all judged writable before the first is
+    written (#4250), so a read-only later one leaves the earlier ones as
+    they were.
     """
 
     def __init__(self):
@@ -1602,12 +1604,10 @@ class _Staged:
         # (#4311 review: a KeyError, not an OutputWriteError).
         self._text[self._key_of[str(path)]] = text
 
-    def commit(self) -> None:
-        changed = [k for k in self._text if self._text[k] != self._original[k]]
-        for key in changed:
-            check_repo_artifact(self._paths[key])
-        for key in changed:
-            write_repo_artifact(self._paths[key], self._text[key])
+    def commit(self, extra: "list[tuple[Path, str]]" = ()) -> None:
+        write_repo_artifacts(
+            [(self._paths[k], self._text[k]) for k in self._text
+             if self._text[k] != self._original[k]] + list(extra))
 
 
 def apply_count_updates(check_only=False, dry_run=False, verbose=False):
@@ -2407,11 +2407,9 @@ def _init_changelog_entry(version: str, lang: str = "zh"):
         messages.append(f"✅ Inserted v{version} stub into {changelog.name} "
                         f"({today})")
 
-    for path, _text in creates:
-        check_repo_artifact(path)
-    staged.commit()  # judges every changed target before its first write
-    for path, text in creates:
-        write_repo_artifact(path, text)
+    # The changed CHANGELOGs, then the ones created: one batch, every target
+    # judged before the first write (#4250).
+    staged.commit(creates)
     for msg in messages:
         print(msg)
 

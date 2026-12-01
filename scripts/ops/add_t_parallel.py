@@ -24,8 +24,8 @@ from pathlib import Path
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "tools"))
 
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    OutputWriteError, check_repo_artifact, exit_on_output_write_error, is_special_file,
-    write_repo_artifact)
+    OutputWriteError, exit_on_output_write_error, is_special_file,
+    write_repo_artifacts)
 
 # Match `func TestXxx(t *testing.T) {` at start of line.
 TEST_FUNC_RE = re.compile(r"^func (Test\w+)\(t \*testing\.T\) \{$")
@@ -181,11 +181,11 @@ def main() -> int:
             if n and (st.st_dev, st.st_ino) not in seen:
                 seen.add((st.st_dev, st.st_ino))
                 pending.append((f, new_text, n))
-    for f, _text, _n in pending:
-        check_repo_artifact(f, flag="FILE_OR_DIR")
+    # #4250: judged writable too, so a read-only last file no longer leaves
+    # the earlier ones rewritten; each is named once all are written.
+    write_repo_artifacts([(f, text) for f, text, _n in pending], flag="FILE_OR_DIR")
     total = 0
-    for f, new_text, n in pending:
-        write_repo_artifact(f, new_text, flag="FILE_OR_DIR")
+    for f, _text, n in pending:
         print(f"{f}: +{n} t.Parallel()")
         total += n
     print(f"Total: {total} injections")

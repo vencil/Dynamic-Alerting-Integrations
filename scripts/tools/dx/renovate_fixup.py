@@ -58,7 +58,8 @@ from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate k
 import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, exit_on_output_write_error, is_special_file, write_repo_artifact)
+    check_repo_artifact, exit_on_output_write_error, is_special_file, write_repo_artifact,
+    write_repo_artifacts)
 
 DA_READ_DIR = "components/da-read"
 PROXY_LIB_TESTS_DIR = "tests/oauth2-proxy"
@@ -390,11 +391,12 @@ def main() -> int:
         print("STEP 2/5: oauth2-proxy library = deployed oauth2-proxy image")
         fix_proxy_library(repo, deployed, args.dry_run)
         print("STEP 3/5: federation-e2e compose = deployed images; try-local = scan matrix tags")
-        # Both compose files are computed before either is written (#3981).
+        # Both compose files are computed before either is written (#3981),
+        # and both judged writable before the first is (#4250): a read-only
+        # try-local compose no longer leaves the federation one rewritten.
         writes = [fix_federation_compose(repo, deployed, args.dry_run),
                   fix_trylocal_compose(repo, args.dry_run)]
-        for path, text in (w for w in writes if w is not None):
-            _write(path, text)
+        write_repo_artifacts([w for w in writes if w is not None])
         print("STEP 4/5: make platform-data")
         if not args.dry_run:
             _run(["make", "platform-data"], repo, _MAKE_TIMEOUT_S)

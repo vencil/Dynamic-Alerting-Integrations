@@ -791,3 +791,207 @@ def test_batch3_a_read_only_last_target_leaves_every_target_untouched(
             assert not p.parent.exists(), f"{p.parent} was made before the refusal"
     assert rc == 2, err
     assert "not writable" in err and str(targets[-1]) in err, err
+
+
+# --- #4250 batch 4 ------------------------------------------------------------
+#
+# Same shape as batch 3; a setup may return a third element, ``(deny, words)``:
+# the path whose `os.access(W_OK)` is false and the words the refusal names —
+# for a last target not there yet, its directory ("takes no new file").
+# workflow_path_filter's pair is in tests/ops/test_workflow_path_filter.py
+# (`-k batch4`): its tree is a real atime measurement that file sets up.
+
+sys.path.append(str(REPO / "scripts" / "ops"))
+
+_GO_TEST = "package z\n\nimport \"testing\"\n\nfunc TestZ(t *testing.T) {\n}\n"
+
+
+def _b4_go_tool(module: str, text: str):
+    def setup(tmp_path, mp, request):
+        importlib.import_module(module)
+        mod = sys.modules[module]
+        targets = [tmp_path / "a_test.go", tmp_path / "b_test.go"]
+        for p in targets:
+            p.write_text(text, encoding="utf-8")
+        mp.setattr(sys, "argv", [f"{module}.py", *map(str, targets)])
+        return mod.main, targets
+    return setup
+
+
+def _b4_exporter_presence(tmp_path, mp, request):
+    mod = importlib.import_module("_lib_exporter_presence")
+    targets = [tmp_path / "a.yaml", tmp_path / "b.yaml"]
+    _stale(*targets)
+    mp.setattr(mod, "alert_exprs", lambda: {("a.yaml", "A"): "x", ("b.yaml", "B"): "y"})
+    mp.setattr(mod, "rewrite", lambda text, alert, expr: f"NEW {alert}\n")
+    return (lambda: mod.main(["--root", str(tmp_path), "--write"])), targets
+
+
+def _b4_bump_docs_rules(tmp_path, mp, request):
+    """`apply_rules` through `_Staged.commit`: two files, one rule each."""
+    import _lib_output as lo
+    mod = importlib.import_module("bump_docs")
+    targets = [tmp_path / "a.md", tmp_path / "b.md"]
+    for p in targets:
+        p.write_text("ghcr.io/vencil/da-tools:0.1.0\n", encoding="utf-8")
+    mp.setattr(mod, "REPO_ROOT", tmp_path)
+    rules = [{"file": p.name, "desc": p.name,
+              "pattern": r"ghcr\.io/vencil/da-tools:[0-9]+\.[0-9]+\.[0-9]+",
+              "replacement": lambda v: f"ghcr.io/vencil/da-tools:{v}"} for p in targets]
+    return lo.exit_on_output_write_error(
+        lambda: mod.apply_rules(rules, "0.2.0", check_only=False) and 0), targets
+
+
+def _b4_bump_docs_changelog(tmp_path, mp, request):
+    """`_init_changelog_entry(lang="all")`: CHANGELOG.md changed, then
+    CHANGELOG.en.md created — refused by its directory."""
+    import _lib_output as lo
+    mod = importlib.import_module("bump_docs")
+    zh, en = tmp_path / "CHANGELOG.md", tmp_path / "CHANGELOG.en.md"
+    zh.write_text("# CL\n\n## [v1.0.0]\n", encoding="utf-8")
+    mp.setattr(mod, "REPO_ROOT", tmp_path)
+    return (lo.exit_on_output_write_error(
+        lambda: mod._init_changelog_entry("2.0.0", lang="all")), [zh, en],
+        (tmp_path, "takes no new file"))
+
+
+def _b4_bump_playbook_versions(tmp_path, mp, request):
+    mod = importlib.import_module("bump_playbook_versions")
+    targets = [tmp_path / rel for rel in mod.PLAYBOOK_PATHS]
+    for p in targets:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("---\nverified-at-version: v2.7.0\n---\n# p\n", encoding="utf-8")
+    mp.setattr(mod, "find_repo_root", lambda: tmp_path)
+    mp.setattr(sys, "argv", ["bump_playbook_versions.py", "--to", "v2.8.0"])
+    return mod.main, targets
+
+
+def _b4_renovate_fixup(tmp_path, mp, request):
+    """Step 3's two compose files; go / make and the other steps stubbed."""
+    mod = importlib.import_module("renovate_fixup")
+    fed, tl = tmp_path / mod.FEDERATION_COMPOSE, tmp_path / mod.TRY_LOCAL_COMPOSE
+    _stale(fed, tl)
+    mp.setattr(mod, "_repo_root", lambda: tmp_path)
+    mp.setattr(mod.shutil, "which", lambda tool: f"/usr/bin/{tool}")
+    mp.setattr(mod, "_run", lambda cmd, cwd, timeout: None)
+    mp.setattr(mod, "deployed_tags", lambda repo: {})
+    mp.setattr(mod, "fix_proxy_library", lambda repo, deployed, dry_run: None)
+    mp.setattr(mod, "fix_federation_compose", lambda repo, deployed, dry_run: (fed, "NEW fed\n"))
+    mp.setattr(mod, "fix_trylocal_compose", lambda repo, dry_run: (tl, "NEW try\n"))
+    mp.setattr(mod, "fix_image_mirror", lambda repo, dry_run: None)
+    mp.setattr(sys, "argv", ["renovate_fixup.py"])
+    return mod.main, [fed, tl]
+
+
+def _b4_fix_file_hygiene(tmp_path, mp, request):
+    mod = importlib.import_module("fix_file_hygiene")
+    targets = [tmp_path / "a.txt", tmp_path / "b.txt"]
+    for p in targets:
+        p.write_bytes(b"x")
+    mp.setattr(sys, "argv", ["fix_file_hygiene.py", *map(str, targets)])
+    return (lambda: 0 if mod.main() == 1 else 9), targets  # 1: "had issues, fixed"
+
+
+def _b4_check_head_blob_hygiene(tmp_path, mp, request):
+    mod = importlib.import_module("check_head_blob_hygiene")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True,
+                       env=env, timeout=60)
+    git("init", "-q")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "t")
+    git("config", "commit.gpgsign", "false")
+    targets = [repo / "a.txt", repo / "b.txt"]
+    for p in targets:
+        p.write_bytes(b"bad\x00byte\n")
+    git("add", ".")
+    git("commit", "-q", "-m", "damaged")
+    for name in [k for k in os.environ if k.startswith("GIT_")]:
+        mp.delenv(name)
+    mp.setattr(mod, "PROJECT_ROOT", repo)
+    mp.setattr(sys, "argv", ["check_head_blob_hygiene.py", "--fix"])
+    return mod.main, targets
+
+
+def _b4_init_project(tmp_path, mp, request):
+    """A first run, then `--force` over it: every file is rewritten,
+    `.da-init.yaml` last. conf.d goes first, as da-guard's batch, which
+    leaves a file already right as it is — so each conf.d file gets an
+    edit (`--force` overwrites an edited file of init's)."""
+    request.getfixturevalue("da_guard_env")
+    mod = importlib.import_module("init_project")
+    out = tmp_path / "out"
+    argv = ["init_project.py", "--ci", "github", "--tenants", "tenant-x",
+            "--non-interactive", "-o", str(out)]
+    mp.setenv("DA_LANG", "en")
+    mp.setattr(sys, "argv", argv)
+    assert _rc(mod.main) == 0
+    marker = out / ".da-init.yaml"
+    files = sorted(p for p in out.rglob("*") if p.is_file() and p != marker)
+    confd = [p for p in files if p.parent.name == "conf.d"]
+    assert confd, files
+    for p in confd:
+        p.write_text(p.read_text(encoding="utf-8") + "# edited\n", encoding="utf-8")
+    mp.setattr(sys, "argv", [*argv, "--force"])
+    return mod.main, [*files, marker]
+
+
+_BATCH4 = {
+    "add_t_parallel": _b4_go_tool("add_t_parallel", _GO_TEST),
+    "route_metrics_through_field": _b4_go_tool("route_metrics_through_field",
+                                               "package z\n\nfunc f() { IncParseFailure() }\n"),
+    "use_get_metrics": _b4_go_tool("use_get_metrics", "package z\n\nvar x = m.metrics\n"),
+    "_lib_exporter_presence": _b4_exporter_presence,
+    "bump_docs_rules": _b4_bump_docs_rules,
+    "bump_docs_changelog": _b4_bump_docs_changelog,
+    "bump_playbook_versions": _b4_bump_playbook_versions,
+    "renovate_fixup": _b4_renovate_fixup,
+    "fix_file_hygiene": _b4_fix_file_hygiene,
+    "check_head_blob_hygiene": _b4_check_head_blob_hygiene,
+    "init_project": _b4_init_project,
+}
+
+
+def _b4_setup(tool, tmp_path, monkeypatch, request):
+    got = _BATCH4[tool](tmp_path, monkeypatch, request)
+    run, targets = got[0], got[1]
+    deny, words = got[2] if len(got) > 2 else (targets[-1], "not writable")
+    return run, targets, deny, words
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH4))
+def test_batch4_control_every_target_is_written(tool, tmp_path, monkeypatch, request, capsys):
+    """Must fire: without a refusal every target is rewritten — new bytes or,
+    where the rewrite renders the same bytes (init's `--force`), a new inode
+    (the atomic replace) — so the refused runs are not green for writing
+    nothing anyway."""
+    run, targets, _deny, _words = _b4_setup(tool, tmp_path, monkeypatch, request)
+    before = _snap(targets)
+    rc = _rc(run)
+    err = capsys.readouterr().err
+    assert rc == 0, err
+    after = _snap(targets)
+    for p in targets:
+        assert after[p] is not None and after[p] != before[p], (p, err)
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH4))
+def test_batch4_a_read_only_last_target_leaves_every_target_untouched(
+        tool, tmp_path, monkeypatch, request, capsys):
+    """`os.access(W_OK)` false for the last target the tool writes (or the
+    directory a new one goes in): rc 2 naming it, every target keeps its
+    bytes and inode, and one not there stays absent. Before: rc 2 (or 0)
+    with the earlier ones already rewritten."""
+    run, targets, deny, words = _b4_setup(tool, tmp_path, monkeypatch, request)
+    before = _snap(targets)
+    capsys.readouterr()
+    _deny_write(monkeypatch, deny)
+    rc = _rc(run)
+    err = capsys.readouterr().err
+    assert _snap(targets) == before, err
+    assert rc == 2, err
+    assert words in err and str(targets[-1]) in err, err
