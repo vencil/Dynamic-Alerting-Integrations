@@ -26,7 +26,8 @@ _kafka() {
 
 capture_server_up() {
   local image=$1 server="$CAP-srv-serving"
-  # Any KAFKA_* variable replaces the image's whole default config, so the
+  # A KAFKA_* variable that maps to a broker setting replaces the image's whole
+  # default config (KAFKA_HEAP_OPTS and the other JVM ones do not), so the
   # node's KRaft settings are all spelled out; the advertised listener is the
   # container's name, the one address the exporter can reach it by.
   run_container "$server" \
@@ -42,16 +43,26 @@ capture_server_up() {
     -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 \
     -e KAFKA_HEAP_OPTS="-Xmx512m -Xms256m" \
     "$image"
-  wait_until 90 "the kafka node" _kafka "$server" kafka-topics.sh --list
+  # Bounded: against a broker that does not answer, the admin client retries
+  # for default.api.timeout.ms (60s) before failing — 90 of those would outlast
+  # the job, ending it without the logs or the reason.
+  wait_until 30 "the kafka node" timeout 10 docker exec "$server" \
+    /opt/kafka/bin/kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --list
   _kafka "$server" kafka-topics.sh --create --topic capture-probe --partitions 2 --replication-factor 1 \
     >/dev/null || cannot_run "could not create the kafka topic"
   echo probe | docker exec -i "$server" /opt/kafka/bin/kafka-console-producer.sh \
     --bootstrap-server 127.0.0.1:9092 --topic capture-probe >/dev/null \
     || cannot_run "could not write to the kafka topic"
-  # Reading it as a group commits the group's offset.
+  # Reading as a group commits the group's offsets — what makes the lag the
+  # pack reads exist. The console consumer exits 0 on its timeout too, so the
+  # commit itself is what is checked.
   _kafka "$server" kafka-console-consumer.sh --topic capture-probe --group capture-group \
-    --from-beginning --max-messages 1 --timeout-ms 60000 >/dev/null \
-    || cannot_run "the kafka consumer group could not read the topic"
+    --from-beginning --max-messages 1 --timeout-ms 60000 >/dev/null
+  # The grep runs in the container: this script's pipefail would fail the
+  # pipeline when grep -q stops reading early, match or not.
+  docker exec "$server" sh -c '/opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server 127.0.0.1:9092 \
+    --describe --group capture-group 2>/dev/null | grep -q capture-probe' \
+    || cannot_run "the kafka consumer group committed no offset for its topic"
 }
 
 capture_exporter_args() {
