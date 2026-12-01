@@ -21,6 +21,8 @@ release-wrap-up 情境（**非**一般 dev）：「release 收尾 / 進入 phase
 
 **錨點鐵則**：平台 `v*` tag **不觸發 build，但它是 GitHub Release 的錨點**——release body（含 hotfix 的「what changed」）與**客戶下載 binary 的入口**都掛在平台版號上（playbook Step 3 / line 171）。所以**任何**有 release notes 的發布（含只動單一 component 的 hotfix）都要推平台 `v*` tag；CHANGELOG 是平台版號文件，hotfix 改了它＝平台版號 bump，與「版號不變不推」一致。
 
+**hotfix 的段落要回到 main**：從 release 分支推的 hotfix 平台 tag（例如 v2.9.1）不在 main 的歷史上，main 的 `CHANGELOG.md` 不會自己有那一段。推 tag 後開一支到 main 的 PR，把段落原樣帶過來（`git show vX.Y.Z:CHANGELOG.md`）。`changelog-tag-parity` 在 main 上沒有改到 CHANGELOG 的 PR 只發 warning，任何改到 CHANGELOG 的 PR（最晚是下一次 release 收尾）會被它擋下，直到段落補上（#4294）。
+
 **鐵則**：版號*內容*不變的 component **不推**其 component tag（dev-rule #7）。但平台 `v*` 因 release-notes 變動幾乎總是 bump（除非該 component 自帶獨立 release）。
 
 ## 收尾流程

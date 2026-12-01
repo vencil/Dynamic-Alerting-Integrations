@@ -183,6 +183,9 @@ GUARD_KINDS = ("output_write", "or_die", "try")
 _CLOSED_WRITERS = frozenset({
     "ensure_dir_or_die",
     "write_operator_output", "write_operator_output_or_die", "write_repo_artifact",
+    # #4250: the batch form of the artifact entry (each item through
+    # `write_repo_artifact`), so a tool moved to it stays in the inventory.
+    "write_repo_artifacts",
 })
 
 # Handler bodies that end the run rather than swallow. `EXIT_OK` / `0` /

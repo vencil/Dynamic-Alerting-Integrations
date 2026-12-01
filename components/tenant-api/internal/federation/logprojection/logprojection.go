@@ -35,7 +35,7 @@ import (
 // FlagKey is the conf.d key that turns a tenant's projection on (registered
 // in components/threshold-exporter/app/pkg/config/reserved_keys.json, read by
 // `log_projection`).
-const FlagKey = "_log_projection"
+const FlagKey = cfg.LogProjectionKey
 
 // The words FlagKey takes. Anything else (another spelling, a boolean, a
 // mapping) leaves the tenant unprojected and is reported: the projection
@@ -43,22 +43,14 @@ const FlagKey = "_log_projection"
 // turns it on. docs/schemas/tenant-config.schema.json carries the same
 // enum, pinned by TestFlagWordsMatchTheSchema.
 const (
-	FlagEnable  = "enable"
-	FlagDisable = "disable"
+	FlagEnable  = cfg.LogProjectionEnable
+	FlagDisable = cfg.LogProjectionDisable
 )
 
-// FlagOf is the one reading of a FlagKey value: on for `enable`, off for
-// `disable` or a null (no value), and ok=false for anything else. A reserved
-// key has no schedule (#3269): only the default is read.
-func FlagOf(sv cfg.ScheduledValue) (enabled, ok bool) {
-	switch sv.Default {
-	case FlagEnable:
-		return true, true
-	case FlagDisable, "":
-		return false, true
-	}
-	return false, false
-}
+// FlagOf is the one reading of a FlagKey value (cfg.LogProjectionOf, #4358:
+// it lives beside the readings tenant-api's write gate judges values by, so
+// a write of a value this does not read is refused there).
+func FlagOf(sv cfg.ScheduledValue) (enabled, ok bool) { return cfg.LogProjectionOf(sv) }
 
 // Projection is one projected tenant.
 type Projection struct {

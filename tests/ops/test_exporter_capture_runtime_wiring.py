@@ -9,10 +9,15 @@ Pinned contracts
 ----------------
 1. The packs the script can run (`--list`) are the registry packs with
    `exporters:`, and each has a driver (scripts/ops/exporter_capture/<pack>.sh).
-2. Each of those packs has a ci.yml step that is one call of the script and
-   NOTHING else, in a job that reports a name under `required:` in
-   .github/required-checks.yaml — the rule (and its can-fail table) of
-   tests/ops/test_exporter_queries_runtime_wiring.py, asked of this script.
+2. CI runs every one of those packs, and the list is not kept in ci.yml
+   (owner ruling 2026-11-29): one job lists the packs with the script's own
+   `--list` into a job output; a matrix job takes its `pack` axis from that
+   output and nothing else (no `include`/`exclude`, no `if`, no
+   `continue-on-error`), and its step is one call of the script with the pack
+   from `env:`; an aggregate gate whose name is a `kind: gate` entry under
+   `required:` in .github/required-checks.yaml needs both. No other step
+   names the script. (What the gate does with the results is
+   tests/ops/test_ci_aggregate_gate_contract.py.)
 3. What the script starts is the registry entry's: the exporter image and the
    server image by `<image>:<tag>@<digest>`, the exporter with exactly the
    entry's flags, one capture per declared state — and its verdict is the
@@ -36,8 +41,8 @@ settings (required-checks-drift.yml compares).
 """
 from __future__ import annotations
 
-import importlib.util
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -61,19 +66,82 @@ import _registry_lib as registry_lib  # noqa: E402
 import check_exporter_capture as cec  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
 
-# The one-call rule lives beside the script it was written for.
-_spec = importlib.util.spec_from_file_location(
-    "_queries_wiring", Path(__file__).with_name("test_exporter_queries_runtime_wiring.py"))
-_queries_wiring = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_queries_wiring)
 
 DOC = registry_lib.committed_registry_doc()
 PACKS = sorted(registry_lib.pack_exporters(DOC))
 
 
-def wiring_problems(ci: dict, required: set[str], packs: list[str]) -> list[str]:
-    return _queries_wiring.wiring_problems(ci, required, packs, script=_SCRIPT_NAME,
-                                           lacks="has no `exporters:` entry")
+#: ⛔ The list step's `run:`, whole. It is the one place the packs pass
+#: through shell, so it is compared as text, not searched for a substring: a
+#: `| head`, a `|| true` or a hand-written list beside a mention of `--list`
+#: would each run fewer packs with the gate still green. Changing the step
+#: means changing this, on purpose.
+LIST_RUN = (
+    f"packs=$(bash scripts/ops/{_SCRIPT_NAME} --list)\n"
+    "json=$(printf '%s\\n' \"$packs\" | python3 -c 'import json, sys; "
+    "print(json.dumps(sys.stdin.read().split()))')\n"
+    'echo "packs: $json"\n'
+    '[ "$json" != "[]" ] || { echo "::error::no registry pack has exporters:"; exit 1; }\n'
+    'echo "packs=$json" >> "$GITHUB_OUTPUT"')
+_INVOCATION = re.compile(
+    r'(?:bash scripts/ops/with_[a-z_]+\.sh )*bash scripts/ops/' + re.escape(_SCRIPT_NAME) + r' "\$PACK"')
+_OUTPUT = re.compile(r"\$\{\{ *steps\.([A-Za-z0-9_-]+)\.outputs\.packs *\}\}")
+_FROM_LIST = re.compile(r"\$\{\{ *fromJSON\(needs\.([A-Za-z0-9_-]+)\.outputs\.packs\) *\}\}")
+
+
+def wiring_problems(ci: dict, required_gates: set[str]) -> list[str]:
+    """Why ci.yml does not run every registry pack with `exporters:` through a
+    matrix fed by the script's `--list`, behind a required aggregate gate."""
+    problems = []
+    jobs = ci.get("jobs") or {}
+    lists, legs = [], []
+    for job_id, job in jobs.items():
+        for step in job.get("steps") or []:
+            run = (step.get("run") or "").strip()
+            if _SCRIPT_NAME not in run:
+                continue
+            where = f"{job_id} / {step.get('name')!r}"
+            if f"{_SCRIPT_NAME} --list" in run:
+                lists.append((job_id, job, step))
+            elif _INVOCATION.fullmatch(run):
+                legs.append((job_id, job, step))
+            else:
+                problems.append(f"{where}: names {_SCRIPT_NAME} but is neither the `--list` step nor one "
+                                f'`… bash scripts/ops/{_SCRIPT_NAME} "$PACK"` line')
+    if len(lists) != 1 or len(legs) != 1:
+        return problems + [f"want one `--list` step and one capture step, found {len(lists)} and {len(legs)}"]
+    (list_id, list_job, list_step), (leg_id, leg_job, leg_step) = lists[0], legs[0]
+    if (list_step.get("run") or "").strip() != LIST_RUN or list_step.get("shell") != "bash":
+        problems.append(f"job {list_id}: the `--list` step is not LIST_RUN under `shell: bash` "
+                        "(pipefail) — see LIST_RUN in this module")
+    out = _OUTPUT.fullmatch(str((list_job.get("outputs") or {}).get("packs", "")).strip())
+    if not out or out.group(1) != list_step.get("id"):
+        problems.append(f"job {list_id}: `outputs.packs` is not the `--list` step's `packs` output")
+    matrix = ((leg_job.get("strategy") or {}).get("matrix")) or {}
+    if set(matrix) != {"pack"}:
+        problems.append(f"job {leg_id}: the matrix is {sorted(matrix)}, want the `pack` axis alone "
+                        "(an include/exclude or a second axis changes which packs run)")
+    src = _FROM_LIST.fullmatch(str(matrix.get("pack", "")).strip())
+    if not src or src.group(1) != list_id:
+        problems.append(f"job {leg_id}: `matrix.pack` is not fromJSON(needs.{list_id}.outputs.packs)")
+    needs = leg_job.get("needs") or []
+    if list_id not in ([needs] if isinstance(needs, str) else needs):
+        problems.append(f"job {leg_id} does not need {list_id}")
+    if (leg_step.get("env") or {}) != {"PACK": "${{ matrix.pack }}"}:
+        problems.append(f"job {leg_id}: the capture step's env is not exactly PACK=${{{{ matrix.pack }}}}")
+    for job_id, job, step in (lists[0], legs[0]):
+        for key in ("if", "continue-on-error"):
+            if key in job or key in step:
+                problems.append(f"job {job_id} carries `{key}:`")
+    def _needs(job: dict) -> set:
+        n = job.get("needs") or []
+        return {n} if isinstance(n, str) else set(n)
+    gates = [j for j in jobs.values()
+             if j.get("name") in required_gates and {list_id, leg_id} <= _needs(j)]
+    if len(gates) != 1:
+        problems.append(f"want one required `kind: gate` job that needs {list_id} and {leg_id}, "
+                        f"found {len(gates)}")
+    return problems
 
 
 # ── 1. the script's packs are the registry's, each with a driver ────────────
@@ -87,40 +155,67 @@ def test_the_script_runs_exactly_the_registry_packs_with_exporters() -> None:
     assert not cec.driver_problems(DOC)
 
 
-# ── 2. each pack has a CI step that is the invocation and nothing else ──────
+# ── 2. every pack runs in a matrix fed by --list, behind a required gate ────
 
-def test_every_pack_with_exporters_has_a_required_ci_step() -> None:
+def _required_gates() -> set[str]:
+    return {e["name"] for e in yaml.safe_load(SSOT.read_text(encoding="utf-8"))["required"]
+            if e.get("kind") == "gate"}
+
+
+def test_every_pack_with_exporters_runs_in_a_required_matrix() -> None:
     ci = yaml.safe_load(CI.read_text(encoding="utf-8"))
-    required = {e["name"] for e in yaml.safe_load(SSOT.read_text(encoding="utf-8"))["required"]}
-    problems = wiring_problems(ci, required, PACKS)
+    problems = wiring_problems(ci, _required_gates())
     assert not problems, "\n  ".join([""] + problems)
 
 
-_CMD = f"bash scripts/ops/{_SCRIPT_NAME} a"
+_RUN = f'bash scripts/ops/with_da_read.sh bash scripts/ops/{_SCRIPT_NAME} "$PACK"'
 
 
-def _ci(run: str = _CMD, **job) -> dict:
-    return {"jobs": {"j": {"name": "J", "steps": [{"name": "s", "run": run}], **job}}}
+def _wired(**edits) -> dict:
+    """A minimal ci.yml in the shape the rule asks for; *edits* replace a job's
+    keys (``list``/``leg``/``gate``) or, with a ``_step`` suffix, a step's."""
+    jobs = {
+        "list": {"name": "L", "outputs": {"packs": "${{ steps.ls.outputs.packs }}"},
+                 "steps": [{"id": "ls", "shell": "bash", "run": LIST_RUN}]},
+        "leg": {"name": "C (${{ matrix.pack }})", "needs": ["list"],
+                "strategy": {"matrix": {"pack": "${{ fromJSON(needs.list.outputs.packs) }}"}},
+                "steps": [{"name": "s", "env": {"PACK": "${{ matrix.pack }}"}, "run": _RUN}]},
+        "gate": {"name": "G", "needs": ["list", "leg"], "if": "always()", "steps": [{"run": "true"}]},
+    }
+    for key, value in edits.items():
+        job, _, part = key.partition("_")
+        if part == "step":
+            jobs[job]["steps"][0].update(value)
+        else:
+            jobs[job].update(value)
+    return {"jobs": jobs}
 
 
-@pytest.mark.parametrize("ci, packs, expected", [
-    (_ci(), ["a"], 0),
-    (_ci(f"bash scripts/ops/with_da_read.sh {_CMD}\n"), ["a"], 0),
-    (_ci(), ["a", "b"], 1),
-    (_ci("bash scripts/ops/exporter_queries_runtime.sh a"), ["a"], 1),
-    (_ci(f"bash scripts/ops/{_SCRIPT_NAME} z"), ["a"], 2),
-    (_ci(**{"if": "github.event_name == 'push'"}), ["a"], 1),
-    (_ci(**{"continue-on-error": True}), ["a"], 1),
-    ({"jobs": {"j": {"name": "Other", "steps": [{"name": "s", "run": _CMD}]}}}, ["a"], 1),
-    (_ci(f"{_CMD}\necho done"), ["a"], 2),
-    (_ci(f"pip install x\n{_CMD}"), ["a"], 2),
-    (_ci(f"{_CMD} || true"), ["a"], 2),
+@pytest.mark.parametrize("ci, expected", [
+    (_wired(), 0),
+    (_wired(leg_step={"run": f"bash scripts/ops/{_SCRIPT_NAME} postgresql"}), 2),   # a pack spelled in YAML
+    (_wired(leg={"strategy": {"matrix": {"pack": ["postgresql"]}}}), 1),            # a hand list
+    (_wired(leg={"strategy": {"matrix": {"pack": "${{ fromJSON(needs.list.outputs.packs) }}",
+                                          "exclude": [{"pack": "postgresql"}]}}}), 1),
+    (_wired(leg={"if": "github.event_name == 'push'"}), 1),
+    (_wired(leg_step={"continue-on-error": True}), 1),
+    (_wired(leg_step={"env": {"PACK": "postgresql"}}), 1),
+    (_wired(leg_step={"run": _RUN + " || true"}), 2),
+    (_wired(list={"outputs": {"packs": '["postgresql"]'}}), 1),
+    (_wired(leg={"needs": []}), 1),
+    (_wired(gate={"needs": ["leg"]}), 1),
+    (_wired(gate={"name": "Not required"}), 1),
+    (_wired(list_step={"run": LIST_RUN.replace("--list)", "--list | head -n1)")}), 1),
+    (_wired(list_step={"run": LIST_RUN.replace("--list)", "--list || true)")}), 1),
+    (_wired(list_step={"run": f"echo packs='[\"postgresql\"]' # {_SCRIPT_NAME} --list"}), 1),
+    (_wired(list_step={"shell": "sh"}), 1),
+    (_wired(leg={"needs": "list"}), 0),          # a string `needs:` is one job
+    (_wired(leg={"needs": "list-old"}), 1),       # … and not a substring
 ])
-def test_the_wiring_rule_can_fail_for_this_script(ci, packs, expected) -> None:
-    """The rule is the queries script's (its own table is longer); these show
-    it is asked about THIS script's name: another script's step does not count,
-    and a second line or a `||` beside the call leaves the pack without a step."""
-    assert len(wiring_problems(ci, {"J"}, packs)) == expected
+def test_the_wiring_rule_can_fail(ci, expected) -> None:
+    """Each way of keeping a pack out of the run, or of letting a leg's
+    failure not count, is a problem."""
+    assert len(wiring_problems(ci, {"G"})) == expected, wiring_problems(ci, {"G"})
 
 
 # ── 3–4. the script and the driver, with docker / curl / sleep / the checker recorded ──

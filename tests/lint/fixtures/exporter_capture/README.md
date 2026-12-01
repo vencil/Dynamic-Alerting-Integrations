@@ -7,4 +7,4 @@
 - `postgresql.<state>.no-flags.prom`：同一支 exporter 不帶任何旗標。
 - 只留 pack 讀的 family，加上 `pg_replication_*` 與 `postgres_exporter_build_info`；其餘行刪掉了，留下的行沒有改。
 
-這不是 registry 釘住的映像的輸出：映像只有 CI 的 `Exporter Capture (PostgreSQL)` job 會跑（`scripts/ops/exporter_capture_runtime.sh postgresql`）。這裡的檔案只用來在沒有 docker 的地方測檢查器本身，exporter 升版時不必跟著重抓，除非測試因此轉紅。
+這不是 registry 釘住的映像的輸出：映像只有 CI 的 `Exporter Capture` matrix 會跑（`scripts/ops/exporter_capture_runtime.sh postgresql`）。這裡的檔案只用來在沒有 docker 的地方測檢查器本身，exporter 升版時不必跟著重抓，除非測試因此轉紅。
