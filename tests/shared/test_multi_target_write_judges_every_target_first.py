@@ -1453,8 +1453,9 @@ def test_batch6_state_reconcile_migrates_a_symlinked_state_file_once(tmp_path, m
     sr = importlib.import_module("state_reconcile")
     run, targets = _b6_state_reconcile(tmp_path, monkeypatch, request)
     a, b = targets[0], targets[1]
+    from _platform_fs import symlink_or_skip
     b.unlink()
-    b.symlink_to(a.name)
+    symlink_or_skip(a.name, b)
     calls = []
     real = _lib_output.write_repo_artifact
 
