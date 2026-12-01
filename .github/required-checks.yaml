@@ -74,8 +74,8 @@ required:
   # Owner 裁決 2026-11-28／29（#3833）：registry 有 `exporters:` 的每個 pack，每支 PR
   # 都對釘住版本的真實 exporter 核對一次。pack 清單由 registry 推導（matrix），這個
   # aggregate gate 是唯一的必要檢查，新增 pack 不必改設定。拉不到映像時腳本重試三次
-  # 後以 exit 2 與點名「image pull failed」的訊息結束。`pending` 的意思同上一筆。
-  - {name: Exporter Capture, kind: gate, pending: true}
+  # 後以 exit 2 與點名「image pull failed」的訊息結束。
+  - {name: Exporter Capture, kind: gate}
   # #4224：docs-ci 的六項文件檢查（Mermaid、Links、HEAD Blob Hygiene、Front Matter、
   # Coverage、MkDocs）併成一個 job，各自一個 step。
   - {name: Documentation Checks, kind: job}
