@@ -244,7 +244,13 @@ func TestServedSchedules_AgreeWithServedValuesEveryMinute(t *testing.T) {
 	t.Parallel()
 	code, doc, dir, stderr := servedS(t, scheduleTree, scheduleAt)
 	mustOK(t, code, stderr)
-	cfg, _, err := config.LoadDir(dir, nil)
+	// The same instant the served-values run answered for (see
+	// gatheredThresholds: LoadDir would answer for the wall clock).
+	at, err := time.Parse(time.RFC3339, scheduleAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := config.LoadDirAt(dir, nil, at)
 	if err != nil {
 		t.Fatal(err)
 	}

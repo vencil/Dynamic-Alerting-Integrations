@@ -90,7 +90,11 @@ func seriesDoc(t *testing.T, files map[string]string, at string, extra ...string
 // per tenant, as identity → the series' labels.
 func gatheredThresholds(t *testing.T, dir string, at time.Time) map[string]map[string]map[string]string {
 	t.Helper()
-	cfg, _, err := config.LoadDir(dir, log.New(io.Discard, "", 0))
+	// LoadDirAt, not LoadDir: since #4263 an `expires:` is applied when the
+	// tree is merged, so LoadDir answers for the wall clock. Compared with a
+	// served-values run pinned to `at`, a fixture expiry between `at` and today
+	// made the two disagree the day it passed (#4224: tenant-d's 2026-12-01).
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), at)
 	if err != nil {
 		t.Fatal(err)
 	}
