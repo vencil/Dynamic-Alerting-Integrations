@@ -25,6 +25,13 @@
 #   capture_exporter_port          print the port the exporter listens on
 #   capture_scrape_ready <file>    succeed when the scrape in <file> shows the
 #                                  exporter reached the server
+# and may define
+#   capture_exporter_connect <state>  print exporter arguments (one a line)
+#                                  that name the server to connect to, put
+#                                  after the registry's flags — for an exporter
+#                                  that takes its target only as a flag. They
+#                                  are this run's address, not something a
+#                                  tenant must set: those are `flags:`.
 # and may call cannot_run, run_container and wait_until; $CAP prefixes every
 # container name and $NET is the network.
 #
@@ -70,6 +77,8 @@ while read -r word value; do
 done <<<"$PLAN"
 [[ ${#IMAGES[@]} -gt 0 ]] || cannot_run "the plan of $PACK names no exporter"
 
+# Optional in a driver (see the contract above): no connection arguments.
+capture_exporter_connect() { :; }
 # shellcheck source=/dev/null
 source "$DRIVER"
 mapfile -t CAN < <(capture_states)
@@ -147,7 +156,8 @@ for i in "${!IMAGES[@]}"; do
     exp="$CAP-exp-$i-$state"
     scrape="$WORK/$i.$state.prom"
     mapfile -t args < <(capture_exporter_args "$state")
-    run_container "$exp" -p "127.0.0.1::$PORT_IN" "${args[@]}" "${IMAGES[$i]}" "${flags[@]}"
+    mapfile -t connect < <(capture_exporter_connect "$state")
+    run_container "$exp" -p "127.0.0.1::$PORT_IN" "${args[@]}" "${IMAGES[$i]}" "${flags[@]}" "${connect[@]}"
     # An exporter that exits at startup (a flag it refuses) has no port to report.
     port=$(docker port "$exp" "$PORT_IN/tcp" 2>/dev/null | head -n1 | sed 's/.*://') || true
     if [[ -z "$port" ]]; then

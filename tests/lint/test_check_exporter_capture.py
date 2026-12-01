@@ -94,7 +94,7 @@ def test_a_ledger_row_for_no_pack_or_without_a_reason_fails() -> None:
     assert any("not a registry pack" in p for p in
                cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "gone": "x"}))
     assert any("has no reason" in p for p in
-               cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "elasticsearch": " "}))
+               cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "clickhouse": " "}))
 
 
 def test_a_driver_without_exporters_and_exporters_without_a_driver_fail(tmp_path) -> None:
@@ -103,8 +103,8 @@ def test_a_driver_without_exporters_and_exporters_without_a_driver_fail(tmp_path
     del doc["packs"]["postgresql"]["exporters"]
     assert any("postgresql.sh is a driver for a pack without" in p
                for p in cec.driver_problems(doc, drivers))
-    doc = _doc(elasticsearch={"exporters": DOC["packs"]["postgresql"]["exporters"]})
-    assert any("'elasticsearch' has `exporters:` but no driver" in p for p in cec.driver_problems(doc, drivers))
+    doc = _doc(clickhouse={"exporters": DOC["packs"]["postgresql"]["exporters"]})
+    assert any("'clickhouse' has `exporters:` but no driver" in p for p in cec.driver_problems(doc, drivers))
 
 
 # ── the registry gate: `exporter:` is derived from `exporters:` ────────────
@@ -113,7 +113,7 @@ def test_the_exporter_line_is_the_entries_names() -> None:
     assert registry_lib.exporters_problems(DOC) == []
     doc = _doc(postgresql={"exporter": "some other text"})
     assert any("exporter is 'some other text'" in p for p in registry_lib.exporters_problems(doc))
-    doc = _doc(elasticsearch={"unchecked_alternatives": [{"metric": "elasticsearch_x", "reason": "r"}]})
+    doc = _doc(clickhouse={"unchecked_alternatives": [{"metric": "clickhouse_x", "reason": "r"}]})
     assert any("without exporters" in p for p in registry_lib.exporters_problems(doc))
     doc = _doc(postgresql={"unchecked_alternatives": [{"metric": "mysql_x", "reason": "r"}]})
     assert any("under none of the pack's metric_prefixes" in p
@@ -175,7 +175,7 @@ def test_the_pack_header_states_version_flags_and_states() -> None:
     for want in (entry["name"], entry["tag"], entry["digest"], *entry["flags"],
                  entry["server"]["tag"], *entry["states"], "pg_replication_lag"):
         assert want in text, want
-    assert registry_lib.render_exporter_capture_lines(DOC, "elasticsearch") == []
+    assert registry_lib.render_exporter_capture_lines(DOC, "clickhouse") == []
     header = (ROOT / DOC["packs"]["postgresql"]["rule_pack_file"]).read_text(encoding="utf-8")
     assert text in header
 
@@ -408,6 +408,14 @@ def test_the_nginx_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
     """nginx-prometheus-exporter 1.5.3 with its defaults serves every name
     the pack reads off stub_status (fixture: see its README)."""
     assert cec.capture_findings("nginx", DOC, {"0:serving": _fixture("nginx.serving.prom")}) == []
+
+
+def test_the_elasticsearch_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """elasticsearch_exporter v1.11.0 with its defaults serves every name the
+    pack reads, the `color` and `area` matchers included (fixture: see its
+    README)."""
+    capture = {"0:serving": _fixture("elasticsearch.serving.prom")}
+    assert cec.capture_findings("elasticsearch", DOC, capture) == []
 
 
 def test_reading_only_the_old_lag_name_is_a_finding(tmp_path, da_read_env) -> None:

@@ -192,12 +192,27 @@ packs:
       - mongodb_up
   elasticsearch:
     display: Elasticsearch (elasticsearch_exporter)
-    exporter: justwatchcom/elasticsearch_exporter
+    exporter: prometheus-community/elasticsearch_exporter
     default_on: false
     rule_pack_file: rule-packs/rule-pack-elasticsearch.yaml
     metric_prefixes: [elasticsearch_]
     presence:
       - elasticsearch_exporter_build_info
+    exporters:
+      # Formerly justwatchcom/elasticsearch_exporter (handed to
+      # prometheus-community). Elasticsearch 9.x is not checked here.
+      - name: prometheus-community/elasticsearch_exporter
+        image: quay.io/prometheuscommunity/elasticsearch-exporter
+        tag: v1.11.0
+        digest: sha256:a056739b095df4baaa076f0b31321394233da9a240eeada2623d1b028b7ee7a6
+        # Every name the pack reads is served with the exporter's defaults.
+        flags: []
+        server:
+          image: elasticsearch
+          tag: "8.19.23"
+          digest: sha256:ef5cafd961d7e273f13fed8def82e63c5ae0491106b5eecb5a69aa12d64f089b
+        # serving: a single-node cluster, green.
+        states: [serving]
   oracle:
     display: Oracle Database (query-exporter)
     exporter: albertodonato/query-exporter

@@ -251,10 +251,28 @@ printf '%s\\n' "${SCRAPE-}"
 """
 
 
+def _connect(pack: str, cap: str, state: str) -> list[str]:
+    """What *pack*'s driver prints as connection arguments for *state*
+    (none when it does not define capture_exporter_connect)."""
+    driver = ROOT / "scripts/ops/exporter_capture" / f"{pack}.sh"
+    out = subprocess.run(
+        [BASH, "-c", 'capture_exporter_connect() { :; }; source "$1"; capture_exporter_connect "$2"',
+         "_", str(driver), state], capture_output=True, text=True, encoding="utf-8", timeout=30,
+        env={**os.environ, "CAP": cap}, check=True)
+    return out.stdout.split()
+
+
+#: The scrape line by which a pack's exporter reports it reached the server,
+#: where that is not the pack's presence series (whose exporter serves it
+#: whether or not the server answers). Held to each driver's own
+#: capture_scrape_ready by test_the_up_line_is_what_the_driver_waits_for.
+_READY_SERIES = {"elasticsearch": 'elasticsearch_clusterinfo_up{url="http://srv:9200"}'}
+
+
 def _up(pack: str, value: int = 1) -> str:
     """The scrape line by which *pack*'s exporter reports its server up (or
-    not): its registry presence series."""
-    return f"{DOC['packs'][pack]['presence'][0]} {value}"
+    not)."""
+    return f"{_READY_SERIES.get(pack, DOC['packs'][pack]['presence'][0])} {value}"
 
 
 @pytest.fixture
@@ -301,8 +319,11 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
         started = [line for line in runs if f" {exporter}" in line]
         assert len(started) == len(e["states"]), started
         for line in started:
-            # the exporter's arguments are the entry's flags, all of them, nothing else
-            assert line.split(f" {exporter}", 1)[1].split() == e["flags"], line
+            # the exporter's arguments are the entry's flags, all of them, then
+            # the driver's connection arguments for that state, nothing else
+            exp = line.split("--name ", 1)[1].split()[0]
+            cap, state = exp.split(f"-exp-{i}-")
+            assert line.split(f" {exporter}", 1)[1].split() == e["flags"] + _connect(pack, cap, state), line
         captures += [f"{i}:{state}" for state in e["states"]]
     checker = read("checker").split()
     assert checker[0].endswith("scripts/tools/lint/check_exporter_capture.py")
@@ -372,3 +393,17 @@ def test_the_static_half_is_a_pre_commit_hook() -> None:
     assert "--pack" not in hook["entry"] and "--ci" in hook["entry"].split()
     assert hook.get("pass_filenames") is False and "stages" not in hook
     assert hook.get("always_run") is True and "files" not in hook
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("pack", PACKS)
+def test_the_up_line_is_what_the_driver_waits_for(pack, tmp_path) -> None:
+    """The stubbed scrapes above stand for "reached the server" and "did
+    not" only if the pack's driver reads them so."""
+    driver = ROOT / "scripts/ops/exporter_capture" / f"{pack}.sh"
+    for value, want in ((1, 0), (0, 1)):
+        scrape = tmp_path / f"{value}.prom"
+        scrape.write_text(_up(pack, value) + "\n", encoding="utf-8")
+        rc = subprocess.run([BASH, "-c", 'source "$1"; capture_scrape_ready "$2"', "_", str(driver),
+                             str(scrape)], timeout=30).returncode
+        assert rc == want, (pack, value, rc)
