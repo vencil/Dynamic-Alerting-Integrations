@@ -1445,6 +1445,30 @@ def test_batch6_state_reconcile_writes_atomic_only(tmp_path, monkeypatch, reques
     assert sorted(seen) == sorted((str(p), True, 0o600) for p in targets)
 
 
+def test_batch6_state_reconcile_migrates_a_symlinked_state_file_once(tmp_path, monkeypatch, request):
+    """Two names that resolve to one file (`b.json -> a.json`): written per
+    name, the second read the first one's migrated bytes and had nothing to
+    do; with the writes held back it is skipped — written once, reported
+    once (blind review of the guard batch)."""
+    sr = importlib.import_module("state_reconcile")
+    run, targets = _b6_state_reconcile(tmp_path, monkeypatch, request)
+    a, b = targets[0], targets[1]
+    b.unlink()
+    b.symlink_to(a.name)
+    calls = []
+    real = _lib_output.write_repo_artifact
+
+    def spy(path, content, **k):
+        calls.append(os.fspath(path))
+        return real(path, content, **k)
+    monkeypatch.setattr(_lib_output, "write_repo_artifact", spy)
+    monkeypatch.setattr(sr, "write_repo_artifact", spy)
+    assert _rc(run) == 0
+    state_writes = [c for c in calls if not c.endswith("manifest.json")]
+    assert state_writes == [str(a)], calls
+    assert b.is_symlink() and '"1.1"' in a.read_text(encoding="utf-8")
+
+
 def test_an_atomic_only_batch_judges_the_directory_of_an_existing_file(tmp_path, monkeypatch):
     """`atomic_only` never rewrites in place: an existing file whose
     directory takes no temporary file fails at the write — judged first now,

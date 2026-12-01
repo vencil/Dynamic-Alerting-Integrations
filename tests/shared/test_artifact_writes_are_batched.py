@@ -19,10 +19,15 @@ What is red:
       holds none — so no file is excused.
   (b) A call of `write_repo_artifact` repeated by a loop — the body of a
       `for` / `while` (and a `while`'s test), or a comprehension (all but its
-      first iterable) — directly, or through a function of the SAME module
-      that calls it (transitively: by name, or `self.` / `cls.` for a
-      method). Excused only when ``(module path, enclosing function)`` is in
-      `ALLOWED`, with a one-line reason.
+      first iterable: the element, every `if`, every later iterable) —
+      directly, or through a function of the SAME module that calls it
+      (transitively: by name, `self.` / `cls.` for a method, or a name bound
+      to a `lambda`; a lambda's body counts as where the lambda is). Also
+      such a function handed to `map` / `starmap` / `filter` (or any
+      `.map(...)`, an executor's included): that is the same loop, spelled
+      as a call. Excused only when ``(module path, enclosing function)`` is
+      in `ALLOWED`, with a one-line reason — which excuses the whole
+      function, every loop in it.
   (c) An `ALLOWED` entry that excuses nothing any more (stale), or a key
       written twice in its literal (a dict keeps the last and says nothing).
 
@@ -30,9 +35,12 @@ What it cannot see: a helper in ANOTHER module that calls
 `write_repo_artifact` (only the same module's functions are followed); a
 call that is not by name — through a dict of callables, `functools.partial`
 built elsewhere, `globals()[...]`, an attribute call other than `self.` /
-`cls.` (`obj.write_json(...)` is not matched to a module `write_json`);
-recursion standing in for a loop; and a loop of `write_repo_artifacts`
-calls, one batch per turn (the batch entry is not followed).
+`cls.` (`obj.write_json(...)`, `W.put(...)` are not matched); a same-module
+writer handed on as a value to anything but a map (`run(main)` is the
+everyday case, and not a loop); recursion standing in for a loop; and a
+loop of `write_repo_artifacts` calls, one batch per turn (the batch entry is
+not followed). `self.put()` is matched by name to ANY class's `put` that
+writes — the safe direction.
 """
 from __future__ import annotations
 
@@ -67,7 +75,12 @@ ALLOWED: dict[tuple[str, str], str] = {
 
 _LOOPS = (ast.For, ast.AsyncFor, ast.While, ast.ListComp, ast.SetComp,
           ast.DictComp, ast.GeneratorExp)
-_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+#: Where the search for a repeating loop stops. A lambda is not one: its
+#: body runs where the lambda is called, and a lambda is most often called
+#: right where it is written (a `map`, a `sorted(key=...)`).
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+#: Calls that run their first argument once per item: the loop, spelled as a call.
+_MAPS = frozenset({"map", "starmap", "filter", "imap", "imap_unordered"})
 _FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -109,19 +122,20 @@ def _scope_name(node: ast.AST, parents: dict) -> str:
     while p is not None:
         if isinstance(p, (*_FUNCS, ast.ClassDef)):
             names.append(p.name)
-        elif isinstance(p, ast.Lambda):
-            names.append("<lambda>")
-        p = parents.get(p)
+        p = parents.get(p)  # a lambda is no scope here (see `_SCOPES`)
     return ".".join(reversed(names)) or "<module>"
 
 
 def _repeating_loop(node: ast.AST, parents: dict) -> ast.AST | None:
     """The loop that repeats *node* within its own function, if any."""
-    child, p = node, parents.get(node)
+    p = parents.get(node)
     while p is not None and not isinstance(p, _SCOPES):
-        if isinstance(p, _LOOPS) and _in(child, _repeated_parts(p)):
+        # *node* itself, not the child on the path: in a comprehension that
+        # child is an `ast.comprehension`, which holds the repeated `if`s and
+        # later iterables but is itself none of them.
+        if isinstance(p, _LOOPS) and _in(node, _repeated_parts(p)):
             return p
-        child, p = p, parents.get(p)
+        p = parents.get(p)
     return None
 
 
@@ -148,6 +162,10 @@ def _writers(tree: ast.AST, parents: dict) -> dict[str, set[str]]:
         if isinstance(node, _FUNCS):
             is_method = isinstance(parents.get(node), ast.ClassDef)
             funcs.setdefault((node.name, is_method), []).append(node)
+        elif (isinstance(node, ast.Assign) and isinstance(node.value, ast.Lambda)
+              and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)):
+            # `put = lambda p, t: write_repo_artifact(p, t)`: a function by name.
+            funcs.setdefault((node.targets[0].id, False), []).append(node.value)
     plain, method = {TARGET}, set()
     changed = True
     while changed:
@@ -208,6 +226,32 @@ def findings(source: str, rel: str = "<src>") -> list[tuple[str, str, int, str]]
         via = "" if got[0] == TARGET else f" (calls `{TARGET}` in this module)"
         out.append(("loop", _scope_name(node, parents), node.lineno,
                     f"`{got[0]}()` repeated by a loop{via}"))
+
+    # A writer handed to a map: the loop spelled as a call. (`write_repo_artifact`
+    # itself handed on is already a reference above.)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not node.args:
+            continue
+        f = node.func
+        name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
+        if name not in _MAPS:
+            continue
+        arg = node.args[0]
+        if isinstance(arg, ast.Name) and arg.id != TARGET and arg.id in writers["plain"]:
+            what = arg.id
+        elif (isinstance(arg, ast.Attribute) and isinstance(arg.value, ast.Name)
+              and arg.value.id in ("self", "cls") and arg.attr in writers["method"]):
+            what = f"{arg.value.id}.{arg.attr}"
+        elif isinstance(arg, ast.Lambda) and any(
+                isinstance(c, ast.Call) and (got := _callee(c))
+                and got[0] in writers["method" if got[1] else "plain"]
+                for c in ast.walk(arg.body)):
+            what = "a lambda that writes"
+        else:
+            continue
+        out.append(("loop", _scope_name(node, parents), node.lineno,
+                    f"{what if what.startswith('a ') else f'`{what}`'} handed to "
+                    f"`{name}` (calls `{TARGET}` in this module)"))
     return out
 
 
@@ -318,6 +362,86 @@ _MUST_FIRE = {
         "    while q:\n"
         "        _emit(*q.pop())\n",
         ("loop", "f")),
+    "an async for body": (
+        "async def f(items):\n"
+        "    async for p, t in items:\n"
+        "        write_repo_artifact(p, t)\n",
+        ("loop", "f")),
+    "a while's test": (
+        "def f(q):\n"
+        "    while write_repo_artifact(*q.pop()):\n"
+        "        pass\n",
+        ("loop", "f")),
+    "a set comprehension": (
+        "def f(items):\n"
+        "    return {write_repo_artifact(p, t) for p, t in items}\n",
+        ("loop", "f")),
+    "a dict comprehension": (
+        "def f(items):\n"
+        "    return {p: write_repo_artifact(p, t) for p, t in items}\n",
+        ("loop", "f")),
+    "a generator expression": (
+        "def f(items):\n"
+        "    return any(write_repo_artifact(p, t) for p, t in items)\n",
+        ("loop", "f")),
+    "a comprehension's if": (
+        "def f(items):\n"
+        "    return [p for p, t in items if write_repo_artifact(p, t)]\n",
+        ("loop", "f")),
+    "a comprehension's second iterable": (
+        "def f(items):\n"
+        "    return [y for x in items for y in write_repo_artifact(*x)]\n",
+        ("loop", "f")),
+    "looked up by string through setattr": (
+        "def f(m, g):\n"
+        "    setattr(m, 'write_repo_artifact', g)\n",
+        ("reference", "f")),
+    "looked up by string through hasattr": (
+        "def f(m):\n"
+        "    return hasattr(m, 'write_repo_artifact')\n",
+        ("reference", "f")),
+    "a transitive helper defined after its caller": (
+        "def f(items):\n"
+        "    for it in items:\n"
+        "        _emit(*it)\n"
+        "def _emit(p, t):\n"
+        "    _put(p, t)\n"
+        "def _put(p, t):\n"
+        "    write_repo_artifact(p, t)\n",
+        ("loop", "f")),
+    "a lambda called in a comprehension": (
+        "def f(items):\n"
+        "    return [(lambda: write_repo_artifact(p, t))() for p, t in items]\n",
+        ("loop", "f")),
+    "a name bound to a lambda, called in a loop": (
+        "put = lambda p, t: write_repo_artifact(p, t)\n"
+        "def f(items):\n"
+        "    for p, t in items:\n"
+        "        put(p, t)\n",
+        ("loop", "f")),
+    "a lambda handed to map": (
+        "def f(items):\n"
+        "    return list(map(lambda it: write_repo_artifact(*it), items))\n",
+        ("loop", "f")),
+    "a helper handed to map": (
+        "def _put(it):\n"
+        "    write_repo_artifact(*it)\n"
+        "def f(items):\n"
+        "    return list(map(_put, items))\n",
+        ("loop", "f")),
+    "a helper handed to an executor's map": (
+        "def _put(it):\n"
+        "    write_repo_artifact(*it)\n"
+        "def f(pool, items):\n"
+        "    return list(pool.map(_put, items))\n",
+        ("loop", "f")),
+    "a method handed to map through self": (
+        "class W:\n"
+        "    def put(self, it):\n"
+        "        write_repo_artifact(*it)\n"
+        "    def all(self, items):\n"
+        "        return list(map(self.put, items))\n",
+        ("loop", "W.all")),
     "a method called through self in a loop": (
         "class W:\n"
         "    def put(self, p, t):\n"
@@ -368,6 +492,14 @@ _MUST_NOT_FIRE = {
     "an import under its own name (a re-export)": (
         "from _lib_output import write_repo_artifact  # noqa: F401\n"
         "from _lib_output import write_repo_artifact as write_repo_artifact\n"),
+    "a writer handed on as a value, not to a map": (
+        "def main():\n"
+        "    write_repo_artifact('p', 't')\n"
+        "def entry():\n"
+        "    return run(main)\n"),
+    "a lambda called once, outside a loop": (
+        "def f(p, t):\n"
+        "    (lambda: write_repo_artifact(p, t))()\n"),
     "the name in a string or docstring": (
         '"""write_repo_artifact in a loop is red."""\n'
         "X = ('_lib_output.write_repo_artifact',)\n"),

@@ -348,7 +348,15 @@ def reconcile(
     # was read and every target judged writable: a later file gone, unreadable
     # or read-only no longer leaves the earlier ones migrated.
     migrated_files: list[tuple[Path, str, int]] = []
+    # Two names that resolve to one file (a symlink): written per name, the
+    # second read the first one's migrated bytes and had nothing to do. With
+    # the writes held back, the second name is skipped instead — the same
+    # file, written once. (Hard links are two files after the first atomic
+    # replace, each migrated, as before.)
+    migrating: set[str] = set()
     for sf in state_files:
+        if not dry_run and os.path.realpath(sf) in migrating:
+            continue
         # #3724: read through `_lib_input.read_bytes` — a selected file gone
         # (or unreadable) since --state-dir was judged is a refusal naming
         # it, rc 2, never a file set aside as "unresolvable" drift.
@@ -394,6 +402,7 @@ def reconcile(
 
         if not dry_run:
             migrated_files.append((sf, json_payload(migrated), STATE_FILE_MODE))
+            migrating.add(os.path.realpath(sf))
         report["schema_migrations"].append(
             {"file": str(sf), "from": sv, "to": CURRENT_SCHEMA_VERSION}
         )
