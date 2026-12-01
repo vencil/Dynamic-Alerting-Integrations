@@ -276,6 +276,9 @@ func TestShapeMatcherSpansAreWhereTheValueIsWritten(t *testing.T) {
 		`{"utf8.name", "quoted.label"="v"}`:           {`"utf8.name"`, `"v"`},
 		`sum by (a) (x{b="}"}) > on(a) y`:             {`"}"`, `x`, `y`},
 		"x{\n  severity= # tier\n \"warning\"}":       {`"warning"`, `x`},
+		"x{'severity'=\"critical\"}":                  {`"critical"`, `x`},
+		"sum{job=\"a\"}":                              {`"a"`, `sum`},
+		"sum > 0":                                     {`sum`},
 		"{a=#c\n\"1\", \"x\"}":                        {`"1"`, `"x"`},
 		"x{\n # tier\n severity=\"w\",\n a=\"1\",\n}": {`"w"`, `"1"`, `x`},
 	} {

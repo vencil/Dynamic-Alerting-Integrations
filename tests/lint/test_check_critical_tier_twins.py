@@ -495,3 +495,28 @@ def test_a_difference_the_tree_does_not_hold_is_not_a_twin(change):
     w["expr"] = f"({w['expr']})[5m:1m]" if change(".")[0] == "(" else w["expr"]
     c["expr"] = change(c["expr"]) if change(".")[0] != "(" else f"({c['expr']})[1h:1m]"
     _one_error(_run(doc), "NOT-A-TWIN", "Prometheus prints the expected")
+
+
+def _rename_core(doc, warning_name, critical_name, w_expr, c_expr):
+    _find(doc, "rp_foo:cpu_warning:core")["record"] = warning_name
+    _find(doc, "rp_foo:cpu_critical:core")["record"] = critical_name
+    _find(doc, "FooHighCPU")["expr"] = w_expr
+    _find(doc, "FooHighCPUCritical")["expr"] = c_expr
+
+
+def test_a_name_that_cannot_stand_bare_is_named_not_crashed_on():
+    """CodeRabbit on #4386: W reads its record bare, C's record has a `.`
+    in its name — the rewrite cannot put it bare, and says so."""
+    doc = _clean_doc()
+    _rename_core(doc, "rp_foo:cpu_warning:core", "rp_foo.cpu_critical.core",
+                 "rp_foo:cpu_warning:core", '{"rp_foo.cpu_critical.core"}')
+    _one_error(_run(doc), "NOT-A-TWIN", "cannot be written bare")
+
+
+def test_a_quoted_unicode_name_is_rewritten_as_it_reads():
+    """CodeRabbit on #4386: a quoted name keeps its characters — a JSON
+    surrogate pair would read back as another name."""
+    doc = _clean_doc()
+    _rename_core(doc, "rp_foo😀cpu_warning", "rp_foo😀cpu_critical",
+                 '{"rp_foo😀cpu_warning"}', '{"rp_foo😀cpu_critical"}')
+    assert _run(doc) == []

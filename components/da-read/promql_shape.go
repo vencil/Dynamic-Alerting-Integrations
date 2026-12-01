@@ -3,9 +3,9 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 
 	"github.com/prometheus/prometheus/promql/parser"
+	"github.com/prometheus/prometheus/util/strutil"
 )
 
 // `da-read promql-shape -`: the tree of each PromQL expression as Prometheus'
@@ -325,7 +325,7 @@ func selectorMatcherSpans(expr string, n *shapeNode) error {
 	var it parser.Item
 	var lexed []lexedMatcher
 	nameStart, nameEnd := -1, -1
-	inBraces := false
+	inBraces, seenBrace := false, false
 	var pend []parser.Item
 	for {
 		lx.NextItem(&it)
@@ -337,8 +337,11 @@ func selectorMatcherSpans(expr string, n *shapeNode) error {
 		}
 		switch {
 		case !inBraces && it.Typ == parser.LEFT_BRACE:
-			inBraces = true
-		case !inBraces && (it.Typ == parser.METRIC_IDENTIFIER || it.Typ == parser.IDENTIFIER) && nameStart < 0:
+			inBraces, seenBrace = true, true
+		case !inBraces && !seenBrace && nameStart < 0:
+			// The selector's span starts at its name when it is written
+			// before the braces — whatever token the lexer makes of it: a
+			// name the parser takes for a metric may be a keyword (`sum`).
 			nameStart, nameEnd = int(it.Pos), int(it.Pos)+len(it.Val)
 		case inBraces && (it.Typ == parser.RIGHT_BRACE || it.Typ == parser.COMMA):
 			// A string standing alone between the braces is the metric's
@@ -353,7 +356,7 @@ func selectorMatcherSpans(expr string, n *shapeNode) error {
 			if len(pend) == 3 {
 				label := pend[0].Val
 				if pend[0].Typ == parser.STRING {
-					u, err := strconv.Unquote(label)
+					u, err := strutil.Unquote(label) // the parser's own decoding
 					if err != nil {
 						return fmt.Errorf("label %s: %w", label, err)
 					}

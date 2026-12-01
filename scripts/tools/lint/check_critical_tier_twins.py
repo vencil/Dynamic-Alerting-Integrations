@@ -267,11 +267,19 @@ def splice(expr: str, edits: "list[tuple[dict, str]]") -> str:
     return raw.decode("utf-8")
 
 
-def _renamed(expr: str, matcher: dict, name: str) -> str:
-    """How *name* is written where *matcher* (a name matcher) is: bare as
-    the name was (`x`), or as a string (`{__name__="x"}`, `{"x"}`)."""
+_BARE_NAME = re.compile(r"[A-Za-z_:][A-Za-z0-9_:]*")
+
+
+def _renamed(expr: str, matcher: dict, name: str) -> "str | None":
+    """How *name* is written where *matcher* (a name matcher) is: bare where
+    the name was bare (`x`), as a string where it was one (`{__name__="x"}`,
+    `{"x"}`), its characters kept as they are — a JSON surrogate pair is not
+    what PromQL decodes. None when *name* cannot stand bare (a `.` in it)
+    where the name was bare: the rewrite would need the selector rebuilt."""
     written = expr.encode("utf-8")[matcher["start"]:matcher["end"]][:1]
-    return json.dumps(name) if written in (b'"', b"'", b"`") else name
+    if written in (b'"', b"'", b"`"):
+        return json.dumps(name, ensure_ascii=False)
+    return name if _BARE_NAME.fullmatch(name) else None
 
 
 _PRINTED: "dict[str, str]" = {}
@@ -482,7 +490,8 @@ def _expr_problems(ix: Index, w: Rule, c: Rule, base: str) -> list[str]:
                 "swapped"]
     probs: list[str] = []
     a_prefixes: set[str] = set()
-    edits: list[tuple[dict, str]] = []
+    edits: "list[tuple[dict, str | None]]" = []
+    renames: "list[tuple[dict, str]]" = []
     for a, b in zip(sw, sc):
         ma, mb = _name_matcher(a), _name_matcher(b)
         na, nb = (ma or {}).get("value", ""), (mb or {}).get("value", "")
@@ -492,6 +501,7 @@ def _expr_problems(ix: Index, w: Rule, c: Rule, base: str) -> list[str]:
         if ta and tb and ta.group(1) == tb.group(1) and ta.group(2) == base \
                 and tb.group(2) == base + CRITICAL_KEY_SUFFIX:
             a_prefixes.add(ta.group(1))
+            renames.append((ma, nb))
             edits.append((ma, _renamed(w.expr, ma, nb)))
             continue
         rw, rc = ix.one_record(na), ix.one_record(nb)
@@ -508,11 +518,17 @@ def _expr_problems(ix: Index, w: Rule, c: Rule, base: str) -> list[str]:
             elif rc.labels != rw.labels:
                 probs.append(f"labels: record {rc.name!r} sets {rc.labels!r}, record "
                              f"{rw.name!r} sets {rw.labels!r} — give both the same labels")
+            renames.append((ma, nb))
             edits.append((ma, _renamed(w.expr, ma, nb)))
             continue
         probs.append(f"expr: {w.name!r} reads {na!r} where {c.name!r} reads {nb!r} — only "
                      f"the threshold selector for {base!r} (or a record pair differing by "
                      "severity) may differ")
+    bare = [nb for (ma, nb), (_, text) in zip(renames, edits) if text is None]
+    if bare:
+        probs.append(f"expr: {w.name!r} writes the name bare where {c.name!r} reads "
+                     f"{bare[0]!r}, which cannot be written bare — write the name the same "
+                     "way on both (`{__name__=\"…\"}`)")
     if not probs:
         expected = splice(w.expr, edits)
         if not same_promql([(expected, c.expr)])[0]:
