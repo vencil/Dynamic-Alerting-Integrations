@@ -1258,6 +1258,7 @@ def _well_formed_exporter(entry) -> bool:
     server, identity = entry.get("server"), entry.get("identity", {})
     return (all(isinstance(entry.get(k), str) for k in ("name", "image", "tag", "digest"))
             and _is_str_list(entry.get("flags")) and _is_str_list(entry.get("states"))
+            and isinstance(entry.get("address_flag", ""), str)
             and isinstance(server, dict)
             and all(isinstance(server.get(k), str) for k in ("image", "tag", "digest"))
             and isinstance(identity, dict)
@@ -1290,7 +1291,8 @@ def image_ref(entry: dict) -> str:
 
 def exporters_problems(doc: dict) -> list[str]:
     """What breaks the `exporters:` contract beyond the schema (#3833):
-    `exporter:` is `exporter_text` of the entries; `unchecked_alternatives`
+    `exporter:` is `exporter_text` of the entries; `flags:` does not also set
+    the entry's `address_flag`; `unchecked_alternatives`
     belongs to a pack with `exporters:`, names each metric once, and each
     metric is under the pack's `metric_prefixes`."""
     problems = []
@@ -1310,6 +1312,13 @@ def exporters_problems(doc: dict) -> list[str]:
             continue   # the schema names the malformed entry
         want = exporter_text(exporters)
         for i, e in enumerate(exporters):
+            address_flag = e.get("address_flag")
+            twice = [f for f in e["flags"] if address_flag and (f == address_flag or f.startswith(f"{address_flag}="))]
+            if twice:
+                problems.append(
+                    f"pack {name!r}: exporters[{i}].flags has {twice}, but {address_flag} is its "
+                    "address_flag — the capture passes it the server's address, so the exporter "
+                    "would get it twice")
             ident = set(e.get("identity") or {})
             if ident - set(e["states"]):
                 problems.append(
@@ -1999,7 +2008,7 @@ def render_exporter_capture_lines(doc: dict, pack_name: str) -> list[str]:
         f"# scripts/ops/exporter_capture_runtime.sh {pack_name}）。其他版本或旗標組合沒有核對過。",
     ]
     for e in exporters:
-        flags = " ".join(e["flags"]) if e["flags"] else "（無；全用預設值）"
+        flags = " ".join(start_flags(e, "<伺服器位址>")) or "（無；全用預設值）"
         server = e["server"]
         lines += [
             f"#   {e['name']} {e['tag']}",
@@ -2014,6 +2023,17 @@ def render_exporter_capture_lines(doc: dict, pack_name: str) -> list[str]:
         lines += [f"#       {seg}" for seg in _wrap_comment(str(alt["reason"]), _COMMENT_WIDTH - 8)]
     lines.append("#")
     return lines
+
+
+def start_flags(entry: dict, address: str) -> list[str]:
+    """The non-default flags a deployment starts *entry*'s exporter with: its
+    `flags:`, then `address_flag=<address>` when the exporter takes its server
+    only as a flag (#3833). One list for the capture, the rule-pack header and
+    ALERT-REFERENCE, so none of them can name a flag the others leave out."""
+    flags = list(entry["flags"])
+    if entry.get("address_flag"):
+        flags.append(f"{entry['address_flag']}={address}")
+    return flags
 
 
 def render_pack_header_lines(doc: dict, pack_name: str) -> list[str]:

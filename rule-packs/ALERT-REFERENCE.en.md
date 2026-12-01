@@ -53,6 +53,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## Elasticsearch Rule Pack
 
+> This pack's alerts were checked against what `prometheus-community/elasticsearch_exporter` v1.11.0 serves. Start the exporter with these flags, or some alerts have no data: `--es.uri=<server address>`.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | ElasticsearchClusterRed | critical | fires | Cluster health is RED  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:es_cluster_health:status |
