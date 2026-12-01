@@ -1184,7 +1184,7 @@ lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / j
 # 同樣的兩步由 pre-commit 的 palette-eslint / palette-suppressions-diff 執行（CI Lint job 逐條列出）。
 .PHONY: lint-palette
 lint-palette: portal-deps ## Tailwind 色票 ratchet：ESLint（新增或殘留 suppressions 都擋）＋ suppressions 對 diff base 不得上升
-	@cd tools/portal && npx --no-install eslint src entries
+	@cd tools/portal && npx --no-install eslint .
 	@python3 scripts/tools/lint/check_palette_suppressions.py
 
 # 遷掉色票、刪檔或改名後重寫 suppressions：先 prune（rc 1 代表還有未 suppress 的報告，
@@ -1193,8 +1193,8 @@ lint-palette: portal-deps ## Tailwind 色票 ratchet：ESLint（新增或殘留 
 # 補上以免 file-hygiene 每次都改它。
 .PHONY: palette-suppressions
 palette-suppressions: portal-deps ## 重寫 tools/portal/eslint-suppressions.json（prune ＋ re-suppress），再跑 diff 檢查
-	@cd tools/portal && { npx --no-install eslint src entries --prune-suppressions >/dev/null; rc=$$?; [ $$rc -le 1 ] || exit $$rc; } \
-		&& npx --no-install eslint src entries --suppress-rule da/no-tailwind-palette \
+	@cd tools/portal && { npx --no-install eslint . --prune-suppressions >/dev/null; rc=$$?; [ $$rc -le 1 ] || exit $$rc; } \
+		&& npx --no-install eslint . --suppress-rule da/no-tailwind-palette \
 		&& node -e "const f='eslint-suppressions.json',fs=require('fs'),t=fs.readFileSync(f,'utf8');if(!t.endsWith('\\n'))fs.writeFileSync(f,t+'\\n')"
 	@python3 scripts/tools/lint/check_palette_suppressions.py
 

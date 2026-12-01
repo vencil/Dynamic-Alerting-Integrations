@@ -8,7 +8,8 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { ESLint, RuleTester } from 'eslint';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 // @ts-expect-error — plain JS module without types
 import { noTailwindPalette, paletteRegExp, loadPalette, checkPalette } from '../eslint-rules/no-tailwind-palette.js';
 
@@ -68,6 +69,9 @@ ruleTester.run('da/no-tailwind-palette', noTailwindPalette, {
     { code: 'const a = "text-red-500 text-red-500 ring-offset-white";', errors: errs('text-red-500', 'text-red-500', 'ring-offset-white') },
     // The cooked value is what reaches the DOM: an escape still counts.
     { code: 'const a = "\\u0074ext-red-500";', errors: errs('text-red-500') },
+    // Same in a template literal, where cooked and raw differ: raw would
+    // read `\x74ext-red-600` and miss it.
+    { code: 'const a = `p-2 \\x74ext-red-600`;', errors: errs('text-red-600') },
   ],
 });
 
@@ -139,16 +143,88 @@ describe('through tools/portal/eslint.config.mjs', () => {
     }
   });
 
-  it('lints what build.mjs bundles: src and entries, all four suffixes', async () => {
-    const build = readFileSync(resolve(PORTAL, 'build.mjs'), 'utf8');
-    expect(build).toContain('filter: /\\.(jsx|js|ts|tsx)$/');
-    for (const dir of ['src', 'entries']) {
-      for (const ext of ['js', 'jsx', 'ts', 'tsx']) {
-        const file = resolve(PORTAL, dir, `x/__probe__.${ext}`);
-        expect(await eslint.isPathIgnored(file), file).toBe(false);
-        const cfg = await eslint.calculateConfigForFile(file);
-        expect(cfg.rules['da/no-tailwind-palette'], file).toEqual([2]);
+  // Palette classes in a bundled JSON file would reach the page too, but
+  // ESLint does not lint JSON: those inputs must hold none at all.
+  const unlinted = async (inputs: string[]) => {
+    const out: string[] = [];
+    const re = paletteRegExp();
+    for (const p of inputs) {
+      if (/^[\w-]+:/.test(p)) {
+        // A virtual module's text is written in build.mjs, which is linted.
+        if (!p.startsWith('lucide-virtual:')) out.push(`${p}: unknown virtual module`);
+        continue;
+      }
+      if (p.startsWith(resolve(PORTAL, 'node_modules') + '/')) continue;
+      if (!p.startsWith(PORTAL + '/')) {
+        out.push(`${p}: outside tools/portal, never linted`);
+        continue;
+      }
+      if (p.endsWith('.json')) {
+        const n = (readFileSync(p, 'utf8').match(re) || []).length;
+        if (n) out.push(`${p}: bundled JSON with ${n} palette class(es)`);
+        continue;
+      }
+      if (await eslint.isPathIgnored(p)) {
+        out.push(`${p}: ignored by eslint.config.mjs`);
+        continue;
+      }
+      const cfg = await eslint.calculateConfigForFile(p);
+      if (JSON.stringify(cfg?.rules?.['da/no-tailwind-palette']) !== '[2]') {
+        out.push(`${p}: da/no-tailwind-palette is not on`);
       }
     }
+    return out;
+  };
+  const bundleInputs = (...entryFiles: string[]): string[] => {
+    // Fail-closed: a build error throws, and no inputs is a failure.
+    const stdout = execFileSync(process.execPath, ['build.mjs', '--inputs', ...entryFiles], {
+      cwd: PORTAL, encoding: 'utf8', timeout: 120_000,
+    });
+    const inputs = JSON.parse(stdout);
+    expect(Array.isArray(inputs) && inputs.length > 0, 'esbuild metafile has no inputs').toBe(true);
+    return inputs;
+  };
+
+  it('lints every repo file the real build bundles (esbuild metafile)', async () => {
+    const inputs = bundleInputs();
+    expect(inputs.some((p) => p.startsWith(resolve(PORTAL, 'entries') + '/'))).toBe(true);
+    expect(await unlinted(inputs)).toEqual([]);
+  }, 180_000);
+
+  it('lints a file imported from anywhere in tools/portal, any JS suffix', async () => {
+    const dir = mkdtempSync(resolve(PORTAL, '__parity_probe_'));
+    try {
+      const files = ['shared/a.mjs', 'shared/b.cjs', 'shared/c.mts', 'shared/d.cts', 'shared/e.ts',
+        'nested/node_modules/pkg/index.js'];
+      for (const f of files) {
+        mkdirSync(dirname(resolve(dir, f)), { recursive: true });
+        writeFileSync(resolve(dir, f), f.endsWith('.cjs') || f.endsWith('.cts')
+          ? 'module.exports = "p-2";\n' : 'export default "p-2";\n');
+      }
+      writeFileSync(resolve(dir, 'entry.jsx'),
+        files.map((f, i) => `import m${i} from './${f}';`).join('\n') + '\nexport default [' +
+        files.map((_, i) => `m${i}`).join(', ') + '];\n');
+      const inputs = bundleInputs(resolve(dir, 'entry.jsx'));
+      for (const f of files) expect(inputs, f).toContain(resolve(dir, f));
+      expect(await unlinted(inputs)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it('has no nested eslint.config.* (ESLint 10 would read it for its subtree)', () => {
+    const found: string[] = [];
+    const walk = (d: string) => {
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        const p = resolve(d, e.name);
+        if (e.isDirectory()) {
+          if (p !== resolve(PORTAL, 'node_modules')) walk(p);
+        } else if (/^eslint\.config\.[cm]?[jt]s$/.test(e.name) && d !== PORTAL) {
+          found.push(p);
+        }
+      }
+    };
+    walk(PORTAL);
+    expect(found).toEqual([]);
   });
 });

@@ -24,12 +24,18 @@
  * Usage:
  *   node build.mjs              # one-shot build (CI)
  *   node build.mjs --watch      # watch mode (dev)
+ *   node build.mjs --inputs [entry.jsx ...]
+ *                               # build in memory (nothing written) and print
+ *                               # the metafile's input paths as JSON, absolute;
+ *                               # the manifest's entries unless files are given
+ *                               # (#4292: the palette lint's scope is checked
+ *                               # against them, tests/eslint-palette-rule.test.ts)
  */
 
 import * as esbuild from 'esbuild';
 import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import { dirname, resolve, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 // #3669: the strip, loader and JSX settings the syntax lint reads the same way.
 import { stripFrontmatter, loaderFor, TRANSFORM_OPTIONS } from './esbuild-shared.mjs';
 
@@ -117,6 +123,12 @@ async function cleanDist() {
   );
 }
 
+function manifestEntryPoints(entries) {
+  return Object.fromEntries(
+    entries.map((name) => [name, resolve(ENTRIES_DIR, `${name}.entry.jsx`)]),
+  );
+}
+
 async function loadManifest() {
   const path = resolve(__dirname, 'manifest.json');
   const raw = await readFile(path, 'utf8');
@@ -127,23 +139,15 @@ async function loadManifest() {
   return data.entries;
 }
 
-async function main() {
-  const watch = process.argv.includes('--watch');
-  const entries = await loadManifest();
-
-  if (entries.length === 0) {
-    console.log('[portal-build] manifest empty — no entries to build.');
-    console.log('[portal-build] Add tool entries to tools/portal/manifest.json as TD-030b onward migrate them.');
-    return;
-  }
-
-  await cleanDist();
-  await mkdir(DIST_DIR, { recursive: true });
-
+/**
+ * The esbuild options for *entryPoints* ({name: path}); one definition for
+ * the build and --inputs.
+ */
+function buildConfig(entryPoints, { watch = false } = {}) {
+  // Named `config` on purpose: tests/lint/test_lint_jsx_syntax.py reads this
+  // literal's keys (nothing may override TRANSFORM_OPTIONS, spread last).
   const config = {
-    entryPoints: Object.fromEntries(
-      entries.map((name) => [name, resolve(ENTRIES_DIR, `${name}.entry.jsx`)]),
-    ),
+    entryPoints,
     bundle: true,
     outdir: DIST_DIR,
     splitting: true,
@@ -195,6 +199,51 @@ async function main() {
     // tests/lint/test_lint_jsx_syntax.py).
     ...TRANSFORM_OPTIONS,
   };
+  return config;
+}
+
+/**
+ * Every file the bundle reads, as absolute paths (a virtual module such as
+ * `lucide-virtual:lucide-react` is kept as esbuild names it). Builds in
+ * memory with a metafile; writes nothing.
+ */
+async function bundleInputs(entryPoints) {
+  const result = await esbuild.build({
+    ...buildConfig(entryPoints),
+    write: false,
+    metafile: true,
+    logLevel: 'silent',
+  });
+  return Object.keys(result.metafile.inputs).map((p) =>
+    (/^[\w-]+:/.test(p) ? p : resolve(process.cwd(), p)));
+}
+
+async function main() {
+  const watch = process.argv.includes('--watch');
+  const entries = await loadManifest();
+
+  if (process.argv.includes('--inputs')) {
+    const given = process.argv.slice(process.argv.indexOf('--inputs') + 1);
+    const points = given.length
+      ? Object.fromEntries(given.map((f, i) => [`given${i}`, resolve(f)]))
+      : manifestEntryPoints(entries);
+    if (Object.keys(points).length === 0) {
+      throw new Error('manifest.json lists no entries: no inputs to report');
+    }
+    process.stdout.write(JSON.stringify(await bundleInputs(points)));
+    return;
+  }
+
+  if (entries.length === 0) {
+    console.log('[portal-build] manifest empty — no entries to build.');
+    console.log('[portal-build] Add tool entries to tools/portal/manifest.json as TD-030b onward migrate them.');
+    return;
+  }
+
+  await cleanDist();
+  await mkdir(DIST_DIR, { recursive: true });
+
+  const config = buildConfig(manifestEntryPoints(entries), { watch });
 
   console.log(`[portal-build] Bundling ${entries.length} entries:`);
   for (const e of entries) {
@@ -211,7 +260,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('[portal-build] FAILED:', err);
-  process.exit(1);
-});
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  main().catch((err) => {
+    console.error('[portal-build] FAILED:', err);
+    process.exit(1);
+  });
+}

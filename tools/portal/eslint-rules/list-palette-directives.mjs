@@ -8,7 +8,8 @@
  *
  * stdin:  [{key, filePath, text}]  filePath under tools/portal (picks the
  *                                  config block: parser, processor, rules)
- * stdout: [{key, directives: [{line, reason}], fatal}]  one per input;
+ * stdout: [{key, directives: [{line, reason, count}], fatal}]  one per input;
+ *         count = how many palette reports that directive suppressed on that line;
  *         fatal is ESLint's parse error for that text, or null
  * exit 3 when ESLint is not installed under tools/portal (make portal-deps).
  */
@@ -45,15 +46,18 @@ for (const { key, filePath, text } of items) {
     continue;
   }
   const fatal = result.messages.find((m) => m.fatal);
-  // One entry per suppressed line and reason: a line with three classes is
-  // three suppressed messages but one directive.
+  // One entry per suppressed line and reason, with how many reports it
+  // suppressed: a line with three classes is three suppressed reports, and
+  // the count is what tells "one more class on an exempted line" apart.
   const seen = new Map();
   for (const m of result.suppressedMessages) {
     if (m.ruleId !== RULE) continue;
-    for (const s of m.suppressions) {
-      if (s.kind !== 'directive') continue;
-      seen.set(`${m.line}\0${s.justification}`, { line: m.line, reason: s.justification });
-    }
+    const directive = m.suppressions.find((s) => s.kind === 'directive');
+    if (!directive) continue;
+    const key = `${m.line}\0${directive.justification}`;
+    const entry = seen.get(key) ?? { line: m.line, reason: directive.justification, count: 0 };
+    entry.count += 1;
+    seen.set(key, entry);
   }
   const directives = [...seen.values()];
   out.push({ key, directives, fatal: fatal ? `${fatal.line}:${fatal.column} ${fatal.message}` : null });

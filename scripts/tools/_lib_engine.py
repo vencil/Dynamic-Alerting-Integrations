@@ -473,7 +473,7 @@ def _node_palette_directives(proc: subprocess.CompletedProcess, expect: dict) ->
     (``tools/portal/eslint-rules/list-palette-directives.mjs``, ESLint from the
     portal's lockfile, #4292): rc 0 and exactly one ``{key, directives, fatal}``
     result per text it was handed (``expect["keys"]``), ``directives`` a list
-    of ``{line, reason}``, ``fatal`` a parse error or null. A missing or
+    of ``{line, reason, count}`` (count >= 1), ``fatal`` a parse error or null. A missing or
     doubled key is a text never linted; a non-zero exit (eslint not
     installed: rc 3, the remedy on stderr) is no run."""
     if proc.returncode != 0:
@@ -483,7 +483,9 @@ def _node_palette_directives(proc: subprocess.CompletedProcess, expect: dict) ->
             and all(isinstance(r, dict) and {"key", "directives", "fatal"} <= r.keys()
                     and isinstance(r["directives"], list)
                     and all(isinstance(d, dict) and isinstance(d.get("line"), int)
-                            and isinstance(d.get("reason"), str) for d in r["directives"])
+                            and isinstance(d.get("reason"), str)
+                            and isinstance(d.get("count"), int) and d["count"] >= 1
+                            for d in r["directives"])
                     and (r["fatal"] is None or isinstance(r["fatal"], str)) for r in doc)):
         raise NoProof("stdout is not a list of {key, directives, fatal} results")
     if sorted(r["key"] for r in doc) != sorted(expect["keys"]):

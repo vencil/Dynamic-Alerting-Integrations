@@ -18,11 +18,14 @@ and fails when any file's count rose.
   to compare, exit 0 with a note.
 * Only the JSON files are compared; no JavaScript is read for the verdict.
 
-It also LISTS, without changing the exit code, the
-``eslint-disable-next-line da/no-tailwind-palette -- <reason>`` directives
-that changed files gained against the base (as ESLint reports them in
-``suppressedMessages``, linting the base text and the head text), so a
-reviewer sees each new exemption.
+It also LISTS, without changing the exit code, every changed file whose
+exemptions grew against the base: more palette reports suppressed by an
+``eslint-disable-next-line da/no-tailwind-palette -- <reason>`` directive
+than the base text has (as ESLint reports them in ``suppressedMessages``,
+linting the base text and the head text), or a new reason. Counting reports,
+not directives, shows classes added on an already exempted line, a directive
+moved to a line with more classes, and one directive over a multi-line
+template literal.
 
 Exit: 0 no rise, 1 a count rose (or another rule is suppressed), 2 no
 verdict (git, the JSON, or the directive listing failed).
@@ -56,9 +59,11 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 PORTAL_REL = "tools/portal"
 SUPPRESSIONS_REL = f"{PORTAL_REL}/eslint-suppressions.json"
 RULE = "da/no-tailwind-palette"
-#: What the rule lints (tools/portal/eslint.config.mjs PALETTE_FILES).
-SCOPE_ROOTS = (f"{PORTAL_REL}/src", f"{PORTAL_REL}/entries")
-SCOPE_SUFFIXES = (".js", ".jsx", ".ts", ".tsx")
+#: What the rule lints (tools/portal/eslint.config.mjs): every JavaScript-family
+#: file under tools/portal except its own node_modules/ and tests/.
+SCOPE_ROOTS = (PORTAL_REL,)
+SCOPE_SUFFIXES = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts")
+SCOPE_EXCLUDED = (f"{PORTAL_REL}/node_modules/", f"{PORTAL_REL}/tests/")
 LISTER = REPO_ROOT / PORTAL_REL / "eslint-rules" / "list-palette-directives.mjs"
 
 Suppressions = Dict[str, Dict[str, int]]
@@ -193,12 +198,17 @@ def compare(head: Suppressions, base: Suppressions,
 
 def _in_scope(repo_path: str | None) -> bool:
     return bool(repo_path) and repo_path.endswith(SCOPE_SUFFIXES) and any(
-        repo_path.startswith(r + "/") for r in SCOPE_ROOTS)
+        repo_path.startswith(r + "/") for r in SCOPE_ROOTS) and not repo_path.startswith(
+        SCOPE_EXCLUDED)
 
 
 def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) -> List[Dict]:
-    """Per changed file, the palette disable directives at head that the base
-    text did not have (multiset by reason): ``[{path, added: [(line, reason)]}]``."""
+    """Changed files whose exemptions grew against the base: more palette
+    reports suppressed by a directive than the base text has, or a reason the
+    base does not have (multiset). ``[{path, base, head, entries: [(line,
+    reason, count)]}]``, entries being every head directive of that file —
+    counting reports, not directives, catches classes added on an already
+    exempted line and one directive covering a multi-line template."""
     items: List[Dict] = []
     for status, old, new in chg:
         if not _in_scope(new):
@@ -237,15 +247,14 @@ def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) ->
     for key in sorted(k for k in by_key if k.startswith("head:")):
         path = key[len("head:"):]
         head_d = by_key[key]["directives"]
-        left = Counter(d["reason"] for d in by_key.get(f"base:{path}", {"directives": []})["directives"])
-        added = []
-        for d in sorted(head_d, key=lambda d: d["line"]):
-            if left[d["reason"]] > 0:
-                left[d["reason"]] -= 1
-            else:
-                added.append((d["line"], d["reason"]))
-        if added:
-            out.append({"path": path, "added": added})
+        base_d = by_key.get(f"base:{path}", {"directives": []})["directives"]
+        head_n = sum(d["count"] for d in head_d)
+        base_n = sum(d["count"] for d in base_d)
+        new_reason = Counter(d["reason"] for d in head_d) - Counter(d["reason"] for d in base_d)
+        if head_n > base_n or new_reason:
+            out.append({"path": path, "base": base_n, "head": head_n,
+                        "entries": [(d["line"], d["reason"], d["count"])
+                                    for d in sorted(head_d, key=lambda d: d["line"])]})
     return out
 
 
@@ -270,11 +279,12 @@ def main(argv: List[str] | None = None) -> int:
         return EXIT_CALLER_ERROR
 
     if added:
-        print(f"note: {RULE} disable directives added against {label} — a reviewer "
-              "must judge each one (exit code unchanged):")
+        print(f"note: palette reports suppressed by {RULE} directives grew against "
+              f"{label} — a reviewer must judge each one (exit code unchanged):")
         for entry in added:
-            for line, reason in entry["added"]:
-                print(f"  {entry['path']}:{line}  -- {reason}")
+            print(f"  {entry['path']}: {entry['base']} -> {entry['head']} suppressed")
+            for line, reason, count in entry["entries"]:
+                print(f"    {entry['path']}:{line}  -- {reason} ({count} 個)")
         print()
 
     if base_supp is None:

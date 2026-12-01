@@ -204,7 +204,8 @@ def test_new_directive_is_listed_without_changing_rc(repo, capsys):
     _write(repo, cps.SUPPRESSIONS_REL, _supp({}))
     rc, out = _run(base, capsys)
     assert rc == 0, out
-    assert "tools/portal/src/a.jsx:3  -- dark code preview" in out
+    assert "tools/portal/src/a.jsx: 0 -> 1 suppressed" in out
+    assert "tools/portal/src/a.jsx:3  -- dark code preview (1 個)" in out
 
 
 @needs_eslint
@@ -222,3 +223,45 @@ def test_repo_suppressions_hold_only_the_palette_rule():
     data = cps.read_head(Path(__file__).resolve().parents[2] / cps.SUPPRESSIONS_REL)
     assert data, "tools/portal/eslint-suppressions.json is empty"
     assert {r for rules in data.values() for r in rules} == {RULE}
+
+
+# Exemptions are compared by how many palette reports a directive
+# suppresses, not by reason alone: each case keeps the reason and the
+# suppressions file unchanged, so only the count can show it.
+DIRECTIVE = "// eslint-disable-next-line da/no-tailwind-palette -- dark code preview\n"
+
+
+@needs_eslint
+def test_more_classes_on_an_exempted_line_are_listed(repo, capsys):
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": DIRECTIVE + 'export const b = "bg-white";\n'})
+    _write(repo, "tools/portal/src/a.jsx",
+           DIRECTIVE + 'export const b = "bg-white text-red-500 bg-black text-blue-700";\n')
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "tools/portal/src/a.jsx: 1 -> 4 suppressed" in out
+    assert "tools/portal/src/a.jsx:2  -- dark code preview (4 個)" in out
+
+
+@needs_eslint
+def test_directive_moved_to_a_line_with_more_classes_is_listed(repo, capsys):
+    base = _base(repo, {}, {"tools/portal/src/a.jsx":
+                            DIRECTIVE + 'export const b = "bg-white";\nexport const c = "p-2";\n'})
+    _write(repo, "tools/portal/src/a.jsx",
+           'export const b = "p-2";\n' + DIRECTIVE
+           + 'export const c = "text-red-500 bg-black text-white";\n')
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "tools/portal/src/a.jsx: 1 -> 3 suppressed" in out
+    assert "tools/portal/src/a.jsx:3  -- dark code preview (3 個)" in out
+
+
+@needs_eslint
+def test_one_directive_over_a_multiline_template_is_counted(repo, capsys):
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": DIRECTIVE + 'export const b = "bg-white";\n'})
+    classes = " ".join(f"text-red-{s}" for s in (100, 200, 300, 400, 500, 600, 700, 800, 900))
+    _write(repo, "tools/portal/src/a.jsx",
+           DIRECTIVE + "export const b = `\n" + classes.replace(" ", "\n") + "\n`;\n")
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "tools/portal/src/a.jsx: 1 -> 9 suppressed" in out
+    assert "(9 個)" in out

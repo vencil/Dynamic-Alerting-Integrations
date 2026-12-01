@@ -9,9 +9,18 @@
  *                                (scripts/tools/lint/check_palette_suppressions.py)
  *                                refuses any per-file rise against the diff base
  *
- * Scope = what build.mjs bundles: .js / .jsx / .ts / .tsx under src/ and
- * entries/ (tests/eslint-palette-rule.test.ts binds the two).
- *
+ * Scope = every JavaScript-family file under tools/portal (.js .jsx .mjs
+ * .cjs .ts .tsx .mts .cts), not a list of source trees: esbuild bundles
+ * whatever an entry imports, wherever it sits. Excluded, each for a reason:
+ *   node_modules/   (this directory's only) npm dependencies, not our code;
+ *                   a node_modules/ nested under src/ IS linted, so ESLint's
+ *                   default ignore of every node_modules/ is undone below
+ *   tests/          Vitest specs, never imported by an entry
+ * The build writes to docs/assets/dist/, outside this tree, so there is no
+ * build-output directory to exclude. tests/eslint-palette-rule.test.ts
+ * builds every entry with esbuild's metafile and fails when an input the
+ * bundle reads is not linted here.
+
  * The only inline directive allowed is
  *   // eslint-disable-next-line da/no-tailwind-palette -- <reason>
  * (eslint-comments: a reason is required, no blanket disable, no other
@@ -43,10 +52,10 @@ const shared = {
 };
 
 export default [
-  { ignores: ['**/node_modules/**'] },
+  { ignores: ['!**/node_modules/', 'node_modules/', 'tests/'] },
   {
     ...shared,
-    files: ['src/**/*.{js,jsx}', 'entries/**/*.{js,jsx}'],
+    files: ['**/*.{js,jsx,mjs}'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
@@ -55,7 +64,12 @@ export default [
   },
   {
     ...shared,
-    files: ['src/**/*.{ts,tsx}', 'entries/**/*.{ts,tsx}'],
+    files: ['**/*.cjs'],
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'commonjs' },
+  },
+  {
+    ...shared,
+    files: ['**/*.{ts,tsx,mts,cts}'],
     languageOptions: {
       parser: tsParser,
       ecmaVersion: 'latest',
