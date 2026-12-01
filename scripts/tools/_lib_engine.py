@@ -468,6 +468,36 @@ def _node_esbuild_parse(proc: subprocess.CompletedProcess, expect: dict) -> list
     return doc
 
 
+def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
+    """check_codename_leak's portal driver (``node -e``, TypeScript from the
+    portal's lockfile, #4369): rc 0 and exactly one ``{path, nodes}`` result
+    per source file it was handed (``expect["paths"]``), each node a
+    ``{start, end, text}`` with integer lines, and an optional ``gate`` of two
+    integer lines (a template's whole expression). A missing or doubled path is a
+    file never read; a non-zero exit (typescript not installed: rc 3, the
+    remedy on stderr) is no run."""
+    if proc.returncode != 0:
+        raise NoProof("non-zero exit")
+    doc = _json_stdout(proc)
+    if not (isinstance(doc, list)
+            and all(isinstance(r, dict) and {"path", "nodes"} <= r.keys()
+                    and isinstance(r["nodes"], list) for r in doc)):
+        raise NoProof("stdout is not a list of {path, nodes} results")
+    for r in doc:
+        for n in r["nodes"]:
+            if not (isinstance(n, dict) and isinstance(n.get("start"), int)
+                    and isinstance(n.get("end"), int) and isinstance(n.get("text"), str)):
+                raise NoProof(f"{r['path']}: a node is not {{start, end, text}}")
+            gate = n.get("gate")
+            if gate is not None and not (isinstance(gate, list) and len(gate) == 2
+                                         and all(isinstance(x, int) for x in gate)):
+                raise NoProof(f"{r['path']}: a node's gate is not [start, end]")
+    if sorted(r["path"] for r in doc) != sorted(expect["paths"]):
+        raise NoProof(f"{len(doc)} result(s) for {len(expect['paths'])} file(s), "
+                      "not one per file")
+    return doc
+
+
 def _node_palette_directives(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
     """check_palette_suppressions' directive lister
     (``tools/portal/eslint-rules/list-palette-directives.mjs``, ESLint from the
@@ -625,6 +655,7 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("node", "esbuild-parse"): _node_esbuild_parse,
     ("node", "cli-playground"): _node_cli_playground,
     ("node", "palette-directives"): _node_palette_directives,  # #4292
+    ("node", "visible-text"): _node_visible_text,  # #4369: check_codename_leak
     ("pint", "lint"): _pint_lint,
     ("promtool", "check-rules"): _promtool_check_rules,
     ("promtool", "test-rules"): _promtool_test_rules,
