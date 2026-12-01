@@ -196,7 +196,11 @@ PR 新增 lint 須在 PR description 答：
 ESLint / stylelint rule**，而非手寫 Python regex scanner。理由：這些 engine
 已內建 AST parser（非脆弱 regex）、autofix、editor 整合、rule 生態系；手寫
 Python 掃描是重造輪子。repo 已有 ESLint toolchain（`tests/e2e/eslint.config.mjs`
-+ `tools/portal/package.json`），新 JS lint 的 marginal cost 低。
+與 `tools/portal/eslint.config.mjs`，後者帶本地 plugin `tools/portal/eslint-rules/`），
+新 JS lint 的 marginal cost 低。實例：Tailwind 色票 ratchet（#4292）原本以 Python
+逐行計數，一再在「Python 重新拆解 JS」的邊角出錯（註解、字串裡的 `/*`、非 `\n`
+斷行），改成 ESLint rule `da/no-tailwind-palette` 加 ESLint 內建的 bulk suppressions，
+自寫的部分只剩比對 suppressions JSON 的 diff 檢查。
 
 **自動強制**（不靠人腦記 checklist）：`scripts/tools/lint/check_lint_toolchain_fit.py`
 （pre-commit `lint-toolchain-fit`，於任何 `scripts/tools/lint/*.py` 變更觸發）偵測
@@ -214,7 +218,8 @@ JS lint。偵測刻意**窄**（只認目錄 content-scanning、排除
 
 ### Design-token migration 準則（#444 收尾上抬）
 
-`check_design_token_usage.py`（(b) class，diff-only fatal gate）擋 portal JSX 裡
+`check_design_token_usage.py`（(b) class，diff-only fatal gate；Tailwind 色票不在這裡，
+由 ESLint `da/no-tailwind-palette` 以每檔計數 ratchet 管，見 [dev-rules S1](dev-rules.md)）擋 portal JSX 裡
 新增的硬編碼 hex/px，以及**飽和 error/warning token 當文字色**（`text-[…--da-color-error)]`
 → 改 AA 版 `-error-text`/`-warning-text`，WCAG 1.4.3；#904 codify 防 stroke-as-text 復發）。
 **遇到既有違規要遷移成 `var(--da-*)` token 時，依下列耐久準則**

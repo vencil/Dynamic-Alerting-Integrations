@@ -21,7 +21,7 @@ lang: zh
 - **多叢集需求**：[004 Federation](./004-federation-central-exporter-first.md) + [006 租戶映射](./006-tenant-mapping-topologies.md) — Federation 架構與拓撲
 - **管理平面**：[009 Tenant API](./009-tenant-manager-crud-api.md) + [011 PR Write-back](./011-pr-based-write-back.md) — UI/API 管理與合規流程
 - **千租戶 Scale / Config 管理**：[010 Multi-Tenant Grouping](./010-multi-tenant-grouping.md) + [016 conf.d/ 目錄分層](./016-conf-d-directory-hierarchy-mixed-mode.md) + [017 繼承引擎 + dual-hash](./017-defaults-yaml-inheritance-dual-hash.md) — 千租戶 config 組織與 hot-reload
-- **Frontend 品質治理**：[013 元件健康度 + Token Density](./013-component-health-token-density-metric.md) + [014 Wizard token 遷移](./014-wizard-arbitrary-value-token-migration.md) + [015 data-theme 單軌 dark mode](./015-data-theme-single-track-dark-mode.md)
+- **Frontend 品質治理**：[013 元件健康度 + 色票每檔計數 baseline](./013-component-health-token-density-metric.md) + [014 Wizard token 遷移](./014-wizard-arbitrary-value-token-migration.md) + [015 data-theme 單軌 dark mode](./015-data-theme-single-track-dark-mode.md)
 - **Accessibility 修補**：[012 threshold-heatmap 色盲補丁](./012-colorblind-hotfix-structured-severity-return.md)
 - **客戶導入管線**：[018 Profile-as-Directory-Default](./018-profile-as-directory-default.md) — conf.d/ 的 default vs override 邊界（原為 Profile Builder 而寫，該 library 已退役）
 
@@ -37,14 +37,14 @@ lang: zh
 | ADR-003 | [Sentinel Alert 模式](./003-sentinel-alert-pattern.md) | ✅ Accepted | v1.0.0 |
 | ADR-004 | [Federation 架構——中央 Exporter 優先](./004-federation-central-exporter-first.md) | ✅ Accepted | v2.3.0 |
 | ADR-005 | [投影卷掛載 Rule Pack](./005-projected-volume-for-rule-packs.md) | ✅ Accepted | v1.0.0 |
-| ADR-006 | [租戶映射拓撲 (1:1, N:1, 1:N)](./006-tenant-mapping-topologies.md) | ✅ Accepted | v2.1.0 |
+| ADR-006 | [租戶映射拓撲 (1:1, N:1)](./006-tenant-mapping-topologies.md) | ✅ Accepted | v2.1.0 |
 | ADR-007 | [跨域路由設定檔與域策略](./007-cross-domain-routing-profiles.md) | ✅ Accepted | v2.1.0 |
 | ADR-008 | [Operator-Native 整合路徑](./008-operator-native-integration-path.md) | ✅ Accepted | v2.3.0 |
 | ADR-009 | [Tenant Manager CRUD API 架構](./009-tenant-manager-crud-api.md) | ✅ Accepted | v2.4.0 |
 | ADR-010 | [Multi-Tenant Grouping Architecture](./010-multi-tenant-grouping.md) | ✅ Accepted | v2.5.0 |
 | ADR-011 | [PR-based Write-back 模式](./011-pr-based-write-back.md) | ✅ Accepted | v2.6.0 |
 | ADR-012 | [threshold-heatmap 色盲補丁 — 結構化 severity 返回值](./012-colorblind-hotfix-structured-severity-return.md) | ✅ Accepted | v2.7.0 |
-| ADR-013 | [Component Health Scanner — Tier 評分演算法與 token_density 輔助指標](./013-component-health-token-density-metric.md) | ✅ Accepted | v2.7.0 |
+| ADR-013 | [元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline](./013-component-health-token-density-metric.md) | ✅ Accepted | v2.7.0 |
 | ADR-014 | [wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫）](./014-wizard-arbitrary-value-token-migration.md) | ✅ Accepted | v2.7.0 |
 | ADR-015 | [全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體](./015-data-theme-single-track-dark-mode.md) | ✅ Accepted | v2.7.0 |
 | ADR-016 | [conf.d/ 目錄分層 + 混合模式 + 遷移策略](./016-conf-d-directory-hierarchy-mixed-mode.md) | ✅ Accepted | v2.7.0 |

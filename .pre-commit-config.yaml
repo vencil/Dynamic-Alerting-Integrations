@@ -375,7 +375,7 @@ repos:
         entry: bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/dx/generate_alert_reference.py --check
         language: python
         pass_filenames: false
-        files: (?:^rule-packs/.*\.ya?ml$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_read\.sh|components/da-read/.*)$
+        files: (?:^rule-packs/.*\.ya?ml$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_read\.sh|components/da-read/.*)$
         additional_dependencies: ['pyyaml']
 
       - id: gen-agent-adapters-check
@@ -550,6 +550,31 @@ repos:
         # PR #387: refactored to diff-only (lint-policy.md §3 class b);
         # promoted from [manual] to default pre-commit stage to match
         # other class (b) lints and let CI Lint job invoke directly.
+        # Raw Tailwind palette classes are not this hook's: see palette-eslint.
+
+      # #4292 (ADR-013): raw Tailwind palette classes, one ESLint report each
+      # (tools/portal/eslint-rules/no-tailwind-palette.js); the tolerated
+      # per-file counts are ESLint's bulk suppressions
+      # (tools/portal/eslint-suppressions.json). Fails on a new class and on
+      # left-over suppressions after a removal (`make palette-suppressions`).
+      # Needs tools/portal/node_modules (`make portal-deps`): without it npx
+      # fails, never a silent pass.
+      - id: palette-eslint
+        name: Tailwind palette ratchet (ESLint da/no-tailwind-palette)
+        entry: bash -c 'cd tools/portal && exec npx --no-install eslint .'
+        language: system
+        pass_filenames: false
+        files: ^tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)$
+
+      # #4292: the suppressions may not rise against the diff base (stops
+      # `--suppress-rule` from absorbing new classes); renames map to their
+      # old key. Lists new disable directives for review (exit unchanged).
+      - id: palette-suppressions-diff
+        name: Tailwind palette suppressions never rise against the diff base
+        entry: python3 -X utf8 scripts/tools/lint/check_palette_suppressions.py
+        language: python
+        pass_filenames: false
+        files: ^(tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)|scripts/tools/lint/check_palette_suppressions\.py)$
 
       # WCAG 1.4.1 / 3.3.2 / 4.1.2 floor — auto-runs on changed JSX files,
       # exit 1 if any new violation surfaces. Codifies the WCAG cleanup
@@ -638,10 +663,28 @@ repos:
         entry: python3 -X utf8 scripts/tools/lint/check_codename_leak.py --ci
         language: python
         pass_filenames: false
-        # Re-run only when files in the path-allowlist (DEFAULT_SCAN_PATHS in
-        # the script) actually change. Match the same set here so unrelated
-        # commits don't pay the cost.
-        files: ^(README(\.en)?\.md|components/(da-tools|da-portal|threshold-exporter|tenant-api)/README\.md|components/da-tools/app/entrypoint\.py)$
+        # Re-run only when a file under DEFAULT_SCAN_PATHS (in the script)
+        # changes, so unrelated commits don't pay the cost (the portal parse
+        # starts node). #4369: this used to be a hand list that had drifted
+        # far behind the script's. The two are held equal by
+        # tests/lint/test_check_codename_leak_portal.py over every tracked
+        # file: edit both together. A directory entry is `<dir>/.*`, except
+        # the portal tree, where only the bundled sources are scanned.
+        files: |
+          (?x)^(
+            README(\.en)?\.md
+          | components/(da-tools|da-portal|threshold-exporter|tenant-api)/README\.md
+          | components/da-tools/app/entrypoint\.py
+          | docs/(getting-started|integration|scenarios|api|design|adr)/.*
+          | docs/(migration-guide|migration-engine|migration-toolkit-installation
+                |troubleshooting|cheat-sheet|cli-reference|architecture-and-design
+                |glossary|governance-security|custom-rule-governance|benchmarks
+                |shadow-monitoring-sop|grafana-dashboards|interactive-tools)(\.en)?\.md
+          | docs/vcs-integration-guide\.md
+          | rule-packs/README\.md
+          | tools/portal/README\.md
+          | tools/portal/src/.*\.(js|jsx|ts|tsx)
+          )$
 
       - id: engagement-disclosure-check
         name: Engagement disclosure guard (dev-rules §E — in-flight engagement assertions)
@@ -1835,6 +1878,18 @@ repos:
         # is supposed to be cheap to find out.)
         files: ^(k8s/.*\.ya?ml|rule-packs/rule-pack-.*\.ya?ml|scripts/tools/(ops/generate_rule_pack_split|lint/check_scrape_reachability|_lib_consumer_read)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/cmd/da-crdecode/.*)$
 
+      - id: changelog-tag-parity
+        name: "CHANGELOG release headings match the v* platform tags (#4294)"
+        # A released version is a git fact; the `## [vX.Y.Z]` heading restates
+        # it, so the two sets are held equal instead of trusted (#4294: a note
+        # contradicted three existing tags). Needs the tags: a checkout without
+        # any final v* tag exits 2. CI runs it in the Lint job, whose checkout
+        # has fetch-depth: 0.
+        entry: python3 -X utf8 scripts/tools/lint/check_changelog_tag_parity.py --ci
+        language: python
+        pass_filenames: false
+        files: ^(CHANGELOG\.md|scripts/tools/lint/check_changelog_tag_parity\.py)$
+
       - id: image-pin-capability-check
         name: "image-pin capability — a pinned da-tools image must CONTAIN the program the workload runs"
         # #3206: manifests, values files and the `helm template` output (the
@@ -1960,6 +2015,21 @@ repos:
         additional_dependencies: ['pyyaml', 'query-exporter==5.2.3']
         pass_filenames: false
         files: (?:^(rule-packs/(rule-pack-.*|threshold-registry|exporters/.*)\.ya?ml|scripts/tools/lint/check_exporter_queries\.py|scripts/tools/_lib_metric_sources\.py|requirements/ci-constraints\.txt)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+
+      - id: exporter-capture-check
+        name: every rule pack is checked against its real exporter or listed as not (#3833)
+        # The static half of check_exporter_capture.py: each registry pack has
+        # `exporters:` (and a driver under scripts/ops/exporter_capture/),
+        # `queries:`, or a row in its COVERED_ELSEWHERE / UNVERIFIED ledgers,
+        # and a checked pack has no row. The capture half (the real exporter
+        # in docker) is CI's Exporter Capture job.
+        # always_run: pre-commit leaves deleted files out of `files:` matching,
+        # and deleting a driver is one of the things this catches.
+        entry: python3 -X utf8 scripts/tools/lint/check_exporter_capture.py --ci
+        language: python
+        additional_dependencies: ['pyyaml']
+        pass_filenames: false
+        always_run: true
 
       - id: vmalert-coverage-check
         name: rule-pack alert firing-coverage baseline (#947 gate A/replay gap guard)
@@ -2114,9 +2184,11 @@ repos:
         language: pygrep
         files: ^tools/portal/src/.*\.(jsx|js)$
         # #4290: dark mode is the data-theme attribute and the tokens of
-        # design-tokens.css alone; the loader sets no class `dark` and no
-        # Tailwind darkMode, so the CDN's default (`media`) would make a
-        # `dark:` class follow the OS setting instead of the theme toggle.
+        # design-tokens.css alone; the loader sets no class `dark`, and its
+        # Tailwind darkMode is a variant that never matches (#4372), so a
+        # `dark:` class is silently inert. This hook is the early, loud
+        # failure; theme-single-track.spec.ts and the per-tool smoke checks
+        # fail on the `:not(*)` rule such a class generates at runtime.
         # .js too: shared helpers there build class strings. The pattern
         # needs a class right after `dark:` (a letter or digit, `[`, `!`,
         # `*`, `@`, `-`), so prose ("removed its dark: classes") is not hit.

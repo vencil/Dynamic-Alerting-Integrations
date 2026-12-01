@@ -148,10 +148,10 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 	case handler.WriteModePRGitLab:
 		glToken := os.Getenv("TA_GITLAB_TOKEN")
 		if glToken == "" {
-			log.Fatalf("FATAL: TA_GITLAB_TOKEN is required when write-mode=pr-gitlab")
+			log.Fatalf("FATAL: TA_GITLAB_TOKEN is required when write-mode=%s", handler.WriteModePRGitLab)
 		}
 		if f.GitLabProject == "" {
-			log.Fatalf("FATAL: --gitlab-project (or TA_GITLAB_PROJECT) is required when write-mode=pr-gitlab")
+			log.Fatalf("FATAL: --gitlab-project (or TA_GITLAB_PROJECT) is required when write-mode=%s", handler.WriteModePRGitLab)
 		}
 		glClient, err := gl.NewClient(glToken, f.GitLabProject, f.GitLabBranch)
 		if err != nil {

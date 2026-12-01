@@ -106,8 +106,20 @@ func TestValueChecks_BoundBothWays(t *testing.T) {
 	for where, name := range named {
 		used[name] = true
 		c, ok := valueChecks[name]
-		if !ok || c.problem == nil || c.reading == nil || c.effect == "" {
+		if !ok || c.problem == nil || c.reading == nil || c.effect == "" || c.reader == "" {
 			t.Errorf("reserved_keys.json: %s names value.check %q, but valueChecks binds no complete check to it", where, name)
+			continue
+		}
+		// #4358: a value is judged for the reader whose reading the check
+		// is, so the key must list that reader.
+		// A prefix's readers are those of a key under it, unlisted.
+		k, isKey := strings.CutPrefix(where, "keys.")
+		if !isKey {
+			k = strings.TrimPrefix(where, "prefixes.") + "zz_unlisted_probe"
+		}
+		if readers, _ := RegisteredReaders(k); readers[c.reader] == nil {
+			t.Errorf("reserved_keys.json: %s names value.check %q, the reading of %q, but its read_by does not list %q",
+				where, name, c.reader, c.reader)
 		}
 	}
 	for name := range valueChecks {

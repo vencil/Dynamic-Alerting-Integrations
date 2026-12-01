@@ -90,6 +90,7 @@ from check_codename_leak import (  # noqa: E402
     DEFAULT_SCAN_PATHS,
     FULL_SCAN_PATHS,
     _is_code_comment,
+    is_portal_source,
     iter_files,
 )
 
@@ -373,6 +374,12 @@ def main() -> int:
             continue
         # Don't scan the glossary editions — they legitimately list codenames.
         if fp.resolve() in GLOSSARY_SELF:
+            continue
+        # Portal sources (#4369) are Layer 1's alone: only their literals and
+        # JSX text are user-visible, and Layer 1 reads those through a parser.
+        # Read line by line here, every `/* */` and front-matter line would
+        # count as a leak. Reading them here too is a follow-up of #4369.
+        if is_portal_source(fp):
             continue
         try:
             text = fp.read_text(encoding="utf-8")

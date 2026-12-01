@@ -249,8 +249,6 @@ class TestRegistryShape:
          "keys._silent_mode.value: allowed fields"),
         (lambda r: r["keys"]["_policies"].update({"batch": None}),
          "keys._policies.batch: allowed fields"),
-        (lambda r: r["keys"]["_routing"]["value"].update({"check": "routing"}),
-         "only a key or prefix the exporter reads can name a check"),
         (lambda r: r["keys"]["_silent_mode"]["value"].update({"check": ""}),
          "keys._silent_mode.value.check: must be a non-empty string"),
         (lambda r: r["keys"]["_profile"]["value"].update({"refers_to": "profiles"}),
@@ -274,8 +272,6 @@ class TestRegistryShape:
          "prefixes._state_.value: a prefix's value carries check alone"),
         (lambda r: r["prefixes"]["_state_"].update({"value": {"check": ""}}),
          "prefixes._state_.value.check: must be a non-empty string"),
-        (lambda r: r["prefixes"]["_routing"].update({"value": {"check": "routing"}}),
-         "prefixes._routing.value.check: only a key or prefix the exporter reads can name a check"),
     ])
     def test_refused(self, tmp_path, mutate, needle):
         reg = _registry()
@@ -309,7 +305,9 @@ class TestValueAndBatchDerivations:
         # write gate (valueChecks in pkg/config/reserved_values.go).
         # #4097: `_expected_exporters` by the reading tenant_expected_exporter
         # is served from.
+        # #4358: `_log_projection` by the log projection generator's reading.
         assert d["value_checks"] == {"_expected_exporters": "expected_exporters",
+                                     "_log_projection": "log_projection",
                                      "_metadata": "metadata", "_severity_dedup": "severity_dedup",
                                      "_silent_mode": "silent_mode"}
         # #3620: every `_state_<filter>` by the exporter's one state-value reading.
@@ -337,7 +335,8 @@ class TestValueAndBatchDerivations:
         go = _read(root, ss.GO_REL)
         assert '"_namespaces":         "scalar",' in go
         assert ('var reservedValueChecks = map[string]string{\n'
-                '\t"_expected_exporters": "expected_exporters",\n\t"_metadata":           "metadata",\n'
+                '\t"_expected_exporters": "expected_exporters",\n\t"_log_projection":     "log_projection",\n'
+                '\t"_metadata":           "metadata",\n'
                 '\t"_severity_dedup":     "severity_dedup",\n\t"_silent_mode":        "silent_mode",\n}') in go
         assert 'var reservedPrefixValueChecks = map[string]string{\n\t"_state_": "state_filter",\n}' in go
         assert "var scopeMetadataKeys = []string{}\n" in go

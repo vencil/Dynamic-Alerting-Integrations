@@ -29,12 +29,15 @@ pin written with different quoting is still a pin. Every walker asserts it found
 at least one site, so a refactor that moves the pins out of reach reads as a
 failure here instead of as "nothing disagrees".
 
-Pure file parsing — no network, no binaries.
+Pure file parsing — no network. The one subprocess is
+``vendor_download.sh --print-urls``, which only reads files.
 """
 from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 from collections import defaultdict
 from pathlib import Path
 
@@ -644,6 +647,67 @@ def test_kind_is_pinned_and_checksum_verified() -> None:
         "the kind download is not sha256-verified before install")
 
 
+# ── Tailwind Play CDN (the portal's only Tailwind) ──────────────────────────
+
+_JSX_LOADER = _REPO / "docs" / "assets" / "jsx-loader.html"
+_VENDOR_DOWNLOAD = _REPO / "scripts" / "tools" / "vendor_download.sh"
+# Any reference to the CDN host, pinned or not: the bare host redirects to the
+# newest release, so an unpinned reference is a different build, not the same.
+_TAILWIND_CDN = re.compile(r"https?://cdn\.tailwindcss\.com[^\s'\"`<>)]*")
+_TAILWIND_PINNED = re.compile(r"https://cdn\.tailwindcss\.com/\d+\.\d+\.\d+")
+
+
+def _tailwind_pin() -> str:
+    urls = set(_TAILWIND_CDN.findall(_JSX_LOADER.read_text(encoding="utf-8")))
+    assert len(urls) == 1, f"expected one Tailwind CDN URL in jsx-loader.html, got {sorted(urls)}"
+    url = next(iter(urls))
+    assert _TAILWIND_PINNED.fullmatch(url), (
+        f"jsx-loader.html loads {url!r}: not pinned to an exact version. The bare "
+        f"host redirects to the newest release, and the darkMode setting there is "
+        f"only verified against the pinned one (ADR-015).")
+    return url
+
+
+def test_vendor_download_fetches_the_tailwind_build_the_loader_loads() -> None:
+    """Online the loader fetches the CDN; offline it serves vendor/tailwindcss.js.
+    Both must be the same build, or the two modes generate different CSS. The
+    script is asked what it would fetch (`--print-urls` reads files only),
+    rather than grepped, so a URL built any other way is still compared."""
+    pin = _tailwind_pin()
+    bash = shutil.which("bash") or pytest.skip("bash is not on PATH")
+    proc = subprocess.run([bash, str(_VENDOR_DOWNLOAD), "--print-urls"], cwd=_REPO,
+                          capture_output=True, text=True, encoding="utf-8",
+                          timeout=30, check=False)
+    assert proc.returncode == 0, f"vendor_download.sh --print-urls rc={proc.returncode}: {proc.stderr}"
+    urls = dict(line.split(" ", 1) for line in proc.stdout.splitlines() if line.strip())
+    assert urls.get("tailwindcss.js") == pin, (
+        f"vendor_download.sh fetches tailwindcss.js from {urls.get('tailwindcss.js')!r}, "
+        f"jsx-loader.html loads {pin!r}")
+
+
+@pytest.mark.parametrize("argv", [["--print-urls", "--check"], ["--check", "--print-urls"]])
+def test_vendor_download_rejects_two_modes(argv: list[str]) -> None:
+    """The modes are exclusive: the second one is an error (rc 2), not ignored.
+    Both orders, and neither may fall through to a download."""
+    bash = shutil.which("bash") or pytest.skip("bash is not on PATH")
+    proc = subprocess.run([bash, str(_VENDOR_DOWNLOAD), *argv], cwd=_REPO,
+                          capture_output=True, text=True, encoding="utf-8",
+                          timeout=30, check=False)
+    assert proc.returncode == 2, f"rc={proc.returncode} stdout={proc.stdout!r}"
+    assert proc.stdout == "", proc.stdout
+
+
+def test_every_tailwind_cdn_reference_is_the_loader_pin() -> None:
+    """A second page or script loading the CDN would carry its own version."""
+    pin = _tailwind_pin()
+    other = []
+    for path in repo_files(".html", ".js", ".jsx", ".ts", ".sh", ".yaml", ".yml", ".json"):
+        for url in _TAILWIND_CDN.findall(path.read_text(encoding="utf-8", errors="replace")):
+            if url != pin:
+                other.append(f"{path.relative_to(_REPO)}: {url}")
+    assert not other, f"Tailwind CDN references not at the loader pin {pin}:\n  " + "\n  ".join(other)
+
+
 # ── one version per action ──────────────────────────────────────────────────
 
 
@@ -713,6 +777,31 @@ def test_precommit_hook_dependency_pins_match_ci_constraints() -> None:
 
 
 @pytest.mark.parametrize("path", [_DEVCONTAINER, _INSTALL_TRIVY, _MAKEFILE, _IAC_HELM,
-                                  _SESSION_START, _PRECOMMIT, _CONSTRAINTS, _KIND_NODE_ENV])
+                                  _SESSION_START, _PRECOMMIT, _CONSTRAINTS, _KIND_NODE_ENV,
+                                  _JSX_LOADER, _VENDOR_DOWNLOAD])
 def test_inputs_exist(path: Path) -> None:
     assert path.is_file(), f"missing {path}"
+
+
+# ---------------------------------------------------------------------------
+# ESLint (#4292): tests/e2e lints the Playwright specs and tools/portal runs
+# the palette ratchet; both resolve ESLint from their own lockfile. One
+# version, so a rule behaves the same in both and a bump moves both.
+# ---------------------------------------------------------------------------
+_E2E_LOCK = _REPO / "tests" / "e2e" / "package-lock.json"
+_PORTAL_LOCK = _REPO / "tools" / "portal" / "package-lock.json"
+
+
+def _locked(lock: Path, package: str) -> str:
+    doc = json.loads(lock.read_text(encoding="utf-8"))
+    entry = doc.get("packages", {}).get(f"node_modules/{package}")
+    assert entry and entry.get("version"), f"{package} is not locked in {lock.relative_to(_REPO)}"
+    return entry["version"]
+
+
+@pytest.mark.parametrize("package", ["eslint", "@typescript-eslint/parser"])
+def test_portal_and_e2e_lock_the_same_eslint(package: str) -> None:
+    e2e, portal = _locked(_E2E_LOCK, package), _locked(_PORTAL_LOCK, package)
+    assert e2e == portal, (
+        f"{package}: tests/e2e locks {e2e}, tools/portal locks {portal} — bump both "
+        f"lockfiles together (docs/internal/toolchain-versions.md, ESLint row)")

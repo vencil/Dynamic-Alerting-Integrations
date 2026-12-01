@@ -202,11 +202,10 @@ def _check_check(where, value, entry):
     """`value.check` of a key or a prefix."""
     if not isinstance(value["check"], str) or not value["check"]:
         raise RegistryError(f"{where}.value.check: must be a non-empty string")
-    # The check is bound to a function of the exporter's parser
-    # (pkg/config/reserved_values.go): a key the exporter does not read
-    # has no parser there to judge it.
-    if "exporter" not in entry["read_by"]:
-        raise RegistryError(f"{where}.value.check: only a key or prefix the exporter reads can name a check")
+    # The check is bound to a reader's reading in pkg/config/reserved_values.go
+    # (#4358: the exporter's, or another reader's whose reading lives there);
+    # that every key naming it lists that reader in `read_by` is held there,
+    # by TestValueChecks_BoundBothWays, where the binding is.
 
 
 def _check_batch(where, entry):
