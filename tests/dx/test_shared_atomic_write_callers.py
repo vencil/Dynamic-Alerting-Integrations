@@ -233,7 +233,7 @@ CALLERS: dict[str, Caller] = {
         "gen_tenant_id_json", "scripts/tools/dx/gen_tenant_id_json.py:131",
         None, _setup_schema_json),
     "am_duration_json": Caller(
-        "gen_am_duration_json", "scripts/tools/dx/gen_am_duration_json.py:138",
+        "gen_am_duration_json", "scripts/tools/dx/gen_am_duration_json.py:137",
         None, _setup_schema_json),
     "rule_pack_readme": Caller(
         "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:361",

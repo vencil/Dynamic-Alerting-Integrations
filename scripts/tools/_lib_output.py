@@ -531,7 +531,7 @@ def _nearest_existing(path: str) -> str:
 
 
 def check_writable_artifact(path: Any, *, flag: Optional[str] = None,
-                            make_dirs: bool = False) -> str:
+                            make_dirs: bool = False, atomic_only: bool = False) -> str:
     """:func:`check_repo_artifact`, plus what the write would find before it
     starts (#4250): an existing file this process may not write — the same
     ``os.access(W_OK)`` the atomic write refuses on — or, for a file not
@@ -544,6 +544,10 @@ def check_writable_artifact(path: Any, *, flag: Optional[str] = None,
     in — by the path as given, the way ``ensure_dir`` makes it, and never
     through a link that points nowhere (``ensure_dir`` cannot make what a
     dangling link names). Without it, a missing directory is refused.
+
+    *atomic_only*: the write will be ``atomic_only`` — it never falls back
+    to an in-place rewrite, so an existing file is also refused when its
+    directory takes no temporary file to replace it with.
 
     It cannot see what only the write meets — a full disk, a quota, a mode
     changed after the check — and root passes every ``os.access``."""
@@ -558,6 +562,10 @@ def check_writable_artifact(path: Any, *, flag: Optional[str] = None,
             # No errno: the write's own would be EACCES, EPERM (immutable)
             # or EROFS (read-only mount) — the check cannot tell which.
             raise OutputWriteError(p, OSError(None, "not writable by this process"), flag=flag)
+        where = os.path.dirname(real)
+        if atomic_only and not os.access(where, os.W_OK | os.X_OK):
+            raise OutputWriteError(p, OSError(
+                None, f"{where} takes no temporary file to replace it atomically"), flag=flag)
         return p
 
     def refuse(why: str) -> "OutputWriteError":
@@ -601,7 +609,7 @@ class OutputBatchStopped(OutputWriteError):
 
 
 def write_repo_artifacts(items: Any, *, flag: Optional[str] = None,
-                         make_dirs: bool = False) -> "list[str]":
+                         make_dirs: bool = False, atomic_only: bool = False) -> "list[str]":
     """Rewrite several committed artifacts, as :func:`write_repo_artifact`
     each — but only once every one has passed :func:`check_writable_artifact`
     (#4250): a read-only file, or a directory that takes no new file, among
@@ -614,12 +622,14 @@ def write_repo_artifacts(items: Any, *, flag: Optional[str] = None,
     ``OSError`` from it, a file gone since the judgement, is the
     :class:`OutputWriteError` for that path, not a file written anew.
     *make_dirs*: :func:`ensure_dir` each file's directory before its write.
-    Returns the paths written, in order. A write that still fails raises
+    *atomic_only*: every write is :func:`write_repo_artifact`'s
+    ``atomic_only`` (a file that must never be half written: no in-place
+    fallback). Returns the paths written, in order. A write that still fails raises
     :class:`OutputBatchStopped` naming the ones before it (or, when none was
     written, the plain :class:`OutputWriteError`)."""
     batch = [(it[0], it[1], it[2] if len(it) > 2 else None) for it in items]
     for path, _content, _mode in batch:
-        check_writable_artifact(path, flag=flag, make_dirs=make_dirs)
+        check_writable_artifact(path, flag=flag, make_dirs=make_dirs, atomic_only=atomic_only)
     written: "list[str]" = []
     for path, content, mode in batch:
         try:
@@ -630,7 +640,7 @@ def write_repo_artifacts(items: Any, *, flag: Optional[str] = None,
                     mode = mode(path)
                 except OSError as exc:
                     raise OutputWriteError(path, exc, flag=flag) from exc
-            write_repo_artifact(path, content, flag=flag, mode=mode)
+            write_repo_artifact(path, content, flag=flag, mode=mode, atomic_only=atomic_only)
         except OutputWriteError as exc:
             if written:
                 raise OutputBatchStopped(exc, written) from exc

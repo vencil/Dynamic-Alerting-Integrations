@@ -74,8 +74,10 @@ from _lib_io import (  # noqa: E402  (#1789)
     ensure_dir,  # #3982
     OutputWriteError,
     check_repo_artifact,
+    check_writable_artifact,
     exit_on_output_write_error,
     write_repo_artifact,
+    write_repo_artifacts,
 )
 
 # Current schema version — keep aligned with docs/schemas/migration-state.md.
@@ -215,6 +217,10 @@ def build_manifest(state_files: list[Path], state_dir: Path) -> dict:
     }
 
 
+#: The bits a written state file / manifest ends up with (#3107 v2).
+STATE_FILE_MODE = 0o600
+
+
 def write_json(path: Path, data: dict, *, flag: str | None = None) -> None:
     """Write JSON atomically with stable formatting.
 
@@ -242,9 +248,14 @@ def write_json(path: Path, data: dict, *, flag: str | None = None) -> None:
     universal newlines, producing CRLF files in customer GitOps repos
     that read on Linux CI — causes constant merge noise.
     """
-    payload = encode_json(data) + "\n"
     # #3107 v2: a committed state file / manifest — a repo artifact.
-    write_repo_artifact(path, payload, flag=flag, mode=0o600, atomic_only=True)  # never half a manifest
+    write_repo_artifact(path, json_payload(data), flag=flag, mode=STATE_FILE_MODE,
+                        atomic_only=True)  # never half a manifest
+
+
+def json_payload(data: dict) -> str:
+    """What :func:`write_json` writes for *data*: stable JSON, one LF."""
+    return encode_json(data) + "\n"
 
 
 def read_old_manifest(manifest_path: Path) -> dict | None:
@@ -330,7 +341,13 @@ def reconcile(
 
     report["state_file_count"] = len(state_files)
 
-    # 1. Schema validation + migration per file
+    # 1. Schema validation + migration per file. #4250: the migrated files
+    # are collected, not written here — each is read, judged and migrated on
+    # its own bytes (no read below depends on a write above, and the manifest
+    # is built from the names alone), so every write waits until every file
+    # was read and every target judged writable: a later file gone, unreadable
+    # or read-only no longer leaves the earlier ones migrated.
+    migrated_files: list[tuple[Path, str, int]] = []
     for sf in state_files:
         # #3724: read through `_lib_input.read_bytes` — a selected file gone
         # (or unreadable) since --state-dir was judged is a refusal naming
@@ -376,7 +393,7 @@ def reconcile(
             continue
 
         if not dry_run:
-            write_json(sf, migrated, flag="--state-dir")
+            migrated_files.append((sf, json_payload(migrated), STATE_FILE_MODE))
         report["schema_migrations"].append(
             {"file": str(sf), "from": sv, "to": CURRENT_SCHEMA_VERSION}
         )
@@ -385,6 +402,14 @@ def reconcile(
     new_manifest = build_manifest(state_files, state_dir)
 
     manifest_changed = old_manifest != new_manifest
+    if not dry_run:
+        # #4250: the manifest is judged with the state files, before the first
+        # write — under its own flag, so a refusal names the flag that chose
+        # it (a batch names one); it is written last, as before.
+        if manifest_changed:
+            check_writable_artifact(manifest_path, flag="--manifest-path",
+                                    make_dirs=True, atomic_only=True)
+        write_repo_artifacts(migrated_files, flag="--state-dir", atomic_only=True)
     if manifest_changed:
         if not dry_run:
             # #1789: the wrapper is given the PARENT — the directory this mkdir

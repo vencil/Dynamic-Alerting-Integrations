@@ -1325,3 +1325,137 @@ def test_batch5_add_frontmatter_writes_a_hard_linked_file_from_its_first_name(tm
     text = first.read_text(encoding="utf-8")
     assert text.count("---\n") == 2, text
     assert "lang: zh" in text, text
+
+
+# --- #4250 batch 6 (the batch guard) -----------------------------------------
+#
+# The last two that wrote one target per loop turn, moved so that
+# tests/shared/test_artifact_writes_are_batched.py holds no exception for
+# them. Same shape as batch 5: the targets in the order the tool writes
+# them, the LAST one denied.
+
+def _b6_gen_am_duration_json(tmp_path, mp, request):
+    """Two copies (the real tuple holds one, so a loop over it hid the
+    per-copy write): each judged before the first is written."""
+    mod = importlib.import_module("gen_am_duration_json")
+    (tmp_path / "schema.json").write_text("{}", encoding="utf-8")
+    rels = ("out/a/am-duration.json", "out/b/am-duration.json")
+    targets = [tmp_path / rel for rel in rels]
+    _stale(*targets)
+    mp.setattr(mod, "_repo_root", lambda: tmp_path)
+    mp.setattr(mod, "SCHEMA_REL", "schema.json")
+    mp.setattr(mod, "OUT_RELS", rels)
+    mp.setattr(mod, "render", lambda schema: "NEW\n")
+    mp.setattr(sys, "argv", ["gen_am_duration_json.py"])
+    return mod.main, targets
+
+
+def _b6_state_reconcile(tmp_path, mp, request):
+    """Two state files that need a migration, then the manifest they list
+    (the real registry is empty: a fake 1.0 → 1.1 hop)."""
+    sr = importlib.import_module("state_reconcile")
+    state = tmp_path / "state"
+    state.mkdir()
+    targets = [state / "a.json", state / "b.json"]
+    for p in targets:
+        p.write_text('{"schema_version": "1.0"}\n', encoding="utf-8")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text('{"schema_version": "1.0", "states": []}\n', encoding="utf-8")
+    mp.setattr(sr, "CURRENT_SCHEMA_VERSION", "1.1")
+    mp.setitem(sr.MIGRATIONS, ("1.0", "1.1"), lambda d: {**d, "schema_version": "1.1"})
+    return (lambda: sr.main(["--state-dir", str(state), "--manifest-path", str(manifest)])), \
+        [*targets, manifest]
+
+
+_BATCH6 = {
+    "gen_am_duration_json": _b6_gen_am_duration_json,
+    "state_reconcile": _b6_state_reconcile,
+}
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH6))
+def test_batch6_control_every_target_is_written(tool, tmp_path, monkeypatch, request, capsys):
+    """Must fire: without a refusal every target is rewritten."""
+    run, targets = _BATCH6[tool](tmp_path, monkeypatch, request)
+    before = _snap(targets)
+    rc = _rc(run)
+    err = capsys.readouterr().err
+    assert rc == 0, err
+    after = _snap(targets)
+    for p in targets:
+        assert after[p] is not None and after[p] != before[p], (p, err)
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH6))
+def test_batch6_a_read_only_last_target_leaves_every_target_untouched(
+        tool, tmp_path, monkeypatch, request, capsys):
+    """Before: rc 2 naming the last target, the earlier ones rewritten."""
+    run, targets = _BATCH6[tool](tmp_path, monkeypatch, request)
+    before = _snap(targets)
+    capsys.readouterr()
+    _deny_write(monkeypatch, targets[-1])
+    rc = _rc(run)
+    err = capsys.readouterr().err
+    assert _snap(targets) == before, err
+    assert rc == 2, err
+    assert "not writable" in err and str(targets[-1]) in err, err
+
+
+def test_batch6_state_reconcile_refuses_the_manifest_by_its_own_flag(
+        tmp_path, monkeypatch, request, capsys):
+    """The manifest is judged before the state batch, under `--manifest-path`
+    (the batch names one flag, `--state-dir`)."""
+    run, targets = _b6_state_reconcile(tmp_path, monkeypatch, request)
+    _deny_write(monkeypatch, targets[-1])
+    capsys.readouterr()
+    assert _rc(run) == 2
+    err = capsys.readouterr().err
+    assert "--manifest-path" in err and "--state-dir" not in err, err
+
+
+def test_batch6_state_reconcile_a_state_file_gone_leaves_the_earlier_unmigrated(
+        tmp_path, monkeypatch, request):
+    """Each state file is read before any is written: one gone since
+    --state-dir was listed is rc 2 with the one before it unmigrated (it was
+    already rewritten when the read failed)."""
+    sr = importlib.import_module("state_reconcile")
+    from _lib_exitcodes import CallerError
+    _run, targets = _b6_state_reconcile(tmp_path, monkeypatch, request)
+    first, manifest = targets[0], targets[-1]
+    before = _snap([first, manifest])
+    with pytest.raises(CallerError):
+        sr.reconcile(first.parent, manifest, [first, first.parent / "gone.json"],
+                     state_dir_missing=False)
+    assert _snap([first, manifest]) == before
+
+
+def test_batch6_state_reconcile_writes_atomic_only(tmp_path, monkeypatch, request):
+    """Every write keeps `atomic_only` (never half a state file / manifest)."""
+    seen = []
+    real = _lib_output.write_repo_artifact
+
+    def spy(path, content, **k):
+        seen.append((os.fspath(path), k.get("atomic_only"), k.get("mode")))
+        return real(path, content, **k)
+    sr = importlib.import_module("state_reconcile")
+    monkeypatch.setattr(_lib_output, "write_repo_artifact", spy)
+    monkeypatch.setattr(sr, "write_repo_artifact", spy)
+    run, targets = _b6_state_reconcile(tmp_path, monkeypatch, request)
+    assert _rc(run) == 0
+    assert sorted(seen) == sorted((str(p), True, 0o600) for p in targets)
+
+
+def test_an_atomic_only_batch_judges_the_directory_of_an_existing_file(tmp_path, monkeypatch):
+    """`atomic_only` never rewrites in place: an existing file whose
+    directory takes no temporary file fails at the write — judged first now,
+    the earlier file untouched. Without `atomic_only` it still passes the
+    judgement (the write falls back to in place)."""
+    (tmp_path / "ro").mkdir()
+    first, second = tmp_path / "first.txt", tmp_path / "ro" / "second.txt"
+    _stale(first, second)
+    _deny_write(monkeypatch, tmp_path / "ro")
+    with pytest.raises(OutputWriteError) as info:
+        write_repo_artifacts([(first, "NEW\n"), (second, "NEW\n")], atomic_only=True)
+    assert "atomically" in str(info.value) and str(second) in str(info.value)
+    assert first.read_bytes() == _STALE
+    assert check_writable_artifact(second) == str(second)
