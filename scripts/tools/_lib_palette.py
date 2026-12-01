@@ -71,7 +71,7 @@ PALETTE_SHADES: Tuple[str, ...] = (
 #: Utilities that take a color argument.
 PALETTE_UTILITIES: Tuple[str, ...] = (
     "bg", "text", "border", "border-t", "border-r", "border-b", "border-l",
-    "border-x", "border-y", "ring", "ring-offset", "from", "to", "via",
+    "border-x", "border-y", "border-s", "border-e", "ring", "ring-offset", "from", "to", "via",
     "divide", "placeholder", "outline", "decoration", "accent", "caret",
     "fill", "stroke", "shadow",
 )
@@ -99,8 +99,13 @@ PALETTE_CLASS_RE = re.compile(
 PALETTE_WAIVER_RE = re.compile(r"palette-ok:(.*?)(?:\*/|$)")
 _REASON_RE = re.compile(r"[^\W_]")
 
-#: Which portal source files are scanned.
-PALETTE_SUFFIXES: Tuple[str, ...] = (".jsx", ".js")
+#: Which portal source files are scanned: what the portal build bundles.
+#: build.mjs reads every entry under tools/portal/entries and follows its
+#: imports into tools/portal/src, and its onLoad filter takes these four
+#: suffixes. tests/lint/test_check_design_token_usage.py binds both to
+#: build.mjs and to the hook's `files:` (TestScanScopeMatchesBuild).
+PALETTE_ROOTS: Tuple[str, ...] = ("tools/portal/src", "tools/portal/entries")
+PALETTE_SUFFIXES: Tuple[str, ...] = (".jsx", ".js", ".ts", ".tsx")
 
 
 #: The node helper that blanks comments (the portal's TypeScript).
@@ -144,7 +149,26 @@ def code_lines_many(sources: Dict[str, str]) -> Dict[str, List[str]]:
         raise CommentScanUnavailable(
             "typescript could not parse " + "; ".join(unparsed)
             + "\nthe palette count did not run")
-    return {r["path"]: r["code"].splitlines() for r in result.data}
+    return {r["path"]: split_lines(r["code"]) for r in result.data}
+
+
+def split_lines(text: str) -> List[str]:
+    """Lines split on ``\n`` only. ``str.splitlines`` also breaks on
+    ``\x0c``, ``\x85``, U+2028 and others, which the comment-free text no
+    longer holds where they sat inside a comment, so the raw and the
+    comment-free lines would not pair up. Both sides use this."""
+    return text.split("\n")
+
+
+def waiver_reason(line: str, code_line: str | None = None) -> str | None:
+    """The reason of a ``palette-ok:`` waiver on ``line``, or None (see
+    is_palette_waived)."""
+    m = PALETTE_WAIVER_RE.search(line)
+    if not m or not _REASON_RE.search(m.group(1)):
+        return None
+    if code_line is not None and "palette-ok:" in code_line:
+        return None
+    return m.group(1).strip()
 
 
 def is_palette_waived(line: str, code_line: str | None = None) -> bool:
@@ -152,28 +176,34 @@ def is_palette_waived(line: str, code_line: str | None = None) -> bool:
     comment: ``code_line`` (the same line with comments blanked) no longer
     has the marker, and the reason has a letter or digit. Without
     ``code_line`` only the reason is checked."""
-    m = PALETTE_WAIVER_RE.search(line)
-    if not m or not _REASON_RE.search(m.group(1)):
-        return False
-    return code_line is None or "palette-ok:" not in code_line
+    return waiver_reason(line, code_line) is not None
 
 
-def _palette_in(content: str, code_lines: List[str]) -> List[Tuple[int, str]]:
+def _scan(content: str, code_lines: List[str]):
     found: List[Tuple[int, str]] = []
-    for i, line in enumerate(content.splitlines(), 1):
+    waivers: List[Tuple[int, str]] = []
+    for i, line in enumerate(split_lines(content), 1):
         code = code_lines[i - 1]
-        if is_palette_waived(line, code):
+        reason = waiver_reason(line, code)
+        if reason is not None:
+            waivers.append((i, reason))
             continue
         for m in PALETTE_CLASS_RE.finditer(code):
             found.append((i, m.group(0)))
-    return found
+    return found, waivers
+
+
+def scan_palette_many(sources: Dict[str, str]):
+    """Per source, ``(classes, waivers)``: every counted ``(line, class)``
+    and every waived ``(line, reason)``, with one TypeScript run."""
+    code = code_lines_many(sources)
+    return {k: _scan(v, code[k]) for k, v in sources.items()}
 
 
 def find_palette_classes_many(sources: Dict[str, str]) -> Dict[str, List[Tuple[int, str]]]:
     """``(line_number, class)`` for every counted palette class, per source,
     with one TypeScript run for all of them."""
-    code = code_lines_many(sources)
-    return {k: _palette_in(v, code[k]) for k, v in sources.items()}
+    return {k: v[0] for k, v in scan_palette_many(sources).items()}
 
 
 @functools.lru_cache(maxsize=256)

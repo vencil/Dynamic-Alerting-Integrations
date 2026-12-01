@@ -97,7 +97,7 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
 
 **什麼算色票。** 名單只有一份，在 `scripts/tools/_lib_palette.py`：色彩 utility（`bg-`、`text-`、`border-`、`ring-`、`from-`／`to-`／`via-`、`divide-`、`placeholder-`、`outline-`、`fill-`、`stroke-`、`shadow-` 等）後面接 Tailwind v3 預設的全部 22 個色系加色階（`slate` `gray` `zinc` `neutral` `stone` `red` `orange` `amber` `yellow` `lime` `green` `emerald` `teal` `cyan` `sky` `blue` `indigo` `violet` `purple` `fuchsia` `pink` `rose`，色階 50–950），或接 `white`／`black`。`md:`、`hover:` 這類前綴與 `/50` 這類透明度後綴照樣算。`//` 與 `/* */` 註解裡的字、檔頭的 YAML frontmatter 不算；哪裡是註解由 portal 自己的 TypeScript parser 判斷（node 執行 `scripts/tools/lint/_ts_comment_free.mjs`），所以字串、template literal、regex 或 JSX 文字裡的 `/*`、`//` 照樣是程式碼。沒有 node、或 `tools/portal` 底下沒有 lockfile 指定版本的 typescript（`make portal-deps`）時，lint 結束碼 2，不給結論。`gray-*` 與其他色系一視同仁，沒有准用的中性色票。
 
-**怎麼擋。** pre-commit 與 CI 的 `design-token-usage`（`scripts/tools/lint/check_design_token_usage.py`）每次全量掃描 `tools/portal/src/` 下所有 `.jsx` 與 `.js`，逐檔計數，與 `tools/portal/palette-baseline.json` 比對。這份檔案是 `{repo 相對路徑: 計數}`，只列計數大於 0 的檔、鍵依字母排序，由 `--update-baseline` 產生。下列四種情況都擋：
+**怎麼擋。** pre-commit 與 CI 的 `design-token-usage`（`scripts/tools/lint/check_design_token_usage.py`）每次全量掃描 portal build 會打包的所有原始碼——`tools/portal/src/` 與 `tools/portal/entries/` 下的 `.jsx`、`.js`、`.ts`、`.tsx`（範圍與副檔名定義在 `_lib_palette.py`，由測試對齊 `build.mjs` 與 hook 的 `files:`）——逐檔計數。不是 UTF-8 或讀不到的檔結束碼 2 並點名，不會被略過，與 `tools/portal/palette-baseline.json` 比對。這份檔案是 `{repo 相對路徑: 計數}`，只列計數大於 0 的檔、鍵依字母排序，由 `--update-baseline` 產生。下列四種情況都擋：
 
 | 情況 | 為什麼擋 |
 |---|---|
@@ -170,7 +170,9 @@ function severityBadgeClass(severity) {
 - **改名偵測有門檻。** 改名配對用 git 預設的相似度門檻；改動太多的搬檔會被當成刪除加新檔，新檔的 `base_recount` 為 0，檔內的色票全部算新增。
 - **parse error 不給結論。** TypeScript parser 對任何一份檔（head 或 base 那份）回報 parse error 時，結束碼 2 並點名檔案：那份檔的註解可能沒被看到。
 - **需要 node 與 portal 的 typescript。** 沒有就不給結論（結束碼 2），不會當成通過。
-- **拼接出來的 class 看不到。** 見上文終態；在那之前靠 review。
+- **拼接出來的 class 看不到。** 見上文終態；在那之前靠 review。以 `theme()` 取色（例如 `bg-[theme(colors.red.500)]`）或在 class 名裡加跳脫字元的寫法同樣不算。
+- **新增豁免要人審，lint 只負責讓它看得見。** 在舊的色票行補上 `palette-ok`，就空出一個計數，可以同時在別行新增一個不帶豁免的色票，總數不變而過關。兩者在計數上分不出來，擋新豁免又會讓豁免失去作用，所以 diff 模式下某檔的豁免比 diff base 多時，lint 列出每個新的豁免（檔案、行號、理由），以及該檔 head 比 base 多出來的未豁免色票，結束碼不變。
+- **抽到新的共用樣式檔會被擋。** 把既有的 class 搬到一支新檔（例如 `glossary-styles.js`），新檔在 diff base 上不存在，`base_recount` 為 0，即使 baseline 已更新也會擋。出路有兩個：先把這些 class 遷成 token 再搬，或在新檔逐行加 `palette-ok`。
 - **`white`／`black` 也算。** `text-white` 疊在飽和底色上很常見，改的時候要選對應的 token，不能只換成另一個寫死的顏色。
 - **portal 的 component-health 頁面不是即時資料。** `tools/portal/src/interactive/tools/component-health.jsx` 內嵌的是一份寫死的快照（頁面標示快照日期 2026-04-17），不會隨掃描器更新；頁面已拿掉分組欄位，色票的現況以 baseline 為準。
 - **測試只守住一部分。** `tests/lint/test_check_design_token_usage.py` 守住色票的判定、註解由 parser 判斷（字串裡的 `/*` 不是註解）、逐行豁免、四種擋下的情況、head 不得高於 `base_recount`（解開註解、JSDoc 改成模板字串會擋；改名與計數定義改變放行；`diff.mnemonicPrefix` 不影響結果）、parse error 結束碼 2、字串裡的 `palette-ok` 不算豁免、bypass 不適用於色票、`.js` 有被計數，以及 repo 的 baseline 與 head 一致；`tests/dx/test_scan_component_health.py` 守住掃描器與 lint 匯入同一個函式、對每個註冊工具算出與 baseline 相同的數字，以及 archived 工具的排除與 `archive_candidates` 的判準。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則沒有直接的單元測試。

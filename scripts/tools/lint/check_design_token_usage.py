@@ -32,8 +32,13 @@ diff vs base emit findings. Override with --full-scan for periodic manual
 audit. Scanned files: .jsx under tools/portal/src/interactive/tools and
 tools/portal/src/getting-started.
 
-Rule (d) is a per-file count ratchet and ALWAYS counts every .jsx / .js file
-under tools/portal/src. It fails when a file's count rises above the
+Rule (d) is a per-file count ratchet and ALWAYS counts every file the portal
+build bundles: .jsx / .js / .ts / .tsx under tools/portal/src and
+tools/portal/entries (_lib_palette.PALETTE_ROOTS / PALETTE_SUFFIXES, bound to
+build.mjs by a test). A file that is not UTF-8 or cannot be read is exit 2.
+In diff mode, a file with more palette-ok waivers than at the diff base is
+listed (each new waiver and the file's unwaived classes beyond the base) for
+review; that note does not change the exit code. It fails when a file's count rises above the
 baseline, when it drops below the baseline without the baseline being
 updated, when the baseline lists a file that no longer exists, and when a
 file missing from the baseline has any palette class. In diff mode every
@@ -92,6 +97,7 @@ from _lib_palette import (  # noqa: E402  (#4292: one palette definition)
     CommentScanUnavailable,
     find_palette_classes_many,
     iter_palette_files,
+    scan_palette_many,
 )
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
@@ -112,6 +118,7 @@ DESIGN_TOKENS = REPO_ROOT / "docs" / "assets" / "design-tokens.css"
 # Rule (d) scans the whole portal source tree (.jsx AND .js) on every run and
 # compares per-file counts with this baseline (#4292).
 PORTAL_SRC = REPO_ROOT / "tools" / "portal" / "src"
+PORTAL_ENTRIES = REPO_ROOT / "tools" / "portal" / "entries"
 PALETTE_BASELINE = REPO_ROOT / "tools" / "portal" / "palette-baseline.json"
 PALETTE_BASELINE_REL = "tools/portal/palette-baseline.json"
 # Rules (a)(b)(c) scan .jsx only (rule (d) alone also scans .js).
@@ -468,28 +475,63 @@ def check_saturated_token_as_text(content: str, filename: str) -> List[Dict]:
 # A line carrying `palette-ok: <reason>` is not counted.
 
 
-def scan_palette_counts(root: Path | None = None) -> Dict[str, List[Tuple[int, str]]]:
-    """Return {repo-relative posix path: [(line, class), ...]} for every
-    scanned file under ``root`` (default PORTAL_SRC), including files with
-    zero palette classes. One TypeScript run covers every file; raises
-    CommentScanUnavailable when it cannot run."""
-    root = PORTAL_SRC if root is None else root
+def palette_roots() -> List[Path]:
+    """The trees rule (d) counts: what the portal build bundles
+    (_lib_palette.PALETTE_ROOTS — the entries and the source they import)."""
+    return [PORTAL_SRC, PORTAL_ENTRIES]
+
+
+def _rel(path: Path) -> str:
+    try:
+        return path.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _decode(raw: bytes, where: str) -> str:
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise SourceReadError(
+            f"{where}: not UTF-8 ({exc.reason} at byte {exc.start}) — the palette "
+            f"count cannot read it; save it as UTF-8") from exc
+
+
+def scan_palette(root: Path | None = None):
+    """``(classes, waivers)`` per repo-relative posix path for every scanned
+    file under ``root`` (default: every palette root), including files with
+    none. One TypeScript run covers every file. A file that cannot be read
+    or is not UTF-8 raises SourceReadError (exit 2): skipping it would drop
+    its classes from the count, and a baseline entry for it would then read
+    as a file that no longer exists."""
+    roots = palette_roots() if root is None else [root]
     sources: Dict[str, str] = {}
-    for path in iter_palette_files(root):
-        try:
-            content = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
-        try:
-            rel = path.relative_to(REPO_ROOT).as_posix()
-        except ValueError:
-            rel = path.as_posix()
-        sources[rel] = content
-    return find_palette_classes_many(sources)
+    for r in roots:
+        for path in iter_palette_files(r):
+            rel = _rel(path)
+            try:
+                raw = path.read_bytes()
+            except OSError as exc:
+                raise SourceReadError(f"{rel}: cannot read ({exc})") from exc
+            sources[rel] = _decode(raw, rel)
+    scanned = scan_palette_many(sources)
+    return ({k: v[0] for k, v in scanned.items()},
+            {k: v[1] for k, v in scanned.items()})
+
+
+def scan_palette_counts(root: Path | None = None) -> Dict[str, List[Tuple[int, str]]]:
+    """Return {repo-relative posix path: [(line, class), ...]} (see
+    scan_palette)."""
+    return scan_palette(root)[0]
 
 
 class BaselineError(Exception):
-    """The baseline file is missing or malformed (here or at the diff base)."""
+    """The baseline file is missing or malformed, or the diff base cannot be
+    read: no verdict (exit 2)."""
+
+
+class SourceReadError(BaselineError):
+    """A scanned source file cannot be read or is not UTF-8 (exit 2)."""
 
 
 def parse_palette_baseline(raw: str, where: str) -> Dict[str, int]:
@@ -521,6 +563,10 @@ def load_palette_baseline(path: Path | None = None) -> Dict[str, int]:
     return parse_palette_baseline(raw, str(path))
 
 
+def _git_bytes(args: List[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], capture_output=True, cwd=str(REPO_ROOT), timeout=30)
+
+
 def _git(args: List[str]) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["git", *args], capture_output=True, text=True, encoding="utf-8",
@@ -528,11 +574,8 @@ def _git(args: List[str]) -> subprocess.CompletedProcess:
     )
 
 
-def _portal_src_rel() -> str:
-    try:
-        return PORTAL_SRC.relative_to(REPO_ROOT).as_posix()
-    except ValueError:
-        return str(PORTAL_SRC)
+def _palette_pathspecs() -> List[str]:
+    return [_rel(r) for r in palette_roots()]
 
 
 def rename_map(base: str) -> Dict[str, str]:
@@ -541,7 +584,7 @@ def rename_map(base: str) -> Dict[str, str]:
     ``a/`` / ``b/`` prefixes, so ``diff.mnemonicPrefix`` and quoting do not
     matter). Raises BaselineError if git fails."""
     proc = _git(["diff", "--name-status", "-M", "-z", "--no-ext-diff", base,
-                 "--", _portal_src_rel()])
+                 "--", *_palette_pathspecs()])
     if proc.returncode != 0:
         raise BaselineError(f"git diff --name-status -M {base} failed: {proc.stderr.strip()}")
     fields = proc.stdout.split("\0")
@@ -559,32 +602,84 @@ def rename_map(base: str) -> Dict[str, str]:
     return out
 
 
-def base_recount(
-    base: str, head_counts: Dict[str, List[Tuple[int, str]]]
-) -> Dict[str, List[Tuple[int, str]]]:
-    """For every head file with palette classes, its content at ``base``
-    (through a rename, its old path's content) counted by THIS counter.
-    A file that does not exist at ``base`` counts 0. One TypeScript run for
-    all base contents. Raises BaselineError if git fails, and
+def base_rescan(base: str, head_counts: Dict[str, List[Tuple[int, str]]],
+                head_waivers: Dict[str, List[Tuple[int, str]]] | None = None):
+    """For every head file with palette classes or waivers, its content at
+    ``base`` (through a rename, its old path's content) scanned by THIS
+    counter: ``(classes, waivers)`` per head path. A file that does not
+    exist at ``base`` has none. One TypeScript run for all base contents.
+    Raises BaselineError if git fails or a base file is not UTF-8, and
     CommentScanUnavailable if the count cannot run."""
+    head_waivers = head_waivers or {}
+    wanted = [p for p in head_counts if head_counts[p] or head_waivers.get(p)]
     renames = rename_map(base)
     sources: Dict[str, str] = {}
     origin: Dict[str, str] = {}
-    for path, occ in head_counts.items():
-        if not occ:
-            continue
+    for path in wanted:
         old = renames.get(path, path)
         spec = f"{base}:{old}"
         if _git(["cat-file", "-e", spec]).returncode != 0:
-            continue  # new at head: base_recount 0
-        shown = _git(["show", spec])
+            continue  # new at head: nothing at the base
+        shown = _git_bytes(["show", spec])
         if shown.returncode != 0:
-            raise BaselineError(f"cannot read {spec}: {shown.stderr.strip()}")
-        sources[old] = shown.stdout
+            raise BaselineError(f"cannot read {spec}: "
+                                f"{shown.stderr.decode('utf-8', 'replace').strip()}")
+        sources[old] = _decode(shown.stdout, spec)
         origin[path] = old
-    counted = find_palette_classes_many(sources)
-    return {path: (counted[origin[path]] if path in origin else [])
-            for path, occ in head_counts.items() if occ}
+    scanned = scan_palette_many(sources)
+    classes = {p: (scanned[origin[p]][0] if p in origin else []) for p in wanted}
+    waivers = {p: (scanned[origin[p]][1] if p in origin else []) for p in wanted}
+    return classes, waivers
+
+
+def base_recount(
+    base: str, head_counts: Dict[str, List[Tuple[int, str]]]
+) -> Dict[str, List[Tuple[int, str]]]:
+    """The base_rescan classes of every head file with palette classes."""
+    return base_rescan(base, head_counts)[0]
+
+
+def new_waivers(head_waivers: Dict[str, List[Tuple[int, str]]],
+                base_waivers: Dict[str, List[Tuple[int, str]]],
+                head_counts: Dict[str, List[Tuple[int, str]]],
+                base_classes: Dict[str, List[Tuple[int, str]]]) -> List[Dict]:
+    """Files with more ``palette-ok`` waivers than at the diff base.
+
+    A new waiver on an existing line frees one count, which a new unwaived
+    class elsewhere in the file can take without any rise; the two are not
+    told apart by counting, and blocking new waivers would make the waiver
+    useless. So this only REPORTS: each new waiver (by reason, multiset
+    difference) and the unwaived classes the head has beyond the base.
+    """
+    out: List[Dict] = []
+    for path, hw in sorted(head_waivers.items()):
+        bw = base_waivers.get(path, [])
+        if len(hw) <= len(bw):
+            continue
+        left = Counter(r for _, r in bw)
+        fresh = []
+        for ln, reason in hw:
+            if left[reason] > 0:
+                left[reason] -= 1
+            else:
+                fresh.append((ln, reason))
+        extra = [(ln, c) for ln, c, x in extra_occurrences(
+            head_counts.get(path, []), base_classes.get(path, [])) if x]
+        out.append({"path": path, "waivers": fresh, "extra": extra})
+    return out
+
+
+def print_new_waivers(report: List[Dict]) -> None:
+    if not report:
+        return
+    print("note: palette-ok waivers rose against the diff base — a reviewer must "
+          "judge each one; the lint only makes them visible (exit code unchanged):")
+    for r in report:
+        for ln, reason in r["waivers"]:
+            print(f"  {r['path']}:{ln}  {reason}")
+        extra = ", ".join(f"L{ln} {c}" for ln, c in r["extra"]) or "none"
+        print(f"    unwaived classes in {r['path']} not in the diff base: {extra}")
+    print()
 
 
 def extra_occurrences(head: List[Tuple[int, str]], base: List[Tuple[int, str]]):
@@ -813,8 +908,8 @@ def main():
     args = parser.parse_args()
 
     try:
-        palette_counts = scan_palette_counts()
-    except CommentScanUnavailable as e:
+        palette_counts, palette_waivers = scan_palette()
+    except (CommentScanUnavailable, BaselineError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
@@ -836,6 +931,7 @@ def main():
     # Resolve scan mode for rules (a)(b)(c); in diff mode the same base is
     # what rule (d) recounts.
     recount = None
+    waiver_report: List[Dict] = []
     if args.full_scan:
         scan_mode = "full-scan"
         diff_base = None
@@ -847,7 +943,8 @@ def main():
             sys.exit(EXIT_CALLER_ERROR)
         scan_mode = f"diff vs {base_label}"
         try:
-            recount = base_recount(diff_base, palette_counts)
+            recount, base_waivers = base_rescan(diff_base, palette_counts, palette_waivers)
+            waiver_report = new_waivers(palette_waivers, base_waivers, palette_counts, recount)
         except (BaselineError, CommentScanUnavailable) as e:
             print(f"ERROR: {e}", file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
@@ -860,6 +957,7 @@ def main():
 
     all_files = set(hex_issues.keys()) | set(px_issues.keys()) | set(token_issues.keys())
     abc_violations = 0
+    print_new_waivers(waiver_report)
 
     if not all_files and not palette_findings:
         print(f"✓ 設計 token 使用檢查通過 (mode={scan_mode}; palette "

@@ -1245,6 +1245,11 @@ jobs:
       # netpol consumer set, egress allowlist, the VRL render tests) skips
       # silently without it. setup-helm failing open would hide all of them.
       VIBE_REQUIRE_HELM: "1"
+      # And for the palette count (#4292): every rule (d) test of
+      # design-token-usage is skipif-gated on node + the portal's typescript
+      # (installed by the portal deps step below); a broken install would
+      # skip them all. test_typescript_present_when_required fails instead.
+      VIBE_REQUIRE_PORTAL_TS: "1"
       # And for the role verdict's permission cases
       # (tests/shared/test_lib_parse_tree_entries.py): run as root without
       # setpriv they would skip, leaving EACCES unmeasured.
@@ -1484,6 +1489,7 @@ jobs:
         run: |
           npm ci --prefix tools/portal --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=5000
           test -f tools/portal/node_modules/esbuild/package.json
+          test -f tools/portal/node_modules/typescript/package.json
 
       - name: Cache pip packages
         uses: actions/cache@v5

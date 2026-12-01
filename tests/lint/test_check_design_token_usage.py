@@ -627,6 +627,24 @@ def _ts_missing():
 needs_ts = pytest.mark.skipif(_ts_missing() is not None, reason=_ts_missing() or "")
 
 
+def _ts_required():
+    """Why this run must have node + the portal's typescript, or None."""
+    if os.environ.get("VIBE_REQUIRE_PORTAL_TS") == "1":
+        return "VIBE_REQUIRE_PORTAL_TS=1 (the CI job runs npm ci --prefix tools/portal)"
+    if os.environ.get("CLAUDE_CODE_REMOTE") == "true":
+        return ("CLAUDE_CODE_REMOTE=true (.claude/hooks/session-start.sh installs the "
+                "portal deps; check /tmp/vibe-session-start-hook.ran)")
+    return None
+
+
+def test_typescript_present_when_required():
+    """Fail closed: without node + typescript every rule (d) test below
+    skips, and a broken install step would turn them into a green no-op."""
+    why = _ts_required()
+    if why:
+        assert _ts_missing() is None, f"{why}: but {_ts_missing()}"
+
+
 def _classes(content):
     return [cls for _, cls in palette.find_palette_classes(content)]
 
@@ -864,6 +882,7 @@ class TestRiseAgainstBaseRecount:
         import io
         monkeypatch.setattr(dtu, "REPO_ROOT", root)
         monkeypatch.setattr(dtu, "PORTAL_SRC", root / "tools" / "portal" / "src")
+        monkeypatch.setattr(dtu, "PORTAL_ENTRIES", root / "tools" / "portal" / "entries")
         monkeypatch.setattr(dtu, "PALETTE_BASELINE", root / self.BL)
         monkeypatch.setattr(dtu, "scan_jsx_files", lambda diff_base=None: ({}, {}, {}))
         monkeypatch.setattr(dtu, "resolve_diff_base_labeled", lambda explicit=None: (base, "base"))
@@ -956,6 +975,21 @@ class TestRiseAgainstBaseRecount:
         code, _ = self._main(monkeypatch, tmp_path, base, update=False)
         assert code == 2
 
+    def test_new_waiver_that_frees_a_count_is_reported(self, monkeypatch, tmp_path):
+        # F3: waive an old line and add an unwaived class elsewhere: the
+        # count is unchanged, so it passes, but the new waiver is listed.
+        body = ("export const A = 'text-red-600';\n"
+                "export const B = 'bg-gray-50';\n")
+        base = self._base(tmp_path, {self.A: body})
+        p = tmp_path / self.A
+        p.write_text(body.replace("'text-red-600';", "'text-red-600'; // palette-ok: legacy x")
+                     + "export const C = 'text-white';\n", encoding="utf-8")
+        code, out = self._main(monkeypatch, tmp_path, base)
+        assert code == 0, out
+        assert "palette-ok waivers rose against the diff base" in out
+        assert f"{self.A}:1  legacy x" in out
+        assert "L3 text-white" in out
+
     def test_extra_occurrences_first(self):
         head = [(3, "text-red-600"), (9, "bg-gray-50"), (12, "text-red-600")]
         base = [(3, "text-red-600"), (7, "bg-gray-50")]
@@ -963,15 +997,20 @@ class TestRiseAgainstBaseRecount:
             (12, "text-red-600", True), (3, "text-red-600", False), (9, "bg-gray-50", False)]
 
 
-def _run_main(monkeypatch, tmp_path, argv, *, src, baseline, pr_body=None):
-    """Run main() on a tmp tree (no git); returns (exit code, stdout)."""
+def _run_main(monkeypatch, tmp_path, argv, *, src, baseline, pr_body=None, raw=None):
+    """Run main() on a tmp tree (no git); returns (exit code, stdout).
+    ``raw`` maps a name to bytes written as is (an encoding test)."""
     import io
     root = tmp_path / "src"
     for rel, content in src.items():
         _write(root, rel, content)
+    for rel, data in (raw or {}).items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(data)
     bl = tmp_path / "palette-baseline.json"
     bl.write_text(json.dumps(baseline), encoding="utf-8")
     monkeypatch.setattr(dtu, "PORTAL_SRC", root)
+    monkeypatch.setattr(dtu, "PORTAL_ENTRIES", tmp_path / "no-entries")
     monkeypatch.setattr(dtu, "PALETTE_BASELINE", bl)
     monkeypatch.setattr(dtu, "scan_jsx_files", lambda diff_base=None: ({}, {}, {}))
     if pr_body is None:
@@ -995,6 +1034,88 @@ class TestMainWiring:
         code, out = _run_main(monkeypatch, tmp_path, ["--ci", "--full-scan"], src=src,
                               baseline={rel: 1}, pr_body=body)
         assert code == 1 and "does not cover rule (d)" in out
+
+    def test_non_utf8_new_file_is_caller_error(self, monkeypatch, tmp_path, capsys):
+        raw = {"latin.jsx": "const c = 'text-red-600'; // caf\xe9\n".encode("latin-1")}
+        code, out = _run_main(monkeypatch, tmp_path, ["--ci", "--full-scan"], src={},
+                              baseline={}, raw=raw)
+        assert code == 2
+        assert "latin.jsx: not UTF-8" in capsys.readouterr().err
+
+    def test_baseline_file_saved_as_cp950_is_caller_error_not_gone(self, monkeypatch, tmp_path,
+                                                                   capsys):
+        text = "// 詞彙表\nconst c = 'text-red-600 bg-gray-50';\n"
+        rel = (tmp_path / "src" / "glossary.jsx").as_posix()
+        code, out = _run_main(monkeypatch, tmp_path, ["--ci", "--full-scan"], src={},
+                              baseline={rel: 2}, raw={"glossary.jsx": text.encode("cp950")})
+        assert code == 2
+        assert "no longer exists" not in out
+        assert "glossary.jsx: not UTF-8" in capsys.readouterr().err
+
+    def test_update_baseline_refuses_unreadable_file(self, monkeypatch, tmp_path):
+        bl_before = {"x": 1}
+        code, _ = _run_main(monkeypatch, tmp_path, ["--update-baseline"], src={},
+                            baseline=bl_before,
+                            raw={"g.jsx": "const s = '詞';\n".encode("cp950")})
+        assert code == 2
+        assert json.loads((tmp_path / "palette-baseline.json").read_text(encoding="utf-8")) == bl_before
+
+
+class TestScanScopeMatchesBuild:
+    """Rule (d) counts exactly what the portal build bundles (F2)."""
+
+    BUILD = Path(REPO_ROOT) / "tools" / "portal" / "build.mjs"
+
+    def test_suffixes_are_the_build_onload_filter(self):
+        import re as _re
+        text = self.BUILD.read_text(encoding="utf-8")
+        m = _re.search(r"onLoad\(\{ filter: /\\\.\(([a-z|]+)\)\$/ \}", text)
+        assert m, "build.mjs onLoad filter not found — update this test with the build"
+        assert {"." + x for x in m.group(1).split("|")} == set(palette.PALETTE_SUFFIXES)
+
+    def test_roots_cover_the_entries_and_what_they_import(self):
+        import re as _re
+        text = self.BUILD.read_text(encoding="utf-8")
+        assert "resolve(__dirname, 'entries')" in text
+        roots = [Path(REPO_ROOT) / r for r in palette.PALETTE_ROOTS]
+        assert Path(REPO_ROOT) / "tools" / "portal" / "entries" in roots
+        assert [dtu._rel(r) for r in dtu.palette_roots()] == list(palette.PALETTE_ROOTS)
+        entries = sorted((Path(REPO_ROOT) / "tools" / "portal" / "entries").glob("*.entry.*"))
+        assert entries
+        for e in entries:
+            for spec in _re.findall(r"from\s+['\"](\.{1,2}/[^'\"]+)['\"]", e.read_text(encoding="utf-8")):
+                target = (e.parent / spec).resolve()
+                assert any(target.is_relative_to(r.resolve()) for r in roots), (e, spec)
+
+    def test_hook_files_pattern_covers_every_root_and_suffix(self):
+        import re as _re
+        import yaml as _yaml
+        cfg = _yaml.safe_load((Path(REPO_ROOT) / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+        hook = [h for r in cfg["repos"] for h in r.get("hooks", []) if h.get("id") == "design-token-usage"]
+        assert len(hook) == 1
+        pat = _re.compile(hook[0]["files"])
+        for root in palette.PALETTE_ROOTS:
+            for suf in palette.PALETTE_SUFFIXES:
+                assert pat.search(f"{root}/x/y{suf}"), (root, suf)
+
+    @needs_ts
+    def test_ts_and_tsx_are_counted(self, tmp_path):
+        _write(tmp_path, "a.ts", "export const c: string = 'bg-blue-50';\n")
+        _write(tmp_path, "b.tsx", "export const B = (): JSX.Element => <p className='text-white' />;\n")
+        counts = dtu.scan_palette_counts(tmp_path)
+        assert {Path(k).name: len(v) for k, v in counts.items()} == {"a.ts": 1, "b.tsx": 1}
+
+
+@needs_ts
+class TestLineSplitting:
+    def test_form_feed_and_unicode_breaks_in_comments_keep_lines_paired(self):
+        # \x0c and \x85 do not end a JS line comment; U+2028/2029 do, so they
+        # sit in a block comment here. str.splitlines() breaks on all four.
+        content = ("// a\x0cb\x85c text-red-500\n"
+                   "/* e\u2028f\u2029g text-black */ const k = 'text-blue-700';\n"
+                   "const w = 'bg-white'; // palette-ok: logo\n"
+                   "const z = 'text-black';\n")
+        assert palette.find_palette_classes(content) == [(2, "text-blue-700"), (4, "text-black")]
 
 
 # ---------------------------------------------------------------------------

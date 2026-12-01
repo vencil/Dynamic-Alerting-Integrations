@@ -546,7 +546,7 @@ repos:
         entry: python3 -X utf8 scripts/tools/lint/check_design_token_usage.py --ci
         language: python
         pass_filenames: false
-        files: ^(tools/portal/src/.*\.jsx?|tools/portal/(palette-baseline\.json|package-lock\.json)|scripts/tools/_lib_palette\.py|scripts/tools/lint/(check_design_token_usage\.py|_ts_comment_free\.mjs))$
+        files: ^(tools/portal/(src|entries)/.*\.(jsx?|tsx?)|tools/portal/(palette-baseline\.json|package-lock\.json)|scripts/tools/_lib_palette\.py|scripts/tools/lint/(check_design_token_usage\.py|_ts_comment_free\.mjs))$
         # PR #387: rules (a)(b)(c) diff-only (lint-policy.md §3 class b);
         # promoted from [manual] to default pre-commit stage to match
         # other class (b) lints and let CI Lint job invoke directly.
