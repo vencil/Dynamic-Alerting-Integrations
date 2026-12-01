@@ -155,6 +155,12 @@ def scan_env(tmp_path, monkeypatch):
         yaml.safe_dump(registry, sort_keys=False), encoding="utf-8"
     )
 
+    # Palette counts come from ESLint's bulk suppressions (#4292); keys are
+    # relative to tools/portal, so none of these fixture files is listed.
+    portal = tmp_path / "tools" / "portal"
+    portal.mkdir(parents=True)
+    (portal / "eslint-suppressions.json").write_text("{}", encoding="utf-8")
+
     # Point module globals at tmp_path fixtures.
     monkeypatch.setattr(sch, "REPO", tmp_path)
     monkeypatch.setattr(sch, "REGISTRY", registry_path)
@@ -302,3 +308,49 @@ class TestDefaultJsxRoot:
             f"{len(missing)} registry file: entries do not resolve under "
             f"JSX_ROOT default {sch.JSX_ROOT}: {missing[:5]}"
         )
+
+
+# ---------------------------------------------------------------------------
+# Palette counts (#4292): one definition, ESLint's. The scanner reads the
+# per-file counts from ESLint's bulk suppressions and defines no pattern.
+# ---------------------------------------------------------------------------
+class TestPaletteCountsFromSuppressions:
+    def test_scanner_defines_no_palette_pattern(self):
+        assert not hasattr(sch, "_TAILWIND_PALETTE_RE")
+        assert not hasattr(sch, "count_tailwind_palette")
+
+    def test_reads_rule_counts_with_repo_relative_keys(self, tmp_path):
+        p = tmp_path / "s.json"
+        p.write_text(
+            '{"src/a.jsx": {"da/no-tailwind-palette": {"count": 3}},'
+            ' "src/b.js": {"da/no-tailwind-palette": {"count": 2}},'
+            ' "src/c.js": {"other/rule": {"count": 9}}}', encoding="utf-8")
+        assert sch.load_palette_counts(p) == {
+            "tools/portal/src/a.jsx": 3, "tools/portal/src/b.js": 2}
+
+    @pytest.mark.parametrize("text", ["", "[]", '{"a": {"da/no-tailwind-palette": {}}}',
+                                      '{"a": {"da/no-tailwind-palette": {"count": true}}}'])
+    def test_unreadable_or_malformed_is_no_verdict(self, tmp_path, text):
+        p = tmp_path / "s.json"
+        p.write_text(text, encoding="utf-8")
+        with pytest.raises(sch.PaletteCountsUnavailable):
+            sch.load_palette_counts(p)
+        with pytest.raises(sch.PaletteCountsUnavailable):
+            sch.load_palette_counts(tmp_path / "missing.json")
+
+    def test_scan_uses_the_suppressions_count(self, scan_env, monkeypatch):
+        monkeypatch.setattr(sch, "load_palette_counts", lambda: {
+            "docs/interactive/tools/ActiveTool.jsx": 4})
+        data = sch.scan(today=datetime(2026, 4, 19, tzinfo=timezone.utc))
+        by_key = {r["key"]: r for r in data["tools"]}
+        assert by_key["active-tool"]["tailwind_palette"] == 4
+        assert by_key["legacy-tool"]["tailwind_palette"] == 0
+        assert data["summary"]["palette_suppressions"] == {"files": 1, "total": 4}
+
+    def test_repo_counts_cover_registered_tools(self):
+        counts = sch.load_palette_counts()
+        assert sum(counts.values()) > 0
+        reg = yaml.safe_load(sch.REGISTRY.read_text(encoding="utf-8"))
+        registered = {(sch.JSX_ROOT / t["file"]).relative_to(sch.REPO).as_posix()
+                      for t in reg["tools"]}
+        assert registered & set(counts), "no registered tool has a palette count"

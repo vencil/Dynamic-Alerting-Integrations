@@ -1,12 +1,12 @@
 ---
-title: "ADR-013: Component Health Scanner — Tier Scoring Algorithm and token_density Auxiliary Metric"
+title: "ADR-013: Component Health Tier Scoring and a Per-File Baseline for Tailwind Palette Classes"
 tags: [adr, metrics, component-health, design-tokens, tier-scoring, v2.7.0]
 audience: [frontend-developers, platform-engineers, maintainers]
 version: v2.9.0
 lang: en
 ---
 
-# ADR-013: Component Health Scanner — Tier Scoring Algorithm and token_density Auxiliary Metric
+# ADR-013: Component Health Tier Scoring and a Per-File Baseline for Tailwind Palette Classes
 
 > **Language / 語言：** **English (Current)** | [中文](./013-component-health-token-density-metric.md)
 
@@ -16,12 +16,13 @@ lang: en
 
 Revised 2026-11-24: rewritten to describe current behavior; the decision is unchanged.
 
+Revised 2026-12-01: decision 2 now reads "every new palette class is blocked, existing ones are not forced out; progress is a per-file count", carried out by an ESLint rule and ESLint's built-in bulk suppressions, and the end state with its trigger is recorded. The `token_density` ratio is no longer the progress metric.
+
 ## Decision
 
-`scripts/tools/dx/scan_component_health.py` scans every portal interactive tool (a JSX file) registered in `docs/assets/tool-registry.yaml` and makes two kinds of judgement. Both live in the same tool, so they share one ADR.
-
-1. **Tier is the sum of five signals, not "how many documents reference the tool"** (the registry's `appears_in`). `appears_in` is still copied into the output but is not scored.
-2. **Design-token migration progress looks at both tokens and leftover palette classes, not the token count alone.** A design token here is a CSS variable such as `var(--da-…)`; a palette class is a hard-coded Tailwind color class such as `bg-slate-100`. The ratio metric `token_density` that this ADR originally defined is **not implemented**; see below.
+1. **Tier is the sum of five signals, not "how many documents reference the tool"** (the registry's `appears_in`). `appears_in` is still copied into the output but is not scored. This part is produced by `scripts/tools/dx/scan_component_health.py`, which scans every portal interactive tool registered in `docs/assets/tool-registry.yaml`.
+2. **Every new hard-coded Tailwind palette class is blocked; existing ones are not forced out. Migration progress is a per-file count.** The ESLint rule `da/no-tailwind-palette` does the counting, the per-file ceiling lives in ESLint's bulk suppressions file, and the scanner reads that file instead of counting on its own. A palette class is a Tailwind class that hard-codes a color, such as `text-gray-600`, `bg-red-50` or `text-white`; it does not flip in the dark theme. A design token is a CSS variable such as `var(--da-color-…)`, which flips under `[data-theme="dark"]`.
+3. **End state**: once the suppressions sum to zero and every exempted line has moved to a token or has a matching theme color, jsx-loader sets `tailwind.config.theme.colors` to tokens only, so even classes assembled from strings are closed off by the mechanism itself. This step has not been taken; its trigger is below.
 
 ### Tier classification
 
@@ -73,33 +74,39 @@ In the registry, `threshold-heatmap` has an empty `appears_in`; under the old si
   appears_in: []
 ```
 
-Running `python3 scripts/tools/dx/scan_component_health.py --stdout --today 2026-11-24` gives, for this tool (excerpt):
+Running `python3 scripts/tools/dx/scan_component_health.py --stdout --today 2026-12-01` gives, for this tool (excerpt):
 
 ```json
 "tier": "Tier 1",
 "tier_score": 7,
 "tier_breakdown": {"loc": 2, "audience": 1, "phase": 1, "writer": 2, "recency": 1, "_total": 7},
 "design_tokens": 99,
-"tailwind_palette": 0,
+"tailwind_palette": 1,
 "token_density_per_100_loc": 19.6,
 "token_group": "A"
 ```
 
 504 lines → LOC 2; three audiences without `tenant` → Audience 1; `monitor` → Phase 1; the key contains heatmap → Writer 2; the file changed within 90 days before `--today` → Recency 1. Total 7, Tier 1. Recency depends on the git history and `--today`, so another clone may produce a different value for it.
 
-### Token migration progress
+### Palette classes: new ones blocked, progress as per-file counts
 
-Each tool's output carries these fields:
+**What counts as a palette class.** There is one list, in `tools/portal/eslint-rules/palette-rule.json`: a color utility (`bg-`, `text-`, `border-` including the logical `border-s-`/`border-e-`, `ring-`, `ring-offset-`, `from-`/`to-`/`via-`, `divide-`, `placeholder-`, `outline-`, `fill-`, `stroke-`, `shadow-` and similar) followed by one of the 22 Tailwind v3 default color families with a shade (`slate` `gray` `zinc` `neutral` `stone` `red` `orange` `amber` `yellow` `lime` `green` `emerald` `teal` `cyan` `sky` `blue` `indigo` `violet` `purple` `fuchsia` `pink` `rose`, shades 50–950), or by `white`/`black`. Prefixes such as `md:` and `hover:` and opacity suffixes such as `/50` still count; a match that continues a longer word does not (`border-ss-red-500`, `text-red-5000`). `gray-*` is treated like every other family; there is no permitted neutral palette.
 
-| Field | Meaning |
-|---|---|
-| `design_tokens` | occurrences of `var(--da-…)` |
-| `tailwind_palette` | occurrences of hard-coded Tailwind color classes (`bg-`/`text-`/`border-` etc. with shades 50–950 of slate, gray, blue, red and similar families) |
-| `hex_colors_hardcoded` | occurrences of `#` followed by 3–8 hex digits on lines that are not comments (starting with `//` or `*`) |
-| `token_density_per_100_loc` | tokens per 100 lines |
-| `token_group` | migration group, rules below |
+**Who counts.** The ESLint rule `da/no-tailwind-palette` (`tools/portal/eslint-rules/no-tailwind-palette.js`, configured in `tools/portal/eslint.config.mjs`) visits the strings in the syntax tree that reach the page: string literals (JSX attribute values included), each fixed chunk of a template literal, and JSX text, and reports each palette class once. ESLint's parser decides what is a comment, so text in a comment does not count, a `/*` inside a string opens no comment, and code after a `\r` or U+2028 line break still counts. Strings are read by their decoded value, so an escaped `\u0074ext-red-500` counts too. The scope is every JavaScript-family file under `tools/portal/` (`.js`, `.jsx`, `.mjs`, `.cjs`, `.ts`, `.tsx`, `.mts`, `.cts`, the four TypeScript ones through `@typescript-eslint/parser`), because esbuild bundles whatever an entry imports, not only `src/`. Two places are excluded: `tools/portal/node_modules/` (npm dependencies, not our code; a `node_modules/` under `src/` is still checked) and `tools/portal/tests/` (Vitest specs, never bundled). The build writes to `docs/assets/dist/`, outside this tree. Whether the scope misses anything is checked by a test that bundles every entry with esbuild's metafile (the list of every file the build read): any input inside the repo and outside `tools/portal/node_modules` that the lint does not cover fails it; a bundled JSON file, which ESLint does not check, is decoded with `JSON.parse` and must hold no palette class in any key or string value. a leading YAML front matter block is replaced with as many blank lines by a processor (ESLint's hook for rewriting the source before parsing), as the build does. A file that does not parse is an ESLint error, never a count of 0.
 
-The group looks at the token count together with leftover palette and hex:
+**Where the ceiling lives.** Existing classes are recorded in ESLint's bulk suppressions file `tools/portal/eslint-suppressions.json` (built in since ESLint 9.24: `{file: {rule: {count: N}}}`, keys relative to `tools/portal`). ESLint itself fails in two cases: a file with more reports than its recorded count (exit 1, listing every report in that file), and a file with fewer (exit 2, suggesting a prune). So after removing palette classes, deleting a file or renaming one, run `make palette-suppressions` (`--prune-suppressions`, then `--suppress-rule`) and commit it with the code. The day-to-day check is `make lint-palette`; pre-commit and CI run it as the `palette-eslint` and `palette-suppressions-diff` hooks.
+
+**Why the diff base is compared as well.** `--suppress-rule` writes every current report into the file, absorbing newly added classes along with the rest. `scripts/tools/lint/check_palette_suppressions.py` closes that gap: it reads only the JSON, compares the current suppressions with the diff base's file by file, and exits 1 when any file's count rose. A renamed file is matched to its old key through `git diff --name-status -M -z`; a file with no entry at the base counts 0 there. Any rule other than `da/no-tailwind-palette` in the suppressions also fails. A git or JSON read failure is exit 2. When the diff base has no suppressions file yet (the change that introduces it), there is nothing to compare: exit 0 with a note.
+
+**Exemptions.** On the line above, write:
+
+```js
+// eslint-disable-next-line da/no-tailwind-palette -- dark code preview
+```
+
+In JSX: `{/* eslint-disable-next-line da/no-tailwind-palette -- dark code preview */}`. This is the only accepted form, enforced by `@eslint-community/eslint-plugin-eslint-comments` and ESLint's `reportUnusedDisableDirectives`: no reason after `--`, a file- or block-wide disable (`/* eslint-disable */`), another directive form or inline configuration, and a directive that suppresses nothing are all errors. The diff check also uses ESLint's Node API to read, for each changed file at the base and at head, the reports a directive suppressed (`suppressedMessages`), and compares their number file by file: when it rises, or a reason appears that the base does not have, it lists every directive of that file with its line, reason and how many reports it suppressed (`file:line -- reason (N 個)`), without changing the exit code. It compares reports, not directives, so more classes on an already exempted line, a directive moved to a line with more classes, and one directive over a multi-line template literal all show up as long as they raise the file's total (see the known limits for trades within one file). Which files are compared is ESLint's own answer (`isPathIgnored` and the file's config); the Python side keeps no copy of the scope.
+
+**How progress is read.** The suppressions' sum is what is left to migrate: 1513 occurrences in 32 files at head on 2026-12-01, file by file the same as the previous Python counter on the same tree. The scanner's `tailwind_palette` is that file's count in the suppressions (0 when absent), and `summary.palette_suppressions` reports the file count and sum, so the scanner and the lint always agree. `token_group` (the A/B/C grouping) stays as a reference signal that blocks nothing; its rule is the code:
 
 ```python {.quote src="scripts/tools/dx/scan_component_health.py"}
     if tokens >= 80 and tailwind_palette <= 5 and hex_hardcoded <= 5:
@@ -111,27 +118,64 @@ The group looks at the token count together with leftover palette and hex:
     return "C"  # unmigrated
 ```
 
-So "80 tokens with 20 palette classes left" lands in B, not A.
+### Example: one more gray in a file that already has 4 palette classes
 
-**What is not implemented.** The ratio this ADR defines, `token_density = tokens / (tokens + palette_hits)` (0.0–1.0; closer to 1 means fewer palette classes left), and the three output fields `token_count`, `palette_count` and `token_density` are not produced by the scanner today; the existing `token_density_per_100_loc` is tokens per hundred lines, not this ratio. The usage rules from the original decision are kept, for when the ratio is implemented:
+`tools/portal/src/interactive/tools/_common/format/severity.js` is recorded as 4 in the suppressions:
 
-- **Appropriate**: finding tools on a dashboard that are "almost migrated" (ratio ≥0.9 and palette > 0); comparing migration completeness across tools.
-- **Inappropriate**: replacing the token count as the primary metric (a tool with 3 tokens and 0 palette has a ratio of 1.0 but is not mature); setting a hard gate on it (penalizes tools that never had many palette classes); using it as the sole basis for grouping.
+```js {.quote src="tools/portal/src/interactive/tools/_common/format/severity.js"}
+function severityBadgeClass(severity) {
+  return severity === 'critical' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700';
+}
+```
+
+Append `export const DEMO = 'text-gray-500';` and, in `tools/portal`, run `npx eslint src/interactive/tools/_common/format/severity.js`: exit 1, output (excerpt; above the ceiling ESLint lists every report in the file):
+
+```text
+  19:36  error  raw Tailwind palette class 'bg-red-100' does not re-theme in dark mode — use a --da-color-* token (ADR-013)      da/no-tailwind-palette
+  19:64  error  raw Tailwind palette class 'text-amber-700' does not re-theme in dark mode — use a --da-color-* token (ADR-013)  da/no-tailwind-palette
+  23:21  error  raw Tailwind palette class 'text-gray-500' does not re-theme in dark mode — use a --da-color-* token (ADR-013)   da/no-tailwind-palette
+
+✖ 5 problems (5 errors, 0 warnings)
+```
+
+Running `npx eslint . --suppress-rule da/no-tailwind-palette` instead writes the count as 5 and ESLint itself passes; `python3 scripts/tools/lint/check_palette_suppressions.py` then exits 1:
+
+```text
+  src/interactive/tools/_common/format/severity.js: da/no-tailwind-palette count rose 4 -> 5 against the diff base
+```
+
+The other way round, moving line 19 to tokens without updating the suppressions makes ESLint exit 2 with `There are suppressions left that do not occur anymore.` and a hint to rerun with `--prune-suppressions`.
+
+### End state and its trigger
+
+A class assembled by concatenation or a template literal (for example `'bg-' + color + '-500'`) is not a whole class in the source, so the rule cannot see it. The way to close that is to stop Tailwind from generating palette classes at all: when jsx-loader loads Tailwind, set `tailwind.config.theme.colors` to entries that map to `--da-color-*` only, with no default families.
+
+Trigger: `eslint-suppressions.json` sums to 0, and every line carrying an exemption directive has moved to a token or has a matching theme color (reports a directive suppresses are not in the suppressions, so those lines are still there when the sum is 0). Not before: setting it now would strip the color from all 1513 occurrences at once.
 
 ## Background
 
 **Ranking by references alone systematically underrates standalone tools.** The early scanner judged Tier solely by `appears_in` (how many documents reference a tool): a tool referenced by many documents went to Tier 1, while an equally complex portal tool mentioned in only one document fell to Tier 3. Tier decides the order of token migration and how the regression-test budget is spent, so a wrong ranking misdirects the effort.
 
-**Grouping by token count alone hides how much is left to migrate.** The early grouping cut on token count only (≥80 → A, ≥20 → B, otherwise C): 80 tokens with 0 palette and 80 tokens with 20 palette were both A, although the latter still had a fair amount of palette left.
+**Palette classes do not flip, and they must be measured one way.** Hard-coded Tailwind palette classes keep their color under `[data-theme="dark"]`; no CSS in the repo overrides them. `gray` and `slate` serve the same purposes (neutral foreground, borders, backgrounds), so blocking only one of them blocks nothing. To track a migration, what the lint blocks and what the scanner counts have to be the same number; otherwise the two disagree and progress cannot be judged.
+
+**Counting belongs to a tool that understands JavaScript.** Only a JavaScript parser can say reliably which text is code and which is a comment; taking the source apart by hand keeps going wrong in corners such as comments, a `/*` inside a string, and line breaks other than `\n`. ESLint already has the parser, a rule interface that walks the syntax tree, and bulk suppressions that may only go down.
 
 ## Consequences and Known Limitations
 
 - **The weights are guesses, not calibrated.** Adding the five signals equally and every tier threshold are estimates that have not been checked against actual migration results; the group thresholds (80/20, palette and hex each ≤5) are likewise hard-coded.
 - **Recency needs the full git history.** Dates come from `git log`; in a shallow clone (one that fetched only the latest commits), many files' last-modified date falls on the clone's boundary commit, which distorts Recency and `first_commit` and, through them, `archive_candidates`.
 - **Writer is only 0 or 2.** It relies on matching the key name and source strings, with no middle value; a name that happens to contain heatmap, setup and the like also gets 2.
-- **It advises; it blocks nothing.** The scanner only reads, exits 0 on success, and is not wired into pre-commit or CI. Its output file `docs/internal/component-health-snapshot.json` is listed in `.gitignore` and is regenerated locally.
-- **The portal's component-health page is not live data.** `tools/portal/src/interactive/tools/component-health.jsx` embeds a hard-coded snapshot (the page states a snapshot date of 2026-04-17) that does not follow the scanner.
-- **Tests hold only part of this.** `tests/dx/test_scan_component_health.py` holds the exclusion of archived tools, the `archive_candidates` criteria, and the field list of a normal tool's output (including `token_group` and `token_density_per_100_loc`). The Tier score thresholds, the per-signal scoring rules and the `token_group` grouping rule have no direct unit test.
+- **The scanner only advises.** It only reads and is not wired into pre-commit or CI; its output file `docs/internal/component-health-snapshot.json` is listed in `.gitignore`. A suppressions file it cannot read or parse is exit 2, never "everything migrated". What blocks is the ESLint rule and the diff check.
+- **The suppressions are maintained with the code.** Removing palette classes, deleting a file or renaming one needs `make palette-suppressions`; two PRs that change the count of the same file conflict on the same block, and rerunning after the rebase resolves it.
+- **A rename relies on the diff check to map it back.** ESLint keys suppressions by path, so after a rename the new path has no entry and the old one is left over; rerunning `make palette-suppressions` moves the key, and the diff check maps the new key to the old one through git's rename pairing. Pairing uses git's default similarity threshold; a move with heavy edits is seen as a delete plus a new file, the new file counts 0 at the base, and all its classes count as new.
+- **Extracting classes into a new shared style file is blocked.** Moving existing classes into a new file (for example `glossary-styles.js`) gives that file no entry at the diff base, so its count starts at 0 and it fails. Two ways out: migrate those classes to tokens first and then move them, or exempt them line by line in the new file.
+- **Above the ceiling ESLint lists the whole file.** Bulk suppressions record a count, not positions, so ESLint cannot point at the one extra class; the diff shows it.
+- **Node and the portal's npm dependencies are required.** `make portal-deps` installs `tools/portal/node_modules`; without them the check fails, never passes. ESLint and `@typescript-eslint/parser` are locked to the same version as in `tests/e2e`, compared across the two lockfiles by `tests/shared/test_toolchain_pin_parity.py`.
+- **Assembled classes are invisible.** See the end state above; until then, review catches them. Colors taken through `theme()` (for example `bg-[theme(colors.red.500)]`) are not counted either.
+- **New exemptions need a human reviewer; the lint only makes them visible.** Adding an exemption directive to an existing palette line frees one count, which a new unexempted class on another line can take with no change in the total. Counting cannot tell the two apart, and blocking new exemptions would make them useless, so when the number of suppressed reports rises the diff check lists every exemption in that file (file, line, reason, count) without changing the exit code. It compares each file's **total** of suppressed reports, so a trade within one file is not listed: one exempted line losing a class while another gains one, or a class on the same line swapped for another, leaves the total unchanged and gives no note; review has to catch it in the diff.
+- **`white`/`black` count too.** `text-white` on a saturated background is common; replacing it means choosing the matching token, not another hard-coded color.
+- **The portal's component-health page is not live data.** `tools/portal/src/interactive/tools/component-health.jsx` embeds a hard-coded snapshot (the page states a snapshot date of 2026-04-17) that does not follow the scanner; the page no longer shows the grouping, and the current palette state is the suppressions file.
+- **Tests hold only part of this.** `tools/portal/tests/eslint-palette-rule.test.ts` (`make test-portal`) holds what counts as a palette class, that comments are judged by the parser (deleting `/* */` counts, a JSDoc block turned into a template literal counts, a `/*` in a string does not affect what follows), `\r` and U+2028 line breaks, template literals and JSX, front matter, `.tsx`, the four failing exemption shapes, the lint scope against esbuild's metafile (including `.mjs`/`.cjs`/`.mts`/`.cts` imported from outside `src/` and a nested `node_modules`), and that no nested `eslint.config.*` exists under `tools/portal`; `tests/lint/test_check_palette_suppressions.py` holds the diff check (a rise, a new file, a rename, a rename that also adds, another rule, git and JSON failures, `diff.mnemonicPrefix`, listing when suppressed reports rise, including more classes on an exempted line, a moved directive and a multi-line template literal); `tests/dx/test_scan_component_health.py` holds that the scanner reads the suppressions and carries no list of its own, plus the exclusion of archived tools and the `archive_candidates` criteria. The Tier score thresholds, the per-signal scoring rules and the `token_group` grouping rule have no direct unit test.
 
 ## Alternatives Considered
 
@@ -140,13 +184,18 @@ So "80 tokens with 20 palette classes left" lands in B, not A.
 | Keep the single `appears_in` signal | Systematically underrates standalone portal tools |
 | 10 or more signals | High maintenance cost; calibration needs regression data |
 | Machine-learning classifier | Only a few dozen tools, and no labelled training set |
-| Token ratio as the main axis for grouping | Small tools (3 tokens, 0 palette) would be misclassified as mature |
-| Sorting by `palette_count` descending | Large tools always come first; does not reflect completeness |
-| A separate composite `migration_score` | One more metric to maintain; the token ratio is enough |
+| Block only lines added in the current diff | The backlog never goes down and progress is invisible; editing one line can count that line's existing classes as new |
+| Block only `slate-*` and allow `gray-*` | Both serve the same purpose, so switching family bypasses it |
+| A baseline of the repo-wide total only | When one file drops and another rises the total is unchanged, so new classes get through |
+| Block a rise only when this diff's added lines carry a palette class | Uncommenting existing classes (deleting only `/*` and `*/`) leaves no class on the changed lines, so the new classes pass |
+| Python line-by-line counting (the previous version, with the TypeScript parser locating comments) | Python taking JavaScript apart kept going wrong in corners (comments, a `/*` in a string, line-break characters, encoding, scan scope); ESLint's parser and bulk suppressions already provide the same function |
+| The ratio `token_density = tokens / (tokens + palette)` as progress | Never implemented; a small tool (3 tokens, 0 palette) has a ratio of 1.0 without being mature; per-file counts say directly how much is left |
+| Set `tailwind.config.theme.colors` to tokens only right away | The 1513 existing occurrences would lose their color at once; kept as the end state |
 
 ## Related
 
-- `scripts/tools/dx/scan_component_health.py` (implementation)
-- `tests/dx/test_scan_component_health.py` (tests)
-- [`dev-rules.md`](../internal/dev-rules.md) §T tool lifecycle (archived and `archive_candidates`)
+- `tools/portal/eslint-rules/` (`palette-rule.json` the palette list, `no-tailwind-palette.js` the rule), `tools/portal/eslint.config.mjs`
+- `tools/portal/eslint-suppressions.json` (per-file ceilings), `scripts/tools/lint/check_palette_suppressions.py` (the comparison with the diff base)
+- `scripts/tools/dx/scan_component_health.py` (the scanner)
+- [`dev-rules.md`](../internal/dev-rules.md) S1 (palette rule and exemption syntax), §T tool lifecycle
 - [`component-health-snapshot.md`](../internal/component-health-snapshot.md)

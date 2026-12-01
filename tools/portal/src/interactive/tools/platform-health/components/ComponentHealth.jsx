@@ -12,7 +12,7 @@ purpose: |
   `-soft` background. Badge TEXT uses the AA-verified `-warning-text` /
   `-error-text` variants — the saturated `warning` / `error` tokens fail
   WCAG AA contrast as text (check_design_token_usage.py enforces this on
-  `text-[color:…]` classNames). `success` has no `-text` variant and
+  `text-[color:…]` classNames). Saturated `success`
   already passes AA as text, so it stays solid. Neutral text → muted/fg.
 
   Deps: StatusDot + PLATFORM_HEALTH_DATA come from the ESM imports below

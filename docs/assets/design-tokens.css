@@ -59,6 +59,7 @@
   /* ── Semantic: Status ── */
   --da-color-success:         #047857;
   --da-color-success-soft:    #ecfdf5;
+  --da-color-success-text:    #065f46;   /* WCAG AA text on success-soft (#ecfdf5): 7.3:1 */
   --da-color-warning:         #f59e0b;
   --da-color-warning-soft:    #fffbeb;
   --da-color-warning-text:    #92400e;   /* WCAG AA text on warning-soft (#fffbeb): 6.1:1 */
@@ -67,6 +68,7 @@
   --da-color-error-text:      #991b1b;   /* WCAG AA text on error-soft (#fef2f2): 7.3:1 */
   --da-color-info:            #2563eb;
   --da-color-info-soft:       #eff6ff;
+  --da-color-info-text:       #1e40af;   /* WCAG AA text on info-soft (#eff6ff): 8.0:1 */
 
   /* ── Icon category colors ── */
   --da-color-icon-validation: #10b981;
@@ -192,6 +194,7 @@
 
   --da-color-success:         #34d399;
   --da-color-success-soft:    #064e3b;
+  --da-color-success-text:    #6ee7b7;   /* text on success-soft (#064e3b): 6.4:1 */
   --da-color-warning:         #fbbf24;
   --da-color-warning-soft:    #451a03;
   --da-color-warning-text:    #fbbf24;   /* same as warning; dark bg inverts the soft-bg pattern */
@@ -200,6 +203,7 @@
   --da-color-error-text:      #f87171;   /* same as error; dark bg inverts the soft-bg pattern */
   --da-color-info:            #60a5fa;
   --da-color-info-soft:       #1e3a5f;
+  --da-color-info-text:       #93c5fd;   /* text on info-soft (#1e3a5f): 6.4:1 */
 
   --da-color-icon-validation: #34d399;
   --da-color-icon-validation-bg: #064e3b;

@@ -550,6 +550,31 @@ repos:
         # PR #387: refactored to diff-only (lint-policy.md §3 class b);
         # promoted from [manual] to default pre-commit stage to match
         # other class (b) lints and let CI Lint job invoke directly.
+        # Raw Tailwind palette classes are not this hook's: see palette-eslint.
+
+      # #4292 (ADR-013): raw Tailwind palette classes, one ESLint report each
+      # (tools/portal/eslint-rules/no-tailwind-palette.js); the tolerated
+      # per-file counts are ESLint's bulk suppressions
+      # (tools/portal/eslint-suppressions.json). Fails on a new class and on
+      # left-over suppressions after a removal (`make palette-suppressions`).
+      # Needs tools/portal/node_modules (`make portal-deps`): without it npx
+      # fails, never a silent pass.
+      - id: palette-eslint
+        name: Tailwind palette ratchet (ESLint da/no-tailwind-palette)
+        entry: bash -c 'cd tools/portal && exec npx --no-install eslint .'
+        language: system
+        pass_filenames: false
+        files: ^tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)$
+
+      # #4292: the suppressions may not rise against the diff base (stops
+      # `--suppress-rule` from absorbing new classes); renames map to their
+      # old key. Lists new disable directives for review (exit unchanged).
+      - id: palette-suppressions-diff
+        name: Tailwind palette suppressions never rise against the diff base
+        entry: python3 -X utf8 scripts/tools/lint/check_palette_suppressions.py
+        language: python
+        pass_filenames: false
+        files: ^(tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)|scripts/tools/lint/check_palette_suppressions\.py)$
 
       # WCAG 1.4.1 / 3.3.2 / 4.1.2 floor — auto-runs on changed JSX files,
       # exit 1 if any new violation surfaces. Codifies the WCAG cleanup

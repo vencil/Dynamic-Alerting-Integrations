@@ -234,6 +234,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_open_encoding.py": _R_LINT,
     "check_orphan_docs.py": _R_LINT,
     "check_orphan_lint.py": _R_LINT,
+    "check_palette_suppressions.py": _R_LINT,
     "check_path_metadata_consistency.py": _R_LINT,
     "check_pint.py": _R_LINT,
     "check_pipestatus_errexit.py": _R_LINT,

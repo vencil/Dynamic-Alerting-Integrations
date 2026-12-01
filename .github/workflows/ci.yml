@@ -246,6 +246,10 @@ jobs:
           pre-commit run ad-hoc-git-scripts-check --all-files
           pre-commit run bat-ascii-purity-check --all-files
           pre-commit run design-token-usage --all-files
+          # #4292: the Tailwind palette ratchet (ESLint, portal deps installed above)
+          # and its suppressions-vs-diff-base check.
+          pre-commit run palette-eslint --all-files
+          pre-commit run palette-suppressions-diff --all-files
           pre-commit run tool-consistency-check --all-files
           # #2539: text I/O hygiene (encoding= + the #1366 newline= rule).
           # Named here because this job runs hooks BY NAME — without this line
@@ -1245,6 +1249,11 @@ jobs:
       # netpol consumer set, egress allowlist, the VRL render tests) skips
       # silently without it. setup-helm failing open would hide all of them.
       VIBE_REQUIRE_HELM: "1"
+      # And for the palette ratchet's diff check (#4292): its directive-listing
+      # tests are skipif-gated on node + the portal's eslint (installed by the
+      # portal deps step below); a broken install would skip them all.
+      # test_portal_eslint_present_when_required fails instead.
+      VIBE_REQUIRE_PORTAL_ESLINT: "1"
       # And for the role verdict's permission cases
       # (tests/shared/test_lib_parse_tree_entries.py): run as root without
       # setpriv they would skip, leaving EACCES unmeasured.
@@ -1484,6 +1493,7 @@ jobs:
         run: |
           npm ci --prefix tools/portal --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=5000
           test -f tools/portal/node_modules/esbuild/package.json
+          test -f tools/portal/node_modules/eslint/package.json
 
       - name: Cache pip packages
         uses: actions/cache@v5

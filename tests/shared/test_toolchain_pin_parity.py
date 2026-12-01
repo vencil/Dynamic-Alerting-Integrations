@@ -781,3 +781,27 @@ def test_precommit_hook_dependency_pins_match_ci_constraints() -> None:
                                   _JSX_LOADER, _VENDOR_DOWNLOAD])
 def test_inputs_exist(path: Path) -> None:
     assert path.is_file(), f"missing {path}"
+
+
+# ---------------------------------------------------------------------------
+# ESLint (#4292): tests/e2e lints the Playwright specs and tools/portal runs
+# the palette ratchet; both resolve ESLint from their own lockfile. One
+# version, so a rule behaves the same in both and a bump moves both.
+# ---------------------------------------------------------------------------
+_E2E_LOCK = _REPO / "tests" / "e2e" / "package-lock.json"
+_PORTAL_LOCK = _REPO / "tools" / "portal" / "package-lock.json"
+
+
+def _locked(lock: Path, package: str) -> str:
+    doc = json.loads(lock.read_text(encoding="utf-8"))
+    entry = doc.get("packages", {}).get(f"node_modules/{package}")
+    assert entry and entry.get("version"), f"{package} is not locked in {lock.relative_to(_REPO)}"
+    return entry["version"]
+
+
+@pytest.mark.parametrize("package", ["eslint", "@typescript-eslint/parser"])
+def test_portal_and_e2e_lock_the_same_eslint(package: str) -> None:
+    e2e, portal = _locked(_E2E_LOCK, package), _locked(_PORTAL_LOCK, package)
+    assert e2e == portal, (
+        f"{package}: tests/e2e locks {e2e}, tools/portal locks {portal} — bump both "
+        f"lockfiles together (docs/internal/toolchain-versions.md, ESLint row)")
