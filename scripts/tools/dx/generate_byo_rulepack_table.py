@@ -36,7 +36,8 @@ from pathlib import Path
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
-from _lib_io import check_repo_artifact, exit_on_output_write_error, write_repo_artifact  # noqa: E402  (#2128, #3981)
+from _lib_output import (  # noqa: E402  (#2128, #3981, #4250)
+    check_repo_artifact, exit_on_output_write_error, write_repo_artifacts)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_VIOLATION  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: the Deployment, read kubectl's way)
@@ -252,15 +253,23 @@ def main() -> int:
     # failure on the second language cannot leave the first already rewritten
     # ("non-zero exit" must imply "nothing changed"). Found by adversarial review.
     plan = []
+    # #4250: what --generate writes, one entry per file — two names of one
+    # file (a symlink, a hard link) are one `(st_dev, st_ino)`: read once,
+    # and the second language edits the text the first one left.
+    pending: dict = {}
     for lang in langs:
         doc = _doc_path(lang)
+        key = None
         if args.generate:
             # #3981: the entry's preconditions before the read — a FIFO
             # target would block it and never reach the write.
             check_repo_artifact(doc)
         try:
-            current = doc.read_text(encoding="utf-8")
-        except OSError as exc:
+            if args.generate:
+                st = os.stat(doc)
+                key = (st.st_dev, st.st_ino)
+            current = pending[key][1] if key in pending else doc.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
             print(f"ERROR: 讀取 {doc} 失敗：{exc}", file=sys.stderr)
             return 2
         try:
@@ -269,6 +278,16 @@ def main() -> int:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 2
         plan.append((doc, doc.relative_to(REPO_ROOT).as_posix(), current, updated))
+        if key is not None:
+            first = pending.get(key, (doc, current, current))
+            pending[key] = (first[0], updated, first[2])
+
+    if args.generate and not args.check:
+        # #4250: only the files that change, all judged writable before the
+        # first is written — a read-only second language no longer leaves the
+        # first rewritten. #2128: internal paths; a failure is rc 2 + one line.
+        write_repo_artifacts([(doc, text) for doc, text, original in pending.values()
+                              if text != original])
 
     has_drift = False
     for doc, rel, current, updated in plan:
@@ -280,13 +299,10 @@ def main() -> int:
                 has_drift = True
             else:
                 print(f"✅ {rel} 的規則包表是最新的。")
+        elif updated == current:
+            print(f"✅ {rel}：無變更")
         else:
-            if updated == current:
-                print(f"✅ {rel}：無變更")
-            else:
-                # #2128: internal path; a failure is rc 2 + one line.
-                write_repo_artifact(doc, updated)
-                print(f"✅ 已更新 {rel}")
+            print(f"✅ 已更新 {rel}")
 
     if has_drift:
         return EXIT_VIOLATION

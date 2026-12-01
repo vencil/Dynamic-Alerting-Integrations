@@ -146,7 +146,7 @@ def coverage_problems(doc: dict, unverified: "dict[str, str] | None" = None,
         if not how:
             problems.append(
                 f"pack {name!r} is not checked against its real exporter: give it `exporters:` "
-                f"(and a driver and a CI step), or list it in UNVERIFIED of {NAME}.py with a reason")
+                f"(and a driver), or list it in UNVERIFIED of {NAME}.py with a reason")
         elif len(how) > 1:
             problems.append(
                 f"pack {name!r} is under {' and '.join(how)} — a pack that is checked must "

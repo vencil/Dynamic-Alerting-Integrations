@@ -78,7 +78,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, exit_on_output_write_error, write_repo_artifact)
+    check_repo_artifact, exit_on_output_write_error, write_repo_artifacts)
 from _lib_toolcount import count_scope, is_tool_file  # noqa: E402
 from _lib_versions import read_platform_version  # noqa: E402
 
@@ -934,8 +934,9 @@ def _auto_fix(issues: List[Issue], bilingual_pairs: int,
     symlink, a hard link) share one text — and every issue on it repairs
     that accumulated text. A target ``write_repo_artifact`` would refuse (not
     a regular file, this process's own stdout) is :class:`OutputWriteError`
-    before the first write; the writes then go through it (atomic replace,
-    the mode a checkout gives). Only the three repairable checks read a file.
+    before the first write; so is (#4250, the batch entry) a changed one this
+    process may not write. The writes are atomic replaces, with the mode a
+    checkout gives. Only the three repairable checks read a file.
     """
     repaired: List[Issue] = []
     texts: Dict[Tuple[int, int], str] = {}
@@ -1025,11 +1026,11 @@ def _auto_fix(issues: List[Issue], bilingual_pairs: int,
         elif already_fixed:
             repaired.append(issue)
 
-    # Every target was judged (`check_repo_artifact`) and read before this
-    # first write (#3981).
+    # Every target was read before this (#3981); only the ones that change
+    # go to the batch, which judges each writable before the first (#4250).
     written = [k for k in names if texts[k] != originals[k]]
-    for fkey in written:
-        write_repo_artifact(names[fkey], texts[fkey])
+    # #4250: a read-only one among them leaves the others as they were.
+    write_repo_artifacts([(names[fkey], texts[fkey]) for fkey in written])
     # `_auto_fix` reads fresh, so the cache no longer causes the revert bug —
     # but leaving pre-repair text in it would hand stale content to any
     # re-verify pass added later in-process. A file may be cached under
