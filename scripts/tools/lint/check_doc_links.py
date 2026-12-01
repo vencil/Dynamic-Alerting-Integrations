@@ -902,9 +902,18 @@ def _fix_broken_anchors(broken_anchors: list, repo_root: Path) -> int:
 
     fixed_count = 0
     lines: List[str] = []
-    writes: List[tuple] = []
+    # #4250: one entry per file, not per name — two names of one file (a
+    # hard link in another directory) are one `(st_dev, st_ino)`: read once,
+    # and the second name's fixes apply to the text the first one left.
+    pending: Dict[tuple, list] = {}
     for fpath, fixes in fixes_by_file.items():
-        content = fpath.read_text(encoding="utf-8")
+        st = os.stat(fpath)
+        key = (st.st_dev, st.st_ino)
+        if key in pending:
+            content = pending[key][1]
+        else:
+            content = fpath.read_text(encoding="utf-8")
+            pending[key] = [fpath, content, content]
         new_content = content
         for old_anchor, new_anchor, link_url in fixes:
             # Replace the exact link reference
@@ -916,9 +925,9 @@ def _fix_broken_anchors(broken_anchors: list, repo_root: Path) -> int:
                              f"#{old_anchor} → #{new_anchor}")
                 fixed_count += 1
 
-        if new_content != content:
-            writes.append((fpath, new_content))
+        pending[key][1] = new_content
 
+    writes = [(path, text) for path, text, original in pending.values() if text != original]
     if writes:
         # #3981: atomic, through the artifact entry; a failure is rc 2,
         # named (`main` wraps the `--fix-anchors` run). Imported here, not at the top: `_lib_io` imports PyYAML,

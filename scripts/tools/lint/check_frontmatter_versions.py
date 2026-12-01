@@ -228,7 +228,9 @@ def fix_drift(items: List[DriftItem], expected_version: str) -> int:
     #4250: every fixed text is computed, and every file judged writable,
     before the first is written: a read-only later doc no longer leaves the
     earlier ones rewritten."""
-    writes: List[tuple] = []
+    # One entry per file, not per name: two names of one file are one
+    # `(st_dev, st_ino)` — read once, fixed once, written once.
+    pending: Dict[tuple, list] = {}
     for item in items:
         if item.severity != "error":
             continue  # Only fix mismatches, not missing
@@ -236,7 +238,12 @@ def fix_drift(items: List[DriftItem], expected_version: str) -> int:
         if not file_path.exists():
             continue
 
-        content = file_path.read_text(encoding="utf-8")
+        st = os.stat(file_path)
+        key = (st.st_dev, st.st_ino)
+        if key not in pending:
+            text = file_path.read_text(encoding="utf-8")
+            pending[key] = [file_path, text, text]
+        content = pending[key][1]
         # Replace version in frontmatter
         lines = content.splitlines(keepends=True)
         if item.line > 0 and item.line <= len(lines):
@@ -248,7 +255,9 @@ def fix_drift(items: List[DriftItem], expected_version: str) -> int:
             )
             if old_line != new_line:
                 lines[item.line - 1] = new_line
-                writes.append((file_path, "".join(lines)))
+                pending[key][1] = "".join(lines)
+
+    writes = [(path, text) for path, text, original in pending.values() if text != original]
 
     # #1641: internal (repo-derived) paths — no flag to name; an unwritable
     # doc is still rc=2, not a traceback at rc=1 (the decorator on main).

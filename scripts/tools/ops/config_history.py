@@ -216,8 +216,8 @@ def cmd_snapshot(config_dir, message=None):
     if os.path.lexists(snap_dir) and not os.path.isdir(snap_dir):
         # Named as the directory it is, as `ensure_dir` named it before the
         # batch made it (#4250); the batch would name the copy inside it.
-        raise OutputWriteError(snap_dir, OSError(errno.ENOTDIR, os.strerror(errno.ENOTDIR)),
-                               flag="--config-dir")
+        raise OutputWriteError(snap_dir, OSError(errno.EEXIST, os.strerror(errno.EEXIST)),
+                               flag="--config-dir", action="create directory")
     history.append(entry)
     _save_history(config_dir, history, [(snap_dir / f['name'], f['content']) for f in files])
 

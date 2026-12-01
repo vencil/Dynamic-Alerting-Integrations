@@ -458,7 +458,16 @@ def _run(args):
         # #4250: every file is rendered, and every one judged writable,
         # before the first is written; each is named once all are.
         pending = []
+        # Two names of one file (a hard link) are one `(st_dev, st_ino)`:
+        # the first name's front matter is the one written, as when the
+        # second name, read after that write, already had one.
+        seen = set()
         for filepath in md_files:
+            st = os.stat(filepath)
+            if (st.st_dev, st.st_ino) in seen:
+                logger.debug(f"Already has front matter: {filepath}")
+                continue
+            seen.add((st.st_dev, st.st_ino))
             frontmatter = frontmatter_for(filepath, base_dir)
             if frontmatter is None:
                 logger.debug(f"Already has front matter: {filepath}")

@@ -1276,3 +1276,52 @@ def test_batch5_config_history_refused_leaves_no_snapshot_directory(
     refuse(monkeypatch)
     assert _rc(run) == 2, capsys.readouterr().err
     assert not targets[0].parent.exists()
+
+
+# --- two names of one file (blind review of the fifth batch) ----------------
+#
+# Computing every text before the first write reads each name from disk; two
+# names of one file (a hard link) then each start from the original, and the
+# later write throws the earlier one's change away. Each tool keys its texts
+# by `(st_dev, st_ino)`, as the one-write-per-name versions did by reading
+# the first name's result back.
+
+def test_batch5_check_doc_links_keeps_both_fixes_of_a_hard_linked_file(tmp_path, capsys):
+    mod = importlib.import_module("check_doc_links")
+    (tmp_path / "x").mkdir()
+    (tmp_path / "y").mkdir()
+    a = tmp_path / "x" / "a.md"
+    a.write_text("[l](o.md#hello-worl) and [m](o.md#goodbye-mon)\n", encoding="utf-8")
+    os.link(a, tmp_path / "y" / "a.md")
+    entries = [
+        {"file": "x/a.md", "anchor": "hello-worl", "best_match": "hello-world", "link": "o.md#hello-worl"},
+        {"file": "y/a.md", "anchor": "goodbye-mon", "best_match": "goodbye-moon", "link": "o.md#goodbye-mon"},
+    ]
+    assert mod._fix_broken_anchors(entries, tmp_path) == 2
+    assert a.read_text(encoding="utf-8") == "[l](o.md#hello-world) and [m](o.md#goodbye-moon)\n"
+
+
+def test_batch5_check_frontmatter_versions_fixes_a_hard_linked_file_once(tmp_path, monkeypatch):
+    mod = importlib.import_module("check_frontmatter_versions")
+    a = tmp_path / "a.md"
+    a.write_text("---\nversion: v1.0.0\n---\n# T\n", encoding="utf-8")
+    os.link(a, tmp_path / "b.md")
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    items = [mod.DriftItem(file=n, line=2, current_version="1.0.0", expected_version="2.0.0")
+             for n in ("a.md", "b.md")]
+    assert mod.fix_drift(items, "2.0.0") == 1
+    assert a.read_text(encoding="utf-8") == "---\nversion: v2.0.0\n---\n# T\n"
+
+
+def test_batch5_add_frontmatter_writes_a_hard_linked_file_from_its_first_name(tmp_path, monkeypatch):
+    mod = importlib.import_module("add_frontmatter")
+    (tmp_path / "docs").mkdir()
+    first = tmp_path / "docs" / "alpha.md"
+    first.write_text("# T\n", encoding="utf-8")
+    os.link(first, tmp_path / "docs" / "zeta.en.md")
+    monkeypatch.setattr(mod, "extract_version", lambda path, base: "v0")
+    monkeypatch.setattr(sys, "argv", ["add_frontmatter.py", "--base-dir", str(tmp_path)])
+    assert _rc(mod.main) == 0
+    text = first.read_text(encoding="utf-8")
+    assert text.count("---\n") == 2, text
+    assert "lang: zh" in text, text
