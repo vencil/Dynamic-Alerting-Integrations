@@ -1006,7 +1006,11 @@ def promql_shape(exprs: "list[str]", binary: str | None = None) -> "list[dict]":
       (the label ``label_replace`` writes, #4136)
 
     each with ``start`` / ``end`` (byte offsets into the expression's UTF-8
-    encoding). An expression Prometheus' parser refuses raises
+    encoding). The root node also carries ``canonical``: the expression as
+    the parser prints it back — ⛔ THE one answer to "are these the same
+    PromQL" (#4264; ``promql_canonical``). The tree alone cannot say: a
+    number, a range's duration, an offset, an ``@`` and a subquery's range
+    and step are not in it. An expression Prometheus' parser refuses raises
     ``InputRefused``. No tool reads ``by (…)`` / ``on (…)`` off the text of
     an expression."""
     resolved = da_read_binary(binary)
@@ -1016,7 +1020,8 @@ def promql_shape(exprs: "list[str]", binary: str | None = None) -> "list[dict]":
                    ["promql-shape", "-"], data)
         docs = out.get("documents")
         shaped = (isinstance(docs, list) and len(docs) == 1 and isinstance(docs[0], list)
-                  and len(docs[0]) == len(exprs) and all(_is_shape(e) for e in docs[0]))
+                  and len(docs[0]) == len(exprs)
+                  and all(_is_shape(e) and isinstance(e.get("canonical"), str) for e in docs[0]))
     except RecursionError:
         # A tree nested deeper than Python's recursion limit (#4298 review):
         # no tool here can walk it, so it is refused like any expression we
@@ -1122,6 +1127,19 @@ def promql_shape_each(exprs: "list[str]", binary: str | None = None, *,
                         exc.stderr_lines) from exc
                 trees.append(exc)
         return trees
+
+
+def promql_canonical(exprs: "list[str]", binary: str | None = None) -> "list[str]":
+    """⛔ THE one answer to "are these two expressions the same PromQL"
+    (#4264): per expression of *exprs*, the root ``canonical`` of its
+    ``promql_shape`` tree — Prometheus' parser printing it back, so layout,
+    comments, a modifier's place (``sum(x) by (a)``), a duration's or a
+    number's spelling (``300s``, ``8e1``) and the quote style fall away,
+    and every value stays. Two expressions are the same PromQL when their
+    printings are equal; the printing is this binary's parser's, so only
+    printings made by one run compare. An expression the parser refuses
+    raises its ``InputRefused``, naming it."""
+    return [t["canonical"] for t in promql_shape_each(exprs, binary, raise_refused=True)]
 
 
 def shape_metric_names(tree: dict) -> "list[str]":

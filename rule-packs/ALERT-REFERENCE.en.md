@@ -176,6 +176,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## Nginx Rule Pack
 
+> This pack's alerts were checked against what `nginx/nginx-prometheus-exporter` 1.5.3 serves.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | NginxHighConnections | warning | muted | [tier] {{ $labels.tenant }}: Nginx connection threshold exceeded  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:nginx_connections_active:max |

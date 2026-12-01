@@ -224,7 +224,7 @@ def test_expr_with_another_length():
     doc = _clean_doc()
     c = _find(doc, "FooHighLoadCritical")
     c["expr"] = c["expr"] + " > 0"
-    _one_error(_run(doc), "NOT-A-TWIN", "tokens vs")
+    _one_error(_run(doc), "NOT-A-TWIN", "Prometheus prints the expected")
 
 
 def test_b_form_record_wrong():
@@ -336,21 +336,32 @@ def test_composite_critical_alert_is_no_critical_reader():
     assert ix.tiers(comp) == {("foo_load", "warning"), ("foo_cpu", "warning")}
 
 
+def _reads(expr):
+    import _lib_consumer_read  # noqa: PLC0415
+    return [(r.base, r.tier) for r in gate.threshold_reads(_lib_consumer_read.promql_shape([expr])[0])]
+
+
 def test_tier_classification():
-    toks = gate.tokenize(
+    got = _reads(
         'a > tenant:alert_threshold:k_critical or tenant_version:alert_threshold:k{severity="critical"} '
         'or tenant_version:alert_threshold:k{version="default", severity="warning"} '
         'or tenant:alert_threshold:k or tenant:alert_threshold:k_x')
-    got = [(r.base, r.tier) for r in gate.threshold_reads(toks)]
     assert got == [("k", "critical"), ("k", "critical"), ("k", "warning"), ("k", "warning"),
                    ("k_x", "warning")]
 
 
+def test_a_reference_the_parse_tree_reads_is_judged():
+    """#4264: what a token scan could not judge, the parse tree reads — the
+    name however written, a matcher value with its escapes decoded."""
+    assert _reads('{__name__="tenant:alert_threshold:k"}') == [("k", "warning")]
+    assert _reads('tenant_version:alert_threshold:k{severity="\\x63ritical"}') == [("k", "critical")]
+
+
 @pytest.mark.parametrize("expr", [
     'tenant:alert_threshold:k{severity=~"crit.*"}',
-    '{__name__="tenant:alert_threshold:k"}',
     'custom:alert_threshold:k',
-    'tenant_version:alert_threshold:k{severity="\\x63ritical"}',
+    '{__name__=~"tenant:alert_threshold:k.*"}',
+    'label_replace(x, "__name__", "tenant:alert_threshold:k", "", "")',
 ])
 def test_unjudged_reference_fails_closed(expr):
     doc = _clean_doc()
@@ -468,3 +479,44 @@ def test_a_critical_record_with_other_labels_is_not_a_twin(which):
             else "rp_foo:cpu_critical:core")
     _find(doc, name)["labels"] = {"tenant": "other"}
     _one_error(_run(doc), "NOT-A-TWIN", "labels")
+
+
+@pytest.mark.parametrize("change", [
+    lambda e: f"({e})[1h:1m]",                     # a subquery range around the swap
+    lambda e: e.replace("== 1", "== 2"),            # a number
+    lambda e: e.replace("tenant:foo_load:max", "tenant:foo_load:max offset 5m", 1),
+])
+def test_a_difference_the_tree_does_not_hold_is_not_a_twin(change):
+    """#4264: a number, a range or an offset is not in the parse tree; the
+    rewritten W is re-read and compared as Prometheus prints it, so C that
+    differs there — even on the path to the swapped selector — is no twin."""
+    doc = _clean_doc()
+    w, c = _find(doc, "FooHighLoad"), _find(doc, "FooHighLoadCritical")
+    w["expr"] = f"({w['expr']})[5m:1m]" if change(".")[0] == "(" else w["expr"]
+    c["expr"] = change(c["expr"]) if change(".")[0] != "(" else f"({c['expr']})[1h:1m]"
+    _one_error(_run(doc), "NOT-A-TWIN", "Prometheus prints the expected")
+
+
+def _rename_core(doc, warning_name, critical_name, w_expr, c_expr):
+    _find(doc, "rp_foo:cpu_warning:core")["record"] = warning_name
+    _find(doc, "rp_foo:cpu_critical:core")["record"] = critical_name
+    _find(doc, "FooHighCPU")["expr"] = w_expr
+    _find(doc, "FooHighCPUCritical")["expr"] = c_expr
+
+
+def test_a_name_that_cannot_stand_bare_is_named_not_crashed_on():
+    """CodeRabbit on #4386: W reads its record bare, C's record has a `.`
+    in its name — the rewrite cannot put it bare, and says so."""
+    doc = _clean_doc()
+    _rename_core(doc, "rp_foo:cpu_warning:core", "rp_foo.cpu_critical.core",
+                 "rp_foo:cpu_warning:core", '{"rp_foo.cpu_critical.core"}')
+    _one_error(_run(doc), "NOT-A-TWIN", "cannot be written bare")
+
+
+def test_a_quoted_unicode_name_is_rewritten_as_it_reads():
+    """CodeRabbit on #4386: a quoted name keeps its characters — a JSON
+    surrogate pair would read back as another name."""
+    doc = _clean_doc()
+    _rename_core(doc, "rp_foo😀cpu_warning", "rp_foo😀cpu_critical",
+                 '{"rp_foo😀cpu_warning"}', '{"rp_foo😀cpu_critical"}')
+    assert _run(doc) == []

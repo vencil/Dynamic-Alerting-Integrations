@@ -176,6 +176,8 @@ lang: zh
 
 ## Nginx Rule Pack
 
+> 本 pack 的告警以 `nginx/nginx-prometheus-exporter` 1.5.3 的實際輸出核對過。
+
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
 | NginxHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: Nginx connection threshold exceeded  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:nginx_connections_active:max |

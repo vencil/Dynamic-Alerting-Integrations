@@ -13,7 +13,7 @@ purpose: |
   zero → success. Neutral chrome → tag/surface/muted.
   Badge TEXT on the maintenance / firing pills uses the AA-verified
   `-warning-text` / `-error-text` variants (saturated warning/error fail
-  WCAG AA as text); success has no `-text` variant and passes AA, so the
+  WCAG AA as text); saturated success passes AA as text, so the
   zero-firing count stays solid success — with `font-semibold` as the
   non-colour channel WCAG 1.4.1 requires (axe-lite color-only-severity).
 

@@ -92,8 +92,8 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_VIOLATION,
 )
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    OutputWriteError, check_repo_artifact, ensure_dir, exit_on_output_write_error,
-    write_repo_artifact)
+    OutputWriteError, check_repo_artifact, exit_on_output_write_error,
+    write_repo_artifacts)
 
 REPO_ROOT = os.path.normpath(os.path.join(_THIS_DIR, "..", "..", ".."))
 
@@ -546,22 +546,28 @@ def _up_to_date(abs_path, data):
 
 def write_outputs(plan):
     """Write every adapter that differs from *plan*, then remove the stale
-    ones. Returns the removed paths; each written one is printed as it is
-    written, so a write refused part-way leaves the earlier ones named."""
+    ones. Returns the removed paths; the written ones are printed once all
+    are written — a write that fails part-way names the earlier ones in its
+    error (#4250)."""
     # Every target is judged BEFORE any directory is created or any file
     # written (#3981): `makedirs` follows a symlinked ancestor, and a
     # directory created outside the tree, or a file written before a later
-    # target is refused, is not undone by refusing afterwards.
+    # target is refused, is not undone by refusing afterwards. Each is
+    # checked before `_up_to_date` reads it (a FIFO would block the read).
     targets = []
     for dest_rel, data in sorted(plan.items()):
         abs_path = assert_writable_target(dest_rel)
         check_repo_artifact(abs_path)
         targets.append((dest_rel, abs_path, data))
-    for dest_rel, abs_path, data in targets:
-        if _up_to_date(abs_path, data):
-            continue
-        ensure_dir(os.path.dirname(abs_path) or ".")
-        write_repo_artifact(abs_path, data, mode=ADAPTER_MODE)
+    # #4250: only the adapters that differ in bytes or mode — an up-to-date
+    # one is not rewritten, as before — and each of them judged writable
+    # (a read-only one, or a directory that takes no new file) before the
+    # first is written.
+    changed = [(dest_rel, abs_path, data) for dest_rel, abs_path, data in targets
+               if not _up_to_date(abs_path, data)]
+    write_repo_artifacts([(abs_path, data, ADAPTER_MODE) for _rel, abs_path, data in changed],
+                         make_dirs=True)
+    for dest_rel, _abs, _data in changed:
         print(f"   wrote {dest_rel}")
     removed = []
     for dest_rel in sorted(existing_outputs() - set(plan)):

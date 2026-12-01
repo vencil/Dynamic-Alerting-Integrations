@@ -95,7 +95,7 @@ from check_leftouterjoin_enrichment import METADATA_ANNOTATIONS  # noqa: E402
 assert not any('"' in v or "\\" in v for v in METADATA_ANNOTATIONS.values())
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, exit_on_output_write_error, write_repo_artifact)
+    exit_on_output_write_error, write_repo_artifacts)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 
 try:
@@ -119,15 +119,6 @@ ALERT_SERIES = ("ALERTS", "ALERTS_FOR_STATE")
 #: The one spelling of the maintenance clause (= Go's maintenanceTail).
 MAINTENANCE_TAIL = 'unless on(tenant)\n(user_state_filter{filter="maintenance"} == 1)'
 
-#: The clause in any whitespace layout — what is recognised and removed.
-_CLAUSE = re.compile(
-    r'\s*unless\s+on\s*\(\s*tenant\s*\)\s*\(\s*user_state_filter\s*\{\s*filter\s*=\s*"maintenance"\s*\}'
-    r'\s*==\s*1\s*\)')
-#: Any reference to the maintenance filter, canonical or not.
-_ANY_MAINTENANCE = re.compile(r'filter\s*!?[=~]+\s*"[^"]*mainten')
-_OR = re.compile(r'(?<![\w:])or(?![\w:])')
-_TOKEN = re.compile(r'[a-zA-Z_:][a-zA-Z0-9_:]*')
-
 _ITEM = re.compile(r'^(\s*)- (alert|record):\s*(\S.*?)\s*$')
 _KEY = re.compile(r'^(\s*)([A-Za-z_][\w-]*):(.*)$')
 #: An annotation key, plain or quoted (a quoted `"tier":` is the same key).
@@ -140,72 +131,100 @@ class ShapeError(ValueError):
     """An expr this tool cannot rewrite safely; a human has to look."""
 
 
-# ── PromQL text helpers ──────────────────────────────────────────────────────
+# ── PromQL, on Prometheus' parse tree (#4264) ────────────────────────────────
+#
+# No regex reads an expr here: the clause is an `unless` node of the tree as
+# Prometheus' parser builds it (da-read promql-shape), its right-hand side is
+# the canonical one when Prometheus prints it the same, and a rewrite cuts
+# the text at the tree's own byte offsets. The trees are read in batches
+# (``prefetch``) and kept for the run, keyed by the expr text.
 
-def _mask(expr: str) -> str:
-    """Blank quoted strings and ``#`` comments (position-preserving) so paren
-    depth and ``or`` scans cannot be fooled by their contents."""
-    out: list[str] = []
-    quote = ""
-    esc = False
-    comment = False
-    for ch in expr:
-        if comment:
-            if ch == "\n":
-                comment = False
-                out.append(ch)
-            else:
-                out.append(" ")
+_TREES: "dict[str, object]" = {}
+_PRINTED: "dict[str, str]" = {}
+
+
+def _bytes_at(expr: str, start: int, end: int) -> str:
+    return expr.encode("utf-8")[start:end].decode("utf-8")
+
+
+def _unless_on_tenant(tree: dict) -> "list[dict]":
+    return [n for n in _lib_consumer_read.shape_nodes(tree)
+            if n["kind"] == "binary" and n["op"] == "unless" and n["matching"] is not None
+            and n["matching"]["on"] and n["matching"]["labels"] == ["tenant"]]
+
+
+def prefetch(exprs: "list[str]") -> None:
+    """Read the trees of *exprs* not read yet, and print the right-hand side
+    of each of their `unless on(tenant)` nodes, in two da-read runs."""
+    new = [e for e in dict.fromkeys(exprs) if e not in _TREES]
+    if not new:
+        return
+    for e, tree in zip(new, _lib_consumer_read.promql_shape_each(new)):
+        _TREES[e] = tree
+    rhs = [_bytes_at(e, n["rhs"]["start"], n["rhs"]["end"]) for e in new
+           if isinstance(_TREES[e], dict) for n in _unless_on_tenant(_TREES[e])]
+    want = [t for t in dict.fromkeys(rhs + [_CLAUSE_RHS]) if t not in _PRINTED]
+    for t, printed in zip(want, _lib_consumer_read.promql_canonical(want) if want else []):
+        _PRINTED[t] = printed
+
+
+def _tree(expr: str) -> dict:
+    prefetch([expr])
+    tree = _TREES[expr]
+    if not isinstance(tree, dict):
+        raise ShapeError(f"Prometheus' parser refuses the expr: {tree}")
+    return tree
+
+
+#: The right-hand side of the clause in MAINTENANCE_TAIL.
+_CLAUSE_RHS = MAINTENANCE_TAIL.split("\n", 1)[1]
+
+
+def _clauses(expr: str) -> "list[dict]":
+    """The canonical clauses of *expr*: each `unless on(tenant)` node whose
+    right-hand side Prometheus prints as MAINTENANCE_TAIL's."""
+    return [n for n in _unless_on_tenant(_tree(expr))
+            if _PRINTED[_bytes_at(expr, n["rhs"]["start"], n["rhs"]["end"])] == _PRINTED[_CLAUSE_RHS]]
+
+
+def clause_count(expr: str) -> int:
+    """Canonical clauses in *expr*; raises ShapeError on a non-canonical
+    spelling: a selector with a `filter` matcher naming maintenance outside a
+    canonical clause."""
+    clauses = _clauses(expr)
+    for n in _lib_consumer_read.shape_nodes(_tree(expr)):
+        if n["kind"] != "selector" or not any(
+                m["name"] == "filter" and "mainten" in m["value"] for m in n["matchers"]):
             continue
-        if quote:
-            if esc:
-                esc = False
-            elif ch == "\\":
-                esc = True
-            elif ch == quote:
-                quote = ""
-                out.append(ch)
-                continue
-            out.append(" ")
-            continue
-        if ch in "\"'`":
-            quote = ch
-            out.append(ch)
-        elif ch == "#":
-            comment = True
-            out.append(" ")
-        else:
-            out.append(ch)
-    return "".join(out)
+        if not any(c["rhs"]["start"] <= n["start"] and n["end"] <= c["rhs"]["end"] for c in clauses):
+            raise ShapeError(f"non-canonical maintenance reference "
+                             f"{_bytes_at(expr, n['start'], n['end'])!r} — spell it as the "
+                             f"tail: {MAINTENANCE_TAIL!r}")
+    return len(clauses)
 
 
-def _top_level_or(expr: str) -> bool:
-    masked = _mask(expr)
-    depth = 0
-    for i, ch in enumerate(masked):
-        if ch in "([{":
-            depth += 1
-        elif ch in ")]}":
-            depth -= 1
-        elif depth == 0 and _OR.match(masked, i) and (i == 0 or not (masked[i - 1].isalnum() or masked[i - 1] in "_:")):
-            return True
-    return False
+def _body(expr: str) -> "tuple[str, dict]":
+    """(*expr* without its maintenance clause, the tree node that text is).
+    The clause is the root, or the root is one pair of parentheses around
+    it; anywhere else is refused — inside an `or` it mutes one side only."""
+    tree = _tree(expr)
+    n = clause_count(expr)
+    if n == 0:
+        return expr, tree
+    if n > 1:
+        raise ShapeError(f"{n} maintenance clauses; one alert holds at most one")
+    [clause] = _clauses(expr)
+    if tree is clause:
+        return _bytes_at(expr, 0, clause["lhs"]["end"]), clause["lhs"]
+    if tree["kind"] == "paren" and tree["expr"] is clause:
+        return _bytes_at(expr, tree["start"] + 1, clause["lhs"]["end"]), clause["lhs"]
+    raise ShapeError("the maintenance clause is not the whole expr's last operator "
+                     "(nor wrapped together with the whole expr in one pair of parentheses)")
 
 
-def _opening_paren_is_unclosed(text: str) -> bool:
-    """True when *text* starts with ``(`` that no later character closes."""
-    masked = _mask(text)
-    if not masked.startswith("("):
-        return False
-    depth = 0
-    for ch in masked:
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                return False
-    return depth == 1
+def strip_clause(expr: str) -> str:
+    """*expr* without its (at most one) maintenance clause, cleaned."""
+    return _clean(_body(expr)[0])
 
 
 def _clean(text: str) -> str:
@@ -217,51 +236,13 @@ def _clean(text: str) -> str:
     return "\n".join(lines)
 
 
-def _clauses(expr: str) -> list[tuple[int, int]]:
-    """Spans of the canonical clauses that are code, not comment or string text."""
-    masked = _mask(expr)
-    return [m.span() for m in _CLAUSE.finditer(expr)
-            if "user_state_filter" in masked[m.start():m.end()]]
-
-
-def clause_count(expr: str) -> int:
-    """Canonical clauses in *expr*; raises ShapeError on a non-canonical spelling."""
-    masked = _mask(expr)
-    canonical = _clauses(expr)
-    for m in _ANY_MAINTENANCE.finditer(expr):
-        if masked[m.start():m.end()].strip() == "":
-            continue  # inside a comment or string
-        if not any(s <= m.start() < e for s, e in canonical):
-            raise ShapeError(f"non-canonical maintenance reference near {expr[m.start():m.start() + 40]!r}"
-                             f" — spell it as the tail: {MAINTENANCE_TAIL!r}")
-    return len(canonical)
-
-
-def strip_clause(expr: str) -> str:
-    """*expr* without its (at most one) maintenance clause, cleaned."""
-    n = clause_count(expr)
-    if n == 0:
-        return _clean(expr)
-    if n > 1:
-        raise ShapeError(f"{n} maintenance clauses; one alert holds at most one")
-    start, end = _clauses(expr)[0]
-    before, after = expr[:start], expr[end:]
-    if not after.strip():
-        return _clean(before)
-    if _mask(after).strip() == ")":
-        body = before.strip()
-        if _opening_paren_is_unclosed(body):
-            return _clean(body[1:])
-    raise ShapeError("the maintenance clause is not at the end of the expr "
-                     "(nor wrapped together with the whole expr in one pair of parentheses)")
-
-
 def derive_expr(expr: str, mute: bool) -> str:
     """The expr as the label says it must be (see the module docstring)."""
-    body = strip_clause(expr)
+    text, node = _body(expr)
+    body = _clean(text)
     if not mute:
         return body
-    if _top_level_or(body):
+    if node["kind"] == "binary" and node["op"] == "or":
         body = "(\n" + textwrap.indent(body, "  ") + "\n)"
     return body + "\n" + MAINTENANCE_TAIL
 
@@ -421,8 +402,10 @@ def sync_text(text: str, path: str) -> tuple[str, list[str]]:
     """Return (*text* with derived exprs rewritten, problems needing a human)."""
     lines = text.split("\n")
     problems: list[str] = []
+    items = parse_items(lines)
+    prefetch([it.expr_text for it in items if it.expr_text is not None])
     # Rewrite bottom-up so earlier line numbers stay valid.
-    for it in reversed(parse_items(lines)):
+    for it in reversed(items):
         if it.expr_text is None:
             problems.append(f"{path}: {it.kind} {it.name}: no expr found")
             continue
@@ -488,11 +471,8 @@ def sync_metadata(lines: list[str], it: Item) -> list[str]:
 
 
 def _references(expr: str) -> set[str]:
-    return set(_TOKEN.findall(_mask(expr)))
-
-
-def _char_offset(expr: str, byte_offset: int) -> int:
-    return len(expr.encode("utf-8")[:byte_offset].decode("utf-8", errors="ignore"))
+    """The metrics and records *expr* reads, off its parse tree."""
+    return set(_lib_consumer_read.shape_metric_names(_tree(expr)))
 
 
 def stray_selector_problems(rules: "list[tuple[str, str, str]]", selectors_of=None) -> list[str]:
@@ -505,11 +485,12 @@ def stray_selector_problems(rules: "list[tuple[str, str, str]]", selectors_of=No
     exprs = [e for _, _, e in rules]
     hits = selectors_of(exprs) if exprs else []
     problems: list[str] = []
+    prefetch(exprs)
     for (path, name, expr), found in zip(rules, hits):
         clauses = _clauses(expr)
         for h in found:
-            s, e = _char_offset(expr, h["start"]), _char_offset(expr, h["end"])
-            if not any(cs <= s and e <= ce for cs, ce in clauses):
+            if not any(c["rhs"]["start"] <= h["start"] and h["end"] <= c["rhs"]["end"]
+                       for c in clauses):
                 problems.append(
                     f"{path}: {name}: selector {h['selector']} could select the maintenance "
                     f"series outside the maintenance clause — a regex, negative or "
@@ -550,14 +531,15 @@ def clause_flow_problems(rules: "list[tuple[str, str, str]]", flow_of=None,
     if flow_of is None:
         flow_of = lambda exprs: [e["set_matches"] for e in  # noqa: E731
                                  _lib_metric_sources.label_flow("tenant", exprs, records)]
+    prefetch([e for _, _, e in rules])
     with_clause = [(p, n, e) for p, n, e in rules if _clauses(e)]
     if not with_clause:
         return []
     problems: list[str] = []
     for (path, name, expr), hits in zip(with_clause, flow_of([e for _, _, e in with_clause])):
-        ends = {_char_offset(expr, h["end"]): h for h in hits if h.get("op") == "unless"}
-        for _, ce in _clauses(expr):
-            h = ends.get(ce)
+        ends = {h["end"]: h for h in hits if h.get("op") == "unless"}
+        for clause in _clauses(expr):
+            h = ends.get(clause["end"])
             if h is None:
                 problems.append(f"{path}: {name}: Prometheus' parse tree has no `unless on(tenant)` "
                                 f"ending where the maintenance clause ends — the clause is not "
@@ -596,6 +578,7 @@ def semantic_problems(rule_files: list, selectors_of=None, alert_selectors_of=No
                     elif "alert" in r:
                         alerts.append((rf.path, r))
                         every.append((rf.path, f"alert {r['alert']}", r.get("expr", "")))
+    prefetch([e for _, _, e in every])
     problems: list[str] = stray_selector_problems(every, selectors_of)
     problems += alert_series_problems(every, alert_selectors_of)
     problems += clause_flow_problems(every, flow_of, record_defs)
@@ -666,6 +649,9 @@ def rewrite_problems(old: str, new: str, name: str) -> list[str]:
             before, after = _lib_consumer_read.prometheus_rule_files([a, b])
         except _lib_consumer_read.ConsumerReadError as exc:
             return [f"the rewritten file would not load: {_lib_consumer_read.error_text(exc)}"]
+
+    prefetch([str(r.get("expr", "")) for rf in (before, after) for doc in rf.documents
+              for g in (doc or {}).get("groups") or [] for r in g.get("rules") or []])
 
     def documents(rf) -> list:
         # The whole reading — group keys (name, interval, labels, limit, …)
@@ -744,11 +730,10 @@ def main(argv: list[str] | None = None) -> int:
                 pending.append((p, new))
     # #3981: every rewrite was checked above and every target is judged here
     # before the first is written — a later pack that cannot be rewritten no
-    # longer leaves the earlier ones changed.
-    for p, _new in pending:
-        check_repo_artifact(p, flag=flag)
-    for p, new in pending:
-        write_repo_artifact(p, new, flag=flag)
+    # longer leaves the earlier ones changed. #4250: neither does one this
+    # process may not write (a read-only pack): only the changed packs are
+    # in *pending*, and the batch judges each writable before the first.
+    write_repo_artifacts(pending, flag=flag)
 
     # Always judge the result as Prometheus reads it — after a write too, so a
     # rewrite this tool got wrong cannot exit 0.

@@ -10,7 +10,6 @@ dependencies: [
 ]
 ---
 
-/* eslint-disable */
 // PR-portal-10: data + helpers extracted to sibling subdirectory
 // (mirrors operator-setup-wizard PR-portal-4 + cicd-setup-wizard PR-10).
 // Step components remain inline; future PR can extract them.

@@ -120,7 +120,6 @@ UNVERIFIED: dict[str, str] = {
     "kafka": _PILOT,
     "rabbitmq": _PILOT,
     "jvm": _PILOT,
-    "nginx": _PILOT,
 }
 
 

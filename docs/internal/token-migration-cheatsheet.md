@@ -18,7 +18,7 @@ lang: zh
 > **未來要遷移 hex/px → `var(--da-*)` token，請直接看 [`lint-policy.md`](lint-policy.md) 的該節。**
 
 ## 相關
-- Gate：`scripts/tools/lint/check_design_token_usage.py`（(b) class，diff-only fatal）
+- Gate：`scripts/tools/lint/check_design_token_usage.py`（(b) class；hex／px／飽和 token 當文字色，diff-only fatal）；Tailwind 色票由 ESLint `da/no-tailwind-palette` 以每檔計數 ratchet 管（`make lint-palette`，[dev-rules S1](dev-rules.md)）
 - Token SSOT：[`design-tokens.css`](../assets/design-tokens.css)
 - 領域分類色新設範例：[`design-system-guide.md`](design-system-guide.md) §3.6（#726 dependency-graph）
 - Issue：#444（Phase 0 量測修復 #722/#724、Phase 1 遷移 #726/#727/#730）

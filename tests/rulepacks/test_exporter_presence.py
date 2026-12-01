@@ -348,8 +348,8 @@ def test_per_cluster_rows_are_reduced_before_the_cluster_is_copied():
     `da_cluster` an edge stamped must not both reach label_replace — the
     alert reduces `by (tenant, pack, expected_cluster)` and drops
     `expected_cluster`; MassExporterOutage reduces `without (…, da_cluster)`
-    and has no `by (… tenant …)` at all, which the platform-alert guard would
-    read as a tenant label on a platform alert."""
+    and keeps no `tenant`, which the platform-alert guard would otherwise
+    also probe as a tenant label on a platform alert."""
     absent = presence.absent_expr()
     assert ('max by(tenant, pack, expected_cluster) (tenant_expected_exporter{expected_cluster!=""}),\n'
             '      "da_cluster", "$1", "expected_cluster", "(.+)"),\n'
@@ -359,8 +359,8 @@ def test_per_cluster_rows_are_reduced_before_the_cluster_is_copied():
     assert ('max without(instance, pod, da_cluster) (tenant_expected_exporter{expected_cluster!=""}),'
             in mass)
     assert not re.search(r"\bby\s*\(", mass), "a `by (...)` in the platform alert's expr"
-    assert not _grar_validate._EXPR_TENANT_AGG_RE.search(mass)
-    assert _grar_validate._EXPR_TENANT_AGG_RE.search(absent), "the guard's pattern no longer sees `by (tenant…)`"
+    # #4264: what the platform-alert guard reads is the parse tree's label flow.
+    assert [f["result"] for f in ms.label_flow("tenant", [mass, absent])] == ["dropped", "kept"]
 
 
 def test_mass_outage_counts_pairs_on_both_sides():

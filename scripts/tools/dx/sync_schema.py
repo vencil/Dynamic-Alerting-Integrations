@@ -60,7 +60,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E
 # PyYAML (`--check` is an isolated pre-commit hook) nor `_lib_constants` (a
 # target this tool repairs: a broken generated block must not stop --update).
 from _lib_output import (  # noqa: E402
-    OutputWriteError, check_repo_artifact, ensure_dir, is_special_file, write_repo_artifact)
+    OutputWriteError, is_special_file, write_repo_artifacts)
 
 REGISTRY_REL = "components/threshold-exporter/app/pkg/config/reserved_keys.json"
 PY_REL = "scripts/tools/_lib_constants.py"
@@ -650,24 +650,18 @@ def read_target(path, rel, whole_file, error=None):
 def write_targets(changed, error=None, make_parents=False):
     """Write each ``(path, text)`` of *changed* (the stale targets) through
     the artifact entry (atomic replace, LF, the mode git would give it).
-    Every one of them passes `check_repo_artifact` before the first is
-    written — not this process's stdin / stdout / stderr — so a refused
-    target leaves the others untouched; a write that fails later (a full
-    disk) still leaves the ones before it rewritten. *make_parents*:
-    create a missing parent directory first (`ensure_dir`)."""
+    Every one of them is judged before the first is written — a regular
+    file, not this process's stdin / stdout / stderr, and (#4250) one this
+    process may write, or a new one in a directory that takes it — so a
+    refused target leaves the others untouched; a write that fails later (a
+    full disk) still leaves the ones before it rewritten, and the error
+    names them. *make_parents*: create a missing parent directory first
+    (`ensure_dir`), so a missing one is judged by the one it is made in."""
     error = error or RegistryError
-    for path, _text in changed:
-        try:
-            check_repo_artifact(path)
-        except OutputWriteError as e:
-            raise error(str(e)) from e
-    for path, text in changed:
-        try:
-            if make_parents:
-                ensure_dir(path.parent)
-            write_repo_artifact(path, text)
-        except OutputWriteError as e:
-            raise error(str(e)) from e
+    try:
+        write_repo_artifacts(changed, make_dirs=make_parents)
+    except OutputWriteError as e:
+        raise error(str(e)) from e
 
 
 def run(root, registry, update):

@@ -22,6 +22,8 @@ Revised 2026-11-28: the loader now sets only `data-theme`, and rule 1 is enforce
 
 Revised 2026-11-29: rule 4 now sets `darkMode` to a variant that never matches, so `dark:` has no effect; the Tailwind CDN is pinned to an exact version ([#4372](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4372)).
 
+Revised 2026-12-01: the lint description under known limits now matches the ESLint palette rule and its per-file count ratchet; the decision is unchanged.
+
 ## Decision
 
 The portal's JSX tools have exactly one dark mode mechanism: the `data-theme` attribute on `<html>`. All light/dark color switching is done by the tokens (CSS variables) in `docs/assets/design-tokens.css`. **JSX does not use Tailwind's `dark:` variant** (for example `dark:bg-slate-900`).
@@ -110,7 +112,7 @@ Why a single track:
 
 ### Known limitations
 
-- **Colors without a token do not switch.** Tailwind's built-in palette classes (such as `bg-red-500 text-white`) bypass the tokens and keep the same color in the dark theme. Many such classes remain in the JSX under `tools/portal/src/`, e.g. status colors and step-completed colors. This decision only solves "two mechanisms side by side on screens that have tokens", not "colors that never entered the tokens"; the latter is tracked separately. The `design-token-usage` lint looks only at added lines and catches hex color codes, px values in styles, the error/warning tokens used as foreground color, and `slate-*` classes; other palette classes are not caught.
+- **Colors without a token do not switch.** Tailwind's built-in palette classes (such as `bg-red-500 text-white`) bypass the tokens and keep the same color in the dark theme. Many such classes remain in the JSX under `tools/portal/src/`, e.g. status colors and step-completed colors. This decision only solves "two mechanisms side by side on screens that have tokens", not "colors that never entered the tokens"; the latter is tracked separately. On lines added in the current diff, the `design-token-usage` lint catches hex color codes, px values in styles and the error/warning tokens used as foreground color; palette classes (every default family, plus `white`/`black`) are counted per file by the ESLint rule `da/no-tailwind-palette`, and the count may only go down (see [ADR-013](./013-component-health-token-density-metric.en.md)).
 - **A `dark:` that gets past the hook fails silently.** The hook only looks at the `.jsx` and `.js` files under `tools/portal/src/`; a `dark:` written anywhere else (for example in the HTML under `docs/`) is not blocked, and none of those places carries a `dark:` class today. Such a class no longer makes the page follow the OS, but it has no effect at all either, so its author sees nothing wrong on screen. The e2e tests make it fail loudly instead: `tests/e2e/theme-single-track.spec.ts` and every tool's smoke checks walk all the style rules Tailwind generated and fail on any selector containing `:not(*)`, listing those selectors. The e2e tests only see classes actually rendered; a `dark:` on a screen they never reach is not caught.
 - **The CSS Tailwind generates is not in the repository.** It is generated in the browser and cannot be diffed in the repo; changing version means changing the loader's URL.
 

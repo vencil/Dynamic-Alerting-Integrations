@@ -1,5 +1,5 @@
 ---
-title: "ADR-013: Component Health Scanner — Tier 評分演算法與 token_density 輔助指標"
+title: "ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline"
 tags: [adr, metrics, component-health, design-tokens, tier-scoring, v2.7.0]
 audience: [frontend-developers, platform-engineers, maintainers]
 version: v2.9.0
@@ -9,9 +9,9 @@ tracking_kind: adr
 status: accepted
 domain: dx
 created_at: 2026-04-18
-updated_at: 2026-11-24
+updated_at: 2026-12-01
 ---
-# ADR-013: Component Health Scanner — Tier 評分演算法與 token_density 輔助指標
+# ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline
 
 > **Language / 語言：** **中文 (Current)** | [English](./013-component-health-token-density-metric.en.md)
 
@@ -21,12 +21,13 @@ updated_at: 2026-11-24
 
 2026-11-24 修訂：改寫為現行行為。決策不變。
 
+2026-12-01 修訂：決策 2 改為「新增色票一律擋、舊的不強制改；進度以每檔計數呈現」，由 ESLint 規則與 ESLint 內建的 bulk suppressions 執行，並寫入終態與它的觸發條件。比例指標 `token_density` 不再是進度指標。
+
 ## 決策
 
-`scripts/tools/dx/scan_component_health.py` 掃描 `docs/assets/tool-registry.yaml` 註冊的每個 portal 互動工具（JSX 檔），輸出兩類判斷。兩者作用在同一支工具上，所以收在同一篇 ADR。
-
-1. **Tier 分級改用五項訊號相加，不再只看「被幾份文件引用」**（registry 的 `appears_in`）。`appears_in` 仍照抄進輸出，但不計分。
-2. **design token 遷移進度看 token 與殘留 palette 兩邊，不只看 token 數。** 這裡的 design token 指 `var(--da-…)` 這類 CSS 變數，palette 指寫死的 Tailwind 色票 class（例如 `bg-slate-100`）。ADR 原本定義的比例型指標 `token_density` 目前**沒有實作**，詳見下文。
+1. **Tier 分級改用五項訊號相加，不再只看「被幾份文件引用」**（registry 的 `appears_in`）。`appears_in` 仍照抄進輸出，但不計分。這部分由 `scripts/tools/dx/scan_component_health.py` 掃描 `docs/assets/tool-registry.yaml` 註冊的每個 portal 互動工具產出。
+2. **寫死的 Tailwind 色票 class 新增一律擋、舊的不強制改；遷移進度以每檔計數呈現。** 計數由 ESLint 規則 `da/no-tailwind-palette` 做，每檔容許的上限記在 ESLint 的 bulk suppressions 檔，掃描器直接讀那份檔，不另外計數。 色票 class 指 `text-gray-600`、`bg-red-50`、`text-white` 這類直接寫死顏色的 Tailwind class，深色主題下不會翻色；design token 指 `var(--da-color-…)` 這類會隨 `[data-theme="dark"]` 翻色的 CSS 變數。
+3. **終態**：suppressions 加總歸零、且所有豁免的行都已改成 token 或有對應的 theme color 時，jsx-loader 設 `tailwind.config.theme.colors` 只留 token，連字串拼接出來的 class 也在機制上封死。這一步尚未執行，觸發條件見下文。
 
 ### Tier 分級
 
@@ -78,33 +79,39 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
   appears_in: []
 ```
 
-執行 `python3 scripts/tools/dx/scan_component_health.py --stdout --today 2026-11-24`，這個工具的輸出（節錄）：
+執行 `python3 scripts/tools/dx/scan_component_health.py --stdout --today 2026-12-01`，這個工具的輸出（節錄）：
 
 ```json
 "tier": "Tier 1",
 "tier_score": 7,
 "tier_breakdown": {"loc": 2, "audience": 1, "phase": 1, "writer": 2, "recency": 1, "_total": 7},
 "design_tokens": 99,
-"tailwind_palette": 0,
+"tailwind_palette": 1,
 "token_density_per_100_loc": 19.6,
 "token_group": "A"
 ```
 
 504 行 → LOC 2；三種受眾但沒有 `tenant` → Audience 1；`monitor` → Phase 1；key 含 heatmap → Writer 2；檔案在 `--today` 前 90 天內改過 → Recency 1。合計 7，Tier 1。Recency 隨 git 歷史與 `--today` 變動，別的 clone 上跑出來的這一項可能不同。
 
-### token 遷移進度
+### 色票：新增一律擋，進度看每檔計數
 
-每個工具輸出這幾個欄位：
+**什麼算色票。** 名單只有一份，在 `tools/portal/eslint-rules/palette-rule.json`：色彩 utility（`bg-`、`text-`、`border-`，含邏輯方向的 `border-s-`／`border-e-`，`ring-`、`ring-offset-`、`from-`／`to-`／`via-`、`divide-`、`placeholder-`、`outline-`、`fill-`、`stroke-`、`shadow-` 等）後面接 Tailwind v3 預設的全部 22 個色系加色階（`slate` `gray` `zinc` `neutral` `stone` `red` `orange` `amber` `yellow` `lime` `green` `emerald` `teal` `cyan` `sky` `blue` `indigo` `violet` `purple` `fuchsia` `pink` `rose`，色階 50–950），或接 `white`／`black`。`md:`、`hover:` 這類前綴與 `/50` 這類透明度後綴照樣算；接在更長的字後面的不算（`border-ss-red-500`、`text-red-5000`）。`gray-*` 與其他色系一視同仁，沒有准用的中性色票。
 
-| 欄位 | 意義 |
-|---|---|
-| `design_tokens` | `var(--da-…)` 出現次數 |
-| `tailwind_palette` | 寫死的 Tailwind 色票 class 出現次數（slate、gray、blue、red 等色系的 `bg-`／`text-`／`border-` 等 50–950 色階） |
-| `hex_colors_hardcoded` | 不在註解行（以 `//` 或 `*` 開頭）裡的 `#` 加 3–8 位十六進位色碼次數 |
-| `token_density_per_100_loc` | 每 100 行的 token 數 |
-| `token_group` | 遷移分組，規則見下 |
+**誰來數。** ESLint 規則 `da/no-tailwind-palette`（`tools/portal/eslint-rules/no-tailwind-palette.js`，設定在 `tools/portal/eslint.config.mjs`）走訪語法樹裡會進到畫面的字串：字串常值（含 JSX 屬性值）、template literal 的每一段固定文字、JSX 文字，每個色票報一次。哪裡是註解由 ESLint 的 parser 決定，所以註解裡的字不算，字串裡的 `/*` 也不會開出註解；`\r`、U+2028 這類換行後面的程式碼照樣算。字串用的是解碼後的值，`\u0074ext-red-500` 這種跳脫寫法也算。範圍是 `tools/portal/` 底下所有 JavaScript 系的檔（`.js`、`.jsx`、`.mjs`、`.cjs`、`.ts`、`.tsx`、`.mts`、`.cts`，TypeScript 那四種用 `@typescript-eslint/parser`），因為 esbuild 會打包 entry 匯入的任何檔，不限 `src/`。只排除兩處：`tools/portal/node_modules/`（npm 相依，不是我們的程式碼；`src/` 底下若有 `node_modules/` 照樣檢查）與 `tools/portal/tests/`（Vitest 測試，不會被打包）。build 的輸出在 `docs/assets/dist/`，不在這棵樹裡。範圍有沒有漏，由測試實際以 esbuild 的 metafile（build 讀過的每個檔的清單）打包全部 entry 來比對：任何 repo 內、非 `tools/portal/node_modules` 的輸入不在 lint 範圍內，測試就失敗；被打包的 JSON 檔 ESLint 不檢查，測試以 `JSON.parse` 解碼後檢查每個 key 與字串值，要求不含任何色票。檔頭的 YAML frontmatter 由一個 processor（ESLint 在 parse 前改寫原始碼的外掛點）換成等量的空行，與 build 的作法相同。parse 不過的檔是 ESLint 的錯誤，不會被當成 0。
 
-分組同時看 token 數與殘留的 palette、hex：
+**上限記在哪。** 既有的色票記在 ESLint 的 bulk suppressions 檔 `tools/portal/eslint-suppressions.json`（ESLint 9.24 起內建：`{檔案: {規則: {count: N}}}`，鍵是相對 `tools/portal` 的路徑）。ESLint 自己就會在兩種情況下失敗：某檔的報告數超過記錄的 count（結束碼 1，列出該檔全部的報告），以及某檔的報告少於記錄（結束碼 2，提示 prune）。所以遷掉色票、刪檔或改名之後要跑 `make palette-suppressions`（先 `--prune-suppressions` 再 `--suppress-rule`），與程式碼一起 commit。日常的檢查是 `make lint-palette`，pre-commit 與 CI 對應 `palette-eslint` 與 `palette-suppressions-diff` 兩個 hook。
+
+**為什麼還要比對 diff base。** `--suppress-rule` 會把當下所有報告寫進檔案，新加的色票也一起吸收。`scripts/tools/lint/check_palette_suppressions.py` 補上這一塊：它只讀 JSON，把目前的 suppressions 與 diff base 上的那份逐檔比較，任何檔的 count 上升就結束碼 1。改名的檔用 `git diff --name-status -M -z` 對回舊的鍵；diff base 上沒有的檔，base 的 count 算 0。suppressions 裡出現 `da/no-tailwind-palette` 以外的規則也擋。git 或 JSON 讀取失敗，結束碼 2。diff base 上還沒有這份檔時（引入它的那次變更），沒有東西可比，結束碼 0 並印出說明。
+
+**豁免。** 在該行上一行寫：
+
+```js
+// eslint-disable-next-line da/no-tailwind-palette -- 深色程式碼預覽
+```
+
+JSX 裡寫成 `{/* eslint-disable-next-line da/no-tailwind-palette -- 深色程式碼預覽 */}`。這是唯一接受的形式，由 `@eslint-community/eslint-plugin-eslint-comments` 與 ESLint 的 `reportUnusedDisableDirectives` 執行：沒寫 `--` 後的理由、整檔或整段停用（`/* eslint-disable */`）、其他指令形式或行內設定、指令沒有壓住任何報告，都是錯誤。diff 檢查另外用 ESLint 的 Node API 讀取改動過的檔在 base 與 head 上被指令壓住的報告（`suppressedMessages`），以檔為單位比較被壓住的報告數：數量上升、或出現 base 沒有的理由時，列出該檔每個指令的行號、理由與壓住的數量（`檔案:行 -- 理由 (N 個)`），不改結束碼。比的是報告數而不是指令數，所以在已豁免的行多加色票、把指令搬到色票更多的行、一個指令壓住多行 template literal，只要讓該檔的總數上升，都會出現在清單裡（同檔內此消彼長的限制見下文）。哪些檔要比，由 ESLint 自己回答（`isPathIgnored` 與該檔的設定），Python 端不另抄一份範圍。
+
+**進度怎麼看。** suppressions 的加總就是剩下要遷的量；在 2026-12-01 的 head 上是 32 個檔、1513 處，與前一版 Python 計數器在同一棵樹上的結果逐檔相同。掃描器輸出的 `tailwind_palette` 就是該檔在 suppressions 裡的 count（不在檔裡為 0），`summary.palette_suppressions` 回報檔數與加總，所以掃描器與 lint 的數字一定相同。`token_group`（A／B／C 分組）保留為參考訊號，不擋任何東西，規則以程式為準：
 
 ```python {.quote src="scripts/tools/dx/scan_component_health.py"}
     if tokens >= 80 and tailwind_palette <= 5 and hex_hardcoded <= 5:
@@ -116,27 +123,64 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
     return "C"  # unmigrated
 ```
 
-所以「80 個 token、還殘留 20 個 palette」落在 B，不是 A。
+### 範例：在已有 4 處色票的檔案多加一個 gray
 
-**沒有實作的部分。** 本 ADR 定義的比例 `token_density = tokens / (tokens + palette_hits)`（0.0–1.0，愈接近 1 表示殘留 palette 愈少），以及 `token_count`、`palette_count`、`token_density` 這三個輸出欄位，掃描器目前都沒有輸出；現有的 `token_density_per_100_loc` 是每百行的 token 數，不是這個比例。使用規範照原決策保留，適用於這個比例將來實作時：
+`tools/portal/src/interactive/tools/_common/format/severity.js` 在 suppressions 中記為 4：
 
-- **適合**：在 dashboard 上找出「差一點就遷完」的工具（比例 ≥0.9 且 palette > 0）、跨工具比較遷移完成度。
-- **不適合**：取代 token 數當主指標（只有 3 個 token、0 個 palette 的工具比例是 1.0，但不成熟）、拿來設硬性門檻（會懲罰本來就沒什麼 palette 的工具）、當作分組的唯一依據。
+```js {.quote src="tools/portal/src/interactive/tools/_common/format/severity.js"}
+function severityBadgeClass(severity) {
+  return severity === 'critical' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700';
+}
+```
+
+在檔尾加一行 `export const DEMO = 'text-gray-500';` 後，在 `tools/portal` 執行 `npx eslint src/interactive/tools/_common/format/severity.js`，結束碼 1，輸出（節錄；超過上限時 ESLint 列出該檔的全部報告）：
+
+```text
+  19:36  error  raw Tailwind palette class 'bg-red-100' does not re-theme in dark mode — use a --da-color-* token (ADR-013)      da/no-tailwind-palette
+  19:64  error  raw Tailwind palette class 'text-amber-700' does not re-theme in dark mode — use a --da-color-* token (ADR-013)  da/no-tailwind-palette
+  23:21  error  raw Tailwind palette class 'text-gray-500' does not re-theme in dark mode — use a --da-color-* token (ADR-013)   da/no-tailwind-palette
+
+✖ 5 problems (5 errors, 0 warnings)
+```
+
+改跑 `npx eslint . --suppress-rule da/no-tailwind-palette` 會把 count 寫成 5、ESLint 本身就過了；這時 `python3 scripts/tools/lint/check_palette_suppressions.py` 結束碼 1：
+
+```text
+  src/interactive/tools/_common/format/severity.js: da/no-tailwind-palette count rose 4 -> 5 against the diff base
+```
+
+反過來，把第 19 行改成 token 而不更新 suppressions，ESLint 結束碼 2，印出 `There are suppressions left that do not occur anymore.`，並提示改跑 `--prune-suppressions`。
+
+### 終態與觸發條件
+
+字串拼接或 template literal 組出來的 class（例如 `'bg-' + color + '-500'`）在原始碼裡不是完整的 class，規則看不到。封死它的方法是讓 Tailwind 根本不產生色票：jsx-loader 載入 Tailwind 時設 `tailwind.config.theme.colors`，只留對應到 `--da-color-*` 的項目，預設色系一律不給。
+
+觸發條件：`eslint-suppressions.json` 的加總為 0，且所有帶豁免指令的行都已改成 token 或有對應的 theme color（被指令壓住的報告不計入 suppressions，加總為 0 時它們仍在）。條件成立前不做：現在設定會讓 1513 處同時失去顏色。
 
 ## 背景
 
 **Tier 只看引用數會系統性低估獨立工具。** 早期掃描器只用 `appears_in`（工具在幾份文件被引用）判 Tier：被多份文件引用的工具排進 Tier 1，同樣複雜、只在 1 份文件出現的 portal 工具落到 Tier 3。Tier 決定 token 遷移的先後與 regression 測試預算的分配，排錯了，投入就跟著錯。
 
-**分組只看 token 數，看不出還剩多少沒遷。** 早期的分組只按 token 數切（≥80 → A、≥20 → B、其餘 C），80 個 token 加 0 個 palette 和 80 個 token 加 20 個 palette 都是 A，後者殘留的 palette 卻不少。
+**色票不翻色，而且量法要一致。** 寫死的 Tailwind 色票 class 在 `[data-theme="dark"]` 下維持原色，repo 內沒有任何 CSS 覆寫它們；`gray` 與 `slate` 的用途相同（中性前景、邊框、底色），只擋其中一個等於沒擋。要追蹤遷移，lint 擋的範圍與掃描器算的範圍必須是同一個數字，否則兩邊對不起來，進度也無從判斷。
+
+**計數要交給懂 JavaScript 的工具。** 「哪些字是程式碼、哪些是註解」只有 JavaScript parser 答得準；自己拆解原始碼，會在註解、字串裡的 `/*`、非 `\n` 的換行這類邊角一再出錯。ESLint 已經有 parser、走訪語法樹的規則介面，以及只准減少的 bulk suppressions。
 
 ## 後果與已知限制
 
 - **權重是經驗值，沒有校準。** 五項直接相加、各級門檻都是估出來的，沒有拿實際遷移結果驗證過；分組門檻（80／20、palette 與 hex 各 ≤5）也一樣寫死在程式裡。
 - **Recency 依賴完整的 git 歷史。** 日期取自 `git log`；在 shallow clone（只抓最近幾個 commit 的 clone）上，很多檔案的最後修改日會落在 clone 的邊界 commit 上，Recency 與 `first_commit` 因此失真，也會影響 `archive_candidates`。
 - **Writer 只有 0 與 2。** 判斷靠 key 名稱與原始碼字串比對，沒有中間值；名稱碰巧含 heatmap、setup 之類的字也會拿到 2。
-- **只給建議，不擋任何東西。** 掃描器純讀取、正常結束碼是 0，沒有接進 pre-commit 或 CI。輸出檔 `docs/internal/component-health-snapshot.json` 列在 `.gitignore`，要在本機重跑產生。
-- **portal 的 component-health 頁面不是即時資料。** `tools/portal/src/interactive/tools/component-health.jsx` 內嵌的是一份寫死的快照（頁面標示快照日期 2026-04-17），不會隨掃描器更新。
-- **測試只守住一部分。** `tests/dx/test_scan_component_health.py` 守住 archived 工具的排除、`archive_candidates` 的判準，以及一般工具輸出的欄位清單（含 `token_group`、`token_density_per_100_loc`）。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則都沒有直接的單元測試。
+- **掃描器只給建議。** 掃描器純讀取、沒有接進 pre-commit 或 CI；輸出檔 `docs/internal/component-health-snapshot.json` 列在 `.gitignore`。讀不到或格式不對的 suppressions 檔是結束碼 2，不會當成全部遷完。會擋東西的只有 ESLint 規則與 diff 檢查。
+- **suppressions 要跟著程式碼維護。** 遷掉色票、刪檔或改名都要跑 `make palette-suppressions`；兩支 PR 改到同一個檔的計數時，suppressions 的同一段會衝突，rebase 後重跑即可。
+- **改名要靠 diff 檢查對回。** ESLint 的 suppressions 以路徑為鍵，改名後新路徑沒有記錄，舊路徑的記錄變成多餘，重跑 `make palette-suppressions` 會把鍵換掉；diff 檢查以 git 的改名配對把新鍵對回舊鍵。配對用 git 預設的相似度門檻，改動太多的搬檔會被當成刪除加新檔，新檔的 base count 為 0，檔內的色票全部算新增。
+- **抽到新的共用樣式檔會被擋。** 把既有的 class 搬到一支新檔（例如 `glossary-styles.js`），新檔在 diff base 上沒有記錄，count 從 0 起算，會擋。出路有兩個：先把這些 class 遷成 token 再搬，或在新檔逐行加豁免指令。
+- **超過上限時 ESLint 列出整檔的報告。** bulk suppressions 只記數量不記位置，所以多出一個時無法指出是哪一個；要從 diff 自己找。
+- **需要 node 與 portal 的 npm 相依。** `make portal-deps` 裝 `tools/portal/node_modules`；沒有就失敗，不會當成通過。ESLint 與 `@typescript-eslint/parser` 與 `tests/e2e` 鎖同一版，由 `tests/shared/test_toolchain_pin_parity.py` 比對兩份 lockfile。
+- **拼接出來的 class 看不到。** 見上文終態；在那之前靠 review。以 `theme()` 取色（例如 `bg-[theme(colors.red.500)]`）的寫法同樣不算。
+- **新增豁免要人審，lint 只負責讓它看得見。** 在舊的色票行上加豁免指令，就空出一個計數，可以同時在別行新增一個不帶豁免的色票，總數不變而過關。兩者在計數上分不出來，擋新豁免又會讓豁免失去作用，所以 diff 檢查在被壓住的報告數上升時列出該檔的每個豁免（檔案、行號、理由、數量），結束碼不變。比的是每檔被壓住的報告**總數**，同一檔內此消彼長不會出現在清單裡：某個豁免行少一個色票、別的豁免行多一個，或同一行把一個色票換成另一個，總數不變就沒有提示，要靠 review 看 diff。
+- **`white`／`black` 也算。** `text-white` 疊在飽和底色上很常見，改的時候要選對應的 token，不能只換成另一個寫死的顏色。
+- **portal 的 component-health 頁面不是即時資料。** `tools/portal/src/interactive/tools/component-health.jsx` 內嵌的是一份寫死的快照（頁面標示快照日期 2026-04-17），不會隨掃描器更新；頁面已拿掉分組欄位，色票的現況以 suppressions 為準。
+- **測試只守住一部分。** `tools/portal/tests/eslint-palette-rule.test.ts`（`make test-portal`）守住色票的判定、註解由 parser 判斷（刪掉 `/* */` 要算、JSDoc 改成模板字串要算、字串裡的 `/*` 不影響後面）、`\r` 與 U+2028 換行、template literal 與 JSX、frontmatter、`.tsx`、豁免的四種失敗形式、以 esbuild metafile 比對 lint 範圍（含從 `src/` 以外匯入的 `.mjs`／`.cjs`／`.mts`／`.cts` 與巢狀 `node_modules`），以及 `tools/portal` 底下沒有巢狀的 `eslint.config.*`；`tests/lint/test_check_palette_suppressions.py` 守住 diff 檢查（上升、新檔、改名、改名同時新增、其他規則、git 與 JSON 失敗、`diff.mnemonicPrefix`、被壓住報告數上升時的列出，含已豁免的行多加色票、指令搬行、多行 template literal）；`tests/dx/test_scan_component_health.py` 守住掃描器讀 suppressions、不自帶名單，以及 archived 工具的排除與 `archive_candidates` 的判準。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則沒有直接的單元測試。
 
 ## 考慮過的替代方案
 
@@ -145,13 +189,18 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
 | 保留 `appears_in` 單一訊號 | 系統性低估獨立運作的 portal 工具 |
 | 10 個以上的訊號 | 維護成本高；要校準需要 regression 資料 |
 | 機器學習分類器 | 工具數只有數十個，也沒有標註好的訓練資料 |
-| 以 token 比例作為分組主軸 | 小工具（3 個 token、0 個 palette）會被錯歸為成熟 |
-| 按 `palette_count` 由多到少排序 | 大工具永遠排在前面，不反映完成度 |
-| 另做一個綜合的 `migration_score` | 多一個要維護的指標；token 比例已經夠用 |
+| 只擋本次 diff 新增的行 | 存量永遠不會往下走，也看不出進度；改一行就可能把整行既有的色票算成新增 |
+| 只擋 `slate-*`、准用 `gray-*` | 兩者用途相同，換個色系就繞過 |
+| 只記全 repo 總數的 baseline | 一個檔降、另一個檔升時總數不變，新增的色票擋不到 |
+| 只在本次 diff 新增的行含色票時才擋上升 | 把既有註解解開（只刪 `/*`、`*/`）時，改動的行上沒有色票，新的色票照樣放行 |
+| Python 逐行計數（前一版，借 TypeScript parser 找註解） | 由 Python 重新拆解 JavaScript，邊角（註解、字串裡的 `/*`、換行字元、編碼、掃描範圍）一再出錯；ESLint 的 parser 與 bulk suppressions 已經提供同樣的功能 |
+| 以 `token_density = tokens / (tokens + palette)` 比例當進度 | 從未實作；小工具（3 個 token、0 個色票）比例是 1.0 卻不成熟；每檔計數直接說明還剩多少 |
+| 立刻設 `tailwind.config.theme.colors` 只留 token | 存量 1513 處會同時失去顏色；留作終態 |
 
 ## 相關
 
-- `scripts/tools/dx/scan_component_health.py`（實作）
-- `tests/dx/test_scan_component_health.py`（測試）
-- [`dev-rules.md`](../internal/dev-rules.md) §T 工具生命週期（archived 與 `archive_candidates`）
+- `tools/portal/eslint-rules/`（`palette-rule.json` 色票名單、`no-tailwind-palette.js` 規則）、`tools/portal/eslint.config.mjs`
+- `tools/portal/eslint-suppressions.json`（每檔上限）、`scripts/tools/lint/check_palette_suppressions.py`（對 diff base 的比對）
+- `scripts/tools/dx/scan_component_health.py`（掃描器）
+- [`dev-rules.md`](../internal/dev-rules.md) S1（色票規則與豁免語法）、§T 工具生命週期
 - [`component-health-snapshot.md`](../internal/component-health-snapshot.md)

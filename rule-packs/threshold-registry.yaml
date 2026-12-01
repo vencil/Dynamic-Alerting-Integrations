@@ -253,12 +253,27 @@ packs:
     undeclared_notice: false
   nginx:
     display: Nginx (nginx-prometheus-exporter)
-    exporter: nginxinc/nginx-prometheus-exporter
+    exporter: nginx/nginx-prometheus-exporter
     default_on: false
     rule_pack_file: rule-packs/rule-pack-nginx.yaml
     metric_prefixes: [nginx_]
     presence:
       - nginx_up
+    exporters:
+      # The project moved from nginxinc/ to nginx/ (the old Docker Hub repo is
+      # gone). It reads the server's stub_status page.
+      - name: nginx/nginx-prometheus-exporter
+        image: nginx/nginx-prometheus-exporter
+        tag: "1.5.3"
+        digest: sha256:85666e7fde7e253f1c6d978f9a961245df4c9cdb7677e1866d9bb28e8f9ee41d
+        # Every name the pack reads is served with the exporter's defaults.
+        flags: []
+        server:
+          image: nginx
+          tag: "1.30.6"
+          digest: sha256:42c68eab6f7e22611786a9fe1d1c019e275c50185bd54b8f75dc2b9184322703
+        # serving: nginx with a stub_status location.
+        states: [serving]
 keys:
   container_cpu:
     pack: kubernetes
