@@ -90,7 +90,10 @@ func seriesDoc(t *testing.T, files map[string]string, at string, extra ...string
 // per tenant, as identity → the series' labels.
 func gatheredThresholds(t *testing.T, dir string, at time.Time) map[string]map[string]map[string]string {
 	t.Helper()
-	cfg, _, err := config.LoadDir(dir, log.New(io.Discard, "", 0))
+	// Loaded for at, as production loads for the instant it serves: the merge
+	// decides `expires:` at load, so a wall-clock load would answer for
+	// today, not for at (#4411).
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), at)
 	if err != nil {
 		t.Fatal(err)
 	}
