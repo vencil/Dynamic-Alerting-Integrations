@@ -244,11 +244,14 @@ func TestServedSchedules_AgreeWithServedValuesEveryMinute(t *testing.T) {
 	t.Parallel()
 	code, doc, dir, stderr := servedS(t, scheduleTree, scheduleAt)
 	mustOK(t, code, stderr)
-	cfg, _, err := config.LoadDir(dir, nil)
+	// Loaded for the day being compared, not for the wall clock: the merge
+	// decides `expires:` at load, and the tree's expiries lie between
+	// scheduleAt and today (#4411).
+	day := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	cfg, _, err := config.LoadDirAt(dir, nil, day)
 	if err != nil {
 		t.Fatal(err)
 	}
-	day := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	for m := 0; m < config.MinutesPerDay; m++ {
 		now := day.Add(time.Duration(m) * time.Minute)
 		served, _, _, _, err := keyedRows(cfg, now, func(_, k string) string { return k })
