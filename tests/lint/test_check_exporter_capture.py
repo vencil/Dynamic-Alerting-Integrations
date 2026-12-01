@@ -464,6 +464,19 @@ def test_the_redis_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
         "capture 0:primary", "capture 0:replica"], out
 
 
+def test_the_mariadb_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """mysqld_exporter v0.21.0 with its default collectors serves every name
+    the pack reads — the semi-sync names off the primary, the slave_status
+    ones off the replica (fixtures: see their README) — and a primary's scrape
+    filed as the replica's, or the other way round, fails on identity."""
+    captures = {"0:primary": _fixture("mariadb.primary.prom"), "0:replica": _fixture("mariadb.replica.prom")}
+    assert cec.capture_findings("mariadb", DOC, captures) == []
+    swapped = {"0:primary": captures["0:replica"], "0:replica": captures["0:primary"]}
+    out = cec.capture_findings("mariadb", DOC, swapped)
+    assert sorted(f.split(":")[0] + ":" + f.split(":")[1].split()[0] for f in out) == [
+        "capture 0:primary", "capture 0:replica"], out
+
+
 def test_the_nginx_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
     """nginx-prometheus-exporter 1.5.3 with its defaults serves every name
     the pack reads off stub_status (fixture: see its README)."""

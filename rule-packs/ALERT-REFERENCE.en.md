@@ -137,6 +137,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## MariaDB Rule Pack
 
+> This pack's alerts were checked against what `prometheus/mysqld_exporter` v0.21.0 serves.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | MariaDBDown | warning | muted | mysql_up=0 on {{ $labels.instance }}  | Immediately check server status and network connectivity; review system logs | mysql_up |
