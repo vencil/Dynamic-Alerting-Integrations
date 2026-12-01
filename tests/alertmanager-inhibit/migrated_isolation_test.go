@@ -25,6 +25,7 @@ import (
 	"github.com/prometheus/alertmanager/dispatch"
 	"github.com/prometheus/alertmanager/eventrecorder"
 	"github.com/prometheus/alertmanager/inhibit"
+	"github.com/prometheus/alertmanager/labelset"
 	"github.com/prometheus/alertmanager/pkg/labels"
 	"github.com/prometheus/alertmanager/provider/mem"
 	"github.com/prometheus/client_golang/prometheus"
@@ -181,7 +182,7 @@ func mutedBy(t *testing.T, rules []common.InhibitRule, src, tgt model.LabelSet) 
 	ih.WaitForLoading()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		if ih.Mutes(context.Background(), tgt) {
+		if ih.Mutes(context.Background(), labelset.FromModel(tgt)) {
 			return true
 		}
 		if time.Now().After(deadline) {
