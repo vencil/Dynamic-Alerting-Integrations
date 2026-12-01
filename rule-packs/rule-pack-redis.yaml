@@ -6,6 +6,13 @@
 #   - redis_exporter (https://github.com/oliver006/redis_exporter)
 #
 # >>> GENERATED:threshold-registry:pack-redis — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
+# scripts/ops/exporter_capture_runtime.sh redis）。其他版本或旗標組合沒有核對過。
+#   oliver006/redis_exporter v1.97.0
+#     映像：oliver006/redis_exporter@sha256:f5f903fbe77571d455ede0453b084d6840bc62fc105efac001034421cab83b99
+#     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
+#     核對對象：redis 7.4.11；狀態：primary、replica
+#
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   redis_memory_used_bytes: 4294967296   # bytes (4GB) — Memory usage warning
 #       未啟用（待改比值）：絕對位元組跨部署沒有意義；可攜的形式是佔 maxmemory 的比例（redis_memory_max_bytes），待 #1320
