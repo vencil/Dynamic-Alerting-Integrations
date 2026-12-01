@@ -81,7 +81,7 @@ Why each metric (read from the exporter's own source):
                 the registry marks the pack ``undeclared_notice: false``:
                 TenantExporterUndeclared does not name it, a tenant may still
                 declare it.
-* nginx         ``nginx_up`` — nginxinc/nginx-prometheus-exporter, written on
+* nginx         ``nginx_up`` — nginx/nginx-prometheus-exporter, written on
                 every scrape.
 
 Every series is read under ``job="tenant-exporters"`` — the scrape contract
