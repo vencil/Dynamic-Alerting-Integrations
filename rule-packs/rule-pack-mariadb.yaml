@@ -7,6 +7,13 @@
 #   - 或 Percona PMM exporter
 #
 # >>> GENERATED:threshold-registry:pack-mariadb — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
+# scripts/ops/exporter_capture_runtime.sh mariadb）。其他版本或旗標組合沒有核對過。
+#   prometheus/mysqld_exporter v0.21.0
+#     映像：prom/mysqld-exporter@sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318
+#     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
+#     核對對象：mariadb 11.4.14；狀態：primary、replica
+#
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   mysql_connection_usage_percent: 80   [chart-default]
 #       % of max_connections — Connection usage warning: threads_connected as a share of

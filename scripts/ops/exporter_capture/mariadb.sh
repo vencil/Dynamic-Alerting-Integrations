@@ -1,0 +1,80 @@
+# shellcheck shell=bash
+# Driver of scripts/ops/exporter_capture_runtime.sh for the mariadb pack (the
+# contract is in that script's header): the official `mariadb` image as a
+# primary and a semi-synchronous replica, mysqld_exporter pointed at one node.
+#
+# States:
+#   primary   the exporter on the primary, with the replica attached as a
+#             semi-sync client (the semi-sync rules read the primary)
+#   replica   the exporter on the replica, which has replayed a transaction
+#
+# The exporter connects as `exporter`, holding what mysqld_exporter's README
+# asks for (PROCESS, REPLICATION CLIENT, SELECT) plus SLAVE MONITOR, which
+# MariaDB ≥10.5 needs for SHOW SLAVE STATUS — nothing more, as at a tenant's.
+
+MY_ROOT_PW=Ci_only_pw1
+MY_MONITOR_PW=Ci_monitor_pw1
+MY_REPL_PW=Ci_repl_pw1
+
+capture_states() {
+  printf '%s\n' primary replica
+}
+
+capture_exporter_port() {
+  echo 9104
+}
+
+# _sql <container> <statements>: as root over TCP (the image's first-run setup
+# server skips networking, so a TCP answer is the real server's).
+_sql() {
+  docker exec "$1" mariadb -h 127.0.0.1 -uroot -p"$MY_ROOT_PW" -N -e "$2"
+}
+
+capture_server_up() {
+  local image=$1 primary="$CAP-srv-primary" replica="$CAP-srv-replica" pos
+  run_container "$primary" -e MARIADB_ROOT_PASSWORD="$MY_ROOT_PW" "$image" \
+    --server-id=1 --log-bin --rpl-semi-sync-master-enabled=ON
+  run_container "$replica" -e MARIADB_ROOT_PASSWORD="$MY_ROOT_PW" "$image" \
+    --server-id=2 --rpl-semi-sync-slave-enabled=ON --read-only=ON
+  wait_until 90 "the mariadb primary" _sql "$primary" "SELECT 1"
+  wait_until 90 "the mariadb replica" _sql "$replica" "SELECT 1"
+  # MAX_USER_CONNECTIONS 3 is the README's: one scrape opens up to two, and the
+  # runtime script scrapes one at a time.
+  local monitor="CREATE USER 'exporter'@'%' IDENTIFIED BY '$MY_MONITOR_PW' WITH MAX_USER_CONNECTIONS 3;
+    GRANT PROCESS, REPLICATION CLIENT, SLAVE MONITOR, SELECT ON *.* TO 'exporter'@'%'"
+  # Users made outside the binlog on each node, then replication from the
+  # primary's position now: nothing the replica would replay a second time.
+  _sql "$primary" "SET sql_log_bin=0; $monitor; CREATE USER 'repl'@'%' IDENTIFIED BY '$MY_REPL_PW';
+    GRANT REPLICATION SLAVE ON *.* TO 'repl'@'%'" >/dev/null \
+    || cannot_run "could not create the mariadb users on the primary"
+  _sql "$replica" "$monitor" >/dev/null || cannot_run "could not create the mariadb user on the replica"
+  pos=$(_sql "$primary" "SELECT @@gtid_binlog_pos") || cannot_run "could not read the primary's gtid position"
+  _sql "$replica" "SET GLOBAL gtid_slave_pos='$pos';
+    CHANGE MASTER TO MASTER_HOST='$primary', MASTER_USER='repl', MASTER_PASSWORD='$MY_REPL_PW',
+    MASTER_USE_GTID=slave_pos; START SLAVE" >/dev/null || cannot_run "could not start the mariadb replica"
+  # A transaction for the replica to replay, and the primary counting it as a
+  # semi-sync client — the two things the states' identities assert.
+  _sql "$primary" "CREATE DATABASE capture_probe; CREATE TABLE capture_probe.t (i INT);
+    INSERT INTO capture_probe.t VALUES (1)" >/dev/null || cannot_run "could not write to the mariadb primary"
+  # The row, not the table: SELECT on an empty table succeeds as well.
+  wait_until 30 "replay on the mariadb replica" docker exec "$replica" sh -c \
+    "mariadb -h 127.0.0.1 -uroot -p\"\$MARIADB_ROOT_PASSWORD\" -N -e 'SELECT COUNT(*) FROM capture_probe.t' | grep -qx 1"
+  wait_until 30 "the replica as a semi-sync client" docker exec "$primary" sh -c \
+    "mariadb -h 127.0.0.1 -uroot -p\"\$MARIADB_ROOT_PASSWORD\" -N -e \"SHOW STATUS LIKE 'Rpl_semi_sync_master_clients'\" | grep -q '[[:space:]]1\$'"
+}
+
+# mysqld_exporter v0.21.0 reads the server's address and user from flags or a
+# my.cnf, and only the password from the environment. A my.cnf is the
+# connection, like the other drivers' environment variables: written per state,
+# mounted where the exporter looks by default (.my.cnf in its working directory,
+# set here rather than left to the image).
+capture_exporter_args() {
+  local cnf="$WORK/my.$1.cnf"
+  printf '[client]\nhost=%s\nport=3306\nuser=exporter\npassword=%s\n' "$CAP-srv-$1" "$MY_MONITOR_PW" > "$cnf"
+  chmod 644 "$cnf"
+  printf '%s\n' -w / -v "$cnf:/.my.cnf:ro"
+}
+
+capture_scrape_ready() {
+  grep -q '^mysql_up 1$' "$1"
+}
