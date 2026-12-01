@@ -280,9 +280,19 @@ def _address_args(pack: str, entry: dict, cap: str, state: str) -> list[str]:
 _READY_SERIES = {"elasticsearch": 'elasticsearch_clusterinfo_up{url="http://srv:9200"}'}
 
 
+#: Packs whose image is the server (no `server:` in the entry): /metrics
+#: answers only once the server is up, so "not reached" is a scrape without
+#: the line — its value counts something (ClickHouse's TCPConnection is 0
+#: with no client), it does not say up or down.
+_SERVERLESS = frozenset(p for p in PACKS
+                        if not any(e.get("server") for e in registry_lib.pack_exporters(DOC)[p]))
+
+
 def _up(pack: str, value: int = 1) -> str:
     """The scrape line by which *pack*'s exporter reports its server up (or
     not)."""
+    if pack in _SERVERLESS and not value:
+        return ""
     return f"{_READY_SERIES.get(pack, DOC['packs'][pack]['presence'][0])} {value}"
 
 
@@ -320,13 +330,17 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
     assert proc.returncode == 0, proc.stderr
     argv = read("argv").splitlines()
     pulled = [line.split()[-1] for line in argv if line.startswith("pull ")]
+    # every pull is a pinned image — an entry with no server pulls no "" either
+    assert pulled and all("@sha256:" in ref for ref in pulled), pulled
     runs = [line for line in argv if line.startswith("run ")]
     captures = []
     for i, e in enumerate(entries):
-        exporter, server = registry_lib.image_ref(e), registry_lib.image_ref(e["server"])
-        assert "@sha256:" in exporter and "@sha256:" in server
-        assert exporter in pulled and server in pulled
-        assert any(f" {server}" in line for line in runs), f"no container of {server}"
+        exporter = registry_lib.image_ref(e)
+        assert "@sha256:" in exporter and exporter in pulled
+        if e.get("server"):
+            server = registry_lib.image_ref(e["server"])
+            assert "@sha256:" in server and server in pulled
+            assert any(f" {server}" in line for line in runs), f"no container of {server}"
         started = [line for line in runs if f" {exporter}" in line]
         assert len(started) == len(e["states"]), started
         for line in started:
@@ -346,11 +360,16 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
 @pytest.mark.parametrize("pack", PACKS)
-def test_an_address_flag_and_a_driver_address_go_together(stubbed, pack) -> None:
+@pytest.mark.parametrize("field, added", [
+    ("address_flag", "address_flag --x.uri"),
+    ("server", "server x/y:1@sha256:" + "0" * 64),
+])
+def test_a_registry_field_and_its_driver_function_go_together(stubbed, pack, field, added) -> None:
     """A registry address_flag with no capture_server_address in the driver,
-    or the other way round, is refused by name before anything starts."""
-    has_flag = any(e.get("address_flag") for e in registry_lib.pack_exporters(DOC)[pack])
-    env = {"DROP_PLAN": "address_flag"} if has_flag else {"ADD_PLAN": "address_flag --x.uri"}
+    a server with no capture_server_up, or either the other way round, is
+    refused by name before anything starts."""
+    has = any(e.get(field) for e in registry_lib.pack_exporters(DOC)[pack])
+    env = {"DROP_PLAN": field} if has else {"ADD_PLAN": added}
     proc, read = stubbed(pack, **env)
     assert proc.returncode == 2, (proc.returncode, proc.stderr)
     assert "the two go together" in proc.stderr, proc.stderr
@@ -422,6 +441,8 @@ def test_the_exit_code_is_the_checkers(stubbed, rc) -> None:
         "exporter-container", "exporter-port", "exporter-reports-down", "empty-scrape"])
 def test_failing_infrastructure_is_exit_2_by_name(stubbed, env, message) -> None:
     for pack in PACKS:
+        if env.get("FAIL") == "exec" and pack in _SERVERLESS:
+            continue   # no server whose readiness is waited for
         # "down" is each pack's own presence line at 0 — per pack, not carried over
         pack_env = {**env, "SCRAPE": _up(pack, 0)} if env.get("SCRAPE") == "down" else env
         proc, read = stubbed(pack, **pack_env)

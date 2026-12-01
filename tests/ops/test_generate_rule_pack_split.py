@@ -343,7 +343,7 @@ class TestIsExternalPipelineInput:
         # Per-tenant exporters are tenant-labeled → federated → excused.
         for m in ("mysql_global_status_uptime", "mongodb_up", "kafka_brokers",
                   "rabbitmq_identity_info", "pg_stat_database_deadlocks",
-                  "redis_up", "db2_up", "ClickHouseMetrics_ReplicatedFetchQueueSize"):
+                  "redis_up", "db2_up", "ClickHouseAsyncMetrics_ReplicasMaxQueueSize"):
             assert grps._is_external_pipeline_input(m) is True, m
 
     def test_a_name_no_exporter_kind_writes_is_not_external(self):

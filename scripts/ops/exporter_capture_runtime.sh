@@ -5,8 +5,9 @@
 #
 # What to start is the registry's, not this script's: the pack's `exporters:`
 # entry in rule-packs/threshold-registry.yaml names the exporter image (tag +
-# digest), the flags it is started with, the server image and the server
-# states. Per entry this script starts the server, then per state the exporter
+# digest), the flags it is started with, the server image — none when the
+# image is the server, serving /metrics itself — and the server states. Per
+# entry this script starts the server, then per state the exporter
 # with exactly those flags, scrapes /metrics once the exporter reports the
 # server up, and hands the scrapes to
 #   check_exporter_capture.py --pack <pack> --capture <index>:<state>=<scrape> …
@@ -20,6 +21,7 @@
 #   capture_states                 print the states it can produce, one a line
 #   capture_server_up <image>      start the server(s) with run_container and
 #                                  return when every state can be scraped
+#                                  (called only for an entry with a server)
 #   capture_exporter_args <state>  print the `docker run` arguments (one a
 #                                  line) that point the exporter at that state
 #   capture_exporter_port          print the port the exporter listens on
@@ -85,11 +87,19 @@ done <<<"$PLAN"
 source "$DRIVER"
 # capture_server_address exactly when an entry names the flag it goes to: an
 # address no flag carries, or a flag with no address, is a wiring mistake.
-wants=no has=no
-for f in "${ADDRESS_FLAGS[@]}"; do [[ -n "$f" ]] && wants=yes; done
-declare -F capture_server_address >/dev/null && has=yes
-[[ "$wants" == "$has" ]] || cannot_run "the registry entry of $PACK names an address_flag: $wants," \
-  "${DRIVER#"$ROOT/"} defines capture_server_address: $has — the two go together"
+# go_together <registry field> <driver function> <the field's values…>
+go_together() {
+  local field=$1 fn=$2 wants=no has=no v
+  shift 2
+  for v in "$@"; do [[ -n "$v" ]] && wants=yes; done
+  declare -F "$fn" >/dev/null && has=yes
+  [[ "$wants" == "$has" ]] || cannot_run "the registry entry of $PACK names $field: $wants," \
+    "${DRIVER#"$ROOT/"} defines $fn: $has — the two go together"
+}
+go_together address_flag capture_server_address "${ADDRESS_FLAGS[@]}"
+# A server to start needs the driver that starts it; an image that is its own
+# server has nothing for one to do.
+go_together server capture_server_up "${SERVERS[@]}"
 mapfile -t CAN < <(capture_states)
 for i in "${!IMAGES[@]}"; do
   while read -r state; do
@@ -155,11 +165,12 @@ docker network create "$NET" >/dev/null || cannot_run "could not create the dock
 PORT_IN=$(capture_exporter_port)
 CAPTURES=()
 for i in "${!IMAGES[@]}"; do
-  pull "${SERVERS[$i]}"
+  # No server: the image is the server, serving /metrics itself (ClickHouse).
+  [[ -n "${SERVERS[$i]}" ]] && pull "${SERVERS[$i]}"
   pull "${IMAGES[$i]}"
   mapfile -t flags < <(printf '%s' "${FLAGS[$i]}")
-  echo "starting ${SERVERS[$i]%@*} for ${IMAGES[$i]%@*} ${flags[*]}"
-  capture_server_up "${SERVERS[$i]}"
+  echo "starting ${SERVERS[$i]:+${SERVERS[$i]%@*} for }${IMAGES[$i]%@*} ${flags[*]}"
+  [[ -n "${SERVERS[$i]}" ]] && capture_server_up "${SERVERS[$i]}"
   while read -r state; do
     [[ -z "$state" ]] && continue
     exp="$CAP-exp-$i-$state"

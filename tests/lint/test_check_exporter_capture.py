@@ -94,7 +94,7 @@ def test_a_ledger_row_for_no_pack_or_without_a_reason_fails() -> None:
     assert any("not a registry pack" in p for p in
                cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "gone": "x"}))
     assert any("has no reason" in p for p in
-               cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "clickhouse": " "}))
+               cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "kafka": " "}))
 
 
 def test_a_driver_without_exporters_and_exporters_without_a_driver_fail(tmp_path) -> None:
@@ -103,8 +103,8 @@ def test_a_driver_without_exporters_and_exporters_without_a_driver_fail(tmp_path
     del doc["packs"]["postgresql"]["exporters"]
     assert any("postgresql.sh is a driver for a pack without" in p
                for p in cec.driver_problems(doc, drivers))
-    doc = _doc(clickhouse={"exporters": DOC["packs"]["postgresql"]["exporters"]})
-    assert any("'clickhouse' has `exporters:` but no driver" in p for p in cec.driver_problems(doc, drivers))
+    doc = _doc(kafka={"exporters": DOC["packs"]["postgresql"]["exporters"]})
+    assert any("'kafka' has `exporters:` but no driver" in p for p in cec.driver_problems(doc, drivers))
 
 
 # ── the registry gate: `exporter:` is derived from `exporters:` ────────────
@@ -113,7 +113,7 @@ def test_the_exporter_line_is_the_entries_names() -> None:
     assert registry_lib.exporters_problems(DOC) == []
     doc = _doc(postgresql={"exporter": "some other text"})
     assert any("exporter is 'some other text'" in p for p in registry_lib.exporters_problems(doc))
-    doc = _doc(clickhouse={"unchecked_alternatives": [{"metric": "clickhouse_x", "reason": "r"}]})
+    doc = _doc(kafka={"unchecked_alternatives": [{"metric": "kafka_x", "reason": "r"}]})
     assert any("without exporters" in p for p in registry_lib.exporters_problems(doc))
     doc = _doc(postgresql={"unchecked_alternatives": [{"metric": "mysql_x", "reason": "r"}]})
     assert any("under none of the pack's metric_prefixes" in p
@@ -154,12 +154,35 @@ def test_flags_may_not_also_set_the_address_flag(flag) -> None:
     assert not any("twice" in p for p in registry_lib.exporters_problems(ok))
 
 
+def test_a_bare_double_dash_and_an_address_flag_do_not_mix() -> None:
+    """The address goes after the flags: past a bare `--` it is no option."""
+    entry = DOC["packs"]["elasticsearch"]["exporters"][0]
+    doc = _doc(elasticsearch={"exporters": [{**entry, "flags": ["--", "--x=1"]}]})
+    assert any("bare `--`" in p for p in registry_lib.exporters_problems(doc))
+    assert not any("bare `--`" in p for p in registry_lib.exporters_problems(DOC))
+
+
 _ENTRY = DOC["packs"]["postgresql"]["exporters"][0]
+
+
+def test_an_entry_without_a_server_is_the_server_itself() -> None:
+    """No `server:` — the image serves /metrics itself (ClickHouse): valid,
+    the plan names no server to start, and the header says what was checked."""
+    entry = DOC["packs"]["clickhouse"]["exporters"][0]
+    assert "server" not in entry
+    assert registry_lib.validate_registry(DOC) == []
+    plan = cec.plan_lines(DOC, "clickhouse")
+    assert not any(line.startswith("server ") for line in plan), plan
+    assert f"flag --" in plan
+    text = "\n".join(registry_lib.render_exporter_capture_lines(DOC, "clickhouse"))
+    assert "核對對象：映像本身" in text and "-- --prometheus.endpoint=/metrics" in text
+    with_server = {**entry, "server": DOC["packs"]["postgresql"]["exporters"][0]["server"]}
+    assert "server " in "\n".join(cec.plan_lines(_doc(clickhouse={"exporters": [with_server]}), "clickhouse"))
 
 
 @pytest.mark.parametrize("exporters", [
     *([{k: v for k, v in _ENTRY.items() if k != field}]
-      for field in ("flags", "digest", "states", "server", "name")),
+      for field in ("flags", "digest", "states", "name")),
     [{**_ENTRY, "identity": [{"metric": "pg_replication_is_replica", "value": 0}]}],
     [{**_ENTRY, "identity": {"replica": {"metric": "pg_x", "value": "1"}}}],
     [{**_ENTRY, "flags": [1]}],
@@ -187,7 +210,7 @@ def test_the_pack_header_states_version_flags_and_states() -> None:
     for want in (entry["name"], entry["tag"], entry["digest"], *entry["flags"],
                  entry["server"]["tag"], *entry["states"], "pg_replication_lag"):
         assert want in text, want
-    assert registry_lib.render_exporter_capture_lines(DOC, "clickhouse") == []
+    assert registry_lib.render_exporter_capture_lines(DOC, "kafka") == []
     header = (ROOT / DOC["packs"]["postgresql"]["rule_pack_file"]).read_text(encoding="utf-8")
     assert text in header
 
@@ -348,17 +371,31 @@ def test_the_scrape_job_is_on_every_captured_series(tmp_path, da_read_env) -> No
     other = _findings(tmp_path, ['demo_up{job="something-else"}'], captures)
     assert len(other) == 1 and "no series of demo_up matches the matchers" in other[0], other
     assert cec.as_scraped({"job": "x", "a": "1"}) == {"exported_job": "x", "a": "1",
-                                                     "job": TENANT_EXPORTER_JOB}
+                                                     "job": TENANT_EXPORTER_JOB,
+                                                     "tenant": cec.SCRAPED_TENANT}
     # an `exported_job` the exporter exposes itself is kept, whatever the
     # label order; the exposed `job` moves one prefix further
     for exposed in ({"job": "x", "exported_job": "keep"}, {"exported_job": "keep", "job": "x"}):
         assert cec.as_scraped(exposed) == {"exported_job": "keep", "exported_exported_job": "x",
-                                           "job": TENANT_EXPORTER_JOB}, exposed
+                                           "job": TENANT_EXPORTER_JOB,
+                                           "tenant": cec.SCRAPED_TENANT}, exposed
     # an exposed `instance` / `tenant` is the exporter's, not the target's
     own = {"0:a": _UP + 'demo_x{instance="exp-own", tenant="t"} 1\n'}
     for sel in ('demo_x{instance="exp-own"}', 'demo_x{tenant="t"}'):
         assert len(_findings(tmp_path, [sel], own)) == 1, sel
     assert _findings(tmp_path, ['demo_x{exported_instance="exp-own", exported_tenant="t"}'], own) == []
+
+
+def test_the_scrape_tenant_is_present_with_no_known_value(tmp_path, da_read_env) -> None:
+    """Every tenant scrape config writes `tenant` (the scrape contract): a
+    captured series carries it, value unknown. `tenant!=""` and `tenant=~".+"`
+    select it; a selector naming a tenant does not, and `instance` — which the
+    contract leaves to Prometheus — still selects nothing."""
+    captures = {"0:a": _UP + "demo_x 1\n"}
+    for sel in ('demo_x{tenant!=""}', 'demo_x{tenant=~".+"}', "demo_x"):
+        assert _findings(tmp_path, [sel], captures) == [], sel
+    for sel in ('demo_x{tenant="db-a"}', 'demo_x{tenant=""}', 'demo_x{instance!=""}'):
+        assert len(_findings(tmp_path, [sel], captures)) == 1, sel
 
 
 def test_a_selector_without_a_metric_name_is_judged(tmp_path, da_read_env) -> None:

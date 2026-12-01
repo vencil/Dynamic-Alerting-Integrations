@@ -1,0 +1,15 @@
+# HELP ClickHouseProfileEvents_Query Number of queries to be interpreted and potentially executed. Does not include queries that failed to parse or were rejected due to AST size limits, quota limits or limits on the number of simultaneously running queries. May include internal queries initiated by ClickHouse itself. Does not count subqueries.
+# TYPE ClickHouseProfileEvents_Query counter
+ClickHouseProfileEvents_Query 0
+# HELP ClickHouseProfileEvents_FailedQuery Number of failed queries.
+# TYPE ClickHouseProfileEvents_FailedQuery counter
+ClickHouseProfileEvents_FailedQuery 0
+# HELP ClickHouseMetrics_TCPConnection Number of connections to TCP server (clients with native interface), also included server-server distributed query connections
+# TYPE ClickHouseMetrics_TCPConnection gauge
+ClickHouseMetrics_TCPConnection 0
+# HELP ClickHouseAsyncMetrics_MaxPartCountForPartition Maximum number of parts per partition across all partitions of all tables of MergeTree family. Values larger than 300 indicates misconfiguration, overload, or massive data loading.
+# TYPE ClickHouseAsyncMetrics_MaxPartCountForPartition gauge
+ClickHouseAsyncMetrics_MaxPartCountForPartition 0
+# HELP ClickHouseAsyncMetrics_ReplicasMaxQueueSize Maximum queue size (in the number of operations like get, merge) across Replicated tables.
+# TYPE ClickHouseAsyncMetrics_ReplicasMaxQueueSize gauge
+ClickHouseAsyncMetrics_ReplicasMaxQueueSize 0

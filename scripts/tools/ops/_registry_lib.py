@@ -1255,12 +1255,12 @@ def _well_formed_exporter(entry) -> bool:
     the run."""
     if not isinstance(entry, dict):
         return False
-    server, identity = entry.get("server"), entry.get("identity", {})
+    server, identity = entry.get("server", {}), entry.get("identity", {})
     return (all(isinstance(entry.get(k), str) for k in ("name", "image", "tag", "digest"))
             and _is_str_list(entry.get("flags")) and _is_str_list(entry.get("states"))
             and isinstance(entry.get("address_flag", ""), str)
             and isinstance(server, dict)
-            and all(isinstance(server.get(k), str) for k in ("image", "tag", "digest"))
+            and (not server or all(isinstance(server.get(k), str) for k in ("image", "tag", "digest")))
             and isinstance(identity, dict)
             and all(isinstance(v, dict) and isinstance(v.get("metric"), str)
                     and isinstance(v.get("value"), (int, float)) and not isinstance(v.get("value"), bool)
@@ -1319,6 +1319,11 @@ def exporters_problems(doc: dict) -> list[str]:
                     f"pack {name!r}: exporters[{i}].flags has {twice}, but {address_flag} is its "
                     "address_flag — the capture passes it the server's address, so the exporter "
                     "would get it twice")
+            if address_flag and "--" in e["flags"]:
+                problems.append(
+                    f"pack {name!r}: exporters[{i}] has both a bare `--` in flags and an "
+                    f"address_flag — {address_flag}=… goes after the flags, past `--`, where "
+                    "it is no longer read as an option")
             ident = set(e.get("identity") or {})
             if ident - set(e["states"]):
                 problems.append(
@@ -2009,12 +2014,13 @@ def render_exporter_capture_lines(doc: dict, pack_name: str) -> list[str]:
     ]
     for e in exporters:
         flags = " ".join(start_flags(e, "<伺服器位址>")) or "（無；全用預設值）"
-        server = e["server"]
+        server = e.get("server")
+        target = f"{server['image']} {server['tag']}" if server else "映像本身（/metrics 由伺服器自己提供）"
         lines += [
             f"#   {e['name']} {e['tag']}",
             f"#     映像：{e['image']}@{e['digest']}",
             f"#     啟動旗標（非預設，少了就有規則讀不到資料）：{flags}",
-            f"#     核對對象：{server['image']} {server['tag']}；狀態：{'、'.join(e['states'])}",
+            f"#     核對對象：{target}；狀態：{'、'.join(e['states'])}",
         ]
     for alt in meta.get("unchecked_alternatives") or []:
         if not (isinstance(alt, dict) and isinstance(alt.get("metric"), str) and "reason" in alt):

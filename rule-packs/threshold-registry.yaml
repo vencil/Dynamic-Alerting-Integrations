@@ -236,12 +236,23 @@ packs:
       - 'query_interval{query="db2_liveness"}'
   clickhouse:
     display: ClickHouse (built-in /metrics)
-    exporter: ClickHouse built-in Prometheus endpoint
+    exporter: clickhouse/clickhouse-server
     default_on: false
     rule_pack_file: rule-packs/rule-pack-clickhouse.yaml
     metric_prefixes: [ClickHouse]
     presence:
       - ClickHouseMetrics_TCPConnection
+    exporters:
+      # No exporter: ClickHouse serves /metrics itself, once its <prometheus>
+      # section names an endpoint and a port — here as clickhouse-server's
+      # command-line overrides, which follow a bare `--`. A config.d file
+      # with the same two settings is the same thing.
+      - name: clickhouse/clickhouse-server
+        image: clickhouse/clickhouse-server
+        tag: "25.8.33.6"
+        digest: sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
+        flags: ["--", --prometheus.endpoint=/metrics, --prometheus.port=9363]
+        states: [serving]
   kafka:
     display: Apache Kafka (danielqsj/kafka-exporter)
     exporter: danielqsj/kafka-exporter
