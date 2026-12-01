@@ -3162,8 +3162,8 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "flag is a switch, not a path. A write that fails is held by "
         "tests/shared/test_writers_confirm_parse_tree.py "
         "(test_threshold_registry_regen_names_what_was_written_when_a_later_write_fails) "
-        "and a read-only one by tests/shared/"
-        "test_multi_target_write_judges_every_target_first.py (`-k batch5`).",
+        "and a read-only one by "
+        "tests/shared/test_multi_target_write_judges_every_target_first.py (`-k batch5`).",
     # #3981: the four generators that called the atomic writer directly and
     # go through the artifact entry now. None takes a path: each rewrites
     # documents the repository names.
