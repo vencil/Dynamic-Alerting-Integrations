@@ -1,0 +1,27 @@
+# HELP redis_connected_clients connected_clients metric
+# TYPE redis_connected_clients gauge
+redis_connected_clients 2
+# HELP redis_connected_slaves connected_slaves metric
+# TYPE redis_connected_slaves gauge
+redis_connected_slaves 0
+# HELP redis_evicted_keys_total evicted_keys_total metric
+# TYPE redis_evicted_keys_total counter
+redis_evicted_keys_total 0
+# HELP redis_exporter_build_info redis exporter build_info
+# TYPE redis_exporter_build_info gauge
+redis_exporter_build_info{build_date="2026-11-04-06:56:48",commit_sha="72d2a71f1f7c91fc4564083bc4c58655df85e5d0",golang_version="go1.27.3",version="v1.97.0"} 1
+# HELP redis_keyspace_hits_total keyspace_hits_total metric
+# TYPE redis_keyspace_hits_total counter
+redis_keyspace_hits_total 0
+# HELP redis_keyspace_misses_total keyspace_misses_total metric
+# TYPE redis_keyspace_misses_total counter
+redis_keyspace_misses_total 0
+# HELP redis_master_link_up Master link status on Redis slave
+# TYPE redis_master_link_up gauge
+redis_master_link_up{master_host="127.0.0.1",master_port="6391"} 1
+# HELP redis_memory_used_bytes memory_used_bytes metric
+# TYPE redis_memory_used_bytes gauge
+redis_memory_used_bytes 1.161976e+06
+# HELP redis_up Information about the Redis instance
+# TYPE redis_up gauge
+redis_up 1
