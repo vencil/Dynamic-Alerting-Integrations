@@ -53,6 +53,8 @@ lang: zh
 
 ## Elasticsearch Rule Pack
 
+> 本 pack 的告警以 `prometheus-community/elasticsearch_exporter` v1.11.0 的實際輸出核對過。exporter 要帶這些啟動旗標，否則有告警沒有資料：`--es.uri=<伺服器位址>`。
+
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
 | ElasticsearchClusterRed | critical | 照常觸發 | Cluster health is RED  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_cluster_health:status |

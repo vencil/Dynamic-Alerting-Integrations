@@ -237,8 +237,15 @@ exit 0
 """
 
 # The checker's python: --list / --plan go to the real interpreter (they read
-# the registry), the `--pack … --capture …` call is recorded.
+# the registry), the `--pack … --capture …` call is recorded. $DROP_PLAN takes
+# the plan's lines of that word out, $ADD_PLAN adds a line to its last entry.
 _PYTHON_STUB = """#!/usr/bin/env bash
+if [[ " $* " == *" --plan "* ]]; then
+  out=$("$REAL_PYTHON" "$@") || exit $?
+  [[ -n "${DROP_PLAN:-}" ]] && out=$(grep -v "^$DROP_PLAN " <<<"$out")
+  printf '%s\\n' "$out" ${ADD_PLAN:+"$ADD_PLAN"}
+  exit 0
+fi
 if [[ " $* " != *" --pack "* ]]; then exec "$REAL_PYTHON" "$@"; fi
 printf '%s\\n' "$*" >> "$REC/checker"
 exit "${CHECKER_RC:-0}"
@@ -251,10 +258,32 @@ printf '%s\\n' "${SCRAPE-}"
 """
 
 
+def _address_args(pack: str, entry: dict, cap: str, state: str) -> list[str]:
+    """`<address_flag>=<address>` when *entry* names an address_flag — the
+    flag's name from the registry, only the value from *pack*'s driver, which
+    must print exactly one line of it — else nothing."""
+    if not entry.get("address_flag"):
+        return []
+    driver = ROOT / "scripts/ops/exporter_capture" / f"{pack}.sh"
+    out = subprocess.run(
+        [BASH, "-c", 'source "$1"; capture_server_address "$2"', "_", str(driver), state],
+        capture_output=True, text=True, encoding="utf-8", timeout=30,
+        env={**os.environ, "CAP": cap}, check=True).stdout.splitlines()
+    assert len(out) == 1 and out[0], f"{driver.name}: capture_server_address {state} -> {out}"
+    return [f"{entry['address_flag']}={out[0]}"]
+
+
+#: The scrape line by which a pack's exporter reports it reached the server,
+#: where that is not the pack's presence series (whose exporter serves it
+#: whether or not the server answers). Held to each driver's own
+#: capture_scrape_ready by test_the_up_line_is_what_the_driver_waits_for.
+_READY_SERIES = {"elasticsearch": 'elasticsearch_clusterinfo_up{url="http://srv:9200"}'}
+
+
 def _up(pack: str, value: int = 1) -> str:
     """The scrape line by which *pack*'s exporter reports its server up (or
-    not): its registry presence series."""
-    return f"{DOC['packs'][pack]['presence'][0]} {value}"
+    not)."""
+    return f"{_READY_SERIES.get(pack, DOC['packs'][pack]['presence'][0])} {value}"
 
 
 @pytest.fixture
@@ -269,11 +298,11 @@ def stubbed(tmp_path):
         path.write_text(body, encoding="utf-8")
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
-    def run(pack: str, path: "str | None" = None, **extra):
+    def run(pack: str, path: "str | None" = None, script: Path = SCRIPT, **extra):
         env = {**os.environ, "PATH": path or f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                "REC": str(rec), "PYTHON": str(bin_dir / "pystub"),
                "REAL_PYTHON": sys.executable, "SCRAPE": _up(pack) if pack in PACKS else "", **extra}
-        proc = subprocess.run([BASH, str(SCRIPT), pack], capture_output=True, text=True,
+        proc = subprocess.run([BASH, str(script), pack], capture_output=True, text=True,
                               encoding="utf-8", timeout=180, env=env, cwd=tmp_path)
 
         def read(name: str) -> str:
@@ -301,14 +330,74 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
         started = [line for line in runs if f" {exporter}" in line]
         assert len(started) == len(e["states"]), started
         for line in started:
-            # the exporter's arguments are the entry's flags, all of them, nothing else
-            assert line.split(f" {exporter}", 1)[1].split() == e["flags"], line
+            # the exporter's arguments are the entry's flags, all of them, then
+            # its address_flag with that state's address, nothing else
+            exp = line.split("--name ", 1)[1].split()[0]
+            cap, state = exp.split(f"-exp-{i}-")
+            assert line.split(f" {exporter}", 1)[1].split() == \
+                e["flags"] + _address_args(pack, e, cap, state), line
         captures += [f"{i}:{state}" for state in e["states"]]
     checker = read("checker").split()
     assert checker[0].endswith("scripts/tools/lint/check_exporter_capture.py")
     assert checker[1:3] == ["--pack", pack]
     assert checker[3::2] == ["--capture"] * len(captures)
     assert [c.split("=")[0] for c in checker[4::2]] == captures
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("pack", PACKS)
+def test_an_address_flag_and_a_driver_address_go_together(stubbed, pack) -> None:
+    """A registry address_flag with no capture_server_address in the driver,
+    or the other way round, is refused by name before anything starts."""
+    has_flag = any(e.get("address_flag") for e in registry_lib.pack_exporters(DOC)[pack])
+    env = {"DROP_PLAN": "address_flag"} if has_flag else {"ADD_PLAN": "address_flag --x.uri"}
+    proc, read = stubbed(pack, **env)
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert "the two go together" in proc.stderr, proc.stderr
+    assert read("argv") == "", "containers were started for a mis-wired pack"
+
+
+def _with_driver(tmp_path: Path, pack: str, body: str) -> Path:
+    """The runtime script in a tree whose *pack* driver ends with *body* (a
+    later definition wins in bash); everything else is the repo's, linked. The
+    script takes its root from its own path, not the resolved one."""
+    root = tmp_path / "root"
+    ops = root / "scripts" / "ops"
+    (ops / "exporter_capture").mkdir(parents=True)
+    for top in ROOT.iterdir():
+        if top.name != "scripts":
+            symlink_or_skip(top, root / top.name)
+    for sub in (ROOT / "scripts").iterdir():
+        if sub.name != "ops":
+            symlink_or_skip(sub, root / "scripts" / sub.name)
+    for f in (ROOT / "scripts" / "ops").iterdir():
+        if f.name != "exporter_capture":
+            symlink_or_skip(f, ops / f.name)
+    for f in (ROOT / "scripts" / "ops" / "exporter_capture").iterdir():
+        text = f.read_text(encoding="utf-8")
+        (ops / "exporter_capture" / f.name).write_text(
+            text + body if f.name == f"{pack}.sh" else text, encoding="utf-8")
+    return ops / SCRIPT.name
+
+
+_ADDRESS_PACKS = [p for p in PACKS
+                  if any(e.get("address_flag") for e in registry_lib.pack_exporters(DOC)[p])]
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("pack", _ADDRESS_PACKS)
+@pytest.mark.parametrize("body, message", [
+    ("capture_server_address() { return 1; }\n", "capture_server_address serving failed"),
+    ("capture_server_address() { echo; }\n", "printed no address or more than one line"),
+    ("capture_server_address() { printf 'a\\nb\\n'; }\n", "printed no address or more than one line"),
+], ids=["fails", "empty", "two-lines"])
+def test_a_driver_address_that_is_not_one_value_cannot_run(stubbed, tmp_path, pack, body, message) -> None:
+    """No address, or more than one, is exit 2 by name — not the function's own
+    rc (1 would read as a finding) and never an exporter started without it."""
+    proc, read = stubbed(pack, script=_with_driver(tmp_path, pack, body))
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert message in proc.stderr, proc.stderr
+    assert "-exp-" not in read("argv") and read("checker") == ""
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
@@ -372,3 +461,17 @@ def test_the_static_half_is_a_pre_commit_hook() -> None:
     assert "--pack" not in hook["entry"] and "--ci" in hook["entry"].split()
     assert hook.get("pass_filenames") is False and "stages" not in hook
     assert hook.get("always_run") is True and "files" not in hook
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("pack", PACKS)
+def test_the_up_line_is_what_the_driver_waits_for(pack, tmp_path) -> None:
+    """The stubbed scrapes above stand for "reached the server" and "did
+    not" only if the pack's driver reads them so."""
+    driver = ROOT / "scripts/ops/exporter_capture" / f"{pack}.sh"
+    for value, want in ((1, 0), (0, 1)):
+        scrape = tmp_path / f"{value}.prom"
+        scrape.write_text(_up(pack, value) + "\n", encoding="utf-8")
+        rc = subprocess.run([BASH, "-c", 'source "$1"; capture_scrape_ready "$2"', "_", str(driver),
+                             str(scrape)], timeout=30).returncode
+        assert rc == want, (pack, value, rc)

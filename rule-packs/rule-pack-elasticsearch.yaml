@@ -7,6 +7,13 @@
 #     (https://github.com/prometheus-community/elasticsearch_exporter)
 #
 # >>> GENERATED:threshold-registry:pack-elasticsearch — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
+# scripts/ops/exporter_capture_runtime.sh elasticsearch）。其他版本或旗標組合沒有核對過。
+#   prometheus-community/elasticsearch_exporter v1.11.0
+#     映像：quay.io/prometheuscommunity/elasticsearch-exporter@sha256:a056739b095df4baaa076f0b31321394233da9a240eeada2623d1b028b7ee7a6
+#     啟動旗標（非預設，少了就有規則讀不到資料）：--es.uri=<伺服器位址>
+#     核對對象：elasticsearch 8.19.23；狀態：serving
+#
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   es_heap_usage_percent: 85   [chart-default]
 #       % — JVM heap usage warning; #1196 C identity fix: renamed from es_jvm_memory_used_percent
