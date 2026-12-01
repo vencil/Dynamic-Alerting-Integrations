@@ -12,7 +12,8 @@ another label set, another expression shape) pages differently from what
 the warning tier promised. This gate makes the declaration and the rules
 one contract.
 
-DEFINITIONS (all judged on the tokens of each rule's `expr`):
+DEFINITIONS (all judged on each rule's `expr` as Prometheus' parser reads
+it, `da-read promql-shape`, #4264):
   - a THRESHOLD TOKEN is `tenant:alert_threshold:<name>` or
     `tenant_version:alert_threshold:<name>`;
   - K's WARNING-TIER reader reads the token for K with no
@@ -31,11 +32,14 @@ CHECKS (rule packs = the tenant packs, `_lib_consumer_read.tenant_rule_pack_file
      critical tier, and every `tenant(_version)?:alert_threshold:X_critical`
      record, has its K / X declared.
   3. twin equivalence of W (warning) and C (critical):
-       - expr: equal token sequences, except (A) W's threshold token for K
-         where C has the `K_critical` token, or (B) a recording rule rw that
-         W references where C references rc, and rc's expr equals rw's with
+       - expr: the same PromQL, except (A) W's threshold selector for K
+         where C has the `K_critical` one, or (B) a recording rule rw that
+         W references where C references rc, and rc's expr is rw's with
          `severity="warning"` -> `severity="critical"` on the selectors that
-         read K (at least one);
+         read K (at least one). Judged by rewriting W where each name (or
+         severity value) is written, re-reading it and comparing the two as
+         Prometheus prints them — a number, a range, an offset or a matching
+         that differs anywhere else is a difference;
        - (A) also requires record `<prefix>:alert_threshold:K_critical` to
          equal record `<prefix>:alert_threshold:K` with exactly one
          `severity="warning"` -> `severity="critical"`;
@@ -49,10 +53,10 @@ CHECKS (rule packs = the tenant packs, `_lib_consumer_read.tenant_rule_pack_file
   is no K's critical reader; as a warning-tier
   candidate it only has to not be the one twin.
 
-FAIL-CLOSED: a threshold reference this gate cannot judge — a selector whose
-matchers it cannot parse, a `severity` matcher with an operator other than
-`=` or an escape in its value, a string or a name with `alert_threshold:` in another shape — is an
-error, never a silent pass.
+FAIL-CLOSED: a threshold reference this gate cannot judge — a `severity`
+matcher with an operator other than `=`, a `__name__` pattern or a string
+with `alert_threshold:` in it, a name with `alert_threshold:` in another
+shape — is an error, never a silent pass.
 
 A threshold record that keeps `severity` as a dimension (no `severity`
 matcher in its own expr) carries both tiers; reading it without a `severity`
@@ -61,7 +65,7 @@ matcher is unjudged. Records are looked up by name across the tenant packs
 
 KNOWN LIMITATIONS: the (B) form is one level deep (rc's expr is compared to
 rw's with the substitution; a record chain under rw/rc is compared as
-tokens, so it must be shared). A `severity` swap written directly in an
+written, so it must be shared). A `severity` swap written directly in an
 alert's own expr (not through a record) is not one of the allowed
 differences.
 
@@ -70,6 +74,7 @@ Exit codes (_lib_exitcodes): 0 clean / 1 violation (--ci) / 2 caller error.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -184,124 +189,121 @@ def declared_critical_bases(doc: "dict | None" = None) -> dict[str, str]:
 
 
 # ---------------------------------------------------------------------------
-# Tokens and selectors
+# Selectors, on Prometheus' parse tree
 # ---------------------------------------------------------------------------
-
-_TOKEN = re.compile(r"""
-    (?P<ws>\s+)
-  | (?P<comment>\#[^\n]*)
-  | (?P<str>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`)
-  | (?P<num>[0-9][A-Za-z0-9_.]*|\.[0-9][A-Za-z0-9_.]*)
-  | (?P<ident>[A-Za-z_:][A-Za-z0-9_:]*)
-  | (?P<op>=~|!~|!=|==|>=|<=|[^\s])
-""", re.X)
-
 
 class Unjudged(Exception):
     """A threshold reference this gate cannot judge (fail-closed)."""
 
 
-def tokenize(expr: str) -> list[tuple[str, str]]:
-    """The expr as (kind, text) tokens; whitespace and comments dropped. A
-    string token's text is its content without the quotes."""
-    out: list[tuple[str, str]] = []
-    pos = 0
-    while pos < len(expr):
-        m = _TOKEN.match(expr, pos)
-        if m is None:  # pragma: no cover — the op branch matches any char
-            raise Unjudged(f"cannot tokenize expr at offset {pos}")
-        pos = m.end()
-        kind = m.lastgroup
-        if kind in ("ws", "comment"):
-            continue
-        text = m.group()
-        if kind == "str":
-            text = text[1:-1]
-        out.append((kind, text))
-    return out
+def _name_matcher(selector: dict) -> "dict | None":
+    """The `__name__` equality matcher of *selector* (``promql_shape``): the
+    metric name it selects, however written (`x`, `{__name__="x"}`,
+    `{"x"}`), with where that name is written."""
+    return next((m for m in selector["matchers"]
+                 if m["name"] == "__name__" and m["type"] == "="), None)
+
+
+def _selectors(tree: dict) -> "list[dict]":
+    return [n for n in _lib_consumer_read.shape_nodes(tree) if n["kind"] == "selector"]
 
 
 class Read:
     """One threshold selector in an expr: its prefix (tenant |
-    tenant_version), base K, tier ("warning" | "critical"), the index of its
-    name token and the indexes of its `severity` matcher values."""
+    tenant_version), base K, tier ("warning" | "critical"), its name
+    matcher and its `severity` matchers (each with where its value is
+    written)."""
 
-    def __init__(self, prefix: str, base: str, tier: str, token_index: int,
-                 severity_value_indexes: "list[int]"):
+    def __init__(self, prefix: str, base: str, tier: str, name: dict,
+                 severity: "list[dict]"):
         self.prefix = prefix
         self.base = base
         self.tier = tier
-        self.token_index = token_index
-        self.severity_value_indexes = severity_value_indexes
+        self.name = name
+        self.severity = severity
 
 
-def threshold_reads(tokens: list[tuple[str, str]]) -> list[Read]:
-    """Every threshold selector in *tokens*. Raises :class:`Unjudged` for a
-    reference whose shape this gate cannot judge."""
+def threshold_reads(tree: dict) -> list[Read]:
+    """Every threshold selector of the parse tree *tree*. Raises
+    :class:`Unjudged` for a reference whose shape this gate cannot judge."""
     reads: list[Read] = []
-    i = 0
-    while i < len(tokens):
-        kind, text = tokens[i]
-        if _THRESHOLD_INFIX in text and kind != "ident":
-            raise Unjudged(f"{text!r} names a threshold series inside a {kind} token")
-        if kind != "ident" or _THRESHOLD_INFIX not in text:
-            i += 1
+    for n in _lib_consumer_read.shape_nodes(tree):
+        if n["kind"] == "string" and _THRESHOLD_INFIX in n["value"]:
+            raise Unjudged(f"{n['value']!r} names a threshold series inside a string")
+        if n["kind"] != "selector":
             continue
-        m = _THRESHOLD_NAME.match(text)
-        if m is None:
-            raise Unjudged(f"{text!r} is not a `tenant(_version)?:alert_threshold:<key>` name")
-        prefix, name = m.group(1), m.group(2)
-        sev_crit = False
-        sev_idx: list[int] = []
-        j = i + 1
-        if j < len(tokens) and tokens[j] == ("op", "{"):
-            j += 1
-            while True:
-                if j < len(tokens) and tokens[j] == ("op", "}"):
-                    j += 1
-                    break
-                if j + 2 >= len(tokens) or tokens[j][0] != "ident" \
-                        or tokens[j + 1][0] != "op" or tokens[j + 2][0] != "str":
-                    raise Unjudged(f"cannot parse the matchers of {text!r}")
-                label, op, value = tokens[j][1], tokens[j + 1][1], tokens[j + 2][1]
-                if op not in ("=", "!=", "=~", "!~"):
-                    raise Unjudged(f"cannot parse the matchers of {text!r}")
-                if label == "severity":
-                    if "\\" in value:
-                        raise Unjudged(
-                            f"{text!r} has a severity matcher with an escape "
-                            f"({value!r}) — PromQL decodes it; write the value plainly")
-                    if op != "=":
-                        raise Unjudged(
-                            f"{text!r} has a severity matcher with {op!r} — only "
-                            "`severity=\"...\"` is judged")
-                    sev_idx.append(j + 2)
-                    if value == "critical":
-                        sev_crit = True
-                j += 3
-                if j < len(tokens) and tokens[j] == ("op", ","):
-                    j += 1
-        if name.endswith(CRITICAL_KEY_SUFFIX):
-            reads.append(Read(prefix, name[: -len(CRITICAL_KEY_SUFFIX)], "critical", i, sev_idx))
+        for m in n["matchers"]:
+            if m["name"] == "__name__" and m["type"] != "=" and _THRESHOLD_INFIX in m["value"]:
+                raise Unjudged(f"`__name__{m['type']}{m['value']!r}` selects threshold "
+                               "series by pattern")
+        nm = _name_matcher(n)
+        name = nm["value"] if nm else ""
+        if _THRESHOLD_INFIX not in name:
+            continue
+        mt = _THRESHOLD_NAME.match(name)
+        if mt is None:
+            raise Unjudged(f"{name!r} is not a `tenant(_version)?:alert_threshold:<key>` name")
+        prefix, key = mt.group(1), mt.group(2)
+        severity = [m for m in n["matchers"] if m["name"] == "severity"]
+        for m in severity:
+            if m["type"] != "=":
+                raise Unjudged(f"{name!r} has a severity matcher with {m['type']!r} — only "
+                               "`severity=\"...\"` is judged")
+        if key.endswith(CRITICAL_KEY_SUFFIX):
+            reads.append(Read(prefix, key[: -len(CRITICAL_KEY_SUFFIX)], "critical", nm, severity))
         else:
-            reads.append(Read(prefix, name, "critical" if sev_crit else "warning", i, sev_idx))
-        i = j if j > i + 1 else i + 1
+            tier = "critical" if any(m["value"] == "critical" for m in severity) else "warning"
+            reads.append(Read(prefix, key, tier, nm, severity))
     return reads
 
 
-def swap_severity(tokens: list[tuple[str, str]], base: str) -> tuple[list[tuple[str, str]], int]:
-    """(B): *tokens* with `severity="warning"` -> `severity="critical"` on the
-    warning-tier selectors that read *base*, and how many were swapped."""
-    out = list(tokens)
-    n = 0
-    for rd in threshold_reads(tokens):
-        if rd.base != base or rd.tier != "warning":
-            continue
-        for k in rd.severity_value_indexes:
-            if out[k] == ("str", "warning"):
-                out[k] = ("str", "critical")
-                n += 1
-    return out, n
+def splice(expr: str, edits: "list[tuple[dict, str]]") -> str:
+    """*expr* with each (span, text) of *edits* written in its place; a span
+    is a ``promql_shape`` node or matcher (``start`` / ``end``, UTF-8 byte
+    offsets). The result is to be re-read, never trusted as text (#4264)."""
+    raw = expr.encode("utf-8")
+    for span, text in sorted(edits, key=lambda e: e[0]["start"], reverse=True):
+        raw = raw[:span["start"]] + text.encode("utf-8") + raw[span["end"]:]
+    return raw.decode("utf-8")
+
+
+_BARE_NAME = re.compile(r"[A-Za-z_:][A-Za-z0-9_:]*")
+
+
+def _renamed(expr: str, matcher: dict, name: str) -> "str | None":
+    """How *name* is written where *matcher* (a name matcher) is: bare where
+    the name was bare (`x`), as a string where it was one (`{__name__="x"}`,
+    `{"x"}`), its characters kept as they are — a JSON surrogate pair is not
+    what PromQL decodes. None when *name* cannot stand bare (a `.` in it)
+    where the name was bare: the rewrite would need the selector rebuilt."""
+    written = expr.encode("utf-8")[matcher["start"]:matcher["end"]][:1]
+    if written in (b'"', b"'", b"`"):
+        return json.dumps(name, ensure_ascii=False)
+    return name if _BARE_NAME.fullmatch(name) else None
+
+
+_PRINTED: "dict[str, str]" = {}
+
+
+def printed(exprs: "list[str]") -> "list[str]":
+    """Each expr of *exprs* as Prometheus' parser prints it back
+    (``promql_canonical``), the ones not printed yet in one da-read run;
+    printings are kept for the run (one parser, so they compare)."""
+    new = [e for e in dict.fromkeys(exprs) if e not in _PRINTED]
+    if new:
+        _PRINTED.update(zip(new, _lib_consumer_read.promql_canonical(new)))
+    return [_PRINTED[e] for e in exprs]
+
+
+def same_promql(pairs: "list[tuple[str, str]]") -> "list[bool]":
+    """Per (a, b) of *pairs*, whether they are the same PromQL — their
+    printings by Prometheus' parser equal."""
+    p = printed([e for pair in pairs for e in pair])
+    return [p[2 * i] == p[2 * i + 1] for i in range(len(pairs))]
+
+
+def _printed(expr: str) -> str:
+    return printed([expr])[0]
 
 
 # ---------------------------------------------------------------------------
@@ -309,12 +311,12 @@ def swap_severity(tokens: list[tuple[str, str]], base: str) -> tuple[list[tuple[
 # ---------------------------------------------------------------------------
 
 class Index:
-    """Rules with their tokens, threshold reads and record references."""
+    """Rules with their parse trees, threshold reads and record references."""
 
     def __init__(self, rules: list[Rule]):
         self.rules = rules
         self.problems: list[str] = []
-        self.tokens: dict[int, list] = {}
+        self.trees: dict[int, "dict | None"] = {}
         self.direct: dict[int, list[Read]] = {}
         # Record names are global in Prometheus: a rule reads a record of any
         # pack, so the index is by name alone.
@@ -322,18 +324,21 @@ class Index:
         for r in rules:
             if r.kind == "record":
                 self.records.setdefault(r.name, []).append(r)
-        for r in rules:
+        trees = _lib_consumer_read.promql_shape_each([r.expr for r in rules])
+        for r, tree in zip(rules, trees):
+            self.trees[id(r)], self.direct[id(r)] = None, []
+            if isinstance(tree, _lib_consumer_read.InputRefused):
+                self.problems.append(f"UNJUDGED-REFERENCE: {r.where}: Prometheus' parser "
+                                     f"refuses the expr ({tree})")
+                continue
+            self.trees[id(r)] = tree
             try:
-                toks = tokenize(r.expr)
-                self.tokens[id(r)] = toks
-                self.direct[id(r)] = threshold_reads(toks)
+                self.direct[id(r)] = threshold_reads(tree)
             except Unjudged as exc:
-                self.tokens[id(r)] = []
-                self.direct[id(r)] = []
                 self.problems.append(
                     f"UNJUDGED-REFERENCE: {r.where}: {exc}. This gate reads threshold "
                     "series only as `tenant(_version)?:alert_threshold:<key>` with "
-                    "`label=\"value\"` matchers; write the reference in that shape.")
+                    "`severity=\"value\"` matchers; write the reference in that shape.")
         self._tiers: dict[int, frozenset] = {}
         self._flag_both_tier_reads()
 
@@ -344,25 +349,23 @@ class Index:
         this gate cannot judge — fail closed."""
         both = set()
         for name, recs in self.records.items():
-            if _THRESHOLD_NAME.match(name) is None or len(recs) != 1:
+            tree = self.trees.get(id(recs[0])) if len(recs) == 1 else None
+            if _THRESHOLD_NAME.match(name) is None or tree is None:
                 continue
-            toks = self.tokens[id(recs[0])]
-            if not any(toks[k] == ("ident", "severity") and toks[k + 1][0] == "op"
-                       and toks[k + 1][1] in ("=", "!=", "=~", "!~")
-                       for k in range(len(toks) - 1)):
+            if not any(m["name"] == "severity" for n in _selectors(tree) for m in n["matchers"]):
                 both.add(name)
         for r in self.rules:
             for rd in self.direct[id(r)]:
-                name = self.tokens[id(r)][rd.token_index][1]
-                if name in both and not rd.severity_value_indexes:
+                if rd.name["value"] in both and not rd.severity:
                     self.problems.append(
-                        f"UNJUDGED-REFERENCE: {r.where}: {name!r} carries both tiers "
+                        f"UNJUDGED-REFERENCE: {r.where}: {rd.name['value']!r} carries both tiers "
                         "(its record keeps `severity` as a dimension) and is read without "
                         "a `severity` matcher — add `{severity=\"warning\"}` or "
                         "`{severity=\"critical\"}`.")
 
     def referenced_records(self, r: Rule) -> list[str]:
-        names = {t for k, t in self.tokens[id(r)] if k == "ident"}
+        tree = self.trees.get(id(r))
+        names = set(_lib_consumer_read.shape_metric_names(tree)) if tree else set()
         return sorted(n for n in names if n in self.records and n != r.name)
 
     def tiers(self, r: Rule, _seen: "frozenset | None" = None) -> frozenset:
@@ -389,14 +392,19 @@ class Index:
         return recs[0] if len(recs) == 1 else None
 
 
+def swap_severity(ix: Index, rule: Rule, base: str) -> tuple[str, int]:
+    """(B): *rule*'s expr with `severity="warning"` -> `severity="critical"`
+    on the warning-tier selectors that read *base*, and how many were
+    swapped — a splice where each value is written, to be re-read."""
+    edits = [(m, '"critical"') for rd in ix.direct[id(rule)]
+             if rd.base == base and rd.tier == "warning"
+             for m in rd.severity if m["value"] == "warning"]
+    return splice(rule.expr, edits), len(edits)
+
+
 # ---------------------------------------------------------------------------
 # Twin equivalence
 # ---------------------------------------------------------------------------
-
-def _fmt(tok: tuple[str, str]) -> str:
-    kind, text = tok
-    return f'"{text}"' if kind == "str" else text
-
 
 def _record_shape_problems(ix: Index, file: str, prefix: str, base: str) -> list[str]:
     """(A): record `<prefix>:alert_threshold:K_critical` must be record
@@ -409,17 +417,15 @@ def _record_shape_problems(ix: Index, file: str, prefix: str, base: str) -> list
         return [f"record {', '.join(repr(n) for n in missing)} is missing (needed by {file}) "
                 "or defined more than once — the (A) form needs exactly one of each; "
                 f"define {c_name!r} as {w_name!r} with severity=\"critical\""]
-    w_toks = ix.tokens[id(w_rec)]
-    hits = [k for k in range(len(w_toks) - 2)
-            if w_toks[k] == ("ident", "severity") and w_toks[k + 1] == ("op", "=")
-            and w_toks[k + 2] == ("str", "warning")]
+    tree = ix.trees.get(id(w_rec))
+    hits = [m for n in (_selectors(tree) if tree else []) for m in n["matchers"]
+            if m["name"] == "severity" and m["type"] == "=" and m["value"] == "warning"]
     if len(hits) != 1:
         return [f"record {w_name!r} has {len(hits)} `severity=\"warning\"` matcher(s); "
                 f"the (A) form needs exactly one so that {c_name!r} is it with "
                 "severity=\"critical\""]
-    want = list(w_toks)
-    want[hits[0] + 2] = ("str", "critical")
-    if ix.tokens[id(c_rec)] != want:
+    [same] = same_promql([(splice(w_rec.expr, [(hits[0], '"critical"')]), c_rec.expr)])
+    if not same:
         return [f"record {c_name!r} is not record {w_name!r} with severity=\"warning\" -> "
                 f"severity=\"critical\" — write its expr as exactly that"]
     if c_rec.labels != w_rec.labels:
@@ -468,41 +474,68 @@ def twin_problems(ix: Index, w: Rule, c: Rule, base: str,
 
 
 def _expr_problems(ix: Index, w: Rule, c: Rule, base: str) -> list[str]:
-    tw, tc = ix.tokens[id(w)], ix.tokens[id(c)]
-    if len(tw) != len(tc):
-        return [f"expr: {len(tw)} tokens vs {len(tc)} — the critical expr must be the "
-                "warning expr with only the threshold token (or the record it reads) "
+    """C's expr must be W's with only (A) the threshold selector for *base*
+    renamed to its `_critical` key, or (B) a record W reads renamed to its
+    critical form. The selectors are paired in tree order, W is rewritten
+    where each renamed name is written, and the rewrite is re-read: C is the
+    twin when Prometheus prints both the same (#4264) — so a number, a range,
+    an offset or a matching that differs anywhere else is a difference."""
+    tw, tc = ix.trees.get(id(w)), ix.trees.get(id(c))
+    if tw is None or tc is None:
+        return [f"expr: {w.name!r} or {c.name!r} could not be read"]
+    sw, sc = _selectors(tw), _selectors(tc)
+    if len(sw) != len(sc):
+        return [f"expr: {len(sw)} selectors vs {len(sc)} — the critical expr must be the "
+                "warning expr with only the threshold selector (or the record it reads) "
                 "swapped"]
     probs: list[str] = []
     a_prefixes: set[str] = set()
-    for k, (a, b) in enumerate(zip(tw, tc)):
-        if a == b:
+    edits: "list[tuple[dict, str | None]]" = []
+    renames: "list[tuple[dict, str]]" = []
+    for a, b in zip(sw, sc):
+        ma, mb = _name_matcher(a), _name_matcher(b)
+        na, nb = (ma or {}).get("value", ""), (mb or {}).get("value", "")
+        if na == nb:
             continue
-        ma = _THRESHOLD_NAME.match(a[1]) if a[0] == "ident" else None
-        mb = _THRESHOLD_NAME.match(b[1]) if b[0] == "ident" else None
-        if ma and mb and ma.group(1) == mb.group(1) and ma.group(2) == base \
-                and mb.group(2) == base + CRITICAL_KEY_SUFFIX:
-            a_prefixes.add(ma.group(1))
+        ta, tb = _THRESHOLD_NAME.match(na), _THRESHOLD_NAME.match(nb)
+        if ta and tb and ta.group(1) == tb.group(1) and ta.group(2) == base \
+                and tb.group(2) == base + CRITICAL_KEY_SUFFIX:
+            a_prefixes.add(ta.group(1))
+            renames.append((ma, nb))
+            edits.append((ma, _renamed(w.expr, ma, nb)))
             continue
-        rw = ix.one_record(a[1]) if a[0] == "ident" else None
-        rc = ix.one_record(b[1]) if b[0] == "ident" else None
+        rw, rc = ix.one_record(na), ix.one_record(nb)
         if rw is not None and rc is not None:
-            want, n = swap_severity(ix.tokens[id(rw)], base)
+            want, n = swap_severity(ix, rw, base)
             if n == 0:
                 probs.append(f"expr: record {rw.name!r} (read by {w.name!r}) has no "
                              f"`severity=\"warning\"` on a selector reading {base!r}, so "
                              f"{rc.name!r} cannot be its (B) critical form")
-            elif ix.tokens[id(rc)] != want:
+            elif not same_promql([(want, rc.expr)])[0]:
                 probs.append(f"expr: record {rc.name!r} is not record {rw.name!r} with "
                              f"severity=\"warning\" -> severity=\"critical\" on the "
                              f"selectors reading {base!r} — write it as exactly that")
             elif rc.labels != rw.labels:
                 probs.append(f"labels: record {rc.name!r} sets {rc.labels!r}, record "
                              f"{rw.name!r} sets {rw.labels!r} — give both the same labels")
+            renames.append((ma, nb))
+            edits.append((ma, _renamed(w.expr, ma, nb)))
             continue
-        probs.append(f"expr: token {k} is {_fmt(a)!s} in {w.name!r} but {_fmt(b)!s} in "
-                     f"{c.name!r} — only the threshold token for {base!r} (or a record "
-                     "pair differing by severity) may differ")
+        probs.append(f"expr: {w.name!r} reads {na!r} where {c.name!r} reads {nb!r} — only "
+                     f"the threshold selector for {base!r} (or a record pair differing by "
+                     "severity) may differ")
+    bare = [nb for (ma, nb), (_, text) in zip(renames, edits) if text is None]
+    if bare:
+        probs.append(f"expr: {w.name!r} writes the name bare where {c.name!r} reads "
+                     f"{bare[0]!r}, which cannot be written bare — write the name the same "
+                     "way on both (`{__name__=\"…\"}`)")
+    if not probs:
+        expected = splice(w.expr, edits)
+        if not same_promql([(expected, c.expr)])[0]:
+            probs.append(f"expr: {c.name!r} is not {w.name!r} with only the threshold "
+                         f"selector for {base!r} (or the record it reads) swapped — "
+                         f"Prometheus prints the expected {_printed(expected)!r} and "
+                         f"{c.name!r} as {_printed(c.expr)!r}")
     if (base, "warning") in ix.tiers(c):
         probs.append(f"expr: {c.name!r} still reads the warning tier of {base!r} — every "
                      f"read of {base!r} in {w.name!r} must become its critical form")
@@ -531,6 +564,7 @@ def run_check(
 
     ix = Index(rules)
     errors: list[str] = list(ix.problems)
+    printed([r.expr for r in rules if ix.trees.get(id(r)) is not None])
 
     crit_readers: dict[str, list[Rule]] = {}   # K -> rules reading K's critical tier
     for r in rules:

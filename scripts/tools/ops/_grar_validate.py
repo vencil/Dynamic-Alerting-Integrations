@@ -48,6 +48,7 @@ from _lib_constants import (  # noqa: E402  (ADR-038: generated from the registr
 )
 from _lib_compat import find_project_root  # noqa: E402  (#2845)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
+import _lib_metric_sources  # noqa: E402  (#4264: whether a platform alert keeps tenant)
 from _lib_validation import tenant_id_rule  # noqa: E402  (ADR-035)
 from _lib_validation import shown_file  # noqa: E402  (#3703: conf.d paths into messages)
 from _lib_validation import am_duration_seconds  # noqa: E402  (#2490)
@@ -694,24 +695,10 @@ def _warn_probe_set_degraded(reason: str, partial: bool = False) -> None:
         f"alert outside that fallback are NOT checked in this run.",
         file=sys.stderr,
     )
-# `sum by (tenant)` / `max by (namespace, tenant)` … — a label the alert only
-# carries at fire time, which is exactly the class that made this guard necessary.
-#
-# ⛔ Matches ANY `by (…)` grouping list, not `<aggregator> by (…)`. PromQL accepts
-# the modifier on either side of the argument list, and an aggregator-anchored
-# pattern sees only the prefix form:
-#     sum by (tenant) (rate(x[5m]))   ← seen
-#     sum(rate(x[5m])) by (tenant)    ← MISSED, same query
-# A pure reformat between those two — no semantic change, the kind of edit that
-# sails through review — used to drop the alert out of this guard's probe set and
-# make it tenant-silenceable again. The keyword list was also short three
-# aggregators PromQL has (`stddev`, `stdvar`, `quantile`, `count_values`), so
-# `stddev by (tenant) (…)` was invisible for no stated reason at all. `by (…)` is
-# the whole grammar of the thing being detected; enumerating what may precede it
-# only adds ways to be wrong.
-_EXPR_TENANT_AGG_RE = re.compile(r'\bby\s*\(\s*[^)]*\btenant\b\s*[,)]')
-# Probe value for a label whose value is only known when the alert fires (an
-# expr `by (tenant)` aggregation, or a `{{ ... }}` template in `labels:`). Same
+
+
+# Probe value for a label whose value is only known when the alert fires (a
+# `tenant` the expr may keep, or a `{{ ... }}` template in `labels:`). Same
 # spelling as the fallback constant, so the full set is never looser than it.
 _FIRE_TIME_LABEL_VALUE = "any-tenant"
 # One `{{ ... }}` action in a rule-level label value. Only the action is
@@ -724,9 +711,19 @@ def platform_alert_identities(
     """Every platform self-monitoring alert's fire-time label identity.
 
     Rule-level ``labels:`` UNION the labels the expr produces — an alert whose
-    expr aggregates ``by (tenant)`` carries a ``tenant`` label at fire time even
-    though its ``labels:`` block has none. Reading only the block is precisely
-    how a tenant-silenceable platform alert survived review.
+    expr keeps ``tenant`` carries it at fire time even though its ``labels:``
+    block has none. Reading only the block is precisely how a
+    tenant-silenceable platform alert survived review.
+
+    #4264: whether the expr keeps ``tenant`` is Prometheus' parse tree's
+    (``_lib_metric_sources.label_flow``, the recording rules of the same
+    ConfigMap followed), never a regex over the text — one that knew only
+    ``by (… tenant …)`` took a ``without (…)`` that keeps it for one that
+    drops it, fail-open. Unless the flow is ``dropped``, the alert is probed
+    BOTH with and without ``tenant`` and the findings are their union: a
+    matcher on a label the alert lacks matches it as ``""``
+    (``_matcher_matches_labels``), so adding the label does not only narrow
+    what a target matches, and one guess of the two would miss the other's.
 
     Falls back to :data:`PLATFORM_ALERT_IDENTITY_LABELS` when the ConfigMap is
     unreachable (the tool also runs from images that carry no repo tree), and
@@ -783,6 +780,8 @@ def platform_alert_identities(
         # the set partial. Well-formed rules that are simply not platform
         # alerts (recording rules, Watchdog) are not counted.
         skipped: list[str] = []
+        platform: "list[tuple[dict, str]]" = []  # (labels, expr) of each platform alert
+        records: "dict[str, list[dict]]" = {}
         for rule_file in rule_files:
             # Per key: one refused key must not throw away what the other keys
             # yielded (P1 keeps what was read).
@@ -812,6 +811,10 @@ def platform_alert_identities(
                     if not isinstance(rule, dict):
                         skipped.append("a rule that is not a mapping")
                         continue
+                    if "record" in rule:
+                        records.setdefault(str(rule["record"]), []).append(
+                            {"expr": str(rule.get("expr", "")),
+                             "labels": dict(rule.get("labels") or {})})
                     if "alert" not in rule:
                         # A recording rule is a legitimate skip; a rule
                         # with neither key is malformed (Prometheus needs
@@ -840,9 +843,13 @@ def platform_alert_identities(
                             labels[key] = _LABEL_TEMPLATE_RE.sub(
                                 _FIRE_TIME_LABEL_VALUE, value)
                     labels["alertname"] = rule["alert"]
-                    if _EXPR_TENANT_AGG_RE.search(str(rule.get("expr", ""))):
-                        labels.setdefault("tenant", _FIRE_TIME_LABEL_VALUE)
-                    out.append(labels)
+                    platform.append((labels, str(rule.get("expr", ""))))
+        flows = (_lib_metric_sources.label_flow(
+            "tenant", [expr for _, expr in platform], records) if platform else [])
+        for (labels, _), flow in zip(platform, flows):
+            out.append(labels)
+            if "tenant" not in labels and flow["result"] != "dropped":
+                out.append({**labels, "tenant": _FIRE_TIME_LABEL_VALUE})
         # The fallback names are a known subset of the shipped pack, so one
         # missing from a non-empty read is a well-formed loss the skip count
         # cannot see (e.g. its `alert_source` marker was removed).

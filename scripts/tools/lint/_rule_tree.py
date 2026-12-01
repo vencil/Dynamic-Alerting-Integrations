@@ -312,11 +312,9 @@ def _platform_rule_locations() -> frozenset:
     return frozenset(out)
 
 
-# Borrowed from the rule-pack copy-drift guard: it is already this repo's
-# answer to "are these two serializations the same rule", already handles the
-# emitter differences (block scalar vs \n-escaped, `by (x)` vs `by(x)`), and is
-# already a CI gate. Reimplementing expr equality here is how the two drifted.
-from check_rulepack_sync import _norm_expr  # noqa: E402
+# Expr identity is the rule-pack copy-drift guard's (check_rulepack_sync,
+# #4264): Prometheus' parser printing the expr back, the root `canonical` of
+# its tree. Reimplementing expr equality here is how the two drifted.
 
 
 def _alert_names(doc) -> frozenset:
@@ -330,7 +328,7 @@ def _alert_names(doc) -> frozenset:
     mean, and what the comment claiming forgery "costs as much as writing the
     rules" needed in order to be true.
 
-    ⛔ expr is compared through check_rulepack_sync's `_norm_expr`, not a bare
+    ⛔ expr is compared as Prometheus' parser prints it (`canonical`, #4264), not a bare
     `.strip()`. A bare string compare made `redis_up == 0` and `redis_up==0`
     different rules: the deployed copy stopped matching its pack and TWELVE
     tenant alerts were reclassified as platform, each with a diagnostic telling
@@ -340,15 +338,19 @@ def _alert_names(doc) -> frozenset:
     already the repo's answer to "are these the same rule", and is already a
     CI gate; a second, weaker definition of expr equality was the bug.
     """
+    alerts = [rule for group in (doc.get("groups") or []) if isinstance(group, dict)
+              for rule in (group.get("rules") or [])
+              if isinstance(rule, dict) and "alert" in rule]
+    # An alert with no expr, or one Prometheus' parser refuses (a template
+    # in a chart, say), keeps its text: it is no faithful copy of a pack,
+    # whose every expr parses.
+    exprs = [str(rule.get("expr", "")) for rule in alerts]
+    printed = [t["canonical"] if isinstance(t, dict) else e
+               for e, t in zip(exprs, _lib_consumer_read.promql_shape_each(exprs))]
     pairs = set()
-    for group in (doc.get("groups") or []):
-        if isinstance(group, dict):
-            for rule in (group.get("rules") or []):
-                if isinstance(rule, dict) and "alert" in rule:
-                    body = {k: v for k, v in rule.items() if k != "expr"}
-                    pairs.add((rule["alert"],
-                               _norm_expr(rule.get("expr", "")),
-                               json.dumps(body, sort_keys=True, default=str)))
+    for rule, expr in zip(alerts, printed):
+        body = {k: v for k, v in rule.items() if k != "expr"}
+        pairs.add((rule["alert"], expr, json.dumps(body, sort_keys=True, default=str)))
     return frozenset(pairs)
 
 

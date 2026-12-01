@@ -22,8 +22,9 @@ ALWAYS differs even when the rules are identical — a byte comparison is the
 wrong tool here.
 
 This guard instead compares them SEMANTICALLY: each source is parsed, every
-rule is reduced to a canonical identity → content map (expr whitespace
-collapsed; all other fields YAML-normalized), and the two maps are compared.
+rule is reduced to a canonical identity → content map (expr as Prometheus'
+parser prints it back, #4264; all other fields YAML-normalized), and the two
+maps are compared.
 Comparing PARSED structures (not raw text) is what makes the check robust to
 serialization / YAML-emitter differences — the fragility that bites a naive
 text diff simply does not exist once both sides are valid YAML parsed into
@@ -50,7 +51,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
@@ -77,96 +77,38 @@ def _repo_root() -> "Path | None":
     return find_project_root(_THIS_DIR)
 
 
-# One left-to-right alternation over the things whose CONTENT is not code:
-# PromQL's three string-literal spellings and its line comment. `finditer`
-# takes the earliest match, so whichever opens first wins — which is exactly
-# the interleaving rule needed here. `up == 0  # don't` lexes the comment
-# (the `#` precedes the apostrophe), while `up{job="a#b"}` lexes the string
-# (the quote precedes the hash). Handling either one alone gets the other wrong.
-_EXPR_OPAQUE_RE = re.compile(
-    r'"(?:[^"\\]|\\.)*"'        # "…", backslash escapes
-    r"|'(?:[^'\\]|\\.)*'"       # '…', backslash escapes
-    r"|`[^`]*`"                 # `…`, raw — no escapes, per PromQL
-    r"|#[^\n]*"                 # line comment, to end of line
-)
+def canonical_exprs(exprs: "List[str]") -> "List[str]":
+    """Per expression of *exprs*, its identity as PromQL: Prometheus' parser
+    printing it back (``_lib_consumer_read.promql_canonical``, #4264), in one
+    da-read run. Layout, comments, the place of a ``by`` and the spelling of
+    a duration or a number fall away; every value stays.
+
+    ⛔ Not a text normalisation. The regex this replaced collapsed whitespace
+    around punctuation outside string literals, and had to know PromQL's
+    three quote styles and its comment to stay out of label values — while
+    ``300s`` against ``5m``, or ``sum(x) by (a)`` against ``sum by (a) (x)``,
+    still compared different. Equality of PromQL is the parser's answer.
+
+    Printings are kept for the run (one parser, so they compare): an expr
+    printed once is not printed again, and the ones not yet printed go to
+    da-read together."""
+    exprs = list(exprs)
+    new = [e for e in dict.fromkeys(exprs) if e not in _PRINTED]
+    if new:
+        _PRINTED.update(zip(new, _consumer_read().promql_canonical(new)))
+    return [_PRINTED[e] for e in exprs]
 
 
-def _norm_expr(expr: Any) -> str:
-    """Canonicalize a PromQL expression for serialization-agnostic comparison.
-
-    Three normalizations so logically-equivalent PromQL compares equal no
-    matter how it was serialized (block scalar vs `\\n`-escaped string):
-      1. Strip `#` line comments.
-      2. Collapse all whitespace runs to a single space.
-      3. Remove whitespace adjacent to operator/grouping punctuation so
-         `by(tenant)` == `by (tenant)` == `by(tenant, version)` (token-level
-         minify, Gemini review) — emitters differ on this spacing.
-
-    ⛔ ALL THREE APPLY TO CODE ONLY. Run blindly over the whole expression they
-    rewrite the insides of string literals, and a label matcher's value is not
-    formatting — it is the query. Every one of these used to compare EQUAL:
-
-        up{job="a#b"}      vs  up{job="a#c"}      (and the normal form was the
-                                                   truncated fragment `up{job="a`)
-        up{msg="a  b"}     vs  up{msg="a b"}
-        up{path=~"/a, b"}  vs  up{path=~"/a,b"}   — different regexes
-        up{re=~"(a )b"}    vs  up{re=~"(a)b"}     — different regexes
-        up{msg="a > b"}    vs  up{msg="a>b"}
-
-    …in all three quote styles. Two consumers, and both directions are wrong:
-    this module's drift gate stops seeing a real difference between a source
-    pack and its deployed copies, and `_rule_tree._alert_names` accepts a
-    hand-authored rule as a faithful copy of a pack it merely resembles — which
-    is the provenance check that decides whether the platform contracts apply.
-
-    Verified no-op on the tree as it stood: all 930 shipped expressions (643
-    since #3427 dropped the committed PrometheusRule copy) normalise
-    identically before and after (none currently carries a comment or
-    a string literal containing any of the characters above).
-
-    An UNTERMINATED quote matches nothing here and stays in the code stream, so
-    a `#` after it reads as a comment. That is invalid PromQL either way and
-    promtool rejects it upstream; this function does not try to be a parser.
-    """
-    literals: list[str] = []
-
-    def _stash(m: "re.Match") -> str:
-        token = m.group(0)
-        if token.startswith("#"):
-            # A space, not "", though here the two are EQUIVALENT: a comment
-            # always runs to end-of-line, so a newline (or EOF) follows it and
-            # the whitespace pass merges either spelling away. Measured — the
-            # mutation to "" survives. It is a space because the first draft of
-            # this function normalized each code run in isolation, where the
-            # difference was real (`sum by(t) (\n  # c\n  x\n)` kept a space the
-            # comment-free spelling does not have) and the existing
-            # comment-strip test caught it. Keeping the separator costs nothing
-            # and removes the trap if the passes are ever split up again.
-            return " "
-        literals.append(token)
-        return f"\x00{len(literals) - 1}\x00"
-
-    # NUL is not a legal character in a YAML scalar (both 1.1 and 1.2 forbid the
-    # C0 range apart from tab/LF/CR, and PyYAML refuses to emit or load one), so
-    # a NUL-delimited index cannot collide with expression text.
-    s = _EXPR_OPAQUE_RE.sub(_stash, str(expr))
-    s = re.sub(r"\s+", " ", s)
-    # Drop spaces around ( ) , and comparison operators; normalize the space
-    # after by/without/on/group_left/group_right to none before '('.
-    s = re.sub(r"\s*([(),])\s*", r"\1", s)
-    s = re.sub(r"\s*(==|!=|>=|<=|>|<)\s*", r"\1", s)
-    s = re.sub(r"\b(by|without|on|ignoring|group_left|group_right)\s+\(", r"\1(", s)
-    s = re.sub(r"\x00(\d+)\x00", lambda m: literals[int(m.group(1))], s)
-    return s.strip()
+_PRINTED: "Dict[str, str]" = {}
 
 
-def _norm_rule(rule: dict) -> dict:
-    """Canonicalize a single rule for comparison: expr whitespace-collapsed,
-    every other field left as YAML-parsed (already serialization-normalized)."""
-    out = dict(rule)
-    if "expr" in out:
-        out["expr"] = _norm_expr(out["expr"])
-    return out
+def _norm_rules(rules: "List[dict]") -> "List[dict]":
+    """Each rule of *rules* for comparison: ``expr`` as ``canonical_exprs``
+    prints it, every other field as YAML read it."""
+    with_expr = [r for r in rules if "expr" in r]
+    printed = dict(zip(map(id, with_expr),
+                       canonical_exprs([str(r["expr"]) for r in with_expr])))
+    return [{**r, "expr": printed[id(r)]} if "expr" in r else dict(r) for r in rules]
 
 
 def _rule_identity(group_name: str, rule: dict) -> str:
@@ -181,25 +123,26 @@ def _extract(groups: List[dict]) -> Dict[str, str]:
     """Reduce a list of rule groups to {rule_identity: canonical_json}.
 
     The group's `interval` is folded into each rule's content so an interval
-    drift between copies is also caught.
+    drift between copies is also caught. Every expr is printed in one
+    da-read run (``canonical_exprs``).
     """
+    flat = [(g.get("name", ""), g.get("interval"), rule)
+            for g in groups or [] for rule in g.get("rules", [])]
+    normed = _norm_rules([rule for _, _, rule in flat])
     out: Dict[str, str] = {}
-    for g in groups or []:
-        gname = g.get("name", "")
-        interval = g.get("interval")
-        for rule in g.get("rules", []):
-            ident = _rule_identity(gname, rule)
-            payload = {"interval": interval, "rule": _norm_rule(rule)}
-            out[ident] = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    for (gname, interval, rule), norm in zip(flat, normed):
+        payload = {"interval": interval, "rule": norm}
+        out[_rule_identity(gname, rule)] = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return out
 
 
 def _consumer_read():
     """`_lib_consumer_read`, imported where a file is read (#3206).
 
-    ⛔ Not at module scope: the recipe-preview image copies this module (for
-    `_extract` / `_diff_maps`, which read no file) without `_lib_consumer_read`
-    or da-read; the readers below are never called there."""
+    ⛔ Not at module scope: the recipe-preview image copies this module
+    (compile_custom_alerts imports it) without da-read, and calls nothing
+    here that reads a file or prints an expr (`_extract` asks da-read,
+    #4264)."""
     import _lib_consumer_read  # noqa: PLC0415
     return _lib_consumer_read
 
@@ -324,6 +267,9 @@ def main() -> "int | Report":
                   file=sys.stderr)
             return EXIT_CALLER_ERROR
         copies = read_copies(repo, pack_files)
+        # Every copy's exprs printed in one da-read run (canonical_exprs keeps them).
+        canonical_exprs([str(r["expr"]) for both in copies.values() for groups in both
+                         for g in groups for r in g.get("rules") or [] if "expr" in r])
         for pf in pack_files:
             name = cr.RULE_PACKS.member(pf)
             ok, findings = check_pack(repo, name, copies.get(name), source=pf)
