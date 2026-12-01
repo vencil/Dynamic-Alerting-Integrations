@@ -276,7 +276,11 @@ def test_visible_text_needs_one_result_per_input_with_well_formed_nodes():
     bad_node = '[{"path":"a","nodes":[{"start":"1","end":2,"text":"x"}]}]'
     no_nodes = '[{"path":"a"}]'
     doubled = '[{"path":"a","nodes":[]},{"path":"a","nodes":[]}]'
+    gated = '[{"path":"a","nodes":[{"start":3,"end":3,"text":"x","gate":[1,3]}]}]'
+    assert proof(_cp(0, gated), {"paths": ["a"]})[0]["nodes"][0]["gate"] == [1, 3]
+    bad_gate = '[{"path":"a","nodes":[{"start":3,"end":3,"text":"x","gate":[1]}]}]'
     for rc, out, paths in [(0, two, ["a", "b", "c"]), (3, two, ["a", "b"]),
+                           (0, bad_gate, ["a"]),
                            (0, "[]", ["a"]), (0, no_nodes, ["a"]), (0, bad_node, ["a"]),
                            (0, "nope", ["a"]), (0, doubled, ["a", "b"])]:
         with pytest.raises(E.NoProof):

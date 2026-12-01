@@ -123,6 +123,25 @@ def test_diff_mode_counts_a_literal_that_touches_an_added_line(tmp_path, added, 
     assert _hits(tmp_path, "a.jsx", _MULTI, added) == want
 
 
+_TEMPLATE = "export const a = (n) => `updated\n${n}\nPR-12 tail`;\nexport const b = 1;\n"
+
+
+@pytest.mark.parametrize("added,want", [
+    ({1}, [(3, "PR-12")]),        # only the head's line added: the tail is scanned too
+    ({2}, [(3, "PR-12")]),        # the substitution's line: still the same template
+    ({3}, [(3, "PR-12")]),
+    ({4}, []),                    # outside the template
+])
+def test_diff_mode_counts_a_template_by_its_whole_expression(tmp_path, added, want):
+    assert _hits(tmp_path, "a.jsx", _TEMPLATE, added) == want
+
+
+def test_scan_nodes_gate_decides_not_the_piece():
+    nodes = [(1, 1, "`updated ${", 1, 3), (3, 3, "} PR-12 tail`", 1, 3)]
+    assert [h[0] for h in ccl.scan_nodes(nodes, {1})] == [3]
+    assert ccl.scan_nodes(nodes, {4}) == []
+
+
 def test_scan_nodes_intersection_without_a_parser():
     nodes = [(3, 5, "x\nPR-1 y\nz"), (9, 9, "'B-2'")]
     assert [h[:1] + h[2:3] for h in ccl.scan_nodes(nodes, {5})] == [(4, "PR-1")]

@@ -472,7 +472,8 @@ def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[
     """check_codename_leak's portal driver (``node -e``, TypeScript from the
     portal's lockfile, #4369): rc 0 and exactly one ``{path, nodes}`` result
     per source file it was handed (``expect["paths"]``), each node a
-    ``{start, end, text}`` with integer lines. A missing or doubled path is a
+    ``{start, end, text}`` with integer lines, and an optional ``gate`` of two
+    integer lines (a template's whole expression). A missing or doubled path is a
     file never read; a non-zero exit (typescript not installed: rc 3, the
     remedy on stderr) is no run."""
     if proc.returncode != 0:
@@ -487,6 +488,10 @@ def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[
             if not (isinstance(n, dict) and isinstance(n.get("start"), int)
                     and isinstance(n.get("end"), int) and isinstance(n.get("text"), str)):
                 raise NoProof(f"{r['path']}: a node is not {{start, end, text}}")
+            gate = n.get("gate")
+            if gate is not None and not (isinstance(gate, list) and len(gate) == 2
+                                         and all(isinstance(x, int) for x in gate)):
+                raise NoProof(f"{r['path']}: a node's gate is not [start, end]")
     if sorted(r["path"] for r in doc) != sorted(expect["paths"]):
         raise NoProof(f"{len(doc)} result(s) for {len(expect['paths'])} file(s), "
                       "not one per file")

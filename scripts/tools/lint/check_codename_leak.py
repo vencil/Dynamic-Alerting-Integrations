@@ -40,8 +40,9 @@ only text a reader can see is checked: string literals, template literal
 text (with or without substitutions), JSX text and JSX attribute strings.
 Comments (``//``, ``/* */``, JSDoc) and the front matter never reach the
 patterns: the production bundle is minified and drops them. In diff mode a
-literal counts when any of its lines is an added line; a hit is reported at
-the line of the literal it sits on.
+literal counts when any of its lines is an added line (a template with
+substitutions counts as one literal, from its opening to its closing
+backtick); a hit is reported at the line of the literal it sits on.
 
 The parse runs in node, located and judged through ``_lib_engine``
 (``("node", "visible-text")``). It runs only when a portal source is in the
@@ -328,14 +329,21 @@ for (const f of files) {
   const sf = ts.createSourceFile(f.path, text, ts.ScriptTarget.Latest, true, kindFor(f.path));
   const line = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
   const nodes = [];
-  const emit = (start, end) => {
-    if (end > start) nodes.push({ start: line(start), end: line(end - 1), text: text.slice(start, end) });
+  const emit = (start, end, gate) => {
+    if (end <= start) return;
+    const node = { start: line(start), end: line(end - 1), text: text.slice(start, end) };
+    if (gate) node.gate = [line(gate.getStart(sf)), line(gate.end - 1)];
+    nodes.push(node);
   };
+  // The pieces of a template with substitutions are one piece of UI text:
+  // diff mode decides on the whole TemplateExpression, not on each piece.
+  const templateOf = (n) => n.kind === K.TemplateHead ? n.parent
+    : (n.kind === K.TemplateMiddle || n.kind === K.TemplateTail) ? n.parent.parent : null;
   const visit = (n) => {
     if (n.kind === K.JsxText) {
       if (!n.containsOnlyTriviaWhiteSpaces) emit(n.pos, n.end);
     } else if (VISIBLE.has(n.kind)) {
-      emit(n.getStart(sf), n.end);
+      emit(n.getStart(sf), n.end, templateOf(n));
     }
     ts.forEachChild(n, visit);
   };
@@ -403,18 +411,24 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
         raise PortalParseUnavailable(
             "typescript could not parse " + "; ".join(unparsed)
             + " — its literals were not scanned (lint_jsx_syntax.py names the syntax error)")
-    return {by_label[r["path"]]: [(n["start"], n["end"], n["text"]) for n in r["nodes"]]
+    return {by_label[r["path"]]: [(n["start"], n["end"], n["text"],
+                                   *n.get("gate", (n["start"], n["end"])))
+                                  for n in r["nodes"]]
             for r in result.data}
 
 
-def scan_nodes(nodes: list[tuple[int, int, str]],
+def scan_nodes(nodes: list[tuple[int, ...]],
                added: set[int] | None = None) -> list[tuple[int, str, str, str]]:
     """The patterns over each literal, line by line. With *added* (diff
     mode), only a literal with at least one line in *added* is scanned, and
-    then all of it: a literal is one piece of UI text."""
+    then all of it: a literal is one piece of UI text. A node is
+    ``(start, end, text)`` or ``(start, end, text, gate_start, gate_end)``;
+    the gate (a template's whole expression) is what must touch *added*."""
     out: list[tuple[int, str, str, str]] = []
-    for start, end, text in nodes:
-        if added is not None and not any(start <= ln <= end for ln in added):
+    for node in nodes:
+        start, end, text = node[:3]
+        gate_start, gate_end = node[3:5] if len(node) == 5 else (start, end)
+        if added is not None and not any(gate_start <= ln <= gate_end for ln in added):
             continue
         for offset, seg in enumerate(text.split("\n")):
             seg = seg.rstrip("\r")
