@@ -366,13 +366,13 @@ def _with_driver(tmp_path: Path, pack: str, body: str) -> Path:
     (ops / "exporter_capture").mkdir(parents=True)
     for top in ROOT.iterdir():
         if top.name != "scripts":
-            (root / top.name).symlink_to(top)
+            symlink_or_skip(top, root / top.name)
     for sub in (ROOT / "scripts").iterdir():
         if sub.name != "ops":
-            (root / "scripts" / sub.name).symlink_to(sub)
+            symlink_or_skip(sub, root / "scripts" / sub.name)
     for f in (ROOT / "scripts" / "ops").iterdir():
         if f.name != "exporter_capture":
-            (ops / f.name).symlink_to(f)
+            symlink_or_skip(f, ops / f.name)
     for f in (ROOT / "scripts" / "ops" / "exporter_capture").iterdir():
         text = f.read_text(encoding="utf-8")
         (ops / "exporter_capture" / f.name).write_text(
