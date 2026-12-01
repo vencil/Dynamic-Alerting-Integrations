@@ -195,6 +195,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_bilingual_annotations.py": _R_LINT,
     "check_bilingual_content.py": _R_LINT,
     "check_changelog_no_tbd.py": _R_LINT,
+    "check_changelog_tag_parity.py": _R_LINT,
     "check_cli_coverage.py": _R_LINT,
     "check_cli_default_drift.py": _R_LINT,
     "check_cli_contract.py": _R_LINT,
