@@ -378,12 +378,12 @@ func ReloadCounter(client *http.Client, url, metric string) func(ctx context.Con
 	}
 }
 
-// SumMetric sums the samples of metric on a Prometheus text page.
+// SumMetric sums the samples of metric on a Prometheus text page; 0 when
+// the page has none of them.
 func SumMetric(page io.Reader, metric string) (float64, error) {
 	sc := bufio.NewScanner(page)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
 	var sum float64
-	found := false
 	for sc.Scan() {
 		line := sc.Text()
 		if line == "" || line[0] == '#' {
@@ -412,13 +412,15 @@ func SumMetric(page io.Reader, metric string) (float64, error) {
 			return 0, fmt.Errorf("metric %s: %q: %w", metric, line, err)
 		}
 		sum += v
-		found = true
 	}
 	if err := sc.Err(); err != nil {
 		return 0, err
 	}
-	if !found {
-		return 0, fmt.Errorf("metric %s not on the page", metric)
-	}
+	// A counter Vector has not yet incremented is not on the page at all
+	// (measured on 0.62.0: no `vector_reloaded_total` before the first
+	// reload), so absent is 0, not unreadable — else the first write after
+	// Vector starts always reads as an unconfirmed reload (#4212). A metric
+	// name set wrong stays 0: the reload is then never confirmed, which is
+	// reported, not hidden.
 	return sum, nil
 }
