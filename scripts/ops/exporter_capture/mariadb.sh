@@ -38,6 +38,8 @@ capture_server_up() {
     --server-id=2 --rpl-semi-sync-slave-enabled=ON --read-only=ON
   wait_until 90 "the mariadb primary" _sql "$primary" "SELECT 1"
   wait_until 90 "the mariadb replica" _sql "$replica" "SELECT 1"
+  # MAX_USER_CONNECTIONS 3 is the README's: one scrape opens up to two, and the
+  # runtime script scrapes one at a time.
   local monitor="CREATE USER 'exporter'@'%' IDENTIFIED BY '$MY_MONITOR_PW' WITH MAX_USER_CONNECTIONS 3;
     GRANT PROCESS, REPLICATION CLIENT, SLAVE MONITOR, SELECT ON *.* TO 'exporter'@'%'"
   # Users made outside the binlog on each node, then replication from the
@@ -54,7 +56,9 @@ capture_server_up() {
   # semi-sync client — the two things the states' identities assert.
   _sql "$primary" "CREATE DATABASE capture_probe; CREATE TABLE capture_probe.t (i INT);
     INSERT INTO capture_probe.t VALUES (1)" >/dev/null || cannot_run "could not write to the mariadb primary"
-  wait_until 30 "replay on the mariadb replica" _sql "$replica" "SELECT i FROM capture_probe.t"
+  # The row, not the table: SELECT on an empty table succeeds as well.
+  wait_until 30 "replay on the mariadb replica" docker exec "$replica" sh -c \
+    "mariadb -h 127.0.0.1 -uroot -p\"\$MARIADB_ROOT_PASSWORD\" -N -e 'SELECT COUNT(*) FROM capture_probe.t' | grep -qx 1"
   wait_until 30 "the replica as a semi-sync client" docker exec "$primary" sh -c \
     "mariadb -h 127.0.0.1 -uroot -p\"\$MARIADB_ROOT_PASSWORD\" -N -e \"SHOW STATUS LIKE 'Rpl_semi_sync_master_clients'\" | grep -q '[[:space:]]1\$'"
 }
