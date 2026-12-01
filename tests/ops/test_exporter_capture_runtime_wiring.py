@@ -280,9 +280,19 @@ def _address_args(pack: str, entry: dict, cap: str, state: str) -> list[str]:
 _READY_SERIES = {"elasticsearch": 'elasticsearch_clusterinfo_up{url="http://srv:9200"}'}
 
 
+#: Packs whose image is the server (no `server:` in the entry): /metrics
+#: answers only once the server is up, so "not reached" is a scrape without
+#: the line — its value counts something (ClickHouse's TCPConnection is 0
+#: with no client), it does not say up or down.
+_SERVERLESS = frozenset(p for p in PACKS
+                        if not any(e.get("server") for e in registry_lib.pack_exporters(DOC)[p]))
+
+
 def _up(pack: str, value: int = 1) -> str:
     """The scrape line by which *pack*'s exporter reports its server up (or
     not)."""
+    if pack in _SERVERLESS and not value:
+        return ""
     return f"{_READY_SERIES.get(pack, DOC['packs'][pack]['presence'][0])} {value}"
 
 
@@ -323,10 +333,14 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
     runs = [line for line in argv if line.startswith("run ")]
     captures = []
     for i, e in enumerate(entries):
-        exporter, server = registry_lib.image_ref(e), registry_lib.image_ref(e["server"])
-        assert "@sha256:" in exporter and "@sha256:" in server
-        assert exporter in pulled and server in pulled
-        assert any(f" {server}" in line for line in runs), f"no container of {server}"
+        exporter = registry_lib.image_ref(e)
+        assert "@sha256:" in exporter and exporter in pulled
+        if e.get("server"):
+            server = registry_lib.image_ref(e["server"])
+            assert "@sha256:" in server and server in pulled
+            assert any(f" {server}" in line for line in runs), f"no container of {server}"
+        else:   # the image is the server: nothing else is pulled or started
+            assert len(pulled) == 1 and len(runs) == len(e["states"]), (pulled, runs)
         started = [line for line in runs if f" {exporter}" in line]
         assert len(started) == len(e["states"]), started
         for line in started:
@@ -422,6 +436,8 @@ def test_the_exit_code_is_the_checkers(stubbed, rc) -> None:
         "exporter-container", "exporter-port", "exporter-reports-down", "empty-scrape"])
 def test_failing_infrastructure_is_exit_2_by_name(stubbed, env, message) -> None:
     for pack in PACKS:
+        if env.get("FAIL") == "exec" and pack in _SERVERLESS:
+            continue   # no server whose readiness is waited for
         # "down" is each pack's own presence line at 0 — per pack, not carried over
         pack_env = {**env, "SCRAPE": _up(pack, 0)} if env.get("SCRAPE") == "down" else env
         proc, read = stubbed(pack, **pack_env)

@@ -19,6 +19,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## ClickHouse Rule Pack
 
+> This pack's alerts were checked against what `clickhouse/clickhouse-server` 25.8.33.6 serves. Start the exporter with these flags, or some alerts have no data: `--`, `--prometheus.endpoint=/metrics`, `--prometheus.port=9363`.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | ClickHouseHighQueryRate | warning | muted | [tier] {{ $labels.tenant }}: ClickHouse query rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_queries:rate5m |

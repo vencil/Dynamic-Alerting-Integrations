@@ -16,7 +16,6 @@ uncovered:
   rule-pack-clickhouse.yaml:
   - ClickHouseHighPartCount
   - ClickHouseHighQueryRate
-  - ClickHouseReplicationLag
   rule-pack-elasticsearch.yaml:
   - ElasticsearchClusterRed
   - ElasticsearchClusterYellow
