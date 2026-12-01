@@ -9,7 +9,8 @@ import { ESLint, RuleTester } from 'eslint';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+// Fail-closed: a build error throws, and no inputs is a failure.
+import { bundleInputs } from './helpers/bundle-inputs';
 // @ts-expect-error — plain JS module without types
 import { noTailwindPalette, paletteRegExp, loadPalette, checkPalette } from '../eslint-rules/no-tailwind-palette.js';
 
@@ -197,16 +198,6 @@ describe('through tools/portal/eslint.config.mjs', () => {
     }
     return out;
   };
-  const bundleInputs = (...entryFiles: string[]): string[] => {
-    // Fail-closed: a build error throws, and no inputs is a failure.
-    const stdout = execFileSync(process.execPath, ['build.mjs', '--inputs', ...entryFiles], {
-      cwd: PORTAL, encoding: 'utf8', timeout: 120_000,
-    });
-    const inputs = JSON.parse(stdout);
-    expect(Array.isArray(inputs) && inputs.length > 0, 'esbuild metafile has no inputs').toBe(true);
-    return inputs;
-  };
-
   it('lints every repo file the real build bundles (esbuild metafile)', async () => {
     const inputs = bundleInputs();
     expect(inputs.some((p) => p.startsWith(resolve(PORTAL, 'entries') + '/'))).toBe(true);

@@ -15,15 +15,19 @@
  *
  * A file the parser cannot read fails the check too, rather than being
  * skipped.
+ *
+ * Scope (#4425): the files the real build bundles, read from esbuild's
+ * metafile (`build.mjs --inputs`, helpers/bundle-inputs.ts), not a list of
+ * directories. esbuild bundles whatever is imported: a directory outside
+ * src/, a .mjs/.cjs/.mts/.cts file, a file reached through a symlink. If the
+ * inputs cannot be read (the build fails), the check fails.
  */
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
+import { bundleInputs, PORTAL as ROOT } from './helpers/bundle-inputs';
 
-const ROOT = resolve(__dirname, '..');
-// Everything esbuild bundles: the tools and their entry points (build.mjs).
-const SCANNED = [join(ROOT, 'src'), join(ROOT, 'entries')];
 const HELPER = join('src', 'interactive', 'tools', '_common', 'api', 'api-fetch.js');
 
 /** Ways a page can send a request. */
@@ -33,13 +37,37 @@ const SOURCE = /\.(?:[mc]?js|jsx|[mc]?ts|tsx)$/;
 // Same as vitest.config.ts / build.mjs: the YAML preamble is not JS.
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\s*(?:\r?\n|$)/;
 
-function sources(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const p = join(dir, e.name);
-    if (e.isDirectory()) return sources(p);
-    return SOURCE.test(e.name) ? [p] : [];
-  });
+/**
+ * Which of the build's *inputs* to scan. Every input is either scanned or
+ * left out by one of the rules below; an input no rule covers throws, so a
+ * new kind of bundled file is decided on, not skipped.
+ */
+export function scannedFiles(inputs: string[]): string[] {
+  const scanned: string[] = [];
+  for (const p of inputs) {
+    // A virtual module: lucide-react's icons re-exported, text written in
+    // build.mjs. Any other virtual module is unknown.
+    if (/^[\w-]+:/.test(p)) {
+      if (p.startsWith('lucide-virtual:')) continue;
+      throw new Error(`${p}: unknown virtual module in the bundle`);
+    }
+    // The build's own dependencies (React and the like), not portal code. A
+    // node_modules elsewhere is scanned like any other bundled file.
+    if (p.startsWith(join(ROOT, 'node_modules') + sep)) continue;
+    // Data: JSON cannot make a request.
+    if (p.endsWith('.json')) continue;
+    if (SOURCE.test(p)) {
+      scanned.push(p);
+      continue;
+    }
+    throw new Error(`${p}: bundled, but no rule says whether to scan it`);
+  }
+  return scanned;
 }
+
+/** The bundled source files of *entryFiles* (the manifest's entries when none). */
+export const bundledSources = (...entryFiles: string[]): string[] =>
+  scannedFiles(bundleInputs(...entryFiles));
 
 function kindFor(file: string): ts.ScriptKind {
   if (file.endsWith('.tsx')) return ts.ScriptKind.TSX;
@@ -75,26 +103,74 @@ export function networkUses(text: string, file = 'x.jsx'): string[] {
 
 // adr-check: ADR-027/9.4a
 describe('network calls only in apiFetch', () => {
-  const files = SCANNED.flatMap(sources);
+  // Built once, on first use inside a test, so a build failure fails a test
+  // rather than the file's collection.
+  let cached: string[] | null = null;
+  const files = () => (cached ??= bundledSources());
 
-  it('reads the source tree, the helper included', () => {
-    const rel = files.map((f) => relative(ROOT, f));
+  it('reads what the build bundles, the helper included', () => {
+    const rel = files().map((f) => relative(ROOT, f));
     expect(rel).toContain(HELPER);
     expect(rel.some((f) => f.startsWith('entries' + sep))).toBe(true);
-    expect(files.length).toBeGreaterThan(50);
+    expect(rel.length).toBeGreaterThan(50);
     // The helper itself must register: a scan that sees no fetch there
     // would see none anywhere.
     expect(networkUses(readFileSync(join(ROOT, HELPER), 'utf8'), HELPER).length).toBeGreaterThan(0);
-  });
+  }, 180_000);
 
   it('no source file but the helper names a way to send a request', () => {
-    const offenders = files
+    const offenders = files()
       .filter((f) => relative(ROOT, f) !== HELPER)
       .flatMap((f) => networkUses(readFileSync(f, 'utf8'), f)
         .map((u) => `${relative(ROOT, f).split(sep).join('/')}:${u}`));
     expect(offenders, 'use apiFetch (backend, under /api/) or fetchPageData (a data file next to the page)')
       .toEqual([]);
+  }, 180_000);
+});
+
+describe('the scope is what esbuild bundles', () => {
+  it('scans a file imported from outside src/, any JS suffix, through a symlink', () => {
+    const dir = mkdtempSync(resolve(ROOT, '__network_probe_'));
+    try {
+      const files = ['shared/a.mjs', 'shared/b.cjs', 'shared/c.mts', 'shared/d.cts', 'shared/e.ts',
+        'nested/node_modules/pkg/index.js', 'real/f.js'];
+      for (const f of files) {
+        mkdirSync(dirname(resolve(dir, f)), { recursive: true });
+        writeFileSync(resolve(dir, f), f.endsWith('.cjs') || f.endsWith('.cts')
+          ? "module.exports = () => fetch('/x');\n" : "export default () => fetch('/x');\n");
+      }
+      symlinkSync(resolve(dir, 'real'), resolve(dir, 'linked'), 'dir');
+      writeFileSync(resolve(dir, 'data.json'), '{"fetch": "fetch"}\n');
+      const imports = [...files.filter((f) => !f.startsWith('real/')), 'linked/f.js', 'data.json'];
+      writeFileSync(resolve(dir, 'entry.jsx'),
+        imports.map((f, i) => `import m${i} from './${f}';`).join('\n') + '\nexport default [' +
+        imports.map((_, i) => `m${i}`).join(', ') + '];\n');
+
+      const scanned = bundledSources(resolve(dir, 'entry.jsx'));
+      // The symlinked import is scanned at the path esbuild read it from.
+      for (const f of files) expect(scanned, f).toContain(resolve(dir, f));
+      expect(scanned).toContain(resolve(dir, 'entry.jsx'));
+      expect(scanned).not.toContain(resolve(dir, 'data.json'));
+      for (const f of files) {
+        expect(networkUses(readFileSync(resolve(dir, f), 'utf8'), f), f).not.toEqual([]);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it('leaves out only what a rule names, and refuses an input no rule covers', () => {
+    const nm = join(ROOT, 'node_modules', 'react', 'index.js');
+    const src = join(ROOT, 'src', 'x.jsx');
+    const data = join(ROOT, 'src', 'x.json');
+    expect(scannedFiles(['lucide-virtual:lucide-react', nm, data, src])).toEqual([src]);
+    expect(() => scannedFiles(['other-virtual:x'])).toThrow(/unknown virtual module/);
+    expect(() => scannedFiles([join(ROOT, 'src', 'x.css')])).toThrow(/no rule says/);
   });
+
+  it('a build that fails throws rather than scanning nothing', () => {
+    expect(() => bundledSources(join(ROOT, '__no_such_entry__.jsx'))).toThrow(/Command failed/);
+  }, 180_000);
 });
 
 describe('the check itself', () => {
