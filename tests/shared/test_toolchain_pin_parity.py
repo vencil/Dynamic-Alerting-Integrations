@@ -685,6 +685,18 @@ def test_vendor_download_fetches_the_tailwind_build_the_loader_loads() -> None:
         f"jsx-loader.html loads {pin!r}")
 
 
+@pytest.mark.parametrize("argv", [["--print-urls", "--check"], ["--check", "--print-urls"]])
+def test_vendor_download_rejects_two_modes(argv: list[str]) -> None:
+    """The modes are exclusive: the second one is an error (rc 2), not ignored.
+    Both orders, and neither may fall through to a download."""
+    bash = shutil.which("bash") or pytest.skip("bash is not on PATH")
+    proc = subprocess.run([bash, str(_VENDOR_DOWNLOAD), *argv], cwd=_REPO,
+                          capture_output=True, text=True, encoding="utf-8",
+                          timeout=30, check=False)
+    assert proc.returncode == 2, f"rc={proc.returncode} stdout={proc.stdout!r}"
+    assert proc.stdout == "", proc.stdout
+
+
 def test_every_tailwind_cdn_reference_is_the_loader_pin() -> None:
     """A second page or script loading the CDN would carry its own version."""
     pin = _tailwind_pin()

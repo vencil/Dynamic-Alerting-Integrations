@@ -9,6 +9,10 @@ VENDOR_DIR="docs/assets/vendor"
 LOADER="docs/assets/jsx-loader.html"
 MODE=download
 
+# The modes are exclusive: a second argument is an error, never silently dropped.
+if (( $# > 1 )); then
+  echo "usage: $0 [--check | --print-urls]" >&2; exit 2
+fi
 case "${1:-}" in
   --check) MODE=check ;;
   --print-urls) MODE=print ;;
