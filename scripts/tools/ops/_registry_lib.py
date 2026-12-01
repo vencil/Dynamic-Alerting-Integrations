@@ -1319,6 +1319,11 @@ def exporters_problems(doc: dict) -> list[str]:
                     f"pack {name!r}: exporters[{i}].flags has {twice}, but {address_flag} is its "
                     "address_flag — the capture passes it the server's address, so the exporter "
                     "would get it twice")
+            if address_flag and "--" in e["flags"]:
+                problems.append(
+                    f"pack {name!r}: exporters[{i}] has both a bare `--` in flags and an "
+                    f"address_flag — {address_flag}=… goes after the flags, past `--`, where "
+                    "it is no longer read as an option")
             ident = set(e.get("identity") or {})
             if ident - set(e["states"]):
                 problems.append(

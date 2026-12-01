@@ -87,11 +87,19 @@ done <<<"$PLAN"
 source "$DRIVER"
 # capture_server_address exactly when an entry names the flag it goes to: an
 # address no flag carries, or a flag with no address, is a wiring mistake.
-wants=no has=no
-for f in "${ADDRESS_FLAGS[@]}"; do [[ -n "$f" ]] && wants=yes; done
-declare -F capture_server_address >/dev/null && has=yes
-[[ "$wants" == "$has" ]] || cannot_run "the registry entry of $PACK names an address_flag: $wants," \
-  "${DRIVER#"$ROOT/"} defines capture_server_address: $has — the two go together"
+# go_together <registry field> <driver function> <the field's values…>
+go_together() {
+  local field=$1 fn=$2 wants=no has=no v
+  shift 2
+  for v in "$@"; do [[ -n "$v" ]] && wants=yes; done
+  declare -F "$fn" >/dev/null && has=yes
+  [[ "$wants" == "$has" ]] || cannot_run "the registry entry of $PACK names $field: $wants," \
+    "${DRIVER#"$ROOT/"} defines $fn: $has — the two go together"
+}
+go_together address_flag capture_server_address "${ADDRESS_FLAGS[@]}"
+# A server to start needs the driver that starts it; an image that is its own
+# server has nothing for one to do.
+go_together server capture_server_up "${SERVERS[@]}"
 mapfile -t CAN < <(capture_states)
 for i in "${!IMAGES[@]}"; do
   while read -r state; do

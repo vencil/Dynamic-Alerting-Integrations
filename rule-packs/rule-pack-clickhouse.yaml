@@ -76,6 +76,8 @@ groups:
       # Replication queue size: operations (get, merge, …) still to apply, the
       # largest queue among the Replicated tables. ClickHouse serves no
       # ReplicatedSend/FetchQueueSize (#3833: none in 25.8.33.6's /metrics).
+      # Max, not ReplicasSumQueueSize: a sum grows with the number of tables,
+      # which would tie one threshold to the size of the schema.
       - record: tenant:clickhouse_replication_queue:max
         expr: |
           max by(tenant, da_cluster) (

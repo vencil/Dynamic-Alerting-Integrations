@@ -330,6 +330,8 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
     assert proc.returncode == 0, proc.stderr
     argv = read("argv").splitlines()
     pulled = [line.split()[-1] for line in argv if line.startswith("pull ")]
+    # every pull is a pinned image — an entry with no server pulls no "" either
+    assert pulled and all("@sha256:" in ref for ref in pulled), pulled
     runs = [line for line in argv if line.startswith("run ")]
     captures = []
     for i, e in enumerate(entries):
@@ -339,8 +341,6 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
             server = registry_lib.image_ref(e["server"])
             assert "@sha256:" in server and server in pulled
             assert any(f" {server}" in line for line in runs), f"no container of {server}"
-        else:   # the image is the server: nothing else is pulled or started
-            assert len(pulled) == 1 and len(runs) == len(e["states"]), (pulled, runs)
         started = [line for line in runs if f" {exporter}" in line]
         assert len(started) == len(e["states"]), started
         for line in started:
@@ -360,11 +360,16 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
 @pytest.mark.parametrize("pack", PACKS)
-def test_an_address_flag_and_a_driver_address_go_together(stubbed, pack) -> None:
+@pytest.mark.parametrize("field, added", [
+    ("address_flag", "address_flag --x.uri"),
+    ("server", "server x/y:1@sha256:" + "0" * 64),
+])
+def test_a_registry_field_and_its_driver_function_go_together(stubbed, pack, field, added) -> None:
     """A registry address_flag with no capture_server_address in the driver,
-    or the other way round, is refused by name before anything starts."""
-    has_flag = any(e.get("address_flag") for e in registry_lib.pack_exporters(DOC)[pack])
-    env = {"DROP_PLAN": "address_flag"} if has_flag else {"ADD_PLAN": "address_flag --x.uri"}
+    a server with no capture_server_up, or either the other way round, is
+    refused by name before anything starts."""
+    has = any(e.get(field) for e in registry_lib.pack_exporters(DOC)[pack])
+    env = {"DROP_PLAN": field} if has else {"ADD_PLAN": added}
     proc, read = stubbed(pack, **env)
     assert proc.returncode == 2, (proc.returncode, proc.stderr)
     assert "the two go together" in proc.stderr, proc.stderr

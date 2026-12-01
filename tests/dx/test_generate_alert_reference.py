@@ -505,3 +505,12 @@ def test_an_address_flag_is_named_as_a_flag_the_tenant_sets() -> None:
             if e.get("address_flag"):
                 assert f"`{e['address_flag']}=<伺服器位址>`" in "\n".join(gar.exporter_note(pack, "zh"))
                 assert f"`{e['address_flag']}=<server address>`" in "\n".join(gar.exporter_note(pack, "en"))
+
+
+def test_start_arguments_are_one_span_in_order() -> None:
+    """`--` and the overrides after it are positional (clickhouse-server): the
+    reference shows them as one span, in the registry's order, not a list."""
+    entry = gar.THRESHOLD_PACKS["clickhouse"]["exporters"][0]
+    assert entry["flags"][0] == "--"
+    for lang in ("zh", "en"):
+        assert f"`{' '.join(entry['flags'])}`" in "\n".join(gar.exporter_note("clickhouse", lang)), lang

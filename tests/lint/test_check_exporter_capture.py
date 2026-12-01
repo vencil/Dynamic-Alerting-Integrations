@@ -154,6 +154,14 @@ def test_flags_may_not_also_set_the_address_flag(flag) -> None:
     assert not any("twice" in p for p in registry_lib.exporters_problems(ok))
 
 
+def test_a_bare_double_dash_and_an_address_flag_do_not_mix() -> None:
+    """The address goes after the flags: past a bare `--` it is no option."""
+    entry = DOC["packs"]["elasticsearch"]["exporters"][0]
+    doc = _doc(elasticsearch={"exporters": [{**entry, "flags": ["--", "--x=1"]}]})
+    assert any("bare `--`" in p for p in registry_lib.exporters_problems(doc))
+    assert not any("bare `--`" in p for p in registry_lib.exporters_problems(DOC))
+
+
 _ENTRY = DOC["packs"]["postgresql"]["exporters"][0]
 
 

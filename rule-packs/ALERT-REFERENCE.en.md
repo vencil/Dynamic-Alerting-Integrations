@@ -19,7 +19,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## ClickHouse Rule Pack
 
-> This pack's alerts were checked against what `clickhouse/clickhouse-server` 25.8.33.6 serves. Start the exporter with these flags, or some alerts have no data: `--`, `--prometheus.endpoint=/metrics`, `--prometheus.port=9363`.
+> This pack's alerts were checked against what `clickhouse/clickhouse-server` 25.8.33.6 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `-- --prometheus.endpoint=/metrics --prometheus.port=9363`.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
@@ -55,7 +55,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## Elasticsearch Rule Pack
 
-> This pack's alerts were checked against what `prometheus-community/elasticsearch_exporter` v1.11.0 serves. Start the exporter with these flags, or some alerts have no data: `--es.uri=<server address>`.
+> This pack's alerts were checked against what `prometheus-community/elasticsearch_exporter` v1.11.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--es.uri=<server address>`.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
@@ -227,7 +227,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## PostgreSQL Rule Pack
 
-> This pack's alerts were checked against what `prometheus-community/postgres_exporter` v0.21.1 serves. Start the exporter with these flags, or some alerts have no data: `--collector.postmaster`.
+> This pack's alerts were checked against what `prometheus-community/postgres_exporter` v0.21.1 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--collector.postmaster`.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
