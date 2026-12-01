@@ -57,7 +57,7 @@ Go 測試**不在** `tests/`，而是與被測程式碼同目錄：
 
 | Job (workflow) | 跑什麼 |
 |---------------|--------|
-| `Python Tests` (ci.yml) | 聚合 gate（恆回報的 required check 名）；實跑在 `Python Tests — run (K/3)` 三個平行分片：`pytest tests/ --shard=K/3 --cov`（`tests/_shard.py` 以 nodeid 的 crc32 分配，三片互斥且合起來是整棵樹），跳過 3 個 `@slow` 測試（見下）。coverage 走 `COVERAGE_CORE=sysmon`，與測試同一次執行；gate 判定三片都成功後合併 coverage、上傳 `coverage-python` 給 coverage-delta 留言，並套 `pyproject.toml` 的 `fail_under = 75`，低於門檻時必要檢查轉紅（[#4224](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4224)）。每支 PR 都跑，不設 path gate |
+| `Python Tests` (ci.yml) | 聚合 gate（恆回報的 required check 名）；實跑在 `Python Tests — run (K/N)` 這組平行分片（N 以 `ci.yml` 的 matrix 為準，`tests/ops/test_ci_pytest_shards.py` 守住）：`pytest tests/ --shard=K/N --cov`（`tests/_shard.py` 以 nodeid 的 crc32 分配，各片互斥且合起來是整棵樹），跳過 3 個 `@slow` 測試（見下）。coverage 走 `COVERAGE_CORE=sysmon`，與測試同一次執行；gate 判定各片都成功後合併 coverage、上傳 `coverage-python` 給 coverage-delta 留言，並套 `pyproject.toml` 的 `fail_under = 75`，低於門檻時必要檢查轉紅（[#4224](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4224)）。每支 PR 都跑，不設 path gate |
 | `Go Tests` (ci.yml) | 聚合 gate（恆回報的 required check 名）；實跑拆成數條 `go-tests-*` leg，一個 module 一條（權威清單是 `ci.yml` 裡這個 gate 的 `needs:`，本表刻意不複述——舊版寫「三腿」時已經漏掉兩條），每支 PR 都跑、不設 path gate（[#3756](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3756)）；任一 leg 不是 `success` gate 就紅 |
 | `Smoke Tests (Chromium)` (ci.yml) | 必要檢查，由實跑 job `smoke-tests-run` 直接回報（#1428、[#4224](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4224)）：`tests/e2e/*.spec.ts`（排除 `@visual` tag），每支 PR 都跑 |
 | `Portal Tests` (ci.yml) | `tools/portal/tests/*.test.{ts,tsx}` Vitest 單元測試（ESM Option C；monorepo restructure 後從 tests/portal/ 搬入） |
