@@ -180,6 +180,17 @@ def test_the_pack_header_states_version_flags_and_states() -> None:
     assert text in header
 
 
+def test_the_pack_header_names_an_address_flag_as_a_start_flag() -> None:
+    """`address_flag:` is a flag every deployment sets (#3833): the header that
+    says which flags the rules need must not read 「全用預設值」 without it."""
+    flagged = [(p, e) for p, entries in registry_lib.pack_exporters(DOC).items()
+               for e in entries if e.get("address_flag")]
+    assert flagged, "no pack has an address_flag for this test to bite"
+    for pack, e in flagged:
+        text = "\n".join(registry_lib.render_exporter_capture_lines(DOC, pack))
+        assert f"{e['address_flag']}=<伺服器位址>" in text, pack
+
+
 # ── the exposition reader ──────────────────────────────────────────────────
 
 def test_parse_exposition_reads_names_labels_and_escapes() -> None:

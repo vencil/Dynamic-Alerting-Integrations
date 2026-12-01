@@ -26,12 +26,15 @@
 #   capture_scrape_ready <file>    succeed when the scrape in <file> shows the
 #                                  exporter reached the server
 # and may define
-#   capture_exporter_connect <state>  print exporter arguments (one a line)
-#                                  that name the server to connect to, put
-#                                  after the registry's flags — for an exporter
-#                                  that takes its target only as a flag. They
-#                                  are this run's address, not something a
-#                                  tenant must set: those are `flags:`.
+#   capture_server_address <state> print, on one line, the address of the
+#                                  server in that state — exactly when the
+#                                  registry entry has `address_flag:` (an
+#                                  exporter that takes its server only as a
+#                                  flag); the exporter gets
+#                                  `<address_flag>=<address>` after the flags.
+#                                  The flag's name is the registry's, not the
+#                                  driver's: a driver hands over a value, never
+#                                  an argument of its own.
 # and may call cannot_run, run_container and wait_until; $CAP prefixes every
 # container name and $NET is the network.
 #
@@ -63,13 +66,14 @@ fi
 
 # The plan: `<word> <value>` lines, an `exporter <index>` line opening each entry.
 PLAN=$("$PY" "$CHECK" --plan "$PACK") || cannot_run "cannot read the exporters: entry of $PACK"
-IMAGES=() SERVERS=() FLAGS=() STATES=()
+IMAGES=() SERVERS=() FLAGS=() ADDRESS_FLAGS=() STATES=()
 while read -r word value; do
   case "$word" in
-    exporter) IMAGES+=("") SERVERS+=("") FLAGS+=("") STATES+=("") ;;
+    exporter) IMAGES+=("") SERVERS+=("") FLAGS+=("") ADDRESS_FLAGS+=("") STATES+=("") ;;
     image)    IMAGES[-1]=$value ;;
     server)   SERVERS[-1]=$value ;;
     flag)     FLAGS[-1]+="$value"$'\n' ;;
+    address_flag) ADDRESS_FLAGS[-1]=$value ;;
     state)    STATES[-1]+="$value"$'\n' ;;
     name)     ;;
     *)        cannot_run "unknown line in the plan of $PACK: $word $value" ;;
@@ -77,10 +81,15 @@ while read -r word value; do
 done <<<"$PLAN"
 [[ ${#IMAGES[@]} -gt 0 ]] || cannot_run "the plan of $PACK names no exporter"
 
-# Optional in a driver (see the contract above): no connection arguments.
-capture_exporter_connect() { :; }
 # shellcheck source=/dev/null
 source "$DRIVER"
+# capture_server_address exactly when an entry names the flag it goes to: an
+# address no flag carries, or a flag with no address, is a wiring mistake.
+wants=no has=no
+for f in "${ADDRESS_FLAGS[@]}"; do [[ -n "$f" ]] && wants=yes; done
+declare -F capture_server_address >/dev/null && has=yes
+[[ "$wants" == "$has" ]] || cannot_run "the registry entry of $PACK names an address_flag: $wants," \
+  "${DRIVER#"$ROOT/"} defines capture_server_address: $has — the two go together"
 mapfile -t CAN < <(capture_states)
 for i in "${!IMAGES[@]}"; do
   while read -r state; do
@@ -156,7 +165,13 @@ for i in "${!IMAGES[@]}"; do
     exp="$CAP-exp-$i-$state"
     scrape="$WORK/$i.$state.prom"
     mapfile -t args < <(capture_exporter_args "$state")
-    mapfile -t connect < <(capture_exporter_connect "$state")
+    connect=()
+    if [[ -n "${ADDRESS_FLAGS[$i]}" ]]; then
+      address=$(capture_server_address "$state")
+      [[ -n "$address" && "$address" != *$'\n'* ]] \
+        || cannot_run "capture_server_address $state printed no address or more than one line"
+      connect=("${ADDRESS_FLAGS[$i]}=$address")
+    fi
     run_container "$exp" -p "127.0.0.1::$PORT_IN" "${args[@]}" "${IMAGES[$i]}" "${flags[@]}" "${connect[@]}"
     # An exporter that exits at startup (a flag it refuses) has no port to report.
     port=$(docker port "$exp" "$PORT_IN/tcp" 2>/dev/null | head -n1 | sed 's/.*://') || true

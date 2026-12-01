@@ -29,10 +29,10 @@ capture_exporter_args() {
   :
 }
 
-# elasticsearch_exporter takes the node only as a flag (--es.uri; no
-# environment variable in v1.11.0).
-capture_exporter_connect() {
-  echo "--es.uri=http://$CAP-srv-$1:9200"
+# The value of the registry's address_flag (--es.uri): elasticsearch_exporter
+# v1.11.0 takes the node only as that flag, which defaults to empty.
+capture_server_address() {
+  echo "http://$CAP-srv-$1:9200"
 }
 
 capture_scrape_ready() {

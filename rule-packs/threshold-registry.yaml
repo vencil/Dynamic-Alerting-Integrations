@@ -205,8 +205,11 @@ packs:
         image: quay.io/prometheuscommunity/elasticsearch-exporter
         tag: v1.11.0
         digest: sha256:a056739b095df4baaa076f0b31321394233da9a240eeada2623d1b028b7ee7a6
-        # Every name the pack reads is served with the exporter's defaults.
+        # Every name the pack reads is served with the exporter's defaults,
+        # once it is told the node: --es.uri defaults to empty in v1.11.0 and
+        # has no environment variable — without it no elasticsearch_ series.
         flags: []
+        address_flag: --es.uri
         server:
           image: elasticsearch
           tag: "8.19.23"

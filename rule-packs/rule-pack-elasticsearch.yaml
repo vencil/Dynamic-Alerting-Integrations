@@ -11,7 +11,7 @@
 # scripts/ops/exporter_capture_runtime.sh elasticsearch）。其他版本或旗標組合沒有核對過。
 #   prometheus-community/elasticsearch_exporter v1.11.0
 #     映像：quay.io/prometheuscommunity/elasticsearch-exporter@sha256:a056739b095df4baaa076f0b31321394233da9a240eeada2623d1b028b7ee7a6
-#     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
+#     啟動旗標（非預設，少了就有規則讀不到資料）：--es.uri=<伺服器位址>
 #     核對對象：elasticsearch 8.19.23；狀態：serving
 #
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:

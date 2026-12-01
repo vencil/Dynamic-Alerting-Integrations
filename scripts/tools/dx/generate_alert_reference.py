@@ -45,6 +45,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, "..", "ops"))
 # The registry's projection (#3833): which real exporter a pack was checked
 # against, and the start-up flags its alerts need.
 from _rule_packs_generated import THRESHOLD_PACKS  # noqa: E402
+from _registry_lib import start_flags  # noqa: E402
 
 
 def exporter_note(pack_name: str, lang: str) -> List[str]:
@@ -54,8 +55,8 @@ def exporter_note(pack_name: str, lang: str) -> List[str]:
     a pack without `exporters:`."""
     lines = []
     for e in (THRESHOLD_PACKS.get(pack_name) or {}).get("exporters") or []:
-        flags = "、".join(f"`{f}`" for f in e["flags"]) if lang == "zh" else \
-            ", ".join(f"`{f}`" for f in e["flags"])
+        flags = "、".join(f"`{f}`" for f in start_flags(e, "<伺服器位址>")) if lang == "zh" else \
+            ", ".join(f"`{f}`" for f in start_flags(e, "<server address>"))
         if lang == "zh":
             text = f"> 本 pack 的告警以 `{e['name']}` {e['tag']} 的實際輸出核對過。"
             if flags:

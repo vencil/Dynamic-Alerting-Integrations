@@ -189,12 +189,15 @@ def capture_ids(entries: list[dict]) -> list[str]:
 def plan_lines(doc: dict, pack: str) -> list[str]:
     """What the runtime script must start for *pack*, one `<word> <value>` per
     line: per exporter `exporter <index>`, `name`, `image` and `server` (both
-    `<image>:<tag>@<digest>`), a `flag` line per flag, a `state` line per state."""
+    `<image>:<tag>@<digest>`), a `flag` line per flag, `address_flag` when the
+    entry has one, a `state` line per state."""
     lines = []
     for i, e in enumerate(_entries(doc, pack)):
         lines += [f"exporter {i}", f"name {e['name']}", f"image {registry_lib.image_ref(e)}",
                   f"server {registry_lib.image_ref(e['server'])}"]
         lines += [f"flag {f}" for f in e["flags"]]
+        if e.get("address_flag"):
+            lines.append(f"address_flag {e['address_flag']}")
         lines += [f"state {s}" for s in e["states"]]
     return lines
 

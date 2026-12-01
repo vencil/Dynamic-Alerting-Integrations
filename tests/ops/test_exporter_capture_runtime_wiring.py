@@ -237,8 +237,15 @@ exit 0
 """
 
 # The checker's python: --list / --plan go to the real interpreter (they read
-# the registry), the `--pack … --capture …` call is recorded.
+# the registry), the `--pack … --capture …` call is recorded. $DROP_PLAN takes
+# the plan's lines of that word out, $ADD_PLAN adds a line to its last entry.
 _PYTHON_STUB = """#!/usr/bin/env bash
+if [[ " $* " == *" --plan "* ]]; then
+  out=$("$REAL_PYTHON" "$@") || exit $?
+  [[ -n "${DROP_PLAN:-}" ]] && out=$(grep -v "^$DROP_PLAN " <<<"$out")
+  printf '%s\\n' "$out" ${ADD_PLAN:+"$ADD_PLAN"}
+  exit 0
+fi
 if [[ " $* " != *" --pack "* ]]; then exec "$REAL_PYTHON" "$@"; fi
 printf '%s\\n' "$*" >> "$REC/checker"
 exit "${CHECKER_RC:-0}"
@@ -251,15 +258,19 @@ printf '%s\\n' "${SCRAPE-}"
 """
 
 
-def _connect(pack: str, cap: str, state: str) -> list[str]:
-    """What *pack*'s driver prints as connection arguments for *state*
-    (none when it does not define capture_exporter_connect)."""
+def _address_args(pack: str, entry: dict, cap: str, state: str) -> list[str]:
+    """`<address_flag>=<address>` when *entry* names an address_flag — the
+    flag's name from the registry, only the value from *pack*'s driver, which
+    must print exactly one line of it — else nothing."""
+    if not entry.get("address_flag"):
+        return []
     driver = ROOT / "scripts/ops/exporter_capture" / f"{pack}.sh"
     out = subprocess.run(
-        [BASH, "-c", 'capture_exporter_connect() { :; }; source "$1"; capture_exporter_connect "$2"',
-         "_", str(driver), state], capture_output=True, text=True, encoding="utf-8", timeout=30,
-        env={**os.environ, "CAP": cap}, check=True)
-    return out.stdout.split()
+        [BASH, "-c", 'source "$1"; capture_server_address "$2"', "_", str(driver), state],
+        capture_output=True, text=True, encoding="utf-8", timeout=30,
+        env={**os.environ, "CAP": cap}, check=True).stdout.splitlines()
+    assert len(out) == 1 and out[0], f"{driver.name}: capture_server_address {state} -> {out}"
+    return [f"{entry['address_flag']}={out[0]}"]
 
 
 #: The scrape line by which a pack's exporter reports it reached the server,
@@ -320,16 +331,30 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
         assert len(started) == len(e["states"]), started
         for line in started:
             # the exporter's arguments are the entry's flags, all of them, then
-            # the driver's connection arguments for that state, nothing else
+            # its address_flag with that state's address, nothing else
             exp = line.split("--name ", 1)[1].split()[0]
             cap, state = exp.split(f"-exp-{i}-")
-            assert line.split(f" {exporter}", 1)[1].split() == e["flags"] + _connect(pack, cap, state), line
+            assert line.split(f" {exporter}", 1)[1].split() == \
+                e["flags"] + _address_args(pack, e, cap, state), line
         captures += [f"{i}:{state}" for state in e["states"]]
     checker = read("checker").split()
     assert checker[0].endswith("scripts/tools/lint/check_exporter_capture.py")
     assert checker[1:3] == ["--pack", pack]
     assert checker[3::2] == ["--capture"] * len(captures)
     assert [c.split("=")[0] for c in checker[4::2]] == captures
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("pack", PACKS)
+def test_an_address_flag_and_a_driver_address_go_together(stubbed, pack) -> None:
+    """A registry address_flag with no capture_server_address in the driver,
+    or the other way round, is refused by name before anything starts."""
+    has_flag = any(e.get("address_flag") for e in registry_lib.pack_exporters(DOC)[pack])
+    env = {"DROP_PLAN": "address_flag"} if has_flag else {"ADD_PLAN": "address_flag --x.uri"}
+    proc, read = stubbed(pack, **env)
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert "the two go together" in proc.stderr, proc.stderr
+    assert read("argv") == "", "containers were started for a mis-wired pack"
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")

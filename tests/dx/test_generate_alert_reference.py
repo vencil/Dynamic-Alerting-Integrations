@@ -492,3 +492,16 @@ def test_a_pack_with_exporters_names_its_checked_exporter_and_flags() -> None:
     md_en = gar.generate_markdown_en({"postgresql": [], "clickhouse": []})
     section_en = md_en.split("## PostgreSQL Rule Pack", 1)[1].split("\n## ", 1)[0]
     assert "--collector.postmaster" in section_en
+
+
+def test_an_address_flag_is_named_as_a_flag_the_tenant_sets() -> None:
+    """An exporter that takes its server only as a flag (`address_flag:`) runs
+    with no data without it — the reference names it like any other flag."""
+    flagged = [p for p, m in gar.THRESHOLD_PACKS.items()
+               if any(e.get("address_flag") for e in m.get("exporters") or [])]
+    assert flagged, "no pack has an address_flag for this test to bite"
+    for pack in flagged:
+        for e in gar.THRESHOLD_PACKS[pack]["exporters"]:
+            if e.get("address_flag"):
+                assert f"`{e['address_flag']}=<伺服器位址>`" in "\n".join(gar.exporter_note(pack, "zh"))
+                assert f"`{e['address_flag']}=<server address>`" in "\n".join(gar.exporter_note(pack, "en"))
