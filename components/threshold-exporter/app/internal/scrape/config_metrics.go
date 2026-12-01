@@ -65,6 +65,11 @@ type ConfigMetrics struct {
 	// reload that read it.
 	UnreadableFiles  *prometheus.GaugeVec
 	DefaultsUnusable *prometheus.GaugeVec
+	// #4415: the root platform files other than `_defaults` (`_profiles.yaml`
+	// and any root `_*.yaml`, which may carry `profiles:` and `tenants:`
+	// entries) the committed config could not parse — state, re-Set by every
+	// directory-mode commit, beside DefaultsUnusable's parse_failure.
+	PlatformFilesUnusable prometheus.Gauge
 	// #2065: state-coded gauge, re-Set on every config commit: the values
 	// of the committed config /metrics does not serve as written, by the
 	// not_served reason (package main's valuesNotServedReasons).
@@ -209,6 +214,10 @@ func NewConfigMetrics() *ConfigMetrics {
 			Name: "da_config_defaults_unusable",
 			Help: "Number of _defaults.yaml files (either spelling, any level) the exporter cannot use (#2592), by reason: parse_failure (the file does not parse, so its whole defaults block is dropped, ADR-017; re-Set by every config commit) or unreadable (it cannot be statted or read, or is a special file; re-Set by every walk that completes, like da_config_unreadable_files — a walk that itself fails keeps the previous value while ConfigScanFailing fires). A root one drops every tenant's inherited defaults, and every user_threshold series that comes only from them disappears. A _defaults.yaml inside a directory that cannot be listed is not counted (the walk never sees it); that directory is da_config_unreadable_files{reason=\"walk_error\"} (alert ConfigFilesUnreadable, critical). Unlike da_config_parse_failure_total, which moves only when a reload reads the file, this keeps its value for as long as the file stays unusable and returns to 0 once it is usable again; both reasons exist at 0 from the first scrape. Alert: ConfigDefaultsUnusable (> 0 for 10m).",
 		}, []string{"reason"}),
+		PlatformFilesUnusable: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "da_config_platform_files_unusable",
+			Help: "Number of root platform files other than _defaults.yaml — _profiles.yaml and any other root _*.yaml, either spelling, each of which may carry profiles: and tenants: entries — that the committed config could not parse (#4415). Everything such a file carries is dropped: every tenant that elects one of its profiles loses the thresholds the profile gives, and every tenants: entry it holds is not applied. Re-Set by every directory-mode config commit, so it keeps its value for as long as the file stays broken and returns to 0 once it parses again (da_config_parse_failure_total, by contrast, moves only on the reload that reads the file). A nested _*.yaml is never merged and is not counted; a _defaults.yaml is da_config_defaults_unusable; an unreadable file is da_config_unreadable_files. Exists at 0 from the first scrape. Alert: ConfigPlatformFilesUnusable (> 0 for 10m).",
+		}),
 		ValuesNotServed: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "da_config_values_not_served",
 			Help: "Number of threshold values in the committed config that /metrics does not serve as written (#2065), by reason: " +
@@ -257,6 +266,7 @@ func (s *ConfigMetrics) Collectors() []prometheus.Collector {
 		s.ScanFailures,
 		s.UnreadableFiles,
 		s.DefaultsUnusable,
+		s.PlatformFilesUnusable,
 		s.ValuesNotServed,
 		s.MetadataStringForm,
 		s.ProfileRoutingKeys,
