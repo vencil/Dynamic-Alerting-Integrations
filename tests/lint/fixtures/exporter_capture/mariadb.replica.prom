@@ -1,0 +1,51 @@
+# HELP mysql_global_status_aborted_connects Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_aborted_connects untyped
+mysql_global_status_aborted_connects 0
+# HELP mysql_global_status_rpl_semi_sync_master_clients Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_rpl_semi_sync_master_clients untyped
+mysql_global_status_rpl_semi_sync_master_clients 0
+# HELP mysql_global_status_rpl_semi_sync_master_status Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_rpl_semi_sync_master_status untyped
+mysql_global_status_rpl_semi_sync_master_status 0
+# HELP mysql_global_status_slow_queries Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_slow_queries counter
+mysql_global_status_slow_queries 0
+# HELP mysql_global_status_threads_connected Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_threads_connected gauge
+mysql_global_status_threads_connected 2
+# HELP mysql_global_status_threads_running Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_threads_running gauge
+mysql_global_status_threads_running 3
+# HELP mysql_global_status_uptime Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_uptime gauge
+mysql_global_status_uptime 129
+# HELP mysql_global_variables_max_connections Generic gauge metric from SHOW GLOBAL VARIABLES.
+# TYPE mysql_global_variables_max_connections gauge
+mysql_global_variables_max_connections 151
+# HELP mysql_global_variables_read_only Generic gauge metric from SHOW GLOBAL VARIABLES.
+# TYPE mysql_global_variables_read_only gauge
+mysql_global_variables_read_only 1
+# HELP mysql_global_variables_rpl_semi_sync_master_enabled Generic gauge metric from SHOW GLOBAL VARIABLES.
+# TYPE mysql_global_variables_rpl_semi_sync_master_enabled gauge
+mysql_global_variables_rpl_semi_sync_master_enabled 0
+# HELP mysql_slave_status_master_server_id Generic metric from SHOW SLAVE STATUS.
+# TYPE mysql_slave_status_master_server_id untyped
+mysql_slave_status_master_server_id{channel_name="",connection_name="",master_host="127.0.0.1",master_uuid=""} 1
+# HELP mysql_slave_status_seconds_behind_master Generic metric from SHOW SLAVE STATUS.
+# TYPE mysql_slave_status_seconds_behind_master gauge
+mysql_slave_status_seconds_behind_master{channel_name="",connection_name="",master_host="127.0.0.1",master_uuid=""} 0
+# HELP mysql_slave_status_slave_io_running Generic metric from SHOW SLAVE STATUS.
+# TYPE mysql_slave_status_slave_io_running gauge
+mysql_slave_status_slave_io_running{channel_name="",connection_name="",master_host="127.0.0.1",master_uuid=""} 1
+# HELP mysql_slave_status_slave_sql_running Generic metric from SHOW SLAVE STATUS.
+# TYPE mysql_slave_status_slave_sql_running gauge
+mysql_slave_status_slave_sql_running{channel_name="",connection_name="",master_host="127.0.0.1",master_uuid=""} 1
+# HELP mysql_slave_status_sql_delay Generic metric from SHOW SLAVE STATUS.
+# TYPE mysql_slave_status_sql_delay untyped
+mysql_slave_status_sql_delay{channel_name="",connection_name="",master_host="127.0.0.1",master_uuid=""} 0
+# HELP mysql_up Whether the MySQL server is up.
+# TYPE mysql_up gauge
+mysql_up 1
+# HELP mysqld_exporter_build_info A metric with a constant '1' value labeled by version, revision, branch, goversion from which mysqld_exporter was built, and the goos and goarch for the build.
+# TYPE mysqld_exporter_build_info gauge
+mysqld_exporter_build_info{branch="HEAD",goarch="amd64",goos="linux",goversion="go1.27.3",revision="8feed91b970d346a15c12f164957c8f9a0e3291e",tags="unknown",version="0.21.0"} 1
