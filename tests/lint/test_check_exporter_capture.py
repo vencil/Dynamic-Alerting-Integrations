@@ -142,6 +142,18 @@ def test_every_state_of_a_multi_state_entry_names_its_identity() -> None:
                for p in registry_lib.exporters_problems(_doc(postgresql={"exporters": [stray]})))
 
 
+@pytest.mark.parametrize("flag", ["--es.uri", "--es.uri=http://localhost:9200"])
+def test_flags_may_not_also_set_the_address_flag(flag) -> None:
+    """The capture passes `address_flag` the server's address; the same flag
+    in `flags:` would reach the exporter twice and the docs as two values."""
+    entry = DOC["packs"]["elasticsearch"]["exporters"][0]
+    assert entry["address_flag"] == "--es.uri"
+    doc = _doc(elasticsearch={"exporters": [{**entry, "flags": [flag]}]})
+    assert any("would get it twice" in p for p in registry_lib.exporters_problems(doc))
+    ok = _doc(elasticsearch={"exporters": [{**entry, "flags": ["--es.uri.extra"]}]})
+    assert not any("twice" in p for p in registry_lib.exporters_problems(ok))
+
+
 _ENTRY = DOC["packs"]["postgresql"]["exporters"][0]
 
 

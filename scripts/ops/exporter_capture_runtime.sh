@@ -167,7 +167,9 @@ for i in "${!IMAGES[@]}"; do
     mapfile -t args < <(capture_exporter_args "$state")
     connect=()
     if [[ -n "${ADDRESS_FLAGS[$i]}" ]]; then
-      address=$(capture_server_address "$state")
+      # Under set -e a failing driver function would end the run with its own
+      # rc — 1, which reads as a finding — and no word of why.
+      address=$(capture_server_address "$state") || cannot_run "capture_server_address $state failed"
       [[ -n "$address" && "$address" != *$'\n'* ]] \
         || cannot_run "capture_server_address $state printed no address or more than one line"
       connect=("${ADDRESS_FLAGS[$i]}=$address")

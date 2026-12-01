@@ -298,11 +298,11 @@ def stubbed(tmp_path):
         path.write_text(body, encoding="utf-8")
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
-    def run(pack: str, path: "str | None" = None, **extra):
+    def run(pack: str, path: "str | None" = None, script: Path = SCRIPT, **extra):
         env = {**os.environ, "PATH": path or f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                "REC": str(rec), "PYTHON": str(bin_dir / "pystub"),
                "REAL_PYTHON": sys.executable, "SCRAPE": _up(pack) if pack in PACKS else "", **extra}
-        proc = subprocess.run([BASH, str(SCRIPT), pack], capture_output=True, text=True,
+        proc = subprocess.run([BASH, str(script), pack], capture_output=True, text=True,
                               encoding="utf-8", timeout=180, env=env, cwd=tmp_path)
 
         def read(name: str) -> str:
@@ -355,6 +355,49 @@ def test_an_address_flag_and_a_driver_address_go_together(stubbed, pack) -> None
     assert proc.returncode == 2, (proc.returncode, proc.stderr)
     assert "the two go together" in proc.stderr, proc.stderr
     assert read("argv") == "", "containers were started for a mis-wired pack"
+
+
+def _with_driver(tmp_path: Path, pack: str, body: str) -> Path:
+    """The runtime script in a tree whose *pack* driver ends with *body* (a
+    later definition wins in bash); everything else is the repo's, linked. The
+    script takes its root from its own path, not the resolved one."""
+    root = tmp_path / "root"
+    ops = root / "scripts" / "ops"
+    (ops / "exporter_capture").mkdir(parents=True)
+    for top in ROOT.iterdir():
+        if top.name != "scripts":
+            (root / top.name).symlink_to(top)
+    for sub in (ROOT / "scripts").iterdir():
+        if sub.name != "ops":
+            (root / "scripts" / sub.name).symlink_to(sub)
+    for f in (ROOT / "scripts" / "ops").iterdir():
+        if f.name != "exporter_capture":
+            (ops / f.name).symlink_to(f)
+    for f in (ROOT / "scripts" / "ops" / "exporter_capture").iterdir():
+        text = f.read_text(encoding="utf-8")
+        (ops / "exporter_capture" / f.name).write_text(
+            text + body if f.name == f"{pack}.sh" else text, encoding="utf-8")
+    return ops / SCRIPT.name
+
+
+_ADDRESS_PACKS = [p for p in PACKS
+                  if any(e.get("address_flag") for e in registry_lib.pack_exporters(DOC)[p])]
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("pack", _ADDRESS_PACKS)
+@pytest.mark.parametrize("body, message", [
+    ("capture_server_address() { return 1; }\n", "capture_server_address serving failed"),
+    ("capture_server_address() { echo; }\n", "printed no address or more than one line"),
+    ("capture_server_address() { printf 'a\\nb\\n'; }\n", "printed no address or more than one line"),
+], ids=["fails", "empty", "two-lines"])
+def test_a_driver_address_that_is_not_one_value_cannot_run(stubbed, tmp_path, pack, body, message) -> None:
+    """No address, or more than one, is exit 2 by name — not the function's own
+    rc (1 would read as a finding) and never an exporter started without it."""
+    proc, read = stubbed(pack, script=_with_driver(tmp_path, pack, body))
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert message in proc.stderr, proc.stderr
+    assert "-exp-" not in read("argv") and read("checker") == ""
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")

@@ -1291,7 +1291,8 @@ def image_ref(entry: dict) -> str:
 
 def exporters_problems(doc: dict) -> list[str]:
     """What breaks the `exporters:` contract beyond the schema (#3833):
-    `exporter:` is `exporter_text` of the entries; `unchecked_alternatives`
+    `exporter:` is `exporter_text` of the entries; `flags:` does not also set
+    the entry's `address_flag`; `unchecked_alternatives`
     belongs to a pack with `exporters:`, names each metric once, and each
     metric is under the pack's `metric_prefixes`."""
     problems = []
@@ -1311,6 +1312,13 @@ def exporters_problems(doc: dict) -> list[str]:
             continue   # the schema names the malformed entry
         want = exporter_text(exporters)
         for i, e in enumerate(exporters):
+            address_flag = e.get("address_flag")
+            twice = [f for f in e["flags"] if address_flag and (f == address_flag or f.startswith(f"{address_flag}="))]
+            if twice:
+                problems.append(
+                    f"pack {name!r}: exporters[{i}].flags has {twice}, but {address_flag} is its "
+                    "address_flag — the capture passes it the server's address, so the exporter "
+                    "would get it twice")
             ident = set(e.get("identity") or {})
             if ident - set(e["states"]):
                 problems.append(
