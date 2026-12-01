@@ -245,10 +245,10 @@ CALLERS: dict[str, Caller] = {
         "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:588",
         None, _setup_alert_reference_en),
     "repo_name_fix": Caller(
-        "check_repo_name", "scripts/tools/lint/check_repo_name.py:127",
+        "check_repo_name", "scripts/tools/lint/check_repo_name.py:120",
         None, _setup_repo_name),
     "add_frontmatter": Caller(
-        "add_frontmatter", "scripts/tools/dx/add_frontmatter.py:272",
+        "add_frontmatter", "scripts/tools/dx/add_frontmatter.py:281",
         None, _setup_add_frontmatter),
     "rule_pack_stats_fragment": Caller(
         "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:496",
@@ -257,10 +257,10 @@ CALLERS: dict[str, Caller] = {
         "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:496",
         None, _setup_rule_pack_stats_inject),
     "tool_map": Caller(
-        "generate_tool_map", "scripts/tools/dx/generate_tool_map.py:370", None,
+        "generate_tool_map", "scripts/tools/dx/generate_tool_map.py:413", None,
         _setup_tool_map),
     "doc_map": Caller(
-        "generate_doc_map", "scripts/tools/dx/generate_doc_map.py:506", None,
+        "generate_doc_map", "scripts/tools/dx/generate_doc_map.py:542", None,
         _setup_doc_map),
     "byo_rulepack_table": Caller(
         "generate_byo_rulepack_table", "scripts/tools/dx/generate_byo_rulepack_table.py:289",

@@ -912,6 +912,9 @@ ROWS: list[Row] = [
     # #3982 (owner 2026-11-18): artifact — `history.json` is read back on
     # every run and the `snap-N/` copies by `show` / `diff`; both through
     # `write_repo_artifact(mode=0o600)`, the directories through `ensure_dir`.
+    # #4250: one `write_repo_artifacts` batch in `_save_history` now (the
+    # snapshot directory made at its first write); `snap-1` that is no
+    # directory is still named as itself, before the batch.
     R("ops/config_history.py", "--config-dir", "dir", "artifact",
       lambda c, out: ["--config-dir", _history_conf_d(out), "snapshot", "-m", "x"],
       reach="a one-shard conf.d built in place; `snapshot` is what writes",
@@ -2948,8 +2951,8 @@ def _flags_named_at_a_writer() -> dict[str, set[str]]:
     came from argv. See the module docstring for what that cannot see: a raw
     sink never wrapped is not a missing row, it is absent — and so is a write
     whose entry is passed around as a value and called under another name
-    (`_registry_lib` hands `write_repo_artifact` to `_write_or_stop`). Those
-    pass no flag; the control runs' audit sees them when a row runs them.
+    (`WRITER_NAMES_USED_AS_VALUES` lists each). Those pass no flag; the
+    control runs' audit sees them when a row runs them.
     """
     found: dict[str, set[str]] = {}
     for tool, py, module in _cli_modules():
@@ -3150,6 +3153,17 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "not a path. A write that fails is held by "
         "tests/ops/test_threshold_recommend.py "
         "(test_generate_observed_map_that_cannot_be_written_is_exit_2).",
+    # #4250: it used to hand `write_repo_artifact` to a helper as a value
+    # (then a WRITER_NAMES_USED_AS_VALUES row); it calls the batch entry by
+    # name now.
+    "ops/_registry_lib.py":
+        "`check_threshold_registry --regen` rewrites the generated surfaces and "
+        "whole files of the threshold registry, fixed repository paths; the "
+        "flag is a switch, not a path. A write that fails is held by "
+        "tests/shared/test_writers_confirm_parse_tree.py "
+        "(test_threshold_registry_regen_names_what_was_written_when_a_later_write_fails) "
+        "and a read-only one by tests/shared/"
+        "test_multi_target_write_judges_every_target_first.py (`-k batch5`).",
     # #3981: the four generators that called the atomic writer directly and
     # go through the artifact entry now. None takes a path: each rewrites
     # documents the repository names.
@@ -3331,7 +3345,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 35
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 36  # #4250: + ops/_registry_lib.py
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:
@@ -4381,7 +4395,7 @@ UNREACHED_WRITER_CALLS: dict[tuple[str, str, str], int] = {
     ("../ops/workflow_path_filter.py", "cmd_generate", "write_repo_artifacts"): 1,
     ("../ops/plan_race_shards.py", "_write_github_output", "write_operator_output"): 1,
     ("../ops/plan_race_shards.py", "fetch_timings", "ensure_dir"): 1,
-    ("../ops/plan_race_shards.py", "fetch_timings", "write_repo_artifact"): 1,
+    ("../ops/plan_race_shards.py", "fetch_timings", "write_repo_artifacts"): 1,
     ("ops/onboard_platform.py", "_write_draft", "ensure_dir_or_die"): 1,
     ("ops/onboard_platform.py", "_write_phase2_outputs", "ensure_dir_or_die"): 1,
     ("ops/onboard_platform.py", "_write_phase3_outputs", "ensure_dir_or_die"): 1,
@@ -4470,11 +4484,6 @@ WRITER_NAMES_USED_AS_VALUES: dict[tuple[str, str], tuple[int, str]] = {
     ("lint/check_open_encoding.py", "atomic_write_text"): (
         1, "a string in LF_PINNING_WRAPPERS: the lint's own list of writers that "
            "pin LF, a name it looks for in other files and never calls."),
-    ("ops/_registry_lib.py", "write_repo_artifact"): (
-        2, "handed to `_write_or_stop` as its `write` argument for the generated "
-        "surfaces of the threshold registry (fixed repo paths, no flag). The "
-        "write is `write_repo_artifact`'s own frame on a stack, so the audit "
-        "attributes it when a row runs it; none does today."),
 }
 
 

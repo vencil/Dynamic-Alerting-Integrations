@@ -995,3 +995,284 @@ def test_batch4_a_read_only_last_target_leaves_every_target_untouched(
     assert _snap(targets) == before, err
     assert rc == 2, err
     assert words in err and str(targets[-1]) in err, err
+
+
+# --- #4250 batch 5 ------------------------------------------------------------
+#
+# The writers that judged nothing ahead: each wrote its targets one by one in
+# a loop, without even `check_repo_artifact` first — so a later FIFO, a
+# directory or a read-only file left the earlier ones rewritten. Same shape
+# as batch 4; a setup may return a third element, ``(refuse, words)``: a
+# callable (given the monkeypatch) that makes the LAST target unwritable, and
+# the words the refusal names. Without it the last target's
+# `os.access(W_OK)` is false ("not writable").
+#
+# `_BATCH5_FIFO` are the ones that do not read the target before writing it:
+# there a FIFO as the last target is refused by the judgement, nothing
+# written and nothing blocked. The others read each target first (a FIFO
+# blocks that read, before any judgement this batch adds).
+
+for _d in ("dx", "lint", "ops"):
+    if str(TOOLS / _d) not in sys.path:
+        sys.path.append(str(TOOLS / _d))
+
+
+def _b5_plan_race_shards(tmp_path, mp, request):
+    """`fetch-timings`: one artifact per module, from a stubbed gh."""
+    import io
+    import json
+    import zipfile
+    prs = importlib.import_module("plan_race_shards")
+    mods = prs.module_names()
+    assert len(mods) >= 2, mods
+    out = tmp_path / "out"
+    targets = [out / prs.TIMINGS_FILE_TMPL.format(module=m) for m in mods]
+    _stale(*targets)
+
+    def zipped(member: str) -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr(member, b'{"p/q": 1.5}')
+        return buf.getvalue()
+    arts = [{"id": 10 + i, "name": prs.TIMINGS_ARTIFACT_TMPL.format(module=m), "expired": False}
+            for i, m in enumerate(mods)]
+    routes = {
+        "repos/o/r/actions/workflows/w.yaml/runs":
+            json.dumps({"workflow_runs": [{"id": 1}]}).encode(),
+        "repos/o/r/actions/runs/1/artifacts": json.dumps({"artifacts": arts}).encode(),
+        **{f"repos/o/r/actions/artifacts/{a['id']}/zip": zipped(prs.TIMINGS_FILE_TMPL.format(module=m))
+           for a, m in zip(arts, mods)},
+    }
+
+    def gh(args, cwd=None):
+        for prefix, body in routes.items():
+            if args[2].startswith(prefix):
+                return subprocess.CompletedProcess(args, 0, body, b"")
+        return subprocess.CompletedProcess(args, 1, b"", b"404")
+    mp.setattr(prs.fetch_timings, "__defaults__", (gh,))
+    return (lambda: prs.main(["fetch-timings", "--repo", "o/r", "--workflow", "w.yaml",
+                              "--out-dir", str(out)])), targets
+
+
+def _b5_add_frontmatter(tmp_path, mp, request):
+    mod = importlib.import_module("add_frontmatter")
+    targets = [tmp_path / "docs" / "a.md", tmp_path / "docs" / "b.md"]
+    for p in targets:
+        p.parent.mkdir(exist_ok=True)
+        p.write_text("# T\n", encoding="utf-8")
+    mp.setattr(mod, "extract_version", lambda path, base: "v0")
+    mp.setattr(sys, "argv", ["add_frontmatter.py", "--base-dir", str(tmp_path)])
+    return mod.main, targets
+
+
+def _b5_generate_doc_map(tmp_path, mp, request):
+    mod = importlib.import_module("generate_doc_map")
+    zh, en = tmp_path / "doc-map.md", tmp_path / "doc-map.en.md"
+    _stale(zh, en)
+    mp.setattr(mod, "REPO_ROOT", tmp_path)
+    mp.setattr(mod, "_get_map_path", lambda lang: en if lang == "en" else zh)
+    mp.setattr(mod, "generate_doc_map", lambda lang, include_adr=True: f"NEW {lang}\n")
+    mp.setattr(sys, "argv", ["generate_doc_map.py", "--generate", "--lang", "all"])
+    return mod.main, [zh, en]
+
+
+def _b5_generate_tool_map(tmp_path, mp, request):
+    mod = importlib.import_module("generate_tool_map")
+    zh, en = tmp_path / "tool-map.md", tmp_path / "tool-map.en.md"
+    _stale(zh, en)
+    mp.setattr(mod, "REPO_ROOT", tmp_path)
+    mp.setattr(mod, "TOOL_MAP", zh)
+    mp.setattr(mod, "TOOL_MAP_EN", en)
+    mp.setattr(mod, "gather_tools", lambda: {c: [] for c in mod.CATEGORY_ORDER})
+    mp.setattr(mod, "generate_tool_map", lambda categorized, lang: f"NEW {lang}\n")
+    mp.setattr(sys, "argv", ["generate_tool_map.py", "--generate", "--lang", "all"])
+    return mod.main, [zh, en]
+
+
+def _b5_check_doc_links(tmp_path, mp, request):
+    """`--fix-anchors`' writer, given two broken anchors with a match."""
+    mod = importlib.import_module("check_doc_links")
+    targets = [tmp_path / "a.md", tmp_path / "b.md"]
+    for p in targets:
+        p.write_text("[x](#old)\n", encoding="utf-8")
+    entries = [{"file": p.name, "anchor": "old", "best_match": "new", "link": "#old"}
+               for p in targets]
+    return _lib_output.exit_on_output_write_error(
+        lambda: mod._fix_broken_anchors(entries, tmp_path) and 0), targets
+
+
+def _b5_check_frontmatter_versions(tmp_path, mp, request):
+    """`--fix`'s writer, given two drifted docs."""
+    mod = importlib.import_module("check_frontmatter_versions")
+    targets = [tmp_path / "a.md", tmp_path / "b.md"]
+    for p in targets:
+        p.write_text("---\nversion: v1.0.0\n---\n# T\n", encoding="utf-8")
+    mp.setattr(mod, "REPO_ROOT", tmp_path)
+    items = [mod.DriftItem(file=p.name, line=2, current_version="1.0.0",
+                           expected_version="2.0.0") for p in targets]
+    return _lib_output.exit_on_output_write_error(
+        lambda: mod.fix_drift(items, "2.0.0") and 0), targets
+
+
+def _b5_check_includes_sync(tmp_path, mp, request):
+    """Two missing English stubs; a stub is made only where none exists, so
+    the last one is refused by being a link into a directory that does not
+    exist (no read-only file can be there)."""
+    from _platform_fs import symlink_or_skip
+    mod = importlib.import_module("check_includes_sync")
+    inc = tmp_path / "includes"
+    inc.mkdir()
+    for name in ("a", "b"):
+        (inc / f"{name}.md").write_text("# 規則包\n", encoding="utf-8")
+    targets = [inc / "a.en.md", inc / "b.en.md"]
+    mp.setattr(mod, "INCLUDES_DIR", inc)
+    mp.setattr(sys, "argv", ["check_includes_sync.py", "--fix"])
+    return mod.main, targets, (
+        lambda _mp: symlink_or_skip(tmp_path / "nowhere" / "b.en.md", targets[-1]),
+        "does not exist")
+
+
+def _b5_check_repo_name(tmp_path, mp, request):
+    mod = importlib.import_module("check_repo_name")
+    targets = [tmp_path / "a.md", tmp_path / "b.md"]
+    for p in targets:
+        p.write_text("see WRONG here\n", encoding="utf-8")
+    mp.setattr(mod, "iter_scan_targets", lambda full_scan, base: [(str(p), p.name) for p in targets])
+    mp.setattr(mod, "_line_violates", lambda line: "WRONG" in line)
+    mp.setattr(mod, "WRONG_REPO_URL", "WRONG")
+    mp.setattr(mod, "CORRECT_REPO_URL", "RIGHT")
+    mp.setattr(mod, "_read_pr_body", lambda path: "")
+    mp.setattr(sys, "argv", ["check_repo_name.py", "--full-scan", "--fix"])
+    return mod.main, targets
+
+
+def _b5_registry_lib(tmp_path, mp, request):
+    """`write_planned`: a spliced surface, then a whole file `regen` hands it
+    (`then`) — the way `check_threshold_registry --regen` reports a stop."""
+    lib = importlib.import_module("_registry_lib")
+    targets = [tmp_path / "values.yaml", tmp_path / "gen.go"]
+    _stale(*targets)
+
+    def run():
+        try:
+            lib.write_planned([(str(targets[0]), "NEW values\n", False)],
+                              then=[(str(targets[1]), "NEW go\n")])
+        except lib.SurfaceWriteStopped as exc:
+            print(f"ERROR: regen stopped: {exc}", file=sys.stderr)
+            return 2
+        return 0
+    return run, targets
+
+
+def _b5_config_history(tmp_path, mp, request):
+    """A second `snapshot`: snap-2/ copies of both files, then the index."""
+    request.getfixturevalue("da_guard_env")
+    ch = importlib.import_module("config_history")
+    conf = tmp_path / "conf.d"
+    conf.mkdir()
+    for name in ("a", "b"):
+        (conf / f"{name}.yaml").write_text(f"{name}: 1\n", encoding="utf-8")
+    mp.setattr(sys, "argv", ["config_history.py", "--config-dir", str(conf), "snapshot", "-m", "1"])
+    assert _rc(ch.main) == 0
+    (conf / "a.yaml").write_text("a: 2\n", encoding="utf-8")
+    hist = tmp_path / ".da-history"
+    mp.setattr(sys, "argv", ["config_history.py", "--config-dir", str(conf), "snapshot", "-m", "2"])
+    return ch.main, [hist / "snap-2" / "a.yaml", hist / "snap-2" / "b.yaml",
+                     hist / "history.json"]
+
+
+_BATCH5 = {
+    "plan_race_shards": _b5_plan_race_shards,
+    "add_frontmatter": _b5_add_frontmatter,
+    "generate_doc_map": _b5_generate_doc_map,
+    "generate_tool_map": _b5_generate_tool_map,
+    "check_doc_links": _b5_check_doc_links,
+    "check_frontmatter_versions": _b5_check_frontmatter_versions,
+    "check_includes_sync": _b5_check_includes_sync,
+    "check_repo_name": _b5_check_repo_name,
+    "_registry_lib": _b5_registry_lib,
+    "config_history": _b5_config_history,
+}
+_BATCH5_FIFO = ("plan_race_shards", "generate_doc_map", "generate_tool_map", "_registry_lib")
+
+
+def _b5_setup(tool, tmp_path, monkeypatch, request):
+    got = _BATCH5[tool](tmp_path, monkeypatch, request)
+    run, targets = got[0], got[1]
+    if len(got) > 2:
+        refuse, words = got[2]
+    else:
+        refuse, words = (lambda mp: _deny_write(mp, targets[-1])), "not writable"
+    return run, targets, refuse, words
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH5))
+def test_batch5_control_every_target_is_written(tool, tmp_path, monkeypatch, request, capsys):
+    """Must fire: without a refusal every target is written (new bytes, or
+    there at all), so the refused runs are not green for writing nothing."""
+    run, targets, _refuse, _words = _b5_setup(tool, tmp_path, monkeypatch, request)
+    before = _snap(targets)
+    rc = _rc(run)
+    err = capsys.readouterr().err
+    assert rc == 0, err
+    after = _snap(targets)
+    for p in targets:
+        assert after[p] is not None and after[p] != before[p], (p, err)
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH5))
+def test_batch5_a_read_only_last_target_leaves_every_target_untouched(
+        tool, tmp_path, monkeypatch, request, capsys):
+    """The last target the tool writes cannot be written: rc 2 naming it,
+    every target keeps its bytes and inode, and one not there stays absent.
+    Before: rc 2 with the earlier ones already written."""
+    run, targets, refuse, words = _b5_setup(tool, tmp_path, monkeypatch, request)
+    before = _snap(targets)
+    capsys.readouterr()
+    refuse(monkeypatch)
+    rc = _rc(run)
+    err = capsys.readouterr().err
+    assert _snap(targets) == before, err
+    assert rc == 2, err
+    assert words in err and str(targets[-1]) in err, err
+
+
+@pytest.mark.parametrize("tool", sorted(_BATCH5_FIFO))
+def test_batch5_a_fifo_last_target_leaves_the_others_untouched(
+        tool, tmp_path, monkeypatch, request, capsys):
+    """The last target is a FIFO: rc 2 naming it, the earlier targets keep
+    their bytes and inode, and nothing blocks on it (SIGALRM)."""
+    import signal
+    if not hasattr(os, "mkfifo") or not hasattr(signal, "SIGALRM"):
+        pytest.skip("no FIFO / SIGALRM on this platform")
+    run, targets, _refuse, _words = _b5_setup(tool, tmp_path, monkeypatch, request)
+    fifo = targets[-1]
+    fifo.unlink()
+    os.mkfifo(fifo)
+    before = _snap(targets[:-1])
+    capsys.readouterr()
+
+    def hung(signum, frame):
+        raise AssertionError("blocked on the FIFO")
+    prev = signal.signal(signal.SIGALRM, hung)
+    signal.alarm(20)
+    try:
+        rc = _rc(run)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, prev)
+    err = capsys.readouterr().err
+    assert _snap(targets[:-1]) == before, err
+    assert stat.S_ISFIFO(os.lstat(fifo).st_mode)
+    assert rc == 2, err
+    assert "not a regular file" in err and str(fifo) in err, err
+
+
+def test_batch5_config_history_refused_leaves_no_snapshot_directory(
+        tmp_path, monkeypatch, request, capsys):
+    """The snapshot's directory is made at the first write (`make_dirs`), so
+    an index this run may not replace leaves no empty snap-2/ either."""
+    run, targets, refuse, _words = _b5_setup("config_history", tmp_path, monkeypatch, request)
+    refuse(monkeypatch)
+    assert _rc(run) == 2, capsys.readouterr().err
+    assert not targets[0].parent.exists()

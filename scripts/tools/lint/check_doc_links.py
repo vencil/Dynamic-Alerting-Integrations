@@ -901,6 +901,8 @@ def _fix_broken_anchors(broken_anchors: list, repo_root: Path) -> int:
         fixes_by_file[src_file].append((old_anchor, best, entry["link"]))
 
     fixed_count = 0
+    lines: List[str] = []
+    writes: List[tuple] = []
     for fpath, fixes in fixes_by_file.items():
         content = fpath.read_text(encoding="utf-8")
         new_content = content
@@ -910,17 +912,24 @@ def _fix_broken_anchors(broken_anchors: list, repo_root: Path) -> int:
             new_link = f"#{new_anchor}"
             if old_link in new_content:
                 new_content = new_content.replace(old_link, new_link, 1)
-                print(f"  🔧 {fpath.relative_to(repo_root)}: "
-                      f"#{old_anchor} → #{new_anchor}")
+                lines.append(f"  🔧 {fpath.relative_to(repo_root)}: "
+                             f"#{old_anchor} → #{new_anchor}")
                 fixed_count += 1
 
         if new_content != content:
-            # #3981: atomic, through the artifact entry; a failure is rc 2,
-            # named (`main` wraps the `--fix-anchors` run). Imported here, not at the top: `_lib_io` imports PyYAML,
-            # and the read-only modes run where there is none (a `language: python`
-            # hook with no additional_dependencies; docs-ci).
-            from _lib_io import write_repo_artifact  # noqa: E402, PLC0415
-            write_repo_artifact(fpath, new_content)
+            writes.append((fpath, new_content))
+
+    if writes:
+        # #3981: atomic, through the artifact entry; a failure is rc 2,
+        # named (`main` wraps the `--fix-anchors` run). Imported here, not at the top: `_lib_io` imports PyYAML,
+        # and the read-only modes run where there is none (a `language: python`
+        # hook with no additional_dependencies; docs-ci). #4250: every file
+        # judged writable before the first is written; the fixes are named
+        # once all are.
+        from _lib_io import write_repo_artifacts  # noqa: E402, PLC0415
+        write_repo_artifacts(writes)
+    for line in lines:
+        print(line)
 
     return fixed_count
 

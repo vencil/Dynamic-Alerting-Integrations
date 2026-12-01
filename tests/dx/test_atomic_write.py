@@ -637,10 +637,11 @@ def test_regen_tools_write_atomically_on_every_run():
     """#3981: the two map generators replace their output through the
     artifact entry on EVERY run. The atomic write used to be an opt-in
     (`--safe`, Trap #60) beside a bare in-place write; the flag is gone, and
-    so is the second way of writing."""
+    so is the second way of writing. #4250: both maps go through the
+    entry's batch form, `write_repo_artifacts`."""
     for name in ("generate_doc_map.py", "generate_tool_map.py"):
         src = (_REPO_ROOT / "scripts" / "tools" / "dx" / name).read_text(encoding="utf-8")
-        assert "write_repo_artifact(" in src
+        assert "write_repo_artifacts(" in src
         assert '"--safe"' not in src and "args.safe" not in src
 
 

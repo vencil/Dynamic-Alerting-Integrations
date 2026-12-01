@@ -1522,10 +1522,6 @@ def regen(path: Optional[str] = None) -> tuple[dict, list[str]]:
     (ConfdWriteStopped for a conf.d batch), naming the files already
     written, and nothing after it is written.
     Returns ({path, packs, keys}, the touched surface paths)."""
-    sys.path.insert(0, _THIS_DIR)
-    sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
-    from _lib_io import write_repo_artifact  # noqa: E402  (#3107: tracked files)
-
     src = path or _repo_path_or_raise(REGISTRY_PATH, "the threshold registry")
     doc = committed_registry_doc(src)
     planned = plan_surfaces(doc)
@@ -1539,11 +1535,11 @@ def regen(path: Optional[str] = None) -> tuple[dict, list[str]]:
             with open(out, encoding="utf-8") as fh:
                 current = fh.read()
         rendered.append((out, render(doc, current), check))
-    touched = write_planned(planned)
-    for out, text, check in rendered:
-        if check(doc, out) is not None:
-            _write_or_stop(out, text, touched, write_repo_artifact)
-            touched.append(out)
+    # The whole files that are stale, written after the surfaces and judged
+    # with them before the first write (#4250).
+    stale = [(out, text) for out, text, check in rendered if check(doc, out) is not None]
+    touched = write_planned(planned, then=stale)
+    touched += [out for out, _text in stale]
     return {"path": src, "packs": len(doc["packs"]), "keys": len(doc["keys"])}, touched
 
 
@@ -2256,7 +2252,9 @@ class ConfdWriteRefused(Exception):
 class SurfaceWriteStopped(Exception):
     """A `--regen` write stopped after a file was written: the message names
     the file whose write failed and every file already written — they are
-    not rolled back — and nothing after it was written."""
+    not rolled back — and nothing after it was written. Also a surface that
+    is not writable at all, found before the first write (#4250): the
+    message names it, and nothing was written."""
 
 
 class ConfdWriteStopped(SurfaceWriteStopped):
@@ -2466,37 +2464,41 @@ def plan_surfaces(doc: dict) -> "list[tuple[str, str, bool]]":
     return changed
 
 
-def write_planned(planned: "list[tuple[str, str, bool]]") -> list[str]:
+def write_planned(planned: "list[tuple[str, str, bool]]",
+                  then: "list[tuple[str, str]]" = ()) -> list[str]:
     """Write each ``(path, text, is conf.d)`` of `plan_surfaces`: the conf.d
     files first, through ``da-guard write`` (the batches the plan judged;
-    ConfdWriteRefused / ConfdWriteStopped), then every other surface.
-    Returns the paths."""
+    ConfdWriteRefused / ConfdWriteStopped), then every other surface, then
+    each ``(path, text)`` of *then* (`regen`'s whole files). Every one of
+    those others is judged writable before anything is written — before the
+    conf.d batches too (#4250): a read-only one is SurfaceWriteStopped with
+    nothing written. Returns the paths of *planned*."""
     sys.path.insert(0, _THIS_DIR)
     sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
-    from _lib_io import write_repo_artifact  # noqa: E402  (#3107: tracked files)
+    from _lib_io import (  # noqa: E402  (#3107: tracked files; #4250)
+        OutputWriteError, check_writable_artifact, write_repo_artifacts)
 
     confd_files = [(p, new) for p, new, confd in planned if confd]
+    rest = [(p, new) for p, new, confd in planned if not confd] + list(then)
+    for path, _new in rest:
+        try:
+            check_writable_artifact(path)
+        except OutputWriteError as exc:
+            raise SurfaceWriteStopped(
+                f"writing {path} refused: {exc}; nothing was written") from None
     written: "list[str]" = []
     if confd_files:
         _write_confd(confd_files)
         written = [p for p, _new in confd_files]
-    for path, new, confd in planned:
-        if not confd:
-            _write_or_stop(path, new, written, write_repo_artifact)
-            written.append(path)
-    return [p for p, _new, _confd in planned]
-
-
-def _write_or_stop(path: str, text: str, written: "list[str]", write: Callable) -> None:
-    """*write* (`write_repo_artifact`) *text* to *path*; an OSError is
-    SurfaceWriteStopped naming *path* and every file of *written* (already
-    written, not rolled back)."""
     try:
-        write(path, text)
-    except OSError as exc:
+        write_repo_artifacts(rest)
+    except OutputWriteError as exc:
+        failed = getattr(exc, "failed", exc)
+        written += getattr(exc, "written", [])
         raise SurfaceWriteStopped(
-            f"writing {path} failed: {exc}; written before it, not rolled back: "
+            f"writing {exc.path} failed: {failed}; written before it, not rolled back: "
             f"{', '.join(written) or '(none)'}") from None
+    return [p for p, _new, _confd in planned]
 
 
 # ---------------------------------------------------------------------------
