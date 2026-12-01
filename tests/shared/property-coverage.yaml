@@ -213,6 +213,7 @@ modules:
       open_runtime_file: "#3981 _create_private_file raising OutputWriteError; same files"
       write_runtime_file: "#3981 open_runtime_file + one write of the bytes as given (I/O); the failure cases pinned in tests/shared/test_lib_output_runtime_entry.py"
       write_repo_artifacts: "#4250 judge the whole batch, then write_repo_artifact each (side-effecting I/O); order, OutputBatchStopped and modes pinned in tests/shared/test_multi_target_write_judges_every_target_first.py"
+      keep_own_mode: "#4250 os.stat of the file at its write (I/O); a file gone since the judgement pinned by the gone_after_the_judgement tests in tests/lint/test_fix_file_hygiene.py and test_check_head_blob_hygiene.py"
 
   scripts/tools/_lib_yaml_strict.py:
     # #4064: moved from _lib_io (re-exported there) so _lib_input reads every

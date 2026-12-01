@@ -289,19 +289,20 @@ def test_files_fixed_before_a_refusal_are_named(tmp_path, monkeypatch, capsys, c
 
 
 def test_a_file_gone_after_the_judgement_is_rc2_one_line(tmp_path, monkeypatch, capsys, cli_argv):
-    """#4312 review: a file removed between its read and the look at its
-    mode was a FileNotFoundError out of `main`; it is the one-line rc 2.
-    (#4250: the mode is read before the batch is judged, so the file goes
-    after it was read, not after the judgement.)"""
+    """#4312 review: a file removed between the judgement and its write was a
+    FileNotFoundError out of `main`; it is the one-line rc 2. #4250: and it
+    is not written anew — its bits are read at the write, not before the
+    batch is judged."""
+    import _lib_output
     a = tmp_path / "a.txt"
     a.write_bytes(b"x")
-    real = ffh.plan_fix
+    real = _lib_output.check_writable_artifact
 
-    def plan_then_remove(path, check_only):
-        planned = real(path, check_only)
+    def judge_then_remove(path, **kw):
+        out = real(path, **kw)
         Path(path).unlink()
-        return planned
-    monkeypatch.setattr(ffh, "plan_fix", plan_then_remove)
+        return out
+    monkeypatch.setattr(_lib_output, "check_writable_artifact", judge_then_remove)
     cli_argv("fix_file_hygiene.py", str(a))
     with pytest.raises(SystemExit) as exc:
         ffh.main()
@@ -310,3 +311,4 @@ def test_a_file_gone_after_the_judgement_is_rc2_one_line(tmp_path, monkeypatch, 
     assert err.strip().splitlines() == [
         f"ERROR: cannot write {a}: No such file or directory (errno 2)"
         " — check the value given to FILE"], err
+    assert not a.exists(), "a file gone since the judgement was written anew"

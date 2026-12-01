@@ -451,22 +451,23 @@ def test_fix_names_what_it_wrote_before_a_refusal(git_repo, capsys, monkeypatch,
 
 
 def test_fix_working_copy_gone_after_the_judgement_is_rc2(git_repo, capsys, monkeypatch, cli_argv):
-    """#4312 review: a working copy removed between its read and the look at
-    its mode is the one-line rc 2, not a FileNotFoundError out of `main`.
-    (#4250: the mode is read before the batch is judged, so the copy goes
-    after it was read, not after the judgement.)"""
+    """#4312 review: a working copy removed between the judgement and its
+    write is the one-line rc 2, not a FileNotFoundError out of `main`.
+    #4250: and it is not written anew — its bits are read at the write."""
+    import _lib_output
     repo = _damaged_repo(git_repo)
-    real = chbh._plan_fix
+    real = _lib_output.check_writable_artifact
 
-    def plan_then_remove(path):
-        planned = real(path)
+    def judge_then_remove(path, **kw):
+        out = real(path, **kw)
         if Path(path).name == "a.txt":
-            (repo / path).unlink()
-        return planned
-    monkeypatch.setattr(chbh, "_plan_fix", plan_then_remove)
+            Path(path).unlink()
+        return out
+    monkeypatch.setattr(_lib_output, "check_writable_artifact", judge_then_remove)
     cli_argv("check_head_blob_hygiene.py", "--fix")
     with pytest.raises(SystemExit) as exc:
         chbh.main()
     err = capsys.readouterr().err
     assert exc.value.code == 2, err
     assert f"cannot write {repo / 'a.txt'}: No such file or directory" in err
+    assert not (repo / "a.txt").exists(), "a copy gone since the judgement was written anew"

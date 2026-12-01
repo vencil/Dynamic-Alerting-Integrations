@@ -17,7 +17,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    OutputWriteError, exit_on_output_write_error, is_special_file,
+    OutputWriteError, exit_on_output_write_error, is_special_file, keep_own_mode,
     write_repo_artifacts)
 
 
@@ -83,14 +83,9 @@ def write_fixes(writes: "list[tuple[str, bytes]]") -> None:
     (this hook runs on the committer's working copies: a 0600 file stays
     0600) — and named once all are written; a write that still fails
     part-way (a full disk) names the files already fixed in its error."""
-    batch = []
-    for path, fixed in writes:
-        try:
-            mode = stat.S_IMODE(os.stat(path).st_mode)
-        except OSError as exc:  # gone since it was read: rc 2, one line (#4312 review)
-            raise OutputWriteError(path, exc, flag=_FLAG) from exc
-        batch.append((path, fixed, mode))
-    write_repo_artifacts(batch, flag=_FLAG)
+    # The bits are read at each write (`keep_own_mode`): a file gone since
+    # the judgement is rc 2, one line (#4312 review), not written anew.
+    write_repo_artifacts([(path, fixed, keep_own_mode) for path, fixed in writes], flag=_FLAG)
     for path, _fixed in writes:
         print(f"  fixed {path}")
 

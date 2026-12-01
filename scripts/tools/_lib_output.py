@@ -609,6 +609,10 @@ def write_repo_artifacts(items: Any, *, flag: Optional[str] = None,
 
     *items*: ``(path, content)`` or ``(path, content, mode)``; pass only the
     files that will change, so an unchanged read-only one is not refused.
+    *mode* may be a callable, called with the path just before that file is
+    written (a working copy that keeps its own bits: ``keep_own_mode``) — an
+    ``OSError`` from it, a file gone since the judgement, is the
+    :class:`OutputWriteError` for that path, not a file written anew.
     *make_dirs*: :func:`ensure_dir` each file's directory before its write.
     Returns the paths written, in order. A write that still fails raises
     :class:`OutputBatchStopped` naming the ones before it (or, when none was
@@ -621,6 +625,11 @@ def write_repo_artifacts(items: Any, *, flag: Optional[str] = None,
         try:
             if make_dirs:
                 ensure_dir(os.path.dirname(os.fspath(path)) or ".", flag=flag)
+            if callable(mode):
+                try:
+                    mode = mode(path)
+                except OSError as exc:
+                    raise OutputWriteError(path, exc, flag=flag) from exc
             write_repo_artifact(path, content, flag=flag, mode=mode)
         except OutputWriteError as exc:
             if written:
@@ -628,6 +637,14 @@ def write_repo_artifacts(items: Any, *, flag: Optional[str] = None,
             raise
         written.append(os.fspath(path))
     return written
+
+
+def keep_own_mode(path: Any) -> int:
+    """The permission bits *path* has now — a :func:`write_repo_artifacts`
+    *mode* for a working copy that keeps its own (a 0600 file stays 0600).
+    Read at the write, so a file removed since the judgement is refused, not
+    created again (#4250)."""
+    return stat.S_IMODE(os.stat(path).st_mode)
 
 
 def ensure_dir(path: Any, *, flag: Optional[str] = None, mode: int = 0o777) -> None:
