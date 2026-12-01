@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 # already use.
 sys.path.insert(0, os.path.join(str(_THIS_DIR), "..", "lint"))
 from _lib_compat import try_utf8_stdout  # noqa: E402
-from _lib_io import exit_on_output_write_error, write_repo_artifact  # noqa: E402  (#2128, #3981)
+from _lib_io import exit_on_output_write_error, write_repo_artifacts  # noqa: E402  (#2128, #3981, #4250)
 from _lib_versions import (  # noqa: E402
     PlatformVersionUnreadable,
     require_platform_version,
@@ -489,6 +489,8 @@ def main():
 
     langs = ["zh", "en"] if args.lang == "all" else [args.lang]
 
+    # --generate: every map is rendered first, and written below (#4250).
+    maps: list[tuple[str, Path, str]] = []
     for lang in langs:
         content = generate_doc_map(lang, include_adr=args.include_adr)
         map_path = _get_map_path(lang)
@@ -498,15 +500,7 @@ def main():
             continue
 
         if args.generate:
-            # #3981: a tracked file this tool owns — the artifact entry, on
-            # every run (the atomic replace `--safe` used to opt into). LF on
-            # every host, so Windows and Linux regens are byte-identical. An
-            # internal path (flag=None): a failure is rc 2 + one line naming
-            # the map, not a traceback (#2128).
-            write_repo_artifact(map_path, content)
-            entry_count = content.count("\n|") - 2
-            print(f"✅ Generated {map_path.relative_to(REPO_ROOT)} "
-                  f"({entry_count} entries, {lang})")
+            maps.append((lang, map_path, content))
 
         elif args.check:
             if not map_path.exists():
@@ -537,6 +531,19 @@ def main():
                 sys.exit(EXIT_VIOLATION)
 
             print(f"✅ Doc map ({lang}) is up to date.")
+
+    if maps:
+        # #3981: a tracked file this tool owns — the artifact entry, on
+        # every run (the atomic replace `--safe` used to opt into). LF on
+        # every host, so Windows and Linux regens are byte-identical. An
+        # internal path (flag=None): a failure is rc 2 + one line naming
+        # the map, not a traceback (#2128). #4250: every map judged
+        # writable before the first is written; each named once all are.
+        write_repo_artifacts([(map_path, content) for _lang, map_path, content in maps])
+        for lang, map_path, content in maps:
+            entry_count = content.count("\n|") - 2
+            print(f"✅ Generated {map_path.relative_to(REPO_ROOT)} "
+                  f"({entry_count} entries, {lang})")
 
 
 if __name__ == "__main__":

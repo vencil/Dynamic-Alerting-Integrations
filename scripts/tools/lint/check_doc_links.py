@@ -901,8 +901,19 @@ def _fix_broken_anchors(broken_anchors: list, repo_root: Path) -> int:
         fixes_by_file[src_file].append((old_anchor, best, entry["link"]))
 
     fixed_count = 0
+    lines: List[str] = []
+    # #4250: one entry per file, not per name — two names of one file (a
+    # hard link in another directory) are one `(st_dev, st_ino)`: read once,
+    # and the second name's fixes apply to the text the first one left.
+    pending: Dict[tuple, list] = {}
     for fpath, fixes in fixes_by_file.items():
-        content = fpath.read_text(encoding="utf-8")
+        st = os.stat(fpath)
+        key = (st.st_dev, st.st_ino)
+        if key in pending:
+            content = pending[key][1]
+        else:
+            content = fpath.read_text(encoding="utf-8")
+            pending[key] = [fpath, content, content]
         new_content = content
         for old_anchor, new_anchor, link_url in fixes:
             # Replace the exact link reference
@@ -910,17 +921,24 @@ def _fix_broken_anchors(broken_anchors: list, repo_root: Path) -> int:
             new_link = f"#{new_anchor}"
             if old_link in new_content:
                 new_content = new_content.replace(old_link, new_link, 1)
-                print(f"  🔧 {fpath.relative_to(repo_root)}: "
-                      f"#{old_anchor} → #{new_anchor}")
+                lines.append(f"  🔧 {fpath.relative_to(repo_root)}: "
+                             f"#{old_anchor} → #{new_anchor}")
                 fixed_count += 1
 
-        if new_content != content:
-            # #3981: atomic, through the artifact entry; a failure is rc 2,
-            # named (`main` wraps the `--fix-anchors` run). Imported here, not at the top: `_lib_io` imports PyYAML,
-            # and the read-only modes run where there is none (a `language: python`
-            # hook with no additional_dependencies; docs-ci).
-            from _lib_io import write_repo_artifact  # noqa: E402, PLC0415
-            write_repo_artifact(fpath, new_content)
+        pending[key][1] = new_content
+
+    writes = [(path, text) for path, text, original in pending.values() if text != original]
+    if writes:
+        # #3981: atomic, through the artifact entry; a failure is rc 2,
+        # named (`main` wraps the `--fix-anchors` run). Imported here, not at the top: `_lib_io` imports PyYAML,
+        # and the read-only modes run where there is none (a `language: python`
+        # hook with no additional_dependencies; docs-ci). #4250: every file
+        # judged writable before the first is written; the fixes are named
+        # once all are.
+        from _lib_io import write_repo_artifacts  # noqa: E402, PLC0415
+        write_repo_artifacts(writes)
+    for line in lines:
+        print(line)
 
     return fixed_count
 
