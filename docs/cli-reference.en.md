@@ -907,7 +907,7 @@ da-tools byo-check <target> [options]
 
 | Target | Checks |
 |--------|--------|
-| `prometheus` | Connection health, cluster identity (`cluster_identity`: `global.external_labels.da_cluster` has a value in the configuration this Prometheus loaded, [ADR-006](adr/006-tenant-mapping-topologies.en.md); no value fails, a configuration that cannot be read is a caller error; an endpoint that answers HTTP 404 — a query layer such as Thanos Querier / VictoriaMetrics — is a skip: check each Prometheus behind it with `federation-check edge`; not measured against a real Thanos / VictoriaMetrics), tenant label injection (Step 1), threshold-exporter scrape (Step 2), Rule Pack loading (Step 3), recording rules output, vector matching |
+| `prometheus` | Connection health, cluster identity (`cluster_identity`: `global.external_labels.da_cluster` has a value in the configuration this Prometheus loaded, [ADR-006](adr/006-tenant-mapping-topologies.en.md); no value fails, a configuration that cannot be read is a caller error; an endpoint that answers HTTP 404 — a query layer such as Thanos Querier / VictoriaMetrics — is a skip: check each Prometheus behind it with `federation-check edge`; not measured against a real Thanos / VictoriaMetrics), no `tenant` among the external labels (`external_labels_tenant`, [#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434): a value fails; not listed when the configuration cannot be read), tenant label injection (Step 1), threshold-exporter scrape (Step 2), Rule Pack loading (Step 3), recording rules output, vector matching |
 | `alertmanager` | Connection ready, tenant routing, inhibit_rules, active alerts, silences |
 
 **Examples**

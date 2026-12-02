@@ -468,9 +468,11 @@ def load_repo_jobs() -> list[dict]:
 CLUSTER_LABEL = _lib_cluster_identity.CLUSTER_IDENTITY_LABEL
 
 
-def cluster_identity(prom_yaml_text: str) -> list[str]:
-    """Errors for a Prometheus configuration that does not say which cluster
-    it is in (ADR-006 contract 1 and 7, #4097).
+def external_label_errors(prom_yaml_text: str) -> list[str]:
+    """Errors for a Prometheus configuration's ``global.external_labels``:
+    CLUSTER-IDENTITY when it does not say which cluster it is in (ADR-006
+    contract 1 and 7, #4097), EXTERNAL-TENANT when it writes ``tenant``
+    (``_lib_metric_sources.external_tenant_problem``, #4434).
 
     The rule packs group and match per (tenant, da_cluster). The label is one
     line, in one place: ``global.external_labels.da_cluster``. Prometheus
@@ -484,13 +486,19 @@ def cluster_identity(prom_yaml_text: str) -> list[str]:
     Not judged: a Prometheus that itself scrapes MORE than one cluster has to
     label those jobs' series; one value per Prometheus cannot say that.
     """
-    prom = _lib_consumer_read.prometheus_config(prom_yaml_text)
-    if _lib_cluster_identity.cluster_identity(_lib_cluster_identity.config_external_labels(prom)):
-        return []
-    return [f"CLUSTER-IDENTITY: `global.external_labels.{CLUSTER_LABEL}` is not set — add it with "
+    labels = _lib_cluster_identity.config_external_labels(
+        _lib_consumer_read.prometheus_config(prom_yaml_text))
+    errors = []
+    if not _lib_cluster_identity.cluster_identity(labels):
+        errors.append(
+            f"CLUSTER-IDENTITY: `global.external_labels.{CLUSTER_LABEL}` is not set — add it with "
             "this cluster's id (a single cluster sets one fixed value too). The rule packs "
             "evaluate per (tenant, cluster); without it, alerts from two clusters of one "
-            "tenant are indistinguishable downstream. (ADR-006, #4097)"]
+            "tenant are indistinguishable downstream. (ADR-006, #4097)")
+    tenant = _lib_metric_sources.external_tenant_problem(labels)
+    if tenant:
+        errors.append(f"EXTERNAL-TENANT: {tenant}")
+    return errors
 
 
 def name_passes(metric: str, name_rules: list[tuple[str, str]]) -> bool:
@@ -996,7 +1004,7 @@ def run_check(
 
     errors: list[str] = (_platform_double_scrape(jobs) + _platform_job_label(jobs)
                          + _platform_per_pod(jobs) + tenant_scrape_contract(jobs)
-                         + (cluster_identity(prom_text) if prom_text is not None else []))
+                         + (external_label_errors(prom_text) if prom_text is not None else []))
     infos: list[str] = []
 
     for m, (cls, reason) in classes.items():
