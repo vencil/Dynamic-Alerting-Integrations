@@ -1003,12 +1003,51 @@ def _github_flat_confd_step(deploy_method: str, indent: str) -> str:
         '    # `kustomize/base/kustomization.yaml` lists top-level conf.d files',
         '    # only: a file the exporter reads in a subdirectory would get routes',
         '    # from generate-routes and no thresholds in the cluster (issue 4266).',
+        '    err="$(mktemp)"',
+        '    set +e',
         '    docker run --rm \\',
         '      -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\',
         '      ${{ env.DA_TOOLS_IMAGE }} \\',
-        '      gitops-check local --dir /data/conf.d --flat',
+        '      gitops-check local --dir /data/conf.d --flat 2>"$err"',
+        '    rc=$?',
+        '    set -e',
+        '    cat "$err" >&2',
+        *_flat_too_old_lines('::error::'),
+        '    exit "$rc"',
     ]
     return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
+
+
+#: argparse's own words when an image's gitops-check predates `--flat`.
+_FLAT_UNKNOWN = 'unrecognized arguments: --flat'
+
+
+def _flat_too_old_lines(prefix: str) -> list[str]:
+    """#4266: the flat step's answer to an image whose gitops-check has no
+    `--flat` — argparse's rc 2 naming the flag — at 4 spaces (the `run:` /
+    `- |` body margin of both callers).
+
+    ⛔ Fail-closed, never a skip: an image too old to ASK the question has not
+    answered it, so the step stays red, with one line that says which image
+    and what to do instead of argparse's usage text. Not probed beforehand
+    (no `--help | grep`): the check runs, and only that exact refusal is
+    re-worded; every other exit, 2 included, passes through unchanged.
+    `init` pins the da-tools release it ships with, so this fires only for a
+    pipeline generated ahead of that release (from a source checkout) or an
+    image pinned back by hand.
+    """
+    stderr = '' if prefix.startswith('::') else ' >&2'
+    return [
+        f'    if [ "$rc" -eq 2 ] && grep -q -- \'{_FLAT_UNKNOWN}\' "$err"; then',
+        f'      echo "{prefix}DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this '
+        'check: its gitops-check has no --flat, so it cannot tell whether a '
+        'conf.d subdirectory holds files the flat kustomize ConfigMap would '
+        'drop (issue 4266). Pin a da-tools release that includes issue 4266 '
+        'in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools '
+        f'version as the image."{stderr}',
+        '      exit 1',
+        '    fi',
+    ]
 
 
 def _gitlab_flat_confd_line(deploy_method: str, indent: str) -> str:
@@ -1021,7 +1060,15 @@ def _gitlab_flat_confd_line(deploy_method: str, indent: str) -> str:
     lines = [
         '# kustomize/base lists top-level conf.d files only: a file the exporter',
         '# reads in a subdirectory would get routes and no thresholds (issue 4266).',
-        '- da-tools gitops-check local --dir "$CONFIG_DIR" --flat',
+        '- |',
+        '  err="$(mktemp)"',
+        '  set +e',
+        '  da-tools gitops-check local --dir "$CONFIG_DIR" --flat 2>"$err"',
+        '  rc=$?',
+        '  set -e',
+        '  cat "$err" >&2',
+        *(line[2:] for line in _flat_too_old_lines('ERROR: ')),
+        '  exit "$rc"',
     ]
     return ''.join('\n' + indent + line for line in lines)
 
