@@ -537,16 +537,18 @@ class TestCheckPass2TrailerStrict:
         sibling --check-commit-msg / --check-pr-title fast paths."""
         monkeypatch.setattr(pp, "find_repo_root", lambda: tmp_path)
         monkeypatch.setattr(os, "chdir", lambda p: None)
-        called = {"n": 0, "base_ref": None}
+        called = {"n": 0, "base_ref": None, "head_ref": None}
 
-        def fake_check(base_ref="origin/main"):
+        def fake_check(base_ref="origin/main", head_ref=None):
             called["n"] += 1
             called["base_ref"] = base_ref
+            called["head_ref"] = head_ref
             return 0
 
         monkeypatch.setattr(pp, "check_pass2_trailer_strict", fake_check)
         cli_argv("pr_preflight.py", "--check-pass2-trailer-strict",
-                 "--base-ref", "origin/release-2.9")
+                 "--base-ref", "origin/release-2.9", "--head-ref", "renovate/x")
         assert pp.main() == 0
         assert called["n"] == 1
         assert called["base_ref"] == "origin/release-2.9"
+        assert called["head_ref"] == "renovate/x"
