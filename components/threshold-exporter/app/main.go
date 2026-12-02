@@ -30,6 +30,7 @@ import (
 var (
 	configPath           string
 	configDir            string
+	configDecodeDir      string
 	listenAddr           string
 	reloadInterval       time.Duration
 	scanDebounce         time.Duration
@@ -39,6 +40,10 @@ var (
 func init() {
 	flag.StringVar(&configPath, "config", "", "Path to single threshold config file (legacy mode)")
 	flag.StringVar(&configDir, "config-dir", "", "Path to threshold config directory (multi-file mode)")
+	// #4266: the -config-dir mount is a path-encoded ConfigMap (keys carry
+	// the conf.d paths, pkg/confdmount); decode it into this directory and
+	// load that. Chart value thresholdConfig.pathEncoded.
+	flag.StringVar(&configDecodeDir, "config-decode-dir", "", "Decode the path-encoded ConfigMap mounted at -config-dir into this directory (empty or made by the decoder) and load the tree from there")
 	flag.StringVar(&listenAddr, "listen", ":8080", "HTTP listen address")
 	flag.DurationVar(&reloadInterval, "reload-interval", 30*time.Second, "Config reload interval")
 	// v2.7.0 (ADR-016/017): coalesce bursts of file changes into a single
@@ -88,6 +93,13 @@ func main() {
 
 	// Load initial config
 	manager := NewConfigManagerWithDebounce(resolvedPath, scanDebounce)
+	if configDecodeDir != "" {
+		if configDir == "" {
+			log.Fatalf("-config-decode-dir needs -config-dir: the ConfigMap mount it decodes")
+		}
+		log.Printf("  decode:      %s -> %s", configDir, configDecodeDir)
+		manager = NewDecodingConfigManager(configDir, configDecodeDir, scanDebounce)
+	}
 	manager.SetFreeOSMemAfterReload(freeOSMemAfterReload)
 	if err := manager.LoadInitial(); err != nil {
 		log.Fatalf("Failed to load config: %v", err)
@@ -113,6 +125,9 @@ func loadEnvOverrides() {
 	}
 	if v := os.Getenv("CONFIG_DIR"); v != "" {
 		configDir = v
+	}
+	if v := os.Getenv("CONFIG_DECODE_DIR"); v != "" {
+		configDecodeDir = v
 	}
 	if v := os.Getenv("LISTEN_ADDR"); v != "" {
 		listenAddr = v

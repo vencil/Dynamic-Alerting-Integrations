@@ -876,18 +876,21 @@ class TestKustomizeBaseEnumeratesConfd:
             assert ip._kustomize_carrier_files(['t-new'], conf) == [
                 '_defaults.yaml', 't-new.yaml', 't-old.yml']
 
-    def test_nested_files_are_not_listed_but_are_announced(self, capsys):
-        import _lib_confd
-        _lib_confd.reset_warned_for_test()
+    def test_nested_files_ship_under_path_encoded_keys(self):
+        """#4266 D′: the top-level enumeration stays top-level (the README's
+        `ln -s` lines), and a nested file is a `key=path` entry of its own,
+        beside the encoding marker."""
         with tempfile.TemporaryDirectory() as tmp:
             conf = ip.Path(tmp) / 'conf.d'
             (conf / 'team').mkdir(parents=True)
             (conf / 'team' / 't-deep.yaml').write_text('tenants: {}\n',
                                                         encoding='utf-8')
             files = ip._kustomize_carrier_files(['t-one'], conf)
-            assert 't-deep.yaml' not in files
-            assert 'team/t-deep.yaml' in capsys.readouterr().err
-        _lib_confd.reset_warned_for_test()
+            assert 't-deep.yaml' not in files and 'team/t-deep.yaml' not in files
+            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
+            assert 'team..t-deep.yaml' in _kust_files(tmp)
+            assert ('ln -s ../../conf.d/team/t-deep.yaml team..t-deep.yaml'
+                    in _readme_text(tmp))
 
     def test_readme_says_later_additions_need_link_and_files_entry(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -922,8 +925,12 @@ class TestKustomizeBaseEnumeratesConfd:
          {'db-s.yaml': '../shared/db-s.yaml'},
          {'_defaults.yaml', 'db-s.yaml'}),
     ])
-    def test_readme_copy_command_copies_every_top_level_carrier(
+    def test_readme_copy_command_copies_every_carrier_under_its_key(
             self, names, links, expected):
+        """#4266 D′: the top-level carriers under their names, a file in a
+        subdirectory under its path-encoded key (`sub/deep.yaml` ->
+        `sub..deep.yaml`, the name `files:` lists it under), nothing from a
+        `.`-prefixed directory."""
         import subprocess
         with tempfile.TemporaryDirectory() as gen:
             ip.run_init(dict(_KUST_CFG, tenants=['t-one']), gen)
@@ -939,7 +946,8 @@ class TestKustomizeBaseEnumeratesConfd:
             with open(os.path.join(tmp, 'shared', 'db-s.yaml'), 'w',
                       encoding='utf-8') as fh:
                 fh.write('tenants: {}\n')
-            for name in names + ('sub/deep.yaml',):
+            os.makedirs(os.path.join(conf, '.draft'))
+            for name in names + ('sub/deep.yaml', '.draft/hidden.yaml'):
                 with open(os.path.join(conf, name), 'w', encoding='utf-8') as fh:
                     fh.write('tenants: {}\n')
             for name, target in links.items():
@@ -947,9 +955,9 @@ class TestKustomizeBaseEnumeratesConfd:
             run = subprocess.run([_BASH, '-c', cmd], cwd=base,
                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
             assert run.returncode == 0, run.stderr
-            assert set(os.listdir(base)) == expected
+            assert set(os.listdir(base)) == expected | {'sub..deep.yaml'}
             # …and it is the very set `files:` is built from.
-            assert set(os.listdir(base)) == _top_level_config_names(conf)
+            assert set(os.listdir(base)) == _top_level_config_names(conf) | {'sub..deep.yaml'}
 
     @pytest.mark.skipif(
         __import__('shutil').which('bash') is None
@@ -5296,15 +5304,20 @@ class TestRoundEightMutationSurvivors:
         listed = [ln.split('  →  ')[0].strip()
                   for ln in blocks.splitlines() if '  →  ' in ln]
         assert listed, out
-        for shown in (listed[:len(listed) // 2], listed[len(listed) // 2:]):
-            assert len(shown) == len(set(shown)), f'有重複項目：{shown}'
-        # ⚠️ 排序要**逐檔**比對：整份 listed 是兩個檔案的清單接起來的，
-        # 對接起來的序列做 sorted() 永遠會失敗。（第一版我在這裡寫了一句
-        # `... or True` 的恆真斷言，等於沒有。）
-        per_file = [g for g in (blocks.split('alerting/')[1:]) if '  →  ' in g]
-        for chunk in per_file:
-            vals = [ln.split('  →  ')[0].strip()
-                    for ln in chunk.splitlines() if '  →  ' in ln]
+        # ⚠️ 去重與排序都要**逐檔**比對：整份 listed 是兩個檔案的清單接起來的，
+        # 對接起來的序列做 sorted() 永遠會失敗；以「對半切」代表兩個檔也只在兩檔
+        # 項目數相同時成立（#4266 起 GitHub 那份多一條 kustomize base 的路徑）。
+        # （第一版我在這裡寫了一句 `... or True` 的恆真斷言，等於沒有。）
+        per_file: list[list[str]] = []
+        for ln in blocks.splitlines():
+            if '  →  ' in ln:
+                per_file[-1].append(ln.split('  →  ')[0].strip())
+            elif ln.strip().startswith('alerting/'):
+                per_file.append([])  # a file header: `alerting/<pipeline file>`
+        per_file = [vals for vals in per_file if vals]
+        assert len(per_file) == 2, blocks
+        for vals in per_file:
+            assert len(vals) == len(set(vals)), f'有重複項目：{vals}'
             assert vals == sorted(vals), f'清單沒有排序：{vals}'
 
     # ⛔ 語系是**第四個軸**，不是背景設定。`_apply_needs` 的 tuple 是
