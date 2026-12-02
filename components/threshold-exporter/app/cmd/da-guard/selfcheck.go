@@ -82,6 +82,8 @@ var selfCheckCases = []selfCheckCase{
 	{"write", []string{writeCmd, "--config-dir", selfCheckTree, "--input", "-", "--json"}, exitOK},
 	{"threshold-values", []string{thresholdValuesCmd}, exitOK},
 	{"key-spellings", []string{keySpellingsCmd}, exitOK},
+	// the tree holds no Go source: no family
+	{"metric-labels", []string{metricLabelsCmd, "--reader", "client-golang", "--root", selfCheckTree}, exitOK},
 	{"severity-dedup", []string{severityDedupCmd, "--config-dir", selfCheckTree}, exitOK},
 }
 

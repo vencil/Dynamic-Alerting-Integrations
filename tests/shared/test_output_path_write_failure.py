@@ -3136,6 +3136,11 @@ def test_every_row_is_about_a_flag_its_tool_names_at_a_writer():
 #: it does not hold rather than pass over them. Exact both ways; an entry
 #: that names a flag at a writer is not one of these.
 ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
+    "dx/generate_metric_labels.py":
+        "rewrites the committed `scripts/tools/metric_labels.json` (#4387); the "
+        "tool takes no path. A write that fails is held by "
+        "tests/dx/test_generate_metric_labels.py "
+        "(test_a_write_that_cannot_land_is_rc_2_and_writes_nothing).",
     "lint/check_iac_vibe_rules.py":
         "`--write-baseline` rewrites the generated WARN table in "
         "`docs/internal/iac-lint-baseline.md` (#3863); the flag is a switch, "
@@ -3345,7 +3350,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 36  # #4250: + ops/_registry_lib.py
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 37  # #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:

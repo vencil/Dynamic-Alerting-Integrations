@@ -102,6 +102,7 @@ lang: zh
 | `generate_changelog.py` | Generate CHANGELOG draft entries from conventional commits. |
 | `generate_crd_schemas.py` | vendor the CRD JSON Schemas that the doc gate validates against. |
 | `generate_doc_map.py` | 文件導覽自動生成 |
+| `generate_metric_labels.py` | the label names each chart's Go source declares |
 | `generate_nav.py` | 從 docs/ 的 front matter 產生一份 MkDocs nav 草稿 |
 | `generate_platform_data.py` | 共用平台資料產生器 |
 | `generate_rule_pack_readme.py` | Generate rule-packs/README.md from actual YAML rule pack files. |
