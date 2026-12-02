@@ -116,10 +116,10 @@ func TestAliasEquivalence_ResolveParity(t *testing.T) {
 		if override != nil {
 			ov[ovKey] = *override
 		}
-		return &ThresholdConfig{
+		return decodedConfig(&ThresholdConfig{
 			Defaults: map[string]float64{defKey: 30},
 			Tenants:  map[string]map[string]ScheduledValue{tenant: ov},
-		}
+		})
 	}
 
 	past := &ExpiryMeta{Expires: "2020-01-01T00:00:00Z"}
@@ -284,6 +284,7 @@ func TestDualEmitContract(t *testing.T) {
 				Defaults: map[string]float64{tt.key: 80},
 				Tenants:  map[string]map[string]ScheduledValue{tenant: {}},
 			}
+			foldConfigSpellings(cfg) // as the decode leaves it (#4253, #4413)
 			assertRowSet(t, rowSet(mustResolveAt(cfg), tenant), tt.wantRows, tt.key)
 		})
 	}
@@ -479,6 +480,7 @@ func TestApplyProfiles_TenantWinsAcrossSpellings(t *testing.T) {
 					},
 				},
 			}
+			foldConfigSpellings(cfg) // as the decode leaves it (#4253, #4413)
 			cfg.ApplyProfiles()
 			assertRowSet(t, rowSet(mustResolveAt(cfg), "tenant-p"),
 				[]string{"mysql/cpu/warning=60", "mysql/threads_running/warning=60"},
@@ -554,6 +556,7 @@ func TestDualEmitContract_Dimensional(t *testing.T) {
 					tenant: {tt.key: {Default: tt.value}},
 				},
 			}
+			foldConfigSpellings(cfg) // as the decode leaves it (#4253, #4413)
 			got := dimRowSet(mustResolveAt(cfg), tenant)
 			if !reflect.DeepEqual(got, tt.wantRows) {
 				t.Errorf("%s=%s: dimensional row set mismatch\n got: %v\nwant: %v",
@@ -621,7 +624,7 @@ func TestResolveThresholdExpiries_CanonicalSiblingSuppressesLegacyEvent(t *testi
 func TestApplyProfiles_DualSpelledProfile_CanonicalWinsDeterministically(t *testing.T) {
 	t.Parallel()
 	newCfg := func() *ThresholdConfig {
-		return &ThresholdConfig{
+		return decodedConfig(&ThresholdConfig{
 			Defaults: map[string]float64{"mysql_threads_running": 70},
 			Profiles: map[string]map[string]ScheduledValue{
 				"gold": {
@@ -632,7 +635,7 @@ func TestApplyProfiles_DualSpelledProfile_CanonicalWinsDeterministically(t *test
 			Tenants: map[string]map[string]ScheduledValue{
 				"tenant-p": {"_profile": {Default: "gold"}},
 			},
-		}
+		})
 	}
 	// Go randomizes map iteration per range statement, so 40 fresh configs
 	// make an order-dependent implementation fail with p ≈ 1-2^-40.
@@ -665,6 +668,7 @@ func TestApplyProfiles_LegacyOnlyProfile_FillsInCanonicalSpelling(t *testing.T) 
 			"tenant-clean": {"_profile": {Default: "gold"}},
 		},
 	}
+	foldConfigSpellings(cfg) // as the decode leaves it (#4253, #4413)
 	cfg.ApplyProfiles()
 
 	// The value applies under the canonical key, dual-emitted as usual.
@@ -701,6 +705,7 @@ func TestResolveStats_PerTenantDeprecatedKeys(t *testing.T) {
 			"tenant-clean": {"mysql_threads_running": {Default: "61"}},
 		},
 	}
+	foldConfigSpellings(cfg) // as the decode leaves it (#4253, #4413)
 	_, stats := cfg.ResolveAtWithStats(aliasTestNow)
 	if got := stats.PerTenantDeprecatedKeys["tenant-legacy"]; got != 2 {
 		t.Errorf("tenant-legacy deprecated count = %d, want 2", got)
@@ -740,4 +745,12 @@ func TestDeprecationNotice_CriticalTierWithDimensionsNamesTheNCriticalForm(t *te
 			t.Errorf("a rename must stay a notice, got error %q", e)
 		}
 	}
+}
+
+// decodedConfig is cfg as the decode leaves a config written by hand: every
+// map keyed canonically, the spelling each line was written in on its value
+// (foldConfigSpellings, #4253, #4413).
+func decodedConfig(cfg *ThresholdConfig) *ThresholdConfig {
+	foldConfigSpellings(cfg)
+	return cfg
 }

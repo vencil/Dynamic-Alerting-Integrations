@@ -293,7 +293,7 @@ func rootNullUndeclared(cfg *ThresholdConfig, rootNull []string) map[string][]Ro
 		sort.Strings(out)
 		return out
 	}
-	canonDefaults := canonicalizeDefaults(cfg.Defaults)
+	canonDefaults := cfg.Defaults // canonical (#4253)
 	var out map[string][]RootNullKey
 	add := func(tenantID string, rk RootNullKey) {
 		if out == nil {

@@ -5,7 +5,7 @@ package main
 // (4) Gather duplicate-guard: the WORST-CASE spelling collision (defaults AND
 //     tenant overrides both carry old+new spellings, base and _critical) must
 //     Gather cleanly with exactly one canonical + one legacy row per severity.
-//     Without the canonical-wins dedup at the resolve boundary, two rows with
+//     Without the decode's one-key-per-threshold fold (#4253), two rows with
 //     identical label sets would fail the whole Prometheus Gather (a scrape
 //     500 — the outage mode this test exists to make impossible).
 // (7) da_config_deprecated_keys: per-tenant deprecated-spelling count as a
@@ -18,27 +18,34 @@ import (
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
+
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
+
+// retiredBase is the #1231 retired spelling, built so no line writes it as a
+// live key.
+const retiredBase = "mysql_" + "cpu"
+
+// decodedYAML is body decoded the way every config file is (#4253, #4413):
+// one key per threshold, the spelling each line was written in on its value.
+func decodedYAML(t *testing.T, body string) *ThresholdConfig {
+	t.Helper()
+	cfg, err := config.ParseConfigFile([]byte(body))
+	if err != nil {
+		t.Fatalf("ParseConfigFile: %v", err)
+	}
+	return &cfg
+}
 
 func TestCollector_AliasWorstCaseCollision_GatherCleanAndExactSeries(t *testing.T) {
 	t.Parallel()
-	cfg := &ThresholdConfig{
-		// Both spellings in defaults AND in the tenant's overrides, base and
-		// critical tiers — every dedup path is exercised at once. Distinct
-		// values prove the canonical entry wins each conflict.
-		Defaults: map[string]float64{
-			"mysql_cpu":             70,
-			"mysql_threads_running": 80,
-		},
-		Tenants: map[string]map[string]ScheduledValue{
-			"tenant-mixed": {
-				"mysql_cpu":                      SV("60"),
-				"mysql_threads_running":          SV("65"),
-				"mysql_cpu_critical":             SV("90"),
-				"mysql_threads_running_critical": SV("95"),
-			},
-		},
-	}
+	// Both spellings in defaults AND in the tenant's overrides, base and
+	// critical tiers — every dedup path is exercised at once. Distinct
+	// values prove the canonical entry wins each conflict. Decoded, as every
+	// config is (#4253): the decode keeps one key per threshold.
+	cfg := decodedYAML(t, "defaults:\n  "+retiredBase+": 70\n  mysql_threads_running: 80\n"+
+		"tenants:\n  tenant-mixed:\n    "+retiredBase+": \"60\"\n    mysql_threads_running: \"65\"\n"+
+		"    "+retiredBase+"_critical: \"90\"\n    mysql_threads_running_critical: \"95\"\n")
 
 	manager := newTestManager(cfg)
 	fresh, reg := freshMetrics(t)
@@ -78,16 +85,10 @@ func TestCollector_AliasWorstCaseCollision_GatherCleanAndExactSeries(t *testing.
 // Gather stays clean (duplicate label sets would 500 every scrape).
 func TestCollector_AliasDimensionalWorstCase_GatherClean(t *testing.T) {
 	t.Parallel()
-	cfg := &ThresholdConfig{
-		Dimensions:        map[string][]string{"mysql_cpu": {"env"}, "mysql_threads_running": {"env"}},
-		OptionalOverrides: []string{"mysql_threads_running"},
-		Tenants: map[string]map[string]ScheduledValue{
-			"tenant-dim": {
-				`mysql_cpu{env="prod"}`:             SV("60"),
-				`mysql_threads_running{env="prod"}`: SV("65"),
-			},
-		},
-	}
+	cfg := decodedYAML(t, "optional_overrides: [mysql_threads_running]\n"+
+		"tenants:\n  tenant-dim:\n    '"+retiredBase+"{env=\"prod\"}': \"60\"\n"+
+		"    'mysql_threads_running{env=\"prod\"}': \"65\"\n")
+	cfg.Dimensions = map[string][]string{"mysql_cpu": {"env"}, "mysql_threads_running": {"env"}}
 
 	manager := newTestManager(cfg)
 	fresh, reg := freshMetrics(t)
@@ -113,22 +114,14 @@ func TestCollector_AliasDimensionalWorstCase_GatherClean(t *testing.T) {
 
 func TestCollector_DeprecatedKeysGauge(t *testing.T) {
 	t.Parallel()
-	cfg := &ThresholdConfig{
-		Defaults: map[string]float64{"mysql_threads_running": 80},
-		Tenants: map[string]map[string]ScheduledValue{
-			// two deprecated spellings (base + _critical) → gauge value 2
-			"tenant-legacy": {
-				"mysql_cpu":          SV("60"),
-				"mysql_cpu_critical": SV("90"),
-			},
-			// fully migrated → NO series (per-scrape ConstMetric semantics:
-			// finishing the migration makes the series disappear, mirroring
-			// da_custom_alert_parse_errors' absent-when-clean precedent)
-			"tenant-clean": {
-				"mysql_threads_running": SV("61"),
-			},
-		},
-	}
+	// tenant-legacy: two deprecated spellings (base + _critical) → gauge
+	// value 2. tenant-clean: fully migrated → NO series (per-scrape
+	// ConstMetric semantics: finishing the migration makes the series
+	// disappear, mirroring da_custom_alert_parse_errors' absent-when-clean
+	// precedent).
+	cfg := decodedYAML(t, "defaults:\n  mysql_threads_running: 80\n"+
+		"tenants:\n  tenant-legacy:\n    "+retiredBase+": \"60\"\n    "+retiredBase+"_critical: \"90\"\n"+
+		"  tenant-clean:\n    mysql_threads_running: \"61\"\n")
 
 	manager := newTestManager(cfg)
 	fresh, _ := freshMetrics(t)
