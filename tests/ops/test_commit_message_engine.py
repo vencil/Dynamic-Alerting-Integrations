@@ -63,6 +63,17 @@ def test_the_landed_message_check_runs_the_same_engine():
     assert not any(s.get("continue-on-error") for s in doc["jobs"]["check"]["steps"])
 
 
+@pytest.mark.parametrize("path", [WORKFLOW, LANDED], ids=["commitlint", "landed"])
+def test_who_may_omit_pass2_is_decided_by_the_engine(path):
+    """The Renovate exemption is PASS2_EXEMPT_HEAD_PREFIXES in the engine; a
+    workflow hands it the head ref and does not restate the prefix."""
+    text = path.read_text(encoding="utf-8")
+    assert "renovate/" not in text
+    job = "commitlint" if path == WORKFLOW else "check"
+    assert any("--check-pass2-trailer-strict" in r and "--head-ref" in r
+               for r in _job_runs(text, job))
+
+
 def test_the_commit_msg_hook_runs_the_same_engine():
     text = HOOK.read_text(encoding="utf-8")
     assert "pr_preflight.py" in text and "--check-commit-msg" in text

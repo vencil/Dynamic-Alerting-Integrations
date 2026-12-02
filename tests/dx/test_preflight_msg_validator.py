@@ -239,6 +239,14 @@ def test_cli_check_pr_title_without_number_reserves_five_digits() -> None:
     assert _run_cli("--check-pr-title", fits + "x").returncode == 1
 
 
+def test_cli_check_pr_title_rejects_an_empty_subject_despite_the_suffix() -> None:
+    """`feat:` + ` (#4439)` would read as subject `(#4439)`: the bare title is
+    what must carry a subject."""
+    proc = _run_cli("--check-pr-title=feat:", "--pr", "4439")
+    assert proc.returncode == 1
+    assert "conventional-commits format" in proc.stderr or "subject is empty" in proc.stderr
+
+
 def test_cli_check_pr_title_accepts_a_leading_dash_value() -> None:
     """CI passes the title as `--check-pr-title=<title>`, so a title that
     starts with `-` reaches the validator instead of argparse."""

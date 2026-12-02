@@ -81,9 +81,15 @@ def _split(message: str, trailers: Sequence[Trailer]) -> Tuple[str, str]:
     header = lines[0] if lines else ""
     rest = lines[1:]
     if trailers:
-        # Drop the bottom paragraph: it is the trailer block git parsed.
-        while rest and rest[-1].strip():
-            rest.pop()
+        # The bottom paragraph holds the trailers git parsed. Git also accepts
+        # a paragraph that mixes prose with known trailers, so drop only the
+        # lines that ARE parsed trailers and keep any prose beside them.
+        parsed = {f"{k}: {v}" for k, v in trailers}
+        start = len(rest)
+        while start and rest[start - 1].strip():
+            start -= 1
+        kept = [ln for ln in rest[start:] if ln.strip() not in parsed]
+        rest = rest[:start] + kept
     return header, "\n".join(rest).strip("\n")
 
 
@@ -91,23 +97,30 @@ def compose(title: str, number: int, messages: Sequence[str],
             trailers_of: Callable[[str], List[Trailer]] = parse_trailers) -> str:
     """PURE but for `trailers_of`. The full squash message for PR `number`.
 
-    `messages` are the PR's commit messages, oldest first. Commits the engine
-    skips (merge / revert / fixup, `is_skipped_commit`) contribute nothing:
-    a `Merge branch 'main'` body is not part of the change.
+    `messages` are the PR's commit messages, oldest first. A commit whose
+    HEADER the engine skips (merge / revert / fixup) contributes no body — a
+    `Merge branch 'main'` body is not part of the change — but its trailers
+    still count: a `Self-Review-Pass-2` on a fixup commit satisfied the PR's
+    gate and must reach main. The header alone decides, so a body line that
+    happens to start with `Merge branch` does not drop an ordinary commit.
     """
-    kept = [m for m in messages if not pr_preflight.is_skipped_commit(m)]
+    skipped = [pr_preflight.is_skipped_commit(pr_preflight._first_nonempty_line(m))
+               for m in messages]
+    n_kept = skipped.count(False)
     parts: List[str] = []
     seen: List[Trailer] = []
-    for msg in kept:
+    for msg, skip in zip(messages, skipped):
         trailers = trailers_of(msg)
-        header, body = _split(msg, trailers)
-        if len(kept) > 1:
-            parts.append(f"* {header}" + (f"\n\n{body}" if body else ""))
-        elif body:
-            parts.append(body)
         for t in trailers:
             if t not in seen:
                 seen.append(t)
+        if skip:
+            continue
+        header, body = _split(msg, trailers)
+        if n_kept > 1:
+            parts.append(f"* {header}" + (f"\n\n{body}" if body else ""))
+        elif body:
+            parts.append(body)
     out = pr_preflight.squash_header(title, number)
     if parts:
         out += "\n\n" + "\n\n".join(parts)
@@ -191,6 +204,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except (RuntimeError, ValueError, KeyError) as exc:
         print(f"error: composing the message: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
+    # GitHub lists at most 250 commits per PR and says nothing past that: a
+    # message composed from a partial list would silently drop the rest.
+    if len(messages) != pr.get("commits"):
+        print(f"❌ read {len(messages)} commit(s) of the PR's {pr.get('commits')}; "
+              "the squash message would miss the rest — merge by hand", file=sys.stderr)
+        return EXIT_VIOLATION
 
     print(message, end="")
     found = problems(message, repo_root)
@@ -214,6 +233,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                           "commit_title": title, "commit_message": body})
     rc, stdout, stderr = _gh(["-X", "PUT", f"repos/{args.repo}/pulls/{args.pr}/merge",
                               "--input", "-"], stdin=payload)
+    if rc == 124:
+        # Our wait ran out; GitHub may still have merged. Ask instead of guessing.
+        rc2, out2, _ = _gh([f"repos/{args.repo}/pulls/{args.pr}"])
+        if rc2 == 0 and json.loads(out2).get("merged"):
+            print(f"merged: {json.loads(out2).get('merge_commit_sha', '?')}")
+            return EXIT_OK
+        print(f"❌ the merge request timed out and the outcome is unknown; check with "
+              f"`gh api repos/{args.repo}/pulls/{args.pr} --jq .merged`", file=sys.stderr)
+        return EXIT_VIOLATION
     if rc != 0:
         # A head that moved since it was read lands here (409): nothing merged.
         print(f"❌ GitHub refused the merge: {stderr.strip()}", file=sys.stderr)

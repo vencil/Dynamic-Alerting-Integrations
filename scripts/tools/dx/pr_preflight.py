@@ -670,9 +670,15 @@ def check_pr_title(title: str, repo_root: Path,
     type_enum = _read_commitlint_enum(repo_root, "type-enum")
     scope_enum = _read_commitlint_enum(repo_root, "scope-enum")
 
+    # Shape and subject on the bare title: with the suffix appended, `feat:`
+    # would read as having the subject `(#N)`. Length on the landed header.
     errors = validate_conventional_header(
-        squash_header(title, pr_number), type_enum, scope_enum
+        title, type_enum, scope_enum, max_length=sys.maxsize
     )
+    landed = squash_header(title, pr_number)
+    if len(landed) > HEADER_MAX_LENGTH:
+        errors.append(f"header too long: {len(landed)} > {HEADER_MAX_LENGTH} "
+                      f"(counted as it lands on main: {landed!r})")
     if errors:
         print("❌ PR title validation failed:", file=sys.stderr)
         for e in errors:
@@ -744,7 +750,18 @@ def _pass2_doc_only_exemption(base_ref: str) -> Tuple[Optional[bool], str]:
     return True, f"{len(paths)} documentation path(s)"
 
 
-def check_pass2_trailer_strict(base_ref: str = "origin/main") -> int:
+# Branches whose PRs may omit the Self-Review-Pass-2 trailer: Renovate's
+# machine bumps. Defined once: the PR's `commitlint` job and main's `Landed
+# commit message` both pass the PR head ref, as GitHub reports it, through
+# `--head-ref`. Renovate's PRs here are opened under the owner's account, so
+# the PR author cannot tell them apart; a branch name or a commit author is
+# what is left, and either is chosen by whoever pushes. The trailer is a
+# process attestation, not a trust boundary.
+PASS2_EXEMPT_HEAD_PREFIXES = ("renovate/",)
+
+
+def check_pass2_trailer_strict(base_ref: str = "origin/main",
+                               head_ref: Optional[str] = None) -> int:
     """Validate at least one commit in `<base_ref>..HEAD` has a Self-Review-Pass-2
     trailer. Used as a CI strict-mode gate (issue #454).
 
@@ -799,6 +816,11 @@ def check_pass2_trailer_strict(base_ref: str = "origin/main") -> int:
             file=sys.stderr,
         )
         return EXIT_VIOLATION
+
+    if head_ref and head_ref.startswith(PASS2_EXEMPT_HEAD_PREFIXES):
+        print(f"⏭️  {head_ref} is a Renovate branch (PASS2_EXEMPT_HEAD_PREFIXES); "
+              "skipping Self-Review-Pass-2 trailer check.")
+        return EXIT_OK
 
     if count_proc.stdout.strip() == "0":
         print(
@@ -1685,6 +1707,12 @@ def main() -> int:
              "(is_doc_only_path, #3935)",
     )
     parser.add_argument(
+        "--head-ref",
+        default=None,
+        help="GitHub 回報的 PR head 分支；Renovate 分支（PASS2_EXEMPT_HEAD_PREFIXES）"
+             "跳過 --check-pass2-trailer-strict",
+    )
+    parser.add_argument(
         "--base-ref",
         default="origin/main",
         help="Base ref for trailer-scan range (default: origin/main). "
@@ -1718,7 +1746,7 @@ def main() -> int:
         # WARN here means the range could not be listed: fail closed.
         return EXIT_OK if result.status in (Status.PASS, Status.SKIP) else EXIT_VIOLATION
     if args.check_pass2_trailer_strict:
-        return check_pass2_trailer_strict(base_ref=args.base_ref)
+        return check_pass2_trailer_strict(base_ref=args.base_ref, head_ref=args.head_ref)
 
     report = PreflightReport()
 

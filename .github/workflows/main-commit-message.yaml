@@ -27,6 +27,8 @@ on:
 
 permissions:
   contents: read
+  # `GET /commits/{sha}/pulls`: the head ref of the PR that landed the commit.
+  pull-requests: read
 
 jobs:
   check:
@@ -54,9 +56,18 @@ jobs:
           python3 -X utf8 scripts/tools/dx/pr_preflight.py \
             --check-commit-range --base-ref "$BEFORE"
 
+      # The exemptions are the PR's (pr_preflight.py decides): the head ref
+      # comes from the PR GitHub links to the landed commit, so a Renovate
+      # bump the PR check let through is let through here too. A commit with
+      # no linked PR gets no exemption.
       - name: Self-Review-Pass-2 trailer
         env:
           BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          HEAD_REF=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
+            --jq '.[0].head.ref // ""')
           python3 -X utf8 scripts/tools/dx/pr_preflight.py \
-            --check-pass2-trailer-strict --base-ref "$BEFORE"
+            --check-pass2-trailer-strict --base-ref "$BEFORE" --head-ref "$HEAD_REF"

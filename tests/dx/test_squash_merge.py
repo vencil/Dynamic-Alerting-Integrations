@@ -62,6 +62,31 @@ class TestCompose:
         assert "conflict notes" not in out and "Merge branch" not in out
         assert "* " not in out  # one kept commit: no per-commit bullets
 
+    def test_a_skipped_commit_still_gives_its_trailers(self):
+        """The PR gate accepts a trailer on a fixup commit; main must get it."""
+        out = sm.compose("feat(dx): x", 7, [
+            _msg("feat(dx): x", "body a"),
+            _msg("fixup! feat(dx): x", "", "Self-Review-Pass-2: mutant turned red"),
+        ])
+        assert _trailer_block(out) == ["Self-Review-Pass-2: mutant turned red"]
+        assert "fixup!" not in out
+
+    def test_a_merge_line_in_a_body_does_not_drop_the_commit(self):
+        """Only the header decides a skip; the engine's multiline merge
+        patterns would otherwise match this ordinary commit's body."""
+        out = sm.compose("feat(dx): x", 7, [_msg(
+            "feat(dx): x", "Merge branch 'main' into feature was needed first.", TRAILERS_A)])
+        assert "was needed first" in out
+        assert "Self-Review-Pass-2: mutant A turned red" in out
+
+    def test_prose_sharing_the_trailer_paragraph_is_kept(self):
+        """Git parses a known trailer out of a mixed last paragraph; only the
+        trailer line moves to the block, the prose stays in the body."""
+        msg = "feat(dx): x\n\nMigration needs a restart.\nSigned-off-by: A <a@example.com>\n"
+        out = sm.compose("feat(dx): x", 7, [msg])
+        assert "Migration needs a restart." in out
+        assert _trailer_block(out) == ["Signed-off-by: A <a@example.com>"]
+
     def test_a_body_without_trailers_is_kept_whole(self):
         out = sm.compose("docs: x", 7, [_msg("docs: x", "line one\n\nline two")])
         assert "line one\n\nline two" in out
@@ -89,10 +114,18 @@ class _FakeGh:
     def __call__(self, args, stdin=None):
         self.calls.append((tuple(args), stdin))
         if args[0] == "-X":
+            self.merge_attempted = True
             return self.merge_rc, json.dumps({"sha": "abc"}), "409 head moved"
         if "/commits" in args[0]:
             return 0, json.dumps([{"commit": {"message": m}} for m in self.commits]), ""
-        return 0, json.dumps(self.pr), ""
+        pr = dict(self.pr)
+        pr.setdefault("commits", len(self.commits))
+        if getattr(self, "merge_attempted", False):
+            pr["merged"] = self.merged_after
+            pr["merge_commit_sha"] = "beef"
+        return 0, json.dumps(pr), ""
+
+    merged_after = False
 
 
 def _pr(state="clean", **kw):
@@ -137,6 +170,26 @@ class TestMain:
         gh = _FakeGh(_pr(), [_msg("feat(dx): x")], merge_rc=1)
         monkeypatch.setattr(sm, "_gh", gh)
         assert sm.main(["7", "--merge"]) == 1
+
+    def test_refuses_when_github_listed_fewer_commits_than_the_pr_has(self, monkeypatch):
+        """GitHub lists at most 250 commits per PR, silently: a message from a
+        partial list would drop the rest."""
+        gh = _FakeGh(_pr(commits=300), [_msg("feat(dx): x")])
+        monkeypatch.setattr(sm, "_gh", gh)
+        assert sm.main(["7", "--merge"]) == 1
+        assert not any(a[0] == "-X" for a, _ in gh.calls)
+
+    @pytest.mark.parametrize("merged, want", [(True, 0), (False, 1)],
+                             ids=["merged-after-all", "unknown"])
+    def test_a_timed_out_merge_is_asked_about_not_assumed(self, monkeypatch, capsys,
+                                                          merged, want):
+        gh = _FakeGh(_pr(), [_msg("feat(dx): x")], merge_rc=124)
+        gh.merged_after = merged
+        monkeypatch.setattr(sm, "_gh", gh)
+        assert sm.main(["7", "--merge"]) == want
+        err = capsys.readouterr().err
+        if not merged:
+            assert "outcome is unknown" in err and "refused" not in err
 
     def test_gh_failure_is_a_caller_error(self, monkeypatch):
         monkeypatch.setattr(sm, "_gh", lambda args, stdin=None: (127, "", "gh not found"))

@@ -79,12 +79,13 @@ jobs:
 
       # Blocking since #4224 A6 (it was continue-on-error "until adoption
       # stabilises", #454, closed). Who may omit the trailer is defined once,
-      # in pr_preflight.py (`is_doc_only_path` / `PASS2_DOC_ONLY_RULE`, #3935);
-      # do not restate it here. Renovate's machine bumps carry no trailer.
+      # in pr_preflight.py — doc-only PRs (`PASS2_DOC_ONLY_RULE`, #3935) and
+      # Renovate branches (`PASS2_EXEMPT_HEAD_PREFIXES`); this step only hands
+      # it the head ref. Do not restate either rule here.
       - name: Self-Review-Pass-2 trailer
-        if: ${{ !startsWith(github.head_ref, 'renovate/') }}
         env:
           BASE: ${{ steps.base.outputs.ref }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           python3 -X utf8 scripts/tools/dx/pr_preflight.py \
-            --check-pass2-trailer-strict --base-ref "$BASE"
+            --check-pass2-trailer-strict --base-ref "$BASE" --head-ref "$HEAD_REF"
