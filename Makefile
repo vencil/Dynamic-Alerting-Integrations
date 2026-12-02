@@ -781,11 +781,11 @@ sync-counts: $(DA_READ_PREREQ) ## 把 README／CLAUDE.md 等處的計數寫回�
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/bump_docs.py --sync-counts
 
 .PHONY: pre-tag
-pre-tag: version-check lint-docs lint-image-caveats init-chart-pin-published wizard-chart-pins-released playbook-freshness-ll changelog-fragments-consumed draft-advisory-check advisory-patched-check benchmark-report-warn docker-build-all trivy-scan-all ## ⛔ Pre-tag 品質閘門（所有檢查必須通過才能打 tag；benchmark-report + trivy informational）
+pre-tag: version-check lint-docs lint-image-caveats init-chart-pin-published wizard-chart-pins-released playbook-freshness-ll changelog-fragments-consumed changelog-release-date draft-advisory-check advisory-patched-check benchmark-report-warn docker-build-all trivy-scan-all ## ⛔ Pre-tag 品質閘門（所有檢查必須通過才能打 tag；benchmark-report + trivy informational）
 	@echo ""
 	@echo "============================================================"
 	@echo "  Pre-tag Gate: version-check ✅  lint-docs ✅  image-caveats ✅  init-chart-pin ✅  wizard-chart-pins ✅  playbook-freshness (advisory — read its output above; it never blocks)"
-	@echo "  Changelog fragments assembled ✅  Draft-advisory check ✅  Advisory patched versions ✅  Docker build (8 self-built images) ✅  Trivy CVE scan (informational)"
+	@echo "  Changelog fragments assembled ✅  Changelog release date (advisory — read its output above)  Draft-advisory check ✅  Advisory patched versions ✅  Docker build (8 self-built images) ✅  Trivy CVE scan (informational)"
 	@echo "  Bench baseline: .build/bench-baseline.txt (informational, issue #60 Phase 1)"
 	@echo "  Safe to create tags."
 	@echo "============================================================"
@@ -797,6 +797,20 @@ pre-tag: version-check lint-docs lint-image-caveats init-chart-pin-published wiz
 .PHONY: changelog-fragments-consumed
 changelog-fragments-consumed: ## ⛔ 擋住「changelog.d/ 還有沒組裝的片段就打 tag」（#2102）
 	@python3 scripts/tools/dx/generate_changelog.py --check-consumed
+
+# --- #4396: the new heading's date is checked against its tag's commit ---
+# changelog-tag-parity holds every `## [vX.Y.Z] ... (date)` to the UTC date of
+# the commit its tag points to. The wrap-up PR writes that date before the tag
+# exists, so it is a guess; --pre-tag prints a ⚠️ when the newest, untagged
+# heading is not dated like HEAD (the commit a tag pushed now lands on).
+# The date advice itself never blocks (no --ci, so findings exit 0): a wrong
+# date is fixed by a PR after the tag, and the gate enforces it on the next
+# change to a CHANGELOG file. ⚠️ It still exits 2, and stops pre-tag, when it
+# cannot judge at all: no final v* tag, an unreadable tag commit, a shallow
+# clone missing tags, or no resolvable diff base — fetch the tags and rerun.
+.PHONY: changelog-release-date
+changelog-release-date: ## 提示新版段落日期與 HEAD commit 的 UTC 日期不符（advisory；#4396）
+	@python3 -X utf8 scripts/tools/lint/check_changelog_tag_parity.py --pre-tag
 
 # --- #1269 / TRK-354: unpublished draft security advisory gate ---
 # WHY THIS IS A MAKE TARGET AND NOT ONLY A CHECKLIST LINE: a draft advisory
@@ -1189,7 +1203,8 @@ lint-palette: portal-deps ## Tailwind 色票 ratchet：ESLint（新增或殘留 
 
 # 遷掉色票、刪檔或改名後重寫 suppressions：先 prune（rc 1 代表還有未 suppress 的報告，
 # 例如改名後的新路徑，交給下一步），再 --suppress-rule 補上。新增的色票也會被這一步
-# 吸收，所以最後跑 diff 檢查：任一檔高於 diff base 即 rc 1。ESLint 寫出的檔沒有結尾換行，
+# 吸收，所以最後跑 diff 檢查：任一檔高於 diff base 即 rc 1；被豁免指令壓住的色票數上升
+# 也是 rc 1（放行：PR_BODY 帶 `bypass-lint: palette-exemption` 區塊，見 ADR-013）。ESLint 寫出的檔沒有結尾換行，
 # 補上以免 file-hygiene 每次都改它。
 .PHONY: palette-suppressions
 palette-suppressions: portal-deps ## 重寫 tools/portal/eslint-suppressions.json（prune ＋ re-suppress），再跑 diff 檢查

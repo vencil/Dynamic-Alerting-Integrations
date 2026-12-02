@@ -204,8 +204,9 @@ function buildConfig(entryPoints, { watch = false } = {}) {
 
 /**
  * Every file the bundle reads, as absolute paths (a virtual module such as
- * `lucide-virtual:lucide-react` is kept as esbuild names it). Builds in
- * memory with a metafile; writes nothing.
+ * `lucide-virtual:lucide-react`, and esbuild's own `<data:...>` for a data:
+ * URL import, are kept as esbuild names them, not resolved to a path that
+ * does not exist). Builds in memory with a metafile; writes nothing.
  */
 async function bundleInputs(entryPoints) {
   const result = await esbuild.build({
@@ -215,7 +216,7 @@ async function bundleInputs(entryPoints) {
     logLevel: 'silent',
   });
   return Object.keys(result.metafile.inputs).map((p) =>
-    (/^[\w-]+:/.test(p) ? p : resolve(process.cwd(), p)));
+    (/^(?:[\w-]+:|<)/.test(p) ? p : resolve(process.cwd(), p)));
 }
 
 async function main() {

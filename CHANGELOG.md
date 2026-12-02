@@ -28,7 +28,7 @@ Security hotfix，backport 於 v2.9.0 之上。收斂 tenant-api / da-portal 的
 
 - 平台 `v2.9.0 → v2.9.1`；tenant-api chart `2.9.7 → 2.9.8`（OCI 重發，appVersion `2.7.0` 不變）。da-portal chart 不變（image 未動、chart 隨 repo 樹發佈）。
 
-## [v2.9.0] — 租戶自助告警 (Custom Alerts) + 租戶聯邦 + 寫入平面韌性 (2026-06-06)
+## [v2.9.0] — 租戶自助告警 (Custom Alerts) + 租戶聯邦 + 寫入平面韌性 (2026-06-09)
 
 v2.9.0 把平台從「平台 authored 告警」推進為**租戶自助的宣告式告警引擎**，並讓 v2.8.0 outline 的多項深水區能力落地。戰略主題是**從第一個客戶的實際使用去 harden — reactive > predictive**：三條主線是 (1) **Custom Alerts**（租戶用平台 authored 的參數化 recipe 自訂告警、**不寫 PromQL**，ADR-024 能力 B）、(2) **Tenant Federation**（ADR-020 token endpoint + gateway + policy + offboarding 從 outline 走到可部署）、(3) **寫入平面 single-writer 韌性**（ADR-023 把 GitOps 寫入路徑的幽靈寫者 / 孤兒寫入 / rate-limit / 優雅關機系統性補強）。同時平台日誌彙整、IaC SAST 四層、與一輪 silent-failure 反應式硬化（含一個燒了兩個月的 P0 prod drift）一併收斂。
 
@@ -235,7 +235,7 @@ SLO 維持 v2.7.0：cold load 112 ms / 1000 tenants；reload 熱路徑 1.3 ms �
 - Tenant API hardening：升前讀 [`tenant-api-hardening.md`](docs/api/tenant-api-hardening.md) §3 affected endpoints + §5 known gaps（含 open-mode 升級 checklist）
 
 ---
-## [v2.7.0] — 千租戶配置架構 + 元件健壯化 (2026-04-19)
+## [v2.7.0] — 千租戶配置架構 + 元件健壯化 (2026-04-18)
 
 v2.7.0 把租戶配置的資料結構升級為可支撐千租戶規模（`conf.d/` 階層 + `_defaults.yaml` 繼承引擎 + dual-hash 熱重載），把 v2.6.0 的 Design Token 定義推進到全面採用，並把測試與 CI 從「能跑」升級為「可規模化」。
 
@@ -692,7 +692,7 @@ v2.3.0 聚焦四大主題：Operator-Native 整合、Multi-Instance Management U
 
 ---
 
-## [v2.2.0] — 採用管線 + UX 升級 + 運維工具 (2026-03-17)
+## [v2.2.0] — 採用管線 + UX 升級 + 運維工具 (2026-03-18)
 
 v2.2.0 聚焦三大主題：降低採用門檻的 Adoption Pipeline、Portal 互動體驗全面升級、配置運維新工具。新增 2 個 CLI 工具、3 個互動工具、Portal 三大 Tab 重構、24 個 Template Gallery 模板、5-tenant 展演腳本與 Hands-on Lab。
 
@@ -755,7 +755,7 @@ v2.2.0 聚焦三大主題：降低採用門檻的 Adoption Pipeline、Portal 互
 
 ---
 
-## [v2.1.0] — 運維自助 + 告警智能化 + 性能優化 + 跨域路由 (2026-03-16)
+## [v2.1.0] — 運維自助 + 告警智能化 + 性能優化 + 跨域路由 (2026-03-17)
 
 v2.1.0 自 v2.0.0 起的全量升級。涵蓋 Go Exporter 增量熱載入、告警關聯分析、跨域路由架構 (ADR-006/007)、生態整合 (Backstage Plugin)、5 個新 CLI 工具、3 個互動工具、測試 +75%（1,759 → 3,070）、文件治理與正確性全面校正。
 

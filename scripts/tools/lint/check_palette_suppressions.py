@@ -18,20 +18,35 @@ and fails when any file's count rose.
   to compare, exit 0 with a note.
 * Only the JSON files are compared; no JavaScript is read for the verdict.
 
-It also LISTS, without changing the exit code, every changed file whose
-exemptions grew against the base: more palette reports suppressed by an
+It also FAILS (exit 1) on every changed file whose exemptions grew against
+the base: more palette reports suppressed by an
 ``eslint-disable-next-line da/no-tailwind-palette -- <reason>`` directive
 than the base text has (as ESLint reports them in ``suppressedMessages``,
-linting the base text and the head text), or a new reason. Counting reports,
-not directives, shows classes added on an already exempted line, a directive
-moved to a line with more classes, and one directive over a multi-line
-template literal.
+linting the base text and the head text), or a new reason. Each such file is
+listed as ``file:line -- reason (N 個)``. Counting reports, not directives,
+catches classes added on an already exempted line, a directive moved to a
+line with more classes, and one directive over a multi-line template
+literal. A renamed file's base text is linted under its old path, so a
+file renamed into the lint scope (from tests/, or from a suffix ESLint does
+not lint) starts from 0. A trade within one file (one exempted line loses a class, another
+gains one) keeps the total and is not caught.
 
-Exit: 0 no rise, 1 a count rose (or another rule is suppressed), 2 no
-verdict (git, the JSON, or the directive listing failed).
+An exemption that is meant to be there is let through by the PR body
+(docs/internal/lint-policy.md §4), read from --pr-body-file or $PR_BODY:
+
+    bypass-lint: palette-exemption
+    reason: <why these exemptions are legitimate>
+
+The bypass covers only the exemption growth: exit 0, the listing and the
+reason are printed. A suppressions count that rose still fails.
+
+Exit: 0 nothing grew (or only exemptions, bypassed), 1 a count rose, another
+rule is suppressed, or exemptions grew without a bypass, 2 no verdict (git,
+the JSON, or the directive listing failed).
 
 Usage:
     python3 scripts/tools/lint/check_palette_suppressions.py [--diff-base REF]
+        [--pr-body-file PATH]
 """
 from __future__ import annotations
 
@@ -53,7 +68,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import _lib_engine  # noqa: E402
 import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
-from _lint_helpers import DiffBaseMissingError, resolve_diff_base_labeled  # noqa: E402
+from _lint_helpers import (  # noqa: E402
+    DiffBaseMissingError,
+    parse_bypass_tag,
+    resolve_diff_base_labeled,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PORTAL_REL = "tools/portal"
@@ -64,6 +83,8 @@ RULE = "da/no-tailwind-palette"
 #: config for the file), so there is no second copy of eslint.config.mjs's scope.
 SCOPE_ROOTS = (PORTAL_REL,)
 LISTER = REPO_ROOT / PORTAL_REL / "eslint-rules" / "list-palette-directives.mjs"
+#: The lint-name a PR body names to let exemption growth through (lint-policy §4).
+BYPASS_NAME = "palette-exemption"
 
 Suppressions = Dict[str, Dict[str, int]]
 
@@ -225,10 +246,13 @@ def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) ->
             raise NoVerdict(f"cannot read {new}: {exc}") from exc
         items.append({"key": f"head:{new}", "filePath": _portal_key(new),
                       "text": _utf8_or_none(head_raw)})
-        if old is not None and status != "A":
+        if old is not None and status != "A" and old.startswith(PORTAL_REL + "/"):
             shown = _git_ok(["show", f"{base}:{old}"], binary=True)
-            # Linted under the head path so the same config block applies.
-            items.append({"key": f"base:{new}", "filePath": _portal_key(new),
+            # Linted under the OLD path: the base side counts only what the
+            # rule linted at the base. A file renamed into the scope (from
+            # tests/, or from a suffix ESLint does not lint) comes back
+            # "skipped" and counts 0, so its exemptions all count as new.
+            items.append({"key": f"base:{new}", "filePath": _portal_key(old),
                           "text": _utf8_or_none(shown.stdout)})
     if not any(k["key"].startswith("head:") for k in items):
         return []
@@ -251,7 +275,8 @@ def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) ->
             continue
         path = key[len("head:"):]
         head_d = by_key[key]["directives"]
-        base_d = by_key.get(f"base:{path}", {"directives": []})["directives"]
+        base_r = by_key.get(f"base:{path}")
+        base_d = [] if base_r is None or base_r["skipped"] else base_r["directives"]
         head_n = sum(d["count"] for d in head_d)
         base_n = sum(d["count"] for d in base_d)
         new_reason = Counter(d["reason"] for d in head_d) - Counter(d["reason"] for d in base_d)
@@ -262,10 +287,23 @@ def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) ->
     return out
 
 
+def _read_pr_body(pr_body_file: str | None) -> str | None:
+    """Read PR body from --pr-body-file or $PR_BODY env var."""
+    if pr_body_file:
+        try:
+            return Path(pr_body_file).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"WARN: cannot read --pr-body-file {pr_body_file}: {e}", file=sys.stderr)
+    return os.environ.get("PR_BODY") or None
+
+
 def main(argv: List[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--diff-base", default=None,
                         help="Base ref (default: LINT_DIFF_BASE / GITHUB_BASE_REF / origin/main merge base).")
+    parser.add_argument("--pr-body-file", default=None,
+                        help=f"File holding the PR body (default: $PR_BODY); a "
+                             f"`bypass-lint: {BYPASS_NAME}` block there lets exemption growth through.")
     args = parser.parse_args(argv)
 
     try:
@@ -282,19 +320,31 @@ def main(argv: List[str] | None = None) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
+    exemptions_fail = False
     if added:
-        print(f"note: palette reports suppressed by {RULE} directives grew against "
-              f"{label} — a reviewer must judge each one (exit code unchanged):")
+        print(f"palette reports suppressed by {RULE} directives grew against {label}:")
         for entry in added:
             print(f"  {entry['path']}: {entry['base']} -> {entry['head']} suppressed")
             for line, reason, count in entry["entries"]:
                 print(f"    {entry['path']}:{line}  -- {reason} ({count} 個)")
+        bypass_reason = parse_bypass_tag(_read_pr_body(args.pr_body_file), BYPASS_NAME)
+        if bypass_reason:
+            print(f"\n⚠️  BYPASSED via PR body (bypass-lint: {BYPASS_NAME}): {bypass_reason}\n"
+                  f"   {len(added)} file(s) above are author-acknowledged; a reviewer must "
+                  "confirm each exemption.")
+        else:
+            exemptions_fail = True
+            print(f"\n✗ {len(added)} file(s) with more palette exemptions than {label}.\n"
+                  "Use a --da-color-* token instead. If the exemption is deliberate, add to the\n"
+                  "PR description (docs/internal/lint-policy.md §4):\n"
+                  f"    bypass-lint: {BYPASS_NAME}\n"
+                  "    reason: <why these exemptions are legitimate>")
         print()
 
     if base_supp is None:
         print(f"note: {SUPPRESSIONS_REL} does not exist at {label}; nothing to compare "
               "(the change that introduces it).")
-        return EXIT_OK
+        return EXIT_VIOLATION if exemptions_fail else EXIT_OK
 
     renames = {_portal_key(new): _portal_key(old)
                for status, old, new in chg if status == "R" and old and new}
@@ -302,12 +352,13 @@ def main(argv: List[str] | None = None) -> int:
     total = sum(r.get(RULE, 0) for r in head.values())
     if not findings:
         print(f"✓ palette suppressions: no file above {label} ({total} suppressed).")
-        return EXIT_OK
+        return EXIT_VIOLATION if exemptions_fail else EXIT_OK
     for line in findings:
         print(f"  {line}")
     print(f"\n✗ {len(findings)} palette suppression finding(s) against {label}.\n"
           "New raw Tailwind palette classes are blocked: use a --da-color-* token,\n"
-          f"or `// eslint-disable-next-line {RULE} -- <reason>` on a deliberate line.\n"
+          f"or `// eslint-disable-next-line {RULE} -- <reason>` on a deliberate line\n"
+          f"(with `bypass-lint: {BYPASS_NAME}` in the PR body, docs/internal/lint-policy.md §4).\n"
           "Do not absorb them with `--suppress-rule`; after a rename, re-run\n"
           "`make palette-suppressions` (the old key maps to the new one here).")
     return EXIT_VIOLATION

@@ -287,6 +287,17 @@ def test_visible_text_needs_one_result_per_input_with_well_formed_nodes():
             proof(_cp(rc, out), {"paths": paths})
 
 
+def test_bundle_inputs_needs_a_non_empty_list_of_paths():
+    """#4402: build.mjs --inputs, read by _lib_portal_bundle. An empty list is
+    an unknown scope, not an empty one."""
+    proof = E.PROOFS[("node", "bundle-inputs")]
+    assert proof(_cp(0, '["/p/a.jsx","lucide-virtual:x"]'), {}) == ["/p/a.jsx", "lucide-virtual:x"]
+    for rc, out in [(0, "[]"), (1, '["/p/a.jsx"]'), (0, '[""]'), (0, '[1]'),
+                    (0, '{"a": 1}'), (0, ""), (0, "nope")]:
+        with pytest.raises(E.NoProof):
+            proof(_cp(rc, out), {})
+
+
 def test_cli_playground_needs_a_non_empty_catalog():
     proof = E.PROOFS[("node", "cli-playground")]
     row = '[{"key":"k","kind":"bare","cmd":"da-tools x"}]'

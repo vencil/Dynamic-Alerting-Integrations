@@ -31,6 +31,13 @@ Glossary registries are parsed straight from ``docs/glossary.md``:
                 (+ parenthetical abbreviations), case-insensitive.
   - Internal  = the codename templates in the Internal section's table.
 
+The portal (#4402) is read the way Layer 1 reads it, through the same
+functions: only the files its production bundle ships (esbuild's metafile
+inputs), and in them only the text a user can see — a source's string
+literals, template text and JSX text (TypeScript parser), a JSON data file's
+strings. Comments and front matter are not read. Each line of such a piece
+of text is one line for the detectors below.
+
 Template syntax (readers can ignore; the lint compiles it):
   ``{N}`` → a run of digits      ``{X}``  → a single ASCII letter
   ``{x}`` → a single lowercase   ``{AE}`` → a single uppercase A–E
@@ -62,7 +69,9 @@ Exit codes:
     0  no hard violations (or bypass matched with audit-trail warning)
     1  hard violation(s) found (with --ci): internal leak, or — with --strict —
        any unregistered shape token
-    2  glossary registries empty — glossary.md missing or section renamed
+    2  glossary registries empty — glossary.md missing or section renamed;
+       or the portal could not be read (its bundle's inputs could not be
+       listed, or a shipped file could not be parsed)
 """
 from __future__ import annotations
 
@@ -89,8 +98,10 @@ from _lint_helpers import parse_bypass_tag  # noqa: E402
 from check_codename_leak import (  # noqa: E402
     DEFAULT_SCAN_PATHS,
     FULL_SCAN_PATHS,
+    PortalParseUnavailable,
     _is_code_comment,
-    is_portal_source,
+    extract_visible_text,
+    is_portal_file,
     iter_files,
 )
 
@@ -326,6 +337,17 @@ def scan_line(
     return internal_hits, unregistered
 
 
+def portal_lines(nodes: list[tuple]) -> list[tuple[int, str]]:
+    """``(line, text)`` for each line of each visible-text node (a literal,
+    a JSX text, a JSON string), at its line in the file."""
+    out: list[tuple[int, str]] = []
+    for node in nodes:
+        start, _end, text = node[:3]
+        for offset, seg in enumerate(text.split("\n")):
+            out.append((start + offset, seg.rstrip("\r")))
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__.strip().splitlines()[0],
@@ -357,7 +379,15 @@ def main() -> int:
         return EXIT_CALLER_ERROR
 
     scan_paths = FULL_SCAN_PATHS if args.scope == "full" else DEFAULT_SCAN_PATHS
-    files = iter_files(scan_paths)
+    try:
+        files = iter_files(scan_paths)
+        # The shipped portal files, read through Layer 1's parser: only the
+        # text a user sees (#4402). Line by line, every comment would count.
+        portal_text = extract_visible_text(
+            [fp for fp in files if is_portal_file(fp) and fp.resolve() not in GLOSSARY_SELF])
+    except PortalParseUnavailable as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     # Fast path: in --ci without --strict, only internal-pattern leaks gate, so
     # skip the expensive shape-discovery scan (DX — keeps the auto-stage hook
@@ -375,21 +405,18 @@ def main() -> int:
         # Don't scan the glossary editions — they legitimately list codenames.
         if fp.resolve() in GLOSSARY_SELF:
             continue
-        # Portal sources (#4369) are Layer 1's alone: only their literals and
-        # JSX text are user-visible, and Layer 1 reads those through a parser.
-        # Read line by line here, every `/* */` and front-matter line would
-        # count as a leak. Reading them here too is a follow-up of #4369.
-        if is_portal_source(fp):
-            continue
-        try:
-            text = fp.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, PermissionError):
-            continue
-        suffix = fp.suffix.lower()
         rel = fp.relative_to(REPO_ROOT).as_posix()
-        for i, line in enumerate(text.splitlines(), 1):
-            if _is_code_comment(line, suffix):
+        if is_portal_file(fp):
+            lines = portal_lines(portal_text.get(fp, []))
+        else:
+            try:
+                text = fp.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, PermissionError):
                 continue
+            suffix = fp.suffix.lower()
+            lines = [(i, line) for i, line in enumerate(text.splitlines(), 1)
+                     if not _is_code_comment(line, suffix)]
+        for i, line in lines:
             hits, unreg = scan_line(line, internal, approved, discover=discover)
             for tmpl, match in hits:
                 internal_findings.append((rel, i, tmpl, match, line.rstrip()[:120]))

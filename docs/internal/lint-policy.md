@@ -95,6 +95,17 @@ def get_added_lines(file_path, base="origin/main"):
 
 Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 re-run CI。**這是預期行為**，不是 bug——它正是「合併後的最終狀態必須合法」的保證。
 
+### 代號 lint 讀 portal 的方式（#4369、#4402）
+
+`check_codename_leak.py`（Layer 1）與 `check_codename_gate.py`（Layer 2）讀 portal 的方式相同，且共用同一組函式：
+
+- **範圍是會出貨的檔**：由 esbuild metafile 的 inputs 決定（`node tools/portal/build.mjs --inputs`，經 `scripts/tools/_lib_portal_bundle.py`）。被 import 進 bundle 的 JSON 資料檔要掃；portal 從 repo 其他地方 import 的檔、`tools/portal` 底下 symlink 指向的檔（metafile 記的是實體路徑）也要掃，因為它們一樣出貨。`tools/portal` 底下的 README、`CLAUDE.md` 等開發者文件，以及沒有被任何 entry import 的原始碼不掃。
+- **取不到範圍就是結束碼 2**，不會當成「沒有東西要掃」：沒有 node、esbuild 沒裝、build 失敗、inputs 裡沒有 portal 自己的檔；inputs 裡有 repo 以外的檔（不在 portal 的 `node_modules` 裡）、不是實際一般檔的 input（import 帶 `?`／`#` 後綴、`data:` URL），或 build 沒定義過的虛擬模組；出貨的檔不能以 UTF-8 讀取（esbuild 照樣打包）。
+- **只看使用者看得到的文字**：原始碼用 TypeScript parser 取字串字面值、template 文字、JSX 文字與 JSX 屬性字串，註解與 front matter 不看；JSON 看每個字串 token，物件的 key 也算，因為 portal 會用 `Object.keys`／`Object.entries` 把 key 顯示出來，lint 分不出哪些 key 會上畫面。
+- **diff 模式下出貨的檔整檔檢查，是設計**：Layer 1 對其他檔只看新增行，對 portal 出貨的檔則和 `--full-scan` 一樣整檔看。一個 PR 第一次把舊檔 import 進 bundle 時，那個檔一行都沒新增，舊內容卻整份出貨；多行 template 或 JSX 文字也是一段 UI 文字。所以只改出貨檔的一行，也會被告知同檔別處的舊代號，這不是誤報，處理方式是一併改掉。portal 目前是乾淨的，代價只有 parse 的時間。
+- **已知邊界：跳脫寫法不在範圍**。比對的是字面值的原始碼片段，不是解碼後的值，所以 `"PR-\u0031"`、JSX entity `PR-&#49;2` 這類寫法不會命中；字串拼接、由變數組字也一樣。這些屬於刻意規避，靜態掃描本來就擋不了，目前不處理。日後要處理，做法是改掃解碼後的值，並另外維護解碼後文字與原始行號的對應。
+- **parity 的副作用**：兩支 hook 的 `files:` 由 `tests/lint/test_check_codename_leak_portal.py` 對全部受追蹤檔雙向比對，portal 部分以實際 inputs 計。`tools/portal/entries/` 或 `src/` 底下出現沒有被任何 entry import 的受追蹤 js／jsx／ts／tsx／json 時，Python Tests 會轉紅：要嘛縮窄 `files:`，要嘛刪掉那個死檔。
+
 ## 4. Bypass 機制（PR-level，僅限 (b) class）
 
 ### 為什麼要 bypass
@@ -113,7 +124,7 @@ reason: <≥30 words 解釋為何此例外合法>
 issue: #<NN>  (optional — 若需後續追蹤)
 ```
 
-**已註冊的 bypass lint-name**：`codename-leak`（Layer 1）、`codename-gate`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）。lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串。
+**已註冊的 bypass lint-name**：`codename-leak`（Layer 1）、`codename-gate`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）、`palette-exemption`（`check_palette_suppressions.py`：某檔被 `eslint-disable-next-line da/no-tailwind-palette` 壓住的色票數上升或出現新理由時放行；只放行豁免的增加，suppressions 計數上升照擋，#4435）。lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串。
 
 **CI 邏輯**（`check_*_lint` GitHub Action）：
 

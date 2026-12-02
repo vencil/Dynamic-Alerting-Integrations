@@ -498,6 +498,21 @@ def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[
     return doc
 
 
+def _node_bundle_inputs(proc: subprocess.CompletedProcess, expect: dict) -> list[str]:
+    """``tools/portal/build.mjs --inputs`` (#4402, read by
+    ``_lib_portal_bundle``): rc 0 and a non-empty JSON list of non-empty
+    strings, the metafile's inputs. An empty list is a bundle whose scope is
+    unknown, not a bundle with nothing in it; a non-zero exit (esbuild not
+    installed, an import that does not resolve) is no run."""
+    if proc.returncode != 0:
+        raise NoProof("non-zero exit")
+    doc = _json_stdout(proc)
+    if not (isinstance(doc, list) and doc
+            and all(isinstance(p, str) and p for p in doc)):
+        raise NoProof("stdout is not a non-empty list of input paths")
+    return doc
+
+
 def _node_palette_directives(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
     """check_palette_suppressions' directive lister
     (``tools/portal/eslint-rules/list-palette-directives.mjs``, ESLint from the
@@ -653,6 +668,7 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("kubectl", "replace"): _kubectl_exited,  # #3900: generate-routes --apply
     ("mmdc", "render"): _mmdc_render,
     ("node", "esbuild-parse"): _node_esbuild_parse,
+    ("node", "bundle-inputs"): _node_bundle_inputs,  # #4402: _lib_portal_bundle
     ("node", "cli-playground"): _node_cli_playground,
     ("node", "palette-directives"): _node_palette_directives,  # #4292
     ("node", "visible-text"): _node_visible_text,  # #4369: check_codename_leak

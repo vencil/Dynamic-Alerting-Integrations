@@ -207,6 +207,8 @@ git push origin v<PLATFORM>
 # ⚠️ 不推未變更 component 的 tag — 版號不變時不推（dev-rule #7）
 ```
 
+> **段落日期以 tag 為準（[#4396](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4396)）**：`changelog-tag-parity` 要求 `CHANGELOG.md` 與 `CHANGELOG-archive.md` 的每個 `## [vX.Y.Z] … (YYYY-MM-DD)` 都有同名平台 tag，且日期等於該 tag 指向的 commit 的 **UTC** 日期（不是 tag 物件的日期，也不是 GitHub Release 的建立日）。收尾 PR 寫下的日期是預估：merge 晚了一天、或在 UTC 換日後才打 tag，就會不符。`make pre-tag` 的 `changelog-release-date` 會先比對新段落與 HEAD（即將被打 tag 的 commit）的 UTC 日期，不符時印 ⚠️，不擋。tag 推上去後若它出現 `::warning`（沒改到 CHANGELOG 的 PR）或轉紅（改到 CHANGELOG 的 PR），開一支 PR 把段落日期改成訊息裡給的日期即可，不需要動 tag。
+
 ### Step 3.5: 起草 release body（Readiness statement template）
 
 GitHub Release page 是客戶下載 binary 必經的入口；release body 兼任「**v\<MAJOR\>.\<MINOR\>.0** readiness statement」— 不在 repo 內另開 `release-readiness/*.md` 避免文件碎片化。**本 template 為版號中性（version-agnostic）**，套用於 v2.x、v3.x、v4.x 以及未來所有 major / minor release（patch / hotfix release 用簡化版只列「what changed」）。每次 release 從以下 skeleton 拼出 `$bodyText`，貼進 Step 4 的 PowerShell payload。
