@@ -284,7 +284,8 @@ def test_readme_cp_fallback_then_bare_build(nested, kustomize, tmp_path):
     #4266：子目錄檔也複製進 base（以它的 key 為檔名），所以預設的 load
     restrictor 照樣建得起來。README 說這條指令要 bash。"""
     _root, out = _generate(tmp_path, nested=nested)
-    proc = _run(["bash", "-c", _readme_cp_fallback(out)], _base(out))
+    bash = shutil.which("bash") or pytest.skip("bash is not on PATH")
+    proc = _run([bash, "-c", _readme_cp_fallback(out)], _base(out))
     assert proc.returncode == 0, f"README cp fallback failed: {proc.stderr}"
     assert not any(p.is_symlink() for p in _base(out).iterdir())
     _assert_built(_run([kustomize, "build", "kustomize/overlays/prod"], out), out)
