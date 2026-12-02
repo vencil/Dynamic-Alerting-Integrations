@@ -367,6 +367,17 @@ def test_a_metric_dictionary_key_must_be_served_or_an_older_name(tmp_path, da_re
     assert out == [f"metric-dictionary.yaml files {k}{tail}" for k in ("demo_req", "demo_typo")], out
 
 
+def test_a_metric_dictionary_that_is_not_a_mapping_cannot_run(tmp_path, da_read_env) -> None:
+    """A dictionary whose top level is a list is the caller's error (rc 2),
+    named — not a traceback."""
+    rules = tmp_path / "rule-pack-demo.yaml"
+    rules.write_text("groups:\n  - name: g\n    rules:\n"
+                     "      - record: 'r:a'\n        expr: 'demo_up'\n", encoding="utf-8")
+    with pytest.raises(cec.CannotRun, match="not a mapping of metric names"):
+        cec.capture_findings("demo", copy.deepcopy(_SYNTH_DOC),
+                             {"0:a": cec.parse_exposition(_UP)}, rule_pack=rules, dictionary=["bad"])
+
+
 def test_an_or_side_whose_family_is_captured_but_not_selected_is_a_finding(tmp_path, da_read_env) -> None:
     """The exemption is for a family no capture has. A captured family that
     the matchers miss is a wrong selector, listed or not."""

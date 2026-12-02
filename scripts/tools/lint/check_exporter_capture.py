@@ -493,6 +493,9 @@ def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path |
     out += identity_findings(registry_lib.pack_exporters(doc).get(pack) or [], captures)
     if dictionary is None:
         dictionary = load_yaml_file(METRIC_DICTIONARY) or {}
+    if not isinstance(dictionary, dict):
+        raise CannotRun(f"{METRIC_DICTIONARY} is not a mapping of metric names "
+                        f"(its top level is a {type(dictionary).__name__})")
     out += dictionary_findings(pack, meta, captures, dictionary)
     return out
 
