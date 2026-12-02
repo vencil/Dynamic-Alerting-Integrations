@@ -84,11 +84,23 @@ def _split(message: str, trailers: Sequence[Trailer]) -> Tuple[str, str]:
         # The bottom paragraph holds the trailers git parsed. Git also accepts
         # a paragraph that mixes prose with known trailers, so drop only the
         # lines that ARE parsed trailers and keep any prose beside them.
-        parsed = {f"{k}: {v}" for k, v in trailers}
+        # Compare in git's normal form: `Key:value`, `Key:  value` and a value
+        # folded onto whitespace-led lines all parse to `Key: value`.
+        parsed = set(trailers)
         start = len(rest)
         while start and rest[start - 1].strip():
             start -= 1
-        kept = [ln for ln in rest[start:] if ln.strip() not in parsed]
+        kept: List[str] = []
+        i = start
+        while i < len(rest):
+            line, j = rest[i], i + 1
+            while j < len(rest) and rest[j][:1] in (" ", "\t"):
+                j += 1   # folded continuation of this line
+            key, sep, value = line.partition(":")
+            unfolded = " ".join([value.strip()] + [c.strip() for c in rest[i + 1:j]])
+            if not (sep and (key.strip(), unfolded.strip()) in parsed):
+                kept.extend(rest[i:j])
+            i = j
         rest = rest[:start] + kept
     return header, "\n".join(rest).strip("\n")
 

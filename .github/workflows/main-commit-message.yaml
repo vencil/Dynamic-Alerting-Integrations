@@ -56,10 +56,12 @@ jobs:
           python3 -X utf8 scripts/tools/dx/pr_preflight.py \
             --check-commit-range --base-ref "$BEFORE"
 
-      # The exemptions are the PR's (pr_preflight.py decides): the head ref
-      # comes from the PR GitHub links to the landed commit, so a Renovate
-      # bump the PR check let through is let through here too. A commit with
-      # no linked PR gets no exemption.
+      # The exemptions are the PR's (pr_preflight.py decides). Each landed
+      # commit is judged on its own: its range is <commit>^..<commit> and its
+      # head ref is that of the PR GitHub links to THAT commit, so one push of
+      # several commits neither lends a Renovate exemption to the others nor
+      # loses it. A commit with no linked PR gets no exemption. A range that
+      # cannot be listed (`before` gone after a force-push) fails closed.
       - name: Self-Review-Pass-2 trailer
         env:
           BEFORE: ${{ github.event.before }}
@@ -67,7 +69,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          HEAD_REF=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
-            --jq '.[0].head.ref // ""')
-          python3 -X utf8 scripts/tools/dx/pr_preflight.py \
-            --check-pass2-trailer-strict --base-ref "$BEFORE" --head-ref "$HEAD_REF"
+          fail=0
+          for c in $(git rev-list --reverse "$BEFORE..$SHA"); do
+            head_ref=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${c}/pulls" \
+              --jq '.[0].head.ref // ""')
+            git checkout -q --detach "$c"
+            echo "::group::$c (head ref: ${head_ref:-none})"
+            python3 -X utf8 scripts/tools/dx/pr_preflight.py \
+              --check-pass2-trailer-strict --base-ref "$c^" --head-ref "$head_ref" || fail=1
+            echo "::endgroup::"
+          done
+          exit "$fail"

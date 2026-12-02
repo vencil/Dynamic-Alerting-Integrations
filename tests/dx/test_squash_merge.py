@@ -87,6 +87,19 @@ class TestCompose:
         assert "Migration needs a restart." in out
         assert _trailer_block(out) == ["Signed-off-by: A <a@example.com>"]
 
+    @pytest.mark.parametrize("raw", [
+        "Signed-off-by:A <a@example.com>",           # no space after the colon
+        "Signed-off-by:  A <a@example.com>",          # extra space
+        "Signed-off-by: A\n <a@example.com>",        # value folded onto the next line
+    ], ids=["no-space", "extra-space", "folded"])
+    def test_a_trailer_git_normalises_lands_once(self, raw):
+        """Git parses each of these to `Signed-off-by: A <a@example.com>`; the
+        raw line must leave the body so the block does not carry it twice."""
+        out = sm.compose("feat(dx): x", 7, [f"feat(dx): x\n\nwhy\n\n{raw}\n"])
+        assert out.count("a@example.com") == 1, out
+        assert _trailer_block(out) == ["Signed-off-by: A <a@example.com>"]
+        assert "why" in out
+
     def test_a_body_without_trailers_is_kept_whole(self):
         out = sm.compose("docs: x", 7, [_msg("docs: x", "line one\n\nline two")])
         assert "line one\n\nline two" in out
