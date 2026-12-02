@@ -76,6 +76,10 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## JVM Rule Pack
 
+> This pack's alerts were checked against what `prometheus/client_java` 25.0.5.1_2-jdk serves. The metrics come from libraries inside the application; the check ran with: `io.prometheus:prometheus-metrics-instrumentation-jvm:1.10.0` `io.prometheus:prometheus-metrics-core:1.10.0` `io.prometheus:prometheus-metrics-model:1.10.0` `io.prometheus:prometheus-metrics-config:1.10.0` `io.prometheus:prometheus-metrics-exposition-textformats:1.10.0`.
+
+> This pack's alerts were checked against what `Micrometer` 25.0.5.1_2-jdk serves. The metrics come from libraries inside the application; the check ran with: `io.micrometer:micrometer-registry-prometheus:1.17.2` `io.micrometer:micrometer-core:1.17.2` `io.micrometer:micrometer-commons:1.17.2` `io.micrometer:micrometer-observation:1.17.2` `io.prometheus:prometheus-metrics-core:1.7.0` `io.prometheus:prometheus-metrics-model:1.7.0` `io.prometheus:prometheus-metrics-config:1.7.0` `io.prometheus:prometheus-metrics-exposition-textformats:1.7.0`.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | JVMHighGCPause | warning | muted | [tier] {{ $labels.tenant }}: GC time elevated on the busiest JVM  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:jvm_gc_time:percent |

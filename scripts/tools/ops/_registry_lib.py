@@ -1260,6 +1260,9 @@ def _well_formed_exporter(entry) -> bool:
             and _is_str_list(entry.get("flags")) and _is_str_list(entry.get("states"))
             and isinstance(entry.get("address_flag", ""), str)
             and _is_str_list(entry.get("config", []))
+            and isinstance(entry.get("jars", []), list)
+            and all(isinstance(j, dict) and isinstance(j.get("coordinates"), str)
+                    and isinstance(j.get("sha256"), str) for j in entry.get("jars", []))
             and isinstance(server, dict)
             and (not server or all(isinstance(server.get(k), str) for k in ("image", "tag", "digest")))
             and isinstance(identity, dict)
@@ -1325,6 +1328,16 @@ def exporters_problems(doc: dict) -> list[str]:
                     f"pack {name!r}: exporters[{i}] has both a bare `--` in flags and an "
                     f"address_flag — {address_flag}=… goes after the flags, past `--`, where "
                     "it is no longer read as an option")
+            if e.get("jars") and e.get("server"):
+                problems.append(
+                    f"pack {name!r}: exporters[{i}] has jars: and a server: — jars: are the "
+                    "libraries of an image that is its own server (the application)")
+            coords = [j["coordinates"].rsplit(":", 1)[0] for j in e.get("jars") or []]
+            if len(coords) != len(set(coords)):
+                problems.append(
+                    f"pack {name!r}: exporters[{i}].jars names an artifact twice "
+                    f"({sorted({c for c in coords if coords.count(c) > 1})}) — one classpath "
+                    "holds one version of it")
             if e.get("config") and e.get("server"):
                 problems.append(
                     f"pack {name!r}: exporters[{i}] has config: and a server: — config: is the "
@@ -2025,6 +2038,8 @@ def render_exporter_capture_lines(doc: dict, pack_name: str) -> list[str]:
         ]
         lines += [f"#     設定檔要有的行（非預設，少了就有規則讀不到資料）：{line}"
                   for line in e.get("config") or []]
+        lines += [f"#     應用程式 classpath 上的函式庫：{j['coordinates']}"
+                  for j in e.get("jars") or []]
         lines += [f"#     核對對象：{target}；狀態：{'、'.join(e['states'])}"]
     for alt in meta.get("unchecked_alternatives") or []:
         if not (isinstance(alt, dict) and isinstance(alt.get("metric"), str) and "reason" in alt):

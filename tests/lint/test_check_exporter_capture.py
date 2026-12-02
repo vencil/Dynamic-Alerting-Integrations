@@ -595,6 +595,58 @@ def test_without_compatible_mode_the_pre_0_20_names_have_no_series(da_read_env) 
     assert not any("mongodb_rs_members_state" in f for f in out), out
 
 
+def test_the_jvm_pack_is_served_by_both_pinned_libraries(da_read_env) -> None:
+    """client_java's JvmMetrics and Micrometer's binders, each the registry's
+    jars on the pinned JDK, serve every name the pack reads (fixtures: see
+    their README)."""
+    capture = {"0:serving": _fixture("jvm.client_java.serving.prom"),
+               "1:serving": _fixture("jvm.micrometer.serving.prom")}
+    assert cec.capture_findings("jvm", DOC, capture) == []
+
+
+def test_micrometers_g1_concurrent_time_is_read(da_read_env) -> None:
+    """Micrometer files G1's Remark and Cleanup pauses under
+    jvm_gc_concurrent_phase_time_seconds (client_java counts them in
+    jvm_gc_collection_seconds as "G1 Concurrent GC"): without that side the
+    GC-time rule's Micrometer branch reads no series of it."""
+    text = (FIXTURES / "jvm.micrometer.serving.prom").read_text(encoding="utf-8")
+    without = "".join(line for line in text.splitlines(keepends=True)
+                      if "jvm_gc_concurrent_phase_time_seconds" not in line)
+    assert without != text
+    out = cec.capture_findings("jvm", DOC, {"0:serving": _fixture("jvm.client_java.serving.prom"),
+                                            "1:serving": cec.parse_exposition(without)})
+    assert len(out) == 1 and "jvm_gc_concurrent_phase_time_seconds_sum" in out[0], out
+
+
+def test_jars_are_pinned_once_each_and_only_without_a_server() -> None:
+    """`jars:` is the application's classpath, by Maven coordinates and the
+    sha256 the runtime checks the download against (#3833)."""
+    assert registry_lib.validate_registry(DOC) == []
+    assert registry_lib.exporters_problems(DOC) == []
+    jvm = DOC["packs"]["jvm"]["exporters"][0]
+    jar = jvm["jars"][0]
+    for jars in ([], [{**jar, "sha256": "abc"}], [{**jar, "sha256": jar["sha256"].upper()}],
+                 [{**jar, "coordinates": "a:b"}], [{**jar, "coordinates": "a:b:c d"}],
+                 [{"coordinates": jar["coordinates"]}], [{**jar, "note": "x"}], [jar, jar]):
+        bad = _doc(jvm={"exporters": [{**jvm, "jars": jars}]})
+        assert registry_lib.validate_registry(bad), jars
+    group, artifact, _version = jar["coordinates"].split(":")
+    twice = [jar, {"coordinates": f"{group}:{artifact}:0.0.1", "sha256": "0" * 64}]
+    doc = _doc(jvm={"exporters": [{**jvm, "jars": twice}]})
+    assert any("names an artifact twice" in p for p in registry_lib.exporters_problems(doc))
+    served = copy.deepcopy(DOC["packs"]["postgresql"]["exporters"][0])
+    served["jars"] = [jar]
+    doc = _doc(postgresql={"exporters": [served]})
+    assert any("has jars: and a server:" in p for p in registry_lib.exporters_problems(doc))
+
+
+def test_the_pack_header_names_the_jars() -> None:
+    text = "\n".join(registry_lib.render_exporter_capture_lines(DOC, "jvm"))
+    for e in DOC["packs"]["jvm"]["exporters"]:
+        for jar in e["jars"]:
+            assert jar["coordinates"] in text, jar
+
+
 def test_the_nginx_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
     """nginx-prometheus-exporter 1.5.3 with its defaults serves every name
     the pack reads off stub_status (fixture: see its README)."""

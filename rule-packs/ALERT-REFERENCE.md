@@ -76,6 +76,10 @@ lang: zh
 
 ## JVM Rule Pack
 
+> 本 pack 的告警以 `prometheus/client_java` 25.0.5.1_2-jdk 的實際輸出核對過。指標由應用程式內的函式庫輸出，核對時 classpath 上是：`io.prometheus:prometheus-metrics-instrumentation-jvm:1.10.0` `io.prometheus:prometheus-metrics-core:1.10.0` `io.prometheus:prometheus-metrics-model:1.10.0` `io.prometheus:prometheus-metrics-config:1.10.0` `io.prometheus:prometheus-metrics-exposition-textformats:1.10.0`。
+
+> 本 pack 的告警以 `Micrometer` 25.0.5.1_2-jdk 的實際輸出核對過。指標由應用程式內的函式庫輸出，核對時 classpath 上是：`io.micrometer:micrometer-registry-prometheus:1.17.2` `io.micrometer:micrometer-core:1.17.2` `io.micrometer:micrometer-commons:1.17.2` `io.micrometer:micrometer-observation:1.17.2` `io.prometheus:prometheus-metrics-core:1.7.0` `io.prometheus:prometheus-metrics-model:1.7.0` `io.prometheus:prometheus-metrics-config:1.7.0` `io.prometheus:prometheus-metrics-exposition-textformats:1.7.0`。
+
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
 | JVMHighGCPause | warning | 靜音 | [tier] {{ $labels.tenant }}: GC time elevated on the busiest JVM  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_gc_time:percent |

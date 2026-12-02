@@ -71,6 +71,10 @@ def exporter_note(pack_name: str, lang: str) -> List[str]:
         if config:
             text += (f"伺服器設定檔要有這些行，否則有告警沒有資料：{config}。" if lang == "zh" else
                      f" The server's configuration file must hold these lines, or some alerts have no data: {config}.")
+        jars = " ".join(f"`{j['coordinates']}`" for j in e.get("jars") or [])
+        if jars:
+            text += (f"指標由應用程式內的函式庫輸出，核對時 classpath 上是：{jars}。" if lang == "zh" else
+                     f" The metrics come from libraries inside the application; the check ran with: {jars}.")
         lines += [text, ""]
     return lines
 

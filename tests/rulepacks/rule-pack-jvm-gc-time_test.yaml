@@ -36,6 +36,11 @@
 #   t-pod     two JVMs with the same `instance`, told apart only by `pod`, 7 %
 #             each ⇒ 7, quiet. A collapse by named identity labels that leaves
 #             `pod` out adds them up to 14.
+#   t-g1m / t-shenm  (last block) Micrometer, the same two collectors as
+#             t-g1 / t-shen. Micrometer files "G1 Concurrent GC" (Remark and
+#             Cleanup PAUSES) under jvm_gc_concurrent_phase_time_seconds: read
+#             back in ⇒ 15, as t-g1 reads (without it, 10). Shenandoah's
+#             concurrent cycles in the same metric stay out ⇒ 2 (#3833).
 #   t-maint   50 % in maintenance ⇒ muted.
 #   t-unset   50 % and no threshold ⇒ quiet.
 #   t-west    (second block) da_cluster=east at 2 %, da_cluster=west at 50 %
@@ -447,3 +452,23 @@ tests:
               runbook_url: ""
               owner: ""
               tier: ""
+
+  # Micrometer's concurrent-phase metric: only G1's pause bean is read (#3833).
+  - interval: 15s
+    input_series:
+      - series: 'jvm_gc_pause_seconds_sum{tenant="t-g1m", instance="app-0:8080", action="end of minor GC", cause="G1 Evacuation Pause", gc="G1 Young Generation"}'
+        values: '0+1.5x60'
+      - series: 'jvm_gc_concurrent_phase_time_seconds_sum{tenant="t-g1m", instance="app-0:8080", action="end of concurrent GC pause", cause="No GC", gc="G1 Concurrent GC"}'
+        values: '0+0.75x60'
+      - series: 'jvm_gc_pause_seconds_sum{tenant="t-shenm", instance="app-0:8080", action="end of GC pause", cause="Allocation Failure", gc="Shenandoah Pauses"}'
+        values: '0+0.3x60'
+      - series: 'jvm_gc_concurrent_phase_time_seconds_sum{tenant="t-shenm", instance="app-0:8080", action="end of GC cycle", cause="Allocation Failure", gc="Shenandoah Cycles"}'
+        values: '0+15x60'
+    promql_expr_test:
+      - expr: round(tenant:jvm_gc_time:percent, 0.001)
+        eval_time: 10m
+        exp_samples:
+          - labels: '{tenant="t-g1m"}'
+            value: 15
+          - labels: '{tenant="t-shenm"}'
+            value: 2

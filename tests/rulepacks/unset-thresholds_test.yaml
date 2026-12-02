@@ -112,8 +112,9 @@ tests:
         eval_time: 35m
         exp_alerts: []
 
-  # Each presence metric counts on its own (rabbitmq built-in plugin, JVM before
-  # jmx_exporter 1.0, JVM current names, nginx).
+  # Each presence metric counts on its own (rabbitmq built-in plugin, JVM, nginx).
+  # t2's JVM serves only the name jmx_exporter < 1.0 used, which is no longer
+  # a presence metric (#3833): no notice.
   - interval: 15s
     input_series:
       - series: 'user_threshold_unset{tenant="t1", pack="rabbitmq", key="rabbitmq_connections"}'
@@ -155,22 +156,6 @@ tests:
       - alertname: JVMThresholdNotConfigured
         eval_time: 35m
         exp_alerts:
-          - exp_labels:
-              tenant: t2
-              pack: jvm
-              key: jvm_memory
-              severity: info
-              maintenance: mute
-            exp_annotations:
-              summary: "jvm_memory has no threshold for t2: the alert on it stays silent"
-              summary_zh: "t2 沒有設定 jvm_memory：讀它的告警不會響"
-              platform_summary: "jvm_memory: no threshold, so its alert never fires"
-              platform_summary_zh: "jvm_memory：沒有門檻值，讀它的告警不會響"
-              description: "No threshold is served for jvm_memory, so the jvm alert that reads it never fires. Write a threshold to arm it, or \"disable\" to keep it off and end this notice."
-              description_zh: "jvm_memory 沒有送出任何門檻值，jvm 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。"
-              runbook_url: ""
-              owner: ""
-              tier: ""
           - exp_labels:
               tenant: t3
               pack: jvm

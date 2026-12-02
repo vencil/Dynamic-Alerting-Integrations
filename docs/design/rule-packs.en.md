@@ -162,8 +162,8 @@ Both naming schemes are read, and a JVM that exposes both is counted once (from 
 
 | Exporter | Metric read | Notes |
 |---|---|---|
-| Micrometer (Spring Boot Actuator) | `jvm_gc_pause_seconds_sum` | One series per `action` / `cause` (plus `gc` from 1.11), summed into one value per JVM first |
-| client_java, jmx_exporter | `jvm_gc_collection_seconds_sum` | One series per collector (`gc`); those whose `gc` ends in `Cycles` (`ZGC Cycles`, `ZGC Major Cycles`, `ZGC Minor Cycles`, `Shenandoah Cycles`) are concurrent phases during which the application keeps running, and are left out. `G1 Concurrent GC` is G1's Remark / Cleanup pauses and is counted |
+| Micrometer (Spring Boot Actuator) | `jvm_gc_pause_seconds_sum`, plus `jvm_gc_concurrent_phase_time_seconds_sum{gc="G1 Concurrent GC"}` | One series per `action` / `cause` (plus `gc` from 1.11), summed into one value per JVM first. Micrometer records G1's Remark / Cleanup pauses under `G1 Concurrent GC` in the concurrent-phase metric (measured on JDK 21: that bean's count is the Remark plus Cleanup count, its time their pause time), so that series is counted too, as client_java counts it |
+| client_java, jmx_exporter (1.0 and later) | `jvm_gc_collection_seconds_sum` | One series per collector (`gc`); those whose `gc` ends in `Cycles` (`ZGC Cycles`, `ZGC Major Cycles`, `ZGC Minor Cycles`, `Shenandoah Cycles`) are concurrent phases during which the application keeps running, and are left out. `G1 Concurrent GC` is G1's Remark / Cleanup pauses and is counted |
 
 ⚠️ **Micrometer version floor**: Micrometer records the concurrent cycles it recognises in `jvm_gc_concurrent_phase_time_seconds`; one it does not recognise is recorded as a pause in full, and the reading is too high. Shenandoah needs 1.7.0 or later, ZGC 1.8.0 or later, generational ZGC (JDK 21 `-XX:+ZGenerational`) 1.12.4 or later, or 1.13.0 or later (1.11.x never got it). This is read from Micrometer's `JvmMemory.isConcurrentPhase` at each version tag, not run.
 

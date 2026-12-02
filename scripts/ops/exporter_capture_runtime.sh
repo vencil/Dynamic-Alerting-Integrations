@@ -43,10 +43,16 @@
 #                                  entry has `config:`. <file> holds those lines
 #                                  and nothing else, written here: the driver
 #                                  says where, never what.
+#   capture_jars_args <dir>        print the `docker run` arguments (one a line)
+#                                  that run the image with the jars in <dir>
+#                                  on its classpath — exactly when the registry
+#                                  entry has `jars:`. <dir> holds those jars,
+#                                  downloaded from Maven Central and checked
+#                                  against the registry's sha256 here.
 # and may call cannot_run, run_container and wait_until; $CAP prefixes every
 # container name and $NET is the network.
 #
-# Needs: docker, curl, python3 with pyyaml + jsonschema; da-read and
+# Needs: docker, curl, sha256sum, python3 with pyyaml + jsonschema; da-read and
 # da-crdecode for reading the rule pack (CI: scripts/ops/with_da_*.sh).
 # Exit: 0 ok / 1 finding / 2 could not run (docker missing, an image that
 # cannot be pulled, a server that never becomes ready, an exporter that never
@@ -74,15 +80,16 @@ fi
 
 # The plan: `<word> <value>` lines, an `exporter <index>` line opening each entry.
 PLAN=$("$PY" "$CHECK" --plan "$PACK") || cannot_run "cannot read the exporters: entry of $PACK"
-IMAGES=() SERVERS=() FLAGS=() ADDRESS_FLAGS=() CONFIGS=() STATES=()
+IMAGES=() SERVERS=() FLAGS=() ADDRESS_FLAGS=() CONFIGS=() JARS=() STATES=()
 while read -r word value; do
   case "$word" in
-    exporter) IMAGES+=("") SERVERS+=("") FLAGS+=("") ADDRESS_FLAGS+=("") CONFIGS+=("") STATES+=("") ;;
+    exporter) IMAGES+=("") SERVERS+=("") FLAGS+=("") ADDRESS_FLAGS+=("") CONFIGS+=("") JARS+=("") STATES+=("") ;;
     image)    IMAGES[-1]=$value ;;
     server)   SERVERS[-1]=$value ;;
     flag)     FLAGS[-1]+="$value"$'\n' ;;
     address_flag) ADDRESS_FLAGS[-1]=$value ;;
     config)   CONFIGS[-1]+="$value"$'\n' ;;
+    jar)      JARS[-1]+="$value"$'\n' ;;
     state)    STATES[-1]+="$value"$'\n' ;;
     name)     ;;
     *)        cannot_run "unknown line in the plan of $PACK: $word $value" ;;
@@ -105,6 +112,7 @@ go_together() {
 }
 go_together address_flag capture_server_address "${ADDRESS_FLAGS[@]}"
 go_together config capture_config_args "${CONFIGS[@]}"
+go_together jars capture_jars_args "${JARS[@]}"
 # A server to start needs the driver that starts it; an image that is its own
 # server has nothing for one to do.
 go_together server capture_server_up "${SERVERS[@]}"
@@ -169,6 +177,24 @@ pull() {
   cannot_run "could not pull $1 (image pull failed 3 times)"
 }
 
+# fetch_jar <dir> <group:artifact:version> <sha256>: the jar from Maven Central,
+# kept only when its sha256 is the registry's. Central answers bursts with 429:
+# retried, and a jar it never serves is "could not run".
+fetch_jar() {
+  local dir=$1 coords=$2 want=$3 group artifact version file n
+  IFS=: read -r group artifact version <<<"$coords"
+  file="$dir/$artifact-$version.jar"
+  for n in 1 2 3 4; do
+    curl -fsSL --max-time 60 -o "$file" \
+      "https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$artifact-$version.jar" && break
+    [[ $n -lt 4 ]] && sleep $((n * 10))
+    [[ $n -eq 4 ]] && cannot_run "could not download $coords from Maven Central"
+  done
+  [[ "$(sha256sum "$file" | cut -d' ' -f1)" == "$want" ]] \
+    || cannot_run "$coords from Maven Central is not the registry's (sha256 differs)"
+  chmod 644 "$file"
+}
+
 docker network create "$NET" >/dev/null || cannot_run "could not create the docker network"
 PORT_IN=$(capture_exporter_port)
 CAPTURES=()
@@ -185,6 +211,15 @@ for i in "${!IMAGES[@]}"; do
     chmod 644 "$WORK/$i.registry.conf"
     mapfile -t config < <(capture_config_args "$WORK/$i.registry.conf")
   fi
+  jars=()
+  if [[ -n "${JARS[$i]}" ]]; then
+    mkdir -p "$WORK/$i.jars"
+    chmod 755 "$WORK" "$WORK/$i.jars"
+    while read -r coords sha; do
+      [[ -n "$coords" ]] && fetch_jar "$WORK/$i.jars" "$coords" "$sha"
+    done <<<"${JARS[$i]}"
+    mapfile -t jars < <(capture_jars_args "$WORK/$i.jars")
+  fi
   while read -r state; do
     [[ -z "$state" ]] && continue
     exp="$CAP-exp-$i-$state"
@@ -199,7 +234,7 @@ for i in "${!IMAGES[@]}"; do
         || cannot_run "capture_server_address $state printed no address or more than one line"
       connect=("${ADDRESS_FLAGS[$i]}=$address")
     fi
-    run_container "$exp" -p "127.0.0.1::$PORT_IN" "${config[@]}" "${args[@]}" "${IMAGES[$i]}" "${flags[@]}" "${connect[@]}"
+    run_container "$exp" -p "127.0.0.1::$PORT_IN" "${config[@]}" "${jars[@]}" "${args[@]}" "${IMAGES[$i]}" "${flags[@]}" "${connect[@]}"
     # An exporter that exits at startup (a flag it refuses) has no port to report.
     port=$(docker port "$exp" "$PORT_IN/tcp" 2>/dev/null | head -n1 | sed 's/.*://') || true
     if [[ -z "$port" ]]; then
