@@ -453,7 +453,10 @@ def validate_pass2_trailer_placement(all_lines: list[str]) -> list[str]:
         ) as fh:
             fh.write(clean + "\n")
             tmp_name = fh.name
-        proc = run(["git", "interpret-trailers", "--parse", tmp_name], timeout=10)
+        # `--no-divider`: read as the gates read (`git log %(trailers)`), which
+        # does not take a `---` body line for a patch divider (#4224 A6).
+        proc = run(["git", "interpret-trailers", "--parse", "--no-divider", tmp_name],
+                   timeout=10)
     finally:
         if tmp_name:
             try:

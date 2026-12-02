@@ -138,7 +138,7 @@ Fixes: #242
 ### Trailer block traps
 
 - **Only the header has a length limit** (100, counted with the ` (#N)` a squash appends); body and trailer lines have none (#4224 A6).
-- **A body line that starts with `---` is a patch divider to `git interpret-trailers`**: everything after it, trailer block included, is dropped from `--parse` output (`git log --format='%(trailers)'` still sees it, so the two readers disagree). Do not start a body line with `---`.
+- **A body line that starts with `---` is a patch divider to a bare `git interpret-trailers --parse`**: everything after it, trailer block included, is dropped (`git log --format='%(trailers)'` still sees it). The commit-message engine and `make squash-merge` pass `--no-divider`, so they read as the gates do (#4224 A6); other tools may not, so still avoid starting a body line with `---`.
 - **One contiguous last paragraph, all `Key: value`.** A blank line inside it, or one line without a colon, splits or voids the block (see the colon note above).
 
 ### Co-Authorship

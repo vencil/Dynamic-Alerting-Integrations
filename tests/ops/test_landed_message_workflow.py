@@ -23,11 +23,16 @@ GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
 
 
-def _job_script() -> str:
+def _step_scripts() -> list[str]:
     doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    runs = [s["run"] for s in doc["jobs"]["check"]["steps"] if "run" in s]
-    # Each step in its own subshell; the first failure ends the job.
-    return "\n".join(f"( {r}\n) || exit $?" for r in runs)
+    return [s["run"] for s in doc["jobs"]["check"]["steps"] if "run" in s]
+
+
+# How Actions runs a `run:` step with the default bash shell: its own process,
+# `-e` and `pipefail` on. ⛔ Not `( step ) || exit $?` in one script — bash
+# ignores `set -e` inside a subshell on the left of `||`, so a failure in the
+# middle of a step would read as success.
+ACTIONS_BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -46,7 +51,7 @@ def _commit(repo: Path, rel: str, msg: str) -> str:
 
 
 def _run_job(tmp_path: Path, commits: list[tuple[str, str, str]],
-             before: str | None = None) -> subprocess.CompletedProcess:
+             before: str | None = None, gh_fails: bool = False) -> subprocess.CompletedProcess:
     """`commits`: (path changed, message, head ref of its PR), oldest first."""
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -62,15 +67,23 @@ def _run_job(tmp_path: Path, commits: list[tuple[str, str, str]],
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     table = "\n".join(f'  *"/commits/{sha}/pulls"*) echo "{ref}" ;;' for sha, ref in refs.items())
-    (bin_dir / "gh").write_text(
-        f'#!/bin/sh\ncase "$2" in\n{table}\n  *) echo "" ;;\nesac\n', encoding="utf-8")
+    gh = ('#!/bin/sh\necho "HTTP 502" >&2\nexit 1\n' if gh_fails else
+          f'#!/bin/sh\ncase "$2" in\n{table}\n  *) echo "" ;;\nesac\n')
+    (bin_dir / "gh").write_text(gh, encoding="utf-8")
     (bin_dir / "gh").chmod(0o755)
     env = {**os.environ, **GIT_ENV, "BEFORE": before_ref if before is None else before,
            "SHA": after,
            "GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "x",
            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
-    return subprocess.run(["bash", "-c", _job_script()], cwd=repo, env=env,
-                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    out, proc = "", None
+    for script in _step_scripts():   # the first failing step ends the job
+        proc = subprocess.run([*ACTIONS_BASH, script], cwd=repo, env=env,
+                              capture_output=True, text=True, encoding="utf-8",
+                              timeout=120)
+        out += proc.stdout + proc.stderr
+        if proc.returncode != 0:
+            break
+    return subprocess.CompletedProcess(proc.args, proc.returncode, out, "")
 
 
 PASS2 = "\n\nSelf-Review-Pass-2: mutant turned red"
@@ -104,5 +117,17 @@ def test_more_than_one_commit_per_push_fails_loudly(tmp_path, commits):
 
 @pytest.mark.parametrize("before", ["deadbeef" * 5, "0" * 40], ids=["gone", "all-zero"])
 def test_a_range_that_cannot_be_listed_fails_closed(tmp_path, before):
+    """`git rev-list` fails; the step stops there under `-e` — it does not
+    reach the count comparison with an empty count."""
     proc = _run_job(tmp_path, [HUMAN_CODE_REVIEWED], before=before)
-    assert proc.returncode != 0, proc.stdout + proc.stderr
+    assert proc.returncode != 0, proc.stdout
+    assert "Invalid revision range" in proc.stdout or "bad revision" in proc.stdout, proc.stdout
+    assert "commit(s); main takes" not in proc.stdout
+
+
+def test_a_failing_pr_lookup_fails_the_job(tmp_path):
+    """No answer about the PR is not an answer that grants no exemption — and
+    not a pass either."""
+    proc = _run_job(tmp_path, [HUMAN_CODE_REVIEWED], gh_fails=True)
+    assert proc.returncode != 0, proc.stdout
+    assert "HTTP 502" in proc.stdout

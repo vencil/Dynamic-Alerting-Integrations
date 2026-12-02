@@ -137,6 +137,13 @@ class TestProblems:
         out = sm.compose("feat(dx): x", 4439, [_msg("feat(dx): x", "b", TRAILERS_A)])
         assert sm.problems(out, ROOT) == []
 
+    def test_a_divider_line_in_a_body_is_not_refused(self):
+        """The gates read `git log %(trailers)` and accept this; the engine's
+        placement check must read it the same way, or the merge path refuses
+        a message both gates pass."""
+        msg = "fix(dx): a\n\nwhy\n---\nmore\n\nSelf-Review-Pass-2: ok\n"
+        assert sm.problems(sm.compose("fix(dx): a", 7, [msg]), ROOT) == []
+
     def test_the_suffix_can_push_the_header_over(self):
         """92 chars of title + ` (#4439)` = 100 passes; 93 does not."""
         ok = sm.compose("feat: " + "x" * 86, 4439, [_msg("feat: y")])

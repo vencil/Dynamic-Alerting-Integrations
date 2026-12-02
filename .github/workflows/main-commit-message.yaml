@@ -75,8 +75,8 @@ jobs:
             --check-commit-range --base-ref "$BEFORE"
 
       # The exemptions are the PR's (pr_preflight.py decides); the head ref is
-      # that of the PR GitHub links to the landed commit. A commit with no
-      # linked PR gets no exemption.
+      # that of the PR the landed commit was merged from. A commit with no such
+      # PR gets no exemption.
       - name: Self-Review-Pass-2 trailer
         env:
           BEFORE: ${{ github.event.before }}
@@ -84,7 +84,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # The PR this commit landed from, not just any PR containing it
+          # (the list also holds open PRs whose head includes the commit).
           head_ref=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
-            --jq '.[0].head.ref // ""')
+            --jq "[.[] | select(.merge_commit_sha == \"${SHA}\")][0].head.ref // \"\"")
           python3 -X utf8 scripts/tools/dx/pr_preflight.py \
             --check-pass2-trailer-strict --base-ref "$BEFORE" --head-ref "$head_ref"
