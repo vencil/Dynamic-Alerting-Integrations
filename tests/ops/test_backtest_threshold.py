@@ -2954,17 +2954,23 @@ class TestBacktestWorkflow:
         doc = _workflow()
         on = doc.get("on", doc.get(True))
         paths = on["pull_request"]["paths"]
-        for needed in ("components/threshold-exporter/config/conf.d/**",
-                       "scripts/tools/ops/backtest_threshold.py",
-                       "scripts/tools/ops/_observed_map_lib.py",
-                       ".github/workflows/backtest.yaml",
-                       # #3756: what the old comment said was NOT in the list —
-                       # the da-guard Go sources and the other shared `_lib_*`
-                       # modules — now is, from the job's measured reads.
-                       "components/threshold-exporter/app/cmd/da-guard/*.go",
-                       "components/threshold-exporter/app/pkg/config/*.go",
-                       "scripts/tools/_lib_io.py"):
-            assert needed in paths, (needed, paths)
+        # Asked of files, as `on.pull_request.paths` answers (#4387: the
+        # generated part names a listed directory as `dir/*`, not `dir/*.go`).
+        ops = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "ops")
+        if ops not in sys.path:
+            sys.path.append(ops)
+        import paths_filter_glob  # noqa: PLC0415
+        for changed in ("components/threshold-exporter/config/conf.d/db-a.yaml",
+                        "scripts/tools/ops/backtest_threshold.py",
+                        "scripts/tools/ops/_observed_map_lib.py",
+                        ".github/workflows/backtest.yaml",
+                        # #3756: what the old comment said was NOT in the list —
+                        # the da-guard Go sources and the other shared `_lib_*`
+                        # modules — now is, from the job's measured reads.
+                        "components/threshold-exporter/app/cmd/da-guard/main.go",
+                        "components/threshold-exporter/app/pkg/config/resolve.go",
+                        "scripts/tools/_lib_io.py"):
+            assert paths_filter_glob.on_paths_covers(paths, changed), (changed, paths)
 
     # A layout of the base's conf.d/: a file `name`, a directory `name/`, a
     # symlink `name -> target` (target relative to conf.d/, possibly missing);

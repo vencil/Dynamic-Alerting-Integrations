@@ -395,7 +395,6 @@ RESERVED_PATTERNS: dict[tuple[str, str, str], str] = {}
 _LISTINGS_WHY = ("recorded before `listed` existed; the job needs {what}, so it "
                  "is re-recorded from a CI run's `--out` file with `merge`")
 LISTINGS_NOT_RECORDED: dict[str, str] = {
-    "backtest.yaml": _LISTINGS_WHY.format(what="a Prometheus"),
     "component-docker-build.yaml": _LISTINGS_WHY.format(what="Docker builds of eight images"),
     "forge-e2e-github.yaml": _LISTINGS_WHY.format(what="the GitHub API"),
     "image-ref-resolve.yaml": _LISTINGS_WHY.format(what="image registries"),

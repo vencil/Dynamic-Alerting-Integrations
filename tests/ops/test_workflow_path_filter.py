@@ -1855,10 +1855,11 @@ def test_the_real_ledger_holds_both_kinds_and_the_ruled_members() -> None:
         "bench-workload-effect.yaml", "bench-workload-record.yaml"]
     assert wpf.READ_ASSERTION_ORDER == ()
     # Traced before `listed` existed, and runnable only in CI; each leaves
-    # with a `merge` of a CI run's `--out` files. The two recorded with it
-    # are not here (generate --check: UNLISTED / STALE).
+    # with a `merge` of a CI run's `--out` files. The ones recorded with it
+    # are not here (generate --check: UNLISTED / STALE); backtest.yaml left
+    # with #4446's merge (#4387).
     assert sorted(wpf.LISTINGS_NOT_RECORDED) == [
-        "backtest.yaml", "component-docker-build.yaml", "forge-e2e-github.yaml",
+        "component-docker-build.yaml", "forge-e2e-github.yaml",
         "image-ref-resolve.yaml"]
     assert all(len(why) > 20 for why in wpf.LISTINGS_NOT_RECORDED.values())
 
@@ -1896,9 +1897,12 @@ def test_every_listed_directory_of_every_traced_workflow_is_covered_for_a_new_fi
      ["components/threshold-exporter/app/pkg/config/*",
       "k8s/03-monitoring/configmap-rules-platform.yaml",
       "scripts/ops/guard_defaults_scopes.py"]),
+    # No `rule-packs/*` (#4387): config-diff reads no rule pack — measured on
+    # two CI runs (#4386's and #4446's trace) and by strace locally; the
+    # trace #4385 recorded still listed them.
     ("config-diff-advisory.yml", (),
      ["components/threshold-exporter/config/conf.d/**"],
-     ["components/threshold-exporter/app/cmd/da-guard/*", "rule-packs/*",
+     ["components/threshold-exporter/app/cmd/da-guard/*",
       "scripts/tools/ops/config_diff.py", "scripts/tools/_lib_io.py"]),
 ])
 def test_the_diff_driven_advisories_are_traced_with_their_subject_declared(

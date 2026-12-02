@@ -606,7 +606,7 @@ class TestInhibitRulesStep:
         base.write_text(
             "route: {receiver: ops}\nreceivers: [{name: ops}]\n"
             "inhibit_rules:\n"
-            "- target_match: {severity: info, tenant: x, alert_source: ''}\n"
+            "- target_match: {severity: info, tenant: x}\n"
             "  equal: [tenant]\n"
             "  source_match:\n    severity: critical\n    tenant: x\n"
             + extra, encoding="utf-8")

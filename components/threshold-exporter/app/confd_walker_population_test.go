@@ -80,7 +80,8 @@ var confdWalkerExclusions = map[string]struct {
 	sites  int
 	reason string
 }{
-	"cmd/da-guard/selfcheck.go · copyTree": {1, "walks the self-check fixture embedded in the binary (embed.FS) to write a copy of it; the copy is read by the subcommands themselves, through the walker — #3943"},
+	"cmd/da-guard/selfcheck.go · copyTree":   {1, "walks the self-check fixture embedded in the binary (embed.FS) to write a copy of it; the copy is read by the subcommands themselves, through the walker — #3943"},
+	"pkg/metricdecl/metricdecl.go · goFiles": {1, "walks a component's Go source tree for its metric declarations (da-guard metric-labels, the README parity tests), never a conf.d — #4387"},
 }
 
 // dirEnumeratingFuncs are the stdlib package-level entry points that DIRECTLY
