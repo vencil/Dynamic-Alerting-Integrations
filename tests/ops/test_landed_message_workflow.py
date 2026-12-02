@@ -9,6 +9,7 @@ repository with a fake `gh` answering `commits/<sha>/pulls` from a table.
 """
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -66,9 +67,24 @@ def _run_job(tmp_path: Path, commits: list[tuple[str, str, str]],
     _git(repo, "update-index", "--assume-unchanged", "README.md")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    table = "\n".join(f'  *"/commits/{sha}/pulls"*) echo "{ref}" ;;' for sha, ref in refs.items())
+    # The real endpoint lists every PR whose head contains the commit, open
+    # ones included: an open Renovate PR comes FIRST here, the PR the commit
+    # was merged from second. The fake applies the step's own `--jq` filter,
+    # so the selection is exercised, not assumed.
+    responses = tmp_path / "pulls"
+    responses.mkdir()
+    for sha, ref in refs.items():
+        (responses / sha).write_text(json.dumps([
+            {"number": 1, "state": "open", "merge_commit_sha": "f" * 40,
+             "head": {"ref": "renovate/decoy"}},
+            {"number": 2, "state": "closed", "merge_commit_sha": sha,
+             "head": {"ref": ref}},
+        ]), encoding="utf-8")
     gh = ('#!/bin/sh\necho "HTTP 502" >&2\nexit 1\n' if gh_fails else
-          f'#!/bin/sh\ncase "$2" in\n{table}\n  *) echo "" ;;\nesac\n')
+          f'#!/bin/sh\n# gh api <path> --jq <filter>\n'
+          f'sha=$(echo "$2" | sed -n "s#.*/commits/\\([0-9a-f]*\\)/pulls#\\1#p")\n'
+          f'f="{responses}/$sha"\n[ -f "$f" ] || {{ echo "[]" | jq -r "$4"; exit 0; }}\n'
+          f'jq -r "$4" "$f"\n')
     (bin_dir / "gh").write_text(gh, encoding="utf-8")
     (bin_dir / "gh").chmod(0o755)
     env = {**os.environ, **GIT_ENV, "BEFORE": before_ref if before is None else before,
