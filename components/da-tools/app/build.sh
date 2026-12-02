@@ -316,6 +316,10 @@ TOOL_FILES=(
     # threshold-recommend / threshold-govern exit 2 (#3017), so it MUST ship
     # with the lib.
     ops/metric_observed_map.yaml
+    # #4387 — read by _lib_metric_sources.declared_labels via same-dir lookup
+    # (METRIC_LABELS_FILE); without it tenant_presence raises, so it MUST
+    # ship with the lib.
+    metric_labels.json
 )
 
 for f in "${TOOL_FILES[@]}"; do

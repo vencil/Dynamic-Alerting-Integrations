@@ -1338,6 +1338,51 @@ def key_spellings(keys: "Iterable[str]", binary: Optional[str] = None,
     return KeySpellings(MappingProxyType(of))
 
 
+#: `da-guard metric-labels` (#4387): the metric families a component's Go
+#: source declares, each one's label names (None: not readable off the
+#: source) and type ("" when the source does not say). Its stdout is a bare
+#: JSON object (no schema field).
+METRIC_LABELS = "metric-labels"
+METRIC_READERS = frozenset({"client-golang", "exposition"})
+
+
+def metric_labels(reader: str, root: str, skip: "Iterable[str]" = (),
+                  binary: Optional[str] = None,
+                  timeout: Optional[float] = None) -> "dict[str, tuple[Optional[tuple[str, ...]], str]]":
+    """``{family: (label names or None, type)}`` for every family *root*'s Go
+    source declares, read by *reader* (pkg/metricdecl; Go's answer, no
+    Python copy of the rule). None is a label set the source does not spell
+    out: a reader must take it as possibly carrying any label. Raises as
+    `run` does, and ParseTreeError for an answer this tool cannot read."""
+    if reader not in METRIC_READERS:
+        raise ValueError(f"reader must be one of {sorted(METRIC_READERS)}, not {shown_value(reader)}")
+    what = METRIC_LABELS
+    args = [METRIC_LABELS, "--reader", reader, "--root", root]
+    skip = list(skip)
+    if skip:
+        args += ["--skip", ",".join(skip)]
+    out = _run_stdout(args, binary, timeout, what=what)
+    try:
+        doc = json.loads(out.decode("utf-8"))
+        if not isinstance(doc, dict):
+            raise ShapeError(f"{type(doc).__name__}, not an object")
+        families: dict[str, tuple[Optional[tuple[str, ...]], str]] = {}
+        for name, a in doc.items():
+            if not isinstance(a, dict) or set(a) != {"labels", "type"}:
+                raise ShapeError(f"an answer is not {{labels, type}} for {shown_value(name)}: {shown_value(a)}")
+            labels, typ = a["labels"], a["type"]
+            if labels is not None and not (isinstance(labels, list) and all(isinstance(x, str) for x in labels)):
+                raise ShapeError(f"labels of {shown_value(name)} are not null or strings: {shown_value(labels)}")
+            if not isinstance(typ, str):
+                raise ShapeError(f"type of {shown_value(name)} is not a string: {shown_value(typ)}")
+            families[name] = (None if labels is None else tuple(labels), typ)
+    except (ValueError, TypeError, KeyError, RecursionError) as e:
+        _fault(what, "bad_output")
+        raise ParseTreeError(f"da-guard {what} wrote no answer this tool can read ({error_text(e)}); "
+                             "nothing of it is used") from e
+    return families
+
+
 #: `da-guard threshold-values` (#3267): how the exporter reads a threshold
 #: value's text. Its stdout is a bare JSON array (no schema field).
 THRESHOLD_VALUES = "threshold-values"

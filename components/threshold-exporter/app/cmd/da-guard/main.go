@@ -344,6 +344,7 @@ var subcommands = map[string]subcommand{
 	writeCmd:           runWriteCmd,
 	thresholdValuesCmd: runThresholdValues,
 	keySpellingsCmd:    runKeySpellings,
+	metricLabelsCmd:    runMetricLabels,
 	severityDedupCmd: func(args []string, _ io.Reader, stdout, errOut io.Writer) int {
 		return runSeverityDedup(args, stdout, errOut)
 	},

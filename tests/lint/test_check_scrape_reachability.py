@@ -1302,6 +1302,59 @@ def test_families_told_without_tenant_are_scraped_by_jobs_that_cannot_write_it()
     assert checked >= 5  # prometheus, alertmanager, kube-state-metrics, the two kubelet jobs
 
 
+def test_a_charts_families_told_without_tenant_are_scraped_by_jobs_that_cannot_write_it():
+    """#4387: a helm-service family is "without" exactly when its chart's Go
+    source declares its labels and `tenant` is not among them (the generated
+    metric_labels.json). That holds only while every job keeping the charts'
+    Services has no way to write tenant itself — a job learning to must move
+    these families back to "taken to carry it"."""
+    import _lib_consumer_read
+    ms = gate._lib_metric_sources
+    raw = {sc["job_name"]: sc for sc in
+           _lib_consumer_read.prometheus_config(gate.load_repo_prometheus_text())["scrape_configs"]}
+    # A chart's Service as the gate sees it, in the namespaces it is installed
+    # into: a tenant's (the case a tenant-scoped job could reach) and the
+    # platform's. Every job that could keep it — Service-face roles exactly,
+    # pod/endpoint roles conservatively — must have no way to write tenant.
+    keeping = set()
+    for ns in ("db-a", "monitoring"):
+        svc = {"namespace": ns, "name": "chart", "annotations": {gate.SCRAPE_ANNOTATION: "true"},
+               "labels": {gate.PLATFORM_SCRAPE_LABEL: gate.PLATFORM_SCRAPE_VALUE}}
+        keeping |= {j["job"] for j in gate.load_repo_jobs() if gate._may_keep_platform_service(svc, j)}
+    assert keeping, "no job keeps the platform Services — the fact speaks of nothing"
+    for job in sorted(keeping):
+        assert _may_write_tenant(raw[job]) == [], job
+    told = 0
+    for chart, families in ms.declared_labels().items():
+        for name, entry in families.items():
+            labels = entry["labels"]
+            fam = ms.resolve_family(name)
+            if fam is None or fam[1:] != ("helm-service", chart):
+                continue  # a family the table routes to no chart, or another one: not this answer
+            want = "without" if labels is not None and ms.TENANT_LABEL not in labels else None
+            assert ms.tenant_presence(name) == want, (chart, name, labels)
+            told += want == "without"
+    assert told >= 20  # threshold-exporter's da_config_* and tenant-api's tenant_api_*
+
+
+def test_a_family_the_source_does_not_spell_out_is_taken_to_carry_tenant():
+    """#4387: null labels (a label set built at run time), a family no source
+    declares, and a family declaring `tenant` are never "without"."""
+    ms = gate._lib_metric_sources
+    exporter = ms.declared_labels()[ms.THRESHOLD_EXPORTER_CHART]
+    assert exporter["user_threshold"]["labels"] is None
+    assert ms.tenant_presence("user_threshold") is None
+    assert "tenant" in exporter["da_tenant_metrics_over_limit"]["labels"]
+    assert ms.tenant_presence("da_tenant_metrics_over_limit") is None
+    assert ms.tenant_presence("da_generator_judgement_peak_rss_bytes") is None  # Python, not in the table
+    assert ms.tenant_presence("da_config_defaults_shadowed_total") == "without"
+    # a histogram's series resolve to their family; a gauge writes no _count
+    assert exporter["da_config_reload_duration_seconds"]["type"] == "histogram"
+    assert ms.tenant_presence("da_config_reload_duration_seconds_bucket") == "without"
+    assert exporter["da_config_unreadable_files"]["type"] == "gauge"
+    assert ms.tenant_presence("da_config_unreadable_files_count") is None
+
+
 def test_the_one_job_told_to_carry_tenant_writes_it_on_every_target():
     """label_flow tells da-read that every target of TENANT_EXPORTER_JOB
     carries tenant (its `up`, `scrape_*`, `go_*` …): the job writes it from

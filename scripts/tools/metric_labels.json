@@ -1,0 +1,333 @@
+{
+  "helm/tenant-api": {
+    "tenant_api_async_task_panics_total": {
+      "labels": [],
+      "type": "counter"
+    },
+    "tenant_api_builtin_defaults_info": {
+      "labels": [
+        "digest"
+      ],
+      "type": "gauge"
+    },
+    "tenant_api_config_last_reload_successful": {
+      "labels": [
+        "component"
+      ],
+      "type": "gauge"
+    },
+    "tenant_api_config_reload_failures_total": {
+      "labels": [
+        "component"
+      ],
+      "type": "counter"
+    },
+    "tenant_api_dev_auth_bypass_active": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "tenant_api_errors_total": {
+      "labels": [],
+      "type": "counter"
+    },
+    "tenant_api_federation_orphaned_subset_files": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "tenant_api_federation_orphaned_tokens": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "tenant_api_forge_circuit_state": {
+      "labels": [
+        "provider"
+      ],
+      "type": "gauge"
+    },
+    "tenant_api_forge_pr_conflicts": {
+      "labels": [
+        "provider"
+      ],
+      "type": "gauge"
+    },
+    "tenant_api_generator_rejections_total": {
+      "labels": [
+        "reason"
+      ],
+      "type": "counter"
+    },
+    "tenant_api_generator_scrape_success": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "tenant_api_human_socket_up": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "tenant_api_policy_available": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "tenant_api_rate_limit_active_callers": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "tenant_api_rate_limit_rejections_total": {
+      "labels": [],
+      "type": "counter"
+    },
+    "tenant_api_requests_total": {
+      "labels": [],
+      "type": "counter"
+    },
+    "tenant_api_scope_denied_total": {
+      "labels": [
+        "axis"
+      ],
+      "type": "counter"
+    },
+    "tenant_api_sse_clients": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "tenant_api_store_scan_last_success_timestamp_seconds": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "tenant_api_store_unreadable_entries": {
+      "labels": [
+        "reason"
+      ],
+      "type": "gauge"
+    },
+    "tenant_api_up": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "tenant_api_uptime_seconds": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "tenant_api_writes_total": {
+      "labels": [
+        "result"
+      ],
+      "type": "counter"
+    }
+  },
+  "helm/threshold-exporter": {
+    "da_config_blast_radius_tenants_affected": {
+      "labels": [
+        "effect",
+        "reason",
+        "scope"
+      ],
+      "type": "histogram"
+    },
+    "da_config_builtin_default_state": {
+      "labels": [
+        "key",
+        "state"
+      ],
+      "type": "gauge"
+    },
+    "da_config_builtin_defaults_info": {
+      "labels": [
+        "digest"
+      ],
+      "type": "gauge"
+    },
+    "da_config_debounce_batch_size": {
+      "labels": [],
+      "type": "histogram"
+    },
+    "da_config_defaults_change_noop_total": {
+      "labels": [],
+      "type": "counter"
+    },
+    "da_config_defaults_shadowed_total": {
+      "labels": [],
+      "type": "counter"
+    },
+    "da_config_defaults_unusable": {
+      "labels": [
+        "reason"
+      ],
+      "type": "gauge"
+    },
+    "da_config_deprecated_keys": {
+      "labels": [
+        "tenant"
+      ],
+      "type": ""
+    },
+    "da_config_event": {
+      "labels": [
+        "event",
+        "metric_key",
+        "reason",
+        "target_severity",
+        "tenant"
+      ],
+      "type": ""
+    },
+    "da_config_free_os_memory_total": {
+      "labels": [],
+      "type": "counter"
+    },
+    "da_config_initial_load_duration_seconds": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "da_config_last_reload_complete_unixtime_seconds": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "da_config_last_scan_complete_unixtime_seconds": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "da_config_max_mapping_keys": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "da_config_max_tenants_per_file": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "da_config_metadata_string_form": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "da_config_parse_failure_total": {
+      "labels": [
+        "file_basename"
+      ],
+      "type": "counter"
+    },
+    "da_config_parse_refused_total": {
+      "labels": [
+        "file_basename",
+        "kind"
+      ],
+      "type": "counter"
+    },
+    "da_config_profile_routing_keys": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "da_config_reload_duration_seconds": {
+      "labels": [],
+      "type": "histogram"
+    },
+    "da_config_reload_trigger_total": {
+      "labels": [
+        "reason"
+      ],
+      "type": "counter"
+    },
+    "da_config_scan_duration_seconds": {
+      "labels": [],
+      "type": "histogram"
+    },
+    "da_config_scan_failures_total": {
+      "labels": [
+        "reason"
+      ],
+      "type": "counter"
+    },
+    "da_config_subtree_undeliverable_tenants": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "da_config_unreadable_files": {
+      "labels": [
+        "reason"
+      ],
+      "type": "gauge"
+    },
+    "da_config_valid_until_unixtime_seconds": {
+      "labels": [],
+      "type": "gauge"
+    },
+    "da_config_values_not_served": {
+      "labels": [
+        "reason"
+      ],
+      "type": "gauge"
+    },
+    "da_custom_alert_parse_errors": {
+      "labels": [
+        "tenant"
+      ],
+      "type": ""
+    },
+    "da_tenant_metrics_over_limit": {
+      "labels": [
+        "tenant"
+      ],
+      "type": ""
+    },
+    "tenant_expected_exporter": {
+      "labels": null,
+      "type": ""
+    },
+    "tenant_metadata_info": {
+      "labels": [
+        "owner",
+        "runbook_url",
+        "tenant",
+        "tier"
+      ],
+      "type": ""
+    },
+    "threshold_exporter_config_info": {
+      "labels": [
+        "config_source",
+        "git_commit"
+      ],
+      "type": ""
+    },
+    "user_severity_dedup": {
+      "labels": [
+        "mode",
+        "tenant"
+      ],
+      "type": ""
+    },
+    "user_silent_mode": {
+      "labels": [
+        "target_severity",
+        "tenant"
+      ],
+      "type": ""
+    },
+    "user_slo_objective": {
+      "labels": [
+        "recipe_id",
+        "tenant"
+      ],
+      "type": ""
+    },
+    "user_state_filter": {
+      "labels": [
+        "filter",
+        "severity",
+        "tenant"
+      ],
+      "type": ""
+    },
+    "user_threshold": {
+      "labels": null,
+      "type": ""
+    },
+    "user_threshold_unset": {
+      "labels": [
+        "key",
+        "pack",
+        "tenant"
+      ],
+      "type": ""
+    }
+  }
+}

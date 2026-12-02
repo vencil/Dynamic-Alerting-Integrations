@@ -33,6 +33,67 @@ TENANT_API_CHART = "helm/tenant-api"
 FEDERATION_GATEWAY_CHART = "helm/federation-gateway"
 FEDERATION_RECONCILER_CHART = "helm/federation-reconciler"
 
+# ── what each chart's Go source declares (#4387) ────────────────────────────
+#: The charts whose families' label names are read off their Go source, and
+#: how: (pkg/metricdecl reader, source root, directory names skipped below
+#: it). ⛔ The one list `dx/generate_metric_labels.py` runs `da-guard
+#: metric-labels` over into METRIC_LABELS_FILE. A chart not listed (vector,
+#: the federation charts) and a family a listed chart serves but its Go
+#: source does not write (tenant-api's da_generator_*, the generator's
+#: Python) have no reading: tenant_presence takes them as carrying `tenant`.
+CHART_SOURCES: "dict[str, tuple[str, str, tuple[str, ...]]]" = {
+    # cmd/ holds CLIs (da-guard, da-crdecode, ...) that serve no /metrics.
+    THRESHOLD_EXPORTER_CHART: ("client-golang", "components/threshold-exporter/app", ("cmd",)),
+    # internal/testutil's fake generator writes exposition for tests only.
+    TENANT_API_CHART: ("exposition", "components/tenant-api", ("testutil",)),
+}
+
+#: The generated reading of CHART_SOURCES: {chart: {family: {labels: [label,
+#: ...] or null, type}}}, null a label set the source does not spell out.
+#: Beside this module because the da-tools image ships scripts/tools flat
+#: (build.sh).
+METRIC_LABELS_FILE = "metric_labels.json"
+
+#: The series names a histogram or summary family writes besides its own
+#: (pkg/metricdecl's exposedSuffixes, HasSeriesOf).
+_FAMILY_SUFFIXES = ("_bucket", "_sum", "_count", "_created")
+_SUFFIXED_TYPES = ("histogram", "summary")
+
+_declared: "dict[str, dict[str, dict]] | None" = None
+
+
+def declared_labels() -> "dict[str, dict[str, dict]]":
+    """METRIC_LABELS_FILE, read once. A missing or malformed file raises:
+    a reader never falls back to guessing (#4387)."""
+    global _declared
+    if _declared is None:
+        import json  # noqa: PLC0415
+        from pathlib import Path  # noqa: PLC0415
+        path = Path(__file__).with_name(METRIC_LABELS_FILE)
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(doc, dict) or set(doc) != set(CHART_SOURCES):
+            raise ValueError(f"{path}: charts {sorted(doc) if isinstance(doc, dict) else doc!r} are not "
+                             f"CHART_SOURCES' {sorted(CHART_SOURCES)} — regenerate it "
+                             "(python3 scripts/tools/dx/generate_metric_labels.py)")
+        _declared = doc
+    return _declared
+
+
+def _declared_family_labels(chart: str, metric: str) -> "list[str] | None":
+    """The label names *chart*'s source declares for the family *metric* is a
+    series of; None when the source does not spell them out or does not
+    declare it."""
+    families = declared_labels().get(chart)
+    if families is None:
+        return None
+    if metric in families:
+        return families[metric]["labels"]
+    for suffix in _FAMILY_SUFFIXES:
+        base = metric.removesuffix(suffix)
+        if base != metric and base in families and families[base]["type"] in _SUFFIXED_TYPES:
+            return families[base]["labels"]
+    return None
+
 # ── metric-family → expected source (declarative, longest-prefix wins) ──────
 # kind:
 #   static           scraped by a static_configs self-job (value = job name)
@@ -209,12 +270,15 @@ def tenant_presence(metric: str) -> "str | None":
     tests/lint/test_check_scrape_reachability.py). The infrastructure
     families name the tenant only as ``namespace``, on every install (#4178):
     a rule that needs ``tenant`` derives it from ``namespace``
-    (``_lib_consumer_read.LABEL_ALIASES``); ``"by-job"`` — a per-target
-    series (``PER_TARGET_*``); ``"unknown"`` — an alert's series; ``None`` —
-    taken to carry it: the tenant exporters' job writes it on every series
-    (the scrape contract), and a chart's own families are the exporter's
-    business, per metric (the residual this answer does not model). A
-    recording rule's name is not a raw metric's."""
+    (``_lib_consumer_read.LABEL_ALIASES``); also ``"without"`` — a family of
+    a chart in CHART_SOURCES whose Go source declares its label names and no
+    ``tenant`` among them (#4387: the platform-components job writes no
+    tenant, so only the emitter can); ``"by-job"`` — a per-target series
+    (``PER_TARGET_*``); ``"unknown"`` — an alert's series; ``None`` — taken
+    to carry it: the tenant exporters' job writes it on every series (the
+    scrape contract), and a chart's family whose labels its source does not
+    spell out (or that no source in CHART_SOURCES declares) may. A recording
+    rule's name is not a raw metric's."""
     if metric in ALERT_SERIES:
         return "unknown"
     if metric in PER_TARGET_EXACT or metric.startswith(PER_TARGET_PREFIXES):
@@ -222,6 +286,10 @@ def tenant_presence(metric: str) -> "str | None":
     fam = resolve_family(metric)
     if fam is not None and fam[1] in ("static", "service", "name-filtered"):
         return "without"
+    if fam is not None and fam[1] == "helm-service":
+        labels = _declared_family_labels(fam[2], metric)
+        if labels is not None and TENANT_LABEL not in labels:
+            return "without"
     return None
 
 

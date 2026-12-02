@@ -5,12 +5,10 @@ package handler
 // seven series while the handler emitted eighteen families; this test keeps the
 // table honest.
 //
-// Source side is read with go/ast, not by scraping: four families only appear
+// Source side is pkg/metricdecl.Exposition over this package (its doc says
+// what counts). It reads go/ast, not a scrape: four families only appear
 // under a config (human socket, forge write-back, a synced tracker), so one
-// scrape cannot enumerate them. What counts, from string literals in this
-// package's non-test files:
-//   - "# TYPE <name> <type>\n"        → the family and its type
-//   - "<name>{<label>=%q} ..."        → its label name
+// scrape cannot enumerate them.
 //
 // Label VALUES: a row may list them as `值:` followed by backticked values; they
 // are compared with the series in testdata/metrics.golden (which
@@ -21,22 +19,18 @@ package handler
 // NOT COVERED: the 何時出現 / 用途 prose; families whose name is not a literal.
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/pkg/metricdecl"
 )
 
 var (
-	typeLitRe    = regexp.MustCompile(`^# TYPE (tenant_api_\w+) (\w+)\n$`)
-	labelLitRe   = regexp.MustCompile(`^(tenant_api_\w+)\{(\w+)=%q\}`)
 	goldenLineRe = regexp.MustCompile(`^(tenant_api_\w+)\{(\w+)="([^"]*)"\}`)
 	readmeRowRe  = regexp.MustCompile("^\\| `(tenant_api_\\w+)(?:\\{([\\w,]+)\\})?` \\| (\\w+) \\|")
 	readmeValsRe = regexp.MustCompile("值:((?:\\s*`[^`]+`\\s*/?)+)")
@@ -49,56 +43,22 @@ type metricFamily struct {
 	values []string // sorted; README side only
 }
 
+// sourceFamilies: every family this package writes, read by
+// pkg/metricdecl.Exposition (the one reader of Go metric declarations,
+// #4387). A family whose label set the reader cannot read is Dynamic: its
+// labels stay nil, which no README row equals, so it fails here.
 func sourceFamilies(t *testing.T) map[string]metricFamily {
 	t.Helper()
-	files, err := filepath.Glob("*.go")
+	decls, err := metricdecl.Exposition(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	fset := token.NewFileSet()
 	out := map[string]metricFamily{}
-	labels := map[string]map[string]bool{}
-	for _, path := range files {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
+	for name, d := range decls {
+		fam := metricFamily{typ: d.Type, labels: d.Labels}
+		if len(fam.labels) == 0 {
+			fam.labels = nil
 		}
-		f, err := parser.ParseFile(fset, path, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			bl, ok := n.(*ast.BasicLit)
-			if !ok || bl.Kind != token.STRING {
-				return true
-			}
-			s, err := strconv.Unquote(bl.Value)
-			if err != nil {
-				return true
-			}
-			if m := typeLitRe.FindStringSubmatch(s); m != nil {
-				if prev, dup := out[m[1]]; dup {
-					t.Fatalf("%s: TYPE line for %s appears twice (types %s, %s)", fset.Position(bl.Pos()), m[1], prev.typ, m[2])
-				}
-				out[m[1]] = metricFamily{typ: m[2]}
-			}
-			if m := labelLitRe.FindStringSubmatch(s); m != nil {
-				if labels[m[1]] == nil {
-					labels[m[1]] = map[string]bool{}
-				}
-				labels[m[1]][m[2]] = true
-			}
-			return true
-		})
-	}
-	for name, set := range labels {
-		fam, ok := out[name]
-		if !ok {
-			t.Fatalf("labeled series %s has no # TYPE line in source", name)
-		}
-		for l := range set {
-			fam.labels = append(fam.labels, l)
-		}
-		sort.Strings(fam.labels)
 		out[name] = fam
 	}
 	return out
