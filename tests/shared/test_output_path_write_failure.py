@@ -4397,6 +4397,15 @@ UNREACHED_WRITER_CALLS: dict[tuple[str, str, str], int] = {
     ("../ops/plan_race_shards.py", "fetch_timings", "ensure_dir"): 1,
     ("../ops/plan_race_shards.py", "fetch_timings", "write_repo_artifacts"): 1,
     ("ops/onboard_platform.py", "_write_draft", "ensure_dir_or_die"): 1,
+    # #3981: `trigger_reload` rewrites a carrier of the INPUT tree
+    # (--config-dir, flag=None) only when the soak loop runs; the rows pass
+    # `--duration-min 0`, so no control run reaches it, and a refusal there
+    # is swallowed for the next carrier, never rc 2. Held by
+    # tests/dx/test_run_chaos_soak.py::TestTriggerReload
+    # (test_a_write_cut_short_leaves_the_carrier_whole,
+    # test_a_fifo_carrier_is_skipped_not_read, test_the_carrier_keeps_its_mode,
+    # test_a_hard_linked_carrier_stays_one_file).
+    ("dx/run_chaos_soak.py", "trigger_reload", "write_repo_artifact"): 1,
     ("ops/onboard_platform.py", "_write_phase2_outputs", "ensure_dir_or_die"): 1,
     ("ops/onboard_platform.py", "_write_phase3_outputs", "ensure_dir_or_die"): 1,
     ("ops/onboard_platform.py", "_write_phase3_outputs", "write_operator_output_or_die"): 2,
