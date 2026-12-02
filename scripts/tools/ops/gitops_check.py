@@ -44,6 +44,7 @@ from _lib_exitcodes import (  # noqa: E402
 # ADR-036 step 4 (#2906): the conf.d is read through `da-guard parse-tree`.
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
+import _lib_paths  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#4266: kustomization.yaml read the way kustomize reads it)
 
@@ -320,6 +321,13 @@ def _local(args: argparse.Namespace, timestamp: str) -> "Report | None":
         # refusal naming --dir (a CallerError: rc 2 through `run()`, nothing
         # on stdout).
         _lib_parse_cache.declared_trees(args, "dir", lang=_LANG)
+        if args.kustomize_base is not None:
+            # A base that is not there is the caller's mistake, not a
+            # failed check: judged like any caller-given path (rc 2 naming
+            # the flag), before anything is read.
+            _lib_paths.require_dir(args.kustomize_base, lang=_LANG, flag="--kustomize-base")
+            _lib_paths.require_file(os.path.join(args.kustomize_base, "kustomization.yaml"),
+                                    lang=_LANG, flag="--kustomize-base")
         check = check_local(str(args.dir))  # the value judged, as the caller wrote it
         checks = [check]
         if args.kustomize_base is not None:
