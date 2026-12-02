@@ -208,6 +208,9 @@ jobs:
           pre-commit run changelog-fragments --all-files
           pre-commit run includes-sync --all-files
           pre-commit run platform-data-check --all-files
+          # #4387: scripts/tools/metric_labels.json is da-guard metric-labels'
+          # reading of the charts' Go source; tenant_presence trusts it.
+          pre-commit run metric-labels-check --all-files
           # Fence hygiene over docs/**. Lives HERE, not in a pytest, because
           # this Lint job has no `if:` and no `needs:` — it runs on every PR
           # and gives the cheap early signal. (A pytest would run too: Python

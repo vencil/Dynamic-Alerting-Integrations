@@ -1678,6 +1678,19 @@ repos:
         # Per-line escape via `<!-- changelog-no-tbd: ignore -->` for legitimate
         # exceptions / illustrative quotes.
 
+      - id: metric-labels-check
+        name: "metric_labels.json — each chart's Go source's metric families and their labels (#4387)"
+        # tenant_presence tells a platform alert on a chart family with no
+        # `tenant` from one that may carry it by this file; it is
+        # `da-guard metric-labels`' reading of CHART_SOURCES' Go source,
+        # generated because the da-tools image has no Go source. with_da_guard.sh
+        # builds da-guard from this checkout (pkg/metricdecl is the reader).
+        entry: bash scripts/ops/with_da_guard.sh python3 -X utf8 scripts/tools/dx/generate_metric_labels.py --check
+        language: python
+        additional_dependencies: ['pyyaml']
+        pass_filenames: false
+        files: ^(components/threshold-exporter/app/.*\.go|components/tenant-api/.*\.go|scripts/tools/(metric_labels\.json|_lib_metric_sources\.py|_lib_parse_tree\.py|dx/generate_metric_labels\.py)|scripts/ops/with_da_guard\.sh)$
+
       - id: threshold-observed-map-drift-check
         name: threshold observed-map ↔ rule-packs drift guard (#719)
         # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule

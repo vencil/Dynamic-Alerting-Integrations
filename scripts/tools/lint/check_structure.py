@@ -77,6 +77,7 @@ ALLOWED_TOOLS_ROOT = {
     "_lib_exporter_presence.py",  # #3771, #4097: exporter kind → presence metric (read from the registry); the inline presence exprs of 3 alerts
     "_lib_doc_yaml_inventory.py",  # #3416: the one inventory of the docs' ```yaml examples (drift / unit-sanity lints, Go loader test)
     "metric-dictionary.yaml",
+    "metric_labels.json",  # #4387: generated beside _lib_metric_sources.py (same-dir lookup; the image ships tools flat)
     "validate_all.py",
     "vendor_download.sh",
     "__init__.py",       # in case it's ever added

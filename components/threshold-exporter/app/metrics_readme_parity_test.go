@@ -5,14 +5,9 @@ package main
 // (a second copy drifted: four of its six label sets were wrong). This test
 // keeps that list honest against the source.
 //
-// Source side is read with go/ast, not by running the exporter: the Collector
-// is unchecked (Describe sends nothing) and most series appear only under a
-// config that triggers them, so a scrape cannot enumerate them. What counts:
-//   - prometheus.NewDesc("<name>", _, []string{...}, ...) — labels are the
-//     literal; a non-literal label argument means the label set is built at
-//     scrape time (user_threshold) and only the name is checked.
-//   - prometheus.New{Counter,Gauge,Histogram,Summary}[Vec](prometheus.XxxOpts{
-//     Name: "<name>"}, []string{...}) — labels from the Vec's literal.
+// Source side is pkg/metricdecl.ClientGolang (its doc says what counts and
+// why it reads go/ast, not a scrape). A Dynamic family (a label set built at
+// scrape time, user_threshold) is checked by name only.
 //
 // README side: rows of the §3.3 tables whose first cell starts with a
 // backticked name. A row declares its labels either as `name{a,b}` in that
@@ -22,16 +17,14 @@ package main
 // label VALUES; the prose in each row.
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/pkg/metricdecl"
 )
 
 // readmeOnlyMetrics are rows for series this module does not construct:
@@ -40,135 +33,12 @@ var readmeOnlyMetrics = map[string]bool{
 	"promhttp_metric_handler_errors_total": true,
 }
 
-type sourceMetric struct {
-	labels  []string // sorted; nil when dynamic
-	dynamic bool
-	pos     string
-}
-
-func stringLits(e ast.Expr) ([]string, bool) {
-	if id, ok := e.(*ast.Ident); ok && id.Name == "nil" {
-		return []string{}, true
-	}
-	cl, ok := e.(*ast.CompositeLit)
-	if !ok {
-		return nil, false
-	}
-	out := []string{}
-	for _, el := range cl.Elts {
-		bl, ok := el.(*ast.BasicLit)
-		if !ok || bl.Kind != token.STRING {
-			return nil, false
-		}
-		s, err := strconv.Unquote(bl.Value)
-		if err != nil {
-			return nil, false
-		}
-		out = append(out, s)
-	}
-	sort.Strings(out)
-	return out, true
-}
-
-func isPromCall(call *ast.CallExpr, names ...string) (string, bool) {
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok {
-		return "", false
-	}
-	pkg, ok := sel.X.(*ast.Ident)
-	if !ok || pkg.Name != "prometheus" {
-		return "", false
-	}
-	for _, n := range names {
-		if sel.Sel.Name == n {
-			return n, true
-		}
-	}
-	return "", false
-}
-
-func optsName(e ast.Expr) (string, bool) {
-	cl, ok := e.(*ast.CompositeLit)
-	if !ok {
-		return "", false
-	}
-	for _, el := range cl.Elts {
-		kv, ok := el.(*ast.KeyValueExpr)
-		if !ok {
-			continue
-		}
-		if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Name" {
-			if bl, ok := kv.Value.(*ast.BasicLit); ok && bl.Kind == token.STRING {
-				s, err := strconv.Unquote(bl.Value)
-				return s, err == nil
-			}
-		}
-	}
-	return "", false
-}
-
-func collectSourceMetrics(t *testing.T) map[string]sourceMetric {
+// collectSourceMetrics: every family this module serves, read by
+// pkg/metricdecl (the one reader of Go metric declarations, #4387). cmd/ is
+// skipped: its binaries are CLIs that serve no /metrics.
+func collectSourceMetrics(t *testing.T) map[string]metricdecl.Metric {
 	t.Helper()
-	out := map[string]sourceMetric{}
-	fset := token.NewFileSet()
-	add := func(name string, m sourceMetric) {
-		if prev, dup := out[name]; dup {
-			t.Fatalf("%s constructed twice (%s, %s); this test assumes one construction per name", name, prev.pos, m.pos)
-		}
-		out[name] = m
-	}
-	err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if path != "." && (d.Name() == "testdata" || d.Name() == "cmd" || strings.HasPrefix(d.Name(), ".")) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		f, err := parser.ParseFile(fset, path, nil, 0)
-		if err != nil {
-			return err
-		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			pos := fset.Position(call.Pos()).String()
-			if _, ok := isPromCall(call, "NewDesc"); ok && len(call.Args) >= 3 {
-				bl, ok := call.Args[0].(*ast.BasicLit)
-				if !ok || bl.Kind != token.STRING {
-					return true
-				}
-				name, _ := strconv.Unquote(bl.Value)
-				labels, static := stringLits(call.Args[2])
-				add(name, sourceMetric{labels: labels, dynamic: !static, pos: pos})
-				return true
-			}
-			fn, ok := isPromCall(call, "NewCounter", "NewGauge", "NewHistogram", "NewSummary",
-				"NewCounterVec", "NewGaugeVec", "NewHistogramVec", "NewSummaryVec")
-			if !ok || len(call.Args) == 0 {
-				return true
-			}
-			name, ok := optsName(call.Args[0])
-			if !ok {
-				return true
-			}
-			m := sourceMetric{labels: []string{}, pos: pos}
-			if strings.HasSuffix(fn, "Vec") {
-				labels, static := stringLits(call.Args[1])
-				m.labels, m.dynamic = labels, !static
-			}
-			add(name, m)
-			return true
-		})
-		return nil
-	})
+	out, err := metricdecl.ClientGolang(".", "cmd")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,18 +119,18 @@ func TestMetricsREADMEMatchesSource(t *testing.T) {
 	for name, m := range src {
 		row, ok := doc[name]
 		if !ok {
-			t.Errorf("%s (%s) is served but missing from README.md §3.3", name, m.pos)
+			t.Errorf("%s (%s) is served but missing from README.md §3.3", name, m.Pos)
 			continue
 		}
-		if m.dynamic {
+		if m.Dynamic {
 			continue
 		}
 		switch {
-		case len(m.labels) == 0 && row.declared:
+		case len(m.Labels) == 0 && row.declared:
 			t.Errorf("README.md:%d: %s declares labels %v; the source has none", row.line, name, row.labels)
-		case len(m.labels) > 0 && strings.Join(m.labels, ",") != strings.Join(row.labels, ","):
+		case len(m.Labels) > 0 && strings.Join(m.Labels, ",") != strings.Join(row.labels, ","):
 			t.Errorf("README.md:%d: %s labels %v; source (%s) has %v — write them as `%s{...}` or a `labels: a / b` clause",
-				row.line, name, row.labels, m.pos, m.labels, name)
+				row.line, name, row.labels, m.Pos, m.Labels, name)
 		}
 	}
 	for name, row := range doc {
