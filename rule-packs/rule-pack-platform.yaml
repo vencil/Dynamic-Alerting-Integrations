@@ -820,6 +820,40 @@ groups:
             the next tick reloads and the alert resolves.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md"
 
+      # --- Config Platform Files Unusable (issue #4415) ---
+      # The root platform files other than `_defaults.yaml` —
+      # `_profiles.yaml` and any other root `_*.yaml`, each of which may
+      # carry `profiles:` and `tenants:` entries. One that does not parse
+      # drops everything it carries: every tenant electing one of its
+      # profiles loses the thresholds the profile gives. Before #4415 the
+      # only signal was da_config_parse_failure_total, which moves on the
+      # one reload that reads the file (ConfigParseFailure needs > 5 an
+      # hour). da_config_platform_files_unusable is the state, re-Set on
+      # every directory-mode commit: this fires for as long as the file
+      # is broken and resolves once it parses. An unreadable one is
+      # ConfigFilesUnreadable's. critical, like ConfigDefaultsUnusable.
+      # promtool: tests/rulepacks/platform-config-unusable-files_test.yaml.
+      - alert: ConfigPlatformFilesUnusable
+        expr: max without (instance, pod) (da_config_platform_files_unusable) > 0
+        for: 10m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "Threshold-exporter cannot parse a root platform file (_profiles.yaml or another _*.yaml) — its profiles and tenants entries dropped"
+          description: |
+            {{ $value }} root platform file(s) other than `_defaults.yaml`
+            (`_profiles.yaml` or another `_*.yaml` at the conf.d root) have
+            not parsed for more than 10 minutes. Everything such a file
+            carries is dropped: every tenant electing one of its profiles
+            loses the thresholds the profile gives, and its `tenants:`
+            entries are not applied. A tenant value whose `expires:` has
+            passed but has nothing else to fall back to keeps being served
+            meanwhile (PREVENT #656). The exporter log names the file
+            ("ERROR: skip unparseable defaults/profiles file ...").
+            Fix the YAML; the next tick reloads and the alert resolves.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+
       # --- Tenant Cardinality Cap Truncation (issue #652) ---
       # Companion to the v1.5.0 runtime per-tenant cardinality cap
       # (`pkg/config/resolve.go:189-195`): the cap *enforces* a 500-
