@@ -311,10 +311,11 @@ def main():
         for metrics in rule_pack_metrics.values():
             all_rp_metrics.update(metrics)
 
+        dict_data = load_yaml_file(METRIC_DICT) or {}
         issues += check_dictionary_coverage(dict_metrics, dict_rules, rule_pack_metrics)
-        issues += check_rule_pack_names(load_yaml_file(METRIC_DICT) or {}, set(rule_pack_metrics))
+        issues += check_rule_pack_names(dict_data, set(rule_pack_metrics))
         issues += check_dictionary_contract(
-            load_yaml_file(METRIC_DICT) or {},
+            dict_data,
             rule_pack_alert_names(), alerts_reading_key)
     except _lib_consumer_read.ConsumerReadError as exc:
         # no da-read / da-crdecode (or a pack refused while indexing readers)

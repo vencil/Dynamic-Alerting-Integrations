@@ -94,7 +94,7 @@ import _lib_consumer_read  # noqa: E402  (rule packs and selectors as Prometheus
 from _lib_metric_sources import TENANT_EXPORTER_JOB  # noqa: E402  (the scrape job, #3720)
 import _registry_lib as registry_lib  # noqa: E402
 from _lib_exitcodes import Report  # noqa: E402
-from _lib_io import load_yaml_file  # noqa: E402  (the metric dictionary, as its other readers read it)
+from _lib_io import exit_on_yaml_file_error, load_yaml_file  # noqa: E402  (the metric dictionary, as its other readers read it)
 from _lib_validation import i18n_text  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[3]
@@ -515,6 +515,7 @@ def identity_findings(entries: list[dict], captures: dict) -> list[str]:
 
 # ── main ────────────────────────────────────────────────────────────────────
 
+@exit_on_yaml_file_error  # #4451: the metric dictionary unreadable → rc 2, the file named
 def main() -> "int | Report":
     ap = argparse.ArgumentParser(description=i18n_text(
         "rule pack 讀的每個原始指標選擇器，都要被 registry 釘住的真實 exporter 的 /metrics 供應"
