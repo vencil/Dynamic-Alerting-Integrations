@@ -568,7 +568,9 @@ repos:
 
       # #4292: the suppressions may not rise against the diff base (stops
       # `--suppress-rule` from absorbing new classes); renames map to their
-      # old key. Lists new disable directives for review (exit unchanged).
+      # old key. More palette reports under disable directives than the base
+      # (or a new reason) also fail, unless the PR body ($PR_BODY) carries
+      # `bypass-lint: palette-exemption` (lint-policy §4; #4435).
       - id: palette-suppressions-diff
         name: Tailwind palette suppressions never rise against the diff base
         entry: python3 -X utf8 scripts/tools/lint/check_palette_suppressions.py
