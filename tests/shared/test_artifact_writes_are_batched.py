@@ -77,6 +77,12 @@ ALLOWED: dict[tuple[str, str], str] = {
         "every target is judged by check_writable_artifact before the first "
         "write; one batch cannot hold the marker, made from the digests of the "
         "files written before it",
+    ("scripts/tools/dx/run_chaos_soak.py", "trigger_reload"):
+        "returns at the first carrier written, so one file per call; a carrier "
+        "refused even at the write (a sticky directory) passes to the next",
+    ("scripts/tools/dx/run_chaos_soak.py", "main"):
+        "the soak's timed loop: each pass rewrites ONE carrier (trigger_reload "
+        "takes the first it can write), so no later target is left to refuse",
     ("scripts/tools/dx/add_frontmatter.py", "_run"):
         "its loop calls process_file only on the read-only paths (--dry-run / "
         "--check); the writes go through write_files_content's one batch",
