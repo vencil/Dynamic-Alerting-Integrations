@@ -521,7 +521,6 @@ class TestKafkaRabbitMQAlertCompleteness:
         的 t-zero 租戶驗。"""
         with open(os.path.join(RULE_PACKS_DIR, "rule-pack-rabbitmq.yaml"), encoding="utf-8") as f:
             content = f.read()
-        assert "(rabbitmq_node_mem_limit > 0)" in content
         assert "(rabbitmq_resident_memory_limit_bytes > 0)" in content
         assert "clamp_min" not in content
 

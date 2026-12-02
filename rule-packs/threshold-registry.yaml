@@ -208,6 +208,27 @@ packs:
     metric_prefixes: [mongodb_]
     presence:
       - mongodb_up
+    exporters:
+      - name: percona/mongodb_exporter
+        image: percona/mongodb_exporter
+        tag: 0.54.0
+        digest: sha256:934e9db87e85e0fa63654e73c3504845993a254e898783ca905e65a68848b5a4
+        # With no collector flag the exporter serves mongodb_up and little
+        # else. diagnosticdata (serverStatus: connections, opcounters, page
+        # faults) and replicasetstatus (member states, lag) are the two the
+        # pack reads; --compatible-mode adds the pre-0.20 names the pack reads
+        # (mongodb_connections, mongodb_mongod_replset_member_replication_lag,
+        # mongodb_extra_info_page_faults_total, mongodb_op_counters_total)
+        # beside the current ones — Grafana Alloy's and PMM 2's default.
+        flags: [--compatible-mode, --collector.diagnosticdata, --collector.replicasetstatus]
+        server:
+          image: mongo
+          tag: "9.0.8"
+          digest: sha256:f3ab7aaf2a3e69494655e418eb450569a0bb6a1a913c3dc624245a0000bfaf4b
+        states: [primary, secondary]
+        identity:
+          primary: {metric: mongodb_rs_myState, value: 1}
+          secondary: {metric: mongodb_rs_myState, value: 2}
   elasticsearch:
     display: Elasticsearch (elasticsearch_exporter)
     exporter: prometheus-community/elasticsearch_exporter
@@ -298,14 +319,27 @@ packs:
         # has committed an offset.
         states: [serving]
   rabbitmq:
-    display: RabbitMQ (kbudde/rabbitmq_exporter)
-    exporter: kbudde/rabbitmq_exporter or built-in Prometheus plugin
+    display: RabbitMQ (built-in rabbitmq_prometheus plugin)
+    exporter: rabbitmq
     default_on: false
     rule_pack_file: rule-packs/rule-pack-rabbitmq.yaml
     metric_prefixes: [rabbitmq_]
     presence:
-      - rabbitmq_up
       - rabbitmq_identity_info
+    exporters:
+      - name: rabbitmq
+        image: rabbitmq
+        tag: "4.4.1"
+        digest: sha256:081a2fa04e33290157429b45fd6ec58ac4ed4007d7851fdc33d9d18f626699d7
+        # No exporter: the broker's own rabbitmq_prometheus plugin (enabled in
+        # the image) serves /metrics on 15692. The queue rules read per-queue
+        # series, which /metrics serves only with this rabbitmq.conf line
+        # (#3833). kbudde/rabbitmq_exporter is not supported: EOL upstream,
+        # RabbitMQ 3 only.
+        flags: []
+        config:
+          - prometheus.return_per_object_metrics = true
+        states: [serving]
   jvm:
     display: JVM (Micrometer / client_java / jmx_exporter)
     exporter: Micrometer (Spring Boot Actuator), prometheus/client_java or prometheus/jmx_exporter
@@ -660,8 +694,8 @@ keys:
     blocker:
       kind: unmeasured
       tracking: 3979
-      reason: "Sources disagree (10s vs 30s), and the current exporter may no longer export the metric the rule reads (#3833)"
-      reason_zh: "來源的值不一致（10 秒與 30 秒），現行 exporter 是否還輸出規則讀的指標也沒確認（#3833）"
+      reason: "Sources disagree (10s vs 30s). The pinned exporter serves the name (#3833); on an idle healthy set the primary's view reads 10s on about one scrape in six, never two in a row, which for: 2m absorbs"
+      reason_zh: "來源的值不一致（10 秒與 30 秒）。釘住的 exporter 有輸出這個名稱（#3833）；閒置健康的 replica set，primary 看到的延遲約每六次抓取有一次是 10 秒、從未連續兩次，for: 2m 吸收得掉"
   mongodb_opcounters_rate:
     pack: mongodb
     value: 10000

@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: portal
 created_at: 2026-04-18
-updated_at: 2026-12-01
+updated_at: 2026-12-02
 ---
 # ADR-015: 全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體
 
@@ -28,6 +28,8 @@ updated_at: 2026-12-01
 2026-11-29 修訂：第 4 條改為把 `darkMode` 設成永不成立的 variant，`dark:` 不產生作用；Tailwind CDN 釘到確切版號（[#4372](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4372)）。
 
 2026-12-01 修訂：已知限制裡的 lint 描述改為現行的色票 ESLint 規則與每檔計數 ratchet。決策不變。
+
+2026-12-02 修訂：已知限制裡的 hex、px 與錯誤／警告 token 檢查改為 ESLint 規則與每檔計數 ratchet。決策不變。
 
 ## 決策
 
@@ -117,7 +119,7 @@ CDN 網址釘在確切版號，版號只寫在 loader 的 CDN 表一處。沒帶
 
 ### 已知限制
 
-- **沒有 token 的顏色不會換色。** Tailwind 內建調色盤的 class（例如 `bg-red-500 text-white`）不經過 token，深色主題下仍是同一個顏色。這類 class 目前在 `tools/portal/src/` 的 JSX 裡仍大量存在，例如狀態色、步驟完成色。本決策只解決「有 token 的畫面上兩套機制並存」，不解決「顏色根本沒進 token」；後者另案追蹤。`design-token-usage` lint 對本次 diff 新增的行抓 hex 色碼、style 裡的 px 數值與錯誤／警告 token 當前景色；調色盤 class（全部預設色系，以及 `white`／`black`）由 ESLint 規則 `da/no-tailwind-palette` 以每檔計數管，只准下降（見 [ADR-013](./013-component-health-token-density-metric.md)）。
+- **沒有 token 的顏色不會換色。** Tailwind 內建調色盤的 class（例如 `bg-red-500 text-white`）不經過 token，深色主題下仍是同一個顏色。這類 class 目前在 `tools/portal/src/` 的 JSX 裡仍大量存在，例如狀態色、步驟完成色。本決策只解決「有 token 的畫面上兩套機制並存」，不解決「顏色根本沒進 token」；後者另案追蹤。hex 色碼、style 裡的 px 數值與錯誤／警告 token 當前景色，由 ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-text-token` 檢查（取代已刪除的 `design-token-usage` lint）；調色盤 class（全部預設色系，以及 `white`／`black`）由 `da/no-tailwind-palette` 檢查。四條都以每檔計數記在 bulk suppressions，只准下降（見 [ADR-013](./013-component-health-token-density-metric.md)）。
 - **漏過 hook 的 `dark:` 無聲失效。** hook 只看 `tools/portal/src/` 的 `.jsx` 與 `.js`；其他地方（例如 `docs/` 底下的 HTML）寫進 `dark:` 不會被擋，目前這些地方也沒有 `dark:` class。這樣的 class 不會讓畫面跟著作業系統變色，但也完全沒有效果，寫的人在畫面上看不出錯。所以由 e2e 讓它大聲失敗：`tests/e2e/theme-single-track.spec.ts` 與各工具的 smoke 檢查會走過 Tailwind 產生的所有樣式規則，只要有選擇器帶 `:not(*)` 就失敗，並列出那些選擇器。e2e 只看得到實際渲染到畫面上的 class，沒有走到的畫面裡的 `dark:` 掃不到。
 - **Tailwind 產生的 CSS 不在 repo 裡。** CSS 由瀏覽器當場產生，無法在 repo 裡 diff；換版要改 loader 的網址。
 

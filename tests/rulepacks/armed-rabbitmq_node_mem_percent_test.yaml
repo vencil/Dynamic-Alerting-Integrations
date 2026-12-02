@@ -12,9 +12,9 @@ tests:
   - interval: 15s
     input_series:
       # 89 % of the memory high watermark for 10m, then 95 %.
-      - series: 'rabbitmq_node_mem_used{tenant="t-armed", node="rabbit@a"}'
+      - series: 'rabbitmq_process_resident_memory_bytes{tenant="t-armed", instance="mq-0"}'
         values: '89x40 95x40'
-      - series: 'rabbitmq_node_mem_limit{tenant="t-armed", node="rabbit@a"}'
+      - series: 'rabbitmq_resident_memory_limit_bytes{tenant="t-armed", instance="mq-0"}'
         values: '100x81'
       - series: 'user_threshold{tenant="t-armed", component="rabbitmq", metric="node_mem_percent", severity="warning"}'
         values: '90x81'

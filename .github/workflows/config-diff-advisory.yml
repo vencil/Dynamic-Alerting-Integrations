@@ -83,6 +83,7 @@ on:
       - "components/threshold-exporter/app/internal/guard/findingkind/*"
       - "components/threshold-exporter/app/internal/scrape/*"
       - "components/threshold-exporter/app/internal/thresholdmetric/*"
+      - "components/threshold-exporter/app/pkg/confdmount/*"
       - "components/threshold-exporter/app/pkg/confdname/*"
       - "components/threshold-exporter/app/pkg/confedit/*"
       - "components/threshold-exporter/app/pkg/config/*"

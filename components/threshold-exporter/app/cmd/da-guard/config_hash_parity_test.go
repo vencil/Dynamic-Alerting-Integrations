@@ -46,6 +46,8 @@ var readsNoTree = map[string]string{
 	keySpellingsCmd:    "reads keys on stdin, no tree",
 	metricLabelsCmd:    "reads Go source under --root, no tree",
 	writeCmd:           "its own document, through --input: TestConfigHash_WriteTakesTheJudgedIdentity",
+	confdEncodeCmd:     "reads paths on stdin, no tree",
+	confdDecodeCmd:     "reads a ConfigMap mount (flat keys), not a conf.d tree; its output is one",
 }
 
 func TestConfigHash_EverySubcommandIsClassified(t *testing.T) {

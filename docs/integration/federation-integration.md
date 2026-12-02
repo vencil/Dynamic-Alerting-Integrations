@@ -147,7 +147,9 @@ scrape_configs:
 | DB2 | query-exporter（`rule-packs/exporters/db2.yaml`） | `db2_*`、`query_interval`／`query_timestamp`／`queries_total` |
 | ClickHouse | 內建 /metrics | `ClickHouse*` |
 | Kafka | kafka_exporter | `kafka_*` |
-| RabbitMQ | rabbitmq_exporter | `rabbitmq_*` |
+| RabbitMQ | 內建 rabbitmq_prometheus plugin | `rabbitmq_*` |
+
+> RabbitMQ 另外要在 `rabbitmq.conf` 開 `prometheus.return_per_object_metrics = true`：沒開時 plugin 把佇列指標加總成節點一條，佇列類規則沒有資料。
 
 ### 3.4 N:1 Namespace-Tenant 映射
 

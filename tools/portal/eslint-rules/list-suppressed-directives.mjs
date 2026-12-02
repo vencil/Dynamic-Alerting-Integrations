@@ -1,27 +1,29 @@
 /**
- * The `eslint-disable-next-line da/no-tailwind-palette -- <reason>` directives
- * that suppress a palette report, per source text, as ESLint itself sees them
- * (`suppressedMessages`), not found by scanning the text (#4292).
+ * The `eslint-disable-next-line da/<rule> -- <reason>` directives that
+ * suppress a report of a ratcheted rule (ratchet-rules.json), per source
+ * text, as ESLint itself sees them (`suppressedMessages`), not found by
+ * scanning the text (#4292, #4404).
  *
- * Driven by scripts/tools/lint/check_palette_suppressions.py through
- * _lib_engine (proof `("node", "palette-directives")`).
+ * Driven by scripts/tools/lint/check_eslint_suppressions.py through
+ * _lib_engine (proof `("node", "eslint-directives")`).
  *
  * stdin:  [{key, filePath, text}]  filePath under tools/portal (picks the
  *                                  config block: parser, processor, rules);
  *                                  text null = the file is not UTF-8
- * stdout: [{key, skipped, directives: [{line, reason, count}], fatal}]  one
- *         per input; skipped = ESLint does not lint that path with the rule
- *         (ignored, or no config block turns it on), which is the scope's one
- *         definition; count = how many palette reports that directive
- *         suppressed on that line; fatal is ESLint's parse error for that
- *         text (or "not UTF-8" for an in-scope file), or null
+ * stdout: [{key, skipped, directives: [{rule, line, reason, count}], fatal}]
+ *         one per input; skipped = ESLint lints that path with none of the
+ *         ratcheted rules (ignored, or no config block turns one on), which
+ *         is the scope's one definition; count = how many reports of that
+ *         rule the directive suppressed on that line; fatal is ESLint's parse
+ *         error for that text (or "not UTF-8" for an in-scope file), or null
  * exit 3 when ESLint is not installed under tools/portal (make portal-deps).
  */
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadRatchetRules } from './index.js';
 
 const PORTAL = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const RULE = 'da/no-tailwind-palette';
+const RULES = new Set(Object.keys(loadRatchetRules()));
 
 let ESLint;
 try {
@@ -43,7 +45,7 @@ const out = [];
 for (const { key, filePath, text } of items) {
   const abs = resolve(PORTAL, filePath);
   const config = (await eslint.isPathIgnored(abs)) ? undefined : await eslint.calculateConfigForFile(abs);
-  if (config?.rules?.[RULE]?.[0] !== 2) {
+  if (![...RULES].some((r) => config?.rules?.[r]?.[0] === 2)) {
     out.push({ key, skipped: true, directives: [], fatal: null });
     continue;
   }
@@ -57,18 +59,18 @@ for (const { key, filePath, text } of items) {
     continue;
   }
   const fatal = result.messages.find((m) => m.fatal);
-  // One entry per suppressed line and reason, with how many reports it
+  // One entry per rule, suppressed line and reason, with how many reports it
   // suppressed: a line with three classes is three suppressed reports, and
-  // the count is what tells "one more class on an exempted line" apart.
+  // the count is what tells "one more on an exempted line" apart.
   const seen = new Map();
   for (const m of result.suppressedMessages) {
-    if (m.ruleId !== RULE) continue;
+    if (!RULES.has(m.ruleId)) continue;
     const directive = m.suppressions.find((s) => s.kind === 'directive');
     if (!directive) continue;
-    const key = `${m.line}\0${directive.justification}`;
-    const entry = seen.get(key) ?? { line: m.line, reason: directive.justification, count: 0 };
+    const id = `${m.ruleId}\0${m.line}\0${directive.justification}`;
+    const entry = seen.get(id) ?? { rule: m.ruleId, line: m.line, reason: directive.justification, count: 0 };
     entry.count += 1;
-    seen.set(key, entry);
+    seen.set(id, entry);
   }
   const directives = [...seen.values()];
   out.push({ key, skipped: false, directives, fatal: fatal ? `${fatal.line}:${fatal.column} ${fatal.message}` : null });

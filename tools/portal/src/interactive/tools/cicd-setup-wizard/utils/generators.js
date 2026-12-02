@@ -405,27 +405,28 @@ function cicdGenerateGitHubActionsPreview(config) {
     ? `# ${image} can be repointed at different code without this file changing - :latest moves by design, any other tag at its registry's discretion. Pin a digest if this pipeline has to be reproducible.\n`
     : '';
   const triggerPaths = _cicdTriggerTrees(config).map((t) => `      - '${t}/**'`).join('\n');
-  // #4266 — init_project.py `_github_flat_confd_step`: the kustomize base's
-  // `files:` list is flat and fixed at generation, so validate refuses a
-  // conf.d file the exporter reads in a subdirectory, before apply.
-  const flatConfdStep = config.deploy === 'kustomize' ? `
+  // #4266 — init_project.py `_github_kustomize_drift_step`: the kustomize
+  // base's `files:` is the list init wrote, so validate refuses a base that
+  // no longer lists every conf.d file, before apply.
+  const kustomizeDriftStep = config.deploy === 'kustomize' ? `
 
-      - name: Refuse config files in conf.d subdirectories (the kustomize ConfigMap is flat)
+      - name: Refuse a kustomize base that does not list every conf.d file
         run: |
-          # \`kustomize/base/kustomization.yaml\` lists top-level conf.d files
-          # only: a file the exporter reads in a subdirectory would get routes
-          # from generate-routes and no thresholds in the cluster (issue 4266).
+          # The kustomize base lists conf.d's files by name (kustomize does not
+          # glob): a file added later would get routes from generate-routes and no
+          # thresholds in the cluster (issue 4266).
           err="$(mktemp)"
           set +e
           docker run --rm \\
             -v "\${{ github.workspace }}/\${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\
+            -v "\${{ github.workspace }}/kustomize/base:/data/kustomize-base:ro" \\
             \${{ env.DA_TOOLS_IMAGE }} \\
-            gitops-check local --dir /data/conf.d --flat 2>"$err"
+            gitops-check local --dir /data/conf.d --kustomize-base /data/kustomize-base 2>"$err"
           rc=$?
           set -e
           cat "$err" >&2
-          if [ "$rc" -eq 2 ] && grep -q -- 'unrecognized arguments: --flat' "$err"; then
-            echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this check: its gitops-check has no --flat, so it cannot tell whether a conf.d subdirectory holds files the flat kustomize ConfigMap would drop (issue 4266). Pin a da-tools release that includes issue 4266 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
+          if [ "$rc" -eq 2 ] && grep -q -- 'unrecognized arguments: --kustomize-base' "$err"; then
+            echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this check: its gitops-check has no --kustomize-base, so it cannot tell whether the kustomize base lists every conf.d file (issue 4266). Pin a da-tools release that includes issue 4266 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
             exit 1
           fi
           exit "$rc"` : '';
@@ -556,7 +557,7 @@ ${_CICD_GH_POLICY_PRELUDE}
             -v "\${{ github.workspace }}/\${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\
             "\${policy_mount[@]}" \\
             \${{ env.DA_TOOLS_IMAGE }} \\
-            validate-config --config-dir /data/conf.d "\${policy_args[@]}"${flatConfdStep}
+            validate-config --config-dir /data/conf.d "\${policy_args[@]}"${kustomizeDriftStep}
 
       - name: Lint custom rules (if any)
         run: |
