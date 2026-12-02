@@ -274,6 +274,25 @@ def test_for_differs_with_exception_is_green():
     assert _run(doc, for_exceptions={"FooHighLoad": ("5m", "3m")}) == []
 
 
+@pytest.mark.parametrize("on", ["FooHighLoad", "FooHighLoadCritical"])
+def test_keep_firing_for_on_one_tier_alone_is_not_a_twin(on):
+    """#4348: on one tier alone, the critical resolving releases the
+    severity-dedup inhibit and a fresh warning goes out for a value already
+    back to normal. No exception table: the two carry the same value."""
+    doc = _clean_doc()
+    _find(doc, on)["keep_firing_for"] = "10m"
+    _one_error(_run(doc), "NOT-A-TWIN", "keep_firing_for:")
+
+
+def test_keep_firing_for_equal_on_both_tiers_is_green():
+    doc = _clean_doc()
+    for n in ("FooHighLoad", "FooHighLoadCritical"):
+        _find(doc, n)["keep_firing_for"] = "10m"
+    assert _run(doc) == []
+    _find(doc, "FooHighLoadCritical")["keep_firing_for"] = "5m"
+    _one_error(_run(doc), "NOT-A-TWIN", "keep_firing_for: '10m' vs '5m'")
+
+
 def test_for_exception_stale_when_for_is_equal():
     _one_error(_run(_clean_doc(), for_exceptions={"FooHighLoad": ("5m", "3m")}),
                "STALE-FOR-EXCEPTION", "FooHighLoad")
