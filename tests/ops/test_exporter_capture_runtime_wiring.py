@@ -285,7 +285,8 @@ def _address_args(pack: str, entry: dict, cap: str, state: str) -> list[str]:
 #: whether or not the server answers). Held to each driver's own
 #: capture_scrape_ready by test_the_up_line_is_what_the_driver_waits_for.
 _READY_SERIES = {"elasticsearch": 'elasticsearch_clusterinfo_up{url="http://srv:9200"}',
-                 "rabbitmq": 'rabbitmq_queue_messages_ready{vhost="/",queue="capture-probe"}'}
+                 "rabbitmq": 'rabbitmq_queue_messages_ready{vhost="/",queue="capture-probe"}',
+                 "mongodb": 'mongodb_rs_myState{rs_nm="rs0"}'}
 
 
 #: Packs whose image is the server (no `server:` in the entry): /metrics

@@ -2407,7 +2407,7 @@ da-tools migrate ./legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-
 Actual output for `tests/fixtures/legacy-multidb.yml` (excerpt):
 
 ```text
-[✓] 已遷移 5 條告警、0 條 recording rule；3 條改用黃金標準（見報告）
+[✓] 已遷移 6 條告警、0 條 recording rule；2 條改用黃金標準（見報告）
 ```
 
 ```yaml

@@ -565,6 +565,36 @@ def test_config_is_for_an_image_that_is_its_own_server() -> None:
     assert any("has config: and a server:" in p for p in registry_lib.exporters_problems(doc))
 
 
+def _mongodb(suffix: str = "") -> dict:
+    return {"0:primary": _fixture(f"mongodb.primary{suffix}.prom"),
+            "0:secondary": _fixture(f"mongodb.secondary{suffix}.prom")}
+
+
+def test_the_mongodb_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """percona/mongodb_exporter 0.54.0 with the registry's flags serves every
+    name the pack reads off a two-member replica set (fixtures: see their
+    README), and a primary's scrape filed as the secondary's, or the other way
+    round, fails on identity."""
+    assert cec.capture_findings("mongodb", DOC, _mongodb()) == []
+    captures = _mongodb()
+    swapped = {"0:primary": captures["0:secondary"], "0:secondary": captures["0:primary"]}
+    out = cec.capture_findings("mongodb", DOC, swapped)
+    assert sorted(f.split(":")[0] + ":" + f.split(":")[1].split()[0] for f in out) == [
+        "capture 0:primary", "capture 0:secondary"], out
+
+
+def test_without_compatible_mode_the_pre_0_20_names_have_no_series(da_read_env) -> None:
+    """--compatible-mode is load-bearing (#3833, #4354): without it the same
+    exporter serves none of the older names the pack reads."""
+    assert DOC["packs"]["mongodb"]["exporters"][0]["flags"][0] == "--compatible-mode"
+    out = cec.capture_findings("mongodb", DOC, _mongodb(".no-compat"))
+    for family in ("mongodb_connections", "mongodb_mongod_replset_member_replication_lag",
+                   "mongodb_op_counters_total", "mongodb_extra_info_page_faults_total"):
+        assert any(f"the family {family} is in no capture" in f for f in out), (family, out)
+    # the replica-set state the NoPrimary rule reads is the collector's own name
+    assert not any("mongodb_rs_members_state" in f for f in out), out
+
+
 def test_the_nginx_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
     """nginx-prometheus-exporter 1.5.3 with its defaults serves every name
     the pack reads off stub_status (fixture: see its README)."""

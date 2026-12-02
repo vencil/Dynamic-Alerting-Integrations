@@ -111,12 +111,6 @@ redis_evicted_keys_total:
 # ────────────────────────────────────────
 # MongoDB
 # ────────────────────────────────────────
-mongodb_connections_current:
-  maps_to: mongodb_connections_current
-  golden_rule: MongoDBHighConnections
-  rule_pack: mongodb
-  note: "MongoDB 連線數 — 直接設定閾值"
-
 mongodb_mongod_replset_member_replication_lag:
   maps_to: mongodb_replication_lag  # #1196 C: 閾值 key 改名（原 repl_lag_seconds 為 unwired 死 key）
   golden_rule: MongoDBReplicationLag
