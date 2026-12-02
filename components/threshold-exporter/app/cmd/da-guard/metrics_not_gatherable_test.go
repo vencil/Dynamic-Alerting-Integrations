@@ -85,12 +85,14 @@ func TestGatherVerdict_EveryCutOfTheDay(t *testing.T) {
 			"_defaults.yaml": "dimensions:\n  redis_queue_length: [q, q_re]\ndefaults:\n  redis_queue_length: 10\n",
 			"tx.yaml":        "tenants:\n  tx:\n    'redis_queue_length{q=~\"a\"}': 2\n" + windowedQRe(v),
 		})
-		cfg, _, err := config.LoadDir(dir, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
 		for _, hm := range []string{"00:00", "12:30", "23:59"} {
 			at, _ := time.Parse(time.RFC3339, "2026-07-01T"+hm+":00Z")
+			// Loaded for the instant read, as the exporter loads for the
+			// instant it serves: the merge decides `expires:` at load (#4436).
+			cfg, _, err := config.LoadDirAt(dir, nil, at)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if got := gatherVerdict(cfg, at, func(_, k string) string { return k }); (got != "") != want {
 				t.Errorf("q_re=%q at %s: verdict %q, want one: %v", v, hm, got, want)
 			}

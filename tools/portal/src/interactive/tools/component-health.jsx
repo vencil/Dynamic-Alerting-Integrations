@@ -303,8 +303,8 @@ export default function ComponentHealth() {
       <header style={styles.header}>
         <h1 style={styles.title}>{t('元件健康儀表板', 'Component Health Dashboard')}</h1>
         <p style={styles.subtitle}>{t(
-          'v2.7.0 Phase .a 基準線 — 38 個互動工具的品質、覆蓋率與設計 Token 合規概覽',
-          'v2.7.0 Phase .a baseline — quality, coverage & design token compliance for 38 interactive tools'
+          'v2.7.0 基準線 — 38 個互動工具的品質、覆蓋率與設計 Token 合規概覽',
+          'v2.7.0 baseline — quality, coverage & design token compliance for 38 interactive tools'
         )}</p>
       </header>
 

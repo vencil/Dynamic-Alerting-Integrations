@@ -15,7 +15,10 @@ Exit codes:
     1  conflict detected — one carrier name claimed by two sources (this
        tool's own policy; only one copy could ever ship), or one tenant id
        declared by two carriers (the exporter rejects the WHOLE config-dir in
-       that state). Nothing is written in either case.
+       that state). Also exit 1: a source holding config files in
+       subdirectories (#4266) — the assembly is flat, so they would never
+       ship; the first such source is named with its nested files. Nothing
+       is written in any of these cases (`--check` included).
     2  a source or the output holds a path da-guard validation names (the
        shared conf.d refusal, #3206), the duplicate-tenant question could
        not be answered, or the flags contradict each other (`--check` with
@@ -53,10 +56,11 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, JSON_DOCUMENT_OWNER, Report, encode_json)
 from _lib_confd import (  # noqa: E402
+    NestedDeployRefused,
     config_listing,
     iter_config_files,
     list_config_tree,
-    warn_nested,
+    refuse_nested_deploy,
 )
 from _lib_parse_tree import classify_names, names_carrier  # noqa: E402  (#3206: Go judges names)
 from _lib_io import ensure_dir, exit_on_output_write_error  # noqa: E402  (#1789, #3982)
@@ -129,10 +133,11 @@ def list_visible_config_entries(dir_path: Path, listing: Any = None) -> List[Pat
     `classify_names`) about this directory's own names — class `hidden`, and
     a config file's extension (wording only: it selects nothing).
 
-    `warn_nested` is called HERE, in the same scope as the `iterdir()`,
-    because `test_confd_enumeration_contract` requires the guard to live
-    where the flat scan lives. Callers must not call it again for the same
-    directory (it de-duplicates, but a second call reads as a second scan).
+    `refuse_nested_deploy` is called HERE, in the same scope as the flat
+    scan, because `test_confd_enumeration_contract` requires the guard to
+    live where the flat scan lives. It raises `NestedDeployRefused` for a
+    source with config files in subdirectories (#4266; it was `warn_nested`'s
+    WARN and an artifact without them) — `main` exits 1 on it.
 
     Returns every entry the walk lists at this level (any role); whether
     each is a config file is the caller's question, asked of *listing* — the
@@ -141,9 +146,10 @@ def list_visible_config_entries(dir_path: Path, listing: Any = None) -> List[Pat
     """
     if listing is None:
         listing = config_listing(dir_path)
-    # #1911: flat by design here — but a hierarchical conf.d must not
-    # look like an empty one. Name the files this scan cannot see.
-    warn_nested(dir_path, tool="assemble_config_dir", listing=listing)
+    # #1911: flat by design here — and the output is what gets deployed, so a
+    # source whose subdirectories hold config files is refused (#4266), every
+    # nested file this scan cannot see named, before anything is written.
+    refuse_nested_deploy(dir_path, tool="assemble_config_dir", listing=listing)
     # ⚠️ WORDING ONLY: this loop selects nothing (the entries are the
     # listing's); a directory this uid cannot list just has no hidden-entry
     # WARN — its own failure is the listing's to report.
@@ -202,8 +208,8 @@ def discover_yamls(source_dir: Path) -> List[Path]:
     ticket that never covered this tool.)
 
     ⚠️ A hidden DIRECTORY (`.draft/db-d.yaml`) is a different case: this scan
-    is flat, so it never sees inside it, and `warn_nested` does not name it
-    either — both by Go's walk, whose `SkipDir` rule it is. Not seen, not
+    is flat, so it never sees inside it, and the nested-file refusal does not
+    count it either — both by Go's walk, whose `SkipDir` rule it is. Not seen, not
     reported, on every side: that is parity, not a gap, and it is guaranteed
     by that one walk rather than by two readers happening to agree.
 
@@ -258,6 +264,21 @@ def _file_sha256(path: Path) -> str:
 
 # ── Conflict detection ───────────────────────────────────────────────
 
+class NestedSourcesRefused(NestedDeployRefused):
+    """One or more sources hold config files in subdirectories (#4266).
+
+    A `NestedDeployRefused` itself (the first source's fields), so a caller
+    catching that still catches this; `refusals` holds one per refused
+    source, in `--sources` order, each with its own message and files.
+    """
+
+    def __init__(self, refusals: "List[NestedDeployRefused]") -> None:
+        first = refusals[0]
+        super().__init__(first.config_dir, first.paths,
+                         "\n".join(str(r) for r in refusals))
+        self.refusals = refusals
+
+
 def detect_conflicts(
     sources: List[Path],
 ) -> Tuple[Dict[str, List[Tuple[str, Path]]], Dict[str, Path]]:
@@ -273,15 +294,25 @@ def detect_conflicts(
     carriers: List[Tuple[str, Path]] = []
     classes: Dict[str, str] = {}
     winners: Dict[str, "str | None"] = {}
+    # #4266: every source that is not flat is named, not only the first —
+    # the refusals are collected and raised together after the scan.
+    refused: List[NestedDeployRefused] = []
     for src in sources:
         label = str(src)
-        found, winners[label] = discover_entries(src)
+        try:
+            found, winners[label] = discover_entries(src)
+        except NestedDeployRefused as exc:
+            refused.append(exc)
+            continue
         for f, e in found:
             name = f.name
             classes[name] = e.cls
             seen.setdefault(name, []).append((label, f))
             if e.cls == "defaults":  # Go's class: the chain carrier
                 carriers.append((label, f))
+
+    if refused:
+        raise NestedSourcesRefused(refused)
 
     conflicts: Dict[str, List[Tuple[str, Path]]] = {}
     file_map: Dict[str, Path] = {}
@@ -529,6 +560,30 @@ def main() -> "int | Report":
     except FileNotFoundError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return EXIT_CALLER_ERROR
+    except NestedDeployRefused as e:
+        # #4266: a source that is not flat — the same refusal (and words)
+        # as `configmap_assemble`, once per refused source. Raised while
+        # discovering, so before the copy and before `--check` judges
+        # anything.
+        refusals = getattr(e, "refusals", [e])
+        for r in refusals:
+            print(f"ERROR: {r}", file=sys.stderr)
+        # As `configmap_assemble`: an --output left by an earlier run is not
+        # what these sources would assemble to, and must not be deployed.
+        left = (f": {args.output} still holds a PREVIOUS run's assembly, "
+                f"which is not these sources — do not deploy it"
+                if output_dir is not None and output_dir.exists() else "")
+        print(f"       Nothing was written{left}.", file=sys.stderr)
+        if args.json:
+            return Report({
+                "status": "nested_config",
+                "sources": [{
+                    "source": str(Path(r.config_dir)),
+                    "nested": [p.relative_to(Path(r.config_dir)).as_posix()
+                               for p in r.paths],
+                } for r in refusals],
+            }, EXIT_VIOLATION)
+        return EXIT_VIOLATION
 
     # Report conflicts
     conflict_classes = _classes(list(conflicts))
