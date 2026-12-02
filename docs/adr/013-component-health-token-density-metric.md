@@ -23,6 +23,8 @@ updated_at: 2026-12-01
 
 2026-12-01 修訂：決策 2 改為「新增色票一律擋、舊的不強制改；進度以每檔計數呈現」，由 ESLint 規則與 ESLint 內建的 bulk suppressions 執行，並寫入終態與它的觸發條件。比例指標 `token_density` 不再是進度指標。
 
+2026-12-01 修訂：某檔被豁免指令壓住的色票數上升、或出現 base 沒有的理由時，diff 檢查由只列出改為失敗；作者認定合法時在 PR 描述寫 `bypass-lint: palette-exemption` 放行。
+
 ## 決策
 
 1. **Tier 分級改用五項訊號相加，不再只看「被幾份文件引用」**（registry 的 `appears_in`）。`appears_in` 仍照抄進輸出，但不計分。這部分由 `scripts/tools/dx/scan_component_health.py` 掃描 `docs/assets/tool-registry.yaml` 註冊的每個 portal 互動工具產出。
@@ -109,7 +111,18 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
 // eslint-disable-next-line da/no-tailwind-palette -- 深色程式碼預覽
 ```
 
-JSX 裡寫成 `{/* eslint-disable-next-line da/no-tailwind-palette -- 深色程式碼預覽 */}`。這是唯一接受的形式，由 `@eslint-community/eslint-plugin-eslint-comments` 與 ESLint 的 `reportUnusedDisableDirectives` 執行：沒寫 `--` 後的理由、整檔或整段停用（`/* eslint-disable */`）、其他指令形式或行內設定、指令沒有壓住任何報告，都是錯誤。diff 檢查另外用 ESLint 的 Node API 讀取改動過的檔在 base 與 head 上被指令壓住的報告（`suppressedMessages`），以檔為單位比較被壓住的報告數：數量上升、或出現 base 沒有的理由時，列出該檔每個指令的行號、理由與壓住的數量（`檔案:行 -- 理由 (N 個)`），不改結束碼。比的是報告數而不是指令數，所以在已豁免的行多加色票、把指令搬到色票更多的行、一個指令壓住多行 template literal，只要讓該檔的總數上升，都會出現在清單裡（同檔內此消彼長的限制見下文）。哪些檔要比，由 ESLint 自己回答（`isPathIgnored` 與該檔的設定），Python 端不另抄一份範圍。
+JSX 裡寫成 `{/* eslint-disable-next-line da/no-tailwind-palette -- 深色程式碼預覽 */}`。這是唯一接受的形式，由 `@eslint-community/eslint-plugin-eslint-comments` 與 ESLint 的 `reportUnusedDisableDirectives` 執行：沒寫 `--` 後的理由、整檔或整段停用（`/* eslint-disable */`）、其他指令形式或行內設定、指令沒有壓住任何報告，都是錯誤。diff 檢查另外用 ESLint 的 Node API 讀取改動過的檔在 base 與 head 上被指令壓住的報告（`suppressedMessages`），以檔為單位比較被壓住的報告數：數量上升、或出現 base 沒有的理由時，列出該檔每個指令的行號、理由與壓住的數量（`檔案:行 -- 理由 (N 個)`），結束碼 1。比的是報告數而不是指令數，所以在已豁免的行多加色票、把指令搬到色票更多的行、一個指令壓住多行 template literal，只要讓該檔的總數上升，都會被擋（同檔內此消彼長的限制見下文）。哪些檔要比，由 ESLint 自己回答（`isPathIgnored` 與該檔的設定），Python 端不另抄一份範圍。
+
+新增的豁免確實合法時，在 PR 描述（不是 commit 訊息）寫上 [`lint-policy.md`](../internal/lint-policy.md) §4 的 bypass 區塊，`reason:` 獨立一行：
+
+```text
+bypass-lint: palette-exemption
+reason: 程式碼預覽在兩種主題下都刻意用深色底
+```
+
+檢查從環境變數 `PR_BODY` 讀 PR 描述：CI 的 Lint job 會設它；本地跑 pre-commit、`make lint-palette`、`make palette-suppressions` 或 `make pr-preflight` 時，同樣以 `PR_BODY='…'` 帶入（直接執行腳本時也可用 `--pr-body-file`）。有這個區塊時仍列出上述清單，另印出理由，結束碼 0，由 reviewer 逐條確認。bypass 只放行豁免的增加：suppressions 的計數上升照樣結束碼 1。寫在同一行（`bypass-lint: palette-exemption — 理由`）、沒有 `reason:` 行，或寫成別支 lint 的名字，都不算。解析器目前比上述格式寬鬆（例如 HTML 註解或 code fence 裡的區塊也會被讀到），收緊見 [#4442](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4442)。
+
+bypass 對整支 PR 有效，不綁特定檔案或數量：寫上之後，這支 PR 後續再增加的豁免也一併放行，reviewer 要對照每次的清單。CI 的主 workflow 不因編輯 PR 描述而重跑，補上 bypass 後要手動重跑該 job，或再 push 一個 commit。
 
 **進度怎麼看。** suppressions 的加總就是剩下要遷的量；在 2026-12-01 的 head 上是 32 個檔、1513 處，與前一版 Python 計數器在同一棵樹上的結果逐檔相同。掃描器輸出的 `tailwind_palette` 就是該檔在 suppressions 裡的 count（不在檔裡為 0），`summary.palette_suppressions` 回報檔數與加總，所以掃描器與 lint 的數字一定相同。`token_group`（A／B／C 分組）保留為參考訊號，不擋任何東西，規則以程式為準：
 
@@ -177,10 +190,10 @@ function severityBadgeClass(severity) {
 - **超過上限時 ESLint 列出整檔的報告。** bulk suppressions 只記數量不記位置，所以多出一個時無法指出是哪一個；要從 diff 自己找。
 - **需要 node 與 portal 的 npm 相依。** `make portal-deps` 裝 `tools/portal/node_modules`；沒有就失敗，不會當成通過。ESLint 與 `@typescript-eslint/parser` 與 `tests/e2e` 鎖同一版，由 `tests/shared/test_toolchain_pin_parity.py` 比對兩份 lockfile。
 - **拼接出來的 class 看不到。** 見上文終態；在那之前靠 review。以 `theme()` 取色（例如 `bg-[theme(colors.red.500)]`）的寫法同樣不算。
-- **新增豁免要人審，lint 只負責讓它看得見。** 在舊的色票行上加豁免指令，就空出一個計數，可以同時在別行新增一個不帶豁免的色票，總數不變而過關。兩者在計數上分不出來，擋新豁免又會讓豁免失去作用，所以 diff 檢查在被壓住的報告數上升時列出該檔的每個豁免（檔案、行號、理由、數量），結束碼不變。比的是每檔被壓住的報告**總數**，同一檔內此消彼長不會出現在清單裡：某個豁免行少一個色票、別的豁免行多一個，或同一行把一個色票換成另一個，總數不變就沒有提示，要靠 review 看 diff。
+- **新增豁免要作者在 PR 描述具名放行，再由人審。** 在舊的色票行上加豁免指令，就空出一個計數，可以同時在別行新增一個不帶豁免的色票，suppressions 的總數不變而過關；在已豁免的行多加色票、或一個指令壓住整段多行 template literal，diff 裡也看不到新的指令行。所以被壓住的報告數上升就擋，合法的豁免以 `bypass-lint: palette-exemption` 放行：放行留在 PR 描述裡，reviewer 對照檢查列出的每個豁免（檔案、行號、理由、數量）確認。代價是每次合法地新增豁免，作者都要多寫這個區塊。比的是每檔被壓住的報告**總數**，同一檔內此消彼長擋不到：某個豁免行少一個色票、別的豁免行多一個，或同一行把一個色票換成另一個，總數不變就不會失敗也沒有清單，要靠 review 看 diff。
 - **`white`／`black` 也算。** `text-white` 疊在飽和底色上很常見，改的時候要選對應的 token，不能只換成另一個寫死的顏色。
 - **portal 的 component-health 頁面不是即時資料。** `tools/portal/src/interactive/tools/component-health.jsx` 內嵌的是一份寫死的快照（頁面標示快照日期 2026-04-17），不會隨掃描器更新；頁面已拿掉分組欄位，色票的現況以 suppressions 為準。
-- **測試只守住一部分。** `tools/portal/tests/eslint-palette-rule.test.ts`（`make test-portal`）守住色票的判定、註解由 parser 判斷（刪掉 `/* */` 要算、JSDoc 改成模板字串要算、字串裡的 `/*` 不影響後面）、`\r` 與 U+2028 換行、template literal 與 JSX、frontmatter、`.tsx`、豁免的四種失敗形式、以 esbuild metafile 比對 lint 範圍（含從 `src/` 以外匯入的 `.mjs`／`.cjs`／`.mts`／`.cts` 與巢狀 `node_modules`），以及 `tools/portal` 底下沒有巢狀的 `eslint.config.*`；`tests/lint/test_check_palette_suppressions.py` 守住 diff 檢查（上升、新檔、改名、改名同時新增、其他規則、git 與 JSON 失敗、`diff.mnemonicPrefix`、被壓住報告數上升時的列出，含已豁免的行多加色票、指令搬行、多行 template literal）；`tests/dx/test_scan_component_health.py` 守住掃描器讀 suppressions、不自帶名單，以及 archived 工具的排除與 `archive_candidates` 的判準。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則沒有直接的單元測試。
+- **測試只守住一部分。** `tools/portal/tests/eslint-palette-rule.test.ts`（`make test-portal`）守住色票的判定、註解由 parser 判斷（刪掉 `/* */` 要算、JSDoc 改成模板字串要算、字串裡的 `/*` 不影響後面）、`\r` 與 U+2028 換行、template literal 與 JSX、frontmatter、`.tsx`、豁免的四種失敗形式、以 esbuild metafile 比對 lint 範圍（含從 `src/` 以外匯入的 `.mjs`／`.cjs`／`.mts`／`.cts` 與巢狀 `node_modules`），以及 `tools/portal` 底下沒有巢狀的 `eslint.config.*`；`tests/lint/test_check_palette_suppressions.py` 守住 diff 檢查（上升、新檔、改名、改名同時新增、其他規則、git 與 JSON 失敗、`diff.mnemonicPrefix`、被壓住報告數上升時列出並失敗，含已豁免的行多加色票、新增指令、指令搬行、多行 template literal；從 tests/ 或非 JS 副檔名改名進範圍時豁免從 0 起算；PR 描述的 bypass 放行並印出理由、可從 `--pr-body-file` 讀，沒有 bypass、寫成一行、沒有 `reason:`、別支 lint 的 bypass 都不放行，bypass 不放行 suppressions 計數上升）；`tests/dx/test_scan_component_health.py` 守住掃描器讀 suppressions、不自帶名單，以及 archived 工具的排除與 `archive_candidates` 的判準。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則沒有直接的單元測試。
 
 ## 考慮過的替代方案
 
@@ -191,6 +204,7 @@ function severityBadgeClass(severity) {
 | 機器學習分類器 | 工具數只有數十個，也沒有標註好的訓練資料 |
 | 只擋本次 diff 新增的行 | 存量永遠不會往下走，也看不出進度；改一行就可能把整行既有的色票算成新增 |
 | 只擋 `slate-*`、准用 `gray-*` | 兩者用途相同，換個色系就繞過 |
+| 新增的豁免只列出、不改結束碼 | 在已豁免的行多加色票、一個指令壓住多行 template literal，diff 裡沒有新的指令行，只剩 CI log 裡的一段提示，容易略過 |
 | 只記全 repo 總數的 baseline | 一個檔降、另一個檔升時總數不變，新增的色票擋不到 |
 | 只在本次 diff 新增的行含色票時才擋上升 | 把既有註解解開（只刪 `/*`、`*/`）時，改動的行上沒有色票，新的色票照樣放行 |
 | Python 逐行計數（前一版，借 TypeScript parser 找註解） | 由 Python 重新拆解 JavaScript，邊角（註解、字串裡的 `/*`、換行字元、編碼、掃描範圍）一再出錯；ESLint 的 parser 與 bulk suppressions 已經提供同樣的功能 |

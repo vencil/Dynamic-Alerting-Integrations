@@ -2,9 +2,11 @@
 
 The ESLint bulk suppressions may not rise against the diff base: a rise,
 a new file with suppressions, and a rename that also adds classes fail; a
-pure rename and a drop pass; a git or JSON failure is no verdict (2). New
-`eslint-disable-next-line da/no-tailwind-palette -- <reason>` directives
-are listed (from ESLint's suppressedMessages) without changing the exit.
+pure rename and a drop pass; a git or JSON failure is no verdict (2). More
+palette reports suppressed by `eslint-disable-next-line
+da/no-tailwind-palette -- <reason>` directives than the base (from ESLint's
+suppressedMessages), or a new reason, are listed and fail (1) unless the PR
+body carries `bypass-lint: palette-exemption` with a reason (lint-policy §4).
 
 Each case builds a throwaway git repo and points the module at it. Any
 change under tools/portal goes to the Node lister, which asks ESLint which
@@ -73,6 +75,7 @@ def repo(tmp_path, monkeypatch):
     _git(r, "config", "commit.gpgsign", "false")
     monkeypatch.setattr(cps, "REPO_ROOT", r)
     monkeypatch.delenv("LINT_DIFF_BASE", raising=False)
+    monkeypatch.delenv("PR_BODY", raising=False)
     return r
 
 
@@ -95,8 +98,8 @@ def _base(repo: Path, counts: dict, files: dict | None = None) -> str:
     return _commit(repo)
 
 
-def _run(base: str, capsys) -> tuple[int, str]:
-    rc = cps.main(["--diff-base", base])
+def _run(base: str, capsys, *extra: str) -> tuple[int, str]:
+    rc = cps.main(["--diff-base", base, *extra])
     out = capsys.readouterr()
     return rc, out.out + out.err
 
@@ -201,7 +204,7 @@ def test_bad_base_json_is_no_verdict(repo, capsys):
 
 
 @needs_eslint
-def test_new_directive_is_listed_without_changing_rc(repo, capsys):
+def test_new_directive_fails(repo, capsys):
     before = 'export const a = "p-2";\nexport const b = "bg-white";\n'
     after = ('export const a = "p-2";\n'
              "// eslint-disable-next-line da/no-tailwind-palette -- dark code preview\n"
@@ -210,7 +213,7 @@ def test_new_directive_is_listed_without_changing_rc(repo, capsys):
     _write(repo, "tools/portal/src/a.jsx", after)
     _write(repo, cps.SUPPRESSIONS_REL, _supp({}))
     rc, out = _run(base, capsys)
-    assert rc == 0, out
+    assert rc == 1, out
     assert "tools/portal/src/a.jsx: 0 -> 1 suppressed" in out
     assert "tools/portal/src/a.jsx:3  -- dark code preview (1 個)" in out
 
@@ -239,51 +242,51 @@ DIRECTIVE = "// eslint-disable-next-line da/no-tailwind-palette -- dark code pre
 
 
 @needs_eslint
-def test_more_classes_on_an_exempted_line_are_listed(repo, capsys):
+def test_more_classes_on_an_exempted_line_fail(repo, capsys):
     base = _base(repo, {}, {"tools/portal/src/a.jsx": DIRECTIVE + 'export const b = "bg-white";\n'})
     _write(repo, "tools/portal/src/a.jsx",
            DIRECTIVE + 'export const b = "bg-white text-red-500 bg-black text-blue-700";\n')
     rc, out = _run(base, capsys)
-    assert rc == 0, out
+    assert rc == 1, out
     assert "tools/portal/src/a.jsx: 1 -> 4 suppressed" in out
     assert "tools/portal/src/a.jsx:2  -- dark code preview (4 個)" in out
 
 
 @needs_eslint
-def test_directive_moved_to_a_line_with_more_classes_is_listed(repo, capsys):
+def test_directive_moved_to_a_line_with_more_classes_fails(repo, capsys):
     base = _base(repo, {}, {"tools/portal/src/a.jsx":
                             DIRECTIVE + 'export const b = "bg-white";\nexport const c = "p-2";\n'})
     _write(repo, "tools/portal/src/a.jsx",
            'export const b = "p-2";\n' + DIRECTIVE
            + 'export const c = "text-red-500 bg-black text-white";\n')
     rc, out = _run(base, capsys)
-    assert rc == 0, out
+    assert rc == 1, out
     assert "tools/portal/src/a.jsx: 1 -> 3 suppressed" in out
     assert "tools/portal/src/a.jsx:3  -- dark code preview (3 個)" in out
 
 
 @needs_eslint
-def test_one_directive_over_a_multiline_template_is_counted(repo, capsys):
+def test_one_directive_over_a_multiline_template_fails(repo, capsys):
     base = _base(repo, {}, {"tools/portal/src/a.jsx": DIRECTIVE + 'export const b = "bg-white";\n'})
     classes = " ".join(f"text-red-{s}" for s in (100, 200, 300, 400, 500, 600, 700, 800, 900))
     _write(repo, "tools/portal/src/a.jsx",
            DIRECTIVE + "export const b = `\n" + classes.replace(" ", "\n") + "\n`;\n")
     rc, out = _run(base, capsys)
-    assert rc == 0, out
+    assert rc == 1, out
     assert "tools/portal/src/a.jsx: 1 -> 9 suppressed" in out
     assert "(9 個)" in out
 
 
 @needs_eslint
-def test_new_exemption_in_an_mjs_outside_src_is_listed(repo, capsys):
+def test_new_exemption_in_an_mjs_outside_src_fails(repo, capsys):
     """Which files count is ESLint's answer (the Node lister), not a suffix
     list in Python: an .mjs outside src/ is linted, so its new exemption is
-    listed."""
+    listed and fails."""
     rel = "tools/portal/shared/theme.mjs"
     base = _base(repo, {}, {rel: 'export const a = "p-2";\n'})
     _write(repo, rel, 'export const a = "p-2";\n' + DIRECTIVE + 'export const b = "bg-white";\n')
     rc, out = _run(base, capsys)
-    assert rc == 0, out
+    assert rc == 1, out
     assert "tools/portal/shared/theme.mjs: 0 -> 1 suppressed" in out
     assert "tools/portal/shared/theme.mjs:3  -- dark code preview (1 個)" in out
 
@@ -300,3 +303,133 @@ def test_files_eslint_does_not_lint_are_skipped(repo, capsys):
     rc, out = _run(base, capsys)
     assert rc == 0, out
     assert "note:" not in out
+
+
+# --- PR-body bypass (lint-policy §4): `bypass-lint: palette-exemption` ---
+
+BYPASS = ("Summary\n\nbypass-lint: palette-exemption\n"
+          "reason: the code preview is dark in both themes on purpose\n")
+
+
+def _grown(repo: Path, kind: str) -> str:
+    """Commit a base and write a head whose exemptions grew: (a) more classes
+    on an already exempted line, (b) a new directive, (c) one directive over a
+    multi-line template literal. Returns the base sha."""
+    one = DIRECTIVE + 'export const b = "bg-white";\n'
+    if kind == "b":
+        base = _base(repo, {"src/a.jsx": 1},
+                     {"tools/portal/src/a.jsx": 'export const b = "bg-white";\n'})
+        _write(repo, cps.SUPPRESSIONS_REL, _supp({}))
+        _write(repo, "tools/portal/src/a.jsx", one)
+        return base
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": one})
+    if kind == "a":
+        _write(repo, "tools/portal/src/a.jsx",
+               DIRECTIVE + 'export const b = "bg-white text-red-500";\n')
+    else:
+        _write(repo, "tools/portal/src/a.jsx",
+               DIRECTIVE + "export const b = `\nbg-white\ntext-red-500\n`;\n")
+    return base
+
+
+@needs_eslint
+@pytest.mark.parametrize("kind", ["a", "b", "c"])
+def test_exemption_growth_fails_without_bypass(repo, capsys, kind):
+    base = _grown(repo, kind)
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "tools/portal/src/a.jsx:2  -- dark code preview" in out
+    assert "bypass-lint: palette-exemption" in out  # the way out is named
+    assert "BYPASSED" not in out
+
+
+@needs_eslint
+@pytest.mark.parametrize("kind", ["a", "b", "c"])
+def test_exemption_growth_passes_with_bypass_and_prints_reason(repo, capsys, monkeypatch, kind):
+    base = _grown(repo, kind)
+    monkeypatch.setenv("PR_BODY", BYPASS)
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "BYPASSED" in out
+    assert "the code preview is dark in both themes on purpose" in out
+    assert "tools/portal/src/a.jsx:2  -- dark code preview" in out  # still listed
+
+
+@needs_eslint
+def test_bypass_is_read_from_pr_body_file(repo, capsys, tmp_path):
+    base = _grown(repo, "a")
+    body = tmp_path / "body.md"
+    body.write_text(BYPASS, encoding="utf-8")
+    rc, out = _run(base, capsys, "--pr-body-file", str(body))
+    assert rc == 0, out
+    assert "the code preview is dark in both themes on purpose" in out
+
+
+@needs_eslint
+@pytest.mark.parametrize("body", [
+    "Summary\n\nNo bypass here.\n",
+    # one line: the §4 parser wants `reason:` on the next line
+    "bypass-lint: palette-exemption — the code preview is dark on purpose\n",
+    "bypass-lint: palette-exemption\n",
+    "bypass-lint: codename-leak\nreason: an ADR cites a codename as history\n",
+], ids=["no-tag", "one-line", "no-reason", "other-lint"])
+def test_missing_or_malformed_bypass_does_not_pass(repo, capsys, monkeypatch, body):
+    base = _grown(repo, "a")
+    monkeypatch.setenv("PR_BODY", body)
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "BYPASSED" not in out
+
+
+@needs_eslint
+def test_bypass_does_not_cover_a_suppressions_rise(repo, capsys, monkeypatch):
+    """The bypass is for exemptions only: a rise in the bulk suppressions
+    still fails with it in the PR body."""
+    base = _grown(repo, "a")
+    _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": 1}))
+    monkeypatch.setenv("PR_BODY", BYPASS)
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "src/a.jsx: da/no-tailwind-palette count rose 0 -> 1" in out
+
+
+@needs_eslint
+def test_exemption_growth_fails_when_base_has_no_suppressions_file(repo, capsys):
+    _write(repo, "tools/portal/src/a.jsx", 'export const b = "p-2";\n')
+    base = _commit(repo)
+    _write(repo, "tools/portal/src/a.jsx", DIRECTIVE + 'export const b = "bg-white";\n')
+    _write(repo, cps.SUPPRESSIONS_REL, _supp({}))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "does not exist at" in out
+
+
+# --- renames: the base text is linted under its OLD path ---
+
+SMUGGLE = (DIRECTIVE + 'export const b = "bg-white text-red-500 bg-black text-blue-700";\n'
+           + BODY)
+
+
+@needs_eslint
+@pytest.mark.parametrize("old", ["tools/portal/tests/fixtures-x/Smuggle.jsx",
+                                 "tools/portal/src/Smuggle.jsx.bak"],
+                         ids=["from-tests", "from-non-js-suffix"])
+def test_exemptions_renamed_into_scope_fail(repo, capsys, old):
+    """At the base the old path was not linted, so its directive suppressed
+    nothing there: a pure rename (R100) into src/ adds 4 exemptions."""
+    base = _base(repo, {}, {old: SMUGGLE})
+    _git(repo, "mv", old, "tools/portal/src/Smuggle.jsx")
+    status = _git(repo, "diff", "--name-status", "-M", base, "--", "tools/portal")
+    assert status.startswith("R100"), status
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "tools/portal/src/Smuggle.jsx: 0 -> 4 suppressed" in out
+
+
+@needs_eslint
+def test_rename_within_scope_keeps_exemptions(repo, capsys):
+    base = _base(repo, {}, {"tools/portal/src/Old.jsx": SMUGGLE})
+    _git(repo, "mv", "tools/portal/src/Old.jsx", "tools/portal/src/New.jsx")
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "suppressed by" not in out

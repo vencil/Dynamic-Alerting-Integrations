@@ -183,6 +183,10 @@
       "labels": [],
       "type": "gauge"
     },
+    "da_config_last_reload_successful": {
+      "labels": [],
+      "type": "gauge"
+    },
     "da_config_last_scan_complete_unixtime_seconds": {
       "labels": [],
       "type": "gauge"

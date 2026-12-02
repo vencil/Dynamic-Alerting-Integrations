@@ -54,7 +54,7 @@ func TestDeadEntries_WriteGateAndKeyVerdictAgree(t *testing.T) {
 				"a.yaml":         "tenants:\n  t1:\n    '" + k + "'" + deadSched,
 			})
 
-			cfg, _, err := config.LoadDir(root, log.New(io.Discard, "", 0))
+			cfg, _, err := config.LoadDirAt(root, log.New(io.Discard, "", 0), at) // the verdict's instant (#4436)
 			if err != nil {
 				t.Fatalf("%s: load: %v", name, err)
 			}

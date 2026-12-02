@@ -423,15 +423,19 @@ def test_main_returns_2_on_empty_internal(tmp_path, monkeypatch):
     assert rc == 2
 
 
-def test_portal_sources_are_left_to_layer_1():
-    """#4369: Layer 1's scope now includes tools/portal/src, whose .js/.jsx it
-    reads through a parser (literals and JSX text only). Layer 2 reads lines,
-    so it must skip those files rather than flag every comment line in them."""
+def test_portal_is_read_with_layer_1s_scope_and_parser():
+    """#4402: Layer 2 scans the portal too, with Layer 1's own functions — the
+    bundle's shipped files (iter_files) read through the parser
+    (extract_visible_text), never line by line. The end-to-end cases (comments
+    not leaks, visible text and JSON strings leaks, no inputs exit 2) are in
+    test_check_codename_leak_portal.py."""
     import check_codename_leak as ccl
-    assert ccl.PORTAL_SRC in mod.DEFAULT_SCAN_PATHS
-    assert mod.is_portal_source is ccl.is_portal_source
-    src = REPO_ROOT / ccl.PORTAL_SRC
-    assert mod.is_portal_source(src / "x.jsx")
-    assert not mod.is_portal_source(src / "x" / "README.md")
-    scanned = mod.iter_files(mod.DEFAULT_SCAN_PATHS)
-    assert not [p for p in scanned if ccl._in_portal_src(p) and not ccl.is_portal_source(p)]
+    assert ccl.PORTAL_ROOT in mod.DEFAULT_SCAN_PATHS
+    assert mod.iter_files is ccl.iter_files
+    assert mod.extract_visible_text is ccl.extract_visible_text
+    assert mod.is_portal_file is ccl.is_portal_file
+
+
+def test_portal_lines_keep_the_file_line_numbers():
+    nodes = [(3, 5, "`a\nWave 2\nc`", 1, 5), (9, 9, '"x"')]
+    assert mod.portal_lines(nodes) == [(3, "`a"), (4, "Wave 2"), (5, "c`"), (9, '"x"')]
