@@ -123,8 +123,6 @@ COVERED_ELSEWHERE: dict[str, str] = {
 _PILOT = ("not yet checked against a real exporter: the PostgreSQL pack is the #3833 pilot "
           "(owner ruling 2026-11-28), the remaining packs wait on its numbers")
 UNVERIFIED: dict[str, str] = {
-    "mongodb": _PILOT + "; #4354 lists two names no percona/mongodb_exporter version serves together",
-    "rabbitmq": _PILOT,
     "jvm": _PILOT,
 }
 
@@ -197,8 +195,8 @@ def plan_lines(doc: dict, pack: str) -> list[str]:
     """What the runtime script must start for *pack*, one `<word> <value>` per
     line: per exporter `exporter <index>`, `name`, `image` and — unless the
     image is the server itself — `server` (both `<image>:<tag>@<digest>`), a
-    `flag` line per flag, `address_flag` when the entry has one, a `state` line
-    per state."""
+    `flag` line per flag, `address_flag` when the entry has one, a `config`
+    line per line of the entry's `config:`, a `state` line per state."""
     lines = []
     for i, e in enumerate(_entries(doc, pack)):
         lines += [f"exporter {i}", f"name {e['name']}", f"image {registry_lib.image_ref(e)}"]
@@ -207,6 +205,7 @@ def plan_lines(doc: dict, pack: str) -> list[str]:
         lines += [f"flag {f}" for f in e["flags"]]
         if e.get("address_flag"):
             lines.append(f"address_flag {e['address_flag']}")
+        lines += [f"config {c}" for c in e.get("config") or []]
         lines += [f"state {s}" for s in e["states"]]
     return lines
 

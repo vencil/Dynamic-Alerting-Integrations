@@ -117,3 +117,40 @@ tests:
               runbook_url: ""
               owner: ""
               tier: ""
+
+  # #3833: the op rate reads percona/mongodb_exporter's mongodb_op_counters_total,
+  # one series per opcounters field (`type`; aggregate is its own field since
+  # MongoDB 8.x, not counted in command — measured on mongo 9.0.8), summed.
+  # t-fire runs 100/s of inserts and 100/s of aggregates (200/s over a
+  # threshold of 150); t-quiet runs 100/s. Reading the old name
+  # mongodb_opcounters_total, which no exporter serves, leaves both silent.
+  - interval: 15s
+    input_series:
+      - series: 'mongodb_op_counters_total{tenant="t-fire", type="insert"}'
+        values: '0+1500x60'
+      - series: 'mongodb_op_counters_total{tenant="t-fire", type="aggregate"}'
+        values: '0+1500x60'
+      - series: 'user_threshold{tenant="t-fire", component="mongodb", metric="opcounters_rate", severity="warning"}'
+        values: '150x60'
+      - series: 'mongodb_op_counters_total{tenant="t-quiet", type="insert"}'
+        values: '0+1500x60'
+      - series: 'user_threshold{tenant="t-quiet", component="mongodb", metric="opcounters_rate", severity="warning"}'
+        values: '150x60'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MongoDBHighOperations
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+              maintenance: "mute"
+              tenant: "t-fire"
+            exp_annotations:
+              summary: "MongoDB high operation rate on t-fire"
+              summary_zh: "t-fire 的 MongoDB 作業率過高"
+              platform_summary: "[] t-fire: MongoDB operation rate elevated — workload review"
+              platform_summary_zh: "[] t-fire: MongoDB 作業率提升 — 請檢查工作負載"
+              description: "200 ops/sec"
+              description_zh: "200 作業/秒"
+              runbook_url: ""
+              owner: ""
+              tier: ""

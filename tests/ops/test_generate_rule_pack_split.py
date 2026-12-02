@@ -252,7 +252,7 @@ class TestValidateCentralReferencesEdge:
                 "tenant_metadata_info", "tenant_expected_exporter",
                 "user_threshold", "user_state_filter", "da_config_event",
                 "kafka_brokers", "mysql_global_status_uptime",
-                "mongodb_mongod_replset_member_state", "rabbitmq_identity_info",
+                "mongodb_rs_members_state", "rabbitmq_identity_info",
             },
             filename="rule-pack-x.yaml",
         )

@@ -810,8 +810,8 @@ func computeEffectiveConfigDocAt(
 	return p.effectiveParts, nil
 }
 
-// dropShadowedSpellings is one layer after resolve's canonical-wins dedup
-// (canonicalizeDefaults / canonicalView): a deprecated spelling whose
+// dropShadowedSpellings is one layer after a canonical-wins dedup
+// (canonicalView): a deprecated spelling whose
 // canonical spelling the same map also sets is dropped. Unlike canonicalView
 // it does NOT rename a lone deprecated spelling — da-guard compares by
 // literal path, and renaming would hide a legitimate same-spelling hint.

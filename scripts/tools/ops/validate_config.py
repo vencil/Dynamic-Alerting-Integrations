@@ -115,6 +115,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 
@@ -3246,6 +3247,46 @@ def _run_check(name: str, fn, *args, _config_dir: str | None = None,
 # ============================================================
 # Main
 # ============================================================
+#: The decoded copy of a path-encoded ConfigMap mount (#4266), kept for the
+#: life of the process: every row reads it by path.
+_DECODED: "tempfile.TemporaryDirectory | None" = None
+
+
+def _decode_mounted_configmap(args) -> None:
+    """#4266 D′: a `--config-dir` that is a mounted path-encoded ConfigMap
+    (the chart's config-validation CronJob mounts the exporter's ConfigMap)
+    is decoded into a temporary conf.d tree by `da-guard confd-decode` — the
+    same Go decoder the exporter runs — and every row reads that tree. Without
+    this, da-guard refuses the mount by name (it would read as flat files
+    called `team..db-x.yaml`). A key that breaks the encoding is exit 1; no
+    usable da-guard, or a mount it cannot read, exit 2."""
+    global _DECODED
+    if not _lib_parse_tree.is_encoded_mount(args.config_dir):
+        return
+    _DECODED = tempfile.TemporaryDirectory(prefix="confd-decoded-")
+    into = os.path.join(_DECODED.name, "conf.d")
+    try:
+        files = _lib_parse_tree.confd_decode(args.config_dir, into)
+    except (_lib_parse_tree.BinaryMissing, _lib_parse_tree.NotThisDocument,
+            _lib_parse_tree.TreeRefused) as exc:
+        print(f"ERROR: cannot decode the path-encoded ConfigMap mounted at "
+              f"{safe_label(args.config_dir)}: {safe_label(' '.join(str(exc).split()))}",
+              file=sys.stderr)
+        sys.exit(EXIT_CALLER_ERROR)
+    except ParseTreeError as exc:
+        print(f"ERROR: the ConfigMap mounted at {safe_label(args.config_dir)} is not a "
+              f"valid path-encoded conf.d: {safe_label(' '.join(str(exc).split()))}",
+              file=sys.stderr)
+        sys.exit(EXIT_VIOLATION)
+    print(f"NOTE: {safe_label(args.config_dir)} is a path-encoded ConfigMap mount "
+          f"(#4266); validating its {len(files)} file(s) decoded into a conf.d tree",
+          file=sys.stderr)
+    # The declared value (`_lib_input`) rewrapped around the decoded tree, so
+    # `declared_trees` judges that tree as it would the flag's own.
+    given = args.config_dir
+    args.config_dir = type(given)(into, given.spec, given.given)
+
+
 def main() -> "Report | None":
     """CLI entry point: One-stop configuration validation. Every row reads
     one `da-guard parse-tree` document of the tree (ADR-036 step 4). A
@@ -3286,6 +3327,7 @@ def _main() -> "Report | None":
     # #1650's class: a flag accepted and then never read is a caller error.
     if args.lint_policy is not None and args.rule_packs is None:
         parser.error("--lint-policy is read only with --rule-packs (the custom rule lint)")
+    _decode_mounted_configmap(args)
 
     # #3755: --config-dir judged ONCE, before any row runs, by its
     # declaration (`_lib_parse_cache.declared_trees`, in this run's session,

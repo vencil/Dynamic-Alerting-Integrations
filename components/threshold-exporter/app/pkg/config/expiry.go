@@ -102,13 +102,9 @@ func (c *ThresholdConfig) describedTenant(tenant string) map[string]ScheduledVal
 	for k, v := range written {
 		m[k] = v
 	}
-	var buf [2]string
+	// Both maps are keyed canonically (#4413): the served line replaces the
+	// written one under the same key.
 	for k, v := range served {
-		for _, sp := range otherSpellings(k, &buf) {
-			if _, servedToo := served[sp]; !servedToo {
-				delete(m, sp) // the written spelling the served one replaces
-			}
-		}
 		m[k] = v
 	}
 	return m
@@ -123,15 +119,14 @@ func (c *ThresholdConfig) GaveWay(tenant, key string) bool {
 		return false
 	}
 	canon, _ := canonicalKeyFor(key)
-	if _, held := heldAcrossSpellings(c.Tenants[tenant], canon); held {
+	if _, held := c.Tenants[tenant][canon]; held {
 		return false
 	}
-	w := c.expiry.written[tenant]
-	k, written := heldAcrossSpellings(w, canon)
+	sv, written := c.expiry.written[tenant][canon]
 	if !written {
 		return false
 	}
-	t, ok := expiryInstant(w[k])
+	t, ok := expiryInstant(sv)
 	return ok && !t.After(c.expiry.at)
 }
 
@@ -370,8 +365,8 @@ func filterLevels(parsed map[string]map[string]any, keep expiryKeep) map[string]
 // test of PREVENT #656.
 func servable(view *ThresholdConfig, tenant, key string, canonDefaults map[string]float64) bool {
 	canon, _ := canonicalKeyFor(key)
-	if held, ok := heldAcrossSpellings(view.Tenants[tenant], canon); ok {
-		if tenantValueServes(canon, view.Tenants[tenant][held]) {
+	if sv, ok := view.Tenants[tenant][canon]; ok {
+		if tenantValueServes(canon, sv) {
 			return true
 		}
 		// A dimensional key's resolver takes the tenant's own value over the
@@ -417,21 +412,6 @@ func lapsesToRoot(key string, defaults map[string]float64) bool {
 	return expiryHonoured(key, defaults)
 }
 
-// heldAcrossSpellings is the key under which m holds key's threshold — key
-// itself, else another #1231 spelling of it — and whether it does.
-func heldAcrossSpellings(m map[string]ScheduledValue, key string) (string, bool) {
-	if _, ok := m[key]; ok {
-		return key, true
-	}
-	var buf [2]string
-	for _, s := range otherSpellings(key, &buf) {
-		if _, ok := m[s]; ok {
-			return s, true
-		}
-	}
-	return "", false
-}
-
 // decideExpiry finishes now — the merge at at with what expired left out:
 // every expired value whose absence leaves its key unserved is put back, and
 // the build's decisions (expiryState) are attached. full is the merge of the
@@ -447,9 +427,8 @@ func heldAcrossSpellings(m map[string]ScheduledValue, key string) (string, bool)
 func decideExpiry(at time.Time, full, now, untimed *ThresholdConfig, last, next time.Time) {
 	st := &expiryState{at: at, validFrom: last, validUntil: next, honoured: map[string]map[string]bool{},
 		written: full.Tenants}
-	nowDefaults := canonicalizeDefaults(now.Defaults)
-	untimedDefaults := canonicalizeDefaults(untimed.Defaults)
-	owned := map[string]bool{} // tenants whose map of now putBack already copied
+	nowDefaults, untimedDefaults := now.Defaults, untimed.Defaults // canonical (#4253)
+	owned := map[string]bool{}                                     // tenants whose map of now putBack already copied
 	for tenant, overrides := range full.Tenants {
 		eachTimed(overrides, func(key, canon string, sv ScheduledValue, t time.Time) {
 			if t.After(at) {
@@ -522,11 +501,7 @@ func putBack(now *ThresholdConfig, owned map[string]bool, tenant, key string, sv
 		now.Tenants[tenant] = m
 		owned[tenant] = true
 	}
-	var buf [2]string
-	for _, s := range otherSpellings(key, &buf) {
-		delete(m, s)
-	}
-	m[key] = sv
+	m[key] = sv // keyed canonically, as the merge holds it (#4413)
 }
 
 // expiryCanLapse reports whether the `expires:` of tenant's value of key

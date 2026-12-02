@@ -265,7 +265,7 @@ EXPORTER_SHORT = {
     "db2": "query-exporter",
     "clickhouse": "built-in /metrics",
     "kafka": "kafka_exporter",
-    "rabbitmq": "rabbitmq_exporter",
+    "rabbitmq": "built-in rabbitmq_prometheus",
     "jvm": "Micrometer / client_java / jmx_exporter",
     "nginx": "nginx-prometheus-exporter",
     "kubernetes": "cAdvisor + kube-state-metrics",
