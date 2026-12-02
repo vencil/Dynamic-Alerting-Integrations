@@ -172,6 +172,35 @@ def _combine_script() -> str:
     return runs[0]
 
 
+def _matrix_n() -> int:
+    """The N every sharded pytest command divides by (one value, asserted)."""
+    ns = {int(m) for r in _pytest_runs(_ci_jobs()["python-tests-run"])
+          for m in _SHARD_ARG_RE.findall(r)}
+    assert len(ns) == 1, f"python-tests-run divides by {sorted(ns)}"
+    return ns.pop()
+
+
+def combine_expected_count(script: str) -> int:
+    """The shard-file count the combine step demands. PURE."""
+    m = re.search(r'\[ "\$n" -ne (\d+) \]', script)
+    assert m, "the combine step no longer checks its file count"
+    return int(m.group(1))
+
+
+def test_the_combine_step_expects_every_shard():
+    """The combine's file count is a second copy of N. Left behind when N
+    changes, it either fails every green run (N grew) or accepts a report
+    over fewer shards (N shrank) — the under-reported coverage
+    test_the_combine_step_fails_on_missing_shards exists to stop."""
+    assert combine_expected_count(_combine_script()) == _matrix_n()
+
+
+def test_the_combine_count_reading_can_fail():
+    assert combine_expected_count('if [ "$n" -ne 3 ]; then') == 3
+    with pytest.raises(AssertionError):
+        combine_expected_count("python -m coverage combine")
+
+
 @pytest.mark.skipif(_BASH is None, reason="needs bash on PATH")
 @pytest.mark.parametrize("present", [0, 2])
 def test_the_combine_step_fails_on_missing_shards(tmp_path, present):
@@ -180,7 +209,7 @@ def test_the_combine_step_fails_on_missing_shards(tmp_path, present):
     `if-no-files-found: error`. A missing file there is a broken pipeline,
     and a report over fewer shards would under-report coverage (a smaller
     denominator) on a REQUIRED check. Run the real step script: zero files
-    must not reach `cp` as a literal glob, and any count but 3 fails."""
+    must not reach `cp` as a literal glob, and any count but N fails."""
     for k in range(1, present + 1):
         d = tmp_path / "coverage-shards" / f"coverage-data-shard{k}"
         d.mkdir(parents=True)
