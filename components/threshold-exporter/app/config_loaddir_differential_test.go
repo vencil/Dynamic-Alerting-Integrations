@@ -25,6 +25,7 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
@@ -54,6 +55,10 @@ func writeConfTree(t *testing.T, dir string, files map[string]string) {
 func scrapedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 	t.Helper()
 	mgr := NewConfigManagerWithDebounce(dir, 0)
+	// Loaded and scraped at fixedNow, the instant sharedView reads at: the
+	// fixture's `expires:` would otherwise be judged at the wall clock on
+	// this side only, and t-future's 2999 expiry would split the two (#4436).
+	mgr.SetClock(clockwork.NewFakeClockAt(fixedNow))
 	fresh, _ := freshMetrics(t)
 	mgr.SetMetrics(fresh)
 	mgr.SetLogger(log.New(io.Discard, "", 0))
@@ -107,12 +112,14 @@ func scrapedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 // sharedView is what a reader outside package main computes.
 func sharedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 	t.Helper()
-	cfg, parseFailed, err := config.LoadDir(dir, nil)
+	// LoadDirAt, not LoadDir: built for the instant it is read at, as the
+	// scrape side is (#4436). LoadDir is LoadDirAt at time.Now().
+	cfg, parseFailed, err := config.LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
-		t.Fatalf("config.LoadDir: %v", err)
+		t.Fatalf("config.LoadDirAt: %v", err)
 	}
 	if parseFailed != nil {
-		t.Fatalf("config.LoadDir reported parse failures on a tree without any: %v", parseFailed)
+		t.Fatalf("config.LoadDirAt reported parse failures on a tree without any: %v", parseFailed)
 	}
 	ops := cfg.OperationalStatesAt(fixedNow)
 	view := operationalView{States: ops.ByTenant(cfg), ExpiredSilences: []string{}}

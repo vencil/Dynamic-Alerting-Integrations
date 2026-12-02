@@ -35,7 +35,7 @@ func servedWarning(t *testing.T, dir, tenantFile, key string) (float64, bool) {
 	if err := os.WriteFile(filepath.Join(dir, "tx.yaml"), []byte(tenantFile), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, err := config.LoadDir(dir, log.New(io.Discard, "", 0))
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at (#4436)
 	if err != nil {
 		t.Fatal(err)
 	}
