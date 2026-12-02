@@ -1332,6 +1332,11 @@ def exporters_problems(doc: dict) -> list[str]:
                 problems.append(
                     f"pack {name!r}: exporters[{i}] has jars: and a server: — jars: are the "
                     "libraries of an image that is its own server (the application)")
+            if e.get("jars") and (e["flags"] or e.get("address_flag")):
+                problems.append(
+                    f"pack {name!r}: exporters[{i}] has jars: and flags:/address_flag: — the "
+                    "driver starts the application itself and passes it no arguments, so the "
+                    "pack header would list flags the check never ran with")
             coords = [j["coordinates"].rsplit(":", 1)[0] for j in e.get("jars") or []]
             if len(coords) != len(set(coords)):
                 problems.append(
@@ -2031,8 +2036,12 @@ def render_exporter_capture_lines(doc: dict, pack_name: str) -> list[str]:
         flags = " ".join(start_flags(e, "<伺服器位址>")) or "（無；全用預設值）"
         server = e.get("server")
         target = f"{server['image']} {server['tag']}" if server else "映像本身（/metrics 由伺服器自己提供）"
+        # An entry with jars: is a library inside an application; its tag is
+        # the JDK's, and the library's version is in the jar list below.
+        title = (f"{e['name']}（跑在 {e['image']} {e['tag']} 上）" if e.get("jars")
+                 else f"{e['name']} {e['tag']}")
         lines += [
-            f"#   {e['name']} {e['tag']}",
+            f"#   {title}",
             f"#     映像：{e['image']}@{e['digest']}",
             f"#     啟動旗標（非預設，少了就有規則讀不到資料）：{flags}",
         ]

@@ -634,6 +634,12 @@ def test_jars_are_pinned_once_each_and_only_without_a_server() -> None:
     twice = [jar, {"coordinates": f"{group}:{artifact}:0.0.1", "sha256": "0" * 64}]
     doc = _doc(jvm={"exporters": [{**jvm, "jars": twice}]})
     assert any("names an artifact twice" in p for p in registry_lib.exporters_problems(doc))
+    # the driver starts the application with no registry arguments: a flag
+    # here would be listed in the header and never passed
+    for edit in ({"flags": ["--x"]}, {"address_flag": "--x"}):
+        doc = _doc(jvm={"exporters": [{**jvm, **edit}]})
+        assert any("has jars: and flags:/address_flag:" in p
+                   for p in registry_lib.exporters_problems(doc)), edit
     served = copy.deepcopy(DOC["packs"]["postgresql"]["exporters"][0])
     served["jars"] = [jar]
     doc = _doc(postgresql={"exporters": [served]})
@@ -645,6 +651,13 @@ def test_the_pack_header_names_the_jars() -> None:
     for e in DOC["packs"]["jvm"]["exporters"]:
         for jar in e["jars"]:
             assert jar["coordinates"] in text, jar
+        # the tag is the JDK's, not the library's version (that is in the jars)
+        assert f"{e['name']} {e['tag']}" not in text
+    for ref in ("rule-packs/ALERT-REFERENCE.md", "rule-packs/ALERT-REFERENCE.en.md"):
+        body = (ROOT / ref).read_text(encoding="utf-8")
+        for e in DOC["packs"]["jvm"]["exporters"]:
+            assert f"`{e['name']}` {e['tag']}" not in body, ref
+            assert all(j["coordinates"] in body for j in e["jars"]), ref
 
 
 def test_the_nginx_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:

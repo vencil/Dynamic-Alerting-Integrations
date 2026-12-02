@@ -23,7 +23,7 @@
 # >>> GENERATED:threshold-registry:pack-jvm — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
 # 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
 # scripts/ops/exporter_capture_runtime.sh jvm）。其他版本或旗標組合沒有核對過。
-#   prometheus/client_java 25.0.5.1_2-jdk
+#   prometheus/client_java（跑在 eclipse-temurin 25.0.5.1_2-jdk 上）
 #     映像：eclipse-temurin@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec
 #     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
 #     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-instrumentation-jvm:1.10.0
@@ -32,7 +32,7 @@
 #     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-config:1.10.0
 #     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-exposition-textformats:1.10.0
 #     核對對象：映像本身（/metrics 由伺服器自己提供）；狀態：serving
-#   Micrometer 25.0.5.1_2-jdk
+#   Micrometer（跑在 eclipse-temurin 25.0.5.1_2-jdk 上）
 #     映像：eclipse-temurin@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec
 #     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
 #     應用程式 classpath 上的函式庫：io.micrometer:micrometer-registry-prometheus:1.17.2
@@ -126,7 +126,10 @@ groups:
       #     was the -Xlog:gc count of those two pauses (1082 = 544 + 538) and
       #     its time their sum (709 ms against 712.9 ms). Its series is read
       #     back in, or a Micrometer JVM reads lower than a client_java one
-      #     for the same pauses (#3833).
+      #     for the same pauses (#3833). Before 1.11 Micrometer tagged that
+      #     timer with action and cause only — no `gc` to select by — so on
+      #     an older Micrometer those pauses stay out and G1 reads low, as
+      #     before (JvmGcMetrics.java at v1.10.13 against v1.11.0).
       #   - rate() of a counter of seconds is seconds per second — a share of
       #     time; `100 *` makes it the percent the registry declares
       #     (tests/lint/test_threshold_unit_matches_rule_function.py).

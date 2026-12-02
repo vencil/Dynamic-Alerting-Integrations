@@ -162,7 +162,7 @@ JVM pack 的 `jvm_gc_time_percent`（告警 `JVMHighGCPause`／`JVMHighGCPauseCr
 
 | Exporter | 讀的指標 | 說明 |
 |---|---|---|
-| Micrometer（Spring Boot Actuator） | `jvm_gc_pause_seconds_sum`，加上 `jvm_gc_concurrent_phase_time_seconds_sum{gc="G1 Concurrent GC"}` | 逐 `action`／`cause`（1.11 起加 `gc`）一條，先加總成每個 JVM 一個值。G1 的 Remark／Cleanup 暫停 Micrometer 記在 concurrent phase 那個指標的 `G1 Concurrent GC` 底下（JDK 21 實測：該 bean 的次數＝Remark＋Cleanup 次數、時間＝兩者暫停時間），所以那一條也計入，與 client_java 一致 |
+| Micrometer（Spring Boot Actuator） | `jvm_gc_pause_seconds_sum`，加上 `jvm_gc_concurrent_phase_time_seconds_sum{gc="G1 Concurrent GC"}` | 逐 `action`／`cause`（1.11 起加 `gc`）一條，先加總成每個 JVM 一個值。G1 的 Remark／Cleanup 暫停 Micrometer 記在 concurrent phase 那個指標的 `G1 Concurrent GC` 底下（JDK 21 實測：該 bean 的次數＝Remark＋Cleanup 次數、時間＝兩者暫停時間），所以那一條也計入，與 client_java 一致。Micrometer 1.11 以前那個指標沒有 `gc` label，選不到它，G1 讀數照舊偏低 |
 | client_java、jmx_exporter（1.0 起） | `jvm_gc_collection_seconds_sum` | 逐 collector（`gc`）一條；`gc` 以 `Cycles` 結尾的（`ZGC Cycles`、`ZGC Major Cycles`、`ZGC Minor Cycles`、`Shenandoah Cycles`）是 concurrent 階段、應用仍在執行，不計入。`G1 Concurrent GC` 是 G1 的 Remark／Cleanup 暫停，計入 |
 
 ⚠️ **Micrometer 版本下限**：Micrometer 把它認得的 concurrent cycle 另外記到 `jvm_gc_concurrent_phase_time_seconds`；不認得的會整段記成暫停，讀數偏高。Shenandoah 需 1.7.0 以上，ZGC 需 1.8.0 以上，分代 ZGC（JDK 21 `-XX:+ZGenerational`）需 1.12.4 以上或 1.13.0 以上（1.11.x 沒有）。依據是 Micrometer `JvmMemory.isConcurrentPhase` 在各版本 tag 的內容，沒有實際跑過。

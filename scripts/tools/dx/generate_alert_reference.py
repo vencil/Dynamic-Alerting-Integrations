@@ -59,11 +59,16 @@ def exporter_note(pack_name: str, lang: str) -> List[str]:
         zh, en = start_flags(e, "<伺服器位址>"), start_flags(e, "<server address>")
         flags = (f"`{' '.join(zh)}`" if zh else "") if lang == "zh" else (f"`{' '.join(en)}`" if en else "")
         if lang == "zh":
-            text = f"> 本 pack 的告警以 `{e['name']}` {e['tag']} 的實際輸出核對過。"
+            # with jars: the tag is the JDK's; the library's version is in the jar list
+            what = (f"`{e['name']}`（跑在 {e['image']} {e['tag']} 上）" if e.get("jars")
+                    else f"`{e['name']}` {e['tag']}")
+            text = f"> 本 pack 的告警以 {what} 的實際輸出核對過。"
             if flags:
                 text += f"exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：{flags}。"
         else:
-            text = f"> This pack's alerts were checked against what `{e['name']}` {e['tag']} serves."
+            what = (f"`{e['name']}` (on {e['image']} {e['tag']})" if e.get("jars")
+                    else f"`{e['name']}` {e['tag']}")
+            text = f"> This pack's alerts were checked against what {what} serves."
             if flags:
                 text += (" Start the exporter (the server itself, where there is no separate exporter) "
                          f"with these arguments, in this order, or some alerts have no data: {flags}.")

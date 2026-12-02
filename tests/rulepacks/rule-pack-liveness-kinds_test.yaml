@@ -218,14 +218,12 @@ tests:
         values: '1+1x30'
       - series: 'tenant_metadata_info{tenant="t-app", owner="", runbook_url="", tier=""}'
         values: '1x30'
-      # U4b（#4097）：未宣告、應用順帶吐 jvm_*（新舊兩個名字都有）→ 不響。jvm 可以宣告，
+      # U4b（#4097）：未宣告、應用順帶吐 jvm_* → 不響。jvm 可以宣告，
       #     但 registry 標了 undeclared_notice: false，Undeclared 不點名它；把那個欄位拿掉
       #     （或讓左手邊涵蓋每一種 kind）就轉紅（t-java 會以 pack=jvm 響）。
       - series: 'up{job="tenant-exporters", tenant="t-java", instance="10.4.0.5:8080"}'
         values: '1x30'
       - series: 'jvm_memory_used_bytes{job="tenant-exporters", tenant="t-java", instance="10.4.0.5:8080", area="heap"}'
-        values: '5x30'
-      - series: 'jvm_memory_bytes_used{job="tenant-exporters", tenant="t-java", instance="10.4.0.5:8080", area="heap"}'
         values: '5x30'
       - series: 'tenant_metadata_info{tenant="t-java", owner="", runbook_url="", tier=""}'
         values: '1x30'
