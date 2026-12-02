@@ -208,6 +208,27 @@ packs:
     metric_prefixes: [mongodb_]
     presence:
       - mongodb_up
+    exporters:
+      - name: percona/mongodb_exporter
+        image: percona/mongodb_exporter
+        tag: 0.54.0
+        digest: sha256:934e9db87e85e0fa63654e73c3504845993a254e898783ca905e65a68848b5a4
+        # With no collector flag the exporter serves mongodb_up and little
+        # else. diagnosticdata (serverStatus: connections, opcounters, page
+        # faults) and replicasetstatus (member states, lag) are the two the
+        # pack reads; --compatible-mode adds the pre-0.20 names the pack reads
+        # (mongodb_connections, mongodb_mongod_replset_member_replication_lag,
+        # mongodb_extra_info_page_faults_total, mongodb_op_counters_total)
+        # beside the current ones — Grafana Alloy's and PMM 2's default.
+        flags: [--compatible-mode, --collector.diagnosticdata, --collector.replicasetstatus]
+        server:
+          image: mongo
+          tag: "9.0.8"
+          digest: sha256:f3ab7aaf2a3e69494655e418eb450569a0bb6a1a913c3dc624245a0000bfaf4b
+        states: [primary, secondary]
+        identity:
+          primary: {metric: mongodb_rs_myState, value: 1}
+          secondary: {metric: mongodb_rs_myState, value: 2}
   elasticsearch:
     display: Elasticsearch (elasticsearch_exporter)
     exporter: prometheus-community/elasticsearch_exporter

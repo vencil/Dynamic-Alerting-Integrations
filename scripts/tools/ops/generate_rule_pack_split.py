@@ -271,7 +271,7 @@ def _is_external_pipeline_input(metric: str) -> bool:
 # the tool exit 1 (audited ledger, NOT a blanket escape hatch).
 #
 # Scope note: per-tenant exporter raw (db liveness/topology: `up`, mysql_global_*,
-# kafka_brokers, mongodb_mongod_replset_member_state, rabbitmq_identity_info, …)
+# kafka_brokers, mongodb_rs_members_state, rabbitmq_identity_info, …)
 # IS tenant-labeled → federated → legal on central (see _FEDERATED_EXPORTER_*),
 # so those *Down/*ExporterAbsent/*NoPrimary alerts are NOT topology bugs.
 #

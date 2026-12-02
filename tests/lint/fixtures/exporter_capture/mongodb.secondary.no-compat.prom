@@ -1,0 +1,19 @@
+# HELP mongodb_rs_members_state replSetGetStatus.members.state
+# TYPE mongodb_rs_members_state untyped
+mongodb_rs_members_state{cl_id="6b1037141a65f8c1432dad2a",cl_role="",member_idx="cap-4121-srv-primary:27017",member_state="PRIMARY",rs_nm="rs0",rs_state="2"} 1
+mongodb_rs_members_state{cl_id="6b1037141a65f8c1432dad2a",cl_role="",member_idx="cap-4121-srv-secondary:27017",member_state="SECONDARY",rs_nm="rs0",rs_state="2"} 2
+# HELP mongodb_rs_myState replSetGetStatus.myState
+# TYPE mongodb_rs_myState untyped
+mongodb_rs_myState{cl_id="6b1037141a65f8c1432dad2a",cl_role="",rs_nm="rs0",rs_state="2"} 2
+# HELP mongodb_ss_opcounters serverStatus.opcounters
+# TYPE mongodb_ss_opcounters untyped
+mongodb_ss_opcounters{cl_id="6b1037141a65f8c1432dad2a",cl_role="",legacy_op_type="aggregate",rs_nm="rs0",rs_state="2"} 46
+mongodb_ss_opcounters{cl_id="6b1037141a65f8c1432dad2a",cl_role="",legacy_op_type="command",rs_nm="rs0",rs_state="2"} 74
+mongodb_ss_opcounters{cl_id="6b1037141a65f8c1432dad2a",cl_role="",legacy_op_type="delete",rs_nm="rs0",rs_state="2"} 0
+mongodb_ss_opcounters{cl_id="6b1037141a65f8c1432dad2a",cl_role="",legacy_op_type="getmore",rs_nm="rs0",rs_state="2"} 0
+mongodb_ss_opcounters{cl_id="6b1037141a65f8c1432dad2a",cl_role="",legacy_op_type="insert",rs_nm="rs0",rs_state="2"} 1
+mongodb_ss_opcounters{cl_id="6b1037141a65f8c1432dad2a",cl_role="",legacy_op_type="query",rs_nm="rs0",rs_state="2"} 20
+mongodb_ss_opcounters{cl_id="6b1037141a65f8c1432dad2a",cl_role="",legacy_op_type="update",rs_nm="rs0",rs_state="2"} 0
+# HELP mongodb_up Whether MongoDB is up.
+# TYPE mongodb_up gauge
+mongodb_up{cluster_role="mongod"} 1

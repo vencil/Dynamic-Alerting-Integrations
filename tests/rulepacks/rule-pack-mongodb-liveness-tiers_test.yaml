@@ -40,9 +40,9 @@ tests:
       - series: 'mongodb_up{job="tenant-exporters", tenant="db-a", instance="db-a-1:9216"}'
         values: '1x8'
       # PRIMARY still present (db-a-1) → no quorum loss
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
         values: '1x8'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
         values: '2 2 8 8 8 8 8 8 8'
     alert_rule_test:
       - eval_time: 2m
@@ -80,7 +80,7 @@ tests:
         values: '1x8'
       - series: 'user_state_filter{tenant="db-a", filter="maintenance"}'
         values: '1x8'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
         values: '1x8'
     alert_rule_test:
       - eval_time: 2m
@@ -132,11 +132,11 @@ tests:
         values: '1 0 0 0 0 0 0 0 0'
       # member_state from the surviving secondary's view: a PRIMARY at t=0, then
       # none from t=30s onward (quorum lost → no election possible).
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
         values: '1 2 2 2 2 2 2 2 2'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
         values: '2 8 8 8 8 8 8 8 8'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-2"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-2"}'
         values: '2 8 8 8 8 8 8 8 8'
     alert_rule_test:
       - eval_time: 3m
@@ -167,9 +167,9 @@ tests:
         values: '1x8'
       - series: 'mongodb_up{job="tenant-exporters", tenant="db-a", instance="db-a-1:9216"}'
         values: '1x8'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
         values: '1x8'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
         values: '2x8'
     alert_rule_test:
       - eval_time: 3m
@@ -193,9 +193,9 @@ tests:
       - series: 'mongodb_up{job="tenant-exporters", tenant="db-a", instance="db-a-1:9216"}'
         values: '1x8'
       # db-a-0 is PRIMARY, loses it during a brief election (t=30..90s), regains at t=120s.
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
         values: '1 2 2 1 1 1 1 1 1'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
         values: '2x8'
     alert_rule_test:
       # mid-window (t=60s; no-primary since t=30s, 30s elapsed << for:2m): MUST be

@@ -3,9 +3,18 @@
 # 選配 — 涵蓋連線數、Replication Lag、Storage、Operations
 #
 # 需要的 exporter:
-#   - mongodb_exporter (https://github.com/percona/mongodb_exporter)
+#   - percona/mongodb_exporter (https://github.com/percona/mongodb_exporter)，帶
+#     --compatible-mode 與 diagnosticdata、replicasetstatus 兩個 collector（下方
+#     generated 段落列出確切旗標；不帶 collector 旗標時 exporter 幾乎只輸出 mongodb_up）。
 #
 # >>> GENERATED:threshold-registry:pack-mongodb — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
+# scripts/ops/exporter_capture_runtime.sh mongodb）。其他版本或旗標組合沒有核對過。
+#   percona/mongodb_exporter 0.54.0
+#     映像：percona/mongodb_exporter@sha256:934e9db87e85e0fa63654e73c3504845993a254e898783ca905e65a68848b5a4
+#     啟動旗標（非預設，少了就有規則讀不到資料）：--compatible-mode --collector.diagnosticdata --collector.replicasetstatus
+#     核對對象：mongo 9.0.8；狀態：primary、secondary
+#
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   mongodb_connections_current: 300   # count — Current connections warning
 #       未啟用（依部署而定）：正常的連線數取決於工作負載與資料庫前面的連線池大小。佔「已用＋可用」連線的比例另有一條不必填值的告警
@@ -62,7 +71,7 @@ groups:
 
       # Operations per second
       - record: tenant:mongodb_opcounters:rate5m
-        expr: sum by(tenant, da_cluster) (rate(mongodb_opcounters_total[5m]))
+        expr: sum by(tenant, da_cluster) (rate(mongodb_op_counters_total[5m]))
 
       # Page faults
       - record: tenant:mongodb_page_faults:rate5m
@@ -163,33 +172,34 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
       # Quorum / write-availability: members are reachable but NONE is PRIMARY
-      # (member_state==1). This is the case max(up)==0 MISSES — e.g. 3 nodes, 2
+      # (state code 1). This is the case max(up)==0 MISSES — e.g. 3 nodes, 2
       # down → max(mongodb_up)=1 (a secondary is up) yet no PRIMARY → writes
       # rejected = service effectively down. This is the quorum-aware signal
       # #875/ADR-026 require (NOT sum(up)==0).
       #
-      # member_state is emitted by the percona mongodb_exporter replSetGetStatus
-      # collector — the SAME collector already feeding mongodb_mongod_replset_
-      # member_replication_lag (consumed in mongodb-normalization above), so its
-      # presence is tied to a metric this pack already alerts on. Value 1 = PRIMARY
-      # (MongoDB replica-state enum). The `A unless B` shape tolerates BENIGN
-      # per-member duplication (many identical state=1 rows) AND correctly handles
-      # the empty-PRIMARY vector — a plain count(...==1)==0 would NEVER fire (an
-      # empty vector is absent, not 0). for:2m absorbs normal elections
-      # (electionTimeout ~10s); a genuine no-primary (failed election / lost
-      # quorum) persists and pages. NO maintenance opt-out.
+      # mongodb_rs_members_state (#3833, #4354): the replicasetstatus collector
+      # writes one series per member of the set, as the scraped member sees it
+      # (labels member_idx / member_state), value = the MongoDB replica-state
+      # code, 1 = PRIMARY. Served with and without --compatible-mode; the older
+      # mongodb_mongod_replset_member_state this rule read is served by no
+      # percona/mongodb_exporter that also serves the pack's other names. Every
+      # member's exporter reports every member, so one exporter down does not
+      # empty the RHS. The `A unless B` shape tolerates that duplication and
+      # handles the empty-PRIMARY vector — a plain count(...==1)==0 would NEVER
+      # fire (an empty vector is absent, not 0). for:2m absorbs normal
+      # elections (electionTimeout ~10s); a genuine no-primary (failed election
+      # / lost quorum) persists and pages. NO maintenance opt-out.
       # ⚠ KNOWN LIMITATION (defer-trigger = customer split-brain incident): under
-      # a network partition a STALE reporter still emitting the old PRIMARY as
-      # state=1 keeps the RHS non-empty → this rule can MISS a real no-primary.
-      # The robustness is to duplication, NOT to a divergent stale view. The
-      # MariaDB semi-sync "primary isolated" note is the analogue.
-      # ⚠ At customer rollout, verify member_state is scraped and is the metric
-      # VALUE (percona <0.42); newer exporters may encode state as a label.
+      # a network partition a member with a STALE view still reporting the old
+      # PRIMARY as 1 keeps the RHS non-empty → this rule can MISS a real
+      # no-primary. With every exporter reporting every member there are more
+      # such views than one per member. The MariaDB semi-sync "primary isolated"
+      # note is the analogue.
       - alert: MongoDBNoPrimary
         expr: |
-          count by(tenant, da_cluster) (mongodb_mongod_replset_member_state{job="tenant-exporters"})
+          count by(tenant, da_cluster) (mongodb_rs_members_state{job="tenant-exporters"})
           unless
-          count by(tenant, da_cluster) (mongodb_mongod_replset_member_state{job="tenant-exporters"} == 1)
+          count by(tenant, da_cluster) (mongodb_rs_members_state{job="tenant-exporters"} == 1)
         for: 2m
         labels:
           severity: critical
