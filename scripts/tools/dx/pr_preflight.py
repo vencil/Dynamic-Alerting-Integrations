@@ -147,12 +147,20 @@ def run(cmd: List[str], capture: bool = True, timeout: int = 120,
 # ---------------------------------------------------------------------------
 # Conventional-commits message / PR title validator (PR #44 C2)
 # ---------------------------------------------------------------------------
-# Mirrors the subset of commitlint rules encoded in .commitlintrc.yaml:
-#   - type-enum (level 2, always)
-#   - scope-enum (level 2, always)
+# ⛔ This is THE commit-message rule engine, not a mirror of one (#4224 A6).
+# The CI `commitlint` job, the local commit-msg hook and preflight's
+# `Commit scope` all call it; node commitlint was removed because a second
+# engine (unpinned, with its own defaults) judged the same messages
+# differently. The rules:
+#   - header is `type(scope)!: subject`, type and scope from the enums in
+#     .commitlintrc.yaml (data only; nothing else in that file is read)
 #   - subject non-empty
-#   - header max-length (default 100 — conventional-commits)
+#   - header at most HEADER_MAX_LENGTH, counted on the header that lands on
+#     main: a PR title is checked with the ` (#N)` GitHub appends on squash
+#   - no limit on body lines (one length rule, the header's)
 # Kept pure so tests can feed messages without touching git state.
+
+HEADER_MAX_LENGTH = 100
 
 CONVENTIONAL_HEADER_RE = re.compile(
     r"^(?P<type>[a-z]+)"
@@ -231,7 +239,7 @@ def validate_conventional_header(
     header: str,
     type_enum: Optional[List[str]] = None,
     scope_enum: Optional[List[str]] = None,
-    max_length: int = 100,
+    max_length: int = HEADER_MAX_LENGTH,
 ) -> List[str]:
     """Validate a single conventional-commits header line.
 
@@ -275,28 +283,19 @@ def validate_conventional_header(
     return errors
 
 
-# #1756: commitlint `defaultIgnores` parity.
+# Commits the engine skips before any rule runs (#1756): the merge commit
+# `git merge main` or GitHub's "Update branch" button writes, reverts and
+# fixups. They never reach main as written (a PR lands as one squash commit),
+# so judging them only blocks the push.
 #
-# CI runs `npx commitlint --from <base> --to <head>`, and commitlint drops
-# every commit matching one of `@commitlint/is-ignored`'s wildcards BEFORE
-# any rule runs. The local re-implementations below (the commit-msg hook and
-# preflight's `Commit scope`) skipped nothing, so the merge commit produced
-# by `git merge main` — or by GitHub's "Update branch" button — was blocked
-# locally while CI reported success. That local-red / CI-green direction is
-# the harmful one: the message told the committer to amend a commit that CI
-# never objects to, and the FAIL additionally cleared the preflight marker,
-# so the pre-push guard blocked the push too.
+# Taken from @commitlint/is-ignored 21.2.2 `lib/defaults.js` (`wildcards`)
+# when node commitlint still ran in CI, minus its `isSemver` wildcard (release
+# commits are `chore(release): vX.Y.Z`, which pass the enum on their own).
+# Since #4224 A6 this list is the rule itself; nothing upstream is tracked.
 #
-# Mirrored from @commitlint/is-ignored 21.2.2 `lib/defaults.js` (`wildcards`),
-# minus its `isSemver` wildcard — that one skips a bare-version subject such
-# as `1.2.3`, needs a semver parser, and this repo's release commits are
-# `chore(release): vX.Y.Z`, which passes the enum on its own. Omitting it
-# leaves the local checks *stricter* than CI for that single shape, which is
-# the safe direction: being stricter can never let a CI failure through.
-#
-# JS `RegExp.test()` searches, so these use `.search()`; `re.M` is applied to
-# exactly the two wildcards that carry the `/m` flag upstream.
-_COMMITLINT_DEFAULT_IGNORES = [
+# They are searched (`.search()`), and the two merge patterns are multiline,
+# so a `Merge branch …` line anywhere in the message skips the commit.
+_SKIPPED_COMMIT_PATTERNS = [
     re.compile(
         r"^((Merge pull request)|(Merge (.*?) into (.*?)|(Merge branch (.*?)))"
         r"(?:\r?\n)*$)",
@@ -313,19 +312,15 @@ _COMMITLINT_DEFAULT_IGNORES = [
 ]
 
 
-def is_commitlint_ignored(message: str) -> bool:
-    """True when commitlint's `defaultIgnores` would skip this commit (#1756).
+def is_skipped_commit(message: str) -> bool:
+    """True when the engine skips this commit (#1756): merge, revert, fixup.
 
     ⚠️ Pass the **whole** commit message, not just the header. The two merge
-    wildcards carry the `/m` flag upstream, so they match a `Merge branch …`
-    line anywhere in the message — a commit whose header is invalid but whose
-    body holds such a line is ignored by CI. Measured against commitlint
-    21.2.2 with this repo's config: `invalid(scope): header\\n\\nMerge branch
-    'main' into feature/x` exits 0, and 1 once `defaultIgnores: false` is set.
-    Feeding the header alone would re-open the local-red / CI-green gap this
-    function exists to close.
+    patterns are multiline, so they match a `Merge branch …` line anywhere
+    in the message. Every caller (CI job, commit-msg hook, preflight) passes
+    the whole message, so they skip the same commits.
     """
-    return any(p.search(message) for p in _COMMITLINT_DEFAULT_IGNORES)
+    return any(p.search(message) for p in _SKIPPED_COMMIT_PATTERNS)
 
 
 def _first_nonempty_line(message: str) -> str:
@@ -336,43 +331,23 @@ def _first_nonempty_line(message: str) -> str:
     return ""
 
 
-# v2.8.0 Issue #53: commitlint body/footer line-length enforcement.
-#
-# Before this PR the local commit-msg hook only validated the header.
-# commitlint in CI (.github/workflows/commitlint.yaml) additionally
-# enforces footer-max-line-length=100 via @commitlint/config-conventional
-# defaults, which bit PR #51 and PR #52 — long pytest command paths at
-# the end of the body got classified as "footer" and rejected in CI.
-#
-# Commitlint uses conventional-commits-parser to split the message into
-# header / body / footer. We don't re-implement the full parser (would
-# require Node-style trailer detection); instead we apply the
-# **conservative** rule: **any post-header line > 100 chars = ERROR**.
-# This is strictly stricter than CI (which lets body lines up to 200 per
-# our .commitlintrc.yaml override) — if a committer writes a legit long
-# prose line in body, they'll need to wrap at 100 locally. Trade-off is
-# acceptable: false-positive rate is low (commit messages should wrap at
-# 72-100 anyway per git convention), false-negative rate would be high
-# (letting PR #51-class errors through is what we want to avoid).
-#
-# The 100-char bound and the name `POST_HEADER_MAX_LINE_LENGTH` are
-# intentional: commitlint default for footer-max-line-length is 100.
-POST_HEADER_MAX_LINE_LENGTH = 100
+# Body lines have no length limit (#4224 A6). Until then the local engine
+# capped every post-header line at 100 to stay stricter than node commitlint's
+# footer-max-line-length, while CI let body lines run to 200: two rules for
+# one message. Over the last 1000 main commits the local cap rejected 476
+# that CI accepted. The header is the one length rule.
 
 
-def validate_commit_msg_body(lines: list[str], max_line_length: int = POST_HEADER_MAX_LINE_LENGTH) -> list[str]:
-    """Check every post-header line for length + blank-line conventions.
+def validate_commit_msg_body(lines: list[str]) -> list[str]:
+    """Check the blank-line convention after the header.
 
     `lines` is the raw splitlines() of the commit-msg file. Leading
     comment/empty lines are discarded; the first non-comment non-empty
-    line is treated as the header. Everything below goes through the
-    body/footer checks.
+    line is treated as the header.
 
-    Returns list of error strings (empty = pass). Each error prefixed
-    with an [E] (error) or [W] (warning) tag so the caller can route to
-    stderr/stdout appropriately.
+    Returns a list of findings, each prefixed [E] (error) or [W] (warning)
+    so the caller can route them; this check only warns:
 
-      [E] line N too long (L chars > max): <snippet>
       [W] line N should be preceded by blank line after header (body-leading-blank)
     """
     errors: list[str] = []
@@ -388,40 +363,28 @@ def validate_commit_msg_body(lines: list[str], max_line_length: int = POST_HEADE
     if header_idx < 0:
         return errors  # empty commit message, caller handles
 
-    # Every post-header non-comment line subject to line-length check.
-    # (Git strips comment lines before passing to hooks, but we stay
-    # safe and skip them here too.)
-    any_post_header_content = False
+    # The first non-comment line after the header should be blank if there
+    # is any body at all. (Git strips comment lines before passing to hooks,
+    # but we stay safe and skip them here too.)
     for i in range(header_idx + 1, len(lines)):
         line = lines[i]
         if line.startswith("#"):
             continue
-        # First non-empty line after header: should have blank line between.
-        stripped = line.strip()
-        if stripped and not any_post_header_content:
-            any_post_header_content = True
-            # Check blank-line-after-header convention. lines[header_idx+1]
-            # should be empty if there's any body at all.
-            if header_idx + 1 < len(lines) and lines[header_idx + 1].strip():
+        if line.strip():
+            if i == header_idx + 1:
                 errors.append(
                     f"[W] line {header_idx + 2}: body should be preceded by blank "
                     f"line after header (body-leading-blank)"
                 )
-
-        if len(line) > max_line_length:
-            snippet = line if len(line) <= 60 else line[:57] + "..."
-            errors.append(
-                f"[E] line {i + 1} too long ({len(line)} chars > {max_line_length}): "
-                f"{snippet}"
-            )
+            break
 
     return errors
 
 
-# Byte-order-mark patterns commitlint chokes on. PS 5.1's
+# Byte-order-mark patterns a commit-msg file must not start with. PS 5.1's
 # `Out-File -Encoding utf8` / `Set-Content -Encoding utf8` both prepend U+FEFF
-# (EF BB BF) to the file — commitlint then sees the BOM as the first char of
-# the header, subject-empty / type-empty / header-trim all fail in a cascade.
+# (EF BB BF) to the file — the BOM then becomes the first char of the header
+# and the header no longer parses, which reads as a confusing format error.
 # See windows-mcp-playbook.md Trap #61 + v2.8.0-planning §12.4 #8.
 _KNOWN_COMMIT_MSG_BOMS = {
     b"\xef\xbb\xbf": ("UTF-8 BOM", "U+FEFF"),
@@ -456,9 +419,8 @@ def validate_pass2_trailer_placement(all_lines: list[str]) -> list[str]:
 
     Git treats only the *contiguous bottom paragraph* as trailers. A blank
     line — or a non-`Key: value` line — inside that block silently ejects
-    every line above it: `Self-Review-Pass-2:` is then not a trailer, the
-    CI gate `Validate Self-Review-Pass-2 trailer` fails, and (because that
-    gate is soft-fail) it slips by until a reviewer notices. Catch it
+    every line above it: `Self-Review-Pass-2:` is then not a trailer, and
+    the CI `commitlint` job fails on a range with no parsed trailer. Catch it
     locally, before the first push — the #543 / #515 / #522 failure.
 
     Returns [E]/[W]-prefixed findings (parity with validate_commit_msg_body).
@@ -518,15 +480,15 @@ def validate_pass2_trailer_placement(all_lines: list[str]) -> list[str]:
 
 def check_commit_scope_range(base_ref: str = "origin/main") -> "CheckResult":
     """Validate that every commit header in <base_ref>..HEAD passes the
-    commitlint type/scope enum — locally, BEFORE the push that creates a PR.
+    header rules (type/scope enum, length) — the same call the CI
+    `commitlint` job makes (`--check-commit-range`), run locally BEFORE the
+    push that creates a PR.
 
     Why this is a preflight check (not just a commit-msg hook): the
     commit-msg hook only fires for host-side `git commit`. Committing inside
     the dev container skips pre-commit entirely, so a bad scope (e.g.
     `fix(threshold-exporter)` when the enum only allows `exporter`) reaches
-    the branch unvalidated. commitlint then validates the PR *title* on CI;
-    with `gh pr create --fill` the title == the commit subject, so the bad
-    scope surfaces only on the PR's FIRST CI run. Once a PR exists with a
+    the branch unvalidated, and surfaces only on the PR's FIRST CI run. Once a PR exists with a
     red hard-required check, the preflight-marker pre-push gate can no longer
     be satisfied without an owner bypass-push — the "first-CI-red deadlock"
     (feedback_first_ci_red_push_deadlock).
@@ -536,9 +498,9 @@ def check_commit_scope_range(base_ref: str = "origin/main") -> "CheckResult":
     reaches a PR. Fix the scope (amend), re-run preflight, push clean.
     """
     repo_root = find_repo_root()
-    # `%B%x00`: the ignore test below needs the WHOLE message, not `%s` — two of
-    # commitlint's merge wildcards are multiline and match a `Merge branch …`
-    # line in the body (#1756 review). NUL delimits messages because a body may
+    # `%B%x00`: the skip test below needs the WHOLE message, not `%s` — the
+    # two merge patterns are multiline and match a `Merge branch …` line in
+    # the body (#1756 review). NUL delimits messages because a body may
     # contain blank lines, and a subject may not contain NUL.
     r = run(["git", "log", f"{base_ref}..HEAD", "--format=%B%x00"])
     if r.returncode != 0:
@@ -552,14 +514,13 @@ def check_commit_scope_range(base_ref: str = "origin/main") -> "CheckResult":
             "Commit scope", Status.SKIP, f"{base_ref}..HEAD 無 commit 可驗",
         )
 
-    # #1756: drop what CI's commitlint drops before any rule runs — otherwise
-    # a merge commit fails here while the commitlint job reports success.
-    ignored = [m for m in messages if is_commitlint_ignored(m)]
+    # #1756: merge / revert / fixup commits never land as written.
+    ignored = [m for m in messages if is_skipped_commit(m)]
     subjects = [
-        _first_nonempty_line(m) for m in messages if not is_commitlint_ignored(m)
+        _first_nonempty_line(m) for m in messages if not is_skipped_commit(m)
     ]
     ignored_note = (
-        f"；略過 {len(ignored)} 個 commitlint defaultIgnores commit（merge / revert / fixup）"
+        f"；略過 {len(ignored)} 個 merge / revert / fixup commit"
         if ignored else ""
     )
     if not subjects:
@@ -584,7 +545,7 @@ def check_commit_scope_range(base_ref: str = "origin/main") -> "CheckResult":
             detail_lines.extend(f"    {e}" for e in errs)
         return CheckResult(
             "Commit scope", Status.FAIL,
-            f"{len(bad)}/{len(subjects)} commit(s) 違反 commitlint type/scope enum"
+            f"{len(bad)}/{len(subjects)} commit(s) 違反 header 規則（type/scope enum、長度）"
             f"（會在 PR 首次 CI 紅 → deadlock，先 amend 修好再 push{ignored_note}）",
             detail="\n".join(detail_lines),
         )
@@ -599,15 +560,13 @@ def check_commit_msg_file(path: Path, repo_root: Path) -> int:
 
     Returns 0 on pass, 1 on fail. Prints errors to stderr.
 
-    v2.8.0 Issue #53: also validates post-header line-length against
-    POST_HEADER_MAX_LINE_LENGTH (conservative match of commitlint's
-    footer-max-line-length=100 default). Warnings (prefixed [W]) do
-    not fail the validation.
+    Body lines have no length limit (#4224 A6); the trailer block is
+    checked for a well-placed `Self-Review-Pass-2:`. Warnings (prefixed
+    [W]) do not fail the validation.
 
     v2.8.0 Trap #61: detects UTF-8 / UTF-16 BOM at file start (PowerShell
     `Out-File -Encoding utf8` default) and fails fast with a BOM-stripping
-    hint — commitlint would otherwise emit a confusing cascade of
-    header-trim / subject-empty / type-empty errors.
+    hint instead of a confusing header-format error.
     """
     # #3276: the shared caller-path judgement (stdlib only: this tool must run
     # without PyYAML) — under a parent the caller cannot enter it is named,
@@ -619,15 +578,14 @@ def check_commit_msg_file(path: Path, repo_root: Path) -> int:
         return EXIT_CALLER_ERROR
 
     # BOM detection runs BEFORE text-decoding: a BOM slipping through as U+FEFF
-    # at the top of the header is exactly what makes commitlint's error
-    # messages cryptic. Fail with a specific, actionable error instead.
+    # at the top of the header makes the format error cryptic. Fail with a specific, actionable error instead.
     bom_description = detect_commit_msg_bom(path)
     if bom_description is not None:
         print("❌ commit-msg encoding error:", file=sys.stderr)
         print(f"   - file starts with {bom_description}", file=sys.stderr)
         print(
-            "   - commitlint interprets the BOM as part of the subject → "
-            "type-empty / subject-empty cascade.\n"
+            "   - the BOM becomes part of the header, which then fails to "
+            "parse.\n"
             "     Fix (PowerShell):"
             "\n       [IO.File]::WriteAllText($p, $msg, "
             "[Text.UTF8Encoding]::new($false))\n"
@@ -651,13 +609,12 @@ def check_commit_msg_file(path: Path, repo_root: Path) -> int:
         # we don't enforce beyond that.
         return EXIT_OK
 
-    # #1756: CI's commitlint drops this commit entirely (header AND body rules)
-    # before validating, so blocking it here can only produce a local-red /
-    # CI-green stop — most visibly on the merge commit `git merge main` writes.
-    # The whole message goes in, minus git's `#` template block (commitlint
-    # never sees those lines): two wildcards are multiline, so a `Merge branch …`
-    # line in the BODY is enough for CI to skip the commit (#1756 review).
-    if is_commitlint_ignored(
+    # #1756: the CI job skips this commit entirely (header AND body rules), so
+    # blocking it here could only stop a commit CI accepts — most visibly the
+    # merge commit `git merge main` writes. The whole message goes in, minus
+    # git's `#` template block: the merge patterns are multiline, so a
+    # `Merge branch …` line in the BODY skips the commit (#1756 review).
+    if is_skipped_commit(
         "\n".join(ln for ln in all_lines if not ln.startswith("#"))
     ):
         return EXIT_OK
@@ -695,11 +652,18 @@ def check_commit_msg_file(path: Path, repo_root: Path) -> int:
     return EXIT_OK
 
 
-def check_pr_title(title: str, repo_root: Path, max_length: int = 70) -> int:
-    """Validate a PR title.
+def squash_header(title: str, pr_number: Optional[int]) -> str:
+    """The header a PR lands on main with: its title plus the ` (#N)` GitHub
+    appends on squash. Without a number (before the PR exists) a five-digit
+    one stands in, so a title that passes now still passes once numbered.
+    """
+    return f"{title} (#{pr_number if pr_number is not None else 99999})"
 
-    Project convention (CLAUDE.md PR creation): title < 70 chars.
-    Also enforces conventional-commits type/scope enum.
+
+def check_pr_title(title: str, repo_root: Path,
+                   pr_number: Optional[int] = None) -> int:
+    """Validate a PR title as the header it becomes on main (squash_header):
+    type/scope enum and HEADER_MAX_LENGTH, counted with the ` (#N)` suffix.
 
     Returns 0 on pass, 1 on fail.
     """
@@ -707,7 +671,7 @@ def check_pr_title(title: str, repo_root: Path, max_length: int = 70) -> int:
     scope_enum = _read_commitlint_enum(repo_root, "scope-enum")
 
     errors = validate_conventional_header(
-        title, type_enum, scope_enum, max_length=max_length
+        squash_header(title, pr_number), type_enum, scope_enum
     )
     if errors:
         print("❌ PR title validation failed:", file=sys.stderr)
@@ -831,7 +795,7 @@ def check_pass2_trailer_strict(base_ref: str = "origin/main") -> int:
         print(
             f"   Common cause: '{base_ref}' not in local refs. In GitHub Actions,\n"
             "   ensure `actions/checkout` uses `fetch-depth: 0` and that the\n"
-            "   base branch is explicitly fetched (see workflows/planning-status-sync.yaml).",
+            "   base branch is explicitly fetched (see workflows/commitlint.yaml).",
             file=sys.stderr,
         )
         return EXIT_VIOLATION
@@ -1405,9 +1369,8 @@ def _soft_fail_check_names() -> set[str]:
     A `continue-on-error` job that fails still reports as `fail` in
     `gh pr checks`, but it does NOT block the PR merge — it is advisory.
     `check_ci_status` uses this to downgrade a CI status that is red ONLY
-    on such checks from FAIL to WARN, so a soft-fail check (e.g. "Validate
-    Self-Review-Pass-2 trailer") can never wedge the pre-push preflight
-    marker gate — the #543 deadlock.
+    on such checks from FAIL to WARN, so a soft-fail check can never wedge
+    the pre-push preflight marker gate — the #543 deadlock.
 
     Scans `.github/workflows/*.{yml,yaml}`. The check name GitHub reports
     is the job's `name:` (or the job id when unnamed). Best-effort: an
@@ -1538,8 +1501,7 @@ def check_ci_status(pr_number: Optional[int] = None) -> CheckResult:
     if failed:
         # A `continue-on-error: true` workflow job reports as `fail` in
         # `gh pr checks` but does NOT block the merge. Split it out so a
-        # soft-fail check (e.g. "Validate Self-Review-Pass-2 trailer")
-        # cannot wedge the pre-push preflight-marker gate — the #543
+        # soft-fail check cannot wedge the pre-push preflight-marker gate — the #543
         # deadlock. Hard failures still FAIL; soft-only red → WARN.
         soft_names = _soft_fail_check_names()
         hard_failed = [c for c in failed if c.get("name") not in soft_names]
@@ -1700,18 +1662,19 @@ def main() -> int:
     parser.add_argument(
         "--check-commit-msg",
         metavar="FILE",
-        help="只驗 commit-msg 檔案：type/scope enum + 長度；exit 1 失敗（git commit-msg hook 用）",
+        help="只驗 commit-msg 檔案：header 規則＋trailer 位置；exit 1 失敗（git commit-msg hook 用）",
     )
     parser.add_argument(
         "--check-pr-title",
         metavar="TITLE",
-        help="只驗 PR title 字串：type/scope enum + 長度（預設 70）；exit 1 失敗",
+        help="只驗 PR title：當成合進 main 的 header 驗（加上 ` (#N)` 後計長度，"
+             "N 取 --pr，沒給就以五位數估）；exit 1 失敗",
     )
     parser.add_argument(
-        "--pr-title-max-length",
-        type=int,
-        default=70,
-        help="PR title 長度上限（預設 70；CLAUDE.md PR creation convention）",
+        "--check-commit-range",
+        action="store_true",
+        help="驗 <base-ref>..HEAD 每個 commit 的 header（merge／revert／fixup 略過）；"
+             "列不出範圍也算失敗；exit 1 失敗（CI `commitlint` job 用）",
     )
     parser.add_argument(
         "--check-pass2-trailer-strict",
@@ -1746,9 +1709,14 @@ def main() -> int:
     if args.check_commit_msg:
         return check_commit_msg_file(Path(args.check_commit_msg), repo_root)
     if args.check_pr_title:
-        return check_pr_title(
-            args.check_pr_title, repo_root, max_length=args.pr_title_max_length
-        )
+        return check_pr_title(args.check_pr_title, repo_root, pr_number=args.pr)
+    if args.check_commit_range:
+        result = check_commit_scope_range(args.base_ref)
+        print(f"{result.status.name}: {result.message}")
+        if result.detail:
+            print(result.detail)
+        # WARN here means the range could not be listed: fail closed.
+        return EXIT_OK if result.status in (Status.PASS, Status.SKIP) else EXIT_VIOLATION
     if args.check_pass2_trailer_strict:
         return check_pass2_trailer_strict(base_ref=args.base_ref)
 

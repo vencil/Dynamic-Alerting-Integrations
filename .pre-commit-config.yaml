@@ -2286,7 +2286,7 @@ repos:
   # exit 1). NOTE the rule covers actionlint's untrusted list only —
   # privileged-only contexts (base.ref / github.base_ref / PR number) are NOT
   # flagged; those stay convention ("zero raw ${{ github.event.* }} in
-  # run:", see the env: blocks in commitlint/secret-scan/self-review-pass2/
+  # run:", see the env: blocks in commitlint/secret-scan/
   # planning-status-sync/config-diff) + review.
   #
   # -shellcheck= / -pyflakes= pin those optional integrations OFF: the

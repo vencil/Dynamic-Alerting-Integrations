@@ -512,8 +512,8 @@ def test_the_enforced_trailer_key_is_named_in_both_always_on_files():
     nothing was checking that the two copies still name the same trailers.
     They had already diverged: AGENTS.md listed three trailer keys and
     `Self-Review-Pass-2:` was not among them, so an agent working from the
-    portable file produced commits that `Validate Self-Review-Pass-2 trailer`
-    has nothing to find. TRK-377 / #1737.
+    portable file produced commits that the Self-Review-Pass-2 check (CI `commitlint`
+    job) has nothing to find in. TRK-377 / #1737.
 
     Scope is deliberately one key, not a similarity engine over both files.
     That was built and withdrawn: measured against these two files it produced

@@ -166,11 +166,9 @@ class TestValidateCommitMsgBody:
         lines = ["feat: x", "", "Body line."]
         assert pp.validate_commit_msg_body(lines) == []
 
-    def test_body_too_long_errors(self):
-        long = "x" * 200
-        lines = ["feat: x", "", long]
-        errs = pp.validate_commit_msg_body(lines, max_line_length=100)
-        assert any("too long" in e for e in errs)
+    def test_long_body_line_is_not_an_error(self):
+        lines = ["feat: x", "", "x" * 200]
+        assert pp.validate_commit_msg_body(lines) == []
 
     def test_missing_blank_line_after_header_warns(self):
         # Body line directly after header without blank separator.
@@ -263,10 +261,42 @@ class TestMainOrchestrator:
         cli_argv("pr_preflight.py", "--check-commit-msg", str(f))
         assert pp.main() == 0
 
+    @pytest.mark.parametrize(
+        "status, want_rc",
+        [("PASS", 0), ("SKIP", 0), ("FAIL", 1), ("WARN", 1)],
+        ids=["pass", "skip", "fail", "unlistable-range-fails-closed"],
+    )
+    def test_check_commit_range_exit_codes(self, monkeypatch, tmp_path, cli_argv,
+                                           status, want_rc):
+        """The CI `commitlint` job's range step: only PASS/SKIP pass. WARN is
+        what check_commit_scope_range returns when it cannot list the range,
+        and in CI that must not read as success (#4224 A6)."""
+        self._stub_repo_root_and_marker(monkeypatch, tmp_path)
+        seen = {}
+
+        def fake(base_ref):
+            seen["base"] = base_ref
+            return pp.CheckResult("Commit scope", pp.Status[status], "m")
+
+        monkeypatch.setattr(pp, "check_commit_scope_range", fake)
+        cli_argv("pr_preflight.py", "--check-commit-range", "--base-ref", "origin/x")
+        assert pp.main() == want_rc
+        assert seen["base"] == "origin/x"
+
+    def test_check_pr_title_passes_the_pr_number(self, monkeypatch, tmp_path, cli_argv):
+        self._stub_repo_root_and_marker(monkeypatch, tmp_path)
+        seen = {}
+        monkeypatch.setattr(
+            pp, "check_pr_title",
+            lambda title, repo_root, pr_number=None: seen.update(n=pr_number) or 0)
+        cli_argv("pr_preflight.py", "--check-pr-title=feat: x", "--pr", "4439")
+        assert pp.main() == 0
+        assert seen["n"] == 4439
+
     def test_check_pr_title_path_short_circuits(self, monkeypatch, tmp_path, cli_argv):
         self._stub_repo_root_and_marker(monkeypatch, tmp_path)
         monkeypatch.setattr(pp, "check_pr_title",
-                            lambda title, repo_root, max_length=70: 0)
+                            lambda title, repo_root, pr_number=None: 0)
         cli_argv("pr_preflight.py", "--check-pr-title", "feat: x")
         assert pp.main() == 0
 

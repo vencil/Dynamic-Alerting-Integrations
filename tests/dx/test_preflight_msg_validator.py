@@ -216,16 +216,35 @@ def test_cli_check_pr_title_too_long() -> None:
     assert "header too long" in proc.stderr
 
 
-def test_cli_check_pr_title_custom_max() -> None:
-    # 50-char limit
-    proc = _run_cli(
-        "--check-pr-title",
-        "feat: " + ("x" * 60),
-        "--pr-title-max-length",
-        "50",
-    )
+def test_cli_check_pr_title_counts_the_squash_suffix() -> None:
+    """The title is judged as the header it lands with: `<title> (#N)`.
+
+    92 + len(" (#4439)") == 100 passes; one more character fails, although
+    the bare title (93) is well under the 100 limit (#4224 A6: 13 of the 15
+    over-long headers on main crossed 100 only through that suffix).
+    """
+    fits = "feat: " + ("x" * 86)        # 92 chars
+    assert len(fits) == 92
+    assert _run_cli("--check-pr-title", fits, "--pr", "4439").returncode == 0
+    over = _run_cli("--check-pr-title", fits + "x", "--pr", "4439")
+    assert over.returncode == 1
+    assert "header too long: 101 > 100" in over.stderr
+
+
+def test_cli_check_pr_title_without_number_reserves_five_digits() -> None:
+    """Before the PR exists a five-digit number stands in (` (#99999)`, 9
+    chars), so a title that passes then still passes once numbered."""
+    fits = "feat: " + ("x" * 85)        # 91 + 9 == 100
+    assert _run_cli("--check-pr-title", fits).returncode == 0
+    assert _run_cli("--check-pr-title", fits + "x").returncode == 1
+
+
+def test_cli_check_pr_title_accepts_a_leading_dash_value() -> None:
+    """CI passes the title as `--check-pr-title=<title>`, so a title that
+    starts with `-` reaches the validator instead of argparse."""
+    proc = _run_cli("--check-pr-title=-feat: x")
     assert proc.returncode == 1
-    assert "header too long" in proc.stderr
+    assert "conventional-commits format" in proc.stderr
 
 
 def test_cli_check_commit_msg_missing_file(tmp_path: Path) -> None:
@@ -239,33 +258,17 @@ def test_cli_check_commit_msg_missing_file(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_validate_body_catches_long_line() -> None:
-    """Post-header line > 100 chars should produce [E] error entry."""
+def test_validate_body_has_no_line_length_limit() -> None:
+    """#4224 A6: the header is the one length rule; a 500-char body line
+    (a URL, a pasted command) is not an error."""
     mod = _load_module()
-    long_line = "x" * 101
     lines = [
         "feat(dx): header ok",
         "",
         "Body paragraph intro.",
-        long_line,
+        "x" * 500,
     ]
-    findings = mod.validate_commit_msg_body(lines)
-    errs = [f for f in findings if f.startswith("[E]")]
-    assert any("too long" in f and "101 chars" in f for f in errs)
-
-
-def test_validate_body_exactly_100_is_ok() -> None:
-    """Boundary: 100 chars exact is allowed (max is inclusive)."""
-    mod = _load_module()
-    exactly_100 = "x" * 100
-    lines = [
-        "feat(dx): header ok",
-        "",
-        exactly_100,
-    ]
-    findings = mod.validate_commit_msg_body(lines)
-    errs = [f for f in findings if f.startswith("[E]")]
-    assert errs == [], f"expected no errors, got {errs}"
+    assert mod.validate_commit_msg_body(lines) == []
 
 
 def test_validate_body_warn_missing_leading_blank() -> None:
@@ -307,19 +310,6 @@ def test_validate_body_ignores_comment_lines() -> None:
     assert errs == [], f"expected no errors for comment-only long line, got {errs}"
 
 
-def test_validate_body_custom_max_length() -> None:
-    """validate_commit_msg_body takes max_line_length override."""
-    mod = _load_module()
-    lines = [
-        "feat(dx): header",
-        "",
-        "x" * 75,
-    ]
-    findings = mod.validate_commit_msg_body(lines, max_line_length=50)
-    errs = [f for f in findings if f.startswith("[E]")]
-    assert any("75 chars > 50" in f for f in errs)
-
-
 def test_validate_body_empty_message_no_errors() -> None:
     """Empty / comment-only message returns no findings."""
     mod = _load_module()
@@ -328,18 +318,16 @@ def test_validate_body_empty_message_no_errors() -> None:
     assert findings == []
 
 
-def test_cli_check_commit_msg_rejects_long_body_line(tmp_path: Path) -> None:
-    """End-to-end via --check-commit-msg: long body line → exit 1."""
+def test_cli_check_commit_msg_accepts_long_body_line(tmp_path: Path) -> None:
+    """End-to-end via --check-commit-msg: a long body line passes (#4224 A6)."""
     msg = tmp_path / "msg.txt"
-    long_line = "- " + ("x" * 120)  # 122 chars
+    long_line = "- " + ("x" * 300)
     msg.write_text(
         f"feat(dx): something\n\nBody intro normal.\n{long_line}\n",
         encoding="utf-8",
     )
     proc = _run_cli("--check-commit-msg", str(msg))
-    assert proc.returncode == 1
-    assert "too long" in proc.stderr
-    assert "122 chars" in proc.stderr
+    assert proc.returncode == 0, proc.stderr
 
 
 def test_cli_check_commit_msg_accepts_short_body(tmp_path: Path) -> None:
@@ -539,7 +527,7 @@ def test_cli_check_commit_msg_no_pass2_trailer_is_fine(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # The expected-ignored table is the wildcard list of @commitlint/is-ignored
 # 21.2.2 `lib/defaults.js`, minus its `isSemver` wildcard (deliberately not
-# mirrored — see the comment on _COMMITLINT_DEFAULT_IGNORES).
+# mirrored — see the comment on _SKIPPED_COMMIT_PATTERNS).
 #
 # Measured against that version with this repo's .commitlintrc.yaml:
 #   - IGNORED_HEADERS:     13/13 exit 0; the same 13 exit 1 once
@@ -576,13 +564,13 @@ NOT_IGNORED_HEADERS = [
 @pytest.mark.parametrize("header", IGNORED_HEADERS)
 def test_commitlint_ignored_headers(header: str) -> None:
     mod = _load_module()
-    assert mod.is_commitlint_ignored(header) is True
+    assert mod.is_skipped_commit(header) is True
 
 
 @pytest.mark.parametrize("header", NOT_IGNORED_HEADERS)
 def test_commitlint_not_ignored_headers(header: str) -> None:
     mod = _load_module()
-    assert mod.is_commitlint_ignored(header) is False
+    assert mod.is_skipped_commit(header) is False
 
 
 def test_cli_check_commit_msg_accepts_merge_commit(tmp_path: Path) -> None:
@@ -629,15 +617,15 @@ def test_commitlint_ignored_matches_merge_line_in_body() -> None:
     """
     mod = _load_module()
     message = "invalid(scope): header\n\nMerge branch 'main' into feature/x\n"
-    assert mod.is_commitlint_ignored(message) is True
-    assert mod.is_commitlint_ignored(message.splitlines()[0]) is False
+    assert mod.is_skipped_commit(message) is True
+    assert mod.is_skipped_commit(message.splitlines()[0]) is False
 
 
 def test_commitlint_ignored_body_revert_is_not_multiline() -> None:
     """Control for the test above — `^(R|r)evert ` carries no `/m` upstream, so
     a body line does NOT make CI skip the commit (measured: exit 1)."""
     mod = _load_module()
-    assert mod.is_commitlint_ignored(
+    assert mod.is_skipped_commit(
         'invalid(scope): header\n\nRevert "feat(dx): x"\n'
     ) is False
 
