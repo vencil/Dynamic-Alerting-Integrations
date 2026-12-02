@@ -38,7 +38,12 @@ here, which fails unless:
     the liveness rules take as "this exporter is answering");
   * every capture holds its state's `identity:` sample (a replica's scrape
     shows `pg_replication_is_replica 1`), so a scrape of one state filed
-    under another's name does not pass for it.
+    under another's name does not pass for it;
+  * every scripts/tools/metric-dictionary.yaml key filed under the pack
+    (`rule_pack:`) is a family some capture serves, or a name the pack lists
+    under `unchecked_alternatives` (an older exporter's) (#4451). migrate_rule
+    matches a legacy rule's metric against these keys; a name no exporter
+    serves matches nothing real.
 
 A capture file with a line that is not a text-format sample is exit 2: the
 file is not a scrape.
@@ -89,10 +94,12 @@ import _lib_consumer_read  # noqa: E402  (rule packs and selectors as Prometheus
 from _lib_metric_sources import TENANT_EXPORTER_JOB  # noqa: E402  (the scrape job, #3720)
 import _registry_lib as registry_lib  # noqa: E402
 from _lib_exitcodes import Report  # noqa: E402
+from _lib_io import load_yaml_file  # noqa: E402  (the metric dictionary, as its other readers read it)
 from _lib_validation import i18n_text  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[3]
 DRIVERS_DIR = _REPO / "scripts" / "ops" / "exporter_capture"
+METRIC_DICTIONARY = _REPO / "scripts" / "tools" / "metric-dictionary.yaml"
 NAME = "check_exporter_capture"
 
 #: Packs counted as covered without a capture of their own, with why. Stated
@@ -381,9 +388,30 @@ def _why(node: dict, captures: dict) -> str:
     return f"{what}; the family was seen in {', '.join(seen_in)}"
 
 
+#: A sample's name for a family the text format writes with a suffix.
+_SAMPLE_SUFFIXES = ("", "_total", "_sum", "_count", "_bucket")
+
+
+def dictionary_findings(pack: str, meta: dict, captures: dict, dictionary: dict) -> list[str]:
+    """metric-dictionary keys filed under *pack* that no capture serves and
+    the pack does not list as an older exporter's name (#4451)."""
+    served = {n for samples in captures.values() for n, _, _ in samples}
+    older = {a["metric"] for a in meta.get("unchecked_alternatives") or []}
+    out = []
+    for key, info in sorted((dictionary or {}).items()):
+        if not isinstance(info, dict) or info.get("rule_pack") != pack or key in older:
+            continue
+        if not any(key + s in served for s in _SAMPLE_SUFFIXES):
+            out.append(f"metric-dictionary.yaml files {key} under the {pack} pack, and no capture "
+                       "serves it — migrate_rule would match legacy rules on a name the pinned "
+                       "exporter does not have: correct the key, or remove the entry")
+    return out
+
+
 def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path | None" = None,
-                     binary: "str | None" = None) -> list[str]:
-    """Findings of *pack* against *captures* (capture id -> samples)."""
+                     binary: "str | None" = None, dictionary: "dict | None" = None) -> list[str]:
+    """Findings of *pack* against *captures* (capture id -> samples). The
+    metric dictionary is the committed one unless *dictionary* is given."""
     meta = doc["packs"][pack]
     prefixes = tuple(meta.get("metric_prefixes") or ())
     if not prefixes:
@@ -463,6 +491,9 @@ def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path |
             out.append(f"capture {cid} serves none of the pack's presence selectors "
                        f"({', '.join(presence)}) — the liveness rules would read this exporter as absent")
     out += identity_findings(registry_lib.pack_exporters(doc).get(pack) or [], captures)
+    if dictionary is None:
+        dictionary = load_yaml_file(METRIC_DICTIONARY) or {}
+    out += dictionary_findings(pack, meta, captures, dictionary)
     return out
 
 
@@ -527,8 +558,8 @@ def main() -> "int | Report":
         if args.pack:
             captures = read_captures(args.capture, capture_ids(_entries(doc, args.pack)))
             found = {args.pack: capture_findings(args.pack, doc, captures)}
-            what = (f"every raw selector of the {args.pack} pack is served by its pinned exporter "
-                    f"({', '.join(captures)})")
+            what = (f"every raw selector of the {args.pack} pack, and every metric-dictionary key "
+                    f"filed under it, is served by its pinned exporter ({', '.join(captures)})")
         else:
             found = {"registry": coverage_problems(doc) + driver_problems(doc)}
             checked = sorted(registry_lib.pack_exporters(doc))

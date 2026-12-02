@@ -448,6 +448,7 @@ class TestMainCLI:
         _write(d,
             "ghost_metric:\n"
             "  maps_to: null\n"
+            "  golden_rule: A\n"
             "  rule_pack: db\n"
         )
         monkeypatch.setattr(mod, "METRIC_DICT", d)
@@ -557,9 +558,13 @@ def test_contract_accepts_null_maps_to_for_a_fixed_rule():
 
 
 @pytest.mark.parametrize("entry,check", [
-    ({"maps_to": "nobody_reads_me", "golden_rule": None}, "unread-key"),
+    ({"maps_to": "nobody_reads_me", "golden_rule": "Fixed"}, "unread-key"),
     ({"maps_to": None, "golden_rule": "NoSuchAlert"}, "missing-golden-rule"),
     ({"maps_to": "container_cpu", "golden_rule": "Fixed"}, "golden-rule-ignores-key"),
+    # #4451: migrate acts only through golden_rule — an entry without one is
+    # reference text, reported once (not also as an unread maps_to)
+    ({"maps_to": None, "golden_rule": None}, "no-golden-rule"),
+    ({"maps_to": "nobody_reads_me"}, "no-golden-rule"),
 ])
 def test_contract_flags_each_inconsistency_as_error(entry, check):
     issues = _contract({"x": entry})
@@ -570,7 +575,7 @@ def test_contract_skips_malformed_shapes_but_still_checks_the_rest():
     """形狀錯的字典或條目交給結構檢查，契約檢查不崩；同一份裡其他條目照查。"""
     assert _contract(["not", "a", "dict"]) == []
     issues = _contract({"bad": "not-an-entry",
-                        "x": {"maps_to": "nobody_reads_me", "golden_rule": None}})
+                        "x": {"maps_to": "nobody_reads_me", "golden_rule": "Fixed"}})
     assert [(i["metric"], i["check"]) for i in issues] == [("x", "unread-key")]
 
 

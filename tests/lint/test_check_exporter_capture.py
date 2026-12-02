@@ -346,6 +346,25 @@ def test_a_stale_unchecked_alternative_fails(tmp_path, da_read_env) -> None:
     assert len(unread) == 1 and "STALE-EXEMPTION" in unread[0]
 
 
+def test_a_metric_dictionary_key_must_be_served_or_an_older_name(tmp_path, da_read_env) -> None:
+    """#4451: a dictionary key filed under the pack is a family some capture
+    serves (a counter's `_total` sample counts), or a name the pack lists as
+    an older exporter's. Another pack's keys are not this capture's."""
+    rules = tmp_path / "rule-pack-demo.yaml"
+    rules.write_text("groups:\n  - name: g\n    rules:\n"
+                     "      - record: 'r:a'\n        expr: 'demo_new or demo_old'\n", encoding="utf-8")
+    doc = copy.deepcopy(_SYNTH_DOC)
+    doc["packs"]["demo"]["unchecked_alternatives"] = [{"metric": "demo_old", "reason": "older"}]
+    captures = {"0:a": cec.parse_exposition(_UP + "demo_new 1\ndemo_req_total 3\n")}
+    dictionary = {"demo_new": {"rule_pack": "demo"}, "demo_req": {"rule_pack": "demo"},
+                  "demo_old": {"rule_pack": "demo"}, "other_metric": {"rule_pack": "other"},
+                  "demo_typo": {"rule_pack": "demo"}}
+    out = cec.capture_findings("demo", doc, captures, rule_pack=rules, dictionary=dictionary)
+    assert out == [("metric-dictionary.yaml files demo_typo under the demo pack, and no capture "
+                    "serves it — migrate_rule would match legacy rules on a name the pinned "
+                    "exporter does not have: correct the key, or remove the entry")], out
+
+
 def test_an_or_side_whose_family_is_captured_but_not_selected_is_a_finding(tmp_path, da_read_env) -> None:
     """The exemption is for a family no capture has. A captured family that
     the matchers miss is a wrong selector, listed or not."""
@@ -437,9 +456,11 @@ def test_without_the_registrys_flag_the_restart_alert_has_no_series(da_read_env)
     exporter started without it lack the postmaster collector's series."""
     assert DOC["packs"]["postgresql"]["exporters"][0]["flags"] == ["--collector.postmaster"]
     out = cec.capture_findings("postgresql", DOC, _pinned(flagged=False))
-    assert len(out) == 1, out
+    # the rule's selector, and the metric-dictionary key of the same name (#4451)
+    assert len(out) == 2, out
     assert ("rule PostgreSQLRecentRestart reads pg_postmaster_start_time_seconds — the family "
             "pg_postmaster_start_time_seconds is in no capture (0:primary, 0:replica)") in out[0]
+    assert "metric-dictionary.yaml files pg_postmaster_start_time_seconds" in out[1]
 
 
 def test_a_capture_filed_under_the_wrong_state_is_a_finding(da_read_env) -> None:
