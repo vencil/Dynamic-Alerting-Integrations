@@ -124,7 +124,7 @@ reason: <≥30 words 解釋為何此例外合法>
 issue: #<NN>  (optional — 若需後續追蹤)
 ```
 
-**已註冊的 bypass lint-name**：`codename-leak`（Layer 1）、`codename-gate`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）、`palette-exemption`（`check_palette_suppressions.py`：某檔被 `eslint-disable-next-line da/no-tailwind-palette` 壓住的色票數上升或出現新理由時放行；只放行豁免的增加，suppressions 計數上升照擋，#4435）。lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串。
+**已註冊的 bypass lint-name**：`codename-leak`（Layer 1）、`codename-gate`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）、`palette-exemption`／`hex-exemption`／`px-exemption`／`text-token-exemption`（`check_eslint_suppressions.py`：某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則——對照在 `tools/portal/eslint-rules/ratchet-rules.json`；只放行豁免的增加，suppressions 計數上升照擋，#4435、#4404）。lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串。
 
 **CI 邏輯**（`check_*_lint` GitHub Action）：
 
@@ -229,10 +229,12 @@ JS lint。偵測刻意**窄**（只認目錄 content-scanning、排除
 
 ### Design-token migration 準則（#444 收尾上抬）
 
-`check_design_token_usage.py`（(b) class，diff-only fatal gate；Tailwind 色票不在這裡，
-由 ESLint `da/no-tailwind-palette` 以每檔計數 ratchet 管，見 [dev-rules S1](dev-rules.md)）擋 portal JSX 裡
-新增的硬編碼 hex/px，以及**飽和 error/warning token 當文字色**（`text-[…--da-color-error)]`
-→ 改 AA 版 `-error-text`/`-warning-text`，WCAG 1.4.3；#904 codify 防 stroke-as-text 復發）。
+ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-text-token`
+（`tools/portal/eslint-rules/design-tokens.js`，與色票規則 `da/no-tailwind-palette` 同一套
+每檔每規則計數 ratchet，見 [dev-rules S1](dev-rules.md) 與 [ADR-013](../adr/013-component-health-token-density-metric.md)）
+擋 portal 原始碼新增的硬編碼 hex／px，以及**飽和 error/warning token 當文字色**
+（`text-[…--da-color-error)]` → 改 AA 版 `-error-text`/`-warning-text`，WCAG 1.4.3）。
+既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。
 **遇到既有違規要遷移成 `var(--da-*)` token 時，依下列耐久準則**
 （原 `token-migration-cheatsheet.md` 的決策核心，Phase 1 遷移完成後上抬至此；該
 cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移除）：
@@ -242,21 +244,22 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
    可能對到不同 token（例：`#1e293b` 當主文字 → `--da-color-fg`，當深底 → `toast-bg`）。
 2. **fontSize px → `--da-font-size-*`**；**spacing px → `--da-space-*`**（若 scale 有對應）。
 3. **layout 尺寸 px**（`maxWidth`/`minWidth`/一次性版面值）通常無語意 token →
-   行末加帶理由的 `/* token-exempt: <why> */`（gate 認可的豁免，非技術債）。
+   上一行加 `// eslint-disable-next-line da/no-hardcoded-px -- <why>`（JSX 裡用
+   `{/* … */}` 包起來；認可的豁免，非技術債；新增時 PR 描述帶 `bypass-lint: px-exemption`）。
 4. **`var(--token, #fallback)` 的 CSS fallback**：design-tokens.css 是 SSOT 且有
    `check_undefined_tokens` 護著，fallback 是冗餘 → 移除只留 `var(--token)`。**注意**
    fallback 常暴露語意 bug（同 token 配不同 fallback ⇒ 原作者其實要不同色），趁機修正。
-5. **完全無語意對應的一次性色**：保留原值 + 行末 `/* FIXME: no token match */`，
+5. **完全無語意對應的一次性色**：保留原值，上一行加
+   `// eslint-disable-next-line da/no-hardcoded-hex -- no token match`（新增時 PR 描述帶 `bypass-lint: hex-exemption`），
    **不要**為單一用途硬塞語意不明的新 token；若是成套的領域分類色（如 dependency-graph
    的節點類型），才在 design-tokens.css 新設一組 token（見 §3.6 of design-system-guide，#726）。
-6. **豁免精確語法**：`/* token-exempt */` 或帶理由的 `/* token-exempt: <reason> */`
-   （後者鼓勵；gate 兩種都認）。`#fff`/`#000`、`0/1/2px`(border)、`%`/`vh`/`em` 等非 px 單位
-   不報。
+6. **豁免精確語法**：只有 `// eslint-disable-next-line da/<規則> -- <理由>`（理由必填）；
+   行尾 `/* token-exempt */` 已不再有作用。`#fff`/`#000`、`0/1/2px`(border)、`%`/`vh`/`em` 等
+   非 px 單位、React 不補 px 的屬性（`opacity`/`zIndex`/`flex`/`fontWeight` 等）不報。
 
-> **gate scan mode 決定（#444 收尾）**：維持 **diff-only**（不翻 full-scan）。理由依 §3——
-> (b) class 用 diff-only 避免 collateral damage（PR #375 已對抗點出）；既有違規已於 Phase 1
-> 清零，新增行 diff-only 即擋下，full-scan 對「防技術債」零增益卻重新引入「改鄰近行被舊
-> exempt 牽連」的摩擦。
+> **gate scan mode**：不是 diff-only，而是全掃加每檔每規則的計數上限（ESLint bulk
+> suppressions）。diff-only 只看新增的行，改到一行就把該行既有的違規算成新增；計數上限
+> 讓既有違規留在原地、新增的一律擋，進度也看得到（#4404）。
 
 ## 8. 季度治理 cadence
 

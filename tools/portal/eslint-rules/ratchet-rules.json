@@ -1,0 +1,9 @@
+{
+  "$comment": "The da/* rules whose existing reports are held by ESLint bulk suppressions (../eslint-suppressions.json) and may only go down (#4292, #4404, ADR-013). Each rule's `bypass` is the lint-name a PR body names (`bypass-lint: <name>` + `reason:`, lint-policy §4) to let that rule's eslint-disable-next-line exemptions grow. Read by eslint.config.mjs (rules turned on), list-suppressed-directives.mjs, `make eslint-suppressions` and scripts/tools/lint/check_eslint_suppressions.py. Edit here only.",
+  "rules": {
+    "da/no-tailwind-palette": { "bypass": "palette-exemption" },
+    "da/no-hardcoded-hex": { "bypass": "hex-exemption" },
+    "da/no-hardcoded-px": { "bypass": "px-exemption" },
+    "da/no-saturated-text-token": { "bypass": "text-token-exemption" }
+  }
+}

@@ -248,12 +248,12 @@ jobs:
           # not trigger on every PR, but lints should run always.
           pre-commit run ad-hoc-git-scripts-check --all-files
           pre-commit run bat-ascii-purity-check --all-files
-          pre-commit run design-token-usage --all-files
-          # #4292: the Tailwind palette ratchet (ESLint, portal deps installed above)
-          # and its suppressions-vs-diff-base check. PR_BODY (set on the step)
-          # enables `bypass-lint: palette-exemption` for exemption growth (#4435).
-          pre-commit run palette-eslint --all-files
-          pre-commit run palette-suppressions-diff --all-files
+          # #4292 / #4404: the portal design-token ratchet (ESLint da/* rules,
+          # portal deps installed above) and its suppressions-vs-diff-base
+          # check. PR_BODY (set on the step) enables each rule's `bypass-lint:`
+          # name (ratchet-rules.json) for exemption growth (#4435).
+          pre-commit run portal-eslint --all-files
+          pre-commit run eslint-suppressions-diff --all-files
           pre-commit run tool-consistency-check --all-files
           # #2539: text I/O hygiene (encoding= + the #1366 newline= rule).
           # Named here because this job runs hooks BY NAME — without this line
@@ -302,7 +302,7 @@ jobs:
           # cheaper signal (red in ~10s instead of ~5m), not retired; but do
           # not cite "docs-only PRs skip Python Tests" as the reason. All four
           # scripts scan their FULL fixed surface on every run — none is
-          # diff-only. Same hoisting rationale as design-token-usage above.
+          # diff-only. Same hoisting rationale as the diff-only (b) lints above.
           pre-commit run undefined-tokens-check --all-files
           pre-commit run jsx-loader-compat-check --all-files
           pre-commit run window-x-no-fallback-check --all-files
@@ -1257,7 +1257,7 @@ jobs:
       # netpol consumer set, egress allowlist, the VRL render tests) skips
       # silently without it. setup-helm failing open would hide all of them.
       VIBE_REQUIRE_HELM: "1"
-      # And for the palette ratchet's diff check (#4292): its directive-listing
+      # And for the portal ESLint ratchet's diff check (#4292, #4404): its directive-listing
       # tests are skipif-gated on node + the portal's eslint (installed by the
       # portal deps step below); a broken install would skip them all.
       # test_portal_eslint_present_when_required fails instead.

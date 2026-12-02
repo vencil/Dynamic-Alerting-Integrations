@@ -513,13 +513,14 @@ def _node_bundle_inputs(proc: subprocess.CompletedProcess, expect: dict) -> list
     return doc
 
 
-def _node_palette_directives(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
-    """check_palette_suppressions' directive lister
-    (``tools/portal/eslint-rules/list-palette-directives.mjs``, ESLint from the
-    portal's lockfile, #4292): rc 0 and exactly one ``{key, directives, fatal}``
-    result per text it was handed (``expect["keys"]``), ``directives`` a list
-    of ``{line, reason, count}`` (count >= 1), ``skipped`` a bool (ESLint
-    does not lint that path), ``fatal`` a parse error or null. A missing or
+def _node_eslint_directives(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
+    """check_eslint_suppressions' directive lister
+    (``tools/portal/eslint-rules/list-suppressed-directives.mjs``, ESLint from
+    the portal's lockfile, #4292, #4404): rc 0 and exactly one ``{key,
+    directives, fatal}`` result per text it was handed (``expect["keys"]``),
+    ``directives`` a list of ``{rule, line, reason, count}`` (count >= 1),
+    ``skipped`` a bool (ESLint does not lint that path), ``fatal`` a parse
+    error or null. A missing or
     doubled key is a text never linted; a non-zero exit (eslint not
     installed: rc 3, the remedy on stderr) is no run."""
     if proc.returncode != 0:
@@ -529,7 +530,8 @@ def _node_palette_directives(proc: subprocess.CompletedProcess, expect: dict) ->
             and all(isinstance(r, dict) and {"key", "skipped", "directives", "fatal"} <= r.keys()
                     and isinstance(r["skipped"], bool)
                     and isinstance(r["directives"], list)
-                    and all(isinstance(d, dict) and isinstance(d.get("line"), int)
+                    and all(isinstance(d, dict) and isinstance(d.get("rule"), str)
+                            and isinstance(d.get("line"), int)
                             and isinstance(d.get("reason"), str)
                             and isinstance(d.get("count"), int) and d["count"] >= 1
                             for d in r["directives"])
@@ -670,7 +672,7 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("node", "esbuild-parse"): _node_esbuild_parse,
     ("node", "bundle-inputs"): _node_bundle_inputs,  # #4402: _lib_portal_bundle
     ("node", "cli-playground"): _node_cli_playground,
-    ("node", "palette-directives"): _node_palette_directives,  # #4292
+    ("node", "eslint-directives"): _node_eslint_directives,  # #4292, #4404
     ("node", "visible-text"): _node_visible_text,  # #4369: check_codename_leak
     ("pint", "lint"): _pint_lint,
     ("promtool", "check-rules"): _promtool_check_rules,

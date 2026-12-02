@@ -1,13 +1,17 @@
 /**
- * ESLint for the portal source — only the palette ratchet (#4292, ADR-013).
+ * ESLint for the portal source — only the design-token ratchet rules
+ * (ADR-013): da/no-tailwind-palette (#4292), da/no-hardcoded-hex,
+ * da/no-hardcoded-px, da/no-saturated-text-token (#4404). Which rules are
+ * on is eslint-rules/ratchet-rules.json, read below.
  *
- *   make lint-palette            lint; fails on a new palette class and on
+ *   make lint-portal-eslint      lint; fails on a new report and on
  *                                suppressions left over after a removal
- *   make palette-suppressions    rewrite eslint-suppressions.json after
- *                                removing palette classes (prune) or after a
+ *   make eslint-suppressions     rewrite eslint-suppressions.json after
+ *                                removing reports (prune) or after a
  *                                rename (re-suppress); the diff check
- *                                (scripts/tools/lint/check_palette_suppressions.py)
- *                                refuses any per-file rise against the diff base
+ *                                (scripts/tools/lint/check_eslint_suppressions.py)
+ *                                refuses any per-file, per-rule rise against
+ *                                the diff base
  *
  * Scope = every JavaScript-family file under tools/portal (.js .jsx .mjs
  * .cjs .ts .tsx .mts .cts), not a list of source trees: esbuild bundles
@@ -25,7 +29,7 @@
  * bundle reads is not linted here.
 
  * The only inline directive allowed is
- *   // eslint-disable-next-line da/no-tailwind-palette -- <reason>
+ *   // eslint-disable-next-line da/<rule> -- <reason>
  * (eslint-comments: a reason is required, no blanket disable, no other
  * directive form, no inline config); a directive that suppresses nothing, or
  * names another rule (none is enabled), is an error
@@ -33,7 +37,9 @@
  */
 import tsParser from '@typescript-eslint/parser';
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
-import da from './eslint-rules/index.js';
+import da, { loadRatchetRules } from './eslint-rules/index.js';
+
+const ratchet = Object.fromEntries(Object.keys(loadRatchetRules()).map((r) => [r, 'error']));
 
 const shared = {
   plugins: { da, 'eslint-comments': eslintComments },
@@ -43,7 +49,7 @@ const shared = {
     reportUnusedInlineConfigs: 'error',
   },
   rules: {
-    'da/no-tailwind-palette': 'error',
+    ...ratchet,
     'eslint-comments/require-description': 'error',
     'eslint-comments/no-unlimited-disable': 'error',
     // Disabling any other rule is already an error: none is enabled, so its
