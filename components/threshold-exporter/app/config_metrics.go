@@ -771,6 +771,8 @@ func (cm *configMetrics) SetUnreadableFiles(us []config.UnreadableFile) {
 // da_config_parse_failure_total, by contrast, moves only when a reload reads
 // the file, so an increase() over it decays to 0 while the defaults are
 // still gone.
+// The same list re-Sets da_config_platform_files_unusable (#4415): the root
+// platform files other than `_defaults` among them (rootPlatformFilesIn).
 // Nil-receiver safe (see IncParseFailure).
 func (cm *configMetrics) SetDefaultsParseFailures(parseFailed []string) {
 	if cm == nil {
@@ -783,4 +785,19 @@ func (cm *configMetrics) SetDefaultsParseFailures(parseFailed []string) {
 		}
 	}
 	cm.defaultsUnusable[DefaultsUnusableReasonParseFailure].Set(float64(broken))
+	cm.set.PlatformFilesUnusable.Set(float64(rootPlatformFilesIn(parseFailed)))
+}
+
+// rootPlatformFilesIn counts the scan keys of keys that are root platform
+// files other than `_defaults` (#4415): a `_`-prefixed name at the conf.d
+// root. Such a file may carry `profiles:` (any platform file may, see
+// applyBoundaryRules) and `tenants:` entries; a nested one is never merged.
+func rootPlatformFilesIn(keys []string) int {
+	n := 0
+	for _, k := range keys {
+		if base := path.Base(k); base == k && confdname.IsReserved(base) && !confdname.IsDefaults(base) {
+			n++
+		}
+	}
+	return n
 }
