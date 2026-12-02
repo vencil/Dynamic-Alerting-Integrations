@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """check_eslint_suppressions.py — the portal ESLint ratchets may only go down (#4292, #4404).
 
-The portal's ratcheted ESLint rules (tools/portal/eslint-rules/, listed in
-``ratchet-rules.json``: ``da/no-tailwind-palette``, ``da/no-hardcoded-hex``,
-``da/no-hardcoded-px``, ``da/no-saturated-text-token``) report every raw
-palette class, hardcoded hex color, hardcoded px length in an inline style,
-and saturated error/warning token used as text in the portal source.
+The portal's ratcheted ESLint rules (tools/portal/eslint-rules/; which
+rules, and each one's bypass lint-name, is ``ratchet-rules.json`` alone)
+report raw palette classes, hardcoded hex colors, hardcoded px in style
+objects and the saturated error/warning token used as text in the portal
+source.
 ESLint's bulk suppressions (``tools/portal/eslint-suppressions.json``) hold
 the per-file, per-rule counts that are tolerated. ESLint fails a file above
 its count and a file below it (left-over suppressions). What ESLint does not
@@ -19,6 +19,9 @@ the one at the diff base and fails when any file's count of any rule rose.
   compared with its old key; a file with no base entry counts 0.
 * Only the rules in ratchet-rules.json may be bulk-suppressed: any other
   rule in the file is a finding.
+* A rule ratcheted at the base and not at the head (removed, or renamed:
+  a rename is a removal plus an introduction) fails unless the PR body
+  carries the bypass lint-name the BASE's ratchet-rules.json gives it.
 * No suppressions file at the base (the change that introduces it): nothing
   to compare, exit 0 with a note. A rule not in the base's
   ratchet-rules.json (the change that introduces that rule; a base without
@@ -45,18 +48,15 @@ An exemption that is meant to be there is let through by the PR body
 with the lint-name ratchet-rules.json gives that rule (one per rule, so a
 bypass names the kind of exemption it vouches for):
 
-    bypass-lint: palette-exemption      (da/no-tailwind-palette)
-    bypass-lint: hex-exemption          (da/no-hardcoded-hex)
-    bypass-lint: px-exemption           (da/no-hardcoded-px)
-    bypass-lint: text-token-exemption   (da/no-saturated-text-token)
+    bypass-lint: <the rule's "bypass" in ratchet-rules.json>
     reason: <why these exemptions are legitimate>
 
 A bypass covers only that rule's exemption growth: the listing and the
 reason are printed. A suppressions count that rose still fails.
 
-Exit: 0 nothing grew (or only exemptions, each rule's bypassed), 1 a count
-rose, another rule is suppressed, or a rule's exemptions grew without its
-bypass, 2 no verdict (git, the JSON, ratchet-rules.json, or the directive
+Exit: 0 nothing grew (or only exemptions / a removed rule, each bypassed), 1 a
+count rose, another rule is suppressed, a ratcheted rule was removed, or a
+rule's exemptions grew without its bypass, 2 no verdict (git, the JSON, ratchet-rules.json, or the directive
 listing failed).
 
 Usage:
@@ -112,9 +112,12 @@ class NoVerdict(Exception):
     listing failed: exit 2."""
 
 
-#: The ratcheted rules of a base that has no ratchet-rules.json: before
-#: #4404 the palette rule was the only one (and the file did not exist).
-LEGACY_RULES = frozenset({"da/no-tailwind-palette"})
+#: The ratchet of a base that has no ratchet-rules.json. Historical, not a
+#: second list of today's rules: before #4404 the file did not exist and the
+#: palette rule, with its #4435 bypass name, was the only ratcheted rule. It
+#: keeps a diff against such a base comparing (and guarding the removal of)
+#: the palette rule instead of treating it as introduced.
+LEGACY_RATCHET = {"da/no-tailwind-palette": "palette-exemption"}
 
 
 def parse_ratchet(raw: str, where: str) -> Dict[str, str]:
@@ -216,21 +219,46 @@ def read_base(base: str) -> Suppressions | None:
     return parse_suppressions(raw, f"{base}:{SUPPRESSIONS_REL}")
 
 
-def read_base_rules(base: str) -> frozenset:
-    """The rules ratcheted at ``base``: its ratchet-rules.json, or
-    LEGACY_RULES when the file is not there. A rule ratcheted at the head but
-    not here is introduced by this change: its counts and exemptions are the
-    baseline being set, so they are listed, not compared."""
+def read_base_rules(base: str) -> Dict[str, str]:
+    """The ratchet at ``base`` (``{rule: bypass lint-name}``): its
+    ratchet-rules.json, or LEGACY_RATCHET when the file is not there. A rule
+    ratcheted at the head but not here is introduced by this change: its
+    counts and exemptions are the baseline being set, so they are listed, not
+    compared. A rule ratcheted here but not at the head is removed (or
+    renamed) by this change: see removed_rules()."""
     rel = RATCHET_REL
     listed = _git_ok(["ls-tree", "-z", "--name-only", base, "--", rel])
     if not listed.stdout.strip("\0"):
-        return LEGACY_RULES
+        return dict(LEGACY_RATCHET)
     shown = _git_ok(["show", f"{base}:{rel}"], binary=True)
     try:
         raw = shown.stdout.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise NoVerdict(f"{base}:{rel}: not UTF-8: {exc}") from exc
-    return frozenset(parse_ratchet(raw, f"{base}:{rel}"))
+    return parse_ratchet(raw, f"{base}:{rel}")
+
+
+def removed_rules(rules: Dict[str, str], base_rules: Dict[str, str], label: str,
+                  pr_body: str | None) -> bool:
+    """A rule ratcheted at the base and not at the head takes its whole
+    ratchet with it (its suppressions and directives can then go too), and a
+    rename is a removal plus an introduction. Print each; True when one has no
+    bypass of the lint-name the BASE gives it (the head no longer has one)."""
+    failed = False
+    for rule in sorted(set(base_rules) - set(rules)):
+        name = base_rules[rule]
+        print(f"{rule} is ratcheted at {label} but not in {RATCHET_REL}: this change removes "
+              "(or renames) its ratchet.")
+        reason = parse_bypass_tag(pr_body, name)
+        if reason:
+            print(f"⚠️  BYPASSED via PR body (bypass-lint: {name}): {reason}\n"
+                  "   a reviewer must confirm the rule may leave the ratchet.\n")
+            continue
+        failed = True
+        print(f"✗ removing a ratcheted rule needs, in the PR description "
+              f"(docs/internal/lint-policy.md §4):\n    bypass-lint: {name}\n"
+              "    reason: <why this rule leaves the ratchet>\n")
+    return failed
 
 
 def changes(base: str) -> List[Tuple[str, str | None, str | None]]:
@@ -441,8 +469,10 @@ def main(argv: List[str] | None = None) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
+    pr_body = _read_pr_body(args.pr_body_file)
     exemptions_fail = bool(added) and _report_exemptions(
-        added, rules, base_rules, label, _read_pr_body(args.pr_body_file))
+        added, rules, base_rules, label, pr_body)
+    exemptions_fail = removed_rules(rules, base_rules, label, pr_body) or exemptions_fail
 
     if base_supp is None:
         print(f"note: {SUPPRESSIONS_REL} does not exist at {label}; nothing to compare "
@@ -452,7 +482,7 @@ def main(argv: List[str] | None = None) -> int:
     renames = {_portal_key(new): _portal_key(old)
                for status, old, new in chg if status == "R" and old and new}
     findings = compare(head, base_supp, renames, rules, base_rules)
-    for rule in sorted(set(rules) - base_rules):
+    for rule in sorted(set(rules) - set(base_rules)):
         n = sum(c.get(rule, 0) for c in head.values())
         print(f"note: {rule} is not ratcheted at {label} (this change introduces it); "
               f"its {n} suppression(s) are the baseline, not compared.")

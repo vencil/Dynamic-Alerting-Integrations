@@ -610,3 +610,77 @@ def test_bad_ratchet_rules_is_no_verdict(repo, capsys, monkeypatch, tmp_path, te
     rc, out = _run(base, capsys)
     assert rc == 2, out
     assert "ERROR:" in out
+
+
+# --- a rule the change removes or renames (ratcheted at the base only) ---
+
+PX = "da/no-hardcoded-px"
+
+
+def _head_ratchet(monkeypatch, tmp_path, drop: str, add: dict | None = None) -> None:
+    """Point the head's ratchet-rules.json at a copy without ``drop`` (plus ``add``)."""
+    full = json.loads(cps.RATCHET_JSON.read_text(encoding="utf-8"))
+    del full["rules"][drop]
+    full["rules"].update(add or {})
+    p = tmp_path / "head-ratchet-rules.json"
+    p.write_text(json.dumps(full), encoding="utf-8")
+    monkeypatch.setattr(cps, "RATCHET_JSON", p)
+
+
+def _remove_or_rename(repo, monkeypatch, tmp_path, kind: str) -> str:
+    """Base ratchets px with 3 suppressed reports; the head drops px from the
+    ratchet and its suppressions (remove), or moves both to a `-v2` key with
+    its own bypass name (rename). Returns the base sha."""
+    base = _base(repo, {"src/a.jsx": {RULE: {"count": 2}, PX: {"count": 3}}})
+    if kind == "remove":
+        _head_ratchet(monkeypatch, tmp_path, PX)
+        _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {RULE: {"count": 2}}}))
+    else:
+        _head_ratchet(monkeypatch, tmp_path, PX, {f"{PX}-v2": {"bypass": "px-v2-exemption"}})
+        _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {RULE: {"count": 2},
+                                                                 f"{PX}-v2": {"count": 9}}}))
+    return base
+
+
+@needs_eslint
+@pytest.mark.parametrize("kind", ["remove", "rename"])
+def test_removing_or_renaming_a_ratcheted_rule_fails(repo, capsys, monkeypatch, tmp_path, kind):
+    base = _remove_or_rename(repo, monkeypatch, tmp_path, kind)
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert f"{PX} is ratcheted at" in out
+    assert "bypass-lint: px-exemption" in out  # the base's name, the only way out
+
+
+@needs_eslint
+@pytest.mark.parametrize("kind", ["remove", "rename"])
+def test_removal_passes_only_with_the_base_rules_own_bypass(repo, capsys, monkeypatch, tmp_path, kind):
+    base = _remove_or_rename(repo, monkeypatch, tmp_path, kind)
+    monkeypatch.setenv("PR_BODY", _bypass("px-exemption"))
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "BYPASSED via PR body (bypass-lint: px-exemption)" in out
+
+
+@needs_eslint
+@pytest.mark.parametrize("kind", ["remove", "rename"])
+@pytest.mark.parametrize("name", ["palette-exemption", "hex-exemption", "px-v2-exemption"])
+def test_another_bypass_does_not_pass_a_removal(repo, capsys, monkeypatch, tmp_path, kind, name):
+    """Another rule's name, or the name the rename gives itself at the head,
+    is not the base's px-exemption."""
+    base = _remove_or_rename(repo, monkeypatch, tmp_path, kind)
+    monkeypatch.setenv("PR_BODY", _bypass(name))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+
+
+@needs_eslint
+def test_removing_the_palette_rule_from_a_legacy_base_fails(repo, capsys, monkeypatch, tmp_path):
+    """A base without ratchet-rules.json still ratchets the palette rule."""
+    _base_ratchet(repo, None)
+    base = _base(repo, {"src/a.jsx": 2})
+    _head_ratchet(monkeypatch, tmp_path, RULE)
+    _write(repo, cps.SUPPRESSIONS_REL, _supp({}))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "bypass-lint: palette-exemption" in out

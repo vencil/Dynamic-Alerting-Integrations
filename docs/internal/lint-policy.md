@@ -124,7 +124,7 @@ reason: <≥30 words 解釋為何此例外合法>
 issue: #<NN>  (optional — 若需後續追蹤)
 ```
 
-**已註冊的 bypass lint-name**：`codename-leak`（Layer 1）、`codename-gate`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）、`palette-exemption`／`hex-exemption`／`px-exemption`／`text-token-exemption`（`check_eslint_suppressions.py`：某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則——對照在 `tools/portal/eslint-rules/ratchet-rules.json`；只放行豁免的增加，suppressions 計數上升照擋，#4435、#4404）。lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串。
+**已註冊的 bypass lint-name**：`codename-leak`（Layer 1）、`codename-gate`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）、portal ESLint ratchet 的各規則名稱（`check_eslint_suppressions.py`；每條規則一個，名單與對照只記在 `tools/portal/eslint-rules/ratchet-rules.json` 各規則的 `bypass`：某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則；把規則移出或改名也要 base 那份 json 給它的名稱；只放行豁免，suppressions 計數上升照擋，#4435、#4404）。lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串。
 
 **CI 邏輯**（`check_*_lint` GitHub Action）：
 
@@ -234,7 +234,7 @@ ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-te
 每檔每規則計數 ratchet，見 [dev-rules S1](dev-rules.md) 與 [ADR-013](../adr/013-component-health-token-density-metric.md)）
 擋 portal 原始碼新增的硬編碼 hex／px，以及**飽和 error/warning token 當文字色**
 （`text-[…--da-color-error)]` → 改 AA 版 `-error-text`/`-warning-text`，WCAG 1.4.3）。
-既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。
+既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。規則看不到的寫法（`const styles = {…}` 這類非 `style`／`…Style` 名稱的樣式物件、經變數傳入的值、`padding: px(12)` 這類呼叫、`<style>` 與 CSS 字串裡的規則）及理由見 ADR-013「後果與已知限制」，遷移時一併人工檢查。
 **遇到既有違規要遷移成 `var(--da-*)` token 時，依下列耐久準則**
 （原 `token-migration-cheatsheet.md` 的決策核心，Phase 1 遷移完成後上抬至此；該
 cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移除）：
@@ -245,12 +245,12 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 2. **fontSize px → `--da-font-size-*`**；**spacing px → `--da-space-*`**（若 scale 有對應）。
 3. **layout 尺寸 px**（`maxWidth`/`minWidth`/一次性版面值）通常無語意 token →
    上一行加 `// eslint-disable-next-line da/no-hardcoded-px -- <why>`（JSX 裡用
-   `{/* … */}` 包起來；認可的豁免，非技術債；新增時 PR 描述帶 `bypass-lint: px-exemption`）。
+   `{/* … */}` 包起來；認可的豁免，非技術債；新增時 PR 描述帶該規則在 `ratchet-rules.json` 的 bypass 名稱）。
 4. **`var(--token, #fallback)` 的 CSS fallback**：design-tokens.css 是 SSOT 且有
    `check_undefined_tokens` 護著，fallback 是冗餘 → 移除只留 `var(--token)`。**注意**
    fallback 常暴露語意 bug（同 token 配不同 fallback ⇒ 原作者其實要不同色），趁機修正。
 5. **完全無語意對應的一次性色**：保留原值，上一行加
-   `// eslint-disable-next-line da/no-hardcoded-hex -- no token match`（新增時 PR 描述帶 `bypass-lint: hex-exemption`），
+   `// eslint-disable-next-line da/no-hardcoded-hex -- no token match`（新增時 PR 描述帶該規則在 `ratchet-rules.json` 的 bypass 名稱），
    **不要**為單一用途硬塞語意不明的新 token；若是成套的領域分類色（如 dependency-graph
    的節點類型），才在 design-tokens.css 新設一組 token（見 §3.6 of design-system-guide，#726）。
 6. **豁免精確語法**：只有 `// eslint-disable-next-line da/<規則> -- <理由>`（理由必填）；

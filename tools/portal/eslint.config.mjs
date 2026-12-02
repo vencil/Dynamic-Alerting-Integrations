@@ -1,8 +1,7 @@
 /**
  * ESLint for the portal source — only the design-token ratchet rules
- * (ADR-013): da/no-tailwind-palette (#4292), da/no-hardcoded-hex,
- * da/no-hardcoded-px, da/no-saturated-text-token (#4404). Which rules are
- * on is eslint-rules/ratchet-rules.json, read below.
+ * (ADR-013, #4292, #4404). Which rules are on is
+ * eslint-rules/ratchet-rules.json alone, read below.
  *
  *   make lint-portal-eslint      lint; fails on a new report and on
  *                                suppressions left over after a removal

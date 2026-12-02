@@ -90,9 +90,15 @@ ruleTester.run('da/no-hardcoded-px', noHardcodedPx, {
     "const el = <div style={{ '--cols': 12 }} />;",
     // Tokens and computed lengths.
     "const el = <div style={{ padding: 'var(--da-space-3)', height: `${h}px`, width: n }} />;",
-    // Outside a style attribute (the old rule's line heuristic needed `style=`).
+    // Not a style object: another attribute, a variable not named as a style.
     "const s = { padding: '12px' };",
+    "const styles = { td: { padding: '12px' } };",
     "const el = <Chart data={{ padding: '12px' }} />;",
+    // A style object passed through a variable is not followed (known limit).
+    "const s = { padding: '12px' }; const el = <div style={s} />;",
+    // HTML-ish text that is not a style attribute, and a style attribute without px.
+    "const html = '<div data-style=\"x\">12px</div>';",
+    "const html = '<div style=\"margin: 0 auto; width: 100%\">';",
     // A comment in the style object is not a value.
     "const el = <div style={{ /* padding: '12px' */ margin: 0 }} />;",
   ],
@@ -111,6 +117,18 @@ ruleTester.run('da/no-hardcoded-px', noHardcodedPx, {
     { code: "const el = <div style={{ borderLeft: `4px solid ${c}`, 'min-width': '120px' }} />;", errors: px(['4px', 'borderLeft'], ['120px', 'min-width']) },
     // Spread siblings still count.
     { code: "const el = <td style={{ ...styles.td, minWidth: '120px' }} />;", errors: px(['120px', 'minWidth']) },
+    // A spread of a conditional object literal.
+    { code: 'const el = <div style={{ ...(open && { padding: 12 }) }} />;', errors: px(['12px', 'padding']) },
+    { code: "const el = <div style={{ margin: 0, ...(wide ? { width: '640px' } : { width: '320px' }) }} />;", errors: px(['640px', 'width'], ['320px', 'width']) },
+    // An object literal passed to a call inside the style attribute.
+    { code: 'const el = <div style={merge(base, { padding: 12 })} />;', errors: px(['12px', 'padding']) },
+    { code: "const el = <div style={Object.assign({}, { top: '24px' })} />;", errors: px(['24px', 'top']) },
+    // A variable named `style` or ending in `Style`.
+    { code: "const style = { padding: '12px' };", errors: px(['12px', 'padding']) },
+    { code: 'const badgeStyle = cond ? { fontSize: 11 } : {};', errors: px(['11px', 'fontSize']) },
+    // An HTML style attribute in generated markup (string or template).
+    { code: 'const html = \'<div style="padding: 12px; margin: 0">\';', errors: px(['12px', 'padding']) },
+    { code: 'const html = `<td style="width: ${w}px; min-width: 120px">`;', errors: px(['120px', 'min-width']) },
   ],
 });
 
@@ -131,8 +149,6 @@ ruleTester.run('da/no-saturated-text-token', noSaturatedTextToken, {
     "const css = 'background-color: var(--da-color-error); border-color: var(--da-color-warning)';",
     // Indirection is not followed (known limit).
     "const c = 'var(--da-color-error)'; const s = { color: c };",
-    // A call's arguments are not the value.
-    "const s = { color: pick('x', 'var(--da-color-error)') };",
     // Comments are not code.
     "// color: 'var(--da-color-error)'\nconst a = 1;",
     "/* text-[color:var(--da-color-error)] */ const a = 1;",
@@ -157,6 +173,12 @@ ruleTester.run('da/no-saturated-text-token', noSaturatedTextToken, {
     { code: "const m = { color: 'text-[color:var(--da-color-error)]' };", errors: tok('error') },
     // A `/*` inside a string opens no comment.
     { code: "const s = 'rm -rf /tmp/*';\nconst t = { color: 'var(--da-color-error)' };", errors: tok('error') },
+    // The whole value counts: a call's arguments, a template interpolation.
+    { code: "const s = { color: pick('x', 'var(--da-color-error)') };", errors: tok('error') },
+    { code: "const s = { color: `${bad ? 'var(--da-color-error)' : ''}` };", errors: tok('error') },
+    { code: "const s = { textColor: fmt(`${lvl > 2 ? 'var(--da-color-warning)' : 'var(--da-color-fg)'}`) };", errors: tok('warning') },
+    // Counted once under nested foreground keys.
+    { code: "const s = { color: { text: 'var(--da-color-error)' } };", errors: tok('error') },
   ],
 });
 

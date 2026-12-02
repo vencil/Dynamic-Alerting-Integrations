@@ -9,17 +9,21 @@
  *   da/no-hardcoded-hex          a hex color (#abc, #aabbcc, #rgba, #rrggbbaa)
  *                                in a string; #fff / #000 / #ffffff / #000000
  *                                are allowed, `&#NNNN;` is an entity, not a color
- *   da/no-hardcoded-px           a px length in a JSX `style={...}` object:
- *                                `'14px'` in a value (every px number in it),
- *                                or a bare number on a property React turns
- *                                into px (not opacity / zIndex / flex / ...);
+ *   da/no-hardcoded-px           a px length in a style object — a JSX
+ *                                `style={...}` (through ternaries, `&&`, call
+ *                                arguments and spreads), or a variable named
+ *                                `style` / `…Style` — `'14px'` in a value
+ *                                (every px number in it), or a bare number on
+ *                                a property React turns into px (not opacity /
+ *                                zIndex / flex / ...); also an HTML
+ *                                `style="…"` inside a string or template;
  *                                0, 1 and 2 px (hairlines) and below are allowed
  *   da/no-saturated-text-token   the saturated var(--da-color-error|warning)
  *                                as a foreground text color: the Tailwind
  *                                `text-[color:var(--da-color-error)]` class,
  *                                a `color:` / `text:` / `textColor:` property
- *                                whose value (any ternary or `&&`/`||` branch)
- *                                is that bare token, or a CSS declaration
+ *                                with that bare token anywhere in its value
+ *                                (branches, `${…}`, call arguments), or a CSS declaration
  *                                `color: … var(--da-color-error)` inside a
  *                                string. WCAG 1.4.3: 3.76:1 / 2.15:1 on the
  *                                light page; the -text variants pass AA.
@@ -79,6 +83,23 @@ const leafStrings = (leaf) => {
   return [];
 };
 
+/**
+ * Every string chunk anywhere under `node` — string literals and template
+ * quasis inside ternaries, `${…}` interpolations, call arguments, nested
+ * objects — as [node, text]. `parent` links are not followed.
+ */
+const subtreeStrings = (node, out = []) => {
+  if (!node || typeof node.type !== 'string') return out;
+  if (node.type === 'Literal' && typeof node.value === 'string') out.push([node, node.value]);
+  else if (node.type === 'TemplateElement') out.push([node, node.value.cooked ?? node.value.raw]);
+  for (const [k, v] of Object.entries(node)) {
+    if (k === 'parent' || !v || typeof v !== 'object') continue;
+    if (Array.isArray(v)) v.forEach((c) => subtreeStrings(c, out));
+    else subtreeStrings(v, out);
+  }
+  return out;
+};
+
 // ---------------------------------------------------------------- (a) hex
 
 /**
@@ -128,8 +149,33 @@ export const PX_RE = /(?<![\w.])(\d+(?:\.\d+)?)px(?![\w-])/g;
 /** Hairlines and borders: 0, 1, 2 px (and anything thinner) are allowed. */
 const PX_ALLOWED_MAX = 2;
 
-/** The objects a `style={...}` expression can evaluate to. */
-const styleObjects = (expr) => valueLeaves(expr).filter((n) => n.type === 'ObjectExpression');
+/**
+ * The object literals a style expression can produce: through `a ? b : c`,
+ * `a && b`, `a || b`, a call's arguments (`merge({ … })`), and spreads inside
+ * those objects (`...(open && { padding: 12 })`), at any depth.
+ */
+const styleObjects = (expr, out = []) => {
+  for (const leaf of valueLeaves(expr)) {
+    if (leaf.type === 'ObjectExpression') {
+      out.push(leaf);
+      for (const p of leaf.properties) {
+        if (p.type === 'SpreadElement') styleObjects(p.argument, out);
+      }
+    } else if (leaf.type === 'CallExpression') {
+      for (const a of leaf.arguments) styleObjects(a.type === 'SpreadElement' ? a.argument : a, out);
+    }
+  }
+  return out;
+};
+
+/** A variable that names a style object: `style`, or ending in `Style`. */
+const STYLE_VAR_RE = /^(?:style|\w+Style)$/;
+
+/**
+ * An HTML `style="…"` / `style='…'` attribute inside a string or template
+ * (generated markup); `${…}` parts of a template read as `\0`.
+ */
+const HTML_STYLE_RE = /\bstyle\s*=\s*(["'])([^"']*)\1/gi;
 
 export const noHardcodedPx = {
   meta: {
@@ -158,17 +204,41 @@ export const noHardcodedPx = {
         }
       }
     };
+    const checkObjects = (expr) => {
+      for (const obj of styleObjects(expr)) {
+        for (const p of obj.properties) {
+          // `...styles.td` is checked where it is written; `...(c && {…})` is
+          // in styleObjects' list already.
+          if (p.type !== 'Property') continue;
+          const name = keyName(p);
+          if (name !== null) checkValue(name, p.value);
+        }
+      }
+    };
+    const checkHtml = (node, text) => {
+      for (const m of text.matchAll(HTML_STYLE_RE)) {
+        for (const decl of m[2].split(';')) {
+          const at = decl.indexOf(':');
+          if (at < 0) continue;
+          const prop = decl.slice(0, at).trim();
+          for (const px of decl.slice(at + 1).matchAll(PX_RE)) report(node, prop, Number(px[1]));
+        }
+      }
+    };
     return {
       JSXAttribute(attr) {
         if (attr.name.type !== 'JSXIdentifier' || attr.name.name !== 'style') return;
         if (attr.value?.type !== 'JSXExpressionContainer') return;
-        for (const obj of styleObjects(attr.value.expression)) {
-          for (const p of obj.properties) {
-            if (p.type !== 'Property') continue; // `...styles.td` is checked where it is written
-            const name = keyName(p);
-            if (name !== null) checkValue(name, p.value);
-          }
-        }
+        checkObjects(attr.value.expression);
+      },
+      VariableDeclarator(decl) {
+        if (decl.id.type === 'Identifier' && STYLE_VAR_RE.test(decl.id.name)) checkObjects(decl.init);
+      },
+      Literal(node) {
+        if (typeof node.value === 'string') checkHtml(node, node.value);
+      },
+      TemplateLiteral(node) {
+        checkHtml(node, node.quasis.map((q) => q.value.cooked ?? q.value.raw).join('\0'));
       },
     };
   },
@@ -206,7 +276,8 @@ export const noSaturatedTextToken = {
   create(context) {
     const report = (node, token) => context.report({ node, messageId: 'token', data: { token } });
     // Strings already read as a foreground property's value: their tokens
-    // are reported there, so the string pass does not count them again.
+    // are reported there (once, even under nested foreground keys), so the
+    // string pass does not count them again.
     const asValue = new Set();
     const strings = stringVisitors((node, text) => {
       for (const m of text.matchAll(SATURATED_CLASS_RE)) report(node, m[1]);
@@ -217,11 +288,12 @@ export const noSaturatedTextToken = {
       ...strings,
       Property(prop) {
         if (!FOREGROUND_KEYS.has(keyName(prop))) return;
-        for (const leaf of valueLeaves(prop.value)) {
-          for (const [node, text] of leafStrings(leaf)) {
-            asValue.add(node);
-            for (const m of text.matchAll(SATURATED_TOKEN_RE)) report(node, m[1]);
-          }
+        // The whole value: ternary and logical branches, `${…}`
+        // interpolations, call arguments (`pick('var(--da-color-error)')`).
+        for (const [node, text] of subtreeStrings(prop.value)) {
+          if (asValue.has(node)) continue;
+          asValue.add(node);
+          for (const m of text.matchAll(SATURATED_TOKEN_RE)) report(node, m[1]);
         }
       },
     };

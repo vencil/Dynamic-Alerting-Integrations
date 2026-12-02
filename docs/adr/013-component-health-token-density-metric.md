@@ -25,7 +25,7 @@ updated_at: 2026-12-02
 
 2026-12-01 修訂：某檔被豁免指令壓住的色票數上升、或出現 base 沒有的理由時，diff 檢查由只列出改為失敗；作者認定合法時在 PR 描述寫 `bypass-lint: palette-exemption` 放行。
 
-2026-12-02 修訂：新增決策 4，寫死的 hex 色碼、inline style 裡的 px、飽和的 error／warning token 當文字色，改用同一套 ESLint 規則加 bulk suppressions；每條規則各自計數、各有一個 bypass 名稱。原本的 Python 逐行 lint 與它的 `/* token-exempt */` 標記不再使用。diff 檢查與 make 目標改成不限色票的名稱。
+2026-12-02 修訂：新增決策 4，寫死的 hex 色碼、inline style 裡的 px、飽和的 error／warning token 當文字色，改用同一套 ESLint 規則加 bulk suppressions；每條規則各自計數、各有一個 bypass 名稱。原本的 Python 逐行 lint 與它的 `/* token-exempt */` 標記不再使用。diff 檢查與 make 目標改成不限色票的名稱。把規則移出 ratchet（或改名）也擋，要以 base 給該規則的 bypass 名稱放行。
 
 ## 決策
 
@@ -106,7 +106,7 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
 
 **上限記在哪。** 既有的色票記在 ESLint 的 bulk suppressions 檔 `tools/portal/eslint-suppressions.json`（ESLint 9.24 起內建：`{檔案: {規則: {count: N}}}`，鍵是相對 `tools/portal` 的路徑）。ESLint 自己就會在兩種情況下失敗：某檔的報告數超過記錄的 count（結束碼 1，列出該檔全部的報告），以及某檔的報告少於記錄（結束碼 2，提示 prune）。所以遷掉色票、刪檔或改名之後要跑 `make eslint-suppressions`（先 `--prune-suppressions`，再對 `ratchet-rules.json` 的每條規則 `--suppress-rule`），與程式碼一起 commit。日常的檢查是 `make lint-portal-eslint`，pre-commit 與 CI 對應 `portal-eslint` 與 `eslint-suppressions-diff` 兩個 hook。
 
-**為什麼還要比對 diff base。** `--suppress-rule` 會把當下所有報告寫進檔案，新加的色票也一起吸收。`scripts/tools/lint/check_eslint_suppressions.py` 補上這一塊：它只讀 JSON，把目前的 suppressions 與 diff base 上的那份逐檔、逐規則比較，任何檔的任何規則 count 上升就結束碼 1；一條規則減少抵不了另一條增加。改名的檔用 `git diff --name-status -M -z` 對回舊的鍵；diff base 上沒有的檔，base 的 count 算 0。suppressions 裡出現 `ratchet-rules.json` 以外的規則也擋。git、JSON 或 `ratchet-rules.json` 讀取失敗，結束碼 2。diff base 上還沒有這份檔時（引入它的那次變更），沒有東西可比，結束碼 0 並印出說明；某條規則在 diff base 的 `ratchet-rules.json` 裡還沒有時（引入那條規則的變更），它的 count 與豁免就是基準，列出但不比較。
+**為什麼還要比對 diff base。** `--suppress-rule` 會把當下所有報告寫進檔案，新加的色票也一起吸收。`scripts/tools/lint/check_eslint_suppressions.py` 補上這一塊：它只讀 JSON，把目前的 suppressions 與 diff base 上的那份逐檔、逐規則比較，任何檔的任何規則 count 上升就結束碼 1；一條規則減少抵不了另一條增加。改名的檔用 `git diff --name-status -M -z` 對回舊的鍵；diff base 上沒有的檔，base 的 count 算 0。suppressions 裡出現 `ratchet-rules.json` 以外的規則也擋。git、JSON 或 `ratchet-rules.json` 讀取失敗，結束碼 2。diff base 上還沒有這份檔時（引入它的那次變更），沒有東西可比，結束碼 0 並印出說明；某條規則在 diff base 的 `ratchet-rules.json` 裡還沒有時（引入那條規則的變更），它的 count 與豁免就是基準，列出但不比較。反過來，diff base 有、目前沒有的規則（從 ratchet 移出，或改名：改名等於移出加引入）結束碼 1，否則刪掉 json 那一行、suppressions 與豁免指令就能把整條規則拆掉；唯一的放行是 PR 描述寫 diff base 那份 `ratchet-rules.json` 給該規則的 bypass 名稱（改名後的新名稱不算）。diff base 沒有 `ratchet-rules.json` 時（它出現之前），只有色票規則受 ratchet 管，放行名稱是 `palette-exemption`。
 
 **豁免。** 四條規則都一樣，在該行上一行寫（以色票為例）：
 
@@ -174,12 +174,17 @@ function severityBadgeClass(severity) {
 | 規則 | 報什麼 | 不報 |
 |---|---|---|
 | `da/no-hardcoded-hex` | 字串、template literal 固定段、JSX 文字裡的 3／4／6／8 位 hex 色碼 | `#fff`、`#000`、`#ffffff`、`#000000`；`&#8987;` 這類 HTML 實體；後面還接著字母、數字或 `-` 的（`#dba-alerts`） |
-| `da/no-hardcoded-px` | JSX `style={…}` 物件（含三元運算式的每個分支）裡，屬性值字串中的每個 px 長度，以及 React 會補上 px 的裸數字（`padding: 12`） | 0、1、2 px 以下（框線與細線）；`%`、`vh`、`em`、`rem`、`fr`、`ms` 等非 px 單位；React 不補 px 的屬性（`opacity`、`zIndex`、`flex`、`fontWeight`、`lineHeight` 等）；`--` 開頭的 CSS 變數；`style` 以外的物件 |
-| `da/no-saturated-text-token` | Tailwind class `text-[color:var(--da-color-error)]`（或 `-warning`）；`color`／`text`／`textColor` 屬性的值（含三元與 `&&`／`||` 的每個分支）是裸的 `var(--da-color-error)`／`-warning`；字串裡的 CSS 宣告 `color: var(--da-color-error)` | `-error-text`、`-warning-text`（這就是修法）與 `-soft`；`background`、`border`、`stroke`、`fill` 等鍵；`info`、`success`（當文字已過 AA） |
+| `da/no-hardcoded-px` | style 物件裡，屬性值字串中的每個 px 長度，以及 React 會補上 px 的裸數字（`padding: 12`）。style 物件是：JSX `style={…}` 的物件字面值，經三元、`&&`／`||`、函式呼叫的引數（`merge({ … })`）與物件內的展開（`...(open && { padding: 12 })`）都算；以及名為 `style` 或以 `Style` 結尾的變數（`const badgeStyle = { … }`）。另外，字串或 template 裡 HTML 的 `style="…"` 屬性 | 0、1、2 px 以下（框線與細線）；`%`、`vh`、`em`、`rem`、`fr`、`ms` 等非 px 單位；React 不補 px 的屬性（`opacity`、`zIndex`、`flex`、`fontWeight`、`lineHeight` 等）；`--` 開頭的 CSS 變數；其他名稱的物件 |
+| `da/no-saturated-text-token` | Tailwind class `text-[color:var(--da-color-error)]`（或 `-warning`）；`color`／`text`／`textColor` 屬性的值裡任何位置出現裸的 `var(--da-color-error)`／`-warning`（三元與 `&&`／`||` 的分支、template 的 `${…}`、函式呼叫的引數都算）；字串裡的 CSS 宣告 `color: var(--da-color-error)` | `-error-text`、`-warning-text`（這就是修法）與 `-soft`；`background`、`border`、`stroke`、`fill` 等鍵；`info`、`success`（當文字已過 AA） |
 
 飽和的 `--da-color-error` 與 `--da-color-warning` 在淺色頁面上當文字的對比是 3.76:1 與 2.15:1，低於 WCAG 1.4.3 的 AA 門檻 4.5:1；`-text` 版本是為文字驗過 AA 的顏色。
 
-規則看得到的範圍有界線：`const s = { padding: '12px' }` 之後再 `style={s}` 的寫法，以及 `color: c` 這類經過變數的值，規則都看不到，靠 review。
+規則看得到的範圍有界線，下列寫法看不到，靠 review（理由見「後果與已知限制」）：
+
+- 名稱不是 `style`／`…Style` 的物件，例如 `const styles = { td: { padding: '12px' } }` 這種樣式表，或 `const s = { … }` 再 `style={s}`。
+- 經過變數的值：`color: c`、`padding: gap`。
+- px 值本身是函式呼叫的結果或引數，例如 `padding: px(12)`。
+- 字串裡 `<style>` 區塊或 CSS 規則（`.x { padding: 12px }`）裡的 px；HTML `style` 屬性只認 `style="…"` 這個形狀。
 
 #### 範例：字串裡的 `/*` 之後照樣檢查
 
@@ -232,7 +237,8 @@ export { accent };
 - **需要 node 與 portal 的 npm 相依。** `make portal-deps` 裝 `tools/portal/node_modules`；沒有就失敗，不會當成通過。ESLint 與 `@typescript-eslint/parser` 與 `tests/e2e` 鎖同一版，由 `tests/shared/test_toolchain_pin_parity.py` 比對兩份 lockfile。
 - **拼接出來的 class 看不到。** 見上文終態；在那之前靠 review。以 `theme()` 取色（例如 `bg-[theme(colors.red.500)]`）的寫法同樣不算。
 - **新增豁免要作者在 PR 描述具名放行，再由人審。** 在舊的色票行上加豁免指令，就空出一個計數，可以同時在別行新增一個不帶豁免的色票，suppressions 的總數不變而過關；在已豁免的行多加色票、或一個指令壓住整段多行 template literal，diff 裡也看不到新的指令行。所以被壓住的報告數上升就擋，合法的豁免以該規則的 bypass 名稱（例如 `bypass-lint: palette-exemption`）放行：放行留在 PR 描述裡，reviewer 對照檢查列出的每個豁免（檔案、行號、理由、數量）確認。代價是每次合法地新增豁免，作者都要多寫這個區塊。比的是每檔每條規則被壓住的報告**總數**，同一檔同一條規則內此消彼長擋不到：某個豁免行少一個色票、別的豁免行多一個，或同一行把一個色票換成另一個，總數不變就不會失敗也沒有清單，要靠 review 看 diff。
-- **既有的 hex、px 與飽和 token 違規一次記進 suppressions。** 前一版只看 diff 新增的行，既有的從未被要求修；引入三條規則時全部記為基準：hex 4 處、px 32 處、飽和 token 39 處。其中 hex 的 4 處是字串裡的 issue 編號（`(#3778)` 這類全由 hex 字元組成的號碼），規則與前一版一樣分不出它不是顏色。
+- **既有的 hex、px 與飽和 token 違規一次記進 suppressions。** 前一版只看 diff 新增的行，既有的從未被要求修；引入三條規則時全部記為基準：hex 4 處、px 123 處、飽和 token 39 處。px 的 123 處裡有 91 處在 `…Style` 變數裡（`multi-tenant-comparison.jsx` 佔大半），前一版完全看不到。其中 hex 的 4 處是字串裡的 issue 編號（`(#3778)` 這類全由 hex 字元組成的號碼），規則與前一版一樣分不出它不是顏色。
+- **px 規則以名稱判斷樣式物件。** 物件在 JSX 之外定義時，規則只能靠變數名（`style`、`…Style`）判斷它是樣式；`styles` 這類樣式表的巢狀物件，名稱同樣是約定，但多一層之後與一般設定資料的形狀相同，要擴到它得先決定命名規則再一起收進基準，留作後續。經過變數傳進 `style={s}` 的物件要追資料流，規則不做。值是函式呼叫（`px(12)`）時，引數不一定是 px（可能是 rem 或倍數），報出來多半是誤報。`<style>` 區塊與 CSS 字串裡的規則屬於 CSS 檔的範圍，前一版也不看。
 - **layout 用的 px 也要逐行豁免。** 版面寬度這類沒有對應 token 的 px，前一版在行尾寫 `/* token-exempt: 理由 */` 就過；現在改寫成豁免指令，新增時要在 PR 描述以 `px-exemption` 放行。`/* token-exempt */` 不再有作用。
 - **`white`／`black` 也算。** `text-white` 疊在飽和底色上很常見，改的時候要選對應的 token，不能只換成另一個寫死的顏色。
 - **portal 的 component-health 頁面不是即時資料。** `tools/portal/src/interactive/tools/component-health.jsx` 內嵌的是一份寫死的快照（頁面標示快照日期 2026-04-17），不會隨掃描器更新；頁面已拿掉分組欄位，色票的現況以 suppressions 為準。

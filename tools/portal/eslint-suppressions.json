@@ -83,6 +83,9 @@
     }
   },
   "src/interactive/tools/dependency-graph.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 1
+    },
     "da/no-tailwind-palette": {
       "count": 48
     }
@@ -115,6 +118,11 @@
   "src/interactive/tools/migration-simulator.jsx": {
     "da/no-tailwind-palette": {
       "count": 62
+    }
+  },
+  "src/interactive/tools/multi-tenant-comparison.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 84
     }
   },
   "src/interactive/tools/notification-previewer.jsx": {
@@ -220,12 +228,27 @@
       "count": 8
     }
   },
+  "src/interactive/tools/tenant-manager/components/ApiNotificationToast.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 4
+    }
+  },
   "src/interactive/tools/tenant-manager/components/CustomAlertsModal.jsx": {
     "da/no-saturated-text-token": {
       "count": 3
     }
   },
   "src/interactive/tools/tenant-manager/components/GroupSidebar.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 1
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/IdentityStrip.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 1
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/OverflowBanner.jsx": {
     "da/no-hardcoded-px": {
       "count": 1
     }
