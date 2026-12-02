@@ -22,7 +22,7 @@ Revised 2026-11-22: rewritten to describe current behavior.
 
 Revised 2026-11-24 (owner decision): "the directory path provides `_metadata` defaults" is withdrawn — `_metadata` is the one source, and CI refuses a directory path that contradicts it; the limit that the hierarchy does not hold in a standard deployment is added.
 
-Revised 2026-12-02 (owner decision): a flat deployment assembly now refuses a tree with files the exporter reads in subdirectories, instead of only logging a WARN.
+Revised 2026-12-02 (owner decision): the hierarchy can be deployed — the ConfigMap carries the whole tree under path-encoded keys, and the exporter decodes it back into a directory tree when it loads (decision 5).
 
 ## Decision
 
@@ -48,6 +48,28 @@ conf.d/
 2. **Which files count.** The scan walks the whole tree and skips hidden directories. A file is read only if its lower-cased name ends in `.yaml` / `.yml`; a name starting with `_` is a platform file (`_defaults.yaml` and the like), not a tenant config, and produces no metric.
 3. **The threshold plane and the routing plane follow the same hierarchy.** The metrics threshold-exporter emits, `/effective`, and the Alertmanager routes the route generator produces all read the same tree. Routing settings are inherited level by level along the directory chain; the semantics are in [ADR-017 Decision 9](017-defaults-yaml-inheritance-dual-hash.en.md#9-routing-settings-are-inherited-level-by-level-along-directories). With the whole tree read, a config file in a subdirectory is not an error in itself. What is refused: `_routing_enforced` in a file below the root (rc 2; it is read only at the root), one tenant id declared in several files (rc 1), and the other errors ADR-017 Decision 9 lists.
 4. **Migration is optional.** `migrate-conf-d` plans the moves from each tenant's `_metadata.domain/region/environment`. By default it only lists the plan (`--dry-run`); `--apply` moves the files. A file without `_metadata` is left where it is and listed for a person to decide.
+5. **At deployment, the ConfigMap carries the whole tree under path-encoded keys, and the exporter decodes it back into a directory tree when it loads.** A ConfigMap key is flat and cannot hold `/`, so the deployment assemblies (`make configmap-assemble`, the kustomize base `da-tools init --deploy kustomize` generates) put a file from a subdirectory under its relative path with `/` written as `..`, and add a marker key `.da-confd-encoding` (content `path-v1`). Kubernetes forbids only a key that is `.` or `..` or starts with `..`; a `..` inside a key is legal. Started with `-config-decode-dir` (chart value `thresholdConfig.pathEncoded`), the exporter decodes the mount's keys before every scan, writes them into one fixed real directory, and the unchanged directory scan reads that, so inheritance, hot reload and hashes behave exactly as for the tree read directly.
+   - **Encoding rules (enforced when assembling; a violation is exit code 1, each one named, nothing written):** every path segment is non-empty, holds only `[-._a-zA-Z0-9]`, holds no `..`, and neither starts nor ends with `.`; the whole key is at most 253 bytes; no two paths of the set collide when case is ignored (file and file, file and directory, two spellings of one directory). Under these rules a `..` in a key can only be a separator, so decoding is splitting on `..` and is unique: `a...b` splits into `a` and `.b`, and `.b` starts with `.` — refused, never guessed.
+   - **The marker is the only signal.** Keys are decoded only when the mount carries the marker; a mount without it (a flat ConfigMap, say) is copied as it is, so a flat file named `a..b.yaml` is never read as a directory. The other way round, an exporter started without `-config-decode-dir` refuses a mount carrying the marker by name and keeps its previous config, instead of reading `finance..db.yaml` as a flat tenant file. A flat tree assembles to a ConfigMap with no marker and the same keys as before.
+   - **The decode directory and how it is synchronized.** The decode directory must be a real directory (not a symlink): the exporter keeps per-file state by absolute path, so the root cannot move. Its content is synchronized file by file: a file whose bytes changed is written to a hidden temporary in the same directory and renamed over the old one, a file the mount no longer has is removed, an unchanged file is left alone. The exporter's decode and every reload exclude each other (one reload lock), so the reads a reload defers past its scan see the generation that scan saw. The kubelet updates the mount by switching `..data`; the decoder reads the generation `..data` points at, checks afterwards that it did not move, and reads again if it did, so it never mixes keys of two generations.
+   - **Python tools do not decode on their own.** A tool that reads the mount (`validate-config`, run by the chart's config-validation CronJob) calls the same Go decoder through `da-guard confd-decode` when it sees the marker; `da-guard parse-tree` refuses a directory carrying the marker by name, so no other tool reads it as a flat tree.
+
+   ```
+   $ echo '["_defaults.yaml","finance/_defaults.yaml","finance/us-east/prod/_defaults.yaml",
+           "finance/us-east/prod/fin-db-001.yaml","legacy-tenant-a.yaml"]' | da-guard confd-encode
+   keys:
+     _defaults.yaml                        → _defaults.yaml
+     finance/_defaults.yaml                → finance.._defaults.yaml
+     finance/us-east/prod/_defaults.yaml   → finance..us-east..prod.._defaults.yaml
+     finance/us-east/prod/fin-db-001.yaml  → finance..us-east..prod..fin-db-001.yaml
+     legacy-tenant-a.yaml                  → legacy-tenant-a.yaml
+   marker: .da-confd-encoding = path-v1
+
+   $ echo '["finance./x.yaml"]' | da-guard confd-encode     # exit code 1
+   problems: finance./x.yaml: segment "finance." ends with '.' (it would run into the separator)
+   ```
+
+   (The output is JSON; the fields are excerpted here.)
 
 ### Example: planning a migration
 
@@ -104,8 +126,9 @@ A hierarchical layout solves the first two: the directory is the scope, and a `_
 
 ## Consequences and known limits
 
-- **`_metadata` is the one source of domain / region / environment; the directory path supplies no defaults.** Of these, domain and environment feed tenant-api's RBAC scope and can be changed only by an admin restricted on no scope axis ([ADR-027](027-tenant-api-caller-identity.en.md) §7); inferred from the path, anyone able to move a file could change a tenant's authorization scope. And an inferred value would have almost no reader: tenant-api reads only the tenant files at the root, and a standard deployment is flat (next item), so the exporter in the cluster sees no directories. So after moving to a hierarchy, `_metadata` is still filled in by hand; `migrate-conf-d` decides a file's directory from its `_metadata`, the same direction. `check_path_metadata_consistency.py --ci` refuses (exit code 1) a first directory segment that contradicts `domain`, or a segment that is a known environment name and contradicts `environment`, so the layout cannot mislead a reader.
-- **The hierarchy cannot be deployed yet.** The customer's deployment assemblies (`configmap-assemble`, `sharded-assemble`, and the kustomize base `da-tools init --deploy kustomize` generates) are all flat: a ConfigMap key cannot express a subdirectory, so only the files at the top of conf.d can go in. CI's tools and the route generator read the whole tree, so a tenant in a subdirectory, if shipped anyway, would have routes in Alertmanager and no thresholds in the exporter, and a subdirectory `_defaults.yaml` would change only the effective values CI computes. So when a subdirectory holds a file the exporter reads (a tenant in a subdirectory, a subdirectory `_defaults.yaml`): `configmap-assemble` and `sharded-assemble` refuse, name the files, and write nothing; `da-tools init --deploy kustomize` refuses when it generates, and since the kustomize base's file list is fixed at that moment, a file added to a subdirectory later is refused by the pipeline init generates, in its validate stage before apply (`da-tools gitops-check local --flat`, the same judgement; [GitOps deployment](../integration/gitops-deployment.en.md) §3). A subdirectory file only the route generator reads is not refused. Assembling each subdirectory as a source of its own is no way out: the ConfigMap it builds has no root `_defaults.yaml`, and the subdirectory's `_defaults.yaml` applies to every tenant beside it instead. The work to let the ConfigMap carry the directory structure, which lifts this refusal, is tracked in [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266).
+- **`_metadata` is the one source of domain / region / environment; the directory path supplies no defaults.** Of these, domain and environment feed tenant-api's RBAC scope and can be changed only by an admin restricted on no scope axis ([ADR-027](027-tenant-api-caller-identity.en.md) §7); inferred from the path, anyone able to move a file could change a tenant's authorization scope. And an inferred value would have almost no reader: tenant-api reads only the tenant files at the root, and the exporter and the route generator take metadata from `_metadata`, never from the path. So after moving to a hierarchy, `_metadata` is still filled in by hand; `migrate-conf-d` decides a file's directory from its `_metadata`, the same direction. `check_path_metadata_consistency.py --ci` refuses (exit code 1) a first directory segment that contradicts `domain`, or a segment that is a known environment name and contradicts `environment`, so the layout cannot mislead a reader.
+- **Deploying needs the decoder switched on.** A ConfigMap assembled from a conf.d with subdirectories carries the marker, so the exporter must be deployed with `thresholdConfig.pathEncoded=true` (`-config-decode-dir`); otherwise it refuses that mount and keeps serving its previous config. Turning the value on first and switching to the encoded ConfigMap afterwards is a safe order: a mount without the marker is copied as it is. The output of `make sharded-assemble` is a directory, not a ConfigMap, so it puts a source's subdirectory files at the same relative paths; to deploy it as a ConfigMap, run `make configmap-assemble` on that directory. The kustomize base `da-tools init --deploy kustomize` generates lists the files present when it ran; a file added to conf.d later (at the top or in a subdirectory) has to be added to `files:` by hand ([GitOps deployment](../integration/gitops-deployment.en.md) §3).
+- **The size limit is unchanged.** The whole tree still has to fit in one ConfigMap (1 MiB of `data` in total; a client-side `kubectl apply` also hits the 256 KiB annotation limit, which `--server-side` avoids). Encoding only makes keys longer; the values are the same. Splitting one tree across several ConfigMaps is not supported, and the assembly refuses a tree over the limit, naming its largest files.
 - **Metrics carry no path.** Directory depth does not change any metric label; `tenant` is still the one tenant key, and moving a file does not change any series.
 - **Routing keys in a subdirectory `_defaults.yaml` are not read.** `_routing*` written in the `defaults:` block of a subdirectory `_defaults.yaml` is consumed by nothing; the route generator names it (`routing_in_unread_location`) and refuses it under `--validate`.
 
@@ -113,7 +136,7 @@ A hierarchical layout solves the first two: the directory is the scope, and a `_
 
 | Reader | Hierarchical `conf.d/` |
 |:--|:--|
-| threshold-exporter (emitted metrics and `/effective`) | ✅ recursive, full inheritance (of the tree it reads; a standard deployment sends it one flat level, see above) |
+| threshold-exporter (emitted metrics and `/effective`) | ✅ recursive, full inheritance (deployed, it reads the whole tree decoded from the ConfigMap, see decision 5) |
 | `validate_config.py` | ✅ recursive |
 | route generator (`generate_alertmanager_routes.py`) | ✅ reads the whole tree's tenants and routing layers |
 | da-guard | does not judge routing: routing content in the tree is listed as undetermined (exit code 4) and left to the route generator ([ADR-036](036-single-parser-effective-config.en.md) §9) |
@@ -127,6 +150,10 @@ A hierarchical layout solves the first two: the directory is the scope, and a `_
 - **Force a migration to the hierarchy**: breaks backward compatibility; every existing user would have to reorganize `conf.d/` at once on upgrade, an unnecessary burden for a deployment of a dozen tenants.
 - **Support only flat**: does not solve readability and blast radius past two hundred tenants.
 - **An external index (database / JSON) instead of the directory structure**: departs from config-as-code and adds deployment components; the platform's principle is that the file system is the one source of the configuration.
+- **Flatten each tenant's effective config into top-level files at deployment**: the cluster would no longer read the files in the repo, and subtree `_defaults.yaml` inheritance and hashing would need a second implementation on the assembly side, diverging from the exporter's.
+- **Refuse a hierarchical tree at deployment**: simplest, but it declares the hierarchy undeployable.
+- **A mount that keeps directories (git-sync, the `path` of ConfigMap `items`)**: git-sync adds a component and repository access; a subdirectory mounted through `items` is a symlink, which the directory scan does not follow, so the exporter would not read it.
+- **Present the flat keys to the scan as a virtual directory in memory**: the reload reads files back from disk by absolute path in several places after the scan, and each would need rewriting; writing a real directory changes only the step before the scan.
 
 ## Related
 

@@ -30,7 +30,7 @@ verified-at-version: v2.8.0
 
 ## 2. 決策矩陣：要不要遷？
 
-> ⚠️ **目前的部署限制**：標準的扁平部署（`make configmap-assemble`、`make sharded-assemble`、`da-tools init --deploy kustomize` 產生的 pipeline）遇到子目錄裡 exporter 會讀的設定檔會擋下，所以把租戶移進子目錄的樹現在送不上線。下表的「遷」只在 repo 內整理、或部署方式能保留目錄結構時成立；讓 ConfigMap 帶得動目錄樹的工作追蹤在 [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)。
+> ⚠️ **部署分層的樹要開解碼**：`make configmap-assemble` 與 `da-tools init --deploy kustomize` 會把子目錄裡的檔以路徑編碼的 key（`/` 寫成 `..`）放進 ConfigMap，並加上標記 key `.da-confd-encoding`；exporter 要以 chart 值 `thresholdConfig.pathEncoded=true` 部署才會把它解碼回目錄樹，沒開時會具名拒收、繼續服務上一份設定。下表的「遷」在 cutover 前先開這個值（對沒有標記的 ConfigMap 無影響），再換上分層的樹（[GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)、[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）。
 
 | 你的情況 | 建議 | 理由 |
 |---|---|---|
@@ -155,7 +155,7 @@ sum(rate(da_config_reload_trigger_total[5m])) by (reason)
 1. `WARN: hierarchical scan during Load failed: duplicate tenant ID` 連續出現 > 1 hour（duplicate 沒被清掉）
 2. `da_config_reload_duration_seconds` p99 持續 > 5s（顯著超出 mixed-mode 預期 degradation）
 3. `da_config_parse_failure_total` 任何 `_*` 前綴 file_basename 的 increment（_defaults.yaml 解析失敗會 silently drop 整個 block，cycle-6 RCA 已 codify 為 ERROR-level + metric，但客戶可能沒設 alert）
-4. Cutover 期間 alert 觸發行為變化（例：原本 fire 的 alert 突然不 fire）— 先查租戶檔是不是搬進了子目錄：`configmap-assemble` 是扁平組裝，子目錄裡的租戶進不了 ConfigMap。現行版本的組裝遇到這種樹會擋下（rc 1、具名）；用舊版組出、已經 apply 上去的 ConfigMap 則沒有那些租戶，線上 exporter 就沒有它們（見 [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) 已知限制、[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）
+4. Cutover 期間 alert 觸發行為變化（例：原本 fire 的 alert 突然不 fire）— 先查租戶檔是不是搬進了子目錄、而 exporter 沒開解碼：分層樹組出的 ConfigMap 帶標記，沒有 `thresholdConfig.pathEncoded=true` 的 exporter 會拒收它、停在上一份設定（log 點名 `.da-confd-encoding`，`da_config_scan_failures_total` 增加）。用 #4266 之前的版本組出、已經 apply 上去的 ConfigMap 則根本沒有子目錄租戶（見 [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5）
 
 ---
 

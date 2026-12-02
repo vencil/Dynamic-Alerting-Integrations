@@ -68,11 +68,8 @@ import _lib_parse_tree  # noqa: E402
 import _lib_write_check  # noqa: E402
 import _lib_confedit  # noqa: E402  (ADR-036 §2: conf.d goes to da-guard write)
 from _lib_confd import (  # noqa: E402
-    NestedDeployRefused,
     configmap_key_problem,
     printable_name,
-    refuse_nested_deploy,
-    warn_nested,
 )
 # #3475: the labels a dimensional key may carry, shared with scaffold_tenant so
 # the two `_defaults.yaml` producers declare the same `dimensions:`.
@@ -977,102 +974,6 @@ def _gitlab_policy_prelude(indent: str) -> str:
     return '\n'.join(indent + line for line in lines)
 
 
-def _github_flat_confd_step(deploy_method: str, indent: str) -> str:
-    """#4266: the validate job's step that refuses a conf.d the kustomize
-    ConfigMap cannot carry, or '' for a deploy that does not build one.
-
-    `init --deploy kustomize` refuses a nested conf.d when it RUNS (`_plan_confd`),
-    but `configMapGenerator.files` is an explicit, flat list: a tenant added
-    later in `conf.d/team/` passes `validate-config`, gets routes from
-    `generate-routes`, and never becomes a ConfigMap key — a tenant with
-    routes and no thresholds. This step asks the same question on every run,
-    with the same judgement (`gitops-check local --flat` →
-    `_lib_confd.refuse_nested_deploy`). `apply` has `needs: [validate]`, so a
-    red here keeps it from running.
-
-    Returned as a suffix of the line before it (a blank line, then the step
-    with every line indented by `indent`), so a deploy without the step adds
-    not even an empty line to the file.
-    """
-    if deploy_method != 'kustomize':
-        return ''
-    lines = [
-        '',
-        '- name: Refuse config files in conf.d subdirectories (the kustomize ConfigMap is flat)',
-        '  run: |',
-        '    # `kustomize/base/kustomization.yaml` lists top-level conf.d files',
-        '    # only: a file the exporter reads in a subdirectory would get routes',
-        '    # from generate-routes and no thresholds in the cluster (issue 4266).',
-        '    err="$(mktemp)"',
-        '    set +e',
-        '    docker run --rm \\',
-        '      -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\',
-        '      ${{ env.DA_TOOLS_IMAGE }} \\',
-        '      gitops-check local --dir /data/conf.d --flat 2>"$err"',
-        '    rc=$?',
-        '    set -e',
-        '    cat "$err" >&2',
-        *_flat_too_old_lines('::error::'),
-        '    exit "$rc"',
-    ]
-    return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
-
-
-#: argparse's own words when an image's gitops-check predates `--flat`.
-_FLAT_UNKNOWN = 'unrecognized arguments: --flat'
-
-
-def _flat_too_old_lines(prefix: str) -> list[str]:
-    """#4266: the flat step's answer to an image whose gitops-check has no
-    `--flat` — argparse's rc 2 naming the flag — at 4 spaces (the `run:` /
-    `- |` body margin of both callers).
-
-    ⛔ Fail-closed, never a skip: an image too old to ASK the question has not
-    answered it, so the step stays red, with one line that says which image
-    and what to do instead of argparse's usage text. Not probed beforehand
-    (no `--help | grep`): the check runs, and only that exact refusal is
-    re-worded; every other exit, 2 included, passes through unchanged.
-    `init` pins the da-tools release it ships with, so this fires only for a
-    pipeline generated ahead of that release (from a source checkout) or an
-    image pinned back by hand.
-    """
-    stderr = '' if prefix.startswith('::') else ' >&2'
-    return [
-        f'    if [ "$rc" -eq 2 ] && grep -q -- \'{_FLAT_UNKNOWN}\' "$err"; then',
-        f'      echo "{prefix}DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this '
-        'check: its gitops-check has no --flat, so it cannot tell whether a '
-        'conf.d subdirectory holds files the flat kustomize ConfigMap would '
-        'drop (issue 4266). Pin a da-tools release that includes issue 4266 '
-        'in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools '
-        f'version as the image."{stderr}',
-        '      exit 1',
-        '    fi',
-    ]
-
-
-def _gitlab_flat_confd_line(deploy_method: str, indent: str) -> str:
-    """#4266: the GitLab twin of `_github_flat_confd_step` — one more
-    `script:` item of `validate-config` (a non-zero item fails the job, and
-    `apply` is a later stage), or '' for a deploy that builds no flat
-    ConfigMap. A suffix of the line before it, as the GitHub twin."""
-    if deploy_method != 'kustomize':
-        return ''
-    lines = [
-        '# kustomize/base lists top-level conf.d files only: a file the exporter',
-        '# reads in a subdirectory would get routes and no thresholds (issue 4266).',
-        '- |',
-        '  err="$(mktemp)"',
-        '  set +e',
-        '  da-tools gitops-check local --dir "$CONFIG_DIR" --flat 2>"$err"',
-        '  rc=$?',
-        '  set -e',
-        '  cat "$err" >&2',
-        *(line[2:] for line in _flat_too_old_lines('ERROR: ')),
-        '  exit "$rc"',
-    ]
-    return ''.join('\n' + indent + line for line in lines)
-
-
 def _build_github_apply_stage(
     deploy_method: str, namespace: str, offset: str = '',
 ) -> str:
@@ -1400,7 +1301,7 @@ def _gen_github_actions(
                 -v "${{{{ github.workspace }}}}/${{{{ env.CONFIG_DIR }}}}:/data/conf.d:ro" \\
                 "${{policy_mount[@]}}" \\
                 ${{{{ env.DA_TOOLS_IMAGE }}}} \\
-                validate-config --config-dir /data/conf.d "${{policy_args[@]}}"{flat_confd_step}
+                validate-config --config-dir /data/conf.d "${{policy_args[@]}}"
 
           - name: Lint custom rules (if any)
             run: |
@@ -1769,8 +1670,6 @@ def _gen_github_actions(
         # #2900: both `run:` bodies sit at column 10 after dedent. Substituted
         # twice (validate-config and generate-routes), one rendering.
         policy_prelude=_github_policy_prelude(' ' * 10),
-        # #4266: validate's steps sit at column 6 after dedent.
-        flat_confd_step=_github_flat_confd_step(deploy_method, ' ' * 6),
     )
 
 
@@ -2605,7 +2504,7 @@ def _gen_gitlab_ci(
       script:
         - |
     {policy_prelude}
-          da-tools validate-config --config-dir $CONFIG_DIR "$@"{flat_confd_line}
+          da-tools validate-config --config-dir $CONFIG_DIR "$@"
 
     lint-custom-rules:
       stage: validate
@@ -2813,8 +2712,6 @@ def _gen_gitlab_ci(
         # #2900: both `- |` bodies sit at column 6 after dedent. Substituted
         # twice (validate-config and blast-radius), one rendering.
         policy_prelude=_gitlab_policy_prelude(' ' * 6),
-        # #4266: `script:` items sit at column 4 after dedent.
-        flat_confd_line=_gitlab_flat_confd_line(deploy_method, ' ' * 4),
     )
 
 
@@ -2867,15 +2764,10 @@ def _kustomize_carrier_files(
     has already written conf.d/ and the CI files, and rc != 0 would read as
     "nothing happened" while most of the tree was replaced — the same reason
     the rest of init's post-write findings (`_print_summary`) are notices.
-      * below the top level — `configMapGenerator.files` makes flat keys.
-        `warn_nested` (the family's channel for "a flat reader skipped
-        files"), not a generated comment: a committed comment about the
-        tree's shape would go stale the moment the tree changes. ⚠️ Since
-        #4266 a tree with a nested file the EXPORTER reads never gets here
-        through `run_init`: `_plan_confd` refused it before any write
-        (`refuse_nested_deploy`, conflict 'nested'). What this still names
-        is a nested file only the route generator reads, and — for a direct
-        caller without a plan — anything nested.
+      * below the top level — not left out (#4266 D′) but not listed HERE:
+        those ship as `key=path` entries under path-encoded keys, which
+        `_plan_confd` asks da-guard for before any write
+        (`_KustomizeAnswers.nested`, `_gen_kustomize_base`).
       * a name that can never be a ConfigMap key (`db b.yaml`, `a=b.yaml`,
         `#h.yaml`) — `configmap_key_problem`, the ONE transcription of k8s
         `IsConfigMapKey`, shared with `configmap_assemble`.
@@ -2890,8 +2782,6 @@ def _kustomize_carrier_files(
     Without *plan* (a direct caller), they are asked here.
     """
     names, confd, classes = _kustomize_names(tenants, conf_dir, write_defaults, plan)
-    if confd is not None:
-        warn_nested(conf_dir, tool='init_project', listing=confd.listing())
     illegal = sorted((n, why) for n in names
                      if (why := configmap_key_problem(n)) is not None)
     for name, why in illegal:
@@ -2938,19 +2828,46 @@ def _kustomize_names(tenants: list[str], conf_dir: Optional[Path], write_default
 class _KustomizeAnswers(NamedTuple):
     """What `_kustomize_carrier_files` asks da-guard, asked by `_plan_confd`
     before any write (#3206): the conf.d snapshot and each candidate name's
-    Go class."""
+    Go class — and the conf.d files below the top level with their
+    path-encoded ConfigMap keys (#4266 D′), `[(key, conf.d-relative path)]`."""
 
     confd: "Optional[_ConfdTree]"
     classes: "dict[str, str]"
+    nested: "list[tuple[str, str]]" = []
+
+
+def _kustomize_nested(confd: "Optional[_ConfdTree]", top: "set[str]",
+                      ) -> "tuple[list[tuple[str, str]], list[str]]":
+    """(the config files below conf.d's top level as `(key, path)`, sorted;
+    the reasons the set cannot be ConfigMap keys) — #4266 D′.
+
+    The keys are `da-guard confd-encode`'s for the WHOLE ConfigMap (the
+    top-level names *top* included, so a case collision across levels is
+    found); nothing nested: no da-guard call, no keys."""
+    listing = None if confd is None else confd.listing()
+    rels = [] if listing is None else sorted(
+        e.path for e in listing.config_files() if "/" in e.path)
+    if not rels:
+        return [], []
+    enc = _lib_parse_tree.confd_encode(sorted(top) + rels, None, _PARSE_TREE_TIMEOUT_S)
+    if enc.problems:
+        return [], list(enc.problems)
+    return [(enc.keys[r], r) for r in rels], []
 
 
 def _gen_kustomize_base(
     tenants: list[str], namespace: str, files: Optional[list[str]] = None,
+    nested: "Optional[list[tuple[str, str]]]" = None,
 ) -> str:
     """Generate kustomize/base/kustomization.yaml.
 
     `files` is `_kustomize_carrier_files(...)`'s result; when omitted, the
-    planned carriers for `tenants` alone (no conf.d to read).
+    planned carriers for `tenants` alone (no conf.d to read). `nested` is
+    `[(key, conf.d-relative path)]` for the files below the top level
+    (#4266 D′): each a `key=../../conf.d/<path>` entry, plus the encoding
+    marker as a literal — the exporter decodes the keys back into the tree
+    (chart value thresholdConfig.pathEncoded). Without `nested` the output is
+    the same as before #4266.
     """
 
     configmap_files = (files if files is not None
@@ -2961,6 +2878,17 @@ def _gen_kustomize_base(
     # as a non-string. A JSON string is a valid YAML double-quoted scalar
     # (#1791 blind review).
     file_lines = '\n'.join(f'    - {json.dumps(f)}' for f in configmap_files)
+    literal_lines = ''
+    if nested:
+        file_lines += '\n' + '\n'.join(
+            f'    - {json.dumps(f"{key}=../../conf.d/{rel}")}' for key, rel in nested)
+        literal_lines = (
+            "    # #4266: the files above whose key holds `..` are in conf.d\n"
+            "    # subdirectories (`/` written `..`). This marker tells the exporter\n"
+            "    # to decode them back into the tree: deploy the chart with\n"
+            "    # thresholdConfig.pathEncoded=true.\n"
+            "    literals:\n"
+            f"    - {json.dumps(_lib_parse_tree.CONFD_MARKER_KEY + '=path-v1')}\n")
 
     return (
         "# kustomization.yaml — Dynamic Alerting ConfigMap generator\n"
@@ -2982,6 +2910,7 @@ def _gen_kustomize_base(
         "    behavior: create\n"
         "    files:\n"
         f"{file_lines}\n"
+        f"{literal_lines}"
         "\n"
         "generatorOptions:\n"
         "  disableNameSuffixHash: true\n"
@@ -3022,7 +2951,8 @@ _KUSTOMIZE_COPY_CMD = (
 )
 
 
-def _gen_kustomize_base_readme(files: list[str], namespace: str = 'monitoring') -> str:
+def _gen_kustomize_base_readme(files: list[str], namespace: str = 'monitoring',
+                               nested: "Optional[list[tuple[str, str]]]" = None) -> str:
     """Generate kustomize/base/README.md from the SAME list as `files:`.
 
     ⛔ The names come from `_kustomize_carrier_files`, never re-derived here.
@@ -3057,21 +2987,19 @@ def _gen_kustomize_base_readme(files: list[str], namespace: str = 'monitoring') 
     `files:`; otherwise it never becomes a ConfigMap key, while every
     `conf.d/` tool (and `da-tools validate-config`) still reports it.
 
-    ## ⛔ `conf.d/` has to stay flat
+    ## Files in `conf.d/` subdirectories ship under path-encoded keys
 
-    Files in subdirectories of `conf.d/` cannot become ConfigMap keys through
-    this layout: ConfigMap keys are flat. The CI tools read the whole tree, so
-    a tenant in `conf.d/team/` would get Alertmanager routes and no thresholds,
-    and a `conf.d/team/_defaults.yaml` would change what CI computes but not
-    what the cluster serves. The generated pipeline therefore fails its
-    validate job, before apply, when a subdirectory holds a file the exporter
-    reads (`da-tools gitops-check local --dir conf.d --flat`, exit 1, the
-    files named); a `.`-prefixed directory is not read and does not count.
-    Move such files to the top level of `conf.d/` (fold a subdirectory
-    `_defaults.yaml` into the tenant files it applied to) — and do not point a
-    second base at `conf.d/team/`: it would be deployed without the root
-    `_defaults.yaml`, and its own `_defaults.yaml` would apply to every tenant
-    beside it.
+    ConfigMap keys are flat, so a file below the top level of `conf.d/` is
+    listed in `files:` as `<key>=../../conf.d/<path>`, its key the path with
+    `/` written `..` (`team/db-x.yaml` → `team..db-x.yaml`), read in place (no
+    link here), and the ConfigMap carries the marker key
+    `.da-confd-encoding`.{nested_note} The exporter decodes such a ConfigMap
+    back into the tree only when the chart is installed with
+    `thresholdConfig.pathEncoded=true`; without it, it refuses the mount by
+    name and keeps serving its previous config. A path that cannot be such a
+    key (a segment holding `..`, or starting or ending with `.`; two paths
+    that differ only in case) is refused by `da-tools init`, named. A file you
+    add to a subdirectory later has to be added to `files:` the same way.
 
     ## ⛔ `kustomize build` needs `--load-restrictor` for this layout
 
@@ -3117,9 +3045,13 @@ def _gen_kustomize_base_readme(files: list[str], namespace: str = 'monitoring') 
     ```bash
     helm upgrade --install threshold-exporter {chart} \\
       --version {chart_version} -n {namespace} \\
-      --set thresholdConfig.existingConfigMap=threshold-config
+      --set thresholdConfig.existingConfigMap=threshold-config{path_encoded_set}
     ```
     """).format(links=links, copy_cmd=_KUSTOMIZE_COPY_CMD,
+                nested_note=(f" This base lists {len(nested)} such file(s)." if nested
+                             else " This base lists none."),
+                path_encoded_set=(" \\\n  --set thresholdConfig.pathEncoded=true"
+                                  if nested else ""),
                 chart=THRESHOLD_EXPORTER_CHART,
                 chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
                 namespace=shlex.quote(namespace))
@@ -3699,7 +3631,7 @@ class _Conflict(NamedTuple):
     """One reason the run is refused (rendered by `_conflict_message`)."""
 
     kind: str
-    """'duplicate' | 'defaults' | 'clobber' | 'drops' | 'case' | 'nested'."""
+    """'duplicate' | 'defaults' | 'clobber' | 'drops' | 'case' | 'keys'."""
 
     tenant: str
     """The tenant concerned ('' for defaults / case)."""
@@ -3710,7 +3642,7 @@ class _Conflict(NamedTuple):
     detail: str = ''
     """'clobber': the tenant whose init path would be overwritten; 'drops':
     the unrequested tenants it declares, comma-joined (never empty);
-    'nested': `refuse_nested_deploy`'s message (#4266)."""
+    'keys': da-guard confd-encode's reasons, one per line (#4266 D′)."""
 
 
 class _ConfdPlan(NamedTuple):
@@ -3859,16 +3791,15 @@ def _plan_confd(config: dict, output_dir: str) -> _ConfdPlan:
         names, _confd, classes = _kustomize_names(
             generate, conf_dir, not defaults_carriers, confd=confd)
         kustomize = _KustomizeAnswers(confd, classes)
-        # #4266: `configMapGenerator.files` is flat, so a conf.d whose
-        # subdirectories hold files the exporter reads cannot be deployed
-        # through this base — refused here, before any write, with the
-        # same judgement and words as `make configmap-assemble`. (It was a
-        # WARN naming only the skipped requested tenants, rc 0.)
-        try:
-            refuse_nested_deploy(conf_dir, tool='init_project',
-                                 listing=confd.listing())
-        except NestedDeployRefused as exc:
-            conflicts.append(_Conflict('nested', '', [], str(exc)))
+        # #4266 D′: a file the exporter reads below the top level ships
+        # under a path-encoded key (`key=path` in configMapGenerator.files,
+        # pkg/confdmount's rules through `da-guard confd-encode`), asked now
+        # — before any write. A path that cannot be such a key refuses the
+        # run, every one named.
+        nested, problems = _kustomize_nested(confd, names)
+        kustomize = _KustomizeAnswers(confd, classes, nested)
+        if problems:
+            conflicts.append(_Conflict('keys', '', [], '\n'.join(problems)))
     plan = _ConfdPlan(generate, skipped, defaults_carriers, conflicts,
                       {f: sorted(ts) for f, ts in mentions.items()}, kustomize)
     # F4: every path this run would write, not only conf.d's — the preview is
@@ -3975,11 +3906,15 @@ def _conflict_row(c: _Conflict, is_zh: bool) -> str:
                 f"declaration disappear. Move {c.detail} into a file of its own "
                 f"(e.g. conf.d/{first}.yaml) and re-run, or add {c.detail} to "
                 f"--tenants too (if init should generate it).")
-    if c.kind == 'nested':
-        # The judgement and its words are `_lib_confd`'s, shared with
-        # configmap_assemble / assemble_config_dir — not re-worded here.
-        return ((f"`--deploy kustomize` 產生的 ConfigMap 是扁平的，conf.d 子目錄"
-                 f"裡 exporter 會讀的檔進不去（#4266）：" if is_zh else "")
+    if c.kind == 'keys':
+        # The reasons are da-guard confd-encode's (pkg/confdmount), shared
+        # with configmap_assemble — not re-worded here.
+        return ((f"`--deploy kustomize` 把 conf.d 子目錄裡的檔以路徑編碼的 key "
+                 f"放進 ConfigMap（`/` 寫成 `..`，#4266），下列路徑做不成那樣的 "
+                 f"key，請改名：\n" if is_zh else
+                 f"`--deploy kustomize` ships the files in conf.d subdirectories "
+                 f"under path-encoded ConfigMap keys (`/` written `..`, #4266); "
+                 f"these paths cannot be such keys — rename them:\n")
                 + c.detail)
     # 'case'
     own, existing = c.files
@@ -4651,14 +4586,15 @@ def run_init(config: dict, output_dir: str,
         # README's ln -s lines) at files that no longer exist.
         gone = {r[len('conf.d/'):] for r in confd_prune}
         carriers = [c for c in carriers if c not in gone]
+        nested = [] if plan.kustomize is None else list(plan.kustomize.nested)
         _write_file(
             str(kust_base / 'kustomization.yaml'),
-            _gen_kustomize_base(plan.generate, namespace, carriers),
+            _gen_kustomize_base(plan.generate, namespace, carriers, nested),
             created,
         )
         _write_file(
             str(kust_base / 'README.md'),
-            _gen_kustomize_base_readme(carriers, namespace),
+            _gen_kustomize_base_readme(carriers, namespace, nested),
             created,
         )
 

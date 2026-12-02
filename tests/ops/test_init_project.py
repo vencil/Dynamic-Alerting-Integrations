@@ -876,18 +876,20 @@ class TestKustomizeBaseEnumeratesConfd:
             assert ip._kustomize_carrier_files(['t-new'], conf) == [
                 '_defaults.yaml', 't-new.yaml', 't-old.yml']
 
-    def test_nested_files_are_not_listed_but_are_announced(self, capsys):
-        import _lib_confd
-        _lib_confd.reset_warned_for_test()
+    def test_nested_files_ship_under_path_encoded_keys(self):
+        """#4266 D′: the top-level enumeration stays top-level (the README's
+        `ln -s` lines), and a nested file is a `key=path` entry of its own,
+        beside the encoding marker."""
         with tempfile.TemporaryDirectory() as tmp:
             conf = ip.Path(tmp) / 'conf.d'
             (conf / 'team').mkdir(parents=True)
             (conf / 'team' / 't-deep.yaml').write_text('tenants: {}\n',
                                                         encoding='utf-8')
             files = ip._kustomize_carrier_files(['t-one'], conf)
-            assert 't-deep.yaml' not in files
-            assert 'team/t-deep.yaml' in capsys.readouterr().err
-        _lib_confd.reset_warned_for_test()
+            assert 't-deep.yaml' not in files and 'team/t-deep.yaml' not in files
+            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
+            assert ('team..t-deep.yaml=../../conf.d/team/t-deep.yaml'
+                    in _kust_files(tmp))
 
     def test_readme_says_later_additions_need_link_and_files_entry(self):
         with tempfile.TemporaryDirectory() as tmp:

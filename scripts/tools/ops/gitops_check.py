@@ -11,15 +11,8 @@ chart deploys no git-sync container, so ``sidecar`` could only fail, and
 ``repo`` could not verify a path on GitHub (``git archive --remote`` is not
 supported there). Bring them back with the mode, not before.
 
-``--flat`` (#4266) adds the question a FLAT deployment asks — the kustomize
-base `da-tools init --deploy kustomize` generates, `make configmap-assemble`:
-a file the exporter reads in a subdirectory can never become a ConfigMap key,
-so it fails the check (rc 1), named. The judgement and its words are
-`_lib_confd.refuse_nested_deploy`'s, the one the assemblies refuse with; the
-pipeline init generates runs this before its apply job.
-
 Usage:
-    da-tools gitops-check local --dir <path> [--flat] [--json]
+    da-tools gitops-check local --dir <path> [--json]
 """
 from __future__ import annotations
 
@@ -40,11 +33,6 @@ from _lib_exitcodes import (  # noqa: E402
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402
-from _lib_confd import (  # noqa: E402
-    NestedDeployRefused,
-    config_listing,
-    refuse_nested_deploy,
-)
 
 # ---------------------------------------------------------------------------
 # Initialization
@@ -95,7 +83,7 @@ class GitOpsReport:
 
 
 # ---------------------------------------------------------------------------
-def check_local(dir_path: str, *, flat: bool = False) -> CheckResult:
+def check_local(dir_path: str) -> CheckResult:
     """Check local configuration directory structure and validity.
 
     ⛔ *dir_path* is the one `main` judged (`_lib_parse_cache.declared_trees`,
@@ -111,20 +99,6 @@ def check_local(dir_path: str, *, flat: bool = False) -> CheckResult:
     # usable da-guard raises ParseTreeError (exit 2 in `main`).
     reader = _lib_parse_cache.reader_for(base)
     tree = reader.tree()
-
-    # #4266 `--flat`: the deployment is a flat ConfigMap, so a file the
-    # exporter reads below the top level would never ship. Judged by the
-    # assemblies' own refusal (one judgement, one message), on the listing
-    # of this same --dir.
-    if flat:
-        listing = config_listing(base)
-        try:
-            refuse_nested_deploy(dir_path, tool="gitops-check", listing=listing)
-        except NestedDeployRefused as exc:
-            details["nested"] = [p.relative_to(listing.root).as_posix()
-                                 for p in exc.paths]
-            return CheckResult(check="local", status="fail", message=str(exc),
-                               details=details)
 
     # #1588 / #1674: the root carrier the exporter reads, in any casing,
     # `.yaml` over `.yml` — parse-tree's `defaults_carriers`.
@@ -206,18 +180,6 @@ def main() -> "Report | None":
         help=_h("配置目錄路徑", "Config directory path"),
     )
     local_parser.add_argument(
-        "--flat",
-        action="store_true",
-        help=_h(
-            "部署是扁平的 ConfigMap（da-tools init --deploy kustomize 產生的 "
-            "kustomize base、make configmap-assemble）：子目錄裡有 exporter "
-            "會讀的檔時檢查失敗（rc 1）並具名列出（#4266）",
-            "The deployment is a flat ConfigMap (the kustomize base "
-            "`da-tools init --deploy kustomize` generates, `make "
-            "configmap-assemble`): a file the exporter reads in a "
-            "subdirectory fails the check (rc 1), named (#4266)"),
-    )
-    local_parser.add_argument(
         "--json",
         action="store_true",
         help=_h("輸出 JSON 格式", "Output JSON format"),
@@ -241,7 +203,7 @@ def _local(args: argparse.Namespace, timestamp: str) -> "Report | None":
         # refusal naming --dir (a CallerError: rc 2 through `run()`, nothing
         # on stdout).
         _lib_parse_cache.declared_trees(args, "dir", lang=_LANG)
-        check = check_local(str(args.dir), flat=args.flat)  # the value judged, as the caller wrote it
+        check = check_local(str(args.dir))  # the value judged, as the caller wrote it
     except ParseTreeError as exc:
         # ADR-036 step 4: no usable `da-guard parse-tree` — the tree was
         # not read, so there is no verdict: a caller error, not a fail.

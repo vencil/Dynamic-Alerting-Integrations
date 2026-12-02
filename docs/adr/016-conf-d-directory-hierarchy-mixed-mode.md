@@ -27,7 +27,7 @@ updated_at: 2026-12-02
 
 2026-11-24 修訂（owner 裁決）：撤回「由目錄路徑推斷 `_metadata` 預設值」，`_metadata` 是唯一來源，目錄路徑與它矛盾時 CI 擋下；補上分層在標準部署下不成立的限制。
 
-2026-12-02 修訂（owner 裁決）：扁平的部署組裝遇到子目錄裡 exporter 會讀的檔時改為擋下，不再只印 WARN。
+2026-12-02 修訂（owner 裁決）：分層可以部署——ConfigMap 以路徑編碼的 key 帶整棵目錄樹，exporter 載入時解碼回目錄樹（決策 5）。
 
 ## 決策
 
@@ -53,6 +53,28 @@ conf.d/
 2. **哪些檔案算數。** 掃描遞迴走訪整棵樹，略過隱藏目錄。檔名轉成小寫後以 `.yaml`／`.yml` 結尾才讀；以 `_` 開頭的是平台檔（`_defaults.yaml` 等），不是租戶設定、不產生 metric。
 3. **閾值面與路由面走同一套階層。** threshold-exporter 吐出的 metric、`/effective`，與路由生成器產生的 Alertmanager 路由，讀的是同一棵樹。路由設定沿目錄鏈逐層繼承，語意記在 [ADR-017 決策 9](017-defaults-yaml-inheritance-dual-hash.md#9-路由設定沿目錄逐層繼承)。整棵樹都讀之後，子目錄有設定檔本身不是錯誤；會擋下的是：子目錄檔案裡出現 `_routing_enforced`（rc 2，它只認根目錄）、同一個租戶 id 在多個檔案宣告（rc 1），以及 ADR-017 決策 9 列出的其餘錯誤。
 4. **遷移是可選的。** `migrate-conf-d` 依每個租戶的 `_metadata.domain/region/environment` 規劃搬移，預設只列出計畫（`--dry-run`），`--apply` 才搬。缺 `_metadata` 的檔案不動，列出來讓人決定。
+5. **部署時，ConfigMap 以路徑編碼的 key 帶整棵樹，exporter 載入時解碼回目錄樹。** ConfigMap 的 key 是平的、不能含 `/`，所以部署組裝（`make configmap-assemble`、`da-tools init --deploy kustomize` 產生的 kustomize base）把子目錄裡的檔以「相對路徑、`/` 寫成 `..`」當 key 放進去，另加一個標記 key `.da-confd-encoding`（內容 `path-v1`）。Kubernetes 只禁止 key 整個是 `.`、`..` 或以 `..` 開頭，中間的 `..` 合法。exporter 以 `-config-decode-dir`（chart 值 `thresholdConfig.pathEncoded`）啟動時，每次掃描前把掛載點的 key 解碼、寫進一個固定的真實目錄，再由原本的目錄掃描讀它，所以繼承、熱重載與 hash 的行為與直接讀那棵樹相同。
+   - **編碼規則（組裝時強制，違反就結束碼 1、逐條具名、什麼都不寫）：** 每一段路徑非空、只含 `[-._a-zA-Z0-9]`、不含 `..`、不以 `.` 開頭也不以 `.` 結尾；整個 key 不超過 253 bytes；整組路徑不分大小寫比較時不得撞名（檔與檔、檔與目錄、目錄的兩種拼法）。在這些規則下，key 裡的 `..` 只可能是分隔符，解碼就是以 `..` 切段，結果唯一：`a...b` 切成 `a` 與 `.b`，`.b` 以 `.` 開頭，拒收而不是猜。
+   - **標記是唯一的判定依據。** 解碼只在掛載點帶標記時發生；沒有標記的掛載（例如平的 ConfigMap）原樣複製，平的檔名 `a..b.yaml` 不會被誤解成目錄。反過來，沒開 `-config-decode-dir` 的 exporter 遇到帶標記的掛載會具名拒收、保留上一份設定，不會把 `finance..db.yaml` 當成平的租戶檔讀。平的樹組出來的 ConfigMap 沒有標記、key 與以前相同。
+   - **解碼目錄與同步方式。** 解碼目錄必須是真實目錄（不是 symlink），exporter 對每個檔的狀態以絕對路徑記錄，根目錄不能換位置。內容逐檔同步：位元組有變的檔先寫進同目錄的隱藏暫存檔再改名覆蓋，掛載點已沒有的檔刪除，沒變的檔不動。exporter 的解碼與每一次重載互斥（同一把重載鎖），重載期間延後的讀檔讀到的是那次重載掃描時的同一代內容。kubelet 以切換 `..data` 更新掛載點；解碼器先讀 `..data` 指向的那一代，讀完再確認它沒變，變了就重讀，不會混用兩代的 key。
+   - **Python 工具不自己解碼。** 要讀掛載點的工具（chart 的 config-validation CronJob 跑的 `validate-config`）遇到標記時，經 `da-guard confd-decode` 呼叫同一段 Go 解碼；`da-guard parse-tree` 遇到帶標記的目錄會具名拒收，所以其他工具不會把它當成平的樹讀。
+
+   ```
+   $ echo '["_defaults.yaml","finance/_defaults.yaml","finance/us-east/prod/_defaults.yaml",
+           "finance/us-east/prod/fin-db-001.yaml","legacy-tenant-a.yaml"]' | da-guard confd-encode
+   keys:
+     _defaults.yaml                        → _defaults.yaml
+     finance/_defaults.yaml                → finance.._defaults.yaml
+     finance/us-east/prod/_defaults.yaml   → finance..us-east..prod.._defaults.yaml
+     finance/us-east/prod/fin-db-001.yaml  → finance..us-east..prod..fin-db-001.yaml
+     legacy-tenant-a.yaml                  → legacy-tenant-a.yaml
+   marker: .da-confd-encoding = path-v1
+
+   $ echo '["finance./x.yaml"]' | da-guard confd-encode     # 結束碼 1
+   problems: finance./x.yaml: segment "finance." ends with '.' (it would run into the separator)
+   ```
+
+   （輸出為 JSON，這裡逐欄摘錄。）
 
 ### 範例：規劃一次遷移
 
@@ -109,8 +131,9 @@ Run with --apply to move them. (1 files will be moved)
 
 ## 後果與已知限制
 
-- **`_metadata` 是 domain／region／environment 的唯一來源，目錄路徑不提供預設值。** 其中 domain 與 environment 是 tenant-api 判定 RBAC 範圍的輸入，只有不受範圍限制的管理員能改（[ADR-027](027-tenant-api-caller-identity.md) §7）；若由路徑推斷，任何能移動檔案的人都能改變一個租戶的授權範圍。而且推斷出來的值幾乎沒有讀者：tenant-api 只讀根目錄的租戶檔，標準部署又是扁平的（見下一條），線上 exporter 看不到目錄。所以分層之後 `_metadata` 仍要手填；`migrate-conf-d` 依 `_metadata` 決定檔案放哪個目錄，方向一致。`check_path_metadata_consistency.py --ci` 在目錄第一段與 `domain` 矛盾、或某一段是已知環境名而與 `environment` 矛盾時擋下（結束碼 1），讓目錄結構不會誤導讀者。
-- **分層目前部署不出去。** 客戶部署用的組裝（`configmap-assemble`、`sharded-assemble`、`da-tools init --deploy kustomize` 產生的 kustomize base）都是扁平的：ConfigMap 的 key 表達不出子目錄，只有 conf.d 頂層的檔進得去。CI 的工具與路由產生器讀整棵樹，所以子目錄租戶若照常出貨，會在 Alertmanager 有路由、在 exporter 沒有閾值；子目錄 `_defaults.yaml` 只改得動 CI 算出的有效值。因此遇到子目錄裡 exporter 會讀的檔（子目錄租戶、子目錄 `_defaults.yaml`）時：`configmap-assemble` 與 `sharded-assemble` 擋下、具名列出、什麼都不寫；`da-tools init --deploy kustomize` 在產生時擋下，而 kustomize base 的檔案清單是產生當下寫死的，所以之後才加進子目錄的檔，由 init 產生的 pipeline 在 validate 階段、apply 之前擋下（`da-tools gitops-check local --flat`，同一個判定；[GitOps 部署](../integration/gitops-deployment.md) §3）。只有路由產生器讀的子目錄檔不在此限。把每個子目錄當成獨立來源組裝不是出路：那樣組出的 ConfigMap 沒有根目錄的 `_defaults.yaml`，子目錄的 `_defaults.yaml` 反而套用到同層每個租戶。讓 ConfigMap 帶得動目錄結構、解除這道擋的工作追蹤在 [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)。
+- **`_metadata` 是 domain／region／environment 的唯一來源，目錄路徑不提供預設值。** 其中 domain 與 environment 是 tenant-api 判定 RBAC 範圍的輸入，只有不受範圍限制的管理員能改（[ADR-027](027-tenant-api-caller-identity.md) §7）；若由路徑推斷，任何能移動檔案的人都能改變一個租戶的授權範圍。而且推斷出來的值幾乎沒有讀者：tenant-api 只讀根目錄的租戶檔，exporter 與路由生成器以 `_metadata` 為準、不讀路徑當 metadata。所以分層之後 `_metadata` 仍要手填；`migrate-conf-d` 依 `_metadata` 決定檔案放哪個目錄，方向一致。`check_path_metadata_consistency.py --ci` 在目錄第一段與 `domain` 矛盾、或某一段是已知環境名而與 `environment` 矛盾時擋下（結束碼 1），讓目錄結構不會誤導讀者。
+- **部署要開解碼。** 從帶子目錄的 conf.d 組出的 ConfigMap 帶標記，exporter 必須以 `thresholdConfig.pathEncoded=true`（`-config-decode-dir`）部署，否則它拒收該掛載、繼續服務上一份設定。先開這個值、再換成編碼的 ConfigMap 是安全的順序：沒有標記的掛載原樣複製。`make sharded-assemble` 的輸出是一個目錄而不是 ConfigMap，所以它把來源的子目錄檔放到相同的相對路徑；要部署成 ConfigMap 時再對那個目錄跑 `make configmap-assemble`。`da-tools init --deploy kustomize` 產生的 kustomize base 列的是產生當下的檔案清單，之後加進 conf.d 的檔（頂層或子目錄）都要自己加進 `files:`（[GitOps 部署](../integration/gitops-deployment.md) §3）。
+- **大小上限沒有改變。** 整棵樹仍要放進一個 ConfigMap（`data` 總和 1 MiB；client-side `kubectl apply` 另有 256 KiB 的 annotation 上限，改用 `--server-side` 可避開）。編碼只讓 key 變長，值不變。把一棵樹拆到多個 ConfigMap 目前不支援，組裝在超過上限時擋下並具名最大的幾個檔。
 - **metric 不帶路徑。** 目錄深度不影響 metric label，`tenant` 仍是唯一的租戶鍵；搬目錄不會改變任何 series。
 - **子目錄 `_defaults.yaml` 裡的路由鍵不被讀。** 子目錄 `_defaults.yaml` 的 `defaults:` 區塊裡寫 `_routing*`，沒有任何元件消費；路由生成器會點名它（`routing_in_unread_location`），`--validate` 時擋下。
 
@@ -118,7 +141,7 @@ Run with --apply to move them. (1 files will be moved)
 
 | 讀者 | 分層 `conf.d/` |
 |:--|:--|
-| threshold-exporter（吐出的 metric 與 `/effective`） | ✅ 遞迴，完整繼承（它讀到的樹；標準部署送到線上的是平的一層，見上） |
+| threshold-exporter（吐出的 metric 與 `/effective`） | ✅ 遞迴，完整繼承（部署時讀的是從 ConfigMap 解碼回來的整棵樹，見決策 5） |
 | `validate_config.py` | ✅ 遞迴 |
 | 路由生成器（`generate_alertmanager_routes.py`） | ✅ 讀整棵樹的租戶與路由層 |
 | da-guard | 不判路由：樹上有路由內容時列為未判定（結束碼 4），交給路由生成器（[ADR-036](036-single-parser-effective-config.md) §9） |
@@ -132,6 +155,10 @@ Run with --apply to move them. (1 files will be moved)
 - **強制遷移到分層**：破壞向下相容，所有既有使用者升級時都得一次重整 `conf.d/`；對十幾個租戶的小部署是不必要的負擔。
 - **只支援平面**：解決不了兩百個租戶以上的可讀性與影響範圍問題。
 - **用外部索引（資料庫／JSON）取代目錄結構**：偏離 config-as-code，增加部署元件；本平台的原則是檔案系統就是設定的唯一來源。
+- **部署時把每個租戶的有效設定攤平成頂層檔**：線上讀的不再是 repo 裡的原檔，子樹 `_defaults.yaml` 的繼承與 hash 要在組裝端重算一份，和 exporter 的算法分岔。
+- **部署時擋下分層的樹**：最簡單，但等於宣告分層不能部署。
+- **改用保留目錄的掛載（git-sync、ConfigMap `items` 的 `path`）**：git-sync 多一個元件與 repo 存取權限；`items` 掛出的子目錄是 symlink，目錄掃描不跟 symlink 目錄，exporter 讀不到。
+- **在記憶體裡把扁平 key 當成虛擬目錄給掃描讀**：重載流程有多處在掃描之後以絕對路徑回磁碟讀檔，虛擬目錄要逐處改寫；寫成真實目錄只動掃描前一步。
 
 ## 相關
 

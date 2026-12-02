@@ -1125,122 +1125,82 @@ class TestZeroCarriersIsAMisPointedSources:
         cli_argv("assemble", "--sources", str(s), "--output", str(out))
         assert main() == 0
         assert (out / "_defaults.yaml").exists()
-class TestASourceThatIsNotFlatIsRefused:
-    """#4266 (owner ruling 2026-12-02, route B): this scan of a source is
-    flat, so a file the exporter reads in a source's subdirectory never
-    reaches the output. It was `warn_nested`'s WARN and an artifact without
-    it; now the run is refused — rc 1, the files named, nothing written,
-    `--check` included (the refusal is raised while discovering)."""
+class TestASourceTreeIsMergedAsATree:
+    """#4266 D′: the output is a conf.d TREE — a source's subdirectory files
+    are copied to the same relative path, so the root and subtree
+    `_defaults.yaml` apply in the output as in the source (configmap-assemble
+    then ships them under path-encoded keys). Step 1 of #4266 refused such a
+    source; before it, its subdirectory files were a WARN and missing."""
 
-    def _nested(self, config_dir, rel, body):
-        s = _shard(config_dir, "team-a", ("db-a.yaml", "db-a", 50))
+    def _nested(self, config_dir, rel, body, name="team-a"):
+        s = _shard(config_dir, name, ("db-a.yaml", "db-a", 50))
         target = s / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         _write_file(target, body)
         return s
 
-    def test_a_tenant_in_a_subdirectory_is_refused_and_named(
-            self, config_dir, cli_argv, capsys):
-        s = self._nested(config_dir, "eu/db-b.yaml",
-                         _TENANT_DOC.format(t="db-b", v=1))
+    def test_subdirectory_files_land_at_their_paths(self, config_dir, cli_argv):
+        s = self._nested(config_dir, "eu/db-b.yaml", _TENANT_DOC.format(t="db-b", v=1))
+        # The root declares `x`, so the subtree value is one the exporter serves.
+        _write_file(s / "_defaults.yaml", "defaults:\n  x: 5\n")
+        _write_file(s / "eu" / "_defaults.yaml", "defaults:\n  x: 1\n")
         out = Path(config_dir) / "out"
         cli_argv("assemble", "--sources", str(s), "--output", str(out))
-        assert _rc() == 1
-        err = capsys.readouterr().err
-        assert "eu/db-b.yaml" in err and "#4266" in err, err
-        assert "WARN" not in err, err
-        assert not out.exists()
+        assert _rc() == 0
+        assert (out / "eu" / "db-b.yaml").read_text(encoding="utf-8") == \
+            _TENANT_DOC.format(t="db-b", v=1)
+        assert (out / "eu" / "_defaults.yaml").exists()
+        assert (out / "db-a.yaml").exists()
 
-    def test_a_subdirectory_defaults_without_tenants_is_refused(
-            self, config_dir, cli_argv, capsys):
-        s = self._nested(config_dir, "eu/_defaults.yaml", "defaults:\n  x: 1\n")
-        out = Path(config_dir) / "out"
-        cli_argv("assemble", "--sources", str(s), "--output", str(out))
-        assert _rc() == 1
-        assert "eu/_defaults.yaml" in capsys.readouterr().err
-        assert not out.exists()
-
-    def test_check_refuses_too(self, config_dir, cli_argv, capsys):
-        s = self._nested(config_dir, "eu/db-b.yaml",
-                         _TENANT_DOC.format(t="db-b", v=1))
-        cli_argv("assemble", "--sources", str(s), "--check")
-        assert _rc() == 1
-        assert "eu/db-b.yaml" in capsys.readouterr().err
-
-    def test_json_names_the_source_and_the_files(self, config_dir, cli_argv,
-                                                 capsys):
-        s = self._nested(config_dir, "eu/db-b.yaml",
-                         _TENANT_DOC.format(t="db-b", v=1))
-        cli_argv("assemble", "--sources", str(s), "--check", "--json")
-        assert _rc() == 1
-        doc = json.loads(capsys.readouterr().out)
-        assert doc == {"status": "nested_config", "sources": [
-            {"source": str(s), "nested": ["eu/db-b.yaml"]}]}
-
-    def test_every_refused_source_is_named(self, config_dir, cli_argv, capsys):
-        """Not only the first: each source that is not flat gets its own
-        line, in `--sources` order; a flat source between them is not named."""
-        a = self._nested(config_dir, "eu/db-b.yaml",
-                         _TENANT_DOC.format(t="db-b", v=1))
-        flat = _shard(config_dir, "team-f", ("db-f.yaml", "db-f", 5))
+    def test_two_sources_merge_their_subtrees(self, config_dir, cli_argv, capsys):
+        a = self._nested(config_dir, "eu/db-b.yaml", _TENANT_DOC.format(t="db-b", v=1))
         c = _shard(config_dir, "team-c", ("db-c.yaml", "db-c", 7))
         (c / "us").mkdir()
         _write_file(c / "us" / "db-d.yaml", _TENANT_DOC.format(t="db-d", v=1))
-        cli_argv("assemble", "--sources", f"{a},{flat},{c}", "--check", "--json")
-        assert _rc() == 1
-        cap = capsys.readouterr()
-        doc = json.loads(cap.out)
-        assert doc == {"status": "nested_config", "sources": [
-            {"source": str(a), "nested": ["eu/db-b.yaml"]},
-            {"source": str(c), "nested": ["us/db-d.yaml"]}]}
-        lines = [ln for ln in cap.err.splitlines() if ln.startswith("ERROR: ")]
-        assert len(lines) == 2, cap.err
-        assert "eu/db-b.yaml" in lines[0] and "us/db-d.yaml" in lines[1], cap.err
+        cli_argv("assemble", "--sources", f"{a},{c}", "--check", "--json")
+        assert _rc() == 0
+        doc = json.loads(capsys.readouterr().out)
+        assert doc["files"] == ["db-a.yaml", "db-c.yaml", "eu/db-b.yaml", "us/db-d.yaml"], doc
 
-    def test_a_previous_output_is_named_as_not_these_sources(
+    def test_a_subdirectory_defaults_two_sources_hold_differently_conflicts(
             self, config_dir, cli_argv, capsys):
-        """As configmap_assemble: an --output from an earlier run is left in
-        place (nothing is written) and must not read as this run's result."""
-        s = self._nested(config_dir, "eu/db-b.yaml",
-                         _TENANT_DOC.format(t="db-b", v=1))
-        out = Path(config_dir) / "out"
-        out.mkdir()
-        _write_file(out / "db-a.yaml", _TENANT_DOC.format(t="db-a", v=1))
-        cli_argv("assemble", "--sources", str(s), "--output", str(out))
+        """First-source-wins is the ROOT platform files' policy: no source
+        owns a subtree, so two different `eu/_defaults.yaml` are a conflict."""
+        a = self._nested(config_dir, "eu/_defaults.yaml", "defaults:\n  x: 1\n")
+        b = self._nested(config_dir, "eu/_defaults.yaml", "defaults:\n  x: 2\n", name="team-b")
+        _write_file(b / "db-a.yaml", _TENANT_DOC.format(t="db-a", v=50))
+        cli_argv("assemble", "--sources", f"{a},{b}", "--check")
         assert _rc() == 1
-        err = capsys.readouterr().err
-        assert "still holds a PREVIOUS run's assembly" in err, err
-        assert sorted(x.name for x in out.iterdir()) == ["db-a.yaml"]
+        assert "eu/_defaults.yaml" in capsys.readouterr().out
 
-    def test_the_message_warns_against_one_source_per_subdirectory(
-            self, config_dir, cli_argv, capsys):
-        """The obvious workaround drops the root `_defaults.yaml` and turns a
-        subdirectory one global; the refusal says so before anyone tries."""
-        s = self._nested(config_dir, "eu/db-b.yaml",
-                         _TENANT_DOC.format(t="db-b", v=1))
-        cli_argv("assemble", "--sources", str(s), "--check")
+    def test_a_nested_duplicate_tenant_is_refused(self, config_dir, cli_argv, capsys):
+        """A tenant declared at the root of one source and in a subdirectory of
+        another ships twice, which the exporter rejects in full."""
+        a = _shard(config_dir, "team-a", ("db-a.yaml", "db-a", 50))
+        b = _shard(config_dir, "team-b", ("db-b.yaml", "db-b", 5))
+        (b / "eu").mkdir()
+        _write_file(b / "eu" / "dup.yaml", _TENANT_DOC.format(t="db-a", v=1))
+        cli_argv("assemble", "--sources", f"{a},{b}", "--check")
         assert _rc() == 1
-        err = capsys.readouterr().err
-        assert "do NOT assemble each subdirectory as a source of its own" in err, err
+        assert "tenant_uniqueness" in capsys.readouterr().err
 
-    def test_a_hidden_subdirectory_does_not_trigger_it(
-            self, config_dir, cli_argv):
-        """誤紅對照組: the walk prunes a `.`-prefixed directory, so nothing in
-        it is read by the exporter — or refused here."""
-        s = self._nested(config_dir, ".draft/db-b.yaml",
-                         _TENANT_DOC.format(t="db-b", v=1))
+    def test_a_hidden_subdirectory_is_not_merged(self, config_dir, cli_argv):
+        """The walk prunes a `.`-prefixed directory: the exporter does not
+        read it, so it is not copied."""
+        s = self._nested(config_dir, ".draft/db-b.yaml", _TENANT_DOC.format(t="db-b", v=1))
         out = Path(config_dir) / "out"
         cli_argv("assemble", "--sources", str(s), "--output", str(out))
         assert _rc() == 0
         assert (out / "db-a.yaml").exists()
+        assert not (out / ".draft").exists()
 
     def test_a_flat_source_still_assembles(self, config_dir, cli_argv):
-        """必響對照組 for the refusals above."""
+        """必響對照組."""
         s = _shard(config_dir, "team-a", ("db-a.yaml", "db-a", 50))
         out = Path(config_dir) / "out"
         cli_argv("assemble", "--sources", str(s), "--output", str(out))
         assert _rc() == 0
-        assert (out / "db-a.yaml").exists()
+        assert sorted(x.name for x in out.iterdir()) == ["db-a.yaml"]
 
 
 class TestTheOutputScanFollowsTheExporterIntoSubdirectories:

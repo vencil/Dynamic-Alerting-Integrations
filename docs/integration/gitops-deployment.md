@@ -119,7 +119,7 @@ make configmap-assemble CONFDIR=/path/to/your/conf.d DA_GUARD_BINARY=/path/to/da
 ALLOW_SAMPLE_CONFDIR=1 make configmap-assemble
 ```
 
-⚠️ 這個放行只解掉**範例樹這一道擋**。整棵範例樹底下有 `examples/` 這個帶租戶的子目錄，所以接著會被下面的「子目錄擋」擋下（rc 1）；平的範例子樹（`CONFDIR=components/threshold-exporter/config/conf.d/examples`）照樣組得出來。
+⚠️ 這個放行只解掉**範例樹這一道擋**。整棵範例樹底下有 `examples/` 這個帶租戶的子目錄，所以組出來的 ConfigMap 是路徑編碼的（見下方「子目錄的檔以路徑編碼的 key 出貨」）。
 
 ⚠️ **這道擋的射程是 per-checkout，不是 per-repo**——寫在這裡是因為拒絕訊息給的補救是「指向你自己的樹」，而照字面去指**另一個 checkout／worktree 裡同一棵範例樹**就是綠燈。範例樹的位置由 script 自己的 `__file__` 推導，所以它守的是「跑這一份 script 的這一棵樹」。⛔ 這是**已知邊界不是疏漏**：它要擋的缺陷是「照內建預設值跑」，而預設值一定落在本 checkout；要碰到另一個 checkout 的那棵樹，得自己把完整路徑打出來。改用 `git` 收斂 repo identity 的代價更壞——客戶樹上未必有 `git`，而缺 `git` 時那道判定會**靜默放行**。
 
@@ -140,7 +140,7 @@ steps:
 
 | 擋什麼 | 為什麼不是警告 |
 |---|---|
-| 子目錄裡有 exporter 會讀的檔（租戶檔、子目錄 `_defaults.yaml`） | 組裝是扁平的，那些檔永遠進不了 ConfigMap：子目錄租戶在 Alertmanager 有路由（路由產生器讀整棵樹）、exporter 卻沒有它的閾值；子目錄 `_defaults.yaml` 改得動 CI 算出的有效值、改不動線上。stderr **具名前 5 個、其餘以 `(+N more)` 計數**。只有路由產生器讀的子目錄檔（`_routing_profiles.yaml`、`_domain_policy.yaml`）與 `.` 開頭的目錄不算。詳見下方「組裝是扁平的」 |
+| 子目錄裡有做不成路徑編碼 key 的檔 | 子目錄的檔以「相對路徑、`/` 寫成 `..`」當 key 出貨（見下方），exporter 再把 key 解碼回路徑；解不回唯一路徑的 key 會讓線上讀到另一棵樹。路徑的某一段含 `..`、以 `.` 開頭或結尾、key 超過 253 bytes、兩個路徑只差大小寫（檔與檔、檔與目錄）都擋，**逐條具名** |
 | 同一個租戶 id 出現在兩個檔 | exporter 對整棵 dir 是 hard reject，**每一個**租戶都會失去告警 |
 | 檔名不能當 ConfigMap key | key 必須匹配 `[-._a-zA-Z0-9]+` 且不是 `.` / `..`（k8s `IsConfigMapKey`）。`db b.yaml`、`db-a (copy).yaml` 這種**永遠**不可能成為合法 key，只能改名 |
 | 產出的 ConfigMap 與你的樹對不上 | 組完之後這一步會**讀回它即將寫出的那份 manifest**（還沒落地）：裡面的 key 集合與每個值的長度，必須等於選中的那批載體。⚠️ 落到這一列的成因有**兩類**：⑴ **引數層**——路徑裡的 `,`、`"`、`=` 會讓 kubectl 在讀檔之前就把 `--from-file` 的引數切壞（先過 CSV 再過 `key=path` 兩層切割）⇒ 少一個租戶、或多一個沒人宣告的 key，解法是換一條不含那些字元的路徑；⑵ **內容層**——key 集合正確、只有**長度**對不上，那與路徑無關：值沒能逐位元組通過 kubectl 的 YAML emitter 與這一步的 loader，此時搬樹重跑會得到一模一樣的錯，要比對的是 manifest 裡那個 key 的值與檔案內容。 |
@@ -152,7 +152,7 @@ steps:
 ```bash
 python3 scripts/ops/configmap_assemble.py \
   --config-dir tenants/conf.d --output .build/threshold-config.yaml
-# rc 1 = 設定違規（子目錄裡有 exporter 會讀的檔 / 重複租戶 / 檔名 / 產物與樹對不上 /
+# rc 1 = 設定違規（做不成 key 的路徑或檔名 / 重複租戶 / 產物與樹對不上 /
 #        超過 1 MiB / 沒有載體）
 # rc 2 = 呼叫端或工具錯誤（--config-dir 不存在、kubectl 缺席、起不來、逾時或被 signal 中止、
 #        樹上有 da-guard 驗證會點名的路徑）
@@ -160,12 +160,12 @@ python3 scripts/ops/configmap_assemble.py \
 
 ⚠️ 幾件文件以前沒說的事：
 
-- **組裝是扁平的，分層的 conf.d 會被擋下**：只有 `CONFDIR` **頂層**的檔進得了 ConfigMap（ConfigMap 的 key 平面表達不出子目錄），而 CI 的工具（validate-config、路由產生器、da-guard）讀整棵樹。所以樹上只要有子目錄裡 exporter 會讀的檔——子目錄租戶、子目錄 `_defaults.yaml`——這一步就 **rc 1**、什麼都不寫，stderr 具名前 5 個、其餘以 `(+N more)` 計數。⛔ **這是 breaking change**（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）：以前只印 `WARN`、照常組出少了那些租戶的 ConfigMap，子目錄租戶在線上沒有閾值也沒有告警。出路是把那些檔搬到 `CONFDIR` 頂層（子目錄 `_defaults.yaml` 併進它原本套用的租戶檔）。判定取自 `da-guard parse-tree` 的列檔（`role` 為 config、readers 含 exporter），只有路由產生器讀的子目錄檔（`_routing_profiles.yaml`、`_domain_policy.yaml`）不算，`.` 開頭的目錄 exporter 本來就不進、也不算。⛔ **不要把每個子目錄單獨組裝來繞過**（`CONFDIR=conf.d/team-a`，或 `make sharded-assemble SOURCES=conf.d/team-a,conf.d/team-b`）：每個子目錄會被當成一棵獨立的 conf.d 讀，根目錄的 `_defaults.yaml` 因此丟掉，子目錄的 `_defaults.yaml` 變成同層每個租戶的預設值——線上服務的是 CI 從沒算過的值。擋下的訊息也會這樣說；這種用法偵測不可靠（像 `examples/` 這種平的子樹本來就是合法的 `CONFDIR`），所以不擋。`make sharded-assemble`（每個不平的來源都具名）與 `da-tools init --deploy kustomize`（既有的 conf.d）是同一道擋、同一段訊息。init 只擋得到執行當下的樹，而它寫的 kustomize base 把檔案清單寫死，所以它產生的 pipeline 每次都再檢查一次：validate job（GitLab 是 `validate-config` job）跑 `da-tools gitops-check local --dir <conf.d> --flat`，同一個判定，失敗時 apply 不會跑。讓 ConfigMap 帶得動目錄結構的後續工作也追蹤在 #4266，屆時解除這道擋。
+- **子目錄的檔以路徑編碼的 key 出貨**（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）：ConfigMap 的 key 是平的、不能含 `/`，所以 `CONFDIR` 子目錄裡 exporter 會讀的檔（子目錄租戶、子目錄 `_defaults.yaml`，以及只有路由產生器讀的子目錄檔）以相對路徑當 key，`/` 寫成 `..`：`finance/us/_defaults.yaml` 的 key 是 `finance..us.._defaults.yaml`，另加標記 key `.da-confd-encoding`（內容 `path-v1`）。⛔ **這樣的 ConfigMap 要 exporter 解碼**：chart 以 `--set thresholdConfig.pathEncoded=true` 部署（exporter 帶 `-config-decode-dir`，把掛載點解碼成 emptyDir 裡的真實目錄樹再載入，繼承與熱重載和直接讀那棵樹相同）。沒開的 exporter 遇到帶標記的 ConfigMap 會具名拒收、繼續服務上一份設定；chart 的 config-validation CronJob 也會先解碼再驗證。先開這個值、再 apply 編碼的 ConfigMap 是安全的順序：沒有標記的 ConfigMap 原樣讀。平的 `CONFDIR` 組出來的 ConfigMap 沒有標記、key 與以前逐位元組相同。`.` 開頭的目錄 exporter 不讀，也不出貨。⚠️ 這個行為取代了「組裝是扁平的，子目錄的檔擋下（rc 1）」——更早的版本只印 `WARN`、照常組出少了那些租戶的 ConfigMap。`make sharded-assemble` 的輸出是一個目錄（不是 ConfigMap）：來源的子目錄檔放在相同的相對路徑，要部署成 ConfigMap 時再對它跑 `make configmap-assemble`。`da-tools init --deploy kustomize` 產生的 kustomize base 對子目錄檔寫 `key=../../conf.d/<path>` 與標記 literal；它列的是產生當下的檔案清單，之後加進 conf.d 的檔要自己加進 `files:`。
 - **樹上有讀不到的路徑就整個拒絕**：`da-guard` 驗證會點名的每一條路徑——**斷鏈 symlink**、**取了 config 名字的目錄**（`db-x.yaml/`）、指向目錄的 symlink、FIFO、列不出內容的子目錄、exporter 解不開的檔（YAML 語法錯、多文件）——這一步都會在 stderr 逐條 `ERROR:` 點名（**全部列出、不截斷**），然後 **rc 2**、什麼都不寫。⛔ 以前這類載體只印 `WARN`、照樣組出少一個租戶的 ConfigMap，那個租戶在叢集上沒有告警；現在要先修好或移走它們才組得出來。其他 conf.d 工具也是同一個行為（#3206）。
 - **副檔名大小寫與 exporter 一致**：`DB-A.YAML`、`db-b.YML` 這類載體現在**會**進 ConfigMap。⚠️ 連帶效果：如果你同時有 `db-a.yaml` 與 `DB-A.YAML` 且兩者宣告同一個租戶，這一步會擋下來（以前是靜默丟掉大寫那個、印綠燈）。
 - **這一步失敗時不會刪掉舊產物**：`.build/threshold-config.yaml` 若是前一次跑出來的，它會**原封不動留著**（留半個檔比留舊檔更糟）。⛔ 所以 `kubectl apply` 那一步一定要接在 assemble **成功**之後——非 fail-fast 的 pipeline 會把**舊**設定推上去。
 - **`--output` 必須是一般檔**（[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)）：產物以暫存檔加改名原子取代，寫出來是 `0600`（既有檔也收緊）。`-`、本行程的 stdout（例如 `/dev/stdout`）、裝置、FIFO、socket 結束碼 `2`；要接管線，先寫檔再 `cat`。
-- **⚠️ 上面那個 1 MiB 不是你先撞到的天花板**：`kubectl apply -f`（client-side，也就是本節教的那條命令）會把**整個物件**寫進 `kubectl.kubernetes.io/last-applied-configuration` 這個 annotation，而 k8s 對一個物件的 annotation 總量上限是 **256 KiB**——`data` 上限的四分之一，而且驗證順序在前。超過時 `kubectl apply` 回的是 `metadata.annotations: Too long`，**不點名任何檔**。產物超過那個大小時 assemble 會印一則 `WARN`（不擋），兩條出路：改用 `kubectl apply --server-side -f`（不存那個 annotation），或把租戶拆開（`make sharded-assemble`）。
+- **⚠️ 上面那個 1 MiB 不是你先撞到的天花板**：`kubectl apply -f`（client-side，也就是本節教的那條命令）會把**整個物件**寫進 `kubectl.kubernetes.io/last-applied-configuration` 這個 annotation，而 k8s 對一個物件的 annotation 總量上限是 **256 KiB**——`data` 上限的四分之一，而且驗證順序在前。超過時 `kubectl apply` 回的是 `metadata.annotations: Too long`，**不點名任何檔**。產物超過那個大小時 assemble 會印一則 `WARN`（不擋），出路是改用 `kubectl apply --server-side -f`（不存那個 annotation；Argo CD 開 `ServerSideApply=true`）。⚠️ 把租戶拆到多個 ConfigMap 不是出路：exporter 只讀一個掛載。超過 1 MiB 時組裝擋下並具名最大的幾個檔，目前只能縮小載體。
 
 ### Method B: Helm values overlay
 
