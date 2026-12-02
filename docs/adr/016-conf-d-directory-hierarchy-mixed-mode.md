@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-04-18
-updated_at: 2026-11-24
+updated_at: 2026-12-02
 ---
 # ADR-016: conf.d/ 目錄分層 + 混合模式 + 遷移策略
 
@@ -26,6 +26,8 @@ updated_at: 2026-11-24
 2026-11-22 修訂：改寫為現行行為。
 
 2026-11-24 修訂（owner 裁決）：撤回「由目錄路徑推斷 `_metadata` 預設值」，`_metadata` 是唯一來源，目錄路徑與它矛盾時 CI 擋下；補上分層在標準部署下不成立的限制。
+
+2026-12-02 修訂（owner 裁決）：扁平的部署組裝遇到子目錄裡 exporter 會讀的檔時改為擋下，不再只印 WARN。
 
 ## 決策
 
@@ -108,7 +110,7 @@ Run with --apply to move them. (1 files will be moved)
 ## 後果與已知限制
 
 - **`_metadata` 是 domain／region／environment 的唯一來源，目錄路徑不提供預設值。** 其中 domain 與 environment 是 tenant-api 判定 RBAC 範圍的輸入，只有不受範圍限制的管理員能改（[ADR-027](027-tenant-api-caller-identity.md) §7）；若由路徑推斷，任何能移動檔案的人都能改變一個租戶的授權範圍。而且推斷出來的值幾乎沒有讀者：tenant-api 只讀根目錄的租戶檔，標準部署又是扁平的（見下一條），線上 exporter 看不到目錄。所以分層之後 `_metadata` 仍要手填；`migrate-conf-d` 依 `_metadata` 決定檔案放哪個目錄，方向一致。`check_path_metadata_consistency.py --ci` 在目錄第一段與 `domain` 矛盾、或某一段是已知環境名而與 `environment` 矛盾時擋下（結束碼 1），讓目錄結構不會誤導讀者。
-- **分層在標準部署下不成立。** 客戶部署用的 `configmap-assemble` 是扁平組裝：只有 conf.d 頂層的檔會進 ConfigMap，子目錄裡的租戶與子目錄的 `_defaults.yaml` 都到不了線上的 exporter，組裝只印 WARN（[GitOps 部署](../integration/gitops-deployment.md) §3）。CI 的工具與路由產生器讀整棵樹，線上 exporter 讀平的一層，兩邊對同一個租戶會得到不同的結果，子目錄租戶在線上甚至不存在。處理方式追蹤在 [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)。
+- **分層目前部署不出去。** 客戶部署用的組裝（`configmap-assemble`、`sharded-assemble`、`da-tools init --deploy kustomize` 產生的 kustomize base）都是扁平的：ConfigMap 的 key 表達不出子目錄，只有 conf.d 頂層的檔進得去。CI 的工具與路由產生器讀整棵樹，所以子目錄租戶若照常出貨，會在 Alertmanager 有路由、在 exporter 沒有閾值；子目錄 `_defaults.yaml` 只改得動 CI 算出的有效值。因此遇到子目錄裡 exporter 會讀的檔（子目錄租戶、子目錄 `_defaults.yaml`）時：`configmap-assemble` 與 `sharded-assemble` 擋下、具名列出、什麼都不寫；`da-tools init --deploy kustomize` 在產生時擋下，而 kustomize base 的檔案清單是產生當下寫死的，所以之後才加進子目錄的檔，由 init 產生的 pipeline 在 validate 階段、apply 之前擋下（`da-tools gitops-check local --flat`，同一個判定；[GitOps 部署](../integration/gitops-deployment.md) §3）。只有路由產生器讀的子目錄檔不在此限。把每個子目錄當成獨立來源組裝不是出路：那樣組出的 ConfigMap 沒有根目錄的 `_defaults.yaml`，子目錄的 `_defaults.yaml` 反而套用到同層每個租戶。讓 ConfigMap 帶得動目錄結構、解除這道擋的工作追蹤在 [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)。
 - **metric 不帶路徑。** 目錄深度不影響 metric label，`tenant` 仍是唯一的租戶鍵；搬目錄不會改變任何 series。
 - **子目錄 `_defaults.yaml` 裡的路由鍵不被讀。** 子目錄 `_defaults.yaml` 的 `defaults:` 區塊裡寫 `_routing*`，沒有任何元件消費；路由生成器會點名它（`routing_in_unread_location`），`--validate` 時擋下。
 

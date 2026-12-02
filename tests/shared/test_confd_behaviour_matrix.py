@@ -405,7 +405,29 @@ def _cells(tool: str, reason: str, *rows: str) -> dict[tuple[str, str], str]:
 
 #: Cells that break the invariant today, measured against this contract.
 #: Each is strict: a fixed cell XPASSes and goes red until it is deleted.
-XFAIL: dict[tuple[str, str], str] = {}
+XFAIL: dict[tuple[str, str], str] = {
+    # #4266 step B (owner 2026-12-02): the FLAT deployment assemblies refuse a
+    # tree with files the exporter reads in subdirectories (rc 1, named) — and
+    # the `control` tree's tenant sits in `team/`. Go serves it; these two
+    # cannot ship it until the ConfigMap carries the tree, the follow-up step
+    # of the same issue, on which these cells XPASS and the entries go.
+    # (`hidden_entries`, the other control row, stays green: a `.`-directory
+    # is not a subdirectory the refusal counts.)
+    **_cells("configmap_assemble", "X: #4266 (ConfigMap carries the tree) lifts the "
+             "flat-assembly refusal of a nested tree", "control"),
+    **_cells("assemble_config_dir", "X: #4266 (ConfigMap carries the tree) lifts the "
+             "flat-assembly refusal of a nested tree", "control"),
+}
+
+#: What an XFAIL cell must still do (exit code, a string its output holds),
+#: checked BEFORE the invariant, with `pytest.fail` — which the
+#: `xfail(raises=AssertionError)` does not catch. So the entry excuses the
+#: one expected refusal, not any breakage of the cell: the same tool exiting
+#: 2 (or 1 for another reason) on that tree is red.
+XFAIL_EXPECTS: dict[tuple[str, str], tuple[int, str]] = {
+    ("configmap_assemble", "control"): (1, "reads in subdirectories: team/b.yaml"),
+    ("assemble_config_dir", "control"): (1, "reads in subdirectories: team/b.yaml"),
+}
 
 # ── running one cell ────────────────────────────────────────────────────
 
@@ -630,11 +652,22 @@ def test_tool_follows_go_on_the_tree(box, tool, row):
     bad = oracle_problems(c)
     if bad:
         pytest.fail("\n".join(bad))
+    expect = XFAIL_EXPECTS.get((tool, row))
+    if expect is not None:
+        rc, says = expect
+        if c.rc != rc or says not in c.out:
+            pytest.fail(f"{tool} on {row}: the XFAIL excuses exit {rc} saying "
+                        f"{says!r}; got exit {c.rc}\n{c.out[-1500:]}")
     bad = violations(c)
     assert not bad, f"{tool} on {row}:\n" + "\n".join(bad)
 
 
 # ── the table's own consistency ─────────────────────────────────────────
+
+
+def test_xfail_expectations_belong_to_xfail_cells():
+    stray = sorted(k for k in XFAIL_EXPECTS if k not in XFAIL)
+    assert not stray, f"XFAIL_EXPECTS entries for no XFAIL cell: {stray}"
 
 
 def test_xfail_keys_are_cells_of_the_matrix():

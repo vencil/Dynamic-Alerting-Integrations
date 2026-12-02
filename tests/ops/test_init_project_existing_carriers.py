@@ -104,6 +104,15 @@ def _place(out: Path, rel: str, body) -> Path:
 
 
 _ONE = 'tenants:\n  db-c:\n    mysql_connections: "5"\n'
+
+
+def _deploy_for(rel: str) -> tuple:
+    """A carrier below the conf.d root refuses the default `--deploy
+    kustomize` (#4266: its ConfigMap is flat), so the skip cases with one run
+    under helm — the skip is what they measure, not the deploy."""
+    return ("--deploy", "helm") if "/" in rel else ()
+
+
 _TWO = ('tenants:\n  db-c:\n    mysql_connections: "5"\n'
         '  db-d:\n    mysql_connections: "6"\n')
 
@@ -153,7 +162,7 @@ def test_a_tenant_the_customers_file_may_declare_is_skipped(
     theirs = _place(out, rel, body)
     before = theirs.read_bytes()
 
-    run = _rerun(out, f"{BASE_TENANTS},{tenant}")
+    run = _rerun(out, f"{BASE_TENANTS},{tenant}", *_deploy_for(rel))
 
     assert run.returncode == 0, run.stderr[-800:]
     # init 沒有為它另造載體：conf.d 只有 init 自己的三個檔＋客戶那一個
@@ -440,24 +449,65 @@ def test_the_deploy_artifacts_name_the_customers_carrier(tmp_path):
         "db-c": ["conf.d/db-c.yml"]}
 
 
+@pytest.mark.parametrize("dry", [False, True], ids=["run", "dry-run"])
 @pytest.mark.parametrize("deploy", ["kustomize", "helm"])
-def test_a_skipped_tenant_below_the_root_is_named_for_kustomize(tmp_path,
-                                                                deploy):
-    """F3：`configMapGenerator.files` 是扁平的，子目錄載體進不了 ConfigMap。"""
+def test_a_tree_with_a_nested_carrier_is_refused_for_kustomize(tmp_path,
+                                                               deploy, dry):
+    """#4266（owner 2026-12-02 拍板 B）：`configMapGenerator.files` 是扁平的，
+    子目錄裡 exporter 會讀的檔進不了 ConfigMap。以前只 WARN、rc 0，部署出去
+    子目錄租戶在線上不存在；現在 `--deploy kustomize` 在寫入任何東西之前拒絕
+    （rc 1、具名、什麼都不寫，`--dry-run` 也一樣）。helm 不經
+    configMapGenerator：照常跑、不提這件事（誤紅對照組）。"""
     out = _brownfield(tmp_path)
     _place(out, "prod/db-c.yaml", _ONE)
-    run = _rerun(out, RERUN_TENANTS, "--deploy", deploy)
-    assert run.returncode == 0, run.stderr[-800:]
-    says = ("db-c's carrier conf.d/prod/db-c.yaml is below the conf.d root, "
-            "so it is not in the kustomize ConfigMap")
+    before = _snapshot(out)
+    run = _rerun(out, RERUN_TENANTS, "--deploy", deploy,
+                 *(["--dry-run"] if dry else []))
+    says = "has 1 file(s) threshold-exporter reads in subdirectories: prod/db-c.yaml"
     if deploy == "kustomize":
+        assert run.returncode == 1, (run.returncode, run.stderr[-800:])
         assert says in run.stderr, run.stderr
-        assert says in run.stdout
-        assert "gitops-deployment.md §3" in run.stderr
+        assert "#4266" in run.stderr, run.stderr
+        assert "Nothing was written" in run.stderr, run.stderr
+        assert _snapshot(out) == before, "拒絕時不得寫入任何檔案"
+        assert not (out / ".da-init.yaml").exists()
     else:
-        # helm 不經 configMapGenerator：不該對它說 kustomize 的事
+        assert run.returncode == 0, run.stderr[-800:]
         assert says not in run.stderr
     assert not (out / "conf.d" / "db-c.yaml").exists()
+
+
+def test_a_subdirectory_defaults_alone_refuses_kustomize(tmp_path):
+    """#4266：子目錄裡只有 `_defaults.yaml`、沒有租戶也擋——CI 會把它併進底下
+    的有效值，扁平的 ConfigMap 帶不走它。"""
+    out = _brownfield(tmp_path)
+    _place(out, "team/_defaults.yaml", "defaults:\n  mysql_connections: 70\n")
+    before = _snapshot(out)
+    run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize")
+    assert run.returncode == 1, (run.returncode, run.stderr[-800:])
+    assert ("has 1 file(s) threshold-exporter reads in subdirectories: "
+            "team/_defaults.yaml") in run.stderr, run.stderr
+    assert _snapshot(out) == before, "拒絕時不得寫入任何檔案"
+
+
+def test_the_nested_refusal_follows_the_cli_language(tmp_path):
+    """zh 介面：拒絕列帶中文引言，具名與理由沿用共用訊息（同一份判定與措辭）。"""
+    out = _brownfield(tmp_path)
+    _place(out, "prod/db-c.yaml", _ONE)
+    run = _rerun(out, RERUN_TENANTS, lang="zh_TW.UTF-8")
+    assert run.returncode == 1, (run.returncode, run.stderr[-800:])
+    assert "init 拒絕執行" in run.stderr, run.stderr
+    assert "conf.d 子目錄" in run.stderr and "prod/db-c.yaml" in run.stderr, run.stderr
+
+
+def test_a_hidden_subdirectory_does_not_refuse_kustomize(tmp_path):
+    """誤紅對照組：exporter 的 walk 不進 `.` 開頭的目錄，那裡的檔誰都不讀，
+    這裡也不擋。"""
+    out = _brownfield(tmp_path)
+    _place(out, ".draft/db-c.yaml", _ONE)
+    run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize")
+    assert run.returncode == 0, run.stderr[-800:]
+    assert "subdirectories" not in run.stderr
 
 
 def test_helm_values_do_not_skeleton_a_skipped_tenant(tmp_path):
@@ -531,7 +581,7 @@ def test_the_printed_guard_command_runs_and_lists_the_file(
         tmp_path, da_guard, case, rel, body, tenant):
     out = _brownfield(tmp_path)
     _place(out, rel, body)
-    run = _rerun(out, f"{BASE_TENANTS},{tenant}")
+    run = _rerun(out, f"{BASE_TENANTS},{tenant}", *_deploy_for(rel))
     assert run.returncode == 0, run.stderr[-800:]
     hint = _GUARD_HINT.search(run.stderr)
     assert hint, run.stderr

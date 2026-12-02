@@ -562,13 +562,28 @@ class TestRefusesTheFailureWideningArms:
         assert "ALLOW_SAMPLE_CONFDIR=1" in r.stderr, r.stderr
         assert not _out(tmp_path).exists()
 
-    def test_the_repo_sample_tree_is_legal_when_explicitly_allowed(
+    def test_the_opt_in_lifts_the_sample_refusal_and_nothing_else(
             self, tmp_path, kubectl_shim):
-        """CONTROL on the real tree, and the half the refusal above must not
-        be allowed to hide: the block is about INTENT, not about the tree
-        being malformed. Without this arm the refusal would also be satisfied
-        by the sample tree having gone invalid."""
+        """The block is about INTENT, not about the tree being malformed —
+        so the opt-in lifts exactly it. #4266: the whole sample tree holds
+        `examples/`, a subdirectory with tenants, so the NEXT refusal (a
+        flat assembly of a tree that is not flat) is what it then hits; the
+        sample refusal itself is gone from stderr."""
         r = _run(SAMPLE_TREE, _out(tmp_path), shim=kubectl_shim,
+                 env_extra={"ALLOW_SAMPLE_CONFDIR": "1"})
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "SAMPLE" not in r.stderr, r.stderr
+        assert "examples/es-prod.yaml" in r.stderr, r.stderr
+        assert not _out(tmp_path).exists()
+
+    def test_a_flat_sample_subtree_is_legal_when_explicitly_allowed(
+            self, tmp_path, kubectl_shim):
+        """CONTROL on real sample material, and the half the refusal above
+        must not be allowed to hide: without this arm the refusal would also
+        be satisfied by the sample tree having gone invalid. `examples/` is
+        the flat part of it (a subtree of the sample, so the opt-in is
+        needed — `test_a_subdirectory_of_the_sample_tree_is_refused`)."""
+        r = _run(SAMPLE_TREE / "examples", _out(tmp_path), shim=kubectl_shim,
                  env_extra={"ALLOW_SAMPLE_CONFDIR": "1"})
         assert r.returncode == 0, r.stdout + r.stderr
         assert _out(tmp_path).exists()
@@ -654,7 +669,11 @@ class TestTheSampleTreeBlockCannotBeWalkedAround:
         """
         other = (tmp_path / "second-checkout"
                  / SAMPLE_TREE.relative_to(REPO))
-        shutil.copytree(SAMPLE_TREE, other)
+        # Without `examples/`: since #4266 a tree with tenants in a
+        # subdirectory is refused on its own account, which is not the axis
+        # this arm measures. The root files are the same bytes.
+        shutil.copytree(SAMPLE_TREE, other,
+                        ignore=shutil.ignore_patterns("examples"))
         assert (other / "db-a.yaml").read_bytes() == (
             SAMPLE_TREE / "db-a.yaml").read_bytes(), "the fixture lost its point"
         r = _run(other, _out(tmp_path), shim=kubectl_shim)
@@ -817,38 +836,111 @@ class TestNeverTreatsCannotMeasureAsClean:
                          "--output", str(_out(tmp_path))]) == 0  # … not our axis
 
 
-class TestSpeaksForTheArtifactNotTheTree:
-    """The ConfigMap key plane is flat. Both halves of that are pinned here."""
+class TestATreeThatIsNotFlatIsRefused:
+    """#4266 (owner ruling 2026-12-02, route B): the ConfigMap key plane is
+    flat, so a file the exporter reads in a subdirectory can never ship
+    through this path. It used to be a WARN and a ConfigMap without it — the
+    tenant had routes (the generator reads the whole tree) and no thresholds.
+    Now it is refused: rc 1, every such file named (first 5, `(+N more)`),
+    kubectl never called, nothing written."""
 
-    def test_a_nested_duplicate_does_not_block_a_shippable_artifact(
+    def test_a_tenant_in_a_subdirectory_is_refused_and_named(
             self, tmp_path, kubectl_shim):
-        """A second declaration under a subdirectory never reaches the
-        ConfigMap through this path, so refusing the build over it blocks a
-        deployable artifact — and tells the operator something untrue about
-        what the exporter would do with the thing being built."""
-        d = _tree(tmp_path, ["db-a.yaml"])
-        sub = d / "examples"
-        sub.mkdir()
-        (sub / "db-a.yaml").write_text(_TENANT.format(t="db-a"), encoding="utf-8")
-        r = _run(d, _out(tmp_path), shim=kubectl_shim)
-        assert r.returncode == 0, r.stdout + r.stderr
-
-    def test_the_subtree_that_will_not_ship_is_named(self, tmp_path, kubectl_shim):
-        """The other half: flat selection is only honest if it says so."""
         d = _tree(tmp_path, ["db-a.yaml"])
         sub = d / "region-eu"
         sub.mkdir()
         (sub / "db-b.yaml").write_text(_TENANT.format(t="db-b"), encoding="utf-8")
         r = _run(d, _out(tmp_path), shim=kubectl_shim)
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "region-eu/db-b.yaml" in r.stderr, r.stderr
+        assert "#4266" in r.stderr, r.stderr
+        assert "WARN" not in r.stderr, r.stderr
+        assert not _out(tmp_path).exists()
+
+    def test_a_nested_duplicate_is_refused_as_nested(self, tmp_path, kubectl_shim):
+        """The declaration under a subdirectory is no longer "a file that
+        will not ship" — the tree is refused before the uniqueness question
+        is asked, so the reason given is the nesting, not a duplicate."""
+        d = _tree(tmp_path, ["db-a.yaml"])
+        sub = d / "examples"
+        sub.mkdir()
+        (sub / "db-a.yaml").write_text(_TENANT.format(t="db-a"), encoding="utf-8")
+        r = _run(d, _out(tmp_path), shim=kubectl_shim)
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "examples/db-a.yaml" in r.stderr, r.stderr
+        assert tu.CHECK_NAME not in r.stderr, r.stderr
+        assert not _out(tmp_path).exists()
+
+    def test_a_subdirectory_defaults_without_tenants_is_refused(
+            self, tmp_path, kubectl_shim):
+        """A subdirectory `_defaults.yaml` alone is refused too: CI merges it
+        into the effective values of whatever sits below it, the cluster
+        would not."""
+        d = _tree(tmp_path, ["db-a.yaml"])
+        sub = d / "team"
+        sub.mkdir()
+        (sub / "_defaults.yaml").write_text(_DEFAULTS, encoding="utf-8")
+        r = _run(d, _out(tmp_path), shim=kubectl_shim)
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "team/_defaults.yaml" in r.stderr, r.stderr
+        assert not _out(tmp_path).exists()
+
+    def test_a_long_list_is_cut_at_five(self, tmp_path, kubectl_shim):
+        d = _tree(tmp_path, ["db-a.yaml"])
+        sub = d / "many"
+        sub.mkdir()
+        for i in range(7):
+            (sub / f"t-{i}.yaml").write_text(_TENANT.format(t=f"t-{i}"),
+                                             encoding="utf-8")
+        r = _run(d, _out(tmp_path), shim=kubectl_shim)
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "7 file(s)" in r.stderr and "(+2 more)" in r.stderr, r.stderr
+
+    def test_a_previous_artifact_is_named_as_not_this_tree(
+            self, tmp_path, kubectl_shim):
+        """assemble and `kubectl apply` are two steps: an old manifest left
+        at --output must not read as this run's."""
+        d = _tree(tmp_path, ["db-a.yaml"])
+        out = _out(tmp_path)
+        out.parent.mkdir(parents=True)
+        out.write_text("old\n", encoding="utf-8")
+        (d / "sub").mkdir()
+        (d / "sub" / "db-b.yaml").write_text(_TENANT.format(t="db-b"),
+                                             encoding="utf-8")
+        r = _run(d, out, shim=kubectl_shim)
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "PREVIOUS run" in r.stderr, r.stderr
+        assert out.read_text(encoding="utf-8") == "old\n"
+
+    def test_a_hidden_subdirectory_is_not_a_subdirectory_here(
+            self, tmp_path, kubectl_shim):
+        """誤紅對照組: the exporter's walk prunes `.`-prefixed directories,
+        so what is in one is read by no one — and refused by no one."""
+        d = _tree(tmp_path, ["db-a.yaml"])
+        (d / ".draft").mkdir()
+        (d / ".draft" / "db-b.yaml").write_text(_TENANT.format(t="db-b"),
+                                                encoding="utf-8")
+        r = _run(d, _out(tmp_path), shim=kubectl_shim)
         assert r.returncode == 0, r.stdout + r.stderr
-        assert "db-b.yaml" in r.stderr, r.stderr
+
+    def test_a_nested_file_only_the_generator_reads_is_not_refused(
+            self, tmp_path, kubectl_shim):
+        """誤紅對照組: the judgement is da-guard's `readers`, not "anything
+        in a subdirectory" — a subdirectory routing-profile file is the
+        route generator's, read where it runs, never the exporter's."""
+        d = _tree(tmp_path, ["db-a.yaml"])
+        (d / "team").mkdir()
+        (d / "team" / "_routing_profiles.yaml").write_text(
+            "routing_profiles: {}\n", encoding="utf-8")
+        r = _run(d, _out(tmp_path), shim=kubectl_shim)
+        assert r.returncode == 0, r.stdout + r.stderr
 
     def test_a_flat_tree_says_nothing_about_nesting(self, tmp_path, kubectl_shim):
-        """必響對照組: without this the assertion above has no discrimination."""
+        """必響對照組: without this the refusals above have no discrimination."""
         d = _tree(tmp_path, ["db-a.yaml"])
         r = _run(d, _out(tmp_path), shim=kubectl_shim)
         assert r.returncode == 0
-        assert "region-eu" not in r.stderr
+        assert "subdirector" not in r.stderr
         assert "WARN" not in r.stderr
 
 
