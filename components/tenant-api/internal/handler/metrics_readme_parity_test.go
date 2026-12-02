@@ -45,8 +45,8 @@ type metricFamily struct {
 
 // sourceFamilies: every family this package writes, read by
 // pkg/metricdecl.Exposition (the one reader of Go metric declarations,
-// #4387). A family whose label set the reader cannot read is Dynamic: its
-// labels stay nil, which no README row equals, so it fails here.
+// #4387). A family whose label set the reader cannot read is Dynamic, and
+// fails here by name.
 func sourceFamilies(t *testing.T) map[string]metricFamily {
 	t.Helper()
 	decls, err := metricdecl.Exposition(".")
@@ -55,6 +55,12 @@ func sourceFamilies(t *testing.T) map[string]metricFamily {
 	}
 	out := map[string]metricFamily{}
 	for name, d := range decls {
+		if d.Dynamic {
+			// nil labels would equal a README row that lists none.
+			t.Errorf("%s (%s): its label set is not readable off the source — write its series lines whole "+
+				"(name, label block, value) so the README can be checked against them", name, d.Pos)
+			continue
+		}
 		fam := metricFamily{typ: d.Type, labels: d.Labels}
 		if len(fam.labels) == 0 {
 			fam.labels = nil

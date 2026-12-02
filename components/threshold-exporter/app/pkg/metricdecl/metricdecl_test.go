@@ -116,6 +116,39 @@ const name = "not_a_literal_here"
 	}
 }
 
+// The package is found by its import path, not by the name "prometheus": an
+// alias wraps a Registerer as well (a family declared in another file under
+// the usual name is then Dynamic too), and an aliased constructor is read; a
+// dot import calls it by no name, so every family is Dynamic.
+func TestClientGolang_AnAliasedImportIsTheSamePackage(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  map[string]want
+	}{
+		"aliased wrapper": {map[string]string{
+			"gauge.go":    "package a\n\nvar g = prometheus.NewGauge(prometheus.GaugeOpts{Name: \"g\"})\n",
+			"register.go": "package a\n\nimport p \"github.com/prometheus/client_golang/prometheus\"\n\nfunc init() {\n\tp.WrapRegistererWith(p.Labels{\"tenant\": \"x\"}, reg).MustRegister(g)\n}\n",
+		}, map[string]want{"g": {dynamic: true}}},
+		"aliased constructor": {map[string]string{
+			"a.go": "package a\n\nimport p \"github.com/prometheus/client_golang/prometheus\"\n\nvar v = p.NewGaugeVec(p.GaugeOpts{Name: \"v\"}, []string{\"tenant\"})\n",
+		}, map[string]want{"v": {labels: []string{"tenant"}}}},
+		"dot import": {map[string]string{
+			"gauge.go": "package a\n\nvar g = prometheus.NewGauge(prometheus.GaugeOpts{Name: \"g\"})\n",
+			"dot.go":   "package a\n\nimport . \"github.com/prometheus/client_golang/prometheus\"\n\nvar r = WrapRegistererWith(nil, nil)\n",
+		}, map[string]want{"g": {dynamic: true}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := ClientGolang(writeTree(t, tc.files))
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(t, got, tc.want)
+		})
+	}
+}
+
 // A Registerer wrapped with labels adds them to every family registered
 // through it, which no declaration shows: every family is Dynamic.
 func TestClientGolang_AWrappedRegistererMakesEveryFamilyDynamic(t *testing.T) {

@@ -123,13 +123,37 @@ func isNil(e ast.Expr) bool {
 	return ok && id.Name == "nil"
 }
 
-func promCall(call *ast.CallExpr, names ...string) (string, bool) {
+// clientGolangPath is the import path of client_golang's prometheus package.
+const clientGolangPath = "github.com/prometheus/client_golang/prometheus"
+
+// promNames are the names *f* calls client_golang's prometheus package by:
+// "prometheus", and the alias of each import of it. dot is true when the file
+// imports it with ".", so its calls name no package at all.
+func promNames(f *ast.File) (names map[string]bool, dot bool) {
+	names = map[string]bool{"prometheus": true}
+	for _, imp := range f.Imports {
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil || path != clientGolangPath || imp.Name == nil {
+			continue
+		}
+		switch imp.Name.Name {
+		case ".":
+			dot = true
+		case "_":
+		default:
+			names[imp.Name.Name] = true
+		}
+	}
+	return names, dot
+}
+
+func promCall(call *ast.CallExpr, pkgs map[string]bool, names ...string) (string, bool) {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
 		return "", false
 	}
 	pkg, ok := sel.X.(*ast.Ident)
-	if !ok || pkg.Name != "prometheus" {
+	if !ok || !pkgs[pkg.Name] {
 		return "", false
 	}
 	for _, n := range names {
@@ -184,7 +208,8 @@ func ClientGolang(root string, skip ...string) (map[string]Metric, error) {
 	}
 	c := &collector{out: map[string]Metric{}}
 	// wrapped: a Registerer wrapped with labels adds them to every family
-	// registered through it, which no declaration shows.
+	// registered through it, which no declaration shows. A file importing the
+	// package with "." calls it by no name this reader can see: the same.
 	wrapped := false
 	fset := token.NewFileSet()
 	for _, path := range files {
@@ -192,17 +217,21 @@ func ClientGolang(root string, skip ...string) (map[string]Metric, error) {
 		if err != nil {
 			return nil, err
 		}
+		pkgs, dot := promNames(f)
+		if dot {
+			wrapped = true
+		}
 		var addErr error
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok || addErr != nil {
 				return addErr == nil
 			}
-			if _, ok := promCall(call, "WrapRegistererWith", "WrapRegistererWithPrefix", "WrapCollectorWith", "WrapCollectorWithPrefix"); ok {
+			if _, ok := promCall(call, pkgs, "WrapRegistererWith", "WrapRegistererWithPrefix", "WrapCollectorWith", "WrapCollectorWithPrefix"); ok {
 				wrapped = true
 			}
 			pos := fset.Position(call.Pos()).String()
-			if _, ok := promCall(call, "NewDesc"); ok && len(call.Args) >= 3 {
+			if _, ok := promCall(call, pkgs, "NewDesc"); ok && len(call.Args) >= 3 {
 				bl, ok := call.Args[0].(*ast.BasicLit)
 				if !ok || bl.Kind != token.STRING {
 					return true
@@ -215,7 +244,7 @@ func ClientGolang(root string, skip ...string) (map[string]Metric, error) {
 				addErr = c.add(metric(name, labels, static, pos))
 				return true
 			}
-			fn, ok := promCall(call, "NewCounter", "NewGauge", "NewHistogram", "NewSummary",
+			fn, ok := promCall(call, pkgs, "NewCounter", "NewGauge", "NewHistogram", "NewSummary",
 				"NewCounterVec", "NewGaugeVec", "NewHistogramVec", "NewSummaryVec")
 			if !ok || len(call.Args) == 0 {
 				return true
