@@ -1205,7 +1205,7 @@ jobs:
     # aggregate below, which needs every shard of this job to succeed (the
     # same pattern as go-tests). A matrix job reports one check per shard,
     # none of them under the required name.
-    name: Python Tests — run (${{ matrix.shard }}/3)
+    name: Python Tests — run (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     # Least-privilege token (CodeQL: workflow-missing-permissions, same
     # class as the Go split jobs): tests + coverage-artifact upload need
@@ -1213,16 +1213,20 @@ jobs:
     permissions:
       contents: read
     strategy:
-      # `shard`: the tree is split across parallel jobs by `--shard=K/3`
+      # `shard`: the tree is split across parallel jobs by `--shard=K/4`
       # (tests/_shard.py — a crc32 of the nodeid, so every job computes the
       # same partition). This pytest step was the required path's longest
       # step; splitting it is what shortens the path. The gate job below
       # reads `needs.python-tests-run.result`, which is `failure` if ANY
-      # shard fails, so it needs no change. ⛔ The list and the `/3` in the
-      # pytest command must name the same N — a shorter list silently drops
-      # a shard's tests; tests/ops/test_ci_pytest_shards.py pins them.
+      # shard fails, so it needs no change. ⛔ The list, the `/4` in the
+      # pytest command and the count the combine step expects must name the
+      # same N — a shorter list silently drops a shard's tests;
+      # tests/ops/test_ci_pytest_shards.py pins all three.
+      # N=4 (#4224): with 3, the Python shards were still the critical path
+      # (pytest p50 924/1195/1001 s over 15 runs, against ~520 s for the
+      # longest other job), and no single test dominates a shard.
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
       fail-fast: false
     env:
       # The pytest session builds da-guard / da-crdecode / da-read up front
@@ -1594,7 +1598,7 @@ jobs:
         # Coverage source is defined in pyproject.toml [tool.coverage.run]
         # Do NOT use --cov=<path> here — it overrides pyproject.toml source list
         # and would silently exclude components/da-tools/app from measurement.
-        # --cov-fail-under=0: a shard measures a third of the tree, so the
+        # --cov-fail-under=0: a shard measures a quarter of the tree, so the
         # floor is applied once, on the combined data, in the python-tests
         # gate below.
         # -n auto: parallel execution via pytest-xdist (see Install step).
@@ -1623,7 +1627,7 @@ jobs:
         # --shard: this job's slice of the tree (see the matrix comment).
         env:
           COVERAGE_CORE: sysmon
-        run: pytest tests/ --ignore=tests/shared/test_property.py --ignore=tests/ops/test_benchmark.py --ignore=tests/shared/test_pipeline_integration.py --ignore=tests/federation-e2e -x --tb=short --timeout=300 -n auto --cov --cov-report= --cov-fail-under=0 --durations=40 --durations-min=1.0 --shard=${{ matrix.shard }}/3
+        run: pytest tests/ --ignore=tests/shared/test_property.py --ignore=tests/ops/test_benchmark.py --ignore=tests/shared/test_pipeline_integration.py --ignore=tests/federation-e2e -x --tb=short --timeout=300 -n auto --cov --cov-report= --cov-fail-under=0 --durations=40 --durations-min=1.0 --shard=${{ matrix.shard }}/4
 
       - name: Upload raw coverage data (this shard)
         if: always()
@@ -1741,8 +1745,8 @@ jobs:
             n=$((n + 1))
             cp "$f" ".coverage.shard$n"
           done
-          if [ "$n" -ne 3 ]; then
-            echo "::error::expected 3 shard coverage files, found $n"
+          if [ "$n" -ne 4 ]; then
+            echo "::error::expected 4 shard coverage files, found $n"
             exit 1
           fi
           python -m coverage combine .coverage.shard*
