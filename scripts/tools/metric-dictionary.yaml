@@ -334,7 +334,7 @@ kafka_brokers:
   note: "Broker count — max by(tenant), 反轉閾值 (<)"
 
 # ────────────────────────────────────────
-# RabbitMQ (kbudde/rabbitmq_exporter)
+# RabbitMQ (built-in rabbitmq_prometheus plugin)
 # ────────────────────────────────────────
 rabbitmq_queue_messages_ready:
   maps_to: rabbitmq_queue_messages
@@ -360,35 +360,17 @@ rabbitmq_connections:
   rule_pack: rabbitmq
   note: "Total connections — max by(tenant)"
 
-rabbitmq_node_mem_used:
-  maps_to: rabbitmq_node_mem_percent
-  golden_rule: RabbitMQHighMemory
-  rule_pack: rabbitmq
-  note: "Node memory used — 由 normalization rule 計算 % (mem_used / mem_limit)"
-
 rabbitmq_process_resident_memory_bytes:
   maps_to: rabbitmq_node_mem_percent
   golden_rule: RabbitMQHighMemory
   rule_pack: rabbitmq
-  note: "內建 rabbitmq_prometheus 外掛的 node 記憶體用量（與 kbudde 的 rabbitmq_node_mem_used 是同一個量，#3929）"
-
-rabbitmq_node_mem_alarm:
-  maps_to: null
-  golden_rule: RabbitMQMemoryAlarm
-  rule_pack: rabbitmq
-  note: "kbudde 的逐節點 memory alarm（0/1），狀態型告警、不讀閾值（#3973）"
+  note: "內建 rabbitmq_prometheus 外掛的 node 記憶體用量（#3929）"
 
 rabbitmq_alarms_memory_used_watermark:
   maps_to: null
   golden_rule: RabbitMQMemoryAlarm
   rule_pack: rabbitmq
   note: "內建 rabbitmq_prometheus 外掛的本節點 memory alarm（0/1）；要抓 /metrics，/metrics/detailed 不帶、/metrics/per-object 4.2.0 起才帶（#3973）"
-
-rabbitmq_node_disk_free_alarm:
-  maps_to: null
-  golden_rule: RabbitMQDiskAlarm
-  rule_pack: rabbitmq
-  note: "kbudde 的逐節點 free-disk alarm（0/1），狀態型告警、不讀閾值（#3973）"
 
 rabbitmq_alarms_free_disk_space_watermark:
   maps_to: null

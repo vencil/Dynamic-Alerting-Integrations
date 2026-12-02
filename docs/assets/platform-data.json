@@ -375,8 +375,8 @@
         "disk_free",
         "connections"
       ],
-      "display": "RabbitMQ (kbudde/rabbitmq_exporter)",
-      "exporterFull": "kbudde/rabbitmq_exporter or built-in Prometheus plugin",
+      "display": "RabbitMQ (built-in rabbitmq_prometheus plugin)",
+      "exporterFull": "rabbitmq",
       "defaults": {
         "rabbitmq_node_mem_percent": {
           "value": 90,

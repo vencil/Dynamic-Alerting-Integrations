@@ -93,8 +93,10 @@ def test_a_ledger_row_for_a_checked_pack_fails() -> None:
 def test_a_ledger_row_for_no_pack_or_without_a_reason_fails() -> None:
     assert any("not a registry pack" in p for p in
                cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "gone": "x"}))
+    unchecked = _doc()
+    del unchecked["packs"]["postgresql"]["exporters"]
     assert any("has no reason" in p for p in
-               cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "rabbitmq": " "}))
+               cec.coverage_problems(unchecked, unverified={**cec.UNVERIFIED, "postgresql": " "}))
 
 
 def test_a_driver_without_exporters_and_exporters_without_a_driver_fail(tmp_path) -> None:
@@ -103,8 +105,8 @@ def test_a_driver_without_exporters_and_exporters_without_a_driver_fail(tmp_path
     del doc["packs"]["postgresql"]["exporters"]
     assert any("postgresql.sh is a driver for a pack without" in p
                for p in cec.driver_problems(doc, drivers))
-    doc = _doc(rabbitmq={"exporters": DOC["packs"]["postgresql"]["exporters"]})
-    assert any("'rabbitmq' has `exporters:` but no driver" in p for p in cec.driver_problems(doc, drivers))
+    doc = _doc(newpack={"exporters": DOC["packs"]["postgresql"]["exporters"]})
+    assert any("'newpack' has `exporters:` but no driver" in p for p in cec.driver_problems(doc, drivers))
 
 
 # ── the registry gate: `exporter:` is derived from `exporters:` ────────────
@@ -113,7 +115,8 @@ def test_the_exporter_line_is_the_entries_names() -> None:
     assert registry_lib.exporters_problems(DOC) == []
     doc = _doc(postgresql={"exporter": "some other text"})
     assert any("exporter is 'some other text'" in p for p in registry_lib.exporters_problems(doc))
-    doc = _doc(rabbitmq={"unchecked_alternatives": [{"metric": "rabbitmq_x", "reason": "r"}]})
+    doc = _doc(postgresql={"unchecked_alternatives": [{"metric": "pg_x", "reason": "r"}]})
+    del doc["packs"]["postgresql"]["exporters"]
     assert any("without exporters" in p for p in registry_lib.exporters_problems(doc))
     doc = _doc(postgresql={"unchecked_alternatives": [{"metric": "mysql_x", "reason": "r"}]})
     assert any("under none of the pack's metric_prefixes" in p
@@ -210,7 +213,9 @@ def test_the_pack_header_states_version_flags_and_states() -> None:
     for want in (entry["name"], entry["tag"], entry["digest"], *entry["flags"],
                  entry["server"]["tag"], *entry["states"], "pg_replication_lag"):
         assert want in text, want
-    assert registry_lib.render_exporter_capture_lines(DOC, "rabbitmq") == []
+    unchecked = _doc()
+    del unchecked["packs"]["postgresql"]["exporters"]
+    assert registry_lib.render_exporter_capture_lines(unchecked, "postgresql") == []
     header = (ROOT / DOC["packs"]["postgresql"]["rule_pack_file"]).read_text(encoding="utf-8")
     assert text in header
 
@@ -516,6 +521,39 @@ def test_the_kafka_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
     reads, the consumer-group lag included once a group has committed an
     offset (fixture: see its README)."""
     assert cec.capture_findings("kafka", DOC, {"0:serving": _fixture("kafka.serving.prom")}) == []
+
+
+def test_the_rabbitmq_pack_is_served_by_the_pinned_broker(da_read_env) -> None:
+    """The rabbitmq 4.4.1 image's own rabbitmq_prometheus plugin, with the
+    registry's `config:` line, serves every name the pack reads, per queue
+    (fixture: see its README)."""
+    assert cec.capture_findings("rabbitmq", DOC, {"0:serving": _fixture("rabbitmq.serving.prom")}) == []
+
+
+def test_without_the_registrys_config_the_queue_rules_have_no_series(da_read_env) -> None:
+    """The config line is load-bearing: the same broker without
+    return_per_object_metrics serves each queue family once, summed over the
+    node and without a `queue` label — which the queue rules' `queue!=""`
+    reads as no data, not as a total standing in for the deepest queue."""
+    assert DOC["packs"]["rabbitmq"]["exporters"][0]["config"] == [
+        "prometheus.return_per_object_metrics = true"]
+    out = cec.capture_findings("rabbitmq", DOC,
+                               {"0:serving": _fixture("rabbitmq.serving.no-config.prom")})
+    families = ("rabbitmq_queue_messages_ready", "rabbitmq_queue_consumers",
+                "rabbitmq_queue_messages_unacked")
+    assert len(out) == len(families), out
+    for family in families:
+        assert any(f'{family}{{queue!=""}}' in f and "no series of" in f for f in out), (family, out)
+
+
+def test_config_is_for_an_image_that_is_its_own_server() -> None:
+    """`config:` is the server's configuration file; an exporter pointed at a
+    server takes flags."""
+    assert registry_lib.exporters_problems(DOC) == []
+    entry = copy.deepcopy(DOC["packs"]["postgresql"]["exporters"][0])
+    entry["config"] = ["x = 1"]
+    doc = _doc(postgresql={"exporters": [entry]})
+    assert any("has config: and a server:" in p for p in registry_lib.exporters_problems(doc))
 
 
 def test_the_nginx_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:

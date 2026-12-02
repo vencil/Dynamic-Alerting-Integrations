@@ -248,6 +248,8 @@ lang: zh
 
 ## RabbitMQ Rule Pack
 
+> 本 pack 的告警以 `rabbitmq` 4.4.1 的實際輸出核對過。伺服器設定檔要有這些行，否則有告警沒有資料：`prometheus.return_per_object_metrics = true`。
+
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
 | RabbitMQHighQueueDepth | warning | 靜音 | [tier] {{ $labels.tenant }}: queue depth threshold exceeded  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_queue_messages:max |
@@ -256,7 +258,7 @@ lang: zh
 | RabbitMQHighMemoryCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: critical RabbitMQ memory  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:rabbitmq_node_mem_percent:ratio |
 | RabbitMQHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ connection count high  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:rabbitmq_connections:max |
 | RabbitMQHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: critical connection count  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:rabbitmq_connections:max |
-| RabbitMQLowConsumers | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ consumer count low  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_consumers:max |
+| RabbitMQLowConsumers | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ consumer count low  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_consumers:min |
 | RabbitMQHighUnackedMessages | warning | 靜音 | [tier] {{ $labels.tenant }}: unacked messages piling up  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
 | RabbitMQHighUnackedMessagesCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: critical unacked backlog  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
 | RabbitMQMemoryAlarm | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ memory alarm  | 釋放記憶體（消化佇列、增加 consumer）或調高 vm_memory_high_watermark；watermark 為 0 時本來就會擋住所有 publisher | tenant:rabbitmq_memory_alarm:max |

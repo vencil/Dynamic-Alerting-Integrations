@@ -1259,6 +1259,7 @@ def _well_formed_exporter(entry) -> bool:
     return (all(isinstance(entry.get(k), str) for k in ("name", "image", "tag", "digest"))
             and _is_str_list(entry.get("flags")) and _is_str_list(entry.get("states"))
             and isinstance(entry.get("address_flag", ""), str)
+            and _is_str_list(entry.get("config", []))
             and isinstance(server, dict)
             and (not server or all(isinstance(server.get(k), str) for k in ("image", "tag", "digest")))
             and isinstance(identity, dict)
@@ -1324,6 +1325,11 @@ def exporters_problems(doc: dict) -> list[str]:
                     f"pack {name!r}: exporters[{i}] has both a bare `--` in flags and an "
                     f"address_flag — {address_flag}=… goes after the flags, past `--`, where "
                     "it is no longer read as an option")
+            if e.get("config") and e.get("server"):
+                problems.append(
+                    f"pack {name!r}: exporters[{i}] has config: and a server: — config: is the "
+                    "configuration file of an image that is its own server; an exporter pointed "
+                    "at a server takes flags")
             ident = set(e.get("identity") or {})
             if ident - set(e["states"]):
                 problems.append(
@@ -2016,8 +2022,10 @@ def render_exporter_capture_lines(doc: dict, pack_name: str) -> list[str]:
             f"#   {e['name']} {e['tag']}",
             f"#     映像：{e['image']}@{e['digest']}",
             f"#     啟動旗標（非預設，少了就有規則讀不到資料）：{flags}",
-            f"#     核對對象：{target}；狀態：{'、'.join(e['states'])}",
         ]
+        lines += [f"#     設定檔要有的行（非預設，少了就有規則讀不到資料）：{line}"
+                  for line in e.get("config") or []]
+        lines += [f"#     核對對象：{target}；狀態：{'、'.join(e['states'])}"]
     for alt in meta.get("unchecked_alternatives") or []:
         if not (isinstance(alt, dict) and isinstance(alt.get("metric"), str) and "reason" in alt):
             continue   # the schema names it

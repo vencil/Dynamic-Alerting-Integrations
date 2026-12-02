@@ -69,7 +69,7 @@ tests:
         values: '1x160'
       - series: 'mysql_up{tenant="t1", job="tenant-exporters"}'
         values: '1x160'
-      - series: 'rabbitmq_up{tenant="t1", job="tenant-exporters"}'
+      - series: 'rabbitmq_identity_info{tenant="t1", job="tenant-exporters"}'
         values: '1x160'
     alert_rule_test:
       - alertname: RedisThresholdNotConfigured
@@ -489,7 +489,7 @@ tests:
     input_series:
       - series: 'user_threshold_unset{tenant="t-rabbitmq", pack="rabbitmq", key="rabbitmq_connections"}'
         values: '1x160'
-      - series: 'rabbitmq_up{tenant="t-rabbitmq", job="tenant-exporters"}'
+      - series: 'rabbitmq_identity_info{tenant="t-rabbitmq", job="tenant-exporters"}'
         values: '1x160'
     alert_rule_test:
       - alertname: RabbitMQThresholdNotConfigured

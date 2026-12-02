@@ -1,12 +1,24 @@
 # ============================================================
-# Rule Pack: RabbitMQ (via kbudde/rabbitmq_exporter)
-# 預設啟用 — 涵蓋佇列深度、記憶體使用、連線數、未確認訊息
+# Rule Pack: RabbitMQ (via its built-in rabbitmq_prometheus plugin)
+# 選配 — 涵蓋佇列深度、記憶體使用、連線數、未確認訊息、resource alarm
 #
-# 需要的 exporter:
-#   - kbudde/rabbitmq_exporter (https://github.com/kbudde/rabbitmq_exporter)
-#   - 或 Prometheus 內建 RabbitMQ 外掛
+# 需要的 endpoint:
+#   - RabbitMQ 內建的 rabbitmq_prometheus plugin（/metrics，port 15692），
+#     並開啟 prometheus.return_per_object_metrics = true：佇列類告警只讀逐佇列
+#     （帶 `queue` label）的序列，沒開時這幾條沒有資料（#3833）。
+#   - kbudde/rabbitmq_exporter 不支援：上游已 EOL、只支援 RabbitMQ 3（#3833）。
+#     沒有獨立 exporter，所以 target 的 up==0 就是 broker 連不上——停機由
+#     rule-pack-liveness.yaml 的 TenantExporterAbsent 負責。
 #
 # >>> GENERATED:threshold-registry:pack-rabbitmq — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
+# scripts/ops/exporter_capture_runtime.sh rabbitmq）。其他版本或旗標組合沒有核對過。
+#   rabbitmq 4.4.1
+#     映像：rabbitmq@sha256:081a2fa04e33290157429b45fd6ec58ac4ed4007d7851fdc33d9d18f626699d7
+#     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
+#     設定檔要有的行（非預設，少了就有規則讀不到資料）：prometheus.return_per_object_metrics = true
+#     核對對象：映像本身（/metrics 由伺服器自己提供）；狀態：serving
+#
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   rabbitmq_queue_messages: 100000   # messages — Queue depth warning
 #       未啟用（依部署而定）：正常的佇列深度取決於各部署的生產者與消費者
@@ -46,13 +58,23 @@ groups:
   - name: rabbitmq-normalization
     interval: 15s
     rules:
-      # Queue depth: maximum messages ready for delivery across all queues
-      - record: tenant:rabbitmq_queue_messages:max
-        expr: max by(tenant, da_cluster) (rabbitmq_queue_messages_ready)
+      # Per-queue series only (#3833): the plugin's /metrics serves the queue
+      # families per queue — with a `queue` label — only when the broker runs
+      # with prometheus.return_per_object_metrics = true (the registry's
+      # `flags:` for this pack). Without it /metrics serves one series per
+      # family that sums every queue on the node, under the same name; the
+      # `queue!=""` matcher makes that read as no data instead of a total that
+      # silently stands in for "the deepest queue".
 
-      # Consumer count: active consumers across all queues
-      - record: tenant:rabbitmq_consumers:max
-        expr: max by(tenant, da_cluster) (rabbitmq_queue_consumers)
+      # Queue depth: messages ready for delivery, deepest queue
+      - record: tenant:rabbitmq_queue_messages:max
+        expr: max by(tenant, da_cluster) (rabbitmq_queue_messages_ready{queue!=""})
+
+      # Consumers of the queue with the fewest (#3833): the alert asks whether
+      # any queue is short of consumers; the queue with the most hid one with
+      # none.
+      - record: tenant:rabbitmq_consumers:min
+        expr: min by(tenant, da_cluster) (rabbitmq_queue_consumers{queue!=""})
 
       # Total connections to the broker
       - record: tenant:rabbitmq_connections:max
@@ -64,68 +86,33 @@ groups:
       #   - Per node, not max(used) / max(limit): in a cluster whose nodes have
       #     different limits the two maxima come from different nodes, and a
       #     node at 95 % of a small limit read as 57 %.
-      #   - Both exporters the pack supports, the same quantity under two
-      #     names: kbudde/rabbitmq_exporter (rabbitmq_node_mem_used / _limit,
-      #     RabbitMQ 3 only) and the built-in rabbitmq_prometheus plugin
-      #     (rabbitmq_process_resident_memory_bytes /
-      #     rabbitmq_resident_memory_limit_bytes). With only the kbudde names
-      #     the alert never fired for a plugin deployment.
       #   - `> 0` drops a node whose limit reads 0 instead of clamping it to 1,
       #     which read a few bytes of use as thousands of percent.
-      #   - Each side is tagged before `or`: `or` keeps the left sample when both
-      #     sides carry the same label set, which would hide a fuller reading
-      #     from the plugin behind the kbudde one.
       - record: tenant:rabbitmq_node_mem_percent:ratio
         expr: |
           max by(tenant, da_cluster) (
-            label_replace(
-              100 * rabbitmq_node_mem_used / (rabbitmq_node_mem_limit > 0),
-              "mem_source", "exporter", "", "")
-            or
-            label_replace(
-              100 * rabbitmq_process_resident_memory_bytes / (rabbitmq_resident_memory_limit_bytes > 0),
-              "mem_source", "plugin", "", "")
+            100 * rabbitmq_process_resident_memory_bytes / (rabbitmq_resident_memory_limit_bytes > 0)
           )
 
       # Resource alarms (#3973): 1 while any node of the tenant has its memory
       # (or free-disk) alarm in effect — RabbitMQ then blocks every publisher.
       # A state, not a threshold: no tenant key reads it.
-      #   - Both exporters the pack supports: kbudde/rabbitmq_exporter
-      #     (rabbitmq_node_mem_alarm / rabbitmq_node_disk_free_alarm, one series
-      #     per node with cluster / node / self) and the built-in
-      #     rabbitmq_prometheus plugin (rabbitmq_alarms_memory_used_watermark /
-      #     rabbitmq_alarms_free_disk_space_watermark, the scraped node's own
-      #     alarm). Upstream: exporter_node.go; the plugin's
-      #     prometheus_rabbitmq_alarm_metrics_collector.erl.
-      #   - The plugin reports only its own node, while one node's alarm blocks
-      #     publishers cluster-wide: scrape every node, at /metrics. Only the
-      #     default registry carries these two on every release: /metrics/detailed
-      #     never does, /metrics/per-object only from 4.2.0
-      #     (rabbit_prometheus_dispatcher.erl).
+      #   - The plugin reports only its own node's alarm
+      #     (prometheus_rabbitmq_alarm_metrics_collector.erl), while one node's
+      #     alarm blocks publishers cluster-wide: scrape every node.
       #   - The ratio rule above drops a node whose memory limit reads 0
       #     (vm_memory_high_watermark = 0 blocks every publisher at once): this
       #     is the signal that still fires for it.
-      #   - Each side is tagged before `or`, as above, so a 0 from one exporter
-      #     cannot hide a 1 from the other.
       - record: tenant:rabbitmq_memory_alarm:max
-        expr: |
-          max by(tenant, da_cluster) (
-            label_replace(rabbitmq_node_mem_alarm, "alarm_source", "exporter", "", "")
-            or
-            label_replace(rabbitmq_alarms_memory_used_watermark, "alarm_source", "plugin", "", "")
-          )
+        expr: max by(tenant, da_cluster) (rabbitmq_alarms_memory_used_watermark)
 
       - record: tenant:rabbitmq_disk_alarm:max
-        expr: |
-          max by(tenant, da_cluster) (
-            label_replace(rabbitmq_node_disk_free_alarm, "alarm_source", "exporter", "", "")
-            or
-            label_replace(rabbitmq_alarms_free_disk_space_watermark, "alarm_source", "plugin", "", "")
-          )
+        expr: max by(tenant, da_cluster) (rabbitmq_alarms_free_disk_space_watermark)
 
-      # Unacknowledged messages (typically indicates consumer slowness)
+      # Unacknowledged messages (typically indicates consumer slowness), queue
+      # with the most
       - record: tenant:rabbitmq_unacked_messages:max
-        expr: max by(tenant, da_cluster) (rabbitmq_queue_messages_unacked)
+        expr: max by(tenant, da_cluster) (rabbitmq_queue_messages_unacked{queue!=""})
 
   # -------------------------------------------------------
   # Threshold normalization: RabbitMQ
@@ -331,7 +318,7 @@ groups:
       - alert: RabbitMQLowConsumers
         expr: |
           (
-            tenant:rabbitmq_consumers:max
+            tenant:rabbitmq_consumers:min
             < on(tenant) group_left
             tenant:alert_threshold:rabbitmq_consumers
           )
@@ -476,7 +463,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="rabbitmq"})
             and on(tenant)
-            (rabbitmq_up{job="tenant-exporters"} or rabbitmq_identity_info{job="tenant-exporters"})
+            (rabbitmq_identity_info{job="tenant-exporters"})
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
