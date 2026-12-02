@@ -568,7 +568,9 @@ repos:
 
       # #4292: the suppressions may not rise against the diff base (stops
       # `--suppress-rule` from absorbing new classes); renames map to their
-      # old key. Lists new disable directives for review (exit unchanged).
+      # old key. More palette reports under disable directives than the base
+      # (or a new reason) also fail, unless the PR body ($PR_BODY) carries
+      # `bypass-lint: palette-exemption` (lint-policy §4; #4435).
       - id: palette-suppressions-diff
         name: Tailwind palette suppressions never rise against the diff base
         entry: python3 -X utf8 scripts/tools/lint/check_palette_suppressions.py
@@ -668,8 +670,10 @@ repos:
         # starts node). #4369: this used to be a hand list that had drifted
         # far behind the script's. The two are held equal by
         # tests/lint/test_check_codename_leak_portal.py over every tracked
-        # file: edit both together. A directory entry is `<dir>/.*`, except
-        # the portal tree, where only the bundled sources are scanned.
+        # file: edit both together, and codename-gate-check's copy too (same
+        # scope). A directory entry is `<dir>/.*`; the portal is in scope
+        # only through the files its bundle ships (#4402, esbuild's metafile),
+        # which today are exactly its tracked entries/ and src/ js/jsx/json.
         files: |
           (?x)^(
             README(\.en)?\.md
@@ -682,8 +686,7 @@ repos:
                 |shadow-monitoring-sop|grafana-dashboards|interactive-tools)(\.en)?\.md
           | docs/vcs-integration-guide\.md
           | rule-packs/README\.md
-          | tools/portal/README\.md
-          | tools/portal/src/.*\.(js|jsx|ts|tsx)
+          | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
           )$
 
       - id: engagement-disclosure-check
@@ -1145,7 +1148,24 @@ repos:
         entry: python3 -X utf8 scripts/tools/lint/check_codename_gate.py --ci
         language: python
         pass_filenames: false
-        files: ^docs/.*\.md$
+        # #4402: the script scans Layer 1's DEFAULT_SCAN_PATHS (READMEs,
+        # entrypoint.py, the portal's shipped files), not `^docs/.*\.md$`.
+        # Same regex as codename-leak-check; both are held equal to the scope
+        # by tests/lint/test_check_codename_leak_portal.py.
+        files: |
+          (?x)^(
+            README(\.en)?\.md
+          | components/(da-tools|da-portal|threshold-exporter|tenant-api)/README\.md
+          | components/da-tools/app/entrypoint\.py
+          | docs/(getting-started|integration|scenarios|api|design|adr)/.*
+          | docs/(migration-guide|migration-engine|migration-toolkit-installation
+                |troubleshooting|cheat-sheet|cli-reference|architecture-and-design
+                |glossary|governance-security|custom-rule-governance|benchmarks
+                |shadow-monitoring-sop|grafana-dashboards|interactive-tools)(\.en)?\.md
+          | docs/vcs-integration-guide\.md
+          | rule-packs/README\.md
+          | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
+          )$
 
       # Fence hygiene: a yaml code block in docs/ must be one its reader reads.
       # Split out from md-yaml-drift-check (below) on purpose — it covers
@@ -1892,16 +1912,22 @@ repos:
         files: ^(k8s/.*\.ya?ml|rule-packs/rule-pack-.*\.ya?ml|scripts/tools/(ops/generate_rule_pack_split|lint/check_scrape_reachability|_lib_consumer_read)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/cmd/da-crdecode/.*)$
 
       - id: changelog-tag-parity
-        name: "CHANGELOG release headings match the v* platform tags (#4294)"
-        # A released version is a git fact; the `## [vX.Y.Z]` heading restates
-        # it, so the two sets are held equal instead of trusted (#4294: a note
-        # contradicted three existing tags). Needs the tags: a checkout without
-        # any final v* tag exits 2. CI runs it in the Lint job, whose checkout
-        # has fetch-depth: 0.
+        name: "CHANGELOG + archive release headings match the v* platform tags and dates (#4294, #4396)"
+        # A released version is a git fact; the `## [vX.Y.Z] ... (date)` heading
+        # restates it, so the two are held equal instead of trusted (#4294: a
+        # note contradicted three existing tags; #4396: the archive and seven
+        # heading dates had drifted). The date is the tag's commit date in UTC.
+        # Needs the tags: a checkout without any final v* tag exits 2. CI runs
+        # it in the Lint job, whose checkout has fetch-depth: 0.
+        # verbose: a tag-side difference on a run that touches no CHANGELOG
+        # file is a `::warning` on a passing (rc 0) run; pre-commit drops a
+        # passing hook's output unless verbose, and the warning never reached
+        # CI (#4396). Pinned by test_the_hook_shows_its_warnings_on_a_pass.
         entry: python3 -X utf8 scripts/tools/lint/check_changelog_tag_parity.py --ci
         language: python
         pass_filenames: false
-        files: ^(CHANGELOG\.md|scripts/tools/lint/check_changelog_tag_parity\.py)$
+        verbose: true
+        files: ^(CHANGELOG(-archive)?\.md|scripts/tools/lint/check_changelog_tag_parity\.py)$
 
       - id: image-pin-capability-check
         name: "image-pin capability — a pinned da-tools image must CONTAIN the program the workload runs"

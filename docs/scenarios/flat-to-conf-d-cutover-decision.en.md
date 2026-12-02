@@ -30,6 +30,8 @@ The platform **supports both layouts coexisting** (mixed mode), but this is inte
 
 ## 2. Decision matrix: migrate or not?
 
+> ⚠️ **Current deployment limit**: the standard flat deployments (`make configmap-assemble`, `make sharded-assemble`, and the pipeline `da-tools init --deploy kustomize` generates) refuse a tree with a file threshold-exporter reads in a subdirectory, so a tree whose tenants moved into subdirectories cannot ship today. A "Migrate" below holds only for organising the repo, or for a deployment that keeps the directory structure; making a ConfigMap carry the tree is tracked in [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266).
+
 | Your situation | Recommendation | Rationale |
 |---|---|---|
 | **< 50 tenants, no organizational segmentation needs** | ⏸️ **Don't migrate** | Cascading defaults / blast-radius scope benefits < cognitive cost of maintaining two layouts |
@@ -153,7 +155,7 @@ Any of the following warrants paging vencil on-call:
 1. `WARN: hierarchical scan during Load failed: duplicate tenant ID` persists > 1 hour (duplicate not cleaned up)
 2. `da_config_reload_duration_seconds` p99 sustained > 5s (significantly exceeds expected mixed-mode degradation)
 3. `da_config_parse_failure_total` increments for any `_*` prefix file_basename (`_defaults.yaml` parse failure silently drops the entire block — cycle-6 RCA was codified as ERROR-level + metric; customers may not have set up an alert)
-4. Alert firing behavior change during cutover (e.g. previously-firing alert suddenly silent) — first check whether the tenant file moved into a subdirectory: `configmap-assemble` assembles flat, so a tenant in a subdirectory never enters the ConfigMap and the exporter in the cluster does not have it (assembly only logs a WARN; see [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.en.md) known limits, [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266))
+4. Alert firing behavior change during cutover (e.g. previously-firing alert suddenly silent) — first check whether the tenant file moved into a subdirectory: `configmap-assemble` assembles flat, so a tenant in a subdirectory cannot enter the ConfigMap. The current assembly refuses such a tree (rc 1, the files named); a ConfigMap built by an older version and already applied lacks those tenants, so the exporter in the cluster does not have them (see [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.en.md) known limits, [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266))
 
 ---
 
