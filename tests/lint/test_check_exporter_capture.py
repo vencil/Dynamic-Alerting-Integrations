@@ -134,9 +134,11 @@ def test_the_schema_refuses_an_unpinned_or_unknown_shaped_entry() -> None:
     assert registry_lib.validate_registry(_doc(postgresql={"exporters": [no_flags]}))
     # `config:` lines: one line each, no edge whitespace — the runtime reads a
     # plan line with `read`, which would strip it and write a file that is not
-    # the registry's line (#3833)
+    # the registry's line (#3833); a trailing newline (a YAML `|` block) is
+    # refused too, though Python's `$` matches before one
+    assert registry_lib.validate_registry(DOC) == []
     rabbit = DOC["packs"]["rabbitmq"]["exporters"][0]
-    for config in ([], ["a = 1 "], [" a = 1"], ["a = 1\nb = 2"], ["a = 1", "a = 1"]):
+    for config in ([], ["a = 1 "], [" a = 1"], ["a = 1\n"], ["a = 1\nb = 2"], ["a = 1", "a = 1"]):
         bad = _doc(rabbitmq={"exporters": [{**rabbit, "config": config}]})
         assert registry_lib.validate_registry(bad), config
 

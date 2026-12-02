@@ -149,6 +149,8 @@ scrape_configs:
 | Kafka | kafka_exporter | `kafka_*` |
 | RabbitMQ | 內建 rabbitmq_prometheus plugin | `rabbitmq_*` |
 
+> RabbitMQ 另外要在 `rabbitmq.conf` 開 `prometheus.return_per_object_metrics = true`：沒開時 plugin 把佇列指標加總成節點一條，佇列類規則沒有資料。
+
 ### 3.4 N:1 Namespace-Tenant 映射
 
 當一個邊緣叢集內多個 namespace 對應同一個 tenant 時，可使用 scaffold 工具自動產出 relabel 片段：

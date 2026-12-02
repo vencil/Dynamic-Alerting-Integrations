@@ -145,6 +145,8 @@ Edge clusters only need to deploy the corresponding exporter; threshold-exporter
 | Kafka | kafka_exporter | `kafka_*` |
 | RabbitMQ | built-in rabbitmq_prometheus plugin | `rabbitmq_*` |
 
+> RabbitMQ also needs `prometheus.return_per_object_metrics = true` in `rabbitmq.conf`: without it the plugin sums the queue metrics per node and the queue-level rules have no data.
+
 ### 3.4 N:1 Namespace-Tenant Mapping
 
 When multiple namespaces within an edge cluster correspond to the same tenant, use the scaffold tool to auto-generate relabel snippets:
