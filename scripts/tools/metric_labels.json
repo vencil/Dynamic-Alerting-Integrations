@@ -212,6 +212,10 @@
       ],
       "type": "counter"
     },
+    "da_config_platform_files_unusable": {
+      "labels": [],
+      "type": "gauge"
+    },
     "da_config_profile_routing_keys": {
       "labels": [],
       "type": "gauge"
