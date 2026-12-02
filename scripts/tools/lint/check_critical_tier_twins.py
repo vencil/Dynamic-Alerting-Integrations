@@ -45,6 +45,9 @@ CHECKS (rule packs = the tenant packs, `_lib_consumer_read.tenant_rule_pack_file
          `severity="warning"` -> `severity="critical"`;
        - labels equal except `severity`; `metric_group` on both, equal to K;
        - `for` equal, unless W is in FOR_EXCEPTIONS (exit-locked);
+       - `keep_firing_for` equal, no exceptions (#4348): with it on W alone,
+         C resolving releases the severity-dedup inhibit and the tenant gets a
+         fresh warning for a value already back to normal;
        - the same annotation keys;
        - C's name is W's name + "Critical"; same file, same group.
   4. an alert that reads K's critical tier with no twin W is an error
@@ -127,7 +130,7 @@ class Rule:
 
     def __init__(self, file: str, group: str, kind: str, name: str, expr: str,
                  labels: "dict | None" = None, annotations: "dict | None" = None,
-                 for_: "str | None" = None):
+                 for_: "str | None" = None, keep_firing_for: "str | None" = None):
         self.file = file
         self.group = group
         self.kind = kind  # "alert" | "record"
@@ -136,6 +139,7 @@ class Rule:
         self.labels = dict(labels or {})
         self.annotations = dict(annotations or {})
         self.for_ = for_
+        self.keep_firing_for = keep_firing_for
 
     @property
     def where(self) -> str:
@@ -153,7 +157,11 @@ def rules_of_document(path: str, doc: dict) -> list[Rule]:
                 name=str(r.get(kind)), expr=str(r.get("expr") or ""),
                 labels=dict(r.get("labels") or {}),
                 annotations=dict(r.get("annotations") or {}),
-                for_=None if r.get("for") is None else str(r.get("for"))))
+                for_=None if r.get("for") is None else str(r.get("for")),
+                # As Prometheus' rule loader reads it (`600s` reads as `10m`,
+                # as with `for`); `0s` is no keep_firing_for at all.
+                keep_firing_for=(None if str(r.get("keep_firing_for") or "0s") == "0s"
+                                 else str(r.get("keep_firing_for")))))
     return out
 
 
@@ -464,6 +472,11 @@ def twin_problems(ix: Index, w: Rule, c: Rule, base: str,
         elif tuple(exc) != (w.for_, c.for_):
             probs.append(f"for: {w.for_!r} vs {c.for_!r}, but FOR_EXCEPTIONS[{w.name!r}] "
                          f"says {tuple(exc)!r}")
+    if w.keep_firing_for != c.keep_firing_for:
+        probs.append(f"keep_firing_for: {w.keep_firing_for!r} vs {c.keep_firing_for!r} — make "
+                     "them equal: on one tier alone, the critical resolving releases the "
+                     "severity-dedup inhibit and a fresh warning goes out for a value already "
+                     "back to normal (#4348)")
     if set(w.annotations) != set(c.annotations):
         only_w = sorted(set(w.annotations) - set(c.annotations))
         only_c = sorted(set(c.annotations) - set(w.annotations))

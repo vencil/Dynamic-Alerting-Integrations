@@ -8,7 +8,7 @@ Playwright 覆蓋、git 活躍度。
 
 `tailwind_palette` 不在這裡重新定義或計數：它讀 ESLint 的 bulk suppressions
 （tools/portal/eslint-suppressions.json）裡該檔 `da/no-tailwind-palette` 的計數，
-那份檔由 `make lint-palette` 守住與程式碼一致（ADR-013，#4292）；不在檔裡的工具為 0。
+那份檔由 `make lint-portal-eslint` 守住與程式碼一致（ADR-013，#4292）；不在檔裡的工具為 0。
 summary.palette_suppressions 回報該檔的檔數與加總。
 
 **純讀取，不修改任何檔案。**

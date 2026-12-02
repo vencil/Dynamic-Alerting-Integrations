@@ -163,6 +163,7 @@ Kill Pod 後「PDB 保住 1 Pod、alert 不中斷」**沒有自動化覆蓋**；
 - **數離散事件的規則，回歸測試要含「短命 series」形狀**（多條各自從 0 起算、活不滿整個窗的 series）；驗收法＝把規則還原成 `increase()`，新測試必須轉紅。為什麼不用 `increase()` 見 `rule-packs/rule-pack-kubernetes.yaml` 的 OOM 規則註解。
 - **百分比的渲染方式要和 `$value` 的尺度一致**（#978）：0–1 的比值用 `{{ $value | humanizePercentage }}`，已經是 0–100 的值用 `{{ $value | printf "%.1f" }}%`，同一條告警不要混用。混用的結果是 100% 顯示成「1%」或 85 顯示成「8500%」。尺度從 expr 推不出來（`:ratio` 這種命名會說謊），所以閘門 `check_percent_render_pinned.py` 改要求：凡是這樣渲染百分比的 annotation（`humanizePercentage`、`}}%`、全形 `％`、printf 裡的 `%%`），都要有一個 firing case（`exp_alerts` 非空）在 `exp_annotations` 逐字寫出渲染結果，錯的數字就會出現在 diff 裡。既有的缺口列在 `tests/rulepacks/percent_render_baseline.yaml`。
 - **fire 與 no-fire 兩個 case 的 alertname 要一起改**：規則不存在時 promtool 對 `exp_alerts: []` 也回空 ⇒「空對空」假綠（`tests/dx/fixtures/custom_alerts_promtool/`）。
+- **`keep_firing_for` 只加在實測會翻轉的告警上，並配一支釘住翻轉波形的 promtool 測試**（[#4348](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4348) 裁決；先例：`ContainerCrashLoop`、`NodeNotReady`）：值取決於翻轉週期、不能由 `for:` 推導；它不看 expr，進入維護後要等這段時間才安靜，所以不全面套用。warning／critical 兩層要帶相同的值，由 `check_critical_tier_twins.py` 擋。
 
 ## JSX Dependency Loading & Portal Modularization
 

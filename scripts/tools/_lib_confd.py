@@ -25,7 +25,7 @@ holds and what each one is (Go's `role`) are `da-guard parse-tree`'s
 entries — the reader's tree-mode document, or a `--list-only` run — and
 this module only projects them (see "the walk" below).
 
-Three things a caller can do — pick deliberately, never by accident:
+Two things a caller can do — pick deliberately, never by accident:
 
 1. `iter_config_files(dir)` — read the whole tree, like the exporter does.
    Correct for anything whose job is "tell me about this configuration"
@@ -33,18 +33,14 @@ Three things a caller can do — pick deliberately, never by accident:
 
 2. `warn_nested(dir, listing=...)` — stay flat, but say so out loud: it prints the
    files being skipped to stderr, once per directory per process. Correct
-   for tools that are flat BY DESIGN and for ones whose recursive semantics
-   are not yet decided. (`nested_yaml_warning` is the pure form underneath
+   for tools that are flat BY DESIGN (e.g. `config_history.py` keys its
+   snapshot by file name) and for ones whose recursive semantics are not
+   yet decided. (The deployment assemblies are not among them since #4266
+   D′: they ship the whole tree, a nested file under a path-encoded key.) (`nested_yaml_warning` is the pure form underneath
    it, for callers that want the string rather than the side effect.)
 
-3. `refuse_nested_deploy(dir, tool=..., listing=...)` — stay flat and refuse
-   a tree that is not (#4266): for the DEPLOYMENT assemblies
-   (`configmap_assemble`, `assemble_config_dir`, `init_project --deploy
-   kustomize`), whose flat output is what the cluster serves, so a skipped
-   file is a tenant missing in production rather than a narrower report.
-
 `tests/shared/test_confd_enumeration_contract.py` enforces that every tool
-reading a tenant config dir does one of these — a new tool cannot
+reading a tenant config dir does one or the other — a new tool cannot
 quietly join the silent-zero class.
 
 Alongside those, `unusable_config_paths(dir)` (#1469) answers the question
@@ -663,85 +659,6 @@ def warn_nested(config_dir: str | os.PathLike[str], *, tool: str | None = None,
     if _FLAT_READ_SINKS.get():
         _record_flat_read(config_dir, missed)
     return _print_nested_once(config_dir, tool=tool, missed=missed)
-
-
-class NestedDeployRefused(Exception):
-    """A FLAT deployment assembly was pointed at a conf.d holding config
-    files below its top level (#4266). Raised by `refuse_nested_deploy`.
-
-    `str(exc)` is the operator message (one sentence naming the files, then
-    why and what to do); `paths` the nested config files, `config_dir` the
-    tree as the caller was handed it.
-    """
-
-    def __init__(self, config_dir: "str | os.PathLike[str]", paths: "list[Path]",
-                 message: str) -> None:
-        super().__init__(message)
-        self.config_dir = config_dir
-        self.paths = paths
-
-
-def refuse_nested_deploy(config_dir: str | os.PathLike[str], *, tool: str,
-                         listing: Any) -> None:
-    """Refuse a FLAT deployment assembly of a conf.d that is not flat (#4266).
-
-    The three assemblies that turn a conf.d into what a cluster serves —
-    `configmap_assemble` (`make configmap-assemble`), `assemble_config_dir`
-    (`make sharded-assemble`) and `init_project --deploy kustomize` — are
-    flat: a ConfigMap key cannot hold a subdirectory, so only the top level
-    of the tree reaches threshold-exporter. Every CI-side reader (validate-
-    config, the route generator, da-guard) reads the whole tree. Until #4266
-    each of them printed `warn_nested`'s WARN and shipped anyway: a tenant
-    in a subdirectory got Alertmanager routes and no thresholds, and a
-    subdirectory `_defaults.yaml` changed what CI computed but not what the
-    cluster served. Owner ruling (2026-12-02): refuse instead, until the
-    ConfigMap can carry the tree (a later step of #4266 lifts this).
-
-    ⛔ The judgement is the listing's, not a name rule: every entry
-    da-guard's walk gives the role `config` below the top level AND names
-    `exporter` among its readers (parse_tree.go `readersFor`) — a tenant
-    file, a subdirectory `_defaults.yaml`. A nested file only the route
-    generator reads (`_routing_profiles.yaml`, `_domain_policy.yaml`) is not
-    refused: the exporter never needed it, and the generator reads the whole
-    tree where it runs. A `.`-prefixed directory is pruned by the walk, so it
-    is neither read by the exporter nor refused here.
-
-    *listing* is required: the caller's snapshot of *config_dir*, the one it
-    takes its top level from (None: not a directory — nothing nested).
-    Recorded for `observe_flat_reads` like `warn_nested` (it is the guard of
-    a flat read), then raises `NestedDeployRefused` when anything is nested;
-    the caller prints `str(exc)` and exits 1 before writing anything.
-    """
-    nested = [] if listing is None else [
-        e.path for e in listing.config_files()
-        if e.depth > 0 and e.readers and "exporter" in e.readers]
-    missed = [] if listing is None else [listing.root / rel for rel in nested]
-    if _FLAT_READ_SINKS.get():
-        _record_flat_read(config_dir, missed)
-    if not missed:
-        return
-    shown = ", ".join(printable_name(rel) for rel in nested[:WARN_LIMIT])
-    more = f" (+{len(missed) - WARN_LIMIT} more)" if len(missed) > WARN_LIMIT else ""
-    raise NestedDeployRefused(config_dir, missed, (
-        f"{tool}: {printable_name(os.fspath(config_dir))} has {len(missed)} "
-        f"file(s) threshold-exporter reads in subdirectories: {shown}{more}. "
-        f"This assembly is "
-        f"FLAT — a ConfigMap key cannot hold a subdirectory — so they would "
-        f"never reach threshold-exporter, while the CI-side readers "
-        f"(validate-config, the route generator, da-guard) read the whole "
-        f"tree: a tenant in a subdirectory would get Alertmanager routes but "
-        f"no thresholds, and a subdirectory _defaults.yaml would change what "
-        f"CI computes but not what the cluster serves. Only a flat conf.d can "
-        f"be deployed this way for now (carrying the tree into the ConfigMap "
-        f"is tracked in issue #4266).\n"
-        f"       -> move those files to the top level of the conf.d (fold a "
-        f"subdirectory _defaults.yaml into the tenant files it applied to) "
-        f"and re-run.\n"
-        f"       -> do NOT assemble each subdirectory as a source of its own "
-        f"(`--sources conf.d/team-a,conf.d/team-b`, `CONFDIR=conf.d/team-a`): "
-        f"each would be read as a conf.d of its own, without the root "
-        f"_defaults.yaml, and a subdirectory _defaults.yaml would become the "
-        f"defaults of every tenant beside it — values CI never computes."))
 
 
 def _print_skipped_carriers(root: Path, listing: Any, *, tool: str | None,

@@ -1,4 +1,9 @@
 {
+  "src/getting-started/wizard.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 1
+    }
+  },
   "src/interactive/tools/AlertPreviewTab.jsx": {
     "da/no-tailwind-palette": {
       "count": 62
@@ -22,6 +27,11 @@
   "src/interactive/tools/access-report-dryrun.jsx": {
     "da/no-tailwind-palette": {
       "count": 117
+    }
+  },
+  "src/interactive/tools/alert-builder.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 3
     }
   },
   "src/interactive/tools/alert-noise-analyzer.jsx": {
@@ -50,6 +60,9 @@
     }
   },
   "src/interactive/tools/cicd-setup-wizard.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 2
+    },
     "da/no-tailwind-palette": {
       "count": 5
     }
@@ -64,7 +77,15 @@
       "count": 70
     }
   },
+  "src/interactive/tools/config-lint.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 7
+    }
+  },
   "src/interactive/tools/dependency-graph.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 1
+    },
     "da/no-tailwind-palette": {
       "count": 48
     }
@@ -72,6 +93,11 @@
   "src/interactive/tools/deployment-wizard.jsx": {
     "da/no-tailwind-palette": {
       "count": 14
+    }
+  },
+  "src/interactive/tools/deployment-wizard/utils/generators.js": {
+    "da/no-hardcoded-hex": {
+      "count": 2
     }
   },
   "src/interactive/tools/glossary.jsx": {
@@ -84,9 +110,24 @@
       "count": 63
     }
   },
+  "src/interactive/tools/master-onboarding.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 1
+    }
+  },
   "src/interactive/tools/migration-simulator.jsx": {
     "da/no-tailwind-palette": {
       "count": 62
+    }
+  },
+  "src/interactive/tools/multi-tenant-comparison.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 84
+    }
+  },
+  "src/interactive/tools/notification-previewer.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 4
     }
   },
   "src/interactive/tools/onboarding-checklist.jsx": {
@@ -94,9 +135,24 @@
       "count": 55
     }
   },
+  "src/interactive/tools/operator-setup-wizard.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 3
+    }
+  },
+  "src/interactive/tools/operator-setup-wizard/components/StepReview.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 2
+    }
+  },
   "src/interactive/tools/platform-demo.jsx": {
     "da/no-tailwind-palette": {
       "count": 76
+    }
+  },
+  "src/interactive/tools/playground.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 6
     }
   },
   "src/interactive/tools/portal-shared.jsx": {
@@ -110,8 +166,21 @@
     }
   },
   "src/interactive/tools/rbac-setup-wizard.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 5
+    },
     "da/no-tailwind-palette": {
       "count": 11
+    }
+  },
+  "src/interactive/tools/release-notes-generator.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 11
+    }
+  },
+  "src/interactive/tools/routing-trace.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 4
     }
   },
   "src/interactive/tools/rule-pack-detail.jsx": {
@@ -144,9 +213,49 @@
       "count": 12
     }
   },
+  "src/interactive/tools/simulate-preview.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 1
+    }
+  },
   "src/interactive/tools/template-gallery.jsx": {
     "da/no-tailwind-palette": {
       "count": 82
+    }
+  },
+  "src/interactive/tools/tenant-manager.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 8
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/ApiNotificationToast.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 4
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/CustomAlertsModal.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 3
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/GroupSidebar.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 1
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/IdentityStrip.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 1
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/OverflowBanner.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 1
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/SavedViewsPanel.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 3
     }
   },
   "src/interactive/tools/threshold-calculator.jsx": {
@@ -154,7 +263,15 @@
       "count": 63
     }
   },
+  "src/interactive/tools/threshold-calculator/calc.js": {
+    "da/no-hardcoded-hex": {
+      "count": 2
+    }
+  },
   "src/interactive/tools/threshold-heatmap.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 6
+    },
     "da/no-tailwind-palette": {
       "count": 1
     }

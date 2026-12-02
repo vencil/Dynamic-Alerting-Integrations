@@ -67,6 +67,10 @@ def exporter_note(pack_name: str, lang: str) -> List[str]:
             if flags:
                 text += (" Start the exporter (the server itself, where there is no separate exporter) "
                          f"with these arguments, in this order, or some alerts have no data: {flags}.")
+        config = " ".join(f"`{c}`" for c in e.get("config") or [])
+        if config:
+            text += (f"伺服器設定檔要有這些行，否則有告警沒有資料：{config}。" if lang == "zh" else
+                     f" The server's configuration file must hold these lines, or some alerts have no data: {config}.")
         lines += [text, ""]
     return lines
 

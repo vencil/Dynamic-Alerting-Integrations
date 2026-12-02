@@ -212,6 +212,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_doc_links.py": _R_LINT,
     "check_doc_quotes.py": _R_LINT,
     "check_env_bool_parsers.py": _R_LINT,
+    "check_eslint_suppressions.py": _R_LINT,
     "check_flaky_registry.py": _R_LINT,
     "check_frontmatter_versions.py": _R_LINT,
     "check_go_fmt.py": _R_LINT,
@@ -233,7 +234,6 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_open_encoding.py": _R_LINT,
     "check_orphan_docs.py": _R_LINT,
     "check_orphan_lint.py": _R_LINT,
-    "check_palette_suppressions.py": _R_LINT,
     "check_path_metadata_consistency.py": _R_LINT,
     "check_pint.py": _R_LINT,
     "check_pipestatus_errexit.py": _R_LINT,
@@ -312,7 +312,6 @@ CHINESE_ONLY_HELP: dict[str, str] = {
     # ── scripts/tools/lint ─────────────────────────────────────────────
     "check_bilingual_structure.py": _R_ZH,
     "check_build_completeness.py": _R_ZH,
-    "check_design_token_usage.py": _R_ZH,
     "check_jsx_i18n.py": _R_ZH,
     "check_makefile_targets.py": _R_ZH,
     "check_metric_dictionary.py": _R_ZH,
@@ -575,12 +574,14 @@ def test_allowlists_shrink_only_count_pin():
         "English-only tool is allowed but must be an explicit, reviewed "
         "decision — bump this pin in the same commit and justify it."
     )
-    # pin 28: bumped from 27 for generate_byo_rulepack_table.py (#1267), a dx
+    # pin 27: lowered from 28 when check_design_token_usage.py was deleted
+    # (#4404: its rules moved to ESLint). 28 was bumped from 27 for
+    # generate_byo_rulepack_table.py (#1267), a dx
     # regen CLI whose help is Chinese like its sibling generate_rule_pack_stats.py
     # — same class, same allowlist. (27 was itself bumped from 26 for
     # verify_diff.py, an upstream Chinese-only-help dx CLI added by #1156.)
-    assert len(CHINESE_ONLY_HELP) <= 28, (
-        f"CHINESE_ONLY_HELP grew to {len(CHINESE_ONLY_HELP)} (pin=28). "
+    assert len(CHINESE_ONLY_HELP) <= 27, (
+        f"CHINESE_ONLY_HELP grew to {len(CHINESE_ONLY_HELP)} (pin=27). "
         "New tools should be bilingual (dev-rules §9); bump only with "
         "explicit justification."
     )

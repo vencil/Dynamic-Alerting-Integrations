@@ -224,6 +224,13 @@ _DOCKER_STUB = r"""#!/usr/bin/env bash
 # Recorder: argv to $REC/argv. $FAIL names a subcommand that fails; for `run`
 # and `exec` it may also be `run:<substring>` / `exec:<substring>` of the argv.
 printf '%s\n' "$*" >> "$REC/argv"
+# A file the runtime wrote for the registry's `config:` (<i>.registry.conf) is
+# gone once the script exits: keep a copy of what was mounted.
+if [[ "$1" == run ]]; then
+  for a in "$@"; do
+    [[ "$a" == *.registry.conf:* ]] && cp "${a%%:*}" "$REC/$(basename "${a%%:*}")"
+  done
+fi
 fail=${FAIL:-}
 if [[ "$fail" == "$1" || ( "$fail" == "$1":* && "$*" == *"${fail#*:}"* ) ]]; then
   echo "docker: simulated failure of $1" >&2
@@ -277,7 +284,9 @@ def _address_args(pack: str, entry: dict, cap: str, state: str) -> list[str]:
 #: where that is not the pack's presence series (whose exporter serves it
 #: whether or not the server answers). Held to each driver's own
 #: capture_scrape_ready by test_the_up_line_is_what_the_driver_waits_for.
-_READY_SERIES = {"elasticsearch": 'elasticsearch_clusterinfo_up{url="http://srv:9200"}'}
+_READY_SERIES = {"elasticsearch": 'elasticsearch_clusterinfo_up{url="http://srv:9200"}',
+                 "rabbitmq": 'rabbitmq_queue_messages_ready{vhost="/",queue="capture-probe"}',
+                 "mongodb": 'mongodb_rs_myState{rs_nm="rs0"}'}
 
 
 #: Packs whose image is the server (no `server:` in the entry): /metrics
@@ -350,6 +359,11 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
             cap, state = exp.split(f"-exp-{i}-")
             assert line.split(f" {exporter}", 1)[1].split() == \
                 e["flags"] + _address_args(pack, e, cap, state), line
+            # the registry's config lines, and nothing else, in the file the
+            # driver mounts (#3833)
+            assert (".registry.conf:" in line) == bool(e.get("config")), line
+        if e.get("config"):
+            assert read(f"{i}.registry.conf") == "".join(f"{c}\n" for c in e["config"])
         captures += [f"{i}:{state}" for state in e["states"]]
     checker = read("checker").split()
     assert checker[0].endswith("scripts/tools/lint/check_exporter_capture.py")
@@ -362,12 +376,13 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
 @pytest.mark.parametrize("pack", PACKS)
 @pytest.mark.parametrize("field, added", [
     ("address_flag", "address_flag --x.uri"),
+    ("config", "config x = 1"),
     ("server", "server x/y:1@sha256:" + "0" * 64),
 ])
 def test_a_registry_field_and_its_driver_function_go_together(stubbed, pack, field, added) -> None:
     """A registry address_flag with no capture_server_address in the driver,
-    a server with no capture_server_up, or either the other way round, is
-    refused by name before anything starts."""
+    a server with no capture_server_up, a config with no capture_config_args,
+    or any the other way round, is refused by name before anything starts."""
     has = any(e.get(field) for e in registry_lib.pack_exporters(DOC)[pack])
     env = {"DROP_PLAN": field} if has else {"ADD_PLAN": added}
     proc, read = stubbed(pack, **env)

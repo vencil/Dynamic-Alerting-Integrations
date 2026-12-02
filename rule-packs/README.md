@@ -122,5 +122,5 @@ groups:
 - **query-exporter** (Oracle, DB2; queries in `exporters/oracle.yaml`, `exporters/db2.yaml`): https://github.com/albertodonato/query-exporter
 - **ClickHouse 內建 /metrics**：沒有獨立 exporter（本 pack 讀的指標名不是 clickhouse_exporter 的）
 - **kafka_exporter**: https://github.com/danielqsj/kafka-exporter
-- **rabbitmq_exporter**: https://github.com/kbudde/rabbitmq_exporter
+- **RabbitMQ 內建 rabbitmq_prometheus plugin**：沒有獨立 exporter，需開 `prometheus.return_per_object_metrics = true`（kbudde/rabbitmq_exporter 已 EOL，不支援）
 - **kube-state-metrics**: https://github.com/kubernetes/kube-state-metrics

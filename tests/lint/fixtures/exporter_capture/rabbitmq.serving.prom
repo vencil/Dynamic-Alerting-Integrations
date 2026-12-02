@@ -1,0 +1,33 @@
+# TYPE rabbitmq_process_resident_memory_bytes gauge
+# HELP rabbitmq_process_resident_memory_bytes Memory used in bytes
+rabbitmq_process_resident_memory_bytes 164130816
+# TYPE rabbitmq_resident_memory_limit_bytes gauge
+# HELP rabbitmq_resident_memory_limit_bytes Memory high watermark in bytes
+rabbitmq_resident_memory_limit_bytes 10121134080
+# TYPE rabbitmq_queue_messages_ready gauge
+# HELP rabbitmq_queue_messages_ready Messages ready to be delivered to consumers
+rabbitmq_queue_messages_ready{vhost="/",queue="capture-probe"} 0
+# TYPE rabbitmq_queue_messages_unacked gauge
+# HELP rabbitmq_queue_messages_unacked Messages delivered to consumers but not yet acknowledged
+rabbitmq_queue_messages_unacked{vhost="/",queue="capture-probe"} 0
+# TYPE rabbitmq_queue_messages gauge
+# HELP rabbitmq_queue_messages Sum of ready and unacknowledged messages - total queue depth
+rabbitmq_queue_messages{vhost="/",queue="capture-probe"} 0
+# TYPE rabbitmq_queue_consumers gauge
+# HELP rabbitmq_queue_consumers Consumers on a queue
+rabbitmq_queue_consumers{vhost="/",queue="capture-probe"} 0
+# TYPE rabbitmq_connections gauge
+# HELP rabbitmq_connections Connections currently open
+rabbitmq_connections 0
+# TYPE rabbitmq_build_info gauge
+# HELP rabbitmq_build_info RabbitMQ & Erlang/OTP version info
+rabbitmq_build_info{rabbitmq_version="4.4.1",prometheus_plugin_version="4.4.1",prometheus_client_version="6.1.1",erlang_version="29.1.3"} 1
+# TYPE rabbitmq_identity_info gauge
+# HELP rabbitmq_identity_info RabbitMQ node & cluster identity info
+rabbitmq_identity_info{rabbitmq_node="rabbit@1b5c56550ea9",rabbitmq_cluster="rabbit@1b5c56550ea9",rabbitmq_cluster_permanent_id="rabbitmq-cluster-id-EdMKtfOlZGSkYoimLn-Gaw",rabbitmq_endpoint="per-object"} 1
+# TYPE rabbitmq_alarms_free_disk_space_watermark gauge
+# HELP rabbitmq_alarms_free_disk_space_watermark is 1 if free disk space watermark alarm is in effect
+rabbitmq_alarms_free_disk_space_watermark 0
+# TYPE rabbitmq_alarms_memory_used_watermark gauge
+# HELP rabbitmq_alarms_memory_used_watermark is 1 if VM memory watermark alarm is in effect
+rabbitmq_alarms_memory_used_watermark 0

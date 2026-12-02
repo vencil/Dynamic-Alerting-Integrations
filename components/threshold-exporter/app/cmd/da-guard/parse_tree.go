@@ -39,6 +39,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/vencil/threshold-exporter/pkg/confdmount"
 	"github.com/vencil/threshold-exporter/pkg/confdname"
 	"github.com/vencil/threshold-exporter/pkg/config"
 	"github.com/vencil/threshold-exporter/pkg/parsetree"
@@ -412,6 +413,14 @@ func runParseTree(args []string, stdin io.Reader, stdout, errOut io.Writer) int 
 	fail := func(format string, a ...any) int {
 		fmt.Fprintf(errOut, "%s %s: "+format+"\n", append([]any{programName, parseTreeCmd}, a...)...)
 		return exitCallerErr
+	}
+	// #4266: a path-encoded ConfigMap mount read as a tree would be a flat
+	// tree of files called `team..db.yaml` — every Python reader of conf.d
+	// reads it through here, so it is refused here, by name.
+	if f.configDir != "" {
+		if err := confdmount.RefuseEncodedRoot(f.configDir); err != nil {
+			return fail("%v", err)
+		}
 	}
 	if f.listOnly {
 		switch {

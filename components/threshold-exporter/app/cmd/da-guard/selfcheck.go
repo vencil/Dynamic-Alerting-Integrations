@@ -85,6 +85,8 @@ var selfCheckCases = []selfCheckCase{
 	// the tree holds no Go source: no family
 	{"metric-labels", []string{metricLabelsCmd, "--reader", "client-golang", "--root", selfCheckTree}, exitOK},
 	{"severity-dedup", []string{severityDedupCmd, "--config-dir", selfCheckTree}, exitOK},
+	{"confd-encode", []string{confdEncodeCmd}, exitOK},
+	{"confd-decode", []string{confdDecodeCmd, "--keys"}, exitOK},
 }
 
 // caseMode is the subcommand of *args* as dispatch() reads it, defaultMode
