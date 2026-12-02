@@ -441,47 +441,13 @@ func aliasHead(head string, table map[string]string) (string, bool) {
 	return "", false
 }
 
-// canonicalizeDefaults returns a canonical VIEW of a defaults map. Fast path:
-// when no deprecated spelling is present (the steady state), the ORIGINAL map
-// is returned unchanged — zero allocations on the per-scrape hot path.
-//
-// Dedup contract: when a map carries BOTH spellings of the same threshold,
-// the canonical entry wins and the deprecated one is ignored. This is the
-// explicit guard that keeps one threshold identity from producing two rows
-// with identical label sets (which would fail the whole Prometheus Gather).
-// ValidateTenantKeys surfaces the conflict as a notice.
-func canonicalizeDefaults(defaults map[string]float64) map[string]float64 {
-	clean := true
-	for k := range defaults {
-		if _, isAlias := canonicalKeyFor(k); isAlias {
-			clean = false
-			break
-		}
-	}
-	if clean {
-		return defaults
-	}
-	out := make(map[string]float64, len(defaults))
-	for k, v := range defaults {
-		canon, isAlias := canonicalKeyFor(k)
-		if !isAlias {
-			out[k] = v
-			continue
-		}
-		if _, canonPresent := defaults[canon]; canonPresent {
-			continue // canonical wins; deprecated duplicate ignored
-		}
-		out[canon] = v
-	}
-	return out
-}
-
 // canonicalizeOptionalOverrides returns the platform's declared-without-value
 // key list as a canonical membership SET — the other half of the membership
-// universe ValidateTenantKeys checks against, mirroring canonicalizeDefaults.
+// universe ValidateTenantKeys checks against, beside the root defaults the
+// decode keys canonically (#4253).
 //
 // ⛔ Canonicalizing is not a nicety. ValidateTenantKeys compares the tenant's
-// CANONICALIZED key against canonicalizeDefaults' output, so a list entry left
+// CANONICALIZED key against the canonical root defaults, so a list entry left
 // in a deprecated spelling (`mysql_cpu`) would never match the canonical tenant
 // key (`mysql_threads_running`): the platform would be declaring a key that
 // stays permanently un-settable, and nothing would say so — the exact
@@ -498,7 +464,7 @@ func canonicalizeDefaults(defaults map[string]float64) map[string]float64 {
 //
 // A set, not a map view: membership is the entire payload, so both spellings of
 // one threshold collapse onto the same canonical entry for free (the
-// canonical-wins dedup canonicalizeDefaults spells out is structural here).
+// decode's fold of one layer's twin spellings is structural here).
 //
 // ⚠️ This DOES run per scrape as of the declared-key emission loop
 // (ResolveAtWithStats hoists it beside canonDefaults), so the empty-list fast
@@ -517,27 +483,20 @@ func canonicalizeOptionalOverrides(keys []string) map[string]struct{} {
 	return out
 }
 
-// canonicalizeOverrides returns a canonical VIEW of one tenant's overrides map
-// plus the number of deprecated spellings found (drives the
-// da_config_deprecated_keys gauge). Same fast-path + canonical-wins dedup
-// contract as canonicalizeDefaults; the input map is never mutated, so raw
-// views (GET /{id}) keep showing the tenant's file verbatim.
-func canonicalizeOverrides(overrides map[string]ScheduledValue) (map[string]ScheduledValue, int) {
-	deprecated := 0
-	for k, sv := range overrides {
-		// #4253: the decode folded a retired spelling into its canonical
-		// key; the line keeps what it was written as (valueFold).
-		if _, isAlias := canonicalKeyFor(k); isAlias || writesRetired(sv) {
-			deprecated++
+// deprecatedKeys is how many of a tenant's lines are written in a #1231
+// retired spelling — da_config_deprecated_keys. The map is keyed canonically
+// (#4253, #4413); the spelling each line was written in rides on its value.
+func deprecatedKeys(overrides map[string]ScheduledValue) int {
+	n := 0
+	for _, sv := range overrides {
+		if writesRetired(sv) {
+			n++
 		}
 	}
-	if deprecated == 0 {
-		return overrides, 0
-	}
-	return canonicalView(overrides), deprecated
+	return n
 }
 
-// canonicalView is canonicalizeOverrides' map half over any value type: the
+// canonicalView is, over any value type, the
 // input with every deprecated spelling moved onto its canonical key, the
 // canonical spelling winning when both are present. The input is never
 // mutated; a map without a deprecated key is returned as is.

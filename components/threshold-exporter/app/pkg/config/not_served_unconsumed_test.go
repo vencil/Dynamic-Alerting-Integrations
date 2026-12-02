@@ -182,7 +182,7 @@ func TestNotServedUnconsumed_IsWhatMetricsDoesNotServe(t *testing.T) {
 				read(cfg.AtMinuteOfDay(m))
 			}
 			verdicts := cfg.ValuesNotServed(fixedNow)["tx"]
-			canonTx, _ := canonicalizeOverrides(cfg.Tenants["tx"])
+			canonTx := cfg.Tenants["tx"] // keyed canonically (#4253, #4413)
 			for k, sv := range canonTx {
 				if baseRowsSkipKey(k) {
 					continue

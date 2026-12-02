@@ -100,7 +100,7 @@ func (c *ThresholdConfig) UnsetThresholdsAt(now time.Time, subscribed map[string
 	canonOptional := canonicalizeOptionalOverrides(c.OptionalOverrides)
 	// Only the generated keys: the phases read nothing else for them.
 	defaults := map[string]float64{}
-	for k, v := range canonicalizeDefaults(c.Defaults) {
+	for k, v := range c.Defaults { // canonical (#4253)
 		// unsetFamilyBase: a root `<key>_critical` (#4173, every tenant's
 		// critical default) reaches the critical phase beside its base.
 		if inTable[unsetFamilyBase(k)] {
@@ -118,7 +118,7 @@ func (c *ThresholdConfig) UnsetThresholdsAt(now time.Time, subscribed map[string
 
 	out := make([]UnsetThreshold, 0, len(tenants)*len(unsetThresholdKeys))
 	for _, t := range tenants {
-		all, _ := canonicalizeOverrides(c.Tenants[t])
+		all := c.Tenants[t] // canonical (#4253, #4413)
 		overrides := map[string]ScheduledValue{}
 		for k, sv := range all {
 			if inTable[unsetFamilyBase(k)] {

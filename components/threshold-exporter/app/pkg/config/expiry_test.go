@@ -231,6 +231,7 @@ func loadTreeAt(t *testing.T, files map[string]string, at time.Time) *ThresholdC
 	if err != nil {
 		t.Fatalf("LoadDirAt: %v", err)
 	}
+	assertCanonicalMaps(t, cfg) // #4413
 	return cfg
 }
 
