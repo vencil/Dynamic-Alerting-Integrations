@@ -40,7 +40,9 @@ capture_server_up() {
   # stops reading early would fail the pipe.
   wait_until 60 "the mongodb primary elected" docker exec "$primary" sh -c \
     "mongosh --quiet --eval 'db.hello().isWritablePrimary' | grep -qx true"
-  _js "$primary" "db.getSiblingDB('capture_probe').t.insertOne({i: 1}, {writeConcern: {w: 2}}).acknowledged" >/dev/null \
+  # wtimeout bounds the wait for the secondary (a hang would run into the
+  # job's timeout and read as cancelled, not as could-not-run).
+  _js "$primary" "db.getSiblingDB('capture_probe').t.insertOne({i: 1}, {writeConcern: {w: 2, wtimeout: 60000}}).acknowledged" >/dev/null \
     || cannot_run "could not write to the mongodb primary with w:2"
   wait_until 60 "the mongodb secondary in SECONDARY state" docker exec "$secondary" sh -c \
     "mongosh --quiet --eval 'rs.status().myState' | grep -qx 2"

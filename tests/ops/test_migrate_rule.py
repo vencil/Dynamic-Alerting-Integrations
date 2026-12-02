@@ -95,6 +95,20 @@ def test_every_fixture_alert_is_migrated_or_named_golden(tmp_path, fixture):
     assert golden, "the dictionary names no golden rule for this fixture: the test proves nothing"
 
 
+def test_the_summary_the_cli_reference_quotes_is_the_real_one(tmp_path):
+    """docs/cli-reference(.en).md quote the summary line of legacy-multidb.yml;
+    a dictionary entry added or dropped changes it (#3833 dropped
+    mongodb_connections_current, no exporter's name), and the quote must follow."""
+    proc, _ = run(tmp_path, _REPO / "tests" / "fixtures" / "legacy-multidb.yml")
+    assert proc.returncode == 0, proc.stderr
+    summary = [ln for ln in proc.stdout.splitlines() if ln.startswith("[✓] 已遷移")]
+    assert len(summary) == 1, proc.stdout
+    for doc in ("cli-reference.md", "cli-reference.en.md"):
+        text = (_REPO / "docs" / doc).read_text(encoding="utf-8")
+        quoted = [ln for ln in text.splitlines() if ln.startswith("[✓] 已遷移")]
+        assert quoted == summary, (doc, quoted, summary)
+
+
 def test_without_the_dictionary_every_alert_is_migrated(tmp_path):
     src = _REPO / "tests" / "fixtures" / "legacy-dummy.yml"
     proc, out = run(tmp_path, src, "--no-dictionary")

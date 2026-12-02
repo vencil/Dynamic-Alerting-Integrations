@@ -694,8 +694,8 @@ keys:
     blocker:
       kind: unmeasured
       tracking: 3979
-      reason: "Sources disagree (10s vs 30s), and the current exporter may no longer export the metric the rule reads (#3833)"
-      reason_zh: "來源的值不一致（10 秒與 30 秒），現行 exporter 是否還輸出規則讀的指標也沒確認（#3833）"
+      reason: "Sources disagree (10s vs 30s). The pinned exporter serves the name (#3833); on an idle healthy set the primary's view reads 10s on about one scrape in six, never two in a row, which for: 2m absorbs"
+      reason_zh: "來源的值不一致（10 秒與 30 秒）。釘住的 exporter 有輸出這個名稱（#3833）；閒置健康的 replica set，primary 看到的延遲約每六次抓取有一次是 10 秒、從未連續兩次，for: 2m 吸收得掉"
   mongodb_opcounters_rate:
     pack: mongodb
     value: 10000

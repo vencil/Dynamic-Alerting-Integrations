@@ -23,7 +23,8 @@
 #       seconds — Replication lag warning; #1196 C identity fix: renamed from
 #       mongodb_repl_lag_seconds (alert demands mongodb_replication_lag) — unwired dead key, no
 #       alias
-#       未啟用（尚未量測，#3979）：來源的值不一致（10 秒與 30 秒），現行 exporter 是否還輸出規則讀的指標也沒確認（#3833）
+#       未啟用（尚未量測，#3979）：來源的值不一致（10 秒與 30 秒）。釘住的 exporter 有輸出這個名稱（#3833）；閒置健康的 replica set，primary
+#       看到的延遲約每六次抓取有一次是 10 秒、從未連續兩次，for: 2m 吸收得掉
 #   mongodb_opcounters_rate: 10000
 #       ops/s — Total operations rate; #1196 B identity fix: renamed from mongodb_opcounters_total
 #       (alert demands _rate) + moved optional_overrides→defaults — unwired dead key, no alias
@@ -186,7 +187,10 @@ groups:
       # member's exporter reports every member, so one exporter down does not
       # empty the RHS. The `A unless B` shape tolerates that duplication and
       # handles the empty-PRIMARY vector — a plain count(...==1)==0 would NEVER
-      # fire (an empty vector is absent, not 0). for:2m absorbs normal
+      # fire (an empty vector is absent, not 0). It counts per replica set
+      # (rs_nm, on every series of the collector): a tenant's other sets
+      # (shards, config servers) having a PRIMARY must not hide one that has
+      # none. for:2m absorbs normal
       # elections (electionTimeout ~10s); a genuine no-primary (failed election
       # / lost quorum) persists and pages. NO maintenance opt-out.
       # ⚠ KNOWN LIMITATION (defer-trigger = customer split-brain incident): under
@@ -197,9 +201,9 @@ groups:
       # note is the analogue.
       - alert: MongoDBNoPrimary
         expr: |
-          count by(tenant, da_cluster) (mongodb_rs_members_state{job="tenant-exporters"})
+          count by(tenant, da_cluster, rs_nm) (mongodb_rs_members_state{job="tenant-exporters"})
           unless
-          count by(tenant, da_cluster) (mongodb_rs_members_state{job="tenant-exporters"} == 1)
+          count by(tenant, da_cluster, rs_nm) (mongodb_rs_members_state{job="tenant-exporters"} == 1)
         for: 2m
         labels:
           severity: critical
