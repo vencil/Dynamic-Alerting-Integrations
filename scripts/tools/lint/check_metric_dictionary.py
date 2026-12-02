@@ -5,8 +5,11 @@
   1. 字典中存在但 Rule Pack 不使用的 stale entry
   2. Rule Pack 使用但字典未收錄的 undocumented metric
   3. 契約（error，issue 1196）：`maps_to` 是租戶閾值 key，必須有 rule pack
-     告警讀它；`golden_rule` 必須是存在的告警；兩者都有值時，該告警必須讀
-     這個 key。migrate 把這兩個欄位原樣告訴使用者，錯了就是在教錯的設定。
+     告警讀它；`golden_rule` 必填（#4451）且必須是存在的告警；兩者都有值時，
+     該告警必須讀這個 key。migrate 把這兩個欄位原樣告訴使用者，錯了就是在教
+     錯的設定。
+  字典鍵（原始指標名）是否真的存在，不在這裡判：pack 有 `exporters:` 時由
+  check_exporter_capture.py 對釘住版本的真實抓取核對（#4451）。
 
 v2.4.0 新增：DX Tooling Backlog 候選項目。
 migrate_rule.py 依 metric-dictionary.yaml 點名「改用黃金標準」的規則（#4226），
@@ -221,6 +224,17 @@ def alerts_reading_key(key: str):
     return _READERS_INDEX[packs].get(key, ())
 
 
+def check_rule_pack_names(dict_data, known: Set[str]) -> List[Dict]:
+    """#4451: `rule_pack` names a rule pack that exists. A misspelt one files
+    the entry under no pack, so no exporter capture ever checks its key."""
+    if not isinstance(dict_data, dict):
+        return []
+    return [{"severity": "error", "check": "unknown-rule-pack", "metric": metric,
+             "message": f"'{metric}' 的 rule_pack '{info.get('rule_pack')}' 不是存在的 rule pack"}
+            for metric, info in sorted(dict_data.items())
+            if isinstance(info, dict) and info.get("rule_pack") not in known]
+
+
 def check_dictionary_contract(dict_data, alert_names, readers_of) -> List[Dict]:
     """maps_to／golden_rule 的契約，違反一律是 error。"""
     issues: List[Dict] = []
@@ -231,6 +245,15 @@ def check_dictionary_contract(dict_data, alert_names, readers_of) -> List[Dict]:
             continue
         key = info.get("maps_to")
         golden = info.get("golden_rule")
+        if not golden:
+            # #4451: migrate_rule acts on an entry only through its
+            # golden_rule; one without is reference text no reader acts on,
+            # and three of the ten such entries named metrics the pinned
+            # exporters do not serve.
+            issues.append({"severity": "error", "check": "no-golden-rule", "metric": metric,
+                           "message": (f"'{metric}' 沒有 golden_rule：migrate 只依 golden_rule 行動，"
+                                       f"沒有的條目不改變任何輸出——刪掉它")})
+            continue
         readers = None
         if key:
             readers = readers_of(key)
@@ -288,9 +311,11 @@ def main():
         for metrics in rule_pack_metrics.values():
             all_rp_metrics.update(metrics)
 
+        dict_data = load_yaml_file(METRIC_DICT) or {}
         issues += check_dictionary_coverage(dict_metrics, dict_rules, rule_pack_metrics)
+        issues += check_rule_pack_names(dict_data, set(rule_pack_metrics))
         issues += check_dictionary_contract(
-            load_yaml_file(METRIC_DICT) or {},
+            dict_data,
             rule_pack_alert_names(), alerts_reading_key)
     except _lib_consumer_read.ConsumerReadError as exc:
         # no da-read / da-crdecode (or a pack refused while indexing readers)
