@@ -161,6 +161,19 @@ thresholdConfig:
   # thresholdConfig.* value is ignored (nothing renders them).
   existingConfigMap: ""
 
+  # #4266: the mounted ConfigMap is PATH-ENCODED — assembled from a conf.d
+  # with subdirectories by `make configmap-assemble` or
+  # `da-tools init --deploy kustomize`, whose keys carry the paths
+  # (`team/db-x.yaml` → `team..db-x.yaml`) beside the `.da-confd-encoding`
+  # marker. true: the exporter decodes the mount into an emptyDir
+  # (-config-decode-dir) and loads the tree from there; the config-validation
+  # CronJob decodes it too. A ConfigMap without the marker is copied as it is,
+  # so turning this on before the first encoded ConfigMap is safe.
+  # false (default): the mount is read as it is, and an encoded ConfigMap is
+  # refused by name (the exporter keeps its previous config). Values-rendered
+  # ConfigMaps (existingConfigMap empty) are flat and never need it.
+  pathEncoded: false
+
 # Rules deployment mode: configmap (default) or operator (CRD-based).
 # This chart does NOT ship Rule Packs in either mode — the mode only decides
 # whether it renders a ServiceMonitor for the exporter (operator) or not.

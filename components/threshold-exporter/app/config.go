@@ -194,8 +194,12 @@ type builtinCommit struct {
 // per-file SHA-256 tracking + parsed config cache → only changed files are
 // re-parsed on each reload cycle, then all cached partials are merged.
 type ConfigManager struct {
-	path       string // file path or directory path
-	isDir      bool   // true = directory mode
+	path  string // file path or directory path
+	isDir bool   // true = directory mode
+	// decodeSrc is the path-encoded ConfigMap mount that path is decoded
+	// from before each walk (-config-decode-dir, #4266; config_decode.go).
+	// "" = path is read as it is.
+	decodeSrc  string
 	mu         sync.RWMutex
 	config     *ThresholdConfig
 	loaded     bool
@@ -238,7 +242,9 @@ type ConfigManager struct {
 	//
 	// ⛔ Taken ONLY at the outermost reload entries (fireDebounced, the
 	// window<=0 branch of triggerDebouncedReload, and the single-file
-	// tick's reload, #4263). sync.Mutex is not
+	// tick's reload, #4263) — and, in decode mode (#4266), around the watch
+	// tick's decode of the ConfigMap mount (prepareScanRootLocked), the one
+	// write to the tree a reload reads. sync.Mutex is not
 	// reentrant, and the reload internals call each other (diffAndReload →
 	// Load, incrementalLoadFrom → fullDirLoadFrom, …), so taking it lower
 	// down would self-deadlock. Lock order: reloadMu is the OUTERMOST lock —
@@ -1604,6 +1610,11 @@ func tenantExists(exists map[string]struct{}, tenant string) bool {
 // full load on a warm manager still takes the mtime fast-path and reuses
 // its parsed partials; on a cold manager every file is read and cached.
 func (m *ConfigManager) fullDirLoad() error {
+	// #4266: the cold path takes no reloadMu (production runs it once,
+	// before WatchLoop), so the decode needs none here either.
+	if err := m.prepareScanRoot(); err != nil {
+		return err
+	}
 	m.mu.RLock()
 	tree := m.flat.tree
 	m.mu.RUnlock()
@@ -2200,6 +2211,11 @@ func (m *ConfigManager) tickOnce() {
 // Caller responsibilities: log the (warning-level) error, and on
 // changed=true call triggerDebouncedReload(reason).
 func (m *ConfigManager) detectChange() (bool, string, error) {
+	// #4266: decode the ConfigMap mount first (under reloadMu in decode
+	// mode), so a kubelet `..data` swap reaches the tree this walk compares.
+	if err := m.prepareScanRootLocked(); err != nil {
+		return false, "", err
+	}
 	m.mu.RLock()
 	tree := m.flat.tree
 	prevHash := m.lastHash

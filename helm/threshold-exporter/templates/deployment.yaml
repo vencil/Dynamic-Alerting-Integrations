@@ -53,6 +53,12 @@ spec:
         args:
           - "-config-dir"
           - "/etc/threshold-exporter/conf.d"
+          {{- if .Values.thresholdConfig.pathEncoded }}
+          # #4266: the ConfigMap's keys carry conf.d paths; decode them into
+          # the emptyDir below (a fixed real directory) and load that tree.
+          - "-config-decode-dir"
+          - "/var/run/threshold-exporter/conf.d"
+          {{- end }}
           - "-listen"
           - "{{ .Values.exporter.listenAddr }}"
           - "-reload-interval"
@@ -87,6 +93,10 @@ spec:
         - name: config
           mountPath: /etc/threshold-exporter/conf.d
           readOnly: true
+        {{- if .Values.thresholdConfig.pathEncoded }}
+        - name: config-decoded
+          mountPath: /var/run/threshold-exporter
+        {{- end }}
         {{- with .Values.startupProbe }}
         startupProbe:
           {{- toYaml . | nindent 10 }}
@@ -101,6 +111,12 @@ spec:
              config-validation CronJob (#3353): _helpers.tpl. */}}
       {{- $configMapName := include "threshold-exporter.configMapName" . }}
       volumes:
+      {{- if .Values.thresholdConfig.pathEncoded }}
+      # #4266: the decoded conf.d tree (readOnlyRootFilesystem: the decoder
+      # needs a writable directory of its own).
+      - name: config-decoded
+        emptyDir: {}
+      {{- end }}
       {{- if eq .Values.rules.mode "configmap" }}
       - name: config
         configMap:
