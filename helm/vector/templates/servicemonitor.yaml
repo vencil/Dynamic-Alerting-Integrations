@@ -6,11 +6,12 @@ selects both Vector metrics Services (each carries
 port name only that Service has — so each Service yields exactly one target per
 pod, on the pod port its `prometheus.io/port` annotation names (the port the
 raw `platform-components` job keeps). An endpoint is rendered only when its
-Service is: `metrics` with metrics.enabled, `gate-metrics` with
-tenantProjections. No `jobLabel`: the job is the Service name, as in raw mode.
+Service is: `metrics` with metrics.enabled, `proj-metrics` with
+logProjection.enabled. No `jobLabel`: the job is the Service name, as in raw mode.
 Pinned by tests/helm/test_platform_servicemonitors.py.
 */ -}}
-{{- if and .Values.serviceMonitor.enabled (or .Values.metrics.enabled .Values.tenantProjections) }}
+{{- $lp := .Values.logProjection | default dict }}
+{{- if and .Values.serviceMonitor.enabled (or .Values.metrics.enabled $lp.enabled) }}
 {{- $own := include "vector.labels" . | fromYaml }}
 {{- range $k, $_ := .Values.serviceMonitor.labels }}
 {{- if hasKey $own $k }}
@@ -39,9 +40,9 @@ spec:
       path: /metrics
       interval: {{ .Values.serviceMonitor.interval | default "15s" }}
     {{- end }}
-    {{- if .Values.tenantProjections }}
-    # <vector>-projection-gate-metrics: the projection-gate verdict exposer.
-    - port: gate-metrics
+    {{- if $lp.enabled }}
+    # <vector>-log-projection-metrics: the log-projection sidecar.
+    - port: proj-metrics
       path: /metrics
       interval: {{ .Values.serviceMonitor.interval | default "15s" }}
     {{- end }}

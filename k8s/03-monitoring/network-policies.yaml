@@ -140,8 +140,8 @@ spec:
           port: 9104
         - protocol: TCP
           port: 8080
-    # Vector self-telemetry (9598, helm/vector `metrics.port`) and the
-    # projection-gate verdict exposer (9599, `projectionGate.metrics.port`).
+    # Vector self-telemetry (9598, helm/vector `metrics.port`) and its
+    # log-projection sidecar (9599, `logProjection.generator.metricsPort`).
     # Both Services carry `dynamic-alerting.io/scrape: platform`, so the
     # `platform-components` job scrapes them in WHATEVER namespace the chart is
     # installed into (#1425) — hence `namespaceSelector: {}`, same as above.

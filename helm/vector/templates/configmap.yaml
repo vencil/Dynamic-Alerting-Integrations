@@ -11,6 +11,26 @@
 {{- $stampMetric := "tenant_projection_stamp_missed_events_total" }}
 {{- $promFlushSecs := 60 }}
 {{- $stampZeroIntervalSecs := div $promFlushSecs 4 }}
+{{- /* ── Tenant projection mode (ADR-021 §平台副本與租戶副本) ──────────────────
+       logProjection.enabled renders the Vector config as a TEMPLATE for the
+       log-projection sidecar (daemonset.yaml): the tenant data are the
+       placeholders tenant-api's generator fills (internal/federation/
+       logprojection, Render), every line of VRL and every routing condition
+       is written here. Off, the config is rendered complete, with no tenant
+       transform and no tenant sink. Nil-safe: a `--reuse-values` upgrade from
+       a chart without the block reads as off. */}}
+{{- $lp := .Values.logProjection | default dict }}
+{{- $lpOn := $lp.enabled | default false }}
+{{- /* The hand-copied projection list was removed (the sidecar derives it from
+       the ledger and conf.d). A list still set would otherwise be dropped
+       without a word and every tenant partition would stop receiving rows. */}}
+{{- if .Values.tenantProjections }}
+{{- fail "tenantProjections was removed: tenant log projection is now derived from tenant-api's AccountID ledger and the conf.d flag `_log_projection: enable` by the log-projection sidecar. Set logProjection.enabled=true with logProjection.state.namespace and logProjection.confd.namespace, set `_log_projection: enable` for each tenant in conf.d, and remove tenantProjections (and projectionGate / tenantProjectionGate) from your values." }}
+{{- end }}
+{{- /* What the sidecar fills (logprojection.Placeholder*). */}}
+{{- $accountMap := "__DA_ACCOUNT_MAP__" }}
+{{- $visibleMap := "__DA_VISIBLE_MAP__" }}
+{{- $acctID := "__DA_ACCOUNT_ID__" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -32,7 +52,7 @@ data:
   #            │                   │ stream-field promotion: app / k8s_namespace
   #            │                   │
   #            │                   ├─▶ victorialogs(sink, elasticsearch _bulk)
-  #            │                   ├─▶ tenant_eligible(filter: log_type == federation_audit)
+  #            │                   ├─▶ tenant_eligible(filter: log_type == federation_audit)   [logProjection]
   #            │                   │      └─▶ tenant_project ─▶ tenant_route ─▶ vl_tenant_<id>
   #            │                   └─▶ tenant_stamp_check ─▶ tenant_stamp_missed(log_to_metric)
   #            │                          └─▶ prometheus(sink) — read-only; counts rows with a
@@ -53,7 +73,14 @@ data:
   # rejection of `exists(.tenant_id)` as a demux key.
   # See ADR-028 / #1234 for why the revocation evidence stream gets its own
   # pre-demux branch instead of being folded into the demux VRL.
-  vector.yaml: |
+  #
+  # With logProjection.enabled this key is `vector-template.yaml`: not a config
+  # Vector loads, but the template the log-projection sidecar fills and writes
+  # to the file Vector watches (daemonset.yaml). The placeholders it fills are
+  # the tenant → AccountID map, the tenant → selected-fields map, and every
+  # key holding the per-tenant AccountID placeholder (one route output and one
+  # sink per projected tenant, dropped when none is projected).
+  {{ if $lpOn }}vector-template.yaml{{ else }}vector.yaml{{ end }}: |
     # Vector's default data_dir is /var/lib/vector, which lives on the
     # container's root filesystem — and the DaemonSet locks that down
     # with readOnlyRootFilesystem:true. Point Vector at the hostPath
@@ -656,31 +683,7 @@ data:
           # raw message and every unlisted payload field cease to exist here
           # rather than being deleted one remembered name at a time.
           . = kept
-      {{- if .Values.tenantProjections }}
-      {{- /* ── Uniqueness guard (adversarial-review finding; fail-loud) ──────
-             tenantProjections is the ENTIRE trust root of tenant isolation, yet
-             a copy-paste typo could give two tenantIds the SAME accountId
-             (co-mingle two tenants into ONE partition = cross-tenant data leak)
-             or one tenantId TWO accountIds (mis-route to a foreign partition).
-             Both render with helm exit=0 and survive `vector validate`
-             (serde_yaml duplicate-key = last-wins, NOT error), so guard here.
-             Helm has no native set → build seen-dicts and {{ fail }} at render
-             time, mirroring the additionalSinks guards below. */}}
-      {{- $seenAcct := dict }}
-      {{- $seenTid := dict }}
-      {{- range $p := .Values.tenantProjections }}
-      {{-   $acct := toString $p.accountId }}
-      {{-   $tid := toString $p.tenantId }}
-      {{-   if hasKey $seenAcct $acct }}{{- fail (printf "tenantProjections: duplicate accountId %s — two tenants would co-mingle into one VictoriaLogs partition (cross-tenant leak). Each accountId must be unique." $acct) }}{{- end }}
-      {{-   if hasKey $seenTid $tid }}{{- fail (printf "tenantProjections: duplicate tenantId %q — it would mis-route to a foreign AccountID. Each tenantId must be unique." $tid) }}{{- end }}
-      {{-   $_ := set $seenAcct $acct true }}
-      {{-   $_ := set $seenTid $tid true }}
-      {{-   if kindIs "slice" $p.visibleFields }}
-      {{-     range $f := $p.visibleFields }}
-      {{-       if not (has $f $.Values.tenantProjectionKeepFields) }}{{- fail (printf "tenantProjections: tenantId %q lists visibleFields entry %q, which is not in tenantProjectionKeepFields. A tenant's selection can only narrow the platform allowlist, never add to it (ADR-021); copy the selection from tenant-api again, or drop the entry." $tid (toString $f)) }}{{- end }}
-      {{-     end }}
-      {{-   end }}
-      {{- end }}
+      {{- if $lpOn }}
       {{- /* tenantProjectionAlwaysVisibleFields is FIXED (ADR-021 §租戶自選的可見度子集):
              tenant-api offers tenants exactly the complement as selectable,
              so an override would silently keep fields a tenant chose to drop
@@ -791,29 +794,23 @@ data:
             abort
           }
           # tenant_id(str) → AccountID(uint32) enrichment.
-          # SSOT is the Git account registry (`_account_registry.yaml`,
-          # PR-1 #887). For Phase 1 (b) the resolved {tenant_id: account_id}
-          # rows are projected into Helm `tenantProjections` (a reviewed,
-          # GitOps-versioned derivation of the registry) and templated into
-          # this static map; Phase 2 (a) generates it from the registry at
-          # render time (config-from-SSOT) — see ADR-021 §平台副本與租戶副本.
+          # SSOT is tenant-api's AccountID ledger (`_account_registry.yaml`).
+          # The log-projection sidecar fills this map with the projected
+          # tenants (an AccountID in the ledger AND `_log_projection: enable`
+          # in conf.d), as a JSON object literal: {"<tenant>": <id>, ...}.
           # We DELIBERATELY do not coerce the string tenant_id into a number
           # (ADR forbids hash/derived ids — collision = cross-tenant leak);
           # an unknown tenant simply isn't in the map → account_id stays
           # absent → _unmatched → dropped (fail-closed, never another tenant).
-          account_map = {
-          {{- range $p := .Values.tenantProjections }}
-            {{ $p.tenantId | quote }}: {{ $p.accountId }},
-          {{- end }}
-          }
+          account_map = {{ $accountMap }}
           # get() returns null (or errors) on a missing key; `?? null`
           # collapses both to null → the abort below. Map values are integer
           # literals, so a hit is already an integer — assign directly (no
           # int!() coercion, which the compiler could flag as unnecessary).
           aid = get(account_map, [tid]) ?? null
           if aid == null {
-            # Unknown tenant_id (not yet onboarded into tenantProjections,
-            # or a forged value) → fail-closed, drop from the tenant plane.
+            # Unknown tenant_id (not projected, or a forged value) →
+            # fail-closed, drop from the tenant plane.
             abort
           }
           # ── Sanitize via ALLOWLIST (fail-closed; adversarial-review finding) ──
@@ -830,35 +827,22 @@ data:
           # fields) is structurally ABSENT. Adding a field to
           # `tenantProjectionKeepFields` is the security-reviewed action — this
           # inverts the old "remember to drop" burden into "opt a field in".
-          {{- /* Tenant-selected visibility (ADR-021 §租戶自選的可見度子集). Rendered
-                 only when some projection carries `visibleFields`, so a chart
-                 with no selection renders the exact allowlist loop it always had. */}}
-          {{- $narrowing := false }}
-          {{- range $p := .Values.tenantProjections }}
-          {{-   if kindIs "slice" $p.visibleFields }}{{ $narrowing = true }}{{ end }}
-          {{- end }}
           {{- /* The fixed set, not the raw value: the guard above already
                  refused any explicit value that differs, and a missing key
                  (reuse-values upgrade) must not read as "nothing always visible". */}}
           {{- $always := list "log_event_id" "log_type" "tenant_id" "timestamp" }}
-          {{- if $narrowing }}
           # ── Tenant-selected visibility (ADR-021 §租戶自選的可見度子集) ──────────
           # A tenant may keep a SUBSET of the allowlist below in its own copy;
-          # the selection lives in tenant-api's state store and is copied into
-          # `tenantProjections[].visibleFields`. It can only NARROW: the loop
-          # below still iterates tenantProjectionKeepFields and nothing else, so
-          # a field outside the allowlist cannot be added by any selection (the
-          # render guard above also refuses one). Always-visible fields
-          # (tenantProjectionAlwaysVisibleFields: the partition identity, the
-          # event time and the log_event_id join key) are kept regardless.
-          # A tenant with no entry here keeps every allowlisted field.
-          visible_map = {
-          {{- range $p := .Values.tenantProjections }}
-          {{-   if kindIs "slice" $p.visibleFields }}
-            {{ $p.tenantId | quote }}: {{ $p.visibleFields | toJson }},
-          {{-   end }}
-          {{- end }}
-          }
+          # the selection lives in tenant-api's state store and the sidecar
+          # fills it into this map ({"<tenant>": ["<field>", ...]}, only the
+          # tenants that made one). It can only NARROW: the loop below still
+          # iterates tenantProjectionKeepFields and nothing else, so a field
+          # outside the allowlist cannot be added by any selection.
+          # Always-visible fields (tenantProjectionAlwaysVisibleFields: the
+          # partition identity, the event time and the log_event_id join key)
+          # are kept regardless. A tenant with no entry keeps every allowlisted
+          # field.
+          visible_map = {{ $visibleMap }}
           narrow = false
           visible = []
           v = get(visible_map, [tid]) ?? null
@@ -868,11 +852,10 @@ data:
             # always-visible fields (fail-closed), never back to everything.
             visible = array(v) ?? []
           }
-          {{- end }}
           kept = {}
-          kept.account_id = aid   # the TRUSTED GitOps map value, never the payload's
+          kept.account_id = aid   # the TRUSTED ledger map value, never the payload's
           {{- range $f := .Values.tenantProjectionKeepFields }}
-          {{-   if and $narrowing (not (has $f $always)) }}
+          {{-   if not (has $f $always) }}
           if exists(.{{ $f }}) && (!narrow || includes(visible, {{ $f | quote }})) {
           {{-   else }}
           if exists(.{{ $f }}) {
@@ -903,10 +886,10 @@ data:
         # (i.e. no/foreign account_id) goes to `tenant_route._unmatched`,
         # which NOTHING consumes = discarded. This is the load-bearing
         # fail-closed sink-of-last-resort: there is no tenant catch-all.
+        # One output per projected tenant (the sidecar repeats this entry per
+        # AccountID; none projected → no output at all).
         route:
-        {{- range $p := .Values.tenantProjections }}
-          t_{{ $p.accountId }}: '.account_id == {{ $p.accountId }}'
-        {{- end }}
+          t_{{ $acctID }}: '.account_id == {{ $acctID }}'
       {{- end }}
       {{- if .Values.metrics.enabled }}
       # ── Should-have-been-stamped detector (ADR-021 §日誌進入端的契約) ──────────
@@ -929,21 +912,19 @@ data:
       #
       # Two reasons are counted, each as its own metric tag:
       #   not_projected   — a federation_audit row whose tenant_id is blank or
-      #                     not in `tenantProjections`, so tenant_project
-      #                     aborts it. Rendered even when tenantProjections is
-      #                     empty: then the map is `{}` and every such row
-      #                     counts — tenants hold logs tokens but no partition
-      #                     is written.
+      #                     not projected, so tenant_project aborts it.
+      #                     Rendered with logProjection off too: then the map
+      #                     is `{}` and every such row counts — tenants hold
+      #                     logs tokens but no partition is written.
       #   origin_rejected — demux reclassified the row to suspicious_audit (a
       #                     pod_owner outside audit.gatewayPodOwnerPrefix), so
       #                     tenant_eligible drops it. Either a forged row or a
       #                     wrong prefix that rejects the real gateway — both
       #                     need an operator.
       # Not counted here, covered elsewhere: a VRL runtime error in
-      # tenant_project (TenantProjectionMappingErrors), the gate omitting the
-      # tenant sinks (VectorProjectionGateMismatch / VectorRegistryUnreadableAtBoot),
-      # and a tenant sink dropping batches (VectorStoreSinkDroppingEvents,
-      # VectorBufferEventsDropped).
+      # tenant_project (TenantProjectionMappingErrors), the sidecar keeping an
+      # older file in force (LogProjection* alerts), and a tenant sink dropping
+      # batches (VectorStoreSinkDroppingEvents, VectorBufferEventsDropped).
       #
       # ⛔ This transform reads the row; it never decides where the row goes.
       # It hangs off demux as a third consumer (route/fan-out copies the event),
@@ -995,7 +976,7 @@ data:
           # the gateway answered itself (Lua 403 for a revoked token, a 429
           # rate limit, an endpoint outside the allowlist) has no upstream
           # host, read no log data, and is not a stamping failure. This keeps
-          # an offboarded tenant out: removed from tenantProjections, its
+          # an offboarded tenant out: no longer projected, its
           # revoked-but-unexpired logs token still carries account_id in the
           # audit row, but every such request is a local 403. Envoy writes
           # %UPSTREAM_HOST% as null (or "-") when no upstream was chosen.
@@ -1010,11 +991,7 @@ data:
             # ⛔ Must be the SAME map tenant_project stamps from (a test pins
             # that both render identically): "stamped" means exactly
             # "tenant_project found the tenant_id".
-            account_map = {
-            {{- range $p := .Values.tenantProjections }}
-              {{ $p.tenantId | quote }}: {{ $p.accountId }},
-            {{- end }}
-            }
+            account_map = {{ if $lpOn }}{{ $accountMap }}{{ else }}{}{{ end }}
             tid = to_string(.tenant_id) ?? ""
             if (get(account_map, [tid]) ?? null) != null {
               abort
@@ -1079,6 +1056,63 @@ data:
             ProjectID: {{ . | quote }}
             {{- end }}
         {{- end }}
+      {{- if $lpOn }}
+      # ── (b) Tenant-sanitized projection sinks — ADR-021 / #609 ──────────
+      # One STATIC sink per tenant, each pinned to a FIXED AccountID header.
+      # Why static-N and not one dynamic header-templated sink:
+      # Vector's elasticsearch/http sinks set request headers PER-BATCH (one
+      # batch = one request), and a batch can mix events from many tenants —
+      # a per-event header template would stamp ALL events in a mixed batch
+      # with ONE tenant's AccountID = cross-tenant write leak. (Upstream
+      # vectordotdev/vector#21402 confirms the isomorphic per-batch header
+      # failure.) Routing first, then a sink with a CONSTANT header, makes
+      # each sink's batches single-tenant by construction.
+      # ProjectID is fixed 0 for (b) platform-operational logs; (a) tenant
+      # application logs (Phase 2) will use ProjectID 1 in the same store.
+      # The sidecar repeats this entry per projected AccountID (none → no
+      # tenant sink at all).
+      vl_tenant_{{ $acctID }}:
+        type: elasticsearch
+        inputs:
+          # Consume ONLY this tenant's route output — a single-tenant stream,
+          # so the constant AccountID header below can never mis-stamp.
+          - tenant_route.t_{{ $acctID }}
+        endpoints:
+          - http://{{ $.Values.victorialogs.host }}:{{ $.Values.victorialogs.port }}/insert/elasticsearch/
+        {{- include "vector.victorialogsAuth" $ | nindent 8 }}
+        api_version: v8
+        compression: gzip
+        healthcheck:
+          enabled: false
+        # ── Fan-out resilience: a tenant sink MUST NOT block (#539 §2 hard rule
+        # / Gemini #894 head-of-line-blocking). VictoriaLogs backpressure on ONE
+        # tenant's partition would otherwise propagate up tenant_route → demux
+        # and wedge the SHARED 0:0 write AND every other tenant. drop_newest
+        # keeps the loss LOCAL to the backpressured tenant — the platform 0:0
+        # copy is the source of truth, so this projection is explicitly best-
+        # effort. The bounded memory buffer also caps RAM (no OOM under a noisy-
+        # neighbor spike); operators needing restart-durability can raise
+        # tenantProjectionBufferMaxEvents or front it with a disk buffer.
+        buffer:
+          max_events: {{ $.Values.tenantProjectionBufferMaxEvents | default 1000 }}
+          when_full: drop_newest
+        query:
+          _msg_field: message
+          _time_field: timestamp
+          # Tenant-safe stream fields ONLY — NOT the platform `streamFields`
+          # (which carries `app`/`k8s_namespace` infra naming that the allowlist
+          # sanitization deliberately drops). Every entry here must also be in
+          # `tenantProjectionKeepFields` or it won't exist on the projected event.
+          _stream_fields: {{ join "," $.Values.tenantProjectionStreamFields | quote }}
+        request:
+          headers:
+            # Verified, server-side-derived tenant partition. NEVER trust a
+            # tenant_id carried in the payload (zero-trust ingestion, ADR-021
+            # §日誌進入端的契約) — this AccountID comes from the ledger, filled in
+            # by the sidecar, not from the log line.
+            AccountID: "{{ $acctID }}"
+            ProjectID: {{ $.Values.tenantProjectionProjectId | quote }}
+      {{- end }}
       {{- range $sink := .Values.additionalSinks }}
       # ── additionalSinks (#539 Phase 3 fan-out) ───────────────────
       # Wrapped with `buffer: {when_full: <_buffer_when_full>}` so the
@@ -1156,79 +1190,3 @@ data:
         address: 0.0.0.0:{{ .Values.metrics.port }}
         flush_period_secs: {{ $promFlushSecs }}
       {{- end }}
-
-  30-tenant-routing.yaml: |
-    # Tenant-sanitized projection SINKS — config-dir fragment (#908 PR-2).
-    # The Vector init-container PLACES this file into the --config-dir only when
-    # the projection gate passes; on degrade it is OMITTED and tenant_route's
-    # t_<id> outputs go unconsumed (= discarded, the existing fail-closed path)
-    # → platform-only 0:0. The tenant TRANSFORMS stay in the base config; the write
-    # boundary is here, so gating the sinks is the security-relevant gate.
-    {{- if .Values.tenantProjections }}
-    sinks:
-      # ── (b) Tenant-sanitized projection sinks — ADR-021 / #609 ──────────
-      # One STATIC sink per tenant, each pinned to a FIXED AccountID header.
-      # Why static-N and not one dynamic header-templated sink:
-      # Vector's elasticsearch/http sinks set request headers PER-BATCH (one
-      # batch = one request), and a batch can mix events from many tenants —
-      # a per-event header template would stamp ALL events in a mixed batch
-      # with ONE tenant's AccountID = cross-tenant write leak. (Upstream
-      # vectordotdev/vector#21402 confirms the isomorphic per-batch header
-      # failure.) Routing first, then a sink with a CONSTANT header, makes
-      # each sink's batches single-tenant by construction.
-      # ProjectID is fixed 0 for (b) platform-operational logs; (a) tenant
-      # application logs (Phase 2) will use ProjectID 1 in the same store.
-      {{- range $p := .Values.tenantProjections }}
-      vl_tenant_{{ $p.accountId }}:
-        type: elasticsearch
-        inputs:
-          # Consume ONLY this tenant's route output — a single-tenant stream,
-          # so the constant AccountID header below can never mis-stamp.
-          - tenant_route.t_{{ $p.accountId }}
-        endpoints:
-          - http://{{ $.Values.victorialogs.host }}:{{ $.Values.victorialogs.port }}/insert/elasticsearch/
-        {{- include "vector.victorialogsAuth" $ | nindent 8 }}
-        api_version: v8
-        compression: gzip
-        healthcheck:
-          enabled: false
-        # ── Fan-out resilience: a tenant sink MUST NOT block (#539 §2 hard rule
-        # / Gemini #894 head-of-line-blocking). VictoriaLogs backpressure on ONE
-        # tenant's partition would otherwise propagate up tenant_route → demux
-        # and wedge the SHARED 0:0 write AND every other tenant. drop_newest
-        # keeps the loss LOCAL to the backpressured tenant — the platform 0:0
-        # copy is the source of truth, so this projection is explicitly best-
-        # effort. The bounded memory buffer also caps RAM (no OOM under a noisy-
-        # neighbor spike); operators needing restart-durability can raise
-        # tenantProjectionBufferMaxEvents or front it with a disk buffer.
-        buffer:
-          max_events: {{ $.Values.tenantProjectionBufferMaxEvents | default 1000 }}
-          when_full: drop_newest
-        query:
-          _msg_field: message
-          _time_field: timestamp
-          # Tenant-safe stream fields ONLY — NOT the platform `streamFields`
-          # (which carries `app`/`k8s_namespace` infra naming that the allowlist
-          # sanitization deliberately drops). Every entry here must also be in
-          # `tenantProjectionKeepFields` or it won't exist on the projected event.
-          _stream_fields: {{ join "," $.Values.tenantProjectionStreamFields | quote }}
-        request:
-          headers:
-            # Verified, server-side-derived tenant partition. NEVER trust a
-            # tenant_id carried in the payload (zero-trust ingestion, ADR-021
-            # §日誌進入端的契約) — this AccountID comes from the Git-registry-derived
-            # tenantProjections map, not the log line.
-            AccountID: {{ $p.accountId | quote }}
-            ProjectID: {{ $.Values.tenantProjectionProjectId | quote }}
-      {{- end }}
-    {{- end }}
-  {{- if .Values.tenantProjections }}
-  # tenant-projections.json — the projections AS DATA, for the projection-gate
-  # init-container (#908 PR-2) to validate against _account_registry.yaml. The init
-  # reads this from the /staging mount; it is NEVER placed into Vector's
-  # --config-dir (Vector would try to load it as a config). Kept in lockstep with
-  # the sinks in 30-tenant-routing.yaml by the render-test (both derive from
-  # .Values.tenantProjections).
-  tenant-projections.json: |
-    {{ .Values.tenantProjections | toJson }}
-  {{- end }}

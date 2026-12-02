@@ -122,13 +122,13 @@ ADR-021 [§租戶自選的可見度子集](../adr/021-tenant-log-query-federatio
 | | 在哪 | 誰改 |
 |---|---|---|
 | 租戶的選擇 | tenant-api state store 的 `_log_visibility.<tenant>.yaml`（`GET`／`PUT /api/v1/tenants/{id}/federation/log-visibility`）| 該租戶的 admin |
-| Vector 套用的副本 | `helm/vector/values.yaml` `tenantProjections[].visibleFields` | 平台，從 tenant-api 抄（與抄 `accountId` 同一個 PR 流程）|
+| Vector 套用的副本 | Vector 設定裡的 `visible_map`，由 Vector Pod 的 log-projection sidecar（`tenant-api log-projection run`）從 state store 讀進去、以 `logvis.Parse`／`logvis.Validate` 判讀 | 無人工步驟（sidecar 每 `logProjection.generator.interval` 讀一次）|
 | 永遠保留、不能被選掉的欄位 | `tenantProjectionAlwaysVisibleFields`（`tenant_id` / `log_type` / `log_event_id` / `timestamp`）| 平台 |
 
-- 沒有選擇（無紀錄、`fields: null`、或 `tenantProjections` 項目沒有 `visibleFields`）＝ Tier-2 全部欄位。
-- `tenant_project` 的迴圈仍只走 `tenantProjectionKeepFields`，選擇只能讓某個可選欄位**不被複製**；`visibleFields` 裡出現不在 keepFields 的欄位時 chart 渲染失敗。
+- 沒有選擇（無紀錄或 `fields: null`）＝ Tier-2 全部欄位。
+- `tenant_project` 的迴圈仍只走 `tenantProjectionKeepFields`，選擇只能讓某個可選欄位**不被複製**；紀錄裡出現可選清單以外的欄位時，sidecar 整次拒收、沿用上一份設定（`da_log_projection_read_failures_total{source="state"}`）。
 - tenant-api 的可選清單（`components/tenant-api/internal/federation/logvis`）＝ keepFields − always-visible，由 `logvis_test.go` 的 `TestVocabularyMatchesVectorChart` 比對本 chart 的 `values.yaml`。
-- ⚠️ 抄寫沒有機制比對：沒抄或抄舊了，租戶副本保留平台預設或舊選擇（仍在 Tier-2 之內）。
+- ⚠️ 套用有延遲：sidecar 讀不到 state store 時沿用上一份設定，租戶副本保留舊選擇（仍在 Tier-2 之內），`LogProjectionInputUnreadable` 會告警。
 
 ## 租戶看不到（即使在自己分區）的東西 — 明確邊界
 
@@ -149,7 +149,7 @@ ADR-021 [§租戶自選的可見度子集](../adr/021-tenant-log-query-federatio
 | 讓某欄位對租戶可見 / 不可見 | `helm/vector/values.yaml` `tenantProjectionKeepFields`（security-reviewed）| 本文件 §Tier-2 表 | `test_log_visibility_catalogue.py`（drift-guard）+ `test_vector_projection_vrl.py`（VRL allowlist）|
 | 讓某 `log_type` 對租戶可見 / 不可見 | Vector `tenant_route` 邏輯 + ADR review | 本文件 §Tier-1 表 | `vector test`（runbook §8.6 negative assertion）|
 | 改 stream field 維度 | `tenantProjectionStreamFields` | 本文件 §Stream fields | `test_vector_projection_vrl.py` |
-| 套用某租戶的可見度選擇 | `tenantProjections[].visibleFields`（從 tenant-api 的 `GET .../federation/log-visibility` 抄 `fields`）| — | render-time `{{ fail }}`（不在 keepFields 的欄位）+ `vector test`（projection_tests.yaml 的 visibleFields 案例）|
+| 套用某租戶的可見度選擇 | 無需平台動作：租戶 `PUT .../federation/log-visibility`，sidecar 下一次讀取套用 | — | `logvis.Validate`（可選清單以外的欄位整筆拒收）+ `vector test`（projection_tests.yaml 在產生器輸出上跑的可見度案例）|
 | 改永遠保留的欄位 | `tenantProjectionAlwaysVisibleFields` + `templates/configmap.yaml` 裡寫死的 `$alwaysWant` 與 `$always`（chart 拒絕任何其他集合）+ tenant-api `logvis.AlwaysVisibleFields`，同一個 PR，chart 要升版 | 本文件 §租戶自選子集 | `TestVocabularyMatchesVectorChart`（只比對 values 與 Go）**加上** `helm template`／`test_vector_projection_vrl.py` 的渲染測試：只改 values 與 Go 時詞彙測試會過，但 chart 渲染會失敗 |
 
 > 所有變更走 GitOps commit 歷史（控制平面 audit；ADR-021 §稽核）。

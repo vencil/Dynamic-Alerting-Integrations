@@ -2562,7 +2562,7 @@ class TestPlatformAlertSourceContract:
         assert set(seen) >= {
             "ThresholdExporterAbsent", "PrometheusRuleEvaluationFailing",
             "TenantApiSingleWriterBreach", "FederationAuditPipelineSilent",
-            "VectorProjectionGateStuck"}, sorted(seen)
+            "LogProjectionGeneratorStuck"}, sorted(seen)
 
     def test_alert_source_reserved_for_the_platform_tree(self):
         # RESERVED value: a tenant-facing alert carrying alert_source would be
@@ -3047,6 +3047,7 @@ from check_scrape_reachability import (  # noqa: E402
     VECTOR_CHART,
 )
 import _lib_consumer_read  # noqa: E402
+import _lib_metric_sources  # noqa: E402
 
 EDGE_LOCAL = "edge-local"
 PLATFORM_LOCAL = "platform-local-on-central"
@@ -3087,10 +3088,10 @@ def _selectors(expr: str) -> "list[tuple[str | None, str | None]]":
 # silently defaulted to "central" is precisely the shape #1203 spent a whole
 # investigation undoing.
 _EDGE_LOCAL_BY_SELECTOR: dict[str, str] = {
-    "VectorProjectionGateStuck":
+    "LogProjectionGeneratorStuck":
         'reads kube_pod_init_container_status_waiting_reason with NO namespace '
-        'selector; the gate init-containers (container=~"projection-gate|'
-        'projection-gate-registry") exist only in the Vector '
+        'selector; the log-projection sidecar (container="log-projection", a '
+        'native sidecar, reported as an init container) exists only in the Vector '
         f'DaemonSet ({VECTOR_CHART}), so the KSM that sees it is the '
         "EDGE cluster's, not central's (helm/vector/templates/daemonset.yaml)",
 }
@@ -3140,9 +3141,14 @@ _EXPECTED_EDGE_LOCAL_ALERTS = frozenset({
     # ADR-021: a counter Vector itself exports (log_to_metric beside its
     # internal_metrics), so it lives where Vector runs, like the two above.
     "TenantProjectionStampMissing",
-    "VectorProjectionGateMismatch",
-    "VectorRegistryUnreadableAtBoot",
-    "VectorProjectionGateStuck",
+    # The log-projection sidecar runs in every Vector pod and is scraped
+    # through the vector chart (da_log_projection_*), so its alerts live where
+    # Vector runs.
+    "LogProjectionInputUnreadable",
+    "LogProjectionResultRefused",
+    "LogProjectionReloadUnconfirmed",
+    "LogProjectionEmptyFallback",
+    "LogProjectionGeneratorStuck",
 })
 
 
@@ -3166,9 +3172,12 @@ def _alert_plane(alert: str, expr: str) -> tuple[str, list[str]]:
             continue
         namespaces_of.setdefault(metric, set()).add(namespace)
     for metric in sorted(namespaces_of):
-        if metric.startswith("vector_"):
+        fam = _lib_metric_sources.resolve_family(metric)
+        if fam is not None and fam[1:] == ("helm-service", VECTOR_CHART):
+            # Every family the scrape gate routes to the Vector chart: Vector's
+            # own (vector_) and its log-projection sidecar's (da_log_projection_).
             verdicts.add(EDGE_LOCAL)
-            why.append(f"{metric}: vector_ family -> {VECTOR_CHART} (edge)")
+            why.append(f"{metric}: {fam[0]} family -> {VECTOR_CHART} (edge)")
         elif metric in PLANE_OF_UNPINNED_SOURCE:
             verdicts.add(PLANE_OF_UNPINNED_SOURCE[metric])
             why.append(f"{metric}: unpinned-ns ledger -> "
@@ -3312,7 +3321,10 @@ class TestPlatformAlertPlaneContract:
         # narrow extractor misses both, which would have hidden an edge input
         ('sum(vector_buffer_discarded_events_total) and up{job="x"}', EDGE_LOCAL),
         ('up{job="x"} and vector_sink_errors_total', EDGE_LOCAL),
-        ('absent(vector_tenant_projection_gate_info)', EDGE_LOCAL),
+        ('absent(vector_tenant_projection_stamp_missed_events_total)', EDGE_LOCAL),
+        # the Vector pods' log-projection sidecar: routed to the vector chart
+        # by its own family row, not by the `da_` threshold-exporter one
+        ('max(da_log_projection_empty_fallback) > 0', EDGE_LOCAL),
         # a helm-service family that is not vector_ (since #1595 D1b the
         # federation gateway's, ledgered before) -> central
         ('absent_over_time(tenant_log_query_requests_total[10m])', PLATFORM_LOCAL),

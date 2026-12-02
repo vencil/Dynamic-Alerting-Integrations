@@ -4,14 +4,16 @@ Ingress lockdown for the Vector pods (#1595 D2④).
 Vector takes NO inbound traffic of its own: the kubernetes_logs source reads node
 files, and the Vector API is disabled (configmap.yaml `api.enabled: false`). The
 only listeners are the scrape ports — the self-telemetry exporter
-(metrics.port, on by default) and, with tenantProjections, the projection-gate
-verdict exposer (projectionGate.metrics.port). Both carry per-tenant data: the
+(metrics.port, on by default) and, with logProjection.enabled, the log-projection
+sidecar (logProjection.generator.metricsPort). Both carry per-tenant data: the
 self-telemetry series name every `vl_tenant_<accountId>` sink and its event
 counts. So ingress is limited to the Prometheus that scrapes them; with no
-scrape port rendered, ingress is denied outright (`ingress: []`).
+scrape port rendered, ingress is denied outright (`ingress: []`). The sidecar
+reads Vector's page over loopback, which a NetworkPolicy does not filter.
 
 Ingress only, on purpose: egress (VictoriaLogs sinks, syslog forwarders, the
-Kubernetes API for kubernetes_logs) is deployment-specific and left open.
+Kubernetes API for kubernetes_logs and for the log-projection sidecar) is
+deployment-specific and left open.
 ⚠️ Like every NetworkPolicy this only isolates on a CNI that enforces policy.
 */}}
 {{- /* Nil-safe: `helm upgrade --reuse-values` from a pre-0.11.0 release carries
@@ -19,6 +21,7 @@ Kubernetes API for kubernetes_logs) is deployment-specific and left open.
      monitoring namespace) — never "off" and never "any namespace"; a present
      map is taken as written (so `scrapeNamespaceLabel: null` still means any). */}}
 {{- $np := .Values.networkPolicy | default (dict "enabled" true "scrapeNamespaceLabel" (dict "kubernetes.io/metadata.name" "monitoring")) }}
+{{- $lp := .Values.logProjection | default dict }}
 {{- if $np.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -32,7 +35,7 @@ spec:
       {{- include "vector.selectorLabels" . | nindent 6 }}
   policyTypes:
     - Ingress
-  {{- if or .Values.metrics.enabled .Values.tenantProjections }}
+  {{- if or .Values.metrics.enabled $lp.enabled }}
   ingress:
     # Prometheus scrape. scrapeNamespaceLabel null = any namespace
     # (`namespaceSelector: {}`).
@@ -49,9 +52,9 @@ spec:
         - protocol: TCP
           port: {{ .Values.metrics.port }}
         {{- end }}
-        {{- if .Values.tenantProjections }}
+        {{- if $lp.enabled }}
         - protocol: TCP
-          port: {{ .Values.projectionGate.metrics.port }}
+          port: {{ $lp.generator.metricsPort }}
         {{- end }}
   {{- else }}
   ingress: []

@@ -126,6 +126,12 @@ FAMILY_TABLE: list[tuple[str, str, object]] = [
     # it here before `da_` above; da_generator_build_info is the generator /
     # da-guard version metric (ADR-036 §6).
     ("da_generator_", "helm-service", TENANT_API_CHART),
+    # NOTE `da_log_projection_` is NOT threshold-exporter's either: it is
+    # tenant-api's `log-projection run`, run as a sidecar of the Vector pods
+    # (helm/vector logProjection) and scraped through the vector chart's
+    # `<vector>-log-projection-metrics` Service. Longest-prefix matching
+    # routes it here before `da_` above.
+    ("da_log_projection_", "helm-service", VECTOR_CHART),
     # The revocation reconciler's own gauges
     # (scripts/tools/ops/_federation_revocation_reconciler.py). Its Service carries the platform
     # scrape label since #1595 D1b; before that it was scraped only when
@@ -218,7 +224,7 @@ OPERATOR_STACK_SOURCES: frozenset = frozenset({
 CHART_SERVICEMONITOR_JOBS: dict[str, frozenset] = {
     THRESHOLD_EXPORTER_CHART: frozenset({"threshold-exporter"}),
     TENANT_API_CHART: frozenset({"tenant-api"}),
-    VECTOR_CHART: frozenset({"vector-metrics", "vector-projection-gate-metrics"}),
+    VECTOR_CHART: frozenset({"vector-metrics", "vector-log-projection-metrics"}),
     FEDERATION_GATEWAY_CHART: frozenset({"federation-gateway"}),
     FEDERATION_RECONCILER_CHART: frozenset({"federation-reconciler"}),
 }

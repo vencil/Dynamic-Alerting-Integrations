@@ -214,7 +214,7 @@ The platform self-monitoring alerts (`rule-packs/rule-pack-platform.yaml`, `Watc
 |---|---|---|
 | `threshold-exporter` | `rules.mode: operator` (`rules.operator.serviceMonitor.enabled` defaults to `true`) | `threshold-exporter` |
 | `tenant-api` | `serviceMonitor.enabled: true` | `tenant-api` |
-| `vector` | `serviceMonitor.enabled: true` (each endpoint follows its Service: `metrics.enabled` / `tenantProjections`) | `vector-metrics`, `vector-projection-gate-metrics` |
+| `vector` | `serviceMonitor.enabled: true` (each endpoint follows its Service: `metrics.enabled` / `logProjection.enabled`) | `vector-metrics`, `vector-log-projection-metrics` |
 | `federation-gateway` | `serviceMonitor.enabled: true` (needs `auditLog.enabled`, on by default) | `federation-gateway` |
 | `federation-reconciler` | `serviceMonitor.enabled: true` | `federation-reconciler` |
 

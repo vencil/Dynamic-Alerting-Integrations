@@ -75,12 +75,11 @@ tests:
                 tenant partition (reason=not_projected). A tenant whose
                 token is forwarded holds an AccountID, so it should see these rows.
                 not_projected: federation_audit rows whose tenant_id is blank or
-                missing from helm/vector `tenantProjections` — usually a tenant
-                issued a logs token before its projection was added; add it
-                (copy the AccountID from `_account_registry.yaml`) and upgrade
-                the chart. If the tenant was just offboarded, its token was not
-                revoked (or the revocation has not reached the gateway yet):
-                revoke it first.
+                not projected — usually a tenant issued a logs token without
+                `_log_projection: enable` in its conf.d config; turn it on (the
+                Vector log-projection sidecar picks it up at its next read). If the
+                tenant was just offboarded, its token was not revoked (or the
+                revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
                 because their pod_owner fails `audit.gatewayPodOwnerPrefix`:
                 either forged rows from a gateway-labelled pod, or a prefix
@@ -144,12 +143,11 @@ tests:
                 tenant partition (reason=not_projected). A tenant whose
                 token is forwarded holds an AccountID, so it should see these rows.
                 not_projected: federation_audit rows whose tenant_id is blank or
-                missing from helm/vector `tenantProjections` — usually a tenant
-                issued a logs token before its projection was added; add it
-                (copy the AccountID from `_account_registry.yaml`) and upgrade
-                the chart. If the tenant was just offboarded, its token was not
-                revoked (or the revocation has not reached the gateway yet):
-                revoke it first.
+                not projected — usually a tenant issued a logs token without
+                `_log_projection: enable` in its conf.d config; turn it on (the
+                Vector log-projection sidecar picks it up at its next read). If the
+                tenant was just offboarded, its token was not revoked (or the
+                revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
                 because their pod_owner fails `audit.gatewayPodOwnerPrefix`:
                 either forged rows from a gateway-labelled pod, or a prefix
@@ -204,12 +202,11 @@ tests:
                 tenant partition (reason=not_projected). A tenant whose
                 token is forwarded holds an AccountID, so it should see these rows.
                 not_projected: federation_audit rows whose tenant_id is blank or
-                missing from helm/vector `tenantProjections` — usually a tenant
-                issued a logs token before its projection was added; add it
-                (copy the AccountID from `_account_registry.yaml`) and upgrade
-                the chart. If the tenant was just offboarded, its token was not
-                revoked (or the revocation has not reached the gateway yet):
-                revoke it first.
+                not projected — usually a tenant issued a logs token without
+                `_log_projection: enable` in its conf.d config; turn it on (the
+                Vector log-projection sidecar picks it up at its next read). If the
+                tenant was just offboarded, its token was not revoked (or the
+                revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
                 because their pod_owner fails `audit.gatewayPodOwnerPrefix`:
                 either forged rows from a gateway-labelled pod, or a prefix
@@ -235,12 +232,11 @@ tests:
                 tenant partition (reason=origin_rejected). A tenant whose
                 token is forwarded holds an AccountID, so it should see these rows.
                 not_projected: federation_audit rows whose tenant_id is blank or
-                missing from helm/vector `tenantProjections` — usually a tenant
-                issued a logs token before its projection was added; add it
-                (copy the AccountID from `_account_registry.yaml`) and upgrade
-                the chart. If the tenant was just offboarded, its token was not
-                revoked (or the revocation has not reached the gateway yet):
-                revoke it first.
+                not projected — usually a tenant issued a logs token without
+                `_log_projection: enable` in its conf.d config; turn it on (the
+                Vector log-projection sidecar picks it up at its next read). If the
+                tenant was just offboarded, its token was not revoked (or the
+                revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
                 because their pod_owner fails `audit.gatewayPodOwnerPrefix`:
                 either forged rows from a gateway-labelled pod, or a prefix
@@ -282,12 +278,11 @@ tests:
                 tenant partition (reason=not_projected). A tenant whose
                 token is forwarded holds an AccountID, so it should see these rows.
                 not_projected: federation_audit rows whose tenant_id is blank or
-                missing from helm/vector `tenantProjections` — usually a tenant
-                issued a logs token before its projection was added; add it
-                (copy the AccountID from `_account_registry.yaml`) and upgrade
-                the chart. If the tenant was just offboarded, its token was not
-                revoked (or the revocation has not reached the gateway yet):
-                revoke it first.
+                not projected — usually a tenant issued a logs token without
+                `_log_projection: enable` in its conf.d config; turn it on (the
+                Vector log-projection sidecar picks it up at its next read). If the
+                tenant was just offboarded, its token was not revoked (or the
+                revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
                 because their pod_owner fails `audit.gatewayPodOwnerPrefix`:
                 either forged rows from a gateway-labelled pod, or a prefix
@@ -332,12 +327,11 @@ tests:
                 tenant partition (reason=not_projected). A tenant whose
                 token is forwarded holds an AccountID, so it should see these rows.
                 not_projected: federation_audit rows whose tenant_id is blank or
-                missing from helm/vector `tenantProjections` — usually a tenant
-                issued a logs token before its projection was added; add it
-                (copy the AccountID from `_account_registry.yaml`) and upgrade
-                the chart. If the tenant was just offboarded, its token was not
-                revoked (or the revocation has not reached the gateway yet):
-                revoke it first.
+                not projected — usually a tenant issued a logs token without
+                `_log_projection: enable` in its conf.d config; turn it on (the
+                Vector log-projection sidecar picks it up at its next read). If the
+                tenant was just offboarded, its token was not revoked (or the
+                revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
                 because their pod_owner fails `audit.gatewayPodOwnerPrefix`:
                 either forged rows from a gateway-labelled pod, or a prefix
@@ -383,12 +377,11 @@ tests:
                 tenant partition (reason=not_projected). A tenant whose
                 token is forwarded holds an AccountID, so it should see these rows.
                 not_projected: federation_audit rows whose tenant_id is blank or
-                missing from helm/vector `tenantProjections` — usually a tenant
-                issued a logs token before its projection was added; add it
-                (copy the AccountID from `_account_registry.yaml`) and upgrade
-                the chart. If the tenant was just offboarded, its token was not
-                revoked (or the revocation has not reached the gateway yet):
-                revoke it first.
+                not projected — usually a tenant issued a logs token without
+                `_log_projection: enable` in its conf.d config; turn it on (the
+                Vector log-projection sidecar picks it up at its next read). If the
+                tenant was just offboarded, its token was not revoked (or the
+                revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
                 because their pod_owner fails `audit.gatewayPodOwnerPrefix`:
                 either forged rows from a gateway-labelled pod, or a prefix
@@ -414,12 +407,11 @@ tests:
                 tenant partition (reason=origin_rejected). A tenant whose
                 token is forwarded holds an AccountID, so it should see these rows.
                 not_projected: federation_audit rows whose tenant_id is blank or
-                missing from helm/vector `tenantProjections` — usually a tenant
-                issued a logs token before its projection was added; add it
-                (copy the AccountID from `_account_registry.yaml`) and upgrade
-                the chart. If the tenant was just offboarded, its token was not
-                revoked (or the revocation has not reached the gateway yet):
-                revoke it first.
+                not projected — usually a tenant issued a logs token without
+                `_log_projection: enable` in its conf.d config; turn it on (the
+                Vector log-projection sidecar picks it up at its next read). If the
+                tenant was just offboarded, its token was not revoked (or the
+                revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
                 because their pod_owner fails `audit.gatewayPodOwnerPrefix`:
                 either forged rows from a gateway-labelled pod, or a prefix
@@ -494,12 +486,11 @@ tests:
                 tenant partition (reason=not_projected). A tenant whose
                 token is forwarded holds an AccountID, so it should see these rows.
                 not_projected: federation_audit rows whose tenant_id is blank or
-                missing from helm/vector `tenantProjections` — usually a tenant
-                issued a logs token before its projection was added; add it
-                (copy the AccountID from `_account_registry.yaml`) and upgrade
-                the chart. If the tenant was just offboarded, its token was not
-                revoked (or the revocation has not reached the gateway yet):
-                revoke it first.
+                not projected — usually a tenant issued a logs token without
+                `_log_projection: enable` in its conf.d config; turn it on (the
+                Vector log-projection sidecar picks it up at its next read). If the
+                tenant was just offboarded, its token was not revoked (or the
+                revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
                 because their pod_owner fails `audit.gatewayPodOwnerPrefix`:
                 either forged rows from a gateway-labelled pod, or a prefix

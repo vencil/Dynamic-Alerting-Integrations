@@ -214,7 +214,7 @@ curl -s 'http://localhost:9090/api/v1/rules' | \
 |---|---|---|
 | `threshold-exporter` | `rules.mode: operator`（`rules.operator.serviceMonitor.enabled` 預設 `true`） | `threshold-exporter` |
 | `tenant-api` | `serviceMonitor.enabled: true` | `tenant-api` |
-| `vector` | `serviceMonitor.enabled: true`（端點跟著 `metrics.enabled`／`tenantProjections` 各自的 Service 走） | `vector-metrics`、`vector-projection-gate-metrics` |
+| `vector` | `serviceMonitor.enabled: true`（端點跟著 `metrics.enabled`／`logProjection.enabled` 各自的 Service 走） | `vector-metrics`、`vector-log-projection-metrics` |
 | `federation-gateway` | `serviceMonitor.enabled: true`（需 `auditLog.enabled`，預設開） | `federation-gateway` |
 | `federation-reconciler` | `serviceMonitor.enabled: true` | `federation-reconciler` |
 

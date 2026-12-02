@@ -2,7 +2,7 @@
 
 WHY: with `metrics.enabled` on by default, Vector's self-telemetry on
 `metrics.port` names every tenant sink (`vl_tenant_<accountId>`) with its event
-counts; the projection-gate exposer serves the per-node verdict. Before this
+counts; the log-projection sidecar serves its per-pod state. Before this
 chart shipped no NetworkPolicy, so any pod that could reach a Vector pod IP read
 them. Vector takes no other inbound traffic (api disabled, kubernetes_logs reads
 node files), so the policy admits ONLY the scrape ports, ONLY from the scrape
@@ -12,7 +12,7 @@ WHAT IS CHECKED (rendered with `helm template`):
 * default: one Ingress-only policy selecting the DaemonSet's pods, one rule, from
   the `monitoring` namespace, on exactly `metrics.port`;
 * the admitted ports are exactly the scrape ports the DaemonSet declares
-  (derived from the rendered containers' `metrics` / `gate-metrics` ports, so a
+  (derived from the rendered containers' `metrics` / `proj-metrics` ports, so a
   new listener without a policy port, or a policy port nothing listens on, is red);
 * `scrapeNamespaceLabel: null` -> any namespace (`namespaceSelector: {}`), never
   a rule without `from` (which would admit every source);
@@ -34,9 +34,9 @@ sys.path.insert(0, str(_REPO / "tests"))
 from _helm_gate import HAS_HELM  # noqa: E402
 
 _CHART = str(_REPO / "helm" / "vector")
-_PROJ = ["--set", "tenantProjections[0].tenantId=tenant-alpha",
-         "--set", "tenantProjections[0].accountId=1000",
-         "--set", "projectionGate.registry.configMapName=test-registry"]
+_PROJ = ["--set", "logProjection.enabled=true",
+         "--set", "logProjection.state.namespace=tenant-api",
+         "--set", "logProjection.confd.namespace=monitoring"]
 
 pytestmark = pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
 
@@ -54,9 +54,11 @@ def _policies(docs):
 def _scrape_ports(docs) -> set[int]:
     ds = next(d for d in docs if d["kind"] == "DaemonSet")
     ports = set()
-    for c in ds["spec"]["template"]["spec"]["containers"]:
+    spec = ds["spec"]["template"]["spec"]
+    # The log-projection sidecar is a native sidecar: an init container.
+    for c in spec["containers"] + (spec.get("initContainers") or []):
         for p in c.get("ports") or []:
-            if p["name"] in ("metrics", "gate-metrics"):
+            if p["name"] in ("metrics", "proj-metrics"):
                 ports.add(p["containerPort"])
     return ports
 
@@ -116,11 +118,11 @@ def test_absent_map_takes_the_secure_default():
 
 
 def test_equal_scrape_ports_fail_render():
-    """Vector and the gate exposer share the pod network; one port for both
-    would leave one container crash-looping on bind."""
+    """Vector and the log-projection sidecar share the pod network; one port
+    for both would leave one container crash-looping on bind."""
     proc = subprocess.run(
         ["helm", "template", "t", _CHART, "-n", "x", *_PROJ,
-         "--set", "projectionGate.metrics.port=9598"],
+         "--set", "logProjection.generator.metricsPort=9598"],
         capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert proc.returncode != 0
     assert "must differ from metrics.port" in proc.stderr

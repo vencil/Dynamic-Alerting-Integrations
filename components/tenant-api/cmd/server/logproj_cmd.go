@@ -16,6 +16,7 @@ import (
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 
 	"github.com/vencil/tenant-api/internal/federation/logprojection"
 	"github.com/vencil/tenant-api/internal/staterestore"
@@ -178,16 +179,13 @@ func runLogProjRun(args []string, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "log-projection run: --template: %v\n", err)
 		return 1
 	}
-	confd, err := confdSource(*cmName, *cmNS, sf.ConfigDir)
+	src, err := logProjSource(*sf, *cmName, *cmNS, buildInClusterClientset)
 	if err != nil {
 		fmt.Fprintf(stderr, "log-projection run: %v\n", err)
 		return 1
 	}
 	r := &logprojection.Runner{
-		Source: logprojection.Source{
-			State: func(context.Context) (map[string][]byte, error) { return readStateSnapshot(*sf) },
-			Confd: confd,
-		},
+		Source:        src,
 		Template:      tpl,
 		Out:           *out,
 		ReloadTimeout: *reloadTimeout,
@@ -213,16 +211,45 @@ func runLogProjRun(args []string, stderr io.Writer) int {
 	return 0
 }
 
+// logProjSource builds the two readers `run` uses every interval, once: the
+// state store (as `state show` reads it) and conf.d. One Kubernetes client,
+// built on first need from newClient, serves both for the life of the
+// process. Each read is bounded by the ctx the runner passes, so SIGTERM
+// cancels a read in flight.
+func logProjSource(sf stateFlags, cmName, cmNS string, newClient func() (kubernetes.Interface, error)) (logprojection.Source, error) {
+	var client kubernetes.Interface
+	shared := func() (kubernetes.Interface, error) {
+		if client != nil {
+			return client, nil
+		}
+		c, err := newClient()
+		if err != nil {
+			return nil, err
+		}
+		client = c
+		return c, nil
+	}
+	state, err := stateSnapshotReader(sf, shared)
+	if err != nil {
+		return logprojection.Source{}, err
+	}
+	confd, err := confdSource(cmName, cmNS, sf.ConfigDir, shared)
+	if err != nil {
+		return logprojection.Source{}, err
+	}
+	return logprojection.Source{State: state, Confd: confd}, nil
+}
+
 // confdSource reads conf.d from the named ConfigMap (each data key one file
 // of a flat tree, as `make configmap-assemble` builds it) or from dir.
-func confdSource(cmName, cmNS, dir string) (func(context.Context) (*cfg.ThresholdConfig, error), error) {
+func confdSource(cmName, cmNS, dir string, newClient func() (kubernetes.Interface, error)) (func(context.Context) (*cfg.ThresholdConfig, error), error) {
 	if cmName == "" {
 		if dir == "" {
 			return nil, fmt.Errorf("--confd-configmap or --config-dir is required")
 		}
 		return func(context.Context) (*cfg.ThresholdConfig, error) { return loadConfd(dir) }, nil
 	}
-	client, err := buildInClusterClientset()
+	client, err := newClient()
 	if err != nil {
 		return nil, fmt.Errorf("--confd-configmap: %w", err)
 	}

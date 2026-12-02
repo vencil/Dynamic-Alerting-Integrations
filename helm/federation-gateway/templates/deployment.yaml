@@ -297,7 +297,7 @@ spec:
             # once the ConfigMap appears. That is loud to `kubectl describe` but
             # INVISIBLE to this platform's alerting: the repo's stuck-pod alert
             # idiom deliberately excludes ContainerCreating as normal startup
-            # (configmap-rules-platform.yaml, VectorProjectionGateStuck). It
+            # (configmap-rules-platform.yaml, LogProjectionGeneratorStuck). It
             # would also break the documented bootstrap order and, for every
             # already-misconfigured deployment out there, turn the next rollout
             # into an outage. The preflight instead reports from inside the pod,

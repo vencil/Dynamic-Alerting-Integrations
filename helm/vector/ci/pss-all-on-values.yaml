@@ -2,20 +2,17 @@
 # branches on, so tests/pss judges the pods those branches shape. A new
 # if/with/range on .Values in a workload template needs a value here
 # (TestWorkloadConditionalsAreExercised). Not a deployment example.
-# Turns on the projection-gate init container (the branch that adds a second
-# container to the DaemonSet). Synthetic tenant, not a real one.
-tenantProjections:
-  - tenantId: "pss-gate-tenant"
-    accountId: 1000
-projectionGate:
-  image:
-    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-  # #4164: the registry reader init container's image digest branch.
-  registryReader:
+# Turns on the log-projection sidecar (the branch that adds a second
+# container to the DaemonSet). Synthetic namespaces.
+logProjection:
+  enabled: true
+  state:
+    namespace: pss-gate-tenant-api
+  confd:
+    namespace: pss-gate-monitoring
+  generator:
     image:
       digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-  registry:
-    configMapName: pss-gate-account-registry
 extraEnv:
   - name: PSS_GATE
     value: "1"
