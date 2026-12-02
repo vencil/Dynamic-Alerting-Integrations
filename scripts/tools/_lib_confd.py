@@ -736,7 +736,12 @@ def refuse_nested_deploy(config_dir: str | os.PathLike[str], *, tool: str,
         f"is tracked in issue #4266).\n"
         f"       -> move those files to the top level of the conf.d (fold a "
         f"subdirectory _defaults.yaml into the tenant files it applied to) "
-        f"and re-run."))
+        f"and re-run.\n"
+        f"       -> do NOT assemble each subdirectory as a source of its own "
+        f"(`--sources conf.d/team-a,conf.d/team-b`, `CONFDIR=conf.d/team-a`): "
+        f"each would be read as a conf.d of its own, without the root "
+        f"_defaults.yaml, and a subdirectory _defaults.yaml would become the "
+        f"defaults of every tenant beside it — values CI never computes."))
 
 
 def _print_skipped_carriers(root: Path, listing: Any, *, tool: str | None,

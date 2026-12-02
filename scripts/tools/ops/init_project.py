@@ -977,6 +977,55 @@ def _gitlab_policy_prelude(indent: str) -> str:
     return '\n'.join(indent + line for line in lines)
 
 
+def _github_flat_confd_step(deploy_method: str, indent: str) -> str:
+    """#4266: the validate job's step that refuses a conf.d the kustomize
+    ConfigMap cannot carry, or '' for a deploy that does not build one.
+
+    `init --deploy kustomize` refuses a nested conf.d when it RUNS (`_plan_confd`),
+    but `configMapGenerator.files` is an explicit, flat list: a tenant added
+    later in `conf.d/team/` passes `validate-config`, gets routes from
+    `generate-routes`, and never becomes a ConfigMap key — a tenant with
+    routes and no thresholds. This step asks the same question on every run,
+    with the same judgement (`gitops-check local --flat` →
+    `_lib_confd.refuse_nested_deploy`). `apply` has `needs: [validate]`, so a
+    red here keeps it from running.
+
+    Returned as a suffix of the line before it (a blank line, then the step
+    with every line indented by `indent`), so a deploy without the step adds
+    not even an empty line to the file.
+    """
+    if deploy_method != 'kustomize':
+        return ''
+    lines = [
+        '',
+        '- name: Refuse config files in conf.d subdirectories (the kustomize ConfigMap is flat)',
+        '  run: |',
+        '    # `kustomize/base/kustomization.yaml` lists top-level conf.d files',
+        '    # only: a file the exporter reads in a subdirectory would get routes',
+        '    # from generate-routes and no thresholds in the cluster (issue 4266).',
+        '    docker run --rm \\',
+        '      -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\',
+        '      ${{ env.DA_TOOLS_IMAGE }} \\',
+        '      gitops-check local --dir /data/conf.d --flat',
+    ]
+    return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
+
+
+def _gitlab_flat_confd_line(deploy_method: str, indent: str) -> str:
+    """#4266: the GitLab twin of `_github_flat_confd_step` — one more
+    `script:` item of `validate-config` (a non-zero item fails the job, and
+    `apply` is a later stage), or '' for a deploy that builds no flat
+    ConfigMap. A suffix of the line before it, as the GitHub twin."""
+    if deploy_method != 'kustomize':
+        return ''
+    lines = [
+        '# kustomize/base lists top-level conf.d files only: a file the exporter',
+        '# reads in a subdirectory would get routes and no thresholds (issue 4266).',
+        '- da-tools gitops-check local --dir "$CONFIG_DIR" --flat',
+    ]
+    return ''.join('\n' + indent + line for line in lines)
+
+
 def _build_github_apply_stage(
     deploy_method: str, namespace: str, offset: str = '',
 ) -> str:
@@ -1304,7 +1353,7 @@ def _gen_github_actions(
                 -v "${{{{ github.workspace }}}}/${{{{ env.CONFIG_DIR }}}}:/data/conf.d:ro" \\
                 "${{policy_mount[@]}}" \\
                 ${{{{ env.DA_TOOLS_IMAGE }}}} \\
-                validate-config --config-dir /data/conf.d "${{policy_args[@]}}"
+                validate-config --config-dir /data/conf.d "${{policy_args[@]}}"{flat_confd_step}
 
           - name: Lint custom rules (if any)
             run: |
@@ -1673,6 +1722,8 @@ def _gen_github_actions(
         # #2900: both `run:` bodies sit at column 10 after dedent. Substituted
         # twice (validate-config and generate-routes), one rendering.
         policy_prelude=_github_policy_prelude(' ' * 10),
+        # #4266: validate's steps sit at column 6 after dedent.
+        flat_confd_step=_github_flat_confd_step(deploy_method, ' ' * 6),
     )
 
 
@@ -2507,7 +2558,7 @@ def _gen_gitlab_ci(
       script:
         - |
     {policy_prelude}
-          da-tools validate-config --config-dir $CONFIG_DIR "$@"
+          da-tools validate-config --config-dir $CONFIG_DIR "$@"{flat_confd_line}
 
     lint-custom-rules:
       stage: validate
@@ -2715,6 +2766,8 @@ def _gen_gitlab_ci(
         # #2900: both `- |` bodies sit at column 6 after dedent. Substituted
         # twice (validate-config and blast-radius), one rendering.
         policy_prelude=_gitlab_policy_prelude(' ' * 6),
+        # #4266: `script:` items sit at column 4 after dedent.
+        flat_confd_line=_gitlab_flat_confd_line(deploy_method, ' ' * 4),
     )
 
 
@@ -2957,8 +3010,21 @@ def _gen_kustomize_base_readme(files: list[str], namespace: str = 'monitoring') 
     `files:`; otherwise it never becomes a ConfigMap key, while every
     `conf.d/` tool (and `da-tools validate-config`) still reports it.
 
+    ## ⛔ `conf.d/` has to stay flat
+
     Files in subdirectories of `conf.d/` cannot become ConfigMap keys through
-    this layout: ConfigMap keys are flat.
+    this layout: ConfigMap keys are flat. The CI tools read the whole tree, so
+    a tenant in `conf.d/team/` would get Alertmanager routes and no thresholds,
+    and a `conf.d/team/_defaults.yaml` would change what CI computes but not
+    what the cluster serves. The generated pipeline therefore fails its
+    validate job, before apply, when a subdirectory holds a file the exporter
+    reads (`da-tools gitops-check local --dir conf.d --flat`, exit 1, the
+    files named); a `.`-prefixed directory is not read and does not count.
+    Move such files to the top level of `conf.d/` (fold a subdirectory
+    `_defaults.yaml` into the tenant files it applied to) — and do not point a
+    second base at `conf.d/team/`: it would be deployed without the root
+    `_defaults.yaml`, and its own `_defaults.yaml` would apply to every tenant
+    beside it.
 
     ## ⛔ `kustomize build` needs `--load-restrictor` for this layout
 

@@ -1174,8 +1174,54 @@ class TestASourceThatIsNotFlatIsRefused:
         cli_argv("assemble", "--sources", str(s), "--check", "--json")
         assert _rc() == 1
         doc = json.loads(capsys.readouterr().out)
-        assert doc == {"status": "nested_config", "source": str(s),
-                       "nested": ["eu/db-b.yaml"]}
+        assert doc == {"status": "nested_config", "sources": [
+            {"source": str(s), "nested": ["eu/db-b.yaml"]}]}
+
+    def test_every_refused_source_is_named(self, config_dir, cli_argv, capsys):
+        """Not only the first: each source that is not flat gets its own
+        line, in `--sources` order; a flat source between them is not named."""
+        a = self._nested(config_dir, "eu/db-b.yaml",
+                         _TENANT_DOC.format(t="db-b", v=1))
+        flat = _shard(config_dir, "team-f", ("db-f.yaml", "db-f", 5))
+        c = _shard(config_dir, "team-c", ("db-c.yaml", "db-c", 7))
+        (c / "us").mkdir()
+        _write_file(c / "us" / "db-d.yaml", _TENANT_DOC.format(t="db-d", v=1))
+        cli_argv("assemble", "--sources", f"{a},{flat},{c}", "--check", "--json")
+        assert _rc() == 1
+        cap = capsys.readouterr()
+        doc = json.loads(cap.out)
+        assert doc == {"status": "nested_config", "sources": [
+            {"source": str(a), "nested": ["eu/db-b.yaml"]},
+            {"source": str(c), "nested": ["us/db-d.yaml"]}]}
+        lines = [ln for ln in cap.err.splitlines() if ln.startswith("ERROR: ")]
+        assert len(lines) == 2, cap.err
+        assert "eu/db-b.yaml" in lines[0] and "us/db-d.yaml" in lines[1], cap.err
+
+    def test_a_previous_output_is_named_as_not_these_sources(
+            self, config_dir, cli_argv, capsys):
+        """As configmap_assemble: an --output from an earlier run is left in
+        place (nothing is written) and must not read as this run's result."""
+        s = self._nested(config_dir, "eu/db-b.yaml",
+                         _TENANT_DOC.format(t="db-b", v=1))
+        out = Path(config_dir) / "out"
+        out.mkdir()
+        _write_file(out / "db-a.yaml", _TENANT_DOC.format(t="db-a", v=1))
+        cli_argv("assemble", "--sources", str(s), "--output", str(out))
+        assert _rc() == 1
+        err = capsys.readouterr().err
+        assert "still holds a PREVIOUS run's assembly" in err, err
+        assert sorted(x.name for x in out.iterdir()) == ["db-a.yaml"]
+
+    def test_the_message_warns_against_one_source_per_subdirectory(
+            self, config_dir, cli_argv, capsys):
+        """The obvious workaround drops the root `_defaults.yaml` and turns a
+        subdirectory one global; the refusal says so before anyone tries."""
+        s = self._nested(config_dir, "eu/db-b.yaml",
+                         _TENANT_DOC.format(t="db-b", v=1))
+        cli_argv("assemble", "--sources", str(s), "--check")
+        assert _rc() == 1
+        err = capsys.readouterr().err
+        assert "do NOT assemble each subdirectory as a source of its own" in err, err
 
     def test_a_hidden_subdirectory_does_not_trigger_it(
             self, config_dir, cli_argv):

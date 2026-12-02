@@ -264,6 +264,21 @@ def _file_sha256(path: Path) -> str:
 
 # ── Conflict detection ───────────────────────────────────────────────
 
+class NestedSourcesRefused(NestedDeployRefused):
+    """One or more sources hold config files in subdirectories (#4266).
+
+    A `NestedDeployRefused` itself (the first source's fields), so a caller
+    catching that still catches this; `refusals` holds one per refused
+    source, in `--sources` order, each with its own message and files.
+    """
+
+    def __init__(self, refusals: "List[NestedDeployRefused]") -> None:
+        first = refusals[0]
+        super().__init__(first.config_dir, first.paths,
+                         "\n".join(str(r) for r in refusals))
+        self.refusals = refusals
+
+
 def detect_conflicts(
     sources: List[Path],
 ) -> Tuple[Dict[str, List[Tuple[str, Path]]], Dict[str, Path]]:
@@ -279,15 +294,25 @@ def detect_conflicts(
     carriers: List[Tuple[str, Path]] = []
     classes: Dict[str, str] = {}
     winners: Dict[str, "str | None"] = {}
+    # #4266: every source that is not flat is named, not only the first —
+    # the refusals are collected and raised together after the scan.
+    refused: List[NestedDeployRefused] = []
     for src in sources:
         label = str(src)
-        found, winners[label] = discover_entries(src)
+        try:
+            found, winners[label] = discover_entries(src)
+        except NestedDeployRefused as exc:
+            refused.append(exc)
+            continue
         for f, e in found:
             name = f.name
             classes[name] = e.cls
             seen.setdefault(name, []).append((label, f))
             if e.cls == "defaults":  # Go's class: the chain carrier
                 carriers.append((label, f))
+
+    if refused:
+        raise NestedSourcesRefused(refused)
 
     conflicts: Dict[str, List[Tuple[str, Path]]] = {}
     file_map: Dict[str, Path] = {}
@@ -537,15 +562,26 @@ def main() -> "int | Report":
         return EXIT_CALLER_ERROR
     except NestedDeployRefused as e:
         # #4266: a source that is not flat — the same refusal (and words)
-        # as `configmap_assemble`. Raised while discovering, so before the
-        # copy and before `--check` judges anything.
-        print(f"ERROR: {e}\n       Nothing was written.", file=sys.stderr)
+        # as `configmap_assemble`, once per refused source. Raised while
+        # discovering, so before the copy and before `--check` judges
+        # anything.
+        refusals = getattr(e, "refusals", [e])
+        for r in refusals:
+            print(f"ERROR: {r}", file=sys.stderr)
+        # As `configmap_assemble`: an --output left by an earlier run is not
+        # what these sources would assemble to, and must not be deployed.
+        left = (f": {args.output} still holds a PREVIOUS run's assembly, "
+                f"which is not these sources — do not deploy it"
+                if output_dir is not None and output_dir.exists() else "")
+        print(f"       Nothing was written{left}.", file=sys.stderr)
         if args.json:
-            root = Path(e.config_dir)
             return Report({
                 "status": "nested_config",
-                "source": str(root),
-                "nested": [p.relative_to(root).as_posix() for p in e.paths],
+                "sources": [{
+                    "source": str(Path(r.config_dir)),
+                    "nested": [p.relative_to(Path(r.config_dir)).as_posix()
+                               for p in r.paths],
+                } for r in refusals],
             }, EXIT_VIOLATION)
         return EXIT_VIOLATION
 

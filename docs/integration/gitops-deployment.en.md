@@ -212,8 +212,21 @@ python3 scripts/ops/configmap_assemble.py \
   readers): a subdirectory file only the route generator reads
   (`_routing_profiles.yaml`, `_domain_policy.yaml`) does not count, and a
   `.`-prefixed directory, which the exporter never enters, does not either.
-  `make sharded-assemble` (each source) and `da-tools init --deploy kustomize`
-  (an existing conf.d) refuse the same way, with the same message. Letting the
+  ⛔ **Do not work around it by assembling each subdirectory on its own**
+  (`CONFDIR=conf.d/team-a`, or `make sharded-assemble
+  SOURCES=conf.d/team-a,conf.d/team-b`): each subdirectory is then read as a
+  conf.d of its own, so the root `_defaults.yaml` is dropped and a
+  subdirectory `_defaults.yaml` becomes the defaults of every tenant beside it
+  — the cluster serves values CI never computed. The refusal message says so
+  too; it cannot be detected reliably (a flat subtree such as `examples/` is
+  a legitimate `CONFDIR`), so it is not refused.
+  `make sharded-assemble` (every source that is not flat is named) and
+  `da-tools init --deploy kustomize` (an existing conf.d) refuse the same way,
+  with the same message. init can only refuse what is there when it runs, and
+  the kustomize base it writes lists its files explicitly, so the pipeline it
+  generates repeats the check on every run: its validate job (GitLab: the
+  `validate-config` job) runs `da-tools gitops-check local --dir <conf.d>
+  --flat`, the same judgement, and apply does not run when it fails. Letting the
   ConfigMap carry the directory structure is the follow-up tracked in #4266,
   which lifts this refusal.
 - **A tree with a path nothing can be read from is refused whole**: every
