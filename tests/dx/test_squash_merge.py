@@ -4,6 +4,7 @@ GitHub calls are stubbed at `_gh`."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -99,6 +100,31 @@ class TestCompose:
         assert out.count("a@example.com") == 1, out
         assert _trailer_block(out) == ["Signed-off-by: A <a@example.com>"]
         assert "why" in out
+
+    @pytest.mark.parametrize("msg", [
+        "fix(dx): a\n\nwhy\n---\nmore\n\nSelf-Review-Pass-2: ok\n",
+        "fix(dx): a\n\nwhy\n\nRefs: #1\n\n---\nmore prose\n",
+    ], ids=["trailer-below-divider", "divider-below-trailer"])
+    def test_trailers_are_read_as_the_gate_reads_them(self, tmp_path, msg):
+        """The gate reads `git log %(trailers)`, which does not treat `---` as
+        a patch divider: whatever it sees as a trailer must land once, in the
+        bottom block, and nowhere else."""
+        repo = tmp_path / "r"
+        repo.mkdir()
+        env = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x.invalid",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x.invalid"}
+        def git(*a):
+            return subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True,
+                                  text=True, encoding="utf-8", timeout=30,
+                                  env={**os.environ, **env}).stdout
+        git("init", "-q")
+        git("commit", "-q", "--allow-empty", "-m", msg)
+        gate = [ln for ln in git("log", "-1", "--format=%(trailers:only)").splitlines() if ln]
+        out = sm.compose("fix(dx): a", 7, [msg, _msg("fix(dx): b", "body b")])
+        for t in gate:
+            assert out.count(t) == 1, (t, out)
+        assert _trailer_block(out) == gate
 
     def test_a_body_without_trailers_is_kept_whole(self):
         out = sm.compose("docs: x", 7, [_msg("docs: x", "line one\n\nline two")])

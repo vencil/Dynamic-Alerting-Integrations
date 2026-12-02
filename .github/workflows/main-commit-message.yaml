@@ -46,22 +46,37 @@ jobs:
         with:
           python-version-file: .python-version
 
-      # Same engine and modes as the PR's `commitlint` job, over the range
-      # this push added. A range that cannot be listed (a force-push moved
-      # `before` out of history) fails closed.
-      - name: Every landed commit's header
+      # ⛔ main takes squash merges only (#4224 A6), so a push to main is
+      # exactly one commit, one PR. Anything else — a rebase or merge-commit
+      # merge, a direct push of several commits, a `before` that is not in
+      # history (force-push) — is not judged commit by commit: it fails here,
+      # loudly. Judging several commits one by one is not the PR's rule (the
+      # PR needs the trailer somewhere in its range), and supporting it is how
+      # this check went fail-open once already. `count=$(...)` is a plain
+      # assignment, so a failing `git rev-list` stops the step under `set -e`.
+      - name: One squash commit per push
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          count=$(git rev-list --count "$BEFORE..$SHA")
+          if [ "$count" != "1" ]; then
+            echo "::error::$BEFORE..$SHA holds $count commit(s); main takes one squash commit per push"
+            exit 1
+          fi
+
+      # Same engine and modes as the PR's `commitlint` job, on that commit.
+      - name: Landed commit's header
         env:
           BEFORE: ${{ github.event.before }}
         run: |
           python3 -X utf8 scripts/tools/dx/pr_preflight.py \
             --check-commit-range --base-ref "$BEFORE"
 
-      # The exemptions are the PR's (pr_preflight.py decides). Each landed
-      # commit is judged on its own: its range is <commit>^..<commit> and its
-      # head ref is that of the PR GitHub links to THAT commit, so one push of
-      # several commits neither lends a Renovate exemption to the others nor
-      # loses it. A commit with no linked PR gets no exemption. A range that
-      # cannot be listed (`before` gone after a force-push) fails closed.
+      # The exemptions are the PR's (pr_preflight.py decides); the head ref is
+      # that of the PR GitHub links to the landed commit. A commit with no
+      # linked PR gets no exemption.
       - name: Self-Review-Pass-2 trailer
         env:
           BEFORE: ${{ github.event.before }}
@@ -69,14 +84,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          fail=0
-          for c in $(git rev-list --reverse "$BEFORE..$SHA"); do
-            head_ref=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${c}/pulls" \
-              --jq '.[0].head.ref // ""')
-            git checkout -q --detach "$c"
-            echo "::group::$c (head ref: ${head_ref:-none})"
-            python3 -X utf8 scripts/tools/dx/pr_preflight.py \
-              --check-pass2-trailer-strict --base-ref "$c^" --head-ref "$head_ref" || fail=1
-            echo "::endgroup::"
-          done
-          exit "$fail"
+          head_ref=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/pulls" \
+            --jq '.[0].head.ref // ""')
+          python3 -X utf8 scripts/tools/dx/pr_preflight.py \
+            --check-pass2-trailer-strict --base-ref "$BEFORE" --head-ref "$head_ref"

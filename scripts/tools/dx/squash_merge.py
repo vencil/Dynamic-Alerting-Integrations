@@ -59,9 +59,14 @@ Trailer = Tuple[str, str]
 
 def parse_trailers(message: str) -> List[Trailer]:
     """The trailers git recognises in `message` (its own parser, so the
-    contiguous-bottom-paragraph rule is git's, not a regex's)."""
+    contiguous-bottom-paragraph rule is git's, not a regex's).
+
+    `--no-divider`: read them as the gates do (`git log %(trailers)`), which
+    does not treat a `---` body line as a patch divider. Without it a trailer
+    below such a line is invisible here though the gate sees it.
+    """
     proc = subprocess.run(
-        ["git", "interpret-trailers", "--parse"],
+        ["git", "interpret-trailers", "--parse", "--no-divider"],
         input=message, capture_output=True, text=True, encoding="utf-8",
         timeout=10, check=False,
     )

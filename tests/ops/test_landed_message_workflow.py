@@ -1,10 +1,11 @@
-"""The `Landed commit message` workflow judges each landed commit on its own
-(#4224 A6): its own range and the head ref of the PR GitHub links to it.
+"""The `Landed commit message` workflow (#4224 A6) on a push to main.
 
-The step's real bash is lifted out of the YAML and run against a throwaway
-repository, with a fake `gh` that answers `commits/<sha>/pulls` from a table.
-One push of several commits must neither lend a Renovate exemption to the
-others nor lose it, in either order.
+main takes one squash commit per push; the job fails loudly on anything else
+and judges that one commit with the head ref of the PR GitHub links to it.
+
+The job's real bash steps are lifted out of the YAML and run in order, as
+Actions runs them (the first failing step ends the job), against a throwaway
+repository with a fake `gh` answering `commits/<sha>/pulls` from a table.
 """
 from __future__ import annotations
 
@@ -22,11 +23,11 @@ GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
 
 
-def _step_script() -> str:
+def _job_script() -> str:
     doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    (step,) = [s for s in doc["jobs"]["check"]["steps"]
-               if s.get("name") == "Self-Review-Pass-2 trailer"]
-    return step["run"]
+    runs = [s["run"] for s in doc["jobs"]["check"]["steps"] if "run" in s]
+    # Each step in its own subshell; the first failure ends the job.
+    return "\n".join(f"( {r}\n) || exit $?" for r in runs)
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -44,12 +45,13 @@ def _commit(repo: Path, rel: str, msg: str) -> str:
     return _git(repo, "rev-parse", "HEAD")
 
 
-def _run_step(tmp_path: Path, commits: list[tuple[str, str, str]]) -> subprocess.CompletedProcess:
+def _run_job(tmp_path: Path, commits: list[tuple[str, str, str]],
+             before: str | None = None) -> subprocess.CompletedProcess:
     """`commits`: (path changed, message, head ref of its PR), oldest first."""
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
-    before = _commit(repo, "README.md", "base")
+    before_ref = _commit(repo, "README.md", "base")
     refs = {}
     for rel, msg, head_ref in commits:
         refs[_commit(repo, rel, msg)] = head_ref
@@ -63,31 +65,44 @@ def _run_step(tmp_path: Path, commits: list[tuple[str, str, str]]) -> subprocess
     (bin_dir / "gh").write_text(
         f'#!/bin/sh\ncase "$2" in\n{table}\n  *) echo "" ;;\nesac\n', encoding="utf-8")
     (bin_dir / "gh").chmod(0o755)
-    env = {**os.environ, **GIT_ENV, "BEFORE": before, "SHA": after,
+    env = {**os.environ, **GIT_ENV, "BEFORE": before_ref if before is None else before,
+           "SHA": after,
            "GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "x",
            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
-    return subprocess.run(["bash", "-c", _step_script()], cwd=repo, env=env,
+    return subprocess.run(["bash", "-c", _job_script()], cwd=repo, env=env,
                           capture_output=True, text=True, encoding="utf-8", timeout=120)
 
 
+PASS2 = "\n\nSelf-Review-Pass-2: mutant turned red"
 RENOVATE_CODE = ("deploy/image.txt", "chore: bump image", "renovate/image")
 DOCS_ONLY = ("docs/page.md", "docs: page", "feature/docs")
 HUMAN_CODE = ("scripts_x/tool.py", "feat: change", "feature/code")
+HUMAN_CODE_REVIEWED = ("scripts_x/tool.py", "feat: change" + PASS2, "feature/code")
+
+
+@pytest.mark.parametrize("commit, ok", [
+    (RENOVATE_CODE, True),         # exempt by its PR's head ref
+    (DOCS_ONLY, True),             # exempt as documentation
+    (HUMAN_CODE_REVIEWED, True),
+    (HUMAN_CODE, False),           # code, no trailer, not Renovate
+], ids=["renovate", "docs-only", "reviewed", "unreviewed"])
+def test_one_landed_commit_is_judged_with_its_prs_head_ref(tmp_path, commit, ok):
+    proc = _run_job(tmp_path, [commit])
+    assert (proc.returncode == 0) is ok, proc.stdout + proc.stderr
 
 
 @pytest.mark.parametrize("commits", [
     [RENOVATE_CODE, DOCS_ONLY],
-    [DOCS_ONLY, RENOVATE_CODE],
-], ids=["renovate-then-docs", "docs-then-renovate"])
-def test_each_commit_keeps_its_own_exemption(tmp_path, commits):
-    proc = _run_step(tmp_path, commits)
-    assert proc.returncode == 0, proc.stdout + proc.stderr
+    [HUMAN_CODE_REVIEWED, ("scripts_x/other.py",) + HUMAN_CODE_REVIEWED[1:]],
+], ids=["renovate-and-docs", "two-reviewed"])
+def test_more_than_one_commit_per_push_fails_loudly(tmp_path, commits):
+    """Squash-only: two commits in one push is itself the violation."""
+    proc = _run_job(tmp_path, commits)
+    assert proc.returncode != 0
+    assert "one squash commit per push" in proc.stdout + proc.stderr
 
 
-@pytest.mark.parametrize("commits", [
-    [HUMAN_CODE, RENOVATE_CODE],
-    [RENOVATE_CODE, HUMAN_CODE],
-], ids=["human-then-renovate", "renovate-then-human"])
-def test_a_renovate_exemption_is_not_lent_to_another_commit(tmp_path, commits):
-    proc = _run_step(tmp_path, commits)
+@pytest.mark.parametrize("before", ["deadbeef" * 5, "0" * 40], ids=["gone", "all-zero"])
+def test_a_range_that_cannot_be_listed_fails_closed(tmp_path, before):
+    proc = _run_job(tmp_path, [HUMAN_CODE_REVIEWED], before=before)
     assert proc.returncode != 0, proc.stdout + proc.stderr
