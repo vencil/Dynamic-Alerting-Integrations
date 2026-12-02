@@ -803,8 +803,11 @@ changelog-fragments-consumed: ## ⛔ 擋住「changelog.d/ 還有沒組裝的片
 # the commit its tag points to. The wrap-up PR writes that date before the tag
 # exists, so it is a guess; --pre-tag prints a ⚠️ when the newest, untagged
 # heading is not dated like HEAD (the commit a tag pushed now lands on).
-# ADVISORY, never blocks: a wrong date is fixed by a PR after the tag, and the
-# gate itself enforces it on the next change to a CHANGELOG file.
+# The date advice itself never blocks (no --ci, so findings exit 0): a wrong
+# date is fixed by a PR after the tag, and the gate enforces it on the next
+# change to a CHANGELOG file. ⚠️ It still exits 2, and stops pre-tag, when it
+# cannot judge at all: no final v* tag, an unreadable tag commit, a shallow
+# clone missing tags, or no resolvable diff base — fetch the tags and rerun.
 .PHONY: changelog-release-date
 changelog-release-date: ## 提示新版段落日期與 HEAD commit 的 UTC 日期不符（advisory；#4396）
 	@python3 -X utf8 scripts/tools/lint/check_changelog_tag_parity.py --pre-tag

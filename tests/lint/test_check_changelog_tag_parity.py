@@ -126,13 +126,15 @@ def test_the_shipped_exceptions_all_carry_a_reason():
 # ── main ─────────────────────────────────────────────────────────────────────
 
 def _run(monkeypatch, tmp_path, capsys, tags, main_text, archive_text="",
-         changed=True, exceptions=None, argv=("--ci",), head="2026-01-01"):
+         changed=True, exceptions=None, argv=("--ci",), head="2026-01-01",
+         shallow=False):
     main_p, arch_p = tmp_path / "CHANGELOG.md", tmp_path / "CHANGELOG-archive.md"
     main_p.write_text(main_text, encoding="utf-8")
     arch_p.write_text(archive_text, encoding="utf-8")
     monkeypatch.setattr(ctp, "CHANGELOGS", (main_p, arch_p))
     monkeypatch.setattr(ctp, "_git_tag_dates", lambda: tags)
     monkeypatch.setattr(ctp, "_head_date", lambda: head)
+    monkeypatch.setattr(ctp, "_is_shallow", lambda: shallow)
     monkeypatch.setattr(ctp, "changelog_changed", lambda base: changed)
     monkeypatch.setattr(ctp, "UNTAGGED_HEADINGS", {} if exceptions is None else exceptions)
     monkeypatch.setattr(sys, "argv", ["check_changelog_tag_parity.py", *argv])
@@ -268,6 +270,111 @@ def test_pre_tag_is_silent_when_the_date_matches_or_nothing_is_untagged(run):
                   head="2026-03-09")
     assert rc == 0 and "pre-tag" not in out.out
 
+
+# ── F2: the wrap-up excuse is narrow ────────────────────────────────────────
+
+@pytest.mark.parametrize("nxt", ["3.0.0", "2.10.0", "2.9.2"])
+def test_the_next_major_minor_or_patch_may_wait_for_its_tag(nxt):
+    f = ctp.compare([H(nxt), H("2.9.1")], T("2.9.1"), {})
+    assert f.missing_tag == []
+
+
+@pytest.mark.parametrize("far", ["99.0.0", "2.11.0", "2.9.3", "3.1.0"])
+def test_a_version_beyond_the_next_one_is_not_excused(far):
+    f = ctp.compare([H(far), H("2.9.1")], T("2.9.1"), {})
+    assert f.missing_tag == [V(far)]
+
+
+def test_an_archive_heading_above_every_tag_is_not_excused():
+    """#4396 review: `## [v99.0.0]` at the bottom of the archive passed."""
+    heads = [H("2.9.0"), H("1.0.0", source="CHANGELOG-archive.md"),
+             H("99.0.0", source="CHANGELOG-archive.md")]
+    f = ctp.compare(heads, T("2.9.0", "1.0.0"), {})
+    assert f.missing_tag == [V("99.0.0")]
+
+
+def test_only_the_first_heading_of_the_main_file_is_excused():
+    f = ctp.compare([H("2.9.0"), H("2.10.0")], T("2.9.0"), {})
+    assert f.missing_tag == [V("2.10.0")]
+    f = ctp.compare([H("2.10.0", source="CHANGELOG-archive.md")], T("2.9.0"), {})
+    assert f.missing_tag == [V("2.10.0")]
+
+
+def test_a_far_future_archive_heading_is_exit_1(run):
+    rc, out = run(T("2.0.0"), f"## [v2.0.0] — a ({D})\n", "## [v99.0.0] - fake (2026-01-01)\n",
+                  changed=False)
+    assert rc == 1 and "heading `## [v99.0.0]` has no git tag" in out.out
+
+
+# ── F3: a heading variant is a finding, not invisible ───────────────────────
+
+@pytest.mark.parametrize("line", [
+    "##  [v1.0.0] - x (2026-01-01)", "## [V1.0.0] - x (2026-01-01)",
+    "## [v1.0.0+b1] - x (2026-01-01)", "## v1.0.0 - x (2026-01-01)",
+    "## [1.0.0] - x (2026-01-01)", "### [v1.0.0] - x (2026-01-01)",
+    "## [v01.0.0] - x (2026-01-01)", "## [v1.00.0] - x (2026-01-01)",
+])
+def test_a_malformed_release_heading_is_exit_1(run, line):
+    rc, out = run(T("2.0.0"), f"## [v2.0.0] — a ({D})\n", line + "\n", changed=False)
+    assert rc == 1 and "looks like a release heading" in out.out, out.out
+
+
+def test_the_exact_form_and_ordinary_headings_are_not_malformed():
+    text = (f"## [v2.0.0] — a ({D})\n### Added\n## [Unreleased]\n# Changelog\n"
+            "### 🔧 Tooling\n")
+    assert ctp.malformed_headings(text) == []
+
+
+# ── F4: tag dates peel any chain of tag objects ─────────────────────────────
+
+def _run_git(cwd, *args, env=None):
+    import subprocess
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, env=env,
+                   timeout=60)
+
+
+def test_a_tag_of_a_tag_reads_its_commit_date(tmp_path, monkeypatch):
+    import os
+    env = {**os.environ, "GIT_AUTHOR_DATE": "2026-03-04T23:30:00+00:00",
+           "GIT_COMMITTER_DATE": "2026-03-04T23:30:00+00:00",
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+    _run_git(tmp_path, "init", "-q", env=env)
+    _run_git(tmp_path, "commit", "-q", "--allow-empty", "-m", "c", env=env)
+    _run_git(tmp_path, "tag", "v1.0.0", env=env)                           # lightweight
+    _run_git(tmp_path, "tag", "-a", "-m", "a", "v1.1.0", env=env)          # annotated
+    _run_git(tmp_path, "tag", "-a", "-m", "b", "v1.2.0", "v1.1.0", env=env)  # tag of a tag
+    _run_git(tmp_path, "tag", "-a", "-m", "p", "v1.3.0-rc.1", env=env)
+    monkeypatch.setattr(ctp, "REPO_ROOT", tmp_path)
+    assert ctp._git_tag_dates() == {V("1.0.0"): "2026-03-04", V("1.1.0"): "2026-03-04",
+                                    V("1.2.0"): "2026-03-04"}
+
+
+# ── F5: a shallow clone missing tags cannot be judged ───────────────────────
+
+def test_a_shallow_clone_missing_a_tag_is_exit_2(run):
+    rc, out = run(T("2.0.0"), f"## [v2.0.0] — a ({D})\n", f"## [v1.0.0] - b ({D})\n",
+                  changed=False, shallow=True)
+    assert rc == 2 and "shallow clone" in out.err and "v1.0.0" in out.err
+
+
+def test_a_full_clone_missing_a_tag_is_exit_1(run):
+    rc, out = run(T("2.0.0"), f"## [v2.0.0] — a ({D})\n", f"## [v1.0.0] - b ({D})\n",
+                  changed=False, shallow=False)
+    assert rc == 1 and "heading `## [v1.0.0]` has no git tag" in out.out
+
+
+# ── F1: the warnings reach CI ───────────────────────────────────────────────
+
+def test_the_hook_shows_its_warnings_on_a_pass():
+    """A `::warning` is printed on an rc 0 run; pre-commit drops a passing
+    hook's output unless the hook is verbose, and CI runs it through
+    pre-commit (#4396 review)."""
+    import yaml
+    cfg = yaml.safe_load((REPO / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    hooks = [h for repo in cfg["repos"] for h in repo.get("hooks", [])
+             if h.get("id") == "changelog-tag-parity"]
+    assert len(hooks) == 1 and hooks[0].get("verbose") is True
 
 # ── the repository itself ────────────────────────────────────────────────────
 

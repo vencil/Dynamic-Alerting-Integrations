@@ -1886,9 +1886,14 @@ repos:
         # heading dates had drifted). The date is the tag's commit date in UTC.
         # Needs the tags: a checkout without any final v* tag exits 2. CI runs
         # it in the Lint job, whose checkout has fetch-depth: 0.
+        # verbose: a tag-side difference on a run that touches no CHANGELOG
+        # file is a `::warning` on a passing (rc 0) run; pre-commit drops a
+        # passing hook's output unless verbose, and the warning never reached
+        # CI (#4396). Pinned by test_the_hook_shows_its_warnings_on_a_pass.
         entry: python3 -X utf8 scripts/tools/lint/check_changelog_tag_parity.py --ci
         language: python
         pass_filenames: false
+        verbose: true
         files: ^(CHANGELOG(-archive)?\.md|scripts/tools/lint/check_changelog_tag_parity\.py)$
 
       - id: image-pin-capability-check

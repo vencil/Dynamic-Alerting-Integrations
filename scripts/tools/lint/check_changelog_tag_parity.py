@@ -11,19 +11,32 @@ This gate holds them equal, over the two files together:
 
   * every final platform tag (``vX.Y.Z``, no pre-release suffix) has exactly
     one ``## [vX.Y.Z]`` heading;
-  * every heading has that tag — except the newest heading when it is above
-    every tag (a release being wrapped up: the CHANGELOG is distilled before
-    the tag is pushed), and the versions in UNTAGGED_HEADINGS, each with the
-    reason it stays;
+  * every heading has that tag — except a release being wrapped up (the
+    CHANGELOG is distilled before the tag is pushed), and the versions in
+    UNTAGGED_HEADINGS, each with the reason it stays. The wrap-up excuse is
+    narrow: only the first release heading of CHANGELOG.md, and only when its
+    version is the next major, minor or patch of the newest tag. It is
+    computed from the tags alone (not from CLAUDE.md's platform version) so
+    the gate reads no second restatement; a far-future or archived heading
+    gets no excuse;
   * a heading's date is the date, in UTC, of the commit its tag points to
     (owner decision on #4396: not the tag object's date, not the GitHub
-    Release's).
+    Release's);
+  * a line that looks like a release heading (``### v1.0.0``, ``## [V1.0.0]``,
+    ``## [v1.0.0+b1]``, ``## [v01.0.0]`` …) but is not the exact
+    ``## [vX.Y.Z]`` form is a finding: otherwise it is a release this gate
+    cannot see.
 
-The checks are enforced differently, so a tag pushed elsewhere cannot turn
-every unrelated pull request red:
+The checks are enforced differently, so a tag pushed from a release branch
+cannot turn every unrelated pull request red:
 
-  * a heading without its tag, a version with two headings and a malformed
-    exception fail always — only an edit to the CHANGELOG files adds them;
+  * a heading without its tag, a version with two headings, a malformed
+    heading and a malformed exception fail always — only an edit to the
+    CHANGELOG files adds them. ⚠️ Two tag-side events also land here, on
+    purpose (fail-closed): pushing a tag for an excepted version (v0.13.0)
+    makes its exception stale, and deleting a tag leaves its heading untagged;
+    either turns every pull request red until the CHANGELOG or the exception
+    is fixed;
   * a tag without its heading and a heading date that is not its tag's date
     fail when a CHANGELOG file differs from the diff base
     (``_lint_helpers.resolve_diff_base``), and are a warning otherwise. A
@@ -37,13 +50,15 @@ untagged, should carry the UTC date of HEAD — the commit about to be tagged.
 Pre-release tags (``v2.0.0-preview.2``) are not releases and are ignored.
 The line tags (``exporter/v*``, ``tools/v*`` …) are not platform releases.
 
-Fail-closed: a checkout with no final ``v*`` tag (a shallow clone), or one
-where a tag's commit cannot be read, cannot be judged and exits 2 naming
-that; it never passes as "nothing to compare".
+Fail-closed: a checkout with no final ``v*`` tag (a shallow clone), one where
+a tag's commit cannot be read, or a shallow clone where a heading's tag is
+missing (only some tags fetched) cannot be judged and exits 2 naming that; it
+never passes as "nothing to compare", nor fails as a false "no tag".
 
 Usage:   python3 scripts/tools/lint/check_changelog_tag_parity.py [--ci] [--diff-base REF] [--pre-tag]
 Exit:    0 equal (or only warned) | 1 a finding (with --ci) | 2 cannot judge
-         (no tag, an unreadable tag commit or CHANGELOG file, no diff base)
+         (no tag, an unreadable tag commit or CHANGELOG file, a shallow clone
+         missing tags, no diff base)
 
 Lint class: (a) structural parity (docs/internal/lint-policy.md). #4294, #4396.
 """
@@ -66,9 +81,13 @@ import _lint_helpers  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CHANGELOGS = (REPO_ROOT / "CHANGELOG.md", REPO_ROOT / "CHANGELOG-archive.md")
-HEADING_RE = re.compile(r"^## \[v(\d+)\.(\d+)\.(\d+)\]([^\n]*)$", re.MULTILINE)
+_NUM = r"(0|[1-9]\d*)"
+HEADING_RE = re.compile(rf"^## \[v{_NUM}\.{_NUM}\.{_NUM}\]([^\n]*)$", re.MULTILINE)
+# Anything that looks like a release heading; one HEADING_RE does not take is
+# a finding, so a variant cannot hide a release from the gate.
+LOOSE_HEADING_RE = re.compile(r"^#{1,6}\s*\[?[vV]?\d+\.\d+\.\d+[^\n]*$", re.MULTILINE)
 DATE_RE = re.compile(r"\((\d{4}-\d{2}-\d{2})\)\s*$")
-FINAL_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+FINAL_TAG_RE = re.compile(rf"^v{_NUM}\.{_NUM}\.{_NUM}$")
 
 Version = tuple[int, int, int]
 
@@ -113,6 +132,11 @@ def headings(text: str, source: str = "CHANGELOG.md") -> list[Heading]:
     return out
 
 
+def malformed_headings(text: str) -> list[str]:
+    """Lines that look like a release heading but are not ``## [vX.Y.Z]``."""
+    return [m[0] for m in LOOSE_HEADING_RE.finditer(text) if not HEADING_RE.match(m[0])]
+
+
 def final_tags(names: list[str]) -> set[Version]:
     """The final platform tags among *names* (pre-releases and line tags dropped)."""
     out = set()
@@ -123,13 +147,25 @@ def final_tags(names: list[str]) -> set[Version]:
     return out
 
 
+def next_versions(v: Version) -> set[Version]:
+    """The next major, minor and patch of *v*."""
+    return {(v[0] + 1, 0, 0), (v[0], v[1] + 1, 0), (v[0], v[1], v[2] + 1)}
+
+
 def compare(heads: list[Heading], tags: dict[Version, str],
             exceptions: dict[Version, str] | None = None) -> Findings:
-    """Every difference between the headings and the tags (tag -> UTC date)."""
+    """Every difference between the headings and the tags (tag -> UTC date).
+
+    *heads* in file order, CHANGELOG.md first: the wrap-up excuse goes only to
+    the first heading of CHANGELOG.md, when it is the next version of the
+    newest tag."""
     exceptions = UNTAGGED_HEADINGS if exceptions is None else exceptions
     versions = Counter(h.version for h in heads)
-    newest = max(versions) if versions else None
-    wrap_up = newest is not None and (not tags or newest > max(tags))
+    first = heads[0] if heads else None
+    wrap_up = None
+    if (first is not None and first.source == CHANGELOGS[0].name and tags
+            and first.version in next_versions(max(tags))):
+        wrap_up = first.version
     bad = []
     for v, reason in sorted(exceptions.items()):
         if not str(reason or "").strip():
@@ -139,7 +175,7 @@ def compare(heads: list[Heading], tags: dict[Version, str],
         elif v not in versions:
             bad.append(f"{_fmt(v)}: excepted as untagged, but no heading names it")
     missing_tag = sorted(v for v in versions if v not in tags and v not in exceptions
-                         and not (v == newest and wrap_up))
+                         and v != wrap_up)
     wrong_date = [(h, tags[h.version]) for h in heads
                   if h.version in tags and h.date != tags[h.version]]
     return Findings(
@@ -168,20 +204,29 @@ def _git(*args: str) -> str:
 def _git_tag_dates() -> dict[Version, str]:
     """Final platform tag -> UTC date of the commit it points to.
 
-    An annotated tag carries its commit's date in ``*committerdate``, a
-    lightweight one in ``committerdate``. A tag whose commit cannot be read
-    raises: its date is unknown, not absent."""
+    ``<tag>^{commit}`` peels any chain of tag objects (a tag of a tag
+    included) down to the commit. A tag whose commit cannot be read raises:
+    its date is unknown, not absent."""
+    names = [n for n in _git("tag", "--list", "v*").split() if final_tags([n])]
+    if not names:
+        return {}
+    shas = _git("rev-parse", *(f"{n}^{{commit}}" for n in names)).split()
+    if len(shas) != len(names):
+        raise OSError("git rev-parse did not peel every v* tag to a commit")
+    stamps = {}
+    for line in _git("show", "-s", "--no-walk", "--format=%H %ct", *set(shas)).splitlines():
+        sha, _, ct = line.partition(" ")
+        stamps[sha] = ct
     out = {}
-    fmt = "%(refname:strip=2)%00%(committerdate:unix)%00%(*committerdate:unix)%00%(*objecttype)"
-    for line in _git("for-each-ref", f"--format={fmt}", "refs/tags/v*").splitlines():
-        name, direct, deref, deref_type = line.split("\0")
-        if not final_tags([name]):
-            continue
-        stamp = deref if deref_type == "commit" else direct
-        if not stamp:
+    for name, sha in zip(names, shas):
+        if not stamps.get(sha):
             raise OSError(f"tag {name} does not point to a readable commit")
-        out[next(iter(final_tags([name])))] = _utc_day(stamp)
+        out[next(iter(final_tags([name])))] = _utc_day(stamps[sha])
     return out
+
+
+def _is_shallow() -> bool:
+    return _git("rev-parse", "--is-shallow-repository").strip() == "true"
 
 
 def _head_date() -> str:
@@ -217,12 +262,13 @@ def main() -> int:
     args = ap.parse_args()
 
     try:
-        heads = [h for path in CHANGELOGS
-                 for h in headings(path.read_text(encoding="utf-8"), path.name)]
+        texts = [(path.name, path.read_text(encoding="utf-8")) for path in CHANGELOGS]
         tags = _git_tag_dates()
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         print(f"ERROR: cannot read the CHANGELOG files or the git tags: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
+    heads = [h for name, text in texts for h in headings(text, name)]
+    malformed = [(name, line) for name, text in texts for line in malformed_headings(text)]
     if not tags:
         print("ERROR: no final v* tag in this checkout (a shallow clone?); "
               "fetch the tags (git fetch --tags) — the parity cannot be judged",
@@ -233,9 +279,21 @@ def main() -> int:
         return EXIT_CALLER_ERROR
 
     found = compare(heads, tags)
+    if found.missing_tag:
+        try:
+            shallow = _is_shallow()
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            print(f"ERROR: cannot tell whether this clone is shallow: {exc}", file=sys.stderr)
+            return EXIT_CALLER_ERROR
+        if shallow:
+            print("ERROR: this is a shallow clone and the tag(s) "
+                  f"{', '.join(_fmt(v) for v in found.missing_tag)} are not here — it may "
+                  "hold only some tags; fetch them all (git fetch --tags --unshallow) — "
+                  "the parity cannot be judged", file=sys.stderr)
+            return EXIT_CALLER_ERROR
     if args.pre_tag:
         _advise_pre_tag(heads, tags)
-    if not found.always() and not found.on_change():
+    if not found.always() and not found.on_change() and not malformed:
         print(f"OK {len(heads)} CHANGELOG release heading(s) match the v* tags and "
               "their commit dates (UTC).")
         return EXIT_OK
@@ -247,7 +305,7 @@ def main() -> int:
             print(f"ERROR: cannot tell whether the CHANGELOG files changed: {exc}",
                   file=sys.stderr)
             return EXIT_CALLER_ERROR
-    failing = found.always() or enforce
+    failing = found.always() or bool(malformed) or enforce
     if failing:
         print("❌ CHANGELOG release headings and the v* platform tags differ:")
     for v in found.missing_tag:
@@ -257,6 +315,10 @@ def main() -> int:
               f"{' and '.join(p.name for p in CHANGELOGS)}")
     for line in found.bad_exception:
         print(f"  UNTAGGED_HEADINGS {line}")
+    for name, line in malformed:
+        print(f"  {name}: `{line.strip()}` looks like a release heading but is not "
+              "`## [vX.Y.Z] …` (no leading zeros, lowercase v, no suffix) — this gate "
+              "cannot read it")
     later = [(f"tag {_fmt(v)} has no `## [{_fmt(v)}]` heading in "
               f"{' or '.join(p.name for p in CHANGELOGS)} — bring the release's "
               f"section over from the tag (`git show {_fmt(v)}:CHANGELOG.md`)")
@@ -270,7 +332,8 @@ def main() -> int:
             print(f"  {line}")
         else:
             # Not this change's to fix (no CHANGELOG file is touched): say so
-            # in the CI annotation format, without failing the run.
+            # in the CI annotation format, without failing the run. The hook
+            # is `verbose: true` so pre-commit shows this on a pass (#4396).
             print(f"::warning title=changelog-tag-parity::{line}")
     if not failing:
         return EXIT_OK
