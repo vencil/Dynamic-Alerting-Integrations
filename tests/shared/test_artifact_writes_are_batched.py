@@ -17,16 +17,20 @@ What is red:
       (b). An `import` of it under its own name is not a reference (the
       re-export in `_lib_io` is one), and `_lib_output`, which defines it,
       holds none — so no file is excused.
-  (b) A call of `write_repo_artifact` repeated by a loop — the body of a
-      `for` / `while` (and a `while`'s test), or a comprehension (all but its
+  (b) A call of `write_repo_artifact` repeated by a loop — the target and
+      body of a `for`, the test and body of a `while`, or a comprehension (all but its
       first iterable: the element, every `if`, every later iterable) —
       directly, or through a function of the SAME module that calls it
       (transitively: by name, `self.` / `cls.` for a method, or a name bound
-      to a `lambda`, annotated or not; a lambda's body counts as where the
-      lambda is). Only a function's body waits for a call: a `def`'s
-      decorators and defaults, and a whole `class` body, run where they are
-      written, so a loop around them repeats them. A function that only
-      defines a writer (a factory) does not write by being called. Also
+      to a `lambda` — by `=` (annotated or chained) or `:=`; a lambda's body
+      counts as where the lambda is). Applying a decorator is a call of it,
+      `@deco` without parentheses included. Only a function's body waits for
+      a call: a `def`'s decorators and defaults, and a whole `class` body,
+      run where they are written, so a loop around them repeats them, and
+      they belong to the function that holds the `def` / `class`. A function
+      that only defines a writer with `def` (a factory) does not write by
+      being called; one that builds a writer `lambda` does, a lambda's body
+      counting as where it is (the safe direction). Also
       such a function handed to `map` / `starmap` / `filter` (or any
       `.map(...)`, an executor's included): that is the same loop, spelled
       as a call. Excused only when ``(module path, enclosing function)`` is
@@ -121,7 +125,7 @@ def _parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
 def _repeated_parts(loop: ast.AST) -> list[ast.AST]:
     """The parts of *loop* that run once per turn."""
     if isinstance(loop, (ast.For, ast.AsyncFor)):
-        return list(loop.body)
+        return [loop.target, *loop.body]
     if isinstance(loop, ast.While):
         return [loop.test, *loop.body]
     parts = [loop.elt] if not isinstance(loop, ast.DictComp) else [loop.key, loop.value]
@@ -137,12 +141,13 @@ def _in(node: ast.AST, roots: list[ast.AST]) -> bool:
 
 
 def _scope_name(node: ast.AST, parents: dict) -> str:
-    """The function *node* runs in, dotted through enclosing classes: a
-    default or decorator of ``g`` runs in the function that defines ``g``."""
+    """The function *node* runs in, dotted through the classes that hold it:
+    a default or decorator of ``g``, or a class body, runs in the function
+    that holds the ``def`` / ``class`` (``<module>`` at the top)."""
     names = []
     child, p = node, parents.get(node)
     while p is not None:
-        if isinstance(p, ast.ClassDef) or _deferred(p, child):
+        if _deferred(p, child) or (isinstance(p, ast.ClassDef) and names):
             names.append(p.name)
         child, p = p, parents.get(p)  # a lambda is no scope here (see `_deferred`)
     return ".".join(reversed(names)) or "<module>"
@@ -161,10 +166,16 @@ def _repeating_loop(node: ast.AST, parents: dict) -> ast.AST | None:
     return None
 
 
-def _callee(call: ast.Call) -> tuple[str, bool] | None:
-    """``(name, is_method_call)``: ``f()`` → (f, False); ``self.f()`` /
-    ``cls.f()`` → (f, True); ``x.write_repo_artifact()`` → (it, False)."""
-    f = call.func
+def _callee(node: ast.AST, parents: dict) -> tuple[str, bool] | None:
+    """``(name, is_method_call)`` of a call: ``f()`` → (f, False); ``self.f()``
+    / ``cls.f()`` → (f, True); ``x.write_repo_artifact()`` → (it, False). A
+    bare decorator (``@f``) is a call too: it is applied where the ``def`` is."""
+    if isinstance(node, ast.Call):
+        f = node.func
+    elif any(node is d for d in getattr(parents.get(node), "decorator_list", ())):
+        f = node
+    else:
+        return None
     if isinstance(f, ast.Name):
         return f.id, False
     if isinstance(f, ast.Attribute):
@@ -180,16 +191,23 @@ def _writers(tree: ast.AST, parents: dict) -> dict[str, set[str]]:
     transitively: ``{"plain": {...}, "method": {...}}`` (a method is one
     defined directly in a class)."""
     funcs: dict[tuple[str, bool], list[ast.AST]] = {}
+    def in_class(node: ast.AST) -> bool:
+        p = parents.get(node)  # through an `if` / `try` of the class body
+        while p is not None and not isinstance(p, (*_FUNCS, ast.Lambda, ast.ClassDef)):
+            p = parents.get(p)
+        return isinstance(p, ast.ClassDef)
+
     for node in ast.walk(tree):
         if isinstance(node, _FUNCS):
-            is_method = isinstance(parents.get(node), ast.ClassDef)
-            funcs.setdefault((node.name, is_method), []).append(node)
-        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Lambda):
-            # `put = lambda p, t: write_repo_artifact(p, t)` (annotated or
-            # not): a function by name.
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            if len(targets) == 1 and isinstance(targets[0], ast.Name):
-                funcs.setdefault((targets[0].id, False), []).append(node.value)
+            funcs.setdefault((node.name, in_class(node)), []).append(node)
+        elif (isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr))
+              and isinstance(node.value, ast.Lambda)):
+            # `put = lambda p, t: write_repo_artifact(p, t)` (annotated,
+            # chained or `:=`): a function by name.
+            targets = (node.targets if isinstance(node, ast.Assign) else [node.target])
+            for t in targets:
+                if isinstance(t, ast.Name):
+                    funcs.setdefault((t.id, in_class(node)), []).append(node.value)
     plain, method = {TARGET}, set()
     changed = True
     while changed:
@@ -203,7 +221,7 @@ def _writers(tree: ast.AST, parents: dict) -> dict[str, set[str]]:
                 # (those ran at the `def`), nor a nested function's body.
                 body = d.body if isinstance(d, _FUNCS) else [d.body]
                 for c in _walk_now(body):
-                    got = isinstance(c, ast.Call) and _callee(c)
+                    got = _callee(c, parents)
                     if got and got[0] in (method if got[1] else plain):
                         group.add(name)
                         changed = True
@@ -243,9 +261,7 @@ def findings(source: str, rel: str = "<src>") -> list[tuple[str, str, int, str]]
 
     writers = _writers(tree, parents)
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        got = _callee(node)
+        got = _callee(node, parents)
         if not got or got[0] not in writers["method" if got[1] else "plain"]:
             continue
         if _repeating_loop(node, parents) is None:
@@ -270,7 +286,7 @@ def findings(source: str, rel: str = "<src>") -> list[tuple[str, str, int, str]]
               and arg.value.id in ("self", "cls") and arg.attr in writers["method"]):
             what = f"{arg.value.id}.{arg.attr}"
         elif isinstance(arg, ast.Lambda) and any(
-                isinstance(c, ast.Call) and (got := _callee(c))
+                (got := _callee(c, parents))
                 and got[0] in writers["method" if got[1] else "plain"]
                 for c in ast.walk(arg.body)):
             what = "a lambda that writes"
@@ -487,7 +503,62 @@ _MUST_FIRE = {
         "    for p, t in items:\n"
         "        class C:\n"
         "            write_repo_artifact(p, t)\n",
-        ("loop", "f.C")),
+        ("loop", "f")),
+    "a class body in a module-level loop": (
+        "for p, t in items:\n"
+        "    class C:\n"
+        "        write_repo_artifact(p, t)\n",
+        ("loop", "<module>")),
+    "a bare decorator that writes, applied in a loop": (
+        "def deco(fn):\n"
+        "    write_repo_artifact('p', 't')\n"
+        "    return fn\n"
+        "def f(items):\n"
+        "    for _ in items:\n"
+        "        @deco\n"
+        "        def g():\n"
+        "            pass\n",
+        ("loop", "f")),
+    "a for's target": (
+        "def f(items, d):\n"
+        "    for d[write_repo_artifact('p', 't')] in items:\n"
+        "        pass\n",
+        ("loop", "f")),
+    "a method defined under an if of the class body": (
+        "class W:\n"
+        "    if True:\n"
+        "        def put(self, p, t):\n"
+        "            write_repo_artifact(p, t)\n"
+        "    def all(self, items):\n"
+        "        for p, t in items:\n"
+        "            self.put(p, t)\n",
+        ("loop", "W.all")),
+    "a class attribute bound to a lambda, called through self": (
+        "class W:\n"
+        "    put = lambda self, p, t: write_repo_artifact(p, t)\n"
+        "    def all(self, items):\n"
+        "        for p, t in items:\n"
+        "            self.put(p, t)\n",
+        ("loop", "W.all")),
+    "a name bound to a lambda by :=": (
+        "def f(items):\n"
+        "    (put := lambda p, t: write_repo_artifact(p, t))\n"
+        "    for p, t in items:\n"
+        "        put(p, t)\n",
+        ("loop", "f")),
+    "a name bound to a lambda by a chained assignment": (
+        "put = alias = lambda p, t: write_repo_artifact(p, t)\n"
+        "def f(items):\n"
+        "    for p, t in items:\n"
+        "        put(p, t)\n",
+        ("loop", "f")),
+    "a factory that builds a writer lambda, called in a loop": (
+        "def factory():\n"
+        "    return lambda p, t: write_repo_artifact(p, t)\n"
+        "def f(items):\n"
+        "    for _ in items:\n"
+        "        factory()\n",
+        ("loop", "f")),
     "an annotated name bound to a lambda, called in a loop": (
         "put: object = lambda p, t: write_repo_artifact(p, t)\n"
         "def f(items):\n"
