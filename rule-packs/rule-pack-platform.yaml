@@ -854,6 +854,38 @@ groups:
             Fix the YAML; the next tick reloads and the alert resolves.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
 
+      # --- Config Reload Failing (issue #4414) ---
+      # da_config_last_reload_successful is 0 after a config load or reload
+      # attempt that failed, in every mode, and back to 1 once one
+      # succeeds or the source is put back as committed. Single-file mode
+      # had no signal at all before #4414: a file that stopped parsing
+      # left only a log line while the last good config kept serving.
+      # In directory mode a failing scan also reads 0; ConfigScanFailing
+      # (critical) names that cause. `min` collapses the replicas so one
+      # replica failing on its own is still seen, and still alerts once.
+      # warning: the last good config keeps serving, only edits are lost.
+      # promtool: tests/rulepacks/platform-exporter-reload-failing_test.yaml.
+      - alert: ConfigReloadFailing
+        expr: min without (instance, pod) (da_config_last_reload_successful) == 0
+        for: 10m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "Threshold-exporter config reload failing for >10m — last good config still served, edits ignored"
+          description: |
+            The threshold-exporter's last config load or reload attempt
+            failed and has kept failing for more than 10 minutes. It keeps
+            serving the last config it committed, so every edit made since
+            is ignored. Single-file mode: the file cannot be read or does
+            not parse (exporter log: "WARN: cannot check config ..." or
+            "ERROR: failed to reload config: ..."). Directory mode: the
+            tree cannot be scanned or the reload failed (log: "ERROR:
+            debounced reload failed: ..."; ConfigScanFailing names a scan
+            cause). Fix the source; the next tick reloads and the alert
+            resolves.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+
       # --- Tenant Cardinality Cap Truncation (issue #652) ---
       # Companion to the v1.5.0 runtime per-tenant cardinality cap
       # (`pkg/config/resolve.go:189-195`): the cap *enforces* a 500-

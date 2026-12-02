@@ -197,6 +197,7 @@ _THRESHOLD_EXPORTER_METRICS = (
     "da_config_unreadable_files",
     "da_config_defaults_unusable",
     "da_config_platform_files_unusable",  # #4415: ConfigPlatformFilesUnusable
+    "da_config_last_reload_successful",  # #4414: ConfigReloadFailing
     "da_config_builtin_defaults_info",  # #3831: internal/scrape/config_metrics.go
     # #4263: internal/scrape/config_metrics.go, read by ConfigExpiryRebuildOverdue
     "da_config_valid_until_unixtime_seconds",

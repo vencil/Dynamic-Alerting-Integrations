@@ -70,6 +70,10 @@ type ConfigMetrics struct {
 	// entries) the committed config could not parse — state, re-Set by every
 	// directory-mode commit, beside DefaultsUnusable's parse_failure.
 	PlatformFilesUnusable prometheus.Gauge
+	// #4414: whether the last config load or reload attempt left a
+	// committed config that answers for the source (1) or failed (0) —
+	// every mode, single-file included.
+	LastReloadSuccessful prometheus.Gauge
 	// #2065: state-coded gauge, re-Set on every config commit: the values
 	// of the committed config /metrics does not serve as written, by the
 	// not_served reason (package main's valuesNotServedReasons).
@@ -218,6 +222,10 @@ func NewConfigMetrics() *ConfigMetrics {
 			Name: "da_config_platform_files_unusable",
 			Help: "Number of root platform files other than _defaults.yaml — _profiles.yaml and any other root _*.yaml, either spelling, each of which may carry profiles: and tenants: entries — that the committed config could not parse (#4415). Everything such a file carries is dropped: every tenant that elects one of its profiles loses the thresholds the profile gives, and every tenants: entry it holds is not applied. Re-Set by every directory-mode config commit, so it keeps its value for as long as the file stays broken and returns to 0 once it parses again (da_config_parse_failure_total, by contrast, moves only on the reload that reads the file). A nested _*.yaml is never merged and is not counted; a _defaults.yaml is da_config_defaults_unusable; an unreadable file is da_config_unreadable_files. Exists at 0 from the first scrape. Alert: ConfigPlatformFilesUnusable (> 0 for 10m).",
 		}),
+		LastReloadSuccessful: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "da_config_last_reload_successful",
+			Help: "Whether the last config load or reload attempt succeeded (#4414), in every mode: 1 when it committed a config, or found the source unchanged from the committed one; 0 when it failed — in single-file mode the file cannot be read or does not parse, in directory mode the tree cannot be scanned or the reload returned an error (an emptied tree, a tenant declared twice, ...; ConfigScanFailing names the scan cause). On 0 the exporter keeps serving the last good config, so /metrics looks healthy while edits are ignored. Re-Set by every attempt, so it holds while the failure lasts and returns to 1 once a reload succeeds or the source is put back as committed. A file of a directory tree that does not parse is dropped while the rest reloads, which is not a failed reload: da_config_defaults_unusable, da_config_platform_files_unusable and da_config_unreadable_files report those. The exporter exits if its first load fails, so 1 is the value from the first scrape. Alert: ConfigReloadFailing (== 0 for 10m).",
+		}),
 		ValuesNotServed: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "da_config_values_not_served",
 			Help: "Number of threshold values in the committed config that /metrics does not serve as written (#2065), by reason: " +
@@ -267,6 +275,7 @@ func (s *ConfigMetrics) Collectors() []prometheus.Collector {
 		s.UnreadableFiles,
 		s.DefaultsUnusable,
 		s.PlatformFilesUnusable,
+		s.LastReloadSuccessful,
 		s.ValuesNotServed,
 		s.MetadataStringForm,
 		s.ProfileRoutingKeys,

@@ -769,7 +769,7 @@
       "exporter": "threshold-exporter",
       "configMap": "prometheus-rules-platform",
       "recordingRules": 1,
-      "alertRules": 59,
+      "alertRules": 60,
       "required": true,
       "defaults": {},
       "metrics": [
