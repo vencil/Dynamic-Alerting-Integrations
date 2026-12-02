@@ -298,14 +298,27 @@ packs:
         # has committed an offset.
         states: [serving]
   rabbitmq:
-    display: RabbitMQ (kbudde/rabbitmq_exporter)
-    exporter: kbudde/rabbitmq_exporter or built-in Prometheus plugin
+    display: RabbitMQ (built-in rabbitmq_prometheus plugin)
+    exporter: rabbitmq
     default_on: false
     rule_pack_file: rule-packs/rule-pack-rabbitmq.yaml
     metric_prefixes: [rabbitmq_]
     presence:
-      - rabbitmq_up
       - rabbitmq_identity_info
+    exporters:
+      - name: rabbitmq
+        image: rabbitmq
+        tag: "4.4.1"
+        digest: sha256:081a2fa04e33290157429b45fd6ec58ac4ed4007d7851fdc33d9d18f626699d7
+        # No exporter: the broker's own rabbitmq_prometheus plugin (enabled in
+        # the image) serves /metrics on 15692. The queue rules read per-queue
+        # series, which /metrics serves only with this rabbitmq.conf line
+        # (#3833). kbudde/rabbitmq_exporter is not supported: EOL upstream,
+        # RabbitMQ 3 only.
+        flags: []
+        config:
+          - prometheus.return_per_object_metrics = true
+        states: [serving]
   jvm:
     display: JVM (Micrometer / client_java / jmx_exporter)
     exporter: Micrometer (Spring Boot Actuator), prometheus/client_java or prometheus/jmx_exporter

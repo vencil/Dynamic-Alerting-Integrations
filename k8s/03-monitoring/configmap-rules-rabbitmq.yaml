@@ -15,26 +15,20 @@ metadata:
 data:
   rabbitmq-recording.yml: "groups:\n- name: rabbitmq-normalization\n  interval: 15s\n\
     \  rules:\n  - record: tenant:rabbitmq_queue_messages:max\n    expr: max by(tenant,\
-    \ da_cluster) (rabbitmq_queue_messages_ready)\n  - record: tenant:rabbitmq_consumers:max\n\
-    \    expr: max by(tenant, da_cluster) (rabbitmq_queue_consumers)\n  - record:\
-    \ tenant:rabbitmq_connections:max\n    expr: max by(tenant, da_cluster) (rabbitmq_connections)\n\
-    \  - record: tenant:rabbitmq_node_mem_percent:ratio\n    expr: \"max by(tenant,\
-    \ da_cluster) (\\n  label_replace(\\n    100 * rabbitmq_node_mem_used / (rabbitmq_node_mem_limit\
-    \ > 0),\\n    \\\"mem_source\\\", \\\"exporter\\\", \\\"\\\", \\\"\\\")\\n  or\\\
-    n  label_replace(\\n    100 * rabbitmq_process_resident_memory_bytes / (rabbitmq_resident_memory_limit_bytes\
-    \ > 0),\\n    \\\"mem_source\\\", \\\"plugin\\\", \\\"\\\", \\\"\\\")\\n)\\n\"\
-    \n  - record: tenant:rabbitmq_memory_alarm:max\n    expr: \"max by(tenant, da_cluster)\
-    \ (\\n  label_replace(rabbitmq_node_mem_alarm, \\\"alarm_source\\\", \\\"exporter\\\
-    \", \\\"\\\", \\\"\\\")\\n  or\\n  label_replace(rabbitmq_alarms_memory_used_watermark,\
-    \ \\\"alarm_source\\\", \\\"plugin\\\", \\\"\\\", \\\"\\\")\\n)\\n\"\n  - record:\
-    \ tenant:rabbitmq_disk_alarm:max\n    expr: \"max by(tenant, da_cluster) (\\n\
-    \  label_replace(rabbitmq_node_disk_free_alarm, \\\"alarm_source\\\", \\\"exporter\\\
-    \", \\\"\\\", \\\"\\\")\\n  or\\n  label_replace(rabbitmq_alarms_free_disk_space_watermark,\
-    \ \\\"alarm_source\\\", \\\"plugin\\\", \\\"\\\", \\\"\\\")\\n)\\n\"\n  - record:\
-    \ tenant:rabbitmq_unacked_messages:max\n    expr: max by(tenant, da_cluster) (rabbitmq_queue_messages_unacked)\n\
-    - name: rabbitmq-threshold-normalization\n  interval: 15s\n  rules:\n  - record:\
-    \ tenant:alert_threshold:rabbitmq_queue_messages\n    expr: max by(tenant) (user_threshold{component=\"\
-    rabbitmq\", metric=\"queue_messages\", severity=\"warning\"})\n  - record: tenant:alert_threshold:rabbitmq_queue_messages_critical\n\
+    \ da_cluster) (rabbitmq_queue_messages_ready{queue!=\"\"})\n  - record: tenant:rabbitmq_consumers:min\n\
+    \    expr: min by(tenant, da_cluster) (rabbitmq_queue_consumers{queue!=\"\"})\n\
+    \  - record: tenant:rabbitmq_connections:max\n    expr: max by(tenant, da_cluster)\
+    \ (rabbitmq_connections)\n  - record: tenant:rabbitmq_node_mem_percent:ratio\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  100 * rabbitmq_process_resident_memory_bytes\
+    \ / (rabbitmq_resident_memory_limit_bytes > 0)\\n)\\n\"\n  - record: tenant:rabbitmq_memory_alarm:max\n\
+    \    expr: max by(tenant, da_cluster) (rabbitmq_alarms_memory_used_watermark)\n\
+    \  - record: tenant:rabbitmq_disk_alarm:max\n    expr: max by(tenant, da_cluster)\
+    \ (rabbitmq_alarms_free_disk_space_watermark)\n  - record: tenant:rabbitmq_unacked_messages:max\n\
+    \    expr: max by(tenant, da_cluster) (rabbitmq_queue_messages_unacked{queue!=\"\
+    \"})\n- name: rabbitmq-threshold-normalization\n  interval: 15s\n  rules:\n  -\
+    \ record: tenant:alert_threshold:rabbitmq_queue_messages\n    expr: max by(tenant)\
+    \ (user_threshold{component=\"rabbitmq\", metric=\"queue_messages\", severity=\"\
+    warning\"})\n  - record: tenant:alert_threshold:rabbitmq_queue_messages_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"rabbitmq\", metric=\"queue_messages\"\
     , severity=\"critical\"})\n  - record: tenant:alert_threshold:rabbitmq_node_mem_percent\n\
     \    expr: max by(tenant) (user_threshold{component=\"rabbitmq\", metric=\"node_mem_percent\"\
@@ -175,7 +169,7 @@ data:
     \ '{{ $labels.tenant }} 的 RabbitMQ 連線數嚴重過高'\n      tier: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
     \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQLowConsumers\n\
-    \    expr: \"(\\n  tenant:rabbitmq_consumers:max\\n  < on(tenant) group_left\\\
+    \    expr: \"(\\n  tenant:rabbitmq_consumers:min\\n  < on(tenant) group_left\\\
     n  tenant:alert_threshold:rabbitmq_consumers\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
     \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    labels:\n      maintenance: mute\n\
     \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
@@ -282,22 +276,21 @@ data:
     \    tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: rabbitmq-unset-thresholds\n\
     \  rules:\n  - alert: RabbitMQThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
-    \ pod) (user_threshold_unset{pack=\\\"rabbitmq\\\"})\\n  and on(tenant)\\n  (rabbitmq_up{job=\\\
-    \"tenant-exporters\\\"} or rabbitmq_identity_info{job=\\\"tenant-exporters\\\"\
-    })\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} ==\
-    \ 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n      severity:\
-    \ info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ No threshold is served for {{ $labels.key }}, so the {{ $labels.pack }} alert\
-    \ that reads it never fires. Write a threshold to arm it, or \"disable\" to keep\
-    \ it off and end this notice.\n      description_zh: '{{ $labels.key }} 沒有送出任何門檻值，{{\
-    \ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n     \
-    \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '{{ $labels.key }}: no threshold, so its alert never fires'\n      platform_summary_zh:\
-    \ '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n      runbook_url: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: '{{ $labels.key\
-    \ }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent'\n\
-    \      summary_zh: '{{ $labels.tenant }} 沒有設定 {{ $labels.key }}：讀它的告警不會響'\n  \
-    \    tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"
+    \ pod) (user_threshold_unset{pack=\\\"rabbitmq\\\"})\\n  and on(tenant)\\n  (rabbitmq_identity_info{job=\\\
+    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n\
+    \      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
+    \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \
+    \  runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: '{{ $labels.key }} has no threshold for {{ $labels.tenant\
+    \ }}: the alert on it stays silent'\n      summary_zh: '{{ $labels.tenant }} 沒有設定\
+    \ {{ $labels.key }}：讀它的告警不會響'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"
