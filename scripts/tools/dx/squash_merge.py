@@ -44,6 +44,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_validation import detect_cli_lang  # noqa: E402
 import pr_preflight  # noqa: E402
 
 # GitHub's `mergeable_state` values a merge may proceed from. `clean`: every
@@ -165,12 +166,17 @@ def _commit_messages(repo: str, number: int) -> List[str]:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     try_utf8_stdout()
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("pr", type=int, help="pull request number")
+    zh = detect_cli_lang() == "zh"
+    ap = argparse.ArgumentParser(description=(
+        "合併 PR 的唯一路徑：組出 squash 訊息、用 commit 規則引擎驗過，再釘 PR head 合併（#4224 A6）"
+        if zh else __doc__.split("\n\n")[0]))
+    ap.add_argument("pr", type=int, help="PR 號碼" if zh else "pull request number")
     ap.add_argument("--repo", default="vencil/Dynamic-Alerting-Integrations",
-                    help="owner/name (default: %(default)s)")
+                    help=("owner/name（預設：%(default)s）" if zh
+                          else "owner/name (default: %(default)s)"))
     ap.add_argument("--merge", action="store_true",
-                    help="merge after the checks pass (default: print only)")
+                    help=("驗過後真的合併（預設只印出訊息）" if zh
+                          else "merge after the checks pass (default: print only)"))
     args = ap.parse_args(argv)
     repo_root = pr_preflight.find_repo_root()
 
@@ -217,4 +223,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import _lib_exitcodes
+    _lib_exitcodes.run(main)
