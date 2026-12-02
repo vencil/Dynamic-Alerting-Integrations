@@ -55,7 +55,7 @@ PACK_META = {
     "db2": ("DB2", "query-exporter"),
     "clickhouse": ("ClickHouse", "built-in /metrics"),
     "kafka": ("Kafka", "kafka_exporter"),
-    "rabbitmq": ("RabbitMQ", "rabbitmq_exporter"),
+    "rabbitmq": ("RabbitMQ", "built-in rabbitmq_prometheus"),
     "jvm": ("JVM", "Micrometer / client_java / jmx_exporter"),
     "nginx": ("Nginx", "nginx-prometheus-exporter"),
     # liveness 先前不在此表，exporter 欄位因此 fallback 成 pack 名 "liveness"。

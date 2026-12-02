@@ -149,7 +149,7 @@ tests:
         values: '500x60'
 
       # rabbitmq — RabbitMQHighQueueDepth
-      - series: 'rabbitmq_queue_messages_ready{tenant="t1"}'
+      - series: 'rabbitmq_queue_messages_ready{queue="q1", tenant="t1"}'
         values: '600x60'
       - series: 'user_threshold{tenant="t1", component="rabbitmq", metric="queue_messages", severity="warning"}'
         values: '500x60'

@@ -475,9 +475,13 @@ class TestMainCLI:
         assert "No alerts" in err
 
 
-def test_a_pack_with_exporters_names_its_checked_exporter_and_flags() -> None:
+def test_a_pack_with_exporters_names_its_checked_exporter_and_flags(monkeypatch) -> None:
     """#3833: the flags the registry entry says a pack's alerts need reach the
-    tenant-facing reference, from the registry — not only the pack header."""
+    tenant-facing reference, from the registry — not only the pack header. A
+    pack without `exporters:` (synthetic: rabbitmq's entry less that field)
+    gets no note."""
+    monkeypatch.setitem(gar.THRESHOLD_PACKS, "rabbitmq",
+                        {k: v for k, v in gar.THRESHOLD_PACKS["rabbitmq"].items() if k != "exporters"})
     entry = gar.THRESHOLD_PACKS["postgresql"]["exporters"][0]
     assert entry["flags"], "the postgresql entry needs a flag for this test to bite"
     for lang in ("zh", "en"):

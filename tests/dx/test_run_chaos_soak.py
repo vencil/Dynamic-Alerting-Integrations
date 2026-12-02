@@ -256,12 +256,13 @@ class TestTriggerReload:
         assert "soak-toggle" in nxt.read_text(encoding="utf-8")
 
     @pytest.mark.skipif(not hasattr(os, "fchown"), reason="POSIX ownership")
-    def test_a_group_we_cannot_set_becomes_ours(self, tmp_path, monkeypatch):
-        """#3981 — pinned, not endorsed: a carrier we own whose GROUP we
-        cannot set is still replaced and takes our group. That is the
-        shared entry's contract (`_lib_atomic_write._try_atomic`), so the
-        docstring and changelog say so rather than "kept as before"
-        (independent review: `nobody:root 0640` became `nobody:nogroup`)."""
+    @pytest.mark.parametrize("mode, keeps_group", [(0o640, True), (0o644, False)])
+    def test_a_group_we_cannot_set_is_kept_where_it_decides_access(
+            self, tmp_path, monkeypatch, mode, keeps_group):
+        """#4456 — a carrier we own whose GROUP we cannot set: with 0640 the
+        group decides who reads it, so it is rewritten in place and keeps its
+        group (measured before: `nobody:root 0640` became `nobody:nogroup`);
+        with 0644 the group decides nothing and the replace takes ours."""
         import _lib_atomic_write
         other = 54321 if os.geteuid() == 0 else next(
             (g for g in os.getgroups() if g != os.getegid()), None)
@@ -270,12 +271,13 @@ class TestTriggerReload:
         carrier = tmp_path / "alpha.yaml"
         carrier.write_text("x: 1\n", encoding="utf-8")
         os.chown(carrier, -1, other)
+        carrier.chmod(mode)
 
         def _no_group(*_a, **_k):
             raise PermissionError(1, "Operation not permitted")
         monkeypatch.setattr(_lib_atomic_write.os, "fchown", _no_group)
         assert rcs.trigger_reload([carrier]) is True
-        assert carrier.stat().st_gid == os.getegid()
+        assert carrier.stat().st_gid == (other if keeps_group else os.getegid())
         assert "soak-toggle" in carrier.read_text(encoding="utf-8")
 
     @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFO")

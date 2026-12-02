@@ -225,12 +225,11 @@ def trigger_reload(carriers: list[Path]) -> bool:
     permission bits kept: replaced whole where it can be, so a write that
     fails leaves the file as it was (the bare in-place write left it cut
     short, and the exporter could load half of it). Where a replacement
-    would change the file's OWNER, split a hard link, or the directory
-    takes no new file, it is still written in place, as before (with a
-    WARN) — not atomic_only, which would skip those carriers or re-own
-    them. A file whose owner we are but whose GROUP we cannot set is still
-    replaced and takes our group: `write_repo_artifact`'s contract, not
-    this tool's choice. A
+    would change the file's owner, change its group while its mode gives
+    the group other access than everyone else (#4456), split a hard link,
+    or the directory takes no new file, it is still written in place, as
+    before (with a WARN) — not atomic_only, which would skip those carriers
+    or re-own them. A
     carrier that cannot be read or written — judged before the read (a FIFO
     would block it), or refused only at the write — passes to the next.
 

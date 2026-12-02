@@ -82,13 +82,13 @@ tests:
   # so only the warning twin RabbitMQHighUnackedMessages would page it — RabbitMQHighUnackedMessagesCritical must not.
   - interval: 15s
     input_series:
-      - series: "rabbitmq_queue_messages_unacked{tenant=\"t-fire\"}"
+      - series: "rabbitmq_queue_messages_unacked{queue=\"q1\", tenant=\"t-fire\"}"
         values: "60000x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"rabbitmq\", metric=\"unacked_messages\", severity=\"warning\"}"
         values: "10000x60"
       - series: "user_threshold{tenant=\"t-fire\", component=\"rabbitmq\", metric=\"unacked_messages\", severity=\"critical\"}"
         values: "50000x60"
-      - series: "rabbitmq_queue_messages_unacked{tenant=\"t-quiet\"}"
+      - series: "rabbitmq_queue_messages_unacked{queue=\"q1\", tenant=\"t-quiet\"}"
         values: "20000x60"
       - series: "user_threshold{tenant=\"t-quiet\", component=\"rabbitmq\", metric=\"unacked_messages\", severity=\"warning\"}"
         values: "10000x60"

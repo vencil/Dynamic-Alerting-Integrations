@@ -67,12 +67,12 @@ Why each metric (read from the exporter's own source):
                 (main.go), always emitted; the health / node collectors emit
                 nothing when the cluster call fails, so none of them is a
                 presence signal.
-* rabbitmq      two exporters, two metrics (the registry declares both):
-                ``rabbitmq_up`` — kbudde/rabbitmq_exporter
-                (exporter.go upMetric, namespace "rabbitmq"); and
-                ``rabbitmq_identity_info`` — the built-in rabbitmq_prometheus
+* rabbitmq      ``rabbitmq_identity_info`` — the built-in rabbitmq_prometheus
                 plugin (prometheus_rabbitmq_core_metrics_collector.erl,
-                emit_identity_info on every endpoint). Either one counts.
+                emit_identity_info on every endpoint). The endpoint is the
+                broker, so "absent" means the broker (#3833: the EOL
+                kbudde/rabbitmq_exporter and its ``rabbitmq_up`` are no
+                longer supported).
 * jvm           ``jvm_memory_used_bytes`` — the heap used series of
                 client_java / jmx_exporter / Micrometer — and
                 ``jvm_memory_bytes_used`` — jmx_exporter before 1.0; the two

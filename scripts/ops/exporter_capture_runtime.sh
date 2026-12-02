@@ -37,6 +37,12 @@
 #                                  The flag's name is the registry's, not the
 #                                  driver's: a driver hands over a value, never
 #                                  an argument of its own.
+#   capture_config_args <file>     print the `docker run` arguments (one a line)
+#                                  that mount <file> where the server reads its
+#                                  configuration — exactly when the registry
+#                                  entry has `config:`. <file> holds those lines
+#                                  and nothing else, written here: the driver
+#                                  says where, never what.
 # and may call cannot_run, run_container and wait_until; $CAP prefixes every
 # container name and $NET is the network.
 #
@@ -68,14 +74,15 @@ fi
 
 # The plan: `<word> <value>` lines, an `exporter <index>` line opening each entry.
 PLAN=$("$PY" "$CHECK" --plan "$PACK") || cannot_run "cannot read the exporters: entry of $PACK"
-IMAGES=() SERVERS=() FLAGS=() ADDRESS_FLAGS=() STATES=()
+IMAGES=() SERVERS=() FLAGS=() ADDRESS_FLAGS=() CONFIGS=() STATES=()
 while read -r word value; do
   case "$word" in
-    exporter) IMAGES+=("") SERVERS+=("") FLAGS+=("") ADDRESS_FLAGS+=("") STATES+=("") ;;
+    exporter) IMAGES+=("") SERVERS+=("") FLAGS+=("") ADDRESS_FLAGS+=("") CONFIGS+=("") STATES+=("") ;;
     image)    IMAGES[-1]=$value ;;
     server)   SERVERS[-1]=$value ;;
     flag)     FLAGS[-1]+="$value"$'\n' ;;
     address_flag) ADDRESS_FLAGS[-1]=$value ;;
+    config)   CONFIGS[-1]+="$value"$'\n' ;;
     state)    STATES[-1]+="$value"$'\n' ;;
     name)     ;;
     *)        cannot_run "unknown line in the plan of $PACK: $word $value" ;;
@@ -97,6 +104,7 @@ go_together() {
     "${DRIVER#"$ROOT/"} defines $fn: $has — the two go together"
 }
 go_together address_flag capture_server_address "${ADDRESS_FLAGS[@]}"
+go_together config capture_config_args "${CONFIGS[@]}"
 # A server to start needs the driver that starts it; an image that is its own
 # server has nothing for one to do.
 go_together server capture_server_up "${SERVERS[@]}"
@@ -171,6 +179,12 @@ for i in "${!IMAGES[@]}"; do
   mapfile -t flags < <(printf '%s' "${FLAGS[$i]}")
   echo "starting ${SERVERS[$i]:+${SERVERS[$i]%@*} for }${IMAGES[$i]%@*} ${flags[*]}"
   [[ -n "${SERVERS[$i]}" ]] && capture_server_up "${SERVERS[$i]}"
+  config=()
+  if [[ -n "${CONFIGS[$i]}" ]]; then
+    printf '%s' "${CONFIGS[$i]}" > "$WORK/$i.registry.conf"
+    chmod 644 "$WORK/$i.registry.conf"
+    mapfile -t config < <(capture_config_args "$WORK/$i.registry.conf")
+  fi
   while read -r state; do
     [[ -z "$state" ]] && continue
     exp="$CAP-exp-$i-$state"
@@ -185,7 +199,7 @@ for i in "${!IMAGES[@]}"; do
         || cannot_run "capture_server_address $state printed no address or more than one line"
       connect=("${ADDRESS_FLAGS[$i]}=$address")
     fi
-    run_container "$exp" -p "127.0.0.1::$PORT_IN" "${args[@]}" "${IMAGES[$i]}" "${flags[@]}" "${connect[@]}"
+    run_container "$exp" -p "127.0.0.1::$PORT_IN" "${config[@]}" "${args[@]}" "${IMAGES[$i]}" "${flags[@]}" "${connect[@]}"
     # An exporter that exits at startup (a flag it refuses) has no port to report.
     port=$(docker port "$exp" "$PORT_IN/tcp" 2>/dev/null | head -n1 | sed 's/.*://') || true
     if [[ -z "$port" ]]; then
