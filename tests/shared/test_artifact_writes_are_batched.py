@@ -188,18 +188,21 @@ def _callee(node: ast.AST, parents: dict) -> tuple[str, bool] | None:
 
 def _writers(tree: ast.AST, parents: dict) -> dict[str, set[str]]:
     """Function names of this module that call `write_repo_artifact`,
-    transitively: ``{"plain": {...}, "method": {...}}`` (a method is one
-    defined directly in a class)."""
+    transitively: ``{"plain": {...}, "method": {...}}`` (a name defined in a
+    class body is in both)."""
     funcs: dict[tuple[str, bool], list[ast.AST]] = {}
-    def in_class(node: ast.AST) -> bool:
-        p = parents.get(node)  # through an `if` / `try` of the class body
+    def kinds(node: ast.AST) -> tuple[bool, ...]:
+        """A name defined in a class body (through its `if` / `try` too) is
+        a method AND a plain name: the class body itself calls it bare."""
+        p = parents.get(node)
         while p is not None and not isinstance(p, (*_FUNCS, ast.Lambda, ast.ClassDef)):
             p = parents.get(p)
-        return isinstance(p, ast.ClassDef)
+        return (True, False) if isinstance(p, ast.ClassDef) else (False,)
 
     for node in ast.walk(tree):
         if isinstance(node, _FUNCS):
-            funcs.setdefault((node.name, in_class(node)), []).append(node)
+            for k in kinds(node):
+                funcs.setdefault((node.name, k), []).append(node)
         elif (isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr))
               and isinstance(node.value, ast.Lambda)):
             # `put = lambda p, t: write_repo_artifact(p, t)` (annotated,
@@ -207,7 +210,8 @@ def _writers(tree: ast.AST, parents: dict) -> dict[str, set[str]]:
             targets = (node.targets if isinstance(node, ast.Assign) else [node.target])
             for t in targets:
                 if isinstance(t, ast.Name):
-                    funcs.setdefault((t.id, in_class(node)), []).append(node.value)
+                    for k in kinds(node):
+                        funcs.setdefault((t.id, k), []).append(node.value)
     plain, method = {TARGET}, set()
     changed = True
     while changed:
@@ -533,6 +537,19 @@ _MUST_FIRE = {
         "        for p, t in items:\n"
         "            self.put(p, t)\n",
         ("loop", "W.all")),
+    "a class-body lambda called bare in the class body's loop": (
+        "class C:\n"
+        "    put = lambda p, t: write_repo_artifact(p, t)\n"
+        "    for p, t in items:\n"
+        "        put(p, t)\n",
+        ("loop", "<module>")),
+    "a class-body def called bare in the class body's loop": (
+        "class C:\n"
+        "    def put(p, t):\n"
+        "        write_repo_artifact(p, t)\n"
+        "    for p, t in items:\n"
+        "        put(p, t)\n",
+        ("loop", "<module>")),
     "a class attribute bound to a lambda, called through self": (
         "class W:\n"
         "    put = lambda self, p, t: write_repo_artifact(p, t)\n"
