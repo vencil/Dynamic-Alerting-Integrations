@@ -96,9 +96,6 @@ ALLOWLIST: dict[str, str] = {
     "validate_docs_versions.py":
         "version-literal consistency across many file types incl .jsx; version governance, not a JS rule",
     # --- migratable to ESLint someday (lint-policy.md §8) — Migratable=YES
-    "check_design_token_usage.py":
-        "Migratable=YES(§8): style={{}} hex/px; kept DIY for diff-only+bypass+"
-        "bilingual (ESLint <60% coverage today; revisit if FE adopts Tailwind)",
     "check_jsx_i18n.py":
         "Migratable=YES(§8): window.__t dup-param + language-toggle "
         "same-value detection in jsx-loader.html",

@@ -131,13 +131,13 @@ tests:
         values: '50x80'
 
       # MongoDB — tenant t-mg. east: two SECONDARY (2). west: PRIMARY (1) and SECONDARY.
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="t-mg", da_cluster="east", member="m-0"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="t-mg", da_cluster="east", member="m-0"}'
         values: '2x80'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="t-mg", da_cluster="east", member="m-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="t-mg", da_cluster="east", member="m-1"}'
         values: '2x80'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="t-mg", da_cluster="west", member="m-0"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="t-mg", da_cluster="west", member="m-0"}'
         values: '1x80'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="t-mg", da_cluster="west", member="m-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="t-mg", da_cluster="west", member="m-1"}'
         values: '2x80'
 
       # DB2 liveness — tenant t-db, the same instance address in both clusters.

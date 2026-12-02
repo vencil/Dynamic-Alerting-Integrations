@@ -166,11 +166,13 @@ lang: zh
 
 ## MongoDB Rule Pack
 
+> 本 pack 的告警以 `percona/mongodb_exporter` 0.54.0 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--compatible-mode --collector.diagnosticdata --collector.replicasetstatus`。
+
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
 | MongoDBDown | warning | 靜音 | mongodb_up=0 on {{ $labels.instance }}  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mongodb_up |
 | MongoDBClusterDown | critical | 照常觸發 | No mongod reports up=1 for tenant {{ $labels.tenant }}  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mongodb_up |
-| MongoDBNoPrimary | critical | 照常觸發 | Replica-set members are reachable but none is PRIMARY for tenant {{ $labels.tenant }}  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_mongod_replset_member_state |
+| MongoDBNoPrimary | critical | 照常觸發 | Replica-set members are reachable but none is PRIMARY for tenant {{ $labels.tenant }}  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_members_state |
 | MongoDBHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB connection threshold breached  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:mongodb_connections_current:max |
 | MongoDBHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: MongoDB connections at critical level  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:mongodb_connections_current:max |
 | MongoDBReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB replication lag  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |

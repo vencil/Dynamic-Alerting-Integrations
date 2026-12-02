@@ -18,11 +18,14 @@
    **不是**肯定的 `pass`（`tenant_uniqueness` 的 `warn` 逐字說「this is a limit
    on what was checked, not a clean result」），一律 `EXIT_CALLER_ERROR`。
 
-⛔ 裁決的對象是**產物、不是那棵樹**：ConfigMap 的 key 平面表達不出子目錄，所以
-只有頂層那組檔進得去。#4266 起，樹上只要有子目錄裡的設定檔（租戶檔、子目錄
-`_defaults.yaml` 等，判定是 da-guard 列檔的 `role`），就由 `refuse_nested_deploy`
-**擋下**（rc 1，具名，什麼都不寫）——以前只印 WARN 照常出貨，子目錄租戶在線上
-不存在。所以走到唯一性檢查時，樹本身就是平的。
+⛔ 裁決的對象是**產物、不是那棵樹**，而產物帶得動整棵樹（#4266 D′）：ConfigMap
+的 key 是平的，所以子目錄裡的設定檔以**路徑編碼的 key** 進去——相對路徑的 `/`
+編成 `..`（`fin/us/_defaults.yaml` → `fin..us.._defaults.yaml`），另加標記 key
+`.da-confd-encoding`。編碼規則與單射條件是 Go 的（`pkg/confdmount`，經
+`da-guard confd-encode` 問；違反就 rc 1、逐條具名、什麼都不寫），exporter 以
+`-config-decode-dir`（chart `thresholdConfig.pathEncoded`）在載入時解碼成真實目錄
+樹。⚠️ 平的樹產出與以前**逐位元組相同**（沒有標記、沒有編碼）；只有樹上真的有
+子目錄設定檔時才編碼。唯一性檢查讀的是解碼後的那棵樹（含子樹繼承）。
 
 三個新軸：
 
@@ -99,10 +102,8 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR,
 )
 from _lib_confd import (  # noqa: E402
-    NestedDeployRefused,
     config_listing,
     configmap_key_problem,
-    refuse_nested_deploy,
 )
 import _lib_tenant_uniqueness as tu  # noqa: E402
 
@@ -151,14 +152,14 @@ _MAX_CONFIGMAP_BYTES = CONFIGMAP_DATA_LIMIT_BYTES
 _ANNOTATION_TOTAL_LIMIT = ANNOTATION_TOTAL_LIMIT_BYTES
 
 
-def _carriers(config_dir: Path) -> list[Path]:
-    """The one enumeration: what the exporter reads at THIS level.
+def _carriers(config_dir: Path) -> dict[str, Path]:
+    """The one enumeration: every config file the exporter reads, at any
+    depth, by its conf.d-relative path (`/`-separated).
 
-    ⛔ Flat (depth 0 of the listing) because the ConfigMap key plane cannot
-    express a subdirectory — so a tree that is NOT flat is refused HERE,
-    beside the flat read, from the same listing (`refuse_nested_deploy`,
-    #4266: raises `NestedDeployRefused`; it used to be `warn_nested`'s WARN
-    and a ConfigMap without the subdirectory tenants).
+    ⛔ The whole tree (#4266 D′): a file below the top level ships under a
+    path-encoded key (`_keys`), so nothing the exporter reads is left out.
+    Until D′ this read the top level only and refused a tree that was not
+    flat; before #4266 it printed a WARN and shipped without them.
 
     ⛔ The listing is the run's tree-mode index of the conf.d
     (`config_listing`, #3206): the exporter's own walk, name rules and
@@ -176,13 +177,51 @@ def _carriers(config_dir: Path) -> list[Path]:
     tree).
     """
     listing = config_listing(config_dir)
-    refuse_nested_deploy(config_dir, tool="configmap_assemble", listing=listing)
     if listing is None:
-        return []
-    return [config_dir / e.path for e in listing.entries if e.depth == 0 and e.config_file]
+        return {}
+    return {e.path: config_dir / e.path for e in listing.entries if e.config_file}
 
 
-def measure_artifact(manifest: str, carriers: list[Path]) -> tuple[list[str], dict[str, int]]:
+class KeysRefused(Exception):
+    """The carriers cannot be ConfigMap keys; `lines` names each one."""
+
+    def __init__(self, lines: list[str]) -> None:
+        super().__init__("; ".join(lines))
+        self.lines = lines
+
+
+def _keys(carriers: dict[str, Path]) -> tuple[dict[str, str], dict[str, str]]:
+    """(path -> ConfigMap key, the literal keys to add) for *carriers*.
+
+    A flat tree: each file under its own name, no literal — the manifest is
+    byte-identical to the one before #4266. A tree with a file below the top
+    level: every path encoded by `da-guard confd-encode` (pkg/confdmount: `/`
+    becomes `..`, refused when the set would not decode back to exactly these
+    paths), plus the marker key the exporter's decoder reads. Raises
+    `KeysRefused` naming every path that cannot be a key, and
+    `_lib_parse_tree.ParseTreeError` when da-guard cannot answer.
+    """
+    rels = sorted(carriers)
+    if not any("/" in r for r in rels):
+        keys, literals = {r: r for r in rels}, {}
+    else:
+        from _lib_parse_tree import confd_encode  # lazy: runs da-guard
+        enc = confd_encode(rels)
+        if enc.problems:
+            raise KeysRefused(list(enc.problems))
+        keys, literals = dict(enc.keys), {enc.marker: enc.marker_value}
+    # The k8s key rule on every key as it will be written (#1796): for an
+    # encoded key Go's rules are stricter, so this answers only for flat ones.
+    illegal = [f"{r!r}: {why}" for r in rels
+               if (why := configmap_key_problem(keys[r])) is not None]
+    if illegal:
+        raise KeysRefused(illegal)
+    return keys, literals
+
+
+def measure_artifact(manifest: str, carriers: "dict[str, Path] | list[Path]",
+                     literals: "dict[str, str] | None" = None,
+                     ) -> tuple[list[str], dict[str, int]]:
     """Reconcile the manifest kubectl produced against the tree we asked for.
 
     Returns `(disagreements, bytes_per_key)`. A disagreement is a sentence
@@ -235,7 +274,12 @@ def measure_artifact(manifest: str, carriers: list[Path]) -> tuple[list[str], di
         except ValueError:   # binascii.Error too; a non-string value as well
             got[str(key)] = None
 
-    want = {p.name: p.stat().st_size for p in carriers}
+    # *carriers*: key -> file (a list: each file under its own name).
+    by_key = ({p.name: p for p in carriers} if isinstance(carriers, list)
+              else carriers)
+    want = {k: p.stat().st_size for k, p in by_key.items()}
+    for k, v in (literals or {}).items():
+        want[k] = len(v.encode("utf-8"))
     problems = []
     for name in sorted(set(want) - set(got)):
         problems.append(f"{name!r} is in {want[name]} bytes on disk but is "
@@ -243,7 +287,7 @@ def measure_artifact(manifest: str, carriers: list[Path]) -> tuple[list[str], di
                         f"alerting")
     for name in sorted(set(got) - set(want)):
         problems.append(f"{name!r} is in the manifest but is not a carrier "
-                        f"in --config-dir")
+                        f"in --config-dir (nor the encoding marker)")
     for name in sorted(set(got) & set(want)):
         if got[name] is None:
             problems.append(f"{name!r} came back in a form this check cannot "
@@ -320,28 +364,18 @@ def main(argv: list[str] | None = None) -> int:
             f"default', and that default always lands in this checkout).\n"
             f"       -> or, if assembling the samples really is the intent "
             f"(docs, demo, this repo's own tests): "
-            f"`{ALLOW_SAMPLE_ENV}=1 make configmap-assemble` — ⚠️ that lifts "
-            f"THIS refusal only: the default sample tree also holds "
-            f"`examples/`, a subdirectory, and a tree with config files in "
-            f"subdirectories is refused next (only a flat conf.d can be "
-            f"assembled, #4266)",
+            f"`{ALLOW_SAMPLE_ENV}=1 make configmap-assemble` (the default "
+            f"sample tree holds `examples/`, so its ConfigMap is path-encoded "
+            f"and the exporter needs thresholdConfig.pathEncoded, #4266)",
             file=sys.stderr,
         )
         return EXIT_VIOLATION
 
-    # This step is FLAT — a ConfigMap key plane cannot express a subdirectory.
-    # A tree that is not flat is refused (`_carriers`, from the listing it
-    # reads; #4266), before kubectl runs and before anything is written.
+    # The whole tree (#4266 D′): a file below the top level ships under a
+    # path-encoded key (`_keys`).
     from _lib_parse_tree import ParseTreeError  # lazy: runs da-guard
     try:
         carriers = _carriers(config_dir)
-    except NestedDeployRefused as exc:
-        left = (f": {args.output} still holds a PREVIOUS run's manifest, "
-                f"which is not this tree — do not apply it"
-                if Path(args.output).exists() else "")
-        print(f"ERROR: {exc}\n       Nothing was written{left}.",
-              file=sys.stderr)
-        return EXIT_VIOLATION
     except ParseTreeError as exc:
         # #3206: the listing is da-guard's — no usable da-guard, or a name
         # it cannot carry (not UTF-8), is "not read", never an empty tree.
@@ -364,30 +398,37 @@ def main(argv: list[str] | None = None) -> int:
         )
         return EXIT_VIOLATION
 
-    # #1796. Name them one by one.
-    illegal = [(p.name, why) for p in carriers
-               if (why := configmap_key_problem(p.name)) is not None]
-    if illegal:
+    # #1796 / #4266 D′. Name them one by one, before kubectl runs.
+    try:
+        keys, literals = _keys(carriers)
+    except KeysRefused as exc:
         print(
-            f"ERROR: {len(illegal)} file name(s) in {config_dir} cannot be a "
+            f"ERROR: {len(exc.lines)} file(s) in {config_dir} cannot be a "
             f"ConfigMap key. A key must match `[-._a-zA-Z0-9]+` and be "
-            f"neither `.` nor `..` (k8s.io/apimachinery `IsConfigMapKey`), so "
-            f"no amount of quoting makes these work — rename them:",
+            f"neither `.` nor `..` (k8s.io/apimachinery `IsConfigMapKey`); a "
+            f"file in a subdirectory ships under its path with `/` written "
+            f"`..`, so no path segment may hold `..` or start or end with "
+            f"`.`, the key is at most 253 bytes, and no two paths may differ "
+            f"only in case (the exporter decodes the keys back into a tree, "
+            f"#4266). No amount of quoting makes these work — rename them:",
             file=sys.stderr,
         )
-        for name, why in illegal:
-            print(f"  {name!r}: {why}", file=sys.stderr)
+        for line in exc.lines:
+            print(f"  {line}", file=sys.stderr)
         print("       Leaving them out silently would delete those tenants "
               "from the ConfigMap behind a green light.", file=sys.stderr)
         return EXIT_VIOLATION
+    except ParseTreeError as exc:
+        print(f"ERROR: cannot encode the ConfigMap keys through `da-guard "
+              f"confd-encode`: {_lib_io.safe_label(' '.join(str(exc).split()))}",
+              file=sys.stderr)
+        return EXIT_CALLER_ERROR
+    by_key = {keys[r]: p for r, p in carriers.items()}
 
-    sources = [(f"{p.name}={p}", p) for p in carriers]
-
-    # ⛔ Ask the question about the ARTIFACT, not about the tree. The ConfigMap
-    # key plane is flat, so only `carriers` can ever reach the exporter through
-    # this path. Since #4266 a tree with nested config files never gets here
-    # (`_carriers` refused it), so the two are the same set of files.
-    verdict = tu.verdict_for({p.name: p for p in carriers})
+    # ⛔ Ask the question about the ARTIFACT: the tree the exporter will hold
+    # once it decodes the ConfigMap — every carrier at its own path, so a
+    # subtree `_defaults.yaml` applies where CI applies it.
+    verdict = tu.verdict_for(carriers)
 
     if verdict.outcome == tu.DUPLICATE:
         print(f"ERROR: {tu.CHECK_NAME} failed — refusing to assemble a ConfigMap "
@@ -409,7 +450,8 @@ def main(argv: list[str] | None = None) -> int:
     # argument (which silently stripped the extension off the key).
     create_args = [
         "configmap", args.name,
-        *[f"--from-file={src}" for src, _p in sources],
+        *[f"--from-file={k}={p}" for k, p in sorted(by_key.items())],
+        *[f"--from-literal={k}={v}" for k, v in sorted(literals.items())],
         "-n", args.namespace, "--dry-run=client", "-o", "yaml",
     ]
     try:
@@ -449,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
     # further down, and never runs if this disagrees). Everything above this
     # line is an intention; this is the only place the artifact answers.
     try:
-        disagreements, measured = measure_artifact(proc.stdout, carriers)
+        disagreements, measured = measure_artifact(proc.stdout, by_key, literals)
     except _lib_consumer_read.ConsumerReadError as exc:
         print(f"ERROR: cannot read kubectl's manifest the way kubectl does, so it was "
               f"not measured and nothing was written: {exc}", file=sys.stderr)
@@ -501,9 +543,13 @@ def main(argv: list[str] | None = None) -> int:
         )
         for name, n in sorted(measured.items(), key=lambda kv: -kv[1])[:5]:
             print(f"  {name!r}: {n} bytes", file=sys.stderr)
-        print(f"       -> split the tenants across more than one ConfigMap "
-              f"(`make sharded-assemble`), or shrink the carriers.",
-              file=sys.stderr)
+        # ⛔ Not "split it across ConfigMaps": the exporter reads ONE mount,
+        # so a tree spread over several ConfigMaps is not one it can serve
+        # (#4266: multi-ConfigMap sharding is not built).
+        print(f"       -> shrink the carriers. The exporter reads one "
+              f"ConfigMap, so a tree over this limit cannot be deployed "
+              f"through this step (spreading it over several ConfigMaps is "
+              f"not supported).", file=sys.stderr)
         return EXIT_VIOLATION
 
     # ⚠️ WARN, not a refusal: this ceiling belongs to ONE of the two apply
@@ -520,7 +566,7 @@ def main(argv: list[str] | None = None) -> int:
             f"so it answers `metadata.annotations: Too long` and names no "
             f"file.\n"
             f"       -> `kubectl apply --server-side -f` stores no such "
-            f"annotation; or split the tenants (`make sharded-assemble`).\n"
+            f"annotation (Argo CD: the `ServerSideApply=true` sync option).\n"
             f"       ⚠️ Measured on this YAML; the annotation holds the same "
             f"object as JSON — the same order of magnitude, not equal.",
             file=sys.stderr,
@@ -543,7 +589,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: {_lib_io.safe_label(str(exc))}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    print(f"✓ {output} ({len(carriers)} files, no duplicate tenant)")
+    nested = sum(1 for r in carriers if "/" in r)
+    if nested:
+        print(f"✓ {output} ({len(carriers)} files, {nested} in subdirectories "
+              f"under path-encoded keys, no duplicate tenant)\n"
+              f"  ⚠️ The exporter must decode this ConfigMap: the chart does by "
+              f"default (thresholdConfig.pathEncoded); an exporter with it "
+              f"turned off refuses the mount by name and keeps its previous "
+              f"config.")
+    else:
+        print(f"✓ {output} ({len(carriers)} files, no duplicate tenant)")
     return EXIT_OK
 
 

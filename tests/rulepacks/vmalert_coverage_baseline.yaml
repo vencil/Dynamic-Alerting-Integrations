@@ -42,7 +42,6 @@ uncovered:
   rule-pack-mongodb.yaml:
   - MongoDBConnectionSaturation
   - MongoDBHighConnections
-  - MongoDBHighOperations
   - MongoDBHighPageFaults
   - MongoDBReplicationLag
   rule-pack-nginx.yaml:

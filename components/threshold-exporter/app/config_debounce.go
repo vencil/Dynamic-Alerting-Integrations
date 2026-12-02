@@ -431,7 +431,13 @@ func (m *ConfigManager) snapshotPriorState() reloadPriorState {
 // is later deleted we keep using the hierarchical path because
 // computeMergedHash with an empty chain is well-defined.
 func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reloadScanState, bool, error) {
-	scan, scanErr := scanDirTree(m.path, prior.tree, m.getMetrics(), m.getLogger())
+	// #4266: the caller holds reloadMu, so the tree this reload walks and
+	// later re-reads is the generation decoded here.
+	var scan *treeScan
+	scanErr := m.prepareScanRoot()
+	if scanErr == nil {
+		scan, scanErr = scanDirTree(m.path, prior.tree, m.getMetrics(), m.getLogger())
+	}
 	if scanErr == nil {
 		scanErr = scanVerdict(scan, m.path) // duplicate tenant, unlistable root, empty tree (#2592)
 	}
