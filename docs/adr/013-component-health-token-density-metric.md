@@ -120,7 +120,9 @@ bypass-lint: palette-exemption
 reason: 程式碼預覽在兩種主題下都刻意用深色底
 ```
 
-CI 以環境變數 `PR_BODY` 把 PR 描述交給檢查（本地可用 `--pr-body-file`）。有這個區塊時仍列出上述清單，另印出理由，結束碼 0，由 reviewer 逐條確認。bypass 只放行豁免的增加：suppressions 的計數上升照樣結束碼 1。寫在同一行（`bypass-lint: palette-exemption — 理由`）、沒有 `reason:` 行，或寫成別支 lint 的名字，都不算。
+檢查從環境變數 `PR_BODY` 讀 PR 描述：CI 的 Lint job 會設它；本地跑 pre-commit、`make lint-palette`、`make palette-suppressions` 或 `make pr-preflight` 時，同樣以 `PR_BODY='…'` 帶入（直接執行腳本時也可用 `--pr-body-file`）。有這個區塊時仍列出上述清單，另印出理由，結束碼 0，由 reviewer 逐條確認。bypass 只放行豁免的增加：suppressions 的計數上升照樣結束碼 1。寫在同一行（`bypass-lint: palette-exemption — 理由`）、沒有 `reason:` 行，或寫成別支 lint 的名字，都不算。解析器目前比上述格式寬鬆（例如 HTML 註解或 code fence 裡的區塊也會被讀到），收緊見 [#4442](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4442)。
+
+bypass 對整支 PR 有效，不綁特定檔案或數量：寫上之後，這支 PR 後續再增加的豁免也一併放行，reviewer 要對照每次的清單。CI 的主 workflow 不因編輯 PR 描述而重跑，補上 bypass 後要手動重跑該 job，或再 push 一個 commit。
 
 **進度怎麼看。** suppressions 的加總就是剩下要遷的量；在 2026-12-01 的 head 上是 32 個檔、1513 處，與前一版 Python 計數器在同一棵樹上的結果逐檔相同。掃描器輸出的 `tailwind_palette` 就是該檔在 suppressions 裡的 count（不在檔裡為 0），`summary.palette_suppressions` 回報檔數與加總，所以掃描器與 lint 的數字一定相同。`token_group`（A／B／C 分組）保留為參考訊號，不擋任何東西，規則以程式為準：
 
@@ -191,7 +193,7 @@ function severityBadgeClass(severity) {
 - **新增豁免要作者在 PR 描述具名放行，再由人審。** 在舊的色票行上加豁免指令，就空出一個計數，可以同時在別行新增一個不帶豁免的色票，suppressions 的總數不變而過關；在已豁免的行多加色票、或一個指令壓住整段多行 template literal，diff 裡也看不到新的指令行。所以被壓住的報告數上升就擋，合法的豁免以 `bypass-lint: palette-exemption` 放行：放行留在 PR 描述裡，reviewer 對照檢查列出的每個豁免（檔案、行號、理由、數量）確認。代價是每次合法地新增豁免，作者都要多寫這個區塊。比的是每檔被壓住的報告**總數**，同一檔內此消彼長擋不到：某個豁免行少一個色票、別的豁免行多一個，或同一行把一個色票換成另一個，總數不變就不會失敗也沒有清單，要靠 review 看 diff。
 - **`white`／`black` 也算。** `text-white` 疊在飽和底色上很常見，改的時候要選對應的 token，不能只換成另一個寫死的顏色。
 - **portal 的 component-health 頁面不是即時資料。** `tools/portal/src/interactive/tools/component-health.jsx` 內嵌的是一份寫死的快照（頁面標示快照日期 2026-04-17），不會隨掃描器更新；頁面已拿掉分組欄位，色票的現況以 suppressions 為準。
-- **測試只守住一部分。** `tools/portal/tests/eslint-palette-rule.test.ts`（`make test-portal`）守住色票的判定、註解由 parser 判斷（刪掉 `/* */` 要算、JSDoc 改成模板字串要算、字串裡的 `/*` 不影響後面）、`\r` 與 U+2028 換行、template literal 與 JSX、frontmatter、`.tsx`、豁免的四種失敗形式、以 esbuild metafile 比對 lint 範圍（含從 `src/` 以外匯入的 `.mjs`／`.cjs`／`.mts`／`.cts` 與巢狀 `node_modules`），以及 `tools/portal` 底下沒有巢狀的 `eslint.config.*`；`tests/lint/test_check_palette_suppressions.py` 守住 diff 檢查（上升、新檔、改名、改名同時新增、其他規則、git 與 JSON 失敗、`diff.mnemonicPrefix`、被壓住報告數上升時列出並失敗，含已豁免的行多加色票、新增指令、指令搬行、多行 template literal；PR 描述的 bypass 放行並印出理由、可從 `--pr-body-file` 讀，沒有 bypass、寫成一行、沒有 `reason:`、別支 lint 的 bypass 都不放行，bypass 不放行 suppressions 計數上升）；`tests/dx/test_scan_component_health.py` 守住掃描器讀 suppressions、不自帶名單，以及 archived 工具的排除與 `archive_candidates` 的判準。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則沒有直接的單元測試。
+- **測試只守住一部分。** `tools/portal/tests/eslint-palette-rule.test.ts`（`make test-portal`）守住色票的判定、註解由 parser 判斷（刪掉 `/* */` 要算、JSDoc 改成模板字串要算、字串裡的 `/*` 不影響後面）、`\r` 與 U+2028 換行、template literal 與 JSX、frontmatter、`.tsx`、豁免的四種失敗形式、以 esbuild metafile 比對 lint 範圍（含從 `src/` 以外匯入的 `.mjs`／`.cjs`／`.mts`／`.cts` 與巢狀 `node_modules`），以及 `tools/portal` 底下沒有巢狀的 `eslint.config.*`；`tests/lint/test_check_palette_suppressions.py` 守住 diff 檢查（上升、新檔、改名、改名同時新增、其他規則、git 與 JSON 失敗、`diff.mnemonicPrefix`、被壓住報告數上升時列出並失敗，含已豁免的行多加色票、新增指令、指令搬行、多行 template literal；從 tests/ 或非 JS 副檔名改名進範圍時豁免從 0 起算；PR 描述的 bypass 放行並印出理由、可從 `--pr-body-file` 讀，沒有 bypass、寫成一行、沒有 `reason:`、別支 lint 的 bypass 都不放行，bypass 不放行 suppressions 計數上升）；`tests/dx/test_scan_component_health.py` 守住掃描器讀 suppressions、不自帶名單，以及 archived 工具的排除與 `archive_candidates` 的判準。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則沒有直接的單元測試。
 
 ## 考慮過的替代方案
 

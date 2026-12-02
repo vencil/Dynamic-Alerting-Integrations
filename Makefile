@@ -1189,7 +1189,8 @@ lint-palette: portal-deps ## Tailwind 色票 ratchet：ESLint（新增或殘留 
 
 # 遷掉色票、刪檔或改名後重寫 suppressions：先 prune（rc 1 代表還有未 suppress 的報告，
 # 例如改名後的新路徑，交給下一步），再 --suppress-rule 補上。新增的色票也會被這一步
-# 吸收，所以最後跑 diff 檢查：任一檔高於 diff base 即 rc 1。ESLint 寫出的檔沒有結尾換行，
+# 吸收，所以最後跑 diff 檢查：任一檔高於 diff base 即 rc 1；被豁免指令壓住的色票數上升
+# 也是 rc 1（放行：PR_BODY 帶 `bypass-lint: palette-exemption` 區塊，見 ADR-013）。ESLint 寫出的檔沒有結尾換行，
 # 補上以免 file-hygiene 每次都改它。
 .PHONY: palette-suppressions
 palette-suppressions: portal-deps ## 重寫 tools/portal/eslint-suppressions.json（prune ＋ re-suppress），再跑 diff 檢查

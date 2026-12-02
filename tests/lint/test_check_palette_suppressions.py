@@ -402,3 +402,34 @@ def test_exemption_growth_fails_when_base_has_no_suppressions_file(repo, capsys)
     rc, out = _run(base, capsys)
     assert rc == 1, out
     assert "does not exist at" in out
+
+
+# --- renames: the base text is linted under its OLD path ---
+
+SMUGGLE = (DIRECTIVE + 'export const b = "bg-white text-red-500 bg-black text-blue-700";\n'
+           + BODY)
+
+
+@needs_eslint
+@pytest.mark.parametrize("old", ["tools/portal/tests/fixtures-x/Smuggle.jsx",
+                                 "tools/portal/src/Smuggle.jsx.bak"],
+                         ids=["from-tests", "from-non-js-suffix"])
+def test_exemptions_renamed_into_scope_fail(repo, capsys, old):
+    """At the base the old path was not linted, so its directive suppressed
+    nothing there: a pure rename (R100) into src/ adds 4 exemptions."""
+    base = _base(repo, {}, {old: SMUGGLE})
+    _git(repo, "mv", old, "tools/portal/src/Smuggle.jsx")
+    status = _git(repo, "diff", "--name-status", "-M", base, "--", "tools/portal")
+    assert status.startswith("R100"), status
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "tools/portal/src/Smuggle.jsx: 0 -> 4 suppressed" in out
+
+
+@needs_eslint
+def test_rename_within_scope_keeps_exemptions(repo, capsys):
+    base = _base(repo, {}, {"tools/portal/src/Old.jsx": SMUGGLE})
+    _git(repo, "mv", "tools/portal/src/Old.jsx", "tools/portal/src/New.jsx")
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "suppressed by" not in out

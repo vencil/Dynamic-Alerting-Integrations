@@ -26,7 +26,9 @@ linting the base text and the head text), or a new reason. Each such file is
 listed as ``file:line -- reason (N 個)``. Counting reports, not directives,
 catches classes added on an already exempted line, a directive moved to a
 line with more classes, and one directive over a multi-line template
-literal. A trade within one file (one exempted line loses a class, another
+literal. A renamed file's base text is linted under its old path, so a
+file renamed into the lint scope (from tests/, or from a suffix ESLint does
+not lint) starts from 0. A trade within one file (one exempted line loses a class, another
 gains one) keeps the total and is not caught.
 
 An exemption that is meant to be there is let through by the PR body
@@ -244,10 +246,13 @@ def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) ->
             raise NoVerdict(f"cannot read {new}: {exc}") from exc
         items.append({"key": f"head:{new}", "filePath": _portal_key(new),
                       "text": _utf8_or_none(head_raw)})
-        if old is not None and status != "A":
+        if old is not None and status != "A" and old.startswith(PORTAL_REL + "/"):
             shown = _git_ok(["show", f"{base}:{old}"], binary=True)
-            # Linted under the head path so the same config block applies.
-            items.append({"key": f"base:{new}", "filePath": _portal_key(new),
+            # Linted under the OLD path: the base side counts only what the
+            # rule linted at the base. A file renamed into the scope (from
+            # tests/, or from a suffix ESLint does not lint) comes back
+            # "skipped" and counts 0, so its exemptions all count as new.
+            items.append({"key": f"base:{new}", "filePath": _portal_key(old),
                           "text": _utf8_or_none(shown.stdout)})
     if not any(k["key"].startswith("head:") for k in items):
         return []
@@ -270,7 +275,8 @@ def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) ->
             continue
         path = key[len("head:"):]
         head_d = by_key[key]["directives"]
-        base_d = by_key.get(f"base:{path}", {"directives": []})["directives"]
+        base_r = by_key.get(f"base:{path}")
+        base_d = [] if base_r is None or base_r["skipped"] else base_r["directives"]
         head_n = sum(d["count"] for d in head_d)
         base_n = sum(d["count"] for d in base_d)
         new_reason = Counter(d["reason"] for d in head_d) - Counter(d["reason"] for d in base_d)
