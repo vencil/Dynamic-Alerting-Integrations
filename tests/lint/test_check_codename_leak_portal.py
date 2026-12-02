@@ -7,13 +7,17 @@ Pinned contracts
    ``/* */`` and JSDoc comments and the YAML front matter (stripped by the
    build's own ``stripFrontmatter``) are not. A ``//`` inside a string is
    still a string. A JSON data file: every string token, keys included.
-2. **Diff mode**: a literal counts when any of its lines was added.
+2. **Diff mode reads a shipped file whole**: a file a PR first imports
+   into the bundle ships all its old text.
 3. **Scope is what the bundle ships** (esbuild's metafile, ``build.mjs
-   --inputs``): an imported JSON file is scanned, a README / CLAUDE.md / a
-   source nothing imports is not.
+   --inputs``): an imported JSON file is scanned, and so is a repo file
+   outside the portal that it imports or a symlink points at; a README /
+   CLAUDE.md / a source nothing imports is not.
 4. **No verdict is exit 2**: no node, no typescript under the portal, or
    inputs that cannot be listed (a build that fails, no esbuild, none of the
-   portal's own files among them). Never an empty, clean scope.
+   portal's own files among them), an input outside the repo or not a
+   regular file (``?`` suffix, ``data:`` URL), a shipped file that is not
+   UTF-8. Never an empty, clean scope.
 5. **Layer 2** (check_codename_gate) reads the portal through the same
    functions: comments are not leaks, visible text is.
 6. **Parity**: both hooks' ``files:`` match exactly the tracked files in the
@@ -57,13 +61,13 @@ def _require_parser() -> None:
     pytest.skip(msg)
 
 
-def _hits(tmp_path: Path, name: str, source: str, added: set[int] | None = None):
+def _hits(tmp_path: Path, name: str, source: str):
     """(line, match) of every finding in *source*, parsed as the lint does."""
     _require_parser()
     path = tmp_path / name
     path.write_text(source, encoding="utf-8")
     nodes = ccl.extract_visible_text([path])[path]
-    return [(ln, match) for ln, _label, match, _ in ccl.scan_nodes(nodes, added)]
+    return [(ln, match) for ln, _label, match, _ in ccl.scan_nodes(nodes)]
 
 
 # ── what is visible ────────────────────────────────────────────────────────
@@ -114,47 +118,21 @@ def test_a_file_the_parser_cannot_read_is_no_verdict(tmp_path):
         ccl.extract_visible_text([path])
 
 
-# ── diff mode: the literal must touch an added line ────────────────────────
-
-_MULTI = "export const a = `first\nPR-12 second\nthird`;\nexport const b = 'C-8';\n"
-
-
-@pytest.mark.parametrize("added,want", [
-    ({1}, [(2, "PR-12")]),        # an added line of the literal, not the hit's
-    ({3}, [(2, "PR-12")]),
-    ({4}, [(4, "C-8")]),
-    ({5}, []),                    # an added line outside every literal
-    (set(), []),
-    (None, [(2, "PR-12"), (4, "C-8")]),   # full scan
-])
-def test_diff_mode_counts_a_literal_that_touches_an_added_line(tmp_path, added, want):
-    assert _hits(tmp_path, "a.jsx", _MULTI, added) == want
-
-
-_TEMPLATE = "export const a = (n) => `updated\n${n}\nPR-12 tail`;\nexport const b = 1;\n"
-
-
-@pytest.mark.parametrize("added,want", [
-    ({1}, [(3, "PR-12")]),        # only the head's line added: the tail is scanned too
-    ({2}, [(3, "PR-12")]),        # the substitution's line: still the same template
-    ({3}, [(3, "PR-12")]),
-    ({4}, []),                    # outside the template
-])
-def test_diff_mode_counts_a_template_by_its_whole_expression(tmp_path, added, want):
-    assert _hits(tmp_path, "a.jsx", _TEMPLATE, added) == want
-
-
-def test_scan_nodes_gate_decides_not_the_piece():
-    nodes = [(1, 1, "`updated ${", 1, 3), (3, 3, "} PR-12 tail`", 1, 3)]
-    assert [h[0] for h in ccl.scan_nodes(nodes, {1})] == [3]
-    assert ccl.scan_nodes(nodes, {4}) == []
-
-
-def test_scan_nodes_intersection_without_a_parser():
+def test_scan_nodes_reports_each_hit_at_its_line():
     nodes = [(3, 5, "x\nPR-1 y\nz"), (9, 9, "'B-2'")]
-    assert [h[:1] + h[2:3] for h in ccl.scan_nodes(nodes, {5})] == [(4, "PR-1")]
-    assert ccl.scan_nodes(nodes, {6, 7, 8}) == []
-    assert [h[0] for h in ccl.scan_nodes(nodes, {9, 3})] == [4, 9]
+    assert [(h[0], h[2]) for h in ccl.scan_nodes(nodes)] == [(4, "PR-1"), (9, "B-2")]
+
+
+@pytest.mark.parametrize("name,data", [
+    ("a.json", b'{"t": "caf\xe9 C-8"}'),
+    ("a.jsx", b"export const a = 'caf\xe9 C-8';\n"),
+])
+def test_a_shipped_file_that_is_not_utf8_is_no_verdict(tmp_path, name, data):
+    """esbuild ships it all the same; unread is unscanned, not clean."""
+    path = tmp_path / name
+    path.write_bytes(data)
+    with pytest.raises(ccl.PortalParseUnavailable, match="cannot be read as UTF-8"):
+        ccl.extract_visible_text([path])
 
 
 def test_portal_files_are_those_under_the_portal_tree():
@@ -163,6 +141,12 @@ def test_portal_files_are_those_under_the_portal_tree():
     assert ccl.is_portal_file(_PORTAL / "src" / "data.json")
     assert not ccl.is_portal_file(REPO_ROOT / "docs" / "a.js")
     assert not ccl.is_portal_file(REPO_ROOT / "tools" / "portalx" / "a.jsx")
+
+
+def test_a_shipped_file_outside_the_portal_is_a_portal_file(monkeypatch):
+    outside = REPO_ROOT / "docs" / "assets" / "x.json"
+    monkeypatch.setattr(ccl, "_SHIPPED", frozenset({outside.resolve()}))
+    assert ccl.is_portal_file(outside)
 
 
 # ── JSON: every string token, keys included ────────────────────────────────
@@ -206,9 +190,13 @@ def _require_bundler() -> None:
 
 
 def _portal_fixture(tmp_path: Path, *, entry_imports: str = "import './../src/tool.jsx';\n",
-                    files: dict[str, str] | None = None, node_modules: bool = True) -> Path:
+                    files: dict[str, str] | None = None, node_modules: bool = True,
+                    repo_files: dict[str, str | bytes] | None = None,
+                    links: dict[str, Path] | None = None) -> Path:
     """A repo root holding a one-entry portal built by the real build.mjs:
-    entries/tool.entry.jsx imports src/tool.jsx, which imports src/data.json."""
+    entries/tool.entry.jsx imports src/tool.jsx, which imports src/data.json.
+    *repo_files* are written relative to the repo root (outside the portal);
+    *links* are symlinks under the portal (relative path → target)."""
     root = tmp_path / "repo"
     portal = root / "tools" / "portal"
     (portal / "entries").mkdir(parents=True)
@@ -229,7 +217,16 @@ def _portal_fixture(tmp_path: Path, *, entry_imports: str = "import './../src/to
     }
     base.update(files or {})
     for rel, text in base.items():
+        (portal / rel).parent.mkdir(parents=True, exist_ok=True)
         (portal / rel).write_text(text, encoding="utf-8")
+    for rel, data in (repo_files or {}).items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(data, bytes):
+            (root / rel).write_bytes(data)
+        else:
+            (root / rel).write_text(data, encoding="utf-8")
+    for rel, target in (links or {}).items():
+        (portal / rel).symlink_to(target)
     return root
 
 
@@ -252,7 +249,7 @@ def test_the_scope_is_what_the_bundle_ships(tmp_path):
     root = _portal_fixture(tmp_path)
     portal = root / "tools" / "portal"
     shipped = {p.relative_to(portal.resolve()).as_posix()
-               for p in _lib_portal_bundle.shipped_files(portal)}
+               for p in _lib_portal_bundle.shipped_files(portal, repo_root=root)}
     assert shipped == {"entries/tool.entry.jsx", "src/tool.jsx", "src/data.json"}
 
 
@@ -288,6 +285,101 @@ def test_an_entry_file_is_in_scope(tmp_path, monkeypatch, capsys):
     assert rc == 1 and "entries/tool.entry.jsx:2" in out, out
 
 
+_IMPORTS_LEAK = ("import leak from '../../../docs/assets/leak.json';\n"
+                 "export default () => <p>{leak.title}</p>;\n")
+
+
+def test_a_repo_file_outside_the_portal_that_it_imports_is_scanned(tmp_path, monkeypatch, capsys):
+    """It ships: its strings reach the user like the portal's own."""
+    _require_bundler()
+    root = _portal_fixture(tmp_path, files={"src/tool.jsx": _IMPORTS_LEAK},
+                           repo_files={"docs/assets/leak.json": '{\n  "title": "since C-8"\n}\n'})
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 1, out
+    assert "docs/assets/leak.json:2: [Letter-prefix planning id] 'C-8'" in out, out
+
+
+def test_a_symlink_to_a_repo_file_outside_the_portal_is_scanned(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    root = tmp_path / "repo"
+    tool = "import d from './link.json';\nexport default () => <p>{d.title}</p>;\n"
+    root = _portal_fixture(tmp_path, files={"src/tool.jsx": tool},
+                           repo_files={"docs/real.json": '{"title": "Wave 2 notes"}\n'},
+                           links={"src/link.json": root / "docs" / "real.json"})
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 1, out
+    assert "docs/real.json:1: [Wave N] 'Wave 2'" in out, out
+
+
+def test_a_symlink_to_a_file_outside_the_repo_is_exit_2(tmp_path, monkeypatch, capsys):
+    """Its text ships, and this repo's lints have no say over it."""
+    _require_bundler()
+    outside = tmp_path / "elsewhere" / "real.json"
+    outside.parent.mkdir()
+    outside.write_text('{"title": "ok"}\n', encoding="utf-8")
+    tool = "import d from './link.json';\nexport default () => <p>{d.title}</p>;\n"
+    root = _portal_fixture(tmp_path, files={"src/tool.jsx": tool},
+                           links={"src/link.json": outside})
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2, out
+    assert "outside the repo" in out and "was not scanned" in out, out
+
+
+@pytest.mark.parametrize("spec", ["./leak5.js?.json", "./leak5.js#x.jsx"])
+def test_an_import_with_a_query_or_hash_suffix_is_exit_2_by_name(tmp_path, monkeypatch, capsys, spec):
+    _require_bundler()
+    tool = f"import * as d from '{spec}';\nexport default () => <p>{{String(d)}}</p>;\n"
+    root = _portal_fixture(tmp_path, files={"src/tool.jsx": tool,
+                                            "src/leak5.js": "export const t = 'C-8';\n"})
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2, out
+    assert "not a regular file" in out, out
+
+
+def test_a_shipped_json_that_is_not_utf8_is_exit_2(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    root = _portal_fixture(tmp_path)
+    (root / "tools" / "portal" / "src" / "data.json").write_bytes(b'{"title": "caf\xe9 C-8"}')
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2 and "cannot be read as UTF-8" in out, out
+
+
+def _git(root: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True,
+                          encoding="utf-8", check=True, timeout=60).stdout.strip()
+
+
+def test_diff_mode_reads_a_file_first_imported_by_this_pr_whole(tmp_path, monkeypatch, capsys):
+    """Base: src/lib/rel.js holds C-8 and nothing imports it. Head: tool.jsx
+    imports it; rel.js has no added line, and ships all the same."""
+    _require_bundler()
+    root = _portal_fixture(tmp_path, files={"src/lib/rel.js": "export const t = 'see C-8';\n"})
+    _git(root, "init", "-q")
+    _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "add", "-A")
+    _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
+    base = _git(root, "rev-parse", "HEAD")
+    (root / "tools" / "portal" / "src" / "tool.jsx").write_text(
+        "import data from './data.json';\nimport { t } from './lib/rel.js';\n"
+        "export default () => <p>{data.title}{t}</p>;\n", encoding="utf-8")
+    _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "head")
+    _use_fixture(monkeypatch, root)
+    import _lint_helpers
+    monkeypatch.setattr(_lint_helpers, "REPO_ROOT", root)
+    monkeypatch.setattr(sys, "argv", ["check_codename_leak.py", "--ci", "--diff-base", base])
+    monkeypatch.delenv("PR_BODY", raising=False)
+    rc = ccl.main()
+    out = capsys.readouterr()
+    text = out.out + out.err
+    assert rc == 1, text
+    assert "src/lib/rel.js:1: [Letter-prefix planning id] 'C-8'" in text, text
+    assert f"mode=diff vs {base}" in text, text
+
+
 @pytest.mark.parametrize("ci", [["--ci"], []], ids=["ci", "report"])
 @pytest.mark.parametrize("break_it", ["unresolved-import", "no-node-modules"])
 def test_inputs_that_cannot_be_listed_are_exit_2(tmp_path, monkeypatch, capsys, ci, break_it):
@@ -301,25 +393,48 @@ def test_inputs_that_cannot_be_listed_are_exit_2(tmp_path, monkeypatch, capsys, 
     assert "build.mjs --inputs" in out and "was not scanned" in out, out
 
 
+def _fake_build(tmp_path: Path, inputs: list[str]) -> Path:
+    portal = tmp_path / "repo" / "portal"
+    portal.mkdir(parents=True)
+    (portal / "build.mjs").write_text(
+        f"process.stdout.write(JSON.stringify({inputs!r}));\n", encoding="utf-8")
+    return portal
+
+
 def test_inputs_with_no_portal_file_are_no_verdict(tmp_path):
-    """A bundle whose metafile lists only virtual modules / node_modules
-    leaves the scope unknown: not an empty (clean) scope."""
+    """A bundle whose metafile lists only the build's virtual modules leaves
+    the scope unknown: not an empty (clean) scope."""
     if not shutil.which("node"):
         pytest.skip("node is not on PATH")
-    portal = tmp_path / "portal"
-    portal.mkdir()
-    (portal / "build.mjs").write_text(
-        "process.stdout.write(JSON.stringify(['lucide-virtual:lucide-react',"
-        f" {str(portal / 'node_modules' / 'r' / 'i.js')!r}]));\n", encoding="utf-8")
+    portal = _fake_build(tmp_path, ["lucide-virtual:lucide-react"])
     with pytest.raises(_lib_portal_bundle.PortalBundleUnavailable, match="none of them a portal file"):
-        _lib_portal_bundle.shipped_files(portal)
+        _lib_portal_bundle.shipped_files(portal, repo_root=portal.parent)
     (portal / "build.mjs").write_text("process.stdout.write('[]');\n", encoding="utf-8")
     with pytest.raises(_lib_portal_bundle.PortalBundleUnavailable, match="non-empty list"):
-        _lib_portal_bundle.shipped_files(portal)
+        _lib_portal_bundle.shipped_files(portal, repo_root=portal.parent)
+
+
+@pytest.mark.parametrize("raw,why", [
+    ("other-ns:thing", "virtual module the build does not define"),
+    ("{portal}/a.js?.json", "not a regular file"),
+    ("{portal}/<data:application/json,{{}}>", "not a regular file"),
+    ("{portal}/gone.jsx", "not a regular file"),
+])
+def test_an_input_that_is_not_a_repo_file_is_no_verdict(tmp_path, raw, why):
+    if not shutil.which("node"):
+        pytest.skip("node is not on PATH")
+    portal = tmp_path / "repo" / "portal"
+    portal.mkdir(parents=True)
+    (portal / "a.js").write_text("export const a = 1;\n", encoding="utf-8")
+    (portal / "build.mjs").write_text(
+        "process.stdout.write(JSON.stringify(%r));\n"
+        % [str(portal / "a.js"), raw.format(portal=portal)], encoding="utf-8")
+    with pytest.raises(_lib_portal_bundle.PortalBundleUnavailable, match=why):
+        _lib_portal_bundle.shipped_files(portal, repo_root=portal.parent)
 
 
 def test_a_failed_listing_is_exit_2_not_an_empty_scope(monkeypatch, capsys):
-    def boom(_portal):
+    def boom(_portal, **_kw):
         raise _lib_portal_bundle.PortalBundleUnavailable("no inputs (test)")
     monkeypatch.setattr(_lib_portal_bundle, "shipped_files", boom)
     rc, out = _layer1(monkeypatch, capsys, "--ci")
@@ -438,6 +553,8 @@ def _shipped() -> set[str]:
 
 
 def _in_scope(rel: str, shipped: set[str]) -> bool:
+    if rel in shipped:      # a file the portal ships from elsewhere in the repo too
+        return True
     if rel.startswith(ccl.PORTAL_ROOT + "/"):     # only what the bundle ships
         return rel in shipped
     return any(rel == e or rel.startswith(e.rstrip("/") + "/")
