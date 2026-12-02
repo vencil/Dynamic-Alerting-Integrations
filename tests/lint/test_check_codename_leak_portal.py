@@ -46,6 +46,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
 
 import _lib_portal_bundle  # noqa: E402
 import check_codename_leak as ccl  # noqa: E402
+from _platform_fs import symlink_or_skip  # noqa: E402
 
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_codename_leak.py"
 _PORTAL = REPO_ROOT / "tools" / "portal"
@@ -204,7 +205,7 @@ def _portal_fixture(tmp_path: Path, *, entry_imports: str = "import './../src/to
     for name in ("build.mjs", "esbuild-shared.mjs"):
         shutil.copy(_PORTAL / name, portal / name)
     if node_modules:
-        (portal / "node_modules").symlink_to(_PORTAL / "node_modules", target_is_directory=True)
+        symlink_or_skip(_PORTAL / "node_modules", portal / "node_modules", target_is_directory=True)
     (portal / "manifest.json").write_text('{"entries": ["tool"]}', encoding="utf-8")
     (portal / "entries" / "tool.entry.jsx").write_text(entry_imports, encoding="utf-8")
     base = {
@@ -226,7 +227,7 @@ def _portal_fixture(tmp_path: Path, *, entry_imports: str = "import './../src/to
         else:
             (root / rel).write_text(data, encoding="utf-8")
     for rel, target in (links or {}).items():
-        (portal / rel).symlink_to(target)
+        symlink_or_skip(target, portal / rel)
     return root
 
 
