@@ -4410,7 +4410,7 @@ UNREACHED_WRITER_CALLS: dict[tuple[str, str, str], int] = {
     # (test_a_write_cut_short_leaves_the_carrier_whole,
     # test_a_fifo_carrier_is_skipped_not_read, test_the_carrier_keeps_its_mode,
     # test_a_hard_linked_carrier_stays_one_file, test_a_non_utf8_carrier_is_skipped,
-    # test_a_group_we_cannot_set_becomes_ours).
+    # test_a_group_we_cannot_set_is_kept_where_it_decides_access).
     ("dx/run_chaos_soak.py", "trigger_reload", "write_repo_artifact"): 1,
     ("ops/onboard_platform.py", "_write_phase2_outputs", "ensure_dir_or_die"): 1,
     ("ops/onboard_platform.py", "_write_phase3_outputs", "ensure_dir_or_die"): 1,
