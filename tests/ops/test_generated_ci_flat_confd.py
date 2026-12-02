@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -139,7 +140,7 @@ def _da_tools_stub(bin_dir: Path) -> None:
     bin_dir.mkdir(parents=True, exist_ok=True)
     stub = bin_dir / "da-tools"
     stub.write_text(
-        f"#!/bin/sh\nexec {sys.executable} {_ENTRYPOINT} \"$@\"\n",
+        f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(_ENTRYPOINT))} \"$@\"\n",
         encoding="utf-8", newline="\n")
     stub.chmod(0o755)
 

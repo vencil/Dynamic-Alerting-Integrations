@@ -30,6 +30,8 @@ verified-at-version: v2.8.0
 
 ## 2. 決策矩陣：要不要遷？
 
+> ⚠️ **目前的部署限制**：標準的扁平部署（`make configmap-assemble`、`make sharded-assemble`、`da-tools init --deploy kustomize` 產生的 pipeline）遇到子目錄裡 exporter 會讀的設定檔會擋下，所以把租戶移進子目錄的樹現在送不上線。下表的「遷」只在 repo 內整理、或部署方式能保留目錄結構時成立；讓 ConfigMap 帶得動目錄樹的工作追蹤在 [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)。
+
 | 你的情況 | 建議 | 理由 |
 |---|---|---|
 | **< 50 tenant，無組織分群需求** | ⏸️ **不遷** | hierarchical 帶來的 cascading defaults / blast-radius scope 收益 < 你維護兩種 layout 認知成本 |
