@@ -130,8 +130,13 @@ export const noHardcodedHex = {
 
 // ---------------------------------------------------------------- (b) px
 
-/** React does not append px to a number on these (react-dom isUnitlessNumber). */
-export const UNITLESS = new Set([
+/**
+ * React does not append px to a number on these (react-dom 18.3.1
+ * CSSProperty.js isUnitlessNumber), nor on their vendor-prefixed forms:
+ * React adds `Webkit` / `ms` / `Moz` / `O` + the name with its first letter
+ * upper-cased (`WebkitLineClamp`, `msFlexGrow`).
+ */
+const UNITLESS_BASE = [
   'animationIterationCount', 'aspectRatio', 'borderImageOutset', 'borderImageSlice',
   'borderImageWidth', 'boxFlex', 'boxFlexGroup', 'boxOrdinalGroup', 'columnCount',
   'columns', 'flex', 'flexGrow', 'flexPositive', 'flexShrink', 'flexNegative',
@@ -141,6 +146,11 @@ export const UNITLESS = new Set([
   'widows', 'zIndex', 'zoom', 'fillOpacity', 'floodOpacity', 'stopOpacity',
   'strokeDasharray', 'strokeDashoffset', 'strokeMiterlimit', 'strokeOpacity',
   'strokeWidth',
+];
+const VENDOR_PREFIXES = ['Webkit', 'ms', 'Moz', 'O'];
+export const UNITLESS = new Set([
+  ...UNITLESS_BASE,
+  ...UNITLESS_BASE.flatMap((p) => VENDOR_PREFIXES.map((v) => v + p[0].toUpperCase() + p.slice(1))),
 ]);
 
 /** A px length in a CSS value string; the number may carry a sign or decimals. */
@@ -173,9 +183,12 @@ const STYLE_VAR_RE = /^(?:style|\w+Style)$/;
 
 /**
  * An HTML `style="…"` / `style='…'` attribute inside a string or template
- * (generated markup); `${…}` parts of a template read as `\0`.
+ * (generated markup); `${…}` parts of a template read as `\0`. The name
+ * must start the attribute (`data-style=` is another attribute), and the
+ * value runs to the quote that opened it, so `style="font-family: 'Arial';
+ * padding: 12px"` is read whole.
  */
-const HTML_STYLE_RE = /\bstyle\s*=\s*(["'])([^"']*)\1/gi;
+export const HTML_STYLE_RE = /(?<![\w:-])style\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 
 export const noHardcodedPx = {
   meta: {
@@ -217,7 +230,7 @@ export const noHardcodedPx = {
     };
     const checkHtml = (node, text) => {
       for (const m of text.matchAll(HTML_STYLE_RE)) {
-        for (const decl of m[2].split(';')) {
+        for (const decl of (m[1] ?? m[2]).split(';')) {
           const at = decl.indexOf(':');
           if (at < 0) continue;
           const prop = decl.slice(0, at).trim();
@@ -250,17 +263,19 @@ export const noHardcodedPx = {
 export const SATURATED_CLASS_RE = /text-\[color:var\(--da-color-(error|warning)\)\]/g;
 /**
  * (c2, value side) the bare saturated token; `-text` / `-soft` do not match
- * (the `)` anchors it). A `var(` glued to `color:` is the (c1) class shape,
- * counted there and not again here.
+ * (the `)` anchors it). A `var(` right after `[color:` is the (c1) class
+ * shape (`text-[color:var(…)]`), counted there and not again here; any
+ * other `color:var(…)`, spaced or not, is a declaration and counts.
  */
-export const SATURATED_TOKEN_RE = /(?<!color:)var\(--da-color-(error|warning)\)/g;
+export const SATURATED_TOKEN_RE = /(?<!\[color:)var\(--da-color-(error|warning)\)/g;
 /**
  * (c2, inside a string) a CSS declaration whose value holds the bare token:
  * `color: var(--da-color-error)` in a style string or generated CSS. The
  * value ends at `,` `;` `}` or a line break, so a sibling `background:` on
- * the same line is not taken for the foreground.
+ * the same line is not taken for the foreground. `.x{color:var(…)}` with no
+ * spaces counts; only the class shape `[color:var(…)]` is left to (c1).
  */
-export const SATURATED_CSS_RE = /(?<![\w-])(?:color|text|textColor)\s*:\s*[^,;}\n]*?(?<!color:)var\(--da-color-(error|warning)\)/g;
+export const SATURATED_CSS_RE = /(?<![\w-])(?:color|text|textColor)\s*:\s*[^,;}\n]*?(?<!\[color:)var\(--da-color-(error|warning)\)/g;
 /** Foreground keys; background / border / stroke / fill keep the saturated hue on purpose. */
 export const FOREGROUND_KEYS = new Set(['color', 'text', 'textColor']);
 

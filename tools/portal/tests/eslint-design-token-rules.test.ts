@@ -82,7 +82,8 @@ ruleTester.run('da/no-hardcoded-px', noHardcodedPx, {
     "const el = <div style={{ borderTop: '0.5px solid', margin: 0, top: '1.5px' }} />;",
     // Not px.
     "const el = <div style={{ width: '100%', height: '50vh', fontSize: '1.2em', gap: '1rem', gridTemplateColumns: '1fr 2fr', transition: 'all 300ms' }} />;",
-    // React does not append px to these numbers.
+    // React does not append px to these numbers, nor to their vendor-prefixed forms.
+    'const el = <div style={{ WebkitLineClamp: 3, MozOrder: 5, OFlex: 4, msFlexGrow: 6, WebkitBoxFlex: 9 }} />;',
     'const el = <div style={{ zIndex: 10, opacity: 0.5, flex: 1, fontWeight: 600, lineHeight: 1.5, order: 3, flexGrow: 4 }} />;',
     // A string number is not px either (and fontWeight '600' is a weight).
     "const el = <div style={{ fontWeight: '600' }} />;",
@@ -97,6 +98,8 @@ ruleTester.run('da/no-hardcoded-px', noHardcodedPx, {
     // A style object passed through a variable is not followed (known limit).
     "const s = { padding: '12px' }; const el = <div style={s} />;",
     // HTML-ish text that is not a style attribute, and a style attribute without px.
+    "const html = '<div data-style=\"padding: 12px\">';",
+    "const html = '<div x-style=\"padding: 12px\" ng:style=\"top: 9px\">';",
     "const html = '<div data-style=\"x\">12px</div>';",
     "const html = '<div style=\"margin: 0 auto; width: 100%\">';",
     // A comment in the style object is not a value.
@@ -126,7 +129,12 @@ ruleTester.run('da/no-hardcoded-px', noHardcodedPx, {
     // A variable named `style` or ending in `Style`.
     { code: "const style = { padding: '12px' };", errors: px(['12px', 'padding']) },
     { code: 'const badgeStyle = cond ? { fontSize: 11 } : {};', errors: px(['11px', 'fontSize']) },
-    // An HTML style attribute in generated markup (string or template).
+    // A prefix is not a unitless property on its own: `WebkitPadding` is px.
+    { code: 'const el = <div style={{ WebkitPaddingStart: 12 }} />;', errors: px(['12px', 'WebkitPaddingStart']) },
+    // An HTML style attribute in generated markup (string or template); the
+    // value runs to the quote that opened it, past the other kind of quote.
+    { code: 'const html = `<div style="font-family: \'Arial\'; padding: 12px">`;', errors: px(['12px', 'padding']) },
+    { code: 'const html = `<div style=\'font-family: "Inter"; margin: 16px\'>`;', errors: px(['16px', 'margin']) },
     { code: 'const html = \'<div style="padding: 12px; margin: 0">\';', errors: px(['12px', 'padding']) },
     { code: 'const html = `<td style="width: ${w}px; min-width: 120px">`;', errors: px(['120px', 'min-width']) },
   ],
@@ -166,7 +174,9 @@ ruleTester.run('da/no-saturated-text-token', noSaturatedTextToken, {
     { code: "const s = { color: isOutlier ? 'var(--da-color-error)' : 'var(--da-color-error-text)' };", errors: tok('error') },
     { code: 'const s = { color: `var(--da-color-warning)` };', errors: tok('warning') },
     { code: "const el = <span style={{ color: 'var(--da-color-error)' }} />;", errors: tok('error') },
-    // (c2) a CSS declaration inside a string.
+    // (c2) a CSS declaration inside a string, spaced or not.
+    { code: "const css = '.x{color:var(--da-color-error)}';", errors: tok('error') },
+    { code: "const s = { text: 'color:var(--da-color-warning)' };", errors: tok('warning') },
     { code: "const css = '.x { color: var(--da-color-error); }';", errors: tok('error') },
     { code: 'const html = `<span style="color: var(--da-color-warning)">!</span>`;', errors: tok('warning') },
     // Counted once: a class string under a foreground key is (c1) only.

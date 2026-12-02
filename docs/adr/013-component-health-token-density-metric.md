@@ -30,9 +30,9 @@ updated_at: 2026-12-02
 ## 決策
 
 1. **Tier 分級改用五項訊號相加，不再只看「被幾份文件引用」**（registry 的 `appears_in`）。`appears_in` 仍照抄進輸出，但不計分。這部分由 `scripts/tools/dx/scan_component_health.py` 掃描 `docs/assets/tool-registry.yaml` 註冊的每個 portal 互動工具產出。
-2. **寫死的 Tailwind 色票 class 新增一律擋、舊的不強制改；遷移進度以每檔計數呈現。** 計數由 ESLint 規則 `da/no-tailwind-palette` 做，每檔容許的上限記在 ESLint 的 bulk suppressions 檔，掃描器直接讀那份檔，不另外計數。 色票 class 指 `text-gray-600`、`bg-red-50`、`text-white` 這類直接寫死顏色的 Tailwind class，深色主題下不會翻色；design token 指 `var(--da-color-…)` 這類會隨 `[data-theme="dark"]` 翻色的 CSS 變數。
+2. **寫死的 Tailwind 色票 class 只准減少：任何檔的色票數高於記錄就擋，舊的不強制改；遷移進度以每檔計數呈現。** 計數由 ESLint 規則 `da/no-tailwind-palette` 做，每檔容許的上限記在 ESLint 的 bulk suppressions 檔，掃描器直接讀那份檔，不另外計數。 色票 class 指 `text-gray-600`、`bg-red-50`、`text-white` 這類直接寫死顏色的 Tailwind class，深色主題下不會翻色；design token 指 `var(--da-color-…)` 這類會隨 `[data-theme="dark"]` 翻色的 CSS 變數。
 3. **終態**：色票的 suppressions 加總歸零、且所有豁免的行都已改成 token 或有對應的 theme color 時，jsx-loader 設 `tailwind.config.theme.colors` 只留 token，連字串拼接出來的 class 也在機制上封死。這一步尚未執行，觸發條件見下文。
-4. **寫死的 hex 色碼、inline style 裡的 px、飽和的 error／warning token 當文字色，用同一套機制。** 三條 ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-text-token` 與色票規則共用設定、檢查範圍、bulk suppressions 與 diff 檢查；新增一律擋、既有的記在 suppressions 裡只准減少，每條規則各自計數。哪些規則走這套機制只記在 `tools/portal/eslint-rules/ratchet-rules.json` 一處，它同時給每條規則一個 bypass 名稱。
+4. **寫死的 hex 色碼、inline style 裡的 px、飽和的 error／warning token 當文字色，用同一套機制。** 三條 ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-text-token` 與色票規則共用設定、檢查範圍、bulk suppressions 與 diff 檢查：既有的記在 suppressions 裡，任何檔任何規則的計數上升就擋，每條規則各自計數。計數不記位置，同檔同規則一減一增擋不到（見「後果與已知限制」）。哪些規則走這套機制只記在 `tools/portal/eslint-rules/ratchet-rules.json` 一處，它同時給每條規則一個 bypass 名稱。
 
 ### Tier 分級
 
@@ -171,11 +171,13 @@ function severityBadgeClass(severity) {
 
 三條規則和色票規則一樣只讀 parser 給的字串與物件屬性，註解一律不看，字串裡的 `/*`、`//` 不會讓後面的程式碼被略過。
 
+px 規則的「style 物件」是：JSX `style={…}` 裡的物件字面值，經三元運算式、邏輯運算子 `&&` 與 `||`、函式呼叫的引數（`merge({ … })`）與物件內的展開（`...(open && { padding: 12 })`）取得的都算；以及名為 `style` 或以 `Style` 結尾的變數（`const badgeStyle = { … }`）。飽和 token 規則看前景鍵的整個值：三元運算式與 `&&`、`||` 的每個分支、template 的 `${…}`、函式呼叫的引數都算。
+
 | 規則 | 報什麼 | 不報 |
 |---|---|---|
 | `da/no-hardcoded-hex` | 字串、template literal 固定段、JSX 文字裡的 3／4／6／8 位 hex 色碼 | `#fff`、`#000`、`#ffffff`、`#000000`；`&#8987;` 這類 HTML 實體；後面還接著字母、數字或 `-` 的（`#dba-alerts`） |
-| `da/no-hardcoded-px` | style 物件裡，屬性值字串中的每個 px 長度，以及 React 會補上 px 的裸數字（`padding: 12`）。style 物件是：JSX `style={…}` 的物件字面值，經三元、`&&`／`||`、函式呼叫的引數（`merge({ … })`）與物件內的展開（`...(open && { padding: 12 })`）都算；以及名為 `style` 或以 `Style` 結尾的變數（`const badgeStyle = { … }`）。另外，字串或 template 裡 HTML 的 `style="…"` 屬性 | 0、1、2 px 以下（框線與細線）；`%`、`vh`、`em`、`rem`、`fr`、`ms` 等非 px 單位；React 不補 px 的屬性（`opacity`、`zIndex`、`flex`、`fontWeight`、`lineHeight` 等）；`--` 開頭的 CSS 變數；其他名稱的物件 |
-| `da/no-saturated-text-token` | Tailwind class `text-[color:var(--da-color-error)]`（或 `-warning`）；`color`／`text`／`textColor` 屬性的值裡任何位置出現裸的 `var(--da-color-error)`／`-warning`（三元與 `&&`／`||` 的分支、template 的 `${…}`、函式呼叫的引數都算）；字串裡的 CSS 宣告 `color: var(--da-color-error)` | `-error-text`、`-warning-text`（這就是修法）與 `-soft`；`background`、`border`、`stroke`、`fill` 等鍵；`info`、`success`（當文字已過 AA） |
+| `da/no-hardcoded-px` | style 物件裡，屬性值字串中的每個 px 長度，以及 React 會補上 px 的裸數字（`padding: 12`）。style 物件的範圍見表格前的說明。另外，字串或 template 裡 HTML 的 `style="…"` 屬性 | 0、1、2 px 以下（框線與細線）；`%`、`vh`、`em`、`rem`、`fr`、`ms` 等非 px 單位；React 不補 px 的屬性（`opacity`、`zIndex`、`flex`、`fontWeight`、`lineHeight` 等）；`--` 開頭的 CSS 變數；其他名稱的物件 |
+| `da/no-saturated-text-token` | Tailwind class `text-[color:var(--da-color-error)]`（或 `-warning`）；`color`／`text`／`textColor` 屬性的值裡任何位置出現裸的 `var(--da-color-error)`／`-warning`（見表格前的說明）；字串裡的 CSS 宣告 `color: var(--da-color-error)` | `-error-text`、`-warning-text`（這就是修法）與 `-soft`；`background`、`border`、`stroke`、`fill` 等鍵；`info`、`success`（當文字已過 AA） |
 
 飽和的 `--da-color-error` 與 `--da-color-warning` 在淺色頁面上當文字的對比是 3.76:1 與 2.15:1，低於 WCAG 1.4.3 的 AA 門檻 4.5:1；`-text` 版本是為文字驗過 AA 的顏色。
 
@@ -233,6 +235,7 @@ export { accent };
 - **suppressions 要跟著程式碼維護。** 遷掉違規、刪檔或改名都要跑 `make eslint-suppressions`；兩支 PR 改到同一個檔的計數時，suppressions 的同一段會衝突，rebase 後重跑即可。
 - **改名要靠 diff 檢查對回。** ESLint 的 suppressions 以路徑為鍵，改名後新路徑沒有記錄，舊路徑的記錄變成多餘，重跑 `make eslint-suppressions` 會把鍵換掉；diff 檢查以 git 的改名配對把新鍵對回舊鍵。配對用 git 預設的相似度門檻，改動太多的搬檔會被當成刪除加新檔，新檔的 base count 為 0，檔內的色票全部算新增。
 - **抽到新的共用樣式檔會被擋。** 把既有的 class 搬到一支新檔（例如 `glossary-styles.js`），新檔在 diff base 上沒有記錄，count 從 0 起算，會擋。出路有兩個：先把這些 class 遷成 token 再搬，或在新檔逐行加豁免指令。
+- **計數只擋上升，不擋同檔同規則的替換。** bulk suppressions 每檔每規則只記一個數字，不記位置或內容：同一檔裡刪掉一個舊違規、同時加一個新的（同一條規則），計數不變，ESLint 與 diff 檢查都過，要靠 review 看 diff。要擋得比對 base 與 head 每個報告的內容（例如 hex 的值、px 所在的屬性），而相同的值換了位置仍然擋不到，目前不做。
 - **超過上限時 ESLint 列出整檔的報告。** bulk suppressions 只記數量不記位置，所以多出一個時無法指出是哪一個；要從 diff 自己找。
 - **需要 node 與 portal 的 npm 相依。** `make portal-deps` 裝 `tools/portal/node_modules`；沒有就失敗，不會當成通過。ESLint 與 `@typescript-eslint/parser` 與 `tests/e2e` 鎖同一版，由 `tests/shared/test_toolchain_pin_parity.py` 比對兩份 lockfile。
 - **拼接出來的 class 看不到。** 見上文終態；在那之前靠 review。以 `theme()` 取色（例如 `bg-[theme(colors.red.500)]`）的寫法同樣不算。
