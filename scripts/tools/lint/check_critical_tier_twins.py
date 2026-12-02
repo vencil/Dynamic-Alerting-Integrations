@@ -158,7 +158,9 @@ def rules_of_document(path: str, doc: dict) -> list[Rule]:
                 labels=dict(r.get("labels") or {}),
                 annotations=dict(r.get("annotations") or {}),
                 for_=None if r.get("for") is None else str(r.get("for")),
-                keep_firing_for=(None if r.get("keep_firing_for") is None
+                # As Prometheus' rule loader reads it (`600s` reads as `10m`,
+                # as with `for`); `0s` is no keep_firing_for at all.
+                keep_firing_for=(None if str(r.get("keep_firing_for") or "0s") == "0s"
                                  else str(r.get("keep_firing_for")))))
     return out
 

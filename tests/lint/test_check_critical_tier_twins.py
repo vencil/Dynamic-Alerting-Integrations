@@ -129,6 +129,23 @@ def test_for_exceptions_hold_on_the_real_repo():
         "NginxHighConnections", "NginxRequestRateSpike", "NginxConnectionBacklog"}
 
 
+def test_keep_firing_for_is_read_as_the_rule_loader_reads_it(tmp_path):
+    """#4348: the twin comparison sees keep_firing_for after Prometheus' rule
+    loader: `600s` and `10m` are one value, and `0s` is the same as unset."""
+    import _lib_consumer_read
+    rules = tmp_path / "r.yaml"
+    rules.write_text(
+        "groups:\n  - name: g\n    rules:\n"
+        "      - {alert: A, expr: up, keep_firing_for: 600s}\n"
+        "      - {alert: B, expr: up, keep_firing_for: 10m}\n"
+        "      - {alert: C, expr: up, keep_firing_for: 0s}\n"
+        "      - {alert: D, expr: up}\n", encoding="utf-8")
+    rf = _lib_consumer_read.prometheus_rule_file_results([str(rules)])[0]
+    assert rf.problem is None, rf.problem
+    got = {r.name: r.keep_firing_for for r in gate.rules_of_document(str(rules), rf.documents[0])}
+    assert got == {"A": "10m", "B": "10m", "C": None, "D": None}
+
+
 def test_cli_ci_exit_zero_on_repo():
     proc = subprocess.run([sys.executable, "-X", "utf8", str(_SCRIPT), "--ci"],
                           capture_output=True, text=True, encoding="utf-8",
