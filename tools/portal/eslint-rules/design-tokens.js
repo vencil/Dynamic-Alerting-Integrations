@@ -106,7 +106,7 @@ const subtreeStrings = (node, out = []) => {
  * 3, 4, 6 or 8 hex digits after `#`, not part of `&#…;` and not continued by
  * a word character or `-` (`#dba-alerts`, `#abcdefg`).
  */
-export const HEX_RE = /(?<!&)#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![0-9a-fA-F\w-])/g;
+export const HEX_RE = /(?<!&)#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![\w-])/g;
 export const HEX_ALLOWED = new Set(['#fff', '#000', '#ffffff', '#000000']);
 
 export const noHardcodedHex = {
