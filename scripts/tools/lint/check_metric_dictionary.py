@@ -224,6 +224,17 @@ def alerts_reading_key(key: str):
     return _READERS_INDEX[packs].get(key, ())
 
 
+def check_rule_pack_names(dict_data, known: Set[str]) -> List[Dict]:
+    """#4451: `rule_pack` names a rule pack that exists. A misspelt one files
+    the entry under no pack, so no exporter capture ever checks its key."""
+    if not isinstance(dict_data, dict):
+        return []
+    return [{"severity": "error", "check": "unknown-rule-pack", "metric": metric,
+             "message": f"'{metric}' 的 rule_pack '{info.get('rule_pack')}' 不是存在的 rule pack"}
+            for metric, info in sorted(dict_data.items())
+            if isinstance(info, dict) and info.get("rule_pack") not in known]
+
+
 def check_dictionary_contract(dict_data, alert_names, readers_of) -> List[Dict]:
     """maps_to／golden_rule 的契約，違反一律是 error。"""
     issues: List[Dict] = []
@@ -301,6 +312,7 @@ def main():
             all_rp_metrics.update(metrics)
 
         issues += check_dictionary_coverage(dict_metrics, dict_rules, rule_pack_metrics)
+        issues += check_rule_pack_names(load_yaml_file(METRIC_DICT) or {}, set(rule_pack_metrics))
         issues += check_dictionary_contract(
             load_yaml_file(METRIC_DICT) or {},
             rule_pack_alert_names(), alerts_reading_key)

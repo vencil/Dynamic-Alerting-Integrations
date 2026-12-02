@@ -587,6 +587,23 @@ def test_the_real_dictionary_honours_the_contract():
     assert issues == [], [i["message"] for i in issues]
 
 
+def test_an_unknown_rule_pack_is_an_error():
+    """#4451: a misspelt rule_pack files the entry under no pack — no exporter
+    capture would ever check its key."""
+    issues = mod.check_rule_pack_names(
+        {"a": {"rule_pack": "mariadb"}, "b": {"rule_pack": "mysql"}, "c": {}, "bad": "x"},
+        {"mariadb"})
+    assert [(i["metric"], i["check"], i["severity"]) for i in issues] == [
+        ("b", "unknown-rule-pack", "error"), ("c", "unknown-rule-pack", "error")]
+
+
+def test_the_real_dictionary_names_only_existing_rule_packs():
+    import yaml as _yaml
+    data = _yaml.safe_load(mod.METRIC_DICT.read_text(encoding="utf-8"))
+    packs = mod.extract_rule_pack_metrics(mod.RULE_PACKS_DIR, mod.K8S_RULES_DIR)
+    assert mod.check_rule_pack_names(data, set(packs)) == []
+
+
 def test_ci_exits_1_on_a_contract_error(tmp_path, monkeypatch):
     bad = tmp_path / "metric-dictionary.yaml"
     bad.write_text("m:\n  maps_to: nobody_reads_me\n  golden_rule: null\n"

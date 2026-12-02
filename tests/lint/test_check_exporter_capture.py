@@ -347,22 +347,24 @@ def test_a_stale_unchecked_alternative_fails(tmp_path, da_read_env) -> None:
 
 
 def test_a_metric_dictionary_key_must_be_served_or_an_older_name(tmp_path, da_read_env) -> None:
-    """#4451: a dictionary key filed under the pack is a family some capture
-    serves (a counter's `_total` sample counts), or a name the pack lists as
-    an older exporter's. Another pack's keys are not this capture's."""
+    """#4451: a dictionary key filed under the pack is a series name some
+    capture serves, exactly as the sample carries it (migrate_rule looks keys
+    up by exact name), or a name the pack lists as an older exporter's.
+    Another pack's keys are not this capture's."""
     rules = tmp_path / "rule-pack-demo.yaml"
     rules.write_text("groups:\n  - name: g\n    rules:\n"
                      "      - record: 'r:a'\n        expr: 'demo_new or demo_old'\n", encoding="utf-8")
     doc = copy.deepcopy(_SYNTH_DOC)
     doc["packs"]["demo"]["unchecked_alternatives"] = [{"metric": "demo_old", "reason": "older"}]
     captures = {"0:a": cec.parse_exposition(_UP + "demo_new 1\ndemo_req_total 3\n")}
-    dictionary = {"demo_new": {"rule_pack": "demo"}, "demo_req": {"rule_pack": "demo"},
+    dictionary = {"demo_new": {"rule_pack": "demo"}, "demo_req_total": {"rule_pack": "demo"},
                   "demo_old": {"rule_pack": "demo"}, "other_metric": {"rule_pack": "other"},
-                  "demo_typo": {"rule_pack": "demo"}}
+                  "demo_req": {"rule_pack": "demo"}, "demo_typo": {"rule_pack": "demo"}}
     out = cec.capture_findings("demo", doc, captures, rule_pack=rules, dictionary=dictionary)
-    assert out == [("metric-dictionary.yaml files demo_typo under the demo pack, and no capture "
-                    "serves it — migrate_rule would match legacy rules on a name the pinned "
-                    "exporter does not have: correct the key, or remove the entry")], out
+    tail = (" under the demo pack, and no capture serves it — migrate_rule would match legacy "
+            "rules on a name the pinned exporter does not have: correct the key, or remove the entry")
+    # `demo_req` is only a prefix of the served `demo_req_total`: no rule reads it
+    assert out == [f"metric-dictionary.yaml files {k}{tail}" for k in ("demo_req", "demo_typo")], out
 
 
 def test_an_or_side_whose_family_is_captured_but_not_selected_is_a_finding(tmp_path, da_read_env) -> None:

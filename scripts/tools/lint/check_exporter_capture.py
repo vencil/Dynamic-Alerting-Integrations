@@ -388,20 +388,20 @@ def _why(node: dict, captures: dict) -> str:
     return f"{what}; the family was seen in {', '.join(seen_in)}"
 
 
-#: A sample's name for a family the text format writes with a suffix.
-_SAMPLE_SUFFIXES = ("", "_total", "_sum", "_count", "_bucket")
-
-
 def dictionary_findings(pack: str, meta: dict, captures: dict, dictionary: dict) -> list[str]:
     """metric-dictionary keys filed under *pack* that no capture serves and
-    the pack does not list as an older exporter's name (#4451)."""
+    the pack does not list as an older exporter's name (#4451). A key is a
+    series name exactly as a sample carries it: migrate_rule looks a legacy
+    rule's metric up by exact name (`lookup_dictionary`), so a key that is
+    only a prefix of a served name (`x` beside `x_total`, or beside an
+    unrelated gauge `x_sum`) matches nothing a rule can read."""
     served = {n for samples in captures.values() for n, _, _ in samples}
     older = {a["metric"] for a in meta.get("unchecked_alternatives") or []}
     out = []
     for key, info in sorted((dictionary or {}).items()):
         if not isinstance(info, dict) or info.get("rule_pack") != pack or key in older:
             continue
-        if not any(key + s in served for s in _SAMPLE_SUFFIXES):
+        if key not in served:
             out.append(f"metric-dictionary.yaml files {key} under the {pack} pack, and no capture "
                        "serves it — migrate_rule would match legacy rules on a name the pinned "
                        "exporter does not have: correct the key, or remove the entry")
