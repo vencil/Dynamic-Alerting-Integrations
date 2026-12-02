@@ -23,7 +23,7 @@
  * inputs cannot be read (the build fails), the check fails.
  */
 import { describe, it, expect } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { bundleInputs, PORTAL as ROOT } from './helpers/bundle-inputs';
@@ -42,6 +42,14 @@ const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---\s*(?:\r?\n|$)/;
  * left out by one of the rules below; an input no rule covers throws, so a
  * new kind of bundled file is decided on, not skipped.
  */
+const isFile = (p: string): boolean => {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
+
 export function scannedFiles(inputs: string[]): string[] {
   const scanned: string[] = [];
   for (const p of inputs) {
@@ -51,11 +59,30 @@ export function scannedFiles(inputs: string[]): string[] {
       if (p.startsWith('lucide-virtual:')) continue;
       throw new Error(`${p}: unknown virtual module in the bundle`);
     }
+    // esbuild names a data: URL import `<data:...>`: bundled text that is
+    // not a file, so there is nothing to read and scan.
+    if (p.startsWith('<')) {
+      throw new Error(`${p}: an esbuild input that is not a file (a data: URL import)`);
+    }
+    // Every other input must be a file on disk, read as is. esbuild strips a
+    // `?...`/`#...` suffix it cannot resolve and bundles the file under it,
+    // but the metafile key keeps the suffix: `./q.js?.json` is q.js, bundled
+    // as JS, though its key ends in .json.
+    if (!isFile(p)) {
+      throw new Error(`${p}: bundled, but not a file on disk (a ?/# suffix on an import?)`);
+    }
     // The build's own dependencies (React and the like), not portal code. A
     // node_modules elsewhere is scanned like any other bundled file.
     if (p.startsWith(join(ROOT, 'node_modules') + sep)) continue;
-    // Data: JSON cannot make a request.
-    if (p.endsWith('.json')) continue;
+    // Data: JSON cannot make a request. Only a file that is JSON counts.
+    if (p.endsWith('.json')) {
+      try {
+        JSON.parse(readFileSync(p, 'utf8'));
+      } catch (e) {
+        throw new Error(`${p}: bundled as .json, but not JSON: ${(e as Error).message}`);
+      }
+      continue;
+    }
     if (SOURCE.test(p)) {
       scanned.push(p);
       continue;
@@ -159,13 +186,44 @@ describe('the scope is what esbuild bundles', () => {
     }
   }, 180_000);
 
+  // An import whose metafile key is not the file esbuild read: each must
+  // fail the scan by name, not be left out by its suffix.
+  it.each([
+    ['a ?-suffix that looks like JSON', "import q from './q.js?.json';", /q\.js\?\.json: bundled, but not a file/],
+    ['a #-suffix that looks like JSON', "import q from './q.js#.json';", /q\.js#\.json: bundled, but not a file/],
+    // Named as esbuild names it (build.mjs keeps `<...>` keys), not as a path.
+    ['a data: URL', "import q from 'data:text/javascript,export default 1';",
+      /^<data:[^\n]*>: an esbuild input that is not a file/],
+  ])('refuses %s', (_why, imp, msg) => {
+    const dir = mkdtempSync(resolve(ROOT, '__network_probe_'));
+    try {
+      writeFileSync(resolve(dir, 'q.js'), "export default () => fetch('/x');\n");
+      writeFileSync(resolve(dir, 'entry.jsx'), `${imp}\nexport default q;\n`);
+      expect(() => bundledSources(resolve(dir, 'entry.jsx'))).toThrow(msg);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
   it('leaves out only what a rule names, and refuses an input no rule covers', () => {
-    const nm = join(ROOT, 'node_modules', 'react', 'index.js');
-    const src = join(ROOT, 'src', 'x.jsx');
-    const data = join(ROOT, 'src', 'x.json');
-    expect(scannedFiles(['lucide-virtual:lucide-react', nm, data, src])).toEqual([src]);
-    expect(() => scannedFiles(['other-virtual:x'])).toThrow(/unknown virtual module/);
-    expect(() => scannedFiles([join(ROOT, 'src', 'x.css')])).toThrow(/no rule says/);
+    const dir = mkdtempSync(resolve(ROOT, '__network_probe_'));
+    try {
+      const at = (f: string, text: string) => {
+        writeFileSync(resolve(dir, f), text);
+        return resolve(dir, f);
+      };
+      const nm = join(ROOT, 'node_modules', 'react', 'index.js');
+      const src = at('x.jsx', 'export default 1;\n');
+      const data = at('x.json', '{"a": 1}\n');
+      expect(scannedFiles(['lucide-virtual:lucide-react', nm, data, src])).toEqual([src]);
+      expect(() => scannedFiles(['other-virtual:x'])).toThrow(/unknown virtual module/);
+      expect(() => scannedFiles([at('x.css', 'a{}\n')])).toThrow(/no rule says/);
+      expect(() => scannedFiles([resolve(dir, 'missing.jsx')])).toThrow(/not a file on disk/);
+      expect(() => scannedFiles([dir])).toThrow(/not a file on disk/);
+      expect(() => scannedFiles([at('fake.json', "fetch('/x');\n")])).toThrow(/not JSON/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('a build that fails throws rather than scanning nothing', () => {
