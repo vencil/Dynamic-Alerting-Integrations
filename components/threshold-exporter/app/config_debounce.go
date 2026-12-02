@@ -861,6 +861,9 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 // concept). Trap unchanged from v2.7.0: never hold m.mu across
 // recomputeMergedHash — long holds stall /metrics scrapes.
 func (m *ConfigManager) diffAndReload() (reloaded, noOp int, err error) {
+	// #4414: a reload that returns without error leaves a committed config
+	// that answers for the tree (committed now, or nothing to commit).
+	defer func() { m.getMetrics().SetLastReloadSuccessful(err == nil) }()
 	if !m.isDir {
 		// Single-file mode has no hierarchical concept — just reload.
 		if err := m.Load(); err != nil {

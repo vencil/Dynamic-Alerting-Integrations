@@ -272,15 +272,29 @@ data:
     \ skip unparseable defaults/profiles file ...\").\n\n        Fix the YAML; the\
     \ next tick reloads and the alert resolves.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
     \      summary: Threshold-exporter cannot parse a root platform file (_profiles.yaml\
-    \ or another _*.yaml) — its profiles and tenants entries dropped\n  - alert: TenantMetricsOverLimit\n\
-    \    expr: max without (instance, pod) (da_tenant_metrics_over_limit) > 0\n  \
-    \  for: 5m\n    labels:\n      alert_source: platform\n      severity: warning\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Tenant\
-    \ `{{ $labels.tenant }}` is producing more\n\n        thresholds than `max_metrics_per_tenant`\
-    \ allows\n\n        ({{ $value }} excess). The runtime silently truncated\n\n\
-    \        the excess (`pkg/config/resolve.go`), so the rules\n\n        falling\
-    \ outside the cap stop evaluating until the\n\n        tenant either trims their\
-    \ config or raises the\n\n        per-tenant limit.\n\n        If `DefaultsTruncationStorm`\
+    \ or another _*.yaml) — its profiles and tenants entries dropped\n  - alert: ConfigReloadFailing\n\
+    \    expr: min without (instance, pod) (da_config_last_reload_successful) == 0\n\
+    \    for: 10m\n    labels:\n      alert_source: platform\n      severity: warning\n\
+    \    annotations:\n      description: 'The threshold-exporter''s last config load\
+    \ or reload attempt\n\n        failed and has kept failing for more than 10 minutes.\
+    \ It keeps\n\n        serving the last config it committed, so every edit made\
+    \ since\n\n        is ignored. Single-file mode: the file cannot be read or does\n\
+    \n        not parse (exporter log: \"WARN: cannot check config ...\" or\n\n  \
+    \      \"ERROR: failed to reload config: ...\"). Directory mode: the\n\n     \
+    \   tree cannot be scanned or the reload failed (log: \"ERROR:\n\n        debounced\
+    \ reload failed: ...\"; ConfigScanFailing names a scan\n\n        cause). Fix\
+    \ the source; the next tick reloads and the alert\n\n        resolves.\n\n   \
+    \     '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
+    \      summary: Threshold-exporter config reload failing for >10m — last good\
+    \ config still served, edits ignored\n  - alert: TenantMetricsOverLimit\n    expr:\
+    \ max without (instance, pod) (da_tenant_metrics_over_limit) > 0\n    for: 5m\n\
+    \    labels:\n      alert_source: platform\n      severity: warning\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: 'Tenant `{{ $labels.tenant\
+    \ }}` is producing more\n\n        thresholds than `max_metrics_per_tenant` allows\n\
+    \n        ({{ $value }} excess). The runtime silently truncated\n\n        the\
+    \ excess (`pkg/config/resolve.go`), so the rules\n\n        falling outside the\
+    \ cap stop evaluating until the\n\n        tenant either trims their config or\
+    \ raises the\n\n        per-tenant limit.\n\n        If `DefaultsTruncationStorm`\
     \ is firing simultaneously\n\n        treat this as a symptom — root cause is\
     \ a\n\n        `_defaults.yaml` change adding metric keys across the\n\n     \
     \   ADR-017 inheritance chain, not single-tenant\n\n        overgrowth.\n\n  \

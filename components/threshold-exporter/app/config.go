@@ -660,7 +660,11 @@ func rejectDuplicateTenant(scan *treeScan) error { return config.RejectDuplicate
 // already runs the same ApplyProfiles + issue-#127 duplicate-tenant reject +
 // commitConfig sequence this path used to inline (mergePartialConfigs
 // initialises every map).
-func (m *ConfigManager) Load() error {
+//
+// #4414: every call re-Sets da_config_last_reload_successful — 1 when it
+// commits, 0 when it fails (the last good config keeps serving).
+func (m *ConfigManager) Load() (err error) {
+	defer func() { m.getMetrics().SetLastReloadSuccessful(err == nil) }()
 	if m.isDir {
 		return m.fullDirLoad()
 	}
@@ -2094,6 +2098,8 @@ func (m *ConfigManager) tickOnce() {
 			// (/ready stays 200 by decision). The counter is the only
 			// alertable trace; reload_trigger_total must NOT move here.
 			m.getMetrics().IncScanFailure(err)
+			// #4414: no config can be loaded from the tree as it stands.
+			m.getMetrics().SetLastReloadSuccessful(false)
 			return
 		}
 		if changed {
@@ -2113,6 +2119,9 @@ func (m *ConfigManager) tickOnce() {
 			m.triggerDebouncedReload(reasonThresholdExpiry)
 			return
 		}
+		// #4414: the tree is the committed one again (a failed reload's
+		// change was reverted, say), so the committed config answers for it.
+		m.getMetrics().SetLastReloadSuccessful(true)
 		// #2100: nothing moved, so no reload will run — but a tenant whose
 		// merged_hash a previous reload could not read is still stale.
 		m.retryFailedMergedHashes()
@@ -2123,6 +2132,9 @@ func (m *ConfigManager) tickOnce() {
 	_, hash, err := loadFile(m.path)
 	if err != nil {
 		m.getLogger().Printf("WARN: cannot check config %s: %v", m.path, err)
+		// #4414: the file cannot be read or parsed: no config can be
+		// loaded from it, and the last good one keeps serving.
+		m.getMetrics().SetLastReloadSuccessful(false)
 		return
 	}
 
@@ -2134,6 +2146,11 @@ func (m *ConfigManager) tickOnce() {
 	// longer answers for the clock (its next `expires:`, or the clock set
 	// back before the last one) — unless the expiry reload is already
 	// pending, which this tick would only push back.
+	if !changed {
+		// #4414: the file is the committed one (a broken edit reverted).
+		// An expiry reload below re-Sets it again.
+		m.getMetrics().SetLastReloadSuccessful(true)
+	}
 	if changed || (m.expiredCommit() && !m.debouncePending()) {
 		m.getLogger().Printf("Config changed, reloading...")
 		// The expiry timer reloads this file too (triggerDebouncedReload,

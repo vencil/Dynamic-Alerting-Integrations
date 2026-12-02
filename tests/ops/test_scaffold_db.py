@@ -264,7 +264,7 @@ METRIC_DICT_CASES = [
     ("oracledb_", 3, "oracledb_sessions_active"),
     ("db2_", 3, "db2_connections_active"),
     ("ClickHouse", 3, "ClickHouseProfileEvents_Query"),
-    ("kafka_", 5, "kafka_consumergroup_lag_sum"),
+    ("kafka_", 4, "kafka_consumergroup_lag_sum"),  # #4451: 3 entries without golden_rule removed
     ("rabbitmq_", 5, "rabbitmq_queue_messages_ready"),
 ]
 

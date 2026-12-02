@@ -48,29 +48,11 @@ mysql_slave_status_slave_sql_running:
   rule_pack: mariadb
   note: "State-based（==0 即 critical、無 threshold key）— 黃金標準已帶 master_server_id>0 intent gate，非 replica 自然安靜"
 
-mysql_global_status_innodb_buffer_pool_pages_data:
-  maps_to: null
-  golden_rule: null
-  rule_pack: mariadb
-  note: "Buffer Pool 百分比 — 黃金標準已內建除法計算"
-
-mysql_global_status_innodb_buffer_pool_pages_total:
-  maps_to: null
-  golden_rule: null
-  rule_pack: mariadb
-  note: "Buffer Pool 分母 — 已整合進黃金標準 Recording Rule"
-
 mysql_global_variables_max_connections:
   maps_to: mysql_connection_usage_percent
   golden_rule: MariaDBHighConnections
   rule_pack: mariadb
   note: "連線使用率的分母（逐 instance 相除，#3778）"
-
-mysqld_exporter_scrape_duration_seconds:
-  maps_to: null
-  golden_rule: null
-  rule_pack: null
-  note: "Exporter 自身指標 — 建議遷移到 Platform Rule Pack 的 self-monitoring"
 
 # ────────────────────────────────────────
 # Kubernetes (cAdvisor + KSM)
@@ -351,24 +333,6 @@ kafka_brokers:
   rule_pack: kafka
   note: "Broker count — max by(tenant), 反轉閾值 (<)"
 
-kafka_topic_partitions:
-  maps_to: null
-  golden_rule: null
-  rule_pack: kafka
-  note: "Topic partition count — 參考指標, 無對應 alert"
-
-kafka_consumer_group_current_offset:
-  maps_to: null
-  golden_rule: null
-  rule_pack: kafka
-  note: "Consumer group offset — 參考指標, lag 由 lag_sum 計算"
-
-kafka_topic_partition_current_offset:
-  maps_to: null
-  golden_rule: null
-  rule_pack: kafka
-  note: "Topic partition offset — 參考指標"
-
 # ────────────────────────────────────────
 # RabbitMQ (kbudde/rabbitmq_exporter)
 # ────────────────────────────────────────
@@ -402,23 +366,11 @@ rabbitmq_node_mem_used:
   rule_pack: rabbitmq
   note: "Node memory used — 由 normalization rule 計算 % (mem_used / mem_limit)"
 
-rabbitmq_node_mem_limit:
-  maps_to: null
-  golden_rule: null
-  rule_pack: rabbitmq
-  note: "Node memory limit — 用於 ratio 計算的分母"
-
 rabbitmq_process_resident_memory_bytes:
   maps_to: rabbitmq_node_mem_percent
   golden_rule: RabbitMQHighMemory
   rule_pack: rabbitmq
   note: "內建 rabbitmq_prometheus 外掛的 node 記憶體用量（與 kbudde 的 rabbitmq_node_mem_used 是同一個量，#3929）"
-
-rabbitmq_resident_memory_limit_bytes:
-  maps_to: null
-  golden_rule: null
-  rule_pack: rabbitmq
-  note: "內建 rabbitmq_prometheus 外掛的記憶體 high watermark — ratio 的分母（#3929）"
 
 rabbitmq_node_mem_alarm:
   maps_to: null
@@ -455,18 +407,6 @@ rabbitmq_identity_info:
   golden_rule: TenantExporterAbsent
   rule_pack: liveness
   note: "Exporter identity — exporter 離線改由 TenantExporterAbsent 逐租戶偵測（#3682 移除 RabbitMQExporterAbsent）。它看的是 up{job=\"tenant-exporters\"}：target 還在 up 但 identity 指標消失時不觸發，舊的 absent(rabbitmq_identity_info) 會"
-
-rabbitmq_queue_messages_published_total:
-  maps_to: null
-  golden_rule: null
-  rule_pack: rabbitmq
-  note: "Publish rate — rate() 參考指標"
-
-rabbitmq_queue_messages_delivered_total:
-  maps_to: null
-  golden_rule: null
-  rule_pack: rabbitmq
-  note: "Deliver rate — rate() 參考指標"
 
 # ────────────────────────────────────────
 # JVM (v1.12.0)

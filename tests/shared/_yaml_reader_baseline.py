@@ -135,6 +135,8 @@ ALLOWED = {
         (1, "the property-test coverage manifest, this lint's own data"),
     ('scripts/tools/lint/check_tool_registry_jsx_parity.py', 'load_registry'):
         (1, "docs/assets/tool-registry.yaml, the repo's own tool catalogue"),
+    ('scripts/tools/lint/check_exporter_capture.py', 'capture_findings'):
+        (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
     ('scripts/tools/lint/check_exporter_queries.py', 'load_queries'):
         (1, "rule-packs/exporters/*.yaml, query-exporter's own config (#3833): its only "
             "consumer is query-exporter, a Python program — no Go reader to ask"),

@@ -100,8 +100,8 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_prometheus import transport_error_text  # noqa: E402
 from _lib_output import (  # noqa: E402  (#1789; #3276; #3981: the artifact entry)
-    OutputWriteError, check_writable_artifact, ensure_dir, exit_on_output_write_error, safe_label,
-    write_repo_artifacts)
+    OutputWriteError, check_writable_artifact, ensure_dir, exit_on_output_write_error,
+    keep_own_mode, safe_label, write_repo_artifact, write_repo_artifacts)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 import _lib_parse_cache  # noqa: E402  (#3206: da-guard's listing)
 
@@ -220,28 +220,41 @@ def trigger_reload(carriers: list[Path]) -> bool:
     mtime alone won't fire if content unchanged; we append a no-op comment
     line that toggles between two values to force a fresh hash each pass.
 
+    The carrier is a file of the INPUT tree (`--config-dir`) the exporter
+    reads back, so it is rewritten as an artifact (#3981), its own
+    permission bits kept: replaced whole where it can be, so a write that
+    fails leaves the file as it was (the bare in-place write left it cut
+    short, and the exporter could load half of it). Where a replacement
+    would change the file's OWNER, split a hard link, or the directory
+    takes no new file, it is still written in place, as before (with a
+    WARN) — not atomic_only, which would skip those carriers or re-own
+    them. A file whose owner we are but whose GROUP we cannot set is still
+    replaced and takes our group: `write_repo_artifact`'s contract, not
+    this tool's choice. A
+    carrier that cannot be read or written — judged before the read (a FIFO
+    would block it), or refused only at the write — passes to the next.
+
     Returns True only if a carrier the exporter WOULD reload was written.
     """
+    marker = "# soak-toggle: A\n"
+    alt = "# soak-toggle: B\n"
     for yf in carriers:
         try:
+            # flag=None: --config-dir names the INPUT tree, not an output
+            # (workflow_path_filter's --root is flag=None for the same
+            # reason); a refusal here is swallowed for the next carrier.
+            check_writable_artifact(yf, flag=None)
             content = yf.read_text(encoding="utf-8")
-            marker = "# soak-toggle: A\n"
-            alt = "# soak-toggle: B\n"
             if marker in content:
                 new = content.replace(marker, alt)
             elif alt in content:
                 new = content.replace(alt, marker)
             else:
                 new = content.rstrip() + "\n" + marker
-            # ⚠️ NOT an --output-dir sink and deliberately NOT wrapped
-            # (#1789): this perturbs a file under `--config-dir`, which is the
-            # INPUT tree the soak is chaos-testing, and the `except OSError:
-            # continue` below is the point — an unwritable carrier means "try
-            # the next one", not "the operator mistyped a flag".
-            yf.write_text(new, encoding="utf-8", newline="\n")
-            return True
-        except OSError:
+            write_repo_artifact(yf, new, flag=None, mode=keep_own_mode(yf))
+        except (OSError, UnicodeDecodeError):  # OutputWriteError is an OSError
             continue
+        return True
     return False
 
 
