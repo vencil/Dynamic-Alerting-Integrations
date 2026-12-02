@@ -448,34 +448,33 @@ def _kustomization(out: Path) -> dict:
 
 
 def test_a_nested_carrier_ships_under_a_path_encoded_key(tmp_path):
-    """#4266 D′：子目錄裡 exporter 會讀的檔以 `key=path` 進 configMapGenerator，
-    key 是把 `/` 寫成 `..` 的相對路徑，並帶上標記 literal；README 的 helm 指令
-    加上 `thresholdConfig.pathEncoded=true`。（第一步曾在寫入前拒絕；更早只 WARN、
-    子目錄租戶不在 ConfigMap 裡。）"""
+    """#4266 D′：子目錄裡 exporter 會讀的檔以它的 key（把 `/` 寫成 `..` 的相對
+    路徑）列進 configMapGenerator.files、README 以同一個名稱連結（或複製）進
+    base，並帶上標記 literal。（第一步曾在寫入前拒絕；更早只 WARN、子目錄租戶
+    不在 ConfigMap 裡。）"""
     out = _brownfield(tmp_path)
     _place(out, "prod/db-c.yaml", _ONE)
     _place(out, "prod/_defaults.yaml", "defaults:\n  mysql_connections: 70\n")
     run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize")
     assert run.returncode == 0, run.stderr[-800:]
     gen = _kustomization(out)["configMapGenerator"][0]
-    assert "prod..db-c.yaml=../../conf.d/prod/db-c.yaml" in gen["files"], gen
-    assert "prod.._defaults.yaml=../../conf.d/prod/_defaults.yaml" in gen["files"], gen
+    assert "prod..db-c.yaml" in gen["files"], gen
+    assert "prod.._defaults.yaml" in gen["files"], gen
+    assert not any("=" in f for f in gen["files"]), gen
     assert gen["literals"] == [".da-confd-encoding=path-v1"], gen
     readme = (out / "kustomize" / "base" / "README.md").read_text(encoding="utf-8")
-    assert "--set thresholdConfig.pathEncoded=true" in readme
+    assert "ln -s ../../conf.d/prod/db-c.yaml prod..db-c.yaml" in readme
     assert not (out / "conf.d" / "db-c.yaml").exists()
 
 
 def test_a_flat_tree_has_no_encoding(tmp_path):
-    """必響對照組：沒有子目錄檔就沒有 `key=path`、沒有 literal、README 不提
-    pathEncoded——與 #4266 之前的輸出相同。"""
+    """必響對照組：沒有子目錄檔就沒有編碼的 key、沒有 literal——與 #4266 之前的
+    輸出相同。"""
     out = _brownfield(tmp_path)
     run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize")
     assert run.returncode == 0, run.stderr[-800:]
     gen = _kustomization(out)["configMapGenerator"][0]
-    assert "literals" not in gen and not any("=" in f for f in gen["files"]), gen
-    readme = (out / "kustomize" / "base" / "README.md").read_text(encoding="utf-8")
-    assert "--set thresholdConfig.pathEncoded" not in readme
+    assert "literals" not in gen and not any(".." in f for f in gen["files"]), gen
 
 
 @pytest.mark.parametrize("dry", [False, True], ids=["run", "dry-run"])

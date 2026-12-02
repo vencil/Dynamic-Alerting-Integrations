@@ -102,13 +102,27 @@ def kustomize() -> str:
 # ═══════════════════════════════════════════════════════════════════════════
 # Generated project
 # ═══════════════════════════════════════════════════════════════════════════
-def _generate(tmp: Path, *extra: str) -> tuple[Path, Path]:
-    """`da-tools init` into `<tmp>/repo/alerting` inside a real git repo."""
+#: #4266 D′: a conf.d with files in subdirectories (a subtree
+#: `_defaults.yaml` and a tenant), present before init runs. They ship under
+#: path-encoded keys (`/` written `..`) beside the encoding marker.
+NESTED = {
+    "team/_defaults.yaml": "defaults:\n  mysql_connections: 70\n",
+    "team/eu/t-deep.yaml": "tenants:\n  t-deep: {}\n",
+}
+
+
+def _generate(tmp: Path, *extra: str, nested: bool = False) -> tuple[Path, Path]:
+    """`da-tools init` into `<tmp>/repo/alerting` inside a real git repo;
+    *nested*: with the files of NESTED already in its conf.d."""
     root = tmp / "repo"
     root.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(root)], check=True,
                    timeout=TIMEOUT_S)
     out = root / "alerting"
+    for rel, body in (NESTED.items() if nested else ()):
+        p = out / "conf.d" / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(body, encoding="utf-8")
     proc = subprocess.run(
         [sys.executable, str(INIT), "--ci", "both", "--deploy", "kustomize",
          "--tenants", ",".join(TENANTS), "--rule-packs", "mariadb",
@@ -217,8 +231,17 @@ def _configmap(stdout: str) -> dict:
 
 
 def _expected_keys(out: Path) -> set[str]:
-    conf = {p.name for p in (out / "conf.d").iterdir()
-            if p.suffix in (".yaml", ".yml") and not p.name.startswith(".")}
+    """The keys of conf.d/ (a file in a subdirectory under its path with `/`
+    written `..`, `.`-prefixed entries skipped), each one in `files:`."""
+    conf_root = out / "conf.d"
+    conf = set()
+    for dirpath, dirnames, filenames in os.walk(conf_root):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        for name in filenames:
+            if name.startswith(".") or Path(name).suffix not in (".yaml", ".yml"):
+                continue
+            rel = Path(dirpath, name).relative_to(conf_root).as_posix()
+            conf.add(rel.replace("/", ".."))
     listed = set(yaml.safe_load((_base(out) / "kustomization.yaml").read_text(
         encoding="utf-8"))["configMapGenerator"][0]["files"])
     assert conf == listed, (
@@ -232,7 +255,11 @@ def _expected_keys(out: Path) -> set[str]:
 def _assert_built(proc: subprocess.CompletedProcess, out: Path) -> None:
     assert proc.returncode == 0, f"kustomize build rc={proc.returncode}: {proc.stderr[-800:]}"
     cm = _configmap(proc.stdout)
-    assert set(cm.get("data", {})) == _expected_keys(out), (
+    want = _expected_keys(out)
+    if any(".." in k for k in want):  # #4266: the decoder's marker beside them
+        want |= {".da-confd-encoding"}
+        assert cm["data"][".da-confd-encoding"] == "path-v1", cm["data"]
+    assert set(cm.get("data", {})) == want, (
         f"ConfigMap keys {sorted(cm.get('data', {}))} != conf.d/ files")
     assert cm["metadata"].get("namespace") == "monitoring", cm["metadata"]
 
@@ -240,19 +267,24 @@ def _assert_built(proc: subprocess.CompletedProcess, out: Path) -> None:
 # ═══════════════════════════════════════════════════════════════════════════
 # The gate
 # ═══════════════════════════════════════════════════════════════════════════
+@pytest.mark.parametrize("nested", [False, True], ids=["flat", "nested"])
 @pytest.mark.parametrize("leg", ["github", "gitlab"])
-def test_pipeline_build_command_after_readme_setup(leg, kustomize, tmp_path):
-    """README 的 `ln -s` → 產出 pipeline 的那一行 `kustomize build`（從 repo 根）。"""
-    root, out = _generate(tmp_path)
+def test_pipeline_build_command_after_readme_setup(leg, nested, kustomize, tmp_path):
+    """README 的 `ln -s` → 產出 pipeline 的那一行 `kustomize build`（從 repo 根）。
+    #4266：conf.d 有子目錄時也一樣，子目錄檔以路徑編碼的 key 進 ConfigMap。"""
+    root, out = _generate(tmp_path, nested=nested)
     _setup_symlinks(out)
     argv = _workflow_build_commands(out)[leg]
     _assert_built(_run([kustomize, "build", *_build_args(argv)], root), out)
 
 
-def test_readme_cp_fallback_then_bare_build(kustomize, tmp_path):
-    """README 的 cp fallback → 不帶旗標的 `kustomize build`（README 說這樣就能過）。"""
-    _root, out = _generate(tmp_path)
-    proc = _run(["sh", "-c", _readme_cp_fallback(out)], _base(out))
+@pytest.mark.parametrize("nested", [False, True], ids=["flat", "nested"])
+def test_readme_cp_fallback_then_bare_build(nested, kustomize, tmp_path):
+    """README 的 cp fallback → 不帶旗標的 `kustomize build`（README 說這樣就能過）。
+    #4266：子目錄檔也複製進 base（以它的 key 為檔名），所以預設的 load
+    restrictor 照樣建得起來。README 說這條指令要 bash。"""
+    _root, out = _generate(tmp_path, nested=nested)
+    proc = _run(["bash", "-c", _readme_cp_fallback(out)], _base(out))
     assert proc.returncode == 0, f"README cp fallback failed: {proc.stderr}"
     assert not any(p.is_symlink() for p in _base(out).iterdir())
     _assert_built(_run([kustomize, "build", "kustomize/overlays/prod"], out), out)

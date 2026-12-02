@@ -202,16 +202,14 @@ python3 scripts/ops/configmap_assemble.py \
   `_defaults.yaml`, and a subdirectory file only the route generator reads)
   goes in under its relative path with `/` written `..`:
   `finance/us/_defaults.yaml` becomes the key `finance..us.._defaults.yaml`,
-  beside the marker key `.da-confd-encoding` (content `path-v1`). ⛔ **Such a
-  ConfigMap needs the exporter to decode it**: deploy the chart with
-  `--set thresholdConfig.pathEncoded=true` (the exporter then runs with
-  `-config-decode-dir`, decodes the mount into a real directory tree in an
-  emptyDir and loads that; inheritance and hot reload behave as for the tree
-  read directly). An exporter without it refuses a ConfigMap carrying the
-  marker by name and keeps serving its previous config; the chart's
-  config-validation CronJob decodes before it validates. Turning the value on
-  first and applying the encoded ConfigMap afterwards is a safe order: a
-  ConfigMap without the marker is read as it is. A flat `CONFDIR` assembles to
+  beside the marker key `.da-confd-encoding` (content `path-v1`). **Such a ConfigMap
+  is decoded by the exporter**: the chart value `thresholdConfig.pathEncoded`
+  is on by default (the exporter runs with `-config-decode-dir`, copies the
+  mount into an emptyDir — decoding when the marker is there, as it is when
+  it is not — and loads that; inheritance and hot reload behave as for the
+  tree read directly). ⚠️ An exporter with it turned off refuses a ConfigMap
+  carrying the marker by name and keeps serving its previous config; the
+  chart's config-validation CronJob decodes before it validates. A flat `CONFDIR` assembles to
   a ConfigMap with no marker and byte-identical keys to before. A
   `.`-prefixed directory is not read by the exporter and does not ship.
   ⚠️ This replaces "the assembly is flat and refuses files in subdirectories
@@ -219,10 +217,15 @@ python3 scripts/ops/configmap_assemble.py \
   those tenants. The output of `make sharded-assemble` is a directory (not a
   ConfigMap): a source's subdirectory files land at the same relative paths;
   to deploy it as a ConfigMap, run `make configmap-assemble` on it. The
-  kustomize base `da-tools init --deploy kustomize` generates writes
-  `key=../../conf.d/<path>` for a subdirectory file plus the marker literal;
-  it lists the files present when it ran, so a file added to conf.d later
-  has to be added to `files:` by hand.
+  kustomize base `da-tools init --deploy kustomize` generates links (or
+  copies) a subdirectory file into the base under its key, lists it in
+  `files:` and adds the marker literal, so the README's copy route builds
+  under kustomize's default load restrictor too. `files:` lists the files
+  present when init ran; a file added to conf.d later (at the top or in a
+  subdirectory) has to be added by hand, and the pipeline init generates runs
+  `da-tools gitops-check local --dir <conf.d> --kustomize-base <base>` in its
+  validate stage, which fails (exit 1, named) on a conf.d file the list
+  lacks, a listed key with no file, or a wrong marker; apply does not run.
 - **A tree with a path nothing can be read from is refused whole**: every
   path `da-guard` validation names — a **dangling symlink**, a **directory
   carrying a config name** (`db-x.yaml/`), a symlink to a directory, a FIFO,

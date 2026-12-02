@@ -593,9 +593,10 @@ def main(argv: list[str] | None = None) -> int:
     if nested:
         print(f"✓ {output} ({len(carriers)} files, {nested} in subdirectories "
               f"under path-encoded keys, no duplicate tenant)\n"
-              f"  ⚠️ The exporter must decode this ConfigMap: deploy the chart "
-              f"with thresholdConfig.pathEncoded=true (an exporter without it "
-              f"refuses the mount by name and keeps its previous config).")
+              f"  ⚠️ The exporter must decode this ConfigMap: the chart does by "
+              f"default (thresholdConfig.pathEncoded); an exporter with it "
+              f"turned off refuses the mount by name and keeps its previous "
+              f"config.")
     else:
         print(f"✓ {output} ({len(carriers)} files, no duplicate tenant)")
     return EXIT_OK

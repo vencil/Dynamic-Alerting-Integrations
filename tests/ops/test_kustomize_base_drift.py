@@ -1,0 +1,151 @@
+"""The kustomize base `da-tools init --deploy kustomize` writes cannot drift
+from conf.d unnoticed (#4266).
+
+`configMapGenerator.files` is the list init wrote when it ran, and kustomize
+does not glob: a conf.d file added later — at the top or in a subdirectory —
+gets Alertmanager routes from the route generator, which reads the whole
+tree, and no thresholds, because it is not in the ConfigMap. The generated
+pipelines therefore run `da-tools gitops-check local --dir <conf.d>
+--kustomize-base <base>` in their validate stage, before apply; it fails
+(exit 1) naming every conf.d file the list lacks, every listed key with no
+file, and a missing or stray encoding marker.
+
+The end-to-end tests read the command out of the generated pipeline and run
+it as the pipeline would, so dropping the step (or neutering the check)
+turns them red.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+INIT = REPO / "scripts" / "tools" / "ops" / "init_project.py"
+CHECK = REPO / "scripts" / "tools" / "ops" / "gitops_check.py"
+TIMEOUT_S = 300
+
+_GL = Path(".gitlab-ci.d") / "dynamic-alerting.yml"
+_GH = Path(".github") / "workflows" / "dynamic-alerting.yaml"
+_STEP = re.compile(r"da-tools gitops-check local --dir \"\$CONFIG_DIR\" --kustomize-base (\S+)")
+
+
+def _init(out: Path, deploy: str = "kustomize", nested: bool = True) -> None:
+    if nested:
+        p = out / "conf.d" / "team" / "t-deep.yaml"
+        p.parent.mkdir(parents=True)
+        p.write_text("tenants:\n  t-deep: {}\n", encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(INIT), "--ci", "both", "--deploy", deploy,
+         "--tenants", "t-one", "--rule-packs", "mariadb", "--non-interactive",
+         "-o", str(out)],
+        capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
+    assert proc.returncode == 0, proc.stderr[-800:]
+
+
+def _gitlab_step(out: Path) -> tuple[str, str]:
+    """(CONFIG_DIR, --kustomize-base) of the drift step the GitLab pipeline
+    runs, read from the generated file."""
+    doc = yaml.safe_load((out / _GL).read_text(encoding="utf-8"))
+    config_dir = doc["variables"]["CONFIG_DIR"]
+    hits = [m.group(1) for job in doc.values() if isinstance(job, dict)
+            for line in job.get("script") or [] for m in _STEP.finditer(str(line))]
+    assert len(hits) == 1, f"expected one kustomize drift step in the GitLab pipeline, got {hits}"
+    return config_dir, shlex.split(hits[0])[0]
+
+
+def _run_step(cwd: Path, config_dir: str, base: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(CHECK), "local", "--dir", config_dir, "--kustomize-base", base],
+        cwd=str(cwd), capture_output=True, text=True, encoding="utf-8",
+        env=dict(os.environ), timeout=TIMEOUT_S)
+
+
+@pytest.fixture
+def da_tools_env(da_guard_env, da_crdecode_binary, monkeypatch):
+    monkeypatch.setenv("DA_CRDECODE_BINARY", da_crdecode_binary)
+
+
+@pytest.mark.parametrize("where", ["team/t-new.yaml", "t-new.yaml"])
+def test_a_file_added_after_init_fails_the_pipeline_step(tmp_path, da_tools_env, where):
+    out = tmp_path / "repo"
+    _init(out)
+    config_dir, base = _gitlab_step(out)
+    ok = _run_step(out, config_dir, base)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    p = out / "conf.d" / where
+    p.write_text("tenants:\n  t-new: {}\n", encoding="utf-8")
+    red = _run_step(out, config_dir, base)
+    assert red.returncode == 1, red.stdout + red.stderr
+    assert where in red.stdout, red.stdout
+
+
+def test_both_pipelines_carry_the_step_only_for_kustomize(tmp_path):
+    kust, helm = tmp_path / "k", tmp_path / "h"
+    _init(kust, nested=False)
+    _init(helm, deploy="helm", nested=False)
+    for f in (_GH, _GL):
+        assert "--kustomize-base" in (kust / f).read_text(encoding="utf-8"), f
+        assert "--kustomize-base" not in (helm / f).read_text(encoding="utf-8"), f
+    gh = (kust / _GH).read_text(encoding="utf-8")
+    assert "kustomize/base:/data/kustomize-base:ro" in gh
+    assert "too old for this check" in gh  # an image without the flag: red, not skipped
+
+
+def _base(tmp_path: Path, files: list[str], literals: list[str] | None = None) -> Path:
+    base = tmp_path / "base"
+    base.mkdir()
+    gen = {"name": "threshold-config", "behavior": "create", "files": files}
+    if literals is not None:
+        gen["literals"] = literals
+    (base / "kustomization.yaml").write_text(
+        yaml.safe_dump({"configMapGenerator": [gen]}), encoding="utf-8")
+    return base
+
+
+def _conf(tmp_path: Path, rels: list[str]) -> Path:
+    conf = tmp_path / "conf.d"
+    for rel in ["_defaults.yaml", *rels]:
+        p = conf / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("defaults: {}\n" if rel.endswith("_defaults.yaml")
+                     else f"tenants:\n  {Path(rel).stem}: {{}}\n", encoding="utf-8")
+    return conf
+
+
+@pytest.mark.parametrize("rels, files, literals, rc, says", [
+    # flat, listed exactly, no marker: the control
+    (["t-a.yaml"], ["_defaults.yaml", "t-a.yaml"], None, 0, "lists all 2"),
+    # nested, listed under its key (or as key=path), with the marker
+    (["t/t-a.yaml"], ["_defaults.yaml", "t..t-a.yaml"], [".da-confd-encoding=path-v1"], 0, "lists all 2"),
+    (["t/t-a.yaml"], ["_defaults.yaml", "t..t-a.yaml=../../conf.d/t/t-a.yaml"],
+     [".da-confd-encoding=path-v1"], 0, "lists all 2"),
+    # a key with no file
+    (["t-a.yaml"], ["_defaults.yaml", "t-a.yaml", "gone.yaml"], None, 1, "gone.yaml"),
+    # the marker missing for an encoded key, or there with none
+    (["t/t-a.yaml"], ["_defaults.yaml", "t..t-a.yaml"], None, 1, ".da-confd-encoding"),
+    (["t-a.yaml"], ["_defaults.yaml", "t-a.yaml"], [".da-confd-encoding=path-v1"], 1, ".da-confd-encoding"),
+    # a nested file listed under its bare name is a missing file AND a stray key
+    (["t/t-a.yaml"], ["_defaults.yaml", "t-a.yaml"], [".da-confd-encoding=path-v1"], 1, "t/t-a.yaml"),
+])
+def test_the_check(tmp_path, da_tools_env, rels, files, literals, rc, says):
+    conf = _conf(tmp_path, rels)
+    base = _base(tmp_path, files, literals)
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == rc, r.stdout + r.stderr
+    assert says in r.stdout, r.stdout
+
+
+def test_a_base_without_the_generator_fails(tmp_path, da_tools_env):
+    conf = _conf(tmp_path, ["t-a.yaml"])
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "kustomization.yaml").write_text("resources: []\n", encoding="utf-8")
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == 1 and "no configMapGenerator named threshold-config" in r.stdout, r.stdout

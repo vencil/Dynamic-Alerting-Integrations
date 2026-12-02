@@ -30,7 +30,7 @@ The platform **supports both layouts coexisting** (mixed mode), but this is inte
 
 ## 2. Decision matrix: migrate or not?
 
-> ⚠️ **Deploying a hierarchical tree needs the decoder switched on**: `make configmap-assemble` and `da-tools init --deploy kustomize` put a file in a subdirectory into the ConfigMap under a path-encoded key (`/` written `..`), beside the marker key `.da-confd-encoding`; the exporter decodes it back into the tree only when deployed with the chart value `thresholdConfig.pathEncoded=true`, and without it refuses that ConfigMap by name and keeps serving its previous config. For a "Migrate" below, turn the value on before the cutover (it changes nothing for a ConfigMap without the marker), then ship the hierarchical tree ([GitOps deployment §3](../integration/gitops-deployment.en.md#3-configmap-assembly), [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)).
+> ⚠️ **Deploying a hierarchical tree relies on the exporter decoding it**: `make configmap-assemble` and `da-tools init --deploy kustomize` put a file in a subdirectory into the ConfigMap under a path-encoded key (`/` written `..`), beside the marker key `.da-confd-encoding`; the exporter decodes it back into the tree under the chart value `thresholdConfig.pathEncoded` (on by default). If you turned the value off, turn it back on before a "Migrate" below (it changes nothing for a ConfigMap without the marker), then ship the hierarchical tree; otherwise the exporter refuses it by name and stays on its previous config ([GitOps deployment §3](../integration/gitops-deployment.en.md#3-configmap-assembly), [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)).
 
 | Your situation | Recommendation | Rationale |
 |---|---|---|
@@ -155,7 +155,7 @@ Any of the following warrants paging vencil on-call:
 1. `WARN: hierarchical scan during Load failed: duplicate tenant ID` persists > 1 hour (duplicate not cleaned up)
 2. `da_config_reload_duration_seconds` p99 sustained > 5s (significantly exceeds expected mixed-mode degradation)
 3. `da_config_parse_failure_total` increments for any `_*` prefix file_basename (`_defaults.yaml` parse failure silently drops the entire block — cycle-6 RCA was codified as ERROR-level + metric; customers may not have set up an alert)
-4. Alert firing behavior change during cutover (e.g. previously-firing alert suddenly silent) — first check whether tenant files moved into subdirectories while the exporter does not decode: a hierarchical tree assembles to a ConfigMap carrying the marker, and an exporter without `thresholdConfig.pathEncoded=true` refuses it and stays on its previous config (the log names `.da-confd-encoding`, `da_config_scan_failures_total` rises). A ConfigMap built before #4266 and already applied lacks the subdirectory tenants altogether (see [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.en.md) decision 5)
+4. Alert firing behavior change during cutover (e.g. previously-firing alert suddenly silent) — first check whether tenant files moved into subdirectories while the exporter's decoding is turned off: a hierarchical tree assembles to a ConfigMap carrying the marker, and an exporter with `thresholdConfig.pathEncoded=false` refuses it and stays on its previous config (the log names `.da-confd-encoding`, `da_config_scan_failures_total` rises). A ConfigMap built before #4266 and already applied lacks the subdirectory tenants altogether (see [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.en.md) decision 5)
 
 ---
 

@@ -974,6 +974,98 @@ def _gitlab_policy_prelude(indent: str) -> str:
     return '\n'.join(indent + line for line in lines)
 
 
+def _github_kustomize_drift_step(deploy_method: str, indent: str, base: str) -> str:
+    """#4266: the validate job's step that refuses a kustomize base whose
+    `configMapGenerator.files` no longer ships the conf.d, or '' for a deploy
+    that builds no kustomize ConfigMap.
+
+    The base's `files:` is the list init wrote when it ran, and kustomize
+    does not glob: a conf.d file added later (at the top or in a subdirectory)
+    passes `validate-config`, gets routes from `generate-routes`, and never
+    becomes a ConfigMap key — a tenant with routes and no thresholds. This
+    step asks `gitops-check local --kustomize-base` on every run; `apply` has
+    `needs: [validate]`, so a red here keeps it from running. *base* is the
+    base directory, repo-root-relative (offset applied by the caller).
+
+    Returned as a suffix of the line before it (a blank line, then the step
+    with every line indented by `indent`), so a deploy without the step adds
+    not even an empty line to the file.
+    """
+    if deploy_method != 'kustomize':
+        return ''
+    lines = [
+        '',
+        '- name: Refuse a kustomize base that does not list every conf.d file',
+        '  run: |',
+        "    # The kustomize base lists conf.d's files by name (kustomize does not",
+        '    # glob): a file added later would get routes from generate-routes and no',
+        '    # thresholds in the cluster (issue 4266).',
+        '    err="$(mktemp)"',
+        '    set +e',
+        '    docker run --rm \\',
+        '      -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\',
+        f'      -v "${{{{ github.workspace }}}}/{base}:/data/kustomize-base:ro" \\',
+        '      ${{ env.DA_TOOLS_IMAGE }} \\',
+        '      gitops-check local --dir /data/conf.d --kustomize-base /data/kustomize-base 2>"$err"',
+        '    rc=$?',
+        '    set -e',
+        '    cat "$err" >&2',
+        *_drift_too_old_lines('::error::'),
+        '    exit "$rc"',
+    ]
+    return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
+
+
+#: argparse's own words when an image's gitops-check predates `--kustomize-base`.
+_DRIFT_UNKNOWN = 'unrecognized arguments: --kustomize-base'
+
+
+def _drift_too_old_lines(prefix: str) -> list[str]:
+    """#4266: the drift step's answer to an image whose gitops-check has no
+    `--kustomize-base` — argparse's rc 2 naming the flag — at 4 spaces (the
+    `run:` / `- |` body margin of both callers).
+
+    ⛔ Fail-closed, never a skip: an image too old to ASK the question has not
+    answered it, so the step stays red, with one line that says which image
+    and what to do instead of argparse's usage text. Only that exact refusal
+    is re-worded; every other exit, 2 included, passes through unchanged.
+    """
+    stderr = '' if prefix.startswith('::') else ' >&2'
+    return [
+        f'    if [ "$rc" -eq 2 ] && grep -q -- \'{_DRIFT_UNKNOWN}\' "$err"; then',
+        f'      echo "{prefix}DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this '
+        'check: its gitops-check has no --kustomize-base, so it cannot tell whether '
+        'the kustomize base lists every conf.d file (issue 4266). Pin a da-tools release '
+        'that includes issue 4266 in DA_TOOLS_IMAGE, or re-run da-tools init with the '
+        f'same da-tools version as the image."{stderr}',
+        '      exit 1',
+        '    fi',
+    ]
+
+
+def _gitlab_kustomize_drift_line(deploy_method: str, indent: str, base: str) -> str:
+    """#4266: the GitLab twin of `_github_kustomize_drift_step` — one more
+    `script:` item of `validate-config` (a non-zero item fails the job, and
+    `apply` is a later stage), or '' for a deploy that builds no kustomize
+    ConfigMap. A suffix of the line before it, as the GitHub twin."""
+    if deploy_method != 'kustomize':
+        return ''
+    lines = [
+        "# The kustomize base lists conf.d's files by name: a file added later would",
+        '# get routes and no thresholds (issue 4266).',
+        '- |',
+        '  err="$(mktemp)"',
+        '  set +e',
+        f'  da-tools gitops-check local --dir "$CONFIG_DIR" --kustomize-base "{base}" 2>"$err"',
+        '  rc=$?',
+        '  set -e',
+        '  cat "$err" >&2',
+        *(line[2:] for line in _drift_too_old_lines('ERROR: ')),
+        '  exit "$rc"',
+    ]
+    return ''.join('\n' + indent + line for line in lines)
+
+
 def _build_github_apply_stage(
     deploy_method: str, namespace: str, offset: str = '',
 ) -> str:
@@ -1301,7 +1393,7 @@ def _gen_github_actions(
                 -v "${{{{ github.workspace }}}}/${{{{ env.CONFIG_DIR }}}}:/data/conf.d:ro" \\
                 "${{policy_mount[@]}}" \\
                 ${{{{ env.DA_TOOLS_IMAGE }}}} \\
-                validate-config --config-dir /data/conf.d "${{policy_args[@]}}"
+                validate-config --config-dir /data/conf.d "${{policy_args[@]}}"{kustomize_drift_step}
 
           - name: Lint custom rules (if any)
             run: |
@@ -1670,6 +1762,9 @@ def _gen_github_actions(
         # #2900: both `run:` bodies sit at column 10 after dedent. Substituted
         # twice (validate-config and generate-routes), one rendering.
         policy_prelude=_github_policy_prelude(' ' * 10),
+        # #4266: validate's steps sit at column 6 after dedent.
+        kustomize_drift_step=_github_kustomize_drift_step(
+            deploy_method, ' ' * 6, _offset_path(offset, 'kustomize/base')),
     )
 
 
@@ -2504,7 +2599,7 @@ def _gen_gitlab_ci(
       script:
         - |
     {policy_prelude}
-          da-tools validate-config --config-dir $CONFIG_DIR "$@"
+          da-tools validate-config --config-dir $CONFIG_DIR "$@"{kustomize_drift_line}
 
     lint-custom-rules:
       stage: validate
@@ -2712,6 +2807,9 @@ def _gen_gitlab_ci(
         # #2900: both `- |` bodies sit at column 6 after dedent. Substituted
         # twice (validate-config and blast-radius), one rendering.
         policy_prelude=_gitlab_policy_prelude(' ' * 6),
+        # #4266: `script:` items sit at column 4 after dedent.
+        kustomize_drift_line=_gitlab_kustomize_drift_line(
+            deploy_method, ' ' * 4, _offset_path(offset, 'kustomize/base')),
     )
 
 
@@ -2864,10 +2962,12 @@ def _gen_kustomize_base(
     `files` is `_kustomize_carrier_files(...)`'s result; when omitted, the
     planned carriers for `tenants` alone (no conf.d to read). `nested` is
     `[(key, conf.d-relative path)]` for the files below the top level
-    (#4266 D′): each a `key=../../conf.d/<path>` entry, plus the encoding
-    marker as a literal — the exporter decodes the keys back into the tree
-    (chart value thresholdConfig.pathEncoded). Without `nested` the output is
-    the same as before #4266.
+    (#4266 D′): each listed under its KEY, a file of this directory like the
+    top-level ones (the README links or copies `conf.d/<path>` here under
+    that name, so the default load restrictor builds a copied base), plus
+    the encoding marker as a literal — the exporter decodes the keys back
+    into the tree (chart value thresholdConfig.pathEncoded). Without `nested`
+    the output is the same as before #4266.
     """
 
     configmap_files = (files if files is not None
@@ -2881,12 +2981,12 @@ def _gen_kustomize_base(
     literal_lines = ''
     if nested:
         file_lines += '\n' + '\n'.join(
-            f'    - {json.dumps(f"{key}=../../conf.d/{rel}")}' for key, rel in nested)
+            f'    - {json.dumps(key)}' for key, _rel in nested)
         literal_lines = (
             "    # #4266: the files above whose key holds `..` are in conf.d\n"
             "    # subdirectories (`/` written `..`). This marker tells the exporter\n"
-            "    # to decode them back into the tree: deploy the chart with\n"
-            "    # thresholdConfig.pathEncoded=true.\n"
+            "    # to decode them back into the tree (the chart's\n"
+            "    # thresholdConfig.pathEncoded, on by default).\n"
             "    literals:\n"
             f"    - {json.dumps(_lib_parse_tree.CONFD_MARKER_KEY + '=path-v1')}\n")
 
@@ -2922,8 +3022,12 @@ def _gen_kustomize_base(
 #: the exporter reads, and a second `*.yml` glob would make bash pass the
 #: unmatched pattern through literally, so `cp` fails on any tree that uses
 #: only one spelling. `find -iname` matches both spellings in any case (the
-#: exporter's rule), `! -name '.*'` skips dotfiles as the exporter does, and
-#: zero matches is rc 0. `-maxdepth 1` because ConfigMap keys are flat.
+#: exporter's rule), `-name '.*' -prune` skips dotfiles and `.`-prefixed
+#: directories as the exporter's walk does, and zero matches is rc 0. #4266
+#: D′: the whole tree, a file in a subdirectory copied under its path-encoded
+#: key (`team/x.yaml` -> `./team..x.yaml`, bash's `${k//\//..}`, hence `bash`
+#: rather than `sh`) — the name `files:` lists it under, so a copied base
+#: builds with kustomize's default load restrictor.
 #: ⛔ `-L`: `iter_config_files` follows symlinks, so a carrier that is a
 #: link (`db-s.yaml -> ../shared/db-s.yaml`) IS in `files:`; plain `-type f`
 #: skipped it and the copied tree could not build. Under `-L`, `-type f` tests
@@ -2944,10 +3048,10 @@ def _gen_kustomize_base(
 #: failed on every file (measured, same run). Under `+` find exits non-zero
 #: when the command does.
 _KUSTOMIZE_COPY_CMD = (
-    "find -L ../../conf.d -maxdepth 1 -type f "
-    "\\( -iname '*.yaml' -o -iname '*.yml' \\) ! -name '.*' "
-    "-exec sh -c 'for f; do rm -f -- \"./${f##*/}\" "
-    "&& cp -- \"$f\" . || exit 1; done' sh {} +"
+    "find -L ../../conf.d -name '.*' -prune -o -type f "
+    "\\( -iname '*.yaml' -o -iname '*.yml' \\) "
+    "-exec bash -c 'for f; do k=${f#../../conf.d/}; k=${k//\\//..}; "
+    "rm -f -- \"./$k\" && cp -- \"$f\" \"./$k\" || exit 1; done' bash {} +"
 )
 
 
@@ -2962,7 +3066,9 @@ def _gen_kustomize_base_readme(files: list[str], namespace: str = 'monitoring',
     `files:` also missed (#1791).
     """
     links = '\n'.join(
-        f'ln -s {shlex.quote("../../conf.d/" + name)} .' for name in files
+        [f'ln -s {shlex.quote("../../conf.d/" + name)} .' for name in files]
+        + [f'ln -s {shlex.quote("../../conf.d/" + rel)} {shlex.quote(key)}'
+           for key, rel in (nested or [])]
     )
     return textwrap.dedent("""\
     # Kustomize Base
@@ -2979,27 +3085,32 @@ def _gen_kustomize_base_readme(files: list[str], namespace: str = 'monitoring',
     ## ⛔ A file added to `conf.d/` later is NOT picked up automatically
 
     `configMapGenerator.files` in `kustomization.yaml` is an explicit list —
-    kustomize does not glob. The list above is every top-level config file
-    that `conf.d/` held when this was generated, except entries that cannot
-    be read or whose name can never be a ConfigMap key (anything outside
-    `[-._a-zA-Z0-9]`); `init` named those on stderr. A tenant file you add
-    afterwards — `.yaml` or `.yml` — has to be linked here AND added to
-    `files:`; otherwise it never becomes a ConfigMap key, while every
-    `conf.d/` tool (and `da-tools validate-config`) still reports it.
+    kustomize does not glob. The list above is every config file that
+    `conf.d/` held when this was generated, except entries that cannot be
+    read or whose name can never be a ConfigMap key (anything outside
+    `[-._a-zA-Z0-9]`); `init` named those on stderr. A file you add
+    afterwards — `.yaml` or `.yml`, at the top or in a subdirectory — has to
+    be linked here AND added to `files:`; otherwise it never becomes a
+    ConfigMap key, while every `conf.d/` tool (and `da-tools
+    validate-config`) still reports it: a tenant with Alertmanager routes and
+    no thresholds. The generated pipeline stops that before apply: its
+    validate job runs `da-tools gitops-check local --dir conf.d
+    --kustomize-base kustomize/base`, which fails (exit 1) naming every
+    `conf.d/` file `files:` does not list, every key it lists with no file,
+    and a missing or stray encoding marker.
 
     ## Files in `conf.d/` subdirectories ship under path-encoded keys
 
     ConfigMap keys are flat, so a file below the top level of `conf.d/` is
-    listed in `files:` as `<key>=../../conf.d/<path>`, its key the path with
-    `/` written `..` (`team/db-x.yaml` → `team..db-x.yaml`), read in place (no
-    link here), and the ConfigMap carries the marker key
+    linked (or copied) here under its key — the path with `/` written `..`
+    (`team/db-x.yaml` → `team..db-x.yaml`) — and listed in `files:` under that
+    name, and the ConfigMap carries the marker key
     `.da-confd-encoding`.{nested_note} The exporter decodes such a ConfigMap
-    back into the tree only when the chart is installed with
-    `thresholdConfig.pathEncoded=true`; without it, it refuses the mount by
-    name and keeps serving its previous config. A path that cannot be such a
-    key (a segment holding `..`, or starting or ending with `.`; two paths
-    that differ only in case) is refused by `da-tools init`, named. A file you
-    add to a subdirectory later has to be added to `files:` the same way.
+    back into the tree (the chart's `thresholdConfig.pathEncoded`, on by
+    default); with it turned off, it refuses the mount by name and keeps
+    serving its previous config. A path that cannot be such a key (a segment
+    holding `..`, or starting or ending with `.`; two paths that differ only
+    in case) is refused by `da-tools init`, named.
 
     ## ⛔ `kustomize build` needs `--load-restrictor` for this layout
 
@@ -3018,10 +3129,12 @@ def _gen_kustomize_base_readme(files: list[str], namespace: str = 'monitoring',
     The generated CI workflow already passes this flag. If your
     deployment tool cannot pass it (some ArgoCD setups need
     `kustomize.buildOptions` configured cluster-side), copy the files
-    in instead of linking them. This copies every top-level config file,
-    both `.yaml` and `.yml`, following symlinks (a broken link is skipped)
-    and skipping dotfiles, and replaces any link or file already here with
-    the same name (so it also works after the `ln -s` setup above):
+    in instead of linking them. This copies every config file, both `.yaml`
+    and `.yml`, at the top level under its name and in subdirectories under
+    its path-encoded key, following symlinks (a broken link is skipped) and
+    skipping dotfiles and `.`-prefixed directories, and replaces any link or
+    file already here with the same name (so it also works after the `ln -s`
+    setup above). It needs `bash`:
 
     ```bash
     {copy_cmd}
@@ -3045,13 +3158,11 @@ def _gen_kustomize_base_readme(files: list[str], namespace: str = 'monitoring',
     ```bash
     helm upgrade --install threshold-exporter {chart} \\
       --version {chart_version} -n {namespace} \\
-      --set thresholdConfig.existingConfigMap=threshold-config{path_encoded_set}
+      --set thresholdConfig.existingConfigMap=threshold-config
     ```
     """).format(links=links, copy_cmd=_KUSTOMIZE_COPY_CMD,
                 nested_note=(f" This base lists {len(nested)} such file(s)." if nested
                              else " This base lists none."),
-                path_encoded_set=(" \\\n  --set thresholdConfig.pathEncoded=true"
-                                  if nested else ""),
                 chart=THRESHOLD_EXPORTER_CHART,
                 chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
                 namespace=shlex.quote(namespace))
