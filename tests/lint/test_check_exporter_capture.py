@@ -132,6 +132,13 @@ def test_the_schema_refuses_an_unpinned_or_unknown_shaped_entry() -> None:
         assert registry_lib.validate_registry(bad), edit
     no_flags = {k: v for k, v in entry.items() if k != "flags"}
     assert registry_lib.validate_registry(_doc(postgresql={"exporters": [no_flags]}))
+    # `config:` lines: one line each, no edge whitespace — the runtime reads a
+    # plan line with `read`, which would strip it and write a file that is not
+    # the registry's line (#3833)
+    rabbit = DOC["packs"]["rabbitmq"]["exporters"][0]
+    for config in ([], ["a = 1 "], [" a = 1"], ["a = 1\nb = 2"], ["a = 1", "a = 1"]):
+        bad = _doc(rabbitmq={"exporters": [{**rabbit, "config": config}]})
+        assert registry_lib.validate_registry(bad), config
 
 
 def test_every_state_of_a_multi_state_entry_names_its_identity() -> None:

@@ -147,7 +147,7 @@ scrape_configs:
 | DB2 | query-exporter（`rule-packs/exporters/db2.yaml`） | `db2_*`、`query_interval`／`query_timestamp`／`queries_total` |
 | ClickHouse | 內建 /metrics | `ClickHouse*` |
 | Kafka | kafka_exporter | `kafka_*` |
-| RabbitMQ | rabbitmq_exporter | `rabbitmq_*` |
+| RabbitMQ | 內建 rabbitmq_prometheus plugin | `rabbitmq_*` |
 
 ### 3.4 N:1 Namespace-Tenant 映射
 

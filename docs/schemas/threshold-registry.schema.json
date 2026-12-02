@@ -117,7 +117,7 @@
                     "type": "array",
                     "minItems": 1,
                     "uniqueItems": true,
-                    "items": {"type": "string", "pattern": "^\\S[^\\n]*$"},
+                    "items": {"type": "string", "pattern": "^\\S([^\\n]*\\S)?$"},
                     "description": "Lines the server's own configuration file must hold, beyond its defaults, for an image that is its own server and takes the setting only from that file (rabbitmq.conf for RabbitMQ). Every deployment writes them; the capture writes exactly these lines to a file its driver's capture_config_args mounts where the server reads its configuration."
                   },
                   "address_flag": {

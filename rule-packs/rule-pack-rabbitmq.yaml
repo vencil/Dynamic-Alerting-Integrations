@@ -61,7 +61,7 @@ groups:
       # Per-queue series only (#3833): the plugin's /metrics serves the queue
       # families per queue — with a `queue` label — only when the broker runs
       # with prometheus.return_per_object_metrics = true (the registry's
-      # `flags:` for this pack). Without it /metrics serves one series per
+      # `config:` for this pack). Without it /metrics serves one series per
       # family that sums every queue on the node, under the same name; the
       # `queue!=""` matcher makes that read as no data instead of a total that
       # silently stands in for "the deepest queue".

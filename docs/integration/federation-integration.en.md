@@ -143,7 +143,7 @@ Edge clusters only need to deploy the corresponding exporter; threshold-exporter
 | DB2 | query-exporter (`rule-packs/exporters/db2.yaml`) | `db2_*`, `query_interval` / `query_timestamp` / `queries_total` |
 | ClickHouse | built-in /metrics | `ClickHouse*` |
 | Kafka | kafka_exporter | `kafka_*` |
-| RabbitMQ | rabbitmq_exporter | `rabbitmq_*` |
+| RabbitMQ | built-in rabbitmq_prometheus plugin | `rabbitmq_*` |
 
 ### 3.4 N:1 Namespace-Tenant Mapping
 

@@ -362,7 +362,7 @@
     "rabbitmq": {
       "label": "RabbitMQ",
       "category": "messaging",
-      "exporter": "rabbitmq_exporter",
+      "exporter": "built-in rabbitmq_prometheus",
       "configMap": "prometheus-rules-rabbitmq",
       "recordingRules": 16,
       "alertRules": 12,
