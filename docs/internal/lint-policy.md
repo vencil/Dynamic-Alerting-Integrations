@@ -113,7 +113,7 @@ reason: <≥30 words 解釋為何此例外合法>
 issue: #<NN>  (optional — 若需後續追蹤)
 ```
 
-**已註冊的 bypass lint-name**：`codename-leak`（Layer 1）、`codename-gate`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）。lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串。
+**已註冊的 bypass lint-name**：`codename-leak`（Layer 1）、`codename-gate`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）、`palette-exemption`（`check_palette_suppressions.py`：某檔被 `eslint-disable-next-line da/no-tailwind-palette` 壓住的色票數上升或出現新理由時放行；只放行豁免的增加，suppressions 計數上升照擋，#4435）。lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串。
 
 **CI 邏輯**（`check_*_lint` GitHub Action）：
 
