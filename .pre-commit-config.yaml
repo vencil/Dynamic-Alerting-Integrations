@@ -670,8 +670,10 @@ repos:
         # starts node). #4369: this used to be a hand list that had drifted
         # far behind the script's. The two are held equal by
         # tests/lint/test_check_codename_leak_portal.py over every tracked
-        # file: edit both together. A directory entry is `<dir>/.*`, except
-        # the portal tree, where only the bundled sources are scanned.
+        # file: edit both together, and codename-gate-check's copy too (same
+        # scope). A directory entry is `<dir>/.*`; the portal is in scope
+        # only through the files its bundle ships (#4402, esbuild's metafile),
+        # which today are exactly its tracked entries/ and src/ js/jsx/json.
         files: |
           (?x)^(
             README(\.en)?\.md
@@ -684,8 +686,7 @@ repos:
                 |shadow-monitoring-sop|grafana-dashboards|interactive-tools)(\.en)?\.md
           | docs/vcs-integration-guide\.md
           | rule-packs/README\.md
-          | tools/portal/README\.md
-          | tools/portal/src/.*\.(js|jsx|ts|tsx)
+          | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
           )$
 
       - id: engagement-disclosure-check
@@ -1147,7 +1148,24 @@ repos:
         entry: python3 -X utf8 scripts/tools/lint/check_codename_gate.py --ci
         language: python
         pass_filenames: false
-        files: ^docs/.*\.md$
+        # #4402: the script scans Layer 1's DEFAULT_SCAN_PATHS (READMEs,
+        # entrypoint.py, the portal's shipped files), not `^docs/.*\.md$`.
+        # Same regex as codename-leak-check; both are held equal to the scope
+        # by tests/lint/test_check_codename_leak_portal.py.
+        files: |
+          (?x)^(
+            README(\.en)?\.md
+          | components/(da-tools|da-portal|threshold-exporter|tenant-api)/README\.md
+          | components/da-tools/app/entrypoint\.py
+          | docs/(getting-started|integration|scenarios|api|design|adr)/.*
+          | docs/(migration-guide|migration-engine|migration-toolkit-installation
+                |troubleshooting|cheat-sheet|cli-reference|architecture-and-design
+                |glossary|governance-security|custom-rule-governance|benchmarks
+                |shadow-monitoring-sop|grafana-dashboards|interactive-tools)(\.en)?\.md
+          | docs/vcs-integration-guide\.md
+          | rule-packs/README\.md
+          | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
+          )$
 
       # Fence hygiene: a yaml code block in docs/ must be one its reader reads.
       # Split out from md-yaml-drift-check (below) on purpose — it covers
