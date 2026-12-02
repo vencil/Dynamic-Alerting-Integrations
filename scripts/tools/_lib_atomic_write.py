@@ -612,6 +612,17 @@ def atomic_write_text(
     _write_in_place(out, content, opts, set_mode=regular)
 
 
+def _group_mismatch(st: os.stat_result, tmp_gid: int, mode: int) -> Optional[str]:
+    """Why replacing would change who may read the file (#4456), or None:
+    the tmp's group (*tmp_gid*, measured) is not the target's, and *mode*
+    gives the group other access than everyone else. With the group bits
+    equal to the other bits the group decides nothing, so it may change."""
+    if tmp_gid == st.st_gid or (mode >> 3) & 0o7 == mode & 0o7:
+        return None
+    return (f"a replacement would move it from group {st.st_gid} to {tmp_gid}, and "
+            f"its mode {mode:04o} gives the group other access than everyone else")
+
+
 def _try_atomic(out: Path, content: Union[str, bytes], st: Optional[os.stat_result],
                 opts: _Opts) -> "tuple[bool, Optional[str]]":
     """Replace *out* atomically: ``(True, None)``, or ``(False, why)`` to fall back.
@@ -630,9 +641,17 @@ def _try_atomic(out: Path, content: Union[str, bytes], st: Optional[os.stat_resu
       rootless / userns container). WARN: since #2128 the in-place write
       then succeeds (its chmod EPERM is only a WARN, see
       :func:`_write_in_place`), so atomicity is really lost and is said so.
-      Only the GROUP not being settable while the owner matches is not a
-      reason: the owner can still rewrite the file, so the replace goes
-      ahead (the group becomes ours);
+      The GROUP is judged by what the tmp really has, below;
+    * the tmp's group, measured (``fstat`` after ``fchown`` / ``fchmod``),
+      is not the target's, and *mode* gives the group other access than
+      everyone else (``0o640``, ``0o660``; not ``0o644`` / ``0o600``):
+      replacing would widen or narrow who may read the file (#4456). WARN.
+      Measured, not inferred from ``fchown``'s errno: ``fchown`` is tried
+      whenever the tmp's measured group differs (a setgid directory gives
+      it ITS group even when the file's group is our egid), and in a userns
+      an unmapped group fails ``fchown`` (EINVAL) while the tmp still has it.
+      Two different unmapped groups both read as the overflow gid there and
+      cannot be told apart. Not under ``atomic_only``, which replaces;
     * the tmp's extended attributes differ from the target's
       (:func:`_xattr_mismatch`) or cannot be compared. Compared AFTER
       ``fchown`` / ``fchmod``: a ``chmod`` of a file whose access ACL was
@@ -669,8 +688,10 @@ def _try_atomic(out: Path, content: Union[str, bytes], st: Optional[os.stat_resu
             # file — readOnlyRootFilesystem + a subPath / `-v file:file`
             # mount), and where it cannot, it reports the real error itself.
             return False, f"cannot create a temporary file beside it ({exc.strerror})"
+        # The tmp's group is measured, not assumed to be our egid: a setgid
+        # directory hands it the directory's group (#4456).
         if st is not None and hasattr(os, "fchown") and (
-                st.st_uid != os.geteuid() or st.st_gid != os.getegid()):
+                st.st_uid != os.geteuid() or os.fstat(fd).st_gid != st.st_gid):
             try:
                 os.fchown(fd, st.st_uid, st.st_gid)
             except OSError as exc:
@@ -690,6 +711,9 @@ def _try_atomic(out: Path, content: Union[str, bytes], st: Optional[os.stat_resu
         else:  # Windows before 3.13: only the read-only bit exists anyway
             os.chmod(tmp_name, opts.mode)
         if st is not None and not opts.atomic_only:
+            why = _group_mismatch(st, os.fstat(fd).st_gid, opts.mode)
+            if why is not None:
+                return False, why
             why = _xattr_mismatch(target, fd)
             if why is not None:
                 return False, why
