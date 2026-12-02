@@ -11,8 +11,12 @@ found. This module finds where that text meets such a scan.
 THE VALUES IT FOLLOWS. A value is a set of atoms `(path, origin)`. The path
 says where, inside the value, PromQL text sits: `()` the value is text;
 `("*",)` it is a collection whose elements are text; `("*", 1)` its elements
-are tuples whose slot 1 is text; `("v",)` a mapping whose values are text.
-`("R",)` marks a da-read parse tree (or a node of one): its `expr` key is a
+are tuples whose slot 1 is text; `("v",)` a mapping whose values are text,
+`("k:q",)` its value under the constant key `"q"`. A parameter starts as
+`("?",)`, structure unknown: each index taken of it extends its origin's
+access path (`r[3]` → the parameter's `("*", 3)` when iterated), so a
+function's summary names exactly where in an argument the text it scans
+sits, and the call site projects the argument along that path. `("R",)` marks a da-read parse tree (or a node of one): its `expr` key is a
 child node, not text. So `[r["expr"] for r in rules]` is a collection of text,
 and `candidate in exprs` — a membership test on the collection — is no scan,
 while `"by (" in expr` is.
@@ -23,12 +27,18 @@ SOURCES (origin "L": the text enters in this function):
   * the PromQL argument of a da-read reader (`READER_ARGS`), read backwards:
     `promql_shape([e])` makes `e` text, `promql_shape(exprs)` makes `exprs` a
     collection of text, `[e for _, e in pairs]` slot 1 of `pairs`'s elements;
-  * the return value of a function that returns (or yields) such text.
+  * the return value of a function that returns (or yields) such text, and
+    of `promql_canonical` (Prometheus' print of each expression);
+  * a parameter a function hands to a reader seeds its callers' argument
+    the same way (a summary).
 
 WHAT IS A PARSE TREE: the result of a call in `TREE_CALLS` and what is read
 out of it, and a name whose `["kind"]` is compared with a node kind of
 `_lib_consumer_read._SHAPE_KEYS` (`node["kind"] == "paren"`: no rule document
-has such a kind; `doc["kind"] == "PrometheusRule"` is no tree).
+has such a kind; `doc["kind"] == "PrometheusRule"` is no tree), and a
+parameter some caller hands a tree. Tree flags are solved to a fixpoint of
+their own (`Analysis.solve`): every round starts from the seeds with the flags
+the last one found, so the answer does not depend on the order of the files.
 
 PROPAGATION. Assignment, unpacking (slot by slot), `for` and comprehension
 targets, walrus; `append` / `add` / `extend` / `x[k] = v` / `setdefault(k,
@@ -44,7 +54,7 @@ a nested function sees the names of the functions around it.
 
 SINKS (a text scan): `re.*` / a compiled pattern's `search` … with a text
 argument; a str method that scans (`split`, `find`, `startswith`,
-`replace`, …) on text; `x in text`; `text in (literal, …)`; `text ==` /
+`replace`, …) on text, argument by position or keyword; `x in text`; `text in (literal, …)`; `text ==` /
 `!=` a str or bytes literal; `match text:`; `fnmatch` on text.
 
 WHERE A FINDING IS: in the function where the text ENTERS — at the sink when
@@ -61,8 +71,9 @@ PromQL in raw file text; values kept on attributes other than `.expr`
 (`self.q = expr`), in globals, or reached through `getattr`, callbacks,
 `functools.partial`, a function passed as a value; calls into modules outside
 `scripts/tools/`; class instantiation (`__init__` parameters); a tree flag
-sticks to a name for the whole function (a name reused for a tree and for a
-rule loses the rule's source); scans not in the sink list (`ord`, `str.isupper`
+holds for a name in the whole function, and for a parameter in every call
+(a name reused for a tree and for a rule, or a helper some caller hands a tree
+and another a rule, loses the rule's source); scans not in the sink list (`ord`, `str.isupper`
 over characters, a dict dispatch on a slice).
 """
 from __future__ import annotations
@@ -103,9 +114,17 @@ STR_TEXTS = frozenset({"split", "rsplit", "splitlines", "partition", "rpartition
 COLLECTION_CALLS = frozenset({"list", "tuple", "set", "frozenset", "sorted", "reversed", "iter"})
 MAX_PATH = 4
 
+_BINDERS = (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.For, ast.AsyncFor, ast.comprehension,
+            ast.NamedExpr, ast.With, ast.AsyncWith, ast.Return, ast.Yield, ast.YieldFrom)
+_MUTATORS = frozenset({"append", "add", "appendleft", "insert", "extend", "update"})
+
 TEXT = ()
 TREE = ("R",)
 LOCAL = ("L",)
+#: a parameter's value whose structure is not known yet: indexing it extends
+#: the origin's access path, so a summary names exactly where in the argument
+#: the text it scans sits
+UNKNOWN = ("?",)
 
 
 def shape_kinds(repo: pathlib.Path) -> frozenset:
@@ -133,15 +152,55 @@ def _under(prefix, atoms):
     return {((prefix,) + p, o) for p, o in atoms if len(p) < MAX_PATH and p != TREE}
 
 
+#: the access step of an index the analysis cannot read (`x[i]`): any slot,
+#: element or value
+ANY = "~"
+
+
+def _step_matches(step, key) -> bool:
+    """A value stored under an unknown key (`v`) may be the one read under a
+    constant key, and the other way round; two different constant keys never."""
+    return (step == key or ANY in (step, key)
+            or (_is_value_key(step) and _is_value_key(key) and "v" in (step, key)))
+
+
 def _strip(atoms, keys):
-    """The atoms one level in: elements (`*`), values (`v`) or slot *keys*."""
+    """The atoms one level in: elements (`*`), values (`v`, `k:<name>`) or
+    slot *keys*. A parameter's unknown value is indexed lazily: its origin's
+    access path grows by the key (by ANY when there is more than one)."""
     out = set()
+    concrete = [k for k in keys if k != "*"]
+    lazy = (keys if len(keys) == 1
+            else tuple(concrete) if len(concrete) == 1 and isinstance(concrete[0], int)
+            else (ANY,))
     for p, o in atoms:
         if p == TREE:
             out.add((TREE, o))
-        elif p and p[0] in keys:
+        elif p == UNKNOWN:
+            if o[0] == "P":
+                for k in lazy:
+                    if len(o[2]) < MAX_PATH:
+                        deeper = ("P", o[1], o[2] + (k,))
+                        out |= {(TEXT, deeper), (UNKNOWN, deeper)}
+        elif p and any(_step_matches(p[0], k) for k in keys):
             out.add((p[1:], o))
     return out
+
+
+def _project(atoms, path):
+    """The part of a value at *path* (an access path of a summary). An
+    element (`*`) of the parameter may be any slot of a tuple passed in, and a
+    slot may be an element of a list passed in."""
+    for step in path:
+        keys = (("*", *range(MAX_PATH)) if step == "*" else (step, "*") if isinstance(step, int)
+                else (step,))
+        atoms = _strip_known(atoms, keys) | _strip({a for a in atoms if a[0] == UNKNOWN}, (step,))
+    return atoms
+
+
+def _strip_known(atoms, keys):
+    return {(p[1:], o) for p, o in atoms
+            if p and p not in (TREE, UNKNOWN) and any(_step_matches(p[0], k) for k in keys)}
 
 
 def _iterate(atoms):
@@ -173,16 +232,31 @@ class Function:
             isinstance(d, ast.Name) and d.id == "staticmethod" for d in node.decorator_list))
         self.positional = params[1:] if self.bound_self else params
         self.params = set(self.positional) | ({p.arg for p in a.kwonlyargs} if a else set())
+        self.nodes = list(_own_nodes(node))
+        #: the nodes that bind or lift a value, and those that may scan one
+        self.binders = [n for n in self.nodes if isinstance(n, _BINDERS) or (
+            isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in _MUTATORS)]
+        self.scanners = [n for n in self.nodes if isinstance(n, (ast.Call, ast.Compare, ast.Match))]
+        self.reset(set())
+
+    def reset(self, trees: set):
+        """Back to the seeds: each parameter at every seed path, and *trees*
+        (names known to hold a parse tree)."""
         self.env: dict[str, set] = defaultdict(set)
         for p in self.params:
-            for sp in ((), ("*",), ("*", 0), ("*", 1), ("v",)):
-                self.env[p].add((sp, ("P", p, sp)))
+            self.env[p] |= {(TEXT, ("P", p, ())), (UNKNOWN, ("P", p, ()))}
+        for name in trees:
+            self.env[name].add((TREE, LOCAL))
         #: summary: (param, seed path, sink kind, sink location)
         self.sinks: set = set()
         #: summary: atoms of the return value (origins L or P)
         self.ret: set = set()
-        self.nodes = list(_own_nodes(node))
+        #: summary: (param, path) — the parameter is handed to a da-read reader there
+        self.reader_params: set = set()
         self.findings: list[Finding] = []
+
+    def trees(self) -> set:
+        return {name for name, atoms in self.env.items() if any(p == TREE for p, _o in atoms)}
 
     def lookup(self, name):
         f = self
@@ -242,7 +316,6 @@ class Analysis:
                     if callee is not None:
                         self.calls[id(f)].append((n, callee))
                         self.callers[id(callee)].add(f)
-            self._seed(f)
 
     # ── indexing and resolution ──────────────────────────────────────────
     def _index(self, m: Module):
@@ -329,7 +402,7 @@ class Analysis:
             if isinstance(n, ast.Call) and _fname(n) in READER_ARGS:
                 for i in READER_ARGS[_fname(n)]:
                     if i < len(n.args):
-                        _seed_reader_arg(f, n.args[i])
+                        _seed_expr(f, n.args[i], ("*",))
 
     # ── values ───────────────────────────────────────────────────────────
     def ev(self, f: Function, n) -> set:
@@ -345,15 +418,15 @@ class Analysis:
                 return {(TEXT, LOCAL)}
             if isinstance(n.slice, ast.Slice):
                 return {(p, o) for p, o in v if p == TEXT or p[:1] == ("*",) or p == TREE}
-            keys = ["*", "v"]
-            if isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, str):
-                keys.append(_key(n.slice.value))
-            elif not isinstance(n.slice, ast.Constant):
-                keys += _keys_in(v)
-            if isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, int):
-                keys.append(n.slice.value)
-            elif not isinstance(n.slice, ast.Constant):
-                keys += list(range(MAX_PATH))
+            k = n.slice.value if isinstance(n.slice, ast.Constant) else None
+            if isinstance(k, str):
+                keys = [_key(k)]  # a mapping's value under that key (or under an unknown one)
+            elif isinstance(k, int):
+                keys = [k, "*"]  # a tuple's slot, or a list's element
+            elif k is None:
+                keys = ["*", "v", *_keys_in(v), *range(MAX_PATH)]
+            else:
+                keys = []
             out = _strip(v, tuple(keys))
             if not (isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, str)):
                 out |= {(TEXT, o) for p, o in v if p == TEXT}  # a character of a text
@@ -415,6 +488,8 @@ class Analysis:
         name = _fname(n)
         if name in TREE_CALLS:
             return {(TREE, LOCAL)}
+        if name == "promql_canonical":  # Prometheus' print of each expression: PromQL text
+            return {(("*",), LOCAL)}
         fn = n.func
         if isinstance(fn, ast.Attribute):
             recv = self.ev(f, fn.value)
@@ -423,9 +498,9 @@ class Analysis:
             if _is_tree(recv) and name not in ("join",):
                 return {(TREE, LOCAL)}
             if name == "items":
-                return {(("*", 1) + p[1:], o) for p, o in recv if p and _is_value_key(p[0])}
+                return _under("*", _under(1, _strip(recv, ("v",))))
             if name == "values":
-                return {(("*",) + p[1:], o) for p, o in recv if p and _is_value_key(p[0])}
+                return _under("*", _strip(recv, ("v",)))
             if name == "join" and n.args:
                 return {(TEXT, o) for p, o in _iterate(self.ev(f, n.args[0])) if p == TEXT}
             if name in STR_TEXTS:
@@ -459,8 +534,11 @@ class Analysis:
         for p, o in callee.ret:
             if o[0] == "P":
                 _, pname, sp = o
-                out |= {(p + q[len(sp):], o2) for q, o2 in bound.get(pname, ())
-                        if q[:len(sp)] == sp and len(p + q[len(sp):]) <= MAX_PATH}
+                sub = _project(bound.get(pname, set()), sp)
+                if p[-1:] == UNKNOWN:
+                    out |= {(p[:-1] + q, o2) for q, o2 in sub if len(p[:-1] + q) <= MAX_PATH}
+                else:
+                    out |= {(p, o2) for q, o2 in sub if q == TEXT}
             elif p == TREE:
                 out.add((TREE, LOCAL))
             else:
@@ -468,7 +546,10 @@ class Analysis:
         return out
 
     def bind(self, f: Function, call: ast.Call, callee: Function) -> dict:
-        out: dict[str, set] = {}
+        return {k: self.ev(f, e) for k, e in self.bind_exprs(call, callee).items()}
+
+    def bind_exprs(self, call: ast.Call, callee: Function) -> dict:
+        out: dict = {}
         args = list(call.args)
         if callee.bound_self and isinstance(call.func, ast.Attribute) \
                 and isinstance(call.func.value, ast.Name) and call.func.value.id in callee.module.classes:
@@ -476,10 +557,10 @@ class Analysis:
         for i, a in enumerate(args):
             if isinstance(a, ast.Starred) or i >= len(callee.positional):
                 break
-            out[callee.positional[i]] = self.ev(f, a)
+            out[callee.positional[i]] = a
         for kw in call.keywords:
             if kw.arg in callee.params:
-                out[kw.arg] = self.ev(f, kw.value)
+                out[kw.arg] = kw.value
         return out
 
     # ── one function, to its own fixpoint ────────────────────────────────
@@ -492,19 +573,32 @@ class Analysis:
                 env |= new
                 changed = True
         elif isinstance(target, (ast.Tuple, ast.List)):
-            for i, e in enumerate(target.elts):
+            for e, slots in _slots(target.elts):
                 if isinstance(e, ast.Starred):
                     changed |= self._assign(f, e.value, {a for a in atoms if a[0][:1] == ("*",)})
                 else:
-                    changed |= self._assign(f, e, _strip(atoms, (i, "*")))
+                    changed |= self._assign(f, e, _strip(atoms, (*slots, "*")))
         elif isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name):
-            key = "*" if isinstance(target.slice, ast.Constant) and isinstance(target.slice.value, int) else "v"
+            k = target.slice.value if isinstance(target.slice, ast.Constant) else None
+            key = "*" if isinstance(k, int) else _key(k) if isinstance(k, str) else "v"
             changed |= self._assign(f, target.value, _under(key, atoms))
         return changed
 
     def step(self, f: Function) -> bool:
         changed = False
-        for n in f.nodes:
+        for call, callee in self.calls[id(f)]:
+            # a parameter a caller hands a parse tree is a tree (the next round
+            # of solve() starts it so)
+            for pname, e in self.bind_exprs(call, callee).items():
+                if (TREE, LOCAL) not in callee.env[pname] and _is_tree(self.ev(f, e)):
+                    callee.env[pname].add((TREE, LOCAL))
+            if callee.reader_params:
+                exprs = self.bind_exprs(call, callee)
+                for pname, path in list(callee.reader_params):
+                    # a parameter that takes text or a tree is a reader's only as text
+                    if pname in exprs and not _is_tree(self.ev(f, exprs[pname])):
+                        changed |= _seed_expr(f, exprs[pname], path)
+        for n in f.binders:
             if isinstance(n, ast.Assign):
                 v = self.ev(f, n.value)
                 for t in n.targets:
@@ -557,7 +651,10 @@ class Analysis:
     def sinks_of(self, f: Function):
         """(node, kind, text atoms, where) for every scan in *f* — direct, or
         through a call whose summary says the argument reaches one."""
-        for n in f.nodes:
+        calls = defaultdict(list)
+        for call, callee in self.calls[id(f)]:
+            calls[id(call)].append(callee)
+        for n in f.scanners:
             if isinstance(n, ast.Call):
                 fn = n.func
                 name = _fname(n)
@@ -572,21 +669,24 @@ class Analysis:
                         continue
                     if name in RE_FUNCS:
                         hit = set()
-                        for a in n.args:
+                        for a in [*n.args, *(kw.value for kw in n.keywords)]:
                             hit |= _text(self.ev(f, a))
                         if hit:
                             yield n, f"re.{name}", hit, None
                             continue
-                if name in ("fnmatch", "fnmatchcase") and n.args:
-                    hit = _text(self.ev(f, n.args[0]))
+                if name in ("fnmatch", "fnmatchcase") and (n.args or n.keywords):
+                    hit = set()
+                    for a in [*n.args[:1], *(kw.value for kw in n.keywords if kw.arg == "name")]:
+                        hit |= _text(self.ev(f, a))
                     if hit:
                         yield n, "fnmatch", hit, None
-                for call, callee in [c for c in self.calls[id(f)] if c[0] is n]:
+                for callee in calls.get(id(n), ()):
+                    call = n
                     bound = None
                     for pname, sp, kind, where in list(callee.sinks):
                         if bound is None:
                             bound = self.bind(f, call, callee)
-                        hit = {(TEXT, o) for p, o in bound.get(pname, ()) if p == sp}
+                        hit = {(TEXT, o) for p, o in _project(bound.get(pname, set()), sp) if p == TEXT}
                         if hit:
                             yield n, kind, hit, where
             elif isinstance(n, ast.Compare):
@@ -623,23 +723,21 @@ class Analysis:
         return len(f.sinks) != before
 
     def solve(self):
-        queue = list(self.functions)
-        queued = {id(f) for f in queue}
-        while queue:
-            f = queue.pop()
-            queued.discard(id(f))
-            ret_before = len(f.ret)
-            env_changed = False
-            while self.step(f):
-                env_changed = True
-            changed = self.summarize(f) or len(f.ret) != ret_before
-            # callers read our summaries; nested functions read our names
-            wake = (list(self.callers[id(f)]) if changed else []) + (
-                list(f.children.values()) if env_changed else [])
-            for g in wake:
-                if id(g) not in queued:
-                    queue.append(g)
-                    queued.add(id(g))
+        """To a fixpoint; then again from the seeds with every name found to
+        hold a parse tree marked from the start, until that set settles — a
+        tree flag that arrives late would otherwise leave text read off the
+        tree behind, and the answer would depend on the order of the files."""
+        trees: dict[int, set] = {}
+        while True:
+            for f in self.functions:
+                f.reset(trees.get(id(f), set()))
+            for f in self.functions:
+                self._seed(f)
+            self._solve_once()
+            now = {id(f): f.trees() for f in self.functions}
+            if now == trees:
+                break
+            trees = now
         for f in self.functions:
             here = f"{f.module.rel}:{f.qualname}"
             for n, kind, hit, where in self.sinks_of(f):
@@ -648,6 +746,25 @@ class Analysis:
                         label = kind if where is None or where == here else f"{kind} in {where}"
                         f.findings.append(Finding(f.module.rel, f.qualname, label, n.lineno))
                         break
+
+    def _solve_once(self):
+        queue = list(self.functions)
+        queued = {id(f) for f in queue}
+        while queue:
+            f = queue.pop()
+            queued.discard(id(f))
+            before = (len(f.ret), len(f.reader_params))
+            env_changed = False
+            while self.step(f):
+                env_changed = True
+            changed = self.summarize(f) or (len(f.ret), len(f.reader_params)) != before
+            # callers read our summaries; nested functions read our names
+            wake = (list(self.callers[id(f)]) if changed else []) + (
+                list(f.children.values()) if env_changed else [])
+            for g in wake:
+                if id(g) not in queued:
+                    queue.append(g)
+                    queued.add(id(g))
 
     def findings(self) -> "list[Finding]":
         return [x for f in self.functions for x in f.findings]
@@ -694,32 +811,72 @@ def _names_a_kind(node, kinds) -> bool:
     return False
 
 
-def _seed_reader_arg(f: Function, arg):
-    """The PromQL argument of a reader, read backwards onto the names it is
-    built from."""
-    def name_of(e):
-        if isinstance(e, ast.Call) and _fname(e) == "str" and e.args:
-            e = e.args[0]
-        return e.id if isinstance(e, ast.Name) else None
+def _seed_expr(f: Function, e, path) -> bool:
+    """*e* holds PromQL text at *path* (it is handed to a reader there): read
+    that backwards onto the names it is built from. A parameter so seeded is
+    a summary: its callers' arguments are seeded the same way."""
+    if isinstance(e, ast.Call) and _fname(e) in ("str", *COLLECTION_CALLS) and e.args:
+        return _seed_expr(f, e.args[0], path)
+    if isinstance(e, ast.BinOp):
+        return _seed_expr(f, e.left, path) | _seed_expr(f, e.right, path)
+    if isinstance(e, ast.Name):
+        atom = (path, LOCAL)
+        changed = atom not in f.env[e.id]
+        f.env[e.id].add(atom)
+        if e.id in f.params and (e.id, path) not in f.reader_params:
+            f.reader_params.add((e.id, path))
+            changed = True
+        return changed
+    if isinstance(e, ast.Subscript) and isinstance(e.value, ast.Name) and isinstance(e.slice, ast.Constant):
+        k = e.slice.value
+        step = k if isinstance(k, int) else _key(k) if isinstance(k, str) else None
+        if step is not None and len(path) < MAX_PATH:
+            return _seed_expr(f, e.value, (step, *path))
+        return False
+    if path[:1] != ("*",):
+        return False
+    rest = path[1:]
+    if isinstance(e, (ast.List, ast.Tuple, ast.Set)):
+        changed = False
+        for x in e.elts:
+            changed |= _seed_expr(f, x.value, path) if isinstance(x, ast.Starred) else _seed_expr(f, x, rest)
+        return changed
+    if isinstance(e, (ast.ListComp, ast.GeneratorExp, ast.SetComp)) and len(e.generators) == 1:
+        gen = e.generators[0]
+        # which slot of the iterated value's elements the element expression is
+        elt, inner = e.elt, rest
+        while isinstance(elt, ast.Subscript) and isinstance(elt.slice, ast.Constant):
+            k = elt.slice.value
+            inner = ((k if isinstance(k, int) else _key(k)), *inner)
+            elt = elt.value
+        if isinstance(elt, ast.Call) and _fname(elt) == "str" and elt.args:
+            elt = elt.args[0]
+        if not isinstance(elt, ast.Name):
+            return False
+        if isinstance(gen.target, ast.Name) and gen.target.id == elt.id:
+            return _seed_expr(f, gen.iter, ("*", *inner)[:MAX_PATH])
+        if isinstance(gen.target, ast.Tuple):
+            for t, slots in _slots(gen.target.elts):
+                if isinstance(t, ast.Name) and t.id == elt.id:
+                    changed = False
+                    for slot in slots:
+                        changed |= _seed_expr(f, gen.iter, ("*", slot, *inner)[:MAX_PATH])
+                    return changed
+    return False
 
-    if isinstance(arg, ast.Call) and _fname(arg) in COLLECTION_CALLS and arg.args:
-        arg = arg.args[0]
-    if isinstance(arg, ast.Name):
-        f.env[arg.id].add((("*",), LOCAL))
-    elif isinstance(arg, (ast.List, ast.Tuple)):
-        for e in arg.elts:
-            nm = name_of(e)
-            if nm:
-                f.env[nm].add((TEXT, LOCAL))
-    elif isinstance(arg, (ast.ListComp, ast.GeneratorExp)) and len(arg.generators) == 1:
-        gen, elt = arg.generators[0], name_of(arg.elt)
-        if elt and isinstance(gen.iter, ast.Name):
-            if isinstance(gen.target, ast.Name) and gen.target.id == elt:
-                f.env[gen.iter.id].add((("*",), LOCAL))
-            elif isinstance(gen.target, ast.Tuple):
-                for i, t in enumerate(gen.target.elts):
-                    if isinstance(t, ast.Name) and t.id == elt:
-                        f.env[gen.iter.id].add((("*", i), LOCAL))
+
+def _slots(elts):
+    """(element, the tuple slots it may stand for) of an unpacking target:
+    after a starred element the arity is unknown, so a later element may be
+    any slot from its own position on."""
+    star = next((i for i, x in enumerate(elts) if isinstance(x, ast.Starred)), None)
+    for i, x in enumerate(elts):
+        if star is None or i < star:
+            yield x, (i,)
+        elif i == star:
+            yield x, ()
+        else:
+            yield x, tuple(range(i - 1, MAX_PATH))
 
 
 def analyse(repo: pathlib.Path, files: "list[pathlib.Path]") -> "list[Finding]":

@@ -21,8 +21,10 @@ the day the analysis learns one, the test (and this list) has to change:
     global, or reached through `getattr`, `functools.partial`, a callback or a
     function passed as a value; class instantiation (`__init__`);
   * calls into modules outside `scripts/tools/`;
-  * a name used once for a parse tree and once for a rule loses the rule's
-    `expr` as a source (a tree flag holds for the whole function);
+  * a name used once for a parse tree and once for a rule, or a helper one
+    caller hands a tree and another a rule, loses the rule's `expr` as a
+    source (a tree flag holds for the whole function, and for a parameter in
+    every call);
   * scans not in the sink list: `ord`, a str predicate (`isupper`) over the
     characters, a dict dispatch on a slice.
 """
@@ -45,6 +47,7 @@ from _tree import repo_files  # noqa: E402
 REPO = HERE.parents[1]
 ROOT = "scripts/tools/"
 
+_NUMBER = "a number literal cut at its node's start/end: the tree carries no number values"
 _DISPLAY = ("an excerpt cut at the node's start/end, whitespace collapsed for a message: "
             "nothing is read off it")
 
@@ -60,12 +63,10 @@ ALLOWED: "dict[tuple[str, str, str], tuple[int, str]]" = {
      "in-literal in scripts/tools/lint/check_critical_tier_twins.py:_renamed"): (
         2, "the first byte of a name matcher cut at its start/end: whether the author wrote the "
            "name bare or quoted, kept by the rewrite — the tree has the name, not its spelling"),
-    ("scripts/tools/ops/onboard_platform.py", "extract_threshold_candidates",
-     "in in scripts/tools/ops/migrate_rule.py:_plain_number"): (
-        1, "a number literal cut at its node's start/end: the tree carries no number values"),
-    ("scripts/tools/ops/onboard_platform.py", "extract_threshold_candidates",
-     "==literal in scripts/tools/ops/migrate_rule.py:_plain_number"): (
-        1, "a number literal cut at its node's start/end: the tree carries no number values"),
+    **{(path, qual, f"{sink} in scripts/tools/ops/migrate_rule.py:_plain_number"): (1, _NUMBER)
+       for path, qual in (("scripts/tools/ops/onboard_platform.py", "extract_threshold_candidates"),
+                          ("scripts/tools/ops/migrate_rule.py", "parse_expr"))
+       for sink in ("in", "==literal")},
 }
 
 
@@ -214,6 +215,77 @@ _FOUND = {
         def f(rule):
             return fnmatch.fnmatch(rule["expr"], "*rate*")
     """,
+    "a_tuple_slot_past_the_second": """
+        import re
+        def check(rows):
+            return [r for r in rows if re.search("x", r[3])]
+        def f(rules):
+            return check([(1, 2, 3, r["expr"]) for r in rules])
+    """,
+    "a_constant_key_handed_to_a_helper": """
+        def check(d):
+            return "by (" in d["q"]
+        def f(rule):
+            return check({"q": rule["expr"], "name": rule["alert"]})
+    """,
+    "returned_by_a_helper": """
+        def norm(e):
+            return e.strip()
+        def f(rule):
+            return norm(rule["expr"]).startswith("sum")
+    """,
+    "returned_through_a_tuple_slot": """
+        def pick(pair):
+            return pair
+        def f(rule):
+            name, e = pick((rule["alert"], rule["expr"]))
+            return e.startswith("sum")
+    """,
+    "collected_with_setdefault": """
+        def f(rules):
+            by = {}
+            for r in rules:
+                by.setdefault(r["alert"], []).append(r["expr"])
+            return [e for es in by.values() for e in es if "or" in e]
+    """,
+    "a_closure_returning_the_text": """
+        def f(rule):
+            expr = rule["expr"]
+            def get():
+                return expr
+            return get().split()
+    """,
+    "after_a_starred_target": """
+        import re
+        def f(rules):
+            for *_, e in [(1, 2, r["expr"]) for r in rules]:
+                re.search("x", e)
+    """,
+    "canonical_print": """
+        import _lib_consumer_read
+        def f(exprs):
+            return [c for c in _lib_consumer_read.promql_canonical(exprs) if c.startswith("sum")]
+    """,
+    "a_regex_keyword_argument": """
+        import re
+        def f(rule):
+            return re.search("x", string=rule["expr"])
+    """,
+    "another_key_handed_to_a_reader": """
+        import _lib_consumer_read
+        def f(targets):
+            _lib_consumer_read.promql_shape([t["query"] for t in targets])
+            return [t for t in targets if "rate(" in t["query"]]
+    """,
+    "a_parameter_a_helper_hands_to_a_reader": """
+        import _lib_consumer_read
+        def read(exprs):
+            return _lib_consumer_read.promql_shape(exprs)
+        def f(targets):
+            qs = [t["query"] for t in targets]
+            read(qs)
+            return [q for q in qs if q.endswith(")")]
+    """,
     "a_helper_in_another_module": """
         import other
         def f(rule):
@@ -259,6 +331,29 @@ _CLEAN = {
             parsed = parse(rule["expr"], name)
             return parsed["name"].endswith("_total")
     """,
+    "a_tree_child_read_through_a_name": """
+        def walk(node):
+            kind = node["kind"]
+            if kind == "paren":
+                inner = node["expr"]
+                return inner.startswith("x")
+            return False
+    """,
+    "another_constant_key_of_the_same_mapping": """
+        def f(rule):
+            entry = {}
+            entry["q"] = rule["expr"]
+            entry["alert"] = rule["alert"]
+            return entry["alert"].startswith("Da")
+    """,
+    "a_tree_handed_to_a_helper": """
+        from _lib_consumer_read import promql_shape
+        def child(t):
+            return t["expr"]
+        def f(rule):
+            (tree,) = promql_shape([rule["expr"]])
+            return "x" in child(tree)
+    """,
     "a_tree_from_a_reader": """
         from _lib_consumer_read import promql_shape
         def f(rule):
@@ -296,6 +391,22 @@ _KNOWN_MISSES = {
             return [c for c in rule["expr"] if c.isupper()]
     """,
 }
+
+
+def test_the_answer_does_not_depend_on_the_order_of_the_files(tmp_path):
+    """A tree flag found late (a helper returning a reader's tree) must not
+    leave text read off the tree behind in one order and not the other."""
+    tools = tmp_path / "scripts" / "tools"
+    _tree(tmp_path,
+          a="import b\ndef f():\n    t = b.get()\n    x = t['expr']\n    return '(' in x\n",
+          b="from _lib_consumer_read import promql_shape\ndef get():\n    return promql_shape(['x'])[0]\n",
+          c="import re\nimport d\ndef f(r):\n    return re.search('x', d.text(r))\n",
+          d="def text(r):\n    return r['expr']\n")
+    files = sorted(tools.glob("*.py"))
+    forward = sorted(_scan(tmp_path, files))
+    backward = sorted(_scan(tmp_path, list(reversed(files))))
+    assert forward == backward
+    assert [k[0].rsplit("/", 1)[-1] for k in forward] == ["c.py"], forward
 
 
 @pytest.mark.parametrize("name", sorted(_KNOWN_MISSES))
