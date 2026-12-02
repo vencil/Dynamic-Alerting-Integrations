@@ -165,6 +165,6 @@ pre-commit run --hook-stage manual --all-files   # manual stage（較重）
 
 ⚠️ 兩個容易誤讀的讀數：權威訊號是 `mergeable_state`，而 `mergeable_state: unstable` 的意思是 required checks 都過了、只有非必要的 check 紅，**可以 merge**。另一個是 combined-status（`GET /commits/<sha>/status`）：本 repo 的 CI 走 check-runs，`.github/workflows/` 裡沒有任何一支提到 `statuses:`（grep 零命中），所以它**常常**回空 `contexts`。⛔ 但先前這裡寫的「**一律**回 `state: pending` 且 `contexts` 為空」不成立——第三方 App 仍會寫 legacy status：[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 兩個 head 上實測皆回 `state: success` + 一筆 `context: CodeRabbit`。⇒ 空集合**不能**拿來判斷「還有東西沒跑完」，非空也**不代表** CI 有結論；兩個方向都要回頭看 `mergeable_state` 與 check-runs。
 
-⚠️ 編輯 PR body 只會重觸發**自己在 `on.pull_request.types` 宣告了 `edited` 的那些 workflow**，不是全部。[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 實測：`commitlint` / `planning-status-sync` / `self-review-pass2` 三支重跑，**主 `CI` 沒有**（`ci.yml` 沒寫 `types:`，預設值不含 `edited`）。⇒ 別預設改 body 就是一輪完整 CI。
+⚠️ 編輯 PR body 只會重觸發**自己在 `on.pull_request.types` 宣告了 `edited` 的那些 workflow**，不是全部。[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 實測：`commitlint` / `planning-status-sync` / `self-review-pass2` 三支重跑（後者自 #4224 A6 併入 `commitlint`），**主 `CI` 沒有**（`ci.yml` 沒寫 `types:`，預設值不含 `edited`）。⇒ 別預設改 body 就是一輪完整 CI。
 
 ⛔ 而「哪些 workflow 吃 `edited`」**不能用 grep 問**：`grep -l 'edited' .github/workflows/*` 會撈到 `ci.yml`，而它的命中**全在英文註解裡**（`a matrix edited to match one side` 之類），沒有一個是 trigger。要問就解析 YAML 的 `on.pull_request.types`（解析失敗要當成量不到、列出來，不可靜默跳過）——這條本身就是本檔反覆在講的那個形狀的活例：**述詞比對的是字串，而問題問的是結構。**
