@@ -788,6 +788,20 @@ func (cm *configMetrics) SetDefaultsParseFailures(parseFailed []string) {
 	cm.set.PlatformFilesUnusable.Set(float64(rootPlatformFilesIn(parseFailed)))
 }
 
+// SetLastReloadSuccessful re-Sets da_config_last_reload_successful (#4414):
+// 1 when the last load or reload attempt left a committed config that answers
+// for the source, 0 when it failed. Nil-receiver safe.
+func (cm *configMetrics) SetLastReloadSuccessful(ok bool) {
+	if cm == nil {
+		return
+	}
+	v := 0.0
+	if ok {
+		v = 1
+	}
+	cm.set.LastReloadSuccessful.Set(v)
+}
+
 // rootPlatformFilesIn counts the scan keys of keys that are root platform
 // files other than `_defaults` (#4415): a `_`-prefixed name at the conf.d
 // root. Such a file may carry `profiles:` (any platform file may, see

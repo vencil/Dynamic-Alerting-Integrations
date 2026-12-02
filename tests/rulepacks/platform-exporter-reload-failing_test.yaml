@@ -1,0 +1,78 @@
+# promtool behavioural test for ConfigReloadFailing (#4414). The alert reads a
+# STATE gauge the exporter re-Sets on every load / reload attempt and every
+# watch tick (da_config_last_reload_successful: 1 = the committed config
+# answers for the source, 0 = the last attempt failed). Scrape 30s.
+#
+# Contract:
+#   1) a failing reload FIRES within 10m and KEEPS firing while it fails;
+#   2) it RESOLVES on the first scrape after a successful reload;
+#   3) a blip shorter than `for: 10m` fires nothing;
+#   4) one replica failing while the other succeeds still fires (min), once.
+# Run: promtool test rules tests/rulepacks/platform-exporter-reload-failing_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-platform.yaml
+
+evaluation_interval: 30s
+
+tests:
+  # 1) + 2) Failing from 2m30s through 30m30s; fixed at 31m.
+  - interval: 30s
+    name: failing-reload-fires-and-holds-until-fixed
+    input_series:
+      - series: 'da_config_last_reload_successful{job="threshold-exporter", instance="10.0.0.9:8080"}'
+        values: '1x4 0x56 1x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: ConfigReloadFailing
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: ConfigReloadFailing
+        exp_alerts: &reload_failing
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              job: threshold-exporter
+            exp_annotations:
+              description: |
+                The threshold-exporter's last config load or reload attempt
+                failed and has kept failing for more than 10 minutes. It keeps
+                serving the last config it committed, so every edit made since
+                is ignored. Single-file mode: the file cannot be read or does
+                not parse (exporter log: "WARN: cannot check config ..." or
+                "ERROR: failed to reload config: ..."). Directory mode: the
+                tree cannot be scanned or the reload failed (log: "ERROR:
+                debounced reload failed: ..."; ConfigScanFailing names a scan
+                cause). Fix the source; the next tick reloads and the alert
+                resolves.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+              summary: "Threshold-exporter config reload failing for >10m — last good config still served, edits ignored"
+      - eval_time: 30m
+        alertname: ConfigReloadFailing
+        exp_alerts: *reload_failing
+      - eval_time: 31m
+        alertname: ConfigReloadFailing
+        exp_alerts: []
+
+  # 3) A blip shorter than `for: 10m` fires nothing.
+  - interval: 30s
+    name: reload-failing-blip-fires-nothing
+    input_series:
+      - series: 'da_config_last_reload_successful{job="threshold-exporter", instance="10.0.0.9:8080"}'
+        values: '1x4 0x10 1x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ConfigReloadFailing
+        exp_alerts: []
+
+  # 4) One replica failing, the other fine: one alert, no instance / pod.
+  - interval: 30s
+    name: one-replica-failing-fires-once
+    input_series:
+      - series: 'da_config_last_reload_successful{job="threshold-exporter", instance="10.0.0.9:8080", pod="threshold-exporter-a"}'
+        values: '0x40'
+      - series: 'da_config_last_reload_successful{job="threshold-exporter", instance="10.0.0.10:8080", pod="threshold-exporter-b"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ConfigReloadFailing
+        exp_alerts: *reload_failing
