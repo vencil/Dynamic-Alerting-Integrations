@@ -101,11 +101,12 @@ func nullMatrixObserve(t *testing.T, dir, tenantKey string) nullMatrixObs {
 	t.Helper()
 	var o nullMatrixObs
 
-	cfg, rep, err := config.LoadDirReport(dir, log.New(io.Discard, "", 0))
+	at := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
+	cfg, rep, _, err := config.LoadDirReportWrittenAt(dir, log.New(io.Discard, "", 0), at) // the instant served (#4436)
 	if err != nil {
-		t.Fatalf("LoadDirReport: %v", err)
+		t.Fatalf("LoadDirReportWrittenAt: %v", err)
 	}
-	sv, err := servedValues(cfg, time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC), rep.Undeliverable, false, nil, nil)
+	sv, err := servedValues(cfg, at, rep.Undeliverable, false, nil, nil)
 	if err != nil {
 		t.Fatalf("servedValues: %v", err)
 	}

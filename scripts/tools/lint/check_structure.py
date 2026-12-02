@@ -76,6 +76,7 @@ ALLOWED_TOOLS_ROOT = {
     "_lib_metric_sources.py",  # #1595 D1b: metric family → source table; operator-generate's portability derivation
     "_lib_exporter_presence.py",  # #3771, #4097: exporter kind → presence metric (read from the registry); the inline presence exprs of 3 alerts
     "_lib_doc_yaml_inventory.py",  # #3416: the one inventory of the docs' ```yaml examples (drift / unit-sanity lints, Go loader test)
+    "_lib_portal_bundle.py",  # #4402: the portal files the production bundle ships (esbuild metafile inputs; both codename lints)
     "metric-dictionary.yaml",
     "metric_labels.json",  # #4387: generated beside _lib_metric_sources.py (same-dir lookup; the image ships tools flat)
     "validate_all.py",

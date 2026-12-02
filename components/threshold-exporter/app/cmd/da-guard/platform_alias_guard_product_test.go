@@ -61,7 +61,7 @@ func aliasServed(t *testing.T, dir, body string) string {
 	if err := os.WriteFile(filepath.Join(dir, "tx.yaml"), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, err := config.LoadDir(dir, log.New(io.Discard, "", 0))
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at (#4436)
 	if err != nil {
 		t.Fatalf("LoadDir: %v", err)
 	}

@@ -422,12 +422,13 @@ func servedRows(t *testing.T, root string) []string {
 			t.Fatal(err)
 		}
 	}
-	cfg, _, err := config.LoadDir(dir, log.New(io.Discard, "", 0))
+	at := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), at) // the instant resolved at (#4436)
 	if err != nil {
-		t.Fatalf("LoadDir: %v", err)
+		t.Fatalf("LoadDirAt: %v", err)
 	}
 	var out []string
-	for _, r := range cfg.ResolveAt(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)) {
+	for _, r := range cfg.ResolveAt(at) {
 		out = append(out, fmt.Sprintf("%s/%s_%s %s %g", r.Tenant, r.Component, r.Metric, r.Severity, r.Value))
 	}
 	sort.Strings(out)

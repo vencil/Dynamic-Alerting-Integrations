@@ -99,12 +99,14 @@ func servedWarningAt(t *testing.T, dir, tenantFile, key string, at []time.Time) 
 	if err := os.WriteFile(filepath.Join(dir, "tx.yaml"), []byte(tenantFile), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, err := config.LoadDir(dir, log.New(io.Discard, "", 0))
-	if err != nil {
-		t.Fatal(err)
-	}
 	out := make([]float64, len(at))
 	for i, now := range at {
+		// Loaded for each instant read, as the exporter loads for the instant
+		// it serves: the merge decides `expires:` at load (#4436).
+		cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), now)
+		if err != nil {
+			t.Fatal(err)
+		}
 		found := false
 		for _, r := range cfg.ResolveAt(now) {
 			if r.Tenant == "tx" && r.Severity == "warning" && r.Component+"_"+r.Metric == key {

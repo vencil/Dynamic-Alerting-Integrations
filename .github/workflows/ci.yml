@@ -250,7 +250,8 @@ jobs:
           pre-commit run bat-ascii-purity-check --all-files
           pre-commit run design-token-usage --all-files
           # #4292: the Tailwind palette ratchet (ESLint, portal deps installed above)
-          # and its suppressions-vs-diff-base check.
+          # and its suppressions-vs-diff-base check. PR_BODY (set on the step)
+          # enables `bypass-lint: palette-exemption` for exemption growth (#4435).
           pre-commit run palette-eslint --all-files
           pre-commit run palette-suppressions-diff --all-files
           pre-commit run tool-consistency-check --all-files
