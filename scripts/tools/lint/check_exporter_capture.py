@@ -117,7 +117,6 @@ _PILOT = ("not yet checked against a real exporter: the PostgreSQL pack is the #
           "(owner ruling 2026-11-28), the remaining packs wait on its numbers")
 UNVERIFIED: dict[str, str] = {
     "mongodb": _PILOT + "; #4354 lists two names no percona/mongodb_exporter version serves together",
-    "kafka": _PILOT,
     "rabbitmq": _PILOT,
     "jvm": _PILOT,
 }

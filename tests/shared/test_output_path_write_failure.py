@@ -4403,6 +4403,13 @@ UNREACHED_WRITER_CALLS: dict[tuple[str, str, str], int] = {
     ("ops/onboard_platform.py", "write_migration_csv", "write_operator_output_or_die"): 1,
     ("ops/onboard_platform.py", "write_outputs", "write_onboard_hints"): 1,
     ("ops/operator_generate.py", "write_crds", "write_yaml_crd"): 1,
+    # #4250, batch guard: the migrated state files, one batch — `--state-dir`
+    # has no row (NO_ROW: `MIGRATIONS` is empty, no control run migrates
+    # one). Held in process by
+    # tests/shared/test_multi_target_write_judges_every_target_first.py
+    # (test_batch6_a_read_only_last_target_leaves_every_target_untouched,
+    # test_batch6_state_reconcile_writes_atomic_only).
+    ("ops/state_reconcile.py", "reconcile", "write_repo_artifacts"): 1,
 }
 
 
