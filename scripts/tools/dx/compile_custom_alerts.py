@@ -702,8 +702,18 @@ def main() -> int:
     # byo_check.py verifies the live flow; CustomRecipeDiskInert is the runtime backstop.
     byo_check = ("da-tools byo-check prometheus" if repo is None
                  else "byo_check.py prometheus")  # #4225: the image's command there
-    if any("kubelet_volume_stats_" in r.get("expr", "")
-           for g in groups for r in g.get("rules", [])):
+    # The metrics the compiled rules read, off their parse trees (#4264): a
+    # substring of the text also took a label value or `x_container_fs_y`.
+    cr = sync._consumer_read()
+    try:
+        reads = {name for names in cr.promql_metric_names(
+                     [r.get("expr", "") for g in groups for r in g.get("rules", [])],
+                     raise_refused=True)
+                 for name in names}
+    except cr.ConsumerReadError as exc:
+        print(f"ERROR: {cr.error_text(exc)}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+    if any(name.startswith("kubelet_volume_stats_") for name in reads):
         print("  ⚠ disk-recipe prerequisite: a disk-fill recipe (kubelet_volume_stats_*) "
               "compiled — it only fires if the cluster has CSI NodeGetVolumeStats and a kubelet "
               "volume-stats scrape job that keeps the tenant namespaces. Verify the live flow "
@@ -714,8 +724,7 @@ def main() -> int:
     # I/O to cgroup blkio — network volumes (NFS/EFS) bypass blkio and emit 0. It is
     # PER-CONTAINER, not per-PVC. We INFORM at author-time; byo_check.py is the live
     # fidelity gate (no runtime sentinel — an inert IOPS recipe is always platform-side).
-    if any("container_fs_" in r.get("expr", "")
-           for g in groups for r in g.get("rules", [])):
+    if any(name.startswith("container_fs_") for name in reads):
         print("  ⚠ disk-IOPS-recipe prerequisite: a disk-IOPS recipe (container_fs_*) compiled "
               "— it only fires if cadvisor scrapes container_fs from the tenant namespaces "
               "AND the storage exposes I/O to cgroup blkio (network volumes like NFS/EFS bypass "
@@ -723,7 +732,6 @@ def main() -> int:
               "after a representative load test.", file=sys.stderr)
 
     produced = sync._extract(groups)
-    cr = sync._consumer_read()
     # #3982: the artifact's preconditions before the first read — a FIFO
     # would block the erase guard's read and --check's, a device read as
     # an empty pack.
