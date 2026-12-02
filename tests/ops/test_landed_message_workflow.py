@@ -11,11 +11,14 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
+
+from _platform_fs import symlink_or_skip
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/main-commit-message.yaml"
@@ -33,7 +36,9 @@ def _step_scripts() -> list[str]:
 # `-e` and `pipefail` on. ⛔ Not `( step ) || exit $?` in one script — bash
 # ignores `set -e` inside a subshell on the left of `||`, so a failure in the
 # middle of a step would read as success.
-ACTIONS_BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
+_BASH = shutil.which("bash")
+pytestmark = pytest.mark.skipif(_BASH is None, reason="bash not on PATH")
+ACTIONS_BASH = [_BASH or "bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -63,7 +68,7 @@ def _run_job(tmp_path: Path, commits: list[tuple[str, str, str]],
         refs[_commit(repo, rel, msg)] = head_ref
     after = _git(repo, "rev-parse", "HEAD")
     # The step runs the engine by its repo-relative path.
-    (repo / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
+    symlink_or_skip(ROOT / "scripts", repo / "scripts", target_is_directory=True)
     _git(repo, "update-index", "--assume-unchanged", "README.md")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
