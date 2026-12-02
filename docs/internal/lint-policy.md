@@ -95,6 +95,15 @@ def get_added_lines(file_path, base="origin/main"):
 
 Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 re-run CI。**這是預期行為**，不是 bug——它正是「合併後的最終狀態必須合法」的保證。
 
+### 代號 lint 讀 portal 的方式（#4369、#4402）
+
+`check_codename_leak.py`（Layer 1）與 `check_codename_gate.py`（Layer 2）讀 `tools/portal` 的方式相同，且共用同一組函式：
+
+- **範圍是會出貨的檔**：由 esbuild metafile 的 inputs 決定（`node tools/portal/build.mjs --inputs`，經 `scripts/tools/_lib_portal_bundle.py`）。被 import 進 bundle 的 JSON 資料檔要掃；`tools/portal` 底下的 README、`CLAUDE.md` 等開發者文件，以及沒有被任何 entry import 的原始碼不掃。inputs 取不到（沒有 node、esbuild 沒裝、build 失敗、inputs 裡沒有 portal 自己的檔）時結束碼 2，不會當成「沒有東西要掃」。
+- **只看使用者看得到的文字**：原始碼用 TypeScript parser 取字串字面值、template 文字、JSX 文字與 JSX 屬性字串，註解與 front matter 不看；JSON 看每個字串 token，物件的 key 也算，因為 portal 會用 `Object.keys`／`Object.entries` 把 key 顯示出來，lint 分不出哪些 key 會上畫面。
+- **多行字面值整段擋，是設計**：diff 模式下，一個字面值（多行 template 或 JSX 文字）只要有一行是新增行，整段都檢查。只改其中一行時，同一段裡別行的舊代號也會被回報。一個字面值算一段 UI 文字，這和其他檔案逐行比對的行為不同，但不是誤報；處理方式是一併改掉那個舊代號。
+- **已知邊界：跳脫寫法不在範圍**。比對的是字面值的原始碼片段，不是解碼後的值，所以 `"PR-1"`、JSX entity `PR-&#49;2` 這類寫法不會命中；字串拼接、由變數組字也一樣。這些屬於刻意規避，靜態掃描本來就擋不了，目前不處理。日後要處理，做法是改掃解碼後的值，並另外維護解碼後文字與原始行號的對應。
+
 ## 4. Bypass 機制（PR-level，僅限 (b) class）
 
 ### 為什麼要 bypass

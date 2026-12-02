@@ -31,9 +31,16 @@ Bypass (per lint-policy.md §4): if a finding is intentional, add to PR body:
 CI passes ${{ github.event.pull_request.body }} via $PR_BODY env var or
 --pr-body-file <path>; matched bypass turns hard-fail into warning + exit 0.
 
-Portal sources (#4369): a ``.js`` / ``.jsx`` / ``.ts`` / ``.tsx`` file under
-``tools/portal/src`` is not scanned line by line. It is parsed with the
-TypeScript compiler from the portal's own ``node_modules`` (the lockfile's
+Portal (#4369, #4402): under ``tools/portal`` only the files the production
+bundle ships are scanned, as esbuild's metafile lists them
+(``node tools/portal/build.mjs --inputs``, through ``_lib_portal_bundle``):
+the sources the entries import and the JSON data files they import. A
+README, a CLAUDE.md or a source nothing imports is not shipped and not
+scanned. When the inputs cannot be listed (no node, esbuild missing, a build
+that fails, no portal file among them) there is no scope: exit 2.
+
+None of these files is read line by line. A ``.js`` / ``.jsx`` / ``.ts`` /
+``.tsx`` file is parsed with the TypeScript compiler from the portal's own ``node_modules`` (the lockfile's
 version), after the same front-matter strip the build applies
 (``stripFrontmatter`` imported from ``tools/portal/esbuild-shared.mjs``), and
 only text a reader can see is checked: string literals, template literal
@@ -42,7 +49,21 @@ Comments (``//``, ``/* */``, JSDoc) and the front matter never reach the
 patterns: the production bundle is minified and drops them. In diff mode a
 literal counts when any of its lines is an added line (a template with
 substitutions counts as one literal, from its opening to its closing
-backtick); a hit is reported at the line of the literal it sits on.
+backtick); a hit is reported at the line of the literal it sits on. So a
+multi-line template or JSX text is checked whole: editing one of its lines
+reports an old codename on another line of the same literal too. That is by
+design (one literal is one piece of UI text), not a false positive.
+
+A shipped ``.json`` file is checked string by string: every JSON string
+token, object keys included, since the portal renders keys as well as values
+(``Object.keys`` / ``Object.entries`` over the data files); numbers, booleans
+and the structure are not text. A file of another type in the bundle has no
+reader here: exit 2 until one is added.
+
+Out of scope, by construction: the patterns match a literal's source text,
+not its decoded value, so an escaped codename (``"PR-\\u0031"``, a JSX
+entity) or one assembled from parts (concatenation, a variable) is not
+caught. Those are deliberate evasion, which a static scan cannot stop.
 
 The parse runs in node, located and judged through ``_lib_engine``
 (``("node", "visible-text")``). It runs only when a portal source is in the
@@ -51,14 +72,18 @@ scan; then no node, no typescript under ``tools/portal/node_modules`` (run
 that does not return one result per file, or a file typescript cannot
 parse, is no verdict: exit 2, with or without ``--ci``.
 
-The pre-commit hook's ``files:`` regex mirrors DEFAULT_SCAN_PATHS; the
-parity is held by tests/lint/test_check_codename_leak_portal.py.
+The pre-commit hooks' ``files:`` regex (this hook's and
+``codename-gate-check``'s) mirrors DEFAULT_SCAN_PATHS, with the portal's
+shipped files in place of the portal tree; the parity is held by
+tests/lint/test_check_codename_leak_portal.py.
 
 Exit codes:
     0  no leaks (or bypass matched with audit-trail warning)
     1  leaks found (with --ci)
     2  diff base ref missing (fix the CI workflow's fetch-depth or base ref),
-       or the portal sources could not be parsed (node / typescript missing)
+       or the portal could not be read: the bundle's inputs could not be
+       listed, or a shipped file could not be parsed (node / esbuild /
+       typescript missing)
 """
 from __future__ import annotations
 
@@ -82,6 +107,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 import _lib_engine  # noqa: E402
+import _lib_portal_bundle  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     get_diff_added_lines,
@@ -146,11 +172,11 @@ DEFAULT_SCAN_PATHS = [
     "docs/interactive-tools.md",
     "docs/interactive-tools.en.md",
     "rule-packs/README.md",
-    "tools/portal/README.md",
-    # T0 — the portal's own UI text (#4369). Only its .js/.jsx/.ts/.tsx files
-    # (PORTAL_SOURCE_SUFFIXES) are scanned, and they are parsed: only
-    # literals and JSX text are checked.
-    "tools/portal/src",
+    # T0 — the portal's own UI text (#4369, #4402). Not walked: the files the
+    # production bundle ships stand in for the tree (_lib_portal_bundle), and
+    # they are parsed, so only literals, JSX text and JSON strings are
+    # checked. Its README / CLAUDE.md are developer docs and do not ship.
+    "tools/portal",
 ]
 
 # Wider set used by --scope full. Adds helm/ + tests/ where some internal
@@ -272,9 +298,11 @@ _CODE_COMMENT_PREFIXES = {
 
 
 PORTAL_DIR = REPO_ROOT / "tools" / "portal"
-#: Files under this tree with these suffixes are parsed, not read by line.
-PORTAL_SRC = "tools/portal/src"
+#: The DEFAULT_SCAN_PATHS entry whose files are the bundle's shipped inputs.
+PORTAL_ROOT = "tools/portal"
+#: Shipped files the TypeScript parser reads; ``.json`` is read here.
 PORTAL_SOURCE_SUFFIXES = (".js", ".jsx", ".ts", ".tsx")
+PORTAL_JSON_SUFFIX = ".json"
 
 #: The node driver (ESM). It loads the lockfile's typescript from the
 #: portal's own node_modules and the build's front-matter strip from
@@ -357,34 +385,77 @@ process.stdout.write(JSON.stringify(results));
 """
 
 
-def _in_portal_src(path: Path) -> bool:
+def is_portal_file(path: Path) -> bool:
+    """True for a file under ``tools/portal``: in the scan only when the
+    bundle ships it, and then read through a parser, never line by line."""
     try:
-        path.resolve().relative_to((REPO_ROOT / PORTAL_SRC).resolve())
+        path.resolve().relative_to(PORTAL_DIR.resolve())
     except ValueError:
         return False
     return True
 
 
-def is_portal_source(path: Path) -> bool:
-    """True for a .js/.jsx/.ts/.tsx file under ``tools/portal/src``."""
-    return _in_portal_src(path) and path.suffix.lower() in PORTAL_SOURCE_SUFFIXES
-
-
 class PortalParseUnavailable(Exception):
-    """The portal sources could not be parsed: no verdict (exit 2)."""
+    """The portal could not be read: no verdict (exit 2)."""
+
+
+def portal_shipped_files() -> list[Path]:
+    """The portal files the production bundle ships (the scan's portal
+    scope). Raises :class:`PortalParseUnavailable` when they cannot be
+    listed: an empty scope would read as a clean one."""
+    try:
+        return _lib_portal_bundle.shipped_files(PORTAL_DIR)
+    except _lib_portal_bundle.PortalBundleUnavailable as e:
+        raise PortalParseUnavailable(f"{e}\nthe portal ({PORTAL_ROOT}) was not scanned") from None
+
+
+#: One JSON string token. Outside a string, valid JSON has no `"`, so a left
+#: to right scan finds every key and value string, each on one line.
+_JSON_STRING_RE = re.compile(r'"(?:[^"\\\n]|\\.)*"')
+
+
+def json_string_nodes(text: str) -> list[tuple[int, int, str]]:
+    """Every string token of a JSON document, keys included, as
+    ``(line, line, token)``. Keys count because the portal renders them too
+    (``Object.keys`` / ``Object.entries`` over its data files), and the lint
+    cannot tell which ones reach the screen; numbers, booleans and the
+    structure are not text. Raises ``ValueError`` for text that is not JSON."""
+    json.loads(text)
+    out: list[tuple[int, int, str]] = []
+    for m in _JSON_STRING_RE.finditer(text):
+        line = text.count("\n", 0, m.start()) + 1
+        out.append((line, line, m.group(0)))
+    return out
 
 
 def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
                          ) -> dict[Path, list[tuple[int, int, str]]]:
-    """Every user-visible literal of each portal source in *paths*, as
-    ``(start_line, end_line, text)``. A file that is not UTF-8 has none (it
-    is the JSX syntax lint's finding, not this one's).
+    """Every user-visible piece of text of each shipped portal file in
+    *paths*, as ``(start_line, end_line, text)``: a source's literals and
+    JSX text (the TypeScript parser), a JSON file's strings. A file that is
+    not UTF-8 has none (it is the JSX syntax lint's finding, not this one's).
 
     Raises :class:`PortalParseUnavailable` when node or the portal's
-    typescript is missing, or the run does not cover every file."""
+    typescript is missing, the run does not cover every file, a JSON file is
+    not JSON, or a file is of a type nothing here reads."""
+    out: dict[Path, list[tuple[int, ...]]] = {}
     sources: list[dict] = []
     by_label: dict[str, Path] = {}
     for p in paths:
+        suffix = p.suffix.lower()
+        if suffix == PORTAL_JSON_SUFFIX:
+            try:
+                out[p] = json_string_nodes(p.read_text(encoding="utf-8"))
+            except (UnicodeDecodeError, PermissionError):
+                out[p] = []
+            except ValueError as e:
+                raise PortalParseUnavailable(
+                    f"{p.as_posix()} is not JSON ({e}): its strings were not scanned") from None
+            continue
+        if suffix not in PORTAL_SOURCE_SUFFIXES:
+            raise PortalParseUnavailable(
+                f"{p.as_posix()} ships in the portal bundle, and nothing here reads a "
+                f"{suffix or 'suffix-less'} file: its text was not scanned")
         try:
             text = p.read_text(encoding="utf-8")
         except (UnicodeDecodeError, PermissionError):
@@ -393,11 +464,11 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
         by_label[label] = p
         sources.append({"path": label, "source": text})
     if not sources:
-        return {}
+        return out
     node = _lib_engine.locate("node")
     if isinstance(node, _lib_engine.NoVerdict):
         raise PortalParseUnavailable(
-            f"{node.reason}; the portal sources under {PORTAL_SRC} were not scanned")
+            f"{node.reason}; the portal sources under {PORTAL_ROOT} were not scanned")
     env = dict(os.environ, DA_PORTAL_DIR=str(portal_dir.resolve()))
     result = _lib_engine.run(node, "visible-text",
                              ["--input-type=module", "-e", NODE_DRIVER],
@@ -405,16 +476,17 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
                              expect={"paths": list(by_label)})
     if isinstance(result, _lib_engine.NoVerdict):
         raise PortalParseUnavailable(
-            f"{result.message()}\nthe portal sources under {PORTAL_SRC} were not scanned")
+            f"{result.message()}\nthe portal sources under {PORTAL_ROOT} were not scanned")
     unparsed = [f"{r['path']}:{r['error']}" for r in result.data if r.get("error")]
     if unparsed:
         raise PortalParseUnavailable(
             "typescript could not parse " + "; ".join(unparsed)
             + " — its literals were not scanned (lint_jsx_syntax.py names the syntax error)")
-    return {by_label[r["path"]]: [(n["start"], n["end"], n["text"],
-                                   *n.get("gate", (n["start"], n["end"])))
-                                  for n in r["nodes"]]
-            for r in result.data}
+    for r in result.data:
+        out[by_label[r["path"]]] = [(n["start"], n["end"], n["text"],
+                                     *n.get("gate", (n["start"], n["end"])))
+                                    for n in r["nodes"]]
+    return out
 
 
 def scan_nodes(nodes: list[tuple[int, ...]],
@@ -446,10 +518,16 @@ def _is_code_comment(line: str, suffix: str) -> bool:
 
 
 def iter_files(scan_paths: list[str]) -> list[Path]:
+    """The files under *scan_paths*. The portal entry stands for the files
+    its bundle ships (:func:`portal_shipped_files`), so this raises
+    :class:`PortalParseUnavailable` when they cannot be listed."""
     allowlist_paths = {(REPO_ROOT / rel).resolve() for rel in PER_FILE_ALLOWLIST}
     out: list[Path] = []
     for entry in scan_paths:
         p = REPO_ROOT / entry
+        if entry.rstrip("/") == PORTAL_ROOT:
+            out.extend(f for f in portal_shipped_files() if f not in allowlist_paths)
+            continue
         if not p.exists():
             continue
         if p.is_file():
@@ -465,9 +543,9 @@ def iter_files(scan_paths: list[str]) -> list[Path]:
                 continue
             if child.resolve() in allowlist_paths:
                 continue
-            # Under the portal tree only the bundled sources are UI text; its
-            # README and JSON data files are not taken on by #4369.
-            if _in_portal_src(child) and not is_portal_source(child):
+            # The portal is in scope only through its own entry: what its
+            # bundle ships, not what its tree holds (#4402).
+            if is_portal_file(child):
                 continue
             out.append(child)
     return out
@@ -566,7 +644,11 @@ def main() -> int:
     args = parser.parse_args()
 
     scan_paths = FULL_SCAN_PATHS if args.scope == "full" else DEFAULT_SCAN_PATHS
-    files = iter_files(scan_paths)
+    try:
+        files = iter_files(scan_paths)
+    except PortalParseUnavailable as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     # Resolve scan mode
     base = None
@@ -582,12 +664,12 @@ def main() -> int:
         scan_mode = f"diff vs {base_label}"
         scanner = lambda fp: scan_file_diff(fp, base)  # noqa: E731
 
-    # Portal sources are parsed (#4369); in diff mode only those with added
-    # lines are sent. None = every literal counts (full scan, or git failed
+    # Shipped portal files are parsed (#4369, #4402); in diff mode only
+    # those with added lines are read. None = every literal counts (full scan, or git failed
     # and the file falls back to a full scan as scan_file_diff does).
     portal_added: dict[Path, set[int] | None] = {}
     for fp in files:
-        if not is_portal_source(fp):
+        if not is_portal_file(fp):
             continue
         if base is None:
             portal_added[fp] = None
@@ -609,7 +691,7 @@ def main() -> int:
     findings: list[tuple[str, int, str, str, str]] = []
     for fp in files:
         rel = fp.relative_to(REPO_ROOT).as_posix()
-        if is_portal_source(fp):
+        if is_portal_file(fp):
             hits = (scan_nodes(portal_nodes[fp], portal_added[fp])
                     if fp in portal_nodes else [])
         else:
@@ -652,6 +734,12 @@ def main() -> int:
         f"    bypass-lint: codename-leak\n"
         f"    reason: <≥30 words explaining why this is legitimate>\n"
         f"  See docs/internal/lint-policy.md §4 for bypass spec."
+        + (
+            "\n\n  A tools/portal hit is reported per literal: a multi-line template\n"
+            "  or JSX text is checked whole when any of its lines was added, so an\n"
+            "  old codename on another line of it counts too (by design)."
+            if any(is_portal_file(REPO_ROOT / rel) for rel, *_ in findings) else ""
+        )
     )
     return EXIT_VIOLATION if args.ci else EXIT_OK
 

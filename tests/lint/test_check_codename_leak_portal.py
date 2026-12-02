@@ -1,21 +1,28 @@
-"""check_codename_leak reads the portal's sources through a parser (#4369).
+"""The codename lints read the portal through a parser (#4369, #4402).
 
 Pinned contracts
 ----------------
-1. **Only user-visible text is scanned** in ``tools/portal/src``: string
-   literals, template literal text, JSX text and JSX attribute strings. ``//``,
+1. **Only user-visible text is scanned** in the portal: string literals,
+   template literal text, JSX text and JSX attribute strings. ``//``,
    ``/* */`` and JSDoc comments and the YAML front matter (stripped by the
    build's own ``stripFrontmatter``) are not. A ``//`` inside a string is
-   still a string.
+   still a string. A JSON data file: every string token, keys included.
 2. **Diff mode**: a literal counts when any of its lines was added.
-3. **No verdict is exit 2**: no node, or no typescript under the portal.
-4. **Parity**: the pre-commit hook's ``files:`` matches exactly the tracked
-   files under DEFAULT_SCAN_PATHS.
+3. **Scope is what the bundle ships** (esbuild's metafile, ``build.mjs
+   --inputs``): an imported JSON file is scanned, a README / CLAUDE.md / a
+   source nothing imports is not.
+4. **No verdict is exit 2**: no node, no typescript under the portal, or
+   inputs that cannot be listed (a build that fails, no esbuild, none of the
+   portal's own files among them). Never an empty, clean scope.
+5. **Layer 2** (check_codename_gate) reads the portal through the same
+   functions: comments are not leaks, visible text is.
+6. **Parity**: both hooks' ``files:`` match exactly the tracked files in the
+   scan.
 
-The parse is the real one (the lockfile's typescript under
-tools/portal/node_modules), so those tests need ``make portal-deps``; without
-it they skip, and with ``VIBE_REQUIRE_PORTAL_ESBUILD=1`` (the CI test jobs
-install the portal deps) a missing install fails instead.
+The parse and the bundle are the real ones (the lockfile's typescript and
+esbuild under tools/portal/node_modules), so those tests need ``make
+portal-deps``; without it they skip, and with ``VIBE_REQUIRE_PORTAL_ESBUILD=1``
+(the CI test jobs install the portal deps) a missing install fails instead.
 """
 from __future__ import annotations
 
@@ -33,6 +40,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "lint"))
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
 
+import _lib_portal_bundle  # noqa: E402
 import check_codename_leak as ccl  # noqa: E402
 
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_codename_leak.py"
@@ -149,13 +157,226 @@ def test_scan_nodes_intersection_without_a_parser():
     assert [h[0] for h in ccl.scan_nodes(nodes, {9, 3})] == [4, 9]
 
 
-def test_only_portal_sources_are_parsed():
-    src = REPO_ROOT / ccl.PORTAL_SRC
-    assert ccl.is_portal_source(src / "x" / "a.jsx")
-    assert ccl.is_portal_source(src / "a.ts")
-    assert not ccl.is_portal_source(src / "x" / "README.md")
-    assert not ccl.is_portal_source(_PORTAL / "build.mjs")
-    assert not ccl.is_portal_source(REPO_ROOT / "docs" / "a.js")
+def test_portal_files_are_those_under_the_portal_tree():
+    assert ccl.is_portal_file(_PORTAL / "src" / "x" / "a.jsx")
+    assert ccl.is_portal_file(_PORTAL / "entries" / "a.entry.jsx")
+    assert ccl.is_portal_file(_PORTAL / "src" / "data.json")
+    assert not ccl.is_portal_file(REPO_ROOT / "docs" / "a.js")
+    assert not ccl.is_portal_file(REPO_ROOT / "tools" / "portalx" / "a.jsx")
+
+
+# ── JSON: every string token, keys included ────────────────────────────────
+
+def test_json_strings_keys_included_are_the_text():
+    text = '{\n  "C-8": 1,\n  "a": ["x", "see PR-12"],\n  "n": 12,\n  "esc": "q\\"PR-3"\n}\n'
+    nodes = ccl.json_string_nodes(text)
+    assert ("C-8" in nodes[0][2]) and nodes[0][:2] == (2, 2)
+    hits = [(ln, m) for ln, _l, m, _ in ccl.scan_nodes(nodes)]
+    assert hits == [(2, "C-8"), (3, "PR-12"), (5, "PR-3")]
+
+
+def test_json_numbers_and_structure_are_not_text():
+    assert ccl.scan_nodes(ccl.json_string_nodes('{"a": [1, 2], "b": true}')) == []
+
+
+def test_json_that_is_not_json_is_no_verdict(tmp_path):
+    bad = tmp_path / "bad.json"
+    bad.write_text('{"a": "PR-1",}', encoding="utf-8")
+    with pytest.raises(ccl.PortalParseUnavailable, match="is not JSON"):
+        ccl.extract_visible_text([bad])
+
+
+def test_a_shipped_file_nothing_reads_is_no_verdict(tmp_path):
+    css = tmp_path / "a.css"
+    css.write_text(".a{}", encoding="utf-8")
+    with pytest.raises(ccl.PortalParseUnavailable, match="nothing here reads"):
+        ccl.extract_visible_text([css])
+
+
+# ── scope: what the bundle ships (esbuild's metafile, #4402) ───────────────
+
+def _require_bundler() -> None:
+    _require_parser()
+    if (_PORTAL / "node_modules" / "esbuild" / "package.json").is_file():
+        return
+    msg = "the portal's esbuild is not installed (make portal-deps)"
+    if os.environ.get("VIBE_REQUIRE_PORTAL_ESBUILD") == "1":
+        pytest.fail(f"VIBE_REQUIRE_PORTAL_ESBUILD=1 but {msg} — the CI install step regressed")
+    pytest.skip(msg)
+
+
+def _portal_fixture(tmp_path: Path, *, entry_imports: str = "import './../src/tool.jsx';\n",
+                    files: dict[str, str] | None = None, node_modules: bool = True) -> Path:
+    """A repo root holding a one-entry portal built by the real build.mjs:
+    entries/tool.entry.jsx imports src/tool.jsx, which imports src/data.json."""
+    root = tmp_path / "repo"
+    portal = root / "tools" / "portal"
+    (portal / "entries").mkdir(parents=True)
+    (portal / "src").mkdir()
+    for name in ("build.mjs", "esbuild-shared.mjs"):
+        shutil.copy(_PORTAL / name, portal / name)
+    if node_modules:
+        (portal / "node_modules").symlink_to(_PORTAL / "node_modules", target_is_directory=True)
+    (portal / "manifest.json").write_text('{"entries": ["tool"]}', encoding="utf-8")
+    (portal / "entries" / "tool.entry.jsx").write_text(entry_imports, encoding="utf-8")
+    base = {
+        "src/tool.jsx": "// C-8 note\nimport data from './data.json';\n"
+                        "export default () => <p>{data.title}</p>;\n",
+        "src/data.json": '{\n  "title": "clean"\n}\n',
+        "src/README.md": "# dev notes\n\nWave 1 / C-8 history\n",
+        "src/orphan.jsx": "export const a = 'C-8';\n",
+        "CLAUDE.md": "C-8 for agents\n",
+    }
+    base.update(files or {})
+    for rel, text in base.items():
+        (portal / rel).write_text(text, encoding="utf-8")
+    return root
+
+
+def _use_fixture(monkeypatch, root: Path) -> None:
+    monkeypatch.setattr(ccl, "REPO_ROOT", root)
+    monkeypatch.setattr(ccl, "PORTAL_DIR", root / "tools" / "portal")
+    monkeypatch.setattr(ccl, "DEFAULT_SCAN_PATHS", [ccl.PORTAL_ROOT])
+
+
+def _layer1(monkeypatch, capsys, *argv: str) -> tuple[int, str]:
+    monkeypatch.setattr(sys, "argv", ["check_codename_leak.py", "--full-scan", *argv])
+    monkeypatch.delenv("PR_BODY", raising=False)
+    rc = ccl.main()
+    out = capsys.readouterr()
+    return rc, out.out + out.err
+
+
+def test_the_scope_is_what_the_bundle_ships(tmp_path):
+    _require_bundler()
+    root = _portal_fixture(tmp_path)
+    portal = root / "tools" / "portal"
+    shipped = {p.relative_to(portal.resolve()).as_posix()
+               for p in _lib_portal_bundle.shipped_files(portal)}
+    assert shipped == {"entries/tool.entry.jsx", "src/tool.jsx", "src/data.json"}
+
+
+def test_a_clean_bundle_passes_though_unshipped_files_carry_codenames(
+        tmp_path, monkeypatch, capsys):
+    """README.md, CLAUDE.md, a source nothing imports, and a comment in a
+    shipped source all hold C-8: none of it ships to a user."""
+    _require_bundler()
+    _use_fixture(monkeypatch, _portal_fixture(tmp_path))
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 0, out
+    assert "in 3 file(s)" in out, out
+
+
+@pytest.mark.parametrize("data,line", [
+    ('{\n  "title": "shipped in C-8"\n}\n', 2),
+    ('{\n  "title": "ok",\n  "C-8": "x"\n}\n', 3),       # a key is text too
+])
+def test_a_codename_in_shipped_json_is_caught(tmp_path, monkeypatch, capsys, data, line):
+    _require_bundler()
+    _use_fixture(monkeypatch, _portal_fixture(tmp_path, files={"src/data.json": data}))
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 1, out
+    assert f"tools/portal/src/data.json:{line}: [Letter-prefix planning id] 'C-8'" in out, out
+    assert "checked whole" in out, out          # the multi-line literal note
+
+
+def test_an_entry_file_is_in_scope(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    entry = "import './../src/tool.jsx';\nexport const t = 'PR-12';\n"
+    _use_fixture(monkeypatch, _portal_fixture(tmp_path, entry_imports=entry))
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 1 and "entries/tool.entry.jsx:2" in out, out
+
+
+@pytest.mark.parametrize("ci", [["--ci"], []], ids=["ci", "report"])
+@pytest.mark.parametrize("break_it", ["unresolved-import", "no-node-modules"])
+def test_inputs_that_cannot_be_listed_are_exit_2(tmp_path, monkeypatch, capsys, ci, break_it):
+    _require_bundler()
+    root = (_portal_fixture(tmp_path, entry_imports="import './../src/missing.jsx';\n")
+            if break_it == "unresolved-import"
+            else _portal_fixture(tmp_path, node_modules=False))
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, *ci)
+    assert rc == 2, out
+    assert "build.mjs --inputs" in out and "was not scanned" in out, out
+
+
+def test_inputs_with_no_portal_file_are_no_verdict(tmp_path):
+    """A bundle whose metafile lists only virtual modules / node_modules
+    leaves the scope unknown: not an empty (clean) scope."""
+    if not shutil.which("node"):
+        pytest.skip("node is not on PATH")
+    portal = tmp_path / "portal"
+    portal.mkdir()
+    (portal / "build.mjs").write_text(
+        "process.stdout.write(JSON.stringify(['lucide-virtual:lucide-react',"
+        f" {str(portal / 'node_modules' / 'r' / 'i.js')!r}]));\n", encoding="utf-8")
+    with pytest.raises(_lib_portal_bundle.PortalBundleUnavailable, match="none of them a portal file"):
+        _lib_portal_bundle.shipped_files(portal)
+    (portal / "build.mjs").write_text("process.stdout.write('[]');\n", encoding="utf-8")
+    with pytest.raises(_lib_portal_bundle.PortalBundleUnavailable, match="non-empty list"):
+        _lib_portal_bundle.shipped_files(portal)
+
+
+def test_a_failed_listing_is_exit_2_not_an_empty_scope(monkeypatch, capsys):
+    def boom(_portal):
+        raise _lib_portal_bundle.PortalBundleUnavailable("no inputs (test)")
+    monkeypatch.setattr(_lib_portal_bundle, "shipped_files", boom)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2 and "no inputs (test)" in out, out
+
+
+# ── Layer 2 reads the portal through the same parser and scope ─────────────
+
+def _gate():
+    import importlib.util
+    script = REPO_ROOT / "scripts" / "tools" / "lint" / "check_codename_gate.py"
+    spec = importlib.util.spec_from_file_location("check_codename_gate", script)
+    gate = importlib.util.module_from_spec(spec)
+    sys.modules["check_codename_gate"] = gate
+    spec.loader.exec_module(gate)
+    return gate
+
+
+def _layer2(monkeypatch, capsys, root: Path) -> tuple[int, str]:
+    gate = _gate()
+    _use_fixture(monkeypatch, root)
+    monkeypatch.setattr(gate, "REPO_ROOT", root)
+    monkeypatch.setattr(gate, "DEFAULT_SCAN_PATHS", [ccl.PORTAL_ROOT])
+    monkeypatch.setattr(sys, "argv", ["check_codename_gate.py", "--ci"])
+    monkeypatch.delenv("PR_BODY", raising=False)
+    rc = gate.main()
+    out = capsys.readouterr()
+    return rc, out.out + out.err
+
+
+def test_layer2_does_not_read_portal_comments_or_unshipped_files(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    tool = ("---\ntitle: t\npurpose: |\n  from Wave 2\n---\n"
+            "// C-8 note\n/* Track A */\nimport data from './data.json';\n"
+            "export default () => <p>{/* Phase .a */}{data.title}</p>;\n")
+    rc, out = _layer2(monkeypatch, capsys, _portal_fixture(tmp_path, files={"src/tool.jsx": tool}))
+    assert rc == 0, out
+    assert "Internal leaks:          0" in out, out
+
+
+@pytest.mark.parametrize("rel,text,line", [
+    ("src/tool.jsx", "import data from './data.json';\n"
+                     "export default () => <p title=\"x\">\n  since Wave 2\n</p>;\n", 3),
+    ("src/tool.jsx", "import d from './data.json';\nexport const a = `x\n${d}\nC-8`;\n", 4),
+    ("src/data.json", '{\n  "title": "Track A"\n}\n', 2),
+])
+def test_layer2_reports_visible_portal_text(tmp_path, monkeypatch, capsys, rel, text, line):
+    _require_bundler()
+    rc, out = _layer2(monkeypatch, capsys, _portal_fixture(tmp_path, files={rel: text}))
+    assert rc == 1, out
+    assert f"tools/portal/{rel}:{line}:" in out, out
+
+
+def test_layer2_inputs_that_cannot_be_listed_are_exit_2(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    rc, out = _layer2(monkeypatch, capsys, _portal_fixture(tmp_path, node_modules=False))
+    assert rc == 2 and "was not scanned" in out, out
 
 
 # ── no verdict ─────────────────────────────────────────────────────────────
@@ -172,7 +393,7 @@ def test_no_node_is_exit_2(tmp_path, ci):
         env=dict(_ENV, PATH=str(tmp_path / "empty-bin")), stdin=subprocess.DEVNULL)
     assert proc.returncode == 2, proc.stdout + proc.stderr
     assert "node is not available" in proc.stderr, proc.stderr
-    assert ccl.PORTAL_SRC in proc.stderr
+    assert ccl.PORTAL_ROOT in proc.stderr
 
 
 def test_no_typescript_under_the_portal_is_no_verdict(tmp_path):
@@ -193,25 +414,34 @@ def test_no_typescript_under_the_portal_is_no_verdict(tmp_path):
     assert "make portal-deps" in why
 
 
-def test_the_portal_tree_is_in_the_default_scan():
-    assert ccl.PORTAL_SRC in ccl.DEFAULT_SCAN_PATHS
+def test_the_portal_is_in_the_default_scan():
+    assert ccl.PORTAL_ROOT in ccl.DEFAULT_SCAN_PATHS
 
 
-# ── parity: the hook's files: is DEFAULT_SCAN_PATHS ────────────────────────
+# ── parity: both hooks' files: is DEFAULT_SCAN_PATHS ───────────────────────
 
-def _hook_files_regex() -> re.Pattern[str]:
+HOOK_IDS = ("codename-leak-check", "codename-gate-check")
+
+
+def _hook_files_regex(hook_id: str) -> re.Pattern[str]:
     cfg = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
     hooks = [h for repo in cfg["repos"] for h in repo.get("hooks", [])
-             if h.get("id") == "codename-leak-check"]
+             if h.get("id") == hook_id]
     assert len(hooks) == 1, hooks
-    assert "files" in hooks[0], "codename-leak-check lost its files: filter"
+    assert "files" in hooks[0], f"{hook_id} lost its files: filter"
     return re.compile(hooks[0]["files"])
 
 
-def _in_scope(rel: str) -> bool:
-    if rel.startswith(ccl.PORTAL_SRC + "/"):     # only the bundled sources
-        return Path(rel).suffix.lower() in ccl.PORTAL_SOURCE_SUFFIXES
-    return any(rel == e or rel.startswith(e.rstrip("/") + "/") for e in ccl.DEFAULT_SCAN_PATHS)
+def _shipped() -> set[str]:
+    _require_bundler()
+    return {p.relative_to(REPO_ROOT).as_posix() for p in ccl.portal_shipped_files()}
+
+
+def _in_scope(rel: str, shipped: set[str]) -> bool:
+    if rel.startswith(ccl.PORTAL_ROOT + "/"):     # only what the bundle ships
+        return rel in shipped
+    return any(rel == e or rel.startswith(e.rstrip("/") + "/")
+               for e in ccl.DEFAULT_SCAN_PATHS if e != ccl.PORTAL_ROOT)
 
 
 def _tracked() -> list[str]:
@@ -222,31 +452,45 @@ def _tracked() -> list[str]:
     return files
 
 
-def test_the_hook_triggers_on_every_file_the_script_scans():
+@pytest.mark.parametrize("hook_id", HOOK_IDS)
+def test_the_hook_triggers_on_every_file_the_script_scans(hook_id):
     """Every file iter_files scans fires the hook: a commit touching it runs
     the lint locally, not only in CI."""
-    pat = _hook_files_regex()
+    _require_bundler()
+    pat = _hook_files_regex(hook_id)
     scanned = [p.relative_to(REPO_ROOT).as_posix() for p in ccl.iter_files(ccl.DEFAULT_SCAN_PATHS)]
-    assert any(s.startswith(ccl.PORTAL_SRC + "/") for s in scanned)
+    assert any(s.startswith(ccl.PORTAL_ROOT + "/") and s.endswith(".json") for s in scanned)
     missed = [s for s in scanned if not pat.search(s)]
-    assert not missed, f"codename-leak-check files: misses {missed[:10]}"
+    assert not missed, f"{hook_id} files: misses {missed[:10]}"
 
 
-def test_the_hook_files_are_exactly_the_scan_paths():
-    """Over every tracked file, files: matches it iff it is under a
-    DEFAULT_SCAN_PATHS entry — no file outside the scan pays for the hook,
-    and an entry whose files do not exist yet is matched too."""
-    pat = _hook_files_regex()
+@pytest.mark.parametrize("hook_id", HOOK_IDS)
+def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
+    """Over every tracked file, files: matches it iff it is in the scan:
+    under a DEFAULT_SCAN_PATHS entry, or (the portal) shipped by its bundle.
+    No file outside the scan pays for the hook, and an entry whose files do
+    not exist yet is matched too. A tracked portal source nothing imports
+    fails here: narrow files:, or delete the dead file."""
+    pat = _hook_files_regex(hook_id)
+    shipped = _shipped()
     tracked = _tracked()
-    extra = [f for f in tracked if pat.search(f) and not _in_scope(f)]
-    missing = [f for f in tracked if _in_scope(f) and not pat.search(f)]
-    assert not extra, f"files: matches files outside DEFAULT_SCAN_PATHS: {extra[:10]}"
-    assert not missing, f"files: misses files under DEFAULT_SCAN_PATHS: {missing[:10]}"
+    extra = [f for f in tracked if pat.search(f) and not _in_scope(f, shipped)]
+    missing = [f for f in tracked if _in_scope(f, shipped) and not pat.search(f)]
+    assert not extra, f"{hook_id} files: matches files outside the scan: {extra[:10]}"
+    assert not missing, f"{hook_id} files: misses files in the scan: {missing[:10]}"
     for entry in ccl.DEFAULT_SCAN_PATHS:
-        probe = entry if (REPO_ROOT / entry).is_file() or "." in Path(entry).name \
-            else f"{entry}/probe.jsx" if entry == ccl.PORTAL_SRC else f"{entry}/probe.md"
-        assert pat.search(probe), f"files: does not match the entry {entry!r}"
+        if entry == ccl.PORTAL_ROOT:
+            probes = [f"{entry}/src/x/probe.jsx", f"{entry}/src/x/probe.json",
+                      f"{entry}/entries/probe.entry.jsx", f"{entry}/src/probe.tsx"]
+        elif (REPO_ROOT / entry).is_file() or "." in Path(entry).name:
+            probes = [entry]
+        else:
+            probes = [f"{entry}/probe.md"]
+        for probe in probes:
+            assert pat.search(probe), f"{hook_id} files: does not match {probe!r}"
     for outside in ("CHANGELOG.md", "docs/internal/dev-rules.md", "tools/portal/build.mjs",
+                    "tools/portal/README.md", "tools/portal/CLAUDE.md",
+                    "tools/portal/node_modules/x/index.js", "tools/portal/tests/a.test.ts",
                     "tools/portal/srcx/a.jsx", "docs/README.md",
-                    f"{ccl.PORTAL_SRC}/x/README.md", f"{ccl.PORTAL_SRC}/x/data.json"):
-        assert not pat.search(outside), outside
+                    "tools/portal/src/x/README.md"):
+        assert not pat.search(outside), f"{hook_id}: {outside}"
