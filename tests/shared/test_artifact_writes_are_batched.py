@@ -82,7 +82,7 @@ ALLOWED: dict[tuple[str, str], str] = {
         "refused even at the write (a sticky directory) passes to the next",
     ("scripts/tools/dx/run_chaos_soak.py", "main"):
         "the soak's timed loop: each pass rewrites ONE carrier (trigger_reload "
-        "picks the first it can replace), so no later target is left to refuse",
+        "takes the first it can write), so no later target is left to refuse",
     ("scripts/tools/dx/add_frontmatter.py", "_run"):
         "its loop calls process_file only on the read-only paths (--dry-run / "
         "--check); the writes go through write_files_content's one batch",

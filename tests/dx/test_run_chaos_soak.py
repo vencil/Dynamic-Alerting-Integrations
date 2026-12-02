@@ -244,6 +244,40 @@ class TestTriggerReload:
         assert carrier.stat().st_ino == other.stat().st_ino
         assert "soak-toggle" in other.read_text(encoding="utf-8")
 
+    def test_a_non_utf8_carrier_is_skipped(self, tmp_path):
+        """#3981 — measured on main: a carrier that is not UTF-8 ended the
+        whole soak with `UnicodeDecodeError`; it is skipped for the next."""
+        bad = tmp_path / "a.yaml"
+        bad.write_bytes(b"x: \xff\n")
+        nxt = tmp_path / "b.yaml"
+        nxt.write_text("x: 1\n", encoding="utf-8")
+        assert rcs.trigger_reload([bad, nxt]) is True
+        assert bad.read_bytes() == b"x: \xff\n"
+        assert "soak-toggle" in nxt.read_text(encoding="utf-8")
+
+    @pytest.mark.skipif(not hasattr(os, "fchown"), reason="POSIX ownership")
+    def test_a_group_we_cannot_set_becomes_ours(self, tmp_path, monkeypatch):
+        """#3981 — pinned, not endorsed: a carrier we own whose GROUP we
+        cannot set is still replaced and takes our group. That is the
+        shared entry's contract (`_lib_atomic_write._try_atomic`), so the
+        docstring and changelog say so rather than "kept as before"
+        (independent review: `nobody:root 0640` became `nobody:nogroup`)."""
+        import _lib_atomic_write
+        other = 54321 if os.geteuid() == 0 else next(
+            (g for g in os.getgroups() if g != os.getegid()), None)
+        if other is None:
+            pytest.skip("no second group to give the carrier")
+        carrier = tmp_path / "alpha.yaml"
+        carrier.write_text("x: 1\n", encoding="utf-8")
+        os.chown(carrier, -1, other)
+
+        def _no_group(*_a, **_k):
+            raise PermissionError(1, "Operation not permitted")
+        monkeypatch.setattr(_lib_atomic_write.os, "fchown", _no_group)
+        assert rcs.trigger_reload([carrier]) is True
+        assert carrier.stat().st_gid == os.getegid()
+        assert "soak-toggle" in carrier.read_text(encoding="utf-8")
+
     @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFO")
     def test_a_fifo_carrier_is_skipped_not_read(self, tmp_path):
         """#3981 — judged before the read: a FIFO among the carriers would

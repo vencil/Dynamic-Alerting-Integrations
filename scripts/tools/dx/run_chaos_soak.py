@@ -225,9 +225,12 @@ def trigger_reload(carriers: list[Path]) -> bool:
     permission bits kept: replaced whole where it can be, so a write that
     fails leaves the file as it was (the bare in-place write left it cut
     short, and the exporter could load half of it). Where a replacement
-    would change the file's owner or group, split a hard link, or the
-    directory takes no new file, it is still written in place, as before —
-    not atomic_only, which would skip those carriers or re-own them. A
+    would change the file's OWNER, split a hard link, or the directory
+    takes no new file, it is still written in place, as before (with a
+    WARN) — not atomic_only, which would skip those carriers or re-own
+    them. A file whose owner we are but whose GROUP we cannot set is still
+    replaced and takes our group: `write_repo_artifact`'s contract, not
+    this tool's choice. A
     carrier that cannot be read or written — judged before the read (a FIFO
     would block it), or refused only at the write — passes to the next.
 
@@ -237,9 +240,9 @@ def trigger_reload(carriers: list[Path]) -> bool:
     alt = "# soak-toggle: B\n"
     for yf in carriers:
         try:
-            # flag=None: --config-dir names the INPUT tree, not an output,
-            # and a refusal here is swallowed for the next carrier, never
-            # reported (as workflow_path_filter's --root).
+            # flag=None: --config-dir names the INPUT tree, not an output
+            # (workflow_path_filter's --root is flag=None for the same
+            # reason); a refusal here is swallowed for the next carrier.
             check_writable_artifact(yf, flag=None)
             content = yf.read_text(encoding="utf-8")
             if marker in content:
