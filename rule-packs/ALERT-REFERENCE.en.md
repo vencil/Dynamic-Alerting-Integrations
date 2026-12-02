@@ -90,6 +90,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## Kafka Rule Pack
 
+> This pack's alerts were checked against what `danielqsj/kafka-exporter` v1.11.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--kafka.server=<server address>`.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | KafkaHighConsumerLag | warning | muted | [tier] {{ $labels.tenant }}: consumer lag elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kafka_consumer_lag:max |

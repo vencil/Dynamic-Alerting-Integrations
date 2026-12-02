@@ -279,6 +279,24 @@ packs:
     metric_prefixes: [kafka_]
     presence:
       - kafka_brokers
+    exporters:
+      - name: danielqsj/kafka-exporter
+        image: danielqsj/kafka-exporter
+        tag: v1.11.0
+        digest: sha256:54d4296c5b8ce01232f6762e06cbc3eec25887c0b5c5940ccb9e891ac7fc51d8
+        # Every name the pack reads is served with the exporter's defaults,
+        # --kafka.version=2.0.0 included (it negotiates with Kafka 4.x), once
+        # it is told the broker: --kafka.server has no environment variable,
+        # and its default kafka:9092 makes the exporter exit at startup.
+        flags: []
+        address_flag: --kafka.server
+        server:
+          image: apache/kafka
+          tag: "4.4.0"
+          digest: sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+        # serving: a single KRaft node with a topic and a consumer group that
+        # has committed an offset.
+        states: [serving]
   rabbitmq:
     display: RabbitMQ (kbudde/rabbitmq_exporter)
     exporter: kbudde/rabbitmq_exporter or built-in Prometheus plugin
