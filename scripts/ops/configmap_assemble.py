@@ -19,9 +19,10 @@
    on what was checked, not a clean result」），一律 `EXIT_CALLER_ERROR`。
 
 ⛔ 裁決的對象是**產物、不是那棵樹**：ConfigMap 的 key 平面表達不出子目錄，所以
-只有頂層那組檔進得去。拿整棵樹去問，會用一個永遠不會出貨的重複宣告（例如
-`examples/` 底下那份）擋掉一個其實可部署的產物。子目錄裡的租戶不會出貨這件事由
-`warn_nested` 說出來——那是同一份誠實的另一半。
+只有頂層那組檔進得去。#4266 起，樹上只要有子目錄裡的設定檔（租戶檔、子目錄
+`_defaults.yaml` 等，判定是 da-guard 列檔的 `role`），就由 `refuse_nested_deploy`
+**擋下**（rc 1，具名，什麼都不寫）——以前只印 WARN 照常出貨，子目錄租戶在線上
+不存在。所以走到唯一性檢查時，樹本身就是平的。
 
 三個新軸：
 
@@ -39,6 +40,9 @@
 - **#1797 範例樹**：`CONFDIR` 的預設值指向本 repo 自帶的開發範例樹
   （`db-a` / `db-b`）。照文件的 CI 片段跑會把示範租戶 apply 上生產，所以
   這支對那棵樹**硬擋**，要明示 `ALLOW_SAMPLE_CONFDIR=1` 才放行。
+  ⚠️ #4266 起，放行後的預設範例樹仍會被**子目錄擋**擋下（它有 `examples/`），
+  所以那個 opt-in 對整棵範例樹已經組不出產物；平的範例子樹（例如
+  `examples/` 本身）照舊可以。
   ⚠️ **這道擋是 per-checkout 不是 per-repo**，這是**揭露不是疏漏**：
   `SAMPLE_CONFIG_DIR` 由 `__file__` 推導，所以它守的是「跑這一份 script 的
   這一棵樹」。另一個 checkout／worktree 的同一份範例樹要**明示打出那條路徑**
@@ -95,9 +99,10 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR,
 )
 from _lib_confd import (  # noqa: E402
+    NestedDeployRefused,
     config_listing,
     configmap_key_problem,
-    warn_nested,
+    refuse_nested_deploy,
 )
 import _lib_tenant_uniqueness as tu  # noqa: E402
 
@@ -150,8 +155,10 @@ def _carriers(config_dir: Path) -> list[Path]:
     """The one enumeration: what the exporter reads at THIS level.
 
     ⛔ Flat (depth 0 of the listing) because the ConfigMap key plane cannot
-    express a subdirectory — `warn_nested`, HERE beside the flat read, says
-    that out loud, from the same listing.
+    express a subdirectory — so a tree that is NOT flat is refused HERE,
+    beside the flat read, from the same listing (`refuse_nested_deploy`,
+    #4266: raises `NestedDeployRefused`; it used to be `warn_nested`'s WARN
+    and a ConfigMap without the subdirectory tenants).
 
     ⛔ The listing is the run's tree-mode index of the conf.d
     (`config_listing`, #3206): the exporter's own walk, name rules and
@@ -169,7 +176,7 @@ def _carriers(config_dir: Path) -> list[Path]:
     tree).
     """
     listing = config_listing(config_dir)
-    warn_nested(config_dir, tool="configmap_assemble", listing=listing)
+    refuse_nested_deploy(config_dir, tool="configmap_assemble", listing=listing)
     if listing is None:
         return []
     return [config_dir / e.path for e in listing.entries if e.depth == 0 and e.config_file]
@@ -313,17 +320,28 @@ def main(argv: list[str] | None = None) -> int:
             f"default', and that default always lands in this checkout).\n"
             f"       -> or, if assembling the samples really is the intent "
             f"(docs, demo, this repo's own tests): "
-            f"`{ALLOW_SAMPLE_ENV}=1 make configmap-assemble`",
+            f"`{ALLOW_SAMPLE_ENV}=1 make configmap-assemble` — ⚠️ that lifts "
+            f"THIS refusal only: the default sample tree also holds "
+            f"`examples/`, a subdirectory, and a tree with config files in "
+            f"subdirectories is refused next (only a flat conf.d can be "
+            f"assembled, #4266)",
             file=sys.stderr,
         )
         return EXIT_VIOLATION
 
     # This step is FLAT — a ConfigMap key plane cannot express a subdirectory.
-    # `_lib_confd`'s contract is that a flat reader says so out loud
-    # (`_carriers`, from the listing it reads).
+    # A tree that is not flat is refused (`_carriers`, from the listing it
+    # reads; #4266), before kubectl runs and before anything is written.
     from _lib_parse_tree import ParseTreeError  # lazy: runs da-guard
     try:
         carriers = _carriers(config_dir)
+    except NestedDeployRefused as exc:
+        left = (f": {args.output} still holds a PREVIOUS run's manifest, "
+                f"which is not this tree — do not apply it"
+                if Path(args.output).exists() else "")
+        print(f"ERROR: {exc}\n       Nothing was written{left}.",
+              file=sys.stderr)
+        return EXIT_VIOLATION
     except ParseTreeError as exc:
         # #3206: the listing is da-guard's — no usable da-guard, or a name
         # it cannot carry (not UTF-8), is "not read", never an empty tree.
@@ -367,11 +385,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # ⛔ Ask the question about the ARTIFACT, not about the tree. The ConfigMap
     # key plane is flat, so only `carriers` can ever reach the exporter through
-    # this path; validating the whole tree blocked deployable artifacts (a
-    # second declaration under `examples/`, which never ships, refused the
-    # build and told the operator the exporter would reject everything).
-    # The nested files that do NOT ship are disclosed by `warn_nested` above,
-    # which is the other half of the same honesty.
+    # this path. Since #4266 a tree with nested config files never gets here
+    # (`_carriers` refused it), so the two are the same set of files.
     verdict = tu.verdict_for({p.name: p for p in carriers})
 
     if verdict.outcome == tu.DUPLICATE:

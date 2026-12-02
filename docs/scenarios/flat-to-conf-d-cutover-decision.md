@@ -30,6 +30,8 @@ verified-at-version: v2.8.0
 
 ## 2. 決策矩陣：要不要遷？
 
+> ⚠️ **目前的部署限制**：標準的扁平部署（`make configmap-assemble`、`make sharded-assemble`、`da-tools init --deploy kustomize` 產生的 pipeline）遇到子目錄裡 exporter 會讀的設定檔會擋下，所以把租戶移進子目錄的樹現在送不上線。下表的「遷」只在 repo 內整理、或部署方式能保留目錄結構時成立；讓 ConfigMap 帶得動目錄樹的工作追蹤在 [#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)。
+
 | 你的情況 | 建議 | 理由 |
 |---|---|---|
 | **< 50 tenant，無組織分群需求** | ⏸️ **不遷** | hierarchical 帶來的 cascading defaults / blast-radius scope 收益 < 你維護兩種 layout 認知成本 |
@@ -153,7 +155,7 @@ sum(rate(da_config_reload_trigger_total[5m])) by (reason)
 1. `WARN: hierarchical scan during Load failed: duplicate tenant ID` 連續出現 > 1 hour（duplicate 沒被清掉）
 2. `da_config_reload_duration_seconds` p99 持續 > 5s（顯著超出 mixed-mode 預期 degradation）
 3. `da_config_parse_failure_total` 任何 `_*` 前綴 file_basename 的 increment（_defaults.yaml 解析失敗會 silently drop 整個 block，cycle-6 RCA 已 codify 為 ERROR-level + metric，但客戶可能沒設 alert）
-4. Cutover 期間 alert 觸發行為變化（例：原本 fire 的 alert 突然不 fire）— 先查租戶檔是不是搬進了子目錄：`configmap-assemble` 是扁平組裝，子目錄裡的租戶不會進 ConfigMap，線上 exporter 就沒有它（組裝時只印 WARN；見 [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) 已知限制、[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）
+4. Cutover 期間 alert 觸發行為變化（例：原本 fire 的 alert 突然不 fire）— 先查租戶檔是不是搬進了子目錄：`configmap-assemble` 是扁平組裝，子目錄裡的租戶進不了 ConfigMap。現行版本的組裝遇到這種樹會擋下（rc 1、具名）；用舊版組出、已經 apply 上去的 ConfigMap 則沒有那些租戶，線上 exporter 就沒有它們（見 [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) 已知限制、[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）
 
 ---
 
