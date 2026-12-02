@@ -163,7 +163,7 @@ class _FakeGh:
             self.merge_attempted = True
             return self.merge_rc, json.dumps({"sha": "abc"}), "409 head moved"
         if "/commits" in args[0]:
-            return 0, json.dumps([{"commit": {"message": m}} for m in self.commits]), ""
+            return 0, json.dumps(_linear(self.commits, self.pr["head"]["sha"])), ""
         pr = dict(self.pr)
         pr.setdefault("commits", len(self.commits))
         if getattr(self, "merge_attempted", False):
@@ -172,6 +172,39 @@ class _FakeGh:
         return 0, json.dumps(pr), ""
 
     merged_after = False
+
+
+def _linear(messages: list[str], head_sha: str) -> list[dict]:
+    """Commit objects as GitHub lists them: a straight first-parent line
+    ending at `head_sha`, oldest first."""
+    shas = [f"{i:040x}" for i in range(1, len(messages))] + [head_sha]
+    return [{"sha": s, "parents": [{"sha": shas[i - 1]}] if i else [{"sha": "0" * 40}],
+             "commit": {"message": m}} for i, (s, m) in enumerate(zip(shas, messages))]
+
+
+class TestBranchMessages:
+    def test_a_second_parent_line_is_not_the_branchs_work(self):
+        """#4464's shape: `merge -s ours <old tip>` joins commits whose squash
+        is already on main. They are in GitHub's list, not on the branch's
+        first-parent line, and must not reach the message."""
+        def c(sha, msg, *parents):
+            return {"sha": sha, "parents": [{"sha": p} for p in parents],
+                    "commit": {"message": msg}}
+        commits = [
+            c("o1", "fix: old, already squashed onto main", "base"),
+            c("a1", "feat: own work", "base"),
+            c("m1", "Merge remote-tracking branch 'origin/x' into x", "a1", "o1"),
+            c("a2", "fix: more own work", "m1"),
+        ]
+        assert sm.branch_messages(commits, "a2") == [
+            "feat: own work",
+            "Merge remote-tracking branch 'origin/x' into x",
+            "fix: more own work",
+        ]
+
+    def test_a_straight_line_keeps_every_commit_in_order(self):
+        msgs = ["feat: a", "fix: b", "test: c"]
+        assert sm.branch_messages(_linear(msgs, "h" * 40), "h" * 40) == msgs
 
 
 def _pr(state="clean", **kw):

@@ -13,8 +13,10 @@ landed, for merges that go around this script.
 
 The message:
   header    `<PR title> (#N)` — what GitHub's own squash header looks like
-  body      the body of each non-merge commit, oldest first; with more than
-            one commit, each is introduced by `* <its header>`
+  body      the body of each of the branch's own commits (the first-parent
+            line from the head; see `branch_messages`), oldest first, merge
+            commits skipped; with more than one, each is introduced by
+            `* <its header>`
   trailers  every distinct trailer line of every commit, in first-seen
             order, as ONE contiguous block at the bottom (git keeps only the
             bottom paragraph as trailers; two blocks would drop the upper)
@@ -179,19 +181,41 @@ def _gh(args: Sequence[str], stdin: Optional[str] = None) -> Tuple[int, str, str
     return proc.returncode, proc.stdout, proc.stderr
 
 
-def _commit_messages(repo: str, number: int) -> List[str]:
-    """Every commit message of the PR, oldest first (pages of 100; GitHub
-    lists at most 250 commits per PR)."""
-    out: List[str] = []
+def _pr_commits(repo: str, number: int) -> List[dict]:
+    """Every commit GitHub lists for the PR (pages of 100; GitHub lists at
+    most 250 commits per PR), as returned: `sha`, `parents`, `commit`."""
+    out: List[dict] = []
     for page in range(1, 4):
         rc, stdout, stderr = _gh([f"repos/{repo}/pulls/{number}/commits?per_page=100&page={page}"])
         if rc != 0:
             raise RuntimeError(stderr.strip() or f"gh api rc {rc}")
         batch = json.loads(stdout)
-        out += [c["commit"]["message"] for c in batch]
+        out += batch
         if len(batch) < 100:
             break
     return out
+
+
+def branch_messages(commits: Sequence[dict], head_sha: str) -> List[str]:
+    """PURE. The messages of the branch's own commits, oldest first: the
+    first-parent line from `head_sha` back to where it leaves the PR's list.
+
+    GitHub's PR list also holds whatever a merge's SECOND parent brought in,
+    and that is never the branch's own work: a `git merge main` brings base
+    (already excluded), and a merge that joins an old, already-squashed tip
+    of the same branch brings commits whose squash is on main already — their
+    bodies and trailers would land on main a second time under this PR.
+    Measured on #4464: 3 of the 15 composed bullets were such commits.
+    """
+    by_sha = {c["sha"]: c for c in commits}
+    line: List[str] = []
+    sha: Optional[str] = head_sha
+    while sha in by_sha:
+        c = by_sha[sha]
+        line.append(c["commit"]["message"])
+        parents = c.get("parents") or []
+        sha = parents[0]["sha"] if parents else None
+    return list(reversed(line))
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -216,17 +240,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return EXIT_CALLER_ERROR
     pr = json.loads(stdout)
     try:
-        messages = _commit_messages(args.repo, args.pr)
+        commits = _pr_commits(args.repo, args.pr)
     except (RuntimeError, ValueError, KeyError) as exc:
         print(f"error: reading the PR's commits: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
     # GitHub lists at most 250 commits per PR and says nothing past that: a
     # message composed from a partial list would silently drop the rest, so
     # nothing is composed from one.
-    if len(messages) != pr.get("commits"):
-        print(f"❌ read {len(messages)} commit(s) of the PR's {pr.get('commits')}; "
+    if len(commits) != pr.get("commits"):
+        print(f"❌ read {len(commits)} commit(s) of the PR's {pr.get('commits')}; "
               "the squash message would miss the rest — merge by hand", file=sys.stderr)
         return EXIT_VIOLATION
+    messages = branch_messages(commits, pr["head"]["sha"])
     try:
         message = compose(pr["title"], args.pr, messages)
     except (RuntimeError, ValueError, KeyError) as exc:
