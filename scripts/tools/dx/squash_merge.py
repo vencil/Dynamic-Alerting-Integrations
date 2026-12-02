@@ -200,16 +200,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     pr = json.loads(stdout)
     try:
         messages = _commit_messages(args.repo, args.pr)
-        message = compose(pr["title"], args.pr, messages)
     except (RuntimeError, ValueError, KeyError) as exc:
-        print(f"error: composing the message: {exc}", file=sys.stderr)
+        print(f"error: reading the PR's commits: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
     # GitHub lists at most 250 commits per PR and says nothing past that: a
-    # message composed from a partial list would silently drop the rest.
+    # message composed from a partial list would silently drop the rest, so
+    # nothing is composed from one.
     if len(messages) != pr.get("commits"):
         print(f"❌ read {len(messages)} commit(s) of the PR's {pr.get('commits')}; "
               "the squash message would miss the rest — merge by hand", file=sys.stderr)
         return EXIT_VIOLATION
+    try:
+        message = compose(pr["title"], args.pr, messages)
+    except (RuntimeError, ValueError, KeyError) as exc:
+        print(f"error: composing the message: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     print(message, end="")
     found = problems(message, repo_root)

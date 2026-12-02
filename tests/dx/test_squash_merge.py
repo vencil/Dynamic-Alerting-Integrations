@@ -176,8 +176,11 @@ class TestMain:
         partial list would drop the rest."""
         gh = _FakeGh(_pr(commits=300), [_msg("feat(dx): x")])
         monkeypatch.setattr(sm, "_gh", gh)
+        composed = []
+        monkeypatch.setattr(sm, "compose", lambda *a, **k: composed.append(a) or "x\n")
         assert sm.main(["7", "--merge"]) == 1
         assert not any(a[0] == "-X" for a, _ in gh.calls)
+        assert composed == []  # nothing is composed from a partial list
 
     @pytest.mark.parametrize("merged, want", [(True, 0), (False, 1)],
                              ids=["merged-after-all", "unknown"])
