@@ -404,7 +404,19 @@ def _cells(tool: str, reason: str, *rows: str) -> dict[tuple[str, str], str]:
 
 #: Cells that break the invariant today, measured against this contract.
 #: Each is strict: a fixed cell XPASSes and goes red until it is deleted.
-XFAIL: dict[tuple[str, str], str] = {}
+XFAIL: dict[tuple[str, str], str] = {
+    # #4266 step B (owner 2026-12-02): the FLAT deployment assemblies refuse a
+    # tree with files the exporter reads in subdirectories (rc 1, named) — and
+    # the `control` tree's tenant sits in `team/`. Go serves it; these two
+    # cannot ship it until the ConfigMap carries the tree, the follow-up step
+    # of the same issue, on which these cells XPASS and the entries go.
+    # (`hidden_entries`, the other control row, stays green: a `.`-directory
+    # is not a subdirectory the refusal counts.)
+    **_cells("configmap_assemble", "X: #4266 (ConfigMap carries the tree) lifts the "
+             "flat-assembly refusal of a nested tree", "control"),
+    **_cells("assemble_config_dir", "X: #4266 (ConfigMap carries the tree) lifts the "
+             "flat-assembly refusal of a nested tree", "control"),
+}
 
 # ── running one cell ────────────────────────────────────────────────────
 

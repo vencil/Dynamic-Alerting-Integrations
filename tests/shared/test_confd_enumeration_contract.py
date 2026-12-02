@@ -15,7 +15,9 @@ So the contract is a choice, and this gate makes it explicit:
   (a) enumerate recursively — `_lib_confd.iter_config_files`, `rglob`,
       or `os.walk`; or
   (b) stay flat but call `_lib_confd.nested_yaml_warning(...)`, which
-      names the files being skipped.
+      names the files being skipped — or `refuse_nested_deploy(...)`,
+      which refuses a tree that is not flat (#4266, the deployment
+      assemblies).
 
 A NEW tool that reads a config dir flat and says nothing fails here. That
 is the point: the silent-zero class is closed, not merely documented.
@@ -63,7 +65,10 @@ _RECURSIVE_CALLS = {"rglob", "walk", "list_config_tree",
 # so both analysers below read this same function rather than each keeping
 # their own copy (the duplication that let `iterdir` slip through review).
 _FLAT_CALLS = {"listdir", "iterdir", "scandir"}
-_GUARD_CALLS = {"warn_nested", "nested_yaml_warning", "nested_yaml_files"}
+# `refuse_nested_deploy` (#4266) is the deployment assemblies' guard: it
+# refuses (raises) instead of warning, which is the louder form of (b).
+_GUARD_CALLS = {"warn_nested", "nested_yaml_warning", "nested_yaml_files",
+                "refuse_nested_deploy"}
 # Calls whose answer is da-guard's RECURSIVE listing, so a `depth == 0`
 # filter over it in the same scope is a flat read (#3206).
 _LISTING_CALLS = {"list_tree", "config_listing", "listing", "listing_of", "_listing",

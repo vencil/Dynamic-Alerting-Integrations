@@ -582,6 +582,8 @@ python3 scripts/tools/ops/assemble_config_dir.py \
 With CI pipeline integration, each team only modifies their own conf.d/. The merge stage auto-detects conflicts (same tenant in multiple sources).
 ⛔ **Detecting one means refusing to assemble**: when two files declare the same tenant id the exporter rejects the **entire** config-dir, so this step exits non-zero and **writes none of this round's output** — deciding which file owns that tenant is yours to make ([#1794](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1794)).
 
+⛔ **Each source must be flat**: the assembly takes only each source's top-level files, so when a source's subdirectories hold any file the exporter reads (a tenant in a subdirectory, a subdirectory `_defaults.yaml`), this step exits 1, names them, and writes nothing (`--check` too; under `--json` the status is `nested_config`) — the same refusal as `make configmap-assemble` ([#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266); it used to be a WARN and an artifact without those tenants).
+
 ⚠️ **This tool does not clear `--output`.** It only copies in, so a CI loop
 writing the same directory every round keeps the previous round's carriers —
 **and the exporter reads those too**. Two consequences: a shard retired at

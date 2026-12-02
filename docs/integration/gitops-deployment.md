@@ -119,6 +119,8 @@ make configmap-assemble CONFDIR=/path/to/your/conf.d DA_GUARD_BINARY=/path/to/da
 ALLOW_SAMPLE_CONFDIR=1 make configmap-assemble
 ```
 
+⚠️ 這個放行只解掉**範例樹這一道擋**。整棵範例樹底下有 `examples/` 這個帶租戶的子目錄，所以接著會被下面的「子目錄擋」擋下（rc 1）；平的範例子樹（`CONFDIR=components/threshold-exporter/config/conf.d/examples`）照樣組得出來。
+
 ⚠️ **這道擋的射程是 per-checkout，不是 per-repo**——寫在這裡是因為拒絕訊息給的補救是「指向你自己的樹」，而照字面去指**另一個 checkout／worktree 裡同一棵範例樹**就是綠燈。範例樹的位置由 script 自己的 `__file__` 推導，所以它守的是「跑這一份 script 的這一棵樹」。⛔ 這是**已知邊界不是疏漏**：它要擋的缺陷是「照內建預設值跑」，而預設值一定落在本 checkout；要碰到另一個 checkout 的那棵樹，得自己把完整路徑打出來。改用 `git` 收斂 repo identity 的代價更壞——客戶樹上未必有 `git`，而缺 `git` 時那道判定會**靜默放行**。
 
 在 CI pipeline 中使用：
@@ -138,6 +140,7 @@ steps:
 
 | 擋什麼 | 為什麼不是警告 |
 |---|---|
+| 子目錄裡有 exporter 會讀的檔（租戶檔、子目錄 `_defaults.yaml`） | 組裝是扁平的，那些檔永遠進不了 ConfigMap：子目錄租戶在 Alertmanager 有路由（路由產生器讀整棵樹）、exporter 卻沒有它的閾值；子目錄 `_defaults.yaml` 改得動 CI 算出的有效值、改不動線上。stderr **具名前 5 個、其餘以 `(+N more)` 計數**。只有路由產生器讀的子目錄檔（`_routing_profiles.yaml`、`_domain_policy.yaml`）與 `.` 開頭的目錄不算。詳見下方「組裝是扁平的」 |
 | 同一個租戶 id 出現在兩個檔 | exporter 對整棵 dir 是 hard reject，**每一個**租戶都會失去告警 |
 | 檔名不能當 ConfigMap key | key 必須匹配 `[-._a-zA-Z0-9]+` 且不是 `.` / `..`（k8s `IsConfigMapKey`）。`db b.yaml`、`db-a (copy).yaml` 這種**永遠**不可能成為合法 key，只能改名 |
 | 產出的 ConfigMap 與你的樹對不上 | 組完之後這一步會**讀回它即將寫出的那份 manifest**（還沒落地）：裡面的 key 集合與每個值的長度，必須等於選中的那批載體。⚠️ 落到這一列的成因有**兩類**：⑴ **引數層**——路徑裡的 `,`、`"`、`=` 會讓 kubectl 在讀檔之前就把 `--from-file` 的引數切壞（先過 CSV 再過 `key=path` 兩層切割）⇒ 少一個租戶、或多一個沒人宣告的 key，解法是換一條不含那些字元的路徑；⑵ **內容層**——key 集合正確、只有**長度**對不上，那與路徑無關：值沒能逐位元組通過 kubectl 的 YAML emitter 與這一步的 loader，此時搬樹重跑會得到一模一樣的錯，要比對的是 manifest 裡那個 key 的值與檔案內容。 |
@@ -149,14 +152,15 @@ steps:
 ```bash
 python3 scripts/ops/configmap_assemble.py \
   --config-dir tenants/conf.d --output .build/threshold-config.yaml
-# rc 1 = 設定違規（重複租戶 / 檔名 / 產物與樹對不上 / 超過 1 MiB / 沒有載體）
+# rc 1 = 設定違規（子目錄裡有 exporter 會讀的檔 / 重複租戶 / 檔名 / 產物與樹對不上 /
+#        超過 1 MiB / 沒有載體）
 # rc 2 = 呼叫端或工具錯誤（--config-dir 不存在、kubectl 缺席、起不來、逾時或被 signal 中止、
 #        樹上有 da-guard 驗證會點名的路徑）
 ```
 
 ⚠️ 幾件文件以前沒說的事：
 
-- **組裝是扁平的**：只有 `CONFDIR` **頂層**的檔會進 ConfigMap（ConfigMap 的 key 平面表達不出子目錄）。`examples/` 與任何階層式子目錄（`region-eu/` 之類）底下的租戶**不會**進去——stderr 的 `WARN` 會**具名前 5 個、其餘以 `(+N more)` 計數**，而 exporter 在叢集上是遞迴讀的（ADR-016/017），兩邊會不一致。
+- **組裝是扁平的，分層的 conf.d 會被擋下**：只有 `CONFDIR` **頂層**的檔進得了 ConfigMap（ConfigMap 的 key 平面表達不出子目錄），而 CI 的工具（validate-config、路由產生器、da-guard）讀整棵樹。所以樹上只要有子目錄裡 exporter 會讀的檔——子目錄租戶、子目錄 `_defaults.yaml`——這一步就 **rc 1**、什麼都不寫，stderr 具名前 5 個、其餘以 `(+N more)` 計數。⛔ **這是 breaking change**（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）：以前只印 `WARN`、照常組出少了那些租戶的 ConfigMap，子目錄租戶在線上沒有閾值也沒有告警。出路是把那些檔搬到 `CONFDIR` 頂層（子目錄 `_defaults.yaml` 併進它原本套用的租戶檔）。判定取自 `da-guard parse-tree` 的列檔（`role` 為 config、readers 含 exporter），只有路由產生器讀的子目錄檔（`_routing_profiles.yaml`、`_domain_policy.yaml`）不算，`.` 開頭的目錄 exporter 本來就不進、也不算。`make sharded-assemble`（每個來源）與 `da-tools init --deploy kustomize`（既有的 conf.d）是同一道擋、同一段訊息。讓 ConfigMap 帶得動目錄結構的後續工作也追蹤在 #4266，屆時解除這道擋。
 - **樹上有讀不到的路徑就整個拒絕**：`da-guard` 驗證會點名的每一條路徑——**斷鏈 symlink**、**取了 config 名字的目錄**（`db-x.yaml/`）、指向目錄的 symlink、FIFO、列不出內容的子目錄、exporter 解不開的檔（YAML 語法錯、多文件）——這一步都會在 stderr 逐條 `ERROR:` 點名（**全部列出、不截斷**），然後 **rc 2**、什麼都不寫。⛔ 以前這類載體只印 `WARN`、照樣組出少一個租戶的 ConfigMap，那個租戶在叢集上沒有告警；現在要先修好或移走它們才組得出來。其他 conf.d 工具也是同一個行為（#3206）。
 - **副檔名大小寫與 exporter 一致**：`DB-A.YAML`、`db-b.YML` 這類載體現在**會**進 ConfigMap。⚠️ 連帶效果：如果你同時有 `db-a.yaml` 與 `DB-A.YAML` 且兩者宣告同一個租戶，這一步會擋下來（以前是靜默丟掉大寫那個、印綠燈）。
 - **這一步失敗時不會刪掉舊產物**：`.build/threshold-config.yaml` 若是前一次跑出來的，它會**原封不動留著**（留半個檔比留舊檔更糟）。⛔ 所以 `kubectl apply` 那一步一定要接在 assemble **成功**之後——非 fail-fast 的 pipeline 會把**舊**設定推上去。

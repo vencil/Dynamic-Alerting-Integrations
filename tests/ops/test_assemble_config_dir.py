@@ -1125,6 +1125,78 @@ class TestZeroCarriersIsAMisPointedSources:
         cli_argv("assemble", "--sources", str(s), "--output", str(out))
         assert main() == 0
         assert (out / "_defaults.yaml").exists()
+class TestASourceThatIsNotFlatIsRefused:
+    """#4266 (owner ruling 2026-12-02, route B): this scan of a source is
+    flat, so a file the exporter reads in a source's subdirectory never
+    reaches the output. It was `warn_nested`'s WARN and an artifact without
+    it; now the run is refused — rc 1, the files named, nothing written,
+    `--check` included (the refusal is raised while discovering)."""
+
+    def _nested(self, config_dir, rel, body):
+        s = _shard(config_dir, "team-a", ("db-a.yaml", "db-a", 50))
+        target = s / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _write_file(target, body)
+        return s
+
+    def test_a_tenant_in_a_subdirectory_is_refused_and_named(
+            self, config_dir, cli_argv, capsys):
+        s = self._nested(config_dir, "eu/db-b.yaml",
+                         _TENANT_DOC.format(t="db-b", v=1))
+        out = Path(config_dir) / "out"
+        cli_argv("assemble", "--sources", str(s), "--output", str(out))
+        assert _rc() == 1
+        err = capsys.readouterr().err
+        assert "eu/db-b.yaml" in err and "#4266" in err, err
+        assert "WARN" not in err, err
+        assert not out.exists()
+
+    def test_a_subdirectory_defaults_without_tenants_is_refused(
+            self, config_dir, cli_argv, capsys):
+        s = self._nested(config_dir, "eu/_defaults.yaml", "defaults:\n  x: 1\n")
+        out = Path(config_dir) / "out"
+        cli_argv("assemble", "--sources", str(s), "--output", str(out))
+        assert _rc() == 1
+        assert "eu/_defaults.yaml" in capsys.readouterr().err
+        assert not out.exists()
+
+    def test_check_refuses_too(self, config_dir, cli_argv, capsys):
+        s = self._nested(config_dir, "eu/db-b.yaml",
+                         _TENANT_DOC.format(t="db-b", v=1))
+        cli_argv("assemble", "--sources", str(s), "--check")
+        assert _rc() == 1
+        assert "eu/db-b.yaml" in capsys.readouterr().err
+
+    def test_json_names_the_source_and_the_files(self, config_dir, cli_argv,
+                                                 capsys):
+        s = self._nested(config_dir, "eu/db-b.yaml",
+                         _TENANT_DOC.format(t="db-b", v=1))
+        cli_argv("assemble", "--sources", str(s), "--check", "--json")
+        assert _rc() == 1
+        doc = json.loads(capsys.readouterr().out)
+        assert doc == {"status": "nested_config", "source": str(s),
+                       "nested": ["eu/db-b.yaml"]}
+
+    def test_a_hidden_subdirectory_does_not_trigger_it(
+            self, config_dir, cli_argv):
+        """誤紅對照組: the walk prunes a `.`-prefixed directory, so nothing in
+        it is read by the exporter — or refused here."""
+        s = self._nested(config_dir, ".draft/db-b.yaml",
+                         _TENANT_DOC.format(t="db-b", v=1))
+        out = Path(config_dir) / "out"
+        cli_argv("assemble", "--sources", str(s), "--output", str(out))
+        assert _rc() == 0
+        assert (out / "db-a.yaml").exists()
+
+    def test_a_flat_source_still_assembles(self, config_dir, cli_argv):
+        """必響對照組 for the refusals above."""
+        s = _shard(config_dir, "team-a", ("db-a.yaml", "db-a", 50))
+        out = Path(config_dir) / "out"
+        cli_argv("assemble", "--sources", str(s), "--output", str(out))
+        assert _rc() == 0
+        assert (out / "db-a.yaml").exists()
+
+
 class TestTheOutputScanFollowsTheExporterIntoSubdirectories:
     """The exporter WALKS the config-dir, so a flat scan of it under-reports.
 

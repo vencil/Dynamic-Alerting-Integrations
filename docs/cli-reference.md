@@ -1325,7 +1325,7 @@ da-tools config-history --config-dir conf.d/ diff 1 2
 
 **讀法與寫入前確認（ADR-036 §2，#2906）**：另一個檔「宣告了哪些租戶」取自 `da-guard parse-tree`（yaml.v3 的讀法，與 exporter 的讀法相同，不再以文字搜尋近似）；parse-tree 讀不了的檔（語法錯、重複鍵、不在允許清單的 tag、非 UTF-8 等）視為可能宣告每一個要求的租戶。寫入任何檔之前，產生的 `conf.d/_defaults.yaml` 與 `conf.d/<tenant>.yaml` 都以 parse-tree 在要寫入的路徑讀回，內容必須正是產生的內容，否則結束碼 `1`、一個檔都不寫。`conf.d/` 已存在時、或要寫 conf.d 檔時都需要 da-guard（`$DA_GUARD_BINARY` → `$PATH`；da-tools 映像已內建），找不到結束碼 `2`。
 
-⚠️ `--deploy kustomize` 時，被跳過的租戶若載體不在 `conf.d` 根目錄（例如 `conf.d/prod/db-c.yaml`），它**不會**進入產生的 ConfigMap（`configMapGenerator.files` 是扁平的；`make configmap-assemble` 同樣只收頂層檔，見 [GitOps 部署 §3](integration/gitops-deployment.md#3-configmap-assembly)），init 會在 stderr 與摘要 WARN 點名，rc 仍為 0。
+⛔ `--deploy kustomize`（預設）時，既有的 `conf.d` 子目錄裡只要有 exporter 會讀的檔（子目錄租戶，例如 `conf.d/prod/db-c.yaml`；子目錄 `_defaults.yaml`），init 在寫入任何檔之前拒絕執行：結束碼 `1`、stderr 具名列出（前 5 個，其餘 `(+N more)`）、一個檔都不寫（含 `.da-init.yaml`），`--dry-run` 也一樣。`configMapGenerator.files` 是扁平的，那些檔永遠進不了產生的 ConfigMap；`make configmap-assemble` 與 `make sharded-assemble` 是同一道擋、同一段訊息（見 [GitOps 部署 §3](integration/gitops-deployment.md#3-configmap-assembly)）。只有路由產生器讀的子目錄檔（`_routing_profiles.yaml`、`_domain_policy.yaml`）與 `.` 開頭的目錄不算。⚠️ breaking：以前只 WARN、rc `0`（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）。`--deploy helm` 不受影響。
 
 ```bash
 da-tools init [--ci <github|gitlab|both>] [--tenants <list>] [--rule-packs <list>] [--deploy <kustomize|helm>] [-o <dir>] [--non-interactive] [--dry-run] [--force]

@@ -536,6 +536,8 @@ python3 scripts/tools/ops/assemble_config_dir.py \
 
 搭配 CI pipeline，各團隊只修改自己的 conf.d/，合併階段自動偵測衝突（如同一 tenant 出現在多個來源）。⛔ **偵測到就拒絕組裝**：同一個租戶 id 被兩個檔宣告時 exporter 會拒絕**整棵** config-dir，所以這一步非零退出、**不寫本輪的產物**，由你決定哪一個檔擁有那個租戶（[#1794](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1794)）。
 
+⛔ **來源必須是平的**：組裝只取每個來源的頂層檔，所以來源的子目錄裡只要有 exporter 會讀的檔（子目錄租戶、子目錄 `_defaults.yaml`），這一步就結束碼 1、具名列出、什麼都不寫（`--check` 也一樣；`--json` 時是 `status: nested_config`），與 `make configmap-assemble` 同一道擋（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)；以前只 WARN、照常組出少了那些租戶的產物）。
+
 ⚠️ **這支工具不會清空 `--output`。** 它只複製進去，所以在 CI 裡反覆寫同一個目錄時，上一輪的載體會留著——**exporter 也會讀它們**。後果有兩種：來源端下架的租戶不會從產物消失（工具會列出這些殘留並把它們算進租戶唯一性的判定，但仍然組裝並回 0）；而拒絕的那一輪雖然不寫新東西，上一輪那份**完整、可 apply 的產物仍在原地**。建議每輪先清空輸出目錄，或把它視為只增不減。
 
 ## 7. 故障排查

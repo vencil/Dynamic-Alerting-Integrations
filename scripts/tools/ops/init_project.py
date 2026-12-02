@@ -8,7 +8,9 @@ Generates:
      spelling), which is skipped and named; init refuses (rc 1, nothing
      written) when its own file already sits beside such a carrier (#1942)
   2. CI/CD pipeline (GitHub Actions / GitLab CI / both)
-  3. Kustomize overlays for ConfigMap generation
+  3. Kustomize overlays for ConfigMap generation — flat: an existing conf.d
+     whose subdirectories hold files the exporter reads is refused (rc 1,
+     nothing written; #4266)
   4. .pre-commit-config.yaml snippet for shift-left validation
   5. .da-init.yaml marker + ownership ledger (every file init wrote and its
      sha256) — a second `init` in this directory refuses unless given
@@ -66,8 +68,10 @@ import _lib_parse_tree  # noqa: E402
 import _lib_write_check  # noqa: E402
 import _lib_confedit  # noqa: E402  (ADR-036 §2: conf.d goes to da-guard write)
 from _lib_confd import (  # noqa: E402
+    NestedDeployRefused,
     configmap_key_problem,
     printable_name,
+    refuse_nested_deploy,
     warn_nested,
 )
 # #3475: the labels a dimensional key may carry, shared with scaffold_tenant so
@@ -115,8 +119,13 @@ _HELP = {
         'en': 'Comma-separated Rule Packs (e.g., mariadb,redis,kubernetes)',
     },
     'deploy': {
-        'zh': '部署方式: kustomize, helm (預設: kustomize)',
-        'en': 'Deployment method: kustomize, helm (default: kustomize)',
+        'zh': ('部署方式: kustomize, helm (預設: kustomize)。kustomize 產生的 '
+               'ConfigMap 是扁平的：既有 conf.d 的子目錄裡有 exporter 會讀的檔時'
+               '拒絕執行（rc 1），不寫入任何檔案'),
+        'en': ('Deployment method: kustomize, helm (default: kustomize). The '
+               'kustomize ConfigMap is flat: when the subdirectories of an '
+               'existing conf.d hold files the exporter reads, init refuses '
+               '(rc 1) and writes nothing'),
     },
     'output_dir': {
         'zh': '輸出根目錄 (預設: 當前目錄)',
@@ -2761,7 +2770,12 @@ def _kustomize_carrier_files(
       * below the top level — `configMapGenerator.files` makes flat keys.
         `warn_nested` (the family's channel for "a flat reader skipped
         files"), not a generated comment: a committed comment about the
-        tree's shape would go stale the moment the tree changes.
+        tree's shape would go stale the moment the tree changes. ⚠️ Since
+        #4266 a tree with a nested file the EXPORTER reads never gets here
+        through `run_init`: `_plan_confd` refused it before any write
+        (`refuse_nested_deploy`, conflict 'nested'). What this still names
+        is a nested file only the route generator reads, and — for a direct
+        caller without a plan — anything nested.
       * a name that can never be a ConfigMap key (`db b.yaml`, `a=b.yaml`,
         `#h.yaml`) — `configmap_key_problem`, the ONE transcription of k8s
         `IsConfigMapKey`, shared with `configmap_assemble`.
@@ -3572,7 +3586,7 @@ class _Conflict(NamedTuple):
     """One reason the run is refused (rendered by `_conflict_message`)."""
 
     kind: str
-    """'duplicate' | 'defaults' | 'clobber' | 'drops' | 'case'."""
+    """'duplicate' | 'defaults' | 'clobber' | 'drops' | 'case' | 'nested'."""
 
     tenant: str
     """The tenant concerned ('' for defaults / case)."""
@@ -3582,7 +3596,8 @@ class _Conflict(NamedTuple):
 
     detail: str = ''
     """'clobber': the tenant whose init path would be overwritten; 'drops':
-    the unrequested tenants it declares, comma-joined (never empty)."""
+    the unrequested tenants it declares, comma-joined (never empty);
+    'nested': `refuse_nested_deploy`'s message (#4266)."""
 
 
 class _ConfdPlan(NamedTuple):
@@ -3614,11 +3629,6 @@ class _ConfdPlan(NamedTuple):
     @property
     def write_defaults(self) -> bool:
         return not self.defaults_carriers
-
-    def nested_skipped(self) -> dict[str, list[str]]:
-        """Skipped tenants none of whose carriers sits at the conf.d root."""
-        return {t: files for t, files in self.skipped.items()
-                if all(Path(f).parent.as_posix() != 'conf.d' for f in files)}
 
 
 def _plan_confd(config: dict, output_dir: str) -> _ConfdPlan:
@@ -3736,6 +3746,16 @@ def _plan_confd(config: dict, output_dir: str) -> _ConfdPlan:
         names, _confd, classes = _kustomize_names(
             generate, conf_dir, not defaults_carriers, confd=confd)
         kustomize = _KustomizeAnswers(confd, classes)
+        # #4266: `configMapGenerator.files` is flat, so a conf.d whose
+        # subdirectories hold files the exporter reads cannot be deployed
+        # through this base — refused here, before any write, with the
+        # same judgement and words as `make configmap-assemble`. (It was a
+        # WARN naming only the skipped requested tenants, rc 0.)
+        try:
+            refuse_nested_deploy(conf_dir, tool='init_project',
+                                 listing=confd.listing())
+        except NestedDeployRefused as exc:
+            conflicts.append(_Conflict('nested', '', [], str(exc)))
     plan = _ConfdPlan(generate, skipped, defaults_carriers, conflicts,
                       {f: sorted(ts) for f, ts in mentions.items()}, kustomize)
     # F4: every path this run would write, not only conf.d's — the preview is
@@ -3780,38 +3800,6 @@ def _plan_notice_lines(plan: _ConfdPlan, is_zh: bool,
     return lines
 
 
-def _nested_kustomize_lines(plan: _ConfdPlan, config: dict,
-                            is_zh: bool) -> list[str]:
-    """F3: a skipped tenant whose carrier cannot reach the flat ConfigMap.
-
-    `configMapGenerator.files` makes flat keys, so `conf.d/prod/db-c.yaml`
-    never becomes one. ⚠️ Pointing at `make configmap-assemble` would be no
-    remedy: that assembly is flat too (gitops-deployment.md §3, "組裝是扁平的").
-    """
-    if config.get('deploy') != 'kustomize':
-        return []
-    lines = []
-    for t, files in plan.nested_skipped().items():
-        carriers = ', '.join(files)
-        if is_zh:
-            lines.append(
-                f"{t} 的載體 {carriers} 不在 conf.d 根目錄，不會進入本次產生的 "
-                f"kustomize ConfigMap（ConfigMap 的 key 是扁平的；"
-                f"`make configmap-assemble` 同樣只收頂層檔，見 "
-                f"docs/integration/gitops-deployment.md §3）。要經由這個 "
-                f"ConfigMap 部署 {t}，它的載體必須放在 conf.d 根目錄。")
-        else:
-            lines.append(
-                f"{t}'s carrier {carriers} is below the conf.d root, so it is "
-                f"not in the kustomize ConfigMap this run generates "
-                f"(ConfigMap keys are flat; `make configmap-assemble` also "
-                f"takes top-level files only — see "
-                f"docs/integration/gitops-deployment.md §3). To deploy {t} "
-                f"through this ConfigMap its carrier has to sit at the conf.d "
-                f"root.")
-    return lines
-
-
 def _report_plan(plan: _ConfdPlan, config: dict, conf_dir: str) -> None:
     """Name every carrier init left alone, on stderr. A customer file that
     mentions no requested tenant gets no line: init is not a validator."""
@@ -3824,8 +3812,6 @@ def _report_plan(plan: _ConfdPlan, config: dict, conf_dir: str) -> None:
             "init 不改寫非它產生的載體，上列檔案原封不動。" if is_zh else
             "init never rewrites a carrier it did not generate; the files "
             "above are left untouched."), file=sys.stderr)
-    for line in _nested_kustomize_lines(plan, config, is_zh):
-        print(f"WARN: init_project: {line}", file=sys.stderr)
 
 
 def _conflict_row(c: _Conflict, is_zh: bool) -> str:
@@ -3876,6 +3862,12 @@ def _conflict_row(c: _Conflict, is_zh: bool) -> str:
                 f"declaration disappear. Move {c.detail} into a file of its own "
                 f"(e.g. conf.d/{first}.yaml) and re-run, or add {c.detail} to "
                 f"--tenants too (if init should generate it).")
+    if c.kind == 'nested':
+        # The judgement and its words are `_lib_confd`'s, shared with
+        # configmap_assemble / assemble_config_dir — not re-worded here.
+        return ((f"`--deploy kustomize` 產生的 ConfigMap 是扁平的，conf.d 子目錄"
+                 f"裡 exporter 會讀的檔進不去（#4266）：" if is_zh else "")
+                + c.detail)
     # 'case'
     own, existing = c.files
     return (f"init 會寫入 {own}，但同一層已有只差大小寫的 {existing}；在不分"
@@ -4708,8 +4700,6 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
                       "left untouched):"))
         for line in skip_lines:
             print(f"  ↷ {line}")
-    for line in _nested_kustomize_lines(plan, config, is_zh):
-        print(f"  ⚠️  {line}")
 
     # Show auto-enabled packs
     auto = _auto_enabled_rule_packs()
@@ -5673,8 +5663,6 @@ def _handle_dry_run(config: dict, output_dir: str,
                            "own files, left untouched):"))
         for line in skip_lines:
             print(f"  ↷ {line}")
-    for line in _nested_kustomize_lines(plan, config, is_zh):
-        print(f"  ⚠️  {line}")
 
     # ⛔ `--dry-run` is the flag people use to answer "what will this do to my
     # repo", and it exits before `_print_summary` — which is the only place

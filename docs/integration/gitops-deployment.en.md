@@ -132,6 +132,12 @@ repo's own tests), say so explicitly:
 ALLOW_SAMPLE_CONFDIR=1 make configmap-assemble
 ```
 
+⚠️ That opt-in lifts **this refusal only**. The whole sample tree holds
+`examples/`, a subdirectory with tenants, so it is then refused by the
+subdirectory rule below (rc 1); the flat part of the samples
+(`CONFDIR=components/threshold-exporter/config/conf.d/examples`) still
+assembles.
+
 ⚠️ **The refusal is PER-CHECKOUT, not per-repo.** It is written here
 because the message's remedy — "point the target at your own tree" — reads
 as covering more than it does: spelling out the path to the *same* sample
@@ -162,6 +168,7 @@ the offending files wherever there are any to name:
 
 | Refused | Why this is not a warning |
 |---|---|
+| A file the exporter reads in a subdirectory (a tenant file, a subdirectory `_defaults.yaml`) | The assembly is flat, so those files can never enter the ConfigMap: a tenant in a subdirectory gets Alertmanager routes (the route generator reads the whole tree) but no thresholds in the exporter, and a subdirectory `_defaults.yaml` changes the effective values CI computes but not the ones served. stderr **names the first 5 and counts the rest as `(+N more)`**. A subdirectory file only the route generator reads (`_routing_profiles.yaml`, `_domain_policy.yaml`) and a `.`-prefixed directory do not count. See "The assembly is FLAT" below |
 | One tenant id declared in two files | The exporter hard-rejects the ENTIRE directory, so **every** tenant there loses alerting |
 | A file name that cannot be a ConfigMap key | A key must match `[-._a-zA-Z0-9]+` and be neither `.` nor `..` (k8s `IsConfigMapKey`). `db b.yaml` or `db-a (copy).yaml` can **never** become a key — rename them |
 | A produced ConfigMap that is not your tree | Once built, this step **reads back the manifest it is about to write** (nothing has landed yet): the key set and every value's length must equal the carriers it selected. ⚠️ **Two** different causes land here: (1) the **argument layer** — a `,`, a `"` or an `=` in the path makes kubectl mangle the `--from-file` argument before it ever opens a file (it splits on CSV first, then on `key=path`) — one tenant short, or one key nobody declared; the remedy is a path holding none of those characters. (2) The **content layer** — the key set is right and only a **length** differs, which has nothing to do with the path: the value did not survive kubectl's YAML emitter and this loader byte for byte. Moving the tree reproduces that failure exactly — compare the manifest's value with the file instead. |
@@ -179,8 +186,9 @@ when you need it (the same convention as Method C on this page):
 ```bash
 python3 scripts/ops/configmap_assemble.py \
   --config-dir tenants/conf.d --output .build/threshold-config.yaml
-# rc 1 = config violation (duplicate tenant / file name / artifact does
-#        not match the tree / over 1 MiB / no carrier)
+# rc 1 = config violation (a file the exporter reads in a subdirectory /
+#        duplicate tenant / file name / artifact does not match the tree /
+#        over 1 MiB / no carrier)
 # rc 2 = caller or tooling error (--config-dir missing, kubectl absent, not
 #        startable, timed out or killed by a signal, a path on the tree da-guard
 #        validation names)
@@ -188,12 +196,26 @@ python3 scripts/ops/configmap_assemble.py \
 
 ⚠️ More things this page did not previously state:
 
-- **The assembly is FLAT**: only files at the **top level** of `CONFDIR` enter
-  the ConfigMap (a ConfigMap key plane cannot express a subdirectory). Tenants
-  under `examples/` or any hierarchical subdirectory (`region-eu/` and the
-  like) do **not** ship. The `WARN` on stderr **names the first 5 and counts
-  the rest as `(+N more)`**. The exporter reads the tree recursively in-cluster
-  (ADR-016/017), so the two views disagree.
+- **The assembly is FLAT, so a hierarchical conf.d is refused**: only files at
+  the **top level** of `CONFDIR` can enter the ConfigMap (a ConfigMap key plane
+  cannot express a subdirectory), while the CI tools (validate-config, the route
+  generator, da-guard) read the whole tree. So when the tree holds a file the
+  exporter reads in a subdirectory — a tenant in a subdirectory, a subdirectory
+  `_defaults.yaml` — this step exits **rc 1** and writes nothing; stderr names
+  the first 5 and counts the rest as `(+N more)`. ⛔ **This is a breaking
+  change** ([#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)):
+  it used to print a `WARN` and build a ConfigMap without those tenants, which
+  then had no thresholds and no alerts in the cluster. The way out is to move
+  those files to the top level of `CONFDIR` (fold a subdirectory
+  `_defaults.yaml` into the tenant files it applied to). The judgement is
+  `da-guard parse-tree`'s listing (role `config`, `exporter` among the
+  readers): a subdirectory file only the route generator reads
+  (`_routing_profiles.yaml`, `_domain_policy.yaml`) does not count, and a
+  `.`-prefixed directory, which the exporter never enters, does not either.
+  `make sharded-assemble` (each source) and `da-tools init --deploy kustomize`
+  (an existing conf.d) refuse the same way, with the same message. Letting the
+  ConfigMap carry the directory structure is the follow-up tracked in #4266,
+  which lifts this refusal.
 - **A tree with a path nothing can be read from is refused whole**: every
   path `da-guard` validation names — a **dangling symlink**, a **directory
   carrying a config name** (`db-x.yaml/`), a symlink to a directory, a FIFO,
