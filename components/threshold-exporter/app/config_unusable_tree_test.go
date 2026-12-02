@@ -609,3 +609,66 @@ func TestDetectChange_RejectsUnlistableRoot(t *testing.T) {
 		})
 	}
 }
+
+// #4415: a root platform file other than `_defaults` (`_profiles.yaml`, or
+// any root `_*.yaml` that may carry `profiles:` or `tenants:` entries) that
+// does not parse drops everything it carries. The gauge reads 1 on every
+// tick while it stays broken, 0 once fixed — in both directory modes.
+func TestPlatformFilesUnusableGauge_ParseFailureHeldUntilFixed(t *testing.T) {
+	t.Parallel()
+	for _, hier := range []bool{false, true} {
+		m, fresh, dir := newUnusableTreeManager(t, hier)
+		if got := testutil.ToFloat64(fresh.set.PlatformFilesUnusable); got != 0 {
+			t.Errorf("hier=%v: platform_files_unusable = %v before any break, want 0", hier, got)
+		}
+		writeTestYAML(t, filepath.Join(dir, "_profiles.yaml"), "profiles: [unclosed\n")
+		m.tickOnce()
+		for i := 0; i < 3; i++ {
+			m.tickOnce()
+			if got := testutil.ToFloat64(fresh.set.PlatformFilesUnusable); got != 1 {
+				t.Errorf("hier=%v tick %d: platform_files_unusable = %v while _profiles.yaml is broken, want 1", hier, i, got)
+			}
+		}
+		writeTestYAML(t, filepath.Join(dir, "_profiles.yaml"), "profiles:\n  p:\n    mysql_connections: \"70\"\n")
+		m.tickOnce()
+		if got := testutil.ToFloat64(fresh.set.PlatformFilesUnusable); got != 0 {
+			t.Errorf("hier=%v: platform_files_unusable = %v after the fix, want 0", hier, got)
+		}
+	}
+}
+
+// #4415, cold start: a broken root platform file at Load is counted too.
+func TestPlatformFilesUnusableGauge_ColdLoad(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeHierarchicalFixture(t, dir, "90")
+	writeTestYAML(t, filepath.Join(dir, "_profiles.yaml"), "profiles: [unclosed\n")
+	fresh, _ := freshMetrics(t)
+	m := NewConfigManagerWithDebounce(dir, 0)
+	t.Cleanup(m.Close)
+	m.SetMetrics(fresh)
+	m.SetLogger(log.New(io.Discard, "", 0))
+	if err := m.Load(); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := testutil.ToFloat64(fresh.set.PlatformFilesUnusable); got != 1 {
+		t.Errorf("platform_files_unusable = %v after a cold load, want 1", got)
+	}
+}
+
+// #4415, the counting rule on synthetic input: root `_` files other than
+// `_defaults` count; a `_defaults` file (its own gauge), a nested `_` file
+// (never merged) and a tenant file do not.
+func TestSetPlatformFilesUnusable_CountsOnlyRootPlatformFiles(t *testing.T) {
+	t.Parallel()
+	fresh, _ := freshMetrics(t)
+	fresh.SetDefaultsParseFailures([]string{
+		"_profiles.yaml", "_platform.yml", "_defaults.yaml", "team/_profiles.yaml", "tenant-a.yaml",
+	})
+	if got := testutil.ToFloat64(fresh.set.PlatformFilesUnusable); got != 2 {
+		t.Errorf("platform_files_unusable = %v, want 2 (_profiles.yaml, _platform.yml)", got)
+	}
+	if got := defaultsUnusableGauge(fresh, DefaultsUnusableReasonParseFailure); got != 1 {
+		t.Errorf("defaults_unusable{parse_failure} = %v, want 1 (unchanged by #4415)", got)
+	}
+}
