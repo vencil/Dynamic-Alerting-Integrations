@@ -243,8 +243,8 @@ type ConfigManager struct {
 	// ⛔ Taken ONLY at the outermost reload entries (fireDebounced, the
 	// window<=0 branch of triggerDebouncedReload, and the single-file
 	// tick's reload, #4263) — and, in decode mode (#4266), around the watch
-	// tick's decode of the ConfigMap mount (prepareScanRootLocked), the one
-	// write to the tree a reload reads. sync.Mutex is not
+	// tick's decode of the ConfigMap mount and its walk (detectChange), the
+	// one write to the tree a reload reads. sync.Mutex is not
 	// reentrant, and the reload internals call each other (diffAndReload →
 	// Load, incrementalLoadFrom → fullDirLoadFrom, …), so taking it lower
 	// down would self-deadlock. Lock order: reloadMu is the OUTERMOST lock —
@@ -2211,9 +2211,16 @@ func (m *ConfigManager) tickOnce() {
 // Caller responsibilities: log the (warning-level) error, and on
 // changed=true call triggerDebouncedReload(reason).
 func (m *ConfigManager) detectChange() (bool, string, error) {
-	// #4266: decode the ConfigMap mount first (under reloadMu in decode
-	// mode), so a kubelet `..data` swap reaches the tree this walk compares.
-	if err := m.prepareScanRootLocked(); err != nil {
+	// #4266: in decode mode the tick holds reloadMu from the decode of the
+	// ConfigMap mount to the end of its walk: the decode is the one write to
+	// the tree a reload reads, and the walk then sees exactly the generation
+	// it decoded (a reload cannot decode a newer one under it). A kubelet
+	// `..data` swap therefore reaches the tree this walk compares.
+	if m.decodeSrc != "" {
+		m.reloadMu.Lock()
+		defer m.reloadMu.Unlock()
+	}
+	if err := m.prepareScanRoot(); err != nil {
 		return false, "", err
 	}
 	m.mu.RLock()
@@ -2314,7 +2321,10 @@ func (m *ConfigManager) detectConfigSource() (configSource, gitCommit string) {
 
 	// Check for .git-revision file (written by git-sync sidecar)
 	var searchDir string
-	if m.isDir {
+	if m.decodeSrc != "" {
+		// #4266: the decoded tree holds no hidden file; the mount does.
+		searchDir = m.decodeSrc
+	} else if m.isDir {
 		searchDir = m.path
 	} else {
 		searchDir = filepath.Dir(m.path)

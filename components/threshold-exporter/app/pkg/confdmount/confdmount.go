@@ -440,12 +440,7 @@ func checkPaths(src, dst string) error {
 	if err1 != nil || err2 != nil {
 		return fmt.Errorf("cannot make %q / %q absolute", src, dst)
 	}
-	if rs, err := filepath.EvalSymlinks(as); err == nil {
-		as = rs
-	}
-	if rd, err := filepath.EvalSymlinks(ad); err == nil {
-		ad = rd
-	}
+	as, ad = resolveExisting(as), resolveExisting(ad)
 	within := func(a, b string) bool {
 		r, err := filepath.Rel(b, a)
 		return err == nil && (r == "." || (r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator))))
@@ -454,6 +449,30 @@ func checkPaths(src, dst string) error {
 		return fmt.Errorf("the decode directory %s and the mount %s must not contain one another", dst, src)
 	}
 	return nil
+}
+
+// resolveExisting is the absolute path p with every symlink resolved, also
+// when p does not exist yet: its nearest existing ancestor is resolved and
+// the missing tail appended. A decode directory still to be created under a
+// link into the mount (`/x/link/out`, `link -> mount`) therefore resolves
+// INTO the mount, and checkPaths refuses it before MkdirAll would write there.
+func resolveExisting(p string) string {
+	var tail []string
+	cur := p
+	for {
+		if r, err := filepath.EvalSymlinks(cur); err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				r = filepath.Join(r, tail[i])
+			}
+			return r
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return p
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+	}
 }
 
 // ensureOwned makes dst the decoder's: created when missing, refused when it

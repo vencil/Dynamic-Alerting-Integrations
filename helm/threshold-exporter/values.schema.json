@@ -91,7 +91,7 @@
           "description": "Typed by the guard in templates/deployment.yaml (a ConfigMap name)."
         },
         "pathEncoded": {
-          "description": "#4266: the mounted ConfigMap carries a conf.d tree under path-encoded keys; the exporter decodes it (-config-decode-dir) into an emptyDir.",
+          "description": "#4266: the exporter copies the mounted ConfigMap into an emptyDir before every scan (-config-decode-dir), decoding path-encoded keys when the marker is present. Default true.",
           "type": "boolean"
         }
       }

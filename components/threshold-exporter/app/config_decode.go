@@ -17,10 +17,12 @@ package main
 //
 // ⛔ WHEN THE DIRECTORY IS WRITTEN. Materialize is the only writer, and it
 // runs
-//   - in detectChange (the watch tick), under reloadMu — so it never writes
-//     while a reload (which holds reloadMu from its walk to its last
-//     deferred read) is reading; the kubelet's `..data` swap is therefore
-//     seen on the next tick, and the debounce/SHA-256 path is unchanged;
+//   - in detectChange (the watch tick), under reloadMu held through the
+//     tick's walk too — so it never writes while a reload (which holds
+//     reloadMu from its walk to its last deferred read) is reading, and no
+//     reload decodes under the tick's walk; the kubelet's `..data` swap is
+//     therefore seen on the next tick, and the debounce/SHA-256 path is
+//     unchanged;
 //   - in scanAndCheckHierarchical (every debounced or expiry reload), which
 //     already holds reloadMu: the reload's walk and its deferred reads see
 //     one generation, the one it decoded;
@@ -30,6 +32,17 @@ package main
 // one real directory for the absolute-path keys to stay stable, and a
 // directory cannot be renamed over a non-empty one; under reloadMu nothing
 // reads between the renames, so per-file is enough.
+//
+// ⛔ A DECODE THAT FAILS PART-WAY (a write or rename refused by the disk)
+// leaves the directory holding some files of the new generation. Nothing
+// reads it in that state: every reader of the tree runs only after its own
+// decode succeeded — the tick returns on the error before its walk and
+// before retryFailedMergedHashes, a reload returns from
+// scanAndCheckHierarchical before its walk, and the committed config is
+// served from memory. The next decode that succeeds rewrites the files that
+// differ. (Kept as a stated property rather than a test: the failure needs
+// a write the kernel refuses, which the test suite, running as root, cannot
+// produce portably.)
 //
 // ⛔ WHEN IT IS NOT USED. Without the flag nothing here runs except
 // confdmount.RefuseEncodedRoot — one Lstat per walk — so a flat tree reloads
@@ -82,16 +95,4 @@ func (m *ConfigManager) prepareScanRoot() error {
 			m.decodeSrc, form, m.path, res.Files, res.Written, res.Removed, res.Generation)
 	}
 	return nil
-}
-
-// prepareScanRootLocked is prepareScanRoot for a caller outside every
-// reload (the watch tick): in decode mode it takes reloadMu so the decode
-// cannot write the tree under a running reload's deferred reads.
-func (m *ConfigManager) prepareScanRootLocked() error {
-	if m.decodeSrc == "" {
-		return m.prepareScanRoot()
-	}
-	m.reloadMu.Lock()
-	defer m.reloadMu.Unlock()
-	return m.prepareScanRoot()
 }

@@ -115,7 +115,10 @@ spec:
       # #4266: the decoded conf.d tree (readOnlyRootFilesystem: the decoder
       # needs a writable directory of its own).
       - name: config-decoded
-        emptyDir: {}
+        emptyDir:
+          # A ConfigMap is at most 1 MiB; the decoded copy plus one file
+          # being replaced stays far below this.
+          sizeLimit: 16Mi
       {{- end }}
       {{- if eq .Values.rules.mode "configmap" }}
       - name: config

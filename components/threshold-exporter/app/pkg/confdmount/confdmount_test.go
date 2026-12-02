@@ -365,6 +365,19 @@ func TestMaterialize_RefusesATargetItDoesNotOwn(t *testing.T) {
 	if _, err := Materialize(src, filepath.Join(src, "inside")); err == nil {
 		t.Fatal("decoded into the mount itself")
 	}
+	// A decode directory that does not exist yet, under a link into the
+	// mount: the link is resolved through the missing tail, and nothing is
+	// written into the mount.
+	viaLink := filepath.Join(t.TempDir(), "to-mount")
+	if err := os.Symlink(src, viaLink); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Materialize(src, filepath.Join(viaLink, "out", "deeper")); err == nil {
+		t.Fatal("decoded into the mount through a link above a missing directory")
+	}
+	if _, err := os.Lstat(filepath.Join(src, "out")); err == nil {
+		t.Fatal("a directory was created inside the mount")
+	}
 }
 
 func TestMaterialize_RefusesANestedMount(t *testing.T) {
