@@ -13,6 +13,8 @@ import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSyn
 import { bundleInputs } from './helpers/bundle-inputs';
 // @ts-expect-error — plain JS module without types
 import { noTailwindPalette, paletteRegExp, loadPalette, checkPalette } from '../eslint-rules/no-tailwind-palette.js';
+// @ts-expect-error — plain JS module without types
+import { loadRatchetRules } from '../eslint-rules/index.js';
 
 const PORTAL = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -192,8 +194,9 @@ describe('through tools/portal/eslint.config.mjs', () => {
         continue;
       }
       const cfg = await eslint.calculateConfigForFile(p);
-      if (JSON.stringify(cfg?.rules?.['da/no-tailwind-palette']) !== '[2]') {
-        out.push(`${p}: da/no-tailwind-palette is not on`);
+      // The scope is every ratcheted rule's (#4404), not only the palette's.
+      for (const rule of Object.keys(loadRatchetRules())) {
+        if (JSON.stringify(cfg?.rules?.[rule]) !== '[2]') out.push(`${p}: ${rule} is not on`);
       }
     }
     return out;

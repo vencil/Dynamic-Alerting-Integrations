@@ -1,12 +1,15 @@
-"""Tests for check_palette_suppressions.py (#4292, ADR-013).
+"""Tests for check_eslint_suppressions.py (#4292, #4404, ADR-013).
 
-The ESLint bulk suppressions may not rise against the diff base: a rise,
-a new file with suppressions, and a rename that also adds classes fail; a
-pure rename and a drop pass; a git or JSON failure is no verdict (2). More
-palette reports suppressed by `eslint-disable-next-line
-da/no-tailwind-palette -- <reason>` directives than the base (from ESLint's
+The ESLint bulk suppressions may not rise against the diff base, each
+ratcheted rule (tools/portal/eslint-rules/ratchet-rules.json) on its own: a
+rise, a new file with suppressions, and a rename that also adds reports
+fail; a pure rename and a drop pass; a git or JSON failure is no verdict
+(2). More reports of a rule suppressed by `eslint-disable-next-line
+da/<rule> -- <reason>` directives than the base (from ESLint's
 suppressedMessages), or a new reason, are listed and fail (1) unless the PR
-body carries `bypass-lint: palette-exemption` with a reason (lint-policy §4).
+body carries that rule's `bypass-lint:` name with a reason (lint-policy §4).
+A rule not ratcheted at the base is introduced by the change: its
+suppressions and exemptions are the baseline, listed and not compared.
 
 Each case builds a throwaway git repo and points the module at it. Any
 change under tools/portal goes to the Node lister, which asks ESLint which
@@ -26,9 +29,9 @@ import pytest
 _LINT_DIR = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "lint"
 sys.path.insert(0, str(_LINT_DIR))
 
-import check_palette_suppressions as cps  # noqa: E402
+import check_eslint_suppressions as cps  # noqa: E402
 
-RULE = cps.RULE
+RULE = "da/no-tailwind-palette"
 _PORTAL = Path(__file__).resolve().parents[2] / "tools" / "portal"
 
 
@@ -76,6 +79,11 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setattr(cps, "REPO_ROOT", r)
     monkeypatch.delenv("LINT_DIFF_BASE", raising=False)
     monkeypatch.delenv("PR_BODY", raising=False)
+    # The base carries today's ratchet-rules.json (committed with the first
+    # _commit): every rule is compared. Cases about a rule the change
+    # introduces remove or rewrite it.
+    (r / cps.RATCHET_REL).parent.mkdir(parents=True, exist_ok=True)
+    (r / cps.RATCHET_REL).write_bytes(cps.RATCHET_JSON.read_bytes())
     return r
 
 
@@ -229,10 +237,10 @@ def test_unchanged_directive_is_not_listed(repo, capsys):
     assert "dark code preview" not in out
 
 
-def test_repo_suppressions_hold_only_the_palette_rule():
+def test_repo_suppressions_hold_only_ratcheted_rules():
     data = cps.read_head(Path(__file__).resolve().parents[2] / cps.SUPPRESSIONS_REL)
     assert data, "tools/portal/eslint-suppressions.json is empty"
-    assert {r for rules in data.values() for r in rules} == {RULE}
+    assert {r for rules in data.values() for r in rules} <= set(cps.load_ratchet())
 
 
 # Exemptions are compared by how many palette reports a directive
@@ -433,3 +441,246 @@ def test_rename_within_scope_keeps_exemptions(repo, capsys):
     rc, out = _run(base, capsys)
     assert rc == 0, out
     assert "suppressed by" not in out
+
+
+# --- several rules (#4404): each counted and bypassed on its own ---
+
+#: One offending line per ratcheted rule, and the lint-name that bypasses it.
+OFFENDERS = {
+    "da/no-tailwind-palette": ('export const b = "bg-white";\n', "palette-exemption"),
+    "da/no-hardcoded-hex": ('export const c = "#abcdef";\n', "hex-exemption"),
+    "da/no-hardcoded-px": ("export const el = <div style={{ padding: '12px' }} />;\n", "px-exemption"),
+    "da/no-saturated-text-token": ("export const s = { color: 'var(--da-color-error)' };\n",
+                                   "text-token-exemption"),
+}
+
+
+def test_offenders_cover_every_ratcheted_rule():
+    assert {r: b for r, (_, b) in OFFENDERS.items()} == cps.load_ratchet()
+
+
+def _directive(rule: str) -> str:
+    return f"// eslint-disable-next-line {rule} -- deliberate on purpose\n"
+
+
+def _bypass(name: str) -> str:
+    return f"Summary\n\nbypass-lint: {name}\nreason: deliberate on purpose, reviewed\n"
+
+
+@needs_eslint
+@pytest.mark.parametrize("rule", sorted(OFFENDERS))
+def test_each_rule_rise_fails(repo, capsys, rule):
+    base = _base(repo, {"src/a.jsx": {rule: {"count": 2}}})
+    _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {rule: {"count": 3}}}))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert f"src/a.jsx: {rule} count rose 2 -> 3" in out
+
+
+@needs_eslint
+def test_a_drop_in_one_rule_does_not_pay_for_a_rise_in_another(repo, capsys):
+    base = _base(repo, {"src/a.jsx": {RULE: {"count": 3}}})
+    _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {RULE: {"count": 2},
+                                                             "da/no-hardcoded-hex": {"count": 1}}}))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "src/a.jsx: da/no-hardcoded-hex count rose 0 -> 1" in out
+
+
+@needs_eslint
+@pytest.mark.parametrize("rule", sorted(OFFENDERS))
+def test_each_rule_new_exemption_fails_then_its_bypass_passes(repo, capsys, monkeypatch, rule):
+    line, name = OFFENDERS[rule]
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": 'export const a = "p-2";\n'})
+    _write(repo, "tools/portal/src/a.jsx", 'export const a = "p-2";\n' + _directive(rule) + line)
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert f"{rule} reports suppressed by directives grew" in out
+    assert "tools/portal/src/a.jsx:3  -- deliberate on purpose (1 個)" in out
+    assert f"bypass-lint: {name}" in out
+    monkeypatch.setenv("PR_BODY", _bypass(name))
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert f"BYPASSED via PR body (bypass-lint: {name})" in out
+
+
+@needs_eslint
+@pytest.mark.parametrize("rule", sorted(r for r in OFFENDERS if r != RULE))
+def test_another_rules_bypass_does_not_pass(repo, capsys, monkeypatch, rule):
+    """`palette-exemption` vouches for palette exemptions only."""
+    line, _ = OFFENDERS[rule]
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": 'export const a = "p-2";\n'})
+    _write(repo, "tools/portal/src/a.jsx", 'export const a = "p-2";\n' + _directive(rule) + line)
+    monkeypatch.setenv("PR_BODY", _bypass("palette-exemption"))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "BYPASSED" not in out
+
+
+@needs_eslint
+def test_two_rules_grown_need_both_bypasses(repo, capsys, monkeypatch):
+    hex_line, hex_name = OFFENDERS["da/no-hardcoded-hex"]
+    px_line, px_name = OFFENDERS["da/no-hardcoded-px"]
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": 'export const a = "p-2";\n'})
+    _write(repo, "tools/portal/src/a.jsx", 'export const a = "p-2";\n'
+           + _directive("da/no-hardcoded-hex") + hex_line
+           + _directive("da/no-hardcoded-px") + px_line)
+    monkeypatch.setenv("PR_BODY", _bypass(hex_name))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "BYPASSED via PR body (bypass-lint: hex-exemption)" in out
+    assert "bypass-lint: px-exemption" in out
+    monkeypatch.setenv("PR_BODY", _bypass(hex_name) + "\n" + _bypass(px_name))
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+
+
+@needs_eslint
+@pytest.mark.parametrize("rule", sorted(r for r in OFFENDERS if r != RULE))
+@pytest.mark.parametrize("old", ["tools/portal/tests/fixtures-x/Smuggle.jsx",
+                                 "tools/portal/src/Smuggle.jsx.bak"],
+                         ids=["from-tests", "from-non-js-suffix"])
+def test_each_rule_exemptions_renamed_into_scope_fail(repo, capsys, rule, old):
+    """The #4435 shape for every rule: a pure rename (R100) of a file whose
+    directive suppressed nothing at the base adds its exemptions."""
+    line, _ = OFFENDERS[rule]
+    base = _base(repo, {}, {old: _directive(rule) + line + BODY})
+    _git(repo, "mv", old, "tools/portal/src/Smuggle.jsx")
+    status = _git(repo, "diff", "--name-status", "-M", base, "--", "tools/portal")
+    assert status.startswith("R100"), status
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert f"{rule} reports suppressed by directives grew" in out
+    assert "tools/portal/src/Smuggle.jsx: 0 -> 1 suppressed" in out
+
+
+# --- a rule the change introduces (not ratcheted at the base) ---
+
+def _base_ratchet(repo: Path, rules: list[str] | None) -> None:
+    """Rewrite (or, with None, delete) the base's ratchet-rules.json."""
+    p = repo / cps.RATCHET_REL
+    if rules is None:
+        p.unlink()
+        return
+    full = json.loads(cps.RATCHET_JSON.read_text(encoding="utf-8"))
+    full["rules"] = {r: full["rules"][r] for r in rules}
+    p.write_text(json.dumps(full), encoding="utf-8")
+
+
+@needs_eslint
+def test_a_rule_new_in_this_change_is_its_baseline(repo, capsys):
+    _base_ratchet(repo, [RULE])
+    line, _ = OFFENDERS["da/no-hardcoded-hex"]
+    base = _base(repo, {"src/a.jsx": 2}, {"tools/portal/src/a.jsx": 'export const a = "p-2";\n'})
+    _write(repo, cps.RATCHET_REL, cps.RATCHET_JSON.read_text(encoding="utf-8"))
+    _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {RULE: {"count": 2},
+                                                             "da/no-hardcoded-hex": {"count": 5}}}))
+    _write(repo, "tools/portal/src/a.jsx",
+           'export const a = "p-2";\n' + _directive("da/no-hardcoded-hex") + line)
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "note: da/no-hardcoded-hex is not ratcheted at" in out
+    assert "its 5 suppression(s) are the baseline" in out
+    assert "the exemptions above are its baseline" in out
+
+
+@needs_eslint
+def test_a_base_without_ratchet_rules_still_compares_the_palette_rule(repo, capsys):
+    """A base from before #4404 has no ratchet-rules.json: the palette rule
+    was the only one, and it stays compared."""
+    _base_ratchet(repo, None)
+    base = _base(repo, {"src/a.jsx": 2})
+    _write(repo, cps.RATCHET_REL, cps.RATCHET_JSON.read_text(encoding="utf-8"))
+    _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {RULE: {"count": 3},
+                                                             "da/no-hardcoded-px": {"count": 4}}}))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert f"src/a.jsx: {RULE} count rose 2 -> 3" in out
+    assert "da/no-hardcoded-px count rose" not in out
+
+
+@pytest.mark.parametrize("text", ["{", "[]", '{"rules": {}}', '{"rules": {"no-x": {"bypass": "x"}}}',
+                                  '{"rules": {"da/a": {"bypass": "x"}, "da/b": {"bypass": "x"}}}',
+                                  '{"rules": {"da/a": {}}}'])
+def test_bad_ratchet_rules_is_no_verdict(repo, capsys, monkeypatch, tmp_path, text):
+    base = _base(repo, {"src/a.jsx": 2})
+    bad = tmp_path / "ratchet-rules.json"
+    bad.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(cps, "RATCHET_JSON", bad)
+    rc, out = _run(base, capsys)
+    assert rc == 2, out
+    assert "ERROR:" in out
+
+
+# --- a rule the change removes or renames (ratcheted at the base only) ---
+
+PX = "da/no-hardcoded-px"
+
+
+def _head_ratchet(monkeypatch, tmp_path, drop: str, add: dict | None = None) -> None:
+    """Point the head's ratchet-rules.json at a copy without ``drop`` (plus ``add``)."""
+    full = json.loads(cps.RATCHET_JSON.read_text(encoding="utf-8"))
+    del full["rules"][drop]
+    full["rules"].update(add or {})
+    p = tmp_path / "head-ratchet-rules.json"
+    p.write_text(json.dumps(full), encoding="utf-8")
+    monkeypatch.setattr(cps, "RATCHET_JSON", p)
+
+
+def _remove_or_rename(repo, monkeypatch, tmp_path, kind: str) -> str:
+    """Base ratchets px with 3 suppressed reports; the head drops px from the
+    ratchet and its suppressions (remove), or moves both to a `-v2` key with
+    its own bypass name (rename). Returns the base sha."""
+    base = _base(repo, {"src/a.jsx": {RULE: {"count": 2}, PX: {"count": 3}}})
+    if kind == "remove":
+        _head_ratchet(monkeypatch, tmp_path, PX)
+        _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {RULE: {"count": 2}}}))
+    else:
+        _head_ratchet(monkeypatch, tmp_path, PX, {f"{PX}-v2": {"bypass": "px-v2-exemption"}})
+        _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {RULE: {"count": 2},
+                                                                 f"{PX}-v2": {"count": 9}}}))
+    return base
+
+
+@needs_eslint
+@pytest.mark.parametrize("kind", ["remove", "rename"])
+def test_removing_or_renaming_a_ratcheted_rule_fails(repo, capsys, monkeypatch, tmp_path, kind):
+    base = _remove_or_rename(repo, monkeypatch, tmp_path, kind)
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert f"{PX} is ratcheted at" in out
+    assert "bypass-lint: px-exemption" in out  # the base's name, the only way out
+
+
+@needs_eslint
+@pytest.mark.parametrize("kind", ["remove", "rename"])
+def test_removal_passes_only_with_the_base_rules_own_bypass(repo, capsys, monkeypatch, tmp_path, kind):
+    base = _remove_or_rename(repo, monkeypatch, tmp_path, kind)
+    monkeypatch.setenv("PR_BODY", _bypass("px-exemption"))
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "BYPASSED via PR body (bypass-lint: px-exemption)" in out
+
+
+@needs_eslint
+@pytest.mark.parametrize("kind", ["remove", "rename"])
+@pytest.mark.parametrize("name", ["palette-exemption", "hex-exemption", "px-v2-exemption"])
+def test_another_bypass_does_not_pass_a_removal(repo, capsys, monkeypatch, tmp_path, kind, name):
+    """Another rule's name, or the name the rename gives itself at the head,
+    is not the base's px-exemption."""
+    base = _remove_or_rename(repo, monkeypatch, tmp_path, kind)
+    monkeypatch.setenv("PR_BODY", _bypass(name))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+
+
+@needs_eslint
+def test_removing_the_palette_rule_from_a_legacy_base_fails(repo, capsys, monkeypatch, tmp_path):
+    """A base without ratchet-rules.json still ratchets the palette rule."""
+    _base_ratchet(repo, None)
+    base = _base(repo, {"src/a.jsx": 2})
+    _head_ratchet(monkeypatch, tmp_path, RULE)
+    _write(repo, cps.SUPPRESSIONS_REL, _supp({}))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "bypass-lint: palette-exemption" in out
