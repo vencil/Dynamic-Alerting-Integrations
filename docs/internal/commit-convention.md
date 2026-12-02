@@ -277,6 +277,13 @@ The header rules:
 
 Body lines have no length limit. Node commitlint is no longer run anywhere (#4224 A6): it judged the same messages by different defaults.
 
+### How a PR lands
+
+The check above reads the PR's title and commits, but the message that lands on main is written at merge time, and a merge box or `PUT /pulls/{n}/merge` can replace it (#4333 landed without the `Self-Review-Pass-2` its commits carried). So:
+
+- **Merge with `make squash-merge PR=<N>`** (`MERGE=1` to actually merge; without it the message is only printed). It composes the squash message from the PR — `<title> (#N)`, each commit's body, and every commit's trailers as one block at the bottom — checks it with the same engine, and merges pinned to the head sha it read, only when `mergeable_state` is `clean`.
+- **`Landed commit message`** (`.github/workflows/main-commit-message.yaml`) re-checks every push to main with the same engine; main-red-detector opens the tracking issue when it fails. It detects a merge that went around the script; it cannot undo one.
+
 ## Fixing Invalid Commits
 
 If your commits don't pass validation, you can:

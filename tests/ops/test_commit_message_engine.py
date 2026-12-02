@@ -17,6 +17,10 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO / ".github/workflows/commitlint.yaml"
+# Re-checks what landed on main (merges can rewrite the message): same
+# engine, over the pushed range.
+LANDED = REPO / ".github/workflows/main-commit-message.yaml"
+LANDED_MODES = ("--check-commit-range", "--check-pass2-trailer-strict")
 HOOK = REPO / "scripts/hooks/commit-msg"
 ENGINE = "scripts/tools/dx/pr_preflight.py"
 
@@ -28,17 +32,18 @@ REQUIRED_MODES = ("--check-pr-title", "--check-commit-range",
 SECOND_ENGINE = re.compile(r"\b(npx|npm|commitlint-cli|@commitlint/)", re.I)
 
 
-def _job_runs(text: str) -> list[str]:
+def _job_runs(text: str, job: str = "commitlint") -> list[str]:
     doc = yaml.safe_load(text)
-    steps = doc["jobs"]["commitlint"]["steps"]
+    steps = doc["jobs"][job]["steps"]
     return [s["run"] for s in steps if "run" in s]
 
 
-def engine_violations(workflow_text: str) -> list[str]:
-    """What is wrong with the required job's shape, as readable findings."""
-    runs = _job_runs(workflow_text)
+def engine_violations(workflow_text: str, job: str = "commitlint",
+                      modes: tuple = REQUIRED_MODES) -> list[str]:
+    """What is wrong with a job's shape, as readable findings."""
+    runs = _job_runs(workflow_text, job)
     found: list[str] = []
-    for mode in REQUIRED_MODES:
+    for mode in modes:
         if not any(ENGINE in r and mode in r for r in runs):
             found.append(f"no step runs {ENGINE} {mode}")
     for r in runs:
@@ -49,6 +54,13 @@ def engine_violations(workflow_text: str) -> list[str]:
 
 def test_the_required_job_runs_the_one_engine():
     assert engine_violations(WORKFLOW.read_text(encoding="utf-8")) == []
+
+
+def test_the_landed_message_check_runs_the_same_engine():
+    text = LANDED.read_text(encoding="utf-8")
+    assert engine_violations(text, job="check", modes=LANDED_MODES) == []
+    doc = yaml.safe_load(text)
+    assert not any(s.get("continue-on-error") for s in doc["jobs"]["check"]["steps"])
 
 
 def test_the_commit_msg_hook_runs_the_same_engine():

@@ -1,0 +1,62 @@
+name: Landed commit message
+
+# On every push to main: does the commit that landed pass the same rules the
+# PR's required `commitlint` check applied (#4224 A6)?
+#
+# Why after the fact as well: a PR's checks read its title and commits, but
+# the squash message is written at merge time — in the merge box, through
+# `PUT /pulls/{n}/merge` with an explicit message, or by auto-merge — and none
+# of those is checked. Measured over 1000 main commits: 50 broke the rules
+# the PR had passed (13 crossed the header limit only through the ` (#N)`
+# GitHub appends), and #4333 landed without the Self-Review-Pass-2 trailer
+# that 13 of its 17 commits carried. Commit titles on main also feed the
+# changelog tooling (github-release-playbook #32).
+#
+# It detects; it does not prevent. The one merge path that composes and
+# checks the message before merging is `make squash-merge PR=<n>`
+# (scripts/tools/dx/squash_merge.py). A red run here means a merge went
+# around it; the fix is a follow-up commit, not a rewrite of main.
+#
+# .github/workflows/main-red-detector.yml watches this workflow and opens the
+# tracking issue when it fails (the reason it may, without reporting a
+# required check, is in tests/ops/test_main_red_report.py).
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Landed commit message passes the commit rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The pushed range must resolve: `<before>..HEAD`.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      # Same engine and modes as the PR's `commitlint` job, over the range
+      # this push added. A range that cannot be listed (a force-push moved
+      # `before` out of history) fails closed.
+      - name: Every landed commit's header
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 -X utf8 scripts/tools/dx/pr_preflight.py \
+            --check-commit-range --base-ref "$BEFORE"
+
+      - name: Self-Review-Pass-2 trailer
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 -X utf8 scripts/tools/dx/pr_preflight.py \
+            --check-pass2-trailer-strict --base-ref "$BEFORE"

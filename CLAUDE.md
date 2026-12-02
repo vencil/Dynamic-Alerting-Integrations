@@ -142,6 +142,7 @@ pre-commit run --hook-stage manual --all-files   # manual stage（較重）
 
 必記的 Makefile 入口：
 
+- `make squash-merge PR=<N> [MERGE=1]` — 合併 PR 的唯一路徑：從 PR 組出 squash 訊息、用同一支 commit 規則引擎驗過、釘 head sha 合併；繞過它合併的會被 main 上的 `Landed commit message` 抓到。
 - `make pr-preflight` — ⛔ PR merge 前必跑，寫 `.git/.preflight-ok.<SHA>` marker（marker 綁 sha，commit 後要重跑）。剛證 hooks 綠可用 `make pr-preflight-quick`。
 - `make pre-tag` — ⛔ 打 tag 前必跑（version-check + lint-docs + 部署精靈釘的 chart 版本可發布 + `changelog.d/` 片段已組裝 + 未發布 draft advisory 檢查 + advisory patched 版號存在 + docker build hard gate；需 docker / trivy / gh）。
 - `make lint-docs` — 一站式文件 lint。
