@@ -98,7 +98,7 @@ def test_every_fixture_alert_is_migrated_or_named_golden(tmp_path, fixture):
 def test_the_summary_the_cli_reference_quotes_is_the_real_one(tmp_path):
     """docs/cli-reference(.en).md quote the summary line of legacy-multidb.yml;
     a dictionary entry added or dropped changes it (#3833 dropped
-    mongodb_connections_current, no exporter's name), and the quote must follow."""
+    mongodb_connections_current, which the pinned percona/mongodb_exporter does not serve), and the quote must follow."""
     proc, _ = run(tmp_path, _REPO / "tests" / "fixtures" / "legacy-multidb.yml")
     assert proc.returncode == 0, proc.stderr
     summary = [ln for ln in proc.stdout.splitlines() if ln.startswith("[✓] 已遷移")]
