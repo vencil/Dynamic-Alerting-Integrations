@@ -22,7 +22,11 @@ What is red:
       first iterable: the element, every `if`, every later iterable) —
       directly, or through a function of the SAME module that calls it
       (transitively: by name, `self.` / `cls.` for a method, or a name bound
-      to a `lambda`; a lambda's body counts as where the lambda is). Also
+      to a `lambda`, annotated or not; a lambda's body counts as where the
+      lambda is). Only a function's body waits for a call: a `def`'s
+      decorators and defaults, and a whole `class` body, run where they are
+      written, so a loop around them repeats them. A function that only
+      defines a writer (a factory) does not write by being called. Also
       such a function handed to `map` / `starmap` / `filter` (or any
       `.map(...)`, an executor's included): that is the same loop, spelled
       as a call. Excused only when ``(module path, enclosing function)`` is
@@ -40,7 +44,8 @@ writer handed on as a value to anything but a map (`run(main)` is the
 everyday case, and not a loop); recursion standing in for a loop; and a
 loop of `write_repo_artifacts` calls, one batch per turn (the batch entry is
 not followed). `self.put()` is matched by name to ANY class's `put` that
-writes — the safe direction.
+writes — the safe direction. A nested writer reached through the value
+its enclosing function returns (`factory()(p, t)`) is not followed either.
 """
 from __future__ import annotations
 
@@ -75,13 +80,28 @@ ALLOWED: dict[tuple[str, str], str] = {
 
 _LOOPS = (ast.For, ast.AsyncFor, ast.While, ast.ListComp, ast.SetComp,
           ast.DictComp, ast.GeneratorExp)
-#: Where the search for a repeating loop stops. A lambda is not one: its
-#: body runs where the lambda is called, and a lambda is most often called
-#: right where it is written (a `map`, a `sorted(key=...)`).
-_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 #: Calls that run their first argument once per item: the loop, spelled as a call.
 _MAPS = frozenset({"map", "starmap", "filter", "imap", "imap_unordered"})
 _FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def _deferred(parent: ast.AST, child: ast.AST) -> bool:
+    """Does *child* of *parent* run later than *parent* is reached? Only a
+    function's BODY does: its decorators, defaults and annotations run where
+    the `def` is, and a class body runs where the `class` is. A lambda's body
+    is not deferred here either: a lambda is most often called right where it
+    is written (a `map`, a `sorted(key=...)`)."""
+    return isinstance(parent, _FUNCS) and any(child is s for s in parent.body)
+
+
+def _walk_now(roots: list[ast.AST]):
+    """`ast.walk` over *roots*, minus the bodies of the functions defined in
+    them: those run only when called, which the caller follows by name."""
+    todo = list(roots)
+    while todo:
+        node = todo.pop()
+        yield node
+        todo.extend(c for c in ast.iter_child_nodes(node) if not _deferred(node, c))
 
 
 def population() -> list[str]:
@@ -117,25 +137,27 @@ def _in(node: ast.AST, roots: list[ast.AST]) -> bool:
 
 
 def _scope_name(node: ast.AST, parents: dict) -> str:
+    """The function *node* runs in, dotted through enclosing classes: a
+    default or decorator of ``g`` runs in the function that defines ``g``."""
     names = []
-    p = parents.get(node)
+    child, p = node, parents.get(node)
     while p is not None:
-        if isinstance(p, (*_FUNCS, ast.ClassDef)):
+        if isinstance(p, ast.ClassDef) or _deferred(p, child):
             names.append(p.name)
-        p = parents.get(p)  # a lambda is no scope here (see `_SCOPES`)
+        child, p = p, parents.get(p)  # a lambda is no scope here (see `_deferred`)
     return ".".join(reversed(names)) or "<module>"
 
 
 def _repeating_loop(node: ast.AST, parents: dict) -> ast.AST | None:
-    """The loop that repeats *node* within its own function, if any."""
-    p = parents.get(node)
-    while p is not None and not isinstance(p, _SCOPES):
+    """The loop that repeats *node* within the function it runs in, if any."""
+    child, p = node, parents.get(node)
+    while p is not None and not _deferred(p, child):
         # *node* itself, not the child on the path: in a comprehension that
         # child is an `ast.comprehension`, which holds the repeated `if`s and
         # later iterables but is itself none of them.
         if isinstance(p, _LOOPS) and _in(node, _repeated_parts(p)):
             return p
-        p = parents.get(p)
+        child, p = p, parents.get(p)
     return None
 
 
@@ -162,10 +184,12 @@ def _writers(tree: ast.AST, parents: dict) -> dict[str, set[str]]:
         if isinstance(node, _FUNCS):
             is_method = isinstance(parents.get(node), ast.ClassDef)
             funcs.setdefault((node.name, is_method), []).append(node)
-        elif (isinstance(node, ast.Assign) and isinstance(node.value, ast.Lambda)
-              and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)):
-            # `put = lambda p, t: write_repo_artifact(p, t)`: a function by name.
-            funcs.setdefault((node.targets[0].id, False), []).append(node.value)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Lambda):
+            # `put = lambda p, t: write_repo_artifact(p, t)` (annotated or
+            # not): a function by name.
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if len(targets) == 1 and isinstance(targets[0], ast.Name):
+                funcs.setdefault((targets[0].id, False), []).append(node.value)
     plain, method = {TARGET}, set()
     changed = True
     while changed:
@@ -175,7 +199,10 @@ def _writers(tree: ast.AST, parents: dict) -> dict[str, set[str]]:
             if name in group:
                 continue
             for d in defs:
-                for c in ast.walk(d):
+                # What a call runs: the body, not the defaults or decorators
+                # (those ran at the `def`), nor a nested function's body.
+                body = d.body if isinstance(d, _FUNCS) else [d.body]
+                for c in _walk_now(body):
                     got = isinstance(c, ast.Call) and _callee(c)
                     if got and got[0] in (method if got[1] else plain):
                         group.add(name)
@@ -442,6 +469,40 @@ _MUST_FIRE = {
         "    def all(self, items):\n"
         "        return list(map(self.put, items))\n",
         ("loop", "W.all")),
+    "a default argument of a def in a loop": (
+        "def f(items):\n"
+        "    for p, t in items:\n"
+        "        def g(v=write_repo_artifact(p, t)):\n"
+        "            pass\n",
+        ("loop", "f")),
+    "a decorator of a def in a loop": (
+        "def f(items):\n"
+        "    for p, t in items:\n"
+        "        @deco(write_repo_artifact(p, t))\n"
+        "        def g():\n"
+        "            pass\n",
+        ("loop", "f")),
+    "a class body in a loop": (
+        "def f(items):\n"
+        "    for p, t in items:\n"
+        "        class C:\n"
+        "            write_repo_artifact(p, t)\n",
+        ("loop", "f.C")),
+    "an annotated name bound to a lambda, called in a loop": (
+        "put: object = lambda p, t: write_repo_artifact(p, t)\n"
+        "def f(items):\n"
+        "    for p, t in items:\n"
+        "        put(p, t)\n",
+        ("loop", "f")),
+    "a nested writer the factory itself calls": (
+        "def factory(p, t):\n"
+        "    def put():\n"
+        "        write_repo_artifact(p, t)\n"
+        "    put()\n"
+        "def f(items):\n"
+        "    for p, t in items:\n"
+        "        factory(p, t)\n",
+        ("loop", "f")),
     "a method called through self in a loop": (
         "class W:\n"
         "    def put(self, p, t):\n"
@@ -489,6 +550,20 @@ _MUST_NOT_FIRE = {
         "        def g(p, t):\n"
         "            write_repo_artifact(p, t)\n"
         "    g(*items[0])\n"),
+    "a factory that only defines a writer, called in a loop": (
+        "def factory():\n"
+        "    def put(p, t):\n"
+        "        write_repo_artifact(p, t)\n"
+        "    return put\n"
+        "def f(items):\n"
+        "    for _ in items:\n"
+        "        factory()\n"),
+    "a writer's default argument, the writer called in a loop": (
+        "def g(v=write_repo_artifact('p', 't')):\n"
+        "    pass\n"
+        "def f(items):\n"
+        "    for _ in items:\n"
+        "        g()\n"),
     "an import under its own name (a re-export)": (
         "from _lib_output import write_repo_artifact  # noqa: F401\n"
         "from _lib_output import write_repo_artifact as write_repo_artifact\n"),
