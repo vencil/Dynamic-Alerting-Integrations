@@ -179,11 +179,15 @@ pull() {
 
 # fetch_jar <dir> <group:artifact:version> <sha256>: the jar from Maven Central,
 # kept only when its sha256 is the registry's. Central answers bursts with 429:
-# retried, and a jar it never serves is "could not run".
+# retried, and a jar it never serves is "could not run". Two entries that save
+# as one file (another group, or foo:1-2.0 beside foo-1:2.0) are refused: the
+# second would replace the first on the classpath.
 fetch_jar() {
   local dir=$1 coords=$2 want=$3 group artifact version file n
   IFS=: read -r group artifact version <<<"$coords"
   file="$dir/$artifact-$version.jar"
+  [[ -e "$file" ]] \
+    && cannot_run "$coords and an earlier jars: entry both save as $artifact-$version.jar"
   for n in 1 2 3 4; do
     curl -fsSL --max-time 60 -o "$file" \
       "https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$artifact-$version.jar" && break

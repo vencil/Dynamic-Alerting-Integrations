@@ -530,6 +530,23 @@ def test_a_jar_that_is_not_the_registrys_cannot_run(stubbed, pack, env, message)
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("pack", _JAR_PACKS)
+def test_two_jars_that_save_as_one_file_cannot_run(stubbed, pack) -> None:
+    """A jar is saved as <artifact>-<version>.jar: a second `jars:` entry
+    that lands on the same file (another group, or `foo:1-2.0` beside
+    `foo-1:2.0`) is exit 2 by name before it is downloaded — never a
+    classpath short of a jar the registry names (CodeRabbit, #4478)."""
+    entries = registry_lib.pack_exporters(DOC)[pack]
+    _group, artifact, version = entries[-1]["jars"][-1]["coordinates"].split(":")
+    # ADD_PLAN lands on the last entry: the ones before it run as usual
+    proc, read = stubbed(pack, ADD_PLAN=f"jar other.group:{artifact}:{version} {'0' * 64}")
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert f"save as {artifact}-{version}.jar" in proc.stderr, proc.stderr
+    assert _jar_url(f"other.group:{artifact}:{version}") not in read("downloads")
+    assert f"-exp-{len(entries) - 1}-" not in read("argv") and read("checker") == ""
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
 def test_without_docker_the_script_cannot_run(stubbed) -> None:
     """No docker on PATH is exit 2 by name — never a pass, never a finding."""
     bare = stubbed.bin_dir.parent / "bare"
