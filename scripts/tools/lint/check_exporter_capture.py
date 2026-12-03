@@ -120,11 +120,7 @@ COVERED_ELSEWHERE: dict[str, str] = {
 #: `exporters:` or `queries:` must leave; a registry pack that is in neither
 #: this table, COVERED_ELSEWHERE nor checked is an error. The list can only
 #: shrink or stay justified.
-_PILOT = ("not yet checked against a real exporter: the PostgreSQL pack is the #3833 pilot "
-          "(owner ruling 2026-11-28), the remaining packs wait on its numbers")
-UNVERIFIED: dict[str, str] = {
-    "jvm": _PILOT,
-}
+UNVERIFIED: dict[str, str] = {}
 
 
 class CannotRun(Exception):
@@ -196,7 +192,8 @@ def plan_lines(doc: dict, pack: str) -> list[str]:
     line: per exporter `exporter <index>`, `name`, `image` and — unless the
     image is the server itself — `server` (both `<image>:<tag>@<digest>`), a
     `flag` line per flag, `address_flag` when the entry has one, a `config`
-    line per line of the entry's `config:`, a `state` line per state."""
+    line per line of the entry's `config:`, a `jar <coordinates> <sha256>`
+    line per entry of its `jars:`, a `state` line per state."""
     lines = []
     for i, e in enumerate(_entries(doc, pack)):
         lines += [f"exporter {i}", f"name {e['name']}", f"image {registry_lib.image_ref(e)}"]
@@ -206,6 +203,7 @@ def plan_lines(doc: dict, pack: str) -> list[str]:
         if e.get("address_flag"):
             lines.append(f"address_flag {e['address_flag']}")
         lines += [f"config {c}" for c in e.get("config") or []]
+        lines += [f"jar {j['coordinates']} {j['sha256']}" for j in e.get("jars") or []]
         lines += [f"state {s}" for s in e["states"]]
     return lines
 
