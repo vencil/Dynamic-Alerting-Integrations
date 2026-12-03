@@ -1381,20 +1381,36 @@ def prometheus_rule_text_results(texts: "Iterable[tuple[str, str | bytes]]",
     once, so the texts are written to files in a private temporary directory
     (mode 0700, removed before this returns) and handed over by path; nothing
     of the temporary paths is left in the result.
+
+    A temporary directory or file that cannot be had (a full disk, a file-size
+    limit, an unwritable TMPDIR) is :class:`ConsumerReadError` — the reading
+    could not be had, as for a binary that is not there (#4296) — not an
+    ``OSError`` for the crash handler. It names no temporary path: the
+    directory is gone by the time the caller prints it.
     """
     pairs = [(name, text.encode("utf-8") if isinstance(text, str) else text)
              for name, text in texts]
     if not pairs:
         return []
-    with tempfile.TemporaryDirectory(prefix="da-read-rules-") as tmp:
-        os.chmod(tmp, 0o700)   # mkdtemp's mode already; said here, not assumed
+    try:
+        tmp_dir = tempfile.TemporaryDirectory(prefix="da-read-rules-")
+    except OSError as e:
+        raise ConsumerReadError(
+            f"cannot create a temporary directory for da-read's rule files: {e}") from e
+    with tmp_dir as tmp:
         paths = []
-        for i, (_name, data) in enumerate(pairs):
-            p = os.path.join(tmp, f"{i}.yml")
-            fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as fh:
-                fh.write(data)
-            paths.append(p)
+        try:
+            os.chmod(tmp, 0o700)   # mkdtemp's mode already; said here, not assumed
+            for i, (_name, data) in enumerate(pairs):
+                p = os.path.join(tmp, f"{i}.yml")
+                fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(data)
+                paths.append(p)
+        except OSError as e:
+            raise ConsumerReadError(
+                f"cannot write da-read's rule files to a temporary directory: "
+                f"{e.strerror or e}") from e
         results = prometheus_rule_file_results(paths, binary)
     out = []
     for (name, _data), r in zip(pairs, results):
