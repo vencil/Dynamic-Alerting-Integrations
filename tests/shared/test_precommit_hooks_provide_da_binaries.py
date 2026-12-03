@@ -1,4 +1,4 @@
-"""Every local pre-commit hook that runs scripts/tools gets all three Go readers (#4422).
+"""Every local pre-commit hook that runs a scripts/tools Python program gets all three Go readers (#4422).
 
 Which readers a tool reaches is decided by the library under it, not by the
 hook's author: `threshold-reachability-check` read rule files through da-read
@@ -8,10 +8,16 @@ have da-read. So the entry does not choose: every such hook starts with
 `scripts/ops/with_da_binaries.sh`, which provides all three, and this test pins
 that by the hooks' own entries — a new hook that forgets it fails here, whatever
 it reads today.
+
+Only Python programs are selected: the readers are reached through
+`_lib_consumer_read`, a Python library. A hook that runs a shell script under
+scripts/tools (the secret scan, the Playwright spec lint) reaches none of them,
+and `test_e2e_spec_lint` requires that hook's entry to be the script alone.
 """
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -32,16 +38,19 @@ def _local_hooks() -> list[dict]:
     return [h for r in config["repos"] if r["repo"] == "local" for h in r["hooks"]]
 
 
+_TOOL_PROGRAM = re.compile(r"scripts/tools/\S+\.py\b")
+
+
 def _runs_tools(hook: dict) -> bool:
-    return "scripts/tools/" in " ".join([hook.get("entry", ""), *hook.get("args", [])])
+    return bool(_TOOL_PROGRAM.search(" ".join([hook.get("entry", ""), *hook.get("args", [])])))
 
 
-def test_every_hook_that_runs_scripts_tools_starts_with_the_wrapper():
+def test_every_hook_that_runs_a_scripts_tools_program_starts_with_the_wrapper():
     hooks = [h for h in _local_hooks() if _runs_tools(h)]
     # Non-vacuous: the selection reaches the bulk of the local hooks.
     assert len(hooks) >= 100, len(hooks)
     bad = [f"{h['id']}: {h['entry'][:80]}" for h in hooks if not h["entry"].startswith(PREFIX)]
-    assert not bad, (f"hooks that run scripts/tools must start with `{PREFIX.strip()}` "
+    assert not bad, (f"hooks that run a scripts/tools Python program must start with `{PREFIX.strip()}` "
                      "(it provides da-read, da-guard and da-crdecode):\n  " + "\n  ".join(bad))
 
 

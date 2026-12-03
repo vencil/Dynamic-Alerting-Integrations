@@ -107,7 +107,7 @@ repos:
       # docs/internal/secret-leak-remediation-sop.md.
       - id: secrets-scan-staged
         name: "🔐 L1 secret-scan (trufflehog on staged files)"
-        entry: bash scripts/ops/with_da_binaries.sh bash scripts/tools/lint/check_secrets_staged.sh
+        entry: bash scripts/tools/lint/check_secrets_staged.sh
         language: system
         types: [text]
         # Exclude the .trufflehogignore file itself (it contains regex
@@ -1279,7 +1279,7 @@ repos:
         # .github/workflows/playwright.yml, so the three cannot drift (#1428).
         # It also turns the bare `eslint: not found` that every fresh
         # `git worktree add` produced into a message that names the remedy.
-        entry: bash scripts/ops/with_da_binaries.sh bash scripts/tools/lint/e2e_spec_lint.sh
+        entry: bash scripts/tools/lint/e2e_spec_lint.sh
         language: system
         pass_filenames: false
         # The lint's OWN inputs belong in `files:` alongside its subjects —

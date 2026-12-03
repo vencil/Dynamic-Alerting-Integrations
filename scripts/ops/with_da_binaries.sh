@@ -10,7 +10,7 @@
 # missing are built in ONE make run (-j3), so a hook whose readers are all
 # built pays one make start-up.
 #
-# ⛔ Every local pre-commit hook that runs scripts/tools starts with this
+# ⛔ Every local pre-commit hook that runs a scripts/tools Python program starts with this
 # script (tests/shared/test_precommit_hooks_provide_da_binaries.py). Which
 # readers a tool reaches is not something a hook's author can see — the
 # library under it picks (threshold-reachability-check read rule files through
