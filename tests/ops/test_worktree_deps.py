@@ -123,6 +123,18 @@ def test_a_stale_main_checkout_is_not_linked_from(trees):
     assert len(_npm_calls(log)) == 2 and "hard-linked" not in proc.stdout
 
 
+def test_a_main_checkout_whose_install_is_older_than_its_lockfile_is_not_linked_from(trees):
+    """Its node_modules exists but is stale: linking it would carry the old
+    modules over under a fresh marker that calls them current."""
+    main, wt, bindir, log = trees
+    for rel in _PKGS:
+        os.utime(main / rel / "package-lock.json", (2_000_000_000, 2_000_000_000))
+    proc = _run(wt, bindir, log)
+    assert proc.returncode == 0, proc.stderr
+    assert len(_npm_calls(log)) == 2 and "hard-linked" not in proc.stdout
+    assert not (wt / "tools/portal/node_modules/mod").exists()
+
+
 def test_in_the_main_checkout_it_installs_what_is_missing(trees):
     main, _wt, bindir, log = trees
     shutil.rmtree(main / "tests/e2e/node_modules")

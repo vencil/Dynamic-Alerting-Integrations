@@ -23,8 +23,8 @@
 #   node_modules by hand would. A link that cannot be made (another file
 #   system) falls back to step 3.
 #
-# Exit status: 0 when both are installed; non-zero when an install failed
-# (npm's own status), with the directory named.
+# Exit status: 0 when both are installed; 1 when an install failed, with the
+# directory named (npm's own output says why).
 set -euo pipefail
 
 top=$(git rev-parse --show-toplevel)
@@ -49,7 +49,7 @@ for rel in tools/portal tests/e2e; do
     rm -rf "$dir/node_modules"
     if cp -al "$src/node_modules" "$dir/node_modules" 2>/dev/null \
         && cp --remove-destination "$src/node_modules/.package-lock.json" \
-              "$dir/node_modules/.package-lock.json"; then
+              "$dir/node_modules/.package-lock.json" 2>/dev/null; then
       # The marker npm writes is copied, not linked: a link keeps the main
       # checkout's mtime, older than this tree's freshly checked-out
       # package-lock.json, so this script and `make portal-deps` would take
