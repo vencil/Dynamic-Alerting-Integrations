@@ -248,6 +248,21 @@ class TestCheckEdge:
         assert c["detail"].startswith("Config API failed: no top-level `global:`"), c
         assert "edge_cluster_identity" not in checks
 
+    @pytest.mark.parametrize("config, expected", [
+        ("global:\n  external_labels:\n    da_cluster: edge-1\n    tenant: db-a\n", "fail"),
+        ("global:\n  external_labels:\n    da_cluster: edge-1\n", "pass"),
+        ("global:\n  external_labels:\n    da_cluster: edge-1\n    tenant: ''\n", "pass"),
+    ], ids=["set", "absent", "empty-is-no-label"])
+    def test_external_labels_may_not_write_tenant(self, config, expected):
+        """#4434: an external label is on every alert the edge sends."""
+        http_mapping = {"config": ({"status": "success", "data": {"yaml": config}}, None)}
+        prom_mapping = {"tenant": ({"status": "success", "data": {"result": []}}, None)}
+        with patch("urllib.request.urlopen", return_value=_mock_urlopen_ok()):
+            with patch.object(_lib_prometheus, "http_get_json", side_effect=_mock_http_get_json(http_mapping)):
+                with patch.object(fc, "query_prometheus", side_effect=_mock_query_prometheus(prom_mapping)):
+                    checks = {c["check"]: c for c in fc.check_edge("http://edge:9090")}
+        assert checks["edge_external_tenant"]["status"] == expected, checks["edge_external_tenant"]
+
     def test_the_identity_label_is_the_one_the_rules_group_on(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location(

@@ -889,6 +889,24 @@ def test_iops_recipe_emits_prereq_notice(tmp_path, capsys):
     assert "relabel" not in err
 
 
+def test_prereq_notices_go_by_the_metric_read_not_the_text(tmp_path, capsys):
+    """#4264: the notices ask which metrics the compiled rules read (their parse
+    trees); a metric that only CONTAINS the family's name is not that family."""
+    _write_tree(tmp_path, {
+        "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
+                  '      - {recipe: rate, name: lookalike, metric: app_container_fs_writes_total,'
+                  ' op: ">", window: 5m, threshold: "500:warning"}\n'
+                  '      - {recipe: threshold, name: lookalike2, metric: my_kubelet_volume_stats_used,'
+                  ' op: ">", window: 5m, threshold: "1:warning"}\n',
+    })
+    sys.argv = ["compile_custom_alerts.py", "--config-dir", str(tmp_path),
+                "--out", str(tmp_path / "pack.yaml")]
+    assert cc.main() == 0
+    err = capsys.readouterr().err
+    assert "disk-IOPS-recipe prerequisite" not in err
+    assert "disk-recipe prerequisite" not in err
+
+
 # --- E. CLI default ↔ CI canonical source (drift gate) ----------------------
 # The committed pack is compiled from the LIVE conf.d (#741 S3b), so a bare
 # `--check` must scan that same tree — a diverged default makes every

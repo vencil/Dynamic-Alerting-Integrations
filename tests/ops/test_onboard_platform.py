@@ -1806,6 +1806,27 @@ def _identity_param():
                                    ids=list(_IDENTITY_CASES))
 
 
+class TestExternalTenant:
+    """#4434: `tenant` among the external labels is warned about, rc unchanged."""
+
+    def test_it_is_warned_about_on_stderr(self, tmp_path, monkeypatch, capsys):
+        import onboard_platform as op
+        from _lib_exitcodes import emit_result
+        path = tmp_path / "prometheus.yml"
+        path.write_text("global:\n  external_labels:\n    da_cluster: c1\n    tenant: db-a\n"
+                        + _JOB, encoding="utf-8")
+        monkeypatch.setattr("sys.argv", ["onboard_platform.py", "--scrape-config", str(path),
+                                          "-o", str(tmp_path / "out")])
+        try:
+            rc = emit_result(op.main())
+        except SystemExit as exc:
+            rc = exc.code
+        assert rc == 0
+        err = capsys.readouterr().err
+        assert any(line.startswith("  WARN: external_labels.tenant is set ('db-a')")
+                   for line in err.splitlines()), err
+
+
 class TestClusterIdentity:
     def _main(self, monkeypatch, argv):
         import onboard_platform as op

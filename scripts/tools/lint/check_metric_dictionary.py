@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """check_metric_dictionary.py — Metric Dictionary 自動驗證
 
-交叉驗證 metric-dictionary.yaml 與 Rule Pack YAML 的實際 metric 使用:
-  1. 字典中存在但 Rule Pack 不使用的 stale entry
-  2. Rule Pack 使用但字典未收錄的 undocumented metric
-  3. 契約（error，issue 1196）：`maps_to` 是租戶閾值 key，必須有 rule pack
-     告警讀它；`golden_rule` 必填（#4451）且必須是存在的告警；兩者都有值時，
-     該告警必須讀這個 key。migrate 把這兩個欄位原樣告訴使用者，錯了就是在教
+交叉驗證 metric-dictionary.yaml 與 Rule Pack 的契約，違反一律是 error：
+  1. `golden_rule` 必填（#4451），必須是 rule pack 裡存在的告警，而且必須讀
+     字典鍵（直接讀，或經 recording rule 讀；#4479）。migrate 遇到只讀這個
+     指標的告警就不遷移，改叫使用者靠這條黃金規則——它不看這個指標，就是
+     把客戶的告警丟掉。
+  2. `rule_pack` 必須是 `golden_rule` 所在的 pack（#4479）。
+  3. `maps_to` 是租戶閾值 key（issue 1196）：必須有 rule pack 告警讀它，
+     `golden_rule` 必須是其中之一。migrate 把它原樣告訴使用者，錯了就是在教
      錯的設定。
-  字典鍵（原始指標名）是否真的存在，不在這裡判：pack 有 `exporters:` 時由
-  check_exporter_capture.py 對釘住版本的真實抓取核對（#4451）。
-
-v2.4.0 新增：DX Tooling Backlog 候選項目。
-migrate_rule.py 依 metric-dictionary.yaml 點名「改用黃金標準」的規則（#4226），
-stale 或 undocumented entry 會導致遷移建議不完整。
+  字典鍵因 1 必然是 pack 讀的名稱；pack 讀的名稱是否真的存在，pack 有
+  `exporters:` 時由 check_exporter_capture.py 對釘住版本的真實抓取核對。
+  pack 讀、字典沒收的指標不報：migrate 對它照常遷移，不丟任何告警。
 
 用法:
     python3 scripts/tools/lint/check_metric_dictionary.py [--ci] [--json]
@@ -40,6 +39,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  #
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 sys.path.insert(0, os.path.join(str(_THIS_DIR), "..", "ops"))
 import _threshold_alerts  # noqa: E402  (rule pack 讀者索引，issue 1196)
+import _registry_lib  # noqa: E402  (pack 的 metric_prefixes，#4479)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -70,23 +70,6 @@ def load_dictionary_metrics(path: Path) -> Set[str]:
             metrics.add(info["maps_to"])
 
     return metrics
-
-
-def load_dictionary_golden_rules(path: Path) -> Set[str]:
-    """Load golden_rule alert names from metric-dictionary.yaml."""
-    if not path.is_file():
-        return set()
-
-    data = load_yaml_file(path)
-    if not isinstance(data, dict):
-        return set()
-
-    rules = set()
-    for _key, info in data.items():
-        if isinstance(info, dict) and "golden_rule" in info:
-            rules.add(info["golden_rule"])
-
-    return rules
 
 
 def extract_rule_pack_metrics(rule_packs_dir: Path,
@@ -150,60 +133,50 @@ def extract_rule_pack_metrics(rule_packs_dir: Path,
     return packs
 
 
-def check_dictionary_coverage(
-    dict_metrics: Set[str],
-    dict_rules: Set[str],
-    rule_pack_metrics: Dict[str, Set[str]],
-) -> List[Dict]:
-    """Cross-validate dictionary against Rule Pack usage."""
-    issues = []
-
-    # Flatten all Rule Pack metrics
-    all_rp_metrics = set()
-    for metrics in rule_pack_metrics.values():
-        all_rp_metrics.update(metrics)
-
-    # Stale dictionary entries: in dictionary but not used by any Rule Pack
-    # Only check legacy keys (left side of dictionary)
-    dict_data = {}
-    if METRIC_DICT.is_file():
-        dict_data = load_yaml_file(METRIC_DICT) or {}
-
-    for legacy_key in sorted(dict_data.keys()):
-        # Check if legacy key or its maps_to target appears in Rule Packs
-        info = dict_data[legacy_key]
-        maps_to = info.get("maps_to", "") if isinstance(info, dict) else ""
-
-        if legacy_key not in all_rp_metrics and maps_to not in all_rp_metrics:
-            rule_pack = info.get("rule_pack", "unknown") if isinstance(info, dict) else "unknown"
-            issues.append({
-                "severity": "warning",
-                "check": "stale-entry",
-                "metric": legacy_key,
-                "message": (
-                    f"字典中 '{legacy_key}' (rule_pack: {rule_pack}) "
-                    f"及其 maps_to '{maps_to}' 都不在任何 Rule Pack 的 expr 中使用。"
-                    f" 可能是過時條目。"
-                ),
-            })
-
-    return issues
-
-
-def rule_pack_alert_names() -> Set[str]:
-    """rule-packs/ 裡所有告警名，照 Prometheus 的 rule loader 讀出來的
-    （#4357：不掃 YAML 原文——flow mapping、帶引號的名稱讀錯，註解與 block
-    scalar 裡的 ``- alert:`` 文字讀成告警）。loader 拒收任何一個 pack 時
-    丟 ``RuleFilesRefused``。"""
+def rule_pack_alerts() -> Dict[str, Dict[str, Set[str]]]:
+    """{告警名: {pack: 它讀的指標名}}，rule-packs/ 照 Prometheus 的 rule loader
+    讀出來的（#4357：不掃 YAML 原文——flow mapping、帶引號的名稱讀錯，註解與
+    block scalar 裡的 ``- alert:`` 文字讀成告警）。經 recording rule 讀的，算
+    成那條 recording rule（同一個 pack 檔的，遞移）讀的指標，record 名本身不算
+    （#4479）。loader 拒收任何一個 pack 時丟 ``RuleFilesRefused``。"""
     # #3471: the rule packs are the one declaration's; the registry beside
     # them is declared no rule file and holds no alert.
-    paths = (_lib_consumer_read.RULE_PACKS.files_in(RULE_PACKS_DIR)
-             if RULE_PACKS_DIR.is_dir() else [])
-    return {str(rule["alert"])
-            for rule_file in _lib_consumer_read.prometheus_rule_files(paths)
-            for group in rule_file.groups
-            for rule in group.get("rules") or []
-            if isinstance(rule, dict) and "alert" in rule}
+    src = _lib_consumer_read.RULE_PACKS
+    paths = src.files_in(RULE_PACKS_DIR) if RULE_PACKS_DIR.is_dir() else []
+    rules = [(src.member(path), kind, str(rule[kind]), str(rule.get("expr", "")))
+             for path, rule_file in zip(paths, _lib_consumer_read.prometheus_rule_files(paths))
+             for group in rule_file.groups
+             for rule in group.get("rules") or []
+             if isinstance(rule, dict)
+             for kind in ("alert", "record") if kind in rule]
+    # #4150: what an expression reads is its parse tree's, in one da-read run
+    reads = _lib_consumer_read.promql_metric_names([r[3] for r in rules], raise_refused=True)
+    # a record is followed within its own pack's file only: that file's rules
+    # are what the pack's exporter capture checks (check_exporter_capture
+    # `pack_reads`), so a name reached through another pack's record would be
+    # a key no capture holds to its exporter
+    records: Dict[str, Dict[str, List[List[str]]]] = {}
+    for (pack, kind, name, _), names in zip(rules, reads):
+        if kind == "record":
+            records.setdefault(pack, {}).setdefault(name, []).append(names)
+
+    def raw(own, names, seen) -> Set[str]:
+        out: Set[str] = set()
+        for name in names:
+            if name in own and name not in seen:
+                seen.add(name)
+                for body in own[name]:
+                    out |= raw(own, body, seen)
+            elif name not in own:
+                out.add(name)
+        return out
+
+    alerts: Dict[str, Dict[str, Set[str]]] = {}
+    for (pack, kind, name, _), names in zip(rules, reads):
+        if kind == "alert":
+            alerts.setdefault(name, {}).setdefault(pack, set()).update(
+                raw(records.get(pack, {}), names, set()))
+    return alerts
 
 
 _READERS_INDEX: "Dict[tuple, dict]" = {}
@@ -224,19 +197,13 @@ def alerts_reading_key(key: str):
     return _READERS_INDEX[packs].get(key, ())
 
 
-def check_rule_pack_names(dict_data, known: Set[str]) -> List[Dict]:
-    """#4451: `rule_pack` names a rule pack that exists. A misspelt one files
-    the entry under no pack, so no exporter capture ever checks its key."""
-    if not isinstance(dict_data, dict):
-        return []
-    return [{"severity": "error", "check": "unknown-rule-pack", "metric": metric,
-             "message": f"'{metric}' 的 rule_pack '{info.get('rule_pack')}' 不是存在的 rule pack"}
-            for metric, info in sorted(dict_data.items())
-            if isinstance(info, dict) and info.get("rule_pack") not in known]
-
-
-def check_dictionary_contract(dict_data, alert_names, readers_of) -> List[Dict]:
-    """maps_to／golden_rule 的契約，違反一律是 error。"""
+def check_dictionary_contract(dict_data, alerts, readers_of, prefixes=None) -> List[Dict]:
+    """golden_rule／rule_pack／maps_to 的契約，違反一律是 error。*alerts* 是
+    ``rule_pack_alerts()`` 的形狀：{告警名: {pack: 它讀的指標名}}；*prefixes*
+    是 {pack: metric_prefixes}，預設取 registry 的。"""
+    if prefixes is None:
+        prefixes = _registry_lib.pack_metric_prefixes()
+    every_prefix = tuple(p for ps in prefixes.values() for p in ps)
     issues: List[Dict] = []
     if not isinstance(dict_data, dict):
         return issues
@@ -266,10 +233,37 @@ def check_dictionary_contract(dict_data, alert_names, readers_of) -> List[Dict]:
                 issues.append({"severity": "error", "check": "unread-key", "metric": metric,
                                "message": (f"'{metric}' 的 maps_to '{key}' 沒有任何 rule pack 告警讀"
                                            f"（照設等於設了不生效的 key）；固定判斷的黃金規則請寫 maps_to: null")})
-        if golden and golden not in alert_names:
+        if golden not in alerts:
             issues.append({"severity": "error", "check": "missing-golden-rule", "metric": metric,
                            "message": f"'{metric}' 的 golden_rule '{golden}' 不是 rule pack 裡存在的告警"})
-        elif golden and readers and golden not in readers:
+            continue
+        packs = alerts[golden]
+        pack = info.get("rule_pack")
+        if pack not in packs:
+            # #4479: rule_pack is where migrate tells the user the golden rule is
+            issues.append({"severity": "error", "check": "wrong-rule-pack", "metric": metric,
+                           "message": (f"'{metric}' 的 rule_pack '{pack}' 不是 golden_rule "
+                                       f"'{golden}' 所在的 pack（{', '.join(sorted(packs))}）")})
+        elif not metric.startswith(prefixes.get(pack) or every_prefix):
+            # #4479: the exporter capture holds a pack's reads to its exporter
+            # only under the pack's metric_prefixes (`_judged`); a platform
+            # family a golden rule also reads (user_threshold) is no
+            # exporter's metric and no legacy rule's
+            issues.append({"severity": "error", "check": "not-an-exporter-metric",
+                           "metric": metric,
+                           "message": (f"'{metric}' 不在 {pack} pack 的 metric_prefixes 下"
+                                       f"（{', '.join(prefixes.get(pack) or every_prefix)}）："
+                                       f"不是 exporter 的指標，Exporter Capture 不核對它")})
+        elif metric not in packs[pack]:
+            # #4479: migrate drops a legacy alert that reads only this metric,
+            # and names this golden rule as what watches it instead
+            issues.append({"severity": "error", "check": "golden-rule-ignores-metric",
+                           "metric": metric,
+                           "message": (f"golden_rule '{golden}' 不讀 '{metric}'（它讀 "
+                                       f"{', '.join(sorted(packs[pack])) or '沒有指標'}）："
+                                       f"migrate 會丟掉只讀這個指標的告警、說它由 '{golden}' 涵蓋"
+                                       f"——把鍵改成它讀的名稱，或刪掉這個條目")})
+        if readers and golden not in readers:
             issues.append({"severity": "error", "check": "golden-rule-ignores-key",
                            "metric": metric,
                            "message": (f"'{metric}' 的 golden_rule '{golden}' 不讀 maps_to '{key}'"
@@ -294,7 +288,6 @@ def main():
         sys.exit(EXIT_OK)
 
     dict_metrics = load_dictionary_metrics(METRIC_DICT)
-    dict_rules = load_dictionary_golden_rules(METRIC_DICT)
     refused: List[str] = []
     try:
         rule_pack_metrics = extract_rule_pack_metrics(RULE_PACKS_DIR, K8S_RULES_DIR, refused)
@@ -312,11 +305,7 @@ def main():
             all_rp_metrics.update(metrics)
 
         dict_data = load_yaml_file(METRIC_DICT) or {}
-        issues += check_dictionary_coverage(dict_metrics, dict_rules, rule_pack_metrics)
-        issues += check_rule_pack_names(dict_data, set(rule_pack_metrics))
-        issues += check_dictionary_contract(
-            dict_data,
-            rule_pack_alert_names(), alerts_reading_key)
+        issues += check_dictionary_contract(dict_data, rule_pack_alerts(), alerts_reading_key)
     except _lib_consumer_read.ConsumerReadError as exc:
         # no da-read / da-crdecode (or a pack refused while indexing readers)
         print(f"ERROR: rule files: {_lib_consumer_read.error_text(exc)}", file=sys.stderr)

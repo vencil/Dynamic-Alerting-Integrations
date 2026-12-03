@@ -7,10 +7,11 @@ violation → caller-error) + unit-level coverage of the parsers.
 
 Covers:
   - load_dictionary_metrics (legacy keys + maps_to values)
-  - load_dictionary_golden_rules (golden_rule extraction)
   - extract_rule_pack_metrics (PromQL token scan over rule-pack YAML +
     k8s ConfigMaps), including PROMQL_KEYWORDS filtering
-  - check_dictionary_coverage (stale-entry warnings)
+  - rule_pack_alerts (each alert's pack and the metrics it reads, through
+    recording rules)
+  - check_dictionary_contract (golden_rule / rule_pack / maps_to, all errors)
   - main CLI: empty registry, valid registry, JSON output, CI mode
 """
 from __future__ import annotations
@@ -91,37 +92,6 @@ class TestLoadDictionaryMetrics:
         d = tmp_path / "metric-dict.yaml"
         _write(d, "")
         assert mod.load_dictionary_metrics(d) == set()
-
-
-# ============================================================
-# load_dictionary_golden_rules
-# ============================================================
-
-
-class TestLoadDictionaryGoldenRules:
-
-    def test_missing_file_returns_empty(self, tmp_path):
-        assert mod.load_dictionary_golden_rules(tmp_path / "nope.yaml") == set()
-
-    def test_returns_golden_rule_field_only(self, tmp_path):
-        d = tmp_path / "metric-dict.yaml"
-        _write(d,
-            "metric_a:\n"
-            "  golden_rule: HighLatency\n"
-            "  rule_pack: db\n"
-            "metric_b:\n"
-            "  golden_rule: HighErrorRate\n"
-            "  maps_to: errors_total\n"
-            "metric_c:\n"
-            "  rule_pack: cache  # no golden_rule\n"
-        )
-        result = mod.load_dictionary_golden_rules(d)
-        assert result == {"HighLatency", "HighErrorRate"}
-
-    def test_non_dict_returns_empty(self, tmp_path):
-        d = tmp_path / "metric-dict.yaml"
-        _write(d, "- a\n- b\n")
-        assert mod.load_dictionary_golden_rules(d) == set()
 
 
 # ============================================================
@@ -259,7 +229,7 @@ class TestExtractRulePackMetrics:
         assert [Path(p).name for p, _ in exc.value.files] == ["stray.yaml"]
 
     def test_alert_names_read_the_declared_packs_only(self, tmp_path, monkeypatch):
-        """#3471: `rule_pack_alert_names` used `glob("*.yaml")` — every YAML
+        """#3471: the alert names (then `rule_pack_alert_names`) used `glob("*.yaml")` — every YAML
         in rule-packs/, a `.yml` pack not among them. It reads the declared
         packs: `.yml` included, the registry beside them declared no pack,
         anything else named."""
@@ -270,10 +240,10 @@ class TestExtractRulePackMetrics:
             "groups:\n  - name: g\n    rules:\n      - alert: FromYml\n        expr: x > 0\n")
         _write(rule_packs / "threshold-registry.yaml", "notes: |\n  - alert: NotARule\n")
         monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
-        assert mod.rule_pack_alert_names() == {"FromYml"}
+        assert set(mod.rule_pack_alerts()) == {"FromYml"}
         _write(rule_packs / "stray.yaml", "groups: []\n")
         with pytest.raises(_lib_consumer_read.SourcesUnlisted):
-            mod.rule_pack_alert_names()
+            mod.rule_pack_alerts()
 
     def test_alert_names_are_the_rule_loaders(self, tmp_path, monkeypatch):
         """#4357: the names were a regex over the pack's text — a flow-mapping
@@ -287,7 +257,32 @@ class TestExtractRulePackMetrics:
             "  - alert: \"Quoted\"\n    expr: up == 0\n    annotations:\n"
             "      description: |\n        - alert: InBlockScalar\n")
         monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
-        assert mod.rule_pack_alert_names() == {"Flow", "Quoted"}
+        assert set(mod.rule_pack_alerts()) == {"Flow", "Quoted"}
+
+    def test_an_alert_reads_what_its_recording_rules_read(self, tmp_path, monkeypatch):
+        """#4479: the golden rule of `kafka_consumergroup_lag_sum` reads it
+        through a recording rule — the record's own reads count, at any
+        depth, the record name itself does not (not even on a second visit:
+        `r:two` is read directly and through `r:one`). Only the alert's own
+        pack file's records are followed: those are the rules that pack's
+        exporter capture checks, so `r:other` (pack b's) is a name, not a
+        way to raw_other. An alert is filed under the pack whose file holds it."""
+        rule_packs = tmp_path / "rule-packs"
+        rule_packs.mkdir()
+        _write(rule_packs / "rule-pack-a.yaml",
+            "groups:\n- name: g\n  rules:\n"
+            "  - record: 'r:one'\n    expr: raw_one + r:two\n"
+            "  - record: 'r:two'\n    expr: raw_two\n"
+            "  - record: 'r:two'\n    expr: raw_three\n"
+            "  - alert: Golden\n    expr: 'r:one > 0 or direct or r:two or r:other'\n")
+        _write(rule_packs / "rule-pack-b.yaml",
+            "groups:\n- name: g\n  rules:\n"
+            "  - record: 'r:other'\n    expr: raw_other\n"
+            "  - alert: Golden\n    expr: raw_b > 0\n")
+        monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
+        assert mod.rule_pack_alerts() == {
+            "Golden": {"a": {"raw_one", "raw_two", "raw_three", "direct", "r:other"},
+                       "b": {"raw_b"}}}
 
     def test_alert_names_refuse_a_pack_the_loader_refuses(self, tmp_path, monkeypatch, capsys):
         """#4357 / #3445: a pack the rule loader refuses is no source of
@@ -299,7 +294,7 @@ class TestExtractRulePackMetrics:
             "groups:\n- name: g\n  rules:\n  - alert: A\n    expr: up ==\n")
         monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
         with pytest.raises(_lib_consumer_read.RuleFilesRefused) as exc:
-            mod.rule_pack_alert_names()
+            mod.rule_pack_alerts()
         assert [Path(r.path).name for r in exc.value.refused] == ["rule-pack-db.yaml"]
         dictionary = tmp_path / "metric-dictionary.yaml"
         dictionary.write_text("{}\n", encoding="utf-8")
@@ -328,62 +323,6 @@ class TestExtractRulePackMetrics:
         # Empty pack (or no pack at all) — no metrics from non-CM file.
         for metrics in result.values():
             assert "should_not_appear_total" not in metrics
-
-
-# ============================================================
-# check_dictionary_coverage — stale-entry warnings
-# ============================================================
-
-
-class TestCheckDictionaryCoverage:
-
-    def test_no_stale_when_legacy_used(self, tmp_path, monkeypatch):
-        # Property: when the legacy key IS used in some Rule Pack, no warning.
-        d = tmp_path / "metric-dict.yaml"
-        _write(d,
-            "old_metric:\n"
-            "  maps_to: new_metric\n"
-            "  rule_pack: db\n"
-        )
-        monkeypatch.setattr(mod, "METRIC_DICT", d)
-        rule_pack_metrics = {"db": {"old_metric"}}  # legacy key in use
-        issues = mod.check_dictionary_coverage(
-            {"old_metric", "new_metric"}, set(), rule_pack_metrics)
-        assert issues == []
-
-    def test_no_stale_when_maps_to_used(self, tmp_path, monkeypatch):
-        # Property: legacy key absent but `maps_to:` target present → not stale.
-        # (Migration is in progress; new name is in use, old name is the
-        # bridge that the dictionary holds.)
-        d = tmp_path / "metric-dict.yaml"
-        _write(d,
-            "old_metric:\n"
-            "  maps_to: new_metric\n"
-            "  rule_pack: db\n"
-        )
-        monkeypatch.setattr(mod, "METRIC_DICT", d)
-        rule_pack_metrics = {"db": {"new_metric"}}  # only maps_to target used
-        issues = mod.check_dictionary_coverage(
-            {"old_metric", "new_metric"}, set(), rule_pack_metrics)
-        assert issues == []
-
-    def test_stale_when_neither_used(self, tmp_path, monkeypatch):
-        # Property: when NEITHER the legacy key NOR the maps_to target
-        # appears in any Rule Pack expr, the entry is stale → warning.
-        d = tmp_path / "metric-dict.yaml"
-        _write(d,
-            "ghost_metric:\n"
-            "  maps_to: also_ghost\n"
-            "  rule_pack: db\n"
-        )
-        monkeypatch.setattr(mod, "METRIC_DICT", d)
-        rule_pack_metrics = {"db": {"unrelated_metric"}}
-        issues = mod.check_dictionary_coverage(
-            {"ghost_metric", "also_ghost"}, set(), rule_pack_metrics)
-        assert len(issues) == 1
-        assert issues[0]["check"] == "stale-entry"
-        assert issues[0]["severity"] == "warning"
-        assert "ghost_metric" in issues[0]["message"]
 
 
 # ============================================================
@@ -429,6 +368,7 @@ class TestMainCLI:
         )
         monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
         monkeypatch.setattr(mod, "K8S_RULES_DIR", tmp_path / "no-k8s")
+        monkeypatch.setattr(mod._registry_lib, "pack_metric_prefixes", lambda: {"db": ("old_",)})
         monkeypatch.setattr(sys, "argv", ["check_metric_dictionary"])
 
         with pytest.raises(SystemExit) as exc:
@@ -437,13 +377,12 @@ class TestMainCLI:
         out = capsys.readouterr().out
         assert "完全一致" in out  # success line per the tool
 
-    def test_stale_entry_warning_does_not_fail_ci(
+    def test_a_golden_rule_that_does_not_read_the_key_fails_ci(
         self, tmp_path, monkeypatch, capsys
     ):
-        # Negative: a stale entry produces a WARNING (not error). Per the
-        # current CI contract, --ci only fails on errors; warnings are
-        # informational. (Verified by reading the tool's `if args.ci and
-        # errors:` guard at the bottom of main.)
+        # #4479: this was a warning ("stale-entry") and --ci passed it, while
+        # migrate dropped every legacy alert reading only ghost_metric and
+        # named A — which reads something else — as what watches it.
         d = tmp_path / "metric-dict.yaml"
         _write(d,
             "ghost_metric:\n"
@@ -462,15 +401,14 @@ class TestMainCLI:
         )
         monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
         monkeypatch.setattr(mod, "K8S_RULES_DIR", tmp_path / "no-k8s")
+        monkeypatch.setattr(mod._registry_lib, "pack_metric_prefixes", lambda: {"db": ("ghost_",)})
         monkeypatch.setattr(sys, "argv", ["check_metric_dictionary", "--ci"])
 
         with pytest.raises(SystemExit) as exc:
             mod.main()
-        # Warnings only: --ci returns 0 when there are no errors.
-        assert exc.value.code == 0
+        assert exc.value.code == 1
         out = capsys.readouterr().out
-        # Stale-entry warning is surfaced in the human-readable output.
-        assert "stale-entry" in out or "ghost_metric" in out
+        assert "[golden-rule-ignores-metric] golden_rule 'A' 不讀 'ghost_metric'" in out
 
     def test_json_output_shape(self, tmp_path, monkeypatch, capsys):
         # Property: --json emits a JSON document with expected shape.
@@ -535,17 +473,25 @@ class TestRepoRegistry:
 # （--ci 也回 0），而且它比對 maps_to 的方式（當成 expr 裡的 token）永遠
 # 命中不了 `tenant:alert_threshold:<key>`。
 
-def _alerts_index():
-    return {"PodContainerHighCPU": {"container_cpu"}, "Fixed": set()}
+# {alert: threshold keys it reads}; every alert is in the kubernetes pack and
+# reads the metric x (#4479: the shape rule_pack_alerts returns)
+_KEYS = {"PodContainerHighCPU": {"container_cpu"}, "Fixed": set()}
+_ALERTS = {"PodContainerHighCPU": {"kubernetes": {"x", "user_threshold"}},
+           "Fixed": {"kubernetes": {"x"}},
+           "Liveness": {"liveness": {"y_up", "user_threshold"}}}
+_PREFIXES = {"kubernetes": ("x", "y"), "other": ("y_",)}
 
 
-def _contract(entries):
+def _contract(entries, metric="x"):
     readers = {}
-    for alert, keys in _alerts_index().items():
+    for alert, keys in _KEYS.items():
         for k in keys:
             readers.setdefault(k, []).append(alert)
     return mod.check_dictionary_contract(
-        entries, set(_alerts_index()), lambda k: tuple(readers.get(k, ())))
+        {metric: {"rule_pack": "kubernetes", **e} if isinstance(e, dict) else e
+         for metric, e in entries.items()}
+        if isinstance(entries, dict) else entries,
+        _ALERTS, lambda k: tuple(readers.get(k, ())), _PREFIXES)
 
 
 def test_contract_accepts_a_consistent_entry():
@@ -555,6 +501,39 @@ def test_contract_accepts_a_consistent_entry():
 
 def test_contract_accepts_null_maps_to_for_a_fixed_rule():
     assert _contract({"x": {"maps_to": None, "golden_rule": "Fixed"}}) == []
+
+
+def test_contract_wants_the_golden_rule_to_read_the_key():
+    """#4479: migrate drops a legacy alert reading only this metric and names
+    the golden rule as what watches it — one that reads another metric (here
+    only `x`) watches nothing the dropped alert did."""
+    issues = _contract({"y": {"maps_to": None, "golden_rule": "Fixed"}})
+    assert [(i["metric"], i["check"], i["severity"]) for i in issues] == [
+        ("y", "golden-rule-ignores-metric", "error")]
+    assert "它讀 x" in issues[0]["message"]
+
+
+@pytest.mark.parametrize("metric,golden,pack", [
+    ("user_threshold", "PodContainerHighCPU", "kubernetes"),
+    # a pack without metric_prefixes (liveness): any pack's prefixes
+    ("user_threshold", "Liveness", "liveness"),
+])
+def test_contract_wants_the_key_to_be_an_exporter_metric(metric, golden, pack):
+    """#4479: Exporter Capture holds a pack's reads to its exporter only under
+    the pack's metric_prefixes; a platform family the golden rule also reads
+    (user_threshold) passed the read check and no capture checks it."""
+    issues = _contract({metric: {"maps_to": None, "golden_rule": golden, "rule_pack": pack}})
+    assert [(i["check"], i["severity"]) for i in issues] == [("not-an-exporter-metric", "error")]
+    assert _contract({"y_up": {"maps_to": None, "golden_rule": "Liveness",
+                               "rule_pack": "liveness"}}) == []
+
+
+@pytest.mark.parametrize("pack", ["mariadb", None])
+def test_contract_wants_rule_pack_to_be_the_golden_rules_pack(pack):
+    """#4479: rule_pack is where migrate says the golden rule is (and where a
+    misspelt one, #4451, filed the entry under no pack at all)."""
+    issues = _contract({"x": {"maps_to": None, "golden_rule": "Fixed", "rule_pack": pack}})
+    assert [(i["check"], i["severity"]) for i in issues] == [("wrong-rule-pack", "error")]
 
 
 @pytest.mark.parametrize("entry,check", [
@@ -582,26 +561,8 @@ def test_contract_skips_malformed_shapes_but_still_checks_the_rest():
 def test_the_real_dictionary_honours_the_contract():
     import yaml as _yaml
     data = _yaml.safe_load(mod.METRIC_DICT.read_text(encoding="utf-8"))
-    issues = mod.check_dictionary_contract(data, mod.rule_pack_alert_names(),
-                                           mod.alerts_reading_key)
+    issues = mod.check_dictionary_contract(data, mod.rule_pack_alerts(), mod.alerts_reading_key)
     assert issues == [], [i["message"] for i in issues]
-
-
-def test_an_unknown_rule_pack_is_an_error():
-    """#4451: a misspelt rule_pack files the entry under no pack — no exporter
-    capture would ever check its key."""
-    issues = mod.check_rule_pack_names(
-        {"a": {"rule_pack": "mariadb"}, "b": {"rule_pack": "mysql"}, "c": {}, "bad": "x"},
-        {"mariadb"})
-    assert [(i["metric"], i["check"], i["severity"]) for i in issues] == [
-        ("b", "unknown-rule-pack", "error"), ("c", "unknown-rule-pack", "error")]
-
-
-def test_the_real_dictionary_names_only_existing_rule_packs():
-    import yaml as _yaml
-    data = _yaml.safe_load(mod.METRIC_DICT.read_text(encoding="utf-8"))
-    packs = mod.extract_rule_pack_metrics(mod.RULE_PACKS_DIR, mod.K8S_RULES_DIR)
-    assert mod.check_rule_pack_names(data, set(packs)) == []
 
 
 def test_ci_exits_1_on_a_contract_error(tmp_path, monkeypatch):

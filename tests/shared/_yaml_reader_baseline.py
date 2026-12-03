@@ -112,10 +112,6 @@ ALLOWED = {
             "strict PyYAML refuses the duplicate key two {{ if }}/{{ else }} branches leave"),
     ('scripts/tools/lint/check_log_egress_policy.py', 'lint_chart'):
         (1, 'a Vector config read by Vector (Rust); no Go consumer and no da-tools reading'),
-    ('scripts/tools/lint/check_metric_dictionary.py', 'check_dictionary_coverage'):
-        (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
-    ('scripts/tools/lint/check_metric_dictionary.py', 'load_dictionary_golden_rules'):
-        (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
     ('scripts/tools/lint/check_metric_dictionary.py', 'load_dictionary_metrics'):
         (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
     ('scripts/tools/lint/check_metric_dictionary.py', 'main'):
@@ -135,8 +131,6 @@ ALLOWED = {
         (1, "the property-test coverage manifest, this lint's own data"),
     ('scripts/tools/lint/check_tool_registry_jsx_parity.py', 'load_registry'):
         (1, "docs/assets/tool-registry.yaml, the repo's own tool catalogue"),
-    ('scripts/tools/lint/check_exporter_capture.py', 'capture_findings'):
-        (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
     ('scripts/tools/lint/check_exporter_queries.py', 'load_queries'):
         (1, "rule-packs/exporters/*.yaml, query-exporter's own config (#3833): its only "
             "consumer is query-exporter, a Python program — no Go reader to ask"),

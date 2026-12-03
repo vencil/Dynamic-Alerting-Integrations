@@ -83,6 +83,7 @@ from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (A
 import _lib_confedit  # noqa: E402  (ADR-036 §2: Go writes conf.d, #3206)
 import _lib_write_check  # noqa: E402  (the draft conf.d's name and layout check, #4014)
 import _lib_input  # noqa: E402  (#3463: the one wording of "selected nothing")
+import _lib_metric_sources  # noqa: E402  (#4434: `tenant` among the external labels)
 # #4097: the one reading of a Prometheus' cluster identity (federation_check's
 # and byo_check's) — judged here on the document Phase 3 already parsed.
 from _lib_cluster_identity import (  # noqa: E402
@@ -1882,6 +1883,10 @@ def main():
         print("  " + {"set": "Cluster identity: ", "missing": "WARN: cluster identity: ",
                       "unknown": "NOTE: cluster identity: "}[identity["status"]]
               + safe_label(identity["detail"]), file=sys.stderr)
+        tenant_problem = _lib_metric_sources.external_tenant_problem(
+            config_external_labels(prom_config))
+        if tenant_problem:
+            print(f"  WARN: {safe_label(tenant_problem)}", file=sys.stderr)
 
     # Generate outputs. #1641: the phase writers exit on their own via the
     # _or_die sisters; the shared write_onboard_hints raises instead, so the

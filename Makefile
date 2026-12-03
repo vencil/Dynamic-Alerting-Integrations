@@ -231,6 +231,11 @@ pr-preflight-quick: ## PR 快速檢查（--skip-hooks 只跳 pre-commit --all-fi
 diag-pr: ## PR CI 自動排障（#446；ARGS="<PR-N>" 或 ARGS="<PR-N> --json"）
 	@python3 scripts/tools/dx/diag_pr_ci.py $(ARGS)
 
+.PHONY: squash-merge
+squash-merge: ## 合併 PR 的唯一路徑：組 squash 訊息、用 commit 規則引擎驗過、釘 head sha 合併（PR=<N>；MERGE=1 才真的合，預設只印）
+	@test -n "$(PR)" || { echo "usage: make squash-merge PR=<N> [MERGE=1]" >&2; exit 2; }
+	@python3 scripts/tools/dx/squash_merge.py $(PR) $(if $(filter 1,$(MERGE)),--merge,)
+
 .PHONY: vscode-git-off
 vscode-git-off: ## 關閉 VS Code Git（Agent session 用）
 	@python3 scripts/session-guards/vscode_git_toggle.py off

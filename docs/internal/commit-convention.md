@@ -137,8 +137,8 @@ Fixes: #242
 
 ### Trailer block traps
 
-- **Every line after the header is capped at 100 characters** by the local `commit-msg` hook (`pr_preflight.py`, `POST_HEADER_MAX_LINE_LENGTH`) — trailers included, independent of commitlint's own body limit.
-- **A body line that starts with `---` is a patch divider to `git interpret-trailers`**: everything after it, trailer block included, is dropped from `--parse` output (`git log --format='%(trailers)'` still sees it, so the two readers disagree). Do not start a body line with `---`.
+- **Only the header has a length limit** (100, counted with the ` (#N)` a squash appends); body and trailer lines have none (#4224 A6).
+- **A body line that starts with `---` is a patch divider to a bare `git interpret-trailers --parse`**: everything after it, trailer block included, is dropped (`git log --format='%(trailers)'` still sees it). The commit-message engine and `make squash-merge` pass `--no-divider`, so they read as the gates do (#4224 A6); other tools may not, so still avoid starting a body line with `---`.
 - **One contiguous last paragraph, all `Key: value`.** A blank line inside it, or one line without a colon, splits or voids the block (see the colon note above).
 
 ### Co-Authorship
@@ -260,23 +260,29 @@ Since the freeze this is release wrap-up and corrections to existing entries onl
 
 ## CI Validation
 
-All pull requests are automatically validated by GitHub Actions (`.github/workflows/commitlint.yaml`).
+All pull requests are validated by the required check `commitlint` (`.github/workflows/commitlint.yaml`) on every open / edit / synchronize / reopen. It runs the same engine as the local `commit-msg` hook and preflight — `scripts/tools/dx/pr_preflight.py` — in three steps, all of which must pass:
 
-**Two independent jobs run on every PR — both must pass:**
+| Step | What it checks |
+|---|---|
+| PR title | The title **as the header it lands with**: `<title> (#N)` — GitHub appends ` (#N)` on squash, and the 100 limit counts it |
+| Every commit's header | Each commit in `base..head`; merge / revert / fixup commits are skipped |
+| Self-Review-Pass-2 | At least one commit carries the trailer; doc-only PRs and `renovate/*` branches are exempt (the rule is `PASS2_DOC_ONLY_RULE` in the same file) |
 
-| Job | What it lints | When it triggers |
-|---|---|---|
-| `Validate PR title (for squash-merge)` | The PR title (becomes the squash-merged commit message on main) | Every `pull_request` open / edit / synchronize / reopen |
-| `Validate commits on PR` | **Each individual commit** on the PR branch (`base.sha`..`head.sha`) | Same triggers |
+> **Pitfall (codified after PR #147)**: editing only the PR title fixes the first step but **not** the second. If the underlying commits have a bad scope, amend (or soft-reset + recommit) and force-push.
 
-> **Pitfall (codified after PR #147)**: editing only the PR title fixes job 1 but **not** job 2. If the underlying commits have a bad scope, you must amend (or soft-reset + recommit) the commit messages and force-push. The branch's commit history is its own SOT — the PR title is just the squash-merge message. Both surfaces validate, neither inherits from the other.
-
-The validation enforces:
-- Valid type from the approved list
-- Valid scope from the `.commitlintrc.yaml` `scope-enum` (or none)
+The header rules:
+- Valid type from `type-enum` and scope from `scope-enum` in `.commitlintrc.yaml` (or no scope) — that file holds the two enums and nothing else the engine reads
 - Non-empty description
+- At most 100 characters, counted on the header that lands on main
 
-If validation fails, the CI check will block merging until both surfaces are corrected.
+Body lines have no length limit. Node commitlint is no longer run anywhere (#4224 A6): it judged the same messages by different defaults.
+
+### How a PR lands
+
+The check above reads the PR's title and commits, but the message that lands on main is written at merge time, and a merge box or `PUT /pulls/{n}/merge` can replace it (#4333 landed without the `Self-Review-Pass-2` its commits carried). So:
+
+- **Merge with `make squash-merge PR=<N>`** (`MERGE=1` to actually merge; without it the message is only printed). It composes the squash message from the PR — `<title> (#N)`, each commit's body, and every commit's trailers as one block at the bottom — checks it with the same engine, and merges pinned to the head sha it read, only when `mergeable_state` is `clean`.
+- **`Landed commit message`** (`.github/workflows/main-commit-message.yaml`) re-checks every push to main with the same engine; main-red-detector opens the tracking issue when it fails. main takes one squash commit per push, so a push of several commits (a rebase or merge-commit merge) fails it outright. It detects a merge that went around the script; it cannot undo one.
 
 ## Fixing Invalid Commits
 
