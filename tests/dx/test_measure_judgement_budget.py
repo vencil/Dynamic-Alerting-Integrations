@@ -246,6 +246,48 @@ def test_the_tree_is_committed_where_it_is_not_copied(tmp_path):
     assert mjb._git(repo, "show", "HEAD:a/t.yaml") == "tenants:\n  t1:\n    x: 2"
 
 
+def test_a_nested_repository_in_the_tree_is_refused_named(tmp_path):
+    """A nested repository with a commit is a gitlink in the base commit: the
+    judgement would read no file under it while choose_writes reads them."""
+    tree = tmp_path / "conf.d"
+    (tree / "a").mkdir(parents=True)
+    (tree / "_defaults.yaml").write_bytes(b"defaults:\n  x: 1\n")
+    (tree / "a" / "t.yaml").write_bytes(b"tenants:\n  t1:\n    x: 2\n")
+    mjb._git(str(tree / "a"), "init", "-q")
+    mjb._git(str(tree / "a"), "add", "-A")
+    mjb._git(str(tree / "a"), "commit", "-q", "-m", "nested")
+    work = tmp_path / "work"
+    work.mkdir()
+    with pytest.raises(mjb.NotMeasured, match=r"nested git repository at a\b"):
+        mjb.prepare_repo(str(tree), str(work), 0, 0, "/unused")
+
+
+def test_a_report_the_judgement_process_cannot_write_is_exit_2_not_a_traceback(
+        monkeypatch, tmp_path):
+    """In the judgement process: the report write fails (disk full) — exit 2
+    and one line on the job's stderr, never an internal error."""
+    import json
+    job = tmp_path / "job"
+    job.mkdir()
+    spec = {"job_dir": str(job), "report": str(tmp_path / "missing" / "report.json")}
+    (tmp_path / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
+    monkeypatch.setattr(mjb, "judge", lambda spec: {"ok": True})
+    monkeypatch.chdir(tmp_path)  # _judge_main changes into the job directory
+    saved = [os.dup(0), os.dup(1), os.dup(2)]
+    # As in the real judgement process: sys.stderr is fd 2 (pytest's is not).
+    monkeypatch.setattr(sys, "stderr", open(2, "w", encoding="utf-8", closefd=False))
+    try:
+        rc = mjb._judge_main(str(tmp_path / "spec.json"))
+        sys.stderr.flush()
+    finally:
+        for fd, old in enumerate(saved):
+            os.dup2(old, fd)
+            os.close(old)
+    assert rc == mjb.EXIT_NOT_MEASURED
+    err = (job / "stderr").read_text(encoding="utf-8")
+    assert "judgement process: cannot write" in err and "Traceback" not in err, err
+
+
 def test_a_job_directory_that_cannot_be_made_is_exit_2_named(staged, monkeypatch, tmp_path,
                                                             capsys):
     """The run's temporary directory is unusable (here: a file in its place):

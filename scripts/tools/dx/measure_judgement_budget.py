@@ -6,10 +6,13 @@
 
 The result is what it prints. Everything else is made in a temporary
 directory this run creates and removes: the git repository of the tree, and
-every run's job directory. A write there that fails is exit 2, named (#3981:
-``--work-dir``, which kept that directory, is gone — nothing read it, and the
-judgement's stderr tail is in the message of an incomplete run). ``--tree``
-is read, never copied: git takes its files as they are (``--work-tree``).
+every run's job directory. A write of this process there that fails is exit 2,
+named; a judgement process whose own write fails ends with exit 2 and the run
+is incomplete, with the tail of its stderr — empty when that, too, could not
+be written. (#3981: ``--work-dir``, which kept that directory, is gone —
+nothing read it, and the judgement's stderr tail is in the message of an
+incomplete run.) ``--tree`` is read, never copied: git takes its files as
+they are (``--work-tree``); a nested git repository in it is refused.
 
 Needs helm and da-guard (``make da-guard-build``) on this machine.
 
@@ -408,6 +411,16 @@ def prepare_repo(tree: "str | None", work: str, count: int, seed: int,
                               f"{proc.returncode}: {proc.stderr.decode('utf-8', 'replace')[-2000:]}")
     _git(work, "init", "-q", repo)
     _git(repo, f"--work-tree={source}", "add", "-A", "-f")
+    # A nested repository with a commit is added as a gitlink: the judgement
+    # reads git objects and sees no file under it, while choose_writes reads
+    # the files (blind review, #3981). Refused, named.
+    nested = [line.split("\t", 1)[1] for line in
+              _git(repo, f"--work-tree={source}", "ls-files", "-s").splitlines()
+              if line.startswith("160000 ")]
+    if nested:
+        raise NotMeasured(f"--tree holds a nested git repository at {', '.join(nested)}: git "
+                          "records it as a gitlink with no files, which is not the tree "
+                          "the judgement would read; measure a tree without it")
     _git(repo, f"--work-tree={source}", "commit", "-q", "--allow-empty", "-m", "base")
     return source, repo
 
@@ -604,7 +617,13 @@ def _judge_main(spec_path: str) -> int:
         os.dup2(out, fd)
         os.close(out)
     report = judge(spec)
-    _write_private(spec["report"], json.dumps(report))
+    try:
+        _write_private(spec["report"], json.dumps(report))
+    except NotMeasured as exc:
+        # Said on the job's stderr (it may be on the same full disk), exit 2:
+        # never a traceback (blind review, #3981).
+        print(f"measure_judgement_budget: judgement process: {exc}", file=sys.stderr)
+        return EXIT_NOT_MEASURED
     return 0
 
 
