@@ -132,12 +132,6 @@ elasticsearch_jvm_memory_used_bytes:
   rule_pack: elasticsearch
   note: "JVM heap — 黃金標準已內建百分比計算"
 
-elasticsearch_filesystem_data_available_bytes:
-  maps_to: es_disk_usage_percent  # #1196 C: 閾值 key 改名＋語意反向（free% 15 → used% 85）
-  golden_rule: ElasticsearchHighDiskUsage
-  rule_pack: elasticsearch
-  note: "磁碟空間 — 黃金標準已內建百分比計算（已用率語意，(1-available/size)*100）"
-
 # ────────────────────────────────────────
 # PostgreSQL
 # ────────────────────────────────────────
@@ -248,12 +242,6 @@ db2_connections_current:
   golden_rule: DB2HighConnections
   rule_pack: db2
   note: "目前連線數 — max by(tenant) 聚合"
-
-db2_log_used_bytes:
-  maps_to: db2_log_usage_percent
-  golden_rule: DB2HighLogUsage
-  rule_pack: db2
-  note: "Transaction log 使用率的分子（used / (used + available)）— max by(tenant) 聚合"
 
 db2_deadlocks_total:
   maps_to: db2_deadlocks_per_5m

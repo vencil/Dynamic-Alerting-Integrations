@@ -261,24 +261,28 @@ class TestExtractRulePackMetrics:
 
     def test_an_alert_reads_what_its_recording_rules_read(self, tmp_path, monkeypatch):
         """#4479: the golden rule of `kafka_consumergroup_lag_sum` reads it
-        through a recording rule — the record's own reads count, through any
-        pack and any depth, the record name itself does not (not even on a
-        second visit: `r:two` is read directly and through `r:one`), and an alert
-        is filed under the pack whose file holds it."""
+        through a recording rule — the record's own reads count, at any
+        depth, the record name itself does not (not even on a second visit:
+        `r:two` is read directly and through `r:one`). Only the alert's own
+        pack file's records are followed: those are the rules that pack's
+        exporter capture checks, so `r:other` (pack b's) is a name, not a
+        way to raw_other. An alert is filed under the pack whose file holds it."""
         rule_packs = tmp_path / "rule-packs"
         rule_packs.mkdir()
         _write(rule_packs / "rule-pack-a.yaml",
             "groups:\n- name: g\n  rules:\n"
             "  - record: 'r:one'\n    expr: raw_one + r:two\n"
-            "  - alert: Golden\n    expr: 'r:one > 0 or direct or r:two'\n")
-        _write(rule_packs / "rule-pack-b.yaml",
-            "groups:\n- name: g\n  rules:\n"
             "  - record: 'r:two'\n    expr: raw_two\n"
             "  - record: 'r:two'\n    expr: raw_three\n"
+            "  - alert: Golden\n    expr: 'r:one > 0 or direct or r:two or r:other'\n")
+        _write(rule_packs / "rule-pack-b.yaml",
+            "groups:\n- name: g\n  rules:\n"
+            "  - record: 'r:other'\n    expr: raw_other\n"
             "  - alert: Golden\n    expr: raw_b > 0\n")
         monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
         assert mod.rule_pack_alerts() == {
-            "Golden": {"a": {"raw_one", "raw_two", "raw_three", "direct"}, "b": {"raw_b"}}}
+            "Golden": {"a": {"raw_one", "raw_two", "raw_three", "direct", "r:other"},
+                       "b": {"raw_b"}}}
 
     def test_alert_names_refuse_a_pack_the_loader_refuses(self, tmp_path, monkeypatch, capsys):
         """#4357 / #3445: a pack the rule loader refuses is no source of
@@ -364,6 +368,7 @@ class TestMainCLI:
         )
         monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
         monkeypatch.setattr(mod, "K8S_RULES_DIR", tmp_path / "no-k8s")
+        monkeypatch.setattr(mod._registry_lib, "pack_metric_prefixes", lambda: {"db": ("old_",)})
         monkeypatch.setattr(sys, "argv", ["check_metric_dictionary"])
 
         with pytest.raises(SystemExit) as exc:
@@ -396,6 +401,7 @@ class TestMainCLI:
         )
         monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
         monkeypatch.setattr(mod, "K8S_RULES_DIR", tmp_path / "no-k8s")
+        monkeypatch.setattr(mod._registry_lib, "pack_metric_prefixes", lambda: {"db": ("ghost_",)})
         monkeypatch.setattr(sys, "argv", ["check_metric_dictionary", "--ci"])
 
         with pytest.raises(SystemExit) as exc:
@@ -471,7 +477,9 @@ class TestRepoRegistry:
 # reads the metric x (#4479: the shape rule_pack_alerts returns)
 _KEYS = {"PodContainerHighCPU": {"container_cpu"}, "Fixed": set()}
 _ALERTS = {"PodContainerHighCPU": {"kubernetes": {"x", "user_threshold"}},
-           "Fixed": {"kubernetes": {"x"}}}
+           "Fixed": {"kubernetes": {"x"}},
+           "Liveness": {"liveness": {"y_up", "user_threshold"}}}
+_PREFIXES = {"kubernetes": ("x", "y"), "other": ("y_",)}
 
 
 def _contract(entries, metric="x"):
@@ -483,7 +491,7 @@ def _contract(entries, metric="x"):
         {metric: {"rule_pack": "kubernetes", **e} if isinstance(e, dict) else e
          for metric, e in entries.items()}
         if isinstance(entries, dict) else entries,
-        _ALERTS, lambda k: tuple(readers.get(k, ())))
+        _ALERTS, lambda k: tuple(readers.get(k, ())), _PREFIXES)
 
 
 def test_contract_accepts_a_consistent_entry():
@@ -503,6 +511,21 @@ def test_contract_wants_the_golden_rule_to_read_the_key():
     assert [(i["metric"], i["check"], i["severity"]) for i in issues] == [
         ("y", "golden-rule-ignores-metric", "error")]
     assert "它讀 x" in issues[0]["message"]
+
+
+@pytest.mark.parametrize("metric,golden,pack", [
+    ("user_threshold", "PodContainerHighCPU", "kubernetes"),
+    # a pack without metric_prefixes (liveness): any pack's prefixes
+    ("user_threshold", "Liveness", "liveness"),
+])
+def test_contract_wants_the_key_to_be_an_exporter_metric(metric, golden, pack):
+    """#4479: Exporter Capture holds a pack's reads to its exporter only under
+    the pack's metric_prefixes; a platform family the golden rule also reads
+    (user_threshold) passed the read check and no capture checks it."""
+    issues = _contract({metric: {"maps_to": None, "golden_rule": golden, "rule_pack": pack}})
+    assert [(i["check"], i["severity"]) for i in issues] == [("not-an-exporter-metric", "error")]
+    assert _contract({"y_up": {"maps_to": None, "golden_rule": "Liveness",
+                               "rule_pack": "liveness"}}) == []
 
 
 @pytest.mark.parametrize("pack", ["mariadb", None])

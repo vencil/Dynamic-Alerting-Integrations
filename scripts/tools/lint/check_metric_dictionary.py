@@ -39,6 +39,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  #
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 sys.path.insert(0, os.path.join(str(_THIS_DIR), "..", "ops"))
 import _threshold_alerts  # noqa: E402  (rule pack 讀者索引，issue 1196)
+import _registry_lib  # noqa: E402  (pack 的 metric_prefixes，#4479)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -136,7 +137,7 @@ def rule_pack_alerts() -> Dict[str, Dict[str, Set[str]]]:
     """{告警名: {pack: 它讀的指標名}}，rule-packs/ 照 Prometheus 的 rule loader
     讀出來的（#4357：不掃 YAML 原文——flow mapping、帶引號的名稱讀錯，註解與
     block scalar 裡的 ``- alert:`` 文字讀成告警）。經 recording rule 讀的，算
-    成那條 recording rule（任一 pack 的，遞移）讀的指標，record 名本身不算
+    成那條 recording rule（同一個 pack 檔的，遞移）讀的指標，record 名本身不算
     （#4479）。loader 拒收任何一個 pack 時丟 ``RuleFilesRefused``。"""
     # #3471: the rule packs are the one declaration's; the registry beside
     # them is declared no rule file and holds no alert.
@@ -150,26 +151,31 @@ def rule_pack_alerts() -> Dict[str, Dict[str, Set[str]]]:
              for kind in ("alert", "record") if kind in rule]
     # #4150: what an expression reads is its parse tree's, in one da-read run
     reads = _lib_consumer_read.promql_metric_names([r[3] for r in rules], raise_refused=True)
-    records: Dict[str, List[List[str]]] = {}
-    for (_, kind, name, _), names in zip(rules, reads):
+    # a record is followed within its own pack's file only: that file's rules
+    # are what the pack's exporter capture checks (check_exporter_capture
+    # `pack_reads`), so a name reached through another pack's record would be
+    # a key no capture holds to its exporter
+    records: Dict[str, Dict[str, List[List[str]]]] = {}
+    for (pack, kind, name, _), names in zip(rules, reads):
         if kind == "record":
-            records.setdefault(name, []).append(names)
+            records.setdefault(pack, {}).setdefault(name, []).append(names)
 
-    def raw(names, seen) -> Set[str]:
+    def raw(own, names, seen) -> Set[str]:
         out: Set[str] = set()
         for name in names:
-            if name in records and name not in seen:
+            if name in own and name not in seen:
                 seen.add(name)
-                for body in records[name]:
-                    out |= raw(body, seen)
-            elif name not in records:
+                for body in own[name]:
+                    out |= raw(own, body, seen)
+            elif name not in own:
                 out.add(name)
         return out
 
     alerts: Dict[str, Dict[str, Set[str]]] = {}
     for (pack, kind, name, _), names in zip(rules, reads):
         if kind == "alert":
-            alerts.setdefault(name, {}).setdefault(pack, set()).update(raw(names, set()))
+            alerts.setdefault(name, {}).setdefault(pack, set()).update(
+                raw(records.get(pack, {}), names, set()))
     return alerts
 
 
@@ -191,9 +197,13 @@ def alerts_reading_key(key: str):
     return _READERS_INDEX[packs].get(key, ())
 
 
-def check_dictionary_contract(dict_data, alerts, readers_of) -> List[Dict]:
+def check_dictionary_contract(dict_data, alerts, readers_of, prefixes=None) -> List[Dict]:
     """golden_rule／rule_pack／maps_to 的契約，違反一律是 error。*alerts* 是
-    ``rule_pack_alerts()`` 的形狀：{告警名: {pack: 它讀的指標名}}。"""
+    ``rule_pack_alerts()`` 的形狀：{告警名: {pack: 它讀的指標名}}；*prefixes*
+    是 {pack: metric_prefixes}，預設取 registry 的。"""
+    if prefixes is None:
+        prefixes = _registry_lib.pack_metric_prefixes()
+    every_prefix = tuple(p for ps in prefixes.values() for p in ps)
     issues: List[Dict] = []
     if not isinstance(dict_data, dict):
         return issues
@@ -234,6 +244,16 @@ def check_dictionary_contract(dict_data, alerts, readers_of) -> List[Dict]:
             issues.append({"severity": "error", "check": "wrong-rule-pack", "metric": metric,
                            "message": (f"'{metric}' 的 rule_pack '{pack}' 不是 golden_rule "
                                        f"'{golden}' 所在的 pack（{', '.join(sorted(packs))}）")})
+        elif not metric.startswith(prefixes.get(pack) or every_prefix):
+            # #4479: the exporter capture holds a pack's reads to its exporter
+            # only under the pack's metric_prefixes (`_judged`); a platform
+            # family a golden rule also reads (user_threshold) is no
+            # exporter's metric and no legacy rule's
+            issues.append({"severity": "error", "check": "not-an-exporter-metric",
+                           "metric": metric,
+                           "message": (f"'{metric}' 不在 {pack} pack 的 metric_prefixes 下"
+                                       f"（{', '.join(prefixes.get(pack) or every_prefix)}）："
+                                       f"不是 exporter 的指標，Exporter Capture 不核對它")})
         elif metric not in packs[pack]:
             # #4479: migrate drops a legacy alert that reads only this metric,
             # and names this golden rule as what watches it instead
