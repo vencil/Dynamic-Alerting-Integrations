@@ -288,7 +288,8 @@ def test_an_unreadable_scanned_file_is_named(tmp_path, case):
     if case == "not_utf8":
         f.write_bytes(b"bilingual-99%20pairs \xff\n")
     else:
-        f.symlink_to(tmp_path / "nowhere.md")
+        from _platform_fs import symlink_or_skip
+        symlink_or_skip(tmp_path / "nowhere.md", f)
     import _lib_output
     with pytest.raises(_lib_output.OutputWriteError, match="x.md"):
         mod._read_cached(f)
