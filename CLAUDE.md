@@ -107,7 +107,7 @@ CLAUDE_CODE_REMOTE=true CLAUDE_PROJECT_DIR="$PWD" bash .claude/hooks/session-sta
 
 ## Pre-commit 品質閘門
 
-133 auto-run + 6 manual-stage hooks，清單見 [`.pre-commit-config.yaml`](.pre-commit-config.yaml)。
+132 auto-run + 6 manual-stage hooks，清單見 [`.pre-commit-config.yaml`](.pre-commit-config.yaml)。
 
 ⛔ 上面那組數字由 `bump_docs.py --sync-counts` 自動同步（入口是 `make sync-counts`）——**改寫這個句型會讓同步規則變 DEAD、`Version Consistency` 轉紅**（它 fail-closed 在「規則撈不到東西」而不是靜默放行）。要改句型請一併改 `_build_count_rules()` 的 `pattern`。
 
@@ -142,6 +142,7 @@ pre-commit run --hook-stage manual --all-files   # manual stage（較重）
 
 必記的 Makefile 入口：
 
+- `make squash-merge PR=<N> [MERGE=1]` — 合併 PR 的唯一路徑：從 PR 組出 squash 訊息、用同一支 commit 規則引擎驗過、釘 head sha 合併；繞過它合併的會被 main 上的 `Landed commit message` 抓到。
 - `make pr-preflight` — ⛔ PR merge 前必跑，寫 `.git/.preflight-ok.<SHA>` marker（marker 綁 sha，commit 後要重跑）。剛證 hooks 綠可用 `make pr-preflight-quick`。
 - `make pre-tag` — ⛔ 打 tag 前必跑（version-check + lint-docs + 部署精靈釘的 chart 版本可發布 + `changelog.d/` 片段已組裝 + 未發布 draft advisory 檢查 + advisory patched 版號存在 + docker build hard gate；需 docker / trivy / gh）。
 - `make lint-docs` — 一站式文件 lint。
@@ -164,6 +165,6 @@ pre-commit run --hook-stage manual --all-files   # manual stage（較重）
 
 ⚠️ 兩個容易誤讀的讀數：權威訊號是 `mergeable_state`，而 `mergeable_state: unstable` 的意思是 required checks 都過了、只有非必要的 check 紅，**可以 merge**。另一個是 combined-status（`GET /commits/<sha>/status`）：本 repo 的 CI 走 check-runs，`.github/workflows/` 裡沒有任何一支提到 `statuses:`（grep 零命中），所以它**常常**回空 `contexts`。⛔ 但先前這裡寫的「**一律**回 `state: pending` 且 `contexts` 為空」不成立——第三方 App 仍會寫 legacy status：[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 兩個 head 上實測皆回 `state: success` + 一筆 `context: CodeRabbit`。⇒ 空集合**不能**拿來判斷「還有東西沒跑完」，非空也**不代表** CI 有結論；兩個方向都要回頭看 `mergeable_state` 與 check-runs。
 
-⚠️ 編輯 PR body 只會重觸發**自己在 `on.pull_request.types` 宣告了 `edited` 的那些 workflow**，不是全部。[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 實測：`commitlint` / `planning-status-sync` / `self-review-pass2` 三支重跑，**主 `CI` 沒有**（`ci.yml` 沒寫 `types:`，預設值不含 `edited`）。⇒ 別預設改 body 就是一輪完整 CI。
+⚠️ 編輯 PR body 只會重觸發**自己在 `on.pull_request.types` 宣告了 `edited` 的那些 workflow**，不是全部。[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 實測：`commitlint` / `planning-status-sync` / `self-review-pass2` 三支重跑（後者自 #4224 A6 併入 `commitlint`），**主 `CI` 沒有**（`ci.yml` 沒寫 `types:`，預設值不含 `edited`）。⇒ 別預設改 body 就是一輪完整 CI。
 
 ⛔ 而「哪些 workflow 吃 `edited`」**不能用 grep 問**：`grep -l 'edited' .github/workflows/*` 會撈到 `ci.yml`，而它的命中**全在英文註解裡**（`a matrix edited to match one side` 之類），沒有一個是 trigger。要問就解析 YAML 的 `on.pull_request.types`（解析失敗要當成量不到、列出來，不可靜默跳過）——這條本身就是本檔反覆在講的那個形狀的活例：**述詞比對的是字串，而問題問的是結構。**

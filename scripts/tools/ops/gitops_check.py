@@ -11,15 +11,20 @@ chart deploys no git-sync container, so ``sidecar`` could only fail, and
 ``repo`` could not verify a path on GitHub (``git archive --remote`` is not
 supported there). Bring them back with the mode, not before.
 
-``--flat`` (#4266) adds the question a FLAT deployment asks — the kustomize
-base `da-tools init --deploy kustomize` generates, `make configmap-assemble`:
-a file the exporter reads in a subdirectory can never become a ConfigMap key,
-so it fails the check (rc 1), named. The judgement and its words are
-`_lib_confd.refuse_nested_deploy`'s, the one the assemblies refuse with; the
-pipeline init generates runs this before its apply job.
+``--kustomize-base DIR`` (#4266) adds the question the kustomize base
+`da-tools init --deploy kustomize` generates leaves open: its
+``configMapGenerator.files`` is a list written when init ran, and kustomize
+does not glob, so a conf.d file added later — at the top or in a
+subdirectory — gets Alertmanager routes (the route generator reads the whole
+tree) and no thresholds (it is not in the ConfigMap). The check compares the
+list with the tree: every config file the walk lists must be there under its
+key (a file in a subdirectory under its path-encoded key, `/` written `..`,
+from `da-guard confd-encode`), nothing else may be, and the encoding marker
+literal must be there exactly when a key is encoded. The pipeline init
+generates runs it in its validate job, before apply.
 
 Usage:
-    da-tools gitops-check local --dir <path> [--flat] [--json]
+    da-tools gitops-check local --dir <path> [--kustomize-base <dir>] [--json]
 """
 from __future__ import annotations
 
@@ -39,12 +44,9 @@ from _lib_exitcodes import (  # noqa: E402
 # ADR-036 step 4 (#2906): the conf.d is read through `da-guard parse-tree`.
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
+import _lib_paths  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402
-from _lib_confd import (  # noqa: E402
-    NestedDeployRefused,
-    config_listing,
-    refuse_nested_deploy,
-)
+import _lib_consumer_read  # noqa: E402  (#4266: kustomization.yaml read the way kustomize reads it)
 
 # ---------------------------------------------------------------------------
 # Initialization
@@ -95,7 +97,7 @@ class GitOpsReport:
 
 
 # ---------------------------------------------------------------------------
-def check_local(dir_path: str, *, flat: bool = False) -> CheckResult:
+def check_local(dir_path: str) -> CheckResult:
     """Check local configuration directory structure and validity.
 
     ⛔ *dir_path* is the one `main` judged (`_lib_parse_cache.declared_trees`,
@@ -111,20 +113,6 @@ def check_local(dir_path: str, *, flat: bool = False) -> CheckResult:
     # usable da-guard raises ParseTreeError (exit 2 in `main`).
     reader = _lib_parse_cache.reader_for(base)
     tree = reader.tree()
-
-    # #4266 `--flat`: the deployment is a flat ConfigMap, so a file the
-    # exporter reads below the top level would never ship. Judged by the
-    # assemblies' own refusal (one judgement, one message), on the listing
-    # of this same --dir.
-    if flat:
-        listing = config_listing(base)
-        try:
-            refuse_nested_deploy(dir_path, tool="gitops-check", listing=listing)
-        except NestedDeployRefused as exc:
-            details["nested"] = [p.relative_to(listing.root).as_posix()
-                                 for p in exc.paths]
-            return CheckResult(check="local", status="fail", message=str(exc),
-                               details=details)
 
     # #1588 / #1674: the root carrier the exporter reads, in any casing,
     # `.yaml` over `.yml` — parse-tree's `defaults_carriers`.
@@ -177,6 +165,99 @@ def check_local(dir_path: str, *, flat: bool = False) -> CheckResult:
     )
 
 
+#: The ConfigMap the kustomize base `init --deploy kustomize` generates.
+KUSTOMIZE_CONFIGMAP = "threshold-config"
+
+
+def _generator_entries(base: Path) -> "tuple[list[str], list[str]] | str":
+    """(files, literals) of the `threshold-config` configMapGenerator in
+    *base*/kustomization.yaml, or a sentence saying why there is none."""
+    path = base / "kustomization.yaml"
+    try:
+        docs = _lib_consumer_read.any_yaml_documents(str(path))
+    except _lib_consumer_read.InputRefused as exc:
+        # A file kustomize would not read either: the base cannot ship.
+        return f"{path}: {' '.join(str(exc).split())}"
+    # Any other ConsumerReadError (no da-crdecode, it did not run) is no
+    # verdict about the base: it reaches `_local`, rc 2.
+    doc = docs[0] if len(docs) == 1 else None
+    gens = doc.get("configMapGenerator") if isinstance(doc, dict) else None
+    for g in gens if isinstance(gens, list) else []:
+        if isinstance(g, dict) and g.get("name") == KUSTOMIZE_CONFIGMAP:
+            files = g.get("files") or []
+            literals = g.get("literals") or []
+            if not (isinstance(files, list) and isinstance(literals, list)
+                    and all(isinstance(x, str) for x in files + literals)):
+                return f"{path}: `files:` / `literals:` of {KUSTOMIZE_CONFIGMAP} are not lists of strings"
+            return files, literals
+    return f"{path} has no configMapGenerator named {KUSTOMIZE_CONFIGMAP}"
+
+
+def check_kustomize_base(dir_path: str, base_dir: str) -> CheckResult:
+    """#4266: does the kustomize base at *base_dir* ship exactly the conf.d at
+    *dir_path* (see the module docstring)? A key in `files:` is the part
+    before `=` (`key=path`), else the file name. Raises ParseTreeError when
+    da-guard cannot answer (no verdict: rc 2 in `main`)."""
+    from _lib_confd import config_listing  # noqa: PLC0415
+    from _lib_parse_tree import CONFD_MARKER_KEY, confd_encode  # noqa: PLC0415
+    details: dict[str, Any] = {"kustomize_base": base_dir}
+    entries = _generator_entries(Path(base_dir))
+    if isinstance(entries, str):
+        return CheckResult(check="kustomize-base", status="fail", message=entries,
+                           details=details)
+    files, literals = entries
+    listing = config_listing(Path(dir_path))
+    rels = [] if listing is None else sorted(e.path for e in listing.config_files())
+    nested = any("/" in r for r in rels)
+    if nested:
+        enc = confd_encode(rels)
+        if enc.problems:
+            details["cannot_be_keys"] = list(enc.problems)
+            return CheckResult(
+                check="kustomize-base", status="fail",
+                message=_h(f"{len(enc.problems)} 個 conf.d 路徑做不成 ConfigMap key",
+                           f"{len(enc.problems)} conf.d path(s) cannot be ConfigMap keys"),
+                details=details)
+        want = {enc.keys[r]: r for r in rels}
+    else:
+        want = {r: r for r in rels}
+    listed = {(f.split("=", 1)[0] if "=" in f else f.rsplit("/", 1)[-1]) for f in files}
+    marker = any(lit.split("=", 1)[0] == CONFD_MARKER_KEY for lit in literals)
+    missing = sorted(want[k] for k in want if k not in listed)
+    extra = sorted(k for k in listed if k not in want)
+    if missing:
+        details["missing"] = missing
+    if extra:
+        details["extra"] = extra
+    if marker != nested:
+        details["marker"] = ("missing" if nested else "unexpected")
+    if missing or extra or marker != nested:
+        parts = []
+        if missing:
+            parts.append(_h(f"conf.d 有、files: 沒列的 {len(missing)} 個檔（有路由、沒有閾值）：",
+                            f"{len(missing)} conf.d file(s) not in files: (routes but no thresholds): ")
+                         + ", ".join(missing))
+        if extra:
+            parts.append(_h(f"files: 列了、conf.d 沒有的 {len(extra)} 個 key：",
+                            f"{len(extra)} key(s) in files: with no conf.d file: ") + ", ".join(extra))
+        if marker != nested:
+            parts.append(_h(f"`literals:` 應{'有' if nested else '沒有'} {CONFD_MARKER_KEY}",
+                            f"`literals:` must {'' if nested else 'not '}carry {CONFD_MARKER_KEY}"))
+        return CheckResult(
+            check="kustomize-base", status="fail",
+            message=_h("kustomize base 與 conf.d 不一致（#4266）：", "the kustomize base does not ship this conf.d (#4266): ")
+            + "; ".join(parts)
+            + _h("。→ 依 kustomize/base/README.md 補上連結與 files: 條目（子目錄檔的 key 是把 `/` 寫成 `..` 的路徑）",
+                 ". -> link the files and add them to files: as kustomize/base/README.md says "
+                 "(a subdirectory file's key is its path with `/` written `..`)"),
+            details=details)
+    details["files"] = len(want)
+    return CheckResult(check="kustomize-base", status="pass",
+                       message=_h(f"kustomize base 列出 conf.d 的全部 {len(want)} 個檔",
+                                  f"the kustomize base lists all {len(want)} conf.d file(s)"),
+                       details=details)
+
+
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
@@ -206,16 +287,15 @@ def main() -> "Report | None":
         help=_h("配置目錄路徑", "Config directory path"),
     )
     local_parser.add_argument(
-        "--flat",
-        action="store_true",
+        "--kustomize-base", metavar="DIR",
         help=_h(
-            "部署是扁平的 ConfigMap（da-tools init --deploy kustomize 產生的 "
-            "kustomize base、make configmap-assemble）：子目錄裡有 exporter "
-            "會讀的檔時檢查失敗（rc 1）並具名列出（#4266）",
-            "The deployment is a flat ConfigMap (the kustomize base "
-            "`da-tools init --deploy kustomize` generates, `make "
-            "configmap-assemble`): a file the exporter reads in a "
-            "subdirectory fails the check (rc 1), named (#4266)"),
+            "da-tools init --deploy kustomize 產生的 kustomize base 目錄：它的 "
+            "configMapGenerator.files 必須正好列出 --dir 的每個設定檔（子目錄檔以路徑"
+            "編碼的 key），否則檢查失敗（rc 1）並具名列出（#4266）",
+            "The kustomize base `da-tools init --deploy kustomize` generated: its "
+            "configMapGenerator.files must list exactly the config files of --dir "
+            "(a subdirectory file under its path-encoded key), or the check fails "
+            "(rc 1), naming them (#4266)"),
     )
     local_parser.add_argument(
         "--json",
@@ -241,7 +321,21 @@ def _local(args: argparse.Namespace, timestamp: str) -> "Report | None":
         # refusal naming --dir (a CallerError: rc 2 through `run()`, nothing
         # on stdout).
         _lib_parse_cache.declared_trees(args, "dir", lang=_LANG)
-        check = check_local(str(args.dir), flat=args.flat)  # the value judged, as the caller wrote it
+        if args.kustomize_base is not None:
+            # A base that is not there is the caller's mistake, not a
+            # failed check: judged like any caller-given path (rc 2 naming
+            # the flag), before anything is read.
+            _lib_paths.require_dir(args.kustomize_base, lang=_LANG, flag="--kustomize-base")
+            _lib_paths.require_file(os.path.join(args.kustomize_base, "kustomization.yaml"),
+                                    lang=_LANG, flag="--kustomize-base")
+        check = check_local(str(args.dir))  # the value judged, as the caller wrote it
+        checks = [check]
+        if args.kustomize_base is not None:
+            checks.append(check_kustomize_base(str(args.dir), args.kustomize_base))
+    except _lib_consumer_read.ConsumerReadError as exc:
+        print(f"ERROR: cannot read {args.kustomize_base}/kustomization.yaml the way "
+              f"kustomize does (da-crdecode): {' '.join(str(exc).split())}", file=sys.stderr)
+        sys.exit(EXIT_CALLER_ERROR)
     except ParseTreeError as exc:
         # ADR-036 step 4: no usable `da-guard parse-tree` — the tree was
         # not read, so there is no verdict: a caller error, not a fail.
@@ -250,19 +344,21 @@ def _local(args: argparse.Namespace, timestamp: str) -> "Report | None":
               file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    report = GitOpsReport(overall_status=check.status, checks=[check], timestamp=timestamp)
+    overall = "pass" if all(c.status == "pass" for c in checks) else "fail"
+    report = GitOpsReport(overall_status=overall, checks=checks, timestamp=timestamp)
 
-    status = EXIT_OK if check.status == "pass" else EXIT_VIOLATION
+    status = EXIT_OK if overall == "pass" else EXIT_VIOLATION
     if args.json:
         return Report(report.to_dict(), status)  # #3216: run() encodes it
-    status_symbol = "✓" if check.status == "pass" else "✗"
-    print(f"{status_symbol} {check.message}")
-    if check.details:
-        for key, value in check.details.items():
-            if key == "directory":
-                print(f"  {key}: {value}")
-            elif isinstance(value, (int, str)):
-                print(f"  {key}: {value}")
+    for c in checks:
+        status_symbol = "✓" if c.status == "pass" else "✗"
+        print(f"{status_symbol} {c.message}")
+        if c.details:
+            for key, value in c.details.items():
+                if key == "directory":
+                    print(f"  {key}: {value}")
+                elif isinstance(value, (int, str)):
+                    print(f"  {key}: {value}")
 
     sys.exit(status)
 

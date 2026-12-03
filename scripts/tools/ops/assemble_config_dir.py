@@ -12,13 +12,10 @@ Usage:
 
 Exit codes:
     0  success
-    1  conflict detected — one carrier name claimed by two sources (this
+    1  conflict detected — one carrier path claimed by two sources (this
        tool's own policy; only one copy could ever ship), or one tenant id
        declared by two carriers (the exporter rejects the WHOLE config-dir in
-       that state). Also exit 1: a source holding config files in
-       subdirectories (#4266) — the assembly is flat, so they would never
-       ship; the first such source is named with its nested files. Nothing
-       is written in any of these cases (`--check` included).
+       that state). Nothing is written in either case (`--check` included).
     2  a source or the output holds a path da-guard validation names (the
        shared conf.d refusal, #3206), the duplicate-tenant question could
        not be answered, or the flags contradict each other (`--check` with
@@ -28,6 +25,15 @@ Exit codes:
        copy itself refused by `da-guard write` (each refused file named;
        nothing written), or a write that stopped part-way (the files left
        named). `--check` asks da-guard the same batch as a dry run.
+
+The output is a conf.d TREE (#4266 D′): a source's file in a subdirectory is
+copied to the same relative path (`team/db-x.yaml`), so the root and subtree
+`_defaults.yaml` apply in the output exactly as in the source. A root platform
+file (`_defaults`, `_profiles`) two sources hold: the first source wins (as
+before); any other path two sources hold with different bytes — a subdirectory
+`_defaults.yaml` included — is a conflict. To deploy the output as a ConfigMap,
+assemble it with `make configmap-assemble CONFDIR=<output>`, which writes the
+subdirectory files under path-encoded keys.
 
 The files are put into `--output` by `da-guard write` (ADR-036 §2: only Go
 writes conf.d), one batch of `copy` entries judged once, all or nothing: each
@@ -56,11 +62,9 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, JSON_DOCUMENT_OWNER, Report, encode_json)
 from _lib_confd import (  # noqa: E402
-    NestedDeployRefused,
     config_listing,
     iter_config_files,
     list_config_tree,
-    refuse_nested_deploy,
 )
 from _lib_parse_tree import classify_names, names_carrier  # noqa: E402  (#3206: Go judges names)
 from _lib_io import ensure_dir, exit_on_output_write_error  # noqa: E402  (#1789, #3982)
@@ -133,23 +137,15 @@ def list_visible_config_entries(dir_path: Path, listing: Any = None) -> List[Pat
     `classify_names`) about this directory's own names — class `hidden`, and
     a config file's extension (wording only: it selects nothing).
 
-    `refuse_nested_deploy` is called HERE, in the same scope as the flat
-    scan, because `test_confd_enumeration_contract` requires the guard to
-    live where the flat scan lives. It raises `NestedDeployRefused` for a
-    source with config files in subdirectories (#4266; it was `warn_nested`'s
-    WARN and an artifact without them) — `main` exits 1 on it.
-
-    Returns every entry the walk lists at this level (any role); whether
-    each is a config file is the caller's question, asked of *listing* — the
-    caller's snapshot of `dir_path` (`config_listing(dir_path)` when None),
-    the one the nested warning reads too (#3206).
+    Returns every entry the walk lists, at ANY depth (#4266 D′: the output
+    is a tree, so a source's subdirectory files are merged at their relative
+    paths); whether each is a config file is the caller's question, asked of
+    *listing* — the caller's snapshot of `dir_path` (`config_listing(dir_path)`
+    when None) (#3206). Only the hidden-entry WARN looks at the top level by
+    itself; a hidden DIRECTORY is pruned by the walk and never listed.
     """
     if listing is None:
         listing = config_listing(dir_path)
-    # #1911: flat by design here — and the output is what gets deployed, so a
-    # source whose subdirectories hold config files is refused (#4266), every
-    # nested file this scan cannot see named, before anything is written.
-    refuse_nested_deploy(dir_path, tool="assemble_config_dir", listing=listing)
     # ⚠️ WORDING ONLY: this loop selects nothing (the entries are the
     # listing's); a directory this uid cannot list just has no hidden-entry
     # WARN — its own failure is the listing's to report.
@@ -160,8 +156,7 @@ def list_visible_config_entries(dir_path: Path, listing: Any = None) -> List[Pat
     for p in _hidden_config_named(own):
         print(f"WARN: {p} is hidden (`.`-prefixed) — skipped, the exporter "
               f"does not read it", file=sys.stderr)
-    return [] if listing is None else [dir_path / e.path for e in listing.entries
-                                       if e.depth == 0]
+    return [] if listing is None else [dir_path / e.path for e in listing.entries]
 
 
 def _utf8(name: str) -> bool:
@@ -186,7 +181,7 @@ def _hidden_config_named(paths: List[Path]) -> List[Path]:
 
 
 def discover_yamls(source_dir: Path) -> List[Path]:
-    """List every YAML carrier in a source directory (non-recursive).
+    """List every YAML carrier in a source directory, at any depth.
 
     `.yaml` / `.yml`, any case — Go's `role` (the source's listing), the
     exporter's own rule. #1603 (extension-SPELLING axis): this was
@@ -249,7 +244,17 @@ def discover_entries(source_dir: Path) -> "Tuple[List[Tuple[Path, Any]], str | N
     # no word.
     out = []
     for p in named:
-        e = None if listing is None else listing.entry(p.name)
+        e = (None if listing is None
+             else listing.entry(p.relative_to(source_dir).as_posix()))
+        # #4266 D′: a subdirectory file nobody reads (a second `_defaults`
+        # spelling its directory does not select) is not copied — the output
+        # tree must hold what the source's walk reads, and `da-guard write`
+        # refuses to add a file no reader reads. Named, never dropped silently.
+        # (The root's carriers keep their own first-source policy below.)
+        if e is not None and e.config_file and e.depth > 0 and e.not_read:
+            print(f"NOTE: {p} is not copied: no reader reads it ({e.not_read})",
+                  file=sys.stderr)
+            continue
         if e is not None and e.config_file:
             out.append((p, e))
     return out, selected
@@ -264,21 +269,6 @@ def _file_sha256(path: Path) -> str:
 
 # ── Conflict detection ───────────────────────────────────────────────
 
-class NestedSourcesRefused(NestedDeployRefused):
-    """One or more sources hold config files in subdirectories (#4266).
-
-    A `NestedDeployRefused` itself (the first source's fields), so a caller
-    catching that still catches this; `refusals` holds one per refused
-    source, in `--sources` order, each with its own message and files.
-    """
-
-    def __init__(self, refusals: "List[NestedDeployRefused]") -> None:
-        first = refusals[0]
-        super().__init__(first.config_dir, first.paths,
-                         "\n".join(str(r) for r in refusals))
-        self.refusals = refusals
-
-
 def detect_conflicts(
     sources: List[Path],
 ) -> Tuple[Dict[str, List[Tuple[str, Path]]], Dict[str, Path]]:
@@ -286,39 +276,39 @@ def detect_conflicts(
 
     Returns:
         (conflicts, file_map)
-        conflicts: {filename: [(source_label, path), ...]} for duplicates
-        file_map:  {filename: first_path} for non-conflicting files
+        conflicts: {relpath: [(source_label, path), ...]} for duplicates
+        file_map:  {relpath: first_path} for non-conflicting files
+
+    Keys are conf.d-relative POSIX paths (#4266 D′: the output is a tree).
+    The first-source-wins policy is the ROOT platform files' only; a path in
+    a subdirectory two sources hold with different bytes is a conflict, a
+    subdirectory `_defaults.yaml` included (no source owns a subtree).
     """
     seen: Dict[str, List[Tuple[str, Path]]] = {}
     # (label, path) of every defaults carrier, in source order (#1674).
     carriers: List[Tuple[str, Path]] = []
     classes: Dict[str, str] = {}
     winners: Dict[str, "str | None"] = {}
-    # #4266: every source that is not flat is named, not only the first —
-    # the refusals are collected and raised together after the scan.
-    refused: List[NestedDeployRefused] = []
+    # (directory, label, path) of every carrier below the top level.
+    sub_carriers: List[Tuple[str, str, Path]] = []
     for src in sources:
         label = str(src)
-        try:
-            found, winners[label] = discover_entries(src)
-        except NestedDeployRefused as exc:
-            refused.append(exc)
-            continue
+        found, winners[label] = discover_entries(src)
         for f, e in found:
-            name = f.name
+            name = e.path
             classes[name] = e.cls
             seen.setdefault(name, []).append((label, f))
             if e.cls == "defaults":  # Go's class: the chain carrier
-                carriers.append((label, f))
-
-    if refused:
-        raise NestedSourcesRefused(refused)
+                if "/" in name:
+                    sub_carriers.append((name.rsplit("/", 1)[0], label, f))
+                else:
+                    carriers.append((label, f))
 
     conflicts: Dict[str, List[Tuple[str, Path]]] = {}
     file_map: Dict[str, Path] = {}
 
     for name, entries in seen.items():
-        if is_platform_file(name, classes[name]):
+        if "/" not in name and is_platform_file(name, classes[name]):
             # Platform files: first source wins, warn if multiple
             file_map[name] = entries[0][1]
             if len(entries) > 1:
@@ -345,6 +335,20 @@ def detect_conflicts(
     # first source holding a carrier wins (its own carrier by Go's selection,
     # `defaults_carriers`, if it holds several), the rest are reported and not
     # copied.
+    # A subdirectory holding two carrier spellings from two sources: the
+    # exporter reads one of them in that directory and ignores the other, and
+    # no source owns a subtree — a conflict, every carrier of it named.
+    by_dir: Dict[str, List[Tuple[str, Path]]] = {}
+    for d, lbl, p in sub_carriers:
+        by_dir.setdefault(d, []).append((lbl, p))
+    for d, entries in by_dir.items():
+        names = {f"{d}/{p.name}" for _, p in entries}
+        if len(names) > 1 and len({lbl for lbl, _ in entries}) > 1:
+            for n in names:
+                file_map.pop(n, None)
+                conflicts.pop(n, None)
+            conflicts[sorted(names)[0]] = entries
+
     if len({p.name for _, p in carriers}) > 1:
         first_label = carriers[0][0]
         chosen = winners.get(first_label)
@@ -560,41 +564,17 @@ def main() -> "int | Report":
     except FileNotFoundError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return EXIT_CALLER_ERROR
-    except NestedDeployRefused as e:
-        # #4266: a source that is not flat — the same refusal (and words)
-        # as `configmap_assemble`, once per refused source. Raised while
-        # discovering, so before the copy and before `--check` judges
-        # anything.
-        refusals = getattr(e, "refusals", [e])
-        for r in refusals:
-            print(f"ERROR: {r}", file=sys.stderr)
-        # As `configmap_assemble`: an --output left by an earlier run is not
-        # what these sources would assemble to, and must not be deployed.
-        left = (f": {args.output} still holds a PREVIOUS run's assembly, "
-                f"which is not these sources — do not deploy it"
-                if output_dir is not None and output_dir.exists() else "")
-        print(f"       Nothing was written{left}.", file=sys.stderr)
-        if args.json:
-            return Report({
-                "status": "nested_config",
-                "sources": [{
-                    "source": str(Path(r.config_dir)),
-                    "nested": [p.relative_to(Path(r.config_dir)).as_posix()
-                               for p in r.paths],
-                } for r in refusals],
-            }, EXIT_VIOLATION)
-        return EXIT_VIOLATION
 
     # Report conflicts
-    conflict_classes = _classes(list(conflicts))
-    real_conflicts = {
-        k: v for k, v in conflicts.items()
-        if not is_platform_file(k, conflict_classes[k])
-    }
-    platform_dups = {
-        k: v for k, v in conflicts.items()
-        if is_platform_file(k, conflict_classes[k])
-    }
+    # Go's class of each base name; first-source-wins is the ROOT platform
+    # files' policy only (#4266 D′).
+    conflict_classes = _classes(sorted({k.rsplit("/", 1)[-1] for k in conflicts}))
+
+    def _platform_dup(k: str) -> bool:
+        return "/" not in k and is_platform_file(k, conflict_classes[k])
+
+    real_conflicts = {k: v for k, v in conflicts.items() if not _platform_dup(k)}
+    platform_dups = {k: v for k, v in conflicts.items() if _platform_dup(k)}
 
     if not args.json:
         if platform_dups:
@@ -688,8 +668,9 @@ def main() -> "int | Report":
     # (#3206): the class of the produced names, the output listing's entries,
     # and Go's selection over the names the copy would leave there (names
     # mode: the directory does not exist yet).
-    produced_classes = _classes(list(file_map))
-    produced_carriers = sorted(n for n in file_map if produced_classes[n] == "defaults")
+    produced_classes = _classes([n for n in file_map if "/" not in n])
+    produced_carriers = sorted(n for n in file_map
+                               if "/" not in n and produced_classes[n] == "defaults")
     out_entries = (out_tree.listing.config_files()
                    if out_tree is not None and out_tree.listing is not None else [])
     stale_carriers = sorted(e.path for e in out_entries

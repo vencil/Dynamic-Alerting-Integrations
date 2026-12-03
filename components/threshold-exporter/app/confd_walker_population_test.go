@@ -82,6 +82,14 @@ var confdWalkerExclusions = map[string]struct {
 }{
 	"cmd/da-guard/selfcheck.go · copyTree":   {1, "walks the self-check fixture embedded in the binary (embed.FS) to write a copy of it; the copy is read by the subcommands themselves, through the walker — #3943"},
 	"pkg/metricdecl/metricdecl.go · goFiles": {1, "walks a component's Go source tree for its metric declarations (da-guard metric-labels, the README parity tests), never a conf.d — #4387"},
+	// #4266 D′: the decoder of a path-encoded ConfigMap mount. None of the
+	// three reads a conf.d for its configuration: the mount is flat keys
+	// (readFlat), and the decode directory is the decoder's own output,
+	// listed only to replace it (ensureOwned, syncTree). The tree it writes
+	// is read by the walker, as every conf.d is.
+	"pkg/confdmount/confdmount.go · readFlat":    {1, "lists a ConfigMap mount's flat keys (one generation directory) to decode them, not a conf.d — #4266"},
+	"pkg/confdmount/confdmount.go · ensureOwned": {1, "lists the decode directory to refuse one the decoder does not own, not to read config — #4266"},
+	"pkg/confdmount/confdmount.go · syncTree":    {1, "walks the decoder's own output directory to remove what the mount no longer has — #4266"},
 }
 
 // dirEnumeratingFuncs are the stdlib package-level entry points that DIRECTLY

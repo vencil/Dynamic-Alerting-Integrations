@@ -127,6 +127,7 @@ lang: zh
 | `run_chaos_soak.py` | v2.8.0 readiness harness: compressed-time chaos soak runner. |
 | `scaffold_lint.py` | generate a new pre-commit lint script from template. |
 | `scan_component_health.py` | JSX 元件健康快照（v2.7.0 Phase .a A-1 首發） |
+| `squash_merge.py` | the one merge path: compose the squash message, check |
 | `sync_schema.py` | Generate the reserved `_` key lists from the one registry. |
 | `sync_tool_registry.py` | 從 tool-registry.yaml 同步 Hub 卡片 + CUSTOM_FLOW_MAP |
 | `tenant_verify.py` | Verify a tenant's effective config — print merged_hash and source_hash. |
@@ -164,7 +165,6 @@ lang: zh
 | `check_configmap_mount_completeness.py` | Guard: every `configmap-rules-*.yaml` must be mounted into Prometheus. |
 | `check_critical_tier_twins.py` | Critical-tier twin gate — every declared `<base>_critical` tier has exactly one critical alert, and it is the warning alert's twin (#3658). |
 | `check_cross_ns_url_consistency.py` | cross-namespace service-URL consistency lint (#1004) |
-| `check_design_token_usage.py` | JSX 設計 token 使用完整性 lint |
 | `check_dev_bypass_manifest.py` | ADR-022 Layer 4 (deploy-time guard). |
 | `check_dev_rules_enforcement.py` | detect doc-drift in dev-rules.md. |
 | `check_devcontainer_dep_parity.py` | dev container must declare every Python dep CI installs. |
@@ -175,6 +175,7 @@ lang: zh
 | `check_doc_quotes.py` | a declared quote in docs/ must match its source line for line (#1558). |
 | `check_engagement_disclosure.py` | Engagement-disclosure gate — block "active engagement" assertions in the PUBLIC repo. |
 | `check_env_bool_parsers.py` | ADR-034 mechanical enforcement (narrow). |
+| `check_eslint_suppressions.py` | the portal ESLint ratchets may only go down (#4292, #4404). |
 | `check_exporter_capture.py` | check_exporter_capture — a rule pack reads only what its real, pinned exporter serves. |
 | `check_exporter_queries.py` | check_exporter_queries — a rule pack reads only what its query-exporter config serves. |
 | `check_flaky_registry.py` | Validate `flaky-tests.yaml` schema + expire_at. |
@@ -207,7 +208,6 @@ lang: zh
 | `check_orphan_docs.py` | 孤兒文件偵測 |
 | `check_orphan_lint.py` | orphan / dead-lint detector (#717; supersedes #456 residue). |
 | `check_orphan_recordings.py` | Orphan recording-rule gate — every recording rule must have a consumer somewhere in the platform (TRK-339 WS2a / #1200). |
-| `check_palette_suppressions.py` | the palette ratchet may only go down (#4292). |
 | `check_path_metadata_consistency.py` | Refuse (with --ci) a conf.d/ hierarchical path that contradicts `_metadata`. |
 | `check_percent_render_pinned.py` | check_percent_render_pinned — a percent-rendered annotation must be pinned by a firing test. |
 | `check_pint.py` | Prometheus rule linting (pint engine + thin Vibe wrapper). |

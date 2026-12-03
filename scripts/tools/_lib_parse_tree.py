@@ -1455,3 +1455,99 @@ def threshold_values(items: "Iterable[tuple[str, str]]", binary: Optional[str] =
         raise ParseTreeError(f"da-guard {what} wrote no answer this tool can read ({error_text(e)}); "
                              "nothing of it is used") from e
     return readings
+
+
+# ── path-encoded ConfigMap (#4266, ADR-016) ──────────────────────────
+#
+# A ConfigMap is flat, so the deployment assemblies put each conf.d file
+# under a key that encodes its path (`fin/us/_defaults.yaml` ->
+# `fin..us.._defaults.yaml`) and add the marker key; the exporter decodes the
+# mount back into a tree (-config-decode-dir). Both directions are Go's
+# (pkg/confdmount) — this module keeps no copy of the rules.
+
+#: `da-guard confd-encode`: a JSON array of conf.d-relative paths on stdin.
+CONFD_ENCODE = "confd-encode"
+#: `da-guard confd-decode`: a mounted ConfigMap into a real tree.
+CONFD_DECODE = "confd-decode"
+
+#: The marker key a path-encoded ConfigMap carries (pkg/confdmount.MarkerKey).
+#: Only its PRESENCE is read here (`is_encoded_mount`); every rule about keys
+#: is da-guard's.
+CONFD_MARKER_KEY = ".da-confd-encoding"
+
+
+@dataclass(frozen=True)
+class ConfdKeys:
+    """`da-guard confd-encode`'s answer for one ConfigMap's files: `keys`
+    (path -> key) when the set encodes, else `problems` (each a sentence
+    naming the path), never both. `marker` / `marker_value` are the key and
+    content the ConfigMap must carry beside them."""
+
+    keys: "Mapping[str, str]"
+    problems: "tuple[str, ...]"
+    marker: str
+    marker_value: str
+
+
+def confd_encode(paths: "Iterable[str]", binary: Optional[str] = None,
+                 timeout: Optional[float] = None) -> ConfdKeys:
+    """The ConfigMap keys of *paths* (conf.d-relative, `/`-separated): one
+    `da-guard confd-encode` run. Raises as `run` does (`BinaryMissing`,
+    `NotThisDocument` for a da-guard older than this tool) and ParseTreeError
+    for an answer it cannot read."""
+    paths = list(dict.fromkeys(paths))
+    what = CONFD_ENCODE
+    try:
+        raw = json.dumps(paths, ensure_ascii=False).encode("utf-8")
+    except (TypeError, UnicodeEncodeError) as e:
+        raise ParseTreeError(f"da-guard {what}: a path JSON cannot carry ({error_text(e)})") from None
+    out = _run_stdout([CONFD_ENCODE], binary, timeout, stdin=raw, what=what,
+                      accept=frozenset({0, 1}))
+    try:
+        doc = json.loads(out.decode("utf-8"))
+        keys, problems = doc["keys"], doc["problems"]
+        if not isinstance(keys, dict) or not isinstance(problems, list) \
+                or not isinstance(doc["marker"], str) or not isinstance(doc["marker_value"], str):
+            raise ShapeError(f"not a confd-encode document: {shown_value(doc)}")
+        lines = []
+        for p in problems:
+            if not isinstance(p, dict) or not isinstance(p.get("reason"), str):
+                raise ShapeError(f"a problem of the wrong shape: {shown_value(p)}")
+            lines.append((f"'{shown_file(p['path'])}': " if p.get("path") else
+                          f"key '{shown_key(p.get('key', ''))}': ") + p["reason"])
+        if (bool(lines) == bool(keys) and paths) or (not lines and set(keys) != set(paths)):
+            raise ShapeError(f"keys for {sorted(keys)} and {len(lines)} problem(s), asked {len(paths)} path(s)")
+    except (ValueError, TypeError, KeyError) as e:  # UnicodeDecodeError is a ValueError
+        _fault(what, "bad_output")
+        raise ParseTreeError(f"da-guard {what} wrote no answer this tool can read ({error_text(e)}); "
+                             "nothing of it is used") from e
+    return ConfdKeys(MappingProxyType(dict(keys)), tuple(lines), doc["marker"], doc["marker_value"])
+
+
+def is_encoded_mount(config_dir: "Path | str") -> bool:
+    """Does *config_dir* carry the path-encoding marker key — a mounted
+    path-encoded ConfigMap rather than a conf.d tree? (A symlink counts: the
+    kubelet projects every key as one.)"""
+    return os.path.lexists(os.path.join(os.fspath(config_dir), CONFD_MARKER_KEY))
+
+
+def confd_decode(mount: "Path | str", into: "Path | str", binary: Optional[str] = None,
+                 timeout: Optional[float] = None) -> "list[str]":
+    """Write the ConfigMap mounted at *mount* into the directory *into* as a
+    real conf.d tree (`da-guard confd-decode`; *into* empty or made by it)
+    and return the paths it holds. Raises `TreeRefused` when a key breaks the
+    encoding or the mount cannot be read (da-guard's message names it), as
+    `run` otherwise."""
+    what = CONFD_DECODE
+    out = _run_stdout([CONFD_DECODE, "--from", os.fspath(mount), "--into", os.fspath(into)],
+                      binary, timeout, what=what)
+    try:
+        doc = json.loads(out.decode("utf-8"))
+        files = doc["files"]
+        if not isinstance(files, list) or not all(isinstance(f, str) for f in files):
+            raise ShapeError(f"files {shown_value(files)}")
+    except (ValueError, TypeError, KeyError) as e:
+        _fault(what, "bad_output")
+        raise ParseTreeError(f"da-guard {what} wrote no answer this tool can read ({error_text(e)}); "
+                             "nothing of it is used") from e
+    return files

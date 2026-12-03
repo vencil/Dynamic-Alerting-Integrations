@@ -449,6 +449,9 @@ READER_SITES = [
     ("onboard", "--da-read-binary", "ops/onboard_platform.py",
      ["--alertmanager-config", _AM, "--da-read-binary", "{M}", "--output-dir", "{OUT}"],
      f"cannot run da-read ({_MISSING})"),
+    ("gitops-check local", "--kustomize-base", "ops/gitops_check.py",
+     ["local", "--dir", _CONF, "--kustomize-base", "{M}"],
+     f"--kustomize-base {_MISSING}: "),
 ]
 _READER_TEST = ("tests/shared/test_caller_path_manifest.py::"
                 "test_a_reader_refuses_a_missing_input_by_name")

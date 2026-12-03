@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: portal
 created_at: 2026-04-18
-updated_at: 2026-12-01
+updated_at: 2026-12-02
 ---
 # ADR-014: wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫）
 
@@ -22,6 +22,8 @@ updated_at: 2026-12-01
 2026-11-24 修訂：改寫為現行行為。決策不變。
 
 2026-12-01 修訂：「機械強制」一條改為現行的色票 ESLint 規則與每檔計數 ratchet。決策不變。
+
+2026-12-02 修訂：「機械強制」一條的 hex 檢查、「對比驗收」一條的飽和 token 檢查，改為同一套 ESLint 規則與每檔計數 ratchet。決策不變。
 
 ## 決策
 
@@ -78,8 +80,8 @@ wizard 是入門的門面，拿它當「新寫法」的示範價值最高，所�
 
 - **className 變長。** 每個顏色類別從 `bg-blue-600` 變成 `bg-[color:var(--da-color-accent)]`，可讀性下降。
 - **token 定義有缺陷時，影響面跟著放大。** 所有工具都吃同一組 token，一對對比不足的 token 會同時出現在每個用到它的地方。實例：`--da-color-tag-bg` 底配 `--da-color-muted` 字曾經對比不足，每個用到這一對的地方都一起不及格；這是 token 定義層的問題，現在的定義在淺色與深色主題下都已達 WCAG AA，但它示範了風險的形狀。修 token 的好處也一樣放大：改一處，所有工具一起修好。
-- **沒有針對 token 配對的對比驗收。** 目前對比是逐支工具在畫面上量：`tests/e2e/wizard.spec.ts` 以 axe-core（自動無障礙檢查）跑 WCAG 2 A／AA 規則，任何違規都會讓測試失敗。但它只量精靈的第一步、預設主題；後面的步驟與深色主題沒有量到。實例：精靈在選完角色與目標後才出現的「START HERE」徽章，以飽和的 `--da-color-warning` 當文字色、壓在 `--da-color-warning-soft` 上，淺色主題下依 token 值計算對比約 2.07:1（AA 要 4.5:1），axe 量不到那一步，而 lint 只看新增的行，也沒有擋到它。另外 `design-token-usage` lint 會擋新增的「把飽和的 `--da-color-error`／`--da-color-warning` 當文字色」寫法。
-- **機械強制只涵蓋一部分。** pre-commit 的 `design-token-usage` 會擋本次 diff 新增的寫死 hex 色碼；Tailwind 色票類別（全部預設色系含 `gray-*`，以及 `white`／`black`）由 ESLint 規則 `da/no-tailwind-palette` 逐個回報，既有的量以每檔計數記在 ESLint 的 bulk suppressions，任何檔案的計數增加都會被擋（規則見 [dev-rules S1](../internal/dev-rules.md)，機制見 [ADR-013](./013-component-health-token-density-metric.md)）。字串拼接出來的 class 擋不到，靠 review。仍有不少早期工具含寫死的色票類別，屬於尚未遷移的存量，記在 suppressions 裡。
+- **沒有針對 token 配對的對比驗收。** 目前對比是逐支工具在畫面上量：`tests/e2e/wizard.spec.ts` 以 axe-core（自動無障礙檢查）跑 WCAG 2 A／AA 規則，任何違規都會讓測試失敗。但它只量精靈的第一步、預設主題；後面的步驟與深色主題沒有量到。實例：精靈在選完角色與目標後才出現的「START HERE」徽章，以飽和的 `--da-color-warning` 當文字色、壓在 `--da-color-warning-soft` 上，淺色主題下依 token 值計算對比約 2.07:1（AA 要 4.5:1），axe 量不到那一步，而當時的 `design-token-usage` lint 只看新增的行，也沒有擋到它。那支 lint 已刪除，改由 ESLint 規則 `da/no-saturated-text-token` 檢查「把飽和的 `--da-color-error`／`--da-color-warning` 當文字色」：它全掃，這個徽章現在會被回報，以每檔計數記在 bulk suppressions 裡，計數只准下降（見 [ADR-013](./013-component-health-token-density-metric.md)）。
+- **機械強制只涵蓋一部分。** 寫死的 hex 色碼由 ESLint 規則 `da/no-hardcoded-hex` 回報，Tailwind 色票類別（全部預設色系含 `gray-*`，以及 `white`／`black`）由 `da/no-tailwind-palette` 逐個回報；既有的量以每檔每規則的計數記在 ESLint 的 bulk suppressions，任何檔案的計數增加都會被擋（規則見 [dev-rules S1](../internal/dev-rules.md)，機制見 [ADR-013](./013-component-health-token-density-metric.md)）。字串拼接出來的 class 擋不到，靠 review。仍有不少早期工具含寫死的色票類別，屬於尚未遷移的存量，記在 suppressions 裡。
 - **拼錯的 token 名不會被攔。** `var(--da-color-…)` 指向不存在的 token 時，那個顏色在畫面上就是沒有套用，不會報錯。檢查未定義 token 的 `undefined-tokens-check` 目前只掃 `docs/` 底下的檔案，而 JSX 原始碼在 `tools/portal/src/`，所以 JSX 裡的拼錯不在它的範圍內。
 
 ## 考慮過的替代方案

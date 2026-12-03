@@ -964,6 +964,12 @@ def agg():
 # name here that leaves the watch list, or starts reporting a required check,
 # must leave this table.
 _ALSO_WATCHED = {
+    "Landed commit message":
+        "#4224 A6 (owner ruling): the PR's `commitlint` check reads the title "
+        "and commits, but the squash message is written at merge time and no "
+        "check reads it. Over 1000 main commits 50 broke the rules their PR "
+        "passed, and #4333 landed without the Self-Review-Pass-2 trailer its "
+        "commits carried. The only place to see the landed text is a push to main.",
     "Path filter drift":
         "#3756 (owner ruling 2026-11-21): the same check as Python Tests' "
         "test_the_real_workflows_are_in_sync, on every push to main and outside "

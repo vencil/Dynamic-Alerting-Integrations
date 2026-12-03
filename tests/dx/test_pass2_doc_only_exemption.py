@@ -249,3 +249,20 @@ def test_missing_merge_base_fails_closed(repo, capsys):
     _git(repo, "commit", "-q", "-m", "docs: orphan")
     assert pp.check_pass2_trailer_strict(base_ref="main") == 1
     assert "failing closed" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# Renovate head refs (#4224 A6): the rule lives here, both workflows pass the
+# head ref GitHub reports. A code change with no trailer is exempt only when
+# the head ref is a Renovate branch.
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("head_ref, want", [
+    ("renovate/vector", 0),
+    ("feature/renovate-docs", 1),   # the prefix, not a substring
+    ("", 1),                         # main's check when no PR is linked
+    (None, 1),
+])
+def test_only_a_renovate_head_ref_exempts_a_code_change(repo, head_ref, want):
+    _write(repo, "scripts/x.py", "bumped\n")
+    _commit(repo, "chore: update x")
+    assert pp.check_pass2_trailer_strict(base_ref="main", head_ref=head_ref) == want
