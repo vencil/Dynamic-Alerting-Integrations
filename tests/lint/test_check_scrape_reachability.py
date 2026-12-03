@@ -1217,10 +1217,33 @@ def test_a_crashed_da_crdecode_is_raised_not_a_skipped_file(tmp_path, monkeypatc
      "      - target_label: da_cluster\n        replacement: c1\n", False),
 ], ids=["set", "next-to-cluster", "only-cluster", "empty", "no-external-labels", "a-scrape-step-is-not-it"])
 def test_a_prometheus_says_which_cluster_it_is_in(text, ok):
-    errors = gate.cluster_identity(text)
+    errors = gate.external_label_errors(text)
     assert (errors == []) == ok
     if not ok:
         assert len(errors) == 1 and errors[0].startswith("CLUSTER-IDENTITY:")
+
+
+@pytest.mark.parametrize("value, ok", [("db-a", False), ("", True), (None, True)],
+                         ids=["set", "empty-is-no-label", "absent"])
+def test_external_labels_may_not_write_tenant(value, ok):
+    """#4434: an external label is on every alert Prometheus sends, so
+    `tenant` there puts a tenant on every platform alert."""
+    text = "global:\n  external_labels:\n    da_cluster: c1\n"
+    if value is not None:
+        text += f"    {gate._lib_metric_sources.TENANT_LABEL}: '{value}'\n"
+    errors = gate.external_label_errors(text)
+    assert (errors == []) == ok, errors
+    if not ok:
+        assert len(errors) == 1 and errors[0].startswith("EXTERNAL-TENANT:"), errors
+
+
+def test_the_gate_itself_reports_an_external_tenant(monkeypatch):
+    text = gate.load_repo_prometheus_text()
+    planted = text.replace("da_cluster: lab", "da_cluster: lab\n    tenant: db-a")
+    assert planted != text
+    monkeypatch.setattr(gate, "load_repo_prometheus_text", lambda: planted)
+    assert [e for e in gate.run_check(consumed={}, outputs=set(), services=[])["errors"]
+            if e.startswith("EXTERNAL-TENANT:")]
 
 
 def test_the_cluster_label_is_spelled_as_the_rule_side_reads_it():
@@ -1230,7 +1253,7 @@ def test_the_cluster_label_is_spelled_as_the_rule_side_reads_it():
 
 def test_the_shipped_prometheus_config_says_its_cluster():
     text = gate.load_repo_prometheus_text()
-    assert gate.cluster_identity(text) == []
+    assert gate.external_label_errors(text) == []
     # … and nothing writes it at scrape time: one place, not five
     assert "target_label: da_cluster" not in text
 

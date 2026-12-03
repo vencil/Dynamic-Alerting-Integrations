@@ -52,6 +52,8 @@ from _lib_exitcodes import (  # noqa: E402
 from _grar_validate import find_ungated_equal_label_inhibits  # noqa: E402
 # #3206 (ADR-036 §12): the running config is read as Alertmanager loads it.
 import _lib_consumer_read  # noqa: E402
+# #4434: the one judgement of `tenant` among the external labels.
+import _lib_metric_sources  # noqa: E402
 
 # The orchestrator's one query call: (rows, None) or (None, why).
 query_prometheus = instant_or_error
@@ -166,6 +168,24 @@ def _judge_cluster_identity(config_yaml, err, endpoint_absent=False):
         "status": "fail",
         "detail": CLUSTER_IDENTITY_UNSET,
     }
+
+
+def _judge_external_tenant(config_yaml):
+    """Judge `external_labels_tenant` (#4434): the running Prometheus' external
+    labels do not write `tenant` — Prometheus adds them to every alert it
+    sends, so every platform alert would carry a tenant. None when the config
+    was not read: `cluster_identity` already reports that, once."""
+    if config_yaml is None:
+        return None
+    try:
+        labels = external_labels(config_yaml)
+    except NotAConfigRendering:
+        return None
+    problem = _lib_metric_sources.external_tenant_problem(labels)
+    if problem:
+        return {"check": "external_labels_tenant", "status": "fail", "detail": problem}
+    return {"check": "external_labels_tenant", "status": "pass",
+            "detail": f"external_labels.{_lib_metric_sources.TENANT_LABEL} is not set"}
 
 
 def _judge_step1_tenant_label(results, err):
@@ -582,6 +602,9 @@ def check_prometheus(args):
         # The status the server answered with, not a reading of the message.
         config_absent = exc.http_status == 404
     checks.append(_judge_cluster_identity(config_yaml, config_err, config_absent))
+    tenant_check = _judge_external_tenant(config_yaml)
+    if tenant_check is not None:
+        checks.append(tenant_check)
 
     # Step 1: tenant label injection (fallback query stays here in the orchestrator)
     results, err = query_prometheus(

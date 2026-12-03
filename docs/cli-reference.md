@@ -903,7 +903,7 @@ da-tools byo-check <target> [options]
 
 | Target | 檢查 |
 |--------|------|
-| `prometheus` | 連線健康、叢集身分（`cluster_identity`：這台 Prometheus 載入的設定裡 `global.external_labels.da_cluster` 有值，[ADR-006](adr/006-tenant-mapping-topologies.md)；沒有值就失敗，設定讀不到是呼叫端錯誤；端點回 HTTP 404、也就是查詢層如 Thanos Querier／VictoriaMetrics 時列為 skip，改用 `federation-check edge` 檢查後面的每台 Prometheus，未對真的 Thanos／VictoriaMetrics 量過）、tenant label injection（Step 1）、threshold-exporter scrape（Step 2）、Rule Pack 載入（Step 3）、Recording rules 產出、vector matching |
+| `prometheus` | 連線健康、叢集身分（`cluster_identity`：這台 Prometheus 載入的設定裡 `global.external_labels.da_cluster` 有值，[ADR-006](adr/006-tenant-mapping-topologies.md)；沒有值就失敗，設定讀不到是呼叫端錯誤；端點回 HTTP 404、也就是查詢層如 Thanos Querier／VictoriaMetrics 時列為 skip，改用 `federation-check edge` 檢查後面的每台 Prometheus，未對真的 Thanos／VictoriaMetrics 量過）、external labels 沒有 `tenant`（`external_labels_tenant`，[#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434)：有值就失敗；設定讀不到時不列這一項）、tenant label injection（Step 1）、threshold-exporter scrape（Step 2）、Rule Pack 載入（Step 3）、Recording rules 產出、vector matching |
 | `alertmanager` | 連線就緒、tenant routing、inhibit_rules、active alerts、silences |
 
 **範例**
