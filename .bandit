@@ -1,5 +1,6 @@
 # Bandit config for dev-rules.md Rule #5 (#455).
 # Floor: -ll -ii = MEDIUM severity × confidence.
+# Scope: the CI job scans `-r .`; this list is the only thing left out (#3981).
 # Suppression: inline `# nosec B<ID>  # rationale` (no global skips).
 
 exclude_dirs:
@@ -10,3 +11,4 @@ exclude_dirs:
   - vendor
   - scripts/tools/vendor
   - components/da-tools/app/tests
+  - node_modules
