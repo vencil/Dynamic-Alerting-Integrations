@@ -639,9 +639,14 @@ def test_jars_are_pinned_once_each_and_only_without_a_server() -> None:
         bad = _doc(jvm={"exporters": [{**jvm, "jars": jars}]})
         assert registry_lib.validate_registry(bad), jars
     group, artifact, _version = jar["coordinates"].split(":")
-    twice = [jar, {"coordinates": f"{group}:{artifact}:0.0.1", "sha256": "0" * 64}]
-    doc = _doc(jvm={"exporters": [{**jvm, "jars": twice}]})
-    assert any("names an artifact twice" in p for p in registry_lib.exporters_problems(doc))
+    # another version, or the same artifact id under another group: the capture
+    # saves each jar as <artifact>-<version>.jar, so the second would overwrite
+    # the first (CodeRabbit, #4478)
+    for other in (f"{group}:{artifact}:0.0.1", f"{group}.other:{artifact}:{_version}"):
+        twice = [jar, {"coordinates": other, "sha256": "0" * 64}]
+        doc = _doc(jvm={"exporters": [{**jvm, "jars": twice}]})
+        assert any("names an artifact twice" in p
+                   for p in registry_lib.exporters_problems(doc)), other
     # the driver starts the application with no registry arguments: a flag
     # here would be listed in the header and never passed
     for edit in ({"flags": ["--x"]}, {"address_flag": "--x"}):

@@ -1337,12 +1337,15 @@ def exporters_problems(doc: dict) -> list[str]:
                     f"pack {name!r}: exporters[{i}] has jars: and flags:/address_flag: — the "
                     "driver starts the application itself and passes it no arguments, so the "
                     "pack header would list flags the check never ran with")
-            coords = [j["coordinates"].rsplit(":", 1)[0] for j in e.get("jars") or []]
+            # by artifact id alone: the capture saves a jar as <artifact>-<version>.jar,
+            # so the same artifact id under two groups would land on one file
+            coords = [j["coordinates"].split(":")[1] for j in e.get("jars") or []
+                      if j["coordinates"].count(":") == 2]
             if len(coords) != len(set(coords)):
                 problems.append(
                     f"pack {name!r}: exporters[{i}].jars names an artifact twice "
                     f"({sorted({c for c in coords if coords.count(c) > 1})}) — one classpath "
-                    "holds one version of it")
+                    "holds one version of it, and the capture saves each jar by artifact name")
             if e.get("config") and e.get("server"):
                 problems.append(
                     f"pack {name!r}: exporters[{i}] has config: and a server: — config: is the "
