@@ -4,12 +4,6 @@ tags: [adr, architecture, rule-packs, exporter, multi-tenant]
 audience: [platform-engineers, sre, contributors]
 version: v2.9.0
 lang: en
-id: ADR-040
-tracking_kind: adr
-status: accepted
-domain: exporter
-created_at: 2026-12-03
-updated_at: 2026-12-03
 ---
 
 # ADR-040: The owner of a shared instance hands its partitions to other tenants; rules move the tenant with a join at evaluation time
