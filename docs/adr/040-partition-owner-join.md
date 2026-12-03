@@ -95,6 +95,7 @@ tenants:
 - **各叢集的宣告要一致；同一個位址在兩個叢集指的是同一台。** 宣告是租戶一份，各叢集送上來的內容不同時就是上一項的衝突。擁有者在兩個叢集各有一台實例、抓取位址又剛好相同時，一筆宣告兩邊都會移轉。
 - **宣告要在 recording rule 評估的地方看得到。** 規則分層部署、在邊緣叢集評估 recording rule 時，那台 Prometheus 必須也抓得到（或 federate 到）`da_partition_owner`，條件與閾值序列相同。
 - **與暫行的 `metric_relabel_configs` 不並用。** 已經在抓取時把 `tenant` 改成分區租戶的序列不再屬於擁有者，宣告對不上，`PartitionOwnerUnmatched` 會響。改用宣告時，先拿掉那段 relabel。
+- **規則不限定 `da_partition_owner` 的來源。** 與 `user_threshold`、`user_state_filter` 這些 threshold-exporter 序列一樣，規則只以名稱選它，不限定抓取 job：平台無法控制每一種安裝方式下 threshold-exporter 用什麼 job 被抓。租戶自己的 exporter 若送出同名序列，因為 join 的鍵含 `tenant`，它只能移動自己名下的序列，但可以移給任意的 label 值，繞過「目標租戶必須已宣告」的檢查。宣告的筆數也沒有上限。兩者都留待之後處理。
 - **每條分區層級的規則多一段 join。** 右側的序列數等於宣告的筆數乘上 exporter 副本數，評估成本隨宣告數成長，不隨原始序列數加倍。
 
 ## 延後決定的事
