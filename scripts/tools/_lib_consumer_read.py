@@ -108,6 +108,8 @@ import _lib_tool_fault  # noqa: E402  (#3862: where "this reader did not run" is
 
 CRDECODE_BINARY_NAME = "da-crdecode"
 DA_READ_BINARY_NAME = "da-read"
+#: da-read's subcommand for rule files, as run and as a tool fault names it.
+_RULES_SUBCOMMAND = "prometheus-rules"
 TIMEOUT_SECONDS = 60
 
 # The one register of the environment variables that name a reader binary
@@ -1293,7 +1295,7 @@ def _rule_results_of(given: "list[str]", resolved: "str | None", *,
     every file still reads, it is the tool fault at once."""
     # Absolute paths never start with `-`, so none is read as stdin.
     absolute = [os.path.abspath(p) for p in given]
-    args = ["prometheus-rules", *absolute]
+    args = [_RULES_SUBCOMMAND, *absolute]
     proc, lines = _invoke(resolved, DA_READ_BINARY_NAME, DA_READ_ENV, "make da-read-build",
                           args, None)
     # rc 0 is "every file read"; rc 2 with the refusal document (`_refusal`:
@@ -1386,7 +1388,9 @@ def prometheus_rule_text_results(texts: "Iterable[tuple[str, str | bytes]]",
     limit, an unwritable TMPDIR) is :class:`ConsumerReadError` — the reading
     could not be had, as for a binary that is not there (#4296) — not an
     ``OSError`` for the crash handler. It names no temporary path: the
-    directory is gone by the time the caller prints it.
+    directory is gone by the time the caller prints it. da-read did not run,
+    so it is recorded as a tool fault (``exec_failed``): the generator
+    service answers 503, not findings against the write it was judging.
     """
     pairs = [(name, text.encode("utf-8") if isinstance(text, str) else text)
              for name, text in texts]
@@ -1395,8 +1399,10 @@ def prometheus_rule_text_results(texts: "Iterable[tuple[str, str | bytes]]",
     try:
         tmp_dir = tempfile.TemporaryDirectory(prefix="da-read-rules-")
     except OSError as e:
+        _fault(DA_READ_BINARY_NAME, [_RULES_SUBCOMMAND], "exec_failed")
         raise ConsumerReadError(
-            f"cannot create a temporary directory for da-read's rule files: {e}") from e
+            f"cannot create a temporary directory for da-read's rule files: "
+            f"{e.strerror or e}") from e
     with tmp_dir as tmp:
         paths = []
         try:
@@ -1408,6 +1414,7 @@ def prometheus_rule_text_results(texts: "Iterable[tuple[str, str | bytes]]",
                     fh.write(data)
                 paths.append(p)
         except OSError as e:
+            _fault(DA_READ_BINARY_NAME, [_RULES_SUBCOMMAND], "exec_failed")
             raise ConsumerReadError(
                 f"cannot write da-read's rule files to a temporary directory: "
                 f"{e.strerror or e}") from e
