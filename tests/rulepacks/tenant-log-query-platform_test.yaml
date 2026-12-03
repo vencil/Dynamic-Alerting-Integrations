@@ -175,20 +175,21 @@ tests:
             exp_annotations:
               description: |
                 The `tenant_project` remap is aborting federation_audit rows
-                whose tenant_id is blank or not in helm/vector
-                `tenantProjections` at 10/s, more than 3x
-                its own 1-day average, for 15m. Those rows reach the platform
-                0:0 copy but no tenant partition. Likely causes: (a) audit
-                traffic from a tenant that has no projection yet (new tenant,
-                or `tenantProjections` behind `_account_registry.yaml`);
-                (b) a forged or malformed payload flood. This is a coarse
+                whose tenant_id is blank or not projected at
+                10/s, more than 3x its own 1-day average,
+                for 15m. Those rows reach the platform 0:0 copy but no tenant
+                partition. Likely causes: (a) audit traffic from a tenant that
+                has no projection (no `_log_projection: enable` in conf.d, or no
+                AccountID in `_account_registry.yaml` yet); (b) a forged or
+                malformed payload flood. This is a coarse
                 surge signal: it cannot name the account and it is NOT a
                 registry-desync detector (rows from a tenant's logs token are
                 covered by TenantProjectionStampMissing) — a small or long-standing gap is
                 part of the baseline and does not fire, and a permanent step
                 stops firing after about a day. Query the 0:0 store for
                 recent `log_type:federation_audit` rows by `tenant_id` and
-                compare against `tenantProjections`. See
+                compare against the projected tenants
+                (`da_log_projection_projected_tenants`, the generator log). See
                 platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md"
               summary: "Unprojected tenant audit rows surged above 3x their 1-day baseline for 15m"
@@ -250,20 +251,21 @@ tests:
             exp_annotations:
               description: |
                 The `tenant_project` remap is aborting federation_audit rows
-                whose tenant_id is blank or not in helm/vector
-                `tenantProjections` at 1/s, more than 3x
-                its own 1-day average, for 15m. Those rows reach the platform
-                0:0 copy but no tenant partition. Likely causes: (a) audit
-                traffic from a tenant that has no projection yet (new tenant,
-                or `tenantProjections` behind `_account_registry.yaml`);
-                (b) a forged or malformed payload flood. This is a coarse
+                whose tenant_id is blank or not projected at
+                1/s, more than 3x its own 1-day average,
+                for 15m. Those rows reach the platform 0:0 copy but no tenant
+                partition. Likely causes: (a) audit traffic from a tenant that
+                has no projection (no `_log_projection: enable` in conf.d, or no
+                AccountID in `_account_registry.yaml` yet); (b) a forged or
+                malformed payload flood. This is a coarse
                 surge signal: it cannot name the account and it is NOT a
                 registry-desync detector (rows from a tenant's logs token are
                 covered by TenantProjectionStampMissing) — a small or long-standing gap is
                 part of the baseline and does not fire, and a permanent step
                 stops firing after about a day. Query the 0:0 store for
                 recent `log_type:federation_audit` rows by `tenant_id` and
-                compare against `tenantProjections`. See
+                compare against the projected tenants
+                (`da_log_projection_projected_tenants`, the generator log). See
                 platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md"
               summary: "Unprojected tenant audit rows surged above 3x their 1-day baseline for 15m"

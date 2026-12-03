@@ -1,0 +1,6 @@
+schema_version: v1
+next_account_id: 1003
+allocations:
+  tenant-alpha: 1000
+  tenant-beta: 1001
+  tenant-gamma: 1002

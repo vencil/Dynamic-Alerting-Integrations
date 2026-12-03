@@ -1,0 +1,5 @@
+# Holds an AccountID in the ledger but does not turn _log_projection on:
+# it must NOT be projected.
+tenants:
+  tenant-gamma:
+    _log_projection: disable

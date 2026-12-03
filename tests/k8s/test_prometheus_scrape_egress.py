@@ -7,7 +7,7 @@ monitoring namespace, so Prometheus reaches only the ports
 `dynamic-alerting.io/scrape: platform` in ANY namespace (#1425) and scrapes the
 port its `prometheus.io/port` annotation names. The two sets were written in
 different files and nothing compared them: Vector's 9598 (self-telemetry) and
-9599 (projection-gate verdict) were missing, so the four Vector platform alerts
+9599 (then the projection-gate verdict, now the log-projection sidecar) were missing, so the four Vector platform alerts
 had zero series and could never fire, while every lint called them REACHABLE.
 A blocked scrape looks exactly like a healthy one with nothing to report.
 
@@ -55,15 +55,15 @@ _PLATFORM_LABEL = "dynamic-alerting.io/scrape"
 # chart -> extra `helm template` args turning on every Service it labels for
 # the platform job. `-metrics` follows metrics.enabled (default on since
 # #1595; set explicitly so this stays independent of the default), and
-# `-projection-gate-metrics` needs tenantProjections.
+# `-log-projection-metrics` needs logProjection.enabled.
 _CHARTS = {
     "helm/threshold-exporter": [],
     "helm/tenant-api": ["-f", str(_REPO_ROOT / "tests" / "helm" / "tenant_api_render_baseline.yaml")],
     "helm/vector": [
         "--set", "metrics.enabled=true",
-        "--set", "tenantProjections[0].tenantId=tenant-alpha",
-        "--set", "tenantProjections[0].accountId=1000",
-        "--set", "projectionGate.registry.configMapName=test-registry",
+        "--set", "logProjection.enabled=true",
+        "--set", "logProjection.state.namespace=tenant-api",
+        "--set", "logProjection.confd.namespace=monitoring",
     ],
     # #1595 D1b: both federation charts label their scrape Service for the
     # platform job. The gateway's renders under defaults (auditLog.enabled).
@@ -78,7 +78,7 @@ _EXPECTED = {
     ("helm/threshold-exporter", "threshold-exporter", 8080),
     ("helm/tenant-api", "tenant-api", 8080),
     ("helm/vector", "vector-metrics", 9598),
-    ("helm/vector", "vector-projection-gate-metrics", 9599),
+    ("helm/vector", "vector-log-projection-metrics", 9599),
     ("helm/federation-gateway", "federation-gateway", 3903),
     ("helm/federation-reconciler", "federation-reconciler", 9099),
 }

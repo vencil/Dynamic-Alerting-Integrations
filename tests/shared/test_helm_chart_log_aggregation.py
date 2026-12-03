@@ -411,17 +411,17 @@ class TestVector:
     @pytest.mark.parametrize("sets", [
         {},
         {
-            "tenantProjections[0].tenantId": "tenant-alpha",
-            "tenantProjections[0].accountId": "1000",
-            "projectionGate.registry.configMapName": "test-registry",
+            "logProjection.enabled": "true",
+            "logProjection.state.namespace": "tenant-api",
+            "logProjection.confd.namespace": "monitoring",
         },
         {
-            "tenantProjections[0].tenantId": "tenant-alpha",
-            "tenantProjections[0].accountId": "1000",
-            "projectionGate.registry.configMapName": "test-registry",
+            "logProjection.enabled": "true",
+            "logProjection.state.namespace": "tenant-api",
+            "logProjection.confd.namespace": "monitoring",
             "victorialogs.auth.existingSecret": "vl-vector",
         },
-    ], ids=["default", "tenant-projections", "store-auth"])
+    ], ids=["default", "log-projection", "store-auth"])
     def test_chart_rendered_vector_config_contains_no_dollar(
             self, repo_root: Path, sets: dict[str, str]) -> None:
         """Interpolation is on (previous test), and it is TEXTUAL and runs over
