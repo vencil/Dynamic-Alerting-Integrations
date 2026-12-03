@@ -240,7 +240,46 @@ def test_a_jsx_fifo_is_a_named_issue_not_a_hang(tmp_path):
         "for i in mod.check_e2e_and_jsx_versions('9.9.9'):\n"
         "    print(i.file, i.message)\n"))
     assert proc.returncode == 0, proc.stderr
-    assert "x.jsx could not be read" in proc.stdout and "not a regular file" in proc.stdout
+    assert "x.jsx could not be read" in proc.stdout
+    assert proc.stdout.rstrip().endswith("never compared: not a regular file"), proc.stdout
+
+
+@pytest.mark.parametrize("source", ["CLAUDE_MD", "DA_TOOLS_VERSION", "CHART_YAML"])
+@pytest.mark.parametrize("case", ["fifo", "not_utf8"])
+def test_a_version_source_it_cannot_read_is_named(tmp_path, source, case):
+    """The files the versions are read from go through the same read as the
+    scanned docs: a FIFO is refused before the read, not a hang; non-UTF-8 is
+    a named read error, not the crash handler."""
+    src = tmp_path / "src.txt"
+    if case == "fifo":
+        if not hasattr(os, "mkfifo"):
+            pytest.skip("no FIFOs on this platform")
+        os.mkfifo(src)
+    else:
+        src.write_bytes(b"version: \xff\n")
+    proc = _child(tmp_path, (
+        f"mod.{source} = root / 'src.txt'\n"
+        "try:\n"
+        "    mod.read_source_versions()\n"
+        "except OutputWriteError as e:\n"
+        "    print(e)\n"))
+    assert proc.returncode == 0, proc.stderr
+    why = "not a regular file" if case == "fifo" else "not UTF-8"
+    assert "src.txt" in proc.stdout and why in proc.stdout, proc.stdout
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
+def test_an_e2e_package_json_fifo_is_a_named_issue_not_a_hang(tmp_path):
+    (tmp_path / "tests" / "e2e").mkdir(parents=True)
+    os.mkfifo(tmp_path / "tests" / "e2e" / "package.json")
+    proc = _child(tmp_path, (
+        "mod.REPO_ROOT = root\n"
+        "for i in mod.check_e2e_and_jsx_versions('9.9.9'):\n"
+        "    print(i.file, i.message)\n"))
+    assert proc.returncode == 0, proc.stderr
+    line = next(ln for ln in proc.stdout.splitlines() if "package.json" in ln)
+    assert line.endswith("could not be read, so its version was never compared "
+                         "against the platform version: not a regular file"), line
 
 
 @pytest.mark.parametrize("case", ["not_utf8", "dangling"])

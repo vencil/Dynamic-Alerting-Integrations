@@ -121,13 +121,13 @@ def read_source_versions() -> Dict[str, str]:
 
     # da-tools version
     if DA_TOOLS_VERSION.exists():
-        ver = DA_TOOLS_VERSION.read_text(encoding="utf-8").strip()
+        ver = _read_doc(DA_TOOLS_VERSION).strip()
         if re.match(DA_TOOLS_VERSION_PATTERN, ver):
             versions["tools"] = ver
 
     # Exporter version from Chart.yaml
     if CHART_YAML.exists():
-        content = CHART_YAML.read_text(encoding="utf-8")
+        content = _read_doc(CHART_YAML)
         m = re.search(EXPORTER_VERSION_PATTERN, content, re.MULTILINE)
         if m:
             versions["exporter"] = m.group(1)
@@ -151,6 +151,10 @@ def read_source_versions() -> Dict[str, str]:
     # instead of maintaining yet another copy of the same lookup. The explicit
     # empty default keeps "could not read it" distinguishable — its own
     # fallback would otherwise hand back a stale release string.
+    # #4295: read it here first so a FIFO or non-UTF-8 CLAUDE.md is a named
+    # read error (rc 2), not a hang or a traceback inside the shared reader.
+    if os.path.lexists(CLAUDE_MD):
+        _read_doc(CLAUDE_MD)
     platform = read_platform_version(default="", claude_md=CLAUDE_MD)
     if platform:
         versions["platform"] = platform.lstrip("v")
@@ -1156,12 +1160,15 @@ def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
         _UNREAD = object()
         pkg = _UNREAD
         try:
+            if is_special_file(e2e_pkg):  # #4295: a FIFO blocks the read
+                raise OSError(None, "not a regular file")
             pkg = json.loads(e2e_pkg.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
+            why = exc.strerror if isinstance(exc, OSError) and exc.strerror else exc
             issues.append(Issue(
                 "e2e-package-version", "error", rel, 0,
                 f"could not be read, so its version was never compared "
-                f"against the platform version: {exc}",
+                f"against the platform version: {why}",
             ))
         if pkg is not _UNREAD:
             found = pkg.get("version") if isinstance(pkg, dict) else None
@@ -1238,7 +1245,7 @@ def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
                     "jsx-frontmatter-version", "error",
                     str(jsx_file.relative_to(REPO_ROOT)), 0,
                     f"could not be read, so its frontmatter version was "
-                    f"never compared: {exc}",
+                    f"never compared: {exc.strerror or exc}",
                 ))
                 continue
             # JSX frontmatter is between --- delimiters
