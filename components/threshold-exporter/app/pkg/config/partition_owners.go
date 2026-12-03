@@ -290,7 +290,7 @@ func TreeTenantIDs(root string) ([]string, error) {
 // SetKnownTenants is WithKnownTenants on m's merged config, for the key
 // checks TenantMerge runs on each layer.
 func (m *TenantMerge) SetKnownTenants(ids []string) {
-	m.ThresholdConfig = m.ThresholdConfig.WithKnownTenants(ids)
+	m.ThresholdConfig = m.WithKnownTenants(ids)
 }
 
 // tenantUniverse is the tenants a `_partition_owners` entry may name:
