@@ -25,9 +25,13 @@ write when the per-file parse cache is gone, in one judgement process:
    with NO parse cache installed: it reads conf.d through one
    ``da-guard parse-tree`` tree-mode run, and its ``--validate`` has
    Alertmanager's loader (``da-read alertmanager``) read the generated config;
-3. ``da-guard served-values --tenant <id> ...`` for the tenants the write
-   affects (ADR-038 decision 5), its output read and decoded by the
-   judgement process.
+3. when the generator passes, the key verdict (ADR-038 decision 5) on the
+   tenants the write declares — none for a platform file, which the
+   container leaves to the PR's CI.
+
+Steps 2 and 3 are ``_gsvc_child.run_judgement`` itself, the function the
+container answers with, called with an empty parse cache: this measures
+that code, not a copy of it (#3354).
 
 Two writes are measured, and the conditions are judged on the worse:
 
@@ -80,8 +84,9 @@ judgement process itself ended by a signal (every Go program runs with
 ``GOTRACEBACK=crash``, so its out-of-memory is SIGABRT, not exit 2) — is a
 measured result: the memory condition does not hold. A run is complete only
 when the generator gave a verdict (exit 0 or 1), ``da-read alertmanager`` and
-the tree-mode parse-tree ran, and served-values gave a usable document. Anything else is
-not a measurement (exit 2), never a pass.
+the tree-mode parse-tree ran, and — when the generator passed — the key
+verdict completed (or, for a platform file, was left to CI as the container
+leaves it). Anything else is not a measurement (exit 2), never a pass.
 
 HOW PEAK MEMORY IS MEASURED (and its bias)
 ==========================================
@@ -477,13 +482,11 @@ def judge(spec: dict) -> dict:
     """Runs in the judgement process; returns its report (written as JSON)."""
     import _gsvc_child
     import _gsvc_proto
-    import _grar_parse
     import _lib_parse_tree
-    import generate_alertmanager_routes as gar
     global _LAUNCH_DIR
     t_ready = time.monotonic()
     _lib_parse_tree.run_under_memory_limit()
-    # Every Go program of the judgement (da-read and served-values included,
+    # Every Go program of the judgement (da-read and the key verdict's included,
     # not only the parse-tree runs _lib_parse_tree starts): an out-of-memory
     # is then a signal, never an exit 2 read as "no verdict" (module docstring).
     os.environ["GOTRACEBACK"] = "crash"
@@ -503,67 +506,48 @@ def judge(spec: dict) -> dict:
     t = time.monotonic()
     tree = _gsvc_child.read_tree(job)
     irregular = _gsvc_child.materialise(tree_dir, tree)
+    base = _gsvc_child.written_base(tree, request)
     del tree
-    _gsvc_child.apply_writes(tree_dir, request, irregular)
+    files = _gsvc_child.apply_writes(tree_dir, request, irregular)
     stages["git read + write"] = time.monotonic() - t
 
-    findings_path = os.path.join(job_dir, "findings.json")
-    argv = ["--config-dir", tree_dir, "--validate", "--strict", "--findings-json", findings_path]
-    _grar_parse.set_git_irregular_entries(irregular)
+    # The container's own judgement (`_gsvc_child.run_judgement`: the
+    # generator, then the key verdict on a pass), never a copy of it (#3354).
+    # An empty cache: nothing is a hit, so this is the cache-less path. The
+    # deadline is only the hang guard: a judgement is timed, not stopped.
+    import _lib_parse_cache
+    job.deadline_at = time.monotonic() + _HANG_GUARD_S
     t = time.monotonic()
-    memory, rc = None, None
+    memory = None
     try:
-        # As `_gsvc_child` calls it: the container judges the keys itself,
-        # not inside the generator (ADR-038 §5); stage 3 times that half.
-        gar.main(argv, key_verdict=False)
-        rc = 0
-    except SystemExit as exc:
-        rc = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        out = _gsvc_child.run_judgement(job, tree_dir, irregular, base, files,
+                                        _lib_parse_cache.ParseCache({}))
     except MemoryError as exc:
-        memory = str(exc) or "MemoryError"
-    finally:
-        _grar_parse.set_git_irregular_entries(None)
-    stages["generator (parse-tree, routes, da-read)"] = time.monotonic() - t
+        out, memory = {"outcome": "memory"}, str(exc) or "MemoryError"
+    judged_s = time.monotonic() - t
     sys.stdout.flush()
+    verdict = out.get("key_verdict")
+    verdict_s = verdict.get("seconds", 0.0) if isinstance(verdict, dict) else 0.0
+    stages["generator (parse-tree, routes, da-read)"] = judged_s - verdict_s
+    stages["key verdict"] = verdict_s
+    if out.get("outcome") == "memory":
+        memory = memory or "the judgement answered memory"
     findings = None
-    try:
-        with open(findings_path, encoding="utf-8") as fh:
-            doc = json.load(fh)
-        if isinstance(doc, dict):
-            findings = {}
-            for f in doc.get("findings", []):
-                key = f"{f.get('kind')}/{f.get('severity')}"
-                findings[key] = findings.get(key, 0) + 1
-    except (OSError, ValueError):
-        pass
-
-    t = time.monotonic()
-    cmd = [spec["da_guard"], "served-values", "--config-dir", tree_dir]
-    for tenant in w["tenants"]:
-        cmd += ["--tenant", tenant]
-    sv_rc, sv_ok, absent = None, False, None
-    try:
-        sv = subprocess.run(cmd, capture_output=True, check=False, timeout=_HANG_GUARD_S)
-        sv_rc = sv.returncode
-        if sv.returncode == 0:
-            sv_doc = json.loads(sv.stdout)
-            absent = sv_doc.get("tenants_absent")
-            from _lib_tenant_values import SERVED_VALUES_SCHEMA  # the reader's own, never a copy
-            sv_ok = sv_doc.get("schema") == SERVED_VALUES_SCHEMA and not absent
-        del sv
-    except MemoryError as exc:
-        memory = memory or f"served-values output: {exc}"
-    except ValueError:
-        pass
-    stages["served-values --tenant"] = time.monotonic() - t
+    doc = out.get("findings")
+    if isinstance(doc, dict):
+        findings = {}
+        for f in doc.get("findings", []):
+            key = f"{f.get('kind')}/{f.get('severity')}"
+            findings[key] = findings.get(key, 0) + 1
+    rc = out.get("rc")
     return {
         "affinity": sorted(os.sched_getaffinity(0)),
         "rlimit_data": resource.getrlimit(resource.RLIMIT_DATA)[0],
         "gotraceback": os.environ.get("GOTRACEBACK"),
         "judge_s": time.monotonic() - t_ready,
         "stages": stages,
-        "generator_rc": rc, "memory_error": memory, "findings": findings,
-        "served_values_rc": sv_rc, "served_values_ok": sv_ok, "tenants_absent": absent,
+        "outcome": out.get("outcome"), "generator_rc": rc, "memory_error": memory,
+        "findings": findings, "key_verdict": verdict,
         "self_hwm_kib": _vm_hwm_kib(),
         "self_maxrss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         "children": [{**r, "label": _label(r["argv"])} for r in _REAPED],
@@ -695,9 +679,18 @@ def outcome(run: dict) -> "tuple[str, str | None]":
     if not any(lb.endswith(" alertmanager") for lb in labels):
         return "incomplete", ("da-read alertmanager did not run: the generator's --validate "
                               "did not have Alertmanager's loader read the config")
-    if not rep["served_values_ok"]:
-        return "incomplete", (f"served-values --tenant gave no usable document (exit "
-                              f"{rep.get('served_values_rc')}, absent: {rep['tenants_absent']})")
+    if rep["outcome"] != "ran":
+        return "incomplete", f"the judgement answered {rep['outcome']}"
+    verdict = rep["key_verdict"]
+    if rep["generator_rc"] == 0:
+        # As the container answers it: complete, or not judged here because
+        # the write is a platform file (the PR's CI judges the whole tree).
+        if not isinstance(verdict, dict):
+            return "incomplete", "the generator passed and the key verdict did not run"
+        if verdict.get("status") != "complete" and verdict.get("reason") != "platform_file":
+            if verdict.get("reason") == "memory":
+                return ended, "the key verdict ran out of memory"
+            return "incomplete", f"the key verdict did not complete ({verdict.get('reason')})"
     return "complete", None
 
 
@@ -810,7 +803,7 @@ def main(argv: "list[str] | None" = None) -> int:
     p = argparse.ArgumentParser(
         description="Measure one complete generator-container judgement (git read, "
                     "parse-tree tree mode, generate-routes --validate --strict, "
-                    "served-values --tenant), for a tenant-file and a defaults-file write, "
+                    "the key verdict), for a tenant-file and a defaults-file write, "
                     "against ADR-036 section 3's budget, with the limits read from the Helm "
                     "chart and generator-service's own parser.")
     p.add_argument("--tree", help="conf.d to measure (default: generate a synthetic-v2 fixture)")

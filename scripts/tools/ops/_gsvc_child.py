@@ -473,8 +473,7 @@ def _judge(job: ChildJob, stream: _Stream) -> dict:
     stream.send(frame(b"B", json.dumps(sorted(
         {_lib_parse_cache.content_key(p, c) for mode, _o, p, c in tree
          if mode != "160000"})).encode("utf-8")))
-    written = {w.path for w in job.request.writes}
-    base = {p: c for mode, _o, p, c in tree if p in written and mode in ("100644", "100755")}
+    base = written_base(tree, job.request)
     try:
         files = apply_writes(tree_dir, job.request, irregular)
     except BadWrite as exc:
@@ -484,70 +483,10 @@ def _judge(job: ChildJob, stream: _Stream) -> dict:
     if job.warm:
         return _warm(job, tree_dir, stream)
 
-    findings_path = os.path.join(job.job_dir, "findings.json")
-    argv = ["--config-dir", tree_dir, "--validate", "--strict",
-            "--findings-json", findings_path]
-    if job.policy_copy is not None:
-        argv += ["--policy", job.policy_copy]
     # #2901 E1: every new entry goes down the pipe the moment it is made.
     cache = _lib_parse_cache.ParseCache(job.store_entries,
                                         on_store=stream.entry)
-    _lib_parse_cache.install(cache)
-    _grar_parse.set_git_irregular_entries(irregular)
-    rc, memory = 1, False
-    try:
-        # ADR-038 §5: not the CLI's key verdict — this process judges the
-        # keys itself below (key_verdict()), after a pass and within this
-        # judgement's deadline; the CLI's would judge every write a second time.
-        # #1560 ⑤-b: a credential written out refuses the write only in a
-        # file the write changes (ADR-038 decision 5: tenant-api refuses by
-        # what the files it writes hold); elsewhere it is a NOTICE. A deleted
-        # file holds nothing.
-        gar.main(argv, key_verdict=False,
-                 credential_scope=frozenset(w.path for w in job.request.writes
-                                            if not w.delete))
-        rc = 0
-    except SystemExit as exc:
-        rc = _exit_code_of(exc)
-    except MemoryError:
-        memory = True
-    except Exception:  # noqa: BLE001 — the CLI would die with its crash code, too
-        traceback.print_exc()
-        from _lib_exitcodes import effective_crash_exit_code  # loaded with gar (#3090)
-        rc = effective_crash_exit_code()
-    except BaseException:  # noqa: BLE001 — e.g. KeyboardInterrupt: not a crash code
-        traceback.print_exc()
-        rc = 1
-    finally:
-        _lib_parse_cache.install(None)
-        _grar_parse.set_git_irregular_entries(None)
-    sys.stdout.flush()
-    sys.stderr.flush()
-    common = {
-        "validated": {"base_commit": job.request.base_commit, "files": files,
-                      "policy_sha256": job.policy_sha256},
-        "cache": {"parses": cache.parses, "hits": len(cache.hits),
-                  "stored": len(cache.new), "unreadable": cache.rejected_entries},
-        "hit_keys": [list(k) for k in cache.hits],
-    }
-    # #3862: a program the Go runtime ended under the memory limit gave the
-    # generator nothing: whatever it concluded without it is no verdict.
-    if memory or cache.memory_error or _lib_tool_fault.memory_ends():
-        return {"outcome": "memory", **common}
-    try:
-        with open(findings_path, encoding="utf-8") as fh:
-            doc = json.load(fh)
-    except (OSError, ValueError):
-        return {"outcome": "incomplete", **common}
-    if not isinstance(doc, dict) or doc.get("exit_code") != rc:
-        return {"outcome": "incomplete", **common}
-    out = {"outcome": "ran", "rc": rc, "findings": doc, **common}
-    if rc == 0:
-        # A write the generator refuses is refused whatever the verdict
-        # says; one it passes gets the verdict (ADR-038 §5).
-        out["key_verdict"] = key_verdict(job, tree_dir, base, cache)
-        out["hit_keys"] = [list(k) for k in cache.hits]  # the verdict's hits keep their entries too
-    return out
+    return run_judgement(job, tree_dir, irregular, base, files, cache)
 
 
 # ── the key verdict (ADR-038 decision 5) ─────────────────────────────────
@@ -645,6 +584,90 @@ def written_scope(job: ChildJob, tree_dir: str, base: "dict[str, bytes]",
             if isinstance(block, dict):
                 tenants.update(str(t) for t in block)
     return platform, sorted(tenants)
+
+
+def written_base(tree: "list[tuple[str, str, str, bytes]]",
+                 request: ValidateRequest) -> "dict[str, bytes]":
+    """The content before the write of each path *request* writes that the
+    base *tree* holds as a regular file — what the key verdict reads the
+    write's "before" from (``written_scope``)."""
+    written = {w.path for w in request.writes}
+    return {p: c for mode, _o, p, c in tree if p in written and mode in ("100644", "100755")}
+
+
+def run_judgement(job: ChildJob, tree_dir: str, irregular: "dict[str, str]",
+                  base: "dict[str, bytes]", files: list,
+                  cache: "_lib_parse_cache.ParseCache") -> dict:
+    """The judgement proper, on *tree_dir* with the write applied: the route
+    generator (`--validate --strict`), then — when it passes — the key
+    verdict, each read through *cache*. `run_child` answers with it, and
+    `measure_judgement_budget.py` times it, so the measurement is of this
+    code and cannot drift from it (#3354: a copy of it there had kept
+    `served-values` after the container moved to `key-verdict`, and judged
+    every credential as blocking where the container scopes them).
+    *base* is the written paths' content before the write, *files* what
+    `apply_writes` returned."""
+    findings_path = os.path.join(job.job_dir, "findings.json")
+    argv = ["--config-dir", tree_dir, "--validate", "--strict",
+            "--findings-json", findings_path]
+    if job.policy_copy is not None:
+        argv += ["--policy", job.policy_copy]
+    _lib_parse_cache.install(cache)
+    _grar_parse.set_git_irregular_entries(irregular)
+    rc, memory = 1, False
+    try:
+        # ADR-038 §5: not the CLI's key verdict — this process judges the
+        # keys itself below (key_verdict()), after a pass and within this
+        # judgement's deadline; the CLI's would judge every write a second time.
+        # #1560 ⑤-b: a credential written out refuses the write only in a
+        # file the write changes (ADR-038 decision 5: tenant-api refuses by
+        # what the files it writes hold); elsewhere it is a NOTICE. A deleted
+        # file holds nothing.
+        gar.main(argv, key_verdict=False,
+                 credential_scope=frozenset(w.path for w in job.request.writes
+                                            if not w.delete))
+        rc = 0
+    except SystemExit as exc:
+        rc = _exit_code_of(exc)
+    except MemoryError:
+        memory = True
+    except Exception:  # noqa: BLE001 — the CLI would die with its crash code, too
+        traceback.print_exc()
+        from _lib_exitcodes import effective_crash_exit_code  # loaded with gar (#3090)
+        rc = effective_crash_exit_code()
+    except BaseException:  # noqa: BLE001 — e.g. KeyboardInterrupt: not a crash code
+        traceback.print_exc()
+        rc = 1
+    finally:
+        _lib_parse_cache.install(None)
+        _grar_parse.set_git_irregular_entries(None)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    common = {
+        "validated": {"base_commit": job.request.base_commit, "files": files,
+                      "policy_sha256": job.policy_sha256},
+        "cache": {"parses": cache.parses, "hits": len(cache.hits),
+                  "stored": len(cache.new), "unreadable": cache.rejected_entries},
+        "hit_keys": [list(k) for k in cache.hits],
+    }
+    # #3862: a program the Go runtime ended under the memory limit gave the
+    # generator nothing: whatever it concluded without it is no verdict.
+    if memory or cache.memory_error or _lib_tool_fault.memory_ends():
+        return {"outcome": "memory", **common}
+    try:
+        with open(findings_path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return {"outcome": "incomplete", **common}
+    if not isinstance(doc, dict) or doc.get("exit_code") != rc:
+        return {"outcome": "incomplete", **common}
+    out = {"outcome": "ran", "rc": rc, "findings": doc, **common}
+    if rc == 0:
+        # A write the generator refuses is refused whatever the verdict
+        # says; one it passes gets the verdict (ADR-038 §5).
+        out["key_verdict"] = key_verdict(job, tree_dir, base, cache)
+        out["hit_keys"] = [list(k) for k in cache.hits]  # the verdict's hits keep their entries too
+    return out
 
 
 def key_verdict(job: ChildJob, tree_dir: str, base: "dict[str, bytes]",

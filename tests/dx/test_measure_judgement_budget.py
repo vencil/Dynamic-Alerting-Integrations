@@ -9,8 +9,9 @@ wrong answer there is silent:
      ended by a signal — is a measured "memory does not hold" (exit 1). It is
      never read as a pass, and never as "not measured".
   2. A run with no verdict (the generator's exit is not 0/1, e.g. a Go child's
-     out-of-memory read as exit 2) or no usable served-values document is not
-     a measurement (exit 2), never a pass.
+     out-of-memory read as exit 2), or a passed write whose key verdict did
+     not complete (a platform file's "left to CI" is the container's own
+     complete answer), is not a measurement (exit 2), never a pass.
   3. A run with no report (the judgement process died) does not crash the
      summary.
   4. Missing tools / tree are exit 2 before anything is created.
@@ -20,7 +21,9 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
+import shutil
 import signal
+import subprocess
 import sys
 from pathlib import Path
 
@@ -46,17 +49,20 @@ def _child(label: str, exit_: int = 0, kib: int = 50 * 1024) -> dict:
             "wall_s": 0.1, "launched": True}
 
 
-def _run(limit=LIMIT, *, gen_rc=0, children=None, sv_ok=True, memory_error=None,
-         report=True, exit_=0, wall=5.0, self_kib=60 * 1024) -> dict:
+VERDICT = {"status": "complete", "tenants": 1, "seconds": 0.5, "findings": [], "truncated": 0}
+
+
+def _run(limit=LIMIT, *, gen_rc=0, children=None, verdict=VERDICT, outcome="ran",
+         memory_error=None, report=True, exit_=0, wall=5.0, self_kib=60 * 1024) -> dict:
     if children is None:
         children = [_child("da-guard parse-tree (tree)"), _child("da-read alertmanager"),
-                    _child("da-guard served-values")]
+                    _child("da-guard key-verdict")]
     rep = None
     if report:
         rep = {"affinity": [0], "rlimit_data": limit, "gotraceback": "crash", "judge_s": wall,
                "stages": {}, "generator_rc": gen_rc, "memory_error": memory_error,
-               "findings": {}, "served_values_rc": 0 if sv_ok else 2,
-               "served_values_ok": sv_ok, "tenants_absent": [],
+               "findings": {}, "outcome": outcome,
+               "key_verdict": verdict if gen_rc == 0 else None,
                "self_hwm_kib": self_kib, "self_maxrss_kib": self_kib + 30 * 1024,
                "children": children}
     run = {"limit": limit, "exit": exit_, "hung": False, "wall_s": wall, "report": rep,
@@ -73,10 +79,10 @@ def test_a_whole_judgement_is_complete():
 
 
 @pytest.mark.parametrize("label", ["da-guard parse-tree (tree)", "da-read alertmanager",
-                                   "da-guard served-values", "git cat-file"])
+                                   "da-guard key-verdict", "git cat-file"])
 def test_any_program_ended_by_a_signal_under_the_limit_is_memory(label):
     children = [_child("da-guard parse-tree (tree)"), _child("da-read alertmanager"),
-                _child("da-guard served-values"), _child("git cat-file")]
+                _child("da-guard key-verdict"), _child("git cat-file")]
     for c in children:
         if c["label"] == label:
             c["exit"] = -signal.SIGABRT
@@ -95,7 +101,7 @@ def test_a_launcher_killed_without_figures_is_incomplete_not_memory():
     # program under the limit.
     reader = _child("da-read alertmanager", -signal.SIGKILL)
     reader["launched"] = False
-    children = [_child("da-guard parse-tree (tree)"), reader, _child("da-guard served-values")]
+    children = [_child("da-guard parse-tree (tree)"), reader, _child("da-guard key-verdict")]
     r = _run(children=children)
     assert r["outcome"] == "incomplete", r
     assert "da-read alertmanager" in r["why"]
@@ -105,21 +111,35 @@ def test_a_go_child_out_of_memory_read_as_exit_2_is_no_verdict_not_a_pass():
     # da-read (or any Go program) without GOTRACEBACK=crash exits 2 on OOM; the
     # generator then exits 2. That is no verdict: never complete.
     children = [_child("da-guard parse-tree (tree)"), _child("da-read alertmanager", 2),
-                _child("da-guard served-values")]
+                _child("da-guard key-verdict")]
     r = _run(gen_rc=2, children=children)
     assert r["outcome"] == "incomplete"
     assert "no verdict" in r["why"]
 
 
 def test_a_judgement_without_alertmanagers_loader_is_not_complete():
-    children = [_child("da-guard parse-tree (tree)"), _child("da-guard served-values")]
+    children = [_child("da-guard parse-tree (tree)"), _child("da-guard key-verdict")]
     r = _run(children=children)
     assert r["outcome"] == "incomplete", r
     assert "da-read alertmanager" in r["why"]
 
 
-def test_served_values_without_a_document_is_not_complete():
-    assert _run(sv_ok=False)["outcome"] == "incomplete"
+def test_a_passed_write_without_a_complete_key_verdict_is_not_complete():
+    assert _run(verdict=None)["outcome"] == "incomplete"
+    late = {"status": "not_completed", "reason": "deadline", "tenants": 0, "seconds": 9.0}
+    assert _run(verdict=late)["outcome"] == "incomplete"
+    assert _run(outcome="incomplete")["outcome"] == "incomplete"
+
+
+def test_a_platform_file_left_to_ci_is_the_containers_complete_answer():
+    left = {"status": "not_completed", "reason": "platform_file", "tenants": 0, "seconds": 0.0}
+    assert _run(verdict=left)["outcome"] == "complete"
+
+
+def test_a_key_verdict_out_of_memory_is_memory():
+    oom = {"status": "not_completed", "reason": "memory", "tenants": 1, "seconds": 3.0}
+    assert _run(verdict=oom)["outcome"] == "memory"
+    assert _run(limit=None, verdict=oom)["outcome"] == "failed"
 
 
 def test_a_memory_error_is_memory():
@@ -134,7 +154,7 @@ def test_a_dead_judgement_process_is_memory_under_the_limit():
 
 def test_no_tree_mode_parse_tree_is_not_the_cache_less_path():
     children = [_child("da-guard parse-tree (file)"), _child("da-read alertmanager"),
-                _child("da-guard served-values")]
+                _child("da-guard key-verdict")]
     assert _run(children=children)["outcome"] == "incomplete"
 
 
@@ -175,7 +195,7 @@ def test_exit_0_when_both_conditions_hold(staged, tmp_path, capsys):
 
 def test_exit_1_when_a_run_is_cut_by_the_limit(staged, tmp_path):
     staged["run"] = lambda lim: _run(lim, children=[
-        _child("da-guard parse-tree (tree)", -signal.SIGABRT), _child("da-guard served-values")])
+        _child("da-guard parse-tree (tree)", -signal.SIGABRT), _child("da-guard key-verdict")])
     assert mjb.measure(_args(tmp_path)) == mjb.EXIT_NOT_HOLD
 
 
@@ -220,33 +240,44 @@ def test_importing_the_module_patches_nothing():
     assert subprocess.Popen.__init__ is not mjb._popen_init
 
 
-def test_the_generator_runs_as_the_container_runs_it(monkeypatch, tmp_path):
-    """Stage 2 is the container's generator call: `gar.main(argv,
-    key_verdict=False)` (`_gsvc_child`). The default would also run the
-    whole-tree key verdict inside it, which the container never does, and
-    stage 3 already times the container's own (ADR-038 §5)."""
+def test_the_judgement_is_the_containers_own_function(monkeypatch, tmp_path):
+    """Stages 2 and 3 are `_gsvc_child.run_judgement` — the function the
+    container answers with — never a copy of it (#3354: a copy here kept
+    served-values after the container moved to key-verdict). Called with an
+    empty parse cache (the cache-less path), what was written before the
+    write as its base, and a deadline far enough that it is timed, not
+    stopped."""
+    import time
     import _gsvc_child
+    import _lib_parse_cache
     import _lib_parse_tree
-    import generate_alertmanager_routes as gar
     calls = []
 
-    def fake_main(argv, **kw):
-        calls.append((argv, kw))
-        raise SystemExit(0)
+    def fake_judgement(job, tree_dir, irregular, base, files, cache):
+        calls.append((job, base, files, cache))
+        return {"outcome": "ran", "rc": 0, "findings": {"findings": [
+                    {"kind": "k", "severity": "warning"}]},
+                "key_verdict": dict(VERDICT, seconds=1.25)}
     monkeypatch.setattr(_lib_parse_tree, "run_under_memory_limit", lambda: None)
     monkeypatch.setenv("GOTRACEBACK", "single")  # judge() sets it; restored after
     monkeypatch.setattr(mjb, "_LAUNCH_DIR", None)
-    for name in ("read_tree", "materialise", "apply_writes"):
-        monkeypatch.setattr(_gsvc_child, name, lambda *a: None)
-    monkeypatch.setattr(gar, "main", fake_main)
+    monkeypatch.setattr(_gsvc_child, "read_tree", lambda job: [("100644", "o", "a/t.yaml", b"x")])
+    monkeypatch.setattr(_gsvc_child, "materialise", lambda *a: {})
+    monkeypatch.setattr(_gsvc_child, "apply_writes", lambda *a: ["a/t.yaml"])
+    monkeypatch.setattr(_gsvc_child, "run_judgement", fake_judgement)
     job = tmp_path / "job"
     job.mkdir()
+    started = time.monotonic()
     report = mjb.judge({"job_dir": str(job), "write": dict(WRITE), "base_commit": "0" * 40,
                         "deadline_seconds": 20.0, "repo": str(tmp_path), "memory_limit": 0,
                         "da_guard": "/bin/true"})
-    assert report["generator_rc"] == 0
-    assert [kw for _argv, kw in calls] == [{"key_verdict": False}]
-    assert "--validate" in calls[0][0]
+    (cjob, base, files, cache), = calls
+    assert isinstance(cache, _lib_parse_cache.ParseCache) and not cache.entries
+    assert base == {"a/t.yaml": b"x"} and files == ["a/t.yaml"]
+    assert cjob.deadline_at - started >= mjb._HANG_GUARD_S
+    assert report["generator_rc"] == 0 and report["outcome"] == "ran"
+    assert report["findings"] == {"k/warning": 1}
+    assert report["stages"]["key verdict"] == 1.25
 
 
 # ── #3579: judgement mode is told by argv: [this file, "--_judge", spec] ─
@@ -278,3 +309,28 @@ def test_the_argv_run_judgement_launches_turns_the_recorder_on():
 def test_an_importer_whose_argv0_is_another_program_gets_no_recorder():
     # e.g. a test runner whose own argv happens to carry the flag
     assert _judging_after_loading(sys.executable) == ["False", "False"]
+
+
+# ── #3354: the tool still measures, end to end ─────────────────────────
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"),
+                    reason="the tool pins CPUs and reads /proc: Linux only")
+@pytest.mark.skipif(shutil.which("helm") is None,
+                    reason="the limits are read from the rendered chart; helm's absence in CI "
+                           "is failed closed by test_helm_present_when_required")
+@pytest.mark.usefixtures("da_read_env")
+def test_a_small_tree_is_measured_end_to_end(tmp_path, da_guard_binary):
+    """The tool is run by hand, so nothing ran it while the container's
+    judgement moved on and the synthetic fixture fell behind the generator's
+    `--validate`: every 5000-tenant run came back "not measured" (exit 2)
+    with nothing red (#3354). A small tree end to end keeps both honest.
+    Whether the budget holds is the tool's answer on a real-sized tree, not
+    this test's: here any exit but 2 is a measurement."""
+    r = subprocess.run(
+        [sys.executable, str(_PATH), "--count", "20", "--runs", "1",
+         "--da-guard-binary", da_guard_binary, "--work-dir", str(tmp_path / "work")],
+        capture_output=True, text=True, encoding="utf-8", timeout=600,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    out = r.stdout + r.stderr
+    assert r.returncode != mjb.EXIT_NOT_MEASURED, out[-4000:]
+    assert out.count("run1: complete") == 2, out[-4000:]
