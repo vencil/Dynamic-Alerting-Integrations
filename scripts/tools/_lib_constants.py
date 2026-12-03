@@ -115,6 +115,7 @@ VALID_RESERVED_KEYS: Final[set[str]] = {
     "_log_projection",
     "_metadata",
     "_namespaces",
+    "_partition_owners",
     "_profile",
     "_routing",
     "_routing_migrated",
@@ -158,6 +159,9 @@ RESERVED_KEY_READERS: Final[dict[str, dict[str, tuple[str, ...]]]] = {
     },
     "_namespaces": {
         "annotation": ("tenant", "platform_tenants"),
+    },
+    "_partition_owners": {
+        "exporter": ("tenant", "platform_tenants", "profile"),
     },
     "_policies": {
         "policy_engine": ("platform_top",),

@@ -106,6 +106,17 @@ var valueChecks = map[string]valueCheck{
 		effect:     "no exporter is expected (TenantExporterAbsent stays off for every kind) while it is set",
 		everyLayer: func(string, ScheduledValue) bool { return true },
 	},
+	// #4391: `_partition_owners`, by the one reading the collector serves
+	// da_partition_owner from (partitionOwnersOf). Whether each entry's
+	// tenant exists is judged against the tree where the tree is known
+	// (validateOverrideKeys, LayerValueProblems), not here.
+	"partition_owners": {
+		reader:     readerExporter,
+		problem:    partitionOwnersProblem,
+		reading:    partitionOwnersReading,
+		effect:     "none of its partitions is handed over (they stay with the tenant that declares them) while it is set",
+		everyLayer: func(string, ScheduledValue) bool { return true },
+	},
 	// #3591: `_severity_dedup`, by the resolver's own words
 	// (severityDedupModeOf).
 	"severity_dedup": {

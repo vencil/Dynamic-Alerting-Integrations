@@ -811,7 +811,15 @@ def promql_selectors(series: str, exprs: "list[str]", binary: str | None = None)
 #: tenant` from `__meta_kubernetes_namespace`), so a `label_replace` copying
 #: `namespace` into `tenant` whole keeps the tenant. A copy from any other
 #: label proves nothing.
-LABEL_ALIASES: "dict[str, tuple[str, ...]]" = {"tenant": ("namespace",)}
+#: `partition_tenant` (ADR-040) is the tenant an owner's `_partition_owners`
+#: hands a partition to: the exporter serves it only as a tenant id some
+#: conf.d file declares (pkg/config partition_owners.go). It reaches a tenant
+#: series only through `group_left(partition_tenant)` from da_partition_owner,
+#: and da-read proves that copy only when the match is `on(… tenant …)` against
+#: rows that keep `tenant` (sameRootMatch) — the owner's own row, never
+#: another tenant's. A custom rule pinning a selector through it still needs
+#: `tenant=""`, which no da_partition_owner series has.
+LABEL_ALIASES: "dict[str, tuple[str, ...]]" = {"tenant": ("namespace", "partition_tenant")}
 
 
 def _is_label_flow(entry) -> bool:

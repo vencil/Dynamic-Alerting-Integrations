@@ -91,10 +91,26 @@ func LayerValueProblems(scan *TreeScan, built *FlatBuild) []LayerValueProblem {
 		return nil
 	}
 	profiles := built.Config.Profiles
+	var known map[string]bool
 	var out []LayerValueProblem
 	eachLayerValues(scan, built, func(file, layer, owner string, values map[string]ScheduledValue, _ ThresholdConfig) {
 		for key, sv := range values {
-			if p := layerValueProblem(layer, key, sv, values, profiles); p != "" {
+			p := layerValueProblem(layer, key, sv, values, profiles)
+			if canon, read := checkReaderReadsIn(layer, key, values); p == "" && read && canon == partitionOwnersKey {
+				// #4391: each entry's tenant against the tree's tenants;
+				// a profile has no owner to compare with.
+				if known == nil {
+					known = built.Config.tenantUniverse()
+				}
+				tenantOwner := owner
+				if layer == ValueLayerProfile {
+					tenantOwner = ""
+				}
+				if entries, problem := partitionOwnersOf(sv); problem == "" {
+					p = partitionOwnersTreeProblem(tenantOwner, entries, known)
+				}
+			}
+			if p != "" {
 				canon, _ := canonicalKeyFor(key)
 				out = append(out, LayerValueProblem{File: file, Layer: layer, Owner: owner, Key: key, Problem: p,
 					Value:      sv.Default,

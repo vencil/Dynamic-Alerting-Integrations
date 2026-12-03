@@ -1,0 +1,220 @@
+# promtool unit test — the partition join of a shared instance (ADR-040, #4391).
+#
+# One Oracle and one DB2 instance, both scraped under the owner t-owner
+# (every raw series carries tenant="t-owner"). The owner's
+# `_partition_owners` hands tablespaces to t-part-a and t-part-b; the
+# threshold-exporter serves each entry from two replicas (da_partition_owner
+# with the replica's own instance / pod, which the rules drop).
+#
+#   A. The join moves a declared tablespace to the declared tenant, and the
+#      threshold join `on(tenant)` then reads THAT tenant's threshold: APP_A at
+#      85 fires for t-part-a (threshold 80), not for the owner (threshold 95).
+#   B. An undeclared tablespace stays with the owner: SYSTEM at 97 fires for
+#      t-owner; a declared one never counts for the owner as well.
+#   C. One partition handed to two tenants at once (the two replicas disagree):
+#      the recording rule still evaluates — every other tablespace keeps its
+#      tenant — and PartitionOwnerConflict fires to the owner after `for:`.
+#   D. A declaration no raw series matches (an instance that is not scraped):
+#      PartitionOwnerUnmatched fires to the owner after `for:`.
+#   E. DB2 takes the same join.
+#
+# The expressions are generated (scripts/tools/_lib_partition_owner.py);
+# tests/rulepacks/test_partition_owner.py holds them to the generator.
+rule_files:
+  - ../../rule-packs/rule-pack-oracle.yaml
+  - ../../rule-packs/rule-pack-db2.yaml
+  - ../../rule-packs/rule-pack-liveness.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # A + B: the declared tablespace goes to its tenant, the undeclared one stays.
+  - interval: 1m
+    input_series:
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT"}'
+        values: '85x20'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_B", type="PERMANENT"}'
+        values: '40x20'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="SYSTEM", type="PERMANENT"}'
+        values: '97x20'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x20'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-1:8080", pod="te-1"}'
+        values: '1x20'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_B", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x20'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_B", partition_tenant="t-part-b", instance="te-1:8080", pod="te-1"}'
+        values: '1x20'
+      - series: 'user_threshold{tenant="t-owner", component="oracle", metric="tablespace_used_percent", severity="warning"}'
+        values: '95x20'
+      - series: 'user_threshold{tenant="t-part-a", component="oracle", metric="tablespace_used_percent", severity="warning"}'
+        values: '80x20'
+      - series: 'user_threshold{tenant="t-part-b", component="oracle", metric="tablespace_used_percent", severity="warning"}'
+        values: '80x20'
+    promql_expr_test:
+      - expr: tenant:oracle_tablespace_used_percent:max
+        eval_time: 2m
+        exp_samples:
+          - labels: 'tenant:oracle_tablespace_used_percent:max{tenant="t-owner"}'
+            value: 97
+          - labels: 'tenant:oracle_tablespace_used_percent:max{tenant="t-part-a"}'
+            value: 85
+          - labels: 'tenant:oracle_tablespace_used_percent:max{tenant="t-part-b"}'
+            value: 40
+      # Each tenant's alert reads its own threshold: t-part-a (80) fires at
+      # 85, the owner (95) fires for SYSTEM at 97, t-part-b (40) does not.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="OracleTablespaceAlmostFull"})
+        eval_time: 10m
+        exp_samples:
+          - labels: '{alertname="OracleTablespaceAlmostFull", tenant="t-owner"}'
+            value: 1
+          - labels: '{alertname="OracleTablespaceAlmostFull", tenant="t-part-a"}'
+            value: 1
+      - expr: count by(alertname) (ALERTS{alertname=~"PartitionOwnerConflict|PartitionOwnerUnmatched"})
+        eval_time: 15m
+        exp_samples: []
+
+  # B, the other way round: with no declaration at all, every tablespace is
+  # the owner's (the rule is what it was before the join).
+  - interval: 1m
+    input_series:
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT"}'
+        values: '85x20'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="SYSTEM", type="PERMANENT"}'
+        values: '50x20'
+    promql_expr_test:
+      - expr: tenant:oracle_tablespace_used_percent:max
+        eval_time: 2m
+        exp_samples:
+          - labels: 'tenant:oracle_tablespace_used_percent:max{tenant="t-owner"}'
+            value: 85
+
+  # A declaration moves only the owner's own series: another tenant's series
+  # on the same instance and tablespace are not touched.
+  - interval: 1m
+    input_series:
+      - series: 'oracledb_tablespace_used_percent{tenant="t-other", instance="ora:9161", tablespace="APP_A", type="PERMANENT"}'
+        values: '70x20'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x20'
+    promql_expr_test:
+      - expr: tenant:oracle_tablespace_used_percent:max
+        eval_time: 2m
+        exp_samples:
+          - labels: 'tenant:oracle_tablespace_used_percent:max{tenant="t-other"}'
+            value: 70
+
+  # C: the two replicas disagree about APP_A. The rule still evaluates — APP_A
+  # goes to one of the two, APP_B and SYSTEM keep their tenants — and the
+  # conflict pages the owner once `for:` has passed.
+  - interval: 1m
+    input_series:
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT"}'
+        values: '85x20'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_B", type="PERMANENT"}'
+        values: '40x20'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="SYSTEM", type="PERMANENT"}'
+        values: '50x20'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x20'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-b", instance="te-1:8080", pod="te-1"}'
+        values: '1x20'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_B", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x20'
+    promql_expr_test:
+      # Evaluates, and APP_A is counted exactly once, for one of the two.
+      - expr: count(tenant:oracle_tablespace_used_percent:max == 85)
+        eval_time: 2m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: tenant:oracle_tablespace_used_percent:max{tenant="t-owner"}
+        eval_time: 2m
+        exp_samples:
+          - labels: 'tenant:oracle_tablespace_used_percent:max{tenant="t-owner"}'
+            value: 50
+      - expr: count(tenant:oracle_tablespace_used_percent:max{tenant="t-part-b"})
+        eval_time: 2m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PartitionOwnerConflict
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: PartitionOwnerConflict
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              maintenance: mute
+              tenant: t-owner
+              partition_instance: "ora:9161"
+              tablespace: APP_A
+            exp_annotations:
+              summary: "Tenant t-owner hands one partition of ora:9161 to more than one tenant"
+              summary_zh: "租戶 t-owner 把 ora:9161 的同一個分區同時交給多個租戶"
+              description: "The da_partition_owner series of tenant t-owner hand tablespace APP_A of instance ora:9161 to 2 tenants at once. The tablespace rules still evaluate, but which of those tenants gets the partition is not defined. A conf.d tree that writes one partition twice is refused, so look for threshold-exporter replicas serving different versions of the owner's _partition_owners (a reload that did not finish on every replica) or clusters whose copies of it differ."
+              description_zh: "租戶 t-owner 的 da_partition_owner 序列把實例 ora:9161 的 tablespace APP_A 同時交給 2 個租戶。tablespace 規則照樣評估，但這個分區算給其中哪一個租戶沒有定義。同一個分區寫兩次的 conf.d 會被拒收，所以請查 threshold-exporter 各副本是否讀到不同版本的 _partition_owners（重載沒有在每個副本完成），或各叢集的副本內容不同。"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+
+  # D: an entry whose instance is not scraped (a pod IP that changed).
+  - interval: 1m
+    input_series:
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT"}'
+        values: '85x40'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora-old:9161", tablespace="APP_B", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PartitionOwnerUnmatched
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: PartitionOwnerUnmatched
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              maintenance: mute
+              tenant: t-owner
+              partition_instance: "ora-old:9161"
+              tablespace: APP_B
+              partition_tenant: t-part-b
+            exp_annotations:
+              summary: "Tenant t-owner hands tablespace APP_B of ora-old:9161 to t-part-b, but no series of it is scraped"
+              summary_zh: "租戶 t-owner 把 ora-old:9161 的 tablespace APP_B 交給 t-part-b，但抓不到這個分區的序列"
+              description: "An entry of tenant t-owner's _partition_owners hands tablespace APP_B on instance ora-old:9161 to t-part-b, and no Oracle or DB2 tablespace series of tenant t-owner has that instance and tablespace. t-part-b gets no alert for it until one does. Compare the entry with the instance and tablespace labels the exporter's series carry: instance is the scrape address, which changes when the scrape target is a pod IP and the pod is recreated. Remove the entry if the tablespace was dropped."
+              description_zh: "租戶 t-owner 的 _partition_owners 有一個條目把實例 ora-old:9161 的 tablespace APP_B 交給 t-part-b，但租戶 t-owner 沒有任何 Oracle 或 DB2 tablespace 序列帶這個 instance 與 tablespace。在對上之前，t-part-b 收不到這個分區的告警。請拿條目和 exporter 序列上的 instance、tablespace label 比對：instance 是抓取位址，抓取目標是 pod IP 時 pod 重建就會改變。tablespace 已經刪除的話，移除這個條目。"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+
+  # E: DB2 takes the same join, and its threshold is the partition tenant's.
+  - interval: 1m
+    input_series:
+      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2:9161", tablespace="APP_A"}'
+        values: '85x20'
+      - series: 'db2_tablespace_used_percent{tenant="t-owner", instance="db2:9161", tablespace="SYSCATSPACE"}'
+        values: '30x20'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="db2:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x20'
+      - series: 'user_threshold{tenant="t-owner", component="db2", metric="tablespace_used_percent", severity="warning"}'
+        values: '95x20'
+      - series: 'user_threshold{tenant="t-part-a", component="db2", metric="tablespace_used_percent", severity="warning"}'
+        values: '80x20'
+    promql_expr_test:
+      - expr: tenant:db2_tablespace_used_percent:max
+        eval_time: 2m
+        exp_samples:
+          - labels: 'tenant:db2_tablespace_used_percent:max{tenant="t-owner"}'
+            value: 30
+          - labels: 'tenant:db2_tablespace_used_percent:max{tenant="t-part-a"}'
+            value: 85
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="DB2TablespaceAlmostFull"})
+        eval_time: 15m
+        exp_samples:
+          - labels: '{alertname="DB2TablespaceAlmostFull", tenant="t-part-a"}'
+            value: 1

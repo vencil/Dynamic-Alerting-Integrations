@@ -276,6 +276,7 @@ lang: en
 - `scripts/tools/_lib_output.py`: The output entry points: every write to an output path goes through here.
 - `scripts/tools/_lib_parse_cache.py`: the conf.d reader of the routing tools, with a cache.
 - `scripts/tools/_lib_parse_tree.py`: read `da-guard parse-tree`'s document (ADR-036 §2).
+- `scripts/tools/_lib_partition_owner.py`: Partition ownership of a shared instance: the join the rule packs are written with (#4391, ADR-040).
 - `scripts/tools/_lib_paths.py`: The one judgement of a path the caller gave (#3276).
 - `scripts/tools/_lib_portal_bundle.py`: The repo files the portal's production bundle ships, as esbuild reports them (#4402).
 - `scripts/tools/_lib_prometheus.py`: HTTP and Prometheus query helpers for Dynamic Alerting platform.

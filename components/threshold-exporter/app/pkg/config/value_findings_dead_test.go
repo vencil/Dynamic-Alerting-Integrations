@@ -227,6 +227,9 @@ func TestTenantLayer_CarriesEveryRootField(t *testing.T) {
 	got := c.tenantLayer("t9", keys)
 	want := c
 	want.Tenants = map[string]map[string]ScheduledValue{"t9": keys}
+	// #4391: the layer remembers the tenants it was cut from, so
+	// `_partition_owners` is still judged against every tenant.
+	want.universeTenants = c.Tenants
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("tenantLayer = %+v, want %+v", got, want)
 	}

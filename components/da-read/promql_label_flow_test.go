@@ -55,6 +55,13 @@ var labelFlowCases = []struct {
 	{"group_left include tenant matched on another label", `sum by(job) (up) * on(job) group_left(tenant) up`, flowUnknown},
 	{"group_left include tenant matched on nothing", `up * on() group_left(tenant) max by(tenant) (up{tenant="t2"})`, flowUnknown},
 	{"group_left include tenant matched by ignoring others", `up * ignoring(instance, job, ns, namespace) group_left(tenant) up`, flowKept},
+	// ADR-040: an owner's row hands its series to the tenant in `pt` (an
+	// alias). Matched on(tenant, …) against rows that keep tenant, the copy
+	// is the owner's own row; matched on anything less it may be another
+	// tenant's (#4098), and a row side that dropped tenant proves nothing.
+	{"tenant moved by the owner's own row (ADR-040)", `label_replace(up * on(tenant, job) group_left(pt) own, "tenant", "$1", "pt", "(.+)")`, flowKept},
+	{"tenant moved by a row matched on another label", `label_replace(up * on(job) group_left(pt) own, "tenant", "$1", "pt", "(.+)")`, flowUnknown},
+	{"tenant moved by a row side that dropped tenant", `label_replace(up * on(tenant, job) group_left(pt) max by(job, pt) (own), "tenant", "$1", "pt", "(.+)")`, flowUnknown},
 	{"group_right many side lost it", `max by(job) (up) * on(job) group_right sum by(job) (up)`, flowDropped},
 	{"scalar arithmetic", `up * 2`, flowKept},
 	{"or with a dropped side (review)", `up or sum(up)`, flowDropped},
@@ -71,6 +78,7 @@ load 1m
   up{tenant="t1", job="j1", instance="i1", ns="t1", namespace="t1"} 0 0 0 0 0 0 0 0 0 0
   up{tenant="t2", job="j2", instance="i2", ns="t2", namespace="t2"} 0 0 0 0 0 0 0 0 0 0
   c{tenant="t1", job="j1"} 0 1 2 3 4 5 6 7 8 9
+  own{tenant="t1", job="j1", pt="t2"} 1 1 1 1 1 1 1 1 1 1
 `
 
 func TestCarriesMatchesTheEngine(t *testing.T) {
@@ -225,7 +233,7 @@ func TestPromQLLabelFlowCommand(t *testing.T) {
 
 func newFlow(records map[string]string) *flowReader {
 	f := &flowReader{label: "tenant", records: map[string][]recordDef{}, visiting: map[string]bool{},
-		aliases: map[string]bool{"namespace": true}}
+		aliases: map[string]bool{"namespace": true, "pt": true}}
 	for name, e := range records {
 		n, err := ruleParser.ParseExpr(e)
 		if err != nil {
@@ -314,7 +322,7 @@ func TestResultIsTheWholeExpressionsVerdict(t *testing.T) {
 	for _, c := range labelFlowCases {
 		exprs = append(exprs, c.lhs)
 	}
-	out, err := readPromQLLabelFlow("tenant", &labelFlowRequest{Expressions: exprs, Aliases: []string{"namespace"}})
+	out, err := readPromQLLabelFlow("tenant", &labelFlowRequest{Expressions: exprs, Aliases: []string{"namespace", "pt"}})
 	if err != nil {
 		t.Fatal(err)
 	}

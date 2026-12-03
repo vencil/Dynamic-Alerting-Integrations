@@ -219,6 +219,18 @@ type flowReader struct {
 	// (forLabel) takes every raw metric to carry its label, as before.
 	metrics map[string]string
 	jobs    map[string]bool
+	// base is the reader of the request's own label, nil on that reader
+	// itself: a reader judging an alias (forLabel) asks it whether a
+	// group_left copy of the alias came from a series of the same <label>.
+	base *flowReader
+}
+
+// root is the reader of the request's own label.
+func (f *flowReader) root() *flowReader {
+	if f.base != nil {
+		return f.base
+	}
+	return f
 }
 
 // recordDef is one definition of a recording rule: its expression and the
@@ -458,7 +470,7 @@ func (f *flowReader) binaryCarries(n *parser.BinaryExpr) flow {
 		// matching labels: unless they decide the label, a series of
 		// another tenant can be the match (#4098 review: `x * on()
 		// group_left(tenant) y` rewrote t1's series to t2).
-		if m.On != slices.Contains(m.MatchingLabels, label) {
+		if m.On != slices.Contains(m.MatchingLabels, label) && !f.sameRootMatch(m, one) {
 			return flowUnknown
 		}
 		return f.carries(one)
@@ -469,6 +481,22 @@ func (f *flowReader) binaryCarries(n *parser.BinaryExpr) flow {
 		}
 	}
 	return f.carries(many)
+}
+
+// sameRootMatch: this reader judges an alias of the request's label (a
+// label_replace copies it into that label whole), and the group_left /
+// group_right copying the alias matches `on(...)` the request's label itself,
+// whose every "one" series carries it. Then the copied value is a series' of
+// the same <label> value as the series it lands on — no series of another
+// tenant can be the match, the #4098 concern — so what the alias holds is
+// the "one" side's to judge (ADR-040: the owner's own declaration hands its
+// partition to partition_tenant, matched on(tenant, instance, tablespace)).
+func (f *flowReader) sameRootMatch(m *parser.VectorMatching, one parser.Expr) bool {
+	r := f.root()
+	if r == f || !m.On || !slices.Contains(m.MatchingLabels, r.label) {
+		return false
+	}
+	return r.carries(one) == flowKept
 }
 
 // both: every series of a union keeps the label only if each part does.
@@ -605,5 +633,6 @@ func copiesWhole(n *parser.Call) (string, string, bool) {
 // forLabel: the same reader, judging another label (records and the cycle
 // guard shared).
 func (f *flowReader) forLabel(label string) *flowReader {
-	return &flowReader{label: label, records: f.records, visiting: f.visiting, aliases: f.aliases}
+	return &flowReader{label: label, records: f.records, visiting: f.visiting, aliases: f.aliases,
+		base: f.root()}
 }

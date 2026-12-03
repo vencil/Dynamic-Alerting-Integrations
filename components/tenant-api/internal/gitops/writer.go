@@ -2447,5 +2447,27 @@ func keyChecks(configDir, yamlContent string, tcfg cfg.ThresholdConfig) cfg.KeyV
 	// The parsed variant of MergeTenantWithRootDefaults (#708): the body is
 	// decoded above; the caller proved kvCfg.Tenants[tenantID] present.
 	merged := cfg.MergeParsedTenantWithRootDefaults(configDir, kvCfg)
+	if kvCfg.DeclaresPartitionOwners() {
+		// #4391: a `_partition_owners` entry may hand a partition only to a
+		// tenant the tree declares; the body and the root platform files
+		// alone do not say which those are.
+		merged.SetKnownTenants(partitionTenants(configDir, kvCfg))
+	}
 	return merged.ValidateTenantKeysByTenant()
+}
+
+// partitionTenants is the tenants a `_partition_owners` entry of the body
+// (kvCfg) may name: every tenant the conf.d tree at configDir declares, by
+// the exporter's walker, and the body's own. A tree the walker cannot list
+// gives the body's tenants alone, so an entry naming another tenant is
+// refused rather than let through unjudged.
+func partitionTenants(configDir string, kvCfg cfg.ThresholdConfig) []string {
+	ids, err := cfg.TreeTenantIDs(configDir)
+	if err != nil {
+		ids = nil
+	}
+	for id := range kvCfg.Tenants {
+		ids = append(ids, id)
+	}
+	return ids
 }

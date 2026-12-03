@@ -270,6 +270,10 @@
       ],
       "type": ""
     },
+    "da_partition_owner": {
+      "labels": null,
+      "type": ""
+    },
     "da_tenant_metrics_over_limit": {
       "labels": [
         "tenant"
