@@ -804,23 +804,27 @@ def promql_selectors(series: str, exprs: "list[str]", binary: str | None = None)
     return docs[0]
 
 
-#: ⛔ THE labels whose whole value IS another label's (#4098: one table for
-#: every reader of label flow — the maintenance-clause check and the
-#: custom-rule lint's preserved_labels). Prometheus writes `tenant` from the
+#: ⛔ THE labels whose whole value IS another label's on the series a scrape
+#: writes (#4098) — what a selector may pin in the label's place (with the
+#: label matched to ""); every reader of label flow reads them through
+#: ``LABEL_FLOW_ALIASES`` below, which adds to them. Prometheus writes `tenant` from the
 #: namespace (k8s/03-monitoring/configmap-prometheus.yaml, `target_label:
 #: tenant` from `__meta_kubernetes_namespace`), so a `label_replace` copying
 #: `namespace` into `tenant` whole keeps the tenant. A copy from any other
 #: label proves nothing.
-#: `partition_tenant` (ADR-040) is the tenant an owner's `_partition_owners`
-#: hands a partition to: the exporter serves it only as a tenant id some
-#: conf.d file declares (pkg/config partition_owners.go). It reaches a tenant
-#: series only through `group_left(partition_tenant)` from da_partition_owner,
-#: and da-read proves that copy only when the match is `on(… tenant …)` against
-#: rows that keep `tenant` and read da_partition_owner alone (sameRootMatch) —
-#: the owner's own declaration, never another tenant's row nor any other
-#: metric that happens to carry a `partition_tenant` label. A custom rule pinning a selector through it still needs
-#: `tenant=""`, which no da_partition_owner series has.
-LABEL_ALIASES: "dict[str, tuple[str, ...]]" = {"tenant": ("namespace", "partition_tenant")}
+LABEL_ALIASES: "dict[str, tuple[str, ...]]" = {"tenant": ("namespace",)}
+
+#: The labels a ``label_replace`` may copy into the label whole and still keep
+#: it (``promql_label_flow``): ``LABEL_ALIASES`` plus `partition_tenant`
+#: (ADR-040), the tenant an owner's `_partition_owners` hands a partition to.
+#: The exporter serves it only as a tenant id some conf.d file declares
+#: (pkg/config partition_owners.go); it reaches a tenant series only through
+#: `group_left(partition_tenant)` from da_partition_owner, and da-read proves
+#: that copy only when the match is `on(… tenant …)` against rows that keep
+#: `tenant` and read da_partition_owner alone (sameRootMatch). ⛔ It is NOT a
+#: selector-pin alias: no series carries `partition_tenant` with `tenant=""`,
+#: so a pin through it selects nothing and no remedy may suggest it.
+LABEL_FLOW_ALIASES: "dict[str, tuple[str, ...]]" = {"tenant": ("namespace", "partition_tenant")}
 
 
 def _is_label_flow(entry) -> bool:
@@ -845,7 +849,7 @@ def promql_label_flow(label: str, exprs: "list[str]", records: "dict[str, list[d
     where a selector names one (a rule's own ``labels:`` set or, with "",
     remove the label); a recording rule named but not given is ``unknown``.
     The labels a ``label_replace`` may copy into *label* whole are
-    ``LABEL_ALIASES``'. Each entry is ``{"result": V, "set_matches": [{"op":
+    ``LABEL_FLOW_ALIASES``'. Each entry is ``{"result": V, "set_matches": [{"op":
     "and"|"unless", "start": int, "end": int, "lhs": V}, …]}``, V one of
     ``"kept"`` / ``"dropped"`` / ``"unknown"`` (byte offsets into the UTF-8
     encoding). *metrics* ({raw metric name: "without"|"by-job"|"unknown"})
@@ -857,7 +861,7 @@ def promql_label_flow(label: str, exprs: "list[str]", records: "dict[str, list[d
     is the caller for a label the scrape writes."""
     resolved = da_read_binary(binary)
     data = json.dumps({"expressions": list(exprs), "records": dict(records or {}),
-                       "aliases": list(LABEL_ALIASES.get(label, ())),
+                       "aliases": list(LABEL_FLOW_ALIASES.get(label, ())),
                        "metrics": dict(metrics), "jobs": list(jobs)}).encode("utf-8")
     out = _run(resolved, DA_READ_BINARY_NAME, DA_READ_ENV, "make da-read-build",
                ["promql-label-flow", label, "-"], data)
