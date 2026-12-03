@@ -83,12 +83,14 @@ import pathlib
 from collections import defaultdict
 from dataclasses import dataclass
 
-#: da-read readers and the positions of their PromQL argument (a list of
-#: expressions).
+#: da-read readers and their PromQL arguments (a list of expressions), by
+#: position and by keyword name (as each reader's signature names it).
 READER_ARGS = {
-    "promql_shape": (0,), "promql_shape_each": (0,), "promql_canonical": (0,),
-    "promql_reads": (0,), "promql_selectors": (1,), "promql_label_flow": (1,),
-    "promql_pin": (1, 2), "promql_metric_names": (0,), "label_flow": (1,),
+    "promql_shape": ((0, "exprs"),), "promql_shape_each": ((0, "exprs"),),
+    "promql_canonical": ((0, "exprs"),), "promql_reads": ((0, "exprs"),),
+    "promql_selectors": ((1, "exprs"),), "promql_label_flow": ((1, "exprs"),),
+    "promql_pin": ((1, "exprs"), (2, "namespace_form")),
+    "promql_metric_names": ((0, "exprs"),), "label_flow": ((1, "exprs"),),
 }
 #: Calls whose result is a parse tree, part of one, or data read off one —
 #: never PromQL text.
@@ -149,7 +151,8 @@ def _fname(call: ast.Call) -> "str | None":
 
 
 def _under(prefix, atoms):
-    return {((prefix,) + p, o) for p, o in atoms if len(p) < MAX_PATH and p != TREE}
+    """*atoms* one level down: a tree stays a tree when taken out again."""
+    return {((prefix,) + p, o) for p, o in atoms if len(p) < MAX_PATH}
 
 
 #: the access step of an index the analysis cannot read (`x[i]`): any slot,
@@ -192,15 +195,17 @@ def _project(atoms, path):
     element (`*`) of the parameter may be any slot of a tuple passed in, and a
     slot may be an element of a list passed in."""
     for step in path:
-        keys = (("*", *range(MAX_PATH)) if step == "*" else (step, "*") if isinstance(step, int)
-                else (step,))
-        atoms = _strip_known(atoms, keys) | _strip({a for a in atoms if a[0] == UNKNOWN}, (step,))
+        keys = ("*",) if step == "*" else (step, "*") if isinstance(step, int) else (step,)
+        atoms = (_strip_known(atoms, keys, any_slot=step == "*")
+                 | _strip({a for a in atoms if a[0] == UNKNOWN}, (step,)))
     return atoms
 
 
-def _strip_known(atoms, keys):
+def _strip_known(atoms, keys, any_slot=False):
     return {(p[1:], o) for p, o in atoms
-            if p and p not in (TREE, UNKNOWN) and any(_step_matches(p[0], k) for k in keys)}
+            if p and p not in (TREE, UNKNOWN) and (
+                any(_step_matches(p[0], k) for k in keys)
+                or (any_slot and isinstance(p[0], int) and not isinstance(p[0], bool)))}
 
 
 def _iterate(atoms):
@@ -228,11 +233,23 @@ class Function:
         self.children: dict[str, Function] = {}
         a = getattr(node, "args", None)
         params = [p.arg for p in (a.posonlyargs + a.args)] if a else []
-        self.bound_self = bool(cls and params and not any(
-            isinstance(d, ast.Name) and d.id == "staticmethod" for d in node.decorator_list))
+        decorators = {d.id for d in getattr(node, "decorator_list", []) if isinstance(d, ast.Name)}
+        self.bound_self = bool(cls and params and "staticmethod" not in decorators)
+        #: Class.m(x): an instance method's x is its self, a classmethod's is
+        #: its first parameter
+        self.classmethod = "classmethod" in decorators
         self.positional = params[1:] if self.bound_self else params
         self.params = set(self.positional) | ({p.arg for p in a.kwonlyargs} if a else set())
         self.nodes = list(_own_nodes(node))
+        #: imports bound in this scope: local name -> (module stem, name or None)
+        self.imports: dict[str, tuple] = {}
+        for n in self.nodes:
+            if isinstance(n, ast.Import):
+                for al in n.names:
+                    self.imports[al.asname or al.name.split(".")[0]] = (al.name.rsplit(".", 1)[-1], None)
+            elif isinstance(n, ast.ImportFrom) and n.module:
+                for al in n.names:
+                    self.imports[al.asname or al.name] = (n.module.rsplit(".", 1)[-1], al.name)
         #: the nodes that bind or lift a value, and those that may scan one
         self.binders = [n for n in self.nodes if isinstance(n, _BINDERS) or (
             isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in _MUTATORS)]
@@ -288,7 +305,6 @@ class Module:
         self.tree = ast.parse(path.read_text(encoding="utf-8"))
         self.top: dict[str, Function] = {}
         self.classes: dict[str, dict[str, Function]] = {}
-        self.imports: dict[str, tuple] = {}
 
 
 class Analysis:
@@ -344,13 +360,24 @@ class Analysis:
                             visit(s.body if isinstance(s, ast.ExceptHandler) else [s],
                                   prefix, cls, parent)
         visit(m.tree.body, "", None, mod_fn)
-        for node in ast.walk(m.tree):
-            if isinstance(node, ast.Import):
-                for al in node.names:
-                    m.imports[al.asname or al.name.split(".")[0]] = (al.name.rsplit(".", 1)[-1], None)
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                for al in node.names:
-                    m.imports[al.asname or al.name] = (node.module.rsplit(".", 1)[-1], al.name)
+
+    def _other_module(self, f: Function, recv) -> bool:
+        """*recv* names an imported module other than `re` (its `match` … is
+        that module's function, not a regex)."""
+        if not isinstance(recv, ast.Name):
+            return False
+        imp = self.import_of(f, recv.id)
+        return bool(imp and imp[1] is None and imp[0] not in ("re", "regex"))
+
+    @staticmethod
+    def import_of(f: Function, name: str) -> "tuple | None":
+        """What *name* is imported as in *f*'s scope, or an enclosing one."""
+        g = f
+        while g is not None:
+            if name in g.imports:
+                return g.imports[name]
+            g = g.parent
+        return None
 
     def resolve(self, f: Function, call: ast.Call) -> "Function | None":
         m, fn = f.module, call.func
@@ -362,7 +389,7 @@ class Analysis:
                 g = g.parent
             if fn.id in m.top:
                 return m.top[fn.id]
-            imp = m.imports.get(fn.id)
+            imp = self.import_of(f, fn.id)
             if imp and imp[1] and imp[0] in self.modules:
                 return self.modules[imp[0]].top.get(imp[1])
         elif isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name):
@@ -374,7 +401,7 @@ class Analysis:
                 if g is not None:
                     return m.classes.get(g.cls, {}).get(fn.attr)
                 return None
-            imp = m.imports.get(owner)
+            imp = self.import_of(f, owner)
             if imp and imp[1] is None and imp[0] in self.modules:
                 return self.modules[imp[0]].top.get(fn.attr)
             if imp and imp[1] and imp[1] in self.modules:
@@ -400,9 +427,12 @@ class Analysis:
                     if name and any(_names_a_kind(o, self.kinds) for o in other):
                         f.env[name].add((TREE, LOCAL))
             if isinstance(n, ast.Call) and _fname(n) in READER_ARGS:
-                for i in READER_ARGS[_fname(n)]:
+                for i, kw in READER_ARGS[_fname(n)]:
                     if i < len(n.args):
                         _seed_expr(f, n.args[i], ("*",))
+                    for k in n.keywords:
+                        if k.arg == kw:
+                            _seed_expr(f, k.value, ("*",))
 
     # ── values ───────────────────────────────────────────────────────────
     def ev(self, f: Function, n) -> set:
@@ -551,7 +581,7 @@ class Analysis:
     def bind_exprs(self, call: ast.Call, callee: Function) -> dict:
         out: dict = {}
         args = list(call.args)
-        if callee.bound_self and isinstance(call.func, ast.Attribute) \
+        if callee.bound_self and not callee.classmethod and isinstance(call.func, ast.Attribute) \
                 and isinstance(call.func.value, ast.Name) and call.func.value.id in callee.module.classes:
             args = args[1:]  # Class.method(obj, ...)
         for i, a in enumerate(args):
@@ -642,15 +672,17 @@ class Analysis:
             return self._assign(f, recv, lifted)
         if (isinstance(recv, ast.Call) and isinstance(recv.func, ast.Attribute)
                 and recv.func.attr == "setdefault" and isinstance(recv.func.value, ast.Name)):
-            return self._assign(f, recv.func.value, _under("v", lifted))
+            return self._assign(f, recv.func.value, _under(_value_step(recv.args[:1]), lifted))
         if isinstance(recv, ast.Subscript) and isinstance(recv.value, ast.Name):
-            return self._assign(f, recv.value, _under("v", lifted))
+            return self._assign(f, recv.value, _under(_value_step([recv.slice]), lifted))
         return False
 
     # ── sinks ────────────────────────────────────────────────────────────
     def sinks_of(self, f: Function):
-        """(node, kind, text atoms, where) for every scan in *f* — direct, or
-        through a call whose summary says the argument reaches one."""
+        """(node, kind, text atoms, where, sink) for every scan in *f* — direct
+        (where and sink None), or through a call whose summary says the
+        argument reaches one (sink: that scan's own place, so two scans in a
+        helper are two findings at its caller)."""
         calls = defaultdict(list)
         for call, callee in self.calls[id(f)]:
             calls[id(call)].append(callee)
@@ -661,64 +693,64 @@ class Analysis:
                 if isinstance(fn, ast.Attribute):
                     recv = _text(self.ev(f, fn.value))
                     if recv and name in STR_SCANS:
-                        yield n, f"str.{name}", recv, None
+                        yield n, f"str.{name}", recv, None, None
                         continue
                     if (isinstance(fn.value, ast.Name) and fn.value.id == "str" and name in STR_SCANS
                             and n.args):
-                        yield n, f"str.{name}", _text(self.ev(f, n.args[0])), None
+                        yield n, f"str.{name}", _text(self.ev(f, n.args[0])), None, None
                         continue
-                    if name in RE_FUNCS:
+                    if name in RE_FUNCS and not calls.get(id(n)) and not self._other_module(f, fn.value):
                         hit = set()
                         for a in [*n.args, *(kw.value for kw in n.keywords)]:
                             hit |= _text(self.ev(f, a))
                         if hit:
-                            yield n, f"re.{name}", hit, None
+                            yield n, f"re.{name}", hit, None, None
                             continue
                 if name in ("fnmatch", "fnmatchcase") and (n.args or n.keywords):
                     hit = set()
                     for a in [*n.args[:1], *(kw.value for kw in n.keywords if kw.arg == "name")]:
                         hit |= _text(self.ev(f, a))
                     if hit:
-                        yield n, "fnmatch", hit, None
+                        yield n, "fnmatch", hit, None, None
                 for callee in calls.get(id(n), ()):
                     call = n
                     bound = None
-                    for pname, sp, kind, where in list(callee.sinks):
+                    for pname, sp, kind, where, sink in list(callee.sinks):
                         if bound is None:
                             bound = self.bind(f, call, callee)
                         hit = {(TEXT, o) for p, o in _project(bound.get(pname, set()), sp) if p == TEXT}
                         if hit:
-                            yield n, kind, hit, where
+                            yield n, kind, hit, where, sink
             elif isinstance(n, ast.Compare):
                 left = n.left
                 for op, right in zip(n.ops, n.comparators):
                     if isinstance(op, (ast.In, ast.NotIn)):
                         hit = _text(self.ev(f, right))
                         if hit:
-                            yield n, "in", hit, None
+                            yield n, "in", hit, None, None
                         elif isinstance(right, (ast.Tuple, ast.List, ast.Set)) and all(
                                 isinstance(e, ast.Constant) for e in right.elts):
                             hit = _text(self.ev(f, left))
                             if hit:
-                                yield n, "in-literal", hit, None
+                                yield n, "in-literal", hit, None, None
                     elif isinstance(op, (ast.Eq, ast.NotEq)):
                         for a, b in ((left, right), (right, left)):
                             if isinstance(b, ast.Constant) and isinstance(b.value, (str, bytes)):
                                 hit = _text(self.ev(f, a))
                                 if hit:
-                                    yield n, "==literal", hit, None
+                                    yield n, "==literal", hit, None, None
                                     break
                     left = right
             elif isinstance(n, ast.Match):
                 hit = _text(self.ev(f, n.subject))
                 if hit:
-                    yield n, "match", hit, None
+                    yield n, "match", hit, None, None
 
     def summarize(self, f: Function) -> bool:
         before = len(f.sinks)
         here = f"{f.module.rel}:{f.qualname}"
-        found = {(o[1], o[2], kind, where or here)
-                 for _n, kind, hit, where in self.sinks_of(f) for _p, o in hit if o[0] == "P"}
+        found = {(o[1], o[2], kind, where or here, sink or (here, n.lineno, n.col_offset))
+                 for n, kind, hit, where, sink in self.sinks_of(f) for _p, o in hit if o[0] == "P"}
         f.sinks |= found
         return len(f.sinks) != before
 
@@ -740,12 +772,12 @@ class Analysis:
             trees = now
         for f in self.functions:
             here = f"{f.module.rel}:{f.qualname}"
-            for n, kind, hit, where in self.sinks_of(f):
-                for _p, o in hit:
-                    if o == LOCAL:
-                        label = kind if where is None or where == here else f"{kind} in {where}"
-                        f.findings.append(Finding(f.module.rel, f.qualname, label, n.lineno))
-                        break
+            seen = set()  # one scan reached through several parameters counts once
+            for n, kind, hit, where, sink in self.sinks_of(f):
+                if any(o == LOCAL for _p, o in hit) and (id(n), kind, sink) not in seen:
+                    seen.add((id(n), kind, sink))
+                    label = kind if where is None or where == here else f"{kind} in {where}"
+                    f.findings.append(Finding(f.module.rel, f.qualname, label, n.lineno))
 
     def _solve_once(self):
         queue = list(self.functions)
@@ -760,7 +792,7 @@ class Analysis:
             changed = self.summarize(f) or (len(f.ret), len(f.reader_params)) != before
             # callers read our summaries; nested functions read our names
             wake = (list(self.callers[id(f)]) if changed else []) + (
-                list(f.children.values()) if env_changed else [])
+                _descendants(f) if env_changed else [])
             for g in wake:
                 if id(g) not in queued:
                     queue.append(g)
@@ -768,6 +800,23 @@ class Analysis:
 
     def findings(self) -> "list[Finding]":
         return [x for f in self.functions for x in f.findings]
+
+
+def _descendants(f: "Function") -> list:
+    """Every function nested in *f*, at any depth: each may read its names."""
+    out, stack = [], list(f.children.values())
+    while stack:
+        g = stack.pop()
+        out.append(g)
+        stack.extend(g.children.values())
+    return out
+
+
+def _value_step(keys) -> str:
+    """The path step `x[k] = v` / `x.setdefault(k, …)` writes: the constant
+    key's, an int's element, or any value's."""
+    k = keys[0].value if keys and isinstance(keys[0], ast.Constant) else None
+    return "*" if isinstance(k, int) else _key(k) if isinstance(k, str) else "v"
 
 
 def _key(name: str) -> str:
@@ -847,6 +896,8 @@ def _seed_expr(f: Function, e, path) -> bool:
         elt, inner = e.elt, rest
         while isinstance(elt, ast.Subscript) and isinstance(elt.slice, ast.Constant):
             k = elt.slice.value
+            if not isinstance(k, (int, str)):
+                return False
             inner = ((k if isinstance(k, int) else _key(k)), *inner)
             elt = elt.value
         if isinstance(elt, ast.Call) and _fname(elt) == "str" and elt.args:

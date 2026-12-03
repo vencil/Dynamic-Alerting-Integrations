@@ -95,8 +95,9 @@ def test_promql_text_reaches_no_new_scan(found):
 
 
 def test_every_allowed_row_is_still_needed(found):
+    # more than allowed is test_promql_text_reaches_no_new_scan's finding
     stale = {k: (len(found.get(k, [])), n) for k, (n, _why) in ALLOWED.items()
-             if len(found.get(k, [])) != n}
+             if len(found.get(k, [])) < n}
     assert not stale, ("ALLOWED rows whose count no longer matches the tree (found, allowed) — "
                        "shrink or drop them:\n" + "\n".join(f"  {k}: {v}" for k, v in stale.items()))
 
@@ -286,6 +287,35 @@ _FOUND = {
             read(qs)
             return [q for q in qs if q.endswith(")")]
     """,
+    "a_keyword_reader_argument": """
+        import _lib_consumer_read
+        def f(row):
+            q = row["query"]
+            _lib_consumer_read.promql_shape(exprs=[q])
+            return "rate(" in q
+    """,
+    "a_tuple_slot_past_max_path": """
+        def check(items):
+            return [e.split() for e in items]
+        def f(r):
+            return check((0, 1, 2, 3, r["expr"]))
+    """,
+    "a_classmethod_called_on_its_class": """
+        class C:
+            @classmethod
+            def check(cls, e):
+                return e.split()
+        def f(r):
+            return C.check(r["expr"])
+    """,
+    "an_import_alias_local_to_its_function": """
+        def f(r):
+            import scanner as h
+            return h.scan(r["expr"])
+        def g(r):
+            import passthrough as h
+            return h.scan(r["expr"])
+    """,
     "a_helper_in_another_module": """
         import other
         def f(rule):
@@ -296,7 +326,9 @@ _FOUND = {
 
 @pytest.mark.parametrize("name", sorted(_FOUND))
 def test_a_scan_is_found(tmp_path, name):
-    extra = {"other": "import re\ndef scan(t):\n    return re.findall('x', t)\n"}
+    extra = {"other": "import re\ndef scan(t):\n    return re.findall('x', t)\n",
+             "scanner": "def scan(t):\n    return t.split()\n",
+             "passthrough": "def scan(t):\n    return t\n"}
     keys = _tree(tmp_path, probe=_FOUND[name], **extra)
     assert any(k[0].endswith("/probe.py") for k in keys), keys
 
@@ -354,6 +386,32 @@ _CLEAN = {
             (tree,) = promql_shape([rule["expr"]])
             return "x" in child(tree)
     """,
+    "a_setdefault_under_another_constant_key": """
+        def f(rules):
+            by = {"label": ["ok"]}
+            for r in rules:
+                by.setdefault("q", []).append(r["expr"])
+            return by["label"][0].startswith("o")
+    """,
+    "a_local_method_named_like_a_regex_call": """
+        class C:
+            def match(self, e):
+                return e
+            def run(self, r):
+                return self.match(r["expr"])
+    """,
+    "a_tree_kept_in_a_list": """
+        from _lib_consumer_read import promql_shape
+        def f(rule):
+            (node,) = promql_shape([rule["expr"]])
+            nodes = [node]
+            return "kind" in nodes[0]["expr"]
+    """,
+    "a_reader_argument_with_an_unmodelled_key": """
+        import _lib_consumer_read
+        def f(rows):
+            return _lib_consumer_read.promql_shape([row[1.0] for row in rows])
+    """,
     "a_tree_from_a_reader": """
         from _lib_consumer_read import promql_shape
         def f(rule):
@@ -391,6 +449,27 @@ _KNOWN_MISSES = {
             return [c for c in rule["expr"] if c.isupper()]
     """,
 }
+
+
+def test_two_scans_in_one_helper_are_two_findings_at_the_caller(tmp_path):
+    keys = _tree(tmp_path, h="def scan(e):\n    return e.split(), e.split(',')\n",
+                 a="import h\ndef f(r):\n    return h.scan(r['expr'])\n")
+    tools = tmp_path / "scripts" / "tools"
+    found = [x for x in flow.analyse(tmp_path, sorted(tools.glob("*.py"))) if x.path.endswith("/a.py")]
+    assert len(found) == 2, found
+
+
+def test_a_name_set_late_reaches_a_function_nested_two_deep_in_either_order(tmp_path):
+    tools = tmp_path / "scripts" / "tools"
+    _tree(tmp_path,
+          a="def outer(r):\n    q = None\n    def middle():\n        def inner():\n"
+            "            return q\n        return inner()\n    q = r['expr']\n"
+            "    return middle().split()\n",
+          b="def identity(x):\n    return x\n")
+    files = sorted(tools.glob("*.py"))
+    for order in (files, list(reversed(files))):
+        found = [x for x in flow.analyse(tmp_path, order) if x.path.endswith("/a.py")]
+        assert [x.kind for x in found] == ["str.split"], found
 
 
 def test_the_answer_does_not_depend_on_the_order_of_the_files(tmp_path):
