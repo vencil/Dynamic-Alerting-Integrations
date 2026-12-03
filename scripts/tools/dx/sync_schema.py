@@ -656,9 +656,11 @@ def read_target(path, rel, whole_file, error=None):
 
 
 def as_lf(text):
-    """*text* with its CRLF line endings made LF: what a renderer splices
-    into, so a rewritten target is LF throughout, not only in its block."""
-    return text.replace("\r\n", "\n")
+    """*text* with every line ending made LF — CRLF and a bare CR alike, as
+    universal-newline reading turns them: what a renderer splices into, so
+    it parses the same text it did before #3981 and a rewritten target is LF
+    throughout, not only in its block."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def write_targets(changed, error=None, make_parents=False):
