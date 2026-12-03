@@ -293,6 +293,25 @@ def tenant_presence(metric: str) -> "str | None":
     return None
 
 
+def external_tenant_problem(external_labels: "dict | None") -> "str | None":
+    """⛔ THE one answer to "do this Prometheus' external labels write
+    ``tenant``" (#4434), for ``global.external_labels`` as
+    ``_lib_cluster_identity.config_external_labels`` / ``external_labels``
+    read it. Prometheus attaches an external label to every alert it sends
+    Alertmanager, so ``tenant`` there puts a tenant on EVERY platform alert:
+    a tenant-sourced inhibit can then silence them, and
+    ``platform_alert_identities``, which probes what the rules write, does
+    not see it. The problem's text, or None. An empty value is no label to
+    Prometheus."""
+    value = (external_labels or {}).get(TENANT_LABEL)
+    if not (isinstance(value, str) and value):
+        return None
+    return (f"external_labels.{TENANT_LABEL} is set ({value!r}) — Prometheus adds it to every "
+            "alert it sends, so every platform alert carries a tenant and a tenant-sourced "
+            f"inhibit can silence it; remove it from global.external_labels (the scrape writes "
+            f"{TENANT_LABEL} on tenant series) (#4434)")
+
+
 #: kube-state-metrics families of objects with no namespace (#4226): their
 #: series carry neither ``tenant`` nor ``namespace``, so no pin selects one
 #: tenant's. Upstream's cluster-scoped resources (kube-state-metrics

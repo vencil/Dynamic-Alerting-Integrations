@@ -45,6 +45,8 @@ from _lib_cluster_identity import (  # noqa: E402
     external_labels)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, partial_answer)
+# #4434: the one judgement of `tenant` among the external labels.
+import _lib_metric_sources  # noqa: E402
 
 # The module's one query call: (rows, None) or (None, why).
 query_prometheus = instant_or_error
@@ -146,6 +148,15 @@ def check_edge(prom_url):
                 "status": "fail",
                 "detail": CLUSTER_IDENTITY_UNSET,
             })
+        # #4434: `tenant` among the external labels is on every alert this
+        # edge sends — every platform alert would carry a tenant.
+        tenant_problem = _lib_metric_sources.external_tenant_problem(labels)
+        checks.append({
+            "check": "edge_external_tenant",
+            "status": "fail" if tenant_problem else "pass",
+            "detail": tenant_problem
+            or f"external_labels.{_lib_metric_sources.TENANT_LABEL} is not set",
+        })
 
     # 3. tenant label exists on metrics
     results, err = query_prometheus(prom_url, 'count by(tenant) (up{tenant!=""})')
