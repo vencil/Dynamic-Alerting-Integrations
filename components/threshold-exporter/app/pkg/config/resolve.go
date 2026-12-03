@@ -154,15 +154,13 @@ func (c *ThresholdConfig) resolveAtWithStats(now time.Time, keyed *[]KeyedThresh
 	// da_config_deprecated_keys gauge (only tenants with >=1 entry appear).
 	perTenantDeprecatedKeys := make(map[string]int)
 
-	// #1231 alias canonicalization happens HERE, at the resolve boundary,
-	// before any key→label derivation (parseMetricKey is untouched). Both
-	// maps get a canonical VIEW — the customer-managed _defaults.yaml may
-	// still carry the old spelling too — and the parsed config is never
-	// mutated, so raw views (GET /{id}) keep showing the file verbatim.
-	// canonicalizeDefaults/Overrides also dedup "both spellings present"
-	// (canonical wins), the explicit guard against emitting two rows with
-	// identical label sets, which would 500 the whole Prometheus Gather.
-	canonDefaults := canonicalizeDefaults(c.Defaults)
+	// #1231: no alias canonicalization happens here any more. Both
+	// maps reach the resolver keyed canonically: the decode folds a retired spelling into
+	// its canonical key (#4253) and the subtree overlay writes canonically
+	// (#4413), so one threshold is one key — the guard against emitting two
+	// rows with identical label sets, which would 500 the whole Prometheus
+	// Gather.
+	canonDefaults := c.Defaults // keyed canonically by the decode (#4253)
 	warnUnparsedRootDims(canonDefaults, logf)
 	// #1189: the declared surface, hoisted for the same reason canonDefaults is
 	// — it is per-config, not per-tenant, and this is the per-scrape path.
@@ -189,7 +187,8 @@ func (c *ThresholdConfig) resolveAtWithStats(now time.Time, keyed *[]KeyedThresh
 			pairs.pairs = pairs.pairs[:0]
 		}
 
-		canonOverrides, deprecatedCount := canonicalizeOverrides(overrides)
+		canonOverrides := overrides // keyed canonically (#4253, #4413)
+		deprecatedCount := deprecatedKeys(overrides)
 		if deprecatedCount > 0 {
 			perTenantDeprecatedKeys[tenant] = deprecatedCount
 		}
@@ -547,8 +546,7 @@ type FamilyView struct {
 
 // FamilyView is tenant's FamilyView.
 func (c *ThresholdConfig) FamilyView(tenant string) FamilyView {
-	overrides, _ := canonicalizeOverrides(c.Tenants[tenant])
-	return FamilyView{defaults: canonicalizeDefaults(c.Defaults), overrides: overrides, dims: c.Dimensions,
+	return FamilyView{defaults: c.Defaults, overrides: c.Tenants[tenant], dims: c.Dimensions,
 		decided: c.expiryReadAt(time.Time{})}
 }
 
@@ -748,8 +746,8 @@ func (c *ThresholdConfig) resolveBaseRows(tenant string, defaults map[string]flo
 // ⛔ Ownership, not just membership. Every shape skipped below is ALREADY
 // emitted by one of the sibling phases, and a second row with the same label
 // set does not degrade one metric — it fails the whole Prometheus Gather and
-// takes every family in /metrics down with it (see canonicalizeDefaults' dedup
-// contract in aliases.go). Membership alone is NOT a sufficient admission test.
+// takes every family in /metrics down with it (the decode's fold, #4253,
+// keeps one key per threshold). Membership alone is NOT a sufficient admission test.
 //
 // ⚠️ Ownership is checked on the raw key, while the row's identity is the
 // POST-parseMetricKey (component, metric) pair, and that mapping is not
@@ -1521,7 +1519,7 @@ func (c *ThresholdConfig) ResolveThresholdExpiriesAtLogf(now time.Time, logf fun
 	// been renamed still HAS its expiry honored by resolveBaseRows, so the
 	// da_config_event for it must keep emitting too (skipping here would be a
 	// silent gap: value reverts, cleanup alert never fires).
-	canonDefaults := canonicalizeDefaults(c.Defaults)
+	canonDefaults := c.Defaults // keyed canonically by the decode (#4253)
 	for tenant, overrides := range c.Tenants {
 		for metricKey, sv := range overrides {
 			if sv.Expiry == nil || sv.Expiry.Expires == "" {
@@ -1880,7 +1878,7 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 		}
 		v.KeyChecks = append(v.KeyChecks, c)
 	}
-	canonDefaults := canonicalizeDefaults(c.Defaults)
+	canonDefaults := c.Defaults // keyed canonically by the decode (#4253)
 	// The platform surface is TWO sets, not one (#1189 / TRK-337): keys the
 	// platform gives a value to (defaults), and keys it merely RECOGNISES
 	// (optional_overrides — declared, tenant-settable, platform asserts
@@ -2265,7 +2263,7 @@ func (c *ThresholdConfig) applyProfiles(logf func(format string, args ...any)) {
 		// The per-key decision is profileFill (profile_overlay.go), shared
 		// with the walker plane's expansion (/effective, da-guard; #2117) so
 		// the two planes cannot pick different keys.
-		fill := profileFill(canonicalView(profile), overrides, canonDeclared, func(key string) {
+		fill := profileFill(profile, overrides, canonDeclared, func(key string) {
 			if _, seen := warnedProfileKeys[profileName+"\x00"+key]; !seen {
 				warnedProfileKeys[profileName+"\x00"+key] = struct{}{}
 				logf("WARN: profile %q supplies %q, but that key is declared without a platform value (optional_overrides) — ignoring. The platform not asserting a value is the point of that tier; to hand tenants a starting number, write it into their own file (scaffold_tenant does), and move the key to defaults: only if you mean to arm it for every tenant", profileName, key)
