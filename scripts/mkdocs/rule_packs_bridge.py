@@ -31,7 +31,7 @@ This hook runs for every mkdocs invocation (local wrapper, docs-ci, and the raw
 The copy is read back (by mkdocs), so its writes are the artifact class's
 (#3981): the directory through ``ensure_dir``, the pages through
 ``write_repo_artifacts`` — every page judged writable before the first is
-written, bytes as read, ``0644``. What is at ``docs/rule-packs`` and is not a
+written, bytes as read, ``0644``, the source's mtime. What is at ``docs/rule-packs`` and is not a
 directory — the retired ``docs/rule-packs -> ../rule-packs`` symlink, or a
 file a Windows checkout made of it — is this hook's own stale output and is
 unlinked (a symlink's target is never touched): it used to end the build with
@@ -44,7 +44,8 @@ import shutil
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+_TOOLS = str(Path(__file__).resolve().parents[1] / "tools")
+sys.path.insert(0, _TOOLS)
 from _lib_output import ensure_dir, write_repo_artifacts  # noqa: E402  (#3981)
 
 # Markdown docs surfaced into the site. ALERT-REFERENCE.en.md is the i18n EN pair
@@ -64,14 +65,24 @@ _SEEDED = None
 def on_pre_build(config):
     """Seed docs/rule-packs/ from the repo-root rule-packs/ before file discovery."""
     global _SEEDED
+    # mkdocs restores sys.path once the hook module is loaded, and
+    # `_lib_output` imports its implementation modules at call time: without
+    # this, the first page write ends the build with ModuleNotFoundError.
+    if _TOOLS not in sys.path:
+        sys.path.insert(0, _TOOLS)
     dest, src = _dest_dir(config)
     if os.path.islink(dest) or (os.path.lexists(dest) and not dest.is_dir()):
         os.unlink(dest)  # the retired symlink, or a file in its place (module docstring)
     shutil.rmtree(dest, ignore_errors=True)  # a killed build's copy is never served
     ensure_dir(dest)
     _SEEDED = dest
-    write_repo_artifacts([(dest / name, (src / name).read_bytes())
-                          for name in RULE_PACK_DOCS if (src / name).is_file()])
+    names = [name for name in RULE_PACK_DOCS if (src / name).is_file()]
+    write_repo_artifacts([(dest / name, (src / name).read_bytes()) for name in names])
+    for name in names:
+        # The source's mtime, as copy2 kept it: a `--dirty` build rebuilds a
+        # page only when its source is newer than its copy.
+        st = (src / name).stat()
+        os.utime(dest / name, ns=(st.st_atime_ns, st.st_mtime_ns))
 
 
 def on_post_build(config):

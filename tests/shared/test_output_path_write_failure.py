@@ -3149,9 +3149,11 @@ def test_every_row_is_about_a_flag_its_tool_names_at_a_writer():
 ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
     "../mkdocs/rule_packs_bridge.py":
         "the mkdocs hook's transient copy of the rule-pack pages into the "
-        "gitignored `docs/rule-packs/` (#3981); a hook takes no flag. A write "
-        "that fails is held by tests/dx/test_rule_packs_bridge.py "
-        "(test_a_copy_that_cannot_be_made_is_an_output_write_error).",
+        "gitignored `docs/rule-packs/` (#3981); a hook takes no flag. "
+        "tests/dx/test_rule_packs_bridge.py holds a directory that cannot be "
+        "made (test_a_copy_that_cannot_be_made_is_an_output_write_error) and "
+        "the pages going through the artifact entry "
+        "(test_a_page_is_written_through_the_artifact_entry).",
     "dx/generate_metric_labels.py":
         "rewrites the committed `scripts/tools/metric_labels.json` (#4387); the "
         "tool takes no path. A write that fails is held by "

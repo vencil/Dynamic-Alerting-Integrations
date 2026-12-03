@@ -125,3 +125,62 @@ def test_a_copy_that_cannot_be_made_is_an_output_write_error(tmp_path):
     with pytest.raises(_lib_output.OutputWriteError, match="docs/rule-packs"):
         bridge.on_pre_build(config)
     assert (tmp_path / "docs").read_text(encoding="utf-8") == "not a directory"
+
+
+def test_the_hook_loaded_the_way_mkdocs_loads_it_writes_its_pages(tmp_path):
+    """mkdocs puts the hook's directory on sys.path only while it loads the
+    module, then restores sys.path; `_lib_output` imports its implementation
+    modules when a page is written. Loaded the way mkdocs loads it, in a
+    process that has not imported them yet, the hook still writes every page
+    — not ModuleNotFoundError at the first write."""
+    import os
+    import subprocess
+    import pytest
+    pytest.importorskip("mkdocs.config.config_options")
+    config = _tree(tmp_path)
+    code = (
+        "import sys\n"
+        "from mkdocs.config.config_options import Hooks\n"
+        f"tools = {str(ROOT / 'scripts' / 'tools')!r}\n"
+        "sys.path[:] = [p for p in sys.path if p != tools]\n"
+        f"hook = Hooks('hooks')._load_hook('bridge', {str(_lib_site_pages.BRIDGE)!r})\n"
+        "assert tools not in sys.path\n"
+        "assert '_lib_atomic_write' not in sys.modules\n"
+        f"hook.on_pre_build({config!r})\n"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                          encoding="utf-8", env=env, timeout=60, cwd=tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert sorted(p.name for p in (tmp_path / "docs" / "rule-packs").iterdir()) == sorted(
+        _bridge().RULE_PACK_DOCS)
+
+
+def test_a_page_is_written_through_the_artifact_entry(tmp_path):
+    """With umask 0 a plain write leaves 0666; the artifact entry's 0644 is
+    what says the page went through it."""
+    import os
+    import stat
+    bridge = _bridge()
+    config = _tree(tmp_path)
+    old = os.umask(0)
+    try:
+        bridge.on_pre_build(config)
+    finally:
+        os.umask(old)
+    for name in bridge.RULE_PACK_DOCS:
+        got = stat.S_IMODE((tmp_path / "docs" / "rule-packs" / name).stat().st_mode)
+        assert got == 0o644, name
+
+
+def test_the_copy_keeps_the_source_mtime(tmp_path):
+    """`mkdocs build --dirty` rebuilds a page only when its source is newer
+    than its copy: the copy keeps the source's mtime, as copy2 did."""
+    import os
+    bridge = _bridge()
+    config = _tree(tmp_path)
+    src = tmp_path / "rule-packs" / "README.md"
+    os.utime(src, ns=(1_000_000_000_000_000_000, 1_000_000_000_000_000_000))
+    bridge.on_pre_build(config)
+    assert (tmp_path / "docs" / "rule-packs" / "README.md").stat().st_mtime_ns == \
+        src.stat().st_mtime_ns
