@@ -248,7 +248,7 @@ Default behaviour is **soft-warn** (exit 0). Run with `--strict` to exit 1 (for 
 | `Resolves: TD-30` | 無 |
 | `Fix: S#74`、`Fixes: TRK-230c`、`Closes: ADR-019` | `S#74`、`TRK-230c`、`ADR-019` |
 
-**CI 的 checkout 必須拿到完整歷史。** `actions/checkout` 預設只拉一個 commit，`<base>..HEAD` 的範圍算不出來。`planning-status-sync.yaml` 與 `self-review-pass2.yaml`（同樣讀 PR 範圍內的 trailer）都設了 `fetch-depth: 0`，並另外 `git fetch` base 分支。base ref 找不到時，工具以結束碼 2 結束並提示檢查 `fetch-depth: 0`。
+**CI 的 checkout 必須拿到完整歷史。** `actions/checkout` 預設只拉一個 commit，`<base>..HEAD` 的範圍算不出來。`planning-status-sync.yaml` 與 `commitlint.yaml`（Self-Review-Pass-2 同樣讀 PR 範圍內的 trailer）都設了 `fetch-depth: 0`，並另外 `git fetch` base 分支。base ref 找不到時，工具以結束碼 2 結束並提示檢查 `fetch-depth: 0`。
 
 ### AI agent 從哪裡找到索引
 

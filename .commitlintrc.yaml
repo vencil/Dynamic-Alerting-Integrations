@@ -1,5 +1,10 @@
-extends:
-  - '@commitlint/config-conventional'
+# The two enums of the commit-message rules — data only. The engine is
+# scripts/tools/dx/pr_preflight.py (CI `commitlint` job, commit-msg hook,
+# preflight); it reads `type-enum` and `scope-enum` here and nothing else
+# (#4224 A6). Every other rule — header shape, length counted with the
+# ` (#N)` a squash appends, no body-line limit — lives in that file.
+# The commitlint-shaped layout is kept so editor plugins that read
+# .commitlintrc.yaml still offer the same two enums.
 
 rules:
   # Scope = 「PR 動到的產品介面 / 長期跨切關注點」。
@@ -31,13 +36,6 @@ rules:
       # Release wrap (replaces v2.7.0 / v2.8.0 version-named scopes)
       - release          # chore(release): vX.Y.Z 版本發布 commit
   # Allow sentence-case subjects (conventional default forbids it)
-  subject-case:
-    - 0
-  # Relax body line length for Co-Authored-By and detailed descriptions
-  body-max-line-length:
-    - 1
-    - always
-    - 200
   type-enum:
     - 2
     - always

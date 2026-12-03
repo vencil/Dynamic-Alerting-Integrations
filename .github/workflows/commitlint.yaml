@@ -1,9 +1,19 @@
+# The PR's commit-message gate: the title as it will land on main, every
+# commit's header, and the Self-Review-Pass-2 trailer.
+#
+# ⛔ One engine (#4224 A6): scripts/tools/dx/pr_preflight.py, the same code
+# the local commit-msg hook and preflight's `Commit scope` run. Node commitlint
+# used to run here, unpinned, with its own defaults; over the last 1000 main
+# commits it and the local engine disagreed on 476. The job keeps the id
+# `commitlint` because that string is the required check in branch protection
+# (.github/required-checks.yaml); renaming it would be a two-phase change for
+# no behaviour.
 name: Commitlint
 
 on:
   pull_request:
-    # `edited` lets PR title amendments re-trigger commitlint without close/reopen.
-    # See dev-rules.md §S6 / v2.8.0-planning.md Trap #12.
+    # `edited` lets PR title amendments re-trigger the check without
+    # close/reopen. See dev-rules.md §S6 / v2.8.0-planning.md Trap #12.
     types: [opened, synchronize, reopened, edited]
 
 # A newer push to the same PR cancels this run (runner slots are this repo's
@@ -26,40 +36,56 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
+          # The whole history: without it `origin/<base>..HEAD` does not
+          # resolve and the range checks below have nothing to read.
           fetch-depth: 0
+          # Probe the PR head, not the auto-generated merge ref.
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - name: Setup Python
+        uses: actions/setup-python@v6
         with:
-          node-version: '24'
+          python-version-file: .python-version
 
-      - name: Install dependencies
+      # Bind every event value via env, NOT raw ${{ }} interpolation into the
+      # run: script: a PR title is attacker-controlled text, and ${{ }} is
+      # substituted before bash parses (#1021). The house rule is zero raw
+      # ${{ github.event.* }} inside run:.
+      - name: Resolve base ref
+        id: base
+        env:
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
         run: |
-          npm install --save-dev @commitlint/cli @commitlint/config-conventional
+          git fetch --no-tags origin "${BASE_BRANCH}"
+          echo "ref=origin/${BASE_BRANCH}" >> "$GITHUB_OUTPUT"
 
-      - name: Validate PR title (for squash-merge)
-        if: github.event_name == 'pull_request'
-        # Route the PR title through env, NOT raw ${{ }} interpolation into the
-        # run: script. GHA substitutes ${{ }} as literal TEXT before bash parses,
-        # so a title with a `"` breaks the here-string (commitlint dies "Unknown
-        # argument: ..."), and a title containing `...` or $(...) would EXECUTE on
-        # the runner - a classic GHA script-injection. An env-var expansion is not
-        # re-parsed by bash, so quotes/backticks/$() stay literal and inert.
-        # (Recurring gotcha before this fix: PR #501, #1019.)
+      # The title is the squash commit's header on main; it is counted with
+      # the ` (#N)` GitHub appends.
+      - name: PR title as the header it lands with
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          npx commitlint --config .commitlintrc.yaml <<< "$PR_TITLE"
+          python3 -X utf8 scripts/tools/dx/pr_preflight.py \
+            --check-pr-title="$PR_TITLE" --pr "$PR_NUMBER"
 
-      - name: Validate commits on PR
-        if: github.event_name == 'pull_request'
-        # SHAs are not user-controlled (40 hex chars, un-injectable), but bind them
-        # via env too so this workflow has ZERO raw ${{ github.event.* }} inside a
-        # run: script - the general rule, so nobody copies a raw-interpolation line.
+      - name: Every commit's header
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ steps.base.outputs.ref }}
         run: |
-          npx commitlint --config .commitlintrc.yaml \
-            --from "$BASE_SHA" \
-            --to "$HEAD_SHA"
+          python3 -X utf8 scripts/tools/dx/pr_preflight.py \
+            --check-commit-range --base-ref "$BASE"
+
+      # Blocking since #4224 A6 (it was continue-on-error "until adoption
+      # stabilises", #454, closed). Who may omit the trailer is defined once,
+      # in pr_preflight.py — doc-only PRs (`PASS2_DOC_ONLY_RULE`, #3935) and
+      # Renovate branches (`PASS2_EXEMPT_HEAD_PREFIXES`); this step only hands
+      # it the head ref. Do not restate either rule here.
+      - name: Self-Review-Pass-2 trailer
+        env:
+          BASE: ${{ steps.base.outputs.ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          python3 -X utf8 scripts/tools/dx/pr_preflight.py \
+            --check-pass2-trailer-strict --base-ref "$BASE" --head-ref "$HEAD_REF"
