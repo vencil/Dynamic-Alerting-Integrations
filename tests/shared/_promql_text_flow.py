@@ -361,13 +361,43 @@ class Analysis:
                                   prefix, cls, parent)
         visit(m.tree.body, "", None, mod_fn)
 
+    def _imported(self, imp: tuple) -> "Function | None":
+        if imp[1] and imp[0] in self.modules:
+            return self.modules[imp[0]].top.get(imp[1])
+        return None
+
     def _other_module(self, f: Function, recv) -> bool:
-        """*recv* names an imported module other than `re` (its `match` … is
-        that module's function, not a regex)."""
+        """*recv* is not a regex: an imported module other than `re`, or an
+        instance of a class under scripts/tools (`obj = C()`), whose `match`
+        … is that module's or class's own. Anything else unknown (a pattern
+        handed in as a parameter) is taken to be a compiled pattern."""
         if not isinstance(recv, ast.Name):
             return False
         imp = self.import_of(f, recv.id)
-        return bool(imp and imp[1] is None and imp[0] not in ("re", "regex"))
+        if imp and imp[1] is None and imp[0] not in ("re", "regex"):
+            return True
+        g = f
+        while g is not None:
+            for n in g.binders:
+                if (isinstance(n, ast.Assign) and isinstance(n.value, ast.Call)
+                        and any(isinstance(t, ast.Name) and t.id == recv.id for t in n.targets)
+                        and self._is_local_class(g, n.value.func)):
+                    return True
+            g = g.parent
+        return False
+
+    def _is_local_class(self, f: Function, fn) -> bool:
+        if isinstance(fn, ast.Name):
+            if fn.id in f.module.classes:
+                return True
+            imp = self.import_of(f, fn.id)
+            return bool(imp and imp[1] and imp[0] in self.modules
+                        and imp[1] in self.modules[imp[0]].classes)
+        if isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name):
+            imp = self.import_of(f, fn.value.id)
+            return bool(imp and imp[1] is None and imp[0] in self.modules
+                        and fn.attr in self.modules[imp[0]].classes)
+        return False
 
     @staticmethod
     def import_of(f: Function, name: str) -> "tuple | None":
@@ -382,16 +412,20 @@ class Analysis:
     def resolve(self, f: Function, call: ast.Call) -> "Function | None":
         m, fn = f.module, call.func
         if isinstance(fn, ast.Name):
+            # innermost binding first: each function scope's own defs and
+            # imports, then the module's defs, then its imports
             g = f
-            while g is not None:
+            while g is not None and g.parent is not None:
                 if fn.id in g.children:
                     return g.children[fn.id]
+                if fn.id in g.imports:
+                    return self._imported(g.imports[fn.id])
                 g = g.parent
             if fn.id in m.top:
                 return m.top[fn.id]
             imp = self.import_of(f, fn.id)
-            if imp and imp[1] and imp[0] in self.modules:
-                return self.modules[imp[0]].top.get(imp[1])
+            if imp:
+                return self._imported(imp)
         elif isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name):
             owner = fn.value.id
             if owner in ("self", "cls"):

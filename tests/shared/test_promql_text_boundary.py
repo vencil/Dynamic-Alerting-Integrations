@@ -323,6 +323,17 @@ _FOUND = {
             import passthrough as h
             return h.scan(r["expr"])
     """,
+    "a_local_from_import_over_a_module_def": """
+        def scan(text):
+            return text
+        def f(rule):
+            from scanner import scan
+            return scan(rule["expr"])
+    """,
+    "a_pattern_handed_in": """
+        def f(pat, rule):
+            return pat.search(rule["expr"])
+    """,
     "a_helper_in_another_module": """
         import other
         def f(rule):
@@ -418,6 +429,14 @@ _CLEAN = {
         import _lib_consumer_read
         def f(rows):
             return _lib_consumer_read.promql_shape([row[1.0] for row in rows])
+    """,
+    "an_instance_of_a_local_class_named_like_a_regex_call": """
+        class C:
+            def match(self, expr):
+                return expr
+        def f(rule):
+            obj = C()
+            return obj.match(rule["expr"])
     """,
     "a_tree_from_a_reader": """
         from _lib_consumer_read import promql_shape
