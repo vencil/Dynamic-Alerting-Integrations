@@ -10,9 +10,6 @@ rabbitmq_queue_messages_ready{vhost="/",queue="capture-probe"} 0
 # TYPE rabbitmq_queue_messages_unacked gauge
 # HELP rabbitmq_queue_messages_unacked Messages delivered to consumers but not yet acknowledged
 rabbitmq_queue_messages_unacked{vhost="/",queue="capture-probe"} 0
-# TYPE rabbitmq_queue_messages gauge
-# HELP rabbitmq_queue_messages Sum of ready and unacknowledged messages - total queue depth
-rabbitmq_queue_messages{vhost="/",queue="capture-probe"} 0
 # TYPE rabbitmq_queue_consumers gauge
 # HELP rabbitmq_queue_consumers Consumers on a queue
 rabbitmq_queue_consumers{vhost="/",queue="capture-probe"} 0

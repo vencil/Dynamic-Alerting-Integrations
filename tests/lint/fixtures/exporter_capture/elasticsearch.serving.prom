@@ -15,9 +15,6 @@ elasticsearch_exporter_build_info{branch="HEAD",goarch="amd64",goos="linux",gove
 # HELP elasticsearch_filesystem_data_available_bytes Available space on block device in bytes
 # TYPE elasticsearch_filesystem_data_available_bytes gauge
 elasticsearch_filesystem_data_available_bytes{cluster="elasticsearch",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="127.0.0.1",mount="/ (/dev/vda)",name="vm",path="/home/user/wt/es/data"} 5.0924376064e+10
-# HELP elasticsearch_filesystem_data_free_bytes Free space on block device in bytes
-# TYPE elasticsearch_filesystem_data_free_bytes gauge
-elasticsearch_filesystem_data_free_bytes{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.19.0.2",mount="/ (overlay)",name="7fe36bc030d7",path="/usr/share/elasticsearch/data"} 2.41567567872e+11
 # HELP elasticsearch_filesystem_data_size_bytes Size of block device in bytes
 # TYPE elasticsearch_filesystem_data_size_bytes gauge
 elasticsearch_filesystem_data_size_bytes{cluster="elasticsearch",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="127.0.0.1",mount="/ (/dev/vda)",name="vm",path="/home/user/wt/es/data"} 2.70553174016e+11

@@ -39,11 +39,10 @@ here, which fails unless:
   * every capture holds its state's `identity:` sample (a replica's scrape
     shows `pg_replication_is_replica 1`), so a scrape of one state filed
     under another's name does not pass for it;
-  * every scripts/tools/metric-dictionary.yaml key filed under the pack
-    (`rule_pack:`) is a family some capture serves, or a name the pack lists
-    under `unchecked_alternatives` (an older exporter's) (#4451). migrate_rule
-    matches a legacy rule's metric against these keys; a name no exporter
-    serves matches nothing real.
+  * (scripts/tools/metric-dictionary.yaml is not read here: its lint holds
+    every key to a name its golden rule reads in its own pack's file, under
+    that pack's metric_prefixes (#4479) — a read this check already holds to
+    the captures.)
 
 A capture file with a line that is not a text-format sample is exit 2: the
 file is not a scrape.
@@ -94,12 +93,10 @@ import _lib_consumer_read  # noqa: E402  (rule packs and selectors as Prometheus
 from _lib_metric_sources import TENANT_EXPORTER_JOB  # noqa: E402  (the scrape job, #3720)
 import _registry_lib as registry_lib  # noqa: E402
 from _lib_exitcodes import Report  # noqa: E402
-from _lib_io import exit_on_yaml_file_error, load_yaml_file  # noqa: E402  (the metric dictionary, as its other readers read it)
 from _lib_validation import i18n_text  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[3]
 DRIVERS_DIR = _REPO / "scripts" / "ops" / "exporter_capture"
-METRIC_DICTIONARY = _REPO / "scripts" / "tools" / "metric-dictionary.yaml"
 NAME = "check_exporter_capture"
 
 #: Packs counted as covered without a capture of their own, with why. Stated
@@ -385,30 +382,9 @@ def _why(node: dict, captures: dict) -> str:
     return f"{what}; the family was seen in {', '.join(seen_in)}"
 
 
-def dictionary_findings(pack: str, meta: dict, captures: dict, dictionary: dict) -> list[str]:
-    """metric-dictionary keys filed under *pack* that no capture serves and
-    the pack does not list as an older exporter's name (#4451). A key is a
-    series name exactly as a sample carries it: migrate_rule looks a legacy
-    rule's metric up by exact name (`lookup_dictionary`), so a key that is
-    only a prefix of a served name (`x` beside `x_total`, or beside an
-    unrelated gauge `x_sum`) matches nothing a rule can read."""
-    served = {n for samples in captures.values() for n, _, _ in samples}
-    older = {a["metric"] for a in meta.get("unchecked_alternatives") or []}
-    out = []
-    for key, info in sorted((dictionary or {}).items()):
-        if not isinstance(info, dict) or info.get("rule_pack") != pack or key in older:
-            continue
-        if key not in served:
-            out.append(f"metric-dictionary.yaml files {key} under the {pack} pack, and no capture "
-                       "serves it — migrate_rule would match legacy rules on a name the pinned "
-                       "exporter does not have: correct the key, or remove the entry")
-    return out
-
-
 def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path | None" = None,
-                     binary: "str | None" = None, dictionary: "dict | None" = None) -> list[str]:
-    """Findings of *pack* against *captures* (capture id -> samples). The
-    metric dictionary is the committed one unless *dictionary* is given."""
+                     binary: "str | None" = None) -> list[str]:
+    """Findings of *pack* against *captures* (capture id -> samples)."""
     meta = doc["packs"][pack]
     prefixes = tuple(meta.get("metric_prefixes") or ())
     if not prefixes:
@@ -489,12 +465,6 @@ def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path |
             out.append(f"capture {cid} serves none of the pack's presence selectors "
                        f"({', '.join(presence)}) — the liveness rules would read this exporter as absent")
     out += identity_findings(registry_lib.pack_exporters(doc).get(pack) or [], captures)
-    if dictionary is None:
-        dictionary = load_yaml_file(METRIC_DICTIONARY) or {}
-    if not isinstance(dictionary, dict):
-        raise CannotRun(f"{METRIC_DICTIONARY} is not a mapping of metric names "
-                        f"(its top level is a {type(dictionary).__name__})")
-    out += dictionary_findings(pack, meta, captures, dictionary)
     return out
 
 
@@ -516,7 +486,6 @@ def identity_findings(entries: list[dict], captures: dict) -> list[str]:
 
 # ── main ────────────────────────────────────────────────────────────────────
 
-@exit_on_yaml_file_error  # #4451: the metric dictionary unreadable → rc 2, the file named
 def main() -> "int | Report":
     ap = argparse.ArgumentParser(description=i18n_text(
         "rule pack 讀的每個原始指標選擇器，都要被 registry 釘住的真實 exporter 的 /metrics 供應"
@@ -560,8 +529,8 @@ def main() -> "int | Report":
         if args.pack:
             captures = read_captures(args.capture, capture_ids(_entries(doc, args.pack)))
             found = {args.pack: capture_findings(args.pack, doc, captures)}
-            what = (f"every raw selector of the {args.pack} pack, and every metric-dictionary key "
-                    f"filed under it, is served by its pinned exporter ({', '.join(captures)})")
+            what = (f"every raw selector of the {args.pack} pack is served by its pinned "
+                    f"exporter ({', '.join(captures)})")
         else:
             found = {"registry": coverage_problems(doc) + driver_problems(doc)}
             checked = sorted(registry_lib.pack_exporters(doc))
