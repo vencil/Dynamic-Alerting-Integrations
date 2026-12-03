@@ -202,6 +202,7 @@ _THRESHOLD_EXPORTER_METRICS = (
     # #4263: internal/scrape/config_metrics.go, read by ConfigExpiryRebuildOverdue
     "da_config_valid_until_unixtime_seconds",
     "da_tenant_metrics_over_limit",
+    "da_partition_owner",  # #4391: internal/scrape/collector.go partitionOwnerDesc
     "user_severity_dedup",
     "user_silent_mode",
     "user_state_filter",
