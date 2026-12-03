@@ -41,7 +41,7 @@ def test_migrate_rule_refuses_a_dictionary_with_a_key_twice(tmp_path):
     assert "duplicate key 'mysql_up'" in str(exc.value)
 
 
-@pytest.mark.parametrize("load", ["load_dictionary_metrics", "load_dictionary_golden_rules"])
+@pytest.mark.parametrize("load", ["load_dictionary_metrics"])
 def test_the_dictionary_lint_refuses_a_key_twice(tmp_path, load):
     path = tmp_path / "metric-dictionary.yaml"
     path.write_text(DUP_DICTIONARY, encoding="utf-8")

@@ -411,7 +411,7 @@
         "class_loading"
       ],
       "display": "JVM (Micrometer / client_java / jmx_exporter)",
-      "exporterFull": "Micrometer (Spring Boot Actuator), prometheus/client_java or prometheus/jmx_exporter",
+      "exporterFull": "prometheus/client_java or Micrometer",
       "dependencies": {
         "suggests": [
           "kubernetes"

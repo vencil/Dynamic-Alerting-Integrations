@@ -27,13 +27,11 @@
 #   - t-zero: a limit that reads 0 on the current names → no sample.
 #   - t-single: client_java / jmx_exporter >= 1.0, one series for the heap, 85 %.
 #   - t-legacy: jmx_exporter < 1.0 names only (jvm_memory_bytes_used /
-#     jvm_memory_bytes_max), 88 %. With only the current names this tenant has
-#     no sample and no alert.
-#   - t-same: both name sets on the SAME label set, 50 % and 97 % → 97. A bare
-#     `or` keeps the left side and reads 50.
+#     jvm_memory_bytes_max), 88 % → no sample, no alert: those names are no
+#     longer read (#3833; no library the pack is checked against serves them).
+#   - t-same: both name sets on the SAME label set, 50 % and 97 % → 50, the
+#     current names only.
 #   - t-nolimit: the only max is -1 → no sample, no alert.
-#   - t-nolimit-legacy / t-zero-legacy: the legacy names with a max of -1 and
-#     of 0 → no sample either way.
 #   - t-equal: exactly 80 % against a warning of 80 → no alert.
 #   - t-nonheap: area="nonheap" at 99 % is not heap → no sample.
 rule_files:
@@ -145,12 +143,6 @@ tests:
       - series: 'user_threshold{tenant="t-zero", component="jvm", metric="memory", severity="warning"}'
         values: '80x60'
 
-      - series: 'jvm_memory_bytes_used{tenant="t-zero-legacy", instance="app-0", area="heap"}'
-        values: '5x60'
-      - series: 'jvm_memory_bytes_max{tenant="t-zero-legacy", instance="app-0", area="heap"}'
-        values: '0x60'
-      - series: 'user_threshold{tenant="t-zero-legacy", component="jvm", metric="memory", severity="warning"}'
-        values: '80x60'
 
 
       - series: 'jvm_memory_used_bytes{tenant="t-two", instance="app-0", area="heap"}'
@@ -196,12 +188,6 @@ tests:
       - series: 'user_threshold{tenant="t-nolimit", component="jvm", metric="memory", severity="warning"}'
         values: '80x60'
 
-      - series: 'jvm_memory_bytes_used{tenant="t-nolimit-legacy", instance="app-0", area="heap"}'
-        values: '500x60'
-      - series: 'jvm_memory_bytes_max{tenant="t-nolimit-legacy", instance="app-0", area="heap"}'
-        values: '-1x60'
-      - series: 'user_threshold{tenant="t-nolimit-legacy", component="jvm", metric="memory", severity="warning"}'
-        values: '80x60'
 
       - series: 'jvm_memory_used_bytes{tenant="t-equal", instance="app-0", area="heap"}'
         values: '80x60'
@@ -231,10 +217,8 @@ tests:
             value: 90
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-single"}'
             value: 85
-          - labels: 'tenant:jvm_memory_used:percent{tenant="t-legacy"}'
-            value: 88
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-same"}'
-            value: 97
+            value: 50
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-equal"}'
             value: 80
           - labels: 'tenant:jvm_memory_used:percent{tenant="t-zgen"}'
@@ -266,10 +250,6 @@ tests:
             value: 1
           - labels: '{alertname="JVMMemoryPressure", tenant="t-single", severity="warning"}'
             value: 1
-          - labels: '{alertname="JVMMemoryPressure", tenant="t-legacy", severity="warning"}'
-            value: 1
-          - labels: '{alertname="JVMMemoryPressure", tenant="t-same", severity="warning"}'
-            value: 1
           - labels: '{alertname="JVMMemoryPressure", tenant="t-crit", severity="warning"}'
             value: 1
           - labels: '{alertname="JVMMemoryPressure", tenant="t-crit-equal", severity="warning"}'
@@ -286,7 +266,7 @@ tests:
         eval_time: 2m30s
         exp_samples:
           - labels: '{alertname="JVMMemoryPressure"}'
-            value: 10
+            value: 8
           - labels: '{alertname="JVMMemoryPressureCritical"}'
             value: 1
       # At 4m the critical has fired; the warning has not.
@@ -300,7 +280,7 @@ tests:
         eval_time: 7m
         exp_samples:
           - labels: '{alertname="JVMMemoryPressure"}'
-            value: 10
+            value: 8
           - labels: '{alertname="JVMMemoryPressureCritical"}'
             value: 1
 

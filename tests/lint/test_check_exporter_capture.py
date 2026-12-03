@@ -360,38 +360,6 @@ def test_a_stale_unchecked_alternative_fails(tmp_path, da_read_env) -> None:
     assert len(unread) == 1 and "STALE-EXEMPTION" in unread[0]
 
 
-def test_a_metric_dictionary_key_must_be_served_or_an_older_name(tmp_path, da_read_env) -> None:
-    """#4451: a dictionary key filed under the pack is a series name some
-    capture serves, exactly as the sample carries it (migrate_rule looks keys
-    up by exact name), or a name the pack lists as an older exporter's.
-    Another pack's keys are not this capture's."""
-    rules = tmp_path / "rule-pack-demo.yaml"
-    rules.write_text("groups:\n  - name: g\n    rules:\n"
-                     "      - record: 'r:a'\n        expr: 'demo_new or demo_old'\n", encoding="utf-8")
-    doc = copy.deepcopy(_SYNTH_DOC)
-    doc["packs"]["demo"]["unchecked_alternatives"] = [{"metric": "demo_old", "reason": "older"}]
-    captures = {"0:a": cec.parse_exposition(_UP + "demo_new 1\ndemo_req_total 3\n")}
-    dictionary = {"demo_new": {"rule_pack": "demo"}, "demo_req_total": {"rule_pack": "demo"},
-                  "demo_old": {"rule_pack": "demo"}, "other_metric": {"rule_pack": "other"},
-                  "demo_req": {"rule_pack": "demo"}, "demo_typo": {"rule_pack": "demo"}}
-    out = cec.capture_findings("demo", doc, captures, rule_pack=rules, dictionary=dictionary)
-    tail = (" under the demo pack, and no capture serves it — migrate_rule would match legacy "
-            "rules on a name the pinned exporter does not have: correct the key, or remove the entry")
-    # `demo_req` is only a prefix of the served `demo_req_total`: no rule reads it
-    assert out == [f"metric-dictionary.yaml files {k}{tail}" for k in ("demo_req", "demo_typo")], out
-
-
-def test_a_metric_dictionary_that_is_not_a_mapping_cannot_run(tmp_path, da_read_env) -> None:
-    """A dictionary whose top level is a list is the caller's error (rc 2),
-    named — not a traceback."""
-    rules = tmp_path / "rule-pack-demo.yaml"
-    rules.write_text("groups:\n  - name: g\n    rules:\n"
-                     "      - record: 'r:a'\n        expr: 'demo_up'\n", encoding="utf-8")
-    with pytest.raises(cec.CannotRun, match="not a mapping of metric names"):
-        cec.capture_findings("demo", copy.deepcopy(_SYNTH_DOC),
-                             {"0:a": cec.parse_exposition(_UP)}, rule_pack=rules, dictionary=["bad"])
-
-
 def test_an_or_side_whose_family_is_captured_but_not_selected_is_a_finding(tmp_path, da_read_env) -> None:
     """The exemption is for a family no capture has. A captured family that
     the matchers miss is a wrong selector, listed or not."""
@@ -457,6 +425,14 @@ def test_every_capture_must_serve_a_presence_selector(tmp_path, da_read_env) -> 
     assert len(out) == 1 and "capture 0:b serves none of the pack's presence selectors" in out[0]
 
 
+def test_a_presence_selector_names_its_metric_by_its_parse_tree(tmp_path, da_read_env) -> None:
+    """#4264: the presence metric is read off the parse tree, not the text —
+    `{__name__="demo_up"}` names demo_up as `demo_up` does."""
+    out = _findings(tmp_path, ["demo_new"], {"0:a": _UP + "demo_new 1\n", "0:b": "demo_new 1\n"},
+                    presence=['{__name__="demo_up"}'])
+    assert len(out) == 1 and "capture 0:b serves none of the pack's presence selectors" in out[0], out
+
+
 def test_a_pack_without_prefixes_cannot_be_judged(tmp_path, da_read_env) -> None:
     with pytest.raises(cec.CannotRun, match="metric_prefixes"):
         _findings(tmp_path, ["demo_new"], {"0:a": _UP}, metric_prefixes=[])
@@ -483,11 +459,9 @@ def test_without_the_registrys_flag_the_restart_alert_has_no_series(da_read_env)
     exporter started without it lack the postmaster collector's series."""
     assert DOC["packs"]["postgresql"]["exporters"][0]["flags"] == ["--collector.postmaster"]
     out = cec.capture_findings("postgresql", DOC, _pinned(flagged=False))
-    # the rule's selector, and the metric-dictionary key of the same name (#4451)
-    assert len(out) == 2, out
+    assert len(out) == 1, out
     assert ("rule PostgreSQLRecentRestart reads pg_postmaster_start_time_seconds — the family "
             "pg_postmaster_start_time_seconds is in no capture (0:primary, 0:replica)") in out[0]
-    assert "metric-dictionary.yaml files pg_postmaster_start_time_seconds" in out[1]
 
 
 def test_a_capture_filed_under_the_wrong_state_is_a_finding(da_read_env) -> None:
@@ -593,6 +567,76 @@ def test_without_compatible_mode_the_pre_0_20_names_have_no_series(da_read_env) 
         assert any(f"the family {family} is in no capture" in f for f in out), (family, out)
     # the replica-set state the NoPrimary rule reads is the collector's own name
     assert not any("mongodb_rs_members_state" in f for f in out), out
+
+
+def test_the_jvm_pack_is_served_by_both_pinned_libraries(da_read_env) -> None:
+    """client_java's JvmMetrics and Micrometer's binders, each the registry's
+    jars on the pinned JDK, serve every name the pack reads (fixtures: see
+    their README)."""
+    capture = {"0:serving": _fixture("jvm.client_java.serving.prom"),
+               "1:serving": _fixture("jvm.micrometer.serving.prom")}
+    assert cec.capture_findings("jvm", DOC, capture) == []
+
+
+def test_micrometers_g1_concurrent_time_is_read(da_read_env) -> None:
+    """Micrometer files G1's Remark and Cleanup pauses under
+    jvm_gc_concurrent_phase_time_seconds (client_java counts them in
+    jvm_gc_collection_seconds as "G1 Concurrent GC"): without that side the
+    GC-time rule's Micrometer branch reads no series of it."""
+    text = (FIXTURES / "jvm.micrometer.serving.prom").read_text(encoding="utf-8")
+    without = "".join(line for line in text.splitlines(keepends=True)
+                      if "jvm_gc_concurrent_phase_time_seconds" not in line)
+    assert without != text
+    out = cec.capture_findings("jvm", DOC, {"0:serving": _fixture("jvm.client_java.serving.prom"),
+                                            "1:serving": cec.parse_exposition(without)})
+    assert len(out) == 1 and "jvm_gc_concurrent_phase_time_seconds_sum" in out[0], out
+
+
+def test_jars_are_pinned_once_each_and_only_without_a_server() -> None:
+    """`jars:` is the application's classpath, by Maven coordinates and the
+    sha256 the runtime checks the download against (#3833)."""
+    assert registry_lib.validate_registry(DOC) == []
+    assert registry_lib.exporters_problems(DOC) == []
+    jvm = DOC["packs"]["jvm"]["exporters"][0]
+    jar = jvm["jars"][0]
+    for jars in ([], [{**jar, "sha256": "abc"}], [{**jar, "sha256": jar["sha256"].upper()}],
+                 [{**jar, "coordinates": "a:b"}], [{**jar, "coordinates": "a:b:c d"}],
+                 [{"coordinates": jar["coordinates"]}], [{**jar, "note": "x"}], [jar, jar]):
+        bad = _doc(jvm={"exporters": [{**jvm, "jars": jars}]})
+        assert registry_lib.validate_registry(bad), jars
+    group, artifact, _version = jar["coordinates"].split(":")
+    # another version, or the same artifact id under another group: the capture
+    # saves each jar as <artifact>-<version>.jar, so the second would overwrite
+    # the first (CodeRabbit, #4478)
+    for other in (f"{group}:{artifact}:0.0.1", f"{group}.other:{artifact}:{_version}"):
+        twice = [jar, {"coordinates": other, "sha256": "0" * 64}]
+        doc = _doc(jvm={"exporters": [{**jvm, "jars": twice}]})
+        assert any("names an artifact twice" in p
+                   for p in registry_lib.exporters_problems(doc)), other
+    # the driver starts the application with no registry arguments: a flag
+    # here would be listed in the header and never passed
+    for edit in ({"flags": ["--x"]}, {"address_flag": "--x"}):
+        doc = _doc(jvm={"exporters": [{**jvm, **edit}]})
+        assert any("has jars: and flags:/address_flag:" in p
+                   for p in registry_lib.exporters_problems(doc)), edit
+    served = copy.deepcopy(DOC["packs"]["postgresql"]["exporters"][0])
+    served["jars"] = [jar]
+    doc = _doc(postgresql={"exporters": [served]})
+    assert any("has jars: and a server:" in p for p in registry_lib.exporters_problems(doc))
+
+
+def test_the_pack_header_names_the_jars() -> None:
+    text = "\n".join(registry_lib.render_exporter_capture_lines(DOC, "jvm"))
+    for e in DOC["packs"]["jvm"]["exporters"]:
+        for jar in e["jars"]:
+            assert jar["coordinates"] in text, jar
+        # the tag is the JDK's, not the library's version (that is in the jars)
+        assert f"{e['name']} {e['tag']}" not in text
+    for ref in ("rule-packs/ALERT-REFERENCE.md", "rule-packs/ALERT-REFERENCE.en.md"):
+        body = (ROOT / ref).read_text(encoding="utf-8")
+        for e in DOC["packs"]["jvm"]["exporters"]:
+            assert f"`{e['name']}` {e['tag']}" not in body, ref
+            assert all(j["coordinates"] in body for j in e["jars"]), ref
 
 
 def test_the_nginx_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:

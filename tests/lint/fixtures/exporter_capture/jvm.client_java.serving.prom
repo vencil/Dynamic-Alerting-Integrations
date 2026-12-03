@@ -1,0 +1,19 @@
+# HELP jvm_gc_collection_seconds Time spent in a given JVM garbage collector in seconds.
+# TYPE jvm_gc_collection_seconds summary
+jvm_gc_collection_seconds_count{gc="G1 Concurrent GC"} 119
+jvm_gc_collection_seconds_sum{gc="G1 Concurrent GC"} 0.143
+jvm_gc_collection_seconds_count{gc="G1 Old Generation"} 4
+jvm_gc_collection_seconds_sum{gc="G1 Old Generation"} 0.047
+jvm_gc_collection_seconds_count{gc="G1 Young Generation"} 386
+jvm_gc_collection_seconds_sum{gc="G1 Young Generation"} 1.157
+# HELP jvm_memory_max_bytes Max (bytes) of a given JVM memory area.
+# TYPE jvm_memory_max_bytes gauge
+jvm_memory_max_bytes{area="heap"} 2.68435456E8
+jvm_memory_max_bytes{area="nonheap"} -1.0
+# HELP jvm_memory_used_bytes Used bytes of a given JVM memory area.
+# TYPE jvm_memory_used_bytes gauge
+jvm_memory_used_bytes{area="heap"} 9.774312E7
+jvm_memory_used_bytes{area="nonheap"} 2.28982E7
+# HELP jvm_threads_current Current thread count of a JVM
+# TYPE jvm_threads_current gauge
+jvm_threads_current 8.0

@@ -74,9 +74,9 @@ Why each metric (read from the exporter's own source):
                 kbudde/rabbitmq_exporter and its ``rabbitmq_up`` are no
                 longer supported).
 * jvm           ``jvm_memory_used_bytes`` — the heap used series of
-                client_java / jmx_exporter / Micrometer — and
-                ``jvm_memory_bytes_used`` — jmx_exporter before 1.0; the two
-                names rule-pack-jvm.yaml reads. Many applications expose
+                client_java, Micrometer and the jmx_exporter javaagent >= 1.0
+                (#3833: jmx_exporter before 1.0 and its
+                ``jvm_memory_bytes_used`` are no longer read). Many applications expose
                 ``jvm_*`` without anyone meaning to run "a JVM exporter", so
                 the registry marks the pack ``undeclared_notice: false``:
                 TenantExporterUndeclared does not name it, a tenant may still

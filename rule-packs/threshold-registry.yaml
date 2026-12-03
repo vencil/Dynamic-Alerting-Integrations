@@ -342,13 +342,60 @@ packs:
         states: [serving]
   jvm:
     display: JVM (Micrometer / client_java / jmx_exporter)
-    exporter: Micrometer (Spring Boot Actuator), prometheus/client_java or prometheus/jmx_exporter
+    exporter: prometheus/client_java or Micrometer
     default_on: false
     rule_pack_file: rule-packs/rule-pack-jvm.yaml
     metric_prefixes: [jvm_]
     presence:
       - jvm_memory_used_bytes
-      - jvm_memory_bytes_used
+    # No exporter process: the metrics come from a library inside the
+    # application. The image is a JDK; the jars are the library, the smallest
+    # set its JVM metrics run with (Maven resolves more); the application is
+    # scripts/ops/exporter_capture/jvm/. The jmx_exporter javaagent >= 1.0
+    # serves client_java's names (1.0.1 run on JDK 21, not in CI); < 1.0 served
+    # jvm_memory_bytes_*, which the pack no longer reads (#3833).
+    exporters:
+      - name: prometheus/client_java
+        image: eclipse-temurin
+        tag: "25.0.5.1_2-jdk"
+        digest: sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec
+        flags: []
+        jars:
+          - coordinates: io.prometheus:prometheus-metrics-instrumentation-jvm:1.10.0
+            sha256: d9a4085ee0c59f77d73ae3c7024af28a2cfe5079a07541140a471567edc548ae
+          - coordinates: io.prometheus:prometheus-metrics-core:1.10.0
+            sha256: a83cb5935bf71c3c0595929d82a321f0c6fbd7dcfb963d9d6d2ef37407ecc470
+          - coordinates: io.prometheus:prometheus-metrics-model:1.10.0
+            sha256: 7f3aefbe01052f993e4b7fdee2e4c11770c347a48385d7cfd13c36b7c475d34f
+          - coordinates: io.prometheus:prometheus-metrics-config:1.10.0
+            sha256: c934d7b26cbd21a03f0a60c94b813272de261673c5a0b6ca053d6bf54f35ee96
+          - coordinates: io.prometheus:prometheus-metrics-exposition-textformats:1.10.0
+            sha256: 3feb08530c19c961d358d0379bb40beb4b1a7bc42d32164188524306ce5ffb70
+        states: [serving]
+      - name: Micrometer
+        image: eclipse-temurin
+        tag: "25.0.5.1_2-jdk"
+        digest: sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec
+        flags: []
+        # micrometer-registry-prometheus 1.17.2 is built on client_java 1.7.0.
+        jars:
+          - coordinates: io.micrometer:micrometer-registry-prometheus:1.17.2
+            sha256: 407d7da0bf04caaabc53203344835b8d0587f6c3c10b4358a7689bb0e584427b
+          - coordinates: io.micrometer:micrometer-core:1.17.2
+            sha256: e28ddecbd27477cc7020defd1c2061a3d8b6b2e543d90856186711fe7f346532
+          - coordinates: io.micrometer:micrometer-commons:1.17.2
+            sha256: af8c85e879025ce30c381e6810e14c4f52b4150894e36c815860d14763271348
+          - coordinates: io.micrometer:micrometer-observation:1.17.2
+            sha256: d3ff53cfa0532dc1af0de349073f9aeb985e01f4b88c1d904350178805859695
+          - coordinates: io.prometheus:prometheus-metrics-core:1.7.0
+            sha256: f9e5f1c8a20073347c88941d43e8c64ae6810afe0a61cbfe9c2f4efffe72808b
+          - coordinates: io.prometheus:prometheus-metrics-model:1.7.0
+            sha256: e6d94538f8735c4161c36a660298f3a0fa8e4b281ceaf209723aaf9e212d292d
+          - coordinates: io.prometheus:prometheus-metrics-config:1.7.0
+            sha256: bc9455f938df76ec4add13fe31903a5bb583c605679a16a779d6a6c2b21218f2
+          - coordinates: io.prometheus:prometheus-metrics-exposition-textformats:1.7.0
+            sha256: 7e49065895a35181c57f2c3c6d07b7b3f9b5754cd6422e0a7bd793f20a29c28a
+        states: [serving]
     undeclared_notice: false
   nginx:
     display: Nginx (nginx-prometheus-exporter)

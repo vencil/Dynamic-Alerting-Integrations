@@ -1260,6 +1260,9 @@ def _well_formed_exporter(entry) -> bool:
             and _is_str_list(entry.get("flags")) and _is_str_list(entry.get("states"))
             and isinstance(entry.get("address_flag", ""), str)
             and _is_str_list(entry.get("config", []))
+            and isinstance(entry.get("jars", []), list)
+            and all(isinstance(j, dict) and isinstance(j.get("coordinates"), str)
+                    and isinstance(j.get("sha256"), str) for j in entry.get("jars", []))
             and isinstance(server, dict)
             and (not server or all(isinstance(server.get(k), str) for k in ("image", "tag", "digest")))
             and isinstance(identity, dict)
@@ -1325,6 +1328,24 @@ def exporters_problems(doc: dict) -> list[str]:
                     f"pack {name!r}: exporters[{i}] has both a bare `--` in flags and an "
                     f"address_flag — {address_flag}=… goes after the flags, past `--`, where "
                     "it is no longer read as an option")
+            if e.get("jars") and e.get("server"):
+                problems.append(
+                    f"pack {name!r}: exporters[{i}] has jars: and a server: — jars: are the "
+                    "libraries of an image that is its own server (the application)")
+            if e.get("jars") and (e["flags"] or e.get("address_flag")):
+                problems.append(
+                    f"pack {name!r}: exporters[{i}] has jars: and flags:/address_flag: — the "
+                    "driver starts the application itself and passes it no arguments, so the "
+                    "pack header would list flags the check never ran with")
+            # by artifact id alone: the capture saves a jar as <artifact>-<version>.jar,
+            # so the same artifact id under two groups would land on one file
+            coords = [j["coordinates"].split(":")[1] for j in e.get("jars") or []
+                      if j["coordinates"].count(":") == 2]
+            if len(coords) != len(set(coords)):
+                problems.append(
+                    f"pack {name!r}: exporters[{i}].jars names an artifact twice "
+                    f"({sorted({c for c in coords if coords.count(c) > 1})}) — one classpath "
+                    "holds one version of it, and the capture saves each jar by artifact name")
             if e.get("config") and e.get("server"):
                 problems.append(
                     f"pack {name!r}: exporters[{i}] has config: and a server: — config: is the "
@@ -2018,13 +2039,19 @@ def render_exporter_capture_lines(doc: dict, pack_name: str) -> list[str]:
         flags = " ".join(start_flags(e, "<伺服器位址>")) or "（無；全用預設值）"
         server = e.get("server")
         target = f"{server['image']} {server['tag']}" if server else "映像本身（/metrics 由伺服器自己提供）"
+        # An entry with jars: is a library inside an application; its tag is
+        # the JDK's, and the library's version is in the jar list below.
+        title = (f"{e['name']}（跑在 {e['image']} {e['tag']} 上）" if e.get("jars")
+                 else f"{e['name']} {e['tag']}")
         lines += [
-            f"#   {e['name']} {e['tag']}",
+            f"#   {title}",
             f"#     映像：{e['image']}@{e['digest']}",
             f"#     啟動旗標（非預設，少了就有規則讀不到資料）：{flags}",
         ]
         lines += [f"#     設定檔要有的行（非預設，少了就有規則讀不到資料）：{line}"
                   for line in e.get("config") or []]
+        lines += [f"#     應用程式 classpath 上的函式庫：{j['coordinates']}"
+                  for j in e.get("jars") or []]
         lines += [f"#     核對對象：{target}；狀態：{'、'.join(e['states'])}"]
     for alt in meta.get("unchecked_alternatives") or []:
         if not (isinstance(alt, dict) and isinstance(alt.get("metric"), str) and "reason" in alt):
