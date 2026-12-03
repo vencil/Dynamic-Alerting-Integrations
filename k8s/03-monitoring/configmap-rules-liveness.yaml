@@ -234,22 +234,24 @@ data:
     \ partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=\\\
     \"\\\"})\\n    unless on(tenant, partition_instance, tablespace)\\n    label_replace(oracledb_tablespace_used_percent\
     \ or db2_tablespace_used_percent, \\\"partition_instance\\\", \\\"$1\\\", \\\"\
-    instance\\\", \\\"(.*)\\\")\\n  )\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'An entry of tenant {{ $labels.tenant }}''s _partition_owners\
-    \ hands tablespace {{ $labels.tablespace }} on instance {{ $labels.partition_instance\
-    \ }} to {{ $labels.partition_tenant }}, and no Oracle or DB2 tablespace series\
-    \ of tenant {{ $labels.tenant }} has that instance and tablespace. {{ $labels.partition_tenant\
-    \ }} gets no alert for it until one does. Compare the entry with the instance\
-    \ and tablespace labels the exporter''s series carry: instance is the scrape address,\
-    \ which changes when the scrape target is a pod IP and the pod is recreated. Remove\
-    \ the entry if the tablespace was dropped. A DB2 tablespace that auto-resizes\
-    \ with no maximum (MAXSIZE NONE, the default of a database''s automatic-storage\
-    \ tablespaces) is never served as db2_tablespace_used_percent, so an entry for\
-    \ one never matches: set a MAXSIZE on it, or remove the entry (its space is bounded\
-    \ by the storage path''s file system, whose alerts stay with the owner).'\n  \
-    \    description_zh: 租戶 {{ $labels.tenant }} 的 _partition_owners 有一個條目把實例 {{ $labels.partition_instance\
+    instance\\\", \\\"(.*)\\\")\\n  )\\n)\\nand on(tenant)\\ncount by(tenant, da_cluster)\
+    \ (oracledb_tablespace_used_percent or db2_tablespace_used_percent)\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 30m\n   \
+    \ labels:\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: 'An entry of tenant\
+    \ {{ $labels.tenant }}''s _partition_owners hands tablespace {{ $labels.tablespace\
+    \ }} on instance {{ $labels.partition_instance }} to {{ $labels.partition_tenant\
+    \ }}, and no Oracle or DB2 tablespace series of tenant {{ $labels.tenant }} has\
+    \ that instance and tablespace. {{ $labels.partition_tenant }} gets no alert for\
+    \ it until one does. Compare the entry with the instance and tablespace labels\
+    \ the exporter''s series carry: instance is the scrape address, which changes\
+    \ when the scrape target is a pod IP and the pod is recreated. Remove the entry\
+    \ if the tablespace was dropped. A DB2 tablespace that auto-resizes with no maximum\
+    \ (MAXSIZE NONE, the default of a database''s automatic-storage tablespaces) is\
+    \ never served as db2_tablespace_used_percent, so an entry for one never matches:\
+    \ set a MAXSIZE on it, or remove the entry (its space is bounded by the storage\
+    \ path''s file system, whose alerts stay with the owner).'\n      description_zh:\
+    \ 租戶 {{ $labels.tenant }} 的 _partition_owners 有一個條目把實例 {{ $labels.partition_instance\
     \ }} 的 tablespace {{ $labels.tablespace }} 交給 {{ $labels.partition_tenant }}，但租戶\
     \ {{ $labels.tenant }} 沒有任何 Oracle 或 DB2 tablespace 序列帶這個 instance 與 tablespace。在對上之前，{{\
     \ $labels.partition_tenant }} 收不到這個分區的告警。請拿條目和 exporter 序列上的 instance、tablespace\

@@ -41,8 +41,9 @@ to the owner (their ``tenant`` is the owner):
 
 * PartitionOwnerConflict — two rows for one partition (:func:`conflict_expr`).
 * PartitionOwnerUnmatched — a row no raw series of any partition metric
-  matches (:func:`unmatched_expr`): ``instance`` is a scrape address nothing
-  can check before the series exist.
+  matches while the owner has partition series at all (:func:`unmatched_expr`):
+  ``instance`` is a scrape address nothing can check before the series exist;
+  an owner with none (its exporter not answering) is TenantExporterAbsent's.
 
 Regenerate after editing :data:`PARTITION_METRICS` or a template::
 
@@ -176,7 +177,10 @@ def conflict_expr() -> str:
 
 def unmatched_expr() -> str:
     """PartitionOwnerUnmatched: a declaration no raw series of a partition
-    metric of its label matches, outside the owner's maintenance."""
+    metric of its label matches, while the owner has partition series at all
+    (an exporter that is not answering is TenantExporterAbsent's, not a
+    declaration that matches nothing), outside the owner's maintenance."""
+    all_metrics = " or ".join(m for rows in PARTITION_METRICS.values() for _r, m, _l in rows)
     branches = []
     for label in partition_labels():
         metrics = " or ".join(m for rows in PARTITION_METRICS.values()
@@ -192,6 +196,8 @@ def unmatched_expr() -> str:
         "(",
         _indent("\nor\n".join(branches), 1),
         ")",
+        "and on(tenant)",
+        f"count by(tenant, da_cluster) ({all_metrics})",
         _MAINTENANCE_TAIL,
     ])
 

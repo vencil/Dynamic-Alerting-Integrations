@@ -390,7 +390,8 @@ groups:
       # 宣告了卻沒有對應的序列：instance 是抓取位址（平台附的抓取設定裡是 <pod IP>:<port>，
       # pod 重建就會變），da-guard 在序列出現之前無從檢查。分區沒有對應序列時，宣告的
       # 租戶收不到這個分區的告警。30 分鐘：tablespace 序列在 exporter 設定裡 10 分鐘才
-      # 過期，exporter 重啟、實例短暫不可用不應該觸發。擁有者維護中時不響。
+      # 過期，exporter 重啟、實例短暫不可用不應該觸發。擁有者完全沒有 tablespace 序列時
+      # （exporter 沒在回應）不響：那是 TenantExporterAbsent 的事。擁有者維護中時不響。
       - alert: PartitionOwnerUnmatched
         expr: |
           (
@@ -400,6 +401,8 @@ groups:
               label_replace(oracledb_tablespace_used_percent or db2_tablespace_used_percent, "partition_instance", "$1", "instance", "(.*)")
             )
           )
+          and on(tenant)
+          count by(tenant, da_cluster) (oracledb_tablespace_used_percent or db2_tablespace_used_percent)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 30m

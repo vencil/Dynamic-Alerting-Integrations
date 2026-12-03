@@ -245,3 +245,17 @@ tests:
             value: 85
           - labels: 'tenant:oracle_tablespace_used_percent:max{tenant="t-other"}'
             value: 50
+
+  # G: the owner's exporter is not answering — no tablespace series of the
+  # owner at all. Every declaration matches nothing, but that is
+  # TenantExporterAbsent's to say: PartitionOwnerUnmatched stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-other", instance="ora2:9161", tablespace="X", type="PERMANENT"}'
+        values: '50x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: PartitionOwnerUnmatched
+        exp_alerts: []
