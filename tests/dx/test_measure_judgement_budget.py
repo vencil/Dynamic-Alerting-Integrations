@@ -158,7 +158,7 @@ def staged(monkeypatch, tmp_path):
     monkeypatch.setattr(mjb, "read_limits", lambda chart, values: dict(LIMITS))
     monkeypatch.setattr(mjb, "prepare_repo",
                         lambda *a: (str(tmp_path / "tree"), str(tmp_path / "repo")))
-    monkeypatch.setattr(mjb, "choose_writes", lambda repo, g: [dict(WRITE)])
+    monkeypatch.setattr(mjb, "choose_writes", lambda source, repo, g: [dict(WRITE)])
     monkeypatch.setattr(mjb, "_git", lambda repo, *a: "0" * 40)
     monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0})
     plan = {"run": lambda lim: _run(lim), "fraction": lambda lim: _run(lim),
@@ -288,6 +288,43 @@ def test_a_report_the_judgement_process_cannot_write_is_exit_2_not_a_traceback(
     assert "judgement process: cannot write" in err and "Traceback" not in err, err
 
 
+@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="needs /dev/full")
+def test_a_report_failure_is_exit_2_even_when_stderr_cannot_be_written(monkeypatch, tmp_path):
+    """The disk is full for the job's stderr too: the line is lost, the
+    exit status is not (CodeRabbit, #4496)."""
+    import json
+    job = tmp_path / "job"
+    job.mkdir()
+    (job / "stderr").symlink_to("/dev/full")  # every write: ENOSPC
+    spec = {"job_dir": str(job), "report": str(tmp_path / "missing" / "report.json")}
+    (tmp_path / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
+    monkeypatch.setattr(mjb, "judge", lambda spec: {"ok": True})
+    monkeypatch.chdir(tmp_path)
+    saved = [os.dup(0), os.dup(1), os.dup(2)]
+    monkeypatch.setattr(sys, "stderr", open(2, "w", encoding="utf-8", closefd=False))
+    try:
+        rc = mjb._judge_main(str(tmp_path / "spec.json"))
+    finally:
+        for fd, old in enumerate(saved):
+            os.dup2(old, fd)
+            os.close(old)
+    assert rc == mjb.EXIT_NOT_MEASURED
+
+
+def test_the_value_bumped_is_the_committed_one_not_a_later_edit(tmp_path):
+    """The tree is read in place: a file edited after prepare_repo committed
+    it must not pair the base commit with a write from the newer version
+    (CodeRabbit, #4496)."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "t.yaml").write_bytes(b"tenants:\n  t1:\n    x: 1\n")
+    work = tmp_path / "work"
+    work.mkdir()
+    _source, repo = mjb.prepare_repo(str(tree), str(work), 0, 0, "/unused")
+    (tree / "t.yaml").write_bytes(b"tenants:\n  t1:\n    x: 20\n")
+    assert mjb._bump_value(repo, "t.yaml") == b"tenants:\n  t1:\n    x: 2\n"
+
+
 def test_a_job_directory_that_cannot_be_made_is_exit_2_named(staged, monkeypatch, tmp_path,
                                                             capsys):
     """The run's temporary directory is unusable (here: a file in its place):
@@ -298,7 +335,7 @@ def test_a_job_directory_that_cannot_be_made_is_exit_2_named(staged, monkeypatch
     monkeypatch.setattr(mjb, "read_limits", lambda chart, values: dict(LIMITS))
     monkeypatch.setattr(mjb, "prepare_repo",
                         lambda *a: (str(tmp_path / "tree"), str(tmp_path / "repo")))
-    monkeypatch.setattr(mjb, "choose_writes", lambda repo, g: [dict(WRITE)])
+    monkeypatch.setattr(mjb, "choose_writes", lambda source, repo, g: [dict(WRITE)])
     monkeypatch.setattr(mjb, "_git", lambda repo, *a: "0" * 40)
     monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0})
     blocker = tmp_path / "not-a-dir"

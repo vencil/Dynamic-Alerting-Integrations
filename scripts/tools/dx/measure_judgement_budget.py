@@ -370,6 +370,10 @@ def read_limits(chart: str, values: "list[str]") -> dict:
 # ── the tree and the writes ──────────────────────────────────────────────
 
 def _git(repo: str, *args: str) -> str:
+    return _git_bytes(repo, *args).decode("utf-8").strip()
+
+
+def _git_bytes(repo: str, *args: str) -> bytes:
     env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="measure",
                GIT_AUTHOR_EMAIL="measure@invalid", GIT_COMMITTER_NAME="measure",
                GIT_COMMITTER_EMAIL="measure@invalid")
@@ -385,7 +389,7 @@ def _git(repo: str, *args: str) -> str:
                else f"exit {proc.returncode}")
         err = proc.stderr.decode("utf-8", "replace").strip()
         raise NotMeasured(f"git {sub} ({how})" + (f": {err}" if err else ""))
-    return proc.stdout.decode("utf-8").strip()
+    return proc.stdout
 
 
 def prepare_repo(tree: "str | None", work: str, count: int, seed: int,
@@ -429,8 +433,11 @@ _VALUE_LINE = re.compile(rb'^(\s+[A-Za-z][A-Za-z0-9_]*: )("?)(\d+)((?:\.\d+)?"?)
 
 
 def _bump_value(repo: str, rel: str) -> bytes:
-    """*rel*'s bytes with its first numeric value line raised by one."""
-    old = Path(repo, rel).read_bytes()
+    """*rel*'s bytes as committed in *repo* (prepare_repo's repository) with
+    its first numeric value line raised by one. The committed blob, not the
+    file in the tree: the tree is read in place, so a file changed after the
+    commit would pair the base commit with a write from another version."""
+    old = _git_bytes(repo, "cat-file", "blob", f"HEAD:{rel}")
     m = _VALUE_LINE.search(old)
     if m is None:
         raise NotMeasured(f"{rel}: no numeric value line to change")
@@ -441,12 +448,12 @@ def _in_dir(rel: str, d: str) -> bool:
     return d == "." or rel.startswith(d.rstrip("/") + "/")
 
 
-def choose_writes(repo: str, da_guard: str) -> "list[dict]":
-    # *repo*: the conf.d as files (prepare_repo's source).
+def choose_writes(source: str, repo: str, da_guard: str) -> "list[dict]":
+    # *source*: the conf.d as files; *repo*: its commit (prepare_repo's pair).
     """The two writes (module docstring): a tenant file, a defaults file.
     Tenants are read through parse-tree, as every conf.d reader is."""
     import _lib_parse_cache
-    reader = _lib_parse_cache.ConfdReader(repo, binary=da_guard)
+    reader = _lib_parse_cache.ConfdReader(source, binary=da_guard)
     declared, _unknown = _lib_parse_cache.declared_tenants(reader)
     by_file: "dict[str, set[str]]" = {}
     for tenant, files in declared.items():
@@ -458,7 +465,7 @@ def choose_writes(repo: str, da_guard: str) -> "list[dict]":
 
     rel = sorted(by_file, key=lambda f: (-len(by_file[f]), f))[0]
     new = _bump_value(repo, rel)
-    after = _lib_parse_cache.read_text_as(repo, rel, new, binary=da_guard)
+    after = _lib_parse_cache.read_text_as(source, rel, new, binary=da_guard)
     after_tenants = set((after.get("tenants") or {}).keys()) if isinstance(after, dict) else set()
     writes.append({"kind": "tenant file", "path": rel,
                    "content_b64": base64.b64encode(new).decode("ascii"),
@@ -622,7 +629,11 @@ def _judge_main(spec_path: str) -> int:
     except NotMeasured as exc:
         # Said on the job's stderr (it may be on the same full disk), exit 2:
         # never a traceback (blind review, #3981).
-        print(f"measure_judgement_budget: judgement process: {exc}", file=sys.stderr)
+        try:
+            print(f"measure_judgement_budget: judgement process: {exc}", file=sys.stderr)
+            sys.stderr.flush()
+        except OSError:
+            pass  # stderr is on the same full disk: the exit status still says it
         return EXIT_NOT_MEASURED
     return 0
 
@@ -912,7 +923,7 @@ def measure(a: argparse.Namespace) -> int:
         raise NotMeasured(f"cannot create a temporary directory: {exc}") from exc
     try:
         source, repo = prepare_repo(a.tree, work, a.count, a.seed, da_guard)
-        writes = choose_writes(source, da_guard)
+        writes = choose_writes(source, repo, da_guard)
         base = _git(repo, "rev-parse", "HEAD")
         limit = limits["memory_limit_bytes"]
         per_write, seen = [], None
