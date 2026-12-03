@@ -140,13 +140,20 @@ class TestCommitMsgGate:
         assert git_calls == []  # git commit never ran
         assert "nothing was committed" in capsys.readouterr().err
 
-    def test_overlong_body_line_blocks_commit(self, tmp_path):
+    def test_overlong_header_blocks_commit(self, tmp_path):
         mod = _load()
-        rc, git_calls = self._run(
-            mod, tmp_path, "docs: ok header\n\n" + "x" * 101 + "\n"
-        )
+        rc, git_calls = self._run(mod, tmp_path, "docs: " + "x" * 95 + "\n")
         assert rc == 1
         assert git_calls == []
+
+    def test_overlong_body_line_commits(self, tmp_path):
+        """#4224 A6: only the header has a length limit."""
+        mod = _load()
+        rc, git_calls = self._run(
+            mod, tmp_path, "docs: ok header\n\n" + "x" * 300 + "\n"
+        )
+        assert rc == 0
+        assert len(git_calls) == 1
 
     def test_valid_message_commits(self, tmp_path):
         mod = _load()
