@@ -394,12 +394,15 @@ def _git_bytes(repo: str, *args: str) -> bytes:
 
 def prepare_repo(tree: "str | None", work: str, count: int, seed: int,
                  da_guard: str) -> "tuple[str, str]":
-    """(the conf.d, a git repository whose root is it — the chart's
-    --repo=/conf.d, --config-subdir=): the given tree, or a generated
+    """(the conf.d as committed, a git repository whose root is it — the
+    chart's --repo=/conf.d, --config-subdir=): the given tree, or a generated
     synthetic-v2 fixture of *count* tenants, committed whole. The tree is
-    read where it is (#3981: it was copied into the work directory first);
-    the repository holds only git's own files, and the judgement reads git
-    objects, never a checkout."""
+    read once, where it is, by `git add` (#3981: it was copied into the work
+    directory first, which a FIFO or an unreadable file crashed). The first
+    value is a checkout of that commit in *work*: the writes are chosen from
+    it, so a tree changed while it is measured cannot pair the base commit
+    with another version's files, tenants or defaults (#4496 review). The
+    judgement itself reads git objects, never a checkout."""
     repo = os.path.join(work, "repo")
     if tree is not None:
         source = os.path.abspath(tree)
@@ -426,7 +429,12 @@ def prepare_repo(tree: "str | None", work: str, count: int, seed: int,
                           "records it as a gitlink with no files, which is not the tree "
                           "the judgement would read; measure a tree without it")
     _git(repo, f"--work-tree={source}", "commit", "-q", "--allow-empty", "-m", "base")
-    return source, repo
+    snapshot = os.path.join(work, "snapshot")
+    ensure_dir(snapshot)
+    # The index is the commit just made: checkout-index writes exactly it
+    # (an empty tree too, where `checkout HEAD -- .` finds no pathspec).
+    _git(repo, f"--work-tree={snapshot}", "checkout-index", "-a", "-f")
+    return snapshot, repo
 
 
 _VALUE_LINE = re.compile(rb'^(\s+[A-Za-z][A-Za-z0-9_]*: )("?)(\d+)((?:\.\d+)?"?)\s*$', re.M)
@@ -434,9 +442,8 @@ _VALUE_LINE = re.compile(rb'^(\s+[A-Za-z][A-Za-z0-9_]*: )("?)(\d+)((?:\.\d+)?"?)
 
 def _bump_value(repo: str, rel: str) -> bytes:
     """*rel*'s bytes as committed in *repo* (prepare_repo's repository) with
-    its first numeric value line raised by one. The committed blob, not the
-    file in the tree: the tree is read in place, so a file changed after the
-    commit would pair the base commit with a write from another version."""
+    its first numeric value line raised by one: the blob the judgement reads
+    as base, before any checkout filter (eol, gitattributes)."""
     old = _git_bytes(repo, "cat-file", "blob", f"HEAD:{rel}")
     m = _VALUE_LINE.search(old)
     if m is None:
@@ -449,7 +456,7 @@ def _in_dir(rel: str, d: str) -> bool:
 
 
 def choose_writes(source: str, repo: str, da_guard: str) -> "list[dict]":
-    # *source*: the conf.d as files; *repo*: its commit (prepare_repo's pair).
+    # *source*: the commit checked out; *repo*: the commit (prepare_repo's pair).
     """The two writes (module docstring): a tenant file, a defaults file.
     Tenants are read through parse-tree, as every conf.d reader is."""
     import _lib_parse_cache

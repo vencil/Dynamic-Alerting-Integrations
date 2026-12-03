@@ -21,6 +21,7 @@ wrong answer there is silent:
 from __future__ import annotations
 
 import argparse
+import base64
 import importlib.util
 import os
 import signal
@@ -229,8 +230,10 @@ def test_the_work_dir_flag_is_gone(capsys):
     assert "--work-dir" in capsys.readouterr().err
 
 
-def test_the_tree_is_committed_where_it_is_not_copied(tmp_path):
-    """The repository holds git's own files only; its commit is the tree."""
+def test_the_tree_is_committed_where_it_is_and_the_commit_checked_out(tmp_path):
+    """The repository holds git's own files only; its commit is the tree; the
+    files the writes are chosen from are that commit checked out, not the
+    tree (which is never copied: `git add` reads it in place)."""
     tree = tmp_path / "conf.d"
     (tree / "a").mkdir(parents=True)
     (tree / "_defaults.yaml").write_bytes(b"defaults:\n  x: 1\n")
@@ -238,9 +241,10 @@ def test_the_tree_is_committed_where_it_is_not_copied(tmp_path):
     work = tmp_path / "work"
     work.mkdir()
     source, repo = mjb.prepare_repo(str(tree), str(work), 0, 0, "/unused")
-    assert source == str(tree)
+    assert source == str(work / "snapshot")
     assert sorted(os.listdir(repo)) == [".git"]
-    assert sorted(os.listdir(work)) == ["repo"]
+    assert sorted(os.listdir(work)) == ["repo", "snapshot"]
+    assert (work / "snapshot" / "a" / "t.yaml").read_bytes() == b"tenants:\n  t1:\n    x: 2\n"
     listed = mjb._git(repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
     assert listed == ["_defaults.yaml", "a/t.yaml"]
     assert mjb._git(repo, "show", "HEAD:a/t.yaml") == "tenants:\n  t1:\n    x: 2"
@@ -309,6 +313,32 @@ def test_a_report_failure_is_exit_2_even_when_stderr_cannot_be_written(monkeypat
             os.dup2(old, fd)
             os.close(old)
     assert rc == mjb.EXIT_NOT_MEASURED
+
+
+def test_writes_are_chosen_from_the_commit_not_a_later_tree(tmp_path, da_guard_binary):
+    """The file, its tenants and the bumped bytes all come from the commit:
+    a tenant renamed in the tree after it was committed is neither measured
+    (`served-values --tenant`) nor written (#4496 review)."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "t.yaml").write_bytes(b"tenants:\n  t1:\n    x: 1\n")
+    work = tmp_path / "work"
+    work.mkdir()
+    snapshot, repo = mjb.prepare_repo(str(tree), str(work), 0, 0, da_guard_binary)
+    (tree / "t.yaml").write_bytes(b"tenants:\n  t9:\n    x: 20\n")
+    (tree / "u.yaml").write_bytes(b"tenants:\n  u1:\n    x: 1\n  u2:\n    x: 1\n")
+    [write] = mjb.choose_writes(snapshot, repo, da_guard_binary)
+    assert (write["path"], write["tenants"]) == ("t.yaml", ["t1"])
+    assert base64.b64decode(write["content_b64"]) == b"tenants:\n  t1:\n    x: 2\n"
+
+
+def test_an_empty_tree_is_checked_out_as_an_empty_snapshot(tmp_path):
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    snapshot, _repo = mjb.prepare_repo(str(tree), str(work), 0, 0, "/unused")
+    assert os.listdir(snapshot) == []
 
 
 def test_the_value_bumped_is_the_committed_one_not_a_later_edit(tmp_path):
