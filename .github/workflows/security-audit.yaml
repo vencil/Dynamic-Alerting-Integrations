@@ -7,14 +7,17 @@ name: Security Audit (Python SAST)
 # findings at this floor.
 # ⚠️ That 0 is held up by `# nosec` suppressions already in the tree — with
 # `--ignore-nosec` the same command reports findings. Audit them with:
-#   bandit -c .bandit -r . -ll -ii --ignore-nosec
+#   bandit -c bandit.yaml -r . -ll -ii --ignore-nosec
 # ⛔ A `# nosec` with no parseable `B<ID>` is a BLANKET suppression (every rule
 # on that line, B506 included) and its warning text is identical to a harmless
 # one — see dev-rules.md §5 Suppression.
-# Scope: the whole tree (`-r .`); what is not scanned is `.bandit`'s
+# Scope: the whole tree (`-r .`); what is not scanned is bandit.yaml's
 # exclude_dirs, the one list (#3981: a directory list here left scripts/ops,
 # scripts/session-guards and helm/ unscanned, so a hard-coded /tmp path there
 # was never seen). Floor `-ll -ii` = MEDIUM severity × confidence.
+# ⛔ The config is NOT named `.bandit`: bandit walks every target looking for
+# INI files of that name and exits 2 when it finds two (a nested checkout
+# under `-r .` is enough), before `-c` is read.
 # ⚠️ This job is NOT a required status check (`advisory:` in
 # .github/required-checks.yaml). It runs on every PR and every push to main:
 # the workflow has no `paths:` since #3756 (owner ruling 2026-11-14 — a cheap
@@ -67,7 +70,7 @@ jobs:
         continue-on-error: false
         run: |
           set -euo pipefail
-          bandit -c .bandit \
+          bandit -c bandit.yaml \
             -r . \
             -ll -ii \
             -f json \
