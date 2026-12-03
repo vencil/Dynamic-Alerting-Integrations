@@ -26,6 +26,11 @@ func TestValidate_PartitionOwners(t *testing.T) {
 		{"a tenant no file declares", body(entry("po-gone", "A")), "a tenant no conf.d file declares"},
 		{"the owner itself", body(entry("po-owner", "A")), "the tenant that declares it"},
 		{"one partition to two tenants", body(entry("po-a", "A") + entry("po-b", "A")), "declare the same partition"},
+		// ADR-040: not read in a profile. A tenant body cannot carry one —
+		// the write takes a `tenants:` block alone — so a profile handing
+		// partitions away never reaches the tree through tenant-api.
+		{"a profile that hands partitions away", "profiles:\n  shared:\n    _partition_owners:\n" + entry("po-a", "A") +
+			"tenants:\n  po-owner:\n    _profile: shared\n", "profiles"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

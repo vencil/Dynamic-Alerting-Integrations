@@ -32,7 +32,7 @@ updated_at: 2026-12-03
 
 具體分成四件事。
 
-1. **宣告寫在擁有者的檔案，用保留鍵 `_partition_owners`。** 值是一個列表，每筆四個欄位：`instance`（exporter 序列上的 `instance`）、`label`（分區 label，目前只能是 `tablespace`）、`value`（分區的精確值，不接受正則）、`tenant`（分區租戶）。分區租戶不在自己的檔案裡認領。這個鍵與其他保留鍵一樣登錄在 `reserved_keys.json`，值由 exporter 的讀取函式判定；da-guard、tenant-api 與 exporter 共用同一個判定套件（[ADR-036](./036-single-parser-effective-config.md) 的單一解析器、[ADR-038](./038-unread-keys-judged-by-readers.md) 的「由讀者判定」）。下列情形在租戶檔、根平台檔的 `tenants:`、profile 三層都是 error，整個值不送出任何一筆：不是列表、某筆不是剛好這四個非空字串欄位、`label` 不是分區 label、`tenant` 不是合法租戶 ID、同一個分區（實例、label、值）寫兩次、交給擁有者自己、交給 conf.d 裡沒有宣告的租戶。
+1. **宣告寫在擁有者的檔案，用保留鍵 `_partition_owners`。** 值是一個列表，每筆四個欄位：`instance`（exporter 序列上的 `instance`）、`label`（分區 label，目前只能是 `tablespace`）、`value`（分區的精確值，不接受正則）、`tenant`（分區租戶）。分區租戶不在自己的檔案裡認領。這個鍵與其他保留鍵一樣登錄在 `reserved_keys.json`，值由 exporter 的讀取函式判定；da-guard、tenant-api 與 exporter 共用同一個判定套件（[ADR-036](./036-single-parser-effective-config.md) 的單一解析器、[ADR-038](./038-unread-keys-judged-by-readers.md) 的「由讀者判定」）。這個鍵只能寫在租戶檔，或根平台檔 `tenants:` 下該租戶的那一段；寫在 profile 裡不被讀取，da-guard 報 error（`not_read_in_profile`）。profile 會套到每一個綁定它的租戶，等於每個租戶都把同樣的分區交出去，各自對自己未必抓取的實例送出宣告。tenant-api 只寫租戶檔的 `tenants:` 區塊，帶 `profiles:` 的內容直接被拒，所以經 tenant-api 寫不進 profile。下列情形在租戶檔與根平台檔的 `tenants:` 都是 error，整個值不送出任何一筆：不是列表、某筆不是剛好這四個非空字串欄位、`label` 不是分區 label、`tenant` 不是合法租戶 ID、同一個分區（實例、label、值）寫兩次、交給擁有者自己、交給 conf.d 裡沒有宣告的租戶。`da-guard served-values` 在 `values._partition_owners` 列出 exporter 實際送出的條目。
 2. **exporter 依宣告送出 info metric。** 每筆一條 `da_partition_owner{tenant=<擁有者>, partition_instance, tablespace, partition_tenant} 1`（info metric：只帶 label、值恆為 1、用來被 join 的序列）。宣告的實例放在 `partition_instance`，因為 Prometheus 抓 threshold-exporter 時會把 exporter 副本自己的位址寫進 `instance`。設定熱重載後下一次抓取即生效，不必改 Prometheus 設定。
 3. **分區層級的 recording rule 以擁有者在內的鍵 join。** 鍵是 `(tenant, instance, tablespace)`，其中原始序列的 `tenant` 是擁有者：一筆宣告只能移動原本就歸擁有者的序列，寫在 A 檔案裡的宣告動不到 B 的序列。配對到的序列以 `group_left(partition_tenant)` 帶上分區租戶，再寫進 `tenant`；沒配對到的以 `or … unless` 原樣留給擁有者。右側先收成每個鍵一列，再 join：
    `topk by(tenant, instance, tablespace) (1, max by(tenant, partition_instance, tablespace, partition_tenant) (...))`。
@@ -104,6 +104,7 @@ tenants:
 ## 考慮過的替代方案
 
 - **分區租戶在自己的檔案認領分區。** 租戶可以經 tenant-api 改自己的檔案；認領寫在那裡，任何租戶都能把別人的 tablespace 拿走。改成擁有者宣告，又把擁有者放進 join 的鍵，宣告只能處理自己的序列。
+- **允許寫在 profile。** 幾個租戶共用同一份宣告看似省事，但 profile 套到每個綁定它的租戶：每個租戶都會對同一個實例送出宣告，沒抓這台實例的租戶得到一條永遠對不上的 `PartitionOwnerUnmatched`，而其中被交付的那個租戶自己的宣告變成「交給自己」。宣告是擁有者對自己抓的那台實例說的話，所以只讀擁有者自己的層。
 - **join 的鍵不含 `tenant`。** 任何租戶的宣告都能移動別人實例上的序列，而且兩個擁有者宣告同一個位址時會互相干擾。
 - **分區值用正則。** 兩筆正則是否重疊，讀設定時判斷不了，重疊就是多對多，規則停止評估。精確值的重複在讀設定時就能擋下。
 - **右側不收斂，直接 `group_left`。** 宣告重複或兩個副本短暫不一致時，規則評估失敗，所有租戶的 tablespace 告警一起停掉。收斂的代價是衝突時結果不確定，由 `PartitionOwnerConflict` 補上訊號。

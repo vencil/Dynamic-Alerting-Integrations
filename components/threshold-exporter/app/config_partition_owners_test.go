@@ -109,3 +109,27 @@ func TestPartitionOwnersFollowAReload(t *testing.T) {
 		t.Errorf("after db-b's file is removed = %v, want nothing served", got)
 	}
 }
+
+// ADR-040: `_partition_owners` is not read in a profile — every tenant bound
+// to it would hand the same partitions away, each serving rows for an
+// instance it may not scrape. A root platform file's `tenants:` entry for
+// one tenant is still read.
+func TestPartitionOwnersNotReadInAProfile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeOverlayTree(t, dir, map[string]string{
+		"_profiles.yaml": "profiles:\n  shared:\n    _partition_owners:\n" +
+			"      - {instance: \"ora:9161\", label: tablespace, value: APP, tenant: db-b}\n",
+		"_platform.yaml": "tenants:\n  db-p:\n    _partition_owners:\n" +
+			"      - {instance: \"db2:50000\", label: tablespace, value: X, tenant: db-b}\n",
+		"db-own.yaml": "tenants:\n  db-own:\n    _profile: shared\n",
+		"db-c.yaml":   "tenants:\n  db-c:\n    _profile: shared\n",
+		"db-b.yaml":   "tenants:\n  db-b: {}\n",
+		"db-p.yaml":   "tenants:\n  db-p: {}\n",
+	})
+	m, _ := newOverlayManager(t, dir)
+	want := []string{"db-p|db2:50000|X|db-b"}
+	if got := scrapePartitionOwners(t, m); !reflect.DeepEqual(got, want) {
+		t.Errorf("da_partition_owner on /metrics = %v, want %v (the profile's entry served by nobody)", got, want)
+	}
+}

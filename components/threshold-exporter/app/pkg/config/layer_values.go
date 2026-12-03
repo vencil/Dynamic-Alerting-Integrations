@@ -97,17 +97,14 @@ func LayerValueProblems(scan *TreeScan, built *FlatBuild) []LayerValueProblem {
 		for key, sv := range values {
 			p := layerValueProblem(layer, key, sv, values, profiles)
 			if canon, read := checkReaderReadsIn(layer, key, values); p == "" && read && canon == partitionOwnersKey {
-				// #4391: each entry's tenant against the tree's tenants;
-				// a profile has no owner to compare with.
+				// #4391: each entry's tenant against the tree's tenants (the
+				// key is read in a tenant's own layers only — a profile is
+				// not_read_in_profile, ADR-040 — so owner is a tenant).
 				if known == nil {
 					known = built.Config.tenantUniverse()
 				}
-				tenantOwner := owner
-				if layer == ValueLayerProfile {
-					tenantOwner = ""
-				}
 				if entries, problem := partitionOwnersOf(sv); problem == "" {
-					p = partitionOwnersTreeProblem(tenantOwner, entries, known)
+					p = partitionOwnersTreeProblem(owner, entries, known)
 				}
 			}
 			if p != "" {

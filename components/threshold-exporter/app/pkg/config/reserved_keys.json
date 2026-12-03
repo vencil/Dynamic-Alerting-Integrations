@@ -47,9 +47,9 @@
       "value": {"shape": "list", "check": "expected_exporters"}
     },
     "_partition_owners": {
-      "read_by": {"exporter": ["tenant", "platform_tenants", "profile"]},
+      "read_by": {"exporter": ["tenant", "platform_tenants"]},
       "description": "The partitions of a shared database instance this tenant (the one its exporter's series belong to) hands to other tenants: a list of {instance, label, value, tenant}, the partition label (tablespace) matched by its exact value. Served as da_partition_owner{tenant, partition_instance, tablespace, partition_tenant}; the Oracle and DB2 tablespace rules move the matching series to partition_tenant (ADR-040).",
-      "note": "Written by the owner, never by the partition's tenant (#4391). A partition is declared once; the tenant must be one the conf.d tree declares, other than the owner.",
+      "note": "Written by the owner, never by the partition's tenant (#4391). A partition is declared once; the tenant must be one the conf.d tree declares, other than the owner. Not read in a profile (ADR-040): a profile would hand the same partitions away for every tenant bound to it, each emitting rows for an instance it may not scrape.",
       "value": {"shape": "list", "check": "partition_owners"}
     },
     "_profile": {

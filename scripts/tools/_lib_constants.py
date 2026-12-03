@@ -161,7 +161,7 @@ RESERVED_KEY_READERS: Final[dict[str, dict[str, tuple[str, ...]]]] = {
         "annotation": ("tenant", "platform_tenants"),
     },
     "_partition_owners": {
-        "exporter": ("tenant", "platform_tenants", "profile"),
+        "exporter": ("tenant", "platform_tenants"),
     },
     "_policies": {
         "policy_engine": ("platform_top",),
