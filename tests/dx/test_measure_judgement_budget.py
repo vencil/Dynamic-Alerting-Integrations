@@ -14,6 +14,9 @@ wrong answer there is silent:
   3. A run with no report (the judgement process died) does not crash the
      summary.
   4. Missing tools / tree are exit 2 before anything is created.
+  5. (#3981) The tree is read where it is, never copied; every write is in
+     the run's own temporary directory, and one that fails there is exit 2,
+     named — not a crash.
 """
 from __future__ import annotations
 
@@ -142,7 +145,7 @@ def test_no_tree_mode_parse_tree_is_not_the_cache_less_path():
 
 def _args(tmp_path: Path, **kw) -> argparse.Namespace:
     base = dict(tree=None, count=1, seed=1, runs=3, chart="c", values=None,
-                da_guard_binary=None, work_dir=str(tmp_path / "work"), _judge=None)
+                da_guard_binary=None, _judge=None)
     base.update(kw)
     return argparse.Namespace(**base)
 
@@ -153,7 +156,8 @@ def staged(monkeypatch, tmp_path):
     kind (run / fraction / unlimited) to a run factory."""
     monkeypatch.setattr(mjb, "_preflight", lambda a: "/bin/true")
     monkeypatch.setattr(mjb, "read_limits", lambda chart, values: dict(LIMITS))
-    monkeypatch.setattr(mjb, "prepare_repo", lambda *a: str(tmp_path / "repo"))
+    monkeypatch.setattr(mjb, "prepare_repo",
+                        lambda *a: (str(tmp_path / "tree"), str(tmp_path / "repo")))
     monkeypatch.setattr(mjb, "choose_writes", lambda repo, g: [dict(WRITE)])
     monkeypatch.setattr(mjb, "_git", lambda repo, *a: "0" * 40)
     monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0})
@@ -188,7 +192,7 @@ def test_exit_1_on_peak_or_time_over_the_rule(staged, tmp_path):
     staged["run"] = lambda lim: _run(lim, self_kib=150 * 1024)
     assert mjb.measure(_args(tmp_path)) == mjb.EXIT_NOT_HOLD
     staged["run"] = lambda lim: _run(lim, wall=10.5)
-    assert mjb.measure(_args(tmp_path, work_dir=str(tmp_path / "w2"))) == mjb.EXIT_NOT_HOLD
+    assert mjb.measure(_args(tmp_path)) == mjb.EXIT_NOT_HOLD
 
 
 def test_every_run_without_a_report_is_exit_1_not_a_crash(staged, tmp_path, capsys):
@@ -200,18 +204,102 @@ def test_every_run_without_a_report_is_exit_1_not_a_crash(staged, tmp_path, caps
 
 def test_exit_2_on_a_go_child_oom_read_as_no_verdict(staged, tmp_path, capsys):
     staged["run"] = lambda lim: _run(lim, gen_rc=2)
-    assert mjb.main(["--work-dir", str(tmp_path / "work")]) == mjb.EXIT_NOT_MEASURED
+    assert mjb.main([]) == mjb.EXIT_NOT_MEASURED
     assert "no verdict" in capsys.readouterr().err
 
 
 def test_missing_tree_is_exit_2_and_creates_nothing(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(mjb.shutil, "which", lambda name: "/usr/bin/" + name)
-    work = tmp_path / "work"
-    rc = mjb.main(["--da-guard-binary", sys.executable, "--tree", str(tmp_path / "nope"),
-                   "--work-dir", str(work)])
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(mjb.tempfile, "tempdir", str(temp))
+    rc = mjb.main(["--da-guard-binary", sys.executable, "--tree", str(tmp_path / "nope")])
     assert rc == mjb.EXIT_NOT_MEASURED
     assert "--tree" in capsys.readouterr().err
-    assert not work.exists()
+    assert list(temp.iterdir()) == []
+
+
+# ── where it writes (#3981) ──────────────────────────────────────────────
+
+def test_the_work_dir_flag_is_gone(capsys):
+    """#3981: nothing read the directory it kept; the result is stdout."""
+    with pytest.raises(SystemExit) as exc:
+        mjb.main(["--work-dir", "/nonexistent/x"])
+    assert exc.value.code == 2
+    assert "--work-dir" in capsys.readouterr().err
+
+
+def test_the_tree_is_committed_where_it_is_not_copied(tmp_path):
+    """The repository holds git's own files only; its commit is the tree."""
+    tree = tmp_path / "conf.d"
+    (tree / "a").mkdir(parents=True)
+    (tree / "_defaults.yaml").write_bytes(b"defaults:\n  x: 1\n")
+    (tree / "a" / "t.yaml").write_bytes(b"tenants:\n  t1:\n    x: 2\n")
+    work = tmp_path / "work"
+    work.mkdir()
+    source, repo = mjb.prepare_repo(str(tree), str(work), 0, 0, "/unused")
+    assert source == str(tree)
+    assert sorted(os.listdir(repo)) == [".git"]
+    assert sorted(os.listdir(work)) == ["repo"]
+    listed = mjb._git(repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
+    assert listed == ["_defaults.yaml", "a/t.yaml"]
+    assert mjb._git(repo, "show", "HEAD:a/t.yaml") == "tenants:\n  t1:\n    x: 2"
+
+
+def test_a_job_directory_that_cannot_be_made_is_exit_2_named(staged, monkeypatch, tmp_path,
+                                                            capsys):
+    """The run's temporary directory is unusable (here: a file in its place):
+    the job directory's mkdir is `ensure_dir`'s refusal, exit 2 naming the
+    path — it was an `os.makedirs` traceback (an internal error)."""
+    monkeypatch.undo()  # the real run_judgement; the rest staged again below
+    monkeypatch.setattr(mjb, "_preflight", lambda a: "/bin/true")
+    monkeypatch.setattr(mjb, "read_limits", lambda chart, values: dict(LIMITS))
+    monkeypatch.setattr(mjb, "prepare_repo",
+                        lambda *a: (str(tmp_path / "tree"), str(tmp_path / "repo")))
+    monkeypatch.setattr(mjb, "choose_writes", lambda repo, g: [dict(WRITE)])
+    monkeypatch.setattr(mjb, "_git", lambda repo, *a: "0" * 40)
+    monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0})
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(mjb.tempfile, "mkdtemp", lambda prefix: str(blocker))
+    monkeypatch.setattr(mjb.shutil, "rmtree", lambda *a, **k: None)
+    assert mjb.main([]) == mjb.EXIT_NOT_MEASURED
+    err = capsys.readouterr().err
+    assert "not measured: " in err and str(blocker / "w1-run-1") in err, err
+    assert "Traceback" not in err
+
+
+def test_no_temporary_directory_is_exit_2(monkeypatch, staged, capsys):
+    def refuse(prefix):
+        raise PermissionError(13, "Permission denied", "/tmp")
+    monkeypatch.setattr(mjb.tempfile, "mkdtemp", refuse)
+    assert mjb.main([]) == mjb.EXIT_NOT_MEASURED
+    assert "cannot create a temporary directory" in capsys.readouterr().err
+
+
+def test_a_scratch_file_that_cannot_be_written_is_not_measured(tmp_path):
+    with pytest.raises(mjb.NotMeasured, match="cannot write"):
+        mjb._write_private(str(tmp_path / "missing" / "spec.json"), "{}")
+
+
+def test_a_git_ended_by_a_signal_says_so(tmp_path):
+    """`ulimit -f` kills git with SIGXFSZ, which prints nothing: the message
+    names the subcommand (not `--work-tree=`) and how it ended."""
+    import subprocess
+    script = (
+        "import sys, importlib.util\n"
+        f"spec = importlib.util.spec_from_file_location('m', {str(_PATH)!r})\n"
+        "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+        "try:\n"
+        f"    m._git({str(tmp_path)!r}, 'init', '-q', {str(tmp_path / 'r')!r})\n"
+        "except m.NotMeasured as e:\n"
+        "    print(e)\n")
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("COV_CORE_", "COVERAGE_"))}
+    proc = subprocess.run(["bash", "-c", 'ulimit -f 1; exec "$0" -c "$1"', sys.executable,
+                           script], capture_output=True, encoding="utf-8", env=env,
+                          timeout=120)
+    assert proc.stdout.startswith("git init (ended by signal "), (proc.stdout, proc.stderr)
 
 
 def test_importing_the_module_patches_nothing():

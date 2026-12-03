@@ -2,11 +2,14 @@
 """Measure one generator-container judgement against ADR-036 §3's budget (#3206).
 
     python3 scripts/tools/dx/measure_judgement_budget.py --runs 3
-    python3 scripts/tools/dx/measure_judgement_budget.py --tree <conf.d> --work-dir <dir>
+    python3 scripts/tools/dx/measure_judgement_budget.py --tree <conf.d>
 
-With ``--work-dir`` (a directory that does not exist yet) the directory is
-kept: every run's job directory (its ``report.json``, stdout, stderr) and
-``result.json``, the whole result.
+The result is what it prints. Everything else is made in a temporary
+directory this run creates and removes: the git repository of the tree, and
+every run's job directory. A write there that fails is exit 2, named (#3981:
+``--work-dir``, which kept that directory, is gone — nothing read it, and the
+judgement's stderr tail is in the message of an incomplete run). ``--tree``
+is read, never copied: git takes its files as they are (``--work-tree``).
 
 Needs helm and da-guard (``make da-guard-build``) on this machine.
 
@@ -243,6 +246,7 @@ sys.path.insert(0, os.path.join(_TOOLS, "ops"))
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
+from _lib_output import OutputWriteError, ensure_dir  # noqa: E402  (#3981)
 from _lib_consumer_read import (  # noqa: E402  (the env-name register, #3424)
     DA_GUARD_ENV, absolute_reader_binaries,
 )
@@ -278,14 +282,18 @@ class NotMeasured(Exception):
 
 
 def _write_private(path: str, text: str) -> None:
-    """A scratch file of this measurement (0o600, inside its work dir)."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    """A scratch file of this measurement (0o600, inside its temporary
+    directory). One that cannot be written is NotMeasured (#3981)."""
     try:
-        data = text.encode("utf-8")
-        while data:
-            data = data[os.write(fd, data):]
-    finally:
-        os.close(fd)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            data = text.encode("utf-8")
+            while data:
+                data = data[os.write(fd, data):]
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        raise NotMeasured(f"cannot write {path}: {exc.strerror or exc}") from exc
 
 
 # ── limits ───────────────────────────────────────────────────────────────
@@ -366,30 +374,42 @@ def _git(repo: str, *args: str) -> str:
                            "-c", f"core.excludesFile={os.devnull}", *args],
                           capture_output=True, env=env, check=False, timeout=_HANG_GUARD_S)
     if proc.returncode != 0:
-        raise NotMeasured(f"git {args[0]}: {proc.stderr.decode('utf-8', 'replace').strip()}")
+        # The subcommand, not a leading option (`--work-tree=…`); a git killed
+        # by a signal (SIGXFSZ under `ulimit -f`) prints nothing, so how it
+        # ended is said too (#3981).
+        sub = next((x for x in args if not x.startswith("-")), args[0])
+        how = (f"ended by signal {-proc.returncode}" if proc.returncode < 0
+               else f"exit {proc.returncode}")
+        err = proc.stderr.decode("utf-8", "replace").strip()
+        raise NotMeasured(f"git {sub} ({how})" + (f": {err}" if err else ""))
     return proc.stdout.decode("utf-8").strip()
 
 
-def prepare_repo(tree: "str | None", work: str, count: int, seed: int, da_guard: str) -> str:
-    """A git repository whose root is the conf.d (the chart's --repo=/conf.d,
-    --config-subdir=): the given tree copied and committed whole, or a
-    generated synthetic-v2 fixture of *count* tenants."""
+def prepare_repo(tree: "str | None", work: str, count: int, seed: int,
+                 da_guard: str) -> "tuple[str, str]":
+    """(the conf.d, a git repository whose root is it — the chart's
+    --repo=/conf.d, --config-subdir=): the given tree, or a generated
+    synthetic-v2 fixture of *count* tenants, committed whole. The tree is
+    read where it is (#3981: it was copied into the work directory first);
+    the repository holds only git's own files, and the judgement reads git
+    objects, never a checkout."""
     repo = os.path.join(work, "repo")
     if tree is not None:
-        shutil.copytree(tree, repo, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        source = os.path.abspath(tree)
     else:
+        source = os.path.join(work, "fixture")
         proc = subprocess.run(
             [sys.executable, _FIXTURE_TOOL, "--layout", "synthetic-v2", "--count", str(count),
-             "--with-defaults", "--seed", str(seed), "--output", repo],
+             "--with-defaults", "--seed", str(seed), "--output", source],
             capture_output=True, env={**os.environ, DA_GUARD_ENV: da_guard}, check=False,
             timeout=_HANG_GUARD_S)
         if proc.returncode != 0:
             raise NotMeasured("generate_tenant_fixture.py exited "
                               f"{proc.returncode}: {proc.stderr.decode('utf-8', 'replace')[-2000:]}")
-    _git(repo, "init", "-q")
-    _git(repo, "add", "-A", "-f")
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "base")
-    return repo
+    _git(work, "init", "-q", repo)
+    _git(repo, f"--work-tree={source}", "add", "-A", "-f")
+    _git(repo, f"--work-tree={source}", "commit", "-q", "--allow-empty", "-m", "base")
+    return source, repo
 
 
 _VALUE_LINE = re.compile(rb'^(\s+[A-Za-z][A-Za-z0-9_]*: )("?)(\d+)((?:\.\d+)?"?)\s*$', re.M)
@@ -409,6 +429,7 @@ def _in_dir(rel: str, d: str) -> bool:
 
 
 def choose_writes(repo: str, da_guard: str) -> "list[dict]":
+    # *repo*: the conf.d as files (prepare_repo's source).
     """The two writes (module docstring): a tenant file, a defaults file.
     Tenants are read through parse-tree, as every conf.d reader is."""
     import _lib_parse_cache
@@ -489,7 +510,7 @@ def judge(spec: dict) -> dict:
     os.environ["GOTRACEBACK"] = "crash"
     job_dir = spec["job_dir"]
     _LAUNCH_DIR = os.path.join(job_dir, "launched")
-    os.mkdir(_LAUNCH_DIR, 0o700)
+    ensure_dir(_LAUNCH_DIR, mode=0o700)
     tree_dir = os.path.join(job_dir, "conf.d")
     w = spec["write"]
     request = _gsvc_proto.ValidateRequest(
@@ -602,7 +623,7 @@ def _end_group(pid: int) -> None:
 def run_judgement(spec: dict, cpus: "list[int]", limit: "int | None") -> dict:
     """One judgement process pinned to *cpus*, under RLIMIT_DATA *limit*
     (None: none); its report plus the wall time seen from here."""
-    os.makedirs(spec["job_dir"], mode=0o700)
+    ensure_dir(spec["job_dir"], mode=0o700)
     spec = dict(spec, memory_limit=limit, report=os.path.join(spec["job_dir"], "report.json"))
     spec_path = os.path.join(spec["job_dir"], "spec.json")
     _write_private(spec_path, json.dumps(spec))
@@ -824,9 +845,6 @@ def main(argv: "list[str] | None" = None) -> int:
                    help="values file for the render (repeatable; default: the tests' render baseline)")
     p.add_argument("--da-guard-binary", default=None,
                    help="da-guard to run (default: $DA_GUARD_BINARY, then PATH)")
-    p.add_argument("--work-dir", default=None,
-                   help="scratch directory to create and keep (must not exist; default: a new "
-                        "temp dir, removed)")
     p.add_argument("--_judge", help=argparse.SUPPRESS)
     a = p.parse_args(argv)
     # Before any chdir or child process: the judgement process changes into
@@ -839,7 +857,7 @@ def main(argv: "list[str] | None" = None) -> int:
         p.error("--runs must be at least 1")
     try:
         return measure(a)
-    except NotMeasured as exc:
+    except (NotMeasured, OutputWriteError) as exc:
         print(f"measure_judgement_budget: not measured: {exc}", file=sys.stderr)
         return EXIT_NOT_MEASURED
 
@@ -855,8 +873,6 @@ def _preflight(a: argparse.Namespace) -> str:
     problem = None if a.tree is None else classify_path(a.tree, "dir", lang="en", flag="--tree")
     if problem is not None:
         raise NotMeasured(problem.message)
-    if a.work_dir is not None and os.path.lexists(a.work_dir):
-        raise NotMeasured(f"--work-dir {a.work_dir} already exists: name a new directory")
     # The env value is already absolute (main); --da-guard-binary and a
     # $PATH hit are not, and the judgement runs in another directory.
     return os.path.abspath(da_guard)
@@ -871,11 +887,13 @@ def measure(a: argparse.Namespace) -> int:
     if len(allowed) < limits["cpus"]:
         raise NotMeasured(f"{limits['cpus']} CPUs needed, {len(allowed)} available")
     cpus = allowed[:limits["cpus"]]
-    work = a.work_dir or tempfile.mkdtemp(prefix="judgement-budget-")
-    os.makedirs(work, exist_ok=True)
     try:
-        repo = prepare_repo(a.tree, work, a.count, a.seed, da_guard)
-        writes = choose_writes(repo, da_guard)
+        work = tempfile.mkdtemp(prefix="judgement-budget-")
+    except OSError as exc:
+        raise NotMeasured(f"cannot create a temporary directory: {exc}") from exc
+    try:
+        source, repo = prepare_repo(a.tree, work, a.count, a.seed, da_guard)
+        writes = choose_writes(source, da_guard)
         base = _git(repo, "rev-parse", "HEAD")
         limit = limits["memory_limit_bytes"]
         per_write, seen = [], None
@@ -898,13 +916,9 @@ def measure(a: argparse.Namespace) -> int:
             per_write.append(summarise_write(write, limits, runs, frac, diag))
         result = summarise(limits, cpus, per_write, seen)
         print_result(result)
-        if a.work_dir is not None:
-            _write_private(os.path.join(work, "result.json"),
-                           json.dumps(result, indent=2, ensure_ascii=False) + "\n")
         return EXIT_HOLD if result["memory_holds"] and result["time_holds"] else EXIT_NOT_HOLD
     finally:
-        if a.work_dir is None:
-            shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def _fmt(v, spec: str, none: str = "n/a") -> str:
