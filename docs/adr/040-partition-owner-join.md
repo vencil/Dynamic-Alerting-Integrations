@@ -37,6 +37,7 @@ updated_at: 2026-12-03
 3. **分區層級的 recording rule 以擁有者在內的鍵 join。** 鍵是 `(tenant, instance, tablespace)`，其中原始序列的 `tenant` 是擁有者：一筆宣告只能移動原本就歸擁有者的序列，寫在 A 檔案裡的宣告動不到 B 的序列。配對到的序列以 `group_left(partition_tenant)` 帶上分區租戶，再寫進 `tenant`；沒配對到的以 `or … unless` 原樣留給擁有者。右側先收成每個鍵一列，再 join：
    `topk by(tenant, instance, tablespace) (1, max by(tenant, partition_instance, tablespace, partition_tenant) (...))`。
    `max by` 去掉 exporter 副本自己的 label（兩個副本送同一筆宣告是兩條序列），`topk` 讓同一個分區即使同時被交給兩個租戶也只剩一列。沒有這一步，「一對多」會變成「多對多」，Prometheus 拒絕評估這條規則，所有租戶的 tablespace 告警一起停掉。threshold-exporter 的 Helm chart 預設跑兩個副本，熱重載的那一下兩邊可能讀到不同版本，所以這一步不是理論情形。
+   左側也有一種會讓整條規則失敗的情形：兩個擁有者以同一個抓取位址抓同一台實例（靜態或 DNS 目標，序列只差在 `tenant`），又都把同一個分區交給同一個租戶，`tenant` 被改寫後兩條序列的 label 完全相同，Prometheus 回報 `vector cannot contain metrics with the same labelset`。所以改寫 `tenant` 之前，先把原本的擁有者留在 `partition_owner`，外層的 `max by` 再把它去掉。這兩步保證的是：宣告重複、副本不一致、兩個擁有者交出同一個分區時，規則照樣評估；不保證衝突時哪個租戶拿到分區（見「後果與已知限制」）。
 4. **兩條告警看宣告本身，都發給擁有者。** `PartitionOwnerConflict`：同一個分區同時交給兩個以上的租戶，持續 10 分鐘（避開重載瞬間）。`PartitionOwnerUnmatched`：宣告了卻沒有任何 Oracle 或 DB2 tablespace 序列對得上，持續 30 分鐘。`instance` 是抓取位址，讀設定時無從檢查，序列出現後才知道對不對。兩條都在擁有者維護中時靜音。
 
 規則包是手寫的 YAML。join 的運算式不手寫：`scripts/tools/_lib_partition_owner.py` 依一張表（哪個規則包、哪條 recording rule、哪個原始指標、哪個分區 label）產生 recording rule 與兩條告警的 `expr`，`--write` 就地改寫規則包裡的那幾段；`tests/rulepacks/test_partition_owner.py` 檢查規則包裡的運算式與它產生的一字不差，並檢查表裡的分區 label 與 exporter 接受的、schema 列出的相同。

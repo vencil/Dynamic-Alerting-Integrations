@@ -16,24 +16,25 @@ data:
   oracle-recording.yml: "groups:\n- name: oracle-normalization\n  interval: 15s\n\
     \  rules:\n  - record: tenant:oracle_sessions_active:max\n    expr: max by(tenant,\
     \ da_cluster) (oracledb_sessions_active)\n  - record: tenant:oracle_tablespace_used_percent:max\n\
-    \    expr: \"max by(tenant, da_cluster) (\\n  label_replace(\\n    oracledb_tablespace_used_percent\\\
-    n    * on(tenant, instance, tablespace) group_left(partition_tenant)\\n    topk\
-    \ by(tenant, instance, tablespace) (1,\\n      label_replace(\\n        max by(tenant,\
-    \ partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=\\\
-    \"\\\"}),\\n        \\\"instance\\\", \\\"$1\\\", \\\"partition_instance\\\",\
-    \ \\\"(.*)\\\")\\n    ),\\n    \\\"tenant\\\", \\\"$1\\\", \\\"partition_tenant\\\
-    \", \\\"(.+)\\\")\\n  or\\n  (\\n    oracledb_tablespace_used_percent\\n    unless\
-    \ on(tenant, instance, tablespace)\\n    label_replace(\\n      max by(tenant,\
-    \ partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=\\\
-    \"\\\"}),\\n      \\\"instance\\\", \\\"$1\\\", \\\"partition_instance\\\", \\\
-    \"(.*)\\\")\\n  )\\n)\\n\"\n  - record: tenant:oracle_wait_time:rate5m\n    expr:\
-    \ sum by(tenant, da_cluster) (rate(oracledb_wait_time_seconds_total[5m]))\n  -\
-    \ record: tenant:oracle_process_usage:percent\n    expr: \"max by(tenant, da_cluster)\
-    \ (\\n  100 * oracledb_process_count\\n  / (oracledb_processes_limit > 0)\\n)\\\
-    n\"\n  - record: tenant:oracle_pga_usage:percent\n    expr: \"max by(tenant, da_cluster)\
-    \ (\\n  100 * oracledb_pga_allocated_bytes\\n  / (oracledb_pga_aggregate_limit_bytes\
-    \ > 0)\\n)\\n\"\n  - record: tenant:oracle_hard_parse_time:percent\n    expr:\
-    \ \"max by(tenant, da_cluster) (\\n  100 * rate(oracledb_hard_parse_elapsed_seconds_total[5m])\\\
+    \    expr: \"max by(tenant, da_cluster) (\\n  label_replace(\\n    label_replace(\\\
+    n      oracledb_tablespace_used_percent\\n      * on(tenant, instance, tablespace)\
+    \ group_left(partition_tenant)\\n      topk by(tenant, instance, tablespace) (1,\\\
+    n        label_replace(\\n          max by(tenant, partition_instance, tablespace,\
+    \ partition_tenant) (da_partition_owner{tablespace!=\\\"\\\"}),\\n          \\\
+    \"instance\\\", \\\"$1\\\", \\\"partition_instance\\\", \\\"(.*)\\\")\\n     \
+    \ ),\\n      \\\"partition_owner\\\", \\\"$1\\\", \\\"tenant\\\", \\\"(.*)\\\"\
+    ),\\n    \\\"tenant\\\", \\\"$1\\\", \\\"partition_tenant\\\", \\\"(.+)\\\")\\\
+    n  or\\n  (\\n    oracledb_tablespace_used_percent\\n    unless on(tenant, instance,\
+    \ tablespace)\\n    label_replace(\\n      max by(tenant, partition_instance,\
+    \ tablespace, partition_tenant) (da_partition_owner{tablespace!=\\\"\\\"}),\\\
+    n      \\\"instance\\\", \\\"$1\\\", \\\"partition_instance\\\", \\\"(.*)\\\"\
+    )\\n  )\\n)\\n\"\n  - record: tenant:oracle_wait_time:rate5m\n    expr: sum by(tenant,\
+    \ da_cluster) (rate(oracledb_wait_time_seconds_total[5m]))\n  - record: tenant:oracle_process_usage:percent\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  100 * oracledb_process_count\\n\
+    \  / (oracledb_processes_limit > 0)\\n)\\n\"\n  - record: tenant:oracle_pga_usage:percent\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  100 * oracledb_pga_allocated_bytes\\\
+    n  / (oracledb_pga_aggregate_limit_bytes > 0)\\n)\\n\"\n  - record: tenant:oracle_hard_parse_time:percent\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  100 * rate(oracledb_hard_parse_elapsed_seconds_total[5m])\\\
     n  / (rate(oracledb_db_time_seconds_total[5m]) >= 1)\\n)\\n\"\n  - record: tenant:oracle_session_utilization:ratio\n\
     \    expr: \"max by(tenant, da_cluster) (\\n  oracledb_sessions_current / (oracledb_sessions_limit\
     \ > 0)\\n)\\n\"\n- name: oracle-threshold-normalization\n  interval: 15s\n  rules:\n\

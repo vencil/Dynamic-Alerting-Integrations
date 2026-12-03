@@ -178,13 +178,15 @@ groups:
         expr: |
           max by(tenant, da_cluster) (
             label_replace(
-              db2_tablespace_used_percent
-              * on(tenant, instance, tablespace) group_left(partition_tenant)
-              topk by(tenant, instance, tablespace) (1,
-                label_replace(
-                  max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=""}),
-                  "instance", "$1", "partition_instance", "(.*)")
-              ),
+              label_replace(
+                db2_tablespace_used_percent
+                * on(tenant, instance, tablespace) group_left(partition_tenant)
+                topk by(tenant, instance, tablespace) (1,
+                  label_replace(
+                    max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=""}),
+                    "instance", "$1", "partition_instance", "(.*)")
+                ),
+                "partition_owner", "$1", "tenant", "(.*)"),
               "tenant", "$1", "partition_tenant", "(.+)")
             or
             (

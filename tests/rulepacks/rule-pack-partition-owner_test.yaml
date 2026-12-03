@@ -218,3 +218,30 @@ tests:
         exp_samples:
           - labels: '{alertname="DB2TablespaceAlmostFull", tenant="t-part-a"}'
             value: 1
+
+  # F: two owners scrape one address (static or DNS targets: their series
+  # differ only in tenant), and both hand APP to t-part-b. Once `tenant` is
+  # overwritten the two moved series would be one label set and Prometheus
+  # would fail the whole rule for every tenant; the owner kept in
+  # partition_owner keeps them apart. t-other, on another instance, keeps
+  # its result.
+  - interval: 1m
+    input_series:
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP", type="PERMANENT", job="tenant-exporters"}'
+        values: '85x20'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner-2", instance="ora:9161", tablespace="APP", type="PERMANENT", job="tenant-exporters"}'
+        values: '60x20'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-other", instance="ora2:9161", tablespace="X", type="PERMANENT", job="tenant-exporters"}'
+        values: '50x20'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x20'
+      - series: 'da_partition_owner{tenant="t-owner-2", partition_instance="ora:9161", tablespace="APP", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x20'
+    promql_expr_test:
+      - expr: tenant:oracle_tablespace_used_percent:max
+        eval_time: 2m
+        exp_samples:
+          - labels: 'tenant:oracle_tablespace_used_percent:max{tenant="t-part-b"}'
+            value: 85
+          - labels: 'tenant:oracle_tablespace_used_percent:max{tenant="t-other"}'
+            value: 50

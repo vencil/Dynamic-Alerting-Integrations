@@ -13,8 +13,9 @@ and every partition-level recording rule of :data:`PARTITION_METRICS` reads
 its raw metric through :func:`record_expr`:
 
 * a series whose ``(tenant, instance, <label>)`` matches a row is multiplied
-  by that row (value 1), takes ``partition_tenant`` (``group_left``), and has
-  it written over ``tenant``. ``tenant`` is part of the key, so a row can
+  by that row (value 1), takes ``partition_tenant`` (``group_left``), keeps
+  its owner in ``partition_owner``, and has ``partition_tenant`` written over
+  ``tenant``. ``tenant`` is part of the key, so a row can
   only move series already attributed to the owner that wrote it.
 * a series no row matches is kept as it is (``or … unless``): an undeclared
   partition stays with the owner.
@@ -76,6 +77,13 @@ INFO_METRIC = "da_partition_owner"
 INSTANCE_LABEL = "partition_instance"
 #: Its label carrying the tenant the partition is handed to.
 TARGET_LABEL = "partition_tenant"
+#: The label a moved series keeps its owner in before ``tenant`` is
+#: overwritten: two owners' series that differ only in ``tenant`` (one scrape
+#: address under two tenants — static or DNS targets) handing one partition
+#: to one tenant would otherwise become one label set, and Prometheus fails
+#: the whole rule ("vector cannot contain metrics with the same labelset")
+#: for every tenant. The outer ``max by`` drops it.
+OWNER_LABEL = "partition_owner"
 
 #: pack → the partition-level recording rules: (record, raw metric, partition
 #: label). The first version: Oracle and DB2 tablespace usage. A rule is
@@ -123,11 +131,13 @@ def record_expr(metric: str, label: str) -> str:
     key = f"tenant, instance, {label}"
     moved = "\n".join([
         "label_replace(",
-        f"  {metric}",
-        f"  * on({key}) group_left({TARGET_LABEL})",
-        f"  topk by({key}) (1,",
-        _indent(_owner_rows(label), 2),
-        "  ),",
+        "  label_replace(",
+        f"    {metric}",
+        f"    * on({key}) group_left({TARGET_LABEL})",
+        f"    topk by({key}) (1,",
+        _indent(_owner_rows(label), 3),
+        "    ),",
+        f'    "{OWNER_LABEL}", "$1", "tenant", "(.*)"),',
         f'  "tenant", "$1", "{TARGET_LABEL}", "(.+)")',
     ])
     kept = "\n".join([
