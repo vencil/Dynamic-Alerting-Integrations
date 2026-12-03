@@ -338,9 +338,13 @@ def test_a_git_ended_by_a_signal_says_so(tmp_path):
         "    print(e)\n")
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("COV_CORE_", "COVERAGE_"))}
-    proc = subprocess.run(["bash", "-c", 'ulimit -f 1; exec "$0" -c "$1"', sys.executable,
-                           script], capture_output=True, encoding="utf-8", env=env,
-                          timeout=120)
+    resource = pytest.importorskip("resource")
+
+    def _one_block():  # `ulimit -f 1`, without a shell
+        resource.setrlimit(resource.RLIMIT_FSIZE, (1024, 1024))
+
+    proc = subprocess.run([sys.executable, "-c", script], capture_output=True,
+                          encoding="utf-8", env=env, timeout=120, preexec_fn=_one_block)
     assert proc.stdout.startswith("git init (ended by signal "), (proc.stdout, proc.stderr)
 
 
