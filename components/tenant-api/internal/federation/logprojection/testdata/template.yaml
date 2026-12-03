@@ -1,5 +1,17 @@
 # A template of the shape helm/vector renders (#4212): the placeholders are
 # what Render fills; everything else is the chart's and passes through as is.
+sources:
+  projection_config:
+    type: static_metrics
+    namespace: vector
+    metrics:
+      - name: projection_config_info
+        kind: absolute
+        value:
+          gauge:
+            value: 1
+        tags:
+          config_hash: __DA_CONFIG_HASH__
 transforms:
   tenant_project:
     type: remap

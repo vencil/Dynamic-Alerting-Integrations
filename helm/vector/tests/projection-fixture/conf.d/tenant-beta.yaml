@@ -1,0 +1,3 @@
+tenants:
+  tenant-beta:
+    _log_projection: enable

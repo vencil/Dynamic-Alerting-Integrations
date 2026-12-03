@@ -77,10 +77,9 @@ on:
       - "tools/portal/**"
       - "docs/assets/**"             # da-portal COPY source
       - "docs/.nojekyll"             # da-portal COPY source (rarely changes, but it IS a COPY input)
-      # Chart-shipped self-built images (#1337). Both build from their own
+      # Chart-shipped self-built image (#1337). It builds from its own
       # directory, so the Dockerfile + its siblings are the whole input set.
       - "helm/federation-gateway/audit-sidecar/**"
-      - "helm/vector/projection-gate/**"
       - "try-local/generator/**"     # try-local generator runtime (#2903); its da-guard stage reads the exporter paths above (#3530)
       - "components/da-read/**"      # the try-local generator's da-read stage builds this module
       # The repo-root build context's ignore file (#3738): it decides what
@@ -177,16 +176,13 @@ jobs:
           - name: recipe-preview
             context: .
             dockerfile: components/recipe-preview/Dockerfile
-          # Self-built but never published — they ship inside charts, so their
+          # Self-built but never published — it ships inside a chart, so its
           # only pre-merge build coverage is right here (#1337).
           - name: federation-audit-sidecar
             context: helm/federation-gateway/audit-sidecar
             dockerfile: helm/federation-gateway/audit-sidecar/Dockerfile
-          - name: vector-projection-gate
-            context: helm/vector/projection-gate
-            dockerfile: helm/vector/projection-gate/Dockerfile
           # try-local's generator service runtime (#2903): built by the demo
-          # compose stack, never published — like the two above, this is its
+          # compose stack, never published — like the one above, this is its
           # only CVE / build coverage.
           - name: try-local-generator
             context: .   # repo root: the da-guard stage builds the exporter's Go (#3530)

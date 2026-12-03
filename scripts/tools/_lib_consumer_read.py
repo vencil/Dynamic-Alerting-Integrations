@@ -2426,7 +2426,6 @@ CONFIGMAP_RULES = RuleSource(
         "service-alertmanager.yaml",
         "service-grafana.yaml",
         "service-prometheus.yaml",
-        "validatingadmissionpolicy-projection-gate.yaml",
     ))
 #: ⛔ Every place this repo ships rule files from. A rule file anywhere else
 #: is not read by the repo's rule contracts (``scripts/tools/lint/_rule_tree.py``);

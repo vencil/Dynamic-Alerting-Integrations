@@ -126,9 +126,8 @@ def test_the_scan_sees_the_repository(sources) -> None:
     """Anti-vacuity: a gate is as wide as the files it walks."""
     assert len(sources) >= 300, len(sources)
     tops = {rel.split("/", 1)[0] for rel in sources}
-    assert {"scripts", "helm", "components", "docs"} <= tops, sorted(tops)
-    for must in (HOME, "scripts/tools/ops/init_project.py",
-                 "helm/vector/projection-gate/verify_tenant_projections.py"):
+    assert {"scripts", "components", "docs"} <= tops, sorted(tops)
+    for must in (HOME, "scripts/tools/ops/init_project.py"):
         assert must in sources, must
     # the detector fires on real code: the home builds its loader on
     # yaml.SafeLoader and drives construct_object

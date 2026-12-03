@@ -155,7 +155,7 @@
 | `GET` | `/api/v1/tenants/{id}/federation` | read | 取得該租戶的聯邦 metric 子集(讀 state store 的 `_federation.<id>.yaml`);無紀錄回空子集 |
 | `PUT` | `/api/v1/tenants/{id}/federation` | admin | 更新該租戶的聯邦 metric 子集(需該租戶 admin;子集不得超出平台白名單);寫入 state store 的 `_federation.<id>.yaml` |
 | `GET` | `/api/v1/tenants/{id}/federation/log-visibility` | read | 取得該租戶的日誌可見度選擇(讀 state store 的 `_log_visibility.<id>.yaml`);無紀錄回 `fields: null`,即平台預設的全部策展欄位;`selected_visible_fields` 是平台套用後每列會保留的欄位,tenant-api 不追蹤是否已套用 |
-| `PUT` | `/api/v1/tenants/{id}/federation/log-visibility` | admin | 更新該租戶的日誌可見度選擇(需該租戶 admin;欄位只能從平台策展的可選欄位中挑,只會縮小不會擴大;`{"fields": null}` 回到預設,`fields` 鍵必填);由 Vector 的租戶投影在寫入時套用,平台把它抄進 `tenantProjections[].visibleFields` 後才生效,見 ADR-021 |
+| `PUT` | `/api/v1/tenants/{id}/federation/log-visibility` | admin | 更新該租戶的日誌可見度選擇(需該租戶 admin;欄位只能從平台策展的可選欄位中挑,只會縮小不會擴大;`{"fields": null}` 回到預設,`fields` 鍵必填);由 Vector 的租戶投影在寫入時套用:log-projection 產生器下一次讀取時(預設每 30 秒)填進 Vector 設定,見 ADR-021 |
 
 > 群組、saved view、聯邦白名單與子集、AccountID 帳本是 tenant-api 自己的紀錄,存在 state store(`--state-store`,見下方環境變數),**不在 conf.d、不產生 git commit 或 PR**([#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856))。每次寫入記一筆結構化 `state_write` 事件(key、entity、author、notes)。寫入錯誤:持續撞上並行寫入回 409、store 連不上回 503(帶 `Retry-After`)、ConfigMap 將超過約 900 KiB 回 507。
 
@@ -582,12 +582,12 @@ docker run -i --rm <部署中的 tenant-api 映像> state show --from - < tenant
 `log-projection` 寫出 Vector 的租戶日誌投影設定（[ADR-021](../../docs/adr/021-tenant-log-query-federation.md)、[#4212](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4212)）：把 `helm/vector` 產生的樣板填上要投影的租戶。一個租戶要投影，須**同時**滿足：帳本（`_account_registry.yaml`）有它的 AccountID，且它的 conf.d 設定寫了 `_log_projection: enable`（租戶檔、根目錄平台檔的 `tenants:`，或租戶引用的 profile；租戶檔優先）。帳本替每個租戶配號、退租也不收回，所以「有號碼」不等於「要投影」。三份輸入各由它唯一的讀者判讀：帳本與可見度紀錄用 server 的解析函式（同 `state show`），conf.d 用 exporter 的載入器。
 
 - `log-projection render --config-dir DIR --state-from FILE|DIR|- --template FILE [--out FILE]`：讀一次 conf.d 目錄與 state 備份（`--state-from` 收的與 `state show --from` 相同），寫到 `--out` 或 stdout。結束碼：0 已寫出、1 有輸入不能用（不寫任何東西）、2 用法錯誤。
-- `log-projection run --template FILE --out FILE --confd-configmap NAME [--confd-namespace NS]`（或 `--config-dir DIR`），加上 server 的 `--state-*` 旗標：每 `--interval`（預設 30s）讀一次輸入，讓 `--out` 與輸入一致。
-  - 讀不到或不能用的輸入（帳本或可見度紀錄損壞；有租戶開了旗標，state 裡卻沒有帳本；conf.d 有檔案解析不了或讀不了）不寫任何東西，上一份照舊生效；只有從未成功、而且還沒有檔案時，才寫出不含任何租戶的樣板（只有平台副本）。
-  - 寫過的每一組「租戶 → AccountID」記在 `--out` 旁的 `<--out>.accounts`（只增不減、先於設定檔寫入，容器重啟後仍在）。結果裡某租戶的號碼與記錄不同，或某個號碼記錄上屬於別的租戶，整次結果拒收：帳本從不改號也不重發，出現這兩種情形代表讀到的不是帳本。
+- `log-projection run --template FILE --out-configmap NAME [--out-namespace NS] [--confd-configmap NAME [--confd-namespace NS] | --config-dir DIR] [--state-store ...] [--interval 30s] [--metrics-addr :9599]`，加上 server 的 `--state-*` 旗標：每 `--interval`（預設 30s）讀一次輸入，讓輸出 ConfigMap（`--out-configmap`，須已存在；`--out-namespace` 預設是 Pod 自己的 namespace）與輸入一致。`helm/vector` 以獨立的單副本 Deployment 跑它。
+  - 輸出 ConfigMap 的 data key `vector.yaml` 是設定、`accounts.json` 是號碼紀錄，註記 `dynamic-alerting.io/log-projection-config-hash` 是設定的雜湊（樣板的 `__DA_CONFIG_HASH__` 填的也是它：設定 SHA-256 的前 16 個 hex）。寫入是對讀到的 resourceVersion 做 Update（compare-and-swap），讀取後有別人改過就被 API server 拒絕；結果與已存的相同就不寫。權限只需要對輸入 ConfigMap 的 `get`，以及對輸出 ConfigMap 的 `get`、`update`。
+  - 讀不到或不能用的輸入（帳本或可見度紀錄損壞；有租戶開了旗標，state 裡卻沒有帳本；conf.d 有檔案解析不了或讀不了；輸出 ConfigMap 讀不到或其中的 `accounts.json` 損壞）不寫任何東西，上一份照舊生效；只有輸出還沒有任何設定、又沒有可用的輸入時，才寫出不含任何租戶的樣板（只有平台副本）。
+  - 寫過的每一組「租戶 → AccountID」記在輸出 ConfigMap 的 `accounts.json`（只增不減、與設定同一次寫入，存在 API server，重啟後仍在）。結果裡某租戶的號碼與記錄不同，或某個號碼記錄上屬於別的租戶，整次結果拒收：帳本從不改號也不重發，出現這兩種情形代表讀到的不是帳本。
   - `_log_projection` 只認 `enable`、`disable`（與 null）；其他寫法（`Enable`、`true`）不投影，記一筆 `flag_unread`。旗標開著、帳本卻還沒有號碼的租戶記 `no_account`；租戶 id 不符租戶 id 規則的（conf.d 的載入器不擋）記 `tenant_id_invalid`，它的 id 不會寫進 Vector 的設定（Vector 會在解析前展開 `$NAME`）。
-  - 給了 `--vector-metrics-url` 時，每次寫檔後最多等 `--reload-timeout`（預設 30s）看 Vector 的 `--reload-metric`（預設 `vector_reloaded_total`）有沒有增加。Vector 載入失敗時會繼續跑舊設定，且不記任何失敗 metric，所以計數沒增加是唯一的訊號。Vector 還沒重新載入過時，頁面上沒有這個計數，視為 0；讀不到頁面（HTTP 或格式錯誤）才算讀不到。
-  - Metrics 在 `--metrics-addr`（預設 `:9599`）的 `/metrics`：`da_log_projection_last_success_timestamp_seconds`、`_projected_tenants`、`_unprojected_tenants{reason}`、`_read_failures_total{source}`、`_refused_total{reason}`、`_writes_total`、`_reload_unconfirmed`、`_empty_fallback`。
+  - Metrics 在 `--metrics-addr`（預設 `:9599`）的 `/metrics`：`da_log_projection_last_success_timestamp_seconds`、`_projected_tenants`、`_unprojected_tenants{reason}`、`_read_failures_total{source}`（`state`、`confd`、`output`）、`_refused_total{reason}`、`_writes_total`、`_write_failures_total`、`_empty_fallback`、`_config_info{config_hash}`（輸出 ConfigMap 裡那份設定的雜湊；Vector 端以 `vector_projection_config_info` 回報自己跑的那份，兩者比對確認載入）。
 
 ### dir 模式的外部寫入者必須拿 flock
 

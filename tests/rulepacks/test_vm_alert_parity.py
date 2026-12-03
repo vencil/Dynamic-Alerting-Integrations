@@ -16,9 +16,10 @@ engine version (#947 consolidation).
 
 Gate semantics:
   * uncatalogued fixture diverges on vmalert  -> FAIL (a new, undocumented divergence)
-  * catalogued fixture still diverges         -> pass (documented + accepted)
-  * catalogued fixture now passes             -> FAIL (stale entry; remove it so the
-                                                 catalog stays == reality)
+  * catalogued fixture fails at exactly its    -> pass (documented + accepted)
+    catalogued points
+  * catalogued fixture fails at any other set  -> FAIL (worse: a new point; healed: a
+    of points (none included)                     point gone — the catalog stays == reality)
 
 Scope (honest boundary): this is **in-memory rule-evaluation parity** — the MetricsQL math
 + the ``for:`` state machine on synthetic ``input_series``. It does NOT replicate real-TSDB
@@ -36,8 +37,10 @@ is skipped (CI provisions it like promtool).
 """
 from __future__ import annotations
 
+import json
 import os
 import re
+from collections import Counter
 import shutil
 import subprocess
 from pathlib import Path
@@ -61,9 +64,9 @@ pytestmark = pytest.mark.skipif(
 
 
 def _catalog() -> dict[str, dict]:
-    """Deviation-catalog entries keyed by fixture name. Each entry's ``rules`` +
-    ``direction`` are LOAD-BEARING (enforced by the granularity check in
-    test_rulepack_parity_on_vmalert), not just documentation."""
+    """Deviation-catalog entries keyed by fixture name. Each entry's ``failures`` is
+    LOAD-BEARING (the exact points test_rulepack_parity_on_vmalert accepts), not just
+    documentation."""
     if not _CATALOG.exists():
         return {}
     data = yaml.safe_load(_CATALOG.read_text(encoding="utf-8")) or {}
@@ -72,12 +75,12 @@ def _catalog() -> dict[str, dict]:
         fixture = d["fixture"]
         if fixture in catalog:
             # Fail LOUD on a repeated fixture: a plain dict comprehension would silently
-            # last-wins, dropping the earlier entry and weakening the granularity gate
+            # last-wins, dropping the earlier entry and weakening the gate
             # (a real divergence could go uncatalogued under the shadowed key). (#958 CodeRabbit)
             raise ValueError(
                 f"vm_deviation_catalog.yaml: duplicate fixture {fixture!r} — a repeated entry "
-                f"silently overwrites the earlier one and weakens the granularity gate. Merge the "
-                f"duplicates into ONE entry (combine their `rules` / `direction`)."
+                f"silently overwrites the earlier one and weakens the gate. Merge the "
+                f"duplicates into ONE entry (combine their `failures`)."
             )
         catalog[fixture] = d
     return catalog
@@ -88,27 +91,45 @@ def _catalogued_fixtures() -> set[str]:
 
 
 _VALID_DIRECTIONS = frozenset({"under-fire", "over-fire", "mismatch"})
+_POINT_KEYS = ("test", "at", "alert", "direction")
 
 
-def _allowed_from_entry(fixture: str, entry: dict) -> tuple[set[str], set[str]]:
-    """Validate a catalogued entry and return its (allowed_alerts, allowed_directions).
+def _point(f: dict) -> tuple[str, str, str, str]:
+    """One failing assertion as the catalog spells it: (test, at, alert, direction)."""
+    return (f["group"], f["time"], f["alert"], f["direction"])
 
-    `rules` MUST be a non-empty LIST: ``set(entry.get("rules") or [])`` on a bare scalar
-    string (e.g. ``rules: FooAlert``) yields a CHAR-set {'F','o',...} that passes a
-    truthiness check yet makes the rogue-alert membership test (``alert not in allowed``)
-    nonsense → a catalog typo gets misclassified as a rogue divergence. `direction` is
-    scalar-or-list. Fails LOUD on a malformed entry — a catalog error, not a divergence. (#958)
-    """
-    rules = entry.get("rules")
-    dirs = entry.get("direction")
-    allowed_dirs = set(dirs) if isinstance(dirs, list) else {dirs}
-    assert isinstance(rules, list) and rules and allowed_dirs <= _VALID_DIRECTIONS, (
-        f"{fixture}: malformed vm_deviation_catalog.yaml entry — `rules` must be a non-empty "
-        f"list and `direction` ∈ {sorted(_VALID_DIRECTIONS)} (got rules={rules!r}, "
-        f"direction={sorted(allowed_dirs)}). Fix the catalog entry — this is a catalog error, "
-        f"not a rule divergence."
+
+def _pinned_failures(fixture: str, entry: dict) -> Counter:
+    """Validate a catalogued entry and return its ``failures`` as a multiset of
+    (test, at, alert, direction).
+
+    #964: the gate compares the exact points, not the set of (alert, direction) —
+    a catalogued divergence that starts failing at more evaluation times passed
+    the set comparison unseen. vmalert-tool evaluates in memory and is
+    deterministic, so there is no run-to-run spread to tolerate. Fails LOUD on a
+    malformed entry — a catalog error, not a divergence."""
+    points = entry.get("failures")
+    ok = isinstance(points, list) and points and all(
+        isinstance(p, dict) and set(p) == set(_POINT_KEYS)
+        and all(isinstance(p[k], str) for k in _POINT_KEYS)
+        and all(p[k] for k in _POINT_KEYS if k != "test")
+        and p["direction"] in _VALID_DIRECTIONS
+        for p in points)
+    assert ok, (
+        f"{fixture}: malformed vm_deviation_catalog.yaml entry — `failures` must be a "
+        f"non-empty list of {{{', '.join(_POINT_KEYS)}}} with every value a string, "
+        f"non-empty but for `test` (\"\" = a test with no `name:`), and direction ∈ {sorted(_VALID_DIRECTIONS)} (got {points!r}). Fix the "
+        f"catalog entry — this is a catalog error, not a rule divergence."
     )
-    return set(rules), allowed_dirs
+    return Counter(tuple(p[k] for k in _POINT_KEYS) for p in points)
+
+
+def _failures_block(points: Counter) -> str:
+    """*points* as the catalog's ``failures:`` lines, ready to paste."""
+    q = json.dumps   # a JSON string is a YAML flow scalar: any test name pastes back intact
+    return "\n".join(
+        f"      - {{test: {q(t)}, at: {q(at)}, alert: {q(a)}, direction: {q(d)}}}"
+        for t, at, a, d in sorted(points.elements()))
 
 
 # ⚠️ ACTION-ITEM (gate-hardening, Gemini #958 review): regex-parsing vmalert-tool's
@@ -119,42 +140,86 @@ def _allowed_from_entry(fixture: str, entry: dict) -> tuple[set[str], set[str]]:
 # parser to it and retire the line-anchored regex below. Until then,
 # test_failure_parser_pins_vmalert_format is the drift tripwire that fails LOUD on a format change.
 #
-# vmalert-tool unittest emits one block per FAILING assertion (no JSON mode as of v1.146.0):
-#   testGroupName: <block>, ... alertname: <A>, time: <T>, exp:[...], got:[...]
+# vmalert-tool unittest (v1.146.0) prints one block per FAILING assertion, and the block's
+# FIRST line names its kind — the only reliable boundary:
+#   alert assertion:  [testGroupName: <test name>,]   ← only when the test has a `name:`
+#                     groupname: <g>, alertname: <A>, time: <T>,  exp:[...], got:[...]
+#   expr assertion:   expr: "<q>", time: <T>,  exp: <sample>, got: <sample>
+# Splitting on ``testGroupName:`` (the pre-#964 parser) folded an unnamed test's or an expr
+# assertion's failure into the block before it and dropped it — a new divergence there
+# passed. Every block is now split at a line-start ``groupname:`` / ``expr:``; the test name
+# is the ``testGroupName:`` line right before it, "" when there is none.
 # Direction is read from emptiness: under-fire = expected alerts but none fired
 # (exp non-empty, got:[]); over-fire = expected none but fired (exp:[], got non-empty);
 # mismatch = both non-empty but differ (label/annotation/value drift).
-# The exp:/got:/testGroupName: fields are matched LINE-ANCHORED (``(?m)^[ \t]*``) so a
-# rendered annotation/label *value* containing the literal substring ``exp:[]`` / ``got:[]`` /
-# ``testGroupName:`` cannot corrupt emptiness detection or inject a phantom block (such a value
-# sits mid-line after ``Annotations:{``/``Labels:{``, never at a field line-start). alertname
-# is captured as ``[^,]*`` (not ``\S+``) so an empty alertname yields "" -> a LOUD rogue, not a
-# silently-dropped failure. test_failure_parser_pins_vmalert_format pins the format + a poison case.
-_BLOCK_SPLIT_RE = re.compile(r"(?m)^[ \t]*testGroupName:")
-_FAIL_HEAD_RE = re.compile(r"alertname:[ \t]*(?P<alert>[^,]*?)[ \t]*,[ \t]*time:[ \t]*(?P<time>[^,]+?)[ \t]*,")
+# Every field is matched LINE-ANCHORED (``(?m)^[ \t]*``) so a rendered annotation/label
+# *value* containing ``exp:[]`` / ``got:[]`` / ``testGroupName:`` / ``groupname:`` cannot
+# corrupt emptiness detection or inject a phantom block (such a value sits mid-line after
+# ``Annotations:{``/``Labels:{``). alertname is captured as ``[^,]*`` (not ``\S+``) so an
+# empty alertname yields "" -> a point no catalog entry can pin, never a dropped failure.
+# test_failure_parser_pins_vmalert_format pins the format + a poison case + the mixed shape.
+_HEAD_SPLIT_RE = re.compile(r"(?m)^[ \t]*(?=groupname:|expr:)")
+_TEST_NAME_RE = re.compile(r"(?m)^[ \t]*testGroupName:[ \t]*(?P<name>.*?),[ \t]*\Z")
+_FAIL_HEAD_RE = re.compile(r"\Agroupname:[^\n]*?alertname:[ \t]*(?P<alert>[^,]*?)[ \t]*,[ \t]*time:[ \t]*(?P<time>[^,]+?)[ \t]*,")
+_EXPR_HEAD_RE = re.compile(r"\Aexpr:[ \t]*(?P<expr>.*?),[ \t]*time:[ \t]*(?P<time>[^,]+?)[ \t]*,")
 _EMPTY_EXP_RE = re.compile(r"(?m)^[ \t]*exp:[ \t]*\[[ \t]*\]")
 _EMPTY_GOT_RE = re.compile(r"(?m)^[ \t]*got:[ \t]*\[[ \t]*\]")
 
 
 def _parse_vmalert_failures(output: str) -> list[dict]:
-    """Parse vmalert-tool unittest failure output -> [{group, alert, time, direction}].
-    Pass stdout+stderr concatenated (the failure detail's stream is not contracted)."""
+    """Parse vmalert-tool unittest failure output -> [{group, alert, time, direction, expr}],
+    one per failing assertion: ``alert`` for an alert assertion, ``expr`` (the query, quoted
+    as printed) for an expr assertion, the other None. Pass stdout+stderr concatenated (the
+    failure detail's stream is not contracted)."""
     failures: list[dict] = []
-    for chunk in _BLOCK_SPLIT_RE.split(output)[1:]:
-        head = _FAIL_HEAD_RE.search(chunk)
-        if not head:
+    chunks = _HEAD_SPLIT_RE.split(output)
+    for before, chunk in zip(chunks, chunks[1:]):
+        name = _TEST_NAME_RE.search(before.rstrip())
+        group = name.group("name") if name else ""
+        head = _FAIL_HEAD_RE.match(chunk)
+        if head is None:
+            expr = _EXPR_HEAD_RE.match(chunk)
+            assert expr, f"vmalert-tool assertion block not understood:\n{chunk[:500]}"
+            failures.append({"group": group, "alert": None, "time": expr.group("time"),
+                             "direction": "mismatch", "expr": expr.group("expr")})
             continue
         exp_empty = bool(_EMPTY_EXP_RE.search(chunk))
         got_empty = bool(_EMPTY_GOT_RE.search(chunk))
         direction = ("under-fire" if got_empty and not exp_empty else
                      "over-fire" if exp_empty and not got_empty else "mismatch")
-        failures.append({
-            "group": chunk.split(",", 1)[0].strip(),
-            "alert": head.group("alert"),
-            "time": head.group("time"),
-            "direction": direction,
-        })
+        failures.append({"group": group, "alert": head.group("alert"),
+                         "time": head.group("time"), "direction": direction, "expr": None})
     return failures
+
+
+def _assert_exact_points(fixture: str, pinned: Counter, failures: list[dict], output: str) -> None:
+    """The #964 verdict for a catalogued fixture: no expr assertion diverges (the catalog
+    pins alert assertions only), and the failing alert assertions are exactly *pinned*.
+    A NEW point (another alert, a flipped direction, the same divergence at more
+    evaluation times, an unnamed test) is a worse divergence; a GONE point has healed."""
+    exprs = [f for f in failures if f["expr"] is not None]
+    assert not exprs, (
+        f"{fixture}: an expr assertion diverges on vmalert-tool. The catalog pins alert "
+        f"assertions only, so this is a new divergence: fix the rule (or the assertion).\n"
+        + "".join(f"  • @{f['time']}: expr {f['expr']}\n"
+                  for f in exprs)
+        + f"\n--- full vmalert-tool output ---\n{output}"
+    )
+    actual = Counter(_point(f) for f in failures)
+    new, gone = actual - pinned, pinned - actual
+    assert not new and not gone, (
+        f"{fixture}: vmalert-tool fails at other points than vm_deviation_catalog.yaml "
+        f"pins. A NEW point (another alert, a flipped direction, or the same divergence "
+        f"at more evaluation times) is a worse divergence: fix the rule, or explain it in "
+        f"the entry. A point that is GONE has healed: drop it.\n"
+        + "".join(f"  + new:  [{a}] {t or '<unnamed test>'} @{at}: {d}\n"
+                  for t, at, a, d in sorted(new.elements()))
+        + "".join(f"  - gone: [{a}] {t or '<unnamed test>'} @{at}: {d}\n"
+                  for t, at, a, d in sorted(gone.elements()))
+        + f"\nThe entry's `failures:` as vmalert-tool reports them now:\n"
+        f"    failures:\n{_failures_block(actual)}\n"
+        + f"\n--- full vmalert-tool output ---\n{output}"
+    )
 
 
 def _fixtures() -> list[str]:
@@ -241,14 +306,11 @@ def test_rulepack_parity_on_vmalert(fixture: str, xlate_dir: Path) -> None:
             f"vmalert-tool — the divergence appears healed. Remove the stale catalog entry "
             f"so the catalog stays in sync with reality."
         )
-        # Granularity gate: a catalogued fixture must diverge ONLY in the catalogued
-        # alert(s) + direction. Without this, the per-fixture catalog key + bare returncode
-        # mask a SECOND, unrelated divergence — the fixture is already "expected to fail",
-        # so a new break in a different alert OR a direction-flip (under-fire -> wrong-label)
-        # is invisible. This turns the entry's `rules`/`direction` from docs into a gate.
-        # Validate + extract the catalogued (alerts, directions); see _allowed_from_entry —
-        # `rules` must be a non-empty LIST so set() can't char-explode a scalar string. (#958)
-        allowed_alerts, allowed_dirs = _allowed_from_entry(fixture, _catalog()[fixture])
+        # Exact-points gate (#964): a catalogued fixture must fail at exactly the
+        # catalogued points. A new point in another alert, a direction flip, or the
+        # same divergence at more evaluation times is a worse divergence hiding behind
+        # the entry; a point that no longer fails is a partial heal. Both are red.
+        pinned = _pinned_failures(fixture, _catalog()[fixture])
         failures = _parse_vmalert_failures(proc.stdout + "\n" + proc.stderr)
         schema_err = "unmarshal" in proc.stderr or "not found in type" in proc.stderr
         assert failures, (
@@ -262,18 +324,7 @@ def test_rulepack_parity_on_vmalert(fixture: str, xlate_dir: Path) -> None:
                 "paths). Do NOT assume the catalogued divergence still holds — investigate."
             ) + f"\n\n--- stdout ---\n{proc.stdout}\n--- stderr ---\n{proc.stderr}"
         )
-        rogue = [f for f in failures
-                 if f["alert"] not in allowed_alerts or f["direction"] not in allowed_dirs]
-        assert not rogue, (
-            f"{fixture}: vmalert-tool diverges OUTSIDE the catalogued signature "
-            f"(rules={sorted(allowed_alerts)}, direction={sorted(allowed_dirs)}). A NEW, "
-            f"uncatalogued divergence is hiding behind the existing catalog entry — exactly "
-            f"the per-fixture-key false-negative this granularity check closes. Fix the rule, "
-            f"or widen/justify the catalog entry. Rogue assertion(s):\n"
-            + "\n".join(f"  • {f['group']} [{f['alert']}] @{f['time']}: {f['direction']}"
-                        for f in rogue)
-            + f"\n\n--- full vmalert-tool output ---\n{proc.stdout}\n{proc.stderr}"
-        )
+        _assert_exact_points(fixture, pinned, failures, proc.stdout + "\n" + proc.stderr)
     else:
         # Distinguish a real MetricsQL behavioural divergence from a harness/format gap:
         # the promql_expr_test -> metricsql_expr_test key rename is a blunt string swap, so a
@@ -368,11 +419,11 @@ def test_gate_detects_a_known_divergence(tmp_path: Path) -> None:
 
 def test_failure_parser_pins_vmalert_format() -> None:
     """Teeth-test for _parse_vmalert_failures: pin the exact vmalert-tool v1.146.0 unittest
-    failure-output shapes the granularity check parses — under-fire (exp non-empty / got:[])
+    failure-output shapes the exact-points gate parses — under-fire (exp non-empty / got:[])
     and over-fire (exp:[] / got non-empty). Both samples are captured VERBATIM from real
     vmalert-tool runs (ha-replicas under-fire; a rate() cold-start over-fire). If vmalert-tool
-    changes its output format on a version bump, this fails LOUDLY — otherwise the granularity
-    check could silently parse zero rogue divergences and wave a NEW divergence through."""
+    changes its output format on a version bump, this fails LOUDLY — otherwise the gate
+    could silently parse fewer failures and wave a NEW divergence through."""
     under = (
         'failed to run unit test for file "x": \n[\n'
         'testGroupName: blk-under,\n    groupname: , alertname: TenantHAReplicasDegraded, '
@@ -387,8 +438,9 @@ def test_failure_parser_pins_vmalert_format() -> None:
     )
     assert _parse_vmalert_failures(under + over) == [
         {"group": "blk-under", "alert": "TenantHAReplicasDegraded", "time": "16m0s",
-         "direction": "under-fire"},
-        {"group": "blk-over", "alert": "OverFire", "time": "30s", "direction": "over-fire"},
+         "direction": "under-fire", "expr": None},
+        {"group": "blk-over", "alert": "OverFire", "time": "30s", "direction": "over-fire",
+         "expr": None},
     ]
     # A green run (or any output without failing-assertion blocks) parses to no failures.
     assert _parse_vmalert_failures("Unit Testing: x\n  SUCCESS\n") == []
@@ -407,17 +459,60 @@ def test_failure_parser_pins_vmalert_format() -> None:
     )
     assert _parse_vmalert_failures(poison) == [
         {"group": "blk-poison", "alert": "TenantHAReplicasDegraded", "time": "16m0s",
-         "direction": "under-fire"},
+         "direction": "under-fire", "expr": None},
     ]
+
+    # #964: a named test's alert failures each carry `testGroupName:`; an expr assertion's
+    # failure and an UNNAMED test's alert failure carry none. Captured verbatim from
+    # vmalert-tool v1.146.0 (one named test failing two alert points and one expr, then an
+    # unnamed test). The pre-#964 parser split on `testGroupName:` and returned only the
+    # first two — the last two failures were folded into the block before and dropped.
+    mixed = (
+        'failed to run unit test for file "mixed_test.yaml": \n[\n'
+        'testGroupName: named-a,\n    groupname: , alertname: ColdStartRate, time: 30s, \n'
+        '        exp:[], \n        got:[\n            0:\n'
+        '              Labels:{alertname="ColdStartRate", instance="t"}\n'
+        '              Annotations:{}\n            ]  \n'
+        'testGroupName: named-a,\n    groupname: , alertname: ColdStartRate, time: 45s, \n'
+        '        exp:[], \n        got:[\n            0:\n'
+        '              Labels:{alertname="ColdStartRate", instance="t"}\n'
+        '              Annotations:{}\n            ]  \n'
+        '    expr: "c:rate", time: 30s,\n'
+        '        exp: {__name__="c:rate", instance="t"} 1.5E+00\n'
+        '        got: {__name__="c:rate", instance="t"} 3.333333333333E+00 \n'
+        '    groupname: , alertname: ColdStartRate, time: 30s, \n'
+        '        exp:[], \n        got:[\n            0:\n'
+        '              Labels:{alertname="ColdStartRate", instance="t"}\n'
+        '              Annotations:{}\n'
+        '            ] ]2026/12/03 16:30:20 unittest failed\n'
+    )
+    over = {"alert": "ColdStartRate", "direction": "over-fire", "expr": None}
+    assert _parse_vmalert_failures(mixed) == [
+        dict(over, group="named-a", time="30s"),
+        dict(over, group="named-a", time="45s"),
+        {"group": "", "alert": None, "time": "30s", "direction": "mismatch",
+         "expr": '"c:rate"'},
+        dict(over, group="", time="30s"),
+    ]
+
+    # The verdict on those points: an expr divergence is never catalogued; the alert
+    # points must match exactly, the unnamed test's point (test "") included.
+    parsed = _parse_vmalert_failures(mixed)
+    alerts = [f for f in parsed if f["expr"] is None]
+    pinned = Counter(_point(f) for f in alerts)
+    with pytest.raises(AssertionError, match="an expr assertion diverges"):
+        _assert_exact_points("m_test.yaml", pinned, parsed, mixed)
+    _assert_exact_points("m_test.yaml", pinned, alerts, mixed)
+    with pytest.raises(AssertionError, match=r"\+ new:  \[ColdStartRate\] <unnamed test> @30s"):
+        _assert_exact_points("m_test.yaml", pinned - Counter([("", "30s", "ColdStartRate",
+                                                               "over-fire")]), alerts, mixed)
 
 
 def test_catalog_loader_and_entry_validation_fail_loud(tmp_path, monkeypatch) -> None:
     """#958: the deviation catalog is a LOAD-BEARING gate — a DUPLICATE fixture or a MALFORMED
-    entry must FAIL LOUD, never silently weaken the granularity check. Two silent-weakening
-    traps this pins: (a) a plain dict-comprehension last-wins on a repeated fixture; (b)
-    ``set(entry.get("rules") or [])`` char-explodes a scalar ``rules: FooAlert`` into
-    {'F','o',...}, which slips past a truthiness check and breaks the rogue-alert membership
-    test → a catalog typo is misread as a rogue divergence."""
+    entry must FAIL LOUD, never silently weaken the gate: (a) a plain dict-comprehension
+    last-wins on a repeated fixture; (b) a `failures` entry that is not a non-empty list of
+    complete points (or still has the pre-#964 `rules` / `direction` shape) is refused."""
     import sys
     # (a) duplicate fixture key -> ValueError (not a silent last-wins overwrite).
     dup = tmp_path / "dup.yaml"
@@ -430,18 +525,50 @@ def test_catalog_loader_and_entry_validation_fail_loud(tmp_path, monkeypatch) ->
     monkeypatch.setattr(sys.modules[__name__], "_CATALOG", dup)
     with pytest.raises(ValueError, match="duplicate fixture"):
         _catalog()
-    # (b) malformed entries -> AssertionError: scalar `rules` (char-set trap), empty list, bad dir.
+    # (b) malformed entries -> AssertionError, never a silently weaker pin.
+    good = {"test": "t", "at": "5m0s", "alert": "X", "direction": "under-fire"}
     for bad in (
-        {"rules": "FooAlert", "direction": "under-fire"},
-        {"rules": [], "direction": "under-fire"},
-        {"rules": ["X"], "direction": "sideways"},
+        {"failures": []},
+        {"failures": good},                                   # a mapping, not a list
+        {"failures": [dict(good, direction="sideways")]},
+        {"failures": [{k: v for k, v in good.items() if k != "at"}]},
+        {"failures": [dict(good, at="")]},
+        {"failures": [dict(good, extra="y")]},
+        {"rules": ["X"], "direction": "under-fire"},           # the pre-#964 shape
     ):
         with pytest.raises(AssertionError, match="malformed vm_deviation_catalog"):
-            _allowed_from_entry("a_test.yaml", bad)
-    # A well-formed entry passes and normalises a scalar OR list direction.
-    assert _allowed_from_entry("a_test.yaml", {"rules": ["X", "Y"], "direction": "under-fire"}) == (
-        {"X", "Y"}, {"under-fire"},
-    )
-    assert _allowed_from_entry("b_test.yaml", {"rules": ["Z"], "direction": ["under-fire", "mismatch"]}) == (
-        {"Z"}, {"under-fire", "mismatch"},
-    )
+            _pinned_failures("a_test.yaml", bad)
+    assert _pinned_failures("a_test.yaml", {"failures": [good, good]}) == Counter(
+        {("t", "5m0s", "X", "under-fire"): 2})
+    # The block the gate prints for pasting reads back as the same points, whatever the
+    # test is called (free text: a `: `, a YAML keyword, nothing at all).
+    points = Counter({("weird: name, really", "5m0s", "X", "over-fire"): 1,
+                      ("yes", "1m0s", "X", "under-fire"): 1, ("", "30s", "Y", "mismatch"): 2})
+    pasted = yaml.safe_load("failures:\n" + _failures_block(points))
+    assert _pinned_failures("a_test.yaml", pasted) == points
+
+
+def test_exact_points_gate_catches_a_worse_and_a_healed_divergence(
+        tmp_path, monkeypatch, xlate_dir) -> None:
+    """#964 teeth: run a real catalogued fixture against a catalog that pins one point too
+    few (the divergence got WORSE: same alert, same direction, more evaluation times — what
+    the old (alert, direction) set check let through) and one too many (partly HEALED).
+    Both must fail by name, and the message carries the block to paste."""
+    import sys
+    fixture = "rule-pack-kubernetes-ha-replicas_test.yaml"
+    real = _catalog()[fixture]
+    points = real["failures"]
+    assert len(points) > 1, "needs a fixture failing at several points"
+    for pinned, marker in ((points[:-1], "+ new:"),
+                           (points + [dict(points[0], at="99m0s")], "- gone:")):
+        cat = tmp_path / f"cat{len(pinned)}.yaml"
+        cat.write_text(yaml.safe_dump({"deviations": [dict(real, failures=pinned)]}),
+                       encoding="utf-8")
+        monkeypatch.setattr(sys.modules[__name__], "_CATALOG", cat)
+        with pytest.raises(AssertionError) as failed:
+            test_rulepack_parity_on_vmalert(fixture, xlate_dir)
+        message = str(failed.value)
+        assert marker in message, message[:2000]
+        # pytest re-indents an assert message's lines, so each pasteable line is looked for.
+        for line in _failures_block(_pinned_failures(fixture, real)).splitlines():
+            assert line.strip() in message, line
