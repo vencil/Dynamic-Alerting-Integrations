@@ -616,11 +616,10 @@ def test_every_field_a_shipped_rule_sets_is_diffed():
     """Each field any shipped rule sets, taken away, is reported for that
     rule — measured on the packs as the loader reads them, so a field a pack
     starts using is covered without this test naming it."""
-    from _tree import repo_files  # noqa: E402
+    import _lib_consumer_read as cr  # noqa: E402
 
-    packs = [p for p in repo_files(".yaml") if p.parent.name == "rule-packs"
-             and p.name.startswith("rule-pack-")]
-    assert packs, "no rule-packs/rule-pack-*.yaml found"
+    packs = cr.RULE_PACKS.files_under(Path(__file__).resolve().parents[2])
+    assert packs, "RULE_PACKS selects no file"
     loaded = rpd.load_rule_pack_texts([(str(p), p.read_text(encoding="utf-8")) for p in packs])
     seen = set()
     for path, pack in zip(packs, loaded):
