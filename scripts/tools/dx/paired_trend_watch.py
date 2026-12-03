@@ -1365,7 +1365,7 @@ def nights_from_gh(workflow, limit, cache_dir):
         run_id = run.get("databaseId")
         created = str(run.get("createdAt") or "")
         night_utc = created[:10] or None
-        txt = download_artifact(run_id, Path(cache_dir))
+        txt = download_artifact(run_id, Path(cache_dir), flag="--cache-dir")
         if txt is None:
             night = Night(night_utc, run_id)
             pairs.append(night.unreadable("artifact download failed or incomplete"))
