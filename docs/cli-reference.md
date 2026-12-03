@@ -1480,7 +1480,7 @@ da-tools rule-pack-diff --from <v1.yaml> --to <v2.yaml> [options]
 | Alert ↔ record kind 互換 | ⚠️ breaking（silencer 對 recording rule 無效） |
 | PromQL `expr` 變 | 📝 informational（語意等價無法自動判定） |
 | Annotation 變 | 📝 informational |
-| `for:` duration 變 | 📝 informational |
+| 其他 rule 欄位變（`for:`、`keep_firing_for:` 等，列出新舊值） | 📝 informational |
 
 **典型用法**
 
