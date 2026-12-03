@@ -816,8 +816,9 @@ def promql_selectors(series: str, exprs: "list[str]", binary: str | None = None)
 #: conf.d file declares (pkg/config partition_owners.go). It reaches a tenant
 #: series only through `group_left(partition_tenant)` from da_partition_owner,
 #: and da-read proves that copy only when the match is `on(… tenant …)` against
-#: rows that keep `tenant` (sameRootMatch) — the owner's own row, never
-#: another tenant's. A custom rule pinning a selector through it still needs
+#: rows that keep `tenant` and read da_partition_owner alone (sameRootMatch) —
+#: the owner's own declaration, never another tenant's row nor any other
+#: metric that happens to carry a `partition_tenant` label. A custom rule pinning a selector through it still needs
 #: `tenant=""`, which no da_partition_owner series has.
 LABEL_ALIASES: "dict[str, tuple[str, ...]]" = {"tenant": ("namespace", "partition_tenant")}
 

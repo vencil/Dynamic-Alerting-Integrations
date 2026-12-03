@@ -491,12 +491,44 @@ func (f *flowReader) binaryCarries(n *parser.BinaryExpr) flow {
 // tenant can be the match, the #4098 concern — so what the alias holds is
 // the "one" side's to judge (ADR-040: the owner's own declaration hands its
 // partition to partition_tenant, matched on(tenant, instance, tablespace)).
+//
+// The "one" side must read nothing but the threshold-exporter's partition
+// declarations (partitionOwnerMetric): matched on(tenant) alone, a series of
+// the same tenant could still carry any value in the alias — a tenant
+// exporter's own `partition_tenant` label would re-address its alerts to
+// another tenant (the #4098 pattern, ADR-040 review).
 func (f *flowReader) sameRootMatch(m *parser.VectorMatching, one parser.Expr) bool {
 	r := f.root()
 	if r == f || !m.On || !slices.Contains(m.MatchingLabels, r.label) {
 		return false
 	}
+	if !readsOnly(one, partitionOwnerMetric) {
+		return false
+	}
 	return r.carries(one) == flowKept
+}
+
+// partitionOwnerMetric is the series threshold-exporter serves per
+// `_partition_owners` entry (ADR-040): the only "one" side whose alias
+// sameRootMatch takes as the request's label.
+const partitionOwnerMetric = "da_partition_owner"
+
+// readsOnly reports whether every selector of expr names metric, and there
+// is at least one — a recording rule, a selector by regex or with no name
+// reads something else, and proves nothing.
+func readsOnly(expr parser.Expr, metric string) bool {
+	seen, other := false, false
+	parser.Inspect(expr, func(n parser.Node, _ []parser.Node) error {
+		if vs, ok := n.(*parser.VectorSelector); ok {
+			if selectorName(vs) == metric {
+				seen = true
+			} else {
+				other = true
+			}
+		}
+		return nil
+	})
+	return seen && !other
 }
 
 // both: every series of a union keeps the label only if each part does.
