@@ -68,6 +68,10 @@ if [ ! -e node_modules/.bin/eslint ]; then
 
       cd tests/e2e && npm ci
 
+  or, in a `git worktree add` tree, `make worktree-deps`: it installs this
+  and tools/portal's at once, hard-linked from the main checkout when the
+  lockfiles match (#3984).
+
   Why you are seeing this: tests/e2e/node_modules is gitignored, so a freshly
   created `git worktree add` tree starts without it. The main checkout has it
   already, which is why this passes there and fails here.
