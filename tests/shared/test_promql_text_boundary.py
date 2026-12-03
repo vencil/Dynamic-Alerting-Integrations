@@ -287,6 +287,13 @@ _FOUND = {
             read(qs)
             return [q for q in qs if q.endswith(")")]
     """,
+    "text_beside_a_tree_in_one_list": """
+        from _lib_consumer_read import promql_shape
+        def f(rule):
+            node = promql_shape([rule["expr"]])[0]
+            values = [node, rule["expr"]]
+            return values[1][0] == "x"
+    """,
     "a_keyword_reader_argument": """
         import _lib_consumer_read
         def f(row):

@@ -442,31 +442,44 @@ class Analysis:
             return set(f.lookup(n.id))
         if isinstance(n, ast.Subscript):
             v = self.ev(f, n.value)
-            if _is_tree(v):
-                return {(TREE, LOCAL)}
+            tree = _is_tree(v)
             if isinstance(n.slice, ast.Constant) and n.slice.value == "expr":
-                return {(TEXT, LOCAL)}
-            if isinstance(n.slice, ast.Slice):
-                return {(p, o) for p, o in v if p == TEXT or p[:1] == ("*",) or p == TREE}
-            k = n.slice.value if isinstance(n.slice, ast.Constant) else None
-            if isinstance(k, str):
-                keys = [_key(k)]  # a mapping's value under that key (or under an unknown one)
-            elif isinstance(k, int):
-                keys = [k, "*"]  # a tuple's slot, or a list's element
-            elif k is None:
-                keys = ["*", "v", *_keys_in(v), *range(MAX_PATH)]
-            else:
-                keys = []
-            out = _strip(v, tuple(keys))
-            if not (isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, str)):
-                out |= {(TEXT, o) for p, o in v if p == TEXT}  # a character of a text
-            return out
+                # a tree node's `expr` is a child node, a rule's is its text
+                return {(TREE, LOCAL)} if tree else {(TEXT, LOCAL)}
+            if tree:
+                # read off a tree it is a tree; a value that may also be text
+                # (an element of `[node, text]`) keeps its text too — but not
+                # a parameter's unknown structure, which a tree flag settles
+                return {(TREE, LOCAL)} | self.ev_index(n, {a for a in v if a[0] not in (TREE, UNKNOWN)})
+            return self.ev_index(n, v)
         if isinstance(n, ast.Attribute):
             v = self.ev(f, n.value)
             if n.attr == "expr" and not (isinstance(n.value, ast.Name) and n.value.id == "ast") \
                     and not _is_tree(v):
                 return {(TEXT, LOCAL)}
             return {(TREE, o) for p, o in v if p == TREE}
+        return self._ev_rest(f, n)
+
+    @staticmethod
+    def ev_index(n: ast.Subscript, v: set) -> set:
+        """*v* indexed as *n* indexes it."""
+        if isinstance(n.slice, ast.Slice):
+            return {(p, o) for p, o in v if p == TEXT or p[:1] == ("*",) or p == TREE}
+        k = n.slice.value if isinstance(n.slice, ast.Constant) else None
+        if isinstance(k, str):
+            keys = [_key(k)]  # a mapping's value under that key (or under an unknown one)
+        elif isinstance(k, int):
+            keys = [k, "*"]  # a tuple's slot, or a list's element
+        elif k is None:
+            keys = ["*", "v", *_keys_in(v), *range(MAX_PATH)]
+        else:
+            keys = []
+        out = _strip(v, tuple(keys))
+        if not (isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, str)):
+            out |= {(TEXT, o) for p, o in v if p == TEXT}  # a character of a text
+        return out
+
+    def _ev_rest(self, f: Function, n) -> set:
         if isinstance(n, ast.Call):
             return self._ev_call(f, n)
         if isinstance(n, ast.JoinedStr):
