@@ -90,6 +90,7 @@ tenants:
 - **移轉後的序列套用分區租戶的設定。** 閾值、維護模式、靜音、路由都以移轉後的 `tenant` 為準，也就是分區租戶的。擁有者進維護不會讓分區租戶的 tablespace 告警靜音。
 - **擁有者單方面決定。** 分區租戶不必同意就會開始收到這個分區的告警；平台只檢查目標租戶存在、不是擁有者自己。
 - **`instance` 是抓取位址。** 平台附的抓取設定裡它是 `<pod IP>:<port>`，pod 重建就會改變，宣告隨之失效、分區回到擁有者，`PartitionOwnerUnmatched` 在 30 分鐘後指出來。穩定的做法是讓 exporter 經由固定位址被抓（例如 Service 名稱）。
+- **DB2 沒有上限的 tablespace 交不出去。** 平台附的 DB2 exporter 設定（`rule-packs/exporters/db2.yaml`）對會自動擴充又沒有上限（MAXSIZE NONE）的 tablespace 不送 `db2_tablespace_used_percent`，而預設資料庫的 automatic-storage tablespace 正是這種。宣告這種 tablespace 永遠對不上，`PartitionOwnerUnmatched` 會一直響，告警說明寫明這個原因。要交出去就先替它設定 MAXSIZE；不設的話，它的空間由儲存路徑所在的檔案系統決定，那組指標沒有 tablespace label，留在擁有者。exporter 不送任何能區分「沒有上限」與「不存在」的序列，所以告警無法自動分辨兩者。
 - **衝突時哪個租戶拿到分區沒有定義。** 規則照樣評估，`topk` 選中哪一列不保證；`PartitionOwnerConflict` 會點名這個分區。同一個值寫兩次在讀設定時就被擋，所以衝突只會來自 exporter 副本讀到不同版本，或各叢集的設定內容不同。
 - **各叢集的宣告要一致；同一個位址在兩個叢集指的是同一台。** 宣告是租戶一份，各叢集送上來的內容不同時就是上一項的衝突。擁有者在兩個叢集各有一台實例、抓取位址又剛好相同時，一筆宣告兩邊都會移轉。
 - **宣告要在 recording rule 評估的地方看得到。** 規則分層部署、在邊緣叢集評估 recording rule 時，那台 Prometheus 必須也抓得到（或 federate 到）`da_partition_owner`，條件與閾值序列相同。
