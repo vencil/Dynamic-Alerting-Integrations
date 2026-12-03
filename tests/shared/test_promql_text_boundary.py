@@ -294,6 +294,21 @@ _FOUND = {
             values = [node, rule["expr"]]
             return values[1][0] == "x"
     """,
+    "text_beside_a_tree_through_a_str_method": """
+        from _lib_consumer_read import promql_shape
+        def f(rule):
+            node = promql_shape([rule["expr"]])[0]
+            values = [node, rule["expr"]]
+            return values[1].strip().startswith("x")
+    """,
+    "a_method_of_a_local_instance_that_scans": """
+        class C:
+            def match(self, expr):
+                return expr.startswith("rate(")
+        def f(rule):
+            obj = C()
+            return obj.match(rule["expr"])
+    """,
     "a_keyword_reader_argument": """
         import _lib_consumer_read
         def f(row):

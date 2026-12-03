@@ -376,28 +376,34 @@ class Analysis:
         imp = self.import_of(f, recv.id)
         if imp and imp[1] is None and imp[0] not in ("re", "regex"):
             return True
+        return self.instance_methods(f, recv.id) is not None
+
+    def instance_methods(self, f: Function, name: str) -> "dict | None":
+        """The methods of the scripts/tools class *name* is an instance of
+        (`name = C(…)` in *f* or a scope around it), or None."""
         g = f
         while g is not None:
             for n in g.binders:
                 if (isinstance(n, ast.Assign) and isinstance(n.value, ast.Call)
-                        and any(isinstance(t, ast.Name) and t.id == recv.id for t in n.targets)
-                        and self._is_local_class(g, n.value.func)):
-                    return True
+                        and any(isinstance(t, ast.Name) and t.id == name for t in n.targets)):
+                    methods = self._local_class(g, n.value.func)
+                    if methods is not None:
+                        return methods
             g = g.parent
-        return False
+        return None
 
-    def _is_local_class(self, f: Function, fn) -> bool:
+    def _local_class(self, f: Function, fn) -> "dict | None":
         if isinstance(fn, ast.Name):
             if fn.id in f.module.classes:
-                return True
+                return f.module.classes[fn.id]
             imp = self.import_of(f, fn.id)
-            return bool(imp and imp[1] and imp[0] in self.modules
-                        and imp[1] in self.modules[imp[0]].classes)
+            if imp and imp[1] and imp[0] in self.modules:
+                return self.modules[imp[0]].classes.get(imp[1])
         if isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name):
             imp = self.import_of(f, fn.value.id)
-            return bool(imp and imp[1] is None and imp[0] in self.modules
-                        and fn.attr in self.modules[imp[0]].classes)
-        return False
+            if imp and imp[1] is None and imp[0] in self.modules:
+                return self.modules[imp[0]].classes.get(fn.attr)
+        return None
 
     @staticmethod
     def import_of(f: Function, name: str) -> "tuple | None":
@@ -442,6 +448,9 @@ class Analysis:
                 return self.modules[imp[1]].top.get(fn.attr)
             if owner in m.classes:
                 return m.classes[owner].get(fn.attr)
+            methods = self.instance_methods(f, owner)
+            if methods is not None:
+                return methods.get(fn.attr)
         return None
 
     # ── seeds that do not depend on values ───────────────────────────────
@@ -572,20 +581,35 @@ class Analysis:
             recv = self.ev(f, fn.value)
             if name == "get" and n.args:
                 return self.ev(f, ast.Subscript(value=fn.value, slice=n.args[0], ctx=ast.Load()))
-            if _is_tree(recv) and name not in ("join",):
-                return {(TREE, LOCAL)}
-            if name == "items":
-                return _under("*", _under(1, _strip(recv, ("v",))))
-            if name == "values":
-                return _under("*", _strip(recv, ("v",)))
-            if name == "join" and n.args:
-                return {(TEXT, o) for p, o in _iterate(self.ev(f, n.args[0])) if p == TEXT}
-            if name in STR_TEXTS:
-                return {(("*",), o) for p, o in recv if p == TEXT}
-            if name in STR_TEXT:
-                return {(TEXT, o) for p, o in recv if p == TEXT}
-            if name in ("copy", "pop", "popleft"):
-                return recv if name == "copy" else _strip(recv, ("*", "v", *_keys_in(recv)))
+            if _is_tree(recv) and name != "join":
+                # a method of a tree gives a tree; of a value that may also be
+                # text (`[node, text][1]`), the text's result too
+                rest = {a for a in recv if a[0] not in (TREE, UNKNOWN)}
+                return {(TREE, LOCAL)} | ((self._method(f, n, name, rest) or set()) if rest else set())
+            out = self._method(f, n, name, recv)
+            if out is not None:
+                return out
+        return self._ev_call_rest(f, n, name)
+
+    def _method(self, f: Function, n: ast.Call, name: str, recv: set) -> "set | None":
+        """The value of a builtin container / str method *name* on *recv*;
+        None when *name* is none of those."""
+        if name == "items":
+            return _under("*", _under(1, _strip(recv, ("v",))))
+        if name == "values":
+            return _under("*", _strip(recv, ("v",)))
+        if name == "join" and n.args:
+            return {(TEXT, o) for p, o in _iterate(self.ev(f, n.args[0])) if p == TEXT}
+        if name in STR_TEXTS:
+            return {(("*",), o) for p, o in recv if p == TEXT}
+        if name in STR_TEXT:
+            return {(TEXT, o) for p, o in recv if p == TEXT}
+        if name in ("copy", "pop", "popleft"):
+            return recv if name == "copy" else _strip(recv, ("*", "v", *_keys_in(recv)))
+        return None
+
+    def _ev_call_rest(self, f: Function, n: ast.Call, name: str) -> set:
+        fn = n.func
         if isinstance(fn, ast.Name):
             args = [self.ev(f, a) for a in n.args]
             if name == "str" and args:
