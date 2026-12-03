@@ -112,6 +112,21 @@ class TestCheckAndUpdate:
         p = _cli("--root", str(root))
         assert p.returncode == 0 and f"STALE: {ss.GO_REL}" in p.stdout
 
+    # #3981: the target is compared as it is on disk. A CRLF copy is not
+    # what the generator writes; read through newline translation it looked
+    # identical, so `--check` passed and `--update` left it CRLF.
+    @pytest.mark.parametrize("rel", _TARGETS)
+    def test_a_crlf_copy_is_stale_and_update_writes_it_lf(self, tmp_path, rel):
+        root = _copy_tree(tmp_path)
+        lf = (root / rel).read_bytes()
+        assert b"\r" not in lf and b"\n" in lf, rel
+        (root / rel).write_bytes(lf.replace(b"\n", b"\r\n"))
+        check = _cli("--root", str(root), "--check")
+        assert check.returncode == 1 and f"STALE: {rel}" in check.stdout, check.stdout
+        assert _cli("--root", str(root), "--update").returncode == 0
+        assert (root / rel).read_bytes() == lf, rel
+        assert _cli("--root", str(root), "--check").returncode == 0
+
 
 class TestANewKeyReachesEveryCopy:
     """Adding one key to the registry is the whole change: every copy follows."""
