@@ -72,6 +72,7 @@ cumulative budget in ADR-039 instead; paired ns/op (ADR-032) is informational.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import math
 import os
@@ -97,6 +98,9 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_output import (  # noqa: E402  (#3981)
+    OutputWriteError, ensure_dir, ensure_dir_or_die, is_special_file, write_repo_artifact,
+)
 
 REPO = "vencil/Dynamic-Alerting-Integrations"
 WORKFLOW_FILE = "bench-record.yaml"
@@ -282,15 +286,25 @@ def list_recent_runs(workflow: str, limit: int,
     return json.loads(out)
 
 
-def download_artifact(run_id: int, dest_dir: Path) -> Path | None:
-    """Download the run's bench-baseline artifact zip; return path to bench-baseline.txt or None."""
+def download_artifact(run_id: int, dest_dir: Path, *,
+                      flag: str | None = None) -> Path | None:
+    """Download the run's bench-baseline artifact zip; return path to bench-baseline.txt or None.
+
+    *flag*: ``--cache-dir`` when the operator named *dest_dir* (None for the
+    run's own temporary directory). The run's directory and the sentinel go
+    through ``_lib_output`` (#3981); one that cannot be made skips this run,
+    with the reason, as a failed download does."""
     target = dest_dir / f"run-{run_id}"
     txt = target / ARTIFACT_FILE
     # The cache hit requires the sentinel, not just the .txt: a directory
     # populated by an interrupted `gh run download` also has a .txt.
     if txt.exists() and (target / DOWNLOAD_SENTINEL).exists():
         return txt  # cached
-    target.mkdir(parents=True, exist_ok=True)
+    try:
+        ensure_dir(target, flag=flag)
+    except OutputWriteError as exc:
+        print(f"  ⚠️  run {run_id}: {exc}", file=sys.stderr)
+        return None
     artifact_name = f"bench-baseline-{run_id}"
     try:
         _gh([
@@ -309,21 +323,36 @@ def download_artifact(run_id: int, dest_dir: Path) -> Path | None:
     # "fetch finished" from "fetch was interrupted", nothing more. A failure
     # here must not kill the run: degrading to "not cached" costs one
     # re-download.
+    # Read back (its presence is the cache hit): an artifact (#3981).
     try:
-        (target / DOWNLOAD_SENTINEL).write_text("", encoding="utf-8", newline="\n")
-    except OSError as exc:
+        write_repo_artifact(target / DOWNLOAD_SENTINEL, "", flag=flag)
+    except OutputWriteError as exc:
         print(f"  ⚠️  run {run_id}: could not write {DOWNLOAD_SENTINEL} ({exc}) — "
               "this run will be re-downloaded next time", file=sys.stderr)
     return txt
 
 
+class BenchFileUnreadable(Exception):
+    """A bench file that cannot be read as UTF-8 text; the message says why."""
+
+
 def parse_bench_file(path: Path, run_id: int) -> Iterable[RunSample]:
-    """Yield one RunSample per ns/op observation line."""
-    with path.open(encoding="utf-8") as f:
-        for line in f:
-            m = _BENCH_RE.match(line)
-            if m:
-                yield RunSample(run_id=run_id, bench=m.group(1), ns_per_op=float(m.group(2)))
+    """Yield one RunSample per ns/op observation line.
+
+    #3981: a file in ``--cache-dir`` is whatever is there. One that is not a
+    regular file (a FIFO would block the read forever) is refused before it
+    is opened; one that cannot be read or is not UTF-8 is
+    :class:`BenchFileUnreadable` (was a hang, or an internal error)."""
+    if is_special_file(str(path)):
+        raise BenchFileUnreadable(f"{path}: not a regular file")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise BenchFileUnreadable(f"{path}: {exc}") from exc
+    for line in io.StringIO(text):  # the lines `open()` iterated, \n only
+        m = _BENCH_RE.match(line)
+        if m:
+            yield RunSample(run_id=run_id, bench=m.group(1), ns_per_op=float(m.group(2)))
 
 
 def aggregate(samples: Iterable[RunSample]) -> dict[str, BenchStats]:
@@ -443,7 +472,8 @@ def main() -> int:
     # Cache dir setup
     if args.cache_dir:
         cache_dir = args.cache_dir
-        cache_dir.mkdir(parents=True, exist_ok=True)
+        # #3981: an unusable --cache-dir is rc 2, one line naming the flag.
+        ensure_dir_or_die(cache_dir, flag="--cache-dir")
         cleanup = False
     else:
         cache_dir = Path(tempfile.mkdtemp(prefix="bench-history-"))
@@ -467,10 +497,15 @@ def main() -> int:
         succeeded = 0
         for run in runs:
             run_id = run["databaseId"]
-            txt = download_artifact(run_id, cache_dir)
+            txt = download_artifact(run_id, cache_dir,
+                                    flag="--cache-dir" if args.cache_dir else None)
             if txt is None:
                 continue
-            samples = list(parse_bench_file(txt, run_id))
+            try:
+                samples = list(parse_bench_file(txt, run_id))
+            except BenchFileUnreadable as exc:
+                print(f"  ⚠️  run {run_id}: cannot read {exc}", file=sys.stderr)
+                continue
             if not samples:
                 print(f"  ⚠️  run {run_id}: parsed 0 bench rows from {txt.name}",
                       file=sys.stderr)
