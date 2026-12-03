@@ -189,7 +189,7 @@ tests:
                 stops firing after about a day. Query the 0:0 store for
                 recent `log_type:federation_audit` rows by `tenant_id` and
                 compare against the projected tenants
-                (`da_log_projection_projected_tenants`, the sidecar log). See
+                (`da_log_projection_projected_tenants`, the generator log). See
                 platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md"
               summary: "Unprojected tenant audit rows surged above 3x their 1-day baseline for 15m"
@@ -265,7 +265,7 @@ tests:
                 stops firing after about a day. Query the 0:0 store for
                 recent `log_type:federation_audit` rows by `tenant_id` and
                 compare against the projected tenants
-                (`da_log_projection_projected_tenants`, the sidecar log). See
+                (`da_log_projection_projected_tenants`, the generator log). See
                 platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md"
               summary: "Unprojected tenant audit rows surged above 3x their 1-day baseline for 15m"

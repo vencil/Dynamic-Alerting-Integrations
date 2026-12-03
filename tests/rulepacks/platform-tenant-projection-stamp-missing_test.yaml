@@ -77,7 +77,7 @@ tests:
                 not_projected: federation_audit rows whose tenant_id is blank or
                 not projected — usually a tenant issued a logs token without
                 `_log_projection: enable` in its conf.d config; turn it on (the
-                Vector log-projection sidecar picks it up at its next read). If the
+                log-projection generator picks it up at its next read). If the
                 tenant was just offboarded, its token was not revoked (or the
                 revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
@@ -145,7 +145,7 @@ tests:
                 not_projected: federation_audit rows whose tenant_id is blank or
                 not projected — usually a tenant issued a logs token without
                 `_log_projection: enable` in its conf.d config; turn it on (the
-                Vector log-projection sidecar picks it up at its next read). If the
+                log-projection generator picks it up at its next read). If the
                 tenant was just offboarded, its token was not revoked (or the
                 revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
@@ -204,7 +204,7 @@ tests:
                 not_projected: federation_audit rows whose tenant_id is blank or
                 not projected — usually a tenant issued a logs token without
                 `_log_projection: enable` in its conf.d config; turn it on (the
-                Vector log-projection sidecar picks it up at its next read). If the
+                log-projection generator picks it up at its next read). If the
                 tenant was just offboarded, its token was not revoked (or the
                 revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
@@ -234,7 +234,7 @@ tests:
                 not_projected: federation_audit rows whose tenant_id is blank or
                 not projected — usually a tenant issued a logs token without
                 `_log_projection: enable` in its conf.d config; turn it on (the
-                Vector log-projection sidecar picks it up at its next read). If the
+                log-projection generator picks it up at its next read). If the
                 tenant was just offboarded, its token was not revoked (or the
                 revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
@@ -280,7 +280,7 @@ tests:
                 not_projected: federation_audit rows whose tenant_id is blank or
                 not projected — usually a tenant issued a logs token without
                 `_log_projection: enable` in its conf.d config; turn it on (the
-                Vector log-projection sidecar picks it up at its next read). If the
+                log-projection generator picks it up at its next read). If the
                 tenant was just offboarded, its token was not revoked (or the
                 revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
@@ -329,7 +329,7 @@ tests:
                 not_projected: federation_audit rows whose tenant_id is blank or
                 not projected — usually a tenant issued a logs token without
                 `_log_projection: enable` in its conf.d config; turn it on (the
-                Vector log-projection sidecar picks it up at its next read). If the
+                log-projection generator picks it up at its next read). If the
                 tenant was just offboarded, its token was not revoked (or the
                 revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
@@ -379,7 +379,7 @@ tests:
                 not_projected: federation_audit rows whose tenant_id is blank or
                 not projected — usually a tenant issued a logs token without
                 `_log_projection: enable` in its conf.d config; turn it on (the
-                Vector log-projection sidecar picks it up at its next read). If the
+                log-projection generator picks it up at its next read). If the
                 tenant was just offboarded, its token was not revoked (or the
                 revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
@@ -409,7 +409,7 @@ tests:
                 not_projected: federation_audit rows whose tenant_id is blank or
                 not projected — usually a tenant issued a logs token without
                 `_log_projection: enable` in its conf.d config; turn it on (the
-                Vector log-projection sidecar picks it up at its next read). If the
+                log-projection generator picks it up at its next read). If the
                 tenant was just offboarded, its token was not revoked (or the
                 revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
@@ -488,7 +488,7 @@ tests:
                 not_projected: federation_audit rows whose tenant_id is blank or
                 not projected — usually a tenant issued a logs token without
                 `_log_projection: enable` in its conf.d config; turn it on (the
-                Vector log-projection sidecar picks it up at its next read). If the
+                log-projection generator picks it up at its next read). If the
                 tenant was just offboarded, its token was not revoked (or the
                 revocation has not reached the gateway yet): revoke it first.
                 origin_rejected: suspicious_audit rows — demux reclassified them
