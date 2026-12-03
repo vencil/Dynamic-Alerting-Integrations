@@ -2959,7 +2959,7 @@ groups:
       # does not outlast `for: 15m`; only a failure that keeps repeating fires.
       - alert: LogProjectionInputUnreadable
         expr: |
-          sum without (instance, pod) (
+          sum without (instance, pod, tenant) (
             increase(da_log_projection_read_failures_total[10m])
           ) > 0
         for: 15m
@@ -2992,7 +2992,7 @@ groups:
       # chart bug). Either is refused on every run until fixed, so `for: 0m`.
       - alert: LogProjectionResultRefused
         expr: |
-          sum without (instance, pod) (
+          sum without (instance, pod, tenant) (
             increase(da_log_projection_refused_total[10m])
           ) > 0
         for: 0m
@@ -3021,7 +3021,7 @@ groups:
       # edit). The last config stays in force.
       - alert: LogProjectionWriteFailing
         expr: |
-          sum without (instance, pod) (
+          sum without (instance, pod, tenant) (
             increase(da_log_projection_write_failures_total[10m])
           ) > 0
         for: 15m
@@ -3089,7 +3089,7 @@ groups:
       # created. Clears by itself at the first usable read.
       - alert: LogProjectionEmptyFallback
         expr: |
-          max without (instance, pod) (da_log_projection_empty_fallback) > 0
+          max without (instance, pod, tenant) (da_log_projection_empty_fallback) > 0
         for: 10m
         labels:
           severity: critical

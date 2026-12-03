@@ -1057,7 +1057,7 @@ data:
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Tenant audit rows with a verified account_id reached only the\
     \ platform 0:0 store ({{ $labels.reason }})\n  - alert: LogProjectionInputUnreadable\n\
-    \    expr: \"sum without (instance, pod) (\\n  increase(da_log_projection_read_failures_total[10m])\\\
+    \    expr: \"sum without (instance, pod, tenant) (\\n  increase(da_log_projection_read_failures_total[10m])\\\
     n) > 0\\n\"\n    for: 15m\n    labels:\n      alert_source: platform\n      severity:\
     \ warning\n    annotations:\n      description: 'The log-projection generator\
     \ in {{ $labels.namespace }} has failed\n\n        to use its `{{ $labels.source\
@@ -1073,7 +1073,7 @@ data:
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's tenant log projection cannot read its {{ $labels.source\
     \ }} input — the last config stays in force\n  - alert: LogProjectionResultRefused\n\
-    \    expr: \"sum without (instance, pod) (\\n  increase(da_log_projection_refused_total[10m])\\\
+    \    expr: \"sum without (instance, pod, tenant) (\\n  increase(da_log_projection_refused_total[10m])\\\
     n) > 0\\n\"\n    for: 0s\n    labels:\n      alert_source: platform\n      severity:\
     \ critical\n    annotations:\n      description: 'The log-projection generator\
     \ in {{ $labels.namespace }} refused its\n\n        result {{ $value | humanize\
@@ -1089,15 +1089,15 @@ data:
     \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's tenant log projection refused a new result ({{ $labels.reason\
     \ }})\n  - alert: LogProjectionWriteFailing\n    expr: \"sum without (instance,\
-    \ pod) (\\n  increase(da_log_projection_write_failures_total[10m])\\n) > 0\\n\"\
-    \n    for: 15m\n    labels:\n      alert_source: platform\n      severity: warning\n\
-    \    annotations:\n      description: 'The log-projection generator in {{ $labels.namespace\
-    \ }} has failed\n\n        to write its output ConfigMap for at least 15 minutes\n\
-    \n        ({{ $value | humanize }} failed writes in the last 10m), so tenant\n\
-    \n        partitions lag the ledger and conf.d. A conflict means something\n\n\
-    \        else writes that ConfigMap (a second generator, a hand edit); an\n\n\
-    \        API error is in the generator log\n\n        (`kubectl logs deploy/<vector>-log-projection`).\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
+    \ pod, tenant) (\\n  increase(da_log_projection_write_failures_total[10m])\\n)\
+    \ > 0\\n\"\n    for: 15m\n    labels:\n      alert_source: platform\n      severity:\
+    \ warning\n    annotations:\n      description: 'The log-projection generator\
+    \ in {{ $labels.namespace }} has failed\n\n        to write its output ConfigMap\
+    \ for at least 15 minutes\n\n        ({{ $value | humanize }} failed writes in\
+    \ the last 10m), so tenant\n\n        partitions lag the ledger and conf.d. A\
+    \ conflict means something\n\n        else writes that ConfigMap (a second generator,\
+    \ a hand edit); an\n\n        API error is in the generator log\n\n        (`kubectl\
+    \ logs deploy/<vector>-log-projection`).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's tenant log projection cannot write its config in {{ $labels.namespace\
     \ }} — the last config stays in force\n  - alert: LogProjectionConfigNotLoaded\n\
     \    expr: \"(\\n  max by (namespace, pod, da_cluster) (vector_projection_config_info)\\\
@@ -1116,9 +1116,9 @@ data:
     \ is\n\n        a chart or generator bug.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector pod {{ $labels.pod }} does not run the newest tenant log\
     \ projection config\n  - alert: LogProjectionEmptyFallback\n    expr: 'max without\
-    \ (instance, pod) (da_log_projection_empty_fallback) > 0\n\n      '\n    for:\
-    \ 10m\n    labels:\n      alert_source: platform\n      severity: critical\n \
-    \   annotations:\n      description: 'The log-projection generator in {{ $labels.namespace\
+    \ (instance, pod, tenant) (da_log_projection_empty_fallback) > 0\n\n      '\n\
+    \    for: 10m\n    labels:\n      alert_source: platform\n      severity: critical\n\
+    \    annotations:\n      description: 'The log-projection generator in {{ $labels.namespace\
     \ }} found no\n\n        config in its output and no usable input, and wrote the\
     \ config with\n\n        no tenant: rows reach only the platform 0:0 store, no\
     \ tenant\n\n        partition. It recovers by itself on the first usable read.\
