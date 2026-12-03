@@ -1755,9 +1755,75 @@ def _real_platform_label_sets():
     for (labels, _), flow in zip(platform, _lib_metric_sources.label_flow(
             "tenant", [e for _, e in platform], records)):
         out.append(labels)
-        if "tenant" not in labels and flow["result"] != "dropped":
+        if "tenant" not in labels and flow["presence"] != "never":
             out.append({**labels, "tenant": _FIRE_TIME_LABEL_VALUE})
     return out
+
+
+def _platform_alerts_and_flows():
+    """Every `alert_source: platform` alert of the deployed platform pack with
+    its `promql-label-flow tenant` answer (the recording rules followed)."""
+    import _lib_metric_sources  # noqa: PLC0415
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    path = os.path.join(repo_root, "k8s", "03-monitoring", "configmap-rules-platform.yaml")
+    cm = yaml.safe_load(open(path, encoding="utf-8").read())
+    alerts, records = [], {}
+    for body in (cm.get("data") or {}).values():
+        for group in (yaml.safe_load(body) or {}).get("groups", []):
+            for rule in group.get("rules", []):
+                if "record" in rule:
+                    records.setdefault(rule["record"], []).append(
+                        {"expr": rule["expr"], "labels": rule.get("labels") or {}})
+                elif (rule.get("labels") or {}).get("alert_source") == "platform":
+                    alerts.append(rule)
+    flows = _lib_metric_sources.label_flow("tenant", [str(r["expr"]) for r in alerts], records)
+    return list(zip(alerts, flows))
+
+
+class TestPlatformAlertTenantContract:
+    """#4447: every platform alert is exactly one of two shapes.
+
+    - platform-level: its expression provably yields no series with `tenant`
+      (`presence: never` — `max without (tenant) (…)`, `sum by (job) (…)`) and
+      its `labels:` set none;
+    - tenant-level: `labels: tenant: "{{ $labels.tenant }}"` and every series
+      the expression yields keeps a tenant (`result: kept`).
+
+    The inhibit and silence probes (`_grar_validate.platform_alert_identities`)
+    then need no guess: a platform-level alert is probed without a tenant, a
+    tenant-level one with. Anything between — an expression that MAY carry
+    tenant without declaring it — is what made those probes test both
+    identities and refuse legitimate operator inhibits.
+
+    ⛔ Out of scope, by construction: what the expression cannot see.
+    Prometheus' `external_labels` (#4434) and `alert_relabel_configs` add or
+    rewrite labels after the rule fires; neither is read here.
+    """
+
+    def test_every_platform_alert_is_one_shape(self):
+        pairs = _platform_alerts_and_flows()
+        assert len(pairs) >= _MIN_PLATFORM_ALERTS - len(_heartbeat_alertnames()), len(pairs)
+        bad = []
+        for rule, flow in pairs:
+            declared = (rule.get("labels") or {}).get("tenant")
+            platform_level = declared is None and flow["presence"] == "never"
+            tenant_level = declared == "{{ $labels.tenant }}" and flow["result"] == "kept"
+            if not (platform_level or tenant_level):
+                bad.append(f"{rule['alert']}: tenant label {declared!r}, "
+                           f"result {flow['result']}, presence {flow['presence']}")
+        assert not bad, (
+            "platform alerts neither provably tenant-less nor declaring tenant "
+            "(drop it with `max/min without (tenant) (…)` — min for `== 0`, max "
+            "for `> 0` — or declare `tenant: \"{{ $labels.tenant }}\"`):\n  "
+            + "\n  ".join(bad))
+
+    def test_both_shapes_are_exercised(self):
+        # Non-vacuous: the shipped pack holds alerts of each shape, so a
+        # reader that answered one way for everything would fail above.
+        pairs = _platform_alerts_and_flows()
+        tenant_level = {r["alert"] for r, _ in pairs if (r.get("labels") or {}).get("tenant")}
+        assert {"CustomAlertReplicasDisagree", "FederationGatewayBackendErrors"} <= tenant_level
+        assert len(tenant_level) < len(pairs) / 2, sorted(tenant_level)
 
 
 class TestPlatformAlertsNotTenantSilenceable:
@@ -4987,6 +5053,17 @@ class TestPlatformIdentityReaderCompleteness:
         for i in platform_alert_identities(path):
             got.setdefault(i["alertname"], []).append(i)
         return got
+
+    def test_an_alert_that_may_carry_tenant_is_probed_with_one(self, tmp_path):
+        # #4447: the probe asks "can ANY series carry tenant", not "does every
+        # series keep it". `<kept> or vector(0)` is "dropped" yet fires with a
+        # tenant; a provably tenant-less alert is probed once, without one.
+        got = self._identities(tmp_path, [self._cm("rules", data={
+            "a.yml": self._rules_body("MayCarry", expr="m_x > 0 or vector(0)"),
+            "b.yml": self._rules_body("NeverCarries", expr="max without (tenant) (m_x) > 0"),
+        })])
+        assert sorted("tenant" in i for i in got["MayCarry"]) == [False, True], got
+        assert ["tenant" in i for i in got["NeverCarries"]] == [False], got
 
     def test_second_data_key_in_the_same_configmap_is_read(self, tmp_path):
         got = self._identities(tmp_path, [self._cm("rules", data={
