@@ -2,8 +2,8 @@
 # branches on, so tests/pss judges the pods those branches shape. A new
 # if/with/range on .Values in a workload template needs a value here
 # (TestWorkloadConditionalsAreExercised). Not a deployment example.
-# Turns on the log-projection sidecar (the branch that adds a second
-# container to the DaemonSet). Synthetic namespaces.
+# Turns on the log-projection generator (the branch that adds its
+# Deployment and changes the DaemonSet's config volume). Synthetic namespaces.
 logProjection:
   enabled: true
   state:

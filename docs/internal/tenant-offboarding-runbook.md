@@ -78,7 +78,7 @@ git rm <上一步列出的每個路徑>
 
 ### 3b. 有日誌投影的租戶：投影隨 conf.d 一起結束
 
-租戶若開了日誌投影（ADR-021：帳本有它的 AccountID，且 conf.d 寫了 `_log_projection: enable`），步驟 3 刪掉它的設定檔，旗標也跟著不見；Vector Pod 的 log-projection sidecar 下一次讀取（預設每 30 秒）就不再投影它，不需要改 `helm/vector` 或升級 chart。AccountID 留在帳本 `_account_registry.yaml`、**永不回收**（ADR-021 §AccountID 配發規則）。⚠️ **順序：步驟 3 的 PR 要等步驟 1 的撤銷過了最終一致性窗口（見下）再合併**。撤銷還沒傳到 gateway 時，舊 logs token 的請求仍會被轉給日誌庫，它們的稽核列帶著 `account_id` 卻已沒有分區，會觸發 `TenantProjectionStampMissing`（`not_projected`）。撤銷生效後的請求由 gateway 直接回 403、沒有 upstream，不計入該告警（[`platform-log-aggregation-runbook.md`](platform-log-aggregation-runbook.md) §8.7）。
+租戶若開了日誌投影（ADR-021：帳本有它的 AccountID，且 conf.d 寫了 `_log_projection: enable`），步驟 3 刪掉它的設定檔，旗標也跟著不見；log-projection 產生器（`<vector>-log-projection` Deployment）下一次讀取（預設每 30 秒）就不再投影它，寫出的新設定經 kubelet 同步後由 Vector 重新載入，不需要改 `helm/vector` 或升級 chart。AccountID 留在帳本 `_account_registry.yaml`、**永不回收**（ADR-021 §AccountID 配發規則）。⚠️ **順序：步驟 3 的 PR 要等步驟 1 的撤銷過了最終一致性窗口（見下）再合併**。撤銷還沒傳到 gateway 時，舊 logs token 的請求仍會被轉給日誌庫，它們的稽核列帶著 `account_id` 卻已沒有分區，會觸發 `TenantProjectionStampMissing`（`not_projected`）。撤銷生效後的請求由 gateway 直接回 403、沒有 upstream，不計入該告警（[`platform-log-aggregation-runbook.md`](platform-log-aggregation-runbook.md) §8.7）。
 
 ### 4. 驗證
 

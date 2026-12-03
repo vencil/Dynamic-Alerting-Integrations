@@ -6,8 +6,9 @@ selects both Vector metrics Services (each carries
 port name only that Service has — so each Service yields exactly one target per
 pod, on the pod port its `prometheus.io/port` annotation names (the port the
 raw `platform-components` job keeps). An endpoint is rendered only when its
-Service is: `metrics` with metrics.enabled, `proj-metrics` with
-logProjection.enabled. No `jobLabel`: the job is the Service name, as in raw mode.
+Service is: `metrics` with metrics.enabled; with logProjection.enabled a second
+ServiceMonitor scrapes the generator's `proj-metrics` (its pods have a selector
+of their own). No `jobLabel`: the job is the Service name, as in raw mode.
 Pinned by tests/helm/test_platform_servicemonitors.py.
 */ -}}
 {{- $lp := .Values.logProjection | default dict }}
@@ -40,10 +41,27 @@ spec:
       path: /metrics
       interval: {{ .Values.serviceMonitor.interval | default "15s" }}
     {{- end }}
-    {{- if $lp.enabled }}
-    # <vector>-log-projection-metrics: the log-projection sidecar.
+{{- if $lp.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "vector.logProjection.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vector.logProjection.labels" . | nindent 4 }}
+    {{- with .Values.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "vector.logProjection.selectorLabels" . | nindent 6 }}
+      dynamic-alerting.io/scrape: platform
+  endpoints:
+    # <vector>-log-projection-metrics: the log-projection generator.
     - port: proj-metrics
       path: /metrics
       interval: {{ .Values.serviceMonitor.interval | default "15s" }}
-    {{- end }}
+{{- end }}
 {{- end }}

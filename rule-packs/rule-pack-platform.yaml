@@ -2818,7 +2818,7 @@ groups:
             stops firing after about a day. Query the 0:0 store for
             recent `log_type:federation_audit` rows by `tenant_id` and
             compare against the projected tenants
-            (`da_log_projection_projected_tenants`, the sidecar log). See
+            (`da_log_projection_projected_tenants`, the generator log). See
             platform-log-aggregation-runbook §8.7.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md"
 
@@ -2878,8 +2878,8 @@ groups:
       # topology (job, namespace, cluster) is kept — same as the two sibling
       # alerts above, so an evaluator that sees several Vector installs keeps
       # them apart. Not covered here (each has its own alert): VRL runtime
-      # errors in tenant_project, the log-projection sidecar keeping an older
-      # config (LogProjection*), a tenant sink dropping batches; and tenants that never query logs
+      # errors in tenant_project, a Vector pod still running an older
+      # projection config (LogProjection*), a tenant sink dropping batches; and tenants that never query logs
       # (no row, nothing to count). No auto cut-off: ADR-021 keeps the response
       # with the operator.
       - alert: TenantProjectionStampMissing
@@ -2910,7 +2910,7 @@ groups:
             not_projected: federation_audit rows whose tenant_id is blank or
             not projected — usually a tenant issued a logs token without
             `_log_projection: enable` in its conf.d config; turn it on (the
-            Vector log-projection sidecar picks it up at its next read). If the
+            log-projection generator picks it up at its next read). If the
             tenant was just offboarded, its token was not revoked (or the
             revocation has not reached the gateway yet): revoke it first.
             origin_rejected: suspicious_audit rows — demux reclassified them
@@ -2926,34 +2926,34 @@ groups:
 
       # ── Tenant log projection generator (ADR-021 §平台副本與租戶副本) ──────────
       # helm/vector `logProjection`: tenant-api's `log-projection run` runs as a
-      # sidecar of each Vector pod. It reads the AccountID ledger and the
-      # visibility records (tenant-api's state ConfigMap) and the conf.d
-      # `_log_projection` flags through the Kubernetes API, fills the chart's
-      # Vector config template with the projected tenants, and replaces the file
-      # Vector watches. It serves da_log_projection_* on
-      # logProjection.generator.metricsPort (Service <vector>-log-projection-metrics,
-      # scraped by `platform-components`). Each pod's sidecar writes its own pod's
-      # config, so every series is per pod.
+      # one-replica Deployment (container `log-projection`). It reads the
+      # AccountID ledger and the visibility records (tenant-api's state
+      # ConfigMap) and the conf.d `_log_projection` flags through the
+      # Kubernetes API, fills the chart's Vector config template with the
+      # projected tenants, and writes it into one ConfigMap that every Vector
+      # pod mounts and reloads. It serves da_log_projection_* on
+      # logProjection.generator.metricsPort (Service
+      # <vector>-log-projection-metrics, scraped by `platform-components`).
       #
-      # None of the faults below writes a wrong partition: the sidecar keeps the
-      # last file it could stand behind. What they mean is that tenant
+      # None of the faults below writes a wrong partition: the generator keeps
+      # the last config it could stand behind. What they mean is that tenant
       # partitions lag the ledger and conf.d (a new tenant gets no copy, an
       # offboarded one keeps getting one), or that no tenant gets one at all.
-      # `sum/max without (instance, pod)` folds the per-pod series into one per
-      # install and keeps job / namespace / cluster, like the Vector alerts above.
-      # The counters are served from the sidecar's start, at 0 for every label
-      # value, and a failing input or a refused result repeats every interval
-      # (30s by default), so increase() sees a fault that lasts without a
-      # new-series arm.
+      # `sum/max without (instance, pod)` keeps one series per install (job /
+      # namespace / cluster), like the Vector alerts above. The counters are
+      # served from the generator's start, at 0 for every label value, and a
+      # failing input or a refused result repeats every interval (30s by
+      # default), so increase() sees a fault that lasts without a new-series
+      # arm.
       # promtool: tests/rulepacks/platform-log-projection_test.yaml
 
-      # An input the sidecar cannot use, for 15m: an API error (RBAC, a wrong
+      # An input the generator cannot use, for 15m: an API error (RBAC, a wrong
       # namespace or ConfigMap name in helm/vector logProjection.state / .confd),
       # a damaged ledger or visibility record, a ledger schema newer than the
-      # pinned tenant-api reads, an unparseable conf.d file, or the sidecar's own
-      # record of written AccountIDs (`source="accounts"`). One failed read is
-      # held by the 10m window but does not outlast `for: 15m`; only a failure
-      # that keeps repeating fires.
+      # pinned tenant-api reads, an unparseable conf.d file, or its output
+      # ConfigMap (`source="output"`: unreadable, or the record of written
+      # AccountIDs in it damaged). One failed read is held by the 10m window but
+      # does not outlast `for: 15m`; only a failure that keeps repeating fires.
       - alert: LogProjectionInputUnreadable
         expr: |
           sum without (instance, pod) (
@@ -2966,20 +2966,21 @@ groups:
         annotations:
           summary: "Vector's tenant log projection cannot read its {{ $labels.source }} input — the last config stays in force"
           description: |
-            The log-projection sidecar of the Vector pods in
-            {{ $labels.namespace }} has failed to use its `{{ $labels.source }}`
-            input for at least 15 minutes ({{ $value | humanize }} failed reads
-            in the last 10m). It keeps the last config it wrote, so tenant
-            partitions follow neither the AccountID ledger nor the conf.d
-            `_log_projection` flags until this clears: a tenant turned on since
-            gets no copy, a tenant turned off keeps one. state: tenant-api's
-            state ConfigMap (logProjection.state); confd: the conf.d ConfigMap
-            (logProjection.confd); accounts: the sidecar's own record beside
-            the config. The reason is in the sidecar log
-            (`kubectl logs <vector-pod> -c log-projection`).
+            The log-projection generator in {{ $labels.namespace }} has failed
+            to use its `{{ $labels.source }}` input for at least 15 minutes
+            ({{ $value | humanize }} failed reads in the last 10m). The last
+            config it wrote stays in force, so tenant partitions follow
+            neither the AccountID ledger nor the conf.d `_log_projection`
+            flags until this clears: a tenant turned on since gets no copy, a
+            tenant turned off keeps one. state: tenant-api's state ConfigMap
+            (logProjection.state); confd: the conf.d ConfigMap
+            (logProjection.confd); output: the generator's own ConfigMap
+            (<vector>-projection) and the record of AccountIDs in it. The
+            reason is in the generator log
+            (`kubectl logs deploy/<vector>-log-projection`).
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
-      # A result the sidecar refused. account_changed: the ledger read gives a
+      # A result the generator refused. account_changed: the ledger read gives a
       # tenant another AccountID than the one written before, or gives a written
       # id to another tenant — the ledger never moves or reuses an id, so the
       # read is not the ledger (a restore of an older backup, a hand edit, the
@@ -2998,49 +2999,91 @@ groups:
         annotations:
           summary: "Vector's tenant log projection refused a new result ({{ $labels.reason }})"
           description: |
-            The log-projection sidecar of the Vector pods in
-            {{ $labels.namespace }} refused its result
-            {{ $value | humanize }} time(s) in the last 10m
+            The log-projection generator in {{ $labels.namespace }} refused its
+            result {{ $value | humanize }} time(s) in the last 10m
             (reason={{ $labels.reason }}) and keeps the last config it wrote.
             account_changed: the AccountID ledger it read moves a tenant to
             another AccountID, or gives a written AccountID to another tenant.
             The ledger never does either, so find out why this ledger is not
-            the one the sidecar wrote from (a restored older backup, a hand
-            edit, another ConfigMap) before anything else; the sidecar log
+            the one the generator wrote from (a restored older backup, a hand
+            edit, another ConfigMap) before anything else; the generator log
             names the tenant and both ids. render: the chart's config template
-            cannot be filled — a chart bug. See the sidecar log
-            (`kubectl logs <vector-pod> -c log-projection`).
+            cannot be filled — a chart bug. See the generator log
+            (`kubectl logs deploy/<vector>-log-projection`).
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
-      # The sidecar wrote a new config and Vector's `vector_reloaded_total` did
-      # not grow within logProjection.generator.reloadTimeout. Vector refuses a
-      # config it cannot load and keeps running the old one, and it counts no
-      # failed reload, so this is the only sign. The gauge stays 1 until a
-      # later write is confirmed. `max` because each pod reports for itself.
-      - alert: LogProjectionReloadUnconfirmed
+      # The generator could not write its output ConfigMap for 15m: an API
+      # error, or a write over a version another writer replaced (refused by
+      # the compare-and-swap; another writer is a second generator, or a hand
+      # edit). The last config stays in force.
+      - alert: LogProjectionWriteFailing
         expr: |
-          max without (instance, pod) (da_log_projection_reload_unconfirmed) > 0
-        for: 5m
+          sum without (instance, pod) (
+            increase(da_log_projection_write_failures_total[10m])
+          ) > 0
+        for: 15m
         labels:
           severity: warning
           alert_source: platform
         annotations:
-          summary: "Vector did not confirm loading the tenant log projection config in {{ $labels.namespace }}"
+          summary: "Vector's tenant log projection cannot write its config in {{ $labels.namespace }} — the last config stays in force"
           description: |
-            After the log-projection sidecar replaced Vector's config, Vector's
-            reload counter did not grow, so at least one Vector pod in
-            {{ $labels.namespace }} may still run the config before it: tenant
-            partitions added or removed by that write may not be in effect.
-            Check the Vector log of the pod for `reload aborted` and the reason
-            (`kubectl logs <vector-pod> -c vector`).
+            The log-projection generator in {{ $labels.namespace }} has failed
+            to write its output ConfigMap for at least 15 minutes
+            ({{ $value | humanize }} failed writes in the last 10m), so tenant
+            partitions lag the ledger and conf.d. A conflict means something
+            else writes that ConfigMap (a second generator, a hand edit); an
+            API error is in the generator log
+            (`kubectl logs deploy/<vector>-log-projection`).
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
-      # No input has been usable since the pod started, so the sidecar wrote
-      # the config with no tenant in it: Vector ships the platform 0:0 copy only
-      # and no tenant partition receives anything from this pod. Usually a
-      # fresh install whose RBAC, namespaces or ConfigMaps are wrong (also
+      # A Vector pod that does not run the config the generator wrote. Each
+      # config carries its hash: every Vector pod exports the hash of the
+      # config it runs (vector_projection_config_info), the generator the
+      # hash of the config in its output (da_log_projection_config_info). A
+      # pod with no series of the expected hash for 10m did not load it: Vector
+      # refuses a config it cannot load and keeps the old one, counting no
+      # failed reload. Asked as "lacks the expected hash", not "reports another
+      # one": after a reload the exporter keeps the old hash's series for a
+      # while. 10m covers the kubelet's ConfigMap sync and Vector's poll.
+      # Only where the generator reports a hash (`and on (namespace)`): with
+      # the generator down every pod would read as behind, which is
+      # LogProjectionGeneratorStuck's to say.
+      - alert: LogProjectionConfigNotLoaded
+        expr: |
+          (
+            max by (namespace, pod, da_cluster) (vector_projection_config_info)
+            unless on (namespace, pod, da_cluster)
+            (
+              max by (namespace, pod, da_cluster, config_hash) (vector_projection_config_info)
+              * on (namespace, da_cluster, config_hash) group_left ()
+              max by (namespace, da_cluster, config_hash) (da_log_projection_config_info)
+            )
+          )
+          and on (namespace, da_cluster)
+          max by (namespace, da_cluster) (da_log_projection_config_info)
+        for: 10m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "Vector pod {{ $labels.pod }} does not run the newest tenant log projection config"
+          description: |
+            Vector pod {{ $labels.pod }} in {{ $labels.namespace }} has not
+            reported the hash of the projection config the generator wrote for
+            10 minutes: it still runs an older one, so tenant partitions added
+            or removed since are not in effect on that node. Look for
+            `reload aborted` and its reason in the pod's log
+            (`kubectl logs <vector-pod> -c vector`); a config Vector refuses is
+            a chart or generator bug.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+      # The output held no config and no input was usable, so the generator
+      # wrote the config with no tenant in it: Vector ships the platform 0:0
+      # copy only and no tenant partition receives anything. Usually a fresh
+      # install whose RBAC, namespaces or ConfigMaps are wrong (also
       # LogProjectionInputUnreadable), or tenant-api's state ConfigMap not yet
-      # created. Clears by itself at the first usable read — no restart needed.
+      # created. Clears by itself at the first usable read.
       - alert: LogProjectionEmptyFallback
         expr: |
           max without (instance, pod) (da_log_projection_empty_fallback) > 0
@@ -3051,22 +3094,19 @@ groups:
         annotations:
           summary: "Vector runs without any tenant log projection in {{ $labels.namespace }} — no input usable since start"
           description: |
-            The log-projection sidecar of at least one Vector pod in
-            {{ $labels.namespace }} has had no usable input since the pod
-            started and runs the config with no tenant: rows reach only the
-            platform 0:0 store, no tenant partition. It recovers by itself on
-            the first usable read. Find why the inputs fail with
-            LogProjectionInputUnreadable and the sidecar log
-            (`kubectl logs <vector-pod> -c log-projection`).
+            The log-projection generator in {{ $labels.namespace }} found no
+            config in its output and no usable input, and wrote the config with
+            no tenant: rows reach only the platform 0:0 store, no tenant
+            partition. It recovers by itself on the first usable read. Find
+            why the inputs fail with LogProjectionInputUnreadable and the
+            generator log (`kubectl logs deploy/<vector>-log-projection`).
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
-      # The sidecar container itself is stuck: the Vector container starts only
-      # after the sidecar has written its config (native sidecar + startupProbe),
-      # so a sidecar that cannot be pulled, cannot start, or cannot fill the
-      # template keeps Vector down on that node — no log shipping at all, and on
-      # a DaemonSet rollout maxUnavailable halts the rollout. Its own metrics are
-      # not served then, so the signal is kube-state-metrics seeing the init
-      # container (a native sidecar is reported as one) waiting.
+      # The generator container itself is stuck (cannot be pulled, cannot
+      # start, crash loop). Vector pods keep the last config, so nothing is
+      # written wrong, but tenant partitions stop following the ledger and
+      # conf.d, and its own metrics are not served — so the signal is
+      # kube-state-metrics seeing the container waiting.
       # `max_over_time(...[5m])` is the KubePodCrashLooping idiom: a crash loop
       # series drops out between backoffs. Also the case of a tenant-api image
       # tag (logProjection.generator.image) not yet published.
@@ -3074,7 +3114,7 @@ groups:
         expr: |
           max by (namespace, da_cluster) (
             max_over_time(
-              kube_pod_init_container_status_waiting_reason{container="log-projection", reason=~"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|InvalidImageName|CreateContainerConfigError"}[5m]
+              kube_pod_container_status_waiting_reason{container="log-projection", reason=~"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|InvalidImageName|CreateContainerConfigError"}[5m]
             )
           ) > 0
         for: 5m
@@ -3082,17 +3122,46 @@ groups:
           severity: critical
           alert_source: platform
         annotations:
-          summary: "Vector's log-projection sidecar is stuck ({{ $labels.namespace }}) — Vector does not start on those nodes"
+          summary: "Vector's log-projection generator is stuck ({{ $labels.namespace }}) — tenant partitions stop following the ledger"
           description: |
-            The log-projection sidecar of Vector pods in {{ $labels.namespace }}
-            is stuck waiting (crash loop, image pull failure or container
-            config error). Vector starts only after the sidecar has written its
-            config, so those pods ship NO logs at all, and a DaemonSet rollout
-            halts. Check `kubectl describe pod` for the waiting reason: an
+            The log-projection generator in {{ $labels.namespace }} is stuck
+            waiting (crash loop, image pull failure or container config
+            error). Vector pods keep the last config it wrote, so tenant
+            partitions follow neither the ledger nor conf.d until it runs
+            again. Check `kubectl describe pod` for the waiting reason: an
             image pull failure means logProjection.generator.image is not
-            pullable from the node (a tenant-api tag not yet published, or no
-            credentials); a crash loop, the sidecar log
-            (`kubectl logs <vector-pod> -c log-projection --previous`).
+            pullable (a tenant-api tag not yet published, or no credentials);
+            a crash loop, the generator log
+            (`kubectl logs deploy/<vector>-log-projection --previous`).
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+      # A Vector pod that cannot start (#4212 review). A running pod keeps its
+      # config when a new one fails to load, so LogProjectionConfigNotLoaded
+      # covers it; a pod that starts or restarts on a config it cannot load
+      # (or on an output ConfigMap with no vector.yaml yet) exits and loops,
+      # and exports no series for that rule to judge. Same KSM waiting-reason
+      # idiom as ConfigReloaderNotStarting.
+      - alert: VectorNotStarting
+        expr: |
+          max by (namespace, pod, da_cluster) (
+            max_over_time(
+              kube_pod_container_status_waiting_reason{container="vector", reason=~"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|InvalidImageName|CreateContainerConfigError"}[5m]
+            )
+          ) > 0
+        for: 5m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "Vector pod {{ $labels.pod }} cannot start ({{ $labels.namespace }}) — logs on its node are not collected"
+          description: |
+            The vector container of {{ $labels.pod }} in {{ $labels.namespace }}
+            is stuck waiting (crash loop, image pull failure or container
+            config error), so nothing on its node is collected or projected.
+            With log projection on, a crash loop is most often a config the
+            pod cannot load: read `kubectl logs <pod> -c vector --previous`
+            for the configuration error, and the generator's
+            LogProjection* alerts for why it wrote that config.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
   # ============================================================

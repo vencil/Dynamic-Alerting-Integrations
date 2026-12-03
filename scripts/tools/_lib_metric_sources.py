@@ -127,8 +127,8 @@ FAMILY_TABLE: list[tuple[str, str, object]] = [
     # da-guard version metric (ADR-036 §6).
     ("da_generator_", "helm-service", TENANT_API_CHART),
     # NOTE `da_log_projection_` is NOT threshold-exporter's either: it is
-    # tenant-api's `log-projection run`, run as a sidecar of the Vector pods
-    # (helm/vector logProjection) and scraped through the vector chart's
+    # tenant-api's `log-projection run`, run as the vector chart's generator
+    # Deployment (helm/vector logProjection) and scraped through the chart's
     # `<vector>-log-projection-metrics` Service. Longest-prefix matching
     # routes it here before `da_` above.
     ("da_log_projection_", "helm-service", VECTOR_CHART),

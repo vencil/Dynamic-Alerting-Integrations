@@ -45,77 +45,6 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       {{- $lp := .Values.logProjection | default dict }}
-      {{- if $lp.enabled }}
-      {{- $gen := required "logProjection.generator is required when logProjection.enabled (a --reuse-values upgrade erased the chart default: supply it, or upgrade without --reuse-values)" $lp.generator }}
-      {{- if not (semverCompare ">=1.29.0-0" .Capabilities.KubeVersion.Version) }}
-      {{- fail (printf "logProjection.enabled needs Kubernetes >= 1.29 (the generator runs as a native sidecar: an init container with restartPolicy Always); this cluster is %s. On an older cluster that init container would never finish and Vector would never start." .Capabilities.KubeVersion.Version) }}
-      {{- end }}
-      {{- if and .Values.metrics.enabled (eq (int $gen.metricsPort) (int .Values.metrics.port)) }}
-      {{- fail (printf "logProjection.generator.metricsPort (%v) must differ from metrics.port (%v): the sidecar and Vector share the pod network, so only one could bind it and the other would crash-loop" $gen.metricsPort .Values.metrics.port) }}
-      {{- end }}
-      initContainers:
-        # ── Tenant log projection generator (ADR-021 §平台副本與租戶副本) ─────────
-        # tenant-api's `log-projection run`, as a NATIVE sidecar (an init
-        # container with restartPolicy Always): it runs for the life of the pod,
-        # and the Vector container starts only after its startupProbe passes,
-        # i.e. once the generated config exists. Every `interval` it reads the
-        # ledger and the visibility records (the state ConfigMap) and conf.d
-        # (the conf.d ConfigMap) through the Kubernetes API, fills the
-        # template, and replaces /etc/vector/vector.yaml by an atomic rename;
-        # Vector reloads it (--watch-config). An input it cannot use leaves the
-        # last file in force; nothing usable since the pod started writes the
-        # config with no tenant (the platform 0:0 copy only).
-        - name: log-projection
-          image: "{{ $gen.image.repository }}:{{ $gen.image.tag }}{{ with $gen.image.digest }}@{{ . }}{{ end }}"
-          imagePullPolicy: {{ $gen.image.pullPolicy }}
-          restartPolicy: Always
-          args:
-            - log-projection
-            - run
-            - --template=/etc/vector-template/vector-template.yaml
-            - --out=/etc/vector/vector.yaml
-            - --state-store=configmap
-            - --state-configmap={{ required "logProjection.state.configMapName is required when logProjection.enabled" ($lp.state | default dict).configMapName }}
-            - --state-namespace={{ required "logProjection.state.namespace is required when logProjection.enabled (the namespace tenant-api runs in)" ($lp.state | default dict).namespace }}
-            - --confd-configmap={{ required "logProjection.confd.configMapName is required when logProjection.enabled" ($lp.confd | default dict).configMapName }}
-            - --confd-namespace={{ required "logProjection.confd.namespace is required when logProjection.enabled (the namespace of the conf.d ConfigMap)" ($lp.confd | default dict).namespace }}
-            - --interval={{ $gen.interval }}
-            - --metrics-addr=:{{ $gen.metricsPort }}
-            {{- if .Values.metrics.enabled }}
-            # Confirms each write: Vector's reload counter must grow within
-            # reload-timeout, else da_log_projection_reload_unconfirmed = 1.
-            - --vector-metrics-url=http://127.0.0.1:{{ .Values.metrics.port }}/metrics
-            - --reload-timeout={{ $gen.reloadTimeout }}
-            {{- end }}
-          # Least-privilege: non-root, no capabilities (unlike the Vector
-          # container). `required` for the --reuse-values-erases-defaults reason.
-          securityContext:
-            {{- toYaml (required "logProjection.generator.securityContext is required when logProjection.enabled (nil = the least-privilege hardening silently not applied)" $gen.securityContext) | nindent 12 }}
-          resources:
-            {{- toYaml $gen.resources | nindent 12 }}
-          ports:
-            - name: proj-metrics
-              containerPort: {{ $gen.metricsPort }}
-              protocol: TCP
-          # Vector starts once the config exists. The sidecar writes it on its
-          # first run (the no-tenant config when no input is usable yet), so
-          # this fails only on a template it cannot fill — a chart bug, which
-          # then holds Vector back on this node (LogProjectionGeneratorStuck).
-          startupProbe:
-            exec:
-              command: ["/bin/sh", "-c", "test -s /etc/vector/vector.yaml"]
-            periodSeconds: 2
-            failureThreshold: 60
-          volumeMounts:
-            - name: config
-              mountPath: /etc/vector
-            - name: config-template
-              mountPath: /etc/vector-template
-              readOnly: true
-            # conf.d is copied into a fresh temp directory each read.
-            - name: log-projection-tmp
-              mountPath: /tmp
-      {{- end }}
       containers:
         - name: vector
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}{{ with .Values.image.digest }}@{{ . }}{{ end }}"
@@ -124,11 +53,16 @@ spec:
             - "--config"
             - "/etc/vector/vector.yaml"
             {{- if $lp.enabled }}
-            # The log-projection sidecar replaces this file by an atomic rename
-            # in the emptyDir; inotify (the default method) sees the rename and
-            # Vector reloads. A new file Vector cannot load is refused and the
-            # running config stays (the sidecar reports reload_unconfirmed).
+            # The generator rewrites the output ConfigMap; the kubelet swaps
+            # the mounted directory's `..data` symlink, which inotify (the
+            # default method) does not see (measured on 0.61.0); poll does
+            # (0.62.0).
+            # A new config Vector cannot load is refused and the running one
+            # stays; the pod then still exports the old hash
+            # (LogProjectionConfigNotLoaded).
             - "--watch-config"
+            - "--watch-config-method=poll"
+            - "--watch-config-poll-interval-seconds={{ required "logProjection.watchPollIntervalSeconds is required when logProjection.enabled" $lp.watchPollIntervalSeconds }}"
             {{- end }}
           env:
             # ⛔ Deliberately ON: the documented way to hand a SIEM credential to an
@@ -218,15 +152,14 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
         {{- if $lp.enabled }}
-        # The generated config: written by the log-projection sidecar, read by
-        # Vector. Pod-local, so each pod's sidecar writes its own.
+        # The generated config (configmap-log-projection.yaml), written by the
+        # generator Deployment. Mounted as a directory, never with subPath: a
+        # subPath mount is never updated. Until the generator's first write
+        # the directory has no vector.yaml and Vector exits and restarts
+        # (first install only; the kubelet then syncs the written data).
         - name: config
-          emptyDir: {}
-        - name: config-template
           configMap:
-            name: {{ include "vector.name" . }}-config
-        - name: log-projection-tmp
-          emptyDir: {}
+            name: {{ include "vector.logProjection.outputName" . }}
         {{- else }}
         - name: config
           configMap:

@@ -3,16 +3,16 @@ Ingress lockdown for the Vector pods (#1595 D2④).
 
 Vector takes NO inbound traffic of its own: the kubernetes_logs source reads node
 files, and the Vector API is disabled (configmap.yaml `api.enabled: false`). The
-only listeners are the scrape ports — the self-telemetry exporter
-(metrics.port, on by default) and, with logProjection.enabled, the log-projection
-sidecar (logProjection.generator.metricsPort). Both carry per-tenant data: the
-self-telemetry series name every `vl_tenant_<accountId>` sink and its event
-counts. So ingress is limited to the Prometheus that scrapes them; with no
-scrape port rendered, ingress is denied outright (`ingress: []`). The sidecar
-reads Vector's page over loopback, which a NetworkPolicy does not filter.
+only listener is the self-telemetry exporter (metrics.port, on by default). It
+carries per-tenant data: the series name every `vl_tenant_<accountId>` sink
+and its event counts. So ingress is limited to the Prometheus that scrapes it;
+with no scrape port rendered, ingress is denied outright (`ingress: []`).
+With logProjection.enabled, the generator's pods get a policy of the same
+shape for their own scrape port (logProjection.generator.metricsPort): their
+metrics name the projected tenants' count and the config hash.
 
 Ingress only, on purpose: egress (VictoriaLogs sinks, syslog forwarders, the
-Kubernetes API for kubernetes_logs and for the log-projection sidecar) is
+Kubernetes API for kubernetes_logs and for the generator) is
 deployment-specific and left open.
 ⚠️ Like every NetworkPolicy this only isolates on a CNI that enforces policy.
 */}}
@@ -35,7 +35,7 @@ spec:
       {{- include "vector.selectorLabels" . | nindent 6 }}
   policyTypes:
     - Ingress
-  {{- if or .Values.metrics.enabled $lp.enabled }}
+  {{- if .Values.metrics.enabled }}
   ingress:
     # Prometheus scrape. scrapeNamespaceLabel null = any namespace
     # (`namespaceSelector: {}`).
@@ -48,15 +48,36 @@ spec:
         - namespaceSelector: {}
         {{- end }}
       ports:
-        {{- if .Values.metrics.enabled }}
         - protocol: TCP
           port: {{ .Values.metrics.port }}
-        {{- end }}
-        {{- if $lp.enabled }}
-        - protocol: TCP
-          port: {{ $lp.generator.metricsPort }}
-        {{- end }}
   {{- else }}
   ingress: []
   {{- end }}
+{{- if $lp.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "vector.logProjection.name" . }}
+  labels:
+    {{- include "vector.logProjection.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "vector.logProjection.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        {{- with $np.scrapeNamespaceLabel }}
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+        {{- else }}
+        - namespaceSelector: {}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ $lp.generator.metricsPort }}
+{{- end }}
 {{- end }}

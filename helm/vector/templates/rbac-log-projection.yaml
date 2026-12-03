@@ -1,48 +1,86 @@
 {{- /*
-Read access of the log-projection sidecar (daemonset.yaml), ADR-021
-§平台副本與租戶副本. `get` on exactly two ConfigMaps, each bound by name in its own
-namespace: tenant-api's state ConfigMap (the AccountID ledger and the
-visibility records) and the conf.d ConfigMap (the `_log_projection` flags).
-No list, no watch, no write.
+The log-projection generator's identity (deployment-log-projection.yaml),
+ADR-021 §平台副本與租戶副本. Its own service account, held by no other pod — the
+Vector DaemonSet's account reads no ConfigMap at all:
+  - `get` on tenant-api's state ConfigMap (the AccountID ledger and the
+    visibility records) and on the conf.d ConfigMap (the `_log_projection`
+    flags), each bound by name in its own namespace;
+  - `get` and `update` on the one output ConfigMap, in this namespace.
+No list, no watch, no create, no delete.
 
-⚠️ A Role cannot narrow to keys: the whole of both ConfigMaps is readable. And
-the pod has one identity, which the Vector container holds too (its
-kubernetes_logs source cannot run without a token), so this access is the
-Vector container's as well.
+⚠️ A Role cannot narrow to keys: the whole of both input ConfigMaps is
+readable to this account (conf.d may hold SMTP passwords and webhook URLs),
+which is why only the generator's pod holds it.
 */}}
 {{- $lp := .Values.logProjection | default dict }}
 {{- if $lp.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "vector.logProjection.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vector.logProjection.labels" . | nindent 4 }}
 {{- $reads := list (dict "what" "state" "v" ($lp.state | default dict)) (dict "what" "confd" "v" ($lp.confd | default dict)) }}
 {{- range $r := $reads }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ include "vector.name" $ }}-log-projection-{{ $r.what }}
+  name: {{ include "vector.logProjection.name" $ }}-{{ $r.what }}
   namespace: {{ required (printf "logProjection.%s.namespace is required when logProjection.enabled" $r.what) $r.v.namespace }}
   labels:
-    {{- include "vector.labels" $ | nindent 4 }}
+    {{- include "vector.logProjection.labels" $ | nindent 4 }}
 rules:
   - apiGroups: [""]
     resources: ["configmaps"]
     resourceNames: [{{ required (printf "logProjection.%s.configMapName is required when logProjection.enabled" $r.what) $r.v.configMapName | quote }}]
     verbs: ["get"]
 ---
-# Cross-namespace: the subject is this release's service account.
+# Cross-namespace: the subject is the generator's service account.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ include "vector.name" $ }}-log-projection-{{ $r.what }}
+  name: {{ include "vector.logProjection.name" $ }}-{{ $r.what }}
   namespace: {{ $r.v.namespace }}
   labels:
-    {{- include "vector.labels" $ | nindent 4 }}
+    {{- include "vector.logProjection.labels" $ | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: {{ include "vector.name" $ }}-log-projection-{{ $r.what }}
+  name: {{ include "vector.logProjection.name" $ }}-{{ $r.what }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "vector.name" $ }}
+    name: {{ include "vector.logProjection.name" $ }}
     namespace: {{ $.Release.Namespace }}
 {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "vector.logProjection.name" . }}-output
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vector.logProjection.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ include "vector.logProjection.outputName" . | quote }}]
+    verbs: ["get", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "vector.logProjection.name" . }}-output
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vector.logProjection.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "vector.logProjection.name" . }}-output
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "vector.logProjection.name" . }}
+    namespace: {{ .Release.Namespace }}
 {{- end }}

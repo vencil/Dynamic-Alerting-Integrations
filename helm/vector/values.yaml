@@ -381,42 +381,47 @@ evidenceChannel:
 #
 # HOW: with `enabled`, this chart renders the Vector config as a TEMPLATE
 # (ConfigMap key `vector-template.yaml`) whose tenant parts are placeholders,
-# and runs tenant-api's `log-projection run` as a sidecar of each Vector pod.
-# The sidecar reads the ledger, the visibility records and conf.d through the
-# Kubernetes API (`get` on exactly the two ConfigMaps named below, nothing
-# else), fills the placeholders, and replaces the config file Vector watches
-# (`--watch-config`) by an atomic rename in a pod-local emptyDir. A new or
-# offboarded tenant therefore takes effect at the next read (`interval`), with
-# no `helm upgrade` and no DaemonSet rollout. Every line of VRL and every
-# routing condition stays in this chart; the sidecar only fills data in.
+# and runs tenant-api's `log-projection run` as a one-replica Deployment (the
+# generator). It reads the ledger, the visibility records and conf.d through
+# the Kubernetes API (`get` on exactly the two ConfigMaps named below), fills
+# the placeholders, and writes the result into one ConfigMap in this namespace
+# (`<name>-projection`; `get`/`update` on that one only), over the version it
+# read (compare-and-swap). Every Vector pod mounts that ConfigMap as a
+# directory and reloads it (`--watch-config`, poll). A new or offboarded tenant
+# therefore takes effect at the next read (`interval`) plus the kubelet's
+# ConfigMap sync and Vector's poll, with no `helm upgrade` and no DaemonSet
+# rollout. Every line of VRL and every routing condition stays in this chart;
+# the generator only fills data in.
 #
-# Fail-closed behaviour of the sidecar:
+# Fail-closed behaviour of the generator:
 #   - an input it cannot read or use (API error, a damaged ledger or visibility
-#     record, an unparseable conf.d file) → nothing is written, the last file
-#     stays in force;
+#     record, an unparseable conf.d file) → nothing is written, the last config
+#     stays in force for every Vector pod;
 #   - a tenant whose AccountID differs from the one written before, or an id
 #     written for another tenant before → the whole result is refused (the
-#     ledger never moves or reuses an id), the last file stays in force;
-#   - nothing usable since the pod started → the config with NO tenant (the
-#     platform 0:0 copy only).
-# Vector starts only once the sidecar has written the file (native sidecar +
-# startupProbe), and an invalid new file is rejected by Vector, which keeps
-# running the old one; the sidecar then reports `reload_unconfirmed`. Alerts:
-# LogProjection* in the platform rule pack (da_log_projection_* metrics, scraped
-# from `generator.metricsPort`).
+#     ledger never moves or reuses an id; the record of written ids is kept in
+#     the output ConfigMap), the last config stays in force;
+#   - the output holds no config yet and no input is usable → the config with
+#     NO tenant (the platform 0:0 copy only).
+# A new config Vector cannot load is refused by Vector, which keeps running
+# the old one. Each config carries its hash, which every Vector pod exports
+# (`vector_projection_config_info`) and the generator too
+# (`da_log_projection_config_info`): a pod that does not run the newest one is
+# LogProjectionConfigNotLoaded. Alerts: LogProjection* in the platform rule pack.
 #
-# ⛔ Requires Kubernetes >= 1.29 (native sidecar: an init container with
-# `restartPolicy: Always`); the render refuses an older cluster.
-# ⚠️ The Vector container holds the same service-account token as the sidecar
-# (its kubernetes_logs source cannot run without one, and a pod has one
-# identity), so the read access granted below is Vector's too.
+# ⛔ Needs `metrics.enabled` (the hash is reported through it); the render
+# refuses otherwise. Until the generator's first write after a fresh install
+# the ConfigMap holds no config and Vector restarts until it does.
+# ⛔ The Vector pods' service account reads no ConfigMap: only the generator's
+# account can read the state and conf.d ConfigMaps (conf.d may hold SMTP
+# passwords and webhook URLs).
 logProjection:
   enabled: false
   # tenant-api's state ConfigMap (the ledger and the visibility records).
   state:
     configMapName: tenant-api-state
     # REQUIRED when enabled: the namespace tenant-api runs in. A Role there
-    # grants this chart's service account `get` on `configMapName` only.
+    # grants the generator's service account `get` on `configMapName` only.
     namespace: ""
   # The conf.d ConfigMap (flat, as `make configmap-assemble` builds it — the one
   # threshold-exporter mounts).
@@ -424,6 +429,9 @@ logProjection:
     configMapName: threshold-config
     # REQUIRED when enabled. A Role there grants `get` on `configMapName` only.
     namespace: ""
+  # How often each Vector pod checks the mounted config for a change. The
+  # kubelet's ConfigMap sync (about a minute) comes before it.
+  watchPollIntervalSeconds: 15
   generator:
     image:
       # tenant-api's image: `log-projection` is a tenant-api subcommand, so the
@@ -438,17 +446,13 @@ logProjection:
       pullPolicy: IfNotPresent
     # How often the inputs are read.
     interval: 30s
-    # How long, after a write, the sidecar waits for Vector's
-    # `vector_reloaded_total` to grow before it reports the reload as
-    # unconfirmed. Needs `metrics.enabled` (the sidecar reads Vector's page on
-    # 127.0.0.1); with metrics off, reloads are not confirmed at all.
-    reloadTimeout: 30s
-    # The sidecar's own /metrics port (distinct from metrics.port).
+    # The generator's own /metrics port.
     metricsPort: 9599
-    # Least-privilege: the sidecar reads the API and writes two pod-local
-    # emptyDirs (the generated config, and /tmp for its conf.d copy). Non-root,
-    # no capabilities — unlike the Vector container, which reads root-owned
-    # /var/log host files.
+    nodeSelector: {}
+    tolerations: []
+    # Least-privilege: the generator reads and writes through the API and
+    # writes only /tmp (an emptyDir, for its conf.d copy). Non-root, no
+    # capabilities.
     securityContext:
       allowPrivilegeEscalation: false
       readOnlyRootFilesystem: true
@@ -500,7 +504,7 @@ tenantProjectionKeepFields:
   - response_flags # Envoy response flags (not infra-identifying)
 
 # Fields of tenantProjectionKeepFields a tenant's visibility selection
-# (tenant-api's `_log_visibility.<id>.yaml`, read by the logProjection sidecar)
+# (tenant-api's `_log_visibility.<id>.yaml`, read by the logProjection generator)
 # cannot drop (ADR-021 §租戶自選的可見度子集): the partition's identity
 # (tenant_id, log_type — also stream fields), the event time, and the
 # log_event_id join key the platform needs to find the full row in 0:0.
@@ -645,12 +649,12 @@ metrics:
 
 # Ingress NetworkPolicy for the Vector pods (#1595 D2④). Vector takes no inbound
 # traffic of its own (api disabled, kubernetes_logs reads node files); its only
-# listeners are the scrape ports above and, with logProjection, the generator
-# sidecar's metrics port. The self-telemetry series name every tenant sink
-# (`vl_tenant_<accountId>`) with its event counts. So only the scraping
-# Prometheus may reach them; with no scrape port rendered all ingress is denied.
-# Egress is left open (deployment-specific; the generator sidecar needs the
-# Kubernetes API).
+# listener is the scrape port above. The self-telemetry series name every tenant
+# sink (`vl_tenant_<accountId>`) with its event counts. So only the scraping
+# Prometheus may reach it; with no scrape port rendered all ingress is denied.
+# With logProjection, the generator's pods get the same for their metrics port.
+# Egress is left open (deployment-specific; the generator needs the Kubernetes
+# API).
 # ⚠️ Only isolates on a CNI that enforces NetworkPolicy.
 networkPolicy:
   enabled: true

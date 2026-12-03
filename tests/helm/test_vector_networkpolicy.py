@@ -2,18 +2,20 @@
 
 WHY: with `metrics.enabled` on by default, Vector's self-telemetry on
 `metrics.port` names every tenant sink (`vl_tenant_<accountId>`) with its event
-counts; the log-projection sidecar serves its per-pod state. Before this
-chart shipped no NetworkPolicy, so any pod that could reach a Vector pod IP read
-them. Vector takes no other inbound traffic (api disabled, kubernetes_logs reads
+counts; the log-projection generator (its own Deployment) serves the projected
+tenant count and the config hash. Before this chart shipped no NetworkPolicy, so
+any pod that could reach a Vector pod IP read them. Vector takes no other inbound traffic (api disabled, kubernetes_logs reads
 node files), so the policy admits ONLY the scrape ports, ONLY from the scrape
 namespace, and denies all ingress when no scrape port is rendered.
 
 WHAT IS CHECKED (rendered with `helm template`):
 * default: one Ingress-only policy selecting the DaemonSet's pods, one rule, from
   the `monitoring` namespace, on exactly `metrics.port`;
-* the admitted ports are exactly the scrape ports the DaemonSet declares
-  (derived from the rendered containers' `metrics` / `proj-metrics` ports, so a
-  new listener without a policy port, or a policy port nothing listens on, is red);
+* every policy admits exactly the scrape ports of the pods it selects (the
+  DaemonSet's `metrics`, the generator Deployment's `proj-metrics`, derived from
+  the rendered containers, so a new listener without a policy port, or a policy
+  port nothing listens on, is red), and every workload with a scrape port is
+  selected by one policy;
 * `scrapeNamespaceLabel: null` -> any namespace (`namespaceSelector: {}`), never
   a rule without `from` (which would admit every source);
 * no scrape port -> `ingress: []` (deny all);
@@ -51,16 +53,16 @@ def _policies(docs):
     return [d for d in docs if d["kind"] == "NetworkPolicy"]
 
 
+def _workload_ports(w) -> set[int]:
+    spec = w["spec"]["template"]["spec"]
+    return {p["containerPort"]
+            for c in spec["containers"] + (spec.get("initContainers") or [])
+            for p in c.get("ports") or [] if p["name"] in ("metrics", "proj-metrics")}
+
+
 def _scrape_ports(docs) -> set[int]:
     ds = next(d for d in docs if d["kind"] == "DaemonSet")
-    ports = set()
-    spec = ds["spec"]["template"]["spec"]
-    # The log-projection sidecar is a native sidecar: an init container.
-    for c in spec["containers"] + (spec.get("initContainers") or []):
-        for p in c.get("ports") or []:
-            if p["name"] in ("metrics", "proj-metrics"):
-                ports.add(p["containerPort"])
-    return ports
+    return _workload_ports(ds)
 
 
 def _admitted(policy) -> set[int]:
@@ -80,13 +82,19 @@ def test_default_admits_only_the_scrape_port_from_monitoring():
     assert _admitted(np) == _scrape_ports(docs) == {9598}
 
 
-@pytest.mark.parametrize("args", [[], _PROJ, ["--set", "metrics.enabled=false", *_PROJ],
-                                  ["--set", "metrics.port=9700", *_PROJ]])
+@pytest.mark.parametrize("args", [[], _PROJ, ["--set", "metrics.port=9700", *_PROJ],
+                                  ["--set", "logProjection.generator.metricsPort=9700", *_PROJ]])
 def test_admitted_ports_are_exactly_the_scrape_listeners(args):
     docs = _render(*args)
-    [np] = _policies(docs)
-    assert _admitted(np) == _scrape_ports(docs)
-    assert _admitted(np), "a scrape port is rendered in every case here"
+    workloads = [d for d in docs if d["kind"] in ("DaemonSet", "Deployment")]
+    covered = []
+    for np in _policies(docs):
+        sel = np["spec"]["podSelector"]["matchLabels"]
+        [w] = [w for w in workloads if sel.items() <= w["spec"]["template"]["metadata"]["labels"].items()]
+        covered.append(w["metadata"]["name"])
+        assert _admitted(np) == _workload_ports(w), w["metadata"]["name"]
+        assert _admitted(np), "a scrape port is rendered in every case here"
+    assert sorted(covered) == sorted(w["metadata"]["name"] for w in workloads if _workload_ports(w))
 
 
 def test_null_namespace_label_means_any_namespace_not_any_source():
@@ -115,14 +123,3 @@ def test_absent_map_takes_the_secure_default():
     [rule] = np["spec"]["ingress"]
     assert rule["from"] == [{"namespaceSelector": {"matchLabels": {
         "kubernetes.io/metadata.name": "monitoring"}}}]
-
-
-def test_equal_scrape_ports_fail_render():
-    """Vector and the log-projection sidecar share the pod network; one port
-    for both would leave one container crash-looping on bind."""
-    proc = subprocess.run(
-        ["helm", "template", "t", _CHART, "-n", "x", *_PROJ,
-         "--set", "logProjection.generator.metricsPort=9598"],
-        capture_output=True, text=True, encoding="utf-8", timeout=120)
-    assert proc.returncode != 0
-    assert "must differ from metrics.port" in proc.stderr

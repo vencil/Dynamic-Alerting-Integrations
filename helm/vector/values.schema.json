@@ -65,7 +65,7 @@
         "object",
         "null"
       ],
-      "description": "ADR-021 tenant log projection: the log-projection sidecar (tenant-api `log-projection run`) fills the Vector config template with the tenants that hold an AccountID in tenant-api's ledger AND set `_log_projection: enable` in conf.d. Constrained because a typo'd KEY would silently fall back to the chart default — a namespace or ConfigMap the sidecar then cannot read, which leaves every tenant partition without rows. Nullable for `--reuse-values` from a chart without the block (the templates read it as off).",
+      "description": "ADR-021 tenant log projection: the log-projection generator (tenant-api `log-projection run`, a Deployment) fills the Vector config template with the tenants that hold an AccountID in tenant-api's ledger AND set `_log_projection: enable` in conf.d. Constrained because a typo'd KEY would silently fall back to the chart default — a namespace or ConfigMap the generator then cannot read, which leaves every tenant partition without rows. Nullable for `--reuse-values` from a chart without the block (the templates read it as off).",
       "additionalProperties": false,
       "properties": {
         "enabled": {
@@ -139,10 +139,6 @@
               "type": "string",
               "pattern": "^([0-9]+(ms|s|m|h))+$"
             },
-            "reloadTimeout": {
-              "type": "string",
-              "pattern": "^([0-9]+(ms|s|m|h))+$"
-            },
             "metricsPort": {
               "type": "integer",
               "minimum": 1,
@@ -156,8 +152,20 @@
             },
             "resources": {
               "type": "object"
+            },
+            "nodeSelector": {
+              "type": "object"
+            },
+            "tolerations": {
+              "type": "array"
             }
           }
+        },
+        "watchPollIntervalSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "How often each Vector pod polls the mounted projection config for a change."
         }
       }
     }

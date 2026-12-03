@@ -17,6 +17,8 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
+
+	"github.com/vencil/tenant-api/internal/federation/logprojection"
 )
 
 func logProjFixture(t *testing.T) (confd, state, tpl string) {
@@ -118,8 +120,9 @@ func TestLogProjRender_AnUnreadableConfdFileIsAnInputError(t *testing.T) {
 	}
 }
 
-// logProjCMClient is a fake API server holding a state ConfigMap and a conf.d
-// ConfigMap, as `log-projection run` reads them in a cluster.
+// logProjCMClient is a fake API server holding a state ConfigMap, a conf.d
+// ConfigMap and the (empty) output ConfigMap, as `log-projection run` finds
+// them in a cluster.
 func logProjCMClient() *fake.Clientset {
 	return fake.NewClientset(
 		&corev1.ConfigMap{
@@ -135,12 +138,13 @@ func logProjCMClient() *fake.Clientset {
 				"t1.yaml":        "tenants:\n  t1:\n    cpu: 70\n    _log_projection: enable\n",
 			},
 		},
+		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "vector-projection", Namespace: "vector"}},
 	)
 }
 
-// `run` reads its inputs every interval; the Kubernetes client behind them is
-// built once for the process, not once per read (#4212).
-func TestLogProjSource_BuildsTheClientOnce(t *testing.T) {
+// `run` reads its inputs and its output every interval; the Kubernetes client
+// behind them is built once for the process, not once per read (#4212).
+func TestLogProjIO_BuildsTheClientOnce(t *testing.T) {
 	client := logProjCMClient()
 	built := 0
 	newClient := func() (kubernetes.Interface, error) {
@@ -148,12 +152,15 @@ func TestLogProjSource_BuildsTheClientOnce(t *testing.T) {
 		return client, nil
 	}
 	sf := stateFlags{Kind: "configmap", ConfigMapName: "tenant-api-state", Namespace: "tenant-api"}
-	src, err := logProjSource(sf, "threshold-config", "monitoring", newClient)
+	src, out, err := logProjIO(sf, "threshold-config", "monitoring", "vector-projection", "vector", newClient)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
 	for i := 0; i < 3; i++ {
+		if _, err := out.Get(ctx); err != nil {
+			t.Fatalf("read %d: output: %v", i, err)
+		}
 		state, err := src.State(ctx)
 		if err != nil {
 			t.Fatalf("read %d: state: %v", i, err)
@@ -176,9 +183,9 @@ func TestLogProjSource_BuildsTheClientOnce(t *testing.T) {
 
 // A client that cannot be built stops `run` at start (rc 1), not every
 // interval as a read failure.
-func TestLogProjSource_AClientThatCannotBeBuiltIsAStartError(t *testing.T) {
+func TestLogProjIO_AClientThatCannotBeBuiltIsAStartError(t *testing.T) {
 	sf := stateFlags{Kind: "configmap", ConfigMapName: "tenant-api-state", Namespace: "tenant-api"}
-	_, err := logProjSource(sf, "", "", func() (kubernetes.Interface, error) { return nil, errors.New("no in-cluster config") })
+	_, _, err := logProjIO(sf, "", "", "vector-projection", "vector", func() (kubernetes.Interface, error) { return nil, errors.New("no in-cluster config") })
 	if err == nil || !strings.Contains(err.Error(), "no in-cluster config") {
 		t.Fatalf("err = %v, want the client error", err)
 	}
@@ -186,7 +193,7 @@ func TestLogProjSource_AClientThatCannotBeBuiltIsAStartError(t *testing.T) {
 
 // A state read in flight ends with the ctx the runner passes, which SIGTERM
 // cancels; it does not run on to its own timeout (#4212).
-func TestLogProjSource_StateReadEndsWithTheContext(t *testing.T) {
+func TestLogProjIO_StateReadEndsWithTheContext(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -200,7 +207,7 @@ func TestLogProjSource_StateReadEndsWithTheContext(t *testing.T) {
 		return kubernetes.NewForConfig(&rest.Config{Host: srv.URL})
 	}
 	sf := stateFlags{Kind: "configmap", ConfigMapName: "tenant-api-state", Namespace: "tenant-api", ConfigDir: t.TempDir()}
-	src, err := logProjSource(sf, "", "", newClient)
+	src, _, err := logProjIO(sf, "", "", "vector-projection", "vector", newClient)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,5 +226,66 @@ func TestLogProjSource_StateReadEndsWithTheContext(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("the state read did not end within 3s of its context being cancelled")
+	}
+}
+
+// `run` end to end against a fake API server: the output ConfigMap gets the
+// config, its hash and the record; Helm's labels and annotations stay; a
+// second run with nothing changed writes nothing.
+func TestLogProjRun_WritesTheOutputConfigMap(t *testing.T) {
+	client := logProjCMClient()
+	cm, _ := client.CoreV1().ConfigMaps("vector").Get(context.Background(), "vector-projection", metav1.GetOptions{})
+	cm.Labels = map[string]string{"app.kubernetes.io/managed-by": "Helm"}
+	cm.Annotations = map[string]string{"meta.helm.sh/release-name": "vector"}
+	if _, err := client.CoreV1().ConfigMaps("vector").Update(context.Background(), cm, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, tplPath := logProjFixture(t)
+	tpl, err := os.ReadFile(tplPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sf := stateFlags{Kind: "configmap", ConfigMapName: "tenant-api-state", Namespace: "tenant-api"}
+	src, out, err := logProjIO(sf, "threshold-config", "monitoring", "vector-projection", "vector",
+		func() (kubernetes.Interface, error) { return client, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &logprojection.Runner{Source: src, Template: tpl, Out: out}
+	ctx := context.Background()
+	if err := r.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := client.CoreV1().ConfigMaps("vector").Get(ctx, "vector-projection", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := got.Annotations[logprojection.HashAnnotation]
+	if len(hash) != 16 || !strings.Contains(got.Data[logprojection.ConfigKey], "config_hash: "+hash) ||
+		!strings.Contains(got.Data[logprojection.ConfigKey], `"t1":1000`) {
+		t.Fatalf("output: hash %q\n%s", hash, got.Data[logprojection.ConfigKey])
+	}
+	if got.Data[logprojection.AccountsKey] != "{\"t1\":1000}\n" {
+		t.Errorf("record: %q", got.Data[logprojection.AccountsKey])
+	}
+	if got.Labels["app.kubernetes.io/managed-by"] != "Helm" || got.Annotations["meta.helm.sh/release-name"] != "vector" {
+		t.Errorf("Helm's metadata lost: %v %v", got.Labels, got.Annotations)
+	}
+	if err := r.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := client.CoreV1().ConfigMaps("vector").Get(ctx, "vector-projection", metav1.GetOptions{})
+	if again.ResourceVersion != got.ResourceVersion {
+		t.Errorf("an unchanged result was written again (%s → %s)", got.ResourceVersion, again.ResourceVersion)
+	}
+}
+
+// The output ConfigMap is the chart's; a missing one is a wrong name, never
+// created here.
+func TestLogProjRun_AMissingOutputIsAnErrorNotCreated(t *testing.T) {
+	client := fake.NewClientset()
+	store := &logprojection.ConfigMapStore{Client: client, Namespace: "vector", Name: "vector-projection"}
+	if _, err := store.Get(context.Background()); err == nil {
+		t.Fatal("a missing output ConfigMap read as empty")
 	}
 }

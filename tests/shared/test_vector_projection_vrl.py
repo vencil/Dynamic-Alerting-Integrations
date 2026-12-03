@@ -1093,91 +1093,140 @@ class TestFederationEvidenceChannel:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# log-projection sidecar wiring (ADR-021 §平台副本與租戶副本)
+# log-projection generator wiring (ADR-021 §平台副本與租戶副本)
 # ──────────────────────────────────────────────────────────────────────────────
 
 def _pod_spec(docs: list[dict]) -> dict:
     return [d for d in docs if d.get("kind") == "DaemonSet"][0]["spec"]["template"]["spec"]
 
 
-class TestLogProjectionSidecarWiring:
+def _generator(docs: list[dict]) -> dict:
+    (dep,) = [d for d in docs if d.get("kind") == "Deployment"]
+    return dep
+
+
+class TestLogProjectionGeneratorWiring:
     @_needs_helm
-    def test_sidecar_writes_the_file_vector_watches(self, repo_root: Path) -> None:
-        """tenant-api's `log-projection run` runs as a NATIVE sidecar (an init
-        container with restartPolicy Always — Vector starts after its
-        startupProbe, i.e. once the file exists). It fills the ConfigMap's
-        template and writes /etc/vector/vector.yaml into a pod-local emptyDir,
-        which Vector loads with --watch-config."""
-        spec = _pod_spec(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
-        (gen,) = spec["initContainers"]
+    def test_generator_is_one_deployment_writing_the_output_configmap(self, repo_root: Path) -> None:
+        """tenant-api's `log-projection run` runs once per install, as a
+        one-replica Deployment (Recreate: one writer at a time), under its own
+        service account. It fills the template and writes the output
+        ConfigMap; it touches no file Vector reads."""
+        dep = _generator(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
+        assert dep["metadata"]["name"] == "vector-log-projection"
+        assert dep["spec"]["replicas"] == 1 and dep["spec"]["strategy"] == {"type": "Recreate"}
+        spec = dep["spec"]["template"]["spec"]
+        assert spec["serviceAccountName"] == "vector-log-projection"
+        (gen,) = spec["containers"]
         assert gen["name"] == "log-projection"
-        assert gen["restartPolicy"] == "Always", "a plain init container would never let Vector start"
         assert gen["image"] == "ghcr.io/vencil/tenant-api:v2.9.25"
         args = gen["args"]
         assert args[:2] == ["log-projection", "run"]
         assert "--template=/etc/vector-template/vector-template.yaml" in args
-        assert "--out=/etc/vector/vector.yaml" in args
+        assert "--out-configmap=vector-projection" in args and "--out-namespace=monitoring" in args
         assert "--state-store=configmap" in args
         assert "--state-configmap=tenant-api-state" in args and "--state-namespace=tenant-api" in args
         assert "--confd-configmap=threshold-config" in args and "--confd-namespace=monitoring" in args
-        assert "--vector-metrics-url=http://127.0.0.1:9598/metrics" in args
+        assert not [a for a in args if a.startswith(("--out=", "--vector-metrics-url", "--reload-"))], args
         assert not gen.get("env"), "no env: tenant-api refuses an unknown TA_* variable"
-        probe = " ".join(gen["startupProbe"]["exec"]["command"])
-        assert "test -s /etc/vector/vector.yaml" in probe
         mounts = {m["name"]: m for m in gen["volumeMounts"]}
-        assert mounts["config"]["mountPath"] == "/etc/vector" and not mounts["config"].get("readOnly")
+        assert set(mounts) == {"config-template", "tmp"}, sorted(mounts)
         assert mounts["config-template"]["readOnly"] is True
-        assert mounts["log-projection-tmp"]["mountPath"] == "/tmp", (
+        assert mounts["tmp"]["mountPath"] == "/tmp", (
             "the conf.d copy needs a writable /tmp under readOnlyRootFilesystem")
-        vector = [c for c in spec["containers"] if c["name"] == "vector"][0]
-        assert vector["args"] == ["--config", "/etc/vector/vector.yaml", "--watch-config"]
-        assert {m["name"]: m for m in vector["volumeMounts"]}["config"]["readOnly"] is True
         vols = {v["name"]: v for v in spec["volumes"]}
-        assert "emptyDir" in vols["config"], "the generated config is pod-local"
         assert vols["config-template"]["configMap"]["name"] == "vector-config"
-        assert "emptyDir" in vols["log-projection-tmp"]
+        assert "emptyDir" in vols["tmp"]
+        ann = dep["spec"]["template"]["metadata"]["annotations"]
+        assert ann.get("checksum/template"), "a new template must roll the generator"
 
     @_needs_helm
-    def test_no_sidecar_by_default(self, repo_root: Path) -> None:
-        """Default (projection off): no init container, no --watch-config, Vector
-        mounts the ConfigMap and loads the rendered vector.yaml."""
+    def test_vector_mounts_the_output_as_a_directory_and_polls_it(self, repo_root: Path) -> None:
+        """Vector mounts the output ConfigMap as a directory (a subPath mount is
+        never updated) and reloads by polling: the kubelet's `..data` symlink
+        swap is not seen by inotify. No sidecar, no init container."""
+        spec = _pod_spec(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
+        assert not spec.get("initContainers")
+        assert [c["name"] for c in spec["containers"]] == ["vector"]
+        vector = spec["containers"][0]
+        assert vector["args"] == ["--config", "/etc/vector/vector.yaml", "--watch-config",
+                                  "--watch-config-method=poll", "--watch-config-poll-interval-seconds=15"]
+        (mount,) = [m for m in vector["volumeMounts"] if m["name"] == "config"]
+        assert mount["mountPath"] == "/etc/vector" and mount["readOnly"] is True and "subPath" not in mount
+        vols = {v["name"]: v for v in spec["volumes"]}
+        assert vols["config"] == {"name": "config", "configMap": {"name": "vector-projection"}}
+        assert spec["serviceAccountName"] == "vector"
+
+    @_needs_helm
+    def test_output_configmap_is_rendered_without_data(self, repo_root: Path) -> None:
+        """The generator owns the output's data. A rendered `data` would be put
+        back over the generator's by every `helm upgrade` (three-way merge) or
+        GitOps sync. It is kept on uninstall: `accounts.json` is the AccountID
+        guard's memory, and a deleted ConfigMap would hand the next run a
+        blank record (#4212 review)."""
+        docs = _render(repo_root / "helm/vector", sets=_PROJECTION_SETS)
+        (cm,) = [d for d in docs if d.get("kind") == "ConfigMap" and d["metadata"]["name"] == "vector-projection"]
+        assert "data" not in cm and "binaryData" not in cm, cm
+        assert cm["metadata"].get("annotations", {}).get("helm.sh/resource-policy") == "keep", cm
+
+    @_needs_helm
+    def test_nothing_of_it_by_default(self, repo_root: Path) -> None:
+        """Default (projection off): no generator, no output ConfigMap, no Role;
+        Vector mounts the chart's ConfigMap and loads the rendered vector.yaml."""
         docs = _render(repo_root / "helm/vector")
         spec = _pod_spec(docs)
-        assert not spec.get("initContainers")
         vector = [c for c in spec["containers"] if c["name"] == "vector"][0]
         assert vector["args"] == ["--config", "/etc/vector/vector.yaml"]
-        vols = {v["name"]: v for v in spec["volumes"]}
-        assert "configMap" in vols["config"]
-        assert not [d for d in docs if d.get("kind") in ("Role", "RoleBinding")]
-        assert not any(d.get("kind") == "Service" and "log-projection" in d["metadata"]["name"] for d in docs)
+        assert {v["name"]: v for v in spec["volumes"]}["config"]["configMap"]["name"] == "vector-config"
+        assert not [d for d in docs if d.get("kind") in ("Deployment", "Role", "RoleBinding")]
+        assert not any("log-projection" in d["metadata"]["name"] or d["metadata"]["name"] == "vector-projection"
+                       for d in docs)
 
     @_needs_helm
-    def test_reload_not_confirmed_without_vector_metrics(self, repo_root: Path) -> None:
-        """The sidecar confirms a reload by reading Vector's own page; with
-        metrics.enabled off there is no page, so it is not told one."""
-        spec = _pod_spec(_render(repo_root / "helm/vector",
-                                 sets={**_PROJECTION_SETS, "metrics.enabled": "false"}))
-        args = spec["initContainers"][0]["args"]
-        assert not [a for a in args if a.startswith(("--vector-metrics-url", "--reload-timeout"))], args
+    def test_projection_needs_vector_metrics(self, repo_root: Path) -> None:
+        """Each Vector pod reports the hash of the config it runs through its
+        metrics; without them a pod running an older config is not seen."""
+        r = _render_result(repo_root / "helm/vector", sets={**_PROJECTION_SETS, "metrics.enabled": "false"})
+        assert r.returncode != 0 and "logProjection.enabled needs metrics.enabled" in r.stderr, r.stderr
 
     @_needs_helm
-    def test_reads_are_get_on_the_two_named_configmaps_only(self, repo_root: Path) -> None:
+    def test_vector_exports_the_hash_of_the_config_it_runs(self, repo_root: Path) -> None:
+        """The template carries the hash placeholder once, in a static_metrics
+        source wired into the exporter; the generator fills it."""
+        docs = _render(repo_root / "helm/vector", sets=_PROJECTION_SETS)
+        tpl = _config_map(docs)["data"]["vector-template.yaml"]
+        assert tpl.count("__DA_CONFIG_HASH__") == 1
+        cfg = _vector_yaml(docs)
+        src = cfg["sources"]["projection_config"]
+        assert src["type"] == "static_metrics" and src["namespace"] == "vector"
+        (m,) = src["metrics"]
+        assert m["name"] == "projection_config_info"
+        assert re.fullmatch(r"[0-9a-f]{16}", str(m["tags"]["config_hash"])), m
+        assert "projection_config" in cfg["sinks"]["prometheus"]["inputs"]
+
+    @_needs_helm
+    def test_only_the_generator_reads_configmaps(self, repo_root: Path) -> None:
         """Least privilege across namespaces: one Role per input, in that
-        input's namespace, `get` on that ConfigMap by name — no list, no watch,
-        no write — each bound to this release's service account."""
+        input's namespace, `get` on that ConfigMap by name; `get`/`update` on
+        the one output ConfigMap — no list, watch, create or delete — all bound
+        to the generator's own service account. Vector's account reads no
+        ConfigMap: conf.d may hold SMTP passwords and webhook URLs."""
         docs = _render(repo_root / "helm/vector", sets=_PROJECTION_SETS)
         roles = {(d["metadata"]["namespace"], d["metadata"]["name"]): d for d in docs if d.get("kind") == "Role"}
-        assert set(roles) == {("tenant-api", "vector-log-projection-state"),
-                              ("monitoring", "vector-log-projection-confd")}, sorted(roles)
-        names = {"vector-log-projection-state": "tenant-api-state",
-                 "vector-log-projection-confd": "threshold-config"}
-        for (_, name), role in roles.items():
-            assert role["rules"] == [{"apiGroups": [""], "resources": ["configmaps"],
-                                      "resourceNames": [names[name]], "verbs": ["get"]}], role["rules"]
+        want = {("tenant-api", "vector-log-projection-state"): (["tenant-api-state"], ["get"]),
+                ("monitoring", "vector-log-projection-confd"): (["threshold-config"], ["get"]),
+                ("monitoring", "vector-log-projection-output"): (["vector-projection"], ["get", "update"])}
+        assert set(roles) == set(want), sorted(roles)
+        for key, (names, verbs) in want.items():
+            assert roles[key]["rules"] == [{"apiGroups": [""], "resources": ["configmaps"],
+                                            "resourceNames": names, "verbs": verbs}], roles[key]["rules"]
         bindings = [d for d in docs if d.get("kind") == "RoleBinding"]
         assert {(b["metadata"]["namespace"], b["roleRef"]["name"]) for b in bindings} == set(roles)
         for b in bindings:
-            assert b["subjects"] == [{"kind": "ServiceAccount", "name": "vector", "namespace": "monitoring"}]
+            assert b["subjects"] == [{"kind": "ServiceAccount", "name": "vector-log-projection",
+                                      "namespace": "monitoring"}]
+        (cr,) = [d for d in docs if d.get("kind") == "ClusterRole"]
+        assert not [r for r in cr["rules"] if "configmaps" in r.get("resources", [])], cr["rules"]
 
     @_needs_helm
     def test_namespaces_are_required(self, repo_root: Path) -> None:
@@ -1187,59 +1236,51 @@ class TestLogProjectionSidecarWiring:
             assert f"{missing} is required" in r.stderr, r.stderr
 
     @_needs_helm
-    def test_refuses_a_cluster_without_native_sidecars(self, repo_root: Path) -> None:
-        """Before Kubernetes 1.29 an init container with restartPolicy Always is
-        not a sidecar: it never finishes and Vector never starts on any node."""
-        cmd = ["helm", "template", "t", str(repo_root / "helm/vector"), "-n", "monitoring",
-               "--kube-version", "1.28.0"]
-        for k, v in _PROJECTION_SETS.items():
-            cmd += ["--set", f"{k}={v}"]
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-        assert r.returncode != 0 and "Kubernetes >= 1.29" in r.stderr, r.stderr
-        cmd[cmd.index("1.28.0")] = "1.29.0"
-        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-        assert r.returncode == 0, r.stderr
+    def test_generator_pods_are_outside_every_vector_selector(self, repo_root: Path) -> None:
+        """The generator's pods carry a name of their own: the DaemonSet, its
+        Service and its NetworkPolicy never select them, and the generator's
+        Service, ServiceMonitor and NetworkPolicy select only them."""
+        docs = _render(repo_root / "helm/vector", sets={**_PROJECTION_SETS, "serviceMonitor.enabled": "true"})
+        pod_labels = _generator(docs)["spec"]["template"]["metadata"]["labels"]
+        ds = [d for d in docs if d.get("kind") == "DaemonSet"][0]
+
+        def selects(sel: dict, labels: dict) -> bool:
+            return all(labels.get(k) == v for k, v in sel.items())
+
+        assert not selects(ds["spec"]["selector"]["matchLabels"], pod_labels)
+        for d in docs:
+            name = d["metadata"]["name"]
+            sel = {"Service": lambda d: d["spec"].get("selector") or {},
+                   "NetworkPolicy": lambda d: d["spec"]["podSelector"]["matchLabels"],
+                   "ServiceMonitor": lambda d: d["spec"]["selector"]["matchLabels"]}.get(d.get("kind"))
+            if sel is None:
+                continue
+            if name.startswith("vector-log-projection"):
+                sel_d = {k: v for k, v in sel(d).items() if k != "dynamic-alerting.io/scrape"}
+                assert selects(sel_d, pod_labels), name
+            else:
+                sel_d = {k: v for k, v in sel(d).items() if k != "dynamic-alerting.io/scrape"}
+                assert not selects(sel_d, pod_labels), f"{d['kind']} {name} selects the generator"
+        (svc,) = [d for d in docs if d.get("kind") == "Service" and d["metadata"]["name"] == "vector-log-projection-metrics"]
+        assert svc["metadata"]["labels"]["dynamic-alerting.io/scrape"] == "platform"
+        ann = svc["metadata"]["annotations"]
+        assert (ann["prometheus.io/scrape"], ann["prometheus.io/port"]) == ("true", "9599")
+        (np,) = [d for d in docs if d.get("kind") == "NetworkPolicy" and d["metadata"]["name"] == "vector-log-projection"]
+        assert np["spec"]["ingress"][0]["ports"] == [{"protocol": "TCP", "port": 9599}]
+        (gen,) = _generator(docs)["spec"]["template"]["spec"]["containers"]
+        assert {"name": "proj-metrics", "containerPort": 9599, "protocol": "TCP"} in gen["ports"]
 
     @_needs_helm
-    def test_metrics_scraped_independently_of_vector_metrics(self, repo_root: Path) -> None:
-        """da_log_projection_* is served on its own port and Service, whether or
-        not Vector's own metrics are on — the LogProjection* alerts must not
-        depend on it. Headless: every pod's sidecar writes its own pod's config."""
-        for vector_metrics in ("true", "false"):
-            docs = _render(repo_root / "helm/vector",
-                           sets={**_PROJECTION_SETS, "metrics.enabled": vector_metrics})
-            (svc,) = [d for d in docs if d.get("kind") == "Service"
-                      and d["metadata"]["name"] == "vector-log-projection-metrics"]
-            assert svc["metadata"]["labels"]["dynamic-alerting.io/scrape"] == "platform"
-            ann = svc["metadata"]["annotations"]
-            assert (ann["prometheus.io/scrape"], ann["prometheus.io/port"]) == ("true", "9599")
-            assert svc["spec"]["clusterIP"] == "None"
-            assert svc["spec"]["ports"][0]["targetPort"] == 9599
-            gen = _pod_spec(docs)["initContainers"][0]
-            assert {"name": "proj-metrics", "containerPort": 9599, "protocol": "TCP"} in gen["ports"]
-
-    @_needs_helm
-    def test_sidecar_is_least_privilege_non_root(self, repo_root: Path) -> None:
-        """The sidecar reads the API and writes two emptyDirs: non-root, drop
-        ALL, no DAC_READ_SEARCH. The Vector container stays the one root
-        exception (it reads root-owned /var/log host files)."""
-        spec = _pod_spec(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
-        sc = spec["initContainers"][0]["securityContext"]
+    def test_generator_is_least_privilege_non_root(self, repo_root: Path) -> None:
+        dep = _generator(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
+        (gen,) = dep["spec"]["template"]["spec"]["containers"]
+        sc = gen["securityContext"]
         assert sc["runAsNonRoot"] is True and sc["runAsUser"] == 65532 and sc["runAsGroup"] == 65532
         assert sc["capabilities"] == {"drop": ["ALL"]}
         assert sc["readOnlyRootFilesystem"] is True
         assert sc["allowPrivilegeEscalation"] is False
         assert sc["seccompProfile"]["type"] == "RuntimeDefault"
-        assert spec["initContainers"][0]["resources"]["limits"]["memory"]
-        vsc = [c for c in spec["containers"] if c["name"] == "vector"][0]["securityContext"]
-        assert vsc.get("runAsUser") == 0
-        assert "DAC_READ_SEARCH" in vsc["capabilities"].get("add", [])
-
-    @_needs_helm
-    def test_metrics_port_must_differ_from_vector_metrics_port(self, repo_root: Path) -> None:
-        r = _render_result(repo_root / "helm/vector",
-                           sets={**_PROJECTION_SETS, "logProjection.generator.metricsPort": "9598"})
-        assert r.returncode != 0 and "must differ from metrics.port" in r.stderr, r.stderr
+        assert gen["resources"]["limits"]["memory"]
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1403,6 +1444,10 @@ class TestVectorValidateAndTest:
                                          "address": f"127.0.0.1:{out_port}",
                                          "flush_period_secs": test_flush}},
             }
+            # A subset of the config: the exporter keeps only the inputs in it.
+            kept = {*run_cfg["sources"], *run_cfg["transforms"]}
+            prom = run_cfg["sinks"]["prometheus"]
+            prom["inputs"] = [i for i in prom["inputs"] if i in kept]
             p = Path(d) / "run.yaml"
             p.write_text(yaml.safe_dump(run_cfg, sort_keys=False), encoding="utf-8")
             proc = subprocess.Popen(["vector", "--config", str(p)],

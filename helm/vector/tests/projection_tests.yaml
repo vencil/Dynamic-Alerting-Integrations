@@ -4,7 +4,7 @@
 # assert against the SAME transforms that ship (no VRL is duplicated here —
 # drift-proof). They are NOT a standalone config.
 #
-# The config they run on is what the log-projection sidecar writes: the chart's
+# The config they run on is what the log-projection generator writes: the chart's
 # template (logProjection.enabled) filled by tenant-api's generator for the
 # fixed fixture in projection-fixture/ (a conf.d directory and a state
 # directory). How to run (CI runs the equivalent in

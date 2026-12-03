@@ -82,7 +82,7 @@ flowchart LR
 ### 2.2 開啟投影：conf.d 的 `_log_projection: enable`
 
 租戶能**查**到 log 的前提是 Vector 已把它的 `federation_audit` 列**淨化投影**進它的
-`AccountID` 分區。投影對象由 Vector Pod 裡的 log-projection sidecar（tenant-api 的
+`AccountID` 分區。投影對象由 log-projection 產生器（與 Vector 同 namespace 的單副本 Deployment，跑 tenant-api 的
 `log-projection run`）從兩處決定：帳本有該租戶的 AccountID（§2.1），**且**該租戶的 conf.d
 設定寫了 `_log_projection: enable`。
 
@@ -94,20 +94,21 @@ tenants:
 ```
 
 - 帳本替每個租戶配號、退租也不收回，所以「有號碼」不等於「要投影」；開不開由這個旗標決定。
-  只認 `enable` 與 `disable`，其他寫法（`Enable`、`true`）不投影，並記在 sidecar 的
+  只認 `enable` 與 `disable`，其他寫法（`Enable`、`true`）不投影，並記在產生器的
   `da_log_projection_unprojected_tenants{reason="flag_unread"}`。
-- AccountID 不經人手：sidecar 直接讀帳本，沒有抄寫步驟，也就沒有「抄錯號碼」這類錯誤。
-  帳本讀到的號碼若與 sidecar 先前寫過的不同（某租戶換了號，或某號換了租戶），整次結果拒收、
+- AccountID 不經人手：產生器直接讀帳本，沒有抄寫步驟，也就沒有「抄錯號碼」這類錯誤。
+  帳本讀到的號碼若與產生器先前寫過的不同（某租戶換了號，或某號換了租戶），整次結果拒收、
   沿用上一份，並發出 `LogProjectionResultRefused`。
 - 旗標開了但帳本還沒有號碼的租戶不投影，記 `reason="no_account"`；簽發第一個 logs token
   或執行 backfill 後，下一次讀取就生效。
-- 生效時間：sidecar 每 `logProjection.generator.interval`（預設 30 秒）讀一次，寫出新設定後
-  Vector 重新載入，不需要升級 chart、也不需要滾動 DaemonSet。只套用到之後寫入的列。
+- 生效時間：產生器每 `logProjection.generator.interval`（預設 30 秒）讀一次，把新設定寫進
+  Vector 掛載的 ConfigMap；kubelet 同步該 ConfigMap（約一分鐘）後，Vector 在下一次檢查
+  （`logProjection.watchPollIntervalSeconds`，預設 15 秒）重新載入，不需要升級 chart、也不需要滾動 DaemonSet。只套用到之後寫入的列。
 
-租戶自己的可見度選擇（§5.1）也由 sidecar 從 tenant-api 的 state store 讀進去，不需要平台抄寫；
+租戶自己的可見度選擇（§5.1）也由產生器從 tenant-api 的 state store 讀進去，不需要平台抄寫；
 選擇只能縮小平台策展的欄位，改了之後下一次讀取就套用到新寫入的列。
 
-平台端要在 `helm/vector` 開 `logProjection.enabled`，並設 `logProjection.state.namespace`（tenant-api
+平台端要在 `helm/vector` 開 `logProjection.enabled`（需要 `metrics.enabled`，chart 預設開），並設 `logProjection.state.namespace`（tenant-api
 所在的 namespace）與 `logProjection.confd.namespace`（conf.d ConfigMap 所在的 namespace）。
 
 詳細運作（fan-out 雙寫、淨化、Layer-1 護欄、`vector test` 自證）見
@@ -257,10 +258,10 @@ PUT /api/v1/tenants/<你的租戶>/federation/log-visibility
   `log_event_id`。這四個不能被選掉，也不必列。
 - 只能從 `selectable_fields` 挑：列了清單外的欄位（例如 `upstream`）、重複的欄位、永遠保留的欄位，或
   body 帶了 `fields` 以外的鍵，都回 `400`、不寫入。**選擇只會縮小你看到的欄位，不會擴大。**
-- ⚠️ **生效時機**：選擇存在 tenant-api，由 Vector 在**寫入**你的分區時套用——Vector Pod 的
-  log-projection sidecar 下一次讀取（預設每 30 秒，§2.2）把它填進 Vector 設定，之後新寫入的列才照新選擇；
+- ⚠️ **生效時機**：選擇存在 tenant-api，由 Vector 在**寫入**你的分區時套用——log-projection
+  產生器下一次讀取（預設每 30 秒，§2.2）把它填進 Vector 設定、Vector 隨後重新載入，之後新寫入的列才照新選擇；
   **已經寫進分區的列不會改變**。`GET` 回的是你的選擇，`selected_visible_fields` 是套用後每列會保留的
-  欄位，不是 Vector 此刻實際套用的設定（tenant-api 不知道 sidecar 是否已讀到）；不確定時查一筆最新的列
+  欄位，不是 Vector 此刻實際套用的設定（tenant-api 不知道產生器是否已讀到）；不確定時查一筆最新的列
   看欄位即可。
 - body 必須是只有 `fields` 一個鍵的 JSON 物件，鍵名大小寫要完全相同，回到預設也要明寫
   `{"fields": null}`；`{}`、多出的鍵、物件後面還有資料都回 `400`，不會被當成「回到預設」。

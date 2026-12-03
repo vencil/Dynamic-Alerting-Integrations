@@ -13,7 +13,7 @@
 {{- $stampZeroIntervalSecs := div $promFlushSecs 4 }}
 {{- /* ── Tenant projection mode (ADR-021 §平台副本與租戶副本) ──────────────────
        logProjection.enabled renders the Vector config as a TEMPLATE for the
-       log-projection sidecar (daemonset.yaml): the tenant data are the
+       log-projection generator (deployment-log-projection.yaml): the tenant data are the
        placeholders tenant-api's generator fills (internal/federation/
        logprojection, Render), every line of VRL and every routing condition
        is written here. Off, the config is rendered complete, with no tenant
@@ -21,16 +21,26 @@
        a chart without the block reads as off. */}}
 {{- $lp := .Values.logProjection | default dict }}
 {{- $lpOn := $lp.enabled | default false }}
-{{- /* The hand-copied projection list was removed (the sidecar derives it from
+{{- /* The hand-copied projection list was removed (the generator derives it from
        the ledger and conf.d). A list still set would otherwise be dropped
        without a word and every tenant partition would stop receiving rows. */}}
 {{- if .Values.tenantProjections }}
-{{- fail "tenantProjections was removed: tenant log projection is now derived from tenant-api's AccountID ledger and the conf.d flag `_log_projection: enable` by the log-projection sidecar. Set logProjection.enabled=true with logProjection.state.namespace and logProjection.confd.namespace, set `_log_projection: enable` for each tenant in conf.d, and remove tenantProjections (and projectionGate / tenantProjectionGate) from your values." }}
+{{- fail "tenantProjections was removed: tenant log projection is now derived from tenant-api's AccountID ledger and the conf.d flag `_log_projection: enable` by the log-projection generator. Set logProjection.enabled=true with logProjection.state.namespace and logProjection.confd.namespace, set `_log_projection: enable` for each tenant in conf.d, and remove tenantProjections (and projectionGate / tenantProjectionGate) from your values." }}
 {{- end }}
-{{- /* What the sidecar fills (logprojection.Placeholder*). */}}
+{{- /* What the generator fills (logprojection.Placeholder*). */}}
 {{- $accountMap := "__DA_ACCOUNT_MAP__" }}
 {{- $visibleMap := "__DA_VISIBLE_MAP__" }}
 {{- $acctID := "__DA_ACCOUNT_ID__" }}
+{{- $configHash := "__DA_CONFIG_HASH__" }}
+{{- /* Every Vector pod exports the hash of the config it runs (the
+       projection_config source below), and the generator the hash of the
+       config it wrote: the one way to see a pod that did not load the
+       newest one (Vector keeps its old config when a new one cannot be
+       loaded, and counts no failed reload). Without metrics there is no
+       such sign, so projection needs them. */}}
+{{- if and $lpOn (not .Values.metrics.enabled) }}
+{{- fail "logProjection.enabled needs metrics.enabled: each Vector pod reports the hash of the projection config it runs through its metrics, and without it a pod still running an older config (one Vector could not load) is not seen" }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -75,11 +85,12 @@ data:
   # pre-demux branch instead of being folded into the demux VRL.
   #
   # With logProjection.enabled this key is `vector-template.yaml`: not a config
-  # Vector loads, but the template the log-projection sidecar fills and writes
-  # to the file Vector watches (daemonset.yaml). The placeholders it fills are
-  # the tenant → AccountID map, the tenant → selected-fields map, and every
-  # key holding the per-tenant AccountID placeholder (one route output and one
-  # sink per projected tenant, dropped when none is projected).
+  # Vector loads, but the template the log-projection generator fills and
+  # writes into the ConfigMap every Vector pod mounts (daemonset.yaml). The
+  # placeholders it fills are the tenant → AccountID map, the tenant →
+  # selected-fields map, the config's own hash, and every key holding the
+  # per-tenant AccountID placeholder (one route output and one sink per
+  # projected tenant, dropped when none is projected).
   {{ if $lpOn }}vector-template.yaml{{ else }}vector.yaml{{ end }}: |
     # Vector's default data_dir is /var/lib/vector, which lives on the
     # container's root filesystem — and the DaemonSet locks that down
@@ -146,6 +157,23 @@ data:
             tags:
               reason: {{ $r }}
         {{- end }}
+      {{- if $lpOn }}
+      # The hash of this config, filled by the generator: exported as
+      # vector_projection_config_info{config_hash}, compared with the
+      # generator's da_log_projection_config_info (LogProjectionConfigNotLoaded).
+      projection_config:
+        type: static_metrics
+        interval_secs: {{ $stampZeroIntervalSecs }}
+        namespace: vector
+        metrics:
+          - name: projection_config_info
+            kind: absolute
+            value:
+              gauge:
+                value: 1
+            tags:
+              config_hash: {{ $configHash }}
+      {{- end }}
       {{- end }}
 
     transforms:
@@ -795,7 +823,7 @@ data:
           }
           # tenant_id(str) → AccountID(uint32) enrichment.
           # SSOT is tenant-api's AccountID ledger (`_account_registry.yaml`).
-          # The log-projection sidecar fills this map with the projected
+          # The log-projection generator fills this map with the projected
           # tenants (an AccountID in the ledger AND `_log_projection: enable`
           # in conf.d), as a JSON object literal: {"<tenant>": <id>, ...}.
           # We DELIBERATELY do not coerce the string tenant_id into a number
@@ -833,7 +861,7 @@ data:
           {{- $always := list "log_event_id" "log_type" "tenant_id" "timestamp" }}
           # ── Tenant-selected visibility (ADR-021 §租戶自選的可見度子集) ──────────
           # A tenant may keep a SUBSET of the allowlist below in its own copy;
-          # the selection lives in tenant-api's state store and the sidecar
+          # the selection lives in tenant-api's state store and the generator
           # fills it into this map ({"<tenant>": ["<field>", ...]}, only the
           # tenants that made one). It can only NARROW: the loop below still
           # iterates tenantProjectionKeepFields and nothing else, so a field
@@ -886,7 +914,7 @@ data:
         # (i.e. no/foreign account_id) goes to `tenant_route._unmatched`,
         # which NOTHING consumes = discarded. This is the load-bearing
         # fail-closed sink-of-last-resort: there is no tenant catch-all.
-        # One output per projected tenant (the sidecar repeats this entry per
+        # One output per projected tenant (the generator repeats this entry per
         # AccountID; none projected → no output at all).
         route:
           t_{{ $acctID }}: '.account_id == {{ $acctID }}'
@@ -922,7 +950,7 @@ data:
       #                     wrong prefix that rejects the real gateway — both
       #                     need an operator.
       # Not counted here, covered elsewhere: a VRL runtime error in
-      # tenant_project (TenantProjectionMappingErrors), the sidecar keeping an
+      # tenant_project (TenantProjectionMappingErrors), the generator keeping an
       # older file in force (LogProjection* alerts), and a tenant sink dropping
       # batches (VectorStoreSinkDroppingEvents, VectorBufferEventsDropped).
       #
@@ -1069,7 +1097,7 @@ data:
       # each sink's batches single-tenant by construction.
       # ProjectID is fixed 0 for (b) platform-operational logs; (a) tenant
       # application logs (Phase 2) will use ProjectID 1 in the same store.
-      # The sidecar repeats this entry per projected AccountID (none → no
+      # The generator repeats this entry per projected AccountID (none → no
       # tenant sink at all).
       vl_tenant_{{ $acctID }}:
         type: elasticsearch
@@ -1109,7 +1137,7 @@ data:
             # Verified, server-side-derived tenant partition. NEVER trust a
             # tenant_id carried in the payload (zero-trust ingestion, ADR-021
             # §日誌進入端的契約) — this AccountID comes from the ledger, filled in
-            # by the sidecar, not from the log line.
+            # by the generator, not from the log line.
             AccountID: "{{ $acctID }}"
             ProjectID: {{ $.Values.tenantProjectionProjectId | quote }}
       {{- end }}
@@ -1187,6 +1215,9 @@ data:
           # its zero initialiser.
           - tenant_stamp_missed
           - tenant_stamp_zero
+          {{- if $lpOn }}
+          - projection_config
+          {{- end }}
         address: 0.0.0.0:{{ .Values.metrics.port }}
         flush_period_secs: {{ $promFlushSecs }}
       {{- end }}

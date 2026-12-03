@@ -479,8 +479,8 @@ def test_threshold_exporter_family_is_exhaustive_on_the_real_repo():
     """
     classes = gate.run_check()["classes"]
     # `da_generator_` is the generator container's, routed to tenant-api by
-    # its own (longer) prefix row (#2903), and `da_log_projection_` the Vector
-    # pods' log-projection sidecar's, routed to the vector chart — pinned by
+    # its own (longer) prefix row (#2903), and `da_log_projection_` the
+    # log-projection generator's, routed to the vector chart — pinned by
     # the next two tests.
     seen = {m for m in classes if m.startswith(("da_", "user_"))
             and not m.startswith(("da_generator_", "da_log_projection_"))}
@@ -511,18 +511,22 @@ def test_generator_family_is_tenant_apis_not_threshold_exporters():
 
 
 def test_log_projection_family_is_the_vector_charts_not_threshold_exporters():
-    """#4212: tenant-api's `log-projection run` runs as a sidecar of the Vector
-    pods and is scraped through the vector chart's `-log-projection-metrics`
+    """#4212: tenant-api's `log-projection run` runs as the vector chart's
+    generator Deployment and is scraped through its `-log-projection-metrics`
     Service. Its `da_log_projection_*` series must route there by their own
     (longer) prefix, never through `da_` to threshold-exporter, and the
     LogProjection* alerts must find them reachable."""
-    key, kind, spec = gate._resolve_family("da_log_projection_reload_unconfirmed")
+    key, kind, spec = gate._resolve_family("da_log_projection_config_info")
     # Literal chart, not gate.VECTOR_CHART: see the test above.
     assert (key, kind, spec) == ("da_log_projection_", "helm-service", "helm/vector")
     classes = gate.run_check()["classes"]
     fam = {m for m in classes if m.startswith("da_log_projection_")}
     assert fam >= {"da_log_projection_read_failures_total", "da_log_projection_refused_total",
-                   "da_log_projection_reload_unconfirmed", "da_log_projection_empty_fallback"}, fam
+                   "da_log_projection_write_failures_total", "da_log_projection_config_info",
+                   "da_log_projection_empty_fallback"}, fam
+    # The hash Vector exports is Vector's own series, routed by `vector_`.
+    assert gate._resolve_family("vector_projection_config_info")[2] == "helm/vector"
+    assert "vector_projection_config_info" in classes
 
 
 def test_threshold_exporter_series_die_if_a_name_filter_rejects_them():
@@ -1144,8 +1148,8 @@ def test_only_recording_outputs_and_manufactured_series_are_not_leaves():
      ["da_config_last_reload_complete_unixtime_seconds"]),
     ("absent(federation_revocation_last_reconcile_timestamp_seconds)",
      ["federation_revocation_last_reconcile_timestamp_seconds"]),
-    ('max without (instance, pod) (da_log_projection_reload_unconfirmed{job="x"}) > 0',
-     ["da_log_projection_reload_unconfirmed"]),
+    ('max without (instance, pod) (da_log_projection_empty_fallback{job="x"}) > 0',
+     ["da_log_projection_empty_fallback"]),
     ("vector(1)", []),
     ("mysql_up==0", ["mysql_up"]),
     ("a==bool b", ["a", "b"]),
