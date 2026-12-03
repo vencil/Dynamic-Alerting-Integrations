@@ -117,7 +117,7 @@ mongodb_mongod_replset_member_replication_lag:
   rule_pack: mongodb
   note: "Replication lag — max by(tenant) 聚合"
 
-mongodb_ss_opcounters:
+mongodb_op_counters_total:
   maps_to: mongodb_opcounters_rate  # #1196 B: 閾值 key 改名（alert 需求 _rate；原 _total 為 unwired 死 key）
   golden_rule: MongoDBHighOperations
   rule_pack: mongodb
@@ -132,7 +132,7 @@ elasticsearch_jvm_memory_used_bytes:
   rule_pack: elasticsearch
   note: "JVM heap — 黃金標準已內建百分比計算"
 
-elasticsearch_filesystem_data_free_bytes:
+elasticsearch_filesystem_data_available_bytes:
   maps_to: es_disk_usage_percent  # #1196 C: 閾值 key 改名＋語意反向（free% 15 → used% 85）
   golden_rule: ElasticsearchHighDiskUsage
   rule_pack: elasticsearch
@@ -243,23 +243,17 @@ oracledb_db_time_seconds_total:
 # ────────────────────────────────────────
 # IBM DB2
 # ────────────────────────────────────────
-db2_connections_active:
+db2_connections_current:
   maps_to: db2_connections_active
   golden_rule: DB2HighConnections
   rule_pack: db2
-  note: "Active connections — max by(tenant) 聚合"
+  note: "目前連線數 — max by(tenant) 聚合"
 
-db2_bufferpool_hit_ratio:
-  maps_to: db2_bufferpool_hit_ratio
-  golden_rule: DB2LowBufferpoolHitRatio
-  rule_pack: db2
-  note: "Bufferpool hit ratio — rate(db2_bufferpool_pages_found_total[5m]) / rate(db2_bufferpool_logical_reads_total[5m])（IBM 公式，不計 prefetch 讀進的頁），逐 exporter 算後取 min by(tenant)；exporter 不出 bufferpool 維度 (#3833)"
-
-db2_log_usage_percent:
+db2_log_used_bytes:
   maps_to: db2_log_usage_percent
   golden_rule: DB2HighLogUsage
   rule_pack: db2
-  note: "Transaction log 使用率 — max by(tenant) 聚合"
+  note: "Transaction log 使用率的分子（used / (used + available)）— max by(tenant) 聚合"
 
 db2_deadlocks_total:
   maps_to: db2_deadlocks_per_5m
@@ -309,12 +303,6 @@ kafka_consumergroup_lag_sum:
   rule_pack: kafka
   note: "Consumer lag — max by(tenant) 聚合"
 
-kafka_consumergroup_lag:
-  maps_to: kafka_consumer_lag
-  golden_rule: KafkaHighConsumerLag
-  rule_pack: kafka
-  note: "Consumer lag per partition — 由 normalization rule 聚合"
-
 kafka_topic_partition_under_replicated_partition:
   maps_to: kafka_under_replicated_partitions
   golden_rule: KafkaUnderReplicatedPartitions
@@ -335,12 +323,6 @@ rabbitmq_queue_messages_ready:
   golden_rule: RabbitMQHighQueueDepth
   rule_pack: rabbitmq
   note: "Ready messages — per-queue Regex 維度鍵可寫但 rule pack 以 max by(tenant) 合成 #3475"
-
-rabbitmq_queue_messages:
-  maps_to: rabbitmq_queue_messages
-  golden_rule: RabbitMQHighQueueDepth
-  rule_pack: rabbitmq
-  note: "Total queue messages — 包含 ready + unacked"
 
 rabbitmq_queue_consumers:
   maps_to: rabbitmq_consumers

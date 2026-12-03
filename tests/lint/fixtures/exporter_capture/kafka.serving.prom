@@ -1,10 +1,6 @@
 # HELP kafka_brokers Number of Brokers in the Kafka Cluster.
 # TYPE kafka_brokers gauge
 kafka_brokers 1
-# HELP kafka_consumergroup_lag Current Approximate Lag of a ConsumerGroup at Topic/Partition
-# TYPE kafka_consumergroup_lag gauge
-kafka_consumergroup_lag{consumergroup="capture-group",partition="0",topic="capture-probe"} 0
-kafka_consumergroup_lag{consumergroup="capture-group",partition="1",topic="capture-probe"} 0
 # HELP kafka_consumergroup_lag_sum Current Approximate Lag of a ConsumerGroup at Topic for all partitions
 # TYPE kafka_consumergroup_lag_sum gauge
 kafka_consumergroup_lag_sum{consumergroup="capture-group",topic="capture-probe"} 0
