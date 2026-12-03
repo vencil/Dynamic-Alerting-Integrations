@@ -465,7 +465,8 @@ tests:
       - series: 'jvm_gc_concurrent_phase_time_seconds_sum{tenant="t-shenm", instance="app-0:8080", action="end of GC cycle", cause="Allocation Failure", gc="Shenandoah Cycles"}'
         values: '0+15x60'
     promql_expr_test:
-      - expr: round(tenant:jvm_gc_time:percent, 0.001)
+      # max by(): MetricsQL's round() keeps __name__, PromQL's drops it
+      - expr: max by(tenant, da_cluster) (round(tenant:jvm_gc_time:percent, 0.001))
         eval_time: 10m
         exp_samples:
           - labels: '{tenant="t-g1m"}'
