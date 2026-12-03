@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-03-16
-updated_at: 2026-11-28
+updated_at: 2026-12-03
 ---
 # ADR-006: 租戶映射拓撲 (1:1, N:1)
 
@@ -35,6 +35,8 @@ updated_at: 2026-11-28
 
 2026-11-28 修訂：以 recording rule 產生映射序列的 1:N 做法與它的工具一併移除。共用實例改為規劃在規則評估時依「分區歸屬」接上租戶（[#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)），在那之前於抓取時自己寫 `metric_relabel_configs`（見「共用實例」）。
 
+2026-12-03 修訂：共用實例的 tablespace 由實例擁有者在 `_partition_owners` 交給其他租戶，Oracle 與 DB2 的 tablespace 規則在評估時依它移轉租戶（[ADR-040](./040-partition-owner-join.md)）；其餘共用實例的指標仍在抓取時自己寫 `metric_relabel_configs`。
+
 ## 決策
 
 **租戶與實例的對應關係在抓取時處理：抓取設定把序列標上 `tenant`。threshold-exporter 不處理映射。** 支援兩種拓撲：
@@ -46,15 +48,11 @@ updated_at: 2026-11-28
 
 N:1 的一個常見情形是同一個租戶跑在好幾個叢集。這時每台 Prometheus 另外標出自己在哪個叢集，規則逐（租戶、叢集）計算，見下方「多叢集同租戶」。
 
-**一個實例裡有好幾個租戶（1:N，例如一台 Oracle 的多個 schema）目前不支援，規劃在規則評估時依「分區歸屬」支援（[#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)）。** 共用實例的指標分兩種：帶分區 label（`tablespace`、`schema` 這類）的可以分給各租戶，實例層級的（連線數、記憶體、等待事件、存活判定）屬於整台實例，歸給實例的擁有者，也就是 namespace 那個租戶。規劃中的做法：
-
-1. 租戶在 conf.d 宣告自己擁有哪些分區（實例、分區 label、精確值）。
-2. threshold-exporter 依宣告送出一條分區歸屬的 info metric（只帶 label、值恆為 1、用來被 join 的序列）。
-3. 分區層級的規則以 join 把租戶接上；沒有宣告的分區留給實例擁有者。
+**一個實例裡有好幾個租戶（1:N，例如一台 Oracle 的多個 schema）時，分區層級的指標由實例擁有者宣告歸屬，在規則評估時移轉租戶，見 [ADR-040](./040-partition-owner-join.md)。** 共用實例的指標分兩種：帶分區 label（`tablespace`、`schema` 這類）的可以分給各租戶，實例層級的（連線數、記憶體、等待事件、存活判定）屬於整台實例，歸給實例的擁有者，也就是 namespace 那個租戶。目前支援的是 Oracle 與 DB2 的 tablespace 使用率：擁有者在自己的 `_partition_owners` 寫「哪個實例的哪個 tablespace 交給哪個租戶」，threshold-exporter 送出 `da_partition_owner`，tablespace 的 recording rule 以 join 把序列移給該租戶，沒宣告的留給擁有者。
 
 規則包讀的是抓到的序列上的 `tenant`，所以另外產生一條帶 `tenant` 的平行序列不會改變告警落在哪個租戶（見「考慮過的替代方案」）。也不能讓每個 schema 各跑一個 exporter：平台附的 Oracle 與 DB2 exporter 設定（`rule-packs/exporters/`）讀的是整台實例的視圖（Oracle 的 `v$session`、`dba_tablespace_usage_metrics`，DB2 的 `MON_GET_DATABASE`），每個 exporter 都會送出同一份數字，告警重複、連線倍增。
 
-在支援之前，**在抓取時自己寫 `metric_relabel_configs`**（Prometheus 在每條抓到的序列存進資料庫前套用的 relabel 規則）：依序列上區分租戶的 label 改寫 `tenant`。平台不產生也不檢查這段設定。
+其他帶分區 label 的指標，**在抓取時自己寫 `metric_relabel_configs`**（Prometheus 在每條抓到的序列存進資料庫前套用的 relabel 規則）：依序列上區分租戶的 label 改寫 `tenant`。平台不產生也不檢查這段設定。
 
 ### 範例：共用實例的 `metric_relabel_configs`
 
@@ -211,7 +209,7 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 
 ### 共用實例
 
-以下是支援之前那段 `metric_relabel_configs` 的限制；前兩項（實例層級的指標分不開、只有擁有者宣告 exporter）規劃中的做法也一樣。
+以下是那段 `metric_relabel_configs` 的限制；前兩項（實例層級的指標分不開、只有擁有者宣告 exporter）對 [ADR-040](./040-partition-owner-join.md) 的分區宣告也一樣，它的其他限制寫在那篇。
 
 - **`metric_relabel_configs` 只分得開帶租戶 label 的序列。** 實例層級的指標（存活判定、整個實例的連線數）留在 namespace 那個租戶，讀它們的告警不會分到 schema 租戶。
 - **只有 namespace 那個租戶宣告這個 exporter。** exporter 存活判定讀的序列（Oracle 是 `query_interval{query="oracle_liveness"}`）沒有 tablespace label，留在 namespace 租戶。schema 租戶若在 `_expected_exporters` 宣告 `oracle`，`TenantExporterAbsent` 找不到它的存活序列，會一直觸發。
@@ -254,8 +252,8 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 - **在 Alertmanager 映射**：只影響通知路徑，但太晚：Alertmanager 只處理已觸發的告警，無法在指標層級拆分；Grafana 這類工具直接查 Prometheus，看不到映射。
 - **外部 proxy**：完全解耦，但多一個元件、多一段延遲、運維更複雜。
 - **每個 schema 各跑一個 exporter**：不需要映射。但平台附的 exporter 設定讀的是整台實例的視圖，每個 exporter 送出同一份數字：告警重複、連線倍增。
-- **在抓取時寫 `tenant`**（支援之前的暫行做法）：規則包不必改，序列數也不加倍。但與基礎設施指標的取捨相同：要每一種安裝方式（平台附的 Prometheus、自建的、Prometheus Operator 的 ServiceMonitor）都照做才成立，改了要重新載入，regex 沒配中不會報錯，平台也驗不到實際生效的設定。代價見「後果與已知限制」的「共用實例」。
-- **規則評估時依分區歸屬接上租戶**（規劃採用，[#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)）：宣告寫在 conf.d，由 threshold-exporter 送出、熱重載，不必動 Prometheus 設定，與安裝方式無關，和基礎設施指標「在規則裡推導」的選擇一致。宣告用精確值，兩個租戶宣告同一個分區可以在讀設定時擋下。代價是每條分區層級的規則多一段 join，由產生規則包的工具生成。
+- **在抓取時寫 `tenant`**（分區宣告不涵蓋的指標仍用這個做法）：規則包不必改，序列數也不加倍。但與基礎設施指標的取捨相同：要每一種安裝方式（平台附的 Prometheus、自建的、Prometheus Operator 的 ServiceMonitor）都照做才成立，改了要重新載入，regex 沒配中不會報錯，平台也驗不到實際生效的設定。代價見「後果與已知限制」的「共用實例」。
+- **規則評估時依分區歸屬接上租戶**（採用，[ADR-040](./040-partition-owner-join.md)）：宣告寫在 conf.d，由 threshold-exporter 送出、熱重載，不必動 Prometheus 設定，與安裝方式無關，和基礎設施指標「在規則裡推導」的選擇一致。宣告用精確值，同一個分區宣告兩次可以在讀設定時擋下。代價是每條分區層級的規則多一段 join，由產生規則包的工具生成。
 
 ### 基礎設施指標的租戶在哪裡寫
 
