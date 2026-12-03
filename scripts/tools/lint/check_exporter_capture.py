@@ -441,8 +441,9 @@ def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path |
             matched_on |= {m["name"] for m in node.get("matchers") or []} - {"__name__"}
             if i < len(trees):
                 pending.setdefault(node.get("name") or "", set()).add((i, node["start"]))
-    # The schema gives every presence selector a metric name.
-    presence_names = {re.match(r"[A-Za-z_:][A-Za-z0-9_:]*", s).group(0) for s in presence}
+    # The metric each presence selector names, off its parse tree (#4264): a
+    # name read off the text missed `{__name__="x"}`.
+    presence_names = {n for t in presence_trees for n in _lib_consumer_read.shape_metric_names(t)}
     matched: set[tuple[int, int]] = set()
     presence_in: dict[str, bool] = dict.fromkeys(captures, not presence)
     for cid, samples in captures.items():

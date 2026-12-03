@@ -457,6 +457,14 @@ def test_every_capture_must_serve_a_presence_selector(tmp_path, da_read_env) -> 
     assert len(out) == 1 and "capture 0:b serves none of the pack's presence selectors" in out[0]
 
 
+def test_a_presence_selector_names_its_metric_by_its_parse_tree(tmp_path, da_read_env) -> None:
+    """#4264: the presence metric is read off the parse tree, not the text —
+    `{__name__="demo_up"}` names demo_up as `demo_up` does."""
+    out = _findings(tmp_path, ["demo_new"], {"0:a": _UP + "demo_new 1\n", "0:b": "demo_new 1\n"},
+                    presence=['{__name__="demo_up"}'])
+    assert len(out) == 1 and "capture 0:b serves none of the pack's presence selectors" in out[0], out
+
+
 def test_a_pack_without_prefixes_cannot_be_judged(tmp_path, da_read_env) -> None:
     with pytest.raises(cec.CannotRun, match="metric_prefixes"):
         _findings(tmp_path, ["demo_new"], {"0:a": _UP}, metric_prefixes=[])
