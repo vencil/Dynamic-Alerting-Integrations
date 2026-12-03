@@ -30,6 +30,8 @@ from pathlib import Path
 
 import pytest
 
+from _platform_fs import symlink_or_skip  # noqa: E402
+
 _PATH = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "dx" / "measure_judgement_budget.py"
 _spec = importlib.util.spec_from_file_location("measure_judgement_budget", _PATH)
 mjb = importlib.util.module_from_spec(_spec)
@@ -299,7 +301,7 @@ def test_a_report_failure_is_exit_2_even_when_stderr_cannot_be_written(monkeypat
     import json
     job = tmp_path / "job"
     job.mkdir()
-    (job / "stderr").symlink_to("/dev/full")  # every write: ENOSPC
+    symlink_or_skip("/dev/full", job / "stderr")  # every write: ENOSPC
     spec = {"job_dir": str(job), "report": str(tmp_path / "missing" / "report.json")}
     (tmp_path / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
     monkeypatch.setattr(mjb, "judge", lambda spec: {"ok": True})
