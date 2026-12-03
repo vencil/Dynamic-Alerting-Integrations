@@ -195,11 +195,6 @@ DEBT: dict[str, dict[str, int]] = {
         "on_pre_build .mkdir [work_dir]": 1,
         "on_pre_build shutil.copy2 [work_dir]": 1,
     },
-    "scripts/tools/dx/analyze_bench_history.py": {
-        "download_artifact .mkdir [work_dir]": 1,
-        "download_artifact .write_text [work_dir]": 1,
-        "main .mkdir [operator]": 1,
-    },
     "scripts/tools/dx/measure_judgement_budget.py": {
         "judge os.mkdir [work_dir]": 1,
         "measure os.makedirs [work_dir]": 1,
@@ -211,7 +206,7 @@ DEBT: dict[str, dict[str, int]] = {
 #: How many sinks DEBT holds: one number to read. A site that moves to an
 #: entry lowers it. What stops it going UP is not this line (it is edited in
 #: the same diff as the list) but the comparison with the base commit below.
-_DEBT_CEILING = 9
+_DEBT_CEILING = 6
 
 #: Writes the three-class contract does not cover. Exact, not shrink-only.
 REGISTERED: dict[str, dict[str, int]] = {
@@ -740,10 +735,11 @@ def test_the_two_lists_sum_per_site():
     assert listed(debt, registered) == {"scripts/x.py": Counter({"main .write_text": 3})}
 
 
-@pytest.mark.parametrize("rel", ["scripts/tools/dx/analyze_bench_history.py",
-                                 "scripts/tools/lint/check_iac_helm.py",
-                                 "scripts/session-guards/session-init.py"])
-def test_the_scan_reaches_each_kind_of_tree(rel):
+@pytest.mark.parametrize("prefix", ["scripts/tools/dx/", "scripts/tools/lint/",
+                                    "scripts/session-guards/"])
+def test_the_scan_reaches_each_kind_of_tree(prefix):
     """dx generators, lint scratch files and the session guards are all in
-    the population — none is excluded by where it lives."""
-    assert rel in population() and scan_tree().get(rel)
+    the population — none is excluded by where it lives. A directory, not a
+    named file (#3981: the dx one named had its sinks paid off)."""
+    assert any(rel.startswith(prefix) for rel in population())
+    assert any(rel.startswith(prefix) for rel in scan_tree())
