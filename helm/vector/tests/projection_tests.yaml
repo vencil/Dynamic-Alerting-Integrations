@@ -1,27 +1,33 @@
 # Vector unit tests — ADR-021 §平台副本與租戶副本 tenant-sanitized projection / #609
 #
-# These tests are MERGED with the helm-rendered Vector config at `vector test`
-# time, so they assert against the SAME transforms that ship (no VRL is
-# duplicated here — drift-proof). They are NOT a standalone config.
+# These tests are MERGED with the Vector config at `vector test` time, so they
+# assert against the SAME transforms that ship (no VRL is duplicated here —
+# drift-proof). They are NOT a standalone config.
 #
-# How to run (codifies runbook §4.4; CI runs the equivalent in
+# The config they run on is what the log-projection generator writes: the chart's
+# template (logProjection.enabled) filled by tenant-api's generator for the
+# fixed fixture in projection-fixture/ (a conf.d directory and a state
+# directory). How to run (CI runs the equivalent in
 # tests/shared/test_vector_projection_vrl.py):
 #
 #   helm template vector ./helm/vector -n vector \
-#     --set 'tenantProjections[0].tenantId=tenant-alpha' \
-#     --set 'tenantProjections[0].accountId=1000' \
-#     --set 'tenantProjections[1].tenantId=tenant-beta' \
-#     --set 'tenantProjections[1].accountId=1001' \
-#     --set 'tenantProjections[1].visibleFields={status,path}' \
-#     | yq '.[] | select(.kind=="ConfigMap" and (.metadata.name|test("vector-config"))) | .data."vector.yaml"' \
-#     > /tmp/rendered-vector.yaml
+#     --set logProjection.enabled=true \
+#     --set logProjection.state.namespace=tenant-api \
+#     --set logProjection.confd.namespace=monitoring \
+#     | yq '.[] | select(.kind=="ConfigMap" and (.metadata.name|test("vector-config"))) | .data."vector-template.yaml"' \
+#     > /tmp/vector-template.yaml
+#   tenant-api log-projection render \
+#     --config-dir helm/vector/tests/projection-fixture/conf.d \
+#     --state-from helm/vector/tests/projection-fixture/state \
+#     --template /tmp/vector-template.yaml --out /tmp/rendered-vector.yaml
 #   vector test /tmp/rendered-vector.yaml helm/vector/tests/projection_tests.yaml
 #
-# The fixture render MUST include tenantProjections for tenant-alpha→1000 and
-# tenant-beta→1001, or the tenant_project / tenant_route transforms (and the
-# t_1000 / t_1001 routes these tests reference) are not rendered. tenant-beta
-# also carries a visibility selection (visibleFields [status, path]) and
-# tenant-alpha none, so both sides of ADR-021's tenant-selected visibility run.
+# The fixture projects tenant-alpha→1000 and tenant-beta→1001 (an AccountID in
+# the ledger AND `_log_projection: enable`); the t_1000 / t_1001 routes these
+# tests reference come from there. tenant-beta also carries a visibility
+# selection ([status, path]) and tenant-alpha none, so both sides of ADR-021's
+# tenant-selected visibility run. tenant-gamma holds 1002 in the ledger but
+# leaves the flag off: it must not be projected.
 #
 # The mock events model what Vector's kubernetes_logs source produces: a raw
 # `.message` string (the gateway's audit JSON, or Envoy operational text) plus
@@ -177,7 +183,7 @@ tests:
       - tenant_route.t_1001
 
   # ── (ii') FAIL-CLOSED: unknown/forged tenant_id → 0:0 only ────────────────
-  # A tenant_id not in tenantProjections (never onboarded, or a forged value)
+  # A tenant_id that is not projected (never onboarded, or a forged value)
   # must NOT be coerced into a partition — it has no AccountID, so it drops.
   - name: "unknown tenant_id is fail-closed (not mapped to any partition)"
     inputs:
@@ -200,10 +206,36 @@ tests:
       - tenant_route.t_1000
       - tenant_route.t_1001
 
+  # A tenant that holds an AccountID in the ledger but does not set
+  # `_log_projection: enable` (tenant-gamma → 1002 in the fixture) is not
+  # projected: the ledger gives every tenant an id, the conf.d flag is the
+  # request. Its row stays in 0:0 and reaches no tenant route.
+  - name: "ledger tenant without the conf.d flag is not projected"
+    inputs:
+      - insert_at: demux
+        type: log
+        log_fields:
+          message: '{"tenant_id":"tenant-gamma","status":200}'
+          kubernetes.container_name: federation-gateway
+          kubernetes.pod_namespace: monitoring
+          kubernetes.pod_name: federation-gateway-7d9f-abcde
+          kubernetes.pod_node_name: node-7
+          kubernetes.pod_owner: ReplicaSet/federation-gateway-7d9f
+    outputs:
+      - extract_from: demux
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.tenant_id, "tenant-gamma", "0:0 keeps the row")
+    no_outputs_from:
+      - tenant_route.t_1000
+      - tenant_route.t_1001
+      - tenant_project
+
   # ── (ii'') FAIL-CLOSED: MISSING tenant_id field (key absent) → 0:0 only ───
   # Distinct from blank "": the audit JSON has NO tenant_id key at all. Whether
   # demux still classifies it federation_audit (then VRL coerces the absent
-  # field via to_string(null) → "null" → not in tenantProjections → abort) or
+  # field via to_string(null) → "null" → not projected → abort) or
   # classifies it as something else (eligibility gate aborts on log_type), the
   # row reaches NO tenant route. Pinned explicitly so a future change to the
   # blank-string check can't silently open a missing-field hole — the absent
@@ -377,7 +409,7 @@ tests:
   # event AND from the re-serialized message. tenant-alpha (no selection)
   # keeps the whole allowlist; the 0:0 copy is untouched either way. The
   # payload's `upstream` stays absent: no selection can add a field.
-  - name: "tenant-beta's visibleFields narrows its copy; 0:0 and tenant-alpha keep everything"
+  - name: "tenant-beta's visibility selection narrows its copy; 0:0 and tenant-alpha keep everything"
     inputs:
       - insert_at: demux
         type: log
@@ -1095,7 +1127,7 @@ tests:
   # pins one side of that line; the fixture projects tenant-alpha→1000 and
   # tenant-beta→1001 only.
 
-  # ── (S1) valid account_id, tenant not in tenantProjections → counted ──────
+  # ── (S1) valid account_id, tenant not projected → counted ─────────────────
   - name: "stamp-miss: a logs-token audit row of a tenant with no projection is counted as not_projected"
     inputs:
       - insert_at: demux
@@ -1337,8 +1369,8 @@ tests:
 
   # ── (S9) only rows the gateway forwarded to the store count ───────────────
   # A request the gateway answered itself — here the Lua 403 a revoked logs
-  # token gets after its tenant was offboarded and removed from
-  # tenantProjections — has no upstream host and read no log data. It still
+  # token gets after its tenant was offboarded and is no longer
+  # projected — has no upstream host and read no log data. It still
   # carries tenant_id and account_id (jwt_authn verified the token before the
   # revocation check), so without this rule every offboarded tenant would
   # fire not_projected until its token expired.
