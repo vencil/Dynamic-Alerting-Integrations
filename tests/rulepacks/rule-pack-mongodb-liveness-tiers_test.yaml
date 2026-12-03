@@ -40,9 +40,9 @@ tests:
       - series: 'mongodb_up{job="tenant-exporters", tenant="db-a", instance="db-a-1:9216"}'
         values: '1x8'
       # PRIMARY still present (db-a-1) → no quorum loss
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
         values: '1x8'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
         values: '2 2 8 8 8 8 8 8 8'
     alert_rule_test:
       - eval_time: 2m
@@ -80,7 +80,7 @@ tests:
         values: '1x8'
       - series: 'user_state_filter{tenant="db-a", filter="maintenance"}'
         values: '1x8'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
         values: '1x8'
     alert_rule_test:
       - eval_time: 2m
@@ -132,11 +132,11 @@ tests:
         values: '1 0 0 0 0 0 0 0 0'
       # member_state from the surviving secondary's view: a PRIMARY at t=0, then
       # none from t=30s onward (quorum lost → no election possible).
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
         values: '1 2 2 2 2 2 2 2 2'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
         values: '2 8 8 8 8 8 8 8 8'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-2"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-2"}'
         values: '2 8 8 8 8 8 8 8 8'
     alert_rule_test:
       - eval_time: 3m
@@ -167,9 +167,9 @@ tests:
         values: '1x8'
       - series: 'mongodb_up{job="tenant-exporters", tenant="db-a", instance="db-a-1:9216"}'
         values: '1x8'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
         values: '1x8'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
         values: '2x8'
     alert_rule_test:
       - eval_time: 3m
@@ -193,9 +193,9 @@ tests:
       - series: 'mongodb_up{job="tenant-exporters", tenant="db-a", instance="db-a-1:9216"}'
         values: '1x8'
       # db-a-0 is PRIMARY, loses it during a brief election (t=30..90s), regains at t=120s.
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-0"}'
         values: '1 2 2 1 1 1 1 1 1'
-      - series: 'mongodb_mongod_replset_member_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", member="db-a-1"}'
         values: '2x8'
     alert_rule_test:
       # mid-window (t=60s; no-primary since t=30s, 30s elapsed << for:2m): MUST be
@@ -237,6 +237,50 @@ tests:
               summary_zh: "MongoDB 成員 db-b-0:9216 停機（租戶 db-b）"
               description: "mongodb_up=0 on db-b-0:9216 — one member of an HA replica set being down keeps the set available (warning). Total outage escalates to MongoDBClusterDown (critical); loss of PRIMARY to MongoDBNoPrimary (critical)."
               description_zh: "db-b-0:9216 的 mongodb_up=0。HA replica set 的單一成員停機時叢集仍可用（warning）。整體中斷會升級為 MongoDBClusterDown（critical）；失去 PRIMARY 則為 MongoDBNoPrimary（critical）。"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+
+  # ── S6 — two replica sets of one tenant, one without a PRIMARY (#3833) ──
+  #    Series in the exporter's own shape: every member's exporter reports every
+  #    member (member_idx / member_state / rs_nm), so each member appears twice
+  #    (instance = the reporting exporter). shard0 keeps its PRIMARY; shard1's
+  #    two survivors both see no PRIMARY from t=30s. Counting per tenant only,
+  #    shard0's PRIMARY would hide shard1's loss.
+  - interval: 30s
+    name: S6-one-replica-set-of-two-has-no-primary
+    input_series:
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", instance="s0-a:9216", rs_nm="shard0", member_idx="s0-a:27017"}'
+        values: '1x8'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", instance="s0-a:9216", rs_nm="shard0", member_idx="s0-b:27017"}'
+        values: '2x8'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", instance="s0-b:9216", rs_nm="shard0", member_idx="s0-a:27017"}'
+        values: '1x8'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", instance="s0-b:9216", rs_nm="shard0", member_idx="s0-b:27017"}'
+        values: '2x8'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", instance="s1-a:9216", rs_nm="shard1", member_idx="s1-a:27017"}'
+        values: '1 2 2 2 2 2 2 2 2'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", instance="s1-a:9216", rs_nm="shard1", member_idx="s1-b:27017"}'
+        values: '2x8'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", instance="s1-b:9216", rs_nm="shard1", member_idx="s1-a:27017"}'
+        values: '1 2 2 2 2 2 2 2 2'
+      - series: 'mongodb_rs_members_state{job="tenant-exporters", tenant="db-a", instance="s1-b:9216", rs_nm="shard1", member_idx="s1-b:27017"}'
+        values: '2x8'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MongoDBNoPrimary
+        exp_alerts:
+          - exp_labels:
+              maintenance: page
+              severity: critical
+              metric_group: mongodb_liveness
+              tenant: db-a
+              rs_nm: shard1
+            exp_annotations:
+              summary: "MongoDB: no PRIMARY in replica set for tenant db-a"
+              summary_zh: "MongoDB：租戶 db-a 的 replica set 沒有 PRIMARY"
+              description: "Replica-set members are reachable but none is PRIMARY for tenant db-a — elections failing / quorum lost → writes rejected. Unlike MongoDBClusterDown this fires while secondaries are still up."
+              description_zh: "租戶 db-a 的 replica set 成員可連線但沒有 PRIMARY — 選舉失敗／失去 quorum → 寫入被拒。與 MongoDBClusterDown 不同，此告警在 secondary 仍存活時就會觸發。"
               runbook_url: ""
               owner: ""
               tier: ""

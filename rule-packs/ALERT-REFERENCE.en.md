@@ -168,11 +168,13 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## MongoDB Rule Pack
 
+> This pack's alerts were checked against what `percona/mongodb_exporter` 0.54.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--compatible-mode --collector.diagnosticdata --collector.replicasetstatus`.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | MongoDBDown | warning | muted | mongodb_up=0 on {{ $labels.instance }}  | Immediately check server status and network connectivity; review system logs | mongodb_up |
 | MongoDBClusterDown | critical | fires | No mongod reports up=1 for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mongodb_up |
-| MongoDBNoPrimary | critical | fires | Replica-set members are reachable but none is PRIMARY for tenant {{ $labels.tenant }}  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_mongod_replset_member_state |
+| MongoDBNoPrimary | critical | fires | Replica-set members are reachable but none is PRIMARY for tenant {{ $labels.tenant }}  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_rs_members_state |
 | MongoDBHighConnections | warning | muted | [tier] {{ $labels.tenant }}: MongoDB connection threshold breached  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:mongodb_connections_current:max |
 | MongoDBHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: MongoDB connections at critical level  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:mongodb_connections_current:max |
 | MongoDBReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: MongoDB replication lag  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_replication_lag:max |

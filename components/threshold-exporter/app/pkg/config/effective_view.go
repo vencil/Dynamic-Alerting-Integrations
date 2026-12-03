@@ -28,7 +28,7 @@ import "strings"
 // first), then the tenant side (tenant file + platform `tenants:` + profile,
 // already one map: effectiveParts.override) — first deduplicated the way
 // /metrics dedups one layer (both spellings written → the canonical one
-// stays, canonicalizeDefaults / canonicalView), then laid over the layers
+// stays, as the decode folds them, #4253), then laid over the layers
 // below PER THRESHOLD: a threshold key (a key not starting with `_`) whose
 // value is a scalar, a list or a schedule replaces whatever the lower layers
 // hold under ANY of its spellings, whole. The winning layer's own spelling

@@ -903,7 +903,7 @@ da-tools byo-check <target> [options]
 
 | Target | 檢查 |
 |--------|------|
-| `prometheus` | 連線健康、叢集身分（`cluster_identity`：這台 Prometheus 載入的設定裡 `global.external_labels.da_cluster` 有值，[ADR-006](adr/006-tenant-mapping-topologies.md)；沒有值就失敗，設定讀不到是呼叫端錯誤；端點回 HTTP 404、也就是查詢層如 Thanos Querier／VictoriaMetrics 時列為 skip，改用 `federation-check edge` 檢查後面的每台 Prometheus，未對真的 Thanos／VictoriaMetrics 量過）、tenant label injection（Step 1）、threshold-exporter scrape（Step 2）、Rule Pack 載入（Step 3）、Recording rules 產出、vector matching |
+| `prometheus` | 連線健康、叢集身分（`cluster_identity`：這台 Prometheus 載入的設定裡 `global.external_labels.da_cluster` 有值，[ADR-006](adr/006-tenant-mapping-topologies.md)；沒有值就失敗，設定讀不到是呼叫端錯誤；端點回 HTTP 404、也就是查詢層如 Thanos Querier／VictoriaMetrics 時列為 skip，改用 `federation-check edge` 檢查後面的每台 Prometheus，未對真的 Thanos／VictoriaMetrics 量過）、external labels 沒有 `tenant`（`external_labels_tenant`，[#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434)：有值就失敗；設定讀不到時不列這一項）、tenant label injection（Step 1）、threshold-exporter scrape（Step 2）、Rule Pack 載入（Step 3）、Recording rules 產出、vector matching |
 | `alertmanager` | 連線就緒、tenant routing、inhibit_rules、active alerts、silences |
 
 **範例**
@@ -1325,7 +1325,7 @@ da-tools config-history --config-dir conf.d/ diff 1 2
 
 **讀法與寫入前確認（ADR-036 §2，#2906）**：另一個檔「宣告了哪些租戶」取自 `da-guard parse-tree`（yaml.v3 的讀法，與 exporter 的讀法相同，不再以文字搜尋近似）；parse-tree 讀不了的檔（語法錯、重複鍵、不在允許清單的 tag、非 UTF-8 等）視為可能宣告每一個要求的租戶。寫入任何檔之前，產生的 `conf.d/_defaults.yaml` 與 `conf.d/<tenant>.yaml` 都以 parse-tree 在要寫入的路徑讀回，內容必須正是產生的內容，否則結束碼 `1`、一個檔都不寫。`conf.d/` 已存在時、或要寫 conf.d 檔時都需要 da-guard（`$DA_GUARD_BINARY` → `$PATH`；da-tools 映像已內建），找不到結束碼 `2`。
 
-⛔ `--deploy kustomize`（預設）時，既有的 `conf.d` 子目錄裡只要有 exporter 會讀的檔（子目錄租戶，例如 `conf.d/prod/db-c.yaml`；子目錄 `_defaults.yaml`），init 在寫入任何檔之前拒絕執行：結束碼 `1`、stderr 具名列出（前 5 個，其餘 `(+N more)`）、一個檔都不寫（含 `.da-init.yaml`），`--dry-run` 也一樣。`configMapGenerator.files` 是扁平的，那些檔永遠進不了產生的 ConfigMap；`make configmap-assemble` 與 `make sharded-assemble` 是同一道擋、同一段訊息（見 [GitOps 部署 §3](integration/gitops-deployment.md#3-configmap-assembly)）。只有路由產生器讀的子目錄檔（`_routing_profiles.yaml`、`_domain_policy.yaml`）與 `.` 開頭的目錄不算。init 只在執行當下擋得到；之後才加進子目錄的檔，由它產生的 pipeline 擋：validate job（GitLab 是 `validate-config` job）多一步 `da-tools gitops-check local --dir <conf.d> --flat`，同一個判定，失敗時 apply 不會跑（見 [gitops-check](#gitops-check)）。`DA_TOOLS_IMAGE` 太舊、它的 gitops-check 沒有 `--flat` 時，這一步也失敗（結束碼 `1`），並印一行說明：升到包含 #4266 的 da-tools，或用與 image 同版的 da-tools 重跑 init；不會略過這項檢查。其他非 0 結束碼與輸出原樣傳回。⚠️ breaking：以前只 WARN、rc `0`（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）。`--deploy helm` 不受影響。
+`--deploy kustomize`（預設）時，既有 `conf.d` 子目錄裡的設定檔（例如 `conf.d/prod/db-c.yaml`、子目錄 `_defaults.yaml`）以**路徑編碼的 key** 進產生的 ConfigMap：key 是把 `/` 寫成 `..` 的路徑（`prod..db-c.yaml`），README 以這個名稱把檔連結（`ln -s ../../conf.d/prod/db-c.yaml prod..db-c.yaml`）或複製進 `kustomize/base/`、`configMapGenerator.files` 列這個名稱，另加 `literals: [".da-confd-encoding=path-v1"]` 標記；exporter 在 chart 值 `thresholdConfig.pathEncoded`（預設開啟）下把 key 解碼回目錄樹（見 [GitOps 部署 §3](integration/gitops-deployment.md#3-configmap-assembly)）。沒有子目錄檔時輸出與以前相同。路徑做不成那樣的 key（某一段含 `..`、以 `.` 開頭或結尾，或兩個路徑只差大小寫）時，init 在寫入任何檔之前拒絕：結束碼 `1`、逐條具名，`--dry-run` 也一樣（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）。`.` 開頭的目錄不讀、不出貨。`files:` 是產生當下的清單，之後加進 conf.d 的檔（頂層或子目錄）要自己補上；產生的 pipeline 在 validate job（GitLab 是 `validate-config` job）跑 `da-tools gitops-check local --dir <conf.d> --kustomize-base <kustomize/base>`，清單與 conf.d 不一致時失敗、apply 不會跑（見 [gitops-check](#gitops-check)）。`DA_TOOLS_IMAGE` 太舊、它的 gitops-check 沒有 `--kustomize-base` 時，這一步也失敗（結束碼 `1`）並印一行說明：升到包含 #4266 的 da-tools，或用與 image 同版的 da-tools 重跑 init；不會略過這項檢查。
 
 ```bash
 da-tools init [--ci <github|gitlab|both>] [--tenants <list>] [--rule-packs <list>] [--deploy <kustomize|helm>] [-o <dir>] [--non-interactive] [--dry-run] [--force]
@@ -1367,7 +1367,7 @@ conf.d 本機結構檢查：根目錄 defaults 載體在不在、每個檔經 `d
 conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
 
 ```bash
-da-tools gitops-check local --dir <path> [--flat] [--json]
+da-tools gitops-check local --dir <path> [--kustomize-base <dir>] [--json]
 ```
 
 **選項**
@@ -1375,7 +1375,7 @@ da-tools gitops-check local --dir <path> [--flat] [--json]
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
 | `--dir <PATH>` | 本地配置目錄（必填） | （無） |
-| `--flat` | 部署是扁平的 ConfigMap（`da-tools init --deploy kustomize` 產生的 kustomize base、`make configmap-assemble`）：子目錄裡有 exporter 會讀的檔（子目錄租戶、子目錄 `_defaults.yaml`）時 fail，具名前 5 個、其餘 `(+N more)`，`--json` 時列在 `details.nested`。判定與訊息和 `make configmap-assemble` 的擋相同；`.` 開頭的目錄與只有路由產生器讀的檔不算（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)） | false |
+| `--kustomize-base <DIR>` | `da-tools init --deploy kustomize` 產生的 kustomize base：它 `threshold-config` 的 `configMapGenerator.files` 必須正好列出 `--dir` 的每個設定檔（子目錄檔以路徑編碼的 key，`/` 寫成 `..`；`key=path` 取 `=` 前的 key），有子目錄檔時 `literals:` 要有 `.da-confd-encoding`、沒有時不能有。少列的 conf.d 檔、多列而沒有檔的 key、標記不對都 fail，具名列出，`--json` 時在 `details.missing` / `extra` / `marker`（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)） | （不檢查） |
 | `--json` | JSON 輸出 | false |
 
 **`local` 的讀法**（ADR-036 步驟 4，[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）：哪些檔、各寫了什麼，一律經 `da-guard parse-tree`（yaml.v3，exporter 的選檔）。根目錄的 defaults 載體是 exporter 讀的那一份（任何大小寫，`.yaml` 優先）；租戶檔算**整棵樹**（子目錄裡的也算），exporter 讀的每個檔（含 `_` 平台檔）讀不了時，整棵樹以 `2` 拒收、逐條點名（上述共用的拒絕，`--json` 時 stdout 為空）。需要 da-guard（`$DA_GUARD_BINARY`，否則 `$PATH`）；沒有或執行失敗時結束碼 2，不給結論。⚠️ **Breaking**：先前只看根目錄、子目錄的租戶檔不算也不驗，`_` 平台檔讀不了也不 fail。
@@ -1385,7 +1385,7 @@ da-tools gitops-check local --dir <path> [--flat] [--json]
 | 代碼 | 說明 |
 |------|------|
 | `0` | 通過 |
-| `1` | 有 fail：缺根目錄 defaults 載體；帶 `--flat` 時子目錄裡有 exporter 會讀的檔 |
+| `1` | 有 fail：缺根目錄 defaults 載體；帶 `--kustomize-base` 時 kustomize base 的清單與 conf.d 不一致 |
 | `2` | 沒有結論：沒給子命令（印出說明）、argparse 拒絕的參數（未知子命令、缺 `--dir`、未知旗標）；conf.d 有讀不了的檔；`--dir` 指到的不是目錄，或判斷不了是不是目錄、例如上層目錄執行者進不去（這三種原因只在 stderr，`--json` 時 stdout 為空）；找不到可用的 `da-guard parse-tree`（`$DA_GUARD_BINARY`，否則 `$PATH`）或它執行失敗；工具未預期的例外 |
 
 ⚠️ **行為變更（[#3376](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3376)、[#3348](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3348)）**：`repo`、`sidecar` 子命令與 `--ci` 移除。它們檢查的是 GitOps Native Mode，自 [#1349](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1349) 起不支援：chart 不部署 git-sync 容器，`sidecar` 只會 fail；`repo` 在 GitHub 上驗不了 `--path`（不支援 `git archive --remote`）。帶它們的呼叫結束碼 `0`／`1` → `2`。
@@ -1395,7 +1395,7 @@ da-tools gitops-check local --dir <path> [--flat] [--json]
 ```bash
 da-tools gitops-check local --dir conf.d
 da-tools gitops-check local --dir conf.d --json
-da-tools gitops-check local --dir conf.d --flat   # 部署是扁平 ConfigMap 時
+da-tools gitops-check local --dir conf.d --kustomize-base kustomize/base   # init 產生的 kustomize base
 ```
 
 ---
@@ -2392,7 +2392,7 @@ da-tools migrate ./legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-
 `tests/fixtures/legacy-multidb.yml` 的實際輸出（節錄）：
 
 ```text
-[✓] 已遷移 5 條告警、0 條 recording rule；3 條改用黃金標準（見報告）
+[✓] 已遷移 6 條告警、0 條 recording rule；2 條改用黃金標準（見報告）
 ```
 
 ```yaml

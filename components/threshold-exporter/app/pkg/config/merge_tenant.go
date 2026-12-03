@@ -298,7 +298,7 @@ func (m *TenantMerge) profileLayerNoticesFor(tid string, canonDeclared map[strin
 	declaredBy := make(map[string][]string)
 	fileOf := m.profileKeyFiles(name)
 	var out []string
-	fill := profileFill(canonicalView(profile), layer, canonDeclared, func(key string) {
+	fill := profileFill(profile, layer, canonDeclared, func(key string) {
 		f := fileOf[key]
 		declaredBy[f] = append(declaredBy[f], key)
 	})

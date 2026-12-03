@@ -1490,6 +1490,27 @@ def _config_answer(text):
     return {"status": "success", "data": {"yaml": text}}, None
 
 
+class TestJudgeExternalTenant:
+    """#4434: `tenant` among the running config's external labels is on every
+    alert Prometheus sends — every platform alert would carry a tenant."""
+
+    def test_set_fails_and_names_the_value(self):
+        c = bc._judge_external_tenant(_CONFIG_SET.replace(
+            "da_cluster: cluster-a\n", "da_cluster: cluster-a\n    tenant: db-a\n"))
+        assert (c["check"], c["status"]) == ("external_labels_tenant", "fail"), c
+        assert "'db-a'" in c["detail"], c
+
+    @pytest.mark.parametrize("text", [_CONFIG_SET, _CONFIG_OTHER_LABELS,
+                                      "global:\n  external_labels:\n    tenant: ''\n"],
+                             ids=["identity-only", "other", "empty-is-no-label"])
+    def test_without_it_passes(self, text):
+        assert bc._judge_external_tenant(text)["status"] == "pass"
+
+    @pytest.mark.parametrize("text", [None, "scrape_configs: []\n"], ids=["not-read", "not-a-rendering"])
+    def test_a_config_not_read_is_left_to_cluster_identity(self, text):
+        assert bc._judge_external_tenant(text) is None
+
+
 class TestJudgeClusterIdentity:
     def test_set_passes_and_shows_the_value(self):
         assert bc._judge_cluster_identity(_CONFIG_SET, None) == {
@@ -1614,8 +1635,9 @@ class TestClusterIdentityInTheRun:
         with patch("urllib.request.urlopen", return_value=_healthy()):
             with _patch_http(spy):
                 checks = bc.check_prometheus(_args())
-        assert [c["check"] for c in checks][:3] == [
-            "prometheus_reachable", "cluster_identity", "step1_tenant_label"]
+        assert [c["check"] for c in checks][:4] == [
+            "prometheus_reachable", "cluster_identity", "external_labels_tenant",
+            "step1_tenant_label"]
         assert "http://localhost:9090/api/v1/status/config" in seen
 
     def test_set_is_a_pass_and_the_run_exits_0(self, capsys):
