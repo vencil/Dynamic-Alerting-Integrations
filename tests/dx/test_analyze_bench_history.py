@@ -666,10 +666,44 @@ class TestCacheDirContract:
         assert "run 2: cannot read" in err and "utf-8" in err, err
 
     def test_the_lines_read_are_the_ones_open_iterated(self, tmp_path):
-        """Read whole now: a form feed inside a line does not split it."""
+        """A form feed inside a line does not split it (the lines are open()'s)."""
         f = tmp_path / ab.ARTIFACT_FILE
         f.write_bytes(b"x\x0cBenchmarkNo-4 \t 1\t 5 ns/op\r\nBenchmarkYes-4 \t 1\t 7 ns/op\r\n")
         assert [s.bench for s in ab.parse_bench_file(f, 1)] == ["BenchmarkYes"]
+
+
+class TestCacheHitIsJudgedWithoutRaising:
+    """Blind review, #3981: the cache hit was `Path.exists()` on both files —
+    a directory where the sentinel was counted as a hit, and Python 3.13's
+    `exists()` raises PermissionError for a run directory this process
+    cannot search (an internal error)."""
+
+    def test_a_sentinel_that_is_a_directory_is_a_miss(self, monkeypatch, tmp_path):
+        d = tmp_path / "run-5"
+        (d / ab.DOWNLOAD_SENTINEL).mkdir(parents=True)
+        (d / ab.ARTIFACT_FILE).write_text("BenchmarkX-4 \t 1\t 5 ns/op\n", encoding="utf-8")
+        calls: list = []
+        monkeypatch.setattr(ab, "_gh", lambda cmd: calls.append(cmd) or "")
+        ab.download_artifact(5, tmp_path)
+        assert len(calls) == 1, "a directory named like the sentinel was served as a hit"
+
+    def test_a_run_directory_that_cannot_be_searched_is_not_an_error(
+            self, monkeypatch, tmp_path):
+        def eacces(self, *a, **k):
+            raise PermissionError(13, "Permission denied", str(self))
+        monkeypatch.setattr(Path, "exists", eacces)
+        monkeypatch.setattr(Path, "is_file", eacces)
+        monkeypatch.setattr(ab, "_gh", lambda cmd: "")
+        assert ab.download_artifact(6, tmp_path) is None  # gh wrote nothing: a miss
+
+    def test_the_bench_file_is_streamed_not_read_whole(self, monkeypatch, tmp_path):
+        f = tmp_path / ab.ARTIFACT_FILE
+        f.write_text("BenchmarkX-4 \t 1\t 5 ns/op\n", encoding="utf-8")
+
+        def whole(self, *a, **k):
+            raise AssertionError("read whole")
+        monkeypatch.setattr(Path, "read_text", whole)
+        assert [s.bench for s in ab.parse_bench_file(f, 1)] == ["BenchmarkX"]
 
 
 class TestRetiredWatchdogStaysRetired:

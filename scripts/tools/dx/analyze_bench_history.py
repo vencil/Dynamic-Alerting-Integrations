@@ -72,7 +72,6 @@ cumulative budget in ADR-039 instead; paired ns/op (ADR-032) is informational.
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import math
 import os
@@ -290,16 +289,25 @@ def download_artifact(run_id: int, dest_dir: Path, *,
                       flag: str | None = None) -> Path | None:
     """Download the run's bench-baseline artifact zip; return path to bench-baseline.txt or None.
 
-    *flag*: ``--cache-dir`` when the operator named *dest_dir* (None for the
-    run's own temporary directory). The run's directory and the sentinel go
-    through ``_lib_output`` (#3981); one that cannot be made skips this run,
-    with the reason, as a failed download does."""
+    *flag*: ``--cache-dir``, the flag that named *dest_dir* (None for a
+    temporary directory the caller made). Writes go through ``_lib_output``
+    (#3981): *dest_dir* itself that cannot be a directory is the caller's
+    problem — :class:`OutputWriteError` (an ``OSError``) is raised, so
+    ``paired_trend_watch`` still says "could not check"; a run's own
+    directory that cannot be made skips this run, with the reason, as a
+    failed download does.
+
+    The cache hit is "the sentinel is a regular file and the .txt is there",
+    judged without raising (a directory where the sentinel was, or one this
+    process cannot search, is a miss; blind review, #3981). The .txt itself
+    is judged by :func:`parse_bench_file`."""
     target = dest_dir / f"run-{run_id}"
     txt = target / ARTIFACT_FILE
     # The cache hit requires the sentinel, not just the .txt: a directory
     # populated by an interrupted `gh run download` also has a .txt.
-    if txt.exists() and (target / DOWNLOAD_SENTINEL).exists():
+    if os.path.isfile(target / DOWNLOAD_SENTINEL) and os.path.lexists(txt):
         return txt  # cached
+    ensure_dir(dest_dir, flag=flag)
     try:
         ensure_dir(target, flag=flag)
     except OutputWriteError as exc:
@@ -316,7 +324,7 @@ def download_artifact(run_id: int, dest_dir: Path, *,
     except subprocess.CalledProcessError as exc:
         print(f"  ⚠️  run {run_id}: download failed — {exc.stderr.strip()}", file=sys.stderr)
         return None
-    if not txt.exists():
+    if not os.path.lexists(txt):  # never raises (blind review, #3981)
         print(f"  ⚠️  run {run_id}: artifact missing {ARTIFACT_FILE}", file=sys.stderr)
         return None
     # Written only after `gh` returned 0 AND the .txt landed. It separates
@@ -342,17 +350,19 @@ def parse_bench_file(path: Path, run_id: int) -> Iterable[RunSample]:
     #3981: a file in ``--cache-dir`` is whatever is there. One that is not a
     regular file (a FIFO would block the read forever) is refused before it
     is opened; one that cannot be read or is not UTF-8 is
-    :class:`BenchFileUnreadable` (was a hang, or an internal error)."""
+    :class:`BenchFileUnreadable` (was a hang, or an internal error). Read a
+    line at a time, as before: a large file is not held whole."""
     if is_special_file(str(path)):
         raise BenchFileUnreadable(f"{path}: not a regular file")
     try:
-        text = path.read_text(encoding="utf-8")
+        with path.open(encoding="utf-8") as f:
+            for line in f:
+                m = _BENCH_RE.match(line)
+                if m:
+                    yield RunSample(run_id=run_id, bench=m.group(1),
+                                    ns_per_op=float(m.group(2)))
     except (OSError, UnicodeDecodeError) as exc:
         raise BenchFileUnreadable(f"{path}: {exc}") from exc
-    for line in io.StringIO(text):  # the lines `open()` iterated, \n only
-        m = _BENCH_RE.match(line)
-        if m:
-            yield RunSample(run_id=run_id, bench=m.group(1), ns_per_op=float(m.group(2)))
 
 
 def aggregate(samples: Iterable[RunSample]) -> dict[str, BenchStats]:
