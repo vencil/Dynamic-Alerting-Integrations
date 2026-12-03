@@ -1484,7 +1484,7 @@ Each file is read once and Prometheus' rule loader reads that content ([#4040](h
 | Alert ↔ record kind swap | ⚠️ breaking (silencers don't apply to recording rules) |
 | PromQL `expr` change | 📝 informational (semantic equivalence undecidable) |
 | Annotation change | 📝 informational |
-| `for:` duration change | 📝 informational |
+| Any other rule field change (`for:`, `keep_firing_for:`, …; old and new value shown) | 📝 informational |
 
 **Examples**
 

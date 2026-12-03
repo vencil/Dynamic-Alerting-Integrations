@@ -242,17 +242,25 @@ def test_classify_no_expr_change_when_only_yaml_style_differs():
 def test_classify_no_change():
     r = {"expr": "up", "labels": {"severity": "warning"}}
     change = rpd._classify_modification(dict(r, _kind="alert"), dict(r, _kind="alert"))
-    assert not any(
-        [
-            change["expr_changed"],
-            change["labels_added"],
-            change["labels_removed"],
-            change["label_values_changed"],
-            change["annotation_changed"],
-            change["for_changed"],
-            change["kind_changed"],
-        ]
-    )
+    assert not any(change.values())
+    assert not rpd._is_breaking(change)
+
+
+@pytest.mark.parametrize("old, new", [
+    ({}, {"keep_firing_for": "10m"}),
+    ({"keep_firing_for": "10m"}, {}),
+    ({"keep_firing_for": "10m"}, {"keep_firing_for": "15m"}),
+    ({"for": "5m"}, {"for": "10m"}),
+    ({}, {"for": "5m"}),
+])
+def test_classify_other_rule_fields_are_compared(old, new):
+    """#4462: `keep_firing_for` changes when an alert resolves; adding,
+    dropping or changing it — like `for:` — is a modification, old and new
+    value side by side (None = not set), and not breaking."""
+    base = {"alert": "A", "expr": "up", "_kind": "alert"}
+    change = rpd._classify_modification(dict(base, **old), dict(base, **new))
+    (field,) = set(old) | set(new)
+    assert change["fields_changed"] == {field: (old.get(field), new.get(field))}
     assert not rpd._is_breaking(change)
 
 
@@ -546,6 +554,89 @@ def test_exit_code_ci_removed_exits_1():
 def test_exit_code_ci_clean_exits_0():
     report = {"counts": {"breaking": 0, "removed": 0}}
     assert rpd.compute_exit_code(report, ci=True) == 0
+
+
+# ─── #4462: every rule field is visible ───────────────────────────────
+
+
+_KFF_V1 = """
+    groups:
+      - name: g
+        rules:
+          - alert: CrashLoop
+            expr: up == 0
+            for: 5m
+            labels: {severity: warning}
+"""
+
+
+def test_main_reports_keep_firing_for_added(tmp_path, capsys):
+    """#4462: the kubernetes pack ships `keep_firing_for`; adding it went
+    through the loader and came out "No differences detected"."""
+    v1 = _write_pack(tmp_path / "v1.yaml", _KFF_V1)
+    v2 = _write_pack(tmp_path / "v2.yaml", _KFF_V1.replace(
+        "for: 5m", "for: 5m\n            keep_firing_for: 10m"))
+    rc = emit_result(rpd.main(["--from", str(v1), "--to", str(v2)]))
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "No differences" not in out
+    assert "~ CrashLoop  (keep_firing_for: (unset) → 10m)" in out
+    rc = emit_result(rpd.main(["--from", str(v1), "--to", str(v2), "--json"]))
+    assert rc == 0
+    (entry,) = json.loads(capsys.readouterr().out)["modified"]
+    assert entry["change"]["fields_changed"] == {"keep_firing_for": [None, "10m"]}
+
+
+def test_breaking_entry_shows_its_other_changes(tmp_path, capsys):
+    """A rule whose labels changed is listed under the breaking heading only;
+    its `for:` / `keep_firing_for:` / expr change is printed there too, not
+    dropped."""
+    v1 = _write_pack(tmp_path / "v1.yaml", _KFF_V1)
+    v2 = _write_pack(tmp_path / "v2.yaml", _KFF_V1.replace("for: 5m", "for: 10m").replace(
+        "severity: warning", "severity: critical"))
+    emit_result(rpd.main(["--from", str(v1), "--to", str(v2)]))
+    out = capsys.readouterr().out
+    assert "label severity: 'warning' → 'critical'" in out
+    assert "        for: 5m → 10m" in out
+
+
+def test_the_loader_admits_only_fields_it_knows(tmp_path, capsys):
+    """The premise that makes `fields_changed` complete: a rule field
+    Prometheus' rule format does not have never reaches the diff — the loader
+    refuses the pack. If that stops holding, a field compared by nothing
+    here could again pass as "no differences"."""
+    v1 = _write_pack(tmp_path / "v1.yaml", _KFF_V1)
+    v2 = _write_pack(tmp_path / "v2.yaml", _KFF_V1.replace("for: 5m", "for: 5m\n            not_a_field: 1"))
+    rc = emit_result(rpd.main(["--from", str(v1), "--to", str(v2)]))
+    assert rc == 2
+    assert "not_a_field" in capsys.readouterr().err
+
+
+def test_every_field_a_shipped_rule_sets_is_diffed():
+    """Each field any shipped rule sets, taken away, is reported for that
+    rule — measured on the packs as the loader reads them, so a field a pack
+    starts using is covered without this test naming it."""
+    from _tree import repo_files  # noqa: E402
+
+    packs = [p for p in repo_files(".yaml") if p.parent.name == "rule-packs"
+             and p.name.startswith("rule-pack-")]
+    assert packs, "no rule-packs/rule-pack-*.yaml found"
+    loaded = rpd.load_rule_pack_texts([(str(p), p.read_text(encoding="utf-8")) for p in packs])
+    seen = set()
+    for path, pack in zip(packs, loaded):
+        assert pack is not None, path
+        for gi, group in enumerate(pack.get("groups") or []):
+            for ri, rule in enumerate(group.get("rules") or []):
+                name = rule.get("alert") or rule.get("record")
+                for field in set(rule) - {"alert", "record"}:
+                    seen.add(field)
+                    cut = {"groups": [{"name": group["name"], "rules": [
+                        {k: v for k, v in rule.items() if k != field}]}]}
+                    whole = {"groups": [{"name": group["name"], "rules": [rule]}]}
+                    report = rpd.diff_packs(whole, cut)
+                    assert [e["name"] for e in report["modified"]] == [name], (
+                        f"{path.name}: dropping `{field}` from {name} is not reported")
+    assert {"expr", "for", "labels", "annotations"} <= seen, f"read no rules: {seen}"
 
 
 # ─── main() end-to-end ────────────────────────────────────────────────
