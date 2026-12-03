@@ -27,10 +27,25 @@ never served. The lints that read site pages read ``RULE_PACK_DOCS`` at their so
 
 This hook runs for every mkdocs invocation (local wrapper, docs-ci, and the raw
 ``mkdocs gh-deploy`` in mkdocs-deploy.yaml), so one mechanism covers all paths.
+
+The copy is read back (by mkdocs), so its writes are the artifact class's
+(#3981): the directory through ``ensure_dir``, the pages through
+``write_repo_artifacts`` — every page judged writable before the first is
+written, bytes as read, ``0644``. What is at ``docs/rule-packs`` and is not a
+directory — the retired ``docs/rule-packs -> ../rule-packs`` symlink, or a
+file a Windows checkout made of it — is this hook's own stale output and is
+unlinked (a symlink's target is never touched): it used to end the build with
+``SameFileError`` (the copy onto itself through the link) or
+``FileExistsError``.
 """
 
+import os
 import shutil
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from _lib_output import ensure_dir, write_repo_artifacts  # noqa: E402  (#3981)
 
 # Markdown docs surfaced into the site. ALERT-REFERENCE.en.md is the i18n EN pair
 # of ALERT-REFERENCE.md (docs_structure: suffix); README.md is ZH-only today.
@@ -50,13 +65,13 @@ def on_pre_build(config):
     """Seed docs/rule-packs/ from the repo-root rule-packs/ before file discovery."""
     global _SEEDED
     dest, src = _dest_dir(config)
+    if os.path.islink(dest) or (os.path.lexists(dest) and not dest.is_dir()):
+        os.unlink(dest)  # the retired symlink, or a file in its place (module docstring)
     shutil.rmtree(dest, ignore_errors=True)  # a killed build's copy is never served
-    dest.mkdir(parents=True, exist_ok=True)
+    ensure_dir(dest)
     _SEEDED = dest
-    for name in RULE_PACK_DOCS:
-        s = src / name
-        if s.is_file():
-            shutil.copy2(s, dest / name)
+    write_repo_artifacts([(dest / name, (src / name).read_bytes())
+                          for name in RULE_PACK_DOCS if (src / name).is_file()])
 
 
 def on_post_build(config):
