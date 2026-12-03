@@ -78,7 +78,7 @@ def test_the_shipped_pack_keeps_its_make_target_however_it_is_spelled():
 
 
 def test_another_file_gets_its_own_repo_relative_command():
-    expected = ("bash scripts/ops/with_da_guard.sh python3 scripts/tools/dx/compile_custom_alerts.py "
+    expected = ("bash scripts/ops/with_da_binaries.sh python3 scripts/tools/dx/compile_custom_alerts.py "
                 f"--config-dir {RECIPE_REL} --out {COMPILED_REL}")
     for out, conf in ((_REPO / COMPILED_REL, _REPO / RECIPE_REL), (Path(COMPILED_REL), Path(RECIPE_REL))):
         assert cc._regenerate_command(out, conf, _REPO) == expected

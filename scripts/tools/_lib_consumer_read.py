@@ -169,7 +169,7 @@ def absolute_reader_binaries(environ: "dict[str, str] | None" = None, *,
     resolvers then look on ``$PATH``).
 
     ⛔ Unset stays unset, whatever ``$PATH`` holds: "variable not set" is how
-    the repo's wrappers (``scripts/ops/with_da_*.sh``, the Makefile) know to
+    the repo's wrappers (``scripts/ops/with_da_binaries.sh``, the Makefile) know to
     build the reader from this checkout, and a reader that happens to be on
     ``$PATH`` must not take that place.
 
