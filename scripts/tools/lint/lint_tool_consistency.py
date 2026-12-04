@@ -31,6 +31,7 @@ Exit codes:
 """
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -777,8 +778,9 @@ def main():
     errors: list = []
     warnings: list = []
 
-    print(f"Loaded {len(tools)} tools from registry")
-    print()
+    if not args.json:  # #4513: under --json the document owns stdout
+        print(f"Loaded {len(tools)} tools from registry")
+        print()
 
     check_hub_cards(tools, hub_html, errors, warnings)
     check_hub_flow_section(hub_html, errors)
@@ -812,31 +814,34 @@ def main():
             print(f"❌ {len(errors)} error(s), {len(warnings)} warning(s).")
 
     if args.fix_hint and errors:
-        print()
-        print("FIX HINTS:")
-        for e in errors:
-            if "no dist bundle" in e:
-                print(f"  → Add the entry to tools/portal/manifest.json and run make portal-build")
-            elif "[hub_flow]" in e:
-                print(f"  → Restore the guided-flow section markup in docs/interactive/index.html")
-            elif "[loader_flow]" in e:
-                print(f"  → Restore the flow infrastructure in docs/assets/jsx-loader.html")
-            elif "[hub]" in e:
-                print(f"  → Add a card to docs/interactive/index.html")
-            elif "[flow_map]" in e:
-                print(f"  → Add entry to CUSTOM_FLOW_MAP in docs/assets/jsx-loader.html (make sync-tools)")
-            elif "[registry]" in e or ("[jsx]" in e and "`related`" in e):
-                print(f"  → Delete the `related` key: nothing reads it (#4449)")
-            elif "[jsx]" in e:
-                print(f"  → Fix the tool's `file:` in docs/assets/tool-registry.yaml or restore the JSX file")
-            elif "[appears_in]" in e:
-                print(f"  → Add tool link to the markdown file, or remove from appears_in")
-            elif "[flow]" in e:
-                print(f"  → Fix flows.json: check tool key or component path")
-            elif "[md_link]" in e and "wrong base URL" in e:
-                print(f"  → Update link base URL to match mkdocs.yml site_url")
-            elif "[md_link]" in e and "non-existent JSX" in e:
-                print(f"  → Fix component= path or create the referenced JSX file")
+        # #4513: under --json the document owns stdout, so the hints the
+        # caller asked for go to stderr.
+        with contextlib.redirect_stdout(sys.stderr if args.json else sys.stdout):
+            print()
+            print("FIX HINTS:")
+            for e in errors:
+                if "no dist bundle" in e:
+                    print(f"  → Add the entry to tools/portal/manifest.json and run make portal-build")
+                elif "[hub_flow]" in e:
+                    print(f"  → Restore the guided-flow section markup in docs/interactive/index.html")
+                elif "[loader_flow]" in e:
+                    print(f"  → Restore the flow infrastructure in docs/assets/jsx-loader.html")
+                elif "[hub]" in e:
+                    print(f"  → Add a card to docs/interactive/index.html")
+                elif "[flow_map]" in e:
+                    print(f"  → Add entry to CUSTOM_FLOW_MAP in docs/assets/jsx-loader.html (make sync-tools)")
+                elif "[registry]" in e or ("[jsx]" in e and "`related`" in e):
+                    print(f"  → Delete the `related` key: nothing reads it (#4449)")
+                elif "[jsx]" in e:
+                    print(f"  → Fix the tool's `file:` in docs/assets/tool-registry.yaml or restore the JSX file")
+                elif "[appears_in]" in e:
+                    print(f"  → Add tool link to the markdown file, or remove from appears_in")
+                elif "[flow]" in e:
+                    print(f"  → Fix flows.json: check tool key or component path")
+                elif "[md_link]" in e and "wrong base URL" in e:
+                    print(f"  → Update link base URL to match mkdocs.yml site_url")
+                elif "[md_link]" in e and "non-existent JSX" in e:
+                    print(f"  → Fix component= path or create the referenced JSX file")
 
     if errors:
         status = EXIT_VIOLATION

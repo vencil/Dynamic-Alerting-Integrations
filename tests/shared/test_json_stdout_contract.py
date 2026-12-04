@@ -159,6 +159,7 @@ of the offending stdout.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import json
 import os
 import re
@@ -180,6 +181,7 @@ pytestmark = pytest.mark.usefixtures("da_guard_env")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS_DIR = REPO_ROOT / "scripts" / "tools"
 OPS_DIR = TOOLS_DIR / "ops"
+LINT_DIR = TOOLS_DIR / "lint"
 
 # ── Real in-repo fixtures (all asserted to exist by test_fixture_paths_exist) ──
 SEED_CONF_D = REPO_ROOT / "try-local" / "seed" / "conf.d"
@@ -196,6 +198,9 @@ FIXTURE_PATHS = [
 
 TIMEOUT_S = 90
 
+#: check_exporter_queries derives names with query-exporter's own code.
+_QUERY_EXPORTER_INSTALLED = importlib.util.find_spec("query_exporter") is not None
+
 # scripts/tools/_lib_exitcodes.py is the SSOT (0 = OK, 1 = VIOLATION,
 # 2 = CALLER_ERROR); test_tool_exit_codes.py pins those values.
 EXIT_CALLER_ERROR = 2
@@ -205,6 +210,10 @@ EXIT_CALLER_ERROR = 2
 # Scope discovery — mirrors collect_tools() in test_tool_exit_codes.py
 # ═══════════════════════════════════════════════════════════════════════════
 JSON_FLAG_RE = re.compile(r'"--json(?:-output)?"')
+
+
+#: The directories whose JSON-flag tools are under this contract.
+WALKED_DIRS = (TOOLS_DIR, OPS_DIR, LINT_DIR)
 
 
 def collect_json_tools() -> dict[str, Path]:
@@ -220,17 +229,25 @@ def collect_json_tools() -> dict[str, Path]:
     enumeration is the contract's reach, so it is derived from the
     directories, not from a list.
 
-    Honest boundary: ``scripts/tools/dx/`` and ``scripts/tools/lint/`` are
-    NOT walked. Measured on af12dce0 with JSON_FLAG_RE they hold 40 more
-    files declaring a JSON flag (14 dx + 26 lint), each of which would need
-    its own recipe — a separate wave.
+    ``scripts/tools/lint/`` joined in #4206 §4: a census of its JSON-flag
+    tools found ``lint_tool_consistency --json`` exiting 0 with prose ahead
+    of the document (#4513), which no static gate can see.
+
+    Honest boundary: ``scripts/tools/dx/`` is NOT walked yet — its tools
+    mostly need arguments, so each needs a hand-built recipe (the next wave
+    of #4206 §4).
     """
     out: dict[str, Path] = {}
-    for d in [TOOLS_DIR, OPS_DIR]:
+    for d in WALKED_DIRS:
         for f in sorted(d.glob("*.py")):
             if f.name.startswith("_") or f.name == "__init__.py":
                 continue
             if JSON_FLAG_RE.search(f.read_text(encoding="utf-8")):
+                # Keyed by stem: two directories holding one name would
+                # silently drop a tool from the contract.
+                assert f.stem not in out, (
+                    f"{f.stem}.py is in two walked directories: "
+                    f"{out[f.stem]} and {f.relative_to(REPO_ROOT)}")
                 out[f.stem] = f.relative_to(REPO_ROOT)
     return out
 
@@ -1460,6 +1477,47 @@ RECIPES: list[Recipe] = [
     R("validate_all", "one-check",
       lambda t, s: ["--json", "--only", "repo_name"],
       doc_check=_one_check_doc),
+
+    # ── scripts/tools/lint/  (#4206 §4) ────────────────────────────────────
+    # Each runs as its hook does: over the checked-out tree, read-only. The
+    # verdict (rc 0 or 1) depends on the tree; what is pinned is that either
+    # way stdout is the one document the tool returned.
+    R("check_adr_section_refs", "tree", lambda t, s: ["--json"]),
+    R("check_bilingual_content", "tree", lambda t, s: ["--json"]),
+    R("check_bilingual_structure", "tree", lambda t, s: ["--json"]),
+    R("check_build_completeness", "tree", lambda t, s: ["--json"]),
+    R("check_cli_contract", "tree", lambda t, s: ["--json"]),
+    R("check_cli_coverage", "tree", lambda t, s: ["--json"]),
+    R("check_cli_default_drift", "tree", lambda t, s: ["--json"]),
+    R("check_commit_scope_doc", "tree", lambda t, s: ["--json"]),
+    R("check_devcontainer_dep_parity", "tree", lambda t, s: ["--json"]),
+    R("check_doc_datools_cmds", "tree", lambda t, s: ["--json"]),
+    R("check_doc_k8s_refs", "tree", lambda t, s: ["--json"]),
+    R("check_engagement_disclosure", "tree", lambda t, s: ["--json"]),
+    R("check_exporter_capture", "tree", lambda t, s: ["--json"]),
+    R("check_frontmatter_versions", "tree", lambda t, s: ["--json"]),
+    R("check_image_caveats", "tree", lambda t, s: ["--json"]),
+    R("check_jsx_i18n", "tree", lambda t, s: ["--json"]),
+    R("check_log_egress_policy", "tree", lambda t, s: ["--json"]),
+    R("check_makefile_targets", "tree", lambda t, s: ["--json"]),
+    R("check_metric_dictionary", "tree", lambda t, s: ["--json"]),
+    R("check_pipestatus_errexit", "tree", lambda t, s: ["--json"]),
+    R("check_planning_status_sync", "tree", lambda t, s: ["--json"]),
+    R("check_portal_bundle_size", "tree", lambda t, s: ["--json"]),
+    R("check_property_coverage", "tree", lambda t, s: ["--json"]),
+    R("check_retire_drift", "tree", lambda t, s: ["--json"]),
+    R("check_rulepack_sync", "tree", lambda t, s: ["--json"]),
+    R("check_threshold_unit_sanity", "tree", lambda t, s: ["--json"]),
+    R("check_trk_index_coverage", "tree", lambda t, s: ["--json"]),
+    R("lint_tool_consistency", "tree", lambda t, s: ["--json"]),
+    R("validate_docs_versions", "tree", lambda t, s: ["--json"]),
+    # query-exporter is installed only where its hook runs: without it the
+    # tool cannot derive a name and ends at rc 2 with no document (CannotRun).
+    R("check_exporter_queries", "tree", lambda t, s: ["--json"],
+      expect_document=_QUERY_EXPORTER_INSTALLED),
+    R("check_exporter_queries", "pack-without-compare-served",
+      lambda t, s: ["--pack", "oracle", "--json"],
+      expect_caller_error=True, expect_document=False),
 ]
 
 
@@ -1488,6 +1546,15 @@ def test_top_level_is_in_the_population():
         "a _lib_*.py helper was enumerated; those are libraries, not CLIs")
 
 
+@pytest.mark.parametrize("d", WALKED_DIRS, ids=lambda d: d.name)
+def test_every_walked_directory_contributes_a_tool(d):
+    """Anti-vacuity per directory: a walk that silently stopped reading one
+    (a moved directory, a glob that no longer matches) would only shrink the
+    parametrized gate, which stays green when it shrinks."""
+    assert any((REPO_ROOT / p).parent == d for p in JSON_TOOL_PATHS.values()), (
+        f"{d.relative_to(REPO_ROOT)} is walked but contributes no --json tool")
+
+
 def test_validate_config_optional_keys_are_all_produced_somewhere():
     """Anti-vacuity for the #1653 entry-key contract.
 
@@ -1506,7 +1573,7 @@ def test_validate_config_optional_keys_are_all_produced_somewhere():
 def test_recipe_table_covers_every_json_tool():
     """A tool that grows a --json flag must gain a recipe, or this gate rots.
 
-    (35 tools spell it `--json`, 3 spell it `--json-output`; all 38 are in scope.)
+    (65 tools spell it `--json`, 3 spell it `--json-output`; all 68 are in scope.)
     """
     covered = {r.tool for r in RECIPES}
     uncovered = sorted(set(JSON_TOOLS) - covered)
@@ -1516,8 +1583,8 @@ def test_recipe_table_covers_every_json_tool():
         f"no recipe in RECIPES: {uncovered}"
     )
     assert not stale, f"RECIPES names tool(s) that no longer exist: {stale}"
-    assert len(JSON_TOOLS) == 38, (
-        f"expected 38 JSON-flag tools (35 --json + 3 --json-output), "
+    assert len(JSON_TOOLS) == 68, (
+        f"expected 68 JSON-flag tools (65 --json + 3 --json-output), "
         f"found {len(JSON_TOOLS)}: {sorted(JSON_TOOLS)}"
     )
 

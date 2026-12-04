@@ -867,3 +867,29 @@ def test_main_runs_the_registry_related_check(tmp_path, monkeypatch, capsys) -> 
         ltc.main()
     assert exc.value.code == 1
     assert "[registry] tool-registry.yaml line 6 gives a tool `related`" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("fix_hint", [False, True])
+def test_json_mode_writes_nothing_but_the_report(tmp_path, monkeypatch, capsys,
+                                                  fix_hint) -> None:
+    """#4513: under --json the document is all of stdout — `run()` writes it
+    from the Report. Neither the "Loaded N tools" line nor (with an error and
+    --fix-hint) the hints may go there; the hints go to stderr instead."""
+    registry = tmp_path / "tool-registry.yaml"
+    registry.write_text(_REGISTRY_HEAD + "  file: a.jsx\n  related: [b]\n",
+                        encoding="utf-8")
+    monkeypatch.setattr(ltc, "REGISTRY_PATH", registry)
+    for name in ("check_hub_cards", "check_hub_flow_section",
+                 "check_loader_flow_infrastructure", "check_tool_meta",
+                 "check_flow_map_dist", "check_jsx_frontmatter",
+                 "check_appears_in", "check_flow_components",
+                 "check_markdown_tool_links"):
+        monkeypatch.setattr(ltc, name, lambda *a, **k: None)
+    argv = ["lint_tool_consistency.py", "--json"] + (["--fix-hint"] if fix_hint else [])
+    monkeypatch.setattr("sys.argv", argv)
+    report = ltc.main()
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert report.status == 1
+    assert any("[registry]" in e for e in report.document["errors"])
+    assert ("Delete the `related` key" in err) is fix_hint
