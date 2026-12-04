@@ -224,7 +224,14 @@ data:
     \ conf.d 會被拒收，所以請查 threshold-exporter 各副本是否讀到不同版本的 _partition_owners（重載沒有在每個副本完成），或各叢集的副本內容不同。\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: one partition handed to more than one tenant in _partition_owners\
+    \ — check every threshold-exporter replica finished the reload'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：_partition_owners 把同一個分區同時交給多個租戶 — 確認每個 threshold-exporter 副本都完成重載'\n   \
+    \   runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: Tenant {{ $labels.tenant }} hands one partition of {{ $labels.partition_instance\
     \ }} to more than one tenant\n      summary_zh: 租戶 {{ $labels.tenant }} 把 {{ $labels.partition_instance\
@@ -260,11 +267,19 @@ data:
     \ db2_tablespace_used_percent，這種條目永遠對不上：替它設定 MAXSIZE，或移除條目（它的空間上限是儲存路徑所在的檔案系統，那組告警留在擁有者）。\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: Tenant {{ $labels.tenant }} hands tablespace {{ $labels.tablespace\
-    \ }} of {{ $labels.partition_instance }} to {{ $labels.partition_tenant }}, but\
-    \ no series of it is scraped\n      summary_zh: 租戶 {{ $labels.tenant }} 把 {{ $labels.partition_instance\
-    \ }} 的 tablespace {{ $labels.tablespace }} 交給 {{ $labels.partition_tenant }}，但抓不到這個分區的序列\n\
-    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: a _partition_owners entry matches no Oracle or DB2 tablespace\
+    \ series — compare its instance and tablespace with the exporter series'\n   \
+    \   platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：_partition_owners 的條目對不上任何 Oracle 或 DB2 tablespace 序列 —\
+    \ 拿條目的 instance、tablespace 與 exporter 序列比對'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Tenant\
+    \ {{ $labels.tenant }} hands tablespace {{ $labels.tablespace }} of {{ $labels.partition_instance\
+    \ }} to {{ $labels.partition_tenant }}, but no series of it is scraped\n     \
+    \ summary_zh: 租戶 {{ $labels.tenant }} 把 {{ $labels.partition_instance }} 的 tablespace\
+    \ {{ $labels.tablespace }} 交給 {{ $labels.partition_tenant }}，但抓不到這個分區的序列\n   \
+    \   tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"
