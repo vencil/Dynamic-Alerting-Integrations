@@ -895,12 +895,11 @@ advisory-patched-check: ## ⛔ 擋住「advisory 的 patched 版號不存在，�
 	@python3 -X utf8 scripts/tools/dx/check_advisory_patched_versions.py
 
 # --- #474 Layer 2: local pre-tag Docker build + Trivy gate ---
-# release.yaml builds 5 of these 8 images at tag push; building them locally in
+# release.yaml builds 5 of these 7 images at tag push; building them locally in
 # pre-tag catches #472/#473-class build breaks BEFORE the tag, not after.
-# ⚠️ The last two (federation-audit-sidecar / vector-projection-gate) ship
-# INSIDE Helm charts and are never published, so release.yaml never builds them
-# at all (#1337). Their other build paths differ — vector-projection-gate is
-# built ONLY here, by component-docker-build.yaml and by the nightly scan, while
+# ⚠️ federation-audit-sidecar ships INSIDE a Helm chart and is never published,
+# so release.yaml never builds it at all (#1337); it is built here, by
+# component-docker-build.yaml and by the nightly scan.
 # (Until #1278 D1 federation-audit-sidecar also compiled mtail and was rebuilt
 # by the federation-e2e compose stack; it is Alpine + logrotate now.) pre-tag already reaches the network for
 # recipe-preview's promtool tarball and tenant-api's `go mod download`, so this
@@ -914,7 +913,7 @@ advisory-patched-check: ## ⛔ 擋住「advisory 的 patched 版號不存在，�
 # test_selfbuilt_matrix_covers_every_dockerfile (#1337) — adding a build here
 # without adding it there (or vice versa) is a hard test failure, by design.
 .PHONY: docker-build-all trivy-scan-all
-docker-build-all: ## 建 8 個 self-built image（local --load，無 push；#474 Layer 2）
+docker-build-all: ## 建 7 個 self-built image（local --load，無 push；#474 Layer 2）
 	@docker buildx build --load -t local-test:threshold-exporter -f components/threshold-exporter/app/Dockerfile .
 	@mkdir -p docs/assets/vendor  # da-portal COPYs vendor/（空目錄即可，runtime CDN fallback）
 	@docker buildx build --load -t local-test:da-portal -f components/da-portal/Dockerfile .
@@ -928,9 +927,8 @@ docker-build-all: ## 建 8 個 self-built image（local --load，無 push；#474
 	@mkdir -p components/da-tools/app/tools
 	@for b in da-guard da-parser da-crdecode da-read; do for a in amd64 arm64; do touch "components/da-tools/app/$$b.$$a"; done; done
 	@docker buildx build --load -t local-test:da-tools components/da-tools/app
-	@# 兩顆隨 chart 出貨、從不發布的自建 image（#1337）——build context 就是各自目錄。
+	@# 隨 chart 出貨、從不發布的自建 image（#1337）——build context 就是它自己的目錄。
 	@docker buildx build --load -t local-test:federation-audit-sidecar helm/federation-gateway/audit-sidecar
-	@docker buildx build --load -t local-test:vector-projection-gate helm/vector/projection-gate
 	@# try-local 的產生器服務 runtime（#2903）：只給 demo compose 用、從不發布。
 	@# build context 是 repo root：da-guard stage 從 exporter 的 Go 建置（#3530）。
 	@docker buildx build --load -t local-test:try-local-generator -f try-local/generator/Dockerfile .
@@ -941,12 +939,12 @@ docker-build-all: ## 建 8 個 self-built image（local --load，無 push；#474
 # 所以版本不符時明講，不靜默用 PATH 上剛好有的那支。
 TRIVY_VERSION := 0.74.0
 
-trivy-scan-all: docker-build-all ## Trivy CVE scan 8 個 image（informational：印出但不擋，#448）
+trivy-scan-all: docker-build-all ## Trivy CVE scan 7 個 image（informational：印出但不擋，#448）
 	@have=$$(trivy --version 2>/dev/null | awk '/^Version:/{print $$2; exit}'); \
 	if [ "$$have" != "$(TRIVY_VERSION)" ]; then \
 	  echo "⚠️  本地 trivy $${have:-<未安裝>} ≠ CI 釘的 $(TRIVY_VERSION)：CVE 結果可能與 CI 不同（bash .devcontainer/install-trivy.sh 裝同版）"; \
 	fi
-	@for img in threshold-exporter da-portal tenant-api da-tools recipe-preview federation-audit-sidecar vector-projection-gate try-local-generator; do \
+	@for img in threshold-exporter da-portal tenant-api da-tools recipe-preview federation-audit-sidecar try-local-generator; do \
 	  echo "[trivy] local-test:$$img"; \
 	  trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 0 local-test:$$img || true; \
 	done
@@ -978,7 +976,7 @@ generate-fixtures: $(DA_GUARD_PREREQ) ## 產生合成 Tenant Fixture 供基準�
 
 .PHONY: describe-tenant
 describe-tenant: ## 展開 Tenant 有效配置（含 _defaults.yaml 繼承）(使用: make describe-tenant ARGS="<tenant-id> --conf-d conf.d/ --show-sources")
-	@bash scripts/ops/with_da_guard.sh python3 ./scripts/tools/dx/describe_tenant.py $(ARGS)
+	@bash scripts/ops/with_da_binaries.sh python3 ./scripts/tools/dx/describe_tenant.py $(ARGS)
 
 .PHONY: migrate-conf-d
 migrate-conf-d: ## 遷移 flat conf.d/ 至分層結構 (使用: make migrate-conf-d ARGS="--conf-d conf.d/ --dry-run")
@@ -1319,6 +1317,13 @@ portal-deps: ## Install tools/portal npm deps when missing or older than package
 		echo "==> tools/portal: npm ci"; \
 		cd tools/portal && npm ci --no-audit --no-fund; \
 	fi
+
+# #3984：`git worktree add` 開的新樹沒有 tools/portal 與 tests/e2e 的 node_modules，
+# 第一次 pr-preflight 必被 jsx-syntax-check 與 playwright-lint 擋。lockfile 與主
+# checkout 相同時 hard link 主 checkout 的 node_modules（不下載、不佔空間），否則 npm ci。
+.PHONY: worktree-deps
+worktree-deps: ## Install tools/portal + tests/e2e npm deps in this tree (hard links from the main checkout when the lockfiles match)
+	@bash scripts/ops/worktree_deps.sh
 
 .PHONY: portal-build-watch
 portal-build-watch: portal-deps ## Watch-mode portal build for dev iteration (TRK-230)

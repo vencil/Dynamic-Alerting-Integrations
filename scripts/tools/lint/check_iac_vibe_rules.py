@@ -255,7 +255,6 @@ DOCKERFILE_CONTEXTS: dict[str, str] = {
     "tests/e2e-bench/driver/Dockerfile": "tests/e2e-bench/driver",
     "tests/e2e-bench/receiver/Dockerfile": ".",
     "helm/federation-gateway/audit-sidecar/Dockerfile": "helm/federation-gateway/audit-sidecar",
-    "helm/vector/projection-gate/Dockerfile": "helm/vector/projection-gate",
     # try-local's generator service runtime (#2903): built by the demo
     # compose stack, never published; the service code is bind-mounted. The
     # repo root since #3530: its da-guard stage builds the exporter's Go.

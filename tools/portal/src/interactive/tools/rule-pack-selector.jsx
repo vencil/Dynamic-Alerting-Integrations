@@ -2,7 +2,6 @@
 title: "Rule Pack Selector"
 version: v2.9.0
 lang: en
-related: [rule-pack-detail, dependency-graph, threshold-calculator]
 ---
 
 import React, { useState, useCallback } from 'react';

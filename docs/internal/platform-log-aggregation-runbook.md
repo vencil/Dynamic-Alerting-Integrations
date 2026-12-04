@@ -71,12 +71,13 @@ helm install vector ./helm/vector -n vector \
   --set victorialogs.host=victorialogs.monitoring.svc \
   --set victorialogs.auth.existingSecret=victorialogs-vector
 
-#    多租戶（tenantProjections 有設）再多一步前置：projection-gate 掛的
-#    registry ConfigMap（key `_account_registry.yaml`）是 namespaced —— 必須
-#    存在於 vector ns（projectionGate.registry.configMapName 指的那顆），否則
-#    gate 一律 degrade 回 0:0。registry 本身在 tenant-api 的 `tenant-api-state`
-#    ConfigMap（同名 key，#2856）：tenant-api 與 Vector 同 ns 時直接指向它，
-#    否則要把該 key 同步成 vector ns 裡的一顆 ConfigMap。
+#    多租戶（logProjection.enabled，需 metrics.enabled）：log-projection 產生器
+#    （Deployment <vector>-log-projection）經 Kubernetes API 跨 namespace 讀
+#    tenant-api 的 `tenant-api-state` 與 conf.d 的 ConfigMap，不掛載、不複製；
+#    只要設 logProjection.state.namespace / .confd.namespace，chart 會在那兩個
+#    ns 各建一個只 `get` 該 ConfigMap 的 Role，綁給產生器自己的 service
+#    account（§8.2）。Vector 的 service account 不讀任何 ConfigMap。
+#    全新安裝時，產生器第一次寫入前 Vector Pod 會退出重啟，屬預期。
 #
 #    ⛔ chart 0.10.0（#1288）起 origin split 同時綁「producer 的 namespace」：
 #    預設 evidenceChannel.podNamespace=tenant-api、.gatewayNamespace=monitoring。
@@ -121,10 +122,6 @@ helm upgrade victorialogs ./helm/victorialogs -n monitoring \
   -f my-values.yaml                                            # 含 auth.existingSecrets；netpol 放行 vector ns 的 Vector
 kubectl apply -f k8s/03-monitoring/configmap-prometheus.yaml   # SD 加 vector ns
 kubectl rollout restart -n monitoring deploy/prometheus        # 讓 SD 生效
-# （多租戶）在 vector ns 重建 registry ConfigMap —— ConfigMap 掛載
-# 不跨 ns，monitoring 那顆新 pod 掛不到：
-kubectl get cm <registry-cm> -n monitoring -o yaml \
-  | sed 's/namespace: monitoring/namespace: vector/' | kubectl apply -f -
 
 # 2) 搬遷（低峰窗執行）：
 helm uninstall vector -n monitoring
@@ -136,7 +133,7 @@ helm install vector ./helm/vector -n vector \
 kubectl get pods -n vector -l app.kubernetes.io/name=vector -o wide  # 每 node 一顆
 #    victorialogs row count 持續成長（§2 的 stats query）；
 #    Prometheus targets 頁看得到 vector-metrics（namespace=vector）；
-#    （多租戶）gate verdict metric 恢復 serve。
+#    （多租戶）da_log_projection_last_success_timestamp_seconds 持續前進。
 ```
 
 **誠實成本（不假裝零成本）**：uninstall → install 之間有 log 缺口
@@ -691,24 +688,49 @@ demux (VRL，注入 log_event_id)
 - ⚠️ **上圖只畫 demux 這一條路**：ADR-028 / #1234 之後 `0:0` 有**兩條**進料——`demux`（本圖）與 `federation_evidence`（tenant-api 的撤銷 audit trail，走 `origin_split` 在 demux **之前**的獨立分支）。後者**不經過 demux**，因此連本圖裡 `tenant_project` 的入口都到不了——這正是它對租戶分區「結構性不可達」的原因，而非靠 eligibility gate 擋。拓樸全圖見 `helm/vector/README.md` §Pipeline（不加連結：`helm/` 不在 mkdocs 的文件樹內，相對連結會被 strict mode 判為死鏈——本檔其餘 `helm/vector` 引用同樣只用 code span）。
 - **租戶淨化投影是疊加層**——只有「`log_type=federation_audit` 且帶有效 `tenant_id`」的列會被投影。租戶只有 Day-0 起的歷史（新 feature，無需 backfill）。
 
-### 8.2 啟用：把 registry 配發投影進 `tenantProjections`
+### 8.2 啟用：`logProjection` 與 conf.d 的 `_log_projection`
 
-`tenant_id(str) → AccountID(uint32)` 的 SSOT 是 tenant-api 的 AccountID registry（state store 的 `_account_registry.yaml` 紀錄，Kubernetes 上是 `tenant-api-state` ConfigMap 的同名 key，[#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856)；PR-1 #887：`next_account_id` + `allocations: {tenant_id: uint32}`）。本 PR (b) 為**靜態 N-sink**：把已配發的租戶 `tenant_id: account_id` **逐筆抄進** `helm/vector` values 的 `tenantProjections`（一份經 review、GitOps 版控的 registry 投影）。Phase 2 (a) 才從 registry **render 時自動產生**（config-from-SSOT，解決海量租戶不 scale）。
+投影對象 = tenant-api 帳本（state store 的 `_account_registry.yaml`，Kubernetes 上是 `tenant-api-state` ConfigMap 的同名 key，[#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856)）有 AccountID **且** conf.d 設定寫了 `_log_projection: enable` 的租戶。帳本替每個租戶配號、退租也不收回，所以「有號碼」不等於「要投影」；開不開由 conf.d 旗標決定。號碼與對象都不寫在 chart values 裡。
 
 ```yaml
-# helm/vector values（或 values-prod-vector.yaml overlay）
-tenantProjections:
-  - tenantId: "tenant-alpha"   # 必須等同 audit JSON 的 .tenant_id（JWT tenant_id claim）
-    accountId: 1000            # 抄自 _account_registry.yaml 的 allocations，勿自創、勿重用退租 id
-  - tenantId: "tenant-beta"
-    accountId: 1001
+# helm/vector values
+logProjection:
+  enabled: true
+  state:
+    namespace: tenant-api        # tenant-api 與 tenant-api-state ConfigMap 所在
+    # configMapName: tenant-api-state（預設）
+  confd:
+    namespace: monitoring        # conf.d ConfigMap 所在
+    # configMapName: threshold-config（預設；make configmap-assemble 組出來的扁平 ConfigMap）
 ```
 
-> ⛔ **配發紀律（違反即跨租戶洩漏）**：`accountId` 一律從 registry 抄；registry 單調發號、**永不回收**（退租後重用同 id → 新租戶讀得到舊租戶 retention 窗內殘留 log）。`tenantId` 打錯（如 typo）→ 該租戶查無自己的 log（fail-closed，不會誤給他人）；`accountId` 抄錯 → 可能落他租戶分區，**這是唯一會洩漏的人為錯誤**，PR review 必對照 registry。
+```yaml
+# conf.d/tenant-alpha.yaml（也可寫在根目錄平台檔的 tenants: 或租戶引用的 profile；租戶檔優先）
+tenants:
+  tenant-alpha:
+    _log_projection: enable
+```
+
+**運作**：chart 把 Vector 設定 render 成**樣板**（ConfigMap key `vector-template.yaml`），租戶相關的部分是佔位符：`__DA_ACCOUNT_MAP__`（租戶 → AccountID）、`__DA_VISIBLE_MAP__`（租戶 → 自選欄位），以及 key 含 `__DA_ACCOUNT_ID__` 的逐租戶條目（`tenant_route` 的 `t_<id>` 與 `vl_tenant_<id>` sink），加上 `__DA_CONFIG_HASH__`（設定的雜湊）。產生器是 Vector release namespace 裡的單副本 Deployment `<vector>-log-projection`（strategy `Recreate`），跑 tenant-api 的 `log-projection run`，樣板以 `<vector>-config` 掛進它的 Pod：
+
+1. 每 `logProjection.generator.interval`（預設 30s）經 Kubernetes API **唯讀**讀帳本、可見度紀錄（state ConfigMap）與 conf.d（conf.d ConfigMap）。權限是 chart 在兩個 namespace 各建的 Role：`get`，`resourceNames` 綁定那一個 ConfigMap，以跨 namespace 的 RoleBinding 給**產生器自己的** service account（`<vector>-log-projection`）。三份輸入各由唯一的讀者判讀：帳本 `account.Parse`、可見度 `logvis.Parse`／`logvis.Validate`、conf.d 用 exporter 的載入器。
+2. 填佔位符（只填資料；VRL 與路由條件全在 chart 裡），寫進本 namespace 的輸出 ConfigMap `<vector>-projection`：data key `vector.yaml`（設定）、`accounts.json`（號碼紀錄，見下）與註記 `dynamic-alerting.io/log-projection-config-hash`，一次 Update。Update 帶著讀到的 resourceVersion（compare-and-swap）：讀取後有別人改過，API server 拒絕這次寫入（`da_log_projection_write_failures_total`）。結果與已存的相同就不寫。產生器對這個 ConfigMap 只有 `get`／`update`，沒有 list、watch、create、delete。chart render 這個 ConfigMap 時**不帶 data**（只有 metadata），所以 `helm upgrade`／GitOps sync 不會蓋掉產生器的內容。
+3. 每個 Vector Pod 把 `<vector>-projection` 整個掛成 `/etc/vector` 目錄（⛔ 不用 subPath：subPath 掛的檔永遠不更新），以 `--config /etc/vector/vector.yaml --watch-config --watch-config-method=poll --watch-config-poll-interval-seconds=<logProjection.watchPollIntervalSeconds>`（預設 15）跑。kubelet 換 ConfigMap 掛載時是切換 `..data` 符號連結，inotify（Vector 預設的監看方式）看不到，poll 看得到（Vector 0.62.0 實測）。生效時間 ≈ 產生器間隔 + kubelet 同步 ConfigMap（約 1 分鐘）+ 一次 poll。
+4. 確認載入靠雜湊：產生器把設定的 SHA-256 前 16 個 hex 填進 `__DA_CONFIG_HASH__`；每個 Vector Pod 以 `static_metrics` source 輸出 `vector_projection_config_info{config_hash}`，產生器輸出 `da_log_projection_config_info{config_hash}`。新設定無效時 Vector `reload aborted`、**繼續跑舊設定**，那個 Pod 就一直回報舊的雜湊（§8.9.4）。所以 `logProjection.enabled` 需要 `metrics.enabled`，沒開 render 失敗。
+
+Vector 的 service account 只讀 `kubernetes_logs` 需要的 pods／namespaces／nodes，不讀任何 ConfigMap。全新安裝時，產生器第一次寫入之前輸出 ConfigMap 沒有 `vector.yaml`，Vector 會退出重啟到它出現為止（只在第一次安裝）。之後產生器停擺時，Vector 照舊跑最後一份設定（存在 API server，所有 Pod 共用）。新租戶開旗標或退租刪設定檔，下一次讀取就生效，不需要 `helm upgrade`、也不滾動 DaemonSet。
+
+> ⛔ **fail-closed 的幾條規則**（產生器端，`components/tenant-api/internal/federation/logprojection`）：
+> - 讀不到或不能用的輸入（API 錯誤、帳本或可見度紀錄損壞、帳本 schema 比釘的 tenant-api 新、可見度紀錄有不認得的 key、conf.d 有檔解析不了）→ **不寫**，上一份照舊生效。
+> - 寫過的每一組「租戶 → AccountID」記在輸出 ConfigMap 的 `accounts.json`（只增不減、與設定同一次寫入、存在 API server，產生器重啟後仍在）。結果裡某租戶換了號，或某號換了租戶 → **整次拒收**：帳本從不改號也不重發，出現這兩種情形代表讀到的不是帳本，寫下去就會把一個租戶的列送進另一個租戶的分區。
+> - 輸出 ConfigMap 還沒有任何設定、而且沒有可用輸入 → 寫出**不含任何租戶**的設定（只有平台 `0:0` 副本）。已經有設定時，讀不到輸入一律沿用它。
+> - 租戶 id 不符租戶 id 規則（conf.d 的載入器不擋）的不投影：Vector 會在解析設定前展開 `$NAME`（`VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION`），id 不得進到設定檔。
 >
-> **render-time 守門**（對抗 review 補）：**重複** `accountId`（兩租戶混入同分區）或**重複** `tenantId`（mis-route）→ `helm template` 直接 `{{ fail }}`；**非整數/quoted** `accountId`（會 render 出無效 VRL → 靜默空分區）→ `values.schema.json` 在 render 時擋。但「抄成**另一個合法租戶**的 id」是唯一守門擋不到的、仍須 PR review 對照 registry 抓。
->
-> 預設 `tenantProjections: []` → 投影**整個關閉**，pipeline 為 byte-相容 #539 單租戶行為（不 render 任何 `tenant_project`/`tenant_route`/`vl_tenant_*`）。
+> 預設 `logProjection.enabled: false` → 投影**整個關閉**，ConfigMap 的 `vector.yaml` 照常 render、Vector 直接載入（不 render 任何 `tenant_project`／`tenant_route`／`vl_tenant_*`，沒有產生器、沒有輸出 ConfigMap）。
+
+> ⚠️ **權限的實際範圍**：Role 只能限到 ConfigMap、限不到 key，所以產生器讀得到整份 `tenant-api-state` 與整份 conf.d ConfigMap（conf.d 可能含 SMTP 密碼與 webhook URL）。這正是產生器獨立成 Deployment、用自己 service account 的原因：這份讀取權限只在產生器的 Pod 上，Vector DaemonSet 的 Pod 沒有。
+
+> **版號**：產生器用 tenant-api 的映像（`logProjection.generator.image`），讓帳本與可見度紀錄由 tenant-api 自己的解析函式讀。tag 不必跟著每次 tenant-api 發版走，只有產生器或紀錄格式改變時才需要動；版本落差時產生器拒收（上面第一條），並由 `LogProjectionInputUnreadable` 告警。
 
 ### 8.3 敏感欄位淨化（allowlist，fail-closed）
 
@@ -716,7 +738,7 @@ tenantProjections:
 
 > ⛔ **為何 allowlist 而非 denylist**（對抗 review 修正——曾為 denylist 而漏）：demux 把整包 gateway audit JSON `merge(deep)` 進 event root，所以 denylist（`del()` 固定清單）是 **fail-open**——它接不到原始 `.message` 字串（內嵌 `upstream` 後端 IP），也接不到 gateway／未來 producer 新增或巢狀的任何欄位。allowlist **fail-closed**：未列舉者一律不進租戶分區。**新增要給租戶看的欄位＝改 `tenantProjectionKeepFields`**——這是資安相關變更，須確認該欄位不洩漏平台基礎設施或他租戶資訊（把「記得 drop」的負擔反轉成「明確 opt-in」）。
 
-> **租戶自選子集**（ADR-021 §租戶自選的可見度子集）：`tenantProjections[]` 項目可帶 `visibleFields`（從 tenant-api `GET /api/v1/tenants/<id>/federation/log-visibility` 的 `fields` 抄；`null` 就不寫），該租戶的副本只保留選中的欄位加上固定的 `tenantProjectionAlwaysVisibleFields`（`tenant_id`/`log_type`/`log_event_id`/`timestamp`，覆寫會讓渲染失敗）。只會縮小：複製迴圈仍只走 `tenantProjectionKeepFields`，`visibleFields` 列了清單外的欄位渲染失敗。抄寫沒有機制比對 tenant-api 與 values。
+> **租戶自選子集**（ADR-021 §租戶自選的可見度子集）：租戶經 tenant-api `PUT /api/v1/tenants/<id>/federation/log-visibility` 存的選擇，由產生器填進 `visible_map`，該租戶的副本只保留選中的欄位加上固定的 `tenantProjectionAlwaysVisibleFields`（`tenant_id`/`log_type`/`log_event_id`/`timestamp`，覆寫會讓渲染失敗）。只會縮小：複製迴圈仍只走 `tenantProjectionKeepFields`；紀錄列了可選清單外的欄位，產生器整次拒收、沿用上一份。
 
 > ingest-time 重建不可逆（改清單只影響改後新進的列；舊資料等 retention 自然汰換）。動態 read-time strip 留 Future Work。`projection_tests.yaml` 的 allowlist 案例以 gateway **真實 json_format**（含 `upstream`）+ 注入值 seed，斷言租戶副本只剩安全欄位、`upstream`/raw-message/注入 id 皆無。
 
@@ -754,17 +776,26 @@ kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
 語法 + 行為都進 CI（`tests/shared/test_vector_projection_vrl.py`，本機重現）：
 
 ```sh
-# 1) 語法（codify 本 runbook §4.4 手動步驟）
+# 0) 產生器的輸出：chart 的樣板，用 tenant-api 對固定測試資料填一次（即產生器寫進輸出 ConfigMap 的 `vector.yaml`）
 helm template vector ./helm/vector -n vector \
-  --set 'tenantProjections[0].tenantId=tenant-alpha' --set 'tenantProjections[0].accountId=1000' \
-  --set 'tenantProjections[1].tenantId=tenant-beta'  --set 'tenantProjections[1].accountId=1001' \
-  | yq '.[] | select(.kind=="ConfigMap" and (.metadata.name|test("vector-config"))) | .data."vector.yaml"' \
-  > /tmp/rendered-vector.yaml
+  --set logProjection.enabled=true \
+  --set logProjection.state.namespace=tenant-api \
+  --set logProjection.confd.namespace=monitoring \
+  | yq '.[] | select(.kind=="ConfigMap" and (.metadata.name|test("vector-config"))) | .data."vector-template.yaml"' \
+  > /tmp/vector-template.yaml
+tenant-api log-projection render \
+  --config-dir helm/vector/tests/projection-fixture/conf.d \
+  --state-from helm/vector/tests/projection-fixture/state \
+  --template /tmp/vector-template.yaml --out /tmp/rendered-vector.yaml
+
+# 1) 語法（codify 本 runbook §4.4 手動步驟）
 vector validate --no-environment /tmp/rendered-vector.yaml
 
 # 2) 行為（餵極端 payload 斷言確定行為）
 vector test /tmp/rendered-vector.yaml helm/vector/tests/projection_tests.yaml
 ```
+
+測試資料（`helm/vector/tests/projection-fixture/`）投影 tenant-alpha→1000、tenant-beta→1001（後者選了 `[status, path]`）；tenant-gamma 在帳本有 1002 但旗標關著，**不得**被投影。CI 的 `test_vector_projection_vrl.py` 以本 repo 建的 tenant-api 跑同一條路徑，所以 `vector test` 驗的是產生器真正寫出的設定，不是手抄的值。
 
 `projection_tests.yaml` 守的不變式：**negative assertion**（餵帶全部敏感欄位的 mock，斷言租戶副本中 `pod_node`/`pod_name`/`node_name`/`pod_ip`/`host` **確實不存在**——測「移除了」非「有產出」）／空與未知與 parse-error `tenant_id` → 僅 `0:0`（`no_outputs_from` 租戶 routes）／`log_event_id` 兩副本同在／`gateway_operational`+query-log 僅 `0:0`／跨租戶 routing 不交叉。
 
@@ -779,9 +810,9 @@ vector test /tmp/rendered-vector.yaml helm/vector/tests/projection_tests.yaml
 - **無聲丟棄的可觀測性（PR-4 落地，[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595) 重做）**：fail-closed 的 `abort`+`drop_on_abort` 讓異常列**無聲消失**——平台監控的是 Vector 原生 `vector_component_discarded_events_total{component_id="tenant_project"}`，讓 registry 未同步或惡意 payload 造成的丟棄有能見度，不必等租戶報修。⚠️ **標籤是 `component_id` 非 `component`**（Vector internal_metrics 原生標籤，與 sibling `VectorBufferEventsDropped` 一致）；需 `helm/vector` `metrics.enabled`（chart 0.11.0 起預設 on）+ Prometheus scrape。
   - **為何先加 `tenant_eligible` filter**：原本 `tenant_project` 直接吃 `demux`，對**每條** non-audit 列（`gateway_operational`／`prometheus_query_log`／JWT-fail／`suspicious_audit`）都 `abort`，於是它的 discard counter 量到的是 gateway 流量，任何固定門檻（舊的 `> 5/s`）都分不出「沒事」與「列在流失」。現在 `demux → tenant_eligible（filter，只放 log_type == federation_audit）→ tenant_project`：non-audit 列在 filter 被丟（計在 `component_id="tenant_eligible"`，只反映流量，**刻意不設告警**），`tenant_project` 的 counter 只剩兩種意思，由 Vector 原生 `intentional` label 分開（remap 的 `abort` 記 `intentional="true"`、`drop_on_error` 的 runtime 錯誤記 `intentional="false"`，見 Vector `src/internal_events/remap.rs`）。`tenant_project` 自己的 non-audit `abort` **保留**作縱深防禦：它是租戶隔離邊界，filter 若被改線或放寬，它仍必須自行 fail-closed。
   - **`TenantProjectionMappingErrors`（warning）**：`increase(...{intentional="false"}[10m])` 或「10 分鐘前還不存在的 series」大於 0、`for: 0m`。投影 VRL 的每個 fallible 呼叫都有 coalesce，所以任何一筆 unintentional drop 都是 bug（某種 payload 形狀 VRL 沒處理、或 chart 改壞了）——該列不會進租戶分區，`0:0` 仍有。處置：看 Vector pod log 的 remap 錯誤，再對 `configmap.yaml` 的 `tenant_project`。⚠️ 為什麼多一支 `unless … offset 10m`：Vector 在第一次出錯時才建這條 series，起始值就非零，單靠 `increase` 沒有更早的樣本可比，**只發生一次**的錯誤會漏接；所以 10 分鐘前不存在的 series 以其整個值計入。殘餘：Prometheus 在 t-10m 前後抓取中斷超過 5 分鐘時，舊 series 會被當成新的，重報一次其累計值。
-  - **`TenantProjectionFanoutDiscardSpike`（warning）**：只讀 `intentional="true"`，也就是 tenant_id 空白／缺漏／不在 `tenantProjections` 的 audit 列。條件是「目前 rate > 3 × 自己的 1 日時間平均」**且** `> 0.1/s` 絕對下限、持續 `15m`。⛔ **它是粗粒度的 surge tripwire，不是 registry desync 偵測器**：unknown tenant_id 混了兩群分不開的列——desync（租戶漏在 `tenantProjections` 外）與**合法沒有投影**的租戶（完整性刻意不強制，見 `verify_tenant_projections.py` docstring，延到 #908 的 enablement SSOT）——兩者的穩態量依部署而異，所以不用常數門檻，改跟自己的 baseline 比。抓得到：新出現的未投影租戶流量、偽造／畸形 payload 洪流。抓不到：哪個 account、相對 baseline 很小的缺口、以及**階梯式永久位移**——位移後約一天就被吸收進 baseline，告警會在列仍在流失時 resolve。baseline 用 `sum_over_time(...[1d:10m]) / 144`（缺點位算 0）而非 `avg_over_time`：後者只平均存在的點，一條「之前從沒有未投影列」而剛出現的 series 會等於自己的 baseline、永遠不開火。代價是新 series 若持續高於下限會開火一次，之後隨歷史填滿而消失。⛔ 兩個會讓「新 series」與流量無關的來源已在式子裡排除：(1) Vector 的 `internal_metrics` 預設給每個 metric 蓋 `host=<pod hostname>`，每次 rollout 都會換，所以聚合是 `sum without (instance, pod, host)`；(2) baseline 全空的起點——剛開啟 metrics（0.11.0 升級就會把既有部署的 metrics 打開）、Prometheus 以空 TSDB 重啟（raw stack 是 emptyDir）、全新安裝——都用「1 天前已抓得到 Vector heartbeat」閘住：`and on () count(vector_uptime_seconds offset 1d) > 0`，`vector_uptime_seconds` 是 Vector 一直在送的 heartbeat，它一天前就在，代表整個 baseline 窗口都量得到。`TenantProjectionMappingErrors` 的新 series 支線同理，TSDB 不足 20 分鐘時靜音。⚠️ 這兩個靜音窗的代價：Spike 在 Vector telemetry 可見的第一天完全不響，那一天開始的持續突增會被吸收進 baseline、之後也不會報；Prometheus 保留期不到一天時 Spike 永遠不響。`demux` 判為 `suspicious_audit`（pod_owner 不符）的列在 `tenant_eligible` 就被丟掉、不在 Spike 的計數內；其中帶合法 `account_id` 且被 gateway 轉給日誌庫的，由下一則的 `TenantProjectionStampMissing`（`reason="origin_rejected"`）告警，其餘（沒有 `account_id`，或 gateway 自己回掉）沒有告警，見 log-visibility catalogue；真正 federation_audit 列裡偽造或畸形的 tenant_id 仍會被計入。MappingErrors 在 TSDB 前 ~20 分鐘內**只出現一次**的錯誤會漏報（持續性錯誤仍由 `increase` 抓到）。VictoriaMetrics 後端（vmalert）上行為相反：MetricsQL 的 `increase` 會把窗內才出現的 series 從 0 算起，延遲建立的 series 原生就抓得到，但在空 storage 上會把既有 counter 的累計值重報一次（已登記於 `tests/rulepacks/vm_deviation_catalog.yaml`）。要分辨「重啟前就存在的舊 counter」與「重啟後才出現的新 series」得逐 series 比對首次出現時間，複雜度不划算，故列為已知限制。
-  - **`TenantProjectionStampMissing`（warning）——「該蓋章卻落進 `0:0`」的結構性告警（ADR-021 §日誌進入端的契約）**：不比 baseline，任何一列都算。訊號來源是 `helm/vector`（chart 0.13.1 起，`metrics.enabled` 時）自己加的 counter `vector_tenant_projection_stamp_missed_events_total{reason}`：`demux` 後面多掛一個唯讀的旁支 `tenant_stamp_check`（remap）→ `tenant_stamp_missed`（`log_to_metric`），與 internal_metrics 一起從 9598 輸出。一列 audit 列被計入的條件是：它帶**合法的 `account_id`**（gateway 的 Envoy 從 logs token 已驗章的 claim 寫進 audit JSON，tenant-api 只為配發過 AccountID 的租戶簽這個 claim；只接受 `[1000, 2³²−1]` 的整數，寫成 JSON 數字或純十進位字串——比 gateway Lua 的 `tonumber` 嚴：`"1000.0"`、`"0x3E8"`、`" 1000"` 這些 tenant-api 不會簽出的寫法不算），而且被 gateway **轉給了日誌庫**（`upstream` 有值），卻沒有進任何租戶分區。gateway 自己回掉的請求（撤銷 token 的 403、限流的 429、白名單外端點）沒讀到日誌，不算——所以退租租戶拿已撤銷、還沒到期的 token 繼續打，不會讓它響。`reason="not_projected"`：`federation_audit` 列的 `tenant_id` 空白或不在 `tenantProjections`（沒有 `tenantProjections` 時每一列都算）；`reason="origin_rejected"`：`demux` 因 `pod_owner` 不符 `audit.gatewayPodOwnerPrefix` 把它改判為 `suspicious_audit`——偽造列，或 prefix 設錯、把真 gateway 也擋掉（後者會讓所有租戶分區變空）。指標 token 的列沒有 `account_id`，永遠不計——這正是它能做成結構性、而 Spike 只能比 baseline 的原因：Spike 分不出「漏了投影」與「本來就沒有 AccountID 的租戶」。式子是兩支取聯集再 `sum without (instance, pod, host) (...) > 0`、`for: 0m`（與另兩條 Vector 投影告警同樣只收斂 per-pod 維度，`job`／`namespace`／cluster 保留）。第一支是 `increase(...[1h])`：chart 另有一個 `static_metrics` source `tenant_stamp_zero`，開機就對每個 reason 送 0 進同一個 exporter，series 從 0 起、常駐不過期，第一次抓取之後的漏蓋章是一步遞增，`increase` 看得到；同一個 pod 重啟時計數回 0，`increase` 當成 counter reset，不會誤響。第二支是「一小時前不存在、現在 > 0」的新 series（`x unless x offset 1h`，寫法同 `TenantProjectionMappingErrors`）：DaemonSet rollout 或 pod 重建後，`kubernetes_logs` 從 hostPath 的 checkpoint 接著讀，停機期間 gateway 寫的列在第一次抓取前就被計入，新 series 的第一個樣本已經 > 0，`increase` 看不到這一步；series 一律從 0 起，所以新 series 一出現就 > 0 本身就是漏蓋章，告警帶整個值維持一小時。這一支只在 Prometheus 一小時前已有 Vector 資料時生效（`count(vector_uptime_seconds offset 1h) > 0`）：空 TSDB 或剛開始收集時每條 series 都像新的，不擋會把收集前的舊計數報出來。**仍看不到的**：剛開始收集的第一小時內、在第一次抓取前就計入的漏蓋章；活不到一次抓取的 series。抓取間隔 I 時一筆漏蓋章讓告警維持約 1h − I（窗口內要有兩個樣本），所以 I 要遠小於 30m。VictoriaMetrics（vmalert）上 `increase` 會把窗口內才出現的 series 從 0 起算，儲存剛清空時已有計數的 series 會被報一次（見 `tests/rulepacks/vm_deviation_catalog.yaml`）。⚠️ 只升級 rule pack、`helm/vector` 還在 0.14.1 以前時，第一筆看不到（0.13.1 以前 counter 不存在、告警永遠不響）。1 小時窗口＝一筆漏蓋章讓告警維持多久，少查日誌的租戶不會在兩次查詢之間 flap。**處置**：`not_projected` → 多半是租戶先拿到 logs token、`tenantProjections` 還沒加：從 `_account_registry.yaml` 抄 AccountID 加進去並升級 chart（§8.2）。若該租戶剛退租：它的 token 沒撤銷，或撤銷還沒傳到 gateway（最長約 1–2 分鐘）——照 [`tenant-offboarding-runbook.md`](tenant-offboarding-runbook.md) 先撤銷，再從 `tenantProjections` 移除；`origin_rejected` → 先看 `audit.gatewayPodOwnerPrefix` 是否仍符合真 gateway 的 workload 名，符合的話就是偽造列，查來源 pod。兩者都在 `0:0` 用 `log_type:federation_audit OR log_type:suspicious_audit` 加非空 `account_id` 與 `upstream` 找出那些列，依 `tenant_id`／`pod_name` 分組。**不自動切斷**任何租戶的查詢。**看不到的**：從不查日誌的租戶（沒有列可數）；只用指標 token 的流量；租戶 audit 列被投影到**錯的**分區（`tenantProjections` 的號碼與 claim 不符時照 map 蓋章，那是投影閘門的範圍，見 §8.9）；VRL 執行錯誤、閘門拿掉租戶 sink、租戶 sink 丟 batch——各有自己的告警（`TenantProjectionMappingErrors`、§8.9、`VectorStoreSinkDroppingEvents`／`VectorBufferEventsDropped`）。Spike 保留：沒有已驗證身分的列（偽造或畸形 payload 洪流、指標 token 流量）的突增只有它看得到。
-  - 根治仍是讓 `tenantProjections` 從帳本自動產生（ADR-021「租戶應用日誌延後」一段的計畫），drift 就不會發生；在那之前流程防線＝onboarding guide 的配發紀律（§8.2）加上面的告警。需 audit-metrics / metric 對照見下 §8.8。
+  - **`TenantProjectionFanoutDiscardSpike`（warning）**：只讀 `intentional="true"`，也就是 tenant_id 空白／缺漏／未投影的 audit 列。條件是「目前 rate > 3 × 自己的 1 日時間平均」**且** `> 0.1/s` 絕對下限、持續 `15m`。⛔ **它是粗粒度的 surge tripwire，不是 registry desync 偵測器**：unknown tenant_id 混了兩群分不開的列——該投影卻沒投影（旗標沒開、帳本還沒號碼）與**合法沒有投影**的租戶——兩者的穩態量依部署而異，所以不用常數門檻，改跟自己的 baseline 比。抓得到：新出現的未投影租戶流量、偽造／畸形 payload 洪流。抓不到：哪個 account、相對 baseline 很小的缺口、以及**階梯式永久位移**——位移後約一天就被吸收進 baseline，告警會在列仍在流失時 resolve。baseline 用 `sum_over_time(...[1d:10m]) / 144`（缺點位算 0）而非 `avg_over_time`：後者只平均存在的點，一條「之前從沒有未投影列」而剛出現的 series 會等於自己的 baseline、永遠不開火。代價是新 series 若持續高於下限會開火一次，之後隨歷史填滿而消失。⛔ 兩個會讓「新 series」與流量無關的來源已在式子裡排除：(1) Vector 的 `internal_metrics` 預設給每個 metric 蓋 `host=<pod hostname>`，每次 rollout 都會換，所以聚合是 `sum without (instance, pod, host)`；(2) baseline 全空的起點——剛開啟 metrics（0.11.0 升級就會把既有部署的 metrics 打開）、Prometheus 以空 TSDB 重啟（raw stack 是 emptyDir）、全新安裝——都用「1 天前已抓得到 Vector heartbeat」閘住：`and on () count(vector_uptime_seconds offset 1d) > 0`，`vector_uptime_seconds` 是 Vector 一直在送的 heartbeat，它一天前就在，代表整個 baseline 窗口都量得到。`TenantProjectionMappingErrors` 的新 series 支線同理，TSDB 不足 20 分鐘時靜音。⚠️ 這兩個靜音窗的代價：Spike 在 Vector telemetry 可見的第一天完全不響，那一天開始的持續突增會被吸收進 baseline、之後也不會報；Prometheus 保留期不到一天時 Spike 永遠不響。`demux` 判為 `suspicious_audit`（pod_owner 不符）的列在 `tenant_eligible` 就被丟掉、不在 Spike 的計數內；其中帶合法 `account_id` 且被 gateway 轉給日誌庫的，由下一則的 `TenantProjectionStampMissing`（`reason="origin_rejected"`）告警，其餘（沒有 `account_id`，或 gateway 自己回掉）沒有告警，見 log-visibility catalogue；真正 federation_audit 列裡偽造或畸形的 tenant_id 仍會被計入。MappingErrors 在 TSDB 前 ~20 分鐘內**只出現一次**的錯誤會漏報（持續性錯誤仍由 `increase` 抓到）。VictoriaMetrics 後端（vmalert）上行為相反：MetricsQL 的 `increase` 會把窗內才出現的 series 從 0 算起，延遲建立的 series 原生就抓得到，但在空 storage 上會把既有 counter 的累計值重報一次（已登記於 `tests/rulepacks/vm_deviation_catalog.yaml`）。要分辨「重啟前就存在的舊 counter」與「重啟後才出現的新 series」得逐 series 比對首次出現時間，複雜度不划算，故列為已知限制。
+  - **`TenantProjectionStampMissing`（warning）——「該蓋章卻落進 `0:0`」的結構性告警（ADR-021 §日誌進入端的契約）**：不比 baseline，任何一列都算。訊號來源是 `helm/vector`（chart 0.13.1 起，`metrics.enabled` 時）自己加的 counter `vector_tenant_projection_stamp_missed_events_total{reason}`：`demux` 後面多掛一個唯讀的旁支 `tenant_stamp_check`（remap）→ `tenant_stamp_missed`（`log_to_metric`），與 internal_metrics 一起從 9598 輸出。一列 audit 列被計入的條件是：它帶**合法的 `account_id`**（gateway 的 Envoy 從 logs token 已驗章的 claim 寫進 audit JSON，tenant-api 只為配發過 AccountID 的租戶簽這個 claim；只接受 `[1000, 2³²−1]` 的整數，寫成 JSON 數字或純十進位字串——比 gateway Lua 的 `tonumber` 嚴：`"1000.0"`、`"0x3E8"`、`" 1000"` 這些 tenant-api 不會簽出的寫法不算），而且被 gateway **轉給了日誌庫**（`upstream` 有值），卻沒有進任何租戶分區。gateway 自己回掉的請求（撤銷 token 的 403、限流的 429、白名單外端點）沒讀到日誌，不算——所以退租租戶拿已撤銷、還沒到期的 token 繼續打，不會讓它響。`reason="not_projected"`：`federation_audit` 列的 `tenant_id` 空白或未投影（`logProjection` 關著時每一列都算）；`reason="origin_rejected"`：`demux` 因 `pod_owner` 不符 `audit.gatewayPodOwnerPrefix` 把它改判為 `suspicious_audit`——偽造列，或 prefix 設錯、把真 gateway 也擋掉（後者會讓所有租戶分區變空）。指標 token 的列沒有 `account_id`，永遠不計——這正是它能做成結構性、而 Spike 只能比 baseline 的原因：Spike 分不出「漏了投影」與「本來就沒有 AccountID 的租戶」。式子是兩支取聯集再 `sum without (instance, pod, host) (...) > 0`、`for: 0m`（與另兩條 Vector 投影告警同樣只收斂 per-pod 維度，`job`／`namespace`／cluster 保留）。第一支是 `increase(...[1h])`：chart 另有一個 `static_metrics` source `tenant_stamp_zero`，開機就對每個 reason 送 0 進同一個 exporter，series 從 0 起、常駐不過期，第一次抓取之後的漏蓋章是一步遞增，`increase` 看得到；同一個 pod 重啟時計數回 0，`increase` 當成 counter reset，不會誤響。第二支是「一小時前不存在、現在 > 0」的新 series（`x unless x offset 1h`，寫法同 `TenantProjectionMappingErrors`）：DaemonSet rollout 或 pod 重建後，`kubernetes_logs` 從 hostPath 的 checkpoint 接著讀，停機期間 gateway 寫的列在第一次抓取前就被計入，新 series 的第一個樣本已經 > 0，`increase` 看不到這一步；series 一律從 0 起，所以新 series 一出現就 > 0 本身就是漏蓋章，告警帶整個值維持一小時。這一支只在 Prometheus 一小時前已有 Vector 資料時生效（`count(vector_uptime_seconds offset 1h) > 0`）：空 TSDB 或剛開始收集時每條 series 都像新的，不擋會把收集前的舊計數報出來。**仍看不到的**：剛開始收集的第一小時內、在第一次抓取前就計入的漏蓋章；活不到一次抓取的 series。抓取間隔 I 時一筆漏蓋章讓告警維持約 1h − I（窗口內要有兩個樣本），所以 I 要遠小於 30m。VictoriaMetrics（vmalert）上 `increase` 會把窗口內才出現的 series 從 0 起算，儲存剛清空時已有計數的 series 會被報一次（見 `tests/rulepacks/vm_deviation_catalog.yaml`）。⚠️ 只升級 rule pack、`helm/vector` 還在 0.14.1 以前時，第一筆看不到（0.13.1 以前 counter 不存在、告警永遠不響）。1 小時窗口＝一筆漏蓋章讓告警維持多久，少查日誌的租戶不會在兩次查詢之間 flap。**處置**：`not_projected` → 多半是租戶先拿到 logs token、conf.d 還沒開 `_log_projection: enable`：開了之後產生器下一次讀取就生效（§8.2；`da_log_projection_unprojected_tenants{reason}` 列出旗標開著卻沒投影的租戶）。若該租戶剛退租：它的 token 沒撤銷，或撤銷還沒傳到 gateway（最長約 1–2 分鐘）——照 [`tenant-offboarding-runbook.md`](tenant-offboarding-runbook.md) 先撤銷，再刪它的 conf.d 設定；`origin_rejected` → 先看 `audit.gatewayPodOwnerPrefix` 是否仍符合真 gateway 的 workload 名，符合的話就是偽造列，查來源 pod。兩者都在 `0:0` 用 `log_type:federation_audit OR log_type:suspicious_audit` 加非空 `account_id` 與 `upstream` 找出那些列，依 `tenant_id`／`pod_name` 分組。**不自動切斷**任何租戶的查詢。**看不到的**：從不查日誌的租戶（沒有列可數）；只用指標 token 的流量；租戶 audit 列被投影到**錯的**分區（map 的號碼與 claim 不符時照 map 蓋章；map 直接取自帳本，且產生器拒收與先前寫過的號碼矛盾的讀取，見 §8.2）；VRL 執行錯誤、產生器沿用舊設定、租戶 sink 丟 batch——各有自己的告警（`TenantProjectionMappingErrors`、§8.9、`VectorStoreSinkDroppingEvents`／`VectorBufferEventsDropped`）。Spike 保留：沒有已驗證身分的列（偽造或畸形 payload 洪流、指標 token 流量）的突增只有它看得到。
+  - 投影由產生器直接從帳本與 conf.d 產生（§8.2），沒有手抄的副本，所以「抄錯號碼」這類 drift 不存在；剩下的落差是產生器沿用舊設定、或某個 Vector Pod 沒載入新設定的時候，由 §8.9 的告警盯。需 audit-metrics / metric 對照見下 §8.8。
 - **⛔ `federation_evidence` 是一條「設計上就近乎全丟、而且沒人監看」的丟棄路徑（ADR-028 / #1234）**：evidence 分支收的是 tenant-api **整個 pod 的 stderr**，而 PII allowlist 只放行 `evidenceChannel.events` 那兩個事件，所以 `vector_component_discarded_events_total{component_id="federation_evidence"}` 在**完全健康**時就長期高檔——**那是設計行為、不是故障訊號**，別照 `tenant_project` 的直覺去讀它。⚠️ **沒有任何 alert 選得到它**：上一則的 `TenantProjectionFanoutDiscardSpike` 與 `TenantProjectionMappingErrors` matcher 都是 `component_id="tenant_project"` **精確比對**（不是 regex、不是 `=~`），而 `VectorBufferEventsDropped` 用的是**另一個 metric**（`vector_buffer_discarded_events_total`，sink buffer 面，與 transform 的 abort 丟棄無關）。⛔ 盲區的具體長相：producer 改掉 `event` key（slog 重構、欄位改叫 `event_type`、事件名改字）→ 兩個 allowlist 值全部 miss → 丟棄率變成 **100%**、evidence channel **永久空**，而這條 counter 只是從「長期高檔」變成「長期更高檔」——人與機器都分不出來，reconciler 則對著一個可達的 store 回報 all-clear。⛔ **刻意不加 rate-based alert（#1234 第二輪重新評估後**維持**此決定）**：baseline 本就≈100% 丟棄，任何 `rate >` 門檻量到的是 tenant-api 的**請求量**、量不到「allowlist 失配」，加了只是噪音（`tenant_project` 舊版 `> 5/s` 常數門檻的教訓——見 §8.7 上一則與 §8.8——在這裡更嚴重，而且這裡沒有 filter 能把流量從 counter 裡拆出去）。**具體為何量不到**：失配前後這條 counter 都在爬，差別只是「請求量−2 條事件」變成「請求量」——兩者的差值是**每 5 分鐘 1 筆心跳 + 偶發撤銷**，遠小於請求量自身的日夜波動，任何能容忍波動的 floor 都必然蓋過這個差值；反之能量出差值的 floor 一天要 flap 數次。**dynamic threshold（`avg_over_time` + stddev）也不行**：失配是**階梯式永久位移**、不是 spike，位移量又落在 stddev 內，模型會在幾個窗之後把新 baseline 吸收掉。**正確的偵測器是心跳 canary，且已落地**：`FederationRevocationEvidenceChannelDown`（critical，`federation_revocation_channel_up == 0 for 15m`，見 `k8s/03-monitoring/configmap-rules-platform.yaml`）——它量的是**通道有沒有東西出來**（store 裡有無心跳），而非**丟棄面有沒有異常**，所以 100% 丟棄的 baseline 對它完全無害。這條 counter 因此**維持為無告警的診斷指標**：triage 時用它區分「Vector 沒收到」（counter 也停）與「收到但全被 allowlist 丟掉」（counter 照爬而 channel_up=0）。⚠️ **告警觸發後的手動確認步驟仍然有效**：對 store 下 `log_type:federation_evidence` 看最近一筆的時間戳（心跳週期內應恆有新列），空集合或明顯過期＝allowlist 與 producer 已失配，先比對 tenant-api 目前實際輸出的 `event` 值再改 `evidenceChannel.events`（改它是 security-reviewed 動作，見 values.yaml）。
 
 ### 8.8 租戶日誌查詢可觀測層（ADR-021 #609 PR-4）
@@ -806,78 +837,106 @@ promtool fire/no-fire 與上述 §8.7 spike alert 同放 `tests/rulepacks/tenant
 - **audit-metrics sidecar 在 log flood 下的殘留丟失**：logrotate 用 **rename + Envoy `/reopen_logs`**（非 copytruncate，rotation 當下**不丟行**），但極端洪流（瞬間海量 401/403）下 sidecar（CPU limit `100m`）parse 落後到 >`keep` 次 rotation 時，最舊的 renamed 檔會在讀完前被刪 → 靜默丟數 → rejection alert 分子採樣不足而延後/漏 fire。**load-test 50MB/10s 洪流、量 sidecar CPU + 丟失率**，必要時放寬 `auditLog.metrics.resources` 的 CPU limit。（#1278 D1 前是 mtail，原建議監控 `mtail_progs_processing_errors_total`；Vector sidecar 目前未開 `internal_metrics`，若要同等能見度需在程式加一個 internal_metrics source。）
 - **metric 能見度邊界**：counter 只計**通過 JWT 後**的拒絕；過期/壞簽/錯 audience token 由 `jwt_authn` 在 account_id 注入**前** 401、**不計入**（攻擊噪音，由 jwt_authn 自身 stats 觀測，與 ADR-020 一致）。`account_id`<1000 的誤發 token 若被 Lua 403 仍會計入並標成該低 id（實務 tenant-api 不發 <1000，latent）。3xx/1xx status 不落任何 bucket（VictoriaLogs read API 幾乎不回，刻意不計）。
 
-### 8.9 投影 GATE degrade/enforce 觀測與復原（ADR-021 §平台副本與租戶副本 / #908 PR-3a）
+### 8.9 log-projection 產生器的觀測與復原
 
-§8.7 盯「投影被 abort 丟棄」，本節盯**更上游**的「投影 GATE 本身降級/卡死」——`tenantProjections` 與 registry（`_account_registry.yaml`）不符（unique-but-wrong accountId 跨租戶洩漏類）或 boot 時讀不到 registry 時，fail-closed gate 的反應與**復原 SOP**。
+§8.7 盯「投影被 abort 丟棄」，本節盯**更上游**的「產生器讀不到、寫不出，或 Vector Pod 沒載入新設定」。這些情形都**不會**把列寫進錯的分區（輸出 ConfigMap 保留最後一份站得住的設定，Vector 照舊跑它），代價是租戶分區落後於帳本與 conf.d：剛開旗標的租戶沒有副本、剛關的仍有。
 
-**觀測管線（為何不是 node-exporter / 不是 per-node absent）**：gate init-container 把判定寫進 pod-local emptyDir 的 Prometheus textfile（`--metrics-file /gate-metrics/gate.prom`，metric `vector_tenant_projection_gate_info{category,mode}`）；一支長駐 **exposer sidecar**（`serve_metrics.py`，同 image、`command` override）把該檔以 HTTP 重新 serve，經**獨立 headless Service**（`<vector>-projection-gate-metrics`，gated on `tenantProjections`、**不**綁 `metrics.enabled`）被 Prometheus `platform-components`（role:endpointslice、每個 pod 一個 target（#3483），依 `dynamic-alerting.io/scrape: platform` label 探索、不限 namespace，#1425）scrape。本叢集**無 node-exporter / textfile collector**，Vector 自身 exporter 又只讀 `internal_metrics`，故走 sidecar——且 sidecar 與 pod 同生死 → pod 死時 series **變 absent 而非殘留 stale-"ok"**（crash 不會假性 resolve 真實 mismatch）。Vector 是 DaemonSet、每 node 掛**相同** registry+projections → 每 node 判定**相同**，故 alert 一律 `max by(...)` **跨 pod 聚合**（per-node absent 非必要：每個 node 的判定相同）。⚠️ **enforce 死鎖時 sidecar 不會啟動**（init 非零退出 → pod 卡 Init → Vector 與 sidecar 皆未起 → verdict metric **無人 serve**），故那條 alert 改走 **KSM**（見 §8.9.3）。
+**觀測管線**：產生器在 `logProjection.generator.metricsPort`（預設 9599）serve `da_log_projection_*`，經獨立 headless Service `<vector>-log-projection-metrics` 由 Prometheus `platform-components`（role: endpointslice、每個 pod 一個 target、依 `dynamic-alerting.io/scrape: platform` 探索、不限 namespace）抓取；Operator 安裝用 ServiceMonitor 的 `proj-metrics` endpoint。產生器只有一個副本，告警仍以 `without (instance, pod, tenant)` 收斂，換 Pod 後 series 不分家，也證明不帶 `tenant`（平台告警的 tenant 契約，#4447）。Vector 端的 `vector_projection_config_info` 走 Vector 自己的 metrics Service（`metrics.enabled`，啟用投影時必開）。
 
-對應三條 alert（`rule-packs/rule-pack-platform.yaml` `federation-audit` group，部署副本 `configmap-rules-platform.yaml`；promtool 契約 `tests/rulepacks/platform-projection-gate_test.yaml`）：
+| metric | 意思 |
+|---|---|
+| `da_log_projection_last_success_timestamp_seconds` | 上一次結果生效的時間（0：還沒有） |
+| `da_log_projection_projected_tenants` | 生效中的投影租戶數 |
+| `da_log_projection_unprojected_tenants{reason}` | 旗標要求投影卻沒投影的租戶：`flag_unread`（旗標寫法不認得）、`no_account`（帳本還沒號碼）、`tenant_id_invalid` |
+| `da_log_projection_read_failures_total{source}` | 讀不到或不能用的輸入：`state`、`confd`、`output`（輸出 ConfigMap 讀不到，或其中的 `accounts.json` 損壞、或有 `vector.yaml` 卻沒有 `accounts.json`） |
+| `da_log_projection_refused_total{reason}` | 拒收的結果：`account_changed`、`render` |
+| `da_log_projection_writes_total` | 輸出 ConfigMap 被改寫的次數 |
+| `da_log_projection_write_failures_total` | 輸出 ConfigMap 寫入失敗（API 錯誤，或 compare-and-swap 衝突：讀取後有別人改過） |
+| `da_log_projection_empty_fallback` | 1：生效中的是不含租戶的設定（輸出原本沒有設定、又沒有可用輸入時寫的），且輸入仍不可用；產生器重啟後依內容判定，不會歸零 |
+| `da_log_projection_config_info{config_hash}` | 輸出 ConfigMap 裡那份設定的雜湊；每個 Vector Pod 的 `vector_projection_config_info` 應該相同 |
 
-#### 8.9.1 `VectorProjectionGateMismatch`（critical，degrade 模式抄錯號碼）
+對應七條 alert（`rule-packs/rule-pack-platform.yaml` `federation-audit` group，部署副本 `configmap-rules-platform.yaml`；promtool 契約 `tests/rulepacks/platform-log-projection_test.yaml`）：
 
-某 `tenantProjections` entry 的 accountId 與 registry 配發不符（render-time `{{fail}}` 唯一性 + integer schema 都放行的「唯一但錯」洩漏類）。degrade 模式下 gate **丟掉**租戶投影片段 → Vector 只送平台 0:0（**洩漏已被擋下**，從未寫到錯分區），但租戶淨化投影**靜默關閉**。復原：
+#### 8.9.1 `LogProjectionInputUnreadable`（warning）
 
-```bash
-# 1) 抓出抄錯的那對 tenantId→accountId（gate 把違規逐條印到 stderr）
-kubectl logs <vector-pod> -c projection-gate
-#    → 例：tenantId 'tenant-alpha' projects accountId 1001 but the registry allocates 1000 ...
-# 2) 以 registry 為 SSOT 對帳、修正 helm values 的 tenantProjections（或 --set override）
-#    切勿反向改 registry——registry 是單調權威，錯的是投影。
-# 3) 重新部署/套用後滾動 DaemonSet 讓 gate 重新驗證（projection 改動本就會經
-#    checksum/config 觸發 rollout；手動補一刀保險）：
-kubectl rollout restart ds/<vector> -n <ns>
-```
-復原後該 node 重啟、gate 判定回 `ok` → 片段重新 place → alert 自動 clear。
-
-#### 8.9.2 `VectorRegistryUnreadableAtBoot`（critical，ghost race / registry 讀不到）
-
-gate boot 時無法**信任** registry（degrade 到 0:0，`category="registry_unreadable"`）。最陰險的觸發＝**fresh-deploy 順序競態**：Vector 早於 registry ConfigMap 同步就啟動（`optional:true` 讓 pod 起得來）→ gate 讀到缺檔→降級，而 **one-shot-at-boot** 使它在 registry 之後到達仍**維持降級**（症狀：全綠、但租戶路由永久靜默關）。也可能是 tenant-api 拒收這份 registry：registry 由 gate 之前的 init-container `projection-gate-registry` 以 tenant-api 自己的讀法（`tenant-api state show`）判定（[#4164](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4164)），schema 較新、兩個租戶共用同一個 id、id 不小於 `next_account_id` 都是拒收。復原：
+某個 `source` 的讀取失敗持續 15 分鐘（10 分鐘窗口內有失敗、`for: 15m`；單次 API 抖動不會響）。
 
 ```bash
-# 1) 看 tenant-api 怎麼判（拒收原因在 gate 的 log 裡，原文照錄）
-kubectl logs <vector-pod> -n <ns> -c projection-gate
-#    確認 registry ConfigMap 存在（projectionGate.registry.configMapName 指的那個）
-kubectl get configmap <registry-cm> -n <ns> -o jsonpath='{.data._account_registry\.yaml}' | head
-# 2) 確認無誤後，滾動 DaemonSet 讓 one-shot gate 對「現在存在」的 registry 重跑：
-kubectl rollout restart ds/<vector> -n <ns>
+kubectl logs deploy/<vector>-log-projection -n <ns>     # 失敗原因原文照錄
+# state：tenant-api-state 存在嗎？namespace／名稱與 logProjection.state 一致嗎？
+kubectl get configmap tenant-api-state -n <tenant-api-ns>
+# RBAC：Role 與 RoleBinding 在對的 namespace、綁到產生器的 service account
+kubectl auth can-i get configmap/tenant-api-state -n <tenant-api-ns> \
+  --as=system:serviceaccount:<vector-ns>:<vector>-log-projection
+# confd：同上換成 logProjection.confd；conf.d 有檔解析不了時，exporter 的 ConfigParseFailure 也會響
+# output：輸出 ConfigMap <vector>-projection 由 chart 建立，不存在代表名稱或 namespace 錯；
+#   存在但 accounts.json 損壞或不見時，先查誰改過它（kubectl get configmap <vector>-projection -n <ns> -o yaml）
 ```
-⚠️ **這是唯一需要人工介入離開 degrade 的設計點**（gate 不自動重驗；重新啟用租戶路由是 operator 的明確動作，非自動）。若反覆 ghost-race，檢查部署順序（registry ConfigMap 應先於 Vector DaemonSet apply）。
 
-#### 8.9.3 `VectorProjectionGateStuck`（critical，gate init 卡死 → rollout 全卡）
-
-**任何**讓 gate init **無法跑完**的狀態：pod 卡在 Init → Vector 與 exposer sidecar **皆不啟動**（故 verdict metric 無人 serve，degrade alert 看不到 → 本條改靠 KSM `kube_pod_init_container_status_waiting_reason{container=~"projection-gate|projection-gate-registry", reason=~"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|InvalidImageName|CreateContainerConfigError"}`）。DaemonSet 上 `maxUnavailable` 會**卡死整個 rollout**（rolling 中的 node 失去日誌、未滾到的 node 維持舊 config＝split-brain）。三類成因：
-- **`enforce` + config-bug mismatch**（原始場景）：gate 依設計非零退出 → `CrashLoopBackOff`
-- **image 打錯/清壞**（任何模式；Gemini #970 空殼 review 揪出——原本只 match CrashLoopBackOff 對這類**零告警**）→ `ImagePullBackOff`/`ErrImagePull`/`InvalidImageName`
-- **args/entrypoint 壞掉、staging ConfigMap 缺失**（任何模式）→ `CrashLoopBackOff`/`CreateContainerConfigError`
-
-（更名註記：原名 `VectorProjectionGateEnforceDeadlock`——matcher 擴到 image-level 卡死後「enforce」成為 misnomer（degrade 模式也會中），比照 #944 名實相符原則趁早改。）復原：
+**`accounts.json` 不見了（有 `vector.yaml` 卻沒有它）**：產生器拒寫，因為它是 AccountID 保護的記憶，空白的紀錄會讓下一份帳本（包括還原的舊備份）被無條件信任。chart 以 `helm.sh/resource-policy: keep` 保住這個 ConfigMap，所以 uninstall 或關掉再開都不會遺失；`helm upgrade --force`、`kubectl replace` 或手動刪 key 會。復原：確認帳本正確後，從生效中的設定重建紀錄，產生器下一輪就恢復。
 
 ```bash
-# 1) 先看卡住的 waiting reason（分辨 config-bug vs image vs configmap 缺失）
-kubectl describe pod <stuck-vector-pod> -n <ns> | grep -A3 "State:\|Reason:"
-# 2a) CrashLoopBackOff（enforce config-bug）→ 看 gate 退出原因、REVERT 錯的 tenantProjections
-kubectl logs <vector-pod> -c projection-gate --previous
-# 2b) ImagePullBackOff 類 → 修 projectionGate.image（tag/repo 打錯、或 overlay 清壞了 image）；
-#     卡在 projection-gate-registry 則是 tenant-api 映像拉不到 → 修 projectionGate.registryReader.image
-# 2c) CreateContainerConfigError → staging/registry ConfigMap 名字或存在性
-kubectl delete pod <stuck-vector-pod> -n <ns>   # 修好後，讓它以正確 spec 重排
+# vector.yaml 的 account_map 就是已寫過的 租戶 → AccountID
+kubectl get configmap <vector>-projection -n <ns> -o jsonpath='{.data.vector\.yaml}' | grep -A2 account_map
+# 依上面的對映寫回（JSON 物件，值為整數），例如：
+kubectl patch configmap <vector>-projection -n <ns> --type merge \
+  -p '{"data":{"accounts.json":"{\"t1\":1000,\"t2\":1001}\n"}}'
 ```
-📝 **解除滯後（正常現象，勿驚慌）**：本 alert 的 expr 用 `max_over_time(...[5m])` 防抖（見規則註解）。你修好 config、看到新 pod 回 `Running` 後，**alert 仍會續鳴約 5 分鐘才自動 resolve**——因為那條回溯窗還會掃到剛才的 waiting 樣本，`> 0` 在窗口滑出前仍成立。這是換取告警穩定（不因 backoff 間短暫重啟而漏發）的合理代價，不是卡住。
-**模式取捨**：若「硬卡 rollout」比「fail-available 退回 0:0」更糟（多數平台是），用預設 `degrade` 模式——它把 config-bug 抄錯轉成 §8.9.1 的可觀測降級而非死鎖（但 image/configmap 類卡死與模式無關，兩種模式都會中本 alert）。`enforce` 只適合「寧可全斷也不要錯路由」的偏執環境。
 
-**觀測層自身的盲點（誠實標註）**：(a) 若 exposer sidecar 全掛（或 Service/scrape 斷），§8.9.1/8.9.2 的 verdict-metric alert 會失明——但那同時是一場 Vector 全面故障，另有其面向；KSM 路徑（§8.9.3）不受影響。(b) `tenantProjections` 未啟用時不部署 sidecar/Service，故**不**設「verdict metric absent」哨兵 alert（否則每個未用投影的部署都假性 fire）；gate 觀測只在投影啟用時存在。
+帳本 schema 比產生器釘的 tenant-api 新、或可見度紀錄有它不認得的 key，也在這裡（`source="state"`）：把 `logProjection.generator.image.tag` 升到認得新格式的 tenant-api 版本。
 
-#### 8.9.4 anti-silent-disarm：ValidatingAdmissionPolicy（#908 PR-3，防 gate 被靜默移除）
+#### 8.9.2 `LogProjectionResultRefused`（critical）
 
-§8.9.1-8.9.3 盯 gate **執行後**的降級/死鎖；本節是**部署時**的防線——防有人把 `projection-gate` init-container 從 live 的 Vector DaemonSet **編輯掉**（`kubectl edit`／Kustomize/GitOps overlay 拿掉它）而 tenant routing 管線還在＝**靜默解除** fail-closed 跨租戶洩漏 gate（#945 mtail 教訓的 K8s 版）。
+- `account_changed`：帳本讀到的號碼與 `accounts.json` 記錄的矛盾（某租戶換了號，或某號換了租戶）。帳本從不這樣做，所以**先查這份帳本為什麼不是產生器寫過的那份**：還原了舊備份？手動改過？`logProjection.state` 指到別的 ConfigMap？產生器 log 會列出租戶與新舊號碼。⛔ 不要用改 `accounts.json` 繞過：那份紀錄就是這道保護；確認帳本正確後才動它。
+- `render`：chart 的樣板填不進去，是 chart 的 bug（`vector test` 與 render 測試應先抓到）。
 
-- **機制**：[`k8s/03-monitoring/validatingadmissionpolicy-projection-gate.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/k8s/03-monitoring/validatingadmissionpolicy-projection-gate.yaml) — 一條 `ValidatingAdmissionPolicy`（API-server 內建、無 webhook deadlock、GA 1.30）+ Binding。CEL 斷言：一個**還掛著 gate `registry` volume**（＝ tenant projection 仍啟用）的 Vector log-shipper DaemonSet **必須**含名為 `projection-gate` 的 init-container；否則違規。matchConditions（registry volume）+ 綁定的 objectSelector（`app.kubernetes.io/name=vector` + `component=log-shipper`）確保只評估「有 gate 的 Vector DaemonSet」，單租戶無投影者跳過（零誤報）。
-- **⚠️ Day-1 是 `validationActions: [Warn, Audit]`（非 Deny）**：這是 repo 第一條 VAP，且 dev loop 無真叢集可驗證 CEL 的 match/allow 行為。Warn+Audit 經 K8s reference 查證**永不阻擋請求**（即使 CEL runtime error，只要無 `Deny` action 就只回報不強制）→ blind ship 零 blast-radius。**訊號通道（誠實認識）**：`Warn` = HTTP warning header——`kubectl apply/edit` 當場印黃字，是**主訊號**；`Audit` = API **audit event 的 annotation**（`validation.policy.admission.k8s.io/...`），只進 audit log **且叢集要先配好 audit pipeline**——⛔ **不會**產生 `kubectl get events` 可見的 core Event。
-- **⚠️ Day-1 偵測盲區（獨立 review 揪出，誠實標註）**：對「**GitOps overlay 拿掉 init-container**」這條主要威脅，Warn+Audit 的實際覆蓋**近乎為零**——Argo/Flux 會吞掉 API warning（頂多留在 controller log），audit annotation 依賴多數叢集沒配的 audit pipeline；且 init 被移除後 `gate.prom` **從未被寫**、verdict metric absent，而 §8.9(b) 刻意不設 absent 哨兵 → §8.9.1-8.9.3 的 runtime alert 也蓋不到。**Day-1 的 GitOps-disarm 防線實質只剩 PR review**；本 policy 在升 Deny 前主要價值＝攔 `kubectl` 互動路徑 + audit 佐證。**Promotion trigger：任一真叢集（kind/staging 即可）可用時立即跑下方檢查表升 Deny**，不要讓 Warn+Audit 變成永久狀態。
-- **升級 Deny 檢查表（真叢集驗證後）**：(1) `kubectl apply` 一個正常 gated Vector DaemonSet → **不**該 warn；(2) `kubectl edit` 拿掉 init-container → **終端當場出現黃色 Warning**（勿用 `kubectl get events` 驗證——見上，Audit 不產 Event；有 audit pipeline 者可另查 audit log annotation）；(3) apply 一個單租戶（無 registry volume）Vector → **不**該 warn；(4) apply 無關 DaemonSet（kube-proxy 等）→ policy 完全不評估。四項都對後，把 Binding 的 `validationActions` 從 `["Warn","Audit"]` 改成 `["Deny"]`（Deny 與 Warn 互斥，是**取代**非新增）。⛔ 升 Deny 時**同步重新決定 `failurePolicy`**：「Fail 永不 block」只在 Warn+Audit 下成立——翻成 Deny 後，任何 CEL eval error（如結構異常的物件在 mid-path traversal 出錯）會變成**硬拒**；要嘛接受（fail-closed）、要嘛改 `Ignore`（fail-open），要有意識選。同時考慮給 Binding 加 `namespaceSelector` 限縮到 Vector 所在 namespace——cluster-wide Deny 下，別團隊若巧合湊齊同組標籤 + 一個叫 `registry` 的 volume 會被誤擋。⛔ 未經真叢集驗證**勿**直接上 Deny：CEL 若有誤會把**全叢集** Vector 部署擋死。
-- **威脅模型（誠實 scope）**：擋的是「操作者善意誤刪 live gated DaemonSet 的 init-container（volume 還在）」。**Out of scope（列全）**：(a) 惡意 cluster-admin 同時拿掉 volume+init、或降級 pre-gate chart（兩者都不 render）；(b) **保名神經化**——`kubectl patch` 把 `projection-gate` 的 image/args 換成 no-op 但名字不動 → policy 只驗 presence-by-name，全綠但 gate 已解除；(c) **兩步 label-strip**——update 1 只剝 DaemonSet 標籤（gate 完好，policy pass；註：單次 update 同時剝標籤+剝 init **會**被抓，objectSelector 對 old/new 任一 match 即評估）、update 2 再剝 init（binding 不 match → skip）。沒有任何叢集內 admission policy 能約束控制該叢集的人；(b)(c) 屬蓄意繞過，防線是 GitOps PR review。offline 驗證（manifest 結構 + CEL 邏輯 model + 整條 CEL 全文釘死）見 `tests/shared/test_projection_gate_vap.py`；真 enforcement 靠上述真叢集檢查表。
-- **部署面註記**：本 manifest 放在 `k8s/03-monitoring/`，會隨 getting-started 的 `kubectl apply -f k8s/03-monitoring/*.yaml` loop 一併安裝——需 **K8s ≥1.30**（GA API）與 **cluster-scope** 權限（admissionregistration 資源非 namespaced）；1.29- 叢集或 namespace-scoped 安裝者會在這兩個檔上吃 error（可安全跳過，policy 是縱深非必需）。
+#### 8.9.3 `LogProjectionWriteFailing`（warning）
+
+產生器寫輸出 ConfigMap 失敗持續 15 分鐘，上一份設定照舊生效。衝突代表有別的寫入者（第二個產生器、手動編輯）；API 錯誤的原因在產生器 log。
+
+⚠️ **容量上限**：ConfigMap 的 data 上限是 1 MiB。量測（chart 預設樣板）：不含租戶約 47 KB，每多一個投影租戶約 2.9 KB，約 **340 個投影租戶**就會超過，之後每次寫入都被 API server 拒絕（log 裡是 `Too long` 或 `too large`）：新開旗標的租戶不再得到副本、剛關的仍保留。接近這個數量前要先處理（見 ADR-021 已知限制）。
+
+```bash
+kubectl logs deploy/<vector>-log-projection -n <ns>
+kubectl auth can-i update configmap/<vector>-projection -n <ns> \
+  --as=system:serviceaccount:<ns>:<vector>-log-projection
+```
+
+#### 8.9.4 `LogProjectionConfigNotLoaded`（warning）
+
+某個 Vector Pod 連續 10 分鐘沒有回報產生器那份設定的雜湊：它還在跑舊設定（Vector 拒絕載入不了的設定、繼續跑舊的，且不記失敗 metric）。10 分鐘涵蓋 kubelet 同步 ConfigMap 與 Vector 的 poll。產生器沒有回報雜湊時不評估（那是 §8.9.6 的事）。
+
+```bash
+kubectl logs <vector-pod> -n <ns> -c vector | grep -i "reload"   # 找 reload aborted 與原因
+```
+
+Vector 拒絕的設定是 chart 或產生器的 bug。
+
+#### 8.9.5 `LogProjectionEmptyFallback`（critical）
+
+輸出 ConfigMap 還沒有設定、又沒有可用輸入，產生器寫了不含任何租戶的設定（只有平台 `0:0` 副本）。通常與 §8.9.1 同時出現（新安裝 RBAC、namespace 或 ConfigMap 設錯；tenant-api 的 state ConfigMap 還沒建）。第一次讀到可用輸入就自己恢復，**不必重啟**。
+
+#### 8.9.6 `LogProjectionGeneratorStuck`（critical）
+
+kube-state-metrics 看到產生器 Deployment 的 `log-projection` 容器（`kube_pod_container_status_waiting_reason{container="log-projection"}`）卡在 `CrashLoopBackOff`／`ImagePullBackOff`／`ErrImagePull`／`InvalidImageName`／`CreateContainerConfigError`。Vector Pod 照舊跑最後一份設定、照常送 log，但租戶分區不再跟著帳本與 conf.d 變動。
+
+```bash
+kubectl describe pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection | grep -A3 "State:\|Reason:"
+# ImagePullBackOff：logProjection.generator.image 拉不到（tenant-api 的 tag 還沒發布，或節點沒有憑證）
+# CrashLoopBackOff：kubectl logs deploy/<vector>-log-projection -n <ns> --previous
+```
+
+⚠️ 釘的 tenant-api tag 可以先於該版發布（CI 不解析 `ghcr.io/vencil/` 的 tag）；在那一版發布前開 `logProjection.enabled` 會落到這條告警。全新安裝時它還會讓 Vector Pod 一直退出重啟（輸出 ConfigMap 沒有 `vector.yaml`）。
+
+#### 8.9.7 `VectorNotStarting`（critical）
+
+kube-state-metrics 看到 Vector DaemonSet 的 `vector` 容器卡在 `CrashLoopBackOff` 等等待原因。跑著的 Pod 遇到載入不了的新設定會保留舊的（§8.9.4 負責）；但**剛啟動或重啟**的 Pod（新節點、OOM、rollout）讀到載入不了的設定、或輸出 ConfigMap 還沒有 `vector.yaml`，就會退出重啟，而且不會回報任何雜湊，§8.9.4 看不到它。這條告警與是否開投影無關：Vector 起不來，那個節點的 log 就沒有收。
+
+```bash
+kubectl logs <vector-pod> -n <ns> -c vector --previous   # 找 Configuration error 與原因
+```
+
+**觀測層自身的盲點**：(a) 產生器活著但 scrape 斷了，§8.9.1–8.9.5 會失明；KSM 路徑（§8.9.6）不受影響。(b) `logProjection` 沒開時不部署產生器與 Service，所以不設「metric absent」哨兵（否則每個沒用投影的部署都會假性告警）。
 
 ## Refs
 
@@ -885,5 +944,5 @@ kubectl delete pod <stuck-vector-pod> -n <ns>   # 修好後，讓它以正確 sp
 - 產生 audit JSON 的 Envoy access_log：`helm/federation-gateway/files/envoy.yaml`
 - ADR-020 §稽核日誌與指標
 - ADR-021 §稽核（#609 PR-4 觀測層）
-- ADR-021 §平台副本與租戶副本 投影 GATE 觀測（#908 PR-3a，§8.9）：[#908](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/908)
+- ADR-021 §平台副本與租戶副本 投影由帳本產生（log-projection 產生器，§8.2／§8.9）：[#4212](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4212)
 - Consumer #2：[#552](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/552)

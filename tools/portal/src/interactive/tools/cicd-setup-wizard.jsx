@@ -2,7 +2,6 @@
 title: "CI/CD Setup Wizard"
 version: v2.9.0
 lang: en
-related: [self-service-portal, template-gallery, onboarding-checklist]
 dependencies: [
   "cicd-setup-wizard/fixtures/wizard-defaults.js",
   "cicd-setup-wizard/utils/generators.js",

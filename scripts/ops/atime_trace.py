@@ -956,7 +956,7 @@ def measure_semantics(work: str) -> dict[str, bool]:
     script = path("s.sh")
     with open(script, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("#!/bin/sh\ntrue\n")
-    os.chmod(script, 0o755)
+    os.chmod(script, 0o755)  # nosec B103  # the probe execs this script; group/other need no write
     out["execve"] = moved(script, lambda: _run_quiet([script], work))
 
     link = path("link")

@@ -214,7 +214,7 @@ The platform self-monitoring alerts (`rule-packs/rule-pack-platform.yaml`, `Watc
 |---|---|---|
 | `threshold-exporter` | `rules.mode: operator` (`rules.operator.serviceMonitor.enabled` defaults to `true`) | `threshold-exporter` |
 | `tenant-api` | `serviceMonitor.enabled: true` | `tenant-api` |
-| `vector` | `serviceMonitor.enabled: true` (each endpoint follows its Service: `metrics.enabled` / `tenantProjections`) | `vector-metrics`, `vector-projection-gate-metrics` |
+| `vector` | `serviceMonitor.enabled: true` (each endpoint follows its Service: `metrics.enabled` / `logProjection.enabled`) | `vector-metrics`, `vector-log-projection-metrics` |
 | `federation-gateway` | `serviceMonitor.enabled: true` (needs `auditLog.enabled`, on by default) | `federation-gateway` |
 | `federation-reconciler` | `serviceMonitor.enabled: true` | `federation-reconciler` |
 
@@ -226,7 +226,7 @@ Each ServiceMonitor selects the Service carrying `dynamic-alerting.io/scrape: pl
 |---|---|---|
 | `threshold-exporter` | `networkPolicy.allowExternal` / `prometheusNamespace` / `prometheusPodLabels` (see 1b) | metrics port open to any source |
 | `tenant-api` | `networkPolicy.prometheusNamespace` + the pod-scoped allow-list `networkPolicy.internalPortAllow.prometheus` (raw `app=prometheus`) and `.prometheusOperator` (kube-prometheus-stack's `app.kubernetes.io/name=prometheus`) | pods with either label in `monitoring`; 8080 serves only probes and metrics (identity headers get 400), and the list admits only the Prometheus scrapers |
-| `vector` | the chart ships no NetworkPolicy | — |
+| `vector` | `networkPolicy.scrapeNamespaceLabel` (Vector's metrics port; with `logProjection`, a NetworkPolicy of the same shape covers the generator's metrics port) | any pod in `monitoring`; `null` = any namespace |
 | `federation-gateway` | `networkPolicy.scrapeNamespaceLabel` (label of Prometheus's namespace) | any pod in `monitoring`; `null` = any namespace (`{}` does not clear the default — Helm merges maps) |
 | `federation-reconciler` | `networkPolicy.scrapeNamespaceLabel` (scrape ingress); its VictoriaLogs egress has its own `networkPolicy.victorialogsNamespaceLabel` and does not widen with `null` | same |
 

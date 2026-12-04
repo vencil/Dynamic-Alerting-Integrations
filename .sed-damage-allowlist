@@ -301,3 +301,5 @@ tests/shared/_fault_injection/fixtures/validate-mapping/minimal.yaml
 # #4226: the tests of the removed conversion engine left; the parse helpers onboard reads keep theirs.
 tests/ops/test_migrate_ast.py
 tests/ops/test_migrate_v3.py
+# #4212: the projection gate retired; the fragment keeps only the tenant-api `state show/restore --from` fix.
+changelog.d/4164-projection-gate-reads-tenant-api.md

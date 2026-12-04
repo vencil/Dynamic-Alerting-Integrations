@@ -103,14 +103,14 @@ jobs:
         run: pip install pre-commit pyyaml -c requirements/ci-constraints.txt
 
       # #2115 0-B/B4: `platform-data-check` reads the tenants through
-      # `da-guard served-values`; its wrapper (scripts/ops/with_da_guard.sh)
+      # `da-guard served-values`; its wrapper (scripts/ops/with_da_binaries.sh)
       # builds .build/da-guard with `make da-guard-build`, which needs go. Without
       # this step the hook fails by name (go is not on PATH), never passes.
       # ADR-036 §12: `admin-config-schema-check`'s wrapper
-      # (scripts/ops/with_admin_config_tools.sh) builds .build/tenant-api and
-      # .build/da-crdecode the same way.
+      # (scripts/ops/with_admin_config_tools.sh) builds .build/tenant-api the
+      # same way.
       # #3206: a hook that reads a prometheus.yml builds .build/da-read
-      # (scripts/ops/with_da_read.sh) from its own module.
+      # (scripts/ops/with_da_binaries.sh) from its own module.
       # The build cache all of them compile against is main's, restored by the
       # go-build-cache action (its header says why not setup-go's cache).
       - name: Set up Go (da-guard / tenant-api / da-crdecode / da-read for the lint hooks)
@@ -530,7 +530,7 @@ jobs:
         run: pip install pyyaml -c requirements/ci-constraints.txt
 
       # #2858: the RETIRE gate reads the declared exporter kinds through `da-guard served-values`;
-      # its wrapper (scripts/ops/with_da_guard.sh) builds .build/da-guard with
+      # its wrapper (scripts/ops/with_da_binaries.sh) builds .build/da-guard with
       # `make da-guard-build`, which needs go. Without this step the gate fails
       # by name (go is not on PATH), never passes.
       - name: Set up Go (da-guard for the RETIRE-ordering gate; da-read / da-crdecode)
@@ -559,7 +559,7 @@ jobs:
         # delete-only PRs). Forbids stranding tenant_expected_exporter → a
         # false-positive TenantExporterAbsent critical against a de-provisioned tenant.
         run: |
-          bash scripts/ops/with_da_guard.sh bash scripts/ops/with_da_crdecode.sh python scripts/tools/lint/check_retire_drift.py --ci
+          bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_retire_drift.py --ci
 
       # Download-caches for the 3 pinned tarballs this job curls every run
       # (promtool / vmutils / pint — see the Lint job's hadolint step for the
@@ -859,7 +859,7 @@ jobs:
       # #3206 (ADR-036 §12): the manifests are read through da-crdecode
       # (kubectl's reading); the wrapper builds it with the setup-go above.
       - name: "ConfigMap mount completeness (#869 dead-rule guard)"
-        run: bash scripts/ops/with_da_crdecode.sh python scripts/tools/lint/check_configmap_mount_completeness.py --ci
+        run: bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_configmap_mount_completeness.py --ci
 
       # #741 S3b: the deployed custom-alert pack is COMPILED from the live conf.d
       # _custom_alerts (not hand-edited). This is the source→pack drift gate that
@@ -868,14 +868,14 @@ jobs:
       # #3042: the compiler reads the tree as the exporter serves it (da-guard
       # served-values); the wrapper builds .build/da-guard with the setup-go above.
       - name: "Custom-alert pack matches live conf.d source (HARD gate — #741 S3b)"
-        run: bash scripts/ops/with_da_guard.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir components/threshold-exporter/config/conf.d
+        run: bash scripts/ops/with_da_binaries.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir components/threshold-exporter/config/conf.d
 
       # #3679: the runtime canary's custom-alert rules are the same compiler's
       # output for tests/rulepacks/runtime-canary-recipe/; a compiler change that
       # regenerates the pack above must regenerate the canary too
       # (`make runtime-canary-compile`).
       - name: "Runtime canary matches its recipe's compiler output (HARD gate — #3679)"
-        run: bash scripts/ops/with_da_guard.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir tests/rulepacks/runtime-canary-recipe --out tests/rulepacks/runtime-canary.compiled.rules.yaml
+        run: bash scripts/ops/with_da_binaries.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir tests/rulepacks/runtime-canary-recipe --out tests/rulepacks/runtime-canary.compiled.rules.yaml
 
       # SEC-AUDIT #741: promtool-check the GENERATED custom-alert pack itself. The
       # drift gate above only compares STRUCTURE (source↔pack), and the unit-test
@@ -933,18 +933,20 @@ jobs:
       # #4043: the tests of check_exporter_queries.py that derive names with
       # query-exporter's own code skip where it is not installed — and the Python
       # Tests job does not install it. Here it is, so they run here, and
-      # QUERY_EXPORTER_REQUIRED=1 turns a missing package into a failure.
+      # QUERY_EXPORTER_REQUIRED=1 turns a missing package into a failure. The
+      # --json stdout contract's check_exporter_queries cases run here too: only
+      # here does the tool reach its document (#4206 §4).
       - name: "check_exporter_queries tests with query-exporter present (HARD gate — #4043)"
         env:
           QUERY_EXPORTER_REQUIRED: "1"
-        run: python -m pytest tests/lint/test_check_exporter_queries.py -q -p no:cacheprovider
+        run: python -m pytest tests/lint/test_check_exporter_queries.py tests/shared/test_json_stdout_contract.py -q -p no:cacheprovider -k check_exporter_queries
 
       # ⛔ One command, nothing around it: tests/ops/test_exporter_queries_runtime_wiring.py
       # refuses anything else in this `run:` (a pipe, `||`, a condition, a second
       # line), because each is a way for the step to pass without the check.
       # The comparison reads the rule pack the way Prometheus does (da-read).
       - name: "Oracle queries run against a real Oracle and serve the derived names (HARD gate — #3833)"
-        run: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/exporter_queries_runtime.sh oracle
+        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh oracle
 
   exporter-queries-db2:
     # #3833: the runtime half of check_exporter_queries.py for the DB2 pack —
@@ -988,7 +990,7 @@ jobs:
       # ⛔ One command, nothing around it (see the Oracle step in Lint Rule Packs).
       # The comparison reads the rule pack the way Prometheus does (da-read).
       - name: "DB2 queries run against a real DB2 and serve the derived names (HARD gate — #3833)"
-        run: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/exporter_queries_runtime.sh db2
+        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh db2
 
   exporter-capture-packs:
     # #3833 (owner ruling 2026-11-28): the list of metrics an exporter serves
@@ -1077,7 +1079,7 @@ jobs:
       - name: "Pack selectors are served by the pinned exporter (HARD gate — #3833)"
         env:
           PACK: ${{ matrix.pack }}
-        run: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/exporter_capture_runtime.sh "$PACK"
+        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_capture_runtime.sh "$PACK"
 
   exporter-capture-gate:
     # Aggregation gate for the matrix above: the required check, whatever the
@@ -1202,7 +1204,7 @@ jobs:
         # registry. 0 Critical / baseline-High exempt -> exit 0; a new Critical
         # or unregistered High -> exit 1 (fails this required-check job).
         # Also runs the native, WARN-only PSS namespace-label rule (#1018).
-        run: bash scripts/ops/with_da_crdecode.sh python3 scripts/tools/lint/check_k8s_manifests.py --ci
+        run: bash scripts/ops/with_da_binaries.sh python3 scripts/tools/lint/check_k8s_manifests.py --ci
 
   python-tests-run:
     # Not the required check: "Python Tests" is reported by the python-tests

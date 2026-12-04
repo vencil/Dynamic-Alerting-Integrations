@@ -10,7 +10,7 @@ plus go-build-cache.yaml (the one writer, on push to main). Held here:
     `go test` uses the composite and no `actions/setup-go` of its own.
     "Builds" is read from the job: a `run:` that calls scripts/ops/go_build.sh,
     `make` with a target whose recipe calls $(GO_BUILD) (read from the
-    Makefile), a with_da_*.sh / with_admin_config_tools.sh wrapper, or
+    Makefile), a with_da_binaries.sh / with_admin_config_tools.sh wrapper, or
     VIBE_TEST_GO_BINARIES=build in its env.
     ⚠️ A job that builds only through something it does not name (the lint
     job's pre-commit hooks call the wrappers) is outside that reading; the
@@ -156,7 +156,7 @@ def test_pull_request_builder_jobs_use_the_composite() -> None:
                 {"run": "make da-guard-build"}]}, 3),  # stale cache, no composite, own Go
     ({"steps": [{"uses": "actions/setup-go@v6"},
                 {"run": "sh scripts/ops/go_build.sh a b c"}]}, 2),
-    ({"steps": [{"run": "bash scripts/ops/with_da_read.sh x"}]}, 1),  # no composite
+    ({"steps": [{"run": "bash scripts/ops/with_da_binaries.sh x"}]}, 1),  # no composite
     ({"env": {"VIBE_TEST_GO_BINARIES": "build"}, "steps": [{"run": "pytest"}]}, 1),
     ({"steps": [{"uses": COMPOSITE}, {"run": "make da-read-build"}]}, 0),
     ({"steps": [{"uses": "actions/setup-go@v6"},

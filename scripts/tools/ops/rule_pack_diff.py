@@ -34,8 +34,11 @@ What is reported but NOT flagged breaking:
       block; pyyaml appends \\n) and `expr: "..."` (quoted) with the
       same PromQL body compare equal.
     - Annotation changes (informational; no operational impact)
-    - `for:` duration changes (alert still fires on same condition,
-      just at a different latency)
+    - Every other rule field — `for:`, `keep_firing_for:` and whatever
+      Prometheus' rule format adds next — old and new value side by side
+      (`fields_changed`). The set is not listed here: Prometheus' rule
+      loader refuses a field it does not know, so every field a loaded
+      rule carries is one it acts on, and each is compared (#4462).
     - Same-name count anomalies (informational; pathological packs only)
 
 Known limitations (out of MVP scope, document for follow-up):
@@ -46,10 +49,6 @@ Known limitations (out of MVP scope, document for follow-up):
       sensitivity but this tool will report "no diff". Customers
       doing a critical-path upgrade should also `diff` the
       `groups[*]` fields outside of `rules[*]` manually.
-    - Rule fields not in the comparison set (e.g. `keep_firing_for`
-      added in newer Prometheus versions) are not diffed. None of the
-      shipped rule packs use these as of v2.8.0; revisit when they
-      appear.
     - `expr:` semantic equivalence is not decided. A rewrite from
       `up == 0` to `absent(up)` is reported as `expr_changed` even
       though they mean similar things — left to the human reviewer.
@@ -210,6 +209,27 @@ def _normalize_expr(value) -> str | None:
     return value
 
 
+#: Rule fields with a comparison of their own; every other field a loaded
+#: rule carries goes through ``_field_diff``. ``_group`` / ``_kind`` are
+#: added by ``extract_rules``.
+_COMPARED_APART = frozenset({"alert", "record", "expr", "labels", "annotations",
+                             "_group", "_kind"})
+
+
+def _field_diff(v1: dict, v2: dict) -> dict[str, tuple]:
+    """{field: (v1_value, v2_value)} for each rule field outside
+    ``_COMPARED_APART`` whose value differs; None stands for "not set".
+
+    Prometheus' rule loader refuses a field it does not know (the packs are
+    read through it), so the keys seen here are exactly the fields of its
+    rule format — ``for``, ``keep_firing_for`` today — and a field it adds
+    later is compared without a change here (#4462).
+    """
+    fields = (set(v1) | set(v2)) - _COMPARED_APART
+    return {f: (v1.get(f), v2.get(f)) for f in sorted(fields)
+            if v1.get(f) != v2.get(f)}
+
+
 def _classify_modification(v1: dict, v2: dict) -> dict:
     """Compare two same-named rules. Return a change descriptor.
 
@@ -219,8 +239,13 @@ def _classify_modification(v1: dict, v2: dict) -> dict:
         labels_removed: set      — keys in v1.labels not in v2.labels
         label_values_changed: {key: (v1_val, v2_val)} — value-only changes
         annotation_changed: bool — annotation:` differs (informational)
-        for_changed: bool        — `for:` duration differs
+        fields_changed: {field: (v1_val, v2_val)} — every other rule field
+                                   that differs (`for`, `keep_firing_for`, …);
+                                   None for a side that does not set it
         kind_changed: bool       — alert vs record (very breaking)
+
+    Every value is falsy when nothing changed, so ``any(change.values())``
+    is "this rule changed" — no second list of fields to keep in step.
     """
     l1_keys = _label_keys(v1)
     l2_keys = _label_keys(v2)
@@ -231,7 +256,7 @@ def _classify_modification(v1: dict, v2: dict) -> dict:
         "labels_removed": sorted(l1_keys - l2_keys),
         "label_values_changed": _label_value_diff(v1, v2),
         "annotation_changed": v1.get("annotations") != v2.get("annotations"),
-        "for_changed": v1.get("for") != v2.get("for"),
+        "fields_changed": _field_diff(v1, v2),
         "kind_changed": v1.get("_kind") != v2.get("_kind"),
     }
 
@@ -299,17 +324,7 @@ def diff_packs(v1: dict, v2: dict) -> dict:
                 # per-field comparison (no counterpart to compare).
                 continue
             change = _classify_modification(v1_rule, v2_rule)
-            if any(
-                [
-                    change["expr_changed"],
-                    change["labels_added"],
-                    change["labels_removed"],
-                    change["label_values_changed"],
-                    change["annotation_changed"],
-                    change["for_changed"],
-                    change["kind_changed"],
-                ]
-            ):
+            if any(change.values()):
                 entry = {
                     "name": name,
                     "group_v1": v1_rule.get("_group"),
@@ -366,6 +381,23 @@ def diff_packs(v1: dict, v2: dict) -> dict:
 # ─── Rendering ────────────────────────────────────────────────────────
 
 
+def _shown(value) -> str:
+    """A rule field's value in the text report; "(unset)" for absent."""
+    return "(unset)" if value is None else str(value)
+
+
+def _informational(change: dict) -> list[str]:
+    """The non-breaking parts of *change*, one short note each."""
+    notes = []
+    if change["expr_changed"]:
+        notes.append("expr")
+    if change["annotation_changed"]:
+        notes.append("annotations")
+    for field, (old, new) in change["fields_changed"].items():
+        notes.append(f"{field}: {_shown(old)} → {_shown(new)}")
+    return notes
+
+
 def render_text(report: dict, *, from_path: str, to_path: str) -> None:
     """Print human-readable diff."""
     c = report["counts"]
@@ -417,6 +449,9 @@ def render_text(report: dict, *, from_path: str, to_path: str) -> None:
                     print(f"        label {k}: {v1!r} → {v2!r}")
             if change["kind_changed"]:
                 print("        kind: alert ↔ record swap (silencer matchers don't apply to recording rules)")
+            # The same rule's other changes are not hidden behind the breaking ones.
+            for note in _informational(change):
+                print(f"        {note}")
         print()
 
     non_breaking_mods = [
@@ -429,15 +464,7 @@ def render_text(report: dict, *, from_path: str, to_path: str) -> None:
             f"Modified ({len(non_breaking_mods)} non-breaking — review for semantic changes):"
         )
         for entry in non_breaking_mods:
-            change = entry["change"]
-            notes = []
-            if change["expr_changed"]:
-                notes.append("expr")
-            if change["annotation_changed"]:
-                notes.append("annotations")
-            if change["for_changed"]:
-                notes.append("for")
-            print(f"    ~ {entry['name']}  ({', '.join(notes)})")
+            print(f"    ~ {entry['name']}  ({', '.join(_informational(entry['change']))})")
         print()
 
     if report.get("count_anomalies"):

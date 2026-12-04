@@ -2,7 +2,6 @@
 title: "Runbook Viewer"
 version: v2.9.0
 lang: en
-related: [alert-simulator, alert-timeline, health-dashboard]
 ---
 
 import React, { useState, useMemo } from 'react';

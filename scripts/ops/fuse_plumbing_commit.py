@@ -238,7 +238,7 @@ def plumbing_commit(
 ) -> str:
     """Commit via plumbing. Returns new commit SHA. Skips hooks."""
     # 1. Build temp index seeded from HEAD
-    with tempfile.NamedTemporaryFile(prefix="plumb_idx_", dir="/tmp", delete=False) as tf:
+    with tempfile.NamedTemporaryFile(prefix="plumb_idx_", delete=False) as tf:
         idx_path = tf.name
     try:
         env = {"GIT_INDEX_FILE": idx_path}
