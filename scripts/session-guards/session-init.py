@@ -62,7 +62,7 @@ except Exception:  # pragma: no cover — standalone fallback, never block
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _guardlib as gl  # noqa: E402  (#3598: the one reader of the payload)
 
-MARKER_DIR = Path("/tmp")
+MARKER_DIR = Path("/tmp")  # nosec B108  # a fixed marker path other sessions and docs look for
 MARKER_PREFIX = "vibe-session-init"
 
 # Telemetry 事件種類
@@ -285,7 +285,7 @@ def _heal_pre_commit_shebang(repo_root: Path) -> str:
         # line, and a CRLF-terminated `#!/usr/bin/env python3` makes the
         # kernel look for the interpreter "python3\r" ("bad interpreter").
         hook.write_text(new_content, encoding="utf-8", newline="\n")
-        os.chmod(hook, 0o755)
+        os.chmod(hook, 0o755)  # nosec B103  # a git hook must be executable
         return f"healed: {interp} → /usr/bin/env python3"
     except OSError as exc:
         return f"write failed: {exc}"
@@ -309,7 +309,7 @@ def _install_commit_msg_hook(repo_root: Path) -> str:
         existed_before = dst.exists()
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(src_bytes)
-        os.chmod(dst, 0o755)
+        os.chmod(dst, 0o755)  # nosec B103  # an installed hook must be executable
         return "updated" if existed_before else "installed"
     except OSError as exc:
         return f"install failed: {exc}"

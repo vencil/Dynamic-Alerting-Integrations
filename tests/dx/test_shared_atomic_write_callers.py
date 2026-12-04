@@ -273,10 +273,10 @@ CALLERS: dict[str, Caller] = {
         _setup_planning_index),
     # #3981, fourth batch: both write through sync_schema.write_targets.
     "reserved_key_lists": Caller(
-        "sync_schema", "scripts/tools/dx/sync_schema.py:662", None,
+        "sync_schema", "scripts/tools/dx/sync_schema.py:678", None,
         _setup_reserved_key_lists),
     "recipe_contract": Caller(
-        "gen_recipe_contract", "scripts/tools/dx/sync_schema.py:662", None,
+        "gen_recipe_contract", "scripts/tools/dx/sync_schema.py:678", None,
         _setup_recipe_contract),
 }
 

@@ -2,7 +2,6 @@
 title: "Cost Estimator"
 version: v2.9.0
 lang: en
-related: [roi-calculator, capacity-planner, migration-roi-calculator]
 dependencies: [
   "cost-estimator/calc.js"
 ]

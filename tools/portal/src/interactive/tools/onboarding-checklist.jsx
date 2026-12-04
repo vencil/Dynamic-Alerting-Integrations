@@ -2,7 +2,6 @@
 title: "Onboarding Checklist Generator"
 version: v2.9.0
 lang: en
-related: [wizard, architecture-quiz, glossary]
 ---
 
 import React, { useState, useMemo } from 'react';

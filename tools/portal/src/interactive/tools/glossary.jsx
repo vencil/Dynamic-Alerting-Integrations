@@ -2,7 +2,6 @@
 title: "Interactive Glossary"
 version: v2.9.0
 lang: en
-related: [schema-explorer, wizard, onboarding-checklist]
 dependencies: [
   "_common/components/EmptyState.jsx"
 ]

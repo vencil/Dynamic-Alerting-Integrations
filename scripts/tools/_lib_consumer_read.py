@@ -108,6 +108,8 @@ import _lib_tool_fault  # noqa: E402  (#3862: where "this reader did not run" is
 
 CRDECODE_BINARY_NAME = "da-crdecode"
 DA_READ_BINARY_NAME = "da-read"
+#: da-read's subcommand for rule files, as run and as a tool fault names it.
+_RULES_SUBCOMMAND = "prometheus-rules"
 TIMEOUT_SECONDS = 60
 
 # The one register of the environment variables that name a reader binary
@@ -818,6 +820,7 @@ def _is_label_flow(entry) -> bool:
     """*entry* has the shape of one ``promql-label-flow`` answer."""
     verdicts = ("kept", "dropped", "unknown")
     return (isinstance(entry, dict) and entry.get("result") in verdicts
+            and entry.get("presence") in ("never", "maybe")
             and isinstance(entry.get("set_matches"), list)
             and all(isinstance(h, dict) and h.get("lhs") in verdicts
                     and h.get("op") in ("and", "unless")
@@ -839,7 +842,9 @@ def promql_label_flow(label: str, exprs: "list[str]", records: "dict[str, list[d
     ``LABEL_ALIASES``'. Each entry is ``{"result": V, "set_matches": [{"op":
     "and"|"unless", "start": int, "end": int, "lhs": V}, …]}``, V one of
     ``"kept"`` / ``"dropped"`` / ``"unknown"`` (byte offsets into the UTF-8
-    encoding). *metrics* ({raw metric name: "without"|"by-job"|"unknown"})
+    encoding), and ``"presence"``: ``"never"`` when no series it yields can
+    carry *label* (a proof), ``"maybe"`` otherwise (#4447; ``"dropped"`` is
+    not ``"never"``: ``<kept> or vector(0)`` is dropped and maybe). *metrics* ({raw metric name: "without"|"by-job"|"unknown"})
     and *jobs* (the scrape jobs every target of which carries *label*) are
     what the scrape says about it (#4137); a raw metric not in *metrics* is
     TAKEN to carry *label*. Both are required: ⛔ a caller that leaves them
@@ -1293,7 +1298,7 @@ def _rule_results_of(given: "list[str]", resolved: "str | None", *,
     every file still reads, it is the tool fault at once."""
     # Absolute paths never start with `-`, so none is read as stdin.
     absolute = [os.path.abspath(p) for p in given]
-    args = ["prometheus-rules", *absolute]
+    args = [_RULES_SUBCOMMAND, *absolute]
     proc, lines = _invoke(resolved, DA_READ_BINARY_NAME, DA_READ_ENV, "make da-read-build",
                           args, None)
     # rc 0 is "every file read"; rc 2 with the refusal document (`_refusal`:
@@ -1381,20 +1386,41 @@ def prometheus_rule_text_results(texts: "Iterable[tuple[str, str | bytes]]",
     once, so the texts are written to files in a private temporary directory
     (mode 0700, removed before this returns) and handed over by path; nothing
     of the temporary paths is left in the result.
+
+    A temporary directory or file that cannot be had (a full disk, a file-size
+    limit, an unwritable TMPDIR) is :class:`ConsumerReadError` — the reading
+    could not be had, as for a binary that is not there (#4296) — not an
+    ``OSError`` for the crash handler. It names no temporary path: the
+    directory is gone by the time the caller prints it. da-read did not run,
+    so it is recorded as a tool fault (``exec_failed``): the generator
+    service answers 503, not findings against the write it was judging.
     """
     pairs = [(name, text.encode("utf-8") if isinstance(text, str) else text)
              for name, text in texts]
     if not pairs:
         return []
-    with tempfile.TemporaryDirectory(prefix="da-read-rules-") as tmp:
-        os.chmod(tmp, 0o700)   # mkdtemp's mode already; said here, not assumed
+    try:
+        tmp_dir = tempfile.TemporaryDirectory(prefix="da-read-rules-")
+    except OSError as e:
+        _fault(DA_READ_BINARY_NAME, [_RULES_SUBCOMMAND], "exec_failed")
+        raise ConsumerReadError(
+            f"cannot create a temporary directory for da-read's rule files: "
+            f"{e.strerror or e}") from e
+    with tmp_dir as tmp:
         paths = []
-        for i, (_name, data) in enumerate(pairs):
-            p = os.path.join(tmp, f"{i}.yml")
-            fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as fh:
-                fh.write(data)
-            paths.append(p)
+        try:
+            os.chmod(tmp, 0o700)   # mkdtemp's mode already; said here, not assumed
+            for i, (_name, data) in enumerate(pairs):
+                p = os.path.join(tmp, f"{i}.yml")
+                fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(data)
+                paths.append(p)
+        except OSError as e:
+            _fault(DA_READ_BINARY_NAME, [_RULES_SUBCOMMAND], "exec_failed")
+            raise ConsumerReadError(
+                f"cannot write da-read's rule files to a temporary directory: "
+                f"{e.strerror or e}") from e
         results = prometheus_rule_file_results(paths, binary)
     out = []
     for (name, _data), r in zip(pairs, results):

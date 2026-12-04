@@ -17,10 +17,6 @@ tools:
   desc:
     en: Find your learning path
     zh: 找到你的學習路徑
-  related:
-  - onboarding-checklist
-  - architecture-quiz
-  - rule-pack-selector
   journey_phase: deploy
   hub_section: interactive
   appears_in:
@@ -41,10 +37,6 @@ tools:
   desc:
     en: Check YAML syntax & structure
     zh: 檢查 YAML 語法與結構
-  related:
-  - config-lint
-  - schema-explorer
-  - template-gallery
   hub_section: interactive
   appears_in:
   - docs/getting-started/for-tenants.md
@@ -66,10 +58,6 @@ tools:
   desc:
     en: Pick your Rule Packs
     zh: 選擇你的 Rule Pack
-  related:
-  - rule-pack-detail
-  - dependency-graph
-  - threshold-calculator
   hub_section: interactive
   appears_in:
   - docs/getting-started/for-platform-engineers.md
@@ -90,10 +78,6 @@ tools:
   desc:
     en: Build da-tools commands
     zh: 建構 da-tools 指令
-  related:
-  - wizard
-  - onboarding-checklist
-  - glossary
   hub_section: interactive
   appears_in: []
   journey_phase: troubleshoot
@@ -112,10 +96,6 @@ tools:
   desc:
     en: Rule pack sizes, linked to the alert reference
     zh: Rule Pack 規模，連到告警參考
-  related:
-  - rule-pack-matrix
-  - rule-pack-selector
-  - runbook-viewer
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-domain-experts.md
@@ -136,10 +116,6 @@ tools:
   desc:
     en: Compute thresholds from percentiles
     zh: 從百分位計算閾值
-  related:
-  - playground
-  - alert-simulator
-  - schema-explorer
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-domain-experts.md
@@ -161,10 +137,6 @@ tools:
   desc:
     en: 24 templates covering all 13 Rule Packs with scenario + quick-start modes
     zh: 24 個模板覆蓋全部 13 個 Rule Pack，含場景模板與快速入門
-  related:
-  - playground
-  - rule-pack-selector
-  - threshold-calculator
   hub_section: advanced
   appears_in: []
   journey_phase: configure
@@ -188,12 +160,6 @@ tools:
       child routes / trace result); first-match-wins, equality matchers
     zh: 4 步 Alertmanager 路由樹模擬器（樣本告警 / 預設路由 / 子路由 / 追蹤結果）；first-match-wins，
       equality matchers only
-  related:
-  - alert-builder
-  - alert-simulator
-  - master-onboarding
-  - cicd-setup-wizard
-  - deployment-wizard
   hub_section: interactive
   appears_in: []
   journey_phase: configure
@@ -220,11 +186,6 @@ tools:
       — proxy that path to threshold-exporter yourself to use it
     zh: 經 POST /api/v1/tenants/simulate 預覽合併後的 tenant 配置（effective_config + merged_hash）；exporter 載入時會拒收的內容回 400 並點名該檔；出貨部署回「此部署不提供」，需自行把該路徑代理到
       threshold-exporter 才能使用
-  related:
-  - tenant-manager
-  - alert-builder
-  - routing-trace
-  - master-onboarding
   hub_section: interactive
   appears_in: []
   journey_phase: configure
@@ -249,12 +210,6 @@ tools:
       copy snippet into rule-packs/ or feed da-tools alert-create
     zh: 4 步 PrometheusRule 建構（identity / expression / severity / review YAML）；產出 snippet
       可貼進 rule-packs/ 或餵 da-tools alert-create
-  related:
-  - alert-simulator
-  - threshold-calculator
-  - master-onboarding
-  - cicd-setup-wizard
-  - deployment-wizard
   hub_section: interactive
   appears_in: []
   journey_phase: configure
@@ -279,11 +234,6 @@ tools:
       live metric discovery, plain-English summary); emits the _custom_alerts YAML
     zh: 免 PromQL 表單授權租戶自訂告警 recipe（6 種 recipe、live 指標發現、白話摘要）；
       產出 _custom_alerts YAML 片段
-  related:
-  - alert-builder
-  - tenant-manager
-  - threshold-calculator
-  - simulate-preview
   hub_section: interactive
   appears_in: []
   journey_phase: configure
@@ -310,12 +260,6 @@ tools:
       converge at Tenant Manager
     zh: 入門總覽 dispatcher，分 Import 路徑（既有資產走 Migration Toolkit）vs Wizard 路徑（從零走 CI/CD
       + Deployment 精靈）；兩條路徑匯流於 Tenant Manager
-  related:
-  - cicd-setup-wizard
-  - deployment-wizard
-  - onboarding-checklist
-  - tenant-manager
-  - alert-simulator
   hub_section: interactive
   appears_in: []
   journey_phase: deploy
@@ -337,10 +281,6 @@ tools:
     en: Interactive 4-step wizard to generate da-tools init command and CI/CD pipeline
       configs
     zh: 互動式四步精靈，產生 da-tools init 命令和 CI/CD 管線配置
-  related:
-  - self-service-portal
-  - template-gallery
-  - onboarding-checklist
   hub_section: interactive
   appears_in:
   - docs/scenarios/gitops-ci-integration.md
@@ -363,10 +303,6 @@ tools:
   desc:
     en: Preview alert notifications for Slack, Email, PagerDuty, Teams, Webhook
     zh: 預覽 Slack、Email、PagerDuty、Teams、Webhook 的告警通知
-  related:
-  - self-service-portal
-  - alert-simulator
-  - template-gallery
   hub_section: interactive
   appears_in: []
   journey_phase: configure
@@ -387,10 +323,6 @@ tools:
   desc:
     en: Component status, tenant overview, Rule Pack distribution, event timeline
     zh: 元件狀態、Tenant 概覽、Rule Pack 分佈、事件時間軸
-  related:
-  - health-dashboard
-  - self-service-portal
-  - alert-simulator
   hub_section: interactive
   appears_in: []
   journey_phase: monitor
@@ -409,10 +341,6 @@ tools:
   desc:
     en: PromQL to YAML preview
     zh: PromQL 轉 YAML 預覽
-  related:
-  - playground
-  - promql-tester
-  - config-diff
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-domain-experts.md
@@ -434,10 +362,6 @@ tools:
   desc:
     en: Simulate what-if scenarios
     zh: 模擬假設情境
-  related:
-  - alert-timeline
-  - runbook-viewer
-  - config-lint
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-tenants.md
@@ -458,10 +382,6 @@ tools:
   desc:
     en: Compare YAML configs
     zh: 比較 YAML 配置
-  related:
-  - config-lint
-  - playground
-  - migration-simulator
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-platform-engineers.md
@@ -485,10 +405,6 @@ tools:
   desc:
     en: Platform terminology
     zh: 平台術語
-  related:
-  - schema-explorer
-  - wizard
-  - onboarding-checklist
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-domain-experts.md
@@ -509,10 +425,6 @@ tools:
   desc:
     en: Simulated tenant health
     zh: 模擬租戶健康狀態
-  related:
-  - alert-simulator
-  - runbook-viewer
-  - alert-timeline
   hub_section: advanced
   appears_in:
   - docs/scenarios/shadow-monitoring-cutover.md
@@ -533,10 +445,6 @@ tools:
   desc:
     en: Compare all 15 packs
     zh: 比較全部 15 個 Pack
-  related:
-  - rule-pack-detail
-  - dependency-graph
-  - rule-pack-selector
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-domain-experts.md
@@ -559,10 +467,6 @@ tools:
   desc:
     en: Step-by-step from zero
     zh: 從零開始逐步引導
-  related:
-  - wizard
-  - architecture-quiz
-  - glossary
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-platform-engineers.md
@@ -584,10 +488,6 @@ tools:
   desc:
     en: Animated alert replay
     zh: 動畫告警重播
-  related:
-  - alert-simulator
-  - runbook-viewer
-  - glossary
   hub_section: advanced
   appears_in: []
   journey_phase: troubleshoot
@@ -609,10 +509,6 @@ tools:
   desc:
     en: Analyze alert noise and find optimization opportunities
     zh: 分析告警噪音，找出優化機會
-  related:
-  - alert-simulator
-  - alert-timeline
-  - health-dashboard
   hub_section: advanced
   appears_in: []
   journey_phase: monitor
@@ -632,10 +528,6 @@ tools:
   desc:
     en: Browse tenant-file YAML keys
     zh: 瀏覽租戶檔 YAML 鍵
-  related:
-  - playground
-  - glossary
-  - config-lint
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-domain-experts.md
@@ -656,10 +548,6 @@ tools:
   desc:
     en: Estimate resources
     zh: 估算資源
-  related:
-  - architecture-quiz
-  - rule-pack-matrix
-  - dependency-graph
   hub_section: advanced
   appears_in:
   - docs/architecture-and-design.md
@@ -682,10 +570,6 @@ tools:
   desc:
     en: Diagnose → Fix → Verify
     zh: 診斷 → 修復 → 驗證
-  related:
-  - alert-simulator
-  - alert-timeline
-  - health-dashboard
   hub_section: advanced
   appears_in: []
   journey_phase: troubleshoot
@@ -705,10 +589,6 @@ tools:
   desc:
     en: Rule Pack dependencies
     zh: Rule Pack 依賴關係
-  related:
-  - rule-pack-matrix
-  - rule-pack-selector
-  - capacity-planner
   hub_section: advanced
   appears_in:
   - docs/architecture-and-design.md
@@ -731,10 +611,6 @@ tools:
   desc:
     en: Best-practice validation
     zh: 最佳實踐驗證
-  related:
-  - config-diff
-  - playground
-  - schema-explorer
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-platform-engineers.md
@@ -757,10 +633,6 @@ tools:
   desc:
     en: Find your deployment pattern
     zh: 找到你的部署模式
-  related:
-  - capacity-planner
-  - dependency-graph
-  - onboarding-checklist
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-platform-engineers.md
@@ -781,10 +653,6 @@ tools:
   desc:
     en: Test queries & find rules
     zh: 測試查詢並找到規則
-  related:
-  - rule-pack-detail
-  - schema-explorer
-  - migration-simulator
   hub_section: advanced
   appears_in:
   - docs/architecture-and-design.md
@@ -808,10 +676,6 @@ tools:
   desc:
     en: Interactive platform workflow walkthrough (real da-tools commands, recorded output, no cluster)
     zh: 互動式平台工作流導覽（真實 da-tools 指令、預錄輸出、無需叢集）
-  related:
-  - wizard
-  - cli-playground
-  - onboarding-checklist
   hub_section: advanced
   appears_in:
   - docs/getting-started/for-domain-experts.md
@@ -842,10 +706,6 @@ tools:
   desc:
     en: Calculate adoption benefits
     zh: 計算平台採用效益
-  related:
-  - capacity-planner
-  - health-dashboard
-  - self-service-portal
   hub_section: advanced
   appears_in: []
   journey_phase: internal
@@ -872,10 +732,6 @@ tools:
   desc:
     en: Calculate PromQL migration benefits
     zh: 計算 PromQL 遷移效益
-  related:
-  - roi-calculator
-  - operator-setup-wizard
-  - migration-simulator
   hub_section: advanced
   appears_in: []
   journey_phase: internal
@@ -897,10 +753,6 @@ tools:
   desc:
     en: Estimate infrastructure costs based on tenant and pack configuration
     zh: 依租戶與 pack 配置估算基礎設施成本
-  related:
-  - roi-calculator
-  - capacity-planner
-  - migration-roi-calculator
   hub_section: advanced
   appears_in: []
   journey_phase: deploy
@@ -923,11 +775,6 @@ tools:
   desc:
     en: Validate configs, multi-metric alert preview, routing trace with inhibit rules
     zh: 驗證配置、多指標告警預覽、路由追蹤含 inhibit 規則
-  related:
-  - playground
-  - config-lint
-  - alert-simulator
-  - schema-explorer
   hub_section: interactive
   appears_in: []
   journey_phase: configure
@@ -949,10 +796,6 @@ tools:
   desc:
     en: Compare thresholds across tenants, detect outliers
     zh: 跨租戶閾值比較，偵測離群值
-  related:
-  - capacity-planner
-  - roi-calculator
-  - alert-noise-analyzer
   hub_section: advanced
   appears_in: []
   journey_phase: monitor
@@ -975,11 +818,6 @@ tools:
   desc:
     en: Multi-tenant overview, group management, batch operations, auth-aware UI
     zh: 多租戶概覽、群組管理、批次操作、權限感知 UI
-  related:
-  - multi-tenant-comparison
-  - config-diff
-  - playground
-  - threshold-calculator
   hub_section: interactive
   appears_in: []
   journey_phase: configure
@@ -1000,9 +838,6 @@ tools:
   desc:
     en: What-if diff of a candidate _rbac.yaml's access report for one tenant (audit-only)
     zh: 對單一租戶試算候選 _rbac.yaml 的存取報告差異（僅稽核）
-  related:
-  - tenant-manager
-  - config-diff
   hub_section: interactive
   appears_in: []
   journey_phase: configure
@@ -1023,10 +858,6 @@ tools:
   desc:
     en: Generate Helm values for Tier 1/2 deployment
     zh: 產生 Tier 1/2 部署 Helm values
-  related:
-  - architecture-quiz
-  - cicd-setup-wizard
-  - platform-health
   journey_phase: deploy
   hub_section: interactive
   appears_in: []
@@ -1048,10 +879,6 @@ tools:
   desc:
     en: Configure role-based access control
     zh: 設置角色型存取控制
-  related:
-  - config-lint
-  - tenant-manager
-  - self-service-portal
   journey_phase: deploy
   hub_section: interactive
   appears_in: []
@@ -1073,10 +900,6 @@ tools:
   desc:
     en: Interactive wizard for Prometheus Operator integration setup
     zh: Prometheus Operator 整合設定互動精靈
-  related:
-  - operator-generate
-  - deployment-wizard
-  - rbac-setup-wizard
   journey_phase: deploy
   hub_section: interactive
   appears_in: []
@@ -1102,10 +925,6 @@ tools:
   desc:
     en: Automate release notes from commits
     zh: 自動從提交產生發布說明
-  related:
-  - deployment-wizard
-  - health-dashboard
-  - platform-health
   journey_phase: internal
   hub_section: advanced
   appears_in: []
@@ -1128,10 +947,6 @@ tools:
   desc:
     en: Visualize threshold distribution across metrics
     zh: 視覺化指標中的閾值分佈
-  related:
-  - rule-pack-matrix
-  - capacity-planner
-  - multi-tenant-comparison
   journey_phase: monitor
   hub_section: advanced
   appears_in: []
@@ -1154,9 +969,6 @@ tools:
   desc:
     en: Quality, coverage & design token compliance for all interactive tools
     zh: 所有互動工具的品質、覆蓋率與設計 Token 合規概覽
-  related:
-  - threshold-heatmap
-  - config-lint
   journey_phase: monitor
   hub_section: developer
   appears_in: []

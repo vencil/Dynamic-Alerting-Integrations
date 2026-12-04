@@ -34,7 +34,7 @@ da-portal 把告警/維運能力封成瀏覽器工具，給三種角色。**各�
 - **vendor probe（離線優先）** — `make vendor-download` 把 React 18.3 / ReactDOM / Tailwind / Lucide 抓進 `docs/assets/vendor/`；瀏覽器啟動先 probe local，找不到才 fallback CDN（每個工具 bundle 透過頁面提供的這些 global 執行）
 - **不做的事** — 不在 runtime build；不持久化（無 state，資料來自 mount 的 JSON）；不轉送任何請求（不 proxy 到 tenant-api、Prometheus 或其他元件，見下方「需要登入的 portal」）
 
-> **Hub UX 細節**（工具的分類、journey-phase、related-tool 圖、search）見 [docs/interactive-tools.md](../../docs/interactive-tools.md)。本 README 只負責 operator quick-reference。
+> **Hub UX 細節**（工具的分類、journey-phase、search）見 [docs/interactive-tools.md](../../docs/interactive-tools.md)。本 README 只負責 operator quick-reference。
 
 ---
 
@@ -148,7 +148,7 @@ docker run -p 8080:80 \
 |----------|------|------|
 | `platform-data.json` | Rule Pack catalog（DB / 中介軟體 / runtime defaults） | `make platform-data` 產 |
 | `flows.json` | Guided Flows（onboarding 等順序步驟） | hand-edited |
-| `tool-registry.yaml` | 工具的 metadata SSOT（title / audience / journey_phase / related） | hand-edited |
+| `tool-registry.yaml` | 工具的 metadata SSOT（title / audience / journey_phase） | hand-edited |
 | `design-tokens.css` | 主題 CSS 變數（色 / 間距 / 字 / 明暗主題） | hand-edited，CI 跑 `check_undefined_tokens.py` |
 
 ### 改 nginx.conf
@@ -207,7 +207,7 @@ docker run -p 8080:80 \
 |------|-------------|
 | 1. 寫工具 JSX（ESM imports） | `tools/portal/src/interactive/tools/foo.jsx` |
 | 2. 加 build entry | `tools/portal/entries/foo.entry.jsx`，並把 `foo` 加進 `tools/portal/manifest.json` |
-| 3. 註冊 metadata SSOT | 編 `docs/assets/tool-registry.yaml` 加 `foo` block（title / audience / related） |
+| 3. 註冊 metadata SSOT | 編 `docs/assets/tool-registry.yaml` 加 `foo` block（title / audience） |
 | 4. Build + 測試 | `make portal-build`（esbuild → dist）+ `make test-portal`（Vitest） |
 | 5. 重新產 platform-data（如有動到 Rule Pack） | `make platform-data` |
 | 6. Lint（auto-stage） | `pre-commit run --all-files` |

@@ -2,7 +2,6 @@
 title: "YAML Schema Explorer"
 version: v2.9.0
 lang: en
-related: [playground, glossary, config-lint]
 ---
 
 import React, { useState, useMemo } from 'react';

@@ -45,7 +45,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import json
 import os
 import sys
 import textwrap
@@ -76,7 +75,7 @@ from _lib_python import (  # noqa: E402, F401
 )
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, die_caller_error,
-    effective_crash_exit_code)
+    effective_crash_exit_code, json_file_text)
 import _lib_input  # noqa: E402  (#3751: --config-dir is a declared input)
 from _lib_prompt import prompt_line  # noqa: E402  (#3822: the one stdin read)
 
@@ -592,9 +591,9 @@ def _assembled_output_mode(routes: list[dict], receivers: list[dict], inhibit_ru
 
 def _write_mount_list(path: str, doc: dict) -> None:
     """Write the ``--secret-mounts-out`` document (#1560) to *path*, or exit
-    2. JSON, ``sort_keys``; ``-`` is stdout. One summary line on stderr:
-    counts and the path only."""
-    text = json.dumps(doc, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+    2. JSON in the one format (``json_file_text``, #4206); ``-`` is stdout.
+    One summary line on stderr: counts and the path only."""
+    text = json_file_text(doc, flag="--secret-mounts-out")
     _lib_io.write_operator_output_or_die(path, text, flag="--secret-mounts-out",
                                          exit_code=EXIT_CALLER_ERROR)
     n_mounted = len(doc["mounts"])
@@ -1411,13 +1410,12 @@ def findings_document(findings: list[str], *, config_dir: str,
 def write_findings_json(path: str, doc: dict) -> None:
     """Write *doc* to *path* as an operator output (#3107 v2), or exit 2.
 
-    UTF-8, ``ensure_ascii=False``, ``sort_keys``, ``allow_nan=False``. The
-    kernel opens *path* (``-`` is stdout); a failed write leaves a regular
-    file empty, never half a document (owner 2026-10-24: gar is written
-    directly, not replaced atomically).
+    The one format (``json_file_text``, #4206): the bytes ``--json`` would
+    print for *doc*. The kernel opens *path* (``-`` is stdout); a failed
+    write leaves a regular file empty, never half a document (owner
+    2026-10-24: gar is written directly, not replaced atomically).
     """
-    text = json.dumps(doc, ensure_ascii=False, sort_keys=True,
-                      allow_nan=False, indent=2) + "\n"
+    text = json_file_text(doc, flag="--findings-json")
     _lib_io.write_operator_output_or_die(path, text, flag="--findings-json",
                                          exit_code=EXIT_CALLER_ERROR)
 

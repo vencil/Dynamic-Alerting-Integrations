@@ -63,6 +63,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR,
     EXIT_OK,
     EXIT_VIOLATION,
+    json_file_text,
 )
 from _lib_output import exit_on_output_write_error, write_repo_artifact  # noqa: E402  (#1789; #3981)
 from _lib_validation import artifact_file_type  # noqa: E402  (#3981)
@@ -234,7 +235,7 @@ def main() -> int:
     # findings; the upload step runs as the same user). A failure is the one
     # line every tool prints, via the decorator on `main` (rc 2).
     write_repo_artifact(args.output,
-                        json.dumps(sarif, indent=2, ensure_ascii=False) + "\n",
+                        json_file_text(sarif, flag="--output"),
                         flag="--output", mode=0o600)
 
     total = len(findings)

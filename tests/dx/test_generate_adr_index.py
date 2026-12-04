@@ -409,6 +409,19 @@ class TestMainCli:
         assert "Traceback" not in proc.stderr
         assert "not a regular file" in proc.stderr and "--target" in proc.stderr
 
+    # #3981: a FIFO is judged before it is read or written; opened, it would
+    # block until the subprocess timeout.
+    @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
+    @pytest.mark.parametrize("mode", ["--check", "--write"])
+    def test_target_that_is_a_fifo_is_named_not_a_hang(self, tiny_repo, mode):
+        adr_dir, target = tiny_repo
+        fifo = target.parent / "fifo.md"
+        os.mkfifo(fifo)
+        proc = self._run(mode, "--adr-dir", str(adr_dir), "--target", str(fifo),
+                         expect_returncode=2)
+        assert "Traceback" not in proc.stderr
+        assert "not a regular file" in proc.stderr and "--target" in proc.stderr
+
 
 # ---------------------------------------------------------------------------
 # Status consistency across frontmatter / `## 狀態` / `.en.md` (#2664)

@@ -2,7 +2,6 @@
 title: "Alert Builder Wizard"
 version: v2.9.0
 lang: en
-related: [alert-simulator, threshold-calculator, master-onboarding, cicd-setup-wizard, deployment-wizard]
 dependencies: [
   "alert-builder/builder.js",
   "_common/components/CopyButton.jsx"
