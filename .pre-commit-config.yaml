@@ -1959,11 +1959,11 @@ repos:
         # images and the release jobs check only the charts they publish.
         # Values files and `helm template` output are read through da-crdecode;
         # a tag missing from this clone is asked of origin (ls-remote).
-        entry: bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_git_only_first_party_pins.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_git_only_first_party_pins.py
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: ^(helm/[^/]+/(values[^/]*\.ya?ml|values\.schema\.json|Chart\.ya?ml|templates/.*|files/.*)|tests/helm/victorialogs_render_baseline\.yaml|scripts/tools/lint/(check_git_only_first_party_pins|check_chart_pull_surface|check_iac_helm|check_image_pin_capability|check_init_chart_pin_published)\.py|scripts/tools/_lib_consumer_read\.py|scripts/ops/with_da_crdecode\.sh)$
+        files: ^(helm/[^/]+/(values[^/]*\.ya?ml|values\.schema\.json|Chart\.ya?ml|templates/.*|files/.*)|tests/helm/victorialogs_render_baseline\.yaml|scripts/tools/lint/(check_git_only_first_party_pins|check_chart_pull_surface|check_iac_helm|check_image_pin_capability|check_init_chart_pin_published)\.py|scripts/tools/_lib_consumer_read\.py|scripts/ops/with_da_binaries\.sh)$
 
       - id: chart-ship-surface
         name: "chart ship surface — every root file of a packaged chart must be declared SHIP or .helmignore'd (#1755)"
