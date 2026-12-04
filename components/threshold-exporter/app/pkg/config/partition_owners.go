@@ -257,7 +257,7 @@ func (c ThresholdConfig) WithKnownTenants(ids []string) ThresholdConfig {
 
 // DeclaresPartitionOwners reports whether any tenant of c writes
 // `_partition_owners` — the only case in which a caller judging part of the
-// tree needs the tree's tenants (TreeTenantIDs).
+// tree needs the tree's tenants (ScanTenantIDs).
 func (c *ThresholdConfig) DeclaresPartitionOwners() bool {
 	for _, keys := range c.Tenants {
 		if _, ok := keys[partitionOwnersKey]; ok {
@@ -267,15 +267,12 @@ func (c *ThresholdConfig) DeclaresPartitionOwners() bool {
 	return false
 }
 
-// TreeTenantIDs is every tenant the conf.d tree at root declares, by the
-// exporter's own walker (ScanDirTree: the files and declarations the
-// exporter loads). A tree the exporter would refuse — a tenant declared in
-// two files — is an error, as is a walk that fails.
-func TreeTenantIDs(root string) ([]string, error) {
-	scan, err := ScanDirTree(root, nil, nil, discardLogger)
-	if err != nil {
-		return nil, err
-	}
+// ScanTenantIDs is every tenant a conf.d walk by the exporter's own walker
+// (ScanDirTree: the files and declarations the exporter loads) found. A tree
+// the exporter would refuse — a tenant declared in two files — is an error.
+// The walk is the caller's: tenant-api's write path bounds its own
+// (treeScanTimeout and the stuck-walk breaker), so it is no call here.
+func ScanTenantIDs(scan *TreeScan) ([]string, error) {
 	if scan.Conflict != nil {
 		return nil, scan.Conflict
 	}

@@ -1445,13 +1445,14 @@ func (w *Writer) readMergeBodyOnly(tenantID, filePath string, merge MergeFunc) e
 // the caller can detect a byte-identical (no-op) merge. notices is validate()'s
 // advisory deprecation channel (#1231 1b), meaningful only when err is nil.
 func (w *Writer) readMergeValidate(tenantID, filePath string, merge MergeFunc, names TenantNames) (content string, existing []byte, notices []string, err error) {
-	return w.readMergeValidateIn(w.configDir, tenantID, filePath, merge, names)
+	return w.readMergeValidateIn(w.configDir, tenantID, filePath, merge, names, w.scanTree)
 }
 
 // readMergeValidateIn is readMergeValidate judged against the conf.d tree at
 // configDir — the batch staging tree's (#2900), or w.configDir. names is the
-// caller's TenantNames (validateReplacing).
-func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge MergeFunc, names TenantNames) (content string, existing []byte, notices []string, err error) {
+// caller's TenantNames, walk its bounded walk of that tree (validateReplacing).
+func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge MergeFunc, names TenantNames,
+	walk func() (*cfg.TreeScan, error)) (content string, existing []byte, notices []string, err error) {
 	content, existing, err = w.readMerge(tenantID, filePath, merge)
 	if errors.Is(err, ErrMergeNoOp) && len(bytes.TrimSpace(existing)) > 0 {
 		// The file stays as it is: nothing is written, so nothing is refused
@@ -1460,13 +1461,13 @@ func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge
 		// a successful no-op into a 400). Only the file's notices are taken
 		// from validate (#1231 F5); its errors are deliberately dropped. The
 		// caller sees ErrMergeNoOp with the notices.
-		_, notices := validateReplacing(configDir, tenantID, filePath, string(existing), false, names)
+		_, notices := validateReplacing(configDir, tenantID, filePath, string(existing), false, names, nil)
 		return "", existing, notices, err
 	}
 	if err != nil {
 		return "", existing, nil, err
 	}
-	errs, notices := validateReplacingOver(configDir, tenantID, filePath, content, false, names, existing)
+	errs, notices := validateReplacingOver(configDir, tenantID, filePath, content, false, names, existing, walk)
 	if len(errs) > 0 {
 		return "", existing, nil, fmt.Errorf("%w for %s: %s", ErrValidation, tenantID, strings.Join(errs, "; "))
 	}
@@ -2257,28 +2258,33 @@ func twinSpellingWrites(tenantID, yamlContent string, prior []byte) []string {
 // sees the migration signal on the write path itself, not only via GET /
 // POST /validate. Structural failures (bad YAML / root keys / missing tenant
 // section) return nil notices: key validation never ran.
-func validate(configDir, tenantID, tenantFilePath, yamlContent string) (errs, notices []string) {
-	return validateReplacing(configDir, tenantID, tenantFilePath, yamlContent, false, nil)
-}
-
 // validateReplacing is validate with the #2405 permission bit for replacing a
-// current file that does not parse (see eolGuardErrs). validate — the merge
-// paths' entry — passes false: a merge needs a base it can read, so the bit
-// only means something to the whole-file write paths, which pass
-// replaceUnparseableAllowed(ctx).
+// current file that does not parse (see eolGuardErrs). The merge paths pass
+// false: a merge needs a base it can read, so the bit only means something
+// to the whole-file write paths, which pass replaceUnparseableAllowed(ctx).
 //
 // names is the caller's TenantNames (TenantNamesOf(ctx)): which other
 // tenants the file declares a key-validation message may name (#3039,
-// DiscloseKeyValidation). validate passes nil, naming none.
-func validateReplacing(configDir, tenantID, tenantFilePath, yamlContent string, replaceUnparseable bool, names TenantNames) (errs, notices []string) {
-	return validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent, replaceUnparseable, names, nil)
+// DiscloseKeyValidation). nil names none.
+//
+// walk is the caller's bounded conf.d walk (scanTree under w.mu,
+// scanTreeForRead for a preview, the staging tree's stagingScan), read only
+// when the body declares `_partition_owners` (#4391: the tenants an entry may
+// name). ⛔ Never an unbounded walk: this runs under w.mu and the admission
+// token, and a walk that does not return would hold every later write
+// (CodeRabbit 4803365271). nil — a caller that drops the errs — judges the
+// entries against the body's tenants alone.
+func validateReplacing(configDir, tenantID, tenantFilePath, yamlContent string, replaceUnparseable bool, names TenantNames,
+	walk func() (*cfg.TreeScan, error)) (errs, notices []string) {
+	return validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent, replaceUnparseable, names, nil, walk)
 }
 
 // validateReplacingOver is validateReplacing for a document merged onto
 // carried, the file it replaces (the merge paths: readMergeValidateIn); nil
 // for a full body. carried decides only which non-finite thresholds are
 // this write's (nonFiniteWrites).
-func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent string, replaceUnparseable bool, names TenantNames, carried []byte) (errs, notices []string) {
+func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent string, replaceUnparseable bool, names TenantNames,
+	carried []byte, walk func() (*cfg.TreeScan, error)) (errs, notices []string) {
 	// #3064: validateShape refuses a body that declares any tenant but
 	// tenantID (TenantFileManagement on the body), so the #1681 added-section
 	// gate that used to run here against the base file had nothing left to
@@ -2304,7 +2310,7 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 	// #1231 c2: the write gate consumes KeyValidation.Errors ONLY — Notices
 	// (deprecated-key alias advisories) must never block a write; they ride
 	// the second return value instead (1b author-facing wiring).
-	kv := keyChecks(configDir, yamlContent, tcfg)
+	kv, walkErr := keyChecks(configDir, yamlContent, tcfg, walk)
 	// #3227: a reserved value the exporter ignores blocks the write only when
 	// this write puts it there; one the file already holds, read alike, is a
 	// notice — and so, #3267, a threshold value the row resolvers refuse.
@@ -2318,6 +2324,11 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 	// file a PATCH merges into); what is said about them depends on whether
 	// the caller may read them.
 	keyErrs, notices := DiscloseKeyValidation(tenantID, kv, names)
+	if walkErr != nil {
+		// Fail closed: the entries were judged against the body's tenants
+		// alone (an entry naming another tenant is refused above); say why.
+		keyErrs = append(keyErrs, walkErr.Error())
+	}
 	// S5 shift-left preflight (ADR-024 §5): validate the tenant's OWN `_custom_alerts`
 	// recipes in-process (Go-native, no promtool/Python). Stateless per-tenant —
 	// cross-inheritance collisions + compiler template bugs stay the CI compiler's
@@ -2436,13 +2447,17 @@ func eolGuardErrs(baseRaw []byte, baseErr error, yamlContent, tenantID string, r
 // puts there" and "what was there" are two readings by one decoder.
 // parse-tree accepted the body before this, so the decode does not fail; if
 // it did, tcfg is judged.
-func keyChecks(configDir, yamlContent string, tcfg cfg.ThresholdConfig) cfg.KeyValidationByTenant {
+//
+// walk is validateReplacing's; walkErr is why the tree's tenants could not be
+// listed for a body that declares `_partition_owners` (nil otherwise).
+func keyChecks(configDir, yamlContent string, tcfg cfg.ThresholdConfig,
+	walk func() (*cfg.TreeScan, error)) (kv cfg.KeyValidationByTenant, walkErr error) {
 	kvCfg := tcfg
 	if decoded, err := cfg.DecodeTenantBody([]byte(yamlContent)); err == nil {
 		kvCfg = decoded
 	}
 	if configDir == "" {
-		return kvCfg.ValidateTenantKeysByTenant()
+		return kvCfg.ValidateTenantKeysByTenant(), nil
 	}
 	// The parsed variant of MergeTenantWithRootDefaults (#708): the body is
 	// decoded above; the caller proved kvCfg.Tenants[tenantID] present.
@@ -2451,23 +2466,42 @@ func keyChecks(configDir, yamlContent string, tcfg cfg.ThresholdConfig) cfg.KeyV
 		// #4391: a `_partition_owners` entry may hand a partition only to a
 		// tenant the tree declares; the body and the root platform files
 		// alone do not say which those are.
-		merged.SetKnownTenants(partitionTenants(configDir, kvCfg))
+		var ids []string
+		ids, walkErr = partitionTenants(walk, kvCfg)
+		merged.SetKnownTenants(ids)
 	}
-	return merged.ValidateTenantKeysByTenant()
+	return merged.ValidateTenantKeysByTenant(), walkErr
 }
 
+// errNoTreeWalk: a caller passed no walk (it drops the errs).
+var errNoTreeWalk = errors.New("no conf.d walk was given")
+
 // partitionTenants is the tenants a `_partition_owners` entry of the body
-// (kvCfg) may name: every tenant the conf.d tree at configDir declares, by
-// the exporter's walker, and the body's own. A tree the walker cannot list
-// gives the body's tenants alone, so an entry naming another tenant is
-// refused rather than let through unjudged.
-func partitionTenants(configDir string, kvCfg cfg.ThresholdConfig) []string {
-	ids, err := cfg.TreeTenantIDs(configDir)
+// (kvCfg) may name: every tenant the conf.d tree declares, by the exporter's
+// walker through walk — the caller's bounded walk — and the body's own. A
+// tree that walk cannot list (its timeout, the stuck-walk breaker, a tenant
+// declared twice) gives the body's tenants alone, so an entry naming another
+// tenant is refused rather than let through unjudged, and err says why.
+func partitionTenants(walk func() (*cfg.TreeScan, error), kvCfg cfg.ThresholdConfig) (ids []string, err error) {
+	if walk == nil {
+		err = errNoTreeWalk
+	} else if scan, werr := walk(); werr != nil {
+		err = werr
+	} else {
+		ids, err = cfg.ScanTenantIDs(scan)
+	}
 	if err != nil {
 		ids = nil
+		var dup *cfg.DuplicateTenantError
+		if errors.As(err, &dup) {
+			// Its text names files and another tenant (#3039): not this
+			// caller's to read.
+			err = errors.New("a tenant is declared in two conf.d files")
+		}
+		err = fmt.Errorf("cannot list the conf.d tenants a `_partition_owners` entry may name: %s", pathlessErrText(err))
 	}
 	for id := range kvCfg.Tenants {
 		ids = append(ids, id)
 	}
-	return ids
+	return ids, err
 }
