@@ -614,6 +614,7 @@ def run_judgement(job: ChildJob, tree_dir: str, irregular: "dict[str, str]",
         argv += ["--policy", job.policy_copy]
     _lib_parse_cache.install(cache)
     _grar_parse.set_git_irregular_entries(irregular)
+    _grar_parse.forget_tree_tenants()
     rc, memory = 1, False
     try:
         # ADR-038 §5: not the CLI's key verdict — this process judges the
@@ -649,6 +650,9 @@ def run_judgement(job: ChildJob, tree_dir: str, irregular: "dict[str, str]",
         "cache": {"parses": cache.parses, "hits": len(cache.hits),
                   "stored": len(cache.new), "unreadable": cache.rejected_entries},
         "hit_keys": [list(k) for k in cache.hits],
+        # #3354: the tree's size, for da_generator_tree_tenants (None: the
+        # generator never got as far as reading the tree).
+        "tree_tenants": _grar_parse.last_tree_tenants(),
     }
     # #3862: a program the Go runtime ended under the memory limit gave the
     # generator nothing: whatever it concluded without it is no verdict.

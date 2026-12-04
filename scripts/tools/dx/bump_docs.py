@@ -1233,6 +1233,24 @@ def _count_jsx_tools():
     return count
 
 
+def _supported_tenants():
+    """``generator_service.SUPPORTED_TENANTS`` (#3354), read from the source
+    by its AST, not imported: the size of conf.d the generator container's
+    default limits are supported for. 0 when the assignment is not a plain
+    int literal (the rule then reports NO-SOURCE, never a silent pass)."""
+    import ast
+    src = REPO_ROOT / "scripts" / "tools" / "ops" / "generator_service.py"
+    if not src.exists():
+        return 0
+    for node in ast.parse(src.read_text(encoding="utf-8")).body:
+        target = (node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1
+                  else node.target if isinstance(node, ast.AnnAssign) else None)
+        if (isinstance(target, ast.Name) and target.id == "SUPPORTED_TENANTS"
+                and isinstance(node.value, ast.Constant) and type(node.value.value) is int):
+            return node.value.value
+    return 0
+
+
 def _count_docs():
     """Count DISTINCT ``*.md`` documents under ``docs/``.
 
@@ -1376,6 +1394,8 @@ COUNT_RULE_IDS = (
     "readme-rule-pack-badge",
     "readme-python-tools",
     "readme-en-python-tools",
+    "cli-reference-supported-tenants",
+    "cli-reference-en-supported-tenants",
 )
 # ⛔ Retiring one of those means editing THREE places in the same commit:
 # COUNT_RULE_IDS above, the matching `rules.append({...})` in
@@ -1529,6 +1549,32 @@ def _build_count_rules():
         "is_count": True,
         "source": "scripts/tools/{ops,dx,lint}/*.py",
         "source_ok": total_tools > 0,
+    })
+
+    # docs/cli-reference{,.en}.md: the generator container's supported size
+    # (#3354). The number is a constant the service exports
+    # (da_generator_supported_tenants) and the weekly workflow measures; the
+    # docs' one sentence per language follows it.
+    supported = _supported_tenants()
+    rules.append({
+        "id": "cli-reference-supported-tenants",
+        "file": "docs/cli-reference.md",
+        "desc": f"cli-reference.md: generator supported size ({supported} tenants)",
+        "pattern": r"支援的 conf\.d 規模是 \*\*\d+ 個租戶\*\*",
+        "replacement": lambda _: f"支援的 conf.d 規模是 **{supported} 個租戶**",
+        "is_count": True,
+        "source": "scripts/tools/ops/generator_service.py SUPPORTED_TENANTS",
+        "source_ok": supported > 0,
+    })
+    rules.append({
+        "id": "cli-reference-en-supported-tenants",
+        "file": "docs/cli-reference.en.md",
+        "desc": f"cli-reference.en.md: generator supported size ({supported} tenants)",
+        "pattern": r"supported for a conf\.d of \*\*\d+ tenants\*\*",
+        "replacement": lambda _: f"supported for a conf.d of **{supported} tenants**",
+        "is_count": True,
+        "source": "scripts/tools/ops/generator_service.py SUPPORTED_TENANTS",
+        "source_ok": supported > 0,
     })
 
     # Self-check: the built set must BE the declared expectation. Without this,

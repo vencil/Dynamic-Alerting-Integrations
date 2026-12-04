@@ -150,6 +150,24 @@ DEFAULT_READ_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_RESULT_BYTES = 16 * MiB
 DEFAULT_MAX_CACHE_TRANSFER_BYTES = 64 * MiB
 DEFAULT_WARM_REF = "HEAD"
+
+# ⛔ #3354: the largest tree, in tenants, these defaults are SUPPORTED for —
+# the one place the number is written. It holds when, at this size, on the
+# reference (1 CPU, the defaults above, a synthetic-v2 tree of
+# generate_tenant_fixture.py), every write of
+# `measure_judgement_budget.py --criteria support`:
+#   1. completes under the memory limit (no run the limit ends: a key verdict
+#      out of memory refuses the write for good, 422 key_verdict_memory);
+#   2. with the parse cache warm, takes at most half the judgement deadline
+#      (writes queue one at a time: the next one must still fit);
+#   3. with no cache (the first writes after a restart), fits the deadline.
+# The binding one is 1: `da-guard key-verdict` needs memory that grows with
+# the whole tree, and fails on the reference from about 3000 tenants. The
+# `Generator Supported Scale` workflow measures it weekly; red there means
+# lower this number or make the judgement cheaper, nothing else. Exported as
+# da_generator_supported_tenants, so the platform alert divides by it and
+# repeats nothing.
+SUPPORTED_TENANTS = 2500
 DEFAULT_WARM_SECONDS = 300.0
 DEFAULT_SELF_CHECK_SECONDS = 30.0
 DEFAULT_SELF_CHECK_TIMEOUT_SECONDS = 60.0
@@ -402,6 +420,8 @@ class Metrics:
     #: request's arrival (queue included) over its time budget (deadline_ms,
     #: capped) — the supported size's own measure.
     judgement_deadline_ratio: float = 0.0
+    #: #3354: tenants in the tree the latest judgement read (0: none yet).
+    tree_tenants: int = 0
 
 
 #: A key verdict's outcomes (``complete`` or ``_gsvc_child``'s reasons).
@@ -989,6 +1009,9 @@ class Service:
         cache = res.get("cache")
         cache = {**cache, **received} if isinstance(cache, dict) else received
         common = {"validated": res.get("validated"), "cache": cache}
+        tree_tenants = res.get("tree_tenants")
+        if isinstance(tree_tenants, int) and not isinstance(tree_tenants, bool):
+            self.metrics.tree_tenants = tree_tenants
         if outcome == "tool_fault":
             # #3862: an external program of this judgement did not run, so no
             # verdict was reached — whatever the generator concluded without it.
@@ -1515,7 +1538,13 @@ class Service:
                 f"da_generator_key_verdict_seconds {self.metrics.key_verdict_seconds}",
                 "# HELP da_generator_judgement_deadline_ratio The time the latest judgement took, queue included, over its time budget; alert above 0.5, near 1 key verdicts run out of time (ADR-038 decision 5).",
                 "# TYPE da_generator_judgement_deadline_ratio gauge",
-                f"da_generator_judgement_deadline_ratio {self.metrics.judgement_deadline_ratio}"]
+                f"da_generator_judgement_deadline_ratio {self.metrics.judgement_deadline_ratio}",
+                "# HELP da_generator_tree_tenants Tenants in the tree the latest judgement read.",
+                "# TYPE da_generator_tree_tenants gauge",
+                f"da_generator_tree_tenants {self.metrics.tree_tenants}",
+                "# HELP da_generator_supported_tenants The largest tree, in tenants, the generator's defaults are supported for (#3354).",
+                "# TYPE da_generator_supported_tenants gauge",
+                f"da_generator_supported_tenants {SUPPORTED_TENANTS}"]
         out += ["# HELP da_generator_cache_base_coverage_ratio Share of the pinned base tree's blobs with a parse-cache entry.",
                 "# TYPE da_generator_cache_base_coverage_ratio gauge",
                 f"da_generator_cache_base_coverage_ratio {self.store.coverage()}"]

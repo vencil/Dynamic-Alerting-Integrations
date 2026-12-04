@@ -29,11 +29,11 @@ lang: zh
 | Nginx | rule-pack-nginx.yaml | 9 | 7 | 16 |
 | Operational | rule-pack-operational.yaml | 0 | 4 | 4 |
 | Oracle | rule-pack-oracle.yaml | 15 | 13 | 28 |
-| Platform | rule-pack-platform.yaml | 1 | 64 | 65 |
+| Platform | rule-pack-platform.yaml | 1 | 65 | 66 |
 | Postgresql | rule-pack-postgresql.yaml | 8 | 8 | 16 |
 | Rabbitmq | rule-pack-rabbitmq.yaml | 16 | 12 | 28 |
 | Redis | rule-pack-redis.yaml | 12 | 10 | 22 |
-| **TOTAL** | | **176** | **212** | **388** |
+| **TOTAL** | | **176** | **213** | **389** |
 
 ## 架構說明
 

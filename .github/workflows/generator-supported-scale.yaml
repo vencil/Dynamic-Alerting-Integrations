@@ -1,0 +1,149 @@
+name: Generator Supported Scale
+
+# Does the generator container still hold the size it says it holds? (#3354)
+#
+# generator_service.SUPPORTED_TENANTS is the size of conf.d the container's
+# DEFAULT limits are supported for. The service exports it
+# (da_generator_supported_tenants) next to the size of the tree it last judged
+# (da_generator_tree_tenants), and GeneratorTreeNearSupportedSize alerts on
+# their ratio. Nothing else re-checks the number: the judgement it bounds
+# (generator, then the key verdict) changes with every reader added to the
+# platform. This job re-measures it weekly, with the number read from the
+# constant (`--count` defaults to it), never written here.
+#
+# The criteria (`measure_judgement_budget.py --criteria support`; the tool's
+# help and docstring are the definition):
+#   1. memory: under the container's own RLIMIT_DATA no run is cut — every
+#      write gets an answer, none a 422 key_verdict_memory;
+#   2. warm: with the service's parse cache full (only the written file a
+#      miss), at most half the judgement deadline;
+#   3. cold: with no cache (the service just started), at most the deadline.
+# The limits are read from the rendered tenant-api chart, as the container
+# would run with them.
+#
+# ⛔ Fail-closed: exit 1 (a criterion does not hold) and exit 2 (not
+# measured: no helm, a binary missing, a judgement that did not complete for a
+# reason other than memory) both turn the job red. "Not measured" must never
+# read as "holds".
+#
+# CPU: the tool pins the judgement to as many CPUs as the chart's CPU limit
+# (sched_setaffinity); a hosted runner has more than that. The runner's CPUs
+# are slower or faster than a cluster's: a red run near the edge is a
+# measurement to repeat, not a verdict by itself — the result.json artifact
+# holds every program's figures.
+
+on:
+  schedule:
+    # Wednesdays 20:41 UTC — off the hour, outside the 06–09 Pacific window,
+    # and in no other scheduled workflow's slot.
+    - cron: "41 20 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: generator-supported-scale-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    name: Measure the supported size (generator container)
+    runs-on: ubuntu-24.04
+    # Fixture generation and the git commit of the tree are a few minutes;
+    # each judgement a few seconds to tens of seconds.
+    timeout-minutes: 45
+    env:
+      # This job runs no pytest; the binaries are built and exported below.
+      VIBE_TEST_GO_BINARIES: skip
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - name: Install dependencies
+        run: pip install pyyaml -c requirements/ci-constraints.txt
+
+      - name: Set up Go (da-guard / da-read / da-crdecode)
+        uses: ./.github/actions/go-build-cache
+
+      # The limits are read from the rendered chart; without helm the tool
+      # exits 2 (red).
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          # Explicit, never the action's `latest` default.
+          # tests/shared/test_toolchain_pin_parity.py.
+          version: v4.3.0
+
+      - name: Build da-guard, da-read and da-crdecode
+        run: |
+          make da-guard-build da-read-build da-crdecode-build
+          {
+            echo "DA_GUARD_BINARY=$PWD/.build/da-guard"
+            echo "DA_READ_BINARY=$PWD/.build/da-read"
+            echo "DA_CRDECODE_BINARY=$PWD/.build/da-crdecode"
+          } >> "$GITHUB_ENV"
+
+      - name: Measure against the supported-size criteria
+        run: |
+          python3 scripts/tools/dx/measure_judgement_budget.py --criteria support --runs 2 \
+            --work-dir "$RUNNER_TEMP/supported-scale"
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: generator-supported-scale
+          path: ${{ runner.temp }}/supported-scale/result.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # Schedule only (a dispatch is watched live). An open issue with the
+      # same title prefix gets a comment instead of a sibling: a size that no
+      # longer holds fails the same way every week.
+      - name: Open issue on failure
+        if: failure() && github.event_name == 'schedule'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const runUrl = `https://github.com/${owner}/${repo}/actions/runs/${context.runId}`;
+            const titlePrefix = 'Generator supported scale no longer holds';
+            const open = await github.rest.issues.listForRepo({
+              owner, repo, state: 'open', labels: 'bug,ci,P2', per_page: 100,
+            });
+            const existing = open.data.find(
+              (i) => !i.pull_request && i.title.startsWith(titlePrefix)
+            );
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: existing.number,
+                body: `Still failing on ${new Date().toISOString().slice(0,10)} — run: ${runUrl}`,
+              });
+              return;
+            }
+            const title = `${titlePrefix} (${new Date().toISOString().slice(0,10)})`;
+            const body = [
+              `\`measure_judgement_budget.py --criteria support\` did not pass at \`generator_service.SUPPORTED_TENANTS\`.`,
+              ``,
+              `Run: ${runUrl} (the \`generator-supported-scale\` artifact holds result.json)`,
+              ``,
+              `## Triage`,
+              `1. Exit 2 in the log ("not measured") is the tool or its setup, not the size: fix that first.`,
+              `2. Which criterion failed: memory (a run cut by RLIMIT_DATA — every such write is a 422), warm (over half the deadline), cold (over the deadline).`,
+              `3. Re-run by hand on a machine like the cluster's before deciding; then either make the judgement cheaper or lower SUPPORTED_TENANTS (the alert and docs follow the constant).`,
+              ``,
+              `Auto-opened by [.github/workflows/generator-supported-scale.yaml](https://github.com/${owner}/${repo}/blob/main/.github/workflows/generator-supported-scale.yaml).`,
+            ].join('\n');
+            await github.rest.issues.create({
+              owner, repo, title, body,
+              labels: ['bug', 'ci', 'P2'],
+            });

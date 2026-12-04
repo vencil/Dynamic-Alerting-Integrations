@@ -173,6 +173,24 @@ def set_git_irregular_entries(entries: "dict[str, str] | None") -> None:
         _GIT_IRREGULAR.update(entries)
 
 
+#: #3354: the number of tenants the latest ``load_tenant_tree`` of this
+#: process recognised (``dedup_configs`` holds every one), or None before
+#: any. The generator container's judgement reads it after the generator ran,
+#: for ``da_generator_tree_tenants`` — the tree size the supported scale
+#: (``generator_service.SUPPORTED_TENANTS``) is compared with.
+_LAST_TREE_TENANTS: "list[int | None]" = [None]
+
+
+def last_tree_tenants() -> "int | None":
+    """See ``_LAST_TREE_TENANTS``."""
+    return _LAST_TREE_TENANTS[0]
+
+
+def forget_tree_tenants() -> None:
+    """Clear ``_LAST_TREE_TENANTS`` (before a run whose count is wanted)."""
+    _LAST_TREE_TENANTS[0] = None
+
+
 def git_irregular_reason(mode: str) -> str:
     """The reason clause of a not-regular git entry (one wording, here)."""
     what = _GIT_MODE_NAMES.get(mode, "not a regular file")
@@ -2054,6 +2072,7 @@ def load_tenant_tree(
                 kind="routing_group_by_invalid", blocks="strict",
                 field=f"_routing_enforced.group_by[{idx}]"))
 
+    _LAST_TREE_TENANTS[0] = len(parsed["dedup_configs"])
     return TenantTree(
         routing_configs, parsed["dedup_configs"], schema_warnings,
         parsed["enforced_routing"],

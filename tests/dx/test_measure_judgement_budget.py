@@ -53,7 +53,11 @@ VERDICT = {"status": "complete", "tenants": 1, "seconds": 0.5, "findings": [], "
 
 
 def _run(limit=LIMIT, *, gen_rc=0, children=None, verdict=VERDICT, outcome="ran",
-         memory_error=None, report=True, exit_=0, wall=5.0, self_kib=60 * 1024) -> dict:
+         memory_error=None, report=True, exit_=0, wall=5.0, self_kib=60 * 1024,
+         warm: "dict | None | bool" = False, cold_s=4.0) -> dict:
+    """One run's record; *warm* False: no warm judgement expected
+    (``--criteria budget``), else the warm judgement's report (None: it did
+    not run)."""
     if children is None:
         children = [_child("da-guard parse-tree (tree)"), _child("da-read alertmanager"),
                     _child("da-guard key-verdict")]
@@ -64,9 +68,9 @@ def _run(limit=LIMIT, *, gen_rc=0, children=None, verdict=VERDICT, outcome="ran"
                "findings": {}, "outcome": outcome,
                "key_verdict": verdict if gen_rc == 0 else None,
                "self_hwm_kib": self_kib, "self_maxrss_kib": self_kib + 30 * 1024,
-               "children": children}
+               "children": children, "cold_s": cold_s, "warm": warm or None}
     run = {"limit": limit, "exit": exit_, "hung": False, "wall_s": wall, "report": rep,
-           "stderr_tail": ""}
+           "stderr_tail": "", "warm_expected": warm is not False}
     run["outcome"], run["why"] = mjb.outcome(run)
     return run
 
@@ -162,7 +166,8 @@ def test_no_tree_mode_parse_tree_is_not_the_cache_less_path():
 
 def _args(tmp_path: Path, **kw) -> argparse.Namespace:
     base = dict(tree=None, count=1, seed=1, runs=3, chart="c", values=None,
-                da_guard_binary=None, work_dir=str(tmp_path / "work"), _judge=None)
+                da_guard_binary=None, work_dir=str(tmp_path / "work"), _judge=None,
+                criteria="budget")
     base.update(kw)
     return argparse.Namespace(**base)
 
@@ -272,12 +277,110 @@ def test_the_judgement_is_the_containers_own_function(monkeypatch, tmp_path):
                         "deadline_seconds": 20.0, "repo": str(tmp_path), "memory_limit": 0,
                         "da_guard": "/bin/true"})
     (cjob, base, files, cache), = calls
+    assert report["warm"] is None  # --criteria budget: the cold judgement only
     assert isinstance(cache, _lib_parse_cache.ParseCache) and not cache.entries
     assert base == {"a/t.yaml": b"x"} and files == ["a/t.yaml"]
     assert cjob.deadline_at - started >= mjb._HANG_GUARD_S
     assert report["generator_rc"] == 0 and report["outcome"] == "ran"
     assert report["findings"] == {"k/warning": 1}
     assert report["stages"]["key verdict"] == 1.25
+
+
+def _warm(seconds=6.0, **kw) -> dict:
+    return {"seconds": seconds, "outcome": "ran", "generator_rc": 0, "memory_error": None,
+            "key_verdict": VERDICT, "findings": {}, "stages": {}, **kw}
+
+
+# ── #3354: the supported-size criteria (--criteria support) ──────────────
+
+def test_a_support_run_is_complete_only_with_its_warm_judgement():
+    assert _run(warm=_warm())["outcome"] == "complete"
+    assert _run(warm=None)["outcome"] == "incomplete"  # expected, never ran
+    out, why = mjb.outcome(_run(warm=_warm(outcome="memory", memory_error="x")))
+    assert out == "incomplete" and "warm" in why  # memory_error is the report's, below
+    run = _run(warm=_warm(key_verdict=dict(VERDICT, status="not_completed", reason="memory")))
+    assert run["outcome"] == "memory" and "warm" in run["why"]
+    run = _run(warm=_warm(key_verdict=dict(VERDICT, status="not_completed", reason="deadline")))
+    assert run["outcome"] == "incomplete"
+    assert _run(warm=_warm(generator_rc=2))["outcome"] == "incomplete"
+
+
+def test_support_exit_0_when_all_three_hold(staged, tmp_path, capsys):
+    staged["run"] = lambda lim: _run(lim, warm=_warm(9.9), cold_s=19.9, wall=25.0)
+    assert mjb.measure(_args(tmp_path, criteria="support")) == mjb.EXIT_HOLD
+    out = capsys.readouterr().out
+    assert "memory holds; warm holds; cold holds" in out
+    # Neither the fraction run nor the unlimited run is part of these criteria.
+    assert not (tmp_path / "work" / "w1-fraction").exists()
+
+
+@pytest.mark.parametrize("run,broken", [
+    (lambda lim: _run(lim, warm=_warm(10.5)), "warm DOES NOT HOLD"),
+    (lambda lim: _run(lim, warm=_warm(), cold_s=20.5), "cold DOES NOT HOLD"),
+    (lambda lim: _run(lim, warm=_warm(), memory_error="MemoryError"), "memory DOES NOT HOLD"),
+    (lambda lim: _run(lim, warm=_warm(key_verdict=dict(
+        VERDICT, status="not_completed", reason="memory"))), "memory DOES NOT HOLD"),
+])
+def test_support_exit_1_on_each_criterion(staged, tmp_path, capsys, run, broken):
+    staged["run"] = run
+    assert mjb.measure(_args(tmp_path, criteria="support")) == mjb.EXIT_NOT_HOLD
+    assert broken in capsys.readouterr().out
+
+
+def test_a_cut_run_holds_no_time_criterion():
+    """A run the memory limit cut has no time: neither time condition can
+    hold on the runs that remain."""
+    runs = [_run(LIMIT, warm=_warm()), _run(LIMIT, memory_error="MemoryError")]
+    res = mjb.summarise_support(dict(WRITE), dict(LIMITS), runs)
+    assert res["runs_cut_by_limit"] == 1
+    assert not res["memory_holds"] and not res["warm_holds"] and not res["cold_holds"]
+
+
+def test_the_default_size_is_the_declared_supported_size(monkeypatch):
+    """--count defaults to generator_service.SUPPORTED_TENANTS: the size the
+    weekly workflow measures is the one the service declares (and exports as
+    da_generator_supported_tenants), not a second number."""
+    import generator_service
+    seen = {}
+    monkeypatch.setattr(mjb, "measure", lambda a: seen.setdefault("count", a.count) and 0)
+    mjb.main([])
+    assert seen["count"] == generator_service.SUPPORTED_TENANTS
+
+
+def test_the_warm_judgement_reads_the_cold_ones_cache(monkeypatch, tmp_path):
+    """The warm judgement is the service's warm path: the cache the cold
+    judgement filled, and a write that differs from the cold one's (the same
+    file raised once more), so the written file is a miss."""
+    import base64
+    import _gsvc_child
+    import _lib_parse_tree
+    calls = []
+
+    def fake_judgement(job, tree_dir, irregular, base, files, cache):
+        calls.append((job.request.writes[0].content_b64, dict(cache.entries)))
+        if len(calls) == 1:
+            cache.new[("k", "m")] = b"v"
+        return {"outcome": "ran", "rc": 0, "findings": {"findings": []},
+                "key_verdict": dict(VERDICT, seconds=0.25)}
+    monkeypatch.setattr(_lib_parse_tree, "run_under_memory_limit", lambda: None)
+    monkeypatch.setenv("GOTRACEBACK", "single")
+    monkeypatch.setattr(mjb, "_LAUNCH_DIR", None)
+    monkeypatch.setattr(_gsvc_child, "read_tree", lambda job: [("100644", "o", "a/t.yaml", b"x")])
+    monkeypatch.setattr(_gsvc_child, "materialise", lambda *a: {})
+    monkeypatch.setattr(_gsvc_child, "apply_writes", lambda *a: ["a/t.yaml"])
+    monkeypatch.setattr(_gsvc_child, "run_judgement", fake_judgement)
+    job = tmp_path / "job"
+    job.mkdir()
+    write = dict(WRITE, content_b64=base64.b64encode(b"t:\n  v: 41\n").decode(),
+                 warm_content_b64=base64.b64encode(b"t:\n  v: 42\n").decode())
+    report = mjb.judge({"job_dir": str(job), "write": write, "base_commit": "0" * 40,
+                        "deadline_seconds": 20.0, "repo": str(tmp_path), "memory_limit": 0,
+                        "da_guard": "/bin/true", "warm": True})
+    (cold_b64, cold_entries), (warm_b64, warm_entries) = calls
+    assert cold_entries == {} and warm_entries == {("k", "m"): b"v"}
+    assert base64.b64decode(warm_b64) == b"t:\n  v: 42\n"
+    assert report["warm"]["outcome"] == "ran" and report["warm"]["seconds"] > 0
+    assert "_new" not in report["warm"]
 
 
 # ── #3579: judgement mode is told by argv: [this file, "--_judge", spec] ─
@@ -334,3 +437,23 @@ def test_a_small_tree_is_measured_end_to_end(tmp_path, da_guard_binary):
     out = r.stdout + r.stderr
     assert r.returncode != mjb.EXIT_NOT_MEASURED, out[-4000:]
     assert out.count("run1: complete") == 2, out[-4000:]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"),
+                    reason="the tool pins CPUs and reads /proc: Linux only")
+@pytest.mark.skipif(shutil.which("helm") is None,
+                    reason="the limits are read from the rendered chart; helm's absence in CI "
+                           "is failed closed by test_helm_present_when_required")
+@pytest.mark.usefixtures("da_read_env")
+def test_a_small_tree_is_measured_against_the_supported_size_criteria(tmp_path, da_guard_binary):
+    """`--criteria support` end to end, the weekly workflow's command on a
+    small tree: both writes judged cold and warm, a measurement (not exit 2)."""
+    r = subprocess.run(
+        [sys.executable, str(_PATH), "--count", "20", "--runs", "1", "--criteria", "support",
+         "--da-guard-binary", da_guard_binary, "--work-dir", str(tmp_path / "work")],
+        capture_output=True, text=True, encoding="utf-8", timeout=600,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    out = r.stdout + r.stderr
+    assert r.returncode == mjb.EXIT_HOLD, out[-4000:]
+    assert out.count("run1: complete") == 2, out[-4000:]
+    assert "memory holds; warm holds; cold holds" in out, out[-4000:]

@@ -1260,6 +1260,37 @@ groups:
             it is the cache.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/036-single-parser-effective-config.md"
 
+      # --- generator container: tree near its supported size (#3354) ---
+      # The memory alert above cannot see this coming: what fails first as
+      # the tree grows is `da-guard key-verdict`, a child of the judgement
+      # whose memory grows with the whole tree and which the Go runtime ends
+      # while the judgement's own peak is still well under 80% — then EVERY
+      # tenant-file write is refused for good (422 key_verdict_memory). So
+      # the tree's size is compared with the size the defaults are supported
+      # for, both exported by the generator (SUPPORTED_TENANTS is written
+      # once, in generator_service.py): no number is repeated here. The size
+      # is the latest judgement's tree (a gauge until the next one).
+      - alert: GeneratorTreeNearSupportedSize
+        expr: da_generator_tree_tenants{job="tenant-api"} / da_generator_supported_tenants{job="tenant-api"} > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "generator container: the conf.d tree is over 80% of the size its defaults are supported for"
+          description: |
+            The tree the generator container (tenant-api's write check) last
+            judged has {{ $value | humanizePercentage }} of the tenants its
+            default limits are supported for (da_generator_supported_tenants).
+            Past that size the key verdict of a tenant-file write runs out of
+            memory and every such write is refused (422 key_verdict_memory),
+            or a judgement no longer fits its deadline. Raise the judgement
+            memory limit (`--memory-limit-bytes`) together with the
+            container's memory (generator.resources) and measure the tree with
+            `measure_judgement_budget.py --criteria support`, before the tree
+            reaches that size.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md"
+
       # --- tenant-api async task PANICKED (#2913) ---
       # The async batch worker (`?async=true`) recovers a panicking task
       # instead of letting it end the process: the task is marked failed, the
