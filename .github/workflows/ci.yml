@@ -408,6 +408,10 @@ jobs:
           # is why the gate lives here rather than only in local pre-commit.
           # Fail-closed: an unfetched tag is exit 2, never a silent pass.
           pre-commit run image-pin-capability-check --all-files
+          # #4483: a chart installed from the repo (GIT_ONLY) deploys only
+          # released first-party images — every ghcr.io/vencil/* tag must be a
+          # git tag of its line; this job's fetch-depth: 0 has them all.
+          pre-commit run git-only-first-party-pins --all-files
           # #4294: CHANGELOG `## [vX.Y.Z]` headings ⇔ v* platform tags; needs the
           # tags this job's fetch-depth: 0 checkout has (exit 2 without them).
           pre-commit run changelog-tag-parity --all-files

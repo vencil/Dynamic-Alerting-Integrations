@@ -48,7 +48,8 @@ _BASELINE = ["-f", str(_REPO / "tests" / "helm" / "tenant_api_render_baseline.ya
 _VECTOR_ON = ["--set", "metrics.enabled=true",
               "--set", "logProjection.enabled=true",
               "--set", "logProjection.state.namespace=tenant-api",
-              "--set", "logProjection.confd.namespace=monitoring"]
+              "--set", "logProjection.confd.namespace=monitoring",
+              "--set", "logProjection.generator.image.tag=v9.9.9"]
 
 # chart -> `helm template` args turning on every platform Service AND its
 # ServiceMonitor. Must cover exactly the derived chart set.

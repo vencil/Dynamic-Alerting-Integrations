@@ -38,7 +38,8 @@ from _helm_gate import HAS_HELM  # noqa: E402
 _CHART = str(_REPO / "helm" / "vector")
 _PROJ = ["--set", "logProjection.enabled=true",
          "--set", "logProjection.state.namespace=tenant-api",
-         "--set", "logProjection.confd.namespace=monitoring"]
+         "--set", "logProjection.confd.namespace=monitoring",
+         "--set", "logProjection.generator.image.tag=v9.9.9"]
 
 pytestmark = pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
 

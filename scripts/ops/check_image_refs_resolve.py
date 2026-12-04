@@ -127,9 +127,9 @@ LOCAL_BUILT_IMAGES = {"federation-audit-sidecar"}
 # anonymous CI check). L1-B targets the PUBLIC third-party refs (the #897 typo
 # class), so skip our own namespace here.
 #
-# ⚠️ The skip also covers a first-party tag a chart pins AHEAD of its release:
-# helm/vector's log-projection sidecar (`logProjection.generator.image`) pins a
-# tenant-api tag that exists only once the tenant-api line publishes it.
+# ⚠️ So a first-party tag pinned AHEAD of its release passes here. For the
+# charts installed from the repo (GIT_ONLY), check_git_only_first_party_pins.py
+# requires every first-party tag to be a released git tag of its line (#4483).
 # Same scope note as LOCAL_BUILT_IMAGES above: skipping a ref RESOLUTION check
 # is not a statement about CVE coverage.
 SKIP_REPO_PREFIXES = ("ghcr.io/vencil/",)

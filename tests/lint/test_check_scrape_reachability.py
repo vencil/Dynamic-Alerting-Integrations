@@ -1028,7 +1028,8 @@ def test_vectors_opt_in_services_carry_the_label_when_rendered():
         "helm/vector", "--set", "metrics.enabled=true",
         "--set", "logProjection.enabled=true",
         "--set", "logProjection.state.namespace=tenant-api",
-        "--set", "logProjection.confd.namespace=monitoring")
+        "--set", "logProjection.confd.namespace=monitoring",
+        "--set", "logProjection.generator.image.tag=v9.9.9")
     names = sorted(d["metadata"]["name"] for d in _scrape_services(docs))
     assert names == ["vector-log-projection-metrics", "vector-metrics"], names
 
