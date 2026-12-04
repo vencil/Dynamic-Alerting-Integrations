@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import ast
 import datetime
+import importlib
+import inspect
 import json
 import math
 import pathlib
@@ -502,6 +504,20 @@ JSON_CALLS: dict[str, int] = {
 _ENCODERS = ("dump", "dumps", "JSONEncoder", "encoder")
 
 
+def _star(node: ast.ImportFrom) -> list[ast.alias]:
+    """*node*'s names, with `*` spelled out as Python binds it: the module's
+    `__all__`, else its public names — read from the module itself, so
+    `from json import *` binds `dumps` here exactly when it does at run time."""
+    if [a.name for a in node.names] != ["*"]:
+        return node.names
+    mod = importlib.import_module(node.module)
+    public = getattr(mod, "__all__", None)
+    if public is None:  # json.encoder: its functions and classes, not `re` or constants
+        public = [n for n, v in vars(mod).items() if not n.startswith("_")
+                  and callable(v) and not inspect.ismodule(v)]
+    return [ast.alias(name=n) for n in public]
+
+
 def json_call_counts(root: pathlib.Path = TOOLS) -> dict[str, int]:
     """References to json's encoders per file under *root* (not `LIB`).
 
@@ -527,9 +543,9 @@ def json_call_counts(root: pathlib.Path = TOOLS) -> dict[str, int]:
                     elif a.name.startswith("json.encoder"):
                         names.add(a.asname)
             elif isinstance(n, ast.ImportFrom) and n.module == "json":
-                names.update(a.asname or a.name for a in n.names if a.name in _ENCODERS)
+                names.update(a.asname or a.name for a in _star(n) if a.name in _ENCODERS)
             elif isinstance(n, ast.ImportFrom) and (n.module or "").startswith("json.encoder"):
-                names.update(a.asname or a.name for a in n.names)
+                names.update(a.asname or a.name for a in _star(n))
         parent = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
         k = 0
         for n in ast.walk(tree):
@@ -572,6 +588,9 @@ _SHAPES = {  # one reference to json's encoders each (#4206 blind review)
     "from-encoder": "from json import encoder\nencoder.JSONEncoder()\n",
     "other-import": "import json.decoder\njson.dumps(1)\n",
     "nested": "import json\nclass C:\n    def m(self):\n        return json.dumps(1)\n",
+    # #4512 CodeRabbit: `*` binds the encoders without naming them.
+    "star": "from json import *\ndumps(1)\n",
+    "star-encoder": "from json.encoder import *\nJSONEncoder()\n",
 }
 
 
@@ -585,6 +604,9 @@ def test_the_count_leaves_what_does_not_encode(tmp_path):
     (tmp_path / "t.py").write_text(
         "import json\njson.loads('1')\njson.JSONDecodeError\nother.dumps(1)\n"
         "import yaml\nyaml.dump(1)\n", encoding="utf-8")
+    (tmp_path / "star.py").write_text("from json import *\nloads('1')\n", encoding="utf-8")
+    (tmp_path / "star_enc.py").write_text(
+        "from json.encoder import *\nre.compile('x')\nINFINITY\n", encoding="utf-8")
     (tmp_path / LIB).write_text("import json\njson.dumps(1)\n", encoding="utf-8")
     assert json_call_counts(tmp_path) == {}
 
