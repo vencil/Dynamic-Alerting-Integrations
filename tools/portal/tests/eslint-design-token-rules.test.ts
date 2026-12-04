@@ -231,12 +231,14 @@ describe('through tools/portal/eslint.config.mjs, on the files the old scan went
   it("runbook-viewer.jsx: the line after `cmd: 'du -sh /* | …'` is checked", async () => {
     const rel = 'src/interactive/tools/runbook-viewer.jsx';
     const text = readFileSync(resolve(PORTAL, rel), 'utf8');
-    const lines = text.split('\n');
-    // The shape this test is about is still on that line.
-    expect(lines[129]).toContain("cmd: 'du -sh /* |");
+    // Found by content, not by a line number, so an edit above it (#4449 dropped a
+    // frontmatter line) moves the probe with it instead of breaking the test.
+    const at = text.split('\n').findIndex((l) => l.includes("cmd: 'du -sh /* |"));
+    expect(at).toBeGreaterThanOrEqual(0);
     const probe = "      { step: '#abcdef', cmd: 'x', color: 'var(--da-color-error)' },";
-    expect(await lint(insertAfter(text, 130, probe), rel)).toEqual([
-      '131:da/no-hardcoded-hex', '131:da/no-saturated-text-token',
+    const n = at + 2;
+    expect(await lint(insertAfter(text, at + 1, probe), rel)).toEqual([
+      `${n}:da/no-hardcoded-hex`, `${n}:da/no-saturated-text-token`,
     ]);
   });
 
