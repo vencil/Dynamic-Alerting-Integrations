@@ -81,18 +81,19 @@ def nothing_written(out):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("fixture", ["legacy-dummy.yml", "legacy-multidb.yml"])
-def test_every_fixture_alert_is_migrated_or_named_golden(tmp_path, fixture):
+def test_every_fixture_alert_is_migrated(tmp_path, fixture):
+    # #4481: a platform alert reading the same metric is a fact in the
+    # report, never a reason to drop the tenant's alert.
     src = _REPO / "tests" / "fixtures" / fixture
     proc, out = run(tmp_path, src)
     assert proc.returncode == 0, proc.stderr
     source = yaml.safe_load(src.read_text(encoding="utf-8"))
     alerts = {r["alert"] for g in source["groups"] for r in g["rules"]}
-    migrated = set(by_name(rules_of(out))) - {mr.EXPIRY_ALERT}
+    assert set(by_name(rules_of(out))) - {mr.EXPIRY_ALERT} == alerts
     report = (out / mr.report_rel(TENANT)).read_text(encoding="utf-8")
-    golden = {a for a in alerts if f"  - {a}（" in report.split("改用黃金標準")[-1]}
-    assert migrated | golden == alerts
-    assert not migrated & golden
-    assert golden, "the dictionary names no golden rule for this fixture: the test proves nothing"
+    facts = report.split("平台 rule pack 也讀同一指標的告警")[-1]
+    assert any(f"  - {a} 讀 " in facts for a in alerts), (
+        "no fixture alert shares a metric with a platform alert: the test proves nothing")
 
 
 def test_the_summary_the_cli_reference_quotes_is_the_real_one(tmp_path):
@@ -109,18 +110,9 @@ def test_the_summary_the_cli_reference_quotes_is_the_real_one(tmp_path):
         assert quoted == summary, (doc, quoted, summary)
 
 
-def test_without_the_dictionary_every_alert_is_migrated(tmp_path):
-    src = _REPO / "tests" / "fixtures" / "legacy-dummy.yml"
-    proc, out = run(tmp_path, src, "--no-dictionary")
-    assert proc.returncode == 0, proc.stderr
-    source = yaml.safe_load(src.read_text(encoding="utf-8"))
-    assert set(by_name(rules_of(out))) - {mr.EXPIRY_ALERT} == {
-        r["alert"] for g in source["groups"] for r in g["rules"]}
-
-
 @pytest.mark.parametrize("fixture", ["legacy-dummy.yml", "legacy-multidb.yml"])
 def test_the_output_passes_the_lint_as_the_tenants_rule_file(tmp_path, fixture, da_crdecode_env):
-    proc, out = run(tmp_path, _REPO / "tests" / "fixtures" / fixture, "--no-dictionary")
+    proc, out = run(tmp_path, _REPO / "tests" / "fixtures" / fixture)
     assert proc.returncode == 0, proc.stderr
     lint = subprocess.run(
         [sys.executable, str(_TOOLS / "ops" / "lint_custom_rules.py"),
@@ -249,12 +241,12 @@ def test_a_match_the_added_tenant_does_not_change_is_migrated(tmp_path, expr):
     proc, _ = run(tmp_path, yaml.safe_dump({"groups": [{"name": "g", "rules": [
         {"record": "job:x:sum", "expr": "sum(app_x)"},
         {"record": "job:y:sum", "expr": "sum(app_y)"},
-        {"alert": "A", "expr": expr}]}]}), "--no-dictionary")
+        {"alert": "A", "expr": expr}]}]}))
     assert proc.returncode == 0, proc.stderr
 
 
-def test_a_golden_hit_beside_a_selector_naming_no_metric_is_not_golden(tmp_path):
-    # review of #4341: `{job="x"}` is not what the golden rule covers
+def test_a_selector_naming_no_metric_beside_a_platform_metric_is_refused(tmp_path):
+    # review of #4341: `{job="x"}` is not what any platform alert reads
     proc, out = run(tmp_path, one(
         "A", 'mysql_global_status_threads_connected > 100 or {job="mysql"} > 100'))
     assert proc.returncode == 2, proc.stdout + proc.stderr
@@ -266,7 +258,7 @@ def test_a_golden_hit_beside_a_selector_naming_no_metric_is_not_golden(tmp_path)
 def test_a_rule_that_cannot_be_migrated_as_written_is_refused_and_nothing_is_written(
         tmp_path, case, da_crdecode_env):
     text, named = REFUSED[case]
-    proc, out = run(tmp_path, text, "--no-dictionary")
+    proc, out = run(tmp_path, text)
     assert proc.returncode == 2, proc.stdout + proc.stderr
     assert named in proc.stderr
     assert "nothing was written" in proc.stderr
@@ -376,12 +368,9 @@ def test_a_run_that_migrates_nothing_names_an_earlier_runs_output(tmp_path):
     out = tmp_path / "out"
     proc, _ = run(tmp_path, one("A", "x > 0"), out=out)
     assert proc.returncode == 0, proc.stderr
-    golden = _REPO / "tests" / "fixtures" / "legacy-dummy.yml"
-    text = golden.read_text(encoding="utf-8")
-    only_golden = yaml.safe_dump({"groups": [{"name": "g", "rules": [
-        r for g in yaml.safe_load(text)["groups"] for r in g["rules"]
-        if r["alert"] == "MySQLTooManyConnections"]}]})
-    proc, _ = run(tmp_path, only_golden, out=out)
+    no_alert = yaml.safe_dump({"groups": [{"name": "g", "rules": [
+        {"record": "job:x:sum", "expr": "sum(app_x)"}]}]})
+    proc, _ = run(tmp_path, no_alert, out=out)
     assert proc.returncode == 0, proc.stderr
     assert "[WARN]" in proc.stderr and mr.rules_rel(TENANT) in proc.stderr
 
@@ -646,7 +635,7 @@ def test_a_ratio_of_two_migrated_records_alerts_as_the_legacy_one(tmp_path):
         {"record": "job:x:sum", "expr": "sum(app_x)"},
         {"record": "job:y:sum", "expr": "sum(app_y)"},
         {"alert": "Ratio", "expr": "job:x:sum / job:y:sum > 1"}]}]}), encoding="utf-8")
-    proc, out = run(tmp_path, legacy, "--no-dictionary")
+    proc, out = run(tmp_path, legacy)
     assert proc.returncode == 0, proc.stderr
     _promtool(tmp_path, [legacy, out / mr.rules_rel(TENANT)], [
         {"series": 'app_x{tenant="db-a"}', "values": "20x3"},
@@ -671,3 +660,55 @@ def test_the_legacy_rules_loaded_beside_the_migrated_ones_alert_as_before(tmp_pa
         [{"eval_time": "2m", "alertname": "TooMany", "exp_alerts": [
             {"exp_labels": {"job": "mysql"}},                       # legacy, as before
             {"exp_labels": {**_MARKS, "job": "mysql"}, "exp_annotations": _ANN}]}])
+
+
+# ---------------------------------------------------------------------------
+# #4481: platform alerts reading the same metric are facts, never a drop
+# ---------------------------------------------------------------------------
+
+def test_an_alert_a_platform_alert_also_reads_is_migrated_and_the_overlap_is_reported(tmp_path):
+    proc, out = run(tmp_path, one("TooManyConns", "mysql_global_status_threads_connected > 100"))
+    assert proc.returncode == 0, proc.stderr
+    assert "TooManyConns" in by_name(rules_of(out))
+    report = (out / mr.report_rel(TENANT)).read_text(encoding="utf-8")
+    assert ("  - TooManyConns 讀 mysql_global_status_threads_connected：MariaDBHighConnections"
+            "（mysql_connection_usage_percent：平台預設 ") in report
+    assert ("MariaDBHighConnectionsCritical（mysql_connection_usage_percent_critical："
+            "無平台預設，租戶設定前不響）") in report
+
+
+def test_a_platform_alert_comparing_no_threshold_is_said_so():
+    lines = mr._overlap_lines([("A", "m", {"P": ()})])
+    assert "  - A 讀 m：P（不比門檻）" in lines
+
+
+def test_unknown_platform_readers_are_named_not_dropped():
+    lines = mr._overlap_lines([("A", "m", None), ("B", "n", {})])
+    assert any("A 的對照未知" in ln for ln in lines), lines
+    assert not any(" B " in ln for ln in lines)
+
+
+def test_no_overlap_adds_no_section():
+    assert mr._overlap_lines([("A", "m", {})]) == []
+
+
+def test_the_plan_asks_about_every_raw_metric_an_alert_reads_not_its_own_records():
+    asked = []
+    plan = mr.plan_migration(
+        [{"name": "g", "rules": [
+            {"record": "job:x:sum", "expr": "sum(app_x)"},
+            {"alert": "A", "expr": "job:x:sum > on(job) app_y"}]}],
+        TENANT, "team", datetime.date(2099, 12, 31),
+        readers=lambda m: asked.append(m) or {"P": ("k",)})
+    assert asked == ["app_y"]
+    assert plan.overlaps == [("A", "app_y", {"P": ("k",)})]
+    assert "A" in plan.migrated_alerts
+
+
+def test_a_critical_tier_without_a_default_is_reported_as_silent():
+    # review of #4481: container_cpu_critical has no platform default
+    import _threshold_alerts as ta
+    by = ta.alerts_reading_metric("container_cpu_usage_seconds_total")
+    lines = mr._overlap_lines([("Legacy", "container_cpu_usage_seconds_total", by)])
+    assert ("  - Legacy 讀 container_cpu_usage_seconds_total：PodContainerHighCPUCritical"
+            "（container_cpu_critical：無平台預設，租戶設定前不響）") in lines, lines

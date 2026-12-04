@@ -1090,9 +1090,8 @@ ROWS: list[Row] = [
       variant="force", writer="python+da-guard"),
     R("ops/migrate_rule.py", "-o/--output-dir", "dir", "operator",
       lambda c, out: [_legacy_rules(c.tmp), "--tenant", "t1", "--owner", "team",
-                      "--expiry", "2099-12-31", "--no-dictionary", "-o", str(out)],
-      reach="tmp legacy Prometheus rules file (--no-dictionary: the alert is migrated, "
-            "not named golden)",
+                      "--expiry", "2099-12-31", "-o", str(out)],
+      reach="tmp legacy Prometheus rules file (every alert is migrated, #4481)",
       # #4226: three files, all Python's (no conf.d). #3107: `artifact_is_dir`
       # reaches the report, judged with the other two before the first write.
       shapes=("parent_is_file", "target_is_file", "artifact_is_dir"),

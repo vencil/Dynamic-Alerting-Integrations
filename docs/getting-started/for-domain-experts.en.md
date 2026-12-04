@@ -160,7 +160,7 @@ Submit a pull request to the Platform Team for review and integration.
 
 ### Use the metric dictionary
 
-`scripts/tools/metric-dictionary.yaml` maps raw metrics that legacy rules commonly use to the platform's threshold keys. `migrate_rule.py` consults it while migrating existing rules: an alert that reads a single raw metric that already has a golden-standard alert gets no migrated rule; the report points it at the golden standard (set the threshold instead). One entry, as an example:
+`scripts/tools/metric-dictionary.yaml` maps raw metrics that legacy rules commonly use to the platform's threshold keys. `onboard_platform.py` consults it when analysing existing rules, and `analyze_rule_pack_gaps.py` when looking for coverage gaps. `migrate_rule.py` does not: every alert is migrated, and platform rules reading the same metric are only listed in the report ([#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)). One entry, as an example:
 
 ```yaml {.quote src="scripts/tools/metric-dictionary.yaml"}
 mysql_global_status_threads_connected:

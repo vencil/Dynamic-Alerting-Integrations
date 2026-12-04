@@ -579,7 +579,7 @@ RECIPES: list[Recipe] = [
 
     R("migrate_rule",
       lambda t, s: [_legacy_rules(t), "--tenant", "t1", "--owner", "team",
-                    "--expiry", "2099-12-31", "--no-dictionary", "--dry-run",
+                    "--expiry", "2099-12-31", "--dry-run",
                     "-o", _out(t, "migration")]),
 
     # ── argv shapes reused from the --json gate's dry-run recipes ──────────

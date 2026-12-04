@@ -310,8 +310,7 @@ TOOLS: dict[str, Tool] = {
                               "{cell}/rules.yaml", "-o", "{conf}"), prep=_alert_rules),
     "migrate_rule": Tool((_PY, _T + "ops/migrate_rule.py", "{cell}/rules.yaml",
                           "--tenant", "newt", "--owner", "team", "--expiry", "2099-12-31",
-                          # the alert is a dictionary hit: migrated, not named golden
-                          "--no-dictionary", "-o", "{conf}"), prep=_alert_rules),
+                          "-o", "{conf}"), prep=_alert_rules),
     # Every other write mode of those writers: each writes into the tree
     # without a conf.d file to confirm, or a different one.
     "onboard_platform --scrape-config": Tool((_PY, _T + "ops/onboard_platform.py",
