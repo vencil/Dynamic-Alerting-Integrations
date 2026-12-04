@@ -1,16 +1,22 @@
-# SSOT for the VictoriaMetrics engine version. Consumed by BOTH:
-#   1. the per-PR vmalert-tool (MetricsQL) parity gate — CI "Lint Rule Packs" job sources
-#      this to install vmalert-tool (drives tests/rulepacks/test_vm_alert_parity.py); and
-#   2. the on-demand vmalert-tool == live-vmsingle equivalence anchor
-#      (tests/rulepacks/test_vm_backend_parity.py): its test_engine_version_matches_pin
-#      precondition asserts the live vmsingle it validates reports THIS version.
+# SSOT for the VictoriaMetrics engine pin: the version and the hashes of every VM artifact
+# CI fetches. Workflows `. tests/rulepacks/vm_engine_version` and build each name from
+# VM_VERSION; none writes a value of its own (tests/shared/test_vm_engine_pin.py fails on a
+# copy), so a bump is this one file.
 #
-# One pin is load-bearing (pin-coupling guard): the anchor only LICENSES trusting the
-# vmalert-tool gate as a real-vmsingle proxy if BOTH run the SAME engine version. The old
-# layout had two independently-maintained pins (vmutils in one CI job, the vmsingle image in
-# another) that could silently drift.
+# Consumers:
+#   1. the per-PR vmalert-tool (MetricsQL) parity gate — ci.yml "Lint Rule Packs" installs
+#      vmalert-tool from the vmutils tarball (tests/rulepacks/test_vm_alert_parity.py);
+#   2. the vmalert-tool == live-vmsingle equivalence anchor (vm-anchor-on-pin-change.yml →
+#      tests/rulepacks/test_vm_backend_parity.py): its test_engine_version_matches_pin
+#      asserts the live vmsingle reports THIS version — so an image digest left at the old
+#      version fails there, on the PR that changes this file (the anchor's scope);
+#   3. nightly-vm-replay.yaml (vmsingle image + vmalert from the vmutils tarball).
 #
-# Bump: change VM_VERSION here, update VMUTILS_SHA256 in .github/workflows/ci.yml (the
-# SHA-verify there fails a version/hash mismatch, coupling them), then re-run the equivalence
-# anchor against a matching live vmsingle — see docs/internal/backend-compat-baseline.md.
+# Bump: change VM_VERSION; take VMUTILS_SHA256 from the release's _checksums.txt
+# (vmutils-linux-amd64-v<ver>.tar.gz) and VMSINGLE_IMAGE_DIGEST from
+# `docker buildx imagetools inspect docker.io/victoriametrics/victoria-metrics:v<ver>`
+# (the index digest). A wrong hash fails scripts/ops/_verify_download.sh; a wrong digest
+# fails the anchor — see docs/internal/backend-compat-baseline.md.
 VM_VERSION=1.146.0
+VMUTILS_SHA256=ec597bc2168d0792638ab0dc847e37041bace57a358bafa0da034c9fd438efac
+VMSINGLE_IMAGE_DIGEST=sha256:b8703ff12ed437effad4fc36492fec14824277f2890a5876b8a9e6cfe5139839
