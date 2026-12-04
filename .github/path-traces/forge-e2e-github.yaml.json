@@ -32,7 +32,14 @@
         "components/tenant-api/test/forgee2e/gitlab_seed_test.go",
         "components/tenant-api/test/forgee2e/harness_test.go"
       ],
-      "import_dirs": []
+      "import_dirs": [],
+      "listed": [
+        ".",
+        "components/tenant-api/internal/github",
+        "components/tenant-api/internal/gitlab",
+        "components/tenant-api/internal/platform",
+        "components/tenant-api/test/forgee2e"
+      ]
     }
   },
   "workflow": "forge-e2e-github.yaml"
