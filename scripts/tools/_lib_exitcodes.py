@@ -908,13 +908,21 @@ def _write_document(text: str) -> None:
     write — its encoding and errors, no translation. An encoding that opens
     with a BOM (utf-16, utf-32, utf-8-sig) keeps state that an encode here
     would not know and a reconfigure would reset (a second BOM): it is left
-    as it is, newline included, and gh-85393 with it.
+    as it is, newline included. Over a raw stream its text layer still drops
+    the rest of a write cut short, so there the newline stays a write of its
+    own, as before #4208: a reader that left during the document meets it
+    as EPIPE (2), and one that left after it is seen or not by timing.
     """
     out = sys.stdout
     # None, StringIO, a harness's stream; or a BOM encoding, whose state a
     # reconfigure would reset too (a second BOM).
     if not isinstance(out, io.TextIOWrapper) or "".encode(out.encoding):
-        print(text, end="")
+        if (isinstance(getattr(out, "buffer", None), io.RawIOBase)
+                and text.endswith("\n")):
+            print(text[:-1], end="")  # may be cut short without a word
+            print("\n", end="")  # so this write meets a reader that left
+        else:
+            print(text, end="")
         return
     out.reconfigure(newline="\n")  # flushes what is pending
     raw = out.buffer

@@ -151,15 +151,41 @@ def test_an_encoding_with_a_bom_keeps_the_text_layers_state(monkeypatch, encodin
     assert b"".join(raw.writes) == b"".join(twin_raw.writes)
 
 
-def _run_with_reader_leaving(n: int, env: dict[str, str], tmp_path: Path):
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-8-sig"])
+def test_an_unbuffered_stdout_with_a_bom_still_meets_a_reader_that_left(monkeypatch, encoding):
+    """Its text layer drops the rest of a write cut short, so the newline
+    stays a write of its own and meets the reader's absence."""
+    raw = _Raw(take=1000, fail_after=1)
+    out = io.TextIOWrapper(raw, encoding=encoding, newline="\n", write_through=True)
+    monkeypatch.setattr(sys, "stdout", out)
+    with pytest.raises(BrokenPipeError):
+        _lib_exitcodes._write_document("z" * 5000 + "\n")
+    assert [len(w) for w in raw.writes] == [1000]
+
+
+def _pipe_holds(fd: int, n: int) -> bool:
+    """Whether the pipe at *fd* holds *n* bytes: a user at
+    ``pipe-user-pages-soft`` gets two-page pipes (pipe(7))."""
+    if not sys.platform.startswith("linux"):
+        return True
+    import fcntl
+    return fcntl.fcntl(fd, fcntl.F_GETPIPE_SZ) >= n
+
+
+def _run_with_reader_leaving(n: int, env: dict[str, str], tmp_path: Path, *, fits=False):
     """(rc, stderr) of a tool returning a Report of about *n* bytes, whose
-    reader takes one byte and leaves (``| head -c1``)."""
+    reader takes one byte and leaves (``| head -c1``). With *fits*, skip
+    where the pipe could not hold the document."""
     script = tmp_path / "report.py"
     script.write_text(
         f"import sys\nsys.path.insert(0, {str(TOOLS_DIR)!r})\nimport _lib_exitcodes\n"
         f"_lib_exitcodes.run(lambda: _lib_exitcodes.Report({{'x': 'y' * {n}}}))\n",
         encoding="utf-8")
     r, w = os.pipe()
+    if fits and not _pipe_holds(w, n + 20):
+        os.close(r)
+        os.close(w)
+        pytest.skip(f"this pipe holds less than {n} bytes")
     try:
         p = subprocess.Popen([sys.executable, str(script)], stdout=w,
                              stderr=subprocess.PIPE, env=env)
@@ -179,7 +205,8 @@ def test_a_reader_leaving_after_a_document_the_pipe_held_is_rc_0(tmp_path, buffe
     """The whole document was in the pipe before the reader read a byte:
     nothing failed, every time (it was 0 or 2 by timing)."""
     for _ in range(5):
-        rc, err = _run_with_reader_leaving(PIPE_FITS, _BUFFERING[buffering], tmp_path)
+        rc, err = _run_with_reader_leaving(PIPE_FITS, _BUFFERING[buffering], tmp_path,
+                                           fits=True)
         assert rc == 0 and LINE not in err, f"{buffering}: rc={rc}\n{err[-400:]}"
 
 
