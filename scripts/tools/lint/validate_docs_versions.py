@@ -110,8 +110,10 @@ def _ssot_source_label(key: str) -> str:
     path = globals().get(_SSOT_SOURCE_ATTRS.get(key, ""))
     if path is None:
         return "(unknown source)"
+    # The link itself, not its target: a dangling VERSION must name VERSION.
+    p = Path(path)
     try:
-        return Path(path).resolve().relative_to(REPO_ROOT).as_posix()
+        return (p.parent.resolve() / p.name).relative_to(REPO_ROOT).as_posix()
     except (ValueError, OSError):
         return str(path)
 
@@ -119,14 +121,15 @@ def read_source_versions() -> Dict[str, str]:
     """Read version numbers from source-of-truth files."""
     versions = {}
 
-    # da-tools version
-    if DA_TOOLS_VERSION.exists():
+    # da-tools version. #4295: `lexists`, so a dangling link is read (and named,
+    # rc 2) instead of skipped into the fail-closed "no version" finding.
+    if os.path.lexists(DA_TOOLS_VERSION):
         ver = _read_doc(DA_TOOLS_VERSION).strip()
         if re.match(DA_TOOLS_VERSION_PATTERN, ver):
             versions["tools"] = ver
 
     # Exporter version from Chart.yaml
-    if CHART_YAML.exists():
+    if os.path.lexists(CHART_YAML):
         content = _read_doc(CHART_YAML)
         m = re.search(EXPORTER_VERSION_PATTERN, content, re.MULTILINE)
         if m:
@@ -333,7 +336,7 @@ def _collect_scannable_files(extensions: Tuple[str, ...] = SCANNABLE_EXTENSIONS,
     # Root READMEs + CLAUDE.md + mkdocs.yml
     for name in ROOT_FILES:
         p = REPO_ROOT / name
-        if p.is_file():
+        if os.path.lexists(p):  # #4295: a dangling or special file is read, and named
             files.append(p)
     # Component READMEs (v2.4.0: 補全 components/ 目錄掃描範圍)
     components_dir = REPO_ROOT / "components"
@@ -1277,7 +1280,7 @@ def check_mkdocs_extra_versions(versions: Dict[str, str]) -> List[Issue]:
     """
     issues = []
     mkdocs_path = REPO_ROOT / "mkdocs.yml"
-    if not mkdocs_path.exists():
+    if not os.path.lexists(mkdocs_path):  # #4295: dangling is a read error, not "absent"
         return issues
 
     content = _read_cached(mkdocs_path)

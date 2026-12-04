@@ -245,7 +245,7 @@ def test_a_jsx_fifo_is_a_named_issue_not_a_hang(tmp_path):
 
 
 @pytest.mark.parametrize("source", ["CLAUDE_MD", "DA_TOOLS_VERSION", "CHART_YAML"])
-@pytest.mark.parametrize("case", ["fifo", "not_utf8"])
+@pytest.mark.parametrize("case", ["fifo", "not_utf8", "dangling"])
 def test_a_version_source_it_cannot_read_is_named(tmp_path, source, case):
     """The files the versions are read from go through the same read as the
     scanned docs: a FIFO is refused before the read, not a hang; non-UTF-8 is
@@ -255,6 +255,9 @@ def test_a_version_source_it_cannot_read_is_named(tmp_path, source, case):
         if not hasattr(os, "mkfifo"):
             pytest.skip("no FIFOs on this platform")
         os.mkfifo(src)
+    elif case == "dangling":
+        from _platform_fs import symlink_or_skip
+        symlink_or_skip(tmp_path / "nowhere.txt", src)
     else:
         src.write_bytes(b"version: \xff\n")
     proc = _child(tmp_path, (
@@ -264,8 +267,27 @@ def test_a_version_source_it_cannot_read_is_named(tmp_path, source, case):
         "except OutputWriteError as e:\n"
         "    print(e)\n"))
     assert proc.returncode == 0, proc.stderr
-    why = "not a regular file" if case == "fifo" else "not UTF-8"
+    why = {"fifo": "not a regular file", "not_utf8": "not UTF-8",
+           "dangling": "No such file"}[case]
     assert "src.txt" in proc.stdout and why in proc.stdout, proc.stdout
+
+
+def test_a_dangling_version_source_is_named_by_its_own_path(monkeypatch, tmp_path):
+    from _platform_fs import symlink_or_skip
+    link = tmp_path / "VERSION"
+    symlink_or_skip(tmp_path / "nowhere", link)
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(mod, "DA_TOOLS_VERSION", link)
+    assert mod._ssot_source_label("tools") == "VERSION"
+
+
+def test_a_dangling_mkdocs_yml_is_a_read_error_not_absent(monkeypatch, tmp_path):
+    from _platform_fs import symlink_or_skip
+    symlink_or_skip(tmp_path / "nowhere.yml", tmp_path / "mkdocs.yml")
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    import _lib_output
+    with pytest.raises(_lib_output.OutputWriteError, match="mkdocs.yml"):
+        mod.check_mkdocs_extra_versions({"platform": "1.0.0"})
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
@@ -295,10 +317,15 @@ def test_an_unreadable_scanned_file_is_named(tmp_path, case):
         mod._read_cached(f)
 
 
-def test_a_bilingual_pair_it_cannot_read_is_named_not_skipped(tmp_path, monkeypatch):
+@pytest.mark.parametrize("case", ["not_utf8", "dangling"])
+def test_a_bilingual_pair_it_cannot_read_is_named_not_skipped(tmp_path, monkeypatch, case):
     docs = tmp_path / "docs"
     docs.mkdir()
-    (docs / "g.md").write_bytes(b"\xff")
+    if case == "not_utf8":
+        (docs / "g.md").write_bytes(b"\xff")
+    else:  # the old code's `except OSError: continue` dropped this pair silently
+        from _platform_fs import symlink_or_skip
+        symlink_or_skip(docs / "nowhere.md", docs / "g.md")
     _write(docs / "g.en.md", "")
     monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(mod, "DOCS_DIR", docs)
