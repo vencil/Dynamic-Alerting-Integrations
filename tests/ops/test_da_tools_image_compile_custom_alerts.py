@@ -127,7 +127,7 @@ def test_check_turns_red_when_the_customer_adds_a_recipe(image, work):
     assert drifted.returncode == 1, drifted.stdout + drifted.stderr
     said = drifted.stdout + drifted.stderr
     assert "da-tools compile-custom-alerts --config-dir" in said, said
-    assert "scripts/" not in said and "with_da_guard" not in said, said
+    assert "scripts/" not in said and "with_da_binaries" not in said, said
 
 
 def test_the_pack_header_names_the_image_command(image, work):

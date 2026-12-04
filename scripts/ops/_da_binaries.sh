@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # Sourced, not run: `ensure_da_binary <da-guard|da-read|da-crdecode>`.
 #
-# Same contract as with_da_guard.sh / with_da_read.sh / with_da_crdecode.sh,
-# for scripts that run many commands and cannot wrap each one:
+# Same contract as with_da_binaries.sh, for scripts that run many commands
+# and cannot wrap each one:
 #
 #   $DA_<NAME>_BINARY set (non-blank) -> used as it is; nothing is built.
 #   otherwise                         -> `make <name>-build` builds

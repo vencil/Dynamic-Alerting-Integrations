@@ -322,4 +322,4 @@ def test_release_checks_the_chart_defaults_before_pushing_it() -> None:
     promote = [i for i, r in enumerate(runs) if "release_publish.py image" in r]
     assert len(check) == 1 and len(push) == 1 and len(promote) == 1, (check, push, promote)
     assert promote[0] < check[0] < push[0]
-    assert "with_da_crdecode.sh" in runs[check[0]]
+    assert "with_da_binaries.sh" in runs[check[0]]

@@ -9,7 +9,7 @@ da-guard directly; where describe_tenant reports one, it must be the same.
 describe_tenant refuses a tree whose root file the exporter drops
 (not_served.json, #3206), so every value of those rows is read from
 `da-guard effective` directly. Run this with da-guard
-(`bash scripts/ops/with_da_guard.sh python3 tests/golden/build_and_capture.py`
+(`bash scripts/ops/with_da_binaries.sh python3 tests/golden/build_and_capture.py`
 builds one from this checkout).
 
 The scenarios exercise the deep_merge / inheritance rules listed in
