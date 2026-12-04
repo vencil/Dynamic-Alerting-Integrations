@@ -30,18 +30,20 @@ import pytest
 _REPO = Path(__file__).resolve().parents[2]
 _PIN = _REPO / "tests" / "rulepacks" / "vm_engine_version"
 _SOURCE = ". tests/rulepacks/vm_engine_version"
-_KEYS = ("VM_VERSION", "VMUTILS_SHA256", "VMSINGLE_IMAGE_DIGEST")
+_KEYS = ("VM_VERSION", "VMUTILS_SHA256", "VMSINGLE_SHA256", "VMSINGLE_IMAGE_DIGEST")
 
 
 def _var(name: str) -> str:
     return r"\$\{?" + name + r"\}?"
 
 
-# An engine artifact named, and the one spelling each may take.
+# An engine artifact named — the whole reference, up to a space or a quote —
+# and the one spelling it may take, matched whole.
+_REF_END = r"""[^\s"'`)]*"""
 _REFERENCES = (
-    (re.compile(r"victoriametrics/victoria-metrics:(\S*)"),
-     re.compile("v" + _var("VM_VERSION") + "@" + _var("VMSINGLE_IMAGE_DIGEST") + r"(?![\w}])")),
-    (re.compile(r"(?:vmutils|victoria-metrics)-linux-(\S*)"),
+    (re.compile(r"victoriametrics/victoria-metrics([:@]" + _REF_END + ")"),
+     re.compile(":v" + _var("VM_VERSION") + "@" + _var("VMSINGLE_IMAGE_DIGEST"))),
+    (re.compile(r"(?:vmutils|victoria-metrics)-linux-(" + _REF_END + ")"),
      re.compile(r"amd64-v" + _var("VM_VERSION") + r"\.tar\.gz")),
 )
 _ASSIGNS = re.compile(r"\b(?:%s)\s*[=:]" % "|".join(_KEYS))
@@ -77,7 +79,7 @@ def problems(text: str) -> "list[str]":
     for name, spelling in _REFERENCES:
         for m in name.finditer(text):
             fetches = True
-            if not spelling.match(m.group(1)):
+            if not spelling.fullmatch(m.group(1)):
                 found.append(f"names {m.group(0)!r}: build it from the pin "
                              f"({spelling.pattern})")
     if fetches and _SOURCE not in text:
@@ -90,6 +92,7 @@ def test_the_pin_file_holds_each_value_once_in_its_shape():
     assert set(pins) == set(_KEYS), pins
     assert re.fullmatch(r"\d+\.\d+\.\d+", pins["VM_VERSION"])
     assert re.fullmatch(r"[0-9a-f]{64}", pins["VMUTILS_SHA256"])
+    assert re.fullmatch(r"[0-9a-f]{64}", pins["VMSINGLE_SHA256"])
     assert re.fullmatch(r"sha256:[0-9a-f]{64}", pins["VMSINGLE_IMAGE_DIGEST"])
 
 
@@ -108,8 +111,11 @@ def test_the_workflows_consume_the_pin():
     "env:\n  VMUTILS_SHA256: " + "c" * 64,
     "curl https://x/v${VM_VERSION}/vmutils-linux-arm64-v${VM_VERSION}.tar.gz",
     "curl https://x/vmutils-linux-amd64-v1.146.0.tar.gz",
+    "curl https://x/v${VM_VERSION}/vmutils-linux-amd64-v${VM_VERSION}.tar.gz.sig",
+    'IMAGE="victoriametrics/victoria-metrics@sha256:' + "a" * 64 + '"',
+    'IMAGE="victoriametrics/victoria-metrics:v${VM_VERSION}@${VMSINGLE_IMAGE_DIGEST}-extra"',
 ], ids=["literal", "other-digest", "tag-only", "other-var", "export", "yaml-env",
-        "other-arch", "literal-tarball"])
+        "other-arch", "literal-tarball", "suffixed-tarball", "digest-only", "suffixed-image"])
 def test_each_way_of_writing_a_value_is_named(text):
     assert problems(_SOURCE + "\n" + text)
 

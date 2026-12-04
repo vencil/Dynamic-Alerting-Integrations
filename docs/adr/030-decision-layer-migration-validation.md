@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: rule-packs
 created_at: 2026-07-04
-updated_at: 2026-11-22
+updated_at: 2026-12-04
 ---
 # ADR-030: 告警遷移驗證：注入人造故障，量新規則接住多少
 
@@ -26,6 +26,8 @@ updated_at: 2026-11-22
 2026-11-22：依 owner 裁決修訂第 7 節對帳單位，凍結條款原文保留。門檻（漏報為 0）以（故障, 變體）計，與計分器一致；按「故障事件 × 告警類別」計的比率改為只揭露。
 
 2026-11-22：依 owner 裁決修訂 fan-out 的揭露指標：報告揭露每條 series 的告警數與注入的 fan-out series 數，不揭露「每個故障事件帶出幾筆告警」；理由見第 7 節。
+
+2026-12-04：範例的注入輸出依現行工具重跑更新：波形雜訊的亂數改以「故障類別＋第幾次出現」為鍵（同一函式庫裡別的故障增刪時，這個故障的樣本不變），fan-out f01、f03 的開火時間因此由 +1650s 變為 +1680s；計分輸出與判定不變，決策不變。
 
 依語言政策（ADR-019 起預設只寫中文），本篇沒有英文版。
 
@@ -208,9 +210,9 @@ python3 scripts/tools/dx/waveform_score.py inject.json \
   [must_detect]   sig0 disk-fill base                      FIRED @+1680s (SelftestDiskUsedHigh)
   [must_detect]   sig0 disk-fill noise                     FIRED @+1680s (SelftestDiskUsedHigh)
   [probe]         sig0 disk-fill oscillation               FIRED @+1680s (SelftestDiskUsedHigh)
-  [must_detect]   sig0 disk-fill fanout/f01                FIRED @+1650s (SelftestDiskUsedHigh)
+  [must_detect]   sig0 disk-fill fanout/f01                FIRED @+1680s (SelftestDiskUsedHigh)
   [must_detect]   sig0 disk-fill fanout/f02                FIRED @+1680s (SelftestDiskUsedHigh)
-  [must_detect]   sig0 disk-fill fanout/f03                FIRED @+1650s (SelftestDiskUsedHigh)
+  [must_detect]   sig0 disk-fill fanout/f03                FIRED @+1680s (SelftestDiskUsedHigh)
   未歸因 alerts: 0
 ```
 

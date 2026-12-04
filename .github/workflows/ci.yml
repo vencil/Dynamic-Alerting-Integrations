@@ -566,7 +566,7 @@ jobs:
           bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_retire_drift.py --ci
 
       # Download-caches for the 3 pinned tarballs this job curls every run
-      # (promtool / vmutils / pint — see the Lint job's hadolint step for the
+      # (promtool / vmutils / vmsingle / pint — see the Lint job's hadolint step for the
       # full pattern rationale: versioned filenames, always-on SHA-256 on
       # cached bytes, keep the key's version in sync when re-pinning).
       #
@@ -594,6 +594,14 @@ jobs:
         with:
           path: ~/.cache/vibe-dl-vmutils
           key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
+
+      # Its own entry: nightly-vm-replay.yaml saves the vmutils key without
+      # this tarball, and a hit on a saved key is never re-saved.
+      - name: Cache pinned binary downloads (vmsingle)
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/vibe-dl-vmsingle
+          key: ${{ runner.os }}-vibe-dl-vmsingle-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
 
       - name: Cache pinned binary downloads (pint)
         uses: actions/cache@v5
@@ -798,6 +806,70 @@ jobs:
         # without it, was no faster on the runner (287 s serial vs 306 s). On a
         # 4-core machine: 689 s serial, 191 s with both (#4224).
         run: python -m pytest tests/rulepacks/test_vm_alert_parity.py -v -n auto --dist worksteal --durations=15 --durations-min=5.0
+
+      # Reference validation (ADR-030, #1182): every waveform library injected into a
+      # real vmsingle, its engine's candidate rules replayed (vmalert -replay), and
+      # each case's outcome compared with the record beside the libraries
+      # (outcome-baseline.yaml) — a new, vanished, earlier or later alert, or a case
+      # healed or broken, fails the step naming the case. Per PR and unfiltered on
+      # purpose: it reads the rule packs' candidates, the waveform libraries and the
+      # inject/score tools, and a change to any of them is seen on the PR that makes
+      # it, with the record's update in the same diff. Overturns #952 and the
+      # ticket's "not per PR": the run is ~70s (rulesDelay 1s — the candidates have
+      # no recording rules, asserted in the test), not the ~30 min it took at 30s
+      # serially. vmsingle comes from the release tarball (sha256 in the pin file),
+      # not Docker: no registry pull on the required path. These steps run when
+      # an earlier step (the parity gate) failed too: their result is not its.
+      - name: Start vmsingle (pinned release tarball) for the reference validation
+        if: always()
+        run: |
+          set -euo pipefail
+          . tests/rulepacks/vm_engine_version
+          DL="$HOME/.cache/vibe-dl-vmsingle"
+          if [ ! -f "$DL/victoria-metrics-v${VM_VERSION}.tgz" ]; then
+            curl -fsSL --retry 3 --retry-connrefused --retry-delay 5 "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v${VM_VERSION}/victoria-metrics-linux-amd64-v${VM_VERSION}.tar.gz" -o /tmp/vmsingle.tgz.part
+            mkdir -p "$DL"
+            mv /tmp/vmsingle.tgz.part "$DL/victoria-metrics-v${VM_VERSION}.tgz"
+          fi
+          bash scripts/ops/_verify_download.sh "$DL/victoria-metrics-v${VM_VERSION}.tgz" "$VMSINGLE_SHA256"
+          tar xzf "$DL/victoria-metrics-v${VM_VERSION}.tgz" -C /tmp
+          # vmalert: the same verified vmutils tarball the vmalert-tool step unpacked.
+          sudo cp /tmp/vmalert-prod /usr/local/bin/vmalert
+          # -retentionPeriod=100y: the libraries are injected at a fixed past epoch.
+          nohup /tmp/victoria-metrics-prod -retentionPeriod=100y -httpListenAddr=127.0.0.1:8428 \
+            -storageDataPath="$RUNNER_TEMP/vmdata" > "$RUNNER_TEMP/vmsingle.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8428/health >/dev/null 2>&1 && { echo "vmsingle up"; exit 0; }
+            sleep 1
+          done
+          echo "vmsingle did not become healthy within 30s" >&2
+          cat "$RUNNER_TEMP/vmsingle.log" >&2 || true
+          exit 1
+
+      - name: Reference validation outcome record
+        if: always()
+        env:
+          REFVAL_REQUIRE: "1"
+          REFVAL_VM_URL: http://127.0.0.1:8428
+          REFVAL_BASELINE_OUT: ${{ runner.temp }}/outcome-baseline.yaml
+        run: python -m pytest tests/rulepacks/test_reference_validation_baseline.py -v
+
+      - name: Upload the regenerated outcome record
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: outcome-baseline-regenerated
+          path: ${{ runner.temp }}/outcome-baseline.yaml
+          if-no-files-found: ignore
+
+      # The inject tool's own end-to-end tests ran nowhere in CI until here: they
+      # skip without a VM, and no job had one.
+      - name: Waveform inject e2e
+        if: always()
+        env:
+          WAVEFORM_INJECT_REQUIRE: "1"
+          WAVEFORM_INJECT_VM_URL: http://127.0.0.1:8428
+        run: python -m pytest tests/dx/test_inject_waveform.py -v
 
       # pint (ADR-025 supporting check): static analysis of the rule-pack SOURCE.
       # The high-ROI check is alerts/template — it mechanically catches the
