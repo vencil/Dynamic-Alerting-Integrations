@@ -933,11 +933,13 @@ jobs:
       # #4043: the tests of check_exporter_queries.py that derive names with
       # query-exporter's own code skip where it is not installed — and the Python
       # Tests job does not install it. Here it is, so they run here, and
-      # QUERY_EXPORTER_REQUIRED=1 turns a missing package into a failure.
+      # QUERY_EXPORTER_REQUIRED=1 turns a missing package into a failure. The
+      # --json stdout contract's check_exporter_queries cases run here too: only
+      # here does the tool reach its document (#4206 §4).
       - name: "check_exporter_queries tests with query-exporter present (HARD gate — #4043)"
         env:
           QUERY_EXPORTER_REQUIRED: "1"
-        run: python -m pytest tests/lint/test_check_exporter_queries.py -q -p no:cacheprovider
+        run: python -m pytest tests/lint/test_check_exporter_queries.py tests/shared/test_json_stdout_contract.py -q -p no:cacheprovider -k check_exporter_queries
 
       # ⛔ One command, nothing around it: tests/ops/test_exporter_queries_runtime_wiring.py
       # refuses anything else in this `run:` (a pipe, `||`, a condition, a second

@@ -26,8 +26,8 @@ Usage:
 
 Exit codes:
     0 = all checks passed
-    1 = errors found (must fix)
-    2 = warnings only (may fix)
+    1 = errors or warnings found (#452)
+    2 = caller error (no registry, bad flag)
 """
 
 import argparse
@@ -854,8 +854,7 @@ def main():
     else:
         status = EXIT_OK
     if args.json:
-        # #3216: run() encodes it — after the fix hints, so nothing follows
-        # the document on stdout.
+        # #3216: run() encodes it; under --json nothing else is on stdout (#4513).
         return Report({"errors": errors, "warnings": warnings}, status)
     sys.exit(status)
 

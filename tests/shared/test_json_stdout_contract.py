@@ -1,4 +1,4 @@
-"""`--json` stdout contract gate for da-tools ops CLI tools (#1112).
+"""`--json` stdout contract gate for da-tools CLI tools: top level, ops/, lint/ (#1112).
 
 THE CONTRACT (strict; #3558)
 ----------------------------
@@ -41,7 +41,9 @@ never codified, so it rotted.  This file is that gate; its harness shape
 
 SCOPE — WHAT THIS GATE ASSERTS
 ------------------------------
-* All 38 in-scope tools: 35 spell the flag ``--json``, 3 spell it
+* Every JSON-flag tool of the walked directories (``WALKED_DIRS``; the count
+  is pinned in ``test_recipe_table_covers_every_json_tool``): most spell the
+  flag ``--json``, 3 spell it
   ``--json-output`` (``blind_spot_discovery`` / ``config_diff`` /
   ``cutover_tenant``).  Same contract, both spellings.
   ``test_recipe_table_covers_every_json_tool`` fails if a new tool grows a JSON
@@ -110,7 +112,7 @@ The HTTP stub is an *out-of-process server* rather than the in-process
 ``shadow_verify``).  One
 real socket covers every one of them uniformly, and subprocess execution gives us
 the *actual, complete* stdout byte stream — which is the thing under test — with
-no import-time module-namespace crosstalk between 38 tools.
+no import-time module-namespace crosstalk between tools.
 
 SCOPE — WHAT THIS GATE DOES *NOT* ASSERT (honest boundaries)
 ------------------------------------------------------------
@@ -198,8 +200,15 @@ FIXTURE_PATHS = [
 
 TIMEOUT_S = 90
 
-#: check_exporter_queries derives names with query-exporter's own code.
+#: check_exporter_queries derives names with query-exporter's own code. The
+#: Python Tests job does not install it; the job that does runs this file's
+#: check_exporter_queries cases with QUERY_EXPORTER_REQUIRED=1, under which a
+#: missing package fails collection instead of taking the no-document side.
 _QUERY_EXPORTER_INSTALLED = importlib.util.find_spec("query_exporter") is not None
+if os.environ.get("QUERY_EXPORTER_REQUIRED") == "1" and not _QUERY_EXPORTER_INSTALLED:
+    raise ImportError("QUERY_EXPORTER_REQUIRED=1 but query-exporter is not installed")
+#: check_log_egress_policy renders the charts with helm; without it: rc 2, no document.
+_HELM_ON_PATH = shutil.which("helm") is not None
 
 # scripts/tools/_lib_exitcodes.py is the SSOT (0 = OK, 1 = VIOLATION,
 # 2 = CALLER_ERROR); test_tool_exit_codes.py pins those values.
@@ -233,9 +242,10 @@ def collect_json_tools() -> dict[str, Path]:
     tools found ``lint_tool_consistency --json`` exiting 0 with prose ahead
     of the document (#4513), which no static gate can see.
 
-    Honest boundary: ``scripts/tools/dx/`` is NOT walked yet — its tools
-    mostly need arguments, so each needs a hand-built recipe (the next wave
-    of #4206 §4).
+    Honest boundary: ``scripts/tools/dx/`` is NOT walked here. It has its
+    own gate, ``tests/dx/test_dx_json_stdout_contract.py``, which asserts
+    ``json.loads`` of the full stdout but not "non-empty iff a Report was
+    returned" nor the crash path (#4206 §4).
     """
     out: dict[str, Path] = {}
     for d in WALKED_DIRS:
@@ -1498,11 +1508,14 @@ RECIPES: list[Recipe] = [
     R("check_frontmatter_versions", "tree", lambda t, s: ["--json"]),
     R("check_image_caveats", "tree", lambda t, s: ["--json"]),
     R("check_jsx_i18n", "tree", lambda t, s: ["--json"]),
-    R("check_log_egress_policy", "tree", lambda t, s: ["--json"]),
+    R("check_log_egress_policy", "tree", lambda t, s: ["--json"],
+      expect_document=_HELM_ON_PATH),
     R("check_makefile_targets", "tree", lambda t, s: ["--json"]),
     R("check_metric_dictionary", "tree", lambda t, s: ["--json"]),
     R("check_pipestatus_errexit", "tree", lambda t, s: ["--json"]),
-    R("check_planning_status_sync", "tree", lambda t, s: ["--json"]),
+    # An explicit base: the default (origin/main, or $PLANNING_SYNC_BASE)
+    # need not resolve in a checkout, and then the run is rc 2, no document.
+    R("check_planning_status_sync", "tree", lambda t, s: ["--base", "HEAD", "--json"]),
     R("check_portal_bundle_size", "tree", lambda t, s: ["--json"]),
     R("check_property_coverage", "tree", lambda t, s: ["--json"]),
     R("check_retire_drift", "tree", lambda t, s: ["--json"]),
@@ -1544,6 +1557,29 @@ def test_top_level_is_in_the_population():
         "the top-level walk has been lost (#1772)")
     assert not any(n.startswith("_") for n in JSON_TOOLS), (
         "a _lib_*.py helper was enumerated; those are libraries, not CLIs")
+
+
+def test_ci_runs_the_exporter_cases_where_query_exporter_is_installed():
+    """Python Tests has no query-exporter, so there the check_exporter_queries
+    recipe only reaches its no-document side. The job that installs it must
+    run this file's cases under QUERY_EXPORTER_REQUIRED=1 (#4206 §4)."""
+    import yaml
+    ci = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    this = Path(__file__).relative_to(REPO_ROOT).as_posix()
+    for job in ci["jobs"].values():
+        steps = job.get("steps") or []
+        installs = [i for i, s in enumerate(steps)
+                    if "pip install" in (s.get("run") or "")
+                    and "query-exporter" in (s.get("run") or "")]
+        runs = [i for i, s in enumerate(steps)
+                if "pytest" in (s.get("run") or "") and this in (s.get("run") or "")
+                and "check_exporter_queries" in (s.get("run") or "")
+                and str((s.get("env") or {}).get("QUERY_EXPORTER_REQUIRED")) == "1"
+                and "if" not in s and not s.get("continue-on-error")]
+        if installs and runs and min(installs) < min(runs) and "if" not in job:
+            return
+    pytest.fail(f"no ci.yml job installs query-exporter and then runs {this} "
+                "-k check_exporter_queries with QUERY_EXPORTER_REQUIRED=1")
 
 
 @pytest.mark.parametrize("d", WALKED_DIRS, ids=lambda d: d.name)

@@ -27,6 +27,7 @@ from __future__ import annotations
 import ast
 import datetime
 import importlib
+import inspect
 import json
 import math
 import pathlib
@@ -510,7 +511,10 @@ def _star(node: ast.ImportFrom) -> list[ast.alias]:
     if [a.name for a in node.names] != ["*"]:
         return node.names
     mod = importlib.import_module(node.module)
-    public = getattr(mod, "__all__", [n for n in vars(mod) if not n.startswith("_")])
+    public = getattr(mod, "__all__", None)
+    if public is None:  # json.encoder: its functions and classes, not `re` or constants
+        public = [n for n, v in vars(mod).items() if not n.startswith("_")
+                  and callable(v) and not inspect.ismodule(v)]
     return [ast.alias(name=n) for n in public]
 
 
@@ -601,6 +605,8 @@ def test_the_count_leaves_what_does_not_encode(tmp_path):
         "import json\njson.loads('1')\njson.JSONDecodeError\nother.dumps(1)\n"
         "import yaml\nyaml.dump(1)\n", encoding="utf-8")
     (tmp_path / "star.py").write_text("from json import *\nloads('1')\n", encoding="utf-8")
+    (tmp_path / "star_enc.py").write_text(
+        "from json.encoder import *\nre.compile('x')\nINFINITY\n", encoding="utf-8")
     (tmp_path / LIB).write_text("import json\njson.dumps(1)\n", encoding="utf-8")
     assert json_call_counts(tmp_path) == {}
 
