@@ -105,7 +105,9 @@ REFVAL_REQUIRE=1 REFVAL_BASELINE_OUT=/tmp/outcome-baseline.yaml \
 ```
 
 看 `/tmp/outcome-baseline.yaml` 對現行紀錄的 diff，補上標成 `TODO` 的原因，蓋回
-`outcome-baseline.yaml`。CI 那一步失敗時，同一份重產檔以 artifact
+`outcome-baseline.yaml`。**新增函式庫**時，先在紀錄的 `libraries` 加一筆
+`<檔名>: {rules: candidate-<engine>.rules.yaml, cases: []}` 再重跑：它的 case 會以
+「new case」出現在重產檔裡。CI 那一步失敗時，同一份重產檔以 artifact
 `outcome-baseline-regenerated` 上傳。
 
 需要 `vmsingle`（`$REFVAL_VM_URL`，預設 `:8428`，`-retentionPeriod=100y`）＋ `vmalert`

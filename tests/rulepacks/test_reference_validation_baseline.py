@@ -28,7 +28,9 @@ Alongside the outcomes the record declares what is known and why:
 The record is keyed by what a case IS (library, fault class, occurrence in
 that class, variant, series), not by its position in the library file, and
 the waveform's random streams are keyed the same way (``_waveform_lib``):
-adding or moving one signature leaves every other case's record alone.
+adding or moving a signature of another fault class leaves a case's record
+alone. One of the same class placed before it shifts its occurrence, and so
+its key and samples.
 
 The candidates have no recording rules (asserted below), so vmalert's
 ``-replay.rulesDelay`` only paces the replay: 1s gives the same outcomes as
@@ -86,6 +88,8 @@ def _libraries_on_disk() -> "list[str]":
 # ── what holds without a VM ──────────────────────────────────────────────
 
 def test_every_library_on_disk_is_in_the_record():
+    # A new library: add `<file>: {rules: candidate-<engine>.rules.yaml, cases: []}`
+    # to the record, then regenerate (README) — its cases arrive as new ones.
     assert sorted(_baseline()["libraries"]) == _libraries_on_disk()
 
 
