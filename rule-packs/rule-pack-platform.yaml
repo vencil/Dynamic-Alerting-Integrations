@@ -1272,7 +1272,7 @@ groups:
       # once, in generator_service.py): no number is repeated here. The size
       # is the latest judgement's tree (a gauge until the next one).
       - alert: GeneratorTreeNearSupportedSize
-        expr: da_generator_tree_tenants{job="tenant-api"} / da_generator_supported_tenants{job="tenant-api"} > 0.8
+        expr: max without (tenant) (da_generator_tree_tenants{job="tenant-api"} / da_generator_supported_tenants{job="tenant-api"}) > 0.8
         for: 5m
         labels:
           severity: warning
