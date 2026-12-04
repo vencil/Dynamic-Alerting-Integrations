@@ -4,7 +4,7 @@
 Why this exists
 ---------------
 docs/assets/tool-registry.yaml is the SSOT for the 43-ish portal
-tools (Hub cards, search, related-tool graph, journey-phase routing
+tools (Hub cards, search, journey-phase routing
 all key off it). When a JSX file gets renamed / deleted but the
 registry isn't updated, or when a new JSX file lands in
 docs/interactive/tools/ but never gets a registry entry, the Hub

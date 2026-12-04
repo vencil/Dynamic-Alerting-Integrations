@@ -2,7 +2,6 @@
 title: "Tenant Health Dashboard"
 version: v2.9.0
 lang: en
-related: [alert-simulator, runbook-viewer, alert-timeline]
 ---
 
 import React, { useState, useEffect } from 'react';

@@ -2,7 +2,6 @@
 title: "Alert Timeline Replay"
 version: v2.9.0
 lang: en
-related: [alert-simulator, runbook-viewer, glossary]
 ---
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';

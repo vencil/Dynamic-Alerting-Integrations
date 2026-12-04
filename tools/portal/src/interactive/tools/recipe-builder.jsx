@@ -2,7 +2,6 @@
 title: "Custom Alert Recipe Builder"
 version: v2.9.0
 lang: en
-related: [alert-builder, tenant-manager, threshold-calculator, simulate-preview]
 ---
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';

@@ -2,7 +2,6 @@
 title: "Operator Setup Wizard"
 version: v2.9.0
 lang: en
-related: [deployment-wizard, cicd-setup-wizard, config-lint]
 dependencies: [
   "operator-setup-wizard/fixtures/wizard-defaults.js",
   "operator-setup-wizard/utils/generators.js",

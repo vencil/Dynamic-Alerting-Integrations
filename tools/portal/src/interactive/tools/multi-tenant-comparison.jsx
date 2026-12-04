@@ -2,7 +2,6 @@
 title: "Multi-Tenant Comparison"
 version: v2.9.0
 lang: en
-related: [capacity-planner, roi-calculator, alert-noise-analyzer]
 ---
 
 import React, { useState, useMemo } from 'react';
