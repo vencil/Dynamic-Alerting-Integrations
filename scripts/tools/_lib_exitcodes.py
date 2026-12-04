@@ -911,7 +911,8 @@ def _write_document(text: str) -> None:
     as it is, newline included. Over a raw stream its text layer still drops
     the rest of a write cut short, so there the newline stays a write of its
     own, as before #4208: a reader that left during the document meets it
-    as EPIPE (2), and one that left after it is seen or not by timing.
+    as EPIPE (2), and one that left after it is seen or not by timing. A
+    non-blocking one still loses the rest of a write cut short, silently.
     """
     out = sys.stdout
     # None, StringIO, a harness's stream; or a BOM encoding, whose state a
