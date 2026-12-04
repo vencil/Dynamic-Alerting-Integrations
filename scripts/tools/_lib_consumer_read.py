@@ -171,7 +171,7 @@ def absolute_reader_binaries(environ: "dict[str, str] | None" = None, *,
     resolvers then look on ``$PATH``).
 
     ⛔ Unset stays unset, whatever ``$PATH`` holds: "variable not set" is how
-    the repo's wrappers (``scripts/ops/with_da_*.sh``, the Makefile) know to
+    the repo's wrappers (``scripts/ops/with_da_binaries.sh``, the Makefile) know to
     build the reader from this checkout, and a reader that happens to be on
     ``$PATH`` must not take that place.
 
@@ -835,6 +835,7 @@ def _is_label_flow(entry) -> bool:
     """*entry* has the shape of one ``promql-label-flow`` answer."""
     verdicts = ("kept", "dropped", "unknown")
     return (isinstance(entry, dict) and entry.get("result") in verdicts
+            and entry.get("presence") in ("never", "maybe")
             and isinstance(entry.get("set_matches"), list)
             and all(isinstance(h, dict) and h.get("lhs") in verdicts
                     and h.get("op") in ("and", "unless")
@@ -856,7 +857,9 @@ def promql_label_flow(label: str, exprs: "list[str]", records: "dict[str, list[d
     ``LABEL_FLOW_ALIASES``'. Each entry is ``{"result": V, "set_matches": [{"op":
     "and"|"unless", "start": int, "end": int, "lhs": V}, …]}``, V one of
     ``"kept"`` / ``"dropped"`` / ``"unknown"`` (byte offsets into the UTF-8
-    encoding). *metrics* ({raw metric name: "without"|"by-job"|"unknown"})
+    encoding), and ``"presence"``: ``"never"`` when no series it yields can
+    carry *label* (a proof), ``"maybe"`` otherwise (#4447; ``"dropped"`` is
+    not ``"never"``: ``<kept> or vector(0)`` is dropped and maybe). *metrics* ({raw metric name: "without"|"by-job"|"unknown"})
     and *jobs* (the scrape jobs every target of which carries *label*) are
     what the scrape says about it (#4137); a raw metric not in *metrics* is
     TAKEN to carry *label*. Both are required: ⛔ a caller that leaves them

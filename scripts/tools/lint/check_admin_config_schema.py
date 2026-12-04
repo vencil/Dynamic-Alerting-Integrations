@@ -61,8 +61,9 @@ BINARIES (all fail-closed: one that cannot be found or run is exit 2, never a sk
                _lib_consumer_read.any_yaml_documents, the tools' one da-crdecode caller:
                a Helm values file is no Kubernetes manifest, #3426)
   da-guard     $DA_GUARD_BINARY, else `da-guard` on $PATH
-  In a checkout, scripts/ops/with_admin_config_tools.sh builds the unset ones
-  (`make tenant-api-build`, `da-crdecode-build`, `da-guard-build`). A tenant-api
+  In a checkout, scripts/ops/with_da_binaries.sh builds the unset readers
+  and scripts/ops/with_admin_config_tools.sh the tenant-api (`make
+  tenant-api-build`). A tenant-api
   that does not print a `tenant-api.config-check/v1` document (one older than
   `config check`) is named as such, exit 2.
 
@@ -230,7 +231,7 @@ def crdecode_documents(path: str) -> list:
         raise _CallerError(
             f"{path}: {exc}{': ' + reason if reason else ''} — the Helm values are read with "
             "da-crdecode, as Helm reads them (ADR-036 §12); in a checkout run this through "
-            "scripts/ops/with_admin_config_tools.sh (make da-crdecode-build)") from exc
+            "scripts/ops/with_da_binaries.sh (make da-crdecode-build)") from exc
 
 
 def claim_declaration(values_path: str) -> str:

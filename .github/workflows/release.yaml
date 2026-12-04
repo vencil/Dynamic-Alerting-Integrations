@@ -1006,7 +1006,7 @@ jobs:
       - name: Verify the chart's da-tools pins can run, exemptions refused (#3228)
         run: |
           git fetch --quiet --tags origin
-          bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_image_pin_capability.py --chart helm/tenant-api --refuse-exemptions
+          bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_image_pin_capability.py --chart helm/tenant-api --refuse-exemptions
 
       - name: Log in to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -1128,7 +1128,7 @@ jobs:
       # tenant-api image itself was promoted above, so it resolves too.
       # (helm and Go — da-crdecode — were set up before the capability gate.)
       - name: Verify the chart's default images resolve (#1040)
-        run: bash scripts/ops/with_da_crdecode.sh python3 scripts/ops/check_image_refs_resolve.py --scope rendered --chart helm/tenant-api
+        run: bash scripts/ops/with_da_binaries.sh python3 scripts/ops/check_image_refs_resolve.py --scope rendered --chart helm/tenant-api
 
       # ⛔ #3848: the ONLY step that pushes the chart. Absent → `helm push`; the
       # same files already published → nothing pushed; different → fail.

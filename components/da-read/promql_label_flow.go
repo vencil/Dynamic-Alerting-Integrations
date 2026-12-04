@@ -49,6 +49,7 @@ import (
 // series that carry it. stdout is
 //
 //	{"documents": [[{"result": "kept"|"dropped"|"unknown",
+//	                 "presence": "never"|"maybe",
 //	                 "set_matches": [{"op": "and"|"unless", "start": <byte offset>,
 //	                                  "end": <byte offset, exclusive>,
 //	                                  "lhs": "kept"|"dropped"|"unknown"}, …]}, …]]}
@@ -61,6 +62,13 @@ import (
 // model, a value copied from a series matched on other labels, a record
 // cycle, a record named but not given) — a caller that needs a proof
 // refuses it.
+//
+// "presence" answers the other question (#4447): can ANY series it yields
+// carry the label? "never" is a proof that none can (`sum(x)`, `sum
+// without(<label>) (x)`, a number, a raw metric "without" it); "maybe" is
+// everything else, unknown included. "dropped" is not "never":
+// `<kept> or vector(0)` is "dropped" (the vector(0) series lacks it) and
+// "maybe" (the other side's series have it).
 //
 // ⛔ What it cannot see (#4098): whether a raw metric carries the label at
 // all is the scrape's business, not the expression's — it knows only what
@@ -98,7 +106,8 @@ func readPromQLLabelFlow(label string, in *labelFlowRequest) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("expression %d: %w", i, err)
 		}
-		out = append(out, exprFlow{Result: f.carries(node).String(), SetMatches: f.setMatchesOn(node)})
+		out = append(out, exprFlow{Result: f.carries(node).String(), Presence: f.presence(node),
+			SetMatches: f.setMatchesOn(node)})
 	}
 	return json.Marshal(struct {
 		Documents [][]exprFlow `json:"documents"`
@@ -249,6 +258,7 @@ type recordDef struct {
 // exprFlow is one expression's entry.
 type exprFlow struct {
 	Result     string     `json:"result"`
+	Presence   string     `json:"presence"`
 	SetMatches []setMatch `json:"set_matches"`
 }
 
@@ -698,4 +708,181 @@ func copiesWhole(n *parser.Call) (string, string, bool) {
 func (f *flowReader) forLabel(label string) *flowReader {
 	return &flowReader{label: label, records: f.records, visiting: f.visiting, aliases: f.aliases,
 		base: f.root()}
+}
+
+// presence: "never" when no series e yields can carry the label (#4447).
+func (f *flowReader) presence(e parser.Expr) string {
+	if f.never(e) {
+		return "never"
+	}
+	return "maybe"
+}
+
+// never: no series e yields can carry the label. It follows carries' model
+// of Prometheus (resultMetric, aggregations, functions) and answers false —
+// "maybe" — wherever that model answers unknown: a proof, never a guess.
+func (f *flowReader) never(e parser.Expr) bool {
+	switch n := e.(type) {
+	case *parser.ParenExpr:
+		return f.never(n.Expr)
+	case *parser.StepInvariantExpr:
+		return f.never(n.Expr)
+	case *parser.UnaryExpr:
+		return f.never(n.Expr)
+	case *parser.MatrixSelector:
+		return f.never(n.VectorSelector)
+	case *parser.SubqueryExpr:
+		return f.never(n.Expr)
+	case *parser.NumberLiteral, *parser.StringLiteral:
+		return true
+	case *parser.VectorSelector:
+		return f.selectorNever(n)
+	case *parser.AggregateExpr:
+		return f.aggregateNever(n)
+	case *parser.Call:
+		return f.callNever(n)
+	case *parser.BinaryExpr:
+		return f.binaryNever(n)
+	}
+	return false
+}
+
+func (f *flowReader) aggregateNever(n *parser.AggregateExpr) bool {
+	label := f.label
+	switch n.Op {
+	case parser.TOPK, parser.BOTTOMK, parser.LIMITK, parser.LIMIT_RATIO:
+		return f.never(n.Expr)
+	case parser.COUNT_VALUES:
+		// count_values writes the label it is given: the sample's value.
+		if s, ok := n.Param.(*parser.StringLiteral); !ok || s.Val == label {
+			return false
+		}
+	}
+	grouped := slices.Contains(n.Grouping, label)
+	if n.Without == grouped {
+		// without(<label>) removes it; by(…) without it keeps none.
+		return true
+	}
+	return f.never(n.Expr)
+}
+
+func (f *flowReader) callNever(n *parser.Call) bool {
+	label := f.label
+	name := n.Func.Name
+	if noLabels[name] || n.Func.ReturnType == parser.ValueTypeScalar {
+		return true
+	}
+	if labelWriters[name] {
+		dst, ok := n.Args[1].(*parser.StringLiteral)
+		if !ok || dst.Val == label {
+			// It may write the label: whatever it writes is a value.
+			return false
+		}
+		return f.never(n.Args[0])
+	}
+	if name == "absent" || name == "absent_over_time" {
+		// The labels are the argument's equality matchers (callCarries).
+		return f.callCarries(n) == flowDropped
+	}
+	if dropsLabel[name] == label {
+		return true
+	}
+	for i, t := range n.Func.ArgTypes {
+		if i >= len(n.Args) {
+			break
+		}
+		if t == parser.ValueTypeVector || t == parser.ValueTypeMatrix {
+			return f.never(n.Args[i])
+		}
+	}
+	return false
+}
+
+func (f *flowReader) binaryNever(n *parser.BinaryExpr) bool {
+	label := f.label
+	lScalar := n.LHS.Type() == parser.ValueTypeScalar
+	rScalar := n.RHS.Type() == parser.ValueTypeScalar
+	switch {
+	case lScalar && rScalar:
+		return true
+	case rScalar:
+		return f.never(n.LHS)
+	case lScalar:
+		return f.never(n.RHS)
+	}
+	switch n.Op {
+	case parser.LAND, parser.LUNLESS:
+		return f.never(n.LHS)
+	case parser.LOR:
+		return f.never(n.LHS) && f.never(n.RHS)
+	}
+	m := n.VectorMatching
+	if m == nil {
+		return false
+	}
+	many, one := n.LHS, n.RHS
+	if m.Card == parser.CardOneToMany {
+		many, one = n.RHS, n.LHS
+	}
+	if slices.Contains(m.Include, label) {
+		// resultMetric sets an included label from the "one" side's series,
+		// and removes it when that series has none.
+		return f.never(one)
+	}
+	if m.Card == parser.CardOneToOne && m.On != slices.Contains(m.MatchingLabels, label) {
+		return true
+	}
+	return f.never(many)
+}
+
+// selectorNever: a raw metric the request says is "without" the label, or a
+// selector whose own matcher selects only series without it; a record whose
+// every definition yields none (its own `labels:` removing it counts).
+func (f *flowReader) selectorNever(vs *parser.VectorSelector) bool {
+	// The selector's own matchers first, in rawCarries' order: one that does
+	// not match "" selects only series that have the label; `=""` / `=~""`
+	// only series that do not, whatever the metric.
+	for _, m := range vs.LabelMatchers {
+		if m.Name == f.label && !m.Matches("") {
+			return false
+		}
+	}
+	for _, m := range vs.LabelMatchers {
+		if m.Name == f.label && m.Value == "" && (m.Type == labels.MatchEqual || m.Type == labels.MatchRegexp) {
+			return true
+		}
+	}
+	name := ""
+	for _, m := range vs.LabelMatchers {
+		if m.Name == model.MetricNameLabel {
+			if m.Type != labels.MatchEqual {
+				return false
+			}
+			name = m.Value
+		}
+	}
+	if name == "" {
+		return false
+	}
+	defs, ok := f.records[name]
+	if !ok {
+		return !strings.Contains(name, ":") && f.metrics[name] == metricWithout
+	}
+	if f.visiting[name] {
+		return false
+	}
+	f.visiting[name] = true
+	defer delete(f.visiting, name)
+	for _, d := range defs {
+		if v, set := d.labels[f.label]; set {
+			if v != "" {
+				return false
+			}
+			continue
+		}
+		if !f.never(d.expr) {
+			return false
+		}
+	}
+	return true
 }

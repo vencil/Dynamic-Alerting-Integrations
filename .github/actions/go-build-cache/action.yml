@@ -1,6 +1,6 @@
 # Go for a job that BUILDS this repo's Go binaries (da-guard, da-read,
 # da-crdecode, tenant-api's server) through scripts/ops/go_build.sh — the
-# pytest session, the lints' with_da_*.sh wrappers, `make da-*-build` (#4224).
+# pytest session, the lints' with_da_binaries.sh wrappers, `make da-*-build` (#4224).
 #
 # Why not setup-go's own cache: its key is a hash of go.sum alone, and a key
 # that exists is never saved again. So the cache a job restored was the build
