@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { bundleInputs, PORTAL } from './helpers/bundle-inputs';
 import {
-  measure, compareBaseline, baselineOf, classAttributeTokens, contentFiles, cssClasses,
+  measure, compareBaseline, baselineOf, classAttributeTokens, contentFiles, cssClasses, stripSelectorStrings,
   generateTailwindCss, htmlStyleText, readSources, noCssReason,
 // @ts-expect-error — plain JS module without types
 } from '../tailwind-build.mjs';
@@ -96,6 +96,19 @@ describe('cssClasses', () => {
   it('reads selectors only: comments, url() and attribute values are not classes', () => {
     const got = cssClasses('/* see x.css and y.md */ .a{background:url(img.png)} [data-x=".b"] .c:not([hidden]){}');
     expect([...got].sort()).toEqual(['a', 'c']);
+  });
+
+  it('strips quoted strings, escapes included, in time linear in the input', () => {
+    expect(stripSelectorStrings('a"x\\"y"b')).toBe('ab');
+    expect(stripSelectorStrings("a'x\\'y'b")).toBe('ab');
+    // An unterminated string of many escapes: an ambiguous pattern takes
+    // seconds here (exponential); the unambiguous one, a few milliseconds.
+    for (const q of ['"', "'"]) {
+      const s = q + '\\!'.repeat(28);
+      const t = performance.now();
+      expect(stripSelectorStrings(s)).toBe(s);
+      expect(performance.now() - t).toBeLessThan(500);
+    }
   });
 });
 

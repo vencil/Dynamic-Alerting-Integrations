@@ -82,6 +82,15 @@ function unescapeCss(ident) {
 }
 
 /**
+ * *selector* with its quoted strings removed. A backslash is matched only as
+ * an escape (`\\.`), never as a plain character too: with both, an
+ * unterminated string of many backslashes backtracks exponentially (ReDoS).
+ */
+export function stripSelectorStrings(selector) {
+  return selector.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '');
+}
+
+/**
  * Every class named by a selector in *css*. Only rule selectors are read
  * (postcss), so comments and declarations (`url(x.css)`) contribute nothing;
  * strings and attribute selectors inside a selector are dropped first.
@@ -89,7 +98,7 @@ function unescapeCss(ident) {
 export function cssClasses(css) {
   const out = new Set();
   postcss.parse(css).walkRules((rule) => {
-    const sel = rule.selector.replace(/"(?:\\.|[^"])*"|'(?:\\.|[^'])*'/g, '').replace(/\[[^\]]*\]/g, (m) =>
+    const sel = stripSelectorStrings(rule.selector).replace(/\[[^\]]*\]/g, (m) =>
       (m.includes('\\') ? m : ''));
     for (const m of sel.matchAll(/\.((?:\\[0-9a-fA-F]{1,6} ?|\\.|[\w-])+)/g)) {
       out.add(unescapeCss(m[1]));
