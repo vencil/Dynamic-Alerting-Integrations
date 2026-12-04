@@ -16,7 +16,6 @@
 from __future__ import annotations
 
 import re
-import shlex
 import subprocess
 from pathlib import Path
 
@@ -26,21 +25,89 @@ _REPO = Path(__file__).resolve().parents[2]
 _WORKFLOW = _REPO / ".github" / "workflows" / "security-audit.yaml"
 _CONFIG = "bandit.yaml"
 
-# Shell words that end one command and start the next (a newline does too).
-_SEPARATORS = {"&&", "||", ";", "|"}
+# Unquoted `;` `&` `|` `&&` `||` end one command and start the next (a newline
+# does too). Quoted, they are an argument: `echo ';' bandit` runs only echo.
 # Options that would carry a second exclusion list next to bandit.yaml's.
 # argparse also takes `-xDIR` and any unambiguous prefix of a long option.
 _EXCLUSION_LONG = ("--exclude", "--ini")
-# A redirect ends the target list (`-r . >log 2>&1`).
-_REDIRECT = re.compile(r"^\d*[<>]")
+# A redirect ends the target list (`-r . >log 2>&1`, `&>log`).
+_REDIRECT = re.compile(r"^(\d*|&)[<>]")
+
+
+def _words(line: str):
+    """Yield `(word, is_operator)` for one shell line.
+
+    Quotes and backslashes are honoured the way sh does, so a quoted `;` is an
+    argument and `cd .;bandit` is two commands. Redirect operators come out as
+    their own (non-separator) words, with a leading fd (`2>&`).
+    """
+    word: list[str] = []
+    started = False  # a quoted empty string is still a word
+    i, n = 0, len(line)
+
+    def flush():
+        nonlocal word, started
+        if started:
+            out = "".join(word)
+            word, started = [], False
+            return [(out, False)]
+        return []
+
+    while i < n:
+        c = line[i]
+        if c == "'":
+            j = line.index("'", i + 1)  # ValueError if unclosed: red, not a pass
+            word.append(line[i + 1:j])
+            started, i = True, j + 1
+        elif c == '"':
+            i += 1
+            while line[i] != '"':  # IndexError if unclosed
+                if line[i] == "\\" and line[i + 1] in '$`"\\':
+                    i += 1
+                word.append(line[i])
+                i += 1
+            started, i = True, i + 1
+        elif c == "\\":
+            word.append(line[i + 1:i + 2])
+            started, i = True, i + 2
+        elif c.isspace():
+            yield from flush()
+            i += 1
+        elif c == "#" and not started:
+            break
+        elif c in ";&|":
+            yield from flush()
+            op = line[i:i + 2] if line[i:i + 2] in ("&&", "||") else c
+            if op == "&" and line[i + 1:i + 2] == ">":  # `&>file` is a redirect
+                word, started = ["&"], True
+                i += 1
+                continue
+            yield op, True
+            i += len(op)
+        elif c in "<>":
+            prefix = "".join(word)
+            fd = prefix if started and (prefix.isdigit() or prefix == "&") else ""
+            if not fd:
+                yield from flush()
+            j = i
+            while j < n and line[j] in "<>&":
+                j += 1
+            word, started = [], False
+            yield fd + line[i:j], False
+            i = j
+        else:
+            word.append(c)
+            started = True
+            i += 1
+    yield from flush()
 
 
 def _commands(run: str):
     """Split a step's script into commands, each a list of words."""
     for line in run.replace("\\\n", " ").splitlines():
         command: list[str] = []
-        for word in shlex.split(line, comments=True):
-            if word in _SEPARATORS:
+        for word, is_operator in _words(line):
+            if is_operator:
                 if command:
                     yield command
                 command = []
@@ -105,3 +172,22 @@ def test_no_tracked_file_is_named_dot_bandit():
     ).stdout.split()
     assert not tracked, tracked
     assert (_REPO / _CONFIG).is_file()
+
+
+def _invocations_in(run):
+    return [c[1:] for c in _commands(run) if c[0] == "bandit"]
+
+
+def test_only_a_bandit_in_command_position_is_a_scan():
+    assert _invocations_in("echo bandit -r .") == []
+    assert _invocations_in("echo ';' bandit -r .") == []
+    assert _invocations_in('echo "a && bandit -r ."') == []
+    assert _invocations_in("cd .;bandit -r .") == [["-r", "."]]
+    assert _invocations_in("true && bandit -r . | tee log") == [["-r", "."]]
+
+
+def test_a_redirect_is_not_a_target():
+    for run in ("bandit -c bandit.yaml -r . >out 2>&1",
+                "bandit -c bandit.yaml -r . &>out"):
+        (args,) = _invocations_in(run)
+        assert _targets(args) == ["."], run
