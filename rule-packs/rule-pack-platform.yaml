@@ -297,7 +297,7 @@ groups:
 
       # --- Exporter Health ---
       - alert: ThresholdExporterDown
-        expr: up{job="threshold-exporter"} == 0
+        expr: min without (tenant) (up{job="threshold-exporter"}) == 0
         for: 1m
         labels:
           severity: warning
@@ -387,6 +387,7 @@ groups:
         labels:
           severity: warning
           alert_source: platform
+          tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "threshold-exporter replicas disagree on custom alert {{ $labels.recipe_id }} ({{ $labels.threshold_severity }}) for {{ $labels.tenant }}"
           description: |
@@ -1240,7 +1241,7 @@ groups:
       # port: tenant-api appends its /metrics to its own (#2903), so the
       # series carry job="tenant-api".
       - alert: GeneratorJudgementMemoryNearLimit
-        expr: da_generator_judgement_peak_rss_bytes{job="tenant-api"} / da_generator_judgement_memory_limit_bytes{job="tenant-api"} > 0.8
+        expr: max without (tenant) (da_generator_judgement_peak_rss_bytes{job="tenant-api"} / da_generator_judgement_memory_limit_bytes{job="tenant-api"}) > 0.8
         for: 5m
         labels:
           severity: warning
@@ -1833,7 +1834,7 @@ groups:
       # and the runbook timings for no measured
       # gain. Do not re-derive them as noise suppression; they are not.
       - alert: FederationRevocationTamperSuspected
-        expr: max_over_time(federation_revocation_tamper_suspected[1h]) > 0
+        expr: max without (tenant) (max_over_time(federation_revocation_tamper_suspected[1h])) > 0
         for: 5m
         labels:
           severity: critical
@@ -1865,7 +1866,7 @@ groups:
       # pinned by tests/lint/test_absence_guard.py.
       - alert: FederationRevocationReconcileStale
         expr: |
-          (time() - federation_revocation_last_reconcile_timestamp_seconds > 1800)
+          (time() - max without (tenant) (federation_revocation_last_reconcile_timestamp_seconds) > 1800)
           or
           (
             absent(federation_revocation_last_reconcile_timestamp_seconds)
@@ -1912,7 +1913,7 @@ groups:
       # heartbeat query inside its fail-closed try block, so a failed pass
       # leaves channel_up at its previous value rather than reporting 0.
       - alert: FederationRevocationEvidenceChannelDown
-        expr: federation_revocation_channel_up == 0
+        expr: min without (tenant) (federation_revocation_channel_up) == 0
         for: 15m
         labels:
           severity: critical
@@ -1944,7 +1945,7 @@ groups:
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
 
       - alert: FederationGatewayRevocationLoadFailure
-        expr: federation_gateway_revocation_load_errors > 0
+        expr: max without (tenant) (federation_gateway_revocation_load_errors) > 0
         for: 2m
         labels:
           severity: warning
@@ -1996,7 +1997,7 @@ groups:
       # that sees the empty enforcement plane pages. `for: 5m` is retained
       # but no longer filters — see the block comment on the first alert.
       - alert: FederationGatewayRevokedSetMissing
-        expr: max_over_time(federation_gateway_revoked_set_missing[1h]) > 0
+        expr: max without (tenant) (max_over_time(federation_gateway_revoked_set_missing[1h])) > 0
         for: 5m
         labels:
           severity: critical
@@ -2072,7 +2073,7 @@ groups:
       # genuinely transient I/O condition and whose gauge outlasts it either
       # way.
       - alert: FederationRevocationLiveSetRejected
-        expr: federation_revocation_live_set_rejected_lines > 0
+        expr: max without (tenant) (federation_revocation_live_set_rejected_lines) > 0
         for: 10m
         labels:
           severity: critical
@@ -2103,7 +2104,7 @@ groups:
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
 
       - alert: FederationGatewayRevokedSetReloadRejected
-        expr: max_over_time(federation_gateway_revoked_set_reload_rejected[1h]) > 0
+        expr: max without (tenant) (max_over_time(federation_gateway_revoked_set_reload_rejected[1h])) > 0
         for: 10m
         labels:
           severity: critical
@@ -2447,6 +2448,7 @@ groups:
         labels:
           severity: warning
           alert_source: platform
+          tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Federation requests for {{ $labels.tenant }} are mostly rejected"
           description: |
@@ -2469,6 +2471,7 @@ groups:
         labels:
           severity: warning
           alert_source: platform
+          tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Federation backend errors for {{ $labels.tenant }}"
           description: |
@@ -2693,7 +2696,7 @@ groups:
       # `increase(...[10m]) > 0` with `for: 0m`: every such drop is a lost tenant
       # row, so there is nothing to ride out, and the 10m increase window already
       # holds the alert ~10m past the last error, so an intermittent bug does not
-      # flap. `sum without (instance, pod, host)`: Vector is a DaemonSet and each pod
+      # flap. `sum without (instance, pod, host, tenant)`: Vector is a DaemonSet and each pod
       # projects different rows, so per-pod counts are SUMMED into one series
       # (keeping component_id / intentional; a bare sum() would strip them).
       # ⛔ Why the `unless … offset 10m` arm: Vector creates this series lazily,
@@ -2719,7 +2722,7 @@ groups:
       # every rollout. Requires helm/vector `metrics.enabled` (default on).
       - alert: TenantProjectionMappingErrors
         expr: |
-          sum without (instance, pod, host) (
+          sum without (instance, pod, host, tenant) (
             (
               vector_component_discarded_events_total{component_id="tenant_project", intentional="false"}
               unless
@@ -2786,7 +2789,7 @@ groups:
       # gateway-logged account_id) — is TenantProjectionStampMissing below,
       # with no baseline; this alert keeps the rows without that identity.
       #
-      # `sum without (instance, pod, host)`: Vector is a DaemonSet and each pod
+      # `sum without (instance, pod, host, tenant)`: Vector is a DaemonSet and each pod
       # handles different logs, so per-pod rates are SUMMED (same reasoning as
       # the sibling above). ⛔ `host` MUST be in the list: Vector stamps
       # `host=<pod hostname>` on every internal metric, so without it each
@@ -2812,18 +2815,18 @@ groups:
       # Requires helm/vector `metrics.enabled` (default on).
       - alert: TenantProjectionFanoutDiscardSpike
         expr: |
-          sum without (instance, pod, host) (
+          sum without (instance, pod, host, tenant) (
             rate(vector_component_discarded_events_total{component_id="tenant_project", intentional="true"}[10m])
           )
           > 3 * (
             sum_over_time(
-              sum without (instance, pod, host) (
+              sum without (instance, pod, host, tenant) (
                 rate(vector_component_discarded_events_total{component_id="tenant_project", intentional="true"}[10m])
               )[1d:10m]
             ) / 144
           )
           and
-          sum without (instance, pod, host) (
+          sum without (instance, pod, host, tenant) (
             rate(vector_component_discarded_events_total{component_id="tenant_project", intentional="true"}[10m])
           ) > 0.1
           and on () count(vector_uptime_seconds offset 1d) > 0
@@ -2905,7 +2908,7 @@ groups:
       # The 1h window is how long one miss keeps the alert up, so a tenant
       # that queries rarely does not flap between queries; `for: 0m` because
       # the window already holds it.
-      # `sum without (instance, pod, host)`: per-pod series are summed, other
+      # `sum without (instance, pod, host, tenant)`: per-pod series are summed, other
       # topology (job, namespace, cluster) is kept — same as the two sibling
       # alerts above, so an evaluator that sees several Vector installs keeps
       # them apart. Not covered here (each has its own alert): VRL runtime
@@ -2915,7 +2918,7 @@ groups:
       # with the operator.
       - alert: TenantProjectionStampMissing
         expr: |
-          sum without (instance, pod, host) (
+          sum without (instance, pod, host, tenant) (
             (
               vector_tenant_projection_stamp_missed_events_total
               unless
@@ -2987,7 +2990,7 @@ groups:
       # does not outlast `for: 15m`; only a failure that keeps repeating fires.
       - alert: LogProjectionInputUnreadable
         expr: |
-          sum without (instance, pod) (
+          sum without (instance, pod, tenant) (
             increase(da_log_projection_read_failures_total[10m])
           ) > 0
         for: 15m
@@ -3020,7 +3023,7 @@ groups:
       # chart bug). Either is refused on every run until fixed, so `for: 0m`.
       - alert: LogProjectionResultRefused
         expr: |
-          sum without (instance, pod) (
+          sum without (instance, pod, tenant) (
             increase(da_log_projection_refused_total[10m])
           ) > 0
         for: 0m
@@ -3049,7 +3052,7 @@ groups:
       # edit). The last config stays in force.
       - alert: LogProjectionWriteFailing
         expr: |
-          sum without (instance, pod) (
+          sum without (instance, pod, tenant) (
             increase(da_log_projection_write_failures_total[10m])
           ) > 0
         for: 15m
@@ -3117,7 +3120,7 @@ groups:
       # created. Clears by itself at the first usable read.
       - alert: LogProjectionEmptyFallback
         expr: |
-          max without (instance, pod) (da_log_projection_empty_fallback) > 0
+          max without (instance, pod, tenant) (da_log_projection_empty_fallback) > 0
         for: 10m
         labels:
           severity: critical

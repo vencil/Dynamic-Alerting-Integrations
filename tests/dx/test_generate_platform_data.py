@@ -433,7 +433,7 @@ class TestThePortalOfflineFallbackIsGenerated:
             )
         # #2115 0-B/B4: the hook gets its da-guard from the wrapper — $DA_GUARD_BINARY
         # or a fresh `make da-guard-build` — and from nowhere else.
-        assert hooks[0]["entry"].startswith("bash scripts/ops/with_da_guard.sh "), hooks[0]["entry"]
+        assert hooks[0]["entry"].startswith("bash scripts/ops/with_da_binaries.sh "), hooks[0]["entry"]
 
     def test_check_passes_on_the_real_pair(self, monkeypatch, capsys):
         """The must-not-fire control: `--check` is not simply always red.
