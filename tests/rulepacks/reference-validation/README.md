@@ -100,18 +100,12 @@ candidate 的 `for:` / severity / raw-metric selector 與出貨 pack **逐條鎖
 | `vmalert-tool`（⚠️ **本節不需要**，列此僅為指出與上一列 SHA 同源） | [`ci.yml`](../../../.github/workflows/ci.yml) 的 `Install vmalert-tool (VictoriaMetrics MetricsQL unit-test engine)` step（**同一份** vmutils tarball，同一組 SHA-256——下方重跑指令不會用到它） |
 | `vmsingle` | `nightly-vm-replay.yaml` 的 `Start pinned VictoriaMetrics (vmsingle, -retentionPeriod=100y)` step（digest-pinned image） |
 
-**版本從哪裡讀**：以上每一處都 `. tests/rulepacks/vm_engine_version` 取 `VM_VERSION`——
-那是引擎版本的單一 SSOT（現值見該檔）。但**兩種產物的耦合方式不同，別記成同一件事**：
-
-- **vmutils tarball**：SHA-256 直接與 `VM_VERSION` 耦合——兩支 install step 各自寫死
-  `VMUTILS_SHA256`，下載回來的是 `vmutils-linux-amd64-v${VM_VERSION}.tar.gz`，由
-  `scripts/ops/_verify_download.sh` 比對；改版號沒改 hash 即 fail。
-- **vmsingle image**：與 `VM_VERSION` 耦合的只有 **tag**——`nightly-vm-replay.yaml`
-  的 **Guard 1** 斷言 image 字串含 `:v${VM_VERSION}@`。**digest 不由 `VM_VERSION` 決定**
-  （同一個 tag 可以被重 pin 到不同 digest，Guard 1 完全看不見），digest 的正確性改由
-  **Guard 2** 顧：把該處的 image 字串與 [`vm-anchor-on-pin-change.yml`](../../../.github/workflows/vm-anchor-on-pin-change.yml)
-  裡那份**手同步副本**逐 byte 比對，只改一邊就 fail。也就是說 digest 錨的是「兩個
-  workflow 跑的是同一批 bytes」，不是「digest 對得上版號」。
+**版本從哪裡讀**：以上每一處都 `. tests/rulepacks/vm_engine_version`，取 `VM_VERSION`、
+`VMUTILS_SHA256` 與 `VMSINGLE_IMAGE_DIGEST`——VM 釘版的單一 SSOT（現值見該檔），workflow
+自己不寫任何值（`tests/shared/test_vm_engine_pin.py` 抓副本）。vmutils tarball 由
+`scripts/ops/_verify_download.sh` 比對 SHA-256，改版號沒改 hash 即 fail；image 的 tag 由
+`VM_VERSION` 組出，digest 沒跟著換的話，anchor 的 `test_engine_version_matches_pin`
+在改這個檔的 PR 上 fail。
 
 bump 程序、以及 dev-container 的 vmsingle 為何來自**另一包** tarball，見
 [`backend-compat-baseline.md`](../../../docs/internal/backend-compat-baseline.md)

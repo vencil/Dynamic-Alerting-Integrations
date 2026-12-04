@@ -752,9 +752,8 @@ jobs:
           # anchor (test_vm_backend_parity.py)
           # so the gate's engine and the anchor-verified engine can't drift (pin-coupling guard).
           . tests/rulepacks/vm_engine_version
-          # Pinned SHA-256 of vmutils-linux-amd64-v${VM_VERSION}.tar.gz (upstream release);
-          # a version/hash mismatch fails _verify_download.sh below (couples SHA <-> version).
-          VMUTILS_SHA256=ec597bc2168d0792638ab0dc847e37041bace57a358bafa0da034c9fd438efac
+          # VMUTILS_SHA256 (vmutils-linux-amd64-v${VM_VERSION}.tar.gz) comes from the same
+          # file; a version/hash mismatch fails _verify_download.sh below.
           # Download to /tmp; mkdir+mv into the cache dir ONLY on full curl success —
           # keeps the cache post-save from freezing an empty/partial entry under an
           # exact-hit key if the download is interrupted (the dir stays absent until
