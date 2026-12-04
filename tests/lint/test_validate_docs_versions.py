@@ -268,7 +268,8 @@ def test_a_version_source_it_cannot_read_is_named(tmp_path, source, case):
         "    print(e)\n"))
     assert proc.returncode == 0, proc.stderr
     why = {"fifo": "not a regular file", "not_utf8": "not UTF-8",
-           "dangling": "No such file"}[case]
+           # errno, not strerror: Windows words a missing path differently.
+           "dangling": "(errno 2)"}[case]
     assert "src.txt" in proc.stdout and why in proc.stdout, proc.stdout
 
 
