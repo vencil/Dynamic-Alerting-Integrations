@@ -126,6 +126,19 @@ def test_join_key_has_tenant_not_cluster_and_the_right_side_is_reduced():
             assert expr.count("da_cluster") == 1, expr
 
 
+def test_label_flow_keeps_tenant_through_every_rendered_record(da_read_env):
+    """da-read trusts partition_tenant only through the declaration join
+    (promql_label_flow.go partitionTenantLabel); every record the generator
+    renders is that join, so each must stay ``kept`` — a tightening of the
+    trust that refused the generator's own shape would show here."""
+    import _lib_consumer_read as cr
+    exprs = [po.record_expr(metric, label)
+             for rows in po.PARTITION_METRICS.values() for _r, metric, label in rows]
+    assert exprs
+    flows = cr.promql_label_flow("tenant", exprs, metrics={}, jobs=())
+    assert [f["result"] for f in flows] == ["kept"] * len(exprs), flows
+
+
 def test_the_alerts_go_to_the_owner_and_unmatched_respects_maintenance():
     rules = {r["alert"]: r for r in _rules(ROOT / po.LIVENESS_PACK) if "alert" in r}
     for name in ("PartitionOwnerConflict", "PartitionOwnerUnmatched"):

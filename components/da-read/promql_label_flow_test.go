@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -55,18 +56,37 @@ var labelFlowCases = []struct {
 	{"group_left include tenant matched on another label", `sum by(job) (up) * on(job) group_left(tenant) up`, flowUnknown},
 	{"group_left include tenant matched on nothing", `up * on() group_left(tenant) max by(tenant) (up{tenant="t2"})`, flowUnknown},
 	{"group_left include tenant matched by ignoring others", `up * ignoring(instance, job, ns, namespace) group_left(tenant) up`, flowKept},
-	// ADR-040: an owner's row hands its series to the tenant in `pt` (an
-	// alias). Matched on(tenant, …) against rows that keep tenant, the copy
-	// is the owner's own row; matched on anything less it may be another
-	// tenant's (#4098), and a row side that dropped tenant proves nothing.
-	{"tenant moved by the owner's own row (ADR-040)", `label_replace(up * on(tenant, job) group_left(pt) da_partition_owner, "tenant", "$1", "pt", "(.+)")`, flowKept},
-	{"tenant moved by a row matched on another label", `label_replace(up * on(job) group_left(pt) da_partition_owner, "tenant", "$1", "pt", "(.+)")`, flowUnknown},
-	{"tenant moved by a row side that dropped tenant", `label_replace(up * on(tenant, job) group_left(pt) max by(job, pt) (da_partition_owner), "tenant", "$1", "pt", "(.+)")`, flowUnknown},
+	// ADR-040: an owner's row hands its series to the tenant in
+	// `partition_tenant`. Matched on(tenant, …) against rows that keep
+	// tenant, the copy is the owner's own row; matched on anything less it
+	// may be another tenant's (#4098), and a row side that dropped tenant
+	// proves nothing.
+	{"tenant moved by the owner's own row (ADR-040)", `label_replace(up * on(tenant, job) group_left(partition_tenant) da_partition_owner, "tenant", "$1", "partition_tenant", "(.+)")`, flowKept},
+	{"tenant moved by a row matched on another label", `label_replace(up * on(job) group_left(partition_tenant) da_partition_owner, "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"tenant moved by a row side that dropped tenant", `label_replace(up * on(tenant, job) group_left(partition_tenant) max by(job, partition_tenant) (da_partition_owner), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
 	// ADR-040 review: matched on(tenant), any other metric of the same
 	// tenant carrying the alias label (a tenant exporter's own) is not a
 	// declaration — its value is whatever that exporter writes.
-	{"tenant moved by another metric's alias label", `label_replace(up * on(tenant) group_left(pt) c, "tenant", "$1", "pt", "(.+)")`, flowUnknown},
-	{"tenant moved by a one side mixing in another metric", `label_replace(up * on(tenant, job) group_left(pt) (da_partition_owner or c), "tenant", "$1", "pt", "(.+)")`, flowUnknown},
+	{"tenant moved by another metric's alias label", `label_replace(up * on(tenant) group_left(partition_tenant) c, "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"tenant moved by a one side mixing in another metric", `label_replace(up * on(tenant, job) group_left(partition_tenant) (da_partition_owner or c), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	// The rows prove partition_tenant and nothing else: a group_left of
+	// another alias from them copies a label the rows do not carry, and
+	// `(.*)` then removes tenant (CodeRabbit 4803365244).
+	{"namespace copied from the declaration rows", `label_replace(up * on(tenant, job) group_left(namespace) da_partition_owner, "tenant", "$1", "namespace", "(.*)")`, flowUnknown},
+	// The value must be a declaration the exporter served, not one the
+	// expression makes up (CodeRabbit 4803365257): absent() writes its
+	// selector's equality matchers, label_replace / label_join write any
+	// text into partition_tenant.
+	{"partition_tenant synthesised by absent", `label_replace(up * on(tenant) group_left(partition_tenant) absent(da_partition_owner{tenant="t1", partition_tenant="t3"}), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"partition_tenant synthesised by absent_over_time", `label_replace(up * on(tenant) group_left(partition_tenant) absent_over_time(da_partition_owner{tenant="t1", partition_tenant="t3"}[5m]), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"partition_tenant written by label_replace on the rows", `label_replace(up * on(tenant, job) group_left(partition_tenant) label_replace(da_partition_owner, "partition_tenant", "t3", "", ""), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"partition_tenant copied from another label of the rows", `label_replace(up * on(tenant, job) group_left(partition_tenant) label_replace(da_partition_owner, "partition_tenant", "$1", "namespace", "(.*)"), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"partition_tenant written by label_join on the rows", `label_replace(up * on(tenant, job) group_left(partition_tenant) label_join(da_partition_owner, "partition_tenant", "", "job"), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	// A raw metric's own partition_tenant is no declaration (CodeRabbit
+	// 4803365338): copied into tenant without the join, it is whatever the
+	// exporter wrote — with or without a matcher that selects it.
+	{"partition_tenant copied from a raw metric", `label_replace(c, "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"partition_tenant pinned on a raw metric", `label_replace(c{partition_tenant="t3"}, "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
 	{"group_right many side lost it", `max by(job) (up) * on(job) group_right sum by(job) (up)`, flowDropped},
 	{"scalar arithmetic", `up * 2`, flowKept},
 	{"or with a dropped side (review)", `up or sum(up)`, flowDropped},
@@ -83,7 +103,10 @@ load 1m
   up{tenant="t1", job="j1", instance="i1", ns="t1", namespace="t1"} 0 0 0 0 0 0 0 0 0 0
   up{tenant="t2", job="j2", instance="i2", ns="t2", namespace="t2"} 0 0 0 0 0 0 0 0 0 0
   c{tenant="t1", job="j1"} 0 1 2 3 4 5 6 7 8 9
-  da_partition_owner{tenant="t1", job="j1", pt="t2"} 1 1 1 1 1 1 1 1 1 1
+  da_partition_owner{tenant="t1", job="j1", partition_tenant="t2"} 1 1 1 1 1 1 1 1 1 1
+  da_partition_owner{tenant="t1", job="tex", partition_instance="i1", tablespace="s1", partition_tenant="t2"} 1 1 1 1 1 1 1 1 1 1
+  ts{tenant="t1", instance="i1", tablespace="s1"} 5 5 5 5 5 5 5 5 5 5
+  ts{tenant="t1", instance="i1", tablespace="s2"} 7 7 7 7 7 7 7 7 7 7
 `
 
 func TestCarriesMatchesTheEngine(t *testing.T) {
@@ -238,7 +261,7 @@ func TestPromQLLabelFlowCommand(t *testing.T) {
 
 func newFlow(records map[string]string) *flowReader {
 	f := &flowReader{label: "tenant", records: map[string][]recordDef{}, visiting: map[string]bool{},
-		aliases: map[string]bool{"namespace": true, "pt": true}}
+		aliases: map[string]bool{"namespace": true, "partition_tenant": true}}
 	for name, e := range records {
 		n, err := ruleParser.ParseExpr(e)
 		if err != nil {
@@ -327,7 +350,7 @@ func TestResultIsTheWholeExpressionsVerdict(t *testing.T) {
 	for _, c := range labelFlowCases {
 		exprs = append(exprs, c.lhs)
 	}
-	out, err := readPromQLLabelFlow("tenant", &labelFlowRequest{Expressions: exprs, Aliases: []string{"namespace", "pt"}})
+	out, err := readPromQLLabelFlow("tenant", &labelFlowRequest{Expressions: exprs, Aliases: []string{"namespace", "partition_tenant"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,6 +364,63 @@ func TestResultIsTheWholeExpressionsVerdict(t *testing.T) {
 		if r := got.Documents[0][i].Result; r != c.want.String() {
 			t.Errorf("%s: result %s, want %s", c.name, r, c.want)
 		}
+	}
+}
+
+// generatorRecord is what scripts/tools/_lib_partition_owner.py record_expr
+// renders (ADR-040), over the fixture's ts / tablespace: the row reduction,
+// the instance rewrite, topk, the owner kept aside, the undeclared remainder.
+const generatorRecord = `max by(tenant) (
+  label_replace(
+    label_replace(
+      ts
+      * on(tenant, instance, tablespace) group_left(partition_tenant)
+      topk by(tenant, instance, tablespace) (1,
+        label_replace(
+          max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=""}),
+          "instance", "$1", "partition_instance", "(.*)")
+      ),
+      "partition_owner", "$1", "tenant", "(.*)"),
+    "tenant", "$1", "partition_tenant", "(.+)")
+  or
+  (
+    ts
+    unless on(tenant, instance, tablespace)
+    label_replace(
+      max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=""}),
+      "instance", "$1", "partition_instance", "(.*)")
+  )
+)`
+
+// TestGeneratorPartitionRecordKeepsTenant: the counter-examples above refuse
+// what does not come from a served declaration; what the generator renders
+// must still be kept, and the engine must move s1 to t2 and leave s2 with t1.
+// tests/rulepacks/test_partition_owner.py runs the rendered records
+// themselves through the binary.
+func TestGeneratorPartitionRecordKeepsTenant(t *testing.T) {
+	t.Parallel()
+	if got := newFlow(nil).carries(mustParse(t, generatorRecord)); got != flowKept {
+		t.Fatalf("generator record: %s, want kept", got)
+	}
+	storage := promqltest.LoadedStorage(t, labelFlowSeries)
+	engine := promqltest.NewTestEngine(t, false, 5*time.Minute, promqltest.DefaultMaxSamplesPerQuery)
+	q, err := engine.NewInstantQuery(context.Background(), storage, nil,
+		generatorRecord, time.Unix(0, 0).Add(9*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	res := q.Exec(context.Background())
+	vec, err := res.Vector()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]float64{}
+	for _, smp := range vec {
+		got[smp.Metric.Get("tenant")] = smp.F
+	}
+	if want := map[string]float64{"t1": 7, "t2": 5}; !maps.Equal(got, want) {
+		t.Fatalf("engine: %v, want %v", got, want)
 	}
 }
 

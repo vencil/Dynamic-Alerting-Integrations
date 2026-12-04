@@ -820,10 +820,12 @@ LABEL_ALIASES: "dict[str, tuple[str, ...]]" = {"tenant": ("namespace",)}
 #: it (``promql_label_flow``): ``LABEL_ALIASES`` plus `partition_tenant`
 #: (ADR-040), the tenant an owner's `_partition_owners` hands a partition to.
 #: The exporter serves it only as a tenant id some conf.d file declares
-#: (pkg/config partition_owners.go); it reaches a tenant series only through
-#: `group_left(partition_tenant)` from da_partition_owner, and da-read proves
-#: that copy only when the match is `on(… tenant …)` against rows that keep
-#: `tenant` and read da_partition_owner alone (sameRootMatch). ⛔ It is NOT a
+#: (pkg/config partition_owners.go). What da-read trusts of it is decided in
+#: da-read alone (promql_label_flow.go ``partitionTenantLabel``): only a
+#: `group_left(partition_tenant)` copy matched `on(… tenant …)` from rows that
+#: keep `tenant` and read da_partition_owner alone (sameRootMatch). Another
+#: metric's own `partition_tenant`, absent() and a label_replace / label_join
+#: into it stay ``unknown``; this list only names the alias. ⛔ It is NOT a
 #: selector-pin alias: no series carries `partition_tenant` with `tenant=""`,
 #: so a pin through it selects nothing and no remedy may suggest it.
 LABEL_FLOW_ALIASES: "dict[str, tuple[str, ...]]" = {"tenant": ("namespace", "partition_tenant")}

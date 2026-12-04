@@ -225,6 +225,12 @@ type flowReader struct {
 	base *flowReader
 }
 
+// declares: this reader judges partitionTenantLabel as an alias of the
+// request's label — the one trusted only through the declaration rows.
+func (f *flowReader) declares() bool {
+	return f.base != nil && f.label == partitionTenantLabel
+}
+
 // root is the reader of the request's own label.
 func (f *flowReader) root() *flowReader {
 	if f.base != nil {
@@ -369,9 +375,12 @@ func (f *flowReader) callCarries(n *parser.Call) flow {
 			return f.carries(n.Args[0])
 		}
 		src, re, whole := copiesWhole(n)
-		if !whole || !f.aliases[src] {
+		if f.base != nil || !whole || !f.aliases[src] {
 			// Not a whole copy of a label that IS this label's value: what it
 			// writes is something else (job, instance…) — proves nothing.
+			// The aliases are the request's label's; a reader judging an
+			// alias has none (a write into partition_tenant is text the
+			// expression makes up, not a declaration, CodeRabbit 4803365257).
 			return flowUnknown
 		}
 		switch f.forLabel(src).carries(n.Args[0]) {
@@ -390,6 +399,11 @@ func (f *flowReader) callCarries(n *parser.Call) flow {
 		return flowUnknown
 	}
 	if name == "absent" || name == "absent_over_time" {
+		if f.declares() {
+			// The series absent() writes are its selector's matchers, not
+			// a declaration the exporter served (CodeRabbit 4803365257).
+			return flowUnknown
+		}
 		// The result's labels are the equality matchers of the argument when
 		// it is a selector itself (promql createLabelsForAbsentFunction);
 		// any other argument — an aggregation, a call — yields none.
@@ -492,14 +506,16 @@ func (f *flowReader) binaryCarries(n *parser.BinaryExpr) flow {
 // the "one" side's to judge (ADR-040: the owner's own declaration hands its
 // partition to partition_tenant, matched on(tenant, instance, tablespace)).
 //
-// The "one" side must read nothing but the threshold-exporter's partition
+// Only partitionTenantLabel: the rows declare it and nothing else (a
+// group_left(namespace) from them copies "", CodeRabbit 4803365244). The
+// "one" side must read nothing but the threshold-exporter's partition
 // declarations (partitionOwnerMetric): matched on(tenant) alone, a series of
 // the same tenant could still carry any value in the alias — a tenant
 // exporter's own `partition_tenant` label would re-address its alerts to
 // another tenant (the #4098 pattern, ADR-040 review).
 func (f *flowReader) sameRootMatch(m *parser.VectorMatching, one parser.Expr) bool {
 	r := f.root()
-	if r == f || !m.On || !slices.Contains(m.MatchingLabels, r.label) {
+	if !f.declares() || !m.On || !slices.Contains(m.MatchingLabels, r.label) {
 		return false
 	}
 	if !readsOnly(one, partitionOwnerMetric) {
@@ -512,6 +528,16 @@ func (f *flowReader) sameRootMatch(m *parser.VectorMatching, one parser.Expr) bo
 // `_partition_owners` entry (ADR-040): the only "one" side whose alias
 // sameRootMatch takes as the request's label.
 const partitionOwnerMetric = "da_partition_owner"
+
+// partitionTenantLabel is the label of partitionOwnerMetric holding the
+// tenant a declaration hands its partition to. It is the one alias trusted
+// only through the declaration (ADR-040 review): the reader judging it
+// takes no raw metric but partitionOwnerMetric to carry it (a tenant
+// exporter's own partition_tenant is whatever that exporter writes), no
+// synthesised series (absent, a label_replace / label_join into it), and
+// sameRootMatch admits a group_left copy of it alone — the rows carry no
+// other alias (a group_left(namespace) from them copies "").
+const partitionTenantLabel = "partition_tenant"
 
 // readsOnly reports whether every selector of expr names metric, and there
 // is at least one — a recording rule, a selector by regex or with no name
@@ -602,6 +628,11 @@ func (f *flowReader) selectorCarries(vs *parser.VectorSelector) flow {
 // the value came from (a non-alias copy or a literal in its labels is not
 // kept, #4098 review), which a non-empty matcher does not make (#4137 review).
 func (f *flowReader) rawCarries(name string, vs *parser.VectorSelector) flow {
+	if f.declares() && name != partitionOwnerMetric {
+		// Another metric's partition_tenant — matched or not — is that
+		// exporter's text, not a declaration (CodeRabbit 4803365338).
+		return flowUnknown
+	}
 	for _, m := range vs.LabelMatchers {
 		if m.Name == f.label && !m.Matches("") {
 			return flowKept
