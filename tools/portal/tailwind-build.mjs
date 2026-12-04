@@ -2,31 +2,36 @@
  * Build-time Tailwind CSS for the portal (ADR-015).
  *
  * The CSS is generated from exactly the files esbuild bundled (the metafile
- * inputs), then checked before it is written:
+ * inputs), run through autoprefixer, and checked before it is written:
  *
  *   1. No `:not(*)` rule. darkMode is a variant that never matches, so such a
  *      rule means a `dark:` class reached the source.
- *   2. Every class written in a `className` / `class` attribute of a bundled
- *      file is a class selector of the generated CSS, or of a stylesheet the
- *      portal shell loads (design-tokens.css, jsx-loader.html's <style>), or of
- *      a <style> block the source writes itself. The attribute values are read
+ *   2. Every class a bundled file passes to a `className` / `class` /
+ *      `*ClassName` attribute has a class selector in the generated CSS, in a
+ *      stylesheet the portal shell loads (design-tokens.css, jsx-loader.html's
+ *      <style>), or in a JSX <style> of the file itself. The values are read
  *      with the TypeScript parser, independently of Tailwind's own content
  *      scan, so the check measures Tailwind's output instead of repeating it:
  *      a bundled file left out of `content`, a config change that makes a
  *      class stop compiling, or a Tailwind upgrade that drops one all fail it.
- *   3. No class assembled at runtime: a class token that touches a `${…}` or a
+ *      Identifiers are followed to their `const`/`let` initialisers in the same
+ *      file, through object and array literals and member / element access
+ *      into them (`SEVERITY_COLORS[sev].badge`).
+ *   3. No class assembled at runtime: a class word that touches a `${…}` or a
  *      `+` operand (`bg-${tone}-100`) is not in the source as a whole word, so
- *      Tailwind never sees it. Write the whole class in each branch instead.
+ *      Tailwind never sees it — in the attribute or in a constant it reads.
  *
- * Classes that are not Tailwind and are defined by no stylesheet (hooks for
- * tests or scripts) are listed in NON_STYLE_CLASSES with a reason, and
- * classes Tailwind cannot generate that the source already uses are listed in
- * KNOWN_UNGENERATED. An entry of either list that no source uses any more is an
- * error too, so neither list can rot.
+ * What the reading cannot follow (a prop, an import, a function's result) is
+ * counted per file as "unresolved", and classes with no CSS are counted per
+ * file and class, in tailwind-baseline.json. A count above the baseline fails
+ * (something new escaped the check); a count below it fails too until the
+ * baseline is lowered (`node build.mjs --tailwind-baseline`), so it only
+ * shrinks. Every class with no CSS needs a reason in noCssReason().
  */
 
 import { readFile } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
+import { posix, relative, resolve, win32 } from 'node:path';
+import autoprefixer from 'autoprefixer';
 import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
 import ts from 'typescript';
@@ -34,40 +39,39 @@ import tailwindConfig from './tailwind.config.mjs';
 import { stripFrontmatter } from './esbuild-shared.mjs';
 
 export const TAILWIND_INPUT = '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n';
+export const BASELINE_FILE = new URL('./tailwind-baseline.json', import.meta.url);
 
-/**
- * Classes used in the source that no stylesheet defines, on purpose. Each one
- * needs a reason; an unused entry fails the build.
- */
-export const NON_STYLE_CLASSES = {
-  wizard: 'selector hook of tests/e2e/operator-setup-wizard.spec.ts; styled inline',
-  'wizard-step': 'selector hook of tests/e2e/operator-setup-wizard.spec.ts; styled inline',
-};
-
-/**
- * Classes Tailwind v3 does not generate, which the source uses anyway: an
- * opacity modifier on an arbitrary `color:var(…)` value has no alpha channel
- * to write into, so no rule comes out (the Play CDN build behaved the same).
- * They render as if the class were absent. Fixing one changes how it looks,
- * so it is its own change; this list may only shrink.
- */
-export const KNOWN_UNGENERATED = new Set([
-  'bg-[color:var(--da-color-success)]/15',
-  'border-[color:var(--da-color-error)]/30',
-  'border-[color:var(--da-color-info)]/30',
-  'border-[color:var(--da-color-warning)]/30',
-  'ring-[color:var(--da-color-accent)]/40',
-]);
-
-/** The bundle's own source files: metafile inputs minus node_modules and virtual modules. */
-export function contentFiles(metafileInputs) {
-  return metafileInputs.filter((p) => p.startsWith('/') && !p.split(/[\\/]/).includes('node_modules'));
+/** Why a class with no CSS is allowed to be in the source at all; null = no reason. */
+export function noCssReason(cls) {
+  if (cls === 'wizard' || cls === 'wizard-step') {
+    return 'selector hook of tests/e2e/operator-setup-wizard.spec.ts; styled inline';
+  }
+  // Tailwind v3 has no alpha channel to write into for an arbitrary var()
+  // colour, so no rule comes out (the Play CDN build behaved the same); the
+  // class renders as if absent. Fixing one changes how it looks.
+  if (/^[a-z-]+-\[color:var\(--[\w-]+\)\]\/\d+$/.test(cls)) {
+    return 'opacity modifier on a var() colour: Tailwind v3 generates nothing';
+  }
+  return null;
 }
 
-/** Tailwind's CSS for *files*, unminified. */
+const isAbsolutePath = (p) => posix.isAbsolute(p) || win32.isAbsolute(p);
+const toSlash = (p) => p.replace(/\\/g, '/');
+const inNodeModules = (p) => p.split(/[\\/]/).includes('node_modules');
+
+/**
+ * The bundle's own source files: metafile inputs minus node_modules and
+ * virtual modules, with forward slashes (Tailwind's globber reads `\` as an
+ * escape, and on Windows the inputs are `C:\…`).
+ */
+export function contentFiles(metafileInputs) {
+  return metafileInputs.filter((p) => isAbsolutePath(p) && !inNodeModules(p)).map(toSlash);
+}
+
+/** Tailwind's CSS for *files*, autoprefixed, unminified. */
 export async function generateTailwindCss(files, config = tailwindConfig) {
   if (files.length === 0) throw new Error('no content files: the CSS would be empty');
-  const result = await postcss([tailwindcss({ ...config, content: files })])
+  const result = await postcss([tailwindcss({ ...config, content: files }), autoprefixer()])
     .process(TAILWIND_INPUT, { from: undefined });
   return result.css;
 }
@@ -77,11 +81,17 @@ function unescapeCss(ident) {
     (hex ? String.fromCodePoint(parseInt(hex, 16)) : ch));
 }
 
-/** Every class named by a selector in *css*. */
+/**
+ * Every class named by a selector in *css*. Only rule selectors are read
+ * (postcss), so comments and declarations (`url(x.css)`) contribute nothing;
+ * strings and attribute selectors inside a selector are dropped first.
+ */
 export function cssClasses(css) {
   const out = new Set();
   postcss.parse(css).walkRules((rule) => {
-    for (const m of rule.selector.matchAll(/\.((?:\\[0-9a-fA-F]{1,6} ?|\\.|[\w-])+)/g)) {
+    const sel = rule.selector.replace(/"(?:\\.|[^"])*"|'(?:\\.|[^'])*'/g, '').replace(/\[[^\]]*\]/g, (m) =>
+      (m.includes('\\') ? m : ''));
+    for (const m of sel.matchAll(/\.((?:\\[0-9a-fA-F]{1,6} ?|\\.|[\w-])+)/g)) {
       out.add(unescapeCss(m[1]));
     }
   });
@@ -102,82 +112,186 @@ function scriptKind(path) {
   return ts.ScriptKind.JSX; // .js files carry JSX too
 }
 
+const unwrap = (n) => {
+  while (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isNonNullExpression(n)
+    || (ts.isSatisfiesExpression && ts.isSatisfiesExpression(n))) n = n.expression;
+  return n;
+};
+const isStringy = (n) => ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n);
+const isFunctionLike = (n) => ts.isArrowFunction(n) || ts.isFunctionExpression(n);
+const propName = (p) => (p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)
+  || ts.isNumericLiteral(p.name)) ? p.name.text : null);
+// Array / string methods whose result carries the receiver's class text.
+const PASS_THROUGH = new Set(['join', 'filter', 'trim', 'concat', 'flat']);
+
 /**
- * Class tokens written in `className` / `class` attributes of one source file.
+ * Class words a source file passes to class attributes.
  *
- * Returns `{ tokens: [{ token, line }], fragments: [{ text, line }], styles }`:
- * a fragment is a token cut by a runtime value, and `styles` is the text of
- * the file's own JSX <style> elements.
+ * Returns `{ tokens, fragments, unresolved, styles }`: `tokens` are whole
+ * class words, `fragments` words cut by a runtime value, `unresolved` the
+ * expressions the reading could not follow (each `{ text, line }`), and
+ * `styles` the CSS text of the file's own JSX <style> elements.
  */
 export function classAttributeTokens(path, text) {
   const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKind(path));
   const tokens = [];
   const fragments = [];
+  const unresolved = [];
   const styles = [];
   const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 
-  // A literal piece of a class string. `openLeft` / `openRight`: a runtime
-  // value is glued on that side, so an edge word without whitespace is cut.
+  // Variable initialisers by name, in the whole file (by name, not by scope:
+  // a same-named variable elsewhere is read too, which only checks more).
+  const decls = new Map();
+  const collect = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      if (!decls.has(node.name.text)) decls.set(node.name.text, []);
+      decls.get(node.name.text).push(node.initializer);
+    }
+    ts.forEachChild(node, collect);
+  };
+  collect(sf);
+
   const piece = (str, node, openLeft, openRight) => {
     const words = str.split(/\s+/);
     words.forEach((w, i) => {
       if (!w) return;
-      const cutLeft = openLeft && i === 0;
-      const cutRight = openRight && i === words.length - 1;
-      if (cutLeft || cutRight) fragments.push({ text: w, line: lineOf(node) });
-      else tokens.push({ token: w, line: lineOf(node) });
+      const cut = (openLeft && i === 0) || (openRight && i === words.length - 1);
+      (cut ? fragments : tokens).push(cut ? { text: w, line: lineOf(node) } : { token: w, line: lineOf(node) });
     });
   };
+  const cannot = (node) => unresolved.push({ text: node.getText(sf).slice(0, 80), line: lineOf(node) });
 
-  const isStringy = (n) => ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n);
+  /** The object / array literals *expr* can evaluate to, or null. */
+  const literalsOf = (expr, seen) => {
+    const n = unwrap(expr);
+    if (ts.isObjectLiteralExpression(n) || ts.isArrayLiteralExpression(n)) return [n];
+    if (ts.isIdentifier(n)) {
+      const inits = decls.get(n.text);
+      if (!inits || seen.has(n.text)) return null;
+      const s = new Set(seen).add(n.text);
+      const all = inits.map((i) => literalsOf(i, s));
+      return all.includes(null) ? null : all.flat();
+    }
+    if (ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) {
+      const vals = memberValues(n, seen);
+      if (!vals) return null;
+      const all = vals.map((v) => literalsOf(v, seen));
+      return all.includes(null) ? null : all.flat();
+    }
+    if (ts.isConditionalExpression(n)) {
+      const a = literalsOf(n.whenTrue, seen);
+      const b = literalsOf(n.whenFalse, seen);
+      return a && b ? [...a, ...b] : null;
+    }
+    return null;
+  };
 
-  const visitValue = (node) => {
-    if (isStringy(node)) { piece(node.text, node, false, false); return; }
-    if (ts.isTemplateExpression(node)) {
-      piece(node.head.text, node, false, true);
-      node.templateSpans.forEach((span, i) => {
-        visitValue(span.expression);
-        piece(span.literal.text, span, true, i < node.templateSpans.length - 1);
+  /** The value nodes `obj.key` / `obj[key]` can be, or null. */
+  const memberValues = (n, seen) => {
+    let key = null;
+    if (ts.isPropertyAccessExpression(n)) key = n.name.text;
+    else {
+      const arg = unwrap(n.argumentExpression);
+      if (isStringy(arg) || ts.isNumericLiteral(arg)) key = arg.text;
+    }
+    const lits = literalsOf(n.expression, seen);
+    if (!lits) return null;
+    const out = [];
+    for (const lit of lits) {
+      if (ts.isArrayLiteralExpression(lit)) {
+        if (key !== null && !/^\d+$/.test(key)) return null;
+        for (const e of lit.elements) {
+          if (ts.isSpreadElement(e)) return null;
+          out.push(e);
+        }
+        continue;
+      }
+      for (const p of lit.properties) {
+        if (ts.isSpreadAssignment(p)) return null;
+        if (key !== null && propName(p) !== key) continue;
+        if (ts.isPropertyAssignment(p)) out.push(p.initializer);
+        else if (ts.isShorthandPropertyAssignment(p)) out.push(p.name);
+        else return null; // method / accessor
+      }
+    }
+    return key !== null && out.length === 0 ? null : out;
+  };
+
+  const visitValue = (node, seen = new Set()) => {
+    const n = unwrap(node);
+    if (isStringy(n)) { piece(n.text, n, false, false); return; }
+    if (ts.isTemplateExpression(n)) {
+      piece(n.head.text, n, false, true);
+      n.templateSpans.forEach((span, i) => {
+        visitValue(span.expression, seen);
+        piece(span.literal.text, span, true, i < n.templateSpans.length - 1);
       });
       return;
     }
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-      const parts = [];
-      const flatten = (n) => {
-        if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-          flatten(n.left); flatten(n.right);
-        } else parts.push(n);
-      };
-      flatten(node);
-      parts.forEach((p, i) => {
-        if (isStringy(p)) {
-          piece(p.text, p, i > 0 && !isStringy(parts[i - 1]), i < parts.length - 1 && !isStringy(parts[i + 1]));
-        } else visitValue(p);
-      });
+    if (ts.isBinaryExpression(n)) {
+      const op = n.operatorToken.kind;
+      if (op === ts.SyntaxKind.PlusToken) {
+        const parts = [];
+        const flatten = (x) => {
+          const u = unwrap(x);
+          if (ts.isBinaryExpression(u) && u.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+            flatten(u.left); flatten(u.right);
+          } else parts.push(u);
+        };
+        flatten(n);
+        parts.forEach((p, i) => {
+          if (isStringy(p)) {
+            piece(p.text, p, i > 0 && !isStringy(parts[i - 1]), i < parts.length - 1 && !isStringy(parts[i + 1]));
+          } else visitValue(p, seen);
+        });
+      } else if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+        visitValue(n.right, seen); // `cond && 'cls'`
+      } else if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) {
+        visitValue(n.left, seen); visitValue(n.right, seen);
+      }
+      return; // a comparison (`tab === 'x'`) yields no class text
+    }
+    if (ts.isConditionalExpression(n)) { visitValue(n.whenTrue, seen); visitValue(n.whenFalse, seen); return; }
+    if (ts.isArrayLiteralExpression(n)) {
+      n.elements.forEach((e) => (ts.isSpreadElement(e) ? visitValue(e.expression, seen) : visitValue(e, seen)));
       return;
     }
-    // `cond && 'cls'` yields its right side; `a || 'cls'` and `a ?? 'cls'`
-    // either side; a comparison (`tab === 'x'`) yields no class text.
-    if (ts.isBinaryExpression(node)) {
-      const op = node.operatorToken.kind;
-      if (op === ts.SyntaxKind.AmpersandAmpersandToken) visitValue(node.right);
-      else if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) {
-        visitValue(node.left); visitValue(node.right);
+    if (ts.isIdentifier(n)) {
+      if (n.text === 'undefined') return;
+      const inits = decls.get(n.text);
+      if (!inits) { cannot(n); return; }
+      if (seen.has(n.text)) return;
+      const s = new Set(seen).add(n.text);
+      for (const i of inits) {
+        if (isFunctionLike(unwrap(i))) cannot(n);
+        else visitValue(i, s);
       }
       return;
     }
-    // Element access keys and call arguments other than string-joining helpers
-    // are not class text: `MAP[key]`, `t('中', 'en')`.
-    if (ts.isElementAccessExpression(node)) { visitValue(node.expression); return; }
-    if (ts.isCallExpression(node)) {
-      const callee = node.expression.getText(sf);
-      if (/(^|\.)join$/.test(callee)) { visitValue(node.expression); return; }
-      if (/^(cx|clsx|classNames|cn)$/.test(callee)) { node.arguments.forEach(visitValue); return; }
+    if (ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) {
+      const vals = memberValues(n, seen);
+      if (!vals) { cannot(n); return; }
+      vals.forEach((v) => visitValue(v, seen));
       return;
     }
-    if (ts.isArrayLiteralExpression(node)) { node.elements.forEach(visitValue); return; }
-    if (ts.isConditionalExpression(node)) { visitValue(node.whenTrue); visitValue(node.whenFalse); return; }
-    ts.forEachChild(node, visitValue);
+    if (ts.isCallExpression(n)) {
+      const callee = unwrap(n.expression);
+      if (ts.isPropertyAccessExpression(callee) && PASS_THROUGH.has(callee.name.text)) {
+        visitValue(callee.expression, seen);
+        if (callee.name.text === 'concat') n.arguments.forEach((a) => visitValue(a, seen));
+        return;
+      }
+      if (ts.isIdentifier(callee) && /^(cx|clsx|classNames|cn)$/.test(callee.text)) {
+        n.arguments.forEach((a) => visitValue(a, seen));
+        return;
+      }
+      cannot(n);
+      return;
+    }
+    if (n.kind === ts.SyntaxKind.NullKeyword || n.kind === ts.SyntaxKind.FalseKeyword
+      || n.kind === ts.SyntaxKind.TrueKeyword || ts.isNumericLiteral(n)) return;
+    cannot(n);
   };
 
   const visit = (node) => {
@@ -187,21 +301,29 @@ export function classAttributeTokens(path, text) {
       else if (ts.isJsxExpression(init) && init.expression) visitValue(init.expression);
     }
     if (ts.isJsxElement(node) && node.openingElement.tagName.getText(sf) === 'style') {
-      styles.push(node.children.map((c) => c.getText(sf)).join('\n'));
+      for (const c of node.children) {
+        if (ts.isJsxText(c)) styles.push({ css: c.text, line: lineOf(c) });
+        else if (ts.isJsxExpression(c) && c.expression) {
+          const e = unwrap(c.expression);
+          if (isStringy(e)) styles.push({ css: e.text, line: lineOf(e) });
+          else if (ts.isTemplateExpression(e)) {
+            styles.push({ css: [e.head.text, ...e.templateSpans.map((s) => s.literal.text)].join('0'), line: lineOf(e) });
+          }
+        }
+      }
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  return { tokens, fragments, styles };
+  return { tokens, fragments, unresolved, styles };
 }
 
 /**
- * The checks. *sources* is `[{ path, text }]` of the bundled files; *shellCss*
- * the stylesheets the shell loads. Returns a list of error lines (empty = ok).
+ * What the check measures per file: `noCss` (class → count) and `unresolved`
+ * (count), keyed by the path relative to *root* with forward slashes; plus
+ * the errors no baseline can excuse.
  */
-export function checkCss(css, sources, {
-  shellCss = '', nonStyleClasses = NON_STYLE_CLASSES, knownUngenerated = KNOWN_UNGENERATED, root = '',
-} = {}) {
+export function measure(css, sources, { shellCss = '', root = '' } = {}) {
   const errors = [];
   if (css.includes(':not(*)')) {
     const rules = [];
@@ -211,34 +333,86 @@ export function checkCss(css, sources, {
   const generated = cssClasses(css);
   if (generated.size === 0) errors.push('the generated CSS defines no class at all');
 
-  const perFile = sources.map((s) => ({ ...s, ...classAttributeTokens(s.path, s.text) }));
-  let local = shellCss;
-  for (const f of perFile) local += '\n' + f.styles.join('\n');
-  let defined;
-  try { defined = cssClasses(local); } catch { defined = new Set(); }
-  for (const m of local.matchAll(/\.([A-Za-z_][\w-]*)/g)) defined.add(m[1]);
-
-  const used = new Set();
+  const rel = (p) => toSlash(root ? relative(root, p) : p);
+  const perFile = sources.map((s) => ({ ...s, rel: rel(s.path), ...classAttributeTokens(s.path, s.text) }));
+  const defined = cssClasses(shellCss);
   for (const f of perFile) {
-    const where = (line) => `${root ? relative(root, f.path) : f.path}:${line}`;
+    for (const { css: block, line } of f.styles) {
+      try {
+        for (const c of cssClasses(block)) defined.add(c);
+      } catch (err) {
+        errors.push(`${f.rel}:${line}: its <style> does not parse as CSS (${err.reason ?? err.message})`);
+      }
+    }
+  }
+
+  const noCss = {};
+  const unresolved = {};
+  const where = {};
+  for (const f of perFile) {
     for (const { text, line } of f.fragments) {
-      errors.push(`${where(line)}: class assembled at runtime ("${text}" touches a runtime value); Tailwind only sees whole words, write the full class in each branch`);
+      errors.push(`${f.rel}:${line}: class assembled at runtime ("${text}" touches a runtime value); Tailwind only sees whole words, write the full class in each branch`);
     }
     for (const { token, line } of f.tokens) {
-      used.add(token);
-      if (generated.has(token) || defined.has(token) || Object.hasOwn(nonStyleClasses, token)) continue;
-      if (knownUngenerated.has(token)) continue;
-      errors.push(`${where(line)}: class "${token}" is used but no CSS defines it (not generated by Tailwind, not in the shell's stylesheets)`);
+      if (generated.has(token) || defined.has(token)) continue;
+      ((noCss[f.rel] ??= {})[token] ??= 0);
+      noCss[f.rel][token] += 1;
+      (where[`${f.rel}\0${token}`] ??= []).push(line);
+    }
+    if (f.unresolved.length) {
+      unresolved[f.rel] = f.unresolved.length;
+      where[`${f.rel}\0`] = f.unresolved;
     }
   }
-  for (const name of Object.keys(nonStyleClasses)) {
-    if (!used.has(name)) errors.push(`NON_STYLE_CLASSES lists "${name}", which no className uses any more: remove it`);
+  return { errors, noCss, unresolved, where, generated };
+}
+
+/** The measurement against the baseline: a list of error lines (empty = ok). */
+export function compareBaseline(m, baseline) {
+  const errors = [...m.errors];
+  const base = { noCss: baseline.noCss ?? {}, unresolved: baseline.unresolved ?? {} };
+  const lower = 'lower tailwind-baseline.json (node build.mjs --tailwind-baseline)';
+
+  const files = new Set([...Object.keys(m.noCss), ...Object.keys(base.noCss)]);
+  for (const file of [...files].sort()) {
+    const got = m.noCss[file] ?? {};
+    const was = base.noCss[file] ?? {};
+    for (const cls of [...new Set([...Object.keys(got), ...Object.keys(was)])].sort()) {
+      const g = got[cls] ?? 0;
+      const w = was[cls] ?? 0;
+      const lines = (m.where[`${file}\0${cls}`] ?? []).join(',');
+      if (g > w) {
+        errors.push(`${file}:${lines}: class "${cls}" has no CSS (not generated by Tailwind, not in the shell's stylesheets): ${g} use(s), baseline ${w}`);
+      } else if (g < w) {
+        errors.push(`${file}: class "${cls}" without CSS is used ${g} time(s), baseline ${w}: ${lower}`);
+      }
+      if (g > 0 && !noCssReason(cls)) {
+        errors.push(`${file}:${lines}: class "${cls}" has no CSS and no reason in noCssReason()`);
+      }
+    }
   }
-  for (const name of knownUngenerated) {
-    if (!used.has(name)) errors.push(`KNOWN_UNGENERATED lists "${name}", which no className uses any more: remove it`);
-    else if (generated.has(name)) errors.push(`KNOWN_UNGENERATED lists "${name}", which Tailwind now generates: remove it`);
+  const ufiles = new Set([...Object.keys(m.unresolved), ...Object.keys(base.unresolved)]);
+  for (const file of [...ufiles].sort()) {
+    const g = m.unresolved[file] ?? 0;
+    const w = base.unresolved[file] ?? 0;
+    if (g > w) {
+      const sample = (m.where[`${file}\0`] ?? []).map((u) => `${u.line}:${u.text}`).join(' | ');
+      errors.push(`${file}: ${g} className expression(s) the check cannot follow (a prop, import or call), baseline ${w}; write the classes as literals or constants in this file: ${sample}`);
+    } else if (g < w) {
+      errors.push(`${file}: ${g} className expression(s) the check cannot follow, baseline ${w}: ${lower}`);
+    }
   }
   return errors;
+}
+
+/** The baseline that matches a measurement exactly. */
+export function baselineOf(m) {
+  const sortObj = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
+  return {
+    _comment: 'Written by `node build.mjs --tailwind-baseline` (tools/portal). Per bundled file: classes in className with no CSS (each needs a reason in tailwind-build.mjs noCssReason()), and className expressions the check cannot follow. Counts may only go down. ADR-015.',
+    noCss: sortObj(Object.fromEntries(Object.entries(m.noCss).map(([f, c]) => [f, sortObj(c)]))),
+    unresolved: sortObj(m.unresolved),
+  };
 }
 
 /**
@@ -248,11 +422,22 @@ export function checkCss(css, sources, {
  * the check with it and nothing would fail.
  */
 export async function readSources(metafileInputs) {
-  const files = metafileInputs.filter((p) => p.startsWith('/') && /\.(jsx?|tsx?|mjs)$/.test(p)
-    && !p.split(/[\\/]/).includes('node_modules'));
+  const files = metafileInputs.filter((p) => isAbsolutePath(p) && /\.(jsx?|tsx?|mjs)$/.test(p) && !inNodeModules(p));
   if (files.length === 0) throw new Error('no bundled sources to check');
   return Promise.all(files.map(async (path) =>
     ({ path, text: stripFrontmatter(await readFile(path, 'utf8')) })));
+}
+
+async function shellCssOf(repoRoot) {
+  return (await readFile(resolve(repoRoot, 'docs/assets/design-tokens.css'), 'utf8'))
+    + htmlStyleText(await readFile(resolve(repoRoot, 'docs/assets/jsx-loader.html'), 'utf8'));
+}
+
+/** Generate the CSS for *metafileInputs* and measure it (no baseline applied). */
+export async function measureBuild(metafileInputs, { repoRoot }) {
+  const css = await generateTailwindCss(contentFiles(metafileInputs));
+  const m = measure(css, await readSources(metafileInputs), { shellCss: await shellCssOf(repoRoot), root: repoRoot });
+  return { css, m };
 }
 
 /**
@@ -260,11 +445,9 @@ export async function readSources(metafileInputs) {
  * *metafileInputs*. Throws with every failed check listed; returns the CSS.
  */
 export async function buildTailwindCss(metafileInputs, { repoRoot, minify = true, transform }) {
-  const files = contentFiles(metafileInputs);
-  const css = await generateTailwindCss(files);
-  const shellCss = (await readFile(resolve(repoRoot, 'docs/assets/design-tokens.css'), 'utf8'))
-    + htmlStyleText(await readFile(resolve(repoRoot, 'docs/assets/jsx-loader.html'), 'utf8'));
-  const errors = checkCss(css, await readSources(metafileInputs), { shellCss, root: repoRoot });
+  const { css, m } = await measureBuild(metafileInputs, { repoRoot });
+  const baseline = JSON.parse(await readFile(BASELINE_FILE, 'utf8'));
+  const errors = compareBaseline(m, baseline);
   if (errors.length) {
     throw new Error(`Tailwind CSS check failed (${errors.length}):\n  ${errors.join('\n  ')}`);
   }

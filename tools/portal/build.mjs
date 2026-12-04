@@ -34,6 +34,9 @@
  *                               # the manifest's entries unless files are given
  *                               # (#4292: the palette lint's scope is checked
  *                               # against them, tests/eslint-palette-rule.test.ts)
+ *   node build.mjs --tailwind-baseline
+ *                               # rewrite tailwind-baseline.json to the counts
+ *                               # the bundle measures now (tailwind-build.mjs)
  */
 
 import * as esbuild from 'esbuild';
@@ -263,6 +266,17 @@ function tailwindWatchPlugin() {
 async function main() {
   const watch = process.argv.includes('--watch');
   const entries = await loadManifest();
+
+  if (process.argv.includes('--tailwind-baseline')) {
+    // Rewrite tailwind-baseline.json to what the bundle measures now. Errors a
+    // baseline cannot excuse (`:not(*)`, runtime-assembled classes) still fail.
+    const { measureBuild, baselineOf, BASELINE_FILE } = await import('./tailwind-build.mjs');
+    const { m } = await measureBuild(await bundleInputs(manifestEntryPoints(entries)), { repoRoot: REPO_ROOT });
+    await writeFile(BASELINE_FILE, `${JSON.stringify(baselineOf(m), null, 2)}\n`);
+    console.log(`[portal-build] wrote ${relative(REPO_ROOT, fileURLToPath(BASELINE_FILE))}`);
+    if (m.errors.length) throw new Error(m.errors.join('\n  '));
+    return;
+  }
 
   if (process.argv.includes('--inputs')) {
     const given = process.argv.slice(process.argv.indexOf('--inputs') + 1);

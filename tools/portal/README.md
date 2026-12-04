@@ -26,6 +26,8 @@ make portal-build-watch
 make test-portal
 ```
 
+`make portal-build` 也產生 `docs/assets/dist/tailwind.css`，並檢查交給 `className` 的 class 都有 CSS（[ADR-015](../../docs/adr/015-data-theme-single-track-dark-mode.md)）。追不到的值與沒有 CSS 的 class 逐檔記在 `tailwind-baseline.json`、只能減少；計數降了、build 要你調低 baseline 時，跑 `cd tools/portal && node build.mjs --tailwind-baseline`。watch 模式下檢查失敗只印錯誤，dist 裡留著上一次的 CSS。
+
 ## 結構（monorepo restructure 後）
 
 ```

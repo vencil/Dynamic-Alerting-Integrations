@@ -618,6 +618,14 @@ http {
         index interactive/index.html;
         {{- include "tenant-api.portalSecurityHeaders" . | nindent 8 }}
 
+        # tailwind.css keeps one name across builds: revalidate it (no-cache +
+        # ETag) instead of the immutable 7d below, so new bundles never pair
+        # with an old stylesheet (tests/shared/test_portal_css_revalidated.py).
+        location = /assets/dist/tailwind.css {
+            expires -1;
+            {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
+        }
+
         location ~* \.(js|css|png|svg|ico|woff2?)$ {
             expires 7d;
             add_header Cache-Control "public, immutable";

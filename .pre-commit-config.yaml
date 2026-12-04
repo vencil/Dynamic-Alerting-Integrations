@@ -2215,11 +2215,13 @@ repos:
         language: pygrep
         files: ^tools/portal/src/.*\.(jsx|js)$
         # #4290: dark mode is the data-theme attribute and the tokens of
-        # design-tokens.css alone; the loader sets no class `dark`, and its
-        # Tailwind darkMode is a variant that never matches (#4372), so a
-        # `dark:` class is silently inert. This hook is the early, loud
-        # failure; theme-single-track.spec.ts and the per-tool smoke checks
-        # fail on the `:not(*)` rule such a class generates at runtime.
+        # design-tokens.css alone; the loader sets no class `dark`, and the
+        # build-time Tailwind's darkMode (tools/portal/tailwind.config.mjs) is
+        # a variant that never matches, so a `dark:` class is silently inert.
+        # This hook is the early, loud failure; `make portal-build` fails on
+        # the `:not(*)` rule such a class generates (tailwind-build.mjs), and
+        # theme-single-track.spec.ts / the per-tool smoke checks scan the CSS
+        # the page loaded for the same rule.
         # .js too: shared helpers there build class strings. The pattern
         # needs a class right after `dark:` (a letter or digit, `[`, `!`,
         # `*`, `@`, `-`), so prose ("removed its dark: classes") is not hit.
