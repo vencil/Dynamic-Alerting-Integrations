@@ -220,12 +220,12 @@ type PartitionOwners struct {
 // ResolvePartitionOwners is every tenant whose `_partition_owners` the
 // exporter serves, sorted by tenant. An owner whose value the exporter does
 // not read — its own problem, an entry handing a partition to itself or to a
-// tenant c does not declare — serves none of it: its partitions stay its own.
+// tenant the tree does not declare — serves none of it: its partitions stay
+// its own. "The tree" is tenantUniverse: a config narrowed to some tenants
+// (OnlyTenants, `da-guard served-values --tenant`) still judges an entry
+// against every tenant, as the whole-tree run and the collector do.
 func (c *ThresholdConfig) ResolvePartitionOwners() []PartitionOwners {
-	known := make(map[string]bool, len(c.Tenants))
-	for tid := range c.Tenants {
-		known[tid] = true
-	}
+	known := c.tenantUniverse()
 	var out []PartitionOwners
 	for owner, overrides := range c.Tenants {
 		sv, ok := overrides[partitionOwnersKey]
@@ -282,6 +282,22 @@ func ScanTenantIDs(scan *TreeScan) ([]string, error) {
 	}
 	sort.Strings(ids)
 	return ids, nil
+}
+
+// OnlyTenants is c with Tenants narrowed to ids (their maps shared) — the
+// subset a caller computes for part of the tree — still judging
+// `_partition_owners` against every tenant c holds (tenantUniverse), as
+// tenantLayer's one-tenant copy does.
+func (c ThresholdConfig) OnlyTenants(ids []string) ThresholdConfig {
+	if c.universeTenants == nil {
+		c.universeTenants = c.Tenants
+	}
+	narrowed := make(map[string]map[string]ScheduledValue, len(ids))
+	for _, id := range ids {
+		narrowed[id] = c.Tenants[id]
+	}
+	c.Tenants = narrowed
+	return c
 }
 
 // SetKnownTenants is WithKnownTenants on m's merged config, for the key
