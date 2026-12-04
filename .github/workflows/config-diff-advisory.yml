@@ -137,6 +137,7 @@ on:
       - "scripts/tools/ops/_grar_routes.py"
       - "scripts/tools/ops/_grar_validate.py"
       - "scripts/tools/ops/_render_diff.py"
+      - "scripts/tools/ops/_rule_packs_generated.py"
       - "scripts/tools/ops/_threshold_alerts.py"
       - "scripts/tools/ops/config_diff.py"
       - "scripts/tools/ops/generate_alertmanager_routes.py"

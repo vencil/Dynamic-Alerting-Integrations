@@ -224,3 +224,57 @@ class TestImageShipsEveryPackThatReadsAThreshold:
         from check_build_completeness import REQUIRED_DATA_FILES
         assert set(REQUIRED_DATA_FILES["_threshold_alerts.py"]) == \
             self._threshold_packs()
+
+
+class TestMetricReaders:
+    """#4481: which platform alerts read a raw metric, for migrate-rule's
+    report — through recording rules, and only from the threshold packs the
+    registry declares (the custom-alerts pack is tenant-authored)."""
+
+    def _write(self, path, body):
+        path.write_text(textwrap.dedent(body), encoding="utf-8")
+        return path
+
+    _PACK = """\
+        groups:
+          - name: g
+            rules:
+              - record: x:load:max
+                expr: max by(tenant) (x_load_raw)
+              - alert: XLoadHigh
+                expr: x:load:max > on(tenant) tenant:alert_threshold:x_load
+              - alert: XDown
+                expr: x_up == 0
+        """
+
+    def test_a_raw_metric_read_through_a_recording_names_the_alert_and_its_keys(
+            self, tmp_path, monkeypatch):
+        pack = self._write(tmp_path / "rule-pack-x.yaml", self._PACK)
+        monkeypatch.setattr(ta, "_METRIC_READER_PACKS", frozenset({pack.name}))
+        readers = ta._build([pack])[1]
+        assert readers["x_load_raw"] == {"XLoadHigh": ("x_load",)}
+        assert readers["x_up"] == {"XDown": ()}
+        assert "x:load:max" not in readers  # a recording rule is not a raw metric
+        assert not any(n.startswith("tenant:alert_threshold:") for n in readers)
+
+    def test_a_pack_the_registry_does_not_declare_names_no_reader(self, tmp_path, monkeypatch):
+        pack = self._write(tmp_path / "rule-pack-custom-alerts.yaml", self._PACK)
+        monkeypatch.setattr(ta, "_METRIC_READER_PACKS", frozenset({"rule-pack-x.yaml"}))
+        index, readers = ta._build([pack])
+        assert readers == {}
+        assert index == {"x_load": ("XLoadHigh",)}  # the key index is unchanged
+
+    def test_the_real_custom_alerts_pack_is_not_a_platform_reader(self, fresh_index):
+        assert "rule-pack-custom-alerts.yaml" not in ta._METRIC_READER_PACKS
+        readers = ta.alerts_reading_metric("mysql_global_status_threads_connected")
+        assert readers and "MariaDBHighConnections" in readers
+        assert not [a for a in readers if a.startswith("Custom")], readers
+
+    def test_a_critical_tier_read_as_the_base_series_is_the_critical_key(self, fresh_index):
+        """rule-pack-kubernetes reads container_cpu_critical as
+        ``alert_threshold:container_cpu{severity="critical"}``; taken as the
+        base key, the report gave the critical alert the base key's default."""
+        readers = ta.alerts_reading_metric("container_cpu_usage_seconds_total")
+        assert readers["PodContainerHighCPUCritical"] == ("container_cpu_critical",)
+        assert readers["PodContainerHighCPU"] == ("container_cpu",)
+        assert ta.alerts_for_key("container_cpu_critical") == ("PodContainerHighCPUCritical",)

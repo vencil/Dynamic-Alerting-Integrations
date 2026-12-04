@@ -26,7 +26,7 @@
 相鄰兩輪的窗口之間有一道小縫，比縫還短的單邊告警可能看不到。
 
 已知限制：legacy 端以 alertname 查 ALERTS。另一條同名、沒有被遷移的 legacy 規則
-（例如改用黃金標準的，或在別的檔案裡）的告警沒有 migrated 對應，會一直是 mismatch。
+（例如在別的檔案裡）的告警沒有 migrated 對應，會一直是 mismatch。
 
 數值比對（``--old``／``--new``、prefix-mapping、``--tolerance``）已移除（#4227）：
 prefix-mapping 以具名的結束碼 2 拒收，請用新版 migrate-rule 重產對照。

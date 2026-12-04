@@ -229,23 +229,6 @@ def test_dict_load_from_scripts_tools():
     else:
         assert result == {}
 
-def test_dict_lookup_dictionary_none():
-    """測試空字典查找回傳 None。"""
-    result = migrate_rule.lookup_dictionary("any_metric", None)
-    assert result is None
-
-def test_dict_lookup_dictionary_miss():
-    """測試字典中不存在的 metric 回傳 None。"""
-    result = migrate_rule.lookup_dictionary("missing", {"other": {}})
-    assert result is None
-
-def test_dict_lookup_dictionary_hit():
-    """測試字典中存在的 metric 回傳對應 entry。"""
-    entry = {"maps_to": "mysql_connections", "golden_rule": "X"}
-    result = migrate_rule.lookup_dictionary("mysql_up", {"mysql_up": entry})
-    assert result == entry
-
-
 # --- #4215: what the text reading got wrong, read off the parse tree ---------
 
 def test_a_multi_line_alert_is_split():

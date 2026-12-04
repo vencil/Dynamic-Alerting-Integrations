@@ -133,7 +133,7 @@ python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner
 
 - **原樣保留、注入租戶隔離**：expr 語意、`for`、labels、annotations、alertname 不變；每個 selector 以語法樹注入租戶 matcher（`tenant="db-a"`；kube-state-metrics 有 namespace 的物件與 cAdvisor／kubelet 的基礎設施指標是 `namespace="db-a", tenant=""`）。叢集層級的物件（`kube_node_*`）、每個抓取目標都有的序列（`up`）、Prometheus／Alertmanager 自己的序列沒有一種注入只選到一個租戶：那是平台層級的規則，逐條列出、結束碼 2、一個檔都不寫
 - **標記與治理**：每條告警加 `tenant`、`da_migrated: "true"` label 與 `owner`、`expiry` annotation（序列自己的 `component` 原樣保留；⚠️ Breaking，以前是 `component: migrated`，[#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)），另附到期前 14 天起響的 `MigratedRulesExpiring`（不帶 `da_migrated`，照租戶一般的告警路由，影子期也送得到）；寫之前對自己的輸出跑 custom rule lint，有 ERROR 就不寫
-- **黃金標準**：只讀一個指標、而 `metric-dictionary.yaml` 有黃金標準規則的告警不遷移，報告點名改用平台 Rule Pack
+- **平台規則對照**：每條告警都遷移；平台 Rule Pack 也讀同一指標的告警只在報告列成事實（門檻鍵、有無平台預設），要不要改用平台規則，影子比對之後由人決定（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）
 - **多叢集**：原式子點名身分 label 卻沒有 `da_cluster` 的 `by(...)`／`on(...)` 只在報告標出，不改寫
 - **輸出**：`.migration/migrated/<tenant>/rules.yml`（規則檔）、`.migration/mapping/<tenant>.yaml`（每條規則的 selector 注入前後對照）、`migration-report-<tenant>.txt`
 
@@ -356,7 +356,7 @@ kubectl logs -n monitoring -l app=threshold-exporter --tail=20
 
 ```bash
 # 新引擎從 repo 根目錄執行，先照 §4 建 da-read／da-guard／da-crdecode 並設好環境變數
-# Phase A: 預覽（被拒的規則逐條列出、改用黃金標準的告警點名）
+# Phase A: 預覽（被拒的規則逐條列出、平台規則讀同一指標的列成對照）
 python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run
 
 # Phase B: 產出 migrated 規則交給 edge／單一 Prometheus 載入，告警先走 shadow receiver
@@ -372,7 +372,7 @@ da-tools generate-routes --config-dir /data/conf.d --apply
 da-tools batch-diagnose && da-tools blind-spot --config-dir /data/conf.d
 ```
 
-完整 SOP（shadow route 攔截、`_routing_migrated` 切換、K8s Job 範例、`shadow-verify all` 替代步驟、收斂判斷、Metric Dictionary 黃金標準比對、`backtest` / `config-diff` / `patch-config` 等遷移自動化工具）：[Shadow Monitoring SRE SOP](shadow-monitoring-sop.md) · [漸進式遷移 Playbook](scenarios/incremental-migration-playbook.md)。CLI 詳解：[`cli-reference.md`](cli-reference.md) 對應命令 anchor。
+完整 SOP（shadow route 攔截、`_routing_migrated` 切換、K8s Job 範例、`shadow-verify all` 替代步驟、收斂判斷、`backtest` / `config-diff` / `patch-config` 等遷移自動化工具）：[Shadow Monitoring SRE SOP](shadow-monitoring-sop.md) · [漸進式遷移 Playbook](scenarios/incremental-migration-playbook.md)。CLI 詳解：[`cli-reference.md`](cli-reference.md) 對應命令 anchor。
 
 ### 14. Rule Pack 動態開關
 

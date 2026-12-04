@@ -202,6 +202,7 @@ on:
       - "scripts/tools/ops/_grar_render.py"
       - "scripts/tools/ops/_grar_routes.py"
       - "scripts/tools/ops/_grar_validate.py"
+      - "scripts/tools/ops/_rule_packs_generated.py"
       - "scripts/tools/ops/_threshold_alerts.py"
       - "scripts/tools/ops/generate_alertmanager_routes.py"
       - "scripts/tools/ops/guard_dispatch.py"
