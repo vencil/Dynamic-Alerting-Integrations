@@ -227,7 +227,8 @@ def probe_vector(*extra: str) -> Observed:
     docs = _render("vector", f"victorialogs.auth.existingSecret={SECRET}", *extra,
                    "logProjection.enabled=true",
                    "logProjection.state.namespace=tenant-api",
-                   "logProjection.confd.namespace=monitoring")
+                   "logProjection.confd.namespace=monitoring",
+                   "logProjection.generator.image.tag=v9.9.9")
     ds = next(d for d in docs if d["kind"] == "DaemonSet")
     vector = next(c for c in _pod_spec(ds)["containers"] if c["name"] == "vector")
     env = _the_password_env(vector, "vector container")
@@ -413,7 +414,8 @@ def test_a_secret_without_a_username_still_sends_the_registered_identity(consume
 @_needs_helm
 @pytest.mark.parametrize("chart,sets", [
     ("vector", ["logProjection.enabled=true", "logProjection.state.namespace=tenant-api",
-                "logProjection.confd.namespace=monitoring"]),
+                "logProjection.confd.namespace=monitoring",
+                "logProjection.generator.image.tag=v9.9.9"]),
     ("chargeback-aggregator", ["manualJob.enabled=true"]),
     ("federation-reconciler", []),
     ("federation-gateway", ["mode=victorialogs", "jwt.audience=tenant-federation-logs"]),

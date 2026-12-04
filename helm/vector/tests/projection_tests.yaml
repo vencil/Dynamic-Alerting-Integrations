@@ -14,6 +14,7 @@
 #     --set logProjection.enabled=true \
 #     --set logProjection.state.namespace=tenant-api \
 #     --set logProjection.confd.namespace=monitoring \
+#     --set logProjection.generator.image.tag=<a tenant-api release with log-projection> \
 #     | yq '.[] | select(.kind=="ConfigMap" and (.metadata.name|test("vector-config"))) | .data."vector-template.yaml"' \
 #     > /tmp/vector-template.yaml
 #   tenant-api log-projection render \

@@ -64,6 +64,7 @@ _CHARTS = {
         "--set", "logProjection.enabled=true",
         "--set", "logProjection.state.namespace=tenant-api",
         "--set", "logProjection.confd.namespace=monitoring",
+        "--set", "logProjection.generator.image.tag=v9.9.9",
     ],
     # #1595 D1b: both federation charts label their scrape Service for the
     # platform job. The gateway's renders under defaults (auditLog.enabled).

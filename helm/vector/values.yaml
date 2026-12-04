@@ -441,7 +441,14 @@ logProjection:
       # A ledger schema or a visibility key the pinned version does not know is
       # refused (the last file stays in force, `read_failures_total` grows).
       repository: ghcr.io/vencil/tenant-api
-      tag: "v2.9.25"
+      # REQUIRED when logProjection.enabled (tag or digest): a tenant-api
+      # release that has `log-projection`. Empty until one is released — this
+      # chart is installed from the repo, so a default here is pulled as is,
+      # and check_git_only_first_party_pins.py refuses a tag that is not a
+      # released `tenant-api/v*` (#4483). Set at release wrap-up
+      # (docs/internal/github-release-playbook.md).
+      tag: ""
+      # With a digest set, the digest is what runs.
       digest: ""
       pullPolicy: IfNotPresent
     # How often the inputs are read.

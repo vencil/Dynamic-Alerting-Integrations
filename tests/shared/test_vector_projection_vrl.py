@@ -102,6 +102,9 @@ _PROJECTION_SETS = {
     "logProjection.enabled": "true",
     "logProjection.state.namespace": "tenant-api",
     "logProjection.confd.namespace": "monitoring",
+    # The chart pins no generator image until a tenant-api release has
+    # `log-projection` (#4483); any tag renders.
+    "logProjection.generator.image.tag": "v9.9.9",
 }
 
 _FIXTURE = Path(__file__).resolve().parents[2] / "helm" / "vector" / "tests" / "projection-fixture"
@@ -1107,6 +1110,22 @@ def _generator(docs: list[dict]) -> dict:
 
 class TestLogProjectionGeneratorWiring:
     @_needs_helm
+    def test_no_generator_image_is_pinned_until_a_release_has_it(self, repo_root: Path) -> None:
+        """The chart is installed from the repo, so a default tag is pulled as
+        is: it sets none until a tenant-api release has `log-projection`
+        (#4483). Enabled without one, the render fails and says what to set;
+        a digest alone is enough, and is what runs."""
+        unpinned = {k: v for k, v in _PROJECTION_SETS.items() if "generator.image" not in k}
+        r = _render_result(repo_root / "helm/vector", sets=unpinned)
+        assert r.returncode != 0, "an enabled generator without an image must not render"
+        assert "logProjection.generator.image.tag (or .digest) is required" in r.stderr, r.stderr
+        digest = "sha256:" + "a" * 64
+        dep = _generator(_render(repo_root / "helm/vector",
+                                 sets={**unpinned, "logProjection.generator.image.digest": digest}))
+        (gen,) = dep["spec"]["template"]["spec"]["containers"]
+        assert gen["image"] == f"ghcr.io/vencil/tenant-api@{digest}"
+
+    @_needs_helm
     def test_generator_is_one_deployment_writing_the_output_configmap(self, repo_root: Path) -> None:
         """tenant-api's `log-projection run` runs once per install, as a
         one-replica Deployment (Recreate: one writer at a time), under its own
@@ -1119,7 +1138,7 @@ class TestLogProjectionGeneratorWiring:
         assert spec["serviceAccountName"] == "vector-log-projection"
         (gen,) = spec["containers"]
         assert gen["name"] == "log-projection"
-        assert gen["image"] == "ghcr.io/vencil/tenant-api:v2.9.25"
+        assert gen["image"] == "ghcr.io/vencil/tenant-api:v9.9.9"
         args = gen["args"]
         assert args[:2] == ["log-projection", "run"]
         assert "--template=/etc/vector-template/vector-template.yaml" in args

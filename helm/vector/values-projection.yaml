@@ -14,3 +14,10 @@ logProjection:
     namespace: lint-tenant-api
   confd:
     namespace: lint-monitoring
+  # The chart pins no generator image until a tenant-api release has
+  # `log-projection` (#4483). A synthetic digest, never pulled: kube-linter
+  # reads the manifest, and check_git_only_first_party_pins.py takes a digest
+  # as the operator's choice.
+  generator:
+    image:
+      digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
