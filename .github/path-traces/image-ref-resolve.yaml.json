@@ -75,6 +75,26 @@
         "scripts/ops",
         "scripts/tools",
         "scripts/tools/ops"
+      ],
+      "listed": [
+        "components/threshold-exporter/app/cmd/da-crdecode",
+        "components/threshold-exporter/app/cmd/da-crdecode/selfcheck",
+        "components/threshold-exporter/app/third_party/yaml.v3",
+        "helm",
+        "helm/chargeback-aggregator",
+        "helm/da-portal",
+        "helm/federation-gateway",
+        "helm/federation-proxy",
+        "helm/federation-reconciler",
+        "helm/mariadb-instance",
+        "helm/tenant-api",
+        "helm/threshold-exporter",
+        "helm/vector",
+        "helm/victorialogs",
+        "k8s/00-namespaces",
+        "k8s/03-monitoring",
+        "k8s/crd",
+        "k8s/crd/examples"
       ]
     }
   },
