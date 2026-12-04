@@ -78,7 +78,8 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, exit_on_output_write_error, write_repo_artifacts)
+    OutputWriteError, check_repo_artifact, exit_on_output_write_error, is_special_file,
+    write_repo_artifacts)
 from _lib_toolcount import count_scope, is_tool_file  # noqa: E402
 from _lib_versions import read_platform_version  # noqa: E402
 
@@ -109,8 +110,10 @@ def _ssot_source_label(key: str) -> str:
     path = globals().get(_SSOT_SOURCE_ATTRS.get(key, ""))
     if path is None:
         return "(unknown source)"
+    # The link itself, not its target: a dangling VERSION must name VERSION.
+    p = Path(path)
     try:
-        return Path(path).resolve().relative_to(REPO_ROOT).as_posix()
+        return (p.parent.resolve() / p.name).relative_to(REPO_ROOT).as_posix()
     except (ValueError, OSError):
         return str(path)
 
@@ -118,15 +121,16 @@ def read_source_versions() -> Dict[str, str]:
     """Read version numbers from source-of-truth files."""
     versions = {}
 
-    # da-tools version
-    if DA_TOOLS_VERSION.exists():
-        ver = DA_TOOLS_VERSION.read_text(encoding="utf-8").strip()
+    # da-tools version. #4295: `lexists`, so a dangling link is read (and named,
+    # rc 2) instead of skipped into the fail-closed "no version" finding.
+    if os.path.lexists(DA_TOOLS_VERSION):
+        ver = _read_doc(DA_TOOLS_VERSION).strip()
         if re.match(DA_TOOLS_VERSION_PATTERN, ver):
             versions["tools"] = ver
 
     # Exporter version from Chart.yaml
-    if CHART_YAML.exists():
-        content = CHART_YAML.read_text(encoding="utf-8")
+    if os.path.lexists(CHART_YAML):
+        content = _read_doc(CHART_YAML)
         m = re.search(EXPORTER_VERSION_PATTERN, content, re.MULTILINE)
         if m:
             versions["exporter"] = m.group(1)
@@ -150,6 +154,10 @@ def read_source_versions() -> Dict[str, str]:
     # instead of maintaining yet another copy of the same lookup. The explicit
     # empty default keeps "could not read it" distinguishable — its own
     # fallback would otherwise hand back a stale release string.
+    # #4295: read it here first so a FIFO or non-UTF-8 CLAUDE.md is a named
+    # read error (rc 2), not a hang or a traceback inside the shared reader.
+    if os.path.lexists(CLAUDE_MD):
+        _read_doc(CLAUDE_MD)
     platform = read_platform_version(default="", claude_md=CLAUDE_MD)
     if platform:
         versions["platform"] = platform.lstrip("v")
@@ -328,7 +336,7 @@ def _collect_scannable_files(extensions: Tuple[str, ...] = SCANNABLE_EXTENSIONS,
     # Root READMEs + CLAUDE.md + mkdocs.yml
     for name in ROOT_FILES:
         p = REPO_ROOT / name
-        if p.is_file():
+        if os.path.lexists(p):  # #4295: a dangling or special file is read, and named
             files.append(p)
     # Component READMEs (v2.4.0: 補全 components/ 目錄掃描範圍)
     components_dir = REPO_ROOT / "components"
@@ -347,10 +355,27 @@ def _collect_scannable_files(extensions: Tuple[str, ...] = SCANNABLE_EXTENSIONS,
     return files
 
 
+def _read_doc(path: Path) -> str:
+    """A scanned file's text (#4295). A file that is not regular is refused
+    before the read (a FIFO would block it); a read error or non-UTF-8 text
+    is ``OutputWriteError(action="read")``, one line at rc 2 at `main`, not
+    the crash handler. A symlink to a regular file (docs/README-root*.md) is
+    read through; a dangling one is a read error."""
+    if is_special_file(path):
+        raise OutputWriteError(path, OSError(None, "not a regular file"), action="read")
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise OutputWriteError(path, exc, action="read") from exc
+    except UnicodeDecodeError as exc:  # a ValueError: the crash handler's, before
+        raise OutputWriteError(path, OSError(None, f"not UTF-8 ({exc.reason})"),
+                               action="read") from exc
+
+
 def _read_cached(filepath: Path) -> str:
     """Read file content with caching to avoid duplicate reads."""
     if filepath not in _CONTENT_CACHE:
-        _CONTENT_CACHE[filepath] = filepath.read_text(encoding="utf-8")
+        _CONTENT_CACHE[filepath] = _read_doc(filepath)
     return _CONTENT_CACHE[filepath]
 
 
@@ -604,11 +629,10 @@ def check_bilingual_number_consistency() -> List[Issue]:
         pairs.append((zh_root, en_root))
 
     for zh_file, en_file in pairs:
-        try:
-            zh_content = zh_file.read_text(encoding="utf-8")
-            en_content = en_file.read_text(encoding="utf-8")
-        except (FileNotFoundError, OSError):
-            continue  # phantom mount or missing file — skip pair
+        # #4295: read like every other scanned file. Skipping a pair it
+        # could not read left the pair unchecked with nothing said.
+        zh_content = _read_cached(zh_file)
+        en_content = _read_cached(en_file)
 
         for pat, desc in BILINGUAL_NUMBER_PATTERNS:
             zh_nums = sorted(set(re.findall(pat, zh_content, re.IGNORECASE)))
@@ -636,7 +660,7 @@ def check_doc_map_coverage() -> List[Issue]:
     if not doc_map.exists():
         return issues
 
-    map_content = doc_map.read_text(encoding="utf-8").lower()
+    map_content = _read_doc(doc_map).lower()
 
     for f in sorted(_cached_rglob(DOCS_DIR,"*.md")):
         if ".en." in f.name:
@@ -714,7 +738,7 @@ def check_tool_map_coverage() -> List[Issue]:
     if not tool_map.exists() or not tools_dir.exists():
         return issues
 
-    map_content = tool_map.read_text(encoding="utf-8").lower()
+    map_content = _read_doc(tool_map).lower()
 
     for f in sorted(tools_dir.glob("*.py")):
         if not is_tool_file(f):
@@ -1139,12 +1163,15 @@ def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
         _UNREAD = object()
         pkg = _UNREAD
         try:
+            if is_special_file(e2e_pkg):  # #4295: a FIFO blocks the read
+                raise OSError(None, "not a regular file")
             pkg = json.loads(e2e_pkg.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
+            why = exc.strerror if isinstance(exc, OSError) and exc.strerror else exc
             issues.append(Issue(
                 "e2e-package-version", "error", rel, 0,
                 f"could not be read, so its version was never compared "
-                f"against the platform version: {exc}",
+                f"against the platform version: {why}",
             ))
         if pkg is not _UNREAD:
             found = pkg.get("version") if isinstance(pkg, dict) else None
@@ -1212,6 +1239,8 @@ def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
             # same "the check went quiet" class this block argues against,
             # in crash form.
             try:
+                if is_special_file(jsx_file):  # #4295: a FIFO blocks the read
+                    raise OSError(None, "not a regular file")
                 content = jsx_file.read_text(encoding="utf-8",
                                              errors="replace")
             except OSError as exc:
@@ -1219,7 +1248,7 @@ def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
                     "jsx-frontmatter-version", "error",
                     str(jsx_file.relative_to(REPO_ROOT)), 0,
                     f"could not be read, so its frontmatter version was "
-                    f"never compared: {exc}",
+                    f"never compared: {exc.strerror or exc}",
                 ))
                 continue
             # JSX frontmatter is between --- delimiters
@@ -1251,7 +1280,7 @@ def check_mkdocs_extra_versions(versions: Dict[str, str]) -> List[Issue]:
     """
     issues = []
     mkdocs_path = REPO_ROOT / "mkdocs.yml"
-    if not mkdocs_path.exists():
+    if not os.path.lexists(mkdocs_path):  # #4295: dangling is a read error, not "absent"
         return issues
 
     content = _read_cached(mkdocs_path)

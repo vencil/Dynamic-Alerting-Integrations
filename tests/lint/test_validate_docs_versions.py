@@ -195,6 +195,161 @@ class TestReadCached:
         assert first == second == "first"  # cached value wins
 
 
+# #4295: a scanned file that is not regular, unreadable or not UTF-8 is one
+# line at rc 2 (`OutputWriteError(action="read")`, which main's decorator
+# turns into that line), not a hang or the crash handler. A FIFO is read in a
+# child process: if the refusal regressed, the read would block this one.
+_CHILD = """
+import importlib.util, sys
+sys.path[:0] = [{lint!r}, {tools!r}]
+spec = importlib.util.spec_from_file_location("vdv", {script!r})
+mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+from _lib_output import OutputWriteError
+from pathlib import Path
+root = Path({root!r})
+{body}
+"""
+
+
+def _child(tmp_path, body):
+    code = _CHILD.format(lint=_LINT_DIR, tools=_TOOLS_DIR, script=str(_SCRIPT),
+                         root=str(tmp_path), body=body)
+    return subprocess.run([sys.executable, "-c", code], capture_output=True,
+                          encoding="utf-8", timeout=30)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
+def test_a_scanned_fifo_is_refused_before_the_read(tmp_path):
+    os.mkfifo(tmp_path / "x.md")
+    proc = _child(tmp_path, (
+        "try:\n"
+        "    mod._read_cached(root / 'x.md')\n"
+        "except OutputWriteError as e:\n"
+        "    print(e)\n"))
+    assert proc.returncode == 0, proc.stderr
+    assert "x.md" in proc.stdout and "not a regular file" in proc.stdout
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
+def test_a_jsx_fifo_is_a_named_issue_not_a_hang(tmp_path):
+    jsx = tmp_path / mod.PORTAL_JSX_FRONTMATTER_ROOT
+    jsx.mkdir(parents=True)
+    os.mkfifo(jsx / "x.jsx")
+    proc = _child(tmp_path, (
+        "mod.REPO_ROOT = root\n"
+        "for i in mod.check_e2e_and_jsx_versions('9.9.9'):\n"
+        "    print(i.file, i.message)\n"))
+    assert proc.returncode == 0, proc.stderr
+    assert "x.jsx could not be read" in proc.stdout
+    assert proc.stdout.rstrip().endswith("never compared: not a regular file"), proc.stdout
+
+
+@pytest.mark.parametrize("source", ["CLAUDE_MD", "DA_TOOLS_VERSION", "CHART_YAML"])
+@pytest.mark.parametrize("case", ["fifo", "not_utf8", "dangling"])
+def test_a_version_source_it_cannot_read_is_named(tmp_path, source, case):
+    """The files the versions are read from go through the same read as the
+    scanned docs: a FIFO is refused before the read, not a hang; non-UTF-8 is
+    a named read error, not the crash handler."""
+    src = tmp_path / "src.txt"
+    if case == "fifo":
+        if not hasattr(os, "mkfifo"):
+            pytest.skip("no FIFOs on this platform")
+        os.mkfifo(src)
+    elif case == "dangling":
+        from _platform_fs import symlink_or_skip
+        symlink_or_skip(tmp_path / "nowhere.txt", src)
+    else:
+        src.write_bytes(b"version: \xff\n")
+    proc = _child(tmp_path, (
+        f"mod.{source} = root / 'src.txt'\n"
+        "try:\n"
+        "    mod.read_source_versions()\n"
+        "except OutputWriteError as e:\n"
+        "    print(e)\n"))
+    assert proc.returncode == 0, proc.stderr
+    why = {"fifo": "not a regular file", "not_utf8": "not UTF-8",
+           # errno, not strerror: Windows words a missing path differently.
+           "dangling": "(errno 2)"}[case]
+    assert "src.txt" in proc.stdout and why in proc.stdout, proc.stdout
+
+
+def test_a_dangling_version_source_is_named_by_its_own_path(monkeypatch, tmp_path):
+    from _platform_fs import symlink_or_skip
+    link = tmp_path / "VERSION"
+    symlink_or_skip(tmp_path / "nowhere", link)
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(mod, "DA_TOOLS_VERSION", link)
+    assert mod._ssot_source_label("tools") == "VERSION"
+
+
+def test_a_dangling_mkdocs_yml_is_a_read_error_not_absent(monkeypatch, tmp_path):
+    from _platform_fs import symlink_or_skip
+    symlink_or_skip(tmp_path / "nowhere.yml", tmp_path / "mkdocs.yml")
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    import _lib_output
+    with pytest.raises(_lib_output.OutputWriteError, match="mkdocs.yml"):
+        mod.check_mkdocs_extra_versions({"platform": "1.0.0"})
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
+def test_an_e2e_package_json_fifo_is_a_named_issue_not_a_hang(tmp_path):
+    (tmp_path / "tests" / "e2e").mkdir(parents=True)
+    os.mkfifo(tmp_path / "tests" / "e2e" / "package.json")
+    proc = _child(tmp_path, (
+        "mod.REPO_ROOT = root\n"
+        "for i in mod.check_e2e_and_jsx_versions('9.9.9'):\n"
+        "    print(i.file, i.message)\n"))
+    assert proc.returncode == 0, proc.stderr
+    line = next(ln for ln in proc.stdout.splitlines() if "package.json" in ln)
+    assert line.endswith("could not be read, so its version was never compared "
+                         "against the platform version: not a regular file"), line
+
+
+@pytest.mark.parametrize("case", ["not_utf8", "dangling"])
+def test_an_unreadable_scanned_file_is_named(tmp_path, case):
+    f = tmp_path / "x.md"
+    if case == "not_utf8":
+        f.write_bytes(b"bilingual-99%20pairs \xff\n")
+    else:
+        from _platform_fs import symlink_or_skip
+        symlink_or_skip(tmp_path / "nowhere.md", f)
+    import _lib_output
+    with pytest.raises(_lib_output.OutputWriteError, match="x.md"):
+        mod._read_cached(f)
+
+
+@pytest.mark.parametrize("case", ["not_utf8", "dangling"])
+def test_a_bilingual_pair_it_cannot_read_is_named_not_skipped(tmp_path, monkeypatch, case):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    if case == "not_utf8":
+        (docs / "g.md").write_bytes(b"\xff")
+    else:  # the old code's `except OSError: continue` dropped this pair silently
+        from _platform_fs import symlink_or_skip
+        symlink_or_skip(docs / "nowhere.md", docs / "g.md")
+    _write(docs / "g.en.md", "")
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(mod, "DOCS_DIR", docs)
+    import _lib_output
+    with pytest.raises(_lib_output.OutputWriteError, match="g.md"):
+        mod.check_bilingual_number_consistency()
+
+
+def test_main_ends_a_read_error_at_rc_2_one_line(tmp_path):
+    """The real `main`, its scan narrowed to one non-UTF-8 file: rc 2 and
+    one stderr line naming it, no traceback."""
+    (tmp_path / "x.md").write_bytes(b"\xff")
+    proc = _child(tmp_path, (
+        "import _lib_exitcodes\n"
+        "mod._collect_scannable_files = lambda *a, **k: [root / 'x.md']\n"
+        "sys.argv = ['validate_docs_versions.py']\n"
+        "_lib_exitcodes.run(mod.main)\n"))
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr
+    errors = [ln for ln in proc.stderr.splitlines() if ln.strip()]
+    assert len(errors) == 1 and "x.md" in errors[0] and "not UTF-8" in errors[0], proc.stderr
+
+
 # ============================================================
 # _collect_scannable_files
 # ============================================================
