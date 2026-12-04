@@ -2,7 +2,6 @@
 title: "Platform Health Dashboard"
 version: v2.9.0
 lang: en
-related: [health-dashboard, self-service-portal, alert-simulator]
 dependencies: [
   "platform-health/fixtures/platform-data.js",
   "platform-health/components/StatusDot.jsx",

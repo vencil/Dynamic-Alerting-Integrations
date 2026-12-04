@@ -2,7 +2,6 @@
 title: "Tenant Manager"
 version: v2.9.0
 lang: en
-related: [config-diff, playground, threshold-calculator, alert-simulator]
 dependencies: [
   "tenant-manager/fixtures/demo-tenants.js",
   "tenant-manager/styles.js",

@@ -2,7 +2,6 @@
 title: "Migration Dry-Run Simulator"
 version: v2.9.0
 lang: en
-related: [playground, promql-tester, config-diff]
 ---
 
 import React, { useState, useMemo } from 'react';

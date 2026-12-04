@@ -2,7 +2,6 @@
 title: "Rule Pack Comparison Matrix"
 version: v2.9.0
 lang: en
-related: [rule-pack-detail, dependency-graph, rule-pack-selector]
 ---
 
 import React, { useState, useMemo } from 'react';

@@ -1211,8 +1211,8 @@ def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
     # `if jsx_dir.exists():` then made three and a half months of drift
     # invisible: measured on this tree, 68 `.jsx` files, 49 of them carrying
     # a `version:`, one of them (`getting-started/wizard.jsx`) still at
-    # 2.7.0. Nothing else covered it — `lint_tool_consistency` checks
-    # `related:` not `version:`, and `check_frontmatter_versions` only walks
+    # 2.7.0. Nothing else covered it — `lint_tool_consistency` never read
+    # `version:`, and `check_frontmatter_versions` only walks
     # `docs/**/*.md`.
     #
     # ⚠️ Missing directory is now an error, not a skip: "the source tree
