@@ -47,8 +47,6 @@ from __future__ import annotations
 import argparse
 import os
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 from typing import Callable, Iterable
@@ -56,12 +54,14 @@ from typing import Callable, Iterable
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
+import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+import _lib_engine  # noqa: E402
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 from check_chart_pull_surface import GIT_ONLY  # noqa: E402
-from check_iac_helm import RENDER_BASE_SETS, RENDER_BASE_VALUES  # noqa: E402
+from check_iac_helm import RENDER_BASE_SETS, RENDER_BASE_VALUES, locate_helm  # noqa: E402
 from check_image_pin_capability import (  # noqa: E402
     HELM_TIMEOUT_S, find_image_pins, iter_containers, parse_image_ref, read_values,
 )
@@ -149,34 +149,32 @@ def values_findings(chart: Path, root: Path, exists: TagExists,
 
 def rendered_images(chart: Path, root: Path, errors: list[str]) -> Iterable[tuple[str, str]]:
     """(where, image) for every container `helm template` renders."""
-    helm = shutil.which("helm")
     rel = chart.relative_to(root).as_posix()
-    if helm is None:
-        errors.append(f"{rel}: helm is not on PATH, so the chart was not rendered "
-                      "(the dev container and CI pin it)")
+    located = locate_helm()
+    if isinstance(located, _lib_engine.NoVerdict):
+        errors.append(f"{rel}: the chart was not rendered: {located.reason}")
         return
+    # The docker fallback sees the repo at /repo (check_iac_helm.helm_render).
+    at = (lambda p: str(p)) if located.mode == "binary" else (
+        lambda p: "/repo/" + Path(p).relative_to(root).as_posix())
     variants: list[Path | None] = [None] + [v for v in _values_files(chart)
                                             if v.stem != "values"]
     for variant in variants:
         label = f"-f {variant.relative_to(root).as_posix()}" if variant else "default values"
-        cmd = [helm, "template", "first-party-pins", str(chart)]
+        args = ["template", "first-party-pins", at(chart)]
         for kv in RENDER_BASE_SETS.get(chart.name, []):
-            cmd += ["--set", kv]
+            args += ["--set", kv]
         if chart.name in RENDER_BASE_VALUES:  # before the variant, which still overrides it
-            cmd += ["-f", str(root / RENDER_BASE_VALUES[chart.name])]
+            args += ["-f", at(root / RENDER_BASE_VALUES[chart.name])]
         if variant is not None:
-            cmd += ["-f", str(variant)]
-        try:
-            proc = subprocess.run(cmd, capture_output=True, check=False, timeout=HELM_TIMEOUT_S)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            errors.append(f"{rel} ({label}): helm template could not run: {exc}")
-            continue
-        if proc.returncode != 0:
-            errors.append(f"{rel} ({label}): helm template exited {proc.returncode}: "
-                          f"{proc.stderr.decode('utf-8', 'replace').strip()}")
+            args += ["-f", at(variant)]
+        result = _lib_engine.run(located, "template", args, timeout=HELM_TIMEOUT_S,
+                                 docker_run=["-v", f"{root.as_posix()}:/repo"])
+        if isinstance(result, _lib_engine.NoVerdict):
+            errors.append(f"{rel} ({label}): helm template gave no render: {result.message()}")
             continue
         try:
-            docs = _lib_consumer_read.kubernetes_text_documents(proc.stdout)
+            docs = _lib_consumer_read.kubernetes_text_documents(result.data)
         except _lib_consumer_read.ConsumerReadError as exc:
             errors.append(f"{rel} ({label}): the render cannot be read the way kubectl "
                           f"reads it ({exc})")
@@ -234,4 +232,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    _lib_exitcodes.run(main)

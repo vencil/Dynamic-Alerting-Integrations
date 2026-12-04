@@ -99,7 +99,7 @@ def test_a_chart_helm_refuses_is_an_error_not_a_pass(tmp_path):
     _chart(tmp_path, _values("ghcr.io/vencil/tenant-api", "v2.9.8"),
            template="{{ fail \"no\" }}\n")
     findings, errors = gate.check(tmp_path, ["demo"], released)
-    assert findings == [] and len(errors) == 1 and "helm template exited" in errors[0], errors
+    assert findings == [] and len(errors) == 1 and "helm template gave no render" in errors[0], errors
 
 
 def test_a_listed_chart_that_does_not_exist_is_an_error(tmp_path):
