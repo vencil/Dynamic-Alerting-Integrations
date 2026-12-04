@@ -114,6 +114,20 @@ def test_a_different_lockfile_is_installed_not_linked(trees):
     assert (wt / "tools/portal/node_modules/mod/index.js").exists()  # still linked
 
 
+def test_a_node_modules_symlink_to_the_main_checkout_is_not_installed_through(trees):
+    """npm ci empties what a node_modules link points at: the link goes first."""
+    from _platform_fs import symlink_or_skip
+    main, wt, bindir, log = trees
+    rel = "tests/e2e"
+    symlink_or_skip(main / rel / "node_modules", wt / rel / "node_modules")
+    (wt / rel / "package-lock.json").write_text('{"lock": 2}\n', encoding="utf-8")
+    proc = _run(wt, bindir, log)
+    assert proc.returncode == 0, proc.stderr
+    assert (main / rel / "node_modules" / ".package-lock.json").read_text(encoding="utf-8") == "{}\n"
+    assert not (wt / rel / "node_modules").is_symlink()
+    assert (wt / rel / "node_modules" / ".package-lock.json").read_text(encoding="utf-8") == "installed\n"
+
+
 def test_a_stale_main_checkout_is_not_linked_from(trees):
     main, wt, bindir, log = trees
     for rel in _PKGS:

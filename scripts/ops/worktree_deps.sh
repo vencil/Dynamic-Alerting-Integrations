@@ -61,8 +61,14 @@ for rel in tools/portal tests/e2e; do
     rm -rf "$dir/node_modules"
     echo "==> $rel: cannot hard-link from the main checkout; installing instead"
   fi
+  # A node_modules that is a symlink (often a hand-made one to the main
+  # checkout) goes first, the link alone: npm ci empties the directory a
+  # link points at before it replaces the link.
+  if [ -L "$dir/node_modules" ]; then
+    rm -f "$dir/node_modules"
+  fi
   echo "==> $rel: npm ci"
-  if ! (cd "$dir" && npm ci --no-audit --no-fund); then
+  if !(cd "$dir" && npm ci --no-audit --no-fund); then
     echo "ERROR: npm ci failed in $rel" >&2
     exit 1
   fi
