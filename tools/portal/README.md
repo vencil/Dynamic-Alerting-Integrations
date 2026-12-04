@@ -45,7 +45,7 @@ tools/portal/
 ├── shims/              # build-time shims (lucide-react etc.)
 └── tests/              # ★ Vitest specs (was tests/portal/)
 
-docs/assets/dist/       # build output (per-tool ESM bundles) — written from build.mjs; gitignored (#3738)
+docs/assets/dist/       # build output (per-tool ESM bundles + tailwind.css) — written from build.mjs; gitignored (#3738)
 docs/interactive/index.html  # portal hub page — STAYS in docs/ (it's a real docs page)
 ```
 

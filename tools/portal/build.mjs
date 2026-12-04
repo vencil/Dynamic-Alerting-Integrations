@@ -11,6 +11,10 @@
  *   - bundles via esbuild with React JSX transform
  *   - writes `docs/assets/dist/<entry>.js`
  *
+ * and then writes `docs/assets/dist/tailwind.css`, generated from exactly the
+ * files the bundles read and checked before it is written: the build fails
+ * when a class in a `className` has no CSS (tailwind-build.mjs, ADR-015).
+ *
  * Per-tool subtrees (e.g. tenant-manager/components/*.jsx) are pulled
  * in by esbuild's resolver via standard `import` statements in the
  * entry — no special handling needed once entries use ESM.
@@ -44,6 +48,8 @@ const REPO_ROOT = resolve(__dirname, '..', '..');
 
 const ENTRIES_DIR = resolve(__dirname, 'entries');
 const DIST_DIR = resolve(REPO_ROOT, 'docs', 'assets', 'dist');
+// jsx-loader.html links it as ../assets/dist/tailwind.css.
+const CSS_FILE = resolve(DIST_DIR, 'tailwind.css');
 
 /**
  * esbuild plugin that virtualizes `lucide-react` imports to read from
@@ -105,7 +111,7 @@ function stripFrontmatterPlugin() {
  * renamed (source change) would otherwise leave its predecessor behind as
  * an orphan — accumulating dead files that a `git diff` sync gate can't
  * see (they're committed and unchanged). We only delete the two artifact
- * shapes this script emits (`*.js` / `*.js.map`); any non-build file in the
+ * shapes this script emits (`*.js` / `*.js.map` / `*.css`); any non-build file in the
  * dir is left untouched.
  */
 async function cleanDist() {
@@ -118,7 +124,7 @@ async function cleanDist() {
   }
   await Promise.all(
     files
-      .filter((f) => f.endsWith('.js') || f.endsWith('.js.map'))
+      .filter((f) => f.endsWith('.js') || f.endsWith('.js.map') || f.endsWith('.css'))
       .map((f) => unlink(resolve(DIST_DIR, f))),
   );
 }
@@ -203,11 +209,17 @@ function buildConfig(entryPoints, { watch = false } = {}) {
 }
 
 /**
- * Every file the bundle reads, as absolute paths (a virtual module such as
+ * Every file a build read, as absolute paths (a virtual module such as
  * `lucide-virtual:lucide-react`, and esbuild's own `<data:...>` for a data:
  * URL import, are kept as esbuild names them, not resolved to a path that
- * does not exist). Builds in memory with a metafile; writes nothing.
+ * does not exist).
  */
+function metafileInputs(metafile) {
+  return Object.keys(metafile.inputs).map((p) =>
+    (/^(?:[\w-]+:|<)/.test(p) ? p : resolve(process.cwd(), p)));
+}
+
+/** The bundle's inputs (metafileInputs). Builds in memory; writes nothing. */
 async function bundleInputs(entryPoints) {
   const result = await esbuild.build({
     ...buildConfig(entryPoints),
@@ -215,8 +227,37 @@ async function bundleInputs(entryPoints) {
     metafile: true,
     logLevel: 'silent',
   });
-  return Object.keys(result.metafile.inputs).map((p) =>
-    (/^(?:[\w-]+:|<)/.test(p) ? p : resolve(process.cwd(), p)));
+  return metafileInputs(result.metafile);
+}
+
+/**
+ * ADR-015: the portal's Tailwind CSS, generated from the bundled files and
+ * checked (tailwind-build.mjs). Imported here, not at the top, so `--inputs`
+ * needs neither Tailwind nor the TypeScript parser.
+ */
+async function writeTailwindCss(metafile, { minify }) {
+  const { buildTailwindCss } = await import('./tailwind-build.mjs');
+  const inputs = metafileInputs(metafile);
+  const css = await buildTailwindCss(inputs, { repoRoot: REPO_ROOT, minify, transform: esbuild.transform });
+  await writeFile(CSS_FILE, css);
+  console.log(`[portal-build] ${relative(REPO_ROOT, CSS_FILE)} (${css.length} bytes)`);
+}
+
+/** Watch mode: regenerate the CSS after every rebuild; a failed check is logged. */
+function tailwindWatchPlugin() {
+  return {
+    name: 'tailwind-css',
+    setup(build) {
+      build.onEnd(async (result) => {
+        if (result.errors.length || !result.metafile) return;
+        try {
+          await writeTailwindCss(result.metafile, { minify: false });
+        } catch (err) {
+          console.error('[portal-build]', err.message);
+        }
+      });
+    },
+  };
 }
 
 async function main() {
@@ -252,11 +293,14 @@ async function main() {
   }
 
   if (watch) {
-    const ctx = await esbuild.context(config);
+    const ctx = await esbuild.context({
+      ...config, metafile: true, plugins: [...config.plugins, tailwindWatchPlugin()],
+    });
     await ctx.watch();
     console.log('[portal-build] watching for changes (Ctrl-C to stop)');
   } else {
-    await esbuild.build(config);
+    const result = await esbuild.build({ ...config, metafile: true });
+    await writeTailwindCss(result.metafile, { minify: true });
     console.log('[portal-build] done.');
   }
 }

@@ -6,14 +6,16 @@
  * here (a rule left on `html.dark` stays light on the dark page); one that set
  * the class again fails the class check.
  *
- * Tailwind's `darkMode` is a variant that never matches, so a `dark:` class
- * has no effect. That is checked by behaviour, with the OS in dark mode and the
- * theme on Light — the case where the CDN's default (`media`) would turn it
- * on: an injected `dark:bg-black` must not paint black. And because the class
- * then fails silently, the generated CSS must hold no `:not(*)` rule at all;
- * that scan runs on its own page, before anything is injected, since the
- * injected element generates exactly such a rule. The per-tool smoke checks
- * run the same scan on every tool they load.
+ * Tailwind's CSS is generated at build time (tools/portal/tailwind-build.mjs)
+ * with a `darkMode` variant that never matches, so a `dark:` class has no
+ * effect; the build fails on any `:not(*)` rule, and
+ * tools/portal/tests/tailwind-build.test.ts checks that the pinned Tailwind
+ * turns `dark:bg-black` into exactly such a rule (never a
+ * `prefers-color-scheme` media query). Here the CSS the page actually loads is
+ * scanned, with the OS in dark mode and the theme on Light: it must hold no
+ * `:not(*)` rule, and it must have loaded at all (`--tw-` declarations), or
+ * the scan measured nothing. The per-tool smoke checks run the same scan on
+ * every tool they load.
  *
  * No component is loaded: this is the loader's own behaviour.
  */
@@ -76,7 +78,7 @@ test.describe('the theme toggle', () => {
   }
 });
 
-test.describe('Tailwind dark: has no effect (OS dark, theme Light)', () => {
+test.describe('Tailwind CSS on the page (OS dark, theme Light)', () => {
   test.use({ colorScheme: 'dark' });
 
   test('the generated CSS holds no never-matching rule', async ({ page }) => {
@@ -84,45 +86,5 @@ test.describe('Tailwind dark: has no effect (OS dark, theme Light)', () => {
     await expect.poll(async () => (await tailwindGeneratedRules(page)).tailwindRan).toBe(true);
     const { neverMatching } = await tailwindGeneratedRules(page);
     expect(neverMatching, 'a `dark:` class reached the page (ADR-015)').toEqual([]);
-  });
-
-  test('an injected dark:bg-black does not paint black', async ({ page }) => {
-    await openLoader(page, 'light');
-    expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(
-      'light'
-    );
-    await page.evaluate(() => {
-      const el = document.createElement('div');
-      el.id = 'dark-variant-probe';
-      el.className = 'dark:bg-black';
-      el.textContent = 'probe';
-      document.body.appendChild(el);
-    });
-    // Wait until the CDN has generated a rule for the class, in whatever form
-    // (`:not(*)`, or `@media (prefers-color-scheme: dark)` if darkMode were
-    // unset) — otherwise "not black" would also pass with no rule at all.
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const has = (rules: CSSRuleList): boolean =>
-            Array.from(rules).some(
-              (r) =>
-                (r instanceof CSSStyleRule && r.selectorText.includes('dark\\:bg-black')) ||
-                ('cssRules' in r && has((r as CSSGroupingRule).cssRules))
-            );
-          return Array.from(document.styleSheets).some((s) => {
-            try {
-              return has(s.cssRules);
-            } catch {
-              return false;
-            }
-          });
-        })
-      )
-      .toBe(true);
-    const bg = await page
-      .locator('#dark-variant-probe')
-      .evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(bg).not.toBe('rgb(0, 0, 0)');
   });
 });

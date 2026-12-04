@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: portal
 created_at: 2026-04-18
-updated_at: 2026-12-02
+updated_at: 2026-12-04
 ---
 # ADR-015: 全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體
 
@@ -31,6 +31,8 @@ updated_at: 2026-12-02
 
 2026-12-02 修訂：已知限制裡的 hex、px 與錯誤／警告 token 檢查改為 ESLint 規則與每檔計數 ratchet。決策不變。
 
+2026-12-04 修訂：Tailwind CSS 改在 portal 建置時產生，瀏覽器不再載入 Play CDN；第 4 條的設定移到 `tools/portal/tailwind.config.mjs`，產生的 CSS 出現 `dark:` 的規則時建置失敗（[#4398](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4398)）。決策不變。
+
 ## 決策
 
 Portal 的 JSX 工具只有一套 dark mode 機制：`<html>` 上的 `data-theme` 屬性。深淺色的換色全部交給 `docs/assets/design-tokens.css` 裡的 token（CSS 變數）。**JSX 不寫 Tailwind 的 `dark:` 變體**（例如 `dark:bg-slate-900`）。
@@ -40,7 +42,7 @@ Portal 的 JSX 工具只有一套 dark mode 機制：`<html>` 上的 `data-theme
 1. JSX 不使用 `dark:` 前綴。pre-commit hook `jsx-no-dark-variant` 擋 `tools/portal/src/` 底下 `.jsx` 與 `.js` 裡 `dark:` 後面直接接 class 的寫法（包括 `dark:[…]`、`dark:!…` 這類形式），CI 的 Lint job 也跑它。它比對的是字元，不分程式碼或註解：註解裡寫出完整的 `dark:` class（例如 `// 移除了 dark:bg-black`）一樣會被擋，只有 `dark:` 後面沒有直接接 class 的寫法（例如「移除了 `dark:` class」）不會命中。
 2. 顏色寫成引用 token 的 Tailwind arbitrary value（方括號裡直接寫 CSS 值的 class，例如 `bg-[color:var(--da-color-surface)]`）；遷移舊元件時，原本的 `dark:xxx` 直接刪掉，不改寫成別的東西。
 3. 切換主題就是改 `<html data-theme="…">`，元件本身不判斷目前是深色還是淺色。
-4. loader 把 Tailwind 的 `darkMode` 設成永遠不成立的 variant，`dark:` 不產生作用：不跟主題按鈕，也不跟作業系統。詳見下方「`dark:` 為什麼不產生作用」。
+4. Tailwind 的 `darkMode` 設成永遠不成立的 variant，`dark:` 不產生作用：不跟主題按鈕，也不跟作業系統；產生的 CSS 裡只要有這種規則，portal 建置就失敗。詳見下方「`dark:` 為什麼不產生作用」。
 5. loader 切換主題時只設 `data-theme`，不加 class `dark`。
 
 ### 範例：同一個 class，跟著 `data-theme` 換色
@@ -75,21 +77,29 @@ loader 自己的外框（返回連結、主題按鈕、載入動畫）也用 `ht
 
 ### `dark:` 為什麼不產生作用
 
-portal 的 Tailwind 不在建置時編譯：loader 載入 Tailwind 的 Play CDN（在瀏覽器裡讀畫面上的 class、當場產生 CSS 的版本），`darkMode` 唯一的設定來源是 loader 裡這一行：
+portal 的 Tailwind CSS 在建置時產生：`make portal-build`（`tools/portal/build.mjs`）打包完各工具之後，以打包實際讀到的原始檔為掃描範圍，用 `tools/portal/package.json` 釘住的 Tailwind 產生 `docs/assets/dist/tailwind.css`，loader 以 `<link>` 載入它。`darkMode` 唯一的設定來源是 `tools/portal/tailwind.config.mjs` 這一行：
 
-```js {.quote src="docs/assets/jsx-loader.html"}
-  if (window.tailwind) tailwind.config = { darkMode: ['variant', '&:not(*)'] };
+```js {.quote src="tools/portal/tailwind.config.mjs"}
+  darkMode: ['variant', '&:not(*)'],
 ```
 
-`['variant', '&:not(*)']` 的意思是：`dark:` 產生的規則，選擇器改寫成第二項的樣子，`&` 代表原本的選擇器。`:not(*)` 是「不是任何元素」，所以規則永遠配不到東西。畫面上出現一個 `dark:bg-black` 時，Tailwind 產生的是：
+`['variant', '&:not(*)']` 的意思是：`dark:` 產生的規則，選擇器改寫成第二項的樣子，`&` 代表原本的選擇器。`:not(*)` 是「不是任何元素」，所以規則永遠配不到東西。原始碼裡出現一個 `dark:bg-black` 時，Tailwind 產生的是：
 
 ```css
-.dark\:bg-black:not(*){--tw-bg-opacity:1;background-color:rgb(0 0 0 / var(--tw-bg-opacity, 1))}
+.dark\:bg-black:not(*) {
+  --tw-bg-opacity: 1;
+  background-color: rgb(0 0 0 / var(--tw-bg-opacity, 1));
+}
 ```
 
-結果：作業系統是深色、主題選 Light 時，這個元素的背景仍是透明（`rgba(0, 0, 0, 0)`），不是黑色；主題選 Dark 時也一樣。不設 `darkMode` 的話，Tailwind 的預設是 `media`，規則會包在 `@media (prefers-color-scheme: dark)` 裡，同一個元素在作業系統是深色時就變成黑色，跟著作業系統而不是主題按鈕。
+這樣的規則不會出貨：建置在寫出 CSS 前檢查，只要有選擇器帶 `:not(*)` 就失敗並列出它，例如：
 
-CDN 網址釘在確切版號，版號只寫在 loader 的 CDN 表一處。沒帶版號的網址會轉到最新版，而這個設定只在釘住的那一版驗證過；不同版本行為不同，例如 3.3.0 不支援 `variant` 寫法，`dark:bg-black` 整條規則都不產生。升版時要在新版上重跑 `tests/e2e/theme-single-track.spec.ts`。離線用的 `vendor/tailwindcss.js` 由 `scripts/tools/vendor_download.sh` 下載，網址從 loader 讀，兩者是同一版。
+```text
+[portal-build] FAILED: Error: Tailwind CSS check failed (1):
+  the CSS has 1 :not(*) rule(s): a dark: class reached the source (ADR-015): .dark\:bg-black:not(*)
+```
+
+不設 `darkMode` 的話，Tailwind 的預設是 `media`，規則會包在 `@media (prefers-color-scheme: dark)` 裡，同一個元素在作業系統是深色時就變成黑色，跟著作業系統而不是主題按鈕。`tools/portal/tests/tailwind-build.test.ts` 在釘住的版本上確認 `dark:bg-black` 只產生帶 `:not(*)` 的規則、沒有 `prefers-color-scheme`；升 Tailwind 版本時，這個測試與 `make portal-build` 都要在新版上通過。
 
 ## 背景
 
@@ -120,8 +130,8 @@ CDN 網址釘在確切版號，版號只寫在 loader 的 CDN 表一處。沒帶
 ### 已知限制
 
 - **沒有 token 的顏色不會換色。** Tailwind 內建調色盤的 class（例如 `bg-red-500 text-white`）不經過 token，深色主題下仍是同一個顏色。這類 class 目前在 `tools/portal/src/` 的 JSX 裡仍大量存在，例如狀態色、步驟完成色。本決策只解決「有 token 的畫面上兩套機制並存」，不解決「顏色根本沒進 token」；後者另案追蹤。hex 色碼、style 裡的 px 數值與錯誤／警告 token 當前景色，由 ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-text-token` 檢查（取代已刪除的 `design-token-usage` lint）；調色盤 class（全部預設色系，以及 `white`／`black`）由 `da/no-tailwind-palette` 檢查。四條都以每檔計數記在 bulk suppressions，只准下降（見 [ADR-013](./013-component-health-token-density-metric.md)）。
-- **漏過 hook 的 `dark:` 無聲失效。** hook 只看 `tools/portal/src/` 的 `.jsx` 與 `.js`；其他地方（例如 `docs/` 底下的 HTML）寫進 `dark:` 不會被擋，目前這些地方也沒有 `dark:` class。這樣的 class 不會讓畫面跟著作業系統變色，但也完全沒有效果，寫的人在畫面上看不出錯。所以由 e2e 讓它大聲失敗：`tests/e2e/theme-single-track.spec.ts` 與各工具的 smoke 檢查會走過 Tailwind 產生的所有樣式規則，只要有選擇器帶 `:not(*)` 就失敗，並列出那些選擇器。e2e 只看得到實際渲染到畫面上的 class，沒有走到的畫面裡的 `dark:` 掃不到。
-- **Tailwind 產生的 CSS 不在 repo 裡。** CSS 由瀏覽器當場產生，無法在 repo 裡 diff；換版要改 loader 的網址。
+- **打包範圍外的 `dark:` 無聲失效。** hook 只看 `tools/portal/src/` 的 `.jsx` 與 `.js`，建置的 `:not(*)` 檢查涵蓋所有被打包的原始檔。兩者都看不到的地方（例如 `docs/` 底下的 HTML）寫進 `dark:`，Tailwind 根本不掃，不會產生任何規則：畫面不會跟著作業系統變色，但也完全沒有效果，寫的人在畫面上看不出錯。目前這些地方沒有 `dark:` class。`tests/e2e/theme-single-track.spec.ts` 與各工具的 smoke 檢查另外檢查瀏覽器實際載入的 CSS：沒有任何 Tailwind 規則（CSS 沒載入）或有選擇器帶 `:not(*)` 都失敗。
+- **產生的 CSS 不進 repo，由建置檢查取代 diff。** `tailwind.css` 與工具的打包檔一樣是建置產物、不 commit。為了不讓 class 悄悄沒有 CSS，建置用 TypeScript 的解析器另外讀出每個打包原始檔 `className` 屬性裡寫的 class，逐一要求它在產生的 CSS 裡、或在 loader 載入的樣式表（`design-tokens.css`、loader 的 `<style>`）裡有定義，否則建置失敗；在執行期才拼出來的 class（例如 `` `bg-${tone}-100` ``）Tailwind 看不到，也直接失敗。這個檢查與 Tailwind 自己的掃描無關，所以掃描範圍漏了檔案、設定或升版讓某個 class 不再產生，都會轉紅。它只看 `className` 屬性：寫在物件或變數裡、之後才交給 `className` 的 class 仍會產生，但不受檢查。只用來給測試或腳本定位、沒有樣式的 class，以及 Tailwind v3 產生不出來的 class（在 `var()` 顏色上加透明度，例如 `border-[color:var(--da-color-info)]/30`，目前畫面上等於沒寫），各列在 `tools/portal/tailwind-build.mjs` 的清單裡；清單裡的 class 原始碼不再使用時，建置也失敗，清單只能縮小。
 
 ## 考慮過的替代方案
 
@@ -131,10 +141,11 @@ CDN 網址釘在確切版號，版號只寫在 loader 的 CDN 表一處。沒帶
 | loader 同步兩者 | loader 切主題時同時改 `<html class="dark">` 與 `data-theme="dark"` | 不採用：只是補丁，token 與 class 仍是兩個來源 |
 | 不設 `darkMode` | 沿用 Tailwind 預設的 `media` | 不採用：漏網的 `dark:` 跟著作業系統，不跟主題按鈕 |
 | `darkMode: 'class'` | 沒有人加 class `dark`，所以 `dark:` 不生效 | 不採用：靠的是「沒有任何元件替祖先元素加上 class `dark`」這個不變式，除了 `<html>` 由 e2e 檢查之外沒有機制守；一旦有元件加上，`dark:` 就悄悄生效 |
-| 建置時編譯 Tailwind | 不用 Play CDN，改在 portal 建置時產生 CSS | 現在不做：版本與設定會進 repo、產生的 CSS 可以 diff，但這是架構重做。觸發：要升 Tailwind 主版號、離線部署要拿掉 CDN、或 Play CDN 不再提供釘住的版本時，另開票處理 |
-| **只留 `[data-theme]`，`dark:` 設成永不成立** | JSX 移除所有 `dark:`，換色交給 token；`darkMode` 設成 `['variant', '&:not(*)']` | **採用**：只有一個來源；漏網的 `dark:` 沒有作用，由 e2e 掃描抓出 |
+| 瀏覽器端產生 CSS（Tailwind Play CDN） | loader 載入 Play CDN，在瀏覽器裡讀畫面上的 class、當場產生 CSS | 不採用：版本只能靠 CDN 網址釘住，設定寫在 loader 裡，離線部署要另外下載一份腳本；產生的 CSS 只有在畫面渲染之後才看得到，漏網的 `dark:` 只能靠 e2e 在走到的畫面上抓 |
+| commit 產生的 CSS | 把 `tailwind.css` 放進 repo，用 diff 看每次變了什麼 | 不採用：打包產物都不進 repo，各消費端自己建置；diff 要靠人看，建置檢查是機械的 |
+| **只留 `[data-theme]`，`dark:` 設成永不成立，CSS 在建置時產生** | JSX 移除所有 `dark:`，換色交給 token；`darkMode` 設成 `['variant', '&:not(*)']`；Tailwind 在 portal 建置時產生 CSS 並檢查 | **採用**：只有一個來源；漏網的 `dark:` 沒有作用，建置時就失敗 |
 
 ## 相關
 
 - [ADR-014: Wizard Token Arbitrary-Value 遷移策略](014-wizard-arbitrary-value-token-migration.md) — 顏色如何改寫成 token；與本 ADR 搭配使用
-- 實作位置：`docs/assets/design-tokens.css`（token 的淺色與深色值）、`docs/assets/jsx-loader.html`（主題切換）、`tools/portal/src/`（JSX 原始碼）
+- 實作位置：`docs/assets/design-tokens.css`（token 的淺色與深色值）、`docs/assets/jsx-loader.html`（主題切換、載入 `dist/tailwind.css`）、`tools/portal/tailwind.config.mjs`（`darkMode`）、`tools/portal/tailwind-build.mjs`（產生與檢查 CSS）、`tools/portal/src/`（JSX 原始碼）
