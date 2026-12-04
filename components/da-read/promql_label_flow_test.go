@@ -184,7 +184,7 @@ func TestPromQLLabelFlowCommand(t *testing.T) {
 	stdout.Reset()
 	ok := `{"expressions": ["r"], "records": {"r": [{"expr": "up", "labels": {"tenant": null}}]}, "aliases": ["namespace"]}`
 	if rc := run([]string{"promql-label-flow", "tenant", "-"}, strings.NewReader(ok), &stdout, &stderr); rc != exitOK ||
-		stdout.String() != `{"documents":[[{"result":"dropped","set_matches":[]}]]}`+"\n" {
+		stdout.String() != `{"documents":[[{"result":"dropped","presence":"never","set_matches":[]}]]}`+"\n" {
 		t.Fatalf("records and aliases: rc %d stdout %q stderr %s", rc, stdout.String(), stderr.String())
 	}
 	// An expression or record the parser refuses is the input refused: the
@@ -443,7 +443,7 @@ func TestScrapeFactsAreTheRequestLabelsOnly(t *testing.T) {
 	if rc := run([]string{"promql-label-flow", "tenant", "-"}, strings.NewReader(in), &stdout, &stderr); rc != exitOK {
 		t.Fatalf("rc %d: %s", rc, stderr.String())
 	}
-	want := `{"documents":[[{"result":"dropped","set_matches":[]},{"result":"kept","set_matches":[]},{"result":"kept","set_matches":[]}]]}` + "\n"
+	want := `{"documents":[[{"result":"dropped","presence":"never","set_matches":[]},{"result":"kept","presence":"maybe","set_matches":[]},{"result":"kept","presence":"maybe","set_matches":[]}]]}` + "\n"
 	if stdout.String() != want {
 		t.Fatalf("got %s want %s", stdout.String(), want)
 	}
@@ -459,6 +459,121 @@ func TestScrapeFactsAreTheRequestLabelsOnly(t *testing.T) {
 		stdout.Reset()
 		if rc := run([]string{"promql-label-flow", "tenant", "-"}, strings.NewReader(bad), &stdout, &stderr); rc != exitCallerErr || stdout.Len() != 0 {
 			t.Errorf("%s: rc %d stdout %q, want the caller's error", bad, rc, stdout.String())
+		}
+	}
+}
+
+// presenceCases: what `presence` must say about `tenant` (#4447). Every case
+// is EVALUATED by the engine: "never" — no series the engine returns has a
+// tenant; "maybe" with seen — some series it returns has one (the case is
+// not a "never" this reading missed). "maybe" without seen is a reading that
+// cannot prove "never" (a label writer, a record cycle), pinned as such.
+var presenceCases = []struct {
+	name, expr string
+	never      bool
+	seen       bool
+}{
+	{"selector", `up`, false, true},
+	{"plain sum", `sum(up)`, true, false},
+	{"sum by other", `max by(job) (up)`, true, false},
+	{"sum without tenant", `sum without(tenant) (up)`, true, false},
+	{"sum by tenant", `max by(tenant) (up)`, false, true},
+	{"sum without other", `sum without(job) (up)`, false, true},
+	{"number", `vector(1) * 0 + 3`, true, false},
+	{"topk keeps inputs", `topk(1, up)`, false, true},
+	{"topk of a sum", `topk(1, sum by(job) (up))`, true, false},
+	// The case #4447 is about: dropped, yet some series carry it.
+	{"or vector(0) of a kept side", `up or vector(0)`, false, true},
+	{"or of two never", `sum(up) or vector(0)`, true, false},
+	{"and keeps the left side", `sum(up) and on() up`, true, false},
+	{"unless keeps the left side", `up unless on(job) sum by(job) (c)`, false, true},
+	{"on other one-to-one", `up >= on(job) up`, true, false},
+	{"ignoring tenant", `up >= ignoring(tenant) up`, true, false},
+	{"on tenant one-to-one", `up >= on(tenant, job) up`, false, true},
+	{"group_left many side lost it", `sum by(job) (up) * on(job) group_left max by(job) (up)`, true, false},
+	{"group_left include from a side without it", `sum by(job) (up) * on(job) group_left(tenant) max by(job) (up)`, true, false},
+	{"group_left include from a side with it", `sum by(job) (up) * on(job) group_left(tenant) up`, false, true},
+	{"rate", `rate(c[5m])`, false, true},
+	{"rate of a sum", `rate(sum by(job) (c)[5m:1m])`, true, false},
+	{"histogram_quantile keeps tenant", `histogram_quantile(0.9, sum by(tenant, le) (rate(c[5m])))`, false, false},
+	{"absent with a tenant matcher", `absent(nope{tenant="t1"})`, false, true},
+	{"absent without one", `absent(nope{job="x"})`, true, false},
+	{"selector of an empty tenant", `plain{tenant=""}`, true, false},
+	{"selector of an empty tenant, any name", `{__name__=~"up|plain", tenant=""}`, true, false},
+	{"a metric that has no tenant is not known to lack it", `plain`, false, false},
+	{"count_values into tenant", `count_values("tenant", up)`, false, true},
+	{"count_values into another label", `count_values("v", up)`, true, false},
+	{"label_replace writes tenant", `label_replace(sum(up), "tenant", "x", "", "")`, false, true},
+	{"label_replace writes another", `label_replace(sum(up), "x", "y", "", "")`, true, false},
+	{"scalar comparison", `sum(up) == 0`, true, false},
+}
+
+func TestPresenceMatchesTheEngine(t *testing.T) {
+	t.Parallel()
+	// plain: a series without tenant, which `never` must not assume.
+	storage := promqltest.LoadedStorage(t, labelFlowSeries+"  plain{job=\"j3\"} 1 1 1 1 1 1 1 1 1 1\n")
+	engine := promqltest.NewTestEngine(t, false, 5*time.Minute, promqltest.DefaultMaxSamplesPerQuery)
+	at := time.Unix(0, 0).Add(9 * time.Minute)
+	for _, c := range presenceCases {
+		if got := newFlow(nil).never(mustParse(t, c.expr)); got != c.never {
+			t.Errorf("%s: never = %v, want %v", c.name, got, c.never)
+			continue
+		}
+		q, err := engine.NewInstantQuery(context.Background(), storage, nil, c.expr, at)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		res := q.Exec(context.Background())
+		if res.Err != nil {
+			t.Fatalf("%s: %v", c.name, res.Err)
+		}
+		vec, err := res.Vector()
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if (c.never || c.seen) && len(vec) == 0 {
+			t.Fatalf("%s: the engine returned nothing; the case proves nothing", c.name)
+		}
+		with := 0
+		for _, smp := range vec {
+			if smp.Metric.Get("tenant") != "" {
+				with++
+			}
+		}
+		if c.never && with > 0 {
+			t.Errorf("%s: static never, but %d series carry tenant: %v", c.name, with, vec)
+		}
+		if c.seen && with == 0 {
+			t.Errorf("%s: the case says some series carry tenant, the engine's do not: %v", c.name, vec)
+		}
+		q.Close()
+	}
+}
+
+// Records: a record whose every definition yields none (its own `labels:`
+// removing the label counts) is never; one whose labels write a value, or a
+// cycle, is maybe. A raw metric the request says is "without" is never.
+func TestPresenceFollowsRecordsAndScrapeFacts(t *testing.T) {
+	t.Parallel()
+	f := newFlow(nil)
+	f.records = map[string][]recordDef{
+		"r:sum":     {{expr: mustParse(t, `sum(up)`)}},
+		"r:kept":    {{expr: mustParse(t, `up`)}},
+		"r:removed": {{expr: mustParse(t, `up`), labels: map[string]string{"tenant": ""}}},
+		"r:written": {{expr: mustParse(t, `sum(up)`), labels: map[string]string{"tenant": "x"}}},
+		"r:mixed":   {{expr: mustParse(t, `sum(up)`)}, {expr: mustParse(t, `up`)}},
+		"r:loop":    {{expr: mustParse(t, `r:loop * 1`)}},
+	}
+	f.metrics = map[string]string{"gauge_without": metricWithout, "gauge_unknown": metricUnknown}
+	for expr, want := range map[string]bool{
+		`r:sum`: true, `r:kept`: false, `r:removed`: true, `r:written`: false, `r:mixed`: false,
+		`r:missing`: false, `gauge_without`: true, `gauge_unknown`: false,
+		// The selector's own matcher first: it selects only series with it.
+		`gauge_without{tenant!=""}`: false, `gauge_unnamed{tenant=""}`: true, `gauge_unnamed`: false,
+		`{__name__=~"gauge_.*"}`: false, `r:loop`: false, `sum(r:loop)`: true,
+	} {
+		if got := f.never(mustParse(t, expr)); got != want {
+			t.Errorf("%s: never = %v, want %v", expr, got, want)
 		}
 	}
 }

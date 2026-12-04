@@ -46,7 +46,7 @@ repos:
       # --- File hygiene auto-fixer (runs first) ---
       - id: file-hygiene
         name: Fix null bytes & EOF newline
-        entry: python3 -X utf8 scripts/tools/lint/fix_file_hygiene.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/fix_file_hygiene.py
         language: python
         types: [text]
         files: \.(md|yaml|yml|py|jsx|json)$
@@ -74,7 +74,7 @@ repos:
       # --- sed -i damage detection (after hygiene fixer) ---
       - id: sed-damage-guard
         name: "Guard: detect sed -i damage"
-        entry: python3 -X utf8 scripts/tools/lint/detect_sed_damage.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/detect_sed_damage.py
         language: python
         types: [text]
         files: \.(md|yaml|yml|py|jsx|json)$
@@ -91,7 +91,7 @@ repos:
       # interpreter-stub failure class it is checking for.
       - id: session-guard-liveness-check
         name: "Session-guard liveness: launcher routing + interpreter probe (#824)"
-        entry: python3 -X utf8 scripts/tools/lint/check_session_guard_liveness.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_session_guard_liveness.py --ci
         language: python
         pass_filenames: false
         always_run: true
@@ -131,7 +131,7 @@ repos:
       # ~ TRK-314. CI wires this in .github/workflows/ci.yml (Lint job).
       - id: iac-sast-check
         name: "Container SAST L1: Dockerfile (hadolint + Vibe wrapper)"
-        entry: python3 -X utf8 scripts/tools/lint/check_iac_vibe_rules.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_iac_vibe_rules.py --ci
         language: python
         pass_filenames: false
         files: '(^|/)Dockerfile(\.[^/]+)?$|(^|/)\.dockerignore$|^scripts/tools/(lint/check_iac_vibe_rules|lint/_iac_warn_baseline|_lib_engine)\.py$|^docs/internal/iac-lint-baseline\.md$'
@@ -149,7 +149,7 @@ repos:
       # Engines: helm + kube-linter on PATH (CI), else Docker fallback.
       - id: iac-helm-sast-check
         name: "Container SAST L2: Helm template (kube-linter + Vibe wrapper)"
-        entry: python3 -X utf8 scripts/tools/lint/check_iac_helm.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_iac_helm.py --ci
         # language: python (not system) so `python3` resolves to pre-commit's
         # venv interpreter — `system` would hit the MS Store python3 shim on
         # Windows hosts (windows-mcp-playbook trap #63). No deps: pure stdlib.
@@ -168,7 +168,7 @@ repos:
       # placeholder / bool / duration / k8s-ref). Bypass via PR body.
       - id: helm-values-secrets-check
         name: "Container SAST L3: Helm values secret-shape (diff-only)"
-        entry: python3 -X utf8 scripts/tools/lint/check_helm_values_secrets.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_helm_values_secrets.py --ci
         language: python
         pass_filenames: false
         # Any helm YAML (values + ALL templates incl ConfigMaps + top-level
@@ -186,7 +186,7 @@ repos:
       # HARD block: no bypass tag.
       - id: dev-bypass-manifest-guard
         name: "ADR-022 L4: forbid TA_DEV_BYPASS_AUTH in deploy manifests"
-        entry: python3 -X utf8 scripts/tools/lint/check_dev_bypass_manifest.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_dev_bypass_manifest.py --ci
         language: python
         pass_filenames: false
         files: '^helm/.*\.ya?ml$|^k8s/.*\.ya?ml$|^scripts/tools/lint/check_dev_bypass_manifest\.py$'
@@ -198,13 +198,13 @@ repos:
       # can gain a stale reference, and any ADR edit can orphan one elsewhere.
       - id: adr-section-refs
         name: "ADR-027 §9 item 8: ADR section references name existing sections"
-        entry: python3 -X utf8 scripts/tools/lint/check_adr_section_refs.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_adr_section_refs.py --ci
         language: python
         pass_filenames: false
 
       - id: adr-checks-drift
         name: "ADR check lists match the adr-check markers in the code (gen_adr_checks.py)"
-        entry: python3 -X utf8 scripts/tools/dx/gen_adr_checks.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/gen_adr_checks.py --check
         language: python
         pass_filenames: false
         # No `files:` filter on purpose: a marker can be added, moved or
@@ -224,7 +224,7 @@ repos:
       # self-test carries an anti-noop witness.
       - id: env-bool-parser-guard
         name: "ADR-034: forbid hand-rolled env-to-bool parsers in Go"
-        entry: python3 -X utf8 scripts/tools/lint/check_env_bool_parsers.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_env_bool_parsers.py --ci
         language: python
         files: '\.go$'
         # Vendored upstream gopkg.in/yaml.v3 (#2681) is not this repo's code: it
@@ -245,8 +245,8 @@ repos:
       - id: k8s-manifests-sast-check
         name: "Container SAST L4: raw k8s manifests (kube-linter + Vibe wrapper)"
         # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
-        # (kubectl's reading); with_da_crdecode.sh builds it as for retire-drift-check.
-        entry: bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_k8s_manifests.py --ci
+        # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_k8s_manifests.py --ci
         # language: python (not system) — `system` would hit the MS Store
         # python3 shim on Windows hosts (windows-mcp-playbook trap #63).
         language: python
@@ -255,13 +255,13 @@ repos:
         # WARN, but the hook venv should carry it so the rule actually runs.
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: '^k8s/.*\.ya?ml$|^\.kube-linter\.yaml$|^scripts/tools/lint/check_(k8s_manifests|iac_helm)\.py$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_crdecode\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
+        files: '^k8s/.*\.ya?ml$|^\.kube-linter\.yaml$|^scripts/tools/lint/check_(k8s_manifests|iac_helm)\.py$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
         stages: [manual]
 
       # --- Fast drift checks (< 5s each) ---
       - id: tool-map-check
         name: Tool map coverage
-        entry: python3 -X utf8 scripts/tools/dx/generate_tool_map.py --check --lang all
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_tool_map.py --check --lang all
         language: python
         # #2128: the tool imports its write entry from _lib_io, which needs PyYAML
         # (#4223: _lib_output does not; moving the import there is #3981's).
@@ -271,28 +271,28 @@ repos:
 
       - id: devrules-size-check
         name: "Guard: dev-rules.md line-count cap (500)"
-        entry: python3 -X utf8 scripts/tools/lint/check_devrules_size.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_devrules_size.py
         language: python
         pass_filenames: false
         files: ^docs/internal/dev-rules\.md$
 
       - id: ad-hoc-git-scripts-check
         name: "Guard: no ad-hoc _*.bat / _*.ps1 outside scripts/ops/"
-        entry: python3 -X utf8 scripts/tools/lint/check_ad_hoc_git_scripts.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ad_hoc_git_scripts.py
         language: python
         pass_filenames: false
         files: \.(?i:bat|ps1|cmd)$
 
       - id: bat-ascii-purity-check
         name: "Guard: scripts/ops/*.bat must be ASCII + CRLF + no-BOM (pitfall #45)"
-        entry: python3 -X utf8 scripts/tools/lint/check_bat_ascii_purity.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_bat_ascii_purity.py
         language: python
         pass_filenames: true
         files: ^scripts/ops/.*\.(?i:bat)$
 
       - id: workload-closure-drift
         name: "Guard: workload closure literal copies agree with .github/bench-reference.yaml"
-        entry: python3 -X utf8 scripts/tools/lint/check_workload_closure_drift.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_workload_closure_drift.py
         language: python
         additional_dependencies: [pyyaml]
         pass_filenames: false
@@ -303,7 +303,7 @@ repos:
 
       - id: doc-map-check
         name: Doc map coverage
-        entry: python3 -X utf8 scripts/tools/dx/generate_doc_map.py --check --lang all
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_doc_map.py --check --lang all
         language: python
         # #2128: the tool imports its write entry from _lib_io, which needs PyYAML
         # (#4223: _lib_output does not; moving the import there is #3981's).
@@ -337,7 +337,7 @@ repos:
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/dx/generate_rule_pack_stats.py --check --lang all
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_rule_pack_stats.py --check --lang all
         language: python
         pass_filenames: false
         # 也涵蓋兩個注入目標本身（#1277）：手改 sentinel 區塊內的生成表
@@ -358,7 +358,7 @@ repos:
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/dx/generate_byo_rulepack_table.py --check --lang all
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_byo_rulepack_table.py --check --lang all
         language: python
         pass_filenames: false
         # 也涵蓋生成器本身：只改 render 邏輯（例如欄位格式）而不碰來源時，
@@ -372,15 +372,15 @@ repos:
         # loader reads them (`da-read prometheus-rules`). The wrapper builds
         # da-read when unset; a run without go fails by name, never a PyYAML
         # fallback. The reader and da-read's source are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/dx/generate_alert_reference.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_alert_reference.py --check
         language: python
         pass_filenames: false
-        files: (?:^rule-packs/.*\.ya?ml$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_read\.sh|components/da-read/.*)$
+        files: (?:^rule-packs/.*\.ya?ml$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
         additional_dependencies: ['pyyaml']
 
       - id: gen-agent-adapters-check
         name: Agent adapter drift (.agents/ SSOT → .claude/** + .cursor/** + .github/instructions/** + AGENTS.md)
-        entry: python3 -X utf8 scripts/tools/dx/gen_agent_adapters.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/gen_agent_adapters.py --check
         language: python
         pass_filenames: false
         # 觸發面必須同時含 SSOT 與轉接檔：只掛 .agents/ 的話，「有人直接改
@@ -409,7 +409,7 @@ repos:
 
       - id: verify-diff-check
         name: verify_diff test-file reachability (source→test mapping)
-        entry: python3 -X utf8 scripts/tools/dx/verify_diff.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/verify_diff.py --check
         language: python
         pass_filenames: false
         # 觸發面是 build_module_index 掃的三個根（scripts/** +
@@ -425,7 +425,7 @@ repos:
       # (#1765). The file's structure is the hook below.
       - id: changelog-lint
         name: Conventional commit format (walks git log, does NOT read the file)
-        entry: python3 -X utf8 scripts/tools/dx/generate_changelog.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_changelog.py --check
         language: python
         pass_filenames: false
         files: ^CHANGELOG.*\.md$
@@ -433,7 +433,7 @@ repos:
 
       - id: changelog-format
         name: Changelog file structure (headers, dates, subsections) + new-entry cap vs base ($LINT_DIFF_BASE / origin/$GITHUB_BASE_REF / origin/main)
-        entry: python3 -X utf8 scripts/tools/dx/generate_changelog.py --lint
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_changelog.py --lint
         language: python
         files: ^CHANGELOG.*\.md$
         additional_dependencies: ['pyyaml']
@@ -444,7 +444,7 @@ repos:
       # tool skips changelog.d/README.md itself, so the pattern need not.
       - id: changelog-fragments
         name: Changelog fragments (changelog.d/ front matter, one entry, entry cap)
-        entry: python3 -X utf8 scripts/tools/dx/generate_changelog.py --fragments
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_changelog.py --fragments
         language: python
         files: ^changelog\.d/.*\.md$
         additional_dependencies: ['pyyaml']
@@ -456,7 +456,7 @@ repos:
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/validate_docs_versions.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/validate_docs_versions.py --ci
         language: python
         pass_filenames: false
         # ⛔ #1508: `pass_filenames: false` means this pattern decides whether
@@ -504,14 +504,14 @@ repos:
 
       - id: doc-k8s-refs
         name: Doc k8s manifest refs (path + workload kind)
-        entry: python3 -X utf8 scripts/tools/lint/check_doc_k8s_refs.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_doc_k8s_refs.py --ci
         language: python
         pass_filenames: false
         files: ^(docs/.*\.md|k8s/.*\.ya?ml)$
 
       - id: doc-datools-cmds
         name: Doc da-tools examples — wrapper subcommands + writable-mount --user
-        entry: python3 -X utf8 scripts/tools/lint/check_doc_datools_cmds.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_doc_datools_cmds.py --ci
         language: python
         pass_filenames: false
         # ⛔ The three non-docs entries are load-bearing (#1495): `run()` scans
@@ -529,7 +529,7 @@ repos:
 
       - id: cli-contract-check
         name: Doc da-tools invocations ↔ argparse contract (V0–V7 + baseline ledger, #1379)
-        entry: python3 -X utf8 scripts/tools/lint/check_cli_contract.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_cli_contract.py --ci
         language: python
         pass_filenames: false
         # The check runs every da-tools script with runpy to capture its
@@ -565,7 +565,7 @@ repos:
       # (lint-policy §4; #4435).
       - id: eslint-suppressions-diff
         name: Portal ESLint suppressions never rise against the diff base
-        entry: python3 -X utf8 scripts/tools/lint/check_eslint_suppressions.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_eslint_suppressions.py
         language: python
         pass_filenames: false
         files: ^(tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)|scripts/tools/lint/check_eslint_suppressions\.py)$
@@ -577,7 +577,7 @@ repos:
       # (Cat A / B / C / D all clean). This hook prevents regressions.
       - id: axe-lite-static
         name: WCAG static a11y scan (axe-lite-static heuristic)
-        entry: python3 -X utf8 scripts/tools/dx/axe_lite_static.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/axe_lite_static.py
         language: python
         files: ^tools/portal/src/.*\.jsx$
         # pass_filenames: true (default) — only re-scans the JSX files
@@ -590,7 +590,7 @@ repos:
       # EXPIRED — catching that at commit time avoids a CI surprise).
       - id: flaky-registry-check
         name: Flaky-test registry schema + expire_at lifecycle (TRK-010)
-        entry: python3 -X utf8 scripts/tools/lint/check_flaky_registry.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_flaky_registry.py --ci
         language: python
         pass_filenames: false
         files: ^(flaky-tests\.yaml|CHANGELOG\.md)$
@@ -604,7 +604,7 @@ repos:
       # property test file changes.
       - id: property-coverage-check
         name: Property-pilot coverage drift detector (Gap 2)
-        entry: python3 -X utf8 scripts/tools/lint/check_property_coverage.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_property_coverage.py --ci
         language: python
         pass_filenames: false
         files: ^(tests/shared/property-coverage\.yaml|tests/shared/test_property_tools\.py|scripts/tools/(_lib_.*\.py|dx/(generate_doc_map|generate_changelog|axe_lite_static)\.py|ops/(generate_rule_pack_split|_grar_merge|_grar_validate)\.py|lint/(_lint_helpers|check_flaky_registry)\.py))$
@@ -612,7 +612,7 @@ repos:
 
       - id: includes-sync
         name: Include snippet zh/en sync
-        entry: python3 -X utf8 scripts/tools/lint/check_includes_sync.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_includes_sync.py --check
         language: python
         pass_filenames: false
         files: ^docs/includes/
@@ -629,7 +629,7 @@ repos:
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_guard.sh bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/dx/generate_platform_data.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_platform_data.py --check
         language: python
         pass_filenames: false
         # ⛔ The last entry is the portal's OFFLINE fallback, which this tool now
@@ -642,19 +642,19 @@ repos:
         # alone must reach this hook too, and so must a change to how the
         # exporter resolves that tree (the whole Go module: served-values reads
         # what the collector's scrape resolved) or how da-guard is dispatched.
-        files: (?:^(rule-packs/|k8s/03-monitoring/|docs/assets/platform-data\.json|scripts/tools/ops/scaffold_tenant\.py|scripts/tools/dx/generate_platform_data\.py|scripts/tools/dx/generate_tenant_metadata\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_guard\.sh|components/threshold-exporter/app/|components/threshold-exporter/config/conf\.d/|tools/portal/src/interactive/tools/_common/data/rule-packs-fallback\.json))|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        files: (?:^(rule-packs/|k8s/03-monitoring/|docs/assets/platform-data\.json|scripts/tools/ops/scaffold_tenant\.py|scripts/tools/dx/generate_platform_data\.py|scripts/tools/dx/generate_tenant_metadata\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/|components/threshold-exporter/config/conf\.d/|tools/portal/src/interactive/tools/_common/data/rule-packs-fallback\.json))|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
         additional_dependencies: ['pyyaml']
 
       - id: repo-name-check
         name: Repo name guard (no vibe-k8s-lab in GitHub URLs)
-        entry: python3 -X utf8 scripts/tools/lint/check_repo_name.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_repo_name.py --ci
         language: python
         pass_filenames: false
         files: \.(md|yaml|yml|py|jsx|html|json)$
 
       - id: codename-leak-check
         name: Codename leak guard (Phase .c / Track A / TD-NNN in user-facing files)
-        entry: python3 -X utf8 scripts/tools/lint/check_codename_leak.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_leak.py --ci
         language: python
         pass_filenames: false
         # Re-run only when a file under DEFAULT_SCAN_PATHS (in the script)
@@ -683,7 +683,7 @@ repos:
 
       - id: engagement-disclosure-check
         name: Engagement disclosure guard (dev-rules §E — in-flight engagement assertions)
-        entry: python3 -X utf8 scripts/tools/lint/check_engagement_disclosure.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_engagement_disclosure.py
         language: python
         pass_filenames: false
         # BACKSTOP only — the primary control is the pre-publication human check
@@ -694,7 +694,7 @@ repos:
 
       - id: image-caveat-check
         name: "Image caveats expire with the da-tools version (image-caveat markers)"
-        entry: python3 -X utf8 scripts/tools/lint/check_image_caveats.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_image_caveats.py
         language: python
         pass_filenames: false
         # Full scan, not diff-only: the finding this exists for is created by
@@ -703,7 +703,7 @@ repos:
 
       - id: commit-scope-doc-drift
         name: Commit scope drift (commit-convention.md vs .commitlintrc.yaml)
-        entry: python3 -X utf8 scripts/tools/lint/check_commit_scope_doc.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_commit_scope_doc.py --ci
         language: python
         pass_filenames: false
         files: ^(\.commitlintrc\.yaml|docs/internal/commit-convention\.md)$
@@ -711,7 +711,7 @@ repos:
 
       - id: tool-consistency-check
         name: Tool registry ↔ Hub ↔ CUSTOM_FLOW_MAP ↔ JSX ↔ Markdown links
-        entry: python3 -X utf8 scripts/tools/lint/lint_tool_consistency.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/lint_tool_consistency.py
         language: python
         pass_filenames: false
         # TRK-242: portal source moved docs/interactive/ → tools/portal/src/;
@@ -726,7 +726,7 @@ repos:
 
       - id: portal-audience-enum-check
         name: Portal audience values must be in the closed vocabulary
-        entry: python3 -X utf8 scripts/tools/lint/check_portal_audience_enum.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_portal_audience_enum.py
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -740,7 +740,7 @@ repos:
 
       - id: portal-asset-shipping-check
         name: Portal runtime assets must be COPYed into the da-portal image
-        entry: python3 -X utf8 scripts/tools/lint/check_portal_asset_shipping.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_portal_asset_shipping.py
         language: python
         pass_filenames: false
         # The Dockerfile copies docs/assets/ file-by-file while mkdocs
@@ -757,7 +757,7 @@ repos:
 
       - id: aria-references-check
         name: "JSX aria-* references and htmlFor must point at an id in the same file"
-        entry: python3 -X utf8 scripts/tools/dx/check_aria_references.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/check_aria_references.py
         language: python
         # The tool takes the files to check as arguments and exits 2 when
         # given none; `files:` guarantees at least one.
@@ -766,7 +766,7 @@ repos:
 
       - id: structure-check
         name: Project structure enforcement
-        entry: python3 -X utf8 scripts/tools/lint/check_structure.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_structure.py --ci
         language: python
         pass_filenames: false
         files: \.(py|jsx|yaml)$
@@ -777,7 +777,7 @@ repos:
       # added/removed or any runner config changes; full-scan, <1s.
       - id: orphan-lint-check
         name: Orphan / dead-lint detection (lint wired to no runner)
-        entry: python3 -X utf8 scripts/tools/lint/check_orphan_lint.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_orphan_lint.py --ci
         language: python
         pass_filenames: false
         files: ^(scripts/tools/lint/check_.*\.py|scripts/tools/validate_all\.py|scripts/tools/(dx|ops)/.*\.py|\.pre-commit-config\.yaml|Makefile|\.github/workflows/.*\.ya?ml)$
@@ -787,14 +787,14 @@ repos:
       # no runner, making it itself a dead lint. Fires on any lint/*.py change.
       - id: lint-toolchain-fit
         name: Lint toolchain fit (no reinvented JS/JSX/CSS linters)
-        entry: python3 -X utf8 scripts/tools/lint/check_lint_toolchain_fit.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_lint_toolchain_fit.py --ci
         language: python
         pass_filenames: false
         files: ^scripts/tools/lint/.*\.py$
 
       - id: doc-links-check
         name: Documentation link validation
-        entry: python3 -X utf8 scripts/tools/lint/check_doc_links.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_doc_links.py --ci
         language: python
         pass_filenames: false
         # 觸發面須含 .agents/ 與 AGENTS.md（TRK-361）：CI 的 docs-ci.yaml 是全 repo
@@ -805,14 +805,14 @@ repos:
 
       - id: html-doc-links-check
         name: Raw HTML doc-link validation (MkDocs-aware)
-        entry: python3 -X utf8 scripts/tools/lint/lint_html_doc_links.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/lint_html_doc_links.py --ci
         language: python
         pass_filenames: false
         files: ^docs/.*\.html$
 
       - id: head-blob-hygiene
         name: HEAD blob hygiene (NUL bytes / truncated structured files)
-        entry: python3 -X utf8 scripts/tools/lint/check_head_blob_hygiene.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_head_blob_hygiene.py --ci
         language: python
         pass_filenames: false
         # Runs once per commit regardless of which files are staged —
@@ -827,10 +827,10 @@ repos:
         # parse-tree`, as the route generator does; the wrapper uses
         # $DA_GUARD_BINARY when set, else builds .build/da-guard (as for
         # platform-data-check). Without da-guard the lint exits 2.
-        entry: bash scripts/ops/with_da_guard.sh python3 -X utf8 scripts/tools/lint/check_routing_profiles.py --config-dir components/threshold-exporter/config/conf.d
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_routing_profiles.py --config-dir components/threshold-exporter/config/conf.d
         language: python
         pass_filenames: false
-        files: ^(components/threshold-exporter/config/|scripts/tools/lint/check_routing_profiles|scripts/tools/_lib_(parse_tree|parse_cache|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_guard\.sh|components/threshold-exporter/app/)
+        files: ^(components/threshold-exporter/config/|scripts/tools/lint/check_routing_profiles|scripts/tools/_lib_(parse_tree|parse_cache|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/)
         additional_dependencies: ['pyyaml']
 
       # #880 Day-3 hardening: validate every tenant-shaped conf.d file against
@@ -844,11 +844,11 @@ repos:
       - id: confd-schema-check
         name: conf.d tenant YAML + _defaults.yaml + _routing_profiles.yaml ↔ schemas (#880 liveness-typo + #658 _defaults key guard + #2245)
         # ADR-036 step 4 (#2906): the lint reads conf.d through `da-guard
-        # parse-tree` (with_da_guard.sh, as for routing-profiles-check).
-        entry: bash scripts/ops/with_da_guard.sh python3 -X utf8 scripts/tools/lint/check_confd_schema.py --config-dir components/threshold-exporter/config/conf.d
+        # parse-tree` (with_da_binaries.sh, as for routing-profiles-check).
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_confd_schema.py --config-dir components/threshold-exporter/config/conf.d
         language: python
         pass_filenames: false
-        files: ^(components/threshold-exporter/config/|scripts/tools/lint/check_confd_schema|scripts/tools/_lib_(io|parse_tree|parse_cache|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_guard\.sh|components/threshold-exporter/app/|docs/schemas/(tenant-config|platform-defaults|routing-profiles)\.schema\.json)
+        files: ^(components/threshold-exporter/config/|scripts/tools/lint/check_confd_schema|scripts/tools/_lib_(io|parse_tree|parse_cache|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/|docs/schemas/(tenant-config|platform-defaults|routing-profiles)\.schema\.json)
         additional_dependencies: ['pyyaml', 'jsonschema']
         # #2509: WARN lines (a YAML 1.1 boolean word in a boolean field) do not
         # fail the hook, and pre-commit prints a passing hook's output only when
@@ -881,13 +881,13 @@ repos:
       # that a hook no workflow calls by name has ZERO CI enforcement.
       - id: confd-schema-check-shipped
         name: shipped conf.d trees (try-local / recipe + da-tools examples) ↔ tenant-config schema
-        entry: bash scripts/ops/with_da_guard.sh python3 -X utf8 scripts/tools/lint/check_confd_schema.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_confd_schema.py
           --config-dir try-local/seed/conf.d
           --config-dir rule-packs/recipes/examples/conf.d
           --config-dir components/da-tools/app/examples/cardinality-demo/conf.d
         language: python
         pass_filenames: false
-        files: ^(try-local/seed/conf\.d/|rule-packs/recipes/examples/conf\.d/|components/da-tools/app/examples/cardinality-demo/conf\.d/|scripts/tools/lint/check_confd_schema|scripts/tools/_lib_(io|parse_tree|parse_cache|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_guard\.sh|components/threshold-exporter/app/|docs/schemas/(tenant-config|platform-defaults|routing-profiles)\.schema\.json)
+        files: ^(try-local/seed/conf\.d/|rule-packs/recipes/examples/conf\.d/|components/da-tools/app/examples/cardinality-demo/conf\.d/|scripts/tools/lint/check_confd_schema|scripts/tools/_lib_(io|parse_tree|parse_cache|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/|docs/schemas/(tenant-config|platform-defaults|routing-profiles)\.schema\.json)
         additional_dependencies: ['pyyaml', 'jsonschema']
         # #2509: WARN lines (a YAML 1.1 boolean word in a boolean field) do not
         # fail the hook, and pre-commit prints a passing hook's output only when
@@ -925,7 +925,7 @@ repos:
       # Lint job (pre-commit run admin-config-schema-check).
       - id: admin-config-schema-check
         name: admin meta-config (_rbac / _domain_policy / _tenant_orgs + embedded RBAC) ↔ JSON schemas
-        entry: bash scripts/ops/with_admin_config_tools.sh python3 -X utf8 scripts/tools/lint/check_admin_config_schema.py
+        entry: bash scripts/ops/with_da_binaries.sh bash scripts/ops/with_admin_config_tools.sh python3 -X utf8 scripts/tools/lint/check_admin_config_schema.py
         language: python
         files: '(^|/)(_rbac|_domain_policy|_tenant_orgs)\.ya?ml$|(^|/)helm/tenant-api/values\.yaml$'
         additional_dependencies: ['pyyaml', 'jsonschema']
@@ -933,7 +933,7 @@ repos:
       # --- v2.4.0 Phase A: 防守工具補強 ---
       - id: build-completeness-check
         name: build.sh ↔ COMMAND_MAP sync + shipped-tool image-layout fitness
-        entry: python3 -X utf8 scripts/tools/lint/check_build_completeness.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_build_completeness.py --ci
         language: python
         pass_filenames: false
         # ⛔ scripts/tools/**/*.py is load-bearing, not tidiness (#1494). The
@@ -947,21 +947,21 @@ repos:
 
       - id: cli-coverage-check
         name: CLI command coverage (cheat-sheet ↔ cli-reference ↔ component README ↔ COMMAND_MAP)
-        entry: python3 -X utf8 scripts/tools/lint/check_cli_coverage.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_cli_coverage.py --ci
         language: python
         pass_filenames: false
         files: ^(components/da-tools/(app/entrypoint\.py|README\.md)|docs/(cheat-sheet|cli-reference)(\.en)?\.md)$
 
       - id: bilingual-structure-check
         name: ZH/EN document structure sync
-        entry: python3 -X utf8 scripts/tools/lint/check_bilingual_structure.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_bilingual_structure.py --ci
         language: python
         pass_filenames: false
         files: \.(en|zh)\.md$
 
       - id: jsx-i18n-check
         name: jsx-loader i18n sync (window.__t dup-param / language toggle)
-        entry: python3 -X utf8 scripts/tools/lint/check_jsx_i18n.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_jsx_i18n.py --ci
         language: python
         pass_filenames: false
         # Loader-only since the TRK-242 residue cleanup: portal .jsx
@@ -973,7 +973,7 @@ repos:
 
       - id: makefile-targets-check
         name: DX tools ↔ Makefile/pre-commit reachability
-        entry: python3 -X utf8 scripts/tools/lint/check_makefile_targets.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_makefile_targets.py --ci
         language: python
         pass_filenames: false
         # The lint itself is in scope: editing its `_EXEMPT` registry must re-run
@@ -988,7 +988,7 @@ repos:
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_metric_dictionary.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_metric_dictionary.py --ci
         language: python
         pass_filenames: false
         files: (?:^(scripts/tools/metric-dictionary\.yaml|rule-packs/.*\.ya?ml|k8s/03-monitoring/.*\.ya?ml)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
@@ -997,7 +997,7 @@ repos:
       # --- v2.7.0 Harness Audit: 啟用原本未掛入的防守工具 ---
       - id: bilingual-content-check
         name: Bilingual content purity (CJK ratio in .en.md / zh docs)
-        entry: python3 -X utf8 scripts/tools/lint/check_bilingual_content.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_bilingual_content.py --ci
         language: python
         pass_filenames: false
         files: ^docs/.*\.md$
@@ -1008,16 +1008,16 @@ repos:
         # loader reads them (`da-read prometheus-rules`). The wrapper builds
         # da-read when unset; a run without go fails by name, never a PyYAML
         # fallback. The reader and da-read's source are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/lint/check_bilingual_annotations.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_bilingual_annotations.py --ci
         language: python
         pass_filenames: false
-        files: (?:^(rule-packs/.*\.ya?ml|k8s/03-monitoring/.*\.ya?ml)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_read\.sh|components/da-read/.*)$
+        files: (?:^(rule-packs/.*\.ya?ml|k8s/03-monitoring/.*\.ya?ml)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
         additional_dependencies: ['pyyaml']
 
       # --- Optional heavier checks (enable with SKIP= override) ---
       - id: schema-check
         name: Reserved-key lists generated from the registry (ADR-038)
-        entry: python3 -X utf8 scripts/tools/dx/sync_schema.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/sync_schema.py --check
         language: python
         pass_filenames: false
         # The registry (pkg/config/reserved_keys.json), the files generated
@@ -1031,7 +1031,7 @@ repos:
 
       - id: jsx-syntax-check
         name: Portal JSX/JS parse with the build's esbuild
-        entry: python3 -X utf8 scripts/tools/lint/lint_jsx_syntax.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/lint_jsx_syntax.py --ci
         language: python
         pass_filenames: false
         files: ^(tools/portal/(src|entries)/.*\.jsx?|tools/portal/(esbuild-shared\.mjs|build\.mjs|package\.json|package-lock\.json)|scripts/tools/lint/lint_jsx_syntax\.py)$
@@ -1043,7 +1043,7 @@ repos:
 
       - id: jsx-linecount-check
         name: Portal JSX line-count caps (soft 1500 / hard 2500)
-        entry: python3 -X utf8 scripts/tools/lint/check_jsx_linecount.py --ci --strict
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_jsx_linecount.py --ci --strict
         language: python
         pass_filenames: false
         files: ^(tools/portal/src/(interactive/tools|getting-started)/.*\.jsx|scripts/tools/lint/check_jsx_linecount\.py)$
@@ -1052,7 +1052,7 @@ repos:
 
       - id: dev-rules-enforcement-check
         name: dev-rules.md ↔ pre-commit-config.yaml drift check
-        entry: python3 -X utf8 scripts/tools/lint/check_dev_rules_enforcement.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_dev_rules_enforcement.py --ci
         language: python
         pass_filenames: false
         files: ^(docs/internal/dev-rules\.md|\.pre-commit-config\.yaml)$
@@ -1066,7 +1066,7 @@ repos:
 
       - id: subprocess-timeout-audit
         name: subprocess timeout= kwarg audit (S#74 codify, FATAL)
-        entry: python3 -X utf8 scripts/tools/lint/check_subprocess_timeout.py --ci --strict-subprocess-timeout
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_subprocess_timeout.py --ci --strict-subprocess-timeout
         language: python
         pass_filenames: false
         files: ^(scripts|components/da-tools|tests)/.*\.py$
@@ -1082,7 +1082,7 @@ repos:
 
       - id: open-encoding-audit
         name: text I/O hygiene — encoding= (open/subprocess, #1374 ledger) + newline= on text writes (#1366), FATAL
-        entry: python3 -X utf8 scripts/tools/lint/check_open_encoding.py --ci --strict-open-encoding --strict-line-ending --line-ending-root scripts --line-ending-root components --line-ending-root helm scripts components/da-tools tests
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_open_encoding.py --ci --strict-open-encoding --strict-line-ending --line-ending-root scripts --line-ending-root components --line-ending-root helm scripts components/da-tools tests
         language: python
         pass_filenames: false
         files: ^((scripts|components|helm|tests)/.*\.py|docs/internal/subprocess-encoding-baseline\.json)$
@@ -1103,8 +1103,8 @@ repos:
 
       - id: path-metadata-consistency-check
         name: Path/metadata consistency (_metadata is the source; a contradicting path fails)
-        # #2906: the tree is read through `da-guard parse-tree` (with_da_guard.sh).
-        entry: bash scripts/ops/with_da_guard.sh python3 -X utf8 scripts/tools/lint/check_path_metadata_consistency.py --ci
+        # #2906: the tree is read through `da-guard parse-tree` (with_da_binaries.sh).
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_path_metadata_consistency.py --ci
         language: system
         pass_filenames: false
         # ⛔ `\.ya?ml$`, not `\.yaml$` (#1603). The script's selection now
@@ -1119,7 +1119,7 @@ repos:
 
       - id: orphan-doc-check
         name: Orphan document detection
-        entry: python3 -X utf8 scripts/tools/lint/check_orphan_docs.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_orphan_docs.py --ci
         language: python
         pass_filenames: false
         files: ^docs/.*\.md$
@@ -1137,7 +1137,7 @@ repos:
       # Phase C per #710 once the soak rate is low.
       - id: codename-gate-check
         name: Codename gate Layer 2 (glossary-driven, internal-leak blocking)
-        entry: python3 -X utf8 scripts/tools/lint/check_codename_gate.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_gate.py --ci
         language: python
         pass_filenames: false
         # #4402: the script scans Layer 1's DEFAULT_SCAN_PATHS (READMEs,
@@ -1173,7 +1173,7 @@ repos:
       # always-on Lint job, so a docs-only PR cannot skip it.
       - id: md-yaml-fence-check
         name: Markdown ```yaml fences are read by their reader
-        entry: bash scripts/ops/with_da_guard.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/lint/check_md_yaml_drift.py --check fences --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_md_yaml_drift.py --check fences --ci
         language: python
         pass_filenames: false
         # Includes the scanner and the inventory: `pass_filenames: false`
@@ -1203,10 +1203,10 @@ repos:
       - id: md-yaml-drift-check
         name: Markdown YAML example ↔ schema drift
         # ADR-036 step 11 (#3206): the documented conf.d examples are read by
-        # `da-guard parse-tree` (with_da_guard.sh, as for confd-schema-check).
+        # `da-guard parse-tree` (with_da_binaries.sh, as for confd-schema-check).
         # #3416: the examples come from the docs' YAML inventory, which runs
         # every unit's reader (da-guard, da-crdecode, da-read): all three built.
-        entry: bash scripts/ops/with_da_guard.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/lint/check_md_yaml_drift.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_md_yaml_drift.py --ci
         language: python
         pass_filenames: false
         # Both SCHEMAS are inputs too: editing a schema can turn a documented
@@ -1227,10 +1227,10 @@ repos:
       - id: md-yaml-crd-check
         name: Markdown embedded k8s objects ↔ real CRD schema
         # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
-        # (kubectl's reading); with_da_crdecode.sh builds it as for retire-drift-check.
+        # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         # #3416: the objects are the docs' YAML inventory's k8s units; the
         # inventory runs every unit's reader, so all three are built.
-        entry: bash scripts/ops/with_da_guard.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/lint/check_md_yaml_drift.py --check crd --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_md_yaml_drift.py --check crd --ci
         language: python
         pass_filenames: false
         files: ^(docs/.*\.md|mkdocs\.yml|docs/schemas/crd/.*\.json|scripts/tools/lint/check_md_yaml_drift\.py|scripts/tools/_lib_(doc_yaml_inventory|parse_tree|consumer_read|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_(guard|crdecode|read)\.sh|components/threshold-exporter/app/|components/da-read/)
@@ -1248,7 +1248,7 @@ repos:
       # ci.yml's always-on Lint job names it.
       - id: doc-quote-check
         name: Declared quotes in docs/ match their source (.quote)
-        entry: python3 -X utf8 scripts/tools/lint/check_doc_quotes.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_doc_quotes.py
         language: python
         pass_filenames: false
         files: ^(docs/.*\.md|mkdocs\.yml|scripts/tools/lint/check_doc_quotes\.py|scripts/tools/_lib_doc_yaml_inventory\.py)$
@@ -1305,7 +1305,7 @@ repos:
 
       - id: hardcode-tenant-check
         name: Detect hardcoded tenant literals in PromQL label selectors (Rule #2)
-        entry: python3 -X utf8 scripts/tools/lint/check_hardcode_tenant.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_hardcode_tenant.py --ci
         language: python
         pass_filenames: false
         files: ^(components|cmd|internal|pkg|scripts|rule-packs|helm/templates)/.*\.(go|py|yaml|yml|tpl)$
@@ -1325,7 +1325,7 @@ repos:
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
         # #3483 / #4215: each expr is judged on Prometheus' own parse tree
         # (`da-read promql-shape`, the binary the wrapper above provides).
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_ha_threshold_aggregation.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ha_threshold_aggregation.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -1339,12 +1339,12 @@ repos:
       - id: single-writer-invariant
         name: "ADR-023: tenant-api write plane must stay single-writer (replicaCount=1 + strategy Recreate)"
         # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
-        # (kubectl's reading); with_da_crdecode.sh builds it as for retire-drift-check.
-        entry: bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_single_writer_invariant.py --ci
+        # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_single_writer_invariant.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_crdecode\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|helm/tenant-api/(values\.yaml|templates/.*\.(ya?ml|tpl))|scripts/tools/lint/check_single_writer_invariant\.py)$
+        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|helm/tenant-api/(values\.yaml|templates/.*\.(ya?ml|tpl))|scripts/tools/lint/check_single_writer_invariant\.py)$
         # FATAL: the write plane (internal/gitops/Writer) is a single writer —
         # a per-process lock + in-memory PR tracker that do NOT coordinate across
         # pods. replicaCount>1 OR a missing `strategy: Recreate` reintroduces the
@@ -1355,12 +1355,12 @@ repos:
       - id: cross-ns-url-check
         name: "#1004: service URLs must pin canonical namespaces (tenant-api → tenant-api ns)"
         # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
-        # (kubectl's reading); with_da_crdecode.sh builds it as for retire-drift-check.
-        entry: bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_cross_ns_url_consistency.py --ci
+        # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_cross_ns_url_consistency.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_crdecode\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|helm/.*\.ya?ml|k8s/.*\.ya?ml|try-local/docker-compose\.yaml|components/da-portal/nginx\.conf|scripts/tools/lint/check_cross_ns_url_consistency\.py|scripts/tools/lint/cross_ns_url_lint\.config\.yaml)$
+        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|helm/.*\.ya?ml|k8s/.*\.ya?ml|try-local/docker-compose\.yaml|components/da-portal/nginx\.conf|scripts/tools/lint/check_cross_ns_url_consistency\.py|scripts/tools/lint/cross_ns_url_lint\.config\.yaml)$
         # FATAL: past drift shipped charts/docs pinning `tenant-api.monitoring.
         # svc…` while raw manifests deployed tenant-api into its dedicated
         # `tenant-api` ns, and recipe-preview called bare `http://tenant-api:8080`
@@ -1377,7 +1377,7 @@ repos:
 
       - id: account-registry-monotonic
         name: "ADR-021/#609: _account_registry.yaml next_account_id must never decrease (cross-tenant log-leak guard)"
-        entry: python3 -X utf8 scripts/tools/lint/check_account_registry_monotonic.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_account_registry_monotonic.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -1398,7 +1398,7 @@ repos:
         # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`); the wrappers build the
         # readers when unset. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_leftouterjoin_enrichment.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_leftouterjoin_enrichment.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -1416,7 +1416,7 @@ repos:
 
       - id: pipestatus-errexit
         name: "TRK-382: PIPESTATUS read in a file that never relaxes errexit+pipefail (#1845)"
-        entry: python3 -X utf8 scripts/tools/lint/check_pipestatus_errexit.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_pipestatus_errexit.py --ci
         language: python
         pass_filenames: false
         files: (\.sh$|^\.github/workflows/|^scripts/tools/lint/check_pipestatus_errexit\.py$)
@@ -1432,7 +1432,7 @@ repos:
       # The trailing `--` keeps a staged `-x.go` a path, not a flag.
       - id: go-fmt
         name: "gofmt -s -l on staged .go files (#2583)"
-        entry: python3 -X utf8 scripts/tools/lint/check_go_fmt.py --
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_go_fmt.py --
         language: python
         files: \.go$
         # Vendored upstream gopkg.in/yaml.v3 (#2681) is not this repo's code: it
@@ -1443,12 +1443,12 @@ repos:
       - id: configmap-mount-completeness
         name: "Every configmap-rules-* must be mounted in Prometheus projected volume (#869 dead-rule guard)"
         # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
-        # (kubectl's reading); with_da_crdecode.sh builds it as for retire-drift-check.
-        entry: bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_configmap_mount_completeness.py --ci
+        # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_configmap_mount_completeness.py --ci
         language: python
         pass_filenames: false
         additional_dependencies: ['pyyaml']
-        files: '^k8s/03-monitoring/(configmap-rules-.*\.ya?ml|deployment-prometheus\.yaml)$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_crdecode\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
+        files: '^k8s/03-monitoring/(configmap-rules-.*\.ya?ml|deployment-prometheus\.yaml)$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
 
       - id: rulepack-configmap-drift
         name: "ADR-024: configmap-rules-*.yaml must match rule-packs/ source (Commit 4 hard gate)"
@@ -1457,7 +1457,7 @@ repos:
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/dx/generate_rulepack_configmaps.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_rulepack_configmaps.py --check
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -1474,7 +1474,7 @@ repos:
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_rulepack_sync.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_rulepack_sync.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -1497,11 +1497,11 @@ repos:
         # loader reads them (`da-read prometheus-rules`). The wrapper builds
         # da-read when unset; a run without go fails by name, never a PyYAML
         # fallback. The reader and da-read's source are in `files:`.
-        entry: bash scripts/ops/with_da_guard.sh bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/dx/compile_custom_alerts.py --check --config-dir components/threshold-exporter/config/conf.d
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/compile_custom_alerts.py --check --config-dir components/threshold-exporter/config/conf.d
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-custom-alerts\.yaml|components/threshold-exporter/config/conf\.d/.*\.yaml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/check_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_guard\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_read\.sh|components/da-read/.*)$
+        files: (?:^(rule-packs/rule-pack-custom-alerts\.yaml|components/threshold-exporter/config/conf\.d/.*\.yaml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/check_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
       - id: runtime-canary-compile-check
         name: "#3679: runtime canary's compiled rules must match its recipe through the real compiler"
@@ -1511,11 +1511,11 @@ repos:
         # compiler, same wrappers and the same compiler inputs in `files:` as
         # custom-alerts-compile-check above: a compiler change that moves the
         # shipped pack moves the canary too. CI mirrors this unfiltered.
-        entry: bash scripts/ops/with_da_guard.sh bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/dx/compile_custom_alerts.py --check --config-dir tests/rulepacks/runtime-canary-recipe --out tests/rulepacks/runtime-canary.compiled.rules.yaml
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/compile_custom_alerts.py --check --config-dir tests/rulepacks/runtime-canary-recipe --out tests/rulepacks/runtime-canary.compiled.rules.yaml
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: (?:^(tests/rulepacks/runtime-canary\.compiled\.rules\.yaml|tests/rulepacks/runtime-canary-recipe/.*\.yaml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/check_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_guard\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_read\.sh|components/da-read/.*)$
+        files: (?:^(tests/rulepacks/runtime-canary\.compiled\.rules\.yaml|tests/rulepacks/runtime-canary-recipe/.*\.yaml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/check_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
       - id: retire-drift-check
         name: "#869: forbid removing a K8s exporter target while its conf.d _expected_exporters declaration remains (false-positive guard)"
@@ -1525,8 +1525,8 @@ repos:
         # one fails by name. The Go module and the reader are in `files:` for
         # the same reason as there: they change the answer. #3206: the
         # namespaces manifest is read through da-crdecode (kubectl's reading),
-        # built the same way by with_da_crdecode.sh.
-        entry: bash scripts/ops/with_da_guard.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_retire_drift.py --ci
+        # built the same way by with_da_binaries.sh.
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_retire_drift.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -1545,7 +1545,7 @@ repos:
 
       - id: recipe-contract-check
         name: "#3229: recipe copies must match pkg/config/recipe_contract.json"
-        entry: python3 -X utf8 scripts/tools/dx/gen_recipe_contract.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/gen_recipe_contract.py --check
         language: python
         pass_filenames: false
         files: ^(components/threshold-exporter/app/pkg/config/recipe_contract\.json|scripts/tools/dx/(gen_recipe_contract|sync_schema)\.py|scripts/tools/_lib_constants\.py|docs/schemas/tenant-config\.schema\.json|tools/portal/src/interactive/tools/_common/data/recipe-(enums|status)\.json|rule-packs/recipes/[^/]+\.yaml|tests/shared/threshold_value_matrix\.json|\.github/custom-rule-policy\.yaml)$
@@ -1559,7 +1559,7 @@ repos:
 
       - id: tenant-id-json-check
         name: "ADR-035: tenant-id.json copies must match the schema's definitions.tenantId"
-        entry: python3 -X utf8 scripts/tools/dx/gen_tenant_id_json.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/gen_tenant_id_json.py --check
         language: python
         pass_filenames: false
         files: ^(docs/schemas/tenant-config\.schema\.json|components/threshold-exporter/app/pkg/tenantid/tenant_id\.json|tools/portal/src/interactive/tools/_common/data/tenant-id\.json|scripts/tools/dx/gen_tenant_id_json\.py)$
@@ -1571,7 +1571,7 @@ repos:
 
       - id: am-duration-json-check
         name: "#2711: portal am-duration.json must match the schema's definitions.duration"
-        entry: python3 -X utf8 scripts/tools/dx/gen_am_duration_json.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/gen_am_duration_json.py --check
         language: python
         pass_filenames: false
         files: ^(docs/schemas/tenant-config\.schema\.json|tools/portal/src/interactive/tools/_common/data/am-duration\.json|scripts/tools/dx/gen_am_duration_json\.py)$
@@ -1665,12 +1665,12 @@ repos:
       - id: ksm-version-allowlist
         name: "ADR-024: kube-state-metrics must allowlist app.kubernetes.io/version (test/rulepack-e2e)"
         # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
-        # (kubectl's reading); with_da_crdecode.sh builds it as for retire-drift-check.
-        entry: bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_ksm_version_allowlist.py --ci
+        # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ksm_version_allowlist.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: '^k8s/.*kube-state-metrics.*\.ya?ml$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_crdecode\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
+        files: '^k8s/.*kube-state-metrics.*\.ya?ml$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
         # The kubernetes rule pack's (0a) version join needs
         # kube_pod_labels{label_app_kubernetes_io_version}, which KSM emits only
         # with --metric-labels-allowlist=pods=[app.kubernetes.io/version]. Static
@@ -1679,7 +1679,7 @@ repos:
 
       - id: changelog-no-tbd-check
         name: Detect TBD/TODO placeholders in CHANGELOG (Self-review Gap A.c)
-        entry: python3 -X utf8 scripts/tools/lint/check_changelog_no_tbd.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_changelog_no_tbd.py --ci
         language: python
         pass_filenames: false
         files: ^(CHANGELOG\.md|CHANGELOG-archive\.md|changelog\.d/.*\.md)$
@@ -1695,13 +1695,13 @@ repos:
         # tenant_presence tells a platform alert on a chart family with no
         # `tenant` from one that may carry it by this file; it is
         # `da-guard metric-labels`' reading of CHART_SOURCES' Go source,
-        # generated because the da-tools image has no Go source. with_da_guard.sh
+        # generated because the da-tools image has no Go source. with_da_binaries.sh
         # builds da-guard from this checkout (pkg/metricdecl is the reader).
-        entry: bash scripts/ops/with_da_guard.sh python3 -X utf8 scripts/tools/dx/generate_metric_labels.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_metric_labels.py --check
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: ^(components/threshold-exporter/app/.*\.go|components/tenant-api/.*\.go|scripts/tools/(metric_labels\.json|_lib_metric_sources\.py|_lib_parse_tree\.py|dx/generate_metric_labels\.py)|scripts/ops/with_da_guard\.sh)$
+        files: ^(components/threshold-exporter/app/.*\.go|components/tenant-api/.*\.go|scripts/tools/(metric_labels\.json|_lib_metric_sources\.py|_lib_parse_tree\.py|dx/generate_metric_labels\.py)|scripts/ops/with_da_binaries\.sh)$
 
       - id: threshold-observed-map-drift-check
         name: threshold observed-map ↔ rule-packs drift guard (#719)
@@ -1709,7 +1709,7 @@ repos:
         # loader reads them (`da-read prometheus-rules`). The wrapper builds
         # da-read when unset; a run without go fails by name, never a PyYAML
         # fallback. The reader and da-read's source are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/lint/check_threshold_observed_map.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_threshold_observed_map.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -1720,15 +1720,15 @@ repos:
         # listings + orphan warns still never red-gate (Gemini final-check) —
         # only the deferral *itself* rotting is an error. A missing map exits 2. Fix: `da-tools threshold-recommend
         # --generate-observed-map` + re-resolve needs_review, then commit the map.
-        files: (?:^(scripts/tools/ops/metric_observed_map\.yaml|rule-packs/rule-pack-.*\.ya?ml|scripts/tools/(ops/_observed_map_lib|lint/check_threshold_observed_map)\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_read\.sh|components/da-read/.*)$
+        files: (?:^(scripts/tools/ops/metric_observed_map\.yaml|rule-packs/rule-pack-.*\.ya?ml|scripts/tools/(ops/_observed_map_lib|lint/check_threshold_observed_map)\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
       - id: threshold-reachability-check
         name: "threshold key reachability — every alert-demanded key must be producible by platform defaults (TRK-337)"
         # #2906: the tracked defaults artifacts are read through `da-guard
-        # parse-tree` (with_da_guard.sh builds one; the Go module changes the answer).
+        # parse-tree` (with_da_binaries.sh builds one; the Go module changes the answer).
         # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
-        # (kubectl's reading); with_da_crdecode.sh builds it as for retire-drift-check.
-        entry: bash scripts/ops/with_da_guard.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_threshold_reachability.py --ci
+        # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_threshold_reachability.py --ci
         language: python
         # jsonschema joins pyyaml for the #1443 schema witness (the same pairing
         # threshold-registry-check already carries). The gate imports it INSIDE
@@ -1798,11 +1798,11 @@ repos:
         # `migrate_rule` and six more `_lib_*` modules — loaded on every run via
         # onboard_platform / scaffold_tenant / check_confd_schema — joined this
         # list: all seven were read by the gate and none fired it.
-        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_crdecode\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|rule-packs/(rule-pack-.*\.ya?ml|threshold-registry\.yaml)|helm/threshold-exporter/values\.yaml|environments/[^/]+/threshold-exporter\.yaml|(.*/)?(?i:_defaults[^/]*\.ya?ml)|scripts/tools/ops/(scaffold_tenant|_rule_packs_generated|_observed_map_lib|init_project|_registry_lib|onboard_platform|migrate_rule|guard_dispatch)\.py|scripts/tools/_lib_(atomic_write|compat|confd|confedit|constants|consumer_read|exitcodes|godispatch|io|label|output|parse_cache|parse_tree|paths|prometheus|prompt|python|validation|write_check|yaml_strict)\.py|scripts/ops/(guard_defaults_scopes\.py|with_da_guard\.sh)|scripts/tools/lint/check_(threshold_reachability|confd_schema)\.py|docs/schemas/platform-defaults\.schema\.json|components/threshold-exporter/app/.*)$
+        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|rule-packs/(rule-pack-.*\.ya?ml|threshold-registry\.yaml)|helm/threshold-exporter/values\.yaml|environments/[^/]+/threshold-exporter\.yaml|(.*/)?(?i:_defaults[^/]*\.ya?ml)|scripts/tools/ops/(scaffold_tenant|_rule_packs_generated|_observed_map_lib|init_project|_registry_lib|onboard_platform|migrate_rule|guard_dispatch)\.py|scripts/tools/_lib_(atomic_write|compat|confd|confedit|constants|consumer_read|exitcodes|godispatch|io|label|output|parse_cache|parse_tree|paths|prometheus|prompt|python|validation|write_check|yaml_strict)\.py|scripts/ops/(guard_defaults_scopes\.py|with_da_binaries\.sh)|scripts/tools/lint/check_(threshold_reachability|confd_schema)\.py|docs/schemas/platform-defaults\.schema\.json|components/threshold-exporter/app/.*)$
 
       - id: threshold-registry-check
         name: "threshold registry SoT — schema + fixed point + generated-surface freshness + prose membership (TRK-339 WS1a / #1200)"
-        entry: python3 -X utf8 scripts/tools/lint/check_threshold_registry.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_threshold_registry.py --ci
         language: python
         additional_dependencies: ['pyyaml', 'jsonschema']
         pass_filenames: false
@@ -1832,7 +1832,7 @@ repos:
 
       - id: retired-keys-not-taught
         name: "a retired threshold key (registry retired_keys) is not named in docs, samples, scripts or the portal (#1200)"
-        entry: python3 -X utf8 scripts/tools/lint/check_retired_keys_not_taught.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_retired_keys_not_taught.py --ci
         language: python
         additional_dependencies: ['pyyaml', 'jsonschema']
         pass_filenames: false
@@ -1851,13 +1851,13 @@ repos:
 
       - id: threshold-unit-sanity-check
         name: "threshold unit sanity — declared units match the registry + values lie in their dimension (#992 promise / #1217 follow-up)"
-        # #2906: its conf.d trees are read through `da-guard parse-tree` (with_da_guard.sh).
+        # #2906: its conf.d trees are read through `da-guard parse-tree` (with_da_binaries.sh).
         # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
-        # (kubectl's reading); with_da_crdecode.sh builds it as for retire-drift-check.
+        # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         # #3416: the docs' examples come from the docs' YAML inventory, which
         # runs every unit's reader (da-read too, for a declared rule /
         # Prometheus / Alertmanager file).
-        entry: bash scripts/ops/with_da_guard.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/lint/check_threshold_unit_sanity.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_threshold_unit_sanity.py --ci
         language: python
         # #3814: the docs' inventory renders docs/ with the site's renderer.
         additional_dependencies: ['pyyaml', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
@@ -1873,7 +1873,7 @@ repos:
         # gate itself. (#1231 later knowingly reversed the #992/#944 "keep
         # mysql_cpu" decision — the key is now mysql_threads_running; this gate
         # predates and outlives that rename.)
-        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_crdecode\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|rule-packs/threshold-registry\.yaml|docs/assets/(platform|recommendation|template)-data\.json|helm/threshold-exporter/values\.yaml|environments/.*/threshold-exporter\.yaml|k8s/crd/examples/.*\.yaml|(components/threshold-exporter/config|try-local/seed)/conf\.d/.*\.ya?ml|docs/.*\.md|mkdocs\.yml|scripts/tools/lint/check_threshold_unit_sanity\.py|scripts/tools/_lib_parse_cache\.py|scripts/tools/_lib_doc_yaml_inventory\.py|scripts/tools/_lib_parse_tree\.py|scripts/ops/with_da_(guard|read)\.sh|components/da-read/.*|components/threshold-exporter/app/.*)$
+        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|rule-packs/threshold-registry\.yaml|docs/assets/(platform|recommendation|template)-data\.json|helm/threshold-exporter/values\.yaml|environments/.*/threshold-exporter\.yaml|k8s/crd/examples/.*\.yaml|(components/threshold-exporter/config|try-local/seed)/conf\.d/.*\.ya?ml|docs/.*\.md|mkdocs\.yml|scripts/tools/lint/check_threshold_unit_sanity\.py|scripts/tools/_lib_parse_cache\.py|scripts/tools/_lib_doc_yaml_inventory\.py|scripts/tools/_lib_parse_tree\.py|scripts/ops/with_da_(guard|read)\.sh|components/da-read/.*|components/threshold-exporter/app/.*)$
 
       - id: scrape-reachability-check
         name: "scrape-face reachability — every rule-consumed leaf metric must be admitted by a scrape job (TRK-340 / #1203)"
@@ -1883,7 +1883,7 @@ repos:
         # retire-drift-check, and a run without go or the binaries fails by
         # name — never a PyYAML fallback. The da-read module, the reader and
         # the wrappers are in `files:`: they change the answer.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_scrape_reachability.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_scrape_reachability.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -1915,7 +1915,7 @@ repos:
         # file is a `::warning` on a passing (rc 0) run; pre-commit drops a
         # passing hook's output unless verbose, and the warning never reached
         # CI (#4396). Pinned by test_the_hook_shows_its_warnings_on_a_pass.
-        entry: python3 -X utf8 scripts/tools/lint/check_changelog_tag_parity.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_changelog_tag_parity.py --ci
         language: python
         pass_filenames: false
         verbose: true
@@ -1925,10 +1925,10 @@ repos:
         name: "image-pin capability — a pinned da-tools image must CONTAIN the program the workload runs"
         # #3206: manifests, values files and the `helm template` output (the
         # render path, taken together with the template-stripping path) are
-        # read through da-crdecode; with_da_crdecode.sh builds it. The render
+        # read through da-crdecode; with_da_binaries.sh builds it. The render
         # path needs helm on PATH (the dev container and the CI lint job pin
         # it); without it the gate exits 2.
-        entry: bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_image_pin_capability.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_image_pin_capability.py
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -1950,7 +1950,7 @@ repos:
         # edit that never runs the gate.
         # The render path reads every file under templates/ (a `_helpers.tpl`
         # changes what renders) and check_iac_helm.py's RENDER_BASE_SETS.
-        files: ^(k8s/.*\.ya?ml|helm/[^/]+/(values[^/]*\.ya?ml|Chart\.ya?ml|templates/.*)|components/da-tools/app/(entrypoint\.py|build\.sh)|scripts/tools/lint/(check_image_pin_capability|_lint_helpers|check_iac_helm)\.py|scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_crdecode\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        files: ^(k8s/.*\.ya?ml|helm/[^/]+/(values[^/]*\.ya?ml|Chart\.ya?ml|templates/.*)|components/da-tools/app/(entrypoint\.py|build\.sh)|scripts/tools/lint/(check_image_pin_capability|_lint_helpers|check_iac_helm)\.py|scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
 
       - id: git-only-first-party-pins
         name: "git-only first-party pins — a chart installed from the repo pins only released ghcr.io/vencil images (#4483)"
@@ -1967,7 +1967,7 @@ repos:
 
       - id: chart-ship-surface
         name: "chart ship surface — every root file of a packaged chart must be declared SHIP or .helmignore'd (#1755)"
-        entry: python3 -X utf8 scripts/tools/lint/check_chart_ship_surface.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_chart_ship_surface.py
         language: python
         pass_filenames: false
         # The image carrier already has content gates (image-pin-capability,
@@ -1993,9 +1993,9 @@ repos:
       - id: chart-pull-surface
         name: "chart pull surface — a chart the docs teach `oci://` must have a matching `helm push` (#1352)"
         # Chart.yaml is read through da-crdecode (ADR-036 §12), so the hook
-        # needs one: with_da_crdecode.sh builds it from this checkout when
+        # needs one: with_da_binaries.sh builds it from this checkout when
         # $DA_CRDECODE_BINARY is unset.
-        entry: bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_chart_pull_surface.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_chart_pull_surface.py
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -2021,14 +2021,14 @@ repos:
         # changed default or a deleted template does. Charts a release line
         # pushes are listed and skipped — NOT checked anywhere yet (see the
         # script). Needs history back to each version's first commit.
-        entry: python3 -X utf8 scripts/tools/lint/check_chart_version_bump.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_chart_version_bump.py
         language: python
         pass_filenames: false
         files: ^(helm/|scripts/tools/lint/check_chart_(version_bump|package_contents|ship_surface)\.py$)
 
       - id: devcontainer-dep-parity
         name: "dev container must declare every Python dep CI installs (#1254)"
-        entry: python3 -X utf8 scripts/tools/lint/check_devcontainer_dep_parity.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_devcontainer_dep_parity.py
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -2054,7 +2054,7 @@ repos:
         # no increment: true, no rate() of a gauge. Rule packs are read the way
         # Prometheus reads them (da-read). The runtime half (a real Oracle) is a
         # step of CI's Lint Rule Packs.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_exporter_queries.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_exporter_queries.py --ci
         language: python
         additional_dependencies: ['pyyaml', 'query-exporter==5.2.3']
         pass_filenames: false
@@ -2069,7 +2069,7 @@ repos:
         # in docker) is CI's Exporter Capture job.
         # always_run: pre-commit leaves deleted files out of `files:` matching,
         # and deleting a driver is one of the things this catches.
-        entry: python3 -X utf8 scripts/tools/lint/check_exporter_capture.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_exporter_capture.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -2082,7 +2082,7 @@ repos:
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_vmalert_coverage.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_vmalert_coverage.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -2100,7 +2100,7 @@ repos:
         # (non-empty exp_alerts), so a scale/renderer mix-up ("1%", "8500%")
         # shows in the fixture diff. Bidirectional baseline for the gap at
         # introduction. Read like vmalert-coverage-check (da-read / da-crdecode).
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_percent_render_pinned.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_percent_render_pinned.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -2114,11 +2114,11 @@ repos:
         # clusters. Zero findings: a rule keeps the label, or declares its
         # tenant-wide read in the comment block directly above it — there is no
         # list of allowed findings (#1200 retired the baseline and `--generate`).
-        entry: bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/lint/check_cluster_identity.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_cluster_identity.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|scripts/tools/lint/check_cluster_identity\.py|scripts/tools/_lib_metric_sources\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_read\.sh|components/da-read/.*)$
+        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|scripts/tools/lint/check_cluster_identity\.py|scripts/tools/_lib_metric_sources\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
       - id: rulepack-derived-check
         name: "rule-pack maintenance label → clause (every tenant alert's `maintenance: mute|page` decides its PromQL clause; #3309)"
@@ -2128,11 +2128,11 @@ repos:
         # scripts/tools/dx/generate_rulepack_derived.py), or when a maintenance
         # reference is not the canonical clause. Reads the packs the way
         # Prometheus' rule loader reads them (da-read; ADR-036 §12).
-        entry: bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/dx/generate_rulepack_derived.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_rulepack_derived.py --check
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|scripts/tools/dx/generate_rulepack_derived\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_read\.sh|components/da-read/.*)$
+        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|scripts/tools/dx/generate_rulepack_derived\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
       - id: orphan-recordings-check
         name: "orphan recording rules — every record must have a consumer across trees/dashboards/observed-map (TRK-339 WS2a / #1200)"
@@ -2141,7 +2141,7 @@ repos:
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_orphan_recordings.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_orphan_recordings.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -2161,7 +2161,7 @@ repos:
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh python3 -X utf8 scripts/tools/lint/check_metric_group_pairs.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_metric_group_pairs.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -2190,15 +2190,15 @@ repos:
         # declaration, or a critical alert that is not its warning alert's
         # twin (expr / labels / metric_group / for / annotation keys / name /
         # group); FOR_EXCEPTIONS is exit-locked (see the lint docstring).
-        entry: bash scripts/ops/with_da_read.sh python3 -X utf8 scripts/tools/lint/check_critical_tier_twins.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_critical_tier_twins.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: ^(?:rule-packs/(rule-pack-.*\.ya?ml|threshold-registry\.yaml)|scripts/tools/lint/check_critical_tier_twins\.py|scripts/tools/ops/_registry_lib\.py|scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_read\.sh|components/da-read/.*)$
+        files: ^(?:rule-packs/(rule-pack-.*\.ya?ml|threshold-registry\.yaml)|scripts/tools/lint/check_critical_tier_twins\.py|scripts/tools/ops/_registry_lib\.py|scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
       - id: undefined-tokens-check
         name: Detect JSX/CSS/HTML references to --da-* tokens not defined in design-tokens.css
-        entry: python3 -X utf8 scripts/tools/lint/check_undefined_tokens.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_undefined_tokens.py --ci
         language: python
         pass_filenames: false
         files: ^docs/.*\.(jsx|js|css|html)$
@@ -2211,7 +2211,7 @@ repos:
 
       - id: jsx-loader-compat-check
         name: Detect JSX-loader-incompatible module syntax (named exports / non-allowlist imports / require() calls)
-        entry: python3 -X utf8 scripts/tools/lint/check_jsx_loader_compat.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_jsx_loader_compat.py --ci
         language: python
         pass_filenames: false
         files: ^tools/portal/src/.*\.jsx$
@@ -2238,7 +2238,7 @@ repos:
         # `*`, `@`, `-`), so prose ("removed its dark: classes") is not hit.
       - id: window-x-no-fallback-check
         name: Forbid module-scope `const X = window.__X;` no-fallback reads (dev-rules.md §S6, TRK-237)
-        entry: python3 -X utf8 scripts/tools/lint/check_window_x_no_fallback.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_window_x_no_fallback.py --ci
         language: python
         pass_filenames: false
         files: ^tools/portal/src/(interactive|getting-started)/.*\.(jsx|js)$
@@ -2249,7 +2249,7 @@ repos:
 
       - id: skip-a11y-justification-check
         name: "Require TD-ticket justification for `skipA11y: true` (testing-playbook §LL v2.8.0 §5, TRK-239)"
-        entry: python3 -X utf8 scripts/tools/lint/check_skip_a11y_justification.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_skip_a11y_justification.py --ci
         language: python
         pass_filenames: false
         files: ^tests/e2e/.*\.spec\.ts$
@@ -2262,7 +2262,7 @@ repos:
 
       - id: playwright-rtl-drift-check
         name: Detect React Testing Library API names in Playwright specs (S#96; mechanical safety net for testing-playbook §LL §10)
-        entry: python3 -X utf8 scripts/tools/lint/check_playwright_rtl_drift.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_playwright_rtl_drift.py --ci
         language: python
         pass_filenames: false
         files: ^tests/e2e/.*\.spec\.ts$
@@ -2275,7 +2275,7 @@ repos:
 
       - id: workflow-git-push-permission-check
         name: "Forbid a git push step in .github/workflows/ without an explicit contents: write grant"
-        entry: python3 -X utf8 scripts/tools/lint/check_workflow_git_push_permissions.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_workflow_git_push_permissions.py --ci
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
@@ -2290,7 +2290,7 @@ repos:
 
       - id: unpinned-deps-check
         name: "Block unpinned pip/go/npm dependency installs in CI/build (#1158)"
-        entry: python3 -X utf8 scripts/tools/lint/check_unpinned_deps.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_unpinned_deps.py --ci
         language: python
         pass_filenames: false
         files: ^(\.github/workflows/.*\.ya?ml|\.github/actions/[^/]+/action\.ya?ml|Makefile|\.devcontainer/devcontainer\.json|(.*/)?Dockerfile|requirements/ci-constraints\.txt|scripts/tools/lint/check_unpinned_deps\.py)$

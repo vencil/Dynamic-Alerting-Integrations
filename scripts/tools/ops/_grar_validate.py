@@ -848,7 +848,12 @@ def platform_alert_identities(
             "tenant", [expr for _, expr in platform], records) if platform else [])
         for (labels, _), flow in zip(platform, flows):
             out.append(labels)
-            if "tenant" not in labels and flow["result"] != "dropped":
+            # #4447: "presence", not "result". `<kept> or vector(0)` is
+            # "dropped" (one series lacks tenant) and still fires with one;
+            # only a proof that no series carries it skips the second probe.
+            # The platform alert contract (test_generate_routes_orchestration)
+            # keeps every shipped alert either "never" or declaring tenant.
+            if "tenant" not in labels and flow["presence"] != "never":
                 out.append({**labels, "tenant": _FIRE_TIME_LABEL_VALUE})
         # The fallback names are a known subset of the shipped pack, so one
         # missing from a non-empty read is a well-formed loss the skip count
