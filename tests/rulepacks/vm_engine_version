@@ -10,13 +10,18 @@
 #      tests/rulepacks/test_vm_backend_parity.py): its test_engine_version_matches_pin
 #      asserts the live vmsingle reports THIS version — so an image digest left at the old
 #      version fails there, on the PR that changes this file (the anchor's scope);
-#   3. nightly-vm-replay.yaml (vmsingle image + vmalert from the vmutils tarball).
+#   3. nightly-vm-replay.yaml (vmsingle image + vmalert from the vmutils tarball);
+#   4. the per-PR reference validation — ci.yml "Lint Rule Packs" runs vmsingle from the
+#      victoria-metrics release tarball and vmalert from the vmutils tarball
+#      (tests/rulepacks/test_reference_validation_baseline.py, #1182).
 #
-# Bump: change VM_VERSION; take VMUTILS_SHA256 from the release's _checksums.txt
-# (vmutils-linux-amd64-v<ver>.tar.gz) and VMSINGLE_IMAGE_DIGEST from
+# Bump: change VM_VERSION; take VMUTILS_SHA256 and VMSINGLE_SHA256 from the release's
+# _checksums.txt (vmutils- / victoria-metrics-linux-amd64-v<ver>.tar.gz) and
+# VMSINGLE_IMAGE_DIGEST from
 # `docker buildx imagetools inspect docker.io/victoriametrics/victoria-metrics:v<ver>`
 # (the index digest). A wrong hash fails scripts/ops/_verify_download.sh; a wrong digest
 # fails the anchor — see docs/internal/backend-compat-baseline.md.
 VM_VERSION=1.146.0
 VMUTILS_SHA256=ec597bc2168d0792638ab0dc847e37041bace57a358bafa0da034c9fd438efac
+VMSINGLE_SHA256=20da3e2a3835d1071d2a7449df5f0e60c4095e970fb7713b1ff9aebc2040937e
 VMSINGLE_IMAGE_DIGEST=sha256:b8703ff12ed437effad4fc36492fec14824277f2890a5876b8a9e6cfe5139839

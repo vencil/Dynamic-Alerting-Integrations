@@ -28,6 +28,7 @@
 | `negative-oracle.yaml`, `negative-db2.yaml` | 良性函式庫（精確度探針） |
 | `candidate-{oracle,db2,k8s}.rules.yaml` | 出貨告警邏輯的 direct-predicate 形式（見各檔標頭） |
 | `divergence-ledger.yaml` | candidate ↔ 出貨規則的**宣告式分歧帳本**（sync gate 的輸入，見下節） |
+| `outcome-baseline.yaml` | 每條注入序列在本引擎的結果紀錄＋每個漏接／不響告警的原因（見「基線與重跑」） |
 | `tolerances.yaml` | ⚠️ **示意性質**的偵測時間上限 —— 並非由客戶 MTTA 推導而來 |
 
 ## ⛔ Candidate rules 不是生產規則的 proxy
@@ -85,63 +86,64 @@ candidate 的 `for:` / severity / raw-metric selector 與出貨 pack **逐條鎖
 本身，量測即失效；規則變更的正當性只能來自故障語意（vendor 行為、SRE 領域
 知識），波形庫只負責事後量測它。
 
-## 重跑（迴歸基線）
+## 基線與重跑
 
-需要 `vmsingle`（`:8428`）+ `vmalert`——dev-container 內兩支都已備妥：vmsingle 是
-`/tmp/vm/victoria-metrics-prod`、vmalert 是 `/tmp/vm/vmalert-prod`（`inject_waveform.py`
-依序探 `$VMALERT` → `PATH` → 後者）。
+每支 PR 都跑：CI 的 Lint Rule Packs job 把下列每個函式庫注入 vmsingle、以該引擎的
+candidate 重播、評分，逐筆與 [`outcome-baseline.yaml`](outcome-baseline.yaml) 比對
+（[`test_reference_validation_baseline.py`](../test_reference_validation_baseline.py)，
+#1182）。紀錄的是每條注入序列的結果：有沒有響、響了哪些告警、各自第一次開火的時間、
+must_detect 是命中還是漏接——任何一筆不同都紅，訊息點名是哪一筆、怎麼變的（新的、
+消失、提早、延後、痊癒、壞掉）。每個漏接與每條在本引擎所有函式庫都不響的 candidate
+告警，都要在同一檔寫明原因（`known_false_negatives`／`inert_alerts`）；原因不再成立
+的條目也紅。
+
+**改了 candidate、函式庫或注入／評分工具之後**，在本機重跑並重產紀錄：
+
+```sh
+REFVAL_REQUIRE=1 REFVAL_BASELINE_OUT=/tmp/outcome-baseline.yaml \
+    python3 -m pytest tests/rulepacks/test_reference_validation_baseline.py
+```
+
+看 `/tmp/outcome-baseline.yaml` 對現行紀錄的 diff，補上標成 `TODO` 的原因，蓋回
+`outcome-baseline.yaml`。**新增函式庫**時，先在紀錄的 `libraries` 加一筆
+`<檔名>: {rules: candidate-<engine>.rules.yaml, cases: []}` 再重跑：它的 case 會以
+「new case」出現在重產檔裡。CI 那一步失敗時，同一份重產檔以 artifact
+`outcome-baseline-regenerated` 上傳。
+
+需要 `vmsingle`（`$REFVAL_VM_URL`，預設 `:8428`，`-retentionPeriod=100y`）＋ `vmalert`
+（`$VMALERT` → `PATH` → `/tmp/vm/vmalert-prod`）。
 
 ⛔ **本檔不複製一份安裝指令**——版本與 SHA 只能有一份，手抄第二份正是這個 repo
 在消滅的病。可執行的配方在 CI workflow 裡，照抄那裡：
 
 | 要裝什麼 | 唯一可執行來源 |
 |---|---|
-| `vmalert`（本節用的） | [`nightly-vm-replay.yaml`](../../../.github/workflows/nightly-vm-replay.yaml) 的 `Install vmalert (from the pinned vmutils tarball)` step |
-| `vmalert-tool`（⚠️ **本節不需要**，列此僅為指出與上一列 SHA 同源） | [`ci.yml`](../../../.github/workflows/ci.yml) 的 `Install vmalert-tool (VictoriaMetrics MetricsQL unit-test engine)` step（**同一份** vmutils tarball，同一組 SHA-256——下方重跑指令不會用到它） |
-| `vmsingle` | `nightly-vm-replay.yaml` 的 `Start pinned VictoriaMetrics (vmsingle, -retentionPeriod=100y)` step（digest-pinned image） |
+| `vmsingle` 與 `vmalert`（本節用的） | [`ci.yml`](../../../.github/workflows/ci.yml) 的 `Start vmsingle (pinned release tarball) for the reference validation` step（vmalert 取自同 job 已驗證的 vmutils tarball） |
+| `vmalert-tool`（⚠️ **本節不需要**，列此僅為指出與上一列 vmalert 同源） | [`ci.yml`](../../../.github/workflows/ci.yml) 的 `Install vmalert-tool (VictoriaMetrics MetricsQL unit-test engine)` step（**同一份** vmutils tarball，同一組 SHA-256） |
+| `vmsingle`（Docker image，nightly 用） | [`nightly-vm-replay.yaml`](../../../.github/workflows/nightly-vm-replay.yaml) 的 `Start pinned VictoriaMetrics (vmsingle, -retentionPeriod=100y)` step（digest-pinned image） |
 
-**版本從哪裡讀**：以上每一處都 `. tests/rulepacks/vm_engine_version`，取 `VM_VERSION`、
-`VMUTILS_SHA256` 與 `VMSINGLE_IMAGE_DIGEST`——VM 釘版的單一 SSOT（現值見該檔），workflow
-自己不寫任何值（`tests/shared/test_vm_engine_pin.py` 抓副本）。vmutils tarball 由
+**版本從哪裡讀**：以上每一處都 `. tests/rulepacks/vm_engine_version`，取 `VM_VERSION`
+與各產物的 hash——VM 釘版的單一 SSOT（現值見該檔），workflow 自己不寫任何值
+（`tests/shared/test_vm_engine_pin.py` 抓副本）。tarball 由
 `scripts/ops/_verify_download.sh` 比對 SHA-256，改版號沒改 hash 即 fail；image 的 tag 由
 `VM_VERSION` 組出，digest 沒跟著換的話，anchor 的 `test_engine_version_matches_pin`
-在改這個檔的 PR 上 fail。
-
-bump 程序、以及 dev-container 的 vmsingle 為何來自**另一包** tarball，見
+在改這個檔的 PR 上 fail。bump 程序見
 [`backend-compat-baseline.md`](../../../docs/internal/backend-compat-baseline.md)
 的「版本 pin 單一 SSOT」條。
 
-⚠️ [ADR-030](../../../docs/adr/030-decision-layer-migration-validation.md) **沒有** VM 安裝
-說明（本節原本指向那裡），且該 ADR 已宣告凍結、不再擴充——安裝面的 SSOT 只在上表。
+**`-replay.rulesDelay` 用 1s**：它只延後讀 recording rule 的規則，而 candidate 沒有
+recording rule（測試斷言）；7 個函式庫在 30s、6s、1s 下量到的 312 筆結果逐筆相同。
+candidate 加了 recording rule 就要重量。
 
-每個函式庫：
+單看一個函式庫（不比對紀錄）：
 
 ```sh
-# 驗證 → 注入 → 評分（--rules-delay-s 30 是 for:-alert 的 ALERTS 可見性所必需）
 python3 scripts/tools/dx/waveform_compile.py --check <lib>.yaml
 python3 scripts/tools/dx/inject_waveform.py --vm-url http://localhost:8428 \
-    --vmalert /tmp/vm/vmalert-prod --rules candidate-<engine>.rules.yaml \
-    --rules-delay-s 30 --seed 1 --out /tmp/<lib>-inject.json <lib>.yaml
+    --rules candidate-<engine>.rules.yaml --rules-delay-s 1 --seed 1 \
+    --out /tmp/<lib>-inject.json <lib>.yaml
 python3 scripts/tools/dx/waveform_score.py /tmp/<lib>-inject.json --tolerances tolerances.yaml
 ```
-
-## 結果摘要（首次執行，2026-07-19；⚠️ 先於 WS4a-1 保真度修復）
-
-> ⚠️ 下表數字是**保真度修復前**（candidate `for:`/selector 漂移、K8s 波形 ns 在
-> 出貨 selector 面之外、#1184/#1188 出貨修正未回鏡）量出來的——僅供歷史對照，
-> 不作為基線；基線＝修復後依上節政策重跑的 run#1。
-
-| 指標 | 數值 |
-|---|---|
-| Recall（Oracle+DB2，作者 1） | 51/67 = **76.1%** |
-| Precision（Oracle+DB2） | ≈ **71.8%**（20 個良性案例誤觸發） |
-| F1 | ≈ **73.9%** |
-| Recall —— Linux-on-K8s | 23/35 = **65.7%** |
-| Recall —— 作者 2（n=2） | Oracle 100% · DB2 57.9% |
-
-⚠️ **所使用的門檻是 rule-pack 標頭中的*文件範例*值，不是出貨的作用中預設值**
-（Oracle/DB2 的 `_defaults.yaml` 一個都沒帶 —— 見 findings）。Precision 對門檻很敏感：
-每一次過度觸發都是一個忙碌但良性的型態超過了偏低的範例門檻。
 
 ## Findings → 追蹤中的 issue
 
