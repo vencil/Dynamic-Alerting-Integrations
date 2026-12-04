@@ -1129,6 +1129,12 @@ def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
     Checks:
       - tests/e2e/package.json "version" field
       - JSX tool frontmatter "version:" field
+
+    A file this check cannot read (a FIFO, a dangling link, EACCES, text
+    that is not UTF-8) is ``OutputWriteError`` from ``_read_doc`` — rc 2,
+    as for every other file this tool reads (#4295) — not a finding: the
+    tree may be fine, the reading could not be had. What the file *says*
+    (absent, malformed JSON, no usable version, drift) stays a finding.
     """
     issues = []
     e2e_pkg = REPO_ROOT / "tests" / "e2e" / "package.json"
@@ -1153,7 +1159,8 @@ def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
     # very fix, and found by blind review.
     rel = str(e2e_pkg.relative_to(REPO_ROOT)) if e2e_pkg.is_absolute() \
         else str(e2e_pkg)
-    if not e2e_pkg.exists():
+    # lexists: a dangling link is a read error, not "is missing" (#4295).
+    if not os.path.lexists(e2e_pkg):
         issues.append(Issue(
             "e2e-package-version", "error", rel, 0,
             "is missing, so the version it pins was never compared against "
@@ -1162,16 +1169,14 @@ def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
     else:
         _UNREAD = object()
         pkg = _UNREAD
+        text = _read_doc(e2e_pkg)
         try:
-            if is_special_file(e2e_pkg):  # #4295: a FIFO blocks the read
-                raise OSError(None, "not a regular file")
-            pkg = json.loads(e2e_pkg.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
-            why = exc.strerror if isinstance(exc, OSError) and exc.strerror else exc
+            pkg = json.loads(text)
+        except json.JSONDecodeError as exc:
             issues.append(Issue(
                 "e2e-package-version", "error", rel, 0,
-                f"could not be read, so its version was never compared "
-                f"against the platform version: {why}",
+                f"is not valid JSON, so its version was never compared "
+                f"against the platform version: {exc}",
             ))
         if pkg is not _UNREAD:
             found = pkg.get("version") if isinstance(pkg, dict) else None
@@ -1232,25 +1237,9 @@ def check_e2e_and_jsx_versions(expected_platform: str) -> List[Issue]:
         ))
     else:
         for jsx_file in sorted(jsx_dir.rglob("*.jsx")):
-            # The e2e half turns an unreadable file into a named Issue; this
-            # half used to let it raise. A file that is unreadable, or that
-            # disappears between the rglob and the read, would abort the
-            # whole validator with a traceback and no Issue at all — the
-            # same "the check went quiet" class this block argues against,
-            # in crash form.
-            try:
-                if is_special_file(jsx_file):  # #4295: a FIFO blocks the read
-                    raise OSError(None, "not a regular file")
-                content = jsx_file.read_text(encoding="utf-8",
-                                             errors="replace")
-            except OSError as exc:
-                issues.append(Issue(
-                    "jsx-frontmatter-version", "error",
-                    str(jsx_file.relative_to(REPO_ROOT)), 0,
-                    f"could not be read, so its frontmatter version was "
-                    f"never compared: {exc.strerror or exc}",
-                ))
-                continue
+            # A file that cannot be read (or vanished since the rglob) once
+            # aborted the run with a traceback; it is rc 2 naming it (#4295).
+            content = _read_doc(jsx_file)
             # JSX frontmatter is between --- delimiters
             if not content.startswith("---"):
                 continue

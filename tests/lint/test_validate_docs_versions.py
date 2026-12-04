@@ -230,18 +230,43 @@ def test_a_scanned_fifo_is_refused_before_the_read(tmp_path):
     assert "x.md" in proc.stdout and "not a regular file" in proc.stdout
 
 
-@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
-def test_a_jsx_fifo_is_a_named_issue_not_a_hang(tmp_path):
+@pytest.mark.parametrize("target", ["e2e", "jsx"])
+@pytest.mark.parametrize("case", ["fifo", "not_utf8", "dangling"])
+def test_an_e2e_or_jsx_file_it_cannot_read_is_rc_2_not_a_finding(tmp_path, target, case):
+    """#4295: the e2e package.json and the portal JSX read the way every
+    other file here does. Unreadable is no verdict on the tree (rc 2 naming
+    the file), not a finding — and a dangling package.json is not "missing"."""
+    from _platform_fs import symlink_or_skip
+    e2e = tmp_path / "tests" / "e2e"
+    e2e.mkdir(parents=True)
     jsx = tmp_path / mod.PORTAL_JSX_FRONTMATTER_ROOT
     jsx.mkdir(parents=True)
-    os.mkfifo(jsx / "x.jsx")
+    if target == "e2e":
+        f = e2e / "package.json"
+    else:
+        (e2e / "package.json").write_text('{"version": "9.9.9"}', encoding="utf-8")
+        f = jsx / "x.jsx"
+    if case == "fifo":
+        if not hasattr(os, "mkfifo"):
+            pytest.skip("no FIFOs on this platform")
+        os.mkfifo(f)
+    elif case == "dangling":
+        symlink_or_skip(tmp_path / "nowhere", f)
+    else:
+        f.write_bytes(b'{"version": "9.9.9 \xff"}')
     proc = _child(tmp_path, (
         "mod.REPO_ROOT = root\n"
-        "for i in mod.check_e2e_and_jsx_versions('9.9.9'):\n"
-        "    print(i.file, i.message)\n"))
+        "try:\n"
+        "    issues = mod.check_e2e_and_jsx_versions('9.9.9')\n"
+        "except OutputWriteError as e:\n"
+        "    print('READ-ERROR', e)\n"
+        "else:\n"
+        "    print('ISSUES', [(i.file, i.message) for i in issues])\n"))
     assert proc.returncode == 0, proc.stderr
-    assert "x.jsx could not be read" in proc.stdout
-    assert proc.stdout.rstrip().endswith("never compared: not a regular file"), proc.stdout
+    why = {"fifo": "not a regular file", "not_utf8": "not UTF-8",
+           "dangling": "(errno 2)"}[case]
+    assert proc.stdout.startswith("READ-ERROR cannot read "), proc.stdout
+    assert f.name in proc.stdout and why in proc.stdout, proc.stdout
 
 
 @pytest.mark.parametrize("source", ["CLAUDE_MD", "DA_TOOLS_VERSION", "CHART_YAML"])
@@ -289,20 +314,6 @@ def test_a_dangling_mkdocs_yml_is_a_read_error_not_absent(monkeypatch, tmp_path)
     import _lib_output
     with pytest.raises(_lib_output.OutputWriteError, match="mkdocs.yml"):
         mod.check_mkdocs_extra_versions({"platform": "1.0.0"})
-
-
-@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
-def test_an_e2e_package_json_fifo_is_a_named_issue_not_a_hang(tmp_path):
-    (tmp_path / "tests" / "e2e").mkdir(parents=True)
-    os.mkfifo(tmp_path / "tests" / "e2e" / "package.json")
-    proc = _child(tmp_path, (
-        "mod.REPO_ROOT = root\n"
-        "for i in mod.check_e2e_and_jsx_versions('9.9.9'):\n"
-        "    print(i.file, i.message)\n"))
-    assert proc.returncode == 0, proc.stderr
-    line = next(ln for ln in proc.stdout.splitlines() if "package.json" in ln)
-    assert line.endswith("could not be read, so its version was never compared "
-                         "against the platform version: not a regular file"), line
 
 
 @pytest.mark.parametrize("case", ["not_utf8", "dangling"])
@@ -1284,15 +1295,16 @@ class TestNeitherHalfOfTheVersionCheckCanBeSwitchedOffInSilence:
             tmp_path, monkeypatch, body='{"version": "2.9.0"}',
             jsx="---\ntitle: probe\nversion: v2.9.0\n---\nbody\n") == []
 
-    def test_an_unreadable_jsx_file_is_an_error_not_a_traceback(
+    def test_an_unreadable_jsx_file_is_named_not_a_traceback(
             self, tmp_path, monkeypatch):
-        """⛔ The e2e half names an unreadable file; this half used to raise.
+        """⛔ This half once let an unreadable file raise.
 
         A file that disappears between the `rglob` and the read, or that
-        cannot be opened, took the whole validator down with a traceback
-        and produced no Issue — louder than a silent skip, but it still
-        ends with nothing checked and, under `--fix`, with the traceback
-        landing in the middle of a repair run.
+        cannot be opened, took the whole validator down with a traceback —
+        louder than a silent skip, but it still ended with nothing checked.
+        It became a finding (#1484); since #4295 it is the read error every
+        file of this tool gets: `OutputWriteError` naming the file, one line
+        at rc 2 at `main`, no verdict on a tree that could not be read.
         """
         tmp_path = self._tree(tmp_path, body='{"version": "2.9.0"}',
                               jsx="---\nversion: v2.9.0\n---\n")
@@ -1308,12 +1320,10 @@ class TestNeitherHalfOfTheVersionCheckCanBeSwitchedOffInSilence:
             return real_read(self, *a, **kw)
 
         monkeypatch.setattr(Path, "read_text", _boom)
-        issues = mod.check_e2e_and_jsx_versions("2.9.0")
-        jsx = [i for i in issues if i.check == "jsx-frontmatter-version"]
-        assert jsx, "the unreadable file produced no issue at all"
-        assert jsx[0].severity == "error"
-        assert "probe.jsx" in jsx[0].file
-        assert "never compared" in jsx[0].message, jsx[0].message
+        from _lib_output import OutputWriteError
+        with pytest.raises(OutputWriteError) as exc:
+            mod.check_e2e_and_jsx_versions("2.9.0")
+        assert "probe.jsx" in str(exc.value) and "Permission denied" in str(exc.value)
 
 class TestFixDoesNotTurnTheGateOff:
     """#1483 — `--ci --fix` exited 0 no matter what.
