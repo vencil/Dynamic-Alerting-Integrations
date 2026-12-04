@@ -28,7 +28,6 @@ on:
       # The `push` list below is hand-written and not held to the
       # measurement. Do not edit between the markers.
       # BEGIN GENERATED path-trace (scripts/ops/workflow_path_filter.py generate)
-      - "*"
       - ".github/path-traces/forge-e2e-github.yaml.json"
       - "components/tenant-api/internal/github/*"
       - "components/tenant-api/internal/gitlab/*"

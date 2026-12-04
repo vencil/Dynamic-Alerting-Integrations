@@ -34,7 +34,6 @@
       ],
       "import_dirs": [],
       "listed": [
-        ".",
         "components/tenant-api/internal/github",
         "components/tenant-api/internal/gitlab",
         "components/tenant-api/internal/platform",
