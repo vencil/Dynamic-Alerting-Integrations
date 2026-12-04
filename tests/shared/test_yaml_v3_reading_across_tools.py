@@ -258,8 +258,6 @@ _NOT_PROBED: dict[str, str] = {
                                             "Prometheus configs and Prometheus rule files "
                                             "through da-crdecode / da-read (ADR-036 §12)"),
     "ops/generate_rule_pack_split.py": _PROSE_ONLY + "; reads rule packs",
-    "_lib_partition_owner.py": _PROSE_ONLY + ("; renders the rule packs' partition-owner "
-                                              "join (#4391) from constants, reads no file"),
     "_lib_metric_sources.py": _PROSE_ONLY + ("; the metric family → source table and "
                                              "operator-generate's portability derivation "
                                              "(#1595 D1b): reads PromQL strings handed to it"),

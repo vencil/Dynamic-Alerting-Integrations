@@ -4,7 +4,7 @@
 One database instance can serve several tenants. Its exporter is scraped
 once, under the tenant that owns it (the namespace tenant); the tenant whose
 data lives in a partition (an Oracle or DB2 tablespace) gets the partition's
-series only through a declaration the OWNER writes in conf.d
+series only through a declaration the OWNER writes in its own tenant file
 (``_partition_owners``). The threshold-exporter serves each entry as
 
     da_partition_owner{tenant=<owner>, partition_instance, tablespace, partition_tenant} 1
