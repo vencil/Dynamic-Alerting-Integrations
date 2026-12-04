@@ -165,6 +165,7 @@ import importlib.util
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -1763,21 +1764,9 @@ def test_json_mode_stdout_is_one_document_iff_the_tool_returned_a_report(
 # are parsed — `ArgumentParser.parse_args` returns, then raises — so the crash
 # is in --json mode, past the tool's own argument checks. One recipe per tool
 # (its first non-rejecting one) is enough: the crash path does not depend on
-# the mode.
-_INJECTED = "injected crash (#3094)"
-_CRASH_WRAPPER = f"""
-import argparse, os, runpy, sys
-tools_dir, script = sys.argv[1], sys.argv[2]
-sys.argv = sys.argv[2:]
-sys.path.insert(0, os.path.dirname(script))
-sys.path.insert(0, tools_dir)
-_parse = argparse.ArgumentParser.parse_args
-def _parse_then_crash(self, *args, **kwargs):
-    _parse(self, *args, **kwargs)
-    raise RuntimeError({_INJECTED!r})
-argparse.ArgumentParser.parse_args = _parse_then_crash
-runpy.run_path(script, run_name="__main__")
-"""
+# the mode. The runner is shared with the dx gate (#4206 §4).
+CRASH_RUNNER = Path(__file__).with_name("_crash_runner.py")
+_INJECTED = runpy.run_path(str(CRASH_RUNNER))["INJECTED"]
 CRASH_RECIPES = list({r.tool: r for r in reversed(RECIPES)
                       if not r.expect_caller_error}.values())
 
@@ -1865,7 +1854,7 @@ def test_a_crash_in_json_mode_leaves_stdout_empty(
     if recipe.fake_cm is not None:
         env["FAKE_KUBECTL_CM"] = recipe.fake_cm
     proc = subprocess.run(
-        [sys.executable, "-c", _CRASH_WRAPPER, str(root / "scripts" / "tools"), str(script),
+        [sys.executable, str(CRASH_RUNNER), str(root / "scripts" / "tools"), str(script),
          *recipe.build(tmp_path, stub_url)],
         capture_output=True, timeout=TIMEOUT_S, cwd=str(root), env=env,
         encoding="utf-8", errors="replace",

@@ -50,7 +50,8 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout, find_project_root  # noqa: E402
 from _lib_confd import duplicate_declarations, tenant_declarations  # noqa: E402  (#2049)
-from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, encode_json  # noqa: E402
+from _lib_exitcodes import (  # noqa: E402
+    EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report, encode_json)
 from _lib_io import (  # noqa: E402  (#1789; #3276)
     YamlFileError, exit_on_output_write_error, safe_label, write_operator_output)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
@@ -483,7 +484,7 @@ def _print_lines(lines: "list[str]", head: str) -> None:
 
 
 @exit_on_output_write_error
-def main() -> None:
+def main() -> "int | Report":
     try_utf8_stdout()
     parser = argparse.ArgumentParser(
         description="Describe effective tenant config as da-guard effective resolves it (ADR-017, ADR-036).",
@@ -638,13 +639,27 @@ def main() -> None:
           file=sys.stderr)
     warn_not_read(scanner)
 
-    def _output(data: Any) -> str:
+    def _as_yaml() -> bool:
         if args.format == "yaml":
             if yaml:
-                return yaml.dump(data, default_flow_style=False, allow_unicode=True, sort_keys=False)
+                return True
             print("⚠️  PyYAML not installed — falling back to JSON output "
                   "(pip install pyyaml)", file=sys.stderr)
-        return encode_json(data)  # #4206: the one JSON encoder
+        return False
+
+    def _text(data: Any) -> str:
+        """The document as -o writes it (#4206: JSON from the one encoder)."""
+        if _as_yaml():
+            return yaml.dump(data, default_flow_style=False, allow_unicode=True, sort_keys=False)
+        return encode_json(data)
+
+    def _emit(data: Any, status: int = EXIT_OK) -> "int | Report":
+        """The document on stdout: JSON is returned for run() to write (#4206
+        §4: stdout carries a document only when a Report reaches run())."""
+        if _as_yaml():
+            print(yaml.dump(data, default_flow_style=False, allow_unicode=True, sort_keys=False))
+            return status
+        return Report(data, status)
 
     # #2049: THE checkpoint for "this tenant is declared by more than one
     # carrier". Every mode that names a tenant (default, --show-sources,
@@ -693,19 +708,22 @@ def main() -> None:
                     result[tid].update(fields)
         if scanner.refused is not None:
             print(f"❌ no other tenant is described: {scanner.refused}.", file=sys.stderr)
-        out = _output(result)
+        status = EXIT_VIOLATION if duplicated else EXIT_OK
         if args.output:
+            out = _text(result)
             # Newline-terminated as stdout's copy is (yaml.dump ends with one).
             write_operator_output(args.output, out if out.endswith("\n") else out + "\n",
                                   flag="-o/--output")
             print(f"✅ Written {len(result)} tenants to {args.output}", file=sys.stderr)
+            outcome: "int | Report" = status
         else:
-            print(out)
+            outcome = _emit(result, status)
+        # Last on stderr, as before #4206 §4 (a JSON document is written by
+        # run() after this returns, on stdout).
         if duplicated:
             print(f"❌ {duplicated} tenant(s) not described: declared in more "
                   f"than one file (see above).", file=sys.stderr)
-            sys.exit(EXIT_VIOLATION)
-        return
+        return outcome
 
     if not args.tenant_id:
         parser.error("tenant_id is required (or use --all)")
@@ -720,8 +738,7 @@ def main() -> None:
     # --diff mode
     if args.diff:
         _require(args.diff)
-        print(_output(scanner.diff_tenants(tid, args.diff)))
-        return
+        return _emit(scanner.diff_tenants(tid, args.diff))
 
     # --what-if mode: these bytes at this tree path
     if draft is not None:
@@ -730,8 +747,7 @@ def main() -> None:
         except WhatIfError as e:
             print(f"❌ {e}", file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
-        print(_output(result))
-        return
+        return _emit(result)
 
     # Default: show effective config
     if args.show_sources:
@@ -748,7 +764,7 @@ def main() -> None:
     # Beside effective_config, never inside it: that one is Go's value as is (#3230).
     declared = {tid: scanner.tenants[tid].effective_config}
     result.update((custom_alerts_fields(scanner.conf_d, declared) or {}).get(tid, {}))
-    print(_output(result))
+    return _emit(result)
 
 
 if __name__ == "__main__":
