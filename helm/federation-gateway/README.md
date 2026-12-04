@@ -176,7 +176,7 @@ Which read APIs a tenant can call through the gateway depends on the mode:
   wedges in `ContainerCreating` with a `FailedMount` event and recovers on its
   own once the ConfigMap appears. Loud to `kubectl describe`, but invisible to
   this platform's alerting, which deliberately excludes `ContainerCreating` as
-  normal startup (see `VectorProjectionGateStuck` in
+  normal startup (see `LogProjectionGeneratorStuck` in
   `configmap-rules-platform.yaml`). It would also turn the next rollout of every
   already-misconfigured deployment into an outage.
 - ⛔ **The invariant is a three-way equality, not a two-way one**:

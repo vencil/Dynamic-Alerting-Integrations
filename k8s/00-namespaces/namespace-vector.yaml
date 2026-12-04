@@ -16,7 +16,8 @@
 # privileged BY DESIGN.
 #
 # ⛔ Single-workload namespace by design: only the Vector log shipper (and
-# its projection-gate init-container) belongs here. Do NOT co-locate other
+# its log-projection generator, a non-root Deployment of the same chart)
+# belongs here. Do NOT co-locate other
 # components — anything scheduled here escapes restricted admission, and the
 # victorialogs NetworkPolicy admits this namespace together with Vector's pod
 # label, which any pod here can wear

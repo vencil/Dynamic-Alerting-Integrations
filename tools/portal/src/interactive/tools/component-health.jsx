@@ -2,7 +2,6 @@
 title: "Component Health Dashboard"
 version: v2.9.0
 lang: en
-related: [threshold-heatmap, config-lint]
 ---
 
 import React, { useState, useMemo } from 'react';

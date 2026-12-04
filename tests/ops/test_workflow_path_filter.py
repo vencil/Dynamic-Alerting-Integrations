@@ -1780,18 +1780,22 @@ def test_the_motivating_files_are_in_the_generated_region() -> None:
                      "requirements/ci-constraints.txt",                # pip's `-c`
                      "Makefile",                                       # read by make
                      ".python-version",                                # read by setup-python
-                     # Read by every `make`: the Makefile's `CHART_VER :=
-                     # $(shell grep … Chart.yaml)` runs when it is parsed. The
-                     # Python tracer this replaced never saw it, and nobody
-                     # had listed it by hand.
-                     "helm/threshold-exporter/Chart.yaml",
                      "scripts/ops/go_build.sh",                        # read by sh
                      "scripts/ops/workflow_path_filter.py",            # MACHINERY
                      "scripts/ops/atime_trace.py",                     # MACHINERY
                      "scripts/ops/paths_filter_glob.py",               # …and its import
-                     "components/threshold-exporter/app/third_party/yaml.v3/*.go",
                      "components/threshold-exporter/app/go.sum"):
         assert expected in traced.block, expected
+    # In a directory the job listed, so its `<dir>/*` stands for it (#4389):
+    # Chart.yaml is read by every `make` — the Makefile's `CHART_VER :=
+    # $(shell grep … Chart.yaml)` runs when it is parsed; the Python tracer
+    # this replaced never saw it, and nobody had listed it by hand.
+    for listed, a_file in (
+            ("helm/threshold-exporter/*", "helm/threshold-exporter/Chart.yaml"),
+            ("components/threshold-exporter/app/third_party/yaml.v3/*",
+             "components/threshold-exporter/app/third_party/yaml.v3/yaml.go")):
+        assert listed in traced.block, listed
+        assert paths_filter_glob.on_paths_covers(traced.paths_now(), a_file), a_file
     # Every one of those but MACHINERY and the closure is there because the
     # committed trace names it — measured, not listed by hand.
     job = traced.trace["jobs"]["resolve"]
@@ -1854,14 +1858,10 @@ def test_the_real_ledger_holds_both_kinds_and_the_ruled_members() -> None:
         "bench-gate-pr.yaml", "bench-probe-write-latency.yaml",
         "bench-workload-effect.yaml", "bench-workload-record.yaml"]
     assert wpf.READ_ASSERTION_ORDER == ()
-    # Traced before `listed` existed, and runnable only in CI; each leaves
-    # with a `merge` of a CI run's `--out` files. The ones recorded with it
-    # are not here (generate --check: UNLISTED / STALE); backtest.yaml left
-    # with #4446's merge (#4387).
-    assert sorted(wpf.LISTINGS_NOT_RECORDED) == [
-        "component-docker-build.yaml", "forge-e2e-github.yaml",
-        "image-ref-resolve.yaml"]
-    assert all(len(why) > 20 for why in wpf.LISTINGS_NOT_RECORDED.values())
+    # Every trace records its listings: backtest.yaml left with #4446's
+    # merge (#4387), the last three with #4389's (generate --check: UNLISTED /
+    # STALE keeps it so).
+    assert wpf.LISTINGS_NOT_RECORDED == {}
 
 
 def test_every_listed_directory_of_every_traced_workflow_is_covered_for_a_new_file() -> None:

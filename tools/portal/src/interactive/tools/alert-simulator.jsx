@@ -2,7 +2,6 @@
 title: "Alert Simulator"
 version: v2.9.0
 lang: en
-related: [alert-timeline, runbook-viewer, config-lint]
 ---
 
 import React, { useState, useMemo } from 'react';

@@ -15,8 +15,8 @@
 | nginx | nginx-prometheus-exporter | 9 | 7 |
 | operational | threshold-exporter 運營模式 | 0 | 4 |
 | oracle | query-exporter | 15 | 13 |
-| platform | threshold-exporter 自監控 | 1 | 60 |
+| platform | threshold-exporter 自監控 | 1 | 64 |
 | postgresql | postgres_exporter | 8 | 8 |
 | rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
 | redis | redis_exporter | 12 | 10 |
-| **合計** | | **176** | **210** |
+| **合計** | | **176** | **214** |

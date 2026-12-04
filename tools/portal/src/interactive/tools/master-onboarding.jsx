@@ -2,7 +2,6 @@
 title: "Master Onboarding — Dual Entry"
 version: v2.9.0
 lang: en
-related: [cicd-setup-wizard, deployment-wizard, onboarding-checklist, tenant-manager, alert-simulator]
 ---
 
 import React, { useState, useMemo } from 'react';

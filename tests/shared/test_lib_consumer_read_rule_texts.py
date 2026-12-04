@@ -82,6 +82,54 @@ def test_texts_without_da_read_fail_by_name(monkeypatch, tmp_path) -> None:
     assert not isinstance(exc_info.value, cr.InputRefused)
 
 
+# #4296: a temporary file that cannot be written is the reading that could
+# not be had — ConsumerReadError, as for a missing binary — not an OSError
+# for the crash handler. Measured under a real file-size limit (`ulimit -f`,
+# set without a shell) in a child process, so this process keeps its own.
+def test_a_temporary_file_that_cannot_be_written_is_a_consumer_read_error() -> None:
+    import subprocess
+    import sys
+    resource = pytest.importorskip("resource")
+    tools = os.path.dirname(cr.__file__)
+    code = (
+        "import os, sys\n"
+        f"sys.path.insert(0, {tools!r})\n"
+        "import _lib_consumer_read as cr, _lib_tool_fault as tf\n"
+        "try:\n"
+        "    cr.prometheus_rule_text_results([('a', 'x' * 4096)])\n"
+        "except cr.ConsumerReadError as e:\n"
+        "    print(type(e).__name__, '|', e)\n"
+        "print([f.as_dict() for f in tf.faults()])\n")
+
+    def _one_block():
+        resource.setrlimit(resource.RLIMIT_FSIZE, (1024, 1024))
+
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                          encoding="utf-8", timeout=60, preexec_fn=_one_block)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.startswith("ConsumerReadError | cannot write da-read's rule files"), proc.stdout
+    assert "File too large" in proc.stdout
+    # da-read did not run: a tool fault, so the generator service answers 503
+    # rather than findings against the write it was judging.
+    assert "{'binary': 'da-read', 'subcommand': 'prometheus-rules', 'reason': 'exec_failed'}" in proc.stdout
+
+
+def test_a_temporary_directory_that_cannot_be_made_is_a_consumer_read_error(monkeypatch) -> None:
+    def refuse(*_a, **_k):
+        raise OSError(28, "No space left on device")
+
+    import _lib_tool_fault
+    _lib_tool_fault.clear()
+    monkeypatch.setattr(cr.tempfile, "TemporaryDirectory", refuse)
+    with pytest.raises(cr.ConsumerReadError, match="cannot create a temporary directory") as exc_info:
+        cr.prometheus_rule_text_results([("a", RULES)])
+    assert not isinstance(exc_info.value, cr.InputRefused)
+    assert str(exc_info.value).endswith(": No space left on device")  # no path in it
+    assert [f.as_dict() for f in _lib_tool_fault.faults()] == [
+        {"binary": "da-read", "subcommand": "prometheus-rules", "reason": "exec_failed"}]
+    _lib_tool_fault.clear()
+
+
 # ── manifest_rule_file_results ────────────────────────────────────────
 
 def _cm(data: str = "", binary_data: str = "", name: str = "r") -> str:

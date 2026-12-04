@@ -2,6 +2,7 @@
   "jobs": {
     "config-diff": {
       "files": [
+        ".gitattributes",
         ".github/actions/go-build-cache/action.yml",
         ".python-version",
         "Makefile",
@@ -315,6 +316,7 @@
         "components/threshold-exporter/app/pkg/config/builtin_defaults_test.go",
         "components/threshold-exporter/app/pkg/config/builtin_off_test.go",
         "components/threshold-exporter/app/pkg/config/canonical_json_nonfinite_test.go",
+        "components/threshold-exporter/app/pkg/config/canonical_maps_test.go",
         "components/threshold-exporter/app/pkg/config/confd_mode.go",
         "components/threshold-exporter/app/pkg/config/config_file.go",
         "components/threshold-exporter/app/pkg/config/config_file_test.go",
