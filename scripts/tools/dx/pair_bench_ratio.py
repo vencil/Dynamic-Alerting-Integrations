@@ -89,7 +89,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import os
 import pathlib
 import re
@@ -104,6 +103,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_exitcodes import json_file_text  # noqa: E402  (#4206: the one format)
 from _lib_io import (  # noqa: E402  (#1789; #3982)
     ensure_dir, exit_on_output_write_error, write_operator_output)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
@@ -447,7 +447,7 @@ def main() -> int:
     # so its failure names that directory; the write keeps naming the file.
     ensure_dir(args.out.parent, flag="--out")
     write_operator_output(str(args.out),
-                          json.dumps(payload, indent=2, sort_keys=True) + "\n",
+                          json_file_text(payload, flag="--out"),
                           flag="--out")
 
     print(f"[pair_bench_ratio] reference {args.reference_tag} on {ref_cpu}")

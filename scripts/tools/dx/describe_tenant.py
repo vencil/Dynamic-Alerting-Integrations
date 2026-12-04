@@ -50,7 +50,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout, find_project_root  # noqa: E402
 from _lib_confd import duplicate_declarations, tenant_declarations  # noqa: E402  (#2049)
-from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, encode_json  # noqa: E402
 from _lib_io import (  # noqa: E402  (#1789; #3276)
     YamlFileError, exit_on_output_write_error, safe_label, write_operator_output)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
@@ -639,13 +639,12 @@ def main() -> None:
     warn_not_read(scanner)
 
     def _output(data: Any) -> str:
-        import json
         if args.format == "yaml":
             if yaml:
                 return yaml.dump(data, default_flow_style=False, allow_unicode=True, sort_keys=False)
             print("⚠️  PyYAML not installed — falling back to JSON output "
                   "(pip install pyyaml)", file=sys.stderr)
-        return json.dumps(data, indent=2, ensure_ascii=False)
+        return encode_json(data)  # #4206: the one JSON encoder
 
     # #2049: THE checkpoint for "this tenant is declared by more than one
     # carrier". Every mode that names a tenant (default, --show-sources,
@@ -696,7 +695,9 @@ def main() -> None:
             print(f"❌ no other tenant is described: {scanner.refused}.", file=sys.stderr)
         out = _output(result)
         if args.output:
-            write_operator_output(args.output, out, flag="-o/--output")
+            # Newline-terminated as stdout's copy is (yaml.dump ends with one).
+            write_operator_output(args.output, out if out.endswith("\n") else out + "\n",
+                                  flag="-o/--output")
             print(f"✅ Written {len(result)} tenants to {args.output}", file=sys.stderr)
         else:
             print(out)
