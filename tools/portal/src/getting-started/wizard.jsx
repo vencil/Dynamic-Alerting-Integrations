@@ -2,7 +2,6 @@
 title: "Getting Started Wizard"
 version: v2.9.0
 lang: en
-related: [onboarding-checklist, architecture-quiz, rule-pack-selector]
 ---
 
 import { useState, useEffect, useRef } from "react";

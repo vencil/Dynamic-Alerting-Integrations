@@ -29,6 +29,10 @@ on:
       # measurement. Do not edit between the markers.
       # BEGIN GENERATED path-trace (scripts/ops/workflow_path_filter.py generate)
       - ".github/path-traces/forge-e2e-github.yaml.json"
+      - "components/tenant-api/internal/github/*"
+      - "components/tenant-api/internal/gitlab/*"
+      - "components/tenant-api/internal/platform/*"
+      - "components/tenant-api/test/forgee2e/*"
       - "scripts/ops/atime_trace.py"
       - "scripts/ops/paths_filter_glob.py"
       - "scripts/ops/workflow_path_filter.py"
@@ -73,9 +77,14 @@ jobs:
       - name: Set access times back, to measure what this job reads (#3756)
         run: python3 -I scripts/ops/atime_trace.py reset --state "$RUNNER_TEMP/atime-trace.json" --canary-dir "$GITHUB_WORKSPACE/.git/atime-canary"
       # END GENERATED path-trace-env
+      # cache: false — the job holds secrets, so no shared Go cache is read
+      # or written (same call as bench-workload-effect.yaml, #1467). It also
+      # stops setup-go probing the checkout root for a go.sum, which the path
+      # trace saw as a listing of `.` and turned into `*` (#4389).
       - uses: actions/setup-go@v6
         with:
           go-version-file: components/tenant-api/go.mod
+          cache: false
 
       # Pre-sweep orphan PRs/branches from any prior failed/cancelled run so a
       # stuck repo doesn't inflate this run's pagination. Skips if secrets unset.

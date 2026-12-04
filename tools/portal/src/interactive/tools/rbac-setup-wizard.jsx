@@ -2,7 +2,6 @@
 title: "RBAC Setup Wizard"
 version: v2.9.0
 lang: en
-related: [config-lint, tenant-manager, self-service-portal]
 dependencies: [
   "rbac-setup-wizard/fixtures/wizard-defaults.js",
   "rbac-setup-wizard/utils/generators.js",

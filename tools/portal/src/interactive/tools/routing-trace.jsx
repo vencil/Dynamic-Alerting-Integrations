@@ -2,7 +2,6 @@
 title: "Routing Trace Wizard"
 version: v2.9.0
 lang: en
-related: [alert-builder, alert-simulator, master-onboarding, cicd-setup-wizard, deployment-wizard]
 dependencies: [
   "routing-trace/routing.js",
   "_common/components/CopyButton.jsx"

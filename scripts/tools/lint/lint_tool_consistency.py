@@ -6,7 +6,8 @@
   2. jsx-loader.html CUSTOM_FLOW_MAP — 每個 tool 有 bare-key 對應條目，
      且每個條目與每個 flow step component 都有對應 dist bundle
      （runtime 載入的是 docs/assets/dist/<name>.js，缺了 = 404）
-  3. JSX frontmatter — related 引用的 key 都存在於 registry
+  3. JSX 檔存在且有 frontmatter；registry 與 frontmatter 都不得帶 `related`
+     （#4449：兩份都沒有讀者，portal build 剝掉整段 frontmatter、Hub 不讀它）
   4. Markdown appears_in — 列出的 .md 檔案確實包含該工具連結
   5. flows.json 結構 — flow/step 雙語欄位（en/zh）、condition/validation
      形狀（loader 的 filterSteps/__checkFlowGate 對畸形輸入寬容跳過，
@@ -308,10 +309,40 @@ def check_flow_map_dist(loader_html: str, errors: list, warnings: list):
             )
 
 
-def check_jsx_frontmatter(tools: list, errors: list, warnings: list):
-    """Verify each JSX file exists and its related keys reference valid tools."""
-    registry_keys = {t["key"] for t in tools}
+# A `related` key, in any spelling YAML reads as that key: quoted or not,
+# with space before the colon, with or without a value (#4449 review).
+_RELATED_KEY = r"""["']?related["']?[ \t]*:"""
+# In the registry, a TOOL's field: the first one of an entry (`- related:`)
+# or one at the entry's indentation. A `related` nested deeper (a sub-key of
+# `desc:`) is not the tool's, and parse_registry would wrongly flatten it.
+_REGISTRY_RELATED_RE = re.compile(rf"^(?:- |  ){_RELATED_KEY}", re.MULTILINE)
+# In a frontmatter, any line: the block is flat.
+_FRONTMATTER_RELATED_RE = re.compile(rf"^[ \t]*{_RELATED_KEY}", re.MULTILINE)
 
+
+def check_registry_related(registry_text: str, errors: list) -> None:
+    """#4449: no tool in the registry carries `related`.
+
+    It had no reader (the Hub's parser in docs/interactive/index.html reads
+    key/title/audience/icon/desc/tags/journey_phase; nothing else read it),
+    drifted from the frontmatter copy, and named a key that is not a tool.
+    Read from the text, not from parse_registry, which flattens nested keys
+    and does not read every spelling YAML accepts.
+    """
+    for m in _REGISTRY_RELATED_RE.finditer(registry_text):
+        line = registry_text.count("\n", 0, m.start()) + 1
+        errors.append(
+            f"[registry] tool-registry.yaml line {line} gives a tool `related`, "
+            "which nothing reads (#4449); remove it"
+        )
+
+
+def check_jsx_frontmatter(tools: list, errors: list, warnings: list):
+    """Verify each JSX file exists and has frontmatter without `related`.
+
+    #4449: the portal build strips the whole frontmatter, so its
+    `related: [...]` had no reader and drifted from the registry's copy.
+    """
     # TRK-242: registry's `file:` values are kept in legacy form
     # ("interactive/tools/X.jsx" / "getting-started/X.jsx"), now resolved
     # against tools/portal/src/ instead of docs/.
@@ -326,24 +357,16 @@ def check_jsx_frontmatter(tools: list, errors: list, warnings: list):
 
         content = load_text(jsx_path)
 
-        # Extract related from frontmatter
         fm_match = re.search(r"^---\n([\s\S]*?)\n---", content)
         if not fm_match:
             warnings.append(f"[jsx] Tool '{key}' has no YAML frontmatter")
             continue
 
-        fm = fm_match.group(1)
-        rel_match = re.search(r"related:\s*\[([^\]]*)\]", fm)
-        if not rel_match:
-            warnings.append(f"[jsx] Tool '{key}' has no 'related' in frontmatter")
-            continue
-
-        related = [r.strip().strip("'\"") for r in rel_match.group(1).split(",")]
-        for ref in related:
-            if ref and ref not in registry_keys:
-                errors.append(
-                    f"[jsx] Tool '{key}' references unknown related key: '{ref}'"
-                )
+        if _FRONTMATTER_RELATED_RE.search(fm_match.group(1)):
+            errors.append(
+                f"[jsx] Tool '{key}' frontmatter has `related`, which the "
+                "portal build strips and nothing reads (#4449); remove it"
+            )
 
 
 def check_appears_in(tools: list, errors: list, warnings: list):
@@ -762,6 +785,7 @@ def main():
     check_loader_flow_infrastructure(loader_html, errors)
     check_tool_meta(tools, loader_html, errors, warnings)
     check_flow_map_dist(loader_html, errors, warnings)
+    check_registry_related(load_text(REGISTRY_PATH), errors)
     check_jsx_frontmatter(tools, errors, warnings)
     check_appears_in(tools, errors, warnings)
     check_flow_components(tools, errors, warnings)
@@ -801,8 +825,10 @@ def main():
                 print(f"  → Add a card to docs/interactive/index.html")
             elif "[flow_map]" in e:
                 print(f"  → Add entry to CUSTOM_FLOW_MAP in docs/assets/jsx-loader.html (make sync-tools)")
+            elif "[registry]" in e or ("[jsx]" in e and "`related`" in e):
+                print(f"  → Delete the `related` key: nothing reads it (#4449)")
             elif "[jsx]" in e:
-                print(f"  → Check JSX file or update related keys")
+                print(f"  → Fix the tool's `file:` in docs/assets/tool-registry.yaml or restore the JSX file")
             elif "[appears_in]" in e:
                 print(f"  → Add tool link to the markdown file, or remove from appears_in")
             elif "[flow]" in e:

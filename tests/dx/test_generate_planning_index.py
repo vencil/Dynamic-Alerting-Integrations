@@ -512,6 +512,18 @@ class TestMainCli:
         assert "does not exist" in proc.stderr and "--target" in proc.stderr
         assert not absent.exists()
 
+    # #3981: a FIFO is judged before it is read or written; opened, it would
+    # block until the subprocess timeout.
+    @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
+    @pytest.mark.parametrize("mode", ["--check", "--write"])
+    def test_target_that_is_a_fifo_is_named_not_a_hang(self, tiny_repo, mode):
+        root, target = tiny_repo
+        fifo = target.parent / "fifo.md"
+        os.mkfifo(fifo)
+        proc = self._run(root, mode, fifo, expect_returncode=2)
+        assert "Traceback" not in proc.stderr
+        assert "not a regular file" in proc.stderr and "--target" in proc.stderr
+
 
 # ---------------------------------------------------------------------------
 # Real-corpus smoke — guards the live drift gate against parse regressions

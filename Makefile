@@ -1318,6 +1318,13 @@ portal-deps: ## Install tools/portal npm deps when missing or older than package
 		cd tools/portal && npm ci --no-audit --no-fund; \
 	fi
 
+# #3984：`git worktree add` 開的新樹沒有 tools/portal 與 tests/e2e 的 node_modules，
+# 第一次 pr-preflight 必被 jsx-syntax-check 與 playwright-lint 擋。lockfile 與主
+# checkout 相同時 hard link 主 checkout 的 node_modules（不下載、不佔空間），否則 npm ci。
+.PHONY: worktree-deps
+worktree-deps: ## Install tools/portal + tests/e2e npm deps in this tree (hard links from the main checkout when the lockfiles match)
+	@bash scripts/ops/worktree_deps.sh
+
 .PHONY: portal-build-watch
 portal-build-watch: portal-deps ## Watch-mode portal build for dev iteration (TRK-230)
 	@cd tools/portal && npm run build:watch

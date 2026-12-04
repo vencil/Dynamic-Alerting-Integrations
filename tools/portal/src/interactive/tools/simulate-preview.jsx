@@ -2,7 +2,6 @@
 title: "Simulate Preview Widget"
 version: v2.9.0
 lang: en
-related: [tenant-manager, alert-builder, routing-trace, master-onboarding]
 dependencies: [
   "_common/hooks/useDebouncedValue.js",
   "_common/components/Loading.jsx"

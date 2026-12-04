@@ -2,7 +2,6 @@
 title: "Capacity Planner"
 version: v2.9.0
 lang: en
-related: [architecture-quiz, rule-pack-matrix, dependency-graph]
 dependencies: [
   "capacity-planner/calc.js"
 ]

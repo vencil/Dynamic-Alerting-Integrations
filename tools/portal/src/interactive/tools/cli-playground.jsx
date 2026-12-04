@@ -2,7 +2,6 @@
 title: "da-tools CLI Playground"
 version: v2.9.0
 lang: en
-related: [wizard, onboarding-checklist, glossary]
 ---
 
 import React, { useState, useCallback } from 'react';
