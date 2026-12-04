@@ -87,10 +87,10 @@ data:
     \ Suspending the CronJob also\n\n        silences it.\n\n        '\n      runbook_url:\
     \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md#171-cronjoblastrunfailed\n\
     \      summary: 'CronJob {{ $labels.owner_name }}: most recent run failed'\n \
-    \ - alert: ThresholdExporterDown\n    expr: up{job=\"threshold-exporter\"} ==\
-    \ 0\n    for: 1m\n    labels:\n      alert_source: platform\n      severity: warning\n\
-    \    annotations:\n      description: up=0 for 1m — partial HA degradation\n \
-    \     runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md\n\
+    \ - alert: ThresholdExporterDown\n    expr: min without (tenant) (up{job=\"threshold-exporter\"\
+    }) == 0\n    for: 1m\n    labels:\n      alert_source: platform\n      severity:\
+    \ warning\n    annotations:\n      description: up=0 for 1m — partial HA degradation\n\
+    \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md\n\
     \      summary: Threshold exporter instance {{ $labels.instance }} is DOWN\n \
     \ - alert: ThresholdExporterAbsent\n    expr: absent(up{job=\"threshold-exporter\"\
     } == 1)\n    for: 1m\n    labels:\n      alert_source: platform\n      severity:\
@@ -112,18 +112,19 @@ data:
     \ threshold_severity) (\\n  label_replace(\\n    max by (tenant, recipe_id, severity,\
     \ name, mode) (user_threshold{component=\\\"custom\\\"}),\\n    \\\"threshold_severity\\\
     \", \\\"$1\\\", \\\"severity\\\", \\\"(.*)\\\"\\n  )\\n) > 1\\n\"\n    for: 10m\n\
-    \    labels:\n      alert_source: platform\n      severity: warning\n    annotations:\n\
-    \      description: 'The threshold-exporter replicas have served {{ $value | printf\
-    \ \"%.0f\" }}\n\n        different (name, mode) rows for tenant {{ $labels.tenant\
-    \ }}''s custom\n\n        alert {{ $labels.recipe_id }} (severity {{ $labels.threshold_severity\
-    \ }}) for\n\n        over 10 minutes. While they disagree, that custom alert is\
-    \ paused —\n\n        its threshold record emits nothing for the key, on Prometheus\
-    \ and\n\n        VictoriaMetrics alike — so a breach of it does not fire. A normal\n\
-    \n        config reload converges within a minute or two; this long means a\n\n\
-    \        replica is stuck on old config: compare `user_threshold{component=\"\
-    custom\",\n\n        tenant=\"{{ $labels.tenant }}\"}` per pod, check each replica''s\n\
-    \n        `da_config_last_reload_complete_unixtime_seconds` and ConfigReloadStuck,\n\
-    \n        and restart the stale replica.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md\n\
+    \    labels:\n      alert_source: platform\n      severity: warning\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: 'The threshold-exporter\
+    \ replicas have served {{ $value | printf \"%.0f\" }}\n\n        different (name,\
+    \ mode) rows for tenant {{ $labels.tenant }}''s custom\n\n        alert {{ $labels.recipe_id\
+    \ }} (severity {{ $labels.threshold_severity }}) for\n\n        over 10 minutes.\
+    \ While they disagree, that custom alert is paused —\n\n        its threshold\
+    \ record emits nothing for the key, on Prometheus and\n\n        VictoriaMetrics\
+    \ alike — so a breach of it does not fire. A normal\n\n        config reload converges\
+    \ within a minute or two; this long means a\n\n        replica is stuck on old\
+    \ config: compare `user_threshold{component=\"custom\",\n\n        tenant=\"{{\
+    \ $labels.tenant }}\"}` per pod, check each replica''s\n\n        `da_config_last_reload_complete_unixtime_seconds`\
+    \ and ConfigReloadStuck,\n\n        and restart the stale replica.\n\n       \
+    \ '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md\n\
     \      summary: threshold-exporter replicas disagree on custom alert {{ $labels.recipe_id\
     \ }} ({{ $labels.threshold_severity }}) for {{ $labels.tenant }}\n  - alert: ConfigBlastRadiusHighImpact\n\
     \    expr: \"histogram_quantile(\\n  0.99,\\n  sum by (le) (\\n    rate(da_config_blast_radius_tenants_affected_bucket{effect=\\\
@@ -401,19 +402,19 @@ data:
     \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/governance-security.md\n\
     \      summary: tenant-api writes cannot be judged — the generator container or\
     \ its deployment policy is unavailable; writes answer 503\n  - alert: GeneratorJudgementMemoryNearLimit\n\
-    \    expr: da_generator_judgement_peak_rss_bytes{job=\"tenant-api\"} / da_generator_judgement_memory_limit_bytes{job=\"\
-    tenant-api\"} > 0.8\n    for: 5m\n    labels:\n      alert_source: platform\n\
-    \      severity: warning\n    annotations:\n      description: 'The latest judgement\
-    \ in the generator container (tenant-api''s\n\n        write check) peaked at\
-    \ {{ $value | humanizePercentage }} of the\n\n        judgement process''s memory\
-    \ limit (RLIMIT_DATA). The parse cache of\n\n        the latest base tree counts\
-    \ against that limit and grows with the\n\n        number of tenants; when cache\
-    \ plus one judgement exceed it, every\n\n        write is rejected with reason\
-    \ \"memory\" (422 GENERATOR_REJECTED).\n\n        Raise the judgement memory limit\
-    \ (`--memory-limit-bytes`) together\n\n        with the container''s memory limit\
-    \ (generator.resources), before\n\n        writes start failing. da_generator_cache_bytes\
-    \ shows how much of\n\n        it is the cache.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/036-single-parser-effective-config.md\n\
+    \    expr: max without (tenant) (da_generator_judgement_peak_rss_bytes{job=\"\
+    tenant-api\"} / da_generator_judgement_memory_limit_bytes{job=\"tenant-api\"})\
+    \ > 0.8\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
+    \ warning\n    annotations:\n      description: 'The latest judgement in the generator\
+    \ container (tenant-api''s\n\n        write check) peaked at {{ $value | humanizePercentage\
+    \ }} of the\n\n        judgement process''s memory limit (RLIMIT_DATA). The parse\
+    \ cache of\n\n        the latest base tree counts against that limit and grows\
+    \ with the\n\n        number of tenants; when cache plus one judgement exceed\
+    \ it, every\n\n        write is rejected with reason \"memory\" (422 GENERATOR_REJECTED).\n\
+    \n        Raise the judgement memory limit (`--memory-limit-bytes`) together\n\
+    \n        with the container''s memory limit (generator.resources), before\n\n\
+    \        writes start failing. da_generator_cache_bytes shows how much of\n\n\
+    \        it is the cache.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/036-single-parser-effective-config.md\n\
     \      summary: 'generator container: a write judgement used over 80% of its memory\
     \ limit'\n  - alert: TenantApiAsyncTaskPanicked\n    expr: increase(tenant_api_async_task_panics_total{job=\"\
     tenant-api\"}[15m]) > 0\n    for: 5m\n    labels:\n      alert_source: platform\n\
@@ -585,23 +586,24 @@ data:
     \ runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md\n\
     \      summary: tenant-api running >1 replica — single-writer invariant (ADR-023)\
     \ breached at runtime\n  - alert: FederationRevocationTamperSuspected\n    expr:\
-    \ max_over_time(federation_revocation_tamper_suspected[1h]) > 0\n    for: 5m\n\
-    \    labels:\n      alert_source: platform\n      severity: critical\n    annotations:\n\
-    \      description: 'The revocation reconciler found {{ $value }} token(s) that\
-    \ the\n\n        off-store revocation log says are revoked and NOT yet expired,\
-    \ but\n\n        that are absent from the live revoked set (tenant-federation-store\n\
-    \n        revoked.txt). This is the ADR-028 un-revoke signal: a write-capable\n\
-    \n        actor (stolen tenant-api SA token / pod RCE) may have dropped a\n\n\
-    \        revocation while carrying the legitimate SA identity, which the\n\n \
-    \       identity-based controls (#926 audit) cannot see. ACTION: query\n\n   \
-    \     VictoriaLogs for `event:\"federation_token_revoked\"` for the opaque\n\n\
-    \        token_id(s) (resolve the tenant from the store''s records at IR time,\n\
-    \n        ADR-028 §事件不帶租戶識別碼), diff against the live store, and if malicious restore\n\
-    \n        the revocation from git. Details:\n\n        docs/adr/028-federation-revocation-tamper-evidence.md.\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md\n\
+    \ max without (tenant) (max_over_time(federation_revocation_tamper_suspected[1h]))\
+    \ > 0\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
+    \ critical\n    annotations:\n      description: 'The revocation reconciler found\
+    \ {{ $value }} token(s) that the\n\n        off-store revocation log says are\
+    \ revoked and NOT yet expired, but\n\n        that are absent from the live revoked\
+    \ set (tenant-federation-store\n\n        revoked.txt). This is the ADR-028 un-revoke\
+    \ signal: a write-capable\n\n        actor (stolen tenant-api SA token / pod RCE)\
+    \ may have dropped a\n\n        revocation while carrying the legitimate SA identity,\
+    \ which the\n\n        identity-based controls (#926 audit) cannot see. ACTION:\
+    \ query\n\n        VictoriaLogs for `event:\"federation_token_revoked\"` for the\
+    \ opaque\n\n        token_id(s) (resolve the tenant from the store''s records\
+    \ at IR time,\n\n        ADR-028 §事件不帶租戶識別碼), diff against the live store, and\
+    \ if malicious restore\n\n        the revocation from git. Details:\n\n      \
+    \  docs/adr/028-federation-revocation-tamper-evidence.md.\n\n        '\n     \
+    \ runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md\n\
     \      summary: Federation token un-revoke suspected — reconciler found a revoked-but-live\
     \ token absent from the live set (ADR-028)\n  - alert: FederationRevocationReconcileStale\n\
-    \    expr: \"(time() - federation_revocation_last_reconcile_timestamp_seconds\
+    \    expr: \"(time() - max without (tenant) (federation_revocation_last_reconcile_timestamp_seconds)\
     \ > 1800)\\nor\\n(\\n  absent(federation_revocation_last_reconcile_timestamp_seconds)\\\
     n  and on() count(kube_deployment_spec_replicas{deployment=\\\"federation-reconciler\\\
     \"} > 0) > 0\\n)\\n\"\n    for: 10m\n    labels:\n      alert_source: platform\n\
@@ -618,12 +620,12 @@ data:
     \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md\n\
     \      summary: Federation revocation reconciler stale or down — un-revoke detection\
     \ is not operational (ADR-028)\n  - alert: FederationRevocationEvidenceChannelDown\n\
-    \    expr: federation_revocation_channel_up == 0\n    for: 15m\n    labels:\n\
-    \      alert_source: platform\n      severity: critical\n    annotations:\n  \
-    \    description: 'The reconciler saw NO tenant-api heartbeat canary in its evidence\n\
-    \n        window, on a reachable VictoriaLogs. The revocation evidence path\n\n\
-    \        (tenant-api log → Vector origin_split → federation_evidence\n\n     \
-    \   transform → VictoriaLogs) is severed, so the un-revoke\n\n        tamper-evidence\
+    \    expr: min without (tenant) (federation_revocation_channel_up) == 0\n    for:\
+    \ 15m\n    labels:\n      alert_source: platform\n      severity: critical\n \
+    \   annotations:\n      description: 'The reconciler saw NO tenant-api heartbeat\
+    \ canary in its evidence\n\n        window, on a reachable VictoriaLogs. The revocation\
+    \ evidence path\n\n        (tenant-api log → Vector origin_split → federation_evidence\n\
+    \n        transform → VictoriaLogs) is severed, so the un-revoke\n\n        tamper-evidence\
     \ control is reporting a clean all-clear over an\n\n        EMPTY feed — TamperSuspected\
     \ can never fire and ReconcileStale\n\n        stays green. Treat this as detection-down,\
     \ not as a log-plumbing\n\n        nuisance. ACTION: (1) confirm tenant-api is\
@@ -641,18 +643,18 @@ data:
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: 'Federation revocation evidence channel is DEAD — un-revoke detection\
     \ is silently blind (ADR-028 / #1234)'\n  - alert: FederationGatewayRevocationLoadFailure\n\
-    \    expr: federation_gateway_revocation_load_errors > 0\n    for: 2m\n    labels:\n\
-    \      alert_source: platform\n      severity: warning\n    annotations:\n   \
-    \   description: 'The federation-gateway is failing to read the revoked-set\n\n\
-    \        (revoked.txt). A failed read does NOT clear the set: each gateway\n\n\
-    \        worker keeps enforcing the set it last loaded successfully, so\n\n  \
-    \      tokens in that set are still rejected, but every revocation issued\n\n\
-    \        after that load is NOT in force until a read succeeds (reloads are\n\n\
-    \        request-driven, so on a quiet worker that load can predate the\n\n  \
-    \      failure by a long way).\n\n        ⛔ COLD START: a worker whose FIRST load\
-    \ failed has no previous set\n\n        and is enforcing NOTHING — revoked tokens\
-    \ are honoured there until\n\n        their TTL (≤4h). This is the ADR-028 named\
-    \ Risk Acceptance (a\n\n        deliberate availability trade-off: the gateway\
+    \    expr: max without (tenant) (federation_gateway_revocation_load_errors) >\
+    \ 0\n    for: 2m\n    labels:\n      alert_source: platform\n      severity: warning\n\
+    \    annotations:\n      description: 'The federation-gateway is failing to read\
+    \ the revoked-set\n\n        (revoked.txt). A failed read does NOT clear the set:\
+    \ each gateway\n\n        worker keeps enforcing the set it last loaded successfully,\
+    \ so\n\n        tokens in that set are still rejected, but every revocation issued\n\
+    \n        after that load is NOT in force until a read succeeds (reloads are\n\
+    \n        request-driven, so on a quiet worker that load can predate the\n\n \
+    \       failure by a long way).\n\n        ⛔ COLD START: a worker whose FIRST\
+    \ load failed has no previous set\n\n        and is enforcing NOTHING — revoked\
+    \ tokens are honoured there until\n\n        their TTL (≤4h). This is the ADR-028\
+    \ named Risk Acceptance (a\n\n        deliberate availability trade-off: the gateway\
     \ fails open rather\n\n        than erroring the request) made visible; the fail-closed\
     \ hardening\n\n        is tracked in #996. ACTION: check\n\n        the gateway''s\
     \ revoked.txt projected-volume mount and the\n\n        tenant-federation-store\
@@ -662,16 +664,17 @@ data:
     \    runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md\n\
     \      summary: Federation gateway cannot read the revoked-set — it keeps enforcing\
     \ the last set it loaded, so revocations made since are NOT in force (ADR-028\
-    \ §fail-open)\n  - alert: FederationGatewayRevokedSetMissing\n    expr: max_over_time(federation_gateway_revoked_set_missing[1h])\
-    \ > 0\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
-    \ critical\n    annotations:\n      description: 'The federation-gateway reports\
-    \ that its revoked-set file is\n\n        ABSENT. Unlike the read-failure and\
-    \ reload-refused alerts, the\n\n        gateway is NOT holding a previous set\
-    \ here — it has none, so every\n\n        revoked federation token is being accepted\
-    \ until its TTL (≤4h).\n\n        This is the ADR-028 §相鄰破口 attack shape (delete\
-    \ / unmount the\n\n        projected key) and it is also what a namespace misconfiguration\n\
-    \n        looks like (#1313). ACTION: (1) confirm the store ConfigMap exists\n\
-    \n        in the gateway''s OWN namespace — a ConfigMap is namespace-scoped\n\n\
+    \ §fail-open)\n  - alert: FederationGatewayRevokedSetMissing\n    expr: max without\
+    \ (tenant) (max_over_time(federation_gateway_revoked_set_missing[1h])) > 0\n \
+    \   for: 5m\n    labels:\n      alert_source: platform\n      severity: critical\n\
+    \    annotations:\n      description: 'The federation-gateway reports that its\
+    \ revoked-set file is\n\n        ABSENT. Unlike the read-failure and reload-refused\
+    \ alerts, the\n\n        gateway is NOT holding a previous set here — it has none,\
+    \ so every\n\n        revoked federation token is being accepted until its TTL\
+    \ (≤4h).\n\n        This is the ADR-028 §相鄰破口 attack shape (delete / unmount the\n\
+    \n        projected key) and it is also what a namespace misconfiguration\n\n\
+    \        looks like (#1313). ACTION: (1) confirm the store ConfigMap exists\n\n\
+    \        in the gateway''s OWN namespace — a ConfigMap is namespace-scoped\n\n\
     \        and the volume can only resolve one there; tenant-api''s\n\n        `federation.store.namespace`\
     \ must name that namespace. (2) If it\n\n        exists, check the projected volume\
     \ mount on the gateway pods and\n\n        whether the `revoked.txt` key is still\
@@ -681,21 +684,22 @@ data:
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: Federation gateway has NO revoked-set — it is enforcing an EMPTY\
     \ set and honouring every revoked token (ADR-028 §fail-open)\n  - alert: FederationRevocationLiveSetRejected\n\
-    \    expr: federation_revocation_live_set_rejected_lines > 0\n    for: 10m\n \
-    \   labels:\n      alert_source: platform\n      severity: critical\n    annotations:\n\
-    \      description: 'The reconciler read {{ $value }} line(s) in the mounted revoked.txt\n\
-    \n        that violate the token-id line contract. The gateway applies the\n\n\
-    \        SAME contract and discards the WHOLE reload on a violation, keeping\n\
-    \n        the set it had already loaded — so the enforcement plane is frozen\n\
-    \n        on a pre-violation revoked set: every revocation issued after that\n\
-    \n        line appeared is NOT in force, and a gateway worker whose first\n\n\
-    \        load hit it has no previous set and is enforcing nothing.\n\n       \
-    \ This is NOT the read-failure case\n\n        (FederationGatewayRevocationLoadFailure):\
-    \ the list is readable, it\n\n        is being refused. FederationRevocationTamperSuspected\
-    \ will NOT\n\n        cover it either — that compares the audit log against the\
-    \ FILE, and\n\n        the file does contain the newer revocations. ACTION: ⛔\
-    \ do NOT\n\n        auto-remove the offending entry — removing it is what completes\
-    \ the\n\n        un-revoke this control exists to detect (revoked.txt is regenerated\n\
+    \    expr: max without (tenant) (federation_revocation_live_set_rejected_lines)\
+    \ > 0\n    for: 10m\n    labels:\n      alert_source: platform\n      severity:\
+    \ critical\n    annotations:\n      description: 'The reconciler read {{ $value\
+    \ }} line(s) in the mounted revoked.txt\n\n        that violate the token-id line\
+    \ contract. The gateway applies the\n\n        SAME contract and discards the\
+    \ WHOLE reload on a violation, keeping\n\n        the set it had already loaded\
+    \ — so the enforcement plane is frozen\n\n        on a pre-violation revoked set:\
+    \ every revocation issued after that\n\n        line appeared is NOT in force,\
+    \ and a gateway worker whose first\n\n        load hit it has no previous set\
+    \ and is enforcing nothing.\n\n        This is NOT the read-failure case\n\n \
+    \       (FederationGatewayRevocationLoadFailure): the list is readable, it\n\n\
+    \        is being refused. FederationRevocationTamperSuspected will NOT\n\n  \
+    \      cover it either — that compares the audit log against the FILE, and\n\n\
+    \        the file does contain the newer revocations. ACTION: ⛔ do NOT\n\n   \
+    \     auto-remove the offending entry — removing it is what completes the\n\n\
+    \        un-revoke this control exists to detect (revoked.txt is regenerated\n\
     \n        verbatim from the store on every write). Find WHO wrote it: the\n\n\
     \        legitimate path (tenant-api revoke()) validates the id, so the\n\n  \
     \      source is a direct ConfigMap edit / automation, an entry predating\n\n\
@@ -704,7 +708,8 @@ data:
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: 'Federation revoked set violates its line contract — the gateway\
     \ is refusing to load it, so revocations made since are NOT enforced (ADR-028\
-    \ / #1235)'\n  - alert: FederationGatewayRevokedSetReloadRejected\n    expr: max_over_time(federation_gateway_revoked_set_reload_rejected[1h])\
+    \ / #1235)'\n  - alert: FederationGatewayRevokedSetReloadRejected\n    expr: max\
+    \ without (tenant) (max_over_time(federation_gateway_revoked_set_reload_rejected[1h]))\
     \ > 0\n    for: 10m\n    labels:\n      alert_source: platform\n      severity:\
     \ critical\n    annotations:\n      description: 'The gateway logged {{ $value\
     \ }} reload-refusal warning(s) in the\n\n        recent window: it read revoked.txt,\
@@ -903,21 +908,21 @@ data:
     \ (\\n  rate(tenant_federation_requests_total{status=~\\\"rate_limited|auth_failed|bad_request\\\
     \"}[10m])\\n) > 0.0167\\nand on (tenant)\\ntenant_metadata_info\\n\"\n    for:\
     \ 15m\n    labels:\n      alert_source: platform\n      severity: warning\n  \
-    \  annotations:\n      description: 'Over 50% of tenant {{ $labels.tenant }}''s\
-    \ federation requests\n\n        have been rejected (rate-limited / auth-failed\
-    \ / bad-request)\n\n        for 15m. Check the federation-audit dashboard — likely\
-    \ a\n\n        leaked or misconfigured token, a tenant exceeding its rate\n\n\
-    \        limit, or whitelist / subset drift.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-federation.md\n\
+    \    tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Over\
+    \ 50% of tenant {{ $labels.tenant }}''s federation requests\n\n        have been\
+    \ rejected (rate-limited / auth-failed / bad-request)\n\n        for 15m. Check\
+    \ the federation-audit dashboard — likely a\n\n        leaked or misconfigured\
+    \ token, a tenant exceeding its rate\n\n        limit, or whitelist / subset drift.\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-federation.md\n\
     \      summary: Federation requests for {{ $labels.tenant }} are mostly rejected\n\
     \  - alert: FederationGatewayBackendErrors\n    expr: \"sum by (tenant) (\\n \
     \ rate(tenant_federation_requests_total{status=\\\"backend_error\\\"}[10m])\\\
     n) > 0.05\\n\"\n    for: 10m\n    labels:\n      alert_source: platform\n    \
-    \  severity: warning\n    annotations:\n      description: 'The federation storage\
-    \ backend is returning 5xx for tenant\n\n        {{ $labels.tenant }} (>3/min\
-    \ for 10m). This is a platform\n\n        fault, not a tenant rejection — check\
-    \ the Layer 3 proxy and\n\n        the storage backend.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/020-tenant-federation.md\n\
+    \  severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'The federation storage backend is returning 5xx for tenant\n\
+    \n        {{ $labels.tenant }} (>3/min for 10m). This is a platform\n\n      \
+    \  fault, not a tenant rejection — check the Layer 3 proxy and\n\n        the\
+    \ storage backend.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/020-tenant-federation.md\n\
     \      summary: Federation backend errors for {{ $labels.tenant }}\n  - alert:\
     \ FederationAuditPipelineSilent\n    expr: 'absent_over_time(tenant_federation_requests_total[10m])\n\
     \n      and on() count(kube_pod_container_info{container=\"audit-metrics\"}) >\
@@ -981,7 +986,7 @@ data:
     \  per ADR-020).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md\n\
     \      summary: Log-query requests for account {{ $labels.account_id }} are mostly\
     \ rejected\n  - alert: TenantProjectionMappingErrors\n    expr: \"sum without\
-    \ (instance, pod, host) (\\n  (\\n    vector_component_discarded_events_total{component_id=\\\
+    \ (instance, pod, host, tenant) (\\n  (\\n    vector_component_discarded_events_total{component_id=\\\
     \"tenant_project\\\", intentional=\\\"false\\\"}\\n    unless\\n    vector_component_discarded_events_total{component_id=\\\
     \"tenant_project\\\", intentional=\\\"false\\\"} offset 10m\\n  ) * 1\\n  unless\
     \ on () (time() - min(prometheus_tsdb_lowest_timestamp_seconds) < 1200)\\n  or\\\
@@ -1000,11 +1005,11 @@ data:
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector tenant projection is dropping rows on VRL runtime errors\n\
     \  - alert: TenantProjectionFanoutDiscardSpike\n    expr: \"sum without (instance,\
-    \ pod, host) (\\n  rate(vector_component_discarded_events_total{component_id=\\\
+    \ pod, host, tenant) (\\n  rate(vector_component_discarded_events_total{component_id=\\\
     \"tenant_project\\\", intentional=\\\"true\\\"}[10m])\\n)\\n> 3 * (\\n  sum_over_time(\\\
-    n    sum without (instance, pod, host) (\\n      rate(vector_component_discarded_events_total{component_id=\\\
+    n    sum without (instance, pod, host, tenant) (\\n      rate(vector_component_discarded_events_total{component_id=\\\
     \"tenant_project\\\", intentional=\\\"true\\\"}[10m])\\n    )[1d:10m]\\n  ) /\
-    \ 144\\n)\\nand\\nsum without (instance, pod, host) (\\n  rate(vector_component_discarded_events_total{component_id=\\\
+    \ 144\\n)\\nand\\nsum without (instance, pod, host, tenant) (\\n  rate(vector_component_discarded_events_total{component_id=\\\
     \"tenant_project\\\", intentional=\\\"true\\\"}[10m])\\n) > 0.1\\nand on () count(vector_uptime_seconds\
     \ offset 1d) > 0\\n\"\n    for: 15m\n    labels:\n      alert_source: platform\n\
     \      severity: warning\n    annotations:\n      description: 'The `tenant_project`\
@@ -1025,7 +1030,7 @@ data:
     \        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md\n\
     \      summary: Unprojected tenant audit rows surged above 3x their 1-day baseline\
     \ for 15m\n  - alert: TenantProjectionStampMissing\n    expr: \"sum without (instance,\
-    \ pod, host) (\\n  (\\n    vector_tenant_projection_stamp_missed_events_total\\\
+    \ pod, host, tenant) (\\n  (\\n    vector_tenant_projection_stamp_missed_events_total\\\
     n    unless\\n    vector_tenant_projection_stamp_missed_events_total offset 1h\\\
     n  ) * 1 > 0\\n  and on () count(vector_uptime_seconds offset 1h) > 0\\n  or\\\
     n  increase(vector_tenant_projection_stamp_missed_events_total[1h])\\n) > 0\\\
@@ -1052,7 +1057,7 @@ data:
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Tenant audit rows with a verified account_id reached only the\
     \ platform 0:0 store ({{ $labels.reason }})\n  - alert: LogProjectionInputUnreadable\n\
-    \    expr: \"sum without (instance, pod) (\\n  increase(da_log_projection_read_failures_total[10m])\\\
+    \    expr: \"sum without (instance, pod, tenant) (\\n  increase(da_log_projection_read_failures_total[10m])\\\
     n) > 0\\n\"\n    for: 15m\n    labels:\n      alert_source: platform\n      severity:\
     \ warning\n    annotations:\n      description: 'The log-projection generator\
     \ in {{ $labels.namespace }} has failed\n\n        to use its `{{ $labels.source\
@@ -1068,7 +1073,7 @@ data:
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's tenant log projection cannot read its {{ $labels.source\
     \ }} input — the last config stays in force\n  - alert: LogProjectionResultRefused\n\
-    \    expr: \"sum without (instance, pod) (\\n  increase(da_log_projection_refused_total[10m])\\\
+    \    expr: \"sum without (instance, pod, tenant) (\\n  increase(da_log_projection_refused_total[10m])\\\
     n) > 0\\n\"\n    for: 0s\n    labels:\n      alert_source: platform\n      severity:\
     \ critical\n    annotations:\n      description: 'The log-projection generator\
     \ in {{ $labels.namespace }} refused its\n\n        result {{ $value | humanize\
@@ -1084,15 +1089,15 @@ data:
     \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's tenant log projection refused a new result ({{ $labels.reason\
     \ }})\n  - alert: LogProjectionWriteFailing\n    expr: \"sum without (instance,\
-    \ pod) (\\n  increase(da_log_projection_write_failures_total[10m])\\n) > 0\\n\"\
-    \n    for: 15m\n    labels:\n      alert_source: platform\n      severity: warning\n\
-    \    annotations:\n      description: 'The log-projection generator in {{ $labels.namespace\
-    \ }} has failed\n\n        to write its output ConfigMap for at least 15 minutes\n\
-    \n        ({{ $value | humanize }} failed writes in the last 10m), so tenant\n\
-    \n        partitions lag the ledger and conf.d. A conflict means something\n\n\
-    \        else writes that ConfigMap (a second generator, a hand edit); an\n\n\
-    \        API error is in the generator log\n\n        (`kubectl logs deploy/<vector>-log-projection`).\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
+    \ pod, tenant) (\\n  increase(da_log_projection_write_failures_total[10m])\\n)\
+    \ > 0\\n\"\n    for: 15m\n    labels:\n      alert_source: platform\n      severity:\
+    \ warning\n    annotations:\n      description: 'The log-projection generator\
+    \ in {{ $labels.namespace }} has failed\n\n        to write its output ConfigMap\
+    \ for at least 15 minutes\n\n        ({{ $value | humanize }} failed writes in\
+    \ the last 10m), so tenant\n\n        partitions lag the ledger and conf.d. A\
+    \ conflict means something\n\n        else writes that ConfigMap (a second generator,\
+    \ a hand edit); an\n\n        API error is in the generator log\n\n        (`kubectl\
+    \ logs deploy/<vector>-log-projection`).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's tenant log projection cannot write its config in {{ $labels.namespace\
     \ }} — the last config stays in force\n  - alert: LogProjectionConfigNotLoaded\n\
     \    expr: \"(\\n  max by (namespace, pod, da_cluster) (vector_projection_config_info)\\\
@@ -1111,9 +1116,9 @@ data:
     \ is\n\n        a chart or generator bug.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector pod {{ $labels.pod }} does not run the newest tenant log\
     \ projection config\n  - alert: LogProjectionEmptyFallback\n    expr: 'max without\
-    \ (instance, pod) (da_log_projection_empty_fallback) > 0\n\n      '\n    for:\
-    \ 10m\n    labels:\n      alert_source: platform\n      severity: critical\n \
-    \   annotations:\n      description: 'The log-projection generator in {{ $labels.namespace\
+    \ (instance, pod, tenant) (da_log_projection_empty_fallback) > 0\n\n      '\n\
+    \    for: 10m\n    labels:\n      alert_source: platform\n      severity: critical\n\
+    \    annotations:\n      description: 'The log-projection generator in {{ $labels.namespace\
     \ }} found no\n\n        config in its output and no usable input, and wrote the\
     \ config with\n\n        no tenant: rows reach only the platform 0:0 store, no\
     \ tenant\n\n        partition. It recovers by itself on the first usable read.\

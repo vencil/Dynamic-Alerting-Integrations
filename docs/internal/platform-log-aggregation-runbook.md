@@ -841,7 +841,7 @@ promtool fire/no-fire 與上述 §8.7 spike alert 同放 `tests/rulepacks/tenant
 
 §8.7 盯「投影被 abort 丟棄」，本節盯**更上游**的「產生器讀不到、寫不出，或 Vector Pod 沒載入新設定」。這些情形都**不會**把列寫進錯的分區（輸出 ConfigMap 保留最後一份站得住的設定，Vector 照舊跑它），代價是租戶分區落後於帳本與 conf.d：剛開旗標的租戶沒有副本、剛關的仍有。
 
-**觀測管線**：產生器在 `logProjection.generator.metricsPort`（預設 9599）serve `da_log_projection_*`，經獨立 headless Service `<vector>-log-projection-metrics` 由 Prometheus `platform-components`（role: endpointslice、每個 pod 一個 target、依 `dynamic-alerting.io/scrape: platform` 探索、不限 namespace）抓取；Operator 安裝用 ServiceMonitor 的 `proj-metrics` endpoint。產生器只有一個副本，告警仍以 `without (instance, pod)` 收斂，換 Pod 後 series 不分家。Vector 端的 `vector_projection_config_info` 走 Vector 自己的 metrics Service（`metrics.enabled`，啟用投影時必開）。
+**觀測管線**：產生器在 `logProjection.generator.metricsPort`（預設 9599）serve `da_log_projection_*`，經獨立 headless Service `<vector>-log-projection-metrics` 由 Prometheus `platform-components`（role: endpointslice、每個 pod 一個 target、依 `dynamic-alerting.io/scrape: platform` 探索、不限 namespace）抓取；Operator 安裝用 ServiceMonitor 的 `proj-metrics` endpoint。產生器只有一個副本，告警仍以 `without (instance, pod, tenant)` 收斂，換 Pod 後 series 不分家，也證明不帶 `tenant`（平台告警的 tenant 契約，#4447）。Vector 端的 `vector_projection_config_info` 走 Vector 自己的 metrics Service（`metrics.enabled`，啟用投影時必開）。
 
 | metric | 意思 |
 |---|---|
