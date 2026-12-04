@@ -82,8 +82,7 @@ Exit codes (per scripts/tools/_lib_exitcodes.py):
 
 da-guard: `$DA_GUARD_BINARY`, else `da-guard` on `$PATH`; da-crdecode:
 `$DA_CRDECODE_BINARY`, else `da-crdecode` on `$PATH`. The pre-commit hook and
-CI run this through scripts/ops/with_da_guard.sh and
-scripts/ops/with_da_crdecode.sh, which build them.
+CI run this through scripts/ops/with_da_binaries.sh, which builds them.
 
 Usage:
     python scripts/tools/lint/check_retire_drift.py            # report

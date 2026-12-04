@@ -168,7 +168,7 @@ def test_every_pack_with_exporters_runs_in_a_required_matrix() -> None:
     assert not problems, "\n  ".join([""] + problems)
 
 
-_RUN = f'bash scripts/ops/with_da_read.sh bash scripts/ops/{_SCRIPT_NAME} "$PACK"'
+_RUN = f'bash scripts/ops/with_da_binaries.sh bash scripts/ops/{_SCRIPT_NAME} "$PACK"'
 
 
 def _wired(**edits) -> dict:
