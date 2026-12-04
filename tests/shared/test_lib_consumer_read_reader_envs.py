@@ -124,7 +124,7 @@ def test_unset_blank_or_absolute_is_left_as_it_is(tmp_path, monkeypatch, value) 
 
 
 def test_pr_preflight_s_call_leaves_an_unset_reader_unset(tmp_path, monkeypatch) -> None:
-    """#3839 review: "variable not set" is how scripts/ops/with_da_*.sh and
+    """#3839 review: "variable not set" is how scripts/ops/with_da_binaries.sh and
     the Makefile know to build the reader from this checkout. pr_preflight
     calls `absolute_reader_binaries()` before `pre-commit run --all-files`;
     with a (possibly stale) reader on $PATH and the variable not set, the
