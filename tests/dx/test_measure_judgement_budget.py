@@ -318,6 +318,19 @@ def test_a_fifo_in_the_tree_is_not_a_crash(tmp_path):
     assert mjb._git(repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines() == ["t.yaml"]
 
 
+def test_a_relative_work_directory_is_used_where_it_is(tmp_path, monkeypatch):
+    """git runs with -C: a relative work directory was read from inside
+    itself (`w/w/repo`), then `cannot change to 'w/repo'`."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "t.yaml").write_bytes(b"tenants:\n  t1:\n    x: 1\n")
+    (tmp_path / "w").mkdir()
+    monkeypatch.chdir(tmp_path)
+    source, repo = mjb.prepare_repo("tree", "w", 0, 0, "/unused")
+    assert (repo, source) == (str(tmp_path / "w" / "repo"), str(tmp_path / "w" / "snapshot"))
+    assert sorted(os.listdir(tmp_path / "w")) == ["repo", "snapshot"]
+
+
 def test_a_nested_repository_in_the_tree_is_refused_named(tmp_path):
     """A nested repository with a commit is a gitlink in the base commit: the
     judgement would read no file under it while choose_writes reads them."""
@@ -342,14 +355,18 @@ def _judge_main_with_report_at(monkeypatch, tmp_path, job, report):
     monkeypatch.chdir(tmp_path)  # _judge_main changes into the job directory
     saved = [os.dup(0), os.dup(1), os.dup(2)]
     # As in the real judgement process: sys.stderr is fd 2 (pytest's is not).
-    monkeypatch.setattr(sys, "stderr", open(2, "w", encoding="utf-8", closefd=False))
+    fd2 = open(2, "w", encoding="utf-8", closefd=False)
+    monkeypatch.setattr(sys, "stderr", fd2)
     try:
         rc = mjb._judge_main(str(tmp_path / "spec.json"))
+    finally:
+        # Flushed here, while fd 2 is still the job's stderr; a line a full
+        # disk refused is dropped with the wrapper, never flushed later into
+        # whatever fd 2 is then.
         try:
-            sys.stderr.flush()
+            fd2.close()
         except OSError:
             pass
-    finally:
         for fd, old in enumerate(saved):
             os.dup2(old, fd)
             os.close(old)

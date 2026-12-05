@@ -443,6 +443,8 @@ def prepare_repo(tree: "str | None", work: str, count: int, seed: int,
     it, so a tree changed while it is measured cannot pair the base commit
     with another version's files, tenants or defaults. The judgement itself
     reads git objects, never a checkout."""
+    # git runs with -C: a relative *work* would be read from inside it.
+    work = os.path.abspath(work)
     repo = os.path.join(work, "repo")
     if tree is not None:
         source = os.path.abspath(tree)
@@ -1072,11 +1074,12 @@ def measure(a: argparse.Namespace) -> int:
     cpus = allowed[:limits["cpus"]]
     if a.work_dir is not None:
         # Operator-named, kept: refused naming the flag, not a traceback (#3981).
-        work = a.work_dir
+        # Absolute: the judgement process changes into its job directory.
+        work = os.path.abspath(a.work_dir)
         ensure_dir(work, flag="--work-dir", mode=0o700)
     else:
         try:
-            work = tempfile.mkdtemp(prefix="judgement-budget-")
+            work = os.path.abspath(tempfile.mkdtemp(prefix="judgement-budget-"))
         except OSError as exc:
             raise NotMeasured(f"cannot create a temporary directory: {exc}") from exc
     try:
