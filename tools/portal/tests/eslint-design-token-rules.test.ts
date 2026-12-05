@@ -55,6 +55,16 @@ ruleTester.run('da/no-hardcoded-hex', noHardcodedHex, {
     'const re = /#abcdef/;',
     // Code, not a string.
     'class A { #abc = 1; }',
+    // Digits only and not styling: an issue number (#4476) in prose, a
+    // description property, a template of help text, a bare parenthesis
+    // after a CSS-looking `word:` (a function's parenthesis would be CSS).
+    "const r = { desc: 'busiest instance (#3778)' };",
+    "const r = { desc: 'Nichter tiers: busy 10-30, high 30-50 (#944)' };",
+    'const t = `see PR #4473 and issue #1302 for the history`;',
+    'const el = <p>Fixed in #123</p>;',
+    'const el = <Note title="see #1302" />;',
+    "const a = ['#1302 note', 'tracked in #944'];",
+    "const s = 'Fixed: #123';",
   ],
   invalid: [
     { code: 'const a = "#abcdef";', errors: hex('#abcdef') },
@@ -72,6 +82,19 @@ ruleTester.run('da/no-hardcoded-hex', noHardcodedHex, {
     { code: '// c const a = "#abcdef";', errors: hex('#abcdef') },
     // A trailing comment does not hide the value on its line.
     { code: "const a = { color: '#abcdef' /* note */ };", errors: hex('#abcdef') },
+    // Digits-only hex is a color where the text is styling (#4476): the hex
+    // alone, a CSS declaration, a markup attribute, a color-named slot.
+    { code: "const a = ['#333', '#666'];", errors: hex('#333', '#666') },
+    { code: 'const el = <p>#999</p>;', errors: hex('#999') },
+    { code: "const css = 'border: 1px solid #333; color:#444';", errors: hex('#333', '#444') },
+    { code: 'const css = `.x{box-shadow:0 0 0 1px #555}`;', errors: hex('#555') },
+    { code: "const css = 'background: linear-gradient(#111, #222)';", errors: hex('#111', '#222') },
+    { code: 'const svg = `<rect fill="#999" stroke=#888 />`;', errors: hex('#999', '#888') },
+    { code: "const s = { border: '1px solid #333', boxShadow: on ? '0 0 4px #123456' : 'none' };", errors: hex('#333', '#123456') },
+    { code: 'const s = { borderColor: `${w} #777` };', errors: hex('#777') },
+    { code: 'const el = <rect fill="#1234" stopColor={dark ? "#2345" : x} />;', errors: hex('#1234', '#2345') },
+    // A letter a–f makes it a color whatever the context.
+    { code: "const r = { desc: 'tracked in (#12ab)' };", errors: hex('#12ab') },
   ],
 });
 
@@ -93,10 +116,20 @@ ruleTester.run('da/no-hardcoded-px', noHardcodedPx, {
     "const el = <div style={{ padding: 'var(--da-space-3)', height: `${h}px`, width: n }} />;",
     // Not a style object: another attribute, a variable not named as a style.
     "const s = { padding: '12px' };",
-    "const styles = { td: { padding: '12px' } };",
     "const el = <Chart data={{ padding: '12px' }} />;",
-    // A style object passed through a variable is not followed (known limit).
-    "const s = { padding: '12px' }; const el = <div style={s} />;",
+    // Names that cannot be followed in this file: a parameter, an import, a
+    // reassigned variable, a computed member (known limit).
+    'const C = ({ s }) => <div style={s} />;',
+    "import s from './s.js'; const el = <div style={s.td} />;",
+    "let s = { padding: '12px' }; s = {}; const el = <div style={s} />;",
+    "const t = { a: { padding: '12px' } }; const el = <div style={t[k]} />;",
+    // A stylesheet's plain (non-object) entry is not a style object.
+    "const styles = { gap: '12px' };",
+    // px() of a non-literal, and a call not named px.
+    'const el = <div style={{ padding: px(n), margin: rem(12) }} />;',
+    // A JS / JSON object written into a string is not a CSS block.
+    'const code = \'{"padding": "12px"}\';',
+    "const code = 'function f() { return x; }';",
     // HTML-ish text that is not a style attribute, and a style attribute without px.
     "const html = '<div data-style=\"padding: 12px\">';",
     "const html = '<div x-style=\"padding: 12px\" ng:style=\"top: 9px\">';",
@@ -137,6 +170,20 @@ ruleTester.run('da/no-hardcoded-px', noHardcodedPx, {
     { code: 'const html = `<div style=\'font-family: "Inter"; margin: 16px\'>`;', errors: px(['16px', 'margin']) },
     { code: 'const html = \'<div style="padding: 12px; margin: 0">\';', errors: px(['12px', 'padding']) },
     { code: 'const html = `<td style="width: ${w}px; min-width: 120px">`;', errors: px(['120px', 'min-width']) },
+    // A stylesheet: every entry of `styles` / `…Styles` is a style object (#4476).
+    { code: "const styles = { td: { padding: '12px' }, th: { fontSize: 14 } };", errors: px(['12px', 'padding'], ['14px', 'fontSize']) },
+    { code: 'const cardStyles = { badge: (c) => ({ marginTop: 6 }) };', errors: px(['6px', 'marginTop']) },
+    // A style object reached through a name declared in this file, counted once.
+    { code: "const s = { padding: '12px' }; const el = <div style={s} />;", errors: px(['12px', 'padding']) },
+    { code: "const t = { td: { width: '80px' } }; const el = <td style={t.td} />;", errors: px(['80px', 'width']) },
+    { code: 'const base = { margin: 8 }; const el = <div style={{ ...base, top: 4 }} />;', errors: px(['8px', 'margin'], ['4px', 'top']) },
+    { code: "const styles = { td: { padding: '12px' } }; const a = <td style={styles.td} />; const b = <td style={{ ...styles.td }} />;", errors: px(['12px', 'padding']) },
+    { code: 'const boxStyle = { gap: 10 }; const el = <div style={on ? boxStyle : null} />;', errors: px(['10px', 'gap']) },
+    // `px(12)`: a call named px with a number.
+    { code: 'const el = <div style={{ padding: px(12), margin: px(-8), top: px(1) }} />;', errors: px(['12px', 'padding'], ['8px', 'margin']) },
+    // A CSS block in a string: a <style> element, textContent, generated CSS.
+    { code: 'const el = <style>{`.x { padding: 12px; margin: 0 }\\n.y{top:9px}`}</style>;', errors: px(['12px', 'padding'], ['9px', 'top']) },
+    { code: "el.textContent = 'input::-webkit-slider-thumb { width: 18px; height: 18px; }';", errors: px(['18px', 'width'], ['18px', 'height']) },
   ],
 });
 
@@ -240,6 +287,21 @@ describe('through tools/portal/eslint.config.mjs, on the files the old scan went
     expect(await lint(insertAfter(text, at + 1, probe), rel)).toEqual([
       `${n}:da/no-hardcoded-hex`, `${n}:da/no-saturated-text-token`,
     ]);
+  });
+
+  it('issue numbers in the real help text are not colors (#4476)', async () => {
+    // The four hex reports the rule was introduced with were all issue
+    // numbers: `(#3778)` / `(#944)` in calc.js descriptions, `#1302` in the
+    // deployment wizard's bilingual help template.
+    for (const [rel, needle] of [
+      ['src/interactive/tools/threshold-calculator/calc.js', '(#3778)'],
+      ['src/interactive/tools/threshold-calculator/calc.js', '(#944)'],
+      ['src/interactive/tools/deployment-wizard/utils/generators.js', '#1302'],
+    ]) {
+      const text = readFileSync(resolve(PORTAL, rel), 'utf8');
+      expect(text, `${rel} still holds ${needle}`).toContain(needle);
+      expect((await lint(text, rel)).filter((m) => m.endsWith('da/no-hardcoded-hex')), rel).toEqual([]);
+    }
   });
 
   it('cicd-setup-wizard generators.js: code after the `${t}/**` template is checked', async () => {

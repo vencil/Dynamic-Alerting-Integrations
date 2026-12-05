@@ -8,15 +8,20 @@
  *
  *   da/no-hardcoded-hex          a hex color (#abc, #aabbcc, #rgba, #rrggbbaa)
  *                                in a string; #fff / #000 / #ffffff / #000000
- *                                are allowed, `&#NNNN;` is an entity, not a color
+ *                                are allowed, `&#NNNN;` is an entity, not a color;
+ *                                a digits-only `#123` counts only where the text
+ *                                is styling (isColorHex), else it is an issue number
  *   da/no-hardcoded-px           a px length in a style object — a JSX
  *                                `style={...}` (through ternaries, `&&`, call
- *                                arguments and spreads), or a variable named
- *                                `style` / `…Style` — `'14px'` in a value
- *                                (every px number in it), or a bare number on
- *                                a property React turns into px (not opacity /
- *                                zIndex / flex / ...); also an HTML
- *                                `style="…"` inside a string or template;
+ *                                arguments, spreads and names this file
+ *                                declares), a variable named `style` /
+ *                                `…Style`, or an entry of a `styles` /
+ *                                `…Styles` sheet — `'14px'` in a value
+ *                                (every px number in it), `px(14)`, or a bare
+ *                                number on a property React turns into px (not
+ *                                opacity / zIndex / flex / ...); also an HTML
+ *                                `style="…"` or a `{ prop: …; }` CSS block
+ *                                inside a string or template;
  *                                0, 1 and 2 px (hairlines) and below are allowed
  *   da/no-saturated-text-token   the saturated var(--da-color-error|warning)
  *                                as a foreground text color: the Tailwind
@@ -104,10 +109,72 @@ const subtreeStrings = (node, out = []) => {
 
 /**
  * 3, 4, 6 or 8 hex digits after `#`, not part of `&#…;` and not continued by
- * a word character or `-` (`#dba-alerts`, `#abcdefg`).
+ * a word character or `-` (`#dba-alerts`, `#abcdefg`). The one definition of
+ * a hex color: scripts/tools/dx/scan_component_health.py reads this rule's
+ * counts from eslint-suppressions.json instead of matching hex itself (#4476).
  */
 export const HEX_RE = /(?<!&)#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![\w-])/g;
 export const HEX_ALLOWED = new Set(['#fff', '#000', '#ffffff', '#000000']);
+
+/**
+ * An issue number (`(#3778)`, `PR #944`) has only decimal digits, so a match
+ * with a letter a–f is always a color. A digits-only match (`#333`, `#1302`)
+ * is a color only where the text is styling (#4476):
+ *   - the string is the hex alone (`'#333'`);
+ *   - it sits in a CSS declaration `prop: …` (lowercase property name, same
+ *     declaration): `border: 1px solid #333`, `.x{color:#444}` — unless the
+ *     hex opens a parenthesis that follows no function name, as in
+ *     `tiers: busy 10–30 (#944)` (`linear-gradient(#111` is still CSS);
+ *   - it is an attribute value in markup: `fill="#333"`;
+ *   - the string is (a branch of) the value of a property or JSX attribute
+ *     whose name is about color (COLOR_NAME_RE, any case and position:
+ *     `borderColor`, `bg`-less `background`, `stopColor`, `boxShadow`).
+ * Anything else — prose, `desc: '… (#3778)'`, a template of help text — is
+ * read as an issue number and not reported.
+ */
+export const HEX_CSS_DECL_BEFORE_RE = /(?:^|[\s;{"'`])[a-z][a-z-]*\s*:[^;{}\n]*$/;
+export const HEX_BARE_PAREN_BEFORE_RE = /(?:^|[^\w-])\(\s*$/;
+export const HEX_ATTR_BEFORE_RE = /[\w-]\s*=\s*["']?$/;
+export const COLOR_NAME_RE = /colou?r|background|border|fill|stroke|shadow|outline|gradient/i;
+
+/**
+ * The name of the property or JSX attribute a string is the value of,
+ * through ternary branches, `&&` / `||` / `??`, a template, `{…}`; null
+ * otherwise (a call argument, an array element, a bare expression).
+ */
+const slotName = (node) => {
+  let child = node;
+  let parent = node.parent;
+  while (parent) {
+    if (parent.type === 'TemplateLiteral' || parent.type === 'JSXExpressionContainer'
+        || parent.type === 'LogicalExpression'
+        || (parent.type === 'ConditionalExpression' && parent.test !== child)) {
+      child = parent;
+      parent = parent.parent;
+      continue;
+    }
+    if (parent.type === 'Property' && parent.value === child) return keyName(parent);
+    if (parent.type === 'JSXAttribute' && parent.name.type === 'JSXIdentifier') return parent.name.name;
+    return null;
+  }
+  return null;
+};
+
+/** Whether the hex match at `index` of `text` (held by `node`) is a color. */
+export const isColorHex = (node, text, index, hex) => {
+  if (/[a-f]/i.test(hex)) return true;
+  if (text.trim() === hex) return true;
+  // Only the current declaration matters: cut at the last `;` `{` `}` or
+  // line break (keeping it, the boundary the patterns anchor on), so a long
+  // template is not rescanned from its start for every match.
+  let cut = -1;
+  for (const c of [';', '{', '}', '\n']) cut = Math.max(cut, text.lastIndexOf(c, index - 1));
+  const before = text.slice(Math.max(cut, 0), index);
+  if (HEX_CSS_DECL_BEFORE_RE.test(before) && !HEX_BARE_PAREN_BEFORE_RE.test(before)) return true;
+  if (HEX_ATTR_BEFORE_RE.test(before)) return true;
+  const name = slotName(node);
+  return name !== null && COLOR_NAME_RE.test(name);
+};
 
 export const noHardcodedHex = {
   meta: {
@@ -122,6 +189,7 @@ export const noHardcodedHex = {
     return stringVisitors((node, text) => {
       for (const m of text.matchAll(HEX_RE)) {
         if (HEX_ALLOWED.has(m[0].toLowerCase())) continue;
+        if (!isColorHex(node, text, m.index, m[0])) continue;
         context.report({ node, messageId: 'hex', data: { hex: m[0] } });
       }
     });
@@ -160,19 +228,60 @@ export const PX_RE = /(?<![\w.])(\d+(?:\.\d+)?)px(?![\w-])/g;
 const PX_ALLOWED_MAX = 2;
 
 /**
- * The object literals a style expression can produce: through `a ? b : c`,
- * `a && b`, `a || b`, a call's arguments (`merge({ … })`), and spreads inside
- * those objects (`...(open && { padding: 12 })`), at any depth.
+ * What a name stands for in this file: the initializer of the one `const` /
+ * `let` / `var` that declares it and is never assigned again (`style={s}`),
+ * or, for `a.b`, the value of property `b` in what `a` stands for
+ * (`style={styles.td}`); null when it cannot be known here (a parameter, an
+ * import, a reassigned variable, a computed member).
  */
-const styleObjects = (expr, out = []) => {
+const resolveName = (sourceCode, node, depth = 0) => {
+  if (depth > 8) return null;
+  if (node.type === 'Identifier') {
+    let scope = sourceCode.getScope(node);
+    let variable = null;
+    while (scope && !variable) {
+      variable = scope.set.get(node.name) ?? null;
+      scope = scope.upper;
+    }
+    if (!variable || variable.defs.length !== 1) return null;
+    const def = variable.defs[0];
+    if (def.type !== 'Variable' || def.node.id.type !== 'Identifier' || !def.node.init) return null;
+    if (variable.references.some((r) => r.isWrite() && !r.init)) return null;
+    return def.node.init;
+  }
+  if (node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier') {
+    const target = resolveName(sourceCode, node.object, depth + 1);
+    if (!target) return null;
+    for (const leaf of valueLeaves(target)) {
+      const obj = leaf.type === 'ObjectExpression' ? leaf : resolveName(sourceCode, leaf, depth + 1);
+      if (obj?.type !== 'ObjectExpression') continue;
+      const prop = obj.properties.find((p) => p.type === 'Property' && keyName(p) === node.property.name);
+      if (prop) return prop.value;
+    }
+  }
+  return null;
+};
+
+/**
+ * The object literals a style expression can produce: through `a ? b : c`,
+ * `a && b`, `a || b`, a call's arguments (`merge({ … })`), spreads inside
+ * those objects (`...(open && { padding: 12 })`), and names this file
+ * declares (`style={s}`, `...styles.td`, see resolveName), at any depth.
+ */
+const styleObjects = (sourceCode, expr, out = [], depth = 0) => {
+  if (!expr || depth > 8) return out;
   for (const leaf of valueLeaves(expr)) {
     if (leaf.type === 'ObjectExpression') {
       out.push(leaf);
       for (const p of leaf.properties) {
-        if (p.type === 'SpreadElement') styleObjects(p.argument, out);
+        if (p.type === 'SpreadElement') styleObjects(sourceCode, p.argument, out, depth + 1);
       }
     } else if (leaf.type === 'CallExpression') {
-      for (const a of leaf.arguments) styleObjects(a.type === 'SpreadElement' ? a.argument : a, out);
+      for (const a of leaf.arguments) {
+        styleObjects(sourceCode, a.type === 'SpreadElement' ? a.argument : a, out, depth + 1);
+      }
+    } else if (leaf.type === 'Identifier' || leaf.type === 'MemberExpression') {
+      styleObjects(sourceCode, resolveName(sourceCode, leaf), out, depth + 1);
     }
   }
   return out;
@@ -180,6 +289,26 @@ const styleObjects = (expr, out = []) => {
 
 /** A variable that names a style object: `style`, or ending in `Style`. */
 const STYLE_VAR_RE = /^(?:style|\w+Style)$/;
+/**
+ * A variable that names a style sheet — an object of style objects:
+ * `styles`, or ending in `Styles` (`const styles = { td: { … } }`). Each
+ * property's value is a style object; an arrow function's object body
+ * counts too (`badge: (c) => ({ … })`).
+ */
+const STYLESHEET_VAR_RE = /^(?:styles|\w+Styles)$/;
+
+/**
+ * A CSS rule block inside a string or template: `{ prop: value; … }`, as in
+ * a `<style>` element's text, `style.textContent = \`…\``, or generated CSS.
+ * Only lowercase `prop:` declarations count, so a JS or JSON object written
+ * into a string (`{"padding": "12px"}`, `{ padding: 12 }` with no px) is
+ * not read as CSS.
+ */
+export const CSS_BLOCK_RE = /\{([^{}]*)\}/g;
+const CSS_DECL_RE = /^\s*(-?[a-z][a-z-]*)\s*:([\s\S]*)$/;
+
+/** A call that returns a px length: `px(12)` (the callee is named px). */
+const PX_CALLEE = 'px';
 
 /**
  * An HTML `style="…"` / `style='…'` attribute inside a string or template
@@ -200,6 +329,7 @@ export const noHardcodedPx = {
     },
   },
   create(context) {
+    const { sourceCode } = context;
     const report = (node, prop, n) => {
       if (n <= PX_ALLOWED_MAX) return;
       context.report({ node, messageId: 'px', data: { px: `${n}px`, prop } });
@@ -212,31 +342,55 @@ export const noHardcodedPx = {
           if (!UNITLESS.has(prop) && !prop.startsWith('--')) report(leaf, prop, Math.abs(num.value));
           continue;
         }
+        // `padding: px(12)`.
+        if (leaf.type === 'CallExpression' && leaf.callee.type === 'Identifier'
+            && leaf.callee.name === PX_CALLEE) {
+          const arg = leaf.arguments[0];
+          const n = arg?.type === 'UnaryExpression' && arg.operator === '-' ? arg.argument : arg;
+          if (n?.type === 'Literal' && typeof n.value === 'number') report(leaf, prop, Math.abs(n.value));
+          continue;
+        }
         for (const [node, text] of leafStrings(leaf)) {
           for (const m of text.matchAll(PX_RE)) report(node, prop, Number(m[1]));
         }
       }
     };
+    // One object literal is checked once, however many ways reach it (its
+    // `…Style` declaration, a `style={s}` that names it, a spread of it).
+    const checked = new WeakSet();
     const checkObjects = (expr) => {
-      for (const obj of styleObjects(expr)) {
+      for (const obj of styleObjects(sourceCode, expr)) {
+        if (checked.has(obj)) continue;
+        checked.add(obj);
         for (const p of obj.properties) {
-          // `...styles.td` is checked where it is written; `...(c && {…})` is
-          // in styleObjects' list already.
+          // Spreads are in styleObjects' list already (or cannot be known here).
           if (p.type !== 'Property') continue;
           const name = keyName(p);
           if (name !== null) checkValue(name, p.value);
         }
       }
     };
-    const checkHtml = (node, text) => {
-      for (const m of text.matchAll(HTML_STYLE_RE)) {
-        for (const decl of (m[1] ?? m[2]).split(';')) {
-          const at = decl.indexOf(':');
-          if (at < 0) continue;
-          const prop = decl.slice(0, at).trim();
-          for (const px of decl.slice(at + 1).matchAll(PX_RE)) report(node, prop, Number(px[1]));
+    const checkSheet = (expr) => {
+      for (const sheet of styleObjects(sourceCode, expr)) {
+        for (const p of sheet.properties) {
+          if (p.type !== 'Property') continue;
+          for (const leaf of valueLeaves(p.value)) {
+            const body = (leaf.type === 'ArrowFunctionExpression' && leaf.expression) ? leaf.body : leaf;
+            checkObjects(body);
+          }
         }
       }
+    };
+    const checkDecls = (node, decls) => {
+      for (const decl of decls) {
+        const m = CSS_DECL_RE.exec(decl);
+        if (!m) continue;
+        for (const px of m[2].matchAll(PX_RE)) report(node, m[1], Number(px[1]));
+      }
+    };
+    const checkHtml = (node, text) => {
+      for (const m of text.matchAll(HTML_STYLE_RE)) checkDecls(node, (m[1] ?? m[2]).split(';'));
+      for (const m of text.matchAll(CSS_BLOCK_RE)) checkDecls(node, m[1].split(';'));
     };
     return {
       JSXAttribute(attr) {
@@ -245,7 +399,9 @@ export const noHardcodedPx = {
         checkObjects(attr.value.expression);
       },
       VariableDeclarator(decl) {
-        if (decl.id.type === 'Identifier' && STYLE_VAR_RE.test(decl.id.name)) checkObjects(decl.init);
+        if (decl.id.type !== 'Identifier') return;
+        if (STYLE_VAR_RE.test(decl.id.name)) checkObjects(decl.init);
+        else if (STYLESHEET_VAR_RE.test(decl.id.name)) checkSheet(decl.init);
       },
       Literal(node) {
         if (typeof node.value === 'string') checkHtml(node, node.value);

@@ -234,7 +234,7 @@ ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-te
 每檔每規則計數 ratchet，見 [dev-rules S1](dev-rules.md) 與 [ADR-013](../adr/013-component-health-token-density-metric.md)）
 擋 portal 原始碼新增的硬編碼 hex／px，以及**飽和 error/warning token 當文字色**
 （`text-[…--da-color-error)]` → 改 AA 版 `-error-text`/`-warning-text`，WCAG 1.4.3）。
-既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。規則看不到的寫法（`const styles = {…}` 這類非 `style`／`…Style` 名稱的樣式物件、經變數傳入的值、`padding: px(12)` 這類呼叫、`<style>` 與 CSS 字串裡的規則）及理由見 ADR-013「後果與已知限制」，遷移時一併人工檢查。
+既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。px 規則認得 `style`／`…Style` 變數、`styles`／`…Styles` 樣式表、同檔宣告後經名稱傳進 `style` 的物件、`px(12)` 與字串裡 `{ … }` 區塊的 CSS；hex 規則把不在樣式語境、只由數字組成的 `#123` 當票號。規則看不到的寫法（跨檔 import 或函式參數傳入的樣式物件、經變數傳入的值、名稱不是 `px` 的 helper、`{ … }` 與 `style="…"` 以外的 CSS 字串）及理由見 ADR-013「後果與已知限制」，遷移時一併人工檢查。
 **遇到既有違規要遷移成 `var(--da-*)` token 時，依下列耐久準則**
 （原 `token-migration-cheatsheet.md` 的決策核心，Phase 1 遷移完成後上抬至此；該
 cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移除）：
@@ -259,8 +259,9 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 
 > **gate scan mode**：不是 diff-only，而是全掃加每檔每規則的計數上限（ESLint bulk
 > suppressions）。diff-only 只看新增的行，改到一行就把該行既有的違規算成新增；計數上限
-> 讓既有違規留在原地、任一檔任一規則的計數上升就擋，進度也看得到（#4404）。計數不記位置：
-> 同檔同規則刪一個舊的、加一個新的，計數不變擋不到，靠 review（ADR-013 已知限制）。
+> 讓既有違規留在原地、任一檔任一規則的計數上升就擋，進度也看得到（#4404）。改動過的檔另外
+> 逐則比對報告訊息：同檔同規則刪一個舊的、加一個不同值的，計數不變也擋；同一個值換位置擋不到，
+> 靠 review。規則本身放寬造成的上升，base 內容在新規則下已有那麼多報告時只列說明（#4476，ADR-013）。
 
 ## 8. 季度治理 cadence
 
