@@ -349,6 +349,7 @@ nav:
       - ADR-038 沒有讀取端讀的鍵以實測判定: adr/038-unread-keys-judged-by-readers.md
       - ADR-039 效能取捨寫進接受帳本: adr/039-bench-acceptance-ledger.md
       - ADR-040 共用實例的分區歸屬: adr/040-partition-owner-join.md
+      - ADR-041 依時點決定的設定由呼叫端給定時點: adr/041-explicit-instant-for-time-dependent-config.md
   - 整合指南:
     - 整合指南導覽: integration/README.md
     - BYO Prometheus: integration/byo-prometheus-integration.md

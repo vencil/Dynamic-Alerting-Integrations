@@ -388,6 +388,7 @@ spec:
 | ADR-038 | [沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告](adr/038-unread-keys-judged-by-readers.md) | ✅ Accepted | — |
 | ADR-039 | [刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測](adr/039-bench-acceptance-ledger.md) | ✅ Accepted | — |
 | ADR-040 | [共用實例的分區由實例擁有者交給其他租戶，規則評估時以 join 移轉租戶](adr/040-partition-owner-join.md) | ✅ Accepted | — |
+| ADR-041 | [依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘](adr/041-explicit-instant-for-time-dependent-config.md) | ✅ Accepted | — |
 
 <!-- ADR_INDEX_END -->
 
