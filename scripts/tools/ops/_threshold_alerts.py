@@ -200,9 +200,15 @@ def _indexes():
         _INDEX_LOADED = True
         try:
             paths = find_rule_pack_paths()
+            missing = sorted(_METRIC_READER_PACKS - {os.path.basename(p) for p in paths})
             if not paths:
                 _warn_once(f"no {' / '.join(_PACKS.rule_files)} beside {_THIS_DIR} "
                            f"or under the project's {_PACKS.directory}/")
+            elif missing:
+                # Without one of them, "no alert reads it" would be a guess
+                # for whatever that pack reads: unknown instead.
+                _warn_once("rule packs the threshold registry declares are missing: "
+                           + ", ".join(missing))
             else:
                 _INDEX_CACHE = _build(paths)
         except _lib_consumer_read.ConsumerReadError as exc:
