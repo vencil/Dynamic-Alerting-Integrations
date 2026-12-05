@@ -38,8 +38,10 @@ def issue(state="open", reason=None, repo_url=REPO_URL, pr=False):
     (200, issue(repo_url="https://api.github.com/repos/other/repo"), False),
     (404, None, False),
     (410, None, False),
+    # GitHub 回的是正式大小寫（Dynamic-Alerting-Integrations），--gh-repo 預設全小寫
+    (200, issue(repo_url="https://api.github.com/repos/vencil/Dynamic-Alerting-Integrations"), True),
 ], ids=["open", "closed-completed", "closed-not-planned", "pull-request",
-        "transferred", "404", "410"])
+        "transferred", "404", "410", "repo-name-case"])
 def test_verdict(status, body, ok):
     assert (mod.verdict(7, status, body, OWNER, REPO) is None) == ok
 
@@ -114,6 +116,17 @@ def test_transport_error_is_rc2(run):
 def test_unexpected_status_is_rc2(run):
     rc, _ = run({11: (502, None), 12: (200, issue())})
     assert rc == 2
+
+
+@pytest.mark.parametrize("text", ["keys: {}\nkeys: {}\n", "keys: [\n"],
+                         ids=["duplicate-key", "broken-yaml"])
+def test_unreadable_registry_is_rc2_with_one_line(tmp_path, monkeypatch, capsys, text):
+    """讀不了的 registry 走工具自己的「量不到」，不是 crash 路徑的 traceback。"""
+    monkeypatch.setenv("GH_TOKEN", "t")
+    f = tmp_path / "r.yaml"
+    f.write_text(text, encoding="utf-8")
+    assert mod.main(["--ci", "--registry", str(f)]) == 2
+    assert "registry 讀不了" in capsys.readouterr().err
 
 
 def test_no_token_is_rc2(run, monkeypatch):

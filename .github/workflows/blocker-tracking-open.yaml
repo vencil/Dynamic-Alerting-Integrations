@@ -13,11 +13,13 @@ name: Blocker tracking open
 #     blocker still points at, the run fails AND comments on that issue,
 #     naming the keys, so the person who closed it hears it at once. It never
 #     reopens the issue: a closed ticket is a human decision, and a bot that
-#     reopens it would fight whoever closed it (#4534 ruling).
+#     reopens it would fight whoever closed it (#4534 ruling). Any OTHER
+#     violation (an issue closed earlier) does not fail this run: it is the
+#     scheduled run's, or every unrelated close would turn red.
 #   * schedule — the backstop for everything that fires no `closed` event: an
 #     issue transferred, deleted or turned into a discussion, or one closed
 #     with GITHUB_TOKEN (its events start no workflow). A failure opens or
-#     comments on ONE tracking issue.
+#     comments on ONE tracking issue; the next green sweep closes it.
 #   * workflow_dispatch — the same sweep by hand.
 #
 # Not a PR check on purpose: a ticket closed outside the repo would turn the
@@ -71,6 +73,8 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          CLOSED: ${{ github.event.issue.number }}
         run: |
           set -uo pipefail
           # ⛔ `|| rc=$?`, never a separate `rc=$?` line: the step runs as
@@ -99,16 +103,36 @@ jobs:
           PY
           )
           echo "verdict=${verdict}" >> "$GITHUB_OUTPUT"
-          python3 - "$RUNNER_TEMP/report.json" > "$RUNNER_TEMP/problems.md" <<'PY' || true
+          : > "$RUNNER_TEMP/problems.md"
+          # Only a parsed document has problems to list; on "nothing" the
+          # reason is the stderr above, not a JSON error from here.
+          if [ "$verdict" = closed ]; then
+            python3 - "$RUNNER_TEMP/report.json" > "$RUNNER_TEMP/problems.md" <<'PY'
           import json, sys
           for p in json.load(open(sys.argv[1], encoding="utf-8"))["problems"]:
               print(f"- {p['reason']} — referenced by {', '.join(p['referenced_by'])}")
           PY
+          fi
+          # On an issue event only the issue just closed is this run's to report.
+          mine=yes
+          if [ "$verdict" = closed ] && [ "$EVENT" = issues ]; then
+            mine=$(python3 - "$RUNNER_TEMP/report.json" "$CLOSED" <<'PY'
+          import json, sys
+          n = int(sys.argv[2])
+          probs = json.load(open(sys.argv[1], encoding="utf-8"))["problems"]
+          print("yes" if any(p["issue"] == n for p in probs) else "no")
+          PY
+            )
+          fi
           {
             echo "### Blocker tracking (${verdict}, rc=${rc})"
             echo
             cat "$RUNNER_TEMP/problems.md"
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$mine" = no ]; then
+            echo "::notice::#${CLOSED} is not a blocker's tracking issue; the violations above are the scheduled run's"
+            exit 0
+          fi
           case "$verdict" in
             open) exit 0 ;;
             closed) echo "::error::a blocker points at an issue that is not open — see the summary"; exit 1 ;;
@@ -163,3 +187,18 @@ jobs:
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
           fi
+
+      - name: Close the tracking issue (green scheduled and manual runs)
+        if: success() && github.event_name != 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="[ci] blocker tracking: a threshold-registry blocker points at an issue that is not open"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 \
+                       --search "blocker tracking in:title" --json number,title \
+            | python3 -c 'import json,sys; t=sys.argv[1]; print(next((str(i["number"]) for i in json.load(sys.stdin) if i["title"] == t), ""))' "$title")
+          [ -n "$existing" ] || exit 0
+          gh issue close "$existing" --repo "$GITHUB_REPOSITORY" \
+            --comment "Every blocker points at an open issue again. Run: ${RUN_URL}"

@@ -36,6 +36,8 @@ import urllib.error
 import urllib.request
 from typing import Optional
 
+import yaml
+
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
@@ -130,7 +132,8 @@ def main(argv: list[str] | None = None) -> "int | Report":
         return EXIT_CALLER_ERROR
     try:
         doc = _registry_lib.load_registry(args.registry)
-    except (OSError, ValueError) as exc:
+    # 重複鍵、語法錯誤是 yaml.YAMLError；PyYAML 缺件是 RuntimeError。
+    except (OSError, ValueError, RuntimeError, yaml.YAMLError) as exc:
         print(f"[blocker-tracking] ⛔ 量不到：registry 讀不了（{exc}）", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
