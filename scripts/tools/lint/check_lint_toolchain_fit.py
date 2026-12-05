@@ -88,6 +88,9 @@ ALLOWLIST: dict[str, str] = {
         "runs the portal's own esbuild (lockfile) to parse every source as the build does; IS the toolchain",
     "check_jsx_linecount.py":
         "line-count caps over the .jsx tree (#152); a file-size guard, not a JS rule",
+    "check_portal_bundle_size.py":
+        "byte-size budget over the built dist (*.js, *.css) — reads file sizes, "
+        "never CSS content; a build-output guard, not a CSS rule (#4530)",
     "lint_tool_consistency.py":
         "cross-checks tool-registry.yaml ↔ JSX ↔ markdown; registry-graph lint, not single-file JS",
     "check_portal_asset_shipping.py":

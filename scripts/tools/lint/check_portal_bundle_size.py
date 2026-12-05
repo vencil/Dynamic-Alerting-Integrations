@@ -3,13 +3,21 @@
 
 TRK-232a (#TBD). After TRK-230 Option C migrated all 43 portal JSX tools
 to ESM dist-bundle, the dist directory has no upstream gate against
-silent dependency bloat. This script enforces three budgets:
+silent dependency bloat. This script enforces four budgets:
 
   1. Per-tool entry bundle:    <= 100 KB    (current max tenant-manager.js = 66 KB)
   2. Shared chunk (chunk-*.js): <= 200 KB   (current max = 142 KB react chunk)
-  3. Total dist directory:      <= 4 MB     (current = 0.86 MB across 47 .js files;
-                                              .map source maps excluded — they don't
-                                              ship to the runtime)
+  3. Shipped stylesheet:        <= 150 KB   (#4530; current max tailwind.css = 48 KB)
+  4. Total shipped JS + CSS:    <= 4 MB     (.map source maps excluded — they
+                                              don't ship to the runtime)
+
+Which stylesheets ship is read, not listed (#4530): every ``*.css`` the
+build wrote into the dist directory, plus every ``.css`` a portal page or
+bundled source loads from ``/assets/`` — found by
+check_portal_asset_shipping's reference scanner, the same reading that
+decides what the da-portal image must COPY. A stylesheet a page loads that
+is not on disk is a violation (``stylesheet-missing``), so a build that
+stops writing ``tailwind.css`` cannot pass by having nothing to measure.
 
 Headroom is generous (~2-4x current). The intent is *catch accidents,
 not chase optimization*: a moment.js / lodash full-bundle will trip the
@@ -21,6 +29,7 @@ Usage:
 Exit codes:
     0 — all budgets met
     1 — budget violation (--ci mode)
+    2 — no portal pages found to read the loaded stylesheets from
 """
 
 from __future__ import annotations
@@ -38,14 +47,20 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
-from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+import check_portal_asset_shipping as _shipping  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 DIST_DIR = REPO_ROOT / "docs" / "assets" / "dist"
+# The tree whose pages and bundled sources are read for the stylesheets they
+# load (check_portal_asset_shipping.scan_files). Read at call time, like
+# DIST_DIR, so tests point both at a synthetic tree.
+PAGES_ROOT = REPO_ROOT
 
 # Budgets in bytes
 PER_TOOL_LIMIT = 100 * 1024          # 100 KB
 SHARED_CHUNK_LIMIT = 200 * 1024      # 200 KB
+CSS_LIMIT = 150 * 1024               # 150 KB per shipped stylesheet
 TOTAL_LIMIT = 4 * 1024 * 1024        # 4 MB
 
 
@@ -64,6 +79,46 @@ def fmt_mb(n: int) -> str:
     return f"{n / (1024 * 1024):.2f} MB"
 
 
+def loaded_stylesheet_urls(root: Path) -> List[str]:
+    """``/assets/...css`` URLs the portal's pages and bundled sources load."""
+    files = _shipping.scan_files(root)
+    if not files:
+        raise RuntimeError(
+            f"no portal pages or sources under {root}: the layout "
+            f"check_portal_asset_shipping.scan_files() reads has moved"
+        )
+    urls = set()
+    for path in files:
+        rel = path.relative_to(root).as_posix()
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for _expr, url in _shipping.extract_references(rel, text):
+            if url.endswith(".css"):
+                urls.add(url)
+    return sorted(urls)
+
+
+def _url_to_path(url: str) -> Path:
+    """Where an ``/assets/...`` URL lives on disk: ``dist/`` under DIST_DIR
+    (the build output), the rest under the pages tree's docs/assets."""
+    rest = url[len(_shipping.ASSETS_URL):]
+    if rest.startswith("dist/"):
+        return DIST_DIR / rest[len("dist/"):]
+    return PAGES_ROOT / "docs" / "assets" / rest
+
+
+def shipped_stylesheets() -> tuple[List[Path], List[str]]:
+    """(stylesheets on disk, loaded URLs that have no file)."""
+    found = {p.resolve(): p for p in DIST_DIR.glob("*.css")}
+    missing: List[str] = []
+    for url in loaded_stylesheet_urls(PAGES_ROOT):
+        path = _url_to_path(url)
+        if path.is_file():
+            found.setdefault(path.resolve(), path)
+        else:
+            missing.append(url)
+    return [found[k] for k in sorted(found)], missing
+
+
 def run_check() -> tuple[List[Dict], Dict]:
     """Walk DIST_DIR, return (violations, stats)."""
     violations: List[Dict] = []
@@ -72,6 +127,8 @@ def run_check() -> tuple[List[Dict], Dict]:
         "file_count": 0,
         "largest_tool": {"name": None, "bytes": 0},
         "largest_chunk": {"name": None, "bytes": 0},
+        "largest_css": {"name": None, "bytes": 0},
+        "css_count": 0,
     }
 
     if not DIST_DIR.is_dir():
@@ -121,6 +178,40 @@ def run_check() -> tuple[List[Dict], Dict]:
                     ),
                 })
 
+    stylesheets, missing = shipped_stylesheets()
+    for url in missing:
+        violations.append({
+            "severity": "error",
+            "kind": "stylesheet-missing",
+            "file": url,
+            "message": (
+                f"{url} is loaded by a portal page but is not on disk. "
+                f"Run `make portal-build`; if it ran, the build stopped "
+                f"writing this stylesheet."
+            ),
+        })
+    for css in stylesheets:
+        size = css.stat().st_size
+        stats["total_bytes"] += size
+        stats["file_count"] += 1
+        stats["css_count"] += 1
+        if size > stats["largest_css"]["bytes"]:
+            stats["largest_css"] = {"name": css.name, "bytes": size}
+        if size > CSS_LIMIT:
+            violations.append({
+                "severity": "error",
+                "kind": "stylesheet-exceeded",
+                "file": css.name,
+                "size": size,
+                "limit": CSS_LIMIT,
+                "message": (
+                    f"stylesheet {css.name} is {fmt_kb(size)} "
+                    f"(limit {fmt_kb(CSS_LIMIT)}). For tailwind.css: look for a "
+                    f"content glob or safelist that pulls in far more classes "
+                    f"than the bundle uses, or a plugin that emits every variant."
+                ),
+            })
+
     if stats["total_bytes"] > TOTAL_LIMIT:
         violations.append({
             "severity": "error",
@@ -128,7 +219,7 @@ def run_check() -> tuple[List[Dict], Dict]:
             "size": stats["total_bytes"],
             "limit": TOTAL_LIMIT,
             "message": (
-                f"total dist is {fmt_mb(stats['total_bytes'])} "
+                f"total shipped JS + CSS is {fmt_mb(stats['total_bytes'])} "
                 f"(limit {fmt_mb(TOTAL_LIMIT)}). Multiple tools have grown together; "
                 f"this is the aggregate-cost gate."
             ),
@@ -144,7 +235,11 @@ def main() -> "int | Report":
     parser.add_argument("--json", action="store_true", help="JSON output")
     args = parser.parse_args()
 
-    violations, stats = run_check()
+    try:
+        violations, stats = run_check()
+    except RuntimeError as exc:  # no pages to read: no verdict, never a pass
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
     status = EXIT_VIOLATION if args.ci and violations else EXIT_OK
 
     if args.json:
@@ -154,6 +249,7 @@ def main() -> "int | Report":
             "limits": {
                 "per_tool": PER_TOOL_LIMIT,
                 "shared_chunk": SHARED_CHUNK_LIMIT,
+                "stylesheet": CSS_LIMIT,
                 "total": TOTAL_LIMIT,
             },
             "summary": {"errors": len(violations)},
@@ -169,6 +265,10 @@ def main() -> "int | Report":
             c = stats["largest_chunk"]
             print(f"  largest chunk: {c['name']} = {fmt_kb(c['bytes'])} "
                   f"(limit {fmt_kb(SHARED_CHUNK_LIMIT)})")
+        if stats["largest_css"]["name"]:
+            c = stats["largest_css"]
+            print(f"  largest CSS:   {c['name']} = {fmt_kb(c['bytes'])} "
+                  f"(limit {fmt_kb(CSS_LIMIT)}; {stats['css_count']} stylesheet(s))")
         print()
 
         if not violations:
