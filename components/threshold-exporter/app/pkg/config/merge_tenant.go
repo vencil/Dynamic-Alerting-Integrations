@@ -393,9 +393,18 @@ func platformLayerNotice(file, tenantID, msg string) string {
 //
 // It is intentionally NOT the full L0..Ln cascade that ResolveEffective walks
 // (that one is parity-pinned to describe_tenant.py for the /effective
-// endpoint). For the flat conf.d layout the two coincide; nested-directory
-// _defaults.yaml cascades are out of scope here, matching the historical
-// loadMergedConfig behavior this consolidates.
+// endpoint). It merges no subdirectory `_defaults.yaml`, and it does not
+// need to for tenant-api: tenant-api only addresses tenant files in the
+// conf.d root (confd.ResolveTenantFile), and the chain /metrics walks for a
+// root tenant file is the root carrier alone, so the two coincide for every
+// tenant it merges. A tenant file below the root, merged here, gets the root
+// value where /metrics serves its subtree's (#4302). For GET this is pinned
+// by tenant-api's TestGetTenant_ResolvedMatchesExporterOnANestedTree; the
+// write gate never gets a tenant file below the root because the #2078
+// guard (ensureNotDeclaredElsewhereIn) compares the walker's answer with
+// AbsRoot/<base of the target>, and refuses any other. If tenant-api ever
+// reads tenant files below the root, this merge must take the chain /metrics
+// and /effective share (chainFromCarriers) instead.
 //
 // It is LoadRootPlatform + MergeTenantOverRootPlatform. ⚠️ The read can
 // block (see LoadRootPlatform); the tenant-api GET path calls the two halves
