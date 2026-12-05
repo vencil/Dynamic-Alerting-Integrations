@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: dx
 created_at: 2026-04-18
-updated_at: 2026-12-02
+updated_at: 2026-12-04
 ---
 # ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline
 
@@ -27,11 +27,13 @@ updated_at: 2026-12-02
 
 2026-12-02 修訂：新增決策 4，寫死的 hex 色碼、inline style 裡的 px、飽和的 error／warning token 當文字色，改用同一套 ESLint 規則加 bulk suppressions；每條規則各自計數、各有一個 bypass 名稱。原本的 Python 逐行 lint 與它的 `/* token-exempt */` 標記不再使用。diff 檢查與 make 目標改成不限色票的名稱。把規則移出 ratchet（或改名）也擋，要以 base 給該規則的 bypass 名稱放行。
 
+2026-12-04 修訂：Tailwind 改在 portal 建置時產生 CSS（見 [ADR-015](./015-data-theme-single-track-dark-mode.md)），終態的 `theme.colors` 改寫在 `tools/portal/tailwind.config.mjs`，不再寫在 jsx-loader。決策不變。
+
 ## 決策
 
 1. **Tier 分級改用五項訊號相加，不再只看「被幾份文件引用」**（registry 的 `appears_in`）。`appears_in` 仍照抄進輸出，但不計分。這部分由 `scripts/tools/dx/scan_component_health.py` 掃描 `docs/assets/tool-registry.yaml` 註冊的每個 portal 互動工具產出。
 2. **寫死的 Tailwind 色票 class 只准減少：任何檔的色票數高於記錄就擋，舊的不強制改；遷移進度以每檔計數呈現。** 計數由 ESLint 規則 `da/no-tailwind-palette` 做，每檔容許的上限記在 ESLint 的 bulk suppressions 檔，掃描器直接讀那份檔，不另外計數。 色票 class 指 `text-gray-600`、`bg-red-50`、`text-white` 這類直接寫死顏色的 Tailwind class，深色主題下不會翻色；design token 指 `var(--da-color-…)` 這類會隨 `[data-theme="dark"]` 翻色的 CSS 變數。
-3. **終態**：色票的 suppressions 加總歸零、且所有豁免的行都已改成 token 或有對應的 theme color 時，jsx-loader 設 `tailwind.config.theme.colors` 只留 token，連字串拼接出來的 class 也在機制上封死。這一步尚未執行，觸發條件見下文。
+3. **終態**：色票的 suppressions 加總歸零、且所有豁免的行都已改成 token 或有對應的 theme color 時，`tools/portal/tailwind.config.mjs` 設 `theme.colors` 只留 token，連字串拼接出來的 class 也在機制上封死。這一步尚未執行，觸發條件見下文。
 4. **寫死的 hex 色碼、inline style 裡的 px、飽和的 error／warning token 當文字色，用同一套機制。** 三條 ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-text-token` 與色票規則共用設定、檢查範圍、bulk suppressions 與 diff 檢查：既有的記在 suppressions 裡，任何檔任何規則的計數上升就擋，每條規則各自計數。計數不記位置，同檔同規則一減一增擋不到（見「後果與已知限制」）。哪些規則走這套機制只記在 `tools/portal/eslint-rules/ratchet-rules.json` 一處，它同時給每條規則一個 bypass 名稱。
 
 ### Tier 分級
@@ -214,7 +216,7 @@ export { accent };
 
 ### 終態與觸發條件
 
-字串拼接或 template literal 組出來的 class（例如 `'bg-' + color + '-500'`）在原始碼裡不是完整的 class，規則看不到。封死它的方法是讓 Tailwind 根本不產生色票：jsx-loader 載入 Tailwind 時設 `tailwind.config.theme.colors`，只留對應到 `--da-color-*` 的項目，預設色系一律不給。
+字串拼接或 template literal 組出來的 class（例如 `'bg-' + color + '-500'`）在原始碼裡不是完整的 class，規則看不到。封死它的方法是讓 Tailwind 根本不產生色票：在 portal 建置時讀的 `tools/portal/tailwind.config.mjs` 設 `theme.colors`，只留對應到 `--da-color-*` 的項目，預設色系一律不給。
 
 觸發條件：`eslint-suppressions.json` 裡 `da/no-tailwind-palette` 的加總為 0，且所有帶色票豁免指令的行都已改成 token 或有對應的 theme color（被指令壓住的報告不計入 suppressions，加總為 0 時它們仍在）。條件成立前不做：現在設定會讓 1513 處同時失去顏色。
 
@@ -264,7 +266,7 @@ export { accent };
 | 保留行尾 `/* token-exempt */` 標記 | 標記不需理由、新增不留任何紀錄；與色票規則的豁免指令並存就有兩套語法，diff 檢查也數不到它 |
 | 四條規則共用一個 bypass 名稱 | 為一個 px 豁免寫的理由會連帶放行同一支 PR 新增的色票或 hex 豁免；分開命名，PR 描述就寫明它擔保的是哪一種 |
 | 以 `token_density = tokens / (tokens + palette)` 比例當進度 | 從未實作；小工具（3 個 token、0 個色票）比例是 1.0 卻不成熟；每檔計數直接說明還剩多少 |
-| 立刻設 `tailwind.config.theme.colors` 只留 token | 存量 1513 處會同時失去顏色；留作終態 |
+| 立刻在 `tailwind.config.mjs` 設 `theme.colors` 只留 token | 存量 1513 處會同時失去顏色；留作終態 |
 
 ## 相關
 
