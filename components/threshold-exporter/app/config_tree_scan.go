@@ -19,6 +19,7 @@ package main
 
 import (
 	"log"
+	"time"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -47,7 +48,11 @@ func resolveScanRoot(dir string) string { return config.ResolveScanRoot(dir) }
 // da_config_unreadable_files from its TreeScan.Unreadable — here, at the one
 // entry every manager walk takes, so no load or reload path can skip it.
 func scanDirTree(root string, prior *treeScan, metrics *configMetrics, logger *log.Logger) (*treeScan, error) {
-	scan, err := config.ScanDirTree(root, prior, scanObserverFor(metrics), logger)
+	// The walk's clock is the wall clock (#4458: pkg/config reads none, the
+	// composition root hands it in). Not the manager's injectable clock: the
+	// mtime fast-path ages a file's kernel mtime, which only the wall clock
+	// is comparable to.
+	scan, err := config.ScanDirTreeWith(root, prior, scanObserverFor(metrics), logger, config.ScanOptions{Now: time.Now})
 	if err == nil {
 		metrics.SetUnreadableFiles(scan.Unreadable)
 	}

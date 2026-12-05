@@ -133,7 +133,7 @@ func TestValidate_PartitionOwnersWalkFailureFailsClosed(t *testing.T) {
 		"duplicate":  testTreeWalk(dir),
 		"no walk":    nil,
 	} {
-		errs, _ := validateReplacing(dir, "po-owner", filepath.Join(dir, "po-owner.yaml"), body, false, nil, walk)
+		errs, _ := validateReplacing(dir, "po-owner", filepath.Join(dir, "po-owner.yaml"), body, false, nil, fixedLoadAt, walk)
 		if countSub(errs, "a tenant no conf.d file declares") != 1 || countSub(errs, "cannot list the conf.d tenants") != 1 {
 			t.Errorf("%s: errs = %q, want the entry refused and the walk's failure named", name, errs)
 		}

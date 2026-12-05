@@ -300,6 +300,32 @@ def _escape_table_cell(text: str) -> str:
     return flattened.replace("\\|", "|").replace("|", "\\|")
 
 
+#: The table's trigger cell shows the text up to the first
+#: TRIGGER_SENTENCE_BREAK, cut at TRIGGER_CONDITION_LIMIT characters.
+TRIGGER_CONDITION_LIMIT = 100
+TRIGGER_SENTENCE_BREAK = "—"
+
+
+def _trigger_source(alert: Dict[str, Any]) -> str:
+    """The text the trigger cell is cut from: ``platform_summary`` when the
+    alert has one (written to fit the cell), else ``description``."""
+    return alert.get("platform_summary") or alert.get("description") or ""
+
+
+def trigger_condition_text(alert: Dict[str, Any]) -> str:
+    """The trigger cell's text, before table escaping: the first sentence of
+    the source, at most TRIGGER_CONDITION_LIMIT characters."""
+    return _trigger_source(alert).split(TRIGGER_SENTENCE_BREAK)[0][:TRIGGER_CONDITION_LIMIT]
+
+
+def trigger_condition_cut(alert: Dict[str, Any]) -> bool:
+    """True when the cell cuts the first sentence off mid-text — an on-call
+    reader then sees half a condition (#4533). The fix is a
+    ``platform_summary`` that states the condition within the limit."""
+    first = _trigger_source(alert).split(TRIGGER_SENTENCE_BREAK)[0]
+    return len(first) > TRIGGER_CONDITION_LIMIT
+
+
 #: How the `maintenance` label reads in the table (#3309).
 MAINTENANCE_CELL = {
     "zh": {"mute": "靜音", "page": "照常觸發"},
@@ -347,15 +373,9 @@ def generate_markdown_zh(alerts_by_pack: Dict[str, List[Dict]]) -> str:
             name = alert["name"]
             severity = alert["severity"]
 
-            # Use platform_summary if available (more concise), else description
-            trigger_condition = alert.get("platform_summary") or alert["description"]
-            # Limit to first sentence or 100 chars
-            if trigger_condition:
-                sentences = trigger_condition.split("—")
-                trigger_condition = sentences[0][:100]
             # Escape pipes/newlines so Go-template trigger text (e.g.
             # `{{ $value | printf ... }}`) doesn't break the table row.
-            trigger_condition = _escape_table_cell(trigger_condition)
+            trigger_condition = _escape_table_cell(trigger_condition_text(alert))
 
             recommended_action = get_recommended_action(name)["zh"]
             in_maintenance = MAINTENANCE_CELL["zh"].get(alert.get("maintenance", ""), "—")
@@ -413,15 +433,9 @@ def generate_markdown_en(alerts_by_pack: Dict[str, List[Dict]]) -> str:
             name = alert["name"]
             severity = alert["severity"]
 
-            # Use platform_summary if available (more concise), else description
-            trigger_condition = alert.get("platform_summary") or alert["description"]
-            # Limit to first sentence or 100 chars
-            if trigger_condition:
-                sentences = trigger_condition.split("—")
-                trigger_condition = sentences[0][:100]
             # Escape pipes/newlines so Go-template trigger text (e.g.
             # `{{ $value | printf ... }}`) doesn't break the table row.
-            trigger_condition = _escape_table_cell(trigger_condition)
+            trigger_condition = _escape_table_cell(trigger_condition_text(alert))
 
             recommended_action = get_recommended_action(name)["en"]
             in_maintenance = MAINTENANCE_CELL["en"].get(alert.get("maintenance", ""), "—")

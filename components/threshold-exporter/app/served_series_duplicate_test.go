@@ -29,7 +29,7 @@ func scrapeTreeWith(t *testing.T, defaultsYAML, tenantYAML string) (int, string)
 		"conf.d/_defaults.yaml": defaultsYAML,
 		"conf.d/tenant-a.yaml":  tenantYAML,
 	})
-	cfg, _, err := config.LoadDir(filepath.Join(tmp, "conf.d"), nil)
+	cfg, _, err := config.LoadDirAt(filepath.Join(tmp, "conf.d"), nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

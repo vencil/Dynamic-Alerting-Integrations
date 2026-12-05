@@ -27,20 +27,33 @@ the one at the diff base and fails when any file's count of any rule rose.
   ratchet-rules.json (the change that introduces that rule; a base without
   the file ratchets only da/no-tailwind-palette) is its own baseline: its
   counts and exemptions are listed with a note, not compared.
-* Only the JSON files are compared; no JavaScript is read for the verdict.
+* A rise is a note, not a finding, when the file's BASE text, linted with
+  this change's rules, already has at least that many reports: the change
+  widened the rule and the count is old code under the new rule (#4476).
+
+A count is one number per file and rule, so removing one report and adding
+another in the same file keeps it. So every changed file is also linted at
+the base and at the head (this change's rules, ESLint's Node API) and its
+reports no directive suppressed are compared per rule by message, as a
+multiset: a message the head has and the base does not FAILS (exit 1), no
+bypass. A message names the value (the class, the hex, the px and its
+property), not the position, so the same value moved within the file is
+not caught (#4476).
 
 It also FAILS (exit 1) on every changed file whose exemptions of a rule grew
 against the base: more reports of that rule suppressed by an
 ``eslint-disable-next-line da/<rule> -- <reason>`` directive than the base
 text has (as ESLint reports them in ``suppressedMessages``, linting the base
-text and the head text), or a new reason for that rule. Each such file is
+text and the head text), a new reason for that rule, or a suppressed report
+whose message the base does not have (a value swapped on an exempted line).
+Each such file is
 listed per rule as ``file:line -- reason (N 個)``. Counting reports, not
 directives, catches reports added on an already exempted line, a directive
 moved to a line with more reports, and one directive over a multi-line
 template literal. A renamed file's base text is linted under its old path,
 so a file renamed into the lint scope (from tests/, or from a suffix ESLint
-does not lint) starts from 0. A trade within one file and rule (one
-exempted line loses a report, another gains one) keeps the total and is not
+does not lint) starts from 0. The same value moved between exempted lines
+of one file and rule keeps both the total and the messages and is not
 caught.
 
 An exemption that is meant to be there is let through by the PR body
@@ -296,14 +309,16 @@ def _portal_key(repo_path: str) -> str:
     return repo_path[len(PORTAL_REL) + 1:] if repo_path.startswith(PORTAL_REL + "/") else repo_path
 
 
-def compare(head: Suppressions, base: Suppressions,
-            renames: Dict[str, str], rules, base_rules=None) -> List[str]:
-    """One line per finding: a rule not in ``rules`` is suppressed, or a
-    file's count of a rule is above its base count of that same rule
+def rises(head: Suppressions, base: Suppressions, renames: Dict[str, str],
+          rules, base_rules=None) -> Tuple[List[str], List[Tuple[str, str, str, int, int]]]:
+    """``(findings, rises)``: a finding per rule not in ``rules`` that is
+    suppressed, and ``(head key, base key, rule, before, count)`` per file
+    whose count of a rule is above its base count of that same rule
     (through ``renames``, head key -> base key; no base entry is 0). A rule
     not in ``base_rules`` (default: all of ``rules``) is introduced by this
     change and not compared."""
     findings: List[str] = []
+    out: List[Tuple[str, str, str, int, int]] = []
     allowed = ", ".join(sorted(rules))
     base_rules = rules if base_rules is None else base_rules
     for path in sorted(head):
@@ -317,9 +332,42 @@ def compare(head: Suppressions, base: Suppressions,
             old = renames.get(path, path)
             before = base.get(old, {}).get(rule, 0)
             if count > before:
-                via = f" (renamed from {old})" if old != path else ""
-                findings.append(f"{path}{via}: {rule} count rose {before} -> {count} "
-                                f"against the diff base")
+                out.append((path, old, rule, before, count))
+    return findings, out
+
+
+def compare(head: Suppressions, base: Suppressions, renames: Dict[str, str], rules,
+            base_rules=None, base_text_counts: Dict[str, Counter] | None = None,
+            notes: List[str] | None = None, changed=frozenset()) -> List[str]:
+    """One line per finding: a rule not in ``rules`` is suppressed, or a
+    file's count of a rule is above its base count of that same rule (see
+    rises()). A rise is not a finding when the file's BASE text, linted with
+    this change's rules (``base_text_counts``, by repo path), already has at
+    least that many reports: the rule itself was widened by this change, and
+    the new count is the old code under the new rule (#4476). It is listed
+    in ``notes`` for a reviewer instead. A changed file's reports with a
+    value the base does not have are caught by new_reports() whatever the
+    counts say; a value the base already has, moved within a changed file
+    (``changed``: repo paths), cannot be told from the widening, and the
+    note says so instead of calling it old code."""
+    findings, rose = rises(head, base, renames, rules, base_rules)
+    base_text_counts = base_text_counts or {}
+    for path, old, rule, before, count in rose:
+        via = f" (renamed from {old})" if old != path else ""
+        had = base_text_counts.get(f"{PORTAL_REL}/{path}", Counter()).get(rule, 0)
+        if count <= had:
+            if notes is not None and f"{PORTAL_REL}/{path}" in changed:
+                notes.append(f"{path}{via}: {rule} count rose {before} -> {count}, no more than "
+                             f"the base text has under this change's rules ({had}); the file "
+                             "changed, and a value the base has moved within it cannot be told "
+                             "apart: check its diff")
+            elif notes is not None:
+                notes.append(f"{path}{via}: {rule} count rose {before} -> {count}; the file did "
+                             f"not change and its text already has {had} under this change's "
+                             "rules (rule widened, not new code)")
+            continue
+        findings.append(f"{path}{via}: {rule} count rose {before} -> {count} "
+                        f"against the diff base")
     return findings
 
 
@@ -332,14 +380,11 @@ def _utf8_or_none(raw: bytes) -> str | None:
         return None
 
 
-def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) -> List[Dict]:
-    """Changed files whose exemptions of a rule grew against the base: more
-    reports of that rule suppressed by a directive than the base text has,
-    or a reason for that rule the base does not have (multiset).
-    ``[{path, rule, base, head, entries: [(line, reason, count)]}]``, one per
-    file and rule, entries being every head directive of that file and rule
-    — counting reports, not directives, catches reports added on an already
-    exempted line and one directive covering a multi-line template."""
+def lint_texts(base: str, chg: List[Tuple[str, str | None, str | None]]) -> Dict[str, Dict]:
+    """Lint each file of ``chg`` as it is in the working tree (``head:<new>``)
+    and as it was at ``base`` (``base:<new>``, under its old path), with the
+    working tree's rules; the lister's result per key. A file the working
+    tree no longer has, or that has no old path, has no such key."""
     items: List[Dict] = []
     for status, old, new in chg:
         # Every changed file under tools/portal goes to the lister; ESLint
@@ -363,7 +408,7 @@ def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) ->
             items.append({"key": f"base:{new}", "filePath": _portal_key(old),
                           "text": _utf8_or_none(shown.stdout)})
     if not any(k["key"].startswith("head:") for k in items):
-        return []
+        return {}
     node = _lib_engine.locate("node")
     if isinstance(node, _lib_engine.NoVerdict):
         raise NoVerdict(f"{node.reason}; the directive listing did not run")
@@ -377,25 +422,82 @@ def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) ->
     fatal = [f"{k}: {r['fatal']}" for k, r in by_key.items() if r["fatal"]]
     if fatal:
         raise NoVerdict("eslint could not parse " + "; ".join(fatal))
-    out: List[Dict] = []
+    return by_key
+
+
+def _sides(by_key: Dict[str, Dict]):
+    """``(path, head result, base result or None)`` for every linted head
+    text; a base the rules skip (renamed into the scope) is None."""
     for key in sorted(k for k in by_key if k.startswith("head:")):
         if by_key[key]["skipped"]:
             continue
         path = key[len("head:"):]
-        head_all = by_key[key]["directives"]
         base_r = by_key.get(f"base:{path}")
-        base_all = [] if base_r is None or base_r["skipped"] else base_r["directives"]
+        yield path, by_key[key], (None if base_r is None or base_r["skipped"] else base_r)
+
+
+def directive_growth(by_key: Dict[str, Dict]) -> List[Dict]:
+    """Changed files whose exemptions of a rule grew against the base: more
+    reports of that rule suppressed by a directive than the base text has, a
+    reason for that rule the base does not have, or a suppressed report the
+    base does not have (by its message: one exempted value swapped for
+    another, #4476) — each a multiset.
+    ``[{path, rule, base, head, entries: [(line, reason, count)]}]``, one per
+    file and rule, entries being every head directive of that file and rule
+    — counting reports, not directives, catches reports added on an already
+    exempted line and one directive covering a multi-line template."""
+    out: List[Dict] = []
+    for path, head_r, base_r in _sides(by_key):
+        head_all = head_r["directives"]
+        base_all = [] if base_r is None else base_r["directives"]
         for rule in sorted({d["rule"] for d in head_all}):
             head_d = [d for d in head_all if d["rule"] == rule]
             base_d = [d for d in base_all if d["rule"] == rule]
             head_n = sum(d["count"] for d in head_d)
             base_n = sum(d["count"] for d in base_d)
             new_reason = Counter(d["reason"] for d in head_d) - Counter(d["reason"] for d in base_d)
-            if head_n > base_n or new_reason:
+            new_value = (Counter(m for d in head_d for m in d["messages"])
+                         - Counter(m for d in base_d for m in d["messages"]))
+            if head_n > base_n or new_reason or new_value:
                 out.append({"path": path, "rule": rule, "base": base_n, "head": head_n,
                             "entries": [(d["line"], d["reason"], d["count"])
-                                        for d in sorted(head_d, key=lambda d: d["line"])]})
+                                        for d in sorted(head_d, key=lambda d: d["line"])],
+                            "new": sorted(new_value.elements())})
     return out
+
+
+def new_reports(by_key: Dict[str, Dict], base_rules) -> List[str]:
+    """One finding per report of a rule (ratcheted at the base) that a
+    changed file has and its base text does not, compared by message per
+    file and rule (#4476). The suppressions count is one number per file and
+    rule, so a report removed in one place pays for a different one added in
+    another; the message names the value (the class, the hex, the px and its
+    property), so that swap is caught. The same value moved within the file
+    keeps its message and is not."""
+    findings: List[str] = []
+    for path, head_r, base_r in _sides(by_key):
+        base_all = [] if base_r is None else base_r["reports"]
+        for rule in sorted({p["rule"] for p in head_r["reports"]} & set(base_rules)):
+            added = (Counter(p["message"] for p in head_r["reports"] if p["rule"] == rule)
+                     - Counter(p["message"] for p in base_all if p["rule"] == rule))
+            for message in sorted(added.elements()):
+                findings.append(f"{path}: new {rule} report not in the diff base: {message}")
+    return findings
+
+
+def base_report_counts(by_key: Dict[str, Dict]) -> Dict[str, Counter]:
+    """``{repo path: Counter(rule -> reports)}`` of each linted file's BASE
+    text under the working tree's rules (the reports no directive
+    suppressed)."""
+    out: Dict[str, Counter] = {}
+    for path, _head_r, base_r in _sides(by_key):
+        out[path] = Counter(p["rule"] for p in ([] if base_r is None else base_r["reports"]))
+    return out
+
+
+def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) -> List[Dict]:
+    """directive_growth() of the changed files (see lint_texts)."""
+    return directive_growth(lint_texts(base, chg))
 
 
 def _read_pr_body(pr_body_file: str | None) -> str | None:
@@ -423,6 +525,8 @@ def _report_exemptions(added: List[Dict], rules: Dict[str, str], base_rules,
             print(f"  {entry['path']}: {entry['base']} -> {entry['head']} suppressed")
             for line, reason, count in entry["entries"]:
                 print(f"    {entry['path']}:{line}  -- {reason} ({count} 個)")
+            for message in entry.get("new", []):
+                print(f"    not exempted at the base: {message}")
         if rule not in base_rules:
             print(f"\nnote: {rule} is not ratcheted at {label} (this change introduces it);\n"
                   "   the exemptions above are its baseline. A reviewer must confirm each one.\n")
@@ -464,7 +568,26 @@ def main(argv: List[str] | None = None) -> int:
         head = read_head()
         base_supp = read_base(base)
         chg = changes(base)
-        added = list_directives(base, chg)
+        renames = {_portal_key(new): _portal_key(old)
+                   for status, old, new in chg if status == "R" and old and new}
+        # A file whose count rose but whose text did not change is linted
+        # too: its base text under this change's rules tells a widened rule
+        # from a hand-edited count.
+        changed = {new for _s, _o, new in chg if new}
+        # (No base suppressions: nothing is compared, so nothing to excuse.)
+        _f, rose = rises(head, base_supp, renames, rules, base_rules) \
+            if base_supp is not None else ([], [])
+        extra = sorted({f"{PORTAL_REL}/{p}" for p, _o, _r, _b, _c in rose} - changed)
+        extra_chg: List[Tuple[str, str | None, str | None]] = []
+        for p in extra:
+            if not (REPO_ROOT / p).is_file():
+                continue
+            at_base = _git_ok(["ls-tree", "-z", "--name-only", base, "--", p]).stdout.strip("\0")
+            # Not at the base (an untracked file): nothing to excuse the rise with.
+            extra_chg.append(("M", p, p) if at_base else ("A", None, p))
+        by_key = lint_texts(base, chg + extra_chg)
+        added = directive_growth(by_key)
+        reports = new_reports(by_key, base_rules)
     except NoVerdict as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
@@ -479,9 +602,15 @@ def main(argv: List[str] | None = None) -> int:
               "(the change that introduces it).")
         return EXIT_VIOLATION if exemptions_fail else EXIT_OK
 
-    renames = {_portal_key(new): _portal_key(old)
-               for status, old, new in chg if status == "R" and old and new}
-    findings = compare(head, base_supp, renames, rules, base_rules)
+    notes: List[str] = []
+    findings = compare(head, base_supp, renames, rules, base_rules,
+                       base_report_counts(by_key), notes, changed) + reports
+    if notes:
+        print("note: counts that rose no higher than the base text's own reports under this "
+              "change's rules (a widened rule); they are the new baseline. A reviewer must "
+              "confirm:")
+        for line in notes:
+            print(f"  {line}")
     for rule in sorted(set(rules) - set(base_rules)):
         n = sum(c.get(rule, 0) for c in head.values())
         print(f"note: {rule} is not ratcheted at {label} (this change introduces it); "

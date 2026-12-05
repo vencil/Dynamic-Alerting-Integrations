@@ -25,7 +25,7 @@ func TestProfileRoutingLayerKeys_NotFilledOnEitherPlane(t *testing.T) {
 	})
 
 	// /metrics (the flat plane).
-	cfg, _, err := LoadDir(dir, log.New(io.Discard, "", 0))
+	cfg, _, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

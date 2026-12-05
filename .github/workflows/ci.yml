@@ -2311,7 +2311,8 @@ jobs:
         run: npm run build
 
       - name: Enforce portal bundle size budget (TRK-232a)
-        # Per-tool 100 KB / shared chunk 200 KB / total 4 MB.
+        # Per-tool 100 KB / shared chunk 200 KB / stylesheet 150 KB
+        # (tailwind.css and every CSS a portal page loads, #4530) / total 4 MB.
         # Calibrated headroom over current sizes — catches accidents
         # (full lodash bundle, etc.) without chasing micro-optimization.
         run: python3 scripts/tools/lint/check_portal_bundle_size.py --ci
@@ -2326,6 +2327,7 @@ jobs:
         # skipping. The CSP check, the boundary, runs with the Python tests.
         env:
           PORTAL_DIST_REQUIRED: '1'
+          VIBE_TEST_GO_BINARIES: skip
         run: |
           pip install pytest pyyaml -c requirements/ci-constraints.txt
           python -m pytest -q tests/shared/test_portal_third_party_origins.py -k built_bundles

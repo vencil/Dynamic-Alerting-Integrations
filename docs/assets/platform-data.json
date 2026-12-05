@@ -520,7 +520,7 @@
       "exporter": "threshold-exporter",
       "configMap": "prometheus-rules-platform",
       "recordingRules": 1,
-      "alertRules": 65,
+      "alertRules": 66,
       "required": true,
       "defaultOn": false,
       "metrics": [
@@ -848,9 +848,9 @@
   "totals": {
     "packs": 16,
     "recordingRules": 176,
-    "alertRules": 215,
+    "alertRules": 216,
     "tenantAlertRules": 150,
-    "total": 391
+    "total": 392
   },
   "tenant_groups": {},
   "tenant_metadata": {

@@ -38,7 +38,7 @@ func TestResolveBaseRows_BadValueDropsSeveritySuffix(t *testing.T) {
 				"conf.d/_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 				"conf.d/tx.yaml":        "tenants:\n  tx:\n" + tc.body + "\n",
 			})
-			cfg, _, err := LoadDir(filepath.Join(tmp, "conf.d"), nil)
+			cfg, _, err := LoadDirAt(filepath.Join(tmp, "conf.d"), nil, fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}

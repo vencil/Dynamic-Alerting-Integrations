@@ -9,7 +9,8 @@ Playwright 覆蓋、git 活躍度。
 `tailwind_palette` 不在這裡重新定義或計數：它讀 ESLint 的 bulk suppressions
 （tools/portal/eslint-suppressions.json）裡該檔 `da/no-tailwind-palette` 的計數，
 那份檔由 `make lint-portal-eslint` 守住與程式碼一致（ADR-013，#4292）；不在檔裡的工具為 0。
-summary.palette_suppressions 回報該檔的檔數與加總。
+summary.palette_suppressions 回報該檔的檔數與加總。`hex_colors_hardcoded` 同理，讀同一份檔
+裡 `da/no-hardcoded-hex` 的計數：什麼算 hex 色碼（以及票號不算）只由 ESLint 規則定義（#4476）。
 
 **純讀取，不修改任何檔案。**
 
@@ -76,12 +77,13 @@ JSX_ROOT = REPO / "tools" / "portal" / "src"
 DEFAULT_OUTPUT = REPO / "docs/internal/component-health-snapshot.json"
 
 # --- Regex / 常數 ---
-_HEX_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 _PX_RE = re.compile(r"\b([1-9]\d*)px\b")
 _TOKEN_RE = re.compile(r"var\(\s*--da-[\w-]+\s*\)")
-# Raw Tailwind palette classes are NOT defined here (#4292): the counts are
-# ESLint's, read from the portal's bulk suppressions (load_palette_counts).
+# Raw Tailwind palette classes (#4292) and hex colors (#4476) are NOT defined
+# here: the counts are ESLint's, read from the portal's bulk suppressions
+# (load_rule_counts), so the scanner and the lint cannot disagree on them.
 PALETTE_RULE = "da/no-tailwind-palette"
+HEX_RULE = "da/no-hardcoded-hex"
 _I18N_DECL_RE = re.compile(r"=\s*window\.__t\b")
 _I18N_CALL_RE = re.compile(r"(?<![A-Za-z0-9_\.])t\(\s*['\"`]")
 _CJK_PATTERNS = [
@@ -155,20 +157,6 @@ def build_git_mtime_cache(paths: list[Path]) -> tuple[dict, dict]:
     return last_map, first_map
 
 
-def count_hex_colors(content: str) -> tuple[int, int]:
-    total = hardcoded = 0
-    for line in content.splitlines():
-        matches = _HEX_RE.findall(line)
-        if not matches:
-            continue
-        total += len(matches)
-        stripped = line.strip()
-        if stripped.startswith("*") or stripped.startswith("//"):
-            continue
-        hardcoded += len(matches)
-    return total, hardcoded
-
-
 def count_cjk_strings(content: str) -> int:
     return sum(len(p.findall(content)) for p in _CJK_PATTERNS)
 
@@ -187,20 +175,32 @@ def palette_suppressions_path() -> Path:
 
 
 def load_palette_counts(path: Path | None = None) -> dict[str, int]:
-    """``{repo-relative posix path: count}`` of ``da/no-tailwind-palette``
-    from ESLint's bulk suppressions (keys there are relative to tools/portal).
+    """``{repo-relative posix path: count}`` of ``da/no-tailwind-palette``."""
+    return load_rule_counts(PALETTE_RULE, path)
+
+
+def load_hex_counts(path: Path | None = None) -> dict[str, int]:
+    """``{repo-relative posix path: count}`` of ``da/no-hardcoded-hex``: what
+    a hex color is (and that an issue number is not one) is the ESLint rule's
+    alone (#4476)."""
+    return load_rule_counts(HEX_RULE, path)
+
+
+def load_rule_counts(rule: str, path: Path | None = None) -> dict[str, int]:
+    """``{repo-relative posix path: count}`` of ``rule`` from ESLint's bulk
+    suppressions (keys there are relative to tools/portal).
     Raises PaletteCountsUnavailable when the file cannot be read or parsed:
     an empty map would report every tool as migrated."""
     path = palette_suppressions_path() if path is None else path
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise PaletteCountsUnavailable(f"cannot read palette counts from {path}: {exc}") from exc
+        raise PaletteCountsUnavailable(f"cannot read {rule} counts from {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise PaletteCountsUnavailable(f"{path}: not an object of {{file: {{rule: {{count}}}}}}")
     out: dict[str, int] = {}
     for key, rules in data.items():
-        entry = rules.get(PALETTE_RULE) if isinstance(rules, dict) else None
+        entry = rules.get(rule) if isinstance(rules, dict) else None
         if entry is None:
             continue
         count = entry.get("count") if isinstance(entry, dict) else None
@@ -361,6 +361,7 @@ def scan(today: datetime | None = None) -> dict:
     tool_paths = [JSX_ROOT / t["file"] for t in tools if (JSX_ROOT / t["file"]).exists()]
     last_mtime_map, first_mtime_map = build_git_mtime_cache(tool_paths)
     palette_counts = load_palette_counts()
+    hex_counts = load_hex_counts()
 
     results = []
     for tool in tools:
@@ -385,10 +386,10 @@ def scan(today: datetime | None = None) -> dict:
         i18n_calls = len(_I18N_CALL_RE.findall(content))
         cjk_strings = count_cjk_strings(content)
         cjk_hardcoded = max(0, cjk_strings - i18n_calls)
-        hex_total, hex_hardcoded = count_hex_colors(content)
         px_count = len(_PX_RE.findall(content))
         design_tokens = count_design_tokens(content)
         tailwind_palette = palette_counts.get(file_path.relative_to(REPO).as_posix(), 0)
+        hex_hardcoded = hex_counts.get(file_path.relative_to(REPO).as_posix(), 0)
         token_density_per_100_loc = (
             round(design_tokens / loc * 100, 1) if loc > 0 else 0.0
         )
@@ -409,7 +410,6 @@ def scan(today: datetime | None = None) -> dict:
                 "cjk_strings_total": cjk_strings,
                 "cjk_hardcoded_strings": cjk_hardcoded,
                 "i18n_coverage_ratio": compute_i18n_coverage(i18n_calls, cjk_hardcoded),
-                "hex_colors_total": hex_total,
                 "hex_colors_hardcoded": hex_hardcoded,
                 "px_hardcoded": px_count,
                 "design_tokens": design_tokens,
@@ -439,7 +439,6 @@ def scan(today: datetime | None = None) -> dict:
             "cjk_strings_total": cjk_strings,
             "cjk_hardcoded_strings": cjk_hardcoded,
             "i18n_coverage_ratio": compute_i18n_coverage(i18n_calls, cjk_hardcoded),
-            "hex_colors_total": hex_total,
             "hex_colors_hardcoded": hex_hardcoded,
             "px_hardcoded": px_count,
             "design_tokens": design_tokens,

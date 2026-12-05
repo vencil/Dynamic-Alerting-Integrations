@@ -717,8 +717,8 @@ func redundantThresholds(scoped *config.ScopedTenants, f *flags, overrides map[s
 		return nil, nil, fmt.Errorf("--config-dir changed during this run (its walks read %s, then %s); nothing was judged — run it again",
 			scoped.TreeIdentity, walkName(opts.factsIdentity))
 	}
-	// keyVerdictOf compares its own walks with the facts' (factsIdentity)
-	// and with each other: a change after this point is its error.
+	// keyVerdictOf compares its one walk with the facts' (factsIdentity): a
+	// change before that walk is its error; one after it is not read (#4535).
 	opts.scan = config.ScanOptions{SkipDuplicated: true}
 	kv, err := keyVerdictOf(root, opts, now)
 	if err != nil {
