@@ -264,7 +264,7 @@ describe('the scope is what esbuild bundles', () => {
         { importer: entry, path: 'https://cdn.example.com/y.js', kind: 'dynamic-import' },
       ]);
       // Not an input: a scan of the inputs alone would not see it.
-      expect(bundleInputs(entry).some((p) => p.includes('cdn.example.com'))).toBe(false);
+      expect([...bundleInputs(entry)].sort()).toEqual([entry, resolve(dir, 'q.js')].sort());
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
