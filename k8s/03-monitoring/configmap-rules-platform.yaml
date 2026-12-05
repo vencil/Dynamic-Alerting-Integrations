@@ -1158,7 +1158,25 @@ data:
     \n        a crash loop, the generator log\n\n        (`kubectl logs deploy/<vector>-log-projection\
     \ --previous`).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's log-projection generator is stuck ({{ $labels.namespace\
-    \ }}) — tenant partitions stop following the ledger\n  - alert: VectorNotStarting\n\
+    \ }}) — tenant partitions stop following the ledger\n  - alert: LogProjectionGeneratorAbsent\n\
+    \    expr: \"max by (namespace, da_cluster) (kube_deployment_spec_replicas{deployment=\\\
+    \"vector-log-projection\\\"}) > 0\\nunless on (namespace, da_cluster)\\n(\\n \
+    \ max by (namespace, da_cluster) (kube_deployment_status_replicas_available{deployment=\\\
+    \"vector-log-projection\\\"}) > 0\\n  and on (namespace, da_cluster)\\n  max by\
+    \ (namespace, da_cluster) (up{job=\\\"vector-log-projection-metrics\\\"}) > 0\\\
+    n)\\n\"\n    for: 15m\n    labels:\n      alert_source: platform\n      severity:\
+    \ critical\n    annotations:\n      description: 'The log-projection generator\
+    \ in {{ $labels.namespace }} has had no\n\n        available replica, or no scrape\
+    \ of its metrics answering, for 15\n\n        minutes. Vector pods keep the last\
+    \ config it wrote, so tenant\n\n        partitions follow neither the ledger nor\
+    \ conf.d, and the other\n\n        LogProjection* alerts read its metrics, so\
+    \ they cannot fire. A\n\n        pod stuck Pending is in `kubectl describe pod`\
+    \ (nodeSelector,\n\n        taint, quota); a running one not scraped is its Service\n\
+    \n        `<vector>-log-projection-metrics`, the ServiceMonitor, or the\n\n  \
+    \      NetworkPolicy admitting Prometheus on port 9599.\n\n        '\n      runbook_url:\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
+    \      summary: Vector's log-projection generator is not running or not scraped\
+    \ ({{ $labels.namespace }}) — no projection alert can fire\n  - alert: VectorNotStarting\n\
     \    expr: \"max by (namespace, pod, da_cluster) (\\n  max_over_time(\\n    kube_pod_container_status_waiting_reason{container=\\\
     \"vector\\\", reason=~\\\"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|InvalidImageName|CreateContainerConfigError\\\
     \"}[5m]\\n  )\\n) > 0\\n\"\n    for: 5m\n    labels:\n      alert_source: platform\n\
