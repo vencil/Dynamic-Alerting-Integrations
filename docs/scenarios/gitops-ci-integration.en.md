@@ -571,10 +571,11 @@ From a source checkout of this project, the command is:
 
 ```bash
 # Merge multi-team conf.d/ into unified output
+# (there is no --validate, and none is needed: a file da-guard validation
+# names is refused before assembly, exit 2 — #3206)
 python3 scripts/tools/ops/assemble_config_dir.py \
   --sources team-dba/conf.d,team-app/conf.d,team-infra/conf.d \
-  --output build/merged-config-dir \
-  --validate
+  --output build/merged-config-dir
 ```
 
 ⚠️ **It needs da-guard** ([#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)): the tenant-uniqueness check reads conf.d through `validate-config`, and the sources and the output directory are read through `da-guard parse-tree` too (the exporter's own reading; a path da-guard validation names refuses the run before assembly, #3206). Run `make da-guard-build` and set `DA_GUARD_BINARY=$PWD/.build/da-guard` first (or use `make sharded-assemble`, which builds it); without one the exit code is 2.
@@ -587,8 +588,10 @@ With CI pipeline integration, each team only modifies their own conf.d/. The mer
 ⚠️ **This tool does not clear `--output`.** It only copies in, so a CI loop
 writing the same directory every round keeps the previous round's carriers —
 **and the exporter reads those too**. Two consequences: a shard retired at
-source does not disappear from the artifact (the tool lists such leftovers and
-counts them in the duplicate-tenant question, but still assembles and exits 0);
+source does not disappear from the artifact (the tool lists such leftovers —
+in a subdirectory of `--output` too, since the output is a tree and
+`configmap-assemble` ships it whole — and counts them in the duplicate-tenant
+question, but still assembles and exits 0);
 and on a round that refuses, the previous round's complete, appliable artifact
 is still sitting there. Clear the output directory each round, or treat it as
 append-only.

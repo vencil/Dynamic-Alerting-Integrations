@@ -391,6 +391,84 @@ class TestCommandForms:
         assert _open(r.findings) == []
         assert r.stats["cmd_script_not_in_map"] == 1
 
+    # #4466: a script outside COMMAND_MAP that exists in the checkout is
+    # judged against its OWN parser (the same runpy capture), keyed by its
+    # repo-relative path. Before, every such invocation was a disclosure — so
+    # `assemble_config_dir.py --validate` stayed in docs/scenarios/ for a
+    # flag removed in #3206.
+    _ELSEWHERE = ("import argparse\n"
+                  "p = argparse.ArgumentParser()\n"
+                  "p.add_argument('--sources', required=True)\n"
+                  "p.add_argument('--check', action='store_true')\n"
+                  "p.parse_args()\n")
+    _ELSEWHERE_KEY = "scripts/tools/ops/elsewhere.py"
+
+    def _plant(self, tmp_path, source=None):
+        p = tmp_path / self._ELSEWHERE_KEY
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(self._ELSEWHERE if source is None else source, encoding="utf-8")
+
+    @pytest.mark.parametrize("line", [
+        "python3 scripts/tools/ops/elsewhere.py --sources a --validate",
+        "python3 ./scripts/tools/ops/elsewhere.py --sources a --validate",
+        "python3 -X utf8 scripts/tools/ops/elsewhere.py --sources a --validate",
+    ])
+    def test_a_script_outside_command_map_is_judged_by_its_own_parser(
+            self, tmp_path, line):
+        self._plant(tmp_path)
+        r = _fence_scan(tmp_path, line)
+        assert _open(r.findings) == [("V1", self._ELSEWHERE_KEY, "--validate")], line
+        assert r.stats["cmd_script_not_in_map"] == 0
+        assert "python3 scripts/tools/ops/elsewhere.py --help" in r.findings[0].message
+
+    def test_a_script_outside_command_map_gets_v2_and_v5(self, tmp_path):
+        self._plant(tmp_path)
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --sources a --che",
+                        "python3 scripts/tools/ops/elsewhere.py --check")
+        assert [(v, t) for v, _c, t in _open(r.findings)] == [
+            ("V2", "--che"), ("V5", "the following arguments are required: --sources")]
+
+    def test_a_clean_script_invocation_is_scored_not_disclosed(self, tmp_path):
+        self._plant(tmp_path)
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --sources a --check")
+        assert _open(r.findings) == []
+        bare = tmp_path / "bare"
+        bare.mkdir()
+        unplanted = _fence_scan(bare, "python3 scripts/tools/ops/elsewhere.py --sources a --check")
+        assert r.stats["cmd_script_not_in_map"] == 0
+        # the two flags are scored; without the script they were not
+        assert r.stats["scored"] - unplanted.stats["scored"] == 2
+
+    @pytest.mark.parametrize("line", [
+        'python3 "$ROOT/scripts/tools/ops/elsewhere.py" --validate',  # a variable
+        "python3 /opt/scripts/tools/ops/elsewhere.py --validate",  # absolute
+        "python3 scripts/tools/../tools/ops/elsewhere.py --validate",
+    ])
+    def test_a_script_word_that_is_not_a_checkout_path_stays_disclosed(
+            self, tmp_path, line):
+        self._plant(tmp_path)
+        r = _fence_scan(tmp_path, line)
+        assert _open(r.findings) == [] and r.stats["cmd_script_not_in_map"] == 1, line
+
+    def test_a_script_that_reaches_no_parser_stays_disclosed(self, tmp_path):
+        self._plant(tmp_path, source="print('no argparse here')\n")
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --validate")
+        assert _open(r.findings) == [] and r.stats["cmd_script_not_in_map"] == 1
+
+    def test_the_real_assemble_tool_rejects_the_removed_validate_flag(self, tmp_path):
+        """The real script, read from this checkout: the exact line #4466
+        found in docs/scenarios/gitops-ci-integration(.en).md."""
+        r = mod.scan(parsers=PARSERS, command_map=COMMAND_MAP,
+                     docs=[_doc(tmp_path, _fence(
+                         "python3 scripts/tools/ops/assemble_config_dir.py \\",
+                         "  --sources a/conf.d,b/conf.d --output out \\",
+                         "  --validate"))],
+                     reference_docs=(_reference(tmp_path),), injected=INJECTED,
+                     exit_codes={"widget": mod.reachable_exit_codes(_WIDGET_SOURCE)},
+                     repo_root=REPO_ROOT, portal=[])
+        assert _open(r.findings) == [
+            ("V1", "scripts/tools/ops/assemble_config_dir.py", "--validate")]
+
     def test_backslash_continuation_is_one_command(self, tmp_path):
         r = _fence_scan(tmp_path, "docker run --rm \\",
                         "  ghcr.io/vencil/da-tools:v2.9.0 \\",
