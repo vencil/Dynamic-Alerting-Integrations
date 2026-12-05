@@ -158,16 +158,21 @@ DEFAULT_WARM_REF = "HEAD"
 # `measure_judgement_budget.py --criteria support`:
 #   1. completes under the memory limit (no run the limit ends: a key verdict
 #      out of memory refuses the write for good, 422 key_verdict_memory);
-#   2. with the parse cache warm, takes at most half the judgement deadline
+#   2. with the parse cache warm, needs at most half the judgement deadline
 #      (writes queue one at a time: the next one must still fit);
 #   3. with no cache (the first writes after a restart), fits the deadline.
-# The binding one is 1: `da-guard key-verdict` needs memory that grows with
-# the whole tree, and fails on the reference from about 3000 tenants. The
+# "Needs" is its time plus the key verdict's reserve (_gsvc_child
+# VERDICT_RESERVE_SECONDS): the container ends the verdict that much early.
+# The binding one is 2: the key verdict reads the whole tree on every write,
+# so the warm path is barely cheaper than the cold one, and on the reference
+# it needs more than half the deadline from about 2000 tenants (memory, 1,
+# gives out from about 3000). 1500 leaves about 20% of that half: hosted
+# runners and clusters differ in CPU speed by about a third. The
 # `Generator Supported Scale` workflow measures it weekly; red there means
 # lower this number or make the judgement cheaper, nothing else. Exported as
 # da_generator_supported_tenants, so the platform alert divides by it and
 # repeats nothing.
-SUPPORTED_TENANTS = 2500
+SUPPORTED_TENANTS = 1500
 DEFAULT_WARM_SECONDS = 300.0
 DEFAULT_SELF_CHECK_SECONDS = 30.0
 DEFAULT_SELF_CHECK_TIMEOUT_SECONDS = 60.0
