@@ -155,7 +155,7 @@ sum(rate(da_config_reload_trigger_total[5m])) by (reason)
 1. `WARN: hierarchical scan during Load failed: duplicate tenant ID` 連續出現 > 1 hour（duplicate 沒被清掉）
 2. `da_config_reload_duration_seconds` p99 持續 > 5s（顯著超出 mixed-mode 預期 degradation）
 3. `da_config_parse_failure_total` 任何 `_*` 前綴 file_basename 的 increment（_defaults.yaml 解析失敗會 silently drop 整個 block，cycle-6 RCA 已 codify 為 ERROR-level + metric，但客戶可能沒設 alert）
-4. Cutover 期間 alert 觸發行為變化（例：原本 fire 的 alert 突然不 fire）— 先查租戶檔是不是搬進了子目錄、而 exporter 的解碼被關掉：分層樹組出的 ConfigMap 帶標記，`thresholdConfig.pathEncoded=false` 的 exporter 會拒收它、停在上一份設定（log 點名 `.da-confd-encoding`，`da_config_scan_failures_total` 增加）。用 #4266 之前的版本組出、已經 apply 上去的 ConfigMap 則根本沒有子目錄租戶（見 [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5）
+4. Cutover 期間 alert 觸發行為變化（例：原本 fire 的 alert 突然不 fire）— 先查租戶檔是不是搬進了子目錄、而 exporter 的解碼被關掉：分層樹組出的 ConfigMap 帶標記，`thresholdConfig.pathEncoded=false` 的 exporter 會拒收它、停在上一份設定（log 點名 `.da-confd-encoding`，`da_config_scan_failures_total{reason="encoded_mount"}` 增加）。用 #4266 之前的版本組出、已經 apply 上去的 ConfigMap 則根本沒有子目錄租戶（見 [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5）
 
 ---
 
