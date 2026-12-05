@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _go_build import go_build_argv  # #3425: build flags in one place
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # ⛔ One literal path string, so scripts/tools/dx/verify_diff.py maps a change
@@ -175,11 +176,10 @@ def test_the_gate_reads_the_flags_the_exporter_actually_has(tmp_path: Path) -> N
     """Independent of the gate's reading: build the exporter and take its
     flags from its own `-h`. Every flag it prints is one the gate reads, and
     the gate reads no other."""
-    go = shutil.which("go")
-    if go is None:
+    if shutil.which("go") is None:
         pytest.fail("needs go: the exporter is built to ask it for its flags")
     exe = tmp_path / "exporter"
-    subprocess.run([go, "build", "-o", str(exe), "."], cwd=_REPO_ROOT / gate.APP_DIR,
+    subprocess.run(go_build_argv(str(_REPO_ROOT / gate.APP_DIR), ".", str(exe)),
                    check=True, capture_output=True, timeout=600)
     usage = subprocess.run([str(exe), "-h"], capture_output=True, text=True,
                            encoding="utf-8", timeout=60).stderr
