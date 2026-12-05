@@ -16,8 +16,18 @@
 //
 // ⛔ A family whose label set cannot be read off literals is Dynamic, with no
 // Labels — never "no labels". A reader asking "does this family carry label
-// X" must take Dynamic as "it may". A family whose name is not a literal is
-// not listed at all, which a reader must take the same way.
+// X" must take Dynamic as "it may".
+//
+// ⛔ ClientGolang FAILS CLOSED ON NAMES (#4533): its reading is taken as the
+// complete list of families a component serves (scripts/tools/metric_labels.json:
+// "not listed" is read as "not served"). So a constructor call whose served
+// name it cannot read off a string literal is an error, never a silent skip:
+// a name held in a const or a variable, built by fmt.Sprintf or by
+// concatenation, passed into a helper; an Opts that is not a composite
+// literal, or that sets Namespace or Subsystem; a registerer wrapped with a
+// name prefix; any import of promauto (whose constructors it does not read).
+// Write the name as a string literal in the call. (A dot import still calls
+// the package by no name it can see: every family is then Dynamic, below.)
 package metricdecl
 
 import (
@@ -126,6 +136,10 @@ func isNil(e ast.Expr) bool {
 // clientGolangPath is the import path of client_golang's prometheus package.
 const clientGolangPath = "github.com/prometheus/client_golang/prometheus"
 
+// promautoPath is client_golang's promauto package: its constructors register
+// families this reader does not read, so importing it is refused.
+const promautoPath = clientGolangPath + "/promauto"
+
 // promNames are the names *f* calls client_golang's prometheus package by:
 // "prometheus", and the alias of each import of it. dot is true when the file
 // imports it with ".", so its calls name no package at all.
@@ -165,9 +179,10 @@ func promCall(call *ast.CallExpr, pkgs map[string]bool, names ...string) (string
 }
 
 // opts reads a prometheus.XxxOpts literal: its Name, and whether it sets
-// ConstLabels (a label this package does not read off the Vec's list). A
-// literal setting Namespace or Subsystem is not read (ok false): the served
-// name is not the Name written.
+// ConstLabels (a label this package does not read off the Vec's list). An
+// Opts that is not a composite literal, a Name that is not a string literal
+// and a literal setting Namespace or Subsystem are not read (ok false): the
+// served name is not one written in the call.
 func opts(e ast.Expr) (name string, ok, constLabels bool) {
 	cl, isLit := e.(*ast.CompositeLit)
 	if !isLit {
@@ -221,20 +236,34 @@ func ClientGolang(root string, skip ...string) (map[string]Metric, error) {
 		if dot {
 			wrapped = true
 		}
+		for _, imp := range f.Imports {
+			if p, err := strconv.Unquote(imp.Path.Value); err == nil && p == promautoPath {
+				return nil, fmt.Errorf("%s: imports %s, whose constructors this reader does not read; declare the family with %s",
+					fset.Position(imp.Pos()), promautoPath, clientGolangPath)
+			}
+		}
 		var addErr error
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok || addErr != nil {
 				return addErr == nil
 			}
-			if _, ok := promCall(call, pkgs, "WrapRegistererWith", "WrapRegistererWithPrefix", "WrapCollectorWith", "WrapCollectorWithPrefix"); ok {
+			pos := fset.Position(call.Pos()).String()
+			if fn, ok := promCall(call, pkgs, "WrapRegistererWithPrefix", "WrapCollectorWithPrefix"); ok {
+				addErr = fmt.Errorf("%s: %s renames every family registered through it; the served names cannot be read", pos, fn)
+				return false
+			}
+			if _, ok := promCall(call, pkgs, "WrapRegistererWith", "WrapCollectorWith"); ok {
 				wrapped = true
 			}
-			pos := fset.Position(call.Pos()).String()
-			if _, ok := promCall(call, pkgs, "NewDesc"); ok && len(call.Args) >= 3 {
-				bl, ok := call.Args[0].(*ast.BasicLit)
-				if !ok || bl.Kind != token.STRING {
-					return true
+			if _, ok := promCall(call, pkgs, "NewDesc"); ok {
+				var bl *ast.BasicLit
+				if len(call.Args) >= 3 {
+					bl, _ = call.Args[0].(*ast.BasicLit)
+				}
+				if bl == nil || bl.Kind != token.STRING {
+					addErr = fmt.Errorf("%s: NewDesc's name is not a string literal; write the family's name as a literal in the call", pos)
+					return false
 				}
 				name, _ := strconv.Unquote(bl.Value)
 				labels, static := stringLits(call.Args[2])
@@ -246,12 +275,19 @@ func ClientGolang(root string, skip ...string) (map[string]Metric, error) {
 			}
 			fn, ok := promCall(call, pkgs, "NewCounter", "NewGauge", "NewHistogram", "NewSummary",
 				"NewCounterVec", "NewGaugeVec", "NewHistogramVec", "NewSummaryVec")
-			if !ok || len(call.Args) == 0 {
-				return true
-			}
-			name, ok, constLabels := opts(call.Args[0])
 			if !ok {
 				return true
+			}
+			var name string
+			var constLabels bool
+			if len(call.Args) > 0 {
+				name, ok, constLabels = opts(call.Args[0])
+			} else {
+				ok = false
+			}
+			if !ok {
+				addErr = fmt.Errorf("%s: %s's name cannot be read: write its Opts as a composite literal whose Name is a string literal, with no Namespace or Subsystem", pos, fn)
+				return false
 			}
 			labels, static := []string{}, true
 			if strings.HasSuffix(fn, "Vec") {
