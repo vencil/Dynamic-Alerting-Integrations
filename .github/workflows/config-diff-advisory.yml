@@ -63,7 +63,6 @@ on:
       # A read under it is accepted and not listed: which tenant files a run
       # reads follows the PR. The rest is generated (see the header).
       # BEGIN GENERATED path-trace
-      - ".gitattributes"
       - ".github/actions/go-build-cache/action.yml"
       - ".github/path-traces/config-diff-advisory.yml.json"
       - ".github/workflows/config-diff-advisory.yml"
