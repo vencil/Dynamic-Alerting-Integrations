@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -349,6 +350,15 @@ type memStore struct {
 	version int
 	getErr  error
 	puts    int
+	limit   int // Bytes' limit; 0: MaxBytes
+}
+
+func (m *memStore) Bytes(_, next Stored) (int, int, error) {
+	limit := m.limit
+	if limit == 0 {
+		limit = MaxBytes
+	}
+	return len(next.Config) + len(next.Accounts), limit, nil
 }
 
 func (m *memStore) Get(context.Context) (Stored, error) {
@@ -538,6 +548,41 @@ func TestRunner_AWriteOverAnotherWriterIsRefused(t *testing.T) {
 		t.Errorf("the other writer's config was overwritten:\n%s", st.cur.Config)
 	}
 	if m := metricsText(r); !strings.Contains(m, "da_log_projection_write_failures_total 1") {
+		t.Errorf("metrics:\n%s", m)
+	}
+}
+
+// A result over the output's limit is never sent: the API server would
+// refuse every write of it. The last result stays, the refusal is counted
+// apart from failed writes, and the size is reported on every run, so the
+// warning comes before the refusal.
+func TestRunner_AResultOverTheOutputLimitIsRefused(t *testing.T) {
+	t.Parallel()
+	in := &fakeInputs{state: map[string][]byte{"_account_registry.yaml": []byte(ledger)},
+		c: writeTree(t, map[string]string{"t1.yaml": tenantFile("t1", "enable")})}
+	r, st := newRunner(t, in)
+	if err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	size := len(st.cur.Config) + len(st.cur.Accounts)
+	if m := metricsText(r); !strings.Contains(m, fmt.Sprintf("da_log_projection_output_bytes %d\n", size)) ||
+		!strings.Contains(m, "da_log_projection_output_limit_bytes "+fmtFloat(MaxBytes)+"\n") {
+		t.Fatalf("metrics:\n%s", m)
+	}
+	good, puts := string(st.cur.Config), st.puts
+	st.limit = size // the result in force fits exactly; one more tenant does not
+	in.c = writeTree(t, map[string]string{"t1.yaml": tenantFile("t1", "enable"), "t2.yaml": tenantFile("t2", "enable")})
+	err := r.Once(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "over its limit") {
+		t.Fatalf("err %v", err)
+	}
+	if string(st.cur.Config) != good || st.puts != puts {
+		t.Errorf("a result over the limit was written")
+	}
+	m := metricsText(r)
+	if !strings.Contains(m, `da_log_projection_refused_total{reason="too_large"} 1`) ||
+		!strings.Contains(m, "da_log_projection_write_failures_total 0") ||
+		strings.Contains(m, fmt.Sprintf("da_log_projection_output_bytes %d\n", size)) {
 		t.Errorf("metrics:\n%s", m)
 	}
 }

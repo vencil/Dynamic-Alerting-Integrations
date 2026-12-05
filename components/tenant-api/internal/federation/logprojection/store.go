@@ -61,11 +61,48 @@ func (s *ConfigMapStore) Get(ctx context.Context) (Stored, error) {
 	return st, nil
 }
 
+// MaxBytes is the most one ConfigMap may hold: the API server adds up the
+// values of data and binaryData (not the keys) and refuses an object over
+// 1 MiB (ValidateConfigMap, core.MaxSecretSize). An Update over it is
+// refused on every run, whatever is retried.
+const MaxBytes = 1 << 20
+
+// Bytes is what the ConfigMap would hold, counted as the API server counts
+// it, with next written over prev — keys this does not write included —
+// and the most it may hold.
+func (s *ConfigMapStore) Bytes(prev, next Stored) (size, limit int, err error) {
+	cm, err := s.object(prev, next)
+	if err != nil {
+		return 0, MaxBytes, err
+	}
+	for _, v := range cm.Data {
+		size += len(v)
+	}
+	for _, v := range cm.BinaryData {
+		size += len(v)
+	}
+	return size, MaxBytes, nil
+}
+
 // Put writes next over prev, the version Get read.
 func (s *ConfigMapStore) Put(ctx context.Context, prev, next Stored) error {
+	cm, err := s.object(prev, next)
+	if err != nil {
+		return err
+	}
+	cctx, cancel := context.WithTimeout(ctx, s.timeout())
+	defer cancel()
+	if _, err := s.Client.CoreV1().ConfigMaps(s.Namespace).Update(cctx, cm, metav1.UpdateOptions{}); err != nil {
+		return fmt.Errorf("update ConfigMap %s/%s: %w", s.Namespace, s.Name, err)
+	}
+	return nil
+}
+
+// object is prev's ConfigMap with next written into it: what Put sends.
+func (s *ConfigMapStore) object(prev, next Stored) (*corev1.ConfigMap, error) {
 	old, ok := prev.handle.(*corev1.ConfigMap)
 	if !ok || old == nil {
-		return fmt.Errorf("ConfigMap %s/%s: no version read to write over", s.Namespace, s.Name)
+		return nil, fmt.Errorf("ConfigMap %s/%s: no version read to write over", s.Namespace, s.Name)
 	}
 	cm := old.DeepCopy()
 	if cm.Data == nil {
@@ -79,10 +116,5 @@ func (s *ConfigMapStore) Put(ctx context.Context, prev, next Stored) error {
 		cm.Annotations = map[string]string{}
 	}
 	cm.Annotations[HashAnnotation] = next.Hash
-	cctx, cancel := context.WithTimeout(ctx, s.timeout())
-	defer cancel()
-	if _, err := s.Client.CoreV1().ConfigMaps(s.Namespace).Update(cctx, cm, metav1.UpdateOptions{}); err != nil {
-		return fmt.Errorf("update ConfigMap %s/%s: %w", s.Namespace, s.Name, err)
-	}
-	return nil
+	return cm, nil
 }

@@ -587,7 +587,7 @@ docker run -i --rm <部署中的 tenant-api 映像> state show --from - < tenant
   - 讀不到或不能用的輸入（帳本或可見度紀錄損壞；有租戶開了旗標，state 裡卻沒有帳本；conf.d 有檔案解析不了或讀不了；輸出 ConfigMap 讀不到或其中的 `accounts.json` 損壞）不寫任何東西，上一份照舊生效；只有輸出還沒有任何設定、又沒有可用的輸入時，才寫出不含任何租戶的樣板（只有平台副本）。
   - 寫過的每一組「租戶 → AccountID」記在輸出 ConfigMap 的 `accounts.json`（只增不減、與設定同一次寫入，存在 API server，重啟後仍在）。結果裡某租戶的號碼與記錄不同，或某個號碼記錄上屬於別的租戶，整次結果拒收：帳本從不改號也不重發，出現這兩種情形代表讀到的不是帳本。
   - `_log_projection` 只認 `enable`、`disable`（與 null）；其他寫法（`Enable`、`true`）不投影，記一筆 `flag_unread`。旗標開著、帳本卻還沒有號碼的租戶記 `no_account`；租戶 id 不符租戶 id 規則的（conf.d 的載入器不擋）記 `tenant_id_invalid`，它的 id 不會寫進 Vector 的設定（Vector 會在解析前展開 `$NAME`）。
-  - Metrics 在 `--metrics-addr`（預設 `:9599`）的 `/metrics`：`da_log_projection_last_success_timestamp_seconds`、`_projected_tenants`、`_unprojected_tenants{reason}`、`_read_failures_total{source}`（`state`、`confd`、`output`）、`_refused_total{reason}`、`_writes_total`、`_write_failures_total`、`_empty_fallback`、`_config_info{config_hash}`（輸出 ConfigMap 裡那份設定的雜湊；Vector 端以 `vector_projection_config_info` 回報自己跑的那份，兩者比對確認載入）。
+  - Metrics 在 `--metrics-addr`（預設 `:9599`）的 `/metrics`：`da_log_projection_last_success_timestamp_seconds`、`_projected_tenants`、`_unprojected_tenants{reason}`、`_read_failures_total{source}`（`state`、`confd`、`output`）、`_refused_total{reason}`（`account_changed`、`render`、`too_large`）、`_output_bytes`／`_output_limit_bytes`（結果放進輸出 ConfigMap 後的大小，以 API server 的算法計；超過上限即以 `too_large` 拒收、不送出）、`_writes_total`、`_write_failures_total`、`_empty_fallback`、`_config_info{config_hash}`（輸出 ConfigMap 裡那份設定的雜湊；Vector 端以 `vector_projection_config_info` 回報自己跑的那份，兩者比對確認載入）。
 
 ### dir 模式的外部寫入者必須拿 flock
 

@@ -67,3 +67,24 @@ func TestConfigMapStore_PutOverAStaleVersionIsRefused(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+// Bytes counts what the API server counts against MaxBytes: every value in
+// data and binaryData — a key this does not write included — and no key.
+func TestConfigMapStore_BytesCountsTheWholeObjectAsTheAPIServerDoes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	client := casClient(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "out", Namespace: "vector", ResourceVersion: "1"},
+		Data: map[string]string{"extra": "12345"}, BinaryData: map[string][]byte{"bin": {1, 2, 3}}})
+	s := &ConfigMapStore{Client: client, Namespace: "vector", Name: "out"}
+	prev, err := s.Get(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size, limit, err := s.Bytes(prev, Stored{Config: []byte("abcd"), Hash: "h", Accounts: []byte("{}")})
+	if err != nil || size != 5+3+4+2 || limit != 1<<20 {
+		t.Errorf("Bytes = %d, %d, %v", size, limit, err)
+	}
+	if _, _, err := s.Bytes(Stored{}, Stored{Config: []byte("a")}); err == nil {
+		t.Error("Bytes with no version read reported a size")
+	}
+}

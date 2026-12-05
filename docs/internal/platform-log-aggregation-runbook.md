@@ -849,13 +849,14 @@ promtool fire/no-fire 與上述 §8.7 spike alert 同放 `tests/rulepacks/tenant
 | `da_log_projection_projected_tenants` | 生效中的投影租戶數 |
 | `da_log_projection_unprojected_tenants{reason}` | 旗標要求投影卻沒投影的租戶：`flag_unread`（旗標寫法不認得）、`no_account`（帳本還沒號碼）、`tenant_id_invalid` |
 | `da_log_projection_read_failures_total{source}` | 讀不到或不能用的輸入：`state`、`confd`、`output`（輸出 ConfigMap 讀不到，或其中的 `accounts.json` 損壞、或有 `vector.yaml` 卻沒有 `accounts.json`） |
-| `da_log_projection_refused_total{reason}` | 拒收的結果：`account_changed`、`render` |
+| `da_log_projection_refused_total{reason}` | 拒收的結果：`account_changed`、`render`、`too_large`（結果超過輸出 ConfigMap 的上限，沒有送出） |
+| `da_log_projection_output_bytes`、`da_log_projection_output_limit_bytes` | 最近一次結果放進輸出 ConfigMap 後的大小（以 API server 的算法計：`data` 與 `binaryData` 所有值的總和，不含 key）與上限（1 MiB；還沒量過時兩者為 0） |
 | `da_log_projection_writes_total` | 輸出 ConfigMap 被改寫的次數 |
 | `da_log_projection_write_failures_total` | 輸出 ConfigMap 寫入失敗（API 錯誤，或 compare-and-swap 衝突：讀取後有別人改過） |
 | `da_log_projection_empty_fallback` | 1：生效中的是不含租戶的設定（輸出原本沒有設定、又沒有可用輸入時寫的），且輸入仍不可用；產生器重啟後依內容判定，不會歸零 |
 | `da_log_projection_config_info{config_hash}` | 輸出 ConfigMap 裡那份設定的雜湊；每個 Vector Pod 的 `vector_projection_config_info` 應該相同 |
 
-對應七條 alert（`rule-packs/rule-pack-platform.yaml` `federation-audit` group，部署副本 `configmap-rules-platform.yaml`；promtool 契約 `tests/rulepacks/platform-log-projection_test.yaml`）：
+對應以下 alert（`rule-packs/rule-pack-platform.yaml` `federation-audit` group，部署副本 `configmap-rules-platform.yaml`；promtool 契約 `tests/rulepacks/platform-log-projection_test.yaml`）：
 
 #### 8.9.1 `LogProjectionInputUnreadable`（warning）
 
@@ -889,12 +890,13 @@ kubectl patch configmap <vector>-projection -n <ns> --type merge \
 
 - `account_changed`：帳本讀到的號碼與 `accounts.json` 記錄的矛盾（某租戶換了號，或某號換了租戶）。帳本從不這樣做，所以**先查這份帳本為什麼不是產生器寫過的那份**：還原了舊備份？手動改過？`logProjection.state` 指到別的 ConfigMap？產生器 log 會列出租戶與新舊號碼。⛔ 不要用改 `accounts.json` 繞過：那份紀錄就是這道保護；確認帳本正確後才動它。
 - `render`：chart 的樣板填不進去，是 chart 的 bug（`vector test` 與 render 測試應先抓到）。
+- `too_large`：結果超過輸出 ConfigMap 的上限，產生器沒有送出。見 §8.9.3 的容量上限。
 
-#### 8.9.3 `LogProjectionWriteFailing`（warning）
+#### 8.9.3 `LogProjectionWriteFailing`、`LogProjectionOutputNearLimit`（warning）
 
 產生器寫輸出 ConfigMap 失敗持續 15 分鐘，上一份設定照舊生效。衝突代表有別的寫入者（第二個產生器、手動編輯）；API 錯誤的原因在產生器 log。
 
-⚠️ **容量上限**：ConfigMap 的 data 上限是 1 MiB。量測（chart 預設樣板）：不含租戶約 47 KB，每多一個投影租戶約 2.9 KB，約 **340 個投影租戶**就會超過，之後每次寫入都被 API server 拒絕（log 裡是 `Too long` 或 `too large`）：新開旗標的租戶不再得到副本、剛關的仍保留。接近這個數量前要先處理（見 ADR-021 已知限制）。
+⚠️ **容量上限**：ConfigMap 的 data 上限是 1 MiB。量測（chart 預設樣板）：不含租戶約 47 KB，每多一個投影租戶約 2.9 KB，約 **340 個投影租戶**就會超過。產生器在寫入前以 API server 的算法量大小（`da_log_projection_output_bytes`）：超過上限的 85% 持續 30 分鐘發 `LogProjectionOutputNearLimit`（warning）；超過上限則拒收、不送出（`LogProjectionResultRefused`，`reason=too_large`）：新開旗標的租戶不再得到副本、剛關的仍保留。收到 warning 就要處理：目前唯一的手段是減少投影租戶，拆分方式見 [#4489](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4489)。
 
 ```bash
 kubectl logs deploy/<vector>-log-projection -n <ns>
