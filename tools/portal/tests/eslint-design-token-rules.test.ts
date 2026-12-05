@@ -73,6 +73,8 @@ ruleTester.run('da/no-hardcoded-hex', noHardcodedHex, {
     "const html = '<a href=\"#303\">see</a>';",
     'const el = <p>#304</p>;',
     "const t = 'see [#4404](https://example.invalid)';",
+    'const a = <Link to="/a#303" />;',
+    "const a = <a href={'#' + id}>x</a>;",
   ],
   invalid: [
     { code: 'const a = "#abcdef";', errors: hex('#abcdef') },
@@ -96,6 +98,17 @@ ruleTester.run('da/no-hardcoded-hex', noHardcodedHex, {
     // A Tailwind arbitrary value, a CSS function, a style assignment, a call
     // argument under a color property.
     { code: 'const el = <div className="bg-[#333] hover:text-[color:#444]" />;', errors: hex('#333', '#444') },
+    { code: 'const el = <div className="[background:#333] hover:[border-color:#444]" />;', errors: hex('#333', '#444') },
+    // The link exemption is for JSX attributes and markup `href` only: an
+    // object property named `to` / `id` is not a link, and a `data:` URI is
+    // the resource itself, whatever attribute holds it.
+    { code: "const g = { from: '#111', to: '#222' }; const h = { id: '#333' };", errors: hex('#111', '#222', '#333') },
+    { code: 'const el = <img src={`data:image/svg+xml,<svg><rect fill="#333"/></svg>`} />;', errors: hex('#333') },
+    // In a markup string only `href` / `xlink:href` are links: SVG `to` is a value.
+    { code: "const svg = '<animate attributeName=\"fill\" to=\"#333\" />';", errors: hex('#333') },
+    // A bare number in a non-link attribute has a color's shape: reported,
+    // and one suppression is the cost of the false positive.
+    { code: 'const el = <span title="#305" aria-label="#304" />;', errors: hex('#305', '#304') },
     { code: "const g = 'linear-gradient(#111, #222)';", errors: hex('#111', '#222') },
     { code: "el.style.border = '1px solid #333'; el.style.backgroundColor = on ? '#1234' : x;", errors: hex('#333', '#1234') },
     { code: "const s = { boxShadow: fmt('0 0 4px #123') };", errors: hex('#123') },

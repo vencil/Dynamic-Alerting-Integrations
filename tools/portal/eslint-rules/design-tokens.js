@@ -120,16 +120,21 @@ export const HEX_ALLOWED = new Set(['#fff', '#000', '#ffffff', '#000000']);
  * An issue number (`(#3778)`, `PR #944`) has only decimal digits, so a match
  * with a letter a–f is always a color. A digits-only match (`#333`, `#1302`)
  * is a color only where the text is styling (#4476):
- *   - inside a Tailwind arbitrary value: `bg-[#333]`, `border-[color:#444]`;
+ *   - inside a Tailwind arbitrary value or property: `bg-[#333]`,
+ *     `border-[color:#444]`, `[background:#333]`;
  *   - the string is the hex alone (`'#333'`), except JSX text (`<p>#304</p>`
- *     is a reference shown to the reader) and a link target (LINK_NAMES);
+ *     is a reference shown to the reader) and the value of a JSX link
+ *     attribute (JSX_LINK_NAMES: `href="#303"`, `to="#303"`);
  *   - it sits in a CSS declaration `prop: …` (lowercase property name, same
  *     declaration): `border: 1px solid #333`, `.x{color:#444}` — unless the
  *     hex opens a parenthesis that follows no function name, as in
  *     `tiers: busy 10–30 (#944)`;
  *   - it is an argument of a CSS function: `linear-gradient(#111, #222)`;
- *   - it is an attribute value in markup (`fill="#333"`), not a link
- *     target (`href="#303"` is an anchor);
+ *   - it is an attribute value in markup (`fill="#333"`), not `href` /
+ *     `xlink:href` (MARKUP_LINK_NAMES: `href="#303"` is an anchor). A
+ *     `data:` URI never takes the JSX attribute's link exemption: its text
+ *     is the resource, so `src={`data:…<rect fill="#333"/>`}` is read as
+ *     markup;
  *   - the string is (a branch of, an argument or array element in) the
  *     value of a property, JSX attribute or `x.style.y =` assignment whose
  *     name is about color (isColorName: `borderColor`, `background`,
@@ -140,11 +145,20 @@ export const HEX_ALLOWED = new Set(['#fff', '#000', '#ffffff', '#000000']);
 export const HEX_CSS_DECL_BEFORE_RE = /(?:^|[\s;{"'`])[a-z][a-z-]*\s*:[^;{}\n]*$/;
 export const HEX_BARE_PAREN_BEFORE_RE = /(?:^|[^\w-])\(\s*$/;
 export const HEX_CSS_FUNC_BEFORE_RE = /[a-z][a-z-]*\([^()]*$/;
-/** A Tailwind arbitrary value: `bg-[#333]`, `text-[color:#444]` (not a `[#123]` link label). */
-export const HEX_ARBITRARY_BEFORE_RE = /[\w:]-\[[^\]\s]*$/;
+/**
+ * A Tailwind arbitrary value `bg-[#333]`, `text-[color:#444]` or arbitrary
+ * property `[background:#333]` (not a `[#123]` link label).
+ */
+export const HEX_ARBITRARY_BEFORE_RE = /(?:[\w:]-\[|(?:^|[\s"'`:!])\[[a-z][a-z-]*:)[^\]\s]*$/;
 export const HEX_ATTR_BEFORE_RE = /([\w:-]+)\s*=\s*["']?$/;
-/** Attributes whose `#…` value is a fragment link, not a color. */
-export const LINK_NAMES = new Set(['href', 'xlink:href', 'xlinkHref', 'to', 'id', 'action', 'src']);
+/**
+ * JSX attributes whose `#…` value is a fragment link, not a color. Only a
+ * JSX attribute takes it: an object property named `to` or `id`
+ * (`{ from: '#111', to: '#222' }`) is not a link.
+ */
+export const JSX_LINK_NAMES = new Set(['href', 'xlinkHref', 'xlink:href', 'to', 'id', 'action', 'src']);
+/** Attributes in a markup string whose `#…` value is a fragment link. */
+export const MARKUP_LINK_NAMES = new Set(['href', 'xlink:href']);
 /**
  * A name about color: ending in color / colour / shadow / gradient
  * (`borderColor`, `stopColor`, `boxShadow`), or a CSS property whose value
@@ -172,11 +186,16 @@ const slotName = (node) => {
       parent = parent.parent;
       continue;
     }
-    if (parent.type === 'Property' && parent.value === child) return keyName(parent);
-    if (parent.type === 'JSXAttribute' && parent.name.type === 'JSXIdentifier') return parent.name.name;
+    if (parent.type === 'Property' && parent.value === child) return { name: keyName(parent), jsx: false };
+    if (parent.type === 'JSXAttribute') {
+      const n = parent.name;
+      if (n.type === 'JSXIdentifier') return { name: n.name, jsx: true };
+      if (n.type === 'JSXNamespacedName') return { name: `${n.namespace.name}:${n.name.name}`, jsx: true };
+      return null;
+    }
     if (parent.type === 'AssignmentExpression' && parent.right === child
         && parent.left.type === 'MemberExpression' && !parent.left.computed
-        && parent.left.property.type === 'Identifier') return parent.left.property.name;
+        && parent.left.property.type === 'Identifier') return { name: parent.left.property.name, jsx: false };
     return null;
   }
   return null;
@@ -192,13 +211,15 @@ export const isColorHex = (node, text, index, hex) => {
   for (const c of [';', '{', '}', '\n']) cut = Math.max(cut, text.lastIndexOf(c, index - 1));
   const before = text.slice(Math.max(cut, 0), index);
   if (HEX_ARBITRARY_BEFORE_RE.test(before)) return true;
-  const name = slotName(node);
-  if (name !== null && LINK_NAMES.has(name)) return false;
+  const slot = slotName(node);
+  const name = slot === null ? null : slot.name;
+  const dataUri = /^\s*data:/i.test(text);
+  if (slot !== null && slot.jsx && !dataUri && JSX_LINK_NAMES.has(name)) return false;
   if (text.trim() === hex && node.type !== 'JSXText') return true;
   if (HEX_CSS_DECL_BEFORE_RE.test(before) && !HEX_BARE_PAREN_BEFORE_RE.test(before)) return true;
   if (HEX_CSS_FUNC_BEFORE_RE.test(before)) return true;
   const attr = HEX_ATTR_BEFORE_RE.exec(before);
-  if (attr) return !LINK_NAMES.has(attr[1]);
+  if (attr) return !MARKUP_LINK_NAMES.has(attr[1]);
   return name !== null && isColorName(name);
 };
 
