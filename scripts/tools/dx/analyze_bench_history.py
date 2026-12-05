@@ -540,6 +540,12 @@ def main() -> int:
             return EXIT_VIOLATION if args.ci else EXIT_OK
         if all(v == "INSUFFICIENT" for v in verdicts):
             return EXIT_CALLER_ERROR if args.ci else EXIT_OK
+        # Run reliability is part of GO: a window in which too few runs could
+        # be read is not evidence that the benchmarks are stable.
+        if args.ci and succeeded < min(MIN_RUN_RELIABILITY, len(runs)):
+            print(f"error: {succeeded}/{len(runs)} runs usable, below the "
+                  f"{MIN_RUN_RELIABILITY}-run reliability threshold", file=sys.stderr)
+            return EXIT_CALLER_ERROR
         return EXIT_OK
 
     finally:

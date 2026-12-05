@@ -636,6 +636,10 @@ class TestCacheDirContract:
         """A FIFO in place of the cached file blocked the read forever."""
         import os
         import signal
+        from _platform_fs import require_os_attrs
+        require_os_attrs("mkfifo")
+        if not hasattr(signal, "SIGALRM"):
+            pytest.skip("signal.SIGALRM does not exist on this platform")
         good = b"BenchmarkThing0-4   \t   10\t  100 ns/op\n"
         self._cached(tmp_path, 1, good)
         fifo_dir = self._cached(tmp_path, 2, None)
@@ -664,6 +668,21 @@ class TestCacheDirContract:
         assert rc == ab.EXIT_OK
         err = capsys.readouterr().err
         assert "run 2: cannot read" in err and "utf-8" in err, err
+
+    @pytest.mark.parametrize("bad", [0, 1])
+    def test_ci_holds_the_run_reliability_criterion(
+            self, monkeypatch, tmp_path, capsys, bad):
+        """A skipped run counts against reliability: under --ci, a window
+        whose readable runs fall below the threshold is rc 2, not a GO."""
+        good = b"BenchmarkThing0-4   \t   10\t  100 ns/op\n"
+        for run_id in (1, 2, 3):
+            self._cached(tmp_path, run_id, b"\xff\xfe" if run_id <= bad else good)
+        rc = self._main(monkeypatch, ["--cache-dir", str(tmp_path), "--ci"], runs=(1, 2, 3))
+        err = capsys.readouterr().err
+        if bad:
+            assert rc == ab.EXIT_CALLER_ERROR and "2/3 runs usable" in err, err
+        else:
+            assert rc == ab.EXIT_OK, err
 
     def test_the_lines_read_are_the_ones_open_iterated(self, tmp_path):
         """A form feed inside a line does not split it (the lines are open()'s)."""
