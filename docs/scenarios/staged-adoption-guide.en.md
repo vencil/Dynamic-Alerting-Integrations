@@ -87,7 +87,7 @@ Each section (§4–§6) shares the same structure:
 
 ### Exceptions — when to deliberately keep `custom_`
 
-- Customer has a proprietary metric source that isn't in the platform metric dictionary (e.g. a self-written business-KPI scrape exporter)
+- Customer has a proprietary metric source that no platform rule pack covers (e.g. a self-written business-KPI scrape exporter)
 - Customer has a compliance requirement that alert text must contain specific fields (golden doesn't necessarily cover this)
 - The domain is too niche to have a corresponding Rule Pack (e.g. customised IoT device monitoring)
 

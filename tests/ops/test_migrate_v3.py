@@ -132,17 +132,3 @@ def test_parse_expr_scientific_notation():
 # ===================================================================
 
 
-# ===================================================================
-# 9. load_metric_dictionary — 字典載入
-# ===================================================================
-
-def test_load_metric_dictionary_loads_real_dictionary():
-    """測試從 YAML 載入字典。"""
-    d = migrate_rule.load_metric_dictionary(TOOLS_DIR)
-    assert isinstance(d, dict)
-    assert "mysql_global_status_threads_connected" in d
-
-def test_load_metric_dictionary_missing_file_returns_empty():
-    """測試缺失檔案回傳空字典。"""
-    d = migrate_rule.load_metric_dictionary("/nonexistent")
-    assert d == {}

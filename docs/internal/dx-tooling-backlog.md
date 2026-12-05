@@ -63,10 +63,6 @@ updated_at: 2026-07-22
 
 目前需要 `--include-adr` 才會包含 ADR 文件。考慮改為預設行為（或 `--exclude-adr` 反向控制），減少遺漏風險。pre-commit hook 已加 `--include-adr`，但 CLI 預設值不一致。
 
-### Metric Dictionary 自動驗證
-
-`metric-dictionary.yaml` 的 metric 名稱應與 Rule Pack YAML 中實際使用的 recording rule 交叉驗證。偵測字典中存在但 Rule Pack 不使用的 stale entry，和 Rule Pack 使用但字典未收錄的 undocumented metric。
-
 ### Alert Preview Tab 大值指標對數刻度
 
 slider max = `threshold * 2` 對大數值指標（如 Kafka lag 200000）太粗。當 threshold > 10000 時自動切換為對數刻度，提升細粒度調整體驗。
@@ -350,7 +346,6 @@ Harness Audit R2 發現 33 支 lint 工具中 18 支沒有對應 `test_*.py`。�
 | P1 | `lint_jsx_babel.py`（#3669 起由 `lint_jsx_syntax.py`／`check_jsx_linecount.py` 取代） | 302 | auto hook，Babel 相容性 |
 | P1 | `check_bilingual_structure.py` | 371 | auto hook |
 | P1 | `check_jsx_i18n.py` | 291 | auto hook |
-| P1 | `check_metric_dictionary.py` | 233 | auto hook |
 | P2 | `check_build_completeness.py` | 133 | auto hook |
 | P2 | `detect_sed_damage.py` | 101 | auto hook |
 | P2 | `fix_file_hygiene.py` | 81 | auto hook，auto-fixer |

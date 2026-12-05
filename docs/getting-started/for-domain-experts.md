@@ -158,20 +158,6 @@ python3 scripts/tools/lint/check_threshold_registry.py --ci
 
 向 Platform Team 提交 pull request，他們會審查並整合到平台中。
 
-### 使用指標字典
-
-`scripts/tools/metric-dictionary.yaml` 把傳統規則常用的原始指標對到平台的閾值 key。`onboard_platform.py` 分析既有規則、`analyze_rule_pack_gaps.py` 找覆蓋缺口時查這份字典。`migrate_rule.py` 不查它：每條告警都遷移，平台規則讀同一指標的只在報告列成對照（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）。以其中一筆為例：
-
-```yaml {.quote src="scripts/tools/metric-dictionary.yaml"}
-mysql_global_status_threads_connected:
-  maps_to: mysql_connection_usage_percent
-  golden_rule: MariaDBHighConnections
-  rule_pack: mariadb
-  note: "連線使用率的分子；閾值是佔 max_connections 的 %（#3778），用 scaffold_tenant.py 設定 mysql_connection_usage_percent"
-```
-
-平台團隊直接編輯這份 YAML 即可，不用改程式。
-
 ## 遷移工作流
 
 ### 從既有規則遷移
@@ -182,7 +168,7 @@ python3 scripts/tools/ops/onboard_platform.py \
   --rule-files rules/ \
   -o onboard_output/
 
-# 2. 原樣遷移一個租戶的規則（注入租戶隔離 + owner／expiry + 字典比對）
+# 2. 原樣遷移一個租戶的規則（注入租戶隔離 + owner／expiry）
 python3 scripts/tools/ops/migrate_rule.py rules/alert.yml \
   --tenant db-a --owner team-db --expiry 2027-03-31 -o migration_output/
 
@@ -190,7 +176,7 @@ python3 scripts/tools/ops/migrate_rule.py rules/alert.yml \
 ```
 
 - **步驟 1**：`--rule-files` 吃檔或目錄（可多個，目錄遞迴取 `*.yaml`／`*.yml`），不展開 glob（v2.9.0 映像仍把值當成一個 glob、只收一個值，給目錄什麼檔都選不到（WARN、結束碼 1）；用那個映像時給加引號的 glob（`'rules/*.yaml'`）或單一檔 <!-- image-caveat: v2.9.0 -->）。只給規則檔時，輸出是規則分析；`onboard-hints.json` 只有在另外給 `--alertmanager-config`、而且從中找到租戶時才會寫出。
-- **步驟 2**：輸出不是 Rule Pack 檔，也不是閾值設定：規則原樣保留，每個 selector 注入租戶 matcher，告警加 `tenant`、`da_migrated: "true"` label 與 `owner`、`expiry` annotation（序列自己的 `component` 原樣保留），另附到期伴隨告警 `MigratedRulesExpiring`（不帶 `da_migrated`，影子期也送得到）。寫出 `.migration/migrated/<tenant>/rules.yml`（由抓取原始指標的那台 Prometheus 載入：單一 Prometheus，或 federation 架構下的 edge）、`.migration/mapping/<tenant>.yaml`（selector 注入前後對照）與 `migration-report-<tenant>.txt`。叢集層級或平台自己的序列（`kube_node_*`、`up`）選不出一個租戶，整批拒絕、結束碼 2；原式子沒帶 `da_cluster` 的 `by(...)`／`on(...)` 只在報告標出。字典命中的告警不遷移，報告點名改用黃金標準。細節見 [CLI Reference — migrate](../cli-reference.md#migrate)。⚠️ v2.9.0 映像的 migrate 仍是舊的轉換引擎（`custom_` key、平台 recording／alert rule、租戶 conf.d 檔） <!-- image-caveat: v2.9.0 -->
+- **步驟 2**：輸出不是 Rule Pack 檔，也不是閾值設定：規則原樣保留，每個 selector 注入租戶 matcher，告警加 `tenant`、`da_migrated: "true"` label 與 `owner`、`expiry` annotation（序列自己的 `component` 原樣保留），另附到期伴隨告警 `MigratedRulesExpiring`（不帶 `da_migrated`，影子期也送得到）。寫出 `.migration/migrated/<tenant>/rules.yml`（由抓取原始指標的那台 Prometheus 載入：單一 Prometheus，或 federation 架構下的 edge）、`.migration/mapping/<tenant>.yaml`（selector 注入前後對照）與 `migration-report-<tenant>.txt`。叢集層級或平台自己的序列（`kube_node_*`、`up`）選不出一個租戶，整批拒絕、結束碼 2；原式子沒帶 `da_cluster` 的 `by(...)`／`on(...)` 只在報告標出。每條告警都遷移；平台 rule pack 讀同一個原始指標的告警只在報告列成對照（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）。細節見 [CLI Reference — migrate](../cli-reference.md#migrate)。⚠️ v2.9.0 映像的 migrate 仍是舊的轉換引擎（`custom_` key、平台 recording／alert rule、租戶 conf.d 檔） <!-- image-caveat: v2.9.0 -->
 - **步驟 3**：`validate_migration.py --mapping migration_output/.migration/mapping/<tenant>.yaml` 讀步驟 2 寫的對照：先數每組 `legacy`／`pinned` selector 的序列（legacy 有、注入後是 0 是結束碼 2；兩邊都是 0 是不可驗，結束碼 1），再比對 legacy 與 migrated 規則各自響的告警集合；不可驗的不放行。細節見 [CLI Reference — validate](../cli-reference.md#validate)，完整流程見 [Shadow Monitoring SOP](../shadow-monitoring-sop.md)。
 
 ### 回測閾值變更

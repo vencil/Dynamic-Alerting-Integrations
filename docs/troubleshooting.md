@@ -106,7 +106,7 @@ user_threshold{tenant="db-a", severity="warning"} 30  (from replica-2)
 1. **Platform Rule Packs**：所有 threshold recording rules 固定使用 `max by(tenant)`
 2. **`migrate_rule.py`**：不產生 threshold recording rule——它把傳統規則原樣遷移，只注入租戶隔離
 
-另一方面，**data（資料）recording rules** 的聚合方式依語義而異。例如 `mysql_threads_connected`（當前連線數）每個副本觀察到的是同一個值，用 `max`；但 `rate(requests_total)`（每秒請求量）若來自不同來源，可能需要 `sum`。Data recording rules 的聚合策略可透過 metric dictionary 指定，不受本節 threshold 聚合約束的影響。
+另一方面，**data（資料）recording rules** 的聚合方式依語義而異。例如 `mysql_threads_connected`（當前連線數）每個副本觀察到的是同一個值，用 `max`；但 `rate(requests_total)`（每秒請求量）若來自不同來源，可能需要 `sum`。Data recording rules 的聚合策略由各 rule pack 的 recording rule 自己決定，不受本節 threshold 聚合約束的影響。
 
 ## 平台告警沒有收到通知
 

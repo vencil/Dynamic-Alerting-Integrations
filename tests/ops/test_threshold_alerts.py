@@ -146,6 +146,18 @@ class TestLocatingThePacks:
         err = capsys.readouterr().err
         assert err.count("affected alerts unknown") == 1
 
+    def test_a_declared_pack_missing_is_unknown_not_none(
+            self, fresh_index, monkeypatch, capsys):
+        """A partial set would answer {} for what the missing pack reads."""
+        kept = [p for p in REPO_PACKS if p.name != "rule-pack-mariadb.yaml"]
+        assert len(kept) == len(REPO_PACKS) - 1
+        monkeypatch.setattr(ta, "find_rule_pack_paths", lambda here=None: kept)
+        assert ta.alerts_reading_metric("mysql_global_status_threads_connected") is None
+        assert ta.alerts_for_key("mysql_connection_usage_percent") is None
+        err = capsys.readouterr().err
+        assert err.count("affected alerts unknown") == 1
+        assert "rule-pack-mariadb.yaml" in err
+
 
 class TestUnreadablePacksAreUnknownInBothTools:
     """#3206：pack 被 Prometheus 的 rule loader 拒收、或沒有 da-read，也是「不知道」，
@@ -164,6 +176,7 @@ class TestUnreadablePacksAreUnknownInBothTools:
                     expr: tenant:x:max > on(tenant) tenant:alert_threshold:mysql_connection_usage_percent
             """), encoding="utf-8")
         monkeypatch.setattr(ta, "find_rule_pack_paths", lambda here=None: [pack])
+        monkeypatch.setattr(ta, "_METRIC_READER_PACKS", frozenset({pack.name}))
         return pack
 
     @pytest.fixture
@@ -219,6 +232,8 @@ class TestImageShipsEveryPackThatReadsAThreshold:
                    for p in parse_build_sh_repo_data_files(BUILD_SH_PATH)
                    if os.path.basename(p).startswith("rule-pack-")}
         assert shipped == self._threshold_packs()
+        # The image answers "unknown" for good when a declared one is not shipped.
+        assert ta._METRIC_READER_PACKS <= shipped
 
     def test_the_completeness_lint_pairs_them(self):
         from check_build_completeness import REQUIRED_DATA_FILES

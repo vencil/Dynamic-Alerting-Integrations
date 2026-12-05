@@ -113,7 +113,6 @@ BUILD_EXEMPT = frozenset({
     "_grar_parse.py",
     "_grar_routes.py",
     "_grar_render.py",
-    "metric-dictionary.yaml",
     # v2.8.0 Phase B Track A A5: ship-but-not-public CLI design tradeoff.
     # describe_tenant.py is a v2.7.0 internal tool that ships in the docker
     # image as a transitive dependency for tenant_verify.py (which IS
@@ -134,7 +133,7 @@ BUILD_EXEMPT = frozenset({
     # metric_observed_map.yaml (same-dir lookup via DEFAULT_MAP_PATH).
     "_observed_map_lib.py",
     # #719 — data file for _observed_map_lib.py (non-.py entries are already
-    # filtered by the orphan check; listed for symmetry with metric-dictionary.yaml).
+    # filtered by the orphan check; listed so the data file is named beside its lib).
     "metric_observed_map.yaml",
     # #1310 — threshold-registry loader lib. Imported at top level by
     # scaffold_tenant.py for `is_flat_key` (which optional_overrides

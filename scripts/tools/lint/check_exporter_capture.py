@@ -38,11 +38,7 @@ here, which fails unless:
     the liveness rules take as "this exporter is answering");
   * every capture holds its state's `identity:` sample (a replica's scrape
     shows `pg_replication_is_replica 1`), so a scrape of one state filed
-    under another's name does not pass for it;
-  * (scripts/tools/metric-dictionary.yaml is not read here: its lint holds
-    every key to a name its golden rule reads in its own pack's file, under
-    that pack's metric_prefixes (#4479) — a read this check already holds to
-    the captures.)
+    under another's name does not pass for it.
 
 A capture file with a line that is not a text-format sample is exit 2: the
 file is not a scrape.

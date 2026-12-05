@@ -151,7 +151,6 @@ modules:
       add_prometheus_arg: "argparse boilerplate"
       prometheus_url: "#3528 flag → env → default precedence with the env judged by url_problem; example-pinned by tests/shared/test_lib_python.py::TestAddPrometheusArg and the per-tool env-fallback tests"
       exit_on_yaml_file_error: "CLI-entry decorator (stderr + sys.exit on YamlFileError, #1654); example-pinned in tests/shared/test_yaml_file_error.py, no value computation to fuzz"
-      find_metric_dictionary: "Filesystem probe over two fixed candidate paths (issue 1513); the answer is which file exists on disk, not a value law — example-pinned for both layouts and the none-found case in tests/ops/test_metric_dictionary_inputs.py"
       load_confd_file: "A conf.d file through da-guard parse-tree (ADR-036 step 4, #2906); I/O and subprocess-bound, contract pinned in tests/ops/test_lib_parse_cache.py and across tools in tests/shared/test_yaml_v3_reading_across_tools.py"
       # #2164 → #2906 quoting of string fields. The verdict is yaml.v3's tag (da-guard
       # parse-tree) × the repo's JSON Schemas; a generator would re-derive both from

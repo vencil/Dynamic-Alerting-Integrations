@@ -109,8 +109,6 @@ OPS_SITES = [
      "--config-dir", None),
     ("analyze-gaps --tenant-config", "analyze_rule_pack_gaps.py", ["--tenant-config", "{F}"],
      "--tenant-config", None),
-    ("analyze-gaps --metric-dictionary", "analyze_rule_pack_gaps.py",
-     ["--config-dir", "{CONF}", "--metric-dictionary", "{F}"], "--metric-dictionary", None),
     ("generator-service --repo", "generator_service.py",
      ["--socket", "{BOX}/gs.sock", "--repo", "{D}", "--config-subdir", "conf.d",
       "--work-dir", "{BOX}/gs-work"], "--repo", None),
@@ -1671,7 +1669,6 @@ _REPORT_COLUMNS, _REPORT_FORMATS = _report_schema()
 #: parses it (da-guard parse-tree, da-read, da-crdecode, the state reader).
 JUDGED_DOCUMENTS = {
     "alert-correlate --input": ("json", (list, dict), None, (), ()),
-    "analyze-gaps --metric-dictionary": ("yaml", dict, None, (), ()),
     "analyze-gaps --tenant-config": ("text", str, None, (), ()),
     "cutover --readiness-json": ("json", dict, None, (), ()),
     "evaluate-policy --policy": ("text", str, None, (), ()),

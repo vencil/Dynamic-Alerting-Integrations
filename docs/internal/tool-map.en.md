@@ -205,7 +205,6 @@ lang: en
 | `check_log_egress_policy.py` | #566 batch D (T4-1/T4-2) egress allowlist gate. |
 | `check_makefile_targets.py` | 自動化入口與 DX 工具聯動檢查 |
 | `check_md_yaml_drift.py` | Markdown 內 YAML 範例與 Schema 漂移偵測 |
-| `check_metric_dictionary.py` | Metric Dictionary 自動驗證 |
 | `check_metric_group_pairs.py` | Metric-group upgrade-pair gate — every X/XCritical alert pair must carry a shared `metric_group` label (TRK-339 WS2a / #1200; bug #1199). |
 | `check_open_encoding.py` | text-I/O hygiene: encoding= on open()/subprocess, newline= on text writes. |
 | `check_orphan_docs.py` | 孤兒文件偵測 |

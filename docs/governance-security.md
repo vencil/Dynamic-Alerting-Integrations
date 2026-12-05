@@ -46,7 +46,7 @@ Date:   2026-02-20
 | 角色 | 職責範圍 | 可修改 | 無法修改 |
 |------|---------|--------|---------|
 | **Platform Team** | 全域預設、Rule Pack 維護、enforced routing | `_defaults.yaml`、`_routing_enforced`、`_routing_defaults`、Rule Pack YAML | 租戶覆蓋 |
-| **Domain Expert** | 特定 DB 類型的 Rule Pack、metric dictionary | `rule-packs/rule-pack-<db>.yaml`、`metric-dictionary.yaml` | 平台預設、其他 DB |
+| **Domain Expert** | 特定 DB 類型的 Rule Pack | `rule-packs/rule-pack-<db>.yaml` | 平台預設、其他 DB |
 | **Tenant Team** | 自身閾值、路由、運營模式 | `<tenant>.yaml` 中的閾值三態、`_routing`(含 overrides)、`_silent_mode`、`_state_maintenance`、`_severity_dedup` | 預設值、state_filters、其他 tenant |
 
 Git RBAC（搭配 `.github/CODEOWNERS`）：
