@@ -7,14 +7,14 @@ package config
 // it listed rows /metrics had truncated (cap < key count) and dropped rows
 // /metrics served (cap > 500).
 //
-// The oracle is /metrics itself (LoadDir, the flat plane), as in
+// The oracle is /metrics itself (LoadDirAt, the flat plane), as in
 // merge_tenant_platform_test.go.
 //
 // The cap is a READ-side concern only: the write gate (ValidateTenantKeys on
 // the MergeParsed* merge) must accept and refuse exactly what it did before,
 // whatever the cap. TestMergeTenantMaxMetricsDoesNotReachTheWriteGate pins it.
 //
-// Seams: none — t.TempDir() trees; LoadDir discards its log.
+// Seams: none — t.TempDir() trees; LoadDirAt discards its log.
 
 import (
 	"fmt"
@@ -83,9 +83,9 @@ func TestMergeTenantHonoursRootMaxMetricsPerTenant(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			writeMergeTree(t, dir, tc.files)
-			oracle, _, err := LoadDir(dir, nil)
+			oracle, _, err := LoadDirAt(dir, nil, fixedNow)
 			if err != nil {
-				t.Fatalf("LoadDir: %v", err)
+				t.Fatalf("LoadDirAt: %v", err)
 			}
 			want := resolvedRows(oracle, "tx")
 			// Must-fire: the tree really exercises the count it names on
@@ -98,7 +98,7 @@ func TestMergeTenantHonoursRootMaxMetricsPerTenant(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			byteMerge := MergeTenantWithRootDefaults(dir, "tx", body)
+			byteMerge := MergeTenantWithRootDefaults(dir, "tx", body, fixedNow)
 			if got := resolvedRows(&byteMerge, "tx"); !reflect.DeepEqual(got, want) {
 				if len(got) <= 10 && len(want) <= 10 {
 					t.Errorf("GET merge serves %d rows, /metrics %d\n got: %v\nwant: %v", len(got), len(want), got, want)
@@ -110,7 +110,7 @@ func TestMergeTenantHonoursRootMaxMetricsPerTenant(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			parsedMerge := MergeParsedTenantWithRootDefaults(dir, parsed)
+			parsedMerge := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
 			if got := resolvedRows(&parsedMerge, "tx"); !reflect.DeepEqual(got, want) {
 				t.Errorf("write-gate merge serves %d rows, /metrics %d", len(got), len(want))
 			}
@@ -150,7 +150,7 @@ func TestMergeTenantMaxMetricsDoesNotReachTheWriteGate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := MergeParsedTenantWithRootDefaults(dir, parsed)
+		m := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
 		return m.ValidateTenantKeys()
 	}
 	for name, body := range bodies {

@@ -5,7 +5,7 @@ package config
 // alias boundary (a tenant key in either spelling blocks the fill-in) and
 // the #1189 declared-key exemption (a key declared in `optional_overrides`
 // is never filled in, except the `_critical` shape). Each case checks the
-// walker (ResolveEffective) against /metrics (LoadDir + Resolve).
+// walker (ResolveEffective) against /metrics (LoadDirAt + Resolve).
 
 import (
 	"io"
@@ -17,7 +17,7 @@ import (
 // servedRows is every (component_metric/severity → value) /metrics serves for tx.
 func servedRows(t *testing.T, dir string) map[string]float64 {
 	t.Helper()
-	cfg, _, err := LoadDir(dir, log.New(io.Discard, "", 0))
+	cfg, _, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,8 +2,8 @@ package config
 
 // #2513: BuildFlatConfig's profile expansion writes its WARNs to the
 // caller's logger (FlatBuildInput.Logger), not to the process-global log.
-// LoadDir(dir, nil) — tenant-api's snapshot reload — therefore writes
-// nothing; a LoadDir handed a logger gets both WARN classes there, verbatim.
+// LoadDirAt(dir, nil) — tenant-api's snapshot reload — therefore writes
+// nothing; a LoadDirAt handed a logger gets both WARN classes there, verbatim.
 // ScopeEffective (da-guard) deliberately keeps them on the process log.
 //
 // ⛔ NOT t.Parallel(): swaps the process-global log output (captureGlobalLog
@@ -21,15 +21,15 @@ func TestLoadDirProfileWarnsGoToTheCallersLogger(t *testing.T) {
 	writeMergeTree(t, dir, profileLogTree)
 	global := captureGlobalLog(t)
 
-	if _, _, err := LoadDir(dir, nil); err != nil {
+	if _, _, err := LoadDirAt(dir, nil, fixedNow); err != nil {
 		t.Fatal(err)
 	}
 	if global.Len() != 0 {
-		t.Errorf("LoadDir(nil) wrote to the process log:\n%s", global.String())
+		t.Errorf("LoadDirAt(nil) wrote to the process log:\n%s", global.String())
 	}
 
 	var own bytes.Buffer
-	if _, _, err := LoadDir(dir, log.New(&own, "", 0)); err != nil {
+	if _, _, err := LoadDirAt(dir, log.New(&own, "", 0), fixedNow); err != nil {
 		t.Fatal(err)
 	}
 	out := own.String()
@@ -42,7 +42,7 @@ func TestLoadDirProfileWarnsGoToTheCallersLogger(t *testing.T) {
 		}
 	}
 	if global.Len() != 0 {
-		t.Errorf("LoadDir with a logger also wrote to the process log:\n%s", global.String())
+		t.Errorf("LoadDirAt with a logger also wrote to the process log:\n%s", global.String())
 	}
 }
 

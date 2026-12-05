@@ -616,3 +616,29 @@ func TestSearchTenants_RemovedDBTypeFilterIsRefused(t *testing.T) {
 		t.Errorf("a tenant writing the removed _metadata.db_type: %s", body)
 	}
 }
+
+// #4458: a snapshot is one instant — the config is built for the same one
+// the response reports as ConfigLoadedAt, not for a second clock read. The
+// tree holds an `expires:` so the build records the instant it decided at.
+func TestLoadTenantSnapshot_ConfigBuiltAtLoadedAt(t *testing.T) {
+	t.Parallel()
+	dir := setupConfigDir(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
+		"a.yaml":         "tenants:\n  a:\n    mysql_connections: {default: \"70\", expires: \"2099-12-31T00:00:00Z\"}\n",
+	})
+	snap, err := loadTenantSnapshot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.derived.config == nil {
+		t.Fatalf("no config: %s", snap.derived.loadErr)
+	}
+	at, decided := snap.derived.config.ExpiryAt()
+	if !decided || at.IsZero() {
+		t.Fatalf("ExpiryAt = %v, %v: harness, the tree's `expires:` was not decided at an instant", at, decided)
+	}
+	if !at.Equal(snap.loadedAt) {
+		t.Errorf("config built at %s, snapshot loadedAt %s: want one instant",
+			at.Format(time.RFC3339Nano), snap.loadedAt.Format(time.RFC3339Nano))
+	}
+}

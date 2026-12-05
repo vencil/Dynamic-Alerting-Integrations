@@ -185,7 +185,8 @@ CLUSTER_JOBS = frozenset({"tenant-exporters", "kube-state-metrics",
 #: in this set or in CLUSTER_JOBS (the shipped-tree test holds that), so a new
 #: job is classified on purpose.
 PLATFORM_JOBS = frozenset({"prometheus", "alertmanager", "threshold-exporter",
-                           "tenant-api", "vector-metrics"})
+                           "tenant-api", "vector-metrics",
+                           "vector-log-projection-metrics"})
 #: Prometheus' own synthetic series about alerts: they carry whatever the
 #: alert carried, so they are no evidence either way.
 _ALERT_SERIES = frozenset({"ALERTS", "ALERTS_FOR_STATE"})

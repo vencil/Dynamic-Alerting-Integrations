@@ -650,7 +650,7 @@ func (m *ConfigManager) installConfig(
 
 // rejectDuplicateTenant forwards to config.RejectDuplicateTenant
 // (pkg/config/loaddir.go), the issue-#127 hard reject every full load shares
-// with config.LoadDir (#1988).
+// with config.LoadDirAt (#1988).
 func rejectDuplicateTenant(scan *treeScan) error { return config.RejectDuplicateTenant(scan) }
 
 // Load loads config from either a single file or a directory.

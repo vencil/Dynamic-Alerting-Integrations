@@ -46,7 +46,11 @@ k8s/**. Each leaf is classified:
                           count as keeping it unless they drop the label, and
                           each job's namespace keep regex picks the namespaces
                           probed), a label-keeping job whose `job` is not
-                          the Service name (PLATFORM-JOB-LABEL), and a
+                          the Service name (PLATFORM-JOB-LABEL), one that
+                          does not write `namespace` from the target's
+                          namespace (PLATFORM-NAMESPACE, #4488: the
+                          ServiceMonitor path writes it, and the platform
+                          alerts group, join and annotate on it), and a
                           label-keeping job that does not scrape every pod
                           exactly once (PLATFORM-PER-POD, #3483: `role:
                           service` reaches one replica per scrape; an
@@ -203,6 +207,8 @@ PLATFORM_SCRAPE_META = ("__meta_kubernetes_service_label_"
                         + re.sub(r"[^a-zA-Z0-9_]", "_", PLATFORM_SCRAPE_LABEL))
 #: The meta label kubernetes_sd sets to the Service's name.
 SERVICE_NAME_META = "__meta_kubernetes_service_name"
+#: The meta label kubernetes_sd sets to the target's namespace.
+NAMESPACE_META = "__meta_kubernetes_namespace"
 #: The meta label of the Service's `prometheus.io/port` annotation.
 SCRAPE_PORT_META = "__meta_kubernetes_service_annotation_prometheus_io_port"
 #: The endpointslice role's port of the referenced endpoint — the pod port the
@@ -317,6 +323,11 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             # True when the LAST relabel step writing `job` copies the Service
             # name verbatim (#1425: platform alerts select up{job="<service>"})
             "job_from_service_name": False,
+            # True when the LAST relabel step writing `namespace` copies the
+            # target's namespace verbatim and nothing drops it after (#4488:
+            # the platform alerts group, join and annotate on `namespace`, as
+            # the ServiceMonitor path writes it)
+            "namespace_from_namespace": False,
             # True when a `keepequal` keeps only the target whose __address__
             # port is the annotated scrape port (#3483: an endpoints-role job
             # otherwise scrapes each pod once per Service port)
@@ -390,6 +401,22 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                 job["writes_tenant"] = False
             elif action == "labelkeep" and not re.fullmatch(rc.get("regex", "(.*)"), "tenant"):
                 job["writes_tenant"] = False
+            if action == "replace" and target == "namespace":
+                job["namespace_from_namespace"] = (
+                    src == [NAMESPACE_META]
+                    and rc.get("regex", "(.*)") == "(.*)"
+                    and rc.get("replacement", "$1") == "$1")
+            elif target == "namespace" and action not in ("keepequal", "dropequal"):
+                # lowercase / uppercase / hashmod write target_label too
+                # (keepequal / dropequal only compare against it)
+                job["namespace_from_namespace"] = False
+            elif action == "labelmap" or (
+                    action in ("labeldrop", "labelkeep")
+                    and (re.fullmatch(rc.get("regex", "(.*)"), "namespace") is None)
+                    == (action == "labelkeep")):
+                # a labelmap may overwrite it; a drop (or a keep not naming
+                # it) removes it
+                job["namespace_from_namespace"] = False
             if (rc.get("action", "replace") == "replace"
                     and rc.get("target_label") == "job"):
                 job["job_from_service_name"] = (
@@ -404,7 +431,7 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                 continue
             if src == ["__meta_kubernetes_service_annotation_prometheus_io_scrape"]:
                 job["annotation_keep"] = rc.get("regex") == "true"
-            elif src == ["__meta_kubernetes_namespace"]:
+            elif src == [NAMESPACE_META]:
                 job["ns_keep_regex"] = rc.get("regex", "(.*)")
         for mrc in sc.get("metric_relabel_configs", []) or []:
             action = mrc.get("action", "replace")
@@ -719,6 +746,26 @@ def _platform_job_label(jobs: list[dict]) -> list[str]:
         if j["platform_label"] == "keep" and not j["job_from_service_name"]]
 
 
+def _platform_namespace_label(jobs: list[dict]) -> list[str]:
+    """Errors for a job keeping platform Services without `namespace` ← the
+    target's namespace (#4488).
+
+    The ServiceMonitor path writes `namespace` on every target; the platform
+    alerts group and join on it (LogProjectionConfigNotLoaded matches the
+    generator's hash to Vector's `on (namespace, da_cluster)`) and name it in
+    their annotations. Without it, on the raw path every annotation reads an
+    empty namespace and two installs in one cluster fold into one group: one
+    whose generator has no series is judged by the other's.
+    """
+    return [
+        f"PLATFORM-NAMESPACE: job '{j['job']}' keeps platform Services but its "
+        f"relabelling does not end with source_labels [{NAMESPACE_META}] → "
+        "target_label namespace — the platform alerts group, join and annotate "
+        "on `namespace`, as the ServiceMonitor path writes it. (#4488)"
+        for j in jobs
+        if j["platform_label"] == "keep" and not j["namespace_from_namespace"]]
+
+
 def _platform_per_pod(jobs: list[dict]) -> list[str]:
     """Errors for a job keeping platform Services without scraping every pod
     exactly once (#3483).
@@ -1003,7 +1050,7 @@ def run_check(
         counts[cls] += 1
 
     errors: list[str] = (_platform_double_scrape(jobs) + _platform_job_label(jobs)
-                         + _platform_per_pod(jobs) + tenant_scrape_contract(jobs)
+                         + _platform_namespace_label(jobs) + _platform_per_pod(jobs) + tenant_scrape_contract(jobs)
                          + (external_label_errors(prom_text) if prom_text is not None else []))
     infos: list[str] = []
 

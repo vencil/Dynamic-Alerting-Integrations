@@ -113,7 +113,7 @@ func TestTreeIdentity_SameTreeSameIdentityAcrossWalks(t *testing.T) {
 	if len(cold.Unreadable) == 0 || len(cold.NotFiles) == 0 {
 		t.Fatalf("the fixture lost its u/n records: unreadable=%v notfiles=%v", cold.Unreadable, cold.NotFiles)
 	}
-	warm, err := ScanDirTree(dir, cold, nil, quiet)
+	warm, err := scanAt(dir, cold, nil, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}

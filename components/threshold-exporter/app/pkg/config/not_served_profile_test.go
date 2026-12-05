@@ -166,7 +166,7 @@ func TestNotServedProfileNotFilled_SubtreeValueIsShownAndServed(t *testing.T) {
 	if got, shown := tx.EffectiveConfig["kafka_lag"]; !shown || fmt.Sprint(got) != "5" {
 		t.Errorf("effective_config kafka_lag = %#v, want the subtree's 5", got)
 	}
-	cfg, _, err := LoadDir(root, log.New(&bytes.Buffer{}, "", 0))
+	cfg, _, err := LoadDirAt(root, log.New(&bytes.Buffer{}, "", 0), fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestNotServedProfileNotFilled_SubtreeValueIsShownAndServed(t *testing.T) {
 var warnedProfileKey = regexp.MustCompile(`supplies ("(?:[^"\\]|\\.)*"), but that key is declared without a platform value`)
 
 // TestNotServedProfileNotFilled_IsMetricsDecision: on the same tree the
-// exporter's own build (LoadDir → ApplyProfiles) WARNs about exactly the
+// exporter's own build (LoadDirAt → ApplyProfiles) WARNs about exactly the
 // keys the effective config names profile_not_filled (plus warnOnly), and
 // serves no row for them — one decision (profileFill), read on both planes.
 func TestNotServedProfileNotFilled_IsMetricsDecision(t *testing.T) {
@@ -189,7 +189,7 @@ func TestNotServedProfileNotFilled_IsMetricsDecision(t *testing.T) {
 			t.Parallel()
 			root := writeUnconsumedTree(t, tc.files)
 			var buf bytes.Buffer
-			cfg, _, err := LoadDir(root, log.New(&buf, "", 0))
+			cfg, _, err := LoadDirAt(root, log.New(&buf, "", 0), fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}

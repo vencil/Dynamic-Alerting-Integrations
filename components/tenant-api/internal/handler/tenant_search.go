@@ -430,7 +430,7 @@ func paginate(in []TenantSummary, offset, pageSize int) ([]TenantSummary, *int) 
 // ── snapshot cache ─────────────────────────────────────────────────
 
 // tenantSnapshot is one load of the config dir: the per-file summaries
-// (loadAllTenants) and the exporter's view of the same tree (config.LoadDir,
+// (loadAllTenants) and the exporter's view of the same tree (config.LoadDirAt,
 // #1988). Both are shared across requests — DO NOT mutate. Filter / sort
 // work on copies built downstream, and withConfigDerived copies before it
 // attaches the per-request reading.
@@ -445,7 +445,10 @@ func loadTenantSnapshot(configDir string) (*tenantSnapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &tenantSnapshot{summaries: summaries, derived: loadConfigDerivation(configDir), loadedAt: time.Now()}, nil
+	// One instant for the snapshot (#4458): the config is built for it, and
+	// it is the ConfigLoadedAt the response reports.
+	at := time.Now()
+	return &tenantSnapshot{summaries: summaries, derived: loadConfigDerivation(configDir, at), loadedAt: at}, nil
 }
 
 // underivedSnapshot is what is served when there is no trustworthy tree to
@@ -476,8 +479,8 @@ const reloadWaitBound = 2 * time.Second
 const defaultLoadDeadline = 5 * time.Second
 
 // tenantSnapshotCache caches the disk scan + YAML parse of the full
-// tenant set, and the config.LoadDir of the same dir, for the list and
-// the search endpoints. LoadDir is a cold load (every file read and
+// tenant set, and the config.LoadDirAt of the same dir, for the list and
+// the search endpoints. LoadDirAt is a cold load (every file read and
 // decoded), so per-request loading is exactly what this cache exists to
 // prevent.
 //

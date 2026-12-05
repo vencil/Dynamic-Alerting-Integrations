@@ -181,7 +181,7 @@ func TestScanDirTree_MismatchedTagFileDeclaresNoTenant(t *testing.T) {
 	parityWrite(t, filepath.Join(dir, "b.yaml"), "tenants:\n  tb:\n    mysql_connections: \"60\"\n")
 	obs := &recordingObserver{}
 	var logs strings.Builder
-	scan, err := ScanDirTree(dir, nil, obs, log.New(&logs, "", 0))
+	scan, err := scanAt(dir, nil, obs, log.New(&logs, "", 0))
 	if err != nil {
 		t.Fatal(err)
 	}

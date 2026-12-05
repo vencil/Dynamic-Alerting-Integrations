@@ -1079,7 +1079,7 @@ func TestLoadMergedConfig_NoDefaults(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, "db-a", tenantData)
+	merged := loadMergedConfig(configDir, "db-a", tenantData, fixedLoadAt)
 
 	if _, ok := merged.Tenants["db-a"]; !ok {
 		t.Error("expected db-a in merged tenants")
@@ -1092,7 +1092,7 @@ func TestLoadMergedConfig_WithDefaults(t *testing.T) {
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_threads_running: 90\n",
 	})
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, "db-a", tenantData)
+	merged := loadMergedConfig(configDir, "db-a", tenantData, fixedLoadAt)
 
 	if merged.Defaults["mysql_connections"] != 80 {
 		t.Errorf("expected mysql_connections default 80, got %v", merged.Defaults["mysql_connections"])
@@ -1108,7 +1108,7 @@ func TestLoadMergedConfig_WithStateFilters(t *testing.T) {
 		"_defaults.yaml": "defaults:\n  mysql_threads_running: 90\nstate_filters:\n  container_crashloop:\n    reasons: [CrashLoopBackOff]\n    severity: critical\n",
 	})
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, "db-a", tenantData)
+	merged := loadMergedConfig(configDir, "db-a", tenantData, fixedLoadAt)
 
 	if _, ok := merged.StateFilters["container_crashloop"]; !ok {
 		t.Error("expected container_crashloop in state_filters")

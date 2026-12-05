@@ -75,13 +75,9 @@ var (
 	desc    = prometheus.NewDesc("desc", "", []string{"b", "a"}, nil)
 	descVar = prometheus.NewDesc("desc_var", "", labels, nil)
 	descCL  = prometheus.NewDesc("desc_const", "", nil, prometheus.Labels{"tenant": "x"})
-	noLit   = prometheus.NewGauge(prometheus.GaugeOpts{Name: name})
-	nsd     = prometheus.NewGauge(prometheus.GaugeOpts{Namespace: "ns", Name: "namespaced"})
 	nsEmpty = prometheus.NewGauge(prometheus.GaugeOpts{Namespace: "", Name: "ns_empty"})
 	hist    = prometheus.NewHistogram(prometheus.HistogramOpts{Name: "hist_seconds"})
 )
-
-const name = "not_a_literal_here"
 `,
 		"a_test.go":         "package a\n\nvar _ = prometheus.NewDesc(\"in_test\", \"\", nil, nil)\n",
 		"cmd/b.go":          "package b\n\nvar _ = prometheus.NewDesc(\"in_cmd\", \"\", nil, nil)\n",
@@ -168,6 +164,38 @@ func init() {
 		t.Fatal(err)
 	}
 	check(t, got, map[string]want{"g": {dynamic: true}})
+}
+
+// #4533: the reading is taken as the complete list of families served ("not
+// listed" = "not served"), so a call whose served name cannot be read off a
+// string literal is an error naming where it is, never a silent skip.
+func TestClientGolang_RefusesANameItCannotRead(t *testing.T) {
+	t.Parallel()
+	const imp = "package a\n\nimport (\n\t\"fmt\"\n\n\t\"github.com/prometheus/client_golang/prometheus\"\n)\n\nvar _ = fmt.Sprint\n\n"
+	for name, src := range map[string]string{
+		"const name":       imp + "const n = \"x_total\"\n\nvar _ = prometheus.NewCounter(prometheus.CounterOpts{Name: n})\n",
+		"desc const name":  imp + "const n = \"x\"\n\nvar _ = prometheus.NewDesc(n, \"\", nil, nil)\n",
+		"Sprintf":          imp + "var _ = prometheus.NewDesc(fmt.Sprintf(\"%s_x\", \"a\"), \"\", nil, nil)\n",
+		"concatenation":    imp + "var _ = prometheus.NewGauge(prometheus.GaugeOpts{Name: \"a_\" + \"x\"})\n",
+		"helper parameter": imp + "func mk(n string) *prometheus.Desc { return prometheus.NewDesc(n, \"\", nil, nil) }\n",
+		"Opts variable":    imp + "var o = prometheus.GaugeOpts{Name: \"x\"}\n\nvar _ = prometheus.NewGauge(o)\n",
+		"Namespace set":    imp + "var _ = prometheus.NewGauge(prometheus.GaugeOpts{Namespace: \"ns\", Name: \"x\"})\n",
+		"Subsystem set":    imp + "var _ = prometheus.NewGauge(prometheus.GaugeOpts{Subsystem: \"s\", Name: \"x\"})\n",
+		"no Name":          imp + "var _ = prometheus.NewGauge(prometheus.GaugeOpts{Help: \"h\"})\n",
+		"prefix wrapper":   imp + "func r(reg prometheus.Registerer) prometheus.Registerer { return prometheus.WrapRegistererWithPrefix(\"p_\", reg) }\n",
+		"promauto":         "package a\n\nimport \"github.com/prometheus/client_golang/prometheus/promauto\"\n\nvar _ = promauto.NewGauge\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := ClientGolang(writeTree(t, map[string]string{"a.go": src}))
+			if err == nil {
+				t.Fatalf("read %v with no error: a name it cannot read must fail the reading", got)
+			}
+			if !strings.Contains(err.Error(), "a.go:") {
+				t.Errorf("err = %v, want it to name where the call is", err)
+			}
+		})
+	}
 }
 
 func TestClientGolang_RefusesADuplicate(t *testing.T) {

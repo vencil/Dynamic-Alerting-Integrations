@@ -921,6 +921,12 @@ def _confd_with_nested_tenant(tmp: Path) -> str:
 _MISSING_DA_GUARD = (("DA_GUARD_BINARY", "/nonexistent/da-guard"),)
 
 
+def _registry_without_blockers(tmp: Path) -> str:
+    f = tmp / "threshold-registry.yaml"
+    f.write_text("keys: {}\n", encoding="utf-8")
+    return str(f)
+
+
 def _broken_yaml_file(tmp: Path) -> str:
     return _write(tmp / "broken.yml", "route:\n  receiver: [\n")
 
@@ -1496,6 +1502,14 @@ RECIPES: list[Recipe] = [
     R("check_adr_section_refs", "tree", lambda t, s: ["--json"]),
     R("check_bilingual_content", "tree", lambda t, s: ["--json"]),
     R("check_bilingual_structure", "tree", lambda t, s: ["--json"]),
+    # #4534: a registry with no blocker asks GitHub nothing, so the document
+    # path runs offline; without a token nothing is checked (rc 2).
+    R("check_blocker_tracking_open", "no-blocker",
+      lambda t, s: ["--registry", _registry_without_blockers(t), "--json"],
+      env=(("GH_TOKEN", "unused"),)),
+    R("check_blocker_tracking_open", "no-token",
+      lambda t, s: ["--json"], env=(("GH_TOKEN", ""), ("GITHUB_TOKEN", "")),
+      expect_caller_error=True, expect_document=False),
     R("check_build_completeness", "tree", lambda t, s: ["--json"]),
     R("check_cli_contract", "tree", lambda t, s: ["--json"]),
     R("check_cli_coverage", "tree", lambda t, s: ["--json"]),
@@ -1609,7 +1623,7 @@ def test_validate_config_optional_keys_are_all_produced_somewhere():
 def test_recipe_table_covers_every_json_tool():
     """A tool that grows a --json flag must gain a recipe, or this gate rots.
 
-    (64 tools spell it `--json`, 3 spell it `--json-output`; all 67 are in scope.)
+    (65 tools spell it `--json`, 3 spell it `--json-output`; all 68 are in scope.)
     """
     covered = {r.tool for r in RECIPES}
     uncovered = sorted(set(JSON_TOOLS) - covered)
@@ -1619,8 +1633,8 @@ def test_recipe_table_covers_every_json_tool():
         f"no recipe in RECIPES: {uncovered}"
     )
     assert not stale, f"RECIPES names tool(s) that no longer exist: {stale}"
-    assert len(JSON_TOOLS) == 67, (
-        f"expected 67 JSON-flag tools (64 --json + 3 --json-output), "
+    assert len(JSON_TOOLS) == 68, (
+        f"expected 68 JSON-flag tools (65 --json + 3 --json-output), "
         f"found {len(JSON_TOOLS)}: {sorted(JSON_TOOLS)}"
     )
 

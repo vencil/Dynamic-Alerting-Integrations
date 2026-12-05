@@ -248,7 +248,7 @@ func TestMergeTenantWithRootDefaults_BuiltinLayer(t *testing.T) {
 			if err := tc.root(dir); err != nil {
 				t.Skipf("setup: %v", err)
 			}
-			m := MergeTenantWithRootDefaults(dir, "t1", tenant)
+			m := MergeTenantWithRootDefaults(dir, "t1", tenant, fixedNow)
 			for k, v := range builtinDefaults {
 				got, ok := m.Defaults[k]
 				switch {
@@ -351,7 +351,7 @@ func TestMergeTenantWithRootDefaults_RootDisable(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := func(body string) map[string]bool {
-		m := MergeTenantWithRootDefaults(dir, "t1", []byte(body))
+		m := MergeTenantWithRootDefaults(dir, "t1", []byte(body), fixedNow)
 		out := map[string]bool{}
 		for _, r := range m.ResolveAt(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) {
 			if r.Component == "pg" && r.Metric == "replication_lag" {

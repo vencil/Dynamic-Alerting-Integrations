@@ -11,7 +11,7 @@ package main
 // tag (decode_error) and a repeated key (duplicate_key), and refuses the
 // whole tree on it; the probe asks parse-tree first, so those files are a
 // parse failure again — counted (with the kind), ERROR-logged and in
-// LoadDir's parseFailed (da-guard exit 3) — like a syntax error. A file
+// LoadDirAt's parseFailed (da-guard exit 3) — like a syntax error. A file
 // parse-tree reads is not one, whatever the file.
 
 import (
@@ -35,7 +35,7 @@ func TestNestedPlatformFileProbe_OnlyTheCarrierIsJudgedByItsDecode(t *testing.T)
 	const readable = "note: 1\n" // parse-tree reads it
 	cases := []struct {
 		rel, body, label string
-		kind             string // "" = not a parse failure; else counted, ERROR-logged, in LoadDir's parseFailed, with this kind
+		kind             string // "" = not a parse failure; else counted, ERROR-logged, in LoadDirAt's parseFailed, with this kind
 	}{
 		// parse-tree's refusals, whatever the nested `_` file (#3206).
 		{"team/_domain_policy.yaml", tagMismatch, "tag", "decode_error"},
@@ -79,9 +79,9 @@ func TestNestedPlatformFileProbe_OnlyTheCarrierIsJudgedByItsDecode(t *testing.T)
 			count := promtest.ToFloat64(fresh.parseFailures.WithLabelValues(base))
 			loud := strings.Contains(buf.String(), "ERROR: skip unparseable")
 
-			_, dropped, err := config.LoadDir(root, nil)
+			_, dropped, err := config.LoadDirAt(root, nil, fixedNow)
 			if err != nil {
-				t.Fatalf("LoadDir: %v", err)
+				t.Fatalf("LoadDirAt: %v", err)
 			}
 			inDropped := false
 			for _, k := range dropped {
@@ -94,13 +94,13 @@ func TestNestedPlatformFileProbe_OnlyTheCarrierIsJudgedByItsDecode(t *testing.T)
 				refused := promtest.ToFloat64(fresh.parseRefused.WithLabelValues(base, tc.kind))
 				if count == 0 || refused != count || !loud || !inDropped ||
 					!strings.Contains(buf.String(), "(kind "+tc.kind+")") {
-					t.Errorf("want a parse failure of kind %s: parse_failure{%s} = %v, parse_refused{%s} = %v, ERROR logged = %v, in LoadDir parseFailed = %v (%v); log:\n%s",
+					t.Errorf("want a parse failure of kind %s: parse_failure{%s} = %v, parse_refused{%s} = %v, ERROR logged = %v, in LoadDirAt parseFailed = %v (%v); log:\n%s",
 						tc.kind, base, count, tc.kind, refused, loud, inDropped, dropped, buf.String())
 				}
 				return
 			}
 			if count != 0 || loud || inDropped || len(dropped) != 0 {
-				t.Errorf("a file parse-tree reads must not be a parse failure: parse_failure{%s} = %v, ERROR logged = %v, LoadDir parseFailed = %v; log:\n%s",
+				t.Errorf("a file parse-tree reads must not be a parse failure: parse_failure{%s} = %v, ERROR logged = %v, LoadDirAt parseFailed = %v; log:\n%s",
 					base, count, loud, dropped, buf.String())
 			}
 			// The tree is otherwise served: the subtree tenant keeps the

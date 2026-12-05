@@ -6,7 +6,7 @@ package main
 // disable rules.
 //
 // ⛔ NO SEMANTICS OF ITS OWN. Every value comes out of the exporter's own
-// functions over the exporter's own load: config.LoadDir (the tree the
+// functions over the exporter's own load: config.LoadDirAt (the tree the
 // collector serves), ThresholdConfig.ResolveAtWithKeys (the user_threshold
 // rows, each paired by the resolver itself with the tenant-config key it
 // serves), the exporter's own /metrics registry gathered privately (which of
@@ -71,7 +71,7 @@ type servedValuesDoc struct {
 	// clock). Absent with --config-facts, which reads no instant (#3918):
 	// the document must not change with the time the run starts at.
 	At string `json:"at,omitempty"`
-	// ParseFailed is LoadDir's parseFailed: the files the exporter's load
+	// ParseFailed is LoadDirAt's parseFailed: the files the exporter's load
 	// skips because they do not decode. Always present ([] when none).
 	ParseFailed []string `json:"parse_failed"`
 	// Skipped: the files the exporter's load read but serves no tenant from
@@ -732,7 +732,7 @@ func parseServedValuesFlags(args []string, errOut io.Writer) (*servedValuesFlags
 	return f, nil
 }
 
-// runServedValues is the subcommand's entry point. LoadDir gets its own
+// runServedValues is the subcommand's entry point. LoadDirAt gets its own
 // logger on errOut; the resolvers' log lines go wherever the process's `log`
 // already goes (stderr in the binary).
 func runServedValues(args []string, stdout, errOut io.Writer) int {
@@ -759,6 +759,12 @@ func runServedValuesFilled(args []string, stdout, errOut io.Writer, fill schedul
 		at, err = time.Parse(time.RFC3339, f.at)
 		if err != nil {
 			fmt.Fprintf(errOut, "%s %s: --at must be RFC3339: %v\n", programName, servedValuesCmd, err)
+			return exitCallerErr
+		}
+		// The zero instant is no point in time pkg/config will load at
+		// (#4458: it panics on it, a caller's mistake) — refuse it here.
+		if at.IsZero() {
+			fmt.Fprintf(errOut, "%s %s: --at must not be the zero instant\n", programName, servedValuesCmd)
 			return exitCallerErr
 		}
 	}
@@ -1686,7 +1692,7 @@ func addRootDisabled(tv servedTenantValues, cfg *config.ThresholdConfig, tenant 
 }
 
 // spellAsWritten re-keys each tenant's maps with its keys as written
-// (config.LoadDirReportWritten, #2031): the exporter's config keys a dimensional
+// (config.LoadDirReportWrittenAt, #2031): the exporter's config keys a dimensional
 // key by its canonical spelling, and `da-guard effective` shows it as the
 // layer that supplied it wrote it — a reader joins the two documents by key.
 // The base keeps this document's canonical #1231 spelling (config.WrittenKey).

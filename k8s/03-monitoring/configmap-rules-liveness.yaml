@@ -102,6 +102,15 @@ data:
     \ kind 的宣告：這個 label 只代表宣告經過的是哪一台 Prometheus，意思是沒有任何叢集有這一種 exporter 在回應。{{ end\
     \ }}\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: no {{ $labels.pack }} exporter has answered a scrape for\
+    \ 3m — its alerts are blind{{ with $labels.da_cluster }} in cluster {{ . }}{{\
+    \ end }}; check the exporter pod and scrape target, or _expected_exporters'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：{{ $labels.pack }} exporter 已 3 分鐘沒有回應抓取 — 它的告警{{ with\
+    \ $labels.da_cluster }}在叢集 {{ . }} {{ end }}不會響；請查 exporter pod 與抓取目標，或 _expected_exporters'\n\
     \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: Exporter absent for tenant {{ $labels.tenant }} ({{ $labels.pack\
@@ -135,7 +144,14 @@ data:
     \ 接手。只有宣告了 _expected_exporters 的租戶才會收到本告警；沒宣告的租戶改收 TenantExporterUndeclared。\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: target {{ $labels.instance }} down 10m while another is\
+    \ up — its Service may no longer be scraped'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：target {{ $labels.instance }} 已 10 分鐘 up=0，同租戶仍有其他 target 正常 — 它的 Service\
+    \ 可能已完全沒被抓取'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: Exporter target {{ $labels.instance }} down for tenant {{\
     \ $labels.tenant }} (another tenant-exporters target of the tenant is up)\n  \
@@ -196,31 +212,38 @@ data:
     \ {{ $labels.pack }}@{{ . }}；ID 不符合這個格式的叢集無法逐叢集宣告，要把列表裡所有 {{ $labels.pack }}@…\
     \ 的條目換成單獨寫的 {{ $labels.pack }}{{ end }}。'\n      owner: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Tenant\
-    \ {{ $labels.tenant }} runs a {{ $labels.pack }} exporter{{ with $labels.da_cluster\
-    \ }} in cluster {{ . }}{{ end }} but does not declare {{ $labels.pack }}{{ with\
-    \ $labels.da_cluster }} for that cluster{{ end }} in _expected_exporters\n   \
-    \   summary_zh: 租戶 {{ $labels.tenant }} 有 {{ $labels.pack }} exporter{{ with $labels.da_cluster\
-    \ }}（叢集 {{ . }}）{{ end }} 在回應，但沒有在 _expected_exporters {{ with $labels.da_cluster\
-    \ }}為該叢集{{ end }}宣告 {{ $labels.pack }}\n      tier: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}'\n- name: partition-owner\n  rules:\n  - alert: PartitionOwnerConflict\n\
-    \    expr: \"count by(tenant, partition_instance, tablespace) (\\n  max by(tenant,\
-    \ partition_instance, tablespace, partition_tenant) (da_partition_owner)\\n) >\
-    \ 1\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 10m\n    labels:\n      maintenance: mute\n      severity: warning\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: The\
-    \ da_partition_owner series of tenant {{ $labels.tenant }} hand tablespace {{\
-    \ $labels.tablespace }} of instance {{ $labels.partition_instance }} to {{ $value\
-    \ }} tenants at once. The tablespace rules still evaluate, but which of those\
-    \ tenants gets the partition is not defined. A conf.d tree that writes one partition\
-    \ twice is refused, so look for threshold-exporter replicas serving different\
-    \ versions of the owner's _partition_owners (a reload that did not finish on every\
-    \ replica) or clusters whose copies of it differ.\n      description_zh: 租戶 {{\
-    \ $labels.tenant }} 的 da_partition_owner 序列把實例 {{ $labels.partition_instance }}\
-    \ 的 tablespace {{ $labels.tablespace }} 同時交給 {{ $value }} 個租戶。tablespace 規則照樣評估，但這個分區算給其中哪一個租戶沒有定義。同一個分區寫兩次的\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ a {{ $labels.pack }} exporter answers but _expected_exporters omits it — nothing\
+    \ pages if it stops; declare {{ $labels.pack }}'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：{{ $labels.pack }} exporter 有回應，但 _expected_exporters 沒宣告它 — 它停止時不會有告警；請宣告\
+    \ {{ $labels.pack }}'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Tenant {{ $labels.tenant }} runs a {{ $labels.pack }} exporter{{\
+    \ with $labels.da_cluster }} in cluster {{ . }}{{ end }} but does not declare\
+    \ {{ $labels.pack }}{{ with $labels.da_cluster }} for that cluster{{ end }} in\
+    \ _expected_exporters\n      summary_zh: 租戶 {{ $labels.tenant }} 有 {{ $labels.pack\
+    \ }} exporter{{ with $labels.da_cluster }}（叢集 {{ . }}）{{ end }} 在回應，但沒有在 _expected_exporters\
+    \ {{ with $labels.da_cluster }}為該叢集{{ end }}宣告 {{ $labels.pack }}\n      tier:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: partition-owner\n\
+    \  rules:\n  - alert: PartitionOwnerConflict\n    expr: \"count by(tenant, partition_instance,\
+    \ tablespace) (\\n  max by(tenant, partition_instance, tablespace, partition_tenant)\
+    \ (da_partition_owner)\\n) > 1\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 10m\n    labels:\n      maintenance: mute\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: The da_partition_owner series of tenant {{ $labels.tenant\
+    \ }} hand tablespace {{ $labels.tablespace }} of instance {{ $labels.partition_instance\
+    \ }} to {{ $value }} tenants at once. The tablespace rules still evaluate, but\
+    \ which of those tenants gets the partition is not defined. A conf.d tree that\
+    \ writes one partition twice is refused, so look for threshold-exporter replicas\
+    \ serving different versions of the owner's _partition_owners (a reload that did\
+    \ not finish on every replica) or clusters whose copies of it differ.\n      description_zh:\
+    \ 租戶 {{ $labels.tenant }} 的 da_partition_owner 序列把實例 {{ $labels.partition_instance\
+    \ }} 的 tablespace {{ $labels.tablespace }} 同時交給 {{ $value }} 個租戶。tablespace 規則照樣評估，但這個分區算給其中哪一個租戶沒有定義。同一個分區寫兩次的\
     \ conf.d 會被拒收，所以請查 threshold-exporter 各副本是否讀到不同版本的 _partition_owners（重載沒有在每個副本完成），或各叢集的副本內容不同。\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\

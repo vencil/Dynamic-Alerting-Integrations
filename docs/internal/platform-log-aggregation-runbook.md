@@ -904,7 +904,7 @@ kubectl auth can-i update configmap/<vector>-projection -n <ns> \
 
 #### 8.9.4 `LogProjectionConfigNotLoaded`（warning）
 
-某個 Vector Pod 連續 10 分鐘沒有回報產生器那份設定的雜湊：它還在跑舊設定（Vector 拒絕載入不了的設定、繼續跑舊的，且不記失敗 metric）。10 分鐘涵蓋 kubelet 同步 ConfigMap 與 Vector 的 poll。產生器沒有回報雜湊時不評估（那是 §8.9.6 的事）。
+某個 Vector Pod 連續 10 分鐘沒有回報產生器那份設定的雜湊：它還在跑舊設定（Vector 拒絕載入不了的設定、繼續跑舊的，且不記失敗 metric）。10 分鐘涵蓋 kubelet 同步 ConfigMap 與 Vector 的 poll。產生器沒有回報雜湊時不評估（那是 §8.9.6 與 §8.9.8 的事）。
 
 ```bash
 kubectl logs <vector-pod> -n <ns> -c vector | grep -i "reload"   # 找 reload aborted 與原因
@@ -936,7 +936,20 @@ kube-state-metrics 看到 Vector DaemonSet 的 `vector` 容器卡在 `CrashLoopB
 kubectl logs <vector-pod> -n <ns> -c vector --previous   # 找 Configuration error 與原因
 ```
 
-**觀測層自身的盲點**：(a) 產生器活著但 scrape 斷了，§8.9.1–8.9.5 會失明；KSM 路徑（§8.9.6）不受影響。(b) `logProjection` 沒開時不部署產生器與 Service，所以不設「metric absent」哨兵（否則每個沒用投影的部署都會假性告警）。
+#### 8.9.8 `LogProjectionGeneratorAbsent`（critical）
+
+產生器 Deployment 存在（kube-state-metrics 的 `kube_deployment_spec_replicas{deployment="vector-log-projection"} > 0`），但連續 15 分鐘**沒有可用副本**，或**它的 metrics 沒被抓到**（`up{job="vector-log-projection-metrics"}` 不是 1）。§8.9.1–8.9.5 讀的都是產生器自己的 series，這兩種情況下它們全部失明；§8.9.6 只看得到已有容器的等待原因，Pending 的 Pod 沒有容器狀態。`logProjection` 沒開時沒有這個 Deployment，不會誤報。
+
+⚠️ 「沒被抓到」只依 `namespace` 判：平台 job 的 `up` 在與 kube-state-metrics 匯合處不一定帶 `da_cluster`（ADR-006），所以多叢集時，只要任一叢集同名 namespace 的產生器有被抓到，其他叢集這一項就不響；「沒有可用副本」兩邊都是 kube-state-metrics，仍逐叢集判。
+
+```bash
+kubectl get deploy,pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection
+kubectl describe pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection | grep -A5 "Events:"
+# Pending：nodeSelector／taint／quota；Running 但沒被抓：Service <vector>-log-projection-metrics、
+# ServiceMonitor（Operator 模式）、NetworkPolicy 是否放行 Prometheus 到 9599
+```
+
+`up` 依 `namespace` 對到產生器，raw 與 Operator 兩條 scrape 路徑都寫這個 label（scrape 閘門的 PLATFORM-NAMESPACE，[#4488](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4488)）。
 
 ## Refs
 

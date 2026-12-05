@@ -2308,7 +2308,8 @@ jobs:
         run: npm run build
 
       - name: Enforce portal bundle size budget (TRK-232a)
-        # Per-tool 100 KB / shared chunk 200 KB / total 4 MB.
+        # Per-tool 100 KB / shared chunk 200 KB / stylesheet 150 KB
+        # (tailwind.css and every CSS a portal page loads, #4530) / total 4 MB.
         # Calibrated headroom over current sizes — catches accidents
         # (full lodash bundle, etc.) without chasing micro-optimization.
         run: python3 scripts/tools/lint/check_portal_bundle_size.py --ci
