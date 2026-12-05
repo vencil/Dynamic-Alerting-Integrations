@@ -86,6 +86,11 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("scripts/tools/dx/add_frontmatter.py", "_run"):
         "its loop calls process_file only on the read-only paths (--dry-run / "
         "--check); the writes go through write_files_content's one batch",
+    ("scripts/tools/dx/analyze_bench_history.py", "main"):
+        "each pass downloads one run into its own --cache-dir/run-<id> and "
+        "writes that run's completion marker: the markers are independent, "
+        "untracked cache entries, and one that cannot be written only leaves "
+        "its run uncached",
 }
 
 _LOOPS = (ast.For, ast.AsyncFor, ast.While, ast.ListComp, ast.SetComp,
