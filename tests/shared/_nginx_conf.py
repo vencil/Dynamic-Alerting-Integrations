@@ -1,0 +1,249 @@
+"""_nginx_conf.py — the portal's nginx configs as nginx reads them (#4527, #4529).
+
+Tests that ask "what does the shipped portal send for this URL" read the
+configs here, not by grepping the repo:
+
+* ``shipped_configs()`` — the image's nginx.conf as COPYed, and the Helm
+  charts as ``helm template`` renders them (da-portal with its defaults and
+  with ``customData.enabled``; tenant-api with the render baseline), so a
+  rule a template condition drops is not counted;
+* ``parse()`` — nginx's own tokenizer rules (``ngx_conf_read_token``):
+  quoted strings, ``#`` comments, ``{`` ending an unquoted token (so an
+  unquoted ``{8}`` in a regex is the config error nginx reports, not a
+  quantifier), and a directive name that is not a name is "unknown
+  directive";
+* ``select()`` — ``ngx_http_core_find_location``, level by level: an exact
+  ``=`` match wins; otherwise the level's longest matching prefix is taken
+  and its nested locations searched (an exact or regex match found there
+  wins); then, unless that prefix is ``^~``, the level's regexes in file
+  order (and their nested locations); else the prefix found. ``^~`` stops
+  the regexes of its own level only;
+* ``effective()`` — a directive's inheritance (``add_header``, ``expires``):
+  a level that sets it at all replaces everything above it; a level that
+  does not inherits from the enclosing location, then server, then http.
+
+Not modelled: ``if`` blocks, named locations (``@x``), ``include``, and
+``map``/``set`` variables (a value holding ``$`` is reported as unreadable by
+the callers, never resolved).
+"""
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helm"))
+from _render_baseline import baseline_args  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[2]
+IMAGE_CONF = REPO / "components" / "da-portal" / "nginx.conf"
+# (id, chart, extra helm args): what each chart serves the portal with.
+RENDERS = [
+    ("helm/da-portal", "helm/da-portal", []),
+    ("helm/da-portal customData", "helm/da-portal", ["--set", "customData.enabled=true"]),
+    ("helm/tenant-api", "helm/tenant-api", []),
+]
+SHIPPED_IDS = ["components/da-portal/nginx.conf"] + [r[0] for r in RENDERS]
+# The files those configs are written in: a CSP anywhere else is not read.
+SOURCE_FILES = (
+    "components/da-portal/nginx.conf",
+    "helm/da-portal/templates/configmap-nginx.yaml",
+    "helm/tenant-api/templates/_helpers.tpl",
+)
+
+
+class ConfigError(ValueError):
+    """What `nginx -t` would refuse."""
+
+
+class Node(NamedTuple):
+    name: str
+    args: tuple[str, ...]
+    parent: int | None
+    block: bool
+    line: int
+
+
+_NAME = re.compile(r"[a-z_][a-z0-9_]*")
+
+
+def _tokens(text: str):
+    i, n, line = 0, len(text), 1
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            line += 1
+            i += 1
+        elif c in " \t\r":
+            i += 1
+        elif c == "#":
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif c in ";{}":
+            yield c, c, line
+            i += 1
+        elif c in "\"'":
+            j, buf, start = i + 1, [], line
+            while j < n and text[j] != c:
+                if text[j] == "\\" and j + 1 < n:
+                    buf.append(text[j + 1] if text[j + 1] in "\"'\\" else text[j:j + 2])
+                    j += 2
+                    continue
+                line += text[j] == "\n"
+                buf.append(text[j])
+                j += 1
+            if j >= n:
+                raise ConfigError(f"line {start}: unterminated quoted string")
+            j += 1
+            if j < n and text[j] not in " \t\r\n;{":
+                raise ConfigError(f"line {line}: unexpected {text[j]!r} after a quoted string")
+            yield "q", "".join(buf), start
+            i = j
+        else:
+            j, variable = i, False
+            while j < n:
+                ch = text[j]
+                if ch == "{" and variable:      # ${name}
+                    j += 1
+                    continue
+                variable = False
+                if ch == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if ch == "$":
+                    variable = True
+                    j += 1
+                    continue
+                if ch in " \t\r\n;{":
+                    break
+                j += 1
+            yield "w", text[i:j], line
+            i = j
+
+
+def parse(text: str) -> list[Node]:
+    """Every directive, blocks included, in file order, with its parent."""
+    nodes: list[Node] = []
+    stack: list[int | None] = [None]
+    cur: list[tuple[str, str, int]] = []
+
+    def add(block: bool, line: int) -> int:
+        kind, name, _ = cur[0]
+        if kind != "w" or not _NAME.fullmatch(name):
+            raise ConfigError(f"line {cur[0][2]}: unknown directive {name!r}")
+        nodes.append(Node(name, tuple(v for _, v, _ in cur[1:]), stack[-1], block, cur[0][2]))
+        return len(nodes) - 1
+
+    for kind, value, line in _tokens(text):
+        if kind in ("w", "q"):
+            cur.append((kind, value, line))
+        elif kind == ";":
+            if not cur:
+                raise ConfigError(f"line {line}: unexpected ';'")
+            add(False, line)
+            cur = []
+        elif kind == "{":
+            if not cur:
+                raise ConfigError(f"line {line}: unexpected '{{'")
+            stack.append(add(True, line))
+            cur = []
+        else:
+            if cur or len(stack) == 1:
+                raise ConfigError(f"line {line}: unexpected '}}'")
+            stack.pop()
+    if cur or len(stack) > 1:
+        raise ConfigError("unexpected end of file, expecting ';' or '}'")
+    return nodes
+
+
+def servers(nodes: list[Node]) -> list[int]:
+    return [i for i, n in enumerate(nodes) if n.name == "server" and n.block]
+
+
+def _loc(n: Node) -> tuple[str, str]:
+    """(modifier, pattern) of a location node."""
+    if n.args and n.args[0] in ("=", "~", "~*", "^~") and len(n.args) == 2:
+        return n.args
+    if len(n.args) == 1:
+        return ("@", n.args[0]) if n.args[0].startswith("@") else ("", n.args[0])
+    raise ConfigError(f"line {n.line}: invalid location {n.args}")
+
+
+def _find(nodes: list[Node], url: str, parent: int) -> tuple[int | None, bool]:
+    level = [i for i, n in enumerate(nodes) if n.parent == parent and n.name == "location" and n.block]
+    mods = {i: _loc(nodes[i]) for i in level}
+    for i in level:
+        if mods[i] == ("=", url):
+            return i, True
+    prefixes = [i for i in level if mods[i][0] in ("", "^~") and url.startswith(mods[i][1])]
+    best = max(prefixes, key=lambda i: len(mods[i][1]), default=None)
+    found, noregex = None, False
+    if best is not None:
+        found, noregex = best, mods[best][0] == "^~"
+        inner, final = _find(nodes, url, best)
+        if final:
+            return inner, True
+        found = inner if inner is not None else found
+    if not noregex:
+        for i in level:
+            mod, pattern = mods[i]
+            if mod in ("~", "~*") and re.search(pattern, url, re.I if mod == "~*" else 0):
+                inner, _ = _find(nodes, url, i)
+                return (inner if inner is not None else i), True
+    return found, False
+
+
+def select(nodes: list[Node], url: str, server: int) -> int:
+    """The node whose settings serve *url*: a location, or the server itself."""
+    loc, _ = _find(nodes, url, server)
+    return server if loc is None else loc
+
+
+def effective(nodes: list[Node], at: int | None, name: str) -> list[tuple[str, ...]]:
+    """The args of every *name* directive in force at node *at*."""
+    while at is not None:
+        own = [n.args for n in nodes if n.parent == at and n.name == name and not n.block]
+        if own:
+            return own
+        at = nodes[at].parent
+    return [n.args for n in nodes if n.parent is None and n.name == name and not n.block]
+
+
+def headers(nodes: list[Node], at: int, header: str) -> list[str]:
+    """The values of the response header *header* that add_header sends at *at*."""
+    return [a[1] for a in effective(nodes, at, "add_header")
+            if len(a) >= 2 and a[0].lower() == header.lower()]
+
+
+def _nginx_texts(rendered: str) -> list[str]:
+    out = []
+    for doc in yaml.safe_load_all(rendered):
+        if isinstance(doc, dict) and doc.get("kind") == "ConfigMap":
+            out += [v for v in (doc.get("data") or {}).values()
+                    if isinstance(v, str) and re.search(r"\bserver\s*\{", v)]
+    return out
+
+
+def render(chart: str, extra: list[str]) -> list[str]:
+    """The nginx configs in *chart*'s rendered ConfigMaps."""
+    import pytest
+    helm = shutil.which("helm") or pytest.skip("helm is not on PATH")
+    proc = subprocess.run([helm, "template", "t", str(REPO / chart), *baseline_args(REPO / chart), *extra],
+                          capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    assert proc.returncode == 0, proc.stderr
+    return _nginx_texts(proc.stdout)
+
+
+def shipped_config(config_id: str) -> str:
+    """The one portal nginx config *config_id* ships."""
+    if config_id == SHIPPED_IDS[0]:
+        return IMAGE_CONF.read_text(encoding="utf-8")
+    _, chart, extra = next(r for r in RENDERS if r[0] == config_id)
+    texts = render(chart, extra)
+    assert len(texts) == 1, f"{config_id}: {len(texts)} nginx configs in the rendered ConfigMaps"
+    return texts[0]
