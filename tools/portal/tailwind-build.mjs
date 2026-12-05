@@ -52,7 +52,10 @@ export function noCssReason(cls) {
   // if absent. Write the alpha into the colour instead:
   // `border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)]`
   // (#4531). Without a reason, such a class fails the build even after the
-  // baseline is regenerated.
+  // baseline is regenerated -- where classAttributeTokens() reads it: a class
+  // attribute's literal or a variable it follows. It does not read
+  // createElement props, spread props, DOM writes or other-named props
+  // (ADR-015, known limits).
   return null;
 }
 
@@ -131,6 +134,18 @@ const isStringy = (n) => ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLit
 const isFunctionLike = (n) => ts.isArrowFunction(n) || ts.isFunctionExpression(n);
 const propName = (p) => (p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)
   || ts.isNumericLiteral(p.name)) ? p.name.text : null);
+// Operators whose result is a boolean: no class text to read.
+const NO_CLASS_TEXT_OPS = new Set([
+  ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.LessThanToken, ts.SyntaxKind.GreaterThanToken,
+  ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanEqualsToken,
+  ts.SyntaxKind.InstanceOfKeyword, ts.SyntaxKind.InKeyword,
+]);
+const ASSIGNMENT_OPS = new Set([
+  ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.BarBarEqualsToken,
+  ts.SyntaxKind.QuestionQuestionEqualsToken, ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+]);
 // Array / string methods whose result carries the receiver's class text.
 const PASS_THROUGH = new Set(['join', 'filter', 'trim', 'concat', 'flat']);
 
@@ -151,16 +166,29 @@ export function classAttributeTokens(path, text) {
   const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 
   // Variable initialisers by name, in the whole file (by name, not by scope:
-  // a same-named variable elsewhere is read too, which only checks more).
+  // a same-named variable elsewhere is read too, which only checks more),
+  // and the values later assigned to those names (`x = …`, `x += …`, …).
   const decls = new Map();
+  const assigns = new Map();
   const collect = (node) => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
       if (!decls.has(node.name.text)) decls.set(node.name.text, []);
       decls.get(node.name.text).push(node.initializer);
     }
+    if (ts.isBinaryExpression(node) && ASSIGNMENT_OPS.has(node.operatorToken.kind)) {
+      const target = unwrap(node.left);
+      if (ts.isIdentifier(target)) {
+        if (!assigns.has(target.text)) assigns.set(target.text, []);
+        assigns.get(target.text).push(node.right);
+      }
+    }
     ts.forEachChild(node, collect);
   };
   collect(sf);
+  // Every value a name can hold, or undefined when it has no initialiser in
+  // this file (a parameter, an import, `let x;`): then it cannot be followed,
+  // whatever is assigned to it later.
+  const valuesOf = (name) => (decls.has(name) ? [...decls.get(name), ...(assigns.get(name) ?? [])] : undefined);
 
   const piece = (str, node, openLeft, openRight) => {
     const words = str.split(/\s+/);
@@ -177,7 +205,7 @@ export function classAttributeTokens(path, text) {
     const n = unwrap(expr);
     if (ts.isObjectLiteralExpression(n) || ts.isArrayLiteralExpression(n)) return [n];
     if (ts.isIdentifier(n)) {
-      const inits = decls.get(n.text);
+      const inits = valuesOf(n.text);
       if (!inits || seen.has(n.text)) return null;
       const s = new Set(seen).add(n.text);
       const all = inits.map((i) => literalsOf(i, s));
@@ -259,6 +287,10 @@ export function classAttributeTokens(path, text) {
         visitValue(n.right, seen); // `cond && 'cls'`
       } else if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) {
         visitValue(n.left, seen); visitValue(n.right, seen);
+      } else if (op === ts.SyntaxKind.CommaToken || ASSIGNMENT_OPS.has(op)) {
+        visitValue(n.right, seen); // `(a, 'cls')`, `(x = 'cls')`: the right side is the value
+      } else if (!NO_CLASS_TEXT_OPS.has(op)) {
+        cannot(n);
       }
       return; // a comparison (`tab === 'x'`) yields no class text
     }
@@ -269,7 +301,7 @@ export function classAttributeTokens(path, text) {
     }
     if (ts.isIdentifier(n)) {
       if (n.text === 'undefined') return;
-      const inits = decls.get(n.text);
+      const inits = valuesOf(n.text);
       if (!inits) { cannot(n); return; }
       if (seen.has(n.text)) return;
       const s = new Set(seen).add(n.text);

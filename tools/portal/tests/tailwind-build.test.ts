@@ -81,6 +81,29 @@ describe('classAttributeTokens', () => {
       const A = ({ className }) => <><b className={className} /><i className={cls} /><u className={pick(1)} /></>;`);
     expect(r.unresolved.map((u: Frag) => u.text)).toEqual(['className', 'cls', 'pick(1)']);
   });
+
+  it('reads the values later assigned to a declared variable, and what a comma or assignment yields', () => {
+    const r = words(`
+      const A = ({ on }) => {
+        let bg = 'bg-slate-200';
+        if (on) bg = 'bg-[color:var(--x)]/15';
+        bg += ' ring-1';
+        return <><b className={bg} /><i className={(on, 'p-2')} /><u className={(on = 'm-1')} /></>;
+      };`);
+    expect(r.tokens.map((t: Tok) => t.token).sort()).toEqual(
+      ['bg-[color:var(--x)]/15', 'bg-slate-200', 'm-1', 'p-2', 'ring-1']);
+    expect(r.unresolved).toEqual([]);
+  });
+
+  it('counts a variable with no initialiser, and an operator it does not know, as unresolved', () => {
+    const r = words(`
+      const A = ({ on }) => {
+        let bg;
+        bg = on ? 'bg-white' : 'bg-black';
+        return <><b className={bg} /><i className={a - b} /><u className={a === b} /></>;
+      };`);
+    expect(r.unresolved.map((u: Frag) => u.text)).toEqual(['bg', 'a - b']);
+  });
 });
 
 describe('contentFiles', () => {
