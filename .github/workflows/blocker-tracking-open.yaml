@@ -1,0 +1,165 @@
+name: Blocker tracking open
+
+# #4534: every `blocker.tracking` / `default_exception.tracking` in
+# rule-packs/threshold-registry.yaml must be an OPEN issue of this repository —
+# the issue that owns removing it. #1174 was closed while a blocker still
+# pointed at it and nothing noticed: issues open and close outside the repo,
+# so no PR gate can see it. The predicate lives in
+# scripts/tools/lint/check_blocker_tracking_open.py (its docstring has the
+# verdict table); this file only decides when it runs and where a red lands.
+#
+# Three triggers, one check:
+#   * issues: closed — the early run. When the issue just closed is one a
+#     blocker still points at, the run fails AND comments on that issue,
+#     naming the keys, so the person who closed it hears it at once. It never
+#     reopens the issue: a closed ticket is a human decision, and a bot that
+#     reopens it would fight whoever closed it (#4534 ruling).
+#   * schedule — the backstop for everything that fires no `closed` event: an
+#     issue transferred, deleted or turned into a discussion, or one closed
+#     with GITHUB_TOKEN (its events start no workflow). A failure opens or
+#     comments on ONE tracking issue.
+#   * workflow_dispatch — the same sweep by hand.
+#
+# Not a PR check on purpose: a ticket closed outside the repo would turn the
+# next unrelated PR red (#4534 ruling). No `pull_request` trigger, so nothing
+# here is listed in .github/required-checks.yaml.
+#
+# ⛔ `issues` and `schedule` runs use the workflow file on the DEFAULT branch:
+# a change here takes effect only after it merges; verify it then with
+# workflow_dispatch.
+
+on:
+  issues:
+    types: [closed]
+  schedule:
+    # Daily; off the hour to avoid the top-of-hour queue.
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Blocker tracking issues are open
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Only to comment on the closed issue or open/comment the tracking
+      # issue. No step runs PR code: issue events run the default branch.
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - name: Install PyYAML
+        run: pip install pyyaml -c requirements/ci-constraints.txt
+
+      - name: Check every blocker tracking issue is open
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          # ⛔ `|| rc=$?`, never a separate `rc=$?` line: the step runs as
+          # `bash -e` (#3946, tests/ops/test_workflow_status_reads.py).
+          rc=0
+          python3 -X utf8 scripts/tools/lint/check_blocker_tracking_open.py --ci --json \
+            --owner "${GITHUB_REPOSITORY%%/*}" --gh-repo "${GITHUB_REPOSITORY#*/}" \
+            > "$RUNNER_TEMP/report.json" 2> "$RUNNER_TEMP/stderr.txt" || rc=$?
+          cat "$RUNNER_TEMP/stderr.txt"
+          # The verdict comes from the document AND the exit code together: rc 1
+          # without a document (a failed import) is "nothing was checked".
+          verdict=$(python3 - "$RUNNER_TEMP/report.json" "$rc" <<'PY'
+          import json, sys
+          path, rc = sys.argv[1], int(sys.argv[2])
+          try:
+              doc = json.load(open(path, encoding="utf-8"))
+              problems = doc["problems"]
+          except (OSError, ValueError, KeyError, TypeError):
+              print("nothing"); sys.exit()
+          if rc == 0 and not problems:
+              print("open")
+          elif rc == 1 and problems:
+              print("closed")
+          else:
+              print("nothing")
+          PY
+          )
+          echo "verdict=${verdict}" >> "$GITHUB_OUTPUT"
+          python3 - "$RUNNER_TEMP/report.json" > "$RUNNER_TEMP/problems.md" <<'PY' || true
+          import json, sys
+          for p in json.load(open(sys.argv[1], encoding="utf-8"))["problems"]:
+              print(f"- {p['reason']} — referenced by {', '.join(p['referenced_by'])}")
+          PY
+          {
+            echo "### Blocker tracking (${verdict}, rc=${rc})"
+            echo
+            cat "$RUNNER_TEMP/problems.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$verdict" in
+            open) exit 0 ;;
+            closed) echo "::error::a blocker points at an issue that is not open — see the summary"; exit 1 ;;
+            *) echo "::error::check_blocker_tracking_open.py checked nothing (rc=${rc}) — see the log"; exit 2 ;;
+          esac
+
+      - name: Comment on the issue just closed
+        if: failure() && github.event_name == 'issues' && steps.check.outputs.verdict == 'closed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOSED: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # Comment only when THIS issue is one of the problems; another one
+          # (already closed earlier) belongs to the scheduled run's issue.
+          keys=$(python3 - "$RUNNER_TEMP/report.json" "$CLOSED" <<'PY'
+          import json, sys
+          n = int(sys.argv[2])
+          for p in json.load(open(sys.argv[1], encoding="utf-8"))["problems"]:
+              if p["issue"] == n:
+                  print(", ".join(f"`{w}`" for w in p["referenced_by"]))
+          PY
+          )
+          [ -n "$keys" ] || exit 0
+          body="$(printf '%s\n\n%s\n\n%s\n\nRun: %s\n\n---\n_Generated by the blocker-tracking-open workflow (#4534)_' \
+            "rule-packs/threshold-registry.yaml still points at this issue: ${keys}." \
+            "Closing it leaves that blocker without an owner. Either point the blocker at an open issue that states how it gets removed, or change the entry itself (remove the blocker, change its portability), then leave this closed." \
+            "This workflow does not reopen issues." "$RUN_URL")"
+          gh issue comment "$CLOSED" --repo "$GITHUB_REPOSITORY" --body "$body"
+
+      - name: Open or update the tracking issue (scheduled and manual runs)
+        if: failure() && github.event_name != 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERDICT: ${{ steps.check.outputs.verdict }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="[ci] blocker tracking: a threshold-registry blocker points at an issue that is not open"
+          case "$VERDICT" in
+            closed) what="A blocker points at an issue that is not open." ;;
+            *) what="NOTHING WAS CHECKED (verdict='${VERDICT}'): GitHub could not be read, or the script did not run. This run says nothing about the registry." ;;
+          esac
+          body="$(printf '%s\n\nRun: %s\n\n' "$what" "$RUN_URL"; cat "$RUNNER_TEMP/problems.md" 2>/dev/null || true)"
+          # Search matches loosely, so the hits are narrowed to an EXACT title.
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 \
+                       --search "blocker tracking in:title" --json number,title \
+            | python3 -c 'import json,sys; t=sys.argv[1]; print(next((str(i["number"]) for i in json.load(sys.stdin) if i["title"] == t), ""))' "$title")
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi

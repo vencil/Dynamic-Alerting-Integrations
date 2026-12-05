@@ -1058,10 +1058,6 @@ recipe-contract: ## 從 pkg/config/recipe_contract.json 產生 schema、portal�
 recipe-contract-check: ## 驗證 recipe 副本與 recipe_contract.json 同步（#3229 drift gate）
 	@python3 ./scripts/tools/dx/gen_recipe_contract.py --check
 
-.PHONY: blocker-tracking-check
-blocker-tracking-check: ## 驗 threshold registry 的 blocker／default_exception 都指向開著的 issue（#4534；查 GitHub，需要 GH_TOKEN）
-	@python3 ./scripts/tools/lint/check_blocker_tracking_open.py --ci
-
 .PHONY: tenant-id-json
 tenant-id-json: ## 從 tenant-config schema 的 definitions.tenantId 生成 tenant-id.json（ADR-035 §2；committed artifact，Go go:embed 與 portal 各一份）
 	@python3 ./scripts/tools/dx/gen_tenant_id_json.py

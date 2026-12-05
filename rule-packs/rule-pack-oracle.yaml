@@ -22,7 +22,7 @@
 #       % of DB time — Hard parse time warning: v$sys_time_model "hard parse elapsed time" as a
 #       share of "DB time" over 5m (the AWR Time Model "% of DB Time" row), per exporter, busiest
 #       per tenant; only while the database averages at least one active session (AAS >= 1)
-#       未啟用（尚未量測，#1174）：沒有 vendor 預設值（Oracle EM 的 parse 指標閾值為 Not Defined）。20 落在 #1174 於 Oracle Free
+#       未啟用（尚未量測，#4538）：沒有 vendor 預設值（Oracle EM 的 parse 指標閾值為 Not Defined）。20 落在 #1174 於 Oracle Free
 #       23 實測的區間：健康負載 0.2–1.5%、字典統計收集 12%、被遞迴批次稀釋的 hard parse 風暴 38%、未稀釋 73%
 #   oracle_process_usage_percent: 85   [chart-default]
 #       % of PROCESSES — Process usage warning: v$process rows as a share of the PROCESSES
