@@ -370,6 +370,31 @@ func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logg
 	if err != nil {
 		return nil, err
 	}
+	return scopeEffectiveOf(scan, configDir, scopeDir, wholeTree, logger, opts, now)
+}
+
+// EffectiveTreeFromScan is EffectiveTreeWith over a walk the caller already
+// made — scan, which must be ScanDirTreeWith(configDir, …) with opts'
+// Overlay, Overlays and OverlayMakesDirs (the only options a walk reads) —
+// instead of a walk of its own (#4535). Every product is of that one walk,
+// so a caller that reads the tree through scan as well (`da-guard
+// key-verdict`'s served reading) reads one tree by construction, and a large
+// tree is decoded once, not twice. The configDir checks EffectiveTreeWith
+// makes before its walk are not repeated: the caller's walk already read the
+// directory. scan is read, never changed. A nil scan is an error.
+func EffectiveTreeFromScan(scan *TreeScan, configDir string, logger *log.Logger, opts ScanOptions, now time.Time) (*ScopedTenants, error) {
+	if scan == nil {
+		return nil, errors.New("EffectiveTreeFromScan: nil scan")
+	}
+	if logger == nil {
+		logger = discardLogger
+	}
+	return scopeEffectiveOf(scan, configDir, "", true, logger, opts, now)
+}
+
+// scopeEffectiveOf is scopeEffective from its walk on: everything it
+// computes is read off scan.
+func scopeEffectiveOf(scan *TreeScan, configDir, scopeDir string, wholeTree bool, logger *log.Logger, opts ScanOptions, now time.Time) (st *ScopedTenants, err error) {
 	if opts.Overlay == nil && len(opts.Overlays) == 0 {
 		defer func() { // every return from here on (#3965)
 			if st != nil {
@@ -377,7 +402,7 @@ func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logg
 			}
 		}()
 	}
-	absRoot = scan.AbsRoot
+	absRoot := scan.AbsRoot
 	// ⛔ A root the walk cannot list is not an empty tree (#2588). The walker
 	// records no Unreadable entry for the root itself (TreeScan.RootWalkErr),
 	// so the scoped mode — where an empty tree is a valid, vacuously-safe
