@@ -138,7 +138,7 @@ describe('measure + compareBaseline', () => {
   });
 
   it('counts per file and class: a new use of a baselined class in another file fails', () => {
-    const cls = 'ring-[color:var(--da-color-accent)]/40';
+    const cls = 'wizard';
     expect(noCssReason(cls)).not.toBeNull();
     const a = src('a.jsx', `const A = () => <div className="p-3 ${cls}" />;`);
     const baseline = baselineOf(measure(css, [a], { root: tmp }));
@@ -176,6 +176,21 @@ describe('the pinned Tailwind with tailwind.config.mjs', () => {
     const f = src('esc.jsx', 'const A = () => <div className="sm:py-12 w-1/2 bg-[color:var(--x)] 2xl:p-4" />;');
     const got = cssClasses(await generateTailwindCss([f.path]));
     for (const c of ['sm:py-12', 'w-1/2', 'bg-[color:var(--x)]', '2xl:p-4']) expect(got.has(c)).toBe(true);
+  });
+
+  // #4531: an opacity modifier on a var() colour generates nothing; the alpha
+  // goes into the colour with color-mix, which does generate a rule.
+  it('fails an opacity modifier on a var() colour even when baselined; color-mix generates', async () => {
+    const bad = 'ring-[color:var(--da-color-accent)]/40';
+    const good = 'ring-[color:color-mix(in_srgb,var(--da-color-accent)_40%,transparent)]';
+    expect(noCssReason(bad)).toBeNull();
+    const f = src('alpha.jsx', `const A = () => <><i className="${bad}" /><b className="${good}" /></>;`);
+    const css: string = await generateTailwindCss([f.path]);
+    expect(css).toMatch(/--tw-ring-color:\s*color-mix\(in srgb,\s*var\(--da-color-accent\) 40%,\s*transparent\)/);
+    const m = measure(css, [f], { root: tmp });
+    expect(Object.keys(m.noCss['alpha.jsx'] ?? {})).toEqual([bad]);
+    const errors: string[] = compareBaseline(m, baselineOf(m));
+    expect(errors).toEqual([expect.stringMatching(/class "ring-\[color:var\(--da-color-accent\)\]\/40" has no CSS and no reason/)]);
   });
 
   it('autoprefixes, as the Play CDN did', async () => {

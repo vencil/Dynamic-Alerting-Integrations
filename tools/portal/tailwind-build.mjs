@@ -46,12 +46,13 @@ export function noCssReason(cls) {
   if (cls === 'wizard' || cls === 'wizard-step') {
     return 'selector hook of tests/e2e/operator-setup-wizard.spec.ts; styled inline';
   }
-  // Tailwind v3 has no alpha channel to write into for an arbitrary var()
-  // colour, so no rule comes out (the Play CDN build behaved the same); the
-  // class renders as if absent. Fixing one changes how it looks.
-  if (/^[a-z-]+-\[color:var\(--[\w-]+\)\]\/\d+$/.test(cls)) {
-    return 'opacity modifier on a var() colour: Tailwind v3 generates nothing';
-  }
+  // Deliberately no reason for an opacity modifier on an arbitrary var()
+  // colour (`border-[color:var(--da-color-info)]/30`): Tailwind v3 has no
+  // alpha channel to write into, so no rule comes out and the class renders as
+  // if absent. Write the alpha into the colour instead:
+  // `border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)]`
+  // (#4531). Without a reason, such a class fails the build even after the
+  // baseline is regenerated.
   return null;
 }
 

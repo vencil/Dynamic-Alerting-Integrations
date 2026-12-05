@@ -122,7 +122,7 @@ function StepGroups({ groups, onChange }) {
       </div>
 
       {groups.length === 0 && (
-        <div className="p-4 bg-[color:var(--da-color-info-soft)] border border-[color:var(--da-color-info)]/30 rounded-lg text-sm text-[color:var(--da-color-fg)]" role="status" aria-live="polite">
+        <div className="p-4 bg-[color:var(--da-color-info-soft)] border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)] rounded-lg text-sm text-[color:var(--da-color-fg)]" role="status" aria-live="polite">
           💡 {t('新增至少一個群組才能繼續', 'Add at least one group to proceed')}
         </div>
       )}
@@ -372,7 +372,7 @@ function StepFilters({ groups, onChange }) {
                     aria-pressed={group.environments.includes(env)}
                     className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
                       group.environments.includes(env)
-                        ? 'bg-[color:var(--da-color-accent)] text-white ring-2 ring-[color:var(--da-color-accent)]/40'
+                        ? 'bg-[color:var(--da-color-accent)] text-white ring-2 ring-[color:color-mix(in_srgb,var(--da-color-accent)_40%,transparent)]'
                         : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-fg)] hover:bg-[color:var(--da-color-surface-hover)]'
                     }`}
                   >
@@ -492,7 +492,7 @@ function StepIdentity({ groups, onChange }) {
           )}
         </p>
         {/* This tool EMITS policy; it does not enforce it. No value here is verified. */}
-        <div className="p-3 mb-2 text-sm bg-[color:var(--da-color-info-soft)] border border-[color:var(--da-color-info)]/30 rounded-lg text-[color:var(--da-color-fg)]" role="note">
+        <div className="p-3 mb-2 text-sm bg-[color:var(--da-color-info-soft)] border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)] rounded-lg text-[color:var(--da-color-fg)]" role="note">
           {t(
             '這些條件只有在檔案被 commit 且 tenant-api 載入後才生效；精靈無法驗證任何值是否正確。宣告鍵採「完全字串比對、區分大小寫、不支援萬用字元」。',
             'These conditions only take effect once the file is committed and loaded by tenant-api; the wizard cannot verify any value. Claim keys use exact, case-sensitive string matching with no wildcards.',
@@ -588,7 +588,7 @@ function StepIdentity({ groups, onChange }) {
                 className="w-full px-3 py-2 border border-[color:var(--da-color-surface-border)] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)]"
               />
               {group.orgScope && (
-                <div className="mt-2 p-3 text-sm bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-warning)]/30 rounded-lg text-[color:var(--da-color-fg)]" role="alert" aria-live="polite">
+                <div className="mt-2 p-3 text-sm bg-[color:var(--da-color-warning-soft)] border border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)] rounded-lg text-[color:var(--da-color-fg)]" role="alert" aria-live="polite">
                   <p className="font-semibold mb-1">{t('開啟 org-scope 前請確認：', 'Before enabling org-scope, confirm:')}</p>
                   <ul className="list-disc list-inside space-y-1 text-xs">
                     <li>{t(`宣告鍵 "${group.orgScope}" 必須已在部署宣告，否則整份檔案載入失敗。`, `Claim key "${group.orgScope}" must be declared in the deployment, or the whole file fails to load.`)}</li>
@@ -646,8 +646,8 @@ function StepReview({ groups }) {
               key={idx}
               className={`p-3 rounded-lg text-sm ${
                 w.level === 'error'
-                  ? 'bg-[color:var(--da-color-error-soft)] border border-[color:var(--da-color-error)]/30 text-[color:var(--da-color-error)]'
-                  : 'bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-warning)]/30 text-[color:var(--da-color-warning)]'
+                  ? 'bg-[color:var(--da-color-error-soft)] border border-[color:color-mix(in_srgb,var(--da-color-error)_30%,transparent)] text-[color:var(--da-color-error)]'
+                  : 'bg-[color:var(--da-color-warning-soft)] border border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)] text-[color:var(--da-color-warning)]'
               }`}
             >
               {w.level === 'error' ? '⚠️ ' : '⚡ '} {w.msg()}
@@ -680,7 +680,7 @@ function StepReview({ groups }) {
       </div>
 
       {/* Configuration Summary */}
-      <div className="p-4 bg-[color:var(--da-color-info-soft)] border border-[color:var(--da-color-info)]/30 rounded-lg" role="status" aria-live="polite" aria-atomic="true">
+      <div className="p-4 bg-[color:var(--da-color-info-soft)] border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)] rounded-lg" role="status" aria-live="polite" aria-atomic="true">
         <h4 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-2">{t('配置摘要', 'Configuration Summary')}</h4>
         <ul className="text-sm text-[color:var(--da-color-fg)] space-y-1">
           <li><span aria-hidden="true">✓</span> {t('群組數量：', 'Number of groups: ')}<span className="font-mono font-semibold">{groups.length}</span></li>
@@ -745,7 +745,7 @@ export default function RBACSetupWizard() {
                   idx === currentStep
                     ? 'bg-[color:var(--da-color-accent)] text-white'
                     : idx < currentStep
-                    ? 'bg-[color:var(--da-color-success)]/15 text-[color:var(--da-color-success)]'
+                    ? 'bg-[color:color-mix(in_srgb,var(--da-color-success)_15%,transparent)] text-[color:var(--da-color-success)]'
                     : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)]'
                 }`}
               >
@@ -808,7 +808,7 @@ export default function RBACSetupWizard() {
         </div>
 
         {/* Help Text */}
-        <div className="mt-6 p-4 bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-warning)]/30 rounded-lg text-sm text-[color:var(--da-color-fg)]">
+        <div className="mt-6 p-4 bg-[color:var(--da-color-warning-soft)] border border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)] rounded-lg text-sm text-[color:var(--da-color-fg)]">
           💡 {t('提示：生成的 YAML 需放在租戶配置目錄中，並在 CI/CD 流程中驗證。詳見文件。', 'Tip: The generated YAML should be placed in your tenant config directory and validated in your CI/CD pipeline. See docs for details.')}
         </div>
       </div>
