@@ -9,50 +9,34 @@ The chunks the entries import are named by content hash
 (``chunk-<hash>.js``): a new build is a new name, so they keep the 7-day
 rule.
 
-This file answers the question the way nginx does, for each config that
-serves the portal — the image's nginx.conf as written, the Helm charts as
-``helm template`` renders them (da-portal with its defaults and with
-``customData.enabled``; tenant-api with the render baseline), so a rule a
-template condition drops is not counted. It lists the ``location`` blocks
-and picks the one nginx would use for a URL, level by level as nginx does:
-an exact ``=`` match wins; otherwise the longest matching prefix is taken
-and its nested locations searched (an exact or regex match found there
-wins); then, unless that level's longest prefix is ``^~``, the level's
-regex locations in file order; else the prefix found. A ``^~`` stops the
-regexes of its own level only: an outer ``^~`` hides the outer regexes from
-everything nested in it, an inner ``^~`` does not hide the outer ones.
-The URLs come from the build, not from a list here:
+Each shipped config — the image's nginx.conf as written, the Helm charts as
+``helm template`` renders them (tests/shared/_nginx_conf.py) — is read with
+nginx's tokenizer, location selection and directive inheritance: the
+``expires`` and ``add_header Cache-Control`` in force for a URL are the
+selected location's own, or, when it sets none, the enclosing location's,
+server's or http block's (nginx replaces, never merges, add_header across
+levels). The URLs come from the build, not from a list here:
 
 * every entry in tools/portal/manifest.json → ``/assets/dist/<entry>.js``;
-* ``/assets/dist/tailwind.css``;
+* the stylesheets the loader and the Hub link;
 * a chunk named the way esbuild names it when build.mjs sets no
   ``chunkNames`` (checked below).
+
+Not modelled: ``if`` blocks and Cache-Control set by anything but
+``expires`` / ``add_header`` (the configs here use neither).
 """
 from __future__ import annotations
 
 import json
 import posixpath
 import re
-import shutil
-import subprocess
-import sys
 from pathlib import Path
-from typing import NamedTuple
 
 import pytest
-import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helm"))
-from _render_baseline import baseline_args  # noqa: E402
+import _nginx_conf as nc
 
 _REPO = Path(__file__).resolve().parents[2]
-_IMAGE_CONF = _REPO / "components" / "da-portal" / "nginx.conf"   # the da-portal image
-# (id, chart, extra args): the charts as they render, not as they are written.
-_RENDERS = [
-    ("helm/da-portal", "helm/da-portal", []),
-    ("helm/da-portal customData", "helm/da-portal", ["--set", "customData.enabled=true"]),
-    ("helm/tenant-api", "helm/tenant-api", []),                       # the logged-in portal
-]
 _MANIFEST = _REPO / "tools" / "portal" / "manifest.json"
 _BUILD = _REPO / "tools" / "portal" / "build.mjs"
 _LOADER = _REPO / "docs" / "assets" / "jsx-loader.html"
@@ -63,150 +47,23 @@ _DIST_URL = "/assets/dist/"
 # characters of base32 (A-Z, 2-7).
 _CHUNK_URL = _DIST_URL + "chunk-ABCD2345.js"
 
-_LOCATION = re.compile(r"""location\s+(=|~\*|~|\^~)?\s*("[^"]*"|'[^']*'|\S+)\s*\{""")
+
+def cache_of(nodes: list[nc.Node], at: int) -> tuple[list[str], list[str]]:
+    """(expires values, Cache-Control add_header values) in force at *at*."""
+    return ([a[0] for a in nc.effective(nodes, at, "expires") if a],
+            nc.headers(nodes, at, "Cache-Control"))
 
 
-class Loc(NamedTuple):
-    mod: str          # "", "=", "~", "~*", "^~"
-    pattern: str
-    directives: str   # the block's own lines, nested locations and comments left out
-    parent: int | None
-
-
-def _skip(text: str, j: int) -> int:
-    """Past the quoted string or comment that starts at *j*."""
-    if text[j] in "\"'":
-        k = j + 1
-        while k < len(text) and text[k] != text[j]:
-            k += 2 if text[k] == "\\" else 1
-        return k + 1
-    k = text.find("\n", j)
-    return len(text) if k < 0 else k
-
-
-def locations(text: str) -> list[Loc]:
-    """Every location block, in file order, with the one it is nested in.
-    Reads nginx's syntax rather than counting braces: quoted strings and
-    comments are skipped, and a location's header — whose regex may hold
-    `{8}` — is taken whole, so neither opens a block."""
-    out: list[Loc | None] = []
-
-    def block(j: int, own: list[str] | None, parent: int | None) -> int:
-        """Read from *j* to the `}` closing the current block; return its index."""
-        while j < len(text):
-            c = text[j]
-            if c in "\"'" or (c == "#" and (j == 0 or text[j - 1].isspace())):
-                k = _skip(text, j)
-                if c != "#" and own is not None:
-                    own.append(text[j:k])
-                j = k
-                continue
-            m = None
-            if c == "l" and (j == 0 or not (text[j - 1].isalnum() or text[j - 1] == "_")):
-                m = _LOCATION.match(text, j)
-            if m:
-                idx = len(out)
-                out.append(None)
-                mine: list[str] = []
-                j = block(m.end(), mine, idx) + 1
-                pattern = m.group(2)
-                if pattern[:1] in "\"'" and pattern[-1:] == pattern[:1]:
-                    pattern = pattern[1:-1]
-                lines = [line.strip() for line in "".join(mine).splitlines() if line.strip()]
-                out[idx] = Loc(m.group(1) or "", pattern, "\n".join(lines), parent)
-                continue
-            if c == "{":
-                j = block(j + 1, own, parent) + 1   # if / limit_except / server: same owner
-                continue
-            if c == "}":
-                return j
-            if own is not None:
-                own.append(c)
-            j += 1
-        return j
-
-    j = 0
-    while j < len(text):
-        j = block(j, None, None) + 1
-    return [loc for loc in out if loc is not None]
-
-
-def _regex_matches(loc: Loc, url: str) -> bool:
-    return re.search(loc.pattern, url, re.I if loc.mod == "~*" else 0) is not None
-
-
-def _find(locs: list[Loc], url: str, parent: int | None) -> tuple[Loc | None, bool]:
-    """nginx's ngx_http_core_find_location for one level: (location, final)."""
-    level = [i for i, loc in enumerate(locs) if loc.parent == parent]
-    for i in level:
-        if locs[i].mod == "=" and locs[i].pattern == url:
-            return locs[i], True
-    prefixes = [i for i in level if locs[i].mod in ("", "^~") and url.startswith(locs[i].pattern)]
-    best = max(prefixes, key=lambda i: len(locs[i].pattern), default=None)
-    found, noregex = None, False
-    if best is not None:
-        found, noregex = locs[best], locs[best].mod == "^~"
-        inner, final = _find(locs, url, best)
-        if final:
-            return inner, True
-        found = inner or found
-    if not noregex:
-        for i in level:
-            if locs[i].mod in ("~", "~*") and _regex_matches(locs[i], url):
-                inner, _ = _find(locs, url, i)
-                return inner or locs[i], True
-    return found, False
-
-
-def select(locs: list[Loc], url: str) -> Loc | None:
-    """The location nginx uses for *url* (see the module docstring)."""
-    return _find(locs, url, None)[0]
-
-
-def _revalidated(loc: Loc | None) -> bool:
-    return (loc is not None and re.search(r"^expires\s+-1;", loc.directives, re.M) is not None
-            and "immutable" not in loc.directives
-            and not re.search(r"^expires\s+\d", loc.directives, re.M)
-            and not re.search(r"Cache-Control[^\n]*max-age=[1-9]", loc.directives, re.I))
+def revalidated(nodes: list[nc.Node], at: int) -> bool:
+    expires, cc = cache_of(nodes, at)
+    return (expires == ["-1"]
+            and not any("immutable" in v.lower() or re.search(r"max-age=[1-9]", v, re.I) for v in cc))
 
 
 def _entry_urls() -> list[str]:
     entries = json.loads(_MANIFEST.read_text(encoding="utf-8"))["entries"]
     assert entries, "tools/portal/manifest.json lists no entries"
     return [f"{_DIST_URL}{name}.js" for name in entries]
-
-
-def _nginx_configs(rendered: str) -> list[str]:
-    """The nginx configs in a chart's rendered ConfigMaps."""
-    out = []
-    for doc in yaml.safe_load_all(rendered):
-        if isinstance(doc, dict) and doc.get("kind") == "ConfigMap":
-            out += [v for v in (doc.get("data") or {}).values()
-                    if isinstance(v, str) and re.search(r"\bserver\s*\{", v) and "location" in v]
-    return out
-
-
-def render(chart: str, extra: list[str]) -> list[str]:
-    helm = shutil.which("helm") or pytest.skip("helm is not on PATH")
-    proc = subprocess.run([helm, "template", "t", str(_REPO / chart), *baseline_args(_REPO / chart), *extra],
-                          capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
-    assert proc.returncode == 0, proc.stderr
-    confs = _nginx_configs(proc.stdout)
-    assert confs, f"{chart} {extra}: no nginx config in the rendered ConfigMaps"
-    return confs
-
-
-@pytest.fixture(scope="module", params=["components/da-portal/nginx.conf"] + [r[0] for r in _RENDERS])
-def locs(request) -> list[Loc]:
-    if request.param == "components/da-portal/nginx.conf":
-        texts = [_IMAGE_CONF.read_text(encoding="utf-8")]
-    else:
-        _, chart, extra = next(r for r in _RENDERS if r[0] == request.param)
-        texts = render(chart, extra)
-    assert len(texts) == 1, f"{request.param}: {len(texts)} portal nginx configs; pick one"
-    found = locations(texts[0])
-    assert found, f"{request.param}: no location blocks read"
-    return found
 
 
 def _stylesheet_urls() -> list[str]:
@@ -220,21 +77,36 @@ def _stylesheet_urls() -> list[str]:
     return sorted(urls)
 
 
-def test_every_entry_bundle_and_stylesheet_is_revalidated(locs) -> None:
+@pytest.fixture(scope="module", params=nc.SHIPPED_IDS)
+def conf(request) -> tuple[list[nc.Node], list[int]]:
+    nodes = nc.parse(nc.shipped_config(request.param))
+    servers = nc.servers(nodes)
+    assert servers, f"{request.param}: no server block"
+    return nodes, servers
+
+
+def _where(nodes, at) -> str:
+    return f"line {nodes[at].line} {nodes[at].name} {' '.join(nodes[at].args)}"
+
+
+def test_every_entry_bundle_and_stylesheet_is_revalidated(conf) -> None:
     """Entries from the manifest, stylesheets from the shells' <link>s: all
     keep their names across builds."""
-    urls = _entry_urls() + _stylesheet_urls()
-    cached = [f"{u} → {(select(locs, u).mod, select(locs, u).pattern) if select(locs, u) else None}"
-              for u in urls if not _revalidated(select(locs, u))]
+    nodes, servers = conf
+    cached = [f"{u} → {_where(nodes, at)}: {cache_of(nodes, at)}"
+              for s in servers for u in _entry_urls() + _stylesheet_urls()
+              if not revalidated(nodes, at := nc.select(nodes, u, s))]
     assert not cached, "served without revalidation (immutable / long expires):\n  " + "\n  ".join(cached)
 
 
-def test_hashed_chunks_stay_long_cached(locs) -> None:
+def test_hashed_chunks_stay_long_cached(conf) -> None:
     """The point of revalidating only the entries: the chunks (most of the
     bytes) are still served from cache without a round trip."""
-    loc = select(locs, _CHUNK_URL)
-    assert loc is not None and re.search(r"^expires\s+7d;", loc.directives, re.M), (
-        f"{_CHUNK_URL} → {loc}: the hashed chunks lost their long cache")
+    nodes, servers = conf
+    for s in servers:
+        at = nc.select(nodes, _CHUNK_URL, s)
+        assert cache_of(nodes, at)[0] == ["7d"], (
+            f"{_CHUNK_URL} → {_where(nodes, at)}: the hashed chunks lost their long cache")
 
 
 def test_the_build_names_entries_and_chunks_the_way_the_urls_assume() -> None:
@@ -257,76 +129,129 @@ def test_the_loader_asks_for_dist_entry_names() -> None:
         "jsx-loader.html no longer builds ../assets/dist/<name>.js")
 
 
+# --------------------------------------------------------------------------
+# the emulation, on configs written for it
+# --------------------------------------------------------------------------
+
+def _pick(conf_text: str, url: str) -> tuple[list[nc.Node], int]:
+    nodes = nc.parse(conf_text)
+    return nodes, nc.select(nodes, url, nc.servers(nodes)[0])
+
+
+def _expires(conf_text: str, url: str) -> list[str]:
+    nodes, at = _pick(conf_text, url)
+    return cache_of(nodes, at)[0]
+
+
 @pytest.mark.parametrize("url, expected", [
-    ("/assets/dist/tenant-manager.js", "revalidate"),
-    ("/assets/dist/chunk-UZRTQVBV.js", "7d"),
-    ("/assets/dist/tailwind.css", "revalidate"),
-    ("/assets/vendor/react.production.min.js", "7d"),
+    ("/assets/dist/tenant-manager.js", ["-1"]),
+    ("/assets/dist/chunk-UZRTQVBV.js", ["7d"]),
+    ("/assets/dist/tailwind.css", ["-1"]),
+    ("/assets/vendor/react.production.min.js", ["7d"]),
 ])
-def test_select_emulates_nginx_order(url: str, expected: str) -> None:
-    """The selection on a config written for it: exact beats regex, the first
-    regex in file order wins, nested locations count."""
-    conf = """server {
+def test_select_emulates_nginx_order(url: str, expected: list[str]) -> None:
+    """Exact beats regex, the first regex in file order wins, nested locations count."""
+    conf = r"""server {
       location = /assets/dist/tailwind.css { expires -1; }
       location / {
-        location ~ ^/assets/dist/(?!chunk-)[^/]+\\.js$ { expires -1; }
-        location ~* \\.(js|css)$ { expires 7d; add_header Cache-Control "public, immutable"; }
+        location ~ ^/assets/dist/(?!chunk-)[^/]+\.js$ { expires -1; }
+        location ~* \.(js|css)$ { expires 7d; add_header Cache-Control "public, immutable"; }
       }
     }"""
-    loc = select(locations(conf), url)
-    assert (_revalidated(loc) and expected == "revalidate") or (
-        loc is not None and "expires 7d;" in loc.directives and expected == "7d"), (url, loc)
-
-
-def test_select_searches_the_prefix_locations_nested_regexes_first() -> None:
-    """nginx tries the regexes nested in the longest matching prefix before
-    the server-level ones, and `^~` stops the regex search altogether."""
-    conf = """server {
-      location ~ ^/assets/dist/(?!chunk-)[^/]+\\.js$ { expires -1; }
-      location / {
-        location ~* \\.js$ { expires 7d; }
-      }
-      location ^~ /static/ { expires 30d; }
-      location ~* \\.js$ { expires -1; }
-    }"""
-    locs = locations(conf)
-    assert "7d" in select(locs, "/assets/dist/tool.js").directives
-    assert "30d" in select(locs, "/static/x.js").directives
+    assert _expires(conf, url) == expected
 
 
 @pytest.mark.parametrize("name, conf, url, expires", [
+    ("a nested regex in the longest prefix beats the outer ones",
+     r"""server {
+       location ~ ^/assets/dist/(?!chunk-)[^/]+\.js$ { expires -1; }
+       location / { location ~* \.js$ { expires 7d; } }
+     }""", "/assets/dist/tool.js", ["7d"]),
+    ("^~ stops the regexes of its level",
+     r"""server {
+       location ^~ /static/ { expires 30d; }
+       location ~* \.js$ { expires -1; }
+     }""", "/static/x.js", ["30d"]),
     # Both measured against nginx 1.24 by the reviewer: Cache-Control max-age=604800.
     ("outer ^~ hides the outer regexes from its nested prefix",
-     """server {
+     r"""server {
        location ^~ /assets/ { location /assets/dist/ { expires 7d; } }
-       location ~ \\.js$ { expires -1; }
-     }""", "/assets/dist/x.js", "7d"),
+       location ~ \.js$ { expires -1; }
+     }""", "/assets/dist/x.js", ["7d"]),
     ("inner ^~ does not hide the outer regexes",
-     """server {
+     r"""server {
        location / { location ^~ /assets/dist/ { expires -1; } }
-       location ~* \\.js$ { expires 7d; }
-     }""", "/assets/dist/x.js", "7d"),
-    ("a nested regex beats the outer ones",
-     """server {
-       location /assets/ { location ~ \\.js$ { expires 30d; } }
-       location ~* \\.js$ { expires 7d; }
-     }""", "/assets/dist/x.js", "30d"),
+       location ~* \.js$ { expires 7d; }
+     }""", "/assets/dist/x.js", ["7d"]),
+    ("after a regex match, its nested locations are searched",
+     r"""server {
+       location ~ \.js$ {
+         expires -1;
+         location ~ ^/assets/dist/chunk- { expires 7d; }
+       }
+     }""", "/assets/dist/chunk-ABCD2345.js", ["7d"]),
+    ("a nested location with no expires inherits its parent's",
+     r"""server {
+       location ~ \.js$ {
+         expires -1;
+         location ~ ^/assets/dist/chunk- { add_header X-A a; }
+       }
+     }""", "/assets/dist/chunk-ABCD2345.js", ["-1"]),
 ])
-def test_select_applies_noregex_per_level(name: str, conf: str, url: str, expires: str) -> None:
-    loc = select(locations(conf), url)
-    assert loc is not None and f"expires {expires};" in loc.directives, (name, loc)
+def test_select_follows_nginx_level_by_level(name: str, conf: str, url: str, expires: list[str]) -> None:
+    assert _expires(conf, url) == expires, name
 
 
-def test_a_regex_quantifier_or_a_quoted_brace_opens_no_block() -> None:
-    """`{8}` in a location regex (quoted, as nginx needs, or not) and a `{`
-    inside a quoted value must not shift where blocks end."""
-    conf = """server {
-      location ~ "^/assets/dist/chunk-[A-Z2-7]{8}\\.js$" { expires 7d; add_header X-A "a{b"; }
-      location ~ ^/assets/dist/[^/]{1,64}\\.js$ { expires -1; }
+@pytest.mark.parametrize("name, conf, revalidates", [
+    ("server-level immutable is inherited by a location with no add_header",
+     r"""server {
+       add_header Cache-Control "public, immutable";
+       location ~ ^/assets/dist/[^/]+\.js$ { expires -1; }
+     }""", False),
+    ("a location's own add_header replaces the server's",
+     r"""server {
+       add_header Cache-Control "public, immutable";
+       location ~ ^/assets/dist/[^/]+\.js$ { expires -1; add_header X-Frame-Options DENY; }
+     }""", True),
+    ("expires inherited from the server",
+     r"""server {
+       expires 7d;
+       location ~ ^/assets/dist/[^/]+\.js$ { add_header X-A a; }
+     }""", False),
+    ("a Cache-Control max-age in the location",
+     r"""server {
+       location ~ ^/assets/dist/[^/]+\.js$ { expires -1; add_header Cache-Control "max-age=3600"; }
+     }""", False),
+])
+def test_revalidation_follows_add_header_and_expires_inheritance(name: str, conf: str, revalidates: bool) -> None:
+    nodes, at = _pick(conf, "/assets/dist/tool.js")
+    assert revalidated(nodes, at) is revalidates, (name, cache_of(nodes, at))
+
+
+def test_a_quoted_regex_quantifier_or_brace_opens_no_block() -> None:
+    """`{8}` inside a quoted location regex, and a `{` inside a quoted value,
+    are text, as for nginx."""
+    conf = r"""server {
+      location ~ "^/assets/dist/chunk-[A-Z2-7]{8}\.js$" { expires 7d; add_header X-A "a{b"; }
+      location ~ "^/assets/dist/[^/]{1,64}\.js$" { expires -1; }
       location / { try_files $uri =404; }
     }"""
-    locs = locations(conf)
-    assert [(l.mod, l.parent) for l in locs] == [("~", None), ("~", None), ("", None)]
-    assert locs[0].pattern == "^/assets/dist/chunk-[A-Z2-7]{8}\\.js$"
-    assert "expires 7d;" in select(locs, "/assets/dist/chunk-ABCD2345.js").directives
-    assert "expires -1;" in select(locs, "/assets/dist/tool.js").directives
+    nodes = nc.parse(conf)
+    locs = [n for n in nodes if n.name == "location"]
+    assert [n.args for n in locs] == [("~", r"^/assets/dist/chunk-[A-Z2-7]{8}\.js$"),
+                                      ("~", r"^/assets/dist/[^/]{1,64}\.js$"), ("/",)]
+    assert _expires(conf, "/assets/dist/chunk-ABCD2345.js") == ["7d"]
+    assert _expires(conf, "/assets/dist/tool.js") == ["-1"]
+
+
+@pytest.mark.parametrize("conf", [
+    r"server { location ~ ^/assets/dist/[^/]{1,64}\.js$ { expires -1; } }",
+    r"server { location ~ ^/x{8}$ { expires -1; } }",
+    "server { location / { expires -1; }",
+    'server { add_header X "a"b; }',
+])
+def test_what_nginx_t_rejects_is_rejected(conf: str) -> None:
+    """An unquoted `{` ends the token in nginx, so an unquoted `{n}` in a
+    location regex is `nginx -t`'s "unknown directive", not a quantifier."""
+    with pytest.raises(nc.ConfigError):
+        nc.parse(conf)
