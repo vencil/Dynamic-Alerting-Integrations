@@ -57,9 +57,13 @@
 #                #1320）| site_specific（沒有普世的值）。非 portable 必附
 #                portability_reason 與 portability_reason_zh，各一行。
 #   blocker      選填 {kind, tracking, reason, reason_zh}：kind 為 unwired（沒有資料源）、
-#                aggregation_bug、unmeasured、value_disputed；tracking 是追蹤的 issue 號。
+#                aggregation_bug、unmeasured、value_disputed；tracking 是負責拿掉這個 blocker
+#                的那張開著的 issue（證據寫在 reason，不靠 tracking）。
 # 閘門：arming: default 必須 portable 且沒有 blocker；要出貨一個不可攜的值，得寫
-# default_exception: {tracking: <issue>}。
+# default_exception: {tracking: <issue>}，tracking 同樣是承接它的那張開著的票。
+# 這兩種 tracking 指向的票關了（不論 completed 或 not_planned）、轉移或刪除，都由
+# check_blocker_tracking_open.py 擋下（#4534）：要嘛改指向開著的票，要嘛改掉條目本身。
+# 票的開關在 repo 外，所以它依排程與關票事件跑，不在 PR 閘門裡。
 # 推導、不手寫：「可攜、未出貨、無阻塞」的 A2 驗證候選集合。
 #
 # validation（D-A A2a，#1200 裁決 B）：出貨的值憑什麼。arming: default 必填；operator 的
