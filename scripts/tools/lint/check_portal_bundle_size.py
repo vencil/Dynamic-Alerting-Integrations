@@ -5,9 +5,9 @@ TRK-232a (#TBD). After TRK-230 Option C migrated all 43 portal JSX tools
 to ESM dist-bundle, the dist directory has no upstream gate against
 silent dependency bloat. This script enforces four budgets:
 
-  1. Per-tool entry bundle:    <= 100 KB    (current max tenant-manager.js = 66 KB)
-  2. Shared chunk (chunk-*.js): <= 200 KB   (current max = 142 KB react chunk)
-  3. Shipped stylesheet:        <= 150 KB   (#4530; current max tailwind.css = 48 KB)
+  1. Per-tool entry bundle:    <= 100 KB    (tenant-manager.js = 94.7 KB at #4530)
+  2. Shared chunk (chunk-*.js): <= 200 KB   (142 KB react chunk at #4530)
+  3. Shipped stylesheet:        <= 150 KB   (#4530; tailwind.css = 48 KB)
   4. Total shipped JS + CSS:    <= 4 MB     (.map source maps excluded — they
                                               don't ship to the runtime)
 
@@ -19,14 +19,19 @@ decides what the da-portal image must COPY. A stylesheet a page loads that
 is not on disk is a violation (``stylesheet-missing``), so a build that
 stops writing ``tailwind.css`` cannot pass by having nothing to measure.
 A query or fragment on the URL (``x.css?v=2``) is dropped before the
-lookup. Not covered: a stylesheet whose URL is assembled at runtime outside
-``dist/`` (``'themes/' + name + '.css'``) — the scanner can only prove its
-directory, and only ``dist/`` is globbed. Violations and stats name a
-stylesheet by its ``/assets/`` URL, since two folders feed the list.
+lookup. Violations and stats name a stylesheet by its ``/assets/`` URL,
+since two folders feed the list.
 
-Headroom is generous (~2-4x current). The intent is *catch accidents,
-not chase optimization*: a moment.js / lodash full-bundle will trip the
-per-tool gate well before the totals matter.
+Not covered, because the scanner does not see them: a stylesheet whose URL
+is assembled at runtime outside ``dist/`` (``'themes/' + name + '.css'``;
+only its directory is proven, and only ``dist/`` is globbed), one injected
+through ``link.href = …``, one pulled in by ``@import``, and CSS outside
+``/assets/``. A ``<link>`` inside an HTML comment is still read as a load.
+
+The intent is *catch accidents, not chase optimization*: a moment.js /
+lodash full-bundle will trip the per-tool gate well before the totals
+matter. Headroom is not uniform — the per-tool limit is close to the
+largest entry (see the numbers above).
 
 Usage:
     python3 scripts/tools/lint/check_portal_bundle_size.py [--ci] [--json]
