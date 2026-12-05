@@ -333,9 +333,12 @@ class TestValueAndBatchDerivations:
         # #4097: `_expected_exporters` by the reading tenant_expected_exporter
         # is served from.
         # #4358: `_log_projection` by the log projection generator's reading.
+        # #4391: `_partition_owners` by the reading da_partition_owner is served from.
         assert d["value_checks"] == {"_expected_exporters": "expected_exporters",
                                      "_log_projection": "log_projection",
-                                     "_metadata": "metadata", "_severity_dedup": "severity_dedup",
+                                     "_metadata": "metadata",
+                                     "_partition_owners": "partition_owners",
+                                     "_severity_dedup": "severity_dedup",
                                      "_silent_mode": "silent_mode"}
         # #3620: every `_state_<filter>` by the exporter's one state-value reading.
         assert d["prefix_value_checks"] == {"_state_": "state_filter"}
@@ -363,7 +366,7 @@ class TestValueAndBatchDerivations:
         assert '"_namespaces":         "scalar",' in go
         assert ('var reservedValueChecks = map[string]string{\n'
                 '\t"_expected_exporters": "expected_exporters",\n\t"_log_projection":     "log_projection",\n'
-                '\t"_metadata":           "metadata",\n'
+                '\t"_metadata":           "metadata",\n\t"_partition_owners":   "partition_owners",\n'
                 '\t"_severity_dedup":     "severity_dedup",\n\t"_silent_mode":        "silent_mode",\n}') in go
         assert 'var reservedPrefixValueChecks = map[string]string{\n\t"_state_": "state_filter",\n}' in go
         assert "var scopeMetadataKeys = []string{}\n" in go

@@ -1857,6 +1857,9 @@ func (c *ThresholdConfig) ValidateTenantKeysByTenant() KeyValidationByTenant {
 // judged a dimensional row no one serves (#3684).
 func (c *ThresholdConfig) tenantLayer(tid string, keys map[string]ScheduledValue) ThresholdConfig {
 	layer := *c
+	if layer.universeTenants == nil {
+		layer.universeTenants = c.Tenants
+	}
 	layer.Tenants = map[string]map[string]ScheduledValue{tid: keys}
 	return layer
 }
@@ -2023,7 +2026,13 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 				// purple`) is refused where it is written, by that reader's own
 				// judgement. Written to Errors AND Values: a caller that does
 				// not Ratchet stays strict.
-				if problem := CheckReservedValue(canonKey, sv); problem != "" {
+				problem := CheckReservedValue(canonKey, sv)
+				if problem == "" && canonKey == partitionOwnersKey {
+					// #4391: whether each entry's tenant exists, and is not
+					// this one, is judged against the whole tree's tenants.
+					problem = partitionOwnersFullProblem(tenant, sv, c.tenantUniverse())
+				}
+				if problem != "" {
 					f := newValueFinding(tenant, canonKey, sv, problem)
 					v.Errors = append(v.Errors, f.Message)
 					v.Values = append(v.Values, f)

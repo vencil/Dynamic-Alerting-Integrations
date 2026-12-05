@@ -6,6 +6,7 @@
     "_log_projection",
     "_metadata",
     "_namespaces",
+    "_partition_owners",
     "_profile",
     "_routing",
     "_routing_migrated",

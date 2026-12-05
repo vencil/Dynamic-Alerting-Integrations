@@ -11,6 +11,7 @@ var validReservedKeys = keySet(
 	"_log_projection",
 	"_metadata",
 	"_namespaces",
+	"_partition_owners",
 	"_profile",
 	"_routing",
 	"_routing_migrated",
@@ -72,6 +73,9 @@ var reservedKeyReaders = map[string]map[string][]string{
 	"_namespaces": {
 		"annotation": {"tenant", "platform_tenants"},
 	},
+	"_partition_owners": {
+		"exporter": {"tenant", "platform_tenants"},
+	},
 	"_policies": {
 		"policy_engine": {"platform_top"},
 	},
@@ -117,6 +121,7 @@ var reservedValueShapes = map[string]string{
 	"_log_projection":     "scalar",
 	"_metadata":           "mapping",
 	"_namespaces":         "list",
+	"_partition_owners":   "list",
 	"_policies":           "list",
 	"_profile":            "scalar",
 	"_routing":            "scalar_or_mapping",
@@ -134,6 +139,7 @@ var reservedValueChecks = map[string]string{
 	"_expected_exporters": "expected_exporters",
 	"_log_projection":     "log_projection",
 	"_metadata":           "metadata",
+	"_partition_owners":   "partition_owners",
 	"_severity_dedup":     "severity_dedup",
 	"_silent_mode":        "silent_mode",
 }

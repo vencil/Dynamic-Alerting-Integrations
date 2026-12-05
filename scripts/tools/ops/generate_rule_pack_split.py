@@ -167,7 +167,8 @@ def extract_recording_outputs(rules: List[Dict[str, Any]]) -> Set[str]:
 #   1. Platform-synthesised config — threshold-exporter / conf.d injection
 #      (ADR-024), never a rule-pack recording: user_* (user_threshold /
 #      user_state_filter / user_severity_dedup / user_silent_mode),
-#      tenant_metadata_info, tenant_expected_exporter, da_config_event.
+#      tenant_metadata_info, tenant_expected_exporter, da_config_event,
+#      da_partition_owner (#4391, ADR-040).
 #   2. Bare `up` — the scrape-synthesised per-target liveness series (tenant-labeled
 #      by the tenant-exporter job's relabel; it carries no family prefix to match).
 #   3. Per-tenant db-exporter raw families (tenant-labeled, federated), each
@@ -181,6 +182,7 @@ _PLATFORM_CONFIG_METRICS = frozenset({
     "tenant_metadata_info",
     "tenant_expected_exporter",
     "da_config_event",
+    "da_partition_owner",
 })
 _PLATFORM_CONFIG_PREFIXES = ("user_",)
 # Per-tenant exporter families (tenant-labeled → federated → legal on central).

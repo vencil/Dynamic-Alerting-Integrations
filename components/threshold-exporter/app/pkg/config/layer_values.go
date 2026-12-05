@@ -91,10 +91,23 @@ func LayerValueProblems(scan *TreeScan, built *FlatBuild) []LayerValueProblem {
 		return nil
 	}
 	profiles := built.Config.Profiles
+	var known map[string]bool
 	var out []LayerValueProblem
 	eachLayerValues(scan, built, func(file, layer, owner string, values map[string]ScheduledValue, _ ThresholdConfig) {
 		for key, sv := range values {
-			if p := layerValueProblem(layer, key, sv, values, profiles); p != "" {
+			p := layerValueProblem(layer, key, sv, values, profiles)
+			if canon, read := checkReaderReadsIn(layer, key, values); p == "" && read && canon == partitionOwnersKey {
+				// #4391: each entry's tenant against the tree's tenants (the
+				// key is read in a tenant's own layers only — a profile is
+				// not_read_in_profile, ADR-040 — so owner is a tenant).
+				if known == nil {
+					known = built.Config.tenantUniverse()
+				}
+				if entries, problem := partitionOwnersOf(sv); problem == "" {
+					p = partitionOwnersTreeProblem(owner, entries, known)
+				}
+			}
+			if p != "" {
 				canon, _ := canonicalKeyFor(key)
 				out = append(out, LayerValueProblem{File: file, Layer: layer, Owner: owner, Key: key, Problem: p,
 					Value:      sv.Default,

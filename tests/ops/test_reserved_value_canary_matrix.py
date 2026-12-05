@@ -116,6 +116,8 @@ _EXPECTED: dict[str, "set[str] | dict[str, set[str]]"] = {
     "_custom_alerts": set(),
     # #4358: the log projection's own reading (pkg/config LogProjectionOf).
     "_log_projection": _VALUE_UNREAD,
+    # #4391: the exporter judges the list itself (pkg/config partitionOwnersOf).
+    "_partition_owners": _VALUE_UNREAD,
     # The routing keys: the routing matrix walks inside them; here, the key
     # itself holding a canary.
     "_routing": {"url_string": {"routing_not_mapping"},

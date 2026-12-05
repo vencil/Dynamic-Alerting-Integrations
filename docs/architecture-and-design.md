@@ -247,7 +247,7 @@ Config-Driven 是平台核心：租戶與平台只改 YAML、不寫 PromQL，由
 | jvm | Micrometer / client_java / jmx_exporter | 9 | 7 |
 | kafka | kafka_exporter | 8 | 6 |
 | kubernetes | cAdvisor + kube-state-metrics | 36 | 17 |
-| liveness | threshold-exporter 心跳 | 0 | 3 |
+| liveness | threshold-exporter 心跳 | 0 | 5 |
 | mariadb | mysqld_exporter (Percona) | 11 | 18 |
 | mongodb | mongodb_exporter | 10 | 11 |
 | nginx | nginx-prometheus-exporter | 9 | 7 |
@@ -257,7 +257,7 @@ Config-Driven 是平台核心：租戶與平台只改 YAML、不寫 PromQL，由
 | postgresql | postgres_exporter | 8 | 8 |
 | rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
 | redis | redis_exporter | 12 | 10 |
-| **合計** | | **176** | **212** |
+| **合計** | | **176** | **214** |
 <!-- RULE_PACK_STATS_END -->
 
 
@@ -387,6 +387,7 @@ spec:
 | ADR-037 | [config-diff 改為比較渲染結果](adr/037-config-diff-compares-rendered-output.md) | ✅ Accepted | — |
 | ADR-038 | [沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告](adr/038-unread-keys-judged-by-readers.md) | ✅ Accepted | — |
 | ADR-039 | [刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測](adr/039-bench-acceptance-ledger.md) | ✅ Accepted | — |
+| ADR-040 | [共用實例的分區由實例擁有者交給其他租戶，規則評估時以 join 移轉租戶](adr/040-partition-owner-join.md) | ✅ Accepted | — |
 
 <!-- ADR_INDEX_END -->
 

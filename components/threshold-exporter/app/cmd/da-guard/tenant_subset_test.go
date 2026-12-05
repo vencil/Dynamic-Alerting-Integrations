@@ -15,7 +15,9 @@ import (
 // subsetTree mixes what a tenant's entry is computed from: a profile, a
 // root platform file's `tenants:` entry, a subtree `_defaults.yaml`, a
 // retired alias spelling, a dimensional key, a schedule window, a switched-off
-// key, a time-boxed silence, a custom alert and its duplicate, and _routing.
+// key, a time-boxed silence, a custom alert and its duplicate, _routing, and
+// a `_partition_owners` entry handing a partition to another tenant (#4391:
+// judged against the whole tree's tenants, not the requested ones).
 var subsetTree = map[string]string{
 	"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_slave_lag: 30\n  redis_memory: 70\n" +
 		"state_filters:\n  maintenance:\n    severity: warning\n" +
@@ -27,7 +29,9 @@ var subsetTree = map[string]string{
 		"    _silent_mode: {target: warning, expires: \"2099-01-01T00:00:00Z\", reason: drill}\n" +
 		"    _custom_alerts:\n" +
 		"      - {recipe: threshold, name: q, metric: qd, op: \">\", window: 5m, threshold: \"100\"}\n" +
-		"      - {recipe: threshold, name: q, metric: qd, op: \">\", window: 5m, threshold: \"200\"}\n",
+		"      - {recipe: threshold, name: q, metric: qd, op: \">\", window: 5m, threshold: \"200\"}\n" +
+		"    _partition_owners:\n" +
+		"      - {instance: \"ora:9161\", label: tablespace, value: TS_B, tenant: t-b}\n",
 	"b.yaml": "tenants:\n  t-b:\n    mysql_connections: 50\n    _state_maintenance: \"on\"\n" +
 		"    _routing:\n      receiver: {type: webhook, url: https://hooks.example.com/b}\n",
 	"sub/_defaults.yaml": "defaults:\n  mysql_connections: 40\n",

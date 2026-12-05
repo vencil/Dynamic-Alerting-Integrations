@@ -542,7 +542,8 @@ def isolation_problems(rules, tenant, label, filepath, shapes_of=None, flow_of=N
     shapes_of = shapes_of or _lib_consumer_read.promql_shape
     flow_of = flow_of or _lib_metric_sources.label_flow
     aliases = _lib_consumer_read.LABEL_ALIASES.get(label, ())
-    guarded = (label, *aliases)
+    # Written from anything else, a label-flow alias reaches the tenant too.
+    guarded = (label, *_lib_consumer_read.LABEL_FLOW_ALIASES.get(label, ()))
     whose = f"{safe_label(tenant)}'s rule file (the tenant its directory names)"
     results = []
     judged = [r for r in rules if r[2]]
