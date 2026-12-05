@@ -39,7 +39,21 @@ def argv(monkeypatch):
 
 
 @pytest.fixture
-def dist(tmp_path, monkeypatch):
+def pages(tmp_path, monkeypatch):
+    """合成的頁面樹（`PAGES_ROOT`）：一個不載入任何樣式表的 portal 頁。
+
+    ⚠️ 不能讓它沿用真 repo：真的 jsx-loader 載入 `/assets/dist/tailwind.css`，
+    而合成 dist 裡沒有它，每一格都會多出一條 `stylesheet-missing`。
+    """
+    root = tmp_path / "pages"
+    (root / "docs" / "assets").mkdir(parents=True)
+    (root / "docs" / "assets" / "shell.html").write_text("<html></html>\n")
+    monkeypatch.setattr(cpbs, "PAGES_ROOT", root)
+    return root
+
+
+@pytest.fixture
+def dist(tmp_path, monkeypatch, pages):
     """把模組層的 `DIST_DIR` 指向一個空的合成 dist 目錄，並回傳它。"""
     d = tmp_path / "dist"
     d.mkdir()
@@ -191,3 +205,111 @@ def test_a_missing_dist_dir_is_a_violation_not_a_crash(tmp_path, monkeypatch, ar
     assert cpbs.main() == EXIT_VIOLATION, "沒 build 也要擋下 CI"
     out = capsys.readouterr().out
     assert "dist-missing" in out, "訊息要指名是哪一類問題，否則 CI log 讀不出所以然"
+
+
+# ---------------------------------------------------------------------------
+# #4530：出貨的 CSS 也有預算，清單由產物與頁面推出
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("delta, expected", [
+    (0, []),
+    (1, ["stylesheet-exceeded"]),
+])
+def test_a_built_stylesheet_is_held_to_the_css_limit(dist, delta, expected):
+    """dist 裡建置寫出的 `*.css`（tailwind.css）有沒有真的被比對 `CSS_LIMIT`。"""
+    size = cpbs.CSS_LIMIT + delta
+    _write(dist, "tailwind.css", size)
+    assert (size > cpbs.CSS_LIMIT) is bool(expected)
+    violations, stats = cpbs.run_check()
+    assert _kinds(violations) == expected
+    assert stats["largest_css"]["name"] == "/assets/dist/tailwind.css", "反空轉：它必須真的量到這個檔"
+    assert stats["total_bytes"] == size, "CSS 要計入總量"
+
+
+def test_a_stylesheet_a_page_loads_outside_dist_is_budgeted_too(dist, pages):
+    """頁面 `<link>` 的 CSS 不在 dist 裡（design-tokens.css 那一型），一樣要量。
+
+    ⇒ 清單來自頁面的讀取，不是 dist 的 glob；只 glob dist 的實作這格紅。
+    """
+    assets = pages / "docs" / "assets"
+    (assets / "shell.html").write_text('<link rel="stylesheet" href="tokens.css">\n')
+    _write(assets, "tokens.css", cpbs.CSS_LIMIT + 1)
+    violations, stats = cpbs.run_check()
+    assert _kinds(violations) == ["stylesheet-exceeded"]
+    assert stats["css_count"] == 1
+
+
+def test_a_stylesheet_a_page_loads_but_the_build_did_not_write_is_a_violation(dist, pages):
+    """頁面載入 `../assets/dist/tailwind.css` 而 dist 裡沒有它：不能因為沒東西可量就綠。"""
+    assets = pages / "docs" / "assets"
+    (assets / "shell.html").write_text(
+        "<link rel='stylesheet' href='../assets/dist/tailwind.css'>\n")
+    _write(dist, "tool.js", 10)
+    violations, _ = cpbs.run_check()
+    assert _kinds(violations) == ["stylesheet-missing"]
+    assert violations[0]["file"] == "/assets/dist/tailwind.css"
+    _write(dist, "tailwind.css", 10)
+    assert cpbs.run_check()[0] == []
+
+
+def test_a_stylesheet_both_globbed_and_linked_is_counted_once(dist, pages):
+    """dist 的 glob 與頁面的 `<link>` 指到同一個檔時只算一次（否則總量灌水）。"""
+    (pages / "docs" / "assets" / "shell.html").write_text(
+        '<link rel="stylesheet" href="dist/tailwind.css">\n')
+    _write(dist, "tailwind.css", 100)
+    _, stats = cpbs.run_check()
+    assert stats["css_count"] == 1
+    assert stats["total_bytes"] == 100
+
+
+def test_an_empty_pages_tree_fails_closed(dist, pages, argv, capsys):
+    """讀不到任何頁面時不是「沒有 CSS 要量」，是版面搬家了：rc 2，不是放行。"""
+    (pages / "docs" / "assets" / "shell.html").unlink()
+    with pytest.raises(cpbs.NoPortalPages, match="no portal pages"):
+        cpbs.run_check()
+    argv("--ci")
+    assert cpbs.main() == 2
+    assert "no portal pages" in capsys.readouterr().err
+
+
+def test_the_real_portal_shells_stylesheets_are_found():
+    """真 repo 上：兩個 portal 外殼載入的樣式表都進了清單。
+
+    錨點只取兩個：建置產物 `tailwind.css` 與手寫的 `design-tokens.css`——
+    兩種來源各一個，任一種讀不到這格就紅。
+    """
+    urls = cpbs.loaded_stylesheet_urls(cpbs.REPO_ROOT)
+    assert "/assets/dist/tailwind.css" in urls
+    assert "/assets/design-tokens.css" in urls
+
+
+@pytest.mark.parametrize("href", ["tokens.css?v=2", "tokens.css#x", "TOKENS.CSS"])
+def test_a_query_fragment_or_case_does_not_hide_a_stylesheet(dist, pages, href):
+    """`x.css?v=2` 這種 cache-busting 寫法、或大寫副檔名，不能讓樣式表悄悄出預算。"""
+    assets = pages / "docs" / "assets"
+    (assets / "shell.html").write_text(f'<link rel="stylesheet" href="{href}">\n')
+    name = href.split("?")[0].split("#")[0]
+    _write(assets, name, cpbs.CSS_LIMIT + 1)
+    violations, _ = cpbs.run_check()
+    assert _kinds(violations) == ["stylesheet-exceeded"]
+    assert violations[0]["file"] == "/assets/" + name
+
+
+def test_an_upper_case_css_suffix_in_dist_is_still_budgeted(dist):
+    """建置寫出 `X.CSS`（大寫副檔名）時，dist 的掃描一樣要量到它。
+
+    ⇒ 把 `p.suffix.lower() == ".css"` 改成大小寫敏感，這格紅。
+    """
+    _write(dist, "X.CSS", cpbs.CSS_LIMIT + 1)
+    violations, stats = cpbs.run_check()
+    assert _kinds(violations) == ["stylesheet-exceeded"]
+    assert stats["css_count"] == 1
+
+
+def test_a_missing_hand_written_stylesheet_is_not_blamed_on_the_build(dist, pages):
+    """不是建置產物的樣式表不在磁碟上：訊息不能叫人跑 `make portal-build`。"""
+    (pages / "docs" / "assets" / "shell.html").write_text('<link rel="stylesheet" href="gone.css">\n')
+    violations, _ = cpbs.run_check()
+    assert _kinds(violations) == ["stylesheet-missing"]
+    assert "portal-build" not in violations[0]["message"]

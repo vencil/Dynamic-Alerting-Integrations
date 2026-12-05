@@ -404,7 +404,7 @@ func TestScanDirTree_JudgesEachFileByTheOneDecode(t *testing.T) {
 				t.Fatal(err)
 			}
 			obs := &recordingObserver{}
-			scan, err := ScanDirTree(root, nil, obs, discardLogger)
+			scan, err := scanAt(root, nil, obs, discardLogger)
 			if err != nil {
 				t.Fatalf("ScanDirTree: %v", err)
 			}
@@ -485,7 +485,7 @@ func TestTreeScan_PartialsAreLazyAndReleased(t *testing.T) {
 	if err := os.WriteFile(p, []byte("tenants:\n  ta: {}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	old := time.Now().Add(-time.Hour)
+	old := fixedNow.Add(-time.Hour)
 	if err := os.Chtimes(p, old, old); err != nil {
 		t.Fatal(err)
 	}
@@ -500,7 +500,7 @@ func TestTreeScan_PartialsAreLazyAndReleased(t *testing.T) {
 	if cold.Partials != nil {
 		t.Errorf("ReleaseData left Partials allocated (%d entries)", len(cold.Partials))
 	}
-	warm, err := ScanDirTree(root, cold, nil, discardLogger)
+	warm, err := scanAt(root, cold, nil, discardLogger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -554,7 +554,7 @@ func TestParseConfigFile_NullDoesNotShadowTheOtherSpelling(t *testing.T) {
 }
 
 // TestLoadDir_RootNonThresholdSpellingBesideAValueServesTheValue pins #2418
-// on /metrics (LoadDir + Resolve) for every root spelling that writes
+// on /metrics (LoadDirAt + Resolve) for every root spelling that writes
 // nothing: null, ±Inf and NaN in the canonical spelling beside the retired
 // spelling at 30 serve the 30.
 func TestLoadDir_RootNonThresholdSpellingBesideAValueServesTheValue(t *testing.T) {
@@ -570,9 +570,9 @@ func TestLoadDir_RootNonThresholdSpellingBesideAValueServesTheValue(t *testing.T
 				t.Fatal(err)
 			}
 		}
-		cfg, _, err := LoadDir(root, log.New(io.Discard, "", 0))
+		cfg, _, err := LoadDirAt(root, log.New(io.Discard, "", 0), fixedNow)
 		if err != nil {
-			t.Fatalf("%s: LoadDir: %v", canonVal, err)
+			t.Fatalf("%s: LoadDirAt: %v", canonVal, err)
 		}
 		var got []float64
 		for _, r := range cfg.ResolveAt(fixedNow) {

@@ -6,7 +6,7 @@ package config
 // is the overlay's undeliverable value (subtree_default_undeliverable), not a
 // value written into the tenant's map that no row reads. Each case is
 // measured on the output: the rows /metrics serves (ResolveAtWithKeys over
-// the exporter's own build, LoadDir).
+// the exporter's own build, LoadDirAt).
 
 import (
 	"io"
@@ -89,7 +89,7 @@ func TestSubtreeCritical_DeliveredOnlyOverAValuedBase(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			root := writeUnconsumedTree(t, tc.files)
-			cfg, rep, err := LoadDirReport(root, log.New(io.Discard, "", 0))
+			cfg, rep, err := LoadDirReportAt(root, log.New(io.Discard, "", 0), fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -4,7 +4,7 @@ package config
 // entry and the tenant's own file stack per THRESHOLD, not per spelling, on
 // all three planes that apply that layer:
 //
-//   - /metrics (the flat merge: LoadDir → ResolveAt; mergePartialInto),
+//   - /metrics (the flat merge: LoadDirAt → ResolveAt; mergePartialInto),
 //   - the walker (ResolveEffective → /effective, da-guard, merged_hash;
 //     overlayTenant), whose platform_overlay attribution names the
 //     CANONICAL spelling (owner ruling E9, the key /metrics serves),
@@ -109,7 +109,7 @@ func TestPlatformTenantsLayerStacksAcrossAliasSpellings(t *testing.T) {
 			dir := t.TempDir()
 			writeMergeTree(t, dir, tc.files)
 
-			flat, _, err := LoadDir(dir, nil)
+			flat, _, err := LoadDirAt(dir, nil, fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -118,7 +118,7 @@ func TestPlatformTenantsLayerStacksAcrossAliasSpellings(t *testing.T) {
 				t.Errorf("/metrics serves %v, want %v", metrics, tc.rows)
 			}
 
-			m := MergeTenantWithRootDefaults(dir, "tx", []byte(tc.files["tx.yaml"]))
+			m := MergeTenantWithRootDefaults(dir, "tx", []byte(tc.files["tx.yaml"]), fixedNow)
 			if api := mysqlRows(resolvedRows(&m, "tx")); !sameRowSet(api, tc.rows) {
 				t.Errorf("tenant-api merge core serves %v, want %v", api, tc.rows)
 			}

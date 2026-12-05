@@ -1,7 +1,7 @@
 package handler
 
 // #2513: loading the tenant snapshot (cold, TTL expiry, or Invalidate after
-// a write) runs config.LoadDir with a nil logger; ApplyProfiles' WARN for a
+// a write) runs config.LoadDirAt with a nil logger; ApplyProfiles' WARN for a
 // tenant electing an unknown profile must not reach the process log on each
 // reload. The same load handed a logger still writes it (the control below;
 // the exporter's own reading is pinned in package main,
@@ -45,7 +45,7 @@ func TestSnapshotReloadWritesNoProfileLog(t *testing.T) {
 		}
 	}
 	// Each cell must actually load a new snapshot; a cache hit would pass
-	// the log check without exercising LoadDir.
+	// the log check without exercising LoadDirAt.
 	cached := func() *tenantSnapshot {
 		d.SearchCache.mu.Lock()
 		defer d.SearchCache.mu.Unlock()
@@ -81,16 +81,16 @@ func TestSnapshotReloadWritesNoProfileLog(t *testing.T) {
 	// Control: the same tree trips the WARN when the load has a logger, so
 	// the silence above is the nil logger's, not a tree that trips nothing.
 	var ctl bytes.Buffer
-	if _, _, err := cfg.LoadDir(configDir, log.New(&ctl, "", 0)); err != nil {
+	if _, _, err := cfg.LoadDirAt(configDir, log.New(&ctl, "", 0), fixedLoadAt); err != nil {
 		t.Fatal(err)
 	}
 	if n := strings.Count(ctl.String(), `WARN: tenant=tx references unknown profile "no-such-profile", ignoring`); n != 1 {
-		t.Errorf("control: LoadDir with a logger wrote the unknown-profile WARN %d times, want 1:\n%s", n, ctl.String())
+		t.Errorf("control: LoadDirAt with a logger wrote the unknown-profile WARN %d times, want 1:\n%s", n, ctl.String())
 	}
 	if n := strings.Count(ctl.String(), `WARN: profile "real-profile" supplies "m2_y", but that key is declared without a platform value`); n != 1 {
-		t.Errorf("control: LoadDir with a logger wrote the declared-key WARN %d times, want 1:\n%s", n, ctl.String())
+		t.Errorf("control: LoadDirAt with a logger wrote the declared-key WARN %d times, want 1:\n%s", n, ctl.String())
 	}
 	if buf.Len() != 0 {
-		t.Errorf("control: LoadDir with a logger also wrote to the process log:\n%s", buf.String())
+		t.Errorf("control: LoadDirAt with a logger also wrote to the process log:\n%s", buf.String())
 	}
 }

@@ -3158,6 +3158,13 @@ def test_every_row_is_about_a_flag_its_tool_names_at_a_writer():
 #: it does not hold rather than pass over them. Exact both ways; an entry
 #: that names a flag at a writer is not one of these.
 ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
+    "../mkdocs/rule_packs_bridge.py":
+        "the mkdocs hook's transient copy of the rule-pack pages into the "
+        "gitignored `docs/rule-packs/` (#3981); a hook takes no flag. "
+        "tests/dx/test_rule_packs_bridge.py holds a directory that cannot be "
+        "made (test_a_copy_that_cannot_be_made_is_an_output_write_error) and "
+        "the pages going through the artifact entry "
+        "(test_a_page_is_written_through_the_artifact_entry).",
     "dx/generate_metric_labels.py":
         "rewrites the committed `scripts/tools/metric_labels.json` (#4387); the "
         "tool takes no path. A write that fails is held by "
@@ -3378,7 +3385,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 38  # #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 39  # #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:

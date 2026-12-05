@@ -4,7 +4,7 @@ package handler
 // `_defaults.yaml`'s max_metrics_per_tenant — the cap /metrics cuts at —
 // not at the built-in 500. The row counts below are what the exporter's
 // directory mode serves for the same trees (the config package pins the
-// row-for-row parity against LoadDir).
+// row-for-row parity against LoadDirAt).
 //
 // #3832: every tenant also gets the built-in layer's rows, counted toward
 // the cap as /metrics counts them. The tree's keys are named `a<i>_x` so

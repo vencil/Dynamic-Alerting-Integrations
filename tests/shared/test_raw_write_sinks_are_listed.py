@@ -190,17 +190,12 @@ def verdict(scanned: dict[str, Counter[str]], want: dict[str, Counter[str]]) -> 
 # Seeded 2026-11-20 from main efd02e901 (#3981: 213 sinks read one by one).
 
 #: Writes the contract covers, not through an entry yet. Shrink-only.
-DEBT: dict[str, dict[str, int]] = {
-    "scripts/mkdocs/rule_packs_bridge.py": {
-        "on_pre_build .mkdir [work_dir]": 1,
-        "on_pre_build shutil.copy2 [work_dir]": 1,
-    },
-}
+DEBT: dict[str, dict[str, int]] = {}
 
 #: How many sinks DEBT holds: one number to read. A site that moves to an
 #: entry lowers it. What stops it going UP is not this line (it is edited in
 #: the same diff as the list) but the comparison with the base commit below.
-_DEBT_CEILING = 2
+_DEBT_CEILING = 0
 
 #: Writes the three-class contract does not cover. Exact, not shrink-only.
 REGISTERED: dict[str, dict[str, int]] = {
@@ -258,6 +253,15 @@ REGISTERED: dict[str, dict[str, int]] = {
         "plumbing_commit .mkdir [state]": 1,
         "plumbing_commit .write_text [state]": 1,
         "plumbing_commit shutil.copy [state]": 1,
+    },
+    # #4458: the shifted Go toolchain is copied into a tempfile.mkdtemp the
+    # patch makes (its path is printed, never taken from a flag); the probe's
+    # go.mod and main.go go into a TemporaryDirectory.
+    "scripts/ops/go_clock_shift.py": {
+        "cmd_patch .write_text [scratch]": 1,
+        "cmd_patch os.chmod [scratch]": 1,
+        "cmd_patch shutil.copytree [scratch]": 1,
+        "cmd_probe .write_text [scratch]": 2,
     },
     "scripts/session-guards/_guardlib.py": {
         "append_jsonl .mkdir [state]": 1,

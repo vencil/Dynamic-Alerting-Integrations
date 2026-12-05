@@ -64,6 +64,8 @@ sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.par
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_REGISTRY = REPO_ROOT / "flaky-tests.yaml"
+# Whole-command budget (per run and per retry), `--timeout` overrides it.
+DEFAULT_TIMEOUT_S = 1800.0
 
 # Go test failure line: "--- FAIL: TestName (0.05s)" or
 # "    --- FAIL: TestName/Subtest (0.05s)" (subtest indent).
@@ -164,7 +166,15 @@ def classify_failures(
     return matched, unmatched
 
 
-def run_command(cmd: list[str], timeout: float = 1800.0) -> tuple[int, str, str]:
+def _as_text(data: bytes | str | None) -> str:
+    if data is None:
+        return ""
+    if isinstance(data, bytes):
+        return data.decode("utf-8", errors="replace")
+    return data
+
+
+def run_command(cmd: list[str], timeout: float = DEFAULT_TIMEOUT_S) -> tuple[int, str, str]:
     """Run command, capture stdout/stderr, return (rc, stdout, stderr).
 
     Uses utf-8 encoding with errors="replace" to defend against non-UTF-8
@@ -172,8 +182,13 @@ def run_command(cmd: list[str], timeout: float = 1800.0) -> tuple[int, str, str]
 
     Default timeout 1800s (30 min) — generous backstop for `go test ./...`
     runs (typical: 1-5 min); shorter than GitHub Actions' 6h job cap so a
-    test deadlock surfaces with a TimeoutExpired traceback rather than
-    consuming the whole CI budget.
+    test deadlock fails the step rather than consuming the whole CI budget.
+    `--timeout` sets it per invocation (the weekly clock-shift run, #4458,
+    rebuilds the standard library and needs more than `go test -timeout`).
+
+    When the budget runs out the command is killed and the output it wrote
+    so far is returned with rc 1 and a closing `timed out` line on stderr —
+    the partial `go test` log is what says which package hung.
     """
     try:
         proc = subprocess.run(
@@ -184,6 +199,10 @@ def run_command(cmd: list[str], timeout: float = 1800.0) -> tuple[int, str, str]
             errors="replace",
             timeout=timeout,
         )
+    except subprocess.TimeoutExpired as exc:
+        return 1, _as_text(exc.stdout), _as_text(exc.stderr) + (
+            f"\nci_flake_retry: {cmd[0]!r} timed out after {timeout:g} s "
+            "(--timeout); the output above is what it wrote until then\n")
     except OSError as exc:  # #3605: not found / not executable — named, not a crash
         import _lib_exitcodes
         raise _lib_exitcodes.CallerError(
@@ -194,6 +213,7 @@ def run_command(cmd: list[str], timeout: float = 1800.0) -> tuple[int, str, str]
 
 def retry_one_test(
     base_cmd: list[str], parent_test: str, max_retries: int,
+    timeout: float = DEFAULT_TIMEOUT_S,
 ) -> tuple[int, str]:
     """Retry a single Go test up to max_retries times.
 
@@ -204,7 +224,7 @@ def retry_one_test(
     last_stdout = ""
     for attempt in range(1, max_retries + 1):
         cmd = list(base_cmd) + ["-run", f"^{parent_test}$"]
-        rc, stdout, stderr = run_command(cmd)
+        rc, stdout, stderr = run_command(cmd, timeout=timeout)
         last_stdout = stdout + stderr
         if rc == 0:
             return 0, last_stdout
@@ -212,7 +232,7 @@ def retry_one_test(
     return rc, last_stdout
 
 
-_SCRIPT_FLAGS_WITH_VALUE = frozenset({"--registry"})
+_SCRIPT_FLAGS_WITH_VALUE = frozenset({"--registry", "--timeout"})
 _SCRIPT_FLAGS_NO_VALUE = frozenset({"--self-test", "--verbose", "-v", "-h", "--help"})
 
 
@@ -266,12 +286,17 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(
         description="Run a Go test command with surgical flake retry.",
-        usage="%(prog)s [--registry FILE] [--verbose] [--self-test] [--] COMMAND [ARG ...]",
+        usage="%(prog)s [--registry FILE] [--timeout S] [--verbose] [--self-test] [--] COMMAND [ARG ...]",
     )
     parser.add_argument(
         "--registry",
         default=str(DEFAULT_REGISTRY),
         help=f"Path to flaky-tests.yaml (default: {DEFAULT_REGISTRY.name})",
+    )
+    parser.add_argument(
+        "--timeout", type=float, default=DEFAULT_TIMEOUT_S,
+        help=f"Seconds the command (and each retry) may run before it is killed "
+             f"(default {DEFAULT_TIMEOUT_S:g})",
     )
     parser.add_argument(
         "--self-test", action="store_true",
@@ -282,6 +307,8 @@ def main(argv: list[str] | None = None) -> int:
         help="Print classification + retry decisions to stderr",
     )
     args = parser.parse_args(script_args)
+    if not args.timeout > 0:
+        parser.error(f"--timeout must be positive, got {args.timeout:g}")
 
     if args.self_test:
         return _self_test()
@@ -300,7 +327,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
 
-    rc, stdout, stderr = run_command(command)
+    rc, stdout, stderr = run_command(command, timeout=args.timeout)
     # Pass through original output so CI logs look identical on success.
     sys.stdout.write(stdout)
     sys.stderr.write(stderr)
@@ -349,7 +376,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"(owner={entry.owner}, tracked_by={entry.tracked_by})",
                 file=sys.stderr,
             )
-        retry_rc, retry_out = retry_one_test(command, parent, entry.max_retries)
+        retry_rc, retry_out = retry_one_test(command, parent, entry.max_retries,
+                                             timeout=args.timeout)
         if retry_rc == 0:
             sys.stderr.write(
                 f"ci_flake_retry: {parent} recovered after retry "

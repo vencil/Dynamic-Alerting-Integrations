@@ -7,7 +7,7 @@ package main
 // metric once its canonical key is gone.
 //
 // ⛔ NO SEMANTICS OF ITS OWN. parse_failed / unreadable are the exporter's
-// own load's (config.LoadDirReport, as served-values reads them); every
+// own load's (config.LoadDirReportAt, as served-values reads them); every
 // reference is config.KeyRefs', whose metric attribution is
 // config.PlatformKeyFor — the classifier ValidateTenantKeys itself runs.
 
@@ -21,6 +21,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -122,7 +123,8 @@ func runKeyRefs(args []string, stdout, errOut io.Writer) int {
 	if refuseNonUTF8Tree(configDir, programName+" "+keyRefsCmd, errOut) {
 		return exitCallerErr // utf8_names.go (#3206)
 	}
-	rep, err := config.KeyRefs(configDir, metrics, log.New(errOut, "", 0))
+	// The run's one instant (#4458): the load decides `expires:` at it.
+	rep, err := config.KeyRefs(configDir, metrics, log.New(errOut, "", 0), time.Now().UTC())
 	// As served-values (#2627): a tree whose every config file is unreadable
 	// is exit 3 with the files named, not the "no .yaml files" refusal.
 	allUnreadable := errors.Is(err, config.ErrNoYAMLFiles) && len(rep.Load.Unreadable) > 0

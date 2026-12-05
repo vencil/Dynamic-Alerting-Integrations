@@ -61,7 +61,7 @@ func loadKeyedTree(t *testing.T) *ThresholdConfig {
 	t.Helper()
 	tmp := t.TempDir()
 	testutil.WriteTree(t, tmp, keyedTree)
-	cfg, _, err := LoadDir(filepath.Join(tmp, "conf.d"), nil)
+	cfg, _, err := LoadDirAt(filepath.Join(tmp, "conf.d"), nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

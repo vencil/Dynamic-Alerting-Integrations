@@ -57,7 +57,7 @@ func benchPlatformMerge(b *testing.B, entries int, uncached bool) {
 		if uncached {
 			rootPlatformParses.reset()
 		}
-		m := MergeParsedTenantWithRootDefaults(dir, body)
+		m := MergeParsedTenantWithRootDefaults(dir, body, fixedNow)
 		if kv := m.ValidateTenantKeys(); len(kv.Errors) != 0 {
 			b.Fatalf("errors: %v", kv.Errors)
 		}
