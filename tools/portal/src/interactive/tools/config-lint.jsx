@@ -48,21 +48,21 @@ db-b:
 const SEVERITY_COLORS = {
   error: {
     bg: 'bg-[color:var(--da-color-error-soft)]',
-    border: 'border-[color:var(--da-color-error)]/30',
+    border: 'border-[color:color-mix(in_srgb,var(--da-color-error)_30%,transparent)]',
     text: 'text-[color:var(--da-color-error)]',
-    badge: 'bg-[color:var(--da-color-error)]/15 text-[color:var(--da-color-error)]',
+    badge: 'bg-[color:color-mix(in_srgb,var(--da-color-error)_15%,transparent)] text-[color:var(--da-color-error-text)]',
   },
   warning: {
     bg: 'bg-[color:var(--da-color-warning-soft)]',
-    border: 'border-[color:var(--da-color-warning)]/30',
+    border: 'border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)]',
     text: 'text-[color:var(--da-color-warning)]',
-    badge: 'bg-[color:var(--da-color-warning)]/15 text-[color:var(--da-color-warning)]',
+    badge: 'bg-[color:color-mix(in_srgb,var(--da-color-warning)_15%,transparent)] text-[color:var(--da-color-warning-text)]',
   },
   info: {
     bg: 'bg-[color:var(--da-color-info-soft)]',
-    border: 'border-[color:var(--da-color-info)]/30',
+    border: 'border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)]',
     text: 'text-[color:var(--da-color-info)]',
-    badge: 'bg-[color:var(--da-color-info)]/15 text-[color:var(--da-color-info)]',
+    badge: 'bg-[color:color-mix(in_srgb,var(--da-color-info)_15%,transparent)] text-[color:var(--da-color-info-text)]',
   },
 };
 
@@ -129,7 +129,7 @@ export default function ConfigLint() {
             {/* Findings — role="alert" so screen readers announce parser errors immediately (TRK-202 fix). */}
             <div className="space-y-3 max-h-96 overflow-y-auto" role="alert" aria-live="polite" aria-atomic="false" aria-label={t('Lint 結果清單', 'Lint findings')}>
               {!results.ok && (
-                <div className="p-4 bg-[color:var(--da-color-error-soft)] border border-[color:var(--da-color-error)]/30 rounded-xl text-sm text-[color:var(--da-color-error)]">
+                <div className="p-4 bg-[color:var(--da-color-error-soft)] border border-[color:color-mix(in_srgb,var(--da-color-error)_30%,transparent)] rounded-xl text-sm text-[color:var(--da-color-error)]">
                   {t('YAML 解析錯誤', 'YAML parse error')}: {results.error}
                 </div>
               )}
