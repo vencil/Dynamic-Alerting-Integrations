@@ -58,7 +58,7 @@ Usage:
     # CI gate, fully promoted: unregistered tokens also fail
     python3 scripts/tools/lint/check_codename_gate.py --ci --strict
 
-    # Wider exploratory scope (T1 + T2 docs)
+    # Wider exploratory scope (also the other files under helm/, tests/)
     python3 scripts/tools/lint/check_codename_gate.py --scope full
 
 Bypass (per lint-policy.md §4): add to PR body
@@ -98,7 +98,7 @@ from _lint_helpers import parse_bypass_tag  # noqa: E402
 from check_codename_leak import (  # noqa: E402
     DEFAULT_SCAN_PATHS,
     FULL_SCAN_PATHS,
-    PortalParseUnavailable,
+    ScopeUnavailable,
     _is_code_comment,
     extract_visible_text,
     is_portal_file,
@@ -363,7 +363,7 @@ def main() -> int:
         "--scope",
         choices=["default", "full"],
         default="default",
-        help="default: Layer-1 customer-facing scope. full: also helm/ + tests/.",
+        help="default: Layer 1's scope. full: also the other files under helm/ and tests/.",
     )
     parser.add_argument("--pr-body-file", default=None, help="PR body file for bypass tag check")
     parser.add_argument("--verbose", action="store_true", help="List every finding's file:line")
@@ -385,7 +385,7 @@ def main() -> int:
         # text a user sees (#4402). Line by line, every comment would count.
         portal_text = extract_visible_text(
             [fp for fp in files if is_portal_file(fp) and fp.resolve() not in GLOSSARY_SELF])
-    except PortalParseUnavailable as e:
+    except ScopeUnavailable as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 

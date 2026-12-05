@@ -473,9 +473,12 @@ def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[
     portal's lockfile, #4369): rc 0 and exactly one ``{path, nodes}`` result
     per source file it was handed (``expect["paths"]``), each node a
     ``{start, end, text}`` with integer lines, and an optional ``gate`` of two
-    integer lines (a template's whole expression). A missing or doubled path is a
-    file never read; a non-zero exit (typescript not installed: rc 3, the
-    remedy on stderr) is no run."""
+    integer lines (a template's whole expression), and a ``fetches`` list
+    (#4465) of ``{line, name, text}``: an integer line, the literal file name
+    or null, the code there. A missing or doubled path is a file never read;
+    a result without ``fetches`` is a driver that did not look for them; a
+    non-zero exit (typescript not installed: rc 3, the remedy on stderr) is
+    no run."""
     if proc.returncode != 0:
         raise NoProof("non-zero exit")
     doc = _json_stdout(proc)
@@ -492,6 +495,12 @@ def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[
             if gate is not None and not (isinstance(gate, list) and len(gate) == 2
                                          and all(isinstance(x, int) for x in gate)):
                 raise NoProof(f"{r['path']}: a node's gate is not [start, end]")
+        fetches = r.get("fetches")
+        if not (isinstance(fetches, list) and all(
+                isinstance(f, dict) and isinstance(f.get("line"), int) and "name" in f
+                and (f["name"] is None or isinstance(f["name"], str))
+                and isinstance(f.get("text"), str) for f in fetches)):
+            raise NoProof(f"{r['path']}: fetches is not a list of {{line, name, text}}")
     if sorted(r["path"] for r in doc) != sorted(expect["paths"]):
         raise NoProof(f"{len(doc)} result(s) for {len(expect['paths'])} file(s), "
                       "not one per file")

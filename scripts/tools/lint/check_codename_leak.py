@@ -6,8 +6,15 @@ PR-2d / B-4 / C-12 / Wave 3 / HA-11) in user-facing surfaces. These markers
 are useful in CHANGELOG / docs/internal/** for AI agents and maintainers, but
 confuse external readers who have no access to the planning context.
 
-Scoped to T0 (public README) and T3 (component README + CLI --help) by
-default. CHANGELOG.md and docs/internal/** are intentionally allowed.
+Scope (#4457): every tracked Markdown file (``git ls-files``, ``.en.md``
+included) is scanned unless it belongs to a category in MARKDOWN_EXCLUDES
+(docs/internal/**, changelog.d/, CHANGELOG*, agent instructions, tests/,
+third_party, ...), each listed with its reason, or is in PER_FILE_ALLOWLIST.
+A new ``.md`` is in scope the moment it is staged: nothing to add to a list.
+Beside the Markdown: the da-tools entrypoint's --help, the other files under
+the doc directories in DEFAULT_SCAN_PATHS, and what the portal ships (below).
+When the tracked Markdown cannot be listed (not a git work tree, git fails,
+or it lists none), there is no scope: exit 2.
 
 Lint class: (b) per docs/internal/lint-policy.md (negative pattern + false-
 positive escape allowlist). Default scan scope: **diff-only** — only lines
@@ -22,7 +29,7 @@ Usage:
     # Manual full-file scan (e.g., for periodic audit)
     python3 scripts/tools/lint/check_codename_leak.py --full-scan [--ci]
 
-    # Wider exploratory scope (T1 + T2 docs)
+    # Wider exploratory scope (also the non-Markdown files under helm/, tests/)
     python3 scripts/tools/lint/check_codename_leak.py --scope full
 
 Bypass (per lint-policy.md §4): if a finding is intentional, add to PR body:
@@ -36,11 +43,23 @@ bundle ships, as esbuild's metafile lists them (``node
 tools/portal/build.mjs --inputs``, through ``_lib_portal_bundle``): the
 sources the entries import and the JSON data files they import, including
 a file elsewhere in the repo that the portal imports or a symlink under it
-points at. A README, a CLAUDE.md or a source nothing imports is not shipped
-and not scanned. When the inputs cannot be listed (no node, esbuild missing,
-a build that fails, no portal file among them), or one of them is not a
-repo file whose text can be read (outside the repo, a ``?`` / ``#`` import
-suffix, a ``data:`` URL), there is no scope: exit 2.
+points at. A source nothing imports is not shipped and not scanned. Being
+under ``tools/portal`` does not make a file the portal's (#4457): its
+README is a Markdown file like any other, in the Markdown scope.
+
+The data files the sources fetch at run time are shipped too (#4465): each
+``fetchPageData('<name>')`` call names a file the browser loads from beside
+``/assets/jsx-loader.html``, i.e. ``docs/assets/<name>`` here, and its
+strings reach the reader as an imported JSON file's do. The list is read off
+the sources' syntax tree, not kept by hand. A use of ``fetchPageData`` whose
+file cannot be told from the code (an argument that is not one string
+literal, the function aliased or passed as a value), a name fetchPageData
+itself refuses, or a name with no file behind it is exit 2.
+
+When the inputs cannot be listed (no node, esbuild missing, a build that
+fails, no portal file among them), or one of them is not a repo file whose
+text can be read (outside the repo, a ``?`` / ``#`` import suffix, a
+``data:`` URL), there is no scope: exit 2.
 
 None of these files is read line by line. A ``.js`` / ``.jsx`` / ``.ts`` /
 ``.tsx`` file is parsed with the TypeScript compiler from the portal's own ``node_modules`` (the lockfile's
@@ -78,22 +97,25 @@ scan; then no node, no typescript under ``tools/portal/node_modules`` (run
 that does not return one result per file, or a file typescript cannot
 parse, is no verdict: exit 2, with or without ``--ci``.
 
-The pre-commit hooks' ``files:`` regex (this hook's and
-``codename-gate-check``'s) mirrors DEFAULT_SCAN_PATHS, with the portal's
-shipped files in place of the portal tree; the parity is held by
-tests/lint/test_check_codename_leak_portal.py.
+The pre-commit hooks' ``files:`` / ``exclude:`` (this hook's and
+``codename-gate-check``'s) mirror the scope: every ``.md`` less
+MARKDOWN_EXCLUDES, the other DEFAULT_SCAN_PATHS entries, and the portal's
+shipped files in place of the portal tree; the parity over every tracked
+file is held by tests/lint/test_check_codename_leak_portal.py.
 
 Exit codes:
     0  no leaks (or bypass matched with audit-trail warning)
     1  leaks found (with --ci)
     2  diff base ref missing (fix the CI workflow's fetch-depth or base ref),
-       or the portal could not be read: the bundle's inputs could not be
-       listed, or a shipped file could not be parsed (node / esbuild /
-       typescript missing)
+       the tracked Markdown could not be listed, or the portal could not be
+       read: the bundle's inputs could not be listed, a fetchPageData use
+       names no file the lint can tell, or a shipped file could not be
+       parsed (node / esbuild / typescript missing)
 """
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -123,71 +145,64 @@ from _lint_helpers import (  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-# T0 + T3 surfaces. Internal docs (docs/internal/**, CHANGELOG.md) intentionally
-# excluded — codenames are legitimate there. Expand the list as cleanup batches
-# move to new tiers.
+#: The DEFAULT_SCAN_PATHS entry that stands for every tracked Markdown file
+#: (``git ls-files``, ``.en.md`` included) outside MARKDOWN_EXCLUDES (#4457).
+#: A new ``.md`` is in scope the moment it is added: only a stable category
+#: of internal files is left out, never a file by name (that is
+#: PER_FILE_ALLOWLIST, below).
+MARKDOWN_ROOT = "*.md"
+
+#: Markdown that may name codenames: ``(kind, pattern, reason)``. *kind* is
+#: ``dir`` (a path prefix), ``segment`` (a directory of that name anywhere)
+#: or ``name`` (a file name, fnmatch). Each entry is a category of files
+#: written for maintainers or agents, or not ours, so a codename in it is
+#: not a leak. The hooks' ``exclude:`` mirrors this list
+#: (tests/lint/test_check_codename_leak_portal.py).
+MARKDOWN_EXCLUDES: tuple[tuple[str, str, str], ...] = (
+    ("dir", "docs/internal/",
+     "maintainer and agent playbooks; planning ids are their working vocabulary"),
+    ("dir", "changelog.d/",
+     "unreleased changelog fragments, which cite the issues and planning ids they close"),
+    ("name", "CHANGELOG*.md",
+     "release history (CHANGELOG.md, CHANGELOG-archive.md and the docs/CHANGELOG.md "
+     "copy the site publishes): it records which ticket shipped what"),
+    ("dir", ".github/",
+     "issue / PR templates and workflow notes for contributors"),
+    ("dir", ".agents/", "agent skills and role prompts (the SSOT)"),
+    ("dir", ".claude/", "agent adapters generated from .agents/"),
+    ("dir", ".cursor/", "agent adapters generated from .agents/"),
+    ("name", "CLAUDE.md", "agent instructions, wherever the directory"),
+    ("name", "AGENTS.md", "agent instructions, wherever the directory"),
+    ("dir", "tests/",
+     "test docs and fixtures; some hold codenames on purpose, as lint inputs"),
+    ("segment", "third_party",
+     "vendored upstream code and its docs; not our text"),
+)
+
+# Non-Markdown files in the default scope: the CLI entrypoint's --help, and
+# the other files (an OpenAPI spec, examples) under these doc directories.
+# Their Markdown comes from MARKDOWN_ROOT, never from a walk here.
 DEFAULT_SCAN_PATHS = [
-    # T0 — public README
-    "README.md",
-    "README.en.md",
-    # T3 — component README + entrypoint help text
-    "components/da-tools/README.md",
-    "components/da-portal/README.md",
-    "components/threshold-exporter/README.md",
-    "components/tenant-api/README.md",
+    MARKDOWN_ROOT,
     "components/da-tools/app/entrypoint.py",
-    # T1 — end-user docs (v2.8.0 #462: expanded into default scope after
-    # observed customer-facing leakage in benchmarks.md / cli-reference / etc).
-    # docs/internal/** intentionally excluded — codenames are legitimate there.
-    # Single-file entries are listed in both `.md` and `.en.md` forms to ensure
-    # both language editions are covered (directory entries cover both via
-    # rglob, but single-file entries do not).
     "docs/getting-started",
-    "docs/migration-guide.md",
-    "docs/migration-guide.en.md",
-    "docs/migration-engine.md",
-    "docs/migration-engine.en.md",
-    "docs/migration-toolkit-installation.md",
-    "docs/migration-toolkit-installation.en.md",
     "docs/integration",
     "docs/scenarios",
-    "docs/troubleshooting.md",
-    "docs/troubleshooting.en.md",
-    "docs/cheat-sheet.md",
-    "docs/cheat-sheet.en.md",
-    "docs/cli-reference.md",
-    "docs/cli-reference.en.md",
-    "docs/architecture-and-design.md",
-    "docs/architecture-and-design.en.md",
-    "docs/glossary.md",
-    "docs/glossary.en.md",
-    "docs/governance-security.md",
-    "docs/governance-security.en.md",
-    "docs/custom-rule-governance.md",
-    "docs/custom-rule-governance.en.md",
-    "docs/benchmarks.md",
-    "docs/benchmarks.en.md",
     "docs/api",
     "docs/design",
     "docs/adr",
-    "docs/shadow-monitoring-sop.md",
-    "docs/shadow-monitoring-sop.en.md",
-    "docs/vcs-integration-guide.md",
-    "docs/grafana-dashboards.md",
-    "docs/grafana-dashboards.en.md",
-    "docs/interactive-tools.md",
-    "docs/interactive-tools.en.md",
-    "rule-packs/README.md",
-    # T0 — the portal's own UI text (#4369, #4402). Not walked: the files the
-    # production bundle ships stand in for the tree (_lib_portal_bundle), and
-    # they are parsed, so only literals, JSX text and JSON strings are
-    # checked. Its README / CLAUDE.md are developer docs and do not ship.
+    # T0 — the portal's own UI text (#4369, #4402, #4465). Not walked: the
+    # files the production bundle ships stand in for the tree
+    # (_lib_portal_bundle), with the data files its sources fetch at run time
+    # (fetchPageData), and they are parsed, so only literals, JSX text and
+    # JSON strings are checked. Its Markdown is in MARKDOWN_ROOT.
     "tools/portal",
 ]
 
-# Wider set used by --scope full. Adds helm/ + tests/ where some internal
-# fixtures + lint self-tests legitimately reference codenames. Reserved for
-# manual periodic audit, not CI default.
+# Wider set used by --scope full: also the non-Markdown files under helm/ and
+# tests/, where some internal fixtures and lint self-tests legitimately
+# reference codenames. MARKDOWN_EXCLUDES hold here too. Reserved for manual
+# periodic audit, not CI default.
 FULL_SCAN_PATHS = DEFAULT_SCAN_PATHS + [
     "helm",
     "tests",
@@ -313,10 +328,15 @@ PORTAL_JSON_SUFFIX = ".json"
 #: The node driver (ESM). It loads the lockfile's typescript from the
 #: portal's own node_modules and the build's front-matter strip from
 #: esbuild-shared.mjs; reads ``[{path, source}]`` on stdin; prints one
-#: ``{path, nodes: [{start, end, text}], error}`` per file, where *start* / *end* are
-#: 1-based lines and *text* is the literal's source slice. Comments are trivia
-#: to the parser and are never visited. A typescript it cannot load is exit 3
-#: with the remedy on stderr.
+#: ``{path, nodes: [{start, end, text}], fetches: [{line, name, text}], error}``
+#: per file, where *start* / *end* are 1-based lines and *text* is the
+#: literal's source slice. Comments are trivia to the parser and are never
+#: visited. *fetches* is every use of the name ``fetchPageData`` other than
+#: its own definition and a plain import of it (#4465): a call whose first
+#: argument is a string literal carries that literal's value as *name*;
+#: anything else (another argument, an alias, the function passed as a
+#: value) has *name* null, and *text* is the code there. A typescript it
+#: cannot load is exit 3 with the remedy on stderr.
 NODE_DRIVER = r"""
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -356,6 +376,7 @@ const VISIBLE = new Set([
 const kindFor = (p) => p.endsWith('.tsx') ? ts.ScriptKind.TSX
   : p.endsWith('.ts') ? ts.ScriptKind.TS
   : p.endsWith('.jsx') ? ts.ScriptKind.JSX : ts.ScriptKind.JS;
+const FETCH = 'fetchPageData';
 const files = JSON.parse(readFileSync(0, 'utf8'));
 const results = [];
 for (const f of files) {
@@ -363,11 +384,35 @@ for (const f of files) {
   const sf = ts.createSourceFile(f.path, text, ts.ScriptTarget.Latest, true, kindFor(f.path));
   const line = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
   const nodes = [];
+  const fetches = [];
+  const literal = (a) => a && (a.kind === K.StringLiteral || a.kind === K.NoSubstitutionTemplateLiteral);
+  const onFetchName = (n) => {
+    const p = n.parent;
+    if (p.kind === K.ImportSpecifier || p.kind === K.ExportSpecifier) {
+      // `import { fetchPageData as f }`: its calls go by another name.
+      const imported = (p.propertyName || p.name).text;
+      if (imported === FETCH && p.name.text !== FETCH) {
+        fetches.push({ line: line(n.getStart(sf)), name: null, text: p.getText(sf) });
+      }
+      return;
+    }
+    if (p.kind === K.FunctionDeclaration && p.name === n) return;  // its definition
+    const callee = (p.kind === K.PropertyAccessExpression && p.name === n) ? p : n;
+    const call = callee.parent;
+    if (call && call.kind === K.CallExpression && call.expression === callee) {
+      const a = call.arguments[0];
+      fetches.push({ line: line(call.getStart(sf)), name: literal(a) ? a.text : null,
+                     text: call.getText(sf) });
+    } else {
+      fetches.push({ line: line(n.getStart(sf)), name: null, text: p.getText(sf) });
+    }
+  };
   const emit = (start, end) => {
     if (end <= start) return;
     nodes.push({ start: line(start), end: line(end - 1), text: text.slice(start, end) });
   };
   const visit = (n) => {
+    if (n.kind === K.Identifier && n.text === FETCH) onFetchName(n);
     if (n.kind === K.JsxText) {
       if (!n.containsOnlyTriviaWhiteSpaces) emit(n.pos, n.end);
     } else if (VISIBLE.has(n.kind)) {
@@ -379,40 +424,129 @@ for (const f of files) {
   // A file the parser could not read has literals it never saw: no verdict.
   const d = (sf.parseDiagnostics || [])[0];
   const error = d ? `${line(d.start)}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}` : null;
-  results.push({ path: f.path, nodes, error });
+  results.push({ path: f.path, nodes, fetches, error });
 }
 process.stdout.write(JSON.stringify(results));
 """
 
 
-#: The repo files the portal bundle ships, from the last
-#: :func:`portal_shipped_files` (a file outside the portal tree it imports
-#: or a symlink points at is one of them).
+#: The repo files the portal ships to a reader, from the last
+#: :func:`portal_shipped_files`: the bundle's inputs (a file outside the
+#: portal tree it imports or a symlink points at is one of them) and the data
+#: files its sources fetch at run time.
 _SHIPPED: frozenset[Path] = frozenset()
+
+#: Where a ``fetchPageData(name)`` file lives, relative to the repo root. The
+#: bundles run in ``/assets/jsx-loader.html`` (docs/assets/jsx-loader.html),
+#: and fetchPageData takes a bare file name, which the browser resolves
+#: against that document: ``/assets/<name>``, i.e. ``docs/assets/<name>`` in
+#: this repo (mkdocs publishes docs/, the da-portal image copies docs/assets/).
+PORTAL_PAGE_DIR = "docs/assets"
+#: fetchPageData's own check on *name* (api-fetch.js ``PAGE_DATA``).
+_PAGE_DATA_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:json|ya?ml)$")
 
 
 def is_portal_file(path: Path) -> bool:
-    """True for a file under ``tools/portal`` or one the portal bundle ships
-    from elsewhere in the repo: in the scan only when the bundle ships it,
-    and then read through a parser, never line by line."""
-    resolved = path.resolve()
-    return resolved in _SHIPPED or resolved.is_relative_to(PORTAL_DIR.resolve())
+    """True for a file the portal ships to a reader (#4457): one its bundle
+    ships, wherever in the repo, or a data file it fetches at run time. In
+    the scan only through the portal entry, and read through a parser, never
+    line by line. A file under ``tools/portal`` that does not ship (its
+    README, a test) is not one: a Markdown file there is read like any
+    other."""
+    return path.resolve() in _SHIPPED
 
 
-class PortalParseUnavailable(Exception):
+class ScopeUnavailable(Exception):
+    """The files to scan could not be listed: no verdict (exit 2)."""
+
+
+class PortalParseUnavailable(ScopeUnavailable):
     """The portal could not be read: no verdict (exit 2)."""
 
 
+def md_exclusion(rel: str) -> str | None:
+    """The MARKDOWN_EXCLUDES reason that leaves repo path *rel* (POSIX) out of
+    the Markdown scope, or None when it is scanned."""
+    parts = rel.split("/")
+    for kind, pattern, reason in MARKDOWN_EXCLUDES:
+        if ((kind == "dir" and rel.startswith(pattern))
+                or (kind == "segment" and pattern in parts[:-1])
+                or (kind == "name" and fnmatch.fnmatchcase(parts[-1], pattern))):
+            return reason
+    return None
+
+
+def tracked_markdown() -> list[Path]:
+    """Every tracked ``.md`` file (``git ls-files``, the index: a file staged
+    for the commit counts) outside MARKDOWN_EXCLUDES. Raises
+    :class:`ScopeUnavailable` when git cannot list them, or lists none: an
+    empty scope would read as a clean one."""
+    try:
+        proc = subprocess.run(["git", "ls-files", "-z", "--", "*.md"], cwd=REPO_ROOT,
+                              capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ScopeUnavailable(
+            f"git ls-files could not run ({e}): the Markdown was not scanned") from None
+    if proc.returncode != 0:
+        raise ScopeUnavailable(
+            f"git ls-files failed in {REPO_ROOT} "
+            f"({proc.stderr.decode('utf-8', 'replace').strip()}): the Markdown was not scanned")
+    rels = [r for r in proc.stdout.decode("utf-8").split("\0") if r]
+    if not rels:
+        raise ScopeUnavailable(
+            f"git ls-files lists no .md file in {REPO_ROOT}: the Markdown was not scanned")
+    return [REPO_ROOT / r for r in sorted(rels)
+            if md_exclusion(r) is None and (REPO_ROOT / r).is_file()]
+
+
+def runtime_data_files(sources: list[Path]) -> list[Path]:
+    """The data files the portal *sources* fetch at run time (#4465): the
+    string literal of each ``fetchPageData(...)`` call, as
+    ``PORTAL_PAGE_DIR/<name>``. Raises :class:`PortalParseUnavailable` for a
+    use of fetchPageData whose file cannot be read off the code (an argument
+    that is not a string literal, an alias, the function passed as a value),
+    a name fetchPageData itself refuses, or a name with no file behind it:
+    the lint cannot tell what that call shows a reader."""
+    out: set[Path] = set()
+    unknown: list[str] = []
+    page_dir = REPO_ROOT / PORTAL_PAGE_DIR
+    for path, parsed in _parse_sources(sources).items():
+        rel = (path.relative_to(REPO_ROOT).as_posix()
+               if path.is_relative_to(REPO_ROOT) else path.as_posix())
+        for f in parsed["fetches"]:
+            where = f"{rel}:{f['line']}: {' '.join(f['text'].split())[:120]}"
+            name = f["name"]
+            if name is None:
+                unknown.append(f"{where} (not a call with a string literal)")
+            elif not _PAGE_DATA_RE.match(name):
+                unknown.append(f"{where} (fetchPageData refuses {name!r})")
+            elif not (page_dir / name).is_file():
+                unknown.append(f"{where} ({PORTAL_PAGE_DIR}/{name} is not a file)")
+            else:
+                out.add((page_dir / name).resolve())
+    if unknown:
+        raise PortalParseUnavailable(
+            "the data file a fetchPageData use reads cannot be told from the code: "
+            + "; ".join(unknown)
+            + f"\nwrite fetchPageData('<file>') with the name of a file in {PORTAL_PAGE_DIR}/;"
+              " the portal's runtime data was not scanned")
+    return sorted(out)
+
+
 def portal_shipped_files() -> list[Path]:
-    """The repo files the portal's production bundle ships (the scan's
-    portal scope), wherever in the repo they live. Raises
-    :class:`PortalParseUnavailable` when they cannot be listed: an empty
-    scope would read as a clean one."""
+    """The repo files the portal ships to a reader (the scan's portal scope),
+    wherever in the repo they live: its production bundle's inputs, and the
+    data files those sources fetch at run time (:func:`runtime_data_files`).
+    Raises :class:`PortalParseUnavailable` when they cannot be listed: an
+    empty scope would read as a clean one."""
     global _SHIPPED
     try:
         files = _lib_portal_bundle.shipped_files(PORTAL_DIR, repo_root=REPO_ROOT)
     except _lib_portal_bundle.PortalBundleUnavailable as e:
         raise PortalParseUnavailable(f"{e}\nthe portal ({PORTAL_ROOT}) was not scanned") from None
+    data = runtime_data_files([f for f in files if f.suffix.lower() in PORTAL_SOURCE_SUFFIXES])
+    bundled = set(files)
+    files = files + [d for d in data if d not in bundled]
     _SHIPPED = frozenset(files)
     return files
 
@@ -448,8 +582,7 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
     unread is unscanned, not clean), a JSON file is not JSON, or a file is of
     a type nothing here reads."""
     out: dict[Path, list[tuple[int, ...]]] = {}
-    sources: list[dict] = []
-    by_label: dict[str, Path] = {}
+    sources: list[Path] = []
     for p in paths:
         suffix = p.suffix.lower()
         try:
@@ -469,19 +602,49 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
             raise PortalParseUnavailable(
                 f"{p.as_posix()} ships in the portal bundle, and nothing here reads a "
                 f"{suffix or 'suffix-less'} file: its text was not scanned")
-        label = p.as_posix()
-        by_label[label] = p
-        sources.append({"path": label, "source": text})
-    if not sources:
+        sources.append(p)
+    for p, parsed in _parse_sources(sources, portal_dir=portal_dir).items():
+        out[p] = parsed["nodes"]
+    return out
+
+
+#: Parse results by (portal, path, text), so the scope (fetchPageData) and
+#: the scan (visible text) start node once for the same files.
+_PARSE_CACHE: dict[tuple[str, str, str], dict] = {}
+
+
+def _parse_sources(paths: list[Path], *, portal_dir: Path = PORTAL_DIR) -> dict[Path, dict]:
+    """``{path: {"nodes": [(start, end, text)], "fetches": [...]}}`` for each
+    portal source in *paths*, through the TypeScript parser (NODE_DRIVER)
+    that *portal_dir*'s lockfile pins. Raises :class:`PortalParseUnavailable`
+    as :func:`extract_visible_text` documents."""
+    portal = str(portal_dir.resolve())
+    out: dict[Path, dict] = {}
+    todo: list[dict] = []
+    by_label: dict[str, tuple[Path, str]] = {}
+    for p in paths:
+        try:
+            text = p.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError) as e:
+            raise PortalParseUnavailable(
+                f"{p.as_posix()} ships in the portal bundle and cannot be read as UTF-8 "
+                f"({e}): its text was not scanned") from None
+        cached = _PARSE_CACHE.get((portal, p.as_posix(), text))
+        if cached is not None:
+            out[p] = cached
+            continue
+        by_label[p.as_posix()] = (p, text)
+        todo.append({"path": p.as_posix(), "source": text})
+    if not todo:
         return out
     node = _lib_engine.locate("node")
     if isinstance(node, _lib_engine.NoVerdict):
         raise PortalParseUnavailable(
             f"{node.reason}; the portal sources under {PORTAL_ROOT} were not scanned")
-    env = dict(os.environ, DA_PORTAL_DIR=str(portal_dir.resolve()))
+    env = dict(os.environ, DA_PORTAL_DIR=portal)
     result = _lib_engine.run(node, "visible-text",
                              ["--input-type=module", "-e", NODE_DRIVER],
-                             stdin_text=json.dumps(sources), env=env, timeout=180,
+                             stdin_text=json.dumps(todo), env=env, timeout=180,
                              expect={"paths": list(by_label)})
     if isinstance(result, _lib_engine.NoVerdict):
         raise PortalParseUnavailable(
@@ -492,8 +655,11 @@ def extract_visible_text(paths: list[Path], *, portal_dir: Path = PORTAL_DIR,
             "typescript could not parse " + "; ".join(unparsed)
             + " — its literals were not scanned (lint_jsx_syntax.py names the syntax error)")
     for r in result.data:
-        out[by_label[r["path"]]] = [(n["start"], n["end"], n["text"])
-                                    for n in r["nodes"]]
+        p, text = by_label[r["path"]]
+        parsed = {"nodes": [(n["start"], n["end"], n["text"]) for n in r["nodes"]],
+                  "fetches": r["fetches"]}
+        _PARSE_CACHE[(portal, r["path"], text)] = parsed
+        out[p] = parsed
     return out
 
 
@@ -519,41 +685,59 @@ def _is_code_comment(line: str, suffix: str) -> bool:
 
 
 def iter_files(scan_paths: list[str]) -> list[Path]:
-    """The files under *scan_paths*. The portal entry stands for the files
-    its bundle ships (:func:`portal_shipped_files`), so this raises
-    :class:`PortalParseUnavailable` when they cannot be listed."""
+    """The files under *scan_paths*, each once. The portal entry stands for
+    the files the portal ships (:func:`portal_shipped_files`), the Markdown
+    entry for every tracked ``.md`` outside MARKDOWN_EXCLUDES
+    (:func:`tracked_markdown`); a directory entry adds its other files. Raises
+    :class:`ScopeUnavailable` when either list cannot be had."""
+    global _SHIPPED
     allowlist_paths = {(REPO_ROOT / rel).resolve() for rel in PER_FILE_ALLOWLIST}
-    # First, so a shipped file elsewhere in the repo is not also walked as a
+    # First, so a shipped file elsewhere in the repo is not also read as a
     # line-by-line file by another entry.
-    shipped = (portal_shipped_files()
-               if any(e.rstrip("/") == PORTAL_ROOT for e in scan_paths) else [])
+    if any(e.rstrip("/") == PORTAL_ROOT for e in scan_paths):
+        shipped = portal_shipped_files()
+    else:
+        shipped, _SHIPPED = [], frozenset()
     out: list[Path] = []
+    seen: set[Path] = set()
+
+    def add(f: Path) -> None:
+        r = f.resolve()
+        if r not in seen and r not in allowlist_paths:
+            seen.add(r)
+            out.append(f)
+
     for entry in scan_paths:
-        p = REPO_ROOT / entry
         if entry.rstrip("/") == PORTAL_ROOT:
-            out.extend(f for f in shipped if f not in allowlist_paths)
+            for f in shipped:
+                add(f)
             continue
+        if entry == MARKDOWN_ROOT:
+            for f in tracked_markdown():
+                if not is_portal_file(f):
+                    add(f)
+            continue
+        p = REPO_ROOT / entry
         if not p.exists():
             continue
-        if p.is_file():
-            if p.resolve() not in allowlist_paths and not is_portal_file(p):
-                out.append(p)
-            continue
-        for child in p.rglob("*"):
+        children = [p] if p.is_file() else sorted(p.rglob("*"))
+        for child in children:
             if not child.is_file():
                 continue
             if child.name in SKIP_FILE_NAMES:
                 continue
             if child.suffix.lower() in SKIP_EXT:
                 continue
-            if child.resolve() in allowlist_paths:
+            # Markdown is in scope through MARKDOWN_ROOT only (#4457), so
+            # MARKDOWN_EXCLUDES hold whatever entry reaches a file.
+            if child.suffix.lower() == ".md":
                 continue
-            # The portal is in scope only through its own entry: what its
-            # bundle ships, not what its tree holds (#4402); a shipped file
+            # The portal is in scope only through its own entry: what it
+            # ships, not what its tree holds (#4402); a shipped file
             # elsewhere is read through the parser, from that entry.
             if is_portal_file(child):
                 continue
-            out.append(child)
+            add(child)
     return out
 
 
@@ -630,7 +814,8 @@ def main() -> int:
         "--scope",
         choices=["default", "full"],
         default="default",
-        help="default: T0 + core component READMEs. full: also T1 + remaining T3.",
+        help="default: every tracked .md but the excluded categories, the CLI help, "
+             "the portal. full: also the other files under helm/ and tests/.",
     )
     parser.add_argument(
         "--full-scan",
@@ -652,7 +837,7 @@ def main() -> int:
     scan_paths = FULL_SCAN_PATHS if args.scope == "full" else DEFAULT_SCAN_PATHS
     try:
         files = iter_files(scan_paths)
-    except PortalParseUnavailable as e:
+    except ScopeUnavailable as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
@@ -719,8 +904,9 @@ def main() -> int:
     print(
         f"\nFAIL {total} codename leak(s) (mode={scan_mode}, scope={args.scope}).\n"
         f"  Codenames (Phase .c / Track A / TD-NNN / PR-N / S#NN / HA-NN /\n"
-        f"  letter-id like C-12) belong in CHANGELOG.md or docs/internal/**\n"
-        f"  only — never in user-facing surfaces. Replace with feature names\n"
+        f"  letter-id like C-12) belong only in CHANGELOG.md, docs/internal/**\n"
+        f"  and the other MARKDOWN_EXCLUDES categories — never in user-facing\n"
+        f"  surfaces. Replace with feature names\n"
         f"  or version labels.\n"
         f"\n"
         f"  If a finding is intentional, add to PR description:\n"

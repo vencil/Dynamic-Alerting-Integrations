@@ -9,10 +9,14 @@ Pinned contracts
    still a string. A JSON data file: every string token, keys included.
 2. **Diff mode reads a shipped file whole**: a file a PR first imports
    into the bundle ships all its old text.
-3. **Scope is what the bundle ships** (esbuild's metafile, ``build.mjs
+3. **Scope is what the portal ships** (esbuild's metafile, ``build.mjs
    --inputs``): an imported JSON file is scanned, and so is a repo file
-   outside the portal that it imports or a symlink points at; a README /
-   CLAUDE.md / a source nothing imports is not.
+   outside the portal that it imports or a symlink points at; a source
+   nothing imports is not. A data file the sources fetch at run time
+   (``fetchPageData('<literal>')``, #4465) is scanned too; a fetchPageData
+   use whose file cannot be read off the code is exit 2. A Markdown file
+   under the portal is not a portal file (#4457): it is in the Markdown
+   scope like any other.
 4. **No verdict is exit 2**: no node, no typescript under the portal, or
    inputs that cannot be listed (a build that fails, no esbuild, none of the
    portal's own files among them), an input outside the repo or not a
@@ -136,12 +140,25 @@ def test_a_shipped_file_that_is_not_utf8_is_no_verdict(tmp_path, name, data):
         ccl.extract_visible_text([path])
 
 
-def test_portal_files_are_those_under_the_portal_tree():
-    assert ccl.is_portal_file(_PORTAL / "src" / "x" / "a.jsx")
-    assert ccl.is_portal_file(_PORTAL / "entries" / "a.entry.jsx")
-    assert ccl.is_portal_file(_PORTAL / "src" / "data.json")
+def test_portal_files_are_those_it_ships_not_those_under_its_tree(monkeypatch):
+    """#4457: being under tools/portal does not make a file the portal's; a
+    file it does not ship (its README) is read like any other file."""
+    shipped = _PORTAL / "src" / "x" / "a.jsx"
+    monkeypatch.setattr(ccl, "_SHIPPED", frozenset({shipped.resolve()}))
+    assert ccl.is_portal_file(shipped)
+    assert not ccl.is_portal_file(_PORTAL / "README.md")
+    assert not ccl.is_portal_file(_PORTAL / "src" / "x" / "b.jsx")
     assert not ccl.is_portal_file(REPO_ROOT / "docs" / "a.js")
-    assert not ccl.is_portal_file(REPO_ROOT / "tools" / "portalx" / "a.jsx")
+
+
+def test_the_portal_readme_is_scanned():
+    """#4457: tools/portal/README.md is a Markdown file of the repo, not a
+    portal file that the bundle leaves out."""
+    _require_bundler()
+    scanned = {p.relative_to(REPO_ROOT).as_posix() for p in ccl.iter_files(ccl.DEFAULT_SCAN_PATHS)}
+    assert "tools/portal/README.md" in scanned
+    assert "tools/portal/src/interactive/tools/_common/README.md" in scanned
+    assert "tools/portal/CLAUDE.md" not in scanned
 
 
 def test_a_shipped_file_outside_the_portal_is_a_portal_file(monkeypatch):
@@ -442,6 +459,101 @@ def test_a_failed_listing_is_exit_2_not_an_empty_scope(monkeypatch, capsys):
     assert rc == 2 and "no inputs (test)" in out, out
 
 
+# ── runtime data: the files fetchPageData('...') reads (#4465) ─────────────
+
+_API = "export async function fetchPageData(name) { return fetch(name); }\n"
+
+
+def _fetching_fixture(tmp_path: Path, call: str, *, data: str | None = '{"title": "Wave 2"}\n',
+                      extra: str = "") -> Path:
+    """A portal whose tool fetches through *call*, with
+    docs/assets/page.json holding *data* (None: no such file)."""
+    tool = ("import { fetchPageData } from './api.js';\n" + extra
+            + f"export default () => {{ {call}; return <p>x</p>; }};\n")
+    repo_files = {} if data is None else {"docs/assets/page.json": data}
+    return _portal_fixture(tmp_path, files={"src/tool.jsx": tool, "src/api.js": _API},
+                           repo_files=repo_files)
+
+
+@pytest.mark.parametrize("call", ["fetchPageData('page.json')", 'fetchPageData("page.json")',
+                                  "fetchPageData(`page.json`)"])
+def test_a_data_file_the_portal_fetches_is_scanned(tmp_path, monkeypatch, capsys, call):
+    """Not imported, so not a bundle input; its strings reach the reader all
+    the same."""
+    _require_bundler()
+    _use_fixture(monkeypatch, _fetching_fixture(tmp_path, call))
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 1, out
+    assert "docs/assets/page.json:1: [Wave N] 'Wave 2'" in out, out
+
+
+def test_a_clean_fetched_data_file_passes(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    root = _fetching_fixture(tmp_path, "fetchPageData('page.json')", data='{"title": "ok"}\n')
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 0, out
+    assert ccl.is_portal_file(root / "docs" / "assets" / "page.json")
+
+
+@pytest.mark.parametrize("call,extra,why", [
+    ("fetchPageData(name)", "const name = 'page.json';\n", "not a call with a string literal"),
+    ("fetchPageData(`${'page'}.json`)", "", "not a call with a string literal"),
+    ("fetchPageData('pa' + 'ge.json')", "", "not a call with a string literal"),
+    ("fetchPageData()", "", "not a call with a string literal"),
+    ("[1].map(fetchPageData)", "", "not a call with a string literal"),
+    ("fetchPageData('../page.json')", "", "fetchPageData refuses"),
+    ("fetchPageData('missing.json')", "", "docs/assets/missing.json is not a file"),
+])
+def test_a_fetch_whose_file_cannot_be_told_is_exit_2(tmp_path, monkeypatch, capsys, call, extra, why):
+    _require_bundler()
+    _use_fixture(monkeypatch, _fetching_fixture(tmp_path, call, extra=extra))
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2, out
+    assert why in out and "src/tool.jsx:" in out, out
+    assert "runtime data was not scanned" in out, out
+
+
+def test_an_aliased_fetch_is_exit_2(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    tool = ("import { fetchPageData as get } from './api.js';\n"
+            "export default () => { get('page.json'); return <p>x</p>; };\n")
+    root = _portal_fixture(tmp_path, files={"src/tool.jsx": tool, "src/api.js": _API},
+                           repo_files={"docs/assets/page.json": '{"title": "Wave 2"}\n'})
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2 and "fetchPageData as get" in out, out
+
+
+def test_a_member_call_is_read(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    tool = ("import * as api from './api.js';\n"
+            "export default () => { api.fetchPageData('page.json'); return <p>x</p>; };\n")
+    root = _portal_fixture(tmp_path, files={"src/tool.jsx": tool, "src/api.js": _API},
+                           repo_files={"docs/assets/page.json": '{"title": "Wave 2"}\n'})
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 1 and "docs/assets/page.json:1:" in out, out
+
+
+def test_layer2_reads_a_fetched_data_file(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    rc, out = _layer2(monkeypatch, capsys,
+                      _fetching_fixture(tmp_path, "fetchPageData('page.json')",
+                                        data='{"t": "Track A"}\n'))
+    assert rc == 1 and "docs/assets/page.json:1:" in out, out
+
+
+def test_the_repo_portal_fetches_its_data_files():
+    """The live tree: every fetchPageData call names a file, and they are in
+    the scope (the three docs/assets data files today)."""
+    _require_bundler()
+    shipped = _shipped()
+    fetched = {"docs/assets/platform-data.json", "docs/assets/template-data.json",
+               "docs/assets/recommendation-data.json"}
+    assert fetched <= shipped, sorted(fetched - shipped)
+
+
 # ── Layer 2 reads the portal through the same parser and scope ─────────────
 
 def _gate():
@@ -539,13 +651,25 @@ def test_the_portal_is_in_the_default_scan():
 HOOK_IDS = ("codename-leak-check", "codename-gate-check")
 
 
-def _hook_files_regex(hook_id: str) -> re.Pattern[str]:
+class _HookFilter:
+    """A hook's ``files:`` and ``exclude:``, as pre-commit applies them."""
+
+    def __init__(self, files: str, exclude: str | None):
+        self.files = re.compile(files)
+        self.exclude = re.compile(exclude) if exclude else None
+
+    def search(self, path: str) -> bool:
+        return bool(self.files.search(path)) and not (
+            self.exclude is not None and self.exclude.search(path))
+
+
+def _hook_files_regex(hook_id: str) -> _HookFilter:
     cfg = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
     hooks = [h for repo in cfg["repos"] for h in repo.get("hooks", [])
              if h.get("id") == hook_id]
     assert len(hooks) == 1, hooks
     assert "files" in hooks[0], f"{hook_id} lost its files: filter"
-    return re.compile(hooks[0]["files"])
+    return _HookFilter(hooks[0]["files"], hooks[0].get("exclude"))
 
 
 def _shipped() -> set[str]:
@@ -556,10 +680,13 @@ def _shipped() -> set[str]:
 def _in_scope(rel: str, shipped: set[str]) -> bool:
     if rel in shipped:      # a file the portal ships from elsewhere in the repo too
         return True
-    if rel.startswith(ccl.PORTAL_ROOT + "/"):     # only what the bundle ships
-        return rel in shipped
+    if rel.endswith(".md"):     # every Markdown file but the excluded categories
+        return ccl.md_exclusion(rel) is None
+    if rel.startswith(ccl.PORTAL_ROOT + "/"):     # only what the portal ships
+        return False
     return any(rel == e or rel.startswith(e.rstrip("/") + "/")
-               for e in ccl.DEFAULT_SCAN_PATHS if e != ccl.PORTAL_ROOT)
+               for e in ccl.DEFAULT_SCAN_PATHS
+               if e not in (ccl.PORTAL_ROOT, ccl.MARKDOWN_ROOT))
 
 
 def _tracked() -> list[str]:
@@ -597,7 +724,10 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
     assert not extra, f"{hook_id} files: matches files outside the scan: {extra[:10]}"
     assert not missing, f"{hook_id} files: misses files in the scan: {missing[:10]}"
     for entry in ccl.DEFAULT_SCAN_PATHS:
-        if entry == ccl.PORTAL_ROOT:
+        if entry == ccl.MARKDOWN_ROOT:
+            probes = ["probe.md", "probe.en.md", "docs/new/probe.md", "tools/portal/README.md",
+                      "helm/x/README.md", "docs/internalx/probe.md", "testsx/probe.md"]
+        elif entry == ccl.PORTAL_ROOT:
             probes = [f"{entry}/src/x/probe.jsx", f"{entry}/src/x/probe.json",
                       f"{entry}/entries/probe.entry.jsx", f"{entry}/src/probe.tsx"]
         elif (REPO_ROOT / entry).is_file() or "." in Path(entry).name:
@@ -607,8 +737,12 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
         for probe in probes:
             assert pat.search(probe), f"{hook_id} files: does not match {probe!r}"
     for outside in ("CHANGELOG.md", "docs/internal/dev-rules.md", "tools/portal/build.mjs",
-                    "tools/portal/README.md", "tools/portal/CLAUDE.md",
+                    "tools/portal/CLAUDE.md", "docs/CHANGELOG.md", "CHANGELOG-archive.md",
+                    "changelog.d/1-x.md", ".github/x.md", ".agents/x/SKILL.md",
+                    ".claude/x.md", ".cursor/x.md", "tests/x/README.md", "a/AGENTS.md",
+                    "components/x/third_party/y/README.md",
                     "tools/portal/node_modules/x/index.js", "tools/portal/tests/a.test.ts",
-                    "tools/portal/srcx/a.jsx", "docs/README.md",
-                    "tools/portal/src/x/README.md"):
+                    "tools/portal/srcx/a.jsx", "docs/assets/flows.json"):
         assert not pat.search(outside), f"{hook_id}: {outside}"
+        if outside.endswith(".md"):
+            assert ccl.md_exclusion(outside), outside

@@ -268,19 +268,26 @@ def test_esbuild_parse_needs_one_result_per_input():
 
 
 def test_visible_text_needs_one_result_per_input_with_well_formed_nodes():
-    """#4369: check_codename_leak's portal driver."""
+    """#4369: check_codename_leak's portal driver; #4465: and its fetches."""
     proof = E.PROOFS[("node", "visible-text")]
-    two = ('[{"path":"a","nodes":[{"start":1,"end":2,"text":"x"}]},'
-           '{"path":"b","nodes":[]}]')
+    two = ('[{"path":"a","nodes":[{"start":1,"end":2,"text":"x"}],"fetches":[]},'
+           '{"path":"b","nodes":[],"fetches":[{"line":3,"name":"d.json","text":"f()"},'
+           '{"line":4,"name":null,"text":"f(x)"}]}]')
     assert len(proof(_cp(0, two), {"paths": ["b", "a"]})) == 2
-    bad_node = '[{"path":"a","nodes":[{"start":"1","end":2,"text":"x"}]}]'
-    no_nodes = '[{"path":"a"}]'
-    doubled = '[{"path":"a","nodes":[]},{"path":"a","nodes":[]}]'
-    gated = '[{"path":"a","nodes":[{"start":3,"end":3,"text":"x","gate":[1,3]}]}]'
+    bad_node = '[{"path":"a","nodes":[{"start":"1","end":2,"text":"x"}],"fetches":[]}]'
+    no_nodes = '[{"path":"a","fetches":[]}]'
+    no_fetches = '[{"path":"a","nodes":[]}]'
+    no_name = '[{"path":"a","nodes":[],"fetches":[{"line":1,"text":"f()"}]}]'
+    bad_name = '[{"path":"a","nodes":[],"fetches":[{"line":1,"name":2,"text":"f()"}]}]'
+    doubled = '[{"path":"a","nodes":[],"fetches":[]},{"path":"a","nodes":[],"fetches":[]}]'
+    gated = ('[{"path":"a","nodes":[{"start":3,"end":3,"text":"x","gate":[1,3]}],'
+             '"fetches":[]}]')
     assert proof(_cp(0, gated), {"paths": ["a"]})[0]["nodes"][0]["gate"] == [1, 3]
-    bad_gate = '[{"path":"a","nodes":[{"start":3,"end":3,"text":"x","gate":[1]}]}]'
+    bad_gate = ('[{"path":"a","nodes":[{"start":3,"end":3,"text":"x","gate":[1]}],'
+                '"fetches":[]}]')
     for rc, out, paths in [(0, two, ["a", "b", "c"]), (3, two, ["a", "b"]),
-                           (0, bad_gate, ["a"]),
+                           (0, bad_gate, ["a"]), (0, no_fetches, ["a"]),
+                           (0, no_name, ["a"]), (0, bad_name, ["a"]),
                            (0, "[]", ["a"]), (0, no_nodes, ["a"]), (0, bad_node, ["a"]),
                            (0, "nope", ["a"]), (0, doubled, ["a", "b"])]:
         with pytest.raises(E.NoProof):

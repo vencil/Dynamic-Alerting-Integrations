@@ -264,3 +264,114 @@ class TestBypassTag:
         )
         result = parse_bypass_tag(body, "codename-leak")
         assert result == "For codename leak."
+
+
+# ---------------------------------------------------------------------------
+# Markdown scope (#4457): every tracked .md but the excluded categories
+# ---------------------------------------------------------------------------
+import subprocess  # noqa: E402
+
+
+def _git(root: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, timeout=60)
+
+
+def _repo(tmp_path: Path, tracked: dict[str, str],
+          untracked: dict[str, str] | None = None) -> Path:
+    root = tmp_path / "repo"
+    for rel, text in {**tracked, **(untracked or {})}.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    _git(root, "init", "-q")
+    _git(root, "add", "--", *tracked)
+    return root
+
+
+class TestMarkdownScope:
+    def test_every_exclusion_is_a_category_with_a_reason(self):
+        for kind, pattern, reason in ccl.MARKDOWN_EXCLUDES:
+            assert kind in ("dir", "segment", "name"), kind
+            assert kind != "dir" or pattern.endswith("/"), pattern
+            assert len(reason) >= 20, (pattern, reason)
+
+    @pytest.mark.parametrize("rel", [
+        "docs/internal/dev-rules.md", "docs/internal/a/b.en.md", "changelog.d/1-x.md",
+        "CHANGELOG.md", "CHANGELOG-archive.md", "docs/CHANGELOG.md",
+        ".github/PULL_REQUEST_TEMPLATE.md", ".agents/skills/x/SKILL.md",
+        ".claude/skills/x/SKILL.md", ".cursor/rules/x.md", "CLAUDE.md",
+        "tools/portal/CLAUDE.md", "AGENTS.md", "x/AGENTS.md", "tests/README.md",
+        "tests/e2e/QUICKSTART.md", "components/x/app/third_party/y/README.md",
+    ])
+    def test_excluded(self, rel):
+        assert ccl.md_exclusion(rel)
+
+    @pytest.mark.parametrize("rel", [
+        "README.md", "README.en.md", "SECURITY.md", "docs/index.en.md",
+        "docs/README-root.md", "tools/portal/README.md",
+        "tools/portal/src/interactive/tools/_common/README.md", "helm/vector/README.md",
+        "try-local/README.md", "components/recipe-preview/README.md",
+        "components/x/QUICKSTART.md", "docs/internalx/a.md", "testsx/a.md",
+        "third_party.md", "docs/CHANGELOG-guide/x.md", "docs/new-page.md",
+    ])
+    def test_scanned(self, rel):
+        assert ccl.md_exclusion(rel) is None
+
+    def test_a_new_tracked_md_is_in_scope_without_a_list_entry(self, tmp_path, monkeypatch):
+        root = _repo(tmp_path, tracked={
+            "README.md": "x\n", "docs/brand-new.md": "x\n", "docs/brand-new.en.md": "x\n",
+            "docs/internal/a.md": "x\n", "changelog.d/1-a.md": "x\n",
+            "tools/portal/README.md": "x\n", "tools/portal/CLAUDE.md": "x\n",
+            "docs/CHANGELOG.md": "x\n",
+        }, untracked={"docs/untracked.md": "x\n"})
+        monkeypatch.setattr(ccl, "REPO_ROOT", root)
+        got = {p.relative_to(root).as_posix() for p in ccl.iter_files([ccl.MARKDOWN_ROOT])}
+        assert got == {"README.md", "docs/brand-new.md", "docs/brand-new.en.md",
+                       "tools/portal/README.md"}
+
+    def test_a_walked_directory_does_not_bring_back_an_excluded_md(self, tmp_path, monkeypatch):
+        root = _repo(tmp_path, tracked={
+            "docs/integration/a.md": "x\n", "docs/integration/CLAUDE.md": "x\n",
+            "docs/integration/ex.yaml": "x: 1\n",
+        })
+        monkeypatch.setattr(ccl, "REPO_ROOT", root)
+        got = [p.relative_to(root).as_posix()
+               for p in ccl.iter_files([ccl.MARKDOWN_ROOT, "docs/integration"])]
+        assert sorted(got) == ["docs/integration/a.md", "docs/integration/ex.yaml"]
+
+    def test_the_per_file_allowlist_still_holds(self, tmp_path, monkeypatch):
+        root = _repo(tmp_path, tracked={"docs/glossary.md": "x\n", "docs/a.md": "x\n"})
+        monkeypatch.setattr(ccl, "REPO_ROOT", root)
+        got = [p.relative_to(root).as_posix() for p in ccl.iter_files([ccl.MARKDOWN_ROOT])]
+        assert got == ["docs/a.md"]
+
+    @staticmethod
+    def _main(monkeypatch, capsys, root: Path) -> tuple[int, str]:
+        monkeypatch.setattr(ccl, "REPO_ROOT", root)
+        monkeypatch.setattr(ccl, "DEFAULT_SCAN_PATHS", [ccl.MARKDOWN_ROOT])
+        monkeypatch.setattr(sys, "argv", ["check_codename_leak.py", "--full-scan", "--ci"])
+        monkeypatch.delenv("PR_BODY", raising=False)
+        rc = ccl.main()
+        out = capsys.readouterr()
+        return rc, out.out + out.err
+
+    def test_a_codename_in_a_new_md_fails(self, tmp_path, monkeypatch, capsys):
+        root = _repo(tmp_path, tracked={"helm/new/README.md": "# chart\n\nsince Wave 3\n",
+                                        "docs/internal/a.md": "Wave 3 notes\n"})
+        rc, out = self._main(monkeypatch, capsys, root)
+        assert rc == 1, out
+        assert "helm/new/README.md:3: [Wave N] 'Wave 3'" in out, out
+        assert "docs/internal/a.md" not in out, out
+
+    @pytest.mark.parametrize("break_it", ["not-a-repo", "no-md"])
+    def test_markdown_that_cannot_be_listed_is_exit_2(self, tmp_path, monkeypatch, capsys,
+                                                      break_it):
+        if break_it == "not-a-repo":
+            root = tmp_path / "plain"
+            root.mkdir()
+            (root / "README.md").write_text("Wave 3\n", encoding="utf-8")
+            monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+        else:
+            root = _repo(tmp_path, tracked={"a.txt": "x\n"})
+        rc, out = self._main(monkeypatch, capsys, root)
+        assert rc == 2, out
+        assert "the Markdown was not scanned" in out, out
