@@ -343,7 +343,7 @@ VictoriaLogs 的查詢端點逐一列名放行，不用前綴比對。`helm/fede
 - **查詢文字裡的 `| limit` 抬不高上限，靠的是 VictoriaLogs 的行為。** 「請求的 `limit` 是查詢的最後一個 pipe」是對照 VictoriaLogs v1.53.0（`helm/victorialogs` 目前釘的版本）原始碼確認的；gateway 的 E2E 用模擬日誌庫，驗證的是 gateway 擋下或放行哪些請求，驗不到這一點。升級 VictoriaLogs 時要重新確認。
 - **對映與選擇的變更有延遲。** 產生器每隔一段時間（預設 30 秒）才讀一次，寫入之後還要等 kubelet 同步 ConfigMap 與 Vector 的下一次檢查；讀不到輸入時沿用上一份，期間租戶的副本照舊（剛開旗標的租戶沒有副本、剛縮小的選擇還沒套用），仍在平台策展的範圍內。`GET` 回的是租戶的選擇，不是 Vector 此刻實際套用的設定。
 - **產生器讀得到兩份輸入 ConfigMap 的全部內容。** Kubernetes 的 Role 只能限到 ConfigMap、限不到 key，所以產生器的 service account 讀得到整份 state ConfigMap 與 conf.d ConfigMap（conf.d 可能含 SMTP 密碼與 webhook URL）。這份權限只在產生器自己的 Pod 上；Vector 的 Pod 不持有它。
-- **投影租戶數受 ConfigMap 大小限制。** 整份 Vector 設定放在一個 ConfigMap 裡，而 ConfigMap 的內容上限是 1 MiB。以 chart 預設的樣板量測，不含租戶約 47 KB，每多一個投影租戶約 2.9 KB，所以大約 340 個投影租戶就會寫不進去；寫不進去時上一份設定照舊生效，新開旗標的租戶得不到副本，並由寫入失敗的告警通知。要超過這個數量，得先把設定拆成多個 ConfigMap，或讓每個租戶的設定變小。
+- **投影租戶數受 ConfigMap 大小限制。** 整份 Vector 設定放在一個 ConfigMap 裡，而 ConfigMap 的內容上限是 1 MiB。以 chart 預設的樣板量測，不含租戶約 47 KB，每多一個投影租戶約 2.9 KB，所以大約 340 個投影租戶就會寫不進去。產生器在寫入前以 API server 的算法量大小：超過 85% 時發 warning，超過上限時拒收這次結果（不送出），上一份設定照舊生效，新開旗標的租戶得不到副本。要超過這個數量，得先把設定拆成多個 ConfigMap，或讓每個租戶的設定變小。
 - **全新安裝時，Vector 要等產生器第一次寫入。** 輸出 ConfigMap 還沒有 `vector.yaml` 時，Vector 找不到設定而退出、重啟，直到產生器寫入、kubelet 同步之後才正常運作；只發生在第一次安裝。之後產生器拉不到映像或起不來，Vector 照舊跑最後一份設定、照常送日誌，只是租戶分區不再跟著帳本與 conf.d 變動（`LogProjectionGeneratorStuck` 告警）。
 - **產生器的 tenant-api 版本是另釘的。** 它不必跟著每次 tenant-api 發版，只有產生器或紀錄格式改了才需要升；帳本 schema 比它新、或可見度紀錄有它不認得的鍵時，它拒收並沿用上一份，由告警提醒升版。
 - **只能選欄位，不能選日誌類別。** 平台目前只策展 `federation_audit` 一個類別，選類別等於「全部或不投影」。平台策展第二個類別時再擴充成類別加欄位。
