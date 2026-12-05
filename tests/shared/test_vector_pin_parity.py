@@ -108,7 +108,7 @@ def test_ci_pin_matches_the_deployed_image_tag() -> None:
     release is comparable, so the suffix is stripped rather than matched.
 
     ⛔ Read via ``yaml.safe_load``, NOT a ``^\\s*tag:`` regex: values.yaml holds a
-    SECOND ``tag:`` key (the projection-gate exposer image), so a text match here
+    SECOND ``tag:`` key (the log-projection sidecar's tenant-api image), so a text match here
     is ambiguous and would silently compare the wrong one. Structured file →
     parse the structure.
     """

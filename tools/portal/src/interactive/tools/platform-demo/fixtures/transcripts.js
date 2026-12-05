@@ -14,10 +14,8 @@ purpose: |
   which validate-config and generate-routes read; migrate ran on
   tests/fixtures/legacy-dummy.yml saved as legacy_rules.yaml; baseline
   ran against a local stub Prometheus, so its numbers are synthetic.
-  migrate's `sample` is its two conf.d files (migration_output/.migration/conf.d/
-  <tenant>.yaml, then _defaults.yaml), each under a `# ── <path> ──` line;
-  `--no-dictionary` because with the dictionary on, every rule in that
-  fixture is routed to a golden-standard pack and both files come out empty.
+  migrate's `sample` is the migrated rule file it wrote, under a
+  `# ── <path> ──` line.
 
   When a CLI flag or message changes, re-run and re-capture — do not
   hand-edit the output. Guards in tests/dx/test_platform_demo_commands.py:
@@ -73,7 +71,7 @@ tenants:
     terminal: [
       '$ da-tools migrate legacy_rules.yaml --tenant demo-tenant --owner team-db --expiry 2099-12-31 -o migration_output',
       '',
-      '[✓] 已遷移 1 條告警、0 條 recording rule；3 條改用黃金標準（見報告）',
+      '[✓] 已遷移 4 條告警、0 條 recording rule（平台規則對照見報告）',
       '📁 規則檔 migration_output/.migration/migrated/demo-tenant/rules.yml、對照 migration_output/.migration/mapping/demo-tenant.yaml、報告 migration_output/migration-report-demo-tenant.txt',
       '⚠️  規則檔交給抓取原始指標的那台 Prometheus 載入（federation 架構下是 edge）。',
     ],
@@ -84,6 +82,39 @@ tenants:
 groups:
 - name: mysql-alerts-legacy
   rules:
+  - alert: MySQLTooManyConnections
+    expr: mysql_global_status_threads_connected{tenant="demo-tenant"} > 150
+    for: 5m
+    labels:
+      severity: warning
+      tenant: demo-tenant
+      da_migrated: 'true'
+    annotations:
+      summary: Too many connections on {{ $labels.instance }}
+      owner: team-db
+      expiry: '2099-12-31'
+  - alert: MySQLHighSlowQueries
+    expr: rate(mysql_global_status_slow_queries{tenant="demo-tenant"}[5m]) > 0.5
+    for: 5m
+    labels:
+      severity: warning
+      tenant: demo-tenant
+      da_migrated: 'true'
+    annotations:
+      summary: High slow queries rate on {{ $labels.instance }}
+      owner: team-db
+      expiry: '2099-12-31'
+  - alert: MySQLTooManyConnectionsCritical
+    expr: mysql_global_status_threads_connected{tenant="demo-tenant"} > 200
+    for: 3m
+    labels:
+      severity: critical
+      tenant: demo-tenant
+      da_migrated: 'true'
+    annotations:
+      summary: Critical connections on {{ $labels.instance }}
+      owner: team-db
+      expiry: '2099-12-31'
   - alert: MySQLDown
     expr: absent(mysql_up{tenant="demo-tenant"}) == 1
     for: 1m

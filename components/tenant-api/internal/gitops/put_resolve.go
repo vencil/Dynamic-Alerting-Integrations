@@ -113,7 +113,7 @@ func (w *Writer) resolvePut(ctx context.Context, configDir, tenantID, yamlConten
 	res.FilePath = filePath
 	res.Existing, res.Exists = existing, rerr == nil
 	res.Content = yamlContent
-	errs, res.Notices = validateReplacing(configDir, tenantID, filePath, yamlContent, replaceUnparseableAllowed(ctx), TenantNamesOf(ctx))
+	errs, res.Notices = validateReplacing(configDir, tenantID, filePath, yamlContent, replaceUnparseableAllowed(ctx), TenantNamesOf(ctx), walk)
 	return res, errs, nil
 }
 

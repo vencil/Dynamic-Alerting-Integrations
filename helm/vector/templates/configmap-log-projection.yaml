@@ -1,0 +1,31 @@
+{{- /*
+The tenant projection config (ADR-021 §平台副本與租戶副本): written by the
+log-projection generator (deployment-log-projection.yaml), mounted by every
+Vector pod as a directory (daemonset.yaml).
+
+⛔ No `data` here, on purpose. The generator owns the data (`vector.yaml`, the
+config; `accounts.json`, its record of every AccountID written) and one
+annotation (the config's hash). A chart that rendered data would have
+`helm upgrade` (three-way merge) or a GitOps sync put its copy back over the
+generator's. With none rendered, an upgrade touches only the metadata.
+
+⛔ `resource-policy: keep`: `accounts.json` is the AccountID guard's memory.
+Deleting the ConfigMap (an uninstall, or logProjection turned off and on
+again) would hand the next run a blank record, and it would then trust any
+ledger it reads, a restored older one included. Kept, a reinstall of the same
+release adopts it with the record intact. `helm upgrade --force` replaces the
+object and still loses the data: the generator then refuses to write until
+the record is restored (runbook §8).
+*/}}
+{{- $lp := .Values.logProjection | default dict }}
+{{- if $lp.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "vector.logProjection.outputName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vector.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+{{- end }}

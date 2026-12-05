@@ -1230,6 +1230,12 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 	for _, d := range res.SeverityDedup {
 		dedup[d.Tenant] = d.Mode
 	}
+	// #4391 (ADR-040): the entries da_partition_owner is served from, per
+	// owner (ResolvePartitionOwners logs nothing, so it is read here).
+	partitionOwners := map[string][]config.PartitionOwner{}
+	for _, o := range cfg.ResolvePartitionOwners() {
+		partitionOwners[o.Owner] = o.Entries
+	}
 	// The collector does not read _routing, so its resolver runs only here
 	// (Routing, not Values).
 	routing := map[string]config.RoutingConfig{}
@@ -1331,6 +1337,10 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 		// served from them ([] for a tenant that declares none, or a value
 		// the exporter does not read).
 		reserved["_expected_exporters"] = nonNilStrings(config.ExpectedExportersOf(cfg.Tenants[tenant]))
+		// #4391: the partitions the tenant hands to others, as
+		// da_partition_owner is served from them ([] for none, or a value the
+		// exporter does not read).
+		reserved["_partition_owners"] = partitionOwnerRows(partitionOwners[tenant])
 		if mode, ok := dedup[tenant]; ok {
 			reserved["_severity_dedup"] = mode
 		} else {
@@ -2051,4 +2061,15 @@ func nonNilStrings(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// partitionOwnerRows is one owner's served `_partition_owners` entries in
+// the shape they are written (instance, label, value, tenant), in the order
+// written; never nil.
+func partitionOwnerRows(entries []config.PartitionOwner) []map[string]string {
+	out := make([]map[string]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, map[string]string{"instance": e.Instance, "label": e.Label, "value": e.Value, "tenant": e.Tenant})
+	}
+	return out
 }

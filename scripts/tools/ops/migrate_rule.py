@@ -22,9 +22,11 @@ record 的序列（多出一條不走影子路由的告警），或兩條規則�
 的 record，結束碼 2。
 
 ``da_migrated`` 是 migrated 告警自己寫的：運算式明寫保留它的（matcher、
-``by``／``on``／``group_left``、``label_replace`` 等寫入）結束碼 2。字典
-（metric-dictionary.yaml）命中的告警平台 rule pack 已涵蓋，只在報告裡點名改用黃金標準，
-不產生 migrated 規則。
+``by``／``on``／``group_left``、``label_replace`` 等寫入）結束碼 2。每條告警都
+遷移：平台 rule pack 也讀同一個指標的告警（與它比的門檻鍵、有沒有平台預設值）
+只在報告裡列為事實對照，從不據此丟掉告警——平台規則與 legacy 規則逐 series
+與逐租戶判定不等價，門檻沒有平台預設值的還要租戶設定才響，而被丟的告警
+validate-migration 也比對不到（#4481）。要不要改用平台規則，影子比對之後由人決定。
 
 任何一條規則被拒，就逐條列出原因、結束碼 2、一個檔都不寫。寫之前，migrate 對
 自己的輸出跑 ``lint_custom_rules``（租戶隔離、owner／expiry 治理；``--policy``
@@ -340,13 +342,6 @@ def parse_expr(expr_str, tree=None):
 
 
 
-def lookup_dictionary(metric_name, dictionary):
-    """在啟發式字典中查找 metric，回傳匹配條目或 None。"""
-    if not dictionary:
-        return None
-    return dictionary.get(metric_name)
-
-
 # ============================================================
 # 原樣遷移（#4226）
 # ============================================================
@@ -428,11 +423,46 @@ class Plan:
         self.mapping = []         # {"group", "alert"|"record", "selectors": [...]}
         self.migrated_alerts = []
         self.migrated_records = []
-        self.golden = []          # (alert, metric, dictionary entry)
+        self.overlaps = []        # (alert, metric, {platform alert: keys} | None)
         self.unread_records = []  # 沒有被遷移的告警讀到的 record
         self.cluster_notes = []   # (rule, groupings)
         self.lint_warnings = []
         self.renamed = {}         # legacy record name -> migrated name
+
+
+def _key_note(key):
+    """門檻鍵的事實：平台預設值，或租戶設定前不響（threshold-registry 的 arming）。"""
+    import _rule_packs_generated as packs  # noqa: E402  (generated from the registry)
+    if key in packs.BUILTIN_DEFAULT_KEYS:
+        for pack in packs.THRESHOLD_PACKS.values():
+            spec = (pack.get("thresholds") or {}).get(key)
+            if spec is not None:
+                return f"{key}：平台預設 {spec.get('value')}{' ' + spec['unit'] if spec.get('unit') else ''}"
+    return f"{key}：無平台預設，租戶設定前不響"
+
+
+def _overlap_lines(overlaps):
+    """報告的「平台規則對照」：事實，不是建議（#4481）。"""
+    if not overlaps:
+        return []
+    lines = ["", "平台 rule pack 也讀同一指標的告警（事實對照，不影響遷移；要不要改用"
+             "平台規則，影子比對之後由人決定）："]
+    unknown = sorted({alert for alert, _, by in overlaps if by is None})
+    for alert, metric, by in overlaps:
+        if not by:
+            continue
+        for platform_alert, keys in by.items():
+            facts = "；".join(_key_note(k) for k in keys) or "不比門檻"
+            lines.append(f"  - {alert} 讀 {metric}：{platform_alert}（{facts}）")
+    if unknown:
+        lines.append(f"  - 平台 rule pack 讀不到（原因見 stderr），{', '.join(unknown)} "
+                     "的對照未知")
+    if len(lines) == 2:
+        return []
+    lines.append("  切換（_routing_migrated: active）之後，遷移的告警與同時啟用的平台告警各自"
+                 "送出；要停一邊，刪掉 migrated 那條，或把平台告警比的門檻鍵寫成 disable"
+                 "（不比門檻的平台告警沒有鍵可寫）。")
+    return lines
 
 
 def _rule_name(rule):
@@ -549,10 +579,13 @@ def _matching_changes(chosen, groups, needed, tenant, *, flow=None):
     return out
 
 
-def plan_migration(groups, tenant, owner, expiry, dictionary=None, *, pin=None):
+def plan_migration(groups, tenant, owner, expiry, readers=None, *, pin=None):
     """判讀 *groups*（Prometheus rule loader 讀出的 rule groups）的遷移。
 
-    *pin* 預設 ``_lib_consumer_read.promql_pin``（測試注入）。回傳 ``Plan``；
+    *readers*（指標名 → {平台告警: 門檻鍵} 或 None＝未知；預設
+    ``_threshold_alerts.alerts_reading_metric``）只填報告的事實對照
+    ``plan.overlaps``，不影響哪些規則遷移。*pin* 預設
+    ``_lib_consumer_read.promql_pin``（測試注入）。回傳 ``Plan``；
     ``plan.refusals`` 非空時其餘欄位不可用。"""
     pin = pin or _lib_consumer_read.promql_pin
     plan = Plan()
@@ -563,28 +596,22 @@ def plan_migration(groups, tenant, owner, expiry, dictionary=None, *, pin=None):
     for (_, rule), tree in zip(entries, trees):
         reads[id(rule)] = _lib_consumer_read.shape_metric_names(tree)
 
-    # 字典命中：只讀一個原始指標、它在字典裡有黃金標準規則
-    golden_ids = set()
-    for (group, rule), tree in zip(entries, trees):
-        if not rule.get("alert"):
-            continue
-        metrics = [m for m in reads[id(rule)] if m not in own_records]
-        hit = lookup_dictionary(metrics[0], dictionary) if len(metrics) == 1 else None
-        # every selector reads that metric: one that names none (`{job="x"}`)
-        # is not covered by the golden rule, and goes through the selector
-        # checks like any other
-        only = all(_selector_metric(n) == metrics[0] for n in _selectors(tree)) if metrics else False
-        if isinstance(hit, dict) and hit.get("golden_rule") and len(reads[id(rule)]) == 1 and only:
-            golden_ids.add(id(rule))
-            plan.golden.append((rule["alert"], metrics[0], hit))
+    # #4481: every alert is migrated. Which platform alerts also read the
+    # metrics it reads is a fact for the report, never a reason to drop it.
+    if readers is None:
+        import _threshold_alerts  # noqa: E402  (the rule packs, read once)
+        readers = _threshold_alerts.alerts_reading_metric
+    for _, rule in entries:
+        if rule.get("alert"):
+            for metric in sorted(m for m in reads[id(rule)] if m not in own_records):
+                plan.overlaps.append((rule["alert"], metric, readers(metric)))
 
     # 被遷移的告警讀到的 record（遞移），同檔一起遷移
     by_record = {}
     for group, rule in entries:
         if rule.get("record"):
             by_record.setdefault(rule["record"], []).append(rule)
-    needed, todo = set(), [m for g, r in entries if r.get("alert") and id(r) not in golden_ids
-                           for m in reads[id(r)]]
+    needed, todo = set(), [m for g, r in entries if r.get("alert") for m in reads[id(r)]]
     while todo:
         name = todo.pop()
         if name in by_record and name not in needed:
@@ -593,7 +620,7 @@ def plan_migration(groups, tenant, owner, expiry, dictionary=None, *, pin=None):
     plan.unread_records = sorted(own_records - needed)
 
     chosen = [(g, r, t) for (g, r), t in zip(entries, trees)
-              if (r.get("alert") and id(r) not in golden_ids) or r.get("record") in needed]
+              if r.get("alert") or r.get("record") in needed]
     names = {r.get("alert") for _, r in entries}
     if EXPIRY_ALERT in names:
         plan.refusals.append(f"{EXPIRY_ALERT}: the expiry alert migrate-rule adds has this "
@@ -728,13 +755,7 @@ def render_report(plan, tenant, owner, expiry):
         lines.append(f"一起遷移的 recording rule（{len(plan.migrated_records)}，改名以免與 "
                      "legacy 的同名 record 互讀）：")
         lines += [f"  - {r} → {plan.renamed[r]}" for r in plan.migrated_records]
-    if plan.golden:
-        lines += ["", "改用黃金標準（平台 rule pack 已涵蓋，未產生 migrated 規則）："]
-        for alert, metric, hit in plan.golden:
-            lines.append(f"  - {alert}（{metric}）→ {hit.get('golden_rule')}"
-                         f"（rule pack {hit.get('rule_pack', '?')}）")
-            if hit.get("note"):
-                lines.append(f"      {hit['note']}")
+    lines += _overlap_lines(plan.overlaps)
     if plan.unread_records:
         lines += ["", "未遷移的 recording rule（沒有被遷移的告警讀到）："]
         lines += [f"  - {r}" for r in plan.unread_records]
@@ -814,7 +835,7 @@ def _refuse(lines):
 # Main
 # ============================================================
 
-@exit_on_yaml_file_error  # #4064: an unreadable metric dictionary → rc 2, named
+@exit_on_yaml_file_error  # #4064: an unreadable YAML input → rc 2, named
 def main():
     """CLI entry point: 把一個租戶的傳統規則原樣遷移成 migrated 規則。"""
     try_utf8_stdout()
@@ -837,8 +858,6 @@ def main():
                              f"{EXPIRY_WARNING_DAYS} 天前起 {EXPIRY_ALERT} 會響")
     parser.add_argument("--dry-run", action="store_true",
                         help="只印報告，不寫檔")
-    parser.add_argument("--no-dictionary", action="store_true",
-                        help="停用字典比對（每條告警都遷移，不建議改用黃金標準）")
     import lint_custom_rules  # the lint's own declaration of its policy document
     _lib_input.add_input(parser, "--policy", decode=lint_custom_rules.POLICY_DOCUMENT,
                          help="自我 lint 用的 custom-rule-policy.yaml（預設：內建政策）")
@@ -862,10 +881,6 @@ def main():
     # the declared inputs first: a policy that cannot be read is refused, named,
     # before any rule is judged
     policy_doc = _lib_input.document(args, "policy", lang="en")
-    dictionary = {} if args.no_dictionary else load_metric_dictionary()
-    if not args.no_dictionary and not dictionary:
-        print("[WARN] 找不到 metric-dictionary.yaml（工具同層與上一層都沒有），"
-              "本次不做黃金標準比對。", file=sys.stderr)
 
     # #3206（ADR-036 §12）：輸入的規則檔以 Prometheus 的 rule loader 讀
     # （da-read prometheus-rules）；它拒收的檔、或找不到 da-read，都以 rc 2 結束。
@@ -874,7 +889,7 @@ def main():
     try:
         (rule_file,) = _lib_consumer_read.require_read(
             _lib_consumer_read.prometheus_rule_text_results([(source, text)]))
-        plan = plan_migration(rule_file.groups or [], args.tenant, owner, expiry, dictionary)
+        plan = plan_migration(rule_file.groups or [], args.tenant, owner, expiry)
     except _lib_consumer_read.ConsumerReadError as e:
         _refuse([_lib_consumer_read.error_text(e)])
     if plan.refusals:
@@ -896,7 +911,7 @@ def main():
         return
     if rules_text is None:
         print(report, end="")
-        print("沒有要遷移的規則（每條告警都改用黃金標準，或檔裡沒有告警）：不寫檔。")
+        print("沒有要遷移的規則（檔裡沒有告警）：不寫檔。")
         stale = [rel for rel in (rules_rel(args.tenant), mapping_rel(args.tenant))
                  if (Path(args.output_dir) / rel).exists()]
         if stale:
@@ -907,7 +922,7 @@ def main():
     write_outputs(args.output_dir, args.tenant, rules_text,
                   render_mapping(plan, args.tenant), report)
     print(f"[✓] 已遷移 {len(plan.migrated_alerts)} 條告警、{len(plan.migrated_records)} 條 "
-          f"recording rule；{len(plan.golden)} 條改用黃金標準（見報告）")
+          "recording rule（平台規則對照見報告）")
     print(f"📁 規則檔 {args.output_dir}/{rules_rel(args.tenant)}、對照 "
           f"{args.output_dir}/{mapping_rel(args.tenant)}、報告 "
           f"{args.output_dir}/{report_rel(args.tenant)}")

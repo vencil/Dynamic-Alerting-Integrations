@@ -2,7 +2,6 @@
 title: "Deployment Profile Wizard"
 version: v2.9.0
 lang: en
-related: [architecture-quiz, cicd-setup-wizard, capacity-planner]
 dependencies: [
   "deployment-wizard/fixtures/wizard-defaults.js",
   "deployment-wizard/utils/generators.js",

@@ -2,7 +2,6 @@
 title: "Threshold Calculator"
 version: v2.9.0
 lang: en
-related: [playground, alert-simulator, schema-explorer]
 ---
 
 import React, { useState, useMemo } from 'react';

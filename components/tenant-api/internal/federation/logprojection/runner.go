@@ -1,17 +1,13 @@
 package logprojection
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,9 +29,9 @@ type Source struct {
 const (
 	SourceState = "state"
 	SourceConfd = "confd"
-	// SourceAccounts: the runner's own record of the AccountIDs it wrote
-	// (AccountsPath) cannot be read.
-	SourceAccounts = "accounts"
+	// SourceOutput: the output (Store) cannot be read, or the record of the
+	// AccountIDs written, kept in it, is damaged.
+	SourceOutput = "output"
 )
 
 // The `reason` label of a refused result.
@@ -44,42 +40,57 @@ const (
 	RefusedRender         = "render"
 )
 
-// Runner keeps Vector's tenant projection config (Out) equal to what the
+// Stored is what a Store holds: the config Vector loads, its hash, and the
+// record of every tenant → AccountID ever written (JSON). A Store replaces
+// all three at once or none.
+type Stored struct {
+	Config   []byte // nil: nothing written yet
+	Hash     string
+	Accounts []byte // nil: none written yet
+	// handle is the Store's own note of the version read; Put compares it.
+	handle any
+}
+
+// Store is the output: one object, read whole and replaced whole only over
+// the version read (compare-and-swap), so what it holds is always one run's
+// result, whichever process wrote it.
+type Store interface {
+	Get(ctx context.Context) (Stored, error)
+	// Put replaces prev (as Get returned it) by next; an error, and no
+	// change, when the object is no longer the one prev read.
+	Put(ctx context.Context, prev, next Stored) error
+}
+
+// Runner keeps Vector's tenant projection config (in Out) equal to what the
 // inputs say, one run at a time. A run that cannot use its inputs, or whose
-// result contradicts an AccountID it wrote before (Conflicts), writes
-// nothing: the last result stays in force. Only a Runner that never wrote
-// anything, and finds no file, writes the template with no tenant in it (the
-// platform copy only).
+// result contradicts an AccountID written before (Conflicts), writes
+// nothing: the last result stays in force. Only when Out holds no config yet
+// is the template written with no tenant in it (the platform copy only).
 //
-// Every tenant → AccountID it ever wrote is kept in AccountsPath, beside Out,
-// so a restarted container (the emptyDir outlives it) still refuses a moved
-// id; the record only grows, and is written before Out.
+// The record of every tenant → AccountID ever written is kept in Out with
+// the config and replaced with it, so a restarted runner still refuses a
+// moved id; the record only grows.
 type Runner struct {
 	Source   Source
 	Template []byte
-	Out      string
-	// Reloads, when set, reads Vector's reload counter; after a write the
-	// runner waits up to ReloadTimeout for it to grow.
-	Reloads       func(ctx context.Context) (float64, error)
-	ReloadTimeout time.Duration
-	Logger        *slog.Logger
-	Now           func() time.Time
+	Out      Store
+	Logger   *slog.Logger
+	Now      func() time.Time
 
-	mu      sync.Mutex
-	seen    map[string]uint32
-	haveRun bool
-	m       metrics
+	mu sync.Mutex
+	m  metrics
 }
 
 type metrics struct {
-	lastSuccess      float64
-	projected        int
-	findings         map[string]int
-	readFailures     map[string]float64
-	refused          map[string]float64
-	writes           float64
-	reloadUnconfirmd float64
-	emptyFallback    float64
+	lastSuccess   float64
+	projected     int
+	findings      map[string]int
+	readFailures  map[string]float64
+	refused       map[string]float64
+	writes        float64
+	writeFailures float64
+	emptyFallback float64
+	hash          string // of the config in Out, as last read or written
 }
 
 func (r *Runner) logger() *slog.Logger {
@@ -106,59 +117,70 @@ func (r *Runner) Once(ctx context.Context) error {
 		r.m.readFailures = map[string]float64{}
 		r.m.refused = map[string]float64{}
 	}
-	err := r.once(ctx)
-	r.haveRun = true
-	return err
+	return r.once(ctx)
 }
 
-// AccountsPath is where the runner keeps every tenant → AccountID it wrote:
-// Out with ".accounts" appended, an extension no config reader takes.
-func (r *Runner) AccountsPath() string { return r.Out + ".accounts" }
-
-func (r *Runner) loadSeen() error {
-	if r.seen != nil {
-		return nil
-	}
-	data, err := os.ReadFile(r.AccountsPath())
-	if errors.Is(err, os.ErrNotExist) {
-		r.seen = map[string]uint32{}
-		return nil
-	}
-	if err != nil {
-		return err
-	}
+func decodeAccounts(b []byte) (map[string]uint32, error) {
 	seen := map[string]uint32{}
-	dec := json.NewDecoder(bytes.NewReader(data))
+	if b == nil {
+		return seen, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&seen); err != nil {
-		return fmt.Errorf("%s: %w", r.AccountsPath(), err)
+		return nil, fmt.Errorf("the record of written AccountIDs: %w", err)
 	}
-	r.seen = seen
-	return nil
+	// `null` decodes to a nil map and text after the object is ignored by
+	// Decode: neither is a record this wrote.
+	if seen == nil {
+		return nil, fmt.Errorf("the record of written AccountIDs: null, not an object")
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, fmt.Errorf("the record of written AccountIDs: more than one JSON value")
+	}
+	return seen, nil
 }
 
 func (r *Runner) once(ctx context.Context) error {
-	if err := r.loadSeen(); err != nil {
-		return r.readFailed(SourceAccounts, err)
+	cur, err := r.Out.Get(ctx)
+	if err != nil {
+		r.m.readFailures[SourceOutput]++
+		return fmt.Errorf("%s: %w", SourceOutput, err)
+	}
+	if cur.Config != nil {
+		r.m.hash = cur.Hash
+	}
+	// A config with no record is a record lost (the ConfigMap replaced, the
+	// key removed), not a first run: every write here carries the record, so
+	// trusting the next ledger read would disarm the AccountID guard.
+	if cur.Config != nil && cur.Accounts == nil {
+		r.m.readFailures[SourceOutput]++
+		return fmt.Errorf("%s: %s holds %s but not %s, the record of written AccountIDs; restore it (see the runbook)",
+			SourceOutput, "the output", ConfigKey, AccountsKey)
+	}
+	seen, err := decodeAccounts(cur.Accounts)
+	if err != nil {
+		r.m.readFailures[SourceOutput]++
+		return fmt.Errorf("%s: %w", SourceOutput, err)
 	}
 	state, err := r.Source.State(ctx)
 	if err != nil {
-		return r.readFailed(SourceState, err)
+		return r.readFailed(ctx, cur, SourceState, err)
 	}
 	c, err := r.Source.Confd(ctx)
 	if err != nil {
-		return r.readFailed(SourceConfd, err)
+		return r.readFailed(ctx, cur, SourceConfd, err)
 	}
 	res, err := Compute(state, c)
 	if err != nil {
-		return r.readFailed(SourceState, err)
+		return r.readFailed(ctx, cur, SourceState, err)
 	}
-	if bad := Conflicts(r.seen, res.Projections); len(bad) > 0 {
+	if bad := Conflicts(seen, res.Projections); len(bad) > 0 {
 		r.m.refused[RefusedAccountChanged]++
 		return fmt.Errorf("refused: %s; the ledger never moves or reuses an id, so this read is kept out",
 			strings.Join(bad, "; "))
 	}
-	out, err := Render(r.Template, res.Projections)
+	out, hash, err := Render(r.Template, res.Projections)
 	if err != nil {
 		r.m.refused[RefusedRender]++
 		return fmt.Errorf("refused: %w", err)
@@ -170,130 +192,60 @@ func (r *Runner) once(ctx context.Context) error {
 	for _, f := range res.Findings {
 		r.m.findings[f.Reason]++
 	}
-	if err := r.remember(res.Projections); err != nil {
-		return fmt.Errorf("write %s: %w", r.AccountsPath(), err)
+	for _, p := range res.Projections {
+		if _, ok := seen[p.TenantID]; !ok {
+			seen[p.TenantID] = p.AccountID
+		}
 	}
-	if cur, rerr := os.ReadFile(r.Out); rerr == nil && bytes.Equal(cur, out) {
-		r.success(res.Projections)
-		return nil
-	}
-	if err := r.write(ctx, out); err != nil {
+	accounts, err := json.Marshal(seen)
+	if err != nil {
 		return err
 	}
-	r.success(res.Projections)
+	accounts = append(accounts, '\n')
+	next := Stored{Config: out, Hash: hash, Accounts: accounts}
+	if !bytes.Equal(cur.Config, next.Config) || cur.Hash != next.Hash || !bytes.Equal(cur.Accounts, next.Accounts) {
+		if err := r.put(ctx, cur, next); err != nil {
+			return err
+		}
+	}
+	r.m.projected = len(res.Projections)
+	r.m.lastSuccess = float64(r.now().UnixNano()) / 1e9
+	r.m.emptyFallback = 0
 	return nil
 }
 
-func (r *Runner) readFailed(source string, err error) error {
-	r.m.readFailures[source]++
-	if !r.haveRun {
-		if _, statErr := os.Stat(r.Out); errors.Is(statErr, os.ErrNotExist) {
-			// Never written, no file: Vector must still start, with the
-			// platform copy only.
-			if out, rerr := Render(r.Template, nil); rerr == nil {
-				if werr := writeAtomic(r.Out, out); werr == nil {
-					r.m.emptyFallback = 1
-					r.m.writes++
-				}
-			}
-		}
-	}
-	return fmt.Errorf("%s: %w", source, err)
-}
-
-// remember adds ps to the record of every AccountID written, before Out is
-// written: a crash between the two leaves the record ahead, never behind.
-func (r *Runner) remember(ps []Projection) error {
-	grown := false
-	for _, p := range ps {
-		if _, ok := r.seen[p.TenantID]; !ok {
-			r.seen[p.TenantID] = p.AccountID
-			grown = true
-		}
-	}
-	if !grown {
-		if _, err := os.Stat(r.AccountsPath()); err == nil || len(r.seen) == 0 {
-			return nil
-		}
-	}
-	data, err := json.Marshal(r.seen)
-	if err != nil {
-		return err
-	}
-	return writeAtomic(r.AccountsPath(), append(data, '\n'))
-}
-
-func (r *Runner) success(ps []Projection) {
-	r.m.projected = len(ps)
-	r.m.lastSuccess = float64(r.now().UnixNano()) / 1e9
-	r.m.emptyFallback = 0
-}
-
-// write replaces Out and, with Reloads set, waits for Vector to load it.
-// Vector keeps running its old config when a new one is invalid, and counts
-// no failed reload (measured on 0.61.0, #4212), so a reload counter that does
-// not grow is the only sign the new file did not take.
-func (r *Runner) write(ctx context.Context, out []byte) error {
-	var before float64
-	var haveBefore bool
-	if r.Reloads != nil {
-		if v, err := r.Reloads(ctx); err == nil {
-			before, haveBefore = v, true
-		}
-	}
-	if err := writeAtomic(r.Out, out); err != nil {
-		return fmt.Errorf("write %s: %w", r.Out, err)
+func (r *Runner) put(ctx context.Context, prev, next Stored) error {
+	if err := r.Out.Put(ctx, prev, next); err != nil {
+		r.m.writeFailures++
+		return fmt.Errorf("write: %w", err)
 	}
 	r.m.writes++
-	if r.Reloads == nil {
-		return nil
-	}
-	r.m.reloadUnconfirmd = 1
-	if !haveBefore {
-		return fmt.Errorf("reload not confirmed: Vector's reload counter could not be read before the write")
-	}
-	deadline := r.now().Add(r.ReloadTimeout)
-	for {
-		if v, err := r.Reloads(ctx); err == nil && v > before {
-			r.m.reloadUnconfirmd = 0
-			return nil
-		}
-		if !r.now().Before(deadline) {
-			return fmt.Errorf("reload not confirmed: Vector's reload counter did not grow within %s", r.ReloadTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Second):
-		}
-	}
+	r.m.hash = next.Hash
+	return nil
 }
 
-// writeAtomic replaces path through a synced temp file in its directory and
-// a rename: Vector, watching path, never reads a half-written file. The temp
-// name has no extension, so a reader of the directory by extension skips it.
-func writeAtomic(path string, data []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".tmp-")
-	if err != nil {
-		return err
+// readFailed records the failure. When Out holds no config yet, it writes
+// the template with no tenant (the platform copy only), so Vector can start.
+func (r *Runner) readFailed(ctx context.Context, cur Stored, source string, err error) error {
+	r.m.readFailures[source]++
+	empty, hash, rerr := Render(r.Template, nil)
+	if rerr != nil {
+		return fmt.Errorf("%s: %w", source, err)
 	}
-	tmp := f.Name()
-	defer func() { _ = os.Remove(tmp) }() // no-op after the rename
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return err
+	if cur.Config == nil {
+		accounts := cur.Accounts
+		if accounts == nil {
+			accounts = []byte("{}\n")
+		}
+		if r.put(ctx, cur, Stored{Config: empty, Hash: hash, Accounts: accounts}) == nil {
+			r.m.emptyFallback = 1
+		}
+	} else if bytes.Equal(cur.Config, empty) {
+		// Judged by what Vector is given, not by who wrote it: a restarted
+		// generator finds the fallback it wrote before and still reports it.
+		r.m.emptyFallback = 1
 	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fmt.Errorf("%s: %w", source, err)
 }
 
 // Run runs Once every interval until ctx ends.
@@ -337,13 +289,18 @@ func (r *Runner) WriteMetrics(w io.Writer) {
 		fmt.Fprintf(b, "%sunprojected_tenants{reason=%q} %d\n", metricPrefix, k, r.m.findings[k])
 	}
 	counter("read_failures_total", "Runs that could not use an input; the last result stayed in force.", "source",
-		r.m.readFailures, []string{SourceState, SourceConfd, SourceAccounts})
+		r.m.readFailures, []string{SourceState, SourceConfd, SourceOutput})
 	counter("refused_total", "Runs whose result was refused; the last result stayed in force.", "reason",
 		r.m.refused, []string{RefusedAccountChanged, RefusedRender})
-	fmt.Fprintf(b, "# HELP %swrites_total Times the config file was replaced.\n# TYPE %swrites_total counter\n%swrites_total %s\n",
+	fmt.Fprintf(b, "# HELP %swrites_total Times the output was replaced.\n# TYPE %swrites_total counter\n%swrites_total %s\n",
 		metricPrefix, metricPrefix, metricPrefix, fmtFloat(r.m.writes))
-	gauge("reload_unconfirmed", "1 when Vector's reload counter did not grow after the last write: Vector may still run the config before it.", r.m.reloadUnconfirmd)
-	gauge("empty_fallback", "1 while the file in force is the template with no tenant, written because no input was ever usable.", r.m.emptyFallback)
+	fmt.Fprintf(b, "# HELP %swrite_failures_total Writes of the output that failed (another writer, an API error); the last result stayed in force.\n# TYPE %swrite_failures_total counter\n%swrite_failures_total %s\n",
+		metricPrefix, metricPrefix, metricPrefix, fmtFloat(r.m.writeFailures))
+	gauge("empty_fallback", "1 while the config in force is the template with no tenant, written because the output held none and no input was usable.", r.m.emptyFallback)
+	fmt.Fprintf(b, "# HELP %sconfig_info The hash of the config in the output; every Vector pod should report the same (vector_projection_config_info).\n# TYPE %sconfig_info gauge\n", metricPrefix, metricPrefix)
+	if r.m.hash != "" {
+		fmt.Fprintf(b, "%sconfig_info{config_hash=%q} 1\n", metricPrefix, r.m.hash)
+	}
 	_, _ = io.WriteString(w, b.String())
 }
 
@@ -355,72 +312,4 @@ func (r *Runner) MetricsHandler() http.Handler {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		r.WriteMetrics(w)
 	})
-}
-
-// ReloadCounter returns a Reloads that sums the samples of metric (all its
-// label sets) on the Prometheus text page at url. A page without the metric
-// is an error: a counter that is not there cannot confirm a reload.
-func ReloadCounter(client *http.Client, url, metric string) func(ctx context.Context) (float64, error) {
-	return func(ctx context.Context) (float64, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-		if err != nil {
-			return 0, err
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			return 0, err
-		}
-		defer func() { _ = resp.Body.Close() }()
-		if resp.StatusCode != http.StatusOK {
-			return 0, fmt.Errorf("%s: HTTP %d", url, resp.StatusCode)
-		}
-		return SumMetric(resp.Body, metric)
-	}
-}
-
-// SumMetric sums the samples of metric on a Prometheus text page; 0 when
-// the page has none of them.
-func SumMetric(page io.Reader, metric string) (float64, error) {
-	sc := bufio.NewScanner(page)
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	var sum float64
-	for sc.Scan() {
-		line := sc.Text()
-		if line == "" || line[0] == '#' {
-			continue
-		}
-		name, rest := line, ""
-		if i := strings.IndexAny(line, "{ "); i >= 0 {
-			name, rest = line[:i], line[i:]
-		}
-		if name != metric {
-			continue
-		}
-		if strings.HasPrefix(rest, "{") {
-			j := strings.LastIndex(rest, "}")
-			if j < 0 {
-				return 0, fmt.Errorf("metric %s: %q: unterminated labels", metric, line)
-			}
-			rest = rest[j+1:]
-		}
-		fields := strings.Fields(rest)
-		if len(fields) == 0 {
-			continue
-		}
-		v, err := strconv.ParseFloat(fields[0], 64)
-		if err != nil {
-			return 0, fmt.Errorf("metric %s: %q: %w", metric, line, err)
-		}
-		sum += v
-	}
-	if err := sc.Err(); err != nil {
-		return 0, err
-	}
-	// A counter Vector has not yet incremented is not on the page at all
-	// (measured on 0.62.0: no `vector_reloaded_total` before the first
-	// reload), so absent is 0, not unreadable — else the first write after
-	// Vector starts always reads as an unconfirmed reload (#4212). A metric
-	// name set wrong stays 0: the reload is then never confirmed, which is
-	// reported, not hidden.
-	return sum, nil
 }

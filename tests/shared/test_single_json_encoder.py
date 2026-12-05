@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import ast
 import datetime
+import importlib
+import inspect
 import json
 import math
 import pathlib
@@ -213,7 +215,10 @@ LIB = "_lib_exitcodes.py"
 #: text; a conditional expression (`a if c else b`); a stream held in a name
 #: (`sink = sys.stdout`); a value passed through a call, a container or an
 #: attribute before it is printed (patch_config's `_emit`, which answers with
-#: SIGINT / SIGTERM ignored first, is one); a write entry given `-`.
+#: SIGINT / SIGTERM ignored first, is one); a write entry given `-`. Each of
+#: them still encodes with `json` itself, and each reference to its
+#: encoders is counted per file by `JSON_CALLS` below (#4206): a new one is
+#: red, aliased or passed on too (what that count does not see: its docstring).
 
 
 _FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
@@ -427,6 +432,183 @@ def test_the_ratchet_sees_each_shape(tmp_path):
         "class R:\n    def to_json(self):\n        return json.dumps({})\n"
         "print(render('x'))\nprint(R().to_json())\n", encoding="utf-8")
     assert own_json_counts(tmp_path) == {"t.py": 15, "v.py": 2}
+
+
+# ── #4206: every call of json.dump(s), not its shapes ────────────────────
+#
+# The gate above follows a JSON text to where it is printed and misses the
+# shapes listed at `LIB`. This one counts the encoder calls themselves —
+# `json.dumps` / `json.dump` / `json.JSONEncoder` under any import alias —
+# so no shape hides one:
+# outside `LIB`, a file may call them only as many times as `JSON_CALLS`
+# says. A new call, or a new file, is red until it is the one encoder
+# (`encode_json` / `json_file_text` / `return Report(doc)`) or is written
+# here by its PR, in view of review. A count above the file's is red too
+# (stale), so the ledger only shrinks. Not every entry is a document for a
+# caller — a hash input, a subprocess payload, a comparison — and the count
+# does not say which; it says nothing grows unseen.
+
+#: scripts/tools file -> json.dump(s) calls it makes. Measured on #4206's head.
+JSON_CALLS: dict[str, int] = {
+    "_lib_confedit.py": 3,
+    "_lib_consumer_read.py": 8,
+    "_lib_io.py": 1,
+    "_lib_parse_cache.py": 1,
+    "_lib_parse_tree.py": 5,
+    "dx/_recipe_preview.py": 1,
+    "dx/gen_agent_adapters.py": 1,
+    "dx/gen_am_duration_json.py": 1,
+    "dx/gen_recipe_contract.py": 5,
+    "dx/gen_tenant_id_json.py": 1,
+    "dx/generate_crd_schemas.py": 2,
+    "dx/generate_metric_labels.py": 1,
+    "dx/measure_judgement_budget.py": 2,
+    "dx/migrate_conf_d.py": 1,
+    "dx/run_chaos_soak.py": 1,
+    "dx/squash_merge.py": 1,
+    "dx/sync_schema.py": 14,
+    "dx/waveform_compile.py": 1,
+    "lint/_rule_tree.py": 1,
+    "lint/check_admin_config_schema.py": 2,
+    "lint/check_cli_contract.py": 3,
+    "lint/check_codename_leak.py": 1,
+    "lint/check_critical_tier_twins.py": 1,
+    "lint/check_eslint_suppressions.py": 1,
+    "lint/check_exporter_capture.py": 1,
+    "lint/check_open_encoding.py": 1,
+    "lint/check_retired_keys_not_taught.py": 1,
+    "lint/check_rulepack_sync.py": 2,
+    "lint/lint_jsx_syntax.py": 1,
+    "ops/_grar_validate.py": 1,
+    "ops/_gsvc_child.py": 2,
+    "ops/_gsvc_proto.py": 1,
+    "ops/_registry_lib.py": 1,
+    "ops/_render_diff.py": 1,
+    "ops/backtest_threshold.py": 2,
+    "ops/config_diff.py": 6,
+    "ops/drift_detect.py": 1,
+    "ops/explain_keys.py": 2,
+    "ops/federation_keygen.py": 1,
+    "ops/generate_rule_pack_split.py": 1,
+    "ops/generator_service.py": 1,
+    "ops/init_project.py": 3,
+    "ops/migrate_credentials.py": 3,
+    "ops/migrate_rule.py": 7,
+    "ops/notification_tester.py": 4,
+    "ops/patch_config.py": 2,
+    "ops/policy_opa_bridge.py": 3,
+    "ops/validate_migration.py": 1,
+}
+
+
+_ENCODERS = ("dump", "dumps", "JSONEncoder", "encoder")
+
+
+def _star(node: ast.ImportFrom) -> list[ast.alias]:
+    """*node*'s names, with `*` spelled out as Python binds it: the module's
+    `__all__`, else its public names — read from the module itself, so
+    `from json import *` binds `dumps` here exactly when it does at run time."""
+    if [a.name for a in node.names] != ["*"]:
+        return node.names
+    mod = importlib.import_module(node.module)
+    public = getattr(mod, "__all__", None)
+    if public is None:  # json.encoder: its functions and classes, not `re` or constants
+        public = [n for n, v in vars(mod).items() if not n.startswith("_")
+                  and callable(v) and not inspect.ismodule(v)]
+    return [ast.alias(name=n) for n in public]
+
+
+def json_call_counts(root: pathlib.Path = TOOLS) -> dict[str, int]:
+    """References to json's encoders per file under *root* (not `LIB`).
+
+    A reference, not a call: `json.dumps(x)`, `q = json.dumps`,
+    `map(json.dumps, ...)` and `class E(json.JSONEncoder)` count one each,
+    as does each use of a name imported from json for them (`_ENCODERS`) or
+    from `json.encoder`, and each use of the json module that is not one of
+    its other attributes (`getattr(json, ...)`, the module passed on). Not
+    seen: json reached without importing it by name (`importlib`,
+    `__import__`, `sys.modules`)."""
+    counts: dict[str, int] = {}
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root).as_posix()
+        if rel == LIB:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        mods, names = set(), set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                for a in n.names:
+                    if a.name == "json" or (a.name.startswith("json.") and not a.asname):
+                        mods.add(a.asname or "json")
+                    elif a.name.startswith("json.encoder"):
+                        names.add(a.asname)
+            elif isinstance(n, ast.ImportFrom) and n.module == "json":
+                names.update(a.asname or a.name for a in _star(n) if a.name in _ENCODERS)
+            elif isinstance(n, ast.ImportFrom) and (n.module or "").startswith("json.encoder"):
+                names.update(a.asname or a.name for a in _star(n))
+        parent = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
+        k = 0
+        for n in ast.walk(tree):
+            if not isinstance(n, ast.Name) or not isinstance(n.ctx, ast.Load):
+                continue
+            if n.id in names:
+                k += 1
+            elif n.id in mods:
+                up = parent.get(n)
+                if not (isinstance(up, ast.Attribute) and up.value is n) or up.attr in _ENCODERS:
+                    k += 1
+        if k:
+            counts[rel] = k
+    return counts
+
+
+def test_no_file_calls_json_dumps_more_than_the_ledger_says():
+    got = json_call_counts()
+    grown = {f: (n, JSON_CALLS.get(f, 0)) for f, n in got.items() if n > JSON_CALLS.get(f, 0)}
+    assert not grown, (
+        "file: (calls, ledger) — encode with the one encoder (`encode_json`, "
+        "`json_file_text`, or `return Report(doc)`), or add the call to JSON_CALLS "
+        f"with the PR that needs it (#4206): {grown}")
+    stale = {f: (got.get(f, 0), n) for f, n in JSON_CALLS.items() if got.get(f, 0) < n}
+    assert not stale, f"file: (calls, ledger) — lower the ledger to the count: {stale}"
+
+
+_SHAPES = {  # one reference to json's encoders each (#4206 blind review)
+    "call": "import json\njson.dumps(1)\n",
+    "alias": "import json as J\nJ.dump(1, None)\n",
+    "from": "from json import dumps as D\nD(1)\n",
+    "held": "import json\nq = json.dumps\n",
+    "map": "import json\nlist(map(json.dumps, [1]))\n",
+    "partial": "import functools, json\nfunctools.partial(json.dumps)\n",
+    "getattr": "import json\ngetattr(json, 'dumps')\n",
+    "subclass": "import json\nclass E(json.JSONEncoder):\n    pass\n",
+    "submodule": "import json.encoder\njson.encoder.JSONEncoder()\n",
+    "submodule-as": "import json.encoder as E\nE.JSONEncoder()\n",
+    "from-submodule": "from json.encoder import JSONEncoder\nJSONEncoder()\n",
+    "from-encoder": "from json import encoder\nencoder.JSONEncoder()\n",
+    "other-import": "import json.decoder\njson.dumps(1)\n",
+    "nested": "import json\nclass C:\n    def m(self):\n        return json.dumps(1)\n",
+    # #4512 CodeRabbit: `*` binds the encoders without naming them.
+    "star": "from json import *\ndumps(1)\n",
+    "star-encoder": "from json.encoder import *\nJSONEncoder()\n",
+}
+
+
+@pytest.mark.parametrize("shape", sorted(_SHAPES))
+def test_the_count_sees_each_reference(tmp_path, shape):
+    (tmp_path / "t.py").write_text(_SHAPES[shape], encoding="utf-8")
+    assert json_call_counts(tmp_path) == {"t.py": 1}
+
+
+def test_the_count_leaves_what_does_not_encode(tmp_path):
+    (tmp_path / "t.py").write_text(
+        "import json\njson.loads('1')\njson.JSONDecodeError\nother.dumps(1)\n"
+        "import yaml\nyaml.dump(1)\n", encoding="utf-8")
+    (tmp_path / "star.py").write_text("from json import *\nloads('1')\n", encoding="utf-8")
+    (tmp_path / "star_enc.py").write_text(
+        "from json.encoder import *\nre.compile('x')\nINFINITY\n", encoding="utf-8")
+    (tmp_path / LIB).write_text("import json\njson.dumps(1)\n", encoding="utf-8")
+    assert json_call_counts(tmp_path) == {}
 
 
 # ── #3144: explain-route on a value YAML reads as a date ─────────────────

@@ -86,42 +86,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # Digest-pinned per the supply-chain policy (#851); image+digest are a
-      # HAND-SYNCED copy of vm-anchor-on-pin-change.yml's (bump both alongside
-      # tests/rulepacks/vm_engine_version + ci.yml VMUTILS_SHA256 — see
-      # docs/internal/backend-compat-baseline.md "版本 pin 單一 SSOT"). The tag
-      # guard below turns a forgotten sync into a loud failure instead of a
-      # night of benching the wrong engine.
+      # Digest-pinned per the supply-chain policy (#851): tag and digest both
+      # come from tests/rulepacks/vm_engine_version, as every VM pin does.
       - name: Start pinned VictoriaMetrics (vmsingle, -retentionPeriod=100y)
         run: |
           set -euo pipefail
           . tests/rulepacks/vm_engine_version
-          IMAGE="docker.io/victoriametrics/victoria-metrics:v1.146.0@sha256:b8703ff12ed437effad4fc36492fec14824277f2890a5876b8a9e6cfe5139839"
-          # Guard 1 (tag ↔ pin SSOT): catches a vm_engine_version bump that
-          # forgot to update the image here.
-          case "$IMAGE" in
-            *":v${VM_VERSION}@"*) ;;
-            *)
-              echo "::error::vmsingle image tag does not match the vm_engine_version pin (VM_VERSION=${VM_VERSION}) — update the image+digest here alongside the pin."
-              exit 1
-              ;;
-          esac
-          # Guard 2 (digest ↔ anchor workflow): guard 1 can't see a SAME-TAG
-          # digest re-pin (tag unchanged, digest updated in only one file).
-          # Extract the image string vm-anchor-on-pin-change.yml actually
-          # runs and require byte-for-byte equality — a hand-sync miss fails
-          # loudly instead of the two workflows silently benching different
-          # bytes under the same tag.
-          anchor_image=$(grep -ohE 'docker\.io/victoriametrics/victoria-metrics:v[0-9.]+@sha256:[0-9a-f]{64}' \
-                           .github/workflows/vm-anchor-on-pin-change.yml | head -1 || true)
-          if [ -z "$anchor_image" ]; then
-            echo "::error::could not extract the vmsingle image from vm-anchor-on-pin-change.yml (refactored?) — re-anchor this guard."
-            exit 1
-          fi
-          if [ "$anchor_image" != "$IMAGE" ]; then
-            echo "::error::vmsingle image drifted from vm-anchor-on-pin-change.yml: this=$IMAGE anchor=$anchor_image — the two pins are a hand-synced pair; update both."
-            exit 1
-          fi
+          IMAGE="docker.io/victoriametrics/victoria-metrics:v${VM_VERSION}@${VMSINGLE_IMAGE_DIGEST}"
           docker run -d --name vm-replay -p 8428:8428 "$IMAGE" -retentionPeriod=100y
           for i in $(seq 1 30); do
             curl -fsS http://localhost:8428/health >/dev/null 2>&1 && { echo "VM up"; exit 0; }
@@ -176,13 +147,9 @@ jobs:
       - name: Install vmalert (from the pinned vmutils tarball)
         run: |
           set -euo pipefail
-          # VM engine version from the single pins SSOT (shared with the
-          # vmalert-tool gate + the equivalence anchor — pin-coupling guard).
+          # VM_VERSION and VMUTILS_SHA256 from the pins SSOT — the SAME tarball
+          # ci.yml verifies for vmalert-tool (a mismatch fails _verify_download.sh).
           . tests/rulepacks/vm_engine_version
-          # Pinned SHA-256 of vmutils-linux-amd64-v${VM_VERSION}.tar.gz — the
-          # SAME tarball ci.yml verifies for vmalert-tool; keep both in sync
-          # on a pin bump (a mismatch fails _verify_download.sh below).
-          VMUTILS_SHA256=ec597bc2168d0792638ab0dc847e37041bace57a358bafa0da034c9fd438efac
           # Download to /tmp; mv into the cache dir only on full curl success
           # (same discipline as ci.yml, though this step being HARD already
           # prevents a partial post-save).
@@ -259,7 +226,7 @@ jobs:
               ``,
               `## Triage steps`,
               `1. Check WHICH pin tripped in the run log — a staleness band assert means VM engine timing drifted (image re-pin? engine bump without re-characterizing?); a promtool reference assert means the Prometheus-side fixture drifted; a provisioning step failure means infra, not signal.`,
-              `2. Reproduce in a dev container: start a pinned vmsingle (\`docker run -d -p 8428:8428 victoriametrics/victoria-metrics:v$(. tests/rulepacks/vm_engine_version && echo $VM_VERSION) -retentionPeriod=100y\`), provide vmalert + promtool, then \`VM_REPLAY_REQUIRE=1 python -m pytest tests/rulepacks/test_vm_replay_staleness.py -v\`.`,
+              `2. Reproduce in a dev container: start a pinned vmsingle (\`(. tests/rulepacks/vm_engine_version && docker run -d -p 8428:8428 "victoriametrics/victoria-metrics:v$VM_VERSION@$VMSINGLE_IMAGE_DIGEST" -retentionPeriod=100y)\`), provide vmalert + promtool, then \`VM_REPLAY_REQUIRE=1 python -m pytest tests/rulepacks/test_vm_replay_staleness.py -v\`.`,
               `3. A REAL timing drift = update the pinned bands AND docs/integration/victoriametrics-integration.md §3.2 together (the doc states the measured deltas).`,
               ``,
               `Auto-opened by [.github/workflows/nightly-vm-replay.yaml](https://github.com/${owner}/${repo}/blob/main/.github/workflows/nightly-vm-replay.yaml).`,

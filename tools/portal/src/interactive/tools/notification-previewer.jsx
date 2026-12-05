@@ -2,7 +2,6 @@
 title: "Notification Template Editor"
 version: v2.9.0
 lang: en
-related: [self-service-portal, alert-simulator, template-gallery]
 dependencies: [
   "notification-previewer/template-engine.js",
   "_common/hooks/useCopyToClipboard.js"

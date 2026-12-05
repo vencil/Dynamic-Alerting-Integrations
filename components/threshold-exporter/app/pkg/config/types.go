@@ -319,6 +319,14 @@ type ThresholdConfig struct {
 	// (expiry.go, #4263): nil for a config assembled by hand or one file's
 	// decode, which read `expires:` at resolve time against the root alone.
 	expiry *expiryState
+
+	// knownTenants is the tenants of the whole conf.d tree, for a caller
+	// that judges part of it (WithKnownTenants, #4391); nil = the tenants
+	// Tenants (or universeTenants) holds. universeTenants is the tenant map
+	// of the config a one-tenant layer was cut from (tenantLayer), so a
+	// layer still judges `_partition_owners` against every tenant.
+	knownTenants    map[string]bool
+	universeTenants map[string]map[string]ScheduledValue
 }
 
 // fileNotes is what one file's decode records, without changing any value

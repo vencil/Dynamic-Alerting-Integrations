@@ -1090,9 +1090,8 @@ ROWS: list[Row] = [
       variant="force", writer="python+da-guard"),
     R("ops/migrate_rule.py", "-o/--output-dir", "dir", "operator",
       lambda c, out: [_legacy_rules(c.tmp), "--tenant", "t1", "--owner", "team",
-                      "--expiry", "2099-12-31", "--no-dictionary", "-o", str(out)],
-      reach="tmp legacy Prometheus rules file (--no-dictionary: the alert is migrated, "
-            "not named golden)",
+                      "--expiry", "2099-12-31", "-o", str(out)],
+      reach="tmp legacy Prometheus rules file (every alert is migrated, #4481)",
       # #4226: three files, all Python's (no conf.d). #3107: `artifact_is_dir`
       # reaches the report, judged with the other two before the first write.
       shapes=("parent_is_file", "target_is_file", "artifact_is_dir"),
@@ -3148,6 +3147,13 @@ def test_every_row_is_about_a_flag_its_tool_names_at_a_writer():
 #: it does not hold rather than pass over them. Exact both ways; an entry
 #: that names a flag at a writer is not one of these.
 ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
+    "../mkdocs/rule_packs_bridge.py":
+        "the mkdocs hook's transient copy of the rule-pack pages into the "
+        "gitignored `docs/rule-packs/` (#3981); a hook takes no flag. "
+        "tests/dx/test_rule_packs_bridge.py holds a directory that cannot be "
+        "made (test_a_copy_that_cannot_be_made_is_an_output_write_error) and "
+        "the pages going through the artifact entry "
+        "(test_a_page_is_written_through_the_artifact_entry).",
     "dx/generate_metric_labels.py":
         "rewrites the committed `scripts/tools/metric_labels.json` (#4387); the "
         "tool takes no path. A write that fails is held by "
@@ -3301,6 +3307,12 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "reads them from; a bad root fails on that read, before any write. A "
         "refused pack is held by tests/rulepacks/test_exporter_presence.py "
         "(test_a_refused_pack_leaves_the_other_stale_packs_alone).",
+    # #4391.
+    "_lib_partition_owner.py":
+        "`--write` rewrites the Oracle, DB2 and liveness rule packs under `--root`, "
+        "the repository root it reads them from; a bad root fails on that read, "
+        "before any write. A refused pack is held by tests/rulepacks/test_partition_owner.py "
+        "(test_a_refused_pack_is_rc2_and_writes_nothing).",
     "dx/migrate_ssot_language.py":
         "`--execute` rewrites the frontmatter and nav links of the pairs its plan "
         "renamed; `--directory` only narrows the plan. A refused target is held by "
@@ -3362,7 +3374,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 37  # #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 39  # #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:

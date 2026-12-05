@@ -1,0 +1,101 @@
+{{- /*
+Tenant log projection generator (ADR-021 §平台副本與租戶副本): tenant-api's
+`log-projection run`, one replica for the whole install. Every `interval` it
+reads the ledger and the visibility records (the state ConfigMap) and conf.d
+(the conf.d ConfigMap) through the Kubernetes API, fills the template
+(configmap.yaml, key vector-template.yaml) and writes the result into the
+output ConfigMap (configmap-log-projection.yaml) — an Update over the version
+it read, so a write never interleaves with another. An input it cannot use
+writes nothing and the last config stays in force, in the API server, for
+every Vector pod alike; only an output holding no config yet gets the
+template with no tenant (the platform 0:0 copy only).
+
+Vector pods mount the output ConfigMap and reload it (daemonset.yaml). They
+run on without this pod: if it is down, they keep the last config, and
+LogProjectionGeneratorStuck says so.
+
+One replica and Recreate: one writer at a time. The compare-and-swap makes a
+second one harmless (its write over a version it did not read is refused),
+not useful.
+*/}}
+{{- $lp := .Values.logProjection | default dict }}
+{{- if $lp.enabled }}
+{{- $gen := required "logProjection.generator is required when logProjection.enabled (a --reuse-values upgrade erased the chart default: supply it, or upgrade without --reuse-values)" $lp.generator }}
+{{- if not (or $gen.image.tag $gen.image.digest) }}
+{{- fail "logProjection.generator.image.tag (or .digest) is required when logProjection.enabled: name a tenant-api release that has `log-projection` — the chart sets none until one is released (#4483). See docs/internal/platform-log-aggregation-runbook.md §8.9.6" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "vector.logProjection.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vector.logProjection.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "vector.logProjection.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "vector.logProjection.labels" . | nindent 8 }}
+      annotations:
+        # A new template takes effect through a new pod.
+        checksum/template: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "vector.logProjection.name" . }}
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with $gen.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $gen.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: log-projection
+          image: "{{ $gen.image.repository }}{{ with $gen.image.tag }}:{{ . }}{{ end }}{{ with $gen.image.digest }}@{{ . }}{{ end }}"
+          imagePullPolicy: {{ $gen.image.pullPolicy }}
+          args:
+            - log-projection
+            - run
+            - --template=/etc/vector-template/vector-template.yaml
+            - --out-configmap={{ include "vector.logProjection.outputName" . }}
+            - --out-namespace={{ .Release.Namespace }}
+            - --state-store=configmap
+            - --state-configmap={{ ($lp.state | default dict).configMapName }}
+            - --state-namespace={{ ($lp.state | default dict).namespace }}
+            - --confd-configmap={{ ($lp.confd | default dict).configMapName }}
+            - --confd-namespace={{ ($lp.confd | default dict).namespace }}
+            - --interval={{ $gen.interval }}
+            - --metrics-addr=:{{ $gen.metricsPort }}
+          # Least-privilege: non-root, no capabilities. `required` for the
+          # --reuse-values-erases-defaults reason.
+          securityContext:
+            {{- toYaml (required "logProjection.generator.securityContext is required when logProjection.enabled (nil = the least-privilege hardening silently not applied)" $gen.securityContext) | nindent 12 }}
+          resources:
+            {{- toYaml $gen.resources | nindent 12 }}
+          ports:
+            - name: proj-metrics
+              containerPort: {{ $gen.metricsPort }}
+              protocol: TCP
+          volumeMounts:
+            - name: config-template
+              mountPath: /etc/vector-template
+              readOnly: true
+            # conf.d is copied into a fresh temp directory each read.
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config-template
+          configMap:
+            name: {{ include "vector.name" . }}-config
+        - name: tmp
+          emptyDir: {}
+{{- end }}

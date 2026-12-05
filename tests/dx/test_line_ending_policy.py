@@ -96,7 +96,9 @@ REQUIRED_SUBTREES = (
     "scripts/tools/lint",
     "scripts/tools/ops",
     "components",
-    "helm",
+    # "helm" left with #4212: its one governed tree was the projection gate's
+    # Python (helm/vector/projection-gate/), removed with the gate. The hook
+    # keeps `--line-ending-root helm`, so a script added there is governed.
 )
 
 IGNORE_MARKER = hook.LINE_ENDING_IGNORE_MARKER

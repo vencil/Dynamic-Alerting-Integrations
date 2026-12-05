@@ -137,7 +137,7 @@ def test_the_gate_has_what_it_needs_before_it_runs() -> None:
     assert any(i < gate_i and u.startswith("actions/setup-python@") for i, u in uses)
     # da-crdecode: the gate's manifest / render reads go through it.
     gate_cmd = _commands(steps[gate_i])[gate_j]
-    assert "scripts/ops/with_da_crdecode.sh" in gate_cmd[:gate_cmd.index(GATE)], gate_cmd
+    assert "scripts/ops/with_da_binaries.sh" in gate_cmd[:gate_cmd.index(GATE)], gate_cmd
 
 
 def test_a_failing_gate_fails_the_job() -> None:
@@ -170,4 +170,4 @@ def test_a_failing_gate_fails_the_job() -> None:
     assert not any(set(t) <= set(";&|") for t in tokens), (
         f"the gate shares its line with another command: {lines[0]!r}")
     # The wrapper runs the gate itself: not `echo …`, not another program.
-    assert tokens[:3] == ["bash", "scripts/ops/with_da_crdecode.sh", "python3"], tokens
+    assert tokens[:3] == ["bash", "scripts/ops/with_da_binaries.sh", "python3"], tokens

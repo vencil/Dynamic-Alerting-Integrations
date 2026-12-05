@@ -28,7 +28,8 @@ func thresholdGate(t *testing.T, body, base string, baseErr error) (errs, notice
 	if err := yaml.Unmarshal([]byte(body), &tcfg); err != nil {
 		t.Fatalf("decode %q: %v", body, err)
 	}
-	kv := ratchetValues(keyChecks("", body, tcfg), []byte(base), baseErr)
+	kc, _ := keyChecks("", body, tcfg, nil)
+	kv := ratchetValues(kc, []byte(base), baseErr)
 	// Only this check's messages: a fixture key outside any defaults also
 	// draws other key checks (an `expires:` on it, say).
 	for _, v := range kv.Tenants {

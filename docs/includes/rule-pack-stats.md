@@ -9,14 +9,14 @@
 | jvm | Micrometer / client_java / jmx_exporter | 9 | 7 |
 | kafka | kafka_exporter | 8 | 6 |
 | kubernetes | cAdvisor + kube-state-metrics | 36 | 17 |
-| liveness | threshold-exporter 心跳 | 0 | 3 |
+| liveness | threshold-exporter 心跳 | 0 | 5 |
 | mariadb | mysqld_exporter (Percona) | 11 | 18 |
 | mongodb | mongodb_exporter | 10 | 11 |
 | nginx | nginx-prometheus-exporter | 9 | 7 |
 | operational | threshold-exporter 運營模式 | 0 | 4 |
 | oracle | query-exporter | 15 | 13 |
-| platform | threshold-exporter 自監控 | 1 | 60 |
+| platform | threshold-exporter 自監控 | 1 | 64 |
 | postgresql | postgres_exporter | 8 | 8 |
 | rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
 | redis | redis_exporter | 12 | 10 |
-| **合計** | | **176** | **208** |
+| **合計** | | **176** | **214** |

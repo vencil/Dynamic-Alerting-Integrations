@@ -2,7 +2,7 @@
 
 WHY this exists
 ---------------
-The README's 「重跑（迴歸基線）」 section deliberately refuses to copy the VM
+The README's 「基線與重跑」 section deliberately refuses to copy the VM
 install commands and points at named CI workflow steps instead — "版本與 SHA 只能
 有一份，手抄第二份正是這個 repo 在消滅的病". That is the right call, but as
 written the pointer table was itself an ungated hand-copy: three step names and
@@ -52,7 +52,7 @@ _REPO = Path(__file__).resolve().parents[2]
 _README = _REPO / "tests" / "rulepacks" / "reference-validation" / "README.md"
 _WORKFLOWS = _REPO / ".github" / "workflows"
 
-_SECTION = "## 重跑（迴歸基線）"
+_SECTION = "## 基線與重跑"
 
 # `Some Step Name` step  — the README's own phrasing for "this step, over there".
 _STEP_CLAIM = re.compile(r"`([^`]+)`\s*step")

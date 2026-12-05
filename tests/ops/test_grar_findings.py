@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _grar_findings_cases as cases  # noqa: E402
 
 import _grar_merge as gm  # noqa: E402
+import _lib_exitcodes  # noqa: E402
 import _grar_validate as gv  # noqa: E402
 import generate_alertmanager_routes as gar  # noqa: E402
 
@@ -159,12 +160,11 @@ def test_document_shape_and_printed_lines(tmp_path, fixture, mode):
     if doc["exit_code"] != 0:
         assert any(r["blocks"] != "never" for r in doc["findings"]), doc
         assert rec["message"] == rec["message"].lstrip()
-    # Format: UTF-8, ensure_ascii=False, sort_keys, newline-terminated, no
-    # temp file left beside it.
+    # Format: the one encoder's, newline-terminated (#4206: what `--json`
+    # prints for the same document), no temp file left beside it.
     raw = out.read_text(encoding="utf-8")
     assert raw.endswith("\n")
-    assert raw == json.dumps(doc, ensure_ascii=False, sort_keys=True,
-                             allow_nan=False, indent=2) + "\n"
+    assert raw == _lib_exitcodes.encode_json(doc) + "\n"
     assert sorted(p.name for p in out.parent.iterdir()) == ["conf.d", out.name]
 
 

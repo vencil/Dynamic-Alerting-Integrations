@@ -637,14 +637,30 @@ def read_target(path, rel, whole_file, error=None):
     `--check` as in `--update`. Reading a target that is also this
     process's stdin / stdout is harmless, so it is not refused here; only
     one `write_targets` replaces is. *error* is the exception class raised
-    (the caller's own; `RegistryError` by default)."""
+    (the caller's own; `RegistryError` by default).
+
+    The text is returned as it is on disk, line endings untranslated
+    (#3981): a CRLF copy is not what `write_targets` writes, so it must
+    compare unequal to the rendered text and be stale. Render from
+    `as_lf(current)`, compare with `current`."""
     error = error or RegistryError
     if is_special_file(path):
         raise error(f"{rel}: cannot read: not a regular file")
     try:
-        return path.read_text(encoding="utf-8") if path.exists() or not whole_file else ""
+        if not (path.exists() or not whole_file):
+            return ""
+        with open(path, encoding="utf-8", newline="") as f:
+            return f.read()
     except (OSError, UnicodeDecodeError) as e:
         raise error(f"{rel}: cannot read: {e}") from e
+
+
+def as_lf(text):
+    """*text* with every line ending made LF — CRLF and a bare CR alike, as
+    universal-newline reading turns them: what a renderer splices into, so
+    it parses the same text it did before #3981 and a rewritten target is LF
+    throughout, not only in its block."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def write_targets(changed, error=None, make_parents=False):
@@ -672,7 +688,7 @@ def run(root, registry, update):
     for rel, render in targets(root, d):
         path = Path(root) / rel
         current = read_target(path, rel, rel in WHOLE_FILE_TARGETS)
-        wanted = render(current)
+        wanted = render(as_lf(current))
         if wanted != current:
             stale.append(rel)
             changed.append((path, wanted))

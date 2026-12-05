@@ -127,13 +127,11 @@ LOCAL_BUILT_IMAGES = {"federation-audit-sidecar"}
 # anonymous CI check). L1-B targets the PUBLIC third-party refs (the #897 typo
 # class), so skip our own namespace here.
 #
-# ⛔ "the release pipeline's job" is TRUE OF FIVE IMAGES, not of the prefix.
-# `ghcr.io/vencil/vector-projection-gate` matches this prefix and is published by
-# nothing at all (#1337; an anonymous manifest inspect is `denied` while the five
-# real ones resolve) — so for that one this skip was hiding an unpublished image
-# behind a rule written for published ones. It is now covered by the self-built
-# `scan` matrix instead. Same scope note as LOCAL_BUILT_IMAGES above: skipping a
-# ref RESOLUTION check is not a statement about CVE coverage.
+# ⚠️ So a first-party tag pinned AHEAD of its release passes here. For the
+# charts installed from the repo (GIT_ONLY), check_git_only_first_party_pins.py
+# requires every first-party tag to be a released git tag of its line (#4483).
+# Same scope note as LOCAL_BUILT_IMAGES above: skipping a ref RESOLUTION check
+# is not a statement about CVE coverage.
 SKIP_REPO_PREFIXES = ("ghcr.io/vencil/",)
 
 # ── The CUSTOMER-DELIVERED scan face (#1337 follow-up) ───────────────────────

@@ -2,7 +2,6 @@
 title: "YAML Playground"
 version: v2.9.0
 lang: en
-related: [config-lint, schema-explorer, template-gallery]
 dependencies: [
   "playground/validation.js",
   "_common/hooks/useCopyToClipboard.js"
