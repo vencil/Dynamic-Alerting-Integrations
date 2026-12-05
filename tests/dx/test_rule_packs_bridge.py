@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "tools"))
 
 import _lib_site_pages  # noqa: E402
+from _platform_fs import symlink_or_skip  # noqa: E402
 
 
 def _bridge():
@@ -77,12 +78,11 @@ def _sources(tmp_path):
 def test_the_retired_symlink_is_replaced_and_its_target_left_alone(tmp_path):
     """`docs/rule-packs -> ../rule-packs` (the layout before the bridge): the
     copy onto itself through the link was `SameFileError`, ending the build."""
-    import os
     bridge = _bridge()
     config = _tree(tmp_path)
     before = _sources(tmp_path)
     (tmp_path / "docs").mkdir()
-    os.symlink("../rule-packs", tmp_path / "docs" / "rule-packs")
+    symlink_or_skip("../rule-packs", tmp_path / "docs" / "rule-packs")
     bridge.on_pre_build(config)
     dest = tmp_path / "docs" / "rule-packs"
     assert dest.is_dir() and not dest.is_symlink()
