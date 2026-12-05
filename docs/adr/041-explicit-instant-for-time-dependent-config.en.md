@@ -12,7 +12,7 @@ lang: en
 
 ## Status
 
-✅ **Accepted** (2026-12-05). When this was written, none of the API change, the lint rule or the clock-shift test below had landed: today's `pkg/config` still has loaders that take no instant, and still falls back to the wall clock when the instant is the zero value. Order of landing: the API change and the lint land together; the clock-shift test follows; the existing go/ast guard is deleted only after the clock-shift test first passes. Until they land, this ADR is what decides how new code is written.
+✅ **Accepted** (2026-12-05). Everything below has landed, in order: the API change and the lint together; the clock-shift test after them; and, once it first passed on main (both the +398-day and the 2080-06-01 cells green), the deletion of the existing go/ast guard.
 
 ## Decision
 
@@ -115,7 +115,7 @@ $ GOTOOLCHAIN=local GOROOT=<copy> <copy>/bin/go run .
 - Loaders: `components/threshold-exporter/app/pkg/config/loaddir.go`; the zero-value-to-clock fallbacks: `expiry.go`, `merge_tenant.go` and `flat_build.go` in the same directory; the directory scan's clock reads: `tree_scan.go`.
 - Lint config: `components/threshold-exporter/app/.golangci.yml` (forbidigo written as in `components/tenant-api/.golangci.yml`).
 - Composition roots: `components/threshold-exporter/app/config.go` (`ConfigManager`), `components/threshold-exporter/app/cmd/*/`.
-- The guard to retire: `components/threshold-exporter/app/loaddir_wallclock_guard_test.go`.
+- The retired (deleted) guard: `components/threshold-exporter/app/loaddir_wallclock_guard_test.go`.
 
 ## Related
 

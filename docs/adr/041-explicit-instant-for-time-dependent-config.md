@@ -18,7 +18,7 @@ updated_at: 2026-12-05
 
 ## 狀態
 
-✅ **Accepted**（2026-12-05）。本篇寫下時，下面的 API 變更、lint 規則與時鐘位移測試都還沒落地：現行的 `pkg/config` 仍有不帶時點的載入函式，也仍在時點為零值時改讀真實時鐘。落地順序：API 變更與 lint 一起落地；時鐘位移測試在其後；現有的 go/ast 守衛等位移測試第一次通過後才刪。落地前以本篇為準來判斷新程式該怎麼寫。
+✅ **Accepted**（2026-12-05）。下面各件已依序落地：API 變更與 lint 一起落地；時鐘位移測試在其後；它在 main 上第一次通過（往後 398 天與 2080-06-01 兩格皆綠）之後，現有的 go/ast 守衛已刪除。
 
 ## 決策
 
@@ -121,7 +121,7 @@ $ GOTOOLCHAIN=local GOROOT=<複本> <複本>/bin/go run .
 - 載入函式：`components/threshold-exporter/app/pkg/config/loaddir.go`；零值改讀時鐘的幾處：同目錄的 `expiry.go`、`merge_tenant.go`、`flat_build.go`；目錄掃描讀時鐘的地方：`tree_scan.go`。
 - lint 設定：`components/threshold-exporter/app/.golangci.yml`（forbidigo 的寫法參照 `components/tenant-api/.golangci.yml`）。
 - 組合根：`components/threshold-exporter/app/config.go`（`ConfigManager`）、`components/threshold-exporter/app/cmd/*/`。
-- 要退役的守衛：`components/threshold-exporter/app/loaddir_wallclock_guard_test.go`。
+- 已退役（刪除）的守衛：`components/threshold-exporter/app/loaddir_wallclock_guard_test.go`。
 
 ## 相關
 

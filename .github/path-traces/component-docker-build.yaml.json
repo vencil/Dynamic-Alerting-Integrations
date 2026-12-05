@@ -921,7 +921,6 @@
         "components/threshold-exporter/app/internal/testutil/yaml.go",
         "components/threshold-exporter/app/internal/thresholdmetric/thresholdmetric.go",
         "components/threshold-exporter/app/internal/thresholdmetric/thresholdmetric_test.go",
-        "components/threshold-exporter/app/loaddir_wallclock_guard_test.go",
         "components/threshold-exporter/app/log_assertions_test.go",
         "components/threshold-exporter/app/main.go",
         "components/threshold-exporter/app/main_test.go",
