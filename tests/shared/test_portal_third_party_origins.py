@@ -1,43 +1,47 @@
-"""test_portal_third_party_origins.py — which third-party URLs the portal may load (#4527).
+"""test_portal_third_party_origins.py — which third-party URLs the shipped portal may load (#4527).
 
 lucide-react used to load as a UMD script off unpkg; it is bundled from
-tools/portal's lockfile now. These tests keep a CDN from coming back
-unnoticed, and keep every Content-Security-Policy in step with what the
-loader actually loads:
+tools/portal's lockfile now. Scope: what the portal ships — the da-portal
+image and the two Helm charts that serve it.
 
-* nothing in the repo names unpkg at all — the bare host, so a URL split
-  across a JS concatenation or JSON-escaped (``https:\\/\\/``) is caught too;
-* the loader's CDN table and its offline ``vendor/`` table are read
-  fail-closed (every line of the table must parse, single or double
-  quotes) and name exactly the resources ``vendor_download.sh --print-urls``
-  lists, which are exactly ``_CDN_URLS`` below, each with its reason;
-* every place that *loads* a URL — an element's ``src``/``href``/``data``
-  (``<script>``, ``<link>``, ``<img>``, ``<iframe>``…), a CSS ``@import`` /
-  ``url()``, a Markdown image, and in JS ``import(…)``, ``import … from``,
-  ``fetch(…)``, ``new Worker(…)``, ``.src =``, ``setAttribute('src', …)`` —
-  in the portal shells and docs pages (``docs/**``: mkdocs passes raw HTML
-  through, so a ``<script src>`` in Markdown loads), the portal source and
-  the built ``dist/`` (when built) loads either a URL in ``_CDN_URLS`` or a
-  host in ``_DOC_LOAD_HOSTS``;
-* every Content-Security-Policy is found by the string, not by a list of
-  files: each line naming the header must be read by one of the forms
-  below (nginx ``add_header`` quoted or not, with a literal or a ``set``
-  variable; ingress ``more_set_headers``; a ``<meta http-equiv>`` with
-  either quote; Go's header table), or the test fails as "cannot measure";
-  every directive that takes sources (all but report-uri / report-to and
-  the few that take other values) allows no host the loader does not use,
-  and a bare `https:` or `*` counts as every host.
+**The boundary is the Content-Security-Policy**, because it is what the
+browser enforces: a load it forbids fails however the HTML spells the URL
+(entities, srcset, image-set(), xhr, ...). So the main check reads the CSP
+each shipped nginx config sends with every portal page — the image's
+nginx.conf and the charts as ``helm template`` renders them, with nginx's
+location selection and add_header inheritance (tests/shared/_nginx_conf.py)
+— and requires, per page and config:
 
-Why load positions and not every URL: docs/** names 70+ hosts in ordinary
-hyperlinks (github.com, prometheus.io, example hosts), and an ``<a href>``
-loads nothing. Listing them would make the allowlist noise that nobody
-reads in review.
+* exactly the policies it can read: a page with no CSP, a value holding a
+  variable (``$csp``) or a line break, an unknown or mis-cased directive
+  (``scriptSrc``), or a directive given twice fails closed;
+* ``default-src`` present, and every source-taking directive's sources a
+  subset of ``_CSP_ALLOWED`` (the one allowlist): no wildcard, no bare
+  scheme, no bare host — a third-party source is a path pinned to a
+  version, derived from ``_CDN_URLS``;
+* every URL the loader loads from a CDN allowed by ``script-src``.
 
-Not covered: a load whose URL is assembled at runtime anywhere but the
-loader's table (``s.src = base + name``), loads from Python / Go / shell
-(the portal ships no such code), and pages outside ``docs/`` and
-``tools/portal/src``. Within a host the URL list decides: lucide served
-from cdnjs is a new URL and fails, though cdnjs is already allowed.
+A CSP declared anywhere else in the repo is a failure too ("not read"),
+unless the file is listed in ``_CSP_MENTION_EXEMPT`` with its reason.
+
+The rest is early warning, not the boundary, and is not complete:
+
+* nothing names unpkg (the bare host, so concatenation and JSON escaping
+  are caught);
+* the loader's CDN / vendor tables are read fail-closed and equal
+  ``vendor_download.sh --print-urls`` and ``_CDN_URLS``;
+* a scan of the load sites it can recognise (``src``/``href``/``data`` on
+  loading elements, ``@import``/``url()``, ``import()``, ``import from``,
+  ``fetch()``, ``new Worker()``, ``.src =``, ``setAttribute``) in the
+  shipped pages, the portal source and the built bundles. It misses
+  entity-encoded URLs, srcset candidates after the first, image-set(),
+  ``xhr.open``, values holding ``>``, and anything assembled at runtime;
+  the CSP stops those.
+
+Not covered: the mkdocs site (mkdocs.yml, served by GitHub Pages, whose
+headers this repo does not set — its copy of docs/assets/jsx-loader.html
+runs with no CSP); non-HTML documents opened directly (an .svg); the Go
+API's own header (components/tenant-api, default-src 'none').
 
 lucide-react's being bundled is checked by the build itself
 (tools/portal/tests/lucide-bundled.test.ts).
@@ -45,6 +49,8 @@ lucide-react's being bundled is checked by the build itself
 from __future__ import annotations
 
 import json
+import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -53,6 +59,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
+import _nginx_conf as nc
 from _tree import repo_files
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -72,12 +79,143 @@ _CDN_URLS = {
     "https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js": _REACT_REASON,
 }
 _CDN_HOSTS = frozenset(urlsplit(u).hostname for u in _CDN_URLS)
+# The CSP path source for each: its directory, which carries the version.
+_CDN_SOURCES = frozenset(posixpath.dirname(u) + "/" for u in _CDN_URLS)
 
-# Hosts a docs Markdown page (the mkdocs site, not the portal) may load from.
-_DOC_LOAD_HOSTS = {
-    "img.shields.io": "status badges (images) in docs/README-root*.md, the docs site's front page",
-    "github.com": "the CI workflow badge image (actions/workflows/…/badge.svg) beside them",
+# The one allowlist: the sources each directive may name. A source-taking
+# directive not listed here may name only 'self' / 'none'.
+_CSP_ALLOWED = {
+    "script-src": {"'self'", "'unsafe-inline'", *_CDN_SOURCES},
+    "style-src": {"'self'", "'unsafe-inline'"},
+    "img-src": {"'self'", "data:"},
 }
+_CSP_DEFAULT_ALLOWED = {"'self'", "'none'"}
+_CSP_SOURCE_DIRECTIVES = frozenset({
+    "default-src", "script-src", "script-src-elem", "script-src-attr", "style-src",
+    "style-src-elem", "style-src-attr", "img-src", "font-src", "connect-src", "media-src",
+    "object-src", "frame-src", "child-src", "worker-src", "manifest-src", "prefetch-src",
+    "fenced-frame-src", "base-uri", "form-action", "frame-ancestors",
+})
+# Directives whose values are not sources.
+_CSP_OTHER_DIRECTIVES = frozenset({
+    "report-uri", "report-to", "sandbox", "trusted-types", "require-trusted-types-for",
+    "upgrade-insecure-requests", "block-all-mixed-content", "webrtc",
+})
+# Files that name the header without declaring a portal CSP, each with its reason.
+_CSP_MENTION_EXEMPT = (
+    (lambda rel: rel.endswith(".md"), "prose"),
+    (lambda rel: rel.startswith("tests/") or rel.endswith("_test.go"), "test fixtures"),
+    (lambda rel: rel.startswith("docs/schemas/"), "vendored CRD schema text"),
+    (lambda rel: rel == "components/tenant-api/internal/handler/security_headers.go",
+     "the Go API's own JSON responses (default-src 'none'), not portal pages"),
+)
+_BINARY = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".woff", ".woff2", ".ttf",
+           ".pdf", ".gz", ".tgz", ".zip", ".jar")
+
+
+# --------------------------------------------------------------------------
+# CSP: the boundary
+# --------------------------------------------------------------------------
+
+def _pinned(source: str) -> bool:
+    """A third-party path source with a version segment, ending in `/`."""
+    u = urlsplit(source)
+    return (u.scheme == "https" and bool(u.hostname) and source.endswith("/")
+            and re.search(r"/\d+\.\d+\.\d+/", u.path) is not None)
+
+
+def policy_violations(value: str) -> list[str]:
+    """Why the CSP *value* is not acceptable; empty when it is."""
+    if "$" in value or "\n" in value or "\r" in value:
+        return [f"cannot read the value (a variable or a line break): {value[:80]!r}"]
+    out, seen = [], set()
+    for part in value.split(";"):
+        words = part.split()
+        if not words:
+            continue
+        name, sources = words[0], words[1:]
+        if name not in _CSP_SOURCE_DIRECTIVES | _CSP_OTHER_DIRECTIVES:
+            out.append(f"unknown directive {name!r} (fails closed)")
+            continue
+        if name in seen:
+            out.append(f"{name} given twice")
+        seen.add(name)
+        if name in _CSP_SOURCE_DIRECTIVES:
+            allowed = _CSP_ALLOWED.get(name, _CSP_DEFAULT_ALLOWED)
+            extra = [s for s in sources if s not in allowed]
+            if extra:
+                out.append(f"{name} allows {extra}, not in the allowlist")
+    if "default-src" not in seen:
+        out.append("no default-src: every directive it does not name is unrestricted")
+    return out
+
+
+def _document_urls() -> list[str]:
+    """The portal pages the image serves: the loader and the Hub tree."""
+    pages = [p.relative_to(_REPO).as_posix() for p in repo_files(".html")]
+    urls = ["/", "/assets/jsx-loader.html"]
+    urls += ["/interactive/" + p[len("docs/interactive/"):] for p in pages if p.startswith("docs/interactive/")]
+    assert "/interactive/index.html" in urls, urls
+    return urls
+
+
+def csp_violations(text: str) -> list[str]:
+    """Per server and page: the CSP the config sends, and what is wrong with it."""
+    nodes = nc.parse(text)
+    servers = nc.servers(nodes)
+    if not servers:
+        return ["no server block"]
+    out = []
+    for s in servers:
+        for url in _document_urls():
+            at = nc.select(nodes, url, s)
+            values = nc.headers(nodes, at, "Content-Security-Policy")
+            where = f"server@{nodes[s].line} {url} (line {nodes[at].line})"
+            if not values:
+                out.append(f"{where}: no Content-Security-Policy")
+            for v in values:
+                out += [f"{where}: {why}" for why in policy_violations(v)]
+                srcs = next((p.split()[1:] for p in v.split(";") if p.split()[:1] == ["script-src"]), [])
+                for cdn in _CDN_URLS:
+                    if not any(s.endswith("/") and cdn.startswith(s) for s in srcs):
+                        out.append(f"{where}: script-src does not allow {cdn}, which the loader loads")
+    return out
+
+
+@pytest.mark.parametrize("config_id", nc.SHIPPED_IDS)
+def test_every_shipped_page_has_a_csp_within_the_allowlist(config_id: str) -> None:
+    bad = csp_violations(nc.shipped_config(config_id))
+    assert not bad, f"{config_id}:\n  " + "\n  ".join(bad)
+
+
+def test_every_third_party_csp_source_is_a_pinned_path() -> None:
+    bad = sorted(s for s in _CDN_SOURCES if not _pinned(s))
+    assert not bad, f"not a version-pinned path source: {bad}"
+
+
+def csp_inventory(files: list[tuple[str, str]]) -> list[str]:
+    """Files declaring a CSP this guard does not read."""
+    out = []
+    for rel, text in files:
+        if "content-security-policy" not in text.lower():
+            continue
+        if rel in nc.SOURCE_FILES or any(test(rel) for test, _ in _CSP_MENTION_EXEMPT):
+            continue
+        out.append(rel)
+    return out
+
+
+def test_no_csp_is_declared_where_this_guard_does_not_read() -> None:
+    files = [(p.relative_to(_REPO).as_posix(), p.read_text(encoding="utf-8", errors="replace"))
+             for p in repo_files() if p.suffix.lower() not in _BINARY and p != _SELF]
+    bad = csp_inventory(files)
+    assert not bad, ("Content-Security-Policy named where this guard does not read it "
+                     "(add the config to _nginx_conf, or exempt it with a reason):\n  " + "\n  ".join(bad))
+
+
+# --------------------------------------------------------------------------
+# early warning: unpkg, the loader tables, recognisable load sites
+# --------------------------------------------------------------------------
 
 # The bare host: no scheme or // required, so 'https://' + 'unpkg.com/…'
 # and "https:\/\/unpkg.com" are caught.
@@ -87,9 +225,25 @@ _TEXT_SUFFIXES = (".html", ".htm", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx",
                   ".py", ".go", ".toml", ".txt", "Dockerfile", "Makefile")
 
 
-# --------------------------------------------------------------------------
-# loader tables
-# --------------------------------------------------------------------------
+def test_nothing_references_unpkg() -> None:
+    files = [p for p in repo_files(*_TEXT_SUFFIXES) if p != _SELF]
+    files += sorted(_DIST.glob("*.js")) if _DIST.is_dir() else []
+    hits = [str(p.relative_to(_REPO)) for p in files
+            if _UNPKG.search(p.read_text(encoding="utf-8", errors="replace"))]
+    assert not hits, "unpkg referenced in:\n  " + "\n  ".join(hits)
+
+
+def test_lucide_react_is_pinned_exactly_and_locked() -> None:
+    """The icons ship inside the bundles, so their version is the lockfile's:
+    package.json names it exactly, and the lockfile agrees."""
+    pkg = json.loads(_PORTAL_PACKAGE.read_text(encoding="utf-8"))
+    declared = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}.get("lucide-react")
+    assert declared and re.fullmatch(r"\d+\.\d+\.\d+", declared), (
+        f"tools/portal/package.json declares lucide-react {declared!r}: not an exact version")
+    lock = json.loads(_PORTAL_LOCK.read_text(encoding="utf-8"))
+    locked = lock.get("packages", {}).get("node_modules/lucide-react", {}).get("version")
+    assert locked == declared, f"package.json pins lucide-react {declared}, the lockfile has {locked}"
+
 
 _TABLE_ENTRY = re.compile(r"""(\w+)\s*:\s*(?:vendorBase\s*\+\s*)?(['"])([^'"]*)\2\s*,?""")
 
@@ -125,178 +279,7 @@ def _vendor_list() -> dict[str, str]:
     return pairs
 
 
-# --------------------------------------------------------------------------
-# load positions
-# --------------------------------------------------------------------------
-
-_LOAD_SITES = (
-    # An element that fetches what its src / href / data names (not <a>).
-    re.compile(r"""<(?:script|link|img|iframe|frame|source|audio|video|embed|object|track|input|image|use)\b"""
-               r"""[^>]*?\s(?:src|href|data|poster|srcset|xlink:href)\s*=\s*\\?["']?(?P<v>[^"'\s>\\]+(?:\\/[^"'\s>\\]*)*)""",
-               re.I),
-    re.compile(r"""@import\s+(?:url\(\s*)?["']?(?P<v>[^"')\s;]+)""", re.I),
-    re.compile(r"""\burl\(\s*["']?(?P<v>[^"')\s]+)""", re.I),
-    re.compile(r"""!\[[^\]]*\]\(\s*<?(?P<v>[^)\s>]+)"""),
-    re.compile(r"""\b(?:import|fetch|importScripts|Worker|SharedWorker|EventSource|WebSocket|sendBeacon)\s*\(\s*["'`](?P<v>[^"'`\s]+)"""),
-    re.compile(r"""\b(?:from|import)\s+["'](?P<v>[^"'\s]+)"""),
-    re.compile(r"""\.(?:src|href|data)\s*=\s*["'`](?P<v>[^"'`\s]+)"""),
-    re.compile(r"""setAttribute\(\s*["'](?:src|href|data)["']\s*,\s*["'`](?P<v>[^"'`\s]+)"""),
-)
-_ABSOLUTE = re.compile(r"(?:[a-z][a-z0-9+.-]*:)?//", re.I)
-
-
-def loaded_urls(text: str) -> list[str]:
-    """Absolute URLs *text* loads, JSON-unescaped; relative ones are skipped."""
-    out = []
-    for site in _LOAD_SITES:
-        for m in site.finditer(text):
-            v = m.group("v").replace("\\/", "/")
-            if _ABSOLUTE.match(v):
-                out.append(v if not v.startswith("//") else "https:" + v)
-    return out
-
-
-def load_violation(url: str, *, docs_page: bool = False) -> str | None:
-    """Why loading *url* is not allowed, or None. ``_DOC_LOAD_HOSTS`` counts
-    only on a docs Markdown page, never in the portal's shells or source."""
-    host = urlsplit(url).hostname
-    if host in _CDN_HOSTS:
-        return None if url in _CDN_URLS else f"{url} (a {host} URL not in _CDN_URLS)"
-    return None if docs_page and host in _DOC_LOAD_HOSTS else url
-
-
-def _load_scan_files() -> list[Path]:
-    files = [p for p in repo_files(".html", ".htm", ".md", ".js", ".mjs", ".css")
-             if p.relative_to(_REPO).parts[0] == "docs"]
-    files += [p for p in repo_files(".js", ".mjs", ".jsx", ".ts", ".tsx", ".css", ".html")
-              if p.relative_to(_REPO).as_posix().startswith("tools/portal/src/")]
-    return files
-
-
-# --------------------------------------------------------------------------
-# CSP
-# --------------------------------------------------------------------------
-
-_V = r"""(?:"(?P<dq>[^"]*)"|'(?P<sq>[^']*)')"""
-_CSP_FORMS = (
-    re.compile(r"""add_header\s+(["']?)Content-Security-Policy\1\s+(?:"""
-               r"""(?:"(?P<dq>[^"]*)"|'(?P<sq>[^']*)')|\$(?P<var>\w+))""", re.I),
-    re.compile(r"""more_set_headers\s+(["'])Content-Security-Policy\s*:\s*(?P<dq>[^"']*)\1""", re.I),
-    re.compile(r"""http-equiv\s*=\s*["']Content-Security-Policy["'][^>]*?\bcontent\s*=\s*""" + _V, re.I),
-    re.compile(r"""\bcontent\s*=\s*""" + _V + r"""[^>]*?http-equiv\s*=\s*["']Content-Security-Policy["']""", re.I),
-    re.compile(r"""["']Content-Security-Policy["']\s*,\s*""" + _V, re.I),
-)
-_COMMENT = re.compile(r"^\s*(?:#|//|\*|/\*|<!--|\{\{-?\s*/\*)")
-# Files that name the header without declaring one, each with its reason.
-_CSP_MENTION_EXEMPT = (
-    (lambda rel: rel.endswith(".md"), "prose; a <meta> CSP in Markdown is still parsed"),
-    (lambda rel: rel.startswith("tests/") or rel.endswith("_test.go"), "test fixtures"),
-    (lambda rel: rel.startswith("docs/schemas/"), "vendored CRD schema text"),
-)
-_BINARY = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".woff", ".woff2", ".ttf",
-           ".pdf", ".gz", ".tgz", ".zip", ".jar")
-
-
-def csp_policies(text: str) -> tuple[list[tuple[int, str | None]], set[int]]:
-    """``([(line, policy or None)], lines covered)``: every CSP *text* declares;
-    ``None`` is one whose value this reader cannot resolve (an unset var)."""
-    found, covered = [], set()
-    for form in _CSP_FORMS:
-        for m in form.finditer(text):
-            first = text.count("\n", 0, m.start()) + 1
-            covered.update(range(first, text.count("\n", 0, m.end()) + 2))
-            groups = m.groupdict()
-            policy = groups.get("dq") if groups.get("dq") is not None else groups.get("sq")
-            if groups.get("var"):
-                s = re.search(r"\bset\s+\$" + groups["var"] + r"\s+" + _V, text)
-                policy = (s.group("dq") if s.group("dq") is not None else s.group("sq")) if s else None
-            found.append((first, policy))
-    return found, covered
-
-
-def csp_scan() -> tuple[list[tuple[str, int, str | None]], list[str]]:
-    """(sites, unread mentions) over every text file in the repo."""
-    sites, unread = [], []
-    for path in repo_files():
-        rel = path.relative_to(_REPO).as_posix()
-        if path.suffix.lower() in _BINARY or path == _SELF:
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if "content-security-policy" not in text.lower():
-            continue
-        policies, covered = csp_policies(text)
-        sites += [(rel, line, p) for line, p in policies]
-        if any(test(rel) for test, _ in _CSP_MENTION_EXEMPT):
-            continue
-        for n, line in enumerate(text.splitlines(), 1):
-            if "content-security-policy" in line.lower() and n not in covered and not _COMMENT.match(line):
-                unread.append(f"{rel}:{n}: {line.strip()[:120]}")
-    return sites, unread
-
-
-# Directives whose values are not sources; every other directive is read.
-_NON_SOURCE_DIRECTIVES = frozenset({
-    "report-uri", "report-to", "sandbox", "trusted-types", "require-trusted-types-for",
-    "upgrade-insecure-requests", "block-all-mixed-content", "plugin-types", "referrer",
-    "require-sri-for",
-})
-_LOCAL_SCHEMES = frozenset({"data:", "blob:"})
-
-
-def csp_sources(policy: str) -> set[str]:
-    """Host sources of every source-taking directive: every source that is
-    not a keyword ('self', 'unsafe-inline', 'none', …) or data:/blob:. A bare
-    network scheme (`https:`) or `*` allows every host and is returned as
-    `*`, which no loader host equals."""
-    hosts = set()
-    for directive in policy.split(";"):
-        parts = directive.split()
-        if not parts or parts[0].lower() in _NON_SOURCE_DIRECTIVES:
-            continue
-        for token in parts[1:]:
-            if token.startswith("'") or token.lower() in _LOCAL_SCHEMES:
-                continue
-            if token == "*" or re.fullmatch(r"[a-z][a-z0-9+.-]*:", token, re.I):
-                hosts.add("*")
-                continue
-            hosts.add(urlsplit(token if "//" in token else "//" + token).hostname or token)
-    return hosts
-
-
-def _csp_violations(sites) -> list[str]:
-    return [f"{rel}:{line}: " + ("value not readable" if p is None else str(sorted(csp_sources(p) - _CDN_HOSTS)))
-            for rel, line, p in sites if p is None or csp_sources(p) - _CDN_HOSTS]
-
-
-# --------------------------------------------------------------------------
-# the real tree
-# --------------------------------------------------------------------------
-
-def test_nothing_references_unpkg() -> None:
-    """lucide-react is bundled; nothing may name unpkg again, the built dist
-    included when it is there."""
-    files = [p for p in repo_files(*_TEXT_SUFFIXES) if p != _SELF]
-    files += sorted(_DIST.glob("*.js")) if _DIST.is_dir() else []
-    hits = [str(p.relative_to(_REPO)) for p in files
-            if _UNPKG.search(p.read_text(encoding="utf-8", errors="replace"))]
-    assert not hits, "unpkg referenced in:\n  " + "\n  ".join(hits)
-
-
-def test_lucide_react_is_pinned_exactly_and_locked() -> None:
-    """The icons ship inside the bundles, so their version is the lockfile's:
-    package.json names it exactly, and the lockfile agrees."""
-    pkg = json.loads(_PORTAL_PACKAGE.read_text(encoding="utf-8"))
-    declared = {**pkg.get("dependencies", {}), **pkg.get("devDependencies", {})}.get("lucide-react")
-    assert declared and re.fullmatch(r"\d+\.\d+\.\d+", declared), (
-        f"tools/portal/package.json declares lucide-react {declared!r}: not an exact version")
-    lock = json.loads(_PORTAL_LOCK.read_text(encoding="utf-8"))
-    locked = lock.get("packages", {}).get("node_modules/lucide-react", {}).get("version")
-    assert locked == declared, f"package.json pins lucide-react {declared}, the lockfile has {locked}"
-
-
 def test_the_loader_tables_are_the_vendor_download_list() -> None:
-    """The loader loads `cdn` (online) or `local` (offline vendor/) — both must
-    name what vendor_download.sh fetches, entry for entry."""
     html = _LOADER.read_text(encoding="utf-8")
     cdn, local = _js_object(html, "cdn"), _js_object(html, "local")
     vendor = _vendor_list()
@@ -322,43 +305,142 @@ def test_every_cdn_url_the_loader_uses_has_a_reason() -> None:
     assert not stale, f"_CDN_URLS lists {stale}, which the loader no longer loads: remove it"
 
 
-def test_every_load_in_the_pages_and_portal_source_is_allowed() -> None:
-    bad = []
-    for path in _load_scan_files():
-        for url in loaded_urls(path.read_text(encoding="utf-8", errors="replace")):
-            if (why := load_violation(url, docs_page=path.suffix == ".md")) is not None:
-                bad.append(f"{path.relative_to(_REPO)}: {why}")
-    assert not bad, ("loads a third-party URL not in _CDN_URLS / _DOC_LOAD_HOSTS:\n  "
-                     + "\n  ".join(bad))
+_LOAD_SITES = (
+    re.compile(r"""<(?:script|link|img|iframe|frame|source|audio|video|embed|object|track|input|image|use)\b"""
+               r"""[^>]*?\s(?:src|href|data|poster|srcset|xlink:href)\s*=\s*\\?["']?(?P<v>[^"'\s>\\]+(?:\\/[^"'\s>\\]*)*)""",
+               re.I),
+    re.compile(r"""@import\s+(?:url\(\s*)?["']?(?P<v>[^"')\s;]+)""", re.I),
+    re.compile(r"""\burl\(\s*["']?(?P<v>[^"')\s]+)""", re.I),
+    re.compile(r"""\b(?:import|fetch|importScripts|Worker|SharedWorker|EventSource|WebSocket|sendBeacon)\s*\(\s*["'`](?P<v>[^"'`\s]+)"""),
+    re.compile(r"""\b(?:from|import)\s+["'](?P<v>[^"'\s]+)"""),
+    re.compile(r"""\.(?:src|href|data)\s*=\s*["'`](?P<v>[^"'`\s]+)"""),
+    re.compile(r"""setAttribute\(\s*["'](?:src|href|data)["']\s*,\s*["'`](?P<v>[^"'`\s]+)"""),
+)
+_ABSOLUTE = re.compile(r"(?:[a-z][a-z0-9+.-]*:)?//", re.I)
 
 
-def test_every_load_in_the_built_dist_is_allowed() -> None:
-    if not _DIST.is_dir() or not any(_DIST.glob("*.js")):
-        pytest.skip("docs/assets/dist is not built (make portal-build); "
-                    "lucide-bundled.test.ts checks the bundles in Portal Tests")
-    bad = [f"{p.name}: {why}" for p in sorted(_DIST.iterdir()) if p.suffix in (".js", ".css")
+def loaded_urls(text: str) -> list[str]:
+    """Absolute URLs at the load sites this scan recognises (not all of them)."""
+    out = []
+    for site in _LOAD_SITES:
+        for m in site.finditer(text):
+            v = m.group("v").replace("\\/", "/")
+            if _ABSOLUTE.match(v):
+                out.append(v if not v.startswith("//") else "https:" + v)
+    return out
+
+
+def load_violation(url: str) -> str | None:
+    host = urlsplit(url).hostname
+    if host in _CDN_HOSTS and url not in _CDN_URLS:
+        return f"{url} (a {host} URL not in _CDN_URLS)"
+    return None if url in _CDN_URLS else url
+
+
+def _shipped_sources() -> list[Path]:
+    """The pages the image ships and the portal source."""
+    out = []
+    for p in repo_files(".html", ".htm", ".js", ".mjs", ".jsx", ".ts", ".tsx", ".css"):
+        rel = p.relative_to(_REPO).as_posix()
+        if (rel == "docs/assets/jsx-loader.html" or rel.startswith("docs/interactive/")
+                or rel.startswith("tools/portal/src/")):
+            out.append(p)
+    return out
+
+
+def test_no_recognisable_load_in_the_pages_or_portal_source_is_off_the_list() -> None:
+    bad = [f"{p.relative_to(_REPO)}: {why}" for p in _shipped_sources()
+           for url in loaded_urls(p.read_text(encoding="utf-8", errors="replace"))
+           if (why := load_violation(url)) is not None]
+    assert not bad, "loads a third-party URL not in _CDN_URLS:\n  " + "\n  ".join(bad)
+
+
+def test_no_recognisable_load_in_the_built_bundles_is_off_the_list() -> None:
+    """Runs in the Portal Tests job, which builds first and sets
+    PORTAL_DIST_REQUIRED=1: there a missing dist fails instead of skipping."""
+    built = sorted(p for p in _DIST.glob("*") if p.suffix in (".js", ".css")) if _DIST.is_dir() else []
+    if not built:
+        if os.environ.get("PORTAL_DIST_REQUIRED") == "1":
+            pytest.fail("docs/assets/dist has no bundles, but PORTAL_DIST_REQUIRED=1")
+        pytest.skip("docs/assets/dist is not built (make portal-build); CI checks it in Portal Tests")
+    bad = [f"{p.name}: {why}" for p in built
            for url in loaded_urls(p.read_text(encoding="utf-8", errors="replace"))
            if (why := load_violation(url)) is not None]
     assert not bad, "the bundles load:\n  " + "\n  ".join(bad)
 
 
-def test_every_csp_is_read_and_allows_only_hosts_the_loader_uses() -> None:
-    """Every line naming the header is read by a known form (else: cannot
-    measure, fail), and no policy allows a host the loader does not use."""
-    sites, unread = csp_scan()
-    assert not unread, ("Content-Security-Policy named where no known form reads it "
-                        "(cannot measure):\n  " + "\n  ".join(unread))
-    portal = [s for s in sites if s[2] and "script-src" in s[2]]
-    assert len(portal) >= 3, f"expected the three portal nginx CSPs, found {sites}"
-    bad = _csp_violations(sites)
-    assert not bad, "CSP allows hosts the loader does not load from:\n  " + "\n  ".join(bad)
-
-
 # --------------------------------------------------------------------------
-# the readers, table-driven: each row is a way around the guard
+# the readers, table-driven
 # --------------------------------------------------------------------------
 
-_JSD = "https://cdn.jsdelivr.net/npm/lucide-react@0.436.0/dist/umd/lucide-react.min.js"
+_GOOD = ("default-src 'self'; script-src 'self' 'unsafe-inline' " + " ".join(sorted(_CDN_SOURCES))
+         + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'self'")
+
+
+def _server(header_lines: str, locations: str = "location / { try_files $uri /index.html; }") -> str:
+    return "server {\n  listen 8080;\n  " + header_lines + "\n  " + locations + "\n}\n"
+
+
+def test_the_good_policy_passes() -> None:
+    assert csp_violations(_server(f'add_header Content-Security-Policy "{_GOOD}" always;')) == []
+
+
+def _csp(policy: str, extra: str = "") -> str:
+    return _server(f'add_header Content-Security-Policy "{policy}" always;{extra}')
+
+
+# (name, config, the reason that must be reported): each row is pinned to its
+# own reason, so a check that another one happens to cover cannot go missing.
+@pytest.mark.parametrize("name, conf, reason", [
+    ("no CSP at all", _server("add_header X-Frame-Options DENY;"), "no Content-Security-Policy"),
+    ("a location's own add_header drops the server's CSP",
+     _server(f'add_header Content-Security-Policy "{_GOOD}" always;',
+             'location / { add_header Cache-Control no-cache; try_files $uri /index.html; }'),
+     "no Content-Security-Policy"),
+    ("variable", _server(f"set $csp \"{_GOOD}\";\n  add_header Content-Security-Policy $csp always;"),
+     "cannot read the value"),
+    ("a variable inside the value", _csp(_GOOD + "; connect-src 'self' $api"), "cannot read the value"),
+    ("split across lines", _csp(_GOOD.replace("; style-src", ";\n    style-src")), "cannot read the value"),
+    ("camelCase directive", _csp(_GOOD + "; connectSrc https://x.example/"), "unknown directive 'connectSrc'"),
+    ("upper-case directive", _csp(_GOOD + "; Connect-Src https://x.example/"), "unknown directive 'Connect-Src'"),
+    ("directive twice", _csp(_GOOD + "; default-src *"), "default-src given twice"),
+    ("no default-src", _csp(_GOOD.replace("default-src 'self'; ", "")), "no default-src"),
+    ("bare host", _csp(_GOOD.replace("script-src", "script-src cdnjs.cloudflare.com")), "not in the allowlist"),
+    ("host without a pinned path",
+     _csp(_GOOD.replace("script-src", "script-src https://cdnjs.cloudflare.com")), "not in the allowlist"),
+    ("wildcard subdomain",
+     _csp(_GOOD.replace("script-src", "script-src https://*.cloudflare.com")), "not in the allowlist"),
+    ("bare scheme", _csp(_GOOD.replace("img-src", "img-src https:")), "not in the allowlist"),
+    ("star", _csp(_GOOD + "; font-src *"), "not in the allowlist"),
+    ("base-uri / form-action",
+     _csp(_GOOD + "; base-uri https://b.example; form-action https://f.example"), "base-uri allows"),
+    ("fenced-frame-src", _csp(_GOOD + "; fenced-frame-src https://e.example"), "fenced-frame-src allows"),
+    ("connect-src off the list", _csp(_GOOD + "; connect-src 'self' https://api.example"), "connect-src allows"),
+    ("a loader CDN URL not allowed", _csp("default-src 'self'; script-src 'self'"), "script-src does not allow"),
+])
+def test_each_way_around_the_csp_fails(name: str, conf: str, reason: str) -> None:
+    bad = csp_violations(conf)
+    assert any(reason in b for b in bad), (name, bad)
+
+
+def test_header_name_case_does_not_hide_a_csp() -> None:
+    conf = _server(f"add_header content-security-policy \"{_GOOD}; font-src *\";")
+    assert any("font-src allows" in b for b in csp_violations(conf))
+
+
+def test_a_csp_outside_the_read_configs_is_reported() -> None:
+    """The inventory is what makes a fifth config, a meta tag or an ingress
+    snippet fail instead of going unread."""
+    files = [
+        ("components/da-portal/nginx.conf", "add_header Content-Security-Policy x;"),
+        ("components/da-portal/extra.conf", 'add_header "Content-Security-Policy" "default-src *";'),
+        ("docs/assets/x.html", "<meta http-equiv='content-security-policy' content='default-src *'>"),
+        ("helm/da-portal/templates/ingress.yaml", 'more_set_headers "Content-Security-Policy: script-src *";'),
+        ("docs/governance-security.md", "the Content-Security-Policy header"),
+        ("tests/shared/x.py", "Content-Security-Policy"),
+    ]
+    assert csp_inventory(files) == ["components/da-portal/extra.conf", "docs/assets/x.html",
+                                    "helm/da-portal/templates/ingress.yaml"]
 
 
 @pytest.mark.parametrize("text", [
@@ -372,10 +454,11 @@ def test_the_unpkg_pattern_needs_no_scheme(text: str) -> None:
     assert _UNPKG.search(text)
 
 
+_JSD = "https://cdn.jsdelivr.net/npm/lucide-react@0.436.0/dist/umd/lucide-react.min.js"
+
+
 @pytest.mark.parametrize("name, text", [
     ("page script", f'<html><script src="{_JSD}"></script></html>'),
-    ("loader raw script", f'<script src="{_JSD}"></script>\n<style>'),
-    ("markdown raw html", f'# x\n\n<script src="{_JSD}"></script>\n'),
     ("protocol-relative link", '<link rel="stylesheet" href="//cdn.jsdelivr.net/x.css">'),
     ("json-escaped attr", '"<script src=\\"https:\\/\\/cdn.jsdelivr.net\\/x.js\\">"'),
     ("dynamic import", f"await import('{_JSD}');"),
@@ -384,10 +467,9 @@ def test_the_unpkg_pattern_needs_no_scheme(text: str) -> None:
     ("src assignment", f"s.src = '{_JSD}';"),
     ("setAttribute", f"s.setAttribute('src', '{_JSD}');"),
     ("css import", "@import url('https://fonts.googleapis.com/css2?family=X');"),
-    ("markdown image", "![x](https://cdn.jsdelivr.net/x.png)"),
     ("new url on an allowed host", '<script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.436.0/lucide.min.js"></script>'),
 ])
-def test_a_load_off_the_list_is_caught(name: str, text: str) -> None:
+def test_a_recognisable_load_off_the_list_is_caught(name: str, text: str) -> None:
     urls = loaded_urls(text)
     assert urls and all(load_violation(u) for u in urls), (name, urls)
 
@@ -399,12 +481,6 @@ def test_a_load_off_the_list_is_caught(name: str, text: str) -> None:
 ])
 def test_a_hyperlink_a_relative_load_or_a_listed_url_is_allowed(text: str) -> None:
     assert not [u for u in loaded_urls(text) if load_violation(u)]
-
-
-def test_a_docs_badge_host_is_allowed_on_a_docs_page_only() -> None:
-    url = loaded_urls("![v](https://img.shields.io/badge/v-1-green)")[0]
-    assert load_violation(url, docs_page=True) is None
-    assert load_violation(url) == url
 
 
 @pytest.mark.parametrize("name, body", [
@@ -420,54 +496,3 @@ def test_the_loader_table_is_read_fail_closed(name: str, body: str) -> None:
     else:
         with pytest.raises(AssertionError, match="cannot read"):
             _js_object(html, "cdn")
-
-
-@pytest.mark.parametrize("name, text", [
-    ("quoted header name",
-     "add_header \"Content-Security-Policy\" \"default-src 'self'; script-src https://cdn.jsdelivr.net\" always;"),
-    ("set variable",
-     "set $csp \"default-src 'self'; script-src https://cdn.jsdelivr.net\";\n"
-     "add_header Content-Security-Policy $csp always;"),
-    ("single-quoted meta",
-     "<meta http-equiv=\"Content-Security-Policy\" content='default-src https://cdn.jsdelivr.net'>"),
-    ("content before http-equiv",
-     "<meta content=\"script-src https://cdn.jsdelivr.net\" http-equiv=\"Content-Security-Policy\">"),
-    ("ingress more_set_headers",
-     "more_set_headers \"Content-Security-Policy: script-src https://cdn.jsdelivr.net\";"),
-    ("non-fetch directives",
-     "add_header Content-Security-Policy \"default-src 'self'; base-uri https://cdn.jsdelivr.net; "
-     "form-action https://evil.example\";"),
-    ("fenced-frame-src",
-     "add_header Content-Security-Policy \"default-src 'self'; fenced-frame-src https://evil.example\";"),
-    ("bare host", "add_header Content-Security-Policy \"script-src 'self' unpkg.com\";"),
-    ("wildcard subdomain", "add_header Content-Security-Policy \"script-src https://*.cloudflare.com\";"),
-    ("bare scheme", "add_header Content-Security-Policy \"script-src 'self' https:\";"),
-    ("unset variable", "add_header Content-Security-Policy $nowhere always;"),
-])
-def test_each_csp_form_is_read_and_its_extra_host_caught(name: str, text: str) -> None:
-    policies, covered = csp_policies(text)
-    mention = next(n for n, line in enumerate(text.splitlines(), 1)
-                   if "content-security-policy" in line.lower())
-    assert mention in covered, f"{name}: the line naming the header is not read"
-    assert _csp_violations([("x", line, p) for line, p in policies]), (name, policies)
-
-
-def test_an_unreadable_csp_line_counts_as_unmeasured(tmp_path, monkeypatch) -> None:
-    """A header named in a form no reader knows is a failure, not a pass."""
-    policies, covered = csp_policies('proxy_set_header Content-Security-Policy "x";')
-    assert not policies and 1 not in covered
-
-
-@pytest.mark.parametrize("policy, hosts", [
-    ("default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; img-src 'self' data:",
-     {"cdnjs.cloudflare.com"}),
-    ("script-src 'self' unpkg.com https://cdn.example.org/x/; object-src 'none'",
-     {"unpkg.com", "cdn.example.org"}),
-    ("default-src 'none'; frame-ancestors 'none'", set()),
-    ("script-src 'self' https:; img-src 'self' data: blob:", {"*"}),
-    ("default-src *", {"*"}),
-    ("default-src 'self'; report-uri https://r.example/csp; report-to csp-ep; sandbox allow-scripts", set()),
-    ("base-uri https://b.example; form-action https://f.example", {"b.example", "f.example"}),
-])
-def test_csp_sources_reads_hosts_with_and_without_a_scheme(policy: str, hosts: set[str]) -> None:
-    assert csp_sources(policy) == hosts

@@ -179,14 +179,14 @@ docker run -p 8080:80 \
 
 | Header | Value |
 |--------|-------|
-| Content-Security-Policy | `default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; ...` |
+| Content-Security-Policy | `default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/ https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/; ...` |
 | Strict-Transport-Security | `max-age=31536000; includeSubDomains` |
 | X-Frame-Options | `DENY` |
 | X-Content-Type-Options | `nosniff` |
 | Referrer-Policy | `strict-origin-when-cross-origin` |
 | Permissions-Policy | `camera=(), microphone=(), geolocation=()` |
 
-> CDN fallback 需要 `script-src` 含 `cdnjs.cloudflare.com`；air-gapped 部署（vendor 已 baked）可移掉這條，只留 `'self'`。
+> CDN fallback 需要 `script-src` 含 loader 載入的 React／ReactDOM 那兩個釘版本的 cdnjs 路徑（只放行這兩個目錄，不放行整個主機；清單由 `tests/shared/test_portal_third_party_origins.py` 的 `_CDN_URLS` 管）；air-gapped 部署（vendor 已 baked）可移掉這條，只留 `'self'`。
 
 ---
 
