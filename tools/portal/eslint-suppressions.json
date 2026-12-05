@@ -79,7 +79,7 @@
   },
   "src/interactive/tools/config-lint.jsx": {
     "da/no-saturated-text-token": {
-      "count": 7
+      "count": 5
     }
   },
   "src/interactive/tools/dependency-graph.jsx": {

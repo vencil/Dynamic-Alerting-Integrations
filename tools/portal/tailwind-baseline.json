@@ -1,28 +1,9 @@
 {
   "_comment": "Written by `node build.mjs --tailwind-baseline` (tools/portal). Per bundled file: classes in className with no CSS (each needs a reason in tailwind-build.mjs noCssReason()), and className expressions the check cannot follow. Counts may only go down. ADR-015.",
   "noCss": {
-    "tools/portal/src/interactive/tools/cicd-setup-wizard.jsx": {
-      "border-[color:var(--da-color-info)]/30": 1,
-      "border-[color:var(--da-color-warning)]/30": 1
-    },
-    "tools/portal/src/interactive/tools/config-lint.jsx": {
-      "bg-[color:var(--da-color-error)]/15": 2,
-      "bg-[color:var(--da-color-info)]/15": 2,
-      "bg-[color:var(--da-color-warning)]/15": 2,
-      "border-[color:var(--da-color-error)]/30": 2,
-      "border-[color:var(--da-color-info)]/30": 1,
-      "border-[color:var(--da-color-warning)]/30": 1
-    },
     "tools/portal/src/interactive/tools/operator-setup-wizard.jsx": {
       "wizard": 1,
       "wizard-step": 1
-    },
-    "tools/portal/src/interactive/tools/rbac-setup-wizard.jsx": {
-      "bg-[color:var(--da-color-success)]/15": 1,
-      "border-[color:var(--da-color-error)]/30": 1,
-      "border-[color:var(--da-color-info)]/30": 3,
-      "border-[color:var(--da-color-warning)]/30": 3,
-      "ring-[color:var(--da-color-accent)]/40": 1
     }
   },
   "unresolved": {

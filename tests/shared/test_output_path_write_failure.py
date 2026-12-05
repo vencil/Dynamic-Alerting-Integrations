@@ -3022,6 +3022,18 @@ NO_ROW: dict[Key, str] = {
         "written, is rc 2, one line naming the flag; a job directory that "
         "cannot be made is rc 2 naming it; the weekly workflow's result.json "
         "is written there.",
+    ("dx/analyze_bench_history.py", "--cache-dir"):
+        "#3981. A clean run needs GitHub: `gh run list` and `gh run download` "
+        "(the files under --cache-dir are gh's, a child the audit cannot "
+        "see); this suite is offline. The tool's own writes there are the "
+        "per-run directory (ensure_dir) and the download sentinel "
+        "(write_repo_artifact: its presence is read back as the cache hit). "
+        "What speaks for them: tests/dx/test_analyze_bench_history.py "
+        "TestCacheDirContract — a --cache-dir that cannot be a directory is "
+        "rc 2, one line naming the flag, before gh runs; a run directory or "
+        "sentinel that cannot be written skips that run / degrades to "
+        "not-cached, named; a cached file that is a FIFO or not UTF-8 is "
+        "skipped, named, not a hang or an internal error.",
     ("dx/generate_rulepack_derived.py", "--rule-packs-dir"):
         "#3981, fifth batch. The flag names the INPUT directory, whose packs "
         "the tool rewrites in place: a row's bad-path shapes (a missing "
@@ -3104,7 +3116,7 @@ NO_ROW: dict[Key, str] = {
         "`test_a_timings_file_that_cannot_be_written_names_the_flag` (the file "
         "write, with gh stubbed out).",
 }
-_NO_ROW_CEILING = 9
+_NO_ROW_CEILING = 10
 
 
 def test_every_flag_named_at_a_writer_has_a_row():

@@ -63,7 +63,6 @@ on:
       # A read under it is accepted and not listed: which tenant files a run
       # reads follows the PR. The rest is generated (see the header).
       # BEGIN GENERATED path-trace
-      - ".gitattributes"
       - ".github/actions/go-build-cache/action.yml"
       - ".github/path-traces/config-diff-advisory.yml.json"
       - ".github/workflows/config-diff-advisory.yml"
@@ -237,7 +236,13 @@ jobs:
             echo "::error::the merge-base $mb has no $CONF_D — did the tree move? Update CONF_D rather than compare against nothing"
             exit 1
           fi
-          if ! at=$(git show -s --format=%cI "$mb") || [ -z "$at" ]; then
+          # ⛔ `git log -1`, not `git show -s` (#4522): `show -s` still diffs
+          # the commit against its parent, and when that diff both adds and
+          # deletes files, git's rename detection reads this checkout's
+          # .gitattributes — a read that follows the shape of whatever main
+          # last merged, not this job's inputs. `log` without a diff option
+          # computes no diff.
+          if ! at=$(git log -1 --format=%cI "$mb") || [ -z "$at" ]; then
             echo "::error::cannot read the commit time of the merge-base $mb"
             exit 1
           fi

@@ -285,6 +285,54 @@ def test_base_step_fails_when_the_worktree_cannot_be_created(pr_repo) -> None:
     assert proc.returncode != 0 and "at" not in out, proc.stdout
 
 
+_PAST = 1_000_000_000  # 2001: older than any modification time here
+
+
+def _read_since_armed(path: Path) -> bool:
+    return path.stat().st_atime_ns > _PAST * 10**9
+
+
+def test_base_step_reads_no_gitattributes_whatever_main_last_merged(tmp_path) -> None:
+    """#4522: the base step must not read this checkout's .gitattributes.
+    The job's path-trace measures reads by access time, and the read did not
+    follow this job's inputs: `git show -s` diffs the merge-base against its
+    parent, and when main's last merge both added and deleted files, rename
+    detection read the attributes — every PR's advisory turned red the day
+    such a commit landed (#4491). Here the merge-base is such a commit; the
+    access times are measured as the workflow's own `atime_trace.py` does."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _write(repo, ".gitattributes", "* text=auto eol=lf\n")
+    _write(repo, f"{_conf_d()}/marker.yaml", "side: base\n")
+    _write(repo, "gone/old.txt", "a file main deletes\n" * 20)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "before")
+    _git(repo, "rm", "-q", "gone/old.txt")
+    _write(repo, "added/new.txt", "a file main adds\n" * 20)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "an add and a delete, as #4491")
+    base = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/main", base)
+    _git(repo, "checkout", "-q", "-b", "pr")
+    _write(repo, f"{_conf_d()}/marker.yaml", "side: pr\n")
+    _git(repo, "commit", "-q", "-am", "pr")
+    temp = tmp_path / "runner-temp"
+    temp.mkdir()
+    attributes, canary = repo / ".gitattributes", repo / "added/new.txt"
+    for p in (attributes, canary):
+        os.utime(p, ns=(_PAST * 10**9, p.stat().st_mtime_ns))
+    subprocess.run(["cat", str(canary)], stdout=subprocess.DEVNULL, check=True, timeout=60)
+    if not _read_since_armed(canary):
+        pytest.fail("COULD NOT MEASURE: a read on this filesystem does not move the access "
+                    "time, so no read of .gitattributes could be seen. Not a pass.")
+    proc, out = _run_step(_step("base"), repo, {"RUNNER_TEMP": str(temp), "BASE_REF": "main"})
+    assert proc.returncode == 0 and out["sha"] == base, proc.stdout + proc.stderr
+    assert not _read_since_armed(attributes), (
+        "the base step read the checkout's .gitattributes: a git command in it computes "
+        "a diff (rename detection reads the attributes)")
+
+
 def test_base_step_fails_when_the_base_has_no_conf_d(pr_repo) -> None:
     repo, _, env = pr_repo
     _git(repo, "checkout", "-q", "main")
