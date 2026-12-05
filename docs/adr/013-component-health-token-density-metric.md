@@ -125,7 +125,7 @@ bypass-lint: palette-exemption
 reason: 程式碼預覽在兩種主題下都刻意用深色底
 ```
 
-檢查從環境變數 `PR_BODY` 讀 PR 描述：CI 的 Lint job 會設它；本地跑 pre-commit、`make lint-portal-eslint`、`make eslint-suppressions` 或 `make pr-preflight` 時，同樣以 `PR_BODY='…'` 帶入（直接執行腳本時也可用 `--pr-body-file`）。有這個區塊時仍列出上述清單，另印出理由，結束碼 0，由 reviewer 逐條確認。bypass 只放行豁免的增加：suppressions 的計數上升照樣結束碼 1。寫在同一行（`bypass-lint: palette-exemption — 理由`）、沒有 `reason:` 行，或寫成別支 lint、別條規則的名字，都不算。解析器目前比上述格式寬鬆（例如 HTML 註解或 code fence 裡的區塊也會被讀到），收緊見 [#4442](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4442)。
+檢查從環境變數 `PR_BODY` 讀 PR 描述：CI 的 Lint job 會設它；本地跑 pre-commit、`make lint-portal-eslint`、`make eslint-suppressions` 或 `make pr-preflight` 時，同樣以 `PR_BODY='…'` 帶入（直接執行腳本時也可用 `--pr-body-file`）。有這個區塊時仍列出上述清單，另印出理由，結束碼 0，由 reviewer 逐條確認。bypass 只放行豁免的增加：suppressions 的計數上升照樣結束碼 1。寫在同一行（`bypass-lint: palette-exemption — 理由`）、沒有 `reason:` 行、`reason:` 後面沒有文字或只有 `<理由>` 這類佔位字，或寫成別支 lint、別條規則的名字，都不算；寫在 HTML 註解或 code fence 裡的區塊也不算，因為 reviewer 在 PR 頁面上看不到它、或它只是引用的範例（完整規則見 lint-policy §4）。
 
 bypass 對整支 PR 有效，不綁特定檔案或數量：寫上之後，這支 PR 後續再增加的豁免也一併放行，reviewer 要對照每次的清單。CI 的主 workflow 不因編輯 PR 描述而重跑，補上 bypass 後要手動重跑該 job，或再 push 一個 commit。
 

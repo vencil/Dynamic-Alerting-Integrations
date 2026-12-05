@@ -120,18 +120,39 @@ Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 r
 
 ```markdown
 bypass-lint: <lint-name>
-reason: <≥30 words 解釋為何此例外合法>
+reason: <解釋為何此例外合法，寫在同一行>
 issue: #<NN>  (optional — 若需後續追蹤)
 ```
 
-**已註冊的 bypass lint-name**：`codename-leak`（Layer 1）、`codename-gate`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）、portal ESLint ratchet 的各規則名稱（`check_eslint_suppressions.py`；每條規則一個，名單與對照只記在 `tools/portal/eslint-rules/ratchet-rules.json` 各規則的 `bypass`：某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則；把規則移出或改名也要 base 那份 json 給它的名稱；只放行豁免，suppressions 計數上升照擋，#4435、#4404）。lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串。
+**怎樣才算**（實作在 `scripts/tools/lint/_lint_helpers.py` 的 `parse_bypass_tag()`，各 lint 共用，測試在 `tests/lint/test_parse_bypass_tag.py`；#4442）：
 
-**CI 邏輯**（`check_*_lint` GitHub Action）：
+- 只看 PR 畫面上看得到的正文：HTML 註解 `<!-- -->` 與 fenced code block（```` ``` ```` 或 `~~~`）裡的區塊不算。註解在 PR 頁面上看不到，reviewer 無從對照；fence 是引用的範例，工具失敗訊息印的範本就是貼在那裡。包在清單項目或引用裡、縮排過的 fence 也算；沒關閉的註解或 fence 一路算到結尾。
+- `bypass-lint:` 從行首開始，前面只能有空白；`xbypass-lint:`、清單項目 `- bypass-lint:`、寫在同一行的 `bypass-lint: <name> — 理由` 都不算。
+- `reason:` 必須是緊接的下一行，理由寫在同一行。只取這一行；空的 `reason:` 不算，中間隔空行也不算。
+- 理由整段只是角括號佔位字（`<why ...>`、`<理由>` 這類範本）不算；理由裡提到 `<changeme>` 之類的字面值沒關係。
+- 理由不設最低長度。字數在中英文之間沒有一致的量法，`"word " * 31` 這種湊數也擋不住；把關的是 reviewer 對照 lint 列出的每一筆確認理由站得住。
+- CRLF 換行（GitHub 網頁編輯器送出的格式）照常解析。
 
-1. 透過 GitHub API 讀 `${{ github.event.pull_request.body }}`
-2. parse `bypass-lint:` 行，取 lint-name
-3. 若當前 lint name match → CI 黃燈警告（記入 PR check）但不擋 merge
-4. PR template 自動 link 到本文件 §4
+**已註冊的 bypass lint-name**（lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串；本清單與 `scripts/` 下的呼叫點由 `tests/lint/test_parse_bypass_tag.py` 雙向比對，不一致就紅）：
+
+- `ad-hoc-git-scripts` — `check_ad_hoc_git_scripts.py`
+- `bat-ascii-purity` — `check_bat_ascii_purity.py`
+- `changelog-no-tbd` — `check_changelog_no_tbd.py`
+- `codename-gate` — `check_codename_gate.py`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）
+- `codename-leak` — `check_codename_leak.py`（Layer 1）
+- `env-bool-parsers` — `check_env_bool_parsers.py`
+- `helm-values-secrets` — `check_helm_values_secrets.py`
+- `iac-vibe-rules` — `check_iac_vibe_rules.py`（基線的未登記、過期登記、漂移不吃 bypass，見 `iac-lint-baseline.md`）
+- `repo-name` — `check_repo_name.py`
+- portal ESLint ratchet 的各規則名稱 — `check_eslint_suppressions.py`：每條規則一個，名單與對照只記在 `tools/portal/eslint-rules/ratchet-rules.json` 各規則的 `bypass`。某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則；把規則移出或改名也要 base 那份 json 給它的名稱；只放行豁免，suppressions 計數上升照擋（#4435、#4404）。這些名稱與上面的名稱不得重複，同一個測試檢查。
+
+**CI 邏輯**：
+
+1. CI 的 step 把 `${{ github.event.pull_request.body }}` 放進環境變數 `PR_BODY`（部分工具另收 `--pr-body-file`）；本地跑 pre-commit 或腳本時同樣以 `PR_BODY='…'` 帶入。
+2. lint 照常列出所有發現，再用 `parse_bypass_tag()` 找自己的 lint-name。
+3. 找到有效區塊 → 印出 `⚠️  BYPASSED via PR body: <理由>`，結束碼 0，check 是**綠燈**（GitHub check 沒有黃燈狀態），理由只在 CI log 裡；reviewer 對照 PR 描述與 log 確認。上面註明不吃 bypass 的情況照樣紅。
+4. 主 `CI` workflow 不吃 PR body 的 `edited` 事件：改了描述要重跑 job 或再 push 才會生效。
+5. PR template 自動 link 到本文件 §4
 
 ### Bypass 不適用 (a) / (c)
 

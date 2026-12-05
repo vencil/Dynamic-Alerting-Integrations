@@ -335,7 +335,7 @@ def main() -> int:
         f"留空 `\"\"`（install 時提供）/ `<changeme>` placeholder。\n"
         f"   合法例外（如固定的測試假值）請於 PR description 加：\n"
         f"     bypass-lint: {BYPASS_NAME}\n"
-        f"     reason: <>=30 words>\n"
+        f"     reason: <why this literal is not a real secret, on this line>\n"
         f"   詳見 docs/internal/lint-policy.md §4 與 epic #448 / TRK-313。"
     )
     return EXIT_VIOLATION if args.ci else EXIT_OK

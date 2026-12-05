@@ -868,22 +868,72 @@ def get_diff_added_lines(file_path: Path, base: str) -> list:
 
 # PR-body bypass tag matcher per lint-policy.md §4. CI workflows pass
 # ${{ github.event.pull_request.body }} via env var or file flag.
+#
+# ⛔ Only what a reviewer sees as a live block on the PR page counts (#4442).
+# An HTML comment is invisible there, and a fenced code block is a quoted
+# example (the tools' own failure messages print a template people paste
+# into fences) — both are removed before matching. The tag must start its
+# own line (leading blanks only), `reason:` must be the very next line with
+# its text on that same line, and a reason that is only an angle-bracket
+# placeholder (`<why ...>`, the shape every template prints) is no reason.
+_HTML_COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+# Indentation plus any list / blockquote markers in front of a fence.
+_FENCE_PREFIX_RE = re.compile(r"^(?:[ \t]*(?:[-*+>]|\d+[.)])(?=[ \t]))*[ \t]*")
+_FENCE_OPEN_RE = re.compile(_FENCE_PREFIX_RE.pattern + r"(?P<fence>`{3,}|~{3,})")
 _BYPASS_TAG_RE = re.compile(
-    r"bypass-lint:\s*(?P<lint_name>[\w-]+)\s*\n\s*reason:\s*(?P<reason>.+?)(?=\n\s*issue:|\n\s*\n|\Z)",
-    re.IGNORECASE | re.DOTALL,
+    r"^[ \t]*bypass-lint:[ \t]*(?P<lint_name>[\w-]+)[ \t]*\n"
+    r"[ \t]*reason:[ \t]*(?P<reason>[^\n]*)$",
+    re.IGNORECASE | re.MULTILINE,
 )
+_PLACEHOLDER_RE = re.compile(r"<[^\n]*>")
+
+
+def _strip_fenced_code(text: str) -> str:
+    """Drop every fenced code block (a run of >= 3 backticks or tildes, closed
+    by a run of the same character at least as long). An unclosed fence runs
+    to the end, as GitHub renders it. Any indentation opens one, not only the
+    CommonMark 0-3 spaces: a fence nested in a list item is indented further
+    and is still a quoted example, and treating a stray indented run as a
+    fence can only hide a block (fail-closed), never admit one."""
+    kept: list = []
+    fence = None
+    for line in text.split("\n"):
+        if fence is None:
+            m = _FENCE_OPEN_RE.match(line)
+            if m:
+                fence = m.group("fence")
+                continue
+            kept.append(line)
+        else:
+            stripped = _FENCE_PREFIX_RE.sub("", line).strip()
+            if stripped and set(stripped) == {fence[0]} and len(stripped) >= len(fence):
+                fence = None
+    return "\n".join(kept)
+
+
+def visible_pr_body(pr_body: str) -> str:
+    """The part of ``pr_body`` a reviewer sees as prose on the PR page:
+    CRLF normalised, HTML comments and fenced code blocks removed."""
+    text = pr_body.replace("\r\n", "\n").replace("\r", "\n")
+    text = _HTML_COMMENT_RE.sub("", text)
+    return _strip_fenced_code(text)
 
 
 def parse_bypass_tag(pr_body, lint_name: str):
     """Return the bypass reason if ``pr_body`` contains a valid ``bypass-lint:
     <lint_name>`` block, else None.
 
-    Spec from lint-policy.md §4: tag must be on its own line, followed by
-    ``reason:`` line. Optional ``issue: #NN`` after. Matched case-insensitively.
+    Spec from lint-policy.md §4: outside HTML comments and fenced code, the
+    tag starts its own line, and the next line is ``reason: <text>`` with
+    the text on that line, not only an ``<angle-bracket placeholder>``.
+    Optional ``issue: #NN`` after. Matched case-insensitively.
     """
     if not pr_body:
         return None
-    for m in _BYPASS_TAG_RE.finditer(pr_body):
-        if m.group("lint_name").lower() == lint_name.lower():
-            return m.group("reason").strip()
+    for m in _BYPASS_TAG_RE.finditer(visible_pr_body(pr_body)):
+        if m.group("lint_name").lower() != lint_name.lower():
+            continue
+        reason = m.group("reason").strip()
+        if reason and not _PLACEHOLDER_RE.fullmatch(reason):
+            return reason
     return None
