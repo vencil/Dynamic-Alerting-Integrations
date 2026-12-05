@@ -71,13 +71,11 @@ import json
 import os
 import re
 import runpy
-import select
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any, Iterator, NamedTuple
@@ -330,14 +328,22 @@ def capture_parser(path: Path) -> tuple[ParserModel | None, str | None, str | No
     sys.argv = [str(path)]
     sys.path.insert(0, str(path.parent))
     sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
+    err = io.StringIO()
     try:
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
             runpy.run_path(str(path), run_name="__main__")
         return None, "no argparse parser reached", None
     except _Captured as hit:
         return _model(hit.parser), None, None
-    except SystemExit:
-        return None, "SystemExit before argparse", None
+    except SystemExit as exc:
+        if exc.code in (None, 0):
+            return None, "SystemExit before argparse", None
+        # A non-zero exit before any parser is the script FAILING (e.g.
+        # `_lib_exitcodes.run(main)` turning an exception into rc 2), not
+        # a clean early exit: a crash, with the script's own last word.
+        lines = err.getvalue().strip().splitlines()
+        return None, None, (f"SystemExit({exc.code!r}) before argparse"
+                            + (f"; stderr: {lines[-1]}" if lines else ""))
     except BaseException as exc:  # noqa: BLE001 - report, never swallow
         return None, None, f"{type(exc).__name__}: {exc}"
     finally:
@@ -357,11 +363,20 @@ def capture_parser(path: Path) -> tuple[ParserModel | None, str | None, str | No
 # A documented `python3 scripts/…/<x>.py` can name ANY repository script, not
 # just the da-tools surface, so its capture runs in a child process: a script
 # that calls `os._exit(0)` at import, or hangs, must not end or stall the lint
-# with a status that reads as a verdict. The child keeps the live parser and
-# answers the V5 parse requests itself; the parent holds a serialised model.
-_CAPTURE_TIMEOUT = 60.0      # seconds per capture and per parse request
+# with a status that reads as a verdict.
+#
+# One child answers ONE question and exits: "capture the parser" (request
+# `null`), or "capture it, then parse this argv" (request: the argv). The
+# request goes in on the child's stdin and the answer comes back as one JSON
+# line on its stdout — plain `subprocess.run(input=…, timeout=…)`, nothing
+# held open between questions, so it runs the same on native Windows (where
+# the hooks also run, `make win-commit`) as on POSIX: no `pass_fds`, no
+# `select` on a pipe. A V5 parse request therefore re-runs the script's
+# module-level code up to `parse_args` in a fresh child; the parent keeps only
+# the serialised model.
+_CAPTURE_TIMEOUT = 60.0      # seconds per child (one capture, or capture + one parse)
 _CHILD_BOOT = ("import sys; sys.path.insert(0, sys.argv[1]); "
-               "import check_cli_contract as m; m._capture_child(*sys.argv[2:])")
+               "import check_cli_contract as m; m._capture_child(sys.argv[2])")
 
 
 def _model_to_json(model: ParserModel) -> dict[str, Any]:
@@ -404,33 +419,32 @@ def _parse_outcome(parser: argparse.ArgumentParser, argv: list[str]
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def _write_msg(fd: int, msg: Any) -> None:
-    data = (json.dumps(msg) + "\n").encode("utf-8")
-    while data:
-        data = data[os.write(fd, data):]
-
-
-def _capture_child(path: str, req_fd: str, resp_fd: str) -> None:
-    """Child-process side of ``capture_script_parser``: the same
-    ``capture_parser`` the subcommands use, run in this child; reports
-    one status line on *resp_fd*, and — when a parser was reached — answers
-    one parse request per line of *req_fd* until EOF. Ends with ``os._exit``
-    so the script's own ``atexit`` handlers never run."""
-    resp, req = int(resp_fd), int(req_fd)
+def _capture_child(path: str) -> None:
+    """Child-process side of ``_ask_child``: the same ``capture_parser`` the
+    subcommands use, run here. Reads the request (``null`` or one argv) from
+    stdin, answers with one JSON line on the ORIGINAL stdout. Before the
+    script runs, fd 0 becomes the null device and fd 1 is pointed at stderr,
+    so nothing the script writes — ``print``, a subprocess it starts — can be
+    read as the answer. Ends with ``os._exit`` so the script's own ``atexit``
+    handlers never run."""
+    request = json.loads(sys.stdin.read() or "null")
+    answer = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")  # dup: not inherited
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, 0)
+    os.dup2(2, 1)
     model, why, crash = capture_parser(Path(path))
-    parser = model.parser if model is not None else None
+    msg: dict[str, Any]
     if model is not None:
-        msg: dict[str, Any] = {"status": "parser", "model": _model_to_json(model)}
+        msg = {"status": "parser", "model": _model_to_json(model)}
+        if request is not None:
+            kind, text = _parse_outcome(model.parser, request)
+            msg.update(kind=kind, stderr=text)
     elif crash is not None:
         msg = {"status": "crash", "error": crash}
     else:
         msg = {"status": "none", "why": why}
-    _write_msg(resp, msg)
-    if parser is not None:
-        with os.fdopen(req, "r", encoding="utf-8") as requests:
-            for line in requests:
-                kind, text = _parse_outcome(parser, json.loads(line))
-                _write_msg(resp, {"kind": kind, "stderr": text})
+    answer.write(json.dumps(msg) + "\n")
+    answer.flush()
     os._exit(0)
 
 
@@ -438,115 +452,94 @@ class _ChildLost(Exception):
     pass
 
 
-class _RemoteParser:
-    """The live parser of a script captured in a child process: V5 hands it
-    an argv through ``outcome`` and the child parses it. Any child exit or
-    silence that is not an answer sets ``lost`` (``scan`` makes it fatal)."""
-
-    def __init__(self, path: Path) -> None:
-        self.label = str(path)
-        self.lost: str | None = None
-        self._buf = b""
-        self._scratch = tempfile.mkdtemp(prefix="cli-contract-child-")
-        self._err = open(os.path.join(self._scratch, ".stderr"), "w+b")  # noqa: SIM115
-        req_r, self._req = os.pipe()
-        self._resp, resp_w = os.pipe()
-        env = {k: v for k, v in os.environ.items() if k not in _SCRUBBED_ENV}
-        env["PYTHONDONTWRITEBYTECODE"] = "1"
-        try:
-            self._proc = subprocess.Popen(
-                [sys.executable, "-c", _CHILD_BOOT, _THIS_DIR, str(path),
-                 str(req_r), str(resp_w)],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=self._err, cwd=self._scratch, env=env,
-                pass_fds=(req_r, resp_w))
-        finally:
-            os.close(req_r)
-            os.close(resp_w)
-
-    def _stderr_tail(self) -> str:
-        self._err.flush()
-        self._err.seek(0)
-        lines = self._err.read().decode("utf-8", "replace").strip().splitlines()
-        return f"; stderr: {lines[-1]}" if lines else ""
-
-    def recv(self, timeout: float) -> dict[str, Any]:
-        """The child's next message, or ``_ChildLost`` (child killed)."""
-        deadline = time.monotonic() + timeout
-        try:
-            while b"\n" not in self._buf:
-                left = deadline - time.monotonic()
-                if left <= 0:
-                    raise _ChildLost(f"no answer within {timeout:g}s (killed)")
-                ready, _, _ = select.select([self._resp], [], [], left)
-                if not ready:
-                    continue
-                chunk = os.read(self._resp, 65536)
-                if not chunk:
-                    rc = self._proc.wait(timeout=5)
-                    raise _ChildLost(
-                        f"the child exited rc={rc} without answering (os._exit, "
-                        f"a signal, or a crash outside the script)"
-                        f"{self._stderr_tail()}")
-                self._buf += chunk
-        except _ChildLost:
-            self.close()
-            raise
-        line, _, self._buf = self._buf.partition(b"\n")
-        return json.loads(line)
-
-    def outcome(self, argv: list[str]) -> tuple[str, str]:
-        if self.lost is not None:
-            return "crash", self.lost
-        try:
-            _write_msg(self._req, argv)
-            reply = self.recv(_CAPTURE_TIMEOUT)
-        except (_ChildLost, OSError) as exc:
-            self.lost = f"while parse-checking {argv!r}: {exc}"
-            self.close()
-            return "crash", self.lost
-        return reply["kind"], reply["stderr"]
-
-    def close(self) -> None:
-        if self._req >= 0:
-            os.close(self._req)   # EOF: the child's request loop ends
-            self._req = -1
-        try:
-            self._proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            self._proc.kill()
-            self._proc.wait()
-        if self._resp >= 0:
-            os.close(self._resp)
-            self._resp = -1
-        self._err.close()
-        shutil.rmtree(self._scratch, ignore_errors=True)
-
-
-def capture_script_parser(path: Path, children: list[_RemoteParser] | None = None
-                          ) -> tuple[ParserModel | None, str | None, str | None]:
-    """(model, why-not, crash) for a script outside COMMAND_MAP, captured in a
-    child process (``_capture_child``). Exactly one of the three is set.
+def _ask_child(path: Path, argv: list[str] | None) -> dict[str, Any]:
+    """One child process (``_capture_child``) for *path*: its answer, or
+    ``_ChildLost`` when it exits without one or misses ``_CAPTURE_TIMEOUT``.
 
     What runs, in the child (cwd a scratch directory, the drift check's
-    scrubbed environment, stdin ``/dev/null``): the script's module-level code
-    and its ``__main__`` block up to the first ``parse_args`` — or, when it
-    reaches none, to the end. Never its ``atexit`` handlers. A script whose
-    capture raises, exits the child any other way (``os._exit``, a signal) or
-    does not answer within ``_CAPTURE_TIMEOUT`` is a crash: the caller makes
-    it fatal. ``children`` collects the live children for ``close``."""
-    remote = _RemoteParser(path)
+    scrubbed environment, stdin the null device): the script's module-level
+    code and its ``__main__`` block up to the first ``parse_args`` — or, when
+    it reaches none, to the end. Never its ``atexit`` handlers."""
+    scratch = tempfile.mkdtemp(prefix="cli-contract-child-")
+    env = {k: v for k, v in os.environ.items() if k not in _SCRUBBED_ENV}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
-        msg = remote.recv(_CAPTURE_TIMEOUT)
+        # stderr to a file, not a pipe: a process the script leaves running
+        # would hold a pipe open and stall the read past the timeout.
+        with open(os.path.join(scratch, ".stderr"), "w+b") as err:
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-c", _CHILD_BOOT, _THIS_DIR, str(path)],
+                    input=json.dumps(argv).encode("utf-8"), stdout=subprocess.PIPE,
+                    stderr=err, cwd=scratch, env=env, timeout=_CAPTURE_TIMEOUT,
+                    check=False)
+            except subprocess.TimeoutExpired:
+                raise _ChildLost(f"no answer within {_CAPTURE_TIMEOUT:g}s (killed)") from None
+            answer = proc.stdout.decode("utf-8", "replace").strip()
+            if proc.returncode != 0 or not answer:
+                err.seek(0)
+                lines = err.read().decode("utf-8", "replace").strip().splitlines()
+                raise _ChildLost(
+                    f"the child exited rc={proc.returncode} without answering "
+                    f"(os._exit, a signal, or a crash outside the script)"
+                    + (f"; stderr: {lines[-1]}" if lines else ""))
+            return json.loads(answer)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+class _RemoteParser:
+    """The parser of a script captured in a child process: V5 hands it an
+    argv through ``outcome`` and a fresh child captures the parser again and
+    parses it. A child that does not answer is recorded in *lost* under
+    *key* (``scan`` makes every entry fatal), and every later request for the
+    script answers "crash" without starting another child. An argv asked
+    before (the same line in a page and its translation) is answered from
+    the first child's reply."""
+
+    def __init__(self, path: Path, key: str, lost: dict[str, str]) -> None:
+        self.path, self.key, self.lost = path, key, lost
+        self._answers: dict[tuple[str, ...], tuple[str, str]] = {}
+
+    def outcome(self, argv: list[str]) -> tuple[str, str]:
+        if self.key in self.lost:
+            return "crash", self.lost[self.key]
+        if tuple(argv) in self._answers:
+            return self._answers[tuple(argv)]
+        try:
+            reply = _ask_child(self.path, argv)
+        except _ChildLost as exc:
+            reply = {"status": "lost", "error": str(exc)}
+        if "kind" not in reply:
+            self.lost[self.key] = (
+                f"lost the child process while parse-checking {argv!r}: "
+                f"{reply.get('error') or reply.get('why') or reply['status']} — "
+                f"V5 did not run for the rest of its lines")
+            return "crash", self.lost[self.key]
+        self._answers[tuple(argv)] = (reply["kind"], reply["stderr"])
+        return self._answers[tuple(argv)]
+
+
+def capture_script_parser(path: Path, key: str | None = None,
+                          lost: dict[str, str] | None = None
+                          ) -> tuple[ParserModel | None, str | None, str | None]:
+    """(model, why-not, crash) for a script outside COMMAND_MAP, captured in a
+    child process (``_ask_child``). Exactly one of the three is set.
+
+    A script whose capture raises, exits non-zero before ``parse_args``,
+    exits the child any other way (``os._exit``, a signal) or does not answer
+    within ``_CAPTURE_TIMEOUT`` is a crash: the caller makes it fatal. The
+    model's parser is a ``_RemoteParser`` that records a later loss in
+    *lost* under *key*."""
+    try:
+        msg = _ask_child(path, None)
     except _ChildLost as exc:
         return None, None, str(exc)
+    if msg["status"] == "crash":
+        return None, None, msg["error"]
     if msg["status"] != "parser":
-        remote.close()
-        if msg["status"] == "crash":
-            return None, None, msg["error"]
         return None, msg["why"], None
-    if children is not None:
-        children.append(remote)
+    remote = _RemoteParser(path, key or str(path), {} if lost is None else lost)
     return _model_from_json(msg["model"], remote), None, None
 
 
@@ -767,8 +760,59 @@ def _looks_like_flag(tok: str) -> bool:
         and not _NEGATIVE_NUMBER.match(tok)
 
 
+# Stands in for a `$` the shell does NOT expand (single-quoted, or escaped
+# with a backslash) while shlex strips the quoting; turned back into `$` afterwards.
+_LITERAL_DOLLAR = "\ue000"
+
+
+def _mask_literal_dollars(code: str) -> str:
+    """*code* with every `$` the shell would not expand replaced by
+    ``_LITERAL_DOLLAR``: inside single quotes, or escaped with a backslash.
+
+    shlex drops the quotes, after which `'$(cmd)'` and `"$(cmd)"` read the
+    same; only the second runs `cmd` (#4466). Inside `"…"` a `'` is a plain
+    character, so `"it's $(cmd)"` keeps its substitution."""
+    out: list[str] = []
+    quote = ""
+    i = 0
+    while i < len(code):
+        c = code[i]
+        if quote == "'":
+            out.append(_LITERAL_DOLLAR if c == "$" else c)
+            quote = "" if c == "'" else quote
+        elif c == "\\" and i + 1 < len(code):
+            nxt = code[i + 1]
+            out.append(_LITERAL_DOLLAR if nxt == "$" else c + nxt)
+            i += 1
+        else:
+            out.append(c)
+            if c == '"':
+                quote = "" if quote == '"' else '"'
+            elif c == "'" and not quote:
+                quote = "'"
+        i += 1
+    return "".join(out)
+
+
+def _unmask(tokens: list[str]) -> list[str]:
+    """Undo ``_mask_literal_dollars`` on lexed tokens, and give each word
+    with a `$(…)` the shell expands inside double quotes (`"$(cmd)"`, one
+    shlex word) its bodies, as a ``_Subst``."""
+    out: list[str] = []
+    for tok in tokens:
+        if isinstance(tok, _Subst):
+            out.append(_Subst(tok.replace(_LITERAL_DOLLAR, "$"),
+                              [_unmask(b) for b in tok.bodies]))
+            continue
+        bodies = [b for b in map(tokenize, _quoted_substitutions(tok)) if b]
+        text = tok.replace(_LITERAL_DOLLAR, "$")
+        out.append(_Subst(text, bodies) if bodies else text)
+    return out
+
+
 def tokenize(code: str) -> list[str] | None:
-    lex = shlex.shlex(_PROMPT.sub("", code), posix=True, punctuation_chars=_SHELL_PUNCT)
+    lex = shlex.shlex(_mask_literal_dollars(_PROMPT.sub("", code)), posix=True,
+                      punctuation_chars=_SHELL_PUNCT)
     lex.whitespace_split = True
     try:
         raw = [t for t in lex if t != "\\"]
@@ -777,19 +821,20 @@ def tokenize(code: str) -> list[str] | None:
         units: list[str] = []
         for t in raw:
             units.extend(_PUNCT_UNIT.findall(t) if set(t) <= set(_SHELL_PUNCT) else [t])
-        return _collapse_substitutions(units)
+        return _unmask(_collapse_substitutions(units))
     except ValueError:
         return None
 
 
 class _Subst(str):
-    """The ``$(...)`` placeholder token, carrying the command inside it
-    (#4466: `out=$(python3 scripts/…)` runs that command too)."""
-    body: list[str]
+    """A word the shell expands a `$(…)` in — the ``$(...)`` placeholder of
+    an unquoted one, or a double-quoted word — carrying the tokenised command
+    of each (#4466: `out=$(python3 scripts/…)` runs that command too)."""
+    bodies: list[list[str]]
 
-    def __new__(cls, text: str, body: list[str]) -> "_Subst":
+    def __new__(cls, text: str, bodies: list[list[str]]) -> "_Subst":
         obj = super().__new__(cls, text)
-        obj.body = body
+        obj.bodies = bodies
         return obj
 
 
@@ -836,8 +881,8 @@ def _collapse_substitutions(tokens: list[str]) -> list[str]:
                 j += 1
             if depth != 0:
                 raise ValueError("unbalanced $(")     # caller: unparseable
-            out.append(_Subst(tokens[i][:-1] + _SUBSTITUTION,
-                              _collapse_substitutions(tokens[i + 2:j])))
+            body = _collapse_substitutions(tokens[i + 2:j])
+            out.append(_Subst(tokens[i][:-1] + _SUBSTITUTION, [body] if body else []))
             i = j + 1
             continue
         out.append(tokens[i])
@@ -985,7 +1030,11 @@ def find_subject(segment: list[str], command_map: dict[str, str],
             if "run" not in segment[start:i]:
                 continue
             return _image(i)
-        if _PY_INTERPRETER.match(tok.rsplit("/", 1)[-1]):
+        if _PY_INTERPRETER.match(tok.rsplit("/", 1)[-1]) \
+                and _in_command_position(segment, i, start):
+            # Only where the shell runs it, like the `.py` branch below:
+            # `echo python3 scripts/x.py` prints words and runs nothing, and
+            # capturing x.py's parser would run x.py (#4466).
             # interpreter flags (`py -3`, `python3 -X utf8`) sit before the script
             j = i + 1
             while j < len(segment) and segment[j].startswith("-"):
@@ -1230,6 +1279,7 @@ def _parse_error(parser: argparse.ArgumentParser, argv: list[str],
     remote = getattr(parser, "outcome", None)
     kind, text = remote(argv) if remote else _parse_outcome(parser, argv)
     if kind == "ok":
+        stats["cmd_parse_ok"] += 1    # the parser answered and accepted it
         return None
     if kind == "crash":
         stats["cmd_parse_crashed"] += 1
@@ -1337,11 +1387,10 @@ class _Ctx(NamedTuple):
     # repo-relative script -> the stat its invocations count under (#4466),
     # asked once each.
     script_misses: dict[str, str] | None = None
-    # repo-relative script -> the exception that stopped its capture: the
-    # gate did not run for it, so the scan reports it as fatal (rc 2).
+    # repo-relative script -> what stopped its capture, or the child lost
+    # while parse-checking one of its lines (V5): the gate did not finish
+    # for it, so the scan reports every entry as fatal (rc 2).
     script_crashes: dict[str, str] | None = None
-    # the child processes holding those scripts' live parsers (V5)
-    children: list[_RemoteParser] | None = None
 
 
 def _calls_argument_parser(source: str) -> bool:
@@ -1352,21 +1401,31 @@ def _calls_argument_parser(source: str) -> bool:
     anywhere — a parser built only in a helper nobody calls still passes this
     check, and that script is then run to the end (in the child process,
     ``capture_script_parser``). ``ArgumentParser(…)``, ``argparse.Argument
-    Parser(…)`` under any module alias, and ``from argparse import
-    ArgumentParser as X`` then ``X(…)``."""
+    Parser(…)`` under any module alias, ``from argparse import
+    ArgumentParser as X`` then ``X(…)``, and a class this file derives from
+    any of those (``class _P(argparse.ArgumentParser)`` then ``_P(…)``,
+    ``waveform_score.py``) — through any number of local subclasses."""
     tree = ast.parse(source)
     names = {"ArgumentParser"}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module == "argparse":
             names |= {a.asname for a in node.names
                       if a.name == "ArgumentParser" and a.asname}
+
+    def _is_parser(f: ast.expr) -> bool:
+        return (isinstance(f, ast.Name) and f.id in names) \
+            or (isinstance(f, ast.Attribute) and f.attr == "ArgumentParser")
+
+    classes = [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]
+    grew = True
+    while grew:
+        found = {c.name for c in classes
+                 if c.name not in names and any(map(_is_parser, c.bases))}
+        names |= found
+        grew = bool(found)
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            f = node.func
-            if isinstance(f, ast.Name) and f.id in names:
-                return True
-            if isinstance(f, ast.Attribute) and f.attr == "ArgumentParser":
-                return True
+        if isinstance(node, ast.Call) and _is_parser(node.func):
+            return True
     return False
 
 
@@ -1397,8 +1456,12 @@ def script_command(script: str, ctx: "_Ctx") -> str | None:
     misses = ctx.script_misses if ctx.script_misses is not None else {}
     crashes = ctx.script_crashes if ctx.script_crashes is not None else {}
     if rel not in misses and rel not in crashes:
-        path = ctx.repo_root / rel
-        if not path.is_file():
+        # Read and run the file the path RESOLVES to, and only when that is
+        # still under the checkout's scripts/: a symlink pointing outside it
+        # is a path this check does not follow (#4466).
+        path = (ctx.repo_root / rel).resolve()
+        if not path.is_relative_to((ctx.repo_root / _SCRIPT_TREE).resolve()) \
+                or not path.is_file():
             misses[rel] = "cmd_script_unresolved"
         else:
             try:
@@ -1409,7 +1472,7 @@ def script_command(script: str, ctx: "_Ctx") -> str | None:
             if not runnable:
                 misses[rel] = "cmd_script_not_run"
             else:
-                model, _why, crash = capture_script_parser(path, ctx.children)
+                model, _why, crash = capture_script_parser(path, rel, crashes)
                 if crash is not None:
                     crashes[rel] = crash
                     return None
@@ -1437,18 +1500,13 @@ def judge_tokens(tokens: list[str], rel: str, number: int, ctx: _Ctx,
         # `out=$(python3 scripts/…)`: the command inside a substitution runs
         # too (#4466), so its body is judged like a line of its own.
         for tok in tokens:
-            if isinstance(tok, _Subst):
-                bodies = [tok.body] if tok.body else []
-            else:
-                # inside double quotes shlex keeps `"$(…)"` as one word
-                bodies = [b for b in map(tokenize, _quoted_substitutions(tok)) if b]
-            for body in bodies:
+            for body in getattr(tok, "bodies", ()):
                 ctx.stats["cmd_substitutions"] += 1
                 findings += judge_tokens(body, rel, number, ctx, carrier, depth + 1)
     for segment in split_commands(tokens):
         start = _command_start(segment)
         dash_c = _shell_c_index(segment, start)
-        if depth == 0 and dash_c is not None:
+        if dash_c is not None:
             # `sh -c "da-tools …"` / `bash -lc '…'`: the quoted string is the
             # command line, the rest is wrapper. Only when the shell really
             # runs: in command position, as `--entrypoint sh`, or as the argv
@@ -1456,23 +1514,24 @@ def judge_tokens(tokens: list[str], rel: str, number: int, ctx: _Ctx,
             # image with no --entrypoint, `sh` is argv[0] handed to
             # entrypoint.py — `Unknown command 'sh'` — and stays a V0 below
             # (the string's own da-tools is then disclosed, see subject is None).
+            # Same rule at any depth (`out=$(sh -c '…')` runs it too), under
+            # the same nesting cap as a substitution body.
             inner = tokenize(segment[dash_c]) if dash_c < len(segment) else None
             if inner is None:
                 ctx.stats["cmd_unparseable"] += 1
-            else:
+            elif depth < 3:
                 ctx.stats["cmd_sh_c_strings"] += 1
                 findings += judge_tokens(inner, rel, number, ctx, carrier, depth + 1)
             continue
-        if depth == 0:
-            # A shell string that does NOT run as such (`docker exec <ctr> sh
-            # -c "da-tools …"`, `sh` as argv[0] of a da-tools image) may still
-            # carry a da-tools inside: disclosed, not judged.
-            any_c = _any_shell_c(segment, start)
-            inner = tokenize(segment[any_c]) \
-                if any_c is not None and any_c < len(segment) else None
-            if inner and any(find_subject(seg, ctx.command_map) is not None
-                             for seg in split_commands(inner)):
-                ctx.stats["cmd_outside_command_position"] += 1
+        # A shell string that does NOT run as such (`docker exec <ctr> sh -c
+        # "da-tools …"`, `sh` as argv[0] of a da-tools image) may still carry
+        # a da-tools inside: disclosed, not judged — at any depth.
+        any_c = _any_shell_c(segment, start)
+        inner = tokenize(segment[any_c]) \
+            if any_c is not None and any_c < len(segment) else None
+        if inner and any(find_subject(seg, ctx.command_map) is not None
+                         for seg in split_commands(inner)):
+            ctx.stats["cmd_outside_command_position"] += 1
         subject = find_subject(segment, ctx.command_map, ctx.stats)
         if subject is None:
             continue
@@ -2380,7 +2439,7 @@ _STAT_KEYS = (
     "exit_undecidable_scripts", "commands_without_exit_table", "ignored",
     "unscanned_carrier_files", "portal_commands",
     "cmd_synopsis", "cmd_injected_assumed", "cmd_parse_placeholder_value",
-    "cmd_parse_crashed", "table_cmd_rows", "table_flags_by_union",
+    "cmd_parse_crashed", "cmd_parse_ok", "table_cmd_rows", "table_flags_by_union",
     "v7_sections_without_option_table", "v7_suppressed_options",
     "v7_sections_without_parser")
 
@@ -2536,14 +2595,11 @@ def scan(parsers: dict[str, ParserModel] | None = None,
     # A copy: scripts outside COMMAND_MAP are added to it as they are met
     # (#4466), and the caller's dict is not this scan's scratch space.
     parsers = dict(parsers)
-    ctx = _Ctx(command_map, parsers, injected_for, stats, set(), repo_root, {}, {}, [])
+    ctx = _Ctx(command_map, parsers, injected_for, stats, set(), repo_root, {}, {})
     findings: list[Finding] = []
     for doc in docs:
         findings += scan_commands(doc, _rel(doc, repo_root), ctx, errors)
         findings += scan_command_tables(doc, _rel(doc, repo_root), ctx, errors)
-    fatal += [f"could not load {script} ({crash}) — a documented `python3 "
-              f"{script}` invocation; this check saw NOTHING of its flags"
-              for script, crash in sorted((ctx.script_crashes or {}).items())]
     portal_dir = repo_root / PORTAL_PLAYGROUND_DIR.relative_to(REPO_ROOT)
     scanned_js: frozenset[Path] = frozenset()
     if portal is None:
@@ -2566,11 +2622,11 @@ def scan(parsers: dict[str, ParserModel] | None = None,
     if portal:
         findings += scan_portal(portal, _rel(portal_dir / "commands.js", repo_root), ctx)
         scanned_js = frozenset((portal_dir / n).resolve() for n in PORTAL_PLAYGROUND_FILES)
-    for child in ctx.children or []:
-        child.close()
-        if child.lost is not None:
-            fatal.append(f"lost the child process holding {_rel(Path(child.label), repo_root)}'s "
-                         f"parser ({child.lost}) — V5 did not run for the rest of its lines")
+    # After every carrier that can meet a script (docs AND the Playground):
+    # a crash first met in the Playground is as fatal as one met in a doc.
+    fatal += [f"could not judge {script} ({crash}) — a documented `python3 "
+              f"{script}` invocation; this check did not finish checking its flags"
+              for script, crash in sorted((ctx.script_crashes or {}).items())]
     by_header: dict[tuple[str, ...], int] = {}
     per_doc: dict[str, dict[str, int]] = {}
     no_table: set[str] = set()

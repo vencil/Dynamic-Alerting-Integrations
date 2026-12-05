@@ -432,6 +432,9 @@ class TestCommandForms:
         self._plant(tmp_path)
         r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --sources a --check")
         assert _open(r.findings) == []
+        # V5 ran and the parser ACCEPTED the line: a crash or a skipped V5
+        # would leave the same findings and the same V1 score.
+        assert r.stats["cmd_parse_crashed"] == 0 and r.stats["cmd_parse_ok"] == 1
         bare = tmp_path / "bare"
         bare.mkdir()
         unplanted = _fence_scan(bare, "python3 scripts/tools/ops/elsewhere.py --sources a --check")
@@ -494,7 +497,7 @@ class TestCommandForms:
             repo_root=tmp_path, portal=[]))
         monkeypatch.setattr(sys, "argv", ["check_cli_contract.py", "--ci"])
         assert emit_result(mod.main()) == 2
-        assert "could not load scripts/tools/ops/elsewhere.py" in capsys.readouterr().err
+        assert "could not judge scripts/tools/ops/elsewhere.py" in capsys.readouterr().err
 
     def _marker_script(self, marker):
         return ("import argparse\nfrom pathlib import Path\n"
@@ -538,7 +541,9 @@ class TestCommandForms:
 
     @pytest.mark.parametrize("source,needle", [
         ("import os\nos._exit(0)\n", "exited rc=0 without answering"),
-        ("import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n", "exited rc=-9"),
+        pytest.param("import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n",
+                     "exited rc=-9", marks=pytest.mark.skipif(
+                         sys.platform == "win32", reason="SIGKILL is POSIX-only")),
         ("import time\ntime.sleep(30)\n", "no answer within"),
     ])
     def test_a_child_that_exits_without_answering_is_fatal(
@@ -561,6 +566,149 @@ class TestCommandForms:
         r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --n 3")
         assert len(r.fatal) == 1 and "lost the child process" in r.fatal[0], r.fatal
         assert self._ELSEWHERE_KEY in r.fatal[0]
+
+    def test_the_child_channel_needs_no_posix_only_api(self, tmp_path, monkeypatch):
+        """Native Windows (the hooks run there too: `make win-commit`) has no
+        non-empty `pass_fds` and no `select` on a pipe. Both are made to fail
+        the way Windows fails them; capture and V5 must still answer."""
+        import select
+        real_init = subprocess.Popen.__init__
+
+        def _no_pass_fds(self, *a, **k):
+            assert not k.get("pass_fds"), "pass_fds is not supported on Windows"
+            real_init(self, *a, **k)
+
+        def _no_select(*_a, **_k):
+            raise OSError("select() on a pipe is not supported on Windows")
+
+        monkeypatch.setattr(subprocess.Popen, "__init__", _no_pass_fds)
+        monkeypatch.setattr(select, "select", _no_select)
+        self._plant(tmp_path)
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --sources a --validate",
+                        "python3 scripts/tools/ops/elsewhere.py --check")
+        assert r.fatal == [], r.fatal
+        assert [(v, t) for v, _c, t in _open(r.findings)] == [
+            ("V1", "--validate"), ("V5", "the following arguments are required: --sources")]
+
+    def test_what_the_script_writes_to_stdout_is_not_read_as_the_answer(self, tmp_path):
+        """The answer travels on the child's stdout; the script's own output —
+        a print, a raw write to fd 1, a subprocess — must not reach it."""
+        self._plant(tmp_path, source=(
+            "import argparse, os, subprocess, sys\n"
+            "print('{\"status\": \"none\", \"why\": \"forged\"}')\n"
+            "sys.stdout.flush()\n"
+            "os.write(1, b'{\"status\": \"none\", \"why\": \"forged\"}\\n')\n"
+            "subprocess.run([sys.executable, '-c', 'print(42)'])\n"
+            + self._ELSEWHERE.split("\n", 1)[1]))
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --sources a --validate",
+                        "python3 scripts/tools/ops/elsewhere.py --sources a --check")
+        assert r.fatal == [] and r.stats["cmd_script_no_parser"] == 0, r.fatal
+        assert _open(r.findings) == [("V1", self._ELSEWHERE_KEY, "--validate")]
+        assert r.stats["cmd_parse_ok"] == 1
+
+    @pytest.mark.parametrize("code,status", [
+        ("raise SystemExit(2)", "fatal"),
+        ("import sys\nsys.exit('usage: needs a config')", "fatal"),
+        ("raise SystemExit(0)", "disclosed"),
+        ("raise SystemExit", "disclosed"),
+    ])
+    def test_a_non_zero_exit_before_argparse_is_fatal(self, tmp_path, code, status):
+        """`_lib_exitcodes.run(main)` turns an exception into a non-zero
+        SystemExit: the script FAILED, the gate did not run for it. A clean
+        early exit (0 / None) stays a disclosure."""
+        self._plant(tmp_path, source=(
+            "import argparse, sys\nprint('diag: config.yaml missing', file=sys.stderr)\n"
+            + code + "\nargparse.ArgumentParser().parse_args()\n"))
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --bogus")
+        if status == "fatal":
+            assert len(r.fatal) == 1, r.fatal
+            assert self._ELSEWHERE_KEY in r.fatal[0] and "SystemExit(" in r.fatal[0]
+            last = "usage: needs a config" if "usage" in code else "diag: config.yaml missing"
+            assert last in r.fatal[0], r.fatal
+        else:
+            assert r.fatal == [] and r.stats["cmd_script_no_parser"] == 1
+
+    @pytest.mark.parametrize("line", [
+        "echo '$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)'",
+        "echo 'x' '$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)'",
+        'echo "\\$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)"',
+        "echo python3 scripts/tools/ops/elsewhere.py --sources a --validate",
+        "printf '%s' python3 scripts/tools/ops/elsewhere.py --validate",
+    ])
+    def test_words_the_shell_does_not_run_are_neither_judged_nor_run(
+            self, tmp_path, line):
+        """A single-quoted or escaped `$(…)` is text, and `python3` after
+        `echo` is an argument: nothing runs, so nothing is judged — and the
+        script is not executed to capture a parser for it."""
+        marker = tmp_path / "ran.txt"
+        self._plant(tmp_path, source=self._marker_script(marker))
+        r = _fence_scan(tmp_path, line)
+        assert _open(r.findings) == [] and r.fatal == [], line
+        assert not marker.exists(), f"{line!r} executed the script"
+
+    @pytest.mark.parametrize("line", [
+        "echo \"it's $(python3 scripts/tools/ops/elsewhere.py --sources a --validate)\"",
+        "out=$(sh -c 'python3 scripts/tools/ops/elsewhere.py --sources a --validate')",
+        "echo \"$(bash -c 'python3 scripts/tools/ops/elsewhere.py --sources a --validate')\"",
+    ])
+    def test_substitutions_the_shell_does_run_are_judged(self, tmp_path, line):
+        """Controls for the case above: a `'` inside double quotes is a plain
+        character, and a `sh -c` string inside a substitution runs too."""
+        self._plant(tmp_path)
+        r = _fence_scan(tmp_path, line)
+        assert _open(r.findings) == [("V1", self._ELSEWHERE_KEY, "--validate")], line
+
+    def test_a_shell_string_under_docker_exec_in_a_substitution_is_not_judged(
+            self, tmp_path):
+        self._plant(tmp_path)
+        r = _fence_scan(tmp_path, "out=$(docker exec c sh -c "
+                        "'python3 scripts/tools/ops/elsewhere.py --sources a --validate')")
+        assert _open(r.findings) == []
+
+    def test_a_crash_first_met_in_the_playground_is_fatal(self, tmp_path):
+        self._plant(tmp_path, source=(
+            "import argparse\nimport nonexistent_mod_zz\n"
+            "argparse.ArgumentParser().parse_args()\n"))
+        r = _scan(tmp_path, portal=[_pc(
+            "widget", "python3 scripts/tools/ops/elsewhere.py --bogus")])
+        assert len(r.fatal) == 1, r.fatal
+        assert self._ELSEWHERE_KEY in r.fatal[0] and "nonexistent_mod_zz" in r.fatal[0]
+
+    def test_a_script_symlinked_outside_scripts_is_not_followed(self, tmp_path):
+        """Only a file that RESOLVES under the checkout's scripts/ is read and
+        run; a link out of it is a path this check does not follow."""
+        marker = tmp_path / "ran.txt"
+        outside = tmp_path / "outside.py"
+        outside.write_text(self._marker_script(marker), encoding="utf-8")
+        link = tmp_path / self._ELSEWHERE_KEY
+        link.parent.mkdir(parents=True)
+        symlink_or_skip(outside, link)
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --validate")
+        assert _open(r.findings) == [] and r.fatal == []
+        assert r.stats["cmd_script_unresolved"] == 1
+        assert not marker.exists(), "a script outside scripts/ was executed"
+
+    def test_a_link_inside_scripts_is_read_at_its_target(self, tmp_path):
+        target = tmp_path / "scripts" / "tools" / "ops" / "real.py"
+        target.parent.mkdir(parents=True)
+        target.write_text(self._ELSEWHERE, encoding="utf-8")
+        symlink_or_skip(target, tmp_path / self._ELSEWHERE_KEY)
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --sources a --validate")
+        assert _open(r.findings) == [("V1", self._ELSEWHERE_KEY, "--validate")]
+
+    @pytest.mark.parametrize("source", [
+        "import argparse\nclass P(argparse.ArgumentParser):\n    pass\n"
+        "p = P()\np.add_argument('--sources')\np.parse_args()\n",
+        "from argparse import ArgumentParser as AP\nclass P(AP):\n    pass\n"
+        "class Q(P):\n    pass\np = Q()\np.add_argument('--sources')\np.parse_args()\n",
+    ])
+    def test_a_local_argument_parser_subclass_is_recognised(self, tmp_path, source):
+        """`waveform_score.py` builds `_RedactAwareParser(argparse.ArgumentParser)`:
+        the precheck must see it, or its documented line is never judged."""
+        self._plant(tmp_path, source=source)
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --validate")
+        assert _open(r.findings) == [("V1", self._ELSEWHERE_KEY, "--validate")]
+        assert r.stats["cmd_script_not_run"] == 0
 
     def test_an_aliased_argument_parser_import_is_recognised(self, tmp_path):
         self._plant(tmp_path, source=(
