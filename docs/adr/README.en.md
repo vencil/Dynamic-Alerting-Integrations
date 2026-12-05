@@ -72,6 +72,7 @@ New here? Pick based on your needs:
 | ADR-038 | [Keys No Reader Reads Are Judged by Measurement; Reserved Keys Are Declared in One Registry](./038-unread-keys-judged-by-readers.en.md) | ✅ Accepted | — |
 | ADR-039 | [Deliberate performance costs go into an in-repo acceptance ledger that the bench gates check against measurements](./039-bench-acceptance-ledger.en.md) | ✅ Accepted | — |
 | ADR-040 | [The owner of a shared instance hands its partitions to other tenants; rules move the tenant with a join at evaluation time](./040-partition-owner-join.en.md) | ✅ Accepted | — |
+| ADR-041 | [Configuration decided by an instant takes the instant from its caller; the config library reads no wall clock](./041-explicit-instant-for-time-dependent-config.en.md) | ✅ Accepted | — |
 
 <!-- ADR_INDEX_END -->
 

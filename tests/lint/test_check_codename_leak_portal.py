@@ -402,12 +402,14 @@ def _fake_build(tmp_path: Path, inputs: list[str]) -> Path:
     return portal
 
 
-def test_inputs_with_no_portal_file_are_no_verdict(tmp_path):
+def test_inputs_with_no_portal_file_are_no_verdict(tmp_path, monkeypatch):
     """A bundle whose metafile lists only the build's virtual modules leaves
-    the scope unknown: not an empty (clean) scope."""
+    the scope unknown: not an empty (clean) scope. The build defines no
+    virtual module today (#4527), so the test declares one."""
     if not shutil.which("node"):
         pytest.skip("node is not on PATH")
-    portal = _fake_build(tmp_path, ["lucide-virtual:lucide-react"])
+    monkeypatch.setattr(_lib_portal_bundle, "VIRTUAL_NAMESPACES", ("some-virtual",))
+    portal = _fake_build(tmp_path, ["some-virtual:thing"])
     with pytest.raises(_lib_portal_bundle.PortalBundleUnavailable, match="none of them a portal file"):
         _lib_portal_bundle.shipped_files(portal, repo_root=portal.parent)
     (portal / "build.mjs").write_text("process.stdout.write('[]');\n", encoding="utf-8")
@@ -417,6 +419,8 @@ def test_inputs_with_no_portal_file_are_no_verdict(tmp_path):
 
 @pytest.mark.parametrize("raw,why", [
     ("other-ns:thing", "virtual module the build does not define"),
+    # #4527: lucide-react is bundled from node_modules; the old virtual module is refused.
+    ("lucide-virtual:lucide-react", "virtual module the build does not define"),
     ("{portal}/a.js?.json", "not a regular file"),
     ("{portal}/<data:application/json,{{}}>", "not a regular file"),
     ("{portal}/gone.jsx", "not a regular file"),

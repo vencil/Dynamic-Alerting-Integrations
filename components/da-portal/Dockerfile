@@ -5,7 +5,7 @@
 # tools/portal/ in the `portal-build` stage below (#3738); docs/assets/dist/ is
 # not in git and .dockerignore keeps a host-built copy out of the context. The
 # same stage writes the Tailwind CSS (dist/tailwind.css), generated at build
-# time. Vendor JS (React / Lucide) is bundled for air-gapped / offline
+# time. Vendor JS (React; lucide icons are inside the tool bundles) is bundled for air-gapped / offline
 # deployment, with CDN fallback otherwise.
 #
 # Build:  docker build -t da-portal:v2.8.0 -f components/da-portal/Dockerfile .

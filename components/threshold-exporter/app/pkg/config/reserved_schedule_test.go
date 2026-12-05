@@ -327,9 +327,9 @@ func TestLoadDir_SubtreeScheduledReservedIsNotApplied(t *testing.T) {
 			"  _state_crashloop: {default: disable, overrides: [{window: \"03:00-04:00\", value: enable}]}\n",
 		"finance/t1.yaml": "tenants:\n  t1:\n    mysql_connections: \"70\"\n",
 	})
-	cfg, failed, err := LoadDir(dir, log.New(io.Discard, "", 0))
+	cfg, failed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil || len(failed) != 0 {
-		t.Fatalf("LoadDir: %v %v", err, failed)
+		t.Fatalf("LoadDirAt: %v %v", err, failed)
 	}
 	got := cfg.Tenants["t1"]
 	if want := map[string]ScheduledValue{"mysql_connections": {Default: "70"}}; !reflect.DeepEqual(got, want) {
@@ -343,16 +343,16 @@ func TestLoadDir_SubtreeScheduledReservedIsNotApplied(t *testing.T) {
 	}
 }
 
-// The flat plane's load (LoadDir: the exporter's, da-guard served-values')
+// The flat plane's load (LoadDirAt: the exporter's, da-guard served-values')
 // of a tenant file: no window reaches ScheduleCuts.
 func TestLoadDir_TenantScheduledReservedIsNoCut(t *testing.T) {
 	t.Parallel()
 	dir := rsTree(t, map[string]string{
 		"t1.yaml": "tenants:\n  t1:\n    _silent_mode: {default: disable, overrides: [{window: \"03:00-04:00\", value: all}]}\n",
 	})
-	cfg, failed, err := LoadDir(dir, log.New(io.Discard, "", 0))
+	cfg, failed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil || len(failed) != 0 {
-		t.Fatalf("LoadDir: %v %v", err, failed)
+		t.Fatalf("LoadDirAt: %v %v", err, failed)
 	}
 	if cuts := cfg.ScheduleCuts(); !reflect.DeepEqual(cuts, []int{0}) {
 		t.Errorf("ScheduleCuts = %v, want [0]", cuts)
@@ -412,7 +412,7 @@ func TestMergeTenantOverRootPlatform_ScheduledReserved(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			m := MergeTenantOverRootPlatform(root, "t1", []byte(data))
+			m := MergeTenantOverRootPlatform(root, "t1", []byte(data), fixedNow)
 			if sv := m.Tenants["t1"]["_silent_mode"]; !reflect.DeepEqual(sv, ScheduledValue{Default: "disable"}) {
 				t.Errorf("display _silent_mode = %+v, want the default alone", sv)
 			}

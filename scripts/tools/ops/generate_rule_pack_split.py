@@ -165,10 +165,9 @@ def extract_recording_outputs(rules: List[Dict[str, Any]]) -> Set[str]:
 #
 # External inputs recognised:
 #   1. Platform-synthesised config — threshold-exporter / conf.d injection
-#      (ADR-024), never a rule-pack recording: user_* (user_threshold /
-#      user_state_filter / user_severity_dedup / user_silent_mode),
-#      tenant_metadata_info, tenant_expected_exporter, da_config_event,
-#      da_partition_owner (#4391, ADR-040).
+#      (ADR-024), never a rule-pack recording: every tenant-labelled family
+#      threshold-exporter serves (user_threshold, tenant_metadata_info,
+#      da_config_event, da_partition_owner, … — read off its source, below).
 #   2. Bare `up` — the scrape-synthesised per-target liveness series (tenant-labeled
 #      by the tenant-exporter job's relabel; it carries no family prefix to match).
 #   3. Per-tenant db-exporter raw families (tenant-labeled, federated), each
@@ -178,13 +177,21 @@ def extract_recording_outputs(rules: List[Dict[str, Any]]) -> Set[str]:
 # external: it must be pipeline-produced, so a dropped recording group is still
 # caught (defect iii guard). A bare reference matching none of these (a typo
 # `missing_metric`, OR namespace-only kube_*/kubelet_* on central) is reported.
-_PLATFORM_CONFIG_METRICS = frozenset({
-    "tenant_metadata_info",
-    "tenant_expected_exporter",
-    "da_config_event",
-    "da_partition_owner",
-})
-_PLATFORM_CONFIG_PREFIXES = ("user_",)
+#
+# Input 1 is READ OFF threshold-exporter's Go source (#4533), not listed: a
+# series it serves (`_lib_metric_sources.declared_family`, the generated
+# metric_labels.json that `generate_metric_labels.py --check` keeps equal to
+# the Go) whose labels name `tenant` or are built at run time
+# (`tenant_presence` is None). A hand list here (four names plus a `user_`
+# prefix) had to be extended by every PR adding such a family, and the
+# prefix excused any `user_*` name, a typo included.
+def _is_platform_config_metric(metric: str) -> bool:
+    """True if threshold-exporter serves *metric* with a `tenant` label
+    (federated, so a central rule may read it)."""
+    return (_lib_metric_sources.declared_family(
+                _lib_metric_sources.THRESHOLD_EXPORTER_CHART, metric) is not None
+            and _lib_metric_sources.tenant_presence(metric) is None)
+
 # Per-tenant exporter families (tenant-labeled → federated → legal on central).
 # Deliberately EXCLUDES kube_/kubelet_ (namespace-labeled → not federated): the
 # kubernetes pack has no `presence:`, so it is no exporter kind. A new per-tenant
@@ -251,9 +258,7 @@ def _is_external_pipeline_input(metric: str) -> bool:
     if metric in _lib_metric_sources.MANUFACTURED:
         # `up` and the alert series: Prometheus writes them on central itself
         return True
-    if metric in _PLATFORM_CONFIG_METRICS:
-        return True
-    if metric.startswith(_PLATFORM_CONFIG_PREFIXES):
+    if _is_platform_config_metric(metric):
         return True
     if is_federated_exporter_metric(metric):
         return True

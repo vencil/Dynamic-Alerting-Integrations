@@ -79,20 +79,35 @@ def declared_labels() -> "dict[str, dict[str, dict]]":
     return _declared
 
 
-def _declared_family_labels(chart: str, metric: str) -> "list[str] | None":
-    """The label names *chart*'s source declares for the family *metric* is a
-    series of; None when the source does not spell them out or does not
-    declare it."""
+def declared_family(chart: str, metric: str) -> "str | None":
+    """The family *chart*'s Go source declares that *metric* is a series of
+    (the family itself, or a histogram's / summary's suffixed series); None
+    when the source declares no such family, or *chart* has no source in
+    CHART_SOURCES.
+
+    ⛔ THE one answer to "does this chart serve this series" (#4533): a list
+    of a chart's metric names kept anywhere else is a copy of this, and
+    drifts the day a family is added or removed in Go."""
     families = declared_labels().get(chart)
     if families is None:
         return None
     if metric in families:
-        return families[metric]["labels"]
+        return metric
     for suffix in _FAMILY_SUFFIXES:
         base = metric.removesuffix(suffix)
         if base != metric and base in families and families[base]["type"] in _SUFFIXED_TYPES:
-            return families[base]["labels"]
+            return base
     return None
+
+
+def _declared_family_labels(chart: str, metric: str) -> "list[str] | None":
+    """The label names *chart*'s source declares for the family *metric* is a
+    series of; None when the source does not spell them out or does not
+    declare it."""
+    family = declared_family(chart, metric)
+    if family is None:
+        return None
+    return declared_labels()[chart][family]["labels"]
 
 # ── metric-family → expected source (declarative, longest-prefix wins) ──────
 # kind:
@@ -155,6 +170,10 @@ FAMILY_EXACT: dict[str, tuple[str, object]] = {
     # Same collector.go / same registry / same /metrics as the da_*+user_* rows.
     "tenant_metadata_info": ("helm-service", THRESHOLD_EXPORTER_CHART),
     "tenant_expected_exporter": ("helm-service", THRESHOLD_EXPORTER_CHART),
+    # Same registry again; its name starts with none of the chart's prefixes
+    # (#4533: every family a CHART_SOURCES chart declares must route to that
+    # chart — pinned by tests/lint/test_check_scrape_reachability.py).
+    "threshold_exporter_config_info": ("helm-service", THRESHOLD_EXPORTER_CHART),
     # The gateway's audit-metrics sidecar
     # (helm/federation-gateway/files/audit-metrics.vector.yaml).
     "tenant_federation_requests_total": ("helm-service", FEDERATION_GATEWAY_CHART),

@@ -47,6 +47,8 @@ tests:
               tenant: t-ch
               pack: clickhouse
             exp_annotations:
+              platform_summary: "[] t-ch: no clickhouse exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
+              platform_summary_zh: "[] t-ch：clickhouse exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t-ch (clickhouse)"
               summary_zh: "租戶 t-ch (clickhouse) 的 exporter 缺席"
               description: "No clickhouse exporter of tenant t-ch has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs clickhouse, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
@@ -60,6 +62,8 @@ tests:
               tenant: t-pg
               pack: postgresql
             exp_annotations:
+              platform_summary: "[] t-pg: no postgresql exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
+              platform_summary_zh: "[] t-pg：postgresql exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t-pg (postgresql)"
               summary_zh: "租戶 t-pg (postgresql) 的 exporter 缺席"
               description: "No postgresql exporter of tenant t-pg has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs postgresql, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."

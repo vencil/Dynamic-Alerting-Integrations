@@ -27,7 +27,7 @@ lang: zh
 | `TRK-010` | dx | TRK-010: Flake 自動重試 CI Policy（不是盲目全域 retry） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 | `TRK-336` | dx | TRK-336: 補齊本地 gate 覆蓋（CI-only / 單邊 gate 執行點判準） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 
-### accepted (39)
+### accepted (40)
 
 | ID | Kind | Title | Domain | PR | Source |
 |----|------|-------|--------|------|--------|
@@ -70,6 +70,7 @@ lang: zh
 | `ADR-038` | adr | ADR-038: 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告 | platform | — | [docs/adr/038-unread-keys-judged-by-readers.md](../adr/038-unread-keys-judged-by-readers.md) |
 | `ADR-039` | adr | ADR-039: 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測 | dx | — | [docs/adr/039-bench-acceptance-ledger.md](../adr/039-bench-acceptance-ledger.md) |
 | `ADR-040` | adr | ADR-040: 共用實例的分區由實例擁有者交給其他租戶，規則評估時以 join 移轉租戶 | exporter | — | [docs/adr/040-partition-owner-join.md](../adr/040-partition-owner-join.md) |
+| `ADR-041` | adr | ADR-041: 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘 | exporter | — | [docs/adr/041-explicit-instant-for-time-dependent-config.md](../adr/041-explicit-instant-for-time-dependent-config.md) |
 
 ### proposed (16)
 

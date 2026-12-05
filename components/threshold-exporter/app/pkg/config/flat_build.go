@@ -53,7 +53,7 @@ type FlatBuildInput struct {
 	ProfileLogf func(format string, args ...any)
 	// At is the instant the build answers for: a threshold value whose
 	// `expires:` has passed at At is merged as if not written (expiry.go,
-	// #4263). Zero = time.Now().
+	// #4263). Required: a zero At panics (mustAt, #4458).
 	At time.Time
 }
 
@@ -103,7 +103,7 @@ type FlatBuild struct {
 	// places that count da_config_parse_failure_total on this build (#1988
 	// W1). nil when every file parsed. The exporter does not read it: it has
 	// the counter and the log line. A reader without either (tenant-api via
-	// LoadDir) would otherwise see a broken tenant file as a tenant that
+	// LoadDirAt) would otherwise see a broken tenant file as a tenant that
 	// does not exist.
 	ParseFailed []string
 	// RootNullUndeclared is tenantID → each threshold key the tenant's
@@ -114,7 +114,7 @@ type FlatBuild struct {
 	// root_default_null_undeclared. nil when there is none.
 	//
 	// ⚠️ Filled only when this build decoded the root carrier's bytes —
-	// every cold build (LoadDir, ScopeEffective). A warm exporter reload
+	// every cold build (LoadDirAt, ScopeEffective). A warm exporter reload
 	// that reuses the carrier's prior partial leaves it nil; the exporter
 	// does not read it.
 	RootNullUndeclared map[string][]RootNullKey
@@ -194,6 +194,7 @@ type FlatBuild struct {
 // file is never re-judged here: the walker parses it (#1957) and has already
 // logged and counted a failure on this scan (TreeFile.ParseFailed).
 func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
+	at := mustAt(in.At) // before any return: a zero At is the caller's bug on every tree (#4458)
 	if len(scan.Files) == 0 {
 		return FlatBuild{}, fmt.Errorf("%w in %s", ErrNoYAMLFiles, in.Root)
 	}
@@ -304,7 +305,7 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 	withheld := rootDropped || scan.RootDefaultsUnreadable()
 	// #2513: the profile WARNs go to the caller's logger like every other
 	// line of this build, not to the process-global log. The exporter passes
-	// log.Default() (same output as ApplyProfiles' log.Printf); LoadDir with a
+	// log.Default() (same output as ApplyProfiles' log.Printf); LoadDirAt with a
 	// nil logger (tenant-api's snapshot reload) discards them.
 	profileLogf := in.ProfileLogf
 	if profileLogf == nil {
@@ -330,10 +331,6 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 		r.cfg.applyProfiles(logf)
 		r.filled, r.unreachable, r.rejected = applySubtreeDefaults(&r.cfg, in.Root, in.TenantDefaults, parsed)
 		return r
-	}
-	at := in.At
-	if at.IsZero() {
-		at = time.Now()
 	}
 	timed := expiryScan{at: at}
 	run := mergeWith(filterPartials(fileConfigs, timed.keep), filterLevels(in.ParsedDefaults, timed.keep), profileLogf)
@@ -486,7 +483,7 @@ func isNestedPlatformFile(key string) bool {
 // `_routing_profiles.yaml`, `_profiles.yaml`, a notes file) through
 // `da-guard parse-tree` and refuses the whole tree when one cannot be read, so
 // a file parse-tree refuses is a parse failure here too — counted, ERROR-
-// logged, in LoadDir's parseFailed (da-guard exit 3) — exactly as a syntax
+// logged, in LoadDirAt's parseFailed (da-guard exit 3) — exactly as a syntax
 // error always was. Before step 6 (#2439) only what the YAML parser refused
 // counted for a non-carrier, and a tag or repeated key the `any` decode
 // refuses was silent; parse-tree refuses those (decode_error,

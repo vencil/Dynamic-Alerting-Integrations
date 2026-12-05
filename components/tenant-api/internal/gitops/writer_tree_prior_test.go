@@ -428,7 +428,7 @@ func TestTreePriorBatch_HardlinkOfWrittenFile(t *testing.T) {
 	}
 	gitRun(t, dir, "fetch", "-q", "origin", res.BranchName)
 	gitRun(t, dir, "checkout", "-q", "FETCH_HEAD")
-	if _, _, err := cfg.LoadDir(dir, nil); err != nil {
+	if _, _, err := cfg.LoadDirAt(dir, nil, fixedLoadAt); err != nil {
 		t.Fatalf("the PR branch does not load: %v", err)
 	}
 }

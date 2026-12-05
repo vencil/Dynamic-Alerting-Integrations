@@ -2,7 +2,7 @@ package config
 
 // #2397: the tenant-api merge core resolves on every GET, so TenantMerge's
 // resolve entry points must not write the resolver's ERROR/WARN lines to the
-// process log; /metrics' resolve (a ThresholdConfig from LoadDir) must keep
+// process log; /metrics' resolve (a ThresholdConfig from LoadDirAt) must keep
 // writing every one of them, once per resolve.
 //
 // ⛔ NOT t.Parallel(): these tests swap the process-global log output
@@ -75,7 +75,7 @@ func TestTenantMergeResolveWritesNoLog(t *testing.T) {
 		}
 		// Two GETs' worth: the merge the handler builds, then every resolve entry.
 		for i := 0; i < 2; i++ {
-			m := MergeTenantWithRootDefaults(dir, id, body)
+			m := MergeTenantWithRootDefaults(dir, id, body, fixedNow)
 			rows := m.ResolveAt(platformMergeNow)
 			_, stats := m.ResolveAtWithStats(platformMergeNow)
 			keyed, _, err := m.ResolveAtWithKeys(platformMergeNow)
@@ -117,7 +117,7 @@ func sortedRows(rows []ResolvedThreshold) []ResolvedThreshold {
 func TestExporterResolveStillLogsEveryLine(t *testing.T) {
 	dir := t.TempDir()
 	writeMergeTree(t, dir, resolveLogTree)
-	cfg, _, err := LoadDir(dir, nil)
+	cfg, _, err := LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

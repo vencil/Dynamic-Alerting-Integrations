@@ -101,8 +101,19 @@ func parseCompileCustomAlertsFlags(args []string, errOut io.Writer) (string, err
 	return configDir, nil
 }
 
-// runCompileCustomAlerts is the subcommand's entry point.
+// runCompileCustomAlerts is the subcommand's entry point: it takes the run's
+// one instant (#4458).
 func runCompileCustomAlerts(args []string, stdout, errOut io.Writer) int {
+	return compileCustomAlertsAt(args, stdout, errOut, time.Now().UTC())
+}
+
+// compileCustomAlertsAt is the subcommand answering for at: the load decides
+// `expires:` at it (#4458), and the /metrics gather verdict is handed the
+// same one so the run reads no second clock. (The verdict's own instant
+// changes nothing it answers: the loaded config reads `expires:` at its load
+// instant and the verdict fixes every window — see
+// TestCompileCustomAlerts_OneInstantDecidesExpires.)
+func compileCustomAlertsAt(args []string, stdout, errOut io.Writer, at time.Time) int {
 	configDir, err := parseCompileCustomAlertsFlags(args, errOut)
 	if errors.Is(err, flag.ErrHelp) {
 		return exitOK
@@ -118,7 +129,7 @@ func runCompileCustomAlerts(args []string, stdout, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "%s %s: %v\n", programName, compileCustomAlertsCmd, err)
 		return exitCallerErr
 	}
-	cfg, rep, written, allUnreadable, ok := loadJSONTree(configDir, compileCustomAlertsCmd, errOut, time.Time{})
+	cfg, rep, written, allUnreadable, ok := loadJSONTree(configDir, compileCustomAlertsCmd, errOut, at)
 	if !ok {
 		return exitCallerErr
 	}
@@ -149,7 +160,7 @@ func runCompileCustomAlerts(args []string, stdout, errOut io.Writer) int {
 		// on when this runs). A pack compiled from it would describe rows the
 		// exporter never serves.
 		name := func(tenant, key string) string { return config.WrittenKey(written[tenant], key) }
-		if v := gatherVerdict(cfg, time.Now().UTC(), name); v != "" {
+		if v := gatherVerdict(cfg, at, name); v != "" {
 			return fail(fmt.Errorf("/metrics cannot be gathered for this tree, so the exporter serves "+
 				"none of its custom alerts: %s", v))
 		}

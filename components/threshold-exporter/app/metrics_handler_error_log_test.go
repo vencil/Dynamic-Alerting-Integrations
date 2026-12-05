@@ -55,7 +55,7 @@ func loadTenantTree(t *testing.T, tenantYAML string) *ThresholdConfig {
 		"conf.d/_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 		"conf.d/tenant-a.yaml":  tenantYAML,
 	})
-	cfg, _, err := config.LoadDir(filepath.Join(tmp, "conf.d"), nil)
+	cfg, _, err := config.LoadDirAt(filepath.Join(tmp, "conf.d"), nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

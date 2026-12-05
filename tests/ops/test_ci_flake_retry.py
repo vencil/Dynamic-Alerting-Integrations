@@ -322,3 +322,44 @@ class TestMainEndToEnd:
             ])
         # Original exit code preserved; no false "all flakes recovered" return
         assert rc == 1
+
+
+# ============================================================
+# --timeout (#4458: the weekly clock-shift run needs a longer budget)
+# ============================================================
+
+_SLOW = [sys.executable, "-c",
+         "import sys, time; print('partial-line', flush=True); "
+         "print('partial-err', file=sys.stderr, flush=True); time.sleep(4)"]
+
+
+class TestTimeout:
+
+    def test_timeout_flag_reaches_run_command(self, tmp_path):
+        registry = tmp_path / "flakes.yaml"
+        registry.write_text("known_flakes: []\n", encoding="utf-8")
+        with patch.object(ci_retry, "run_command", return_value=(0, "", "")) as rc_mock:
+            assert ci_retry.main(["--registry", str(registry), "--timeout", "5400",
+                                  "--", "go", "test"]) == 0
+        assert rc_mock.call_args.kwargs["timeout"] == 5400.0
+        with patch.object(ci_retry, "run_command", return_value=(0, "", "")) as rc_mock:
+            ci_retry.main(["--registry", str(registry), "--", "go", "test"])
+        assert rc_mock.call_args.kwargs["timeout"] == ci_retry.DEFAULT_TIMEOUT_S == 1800.0
+
+    def test_a_timeout_ends_non_zero_with_the_partial_output(self, tmp_path, capsys):
+        """The command really is killed at --timeout (it would exit 0 after 4 s),
+        and what it wrote before that is printed, not lost in a traceback."""
+        registry = tmp_path / "flakes.yaml"
+        registry.write_text("known_flakes: []\n", encoding="utf-8")
+        rc = ci_retry.main(["--registry", str(registry), "--timeout", "1.5", "--", *_SLOW])
+        out, err = capsys.readouterr()
+        assert rc == 1
+        assert "partial-line" in out
+        assert "partial-err" in err
+        assert "timed out after 1.5 s" in err
+
+    @pytest.mark.parametrize("value", ["0", "-3"])
+    def test_timeout_must_be_positive(self, value):
+        with pytest.raises(SystemExit) as exc:
+            ci_retry.main(["--timeout", value, "--", "go", "test"])
+        assert exc.value.code == 2

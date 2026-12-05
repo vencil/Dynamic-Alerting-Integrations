@@ -549,7 +549,7 @@ func main() {
 	// Wire all handler dependencies into a single struct (PR-4/11).
 	// Every handler is now a method on *deps; pass-through positional
 	// args are gone.
-	// #1988: the tenant list / search snapshot (a config.LoadDir of conf.d)
+	// #1988: the tenant list / search snapshot (a config.LoadDirAt of conf.d)
 	// loads only under the writer's tree lock, never waits for it, and goes
 	// stale whenever a write section ends — see handler.WireTenantSnapshots.
 	tenantSnapshots := handler.WireTenantSnapshots(writer, *configDir, wm.IsPRMode())

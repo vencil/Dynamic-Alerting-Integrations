@@ -4,7 +4,7 @@ package main
 // chain is root → sub → sub/deep, the tenant file sits in sub/deep, and each
 // level writes the threshold in the canonical spelling, the retired one, both,
 // one of them as null beside the other, "disable", or not at all. The oracle
-// is /metrics (LoadDir + Resolve):
+// is /metrics (LoadDirAt + Resolve):
 //
 //   - the tenant's own value is what is served whenever it writes one
 //     spelling — a subtree level written under the OTHER spelling must not
@@ -57,7 +57,7 @@ func subtreeAliasServed(t *testing.T, dir, body string) string {
 	}
 	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at (#4436)
 	if err != nil {
-		t.Fatalf("LoadDir: %v", err)
+		t.Fatalf("LoadDirAt: %v", err)
 	}
 	for _, r := range cfg.ResolveAt(fixedNow) {
 		if r.Tenant == "tx" && r.Component == "mysql" && r.Metric == "threads_running" && r.Severity == "warning" {
