@@ -75,6 +75,10 @@ ruleTester.run('da/no-hardcoded-hex', noHardcodedHex, {
     "const t = 'see [#4404](https://example.invalid)';",
     'const a = <Link to="/a#303" />;',
     "const a = <a href={'#' + id}>x</a>;",
+    'const u = <use xlink:href="#303" />;',
+    // Pinned as-is: inside a data URI a markup `href` stays an anchor when a
+    // `;param` cuts the declaration scan (its invalid twin has none).
+    "const u = 'data:image/svg+xml;utf8,<use href=\"#333\"/>';",
   ],
   invalid: [
     { code: 'const a = "#abcdef";', errors: hex('#abcdef') },
@@ -104,6 +108,15 @@ ruleTester.run('da/no-hardcoded-hex', noHardcodedHex, {
     // the resource itself, whatever attribute holds it.
     { code: "const g = { from: '#111', to: '#222' }; const h = { id: '#333' };", errors: hex('#111', '#222', '#333') },
     { code: 'const el = <img src={`data:image/svg+xml,<svg><rect fill="#333"/></svg>`} />;', errors: hex('#333') },
+    // The whole template is the data URI its first chunk opens, in any case.
+    { code: 'const el = <img src={`data:image/svg+xml,<svg>${a}<rect fill="#333"/></svg>`} />;', errors: hex('#333') },
+    { code: 'const el = <a href={`data:text/html,${x}<b style="color:#333">`}>x</a>;', errors: hex('#333') },
+    { code: 'const el = <img src={`DATA:image/svg+xml,<rect fill="#333"/>`} />;', errors: hex('#333') },
+    // Pinned as-is: with no `;param`, `data:` reads as a CSS declaration, so
+    // the markup `href` in the URI is reported (its valid twin has `;utf8`).
+    { code: "const u = 'data:image/svg+xml,<use href=\"#333\"/>';", errors: hex('#333') },
+    // An SVG animation element's `to` is the animated value, not a link.
+    { code: 'const el = <svg><animate to="#333" /><set to="#444" /></svg>;', errors: hex('#333', '#444') },
     // In a markup string only `href` / `xlink:href` are links: SVG `to` is a value.
     { code: "const svg = '<animate attributeName=\"fill\" to=\"#333\" />';", errors: hex('#333') },
     // A bare number in a non-link attribute has a color's shape: reported,

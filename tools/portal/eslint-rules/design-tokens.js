@@ -157,6 +157,8 @@ export const HEX_ATTR_BEFORE_RE = /([\w:-]+)\s*=\s*["']?$/;
  * (`{ from: '#111', to: '#222' }`) is not a link.
  */
 export const JSX_LINK_NAMES = new Set(['href', 'xlinkHref', 'xlink:href', 'to', 'id', 'action', 'src']);
+/** SVG animation elements, whose `to` is the animated value (`<animate to="#333"/>`), not a link. */
+export const SVG_ANIMATION_ELEMENTS = new Set(['animate', 'set', 'animateColor', 'animateTransform', 'animateMotion']);
 /** Attributes in a markup string whose `#…` value is a fragment link. */
 export const MARKUP_LINK_NAMES = new Set(['href', 'xlink:href']);
 /**
@@ -189,8 +191,10 @@ const slotName = (node) => {
     if (parent.type === 'Property' && parent.value === child) return { name: keyName(parent), jsx: false };
     if (parent.type === 'JSXAttribute') {
       const n = parent.name;
-      if (n.type === 'JSXIdentifier') return { name: n.name, jsx: true };
-      if (n.type === 'JSXNamespacedName') return { name: `${n.namespace.name}:${n.name.name}`, jsx: true };
+      const el = parent.parent && parent.parent.name && parent.parent.name.type === 'JSXIdentifier'
+        ? parent.parent.name.name : null;
+      if (n.type === 'JSXIdentifier') return { name: n.name, jsx: true, el };
+      if (n.type === 'JSXNamespacedName') return { name: `${n.namespace.name}:${n.name.name}`, jsx: true, el };
       return null;
     }
     if (parent.type === 'AssignmentExpression' && parent.right === child
@@ -213,8 +217,13 @@ export const isColorHex = (node, text, index, hex) => {
   if (HEX_ARBITRARY_BEFORE_RE.test(before)) return true;
   const slot = slotName(node);
   const name = slot === null ? null : slot.name;
-  const dataUri = /^\s*data:/i.test(text);
-  if (slot !== null && slot.jsx && !dataUri && JSX_LINK_NAMES.has(name)) return false;
+  // A template's later chunks (after `${}`) belong to the URI its first
+  // chunk opens, so the whole template is a data URI when quasis[0] is.
+  const lead = node.type === 'TemplateElement' && node.parent.type === 'TemplateLiteral'
+    ? (node.parent.quasis[0].value.cooked ?? node.parent.quasis[0].value.raw) : text;
+  const dataUri = /^\s*data:/i.test(lead);
+  const svgAnimTo = name === 'to' && slot.jsx && SVG_ANIMATION_ELEMENTS.has(slot.el);
+  if (slot !== null && slot.jsx && !dataUri && !svgAnimTo && JSX_LINK_NAMES.has(name)) return false;
   if (text.trim() === hex && node.type !== 'JSXText') return true;
   if (HEX_CSS_DECL_BEFORE_RE.test(before) && !HEX_BARE_PAREN_BEFORE_RE.test(before)) return true;
   if (HEX_CSS_FUNC_BEFORE_RE.test(before)) return true;
