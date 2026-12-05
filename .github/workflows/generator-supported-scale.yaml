@@ -18,6 +18,8 @@ name: Generator Supported Scale
 #   2. warm: with the service's parse cache full (only the written file a
 #      miss), at most half the judgement deadline;
 #   3. cold: with no cache (the service just started), at most the deadline.
+# A judgement's time counts with the key verdict's reserve added: the
+# container keeps that much of the deadline for the verdict to end in.
 # The limits are read from the rendered tenant-api chart, as the container
 # would run with them.
 #

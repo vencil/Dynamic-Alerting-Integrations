@@ -95,9 +95,15 @@ three must hold:
 
 * memory: no run cut by the limit — every write gets an answer, none a 422
   for memory;
-* warm: git read, write and judgement at most ``WARM_FRACTION`` of the
-  deadline;
-* cold: the same at most the deadline.
+* warm: git read, write and judgement need at most ``WARM_FRACTION`` of
+  the deadline;
+* cold: the same need at most the deadline.
+
+What a judgement needs of the deadline is its time plus, when the key
+verdict ran, the verdict's reserve: the container starts the verdict only
+with ``VERDICT_MIN_SECONDS`` left before the deadline less
+``VERDICT_RESERVE_SECONDS`` (``_gsvc_child._key_verdict``), so a time that
+fits the bare deadline can still be a verdict the container never completes.
 
 The times are taken inside the judgement process (no interpreter start: the
 container forks a loaded one). No fraction run and no unlimited run: the
@@ -561,7 +567,17 @@ def _judge_once(spec: dict, job_dir: str, w: dict, entries: dict) -> dict:
         for f in doc.get("findings", []):
             key = f"{f.get('kind')}/{f.get('severity')}"
             findings[key] = findings.get(key, 0) + 1
-    return {"seconds": time.monotonic() - t0, "stages": stages,
+    seconds = time.monotonic() - t0
+    # What the judgement needs of the container's deadline (#3354): the key
+    # verdict starts only with VERDICT_MIN_SECONDS left before the deadline
+    # less VERDICT_RESERVE_SECONDS (_gsvc_child._key_verdict), so a verdict
+    # that ran needs the reserve on top, and at least the minimum for itself.
+    # The criteria compare this, not the bare time, with the deadline.
+    need = seconds
+    if isinstance(verdict, dict):
+        need += (max(_gsvc_child.VERDICT_MIN_SECONDS, verdict_s) - verdict_s
+                 + _gsvc_child.VERDICT_RESERVE_SECONDS)
+    return {"seconds": seconds, "deadline_need_s": need, "stages": stages,
             "outcome": out.get("outcome"), "generator_rc": out.get("rc"),
             "memory_error": memory, "findings": findings, "key_verdict": verdict,
             "cache_parses": cache.parses, "cache_hits": len(cache.hits),
@@ -607,7 +623,7 @@ def judge(spec: dict) -> dict:
         "stages": cold["stages"],
         "outcome": cold["outcome"], "generator_rc": cold["generator_rc"],
         "memory_error": memory, "findings": cold["findings"], "key_verdict": cold["key_verdict"],
-        "cold_s": cold["seconds"], "warm": warm,
+        "cold_s": cold["seconds"], "cold_need_s": cold["deadline_need_s"], "warm": warm,
         "self_hwm_kib": _vm_hwm_kib(),
         "self_maxrss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         "children": [{**r, "label": _label(r["argv"])} for r in _REAPED],
@@ -867,20 +883,24 @@ def summarise_support(write: dict, limits: dict, runs) -> dict:
     """One write against the supported-size criteria (``--criteria support``,
     ``generator_service.SUPPORTED_TENANTS``): under the container's own
     limit no run is cut (every write gets an answer, none a 422 for memory);
-    the warm judgement (the service's parse cache full) at most
+    the warm judgement (the service's parse cache full) needs at most
     ``WARM_FRACTION`` of the deadline; the cold one (a cache-less start) at
-    most the deadline."""
+    most the deadline. What a judgement needs of the deadline is its time
+    plus the key verdict's reserve (``deadline_need_s``, ``_judge_once``):
+    the container ends the verdict that much before the deadline."""
     deadline = limits["deadline_seconds"]
     cut = [r for r in runs if r["outcome"] == "memory"]
     complete = [r for r in runs if r["outcome"] == "complete"]
-    cold = max((r["report"]["cold_s"] for r in complete), default=None)
-    warm = max((r["report"]["warm"]["seconds"] for r in complete), default=None)
+    cold = max((r["report"]["cold_need_s"] for r in complete), default=None)
+    warm = max((r["report"]["warm"]["deadline_need_s"] for r in complete), default=None)
     return {
         "write": {k: write[k] for k in ("kind", "path", "tenants", "tenant_count_in_tree")},
         "generator_rc": next(iter(sorted({r["report"]["generator_rc"] for r in complete})), None),
         "findings": complete[0]["report"]["findings"] if complete else None,
         "runs": [dict(_brief(r), cold_s=(r["report"] or {}).get("cold_s"),
-                      warm_s=((r["report"] or {}).get("warm") or {}).get("seconds"))
+                      cold_need_s=(r["report"] or {}).get("cold_need_s"),
+                      warm_s=((r["report"] or {}).get("warm") or {}).get("seconds"),
+                      warm_need_s=((r["report"] or {}).get("warm") or {}).get("deadline_need_s"))
                  for r in runs],
         "programs": _table(runs),
         "runs_cut_by_limit": len(cut),
@@ -1076,9 +1096,9 @@ def print_result(r: dict) -> None:
             rule = r["pass_rule"]
             print(f"memory: runs cut by the limit {w['runs_cut_by_limit']}/{n} -> "
                   f"{'holds' if w['memory_holds'] else 'DOES NOT HOLD'}")
-            print(f"warm: worst {_fmt(w['warm_worst_s'], '.2f')} s vs {rule['warm_s_max']:.2f} s -> "
+            print(f"warm: worst need (time + verdict reserve) {_fmt(w['warm_worst_s'], '.2f')} s vs {rule['warm_s_max']:.2f} s -> "
                   f"{'holds' if w['warm_holds'] else 'DOES NOT HOLD'}")
-            print(f"cold: worst {_fmt(w['cold_worst_s'], '.2f')} s vs {rule['cold_s_max']:.2f} s -> "
+            print(f"cold: worst need (time + verdict reserve) {_fmt(w['cold_worst_s'], '.2f')} s vs {rule['cold_s_max']:.2f} s -> "
                   f"{'holds' if w['cold_holds'] else 'DOES NOT HOLD'}")
             continue
         print("judgement wall s (start to reap): "

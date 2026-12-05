@@ -822,7 +822,10 @@ def run_child(job: ChildJob, result_fd: int) -> None:
             # verdict — before `ran`, rc 0 included, and before `memory`.
             result = {"outcome": "tool_fault",
                       "faults": [f.as_dict() for f in faults],
-                      **{k: result[k] for k in ("validated", "cache", "hit_keys")
+                      # tree_tenants: the tree was read all the same, and
+                      # da_generator_tree_tenants is the latest one read (#3354).
+                      **{k: result[k] for k in ("validated", "cache", "hit_keys",
+                                                "tree_tenants")
                          if k in result}}
         sys.stdout.flush()
         sys.stderr.flush()

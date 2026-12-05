@@ -33,6 +33,7 @@ _PATH = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "dx" / "meas
 _spec = importlib.util.spec_from_file_location("measure_judgement_budget", _PATH)
 mjb = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mjb)
+import _gsvc_child  # noqa: E402 — on sys.path once the tool is loaded
 
 MiB = 1024 * 1024
 LIMIT = 192 * MiB
@@ -68,7 +69,9 @@ def _run(limit=LIMIT, *, gen_rc=0, children=None, verdict=VERDICT, outcome="ran"
                "findings": {}, "outcome": outcome,
                "key_verdict": verdict if gen_rc == 0 else None,
                "self_hwm_kib": self_kib, "self_maxrss_kib": self_kib + 30 * 1024,
-               "children": children, "cold_s": cold_s, "warm": warm or None}
+               "children": children, "cold_s": cold_s,
+               "cold_need_s": cold_s + _gsvc_child.VERDICT_RESERVE_SECONDS,
+               "warm": warm or None}
     run = {"limit": limit, "exit": exit_, "hung": False, "wall_s": wall, "report": rep,
            "stderr_tail": "", "warm_expected": warm is not False}
     run["outcome"], run["why"] = mjb.outcome(run)
@@ -284,10 +287,45 @@ def test_the_judgement_is_the_containers_own_function(monkeypatch, tmp_path):
     assert report["generator_rc"] == 0 and report["outcome"] == "ran"
     assert report["findings"] == {"k/warning": 1}
     assert report["stages"]["key verdict"] == 1.25
+    # The key verdict's reserve is part of what the judgement needs of the
+    # deadline: the container ends the verdict that much before it (#3354).
+    assert report["cold_need_s"] == pytest.approx(
+        report["cold_s"] + _gsvc_child.VERDICT_RESERVE_SECONDS)
+
+
+def test_a_short_verdict_still_needs_the_minimum_and_the_reserve(monkeypatch, tmp_path):
+    """A key verdict shorter than VERDICT_MIN_SECONDS still needs the
+    minimum: the container starts none with less left (#3354, CodeRabbit on
+    #4520 — 19 s before a 0.2 s verdict fits 20 s but no container verdict).
+    A write the generator refuses runs no verdict and needs no reserve."""
+    import _gsvc_child
+    import _lib_parse_tree
+    verdicts = iter([dict(VERDICT, seconds=0.0), None])
+
+    def fake_judgement(job, tree_dir, irregular, base, files, cache):
+        v = next(verdicts)
+        if v is None:
+            return {"outcome": "ran", "rc": 1, "findings": {"findings": []}}
+        return {"outcome": "ran", "rc": 0, "findings": {"findings": []}, "key_verdict": v}
+    monkeypatch.setattr(_lib_parse_tree, "run_under_memory_limit", lambda: None)
+    monkeypatch.setattr(_gsvc_child, "read_tree", lambda job: [("100644", "o", "a/t.yaml", b"x")])
+    monkeypatch.setattr(_gsvc_child, "materialise", lambda *a: {})
+    monkeypatch.setattr(_gsvc_child, "apply_writes", lambda *a: ["a/t.yaml"])
+    monkeypatch.setattr(_gsvc_child, "run_judgement", fake_judgement)
+    spec = {"write": dict(WRITE), "base_commit": "0" * 40, "deadline_seconds": 20.0,
+            "repo": str(tmp_path), "memory_limit": 0}
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+    ran = mjb._judge_once(spec, str(tmp_path / "a"), dict(WRITE), {})
+    assert ran["deadline_need_s"] == pytest.approx(
+        ran["seconds"] + _gsvc_child.VERDICT_MIN_SECONDS + _gsvc_child.VERDICT_RESERVE_SECONDS)
+    refused = mjb._judge_once(spec, str(tmp_path / "b"), dict(WRITE), {})
+    assert refused["deadline_need_s"] == refused["seconds"]
 
 
 def _warm(seconds=6.0, **kw) -> dict:
     return {"seconds": seconds, "outcome": "ran", "generator_rc": 0, "memory_error": None,
+            "deadline_need_s": seconds + _gsvc_child.VERDICT_RESERVE_SECONDS,
             "key_verdict": VERDICT, "findings": {}, "stages": {}, **kw}
 
 
@@ -306,7 +344,7 @@ def test_a_support_run_is_complete_only_with_its_warm_judgement():
 
 
 def test_support_exit_0_when_all_three_hold(staged, tmp_path, capsys):
-    staged["run"] = lambda lim: _run(lim, warm=_warm(9.9), cold_s=19.9, wall=25.0)
+    staged["run"] = lambda lim: _run(lim, warm=_warm(7.9), cold_s=17.9, wall=25.0)
     assert mjb.measure(_args(tmp_path, criteria="support")) == mjb.EXIT_HOLD
     out = capsys.readouterr().out
     assert "memory holds; warm holds; cold holds" in out
@@ -315,8 +353,8 @@ def test_support_exit_0_when_all_three_hold(staged, tmp_path, capsys):
 
 
 @pytest.mark.parametrize("run,broken", [
-    (lambda lim: _run(lim, warm=_warm(10.5)), "warm DOES NOT HOLD"),
-    (lambda lim: _run(lim, warm=_warm(), cold_s=20.5), "cold DOES NOT HOLD"),
+    (lambda lim: _run(lim, warm=_warm(8.5)), "warm DOES NOT HOLD"),
+    (lambda lim: _run(lim, warm=_warm(), cold_s=18.5), "cold DOES NOT HOLD"),
     (lambda lim: _run(lim, warm=_warm(), memory_error="MemoryError"), "memory DOES NOT HOLD"),
     (lambda lim: _run(lim, warm=_warm(key_verdict=dict(
         VERDICT, status="not_completed", reason="memory"))), "memory DOES NOT HOLD"),

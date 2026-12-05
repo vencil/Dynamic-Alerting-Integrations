@@ -1287,9 +1287,11 @@ groups:
             memory and every such write is refused (422 key_verdict_memory),
             or a judgement no longer fits its deadline. Raise the judgement
             memory limit (`--memory-limit-bytes`) together with the
-            container's memory (generator.resources) and measure the tree with
-            `measure_judgement_budget.py --criteria support`, before the tree
-            reaches that size.
+            container's memory (generator.resources), then measure this
+            tree under those limits with `measure_judgement_budget.py
+            --criteria support --tree <conf.d> --values <the deployment's
+            values>` (without --tree it measures a generated fixture, without
+            --values the chart's defaults), before the tree reaches that size.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md"
 
       # --- tenant-api async task PANICKED (#2913) ---
