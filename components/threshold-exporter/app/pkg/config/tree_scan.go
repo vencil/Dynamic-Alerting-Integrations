@@ -459,8 +459,10 @@ func (s *TreeScan) InheritanceGraph() *InheritanceGraph {
 //
 // Permission-only changes are not seen by the fast-path (#4458): chmod (or
 // chown, an ACL change) moves neither ModTime nor Size, so a file that was
-// read and parsed once (a ParseFailed prior is always re-read) and then made
-// unreadable keeps being reused by every scan that runs more than the guard
+// read once and then made unreadable (a tenant file whose prior is
+// ParseFailed is always re-read; reserved `_` files are never parsed here,
+// so never ParseFailed, and are reused even when their parse downstream
+// fails) keeps being reused by every scan that runs more than the guard
 // after its mtime (when the chmod happened does not matter; with the default
 // 30s interval that is nearly every scan) —
 // no `cannot read` WARN, no Unreadable entry (da_config_unreadable_files /
