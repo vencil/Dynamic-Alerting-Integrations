@@ -137,6 +137,41 @@ REJECT = {
     "unclosed-inline-element": "bypass-lint: x\nreason: <changeme> is never closed\n",
     "unbalanced-end-tag": "</div>\n\nbypass-lint: x\nreason: stray end tag first\n",
     "inline-comment-dashes": "x <!-- a -- b\nbypass-lint: x\nreason: dashes -->\n",
+    # round-5 blind review S1: a reason must show a glyph (allowlist), not
+    # merely avoid a list of zero-width characters
+    "R5-S1-hangul-filler": "bypass-lint: x\nreason: \u3164\u3164\n",
+    "R5-S1-halfwidth-hangul-filler": "bypass-lint: x\nreason: \uffa0\n",
+    "R5-S1-choseong-jungseong-filler": "bypass-lint: x\nreason: \u115f\u1160\n",
+    "R5-S1-braille-blank": "bypass-lint: x\nreason: \u2800\u2800\n",
+    "R5-S1-soft-hyphen": "bypass-lint: x\nreason: \u00ad\n",
+    "R5-S1-soft-hyphen-entity": "bypass-lint: x\nreason: &shy;&shy;\n",
+    "R5-S1-bidi-isolates": "bypass-lint: x\nreason: \u2066\u2067\u2068\u2069\n",
+    "R5-S1-bidi-marks": "bypass-lint: x\nreason: \u200e\u200f\u202a\u202c\n",
+    "R5-S1-tag-characters": "bypass-lint: x\nreason: \U000e0041\U000e007f\n",
+    "R5-S1-combining-only": "bypass-lint: x\nreason: \u034f\ufe0f\n",
+    "R5-S1-ideographic-space": "bypass-lint: x\nreason: \u3000\u3000\n",
+    # round-5 blind review S2: GitHub typesets $…$ / $$…$$ as math, cmark-gfm
+    # does not; a paragraph with a "$" in its text or comments never counts
+    "R5-S2-display-math-phantom":
+        "$$\\phantom{\nbypass-lint: x\nreason: hidden by phantom\n}$$\n",
+    "R5-S2-display-math": "$$\nbypass-lint: x\nreason: typeset as math\n$$\n",
+    "R5-S2-inline-math-across-lines": "$a\nbypass-lint: x\nreason: inside inline math b$\n",
+    "R5-S2-dollar-in-reason": "bypass-lint: x\nreason: costs $5 and $6\n",
+    "R5-S2-dollar-in-inline-code": "`$`\nbypass-lint: x\nreason: fixture for test\n",
+    "R5-S2-dollar-in-hidden-text": "<span hidden>$</span>\nbypass-lint: x\nreason: fixture for test\n",
+    "R5-S2-dollar-in-comment": "x <!-- $ -->\nbypass-lint: x\nreason: fixture for test\n",
+    # round-5 blind review S3: the tag line must be plain text; a line
+    # inside an inline element (here <span> across hard breaks) is not
+    "R5-S3-inline-details": "see <details>\nbypass-lint: x\nreason: y</details>\n",
+    "R5-S3-span-across-br": "<span>a<br>bypass-lint: x<br>reason: fixture for test</span>\n",
+    # round-5 blind review N1: text is never joined across a comment (or
+    # any other markup the reader does not see) inside a line
+    "R5-N1-tag-split-by-comment": "bypass-<!-- c -->lint: x\nreason: fixture for test\n",
+    "R5-N1-reason-label-split-by-comment": "bypass-lint: x\nrea<!-- c -->son: fixture for test\n",
+    "R5-N1-tag-split-by-pi": "bypass-<?pi ?>lint: x\nreason: fixture for test\n",
+    "R5-N1-tag-split-by-bogus-comment": "bypass-<!X y>lint: x\nreason: fixture for test\n",
+    "R5-N1-tag-split-by-doctype": "bypass-<!DOCTYPE html>lint: x\nreason: fixture for test\n",
+    "R5-N1-tag-split-by-cdata": "bypass-<![CDATA[ ]]>lint: x\nreason: fixture for test\n",
 }
 
 # ---------------------------------------------------------------------------
@@ -175,7 +210,25 @@ ACCEPT = {
     # an inline `<!--` not closed in its paragraph is literal text in
     # cmark-gfm (`a &lt;!--`): the next paragraph is on the page
     "after-paragraph-ending-in-comment-opener": "a <!--\n\n" + GOOD + "\n-->\n",
+    # round 5: format characters are dropped from the reason, not counted
+    "R5-format-chars-around-reason": f"bypass-lint: x\nreason: \u2066{REASON}\u2069\u00ad\n",
+    # round 5: the "$" rule is per paragraph
+    "R5-dollar-in-another-paragraph": "Budget: $5 for $6\n\n" + GOOD + "\n$$x$$\n",
 }
+
+
+@pytest.mark.parametrize("reason", [
+    "測試用的固定值", "１２３", "✓", "-", "\u3164測", "\u2800x",
+])
+def test_a_reason_with_one_shown_glyph_counts(reason):
+    """S1's rule is an allowlist: one letter, digit, punctuation or symbol
+    (L*/N*/P*/S*) that is not a blank glyph is enough, in any script."""
+    assert parse_bypass_tag(f"bypass-lint: x\nreason: {reason}\n", "x") == reason
+
+
+def test_a_math_paragraph_says_why_it_was_skipped(capsys):
+    assert parse_bypass_tag("$$\nbypass-lint: x\nreason: y\n$$\n", "x") is None
+    assert "may render it as math" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("case", sorted(REJECT))

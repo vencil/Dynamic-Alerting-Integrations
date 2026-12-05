@@ -20,6 +20,7 @@ import shlex
 import subprocess
 import sys
 import tokenize
+import unicodedata
 from functools import lru_cache
 from html.parser import HTMLParser
 from pathlib import Path
@@ -892,8 +893,13 @@ _BYPASS_REASON_LINE_RE = re.compile(r"reason:[ \t]*(?P<reason>.*)", re.IGNORECAS
 # own templates printed). `<changeme> is the documented value` is a reason.
 _PLACEHOLDER_RE = re.compile(r"<[^<>]*>|<>=?[^<>]*>")
 _TRAILING_PUNCT = " \t.,;:!?。，；：！？、"
-# Characters that render as nothing: a reason made of them is empty.
-_ZERO_WIDTH = dict.fromkeys(map(ord, "​‌‍⁠﻿"))
+# A reason must show the reader at least one glyph. This is an allowlist,
+# not a list of invisible characters (that list has no end, #4442 round 5):
+# format characters (category Cf: zero widths, soft hyphen, bidi controls)
+# are dropped, and what is left must hold a letter, digit, punctuation or
+# symbol (L*, N*, P*, S*) other than the few that fonts draw blank.
+_SHOWN_CATEGORIES = ("L", "N", "P", "S")
+_BLANK_GLYPHS = frozenset("\u115f\u1160\u3164\uffa0\u2800")
 _GFM_EXTENSIONS = ("table", "autolink", "tagfilter", "strikethrough", "tasklist")
 # Elements whose content a reader does not see as live prose.
 _INVISIBLE_TAGS = frozenset({"script", "style", "template", "textarea", "title",
@@ -937,6 +943,13 @@ class _TopLevelLines(HTMLParser):
         self._para = None  # stack depth of the open top-level <p>
         self._after_br = False
         self.anomaly = ""
+        # Paragraphs (by index) with a "$" in their text, shown or hidden, or
+        # in a comment: GitHub's math pass works on the Markdown source.
+        self.dollar: set = set()
+
+    def _note_dollar(self, text: str) -> None:
+        if self._para is not None and "$" in text:
+            self.dollar.add(len(self.paragraphs) - 1)
 
     def _line(self) -> list:
         return self.paragraphs[-1][-1]
@@ -983,6 +996,7 @@ class _TopLevelLines(HTMLParser):
             self._cut("`" if tag == "code" and not invisible else "")
 
     def handle_data(self, data):
+        self._note_dollar(data)
         if self._para is None or any(inv for _, inv in self.stack):
             return
         plain = all(t in _FORMAT_TAGS for t, _ in self.stack[self._para + 1:])
@@ -996,6 +1010,7 @@ class _TopLevelLines(HTMLParser):
                 self._line().append(("text", piece, plain))
 
     def handle_comment(self, data):
+        self._note_dollar(data)
         self._cut()
 
     def handle_decl(self, decl):
@@ -1008,10 +1023,10 @@ class _TopLevelLines(HTMLParser):
         self._cut()
 
 
-def _top_level_paragraphs(pr_body: str) -> list:
-    """Item lines (see _TopLevelLines) of every top-level paragraph.
-    Raises ImportError without cmarkgfm, _MarkupAnomaly on HTML that does
-    not parse cleanly."""
+def _top_level_parse(pr_body: str) -> "_TopLevelLines":
+    """The finished walker over ``pr_body``'s rendered HTML. Raises
+    ImportError without cmarkgfm, _MarkupAnomaly on HTML that does not
+    parse cleanly."""
     parser = _TopLevelLines()
     parser.feed(_render_gfm(pr_body))
     if parser.rawdata.strip():
@@ -1020,7 +1035,13 @@ def _top_level_paragraphs(pr_body: str) -> list:
         raise _MarkupAnomaly(parser.anomaly)
     if parser.stack:
         raise _MarkupAnomaly(f"<{parser.stack[-1][0]}> never closed")
-    return parser.paragraphs
+    return parser
+
+
+def _top_level_paragraphs(pr_body: str) -> list:
+    """Item lines (see _TopLevelLines) of every top-level paragraph.
+    Raises like _top_level_parse."""
+    return _top_level_parse(pr_body).paragraphs
 
 
 def _render_line(line) -> str:
@@ -1043,11 +1064,17 @@ def _tag_line_text(line):
 
 
 def _reason_line_text(line):
-    """The rendered line if ``reason:`` sits whole in the plain text that
-    opens it, before any cut; else None."""
+    """The rendered line if ``reason:`` sits whole in the text that opens it,
+    before any cut; else None.
+
+    That text needs no plainness check of its own: it is plain whenever the
+    line above passed _tag_line_text. A non-format element still open at the
+    start of this line was opened either on the tag line, leaving a cut
+    there, or before it, leaving the tag line not plain (#4442 round 5: a
+    second check here could never fail alone, so no test could pin it)."""
     head = ""
     for item in line:
-        if item[0] != "text" or not item[2]:
+        if item[0] != "text":
             break
         head += item[1]
     if not head.lstrip().lower().startswith("reason:"):
@@ -1055,9 +1082,20 @@ def _reason_line_text(line):
     return _render_line(line)
 
 
+def _drop_format_chars(text: str) -> str:
+    return "".join(c for c in text if unicodedata.category(c) != "Cf")
+
+
+def _shows_a_glyph(text: str) -> bool:
+    return any(unicodedata.category(c)[0] in _SHOWN_CATEGORIES and c not in _BLANK_GLYPHS
+               for c in text)
+
+
 def _is_placeholder(reason: str) -> bool:
+    """True when the reason shows the reader nothing (no glyph, see
+    _SHOWN_CATEGORIES) or only an angle-bracket placeholder."""
     core = reason.replace("`", "").strip().rstrip(_TRAILING_PUNCT).strip()
-    return not core or bool(_PLACEHOLDER_RE.fullmatch(core))
+    return not _shows_a_glyph(core) or bool(_PLACEHOLDER_RE.fullmatch(core))
 
 
 def bypass_template(lint_name: str, why: str) -> str:
@@ -1075,9 +1113,10 @@ def parse_bypass_tag(pr_body, lint_name: str):
     Spec from lint-policy.md §4: in a top-level paragraph, one line is
     exactly ``bypass-lint: <name>`` and the next line of the same paragraph
     is ``reason: <text>``, the text on that line and not only an
-    ``<angle-bracket placeholder>`` or zero-width characters. Optional
-    ``issue: #NN`` after. The label, name and ``reason:`` match
-    case-insensitively.
+    ``<angle-bracket placeholder>`` and showing at least one glyph (see
+    _SHOWN_CATEGORIES). A paragraph with a ``$`` in its text or comments never counts:
+    GitHub may typeset it as math. Optional ``issue: #NN`` after. The
+    label, name and ``reason:`` match case-insensitively.
 
     Fail-closed, with the cause on stderr — never a regex fallback: without
     cmarkgfm nothing is visible, and a body whose rendered HTML does not
@@ -1086,7 +1125,7 @@ def parse_bypass_tag(pr_body, lint_name: str):
     if not pr_body:
         return None
     try:
-        paragraphs = _top_level_paragraphs(pr_body)
+        parsed = _top_level_parse(pr_body)
     except ImportError as exc:
         print(f"WARN: bypass-lint ignored — cmarkgfm is not installed ({exc}); "
               "install it with -c requirements/ci-constraints.txt", file=sys.stderr)
@@ -1097,7 +1136,15 @@ def parse_bypass_tag(pr_body, lint_name: str):
                   f"parse cleanly ({exc}); close every HTML tag and comment",
                   file=sys.stderr)
         return None
-    for lines in paragraphs:
+    for index, lines in enumerate(parsed.paragraphs):
+        if index in parsed.dollar:
+            # GitHub typesets `$…$` / `$$…$$` as math on the PR page and
+            # cmark-gfm does not, so what this paragraph shows is unknown.
+            if any("bypass-lint" in _render_line(line).lower() for line in lines):
+                print("WARN: bypass-lint ignored in a paragraph that contains \"$\" — "
+                      "GitHub may render it as math; keep the block in its own "
+                      "paragraph without \"$\"", file=sys.stderr)
+            continue
         for tag_line, reason_line in zip(lines, lines[1:]):
             tag = _BYPASS_TAG_LINE_RE.fullmatch((_tag_line_text(tag_line) or "").strip())
             if not tag or tag.group("lint_name").lower() != lint_name.lower():
@@ -1105,7 +1152,7 @@ def parse_bypass_tag(pr_body, lint_name: str):
             m = _BYPASS_REASON_LINE_RE.fullmatch((_reason_line_text(reason_line) or "").strip())
             if not m:
                 continue
-            reason = m.group("reason").translate(_ZERO_WIDTH).strip()
+            reason = _drop_format_chars(m.group("reason")).strip()
             if not _is_placeholder(reason):
                 return reason
     return None

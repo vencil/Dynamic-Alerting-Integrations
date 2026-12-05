@@ -125,7 +125,7 @@ bypass-lint: palette-exemption
 reason: 程式碼預覽在兩種主題下都刻意用深色底
 ```
 
-檢查從環境變數 `PR_BODY` 讀 PR 描述：CI 的 Lint job 會設它；本地跑 pre-commit、`make lint-portal-eslint`、`make eslint-suppressions` 或 `make pr-preflight` 時，同樣以 `PR_BODY='…'` 帶入（直接執行腳本時也可用 `--pr-body-file`）。有這個區塊時仍列出上述清單，另印出理由，結束碼 0，由 reviewer 逐條確認。bypass 只放行豁免的增加：suppressions 的計數上升照樣結束碼 1。寫在同一行（`bypass-lint: palette-exemption — 理由`）、沒有 `reason:` 行、`reason:` 後面沒有文字或只有 `<理由>` 這類佔位字，或寫成別支 lint、別條規則的名字，都不算；區塊只認 PR 描述最外層段落裡的，以 GitHub 自己的 Markdown 函式庫（cmark-gfm）轉出的畫面為準：寫在 HTML 註解、隱藏元素、註腳、code block、清單或引用裡的不算，因為 reviewer 在 PR 頁面上看不到它、或它只是引用的範例或摘要；轉出的 HTML 有沒收尾的註解、屬性或元素時，整份描述都不放行（完整規則見 lint-policy §4）。
+檢查從環境變數 `PR_BODY` 讀 PR 描述：CI 的 Lint job 會設它；本地跑 pre-commit、`make lint-portal-eslint`、`make eslint-suppressions` 或 `make pr-preflight` 時，同樣以 `PR_BODY='…'` 帶入（直接執行腳本時也可用 `--pr-body-file`）。有這個區塊時仍列出上述清單，另印出理由，結束碼 0，由 reviewer 逐條確認。bypass 只放行豁免的增加：suppressions 的計數上升照樣結束碼 1。寫在同一行（`bypass-lint: palette-exemption — 理由`）、沒有 `reason:` 行、`reason:` 後面沒有看得到的字或只有 `<理由>` 這類佔位字、區塊所在段落有 `$`（GitHub 可能把它排成數學式），或寫成別支 lint、別條規則的名字，都不算；區塊只認 PR 描述最外層段落裡的，以 GitHub 自己的 Markdown 函式庫（cmark-gfm）轉出的畫面為準：寫在 HTML 註解、隱藏元素、註腳、code block、清單或引用裡的不算，因為 reviewer 在 PR 頁面上看不到它、或它只是引用的範例或摘要；轉出的 HTML 有沒收尾的註解、屬性或元素時，整份描述都不放行（完整規則見 lint-policy §4）。
 
 bypass 對整支 PR 有效，不綁特定檔案或數量：寫上之後，這支 PR 後續再增加的豁免也一併放行，reviewer 要對照每次的清單。CI 的主 workflow 不因編輯 PR 描述而重跑，且讀的是觸發事件裡的 PR 描述：補上 bypass 後要再 push 一個 commit，重跑 job 讀不到新的描述。
 
