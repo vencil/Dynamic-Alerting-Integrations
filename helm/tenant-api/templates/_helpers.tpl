@@ -626,6 +626,16 @@ http {
             {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
         }
 
+        # The tool entry bundles keep their names too (the loader asks for
+        # dist/<tool>.js): revalidate them. Chunks are named by content hash
+        # (chunk-<hash>.js) and stay immutable below; this location must come
+        # first, nginx takes the first regex location that matches
+        # (tests/shared/test_portal_cache_policy.py).
+        location ~ ^/assets/dist/(?!chunk-)[^/]+\.js$ {
+            expires -1;
+            {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
+        }
+
         location ~* \.(js|css|png|svg|ico|woff2?)$ {
             expires 7d;
             add_header Cache-Control "public, immutable";
