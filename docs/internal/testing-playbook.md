@@ -759,7 +759,7 @@ Self-Review-Pass-2:
 
 只有兩條 module syntax 特別 handled（regex transform）：
 - ✅ `import React, { ... } from 'react'` — 改成 `const { ... } = React;`
-- ✅ `import { Icon } from 'lucide-react'` — 改成 `const Icon = window.lucideReact.Icon || fallback;`
+- ✅ `import { Icon } from 'lucide-react'` — 當時改寫成讀 CDN 載入的全域變數（⛔ 已失效：#4527 起 lucide-react 由 build 從 lockfile 打包，頁面上沒有 `window.lucideReact`，也沒有備援圖示；照常 `import { Icon } from 'lucide-react'` 即可）
 - ✅ `export default function Component()` — Babel + jsx-loader handle; component 渲染
 
 其他 module syntax 全 break：
