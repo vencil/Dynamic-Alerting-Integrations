@@ -164,7 +164,7 @@ func TestDirectWrite_PreflightDoesNotRefuseOnAStaleTree(t *testing.T) {
 		if got, err := os.ReadFile(filepath.Join(dir, "mv-x.yaml")); err != nil || string(got) != body {
 			t.Errorf("mv-x.yaml = %q (%v), want the body", got, err)
 		}
-		if _, _, err := cfg.LoadDir(dir, nil); err != nil {
+		if _, _, err := cfg.LoadDirAt(dir, nil, fixedLoadAt); err != nil {
 			t.Errorf("exporter refuses the resulting tree: %v", err)
 		}
 	})

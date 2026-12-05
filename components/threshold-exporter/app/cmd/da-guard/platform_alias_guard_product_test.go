@@ -5,7 +5,7 @@ package main
 // defaults chain × elected profile × two root platform `tenants:` entries ×
 // the tenant writing one spelling or both × each spelling × a value set. The
 // oracle is /metrics itself: the finding is wrong exactly when deleting the
-// key moves what LoadDir + Resolve serves for the threshold.
+// key moves what LoadDirAt + Resolve serves for the threshold.
 //
 // It asserts the one direction that hurts: NO wrong advice. A missed hint
 // (a truly redundant key not reported) is counted and logged, not failed —
@@ -149,13 +149,13 @@ func TestGuard_RedundantAdviceNeverMovesMetricsAcrossAliasSpellings(t *testing.T
 						// One tree per (chain, profile, a, b): `files` depends on
 						// nothing below this point, and every cell's tree is
 						// these files plus tx.yaml, which aliasServed truncates
-						// and rewrites before each LoadDir. Nothing else is
+						// and rewrites before each LoadDirAt. Nothing else is
 						// written into dir, and every reader here is a cold scan
 						// (no prior, no mtime fast-path), so a cell reads the tree
 						// a fresh TempDir would have given it (#3180). Cost of the
 						// full run: 21504 cells over 672 trees (32 cells each;
-						// `-short` 8 each), each cell one LoadDir + one guard run,
-						// plus one LoadDir per (both, field) for `without`.
+						// `-short` 8 each), each cell one LoadDirAt + one guard run,
+						// plus one LoadDirAt per (both, field) for `without`.
 						dir := t.TempDir()
 						testutil.WriteTree(t, dir, files)
 						head := "tenants:\n  tx:\n    pg_connections: 100\n"
@@ -174,7 +174,7 @@ func TestGuard_RedundantAdviceNeverMovesMetricsAcrossAliasSpellings(t *testing.T
 								}
 								// `without` is the tree with no `field` line: its
 								// tx.yaml body is head+other, which does not depend
-								// on v, so every v reads the same tree — one LoadDir
+								// on v, so every v reads the same tree — one LoadDirAt
 								// for the (both, field) instead of one per cell
 								// (#3180). aliasRedundant must still read the `with`
 								// body, so inside the loop `with` is written first.

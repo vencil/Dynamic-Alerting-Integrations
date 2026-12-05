@@ -678,7 +678,8 @@ func TestScanDirTree_NilConfigMetrics(t *testing.T) {
 		// language (staticcheck SA4023 proves it statically).
 		var typedNil config.ScanObserver = nilMetrics
 		scanAll(t, buildTree(t), func(root string, logger *log.Logger) (*treeScan, error) {
-			return config.ScanDirTree(root, nil, typedNil, logger)
+			return config.ScanDirTreeWith(root, nil, typedNil, logger,
+				config.ScanOptions{Now: func() time.Time { return fixedNow }})
 		})
 	})
 

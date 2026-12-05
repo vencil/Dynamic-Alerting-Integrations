@@ -5,7 +5,45 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
+
+// #4458: one run, one instant. The load decides `expires:` and the gather
+// verdict reads the config at the instant the entry point took — never a
+// zero one (the load used to fall back to its own clock read, and the verdict
+// took a second one). Here the `70:critical` value that, beside the
+// `_critical` key, makes /metrics ungatherable expires on 2026-08-02 (the
+// root's plain 80 serves after it): at fixedNow (before) the compile is
+// refused, two days later the same tree compiles. A load that read the wall
+// clock instead of the run's instant compiles at fixedNow too (the real clock
+// is past 2026-08-02), so the first row goes red; a load handed a zero
+// instant panics.
+func TestCompileCustomAlerts_OneInstantDecidesExpires(t *testing.T) {
+	t.Parallel()
+	dir := writeParityTree(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
+		"a.yaml": "tenants:\n  a:\n    mysql_connections: {default: \"70:critical\", expires: \"2026-08-02T00:00:00Z\"}\n" +
+			"    mysql_connections_critical: 95\n" +
+			"    _custom_alerts:\n" +
+			"      - {recipe: threshold, name: q_high, metric: qd, op: \">\", window: 5m, threshold: \"100\"}\n",
+	})
+	for _, tc := range []struct {
+		at   time.Time
+		want int
+	}{
+		{fixedNow, exitCallerErr},              // before the expiry: two keys, one series
+		{fixedNow.Add(48 * time.Hour), exitOK}, // after it: the root's 80, no collision
+	} {
+		var stdout, stderr strings.Builder
+		code := compileCustomAlertsAt([]string{"--config-dir", dir}, &stdout, &stderr, tc.at)
+		if code != tc.want {
+			t.Errorf("at %s: exit = %d, want %d; stderr=%q", tc.at.Format(time.RFC3339), code, tc.want, stderr.String())
+		}
+		if tc.want == exitCallerErr && !strings.Contains(stderr.String(), "cannot be gathered") {
+			t.Errorf("at %s: stderr %q does not name the gather", tc.at.Format(time.RFC3339), stderr.String())
+		}
+	}
+}
 
 type compileDocForTest struct {
 	Schema string `json:"schema"`

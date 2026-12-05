@@ -251,7 +251,7 @@ func TestServedValues_MetadataInherited(t *testing.T) {
 		t.Errorf("tenant-b owner = %v, want team-b", got)
 	}
 	// And it is what the exporter's resolver reads.
-	cfg, _, err := config.LoadDir(dir, nil)
+	cfg, _, err := config.LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

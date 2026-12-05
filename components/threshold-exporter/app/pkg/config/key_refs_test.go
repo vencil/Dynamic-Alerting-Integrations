@@ -60,7 +60,7 @@ func TestKeyRefs(t *testing.T) {
 		// A subtree carrier's references are listed, marked nested (#1822 F4).
 		"sub/_defaults.yaml": "defaults:\n  mysql_cpu: 20\n",
 	})
-	rep, err := KeyRefs(dir, []string{"mysql_threads_running", "nothing_here"}, nil)
+	rep, err := KeyRefs(dir, []string{"mysql_threads_running", "nothing_here"}, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestKeyRefs_RootCarrierDropped(t *testing.T) {
 		"_defaults.yaml": "defaults:\n  mysql_threads_running: 30\noptional_overrides: 5\n",
 		"t1.yaml":        "tenants:\n  t1:\n    mysql_cpu: \"50\"\n",
 	})
-	rep, err := KeyRefs(dir, []string{"mysql_threads_running"}, nil)
+	rep, err := KeyRefs(dir, []string{"mysql_threads_running"}, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,14 +118,14 @@ func TestKeyRefs_RefusedTree(t *testing.T) {
 		"a.yaml": "tenants:\n  t1:\n    disk_usage: 1\n",
 		"b.yaml": "tenants:\n  t1:\n    disk_usage: 2\n",
 	})
-	rep, err := KeyRefs(dir, []string{"disk_usage"}, nil)
+	rep, err := KeyRefs(dir, []string{"disk_usage"}, nil, fixedNow)
 	if err == nil || !strings.Contains(err.Error(), "duplicate") {
 		t.Fatalf("err = %v, want the duplicate-tenant refusal", err)
 	}
 	if got := rep.Refs["disk_usage"]; got == nil || len(got) != 0 {
 		t.Errorf("refs on a refused tree: %#v, want an empty list", got)
 	}
-	if _, err := KeyRefs(filepath.Join(dir, "missing"), []string{"disk_usage"}, nil); err == nil {
+	if _, err := KeyRefs(filepath.Join(dir, "missing"), []string{"disk_usage"}, nil, fixedNow); err == nil {
 		t.Error("a missing dir: no error")
 	}
 }
@@ -156,7 +156,7 @@ func TestKeyRefs_RootPlatformVerdictIsPerFile(t *testing.T) {
 	testutil.WriteTree(t, whole, full)
 	testutil.WriteTree(t, alone, root)
 	rootOnly := func(dir string) []string {
-		rep, err := KeyRefs(dir, []string{"disk_usage"}, nil)
+		rep, err := KeyRefs(dir, []string{"disk_usage"}, nil, fixedNow)
 		if err != nil {
 			t.Fatal(err)
 		}

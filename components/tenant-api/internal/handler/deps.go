@@ -176,7 +176,7 @@ type Deps struct {
 	WriteResults *WriteResults
 
 	// SearchCache is the snapshot cache used by ListTenants and
-	// SearchTenants (it also holds the config.LoadDir the tenants'
+	// SearchTenants (it also holds the config.LoadDirAt the tenants'
 	// config_derived states are read from, #1988). Shared across
 	// requests so the TTL has effect; nil loads on every request —
 	// see tenant_search.go for design notes.

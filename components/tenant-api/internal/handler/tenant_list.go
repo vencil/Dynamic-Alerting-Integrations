@@ -103,7 +103,7 @@ func (t TenantSummary) metadataIsUnknown() bool {
 //
 // #1988: served from the snapshot cache shared with SearchTenants, and each
 // tenant carries config_derived — its silent-mode / maintenance state as
-// threshold-exporter would compute it from the same conf.d (config.LoadDir).
+// threshold-exporter would compute it from the same conf.d (config.LoadDirAt).
 // The list has no envelope: the files the exporter skips as unparseable are
 // named on the search response (a degraded row's config_error says the same
 // thing per tenant, for the files this list reads).

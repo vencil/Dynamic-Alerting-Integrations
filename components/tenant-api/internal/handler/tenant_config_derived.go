@@ -8,7 +8,7 @@ package handler
 // `maintenance` state filter all take part. The list used to read the raw
 // per-file values (TenantSummary.SilentMode / Maintenance), and a re-derivation
 // here would drift from the exporter the same way. So the config comes from
-// config.LoadDir — the exporter's own cold load — and the reading from
+// config.LoadDirAt — the exporter's own cold load — and the reading from
 // OperationalStatesAt(now).ByTenant, the calls the collector's /metrics is
 // built from (pinned in the exporter module by
 // TestLoadDirOperationalStatesMatchTheScrape).
@@ -52,7 +52,7 @@ type ConfigDerivedMeta struct {
 	LoadError string `json:"load_error,omitempty"`
 }
 
-// configDerivation is one config.LoadDir of the config dir, held by the
+// configDerivation is one config.LoadDirAt of the config dir, held by the
 // snapshot cache. The config is immutable once loaded; the reading is taken
 // per request (statesAt), because `expires` moves with the clock, not with
 // the files.
@@ -63,9 +63,11 @@ type configDerivation struct {
 }
 
 func loadConfigDerivation(configDir string) configDerivation {
-	// nil logger: LoadDir's WARN/ERROR lines are the exporter's to print;
+	// nil logger: LoadDirAt's WARN/ERROR lines are the exporter's to print;
 	// here the parse failures are returned and surfaced in the response.
-	c, parseFailed, err := cfg.LoadDir(configDir, nil)
+	// Built for the instant of the load (#4458): the config holds until its
+	// ValidUntil, as the cache entry did when the load read the clock itself.
+	c, parseFailed, err := cfg.LoadDirAt(configDir, nil, time.Now())
 	if err != nil {
 		return configDerivation{loadErr: relativeToConfDir(err.Error(), configDir)}
 	}

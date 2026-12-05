@@ -4,13 +4,13 @@ package main
 // da-guard (#2179).
 //
 // The contract (docs/cli-reference.md §guard): da-guard exits 3 and names
-// exactly the files the exporter's own load drops — config.LoadDir's
+// exactly the files the exporter's own load drops — config.LoadDirAt's
 // parseFailed — plus the files da-guard itself cannot decode, restricted to
 // the files that bear on --scope. A file only the route generator refuses (a
 // key it counts twice that yaml.v3 lets through, #2295) is no longer in it:
 // since ADR-036 step 3 (#2905) that file is undetermined evidence (exit 4,
 // generator_duplicates_test.go), not exit 3. Both halves are derived here independently
-// of da-guard's output (LoadDir; the untyped yaml decode its chain merge
+// of da-guard's output (LoadDirAt; the untyped yaml decode its chain merge
 // uses), so a guard that starts judging "broken" on its own (another decode,
 // a missed path, a flag that skips a read) turns it red instead of drifting.
 
@@ -109,7 +109,7 @@ func contractCases() map[string]map[string]string {
 	}
 	// ADR-036 step 6 (#3206): the shapes the exporter read before it and
 	// drops since, because parse-tree refuses them (parseTreeDropped pins
-	// which file each one drops, independently of LoadDir).
+	// which file each one drops, independently of LoadDirAt).
 	for name, c := range parseTreeDropped {
 		cases[name] = base(map[string]string{c.file: c.body})
 	}
@@ -118,7 +118,7 @@ func contractCases() map[string]map[string]string {
 
 // parseTreeDropped is each contract row of a shape parse-tree refuses: the
 // file it is written in, which the exporter must drop (exit 3 names it).
-// Pinned here, not derived from LoadDir, so the rows go red if the exporter
+// Pinned here, not derived from LoadDirAt, so the rows go red if the exporter
 // stops refusing them.
 var parseTreeDropped = map[string]struct{ file, body string }{
 	"V1_tenant_multi_document":   {"db/tenant-b.yaml", "tenants:\n  tenant-b:\n    mem: \"60\"\n---\nx: 1\n"},
@@ -145,7 +145,7 @@ func TestExitThree_ParseTreeRowsAreDropped(t *testing.T) {
 			files["conf.d/"+rel] = body
 		}
 		testutil.WriteTree(t, tmp, files)
-		_, dropped, err := config.LoadDir(filepath.Join(tmp, "conf.d"), nil)
+		_, dropped, err := config.LoadDirAt(filepath.Join(tmp, "conf.d"), nil, fixedNow)
 		if err != nil {
 			t.Fatalf("%s: LoadDir: %v", name, err)
 		}
@@ -195,7 +195,7 @@ func guardUndecodable(tree map[string]string, scopeRel string) []string {
 }
 
 // bearsOnScope is the scope half of the contract, and only that half — what
-// counts as broken is LoadDir's answer, never this function's. A dropped
+// counts as broken is LoadDirAt's answer, never this function's. A dropped
 // file bears on a run scoped to scopeRel ("" = whole tree) when it lies
 // at-or-below the scope, or it is a `_` file in a directory above the scope
 // (the root's platform files, a chain `_defaults.yaml`).
@@ -223,7 +223,7 @@ func TestExitThree_NamesExactlyTheFilesTheExporterDrops(t *testing.T) {
 			root := filepath.Join(tmp, "conf.d")
 
 			// The oracle: the exporter's own cold load of the same tree.
-			_, dropped, err := config.LoadDir(root, nil)
+			_, dropped, err := config.LoadDirAt(root, nil, fixedNow)
 			if err != nil {
 				t.Fatalf("LoadDir: %v", err)
 			}

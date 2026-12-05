@@ -5,7 +5,7 @@ package config
 // `profiles:` reaches /metrics — and from nothing else: `_profiles.yaml` is
 // not part of the request shape. Each case builds the same tree on disk and
 // compares the simulated config with ResolveEffective (/effective) and with
-// what /metrics serves (LoadDir + Resolve).
+// what /metrics serves (LoadDirAt + Resolve).
 
 import (
 	"io"
@@ -34,7 +34,7 @@ func writeSimProfileTree(t *testing.T, files map[string]string) string {
 // servedMySQL is tx's mysql_connections warning row on /metrics.
 func servedMySQL(t *testing.T, dir string) float64 {
 	t.Helper()
-	cfg, _, err := LoadDir(dir, log.New(io.Discard, "", 0))
+	cfg, _, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

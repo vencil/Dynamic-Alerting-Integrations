@@ -12,6 +12,7 @@ import (
 	"log"
 	"path/filepath"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -35,18 +36,21 @@ func (r *recordingObserver) IncParseRefused(b, kind string) {
 	r.refused = append(r.refused, b+" "+kind)
 }
 
-// slowWriter makes every log line cost at least `delay`. The walk logs the
-// parse failure of a broken file from INSIDE the walk, so a scan over a tree
-// holding one is guaranteed to take at least `delay` between ScanDirTree's
-// entry and its return — which is what lets the elapsed assertion below
-// prove the recorded duration spans the walk, instead of only proving a
-// call happened.
-type slowWriter struct{ delay time.Duration }
+// lineClock is a walk clock (ScanOptions.Now) that moves one hour per log
+// line written through it. The walk logs the parse failure of a broken file
+// from INSIDE the walk, so the recorded duration is at least an hour exactly
+// when the start was read before the walk and the end after it — what lets
+// the elapsed assertion below prove the duration spans the walk, instead of
+// only proving a call happened. No wall clock: pkg/config's tests are under
+// the same forbidigo rule as its code (#4458).
+type lineClock struct{ lines atomic.Int64 }
 
-func (w slowWriter) Write(p []byte) (int, error) {
-	time.Sleep(w.delay)
+func (c *lineClock) Write(p []byte) (int, error) {
+	c.lines.Add(1)
 	return len(p), nil
 }
+
+func (c *lineClock) now() time.Time { return fixedNow.Add(time.Duration(c.lines.Load()) * time.Hour) }
 
 func TestScanDirTree_ObserverContract(t *testing.T) {
 	t.Parallel()
@@ -57,9 +61,10 @@ func TestScanDirTree_ObserverContract(t *testing.T) {
 		root := t.TempDir()
 		parityWrite(t, filepath.Join(root, "ok.yaml"), "tenants:\n  t1: {}\n")
 		parityWrite(t, filepath.Join(root, "sub", "broken.yaml"), "tenants: [unclosed\n")
-		const delay = 30 * time.Millisecond
+		const delay = time.Hour // one log line on lineClock
 		obs := &recordingObserver{}
-		scan, err := ScanDirTree(root, nil, obs, log.New(slowWriter{delay: delay}, "", 0))
+		clk := &lineClock{}
+		scan, err := ScanDirTreeWith(root, nil, obs, log.New(clk, "", 0), ScanOptions{Now: clk.now})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,7 +89,7 @@ func TestScanDirTree_ObserverContract(t *testing.T) {
 	t.Run("error return: elapsed observed, last-scan NOT stamped", func(t *testing.T) {
 		t.Parallel()
 		obs := &recordingObserver{}
-		if _, err := ScanDirTree(filepath.Join(t.TempDir(), "missing"), nil, obs, quiet); err == nil {
+		if _, err := scanAt(filepath.Join(t.TempDir(), "missing"), nil, obs, quiet); err == nil {
 			t.Fatal("missing root must be an error")
 		}
 		if obs.elapsedCalls != 1 {
@@ -101,7 +106,7 @@ func TestScanDirTree_ObserverContract(t *testing.T) {
 		parityWrite(t, filepath.Join(root, "a.yaml"), "tenants:\n  tx: {}\n")
 		parityWrite(t, filepath.Join(root, "b.yaml"), "tenants:\n  tx: {}\n")
 		obs := &recordingObserver{}
-		scan, err := ScanDirTree(root, nil, obs, quiet)
+		scan, err := scanAt(root, nil, obs, quiet)
 		if err != nil || scan.Conflict == nil {
 			t.Fatalf("want a conflict on the scan and no error, got err=%v scan=%v", err, scan)
 		}
@@ -124,7 +129,7 @@ func TestScanDirTree_ObserverContract(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		withObs, err := ScanDirTree(root, nil, &recordingObserver{}, quiet)
+		withObs, err := scanAt(root, nil, &recordingObserver{}, quiet)
 		if err != nil {
 			t.Fatal(err)
 		}

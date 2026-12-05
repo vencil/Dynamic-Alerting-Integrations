@@ -4,7 +4,7 @@ package main
 // chain is root → sub → sub/deep, the tenant file sits in sub/deep, and each
 // level writes the threshold in the canonical spelling, the retired one, both,
 // one of them as null beside the other, "disable", or not at all. The oracle
-// is /metrics (LoadDir + Resolve):
+// is /metrics (LoadDirAt + Resolve):
 //
 //   - the tenant's own value is what is served whenever it writes one
 //     spelling — a subtree level written under the OTHER spelling must not

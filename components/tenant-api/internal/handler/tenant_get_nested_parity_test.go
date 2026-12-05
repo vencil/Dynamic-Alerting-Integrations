@@ -43,7 +43,7 @@ func TestGetTenant_ResolvedMatchesExporterOnANestedTree(t *testing.T) {
 		"shell-t.yaml":          "tenants: {}\n",
 		"team/shell-owner.yaml": "tenants:\n  shell-t:\n    redis_memory: \"60\"\n",
 	})
-	oracle, _, err := cfg.LoadDir(dir, nil)
+	oracle, _, err := cfg.LoadDirAt(dir, nil, fixedLoadAt)
 	if err != nil {
 		t.Fatalf("LoadDir: %v", err)
 	}

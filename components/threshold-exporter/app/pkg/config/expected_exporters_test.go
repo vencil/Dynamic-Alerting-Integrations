@@ -207,7 +207,7 @@ func TestIsExpectedClusterID(t *testing.T) {
 	}
 }
 
-// The layers, on /metrics' own load (LoadDir) and through the tenant-api's
+// The layers, on /metrics' own load (LoadDirAt) and through the tenant-api's
 // MetadataResolver, which must agree: a root platform file's `tenants:`
 // entry, the tenant file over it — the value replaced WHOLE — and a profile
 // filling it in when neither writes it.
@@ -271,7 +271,7 @@ func TestExpectedExportersLayers(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			writeMergeTree(t, dir, tc.files)
-			cfg, _, err := LoadDir(dir, nil)
+			cfg, _, err := LoadDirAt(dir, nil, fixedNow)
 			if err != nil {
 				t.Fatalf("LoadDir: %v", err)
 			}

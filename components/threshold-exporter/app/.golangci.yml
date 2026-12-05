@@ -24,8 +24,27 @@ linters:
   # entry and in PR #1743.
   enable:
     - depguard
+    - forbidigo
     - godoclint
   settings:
+    forbidigo:
+      # Type-aware matching: each call is matched in its package-qualified form,
+      # so `t "time"` still reads as time.Now (see tenant-api's .golangci.yml).
+      analyze-types: true
+      forbid:
+        # #4458: pkg/config reads no wall clock. Every instant it decides
+        # `expires:` at is handed in (mustAt panics on a zero one), and the
+        # walk's clock is ScanOptions.Now. time.Now() lives only in the
+        # composition roots — package main (ConfigManager's clock), cmd/*
+        # entry points, tenant-api requests. Scoped to pkg/config by the
+        # exclusion below (its tests included: a test that reads the clock
+        # is the time bomb #4458 removes; use fixedNow / fixedClock).
+        #
+        # ⛔ Do NOT silence a hit with //nolint:forbidigo —
+        # TestNoForbidigoNolintInPkgConfig turns that red. Take the instant
+        # as a parameter instead.
+        - pattern: '^time\.(Now|Since|Until)$'
+          msg: 'pkg/config reads no wall clock: take the instant (or a ScanOptions.Now clock) from the caller (#4458).'
     errcheck:
       # CLI/stdout writes are intentional fire-and-forget; checking their error is
       # noise (they only fail on a broken stdout, where there is nothing to do).
@@ -69,6 +88,13 @@ linters:
       - path: _test\.go
         linters:
           - errcheck
+      # #4458 rule reports only under pkg/config (tests included). ⚠️ Not
+      # anchored with `^`: measured, the anchored form matched nothing, so the
+      # rule reported nowhere.
+      - path-except: pkg/config/
+        text: '#4458'
+        linters:
+          - forbidigo
 
 # ⛔ v2 moved gofmt OUT of `linters` into this section; with only `linters:` a
 # mis-formatted tree still exits 0. tests/ops/test_go_lint_module_coverage.py

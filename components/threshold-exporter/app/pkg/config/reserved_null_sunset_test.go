@@ -1,7 +1,7 @@
 package config
 
 // reserved_null_sunset_test.go — #3341 (ruling B′), on the production paths:
-// LoadDir (the exporter's build) → ResolveSeverityDedup / ResolveSilentModesAt
+// LoadDirAt (the exporter's build) → ResolveSeverityDedup / ResolveSilentModesAt
 // / ResolveStateFiltersAt, beside ResolveEffective (/effective), asserting
 // that what /effective shows of each reserved key is what is served.
 //
@@ -70,11 +70,11 @@ func rnServed(t *testing.T, cfg *ThresholdConfig, key string) string {
 	}
 }
 
-// rnLoad is LoadDir over files (no file may be dropped) and t1's /effective.
+// rnLoad is LoadDirAt over files (no file may be dropped) and t1's /effective.
 func rnLoad(t *testing.T, files map[string]string) (*ThresholdConfig, *EffectiveConfig) {
 	t.Helper()
 	dir := writeUndeliverableTree(t, files)
-	cfg, failed, err := LoadDir(dir, log.New(io.Discard, "", 0))
+	cfg, failed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil || len(failed) != 0 {
 		t.Fatalf("LoadDir: %v, dropped %v", err, failed)
 	}

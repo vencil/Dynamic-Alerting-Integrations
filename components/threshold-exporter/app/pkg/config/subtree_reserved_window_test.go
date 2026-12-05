@@ -10,7 +10,7 @@ package config
 // accounting — the #3269 WARN, da-guard's subtree_default_reserved_key —
 // still names the windowed value exactly as its default alone.
 //
-// Seams: none — t.TempDir() trees, loaded by LoadDir (the exporter's flat
+// Seams: none — t.TempDir() trees, loaded by LoadDirAt (the exporter's flat
 // plane) and ResolveEffective (/effective).
 
 import (
@@ -77,7 +77,7 @@ func swTreeWith(t *testing.T, p swPlace, deep string) string {
 // readers at a time inside and outside the window.
 func swServed(t *testing.T, dir string) (map[string]ScheduledValue, string) {
 	t.Helper()
-	cfg, failed, err := LoadDir(dir, log.New(io.Discard, "", 0))
+	cfg, failed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil || len(failed) != 0 {
 		t.Fatalf("LoadDir: %v %v", err, failed)
 	}
@@ -111,7 +111,7 @@ type swBuildView struct {
 }
 
 // swBuild is swBuildView for the tree at dir, from BuildFlatConfig over
-// the input LoadDir builds from.
+// the input LoadDirAt builds from.
 func swBuild(t *testing.T, dir string) swBuildView {
 	t.Helper()
 	scan, err := ScanDirTree(dir, nil, nil, discardLogger)
@@ -119,6 +119,7 @@ func swBuild(t *testing.T, dir string) swBuildView {
 		t.Fatal(err)
 	}
 	in := loadDirBuildInput(scan, dir, discardLogger, nil)
+	in.At = fixedNow
 	built, err := BuildFlatConfig(scan, in)
 	if err != nil {
 		t.Fatal(err)
@@ -271,7 +272,7 @@ func TestSubtreeScheduledReserved_IssueRows(t *testing.T) {
 	served := func(t *testing.T, line string) (*ThresholdConfig, string) {
 		t.Helper()
 		dir := swTree(t, "", line)
-		cfg, failed, err := LoadDir(dir, log.New(io.Discard, "", 0))
+		cfg, failed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 		if err != nil || len(failed) != 0 {
 			t.Fatalf("LoadDir: %v %v", err, failed)
 		}

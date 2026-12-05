@@ -58,7 +58,7 @@ func sortedStates(s OperationalStates) OperationalStates {
 func TestOperationalStatesLogSink(t *testing.T) {
 	dir := t.TempDir()
 	writeMergeTree(t, dir, operationalLogTree)
-	cfg, _, err := LoadDir(dir, nil)
+	cfg, _, err := LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

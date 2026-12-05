@@ -170,7 +170,7 @@ func TestTenantWrite_RefusesIDDeclaredElsewhere(t *testing.T) {
 					t.Errorf("a refused write pushed to origin:\n%s", remote)
 				}
 				// The tree the refusal protected is still one the exporter loads.
-				if _, _, lerr := cfg.LoadDir(dir, nil); lerr != nil && !tc.wantDup {
+				if _, _, lerr := cfg.LoadDirAt(dir, nil, fixedLoadAt); lerr != nil && !tc.wantDup {
 					t.Errorf("LoadDir after refused write: %v", lerr)
 				}
 			})
@@ -203,7 +203,7 @@ func TestTenantWrite_PlatformFileTenantsBlockIsNotADeclaration(t *testing.T) {
 				gitRun(t, dir, "fetch", "origin", branch)
 				gitRun(t, dir, "checkout", "FETCH_HEAD")
 			}
-			if _, _, err := cfg.LoadDir(dir, nil); err != nil {
+			if _, _, err := cfg.LoadDirAt(dir, nil, fixedLoadAt); err != nil {
 				t.Fatalf("LoadDir after writing pt.yaml beside _extra.yaml: %v", err)
 			}
 		})

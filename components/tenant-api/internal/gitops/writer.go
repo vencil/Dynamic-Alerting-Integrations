@@ -1318,7 +1318,9 @@ func (w *Writer) walkDir(root string, stuck *atomic.Int32, prior *cfg.TreeScan, 
 		}
 		// obs is a literal nil interface on purpose — see cfg.ScanObserver's
 		// typed-nil trap.
-		s, err := cfg.ScanDirTree(root, prior, nil, discardScanLogger)
+		// The wall clock for the mtime fast-path (#4458: pkg/config reads
+		// none): it ages the files' kernel mtimes.
+		s, err := cfg.ScanDirTreeWith(root, prior, nil, discardScanLogger, cfg.ScanOptions{Now: time.Now})
 		if err == nil {
 			s.ReleaseData() // before anyone else can see s
 		}
@@ -2461,7 +2463,8 @@ func keyChecks(configDir, yamlContent string, tcfg cfg.ThresholdConfig,
 	}
 	// The parsed variant of MergeTenantWithRootDefaults (#708): the body is
 	// decoded above; the caller proved kvCfg.Tenants[tenantID] present.
-	merged := cfg.MergeParsedTenantWithRootDefaults(configDir, kvCfg)
+	// The merge's instant (#4458): pkg/config reads no clock of its own.
+	merged := cfg.MergeParsedTenantWithRootDefaults(configDir, kvCfg, time.Now())
 	if kvCfg.DeclaresPartitionOwners() {
 		// #4391: a `_partition_owners` entry may hand a partition only to a
 		// tenant the tree declares; the body and the root platform files

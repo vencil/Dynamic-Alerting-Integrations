@@ -101,8 +101,17 @@ func parseCompileCustomAlertsFlags(args []string, errOut io.Writer) (string, err
 	return configDir, nil
 }
 
-// runCompileCustomAlerts is the subcommand's entry point.
+// runCompileCustomAlerts is the subcommand's entry point: it takes the run's
+// one instant (#4458).
 func runCompileCustomAlerts(args []string, stdout, errOut io.Writer) int {
+	return compileCustomAlertsAt(args, stdout, errOut, time.Now().UTC())
+}
+
+// compileCustomAlertsAt is the subcommand answering for at: the load decides
+// `expires:` at it and the /metrics gather verdict reads the config at it —
+// one instant, so an `expires:` passing between two clock reads cannot make
+// the verdict judge a config built for another instant (#4458).
+func compileCustomAlertsAt(args []string, stdout, errOut io.Writer, at time.Time) int {
 	configDir, err := parseCompileCustomAlertsFlags(args, errOut)
 	if errors.Is(err, flag.ErrHelp) {
 		return exitOK
@@ -118,7 +127,7 @@ func runCompileCustomAlerts(args []string, stdout, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "%s %s: %v\n", programName, compileCustomAlertsCmd, err)
 		return exitCallerErr
 	}
-	cfg, rep, written, allUnreadable, ok := loadJSONTree(configDir, compileCustomAlertsCmd, errOut, time.Time{})
+	cfg, rep, written, allUnreadable, ok := loadJSONTree(configDir, compileCustomAlertsCmd, errOut, at)
 	if !ok {
 		return exitCallerErr
 	}
@@ -149,7 +158,7 @@ func runCompileCustomAlerts(args []string, stdout, errOut io.Writer) int {
 		// on when this runs). A pack compiled from it would describe rows the
 		// exporter never serves.
 		name := func(tenant, key string) string { return config.WrittenKey(written[tenant], key) }
-		if v := gatherVerdict(cfg, time.Now().UTC(), name); v != "" {
+		if v := gatherVerdict(cfg, at, name); v != "" {
 			return fail(fmt.Errorf("/metrics cannot be gathered for this tree, so the exporter serves "+
 				"none of its custom alerts: %s", v))
 		}

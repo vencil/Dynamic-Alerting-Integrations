@@ -90,7 +90,7 @@ func TestParseVerdictMatrix_ParseTreeRowsAreWhatTheMatrixSays(t *testing.T) {
 	}
 }
 
-// The exporter's load (LoadDir: the flat plane /metrics serves, its
+// The exporter's load (LoadDirAt: the flat plane /metrics serves, its
 // parseFailed is da-guard's exit 3) and the walker plane (ResolveEffective:
 // tenant-api /effective, da-guard effective) over each row.
 func TestParseVerdictMatrix_TheExporterServesWhatParseTreeReads(t *testing.T) {
@@ -102,7 +102,7 @@ func TestParseVerdictMatrix_TheExporterServesWhatParseTreeReads(t *testing.T) {
 			t.Run(s.name+"/"+where, func(t *testing.T) {
 				t.Parallel()
 				dir := parseVerdictTree(t, s, inDefaults)
-				cfg, parseFailed, err := LoadDir(dir, log.New(io.Discard, "", 0))
+				cfg, parseFailed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 				if err != nil {
 					t.Fatalf("LoadDir: %v", err)
 				}
@@ -159,7 +159,7 @@ func TestParseVerdictMatrix_TheWalkerCountsTheKind(t *testing.T) {
 			dir := parseVerdictTree(t, s, false)
 			obs := &recordingObserver{}
 			var logs strings.Builder
-			if _, err := ScanDirTree(dir, nil, obs, log.New(&logs, "", 0)); err != nil {
+			if _, err := scanAt(dir, nil, obs, log.New(&logs, "", 0)); err != nil {
 				t.Fatalf("ScanDirTree: %v", err)
 			}
 			var wantFailures, wantRefused []string

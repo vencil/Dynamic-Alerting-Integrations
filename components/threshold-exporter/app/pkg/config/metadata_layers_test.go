@@ -1,7 +1,7 @@
 package config
 
 // #2830: MetadataResolver (the tenant-api metadata readers) reads a tenant's `_metadata` as /metrics does. The oracle is
-// LoadDir + ResolveMetadata over the same tree; every tree also states the
+// LoadDirAt + ResolveMetadata over the same tree; every tree also states the
 // expected value, so a tree where both sides read nothing cannot pass by
 // agreeing on empty.
 
@@ -163,7 +163,7 @@ func TestMetadataResolverMatchesMetrics(t *testing.T) {
 			want := tc.want
 			want.Tenant = "tx"
 
-			oracle, _, err := LoadDir(dir, nil)
+			oracle, _, err := LoadDirAt(dir, nil, fixedNow)
 			if err != nil {
 				t.Fatalf("LoadDir: %v", err)
 			}

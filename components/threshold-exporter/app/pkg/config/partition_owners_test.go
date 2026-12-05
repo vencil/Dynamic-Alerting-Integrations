@@ -84,7 +84,7 @@ func TestResolvePartitionOwners(t *testing.T) {
 				"shared.yaml": "tenants:\n  shared:\n    _partition_owners: " + tc.owner + "\n",
 				"ta.yaml":     "tenants:\n  ta: {}\n",
 			})
-			cfg, _, err := LoadDir(dir, nil)
+			cfg, _, err := LoadDirAt(dir, nil, fixedNow)
 			if err != nil {
 				t.Fatalf("LoadDir: %v", err)
 			}

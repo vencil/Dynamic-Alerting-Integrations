@@ -1,6 +1,6 @@
 package main
 
-// config.LoadDir + OperationalStatesAt against the exporter itself (#1988).
+// config.LoadDirAt + OperationalStatesAt against the exporter itself (#1988).
 //
 // ⛔ THE ORACLE IS THE SCRAPE, NOT A RESOLVER CALL. One side loads the tree
 // through ConfigManager and reads user_silent_mode / da_config_event /
@@ -112,8 +112,7 @@ func scrapedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 // sharedView is what a reader outside package main computes.
 func sharedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 	t.Helper()
-	// LoadDirAt, not LoadDir: built for the instant it is read at, as the
-	// scrape side is (#4436). LoadDir is LoadDirAt at time.Now().
+	// Built for the instant it is read at, as the scrape side is (#4436).
 	cfg, parseFailed, err := config.LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatalf("config.LoadDirAt: %v", err)
@@ -207,7 +206,7 @@ func TestLoadDirOperationalStatesMatchTheScrape(t *testing.T) {
 	}
 }
 
-// ⛔ W1 (#1988): LoadDir skips a file that does not parse — as the exporter
+// ⛔ W1 (#1988): LoadDirAt skips a file that does not parse — as the exporter
 // does — and returns nil error, so its parse-failure list is the only thing
 // that tells a caller "this file is broken" apart from "there is no such
 // tenant". The oracle is again the exporter itself: the files it counts on
@@ -229,6 +228,9 @@ func TestLoadDirParseFailuresMatchTheExporterCounter(t *testing.T) {
 	writeConfTree(t, dir, files)
 
 	mgr := NewConfigManagerWithDebounce(dir, 0)
+	// The instant LoadDirAt below builds for (#4458): the two configs are
+	// compared whole, so both sides decide `expires:` at one instant.
+	mgr.SetClock(clockwork.NewFakeClockAt(fixedNow))
 	fresh, reg := freshMetrics(t)
 	mgr.SetMetrics(fresh)
 	mgr.SetLogger(log.New(io.Discard, "", 0))
@@ -253,7 +255,7 @@ func TestLoadDirParseFailuresMatchTheExporterCounter(t *testing.T) {
 		}
 	}
 
-	cfg, parseFailed, err := config.LoadDir(dir, nil)
+	cfg, parseFailed, err := config.LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatalf("config.LoadDir: %v", err)
 	}

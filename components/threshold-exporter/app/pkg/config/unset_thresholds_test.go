@@ -34,7 +34,7 @@ func loadTree(t *testing.T, files map[string]string) *ThresholdConfig {
 			t.Fatal(err)
 		}
 	}
-	cfg, _, err := LoadDir(root, log.New(io.Discard, "", 0))
+	cfg, _, err := LoadDirAt(root, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil {
 		t.Fatalf("LoadDir: %v", err)
 	}

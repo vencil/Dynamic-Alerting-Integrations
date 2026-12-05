@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
-	"time"
 )
 
 func writeUndeliverableTree(t *testing.T, files map[string]string) string {
@@ -49,7 +48,7 @@ func undeliverableTree(t *testing.T, rootDeclares bool) string {
 
 func TestLoadDirReport_SubtreeOnlyKeyIsUndeliverable(t *testing.T) {
 	t.Parallel()
-	cfg, rep, err := LoadDirReport(undeliverableTree(t, false), nil)
+	cfg, rep, err := LoadDirReportAt(undeliverableTree(t, false), nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +70,7 @@ func TestLoadDirReport_SubtreeOnlyKeyIsUndeliverable(t *testing.T) {
 
 func TestLoadDirReport_RootDeclaredKeyIsDelivered(t *testing.T) {
 	t.Parallel()
-	cfg, rep, err := LoadDirReport(undeliverableTree(t, true), nil)
+	cfg, rep, err := LoadDirReportAt(undeliverableTree(t, true), nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +92,7 @@ func TestLoadDirReport_UndeliverableValueIsTheDeepestLevels(t *testing.T) {
 		"finance/us/_defaults.yaml": "defaults:\n  redis_evicted_keys: 70\n",
 		"finance/us/tenant-a.yaml":  "tenants:\n  tenant-a: {}\n",
 	})
-	_, rep, err := LoadDirReport(dir, nil)
+	_, rep, err := LoadDirReportAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +106,7 @@ func TestLoadDirReport_UndeliverableValueIsTheDeepestLevels(t *testing.T) {
 func TestLoadDirReport_UndeliverableIsTheBuildsUnreachable(t *testing.T) {
 	t.Parallel()
 	dir := undeliverableTree(t, false)
-	_, rep, err := LoadDirReport(dir, nil)
+	_, rep, err := LoadDirReportAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +114,7 @@ func TestLoadDirReport_UndeliverableIsTheBuildsUnreachable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	built, err := loadDirBuild(scan, dir, discardLogger, nil, time.Time{})
+	built, err := loadDirBuild(scan, dir, discardLogger, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +215,7 @@ func buildUnreachable(t *testing.T, dir string) (undeliverable, disabled map[str
 	if err != nil {
 		t.Fatal(err)
 	}
-	built, err := loadDirBuild(scan, dir, discardLogger, nil, time.Time{})
+	built, err := loadDirBuild(scan, dir, discardLogger, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +314,7 @@ func TestUndeliverable_ReportedKeys(t *testing.T) {
 			if got := disabled["tenant-a"]; !reflect.DeepEqual(got, tc.wantDisabled) {
 				t.Errorf("FlatBuild.DisabledUndeclared[tenant-a] = %v, want %v", got, tc.wantDisabled)
 			}
-			_, rep, err := LoadDirReport(dir, nil)
+			_, rep, err := LoadDirReportAt(dir, nil, fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -344,7 +343,7 @@ func TestLoadDirReport_UndeliverableValueShape(t *testing.T) {
 		"finance/us/_defaults.yaml": "defaults:\n  redis_evicted_keys: true\n",
 		"finance/us/tenant-a.yaml":  "tenants:\n  tenant-a: {}\n",
 	})
-	_, rep, err := LoadDirReport(dir, nil)
+	_, rep, err := LoadDirReportAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,11 +379,11 @@ func TestLoadDirReport_SubtreeDimensionalKeyNeedsADeclaredLabel(t *testing.T) {
 			if name == "retired spelling of the base, label declared" {
 				key = `mysql_threads_running{db="0"}`
 			}
-			cfg, rep, err := LoadDirReport(writeUndeliverableTree(t, map[string]string{
+			cfg, rep, err := LoadDirReportAt(writeUndeliverableTree(t, map[string]string{
 				"_defaults.yaml":      tc.root,
 				"team/_defaults.yaml": "dimensions:\n  mysql_threads_running: [db]\n  redis_mem: [db]\ndefaults:\n  '" + key + "': 60\n",
 				"team/t1.yaml":        "tenants:\n  t1: {}\n",
-			}), nil)
+			}), nil, fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}

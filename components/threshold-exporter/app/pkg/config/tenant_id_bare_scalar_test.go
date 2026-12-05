@@ -2,12 +2,12 @@ package config
 
 // #2118 — a `tenants:` key written as a bare scalar that YAML types as
 // something other than a string (`010`, `0x1`, `007`, `1.0`, a date…).
-// The flat plane (/metrics, LoadDir) keys the tenant by the key's TEXT, so
+// The flat plane (/metrics, LoadDirAt) keys the tenant by the key's TEXT, so
 // it serves tenant `010`; the walker plane (/effective, tenant-api,
 // da-guard) decoded the same key as an int and re-spelled it (`010` → "8"),
 // so the lookup by "010" answered `tenant "010" not in file` and da-guard
 // failed the whole scope. The oracle here is the flat plane: every tenant
-// LoadDir serves must resolve, with the value /metrics emits.
+// LoadDirAt serves must resolve, with the value /metrics emits.
 
 import (
 	"fmt"
@@ -18,11 +18,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// servedMySQLConnections is the flat plane's answer (LoadDir → ResolveAt,
+// servedMySQLConnections is the flat plane's answer (LoadDirAt → ResolveAt,
 // what /metrics emits) for tenantID's warning mysql_connections threshold.
 func servedMySQLConnections(t *testing.T, dir, tenantID string) float64 {
 	t.Helper()
-	cfg, _, err := LoadDir(dir, nil)
+	cfg, _, err := LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatalf("LoadDir: %v", err)
 	}

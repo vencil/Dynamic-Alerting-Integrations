@@ -135,7 +135,8 @@ func runLogProjRender(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 // tree without it, but here a tenant whose file is lost would read as "not
 // projected" and its copy would stop.
 func loadConfd(dir string) (*cfg.ThresholdConfig, error) {
-	c, rep, err := cfg.LoadDirReport(dir, nil)
+	// This load's one instant (#4458): pkg/config takes it from its caller.
+	c, rep, err := cfg.LoadDirReportAt(dir, nil, time.Now())
 	if err != nil {
 		return nil, err
 	}
