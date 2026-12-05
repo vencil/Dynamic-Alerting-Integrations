@@ -38,6 +38,9 @@ const (
 const (
 	RefusedAccountChanged = "account_changed"
 	RefusedRender         = "render"
+	// RefusedTooLarge: the output would hold more than the Store admits
+	// (Store.Bytes); the API server would refuse every write of it.
+	RefusedTooLarge = "too_large"
 )
 
 // Stored is what a Store holds: the config Vector loads, its hash, and the
@@ -59,6 +62,9 @@ type Store interface {
 	// Put replaces prev (as Get returned it) by next; an error, and no
 	// change, when the object is no longer the one prev read.
 	Put(ctx context.Context, prev, next Stored) error
+	// Bytes is what the object would hold, counted as its limit is, with
+	// next written over prev; and that limit.
+	Bytes(prev, next Stored) (size, limit int, err error)
 }
 
 // Runner keeps Vector's tenant projection config (in Out) equal to what the
@@ -91,6 +97,8 @@ type metrics struct {
 	writeFailures float64
 	emptyFallback float64
 	hash          string // of the config in Out, as last read or written
+	outputBytes   int    // the last result's size in Out (Store.Bytes), written or not
+	outputLimit   int
 }
 
 func (r *Runner) logger() *slog.Logger {
@@ -203,6 +211,16 @@ func (r *Runner) once(ctx context.Context) error {
 	}
 	accounts = append(accounts, '\n')
 	next := Stored{Config: out, Hash: hash, Accounts: accounts}
+	// Measured on every run, written or not: the size grows with the
+	// tenants, and the warning has to come before the refusal. An error
+	// here is Put's own (no version read) and is recorded when Put returns it.
+	if size, limit, err := r.Out.Bytes(cur, next); err == nil {
+		r.m.outputBytes, r.m.outputLimit = size, limit
+		if size > limit {
+			r.m.refused[RefusedTooLarge]++
+			return fmt.Errorf("refused: the output would hold %d bytes, over its limit of %d; the API server would refuse it (see the runbook)", size, limit)
+		}
+	}
 	if !bytes.Equal(cur.Config, next.Config) || cur.Hash != next.Hash || !bytes.Equal(cur.Accounts, next.Accounts) {
 		if err := r.put(ctx, cur, next); err != nil {
 			return err
@@ -291,11 +309,13 @@ func (r *Runner) WriteMetrics(w io.Writer) {
 	counter("read_failures_total", "Runs that could not use an input; the last result stayed in force.", "source",
 		r.m.readFailures, []string{SourceState, SourceConfd, SourceOutput})
 	counter("refused_total", "Runs whose result was refused; the last result stayed in force.", "reason",
-		r.m.refused, []string{RefusedAccountChanged, RefusedRender})
+		r.m.refused, []string{RefusedAccountChanged, RefusedRender, RefusedTooLarge})
 	fmt.Fprintf(b, "# HELP %swrites_total Times the output was replaced.\n# TYPE %swrites_total counter\n%swrites_total %s\n",
 		metricPrefix, metricPrefix, metricPrefix, fmtFloat(r.m.writes))
 	fmt.Fprintf(b, "# HELP %swrite_failures_total Writes of the output that failed (another writer, an API error); the last result stayed in force.\n# TYPE %swrite_failures_total counter\n%swrite_failures_total %s\n",
 		metricPrefix, metricPrefix, metricPrefix, fmtFloat(r.m.writeFailures))
+	gauge("output_bytes", "What the last result holds in the output ConfigMap, counted as the API server counts it against output_limit_bytes; a result over the limit is refused (refused_total{reason=\"too_large\"}).", float64(r.m.outputBytes))
+	gauge("output_limit_bytes", "The most the output ConfigMap may hold (0: no result measured yet).", float64(r.m.outputLimit))
 	gauge("empty_fallback", "1 while the config in force is the template with no tenant, written because the output held none and no input was usable.", r.m.emptyFallback)
 	fmt.Fprintf(b, "# HELP %sconfig_info The hash of the config in the output; every Vector pod should report the same (vector_projection_config_info).\n# TYPE %sconfig_info gauge\n", metricPrefix, metricPrefix)
 	if r.m.hash != "" {

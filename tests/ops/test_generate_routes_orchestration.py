@@ -3224,6 +3224,7 @@ _EXPECTED_EDGE_LOCAL_ALERTS = frozenset({
     "LogProjectionInputUnreadable",
     "LogProjectionResultRefused",
     "LogProjectionWriteFailing",
+    "LogProjectionOutputNearLimit",
     "LogProjectionConfigNotLoaded",
     "LogProjectionEmptyFallback",
     "LogProjectionGeneratorStuck",
