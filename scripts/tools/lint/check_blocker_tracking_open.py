@@ -17,7 +17,8 @@
   要改的是條目本身（例如改 portability、拿掉 blocker），不是讓它指向關掉的票。
 * 號碼其實是 PR、回應的 ``repository_url`` 不是本 repo（票被轉移後 GitHub 轉址到
   別的 repo）、404、410 ⇒ 違規：這些號碼都沒有一張本 repo 開著的票在承接。
-* 其他 HTTP 狀態、傳輸失敗、回應不是 issue 物件、沒有 token ⇒ **rc 2**（量不到），
+* 其他 HTTP 狀態、傳輸失敗、回應不是 issue 物件（缺 ``repository_url``、``state``
+  不是 open／closed）、沒有 token ⇒ **rc 2**（量不到），
   絕不讀成「通過」。
 
 票的開關發生在 repo 外，PR 閘門看不到，所以本工具由
@@ -76,10 +77,14 @@ def verdict(n: int, status: int, body: object, owner: str, repo: str) -> Optiona
         return f"#{n} 不存在或已刪除（HTTP {status}）"
     if status != 200:
         raise Unmeasured(f"#{n}: HTTP {status}")
-    if not isinstance(body, dict) or not isinstance(body.get("state"), str):
+    # issue 物件一定有 state（open／closed）與 repository_url；缺一個或值不認得
+    # 就判不了，不能讀成「已關閉」或「已轉移」。
+    if (not isinstance(body, dict) or body.get("state") not in ("open", "closed")
+            or not isinstance(body.get("repository_url"), str)
+            or not body["repository_url"]):
         raise Unmeasured(f"#{n}: 回應不是 issue 物件")
     want = f"{_API_HOST}repos/{owner}/{repo}".lower()
-    if str(body.get("repository_url", "")).lower() != want:
+    if body["repository_url"].lower() != want:
         return f"#{n} 已不在本 repo（被轉移到 {body.get('repository_url')}）"
     if body.get("pull_request") is not None:
         return f"#{n} 是 PR，不是 issue"

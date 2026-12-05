@@ -46,8 +46,13 @@ def test_verdict(status, body, ok):
     assert (mod.verdict(7, status, body, OWNER, REPO) is None) == ok
 
 
-@pytest.mark.parametrize("status,body", [(500, None), (403, None), (200, []), (200, {"x": 1})],
-                         ids=["500", "403", "not-object", "no-state"])
+@pytest.mark.parametrize("status,body", [
+    (500, None), (403, None), (200, []), (200, {"x": 1}),
+    # 判不了的回應不能讀成「已轉移」或「已關閉」
+    (200, {"state": "open"}), (200, {"state": "open", "repository_url": ""}),
+    (200, {"state": "pending", "repository_url": REPO_URL}),
+], ids=["500", "403", "not-object", "no-state", "no-repository-url",
+        "empty-repository-url", "unknown-state"])
 def test_verdict_unmeasured(status, body):
     """量不到不是通過，也不是違規。"""
     with pytest.raises(mod.Unmeasured):

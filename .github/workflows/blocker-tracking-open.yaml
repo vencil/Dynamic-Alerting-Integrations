@@ -41,8 +41,12 @@ on:
 permissions:
   contents: read
 
+# Sweeps (schedule / workflow_dispatch) share ONE group: two at once would
+# both miss the tracking issue and open two, or a green one could close it
+# after a red one commented. Each closed issue gets its own group, so a
+# close never waits behind, or cancels, another close's comment.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'issues' && format('issue-{0}', github.event.issue.number) || 'sweep' }}
   cancel-in-progress: false
 
 jobs:
