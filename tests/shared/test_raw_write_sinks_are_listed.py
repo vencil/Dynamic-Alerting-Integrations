@@ -270,6 +270,15 @@ REGISTERED: dict[str, dict[str, int]] = {
         "plumbing_commit .write_text [state]": 1,
         "plumbing_commit shutil.copy [state]": 1,
     },
+    # #4458: the shifted Go toolchain is copied into a tempfile.mkdtemp the
+    # patch makes (its path is printed, never taken from a flag); the probe's
+    # go.mod and main.go go into a TemporaryDirectory.
+    "scripts/ops/go_clock_shift.py": {
+        "cmd_patch .write_text [scratch]": 1,
+        "cmd_patch os.chmod [scratch]": 1,
+        "cmd_patch shutil.copytree [scratch]": 1,
+        "cmd_probe .write_text [scratch]": 2,
+    },
     "scripts/session-guards/_guardlib.py": {
         "append_jsonl .mkdir [state]": 1,
         "append_jsonl .open(w) [state]": 1,

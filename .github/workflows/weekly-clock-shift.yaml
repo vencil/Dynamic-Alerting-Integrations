@@ -123,9 +123,16 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          shifted="$RUNNER_TEMP/goroot-shifted"
-          python3 scripts/ops/go_clock_shift.py patch \
-            --goroot "$(go env GOROOT)" --out "$shifted" --target "$TARGET"
+          # patch copies into a temporary directory it makes under TMPDIR and
+          # prints `goroot=<copy>`.
+          out="$(TMPDIR="$RUNNER_TEMP" python3 scripts/ops/go_clock_shift.py patch \
+            --goroot "$(go env GOROOT)" --target "$TARGET")"
+          printf '%s\n' "$out"
+          shifted="$(printf '%s\n' "$out" | sed -n 's/^goroot=//p')"
+          if [ -z "$shifted" ] || [ ! -x "$shifted/bin/go" ]; then
+            echo "::error::patch printed no usable goroot= line"
+            exit 1
+          fi
           {
             echo "SHIFTED_GOROOT=$shifted"
             echo "GOROOT=$shifted"

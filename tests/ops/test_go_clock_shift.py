@@ -98,22 +98,36 @@ def test_patch_refuses_an_unexpected_shape(time_go, why):
         gcs.patch_source(time_go, 3600)
 
 
+def _patch(tmp_path: Path, root: Path, *args: str) -> subprocess.CompletedProcess:
+    """`patch` with TMPDIR pointed at a fresh directory, so what it made is visible."""
+    tmp = tmp_path / "tmpdir"
+    tmp.mkdir(exist_ok=True)
+    return _run("patch", "--goroot", str(root), *args, env={"TMPDIR": str(tmp)})
+
+
+def _printed_goroot(proc: subprocess.CompletedProcess) -> Path:
+    (line,) = [ln for ln in proc.stdout.splitlines() if ln.startswith("goroot=")]
+    return Path(line.removeprefix("goroot="))
+
+
 def test_patch_cli_refuses_and_writes_nothing_when_the_anchor_is_gone(tmp_path):
     root = _goroot(tmp_path, NOW_GO.replace(gcs.ANCHOR, "sec, nsec, mono := clock()"))
-    out = tmp_path / "out"
-    proc = _run("patch", "--goroot", str(root), "--out", str(out), "--target", "+1d")
+    proc = _patch(tmp_path, root, "--target", "+1d")
     assert proc.returncode == 1, proc.stderr
     assert "runtimeNow()" in proc.stderr and "update this tool" in proc.stderr
-    assert not out.exists()
+    assert list((tmp_path / "tmpdir").iterdir()) == []
 
 
 def test_patch_cli_copies_and_patches(tmp_path):
     root = _goroot(tmp_path)
     (root / "src" / "time" / "time.go").chmod(0o444)  # as in the module cache
-    out = tmp_path / "out"
-    proc = _run("patch", "--goroot", str(root), "--out", str(out), "--target", "+398d")
+    proc = _patch(tmp_path, root, "--target", "+398d")
     assert proc.returncode == 0, proc.stderr
     assert "shift_seconds=34387200" in proc.stdout
+    out = _printed_goroot(proc)
+    # The copy lives in a directory patch made itself, under $TMPDIR.
+    assert out.parent.parent == tmp_path / "tmpdir"
+    assert out.parent.name.startswith("goroot-shifted-")
     assert gcs.read_shift(out) == 398 * 86400
     # The source tree is untouched.
     assert (root / "src" / "time" / "time.go").read_text(encoding="utf-8") == NOW_GO
@@ -130,19 +144,22 @@ def test_patch_cli_copies_and_patches(tmp_path):
 ])
 def test_patch_cli_caller_errors(tmp_path, args, needle):
     root = _goroot(tmp_path)
-    proc = _run("patch", "--goroot", str(root), "--out", str(tmp_path / "out"), *args)
+    proc = _patch(tmp_path, root, *args)
     assert proc.returncode == 2
     assert needle in proc.stderr
 
 
-def test_patch_cli_refuses_an_existing_out_and_a_non_goroot(tmp_path):
-    root = _goroot(tmp_path)
-    (tmp_path / "out").mkdir()
-    proc = _run("patch", "--goroot", str(root), "--out", str(tmp_path / "out"), "--target", "+1d")
-    assert proc.returncode == 2 and "already exists" in proc.stderr
-    proc = _run("patch", "--goroot", str(tmp_path / "out"), "--out", str(tmp_path / "o2"),
-                "--target", "+1d")
+def test_patch_cli_refuses_a_non_goroot(tmp_path):
+    (tmp_path / "empty").mkdir()
+    proc = _patch(tmp_path, tmp_path / "empty", "--target", "+1d")
     assert proc.returncode == 2 and "not a GOROOT" in proc.stderr
+
+
+def test_patch_takes_no_output_path():
+    """#4558: the copy is scratch the tool makes; a caller-named path would be an
+    operator write (tests/shared/test_raw_write_sinks_are_listed.py)."""
+    proc = _run("patch", "--help")
+    assert "--out" not in proc.stdout
 
 
 def test_shift_for_a_date_is_counted_from_now():

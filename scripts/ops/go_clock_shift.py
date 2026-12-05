@@ -9,24 +9,26 @@ day it goes off. This tool builds the toolchain the weekly clock-shift run
 (.github/workflows/weekly-clock-shift.yaml) tests with: the same Go, except
 that `time.Now()` returns a moment in the future.
 
-    patch   copy GOROOT to OUT, then edit OUT/src/time/time.go: inside
+    patch   copy GOROOT to COPY — a new temporary directory this tool makes
+            (under $TMPDIR; the path is printed as `goroot=<COPY>`) — then
+            edit COPY/src/time/time.go: inside
             `func Now() Time`, right after the line
                 sec, nsec, mono := runtimeNow()
             insert `sec += timeShiftSeconds`, and append
             `const timeShiftSeconds = <N>` to the file. Only the wall-clock
             seconds move; the monotonic reading does not, so durations and
             timers behave as before.
-    probe   build and run a three-line program with OUT's `go` and check that
+    probe   build and run a three-line program with COPY's `go` and check that
             the `time.Now()` it prints is the real time plus the shift written
-            in OUT's time.go (within --tolerance seconds), and that it is NOT
+            in COPY's time.go (within --tolerance seconds), and that it is NOT
             the real time. This is what proves the edit took effect: an edit
             in the wrong place, a build that picked another GOROOT, or a Go
             release that reads the clock some other way would all leave the
             clock where it was.
     verify-env  check the environment the tests will run in, not the one
-            `probe` builds for itself: the `go` first on PATH is OUT/bin/go,
-            that `go` names OUT as its GOROOT even with GOROOT unset (so it
-            is the copy's own binary, not another `go` told to use OUT), and
+            `probe` builds for itself: the `go` first on PATH is COPY/bin/go,
+            that `go` names COPY as its GOROOT even with GOROOT unset (so it
+            is the copy's own binary, not another `go` told to use COPY), and
             GOTOOLCHAIN is `local` both in the environment and in `go env`.
 
 TARGET (patch) is `+<N>d` (N days ahead) or `YYYY-MM-DD` (that day, 00:00 UTC,
@@ -34,7 +36,7 @@ reached at the moment `patch` runs). It must lie more than 2 x MAX_TOLERANCE_S
 in the future (a smaller shift could not be told from an unshifted clock by
 `probe`), and no later than LATEST_TARGET (see the limits below).
 
-Use the copy with GOTOOLCHAIN=local and OUT/bin first on PATH (or GOROOT=OUT):
+Use the copy with GOTOOLCHAIN=local and COPY/bin first on PATH (or GOROOT=COPY):
 without GOTOOLCHAIN=local a module's go.mod may make `go` switch to a
 downloaded toolchain that carries no shift.
 
@@ -56,8 +58,8 @@ follow the shifted wall clock.)
 Exit codes (scripts/tools/_lib_exitcodes.py): 0 done / the clock is shifted;
 1 time.go does not have the expected shape (patch), the clock is not where
 the shift says (probe), or the tests would not run with the copy
-(verify-env); 2 the invocation or the environment is wrong (an OUT that
-exists, a GOROOT without src/time/time.go, a TARGET too near or too far, a
+(verify-env); 2 the invocation or the environment is wrong (a GOROOT
+without src/time/time.go, a TARGET too near or too far, a
 --tolerance above MAX_TOLERANCE_S).
 """
 from __future__ import annotations
@@ -200,18 +202,18 @@ def _go_binary(goroot: Path) -> Path:
 
 def cmd_patch(args: argparse.Namespace) -> int:
     src = Path(args.goroot)
-    out = Path(args.out)
     if not (src / TIME_GO).is_file():
         raise _lib_exitcodes.CallerError(f"{src} has no {TIME_GO.as_posix()}: not a GOROOT")
     _go_binary(src)
-    if os.path.lexists(out):
-        raise _lib_exitcodes.CallerError(f"{out} already exists; refusing to write into it")
     shift = shift_seconds(args.target, time.time())
     try:
         patched = patch_source((src / TIME_GO).read_text(encoding="utf-8"), shift)
     except ShapeError as exc:
         print(f"ERROR: {src / TIME_GO}: {exc}", file=sys.stderr)
         return EXIT_VIOLATION
+    # The copy is scratch: a temporary directory made here, never a path a
+    # caller names, so nothing of the caller's can be overwritten.
+    out = Path(tempfile.mkdtemp(prefix="goroot-shifted-")) / "goroot"
     shutil.copytree(src, out, symlinks=True)
     dest = out / TIME_GO
     # A GOROOT from the module cache is read-only; the copy keeps its modes.
@@ -329,20 +331,20 @@ def main(argv: list[str] | None = None) -> int:
         epilog="Exit codes: 0 done; 1 time.go has an unexpected shape / the clock "
                "is not shifted / go on PATH is not the copy; 2 bad invocation or environment.")
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("patch", help="copy GOROOT to OUT and shift OUT's time.Now()")
+    p = sub.add_parser("patch", help="copy GOROOT to a new temporary directory and shift "
+                       "the copy's time.Now(); prints goroot=<copy>")
     p.add_argument("--goroot", required=True, help="the toolchain to copy (`go env GOROOT`)")
-    p.add_argument("--out", required=True, help="where the copy goes; must not exist")
     p.add_argument("--target", required=True,
                    help="`+<N>d` or `YYYY-MM-DD` (00:00 UTC): what time.Now() reads right after the patch")
     p.set_defaults(func=cmd_patch)
     q = sub.add_parser("probe", help="check that a patched GOROOT's time.Now() is shifted")
-    q.add_argument("--goroot", required=True, help="the patched copy (patch's OUT)")
+    q.add_argument("--goroot", required=True, help="the patched copy (patch's goroot=)")
     q.add_argument("--tolerance", type=int, default=DEFAULT_TOLERANCE_S,
                    help=f"seconds of slack (default {DEFAULT_TOLERANCE_S})")
     q.set_defaults(func=cmd_probe)
     v = sub.add_parser("verify-env",
                        help="check that `go` on PATH is the patched copy and GOTOOLCHAIN is local")
-    v.add_argument("--goroot", required=True, help="the patched copy (patch's OUT)")
+    v.add_argument("--goroot", required=True, help="the patched copy (patch's goroot=)")
     v.set_defaults(func=cmd_verify_env)
     args = parser.parse_args(argv)
     return args.func(args)
