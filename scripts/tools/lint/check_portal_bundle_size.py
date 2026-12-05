@@ -27,6 +27,16 @@ is assembled at runtime outside ``dist/`` (``'themes/' + name + '.css'``;
 only its directory is proven, and only ``dist/`` is globbed), one injected
 through ``link.href = …``, one pulled in by ``@import``, and CSS outside
 ``/assets/``. A ``<link>`` inside an HTML comment is still read as a load.
+The shared tag reader (``_TAG_RE`` in check_portal_asset_shipping) also
+misses or misreads, and this check inherits it: a ``data-href=`` written
+before ``href``; an attribute value holding ``>`` (``media="(width>600px)"``);
+whitespace around the href value; an entity- or percent-encoded URL; a page
+in a subdirectory of the pages it reads; and a tag carrying two hrefs.
+
+Deliberately out of scope: ``docs/assets/extra.css``. It styles the mkdocs
+documentation site (``extra_css`` in mkdocs.yml), is loaded by no portal
+page and is not in the da-portal image, so it is not portal payload; the
+docs site has no runtime budget of its own here.
 
 The intent is *catch accidents, not chase optimization*: a moment.js /
 lodash full-bundle will trip the per-tool gate well before the totals

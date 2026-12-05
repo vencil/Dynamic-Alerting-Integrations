@@ -296,6 +296,17 @@ def test_a_query_fragment_or_case_does_not_hide_a_stylesheet(dist, pages, href):
     assert violations[0]["file"] == "/assets/" + name
 
 
+def test_an_upper_case_css_suffix_in_dist_is_still_budgeted(dist):
+    """建置寫出 `X.CSS`（大寫副檔名）時，dist 的掃描一樣要量到它。
+
+    ⇒ 把 `p.suffix.lower() == ".css"` 改成大小寫敏感，這格紅。
+    """
+    _write(dist, "X.CSS", cpbs.CSS_LIMIT + 1)
+    violations, stats = cpbs.run_check()
+    assert _kinds(violations) == ["stylesheet-exceeded"]
+    assert stats["css_count"] == 1
+
+
 def test_a_missing_hand_written_stylesheet_is_not_blamed_on_the_build(dist, pages):
     """不是建置產物的樣式表不在磁碟上：訊息不能叫人跑 `make portal-build`。"""
     (pages / "docs" / "assets" / "shell.html").write_text('<link rel="stylesheet" href="gone.css">\n')
