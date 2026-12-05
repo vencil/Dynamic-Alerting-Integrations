@@ -678,8 +678,8 @@ tests:
               instance: qe-db-r:9560
               query: oracle_wait_time
             exp_annotations:
-              platform_summary: "[] db-r: query-exporter stopped running query oracle_wait_time — the alerts on its metrics are silent while the database answers"
-              platform_summary_zh: "[] db-r：query-exporter 已停止執行查詢 oracle_wait_time — 資料庫有回應，但讀它指標的告警不會響"
+              platform_summary: "[] db-r: query oracle_wait_time stopped while the database answers — query-exporter dropped it; the alerts on its metrics are silent"
+              platform_summary_zh: "[] db-r：資料庫有回應，但查詢 oracle_wait_time 已停止 — query-exporter 移除了它，讀它指標的告警不會響"
               summary: "Oracle query oracle_wait_time stopped on qe-db-r:9560"
               summary_zh: "qe-db-r:9560 上的 Oracle 查詢 oracle_wait_time 已停止"
               description: "query-exporter stopped running oracle_wait_time (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/oracle.yaml, then restart the exporter."
@@ -697,8 +697,8 @@ tests:
               instance: qe-db-r:9560
               query: oracle_wait_time
             exp_annotations:
-              platform_summary: "[] db-r: query-exporter stopped running query oracle_wait_time — the alerts on its metrics are silent while the database answers"
-              platform_summary_zh: "[] db-r：query-exporter 已停止執行查詢 oracle_wait_time — 資料庫有回應，但讀它指標的告警不會響"
+              platform_summary: "[] db-r: query oracle_wait_time stopped while the database answers — query-exporter dropped it; the alerts on its metrics are silent"
+              platform_summary_zh: "[] db-r：資料庫有回應，但查詢 oracle_wait_time 已停止 — query-exporter 移除了它，讀它指標的告警不會響"
               summary: "Oracle query oracle_wait_time stopped on qe-db-r:9560"
               summary_zh: "qe-db-r:9560 上的 Oracle 查詢 oracle_wait_time 已停止"
               description: "query-exporter stopped running oracle_wait_time (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/oracle.yaml, then restart the exporter."
@@ -716,8 +716,8 @@ tests:
               instance: qe-db-q:9560
               query: oracle_sessions
             exp_annotations:
-              platform_summary: "[] db-q: query-exporter stopped running query oracle_sessions — the alerts on its metrics are silent while the database answers"
-              platform_summary_zh: "[] db-q：query-exporter 已停止執行查詢 oracle_sessions — 資料庫有回應，但讀它指標的告警不會響"
+              platform_summary: "[] db-q: query oracle_sessions stopped while the database answers — query-exporter dropped it; the alerts on its metrics are silent"
+              platform_summary_zh: "[] db-q：資料庫有回應，但查詢 oracle_sessions 已停止 — query-exporter 移除了它，讀它指標的告警不會響"
               summary: "Oracle query oracle_sessions stopped on qe-db-q:9560"
               summary_zh: "qe-db-q:9560 上的 Oracle 查詢 oracle_sessions 已停止"
               description: "query-exporter stopped running oracle_sessions (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/oracle.yaml, then restart the exporter."
@@ -732,8 +732,8 @@ tests:
               instance: qe-db-r:9560
               query: oracle_wait_time
             exp_annotations:
-              platform_summary: "[] db-r: query-exporter stopped running query oracle_wait_time — the alerts on its metrics are silent while the database answers"
-              platform_summary_zh: "[] db-r：query-exporter 已停止執行查詢 oracle_wait_time — 資料庫有回應，但讀它指標的告警不會響"
+              platform_summary: "[] db-r: query oracle_wait_time stopped while the database answers — query-exporter dropped it; the alerts on its metrics are silent"
+              platform_summary_zh: "[] db-r：資料庫有回應，但查詢 oracle_wait_time 已停止 — query-exporter 移除了它，讀它指標的告警不會響"
               summary: "Oracle query oracle_wait_time stopped on qe-db-r:9560"
               summary_zh: "qe-db-r:9560 上的 Oracle 查詢 oracle_wait_time 已停止"
               description: "query-exporter stopped running oracle_wait_time (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/oracle.yaml, then restart the exporter."

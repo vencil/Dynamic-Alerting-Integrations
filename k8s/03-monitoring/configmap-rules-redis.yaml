@@ -41,9 +41,20 @@ data:
   redis-alert.yml: "groups:\n- name: redis-alerts\n  rules:\n  - alert: RedisDown\n\
     \    expr: redis_up == 0\n    for: 15s\n    labels:\n      maintenance: page\n\
     \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \      description: 'redis_exporter has read redis_up=0 for {{ $labels.instance\
+    \ }} for 15s: it cannot connect to Redis. Check that the Redis process is running\
+    \ and listening, and the exporter''s address and password settings.'\n      description_zh:\
+    \ redis_exporter 對 {{ $labels.instance }} 讀到 redis_up=0 已 15 秒：它連不上 Redis。請確認\
+    \ Redis 程序在跑且有在監聽，以及 exporter 的位址與密碼設定。\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis {{ $labels.instance }} does\
+    \ not answer its exporter (redis_up=0) — clients of this instance fail'\n    \
+    \  platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：Redis {{ $labels.instance }} 沒有回應 exporter（redis_up=0）—\
+    \ 連這個實例的用戶端會失敗'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: Redis instance {{ $labels.instance }} is DOWN\n      summary_zh:\
     \ Redis 實例 {{ $labels.instance }} 已停機\n      tier: '{{ with query (printf `topk(1,\

@@ -38,7 +38,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | DB2DatabaseDown | critical | fires | The DB2 liveness query has not succeeded for 90s on {{ $labels.instance }} | Immediately check server status and network connectivity; review system logs | query_timestamp |
-| DB2QueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query-exporter stopped running query {{ $labels.query }}  | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
+| DB2QueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers  | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
 | DB2HighConnections | warning | muted | [tier] {{ $labels.tenant }}: DB2 connection usage high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:db2_connections_active:max |
 | DB2HighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: DB2 connections at critical level  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:db2_connections_active:max |
 | DB2LowBufferpoolHitRatio | warning | muted | [tier] {{ $labels.tenant }}: DB2 bufferpool hit ratio low  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_bufferpool_hit_ratio:min |
@@ -123,7 +123,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | ContainerImagePullFailure | warning | muted | [tier] {{ $labels.tenant }}: image pull failing  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:container_waiting_reason:count |
 | VersionAwareThresholdInert | warning | fires | kube-state-metrics exposes no pod labels, so version-specific CPU thresholds never match  | Check alert metrics and review related logs; contact platform team for assistance if needed | user_threshold |
 | ContainerMetricsMissing | warning | muted | [tier] {{ $labels.tenant }}: {{ $value }} running container(s) with no cAdvisor sample for 5m  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:containers_without_metrics:count |
-| PodStateMetricsMissing | warning | muted | [tier] {{ $labels.tenant }}: kube-state-metrics shows no pod while containers run  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:container_metrics:count |
+| PodStateMetricsMissing | warning | muted | [tier] {{ $labels.tenant }}: kube-state-metrics shows no pod while {{ $value }} container(s) run  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:container_metrics:count |
 | CustomRecipeDiskInert | warning | muted | [SRE] {{ $labels.tenant }} disk recipe inert  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kube_pods_running:count |
 | NodeNotReady | warning | muted | [tier] {{ $labels.tenant }}: node {{ $labels.node }} NotReady  | Check alert metrics and review related logs; contact platform team for assistance if needed | rule_pack_kubernetes:node_not_ready:core |
 | NodeReadinessFlapping | warning | muted | [tier] {{ $labels.tenant }}: node {{ $labels.node }} readiness flapping, more than 2 changes in 15m  | Check alert metrics and review related logs; contact platform team for assistance if needed | rule_pack_kubernetes:node_readiness_flapping:core |
@@ -222,7 +222,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | OracleDatabaseDown | critical | fires | The Oracle liveness query has not succeeded for 90s on {{ $labels.instance }} | Immediately check server status and network connectivity; review system logs | query_timestamp |
-| OracleQueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query-exporter stopped running query {{ $labels.query }}  | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
+| OracleQueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers  | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
 | OracleHighActiveSessions | warning | muted | [tier] {{ $labels.tenant }}: Oracle active sessions elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_sessions_active:max |
 | OracleHighActiveSessionsCritical | critical | muted | [tier] {{ $labels.tenant }}: Oracle active sessions at critical level  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_sessions_active:max |
 | OracleTablespaceAlmostFull | warning | muted | [tier] {{ $labels.tenant }}: Oracle tablespace nearing capacity  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_tablespace_used_percent:max |
@@ -281,7 +281,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
-| RedisDown | critical | fires |  | Immediately check server status and network connectivity; review system logs | redis_up |
+| RedisDown | critical | fires | [tier] {{ $labels.tenant }}: Redis {{ $labels.instance }} does not answer its exporter (redis_up=0)  | Immediately check server status and network connectivity; review system logs | redis_up |
 | RedisHighMemory | warning | muted | [tier] {{ $labels.tenant }}: Redis memory threshold breached  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:redis_memory_used_bytes:max |
 | RedisHighMemoryCritical | critical | muted | [tier] {{ $labels.tenant }}: Redis memory at critical level  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:redis_memory_used_bytes:max |
 | RedisHighConnections | warning | muted | [tier] {{ $labels.tenant }}: Redis connection count high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:redis_connected_clients:max |

@@ -106,12 +106,12 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: query-exporter stopped running query {{ $labels.query\
-    \ }} — the alerts on its metrics are silent while the database answers'\n    \
-    \  platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：query-exporter 已停止執行查詢 {{ $labels.query }} — 資料庫有回應，但讀它指標的告警不會響'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers\
+    \ — query-exporter dropped it; the alerts on its metrics are silent'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：資料庫有回應，但查詢 {{ $labels.query }} 已停止 — query-exporter 移除了它，讀它指標的告警不會響'\n  \
+    \    runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: Oracle query {{ $labels.query }} stopped on {{ $labels.instance\
     \ }}\n      summary_zh: '{{ $labels.instance }} 上的 Oracle 查詢 {{ $labels.query\

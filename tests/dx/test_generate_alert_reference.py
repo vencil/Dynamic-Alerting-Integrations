@@ -533,10 +533,21 @@ def test_no_alert_in_the_reference_has_its_trigger_condition_cut() -> None:
     (TRIGGER_CONDITION_LIMIT): an alert whose sentence runs past it shows an
     on-call reader half a condition. Such an alert needs a
     ``platform_summary`` whose first sentence fits (#4533). Judged by the
-    generator's own cut, so the limit is never restated here."""
+    generator's own cut, so the limit is never restated here. An empty cell
+    (neither annotation, or only whitespace before the break) is refused too.
+
+    NOT COVERED: whether the first sentence is the whole condition. A
+    qualifier the alert depends on, written after the break (`X stopped —
+    while the database answers`), is cut off and not caught: that is a
+    question of meaning, which no string check here answers."""
     packs = gar.load_rule_packs(str(_REPO_RULE_PACKS))
     alerts = [(pack, a) for pack, al in packs.items() for a in al]
     assert len(alerts) > 50, "the real packs were not read"
+    empty = sorted(f"{pack}/{a['name']}" for pack, a in alerts
+                   if not gar.trigger_condition_text(a).strip())
+    assert empty == [], (
+        "the ALERT-REFERENCE trigger cell is empty for these: give each a description "
+        f"(and description_zh) or a platform_summary (and platform_summary_zh): {empty}")
     cut = sorted(f"{pack}/{a['name']} ({'platform_summary' if a['platform_summary'] else 'description'}: "
                  f"{len(gar._trigger_source(a).split(gar.TRIGGER_SENTENCE_BREAK)[0])} chars)"
                  for pack, a in alerts if gar.trigger_condition_cut(a))

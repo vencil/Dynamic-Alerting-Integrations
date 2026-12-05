@@ -33,6 +33,10 @@ tests:
               tenant: t-meta
               instance: redis-a:9121
             exp_annotations:
+              platform_summary: "[gold] t-meta: Redis redis-a:9121 does not answer its exporter (redis_up=0) — clients of this instance fail"
+              platform_summary_zh: "[gold] t-meta：Redis redis-a:9121 沒有回應 exporter（redis_up=0）— 連這個實例的用戶端會失敗"
+              description: "redis_exporter has read redis_up=0 for redis-a:9121 for 15s: it cannot connect to Redis. Check that the Redis process is running and listening, and the exporter's address and password settings."
+              description_zh: "redis_exporter 對 redis-a:9121 讀到 redis_up=0 已 15 秒：它連不上 Redis。請確認 Redis 程序在跑且有在監聽，以及 exporter 的位址與密碼設定。"
               summary: "Redis instance redis-a:9121 is DOWN"
               summary_zh: "Redis 實例 redis-a:9121 已停機"
               runbook_url: "http://rb/t-meta"
@@ -44,6 +48,10 @@ tests:
               tenant: t-bare
               instance: redis-b:9121
             exp_annotations:
+              platform_summary: "[] t-bare: Redis redis-b:9121 does not answer its exporter (redis_up=0) — clients of this instance fail"
+              platform_summary_zh: "[] t-bare：Redis redis-b:9121 沒有回應 exporter（redis_up=0）— 連這個實例的用戶端會失敗"
+              description: "redis_exporter has read redis_up=0 for redis-b:9121 for 15s: it cannot connect to Redis. Check that the Redis process is running and listening, and the exporter's address and password settings."
+              description_zh: "redis_exporter 對 redis-b:9121 讀到 redis_up=0 已 15 秒：它連不上 Redis。請確認 Redis 程序在跑且有在監聽，以及 exporter 的位址與密碼設定。"
               summary: "Redis instance redis-b:9121 is DOWN"
               summary_zh: "Redis 實例 redis-b:9121 已停機"
               runbook_url: ""

@@ -38,7 +38,7 @@ lang: zh
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
 | DB2DatabaseDown | critical | 照常觸發 | The DB2 liveness query has not succeeded for 90s on {{ $labels.instance }} | 立即檢查伺服器狀態、網路連線；查看系統日誌 | query_timestamp |
-| DB2QueryStalled | warning | 靜音 | [tier] {{ $labels.tenant }}: query-exporter stopped running query {{ $labels.query }}  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | queries_total |
+| DB2QueryStalled | warning | 靜音 | [tier] {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | queries_total |
 | DB2HighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: DB2 connection usage high  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:db2_connections_active:max |
 | DB2HighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: DB2 connections at critical level  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:db2_connections_active:max |
 | DB2LowBufferpoolHitRatio | warning | 靜音 | [tier] {{ $labels.tenant }}: DB2 bufferpool hit ratio low  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_bufferpool_hit_ratio:min |
@@ -123,7 +123,7 @@ lang: zh
 | ContainerImagePullFailure | warning | 靜音 | [tier] {{ $labels.tenant }}: image pull failing  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:container_waiting_reason:count |
 | VersionAwareThresholdInert | warning | 照常觸發 | kube-state-metrics exposes no pod labels, so version-specific CPU thresholds never match  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | user_threshold |
 | ContainerMetricsMissing | warning | 靜音 | [tier] {{ $labels.tenant }}: {{ $value }} running container(s) with no cAdvisor sample for 5m  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:containers_without_metrics:count |
-| PodStateMetricsMissing | warning | 靜音 | [tier] {{ $labels.tenant }}: kube-state-metrics shows no pod while containers run  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:container_metrics:count |
+| PodStateMetricsMissing | warning | 靜音 | [tier] {{ $labels.tenant }}: kube-state-metrics shows no pod while {{ $value }} container(s) run  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:container_metrics:count |
 | CustomRecipeDiskInert | warning | 靜音 | [SRE] {{ $labels.tenant }} disk recipe inert  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kube_pods_running:count |
 | NodeNotReady | warning | 靜音 | [tier] {{ $labels.tenant }}: node {{ $labels.node }} NotReady  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:node_not_ready:core |
 | NodeReadinessFlapping | warning | 靜音 | [tier] {{ $labels.tenant }}: node {{ $labels.node }} readiness flapping, more than 2 changes in 15m  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:node_readiness_flapping:core |
@@ -222,7 +222,7 @@ lang: zh
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
 | OracleDatabaseDown | critical | 照常觸發 | The Oracle liveness query has not succeeded for 90s on {{ $labels.instance }} | 立即檢查伺服器狀態、網路連線；查看系統日誌 | query_timestamp |
-| OracleQueryStalled | warning | 靜音 | [tier] {{ $labels.tenant }}: query-exporter stopped running query {{ $labels.query }}  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | queries_total |
+| OracleQueryStalled | warning | 靜音 | [tier] {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | queries_total |
 | OracleHighActiveSessions | warning | 靜音 | [tier] {{ $labels.tenant }}: Oracle active sessions elevated  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_sessions_active:max |
 | OracleHighActiveSessionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Oracle active sessions at critical level  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_sessions_active:max |
 | OracleTablespaceAlmostFull | warning | 靜音 | [tier] {{ $labels.tenant }}: Oracle tablespace nearing capacity  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_tablespace_used_percent:max |
@@ -281,7 +281,7 @@ lang: zh
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
-| RedisDown | critical | 照常觸發 |  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | redis_up |
+| RedisDown | critical | 照常觸發 | [tier] {{ $labels.tenant }}: Redis {{ $labels.instance }} does not answer its exporter (redis_up=0)  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | redis_up |
 | RedisHighMemory | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis memory threshold breached  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:redis_memory_used_bytes:max |
 | RedisHighMemoryCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis memory at critical level  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:redis_memory_used_bytes:max |
 | RedisHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis connection count high  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:redis_connected_clients:max |
