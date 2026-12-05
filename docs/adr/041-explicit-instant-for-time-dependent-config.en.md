@@ -12,7 +12,7 @@ lang: en
 
 ## Status
 
-✅ **Accepted** (2026-12-05). When this was written, none of the API change, the lint rule or the clock-shift test below had landed: today's `pkg/config` still has loaders that take no instant, and still falls back to the wall clock when the instant is the zero value. Order of landing: the API change and the lint land together; the clock-shift test follows; the existing go/ast guard is deleted only after the clock-shift test first passes. Until they land, this ADR is what decides how new code is written.
+✅ **Accepted** (2026-12-05). Everything below has landed, in order: the API change and the lint together; the clock-shift test after them; and, once it first passed on main (both the +398-day and the 2080-06-01 cells green), the deletion of the existing go/ast guard. Where the items below say "currently" or "today", they describe the code as it was when this was written, before it landed.
 
 ## Decision
 
@@ -35,7 +35,7 @@ Concretely, six things.
    - The scope is every Go module in the repository, listed from the `go.mod` files, not by hand; `go test -timeout 60m` (da-guard's single package measured 275 to 506 seconds locally, the latter under the clock shift, already close to `go test`'s default 10 minutes, so the timeout is raised to 60 minutes; the time on a CI runner was not measured).
    - The script that rewrites `time.go` lives in the repository and has its own test: when the line to insert after cannot be found (a Go upgrade rewrote `Now()`) it fails, instead of silently running every test on an unshifted clock. Before the tests, the workflow runs a small program asserting that `time.Now()` does land on the expected shifted date, and checks that the `go` first on `PATH` is the copy's own.
    - Only the wall-clock seconds are shifted; `mono` (the monotonic clock reading) is untouched. So `time.Since` whose two ends both come from `time.Now()`, and timers and timeouts (which run on the monotonic clock), still measure real elapsed time; where one end does not, that no longer holds — for example the directory scan measures with `time.Since` how long ago a file's mtime was; an mtime the kernel wrote is not shifted, and the result is larger by the whole shift (see "Consequences and known limitations").
-6. **The existing go/ast guard is retired only after item 5 first passes.** threshold-exporter has a test that looks for time bombs by syntax shape (`loaddir_wallclock_guard_test.go`), over tests outside `pkg/config`: a function that names a fixed instant and also calls a loader without an instant, or builds a manager without swapping its clock. Once item 1 lands the first half disappears by itself; the second half (a wall-clock manager) is beyond item 2's lint, so the guard is deleted only when the clock-shift test can replace it and has passed once. The shift test does not catch a window between two expiries, nor an expiry after its 2083-12-31 ceiling, and for those shapes it does not replace the guard; see "Consequences and known limitations".
+6. **The existing go/ast guard is retired after item 5 first passes.** threshold-exporter had a test that looked for time bombs by syntax shape (`loaddir_wallclock_guard_test.go`, now deleted), over tests outside `pkg/config`: a function that names a fixed instant and also calls a loader without an instant, or builds a manager without swapping its clock. Once item 1 lands the first half disappears by itself; the second half (a wall-clock manager) is beyond item 2's lint. The retirement condition is that the clock-shift test passes on main for the first time in both cells, not that it fully replaces the guard: it does not necessarily catch a window between two expiries (only a weekly run whose shifted instant falls inside the window goes red; the conditions are under "Consequences and known limitations"), and it never catches an expiry after its 2083-12-31 ceiling. Those two shapes are accepted exceptions: once the guard is deleted, nothing catches them on a PR, and afterwards only the first may happen to be sampled by a weekly run; see "Consequences and known limitations".
 
 Not covered by these rules:
 
@@ -115,7 +115,7 @@ $ GOTOOLCHAIN=local GOROOT=<copy> <copy>/bin/go run .
 - Loaders: `components/threshold-exporter/app/pkg/config/loaddir.go`; the zero-value-to-clock fallbacks: `expiry.go`, `merge_tenant.go` and `flat_build.go` in the same directory; the directory scan's clock reads: `tree_scan.go`.
 - Lint config: `components/threshold-exporter/app/.golangci.yml` (forbidigo written as in `components/tenant-api/.golangci.yml`).
 - Composition roots: `components/threshold-exporter/app/config.go` (`ConfigManager`), `components/threshold-exporter/app/cmd/*/`.
-- The guard to retire: `components/threshold-exporter/app/loaddir_wallclock_guard_test.go`.
+- The retired (deleted) guard: `components/threshold-exporter/app/loaddir_wallclock_guard_test.go`.
 
 ## Related
 

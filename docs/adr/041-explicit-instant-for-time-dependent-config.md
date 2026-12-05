@@ -18,7 +18,7 @@ updated_at: 2026-12-05
 
 ## 狀態
 
-✅ **Accepted**（2026-12-05）。本篇寫下時，下面的 API 變更、lint 規則與時鐘位移測試都還沒落地：現行的 `pkg/config` 仍有不帶時點的載入函式，也仍在時點為零值時改讀真實時鐘。落地順序：API 變更與 lint 一起落地；時鐘位移測試在其後；現有的 go/ast 守衛等位移測試第一次通過後才刪。落地前以本篇為準來判斷新程式該怎麼寫。
+✅ **Accepted**（2026-12-05）。下面各件已依序落地：API 變更與 lint 一起落地；時鐘位移測試在其後；它在 main 上第一次通過（往後 398 天與 2080-06-01 兩格皆綠）之後，現有的 go/ast 守衛已刪除。決策各項裡的「目前」指本篇寫下時、落地之前的程式狀態。
 
 ## 決策
 
@@ -41,7 +41,7 @@ updated_at: 2026-12-05
    - 範圍是 repo 裡全部 Go module，清單由 `go.mod` 檔推出，不手寫；`go test -timeout 60m`（da-guard 的單一套件本機實測 275 到 506 秒，後者是在時鐘位移下跑的，已接近 `go test` 預設的 10 分鐘，所以放寬到 60 分鐘；CI runner 上的耗時沒有量）。
    - 改寫 `time.go` 的腳本放在 repo 裡、有自己的測試：找不到要插入的那一行（Go 升版改了 `Now()` 的寫法）就失敗，不靜默地以沒位移的時鐘跑完全部測試。workflow 在跑測試前先跑一個小程式，斷言 `time.Now()` 確實落在預期的位移後日期，並檢查 `PATH` 上第一個 `go` 是複本自己的。
    - 只位移牆上時間的秒數；`mono`（單調時鐘讀數）不動。所以兩端都來自 `time.Now()` 的 `time.Since`，以及計時器與逾時（它們走單調時鐘），量的仍是真實經過的時間；一端不是 `time.Now()` 的就不成立，例如目錄掃描以 `time.Since` 量檔案 mtime 到現在多久，核心寫入的 mtime 沒有位移，量出來多了整段位移（見「後果與已知限制」）。
-6. **現有的 go/ast 守衛在第 5 件事第一次通過之後才退役。** threshold-exporter 目前有一支以語法形狀找時間炸彈的測試（`loaddir_wallclock_guard_test.go`），檢查 `pkg/config` 以外的測試：同一個函式裡寫了固定時點、又呼叫了不帶時點的載入函式，或建了管理器卻沒換時鐘。第 1 件事落地後前一半自然消失，後一半（真實時鐘的管理器）第 2 件事的 lint 管不到，所以等時鐘位移測試能取代它、而且第一次跑過之後再刪。位移測試抓不到兩個到期之間的窗口，也抓不到在它 2083-12-31 上限之後才到期的，這兩種形狀它取代不了守衛，見「後果與已知限制」。
+6. **現有的 go/ast 守衛在第 5 件事第一次通過之後退役。** threshold-exporter 原有一支以語法形狀找時間炸彈的測試（`loaddir_wallclock_guard_test.go`，已刪除），檢查 `pkg/config` 以外的測試：同一個函式裡寫了固定時點、又呼叫了不帶時點的載入函式，或建了管理器卻沒換時鐘。第 1 件事落地後前一半自然消失；後一半（真實時鐘的管理器）第 2 件事的 lint 管不到。退役條件是時鐘位移測試在 main 上第一次兩格皆通過，不是位移測試能完全取代守衛：兩個到期之間的窗口它不一定抓得到（只有某次週跑的位移時點落在窗口內才會紅，條件見「後果與已知限制」），2083-12-31 上限之後才到期的則一定抓不到。這兩種形狀是接受的例外：守衛刪除後，PR 上沒有檢查攔截它們，事後也只有前者可能被週跑碰巧取樣到；見「後果與已知限制」。
 
 不受這些規則管的：
 
@@ -121,7 +121,7 @@ $ GOTOOLCHAIN=local GOROOT=<複本> <複本>/bin/go run .
 - 載入函式：`components/threshold-exporter/app/pkg/config/loaddir.go`；零值改讀時鐘的幾處：同目錄的 `expiry.go`、`merge_tenant.go`、`flat_build.go`；目錄掃描讀時鐘的地方：`tree_scan.go`。
 - lint 設定：`components/threshold-exporter/app/.golangci.yml`（forbidigo 的寫法參照 `components/tenant-api/.golangci.yml`）。
 - 組合根：`components/threshold-exporter/app/config.go`（`ConfigManager`）、`components/threshold-exporter/app/cmd/*/`。
-- 要退役的守衛：`components/threshold-exporter/app/loaddir_wallclock_guard_test.go`。
+- 已退役（刪除）的守衛：`components/threshold-exporter/app/loaddir_wallclock_guard_test.go`。
 
 ## 相關
 
