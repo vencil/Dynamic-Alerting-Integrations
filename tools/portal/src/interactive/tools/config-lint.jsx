@@ -50,19 +50,19 @@ const SEVERITY_COLORS = {
     bg: 'bg-[color:var(--da-color-error-soft)]',
     border: 'border-[color:color-mix(in_srgb,var(--da-color-error)_30%,transparent)]',
     text: 'text-[color:var(--da-color-error)]',
-    badge: 'bg-[color:color-mix(in_srgb,var(--da-color-error)_15%,transparent)] text-[color:var(--da-color-error)]',
+    badge: 'bg-[color:color-mix(in_srgb,var(--da-color-error)_15%,transparent)] text-[color:var(--da-color-error-text)]',
   },
   warning: {
     bg: 'bg-[color:var(--da-color-warning-soft)]',
     border: 'border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)]',
     text: 'text-[color:var(--da-color-warning)]',
-    badge: 'bg-[color:color-mix(in_srgb,var(--da-color-warning)_15%,transparent)] text-[color:var(--da-color-warning)]',
+    badge: 'bg-[color:color-mix(in_srgb,var(--da-color-warning)_15%,transparent)] text-[color:var(--da-color-warning-text)]',
   },
   info: {
     bg: 'bg-[color:var(--da-color-info-soft)]',
     border: 'border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)]',
     text: 'text-[color:var(--da-color-info)]',
-    badge: 'bg-[color:color-mix(in_srgb,var(--da-color-info)_15%,transparent)] text-[color:var(--da-color-info)]',
+    badge: 'bg-[color:color-mix(in_srgb,var(--da-color-info)_15%,transparent)] text-[color:var(--da-color-info-text)]',
   },
 };
 

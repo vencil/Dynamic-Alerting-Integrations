@@ -745,7 +745,7 @@ export default function RBACSetupWizard() {
                   idx === currentStep
                     ? 'bg-[color:var(--da-color-accent)] text-white'
                     : idx < currentStep
-                    ? 'bg-[color:color-mix(in_srgb,var(--da-color-success)_15%,transparent)] text-[color:var(--da-color-success)]'
+                    ? 'bg-[color:color-mix(in_srgb,var(--da-color-success)_15%,transparent)] text-[color:var(--da-color-success-text)]'
                     : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)]'
                 }`}
               >
