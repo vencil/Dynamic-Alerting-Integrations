@@ -21,12 +21,22 @@
  * directories. esbuild bundles whatever is imported: a directory outside
  * src/, a .mjs/.cjs/.mts/.cts file, a file reached through a symlink. If the
  * inputs cannot be read (the build fails), the check fails.
+ *
+ * Two requests leave no trace in the inputs' names (#4440), so each has its
+ * own rule:
+ *   - an import esbuild does not bundle (`external: true` in the metafile,
+ *     `build.mjs --externals`): a URL import (`import x from 'https://...'`,
+ *     or `import('https://...')`) stays in the output and the browser fetches
+ *     it. The build must leave nothing external.
+ *   - a dynamic `import()` whose argument is not a string literal
+ *     (`import(window.u)`): esbuild cannot bundle it and leaves the call, which
+ *     loads whatever URL it is given. networkUses reports it.
  */
 import { describe, it, expect } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
-import { bundleInputs, PORTAL as ROOT } from './helpers/bundle-inputs';
+import { bundleExternals, bundleInputs, PORTAL as ROOT } from './helpers/bundle-inputs';
 
 const HELPER = join('src', 'interactive', 'tools', '_common', 'api', 'api-fetch.js');
 
@@ -102,8 +112,9 @@ function kindFor(file: string): ts.ScriptKind {
   return ts.ScriptKind.JSX; // .js / .mjs / .jsx: JSX is a superset here
 }
 
-/** Each place `text` names a way to send a request, as `line:col name`;
- * throws when the parser reports a syntax error. */
+/** Each place `text` names a way to send a request, as `line:col name`
+ * (`line:col import()` for a dynamic import that does not name its module
+ * with a string literal); throws when the parser reports a syntax error. */
 export function networkUses(text: string, file = 'x.jsx'): string[] {
   const m = text.match(FRONTMATTER);
   const body = m ? '\n'.repeat(m[0].split('\n').length - 1) + text.slice(m[0].length) : text;
@@ -118,7 +129,13 @@ export function networkUses(text: string, file = 'x.jsx'): string[] {
     let name: string | null = null;
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) name = node.text;
     else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) name = node.text;
-    if (name !== null && NETWORK_NAMES.has(name)) {
+    // `import(expr)`: esbuild bundles the module only when expr is a string
+    // literal; anything else stays a call that loads whatever URL it is given.
+    else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const [arg] = node.arguments;
+      if (!arg || !(ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))) name = 'import()';
+    }
+    if (name !== null && (NETWORK_NAMES.has(name) || name === 'import()')) {
       const { line, character } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
       found.push(`${line + 1}:${character + 1} ${name}`);
     }
@@ -143,6 +160,12 @@ describe('network calls only in apiFetch', () => {
     // The helper itself must register: a scan that sees no fetch there
     // would see none anywhere.
     expect(networkUses(readFileSync(join(ROOT, HELPER), 'utf8'), HELPER).length).toBeGreaterThan(0);
+  }, 180_000);
+
+  it('the build leaves no import external (a URL import is fetched by the browser)', () => {
+    const externals = bundleExternals()
+      .map((e) => `${relative(ROOT, e.importer).split(sep).join('/')}: ${e.kind} ${e.path}`);
+    expect(externals, 'bundle the module (an npm dependency), or load data with fetchPageData').toEqual([]);
   }, 180_000);
 
   it('no source file but the helper names a way to send a request', () => {
@@ -226,8 +249,30 @@ describe('the scope is what esbuild bundles', () => {
     }
   });
 
+  it('reports a URL import, static or dynamic, as external; a bundled import is not', () => {
+    const dir = mkdtempSync(resolve(ROOT, '__network_probe_'));
+    try {
+      writeFileSync(resolve(dir, 'q.js'), 'export default 1;\n');
+      writeFileSync(resolve(dir, 'entry.jsx'), [
+        "import x from 'https://cdn.example.com/x.js';",
+        "import q from './q.js';",
+        "export default () => [x, q, import('https://cdn.example.com/y.js'), import('./q.js')];",
+      ].join('\n') + '\n');
+      const entry = resolve(dir, 'entry.jsx');
+      expect(bundleExternals(entry)).toEqual([
+        { importer: entry, path: 'https://cdn.example.com/x.js', kind: 'import-statement' },
+        { importer: entry, path: 'https://cdn.example.com/y.js', kind: 'dynamic-import' },
+      ]);
+      // Not an input: a scan of the inputs alone would not see it.
+      expect(bundleInputs(entry).some((p) => p.includes('cdn.example.com'))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 180_000);
+
   it('a build that fails throws rather than scanning nothing', () => {
     expect(() => bundledSources(join(ROOT, '__no_such_entry__.jsx'))).toThrow(/Command failed/);
+    expect(() => bundleExternals(join(ROOT, '__no_such_entry__.jsx'))).toThrow(/Command failed/);
   }, 180_000);
 });
 
@@ -246,6 +291,10 @@ describe('the check itself', () => {
     ['a destructured alias', 'const { fetch: go } = window; go(u);'],
     ['inside JSX', "const C = () => <button onClick={() => fetch('/x')} />;"],
     ['after frontmatter', "---\ntitle: x\n---\nfetch('/x')"],
+    ['a dynamic import of an expression', 'import(window.u)'],
+    ['a dynamic import of a variable', 'const u = x; import(u).then(f);'],
+    ['a dynamic import of a template with a substitution', 'import(`https://cdn/${v}.js`)'],
+    ['a dynamic import of a concatenation', "import('https://cdn/' + v)"],
   ])('finds %s', (_why, src) => {
     expect(networkUses(src)).not.toEqual([]);
   });
@@ -255,6 +304,9 @@ describe('the check itself', () => {
     ['another name containing fetch', 'fetchMetrics(t); const prefetch = 1; refetch();'],
     ['a sentence mentioning fetch', "t('could not fetch the data')"],
     ['a comment', '// fetch(url) used to be here'],
+    // esbuild bundles these (a URL one is left external: the --externals check).
+    ['a dynamic import of a string literal', "import('./x.js'); import(`./y.js`);"],
+    ['a static import', "import x from './x.js';"],
   ])('ignores %s', (_why, src) => {
     expect(networkUses(src)).toEqual([]);
   });

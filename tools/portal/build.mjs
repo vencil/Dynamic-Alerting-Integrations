@@ -34,6 +34,12 @@
  *                               # the manifest's entries unless files are given
  *                               # (#4292: the palette lint's scope is checked
  *                               # against them, tests/eslint-palette-rule.test.ts)
+ *   node build.mjs --externals [entry.jsx ...]
+ *                               # same build, but print the imports esbuild left
+ *                               # out of the bundle (`external: true` in the
+ *                               # metafile) as JSON [{importer, path, kind}]: a
+ *                               # URL import stays an import the browser fetches
+ *                               # (#4440, tests/network-calls-only-in-api-fetch.test.ts)
  *   node build.mjs --tailwind-baseline
  *                               # rewrite tailwind-baseline.json to the counts
  *                               # the bundle measures now (tailwind-build.mjs)
@@ -222,15 +228,35 @@ function metafileInputs(metafile) {
     (/^(?:[\w-]+:|<)/.test(p) ? p : resolve(process.cwd(), p)));
 }
 
-/** The bundle's inputs (metafileInputs). Builds in memory; writes nothing. */
-async function bundleInputs(entryPoints) {
+/**
+ * Every import esbuild did not bundle (`external: true` in the metafile), as
+ * {importer, path, kind}, importer named as metafileInputs names it. esbuild
+ * marks a URL import (`import x from 'https://...'`) external on its own and
+ * leaves it in the output, where the browser fetches it: it is in no input's
+ * text that a scan of the inputs would read as a request (#4440).
+ */
+function metafileExternals(metafile) {
+  const importers = metafileInputs(metafile);
+  return Object.values(metafile.inputs).flatMap((input, i) =>
+    (input.imports || [])
+      .filter((imp) => imp.external)
+      .map((imp) => ({ importer: importers[i], path: imp.path, kind: imp.kind })));
+}
+
+/** An in-memory build of *entryPoints* with its metafile; writes nothing. */
+async function inMemoryMetafile(entryPoints) {
   const result = await esbuild.build({
     ...buildConfig(entryPoints),
     write: false,
     metafile: true,
     logLevel: 'silent',
   });
-  return metafileInputs(result.metafile);
+  return result.metafile;
+}
+
+/** The bundle's inputs (metafileInputs). Builds in memory; writes nothing. */
+async function bundleInputs(entryPoints) {
+  return metafileInputs(await inMemoryMetafile(entryPoints));
 }
 
 /**
@@ -278,15 +304,18 @@ async function main() {
     return;
   }
 
-  if (process.argv.includes('--inputs')) {
-    const given = process.argv.slice(process.argv.indexOf('--inputs') + 1);
+  for (const flag of ['--inputs', '--externals']) {
+    if (!process.argv.includes(flag)) continue;
+    const given = process.argv.slice(process.argv.indexOf(flag) + 1);
     const points = given.length
       ? Object.fromEntries(given.map((f, i) => [`given${i}`, resolve(f)]))
       : manifestEntryPoints(entries);
     if (Object.keys(points).length === 0) {
-      throw new Error('manifest.json lists no entries: no inputs to report');
+      throw new Error(`manifest.json lists no entries: no ${flag.slice(2)} to report`);
     }
-    process.stdout.write(JSON.stringify(await bundleInputs(points)));
+    const metafile = await inMemoryMetafile(points);
+    const report = flag === '--inputs' ? metafileInputs(metafile) : metafileExternals(metafile);
+    process.stdout.write(JSON.stringify(report));
     return;
   }
 

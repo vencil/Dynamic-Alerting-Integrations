@@ -14,15 +14,37 @@ import { fileURLToPath } from 'node:url';
 
 export const PORTAL = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** The metafile inputs for *entryFiles*, or for the manifest's entries when none are given. */
-export function bundleInputs(...entryFiles: string[]): string[] {
-  const stdout = execFileSync(process.execPath, ['build.mjs', '--inputs', ...entryFiles], {
+const report = (flag: '--inputs' | '--externals', entryFiles: string[]): unknown =>
+  JSON.parse(execFileSync(process.execPath, ['build.mjs', flag, ...entryFiles], {
     // stderr piped: a build error lands in the thrown error, not the log.
     cwd: PORTAL, encoding: 'utf8', timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const inputs: unknown = JSON.parse(stdout);
+  }));
+
+/** The metafile inputs for *entryFiles*, or for the manifest's entries when none are given. */
+export function bundleInputs(...entryFiles: string[]): string[] {
+  const inputs = report('--inputs', entryFiles);
   if (!Array.isArray(inputs) || inputs.length === 0) {
     throw new Error('esbuild metafile has no inputs');
   }
   return inputs as string[];
+}
+
+/** An import esbuild left out of the bundle (`external: true` in the metafile). */
+export interface ExternalImport {
+  importer: string;
+  path: string;
+  kind: string;
+}
+
+/**
+ * The imports the build left external (`build.mjs --externals`, #4440): a URL
+ * import stays in the output as an import the browser fetches. Same build as
+ * bundleInputs; a build error throws, and so does output that is not a list.
+ */
+export function bundleExternals(...entryFiles: string[]): ExternalImport[] {
+  const externals = report('--externals', entryFiles);
+  if (!Array.isArray(externals)) {
+    throw new Error('build.mjs --externals did not print a list');
+  }
+  return externals as ExternalImport[];
 }
