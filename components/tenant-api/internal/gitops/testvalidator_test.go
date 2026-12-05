@@ -40,5 +40,5 @@ func validate(configDir, tenantID, tenantFilePath, yamlContent string) (errs, no
 	if configDir != "" {
 		walk = testTreeWalk(configDir)
 	}
-	return validateReplacing(configDir, tenantID, tenantFilePath, yamlContent, false, nil, walk)
+	return validateReplacing(configDir, tenantID, tenantFilePath, yamlContent, false, nil, fixedLoadAt, walk)
 }

@@ -6,8 +6,10 @@ import (
 )
 
 // fixedNow is the instant this package's tests resolve at when the instant
-// itself is not what they test (#3368). pkg/config reads no wall clock, so
-// every resolve is handed one, and a test never reads time.Now() for it: a
+// itself is not what they test (#3368). No resolve or load entry of
+// pkg/config reads the wall clock — each takes its instant from the caller,
+// and a zero one panics (mustAt, #4458) — so every one is handed an instant,
+// and a test never reads time.Now() for it: a
 // `window:` is half-open [start, end) like Alertmanager's time_intervals, so
 // "00:00-23:59" is shut for the whole 23:59 minute and a wall-clock test
 // fails one run in 1440. 10:00 UTC is inside every "always on" window the
