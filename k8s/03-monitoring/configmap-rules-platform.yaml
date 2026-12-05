@@ -205,10 +205,15 @@ data:
     \ is missing or not a\n\n        directory. root_unreadable = it exists but cannot\
     \ be listed\n\n        (permissions; log \"cannot list config directory\").\n\n\
     \        empty_tree = it holds no usable config file (all deleted, or\n\n    \
-    \    none readable — see da_config_unreadable_files). Once the\n\n        cause\
-    \ is fixed the next tick reloads the\n\n        tree (pending edits included),\
-    \ no restart needed, and the\n\n        alert resolves once that tick''s successful\
-    \ scan is scraped.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
+    \    none readable — see da_config_unreadable_files).\n\n        mount_decode\
+    \ = -config-decode-dir could not decode the\n\n        path-encoded ConfigMap\
+    \ mount (log \"decode the ConfigMap\n\n        mount ...\"). encoded_mount = the\
+    \ mount carries the\n\n        path-encoding marker but the exporter runs without\n\
+    \n        -config-decode-dir: turn the chart''s thresholdConfig.pathEncoded\n\n\
+    \        on. Once the\n\n        cause is fixed the next tick reloads the\n\n\
+    \        tree (pending edits included), no restart needed, and the\n\n       \
+    \ alert resolves once that tick''s successful scan is scraped.\n\n        '\n\
+    \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
     \      summary: Threshold-exporter conf.d unscannable for >5m ({{ $labels.reason\
     \ }}) — config frozen at last good state\n  - alert: ConfigExpiryRebuildOverdue\n\
     \    expr: \"max without (instance, pod) (\\n  (da_config_valid_until_unixtime_seconds\

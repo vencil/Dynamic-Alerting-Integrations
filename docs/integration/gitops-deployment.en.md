@@ -208,7 +208,9 @@ python3 scripts/ops/configmap_assemble.py \
   mount into an emptyDir — decoding when the marker is there, as it is when
   it is not — and loads that; inheritance and hot reload behave as for the
   tree read directly). ⚠️ An exporter with it turned off refuses a ConfigMap
-  carrying the marker by name and keeps serving its previous config; the
+  carrying the marker by name and keeps serving its previous config
+  (alert `ConfigScanFailing`, `reason="encoded_mount"`; a decode that itself
+  fails is `reason="mount_decode"`); the
   chart's config-validation CronJob decodes before it validates. A flat `CONFDIR` assembles to
   a ConfigMap with no marker and byte-identical keys to before. A
   `.`-prefixed directory is not read by the exporter and does not ship.
