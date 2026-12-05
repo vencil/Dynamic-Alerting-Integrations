@@ -9,8 +9,9 @@ offline use. Two ways it used to go wrong silently:
   into the release image.
 
 What is downloaded is read from the script's own ``RESOURCES`` table, never
-from a list written here: a row added without a sha256 or a URL fetched from
-outside the table is a red test.
+from a list written here: a row without a sha256 is a red test, and so is a
+literal URL anywhere in the script that is not a table row. A URL assembled
+at runtime (from variables) is not seen by that check.
 
 The behavioural tests put a fake ``curl`` first on PATH, so they run offline.
 The real sha256 values are checked only by an actual download
@@ -41,7 +42,7 @@ while (( $# )); do
   case "$1" in
     -o) out="$2"; shift ;;
     --proto|--proto-redir) shift ;;
-    --fail) fail=1 ;;
+    --fail|--fail-with-body) fail=1 ;;
     --*) ;;
     -*) if [[ "$1" == *f* ]]; then fail=1; fi ;;
     *) url="$1" ;;
@@ -90,7 +91,7 @@ def _run(script: Path, vendor: Path, tmp_path: Path, mode: str, *argv: str
     curl.write_text(_FAKE_CURL, encoding="utf-8")
     curl.chmod(curl.stat().st_mode | stat.S_IXUSR)
     env = dict(os.environ, PATH=f"{fake_bin}{os.pathsep}{os.environ['PATH']}",
-               VENDOR_DIR=str(vendor), FAKE_CURL_MODE=mode)
+               DA_VENDOR_DIR=str(vendor), FAKE_CURL_MODE=mode)
     return subprocess.run([_bash(), str(script), *argv], cwd=tmp_path, env=env,
                           capture_output=True, text=True, encoding="utf-8",
                           timeout=60, check=False)
@@ -229,3 +230,28 @@ def test_a_bad_download_does_not_replace_a_good_file(tmp_path: Path) -> None:
     proc = _run(script, vendor, tmp_path, "junk")
     assert proc.returncode != 0
     assert {p.name: p.read_bytes() for p in vendor.iterdir()} == before
+
+
+def test_a_vendor_path_with_a_backslash_still_verifies(tmp_path: Path) -> None:
+    r"""GNU sha256sum, given a file name containing ``\``, prefixes its output
+    with ``\``; hashing stdin keeps the digest clean for any path."""
+    script = _served_copy(tmp_path)
+    vendor = tmp_path / "vendor\\dir"
+    proc = _run(script, vendor, tmp_path, "serve")
+    assert proc.returncode == 0, proc.stderr
+    check = _run(script, vendor, tmp_path, "serve", "--check")
+    assert check.returncode == 0, check.stdout
+
+
+def test_a_stray_vendor_dir_in_the_environment_is_ignored(tmp_path: Path) -> None:
+    """Only the namespaced DA_VENDOR_DIR redirects the script; a VENDOR_DIR
+    left in a developer's shell must not."""
+    stray = tmp_path / "stray"
+    stray.mkdir()
+    env = {k: v for k, v in os.environ.items() if k != "DA_VENDOR_DIR"}
+    env["VENDOR_DIR"] = str(stray)
+    proc = subprocess.run([_bash(), str(_SCRIPT), "--check"], cwd=tmp_path, env=env,
+                          capture_output=True, text=True, encoding="utf-8",
+                          timeout=30, check=False)
+    assert str(stray) not in proc.stdout, proc.stdout
+    assert "docs/assets/vendor" in proc.stdout, proc.stdout

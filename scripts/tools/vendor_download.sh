@@ -11,7 +11,9 @@
 # and leaves nothing behind.
 set -euo pipefail
 
-VENDOR_DIR="${VENDOR_DIR:-docs/assets/vendor}"
+# DA_VENDOR_DIR exists for tests only; the namespaced name keeps a stray
+# VENDOR_DIR in a developer's shell from redirecting make vendor-download.
+VENDOR_DIR="${DA_VENDOR_DIR:-docs/assets/vendor}"
 MODE=download
 
 # The modes are exclusive: a second argument is an error, never silently dropped.
@@ -50,11 +52,13 @@ while read -r file sha url extra; do
   fi
 done <<< "$RESOURCES"
 
+# Hash from stdin: given a path containing `\` or a newline, GNU sha256sum
+# prefixes its output with `\`, which would make a good file read as a mismatch.
 sha256_of() {
   if command -v sha256sum > /dev/null 2>&1; then
-    sha256sum "$1" | cut -d' ' -f1
+    sha256sum < "$1" | cut -d' ' -f1
   else
-    shasum -a 256 "$1" | cut -d' ' -f1
+    shasum -a 256 < "$1" | cut -d' ' -f1
   fi
 }
 
