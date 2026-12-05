@@ -3011,6 +3011,17 @@ def test_a_flag_expression_that_resolves_to_nothing_is_unresolved_not_absent():
 # test_output_write_sites_stay_guarded for a raw sink) — which sees the shape
 # of the code, never the rc an operator gets.
 NO_ROW: dict[Key, str] = {
+    ("dx/measure_judgement_budget.py", "--work-dir"):
+        "#3981. A clean run needs helm, da-guard, the rendered chart and at "
+        "least as many CPUs as the chart's limit, and takes minutes; this "
+        "suite does not run it. The tool's own writes there are the kept "
+        "directory (ensure_dir, flag --work-dir), the job directories in it "
+        "and result.json (write_operator_output, flag --work-dir). What "
+        "speaks for them: tests/dx/test_measure_judgement_budget.py — a "
+        "--work-dir that cannot be made, or a result.json that cannot be "
+        "written, is rc 2, one line naming the flag; a job directory that "
+        "cannot be made is rc 2 naming it; the weekly workflow's result.json "
+        "is written there.",
     ("dx/generate_rulepack_derived.py", "--rule-packs-dir"):
         "#3981, fifth batch. The flag names the INPUT directory, whose packs "
         "the tool rewrites in place: a row's bad-path shapes (a missing "
@@ -3093,7 +3104,7 @@ NO_ROW: dict[Key, str] = {
         "`test_a_timings_file_that_cannot_be_written_names_the_flag` (the file "
         "write, with gh stubbed out).",
 }
-_NO_ROW_CEILING = 8
+_NO_ROW_CEILING = 9
 
 
 def test_every_flag_named_at_a_writer_has_a_row():
