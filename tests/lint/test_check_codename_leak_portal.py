@@ -521,6 +521,8 @@ _BARREL3 = {"src/barrel3.js": f"import * as a from '{_API_FROM_SRC}';\nexport de
 _BARREL4 = {"src/barrel5.js": f"export * as x from '{_API_FROM_SRC}';\n",
             "src/barrel4.js": "export * from './barrel5.js';\n"}
 _NS_WHY = "used other than as ns.name or ns['literal']"
+_DYN_WHY = "loads a module whose name is not a literal"
+_EVAL_WHY = "code built at run time"
 
 
 @pytest.mark.parametrize("call,extra,imports,files,why", [
@@ -564,6 +566,27 @@ _NS_WHY = "used other than as ns.name or ns['literal']"
      _BARREL2, "reached through another namespace"),
     ("import('./interactive/tools/_common/api/api-fetch.js').then((m) => m)", "", "", None,
      "a module that holds fetchPageData"),
+    # round 4 S-b: a namespace handed on as `export default a` (ExportAssignment),
+    # read through a computed key; and require() of the module by its literal name
+    ("f('page.json')", "const k = 'fetchPageData'; const f = d[k];\n",
+     "import d from './barrel3.js';\n", _BARREL3, _NS_WHY),
+    ("f('page.json')", f"const m = require('{_FROM_TOOL}'); const k = 'fetchPageData';"
+     " const f = m[k];\n", "", None, "a module that holds fetchPageData"),
+    # round 4 S-a: import() / require() of a module whose name is not a literal
+    # (esbuild expands a template import into every file it can match)
+    ("import(`./interactive/tools/_common/api/${n}.js`)"
+     ".then((m) => Reflect.get(m, k)('page.json'))",
+     "const n = 'api-fetch'; const k = 'fetchPageData';\n", "", None, _DYN_WHY),
+    ("import(`./interactive/tools/_common/api/${n}.js`)"
+     ".then((m) => { const f = m[k]; f('page.json'); })",
+     "const n = 'api-fetch'; const k = 'fetchPageData';\n", "", None, _DYN_WHY),
+    ("f('page.json')", f"const s = '{_FROM_TOOL}'; const k = 'fetchPageData';"
+     " const m = require(s); const f = m[k];\n",
+     "", None, _DYN_WHY),
+    # round 4 N-a: code built at run time
+    ("eval(\"fetchPageData('page.json')\")", "", None, None, _EVAL_WHY),
+    ("new Function('n', \"return n\")('page.json')", "", "", None, _EVAL_WHY),
+    ("Function('return 1')()", "", "", None, _EVAL_WHY),
 ])
 def test_a_fetch_whose_file_cannot_be_told_is_exit_2(tmp_path, monkeypatch, capsys,
                                                      call, extra, imports, files, why):
@@ -591,6 +614,50 @@ def test_a_namespace_read_by_name_is_fine(tmp_path, monkeypatch, capsys, call, i
     rc, out = _layer1(monkeypatch, capsys, "--ci")
     assert rc == 0, out
     assert ccl.is_portal_file(root / "docs" / "assets" / "page.json")
+
+
+@pytest.mark.parametrize("body", [
+    "export const g = () => api!.fetchPageData('page.json');\n",
+    "export const g = () => (api as any).fetchPageData('page.json');\n",
+    "export const g = () => (api).fetchPageData('page.json');\n",
+    "export const g = (api: number) => String(api);\n",       # a local by the same name
+])
+def test_a_wrapped_or_shadowed_namespace_fails_closed(tmp_path, monkeypatch, capsys, body):
+    """Round 4 N-b (documented in lint-policy): the use walk matches by name
+    and reads only `ns.name` / `ns['literal']` right on the binding, so a TS
+    `ns!` / `ns as X`, a parenthesised `(ns).x` and a local that shadows the
+    namespace are exit 2, not read through."""
+    _require_bundler()
+    root = _fetching_fixture(tmp_path, "g()", imports="import { g } from './use.ts';\n",
+                             files={"src/use.ts": f"import * as api from '{_API_FROM_SRC}';\n"
+                                                  + body},
+                             data='{"title": "ok"}\n')
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2 and _NS_WHY in out and "src/use.ts:2:" in out, out
+
+
+#: A module that re-exports fetchPageData and has a default export of its own.
+_COMP = {"src/comp.js": f"export * from '{_API_FROM_SRC}';\n"
+                        "export default function Comp() { return null; }\n",
+         "src/comp2.js": "export { default as Comp } from './comp.js';\n"}
+
+
+@pytest.mark.parametrize("imports", [
+    "import Comp from './comp.js';\n",
+    "import { Comp } from './comp2.js';\n",
+])
+def test_the_default_export_of_a_module_that_holds_fetch_page_data_is_not_its_namespace(
+        tmp_path, monkeypatch, capsys, imports):
+    """Round 4 S-c: a module's default export is whatever it exports as
+    default, not the module's namespace; a component next to `export *` from
+    api-fetch, used as a value, is no exit 2."""
+    _require_bundler()
+    root = _fetching_fixture(tmp_path, "String(Comp)", imports=imports, files=_COMP,
+                             data='{"title": "ok"}\n')
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 0, out
 
 
 def test_a_computed_call_in_a_file_that_cannot_reach_fetch_page_data_is_fine(
