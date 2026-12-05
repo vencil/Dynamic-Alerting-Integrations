@@ -292,6 +292,15 @@ func (m *ConfigManager) now() time.Time {
 	return m.clock.Now()
 }
 
+// walkClock is the clock this manager's conf.d walks age mtimes against:
+// walkNow when a test set one, the wall clock otherwise (see walkNow).
+func (m *ConfigManager) walkClock() func() time.Time {
+	if m.walkNow == nil {
+		return time.Now
+	}
+	return m.walkNow
+}
+
 // debouncePending reports whether a debounced reload is scheduled and has
 // not fired yet.
 func (m *ConfigManager) debouncePending() bool {
@@ -436,7 +445,7 @@ func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reload
 	var scan *treeScan
 	scanErr := m.prepareScanRoot()
 	if scanErr == nil {
-		scan, scanErr = scanDirTree(m.path, prior.tree, m.getMetrics(), m.getLogger())
+		scan, scanErr = scanDirTreeAt(m.path, prior.tree, m.getMetrics(), m.getLogger(), m.walkClock())
 	}
 	if scanErr == nil {
 		scanErr = scanVerdict(scan, m.path) // duplicate tenant, unlistable root, empty tree (#2592)

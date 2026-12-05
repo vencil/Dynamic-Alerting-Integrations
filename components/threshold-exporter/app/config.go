@@ -293,6 +293,21 @@ type ConfigManager struct {
 	// same contract as onReloadTenantParse.
 	reloadMergeRead func(absPath string) ([]byte, error)
 
+	// walkNow is the conf.d walk's clock, nil in production (= time.Now;
+	// #4458): the instant the mtime fast-path ages a file's KERNEL mtime
+	// against (config.TreeScanMtimeGuard). Deliberately not `clock`: a
+	// clockwork.FakeClock is not comparable to kernel mtimes, so wiring the
+	// walk to it would turn every fake-clock test into a cold re-read. A
+	// test that depends on whether a file is inside or past the guard sets
+	// it from the file's own mtime (pinWalkClock), so the verdict no longer
+	// rides on how long the test took or on what the wall clock reads.
+	// It is the walk's whole clock (ScanOptions.Now), so it also stamps
+	// ObserveScanElapsed and SetLastScanComplete: a test that pins it reads
+	// the file's mtime back from the last-scan-complete gauge.
+	// Per-manager, set before the tick, read on the reloading goroutine —
+	// same contract as onReloadTenantParse.
+	walkNow func() time.Time
+
 	// clock abstracts time.NewTicker / time.AfterFunc so tests can drive
 	// the WatchLoop ticker + debounce timer deterministically with a
 	// clockwork.FakeClock instead of time.Sleep'ing for real wall-clock
@@ -1619,7 +1634,7 @@ func (m *ConfigManager) fullDirLoad() error {
 	tree := m.flat.tree
 	m.mu.RUnlock()
 
-	scan, err := scanDirTree(m.path, tree, m.getMetrics(), m.getLogger())
+	scan, err := scanDirTreeAt(m.path, tree, m.getMetrics(), m.getLogger(), m.walkClock())
 	if err != nil {
 		return err
 	}
@@ -2230,7 +2245,7 @@ func (m *ConfigManager) detectChange() (bool, string, error) {
 	priorHierHashes := m.hierarchy.hashes
 	m.mu.RUnlock()
 
-	scan, err := scanDirTree(m.path, tree, m.getMetrics(), m.getLogger())
+	scan, err := scanDirTreeAt(m.path, tree, m.getMetrics(), m.getLogger(), m.walkClock())
 	// A duplicate tenant is a scan error in BOTH modes (#2452). Flat mode
 	// used to ignore the Conflict here: the composite hash still moved, so
 	// every tick scheduled a reload and the reload's own scan rejected it —

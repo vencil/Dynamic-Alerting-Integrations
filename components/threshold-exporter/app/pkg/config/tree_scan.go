@@ -457,6 +457,19 @@ func (s *TreeScan) InheritanceGraph() *InheritanceGraph {
 // AND TenantIDs without being read. prior may be nil (cold scan: every file
 // is read and cached).
 //
+// Permission-only changes are not seen by the fast-path (#4458): chmod (or
+// chown, an ACL change) moves neither ModTime nor Size, so a file that was
+// read once and then made unreadable (a tenant file whose prior is
+// ParseFailed is always re-read; reserved `_` files are never parsed here,
+// so never ParseFailed, and are reused even when their parse downstream
+// fails) keeps being reused by every scan that runs more than the guard
+// after its mtime (when the chmod happened does not matter; with the default
+// 30s interval that is nearly every scan) —
+// no `cannot read` WARN, no Unreadable entry (da_config_unreadable_files /
+// da_config_defaults_unusable stay 0) and its tenants keep being served —
+// until its mtime or size changes, or a cold scan (a restart) reads it and
+// drops it. Pinned by TestUnreadableFilesGauge_PermissionDeniedPastGuard.
+//
 // obs may be nil (a TRUE nil interface — see ScanObserver for the typed-nil
 // trap): parse failures are then logged but not counted and no scan metric
 // is touched. This is the flat wrapper's historical contract; every manager
