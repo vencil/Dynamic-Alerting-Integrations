@@ -35,14 +35,19 @@
  *                               # (#4292: the palette lint's scope is checked
  *                               # against them, tests/eslint-palette-rule.test.ts)
  *   node build.mjs --externals [entry.jsx ...]
- *                               # same build, but print the imports esbuild left
- *                               # out of the bundle (`external: true` in the
- *                               # metafile) as JSON [{importer, path, kind}]: a
- *                               # URL import stays an import the browser fetches
- *                               # (#4440, tests/network-calls-only-in-api-fetch.test.ts)
+ *                               # same build, but print JSON {entries, externals}:
+ *                               # the entry files esbuild built (absolute), and
+ *                               # the imports it left out of the bundle
+ *                               # (`external: true` in the metafile) as
+ *                               # [{importer, path, kind}]: a URL import stays an
+ *                               # import the browser fetches (#4440,
+ *                               # tests/network-calls-only-in-api-fetch.test.ts)
  *   node build.mjs --tailwind-baseline
  *                               # rewrite tailwind-baseline.json to the counts
  *                               # the bundle measures now (tailwind-build.mjs)
+ *
+ * --inputs, --externals and --tailwind-baseline each pick what the run does:
+ * give more than one and the build refuses (exit 2) rather than doing one.
  */
 
 import * as esbuild from 'esbuild';
@@ -243,6 +248,21 @@ function metafileExternals(metafile) {
       .map((imp) => ({ importer: importers[i], path: imp.path, kind: imp.kind })));
 }
 
+/**
+ * Which of *entryPoints* ({name: path}) the build bundled, absolute, as the
+ * metafile's outputs record them (not echoed from what was asked): a check
+ * that reports what the build left external names what it looked at (#4440).
+ * A module split out by a dynamic import is an output with an entryPoint
+ * too; only the requested entries are listed.
+ */
+function metafileEntries(metafile, entryPoints) {
+  const asked = new Set(Object.values(entryPoints));
+  return [...new Set(Object.values(metafile.outputs)
+    .filter((out) => out.entryPoint)
+    .map((out) => resolve(process.cwd(), out.entryPoint)))]
+    .filter((p) => asked.has(p));
+}
+
 /** An in-memory build of *entryPoints* with its metafile; writes nothing. */
 async function inMemoryMetafile(entryPoints) {
   const result = await esbuild.build({
@@ -289,7 +309,15 @@ function tailwindWatchPlugin() {
   };
 }
 
+/** The flags that choose what a run does; at most one may be given. */
+const MODE_FLAGS = ['--inputs', '--externals', '--tailwind-baseline'];
+
 async function main() {
+  const modes = MODE_FLAGS.filter((f) => process.argv.includes(f));
+  if (modes.length > 1) {
+    console.error(`[portal-build] ${modes.join(' and ')} each choose what to do: give one`);
+    process.exit(2);
+  }
   const watch = process.argv.includes('--watch');
   const entries = await loadManifest();
 
@@ -314,7 +342,9 @@ async function main() {
       throw new Error(`manifest.json lists no entries: no ${flag.slice(2)} to report`);
     }
     const metafile = await inMemoryMetafile(points);
-    const report = flag === '--inputs' ? metafileInputs(metafile) : metafileExternals(metafile);
+    const report = flag === '--inputs'
+      ? metafileInputs(metafile)
+      : { entries: metafileEntries(metafile, points), externals: metafileExternals(metafile) };
     process.stdout.write(JSON.stringify(report));
     return;
   }

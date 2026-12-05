@@ -31,8 +31,21 @@
  *   - a dynamic `import()` whose argument is not a string literal
  *     (`import(window.u)`): esbuild cannot bundle it and leaves the call, which
  *     loads whatever URL it is given. networkUses reports it.
+ * `eval` and `Function` (`new Function(...)`) are reported too: code built
+ * from text at run time is code no scan of the source can read (#4440).
+ *
+ * Both scans read the manifest's every entry, and say so: the externals
+ * report names the entries it built, and the inputs include every entry
+ * file, so "nothing found" cannot come from looking at less.
+ *
+ * What this does NOT cover: the host pages. jsx-loader.html and
+ * interactive/index.html are not bundled; a <script src>, <link href> or a
+ * request written in them, and what the resources they load do, are outside
+ * this check. It speaks for the code the portal build bundles, not for every
+ * request a portal page makes.
  */
 import { describe, it, expect } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
@@ -42,6 +55,14 @@ const HELPER = join('src', 'interactive', 'tools', '_common', 'api', 'api-fetch.
 
 /** Ways a page can send a request. */
 export const NETWORK_NAMES = new Set(['fetch', 'XMLHttpRequest', 'EventSource', 'WebSocket', 'sendBeacon']);
+
+/** Ways to run code made from text at run time, which no scan of the source reads. */
+export const CODE_FROM_TEXT = new Set(['eval', 'Function']);
+
+/** Every entry file the manifest names: the scope both scans must cover. */
+const manifestEntryFiles = (): string[] =>
+  (JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8')).entries as string[])
+    .map((name) => join(ROOT, 'entries', `${name}.entry.jsx`));
 
 const SOURCE = /\.(?:[mc]?js|jsx|[mc]?ts|tsx)$/;
 // Same as vitest.config.ts / build.mjs: the YAML preamble is not JS.
@@ -135,7 +156,7 @@ export function networkUses(text: string, file = 'x.jsx'): string[] {
       const [arg] = node.arguments;
       if (!arg || !(ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))) name = 'import()';
     }
-    if (name !== null && (NETWORK_NAMES.has(name) || name === 'import()')) {
+    if (name !== null && (NETWORK_NAMES.has(name) || CODE_FROM_TEXT.has(name) || name === 'import()')) {
       const { line, character } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
       found.push(`${line + 1}:${character + 1} ${name}`);
     }
@@ -157,13 +178,18 @@ describe('network calls only in apiFetch', () => {
     expect(rel).toContain(HELPER);
     expect(rel.some((f) => f.startsWith('entries' + sep))).toBe(true);
     expect(rel.length).toBeGreaterThan(50);
+    // Every manifest entry, not just some: an empty result means nothing found.
+    expect(files().filter((f) => manifestEntryFiles().includes(f)).sort()).toEqual(manifestEntryFiles().sort());
     // The helper itself must register: a scan that sees no fetch there
     // would see none anywhere.
     expect(networkUses(readFileSync(join(ROOT, HELPER), 'utf8'), HELPER).length).toBeGreaterThan(0);
   }, 180_000);
 
   it('the build leaves no import external (a URL import is fetched by the browser)', () => {
-    const externals = bundleExternals()
+    const { entries, externals: found } = bundleExternals();
+    // What was looked at: every manifest entry, so [] below means none, not "not looked".
+    expect([...entries].sort()).toEqual(manifestEntryFiles().sort());
+    const externals = found
       .map((e) => `${relative(ROOT, e.importer).split(sep).join('/')}: ${e.kind} ${e.path}`);
     expect(externals, 'bundle the module (an npm dependency), or load data with fetchPageData').toEqual([]);
   }, 180_000);
@@ -259,7 +285,9 @@ describe('the scope is what esbuild bundles', () => {
         "export default () => [x, q, import('https://cdn.example.com/y.js'), import('./q.js')];",
       ].join('\n') + '\n');
       const entry = resolve(dir, 'entry.jsx');
-      expect(bundleExternals(entry)).toEqual([
+      const report = bundleExternals(entry);
+      expect(report.entries).toEqual([entry]);
+      expect(report.externals).toEqual([
         { importer: entry, path: 'https://cdn.example.com/x.js', kind: 'import-statement' },
         { importer: entry, path: 'https://cdn.example.com/y.js', kind: 'dynamic-import' },
       ]);
@@ -268,6 +296,15 @@ describe('the scope is what esbuild bundles', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  }, 180_000);
+
+  it.each([
+    ['--externals', '--inputs'], ['--inputs', '--externals'], ['--inputs', '--tailwind-baseline'],
+  ])('refuses %s with %s (exit 2), rather than doing one of them', (a, b) => {
+    const run = spawnSync(process.execPath, ['build.mjs', a, b], { cwd: ROOT, encoding: 'utf8', timeout: 120_000 });
+    expect(run.status).toBe(2);
+    expect(run.stderr).toMatch(/each choose what to do: give one/);
+    expect(run.stdout).toBe('');
   }, 180_000);
 
   it('a build that fails throws rather than scanning nothing', () => {
@@ -291,6 +328,11 @@ describe('the check itself', () => {
     ['a destructured alias', 'const { fetch: go } = window; go(u);'],
     ['inside JSX', "const C = () => <button onClick={() => fetch('/x')} />;"],
     ['after frontmatter', "---\ntitle: x\n---\nfetch('/x')"],
+    ['eval', 'eval(src)'],
+    ['indirect eval', '(0, window.eval)(src)'],
+    ['new Function', "new Function('return 1')"],
+    ['Function called', "Function('return 1')()"],
+    ['an alias of Function', 'const F = globalThis.Function; F(src);'],
     ['a dynamic import of an expression', 'import(window.u)'],
     ['a dynamic import of a variable', 'const u = x; import(u).then(f);'],
     ['a dynamic import of a template with a substitution', 'import(`https://cdn/${v}.js`)'],
@@ -307,6 +349,8 @@ describe('the check itself', () => {
     // esbuild bundles these (a URL one is left external: the --externals check).
     ['a dynamic import of a string literal', "import('./x.js'); import(`./y.js`);"],
     ['a static import', "import x from './x.js';"],
+    ['the word function', "const f = function () {}; typeof f === 'function';"],
+    ['a name containing eval', 'evaluate(x); const evalMode = 1;'],
   ])('ignores %s', (_why, src) => {
     expect(networkUses(src)).toEqual([]);
   });

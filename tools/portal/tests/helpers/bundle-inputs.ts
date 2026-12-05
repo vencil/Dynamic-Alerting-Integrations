@@ -36,15 +36,25 @@ export interface ExternalImport {
   kind: string;
 }
 
+/** What `build.mjs --externals` reports. */
+export interface ExternalsReport {
+  /** The entry files the build bundled (absolute), from the metafile's outputs. */
+  entries: string[];
+  /** The imports it left out of the bundle. */
+  externals: ExternalImport[];
+}
+
 /**
  * The imports the build left external (`build.mjs --externals`, #4440): a URL
  * import stays in the output as an import the browser fetches. Same build as
- * bundleInputs; a build error throws, and so does output that is not a list.
+ * bundleInputs, and it names the entries it built, so an empty list can be
+ * told apart from a build that looked at less than it should. A build error
+ * throws, and so does output of any other shape.
  */
-export function bundleExternals(...entryFiles: string[]): ExternalImport[] {
-  const externals = report('--externals', entryFiles);
-  if (!Array.isArray(externals)) {
-    throw new Error('build.mjs --externals did not print a list');
+export function bundleExternals(...entryFiles: string[]): ExternalsReport {
+  const out = report('--externals', entryFiles) as Partial<ExternalsReport> | null;
+  if (!out || !Array.isArray(out.entries) || !Array.isArray(out.externals) || out.entries.length === 0) {
+    throw new Error('build.mjs --externals did not print {entries: [...], externals: [...]} with entries');
   }
-  return externals as ExternalImport[];
+  return out as ExternalsReport;
 }
