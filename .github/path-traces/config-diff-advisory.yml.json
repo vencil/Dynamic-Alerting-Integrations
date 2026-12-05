@@ -2,7 +2,6 @@
   "jobs": {
     "config-diff": {
       "files": [
-        ".gitattributes",
         ".github/actions/go-build-cache/action.yml",
         ".python-version",
         "Makefile",
@@ -426,6 +425,8 @@
         "components/threshold-exporter/app/pkg/config/parse_verdict_bench_test.go",
         "components/threshold-exporter/app/pkg/config/parse_verdict_cache_test.go",
         "components/threshold-exporter/app/pkg/config/parse_verdict_test.go",
+        "components/threshold-exporter/app/pkg/config/partition_owners.go",
+        "components/threshold-exporter/app/pkg/config/partition_owners_test.go",
         "components/threshold-exporter/app/pkg/config/platform_alias_layer_test.go",
         "components/threshold-exporter/app/pkg/config/platform_overlay.go",
         "components/threshold-exporter/app/pkg/config/platform_overlay_test.go",
@@ -608,6 +609,7 @@
         "scripts/tools/ops/_grar_routes.py",
         "scripts/tools/ops/_grar_validate.py",
         "scripts/tools/ops/_render_diff.py",
+        "scripts/tools/ops/_rule_packs_generated.py",
         "scripts/tools/ops/_threshold_alerts.py",
         "scripts/tools/ops/config_diff.py",
         "scripts/tools/ops/generate_alertmanager_routes.py",

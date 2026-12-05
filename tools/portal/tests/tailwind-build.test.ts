@@ -81,6 +81,29 @@ describe('classAttributeTokens', () => {
       const A = ({ className }) => <><b className={className} /><i className={cls} /><u className={pick(1)} /></>;`);
     expect(r.unresolved.map((u: Frag) => u.text)).toEqual(['className', 'cls', 'pick(1)']);
   });
+
+  it('reads the values later assigned to a declared variable, and what a comma or assignment yields', () => {
+    const r = words(`
+      const A = ({ on }) => {
+        let bg = 'bg-slate-200';
+        if (on) bg = 'bg-[color:var(--x)]/15';
+        bg += ' ring-1';
+        return <><b className={bg} /><i className={(on, 'p-2')} /><u className={(on = 'm-1')} /></>;
+      };`);
+    expect(r.tokens.map((t: Tok) => t.token).sort()).toEqual(
+      ['bg-[color:var(--x)]/15', 'bg-slate-200', 'm-1', 'p-2', 'ring-1']);
+    expect(r.unresolved).toEqual([]);
+  });
+
+  it('counts a variable with no initialiser, and an operator it does not know, as unresolved', () => {
+    const r = words(`
+      const A = ({ on }) => {
+        let bg;
+        bg = on ? 'bg-white' : 'bg-black';
+        return <><b className={bg} /><i className={a - b} /><u className={a === b} /></>;
+      };`);
+    expect(r.unresolved.map((u: Frag) => u.text)).toEqual(['bg', 'a - b']);
+  });
 });
 
 describe('contentFiles', () => {
@@ -138,7 +161,7 @@ describe('measure + compareBaseline', () => {
   });
 
   it('counts per file and class: a new use of a baselined class in another file fails', () => {
-    const cls = 'ring-[color:var(--da-color-accent)]/40';
+    const cls = 'wizard';
     expect(noCssReason(cls)).not.toBeNull();
     const a = src('a.jsx', `const A = () => <div className="p-3 ${cls}" />;`);
     const baseline = baselineOf(measure(css, [a], { root: tmp }));
@@ -176,6 +199,21 @@ describe('the pinned Tailwind with tailwind.config.mjs', () => {
     const f = src('esc.jsx', 'const A = () => <div className="sm:py-12 w-1/2 bg-[color:var(--x)] 2xl:p-4" />;');
     const got = cssClasses(await generateTailwindCss([f.path]));
     for (const c of ['sm:py-12', 'w-1/2', 'bg-[color:var(--x)]', '2xl:p-4']) expect(got.has(c)).toBe(true);
+  });
+
+  // #4531: an opacity modifier on a var() colour generates nothing; the alpha
+  // goes into the colour with color-mix, which does generate a rule.
+  it('fails an opacity modifier on a var() colour even when baselined; color-mix generates', async () => {
+    const bad = 'ring-[color:var(--da-color-accent)]/40';
+    const good = 'ring-[color:color-mix(in_srgb,var(--da-color-accent)_40%,transparent)]';
+    expect(noCssReason(bad)).toBeNull();
+    const f = src('alpha.jsx', `const A = () => <><i className="${bad}" /><b className="${good}" /></>;`);
+    const css: string = await generateTailwindCss([f.path]);
+    expect(css).toMatch(/--tw-ring-color:\s*color-mix\(in srgb,\s*var\(--da-color-accent\) 40%,\s*transparent\)/);
+    const m = measure(css, [f], { root: tmp });
+    expect(Object.keys(m.noCss['alpha.jsx'] ?? {})).toEqual([bad]);
+    const errors: string[] = compareBaseline(m, baselineOf(m));
+    expect(errors).toEqual([expect.stringMatching(/class "ring-\[color:var\(--da-color-accent\)\]\/40" has no CSS and no reason/)]);
   });
 
   it('autoprefixes, as the Play CDN did', async () => {

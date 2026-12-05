@@ -13,8 +13,10 @@ package main
 //     config.LoadDirFromScan, runServedValues' own load): whether the
 //     exporter reads a key in some part of the day, why not, the registry's
 //     other readers of a `_` key, what a `disable` does;
-//   - effective (config.EffectiveTreeWith, AsWritten — runEffective's): the
-//     layer and file each key of a tenant's effective config comes from;
+//   - effective (config.EffectiveTreeFromScan — runEffective's
+//     EffectiveTreeWith over the served reading's own walk, #4535 —
+//     AsWritten): the layer and file each key of a tenant's effective config
+//     comes from;
 //   - the Policy-as-Code rules of the root carrier (TreeScan.RootCarrier):
 //     a rule's `target` / `when.target` head names a key it reads;
 //   - parse-tree's document of the tree (parseTreeOf): whether a root
@@ -160,7 +162,7 @@ type keyVerdictOpts struct {
 	// top-level keys (#3671); nil: not judged.
 	tenantFiles map[string][]string
 	// factsIdentity: the identity of the walk profiles / tenantFiles came
-	// from ("": none taken), compared with the verdict's own walks (#3965).
+	// from ("": none taken), compared with the verdict's own walk (#3965).
 	factsIdentity string
 }
 
@@ -257,18 +259,12 @@ func keyVerdictOf(dir string, opts keyVerdictOpts, at time.Time) (keyVerdictResu
 			effOpts.Tenants[t] = true
 		}
 	}
-	tree, err := config.EffectiveTreeWith(dir, discard, effOpts, at)
+	// #3965: one run, one tree — the effective reading is of the served
+	// reading's own walk (#4535: EffectiveTreeFromScan, no second walk), so
+	// the two cannot read different bytes, and the tree is decoded once.
+	tree, err := config.EffectiveTreeFromScan(scan, dir, discard, effOpts, at)
 	if err != nil {
 		return unjudged(err)
-	}
-	// #3965: one run, one tree — the served reading's walk and the effective
-	// one's read the same bytes, or the verdict would mix two trees (identity
-	// is "" where an overlay or a set-aside made it another). An effective
-	// walk naming none failed on the tree the first one walked: another tree.
-	if identity != "" && tree.TreeIdentity != identity {
-		return keyVerdictResult{}, fmt.Errorf(
-			"--config-dir changed during this run (its walks read %s, then %s); nothing was judged — run it again",
-			identity, tree.TreeIdentity)
 	}
 	in := keyverdict.Input{
 		Served:    servedForVerdict(served),
