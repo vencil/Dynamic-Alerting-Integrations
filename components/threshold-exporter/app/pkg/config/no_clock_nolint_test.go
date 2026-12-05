@@ -11,10 +11,11 @@ import (
 )
 
 // nolintDirective is golangci-lint's in-source suppression: a `//nolint`
-// comment, optionally `:linter[,linter…]`, then a space or the end. Matched
+// comment, optionally `:linter[,linter…]`, then a space, a `/` or the end
+// (`//nolint:forbidigo//x` still suppresses: the list stops at the `/`). Matched
 // loosely (spaces after `//`, any case) so a near-miss spelling is judged
 // too. Group 1 is the linter list, "" when none is named.
-var nolintDirective = regexp.MustCompile(`(?i)^//\s*nolint(?::([^\s/]*))?(?:\s|$)`)
+var nolintDirective = regexp.MustCompile(`(?i)^//\s*nolint(?::([^\s/]*))?(?:\s|/|$)`)
 
 // TestNoForbidigoNolintInPkgConfig: pkg/config reads no wall clock (#4458),
 // and forbidigo in .golangci.yml is what holds it. An in-source suppression
@@ -81,6 +82,8 @@ func TestSilencesForbidigo(t *testing.T) {
 		"//nolint // why":                    true,
 		"//nolint:all":                       true,
 		"// nolint:FORBIDIGO":                true,
+		"//nolint:forbidigo//x":              true,
+		"//nolint//x":                        true,
 		"//nolint:errcheck":                  false,
 		"//nolint:errcheck // forbidigo":     false,
 		"// a comment about nolint":          false,

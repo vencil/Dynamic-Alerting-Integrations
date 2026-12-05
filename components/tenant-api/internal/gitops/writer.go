@@ -470,6 +470,12 @@ type Writer struct {
 	// non-nil, with each staging tree it opened. Always nil in production.
 	onBatchStaging func(*stagingTree)
 
+	// onMergeInstant is a TEST-ONLY seam (#4458): readMergeValidateIn calls
+	// it, when non-nil, with each op's tenant and the instant its merge is
+	// judged at — so a test can see that a batch's ops share one. Always
+	// nil in production.
+	onMergeInstant func(tenantID string, at time.Time)
+
 	// Load-shedding admission control (TRK-320). Before taking w.mu, every write
 	// passes through acquireWrite(ctx): a single execution token (writeExec, cap 1)
 	// serialises the one in-flight write, while writeInFlight bounds the total
@@ -1446,16 +1452,21 @@ func (w *Writer) readMergeBodyOnly(tenantID, filePath string, merge MergeFunc) e
 // key-loss this path exists to prevent). The raw existing bytes are returned so
 // the caller can detect a byte-identical (no-op) merge. notices is validate()'s
 // advisory deprecation channel (#1231 1b), meaningful only when err is nil.
-func (w *Writer) readMergeValidate(tenantID, filePath string, merge MergeFunc, names TenantNames) (content string, existing []byte, notices []string, err error) {
-	return w.readMergeValidateIn(w.configDir, tenantID, filePath, merge, names, w.scanTree)
+// at is the write's one instant, taken at its entry point (#4458).
+func (w *Writer) readMergeValidate(tenantID, filePath string, merge MergeFunc, names TenantNames, at time.Time) (content string, existing []byte, notices []string, err error) {
+	return w.readMergeValidateIn(w.configDir, tenantID, filePath, merge, names, w.scanTree, at)
 }
 
 // readMergeValidateIn is readMergeValidate judged against the conf.d tree at
 // configDir — the batch staging tree's (#2900), or w.configDir. names is the
 // caller's TenantNames, walk its bounded walk of that tree (validateReplacing).
+// at is the instant the write's entry point took once (#4458): both
+// validations below use it, and every op of a batch gets the same one.
 func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge MergeFunc, names TenantNames,
-	walk func() (*cfg.TreeScan, error)) (content string, existing []byte, notices []string, err error) {
-	at := time.Now() // the write's one instant (#4458): both validations below use it
+	walk func() (*cfg.TreeScan, error), at time.Time) (content string, existing []byte, notices []string, err error) {
+	if w.onMergeInstant != nil {
+		w.onMergeInstant(tenantID, at)
+	}
 	content, existing, err = w.readMerge(tenantID, filePath, merge)
 	if errors.Is(err, ErrMergeNoOp) && len(bytes.TrimSpace(existing)) > 0 {
 		// The file stays as it is: nothing is written, so nothing is refused
@@ -1493,6 +1504,7 @@ func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge
 // below (the merged body still carries the deprecated spelling; the author
 // should hear about it whether or not this particular patch changed bytes).
 func (w *Writer) WriteMerged(ctx context.Context, tenantID, authorEmail string, merge MergeFunc) (notices []string, err error) {
+	at := time.Now() // the write's one instant (#4458): its merge decides `expires:` at it
 	// Reserved-id backstop (defense-in-depth; see guardTenantID).
 	if err := guardTenantID(tenantID); err != nil {
 		return nil, err
@@ -1526,7 +1538,7 @@ func (w *Writer) WriteMerged(ctx context.Context, tenantID, authorEmail string, 
 	if err := w.checkTenantFileClean(filePath); err != nil {
 		return nil, err
 	}
-	content, existing, notices, err := w.readMergeValidate(tenantID, filePath, merge, TenantNamesOf(ctx))
+	content, existing, notices, err := w.readMergeValidate(tenantID, filePath, merge, TenantNamesOf(ctx), at)
 	if errors.Is(err, ErrMergeNoOp) {
 		return notices, nil // B2: the merge changes nothing — success, nothing written, notices kept
 	}

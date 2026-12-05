@@ -24,7 +24,7 @@ func servedMySQLConnections(t *testing.T, dir, tenantID string) float64 {
 	t.Helper()
 	cfg, _, err := LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
-		t.Fatalf("LoadDir: %v", err)
+		t.Fatalf("LoadDirAt: %v", err)
 	}
 	if _, ok := cfg.Tenants[tenantID]; !ok {
 		var got []string

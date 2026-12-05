@@ -8,16 +8,22 @@ import (
 	"time"
 )
 
-// #4458: one run, one instant. The load decides `expires:` and the gather
-// verdict reads the config at the instant the entry point took — never a
-// zero one (the load used to fall back to its own clock read, and the verdict
-// took a second one). Here the `70:critical` value that, beside the
-// `_critical` key, makes /metrics ungatherable expires on 2026-08-02 (the
-// root's plain 80 serves after it): at fixedNow (before) the compile is
-// refused, two days later the same tree compiles. A load that read the wall
-// clock instead of the run's instant compiles at fixedNow too (the real clock
-// is past 2026-08-02), so the first row goes red; a load handed a zero
-// instant panics.
+// #4458: one run, one instant. The LOAD decides `expires:` at the instant the
+// entry point took — never a zero one (it used to fall back to its own clock
+// read). Here the `70:critical` value that, beside the `_critical` key, makes
+// /metrics ungatherable expires on 2026-08-02 (the root's plain 80 serves
+// after it): at fixedNow (before) the compile is refused, two days later the
+// same tree compiles. A load that read the wall clock instead of the run's
+// instant compiles at fixedNow too (the real clock is past 2026-08-02), so the
+// first row goes red; a load handed a zero instant panics.
+//
+// What this does NOT pin, and no test can: the instant gatherVerdict is
+// handed. The verdict cannot tell one instant from another — a config built
+// with an `expires:` reads it at its own load instant (expiryReadAt), one
+// without has nothing time-boxed, and AtMinuteOfDay fixes every window before
+// the resolve. Handing it time.Now(), the zero instant or a date decades out
+// leaves this test green; it is passed `at` so the run reads one clock, not
+// because a second reading could change the verdict.
 func TestCompileCustomAlerts_OneInstantDecidesExpires(t *testing.T) {
 	t.Parallel()
 	dir := writeParityTree(t, map[string]string{

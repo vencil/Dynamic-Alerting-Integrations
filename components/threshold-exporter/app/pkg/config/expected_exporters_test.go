@@ -273,7 +273,7 @@ func TestExpectedExportersLayers(t *testing.T) {
 			writeMergeTree(t, dir, tc.files)
 			cfg, _, err := LoadDirAt(dir, nil, fixedNow)
 			if err != nil {
-				t.Fatalf("LoadDir: %v", err)
+				t.Fatalf("LoadDirAt: %v", err)
 			}
 			var metrics []string
 			for _, e := range cfg.ResolveExpectedExporters() {

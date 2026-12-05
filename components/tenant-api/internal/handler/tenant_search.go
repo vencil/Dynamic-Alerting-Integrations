@@ -445,7 +445,10 @@ func loadTenantSnapshot(configDir string) (*tenantSnapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &tenantSnapshot{summaries: summaries, derived: loadConfigDerivation(configDir), loadedAt: time.Now()}, nil
+	// One instant for the snapshot (#4458): the config is built for it, and
+	// it is the ConfigLoadedAt the response reports.
+	at := time.Now()
+	return &tenantSnapshot{summaries: summaries, derived: loadConfigDerivation(configDir, at), loadedAt: at}, nil
 }
 
 // underivedSnapshot is what is served when there is no trustworthy tree to

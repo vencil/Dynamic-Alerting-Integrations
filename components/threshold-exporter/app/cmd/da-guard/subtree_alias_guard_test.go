@@ -57,7 +57,7 @@ func subtreeAliasServed(t *testing.T, dir, body string) string {
 	}
 	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at (#4436)
 	if err != nil {
-		t.Fatalf("LoadDir: %v", err)
+		t.Fatalf("LoadDirAt: %v", err)
 	}
 	for _, r := range cfg.ResolveAt(fixedNow) {
 		if r.Tenant == "tx" && r.Component == "mysql" && r.Metric == "threads_running" && r.Severity == "warning" {

@@ -86,7 +86,7 @@ func TestResolvePartitionOwners(t *testing.T) {
 			})
 			cfg, _, err := LoadDirAt(dir, nil, fixedNow)
 			if err != nil {
-				t.Fatalf("LoadDir: %v", err)
+				t.Fatalf("LoadDirAt: %v", err)
 			}
 			var got []PartitionOwner
 			for _, o := range cfg.ResolvePartitionOwners() {

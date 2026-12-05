@@ -109,7 +109,7 @@ func TestMergeTenantProfilesMatchMetrics(t *testing.T) {
 			writeMergeTree(t, dir, tc.files)
 			oracle, _, err := LoadDirAt(dir, nil, fixedNow)
 			if err != nil {
-				t.Fatalf("LoadDir: %v", err)
+				t.Fatalf("LoadDirAt: %v", err)
 			}
 			want := resolvedRows(oracle, "tx")
 			body, err := os.ReadFile(filepath.Join(dir, "tx.yaml"))

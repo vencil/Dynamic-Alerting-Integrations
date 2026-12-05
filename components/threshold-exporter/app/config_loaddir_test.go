@@ -100,7 +100,7 @@ tenants:
 
 	mgr := NewConfigManager(dir)
 	if err := mgr.Load(); err != nil {
-		t.Fatalf("LoadDir failed: %v", err)
+		t.Fatalf("LoadDirAt failed: %v", err)
 	}
 
 	if mgr.Mode() != "directory" {
@@ -158,7 +158,7 @@ tenants:
 
 	mgr := NewConfigManager(dir)
 	if err := mgr.Load(); err != nil {
-		t.Fatalf("LoadDir failed: %v", err)
+		t.Fatalf("LoadDirAt failed: %v", err)
 	}
 
 	cfg := mgr.GetConfig()

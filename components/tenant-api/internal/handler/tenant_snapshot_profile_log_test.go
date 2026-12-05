@@ -85,12 +85,12 @@ func TestSnapshotReloadWritesNoProfileLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := strings.Count(ctl.String(), `WARN: tenant=tx references unknown profile "no-such-profile", ignoring`); n != 1 {
-		t.Errorf("control: LoadDir with a logger wrote the unknown-profile WARN %d times, want 1:\n%s", n, ctl.String())
+		t.Errorf("control: LoadDirAt with a logger wrote the unknown-profile WARN %d times, want 1:\n%s", n, ctl.String())
 	}
 	if n := strings.Count(ctl.String(), `WARN: profile "real-profile" supplies "m2_y", but that key is declared without a platform value`); n != 1 {
-		t.Errorf("control: LoadDir with a logger wrote the declared-key WARN %d times, want 1:\n%s", n, ctl.String())
+		t.Errorf("control: LoadDirAt with a logger wrote the declared-key WARN %d times, want 1:\n%s", n, ctl.String())
 	}
 	if buf.Len() != 0 {
-		t.Errorf("control: LoadDir with a logger also wrote to the process log:\n%s", buf.String())
+		t.Errorf("control: LoadDirAt with a logger also wrote to the process log:\n%s", buf.String())
 	}
 }

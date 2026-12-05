@@ -55,7 +55,7 @@ func TestErrNoYAMLFiles_WrappedByEveryRefusal(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	if _, _, err := LoadDirReportAt(dir, nil, fixedNow); !errors.Is(err, ErrNoYAMLFiles) {
-		t.Errorf("LoadDirReport: err = %v, want ErrNoYAMLFiles", err)
+		t.Errorf("LoadDirReportAt: err = %v, want ErrNoYAMLFiles", err)
 	}
 	if _, err := EffectiveTree(dir, fixedNow); !errors.Is(err, ErrNoYAMLFiles) {
 		t.Errorf("EffectiveTree: err = %v, want ErrNoYAMLFiles", err)
@@ -126,13 +126,13 @@ func TestRootUnlistable_NamedAsRootUnreadable(t *testing.T) {
 	var buf bytes.Buffer
 	_, rep, err := LoadDirReportAt(dir, log.New(&buf, "", 0), fixedNow)
 	if !errors.Is(err, ErrNoYAMLFiles) || !errors.Is(err, fs.ErrPermission) {
-		t.Errorf("LoadDirReport err = %v, want ErrNoYAMLFiles wrapping permission denied", err)
+		t.Errorf("LoadDirReportAt err = %v, want ErrNoYAMLFiles wrapping permission denied", err)
 	}
 	if !reflect.DeepEqual(rep.Unreadable, []UnreadableFile{RootUnreadable}) || rep.RootListErr == nil {
-		t.Errorf("LoadDirReport report = %+v", rep)
+		t.Errorf("LoadDirReportAt report = %+v", rep)
 	}
 	if strings.Contains(buf.String(), "walk error at "+AbsScanRoot(dir)+":") {
-		t.Errorf("LoadDirReport logged the root's walk error beside RootListErr: %q", buf.String())
+		t.Errorf("LoadDirReportAt logged the root's walk error beside RootListErr: %q", buf.String())
 	}
 }
 
@@ -161,7 +161,7 @@ func TestRootStatDenied_NamedAsRootStatUnreadable(t *testing.T) {
 	}
 	_, rep, err := LoadDirReportAt(dir, nil, fixedNow)
 	if !errors.Is(err, ErrNoYAMLFiles) || !reflect.DeepEqual(rep.Unreadable, []UnreadableFile{RootStatUnreadable}) || rep.RootListErr == nil {
-		t.Errorf("LoadDirReport: err = %v report = %+v", err, rep)
+		t.Errorf("LoadDirReportAt: err = %v report = %+v", err, rep)
 	}
 	// A configDir that does not exist stays an error.
 	if _, err := ScopeEffective(filepath.Join(t.TempDir(), "nope"), "", fixedNow); err == nil {

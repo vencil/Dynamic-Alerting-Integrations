@@ -76,7 +76,7 @@ func rnLoad(t *testing.T, files map[string]string) (*ThresholdConfig, *Effective
 	dir := writeUndeliverableTree(t, files)
 	cfg, failed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil || len(failed) != 0 {
-		t.Fatalf("LoadDir: %v, dropped %v", err, failed)
+		t.Fatalf("LoadDirAt: %v, dropped %v", err, failed)
 	}
 	ec, err := ResolveEffective(dir, "t1", fixedNow)
 	if err != nil {

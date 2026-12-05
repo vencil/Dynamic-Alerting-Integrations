@@ -45,7 +45,7 @@ func TestGetTenant_ResolvedMatchesExporterOnANestedTree(t *testing.T) {
 	})
 	oracle, _, err := cfg.LoadDirAt(dir, nil, fixedLoadAt)
 	if err != nil {
-		t.Fatalf("LoadDir: %v", err)
+		t.Fatalf("LoadDirAt: %v", err)
 	}
 	now := time.Now()
 	metrics := map[string][]string{}

@@ -165,7 +165,7 @@ func TestMetadataResolverMatchesMetrics(t *testing.T) {
 
 			oracle, _, err := LoadDirAt(dir, nil, fixedNow)
 			if err != nil {
-				t.Fatalf("LoadDir: %v", err)
+				t.Fatalf("LoadDirAt: %v", err)
 			}
 			var metrics ResolvedMetadata
 			for _, md := range oracle.ResolveMetadata() {

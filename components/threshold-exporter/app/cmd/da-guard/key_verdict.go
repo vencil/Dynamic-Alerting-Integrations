@@ -678,6 +678,12 @@ func runKeyVerdict(args []string, stdout, errOut io.Writer) int {
 			fmt.Fprintf(errOut, "%s %s: --at must be RFC3339: %v\n", programName, keyVerdictCmd, err)
 			return exitCallerErr
 		}
+		// The zero instant is no point in time pkg/config will load at
+		// (#4458: it panics on it, a caller's mistake) — refuse it here.
+		if at.IsZero() {
+			fmt.Fprintf(errOut, "%s %s: --at must not be the zero instant\n", programName, keyVerdictCmd)
+			return exitCallerErr
+		}
 	}
 	if refuseNonUTF8Tree(*configDir, programName+" "+keyVerdictCmd, errOut) {
 		return exitCallerErr

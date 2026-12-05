@@ -62,12 +62,13 @@ type configDerivation struct {
 	loadErr     string
 }
 
-func loadConfigDerivation(configDir string) configDerivation {
+// loadConfigDerivation loads configDir for at, the snapshot's one instant.
+func loadConfigDerivation(configDir string, at time.Time) configDerivation {
 	// nil logger: LoadDirAt's WARN/ERROR lines are the exporter's to print;
 	// here the parse failures are returned and surfaced in the response.
-	// Built for the instant of the load (#4458): the config holds until its
+	// Built for the snapshot's instant (#4458): the config holds until its
 	// ValidUntil, as the cache entry did when the load read the clock itself.
-	c, parseFailed, err := cfg.LoadDirAt(configDir, nil, time.Now())
+	c, parseFailed, err := cfg.LoadDirAt(configDir, nil, at)
 	if err != nil {
 		return configDerivation{loadErr: relativeToConfDir(err.Error(), configDir)}
 	}

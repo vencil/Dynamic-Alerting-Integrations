@@ -79,7 +79,7 @@ func swServed(t *testing.T, dir string) (map[string]ScheduledValue, string) {
 	t.Helper()
 	cfg, failed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil || len(failed) != 0 {
-		t.Fatalf("LoadDir: %v %v", err, failed)
+		t.Fatalf("LoadDirAt: %v %v", err, failed)
 	}
 	var rows []string
 	for _, at := range []time.Time{swInWindow, swOutWindow} {
@@ -274,7 +274,7 @@ func TestSubtreeScheduledReserved_IssueRows(t *testing.T) {
 		dir := swTree(t, "", line)
 		cfg, failed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 		if err != nil || len(failed) != 0 {
-			t.Fatalf("LoadDir: %v %v", err, failed)
+			t.Fatalf("LoadDirAt: %v %v", err, failed)
 		}
 		return cfg, dir
 	}

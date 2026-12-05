@@ -142,7 +142,7 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 			dir := writeSimProfileTree(t, files)
 			_, parseFailed, lerr := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 			if lerr != nil {
-				t.Fatalf("LoadDir: %v", lerr)
+				t.Fatalf("LoadDirAt: %v", lerr)
 			}
 			wantFailed := tc.wantFailed
 			if wantFailed == "tx.yaml" {

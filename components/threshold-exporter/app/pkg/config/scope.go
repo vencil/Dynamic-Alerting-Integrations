@@ -336,6 +336,9 @@ func EffectiveTreeWith(configDir string, logger *log.Logger, opts ScanOptions, n
 // build's log lines (EffectiveTreeLogged); nil discards them. now is the
 // instant NotServed reads `expires:` at (the caller's clock, #3368).
 func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logger, opts ScanOptions, now time.Time) (st *ScopedTenants, err error) {
+	// Before the walk, as loadDirReport (#4458): an empty tree (scopeParseFailed
+	// returns before the build) or a refused root is no excuse for a zero instant.
+	now = mustAt(now)
 	if logger == nil {
 		logger = discardLogger
 	}

@@ -104,7 +104,7 @@ func TestParseVerdictMatrix_TheExporterServesWhatParseTreeReads(t *testing.T) {
 				dir := parseVerdictTree(t, s, inDefaults)
 				cfg, parseFailed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 				if err != nil {
-					t.Fatalf("LoadDir: %v", err)
+					t.Fatalf("LoadDirAt: %v", err)
 				}
 				tenants := make([]string, 0, len(cfg.Tenants))
 				for id := range cfg.Tenants {
@@ -125,7 +125,7 @@ func TestParseVerdictMatrix_TheExporterServesWhatParseTreeReads(t *testing.T) {
 					wantTenants, wantFailed = []string{"t2"}, []string{"t1.yaml"}
 				}
 				if !reflect.DeepEqual(tenants, wantTenants) || !reflect.DeepEqual(parseFailed, wantFailed) || cpu != wantCPU {
-					t.Errorf("LoadDir: tenants %v, parseFailed %v, mysql_slow_queries default %v; want %v, %v, %v",
+					t.Errorf("LoadDirAt: tenants %v, parseFailed %v, mysql_slow_queries default %v; want %v, %v, %v",
 						tenants, parseFailed, cpu, wantTenants, wantFailed, wantCPU)
 				}
 

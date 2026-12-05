@@ -178,12 +178,12 @@ func TestLoadDirOperationalStatesMatchTheScrape(t *testing.T) {
 			shared, loadedCfg := sharedView(t, dir)
 
 			if !reflect.DeepEqual(scraped, shared) {
-				t.Errorf("LoadDir + OperationalStatesAt disagrees with the scrape\n scrape: %+v\n shared: %+v", scraped, shared)
+				t.Errorf("LoadDirAt + OperationalStatesAt disagrees with the scrape\n scrape: %+v\n shared: %+v", scraped, shared)
 			}
 			// The states agreeing could hide two different configs that happen
 			// to resolve alike on this fixture; the config itself must match.
 			if !sameThresholdConfig(managerCfg, loadedCfg) {
-				t.Errorf("config.LoadDir built a different ThresholdConfig from ConfigManager.Load")
+				t.Errorf("config.LoadDirAt built a different ThresholdConfig from ConfigManager.Load")
 			}
 			// Guard against a vacuous pass: the fixture must light up every
 			// channel the comparison reads.
@@ -257,23 +257,23 @@ func TestLoadDirParseFailuresMatchTheExporterCounter(t *testing.T) {
 
 	cfg, parseFailed, err := config.LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
-		t.Fatalf("config.LoadDir: %v", err)
+		t.Fatalf("config.LoadDirAt: %v", err)
 	}
 	reported := map[string]bool{}
 	for _, key := range parseFailed {
 		reported[path.Base(key)] = true
 	}
 	if !reflect.DeepEqual(counted, reported) {
-		t.Errorf("LoadDir's parse failures disagree with the exporter's counter\n counter: %v\n LoadDir: %v", counted, parseFailed)
+		t.Errorf("LoadDirAt's parse failures disagree with the exporter's counter\n counter: %v\n LoadDirAt: %v", counted, parseFailed)
 	}
 	want := []string{"_profiles.yaml", "t-broken-shape.yaml", "t-broken-syntax.yaml", "team/_defaults.yaml"}
 	if !reflect.DeepEqual(parseFailed, want) {
-		t.Errorf("LoadDir parse failures = %v, want %v (scan keys, sorted)", parseFailed, want)
+		t.Errorf("LoadDirAt parse failures = %v, want %v (scan keys, sorted)", parseFailed, want)
 	}
 	// Skipped, not fatal: the rest of the tree still loads, and loads as the
 	// exporter loaded it.
 	if !sameThresholdConfig(mgr.GetConfig(), cfg) {
-		t.Errorf("config.LoadDir built a different ThresholdConfig from ConfigManager.Load on a tree with broken files")
+		t.Errorf("config.LoadDirAt built a different ThresholdConfig from ConfigManager.Load on a tree with broken files")
 	}
 	if _, ok := cfg.Tenants["t-plain"]; !ok {
 		t.Errorf("a broken sibling took down a valid tenant: t-plain missing")

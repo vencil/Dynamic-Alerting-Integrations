@@ -89,6 +89,9 @@ func TestZeroInstantPanicsAtEveryEntry(t *testing.T) {
 		"SingleFileAt":   func(string) { SingleFileAt(ThresholdConfig{}, zero, discardLogf) },
 		"ScopeEffective": func(dir string) { _, _ = ScopeEffective(dir, ".", zero) },
 		"EffectiveTree":  func(dir string) { _, _ = EffectiveTree(dir, zero) },
+		"ScopeEffective on an empty tree": func(string) {
+			_, _ = ScopeEffective(t.TempDir(), ".", zero)
+		},
 		"ScanDirTree with a prior and no clock": func(dir string) {
 			prior, err := ScanDirTree(dir, nil, nil, discardLogger)
 			if err != nil {

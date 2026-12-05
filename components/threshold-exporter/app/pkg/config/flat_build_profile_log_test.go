@@ -25,7 +25,7 @@ func TestLoadDirProfileWarnsGoToTheCallersLogger(t *testing.T) {
 		t.Fatal(err)
 	}
 	if global.Len() != 0 {
-		t.Errorf("LoadDir(nil) wrote to the process log:\n%s", global.String())
+		t.Errorf("LoadDirAt(nil) wrote to the process log:\n%s", global.String())
 	}
 
 	var own bytes.Buffer
@@ -42,7 +42,7 @@ func TestLoadDirProfileWarnsGoToTheCallersLogger(t *testing.T) {
 		}
 	}
 	if global.Len() != 0 {
-		t.Errorf("LoadDir with a logger also wrote to the process log:\n%s", global.String())
+		t.Errorf("LoadDirAt with a logger also wrote to the process log:\n%s", global.String())
 	}
 }
 

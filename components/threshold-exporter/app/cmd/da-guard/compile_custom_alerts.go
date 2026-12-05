@@ -108,9 +108,11 @@ func runCompileCustomAlerts(args []string, stdout, errOut io.Writer) int {
 }
 
 // compileCustomAlertsAt is the subcommand answering for at: the load decides
-// `expires:` at it and the /metrics gather verdict reads the config at it —
-// one instant, so an `expires:` passing between two clock reads cannot make
-// the verdict judge a config built for another instant (#4458).
+// `expires:` at it (#4458), and the /metrics gather verdict is handed the
+// same one so the run reads no second clock. (The verdict's own instant
+// changes nothing it answers: the loaded config reads `expires:` at its load
+// instant and the verdict fixes every window — see
+// TestCompileCustomAlerts_OneInstantDecidesExpires.)
 func compileCustomAlertsAt(args []string, stdout, errOut io.Writer, at time.Time) int {
 	configDir, err := parseCompileCustomAlertsFlags(args, errOut)
 	if errors.Is(err, flag.ErrHelp) {

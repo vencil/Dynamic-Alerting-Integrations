@@ -329,7 +329,7 @@ func TestLoadDir_SubtreeScheduledReservedIsNotApplied(t *testing.T) {
 	})
 	cfg, failed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil || len(failed) != 0 {
-		t.Fatalf("LoadDir: %v %v", err, failed)
+		t.Fatalf("LoadDirAt: %v %v", err, failed)
 	}
 	got := cfg.Tenants["t1"]
 	if want := map[string]ScheduledValue{"mysql_connections": {Default: "70"}}; !reflect.DeepEqual(got, want) {
@@ -352,7 +352,7 @@ func TestLoadDir_TenantScheduledReservedIsNoCut(t *testing.T) {
 	})
 	cfg, failed, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 	if err != nil || len(failed) != 0 {
-		t.Fatalf("LoadDir: %v %v", err, failed)
+		t.Fatalf("LoadDirAt: %v %v", err, failed)
 	}
 	if cuts := cfg.ScheduleCuts(); !reflect.DeepEqual(cuts, []int{0}) {
 		t.Errorf("ScheduleCuts = %v, want [0]", cuts)

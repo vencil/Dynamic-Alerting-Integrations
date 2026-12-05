@@ -147,7 +147,7 @@ func TestExitThree_ParseTreeRowsAreDropped(t *testing.T) {
 		testutil.WriteTree(t, tmp, files)
 		_, dropped, err := config.LoadDirAt(filepath.Join(tmp, "conf.d"), nil, fixedNow)
 		if err != nil {
-			t.Fatalf("%s: LoadDir: %v", name, err)
+			t.Fatalf("%s: LoadDirAt: %v", name, err)
 		}
 		if !reflect.DeepEqual(dropped, []string{c.file}) {
 			t.Errorf("%s: the exporter drops %v, want [%s]", name, dropped, c.file)
@@ -225,7 +225,7 @@ func TestExitThree_NamesExactlyTheFilesTheExporterDrops(t *testing.T) {
 			// The oracle: the exporter's own cold load of the same tree.
 			_, dropped, err := config.LoadDirAt(root, nil, fixedNow)
 			if err != nil {
-				t.Fatalf("LoadDir: %v", err)
+				t.Fatalf("LoadDirAt: %v", err)
 			}
 
 			for _, scopeRel := range []string{"", "db", "empty"} {
@@ -276,7 +276,7 @@ func TestExitThree_NamesExactlyTheFilesTheExporterDrops(t *testing.T) {
 					got := append([]string(nil), doc.ParseFailed...)
 					sort.Strings(got)
 					if !reflect.DeepEqual(got, want) {
-						t.Errorf("[%s] parse_failed = %v, want %v (LoadDir parseFailed %v)",
+						t.Errorf("[%s] parse_failed = %v, want %v (LoadDirAt parseFailed %v)",
 							label, got, want, dropped)
 					}
 					for _, k := range want {

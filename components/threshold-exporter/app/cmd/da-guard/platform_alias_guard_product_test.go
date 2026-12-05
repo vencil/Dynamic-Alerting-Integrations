@@ -63,7 +63,7 @@ func aliasServed(t *testing.T, dir, body string) string {
 	}
 	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at (#4436)
 	if err != nil {
-		t.Fatalf("LoadDir: %v", err)
+		t.Fatalf("LoadDirAt: %v", err)
 	}
 	var out []string
 	for _, r := range cfg.ResolveAt(fixedNow) {

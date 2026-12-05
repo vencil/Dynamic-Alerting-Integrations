@@ -572,7 +572,7 @@ func TestLoadDir_RootNonThresholdSpellingBesideAValueServesTheValue(t *testing.T
 		}
 		cfg, _, err := LoadDirAt(root, log.New(io.Discard, "", 0), fixedNow)
 		if err != nil {
-			t.Fatalf("%s: LoadDir: %v", canonVal, err)
+			t.Fatalf("%s: LoadDirAt: %v", canonVal, err)
 		}
 		var got []float64
 		for _, r := range cfg.ResolveAt(fixedNow) {

@@ -119,7 +119,7 @@ func TestThresholdLeaf_EffectiveShowsWhatMetricsServes(t *testing.T) {
 				dir := writeLeafTree(t, files(v))
 				cfg, _, err := LoadDirAt(dir, nil, fixedNow)
 				if err != nil {
-					t.Fatalf("LoadDir: %v", err)
+					t.Fatalf("LoadDirAt: %v", err)
 				}
 				served, isServed := servedWarningRow(cfg, "t1", "mysql", "connections", now)
 				ec, err := ResolveEffective(dir, "t1", now)

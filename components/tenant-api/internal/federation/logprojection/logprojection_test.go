@@ -27,7 +27,7 @@ func writeTree(t *testing.T, files map[string]string) *cfg.ThresholdConfig {
 	}
 	c, failed, err := cfg.LoadDirAt(dir, nil, fixedLoadAt)
 	if err != nil || len(failed) > 0 {
-		t.Fatalf("LoadDir: %v %v", err, failed)
+		t.Fatalf("LoadDirAt: %v %v", err, failed)
 	}
 	return c
 }
