@@ -637,6 +637,60 @@ def test_a_wrapped_or_shadowed_namespace_fails_closed(tmp_path, monkeypatch, cap
     assert rc == 2 and _NS_WHY in out and "src/use.ts:2:" in out, out
 
 
+_REQ_WHY = "require used other than as a direct call require('<literal>')"
+_K = "const k = 'fetchPageData';\n"
+
+
+@pytest.mark.parametrize("body", [
+    # round 5 S-1: the module bundled through a `require` the dynamic check
+    # never saw, since its callee is not the bare name
+    f"export const g = () => Reflect.get((require)('{_API_FROM_SRC}'), k)('page.json');\n",
+    f"export const g = () => Reflect.get((require as any)('{_API_FROM_SRC}'), k)('page.json');\n",
+    f"export const g = () => Reflect.get(require!('{_API_FROM_SRC}'), k)('page.json');\n",
+    f"const r = require;\nexport const g = () => Reflect.get(r('{_API_FROM_SRC}'), k)('page.json');\n",
+    f"export const g = () => Reflect.get(require.call(null, '{_API_FROM_SRC}'), k)('page.json');\n",
+    f"export const g = () => Reflect.get(require?.('{_API_FROM_SRC}'), k)('page.json');\n",
+    f"export const g = () => ['{_API_FROM_SRC}'].map(require).map((m) => m[k]('page.json'));\n",
+    f"export const g = () => Reflect.get(new require('{_API_FROM_SRC}'), k)('page.json');\n",
+    f"const o = {{ require }};\nexport const g = () => Reflect.get(o.require('{_API_FROM_SRC}'), k)('page.json');\n",
+    # a local `require` in another scope, or an ambient one (esbuild drops
+    # `declare`), does not shadow this one
+    "export function h(require: any) { return require; }\n"
+    f"export const g = () => Reflect.get((require)('{_API_FROM_SRC}'), k)('page.json');\n",
+    "declare const require: any;\n"
+    f"export const g = () => Reflect.get((require)('{_API_FROM_SRC}'), k)('page.json');\n",
+])
+def test_require_other_than_a_direct_literal_call_is_exit_2(tmp_path, monkeypatch, capsys, body):
+    """Round 5 S-1 (an allowlist): the one use of `require` that is read is
+    `require('<literal>')` written as the call itself; any other reference
+    to the name (parenthesised, `as` / `!`, assigned, `.call`, `?.()`,
+    passed, `new`, a shorthand property ...) is exit 2, wherever it is."""
+    _require_bundler()
+    root = _fetching_fixture(tmp_path, "g()", imports="import { g } from './use.ts';\n",
+                             files={"src/use.ts": _K + body}, data='{"title": "ok"}\n')
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2 and _REQ_WHY in out and "src/use.ts:" in out, out
+
+
+@pytest.mark.parametrize("body", [
+    "export const g = (require: (s: string) => number) => (require)('x') + [require].length;\n",
+    "export function g() { const require = (s: string) => s.length; return (require)('x'); }\n",
+    "export function g(o: any) { const { require } = o; return [require].length; }\n",
+    "export const g = () => { try { return 1; } catch (require) { return [require].length; } };\n",
+    "export const g = () => ({ require: 1 }).require + [1].length;\n",
+])
+def test_a_shadowed_require_or_a_key_is_not_judged(tmp_path, monkeypatch, capsys, body):
+    """The allowlist is about the module `require`: a local declaration that
+    shadows it, and `require` as a property name, are not references to it."""
+    _require_bundler()
+    root = _fetching_fixture(tmp_path, "g", imports="import { g } from './use.ts';\n",
+                             files={"src/use.ts": body}, data='{"title": "ok"}\n')
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 0, out
+
+
 #: A module that re-exports fetchPageData and has a default export of its own.
 _COMP = {"src/comp.js": f"export * from '{_API_FROM_SRC}';\n"
                         "export default function Comp() { return null; }\n",

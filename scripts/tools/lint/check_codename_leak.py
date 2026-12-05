@@ -371,7 +371,9 @@ PORTAL_JSON_SUFFIX = ".json"
 #: re-exports and ``import()`` / ``require()`` calls (kind ``dynamic``, with
 #: *line* and *text*; *spec* null when not a literal); *evals* ``[{line,
 #: text}]`` the ``eval(...)`` / ``Function(...)`` / ``new Function(...)``
-#: calls; *computed* ``[{line, text}]`` the calls through
+#: calls by those names; *requires* ``[{line, text}]`` every reference to the
+#: module ``require`` other than a direct ``require('<literal>')`` call;
+#: *computed* ``[{line, text}]`` the calls through
 #: ``x[k]`` with a key that is not a literal; *bindings* ``[{local, spec,
 #: imported}]`` its import bindings (*imported* ``*`` for a namespace,
 #: ``default``, or the name); *exports* ``[{spec, imported, exported}]``
@@ -547,6 +549,96 @@ for (const f of files) {
     uses.push({ line: line(n.getStart(sf)), local: n.text, member,
                 text: p.getText(sf).slice(0, 200) });
   };
+  // The module `require`, as an allowlist (round 5): its one use read here
+  // is the call written as `require('<literal>')` (in *modules* above, so a
+  // fetch module loaded by it is caught). Any other reference to the name
+  // -- `(require)(..)`, `require as X`, `require!`, assigned, `.call`,
+  // `?.()`, `new`, passed, a shorthand property -- hands the module loader
+  // on where esbuild still bundles what it loads and this lint does not see
+  // it: *requires* ``[{line, text}]``. A name declared by a local
+  // declaration in an enclosing scope (not `declare`, which esbuild drops)
+  // is another binding and not judged; a scope this walk does not model
+  // (a `var` hoisted out of a block) only adds an exit 2, never hides one.
+  const requires = [];
+  const REQ = 'require';
+  const DECLARES = new Set([K.VariableDeclaration, K.Parameter, K.FunctionDeclaration,
+                            K.FunctionExpression, K.ClassDeclaration, K.ClassExpression,
+                            K.BindingElement, K.ImportSpecifier, K.ImportClause,
+                            K.NamespaceImport, K.ImportEqualsDeclaration]);
+  const ambient = (d) => {
+    for (let a = d; a && a !== sf; a = a.parent) {
+      if ((ts.getCombinedModifierFlags(a) & ts.ModifierFlags.Ambient)
+          || (a.flags & ts.NodeFlags.Ambient)) return true;
+    }
+    return false;
+  };
+  // Whether *scope* itself declares the name: its parameters, a function
+  // expression's own name, the declarations directly in its statement list,
+  // a catch variable, a for-loop's initializer.
+  const bindsIn = (name) => {
+    let hit = false;
+    const pat = (b) => {
+      if (!b) return;
+      if (b.kind === K.Identifier) { if (b.text === REQ) hit = true; return; }
+      if (b.kind === K.ObjectBindingPattern || b.kind === K.ArrayBindingPattern) {
+        for (const e of b.elements) if (e.kind === K.BindingElement) pat(e.name);
+      }
+    };
+    pat(name);
+    return hit;
+  };
+  const declaresHere = (scope) => {
+    if (ts.isFunctionLike(scope)) {
+      if (scope.kind === K.FunctionExpression && scope.name && scope.name.text === REQ) return true;
+      if ((scope.parameters || []).some((q) => bindsIn(q.name))) return true;
+      return false;
+    }
+    if (scope.kind === K.CatchClause) {
+      return !!scope.variableDeclaration && bindsIn(scope.variableDeclaration.name);
+    }
+    if ((scope.kind === K.ForStatement || scope.kind === K.ForInStatement
+         || scope.kind === K.ForOfStatement) && scope.initializer
+        && scope.initializer.kind === K.VariableDeclarationList) {
+      return scope.initializer.declarations.some((d) => bindsIn(d.name));
+    }
+    const stmts = scope.kind === K.SourceFile || scope.kind === K.Block
+      || scope.kind === K.ModuleBlock ? scope.statements
+      : scope.kind === K.CaseBlock ? scope.clauses.flatMap((c) => c.statements) : null;
+    if (!stmts) return false;
+    for (const st of stmts) {
+      if (ambient(st)) continue;
+      if (st.kind === K.VariableStatement
+          && st.declarationList.declarations.some((d) => bindsIn(d.name))) return true;
+      if ((st.kind === K.FunctionDeclaration || st.kind === K.ClassDeclaration)
+          && st.name && st.name.text === REQ) return true;
+      if (st.kind === K.ImportDeclaration && st.importClause && !st.importClause.isTypeOnly) {
+        const c = st.importClause;
+        if (c.name && c.name.text === REQ) return true;
+        const nb = c.namedBindings;
+        if (nb && nb.kind === K.NamespaceImport && nb.name.text === REQ) return true;
+        if (nb && nb.kind === K.NamedImports
+            && nb.elements.some((e) => !e.isTypeOnly && e.name.text === REQ)) return true;
+      }
+    }
+    return false;
+  };
+  const shadowed = (n) => {
+    for (let a = n.parent; a; a = a.parent) if (declaresHere(a)) return true;
+    return false;
+  };
+  const onRequire = (n) => {
+    const p = n.parent;
+    if (!p || p.kind === K.SourceFile) return;
+    if (DECLARES.has(p.kind) && p.name === n) return;        // a declaration, not a reference
+    if (KEYED.has(p.kind) && p.name === n) return;           // a key: x.require, { require: 1 }
+    if (p.kind === K.QualifiedName && p.right === n) return;
+    if (p.kind === K.BindingElement && p.propertyName === n) return;
+    if ((p.kind === K.ImportSpecifier || p.kind === K.ExportSpecifier) && p.propertyName === n) return;
+    if (p.kind === K.CallExpression && p.expression === n && !p.questionDotToken
+        && literal(p.arguments[0])) return;                  // require('<literal>')
+    if (shadowed(n)) return;
+    requires.push({ line: line(n.getStart(sf)), text: p.getText(sf).slice(0, 200) });
+  };
   const emit = (start, end) => {
     if (end <= start) return;
     nodes.push({ start: line(start), end: line(end - 1), text: text.slice(start, end) });
@@ -556,6 +648,7 @@ for (const f of files) {
     if (n.kind === K.ElementAccessExpression) onElementAccess(n);
     onModule(n);
     onEval(n);
+    if (n.kind === K.Identifier && n.text === REQ) onRequire(n);
     if (n.kind === K.JsxText) {
       if (!n.containsOnlyTriviaWhiteSpaces) emit(n.pos, n.end);
     } else if (VISIBLE.has(n.kind)) {
@@ -576,7 +669,7 @@ for (const f of files) {
   const d = (sf.parseDiagnostics || [])[0];
   const error = d ? `${line(d.start)}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}` : null;
   results.push({ path: f.path, nodes, fetches, definitions, modules, computed,
-                 bindings, exports: exportsOut, uses, evals, error });
+                 bindings, exports: exportsOut, uses, evals, requires, error });
 }
 process.stdout.write(JSON.stringify(results));
 """
@@ -787,6 +880,10 @@ def _fetch_page_data_files(parsed: dict[Path, dict], unknown: list[str]) -> set[
                     and _resolve_import(path, m["spec"]) in fetch_modules:
                 unknown.append(f"{rel}: loads {m['spec']!r} at run time, a module that "
                                "holds fetchPageData: what it calls through it cannot be told")
+        for r in p["requires"]:
+            unknown.append(f"{rel}:{r['line']}: {' '.join(r['text'].split())[:120]} "
+                           "(require used other than as a direct call require('<literal>'): "
+                           "what it loads is bundled and cannot be told)")
         for ev in p["evals"]:
             unknown.append(f"{rel}:{ev['line']}: {' '.join(ev['text'].split())[:120]} "
                            "(eval / Function: code built at run time, which no parser reads)")
@@ -870,7 +967,8 @@ def runtime_data_files(sources: list[Path]) -> list[Path]:
     module that holds it used other than as ``ns.name`` / ``ns['literal']``
     (an allowlist), such a module loaded by ``import()`` / ``require()``,
     an ``import()`` / ``require()`` whose module is not a literal, ``eval``
-    or ``Function`` (anywhere in a shipped source), a name fetchPageData
+    or ``Function`` called by name, ``require`` used other than as a direct
+    ``require('<literal>')`` call (anywhere in a shipped source), a name fetchPageData
     itself refuses or with no file behind it, a load site whose URL cannot
     be told. The lint cannot tell what that shows a reader."""
     unknown: list[str] = []
@@ -1012,7 +1110,7 @@ def _parse_sources(paths: list[Path], *, portal_dir: Path = PORTAL_DIR) -> dict[
                   "fetches": r["fetches"], "definitions": r["definitions"],
                   "modules": r["modules"], "computed": r["computed"],
                   "bindings": r["bindings"], "exports": r["exports"], "uses": r["uses"],
-                  "evals": r["evals"]}
+                  "evals": r["evals"], "requires": r["requires"]}
         _PARSE_CACHE[(portal, r["path"], text)] = parsed
         out[p] = parsed
     return out
