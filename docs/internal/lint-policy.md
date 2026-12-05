@@ -100,6 +100,7 @@ Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 r
 兩支代號 lint 對 Markdown 的範圍**不是**手寫的檔案清單：repo 內所有受追蹤的 Markdown 檔（`git ls-files`，含 `.en.md`）預設都掃，只有 `check_codename_leak.py` 的 `MARKDOWN_EXCLUDES` 列的類別不掃，每條都附理由：`docs/internal/**`、`changelog.d/`、檔名 `CHANGELOG*`（含 `docs/CHANGELOG.md`）、`.github/`、`.agents/`、`.claude/`、`.cursor/`、任何目錄下的 `CLAUDE` 與 `AGENTS`、`tests/`、`third_party` 目錄。另外 `PER_FILE_ALLOWLIST` 照舊（ADR-019 與 glossary 兩版，它們本來就在講代號）。
 
 - **什麼算 Markdown**：mkdocs 自己的副檔名清單（`mkdocs.utils.markdown_extensions`：`.md`、`.markdown`、`.mdown`、`.mkdn`、`.mkd`），而且**不分大小寫**——`README.MD` 在 GitHub 上一樣會被渲染。程式裡的 `MARKDOWN_SUFFIXES` 由測試釘住與已安裝的 mkdocs 相同；`git ls-files` 用 `:(icase)` pathspec，目錄走訪跳過 Markdown 的條件與它同一套。
+- **`docs/internal/**` 排除的前提**：internal 頁面照樣會被 mkdocs 建置（連到它的連結仍可用），但**不在公開 nav 裡**，不會被當成網站內容提供給讀者。這個前提由 `tests/lint/test_mkdocs_nav_no_internal.py` 把關：`mkdocs.yml` 的 nav 只要有任何項目指向 `internal/` 就紅（`not_in_nav` 不會把頁面移出 nav，mkdocs 也不會警告兩者重疊）。要讓某份 internal 文件進公開 nav，先把它移出 `docs/internal/` 並清掉代號。
 - **`.github/` 的代價**：例外的理由是貢獻者文件，但其中的 issue／PR 範本文字會顯示給外部回報者；排除它等於這幾份範本不受代號檢查，這是接受的取捨，不是遺漏。
 
 - **新增的 md 自動進範圍**（fail-closed）：不用改任何清單。要把一份 md 排除，只能歸進某個既有類別，或新增一個有理由的類別；不接受為單一檔案開例外（那是 `PER_FILE_ALLOWLIST`，而且要求的是「這份文件的主題就是代號」）。
