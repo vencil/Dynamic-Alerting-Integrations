@@ -632,3 +632,59 @@ def test_a_relative_da_guard_binary_is_the_current_directory_s(tmp_path, monkeyp
         before = dict(unchanged)
         cr.absolute_reader_binaries(unchanged)
         assert unchanged == before
+
+
+# ── confd-encode / confd-decode (#4266 D′; coverage #4477) ──────────────
+
+def test_confd_encode_keys_and_problems(da_guard_binary) -> None:
+    """The real encoder: nested paths get `..` keys and the marker; a path
+    the encoding cannot carry is a problem naming its segment, and then no
+    key is handed back for any path (a partial set would ship a ConfigMap
+    missing files)."""
+    ok = lpt.confd_encode(["a.yaml", "team/b.yaml", "team/b.yaml"], da_guard_binary, 60)
+    assert dict(ok.keys) == {"a.yaml": "a.yaml", "team/b.yaml": "team..b.yaml"}
+    assert ok.problems == () and ok.marker == lpt.CONFD_MARKER_KEY and ok.marker_value
+    bad = lpt.confd_encode(["a.yaml", "t+x/b.yaml"], da_guard_binary, 60)
+    assert dict(bad.keys) == {}
+    assert len(bad.problems) == 1 and 'segment "t+x"' in bad.problems[0], bad.problems
+
+
+_ENC = {"keys": {"a.yaml": "a.yaml"}, "problems": [], "marker": ".da-confd-encoding",
+        "marker_value": "path-v1"}
+
+
+@pytest.mark.parametrize("patch, needle", [
+    ({"keys": []}, "not a confd-encode document"),
+    ({"marker": 1}, "not a confd-encode document"),
+    ({"problems": ["x"]}, "a problem of the wrong shape"),
+    # keys AND problems, or keys for paths not asked: never used
+    ({"problems": [{"path": "a.yaml", "reason": "r"}]}, "asked 1 path(s)"),
+    ({"keys": {"other.yaml": "other.yaml"}}, "asked 1 path(s)"),
+    ({"keys": None}, "not a confd-encode document"),
+])
+def test_confd_encode_refuses_an_answer_it_cannot_trust(tmp_path, patch, needle) -> None:
+    doc = dict(_ENC, **patch)
+    fake = _fake_da_guard(tmp_path, "cat <<'JSON'\n" + json.dumps(doc) + "\nJSON\n")
+    with pytest.raises(lpt.ParseTreeError) as e:
+        lpt.confd_encode(["a.yaml"], fake, 30)
+    assert needle in str(e.value) and "nothing of it is used" in str(e.value), str(e.value)
+
+
+def test_confd_encode_refuses_not_json(tmp_path) -> None:
+    with pytest.raises(lpt.ParseTreeError, match="nothing of it is used"):
+        lpt.confd_encode(["a.yaml"], _fake_da_guard(tmp_path, "echo not-json\n"), 30)
+
+
+def test_confd_encode_refuses_a_path_json_cannot_carry(tmp_path) -> None:
+    """A path that is not valid Unicode cannot be asked: refused before
+    any da-guard runs (the fake would fail the test if it ran)."""
+    fake = _fake_da_guard(tmp_path, "exit 9\n")
+    with pytest.raises(lpt.ParseTreeError, match="a path JSON cannot carry"):
+        lpt.confd_encode(["bad\udcff.yaml"], fake, 30)
+
+
+@pytest.mark.parametrize("out", ['{"files": "a.yaml"}', '{"files": [1]}', '{}', "not-json"])
+def test_confd_decode_refuses_an_answer_it_cannot_read(tmp_path, out) -> None:
+    fake = _fake_da_guard(tmp_path, f"echo '{out}'\n")
+    with pytest.raises(lpt.ParseTreeError, match="nothing of it is used"):
+        lpt.confd_decode(tmp_path / "mount", tmp_path / "into", fake, 30)

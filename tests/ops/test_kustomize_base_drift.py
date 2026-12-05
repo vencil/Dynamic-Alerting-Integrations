@@ -149,3 +149,66 @@ def test_a_base_without_the_generator_fails(tmp_path, da_tools_env):
     (base / "kustomization.yaml").write_text("resources: []\n", encoding="utf-8")
     r = _run_step(tmp_path, str(conf), str(base))
     assert r.returncode == 1 and "no configMapGenerator named threshold-config" in r.stdout, r.stdout
+
+
+def _raw_base(tmp_path: Path, text: str) -> Path:
+    base = tmp_path / "base"
+    base.mkdir()
+    (base / "kustomization.yaml").write_text(text, encoding="utf-8")
+    return base
+
+
+def test_a_kustomization_that_does_not_parse_fails_naming_it(tmp_path, da_tools_env):
+    """A kustomization.yaml that does not parse as YAML is a base that cannot
+    ship: the check fails (rc 1) naming the file — not a caller error, not a
+    pass, and not read as "no generator"."""
+    conf = _conf(tmp_path, ["t-a.yaml"])
+    base = _raw_base(tmp_path, "configMapGenerator: [\n")
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "kustomization.yaml" in r.stdout, r.stdout
+    assert "no configMapGenerator" not in r.stdout, r.stdout
+
+
+@pytest.mark.parametrize("gen", [
+    "  files: _defaults.yaml\n",            # a string, not a list
+    "  files:\n  - 1\n",                    # a list, not of strings
+    "  files: []\n  literals: {a: b}\n",    # literals not a list
+])
+def test_a_generator_whose_lists_are_not_strings_fails(tmp_path, da_tools_env, gen):
+    """The check compares key names; a `files:` / `literals:` that is not a
+    list of strings has none to compare, and is refused by name rather than
+    read as an empty list (which would report every conf.d file missing)."""
+    conf = _conf(tmp_path, ["t-a.yaml"])
+    base = _raw_base(tmp_path, "configMapGenerator:\n- name: threshold-config\n" + gen)
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "are not lists of strings" in r.stdout, r.stdout
+
+
+def test_a_nested_path_that_cannot_be_a_key_fails_naming_it(tmp_path, da_tools_env):
+    """A subdirectory file whose path the encoding cannot carry (a `+` in the
+    directory name) has no ConfigMap key, so no `files:` entry could list it:
+    the check fails naming the path, instead of comparing keys it cannot
+    form."""
+    conf = _conf(tmp_path, ["t+x/t-a.yaml"])
+    base = _base(tmp_path, ["_defaults.yaml"], [".da-confd-encoding=path-v1"])
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "cannot be ConfigMap keys" in r.stdout, r.stdout
+    # The text output names the offending segment (the path itself is
+    # printed in da-guard's redacted form).
+    assert 'segment "t+x"' in r.stdout, r.stdout
+
+
+def test_no_da_crdecode_is_a_caller_error_not_a_verdict(tmp_path, da_guard_env, monkeypatch):
+    """Without a da-crdecode to read kustomization.yaml the way kustomize
+    does, nothing is known about the base: rc 2 naming the file, never a
+    pass or a fail."""
+    monkeypatch.setenv("DA_CRDECODE_BINARY", str(tmp_path / "no-such-da-crdecode"))
+    conf = _conf(tmp_path, ["t-a.yaml"])
+    base = _base(tmp_path, ["_defaults.yaml", "t-a.yaml"])
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "kustomization.yaml the way kustomize does" in r.stderr, r.stderr
+    assert r.stdout == "", r.stdout

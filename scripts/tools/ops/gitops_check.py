@@ -359,6 +359,13 @@ def _local(args: argparse.Namespace, timestamp: str) -> "Report | None":
                     print(f"  {key}: {value}")
                 elif isinstance(value, (int, str)):
                     print(f"  {key}: {value}")
+                elif isinstance(value, list):
+                    # #4477: a list detail is the names a message only counts
+                    # (`cannot_be_keys`, `not_read`); dropping it left the
+                    # text output saying "1 path(s)" without naming one.
+                    print(f"  {key}:")
+                    for item in value:
+                        print(f"    - {item}")
 
     sys.exit(status)
 
