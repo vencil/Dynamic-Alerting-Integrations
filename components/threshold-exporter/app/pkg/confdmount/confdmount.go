@@ -258,6 +258,38 @@ type snapshot struct {
 	files      map[string][]byte
 }
 
+// MountRootError is the mount itself being unusable, before any key is
+// read: Missing when src cannot be statted or is not a directory, else a
+// directory (src, or the generation `..data` names) that cannot be listed.
+// Its own type so a caller can tell "no mount" from "a key breaks the
+// encoding" — the exporter counts these as the plain walk would (#4477).
+type MountRootError struct {
+	Dir     string
+	Missing bool
+	Err     error
+}
+
+func (e *MountRootError) Error() string {
+	if e.Missing {
+		return fmt.Sprintf("the ConfigMap mount %s is missing or not a directory: %v", e.Dir, e.Err)
+	}
+	return fmt.Sprintf("cannot list the ConfigMap mount %s: %v", e.Dir, e.Err)
+}
+
+func (e *MountRootError) Unwrap() error { return e.Err }
+
+// statMountRoot is nil when src is a directory, else its MountRootError.
+func statMountRoot(src string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return &MountRootError{Dir: src, Missing: true, Err: err}
+	}
+	if !info.IsDir() {
+		return &MountRootError{Dir: src, Missing: true, Err: errors.New("not a directory")}
+	}
+	return nil
+}
+
 // readGeneration is the `..data` link's target ("" and false without one).
 func readGeneration(src string) (string, bool) {
 	t, err := os.Readlink(filepath.Join(src, dataLink))
@@ -308,7 +340,7 @@ func readMountWith(src string, between func(attempt int)) (snapshot, error) {
 func readFlat(base string) (snapshot, error) {
 	ents, err := os.ReadDir(base)
 	if err != nil {
-		return snapshot{}, fmt.Errorf("list %s: %w", base, err)
+		return snapshot{}, &MountRootError{Dir: base, Err: err}
 	}
 	snap := snapshot{files: make(map[string][]byte, len(ents))}
 	for _, e := range ents {
@@ -411,6 +443,9 @@ func Decode(src string) ([]string, bool, error) {
 // one another.
 func Materialize(src, dst string) (Result, error) {
 	if err := checkPaths(src, dst); err != nil {
+		return Result{}, err
+	}
+	if err := statMountRoot(src); err != nil {
 		return Result{}, err
 	}
 	snap, err := readMount(src)

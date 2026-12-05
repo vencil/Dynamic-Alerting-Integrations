@@ -409,6 +409,8 @@ func TestClassifyScanFailure_ClosedSet(t *testing.T) {
 		// or not, and a decode failure stays mount_decode whatever its cause.
 		{"decode failure", &mountDecodeError{src: "/m", dst: "/d", cause: os.ErrNotExist}, ScanFailureReasonMountDecode},
 		{"wrapped decode failure", fmt.Errorf("hierarchical scan: %w", &mountDecodeError{cause: errors.New("bad key")}), ScanFailureReasonMountDecode},
+		{"decode mode, mount missing", &mountDecodeError{cause: &confdmount.MountRootError{Dir: "/m", Missing: true, Err: os.ErrNotExist}}, ScanFailureReasonWalkError},
+		{"decode mode, mount unlistable", &mountDecodeError{cause: &confdmount.MountRootError{Dir: "/m", Err: os.ErrPermission}}, ScanFailureReasonRootUnreadable},
 		{"encoded mount without decode", &confdmount.EncodedRootError{Dir: "/m"}, ScanFailureReasonEncodedMount},
 		{"wrapped encoded mount", fmt.Errorf("x: %w", &confdmount.EncodedRootError{Dir: "/m"}), ScanFailureReasonEncodedMount},
 	}

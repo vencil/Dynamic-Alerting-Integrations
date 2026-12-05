@@ -187,9 +187,12 @@ type configMetrics struct {
 //     deleted, or none of them could be read.
 //   - mount_decode (#4477): with -config-decode-dir, the path-encoded
 //     ConfigMap mount could not be decoded into the decode directory
-//     (confdmount.Materialize: a key outside the encoding, the mount or
-//     the decode directory unreadable, a decode directory this decoder
-//     does not own, a write the disk refused). The walk never runs.
+//     (confdmount.Materialize: a key outside the encoding, a key that is
+//     not a regular file, a decode directory this decoder does not own, a
+//     write the disk refused). The walk never runs. The mount itself
+//     missing or not a directory is walk_error, and a mount that cannot
+//     be listed is root_unreadable (*confdmount.MountRootError), as in
+//     plain mode.
 //   - encoded_mount (#4477): WITHOUT -config-decode-dir, the config
 //     directory carries the path-encoding marker key
 //     (*confdmount.EncodedRootError) — the chart's
@@ -276,6 +279,16 @@ func classifyScanFailure(err error) string {
 	var unusable *unusableTreeError
 	if errors.As(err, &unusable) {
 		return unusable.reason
+	}
+	// #4477: the mount itself missing or unlistable is what the plain walk
+	// calls walk_error / root_unreadable — checked before mount_decode,
+	// which wraps it.
+	var root *confdmount.MountRootError
+	if errors.As(err, &root) {
+		if root.Missing {
+			return ScanFailureReasonWalkError
+		}
+		return ScanFailureReasonRootUnreadable
 	}
 	var decode *mountDecodeError
 	if errors.As(err, &decode) {
