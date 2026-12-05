@@ -85,7 +85,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # repo subdir layout
 import _lib_engine  # noqa: E402
 import _lib_exitcodes  # noqa: E402
-from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report, encode_json  # noqa: E402
 from _lib_output import exit_on_output_write_error, write_repo_artifact  # noqa: E402  (#3981)
 from _lint_helpers import parse_command_map  # noqa: E402
 # Imported, not copied: a second transcription of these pins is a second
@@ -275,9 +275,13 @@ def introspect_parsers() -> tuple[dict[str, ParserModel], list[str], list[str],
                                   list[str]]:
     """subcommand -> ParserModel, plus unscoreable / blind / scan-surface faults.
 
-    Same four channels and the same routing rules as
-    ``check_cli_default_drift.introspect_defaults`` (blind ≠ unscoreable; the
-    accounting identity is re-read from COMMAND_MAP, not from the loop's copy).
+    The same four channels as ``check_cli_default_drift.introspect_defaults``
+    (blind ≠ unscoreable; the accounting identity is re-read from
+    COMMAND_MAP, not from the loop's copy), but NOT the same routing for an
+    early exit: there any ``SystemExit`` before argparse is unscoreable,
+    while here (``capture_parser``, #4466) only ``SystemExit(0 | None)`` is —
+    a non-zero one is a crash, so the subcommand lands in *blind* and the
+    run ends with exit code 2.
     """
     captured: dict[str, ParserModel] = {}
     unscoreable: list[str] = []
@@ -368,8 +372,9 @@ def capture_parser(path: Path) -> tuple[ParserModel | None, str | None, str | No
 # One child answers ONE question and exits: "capture the parser" (request
 # `null`), or "capture it, then parse this argv" (request: the argv). The
 # request goes in on the child's stdin and the answer comes back as one JSON
-# line on its stdout — plain `subprocess.run(input=…, timeout=…)`, nothing
-# held open between questions, so it runs the same on native Windows (where
+# document on its stdout (both written by the repo's one encoder,
+# `encode_json`) — plain `subprocess.run(input=…, timeout=…)`, nothing held
+# open between questions, so it runs the same on native Windows (where
 # the hooks also run, `make win-commit`) as on POSIX: no `pass_fds`, no
 # `select` on a pipe. A V5 parse request therefore re-runs the script's
 # module-level code up to `parse_args` in a fresh child; the parent keeps only
@@ -422,7 +427,7 @@ def _parse_outcome(parser: argparse.ArgumentParser, argv: list[str]
 def _capture_child(path: str) -> None:
     """Child-process side of ``_ask_child``: the same ``capture_parser`` the
     subcommands use, run here. Reads the request (``null`` or one argv) from
-    stdin, answers with one JSON line on the ORIGINAL stdout. Before the
+    stdin, answers with one JSON document on the ORIGINAL stdout. Before the
     script runs, fd 0 becomes the null device and fd 1 is pointed at stderr,
     so nothing the script writes — ``print``, a subprocess it starts — can be
     read as the answer. Ends with ``os._exit`` so the script's own ``atexit``
@@ -443,7 +448,7 @@ def _capture_child(path: str) -> None:
         msg = {"status": "crash", "error": crash}
     else:
         msg = {"status": "none", "why": why}
-    answer.write(json.dumps(msg) + "\n")
+    answer.write(encode_json(msg) + "\n")
     answer.flush()
     os._exit(0)
 
@@ -470,7 +475,7 @@ def _ask_child(path: Path, argv: list[str] | None) -> dict[str, Any]:
             try:
                 proc = subprocess.run(
                     [sys.executable, "-c", _CHILD_BOOT, _THIS_DIR, str(path)],
-                    input=json.dumps(argv).encode("utf-8"), stdout=subprocess.PIPE,
+                    input=encode_json(argv).encode("utf-8"), stdout=subprocess.PIPE,
                     stderr=err, cwd=scratch, env=env, timeout=_CAPTURE_TIMEOUT,
                     check=False)
             except subprocess.TimeoutExpired:
@@ -771,7 +776,14 @@ def _mask_literal_dollars(code: str) -> str:
 
     shlex drops the quotes, after which `'$(cmd)'` and `"$(cmd)"` read the
     same; only the second runs `cmd` (#4466). Inside `"…"` a `'` is a plain
-    character, so `"it's $(cmd)"` keeps its substitution."""
+    character, so `"it's $(cmd)"` keeps its substitution.
+
+    What this buys: a single-quoted `'$(cmd)'`, and a `\\$(cmd)` inside
+    double quotes, are not read as a substitution, so `cmd` is not judged
+    and not run. Known gap: an UNQUOTED `\\$(cmd)` (`echo \\$(python3
+    scripts/…/x.py --flag)`) — the `$` is masked but the `(` is still lexed
+    as an operator, so `cmd` is read as a command, judged, and its script
+    run; a quoted lone `'('` token is likewise taken for an operator."""
     out: list[str] = []
     quote = ""
     i = 0

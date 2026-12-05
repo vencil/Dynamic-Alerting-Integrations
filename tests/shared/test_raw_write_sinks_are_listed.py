@@ -340,6 +340,10 @@ REGISTERED: dict[str, dict[str, int]] = {
         "package_digest .mkdir [scratch]": 1,
     },
     "scripts/tools/lint/check_cli_contract.py": {
+        # the child's stderr capture, under the mkdtemp dir _ask_child made (#4466)
+        "_ask_child open(w) [scratch]": 1,
+        # a dup of the child's own stdout pipe, the answer channel: no file (#4466)
+        "_capture_child os.fdopen [not_a_file]": 1,
         "portal_commands .write_text [scratch]": 1,
     },
     "scripts/tools/lint/check_exporter_queries.py": {
