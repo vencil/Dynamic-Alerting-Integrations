@@ -22,8 +22,12 @@ levels). The URLs come from the build, not from a list here:
 * a chunk named the way esbuild names it when build.mjs sets no
   ``chunkNames`` (checked below).
 
-Not modelled: ``if`` blocks and Cache-Control set by anything but
-``expires`` / ``add_header`` (the configs here use neither).
+What the reader does not model fails, not passes: ``if``, ``include``
+(other than ``mime.types``), ``rewrite``, ``error_page``,
+``more_set_headers``, ``add_header_inherit`` and named locations make
+``_nginx_conf.parse()`` raise, so a shipped config using one is a red here
+(tests/shared/_nginx_conf.py, checked by
+test_portal_third_party_origins.py's table).
 """
 from __future__ import annotations
 
