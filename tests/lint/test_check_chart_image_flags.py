@@ -116,6 +116,15 @@ def test_an_untagged_pin_other_than_the_chart_version_is_a_finding(repo: Path) -
     assert "no release builds" in lines[0]
 
 
+def test_a_released_pin_missing_only_locally_is_a_caller_error(repo: Path) -> None:
+    """A clone without tags must not read a released pin as "no release
+    builds that image": exporter/v1.0.0 is on origin, so fetch the tags."""
+    _commit(repo, _NEW_MAIN, "1.1.0", "bump chart only")
+    _git(repo, "tag", "-d", "exporter/v1.0.0")
+    with pytest.raises(gate.CallerError, match="fetch tags"):
+        gate.check(repo, f"{_IMAGE}:v1.0.0", _ARGS)
+
+
 @pytest.mark.parametrize("image", [
     "ghcr.io/vencil/threshold-exporter:dev",
     "ghcr.io/vencil/threshold-exporter@sha256:" + "0" * 64,
@@ -146,22 +155,45 @@ def test_registered_flags_reads_every_registration_form() -> None:
     assert gate.registered_flags([text]) == {"a", "b", "c", "d"}
 
 
-def test_the_regex_finds_every_flag_the_exporter_registers_today() -> None:
-    """Every `flag.` registration call at HEAD's main package is read: the
-    count of call sites a loose grep sees equals the names the gate keeps."""
+@pytest.mark.parametrize("line", [
+    'flag.Lookup("decoy")',                          # names a flag, registers none
+    'flag.Set("decoy", "1")',
+    '// flag.StringVar(&v, "decoy", "", "")',        # a comment
+    '/* flag.Bool("decoy", false, "") */',
+    'x := "flag.String(\\"decoy\\", \\"\\", \\"\\")"',  # inside a string
+    'x := `flag.String("decoy", "", "")`',          # inside a raw string
+    'fs.StringVar(&v, "decoy", "", "")',             # another FlagSet
+])
+def test_what_is_not_a_command_line_registration_does_not_count(line: str) -> None:
+    """Each of these names `decoy` without registering it on the command line
+    the exporter parses; counting it would pass an image that exits."""
+    text = 'package main\nfunc main() {\n\t' + line + '\n\tflag.String("real", "", "")\n}\n'
+    assert gate.registered_flags([text]) == {"real"}
+
+
+def test_the_gate_reads_the_flags_the_exporter_actually_has(tmp_path: Path) -> None:
+    """Independent of the gate's reading: build the exporter and take its
+    flags from its own `-h`. Every flag it prints is one the gate reads, and
+    the gate reads no other."""
+    go = shutil.which("go")
+    if go is None:
+        pytest.fail("needs go: the exporter is built to ask it for its flags")
+    exe = tmp_path / "exporter"
+    subprocess.run([go, "build", "-o", str(exe), "."], cwd=_REPO_ROOT / gate.APP_DIR,
+                   check=True, capture_output=True, timeout=600)
+    usage = subprocess.run([str(exe), "-h"], capture_output=True, text=True,
+                           encoding="utf-8", timeout=60).stderr
+    import re
+    actual = set(re.findall(r"^  -(\S+)", usage, re.MULTILINE))
     app = _REPO_ROOT / gate.APP_DIR
     texts = [p.read_text(encoding="utf-8") for p in sorted(app.glob("*.go"))
              if not p.name.endswith("_test.go")]
-    import re
-    loose = sum(len(re.findall(r'\bflag\.[A-Z]\w*(?<!NewFlagSet)\(\s*[^)]*?"', t))
-                for t in texts)
-    names = gate.registered_flags(texts)
-    assert "config-decode-dir" in names
-    assert len(names) == loose
+    assert "config-decode-dir" in actual
+    assert gate.registered_flags(texts) == actual
 
 
 @pytest.mark.skipif(shutil.which("helm") is None, reason="needs helm")
-def test_the_default_render_of_this_chart_passes_the_decode_flag() -> None:
+def test_the_default_render_of_this_chart_passes_the_decode_flag(da_crdecode_env) -> None:
     """The input the cases above stand in for: this chart's default render
     runs the exporter container with -config-decode-dir."""
     image, args = gate.rendered_container(_REPO_ROOT)

@@ -1125,7 +1125,7 @@ init-chart-pin-published: ## #1425 init 釘的 chart 版本必須就是樹裡的
 	@python3 ./scripts/tools/lint/check_init_chart_pin_published.py
 
 .PHONY: chart-image-flags
-chart-image-flags: $(DA_CRDECODE_PREREQ) ## #4477 threshold-exporter chart 以預設值傳給 exporter 的每個旗標（例如 pathEncoded 的 -config-decode-dir），都要是它釘的映像（exporter/v<tag> 的原始碼；未打 tag 的本版看 HEAD）認得的（pre-tag 會跑；需 helm）
+chart-image-flags: $(DA_CRDECODE_PREREQ) ## #4477 threshold-exporter chart 以預設值傳給 exporter 的每個旗標（例如 pathEncoded 的 -config-decode-dir），都要是它釘的映像（exporter/v<tag> 的原始碼；未打 tag 的本版看 HEAD）認得的（pre-tag 會跑；需 helm，以及讀渲染結果的 da-crdecode——沒設 DA_CRDECODE_BINARY 時自動建，需要 go）
 	@$(DA_CRDECODE_ENV) python3 ./scripts/tools/lint/check_chart_image_flags.py
 
 .PHONY: wizard-chart-pins-released

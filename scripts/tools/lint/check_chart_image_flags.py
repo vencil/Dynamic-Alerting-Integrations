@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Chart image-flag gate — the exporter image the chart pins must know every
-flag the chart passes it with its default values (#4477).
+"""Chart image-flag gate: the pinned exporter image must register every default chart flag (#4477).
+
+The exporter image the chart pins must know every flag the chart passes it
+with its default values.
 
 WHY: `thresholdConfig.pathEncoded` defaults to true (#4266), so the chart's
 default render runs the exporter with `-config-decode-dir`. The image the
@@ -19,8 +21,12 @@ kubectl reads it), take the `threshold-exporter` container of the
 Deployment, and collect the flag names of its `args` (every argument that
 starts with `-`). The image it pins is `ghcr.io/vencil/threshold-exporter:vX.Y.Z`,
 built by the `exporter/vX.Y.Z` tag; its flags are the ones the exporter's
-main package registers at that tag (`flag.<Kind>(…, "name", …)` calls in the
-non-test `.go` files directly under the app directory). No version number of
+main package registers at that tag: calls of the flag package's registration
+functions (`flag.StringVar(&x, "name", …)` and the like, an allowlist; never
+inside a comment or a string) in the non-test `.go` files directly under the
+app directory. Read as text rather than with go/ast so the gate itself needs
+no Go toolchain; a call shape it cannot read counts as NOT registered — a
+visible finding, never a pass. No version number of
 "the first exporter that decodes" is written down anywhere: the pinned
 image's own source answers for every flag, `-config-decode-dir` included.
 
@@ -28,10 +34,12 @@ If `exporter/vX.Y.Z` is not tagged and X.Y.Z is the chart's own `version`,
 the tag about to be cut builds that image from HEAD, so HEAD's source
 answers — after `git ls-remote` confirms the tag is absent on origin too
 (a clone without tags would otherwise read as "not released yet"). Any
-other untagged pin names an image nothing will build: a finding.
+other pin whose tag exists neither here nor on origin names an image nothing
+will build: a finding (one that exists only on origin is a caller error:
+fetch the tags).
 
 Exit codes (scripts/tools/_lib_exitcodes.py): 0 clean / 1 finding /
-2 caller error (no helm, a render or read refused, not a git checkout,
+2 caller error (no helm, no da-crdecode, a render or read refused, not a git checkout,
 origin unreachable, no exporter container in the render).
 """
 from __future__ import annotations
@@ -61,14 +69,69 @@ TAG_PREFIX = "exporter/"
 APP_DIR = "components/threshold-exporter/app"
 _TAG_RE = re.compile(r"^v(\d+\.\d+\.\d+)$")
 _CHART_VERSION_RE = re.compile(r"""^version:\s*["']?(\d+\.\d+\.\d+)["']?\s*$""", re.MULTILINE)
-#: A flag registration of the standard library's flag package:
-#: `flag.StringVar(&x, "name", …)`, `flag.Bool("name", …)`, `flag.Func("name", …)`.
-_FLAG_DEF_RE = re.compile(r'\bflag\.(?!NewFlagSet\b)[A-Z]\w*\(\s*(?:[^,()"]+,\s*)?"([^"]+)"')
+#: The flag package's package-level registration functions — each adds a
+#: flag to `flag.CommandLine`, the set the exporter's `flag.Parse()` reads.
+#: ⛔ An allowlist, not "any `flag.<Capital>(`": `flag.Lookup("x")` /
+#: `flag.Set("x", …)` name a flag without registering one. FlagSet methods
+#: (`fs.StringVar(…)`) are left out on purpose: they register on another
+#: set (a subcommand's), which the exporter's command line does not parse.
+REGISTRATION_FUNCS = frozenset({
+    "String", "StringVar", "Bool", "BoolVar", "Int", "IntVar", "Int64", "Int64Var",
+    "Uint", "UintVar", "Uint64", "Uint64Var", "Float64", "Float64Var",
+    "Duration", "DurationVar", "Func", "BoolFunc", "TextVar", "Var",
+})
+#: Over the masked source (`_mask_go`): `flag.<Func>(` then, after at most one
+#: argument (the `&target` of the *Var forms), the name as a string literal.
+_FLAG_DEF_RE = re.compile(
+    r'\bflag\.(' + "|".join(sorted(REGISTRATION_FUNCS)) +
+    r')\(\s*(?:[^,()"`]+,\s*)?"\x00(\d+)\x00"')
+
+
+def _mask_go(text: str) -> tuple[str, list[str]]:
+    """*text* with every comment blanked and every string literal replaced
+    by a numbered placeholder (its body in the returned list), so a call is
+    only ever matched in code — never inside a comment or a string."""
+    out: list[str] = []
+    lits: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append("\n" * text.count("\n", i, j))
+            i = j
+        elif c in "\"'`":
+            j = i + 1
+            while j < n and text[j] != c:
+                if c != "`" and text[j] == "\\":
+                    j += 1
+                elif c != "`" and text[j] == "\n":
+                    break  # an unterminated literal ends at the line end
+                j += 1
+            body = text[i + 1:j]
+            i = j + 1
+            if c == "'":
+                out.append("' '")
+            else:
+                lits.append(body)
+                out.append(f'"\x00{len(lits) - 1}\x00"')
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out), lits
 
 
 def registered_flags(texts: list[str]) -> set[str]:
-    """The flag names the Go sources *texts* register."""
-    return {name for text in texts for name in _FLAG_DEF_RE.findall(text)}
+    """The flag names the Go sources *texts* register on the command line."""
+    names: set[str] = set()
+    for text in texts:
+        masked, lits = _mask_go(text)
+        names.update(lits[int(idx)] for _func, idx in _FLAG_DEF_RE.findall(masked))
+    return names
 
 
 def passed_flags(args: list) -> list[str]:
@@ -125,6 +188,9 @@ def source_of(root: Path, tag: str, version: str) -> tuple[str | None, str]:
             raise CallerError(f"{git_tag} exists on origin but not locally: fetch tags "
                               f"(`git fetch --tags origin`) and re-run")
         return "HEAD", f"HEAD ({git_tag} is not tagged yet; the tag about to be cut builds it)"
+    if tag_on_origin(root, git_tag):
+        raise CallerError(f"{git_tag} exists on origin but not locally: fetch tags "
+                          f"(`git fetch --tags origin`) and re-run")
     return None, git_tag
 
 
@@ -142,9 +208,10 @@ def check(root: Path, image: str, args: list) -> tuple[int, list[str]]:
     rev, where = source_of(root, tag, chart_version(root))
     if rev is None:
         return EXIT_VIOLATION, [
-            f"FAIL: the chart's default render runs {image}, but {where} does not "
-            f"exist and {tag} is not the chart's own version: no release builds "
-            f"that image. Set Chart.yaml appVersion to the chart version."]
+            f"FAIL: the chart's default render runs {image}, but {where} exists "
+            f"neither here nor on origin, and {tag} is not the chart's own "
+            f"version: no release builds that image. Set Chart.yaml appVersion "
+            f"to the chart version."]
     known = flags_at(root, rev)
     passed = passed_flags(args)
     missing = [name for name in passed if name not in known]
