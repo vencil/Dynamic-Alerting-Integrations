@@ -7,7 +7,7 @@ are useful in CHANGELOG / docs/internal/** for AI agents and maintainers, but
 confuse external readers who have no access to the planning context.
 
 Scope (#4457): every tracked Markdown file (``git ls-files``, ``.en.md``
-included) is scanned unless it belongs to a category in MARKDOWN_EXCLUDES
+included; mkdocs' suffixes, any case: MARKDOWN_SUFFIXES) is scanned unless it belongs to a category in MARKDOWN_EXCLUDES
 (docs/internal/**, changelog.d/, CHANGELOG*, agent instructions, tests/,
 third_party, ...), each listed with its reason, or is in PER_FILE_ALLOWLIST.
 A new ``.md`` is in scope the moment it is staged: nothing to add to a list.
@@ -51,10 +51,17 @@ The data files the sources fetch at run time are shipped too (#4465): each
 ``fetchPageData('<name>')`` call names a file the browser loads from beside
 ``/assets/jsx-loader.html``, i.e. ``docs/assets/<name>`` here, and its
 strings reach the reader as an imported JSON file's do. The list is read off
-the sources' syntax tree, not kept by hand. A use of ``fetchPageData`` whose
+the sources' syntax tree, not kept by hand; ``x.fetchPageData(...)`` and
+``x['fetchPageData'](...)`` are calls too. A use of ``fetchPageData`` whose
 file cannot be told from the code (an argument that is not one string
-literal, the function aliased or passed as a value), a name fetchPageData
-itself refuses, or a name with no file behind it is exit 2.
+literal, the function aliased or passed as a value, another ``function
+fetchPageData`` than api-fetch.js's, a call through ``x[k]`` in a file that
+can import that module), a name fetchPageData itself refuses, or a name
+with no file behind it is exit 2. So are the JSON files under ``/assets/``
+that the portal's pages and sources load some other way (jsx-loader's and
+the Hub's ``fetch('flows.json')``), read off their load sites by
+``check_portal_asset_shipping``; a load site whose URL cannot be told, and
+that lint has not registered as not an asset, is exit 2.
 
 When the inputs cannot be listed (no node, esbuild missing, a build that
 fails, no portal file among them), or one of them is not a repo file whose
@@ -136,6 +143,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 import _lib_engine  # noqa: E402
 import _lib_portal_bundle  # noqa: E402
+import check_portal_asset_shipping as _asset_shipping  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     get_diff_added_lines,
@@ -147,32 +155,53 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 #: The DEFAULT_SCAN_PATHS entry that stands for every tracked Markdown file
 #: (``git ls-files``, ``.en.md`` included) outside MARKDOWN_EXCLUDES (#4457).
-#: A new ``.md`` is in scope the moment it is added: only a stable category
-#: of internal files is left out, never a file by name (that is
+#: A new Markdown file is in scope the moment it is added: only a stable
+#: category of internal files is left out, never a file by name (that is
 #: PER_FILE_ALLOWLIST, below).
 MARKDOWN_ROOT = "*.md"
 
+#: What a Markdown file is: mkdocs' own list (``mkdocs.utils.markdown_extensions``,
+#: mkdocs 1.6, which the site builds with; pinned equal by
+#: tests/lint/test_check_codename_leak.py), compared without case, since
+#: ``README.MD`` renders on GitHub as well as ``README.md`` does.
+MARKDOWN_SUFFIXES = (".markdown", ".mdown", ".mkdn", ".mkd", ".md")
+
+
+def is_markdown(name: str) -> bool:
+    """Whether file name / path *name* is Markdown (MARKDOWN_SUFFIXES, any case)."""
+    return name.lower().endswith(MARKDOWN_SUFFIXES)
+
+
+def _markdown_stem(name: str) -> str:
+    low = name.lower()
+    for suffix in MARKDOWN_SUFFIXES:
+        if low.endswith(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
 #: Markdown that may name codenames: ``(kind, pattern, reason)``. *kind* is
 #: ``dir`` (a path prefix), ``segment`` (a directory of that name anywhere)
-#: or ``name`` (a file name, fnmatch). Each entry is a category of files
-#: written for maintainers or agents, or not ours, so a codename in it is
-#: not a leak. The hooks' ``exclude:`` mirrors this list
-#: (tests/lint/test_check_codename_leak_portal.py).
+#: or ``name`` (fnmatch over the file name less its Markdown suffix). Each
+#: entry is a category of files written for maintainers or agents, or not
+#: ours, so a codename in it is not a leak. The hooks' ``exclude:`` mirrors
+#: this list (tests/lint/test_check_codename_leak_portal.py).
 MARKDOWN_EXCLUDES: tuple[tuple[str, str, str], ...] = (
     ("dir", "docs/internal/",
      "maintainer and agent playbooks; planning ids are their working vocabulary"),
     ("dir", "changelog.d/",
      "unreleased changelog fragments, which cite the issues and planning ids they close"),
-    ("name", "CHANGELOG*.md",
+    ("name", "CHANGELOG*",
      "release history (CHANGELOG.md, CHANGELOG-archive.md and the docs/CHANGELOG.md "
      "copy the site publishes): it records which ticket shipped what"),
     ("dir", ".github/",
-     "issue / PR templates and workflow notes for contributors"),
+     "workflow notes for contributors, and the issue / PR templates; a template's text "
+     "does reach an outside reporter, which this lint then leaves unchecked"),
     ("dir", ".agents/", "agent skills and role prompts (the SSOT)"),
     ("dir", ".claude/", "agent adapters generated from .agents/"),
     ("dir", ".cursor/", "agent adapters generated from .agents/"),
-    ("name", "CLAUDE.md", "agent instructions, wherever the directory"),
-    ("name", "AGENTS.md", "agent instructions, wherever the directory"),
+    ("name", "CLAUDE", "agent instructions, wherever the directory"),
+    ("name", "AGENTS", "agent instructions, wherever the directory"),
     ("dir", "tests/",
      "test docs and fixtures; some hold codenames on purpose, as lint inputs"),
     ("segment", "third_party",
@@ -328,15 +357,21 @@ PORTAL_JSON_SUFFIX = ".json"
 #: The node driver (ESM). It loads the lockfile's typescript from the
 #: portal's own node_modules and the build's front-matter strip from
 #: esbuild-shared.mjs; reads ``[{path, source}]`` on stdin; prints one
-#: ``{path, nodes: [{start, end, text}], fetches: [{line, name, text}], error}``
-#: per file, where *start* / *end* are 1-based lines and *text* is the
-#: literal's source slice. Comments are trivia to the parser and are never
-#: visited. *fetches* is every use of the name ``fetchPageData`` other than
-#: its own definition and a plain import of it (#4465): a call whose first
-#: argument is a string literal carries that literal's value as *name*;
-#: anything else (another argument, an alias, the function passed as a
-#: value) has *name* null, and *text* is the code there. A typescript it
-#: cannot load is exit 3 with the remedy on stderr.
+#: ``{path, nodes: [{start, end, text}], fetches, definitions, modules,
+#: computed, error}`` per file, where *start* / *end* are 1-based lines and
+#: *text* is the literal's source slice. Comments are trivia to the parser
+#: and are never visited. The rest is for the runtime data files (#4465):
+#: *fetches* ``[{line, name, text}]`` is every use of ``fetchPageData`` other
+#: than a definition and a plain import of it, by name, ``x.fetchPageData``
+#: or ``x['fetchPageData']``: a call whose first argument is a string literal
+#: carries that literal's value as *name*; anything else (another argument,
+#: an alias, the function passed as a value) has *name* null, and *text* is
+#: the code there. *definitions* ``[{line}]`` are ``function fetchPageData``
+#: declarations; *modules* ``[{kind, spec}]`` the file's static imports,
+#: re-exports and ``import()`` calls (*spec* null when not a literal);
+#: *computed* ``[{line, text}]`` the calls through ``x[k]`` with a key that
+#: is not a literal. A typescript it cannot load is exit 3 with the remedy on
+#: stderr.
 NODE_DRIVER = r"""
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -385,7 +420,23 @@ for (const f of files) {
   const line = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
   const nodes = [];
   const fetches = [];
+  const definitions = [];
+  const modules = [];
+  const computed = [];
   const literal = (a) => a && (a.kind === K.StringLiteral || a.kind === K.NoSubstitutionTemplateLiteral);
+  // A use of fetchPageData through *callee* (the name, `x.fetchPageData`,
+  // `x['fetchPageData']`): a call carries its first argument, anything else
+  // (assigned, passed, destructured) is a use whose file cannot be told.
+  const onCallee = (callee, at) => {
+    const call = callee.parent;
+    if (call && call.kind === K.CallExpression && call.expression === callee) {
+      const a = call.arguments[0];
+      fetches.push({ line: line(call.getStart(sf)), name: literal(a) ? a.text : null,
+                     text: call.getText(sf) });
+    } else {
+      fetches.push({ line: line(at.getStart(sf)), name: null, text: callee.parent.getText(sf) });
+    }
+  };
   const onFetchName = (n) => {
     const p = n.parent;
     if (p.kind === K.ImportSpecifier || p.kind === K.ExportSpecifier) {
@@ -396,15 +447,32 @@ for (const f of files) {
       }
       return;
     }
-    if (p.kind === K.FunctionDeclaration && p.name === n) return;  // its definition
-    const callee = (p.kind === K.PropertyAccessExpression && p.name === n) ? p : n;
-    const call = callee.parent;
-    if (call && call.kind === K.CallExpression && call.expression === callee) {
-      const a = call.arguments[0];
-      fetches.push({ line: line(call.getStart(sf)), name: literal(a) ? a.text : null,
-                     text: call.getText(sf) });
-    } else {
-      fetches.push({ line: line(n.getStart(sf)), name: null, text: p.getText(sf) });
+    if (p.kind === K.FunctionDeclaration && p.name === n) {  // a definition: the caller judges where
+      definitions.push({ line: line(n.getStart(sf)) });
+      return;
+    }
+    onCallee((p.kind === K.PropertyAccessExpression && p.name === n) ? p : n, n);
+  };
+  const onElementAccess = (n) => {
+    const key = n.argumentExpression;
+    if (literal(key)) {
+      if (key.text === FETCH) onCallee(n, n);  // x['fetchPageData'](...)
+      return;
+    }
+    // x[k](...): which function it calls cannot be told; the caller decides
+    // whether x can be the fetchPageData module.
+    const call = n.parent;
+    if (call && call.kind === K.CallExpression && call.expression === n) {
+      computed.push({ line: line(call.getStart(sf)), text: call.getText(sf) });
+    }
+  };
+  const onModule = (n) => {
+    if ((n.kind === K.ImportDeclaration || n.kind === K.ExportDeclaration) && n.moduleSpecifier) {
+      modules.push({ kind: n.kind === K.ImportDeclaration ? 'import' : 'reexport',
+                     spec: literal(n.moduleSpecifier) ? n.moduleSpecifier.text : null });
+    } else if (n.kind === K.CallExpression && n.expression.kind === K.ImportKeyword) {
+      const a = n.arguments[0];
+      modules.push({ kind: 'import', spec: literal(a) ? a.text : null });
     }
   };
   const emit = (start, end) => {
@@ -413,6 +481,8 @@ for (const f of files) {
   };
   const visit = (n) => {
     if (n.kind === K.Identifier && n.text === FETCH) onFetchName(n);
+    if (n.kind === K.ElementAccessExpression) onElementAccess(n);
+    onModule(n);
     if (n.kind === K.JsxText) {
       if (!n.containsOnlyTriviaWhiteSpaces) emit(n.pos, n.end);
     } else if (VISIBLE.has(n.kind)) {
@@ -424,7 +494,7 @@ for (const f of files) {
   // A file the parser could not read has literals it never saw: no verdict.
   const d = (sf.parseDiagnostics || [])[0];
   const error = d ? `${line(d.start)}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}` : null;
-  results.push({ path: f.path, nodes, fetches, error });
+  results.push({ path: f.path, nodes, fetches, definitions, modules, computed, error });
 }
 process.stdout.write(JSON.stringify(results));
 """
@@ -471,9 +541,14 @@ def md_exclusion(rel: str) -> str | None:
     for kind, pattern, reason in MARKDOWN_EXCLUDES:
         if ((kind == "dir" and rel.startswith(pattern))
                 or (kind == "segment" and pattern in parts[:-1])
-                or (kind == "name" and fnmatch.fnmatchcase(parts[-1], pattern))):
+                or (kind == "name" and fnmatch.fnmatchcase(_markdown_stem(parts[-1]), pattern))):
             return reason
     return None
+
+
+#: Every Markdown suffix, any case: ``:(icase)`` (git's pathspec magic) and
+#: no ``glob``, so ``*`` also crosses ``/``.
+_MARKDOWN_PATHSPECS = tuple(f":(icase)*{suffix}" for suffix in MARKDOWN_SUFFIXES)
 
 
 def tracked_markdown() -> list[Path]:
@@ -482,8 +557,8 @@ def tracked_markdown() -> list[Path]:
     :class:`ScopeUnavailable` when git cannot list them, or lists none: an
     empty scope would read as a clean one."""
     try:
-        proc = subprocess.run(["git", "ls-files", "-z", "--", "*.md"], cwd=REPO_ROOT,
-                              capture_output=True, timeout=60)
+        proc = subprocess.run(["git", "ls-files", "-z", "--", *_MARKDOWN_PATHSPECS],
+                              cwd=REPO_ROOT, capture_output=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ScopeUnavailable(
             f"git ls-files could not run ({e}): the Markdown was not scanned") from None
@@ -496,24 +571,76 @@ def tracked_markdown() -> list[Path]:
         raise ScopeUnavailable(
             f"git ls-files lists no .md file in {REPO_ROOT}: the Markdown was not scanned")
     return [REPO_ROOT / r for r in sorted(rels)
-            if md_exclusion(r) is None and (REPO_ROOT / r).is_file()]
+            if is_markdown(r) and md_exclusion(r) is None and (REPO_ROOT / r).is_file()]
 
 
-def runtime_data_files(sources: list[Path]) -> list[Path]:
-    """The data files the portal *sources* fetch at run time (#4465): the
-    string literal of each ``fetchPageData(...)`` call, as
-    ``PORTAL_PAGE_DIR/<name>``. Raises :class:`PortalParseUnavailable` for a
-    use of fetchPageData whose file cannot be read off the code (an argument
-    that is not a string literal, an alias, the function passed as a value),
-    a name fetchPageData itself refuses, or a name with no file behind it:
-    the lint cannot tell what that call shows a reader."""
+#: The one definition of fetchPageData, relative to the portal: a
+#: ``function fetchPageData`` anywhere else is another function by that name,
+#: whose calls this lint would read as the real one's.
+FETCH_MODULE = "src/interactive/tools/_common/api/api-fetch.js"
+#: How esbuild completes a relative import (build.mjs resolveExtensions).
+_RESOLVE_SUFFIXES = ("", ".js", ".jsx", ".ts", ".tsx",
+                     "/index.js", "/index.jsx", "/index.ts", "/index.tsx")
+#: The bundles' own directory: a load site that only proves a directory
+#: (``'../assets/dist/' + name + '.js'``) under it loads a bundle, whose
+#: text is the bundle inputs, already in the scope.
+PORTAL_BUNDLE_URL_DIR = "/assets/dist/"
+#: Runtime-loaded files read here: JSON. Another type a page loads (today
+#: ``tool-registry.yaml``, the Hub's) has no reader here and is not scanned.
+_LOADED_DATA_SUFFIXES = (".json",)
+
+
+def _resolve_import(src: Path, spec: str) -> Path | None:
+    """The file relative import *spec* in *src* names, as esbuild completes
+    it; None for a package import or a file that is not there."""
+    if not spec.startswith("."):
+        return None
+    base = str(src.parent / spec)
+    for suffix in _RESOLVE_SUFFIXES:
+        cand = Path(base + suffix)
+        if cand.is_file():
+            return cand.resolve()
+    return None
+
+
+def _fetch_page_data_files(parsed: dict[Path, dict], unknown: list[str]) -> set[Path]:
+    """The files the ``fetchPageData(...)`` calls in *parsed* read (#4465),
+    appending to *unknown* every use whose file cannot be told."""
     out: set[Path] = set()
-    unknown: list[str] = []
     page_dir = REPO_ROOT / PORTAL_PAGE_DIR
-    for path, parsed in _parse_sources(sources).items():
+    canon = (PORTAL_DIR / FETCH_MODULE).resolve()
+    # The modules a file reaches fetchPageData through: its definition, and
+    # any module that re-exports one of them.
+    fetch_modules = {canon}
+    grew = True
+    while grew:
+        grew = False
+        for path, p in parsed.items():
+            if path.resolve() in fetch_modules:
+                continue
+            if any(m["kind"] == "reexport" and m["spec"] is not None
+                   and _resolve_import(path, m["spec"]) in fetch_modules for m in p["modules"]):
+                fetch_modules.add(path.resolve())
+                grew = True
+    for path, p in parsed.items():
         rel = (path.relative_to(REPO_ROOT).as_posix()
                if path.is_relative_to(REPO_ROOT) else path.as_posix())
-        for f in parsed["fetches"]:
+        for d in p["definitions"]:
+            if path.resolve() != canon:
+                unknown.append(f"{rel}:{d['line']}: defines another fetchPageData "
+                               f"(the portal's is {PORTAL_ROOT}/{FETCH_MODULE})")
+        # x[k](...) in a file that can hold the fetchPageData module: which
+        # function it calls cannot be told. An import() whose module is not
+        # a literal may be that module.
+        reaches = path.resolve() in fetch_modules or any(
+            m["spec"] is None or _resolve_import(path, m["spec"]) in fetch_modules
+            for m in p["modules"])
+        if reaches:
+            for c in p["computed"]:
+                unknown.append(f"{rel}:{c['line']}: {' '.join(c['text'].split())[:120]} "
+                               "(a call through a computed member, in a file that can "
+                               "reach fetchPageData)")
+        for f in p["fetches"]:
             where = f"{rel}:{f['line']}: {' '.join(f['text'].split())[:120]}"
             name = f["name"]
             if name is None:
@@ -524,9 +651,57 @@ def runtime_data_files(sources: list[Path]) -> list[Path]:
                 unknown.append(f"{where} ({PORTAL_PAGE_DIR}/{name} is not a file)")
             else:
                 out.add((page_dir / name).resolve())
+    return out
+
+
+def _loaded_data_files(unknown: list[str]) -> set[Path]:
+    """The JSON files under ``/assets/`` that the portal's pages and sources
+    load at run time, read off their load sites by
+    ``check_portal_asset_shipping`` (``fetch(...)``, ``fetchPageData(...)``,
+    ``<script src>`` ...; the Hub's and jsx-loader's ``fetch('flows.json')``
+    among them), appending to *unknown* every load site whose URL cannot be
+    told and that lint has not registered as not an asset."""
+    out: set[Path] = set()
+    assets = REPO_ROOT / PORTAL_PAGE_DIR
+    for path in _asset_shipping.scan_files(REPO_ROOT):
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError) as e:
+            unknown.append(f"{rel}: cannot be read as UTF-8 ({e})")
+            continue
+        for expr, url in _asset_shipping.extract_references(rel, text):
+            if not url:
+                if f"{rel}::{expr}" not in _asset_shipping.EXEMPTIONS:
+                    unknown.append(f"{rel}: loads `{' '.join(expr.split())[:120]}`, "
+                                   "a URL that cannot be told")
+            elif url.endswith("/"):
+                if url != PORTAL_BUNDLE_URL_DIR:
+                    unknown.append(f"{rel}: loads a file assembled at run time under {url}")
+            elif url.lower().endswith(_LOADED_DATA_SUFFIXES):
+                f = assets / url[len(_asset_shipping.ASSETS_URL):]
+                if f.is_file():   # a dangling reference shows nothing
+                    out.add(f.resolve())
+    return out
+
+
+def runtime_data_files(sources: list[Path]) -> list[Path]:
+    """The data files the portal reads at run time and shows (#4465): those
+    its *sources* name in ``fetchPageData(...)`` (``PORTAL_PAGE_DIR/<name>``,
+    off their syntax tree), and the JSON its pages and sources load from
+    ``/assets/`` (:func:`_loaded_data_files`). Raises
+    :class:`PortalParseUnavailable` for a use whose file cannot be read off
+    the code: a fetchPageData argument that is not a string literal, an
+    alias, the function passed as a value, another function by that name, a
+    call through ``x[k]`` in a file that can reach it, a name fetchPageData
+    itself refuses or with no file behind it, a load site whose URL cannot
+    be told. The lint cannot tell what that shows a reader."""
+    unknown: list[str] = []
+    out = _fetch_page_data_files(_parse_sources(sources), unknown)
+    out |= _loaded_data_files(unknown)
     if unknown:
         raise PortalParseUnavailable(
-            "the data file a fetchPageData use reads cannot be told from the code: "
+            "the data file a runtime load reads cannot be told from the code: "
             + "; ".join(unknown)
             + f"\nwrite fetchPageData('<file>') with the name of a file in {PORTAL_PAGE_DIR}/;"
               " the portal's runtime data was not scanned")
@@ -657,7 +832,8 @@ def _parse_sources(paths: list[Path], *, portal_dir: Path = PORTAL_DIR) -> dict[
     for r in result.data:
         p, text = by_label[r["path"]]
         parsed = {"nodes": [(n["start"], n["end"], n["text"]) for n in r["nodes"]],
-                  "fetches": r["fetches"]}
+                  "fetches": r["fetches"], "definitions": r["definitions"],
+                  "modules": r["modules"], "computed": r["computed"]}
         _PARSE_CACHE[(portal, r["path"], text)] = parsed
         out[p] = parsed
     return out
@@ -730,7 +906,7 @@ def iter_files(scan_paths: list[str]) -> list[Path]:
                 continue
             # Markdown is in scope through MARKDOWN_ROOT only (#4457), so
             # MARKDOWN_EXCLUDES hold whatever entry reaches a file.
-            if child.suffix.lower() == ".md":
+            if is_markdown(child.name):
                 continue
             # The portal is in scope only through its own entry: what it
             # ships, not what its tree holds (#4402); a shipped file

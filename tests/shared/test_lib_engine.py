@@ -268,30 +268,55 @@ def test_esbuild_parse_needs_one_result_per_input():
 
 
 def test_visible_text_needs_one_result_per_input_with_well_formed_nodes():
-    """#4369: check_codename_leak's portal driver; #4465: and its fetches."""
+    """#4369: check_codename_leak's portal driver; #4465: and what it reports
+    for the runtime data files (fetches, definitions, modules, computed)."""
+    import json as _json
     proof = E.PROOFS[("node", "visible-text")]
-    two = ('[{"path":"a","nodes":[{"start":1,"end":2,"text":"x"}],"fetches":[]},'
-           '{"path":"b","nodes":[],"fetches":[{"line":3,"name":"d.json","text":"f()"},'
-           '{"line":4,"name":null,"text":"f(x)"}]}]')
+
+    def res(path="a", **over):
+        r = {"path": path, "nodes": [], "fetches": [], "definitions": [], "modules": [],
+             "computed": []}
+        r.update(over)
+        return {k: v for k, v in r.items() if v is not _DROP}
+
+    def out(*results):
+        return _json.dumps(list(results))
+
+    two = out(res(nodes=[{"start": 1, "end": 2, "text": "x"}]),
+              res("b", fetches=[{"line": 3, "name": "d.json", "text": "f()"},
+                                {"line": 4, "name": None, "text": "f(x)"}],
+                  definitions=[{"line": 1}],
+                  modules=[{"kind": "import", "spec": "./x.js"}, {"kind": "reexport", "spec": None}],
+                  computed=[{"line": 2, "text": "a[k]()"}]))
     assert len(proof(_cp(0, two), {"paths": ["b", "a"]})) == 2
-    bad_node = '[{"path":"a","nodes":[{"start":"1","end":2,"text":"x"}],"fetches":[]}]'
-    no_nodes = '[{"path":"a","fetches":[]}]'
-    no_fetches = '[{"path":"a","nodes":[]}]'
-    no_name = '[{"path":"a","nodes":[],"fetches":[{"line":1,"text":"f()"}]}]'
-    bad_name = '[{"path":"a","nodes":[],"fetches":[{"line":1,"name":2,"text":"f()"}]}]'
-    doubled = '[{"path":"a","nodes":[],"fetches":[]},{"path":"a","nodes":[],"fetches":[]}]'
-    gated = ('[{"path":"a","nodes":[{"start":3,"end":3,"text":"x","gate":[1,3]}],'
-             '"fetches":[]}]')
+    gated = out(res(nodes=[{"start": 3, "end": 3, "text": "x", "gate": [1, 3]}]))
     assert proof(_cp(0, gated), {"paths": ["a"]})[0]["nodes"][0]["gate"] == [1, 3]
-    bad_gate = ('[{"path":"a","nodes":[{"start":3,"end":3,"text":"x","gate":[1]}],'
-                '"fetches":[]}]')
-    for rc, out, paths in [(0, two, ["a", "b", "c"]), (3, two, ["a", "b"]),
-                           (0, bad_gate, ["a"]), (0, no_fetches, ["a"]),
-                           (0, no_name, ["a"]), (0, bad_name, ["a"]),
-                           (0, "[]", ["a"]), (0, no_nodes, ["a"]), (0, bad_node, ["a"]),
-                           (0, "nope", ["a"]), (0, doubled, ["a", "b"])]:
+    bad = [
+        out(res(nodes=[{"start": "1", "end": 2, "text": "x"}])),
+        out(res(nodes=_DROP)),
+        out(res(nodes=[{"start": 3, "end": 3, "text": "x", "gate": [1]}])),
+        out(res(fetches=_DROP)),
+        out(res(fetches=[{"line": 1, "text": "f()"}])),
+        out(res(fetches=[{"line": 1, "name": 2, "text": "f()"}])),
+        out(res(definitions=_DROP)),
+        out(res(definitions=[{"line": "1"}])),
+        out(res(modules=_DROP)),
+        out(res(modules=[{"kind": "require", "spec": "x"}])),
+        out(res(modules=[{"kind": "import"}])),
+        out(res(computed=_DROP)),
+        out(res(computed=[{"line": 1}])),
+        "[]", "nope",
+    ]
+    for o in bad:
         with pytest.raises(E.NoProof):
-            proof(_cp(rc, out), {"paths": paths})
+            proof(_cp(0, o), {"paths": ["a"]})
+    for rc, o, paths in [(0, two, ["a", "b", "c"]), (3, two, ["a", "b"]),
+                         (0, out(res(), res()), ["a", "b"])]:
+        with pytest.raises(E.NoProof):
+            proof(_cp(rc, o), {"paths": paths})
+
+
+_DROP = object()
 
 
 def test_bundle_inputs_needs_a_non_empty_list_of_paths():

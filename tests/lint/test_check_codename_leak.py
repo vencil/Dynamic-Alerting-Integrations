@@ -301,6 +301,7 @@ class TestMarkdownScope:
         ".claude/skills/x/SKILL.md", ".cursor/rules/x.md", "CLAUDE.md",
         "tools/portal/CLAUDE.md", "AGENTS.md", "x/AGENTS.md", "tests/README.md",
         "tests/e2e/QUICKSTART.md", "components/x/app/third_party/y/README.md",
+        "CHANGELOG.MD", "tools/portal/CLAUDE.Md", "docs/internal/a.markdown", "x/AGENTS.mkd",
     ])
     def test_excluded(self, rel):
         assert ccl.md_exclusion(rel)
@@ -312,6 +313,8 @@ class TestMarkdownScope:
         "try-local/README.md", "components/recipe-preview/README.md",
         "components/x/QUICKSTART.md", "docs/internalx/a.md", "testsx/a.md",
         "third_party.md", "docs/CHANGELOG-guide/x.md", "docs/new-page.md",
+        "docs/adr/UPPER.MD", "docs/getting-started/Mixed.Md", "docs/x.markdown",
+        "CLAUDE-notes.md", "docs/claude.md",
     ])
     def test_scanned(self, rel):
         assert ccl.md_exclusion(rel) is None
@@ -321,17 +324,29 @@ class TestMarkdownScope:
             "README.md": "x\n", "docs/brand-new.md": "x\n", "docs/brand-new.en.md": "x\n",
             "docs/internal/a.md": "x\n", "changelog.d/1-a.md": "x\n",
             "tools/portal/README.md": "x\n", "tools/portal/CLAUDE.md": "x\n",
-            "docs/CHANGELOG.md": "x\n",
+            "docs/CHANGELOG.md": "x\n", "docs/adr/UPPER.MD": "x\n",
+            "docs/getting-started/Mixed.Md": "x\n", "docs/n.markdown": "x\n",
+            "docs/n.MKDN": "x\n", "docs/n.txt": "x\n", "CLAUDE.MD": "x\n",
         }, untracked={"docs/untracked.md": "x\n"})
         monkeypatch.setattr(ccl, "REPO_ROOT", root)
         got = {p.relative_to(root).as_posix() for p in ccl.iter_files([ccl.MARKDOWN_ROOT])}
         assert got == {"README.md", "docs/brand-new.md", "docs/brand-new.en.md",
-                       "tools/portal/README.md"}
+                       "tools/portal/README.md", "docs/adr/UPPER.MD",
+                       "docs/getting-started/Mixed.Md", "docs/n.markdown", "docs/n.MKDN"}
+
+    def test_the_markdown_suffixes_are_mkdocs_own(self):
+        """MARKDOWN_SUFFIXES is mkdocs' list (the site's renderer decides
+        what a Markdown file is), compared without case by is_markdown."""
+        import mkdocs.utils
+        assert set(ccl.MARKDOWN_SUFFIXES) == set(mkdocs.utils.markdown_extensions)
+        for suffix in mkdocs.utils.markdown_extensions:
+            assert ccl.is_markdown("a" + suffix) and ccl.is_markdown("a" + suffix.upper())
+        assert not ccl.is_markdown("a.txt") and not ccl.is_markdown("a.md.txt")
 
     def test_a_walked_directory_does_not_bring_back_an_excluded_md(self, tmp_path, monkeypatch):
         root = _repo(tmp_path, tracked={
             "docs/integration/a.md": "x\n", "docs/integration/CLAUDE.md": "x\n",
-            "docs/integration/ex.yaml": "x: 1\n",
+            "docs/integration/ex.yaml": "x: 1\n", "docs/integration/AGENTS.MD": "x\n",
         })
         monkeypatch.setattr(ccl, "REPO_ROOT", root)
         got = [p.relative_to(root).as_posix()

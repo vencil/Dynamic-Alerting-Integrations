@@ -660,28 +660,30 @@ repos:
         # Re-run only when a file the script scans changes, so unrelated
         # commits don't pay the cost (the portal parse starts node). The
         # scope (#4457): every .md except the categories in the script's
-        # MARKDOWN_EXCLUDES (`exclude:` below), entrypoint.py, the other
+        # MARKDOWN_EXCLUDES (`exclude:` below; Markdown is mkdocs' suffix set
+        # in any case: MARKDOWN_SUFFIXES), entrypoint.py, the other
         # files under the doc directories in DEFAULT_SCAN_PATHS, and what the
         # portal ships: its bundle's inputs (#4402, esbuild's metafile; today
         # exactly its tracked entries/ and src/ js/jsx/json) and the data
-        # files its sources name in fetchPageData('...') (#4465). Held equal
+        # files its sources name in fetchPageData('...') or its pages and
+        # sources fetch from /assets/ (#4465: flows.json). Held equal
         # to the scan over every tracked file by
         # tests/lint/test_check_codename_leak_portal.py: edit both together,
         # and codename-gate-check's copy too (same scope).
         files: |
           (?x)^(
-            .*\.md
+            .*\.(?i:md|markdown|mdown|mkdn|mkd)
           | components/da-tools/app/entrypoint\.py
           | docs/(getting-started|integration|scenarios|api|design|adr)/.*
           | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
-          | docs/assets/(platform-data|recommendation-data|template-data)\.json
+          | docs/assets/(flows|platform-data|recommendation-data|template-data)\.json
           )$
         exclude: |
           (?x)^(
-            (docs/internal|changelog\.d|\.github|\.agents|\.claude|\.cursor|tests)/.*\.md
-          | (.*/)?(CHANGELOG[^/]*|CLAUDE|AGENTS)\.md
-          | (.*/)?third_party/.*\.md
-          )$
+            (docs/internal|changelog\.d|\.github|\.agents|\.claude|\.cursor|tests)/.*
+          | (.*/)?(CHANGELOG[^/]*|CLAUDE|AGENTS)
+          | (.*/)?third_party/.*
+          )\.(?i:md|markdown|mdown|mkdn|mkd)$
 
       - id: engagement-disclosure-check
         name: Engagement disclosure guard (dev-rules §E — in-flight engagement assertions)
@@ -1147,18 +1149,18 @@ repos:
         # scope by tests/lint/test_check_codename_leak_portal.py.
         files: |
           (?x)^(
-            .*\.md
+            .*\.(?i:md|markdown|mdown|mkdn|mkd)
           | components/da-tools/app/entrypoint\.py
           | docs/(getting-started|integration|scenarios|api|design|adr)/.*
           | tools/portal/(entries|src)/.*\.(js|jsx|ts|tsx|json)
-          | docs/assets/(platform-data|recommendation-data|template-data)\.json
+          | docs/assets/(flows|platform-data|recommendation-data|template-data)\.json
           )$
         exclude: |
           (?x)^(
-            (docs/internal|changelog\.d|\.github|\.agents|\.claude|\.cursor|tests)/.*\.md
-          | (.*/)?(CHANGELOG[^/]*|CLAUDE|AGENTS)\.md
-          | (.*/)?third_party/.*\.md
-          )$
+            (docs/internal|changelog\.d|\.github|\.agents|\.claude|\.cursor|tests)/.*
+          | (.*/)?(CHANGELOG[^/]*|CLAUDE|AGENTS)
+          | (.*/)?third_party/.*
+          )\.(?i:md|markdown|mdown|mkdn|mkd)$
 
       # Fence hygiene: a yaml code block in docs/ must be one its reader reads.
       # Split out from md-yaml-drift-check (below) on purpose — it covers

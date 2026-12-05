@@ -475,8 +475,10 @@ def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[
     ``{start, end, text}`` with integer lines, and an optional ``gate`` of two
     integer lines (a template's whole expression), and a ``fetches`` list
     (#4465) of ``{line, name, text}``: an integer line, the literal file name
-    or null, the code there. A missing or doubled path is a file never read;
-    a result without ``fetches`` is a driver that did not look for them; a
+    or null, the code there; ``definitions`` ``[{line}]``, ``modules``
+    ``[{kind: import|reexport, spec}]`` and ``computed`` ``[{line, text}]``.
+    A missing or doubled path is a file never read; a result without those
+    lists is a driver that did not look for them; a
     non-zero exit (typescript not installed: rc 3, the remedy on stderr) is
     no run."""
     if proc.returncode != 0:
@@ -501,6 +503,16 @@ def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[
                 and (f["name"] is None or isinstance(f["name"], str))
                 and isinstance(f.get("text"), str) for f in fetches)):
             raise NoProof(f"{r['path']}: fetches is not a list of {{line, name, text}}")
+        shapes = {
+            "definitions": lambda d: isinstance(d.get("line"), int),
+            "modules": lambda m: m.get("kind") in ("import", "reexport") and "spec" in m
+            and (m["spec"] is None or isinstance(m["spec"], str)),
+            "computed": lambda c: isinstance(c.get("line"), int) and isinstance(c.get("text"), str),
+        }
+        for key, ok in shapes.items():
+            items = r.get(key)
+            if not (isinstance(items, list) and all(isinstance(i, dict) and ok(i) for i in items)):
+                raise NoProof(f"{r['path']}: {key} is missing or malformed")
     if sorted(r["path"] for r in doc) != sorted(expect["paths"]):
         raise NoProof(f"{len(doc)} result(s) for {len(expect['paths'])} file(s), "
                       "not one per file")

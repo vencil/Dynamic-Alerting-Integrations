@@ -459,29 +459,44 @@ def test_a_failed_listing_is_exit_2_not_an_empty_scope(monkeypatch, capsys):
     assert rc == 2 and "no inputs (test)" in out, out
 
 
-# ── runtime data: the files fetchPageData('...') reads (#4465) ─────────────
+# ── runtime data: the files the portal loads at run time (#4465) ───────────
 
+_API_REL = "src/interactive/tools/_common/api/api-fetch.js"
 _API = "export async function fetchPageData(name) { return fetch(name); }\n"
+_FROM_TOOL = "./interactive/tools/_common/api/api-fetch.js"
 
 
 def _fetching_fixture(tmp_path: Path, call: str, *, data: str | None = '{"title": "Wave 2"}\n',
-                      extra: str = "") -> Path:
-    """A portal whose tool fetches through *call*, with
-    docs/assets/page.json holding *data* (None: no such file)."""
-    tool = ("import { fetchPageData } from './api.js';\n" + extra
-            + f"export default () => {{ {call}; return <p>x</p>; }};\n")
-    repo_files = {} if data is None else {"docs/assets/page.json": data}
-    return _portal_fixture(tmp_path, files={"src/tool.jsx": tool, "src/api.js": _API},
-                           repo_files=repo_files)
+                      extra: str = "", imports: str | None = None,
+                      files: dict[str, str] | None = None,
+                      repo_files: dict[str, str] | None = None) -> Path:
+    """A portal whose tool fetches through *call*, fetchPageData defined where
+    the portal's is, docs/assets/page.json holding *data* (None: no such file)."""
+    head = f"import {{ fetchPageData }} from '{_FROM_TOOL}';\n" if imports is None else imports
+    tool = head + extra + f"export default () => {{ {call}; return <p>x</p>; }};\n"
+    rf = {} if data is None else {"docs/assets/page.json": data}
+    rf.update(repo_files or {})
+    return _portal_fixture(tmp_path, files={"src/tool.jsx": tool, _API_REL: _API, **(files or {})},
+                           repo_files=rf)
 
 
-@pytest.mark.parametrize("call", ["fetchPageData('page.json')", 'fetchPageData("page.json")',
-                                  "fetchPageData(`page.json`)"])
-def test_a_data_file_the_portal_fetches_is_scanned(tmp_path, monkeypatch, capsys, call):
+_NS = f"import * as api from '{_FROM_TOOL}';\n"
+
+
+@pytest.mark.parametrize("call,imports", [
+    ("fetchPageData('page.json')", None),
+    ('fetchPageData("page.json")', None),
+    ("fetchPageData(`page.json`)", None),
+    ("api.fetchPageData('page.json')", _NS),
+    ("api['fetchPageData']('page.json')", _NS),          # N4: a literal key
+    ("api[`fetchPageData`]('page.json')", _NS),
+    ("api?.['fetchPageData']('page.json')", _NS),
+])
+def test_a_data_file_the_portal_fetches_is_scanned(tmp_path, monkeypatch, capsys, call, imports):
     """Not imported, so not a bundle input; its strings reach the reader all
     the same."""
     _require_bundler()
-    _use_fixture(monkeypatch, _fetching_fixture(tmp_path, call))
+    _use_fixture(monkeypatch, _fetching_fixture(tmp_path, call, imports=imports))
     rc, out = _layer1(monkeypatch, capsys, "--ci")
     assert rc == 1, out
     assert "docs/assets/page.json:1: [Wave N] 'Wave 2'" in out, out
@@ -496,44 +511,78 @@ def test_a_clean_fetched_data_file_passes(tmp_path, monkeypatch, capsys):
     assert ccl.is_portal_file(root / "docs" / "assets" / "page.json")
 
 
-@pytest.mark.parametrize("call,extra,why", [
-    ("fetchPageData(name)", "const name = 'page.json';\n", "not a call with a string literal"),
-    ("fetchPageData(`${'page'}.json`)", "", "not a call with a string literal"),
-    ("fetchPageData('pa' + 'ge.json')", "", "not a call with a string literal"),
-    ("fetchPageData()", "", "not a call with a string literal"),
-    ("[1].map(fetchPageData)", "", "not a call with a string literal"),
-    ("fetchPageData('../page.json')", "", "fetchPageData refuses"),
-    ("fetchPageData('missing.json')", "", "docs/assets/missing.json is not a file"),
+_BARREL = {"src/barrel.js": "export * from './interactive/tools/_common/api/api-fetch.js';\n"}
+
+
+@pytest.mark.parametrize("call,extra,imports,files,why", [
+    ("fetchPageData(name)", "const name = 'page.json';\n", None, None,
+     "not a call with a string literal"),
+    ("fetchPageData(`${'page'}.json`)", "", None, None, "not a call with a string literal"),
+    ("fetchPageData('pa' + 'ge.json')", "", None, None, "not a call with a string literal"),
+    ("fetchPageData()", "", None, None, "not a call with a string literal"),
+    ("[1].map(fetchPageData)", "", None, None, "not a call with a string literal"),
+    ("fetchPageData('../page.json')", "", None, None, "fetchPageData refuses"),
+    ("fetchPageData('missing.json')", "", None, None, "docs/assets/missing.json is not a file"),
+    ("get('page.json')", "", f"import {{ fetchPageData as get }} from '{_FROM_TOOL}';\n", None,
+     "fetchPageData as get"),
+    # N4: an element access the lint cannot resolve, on a module that holds it
+    ("api['fetchPageData'](name)", "const name = 'page.json';\n", _NS, None,
+     "not a call with a string literal"),
+    ("api[k]('page.json')", "const k = 'fetchPageData';\n", _NS, None,
+     "a call through a computed member"),
+    ("b[k]('page.json')", "const k = 'fetchPageData';\n", "import * as b from './barrel.js';\n",
+     _BARREL, "a call through a computed member"),
+    ("import(m).then((x) => x[k]('page.json'))", "const m = './a.js'; const k = 'x';\n", "", None,
+     "a call through a computed member"),
+    # N4: another function by that name
+    ("fetchPageData('page.json')", "", "function fetchPageData(n) { return n; }\n", None,
+     "defines another fetchPageData"),
 ])
-def test_a_fetch_whose_file_cannot_be_told_is_exit_2(tmp_path, monkeypatch, capsys, call, extra, why):
+def test_a_fetch_whose_file_cannot_be_told_is_exit_2(tmp_path, monkeypatch, capsys,
+                                                     call, extra, imports, files, why):
     _require_bundler()
-    _use_fixture(monkeypatch, _fetching_fixture(tmp_path, call, extra=extra))
+    _use_fixture(monkeypatch, _fetching_fixture(tmp_path, call, extra=extra, imports=imports,
+                                                files=files))
     rc, out = _layer1(monkeypatch, capsys, "--ci")
     assert rc == 2, out
     assert why in out and "src/tool.jsx:" in out, out
     assert "runtime data was not scanned" in out, out
 
 
-def test_an_aliased_fetch_is_exit_2(tmp_path, monkeypatch, capsys):
+def test_a_computed_call_in_a_file_that_cannot_reach_fetch_page_data_is_fine(
+        tmp_path, monkeypatch, capsys):
     _require_bundler()
-    tool = ("import { fetchPageData as get } from './api.js';\n"
-            "export default () => { get('page.json'); return <p>x</p>; };\n")
-    root = _portal_fixture(tmp_path, files={"src/tool.jsx": tool, "src/api.js": _API},
-                           repo_files={"docs/assets/page.json": '{"title": "Wave 2"}\n'})
+    root = _fetching_fixture(tmp_path, "h[k]()", imports="",
+                             extra="const h = { a: () => 1 }; const k = 'a';\n")
     _use_fixture(monkeypatch, root)
     rc, out = _layer1(monkeypatch, capsys, "--ci")
-    assert rc == 2 and "fetchPageData as get" in out, out
+    assert rc == 0, out
 
 
-def test_a_member_call_is_read(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("page,load", [
+    ("docs/assets/jsx-loader.html", "fetch('flows.json')"),
+    ("docs/interactive/index.html", "fetch('../assets/flows.json')"),
+])
+def test_json_a_page_fetches_from_assets_is_scanned(tmp_path, monkeypatch, capsys, page, load):
+    """N3: the Hub and jsx-loader fetch flows.json, outside any bundle."""
     _require_bundler()
-    tool = ("import * as api from './api.js';\n"
-            "export default () => { api.fetchPageData('page.json'); return <p>x</p>; };\n")
-    root = _portal_fixture(tmp_path, files={"src/tool.jsx": tool, "src/api.js": _API},
-                           repo_files={"docs/assets/page.json": '{"title": "Wave 2"}\n'})
+    root = _fetching_fixture(tmp_path, "fetchPageData('page.json')", data='{"t": "ok"}\n',
+                             repo_files={page: f"<script>{load}.then(r => r.json());</script>\n",
+                                         "docs/assets/flows.json": '{"t": "Wave 2"}\n'})
     _use_fixture(monkeypatch, root)
     rc, out = _layer1(monkeypatch, capsys, "--ci")
-    assert rc == 1 and "docs/assets/page.json:1:" in out, out
+    assert rc == 1, out
+    assert "docs/assets/flows.json:1: [Wave N] 'Wave 2'" in out, out
+
+
+def test_a_page_load_whose_url_cannot_be_told_is_exit_2(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    root = _fetching_fixture(tmp_path, "fetchPageData('page.json')", data='{"t": "ok"}\n',
+                             repo_files={"docs/assets/jsx-loader.html":
+                                         "<script>fetch(pick());</script>\n"})
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2 and "a URL that cannot be told" in out, out
 
 
 def test_layer2_reads_a_fetched_data_file(tmp_path, monkeypatch, capsys):
@@ -544,14 +593,14 @@ def test_layer2_reads_a_fetched_data_file(tmp_path, monkeypatch, capsys):
     assert rc == 1 and "docs/assets/page.json:1:" in out, out
 
 
-def test_the_repo_portal_fetches_its_data_files():
-    """The live tree: every fetchPageData call names a file, and they are in
-    the scope (the three docs/assets data files today)."""
+def test_the_repo_portal_loads_its_data_files():
+    """The live tree: every runtime load names a file, and they are in the
+    scope (the four docs/assets data files today, flows.json included)."""
     _require_bundler()
     shipped = _shipped()
-    fetched = {"docs/assets/platform-data.json", "docs/assets/template-data.json",
-               "docs/assets/recommendation-data.json"}
-    assert fetched <= shipped, sorted(fetched - shipped)
+    loaded = {"docs/assets/platform-data.json", "docs/assets/template-data.json",
+              "docs/assets/recommendation-data.json", "docs/assets/flows.json"}
+    assert loaded <= shipped, sorted(loaded - shipped)
 
 
 # ── Layer 2 reads the portal through the same parser and scope ─────────────
@@ -680,7 +729,7 @@ def _shipped() -> set[str]:
 def _in_scope(rel: str, shipped: set[str]) -> bool:
     if rel in shipped:      # a file the portal ships from elsewhere in the repo too
         return True
-    if rel.endswith(".md"):     # every Markdown file but the excluded categories
+    if ccl.is_markdown(rel):     # every Markdown file but the excluded categories
         return ccl.md_exclusion(rel) is None
     if rel.startswith(ccl.PORTAL_ROOT + "/"):     # only what the portal ships
         return False
@@ -726,7 +775,9 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
     for entry in ccl.DEFAULT_SCAN_PATHS:
         if entry == ccl.MARKDOWN_ROOT:
             probes = ["probe.md", "probe.en.md", "docs/new/probe.md", "tools/portal/README.md",
-                      "helm/x/README.md", "docs/internalx/probe.md", "testsx/probe.md"]
+                      "helm/x/README.md", "docs/internalx/probe.md", "testsx/probe.md",
+                      "docs/adr/UPPER.MD", "docs/getting-started/Mixed.Md", "x.markdown",
+                      "a/b.mdown", "a/b.MKDN", "a/b.mkd"]
         elif entry == ccl.PORTAL_ROOT:
             probes = [f"{entry}/src/x/probe.jsx", f"{entry}/src/x/probe.json",
                       f"{entry}/entries/probe.entry.jsx", f"{entry}/src/probe.tsx"]
@@ -738,11 +789,42 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
             assert pat.search(probe), f"{hook_id} files: does not match {probe!r}"
     for outside in ("CHANGELOG.md", "docs/internal/dev-rules.md", "tools/portal/build.mjs",
                     "tools/portal/CLAUDE.md", "docs/CHANGELOG.md", "CHANGELOG-archive.md",
+                    "tools/portal/CLAUDE.MD", "docs/internal/x.markdown", "CHANGELOG.Md",
                     "changelog.d/1-x.md", ".github/x.md", ".agents/x/SKILL.md",
                     ".claude/x.md", ".cursor/x.md", "tests/x/README.md", "a/AGENTS.md",
                     "components/x/third_party/y/README.md",
                     "tools/portal/node_modules/x/index.js", "tools/portal/tests/a.test.ts",
-                    "tools/portal/srcx/a.jsx", "docs/assets/flows.json"):
+                    "tools/portal/srcx/a.jsx", "docs/assets/tool-registry.json"):
         assert not pat.search(outside), f"{hook_id}: {outside}"
-        if outside.endswith(".md"):
+        if ccl.is_markdown(outside):
             assert ccl.md_exclusion(outside), outside
+
+
+def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
+    """Against the script's own output, not a model of it: over a repo of
+    awkward names (any-case and other mkdocs Markdown suffixes, excluded
+    categories, a walked directory), a tracked file fires the hook iff
+    iter_files scans it, PER_FILE_ALLOWLIST aside (the hook fires on those
+    and the script skips them, by design)."""
+    names = ["README.md", "docs/adr/UPPER.MD", "docs/getting-started/Mixed.Md",
+             "docs/x.markdown", "docs/y.mdown", "a/b.MKDN", "a/c.mkd", "CHANGELOG.Md",
+             "tools/portal/CLAUDE.MD", "docs/internal/z.markdown", "tests/t.MD",
+             "x/third_party/r.md", "changelog.d/1.md", "docs/integration/ex.yaml",
+             "docs/integration/n.MD", "docs/glossary.md", "docs/a.txt", "scripts/s.py",
+             "components/da-tools/app/entrypoint.py", "docs/api/spec.yaml"]
+    root = tmp_path / "repo"
+    for rel in names:
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text("x\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True, timeout=60)
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True, timeout=60)
+    monkeypatch.setattr(ccl, "REPO_ROOT", root)
+    scan = [e for e in ccl.DEFAULT_SCAN_PATHS if e != ccl.PORTAL_ROOT]
+    scanned = {p.relative_to(root).as_posix() for p in ccl.iter_files(scan)}
+    allow = set(ccl.PER_FILE_ALLOWLIST)
+    for hook_id in HOOK_IDS:
+        pat = _hook_files_regex(hook_id)
+        fired = {n for n in names if pat.search(n)}
+        assert fired - allow == scanned, (hook_id, sorted(fired ^ scanned))
+    assert {"docs/adr/UPPER.MD", "docs/getting-started/Mixed.Md", "docs/x.markdown",
+            "docs/integration/n.MD"} <= scanned

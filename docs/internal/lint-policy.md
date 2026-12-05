@@ -97,12 +97,15 @@ Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 r
 
 ### 代號 lint 的 Markdown 範圍：預設全掃、只列例外類別（#4457）
 
-兩支代號 lint 對 Markdown 的範圍**不是**手寫的檔案清單：repo 內所有受追蹤的 `.md`（`git ls-files`，含 `.en.md`）預設都掃，只有 `check_codename_leak.py` 的 `MARKDOWN_EXCLUDES` 列的類別不掃，每條都附理由：`docs/internal/**`、`changelog.d/`、檔名 `CHANGELOG*.md`（含 `docs/CHANGELOG.md`）、`.github/`、`.agents/`、`.claude/`、`.cursor/`、任何目錄下的 `CLAUDE.md` 與 `AGENTS.md`、`tests/`、`third_party` 目錄。另外 `PER_FILE_ALLOWLIST` 照舊（ADR-019 與 glossary 兩版，它們本來就在講代號）。
+兩支代號 lint 對 Markdown 的範圍**不是**手寫的檔案清單：repo 內所有受追蹤的 Markdown 檔（`git ls-files`，含 `.en.md`）預設都掃，只有 `check_codename_leak.py` 的 `MARKDOWN_EXCLUDES` 列的類別不掃，每條都附理由：`docs/internal/**`、`changelog.d/`、檔名 `CHANGELOG*`（含 `docs/CHANGELOG.md`）、`.github/`、`.agents/`、`.claude/`、`.cursor/`、任何目錄下的 `CLAUDE` 與 `AGENTS`、`tests/`、`third_party` 目錄。另外 `PER_FILE_ALLOWLIST` 照舊（ADR-019 與 glossary 兩版，它們本來就在講代號）。
+
+- **什麼算 Markdown**：mkdocs 自己的副檔名清單（`mkdocs.utils.markdown_extensions`：`.md`、`.markdown`、`.mdown`、`.mkdn`、`.mkd`），而且**不分大小寫**——`README.MD` 在 GitHub 上一樣會被渲染。程式裡的 `MARKDOWN_SUFFIXES` 由測試釘住與已安裝的 mkdocs 相同；`git ls-files` 用 `:(icase)` pathspec，目錄走訪跳過 Markdown 的條件與它同一套。
+- **`.github/` 的代價**：例外的理由是貢獻者文件，但其中的 issue／PR 範本文字會顯示給外部回報者；排除它等於這幾份範本不受代號檢查，這是接受的取捨，不是遺漏。
 
 - **新增的 md 自動進範圍**（fail-closed）：不用改任何清單。要把一份 md 排除，只能歸進某個既有類別，或新增一個有理由的類別；不接受為單一檔案開例外（那是 `PER_FILE_ALLOWLIST`，而且要求的是「這份文件的主題就是代號」）。
 - **取不到清單就是結束碼 2**：不在 git 工作樹、`git ls-files` 失敗，或一份 md 都沒列出。
 - **為什麼不用 frontmatter `audience` 或 mkdocs 發布集合推範圍**：`audience` 回答「誰會讀」，不是「能不能含代號」，且只有少數 md 有標、詞彙不一；`docs/internal/` 只在 mkdocs 的 `not_in_nav`，照樣發布，發布集合分不出內外。
-- **hook 的 `files:` 與 `exclude:`**：`codename-leak-check` 與 `codename-gate-check` 用同一組，`exclude:` 就是 `MARKDOWN_EXCLUDES` 的 regex 版本；由 `tests/lint/test_check_codename_leak_portal.py` 對全部受追蹤檔雙向比對。改例外類別時兩邊一起改。
+- **hook 的 `files:` 與 `exclude:`**：`codename-leak-check` 與 `codename-gate-check` 用同一組，`exclude:` 就是 `MARKDOWN_EXCLUDES` 的 regex 版本；由 `tests/lint/test_check_codename_leak_portal.py` 對全部受追蹤檔雙向比對，並另在一個放滿怪檔名（大小寫、各種副檔名、例外類別）的暫存 repo 上直接比對 `iter_files` 的實際輸出，不是比對測試自己寫的模型。改例外類別時兩邊一起改。
 - Layer 2 在 `--ci` 是整檔掃，所以範圍擴大的那一刻，範圍內每份 md 的舊代號都要先清掉。
 
 ### 代號 lint 讀 portal 的方式（#4369、#4402、#4465）
@@ -110,7 +113,8 @@ Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 r
 `check_codename_leak.py`（Layer 1）與 `check_codename_gate.py`（Layer 2）讀 portal 的方式相同，且共用同一組函式：
 
 - **範圍是會出貨的檔**：由 esbuild metafile 的 inputs 決定（`node tools/portal/build.mjs --inputs`，經 `scripts/tools/_lib_portal_bundle.py`）。被 import 進 bundle 的 JSON 資料檔要掃；portal 從 repo 其他地方 import 的檔、`tools/portal` 底下 symlink 指向的檔（metafile 記的是實體路徑）也要掃，因為它們一樣出貨。沒有被任何 entry import 的原始碼不掃。「是不是 portal 檔」看的是**有沒有出貨**，不是「在不在 `tools/portal/` 底下」（#4457）：`tools/portal/README.md` 這類 md 不出貨，照一般 Markdown 範圍逐行掃；`CLAUDE.md` 則屬例外類別。
-- **執行時讀的資料檔也算出貨**（#4465）：portal 用 `fetchPageData('<檔名>')` 在執行時讀 `docs/assets/<檔名>`（bundle 跑在 `/assets/jsx-loader.html`，裸檔名相對於那個頁面解析），內容一樣顯示給使用者。清單由出貨原始碼的語法樹推出：每個 `fetchPageData(...)` 呼叫的字串字面值，不手寫路徑。參數不是單一字串字面值（變數、拼接、帶插值的 template）、函式被改名 import 或當值傳遞、檔名是 `fetchPageData` 本身會拒絕的、或 `docs/assets/` 底下沒有那個檔，都是結束碼 2：lint 說不出那個呼叫會顯示什麼。
+- **執行時讀的資料檔也算出貨**（#4465）：portal 用 `fetchPageData('<檔名>')` 在執行時讀 `docs/assets/<檔名>`（bundle 跑在 `/assets/jsx-loader.html`，裸檔名相對於那個頁面解析），內容一樣顯示給使用者。清單由出貨原始碼的語法樹推出：每個 `fetchPageData(...)` 呼叫的字串字面值，不手寫路徑。經由屬性呼叫（`x.fetchPageData`，或以字串字面值當屬性名的 `x['fetchPageData']`）也算呼叫點。參數不是單一字串字面值（變數、拼接、帶插值的 template）、函式被改名 import 或當值傳遞、`_common/api/api-fetch.js` 以外另有一個 `function fetchPageData`、能 import 到該模組的檔裡出現以非字面值當屬性名的呼叫（`x[k]` 後接引數）這種靜態看不出呼叫誰的寫法、檔名是 `fetchPageData` 本身會拒絕的、或 `docs/assets/` 底下沒有那個檔，都是結束碼 2：lint 說不出那個呼叫會顯示什麼。
+- **頁面直接 `fetch` 的 JSON 也算**（#4465）：`jsx-loader.html` 與 Hub（`docs/interactive/index.html`）用 `fetch(...)` 讀的 `flows.json` 不經過 bundle。這部分重用 `check_portal_asset_shipping.py` 的載入點辨識（`fetch`、`fetchPageData`、`XHR.open`、`.src =`、HTML 標籤），取所有落在 `/assets/` 底下、存在於 `docs/assets/` 的 `.json`。URL 讀不出來、而那支 lint 的 `EXEMPTIONS` 也沒登記為「不是資產」的載入點，是結束碼 2；只證明了目錄的執行時拼接路徑，除了 bundle 自己的 `/assets/dist/` 也是結束碼 2。已知邊界：`.json` 以外的執行時資料檔（目前是 Hub 讀的 `tool-registry.yaml`）沒有讀取器，不掃。
 - **取不到範圍就是結束碼 2**，不會當成「沒有東西要掃」：沒有 node、esbuild 沒裝、build 失敗、inputs 裡沒有 portal 自己的檔；inputs 裡有 repo 以外的檔（不在 portal 的 `node_modules` 裡）、不是實際一般檔的 input（import 帶 `?`／`#` 後綴、`data:` URL），或 build 沒定義過的虛擬模組；出貨的檔不能以 UTF-8 讀取（esbuild 照樣打包）。
 - **只看使用者看得到的文字**：原始碼用 TypeScript parser 取字串字面值、template 文字、JSX 文字與 JSX 屬性字串，註解與 front matter 不看；JSON 看每個字串 token，物件的 key 也算，因為 portal 會用 `Object.keys`／`Object.entries` 把 key 顯示出來，lint 分不出哪些 key 會上畫面。
 - **diff 模式下出貨的檔整檔檢查，是設計**：Layer 1 對其他檔只看新增行，對 portal 出貨的檔則和 `--full-scan` 一樣整檔看。一個 PR 第一次把舊檔 import 進 bundle 時，那個檔一行都沒新增，舊內容卻整份出貨；多行 template 或 JSX 文字也是一段 UI 文字。所以只改出貨檔的一行，也會被告知同檔別處的舊代號，這不是誤報，處理方式是一併改掉。portal 目前是乾淨的，代價只有 parse 的時間。
