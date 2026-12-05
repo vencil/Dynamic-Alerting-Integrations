@@ -200,18 +200,12 @@ DEBT: dict[str, dict[str, int]] = {
         "download_artifact .write_text [work_dir]": 1,
         "main .mkdir [operator]": 1,
     },
-    "scripts/tools/dx/measure_judgement_budget.py": {
-        "judge os.mkdir [work_dir]": 1,
-        "measure os.makedirs [work_dir]": 1,
-        "prepare_repo shutil.copytree [work_dir]": 1,
-        "run_judgement os.makedirs [work_dir]": 1,
-    },
 }
 
 #: How many sinks DEBT holds: one number to read. A site that moves to an
 #: entry lowers it. What stops it going UP is not this line (it is edited in
 #: the same diff as the list) but the comparison with the base commit below.
-_DEBT_CEILING = 9
+_DEBT_CEILING = 5
 
 #: Writes the three-class contract does not cover. Exact, not shrink-only.
 REGISTERED: dict[str, dict[str, int]] = {
@@ -416,7 +410,14 @@ REGISTERED: dict[str, dict[str, int]] = {
 # ── The gate ───────────────────────────────────────────────────────────────
 def test_every_raw_write_sink_is_listed_and_every_entry_is_real():
     scanned = scan_tree()
-    assert len(scanned) > 40, "the scan found almost nothing: it measured the wrong tree"
+    # Not a count (#3981: one at 40 went red when debt was paid): the files
+    # whose own sinks are the entries' (`[entry]` in REGISTERED) always hold
+    # raw sinks, so a scan that misses one measured the wrong tree.
+    homes = {rel for rel, sites in REGISTERED.items()
+             if any(_split(key)[1] == "entry" for key in sites)}
+    missed = sorted(homes - scanned.keys())
+    assert homes and not missed, (
+        f"the scan did not see the entries' own files {missed or '(none listed)'}: wrong tree")
     faults = verdict(scanned, listed(DEBT, REGISTERED))
     assert not faults, "raw write sinks and the lists disagree:\n  " + "\n  ".join(faults)
 

@@ -14,10 +14,14 @@ wrong answer there is silent:
   3. A run with no report (the judgement process died) does not crash the
      summary.
   4. Missing tools / tree are exit 2 before anything is created.
+  5. (#3981) The tree is read where it is, never copied; every write is in
+     the run's own temporary directory, and one that fails there is exit 2,
+     named — not a crash.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import importlib.util
 import os
 import signal
@@ -25,6 +29,8 @@ import sys
 from pathlib import Path
 
 import pytest
+
+from _platform_fs import symlink_or_skip  # noqa: E402
 
 _PATH = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "dx" / "measure_judgement_budget.py"
 _spec = importlib.util.spec_from_file_location("measure_judgement_budget", _PATH)
@@ -142,7 +148,7 @@ def test_no_tree_mode_parse_tree_is_not_the_cache_less_path():
 
 def _args(tmp_path: Path, **kw) -> argparse.Namespace:
     base = dict(tree=None, count=1, seed=1, runs=3, chart="c", values=None,
-                da_guard_binary=None, work_dir=str(tmp_path / "work"), _judge=None)
+                da_guard_binary=None, _judge=None)
     base.update(kw)
     return argparse.Namespace(**base)
 
@@ -153,8 +159,9 @@ def staged(monkeypatch, tmp_path):
     kind (run / fraction / unlimited) to a run factory."""
     monkeypatch.setattr(mjb, "_preflight", lambda a: "/bin/true")
     monkeypatch.setattr(mjb, "read_limits", lambda chart, values: dict(LIMITS))
-    monkeypatch.setattr(mjb, "prepare_repo", lambda *a: str(tmp_path / "repo"))
-    monkeypatch.setattr(mjb, "choose_writes", lambda repo, g: [dict(WRITE)])
+    monkeypatch.setattr(mjb, "prepare_repo",
+                        lambda *a: (str(tmp_path / "tree"), str(tmp_path / "repo")))
+    monkeypatch.setattr(mjb, "choose_writes", lambda source, repo, g: [dict(WRITE)])
     monkeypatch.setattr(mjb, "_git", lambda repo, *a: "0" * 40)
     monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0})
     plan = {"run": lambda lim: _run(lim), "fraction": lambda lim: _run(lim),
@@ -188,7 +195,7 @@ def test_exit_1_on_peak_or_time_over_the_rule(staged, tmp_path):
     staged["run"] = lambda lim: _run(lim, self_kib=150 * 1024)
     assert mjb.measure(_args(tmp_path)) == mjb.EXIT_NOT_HOLD
     staged["run"] = lambda lim: _run(lim, wall=10.5)
-    assert mjb.measure(_args(tmp_path, work_dir=str(tmp_path / "w2"))) == mjb.EXIT_NOT_HOLD
+    assert mjb.measure(_args(tmp_path)) == mjb.EXIT_NOT_HOLD
 
 
 def test_every_run_without_a_report_is_exit_1_not_a_crash(staged, tmp_path, capsys):
@@ -200,18 +207,214 @@ def test_every_run_without_a_report_is_exit_1_not_a_crash(staged, tmp_path, caps
 
 def test_exit_2_on_a_go_child_oom_read_as_no_verdict(staged, tmp_path, capsys):
     staged["run"] = lambda lim: _run(lim, gen_rc=2)
-    assert mjb.main(["--work-dir", str(tmp_path / "work")]) == mjb.EXIT_NOT_MEASURED
+    assert mjb.main([]) == mjb.EXIT_NOT_MEASURED
     assert "no verdict" in capsys.readouterr().err
 
 
 def test_missing_tree_is_exit_2_and_creates_nothing(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(mjb.shutil, "which", lambda name: "/usr/bin/" + name)
-    work = tmp_path / "work"
-    rc = mjb.main(["--da-guard-binary", sys.executable, "--tree", str(tmp_path / "nope"),
-                   "--work-dir", str(work)])
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(mjb.tempfile, "tempdir", str(temp))
+    rc = mjb.main(["--da-guard-binary", sys.executable, "--tree", str(tmp_path / "nope")])
     assert rc == mjb.EXIT_NOT_MEASURED
     assert "--tree" in capsys.readouterr().err
-    assert not work.exists()
+    assert list(temp.iterdir()) == []
+
+
+# ── where it writes (#3981) ──────────────────────────────────────────────
+
+def test_the_work_dir_flag_is_gone(capsys):
+    """#3981: nothing read the directory it kept; the result is stdout."""
+    with pytest.raises(SystemExit) as exc:
+        mjb.main(["--work-dir", "/nonexistent/x"])
+    assert exc.value.code == 2
+    assert "--work-dir" in capsys.readouterr().err
+
+
+def test_the_tree_is_committed_where_it_is_and_the_commit_checked_out(tmp_path):
+    """The repository holds git's own files only; its commit is the tree; the
+    files the writes are chosen from are that commit checked out, not the
+    tree (which is never copied: `git add` reads it in place)."""
+    tree = tmp_path / "conf.d"
+    (tree / "a").mkdir(parents=True)
+    (tree / "_defaults.yaml").write_bytes(b"defaults:\n  x: 1\n")
+    (tree / "a" / "t.yaml").write_bytes(b"tenants:\n  t1:\n    x: 2\n")
+    work = tmp_path / "work"
+    work.mkdir()
+    source, repo = mjb.prepare_repo(str(tree), str(work), 0, 0, "/unused")
+    assert source == str(work / "snapshot")
+    assert sorted(os.listdir(repo)) == [".git"]
+    assert sorted(os.listdir(work)) == ["repo", "snapshot"]
+    assert (work / "snapshot" / "a" / "t.yaml").read_bytes() == b"tenants:\n  t1:\n    x: 2\n"
+    listed = mjb._git(repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
+    assert listed == ["_defaults.yaml", "a/t.yaml"]
+    assert mjb._git(repo, "show", "HEAD:a/t.yaml") == "tenants:\n  t1:\n    x: 2"
+
+
+def test_a_nested_repository_in_the_tree_is_refused_named(tmp_path):
+    """A nested repository with a commit is a gitlink in the base commit: the
+    judgement would read no file under it while choose_writes reads them."""
+    tree = tmp_path / "conf.d"
+    (tree / "a").mkdir(parents=True)
+    (tree / "_defaults.yaml").write_bytes(b"defaults:\n  x: 1\n")
+    (tree / "a" / "t.yaml").write_bytes(b"tenants:\n  t1:\n    x: 2\n")
+    mjb._git(str(tree / "a"), "init", "-q")
+    mjb._git(str(tree / "a"), "add", "-A")
+    mjb._git(str(tree / "a"), "commit", "-q", "-m", "nested")
+    work = tmp_path / "work"
+    work.mkdir()
+    with pytest.raises(mjb.NotMeasured, match=r"nested git repository at a\b"):
+        mjb.prepare_repo(str(tree), str(work), 0, 0, "/unused")
+
+
+def test_a_report_the_judgement_process_cannot_write_is_exit_2_not_a_traceback(
+        monkeypatch, tmp_path):
+    """In the judgement process: the report write fails (disk full) — exit 2
+    and one line on the job's stderr, never an internal error."""
+    import json
+    job = tmp_path / "job"
+    job.mkdir()
+    spec = {"job_dir": str(job), "report": str(tmp_path / "missing" / "report.json")}
+    (tmp_path / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
+    monkeypatch.setattr(mjb, "judge", lambda spec: {"ok": True})
+    monkeypatch.chdir(tmp_path)  # _judge_main changes into the job directory
+    saved = [os.dup(0), os.dup(1), os.dup(2)]
+    # As in the real judgement process: sys.stderr is fd 2 (pytest's is not).
+    monkeypatch.setattr(sys, "stderr", open(2, "w", encoding="utf-8", closefd=False))
+    try:
+        rc = mjb._judge_main(str(tmp_path / "spec.json"))
+        sys.stderr.flush()
+    finally:
+        for fd, old in enumerate(saved):
+            os.dup2(old, fd)
+            os.close(old)
+    assert rc == mjb.EXIT_NOT_MEASURED
+    err = (job / "stderr").read_text(encoding="utf-8")
+    assert "judgement process: cannot write" in err and "Traceback" not in err, err
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/full"), reason="needs /dev/full")
+def test_a_report_failure_is_exit_2_even_when_stderr_cannot_be_written(monkeypatch, tmp_path):
+    """The disk is full for the job's stderr too: the line is lost, the
+    exit status is not (CodeRabbit, #4496)."""
+    import json
+    job = tmp_path / "job"
+    job.mkdir()
+    symlink_or_skip("/dev/full", job / "stderr")  # every write: ENOSPC
+    spec = {"job_dir": str(job), "report": str(tmp_path / "missing" / "report.json")}
+    (tmp_path / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
+    monkeypatch.setattr(mjb, "judge", lambda spec: {"ok": True})
+    monkeypatch.chdir(tmp_path)
+    saved = [os.dup(0), os.dup(1), os.dup(2)]
+    monkeypatch.setattr(sys, "stderr", open(2, "w", encoding="utf-8", closefd=False))
+    try:
+        rc = mjb._judge_main(str(tmp_path / "spec.json"))
+    finally:
+        for fd, old in enumerate(saved):
+            os.dup2(old, fd)
+            os.close(old)
+    assert rc == mjb.EXIT_NOT_MEASURED
+
+
+def test_writes_are_chosen_from_the_commit_not_a_later_tree(tmp_path, da_guard_binary):
+    """The file, its tenants and the bumped bytes all come from the commit:
+    a tenant renamed in the tree after it was committed is neither measured
+    (`served-values --tenant`) nor written (#4496 review)."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "t.yaml").write_bytes(b"tenants:\n  t1:\n    x: 1\n")
+    work = tmp_path / "work"
+    work.mkdir()
+    snapshot, repo = mjb.prepare_repo(str(tree), str(work), 0, 0, da_guard_binary)
+    (tree / "t.yaml").write_bytes(b"tenants:\n  t9:\n    x: 20\n")
+    (tree / "u.yaml").write_bytes(b"tenants:\n  u1:\n    x: 1\n  u2:\n    x: 1\n")
+    [write] = mjb.choose_writes(snapshot, repo, da_guard_binary)
+    assert (write["path"], write["tenants"]) == ("t.yaml", ["t1"])
+    assert base64.b64decode(write["content_b64"]) == b"tenants:\n  t1:\n    x: 2\n"
+
+
+def test_an_empty_tree_is_checked_out_as_an_empty_snapshot(tmp_path):
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    snapshot, _repo = mjb.prepare_repo(str(tree), str(work), 0, 0, "/unused")
+    assert os.listdir(snapshot) == []
+
+
+def test_the_value_bumped_is_the_committed_one_not_a_later_edit(tmp_path):
+    """The tree is read in place: a file edited after prepare_repo committed
+    it must not pair the base commit with a write from the newer version
+    (CodeRabbit, #4496)."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "t.yaml").write_bytes(b"tenants:\n  t1:\n    x: 1\n")
+    work = tmp_path / "work"
+    work.mkdir()
+    _source, repo = mjb.prepare_repo(str(tree), str(work), 0, 0, "/unused")
+    (tree / "t.yaml").write_bytes(b"tenants:\n  t1:\n    x: 20\n")
+    assert mjb._bump_value(repo, "t.yaml") == b"tenants:\n  t1:\n    x: 2\n"
+
+
+def test_a_job_directory_that_cannot_be_made_is_exit_2_named(staged, monkeypatch, tmp_path,
+                                                            capsys):
+    """The run's temporary directory is unusable (here: a file in its place):
+    the job directory's mkdir is `ensure_dir`'s refusal, exit 2 naming the
+    path — it was an `os.makedirs` traceback (an internal error)."""
+    monkeypatch.undo()  # the real run_judgement; the rest staged again below
+    monkeypatch.setattr(mjb, "_preflight", lambda a: "/bin/true")
+    monkeypatch.setattr(mjb, "read_limits", lambda chart, values: dict(LIMITS))
+    monkeypatch.setattr(mjb, "prepare_repo",
+                        lambda *a: (str(tmp_path / "tree"), str(tmp_path / "repo")))
+    monkeypatch.setattr(mjb, "choose_writes", lambda source, repo, g: [dict(WRITE)])
+    monkeypatch.setattr(mjb, "_git", lambda repo, *a: "0" * 40)
+    monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0})
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(mjb.tempfile, "mkdtemp", lambda prefix: str(blocker))
+    monkeypatch.setattr(mjb.shutil, "rmtree", lambda *a, **k: None)
+    assert mjb.main([]) == mjb.EXIT_NOT_MEASURED
+    err = capsys.readouterr().err
+    assert "not measured: " in err and str(blocker / "w1-run-1") in err, err
+    assert "Traceback" not in err
+
+
+def test_no_temporary_directory_is_exit_2(monkeypatch, staged, capsys):
+    def refuse(prefix):
+        raise PermissionError(13, "Permission denied", "/tmp")
+    monkeypatch.setattr(mjb.tempfile, "mkdtemp", refuse)
+    assert mjb.main([]) == mjb.EXIT_NOT_MEASURED
+    assert "cannot create a temporary directory" in capsys.readouterr().err
+
+
+def test_a_scratch_file_that_cannot_be_written_is_not_measured(tmp_path):
+    with pytest.raises(mjb.NotMeasured, match="cannot write"):
+        mjb._write_private(str(tmp_path / "missing" / "spec.json"), "{}")
+
+
+def test_a_git_ended_by_a_signal_says_so(tmp_path):
+    """`ulimit -f` kills git with SIGXFSZ, which prints nothing: the message
+    names the subcommand (not `--work-tree=`) and how it ended."""
+    import subprocess
+    script = (
+        "import sys, importlib.util\n"
+        f"spec = importlib.util.spec_from_file_location('m', {str(_PATH)!r})\n"
+        "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+        "try:\n"
+        f"    m._git({str(tmp_path)!r}, 'init', '-q', {str(tmp_path / 'r')!r})\n"
+        "except m.NotMeasured as e:\n"
+        "    print(e)\n")
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("COV_CORE_", "COVERAGE_"))}
+    resource = pytest.importorskip("resource")
+
+    def _one_block():  # `ulimit -f 1`, without a shell
+        resource.setrlimit(resource.RLIMIT_FSIZE, (1024, 1024))
+
+    proc = subprocess.run([sys.executable, "-c", script], capture_output=True,
+                          encoding="utf-8", env=env, timeout=120, preexec_fn=_one_block)
+    assert proc.stdout.startswith("git init (ended by signal "), (proc.stdout, proc.stderr)
 
 
 def test_importing_the_module_patches_nothing():
