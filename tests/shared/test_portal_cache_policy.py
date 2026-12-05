@@ -24,8 +24,10 @@ since every regex location here sits in the server block or in
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -38,6 +40,8 @@ _CONFIGS = [
 _MANIFEST = _REPO / "tools" / "portal" / "manifest.json"
 _BUILD = _REPO / "tools" / "portal" / "build.mjs"
 _LOADER = _REPO / "docs" / "assets" / "jsx-loader.html"
+_HUB = _REPO / "docs" / "interactive" / "index.html"
+_SHARED = _REPO / "tools" / "portal" / "esbuild-shared.mjs"
 _DIST_URL = "/assets/dist/"
 # esbuild's default chunk name, `[name]-[hash]` with name "chunk": 8
 # characters of base32 (A-Z, 2-7).
@@ -57,11 +61,22 @@ def _block(text: str, start: int) -> str:
     raise AssertionError("unbalanced braces")
 
 
-def locations(text: str) -> list[tuple[str, str, str]]:
-    """(modifier, pattern, own directives) for every location, in file order."""
-    out = []
+class Loc(NamedTuple):
+    mod: str          # "", "=", "~", "~*", "^~"
+    pattern: str
+    directives: str   # the block's own lines, nested locations left out
+    parent: int | None
+    start: int
+    end: int
+
+
+def locations(text: str) -> list[Loc]:
+    """Every location block, in file order, with the one it is nested in."""
+    out: list[Loc] = []
     for m in _LOCATION.finditer(text):
         body = _block(text, m.start())
+        open_at = text.index("{", m.start())
+        end = open_at + 1 + len(body)
         # Only the block's own lines: drop the bodies of nested locations.
         own = re.sub(r"\blocation\b[^{]*\{", "\0", body)
         depth, kept = 0, []
@@ -76,26 +91,50 @@ def locations(text: str) -> list[tuple[str, str, str]]:
                 kept.append(ch)
         directives = [line.strip() for line in "".join(kept).splitlines()
                       if line.strip() and not line.strip().startswith("#")]
-        out.append((m.group(1) or "", m.group(2), "\n".join(directives)))
+        parent = None
+        for i in range(len(out) - 1, -1, -1):
+            if out[i].start < m.start() < out[i].end:
+                parent = i
+                break
+        out.append(Loc(m.group(1) or "", m.group(2), "\n".join(directives), parent,
+                       m.start(), end))
     return out
 
 
-def select(locs: list[tuple[str, str, str]], url: str) -> tuple[str, str, str] | None:
-    """The location nginx uses for *url* (exact, else first matching regex)."""
-    for loc in locs:
-        if loc[0] == "=" and loc[1] == url:
-            return loc
-    for loc in locs:
-        if loc[0] in ("~", "~*"):
-            flags = re.I if loc[0] == "~*" else 0
-            if re.search(loc[1], url, flags):
-                return loc
-    return None
+def _regex_matches(loc: Loc, url: str) -> bool:
+    return re.search(loc.pattern, url, re.I if loc.mod == "~*" else 0) is not None
 
 
-def _revalidated(loc: tuple[str, str, str] | None) -> bool:
-    return (loc is not None and re.search(r"^expires\s+-1;", loc[2], re.M) is not None
-            and "immutable" not in loc[2] and not re.search(r"^expires\s+\d", loc[2], re.M))
+def select(locs: list[Loc], url: str, parent: int | None = None) -> Loc | None:
+    """The location nginx uses for *url*, its way: at each level an exact
+    match wins; otherwise the longest prefix is found and its nested
+    locations searched first (a regex found there wins); then, unless that
+    prefix is `^~`, this level's regexes in file order; else the prefix."""
+    level = [i for i, loc in enumerate(locs) if loc.parent == parent]
+    for i in level:
+        if locs[i].mod == "=" and locs[i].pattern == url:
+            return locs[i]
+    prefixes = [i for i in level if locs[i].mod in ("", "^~") and url.startswith(locs[i].pattern)]
+    best = max(prefixes, key=lambda i: len(locs[i].pattern), default=None)
+    candidate = None
+    if best is not None:
+        inner = select(locs, url, best)
+        if inner is not None and inner.mod in ("~", "~*", "="):
+            return inner
+        candidate = inner or locs[best]
+        if candidate.mod == "^~":
+            return candidate
+    for i in level:
+        if locs[i].mod in ("~", "~*") and _regex_matches(locs[i], url):
+            return locs[i]
+    return candidate
+
+
+def _revalidated(loc: Loc | None) -> bool:
+    return (loc is not None and re.search(r"^expires\s+-1;", loc.directives, re.M) is not None
+            and "immutable" not in loc.directives
+            and not re.search(r"^expires\s+\d", loc.directives, re.M)
+            and not re.search(r"max-age=[1-9]", loc.directives))
 
 
 def _entry_urls() -> list[str]:
@@ -105,15 +144,28 @@ def _entry_urls() -> list[str]:
 
 
 @pytest.fixture(scope="module", params=_CONFIGS, ids=lambda p: str(p.relative_to(_REPO)))
-def locs(request) -> list[tuple[str, str, str]]:
+def locs(request) -> list[Loc]:
     found = locations(request.param.read_text(encoding="utf-8"))
     assert found, f"{request.param}: no location blocks read"
     return found
 
 
-def test_every_entry_bundle_and_the_css_are_revalidated(locs) -> None:
-    urls = _entry_urls() + [_DIST_URL + "tailwind.css"]
-    cached = [f"{u} → {select(locs, u)[:2] if select(locs, u) else None}"
+def _stylesheet_urls() -> list[str]:
+    """The stylesheets the portal's two shells link, as /assets/ URLs."""
+    urls = set()
+    for page, base in ((_LOADER, "/assets/"), (_HUB, "/interactive/")):
+        html = page.read_text(encoding="utf-8")
+        for href in re.findall(r"<link\b[^>]*\brel=[\"']stylesheet[\"'][^>]*\bhref=[\"']([^\"']+)[\"']", html):
+            urls.add(posixpath.normpath(href if href.startswith("/") else base + href))
+    assert _DIST_URL + "tailwind.css" in urls, f"the loader links no dist/tailwind.css: {urls}"
+    return sorted(urls)
+
+
+def test_every_entry_bundle_and_stylesheet_is_revalidated(locs) -> None:
+    """Entries from the manifest, stylesheets from the shells' <link>s: all
+    keep their names across builds."""
+    urls = _entry_urls() + _stylesheet_urls()
+    cached = [f"{u} → {(select(locs, u).mod, select(locs, u).pattern) if select(locs, u) else None}"
               for u in urls if not _revalidated(select(locs, u))]
     assert not cached, "served without revalidation (immutable / long expires):\n  " + "\n  ".join(cached)
 
@@ -122,7 +174,7 @@ def test_hashed_chunks_stay_long_cached(locs) -> None:
     """The point of revalidating only the entries: the chunks (most of the
     bytes) are still served from cache without a round trip."""
     loc = select(locs, _CHUNK_URL)
-    assert loc is not None and re.search(r"^expires\s+7d;", loc[2], re.M), (
+    assert loc is not None and re.search(r"^expires\s+7d;", loc.directives, re.M), (
         f"{_CHUNK_URL} → {loc}: the hashed chunks lost their long cache")
 
 
@@ -130,9 +182,10 @@ def test_the_build_names_entries_and_chunks_the_way_the_urls_assume() -> None:
     """Entries are written as dist/<manifest name>.js and chunks as
     chunk-<hash>.js only while build.mjs leaves esbuild's naming alone, and
     only while no entry is itself called chunk-*."""
-    src = _BUILD.read_text(encoding="utf-8")
-    assert not re.search(r"\b(entryNames|chunkNames)\s*:", src), (
-        "build.mjs sets entryNames/chunkNames: derive the URLs in this test from it")
+    for src_file in (_BUILD, _SHARED):
+        src = src_file.read_text(encoding="utf-8")
+        assert not re.search(r"\b(entryNames|chunkNames|outExtension|outbase)\s*:", src), (
+            f"{src_file.name} changes esbuild's output naming: derive the URLs in this test from it")
     assert not [u for u in _entry_urls() if u.startswith(_DIST_URL + "chunk-")], (
         "a manifest entry named chunk-*: it would be cached as a hashed chunk")
 
@@ -163,4 +216,20 @@ def test_select_emulates_nginx_order(url: str, expected: str) -> None:
     }"""
     loc = select(locations(conf), url)
     assert (_revalidated(loc) and expected == "revalidate") or (
-        loc is not None and "expires 7d;" in loc[2] and expected == "7d"), (url, loc)
+        loc is not None and "expires 7d;" in loc.directives and expected == "7d"), (url, loc)
+
+
+def test_select_searches_the_prefix_locations_nested_regexes_first() -> None:
+    """nginx tries the regexes nested in the longest matching prefix before
+    the server-level ones, and `^~` stops the regex search altogether."""
+    conf = """server {
+      location ~ ^/assets/dist/(?!chunk-)[^/]+\\.js$ { expires -1; }
+      location / {
+        location ~* \\.js$ { expires 7d; }
+      }
+      location ^~ /static/ { expires 30d; }
+      location ~* \\.js$ { expires -1; }
+    }"""
+    locs = locations(conf)
+    assert "7d" in select(locs, "/assets/dist/tool.js").directives
+    assert "30d" in select(locs, "/static/x.js").directives
