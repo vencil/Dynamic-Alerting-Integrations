@@ -1,0 +1,198 @@
+"""scripts/ops/go_clock_shift.py — the shifted-clock toolchain of the weekly run (#4458).
+
+The weekly clock-shift workflow is only worth anything if the clock it tests
+with really moved. Two things can quietly undo that, and each has a test here:
+
+* Go rewrites `func Now()` so the anchor line is gone or doubled. `patch`
+  must then refuse (exit 1) instead of copying an unshifted toolchain.
+* The edit lands but has no effect (wrong place, another GOROOT picked up).
+  `probe` must then fail (exit 1): it compares what the built program says
+  with the real clock plus the shift.
+
+No real Go toolchain is copied: a fake GOROOT holds a time.go and, for
+`probe`, a `bin/go` script standing in for `go run`.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "ops" / "go_clock_shift.py"
+sys.path.insert(0, str(ROOT / "scripts" / "ops"))
+
+import go_clock_shift as gcs  # noqa: E402
+
+# The shape of Go 1.26's Now(), trimmed to what the edit looks at.
+NOW_GO = textwrap.dedent("""\
+    package time
+
+    func Now() Time {
+    \tsec, nsec, mono := runtimeNow()
+    \tif mono == 0 {
+    \t\treturn Time{uint64(nsec), sec + unixToInternal, Local}
+    \t}
+    \treturn Time{hasMonotonic | uint64(sec)<<nsecShift | uint64(nsec), mono, Local}
+    }
+
+    func unixTime(sec int64, nsec int32) Time {
+    \treturn Time{uint64(nsec), sec + unixToInternal, Local}
+    }
+    """)
+
+
+def _run(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True,
+                          text=True, encoding="utf-8", timeout=120, check=False,
+                          env=dict(os.environ, **(env or {})))
+
+
+def _goroot(tmp_path: Path, time_go: str = NOW_GO, go_script: str = "exit 0\n") -> Path:
+    root = tmp_path / "goroot"
+    (root / "src" / "time").mkdir(parents=True)
+    (root / "src" / "time" / "time.go").write_text(time_go, encoding="utf-8")
+    (root / "bin").mkdir()
+    go = root / "bin" / "go"
+    go.write_text("#!/bin/sh\n" + go_script, encoding="utf-8")
+    go.chmod(0o755)
+    return root
+
+
+# ── patch: the edit ─────────────────────────────────────────────────────────
+
+def test_patch_inserts_the_shift_right_after_the_anchor():
+    out = gcs.patch_source(NOW_GO, 3600)
+    lines = out.splitlines()
+    i = lines.index("\t" + gcs.ANCHOR)
+    assert lines[i + 1] == "\t" + gcs.INSERTED
+    assert out.count(gcs.INSERTED) == 1
+    assert out.rstrip().endswith(f"const {gcs.SHIFT_CONST} = 3600")
+    # Nothing else moved: removing the two additions gives the original back.
+    restored = out.replace("\t" + gcs.INSERTED + "\n", "")
+    assert restored.startswith(NOW_GO)
+
+
+@pytest.mark.parametrize("time_go, why", [
+    (NOW_GO.replace("sec, nsec, mono := runtimeNow()", "sec, nsec, mono := runtimeNow2()"),
+     "anchor rewritten"),
+    (NOW_GO.replace("\tsec, nsec, mono := runtimeNow()\n",
+                    "\tsec, nsec := walltime()\n\tmono := nanotime()\n"), "anchor split"),
+    (NOW_GO.replace("\tsec, nsec, mono := runtimeNow()\n",
+                    "\tsec, nsec, mono := runtimeNow()\n\tsec, nsec, mono := runtimeNow()\n"),
+     "anchor doubled"),
+    (NOW_GO.replace("func Now() Time {", "func Now() (t Time) {"), "signature changed"),
+    (NOW_GO.replace("func Now() Time {\n\tsec, nsec, mono := runtimeNow()",
+                    "func Now() Time {\n\treturn now()\n}\n\nfunc now() Time {\n"
+                    "\tsec, nsec, mono := runtimeNow()"), "anchor moved out of Now"),
+    (NOW_GO + "\nfunc Now() Time {\n}\n", "Now defined twice"),
+    (gcs.patch_source(NOW_GO, 60), "already patched"),
+], ids=["anchor-rewritten", "anchor-split", "anchor-doubled", "signature-changed",
+        "anchor-outside-now", "now-twice", "already-patched"])
+def test_patch_refuses_an_unexpected_shape(time_go, why):
+    with pytest.raises(gcs.ShapeError):
+        gcs.patch_source(time_go, 3600)
+
+
+def test_patch_cli_refuses_and_writes_nothing_when_the_anchor_is_gone(tmp_path):
+    root = _goroot(tmp_path, NOW_GO.replace(gcs.ANCHOR, "sec, nsec, mono := clock()"))
+    out = tmp_path / "out"
+    proc = _run("patch", "--goroot", str(root), "--out", str(out), "--target", "+1d")
+    assert proc.returncode == 1, proc.stderr
+    assert "runtimeNow()" in proc.stderr and "update this tool" in proc.stderr
+    assert not out.exists()
+
+
+def test_patch_cli_copies_and_patches(tmp_path):
+    root = _goroot(tmp_path)
+    (root / "src" / "time" / "time.go").chmod(0o444)  # as in the module cache
+    out = tmp_path / "out"
+    proc = _run("patch", "--goroot", str(root), "--out", str(out), "--target", "+398d")
+    assert proc.returncode == 0, proc.stderr
+    assert "shift_seconds=34387200" in proc.stdout
+    assert gcs.read_shift(out) == 398 * 86400
+    # The source tree is untouched.
+    assert (root / "src" / "time" / "time.go").read_text(encoding="utf-8") == NOW_GO
+    assert (out / "bin" / "go").is_file()
+
+
+@pytest.mark.parametrize("args, needle", [
+    (["--target", "+0d"], "not in the future"),
+    (["--target", "1999-01-01"], "not in the future"),
+    (["--target", "2080-13-01"], "2080-13-01"),
+    (["--target", "398d"], "expected `+<N>d`"),
+])
+def test_patch_cli_caller_errors(tmp_path, args, needle):
+    root = _goroot(tmp_path)
+    proc = _run("patch", "--goroot", str(root), "--out", str(tmp_path / "out"), *args)
+    assert proc.returncode == 2
+    assert needle in proc.stderr
+
+
+def test_patch_cli_refuses_an_existing_out_and_a_non_goroot(tmp_path):
+    root = _goroot(tmp_path)
+    (tmp_path / "out").mkdir()
+    proc = _run("patch", "--goroot", str(root), "--out", str(tmp_path / "out"), "--target", "+1d")
+    assert proc.returncode == 2 and "already exists" in proc.stderr
+    proc = _run("patch", "--goroot", str(tmp_path / "out"), "--out", str(tmp_path / "o2"),
+                "--target", "+1d")
+    assert proc.returncode == 2 and "not a GOROOT" in proc.stderr
+
+
+def test_shift_for_a_date_is_counted_from_now():
+    now = 1_800_000_000.0
+    shift = gcs.shift_seconds("2080-06-01", now)
+    assert now + shift == 3_484_425_600  # 2080-06-01T00:00:00Z
+    assert gcs.shift_seconds("+398d", now) == 398 * 86400
+
+
+# ── probe: is the clock really moved ────────────────────────────────────────
+
+def _patched(tmp_path: Path, shift: int, go_prints_offset: int) -> Path:
+    """A patched fake GOROOT whose `go run` prints real time + *go_prints_offset*."""
+    script = ('t=$(( $(date +%s) + ' + str(go_prints_offset) + ' ))\n'
+              'echo "$t 2099-01-01T00:00:00Z"\n')
+    root = _goroot(tmp_path, gcs.patch_source(NOW_GO, shift), script)
+    return root
+
+
+def test_probe_passes_when_the_clock_is_shifted(tmp_path):
+    root = _patched(tmp_path, 86400, 86400)
+    proc = _run("probe", "--goroot", str(root))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_probe_fails_when_the_clock_did_not_move(tmp_path):
+    """The patch is in the source but the binary reads the real clock."""
+    root = _patched(tmp_path, 86400, 0)
+    proc = _run("probe", "--goroot", str(root))
+    assert proc.returncode == 1
+    assert "the shift is not in effect" in proc.stderr
+
+
+def test_probe_fails_on_an_unpatched_goroot(tmp_path):
+    proc = _run("probe", "--goroot", str(_goroot(tmp_path)))
+    assert proc.returncode == 1
+    assert "does not carry one shift" in proc.stderr
+
+
+def test_probe_fails_when_go_run_fails(tmp_path):
+    root = _goroot(tmp_path, gcs.patch_source(NOW_GO, 60), "echo boom >&2\nexit 1\n")
+    proc = _run("probe", "--goroot", str(root))
+    assert proc.returncode == 1
+    assert "boom" in proc.stderr
+
+
+def test_probe_runs_go_with_the_patched_goroot_and_local_toolchain(tmp_path):
+    """The probe must not let `go` pick another GOROOT or switch toolchains."""
+    script = ('[ "$GOTOOLCHAIN" = local ] && [ "$GOROOT" = "' + str(tmp_path / "goroot")
+              + '" ] || { echo "env: $GOTOOLCHAIN $GOROOT" >&2; exit 3; }\n'
+              'echo "$(( $(date +%s) + 60 )) x"\n')
+    root = _goroot(tmp_path, gcs.patch_source(NOW_GO, 60), script)
+    proc = _run("probe", "--goroot", str(root), env={"GOTOOLCHAIN": "auto", "GOROOT": "/nope"})
+    assert proc.returncode == 0, proc.stderr
+

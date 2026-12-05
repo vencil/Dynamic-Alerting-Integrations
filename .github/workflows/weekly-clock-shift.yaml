@@ -1,0 +1,160 @@
+name: Weekly Clock Shift
+
+# #4458 C-a: every Go module's tests, run with a clock that reads the future.
+#
+# Why: a test that compares against a fixed moment while the code under test
+# reads the real clock passes today and goes red the day the calendar walks
+# past a date some fixture holds (a config `expires:` is the case that started
+# this). An ordinary run cannot see such a time bomb; this one moves the
+# clock forward and runs the tests the way PR CI does.
+#
+# How: scripts/ops/go_clock_shift.py copies the Go toolchain setup-go
+# installed and edits the copy's time.Now() (`sec += <shift>` right after
+# `sec, nsec, mono := runtimeNow()`). Every test binary built with the copy
+# reads the shifted wall clock; the monotonic clock is untouched, so timeouts
+# and durations behave as usual. GOTOOLCHAIN=local keeps `go` from switching
+# to a downloaded toolchain that carries no shift.
+#
+# Fail-closed in two places, both before any test runs:
+#   * `patch` refuses (exit 1) when time.go's Now() no longer has the anchor
+#     line exactly once — a Go release that rewrites Now() stops this job.
+#   * `probe` builds a small program with the copy and checks that its
+#     time.Now() is the real time plus the shift; the step after it checks
+#     that the `go` on PATH is the copy's.
+#
+# Matrix:
+#   +398d       a year and a month ahead (the reproducible-builds project's
+#               choice for its "build in the future" check): what goes off
+#               within the next release cycles.
+#   2080-06-01  far ahead, but before the ceiling below.
+#
+# Scope: every Go module the repo tracks, derived from `git ls-files '*go.mod'`
+# at run time (never listed here), each with `go test -count=1 -timeout 60m
+# ./...` from its own directory. Any module red → this job red. -timeout 60m:
+# cmd/da-guard alone takes ~506 s on a normal clock.
+#
+# Known limits:
+#   * File modification times come from the kernel and stay real. A test that
+#     writes a file and compares its mtime with time.Now() sees a file decades
+#     old, and a guard that judges an mtime against "now" is not exercised in
+#     its real shape here.
+#   * Ceiling about 2083: net/http/httptest's built-in certificate expires in
+#     2084 (every TLS test fails after that), and Now()'s monotonic encoding
+#     overflows in 2157.
+#   * Go only. tenant-api's Python side and every other Python test are out
+#     of scope.
+#
+# Not advisory: a red here is a test that will fail on a real date. Fix the
+# test (load at a fixed moment, inject the clock), not this workflow.
+
+on:
+  schedule:
+    # Saturday 09:43 UTC: off the hour, outside the 06–09 Pacific window, and
+    # clear of the nightly / weekly slots already in the cron calendar.
+    - cron: "43 9 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-clock-shift-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  clock-shift:
+    name: Go tests with time.Now() at ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ["+398d", "2080-06-01"]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # The platform's Go SSOT go.mod (tests/ops/test_go_toolchain_parity.py).
+      # One toolchain for every module: GOTOOLCHAIN=local below means no
+      # module may ask for a newer one, and today they all name the SSOT or
+      # an older floor. No setup-go cache: there is no go.sum at the root,
+      # and the shifted time package changes the build of nearly every
+      # package anyway.
+      - name: Set up Go (version from the SSOT go.mod)
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: components/threshold-exporter/app/go.mod
+          cache: false
+
+      # threshold-exporter's pkg/config docs tests run the docs' YAML
+      # inventory (Python, #3814); without its packages they fail.
+      - name: Set up Python with the docs inventory's deps
+        uses: ./.github/actions/docs-inventory-python
+
+      # tests/pss and tests/oauth2-proxy render the charts with helm; the
+      # *_REQUIRE_HELM switches below turn a missing helm into a failure.
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.0
+
+      - name: Build the shifted toolchain
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          shifted="$RUNNER_TEMP/goroot-shifted"
+          python3 scripts/ops/go_clock_shift.py patch \
+            --goroot "$(go env GOROOT)" --out "$shifted" --target "$TARGET"
+          {
+            echo "SHIFTED_GOROOT=$shifted"
+            echo "GOROOT=$shifted"
+            echo "GOTOOLCHAIN=local"
+          } >> "$GITHUB_ENV"
+          echo "$shifted/bin" >> "$GITHUB_PATH"
+
+      - name: Probe that time.Now() is shifted
+        run: |
+          set -euo pipefail
+          python3 scripts/ops/go_clock_shift.py probe --goroot "$SHIFTED_GOROOT"
+          # The tests below run the `go` on PATH: it must be the copy's.
+          got="$(go env GOROOT)"
+          if [ "$got" != "$SHIFTED_GOROOT" ]; then
+            echo "::error::go on PATH ($(command -v go)) uses GOROOT $got, not $SHIFTED_GOROOT"
+            exit 1
+          fi
+
+      - name: Run every Go module's tests
+        env:
+          TARGET: ${{ matrix.target }}
+          PSS_REQUIRE_HELM: "1"
+          OAUTH2_PROXY_REQUIRE_HELM: "1"
+        run: |
+          set -uo pipefail
+          mapfile -t modules < <(git ls-files '*go.mod' | xargs -r -n1 dirname | sort -u)
+          if [ "${#modules[@]}" -eq 0 ]; then
+            echo "::error::git ls-files found no go.mod"
+            exit 1
+          fi
+          failed=()
+          for m in "${modules[@]}"; do
+            echo "::group::$m"
+            start=$(date +%s)
+            rc=0
+            (cd "$m" && go test -count=1 -timeout 60m ./...) || rc=$?
+            echo "$m: rc=$rc in $(( $(date +%s) - start )) s"
+            echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error title=Clock shift ${TARGET}::go test failed in $m (rc $rc)"
+              failed+=("$m")
+            fi
+          done
+          {
+            echo "## Go tests with time.Now() at ${TARGET}"
+            echo ""
+            echo "Modules: ${#modules[@]}; failed: ${#failed[@]}"
+            for m in "${failed[@]}"; do echo "- \`$m\`"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "${#failed[@]}" -eq 0 ]
