@@ -12,8 +12,9 @@ loader actually loads:
   gain an entry alone;
 * every CDN host the loader uses is in ``_CDN_HOSTS`` below, each with the
   reason it is still there — a new one needs an entry here, in review;
-* every Content-Security-Policy in the repo (the sites are found by scanning,
-  not listed) allows no host the loader does not use.
+* every Content-Security-Policy in an nginx config, Helm template or page
+  (found by scanning, not listed) allows, in its fetch directives, no host
+  the loader does not use; a bare `https:` or `*` counts as every host.
 
 lucide-react's being bundled is checked by the build itself
 (tools/portal/tests/lucide-bundled.test.ts).
@@ -55,6 +56,8 @@ _CSP_SITES = (
     re.compile(r"http-equiv=[\"']Content-Security-Policy[\"'][^>]*\bcontent=\"([^\"]+)\"", re.I),
     re.compile(r"\bcontent=\"([^\"]+)\"[^>]*http-equiv=[\"']Content-Security-Policy[\"']", re.I),
 )
+# The portal's CSPs live in nginx configs, Helm templates and pages; the Go
+# API's own CSP (default-src 'none') sets no host and is out of this scan.
 _CONFIG_SUFFIXES = (".conf", ".yaml", ".yml", ".tpl", ".gotmpl", ".html", ".htm")
 
 
@@ -78,13 +81,33 @@ def _vendor_list() -> dict[str, str]:
     return pairs
 
 
+# Fetch directives: the ones whose sources say where the page may load from.
+# report-uri / report-to / sandbox / trusted-types take other kinds of value.
+_FETCH_DIRECTIVES = frozenset({
+    "default-src", "script-src", "script-src-elem", "script-src-attr",
+    "style-src", "style-src-elem", "style-src-attr", "img-src", "font-src",
+    "connect-src", "media-src", "object-src", "frame-src", "child-src",
+    "worker-src", "manifest-src", "prefetch-src",
+})
+# Schemes that name inline content, not a network origin.
+_LOCAL_SCHEMES = frozenset({"data:", "blob:"})
+
+
 def csp_sources(policy: str) -> set[str]:
-    """Host sources of a CSP: every source that is not a keyword ('self',
-    'unsafe-inline', 'none', …) or a bare scheme (data:, blob:)."""
+    """Host sources of a CSP's fetch directives: every source that is not a
+    keyword ('self', 'unsafe-inline', 'none', …) or data:/blob:. A bare
+    network scheme (`https:`) or `*` allows every host and is returned as
+    `*`, which no loader host equals."""
     hosts = set()
     for directive in policy.split(";"):
-        for token in directive.split()[1:]:
-            if token.startswith("'") or re.fullmatch(r"[a-z][a-z0-9+.-]*:", token, re.I):
+        parts = directive.split()
+        if not parts or parts[0].lower() not in _FETCH_DIRECTIVES:
+            continue
+        for token in parts[1:]:
+            if token.startswith("'") or token.lower() in _LOCAL_SCHEMES:
+                continue
+            if token == "*" or re.fullmatch(r"[a-z][a-z0-9+.-]*:", token, re.I):
+                hosts.add("*")
                 continue
             hosts.add(urlsplit(token if "//" in token else "//" + token).hostname or token)
     return hosts
@@ -106,7 +129,8 @@ def test_nothing_references_unpkg() -> None:
     too: mkdocs passes raw HTML through, so a <script src> there loads."""
     hits = []
     for path in repo_files(".html", ".js", ".mjs", ".jsx", ".ts", ".tsx", ".sh",
-                           ".yaml", ".yml", ".json", ".conf", ".tpl", ".md"):
+                           ".yaml", ".yml", ".json", ".conf", ".tpl", ".md",
+                           ".css", ".py", ".go", "Dockerfile"):
         if _UNPKG.search(path.read_text(encoding="utf-8", errors="replace")):
             hits.append(str(path.relative_to(_REPO)))
     assert not hits, "unpkg referenced in:\n  " + "\n  ".join(hits)
@@ -135,6 +159,11 @@ def test_the_loader_tables_are_the_vendor_download_list() -> None:
         f"loader CDN table {sorted(cdn.values())} != vendor_download.sh {sorted(vendor.values())}")
     assert sorted(local.values()) == sorted(vendor), (
         f"loader vendor/ table {sorted(local.values())} != vendor_download.sh files {sorted(vendor)}")
+    by_url = {url: name for name, url in vendor.items()}
+    for key in cdn:
+        assert by_url[cdn[key]] == local[key].split("/")[-1], (
+            f"loader `{key}`: cdn is {cdn[key]} (vendor file {by_url[cdn[key]]}), "
+            f"but local is {local[key]}")
 
 
 def test_every_cdn_host_the_loader_uses_has_a_reason() -> None:
@@ -167,6 +196,9 @@ def test_every_csp_allows_only_hosts_the_loader_uses() -> None:
     ("script-src 'self' unpkg.com https://cdn.example.org/x/; object-src 'none'",
      {"unpkg.com", "cdn.example.org"}),
     ("default-src 'none'; frame-ancestors 'none'", set()),
+    ("script-src 'self' https:; img-src 'self' data: blob:", {"*"}),
+    ("default-src *", {"*"}),
+    ("default-src 'self'; report-uri /csp-report; report-to csp-ep; sandbox allow-scripts", set()),
 ])
 def test_csp_sources_reads_hosts_with_and_without_a_scheme(policy: str, hosts: set[str]) -> None:
     assert csp_sources(policy) == hosts

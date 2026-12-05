@@ -182,10 +182,10 @@ function buildConfig(entryPoints, { watch = false } = {}) {
 }
 
 /**
- * Every file a build read, as absolute paths (a virtual module such as
- * `lucide-virtual:lucide-react`, and esbuild's own `<data:...>` for a data:
- * URL import, are kept as esbuild names them, not resolved to a path that
- * does not exist).
+ * Every file a build read, as absolute paths (a namespaced virtual module,
+ * of which the build defines none since #4527, and esbuild's own
+ * `<data:...>` for a data: URL import, are kept as esbuild names them, not
+ * resolved to a path that does not exist).
  */
 function metafileInputs(metafile) {
   return Object.keys(metafile.inputs).map((p) =>

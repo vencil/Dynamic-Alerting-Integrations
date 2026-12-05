@@ -954,7 +954,7 @@ For non-state assertions (input fields, headings, etc.) the regular `.toBeVisibl
 
 - **Closed set** (lint OK)：finite enumeration that doesn't grow. Examples:
   - **RTL `getBy*` family** (`getByDisplayValue` / `getByLabelText` / `getByPlaceholderText` / `getByAltText`) — RTL has these 4 + a few more, stable, no plans to add more in 2026. S#96 PR #186 `check_playwright_rtl_drift.py` lints this set ✓.
-  - **Portal bare-import allowlist** (`react`, `lucide-react`, exact two strings) — originally pinned by jsx-loader.html `transformImports` regex（TD-030z 已移除）；現由 `check_jsx_loader_compat.py` 的 allowlist + `tools/portal/build.mjs`（react bundled / lucide-react 虛擬化）pin，growing the set requires editing lint + build. S#93 PR #183 lints this ✓.
+  - **Portal bare-import allowlist** (`react`, `lucide-react`, exact two strings) — originally pinned by jsx-loader.html `transformImports` regex（TD-030z 已移除）；現由 `check_jsx_loader_compat.py` 的 allowlist + `tools/portal/build.mjs`（react 與 lucide-react 皆從 lockfile 打包，#4527）pin，growing the set requires editing lint + build. S#93 PR #183 lints this ✓.
   - **Hard-coded reserved patterns** like `_*` config keys, `--no-verify` flag, `subprocess.run(timeout=)` keyword arg — language/library spec-defined, stable.
 
 - **Open set** (lint = whack-a-mole, ❌ wrong shape)：grows over time without your control. Examples:
