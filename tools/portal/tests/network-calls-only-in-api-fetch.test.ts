@@ -84,10 +84,9 @@ const isFile = (p: string): boolean => {
 export function scannedFiles(inputs: string[]): string[] {
   const scanned: string[] = [];
   for (const p of inputs) {
-    // A virtual module: lucide-react's icons re-exported, text written in
-    // build.mjs. Any other virtual module is unknown.
+    // A virtual module: the build defines none (lucide-react is bundled from
+    // node_modules since #4527), so its text is in no file this reads.
     if (/^[\w-]+:/.test(p)) {
-      if (p.startsWith('lucide-virtual:')) continue;
       throw new Error(`${p}: unknown virtual module in the bundle`);
     }
     // esbuild names a data: URL import `<data:...>`: bundled text that is
@@ -264,7 +263,8 @@ describe('the scope is what esbuild bundles', () => {
       const nm = join(ROOT, 'node_modules', 'react', 'index.js');
       const src = at('x.jsx', 'export default 1;\n');
       const data = at('x.json', '{"a": 1}\n');
-      expect(scannedFiles(['lucide-virtual:lucide-react', nm, data, src])).toEqual([src]);
+      expect(scannedFiles([nm, data, src])).toEqual([src]);
+      expect(() => scannedFiles(['lucide-virtual:lucide-react'])).toThrow(/unknown virtual module/);
       expect(() => scannedFiles(['other-virtual:x'])).toThrow(/unknown virtual module/);
       expect(() => scannedFiles([at('x.css', 'a{}\n')])).toThrow(/no rule says/);
       expect(() => scannedFiles([resolve(dir, 'missing.jsx')])).toThrow(/not a file on disk/);

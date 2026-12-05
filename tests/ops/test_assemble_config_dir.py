@@ -1173,6 +1173,41 @@ class TestASourceTreeIsMergedAsATree:
         assert _rc() == 1
         assert "eu/_defaults.yaml" in capsys.readouterr().out
 
+    def test_two_sources_spelling_a_subdirectory_carrier_differently_conflict(
+            self, config_dir, cli_argv, capsys):
+        """`a/eu/_defaults.yaml` + `b/eu/_defaults.yml` are two names but one
+        carrier slot: the exporter reads one of them in `eu/` and ignores the
+        other. Unlike the root (first source wins), no source owns a subtree,
+        so it is a conflict naming both sources, and neither is copied."""
+        a = self._nested(config_dir, "eu/_defaults.yaml", "defaults:\n  x: 1\n")
+        b = self._nested(config_dir, "eu/_defaults.yml", "defaults:\n  x: 2\n", name="team-b")
+        _write_file(b / "db-a.yaml", _TENANT_DOC.format(t="db-a", v=50))
+        out = Path(config_dir) / "out"
+        cli_argv("assemble", "--sources", f"{a},{b}", "--output", str(out))
+        assert _rc() == 1
+        printed = capsys.readouterr().out
+        assert "eu/_defaults.yaml" in printed, printed
+        assert str(a) in printed and str(b) in printed, printed
+        assert not (out / "eu" / "_defaults.yaml").exists()
+        assert not (out / "eu" / "_defaults.yml").exists()
+
+    def test_a_subdirectory_carrier_its_directory_does_not_select_is_not_copied(
+            self, config_dir, cli_argv, capsys):
+        """One source holding both spellings in `eu/`: the walk reads the
+        `.yaml` (Go's selection) and nothing reads the `.yml`, so it is named
+        on stderr and left out — the output holds what the source's walk
+        reads, and `da-guard write` would refuse a file no reader reads."""
+        s = self._nested(config_dir, "eu/_defaults.yaml", "defaults:\n  x: 1\n")
+        _write_file(s / "_defaults.yaml", "defaults:\n  x: 5\n")
+        _write_file(s / "eu" / "_defaults.yml", "defaults:\n  x: 2\n")
+        out = Path(config_dir) / "out"
+        cli_argv("assemble", "--sources", str(s), "--output", str(out))
+        assert _rc() == 0
+        err = capsys.readouterr().err
+        assert "_defaults.yml is not copied: no reader reads it" in err, err
+        assert (out / "eu" / "_defaults.yaml").read_text(encoding="utf-8") == "defaults:\n  x: 1\n"
+        assert not (out / "eu" / "_defaults.yml").exists()
+
     def test_a_nested_duplicate_tenant_is_refused(self, config_dir, cli_argv, capsys):
         """A tenant declared at the root of one source and in a subdirectory of
         another ships twice, which the exporter rejects in full."""

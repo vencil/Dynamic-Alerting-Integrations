@@ -8,7 +8,9 @@
  *     from `src/interactive/tools/<entry>.jsx` (TRK-242 layout)
  *   - strips YAML frontmatter (legacy jsx-loader did this at runtime;
  *     we replicate at build time)
- *   - bundles via esbuild with React JSX transform
+ *   - bundles via esbuild with React JSX transform; React and the
+ *     lucide-react icons the tools import come from node_modules (the
+ *     lockfile), so the page loads no icon script from a CDN (#4527)
  *   - writes `docs/assets/dist/<entry>.js`
  *
  * and then writes `docs/assets/dist/tailwind.css`, generated from exactly the
@@ -64,38 +66,6 @@ const ENTRIES_DIR = resolve(__dirname, 'entries');
 const DIST_DIR = resolve(REPO_ROOT, 'docs', 'assets', 'dist');
 // jsx-loader.html links it as ../assets/dist/tailwind.css.
 const CSS_FILE = resolve(DIST_DIR, 'tailwind.css');
-
-/**
- * esbuild plugin that virtualizes `lucide-react` imports to read from
- * `window.lucideReact` (loaded by the host jsx-loader page via CDN).
- * Avoids bundling the full lucide-react package (which would add ~200KB
- * + redundant icons) — host already has it. TD-030f.
- */
-function lucideReactGlobalsPlugin() {
-  return {
-    name: 'lucide-react-globals',
-    setup(build) {
-      build.onResolve({ filter: /^lucide-react$/ }, (args) => ({
-        path: args.path,
-        namespace: 'lucide-virtual',
-      }));
-      build.onLoad({ filter: /.*/, namespace: 'lucide-virtual' }, () => ({
-        contents: [
-          'const lucide = (typeof window !== "undefined" && window.lucideReact) || {};',
-          'const fallback = (name) => (typeof window !== "undefined" && window.__iconFallback) ? window.__iconFallback(name) : null;',
-          'export default lucide;',
-          'export const Copy = lucide.Copy || fallback("Copy");',
-          'export const ChevronDown = lucide.ChevronDown || fallback("ChevronDown");',
-          'export const ChevronRight = lucide.ChevronRight || fallback("ChevronRight");',
-          'export const Play = lucide.Play || fallback("Play");',
-          'export const RotateCcw = lucide.RotateCcw || fallback("RotateCcw");',
-          'export const Zap = lucide.Zap || fallback("Zap");',
-        ].join('\n'),
-        loader: 'js',
-      }));
-    },
-  };
-}
 
 /**
  * esbuild plugin that strips YAML frontmatter at the top of `.jsx`/`.js`
@@ -177,7 +147,7 @@ function buildConfig(entryPoints, { watch = false } = {}) {
     // browser pages can `<script type="module" src="dist/X.js">` without
     // an import map or CDN dependency. Per-tool React instance is fine
     // because each tool is its own page (no cross-tool sharing).
-    plugins: [lucideReactGlobalsPlugin(), stripFrontmatterPlugin()],
+    plugins: [stripFrontmatterPlugin()],
     // Explicit nodePaths pins `react` / `react-dom/client` / etc. to the
     // build harness's own deps. Since TRK-242 the sources live under
     // tools/portal/src/, so the ancestor walk would find node_modules
@@ -223,10 +193,10 @@ function buildConfig(entryPoints, { watch = false } = {}) {
 }
 
 /**
- * Every file a build read, as absolute paths (a virtual module such as
- * `lucide-virtual:lucide-react`, and esbuild's own `<data:...>` for a data:
- * URL import, are kept as esbuild names them, not resolved to a path that
- * does not exist).
+ * Every file a build read, as absolute paths (a namespaced virtual module,
+ * of which the build defines none since #4527, and esbuild's own
+ * `<data:...>` for a data: URL import, are kept as esbuild names them, not
+ * resolved to a path that does not exist).
  */
 function metafileInputs(metafile) {
   return Object.keys(metafile.inputs).map((p) =>
