@@ -13,8 +13,8 @@ package main
 // and every call site reads the same as before except for the (now
 // exported) field and method names.
 //
-// ⛔ package main defines NO walker. scanDirTree below is the only entry into
-// the walk from this package; the two historical functions survive as
+// ⛔ package main defines NO walker. scanDirTree / scanDirTreeAt below are
+// the only entries into the walk from this package; the two historical functions survive as
 // projections in scan_wrappers_test.go.
 
 import (
@@ -49,10 +49,19 @@ func resolveScanRoot(dir string) string { return config.ResolveScanRoot(dir) }
 // entry every manager walk takes, so no load or reload path can skip it.
 func scanDirTree(root string, prior *treeScan, metrics *configMetrics, logger *log.Logger) (*treeScan, error) {
 	// The walk's clock is the wall clock (#4458: pkg/config reads none, the
-	// composition root hands it in). Not the manager's injectable clock: the
-	// mtime fast-path ages a file's kernel mtime, which only the wall clock
-	// is comparable to.
-	scan, err := config.ScanDirTreeWith(root, prior, scanObserverFor(metrics), logger, config.ScanOptions{Now: time.Now})
+	// composition root hands it in). Not the manager's injectable `clock`:
+	// the mtime fast-path ages a file's kernel mtime, which a fake clockwork
+	// clock is not comparable to.
+	return scanDirTreeAt(root, prior, metrics, logger, time.Now)
+}
+
+// scanDirTreeAt is scanDirTree with the walk's clock handed in: the
+// manager's walks pass m.walkClock() (the wall clock unless a test pinned
+// one from the files' own mtimes — see ConfigManager.walkNow), so whether a
+// file is inside config.TreeScanMtimeGuard is the test's stated
+// precondition, not an accident of how fast it ran (#4458).
+func scanDirTreeAt(root string, prior *treeScan, metrics *configMetrics, logger *log.Logger, now func() time.Time) (*treeScan, error) {
+	scan, err := config.ScanDirTreeWith(root, prior, scanObserverFor(metrics), logger, config.ScanOptions{Now: now})
 	if err == nil {
 		metrics.SetUnreadableFiles(scan.Unreadable)
 	}
