@@ -329,6 +329,23 @@ func TestEncodedMount_RefusedWithoutDecode(t *testing.T) {
 	if got := f.GetConfig().Tenants["t-root"]["cpu_pct"].Default; got != "50" {
 		t.Fatalf("the refused mount replaced the served config: t-root cpu_pct %q", got)
 	}
+	// #4477: counted under its own reason, not as a missing directory.
+	assertOnlyScanFailure(t, f.getMetrics(), ScanFailureReasonEncodedMount, 1)
+}
+
+// assertOnlyScanFailure: scan_failures{want} is n and every other reason is
+// 0 — the failure is told apart from the rest of the closed set.
+func assertOnlyScanFailure(t *testing.T, cm *configMetrics, want string, n float64) {
+	t.Helper()
+	for _, r := range scanFailureReasons {
+		exp := 0.0
+		if r == want {
+			exp = n
+		}
+		if got := scanFailures(cm, r); got != exp {
+			t.Errorf("scan_failures{%s} = %v, want %v", r, got, exp)
+		}
+	}
 }
 
 // A key that breaks the encoding fails the reload and keeps the previous
@@ -356,6 +373,15 @@ func TestDecodedMount_BadKeyKeepsThePreviousTree(t *testing.T) {
 	if got := m.GetConfig().Tenants["t-fin"]["cpu_pct"].Default; got != "60" {
 		t.Fatalf("t-fin cpu_pct %q after a refused generation, want the previous 60", got)
 	}
+	// #4477: the tick counts it as mount_decode, and so does a reload that
+	// was already scheduled when the bad generation appeared.
+	assertOnlyScanFailure(t, m.getMetrics(), ScanFailureReasonMountDecode, 1)
+	_, _, err := m.diffAndReload()
+	var mde *mountDecodeError
+	if !errors.As(err, &mde) {
+		t.Fatalf("reload scan on an undecodable mount: %v, want a mountDecodeError", err)
+	}
+	assertOnlyScanFailure(t, m.getMetrics(), ScanFailureReasonMountDecode, 2)
 	if b, _ := os.ReadFile(filepath.Join(decodeDir, "fin", "_defaults.yaml")); !strings.Contains(string(b), "cpu_pct: 60") {
 		t.Fatalf("the decode directory changed on a refused generation: %q", b)
 	}

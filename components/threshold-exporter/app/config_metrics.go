@@ -91,6 +91,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/vencil/threshold-exporter/internal/scrape"
+	"github.com/vencil/threshold-exporter/pkg/confdmount"
 	"github.com/vencil/threshold-exporter/pkg/confdname"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -184,8 +185,21 @@ type configMetrics struct {
 //     nothing, or only part of the root.
 //   - empty_tree (#2592): the walk kept no config file — every file was
 //     deleted, or none of them could be read.
+//   - mount_decode (#4477): with -config-decode-dir, the path-encoded
+//     ConfigMap mount could not be decoded into the decode directory
+//     (confdmount.Materialize: a key outside the encoding, the mount or
+//     the decode directory unreadable, a decode directory this decoder
+//     does not own, a write the disk refused). The walk never runs.
+//   - encoded_mount (#4477): WITHOUT -config-decode-dir, the config
+//     directory carries the path-encoding marker key
+//     (*confdmount.EncodedRootError) — the chart's
+//     thresholdConfig.pathEncoded and the mounted ConfigMap disagree.
+//     The walk never runs.
 //
-// The last two used to be no error at all: the scan "succeeded", stamped
+// Both used to count as walk_error (#4266), which reads as "the config
+// directory is missing" and sends the operator to the wrong place.
+//
+// root_unreadable and empty_tree used to be no error at all: the scan "succeeded", stamped
 // da_config_last_scan_complete_unixtime_seconds, and the hierarchical reload
 // counted every tenant as reload_trigger{delete} before its commit refused
 // the empty tree — a frozen tree ConfigScanFailing could not see. scanVerdict
@@ -201,6 +215,8 @@ const (
 	ScanFailureReasonWalkError       = "walk_error"
 	ScanFailureReasonRootUnreadable  = "root_unreadable"
 	ScanFailureReasonEmptyTree       = "empty_tree"
+	ScanFailureReasonMountDecode     = "mount_decode"
+	ScanFailureReasonEncodedMount    = "encoded_mount"
 )
 
 // scanFailureReasons is the closed set above; newConfigMetrics pre-creates
@@ -210,6 +226,8 @@ var scanFailureReasons = []string{
 	ScanFailureReasonWalkError,
 	ScanFailureReasonRootUnreadable,
 	ScanFailureReasonEmptyTree,
+	ScanFailureReasonMountDecode,
+	ScanFailureReasonEncodedMount,
 }
 
 // unusableTreeError is the scan error scanVerdict returns for a walk that
@@ -258,6 +276,14 @@ func classifyScanFailure(err error) string {
 	var unusable *unusableTreeError
 	if errors.As(err, &unusable) {
 		return unusable.reason
+	}
+	var decode *mountDecodeError
+	if errors.As(err, &decode) {
+		return ScanFailureReasonMountDecode
+	}
+	var encoded *confdmount.EncodedRootError
+	if errors.As(err, &encoded) {
+		return ScanFailureReasonEncodedMount
 	}
 	return ScanFailureReasonWalkError
 }

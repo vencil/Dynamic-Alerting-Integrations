@@ -614,9 +614,13 @@ groups:
       # tenant — is silently ignored until the tree is fixed.
       # da_config_scan_failures_total{reason} counts each failed
       # watch-path scan (reason ∈ {duplicate_tenant, walk_error,
-      # root_unreadable, empty_tree}, a closed set; all pre-initialised
-      # at 0; #2592 added the last two — a root that cannot be listed and
-      # a tree with no usable file used to count as clean scans). Both
+      # root_unreadable, empty_tree, mount_decode, encoded_mount}, a closed
+      # set; all pre-initialised at 0; #2592 added root_unreadable and
+      # empty_tree — a root that cannot be listed and a tree with no usable
+      # file used to count as clean scans; #4477 split mount_decode and
+      # encoded_mount — the path-encoded ConfigMap mount failing to decode,
+      # or carrying the marker without -config-decode-dir — out of
+      # walk_error). Both
       # directory modes: the flat mode (no _defaults.yaml) rejects them
       # in its per-tick change check too and freezes the same way.
       #
@@ -690,7 +694,13 @@ groups:
             directory. root_unreadable = it exists but cannot be listed
             (permissions; log "cannot list config directory").
             empty_tree = it holds no usable config file (all deleted, or
-            none readable — see da_config_unreadable_files). Once the
+            none readable — see da_config_unreadable_files).
+            mount_decode = -config-decode-dir could not decode the
+            path-encoded ConfigMap mount (log "decode the ConfigMap
+            mount ..."). encoded_mount = the mount carries the
+            path-encoding marker but the exporter runs without
+            -config-decode-dir: turn the chart's thresholdConfig.pathEncoded
+            on. Once the
             cause is fixed the next tick reloads the
             tree (pending edits included), no restart needed, and the
             alert resolves once that tick's successful scan is scraped.
