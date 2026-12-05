@@ -185,6 +185,12 @@ data:
           # Which replica a series came from (instance is <pod IP>:<port>).
           - source_labels: [__meta_kubernetes_pod_name]
             target_label: pod
+          # Which install it came from, as a ServiceMonitor writes it: the
+          # platform alerts group, join and annotate on `namespace` (#4488;
+          # the scrape gate's PLATFORM-NAMESPACE). No platform family carries
+          # a `namespace` of its own, so nothing is renamed exported_namespace.
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
 
       # This repo's raw monitoring manifests (kube-state-metrics, Alertmanager,
       # k8s/03-monitoring): not charts, and a customer may bring their own, so

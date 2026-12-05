@@ -12,6 +12,9 @@
 #                                   old hash lingers beside the new one does
 #                                   not fire; nothing fires with no generator.
 #   LogProjectionEmptyFallback    — the gauge held at 1 fires after `for: 10m`.
+#   LogProjectionGeneratorAbsent  — the generator deployed but with no available
+#                                   replica, or not scraped, for 15m; silent
+#                                   when running and scraped, or not deployed.
 #   LogProjectionGeneratorStuck   — KSM sees the generator container waiting on
 #                                   a crash loop or an image pull; not a benign
 #                                   wait, not another container.
@@ -178,6 +181,124 @@ tests:
   alert_rule_test:
   - eval_time: 20m
     alertname: LogProjectionConfigNotLoaded
+    exp_alerts: []
+# #4488: two installs in one cluster, told apart by `namespace` (written on
+# both scrape paths). The install with no generator series is not judged by
+# the other's hash; the other's stale pod still fires.
+- interval: 1m
+  name: config-not-loaded-keeps-two-installs-apart
+  input_series:
+  - series: da_log_projection_config_info{config_hash="bbbb", namespace="logs-a", job="vector-log-projection-metrics", instance="10.0.0.5:9599", pod="vector-log-projection-7d9f-x"}
+    values: 1x30
+  - series: vector_projection_config_info{config_hash="bbbb", namespace="logs-a", job="vector-metrics", instance="10.0.1.1:9598", pod="vector-a1"}
+    values: 1x30
+  - series: vector_projection_config_info{config_hash="aaaa", namespace="logs-a", job="vector-metrics", instance="10.0.1.2:9598", pod="vector-a2"}
+    values: 1x30
+  - series: vector_projection_config_info{config_hash="cccc", namespace="logs-b", job="vector-metrics", instance="10.0.2.1:9598", pod="vector-b1"}
+    values: 1x30
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: LogProjectionConfigNotLoaded
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        alert_source: platform
+        namespace: logs-a
+        pod: vector-a2
+      exp_annotations:
+        summary: Vector pod vector-a2 does not run the newest tenant log projection config
+        description: |
+          Vector pod vector-a2 in logs-a has not
+          reported the hash of the projection config the generator wrote for
+          10 minutes: it still runs an older one, so tenant partitions added
+          or removed since are not in effect on that node. Look for
+          `reload aborted` and its reason in the pod's log
+          (`kubectl logs <vector-pod> -c vector`); a config Vector refuses is
+          a chart or generator bug.
+        runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md
+# #4488: the generator deployed but not seen — no available replica (Pending),
+# or available and not scraped — fires after 15m; available and scraped, or
+# no generator deployed at all (logProjection off), does not.
+- interval: 1m
+  name: generator-absent-pending-fires-after-15m
+  input_series:
+  - series: kube_deployment_spec_replicas{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics"}
+    values: 1x30
+  - series: kube_deployment_status_replicas_available{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics"}
+    values: 0+0x30
+  alert_rule_test:
+  - eval_time: 14m
+    alertname: LogProjectionGeneratorAbsent
+    exp_alerts: []
+  - eval_time: 16m
+    alertname: LogProjectionGeneratorAbsent
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        alert_source: platform
+        namespace: vector
+      exp_annotations:
+        summary: Vector's log-projection generator is not running or not scraped (vector) — no projection alert can fire
+        description: |
+          The log-projection generator in vector has had no
+          available replica, or no scrape of its metrics answering, for 15
+          minutes. The other LogProjection* alerts read its metrics, so they
+          cannot fire. With no replica, Vector pods keep the last config it
+          wrote and tenant partitions follow neither the ledger nor conf.d;
+          a running one that is only not scraped may still be writing. A
+          pod stuck Pending is in `kubectl describe pod` (nodeSelector,
+          taint, quota); a running one not scraped is its Service
+          `<vector>-log-projection-metrics`, the ServiceMonitor, or the
+          NetworkPolicy admitting Prometheus on port 9599.
+        runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md
+- interval: 1m
+  name: generator-absent-running-but-not-scraped-fires
+  input_series:
+  - series: kube_deployment_spec_replicas{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics"}
+    values: 1x30
+  - series: kube_deployment_status_replicas_available{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics"}
+    values: 1x30
+  - series: up{namespace="vector", job="vector-log-projection-metrics", instance="10.0.0.5:9599", pod="vector-log-projection-7d9f-x"}
+    values: 0+0x30
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: LogProjectionGeneratorAbsent
+    exp_alerts:
+    - exp_labels:
+        severity: critical
+        alert_source: platform
+        namespace: vector
+      exp_annotations:
+        summary: Vector's log-projection generator is not running or not scraped (vector) — no projection alert can fire
+        description: |
+          The log-projection generator in vector has had no
+          available replica, or no scrape of its metrics answering, for 15
+          minutes. The other LogProjection* alerts read its metrics, so they
+          cannot fire. With no replica, Vector pods keep the last config it
+          wrote and tenant partitions follow neither the ledger nor conf.d;
+          a running one that is only not scraped may still be writing. A
+          pod stuck Pending is in `kubectl describe pod` (nodeSelector,
+          taint, quota); a running one not scraped is its Service
+          `<vector>-log-projection-metrics`, the ServiceMonitor, or the
+          NetworkPolicy admitting Prometheus on port 9599.
+        runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md
+- interval: 1m
+  name: generator-absent-silent-when-running-and-scraped-or-off
+  # da_cluster on the KSM series only (the up series carries none, as in a
+  # cluster with external labels): pins the up arm matching on namespace alone
+  input_series:
+  - series: kube_deployment_spec_replicas{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics", da_cluster="edge-a"}
+    values: 1x30
+  - series: kube_deployment_status_replicas_available{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics", da_cluster="edge-a"}
+    values: 1x30
+  - series: up{namespace="vector", job="vector-log-projection-metrics", instance="10.0.0.5:9599", pod="vector-log-projection-7d9f-x"}
+    values: 1x30
+  # another install with logProjection off: a Vector, no generator Deployment
+  - series: up{namespace="logs-b", job="vector-metrics", instance="10.0.2.1:9598", pod="vector-b1"}
+    values: 1x30
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: LogProjectionGeneratorAbsent
     exp_alerts: []
 - interval: 1m
   name: empty-fallback-fires-after-10m-and-clears
