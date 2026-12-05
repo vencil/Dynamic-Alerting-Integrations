@@ -25,7 +25,7 @@ func TestMergeTenantWithRootDefaults_PopulatesDefaults(t *testing.T) {
 	}
 
 	body := []byte("tenants:\n  db-a:\n    container_cpu: \"70\"\n")
-	merged := MergeTenantWithRootDefaults(dir, "db-a", body)
+	merged := MergeTenantWithRootDefaults(dir, "db-a", body, fixedNow)
 
 	if merged.Defaults["container_cpu"] != 80 {
 		t.Errorf("expected container_cpu default 80, got %v", merged.Defaults["container_cpu"])
@@ -49,7 +49,7 @@ func TestMergeTenantWithRootDefaults_NoDefaultsFile(t *testing.T) {
 	dir := t.TempDir() // no _defaults.yaml
 
 	body := []byte("tenants:\n  db-a:\n    container_cpu: \"70\"\n")
-	merged := MergeTenantWithRootDefaults(dir, "db-a", body)
+	merged := MergeTenantWithRootDefaults(dir, "db-a", body, fixedNow)
 
 	if !sameDefaults(merged.Defaults, builtinLayer()) {
 		t.Errorf("Defaults without a _defaults.yaml = %v, want the built-in layer %v", merged.Defaults, builtinLayer())
@@ -159,7 +159,7 @@ func TestMergeTenantWithRootDefaults_BodyShapes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			merged := MergeTenantWithRootDefaults(t.TempDir(), tt.tenantID, []byte(tt.body))
+			merged := MergeTenantWithRootDefaults(t.TempDir(), tt.tenantID, []byte(tt.body), fixedNow)
 			if got := shape(merged.ThresholdConfig); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("tenant shape = %v, want %v", got, tt.want)
 			}
@@ -183,7 +183,7 @@ func TestMergeTenantWithRootDefaults_PropagatesStateFilters(t *testing.T) {
 	}
 
 	body := []byte("tenants:\n  db-a:\n    container_cpu: \"70\"\n")
-	merged := MergeTenantWithRootDefaults(dir, "db-a", body)
+	merged := MergeTenantWithRootDefaults(dir, "db-a", body, fixedNow)
 
 	sf, ok := merged.StateFilters["container_crashloop"]
 	if !ok {
@@ -216,7 +216,7 @@ func TestMergeTenantWithRootDefaults_MalformedDefaultsTolerated(t *testing.T) {
 	}
 
 	body := []byte("tenants:\n  db-a:\n    container_cpu: \"70\"\n")
-	merged := MergeTenantWithRootDefaults(dir, "db-a", body)
+	merged := MergeTenantWithRootDefaults(dir, "db-a", body, fixedNow)
 
 	if len(merged.Defaults) != 0 {
 		t.Errorf("malformed _defaults.yaml should yield empty Defaults, got: %v", merged.Defaults)
@@ -268,8 +268,8 @@ func TestMergeParsedTenantWithRootDefaults_MatchesByteVariant(t *testing.T) {
 			if err := yaml.Unmarshal([]byte(tt.body), &tcfg); err != nil {
 				t.Fatalf("decode body: %v", err)
 			}
-			parsed := MergeParsedTenantWithRootDefaults(dir, tcfg)
-			bytewise := MergeTenantWithRootDefaults(dir, tt.tenantID, []byte(tt.body))
+			parsed := MergeParsedTenantWithRootDefaults(dir, tcfg, fixedNow)
+			bytewise := MergeTenantWithRootDefaults(dir, tt.tenantID, []byte(tt.body), fixedNow)
 			// The config by sameConfig: the built-in layer's off value
 			// (#4163) is a NaN, never == itself; the rest by DeepEqual.
 			p, b := parsed, bytewise

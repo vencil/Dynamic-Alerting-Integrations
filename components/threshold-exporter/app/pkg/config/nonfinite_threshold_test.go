@@ -44,7 +44,7 @@ func rowsAndNotServed(t *testing.T, files map[string]string) ([]string, map[stri
 		tree["conf.d/"+k] = v
 	}
 	testutil.WriteTree(t, tmp, tree)
-	cfg, _, err := LoadDir(filepath.Join(tmp, "conf.d"), nil)
+	cfg, _, err := LoadDirAt(filepath.Join(tmp, "conf.d"), nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestNonFiniteThreshold_SubtreeDefaultsRefused(t *testing.T) {
 			"conf.d/sub/_defaults.yaml": fmt.Sprintf("defaults:\n  mysql_connections: %q\n", v),
 			"conf.d/sub/tx.yaml":        "tenants:\n  tx:\n    mysql_threads_running: \"5\"\n",
 		})
-		cfg, _, err := LoadDir(filepath.Join(tmp, "conf.d"), nil)
+		cfg, _, err := LoadDirAt(filepath.Join(tmp, "conf.d"), nil, fixedNow)
 		if err != nil {
 			t.Fatal(err)
 		}

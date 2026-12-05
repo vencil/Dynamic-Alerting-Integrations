@@ -94,11 +94,11 @@ export async function runToolSmokeChecks(
 
   // Uncaught exceptions — catches module-evaluation throws that render
   // nothing (no error banner, no ErrorBoundary fallback, blank #root).
-  // Third-party CDN scripts (lucide-react off unpkg, React off cdnjs)
-  // have a known document.write ordering race that throws before React
-  // is defined; tools tolerate it via icon fallbacks, so only errors
-  // with at least one same-origin stack frame (our dist bundles / the
-  // loader page) fail the smoke gate.
+  // Errors thrown inside third-party CDN scripts (React off cdnjs) are not
+  // ours to fix (the lucide-react UMD off unpkg had a document.write
+  // ordering race that threw before React was defined; it is bundled
+  // since #4527), so only errors with at least one same-origin stack frame
+  // (our dist bundles / the loader page) fail the smoke gate.
   const uncaught = (pageErrors.get(page) ?? []).filter((e) => {
     const urls = (e.stack ?? '').match(/https?:\/\/[^\s):]+/g) ?? [];
     return urls.length === 0 || urls.some((u) => u.includes('localhost') || u.includes('127.0.0.1'));

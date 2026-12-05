@@ -175,8 +175,9 @@ describe('through tools/portal/eslint.config.mjs', () => {
     const out: string[] = [];
     for (const p of inputs) {
       if (/^[\w-]+:/.test(p)) {
-        // A virtual module's text is written in build.mjs, which is linted.
-        if (!p.startsWith('lucide-virtual:')) out.push(`${p}: unknown virtual module`);
+        // The build defines no virtual module (lucide-react is bundled from
+        // node_modules since #4527): one would be text no linted file holds.
+        out.push(`${p}: unknown virtual module`);
         continue;
       }
       if (p.startsWith(resolve(PORTAL, 'node_modules') + '/')) continue;

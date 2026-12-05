@@ -43,9 +43,9 @@ func symlinkOrSkip(t *testing.T, target, link string) {
 func loadReport(t *testing.T, dir string) (*ThresholdConfig, LoadReport, string) {
 	t.Helper()
 	var buf bytes.Buffer
-	cfg, rep, err := LoadDirReport(dir, log.New(&buf, "", 0))
+	cfg, rep, err := LoadDirReportAt(dir, log.New(&buf, "", 0), fixedNow)
 	if err != nil {
-		t.Fatalf("LoadDirReport: %v (log=%q)", err, buf.String())
+		t.Fatalf("LoadDirReportAt: %v (log=%q)", err, buf.String())
 	}
 	return cfg, rep, buf.String()
 }

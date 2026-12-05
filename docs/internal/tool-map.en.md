@@ -147,9 +147,11 @@ lang: en
 | `check_bilingual_annotations.py` | check_bilingual_annotations.py |
 | `check_bilingual_content.py` | 雙語內容一致性 lint |
 | `check_bilingual_structure.py` | ZH/EN 文件結構同步 lint |
+| `check_blocker_tracking_open.py` | registry 的 blocker 要指向開著的票（#4534）。 |
 | `check_build_completeness.py` | build.sh ↔ COMMAND_MAP 雙向同步檢查。 |
 | `check_changelog_no_tbd.py` | Detect TBD/TODO placeholders in CHANGELOG (Self-review Gap A.c). |
 | `check_changelog_tag_parity.py` | CHANGELOG release headings match the git tags. |
+| `check_chart_image_flags.py` | Chart image-flag gate: the pinned exporter image must register every default chart flag (#4477). |
 | `check_chart_package_contents.py` | assert what a packaged Helm chart .tgz actually contains (#1755). |
 | `check_chart_pull_surface.py` | Every chart we TELL customers to pull must be a chart we actually push. |
 | `check_chart_ship_surface.py` | a shipping chart's root files must be declared SHIP or .helmignore'd (#1755). |

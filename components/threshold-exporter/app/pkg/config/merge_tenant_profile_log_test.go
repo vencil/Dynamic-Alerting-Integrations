@@ -47,14 +47,14 @@ func TestMergeTenantProfileExpansionWritesNoLog(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := MergeTenantWithRootDefaults(dir, id, body)
+		m := MergeTenantWithRootDefaults(dir, id, body, fixedNow)
 		_ = m.ValidateTenantKeys()
 		_ = m.ResolveAt(platformMergeNow)
 		parsed, err := ParseConfigFile(body)
 		if err != nil {
 			t.Fatal(err)
 		}
-		pm := MergeParsedTenantWithRootDefaults(dir, parsed)
+		pm := MergeParsedTenantWithRootDefaults(dir, parsed, fixedNow)
 		_ = pm.ValidateTenantKeys()
 		if id == "ty" && !containsRow(resolvedRows(&m, id), "mysql_connections{}=55/warning") {
 			t.Fatalf("precondition: ty's profile is not expanded: %v", resolvedRows(&m, id))
@@ -68,11 +68,11 @@ func TestMergeTenantProfileExpansionWritesNoLog(t *testing.T) {
 func TestApplyProfilesStillLogsItsWarnings(t *testing.T) {
 	dir := t.TempDir()
 	writeMergeTree(t, dir, profileLogTree)
-	cfg, _, err := LoadDir(dir, nil)
+	cfg, _, err := LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// LoadDir already expanded once; the two WARN classes concern keys the
+	// LoadDirAt already expanded once; the two WARN classes concern keys the
 	// expansion never writes (an unknown name, declared keys), so a second
 	// expansion under capture meets the same decisions.
 	buf := captureGlobalLog(t)

@@ -517,6 +517,23 @@ func (c *ThresholdConfig) expiryCanLapse(tenant, key string, canonDefaults map[s
 	return expiryHonoured(key, canonDefaults)
 }
 
+// mustAt is the one check every entry point that decides `expires:` runs on
+// the instant it was handed (#4458): a zero at is the caller's bug — it did
+// not take the instant — and panics, naming the fix. pkg/config never reads
+// the wall clock (forbidigo in .golangci.yml holds that); the instant is
+// taken once at the caller's entry point (package main's clock, a da-guard
+// subcommand's start, a tenant-api request) and handed down. Before #4458 a
+// zero at meant time.Now(), so a test that compared at a fixed instant but
+// loaded with a zero one went red once the real clock passed a fixture's
+// `expires:`.
+func mustAt(at time.Time) time.Time {
+	if at.IsZero() {
+		panic("config: zero instant: the caller must pass the instant the load answers for " +
+			"(take it once at the entry point, e.g. time.Now() in package main; #4458)")
+	}
+	return at
+}
+
 // HoldsTimedValue reports whether any `tenants:` or `profiles:` value of
 // configs carries a parsed `expires:` — the inputs a merge must decide
 // `expires:` over (package main's incremental reload patches only a tree with
@@ -534,9 +551,7 @@ func HoldsTimedValue(configs map[string]ThresholdConfig) bool {
 // are not logged here: the caller's ApplyProfiles, a no-op fill over the
 // result, logs them once.
 func MergeFlatAt(configs map[string]ThresholdConfig, exists map[string]struct{}, withheld bool, at time.Time) (ThresholdConfig, []string) {
-	if at.IsZero() {
-		at = time.Now()
-	}
+	at = mustAt(at)
 	run := func(keep expiryKeep) (ThresholdConfig, []string) {
 		m := mergePartialConfigs(filterPartials(configs, keep), exists)
 		var seeded []string
@@ -564,9 +579,7 @@ func MergeFlatAt(configs map[string]ThresholdConfig, exists map[string]struct{},
 // tree's (#4263). It returns the config and the built-in keys seeded; the
 // profiles' WARNs go to logf once.
 func SingleFileAt(cfg ThresholdConfig, at time.Time, logf func(format string, args ...any)) (ThresholdConfig, []string) {
-	if at.IsZero() {
-		at = time.Now()
-	}
+	at = mustAt(at)
 	run := func(keep expiryKeep, logf func(string, ...any)) (ThresholdConfig, []string) {
 		c := cfg
 		c.Defaults = make(map[string]float64, len(cfg.Defaults))

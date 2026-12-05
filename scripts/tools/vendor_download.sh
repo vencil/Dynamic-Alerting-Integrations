@@ -32,6 +32,7 @@ esac
 # there is no in-browser transpile and babel.min.js is no longer loaded.
 # Tailwind is not here either: its CSS is generated at build time into
 # docs/assets/dist/tailwind.css (ADR-015), so offline needs nothing extra.
+# Nor lucide-react: its icons are bundled into the tool bundles (#4527).
 #
 # The single source of what is downloaded: one row per file, "<file> <sha256>
 # <url>". The version lives in the URL and the sha256 sits on the same row, so
@@ -40,7 +41,6 @@ esac
 RESOURCES=$(cat <<'RESOURCES'
 react.production.min.js      d949f1c3687aedadcedac85261865f29b17cd273997e7f6b2bfc53b2f9d4c4dd https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js
 react-dom.production.min.js  35f4f974f4b2bcd44da73963347f8952e341f83909e4498227d4e26b98f66f0d https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js
-lucide-react.min.js          3997dc0459ff3dbcbc6ce576a53ce9b24889351cb8bccf80dc3c93396a326dfe https://unpkg.com/lucide-react@0.436.0/dist/umd/lucide-react.min.js
 RESOURCES
 )
 

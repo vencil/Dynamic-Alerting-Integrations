@@ -92,7 +92,7 @@ func TestGuard_RedundantOverrideFollowsThePlatformLayersReplaceSemantics(t *test
 
 // servedWarningAt is what /metrics serves for tx's warning row of `key` at
 // each instant in `at`, with tx.yaml set to tenantFile (a missing row fails
-// the test). The flat plane (LoadDir + ResolveAt), not ResolveEffective, so
+// the test). The flat plane (LoadDirAt + ResolveAt), not ResolveEffective, so
 // the premise is not measured on the walker plane under test.
 func servedWarningAt(t *testing.T, dir, tenantFile, key string, at []time.Time) []float64 {
 	t.Helper()

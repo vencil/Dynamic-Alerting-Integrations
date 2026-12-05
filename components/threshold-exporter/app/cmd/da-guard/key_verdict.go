@@ -10,7 +10,7 @@ package main
 //   - served-values with --disable-effects over each tenant's whole UTC day
 //     (servedDay — servedKeys at each piece of the day, key_verdict_day.go —
 //     addDisableEffectsWith, spellAsWritten, keyChecksOf over
-//     config.LoadDirFromScan, runServedValues' own load): whether the
+//     config.LoadDirFromScanAt, runServedValues' own load): whether the
 //     exporter reads a key in some part of the day, why not, the registry's
 //     other readers of a `_` key, what a `disable` does;
 //   - effective (config.EffectiveTreeFromScan — runEffective's
@@ -168,7 +168,7 @@ type keyVerdictOpts struct {
 
 // keyVerdictOf is the verdict on the tree at dir as opts makes it read,
 // over each tenant's whole day with `expires:` read at `at`. dir names the
-// tree in the load (LoadDirReport's argument).
+// tree in the load (LoadDirReportAt's argument).
 func keyVerdictOf(dir string, opts keyVerdictOpts, at time.Time) (keyVerdictResult, error) {
 	discard := log.New(io.Discard, "", 0)
 	overlays := opts.scan.Overlays
@@ -672,6 +672,12 @@ func runKeyVerdict(args []string, stdout, errOut io.Writer) int {
 		var err error
 		if at, err = time.Parse(time.RFC3339, *atFlag); err != nil {
 			fmt.Fprintf(errOut, "%s %s: --at must be RFC3339: %v\n", programName, keyVerdictCmd, err)
+			return exitCallerErr
+		}
+		// The zero instant is no point in time pkg/config will load at
+		// (#4458: it panics on it, a caller's mistake) — refuse it here.
+		if at.IsZero() {
+			fmt.Fprintf(errOut, "%s %s: --at must not be the zero instant\n", programName, keyVerdictCmd)
 			return exitCallerErr
 		}
 	}

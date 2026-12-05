@@ -88,7 +88,7 @@ type ScopedTenants struct {
 	Duplicated map[string]*DuplicateTenantError
 
 	// ParseFailed is every file the exporter's own load of this tree drops
-	// (LoadDir's parseFailed — FlatBuild.ParseFailed) that bears on the
+	// (LoadDirAt's parseFailed — FlatBuild.ParseFailed) that bears on the
 	// scope: at-or-below it, or a `_` file in a directory above it. Root-
 	// relative slash paths, sorted; nil when there are none (#2123, #2179).
 	// See scopeParseFailed.
@@ -281,19 +281,19 @@ func ScopeEffectiveWith(configDir string, opts ScanOptions, now time.Time) (*Sco
 // it for the Python readers.
 //
 // Errors are ScopeEffective's, plus one: a tree with no .yaml file at all is
-// refused with the exporter's own load's message (LoadDir), since the
+// refused with the exporter's own load's message (LoadDirAt), since the
 // exporter refuses to serve it — an empty result would read as "no tenants".
 func EffectiveTree(configDir string, now time.Time) (*ScopedTenants, error) {
 	return scopeEffective(configDir, "", true, nil, ScanOptions{}, now)
 }
 
 // EffectiveTreeLogged is EffectiveTree with the exporter's own load logging
-// to logger, as LoadDirReport's does (#2115): the walk's lines (e.g. `WARN:
+// to logger, as LoadDirReportAt's does (#2115): the walk's lines (e.g. `WARN:
 // skip unparseable file …: yaml: unmarshal errors: …`) and the build's
 // (`ERROR: skip unparseable defaults/profiles file …`) — the reasons
 // ParseFailed alone does not carry. The walker's WARN for the root itself is
 // held back and dropped when RootListErr carries the same reason, as
-// LoadDirReport does (withRootWalkWarnHeld). nil logs nothing (EffectiveTree).
+// LoadDirReportAt does (withRootWalkWarnHeld). nil logs nothing (EffectiveTree).
 func EffectiveTreeLogged(configDir string, logger *log.Logger, now time.Time) (*ScopedTenants, error) {
 	return scopeEffective(configDir, "", true, logger, ScanOptions{}, now)
 }
@@ -336,6 +336,9 @@ func EffectiveTreeWith(configDir string, logger *log.Logger, opts ScanOptions, n
 // build's log lines (EffectiveTreeLogged); nil discards them. now is the
 // instant NotServed reads `expires:` at (the caller's clock, #3368).
 func scopeEffective(configDir, scopeDir string, wholeTree bool, logger *log.Logger, opts ScanOptions, now time.Time) (st *ScopedTenants, err error) {
+	// Before the walk, as loadDirReport (#4458): an empty tree (scopeParseFailed
+	// returns before the build) or a refused root is no excuse for a zero instant.
+	now = mustAt(now)
 	if logger == nil {
 		logger = discardLogger
 	}
@@ -635,7 +638,7 @@ func anyDuplicated(scan *TreeScan, ids map[string]struct{}) bool {
 
 // scopeParseFailed is ScopedTenants.ParseFailed: the files the exporter's own
 // load of this scan drops (FlatBuild.ParseFailed via loadDirBuild — the list
-// LoadDir returns as parseFailed), kept when they bear on the scope (#2179).
+// LoadDirAt returns as parseFailed), kept when they bear on the scope (#2179).
 //
 // ⛔ ONE VERDICT. Which files count as broken is the exporter's build's
 // answer, never re-judged here: a root `_defaults.yaml` with a type error, a
