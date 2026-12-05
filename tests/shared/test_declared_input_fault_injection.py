@@ -381,17 +381,6 @@ LIVE.update({
         "live": _file((HOOK / "fixtures" / "lint-policy" / "policy.yaml")
                       .read_text(encoding="utf-8")),
     },
-    # Tenants with custom_ thresholds: the shipped dictionary matches them
-    # exactly; an empty one leaves only the prefix heuristic. (One file, not
-    # a conf.d: a tracked `_defaults*` tree is a root the reachability gate
-    # pins.)
-    "analyze-gaps --metric-dictionary": {
-        "argv": ["--tenant-config",
-                 str(HOOK / "fixtures" / "analyze-gaps-metric-dictionary" / "tenants.yaml"),
-                 "--metric-dictionary", "{F}", "--json"],
-        "live": _file((REPO / "scripts" / "tools" / "metric-dictionary.yaml")
-                      .read_text(encoding="utf-8")),
-    },
 })
 
 # ── group C: documents ──

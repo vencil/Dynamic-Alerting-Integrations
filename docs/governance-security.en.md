@@ -46,7 +46,7 @@ Date:   2026-02-20
 | Role | Responsibility Scope | Can Modify | Cannot Modify |
 |------|---------|--------|---------|
 | **Platform Team** | Global defaults, Rule Pack maintenance, enforced routing | `_defaults.yaml`, `_routing_enforced`, `_routing_defaults`, Rule Pack YAML | Tenant overrides |
-| **Domain Expert** | Rule Pack for specific DB types, metric dictionary | `rule-packs/rule-pack-<db>.yaml`, `metric-dictionary.yaml` | Platform defaults, other DBs |
+| **Domain Expert** | Rule Pack for specific DB types | `rule-packs/rule-pack-<db>.yaml` | Platform defaults, other DBs |
 | **Tenant Team** | Own thresholds, routing, operational modes | Thresholds three-state, `_routing` (with overrides), `_silent_mode`, `_state_maintenance`, `_severity_dedup` | Defaults, state_filters, other tenants |
 
 Git RBAC (with `.github/CODEOWNERS`):

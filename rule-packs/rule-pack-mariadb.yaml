@@ -72,8 +72,8 @@ groups:
       # (promtool-verified). avg_over_time absorbs the dips; max by(tenant) still keeps
       # the per-tenant busiest instance (topology-aware: the saturated primary, not
       # diluted by idle replicas — which avg-across-instances would, and sum would
-      # false-fire). Consumed by the `mysql_threads_running` threshold key + MariaDBHighThreadsRunning alert
-      # (metric-dictionary.yaml). This is SATURATION; for true CPU UTILISATION see
+      # false-fire). Consumed by the `mysql_threads_running` threshold key + MariaDBHighThreadsRunning alert.
+      # This is SATURATION; for true CPU UTILISATION see
       # PodContainerHighCPU (rule-pack-kubernetes, cAdvisor ÷ limit/request) — complementary
       # signals, NOT equal (USE method; threads_running and CPU% decouple both ways).
       - record: tenant:mysql_threads_running:avg1m

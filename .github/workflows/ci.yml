@@ -324,10 +324,8 @@ jobs:
           #     unguarded in CI.
           #   * threshold-observed-map-drift-check — its tests/lint/ test
           #     (#3017) pins the exit codes on stubs, not the shipped tree.
-          #   * metric-dictionary-check — its live-repo test accepted exit
-          #     code 1 (this PR tightens that to 0), so even Python Tests
-          #     could not have caught a red gate.
-          # All three scan a fixed surface and run in under 3s, so the usual
+          # (A third, metric-dictionary-check, went with the dictionary, #4519.)
+          # Both scan a fixed surface and run in under 3s, so the usual
           # "too expensive for the ungated leg" argument does not apply.
           pre-commit run vmalert-coverage-check --all-files
           # #3833: rule packs read only what their query-exporter config serves.
@@ -341,7 +339,6 @@ jobs:
           # #978: same fixed surface and cost as vmalert-coverage-check above.
           pre-commit run percent-render-pinned-check --all-files
           pre-commit run threshold-observed-map-drift-check --all-files
-          pre-commit run metric-dictionary-check --all-files
           pre-commit run structure-check --all-files
           pre-commit run routing-profiles-check --all-files
           # #880: conf.d tenant YAML vs tenant-config schema (liveness-typo guard).

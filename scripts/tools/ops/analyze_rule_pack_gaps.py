@@ -1,8 +1,18 @@
 #!/usr/bin/env python3
 """analyze_rule_pack_gaps.py — Rule Pack gap analysis for custom rules.
 
-Analyzes custom_ rules in tenant configs and recommends official Rule Pack
-substitutes by matching against the metric dictionary and rule pack catalog.
+For each ``custom_<metric>`` threshold key in tenant configs (what the
+pre-#4481 migrate engine wrote), report which platform alerts read
+``<metric>`` and the threshold keys they compare against — derived from the
+rule packs themselves (``_threshold_alerts.alerts_reading_metric``), with
+each key's unit and platform default from the threshold registry. There is
+no hand-written metric dictionary (#4519): the rule packs answer the same
+question and cannot drift from themselves. A metric no alert reads is still
+placed in its pack when its prefix is one of the pack's ``metric_prefixes``.
+
+The report states facts, not a verdict: the tenant's value is in the raw
+metric's unit, and the platform key may measure the same thing another way
+(a count vs a percentage), so moving to it is a person's decision.
 
 Usage:
   # Analyze a single tenant config
@@ -11,22 +21,18 @@ Usage:
   # Analyze all tenant configs in a directory
   python3 analyze_rule_pack_gaps.py --config-dir conf.d/
 
-  # Specify custom metric dictionary path
-  python3 analyze_rule_pack_gaps.py --config-dir conf.d/ \
-    --metric-dictionary scripts/tools/metric-dictionary.yaml
-
   # JSON output
   python3 analyze_rule_pack_gaps.py --config-dir conf.d/ --json
 
 需求:
   - Tenant config YAML files (from threshold-config ConfigMap or local conf.d/)
-  - metric-dictionary.yaml (bundled in da-tools container)
+  - the rule packs (bundled in da-tools container) and da-read: unreadable
+    rule packs are rc 2, never "no platform alert reads it"
   - da-guard ($DA_GUARD_BINARY or PATH): --config-dir reads `served-values`,
     --tenant-config reads the file with `parse-tree` (#2906)
 """
 import argparse
 import os
-import re
 import sys
 
 import yaml
@@ -34,16 +40,15 @@ import yaml
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
-from _lib_io import find_metric_dictionary, safe_label  # noqa: E402  (#1538 output-layer escaping)
+from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_io import YamlFileError  # noqa: E402
-import _lib_input  # noqa: E402  (#3445: --metric-dictionary is read by the lib)
+import _lib_input  # noqa: E402  (#3445: declared inputs are read by the lib)
+import _threshold_alerts  # noqa: E402  (#4519: which platform alerts read a metric)
 import _registry_lib  # noqa: E402  (#4270: a metric's pack, from the registry's metric_prefixes)
+import _rule_packs_generated  # noqa: E402  (#4519: a key's unit and default, from the registry)
 import _lib_parse_cache  # noqa: E402  (#2906: the single file through parse-tree)
 from _lib_parse_tree import FileUnreadable, Timestamp  # noqa: E402
-from _lib_python import (  # noqa: E402
-    exit_on_yaml_file_error,
-    load_yaml_file,
-)
+from _lib_python import exit_on_yaml_file_error  # noqa: E402
 from _lib_io import write_operator_output_or_die  # noqa: E402  (#3107 ③b)
 from _lib_validation import operator_file_type  # noqa: E402  (#3107 ③b)
 from _lib_tenant_values import (  # noqa: E402  (#2115)
@@ -197,138 +202,64 @@ def extract_custom_metrics(configs):
     return custom_metrics
 
 
-#: --metric-dictionary: a YAML mapping. Content that cannot be read, or a
-#: top level that is no mapping (an empty file, ``[]``), is rc 2 named
-#: (#3445: ``[]`` read as no dictionary, rc 0).
-DICTIONARY_DOCUMENT = _lib_input.Document("yaml", dict)
+class RulePacksUnknown(RuntimeError):
+    """The rule packs could not be read: which platform alerts read a metric
+    is unknown — rc 2, never "no platform alert reads it"."""
 
 
-def load_metric_dictionary(path):
-    """Load the metric dictionary at *path* for matching — the one shipped
-    beside the tool, when --metric-dictionary is not given.
+def key_facts(key):
+    """{key, unit, default} of threshold key *key* from the registry: its
+    unit, and its platform default (None when the key ships off — no
+    alert compares against it until the tenant sets it)."""
+    spec = next((pack["thresholds"][key]
+                 for pack in _rule_packs_generated.THRESHOLD_PACKS.values()
+                 if key in (pack.get("thresholds") or {})), None)
+    default = (spec.get("value") if spec is not None
+               and key in _rule_packs_generated.BUILTIN_DEFAULT_KEYS else None)
+    return {"key": key, "unit": spec.get("unit") if spec else None, "default": default}
 
-    Returns dict: {metric_name: {pack, description, ...}}
+
+def metric_pack(metric_name):
+    """The pack whose registry ``metric_prefixes`` claim *metric_name*, or
+    None. Case is ignored, so an older exporter's lowercase ``clickhouse_*``
+    still lands in the ClickHouse pack."""
+    return _registry_lib.pack_of_metric(metric_name, ignore_case=True)
+
+
+#: How a custom_ metric relates to the rule packs.
+COVERAGE_READ = "read"        # a platform alert reads the metric
+COVERAGE_PACK = "pack-only"   # the metric is a pack's exporter metric; no alert reads it
+COVERAGE_NONE = "none"        # no pack claims the metric
+
+
+def analyze_gaps(custom_metrics, readers=None):
+    """Each custom metric against the rule packs. *readers* (metric name →
+    {platform alert: threshold keys} or None = unknown; default
+    ``_threshold_alerts.alerts_reading_metric``) is injected by tests.
+    Raises `RulePacksUnknown` when it answers None.
+
+    Returns list of results, one per custom metric.
     """
-    return metric_lookup(load_yaml_file(path, default={}) or {})
-
-
-def metric_lookup(data):
-    """The lookup of a parsed metric dictionary (a mapping).
-
-    Returns dict: {metric_name: {pack, description, ...}}
-    """
-    # The metric dictionary maps golden_name → {original, description, ...}
-    # We need to build a reverse lookup
-    lookup = {}
-    for golden_name, info in data.items():
-        if isinstance(info, dict):
-            pack = info.get("rule_pack", "")
-            lookup[golden_name] = {
-                "pack": pack,
-                "description": info.get("description", ""),
-                "golden_name": golden_name,
-            }
-            # Also index the original metric name
-            original = info.get("original_metric", "")
-            if original and original != golden_name:
-                lookup[original] = {
-                    "pack": pack,
-                    "description": info.get("description", ""),
-                    "golden_name": golden_name,
-                }
-    return lookup
-
-
-def match_by_prefix(metric_name):
-    """Match a metric to a Rule Pack by prefix heuristic.
-
-    Returns (pack_name, confidence) or (None, 0.0).
-    """
-    pack = _registry_lib.pack_of_metric(metric_name, ignore_case=True)
-    return (pack, 0.7) if pack else (None, 0.0)
-
-
-def tokenize(name):
-    """Split metric name into tokens for fuzzy matching."""
-    # Split on _ and camelCase boundaries
-    parts = re.split(r"[_\-]+", name.lower())
-    return set(parts)
-
-
-def token_overlap_score(name_a, name_b):
-    """Compute Jaccard similarity between tokenized metric names."""
-    tokens_a = tokenize(name_a)
-    tokens_b = tokenize(name_b)
-    if not tokens_a or not tokens_b:
-        return 0.0
-    intersection = tokens_a & tokens_b
-    union = tokens_a | tokens_b
-    return len(intersection) / len(union)
-
-
-def analyze_gaps(custom_metrics, metric_dict):
-    """Analyze each custom metric against official Rule Packs.
-
-    Returns list of gap analysis results.
-    """
+    readers = readers or _threshold_alerts.alerts_reading_metric
     results = []
-
     for cm in custom_metrics:
         original = cm["original_metric"]
-        best_match = None
-        confidence = 0.0
-        match_type = "none"
-
-        # 1. Exact match in metric dictionary
-        if original in metric_dict:
-            best_match = metric_dict[original]
-            confidence = 1.0
-            match_type = "exact"
-        else:
-            # 2. Prefix match
-            pack, conf = match_by_prefix(original)
-            if pack:
-                best_match = {"pack": pack, "golden_name": None, "description": ""}
-                confidence = conf
-                match_type = "prefix"
-
-            # 3. Token overlap against dictionary entries (find best)
-            if not best_match or confidence < 0.8:
-                best_score = confidence
-                for dict_name, info in metric_dict.items():
-                    score = token_overlap_score(original, dict_name)
-                    if score > best_score:
-                        best_score = score
-                        best_match = info
-                        match_type = "fuzzy"
-                confidence = max(confidence, best_score)
-
-        # Build recommendation
-        if best_match and confidence >= 0.7:
-            recommendation = (
-                f"Consider official Rule Pack '{best_match['pack']}'"
-            )
-            if best_match.get("golden_name"):
-                recommendation += f" (golden metric: {best_match['golden_name']})"
-        elif best_match and confidence >= 0.4:
-            recommendation = (
-                f"Possible match in '{best_match['pack']}' (low confidence)"
-            )
-        else:
-            recommendation = "No official substitute found — keep as custom rule"
-
+        by = readers(original)
+        if by is None:
+            raise RulePacksUnknown(original)
+        alerts = [{"alert": alert, "keys": [key_facts(k) for k in keys]}
+                  for alert, keys in sorted(by.items())]
+        pack = metric_pack(original)
+        coverage = COVERAGE_READ if alerts else COVERAGE_PACK if pack else COVERAGE_NONE
         results.append({
             "tenant": cm["tenant"],
             "custom_metric": cm["metric_key"],
             "original_metric": original,
             **_value_fields(cm["value"]),
-            "best_match_pack": best_match["pack"] if best_match else None,
-            "golden_name": best_match.get("golden_name") if best_match else None,
-            "confidence": round(confidence, 2),
-            "match_type": match_type,
-            "recommendation": recommendation,
+            "pack": pack,
+            "coverage": coverage,
+            "platform_alerts": alerts,
         })
-
     return results
 
 
@@ -375,56 +306,50 @@ def _day_note(item):
     return f" [{'; '.join(notes)}]" if notes else ""
 
 
+def _key_text(facts):
+    """One threshold key in the text report: its unit and platform default."""
+    unit = facts["unit"] or "no unit"
+    default = (f"platform default {facts['default']}" if facts["default"] is not None
+               else "no platform default: off until the tenant sets it")
+    return f"{safe_label(facts['key'])} ({safe_label(unit)}; {safe_label(default)})"
+
+
 def print_report(results):
     """Print human-readable gap analysis report."""
     if not results:
         print("No custom_ metrics found in tenant configs.")
         return
 
-    # Summary
-    exact = sum(1 for r in results if r["match_type"] == "exact")
-    prefix = sum(1 for r in results if r["match_type"] == "prefix")
-    fuzzy = sum(1 for r in results if r["match_type"] == "fuzzy")
-    no_match = sum(1 for r in results if r["match_type"] == "none")
-    total = len(results)
-
+    count = {c: sum(1 for r in results if r["coverage"] == c)
+             for c in (COVERAGE_READ, COVERAGE_PACK, COVERAGE_NONE)}
     print()
     print("=" * 60)
     print("  Rule Pack Gap Analysis")
     print("=" * 60)
     print()
-    print(f"  Total custom_ metrics: {total}")
-    print(f"    Exact match:  {exact} (can migrate to official Rule Pack)")
-    print(f"    Prefix match: {prefix} (likely covered by Rule Pack)")
-    print(f"    Fuzzy match:  {fuzzy} (possible substitute)")
-    print(f"    No match:     {no_match} (keep as custom)")
+    print(f"  Total custom_ metrics: {len(results)}")
+    print(f"    Read by a platform alert:          {count[COVERAGE_READ]}")
+    print(f"    In a pack, no platform alert reads: {count[COVERAGE_PACK]}")
+    print(f"    In no pack:                         {count[COVERAGE_NONE]}")
     print()
-
-    # Grouped by pack
-    by_pack = {}
     for r in results:
-        pack = r["best_match_pack"] or "(no match)"
-        by_pack.setdefault(pack, []).append(r)
-
-    for pack, items in sorted(by_pack.items()):
-        print(f"  [{safe_label(pack)}]")
-        for item in items:
-            conf = item["confidence"]
-            mt = item["match_type"]
-            print(f"    {safe_label(item['custom_metric'])} -> "
-                  f"{safe_label(item.get('golden_name', '?'))} "
-                  f"({safe_label(mt)}, {conf:.0%}){_day_note(item)}")
-        print()
-
-    # Actionable recommendations
-    migratable = [r for r in results if r["confidence"] >= 0.7]
-    if migratable:
-        print(f"  {len(migratable)} metric(s) can be replaced with official Rule Packs.")
-        print("  Run 'da-tools scaffold --catalog' to see available packs.")
+        print(f"  {safe_label(r['tenant'])}: {safe_label(r['custom_metric'])}{_day_note(r)}")
+        if r["coverage"] == COVERAGE_READ:
+            for a in r["platform_alerts"]:
+                keys = "; ".join(_key_text(k) for k in a["keys"]) or "compares no threshold key"
+                print(f"    read by {safe_label(a['alert'])} — {keys}")
+        elif r["coverage"] == COVERAGE_PACK:
+            print(f"    pack '{safe_label(r['pack'])}' scrapes it; no platform alert reads it")
+        else:
+            print("    no pack claims this metric — keep it as a custom rule")
+    print()
+    if count[COVERAGE_READ]:
+        print("  The custom_ value is in the raw metric's unit; a platform key may measure")
+        print("  the same thing another way (a count vs a percentage). Compare before moving.")
     print()
 
 
-@exit_on_yaml_file_error  # #1654: unreadable tenant/dictionary file → rc 2, named
+@exit_on_yaml_file_error  # #1654: unreadable tenant file → rc 2, named
 @exit_on_served_values_error  # #2115: da-guard missing or failing → rc 2, named
 @_lib_parse_cache.exit_on_parse_tree_error  # #2906 / #3751: no usable parse-tree → rc 2
 def main():
@@ -442,11 +367,6 @@ def main():
     _lib_input.add_input(
         parser, "--tenant-config", decode=TENANT_CONFIG_DOCUMENT,
         help="Single tenant config YAML file",
-    )
-    _lib_input.add_input(
-        parser, "--metric-dictionary", decode=DICTIONARY_DOCUMENT,
-        help="Path to metric-dictionary.yaml (default: the one shipped beside "
-             "the tool, or one level up in the repository layout)",
     )
     parser.add_argument(
         "--output", "-o",
@@ -487,15 +407,6 @@ def _main(args):
     config_dir = None
     if args.config_dir is not None:
         [config_dir] = _lib_parse_cache.declared_trees(args, "config_dir", lang="en")
-    # #3445: a --metric-dictionary given is read by the lib (path and
-    # content, named); the shipped one is the default.
-    dictionary = _lib_input.document(args, "metric_dictionary", lang="en")
-    dictionary_path = None if dictionary is not None else find_metric_dictionary(SCRIPT_DIR)
-    if dictionary is None and dictionary_path is None:
-        print("WARN: metric-dictionary.yaml not found beside the tool or one level "
-              "up; matches fall back to prefix and token heuristics. "
-              "Pass --metric-dictionary to use one.", file=sys.stderr)
-
     # Load data
     # #4027: --at judges an `expires:` of what /metrics serves; a single file
     # is read as written, so it has nothing to judge — and with both inputs
@@ -513,11 +424,15 @@ def _main(args):
         at=args.at,
     )
     custom_metrics = extract_custom_metrics(configs)
-    metric_dict = (metric_lookup(dictionary) if dictionary is not None
-                   else load_metric_dictionary(dictionary_path) if dictionary_path else {})
 
     # Analyze
-    results = analyze_gaps(custom_metrics, metric_dict)
+    try:
+        results = analyze_gaps(custom_metrics)
+    except RulePacksUnknown as exc:
+        # #4519: the reason is already on stderr (one line from _threshold_alerts).
+        print(f"ERROR: the rule packs could not be read, so which platform alerts read "
+              f"{safe_label(str(exc))} is unknown", file=sys.stderr)
+        sys.exit(EXIT_CALLER_ERROR)
 
     # Output
     if not args.json:

@@ -69,11 +69,6 @@ _SIBLING_MODULE_DIRS = ("", "ops", "dx", "lint")
 #   - _observed_map_lib.py: DEFAULT_MAP_PATH = <lib 同目錄>/metric_observed_map.yaml，
 #     load_observed_map() 缺檔時報錯（#3017 之後 fail-closed，工具 rc 2）；這裡仍錨住它，
 #     讓映像缺檔在建置時就被擋下，而不是等到執行期才 rc 2。
-#   - analyze_rule_pack_gaps.py: DEFAULT_METRIC_DICT = <script 同目錄>/metric-dictionary.yaml
-#     （flat image layout 下即 /app/metric-dictionary.yaml）。
-# onboard_platform 也讀 metric-dictionary.yaml（經 migrate_rule.load_metric_dictionary，
-# migrate 本身不讀，#4481），走「自動偵測」非單一同目錄預設；上面的 analyze_rule_pack_gaps 條目已足以
-# 把該資料檔錨在 TOOL_FILES，故不重複列。
 #   - _grar_validate.py: _find_platform_rules_configmap() 先找 <module 同目錄>/
 #     configmap-rules-platform.yaml（映像 flat layout），找不到才往上找 repo 的
 #     k8s/03-monitoring/。缺檔時 platform_alert_identities() 退回 6 筆常數，
@@ -101,7 +96,6 @@ REQUIRED_DATA_FILES: dict = {
                            "routing-profiles.schema.json",
                            "check_confd_schema.py"),
     "_observed_map_lib.py": ("metric_observed_map.yaml",),
-    "analyze_rule_pack_gaps.py": ("metric-dictionary.yaml",),
     "_grar_validate.py": ("configmap-rules-platform.yaml",),
     "_lib_validation.py": ("tenant-config.schema.json",),
     "_lib_consumer_read.py": ("PrometheusRule_v1.json",),

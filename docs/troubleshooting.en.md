@@ -104,7 +104,7 @@ This issue applies only to **threshold recording rules**. A threshold is inheren
 1. **Platform Rule Packs**: All threshold recording rules use `max by(tenant)` by design
 2. **`migrate_rule.py`**: generates no threshold recording rule — it migrates legacy rules verbatim, only injecting tenant isolation
 
-On the other hand, **data recording rules** use context-dependent aggregation. For example, `mysql_threads_connected` (current connection count) reports the same value from every replica, so `max` is correct. But `rate(requests_total)` (per-second request volume) from distinct sources may require `sum`. Data recording rule aggregation can be specified via the metric dictionary and is not constrained by the threshold aggregation rule described in this section.
+On the other hand, **data recording rules** use context-dependent aggregation. For example, `mysql_threads_connected` (current connection count) reports the same value from every replica, so `max` is correct. But `rate(requests_total)` (per-second request volume) from distinct sources may require `sum`. Each rule pack's data recording rules choose their own aggregation, not constrained by the threshold aggregation rule described in this section.
 
 ## Platform Alerts Never Reach Anyone
 

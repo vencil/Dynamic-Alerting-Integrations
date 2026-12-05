@@ -314,7 +314,6 @@ CHINESE_ONLY_HELP: dict[str, str] = {
     "check_build_completeness.py": _R_ZH,
     "check_jsx_i18n.py": _R_ZH,
     "check_makefile_targets.py": _R_ZH,
-    "check_metric_dictionary.py": _R_ZH,
     "check_playbook_freshness.py": _R_ZH,
     "validate_docs_versions.py": _R_ZH,
 }
