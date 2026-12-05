@@ -19,7 +19,7 @@ package main
 //   config_silent_mode_test.go · _silent_mode + _state_maintenance
 //   config_metadata_test.go    · _metadata + ValidateTenantKeys
 //   config_routing_test.go     · _routing_profiles
-//   config_loaddir_test.go     · LoadDir directory-mode tests
+//   config_loaddir_test.go     · LoadDirAt directory-mode tests
 //   config_incremental_test.go · watch-path reload (watchReload) / scanDirFileHashes
 
 import (

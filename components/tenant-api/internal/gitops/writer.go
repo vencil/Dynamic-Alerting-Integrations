@@ -470,6 +470,12 @@ type Writer struct {
 	// non-nil, with each staging tree it opened. Always nil in production.
 	onBatchStaging func(*stagingTree)
 
+	// onMergeInstant is a TEST-ONLY seam (#4458): readMergeValidateIn calls
+	// it, when non-nil, with each op's tenant and the instant its merge is
+	// judged at — so a test can see that a batch's ops share one. Always
+	// nil in production.
+	onMergeInstant func(tenantID string, at time.Time)
+
 	// Load-shedding admission control (TRK-320). Before taking w.mu, every write
 	// passes through acquireWrite(ctx): a single execution token (writeExec, cap 1)
 	// serialises the one in-flight write, while writeInFlight bounds the total
@@ -1318,7 +1324,9 @@ func (w *Writer) walkDir(root string, stuck *atomic.Int32, prior *cfg.TreeScan, 
 		}
 		// obs is a literal nil interface on purpose — see cfg.ScanObserver's
 		// typed-nil trap.
-		s, err := cfg.ScanDirTree(root, prior, nil, discardScanLogger)
+		// The wall clock for the mtime fast-path (#4458: pkg/config reads
+		// none): it ages the files' kernel mtimes.
+		s, err := cfg.ScanDirTreeWith(root, prior, nil, discardScanLogger, cfg.ScanOptions{Now: time.Now})
 		if err == nil {
 			s.ReleaseData() // before anyone else can see s
 		}
@@ -1444,15 +1452,21 @@ func (w *Writer) readMergeBodyOnly(tenantID, filePath string, merge MergeFunc) e
 // key-loss this path exists to prevent). The raw existing bytes are returned so
 // the caller can detect a byte-identical (no-op) merge. notices is validate()'s
 // advisory deprecation channel (#1231 1b), meaningful only when err is nil.
-func (w *Writer) readMergeValidate(tenantID, filePath string, merge MergeFunc, names TenantNames) (content string, existing []byte, notices []string, err error) {
-	return w.readMergeValidateIn(w.configDir, tenantID, filePath, merge, names, w.scanTree)
+// at is the write's one instant, taken at its entry point (#4458).
+func (w *Writer) readMergeValidate(tenantID, filePath string, merge MergeFunc, names TenantNames, at time.Time) (content string, existing []byte, notices []string, err error) {
+	return w.readMergeValidateIn(w.configDir, tenantID, filePath, merge, names, w.scanTree, at)
 }
 
 // readMergeValidateIn is readMergeValidate judged against the conf.d tree at
 // configDir — the batch staging tree's (#2900), or w.configDir. names is the
 // caller's TenantNames, walk its bounded walk of that tree (validateReplacing).
+// at is the instant the write's entry point took once (#4458): both
+// validations below use it, and every op of a batch gets the same one.
 func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge MergeFunc, names TenantNames,
-	walk func() (*cfg.TreeScan, error)) (content string, existing []byte, notices []string, err error) {
+	walk func() (*cfg.TreeScan, error), at time.Time) (content string, existing []byte, notices []string, err error) {
+	if w.onMergeInstant != nil {
+		w.onMergeInstant(tenantID, at)
+	}
 	content, existing, err = w.readMerge(tenantID, filePath, merge)
 	if errors.Is(err, ErrMergeNoOp) && len(bytes.TrimSpace(existing)) > 0 {
 		// The file stays as it is: nothing is written, so nothing is refused
@@ -1461,13 +1475,13 @@ func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge
 		// a successful no-op into a 400). Only the file's notices are taken
 		// from validate (#1231 F5); its errors are deliberately dropped. The
 		// caller sees ErrMergeNoOp with the notices.
-		_, notices := validateReplacing(configDir, tenantID, filePath, string(existing), false, names, nil)
+		_, notices := validateReplacing(configDir, tenantID, filePath, string(existing), false, names, at, nil)
 		return "", existing, notices, err
 	}
 	if err != nil {
 		return "", existing, nil, err
 	}
-	errs, notices := validateReplacingOver(configDir, tenantID, filePath, content, false, names, existing, walk)
+	errs, notices := validateReplacingOver(configDir, tenantID, filePath, content, false, names, existing, at, walk)
 	if len(errs) > 0 {
 		return "", existing, nil, fmt.Errorf("%w for %s: %s", ErrValidation, tenantID, strings.Join(errs, "; "))
 	}
@@ -1490,6 +1504,7 @@ func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge
 // below (the merged body still carries the deprecated spelling; the author
 // should hear about it whether or not this particular patch changed bytes).
 func (w *Writer) WriteMerged(ctx context.Context, tenantID, authorEmail string, merge MergeFunc) (notices []string, err error) {
+	at := time.Now() // the write's one instant (#4458): its merge decides `expires:` at it
 	// Reserved-id backstop (defense-in-depth; see guardTenantID).
 	if err := guardTenantID(tenantID); err != nil {
 		return nil, err
@@ -1523,7 +1538,7 @@ func (w *Writer) WriteMerged(ctx context.Context, tenantID, authorEmail string, 
 	if err := w.checkTenantFileClean(filePath); err != nil {
 		return nil, err
 	}
-	content, existing, notices, err := w.readMergeValidate(tenantID, filePath, merge, TenantNamesOf(ctx))
+	content, existing, notices, err := w.readMergeValidate(tenantID, filePath, merge, TenantNamesOf(ctx), at)
 	if errors.Is(err, ErrMergeNoOp) {
 		return notices, nil // B2: the merge changes nothing — success, nothing written, notices kept
 	}
@@ -2274,9 +2289,12 @@ func twinSpellingWrites(tenantID, yamlContent string, prior []byte) []string {
 // token, and a walk that does not return would hold every later write
 // (CodeRabbit 4803365271). nil — a caller that drops the errs — judges the
 // entries against the body's tenants alone.
+//
+// at is the instant the merge with the root platform files decides `expires:`
+// at (#4458): the write operation's one instant, taken where it starts.
 func validateReplacing(configDir, tenantID, tenantFilePath, yamlContent string, replaceUnparseable bool, names TenantNames,
-	walk func() (*cfg.TreeScan, error)) (errs, notices []string) {
-	return validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent, replaceUnparseable, names, nil, walk)
+	at time.Time, walk func() (*cfg.TreeScan, error)) (errs, notices []string) {
+	return validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent, replaceUnparseable, names, nil, at, walk)
 }
 
 // validateReplacingOver is validateReplacing for a document merged onto
@@ -2284,7 +2302,7 @@ func validateReplacing(configDir, tenantID, tenantFilePath, yamlContent string, 
 // for a full body. carried decides only which non-finite thresholds are
 // this write's (nonFiniteWrites).
 func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent string, replaceUnparseable bool, names TenantNames,
-	carried []byte, walk func() (*cfg.TreeScan, error)) (errs, notices []string) {
+	carried []byte, at time.Time, walk func() (*cfg.TreeScan, error)) (errs, notices []string) {
 	// #3064: validateShape refuses a body that declares any tenant but
 	// tenantID (TenantFileManagement on the body), so the #1681 added-section
 	// gate that used to run here against the base file had nothing left to
@@ -2310,7 +2328,7 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 	// #1231 c2: the write gate consumes KeyValidation.Errors ONLY — Notices
 	// (deprecated-key alias advisories) must never block a write; they ride
 	// the second return value instead (1b author-facing wiring).
-	kv, walkErr := keyChecks(configDir, yamlContent, tcfg, walk)
+	kv, walkErr := keyChecks(configDir, yamlContent, tcfg, at, walk)
 	// #3227: a reserved value the exporter ignores blocks the write only when
 	// this write puts it there; one the file already holds, read alike, is a
 	// notice — and so, #3267, a threshold value the row resolvers refuse.
@@ -2449,8 +2467,9 @@ func eolGuardErrs(baseRaw []byte, baseErr error, yamlContent, tenantID string, r
 // it did, tcfg is judged.
 //
 // walk is validateReplacing's; walkErr is why the tree's tenants could not be
-// listed for a body that declares `_partition_owners` (nil otherwise).
-func keyChecks(configDir, yamlContent string, tcfg cfg.ThresholdConfig,
+// listed for a body that declares `_partition_owners` (nil otherwise). at is
+// the write's one instant, taken where the write operation starts (#4458).
+func keyChecks(configDir, yamlContent string, tcfg cfg.ThresholdConfig, at time.Time,
 	walk func() (*cfg.TreeScan, error)) (kv cfg.KeyValidationByTenant, walkErr error) {
 	kvCfg := tcfg
 	if decoded, err := cfg.DecodeTenantBody([]byte(yamlContent)); err == nil {
@@ -2461,7 +2480,7 @@ func keyChecks(configDir, yamlContent string, tcfg cfg.ThresholdConfig,
 	}
 	// The parsed variant of MergeTenantWithRootDefaults (#708): the body is
 	// decoded above; the caller proved kvCfg.Tenants[tenantID] present.
-	merged := cfg.MergeParsedTenantWithRootDefaults(configDir, kvCfg)
+	merged := cfg.MergeParsedTenantWithRootDefaults(configDir, kvCfg, at)
 	if kvCfg.DeclaresPartitionOwners() {
 		// #4391: a `_partition_owners` entry may hand a partition only to a
 		// tenant the tree declares; the body and the root platform files

@@ -36,10 +36,10 @@ package main
 // wallClockLoadAllowed with the reason.
 //
 // ⚠️ NOT GUARDED:
-//   - pkg/config (wallClockExempt): about 27 of its helpers have this same
-//     shape (a wall-clock LoadDir, then a read at a fixed instant). They are
-//     the same class of bomb, held only by the time-shift measurement of #4436
-//     (clock moved to 2030), not by this test.
+//   - pkg/config (wallClockExempt): not scanned. Since #4458 it is held by
+//     other means: the wall-clock loaders are gone, a zero instant panics
+//     (mustAt), and forbidigo forbids time.Now/Since/Until there, tests
+//     included.
 //   - a fixed instant the function never names: a helper that loads and also
 //     compares, called with an instant computed elsewhere; and passing through
 //     more than one helper level, or a helper returning anything but the
@@ -64,11 +64,16 @@ import (
 	"time"
 )
 
-// wallClockLoaders are the pkg/config loaders that build the config for
-// time.Now() (each has an `...At` twin taking the instant).
+// wallClockLoaders were the pkg/config loaders that built the config for
+// time.Now() (each with an `...At` twin taking the instant). #4458 deleted
+// them: a call to one no longer compiles, which is the stronger guard, so this
+// half of the rule can no longer fire on the module's own code. The names stay
+// so the rule's self-tests (synthetic sources) keep describing it until the
+// guard retires; what still fires here is the scrape-side half (a
+// ConfigManager keeps its wall-clock default, #4458 decision M2).
 var wallClockLoaders = map[string]string{
 	"LoadDir":              "LoadDirAt",
-	"LoadDirReport":        "LoadDirReportWrittenAt",
+	"LoadDirReport":        "LoadDirReportAt",
 	"LoadDirReportWritten": "LoadDirReportWrittenAt",
 	"LoadDirFromScan":      "LoadDirFromScanAt",
 }

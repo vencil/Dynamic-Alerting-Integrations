@@ -3,7 +3,7 @@ package config
 // effective_view_test.go — #2115 F1 / F4: the effective config the walker
 // reports (/effective, `da-guard effective`) is what /metrics serves, per
 // threshold. Every row is checked on BOTH planes: the walker's
-// effective_config (+ key_sources) and the row LoadDir → ResolveAt serves at
+// effective_config (+ key_sources) and the row LoadDirAt → ResolveAt serves at
 // 23:00 UTC (inside the 22:00-06:00 window the F4 rows write), so a row
 // cannot pin a walker answer /metrics disagrees with.
 //
@@ -190,7 +190,7 @@ func TestEffectiveView_MatchesMetricsPerThreshold(t *testing.T) {
 			dir := t.TempDir()
 			writeMergeTree(t, dir, tc.files)
 
-			flat, _, err := LoadDir(dir, log.New(io.Discard, "", 0))
+			flat, _, err := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -97,7 +97,7 @@ var thresholdLeafLayers = map[string]func(v string) map[string]string{
 	},
 }
 
-// The written view (/effective, ResolveEffective) and /metrics (LoadDir and
+// The written view (/effective, ResolveEffective) and /metrics (LoadDirAt and
 // the resolver) read a threshold's value one way at every layer (#3250,
 // #3361): where /effective shows a number, or text thresholdTextNumber
 // reads, /metrics serves that number and /effective names no reason it does
@@ -117,9 +117,9 @@ func TestThresholdLeaf_EffectiveShowsWhatMetricsServes(t *testing.T) {
 			t.Run(layer+"/"+v, func(t *testing.T) {
 				t.Parallel()
 				dir := writeLeafTree(t, files(v))
-				cfg, _, err := LoadDir(dir, nil)
+				cfg, _, err := LoadDirAt(dir, nil, fixedNow)
 				if err != nil {
-					t.Fatalf("LoadDir: %v", err)
+					t.Fatalf("LoadDirAt: %v", err)
 				}
 				served, isServed := servedWarningRow(cfg, "t1", "mysql", "connections", now)
 				ec, err := ResolveEffective(dir, "t1", now)
