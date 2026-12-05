@@ -28,6 +28,9 @@
 不在 COMMAND_MAP 的 ``python3 scripts/…/<x>.py``（#4466）：路徑在 checkout 裡找得到、
 腳本走得到 ``parse_args`` 的，以同一支 ``capture_parser`` 拿它自己的 parser、以 repo 相對路徑
 當命令名照 V1／V2／V5 判；路徑含變數、絕對路徑、找不到或沒有 parser 的仍只揭露。
+寫法包含 ``python3.11``、``python3 -m scripts.x.y``、直接執行 ``./scripts/…/x.py``，以及
+``$(…)``（含雙引號內）裡的命令。原始碼沒有建 ``ArgumentParser`` 的腳本先以 AST 排除、
+不執行（避免模組層副作用）；擷取時腳本崩潰是 fatal（rc 2、點名），不是揭露。
 載體：fenced block 的邏輯行（``diff`` fence 只看 ``+`` 行、段首 ``$ `` 提示字元不算）、fence 之外的
 inline code span、manifest 的 ``command:``／``args:`` 清單（行尾 YAML 註解剝掉、整個容器的 key 收齊
 再判、清單行不再被 fenced 行載體重判）、shell 真的會執行的 ``sh -c "…"`` 字串（``-c`` 可在其他
@@ -147,7 +150,9 @@ _FENCE_IGNORE = re.compile(r"^\s*" + INLINE_IGNORE + r"\b\s*(:)?\s*(.*)$")
 _FENCE_OPEN = re.compile(r"^(`{3,}|~{3,})\s*([^`\s]*)")
 _SPAN = re.compile(r"`([^`\n]+)`")
 _IMAGE_REF = re.compile(r"^(?:[\w.-]+/)*da-tools(?:[:@][^\s\\]+)?$")
-_PY_INTERPRETERS = frozenset({"python", "python3", "py"})
+# `python`, `python3`, `python3.11`, `py`, `/usr/bin/python3` (#4466: the
+# versioned spellings were not recognised at all).
+_PY_INTERPRETER = re.compile(r"^(?:python(?:\d+(?:\.\d+)?)?|py)$")
 # Any repository script (`scripts/tools/`, `scripts/ops/`, …): the docs
 # teach `python3 scripts/ops/configmap_assemble.py` as well (#4466).
 _SCRIPT_TREE = "scripts/"
@@ -565,6 +570,37 @@ def tokenize(code: str) -> list[str] | None:
         return None
 
 
+class _Subst(str):
+    """The ``$(...)`` placeholder token, carrying the command inside it
+    (#4466: `out=$(python3 scripts/…)` runs that command too)."""
+    body: list[str]
+
+    def __new__(cls, text: str, body: list[str]) -> "_Subst":
+        obj = super().__new__(cls, text)
+        obj.body = body
+        return obj
+
+
+def _quoted_substitutions(word: str) -> list[str]:
+    """The text of each top-level ``$( … )`` inside one shell word — the
+    form a double-quoted ``"$(cmd)"`` reaches us in (#4466). Unbalanced
+    parentheses give nothing (the word is not judged, as before)."""
+    out: list[str] = []
+    i = word.find("$(")
+    while i != -1:
+        depth, j = 0, i + 1
+        while j < len(word):
+            depth += (word[j] == "(") - (word[j] == ")")
+            if depth == 0:
+                break
+            j += 1
+        if depth != 0:
+            return out
+        out.append(word[i + 2:j])
+        i = word.find("$(", j + 1)
+    return out
+
+
 def _collapse_substitutions(tokens: list[str]) -> list[str]:
     """``$( … )`` becomes ONE placeholder token, parentheses matched.
 
@@ -588,7 +624,8 @@ def _collapse_substitutions(tokens: list[str]) -> list[str]:
                 j += 1
             if depth != 0:
                 raise ValueError("unbalanced $(")     # caller: unparseable
-            out.append(tokens[i][:-1] + _SUBSTITUTION)
+            out.append(_Subst(tokens[i][:-1] + _SUBSTITUTION,
+                              _collapse_substitutions(tokens[i + 2:j])))
             i = j + 1
             continue
         out.append(tokens[i])
@@ -674,6 +711,18 @@ def _in_command_position(segment: list[str], i: int, start: int) -> bool:
     return segment[j] in _COMMAND_WRAPPERS or segment[j] in _RESERVED_WORDS
 
 
+def _script_subject(word: str, args: list[str],
+                    by_script: dict[str, str]) -> "Subject | None":
+    """A documented script run: its COMMAND_MAP subcommand, or a repository
+    script outside the map (judged by ``script_command``), or None."""
+    base = word.rsplit("/", 1)[-1]
+    if base in by_script:
+        return Subject("python", by_script[base], args, None)
+    if "scripts/tools/" in word or word.removeprefix("./").startswith(_SCRIPT_TREE):
+        return Subject("python", None, args, f"script not in COMMAND_MAP: {base}", word)
+    return None
+
+
 def find_subject(segment: list[str], command_map: dict[str, str],
                  stats: dict[str, int] | None = None) -> Subject | None:
     """The da-tools argv in one command segment, or None.
@@ -724,19 +773,29 @@ def find_subject(segment: list[str], command_map: dict[str, str],
             if "run" not in segment[start:i]:
                 continue
             return _image(i)
-        if tok in _PY_INTERPRETERS:
+        if _PY_INTERPRETER.match(tok.rsplit("/", 1)[-1]):
             # interpreter flags (`py -3`, `python3 -X utf8`) sit before the script
             j = i + 1
             while j < len(segment) and segment[j].startswith("-"):
+                if segment[j] == "-m" and j + 1 < len(segment) \
+                        and segment[j + 1].startswith("scripts."):
+                    # `python3 -m scripts.tools.ops.x` (#4466): the module
+                    # IS a repository script.
+                    word = segment[j + 1].replace(".", "/") + ".py"
+                    return _script_subject(word, segment[j + 2:], by_script)
                 j += 1 + (segment[j] in ("-X", "-W", "-m", "-c"))
             if j < len(segment) and segment[j].endswith(".py"):
-                base = segment[j].rsplit("/", 1)[-1]
-                if base in by_script:
-                    return Subject("python", by_script[base], segment[j + 1:], None)
-                if "scripts/tools/" in segment[j] or \
-                        segment[j].removeprefix("./").startswith(_SCRIPT_TREE):
-                    return Subject("python", None, segment[j + 1:],
-                                   f"script not in COMMAND_MAP: {base}", segment[j])
+                found = _script_subject(segment[j], segment[j + 1:], by_script)
+                if found is not None:
+                    return found
+            continue
+        if tok.endswith(".py") and tok.removeprefix("./").startswith(_SCRIPT_TREE) \
+                and _in_command_position(segment, i, start):
+            # `./scripts/…/x.py --flag`, `scripts/…/x.py --flag` (#4466): the
+            # script run directly, through its shebang.
+            found = _script_subject(tok, segment[i + 1:], by_script)
+            if found is not None:
+                return found
     if stats is not None and segment and segment[start:start + 1] \
             and segment[start] in _CONTAINER_RUNTIMES and "run" in segment[start:]:
         # `docker run $IMAGE …`, `kubectl run x --image=… -- …`: something is
@@ -1069,8 +1128,29 @@ class _Ctx(NamedTuple):
     stats: dict[str, int]
     ignore_sites: set[tuple[str, int]]    # (file, line) of every marker with a reason
     repo_root: Path = REPO_ROOT
-    # repo-relative script -> why it has no parser (#4466), asked once each.
+    # repo-relative script -> the stat its invocations count under (#4466),
+    # asked once each.
     script_misses: dict[str, str] | None = None
+    # repo-relative script -> the exception that stopped its capture: the
+    # gate did not run for it, so the scan reports it as fatal (rc 2).
+    script_crashes: dict[str, str] | None = None
+
+
+def _calls_argument_parser(source: str) -> bool:
+    """Does *source* construct an ``ArgumentParser`` anywhere (AST)?
+
+    Asked BEFORE a script outside COMMAND_MAP is run (#4466): capturing a
+    parser means running the script as ``__main__`` until ``parse_args``,
+    and a script that never builds one would run to the end — its
+    module-level side effects (writing files) inside a lint. Such a script
+    is disclosed, never run."""
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call):
+            f = node.func
+            name = f.id if isinstance(f, ast.Name) else getattr(f, "attr", None)
+            if name == "ArgumentParser":
+                return True
+    return False
 
 
 
@@ -1085,27 +1165,46 @@ def script_command(script: str, ctx: "_Ctx") -> str | None:
     the same ``capture_parser`` the subcommands use, once per script, and kept
     in ``ctx.parsers`` under that path — so every carrier, the ledger and the
     ignore marker treat it as one more command. A word with a variable or a
-    placeholder in it, an absolute path, a file that is not there, or a
-    script that never reaches ``parse_args`` stays a disclosure."""
+    placeholder in it, an absolute path, a file that is not there, a script
+    whose source builds no ``ArgumentParser`` (not run at all), or one that
+    never reaches ``parse_args`` stays a disclosure, each counted under its
+    own stat. A script whose capture CRASHES is not a disclosure: the gate did
+    not run for it, so ``scan`` reports it fatal (rc 2), named."""
     rel = script[2:] if script.startswith("./") else script
     if (not rel.startswith(_SCRIPT_TREE) or ".." in rel.split("/")
             or any(c in rel for c in _PLACEHOLDER_CHARS + "$")):
+        ctx.stats["cmd_script_not_in_map"] += 1
         return None
     if rel in ctx.parsers:
         return rel
     misses = ctx.script_misses if ctx.script_misses is not None else {}
-    if rel in misses:
+    crashes = ctx.script_crashes if ctx.script_crashes is not None else {}
+    if rel not in misses and rel not in crashes:
+        path = ctx.repo_root / rel
+        if not path.is_file():
+            misses[rel] = "cmd_script_not_in_map"
+        else:
+            try:
+                runnable = _calls_argument_parser(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, SyntaxError, ValueError) as exc:
+                crashes[rel] = f"cannot read its source: {type(exc).__name__}: {exc}"
+                return None
+            if not runnable:
+                misses[rel] = "cmd_script_not_run"
+            else:
+                model, _why, crash = capture_parser(path)
+                if crash is not None:
+                    crashes[rel] = crash
+                    return None
+                if model is None:
+                    misses[rel] = "cmd_script_no_parser"
+                else:
+                    ctx.parsers[rel] = model
+                    return rel
+    if rel in crashes:
         return None
-    path = ctx.repo_root / rel
-    if not path.is_file():
-        misses[rel] = "not found"
-        return None
-    model, why, crash = capture_parser(path)
-    if model is None:
-        misses[rel] = why or crash or "no parser"
-        return None
-    ctx.parsers[rel] = model
-    return rel
+    ctx.stats[misses[rel]] += 1
+    return None
 
 
 def _shown(command: str) -> str:
@@ -1117,6 +1216,18 @@ def judge_tokens(tokens: list[str], rel: str, number: int, ctx: _Ctx,
                  carrier: str, depth: int = 0) -> list[Finding]:
     """Every command segment of one tokenised line, judged."""
     findings: list[Finding] = []
+    if depth < 3:
+        # `out=$(python3 scripts/…)`: the command inside a substitution runs
+        # too (#4466), so its body is judged like a line of its own.
+        for tok in tokens:
+            if isinstance(tok, _Subst):
+                bodies = [tok.body] if tok.body else []
+            else:
+                # inside double quotes shlex keeps `"$(…)"` as one word
+                bodies = [b for b in map(tokenize, _quoted_substitutions(tok)) if b]
+            for body in bodies:
+                ctx.stats["cmd_substitutions"] += 1
+                findings += judge_tokens(body, rel, number, ctx, carrier, depth + 1)
     for segment in split_commands(tokens):
         start = _command_start(segment)
         dash_c = _shell_c_index(segment, start)
@@ -1153,7 +1264,9 @@ def judge_tokens(tokens: list[str], rel: str, number: int, ctx: _Ctx,
         command = subject.command
         seg_findings: list[Finding] = []
         if command is None and subject.note and subject.script:
-            command = script_command(subject.script, ctx)
+            command = script_command(subject.script, ctx)   # counts its own miss
+            if command is None:
+                continue
         if command is None and subject.note:
             ctx.stats["cmd_entrypoint_override" if subject.kind == "image"
                       else "cmd_script_not_in_map"] += 1
@@ -2040,7 +2153,8 @@ def _unscanned_carriers(repo_root: Path = REPO_ROOT,
 
 _STAT_KEYS = (
     "scored", "cmd_segments", "inline_spans", "cmd_manifest_argvs", "cmd_sh_c_strings",
-    "cmd_no_parser", "cmd_script_not_in_map", "cmd_entrypoint_override",
+    "cmd_no_parser", "cmd_script_not_in_map", "cmd_script_not_run",
+    "cmd_script_no_parser", "cmd_substitutions", "cmd_entrypoint_override",
     "cmd_run_without_image", "cmd_bare_not_command", "cmd_outside_command_position",
     "cmd_positionals",
     "cmd_placeholder_flags", "cmd_placeholder_subcommands", "cmd_skipped_values",
@@ -2205,11 +2319,14 @@ def scan(parsers: dict[str, ParserModel] | None = None,
     # A copy: scripts outside COMMAND_MAP are added to it as they are met
     # (#4466), and the caller's dict is not this scan's scratch space.
     parsers = dict(parsers)
-    ctx = _Ctx(command_map, parsers, injected_for, stats, set(), repo_root, {})
+    ctx = _Ctx(command_map, parsers, injected_for, stats, set(), repo_root, {}, {})
     findings: list[Finding] = []
     for doc in docs:
         findings += scan_commands(doc, _rel(doc, repo_root), ctx, errors)
         findings += scan_command_tables(doc, _rel(doc, repo_root), ctx, errors)
+    fatal += [f"could not load {script} ({crash}) — a documented `python3 "
+              f"{script}` invocation; this check saw NOTHING of its flags"
+              for script, crash in sorted((ctx.script_crashes or {}).items())]
     portal_dir = repo_root / PORTAL_PLAYGROUND_DIR.relative_to(REPO_ROOT)
     scanned_js: frozenset[Path] = frozenset()
     if portal is None:
@@ -2291,7 +2408,8 @@ def _not_scored_lines(stats: dict[str, int]) -> list[str]:
     s = stats
     return [
         f"scanned: {s['cmd_segments']} fenced command segments, {s['inline_spans']} "
-        f"inline code spans, {s['table_cmd_rows']} command-table rows, {s['cmd_manifest_argvs']} manifest args lists, "
+        f"inline code spans, {s['cmd_substitutions']} `$(…)` bodies (judged "
+        f"as commands of their own), {s['table_cmd_rows']} command-table rows, {s['cmd_manifest_argvs']} manifest args lists, "
         f"{s['cmd_sh_c_strings']} `sh -c` strings, {s['portal_commands']} CLI "
         f"Playground command lines, {s['v7_sections_without_option_table']} "
         f"reference sections with options but no option table (V7 reports "
@@ -2299,9 +2417,11 @@ def _not_scored_lines(stats: dict[str, int]) -> list[str]:
         f"NOT scored: {s['cmd_no_parser']} commands under a subcommand with no "
         f"argparse parser (guard/parser — their subcommands are "
         f"check_doc_datools_cmds' job), {s['cmd_script_not_in_map']} `python3 "
-        f"scripts/…` scripts not in COMMAND_MAP whose path does not "
-        f"resolve or that reach no argparse parser (the rest are judged "
-        f"against their own parser), "
+        f"scripts/…` invocations outside COMMAND_MAP whose path does not "
+        f"resolve in the checkout, {s['cmd_script_not_run']} whose script "
+        f"builds no ArgumentParser (not run), {s['cmd_script_no_parser']} "
+        f"whose script never reached parse_args (the rest are judged against "
+        f"their own parser), "
         f"{s['cmd_outside_command_position']} `da-tools <subcommand>` invocations "
         f"(or `sh -c \"da-tools …\"` strings) outside command position — after a "
         f"wrapper this check does not model (`docker exec <ctr>`, `timeout N`, "

@@ -450,10 +450,65 @@ class TestCommandForms:
         r = _fence_scan(tmp_path, line)
         assert _open(r.findings) == [] and r.stats["cmd_script_not_in_map"] == 1, line
 
-    def test_a_script_that_reaches_no_parser_stays_disclosed(self, tmp_path):
-        self._plant(tmp_path, source="print('no argparse here')\n")
+    def test_a_script_without_argparse_is_disclosed_and_never_run(self, tmp_path):
+        """Capturing a parser runs the script as __main__; one that builds no
+        ArgumentParser would run to the END, side effects and all. The AST
+        precheck keeps it from running at all."""
+        marker = tmp_path / "ran.txt"
+        self._plant(tmp_path, source=(
+            "from pathlib import Path\n"
+            f"Path({str(marker)!r}).write_text('ran', encoding='utf-8')\n"))
         r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --validate")
-        assert _open(r.findings) == [] and r.stats["cmd_script_not_in_map"] == 1
+        assert _open(r.findings) == [] and r.fatal == []
+        assert r.stats["cmd_script_not_run"] == 1
+        assert not marker.exists(), "the script was executed by the lint"
+
+    def test_a_script_that_never_reaches_parse_args_is_disclosed(self, tmp_path):
+        self._plant(tmp_path, source=(
+            "import argparse\n"
+            "def build():\n    return argparse.ArgumentParser()\n"))
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --validate")
+        assert _open(r.findings) == [] and r.fatal == []
+        assert r.stats["cmd_script_no_parser"] == 1
+
+    def test_a_script_whose_capture_crashes_is_fatal_not_disclosed(self, tmp_path):
+        """Fail-closed: a missing dependency in CI must not turn every
+        documented invocation of that script back into a silent pass."""
+        self._plant(tmp_path, source=(
+            "import argparse\nimport nonexistent_mod_zz\n"
+            "argparse.ArgumentParser().parse_args()\n"))
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --bogus")
+        assert len(r.fatal) == 1, r.fatal
+        assert self._ELSEWHERE_KEY in r.fatal[0] and "nonexistent_mod_zz" in r.fatal[0]
+
+    def test_a_crash_makes_the_cli_exit_2(self, tmp_path, monkeypatch, capsys):
+        self._plant(tmp_path, source=(
+            "import argparse\nimport nonexistent_mod_zz\n"
+            "argparse.ArgumentParser().parse_args()\n"))
+        doc = _doc(tmp_path, _fence("python3 scripts/tools/ops/elsewhere.py --bogus"))
+        real_scan = mod.scan
+        monkeypatch.setattr(mod, "scan", lambda: real_scan(
+            parsers=PARSERS, command_map=COMMAND_MAP, docs=[doc],
+            reference_docs=(_reference(tmp_path),), injected=INJECTED,
+            exit_codes={"widget": mod.reachable_exit_codes(_WIDGET_SOURCE)},
+            repo_root=tmp_path, portal=[]))
+        monkeypatch.setattr(sys, "argv", ["check_cli_contract.py", "--ci"])
+        assert emit_result(mod.main()) == 2
+        assert "could not load scripts/tools/ops/elsewhere.py" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("line", [
+        "./scripts/tools/ops/elsewhere.py --sources a --validate",
+        "scripts/tools/ops/elsewhere.py --sources a --validate",
+        "python3 -m scripts.tools.ops.elsewhere --sources a --validate",
+        "python3.11 scripts/tools/ops/elsewhere.py --sources a --validate",
+        "/usr/bin/python3 scripts/tools/ops/elsewhere.py --sources a --validate",
+        "out=$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)",
+        'echo "$(python3 scripts/tools/ops/elsewhere.py --sources a --validate)"',
+    ])
+    def test_every_way_of_running_the_script_is_judged(self, tmp_path, line):
+        self._plant(tmp_path)
+        r = _fence_scan(tmp_path, line)
+        assert _open(r.findings) == [("V1", self._ELSEWHERE_KEY, "--validate")], line
 
     def test_the_real_assemble_tool_rejects_the_removed_validate_flag(self, tmp_path):
         """The real script, read from this checkout: the exact line #4466
