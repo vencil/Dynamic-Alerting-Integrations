@@ -38,6 +38,12 @@ The rest is early warning, not the boundary, and is not complete:
   ``xhr.open``, values holding ``>``, and anything assembled at runtime;
   the CSP stops those.
 
+Not modelled (documented, not checked): nginx's ``\\t``/``\\r``/``\\n``
+escapes inside a quoted value (read literally, so such a value fails as
+unreadable); where ``report-uri``/``report-to`` send reports; and the
+``always`` flag — without it nginx adds the CSP to 2xx/3xx responses only,
+so a 4xx/5xx page goes out with none.
+
 Not covered: the mkdocs site (mkdocs.yml, served by GitHub Pages, whose
 headers this repo does not set — its copy of docs/assets/jsx-loader.html
 runs with no CSP); non-HTML documents opened directly (an .svg); the Go
@@ -161,7 +167,10 @@ def _document_urls() -> list[str]:
 
 def csp_violations(text: str) -> list[str]:
     """Per server and page: the CSP the config sends, and what is wrong with it."""
-    nodes = nc.parse(text)
+    try:
+        nodes = nc.parse(text)
+    except nc.ConfigError as e:
+        return [f"cannot read the config: {e}"]
     servers = nc.servers(nodes)
     if not servers:
         return ["no server block"]
@@ -417,10 +426,30 @@ def _csp(policy: str, extra: str = "") -> str:
     ("fenced-frame-src", _csp(_GOOD + "; fenced-frame-src https://e.example"), "fenced-frame-src allows"),
     ("connect-src off the list", _csp(_GOOD + "; connect-src 'self' https://api.example"), "connect-src allows"),
     ("a loader CDN URL not allowed", _csp("default-src 'self'; script-src 'self'"), "script-src does not allow"),
+    # What _nginx_conf does not model is a red, not a pass (each measured on
+    # nginx 1.24 by the reviewer to send, or be able to send, another CSP).
+    ("if block", _csp(_GOOD, '\n  location /x { if ($arg_a) { add_header Content-Security-Policy "default-src *"; } }'),
+     "'if' is not modelled"),
+    ("named location", _csp(_GOOD, '\n  location @f { add_header Content-Security-Policy "default-src *"; }'),
+     "a named location is not modelled"),
+    ("try_files to a named location", _server(f'add_header Content-Security-Policy "{_GOOD}" always;',
+                                              "location / { try_files $uri @f; }"),
+     "try_files to a named location is not modelled"),
+    ("rewrite", _csp(_GOOD, "\n  rewrite ^/a$ /b last;"), "'rewrite' is not modelled"),
+    ("include", _csp(_GOOD, "\n  include /etc/nginx/conf.d/csp.conf;"), "'include' is not modelled"),
+    ("error_page", _csp(_GOOD, "\n  error_page 404 /404.html;"), "'error_page' is not modelled"),
+    ("more_set_headers", _csp(_GOOD, "\n  more_set_headers 'Content-Security-Policy: default-src *';"),
+     "'more_set_headers' is not modelled"),
+    ("add_header_inherit", _csp(_GOOD, "\n  add_header_inherit off;"), "'add_header_inherit' is not modelled"),
 ])
 def test_each_way_around_the_csp_fails(name: str, conf: str, reason: str) -> None:
     bad = csp_violations(conf)
     assert any(reason in b for b in bad), (name, bad)
+
+
+def test_include_of_mime_types_is_read() -> None:
+    """The one include the shipped configs use only maps extensions to types."""
+    assert csp_violations(_csp(_GOOD, "\n  include /etc/nginx/mime.types;")) == []
 
 
 def test_header_name_case_does_not_hide_a_csp() -> None:

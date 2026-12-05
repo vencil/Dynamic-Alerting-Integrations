@@ -22,9 +22,15 @@ configs here, not by grepping the repo:
   a level that sets it at all replaces everything above it; a level that
   does not inherits from the enclosing location, then server, then http.
 
-Not modelled: ``if`` blocks, named locations (``@x``), ``include``, and
-``map``/``set`` variables (a value holding ``$`` is reported as unreadable by
-the callers, never resolved).
+What this module does not model is refused, not skipped: ``parse()``
+raises ``ConfigError`` on ``if``, ``include`` (other than ``mime.types``),
+``rewrite``, ``error_page``, ``more_set_headers``, ``add_header_inherit``, a
+named location (``location @x``) and a ``try_files`` falling back to one —
+each can send a response whose headers come from somewhere ``select()`` does
+not look (measured on nginx 1.24 for ``if`` and ``try_files … @f``: the
+looser CSP is what the browser got). ``map``/``set`` variables are not
+resolved either; a value holding ``$`` is reported as unreadable by the
+callers.
 """
 from __future__ import annotations
 
@@ -70,6 +76,21 @@ class Node(NamedTuple):
 
 
 _NAME = re.compile(r"[a-z_][a-z0-9_]*")
+# Directives that can make the response come from somewhere select() does
+# not look, or change which headers it carries: refused (see the docstring).
+UNSUPPORTED = ("if", "include", "rewrite", "error_page", "more_set_headers", "add_header_inherit")
+
+
+def _unsupported(n: "Node") -> str | None:
+    if n.name == "include" and len(n.args) == 1 and n.args[0].rsplit("/", 1)[-1] == "mime.types":
+        return None
+    if n.name in UNSUPPORTED:
+        return f"{n.name!r} is not modelled"
+    if n.name == "location" and n.args and n.args[0].startswith("@"):
+        return "a named location is not modelled"
+    if n.name == "try_files" and n.args and n.args[-1].startswith("@"):
+        return "try_files to a named location is not modelled"
+    return None
 
 
 def _tokens(text: str):
@@ -136,7 +157,10 @@ def parse(text: str) -> list[Node]:
         kind, name, _ = cur[0]
         if kind != "w" or not _NAME.fullmatch(name):
             raise ConfigError(f"line {cur[0][2]}: unknown directive {name!r}")
-        nodes.append(Node(name, tuple(v for _, v, _ in cur[1:]), stack[-1], block, cur[0][2]))
+        node = Node(name, tuple(v for _, v, _ in cur[1:]), stack[-1], block, cur[0][2])
+        if why := _unsupported(node):
+            raise ConfigError(f"line {node.line}: {why}, so the config cannot be read")
+        nodes.append(node)
         return len(nodes) - 1
 
     for kind, value, line in _tokens(text):
@@ -232,7 +256,13 @@ def _nginx_texts(rendered: str) -> list[str]:
 def render(chart: str, extra: list[str]) -> list[str]:
     """The nginx configs in *chart*'s rendered ConfigMaps."""
     import pytest
-    helm = shutil.which("helm") or pytest.skip("helm is not on PATH")
+    from _helm_gate import helm_required
+    helm = shutil.which("helm")
+    if not helm:
+        reason = helm_required()
+        if reason:
+            pytest.fail(f"{reason}: but `helm` is not on PATH")
+        pytest.skip("helm is not on PATH")
     proc = subprocess.run([helm, "template", "t", str(REPO / chart), *baseline_args(REPO / chart), *extra],
                           capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
     assert proc.returncode == 0, proc.stderr
