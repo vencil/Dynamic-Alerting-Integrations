@@ -36,6 +36,8 @@ tests:
         reason: DB maintenance
         target_severity: warning
       exp_annotations:
+        platform_summary: "[] tenant-x: timed config expired and was deactivated (silence_expired) — update or remove the expired entry"
+        platform_summary_zh: "[] tenant-x：定時組態已過期並停用（silence_expired）— 請更新或移除過期的項目"
         summary: 'Config expired for tenant-x: silence_expired'
         summary_zh: tenant-x 的組態已過期：silence_expired
         description: 'Timed config for tenant tenant-x has expired and auto-deactivated. Event: silence_expired. Reason: DB maintenance. Please update or remove the expired config entry.'
@@ -51,6 +53,8 @@ tests:
         reason: DB maintenance
         target_severity: critical
       exp_annotations:
+        platform_summary: "[] tenant-x: timed config expired and was deactivated (silence_expired) — update or remove the expired entry"
+        platform_summary_zh: "[] tenant-x：定時組態已過期並停用（silence_expired）— 請更新或移除過期的項目"
         summary: 'Config expired for tenant-x: silence_expired'
         summary_zh: tenant-x 的組態已過期：silence_expired
         description: 'Timed config for tenant tenant-x has expired and auto-deactivated. Event: silence_expired. Reason: DB maintenance. Please update or remove the expired config entry.'
@@ -65,6 +69,8 @@ tests:
         event: maintenance_expired
         reason: window
       exp_annotations:
+        platform_summary: "[] tenant-y: timed config expired and was deactivated (maintenance_expired) — update or remove the expired entry"
+        platform_summary_zh: "[] tenant-y：定時組態已過期並停用（maintenance_expired）— 請更新或移除過期的項目"
         summary: 'Config expired for tenant-y: maintenance_expired'
         summary_zh: tenant-y 的組態已過期：maintenance_expired
         description: 'Timed config for tenant tenant-y has expired and auto-deactivated. Event: maintenance_expired. Reason: window. Please update or remove the expired config entry.'
@@ -80,6 +86,8 @@ tests:
         reason: 'mysql_connections: incident'
         metric_key: mysql_connections
       exp_annotations:
+        platform_summary: "[] tenant-z: timed config expired and was deactivated (threshold_expired) — update or remove the expired entry"
+        platform_summary_zh: "[] tenant-z：定時組態已過期並停用（threshold_expired）— 請更新或移除過期的項目"
         summary: 'Config expired for tenant-z: threshold_expired'
         summary_zh: tenant-z 的組態已過期：threshold_expired
         description: 'Timed config for tenant tenant-z has expired and auto-deactivated. Event: threshold_expired. Reason: mysql_connections: incident. Please update or remove the expired config entry.'

@@ -326,6 +326,8 @@ groups:
           metric_group: mariadb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: semi-sync fell back to async — writes go on, but a primary failure now risks data loss"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：semi-sync 已退回 async — 寫入照常，但此時 primary 故障有資料遺失風險"
           summary: "MariaDB semi-sync degraded — durability guarantee lost for tenant {{ $labels.tenant }}"
           summary_zh: "MariaDB semi-sync 降級 — 租戶 {{ $labels.tenant }} 失去持久性保證"
           description: "Tenant {{ $labels.tenant }} has semi-sync enabled but it fell back to ASYNC (rpl_semi_sync_master_status=0) — writes continue but the semi-sync durability guarantee is lost (a primary failure now risks data loss). Usually a replica timed out / disconnected. read_only stays 0, so MariaDBNoPrimary cannot see this."
@@ -354,6 +356,8 @@ groups:
           metric_group: mariadb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: no semi-sync replica connected — durability is lost until one reconnects; find why every replica dropped"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：沒有任何 semi-sync replica 連線 — replica 重連前沒有持久性保證；追查所有 replica 為何斷線"
           summary: "MariaDB semi-sync has ZERO connected replicas for tenant {{ $labels.tenant }}"
           summary_zh: "MariaDB semi-sync 租戶 {{ $labels.tenant }} 連線的 replica 數為 0"
           description: "Tenant {{ $labels.tenant }} has semi-sync enabled but ZERO semi-sync replicas connected (rpl_semi_sync_master_clients=0) — durability redundancy is gone, no self-recovery until a replica reconnects. By the time this pages, the ~10s write-stall (wait_no_slave) has usually auto-recovered to async — the live risk is LOST DURABILITY (a primary failure now risks data loss), so the runbook's first step is to find WHY all replicas disconnected, not to chase the stall."
