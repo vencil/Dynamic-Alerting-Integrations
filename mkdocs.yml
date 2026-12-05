@@ -190,6 +190,7 @@ plugins:
             故障排查: Troubleshooting
             術語表: Glossary
             架構決策 (ADR): Architecture Decisions (ADR)
+            ADR-041 依時點決定的設定由呼叫端給定時點: ADR-041 Config Decided by an Instant Takes It from the Caller
             總覽: Overview
             CLI 速查表: CLI Cheat Sheet
             互動式工具: Interactive Tools
