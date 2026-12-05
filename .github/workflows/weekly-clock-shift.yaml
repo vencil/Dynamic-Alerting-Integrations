@@ -15,12 +15,17 @@ name: Weekly Clock Shift
 # and durations behave as usual. GOTOOLCHAIN=local keeps `go` from switching
 # to a downloaded toolchain that carries no shift.
 #
-# Fail-closed in two places, both before any test runs:
+# Fail-closed in three places, all before any test runs:
 #   * `patch` refuses (exit 1) when time.go's Now() no longer has the anchor
 #     line exactly once — a Go release that rewrites Now() stops this job.
 #   * `probe` builds a small program with the copy and checks that its
-#     time.Now() is the real time plus the shift; the step after it checks
-#     that the `go` on PATH is the copy's.
+#     time.Now() is the real time plus the shift, and not the real time.
+#   * `verify-env`, at the top of the step that runs the tests (so it checks
+#     that step's own environment): the `go` first on PATH is the copy's own
+#     binary (`go env GOROOT` with GOROOT unset — with it set, any `go` just
+#     echoes the variable back), and GOTOOLCHAIN is `local`.
+#   All three are tested in tests/ops/test_go_clock_shift.py, which also pins
+#   that the test step calls verify-env before `go test`.
 #
 # Matrix:
 #   +398d       a year and a month ahead (the reproducible-builds project's
@@ -33,14 +38,27 @@ name: Weekly Clock Shift
 # ./...` from its own directory. Any module red → this job red. -timeout 60m:
 # cmd/da-guard alone takes ~506 s on a normal clock.
 #
+# ⚠️ That is wider than PR CI: some modules (the vendored third_party/yaml.v3,
+# for one) run their tests only here, so a red here is not necessarily about
+# time. Before fixing anything, re-run the failing test under the normal
+# clock: red there too → an ordinary failure that PR CI does not run; green
+# there → the shifted clock is the cause. `go test` goes through
+# scripts/ops/ci_flake_retry.py as in PR CI's threshold-exporter leg: only the
+# tests flaky-tests.yaml lists are retried, anything else fails at once.
+#
 # Known limits:
 #   * File modification times come from the kernel and stay real. A test that
 #     writes a file and compares its mtime with time.Now() sees a file decades
 #     old, and a guard that judges an mtime against "now" is not exercised in
 #     its real shape here.
-#   * Ceiling about 2083: net/http/httptest's built-in certificate expires in
-#     2084 (every TLS test fails after that), and Now()'s monotonic encoding
-#     overflows in 2157.
+#   * Only Go's time.Now() moves. Timestamps that non-Go processes produce —
+#     git commit times, helm, Python child processes — are real time, so a
+#     test that compares one of them with time.Now() sees a decades-old value.
+#   * Ceiling 2083-12-31 (`patch` refuses a later target): net/http/httptest's
+#     built-in certificate expires in 2084 and every TLS test fails after that.
+#     (Past March 2157 the seconds no longer fit Now()'s monotonic encoding;
+#     Go 1.26 then returns a Time without a monotonic reading — no crash, but
+#     durations would follow the shifted wall clock.)
 #   * Go only. tenant-api's Python side and every other Python test are out
 #     of scope.
 #
@@ -119,12 +137,6 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/ops/go_clock_shift.py probe --goroot "$SHIFTED_GOROOT"
-          # The tests below run the `go` on PATH: it must be the copy's.
-          got="$(go env GOROOT)"
-          if [ "$got" != "$SHIFTED_GOROOT" ]; then
-            echo "::error::go on PATH ($(command -v go)) uses GOROOT $got, not $SHIFTED_GOROOT"
-            exit 1
-          fi
 
       - name: Run every Go module's tests
         env:
@@ -133,6 +145,8 @@ jobs:
           OAUTH2_PROXY_REQUIRE_HELM: "1"
         run: |
           set -uo pipefail
+          # This step's own environment runs the tests: check it here.
+          python3 scripts/ops/go_clock_shift.py verify-env --goroot "$SHIFTED_GOROOT" || exit 1
           mapfile -t modules < <(git ls-files '*go.mod' | xargs -r -n1 dirname | sort -u)
           if [ "${#modules[@]}" -eq 0 ]; then
             echo "::error::git ls-files found no go.mod"
@@ -143,7 +157,8 @@ jobs:
             echo "::group::$m"
             start=$(date +%s)
             rc=0
-            (cd "$m" && go test -count=1 -timeout 60m ./...) || rc=$?
+            (cd "$m" && python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" -- \
+              go test -count=1 -timeout 60m ./...) || rc=$?
             echo "$m: rc=$rc in $(( $(date +%s) - start )) s"
             echo "::endgroup::"
             if [ "$rc" -ne 0 ]; then

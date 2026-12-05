@@ -121,8 +121,10 @@ def test_patch_cli_copies_and_patches(tmp_path):
 
 
 @pytest.mark.parametrize("args, needle", [
-    (["--target", "+0d"], "not in the future"),
-    (["--target", "1999-01-01"], "not in the future"),
+    (["--target", "+0d"], "not far enough in the future"),
+    (["--target", "1999-01-01"], "not far enough in the future"),
+    (["--target", "2084-01-01"], "httptest"),
+    (["--target", "+36500d"], "httptest"),
     (["--target", "2080-13-01"], "2080-13-01"),
     (["--target", "398d"], "expected `+<N>d`"),
 ])
@@ -148,6 +150,15 @@ def test_shift_for_a_date_is_counted_from_now():
     shift = gcs.shift_seconds("2080-06-01", now)
     assert now + shift == 3_484_425_600  # 2080-06-01T00:00:00Z
     assert gcs.shift_seconds("+398d", now) == 398 * 86400
+
+
+def test_a_date_target_just_ahead_is_refused():
+    """#4558 review N2: a date reached in 90 s cannot be told from the real clock."""
+    midnight = gcs.dt.datetime(2027, 1, 15, tzinfo=gcs.dt.timezone.utc).timestamp()
+    with pytest.raises(gcs._lib_exitcodes.CallerError):
+        gcs.shift_seconds("2027-01-15", midnight - 90)
+    assert gcs.shift_seconds("2027-01-15", midnight - gcs.MIN_SHIFT_S - 1) == gcs.MIN_SHIFT_S + 1
+    assert gcs.MIN_SHIFT_S == 2 * gcs.MAX_TOLERANCE_S
 
 
 # ── probe: is the clock really moved ────────────────────────────────────────
@@ -181,7 +192,7 @@ def test_probe_fails_on_an_unpatched_goroot(tmp_path):
 
 
 def test_probe_fails_when_go_run_fails(tmp_path):
-    root = _goroot(tmp_path, gcs.patch_source(NOW_GO, 60), "echo boom >&2\nexit 1\n")
+    root = _goroot(tmp_path, gcs.patch_source(NOW_GO, 86400), "echo boom >&2\nexit 1\n")
     proc = _run("probe", "--goroot", str(root))
     assert proc.returncode == 1
     assert "boom" in proc.stderr
@@ -191,8 +202,126 @@ def test_probe_runs_go_with_the_patched_goroot_and_local_toolchain(tmp_path):
     """The probe must not let `go` pick another GOROOT or switch toolchains."""
     script = ('[ "$GOTOOLCHAIN" = local ] && [ "$GOROOT" = "' + str(tmp_path / "goroot")
               + '" ] || { echo "env: $GOTOOLCHAIN $GOROOT" >&2; exit 3; }\n'
-              'echo "$(( $(date +%s) + 60 )) x"\n')
-    root = _goroot(tmp_path, gcs.patch_source(NOW_GO, 60), script)
+              'echo "$(( $(date +%s) + 86400 )) x"\n')
+    root = _goroot(tmp_path, gcs.patch_source(NOW_GO, 86400), script)
     proc = _run("probe", "--goroot", str(root), env={"GOTOOLCHAIN": "auto", "GOROOT": "/nope"})
     assert proc.returncode == 0, proc.stderr
 
+
+
+def test_probe_refuses_a_shift_within_twice_the_tolerance(tmp_path):
+    """#4558 review N2: a 100 s shift on an unmoved clock passed the probe."""
+    root = _patched(tmp_path, 100, 0)
+    proc = _run("probe", "--goroot", str(root))
+    assert proc.returncode == 1
+    assert "cannot be told from the real one" in proc.stderr
+
+
+@pytest.mark.parametrize("tolerance", ["0", "3601", "99999999"])
+def test_probe_caps_the_tolerance(tmp_path, tolerance):
+    root = _patched(tmp_path, 86400, 0)
+    proc = _run("probe", "--goroot", str(root), "--tolerance", tolerance)
+    assert proc.returncode == 2
+    assert "--tolerance" in proc.stderr
+
+
+# ── verify-env: the environment the tests run in ────────────────────────────
+
+FAKE_GO_ENV = """if [ "$1" = env ] && [ "$2" = GOROOT ]; then echo "${GOROOT:-%(own)s}"; exit 0; fi
+if [ "$1" = env ] && [ "$2" = GOTOOLCHAIN ]; then echo "%(toolchain)s"; exit 0; fi
+exit 9
+"""
+
+
+def _fake_go_root(path: Path, own: str | None = None, toolchain: str = "${GOTOOLCHAIN:-auto}") -> Path:
+    path.mkdir(parents=True)
+    go = path / "bin"
+    go.mkdir()
+    script = go / "go"
+    script.write_text("#!/bin/sh\n" + FAKE_GO_ENV % {"own": own or str(path), "toolchain": toolchain},
+                      encoding="utf-8")
+    script.chmod(0o755)
+    return path
+
+
+def _verify(copy: Path, first_on_path: Path, **env) -> subprocess.CompletedProcess:
+    base = {k: v for k, v in os.environ.items() if k not in ("GOROOT", "GOTOOLCHAIN")}
+    base["PATH"] = f"{first_on_path / 'bin'}{os.pathsep}{os.environ['PATH']}"
+    base.update(env)
+    return subprocess.run([sys.executable, str(SCRIPT), "verify-env", "--goroot", str(copy)],
+                          capture_output=True, text=True, encoding="utf-8", timeout=120,
+                          check=False, env=base)
+
+
+def test_verify_env_passes_for_the_copy_with_a_local_toolchain(tmp_path):
+    copy = _fake_go_root(tmp_path / "copy")
+    proc = _verify(copy, copy, GOROOT=str(copy), GOTOOLCHAIN="local")
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_verify_env_catches_another_go_told_to_use_the_copy(tmp_path):
+    """#4558 review N1: with GOROOT=<copy>, `go env GOROOT` of ANY go echoes the copy."""
+    copy = _fake_go_root(tmp_path / "copy")
+    other = _fake_go_root(tmp_path / "other")
+    proc = _verify(copy, other, GOROOT=str(copy), GOTOOLCHAIN="local")
+    assert proc.returncode == 1
+    assert "first on PATH" in proc.stderr
+
+
+def test_verify_env_catches_a_copy_binary_that_belongs_elsewhere(tmp_path):
+    copy = _fake_go_root(tmp_path / "copy", own="/usr/local/go")
+    proc = _verify(copy, copy, GOROOT=str(copy), GOTOOLCHAIN="local")
+    assert proc.returncode == 1
+    assert "with GOROOT unset" in proc.stderr
+
+
+def test_verify_env_catches_goroot_pointing_elsewhere(tmp_path):
+    copy = _fake_go_root(tmp_path / "copy")
+    proc = _verify(copy, copy, GOROOT="/usr/local/go", GOTOOLCHAIN="local")
+    assert proc.returncode == 1
+    assert "GOROOT is set to" in proc.stderr
+
+
+@pytest.mark.parametrize("env, toolchain, needle", [
+    ({}, "${GOTOOLCHAIN:-auto}", "GOTOOLCHAIN is None"),
+    ({"GOTOOLCHAIN": "auto"}, "${GOTOOLCHAIN:-auto}", "'auto' in the environment"),
+    ({"GOTOOLCHAIN": "local"}, "auto", "`go env GOTOOLCHAIN` is 'auto'"),
+], ids=["unset", "auto", "go-env-says-auto"])
+def test_verify_env_requires_a_local_toolchain(tmp_path, env, toolchain, needle):
+    copy = _fake_go_root(tmp_path / "copy", toolchain=toolchain)
+    proc = _verify(copy, copy, GOROOT=str(copy), **env)
+    assert proc.returncode == 1
+    assert needle in proc.stderr
+
+
+# ── the workflow runs these checks where the tests run ──────────────────────
+
+WORKFLOW = ROOT / ".github" / "workflows" / "weekly-clock-shift.yaml"
+
+
+def _steps() -> list[dict]:
+    import yaml
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    (job,) = doc["jobs"].values()
+    return job["steps"]
+
+
+def test_the_test_step_verifies_its_own_environment_before_go_test():
+    """#4558 review N1: the check must run in the step that runs the tests,
+    before any `go test`, and the probe must have run in an earlier step."""
+    steps = _steps()
+    test_idx = [i for i, st in enumerate(steps) if "go test" in st.get("run", "")]
+    assert len(test_idx) == 1, test_idx
+    run = steps[test_idx[0]]["run"]
+    assert "go_clock_shift.py verify-env" in run
+    assert run.index("go_clock_shift.py verify-env") < run.index("go test")
+    probe_idx = [i for i, st in enumerate(steps) if "go_clock_shift.py probe" in st.get("run", "")]
+    patch_idx = [i for i, st in enumerate(steps) if "go_clock_shift.py patch" in st.get("run", "")]
+    assert patch_idx and probe_idx and patch_idx[0] < probe_idx[0] < test_idx[0]
+
+
+def test_the_workflow_hands_the_copy_and_a_local_toolchain_to_later_steps():
+    (patch,) = [st for st in _steps() if "go_clock_shift.py patch" in st.get("run", "")]
+    run = patch["run"]
+    for needle in ('GOTOOLCHAIN=local', 'GITHUB_ENV', '/bin" >> "$GITHUB_PATH"'):
+        assert needle in run, needle
