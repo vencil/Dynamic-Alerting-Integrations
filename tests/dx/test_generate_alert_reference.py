@@ -518,3 +518,52 @@ def test_start_arguments_are_one_span_in_order() -> None:
     assert entry["flags"][0] == "--"
     for lang in ("zh", "en"):
         assert f"`{' '.join(entry['flags'])}`" in "\n".join(gar.exporter_note("clickhouse", lang)), lang
+
+
+# ---------------------------------------------------------------------------
+# The trigger cell is never cut mid-sentence (#4533)
+# ---------------------------------------------------------------------------
+
+_REPO_RULE_PACKS = Path(__file__).resolve().parents[2] / "rule-packs"
+
+
+def test_no_alert_in_the_reference_has_its_trigger_condition_cut() -> None:
+    """The reference's trigger cell shows the first sentence of
+    ``platform_summary`` or ``description`` up to the generator's limit
+    (TRIGGER_CONDITION_LIMIT): an alert whose sentence runs past it shows an
+    on-call reader half a condition. Such an alert needs a
+    ``platform_summary`` whose first sentence fits (#4533). Judged by the
+    generator's own cut, so the limit is never restated here."""
+    packs = gar.load_rule_packs(str(_REPO_RULE_PACKS))
+    alerts = [(pack, a) for pack, al in packs.items() for a in al]
+    assert len(alerts) > 50, "the real packs were not read"
+    cut = sorted(f"{pack}/{a['name']} ({'platform_summary' if a['platform_summary'] else 'description'}: "
+                 f"{len(gar._trigger_source(a).split(gar.TRIGGER_SENTENCE_BREAK)[0])} chars)"
+                 for pack, a in alerts if gar.trigger_condition_cut(a))
+    assert cut == [], (
+        f"the ALERT-REFERENCE trigger cell cuts these at {gar.TRIGGER_CONDITION_LIMIT} characters; "
+        "give each a platform_summary (and platform_summary_zh) whose text before the first "
+        f"'{gar.TRIGGER_SENTENCE_BREAK}' fits: {cut}")
+
+
+_LIMIT = gar.TRIGGER_CONDITION_LIMIT
+_BREAK = gar.TRIGGER_SENTENCE_BREAK
+
+
+@pytest.mark.parametrize("text, cut", [
+    ("x" * _LIMIT, False),
+    ("x" * (_LIMIT + 1), True),
+    ("x" * (_LIMIT - 10) + f" {_BREAK} " + "y" * (2 * _LIMIT), False),
+])
+def test_the_cut_is_the_cells_own(text: str, cut: bool) -> None:
+    """trigger_condition_cut answers for exactly the text the cell shows."""
+    alert = {"description": text, "platform_summary": ""}
+    assert gar.trigger_condition_cut(alert) is cut
+    shown = gar.trigger_condition_text(alert)
+    assert (shown != text.split(gar.TRIGGER_SENTENCE_BREAK)[0]) is cut
+
+
+def test_a_fitting_platform_summary_uncuts_a_long_description() -> None:
+    alert = {"description": "d" * (3 * _LIMIT), "platform_summary": f"short condition {_BREAK} detail"}
+    assert not gar.trigger_condition_cut(alert)
+    assert gar.trigger_condition_text(alert) == "short condition "

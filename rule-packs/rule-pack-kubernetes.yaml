@@ -1046,6 +1046,8 @@ groups:
           # preserved_labels, which this result does not keep (#4098).
           tenant: ""
         annotations:
+          platform_summary: "kube-state-metrics exposes no pod labels, so version-specific CPU thresholds never match — set --metric-labels-allowlist=pods=[app.kubernetes.io/version] on it{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}"
+          platform_summary_zh: "kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上 — 請為{{ with $labels.da_cluster }}叢集 {{ . }} 的{{ end }} kube-state-metrics 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]"
           summary: "Version-aware thresholds declared but kube-state-metrics exposes no pod labels{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }} — feature inert"
           summary_zh: "已宣告版本專屬閾值，但{{ with $labels.da_cluster }}叢集 {{ . }} 的{{ end }} kube-state-metrics 未暴露 pod 標籤 — 功能靜默失效"
           description: "{{ $value | printf \"%.0f\" }} version-specific container CPU threshold(s) declared and tenant pods are running{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}, but {{ with $labels.da_cluster }}that cluster's {{ end }}kube-state-metrics emits no pod labels at all. Set KSM --metric-labels-allowlist=pods=[app.kubernetes.io/version]{{ with $labels.da_cluster }} there{{ end }}."
@@ -1177,10 +1179,10 @@ groups:
           maintenance: mute
           tenant: "{{ $labels.tenant }}"
         annotations:
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: kube-state-metrics shows no pod while containers run — pod-state alerts are blind; check kube-state-metrics and its scrape"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：容器在跑，但 kube-state-metrics 沒有這個租戶的任何 Pod — Pod 狀態類告警不會響；請查 kube-state-metrics 與它的抓取"
           summary: "No pod state metrics for {{ $labels.tenant }} while its containers run — pod-state alerts are blind"
           summary_zh: "{{ $labels.tenant }} 的容器在跑，卻沒有 Pod 狀態指標 — Pod 狀態類告警看不到它"
-          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: {{ $value }} container(s) reporting but kube-state-metrics shows no pod of this tenant — check kube-state-metrics and its scrape"
-          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：{{ $value }} 個容器有回報，但 kube-state-metrics 沒有這個租戶的任何 Pod — 請查 kube-state-metrics 與它的抓取"
           description: "cAdvisor reports {{ $value }} container(s) for this tenant, but kube-state-metrics reports no pod. Crash-loop, image-pull, node and replica alerts cannot fire until it returns."
           description_zh: "cAdvisor 回報這個租戶有 {{ $value }} 個容器，但 kube-state-metrics 沒有回報任何 Pod。它回來之前，重啟迴圈、映像拉取、節點與副本類告警都不會響。"
 

@@ -374,10 +374,10 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, maintenance: mute, tenant: db-ksm}
             exp_annotations:
+              platform_summary: "[] db-ksm: kube-state-metrics shows no pod while containers run — pod-state alerts are blind; check kube-state-metrics and its scrape"
+              platform_summary_zh: "[] db-ksm：容器在跑，但 kube-state-metrics 沒有這個租戶的任何 Pod — Pod 狀態類告警不會響；請查 kube-state-metrics 與它的抓取"
               summary: "No pod state metrics for db-ksm while its containers run — pod-state alerts are blind"
               summary_zh: "db-ksm 的容器在跑，卻沒有 Pod 狀態指標 — Pod 狀態類告警看不到它"
-              platform_summary: "[] db-ksm: 2 container(s) reporting but kube-state-metrics shows no pod of this tenant — check kube-state-metrics and its scrape"
-              platform_summary_zh: "[] db-ksm：2 個容器有回報，但 kube-state-metrics 沒有這個租戶的任何 Pod — 請查 kube-state-metrics 與它的抓取"
               description: "cAdvisor reports 2 container(s) for this tenant, but kube-state-metrics reports no pod. Crash-loop, image-pull, node and replica alerts cannot fire until it returns."
               description_zh: "cAdvisor 回報這個租戶有 2 個容器，但 kube-state-metrics 沒有回報任何 Pod。它回來之前，重啟迴圈、映像拉取、節點與副本類告警都不會響。"
               runbook_url: ""
@@ -385,10 +385,10 @@ tests:
               tier: ""
           - exp_labels: {severity: warning, maintenance: mute, tenant: db-kc, da_cluster: west}
             exp_annotations:
+              platform_summary: "[] db-kc: kube-state-metrics shows no pod while containers run — pod-state alerts are blind; check kube-state-metrics and its scrape"
+              platform_summary_zh: "[] db-kc：容器在跑，但 kube-state-metrics 沒有這個租戶的任何 Pod — Pod 狀態類告警不會響；請查 kube-state-metrics 與它的抓取"
               summary: "No pod state metrics for db-kc while its containers run — pod-state alerts are blind"
               summary_zh: "db-kc 的容器在跑，卻沒有 Pod 狀態指標 — Pod 狀態類告警看不到它"
-              platform_summary: "[] db-kc: 1 container(s) reporting but kube-state-metrics shows no pod of this tenant — check kube-state-metrics and its scrape"
-              platform_summary_zh: "[] db-kc：1 個容器有回報，但 kube-state-metrics 沒有這個租戶的任何 Pod — 請查 kube-state-metrics 與它的抓取"
               description: "cAdvisor reports 1 container(s) for this tenant, but kube-state-metrics reports no pod. Crash-loop, image-pull, node and replica alerts cannot fire until it returns."
               description_zh: "cAdvisor 回報這個租戶有 1 個容器，但 kube-state-metrics 沒有回報任何 Pod。它回來之前，重啟迴圈、映像拉取、節點與副本類告警都不會響。"
               runbook_url: ""

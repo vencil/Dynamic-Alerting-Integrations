@@ -678,10 +678,10 @@ tests:
               instance: qe-db-r:9560
               query: oracle_wait_time
             exp_annotations:
+              platform_summary: "[] db-r: query-exporter stopped running query oracle_wait_time — the alerts on its metrics are silent while the database answers"
+              platform_summary_zh: "[] db-r：query-exporter 已停止執行查詢 oracle_wait_time — 資料庫有回應，但讀它指標的告警不會響"
               summary: "Oracle query oracle_wait_time stopped on qe-db-r:9560"
               summary_zh: "qe-db-r:9560 上的 Oracle 查詢 oracle_wait_time 已停止"
-              platform_summary: "[] db-r: query-exporter query oracle_wait_time stopped while the database answers — the alerts on its metrics are silent"
-              platform_summary_zh: "[] db-r：資料庫有回應，但 query-exporter 的查詢 oracle_wait_time 已停止 — 讀它指標的告警不會響"
               description: "query-exporter stopped running oracle_wait_time (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/oracle.yaml, then restart the exporter."
               description_zh: "query-exporter 不再執行 oracle_wait_time（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"query failed\"）與 queries_total{status=\"error\"}。修正 rule-packs/exporters/oracle.yaml 的 SQL 後重啟 exporter。"
               runbook_url: ""
@@ -697,10 +697,10 @@ tests:
               instance: qe-db-r:9560
               query: oracle_wait_time
             exp_annotations:
+              platform_summary: "[] db-r: query-exporter stopped running query oracle_wait_time — the alerts on its metrics are silent while the database answers"
+              platform_summary_zh: "[] db-r：query-exporter 已停止執行查詢 oracle_wait_time — 資料庫有回應，但讀它指標的告警不會響"
               summary: "Oracle query oracle_wait_time stopped on qe-db-r:9560"
               summary_zh: "qe-db-r:9560 上的 Oracle 查詢 oracle_wait_time 已停止"
-              platform_summary: "[] db-r: query-exporter query oracle_wait_time stopped while the database answers — the alerts on its metrics are silent"
-              platform_summary_zh: "[] db-r：資料庫有回應，但 query-exporter 的查詢 oracle_wait_time 已停止 — 讀它指標的告警不會響"
               description: "query-exporter stopped running oracle_wait_time (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/oracle.yaml, then restart the exporter."
               description_zh: "query-exporter 不再執行 oracle_wait_time（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"query failed\"）與 queries_total{status=\"error\"}。修正 rule-packs/exporters/oracle.yaml 的 SQL 後重啟 exporter。"
               runbook_url: ""
@@ -716,10 +716,10 @@ tests:
               instance: qe-db-q:9560
               query: oracle_sessions
             exp_annotations:
+              platform_summary: "[] db-q: query-exporter stopped running query oracle_sessions — the alerts on its metrics are silent while the database answers"
+              platform_summary_zh: "[] db-q：query-exporter 已停止執行查詢 oracle_sessions — 資料庫有回應，但讀它指標的告警不會響"
               summary: "Oracle query oracle_sessions stopped on qe-db-q:9560"
               summary_zh: "qe-db-q:9560 上的 Oracle 查詢 oracle_sessions 已停止"
-              platform_summary: "[] db-q: query-exporter query oracle_sessions stopped while the database answers — the alerts on its metrics are silent"
-              platform_summary_zh: "[] db-q：資料庫有回應，但 query-exporter 的查詢 oracle_sessions 已停止 — 讀它指標的告警不會響"
               description: "query-exporter stopped running oracle_sessions (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/oracle.yaml, then restart the exporter."
               description_zh: "query-exporter 不再執行 oracle_sessions（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"query failed\"）與 queries_total{status=\"error\"}。修正 rule-packs/exporters/oracle.yaml 的 SQL 後重啟 exporter。"
               runbook_url: ""
@@ -732,10 +732,10 @@ tests:
               instance: qe-db-r:9560
               query: oracle_wait_time
             exp_annotations:
+              platform_summary: "[] db-r: query-exporter stopped running query oracle_wait_time — the alerts on its metrics are silent while the database answers"
+              platform_summary_zh: "[] db-r：query-exporter 已停止執行查詢 oracle_wait_time — 資料庫有回應，但讀它指標的告警不會響"
               summary: "Oracle query oracle_wait_time stopped on qe-db-r:9560"
               summary_zh: "qe-db-r:9560 上的 Oracle 查詢 oracle_wait_time 已停止"
-              platform_summary: "[] db-r: query-exporter query oracle_wait_time stopped while the database answers — the alerts on its metrics are silent"
-              platform_summary_zh: "[] db-r：資料庫有回應，但 query-exporter 的查詢 oracle_wait_time 已停止 — 讀它指標的告警不會響"
               description: "query-exporter stopped running oracle_wait_time (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/oracle.yaml, then restart the exporter."
               description_zh: "query-exporter 不再執行 oracle_wait_time（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"query failed\"）與 queries_total{status=\"error\"}。修正 rule-packs/exporters/oracle.yaml 的 SQL 後重啟 exporter。"
               runbook_url: ""
@@ -925,10 +925,10 @@ tests:
               severity: info
               tenant: t-a
             exp_annotations:
+              platform_summary: "t-a: PGA_AGGREGATE_LIMIT is 0, so OracleHighPGAUsage cannot fire — set the limit or disable oracle_pga_usage_percent"
+              platform_summary_zh: "t-a：PGA_AGGREGATE_LIMIT 為 0，OracleHighPGAUsage 不會響 — 設定上限，或停用 oracle_pga_usage_percent"
               summary: "Oracle PGA_AGGREGATE_LIMIT is not set on t-a: the PGA alert stays silent"
               summary_zh: "t-a 的 Oracle 沒有設定 PGA_AGGREGATE_LIMIT：PGA 告警不會響"
-              platform_summary: "t-a: PGA_AGGREGATE_LIMIT is 0, so oracle_pga_usage_percent has nothing to measure against"
-              platform_summary_zh: "t-a：PGA_AGGREGATE_LIMIT 為 0，oracle_pga_usage_percent 沒有可比的上限"
               description: "Database a1 of this tenant runs with PGA_AGGREGATE_LIMIT = 0 (no limit), so its PGA share is not computed and OracleHighPGAUsage cannot fire for it, although oracle_pga_usage_percent is set. Set PGA_AGGREGATE_LIMIT, or write \"disable\" for oracle_pga_usage_percent to end this notice."
               description_zh: "這個租戶的資料庫 a1 的 PGA_AGGREGATE_LIMIT 為 0（沒有上限），所以不計算它的 PGA 比例，即使設了 oracle_pga_usage_percent，OracleHighPGAUsage 也不會為它而響。設定 PGA_AGGREGATE_LIMIT，或把 oracle_pga_usage_percent 寫成 \"disable\" 就會結束這則提醒。"
               runbook_url: ""
@@ -940,10 +940,10 @@ tests:
               severity: info
               tenant: t-m
             exp_annotations:
+              platform_summary: "t-m: PGA_AGGREGATE_LIMIT is 0, so OracleHighPGAUsage cannot fire — set the limit or disable oracle_pga_usage_percent"
+              platform_summary_zh: "t-m：PGA_AGGREGATE_LIMIT 為 0，OracleHighPGAUsage 不會響 — 設定上限，或停用 oracle_pga_usage_percent"
               summary: "Oracle PGA_AGGREGATE_LIMIT is not set on t-m: the PGA alert stays silent"
               summary_zh: "t-m 的 Oracle 沒有設定 PGA_AGGREGATE_LIMIT：PGA 告警不會響"
-              platform_summary: "t-m: PGA_AGGREGATE_LIMIT is 0, so oracle_pga_usage_percent has nothing to measure against"
-              platform_summary_zh: "t-m：PGA_AGGREGATE_LIMIT 為 0，oracle_pga_usage_percent 沒有可比的上限"
               description: "Database m1 of this tenant runs with PGA_AGGREGATE_LIMIT = 0 (no limit), so its PGA share is not computed and OracleHighPGAUsage cannot fire for it, although oracle_pga_usage_percent is set. Set PGA_AGGREGATE_LIMIT, or write \"disable\" for oracle_pga_usage_percent to end this notice."
               description_zh: "這個租戶的資料庫 m1 的 PGA_AGGREGATE_LIMIT 為 0（沒有上限），所以不計算它的 PGA 比例，即使設了 oracle_pga_usage_percent，OracleHighPGAUsage 也不會為它而響。設定 PGA_AGGREGATE_LIMIT，或把 oracle_pga_usage_percent 寫成 \"disable\" 就會結束這則提醒。"
               runbook_url: ""

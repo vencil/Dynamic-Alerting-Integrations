@@ -106,12 +106,12 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: query-exporter query {{ $labels.query }} stopped while\
-    \ the database answers — the alerts on its metrics are silent'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：資料庫有回應，但 query-exporter 的查詢 {{ $labels.query }} 已停止 — 讀它指標的告警不會響'\n     \
-    \ runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ {{ $labels.tenant }}: query-exporter stopped running query {{ $labels.query\
+    \ }} — the alerts on its metrics are silent while the database answers'\n    \
+    \  platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：query-exporter 已停止執行查詢 {{ $labels.query }} — 資料庫有回應，但讀它指標的告警不會響'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: Oracle query {{ $labels.query }} stopped on {{ $labels.instance\
     \ }}\n      summary_zh: '{{ $labels.instance }} 上的 Oracle 查詢 {{ $labels.query\
@@ -297,45 +297,45 @@ data:
     \ oracle_pga_usage_percent 寫成 \"disable\" 就會結束這則提醒。\n      owner: '{{ with query\
     \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
     \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '{{ $labels.tenant }}: PGA_AGGREGATE_LIMIT is 0, so oracle_pga_usage_percent\
-    \ has nothing to measure against'\n      platform_summary_zh: '{{ $labels.tenant\
-    \ }}：PGA_AGGREGATE_LIMIT 為 0，oracle_pga_usage_percent 沒有可比的上限'\n      runbook_url:\
+    \ '{{ $labels.tenant }}: PGA_AGGREGATE_LIMIT is 0, so OracleHighPGAUsage cannot\
+    \ fire — set the limit or disable oracle_pga_usage_percent'\n      platform_summary_zh:\
+    \ '{{ $labels.tenant }}：PGA_AGGREGATE_LIMIT 為 0，OracleHighPGAUsage 不會響 — 設定上限，或停用\
+    \ oracle_pga_usage_percent'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: 'Oracle PGA_AGGREGATE_LIMIT is not set\
+    \ on {{ $labels.tenant }}: the PGA alert stays silent'\n      summary_zh: '{{\
+    \ $labels.tenant }} 的 Oracle 沒有設定 PGA_AGGREGATE_LIMIT：PGA 告警不會響'\n      tier:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: OracleHighSessionUtilization\n\
+    \    expr: 'tenant:oracle_session_utilization:ratio > 0.85\n\n      unless on(tenant)\n\
+    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
+    \ 5m\n    labels:\n      maintenance: mute\n      severity: warning\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: 'Session utilization:\
+    \ {{ $value | humanizePercentage }}'\n      description_zh: Session 使用率：{{ $value\
+    \ | humanizePercentage }}\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Oracle session limit approaching — capacity action needed'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：Oracle session 限制即將達到 — 需採取容量擴增行動'\n      runbook_url:\
     \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ 'Oracle PGA_AGGREGATE_LIMIT is not set on {{ $labels.tenant }}: the PGA alert\
-    \ stays silent'\n      summary_zh: '{{ $labels.tenant }} 的 Oracle 沒有設定 PGA_AGGREGATE_LIMIT：PGA\
-    \ 告警不會響'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: OracleHighSessionUtilization\n    expr: 'tenant:oracle_session_utilization:ratio\
-    \ > 0.85\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
-    } == 1)\n\n      '\n    for: 5m\n    labels:\n      maintenance: mute\n      severity:\
-    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ 'Session utilization: {{ $value | humanizePercentage }}'\n      description_zh:\
-    \ Session 使用率：{{ $value | humanizePercentage }}\n      owner: '{{ with query (printf\
+    \ Oracle session limit approaching on {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 上 Oracle session 限制即將達到'\n      tier: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
-    \ Oracle session limit approaching — capacity action needed'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：Oracle session 限制即將達到 — 需採取容量擴增行動'\n      runbook_url: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Oracle session\
-    \ limit approaching on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
-    \ }} 上 Oracle session 限制即將達到'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    - name: oracle-unset-thresholds\n  rules:\n  - alert: OracleThresholdNotConfigured\n\
-    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
-    oracle\\\"})\\n  and on(tenant)\\n  (query_interval{query=\\\"oracle_liveness\\\
-    \", job=\\\"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n\
-    \      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
-    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
-    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
-    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: oracle-unset-thresholds\n\
+    \  rules:\n  - alert: OracleThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
+    \ pod) (user_threshold_unset{pack=\\\"oracle\\\"})\\n  and on(tenant)\\n  (query_interval{query=\\\
+    \"oracle_liveness\\\", job=\\\"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 30m\n   \
+    \ labels:\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
+    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
+    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
+    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
+    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \

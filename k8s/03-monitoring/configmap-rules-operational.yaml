@@ -21,7 +21,13 @@ data:
     \ in TSDB but notifications suppressed.\n      description_zh: '{{ $labels.tenant\
     \ }} 的警告等級告警將被記錄到 TSDB 但通知會被抑制。'\n      owner: '{{ with query (printf `topk(1,\
     \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: silent mode on for warning — warning\
+    \ alerts are recorded but not notified'\n      platform_summary_zh: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：警告等級靜默中\
+    \ — 警告告警照常記錄，但不發通知'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: Silent mode (warning) active for {{ $labels.tenant }}\n\
     \      summary_zh: '{{ $labels.tenant }} 的靜默模式（警告級別）已啟用'\n      tier: '{{ with\
@@ -34,7 +40,13 @@ data:
     \ in TSDB but notifications suppressed.\n      description_zh: '{{ $labels.tenant\
     \ }} 的嚴重等級告警將被記錄到 TSDB 但通知會被抑制。'\n      owner: '{{ with query (printf `topk(1,\
     \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: silent mode on for critical — critical\
+    \ alerts are recorded but not notified'\n      platform_summary_zh: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：嚴重等級靜默中\
+    \ — 嚴重告警照常記錄，但不發通知'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: Silent mode (critical) active for {{ $labels.tenant }}\n\
     \      summary_zh: '{{ $labels.tenant }} 的靜默模式（嚴重級別）已啟用'\n      tier: '{{ with\
@@ -47,21 +59,34 @@ data:
     \ fires for the same metric_group.\n      description_zh: 當相同指標群組的嚴重等級告警觸發時，{{\
     \ $labels.tenant }} 的警告通知會被抑制。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: Severity dedup enabled for {{ $labels.tenant }}\n      summary_zh:\
-    \ '{{ $labels.tenant }} 已啟用嚴重等級去重'\n      tier: '{{ with query (printf `topk(1,\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: severity dedup on — a warning is not notified while critical\
+    \ fires for the same metric_group'\n      platform_summary_zh: '[{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：嚴重度去重已開啟\
+    \ — 同一指標群組的嚴重告警觸發時，警告不發通知'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: Severity dedup enabled for {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 已啟用嚴重等級去重'\n      tier: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: TenantConfigEvent\n\
+    \    expr: max without(instance, pod) (da_config_event) == 1\n    for: 0s\n  \
+    \  labels:\n      maintenance: page\n      severity: warning\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: 'Timed config for tenant\
+    \ {{ $labels.tenant }} has expired and auto-deactivated. Event: {{ $labels.event\
+    \ }}. Reason: {{ $labels.reason }}. Please update or remove the expired config\
+    \ entry.'\n      description_zh: '{{ $labels.tenant }} 的定時組態已過期並自動停用。事件：{{ $labels.event\
+    \ }}。原因：{{ $labels.reason }}。請更新或移除過期的組態項目。'\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ timed config expired and was deactivated ({{ $labels.event }}) — update or remove\
+    \ the expired entry'\n      platform_summary_zh: '[{{ with query (printf `topk(1,\
     \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}'\n  - alert: TenantConfigEvent\n    expr: max without(instance,\
-    \ pod) (da_config_event) == 1\n    for: 0s\n    labels:\n      maintenance: page\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Timed config for tenant {{ $labels.tenant }} has expired\
-    \ and auto-deactivated. Event: {{ $labels.event }}. Reason: {{ $labels.reason\
-    \ }}. Please update or remove the expired config entry.'\n      description_zh:\
-    \ '{{ $labels.tenant }} 的定時組態已過期並自動停用。事件：{{ $labels.event }}。原因：{{ $labels.reason\
-    \ }}。請更新或移除過期的組態項目。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}：定時組態已過期並停用（{{ $labels.event }}）—\
+    \ 請更新或移除過期的項目'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: 'Config expired for {{ $labels.tenant }}: {{ $labels.event\
     \ }}'\n      summary_zh: '{{ $labels.tenant }} 的組態已過期：{{ $labels.event }}'\n \

@@ -305,6 +305,8 @@ tests:
               severity: warning
               da_cluster: west
             exp_annotations:
+              platform_summary: "kube-state-metrics exposes no pod labels, so version-specific CPU thresholds never match — set --metric-labels-allowlist=pods=[app.kubernetes.io/version] on it in cluster west"
+              platform_summary_zh: "kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上 — 請為叢集 west 的 kube-state-metrics 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]"
               summary: "Version-aware thresholds declared but kube-state-metrics exposes no pod labels in cluster west — feature inert"
               summary_zh: "已宣告版本專屬閾值，但叢集 west 的 kube-state-metrics 未暴露 pod 標籤 — 功能靜默失效"
               description: "1 version-specific container CPU threshold(s) declared and tenant pods are running in cluster west, but that cluster's kube-state-metrics emits no pod labels at all. Set KSM --metric-labels-allowlist=pods=[app.kubernetes.io/version] there."
@@ -392,6 +394,8 @@ tests:
         exp_alerts:
           - exp_labels: {maintenance: page, severity: warning, da_cluster: east}
             exp_annotations:
+              platform_summary: "kube-state-metrics exposes no pod labels, so version-specific CPU thresholds never match — set --metric-labels-allowlist=pods=[app.kubernetes.io/version] on it in cluster east"
+              platform_summary_zh: "kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上 — 請為叢集 east 的 kube-state-metrics 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]"
               summary: "Version-aware thresholds declared but kube-state-metrics exposes no pod labels in cluster east — feature inert"
               summary_zh: "已宣告版本專屬閾值，但叢集 east 的 kube-state-metrics 未暴露 pod 標籤 — 功能靜默失效"
               description: "2 version-specific container CPU threshold(s) declared and tenant pods are running in cluster east, but that cluster's kube-state-metrics emits no pod labels at all. Set KSM --metric-labels-allowlist=pods=[app.kubernetes.io/version] there."
@@ -402,6 +406,8 @@ tests:
               tier: ""
           - exp_labels: {maintenance: page, severity: warning, da_cluster: west}
             exp_annotations:
+              platform_summary: "kube-state-metrics exposes no pod labels, so version-specific CPU thresholds never match — set --metric-labels-allowlist=pods=[app.kubernetes.io/version] on it in cluster west"
+              platform_summary_zh: "kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上 — 請為叢集 west 的 kube-state-metrics 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]"
               summary: "Version-aware thresholds declared but kube-state-metrics exposes no pod labels in cluster west — feature inert"
               summary_zh: "已宣告版本專屬閾值，但叢集 west 的 kube-state-metrics 未暴露 pod 標籤 — 功能靜默失效"
               description: "2 version-specific container CPU threshold(s) declared and tenant pods are running in cluster west, but that cluster's kube-state-metrics emits no pod labels at all. Set KSM --metric-labels-allowlist=pods=[app.kubernetes.io/version] there."
@@ -495,6 +501,8 @@ tests:
         exp_alerts:
           - exp_labels: {maintenance: page, severity: warning, da_cluster: west}
             exp_annotations:
+              platform_summary: "kube-state-metrics exposes no pod labels, so version-specific CPU thresholds never match — set --metric-labels-allowlist=pods=[app.kubernetes.io/version] on it in cluster west"
+              platform_summary_zh: "kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上 — 請為叢集 west 的 kube-state-metrics 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]"
               summary: "Version-aware thresholds declared but kube-state-metrics exposes no pod labels in cluster west — feature inert"
               summary_zh: "已宣告版本專屬閾值，但叢集 west 的 kube-state-metrics 未暴露 pod 標籤 — 功能靜默失效"
               description: "1 version-specific container CPU threshold(s) declared and tenant pods are running in cluster west, but that cluster's kube-state-metrics emits no pod labels at all. Set KSM --metric-labels-allowlist=pods=[app.kubernetes.io/version] there."
