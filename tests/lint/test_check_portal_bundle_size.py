@@ -223,7 +223,7 @@ def test_a_built_stylesheet_is_held_to_the_css_limit(dist, delta, expected):
     assert (size > cpbs.CSS_LIMIT) is bool(expected)
     violations, stats = cpbs.run_check()
     assert _kinds(violations) == expected
-    assert stats["largest_css"]["name"] == "tailwind.css", "反空轉：它必須真的量到這個檔"
+    assert stats["largest_css"]["name"] == "/assets/dist/tailwind.css", "反空轉：它必須真的量到這個檔"
     assert stats["total_bytes"] == size, "CSS 要計入總量"
 
 
@@ -266,7 +266,7 @@ def test_a_stylesheet_both_globbed_and_linked_is_counted_once(dist, pages):
 def test_an_empty_pages_tree_fails_closed(dist, pages, argv, capsys):
     """讀不到任何頁面時不是「沒有 CSS 要量」，是版面搬家了：rc 2，不是放行。"""
     (pages / "docs" / "assets" / "shell.html").unlink()
-    with pytest.raises(RuntimeError, match="no portal pages"):
+    with pytest.raises(cpbs.NoPortalPages, match="no portal pages"):
         cpbs.run_check()
     argv("--ci")
     assert cpbs.main() == 2
@@ -282,3 +282,23 @@ def test_the_real_portal_shells_stylesheets_are_found():
     urls = cpbs.loaded_stylesheet_urls(cpbs.REPO_ROOT)
     assert "/assets/dist/tailwind.css" in urls
     assert "/assets/design-tokens.css" in urls
+
+
+@pytest.mark.parametrize("href", ["tokens.css?v=2", "tokens.css#x", "TOKENS.CSS"])
+def test_a_query_fragment_or_case_does_not_hide_a_stylesheet(dist, pages, href):
+    """`x.css?v=2` 這種 cache-busting 寫法、或大寫副檔名，不能讓樣式表悄悄出預算。"""
+    assets = pages / "docs" / "assets"
+    (assets / "shell.html").write_text(f'<link rel="stylesheet" href="{href}">\n')
+    name = href.split("?")[0].split("#")[0]
+    _write(assets, name, cpbs.CSS_LIMIT + 1)
+    violations, _ = cpbs.run_check()
+    assert _kinds(violations) == ["stylesheet-exceeded"]
+    assert violations[0]["file"] == "/assets/" + name
+
+
+def test_a_missing_hand_written_stylesheet_is_not_blamed_on_the_build(dist, pages):
+    """不是建置產物的樣式表不在磁碟上：訊息不能叫人跑 `make portal-build`。"""
+    (pages / "docs" / "assets" / "shell.html").write_text('<link rel="stylesheet" href="gone.css">\n')
+    violations, _ = cpbs.run_check()
+    assert _kinds(violations) == ["stylesheet-missing"]
+    assert "portal-build" not in violations[0]["message"]

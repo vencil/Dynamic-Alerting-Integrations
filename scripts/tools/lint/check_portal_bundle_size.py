@@ -18,6 +18,11 @@ check_portal_asset_shipping's reference scanner, the same reading that
 decides what the da-portal image must COPY. A stylesheet a page loads that
 is not on disk is a violation (``stylesheet-missing``), so a build that
 stops writing ``tailwind.css`` cannot pass by having nothing to measure.
+A query or fragment on the URL (``x.css?v=2``) is dropped before the
+lookup. Not covered: a stylesheet whose URL is assembled at runtime outside
+``dist/`` (``'themes/' + name + '.css'``) — the scanner can only prove its
+directory, and only ``dist/`` is globbed. Violations and stats name a
+stylesheet by its ``/assets/`` URL, since two folders feed the list.
 
 Headroom is generous (~2-4x current). The intent is *catch accidents,
 not chase optimization*: a moment.js / lodash full-bundle will trip the
@@ -57,6 +62,10 @@ DIST_DIR = REPO_ROOT / "docs" / "assets" / "dist"
 # DIST_DIR, so tests point both at a synthetic tree.
 PAGES_ROOT = REPO_ROOT
 
+
+class NoPortalPages(Exception):
+    """No page or source to read the loaded stylesheets from: no verdict (rc 2)."""
+
 # Budgets in bytes
 PER_TOOL_LIMIT = 100 * 1024          # 100 KB
 SHARED_CHUNK_LIMIT = 200 * 1024      # 200 KB
@@ -83,7 +92,7 @@ def loaded_stylesheet_urls(root: Path) -> List[str]:
     """``/assets/...css`` URLs the portal's pages and bundled sources load."""
     files = _shipping.scan_files(root)
     if not files:
-        raise RuntimeError(
+        raise NoPortalPages(
             f"no portal pages or sources under {root}: the layout "
             f"check_portal_asset_shipping.scan_files() reads has moved"
         )
@@ -92,7 +101,8 @@ def loaded_stylesheet_urls(root: Path) -> List[str]:
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8", errors="replace")
         for _expr, url in _shipping.extract_references(rel, text):
-            if url.endswith(".css"):
+            url = url.split("#", 1)[0].split("?", 1)[0]
+            if url.lower().endswith(".css"):
                 urls.add(url)
     return sorted(urls)
 
@@ -106,14 +116,16 @@ def _url_to_path(url: str) -> Path:
     return PAGES_ROOT / "docs" / "assets" / rest
 
 
-def shipped_stylesheets() -> tuple[List[Path], List[str]]:
-    """(stylesheets on disk, loaded URLs that have no file)."""
-    found = {p.resolve(): p for p in DIST_DIR.glob("*.css")}
+def shipped_stylesheets() -> tuple[List[tuple[str, Path]], List[str]]:
+    """([(url, path)] of stylesheets on disk, loaded URLs that have no file)."""
+    dist_url = _shipping.ASSETS_URL + "dist/"
+    found = {p.resolve(): (dist_url + p.name, p)
+             for p in DIST_DIR.iterdir() if p.is_file() and p.suffix.lower() == ".css"}
     missing: List[str] = []
     for url in loaded_stylesheet_urls(PAGES_ROOT):
         path = _url_to_path(url)
         if path.is_file():
-            found.setdefault(path.resolve(), path)
+            found.setdefault(path.resolve(), (url, path))
         else:
             missing.append(url)
     return [found[k] for k in sorted(found)], missing
@@ -186,26 +198,29 @@ def run_check() -> tuple[List[Dict], Dict]:
             "file": url,
             "message": (
                 f"{url} is loaded by a portal page but is not on disk. "
-                f"Run `make portal-build`; if it ran, the build stopped "
-                f"writing this stylesheet."
+                + ("Run `make portal-build`; if it ran, the build stopped "
+                   "writing this stylesheet."
+                   if url.startswith(_shipping.ASSETS_URL + "dist/") else
+                   "It is not a build output: the page links a file that is "
+                   "not in docs/assets/.")
             ),
         })
-    for css in stylesheets:
+    for url, css in stylesheets:
         size = css.stat().st_size
         stats["total_bytes"] += size
         stats["file_count"] += 1
         stats["css_count"] += 1
         if size > stats["largest_css"]["bytes"]:
-            stats["largest_css"] = {"name": css.name, "bytes": size}
+            stats["largest_css"] = {"name": url, "bytes": size}
         if size > CSS_LIMIT:
             violations.append({
                 "severity": "error",
                 "kind": "stylesheet-exceeded",
-                "file": css.name,
+                "file": url,
                 "size": size,
                 "limit": CSS_LIMIT,
                 "message": (
-                    f"stylesheet {css.name} is {fmt_kb(size)} "
+                    f"stylesheet {url} is {fmt_kb(size)} "
                     f"(limit {fmt_kb(CSS_LIMIT)}). For tailwind.css: look for a "
                     f"content glob or safelist that pulls in far more classes "
                     f"than the bundle uses, or a plugin that emits every variant."
@@ -237,7 +252,7 @@ def main() -> "int | Report":
 
     try:
         violations, stats = run_check()
-    except RuntimeError as exc:  # no pages to read: no verdict, never a pass
+    except NoPortalPages as exc:  # no verdict, never a pass
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
     status = EXIT_VIOLATION if args.ci and violations else EXIT_OK
@@ -255,7 +270,7 @@ def main() -> "int | Report":
             "summary": {"errors": len(violations)},
         }, status)  # #3216: run() encodes it
     else:
-        print(f"Portal dist budget check ({stats['file_count']} files, "
+        print(f"Portal shipped JS + CSS budget check ({stats['file_count']} files, "
               f"{fmt_mb(stats['total_bytes'])} total)")
         if stats["largest_tool"]["name"]:
             t = stats["largest_tool"]
