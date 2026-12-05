@@ -2314,6 +2314,21 @@ jobs:
         # (full lodash bundle, etc.) without chasing micro-optimization.
         run: python3 scripts/tools/lint/check_portal_bundle_size.py --ci
 
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - name: Third-party loads in the built bundles (#4527)
+        # The only leg that has dist: here a missing dist fails instead of
+        # skipping. The CSP check, the boundary, runs with the Python tests.
+        env:
+          PORTAL_DIST_REQUIRED: '1'
+          VIBE_TEST_GO_BINARIES: skip
+        run: |
+          pip install pytest pyyaml -c requirements/ci-constraints.txt
+          python -m pytest -q tests/shared/test_portal_third_party_origins.py -k built_bundles
+
       - name: Run Vitest unit tests
         working-directory: tools/portal
         run: npm run test

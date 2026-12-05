@@ -38,8 +38,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PORTAL_DIR = REPO_ROOT / "tools" / "portal"
 
 #: The build's own virtual modules (build.mjs's plugins), generated code with
-#: no user text: ``lucide-virtual:lucide-react`` reads ``window.lucideReact``.
-VIRTUAL_NAMESPACES = ("lucide-virtual",)
+#: no user text. None today: lucide-react, the last one, is bundled from
+#: node_modules since #4527, so any namespaced input is refused.
+VIRTUAL_NAMESPACES: tuple[str, ...] = ()
 
 _NAMESPACED = re.compile(r"^([\w-]+):")
 

@@ -759,7 +759,7 @@ Self-Review-Pass-2:
 
 只有兩條 module syntax 特別 handled（regex transform）：
 - ✅ `import React, { ... } from 'react'` — 改成 `const { ... } = React;`
-- ✅ `import { Icon } from 'lucide-react'` — 改成 `const Icon = window.lucideReact.Icon || fallback;`
+- ✅ `import { Icon } from 'lucide-react'` — 當時改寫成讀 CDN 載入的全域變數（⛔ 已失效：#4527 起 lucide-react 由 build 從 lockfile 打包，頁面上沒有 `window.lucideReact`，也沒有備援圖示；照常 `import { Icon } from 'lucide-react'` 即可）
 - ✅ `export default function Component()` — Babel + jsx-loader handle; component 渲染
 
 其他 module syntax 全 break：
@@ -778,7 +778,7 @@ Self-Review-Pass-2:
 
 **Mechanical safety net** ✅ S#93 PR：`scripts/tools/lint/check_jsx_loader_compat.py` 偵測 `^export (function|const|let|var|class)`（不含 default）/ `import .* from '<X>'`（X ∉ {react, lucide-react}）/ `require\(`，FATAL on hit；commit-time catch 而非 CI runtime 才暴露。Per-line escape 用 `<!-- jsx-loader-compat: ignore -->`（3-line lookback）。
 
-**現況（TD-030z 之後）**：jsx-loader 已改為只載 esbuild ESM dist bundle，Babel-standalone / `transformImports` / frontmatter dependency-walk 全數移除（legacy 實作見 git history pre-#264）。Runtime 層面 named export 與相對路徑 import 已合法（tabs 即用 `export { X };` + named import）；但 `check_jsx_loader_compat.py` 保留為 commit-time convention gate（#826 起 pre-commit filter 已對齊新路徑），掃 `tools/portal/src/`：宣告式命名 export（`export function/const/let/var/class` 開頭）仍 FATAL、bare specifier import 仍僅允許 `react` / `lucide-react`（react 由 build 打包、lucide-react 由 `build.mjs` 虛擬化成 `window.lucideReact` 讀取）、相對路徑 import 放行。Cross-tool reuse 正解已從「front-matter dependencies + window self-register」改為直接 ESM import（#825 將三個 tab 全面改為 ESM import 即此模式）。
+**現況（TD-030z 之後）**：jsx-loader 已改為只載 esbuild ESM dist bundle，Babel-standalone / `transformImports` / frontmatter dependency-walk 全數移除（legacy 實作見 git history pre-#264）。Runtime 層面 named export 與相對路徑 import 已合法（tabs 即用 `export { X };` + named import）；但 `check_jsx_loader_compat.py` 保留為 commit-time convention gate（#826 起 pre-commit filter 已對齊新路徑），掃 `tools/portal/src/`：宣告式命名 export（`export function/const/let/var/class` 開頭）仍 FATAL、bare specifier import 仍僅允許 `react` / `lucide-react`（兩者都由 build 從 `tools/portal` 的 lockfile 打包；lucide-react 在 #4527 之前是從 CDN 載入的 `window.lucideReact`）、相對路徑 import 放行。Cross-tool reuse 正解已從「front-matter dependencies + window self-register」改為直接 ESM import（#825 將三個 tab 全面改為 ESM import 即此模式）。
 
 **Cross-refs**：PR #182 amend commit `6e16a65`（routing-trace.jsx fix）；`docs/internal/jsx-multi-file-pattern.md`（multi-file 拆分模式；其 dep-chain 敘述為 legacy 時代背景）。
 
@@ -954,7 +954,7 @@ For non-state assertions (input fields, headings, etc.) the regular `.toBeVisibl
 
 - **Closed set** (lint OK)：finite enumeration that doesn't grow. Examples:
   - **RTL `getBy*` family** (`getByDisplayValue` / `getByLabelText` / `getByPlaceholderText` / `getByAltText`) — RTL has these 4 + a few more, stable, no plans to add more in 2026. S#96 PR #186 `check_playwright_rtl_drift.py` lints this set ✓.
-  - **Portal bare-import allowlist** (`react`, `lucide-react`, exact two strings) — originally pinned by jsx-loader.html `transformImports` regex（TD-030z 已移除）；現由 `check_jsx_loader_compat.py` 的 allowlist + `tools/portal/build.mjs`（react bundled / lucide-react 虛擬化）pin，growing the set requires editing lint + build. S#93 PR #183 lints this ✓.
+  - **Portal bare-import allowlist** (`react`, `lucide-react`, exact two strings) — originally pinned by jsx-loader.html `transformImports` regex（TD-030z 已移除）；現由 `check_jsx_loader_compat.py` 的 allowlist + `tools/portal/build.mjs`（react 與 lucide-react 皆從 lockfile 打包，#4527）pin，growing the set requires editing lint + build. S#93 PR #183 lints this ✓.
   - **Hard-coded reserved patterns** like `_*` config keys, `--no-verify` flag, `subprocess.run(timeout=)` keyword arg — language/library spec-defined, stable.
 
 - **Open set** (lint = whack-a-mole, ❌ wrong shape)：grows over time without your control. Examples:
