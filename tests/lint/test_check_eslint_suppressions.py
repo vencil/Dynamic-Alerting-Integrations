@@ -763,7 +763,23 @@ def test_a_rise_the_base_text_already_has_under_the_new_rules_is_a_note(repo, ca
            _supp({"src/a.jsx": {"da/no-hardcoded-px": {"count": 1}}}))
     rc, out = _run(base, capsys)
     assert rc == 0, out
-    assert "src/a.jsx: da/no-hardcoded-px count rose 0 -> 1; the base text already has 1" in out
+    assert ("src/a.jsx: da/no-hardcoded-px count rose 0 -> 1; the file did not change and "
+            "its text already has 1") in out
+
+
+@needs_eslint
+def test_a_widened_rise_in_a_changed_file_does_not_claim_old_code(repo, capsys):
+    """The same value moved within a changed file looks exactly like the
+    widening: the note must not call it old code, and asks for the diff."""
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": WIDENED + BODY})
+    _write(repo, "tools/portal/src/a.jsx", BODY + WIDENED)
+    _write(repo, cps.SUPPRESSIONS_REL,
+           _supp({"src/a.jsx": {"da/no-hardcoded-px": {"count": 1}}}))
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "src/a.jsx: da/no-hardcoded-px count rose 0 -> 1, no more than the base text" in out
+    assert "cannot be told apart: check its diff" in out
+    assert "not new code" not in out
 
 
 @needs_eslint

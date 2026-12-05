@@ -338,24 +338,33 @@ def rises(head: Suppressions, base: Suppressions, renames: Dict[str, str],
 
 def compare(head: Suppressions, base: Suppressions, renames: Dict[str, str], rules,
             base_rules=None, base_text_counts: Dict[str, Counter] | None = None,
-            notes: List[str] | None = None) -> List[str]:
+            notes: List[str] | None = None, changed=frozenset()) -> List[str]:
     """One line per finding: a rule not in ``rules`` is suppressed, or a
     file's count of a rule is above its base count of that same rule (see
     rises()). A rise is not a finding when the file's BASE text, linted with
     this change's rules (``base_text_counts``, by repo path), already has at
     least that many reports: the rule itself was widened by this change, and
     the new count is the old code under the new rule (#4476). It is listed
-    in ``notes`` for a reviewer instead. A changed file's new reports are
-    caught by new_reports() whatever the counts say."""
+    in ``notes`` for a reviewer instead. A changed file's reports with a
+    value the base does not have are caught by new_reports() whatever the
+    counts say; a value the base already has, moved within a changed file
+    (``changed``: repo paths), cannot be told from the widening, and the
+    note says so instead of calling it old code."""
     findings, rose = rises(head, base, renames, rules, base_rules)
     base_text_counts = base_text_counts or {}
     for path, old, rule, before, count in rose:
         via = f" (renamed from {old})" if old != path else ""
         had = base_text_counts.get(f"{PORTAL_REL}/{path}", Counter()).get(rule, 0)
         if count <= had:
-            if notes is not None:
-                notes.append(f"{path}{via}: {rule} count rose {before} -> {count}; the base "
-                             f"text already has {had} under this change's rules (rule widened)")
+            if notes is not None and f"{PORTAL_REL}/{path}" in changed:
+                notes.append(f"{path}{via}: {rule} count rose {before} -> {count}, no more than "
+                             f"the base text has under this change's rules ({had}); the file "
+                             "changed, and a value the base has moved within it cannot be told "
+                             "apart: check its diff")
+            elif notes is not None:
+                notes.append(f"{path}{via}: {rule} count rose {before} -> {count}; the file did "
+                             f"not change and its text already has {had} under this change's "
+                             "rules (rule widened, not new code)")
             continue
         findings.append(f"{path}{via}: {rule} count rose {before} -> {count} "
                         f"against the diff base")
@@ -595,10 +604,11 @@ def main(argv: List[str] | None = None) -> int:
 
     notes: List[str] = []
     findings = compare(head, base_supp, renames, rules, base_rules,
-                       base_report_counts(by_key), notes) + reports
+                       base_report_counts(by_key), notes, changed) + reports
     if notes:
-        print(f"note: a rule this change widened reports more in the base text itself; "
-              "these counts are the new baseline, not new code. A reviewer must confirm:")
+        print("note: counts that rose no higher than the base text's own reports under this "
+              "change's rules (a widened rule); they are the new baseline. A reviewer must "
+              "confirm:")
         for line in notes:
             print(f"  {line}")
     for rule in sorted(set(rules) - set(base_rules)):

@@ -120,34 +120,53 @@ export const HEX_ALLOWED = new Set(['#fff', '#000', '#ffffff', '#000000']);
  * An issue number (`(#3778)`, `PR #944`) has only decimal digits, so a match
  * with a letter a–f is always a color. A digits-only match (`#333`, `#1302`)
  * is a color only where the text is styling (#4476):
- *   - the string is the hex alone (`'#333'`);
+ *   - inside a Tailwind arbitrary value: `bg-[#333]`, `border-[color:#444]`;
+ *   - the string is the hex alone (`'#333'`), except JSX text (`<p>#304</p>`
+ *     is a reference shown to the reader) and a link target (LINK_NAMES);
  *   - it sits in a CSS declaration `prop: …` (lowercase property name, same
  *     declaration): `border: 1px solid #333`, `.x{color:#444}` — unless the
  *     hex opens a parenthesis that follows no function name, as in
- *     `tiers: busy 10–30 (#944)` (`linear-gradient(#111` is still CSS);
- *   - it is an attribute value in markup: `fill="#333"`;
- *   - the string is (a branch of) the value of a property or JSX attribute
- *     whose name is about color (COLOR_NAME_RE, any case and position:
- *     `borderColor`, `bg`-less `background`, `stopColor`, `boxShadow`).
+ *     `tiers: busy 10–30 (#944)`;
+ *   - it is an argument of a CSS function: `linear-gradient(#111, #222)`;
+ *   - it is an attribute value in markup (`fill="#333"`), not a link
+ *     target (`href="#303"` is an anchor);
+ *   - the string is (a branch of, an argument or array element in) the
+ *     value of a property, JSX attribute or `x.style.y =` assignment whose
+ *     name is about color (isColorName: `borderColor`, `background`,
+ *     `stopColor`, `boxShadow`; not `backgroundJob`, `fillRate`).
  * Anything else — prose, `desc: '… (#3778)'`, a template of help text — is
  * read as an issue number and not reported.
  */
 export const HEX_CSS_DECL_BEFORE_RE = /(?:^|[\s;{"'`])[a-z][a-z-]*\s*:[^;{}\n]*$/;
 export const HEX_BARE_PAREN_BEFORE_RE = /(?:^|[^\w-])\(\s*$/;
-export const HEX_ATTR_BEFORE_RE = /[\w-]\s*=\s*["']?$/;
-export const COLOR_NAME_RE = /colou?r|background|border|fill|stroke|shadow|outline|gradient/i;
+export const HEX_CSS_FUNC_BEFORE_RE = /[a-z][a-z-]*\([^()]*$/;
+/** A Tailwind arbitrary value: `bg-[#333]`, `text-[color:#444]` (not a `[#123]` link label). */
+export const HEX_ARBITRARY_BEFORE_RE = /[\w:]-\[[^\]\s]*$/;
+export const HEX_ATTR_BEFORE_RE = /([\w:-]+)\s*=\s*["']?$/;
+/** Attributes whose `#…` value is a fragment link, not a color. */
+export const LINK_NAMES = new Set(['href', 'xlink:href', 'xlinkHref', 'to', 'id', 'action', 'src']);
+/**
+ * A name about color: ending in color / colour / shadow / gradient
+ * (`borderColor`, `stopColor`, `boxShadow`), or a CSS property whose value
+ * holds a color (`background`, `border`, `borderTop`, `outline`, `fill`,
+ * `stroke`); kebab or camel case. `backgroundJob` and `fillRate` are not.
+ */
+export const isColorName = (name) => /(?:colou?r|shadow|gradient)$/i.test(name)
+  || /^(?:background(?:-?image)?|border(?:-?(?:top|right|bottom|left|block|inline)(?:-?(?:start|end))?)?|outline|fill|stroke)$/i.test(name);
 
 /**
- * The name of the property or JSX attribute a string is the value of,
- * through ternary branches, `&&` / `||` / `??`, a template, `{…}`; null
- * otherwise (a call argument, an array element, a bare expression).
+ * The name of the property, JSX attribute or style assignment a string is
+ * the value of, through ternary branches, `&&` / `||` / `??`, a template,
+ * `{…}`, a call's arguments and an array's elements; null otherwise. An
+ * assignment to `x.style.y` names `y`.
  */
 const slotName = (node) => {
   let child = node;
   let parent = node.parent;
   while (parent) {
     if (parent.type === 'TemplateLiteral' || parent.type === 'JSXExpressionContainer'
-        || parent.type === 'LogicalExpression'
+        || parent.type === 'LogicalExpression' || parent.type === 'ArrayExpression'
+        || (parent.type === 'CallExpression' && parent.callee !== child)
         || (parent.type === 'ConditionalExpression' && parent.test !== child)) {
       child = parent;
       parent = parent.parent;
@@ -155,6 +174,9 @@ const slotName = (node) => {
     }
     if (parent.type === 'Property' && parent.value === child) return keyName(parent);
     if (parent.type === 'JSXAttribute' && parent.name.type === 'JSXIdentifier') return parent.name.name;
+    if (parent.type === 'AssignmentExpression' && parent.right === child
+        && parent.left.type === 'MemberExpression' && !parent.left.computed
+        && parent.left.property.type === 'Identifier') return parent.left.property.name;
     return null;
   }
   return null;
@@ -163,17 +185,21 @@ const slotName = (node) => {
 /** Whether the hex match at `index` of `text` (held by `node`) is a color. */
 export const isColorHex = (node, text, index, hex) => {
   if (/[a-f]/i.test(hex)) return true;
-  if (text.trim() === hex) return true;
   // Only the current declaration matters: cut at the last `;` `{` `}` or
   // line break (keeping it, the boundary the patterns anchor on), so a long
   // template is not rescanned from its start for every match.
   let cut = -1;
   for (const c of [';', '{', '}', '\n']) cut = Math.max(cut, text.lastIndexOf(c, index - 1));
   const before = text.slice(Math.max(cut, 0), index);
-  if (HEX_CSS_DECL_BEFORE_RE.test(before) && !HEX_BARE_PAREN_BEFORE_RE.test(before)) return true;
-  if (HEX_ATTR_BEFORE_RE.test(before)) return true;
+  if (HEX_ARBITRARY_BEFORE_RE.test(before)) return true;
   const name = slotName(node);
-  return name !== null && COLOR_NAME_RE.test(name);
+  if (name !== null && LINK_NAMES.has(name)) return false;
+  if (text.trim() === hex && node.type !== 'JSXText') return true;
+  if (HEX_CSS_DECL_BEFORE_RE.test(before) && !HEX_BARE_PAREN_BEFORE_RE.test(before)) return true;
+  if (HEX_CSS_FUNC_BEFORE_RE.test(before)) return true;
+  const attr = HEX_ATTR_BEFORE_RE.exec(before);
+  if (attr) return !LINK_NAMES.has(attr[1]);
+  return name !== null && isColorName(name);
 };
 
 export const noHardcodedHex = {

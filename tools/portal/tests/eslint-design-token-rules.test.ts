@@ -65,6 +65,14 @@ ruleTester.run('da/no-hardcoded-hex', noHardcodedHex, {
     'const el = <Note title="see #1302" />;',
     "const a = ['#1302 note', 'tracked in #944'];",
     "const s = 'Fixed: #123';",
+    // Not color slots: names that only start with a color word, link
+    // targets, JSX text shown to the reader, a markdown link label.
+    "const r = { backgroundJob: 'job #123', fillRate: 'see #456' };",
+    'const a = <a href="#303">x</a>;',
+    'const a = <Link to={on ? "#303" : "#304"} />;',
+    "const html = '<a href=\"#303\">see</a>';",
+    'const el = <p>#304</p>;',
+    "const t = 'see [#4404](https://example.invalid)';",
   ],
   invalid: [
     { code: 'const a = "#abcdef";', errors: hex('#abcdef') },
@@ -85,7 +93,12 @@ ruleTester.run('da/no-hardcoded-hex', noHardcodedHex, {
     // Digits-only hex is a color where the text is styling (#4476): the hex
     // alone, a CSS declaration, a markup attribute, a color-named slot.
     { code: "const a = ['#333', '#666'];", errors: hex('#333', '#666') },
-    { code: 'const el = <p>#999</p>;', errors: hex('#999') },
+    // A Tailwind arbitrary value, a CSS function, a style assignment, a call
+    // argument under a color property.
+    { code: 'const el = <div className="bg-[#333] hover:text-[color:#444]" />;', errors: hex('#333', '#444') },
+    { code: "const g = 'linear-gradient(#111, #222)';", errors: hex('#111', '#222') },
+    { code: "el.style.border = '1px solid #333'; el.style.backgroundColor = on ? '#1234' : x;", errors: hex('#333', '#1234') },
+    { code: "const s = { boxShadow: fmt('0 0 4px #123') };", errors: hex('#123') },
     { code: "const css = 'border: 1px solid #333; color:#444';", errors: hex('#333', '#444') },
     { code: 'const css = `.x{box-shadow:0 0 0 1px #555}`;', errors: hex('#555') },
     { code: "const css = 'background: linear-gradient(#111, #222)';", errors: hex('#111', '#222') },
