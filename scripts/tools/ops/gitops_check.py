@@ -165,6 +165,11 @@ def check_local(dir_path: str) -> CheckResult:
     )
 
 
+#: List details whose every item the check's message already names
+#: (`check_kustomize_base` joins them into it): the text output does not
+#: print them a second time under the message (#4477).
+_NAMED_IN_MESSAGE = frozenset({"missing", "extra"})
+
 #: The ConfigMap the kustomize base `init --deploy kustomize` generates.
 KUSTOMIZE_CONFIGMAP = "threshold-config"
 
@@ -359,7 +364,7 @@ def _local(args: argparse.Namespace, timestamp: str) -> "Report | None":
                     print(f"  {key}: {value}")
                 elif isinstance(value, (int, str)):
                     print(f"  {key}: {value}")
-                elif isinstance(value, list):
+                elif isinstance(value, list) and key not in _NAMED_IN_MESSAGE:
                     # #4477: a list detail is the names a message only counts
                     # (`cannot_be_keys`, `not_read`); dropping it left the
                     # text output saying "1 path(s)" without naming one.

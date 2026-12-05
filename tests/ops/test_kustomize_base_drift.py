@@ -212,3 +212,13 @@ def test_no_da_crdecode_is_a_caller_error_not_a_verdict(tmp_path, da_guard_env, 
     assert r.returncode == 2, r.stdout + r.stderr
     assert "kustomization.yaml the way kustomize does" in r.stderr, r.stderr
     assert r.stdout == "", r.stdout
+
+
+def test_text_output_names_a_missing_file_once(tmp_path, da_tools_env):
+    """#4477: `missing` / `extra` are joined into the message itself, so the
+    text output does not itemise them again under it."""
+    conf = _conf(tmp_path, ["t-a.yaml", "t-b.yaml"])
+    base = _base(tmp_path, ["_defaults.yaml", "t-a.yaml", "gone.yaml"])
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert r.stdout.count("t-b.yaml") == 1 and r.stdout.count("gone.yaml") == 1, r.stdout

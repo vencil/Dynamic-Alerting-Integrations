@@ -647,6 +647,19 @@ def test_confd_encode_keys_and_problems(da_guard_binary) -> None:
     bad = lpt.confd_encode(["a.yaml", "t+x/b.yaml"], da_guard_binary, 60)
     assert dict(bad.keys) == {}
     assert len(bad.problems) == 1 and 'segment "t+x"' in bad.problems[0], bad.problems
+    # The line opens with the path it is about (in da-guard's redacted form).
+    assert bad.problems[0].startswith(f"'{lpt.shown_file('t+x/b.yaml')}': "), bad.problems
+
+
+@pytest.mark.parametrize("problem, line", [
+    ({"path": "a.yaml", "reason": "r1"}, "'a.yaml': r1"),
+    # a problem about a key, with no path to name: the key is named instead
+    ({"key": "k..x", "reason": "r2"}, "key 'k..x': r2"),
+])
+def test_confd_encode_problem_lines_name_their_subject(tmp_path, problem, line) -> None:
+    doc = dict(_ENC, keys={}, problems=[problem])
+    fake = _fake_da_guard(tmp_path, "cat <<'JSON'\n" + json.dumps(doc) + "\nJSON\n")
+    assert lpt.confd_encode(["a.yaml"], fake, 30).problems == (line,)
 
 
 _ENC = {"keys": {"a.yaml": "a.yaml"}, "problems": [], "marker": ".da-confd-encoding",
