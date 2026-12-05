@@ -1100,6 +1100,18 @@ def test_from_gh_reports_cannot_check_rather_than_crashing(gh_stub):
     assert "Traceback" not in proc.stderr
 
 
+def test_from_gh_an_unusable_cache_dir_is_cannot_check_named(gh_stub, tmp_path):
+    """#3981 (blind review): the shared `download_artifact` skips a run whose
+    own directory cannot be made, but the cache directory itself is the
+    caller's — every night "unreadable" and rc 0 would dress "could not
+    check" up as an INCONCLUSIVE verdict."""
+    blocker = tmp_path / "file"
+    blocker.write_text("x", encoding="utf-8")
+    proc = gh_stub("ok", runs=2, extra=("--cache-dir", str(blocker / "c")))
+    assert proc.returncode == ptw.EXIT_CANNOT_CHECK, (proc.stdout, proc.stderr)
+    assert "--cache-dir" in proc.stderr and "Traceback" not in proc.stderr
+
+
 def test_from_gh_missing_gh_binary_is_cannot_check(tmp_path):
     env = dict(os.environ, PATH=str(tmp_path))
     proc = subprocess.run(
