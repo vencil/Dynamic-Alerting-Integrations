@@ -123,6 +123,12 @@ def test_check_portal_bundle_size_walks_the_dist_tree_it_is_pointed_at(
     (dist / "tool-a.js.map").write_bytes(b"m" * 999)        # 不是 *.js
     (dist / "nested" / "deep.js").write_bytes(b"d" * 555)    # glob 不遞迴
     monkeypatch.setattr(check_portal_bundle_size, "DIST_DIR", dist)
+    # 頁面樹也換成合成的、不載入任何樣式表：真 repo 的頁面載入 design-tokens.css，
+    # 它會被算進 file_count（#4530 起 CSS 也進預算）。
+    pages = tmp_path / "pages"
+    (pages / "docs" / "assets").mkdir(parents=True)
+    (pages / "docs" / "assets" / "shell.html").write_text("<html></html>\n", encoding="utf-8")
+    monkeypatch.setattr(check_portal_bundle_size, "PAGES_ROOT", pages)
 
     argv("--json")
     rc = emit_result(check_portal_bundle_size.main())  # #3216: run()'s step — the document goes out here

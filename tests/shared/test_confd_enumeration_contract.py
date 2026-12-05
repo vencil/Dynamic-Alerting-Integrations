@@ -559,6 +559,9 @@ FLAT_OUTSIDE_POPULATION: dict[str, str] = {
     "lint/check_chart_ship_surface.py":
         "iterdir over the root of each helm/<chart> the release pipeline "
         "packages — a repo-owned tree, never a tenant conf.d (#1755)",
+    "lint/check_portal_bundle_size.py":
+        "iterdir (*.css) and glob (*.js) over docs/assets/dist — the portal "
+        "build output it budgets, a repo-owned tree (issue 4530)",
     "lint/check_orphan_lint.py":
         "globs .github/workflows",
     "lint/check_unpinned_deps.py":
