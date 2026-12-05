@@ -551,16 +551,16 @@ class TestDownloadCache:
         `download_artifact`: degrading to "not cached" costs one re-download,
         crashing costs the run.
 
-        A specific break that reddens this: remove the `except OSError` around
-        the sentinel write in `download_artifact`.
+        A specific break that reddens this: remove the `except OutputWriteError`
+        around the sentinel write in `download_artifact`.
         """
         run_id = 912
         real_write = Path.write_text
 
-        def flaky_write(self, *a, **kw):
-            if self.name == ab.DOWNLOAD_SENTINEL:
-                raise OSError(28, "No space left on device")
-            return real_write(self, *a, **kw)
+        def flaky_write(path, content, *, flag=None, **kw):
+            assert Path(path).name == ab.DOWNLOAD_SENTINEL
+            exc = OSError(28, "No space left on device")
+            raise ab.OutputWriteError(path, exc, flag=flag)
 
         def fake_gh(cmd):
             d = tmp_path / f"run-{run_id}"
@@ -571,13 +571,139 @@ class TestDownloadCache:
             return ""
 
         monkeypatch.setattr(ab, "_gh", fake_gh)
-        monkeypatch.setattr(Path, "write_text", flaky_write)
+        monkeypatch.setattr(ab, "write_repo_artifact", flaky_write)
 
         got = ab.download_artifact(run_id, tmp_path)
 
         assert got is not None, "a cache-file failure must not lose the artifact"
         assert not (tmp_path / f"run-{run_id}" / ab.DOWNLOAD_SENTINEL).exists()
         assert "could not write" in capsys.readouterr().err
+
+
+class TestCacheDirContract:
+    """#3981: what the tool itself writes under --cache-dir goes through
+    `_lib_output`, and what it reads back there is whatever is there. The
+    write gate has no row for --cache-dir (a clean run needs GitHub; its
+    NO_ROW entry names this class), so this is what holds it."""
+
+    @staticmethod
+    def _main(monkeypatch, argv, runs=(), gh_calls=None):
+        def fake_gh(cmd):
+            if gh_calls is not None:
+                gh_calls.append(cmd)
+            if cmd[:2] == ["run", "list"]:
+                import json
+                return json.dumps([{"databaseId": r, "createdAt": "", "headSha": "",
+                                    "conclusion": "success"} for r in runs])
+            return ""
+        monkeypatch.setattr(ab, "_gh", fake_gh)
+        monkeypatch.setattr(ab.shutil, "which", lambda _name: "/usr/bin/gh")
+        monkeypatch.setattr(sys, "argv", ["analyze_bench_history.py", *argv])
+        return ab.main()
+
+    @staticmethod
+    def _cached(cache, run_id, body: bytes | None):
+        d = cache / f"run-{run_id}"
+        d.mkdir(parents=True)
+        if body is not None:
+            (d / ab.ARTIFACT_FILE).write_bytes(body)
+        (d / ab.DOWNLOAD_SENTINEL).write_bytes(b"")
+        return d
+
+    def test_a_cache_dir_that_cannot_be_a_directory_is_rc_2_named(
+            self, monkeypatch, tmp_path, capsys):
+        """It was a NotADirectoryError traceback (internal error)."""
+        blocker = tmp_path / "file"
+        blocker.write_text("x", encoding="utf-8")
+        calls: list = []
+        with pytest.raises(SystemExit) as exc:
+            self._main(monkeypatch, ["--cache-dir", str(blocker / "c")], gh_calls=calls)
+        assert exc.value.code == 2
+        err = capsys.readouterr().err
+        assert "--cache-dir" in err and "Traceback" not in err, err
+        assert calls == [], "gh ran before the cache dir was judged"
+
+    def test_a_run_directory_that_cannot_be_made_skips_that_run(
+            self, monkeypatch, tmp_path, capsys):
+        (tmp_path / "run-77").write_text("squatter", encoding="utf-8")
+        calls: list = []
+        monkeypatch.setattr(ab, "_gh", lambda cmd: calls.append(cmd) or "")
+        assert ab.download_artifact(77, tmp_path, flag="--cache-dir") is None
+        assert calls == []
+        assert "run 77" in capsys.readouterr().err
+
+    def test_a_cached_fifo_is_skipped_not_read(self, monkeypatch, tmp_path, capsys):
+        """A FIFO in place of the cached file blocked the read forever."""
+        import os
+        import signal
+        good = b"BenchmarkThing0-4   \t   10\t  100 ns/op\n"
+        self._cached(tmp_path, 1, good)
+        fifo_dir = self._cached(tmp_path, 2, None)
+        os.mkfifo(fifo_dir / ab.ARTIFACT_FILE)
+
+        def hung(*_a):
+            raise AssertionError("the FIFO was opened for reading")
+        old = signal.signal(signal.SIGALRM, hung)
+        signal.alarm(20)
+        try:
+            rc = self._main(monkeypatch, ["--cache-dir", str(tmp_path), "--no-gate"],
+                            runs=(1, 2))
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old)
+        assert rc == ab.EXIT_OK
+        err = capsys.readouterr().err
+        assert "run 2: cannot read" in err and "not a regular file" in err, err
+
+    def test_a_cached_file_that_is_not_utf8_is_skipped_named(
+            self, monkeypatch, tmp_path, capsys):
+        """It was a UnicodeDecodeError internal error that ended the run."""
+        self._cached(tmp_path, 1, b"BenchmarkThing0-4   \t   10\t  100 ns/op\n")
+        self._cached(tmp_path, 2, b"\xff\xfe not utf-8\n")
+        rc = self._main(monkeypatch, ["--cache-dir", str(tmp_path), "--no-gate"], runs=(1, 2))
+        assert rc == ab.EXIT_OK
+        err = capsys.readouterr().err
+        assert "run 2: cannot read" in err and "utf-8" in err, err
+
+    def test_the_lines_read_are_the_ones_open_iterated(self, tmp_path):
+        """A form feed inside a line does not split it (the lines are open()'s)."""
+        f = tmp_path / ab.ARTIFACT_FILE
+        f.write_bytes(b"x\x0cBenchmarkNo-4 \t 1\t 5 ns/op\r\nBenchmarkYes-4 \t 1\t 7 ns/op\r\n")
+        assert [s.bench for s in ab.parse_bench_file(f, 1)] == ["BenchmarkYes"]
+
+
+class TestCacheHitIsJudgedWithoutRaising:
+    """Blind review, #3981: the cache hit was `Path.exists()` on both files —
+    a directory where the sentinel was counted as a hit, and Python 3.13's
+    `exists()` raises PermissionError for a run directory this process
+    cannot search (an internal error)."""
+
+    def test_a_sentinel_that_is_a_directory_is_a_miss(self, monkeypatch, tmp_path):
+        d = tmp_path / "run-5"
+        (d / ab.DOWNLOAD_SENTINEL).mkdir(parents=True)
+        (d / ab.ARTIFACT_FILE).write_text("BenchmarkX-4 \t 1\t 5 ns/op\n", encoding="utf-8")
+        calls: list = []
+        monkeypatch.setattr(ab, "_gh", lambda cmd: calls.append(cmd) or "")
+        ab.download_artifact(5, tmp_path)
+        assert len(calls) == 1, "a directory named like the sentinel was served as a hit"
+
+    def test_a_run_directory_that_cannot_be_searched_is_not_an_error(
+            self, monkeypatch, tmp_path):
+        def eacces(self, *a, **k):
+            raise PermissionError(13, "Permission denied", str(self))
+        monkeypatch.setattr(Path, "exists", eacces)
+        monkeypatch.setattr(Path, "is_file", eacces)
+        monkeypatch.setattr(ab, "_gh", lambda cmd: "")
+        assert ab.download_artifact(6, tmp_path) is None  # gh wrote nothing: a miss
+
+    def test_the_bench_file_is_streamed_not_read_whole(self, monkeypatch, tmp_path):
+        f = tmp_path / ab.ARTIFACT_FILE
+        f.write_text("BenchmarkX-4 \t 1\t 5 ns/op\n", encoding="utf-8")
+
+        def whole(self, *a, **k):
+            raise AssertionError("read whole")
+        monkeypatch.setattr(Path, "read_text", whole)
+        assert [s.bench for s in ab.parse_bench_file(f, 1)] == ["BenchmarkX"]
 
 
 class TestRetiredWatchdogStaysRetired:
