@@ -16,15 +16,11 @@
   (function() {
     var vendorBase = 'vendor/';
     var cdn = {
-      // Pinned: the bare host redirects to whatever is newest. This is the one
-      // place the version is written; vendor_download.sh reads it from here.
-      tailwind:  'https://cdn.tailwindcss.com/3.4.17',
       react:     'https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js',
       reactDom:  'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js',
       lucide:    'https://unpkg.com/lucide-react@0.436.0/dist/umd/lucide-react.min.js'
     };
     var local = {
-      tailwind:  vendorBase + 'tailwindcss.js',
       react:     vendorBase + 'react.production.min.js',
       reactDom:  vendorBase + 'react-dom.production.min.js',
       lucide:    vendorBase + 'lucide-react.min.js'
@@ -55,16 +51,12 @@
     }
   })();
 </script>
-<script>document.write('<scr'+'ipt src="'+window.__DA_VENDOR.tailwind+'"><\/scr'+'ipt>')</script>
+<!-- Tailwind CSS, generated at build time from the tool sources
+     (tools/portal/tailwind-build.mjs, ADR-015): no script, no CDN. Dark mode
+     is <html data-theme> alone; tailwind.config.mjs makes `dark:` a variant
+     that never matches, and the build fails on any such rule. -->
+<link rel="stylesheet" href="../assets/dist/tailwind.css">
 <script>
-  // Dark mode is <html data-theme> alone (ADR-015); the class `dark` is never
-  // set. Tailwind's darkMode is a variant that never matches (`:not(*)`), so
-  // a `dark:` class generates a rule no element can match and has no effect:
-  // left unset, the CDN's default (`media`) would make it follow the OS colour
-  // scheme instead of the theme toggle. The jsx-no-dark-variant hook keeps
-  // `dark:` out of the portal source, and theme-single-track.spec.ts fails on
-  // any `:not(*)` rule the CDN generated, so one that slips through is loud.
-  if (window.tailwind) tailwind.config = { darkMode: ['variant', '&:not(*)'] };
   // Theme toggle: Light / Dark / System (three-state)
   // Priority: localStorage > System preference > Light
   (function() {

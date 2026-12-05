@@ -3,9 +3,10 @@
 # Tools are pre-built into ESM bundles (esbuild) and served as static files —
 # no runtime build/transpile in the browser. The bundles are built from
 # tools/portal/ in the `portal-build` stage below (#3738); docs/assets/dist/ is
-# not in git and .dockerignore keeps a host-built copy out of the context. Vendor JS (React / Tailwind /
-# Lucide) is bundled for air-gapped / offline deployment, with CDN fallback
-# otherwise.
+# not in git and .dockerignore keeps a host-built copy out of the context. The
+# same stage writes the Tailwind CSS (dist/tailwind.css), generated at build
+# time. Vendor JS (React / Lucide) is bundled for air-gapped / offline
+# deployment, with CDN fallback otherwise.
 #
 # Build:  docker build -t da-portal:v2.8.0 -f components/da-portal/Dockerfile .
 # Run:    docker run -p 8080:80 da-portal:v2.8.0
@@ -33,6 +34,9 @@ WORKDIR /src/tools/portal
 COPY tools/portal/package.json tools/portal/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY tools/portal/ ./
+# The Tailwind check reads the stylesheets the loader loads (tailwind-build.mjs):
+# a class they define is not missing from the generated CSS.
+COPY docs/assets/design-tokens.css docs/assets/jsx-loader.html /src/docs/assets/
 RUN npm run build
 
 # ── Stage 2: the nginx image that serves them ───────────────────────
@@ -76,7 +80,8 @@ COPY --chown=nginx:nginx components/da-portal/nginx.conf /etc/nginx/conf.d/defau
 COPY --chown=nginx:nginx docs/interactive/ /usr/share/nginx/html/interactive/
 
 # ── Tool bundles (esbuild ESM output from the portal-build stage) ──
-# jsx-loader.html loads /assets/dist/<tool>.js at runtime; the legacy
+# jsx-loader.html loads /assets/dist/<tool>.js and /assets/dist/tailwind.css
+# at runtime; the legacy
 # in-browser Babel transpile path is gone, so these bundles MUST be in the
 # image or every tool 404s. Taken from the stage above, never from a
 # docs/assets/dist/ in the build context (#3738).

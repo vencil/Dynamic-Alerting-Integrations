@@ -489,7 +489,7 @@ func (w *Writer) applyBatchOp(st *stagingTree, op BatchOp, names TenantNames) (o
 	if err != nil {
 		return BatchOpOutcome{Err: err}, target
 	}
-	content, existing, notices, err := w.readMergeValidateIn(st.configDir, op.TenantID, filePath, op.mergeIn(st.configDir), names)
+	content, existing, notices, err := w.readMergeValidateIn(st.configDir, op.TenantID, filePath, op.mergeIn(st.configDir), names, w.stagingScan(st))
 	if errors.Is(err, ErrMergeNoOp) {
 		// B2: the merge changes nothing — accepted, nothing written, its
 		// notices kept (#1231 F5).

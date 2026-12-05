@@ -202,6 +202,7 @@ _THRESHOLD_EXPORTER_METRICS = (
     # #4263: internal/scrape/config_metrics.go, read by ConfigExpiryRebuildOverdue
     "da_config_valid_until_unixtime_seconds",
     "da_tenant_metrics_over_limit",
+    "da_partition_owner",  # #4391: internal/scrape/collector.go partitionOwnerDesc
     "user_severity_dedup",
     "user_silent_mode",
     "user_state_filter",
@@ -1030,7 +1031,8 @@ def test_vectors_opt_in_services_carry_the_label_when_rendered():
         "helm/vector", "--set", "metrics.enabled=true",
         "--set", "logProjection.enabled=true",
         "--set", "logProjection.state.namespace=tenant-api",
-        "--set", "logProjection.confd.namespace=monitoring")
+        "--set", "logProjection.confd.namespace=monitoring",
+        "--set", "logProjection.generator.image.tag=v9.9.9")
     names = sorted(d["metadata"]["name"] for d in _scrape_services(docs))
     assert names == ["vector-log-projection-metrics", "vector-metrics"], names
 

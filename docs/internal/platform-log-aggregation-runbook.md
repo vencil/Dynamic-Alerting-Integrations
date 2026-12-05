@@ -730,7 +730,7 @@ Vector 的 service account 只讀 `kubernetes_logs` 需要的 pods／namespaces�
 
 > ⚠️ **權限的實際範圍**：Role 只能限到 ConfigMap、限不到 key，所以產生器讀得到整份 `tenant-api-state` 與整份 conf.d ConfigMap（conf.d 可能含 SMTP 密碼與 webhook URL）。這正是產生器獨立成 Deployment、用自己 service account 的原因：這份讀取權限只在產生器的 Pod 上，Vector DaemonSet 的 Pod 沒有。
 
-> **版號**：產生器用 tenant-api 的映像（`logProjection.generator.image`），讓帳本與可見度紀錄由 tenant-api 自己的解析函式讀。tag 不必跟著每次 tenant-api 發版走，只有產生器或紀錄格式改變時才需要動；版本落差時產生器拒收（上面第一條），並由 `LogProjectionInputUnreadable` 告警。
+> **版號**：產生器用 tenant-api 的映像（`logProjection.generator.image`），讓帳本與可見度紀錄由 tenant-api 自己的解析函式讀。開 `logProjection.enabled` 時 `tag`（或 `digest`）**必填**：chart 從 repo 安裝、預設值就是會被拉的映像，所以在含 `log-projection` 的 tenant-api 版本發布前 chart 不給預設 tag，沒設就 render 失敗（[#4483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4483)）。tag 不必跟著每次 tenant-api 發版走，只有產生器或紀錄格式改變時才需要動；版本落差時產生器拒收（上面第一條），並由 `LogProjectionInputUnreadable` 告警。
 
 ### 8.3 敏感欄位淨化（allowlist，fail-closed）
 
@@ -922,11 +922,11 @@ kube-state-metrics 看到產生器 Deployment 的 `log-projection` 容器（`kub
 
 ```bash
 kubectl describe pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection | grep -A3 "State:\|Reason:"
-# ImagePullBackOff：logProjection.generator.image 拉不到（tenant-api 的 tag 還沒發布，或節點沒有憑證）
+# ImagePullBackOff：logProjection.generator.image 拉不到（tag 打錯、該版不存在，或節點沒有憑證）
 # CrashLoopBackOff：kubectl logs deploy/<vector>-log-projection -n <ns> --previous
 ```
 
-⚠️ 釘的 tenant-api tag 可以先於該版發布（CI 不解析 `ghcr.io/vencil/` 的 tag）；在那一版發布前開 `logProjection.enabled` 會落到這條告警。全新安裝時它還會讓 Vector Pod 一直退出重啟（輸出 ConfigMap 沒有 `vector.yaml`）。
+⚠️ 全新安裝時產生器起不來，還會讓 Vector Pod 一直退出重啟（輸出 ConfigMap 沒有 `vector.yaml`）。chart 自己的預設 tag 由 `check_git_only_first_party_pins.py` 擋在已發布的 `tenant-api/v*`（[#4483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4483)）；operator 自己設的 tag 沒有人替你查。
 
 #### 8.9.7 `VectorNotStarting`（critical）
 

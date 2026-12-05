@@ -269,11 +269,10 @@ func switchedOffFamily(with, without map[string][]metricsSeries, key string) []s
 
 // onlyTenants is cfg holding only the given tenants (their maps shared).
 func onlyTenants(cfg *config.ThresholdConfig, tenants []string) *config.ThresholdConfig {
-	out := *cfg
-	out.Tenants = make(map[string]map[string]config.ScheduledValue, len(tenants))
-	for _, t := range tenants {
-		out.Tenants[t] = cfg.Tenants[t]
-	}
+	// config.OnlyTenants keeps the whole tree's tenants for
+	// `_partition_owners` (#4391): an entry handing a partition to a tenant
+	// outside the subset is served as the whole-tree run serves it.
+	out := cfg.OnlyTenants(tenants)
 	return &out
 }
 

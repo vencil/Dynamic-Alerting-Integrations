@@ -161,12 +161,64 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	metadata := cfg.ResolveMetadataLogf(c.logf)
 	c.collectMetadata(ch, metadata)
 	c.collectTenantExpectedExporter(ch, cfg.ResolveExpectedExporters())
+	c.collectPartitionOwners(ch, cfg.ResolvePartitionOwners())
 	unset := cfg.UnsetThresholdsAt(now, config.UnsetThresholdsSubscribed(ops.StateFilters))
 	c.collectUnsetThresholds(ch, unset)
 
 	if c.observe != nil {
 		c.observe(Reserved{Metadata: metadata, SeverityDedup: dedup, Ops: ops, ThresholdExpiries: expiries,
 			MaintenanceExpiries: maintenance, Unset: unset})
+	}
+}
+
+// partitionOwnerDesc describes da_partition_owner (#4391, ADR-040).
+//
+// One series per `_partition_owners` entry the exporter serves:
+//
+//	da_partition_owner{tenant=<owner>, partition_instance, tablespace, partition_tenant} 1
+//
+// The right-hand side of the partition join the Oracle and DB2 tablespace
+// rules are generated with (scripts/tools/_lib_partition_owner.py): a raw
+// series whose (tenant, instance, <label>) match a row is moved to
+// partition_tenant. The DB instance is `partition_instance`, not
+// `instance`: Prometheus writes the scrape target's own `instance` on this
+// series (the exporter replica), which the rules aggregate away. Every
+// partition label (config.PartitionLabels) is a label of the family; an
+// entry sets the one it names and leaves the others empty, which Prometheus
+// stores as absent — so the family keeps one label set as labels are added.
+func partitionOwnerDesc() *prometheus.Desc {
+	labels := append([]string{"tenant", "partition_instance"}, config.PartitionLabels()...)
+	labels = append(labels, "partition_tenant")
+	return prometheus.NewDesc("da_partition_owner",
+		"Partition handover (always 1) for each _partition_owners entry: the series of the owner (tenant) "+
+			"on partition_instance with that partition label value belong to partition_tenant (#4391, ADR-040).",
+		labels, nil)
+}
+
+// collectPartitionOwners emits da_partition_owner for owners
+// (config.ResolvePartitionOwners: an owner whose value is not read serves
+// none of it).
+func (c *Collector) collectPartitionOwners(ch chan<- prometheus.Metric, owners []config.PartitionOwners) {
+	desc := partitionOwnerDesc()
+	plabels := config.PartitionLabels()
+	for _, o := range owners {
+		for _, e := range o.Entries {
+			values := []string{o.Owner, e.Instance}
+			for _, l := range plabels {
+				v := ""
+				if l == e.Label {
+					v = e.Value
+				}
+				values = append(values, v)
+			}
+			values = append(values, e.Tenant)
+			m, err := prometheus.NewConstMetric(desc, prometheus.GaugeValue, 1.0, values...)
+			if err != nil {
+				c.logf("WARN: failed to create da_partition_owner metric for tenant=%s: %v", o.Owner, err)
+				continue
+			}
+			ch <- m
+		}
 	}
 }
 

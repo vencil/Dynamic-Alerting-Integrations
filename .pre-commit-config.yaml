@@ -1952,6 +1952,19 @@ repos:
         # changes what renders) and check_iac_helm.py's RENDER_BASE_SETS.
         files: ^(k8s/.*\.ya?ml|helm/[^/]+/(values[^/]*\.ya?ml|Chart\.ya?ml|templates/.*)|components/da-tools/app/(entrypoint\.py|build\.sh)|scripts/tools/lint/(check_image_pin_capability|_lint_helpers|check_iac_helm)\.py|scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
 
+      - id: git-only-first-party-pins
+        name: "git-only first-party pins — a chart installed from the repo pins only released ghcr.io/vencil images (#4483)"
+        # GIT_ONLY charts are installed from a checkout, so their defaults are
+        # what gets pulled; check_image_refs_resolve.py skips first-party
+        # images and the release jobs check only the charts they publish.
+        # Values files and `helm template` output are read through da-crdecode;
+        # a tag missing from this clone is asked of origin (ls-remote).
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_git_only_first_party_pins.py
+        language: python
+        additional_dependencies: ['pyyaml']
+        pass_filenames: false
+        files: ^(helm/[^/]+/(values[^/]*\.ya?ml|values\.schema\.json|Chart\.ya?ml|templates/.*|files/.*)|tests/helm/victorialogs_render_baseline\.yaml|scripts/tools/lint/(check_git_only_first_party_pins|check_chart_pull_surface|check_iac_helm|check_image_pin_capability|check_init_chart_pin_published)\.py|scripts/tools/_lib_consumer_read\.py|scripts/ops/with_da_binaries\.sh)$
+
       - id: chart-ship-surface
         name: "chart ship surface — every root file of a packaged chart must be declared SHIP or .helmignore'd (#1755)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_chart_ship_surface.py
@@ -2215,11 +2228,13 @@ repos:
         language: pygrep
         files: ^tools/portal/src/.*\.(jsx|js)$
         # #4290: dark mode is the data-theme attribute and the tokens of
-        # design-tokens.css alone; the loader sets no class `dark`, and its
-        # Tailwind darkMode is a variant that never matches (#4372), so a
-        # `dark:` class is silently inert. This hook is the early, loud
-        # failure; theme-single-track.spec.ts and the per-tool smoke checks
-        # fail on the `:not(*)` rule such a class generates at runtime.
+        # design-tokens.css alone; the loader sets no class `dark`, and the
+        # build-time Tailwind's darkMode (tools/portal/tailwind.config.mjs) is
+        # a variant that never matches, so a `dark:` class is silently inert.
+        # This hook is the early, loud failure; `make portal-build` fails on
+        # the `:not(*)` rule such a class generates (tailwind-build.mjs), and
+        # theme-single-track.spec.ts / the per-tool smoke checks scan the CSS
+        # the page loaded for the same rule.
         # .js too: shared helpers there build class strings. The pattern
         # needs a class right after `dark:` (a letter or digit, `[`, `!`,
         # `*`, `@`, `-`), so prose ("removed its dark: classes") is not hit.

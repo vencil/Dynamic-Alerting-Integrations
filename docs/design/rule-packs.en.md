@@ -34,10 +34,10 @@ parent: architecture-and-design.en.md
 | JVM | `prometheus-rules-jvm` | 9 | 7 |
 | Nginx | `prometheus-rules-nginx` | 9 | 7 |
 | Kubernetes | `prometheus-rules-kubernetes` | 36 | 17 |
-| Exporter Liveness | `prometheus-rules-liveness` | 0 | 3 |
+| Exporter Liveness | `prometheus-rules-liveness` | 0 | 5 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform | `prometheus-rules-platform` | 1 | 65 |
-| **Total** | | **176** | **213** (= **389** rules) |
+| **Total** | | **176** | **215** (= **391** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### Team split (illustrative — **not** an ownership declaration)

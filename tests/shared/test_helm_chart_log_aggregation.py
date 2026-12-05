@@ -414,11 +414,13 @@ class TestVector:
             "logProjection.enabled": "true",
             "logProjection.state.namespace": "tenant-api",
             "logProjection.confd.namespace": "monitoring",
+            "logProjection.generator.image.tag": "v9.9.9",
         },
         {
             "logProjection.enabled": "true",
             "logProjection.state.namespace": "tenant-api",
             "logProjection.confd.namespace": "monitoring",
+            "logProjection.generator.image.tag": "v9.9.9",
             "victorialogs.auth.existingSecret": "vl-vector",
         },
     ], ids=["default", "log-projection", "store-auth"])

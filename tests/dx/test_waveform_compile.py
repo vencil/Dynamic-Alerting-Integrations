@@ -87,9 +87,13 @@ def test_check_all_seed_packs_pass():
     assert "OK" in r.stdout
 
 
+# A library is a file with signatures, the predicate the outcome record's
+# library list is checked against (test_reference_validation_baseline.py),
+# not a list of the directory's other file names.
 _REFERENCE_LIBS = sorted(
     p for p in (_REPO / "tests" / "rulepacks" / "reference-validation").glob("*.yaml")
-    if not p.name.startswith(("candidate-", "divergence-ledger", "tolerances")))
+    if isinstance(d := yaml.safe_load(p.read_text(encoding="utf-8")), dict)
+    and "signatures" in d)
 
 
 def test_reference_libraries_found():
@@ -243,7 +247,8 @@ def test_different_seed_changes_noise(tmp_path):
 
 def test_golden_pinned_values(tmp_path):
     """Golden 釘值（seed=1 預設）：釘 PRNG 流 + jitter + 數字格式，
-    跨 Python 版本 / 平台漂移時此測試先紅。"""
+    跨 Python 版本 / 平台漂移時此測試先紅。流的鍵是 fault_class＋同類序號，
+    不是簽章在檔裡的位置（#1182）。"""
     out = tmp_path / "golden"
     r = _run("--compile", "--out", str(out), "--allow-selftest",
              str(_DISK), str(_ERRORS))
@@ -253,13 +258,13 @@ def test_golden_pinned_values(tmp_path):
     # base 包絡（決定性、無 RNG）：lead 42、dropout `_` 在 index 10、onset 起步 43.8
     assert "values: '42 42 42 42 42 42 42 42 42 42 _ 43.8 44.7" in prom
     # noise 變體開頭三值（owned Box-Muller、seed=1 的釘值）
-    assert "'41.165874 42.189549 42.254414" in prom
+    assert "'41.787441 42.054308 41.362861" in prom
 
     vm = (out / "selftest-request-errors-total.vm.txt").read_text(encoding="utf-8")
     # counter 積分（rate 0.1/s × 30s = 3/step）+ jitter 釘值（seed=1）
     assert ('selftest_request_errors_total{endpoint="selftest-api",'
             'instance="selftest-host-01",waveform_signature="0",'
-            'waveform_variant="base"} 3 1699999997957') in vm
+            'waveform_variant="base"} 3 1700000004661') in vm
 
 
 # ── 變體語義 ──────────────────────────────────────────────────────────
@@ -964,3 +969,21 @@ def test_unit_guard_is_not_vacuous():
     p["signatures"][0]["companion_series"] = [{"metric": "x", "role": "denominator",
                                                "level": 1200}]
     assert not wf.unit_scale_issues(p), "companion level 不受母 unit 約束"
+
+
+def test_another_class_moved_or_added_leaves_a_signatures_samples_unchanged():
+    """#1182: the reference-validation baseline records each signature's
+    outcome; its random streams are keyed by fault class and occurrence in
+    that class, so an unrelated signature added in front of it (or the file
+    reordered) does not reshuffle its noise."""
+    import copy
+    import yaml as _yaml
+    pack = _yaml.safe_load(_DISK.read_text(encoding="utf-8"))
+    before = {(s.fault_class, s.variant, s.labels.get("series")): s.samples
+              for s in wf.synthesize_pack(pack)}
+    other = copy.deepcopy(pack["signatures"][0])
+    other["fault_class"] = other["fault_class"] + "-other"
+    pack["signatures"].insert(0, other)
+    after = {(s.fault_class, s.variant, s.labels.get("series")): s.samples
+             for s in wf.synthesize_pack(pack)}
+    assert {k: v for k, v in after.items() if k in before} == before

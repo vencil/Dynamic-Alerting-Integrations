@@ -160,7 +160,7 @@ python3 scripts/tools/lint/check_threshold_registry.py --ci
 
 ### 使用指標字典
 
-`scripts/tools/metric-dictionary.yaml` 把傳統規則常用的原始指標對到平台的閾值 key。`migrate_rule.py` 遷移既有規則時會查這份字典：只讀一個原始指標、而它已經有黃金標準告警的，工具不產生 migrated 規則，只在報告點名改用黃金標準（直接設閾值）。以其中一筆為例：
+`scripts/tools/metric-dictionary.yaml` 把傳統規則常用的原始指標對到平台的閾值 key。`onboard_platform.py` 分析既有規則、`analyze_rule_pack_gaps.py` 找覆蓋缺口時查這份字典。`migrate_rule.py` 不查它：每條告警都遷移，平台規則讀同一指標的只在報告列成對照（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）。以其中一筆為例：
 
 ```yaml {.quote src="scripts/tools/metric-dictionary.yaml"}
 mysql_global_status_threads_connected:

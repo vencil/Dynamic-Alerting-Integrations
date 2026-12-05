@@ -71,8 +71,8 @@ _SIBLING_MODULE_DIRS = ("", "ops", "dx", "lint")
 #     讓映像缺檔在建置時就被擋下，而不是等到執行期才 rc 2。
 #   - analyze_rule_pack_gaps.py: DEFAULT_METRIC_DICT = <script 同目錄>/metric-dictionary.yaml
 #     （flat image layout 下即 /app/metric-dictionary.yaml）。
-# migrate_rule 也讀 metric-dictionary.yaml，
-# 但走「自動偵測」非單一同目錄預設；上面的 analyze_rule_pack_gaps 條目已足以
+# onboard_platform 也讀 metric-dictionary.yaml（經 migrate_rule.load_metric_dictionary，
+# migrate 本身不讀，#4481），走「自動偵測」非單一同目錄預設；上面的 analyze_rule_pack_gaps 條目已足以
 # 把該資料檔錨在 TOOL_FILES，故不重複列。
 #   - _grar_validate.py: _find_platform_rules_configmap() 先找 <module 同目錄>/
 #     configmap-rules-platform.yaml（映像 flat layout），找不到才往上找 repo 的

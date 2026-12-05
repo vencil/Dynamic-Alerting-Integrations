@@ -85,7 +85,7 @@ In-depth discussions on specific technical domains.
 | System Design | [architecture-and-design.en.md](architecture-and-design.en.md) | Severity Dedup, Sentinel Alert, alert routing, per-rule overrides, platform enforced routing, regex dimensions, scheduled thresholds, dynamic runbook injection, recurring maintenance |
 | Performance Analysis | [benchmarks.en.md](benchmarks.en.md) | idle, under-load, routing, alertmanager, reload benchmarks; detailed testing methodology |
 | Governance & Audit | [governance-security.en.md](governance-security.en.md) | RBAC, audit logs, cardinality guards, schema validation, secret management, security best practices |
-| Migration Engine | [migration-engine.en.md](migration-engine.en.md) | AST architecture, injection table, recording rules migrated along, dictionary golden standard, self-lint, outputs and load point |
+| Migration Engine | [migration-engine.en.md](migration-engine.en.md) | AST architecture, injection table, recording rules migrated along, platform-rule facts, self-lint, outputs and load point |
 | Migration Guide | [migration-guide.en.md](migration-guide.en.md) | Step-by-step migration instructions, checklists, prerequisites, validation steps |
 | Troubleshooting | [troubleshooting.en.md](troubleshooting.en.md) | Common issues, debug commands, log analysis, edge case handling |
 | Shadow Monitoring | [shadow-monitoring-sop.md](shadow-monitoring-sop.md) | Shadow mode operations, value comparison, auto-convergence detection, SLA verification |

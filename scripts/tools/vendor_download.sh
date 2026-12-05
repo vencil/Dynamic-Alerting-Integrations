@@ -6,7 +6,6 @@
 set -euo pipefail
 
 VENDOR_DIR="docs/assets/vendor"
-LOADER="docs/assets/jsx-loader.html"
 MODE=download
 
 # The modes are exclusive: a second argument is an error, never silently dropped.
@@ -20,28 +19,15 @@ case "${1:-}" in
   *) echo "usage: $0 [--check | --print-urls]" >&2; exit 2 ;;
 esac
 
-# The Tailwind Play CDN version is written once, in the loader's CDN table, and
-# read from there: the offline copy must be the same build the loader fetches
-# online. Exactly one pinned URL must be found.
-tailwind_url() {
-  local urls
-  urls=$(grep -oE 'https://cdn\.tailwindcss\.com/[0-9]+\.[0-9]+\.[0-9]+' "$LOADER" | sort -u || true)
-  if [[ -z "$urls" || "$urls" == *$'\n'* ]]; then
-    echo "ERROR: expected exactly one pinned Tailwind CDN URL in $LOADER, found: ${urls:-none}" >&2
-    return 1
-  fi
-  printf '%s\n' "$urls"
-}
-TAILWIND_URL=$(tailwind_url)
-
 # Runtime globals loaded by jsx-loader.html (vendor probe → local, else CDN).
 # Babel-standalone was dropped: tools are pre-built ESM bundles (esbuild), so
 # there is no in-browser transpile and babel.min.js is no longer loaded.
+# Tailwind is not here either: its CSS is generated at build time into
+# docs/assets/dist/tailwind.css (ADR-015), so offline needs nothing extra.
 declare -A RESOURCES=(
   ["react.production.min.js"]="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"
   ["react-dom.production.min.js"]="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"
   ["lucide-react.min.js"]="https://unpkg.com/lucide-react@0.436.0/dist/umd/lucide-react.min.js"
-  ["tailwindcss.js"]="$TAILWIND_URL"
 )
 
 if [[ "$MODE" == print ]]; then
