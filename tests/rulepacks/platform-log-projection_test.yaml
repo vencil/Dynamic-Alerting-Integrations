@@ -20,6 +20,9 @@
 #                                   wait, not another container.
 #   VectorNotStarting             — the same for the vector container: the pod
 #                                   that cannot load its config at start.
+#   LogProjectionOutputNearLimit  — output over 85% of the limit the generator
+#                                   reports, for 30m; not below it, and not
+#                                   before the generator measured a result.
 #
 # Run: promtool test rules tests/rulepacks/platform-log-projection_test.yaml
 rule_files:
@@ -106,7 +109,9 @@ tests:
           the one the generator wrote from (a restored older backup, a hand
           edit, another ConfigMap) before anything else; the generator log
           names the tenant and both ids. render: the chart's config template
-          cannot be filled — a chart bug. See the generator log
+          cannot be filled — a chart bug. too_large: the result is over the
+          1 MiB a ConfigMap may hold (LogProjectionOutputNearLimit warns
+          before). See the generator log
           (`kubectl logs deploy/<vector>-log-projection`).
         runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md
 - interval: 1m
@@ -400,3 +405,48 @@ tests:
           for the configuration error, and the generator's
           LogProjection* alerts for why it wrote that config.
         runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md
+- interval: 1m
+  name: output-near-limit-fires-after-30m
+  input_series:
+  - series: da_log_projection_output_bytes{namespace="vector", job="vector-log-projection-metrics", instance="10.0.0.5:9599", pod="vector-log-projection-7d9f-x"}
+    values: 917504x40
+  - series: da_log_projection_output_limit_bytes{namespace="vector", job="vector-log-projection-metrics", instance="10.0.0.5:9599", pod="vector-log-projection-7d9f-x"}
+    values: 1048576x40
+  alert_rule_test:
+  - eval_time: 29m
+    alertname: LogProjectionOutputNearLimit
+    exp_alerts: []
+  - eval_time: 31m
+    alertname: LogProjectionOutputNearLimit
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        alert_source: platform
+        namespace: vector
+        job: vector-log-projection-metrics
+      exp_annotations:
+        summary: "Vector's tenant log projection output in vector is at 87.5% of the ConfigMap limit"
+        description: |
+          The log-projection generator's output ConfigMap in
+          vector would hold 87.5%
+          of the 1 MiB a ConfigMap may hold. Past the limit every new
+          result is refused (LogProjectionResultRefused, reason=too_large)
+          and the last config stays in force: tenants that turn
+          `_log_projection` on get no copy, and tenants that turn it off
+          keep theirs. Act before then; see the runbook.
+        runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+- interval: 1m
+  name: output-near-limit-silent-below-it-and-before-a-measurement
+  input_series:
+  - series: da_log_projection_output_bytes{namespace="vector", job="vector-log-projection-metrics", instance="10.0.0.5:9599", pod="vector-log-projection-7d9f-x"}
+    values: 838860x40
+  - series: da_log_projection_output_limit_bytes{namespace="vector", job="vector-log-projection-metrics", instance="10.0.0.5:9599", pod="vector-log-projection-7d9f-x"}
+    values: 1048576x40
+  - series: da_log_projection_output_bytes{namespace="vector-b", job="vector-log-projection-metrics", instance="10.0.1.5:9599", pod="vector-log-projection-1a2b-y"}
+    values: 0+0x40
+  - series: da_log_projection_output_limit_bytes{namespace="vector-b", job="vector-log-projection-metrics", instance="10.0.1.5:9599", pod="vector-log-projection-1a2b-y"}
+    values: 0+0x40
+  alert_rule_test:
+  - eval_time: 40m
+    alertname: LogProjectionOutputNearLimit
+    exp_alerts: []
