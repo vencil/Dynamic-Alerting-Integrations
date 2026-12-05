@@ -509,7 +509,10 @@ def test_threshold_exporter_family_is_exhaustive_on_the_real_repo():
         "these leaves route to threshold-exporter but its Go source declares no such "
         "series — if another component emits them the prefix routing is wrong; if the "
         "family was removed, the rule reading it is dead; if it is new, regenerate "
-        "scripts/tools/metric_labels.json (python3 scripts/tools/dx/generate_metric_labels.py): "
+        "scripts/tools/metric_labels.json (python3 scripts/tools/dx/generate_metric_labels.py). "
+        "Names must be string literals in the prometheus.NewDesc / New<Kind>[Vec] call: any "
+        "other form (a const, Sprintf, a helper's parameter, an Opts value, Namespace/Subsystem, "
+        "promauto) makes the generator fail with an error (pkg/metricdecl): "
         f"{undeclared}")
     assert routed == set(_consumed_threshold_exporter_series())
 
