@@ -406,6 +406,10 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                     src == [NAMESPACE_META]
                     and rc.get("regex", "(.*)") == "(.*)"
                     and rc.get("replacement", "$1") == "$1")
+            elif target == "namespace" and action not in ("keepequal", "dropequal"):
+                # lowercase / uppercase / hashmod write target_label too
+                # (keepequal / dropequal only compare against it)
+                job["namespace_from_namespace"] = False
             elif action == "labelmap" or (
                     action in ("labeldrop", "labelkeep")
                     and (re.fullmatch(rc.get("regex", "(.*)"), "namespace") is None)

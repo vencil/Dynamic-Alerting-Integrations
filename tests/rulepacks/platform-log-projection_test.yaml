@@ -242,9 +242,10 @@ tests:
         description: |
           The log-projection generator in vector has had no
           available replica, or no scrape of its metrics answering, for 15
-          minutes. Vector pods keep the last config it wrote, so tenant
-          partitions follow neither the ledger nor conf.d, and the other
-          LogProjection* alerts read its metrics, so they cannot fire. A
+          minutes. The other LogProjection* alerts read its metrics, so they
+          cannot fire. With no replica, Vector pods keep the last config it
+          wrote and tenant partitions follow neither the ledger nor conf.d;
+          a running one that is only not scraped may still be writing. A
           pod stuck Pending is in `kubectl describe pod` (nodeSelector,
           taint, quota); a running one not scraped is its Service
           `<vector>-log-projection-metrics`, the ServiceMonitor, or the
@@ -272,9 +273,10 @@ tests:
         description: |
           The log-projection generator in vector has had no
           available replica, or no scrape of its metrics answering, for 15
-          minutes. Vector pods keep the last config it wrote, so tenant
-          partitions follow neither the ledger nor conf.d, and the other
-          LogProjection* alerts read its metrics, so they cannot fire. A
+          minutes. The other LogProjection* alerts read its metrics, so they
+          cannot fire. With no replica, Vector pods keep the last config it
+          wrote and tenant partitions follow neither the ledger nor conf.d;
+          a running one that is only not scraped may still be writing. A
           pod stuck Pending is in `kubectl describe pod` (nodeSelector,
           taint, quota); a running one not scraped is its Service
           `<vector>-log-projection-metrics`, the ServiceMonitor, or the

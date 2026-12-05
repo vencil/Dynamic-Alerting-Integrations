@@ -1168,14 +1168,15 @@ data:
     \"}) > 0\\n)\\n\"\n    for: 15m\n    labels:\n      alert_source: platform\n \
     \     severity: critical\n    annotations:\n      description: 'The log-projection\
     \ generator in {{ $labels.namespace }} has had no\n\n        available replica,\
-    \ or no scrape of its metrics answering, for 15\n\n        minutes. Vector pods\
-    \ keep the last config it wrote, so tenant\n\n        partitions follow neither\
-    \ the ledger nor conf.d, and the other\n\n        LogProjection* alerts read its\
-    \ metrics, so they cannot fire. A\n\n        pod stuck Pending is in `kubectl\
-    \ describe pod` (nodeSelector,\n\n        taint, quota); a running one not scraped\
-    \ is its Service\n\n        `<vector>-log-projection-metrics`, the ServiceMonitor,\
-    \ or the\n\n        NetworkPolicy admitting Prometheus on port 9599.\n\n     \
-    \   '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
+    \ or no scrape of its metrics answering, for 15\n\n        minutes. The other\
+    \ LogProjection* alerts read its metrics, so they\n\n        cannot fire. With\
+    \ no replica, Vector pods keep the last config it\n\n        wrote and tenant\
+    \ partitions follow neither the ledger nor conf.d;\n\n        a running one that\
+    \ is only not scraped may still be writing. A\n\n        pod stuck Pending is\
+    \ in `kubectl describe pod` (nodeSelector,\n\n        taint, quota); a running\
+    \ one not scraped is its Service\n\n        `<vector>-log-projection-metrics`,\
+    \ the ServiceMonitor, or the\n\n        NetworkPolicy admitting Prometheus on\
+    \ port 9599.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's log-projection generator is not running or not scraped\
     \ ({{ $labels.namespace }}) — no projection alert can fire\n  - alert: VectorNotStarting\n\
     \    expr: \"max by (namespace, pod, da_cluster) (\\n  max_over_time(\\n    kube_pod_container_status_waiting_reason{container=\\\

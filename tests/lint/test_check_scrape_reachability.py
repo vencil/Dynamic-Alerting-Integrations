@@ -761,6 +761,15 @@ def test_real_configmap_writes_the_platform_namespace():
     """      - source_labels: [__meta_kubernetes_pod_name]
         target_label: namespace
 """,  # from another source
+    _NS_RELABEL + """      - source_labels: [namespace]
+        action: uppercase
+        target_label: namespace
+""",  # a case change after the copy
+    _NS_RELABEL + """      - source_labels: [namespace]
+        action: hashmod
+        modulus: 4
+        target_label: namespace
+""",  # a hash after the copy
 ])
 def test_a_platform_job_without_the_namespace_label_is_an_error(replacement):
     """Without it the platform alerts' annotations read an empty namespace and
