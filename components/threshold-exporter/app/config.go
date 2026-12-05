@@ -301,6 +301,9 @@ type ConfigManager struct {
 	// test that depends on whether a file is inside or past the guard sets
 	// it from the file's own mtime (pinWalkClock), so the verdict no longer
 	// rides on how long the test took or on what the wall clock reads.
+	// It is the walk's whole clock (ScanOptions.Now), so it also stamps
+	// ObserveScanElapsed and SetLastScanComplete: a test that pins it reads
+	// the file's mtime back from the last-scan-complete gauge.
 	// Per-manager, set before the tick, read on the reloading goroutine —
 	// same contract as onReloadTenantParse.
 	walkNow func() time.Time
