@@ -18,7 +18,7 @@ updated_at: 2026-12-05
 
 ## 狀態
 
-✅ **Accepted**（2026-12-05）。本篇寫下時，下面的 API 變更、lint 規則與時鐘位移測試都還沒落地：現行的 `pkg/config` 仍有不帶時點的載入函式，也仍在時點為零值時改讀真實時鐘。三者分別落地，落地前以本篇為準來判斷新程式該怎麼寫。
+✅ **Accepted**（2026-12-05）。本篇寫下時，下面的 API 變更、lint 規則與時鐘位移測試都還沒落地：現行的 `pkg/config` 仍有不帶時點的載入函式，也仍在時點為零值時改讀真實時鐘。落地順序：API 變更與 lint 一起落地；時鐘位移測試在其後；現有的 go/ast 守衛等位移測試第一次通過後才刪。落地前以本篇為準來判斷新程式該怎麼寫。
 
 ## 決策
 
@@ -32,20 +32,20 @@ updated_at: 2026-12-05
 
 具體分成六件事。
 
-1. **API 層必填時點。** `pkg/config` 只保留帶時點的載入函式：`LoadDirAt`、`LoadDirReportWrittenAt`、`LoadDirFromScanAt`；不帶時點的 `LoadDir`、`LoadDirReport`、`LoadDirReportWritten`、`LoadDirFromScan` 刪除。舊名一刪，所有舊呼叫點編譯失敗，遷移由編譯器逐一指出，不靠人記得。合併設定的各個入口（整棵樹的建構、單檔模式、逐租戶合併、exporter 的增量合併）在時點為零值時呼叫同一個檢查、panic 並說明「呼叫端沒給時點」，不再改用 `time.Now()`。逐租戶合併目前有三個匯出的包裝函式，最後都以零值呼叫它（tenant-api 讀取與寫入租戶時用），它們同樣改為由呼叫端傳時點。
-2. **`pkg/config` 不准讀真實時鐘，由 lint 擋。** threshold-exporter 的 golangci-lint 設定加上 forbidigo（禁止呼叫指定識別字的 linter），開 `analyze-types`（依型別解析，`import t "time"` 這種別名一樣抓得到），禁止 `time.Now`、`time.Since`、`time.Until`，範圍是 `pkg/config` 底下全部檔案，測試檔也算。另有一支測試在 `pkg/config` 出現 `nolint:forbidigo` 註解時失敗，不讓註解繞過。目錄掃描目前讀真實時鐘的地方（掃描耗時與完成時間的指標、「最近幾秒內改過的檔要重讀」的 mtime 判斷）改由掃描選項注入時鐘；`pkg/config` 測試裡直接讀時鐘的地方改用注入的時鐘或固定時點。
-3. **真實時鐘只在組合根讀，而且一次執行只讀一次。** da-guard 每個子命令在進入點取一次時點，載入與之後的每個判斷都用它。目前 `compile-custom-alerts` 載入時傳零值（等於函式庫自己讀時鐘），之後判斷 `/metrics` 能不能產生時又讀一次時鐘，兩個時點不同，違反這一條，隨第 1 件事一起改，並補測試。
+1. **API 層必填時點。** `pkg/config` 只保留帶時點的載入函式：`LoadDirAt`、`LoadDirReportWrittenAt`、`LoadDirFromScanAt`；不帶時點的 `LoadDir`、`LoadDirReport`、`LoadDirReportWritten`、`LoadDirFromScan` 刪除。舊名一刪，所有舊呼叫點編譯失敗，遷移由編譯器逐一指出，不靠人記得。合併設定的各個入口（整棵樹的建構、單檔模式、逐租戶合併、exporter 重載時的全量合併）在時點為零值時呼叫同一個檢查、panic 並說明「呼叫端沒給時點」，不再改用 `time.Now()`。逐租戶合併目前有三個匯出的包裝函式，最後都以零值呼叫它（tenant-api 讀取與寫入租戶時用）；它們的簽名加上時點參數、不留零值退路，tenant-api 在請求入口取一次時點傳進去。
+2. **`pkg/config` 不准讀真實時鐘，由 lint 擋。** threshold-exporter 的 golangci-lint 設定加上 forbidigo（禁止呼叫指定識別字的 linter），開 `analyze-types`（依型別解析，`import t "time"` 這種別名一樣抓得到），禁止 `time.Now`、`time.Since`、`time.Until`，範圍是 `pkg/config` 底下全部檔案，測試檔也算。另有一支測試在 `pkg/config` 出現 `nolint:forbidigo` 註解時失敗，不讓註解繞過。目錄掃描目前讀真實時鐘的地方（掃描耗時與完成時間的指標、「最近幾秒內改過的檔要重讀」的 mtime 判斷；mtime 是檔案系統記錄的最後修改時間）改由掃描選項注入時鐘；`pkg/config` 測試裡直接讀時鐘的地方改用注入的時鐘或固定時點。
+3. **真實時鐘只在組合根讀，而且一次執行只讀一次。** da-guard（讀整棵設定樹、回報問題與實際送出值的命令列工具，與 exporter 共用 `pkg/config`）每個子命令在進入點取一次時點，載入與之後的每個判斷都用它。`severity-dedup` 子命令目前以不帶時點的 `LoadDirFromScan` 載入，改用 `LoadDirFromScanAt`。目前 `compile-custom-alerts` 載入時傳零值（等於函式庫自己讀時鐘），之後判斷 `/metrics` 能不能產生時又讀一次時鐘，兩個時點不同，違反這一條，隨第 1 件事一起改，並補測試。
 4. **exporter 的 `ConfigManager` 保留預設的真實時鐘。** `NewConfigManager*` 的簽名不變，建構時裝真實時鐘，測試用 `SetClock` 換成假時鐘。管理器自己是組合根：重載時讀它的時鐘，再把時點傳給函式庫。這表示 `package main` 的測試可以不換時鐘就建管理器、以真實時鐘載入；這類時間炸彈由第 5 件事抓。**改為建構時必填時鐘的觸發條件：第 5 件事在 `package main` 抓到一個時間炸彈。**
-5. **每週一次的時鐘位移行為測試。** 新的 CI workflow 複製一份 Go 的 GOROOT，在 `src/time/time.go` 的 `Now()` 裡、`sec, nsec, mono := runtimeNow()` 的下一行加上 `sec += <位移秒數>`，以 `GOTOOLCHAIN=local GOROOT=<複本>` 跑測試。
-   - 矩陣兩格：往後 398 天（一年多一點，跨過年、月、星期的邊界；Debian 的 reproducible-builds 測試在 amd64 上，兩次建置的時鐘就相差 398 天），以及固定的 2080-06-01。
-   - 範圍是 repo 裡全部 Go module，清單由 `go.mod` 檔推出，不手寫；`go test -timeout 60m`（da-guard 的單一套件在一般時鐘下就要跑好幾分鐘，`go test` 預設 10 分鐘的逾時沒有餘裕）。
+5. **每週一次的時鐘位移行為測試。** 新的 CI workflow 複製一份 Go 的 GOROOT（Go 工具鏈的安裝目錄，標準函式庫的原始碼就在裡面，測試編譯時從這裡編進去），在 `src/time/time.go` 的 `Now()` 裡、`sec, nsec, mono := runtimeNow()` 的下一行加上 `sec += <位移秒數>`，以 `GOTOOLCHAIN=local GOROOT=<複本>` 跑測試。
+   - 矩陣兩格：往後 398 天（一年多一點，跨過年、月、星期的邊界；Debian 的 reproducible-builds 測試在 amd64 與 arm64 上，兩次建置的時鐘就相差 398 天），以及固定的 2080-06-01。既有測試裡寫 2098、2099 年 `expires:` 的 fixture，在 2080 那格還沒到期，不會紅，不需要先改。
+   - 範圍是 repo 裡全部 Go module，清單由 `go.mod` 檔推出，不手寫；`go test -timeout 60m`（da-guard 的單一套件在一般時鐘下本機實測約 4.5 分鐘，已接近 `go test` 預設 10 分鐘逾時的一半；CI runner 上與位移後的耗時沒有量，放寬到 60 分鐘留出餘裕）。
    - 改寫 `time.go` 的腳本放在 repo 裡、有自己的測試：找不到要插入的那一行（Go 升版改了 `Now()` 的寫法）就失敗，不靜默地以沒位移的時鐘跑完全部測試。workflow 在跑測試前先跑一個小程式，斷言 `time.Now()` 確實落在預期的位移後日期。
-   - 只位移牆上時間的秒數；`mono`（單調時鐘讀數）不動，所以 `time.Since`、計時器、逾時量的仍是真實經過的時間。
+   - 只位移牆上時間的秒數；`mono`（單調時鐘讀數）不動。所以兩端都來自 `time.Now()` 的 `time.Since`、計時器與逾時，量的仍是真實經過的時間；一端不是 `time.Now()` 的就不成立，例如目錄掃描以 `time.Since` 量檔案 mtime 到現在多久，mtime 沒有位移，量出來多了整段位移（見「後果與已知限制」）。
 6. **現有的 go/ast 守衛在第 5 件事第一次通過之後才退役。** threshold-exporter 目前有一支以語法形狀找時間炸彈的測試（`loaddir_wallclock_guard_test.go`），檢查 `pkg/config` 以外的測試：同一個函式裡寫了固定時點、又呼叫了不帶時點的載入函式，或建了管理器卻沒換時鐘。第 1 件事落地後前一半自然消失，後一半（真實時鐘的管理器）第 2 件事的 lint 管不到，所以等時鐘位移測試能取代它、而且第一次跑過之後再刪。
 
 不受這些規則管的：
 
-- **「還沒決定時點」的零值哨兵。** 解析時以零值表示「這份設定沒有已決定的時點，用讀取時傳入的時點」，它不讀時鐘，不是零值改讀時鐘的退路，保留。
+- **「還沒決定時點」的零值哨兵。** 解析時以零值表示「這份設定沒有已決定的時點，用讀取時傳入的時點」，它不讀時鐘，不是零值改讀時鐘的退路，保留；lint 或新規則要求時，可以改名讓它與「沒給時點」分得開。
 - **與 `expires:` 無關的時間戳。** 例如 `da-parser` 在輸出裡記錄解析時間（`ParsedAt`），不參與任何設定決定。
 
 ### 範例：時間炸彈長什麼樣
@@ -73,7 +73,7 @@ tenants:
 |---|---|---|---|
 | 2026-12-31 | 2026-12-31 | 10 | true |
 | 2026-12-31 | 2027-01-02 | 10 | false |
-| 2027-01-02 | 2027-01-02 | 30 | — |
+| 2027-01-02 | 2027-01-02 | 30 | true |
 
 第二列說明 `expires:` 是在載入時決定的：載入後才讀，值不會變，`ValidAt` 告訴讀者這份設定已經不代表那一刻，要重新載入（exporter 就是這樣做）。所以一支以固定時點 2026-12-31 比對「值是 10」、卻以真實時鐘載入的測試，在真實日期走過 2027-01-01 之後載入得到 30，從此每次都紅。
 
@@ -98,7 +98,7 @@ $ GOTOOLCHAIN=local GOROOT=<複本> <複本>/bin/go run .
 
 - **對 `pkg/config` 的呼叫端是 breaking change。** 不帶時點的載入函式消失，逐租戶合併的包裝函式多一個時點參數。repo 內的呼叫端（da-guard、exporter、tenant-api）一起改；repo 外若有程式直接引用 `pkg/config`，要跟著改。
 - **lint 只管 `pkg/config`。** 函式庫以外的程式與測試（`package main`、da-guard、tenant-api）仍能讀真實時鐘：組合根本來就要讀。這些地方的時間炸彈由時鐘位移測試抓，在它第一次通過之前也由 go/ast 守衛擋一部分。
-- **時鐘位移測試是事後抓，不是事前擋。** 它每週跑一次、不在 PR 上跑。往後 398 天的那格抓到的是 398 天內會爆的炸彈，也就是比真的爆早約一年；2080 那格抓到 2080 年前會爆的。所以炸彈合進 main 後，最晚一週內會被報出來，早於它真的讓 CI 變紅。
+- **時鐘位移測試是事後抓，不是事前擋。** 它每週跑一次、不在 PR 上跑。往後 398 天的那格抓到的是 398 天內會爆的炸彈，也就是比真的爆早約一年；2080 那格抓到 2080 年前會爆的。所以 2080 年前會爆的炸彈合進 main 後，最晚一週內會被報出來；只有在合進去一週內就到期的，可能先讓 CI 變紅，2080 年之後才到期的則抓不到。
 - **位移上限約 2083 年。** Go 的 `httptest` 內建測試憑證在 2084-01-29 到期，位移超過就讓所有 TLS 測試失敗；更遠到 2157 年，牆上時間的秒數放不進同時保存單調時鐘讀數的欄位，`time.Now()` 會丟掉單調讀數。
 - **檔案的 mtime 測不到。** mtime 由核心以真實時間寫入，位移後的 `time.Now()` 與它相差一年以上，目錄掃描「最近幾秒內改過的檔要重讀」那一支永遠不會走到。這一支只能由注入時鐘的單元測試覆蓋。
 - **只位移 Go。** Python 寫的工具與測試、以及 Prometheus 規則測試，不受這個位移影響，不在範圍。
@@ -108,7 +108,7 @@ $ GOTOOLCHAIN=local GOROOT=<複本> <複本>/bin/go run .
 
 - **用一個專用的時點型別取代 `time.Time`。** 例如 `type Instant struct{ t time.Time }`，只能由建構函式產生，零值無法傳入。它在編譯期就擋掉零值，比 panic 更早；代價是函式庫與每個呼叫端都要在 `time.Time` 與新型別之間轉換，而 `time.Time{}` 這個零值本來就是程式裡少數明確可辨的寫法，panic 加上 lint 已足以在第一次執行時抓到。
 - **不改 API，只加 lint。** 保留不帶時點的載入函式，靠 lint 禁止在測試裡呼叫它。lint 的範圍由路徑或規則寫定，新的呼叫端（另一個 module、另一種包裝）不在範圍時就漏；刪掉函式則讓每個呼叫端都過不了編譯，沒有範圍可漏。
-- **libfaketime。** 以 `LD_PRELOAD` 攔截 libc 的時間函式。Go 在 Linux 上不經過 libc 取時間（runtime 直接經 vDSO 呼叫 `clock_gettime`），所以對 Go 無效。
+- **libfaketime。** 以 `LD_PRELOAD` 攔截 libc 的時間函式。Go 在 Linux 上不經過 libc 取時間（runtime 直接經 vDSO 呼叫 `clock_gettime`；vDSO 是核心映射進每個行程、讓取時間不必進核心的一小段程式碼），所以對 Go 無效。
 - **調整 CI runner 的系統時間。** 需要 root，影響整台機器：TLS 憑證驗證、快取、git、GitHub 的 token 都依賴正確時間，跑到一半就會壞；也無法在同一台機器上平行跑兩種位移。
 - **Linux time namespace。** 只能位移 `CLOCK_MONOTONIC` 與 `CLOCK_BOOTTIME`，不能位移 `CLOCK_REALTIME`，而 `time.Now()` 的牆上時間讀的是後者。
 - **`testing/synctest`。** 只在 `synctest.Test` 包起來的測試裡換時鐘，起點固定在 2000-01-01；要抓既有的時間炸彈，就得先把每支測試改寫進去，而要找的正是「哪支測試沒想到時間」。
