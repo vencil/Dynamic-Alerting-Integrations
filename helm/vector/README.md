@@ -103,6 +103,7 @@ Reload is confirmed by hash, which is why `logProjection.enabled` requires `metr
 |---|---|
 | An input it cannot read or use (API error, a damaged ledger or visibility record, a ledger schema newer than the pinned tenant-api reads, an unparseable conf.d file, an unreadable output ConfigMap or a damaged `accounts.json`) | Writes nothing; the last config stays in force (`da_log_projection_read_failures_total{source}`: `state`, `confd`, `output`) |
 | A tenant whose AccountID differs from the one written before, or an id written for another tenant | Refuses the whole result; the last config stays in force (`da_log_projection_refused_total{reason="account_changed"}`) |
+| The result would hold more than a ConfigMap may (1 MiB, counted as the API server counts it; about 340 tenants with this chart's template) | Refuses the result without sending it; the last config stays in force (`da_log_projection_refused_total{reason="too_large"}`). `LogProjectionOutputNearLimit` warns at 85% (`da_log_projection_output_bytes` / `da_log_projection_output_limit_bytes`) |
 | The write fails (an API error, or a conflict: something else changed the ConfigMap) | The last config stays in force (`da_log_projection_write_failures_total`) |
 | The output holds no config yet and no input is usable | Writes the config with no tenant — platform 0:0 only (`da_log_projection_empty_fallback`) |
 | A Vector pod does not load the new config (it keeps running the old one when a new one is invalid) | That pod keeps reporting the old hash in `vector_projection_config_info` |
