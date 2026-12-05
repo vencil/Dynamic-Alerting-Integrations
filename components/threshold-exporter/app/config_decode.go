@@ -75,6 +75,23 @@ func NewDecodingConfigManager(src, dir string, debounceWindow time.Duration) *Co
 	}
 }
 
+// mountDecodeError is a decode of the ConfigMap mount that failed
+// (confdmount.Materialize's error, whatever it was). Its own type so the
+// watch path counts it as scan_failures{mount_decode} (#4477), not as a
+// missing config directory — unless the cause is the mount itself missing
+// or unlistable (*confdmount.MountRootError), which classifyScanFailure
+// counts as walk_error / root_unreadable, as in plain mode.
+type mountDecodeError struct {
+	src, dst string
+	cause    error
+}
+
+func (e *mountDecodeError) Error() string {
+	return fmt.Sprintf("decode the ConfigMap mount %s into %s: %v (previous decode kept)", e.src, e.dst, e.cause)
+}
+
+func (e *mountDecodeError) Unwrap() error { return e.cause }
+
 // prepareScanRoot runs before a walk of m.path: the decode in decode mode,
 // else the refusal of an encoded mount. The caller holds reloadMu, or is
 // the cold load.
@@ -84,7 +101,7 @@ func (m *ConfigManager) prepareScanRoot() error {
 	}
 	res, err := confdmount.Materialize(m.decodeSrc, m.path)
 	if err != nil {
-		return fmt.Errorf("decode the ConfigMap mount %s into %s: %w (previous decode kept)", m.decodeSrc, m.path, err)
+		return &mountDecodeError{src: m.decodeSrc, dst: m.path, cause: err}
 	}
 	if res.Changed() {
 		form := "mirrored (no encoding marker)"

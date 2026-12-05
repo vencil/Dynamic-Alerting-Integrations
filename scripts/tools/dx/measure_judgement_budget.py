@@ -10,7 +10,14 @@ The generated tree has ``generator_service.SUPPORTED_TENANTS`` tenants unless
 
 With ``--work-dir`` (a directory that does not exist yet) the directory is
 kept: every run's job directory (its ``report.json``, stdout, stderr) and
-``result.json``, the whole result.
+``result.json``, the whole result. Without it the same files are made in a
+temporary directory this run creates and removes.
+
+``--tree`` is read, never copied: git takes its files where they are
+(``--work-tree``), and the writes are chosen from a checkout of the commit
+made of it. A nested git repository in it is refused. A write of this
+process that fails is exit 2, named; a judgement process whose own report
+cannot be written ends with exit 2 and the run is incomplete (#3981).
 
 Needs helm and da-guard (``make da-guard-build``) on this machine.
 
@@ -278,6 +285,7 @@ sys.path.insert(0, os.path.join(_TOOLS, "ops"))
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
+from _lib_output import OutputWriteError, ensure_dir, write_operator_output  # noqa: E402  (#3981)
 from _lib_consumer_read import (  # noqa: E402  (the env-name register, #3424)
     DA_GUARD_ENV, absolute_reader_binaries,
 )
@@ -317,14 +325,18 @@ class NotMeasured(Exception):
 
 
 def _write_private(path: str, text: str) -> None:
-    """A scratch file of this measurement (0o600, inside its work dir)."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    """A scratch file of this measurement (0o600, inside its work dir). One
+    that cannot be written is NotMeasured (#3981)."""
     try:
-        data = text.encode("utf-8")
-        while data:
-            data = data[os.write(fd, data):]
-    finally:
-        os.close(fd)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            data = text.encode("utf-8")
+            while data:
+                data = data[os.write(fd, data):]
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        raise NotMeasured(f"cannot write {path}: {exc.strerror or exc}") from exc
 
 
 # ── limits ───────────────────────────────────────────────────────────────
@@ -398,6 +410,10 @@ def read_limits(chart: str, values: "list[str]") -> dict:
 # ── the tree and the writes ──────────────────────────────────────────────
 
 def _git(repo: str, *args: str) -> str:
+    return _git_bytes(repo, *args).decode("utf-8").strip()
+
+
+def _git_bytes(repo: str, *args: str) -> bytes:
     env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="measure",
                GIT_AUTHOR_EMAIL="measure@invalid", GIT_COMMITTER_NAME="measure",
                GIT_COMMITTER_EMAIL="measure@invalid")
@@ -405,30 +421,62 @@ def _git(repo: str, *args: str) -> str:
                            "-c", f"core.excludesFile={os.devnull}", *args],
                           capture_output=True, env=env, check=False, timeout=_HANG_GUARD_S)
     if proc.returncode != 0:
-        raise NotMeasured(f"git {args[0]}: {proc.stderr.decode('utf-8', 'replace').strip()}")
-    return proc.stdout.decode("utf-8").strip()
+        # The subcommand, not a leading option (`--work-tree=…`); a git killed
+        # by a signal (SIGXFSZ under `ulimit -f`) prints nothing, so how it
+        # ended is said too (#3981).
+        sub = next((x for x in args if not x.startswith("-")), args[0])
+        how = (f"ended by signal {-proc.returncode}" if proc.returncode < 0
+               else f"exit {proc.returncode}")
+        err = proc.stderr.decode("utf-8", "replace").strip()
+        raise NotMeasured(f"git {sub} ({how})" + (f": {err}" if err else ""))
+    return proc.stdout
 
 
-def prepare_repo(tree: "str | None", work: str, count: int, seed: int, da_guard: str) -> str:
-    """A git repository whose root is the conf.d (the chart's --repo=/conf.d,
-    --config-subdir=): the given tree copied and committed whole, or a
-    generated synthetic-v2 fixture of *count* tenants."""
+def prepare_repo(tree: "str | None", work: str, count: int, seed: int,
+                 da_guard: str) -> "tuple[str, str]":
+    """(the conf.d as committed, a git repository whose root is it — the
+    chart's --repo=/conf.d, --config-subdir=): the given tree, or a generated
+    synthetic-v2 fixture of *count* tenants, committed whole. The tree is
+    read once, where it is, by `git add` (#3981: it was copied into the work
+    directory first, which a FIFO or an unreadable file crashed). The first
+    value is a checkout of that commit in *work*: the writes are chosen from
+    it, so a tree changed while it is measured cannot pair the base commit
+    with another version's files, tenants or defaults. The judgement itself
+    reads git objects, never a checkout."""
+    # git runs with -C: a relative *work* would be read from inside it.
+    work = os.path.abspath(work)
     repo = os.path.join(work, "repo")
     if tree is not None:
-        shutil.copytree(tree, repo, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        source = os.path.abspath(tree)
     else:
+        source = os.path.join(work, "fixture")
         proc = subprocess.run(
             [sys.executable, _FIXTURE_TOOL, "--layout", "synthetic-v2", "--count", str(count),
-             "--with-defaults", "--seed", str(seed), "--output", repo],
+             "--with-defaults", "--seed", str(seed), "--output", source],
             capture_output=True, env={**os.environ, DA_GUARD_ENV: da_guard}, check=False,
             timeout=_HANG_GUARD_S)
         if proc.returncode != 0:
             raise NotMeasured("generate_tenant_fixture.py exited "
                               f"{proc.returncode}: {proc.stderr.decode('utf-8', 'replace')[-2000:]}")
-    _git(repo, "init", "-q")
-    _git(repo, "add", "-A", "-f")
-    _git(repo, "commit", "-q", "--allow-empty", "-m", "base")
-    return repo
+    _git(work, "init", "-q", repo)
+    _git(repo, f"--work-tree={source}", "add", "-A", "-f")
+    # A nested repository with a commit is added as a gitlink: the judgement
+    # reads git objects and sees no file under it, while choose_writes reads
+    # the files. Refused, named.
+    nested = [line.split("\t", 1)[1] for line in
+              _git(repo, f"--work-tree={source}", "ls-files", "-s").splitlines()
+              if line.startswith("160000 ")]
+    if nested:
+        raise NotMeasured(f"--tree holds a nested git repository at {', '.join(nested)}: git "
+                          "records it as a gitlink with no files, which is not the tree "
+                          "the judgement would read; measure a tree without it")
+    _git(repo, f"--work-tree={source}", "commit", "-q", "--allow-empty", "-m", "base")
+    snapshot = os.path.join(work, "snapshot")
+    ensure_dir(snapshot, mode=0o700)
+    # The index is the commit just made: checkout-index writes exactly it
+    # (an empty tree too, where `checkout HEAD -- .` finds no pathspec).
+    _git(repo, f"--work-tree={snapshot}", "checkout-index", "-a", "-f")
+    return snapshot, repo
 
 
 _VALUE_LINE = re.compile(rb'^(\s+[A-Za-z][A-Za-z0-9_]*: )("?)(\d+)((?:\.\d+)?"?)\s*$', re.M)
@@ -443,19 +491,22 @@ def bump_bytes(old: bytes, rel: str) -> bytes:
 
 
 def _bump_value(repo: str, rel: str) -> bytes:
-    """*rel*'s bytes with its first numeric value line raised by one."""
-    return bump_bytes(Path(repo, rel).read_bytes(), rel)
+    """*rel*'s bytes as committed in *repo* (prepare_repo's repository) with
+    its first numeric value line raised by one: the blob the judgement reads
+    as base, before any checkout filter (eol, gitattributes)."""
+    return bump_bytes(_git_bytes(repo, "cat-file", "blob", f"HEAD:{rel}"), rel)
 
 
 def _in_dir(rel: str, d: str) -> bool:
     return d == "." or rel.startswith(d.rstrip("/") + "/")
 
 
-def choose_writes(repo: str, da_guard: str) -> "list[dict]":
+def choose_writes(source: str, repo: str, da_guard: str) -> "list[dict]":
     """The two writes (module docstring): a tenant file, a defaults file.
-    Tenants are read through parse-tree, as every conf.d reader is."""
+    Tenants are read through parse-tree, as every conf.d reader is.
+    *source* is the commit checked out, *repo* the commit (prepare_repo)."""
     import _lib_parse_cache
-    reader = _lib_parse_cache.ConfdReader(repo, binary=da_guard)
+    reader = _lib_parse_cache.ConfdReader(source, binary=da_guard)
     declared, _unknown = _lib_parse_cache.declared_tenants(reader)
     by_file: "dict[str, set[str]]" = {}
     for tenant, files in declared.items():
@@ -467,7 +518,7 @@ def choose_writes(repo: str, da_guard: str) -> "list[dict]":
 
     rel = sorted(by_file, key=lambda f: (-len(by_file[f]), f))[0]
     new = _bump_value(repo, rel)
-    after = _lib_parse_cache.read_text_as(repo, rel, new, binary=da_guard)
+    after = _lib_parse_cache.read_text_as(source, rel, new, binary=da_guard)
     after_tenants = set((after.get("tenants") or {}).keys()) if isinstance(after, dict) else set()
     writes.append({"kind": "tenant file", "path": rel,
                    "content_b64": base64.b64encode(new).decode("ascii"),
@@ -603,7 +654,7 @@ def judge(spec: dict) -> dict:
     job_dir = spec["job_dir"]
     _LAUNCH_DIR = os.path.join(job_dir, "launched")
     for d in (_LAUNCH_DIR, os.path.join(job_dir, "cold"), os.path.join(job_dir, "warm")):
-        os.mkdir(d, 0o700)
+        ensure_dir(d, mode=0o700)
     cold = _judge_once(spec, os.path.join(job_dir, "cold"), spec["write"], {})
     entries = cold.pop("_new")
     warm = None
@@ -643,7 +694,17 @@ def _judge_main(spec_path: str) -> int:
         os.dup2(out, fd)
         os.close(out)
     report = judge(spec)
-    _write_private(spec["report"], json.dumps(report))
+    try:
+        _write_private(spec["report"], json.dumps(report))
+    except NotMeasured as exc:
+        # Said on the job's stderr (it may be on the same full disk), exit 2:
+        # never a traceback (#3981).
+        try:
+            print(f"measure_judgement_budget: judgement process: {exc}", file=sys.stderr)
+            sys.stderr.flush()
+        except OSError:
+            pass  # stderr is on the same full disk: the exit status still says it
+        return EXIT_NOT_MEASURED
     return 0
 
 
@@ -662,7 +723,7 @@ def _end_group(pid: int) -> None:
 def run_judgement(spec: dict, cpus: "list[int]", limit: "int | None") -> dict:
     """One judgement process pinned to *cpus*, under RLIMIT_DATA *limit*
     (None: none); its report plus the wall time seen from here."""
-    os.makedirs(spec["job_dir"], mode=0o700)
+    ensure_dir(spec["job_dir"], mode=0o700)
     spec = dict(spec, memory_limit=limit, report=os.path.join(spec["job_dir"], "report.json"))
     spec_path = os.path.join(spec["job_dir"], "spec.json")
     _write_private(spec_path, json.dumps(spec))
@@ -979,7 +1040,7 @@ def main(argv: "list[str] | None" = None) -> int:
         a.count = generator_service.SUPPORTED_TENANTS
     try:
         return measure(a)
-    except NotMeasured as exc:
+    except (NotMeasured, OutputWriteError) as exc:
         print(f"measure_judgement_budget: not measured: {exc}", file=sys.stderr)
         return EXIT_NOT_MEASURED
 
@@ -1011,11 +1072,19 @@ def measure(a: argparse.Namespace) -> int:
     if len(allowed) < limits["cpus"]:
         raise NotMeasured(f"{limits['cpus']} CPUs needed, {len(allowed)} available")
     cpus = allowed[:limits["cpus"]]
-    work = a.work_dir or tempfile.mkdtemp(prefix="judgement-budget-")
-    os.makedirs(work, exist_ok=True)
+    if a.work_dir is not None:
+        # Operator-named, kept: refused naming the flag, not a traceback (#3981).
+        # Absolute: the judgement process changes into its job directory.
+        work = os.path.abspath(a.work_dir)
+        ensure_dir(work, flag="--work-dir", mode=0o700)
+    else:
+        try:
+            work = os.path.abspath(tempfile.mkdtemp(prefix="judgement-budget-"))
+        except OSError as exc:
+            raise NotMeasured(f"cannot create a temporary directory: {exc}") from exc
     try:
-        repo = prepare_repo(a.tree, work, a.count, a.seed, da_guard)
-        writes = choose_writes(repo, da_guard)
+        source, repo = prepare_repo(a.tree, work, a.count, a.seed, da_guard)
+        writes = choose_writes(source, repo, da_guard)
         base = _git(repo, "rev-parse", "HEAD")
         limit = limits["memory_limit_bytes"]
         per_write, seen = [], None
@@ -1046,8 +1115,11 @@ def measure(a: argparse.Namespace) -> int:
         result = summarise(limits, cpus, per_write, seen, a.criteria)
         print_result(result)
         if a.work_dir is not None:
-            _write_private(os.path.join(work, "result.json"),
-                           json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+            # The result a reader takes from the kept directory (the weekly
+            # workflow uploads it): an operator output under --work-dir.
+            write_operator_output(os.path.join(work, "result.json"),
+                                  json.dumps(result, indent=2, ensure_ascii=False) + "\n",
+                                  flag="--work-dir")
         return EXIT_HOLD if result["holds"] else EXIT_NOT_HOLD
     finally:
         if a.work_dir is None:

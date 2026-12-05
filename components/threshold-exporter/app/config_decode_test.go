@@ -329,6 +329,23 @@ func TestEncodedMount_RefusedWithoutDecode(t *testing.T) {
 	if got := f.GetConfig().Tenants["t-root"]["cpu_pct"].Default; got != "50" {
 		t.Fatalf("the refused mount replaced the served config: t-root cpu_pct %q", got)
 	}
+	// #4477: counted under its own reason, not as a missing directory.
+	assertOnlyScanFailure(t, f.getMetrics(), ScanFailureReasonEncodedMount, 1)
+}
+
+// assertOnlyScanFailure: scan_failures{want} is n and every other reason is
+// 0 — the failure is told apart from the rest of the closed set.
+func assertOnlyScanFailure(t *testing.T, cm *configMetrics, want string, n float64) {
+	t.Helper()
+	for _, r := range scanFailureReasons {
+		exp := 0.0
+		if r == want {
+			exp = n
+		}
+		if got := scanFailures(cm, r); got != exp {
+			t.Errorf("scan_failures{%s} = %v, want %v", r, got, exp)
+		}
+	}
 }
 
 // A key that breaks the encoding fails the reload and keeps the previous
@@ -356,7 +373,90 @@ func TestDecodedMount_BadKeyKeepsThePreviousTree(t *testing.T) {
 	if got := m.GetConfig().Tenants["t-fin"]["cpu_pct"].Default; got != "60" {
 		t.Fatalf("t-fin cpu_pct %q after a refused generation, want the previous 60", got)
 	}
+	// #4477: the tick counts it as mount_decode, and so does a reload that
+	// was already scheduled when the bad generation appeared.
+	assertOnlyScanFailure(t, m.getMetrics(), ScanFailureReasonMountDecode, 1)
+	_, _, err := m.diffAndReload()
+	var mde *mountDecodeError
+	if !errors.As(err, &mde) {
+		t.Fatalf("reload scan on an undecodable mount: %v, want a mountDecodeError", err)
+	}
+	assertOnlyScanFailure(t, m.getMetrics(), ScanFailureReasonMountDecode, 2)
 	if b, _ := os.ReadFile(filepath.Join(decodeDir, "fin", "_defaults.yaml")); !strings.Contains(string(b), "cpu_pct: 60") {
 		t.Fatalf("the decode directory changed on a refused generation: %q", b)
 	}
+}
+
+// #4477: the mount itself gone (or not a directory) in decode mode is what
+// the plain walk calls walk_error — not mount_decode, which is for keys that
+// break the encoding — and the previous config keeps serving.
+func TestDecodedMount_MissingMountIsAWalkError(t *testing.T) {
+	t.Parallel()
+	for name, replace := range map[string]func(t *testing.T, mount string){
+		"removed": func(t *testing.T, mount string) {},
+		"a file": func(t *testing.T, mount string) {
+			if err := os.WriteFile(mount, []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			base := t.TempDir()
+			mount := filepath.Join(base, "mount")
+			if err := os.MkdirAll(mount, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			kubeletConfigMapMount(t, mount, "g1", encodeKeys(t, decodeFixture("60")))
+			m, _ := newQuietManager(t, NewDecodingConfigManager(mount, filepath.Join(base, "decoded"), 0))
+			if err := m.Load(); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.RemoveAll(mount); err != nil {
+				t.Fatal(err)
+			}
+			replace(t, mount)
+			var mre *confdmount.MountRootError
+			if _, _, err := m.detectChange(); !errors.As(err, &mre) || !mre.Missing {
+				t.Fatalf("detectChange on a missing mount: %v, want a Missing MountRootError", err)
+			}
+			m.tickOnce()
+			if got := m.GetConfig().Tenants["t-fin"]["cpu_pct"].Default; got != "60" {
+				t.Fatalf("t-fin cpu_pct %q after the mount went away, want the previous 60", got)
+			}
+			assertOnlyScanFailure(t, m.getMetrics(), ScanFailureReasonWalkError, 1)
+		})
+	}
+}
+
+// #4477: a mount that exists but cannot be listed is root_unreadable, as in
+// plain mode. chmod does not stop root, so this runs only as non-root (CI).
+func TestDecodedMount_UnlistableMountIsRootUnreadable(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("running as root: chmod does not stop root")
+	}
+	base := t.TempDir()
+	mount := filepath.Join(base, "mount")
+	if err := os.MkdirAll(mount, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	kubeletConfigMapMount(t, mount, "g1", encodeKeys(t, decodeFixture("60")))
+	m, _ := newQuietManager(t, NewDecodingConfigManager(mount, filepath.Join(base, "decoded"), 0))
+	if err := m.Load(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(mount, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(mount, 0o755) })
+	var mre *confdmount.MountRootError
+	if _, _, err := m.detectChange(); !errors.As(err, &mre) || mre.Missing {
+		t.Fatalf("detectChange on an unlistable mount: %v, want a MountRootError that is not Missing", err)
+	}
+	m.tickOnce()
+	if got := m.GetConfig().Tenants["t-fin"]["cpu_pct"].Default; got != "60" {
+		t.Fatalf("t-fin cpu_pct %q after the mount became unlistable, want the previous 60", got)
+	}
+	assertOnlyScanFailure(t, m.getMetrics(), ScanFailureReasonRootUnreadable, 1)
 }

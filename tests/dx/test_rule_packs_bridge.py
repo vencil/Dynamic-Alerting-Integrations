@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "tools"))
 
 import _lib_site_pages  # noqa: E402
-from _platform_fs import symlink_or_skip  # noqa: E402
+from _platform_fs import require_posix_modes, symlink_or_skip  # noqa: E402
 
 
 def _bridge():
@@ -105,6 +105,7 @@ def test_a_file_in_place_of_the_copy_is_replaced(tmp_path):
 def test_the_copy_is_0644_whatever_the_source_mode(tmp_path):
     import os
     import stat
+    require_posix_modes()
     bridge = _bridge()
     config = _tree(tmp_path)
     os.chmod(tmp_path / "rule-packs" / "README.md", 0o755)
@@ -122,7 +123,7 @@ def test_a_copy_that_cannot_be_made_is_an_output_write_error(tmp_path):
     bridge = _bridge()
     config = _tree(tmp_path)
     (tmp_path / "docs").write_text("not a directory", encoding="utf-8")
-    with pytest.raises(_lib_output.OutputWriteError, match="docs/rule-packs"):
+    with pytest.raises(_lib_output.OutputWriteError, match=r"docs[\\/]rule-packs"):
         bridge.on_pre_build(config)
     assert (tmp_path / "docs").read_text(encoding="utf-8") == "not a directory"
 
@@ -161,6 +162,7 @@ def test_a_page_is_written_through_the_artifact_entry(tmp_path):
     what says the page went through it."""
     import os
     import stat
+    require_posix_modes()
     bridge = _bridge()
     config = _tree(tmp_path)
     old = os.umask(0)

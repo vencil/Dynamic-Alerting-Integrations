@@ -190,19 +190,12 @@ def verdict(scanned: dict[str, Counter[str]], want: dict[str, Counter[str]]) -> 
 # Seeded 2026-11-20 from main efd02e901 (#3981: 213 sinks read one by one).
 
 #: Writes the contract covers, not through an entry yet. Shrink-only.
-DEBT: dict[str, dict[str, int]] = {
-    "scripts/tools/dx/measure_judgement_budget.py": {
-        "judge os.mkdir [work_dir]": 1,
-        "measure os.makedirs [work_dir]": 1,
-        "prepare_repo shutil.copytree [work_dir]": 1,
-        "run_judgement os.makedirs [work_dir]": 1,
-    },
-}
+DEBT: dict[str, dict[str, int]] = {}
 
 #: How many sinks DEBT holds: one number to read. A site that moves to an
 #: entry lowers it. What stops it going UP is not this line (it is edited in
 #: the same diff as the list) but the comparison with the base commit below.
-_DEBT_CEILING = 4
+_DEBT_CEILING = 0
 
 #: Writes the three-class contract does not cover. Exact, not shrink-only.
 REGISTERED: dict[str, dict[str, int]] = {
