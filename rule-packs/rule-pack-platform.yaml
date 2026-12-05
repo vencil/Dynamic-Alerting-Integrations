@@ -3179,15 +3179,24 @@ groups:
       # they are all silent. Keyed on the Deployment kube-state-metrics
       # reports: with logProjection off there is none and nothing fires. The
       # `up` arm needs `namespace` on the scrape, which both paths write (the
-      # scrape gate's PLATFORM-NAMESPACE).
+      # scrape gate's PLATFORM-NAMESPACE). It matches on `namespace` alone:
+      # `up` of a platform job need not carry `da_cluster` where it meets
+      # kube-state-metrics (ADR-006; check_cluster_identity's PLATFORM_JOBS),
+      # so a generator scraped in one cluster also covers that namespace in
+      # another. The replica arm is kube-state-metrics on both sides and
+      # stays per cluster.
       - alert: LogProjectionGeneratorAbsent
         expr: |
-          max by (namespace, da_cluster) (kube_deployment_spec_replicas{deployment="vector-log-projection"}) > 0
-          unless on (namespace, da_cluster)
           (
+            max by (namespace, da_cluster) (kube_deployment_spec_replicas{deployment="vector-log-projection"}) > 0
+            unless on (namespace, da_cluster)
             max by (namespace, da_cluster) (kube_deployment_status_replicas_available{deployment="vector-log-projection"}) > 0
-            and on (namespace, da_cluster)
-            max by (namespace, da_cluster) (up{job="vector-log-projection-metrics"}) > 0
+          )
+          or
+          (
+            max by (namespace, da_cluster) (kube_deployment_spec_replicas{deployment="vector-log-projection"}) > 0
+            unless on (namespace)
+            max by (namespace) (up{job="vector-log-projection-metrics"}) > 0
           )
         for: 15m
         labels:

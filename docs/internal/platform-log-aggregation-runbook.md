@@ -940,6 +940,8 @@ kubectl logs <vector-pod> -n <ns> -c vector --previous   # 找 Configuration err
 
 產生器 Deployment 存在（kube-state-metrics 的 `kube_deployment_spec_replicas{deployment="vector-log-projection"} > 0`），但連續 15 分鐘**沒有可用副本**，或**它的 metrics 沒被抓到**（`up{job="vector-log-projection-metrics"}` 不是 1）。§8.9.1–8.9.5 讀的都是產生器自己的 series，這兩種情況下它們全部失明；§8.9.6 只看得到已有容器的等待原因，Pending 的 Pod 沒有容器狀態。`logProjection` 沒開時沒有這個 Deployment，不會誤報。
 
+⚠️ 「沒被抓到」只依 `namespace` 判：平台 job 的 `up` 在與 kube-state-metrics 匯合處不一定帶 `da_cluster`（ADR-006），所以多叢集時，只要任一叢集同名 namespace 的產生器有被抓到，其他叢集這一項就不響；「沒有可用副本」兩邊都是 kube-state-metrics，仍逐叢集判。
+
 ```bash
 kubectl get deploy,pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection
 kubectl describe pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection | grep -A5 "Events:"

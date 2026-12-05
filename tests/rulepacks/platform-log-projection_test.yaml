@@ -225,7 +225,7 @@ tests:
   - series: kube_deployment_spec_replicas{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics"}
     values: 1x30
   - series: kube_deployment_status_replicas_available{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics"}
-    values: 0x30
+    values: 0+0x30
   alert_rule_test:
   - eval_time: 14m
     alertname: LogProjectionGeneratorAbsent
@@ -258,7 +258,7 @@ tests:
   - series: kube_deployment_status_replicas_available{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics"}
     values: 1x30
   - series: up{namespace="vector", job="vector-log-projection-metrics", instance="10.0.0.5:9599", pod="vector-log-projection-7d9f-x"}
-    values: 0x30
+    values: 0+0x30
   alert_rule_test:
   - eval_time: 16m
     alertname: LogProjectionGeneratorAbsent
