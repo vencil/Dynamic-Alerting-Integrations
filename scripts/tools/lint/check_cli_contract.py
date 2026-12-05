@@ -25,6 +25,22 @@
 契約來源：``parse_command_map`` 給 subcommand→script，每支 script 用 runpy 跑到 ``parse_args``
 被攔下為止拿到真的 ``ArgumentParser``；``--prometheus`` 可省略（``$PROMETHEUS_URL`` 後備）與否從 parser 上
 ``add_prometheus_arg`` 留的 ``env_fallback`` 宣告讀（#3528；entrypoint 不再注入）。
+不在 COMMAND_MAP 的 ``python3 scripts/…/<x>.py``（#4466）：路徑在 checkout 裡找得到、
+腳本走得到 ``parse_args`` 的，拿它自己的 parser、以 repo 相對路徑當命令名照 V1／V2／V5 判；
+路徑含變數、絕對路徑、找不到或沒有 parser 的仍只揭露。寫法包含 ``python3.11``、
+``python3 -m scripts.x.y``、直接執行 ``./scripts/…/x.py`` 或帶引數的 ``scripts/…/x.py``，以及
+``$(…)``（含雙引號內）裡的命令；沒有直譯器、沒有 ``./``、也沒有引數的裸路徑（散文 code span
+點名一支檔案）不是命令，不判也不執行。
+會執行什麼、在哪裡執行（``capture_script_parser``）：原始碼（AST）完全沒有建 ``ArgumentParser``
+（含 ``from argparse import ArgumentParser as X``）的腳本不執行、只揭露；其餘的在**子行程**裡以
+``__main__`` 執行模組層程式碼與 ``__main__`` 區塊，直到第一個 ``parse_args``／``parse_known_args``
+被攔下——parser 只建在沒被呼叫的 helper 裡的腳本因此會一路跑到底（揭露為沒走到 parse_args）。
+子行程的 cwd 是暫存目錄、環境變數照 drift check 清洗、stdin 是 ``/dev/null``、結束時不跑腳本的
+``atexit``；寫絕對路徑或 ``__file__`` 相對路徑的副作用**不**被隔離。parser 留在子行程裡回答 V5
+的解析請求，父行程只拿序列化的模型（選項、nargs、choices、子命令）。子行程拋例外、以任何其他方式
+結束（``os._exit``、signal）或逾時（``_CAPTURE_TIMEOUT``）一律 fatal（rc 2、點名），不是揭露。
+擷取本身與 COMMAND_MAP 子命令共用同一支 ``capture_parser``；差別只在子命令在本行程裡跑（V5 與
+``env_fallback`` 直接讀活的 parser），外部腳本在子行程裡跑。
 載體：fenced block 的邏輯行（``diff`` fence 只看 ``+`` 行、段首 ``$ `` 提示字元不算）、fence 之外的
 inline code span、manifest 的 ``command:``／``args:`` 清單（行尾 YAML 註解剝掉、整個容器的 key 收齊
 再判、清單行不再被 fenced 行載體重判）、shell 真的會執行的 ``sh -c "…"`` 字串（``-c`` 可在其他
@@ -69,7 +85,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # repo subdir layout
 import _lib_engine  # noqa: E402
 import _lib_exitcodes  # noqa: E402
-from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report, encode_json  # noqa: E402
 from _lib_output import exit_on_output_write_error, write_repo_artifact  # noqa: E402  (#3981)
 from _lint_helpers import parse_command_map  # noqa: E402
 # Imported, not copied: a second transcription of these pins is a second
@@ -144,7 +160,12 @@ _FENCE_IGNORE = re.compile(r"^\s*" + INLINE_IGNORE + r"\b\s*(:)?\s*(.*)$")
 _FENCE_OPEN = re.compile(r"^(`{3,}|~{3,})\s*([^`\s]*)")
 _SPAN = re.compile(r"`([^`\n]+)`")
 _IMAGE_REF = re.compile(r"^(?:[\w.-]+/)*da-tools(?:[:@][^\s\\]+)?$")
-_PY_INTERPRETERS = frozenset({"python", "python3", "py"})
+# `python`, `python3`, `python3.11`, `py`, `/usr/bin/python3` (#4466: the
+# versioned spellings were not recognised at all).
+_PY_INTERPRETER = re.compile(r"^(?:python(?:\d+(?:\.\d+)?)?|py)$")
+# Any repository script (`scripts/tools/`, `scripts/ops/`, …): the docs
+# teach `python3 scripts/ops/configmap_assemble.py` as well (#4466).
+_SCRIPT_TREE = "scripts/"
 _REDIRECT = re.compile(r"^(\d*>|<)")
 # argparse's own `_negative_number_matcher`: `-1` and `-.5` are values, `-1d`
 # is an option string (rc=2 when undeclared).
@@ -254,9 +275,43 @@ def introspect_parsers() -> tuple[dict[str, ParserModel], list[str], list[str],
                                   list[str]]:
     """subcommand -> ParserModel, plus unscoreable / blind / scan-surface faults.
 
-    Same four channels and the same routing rules as
-    ``check_cli_default_drift.introspect_defaults`` (blind ≠ unscoreable; the
-    accounting identity is re-read from COMMAND_MAP, not from the loop's copy).
+    The same four channels as ``check_cli_default_drift.introspect_defaults``
+    (blind ≠ unscoreable; the accounting identity is re-read from
+    COMMAND_MAP, not from the loop's copy), but NOT the same routing for an
+    early exit: there any ``SystemExit`` before argparse is unscoreable,
+    while here (``capture_parser``, #4466) only ``SystemExit(0 | None)`` is —
+    a non-zero one is a crash, so the subcommand lands in *blind* and the
+    run ends with exit code 2.
+    """
+    captured: dict[str, ParserModel] = {}
+    unscoreable: list[str] = []
+    blind: list[str] = []
+    command_map = parse_command_map()
+    for command, script in sorted(command_map.items()):
+        path = _resolve(script)
+        if path is None:
+            unscoreable.append(f"{command} (script {script} not found)")
+            continue
+        model, why, crash = capture_parser(path)
+        if model is not None:
+            captured[command] = model
+        elif crash is not None:
+            blind.append(f"{command} ({crash})")
+        else:
+            unscoreable.append(f"{command} ({why})")
+    faults = _scan_surface_faults(parse_command_map(), captured, unscoreable, blind)
+    return captured, unscoreable, blind, faults
+
+
+def capture_parser(path: Path) -> tuple[ParserModel | None, str | None, str | None]:
+    """Run one script with runpy until it reaches ``parse_args``; return
+    (model, why-not, crash). Exactly one of the three is set.
+
+    The ONE capture behind both COMMAND_MAP subcommands (run here, in this
+    process) and the documented ``python3 scripts/…/<x>.py`` invocations of
+    scripts outside it (#4466; run inside a child process by
+    ``_capture_child``): two capture routines would be two answers to "what
+    does this script accept".
     """
     saved_env = {k: os.environ.pop(k, None) for k in _SCRUBBED_ENV}
     real_parse = argparse.ArgumentParser.parse_args
@@ -267,48 +322,230 @@ def introspect_parsers() -> tuple[dict[str, ParserModel], list[str], list[str],
 
     argparse.ArgumentParser.parse_args = _capture  # type: ignore[method-assign]
     argparse.ArgumentParser.parse_known_args = _capture  # type: ignore[method-assign]
-    captured: dict[str, ParserModel] = {}
-    unscoreable: list[str] = []
-    blind: list[str] = []
-    command_map = parse_command_map()
+    saved_argv, saved_path = sys.argv[:], sys.path[:]
+    # A tool run as __main__ may set this process's crash exit code
+    # (#3090) and caller-error code (#3124) — none does since #3393
+    # (tenant_verify set both to 1 until then); neither may outlive
+    # the run.
+    saved_crash = _lib_exitcodes.get_crash_exit_code()
+    saved_caller = _lib_exitcodes.get_caller_error_code()
+    sys.argv = [str(path)]
+    sys.path.insert(0, str(path.parent))
+    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
+    err = io.StringIO()
     try:
-        for command, script in sorted(command_map.items()):
-            path = _resolve(script)
-            if path is None:
-                unscoreable.append(f"{command} (script {script} not found)")
-                continue
-            saved_argv, saved_path = sys.argv[:], sys.path[:]
-            # A tool run as __main__ may set this process's crash exit code
-            # (#3090) and caller-error code (#3124) — none does since #3393
-            # (tenant_verify set both to 1 until then); neither may outlive
-            # the run.
-            saved_crash = _lib_exitcodes.get_crash_exit_code()
-            saved_caller = _lib_exitcodes.get_caller_error_code()
-            sys.argv = [str(path)]
-            sys.path.insert(0, str(path.parent))
-            sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
-            try:
-                with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                    runpy.run_path(str(path), run_name="__main__")
-                unscoreable.append(f"{command} (no argparse parser reached)")
-            except _Captured as hit:
-                captured[command] = _model(hit.parser)
-            except SystemExit:
-                unscoreable.append(f"{command} (SystemExit before argparse)")
-            except BaseException as exc:  # noqa: BLE001 - report, never swallow
-                blind.append(f"{command} ({type(exc).__name__}: {exc})")
-            finally:
-                sys.argv, sys.path = saved_argv, saved_path
-                _lib_exitcodes.set_crash_exit_code(saved_crash)
-                _lib_exitcodes.set_caller_error_code(saved_caller)
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            runpy.run_path(str(path), run_name="__main__")
+        return None, "no argparse parser reached", None
+    except _Captured as hit:
+        return _model(hit.parser), None, None
+    except SystemExit as exc:
+        if exc.code in (None, 0):
+            return None, "SystemExit before argparse", None
+        # A non-zero exit before any parser is the script FAILING (e.g.
+        # `_lib_exitcodes.run(main)` turning an exception into rc 2), not
+        # a clean early exit: a crash, with the script's own last word.
+        lines = err.getvalue().strip().splitlines()
+        return None, None, (f"SystemExit({exc.code!r}) before argparse"
+                            + (f"; stderr: {lines[-1]}" if lines else ""))
+    except BaseException as exc:  # noqa: BLE001 - report, never swallow
+        return None, None, f"{type(exc).__name__}: {exc}"
     finally:
+        sys.argv, sys.path = saved_argv, saved_path
+        _lib_exitcodes.set_crash_exit_code(saved_crash)
+        _lib_exitcodes.set_caller_error_code(saved_caller)
         argparse.ArgumentParser.parse_args = real_parse  # type: ignore[method-assign]
         argparse.ArgumentParser.parse_known_args = real_parse_known  # type: ignore[method-assign]
         for key, value in saved_env.items():
             if value is not None:
                 os.environ[key] = value
-    faults = _scan_surface_faults(parse_command_map(), captured, unscoreable, blind)
-    return captured, unscoreable, blind, faults
+
+
+# ---------------------------------------------------------------------------
+# Scripts outside COMMAND_MAP: captured in a child process (#4466)
+# ---------------------------------------------------------------------------
+# A documented `python3 scripts/…/<x>.py` can name ANY repository script, not
+# just the da-tools surface, so its capture runs in a child process: a script
+# that calls `os._exit(0)` at import, or hangs, must not end or stall the lint
+# with a status that reads as a verdict.
+#
+# One child answers ONE question and exits: "capture the parser" (request
+# `null`), or "capture it, then parse this argv" (request: the argv). The
+# request goes in on the child's stdin and the answer comes back as one JSON
+# document on its stdout (both written by the repo's one encoder,
+# `encode_json`) — plain `subprocess.run(input=…, timeout=…)`, nothing held
+# open between questions, so it runs the same on native Windows (where
+# the hooks also run, `make win-commit`) as on POSIX: no `pass_fds`, no
+# `select` on a pipe. A V5 parse request therefore re-runs the script's
+# module-level code up to `parse_args` in a fresh child; the parent keeps only
+# the serialised model.
+_CAPTURE_TIMEOUT = 60.0      # seconds per child (one capture, or capture + one parse)
+_CHILD_BOOT = ("import sys; sys.path.insert(0, sys.argv[1]); "
+               "import check_cli_contract as m; m._capture_child(sys.argv[2])")
+
+
+def _model_to_json(model: ParserModel) -> dict[str, Any]:
+    return {"options": sorted(model.options), "arity": model.arity,
+            "positionals": [list(p) for p in model.positionals],
+            "subparsers": None if model.subparsers is None else {
+                k: _model_to_json(v) for k, v in model.subparsers.items()},
+            "slot": model.subparser_slot, "hidden": sorted(model.hidden)}
+
+
+def _model_from_json(data: dict[str, Any], parser: Any = None) -> ParserModel:
+    subs = data["subparsers"]
+    return ParserModel(
+        frozenset(data["options"]), dict(data["arity"]),
+        tuple((d, a, None if c is None else tuple(c))
+              for d, a, c in data["positionals"]),
+        None if subs is None else {k: _model_from_json(v) for k, v in subs.items()},
+        data["slot"], parser, frozenset(data["hidden"]))
+
+
+def _parse_outcome(parser: argparse.ArgumentParser, argv: list[str]
+                   ) -> tuple[str, str]:
+    """``parser.parse_args(argv)`` as ("ok" | "exit" | "crash", stderr)."""
+    err = io.StringIO()
+    cwd = os.getcwd()
+    scratch = tempfile.mkdtemp(prefix="cli-contract-")
+    try:
+        # A `type=` callable runs during parsing; a scratch cwd keeps any path
+        # it touches away from the checkout.
+        os.chdir(scratch)
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            parser.parse_args(argv)
+        return "ok", ""
+    except SystemExit as exc:
+        return ("ok" if exc.code in (0, None) else "exit"), err.getvalue()
+    except Exception as exc:  # noqa: BLE001 - a crashing type= is disclosed, not judged
+        return "crash", f"{type(exc).__name__}: {exc}"
+    finally:
+        os.chdir(cwd)
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def _capture_child(path: str) -> None:
+    """Child-process side of ``_ask_child``: the same ``capture_parser`` the
+    subcommands use, run here. Reads the request (``null`` or one argv) from
+    stdin, answers with one JSON document on the ORIGINAL stdout. Before the
+    script runs, fd 0 becomes the null device and fd 1 is pointed at stderr,
+    so nothing the script writes — ``print``, a subprocess it starts — can be
+    read as the answer. Ends with ``os._exit`` so the script's own ``atexit``
+    handlers never run."""
+    request = json.loads(sys.stdin.read() or "null")
+    answer = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")  # dup: not inherited
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, 0)
+    os.dup2(2, 1)
+    model, why, crash = capture_parser(Path(path))
+    msg: dict[str, Any]
+    if model is not None:
+        msg = {"status": "parser", "model": _model_to_json(model)}
+        if request is not None:
+            kind, text = _parse_outcome(model.parser, request)
+            msg.update(kind=kind, stderr=text)
+    elif crash is not None:
+        msg = {"status": "crash", "error": crash}
+    else:
+        msg = {"status": "none", "why": why}
+    answer.write(encode_json(msg) + "\n")
+    answer.flush()
+    os._exit(0)
+
+
+class _ChildLost(Exception):
+    pass
+
+
+def _ask_child(path: Path, argv: list[str] | None) -> dict[str, Any]:
+    """One child process (``_capture_child``) for *path*: its answer, or
+    ``_ChildLost`` when it exits without one or misses ``_CAPTURE_TIMEOUT``.
+
+    What runs, in the child (cwd a scratch directory, the drift check's
+    scrubbed environment, stdin the null device): the script's module-level
+    code and its ``__main__`` block up to the first ``parse_args`` — or, when
+    it reaches none, to the end. Never its ``atexit`` handlers."""
+    scratch = tempfile.mkdtemp(prefix="cli-contract-child-")
+    env = {k: v for k, v in os.environ.items() if k not in _SCRUBBED_ENV}
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    try:
+        # stderr to a file, not a pipe: a process the script leaves running
+        # would hold a pipe open and stall the read past the timeout.
+        with open(os.path.join(scratch, ".stderr"), "w+b") as err:
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-c", _CHILD_BOOT, _THIS_DIR, str(path)],
+                    input=encode_json(argv).encode("utf-8"), stdout=subprocess.PIPE,
+                    stderr=err, cwd=scratch, env=env, timeout=_CAPTURE_TIMEOUT,
+                    check=False)
+            except subprocess.TimeoutExpired:
+                raise _ChildLost(f"no answer within {_CAPTURE_TIMEOUT:g}s (killed)") from None
+            answer = proc.stdout.decode("utf-8", "replace").strip()
+            if proc.returncode != 0 or not answer:
+                err.seek(0)
+                lines = err.read().decode("utf-8", "replace").strip().splitlines()
+                raise _ChildLost(
+                    f"the child exited rc={proc.returncode} without answering "
+                    f"(os._exit, a signal, or a crash outside the script)"
+                    + (f"; stderr: {lines[-1]}" if lines else ""))
+            return json.loads(answer)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+class _RemoteParser:
+    """The parser of a script captured in a child process: V5 hands it an
+    argv through ``outcome`` and a fresh child captures the parser again and
+    parses it. A child that does not answer is recorded in *lost* under
+    *key* (``scan`` makes every entry fatal), and every later request for the
+    script answers "crash" without starting another child. An argv asked
+    before (the same line in a page and its translation) is answered from
+    the first child's reply."""
+
+    def __init__(self, path: Path, key: str, lost: dict[str, str]) -> None:
+        self.path, self.key, self.lost = path, key, lost
+        self._answers: dict[tuple[str, ...], tuple[str, str]] = {}
+
+    def outcome(self, argv: list[str]) -> tuple[str, str]:
+        if self.key in self.lost:
+            return "crash", self.lost[self.key]
+        if tuple(argv) in self._answers:
+            return self._answers[tuple(argv)]
+        try:
+            reply = _ask_child(self.path, argv)
+        except _ChildLost as exc:
+            reply = {"status": "lost", "error": str(exc)}
+        if "kind" not in reply:
+            self.lost[self.key] = (
+                f"lost the child process while parse-checking {argv!r}: "
+                f"{reply.get('error') or reply.get('why') or reply['status']} — "
+                f"V5 did not run for the rest of its lines")
+            return "crash", self.lost[self.key]
+        self._answers[tuple(argv)] = (reply["kind"], reply["stderr"])
+        return self._answers[tuple(argv)]
+
+
+def capture_script_parser(path: Path, key: str | None = None,
+                          lost: dict[str, str] | None = None
+                          ) -> tuple[ParserModel | None, str | None, str | None]:
+    """(model, why-not, crash) for a script outside COMMAND_MAP, captured in a
+    child process (``_ask_child``). Exactly one of the three is set.
+
+    A script whose capture raises, exits non-zero before ``parse_args``,
+    exits the child any other way (``os._exit``, a signal) or does not answer
+    within ``_CAPTURE_TIMEOUT`` is a crash: the caller makes it fatal. The
+    model's parser is a ``_RemoteParser`` that records a later loss in
+    *lost* under *key*."""
+    try:
+        msg = _ask_child(path, None)
+    except _ChildLost as exc:
+        return None, None, str(exc)
+    if msg["status"] == "crash":
+        return None, None, msg["error"]
+    if msg["status"] != "parser":
+        return None, msg["why"], None
+    remote = _RemoteParser(path, key or str(path), {} if lost is None else lost)
+    return _model_from_json(msg["model"], remote), None, None
 
 
 def prometheus_commands(parsers: dict) -> set[str]:
@@ -528,8 +765,66 @@ def _looks_like_flag(tok: str) -> bool:
         and not _NEGATIVE_NUMBER.match(tok)
 
 
+# Stands in for a `$` the shell does NOT expand (single-quoted, or escaped
+# with a backslash) while shlex strips the quoting; turned back into `$` afterwards.
+_LITERAL_DOLLAR = "\ue000"
+
+
+def _mask_literal_dollars(code: str) -> str:
+    """*code* with every `$` the shell would not expand replaced by
+    ``_LITERAL_DOLLAR``: inside single quotes, or escaped with a backslash.
+
+    shlex drops the quotes, after which `'$(cmd)'` and `"$(cmd)"` read the
+    same; only the second runs `cmd` (#4466). Inside `"…"` a `'` is a plain
+    character, so `"it's $(cmd)"` keeps its substitution.
+
+    What this buys: a single-quoted `'$(cmd)'`, and a `\\$(cmd)` inside
+    double quotes, are not read as a substitution, so `cmd` is not judged
+    and not run. Known gap: an UNQUOTED `\\$(cmd)` (`echo \\$(python3
+    scripts/…/x.py --flag)`) — the `$` is masked but the `(` is still lexed
+    as an operator, so `cmd` is read as a command, judged, and its script
+    run; a quoted lone `'('` token is likewise taken for an operator."""
+    out: list[str] = []
+    quote = ""
+    i = 0
+    while i < len(code):
+        c = code[i]
+        if quote == "'":
+            out.append(_LITERAL_DOLLAR if c == "$" else c)
+            quote = "" if c == "'" else quote
+        elif c == "\\" and i + 1 < len(code):
+            nxt = code[i + 1]
+            out.append(_LITERAL_DOLLAR if nxt == "$" else c + nxt)
+            i += 1
+        else:
+            out.append(c)
+            if c == '"':
+                quote = "" if quote == '"' else '"'
+            elif c == "'" and not quote:
+                quote = "'"
+        i += 1
+    return "".join(out)
+
+
+def _unmask(tokens: list[str]) -> list[str]:
+    """Undo ``_mask_literal_dollars`` on lexed tokens, and give each word
+    with a `$(…)` the shell expands inside double quotes (`"$(cmd)"`, one
+    shlex word) its bodies, as a ``_Subst``."""
+    out: list[str] = []
+    for tok in tokens:
+        if isinstance(tok, _Subst):
+            out.append(_Subst(tok.replace(_LITERAL_DOLLAR, "$"),
+                              [_unmask(b) for b in tok.bodies]))
+            continue
+        bodies = [b for b in map(tokenize, _quoted_substitutions(tok)) if b]
+        text = tok.replace(_LITERAL_DOLLAR, "$")
+        out.append(_Subst(text, bodies) if bodies else text)
+    return out
+
+
 def tokenize(code: str) -> list[str] | None:
-    lex = shlex.shlex(_PROMPT.sub("", code), posix=True, punctuation_chars=_SHELL_PUNCT)
+    lex = shlex.shlex(_mask_literal_dollars(_PROMPT.sub("", code)), posix=True,
+                      punctuation_chars=_SHELL_PUNCT)
     lex.whitespace_split = True
     try:
         raw = [t for t in lex if t != "\\"]
@@ -538,9 +833,41 @@ def tokenize(code: str) -> list[str] | None:
         units: list[str] = []
         for t in raw:
             units.extend(_PUNCT_UNIT.findall(t) if set(t) <= set(_SHELL_PUNCT) else [t])
-        return _collapse_substitutions(units)
+        return _unmask(_collapse_substitutions(units))
     except ValueError:
         return None
+
+
+class _Subst(str):
+    """A word the shell expands a `$(…)` in — the ``$(...)`` placeholder of
+    an unquoted one, or a double-quoted word — carrying the tokenised command
+    of each (#4466: `out=$(python3 scripts/…)` runs that command too)."""
+    bodies: list[list[str]]
+
+    def __new__(cls, text: str, bodies: list[list[str]]) -> "_Subst":
+        obj = super().__new__(cls, text)
+        obj.bodies = bodies
+        return obj
+
+
+def _quoted_substitutions(word: str) -> list[str]:
+    """The text of each top-level ``$( … )`` inside one shell word — the
+    form a double-quoted ``"$(cmd)"`` reaches us in (#4466). Unbalanced
+    parentheses give nothing (the word is not judged, as before)."""
+    out: list[str] = []
+    i = word.find("$(")
+    while i != -1:
+        depth, j = 0, i + 1
+        while j < len(word):
+            depth += (word[j] == "(") - (word[j] == ")")
+            if depth == 0:
+                break
+            j += 1
+        if depth != 0:
+            return out
+        out.append(word[i + 2:j])
+        i = word.find("$(", j + 1)
+    return out
 
 
 def _collapse_substitutions(tokens: list[str]) -> list[str]:
@@ -566,7 +893,8 @@ def _collapse_substitutions(tokens: list[str]) -> list[str]:
                 j += 1
             if depth != 0:
                 raise ValueError("unbalanced $(")     # caller: unparseable
-            out.append(tokens[i][:-1] + _SUBSTITUTION)
+            body = _collapse_substitutions(tokens[i + 2:j])
+            out.append(_Subst(tokens[i][:-1] + _SUBSTITUTION, [body] if body else []))
             i = j + 1
             continue
         out.append(tokens[i])
@@ -612,6 +940,9 @@ class Subject(NamedTuple):
     command: str | None
     args: list[str]
     note: str | None   # disclosure when command is None
+    # The script word of a `python3 scripts/…/<x>.py` outside
+    # COMMAND_MAP (#4466): judged against its own parser when it resolves.
+    script: str | None = None
 
 
 def _command_start(segment: list[str]) -> int:
@@ -647,6 +978,18 @@ def _in_command_position(segment: list[str], i: int, start: int) -> bool:
     while j > start and (_looks_like_flag(segment[j]) or _ASSIGNMENT.match(segment[j])):
         j -= 1
     return segment[j] in _COMMAND_WRAPPERS or segment[j] in _RESERVED_WORDS
+
+
+def _script_subject(word: str, args: list[str],
+                    by_script: dict[str, str]) -> "Subject | None":
+    """A documented script run: its COMMAND_MAP subcommand, or a repository
+    script outside the map (judged by ``script_command``), or None."""
+    base = word.rsplit("/", 1)[-1]
+    if base in by_script:
+        return Subject("python", by_script[base], args, None)
+    if "scripts/tools/" in word or word.removeprefix("./").startswith(_SCRIPT_TREE):
+        return Subject("python", None, args, f"script not in COMMAND_MAP: {base}", word)
+    return None
 
 
 def find_subject(segment: list[str], command_map: dict[str, str],
@@ -699,18 +1042,37 @@ def find_subject(segment: list[str], command_map: dict[str, str],
             if "run" not in segment[start:i]:
                 continue
             return _image(i)
-        if tok in _PY_INTERPRETERS:
+        if _PY_INTERPRETER.match(tok.rsplit("/", 1)[-1]) \
+                and _in_command_position(segment, i, start):
+            # Only where the shell runs it, like the `.py` branch below:
+            # `echo python3 scripts/x.py` prints words and runs nothing, and
+            # capturing x.py's parser would run x.py (#4466).
             # interpreter flags (`py -3`, `python3 -X utf8`) sit before the script
             j = i + 1
             while j < len(segment) and segment[j].startswith("-"):
+                if segment[j] == "-m" and j + 1 < len(segment) \
+                        and segment[j + 1].startswith("scripts."):
+                    # `python3 -m scripts.tools.ops.x` (#4466): the module
+                    # IS a repository script.
+                    word = segment[j + 1].replace(".", "/") + ".py"
+                    return _script_subject(word, segment[j + 2:], by_script)
                 j += 1 + (segment[j] in ("-X", "-W", "-m", "-c"))
             if j < len(segment) and segment[j].endswith(".py"):
-                base = segment[j].rsplit("/", 1)[-1]
-                if base in by_script:
-                    return Subject("python", by_script[base], segment[j + 1:], None)
-                if "scripts/tools/" in segment[j]:
-                    return Subject("python", None, segment[j + 1:],
-                                   f"script not in COMMAND_MAP: {base}")
+                found = _script_subject(segment[j], segment[j + 1:], by_script)
+                if found is not None:
+                    return found
+            continue
+        if tok.endswith(".py") and tok.removeprefix("./").startswith(_SCRIPT_TREE) \
+                and _in_command_position(segment, i, start) \
+                and (tok.startswith("./") or i + 1 < len(segment)):
+            # `./scripts/…/x.py --flag`, `scripts/…/x.py --flag` (#4466): the
+            # script run directly, through its shebang. A bare
+            # `scripts/…/x.py` — no interpreter, no `./`, no argument — is
+            # prose naming a file (an ADR's code span), not a command: it is
+            # neither judged nor run.
+            found = _script_subject(tok, segment[i + 1:], by_script)
+            if found is not None:
+                return found
     if stats is not None and segment and segment[start:start + 1] \
             and segment[start] in _CONTAINER_RUNTIMES and "run" in segment[start:]:
         # `docker run $IMAGE …`, `kubectl run x --image=… -- …`: something is
@@ -804,7 +1166,7 @@ def judge_argv(args: list[str], command: str, model: ParserModel | None,
                     "V1", file, line, command, name,
                     f"`{command}` does not declare `{name}` — copying this line "
                     f"gives `unrecognized arguments`, rc=2. Use a flag the CLI "
-                    f"declares (see `da-tools {command} --help`); a deliberately "
+                    f"declares (see `{_shown(command)} --help`); a deliberately "
                     f"aspirational example needs `# {INLINE_IGNORE}: <why>`."))
                 if not eq and i < len(args) and not _looks_like_flag(args[i]):
                     # The word after an undeclared flag is most likely ITS
@@ -923,27 +1285,18 @@ def _is_synopsis(tok: str) -> bool:
 
 def _parse_error(parser: argparse.ArgumentParser, argv: list[str],
                  stats: dict[str, int]) -> str | None:
-    """argparse's own error for ``argv`` (None when it parses; "" on a crash)."""
-    err = io.StringIO()
-    cwd = os.getcwd()
-    scratch = tempfile.mkdtemp(prefix="cli-contract-")
-    try:
-        # A `type=` callable runs during parsing; a scratch cwd keeps any path
-        # it touches away from the checkout.
-        os.chdir(scratch)
-        with redirect_stdout(io.StringIO()), redirect_stderr(err):
-            parser.parse_args(argv)
+    """argparse's own error for ``argv`` (None when it parses; "" on a crash).
+
+    A script captured in a child process (``_RemoteParser``) is parsed there."""
+    remote = getattr(parser, "outcome", None)
+    kind, text = remote(argv) if remote else _parse_outcome(parser, argv)
+    if kind == "ok":
+        stats["cmd_parse_ok"] += 1    # the parser answered and accepted it
         return None
-    except SystemExit as exc:
-        if exc.code in (0, None):
-            return None
-    except Exception:  # noqa: BLE001 - a crashing type= is disclosed, not judged
+    if kind == "crash":
         stats["cmd_parse_crashed"] += 1
         return ""
-    finally:
-        os.chdir(cwd)
-        shutil.rmtree(scratch, ignore_errors=True)
-    last = (err.getvalue().strip().splitlines() or [""])[-1]
+    last = (text.strip().splitlines() or [""])[-1]
     m = _PARSE_ERROR.search(last)
     return m.group(1) if m else last
 
@@ -1029,7 +1382,7 @@ def judge_parse(args: list[str], command: str, model: ParserModel,
     stats["scored"] += 1
     return [Finding(
         "V5", file, line, command, reason,
-        f"`da-tools {command}` rejects this argv as a whole: `{reason}` — "
+        f"`{_shown(command)}` rejects this argv as a whole: `{reason}` — "
         f"copying the line gives rc=2 even though every flag on it exists. "
         f"Fix the line (a missing required flag, a stray word after a flag "
         f"that takes no value, a value outside `choices`); a deliberately "
@@ -1042,16 +1395,130 @@ class _Ctx(NamedTuple):
     injected_for: dict[str, frozenset[str]]
     stats: dict[str, int]
     ignore_sites: set[tuple[str, int]]    # (file, line) of every marker with a reason
+    repo_root: Path = REPO_ROOT
+    # repo-relative script -> the stat its invocations count under (#4466),
+    # asked once each.
+    script_misses: dict[str, str] | None = None
+    # repo-relative script -> what stopped its capture, or the child lost
+    # while parse-checking one of its lines (V5): the gate did not finish
+    # for it, so the scan reports every entry as fatal (rc 2).
+    script_crashes: dict[str, str] | None = None
+
+
+def _calls_argument_parser(source: str) -> bool:
+    """Does *source* construct an ``ArgumentParser`` anywhere (AST)?
+
+    Asked BEFORE a script outside COMMAND_MAP is run (#4466): a script whose
+    source never builds one is disclosed and not run at all. Anywhere means
+    anywhere — a parser built only in a helper nobody calls still passes this
+    check, and that script is then run to the end (in the child process,
+    ``capture_script_parser``). ``ArgumentParser(…)``, ``argparse.Argument
+    Parser(…)`` under any module alias, ``from argparse import
+    ArgumentParser as X`` then ``X(…)``, and a class this file derives from
+    any of those (``class _P(argparse.ArgumentParser)`` then ``_P(…)``,
+    ``waveform_score.py``) — through any number of local subclasses."""
+    tree = ast.parse(source)
+    names = {"ArgumentParser"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "argparse":
+            names |= {a.asname for a in node.names
+                      if a.name == "ArgumentParser" and a.asname}
+
+    def _is_parser(f: ast.expr) -> bool:
+        return (isinstance(f, ast.Name) and f.id in names) \
+            or (isinstance(f, ast.Attribute) and f.attr == "ArgumentParser")
+
+    classes = [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]
+    grew = True
+    while grew:
+        found = {c.name for c in classes
+                 if c.name not in names and any(map(_is_parser, c.bases))}
+        names |= found
+        grew = bool(found)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _is_parser(node.func):
+            return True
+    return False
+
+
+def script_command(script: str, ctx: "_Ctx") -> str | None:
+    """The parser key of a documented ``python3 <script>.py`` outside
+    COMMAND_MAP, or None when it cannot be judged (#4466).
+
+    The script word is read as the reader would run it from a checkout: a
+    path relative to the repository root (`./` allowed), under
+    ``scripts/``, naming a file that exists. Its parser is captured by
+    ``capture_script_parser`` (a child process), once per script, and kept
+    in ``ctx.parsers`` under that path — so every carrier, the ledger and the
+    ignore marker treat it as one more command. A word with a variable or a
+    placeholder in it, an absolute path, a file that is not there, a script
+    whose source builds no ``ArgumentParser`` (not run at all), or one that
+    never reaches ``parse_args`` stays a disclosure, each counted under its
+    own stat. A script whose capture CRASHES — raises, ends the child any other
+    way (``os._exit``, a signal) or does not answer in time — is not a
+    disclosure: the gate did not run for it, so ``scan`` reports it fatal
+    (rc 2), named."""
+    rel = script[2:] if script.startswith("./") else script
+    if (not rel.startswith(_SCRIPT_TREE) or ".." in rel.split("/")
+            or any(c in rel for c in _PLACEHOLDER_CHARS + "$")):
+        ctx.stats["cmd_script_unresolved"] += 1
+        return None
+    if rel in ctx.parsers:
+        return rel
+    misses = ctx.script_misses if ctx.script_misses is not None else {}
+    crashes = ctx.script_crashes if ctx.script_crashes is not None else {}
+    if rel not in misses and rel not in crashes:
+        # Read and run the file the path RESOLVES to, and only when that is
+        # still under the checkout's scripts/: a symlink pointing outside it
+        # is a path this check does not follow (#4466).
+        path = (ctx.repo_root / rel).resolve()
+        if not path.is_relative_to((ctx.repo_root / _SCRIPT_TREE).resolve()) \
+                or not path.is_file():
+            misses[rel] = "cmd_script_unresolved"
+        else:
+            try:
+                runnable = _calls_argument_parser(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, SyntaxError, ValueError) as exc:
+                crashes[rel] = f"cannot read its source: {type(exc).__name__}: {exc}"
+                return None
+            if not runnable:
+                misses[rel] = "cmd_script_not_run"
+            else:
+                model, _why, crash = capture_script_parser(path, rel, crashes)
+                if crash is not None:
+                    crashes[rel] = crash
+                    return None
+                if model is None:
+                    misses[rel] = "cmd_script_no_parser"
+                else:
+                    ctx.parsers[rel] = model
+                    return rel
+    if rel in crashes:
+        return None
+    ctx.stats[misses[rel]] += 1
+    return None
+
+
+def _shown(command: str) -> str:
+    """How the reader runs *command*: a subcommand, or a script path."""
+    return f"python3 {command}" if command.endswith(".py") else f"da-tools {command}"
 
 
 def judge_tokens(tokens: list[str], rel: str, number: int, ctx: _Ctx,
                  carrier: str, depth: int = 0) -> list[Finding]:
     """Every command segment of one tokenised line, judged."""
     findings: list[Finding] = []
+    if depth < 3:
+        # `out=$(python3 scripts/…)`: the command inside a substitution runs
+        # too (#4466), so its body is judged like a line of its own.
+        for tok in tokens:
+            for body in getattr(tok, "bodies", ()):
+                ctx.stats["cmd_substitutions"] += 1
+                findings += judge_tokens(body, rel, number, ctx, carrier, depth + 1)
     for segment in split_commands(tokens):
         start = _command_start(segment)
         dash_c = _shell_c_index(segment, start)
-        if depth == 0 and dash_c is not None:
+        if dash_c is not None:
             # `sh -c "da-tools …"` / `bash -lc '…'`: the quoted string is the
             # command line, the rest is wrapper. Only when the shell really
             # runs: in command position, as `--entrypoint sh`, or as the argv
@@ -1059,23 +1526,24 @@ def judge_tokens(tokens: list[str], rel: str, number: int, ctx: _Ctx,
             # image with no --entrypoint, `sh` is argv[0] handed to
             # entrypoint.py — `Unknown command 'sh'` — and stays a V0 below
             # (the string's own da-tools is then disclosed, see subject is None).
+            # Same rule at any depth (`out=$(sh -c '…')` runs it too), under
+            # the same nesting cap as a substitution body.
             inner = tokenize(segment[dash_c]) if dash_c < len(segment) else None
             if inner is None:
                 ctx.stats["cmd_unparseable"] += 1
-            else:
+            elif depth < 3:
                 ctx.stats["cmd_sh_c_strings"] += 1
                 findings += judge_tokens(inner, rel, number, ctx, carrier, depth + 1)
             continue
-        if depth == 0:
-            # A shell string that does NOT run as such (`docker exec <ctr> sh
-            # -c "da-tools …"`, `sh` as argv[0] of a da-tools image) may still
-            # carry a da-tools inside: disclosed, not judged.
-            any_c = _any_shell_c(segment, start)
-            inner = tokenize(segment[any_c]) \
-                if any_c is not None and any_c < len(segment) else None
-            if inner and any(find_subject(seg, ctx.command_map) is not None
-                             for seg in split_commands(inner)):
-                ctx.stats["cmd_outside_command_position"] += 1
+        # A shell string that does NOT run as such (`docker exec <ctr> sh -c
+        # "da-tools …"`, `sh` as argv[0] of a da-tools image) may still carry
+        # a da-tools inside: disclosed, not judged — at any depth.
+        any_c = _any_shell_c(segment, start)
+        inner = tokenize(segment[any_c]) \
+            if any_c is not None and any_c < len(segment) else None
+        if inner and any(find_subject(seg, ctx.command_map) is not None
+                         for seg in split_commands(inner)):
+            ctx.stats["cmd_outside_command_position"] += 1
         subject = find_subject(segment, ctx.command_map, ctx.stats)
         if subject is None:
             continue
@@ -1083,9 +1551,13 @@ def judge_tokens(tokens: list[str], rel: str, number: int, ctx: _Ctx,
         args = subject.args
         command = subject.command
         seg_findings: list[Finding] = []
+        if command is None and subject.note and subject.script:
+            command = script_command(subject.script, ctx)   # counts its own miss
+            if command is None:
+                continue
         if command is None and subject.note:
             ctx.stats["cmd_entrypoint_override" if subject.kind == "image"
-                      else "cmd_script_not_in_map"] += 1
+                      else "cmd_script_unresolved"] += 1
             continue
         if command is None:
             if not args:
@@ -1969,7 +2441,8 @@ def _unscanned_carriers(repo_root: Path = REPO_ROOT,
 
 _STAT_KEYS = (
     "scored", "cmd_segments", "inline_spans", "cmd_manifest_argvs", "cmd_sh_c_strings",
-    "cmd_no_parser", "cmd_script_not_in_map", "cmd_entrypoint_override",
+    "cmd_no_parser", "cmd_script_unresolved", "cmd_script_not_run",
+    "cmd_script_no_parser", "cmd_substitutions", "cmd_entrypoint_override",
     "cmd_run_without_image", "cmd_bare_not_command", "cmd_outside_command_position",
     "cmd_positionals",
     "cmd_placeholder_flags", "cmd_placeholder_subcommands", "cmd_skipped_values",
@@ -1978,7 +2451,7 @@ _STAT_KEYS = (
     "exit_undecidable_scripts", "commands_without_exit_table", "ignored",
     "unscanned_carrier_files", "portal_commands",
     "cmd_synopsis", "cmd_injected_assumed", "cmd_parse_placeholder_value",
-    "cmd_parse_crashed", "table_cmd_rows", "table_flags_by_union",
+    "cmd_parse_crashed", "cmd_parse_ok", "table_cmd_rows", "table_flags_by_union",
     "v7_sections_without_option_table", "v7_suppressed_options",
     "v7_sections_without_parser")
 
@@ -2131,7 +2604,10 @@ def scan(parsers: dict[str, ParserModel] | None = None,
         fatal += [f"{rel}: listed in EXTRA_DOC_FILES but not found — point the "
                   f"tuple at the file's current path; deleting the entry stops "
                   f"the page being scanned at all" for rel in missing]
-    ctx = _Ctx(command_map, parsers, injected_for, stats, set())
+    # A copy: scripts outside COMMAND_MAP are added to it as they are met
+    # (#4466), and the caller's dict is not this scan's scratch space.
+    parsers = dict(parsers)
+    ctx = _Ctx(command_map, parsers, injected_for, stats, set(), repo_root, {}, {})
     findings: list[Finding] = []
     for doc in docs:
         findings += scan_commands(doc, _rel(doc, repo_root), ctx, errors)
@@ -2158,6 +2634,11 @@ def scan(parsers: dict[str, ParserModel] | None = None,
     if portal:
         findings += scan_portal(portal, _rel(portal_dir / "commands.js", repo_root), ctx)
         scanned_js = frozenset((portal_dir / n).resolve() for n in PORTAL_PLAYGROUND_FILES)
+    # After every carrier that can meet a script (docs AND the Playground):
+    # a crash first met in the Playground is as fatal as one met in a doc.
+    fatal += [f"could not judge {script} ({crash}) — a documented `python3 "
+              f"{script}` invocation; this check did not finish checking its flags"
+              for script, crash in sorted((ctx.script_crashes or {}).items())]
     by_header: dict[tuple[str, ...], int] = {}
     per_doc: dict[str, dict[str, int]] = {}
     no_table: set[str] = set()
@@ -2217,15 +2698,20 @@ def _not_scored_lines(stats: dict[str, int]) -> list[str]:
     s = stats
     return [
         f"scanned: {s['cmd_segments']} fenced command segments, {s['inline_spans']} "
-        f"inline code spans, {s['table_cmd_rows']} command-table rows, {s['cmd_manifest_argvs']} manifest args lists, "
+        f"inline code spans, {s['cmd_substitutions']} `$(…)` bodies (judged "
+        f"as commands of their own), {s['table_cmd_rows']} command-table rows, {s['cmd_manifest_argvs']} manifest args lists, "
         f"{s['cmd_sh_c_strings']} `sh -c` strings, {s['portal_commands']} CLI "
         f"Playground command lines, {s['v7_sections_without_option_table']} "
         f"reference sections with options but no option table (V7 reports "
         f"each of their options)",
         f"NOT scored: {s['cmd_no_parser']} commands under a subcommand with no "
         f"argparse parser (guard/parser — their subcommands are "
-        f"check_doc_datools_cmds' job), {s['cmd_script_not_in_map']} `python3 "
-        f"scripts/tools/…` scripts not in COMMAND_MAP, "
+        f"check_doc_datools_cmds' job), {s['cmd_script_unresolved']} `python3 "
+        f"scripts/…` invocations outside COMMAND_MAP whose path does not "
+        f"resolve in the checkout, {s['cmd_script_not_run']} whose script "
+        f"builds no ArgumentParser (not run), {s['cmd_script_no_parser']} "
+        f"whose script never reached parse_args (the rest are judged against "
+        f"their own parser), "
         f"{s['cmd_outside_command_position']} `da-tools <subcommand>` invocations "
         f"(or `sh -c \"da-tools …\"` strings) outside command position — after a "
         f"wrapper this check does not model (`docker exec <ctr>`, `timeout N`, "

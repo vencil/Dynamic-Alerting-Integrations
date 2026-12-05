@@ -1219,6 +1219,37 @@ class TestASourceTreeIsMergedAsATree:
         assert _rc() == 1
         assert "tenant_uniqueness" in capsys.readouterr().err
 
+    def test_a_leftover_in_an_output_subdirectory_is_residue(
+            self, config_dir, cli_argv, capsys):
+        """#4466: a carrier left in a SUBDIRECTORY of `--output` is read by the
+        exporter (the output is a tree; configmap-assemble ships it under a
+        path-encoded key), so it is residue exactly like a root leftover —
+        named, counted, rc 0 — not something the flat world dropped."""
+        s = _shard(config_dir, "team-a", ("db-a.yaml", "db-a", 50))
+        out = Path(config_dir) / "out"
+        (out / "sub").mkdir(parents=True)
+        _write_file(out / "sub" / "db-x.yaml", _TENANT_DOC.format(t="db-x", v=1))
+        cli_argv("assemble", "--sources", str(s), "--output", str(out), "--json")
+        assert _rc() == 0
+        doc = json.loads(capsys.readouterr().out)
+        assert doc["residue"] == ["sub/db-x.yaml"], doc
+        assert doc["artifact_file_count"] == 2, doc
+
+    def test_a_leftover_in_an_output_subdirectory_counts_for_uniqueness(
+            self, config_dir, cli_argv, capsys):
+        """The same leftover declaring a tenant a source also declares: the
+        exporter would reject the whole tree, so the run is refused and the
+        leftover — not the source — is blamed."""
+        s = _shard(config_dir, "team-a", ("db-a.yaml", "db-a", 50))
+        out = Path(config_dir) / "out"
+        (out / "sub").mkdir(parents=True)
+        _write_file(out / "sub" / "db-x.yaml", _TENANT_DOC.format(t="db-a", v=1))
+        cli_argv("assemble", "--sources", str(s), "--output", str(out))
+        assert _rc() == 1
+        err = capsys.readouterr().err
+        assert "-> sub/db-x.yaml is in" in err and "left over" in err, err
+        assert not (out / "db-a.yaml").exists(), "nothing written on a refusal"
+
     def test_a_hidden_subdirectory_is_not_merged(self, config_dir, cli_argv):
         """The walk prunes a `.`-prefixed directory: the exporter does not
         read it, so it is not copied."""

@@ -539,7 +539,9 @@ repos:
         # above): docs, the landing pages, the CLI contract under scripts/tools/
         # and entrypoint.py, the ledger, and the CLI Playground catalog + engine
         # (evaluated with node, #1379 portal half) are all files this gate reads.
-        files: ^(docs/.*\.md|docs/internal/cli-contract-baseline\.yaml|components/da-tools/(README\.md|app/(QUICKSTART\.md|entrypoint\.py))|try-local/README\.md|scripts/tools/.*\.py|tools/portal/src/interactive/tools/cli-playground/(commands|engine)\.js)$
+        # #4466: any `scripts/**.py` a doc runs as `python3 scripts/…` is judged
+        # against its own parser, so `scripts/` (not only scripts/tools/) is read.
+        files: ^(docs/.*\.md|docs/internal/cli-contract-baseline\.yaml|components/da-tools/(README\.md|app/(QUICKSTART\.md|entrypoint\.py))|try-local/README\.md|scripts/.*\.py|tools/portal/src/interactive/tools/cli-playground/(commands|engine)\.js)$
 
       # #4292 / #4404 (ADR-013): the portal design-token rules, one ESLint
       # report each (tools/portal/eslint-rules/, listed in ratchet-rules.json):
