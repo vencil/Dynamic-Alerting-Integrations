@@ -138,6 +138,8 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_service_name]
         target_label: job
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
   - job_name: "monitoring-components"
     kubernetes_sd_configs:
       - role: service
@@ -732,6 +734,52 @@ def test_a_platform_job_without_the_service_name_job_label_is_an_error(tail):
 def test_the_label_face_sets_the_platform_job_label():
     """Control for the F5 test."""
     assert _check(consumed={}, jobs=_face_jobs(), services=[])["errors"] == []
+
+
+# ── the platform job writes `namespace` as a ServiceMonitor does (#4488) ──
+
+_NS_RELABEL = """      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+"""
+
+
+def test_real_configmap_writes_the_platform_namespace():
+    assert _face_job(gate.load_repo_jobs(), "platform-components")["namespace_from_namespace"]
+
+
+@pytest.mark.parametrize("replacement", [
+    "",  # the relabel removed
+    _NS_RELABEL + """      - target_label: namespace
+        replacement: monitoring
+""",  # a later step overwriting it wins
+    _NS_RELABEL + """      - action: labeldrop
+        regex: namespace
+""",  # dropped after
+    _NS_RELABEL + """      - action: labelmap
+        regex: __meta_kubernetes_service_label_(.+)
+""",  # a labelmap may write it from a Service label
+    """      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: namespace
+""",  # from another source
+    _NS_RELABEL + """      - source_labels: [namespace]
+        action: uppercase
+        target_label: namespace
+""",  # a case change after the copy
+    _NS_RELABEL + """      - source_labels: [namespace]
+        action: hashmod
+        modulus: 4
+        target_label: namespace
+""",  # a hash after the copy
+])
+def test_a_platform_job_without_the_namespace_label_is_an_error(replacement):
+    """Without it the platform alerts' annotations read an empty namespace and
+    two installs in one cluster fold into one group: the one whose generator
+    has no series is judged by the other's (LogProjectionConfigNotLoaded)."""
+    assert _NS_RELABEL in _FACE_PROM_YML
+    yml = _FACE_PROM_YML.replace(_NS_RELABEL, replacement)
+    result = _check(consumed={}, jobs=gate.parse_scrape_jobs(yml), services=[])
+    assert any("PLATFORM-NAMESPACE" in e and "platform-components" in e
+               for e in result["errors"]), result["errors"]
 
 
 # ── the platform job scrapes every pod exactly once (#3483) ──────────────

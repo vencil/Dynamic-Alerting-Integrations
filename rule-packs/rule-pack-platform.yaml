@@ -3171,6 +3171,52 @@ groups:
             (`kubectl logs deploy/<vector>-log-projection --previous`).
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
+      # The generator is deployed but not seen (#4488): no available replica
+      # (Pending on a nodeSelector, a taint, a quota — a pod with no container
+      # yet, which LogProjectionGeneratorStuck cannot see), or running but not
+      # scraped (its Service, ServiceMonitor or NetworkPolicy). Every other
+      # LogProjection* alert reads the generator's own series, so with none
+      # they are all silent. Keyed on the Deployment kube-state-metrics
+      # reports: with logProjection off there is none and nothing fires. The
+      # `up` arm needs `namespace` on the scrape, which both paths write (the
+      # scrape gate's PLATFORM-NAMESPACE). It matches on `namespace` alone:
+      # `up` of a platform job need not carry `da_cluster` where it meets
+      # kube-state-metrics (ADR-006; check_cluster_identity's PLATFORM_JOBS),
+      # so a generator scraped in one cluster also covers that namespace in
+      # another. The replica arm is kube-state-metrics on both sides and
+      # stays per cluster.
+      - alert: LogProjectionGeneratorAbsent
+        expr: |
+          (
+            max by (namespace, da_cluster) (kube_deployment_spec_replicas{deployment="vector-log-projection"}) > 0
+            unless on (namespace, da_cluster)
+            max by (namespace, da_cluster) (kube_deployment_status_replicas_available{deployment="vector-log-projection"}) > 0
+          )
+          or
+          (
+            max by (namespace, da_cluster) (kube_deployment_spec_replicas{deployment="vector-log-projection"}) > 0
+            unless on (namespace)
+            max by (namespace) (up{job="vector-log-projection-metrics"}) > 0
+          )
+        for: 15m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "Vector's log-projection generator is not running or not scraped ({{ $labels.namespace }}) — no projection alert can fire"
+          description: |
+            The log-projection generator in {{ $labels.namespace }} has had no
+            available replica, or no scrape of its metrics answering, for 15
+            minutes. The other LogProjection* alerts read its metrics, so they
+            cannot fire. With no replica, Vector pods keep the last config it
+            wrote and tenant partitions follow neither the ledger nor conf.d;
+            a running one that is only not scraped may still be writing. A
+            pod stuck Pending is in `kubectl describe pod` (nodeSelector,
+            taint, quota); a running one not scraped is its Service
+            `<vector>-log-projection-metrics`, the ServiceMonitor, or the
+            NetworkPolicy admitting Prometheus on port 9599.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
       # A Vector pod that cannot start (#4212 review). A running pod keeps its
       # config when a new one fails to load, so LogProjectionConfigNotLoaded
       # covers it; a pod that starts or restarts on a config it cannot load
