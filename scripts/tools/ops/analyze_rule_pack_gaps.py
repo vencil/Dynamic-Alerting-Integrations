@@ -183,7 +183,11 @@ def load_tenant_configs(config_dir=None, tenant_config=None, tenant_text=None, a
 def extract_custom_metrics(configs):
     """Extract metrics with custom_ prefix from tenant configs.
 
-    Returns list of dicts: [{tenant, metric_key, value, original_metric}, ...]
+    Returns list of dicts: [{tenant, metric_key, value, original_metric,
+    tier}, ...]. The raw metric is the key without ``custom_``, without a
+    dimension selector (``{queue="tasks"}``) and without the critical tier's
+    ``_critical`` suffix (#4519): ``custom_X_critical`` is the critical
+    threshold of metric X, not a metric of its own.
     """
     custom_metrics = []
     for tenant, data in configs.items():
@@ -191,13 +195,16 @@ def extract_custom_metrics(configs):
             if key.startswith("_"):
                 continue  # Skip reserved keys
             if key.startswith("custom_"):
-                # Strip custom_ prefix to get original metric name
-                original = key.removeprefix("custom_")
+                original = key.removeprefix("custom_").split("{", 1)[0]
+                critical = original.endswith(_registry_lib.CRITICAL_SUFFIX)
+                if critical:
+                    original = original.removesuffix(_registry_lib.CRITICAL_SUFFIX)
                 custom_metrics.append({
                     "tenant": tenant,
                     "metric_key": key,
                     "value": value,
                     "original_metric": original,
+                    "tier": "critical" if critical else "warning",
                 })
     return custom_metrics
 
@@ -228,7 +235,7 @@ def metric_pack(metric_name):
 
 #: How a custom_ metric relates to the rule packs.
 COVERAGE_READ = "read"        # a platform alert reads the metric
-COVERAGE_PACK = "pack-only"   # the metric is a pack's exporter metric; no alert reads it
+COVERAGE_PACK = "pack-only"   # under a pack's metric_prefixes; no alert reads it
 COVERAGE_NONE = "none"        # no pack claims the metric
 
 
@@ -255,6 +262,7 @@ def analyze_gaps(custom_metrics, readers=None):
             "tenant": cm["tenant"],
             "custom_metric": cm["metric_key"],
             "original_metric": original,
+            "tier": cm.get("tier", "warning"),
             **_value_fields(cm["value"]),
             "pack": pack,
             "coverage": coverage,
@@ -339,7 +347,8 @@ def print_report(results):
                 keys = "; ".join(_key_text(k) for k in a["keys"]) or "compares no threshold key"
                 print(f"    read by {safe_label(a['alert'])} — {keys}")
         elif r["coverage"] == COVERAGE_PACK:
-            print(f"    pack '{safe_label(r['pack'])}' scrapes it; no platform alert reads it")
+            print(f"    under pack '{safe_label(r['pack'])}' (its metric_prefixes); "
+                  "no platform alert reads it")
         else:
             print("    no pack claims this metric — keep it as a custom rule")
     print()
@@ -355,7 +364,7 @@ def print_report(results):
 def main():
     """CLI entry point: Rule Pack gap analysis for custom rules."""
     parser = argparse.ArgumentParser(
-        description="Analyze custom_ rules and recommend official Rule Pack substitutes",
+        description="List, for each custom_ metric, the platform rule-pack alerts that read it",
     )
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's
     # "no .yaml files found in <path>", rc 2, the flag unnamed).

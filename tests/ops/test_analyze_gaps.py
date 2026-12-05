@@ -51,6 +51,20 @@ class TestExtractCustomMetrics:
         """空配置回傳空清單。"""
         assert ag.extract_custom_metrics({}) == []
 
+    @pytest.mark.parametrize("key,metric,tier", [
+        ("custom_mysql_global_status_threads_connected",
+         "mysql_global_status_threads_connected", "warning"),
+        # the critical tier of the same metric, not a metric of its own
+        ("custom_mysql_global_status_threads_connected_critical",
+         "mysql_global_status_threads_connected", "critical"),
+        # a dimension selector is not part of the metric name
+        ('custom_redis_queue_length{queue="tasks"}', "redis_queue_length", "warning"),
+        ('custom_redis_queue_length_critical{queue="tasks"}', "redis_queue_length", "critical"),
+    ], ids=["plain", "critical", "dimension", "critical-dimension"])
+    def test_the_raw_metric_and_tier(self, key, metric, tier):
+        [r] = ag.extract_custom_metrics({"db-a": {key: 1}})
+        assert (r["original_metric"], r["tier"]) == (metric, tier)
+
     def test_multiple_tenants(self):
         """多租戶正確抽取各自的 custom_ 指標。"""
         configs = {
@@ -111,6 +125,15 @@ class TestAnalyzeGaps:
         # count is not this key's percent, and the report says so
         assert alert["keys"] == [{"key": "mysql_connection_usage_percent",
                                   "unit": "% of max_connections", "default": 80}]
+
+    def test_the_critical_tier_is_looked_up_by_its_metric(self, da_read_env):
+        """`custom_X_critical` is the critical threshold of X: the alerts
+        reading X answer it, against the real rule packs."""
+        [cm] = ag.extract_custom_metrics(
+            {"db-a": {"custom_mysql_global_status_threads_connected_critical": 95}})
+        [r] = ag.analyze_gaps([cm])
+        assert (r["coverage"], r["tier"]) == (ag.COVERAGE_READ, "critical")
+        assert "MariaDBHighConnectionsCritical" in {a["alert"] for a in r["platform_alerts"]}
 
     def test_a_pack_metric_no_alert_reads(self):
         [r] = ag.analyze_gaps([_cm("mysql_global_status_bogus")], lambda m: {})
@@ -400,7 +423,8 @@ class TestPrintReport:
         assert "Read by a platform alert:          1" in out
         assert ("read by MariaDBHighConnections — mysql_connection_usage_percent "
                 "(% of max_connections; platform default 80)") in out
-        assert "pack 'redis' scrapes it; no platform alert reads it" in out
+        # only the name's prefix is matched: never "the pack scrapes it"
+        assert "under pack 'redis' (its metric_prefixes); no platform alert reads it" in out
         assert "no pack claims this metric" in out
         assert "raw metric's unit" in out
 

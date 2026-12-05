@@ -1481,12 +1481,20 @@ class TestWriteOutputs:
 
     @pytest.mark.parametrize("by,cell", [
         ({"B": ("k2",), "A": ("k1", "k1_critical")}, "A(k1 k1_critical); B(k2)"),
-        ({}, ""),
-        # the rule packs could not be read: never empty, which says "none"
+        ({}, "none"),
+        # the rule packs could not be read: not "none"
         (None, "unknown"),
     ], ids=["alerts", "none", "unknown"])
     def test_platform_alerts_cell(self, by, cell):
         assert platform_alerts_cell(by) == cell
+
+    def test_an_unparseable_rule_is_not_looked_up(self):
+        """Not parsed is not "no platform alert reads it": the cell is empty,
+        never `none`, and the candidate carries no lookup."""
+        rule = {"alert": "Weird", "expr": "vector(1)", "labels": {"severity": "warning"}}
+        result = extract_threshold_candidates(rule, readers=lambda m: {})
+        assert result["status"] == "unparseable" and "platform_alerts" not in result
+        assert platform_alerts_cell() == ""
 
     def test_csv_writes_the_platform_alerts_cell(self, config_dir):
         candidates = [{"alert_name": "A", "metric_key": "m", "status": "perfect",

@@ -725,7 +725,6 @@ def extract_threshold_candidates(alert_rule, readers=None, tree=None):
         "severity": severity,
         "aggregation": None,
         "agg_reason": None,
-        "platform_alerts": {},
         "status": "unparseable",
         "metric_group": labels.get("metric_group"),
     }
@@ -1040,14 +1039,22 @@ def _render_critical_suggestion(critical, defaults=None):
     return "\n".join(lines) + "\n"
 
 
-def platform_alerts_cell(by):
+#: A candidate never looked up (its expression did not parse): no metric.
+NOT_LOOKED_UP = object()
+
+
+def platform_alerts_cell(by=NOT_LOOKED_UP):
     """The ``platform_alerts`` cell (#4519): each platform alert that reads the
     rule's metric with the threshold keys it compares, ``Alert(key key)``
-    joined by ``; ``; empty when none does; ``unknown`` when the rule packs
-    could not be read (a reason is on stderr) — never empty for that, so "no
-    platform alert" and "not known" stay apart."""
+    joined by ``; ``; ``none`` when none does; ``unknown`` when the rule packs
+    could not be read (a reason is on stderr); empty when the rule was not
+    looked up (unparseable, no metric) — the three stay apart."""
+    if by is NOT_LOOKED_UP:
+        return ""
     if by is None:
         return "unknown"
+    if not by:
+        return "none"
     return "; ".join(f"{alert}({' '.join(keys)})" for alert, keys in sorted(by.items()))
 
 
@@ -1063,7 +1070,7 @@ def write_migration_csv(candidates, output_path):
     writer.writeheader()
     for c in candidates:
         row = dict(c)
-        row["platform_alerts"] = platform_alerts_cell(c.get("platform_alerts"))
+        row["platform_alerts"] = platform_alerts_cell(c.get("platform_alerts", NOT_LOOKED_UP))
         writer.writerow(row)
     write_operator_output_or_die(output_path, buf.getvalue(), flag=_OUTPUT_FLAG)
 
