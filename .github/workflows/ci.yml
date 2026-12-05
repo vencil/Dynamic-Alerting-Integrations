@@ -2326,6 +2326,7 @@ jobs:
         # skipping. The CSP check, the boundary, runs with the Python tests.
         env:
           PORTAL_DIST_REQUIRED: '1'
+          VIBE_TEST_GO_BINARIES: skip
         run: |
           pip install pytest pyyaml -c requirements/ci-constraints.txt
           python -m pytest -q tests/shared/test_portal_third_party_origins.py -k built_bundles
