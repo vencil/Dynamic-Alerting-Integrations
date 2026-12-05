@@ -512,6 +512,15 @@ def test_a_clean_fetched_data_file_passes(tmp_path, monkeypatch, capsys):
 
 
 _BARREL = {"src/barrel.js": "export * from './interactive/tools/_common/api/api-fetch.js';\n"}
+_API_FROM_SRC = "./interactive/tools/_common/api/api-fetch.js"
+#: import * as a; export { a }: a namespace handed on under a plain name.
+_BARREL2 = {"src/barrel2.js": f"import * as a from '{_API_FROM_SRC}';\nexport {{ a }};\n"}
+#: ... as the default export.
+_BARREL3 = {"src/barrel3.js": f"import * as a from '{_API_FROM_SRC}';\nexport default a;\n"}
+#: export * as x from: and through a second barrel.
+_BARREL4 = {"src/barrel5.js": f"export * as x from '{_API_FROM_SRC}';\n",
+            "src/barrel4.js": "export * from './barrel5.js';\n"}
+_NS_WHY = "used other than as ns.name or ns['literal']"
 
 
 @pytest.mark.parametrize("call,extra,imports,files,why", [
@@ -537,6 +546,24 @@ _BARREL = {"src/barrel.js": "export * from './interactive/tools/_common/api/api-
     # N4: another function by that name
     ("fetchPageData('page.json')", "", "function fetchPageData(n) { return n; }\n", None,
      "defines another fetchPageData"),
+    # S1: the module's namespace used as a value (an allowlist: only
+    # ns.name and ns['literal'] are read)
+    ("fn('page.json')", "const k = 'fetchPageData'; const fn = api[k];\n", _NS, None, _NS_WHY),
+    ("Reflect.get(api, 'fetchPageData')('page.json')", "", _NS, None, _NS_WHY),
+    ("fn('page.json')", "const k = 'fetchPageData'; const { [k]: fn } = api;\n", _NS, None,
+     _NS_WHY),
+    ("Object.values(api).forEach((f) => f('page.json'))", "", _NS, None, _NS_WHY),
+    ("a[k]('page.json')", "const k = 'fetchPageData';\n", "import { a } from './barrel2.js';\n",
+     _BARREL2, _NS_WHY),
+    ("g('page.json')", "const g = d.fetchPageData.bind(null);\n",
+     "import d from './barrel3.js';\n", _BARREL3, "not a call with a string literal"),
+    ("x[k]('page.json')", "const k = 'fetchPageData';\n", "import { x } from './barrel4.js';\n",
+     _BARREL4, _NS_WHY),
+    ("const s = [...Object.keys({ ...api })]", "", _NS, None, _NS_WHY),
+    ("y.a[k]('page.json')", "const k = 'fetchPageData';\n", "import * as y from './barrel2.js';\n",
+     _BARREL2, "reached through another namespace"),
+    ("import('./interactive/tools/_common/api/api-fetch.js').then((m) => m)", "", "", None,
+     "a module that holds fetchPageData"),
 ])
 def test_a_fetch_whose_file_cannot_be_told_is_exit_2(tmp_path, monkeypatch, capsys,
                                                      call, extra, imports, files, why):
@@ -547,6 +574,23 @@ def test_a_fetch_whose_file_cannot_be_told_is_exit_2(tmp_path, monkeypatch, caps
     assert rc == 2, out
     assert why in out and "src/tool.jsx:" in out, out
     assert "runtime data was not scanned" in out, out
+
+
+@pytest.mark.parametrize("call,imports,files", [
+    ("api.fetchPageData('page.json'); api['fetchPageData']('page.json')", _NS, None),
+    ("a.fetchPageData('page.json')", "import { a } from './barrel2.js';\n", _BARREL2),
+    ("x['fetchPageData']('page.json')", "import { x } from './barrel4.js';\n", _BARREL4),
+])
+def test_a_namespace_read_by_name_is_fine(tmp_path, monkeypatch, capsys, call, imports, files):
+    """S1's allowlist: ns.name and ns['literal'] resolve; the fetch through
+    them is read as any other (page.json clean here: rc 0)."""
+    _require_bundler()
+    root = _fetching_fixture(tmp_path, call, imports=imports, files=files,
+                             data='{"title": "ok"}\n')
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 0, out
+    assert ccl.is_portal_file(root / "docs" / "assets" / "page.json")
 
 
 def test_a_computed_call_in_a_file_that_cannot_reach_fetch_page_data_is_fine(
@@ -573,6 +617,21 @@ def test_json_a_page_fetches_from_assets_is_scanned(tmp_path, monkeypatch, capsy
     rc, out = _layer1(monkeypatch, capsys, "--ci")
     assert rc == 1, out
     assert "docs/assets/flows.json:1: [Wave N] 'Wave 2'" in out, out
+
+
+def test_loads_in_a_source_no_entry_imports_are_not_read(tmp_path, monkeypatch, capsys):
+    """N3 (round 3): only shipped sources load at run time; an orphan's loads
+    never run, so its JSON is not in the scope and its unreadable URL is
+    no exit 2."""
+    _require_bundler()
+    root = _fetching_fixture(
+        tmp_path, "fetchPageData('page.json')", data='{"t": "ok"}\n',
+        files={"src/orphan2.jsx": "fetch('/assets/flows.json'); fetch(pick());\n"},
+        repo_files={"docs/assets/flows.json": '{"t": "Wave 2"}\n'})
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 0, out
+    assert not ccl.is_portal_file(root / "docs" / "assets" / "flows.json")
 
 
 def test_a_page_load_whose_url_cannot_be_told_is_exit_2(tmp_path, monkeypatch, capsys):
@@ -729,6 +788,8 @@ def _shipped() -> set[str]:
 def _in_scope(rel: str, shipped: set[str]) -> bool:
     if rel in shipped:      # a file the portal ships from elsewhere in the repo too
         return True
+    if ccl.is_scope_page(rel):   # not scanned, but its loads move the scope
+        return True
     if ccl.is_markdown(rel):     # every Markdown file but the excluded categories
         return ccl.md_exclusion(rel) is None
     if rel.startswith(ccl.PORTAL_ROOT + "/"):     # only what the portal ships
@@ -780,7 +841,9 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
                       "a/b.mdown", "a/b.MKDN", "a/b.mkd"]
         elif entry == ccl.PORTAL_ROOT:
             probes = [f"{entry}/src/x/probe.jsx", f"{entry}/src/x/probe.json",
-                      f"{entry}/entries/probe.entry.jsx", f"{entry}/src/probe.tsx"]
+                      f"{entry}/entries/probe.entry.jsx", f"{entry}/src/probe.tsx",
+                      "docs/assets/jsx-loader.html", "docs/assets/probe.html",
+                      "docs/interactive/index.html", "docs/interactive/x/probe.html"]
         elif (REPO_ROOT / entry).is_file() or "." in Path(entry).name:
             probes = [entry]
         else:
@@ -794,10 +857,23 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
                     ".claude/x.md", ".cursor/x.md", "tests/x/README.md", "a/AGENTS.md",
                     "components/x/third_party/y/README.md",
                     "tools/portal/node_modules/x/index.js", "tools/portal/tests/a.test.ts",
-                    "tools/portal/srcx/a.jsx", "docs/assets/tool-registry.json"):
+                    "tools/portal/srcx/a.jsx", "docs/assets/tool-registry.json",
+                    "docs/assets/x/probe.html", "docs/assetsx/a.html",
+                    "docs/interactivex/a.html"):
         assert not pat.search(outside), f"{hook_id}: {outside}"
         if ccl.is_markdown(outside):
             assert ccl.md_exclusion(outside), outside
+
+
+def test_the_scope_pages_are_the_pages_asset_shipping_reads():
+    """The live tree: the tracked pages is_scope_page names (and the hooks
+    fire on) are the HTML scan_files reads, and they include both loaders."""
+    tracked = set(_tracked())
+    read = {p.relative_to(REPO_ROOT).as_posix() for p in ccl._asset_shipping.scan_files(REPO_ROOT)
+            if p.suffix in ccl.PORTAL_PAGE_SUFFIXES}
+    named = {f for f in tracked if ccl.is_scope_page(f)}
+    assert named == read & tracked, sorted(named ^ (read & tracked))
+    assert {"docs/assets/jsx-loader.html", "docs/interactive/index.html"} <= named
 
 
 def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
@@ -811,7 +887,10 @@ def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
              "tools/portal/CLAUDE.MD", "docs/internal/z.markdown", "tests/t.MD",
              "x/third_party/r.md", "changelog.d/1.md", "docs/integration/ex.yaml",
              "docs/integration/n.MD", "docs/glossary.md", "docs/a.txt", "scripts/s.py",
-             "components/da-tools/app/entrypoint.py", "docs/api/spec.yaml"]
+             "components/da-tools/app/entrypoint.py", "docs/api/spec.yaml",
+             "docs/assets/jsx-loader.html", "docs/assets/sub/x.html",
+             "docs/interactive/index.html", "docs/interactive/t/a.html",
+             "docs/assets/x.htm"]
     root = tmp_path / "repo"
     for rel in names:
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -822,9 +901,16 @@ def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
     scan = [e for e in ccl.DEFAULT_SCAN_PATHS if e != ccl.PORTAL_ROOT]
     scanned = {p.relative_to(root).as_posix() for p in ccl.iter_files(scan)}
     allow = set(ccl.PER_FILE_ALLOWLIST)
+    # The pages whose loads decide the portal's runtime data: the HTML
+    # check_portal_asset_shipping.scan_files reads, by its own output.
+    pages = {p.relative_to(root).as_posix() for p in ccl._asset_shipping.scan_files(root)
+             if p.suffix in ccl.PORTAL_PAGE_SUFFIXES}
+    assert pages == {"docs/assets/jsx-loader.html", "docs/interactive/index.html",
+                     "docs/interactive/t/a.html"}, pages
+    assert pages == {n for n in names if ccl.is_scope_page(n)}
     for hook_id in HOOK_IDS:
         pat = _hook_files_regex(hook_id)
         fired = {n for n in names if pat.search(n)}
-        assert fired - allow == scanned, (hook_id, sorted(fired ^ scanned))
+        assert fired - allow == scanned | pages, (hook_id, sorted(fired ^ (scanned | pages)))
     assert {"docs/adr/UPPER.MD", "docs/getting-started/Mixed.Md", "docs/x.markdown",
             "docs/integration/n.MD"} <= scanned

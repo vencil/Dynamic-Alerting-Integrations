@@ -476,7 +476,9 @@ def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[
     integer lines (a template's whole expression), and a ``fetches`` list
     (#4465) of ``{line, name, text}``: an integer line, the literal file name
     or null, the code there; ``definitions`` ``[{line}]``, ``modules``
-    ``[{kind: import|reexport, spec}]`` and ``computed`` ``[{line, text}]``.
+    ``[{kind: import|reexport|dynamic, spec}]``, ``computed`` ``[{line, text}]``,
+    ``bindings`` ``[{local, spec, imported}]``, ``exports``
+    ``[{spec, imported, exported}]`` and ``uses`` ``[{line, local, member, text}]``.
     A missing or doubled path is a file never read; a result without those
     lists is a driver that did not look for them; a
     non-zero exit (typescript not installed: rc 3, the remedy on stderr) is
@@ -505,9 +507,17 @@ def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[
             raise NoProof(f"{r['path']}: fetches is not a list of {{line, name, text}}")
         shapes = {
             "definitions": lambda d: isinstance(d.get("line"), int),
-            "modules": lambda m: m.get("kind") in ("import", "reexport") and "spec" in m
+            "modules": lambda m: m.get("kind") in ("import", "reexport", "dynamic") and "spec" in m
             and (m["spec"] is None or isinstance(m["spec"], str)),
             "computed": lambda c: isinstance(c.get("line"), int) and isinstance(c.get("text"), str),
+            "bindings": lambda b: isinstance(b.get("local"), str) and isinstance(b.get("imported"), str)
+            and "spec" in b and (b["spec"] is None or isinstance(b["spec"], str)),
+            "exports": lambda e: isinstance(e.get("imported"), str) and "spec" in e
+            and (e["spec"] is None or isinstance(e["spec"], str))
+            and "exported" in e and (e["exported"] is None or isinstance(e["exported"], str)),
+            "uses": lambda u: isinstance(u.get("line"), int) and isinstance(u.get("local"), str)
+            and "member" in u and (u["member"] is None or isinstance(u["member"], str))
+            and isinstance(u.get("text"), str),
         }
         for key, ok in shapes.items():
             items = r.get(key)

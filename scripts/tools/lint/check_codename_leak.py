@@ -368,9 +368,15 @@ PORTAL_JSON_SUFFIX = ".json"
 #: an alias, the function passed as a value) has *name* null, and *text* is
 #: the code there. *definitions* ``[{line}]`` are ``function fetchPageData``
 #: declarations; *modules* ``[{kind, spec}]`` the file's static imports,
-#: re-exports and ``import()`` calls (*spec* null when not a literal);
-#: *computed* ``[{line, text}]`` the calls through ``x[k]`` with a key that
-#: is not a literal. A typescript it cannot load is exit 3 with the remedy on
+#: re-exports and ``import()`` / ``require()`` calls (kind ``dynamic``; *spec*
+#: null when not a literal); *computed* ``[{line, text}]`` the calls through
+#: ``x[k]`` with a key that is not a literal; *bindings* ``[{local, spec,
+#: imported}]`` its import bindings (*imported* ``*`` for a namespace,
+#: ``default``, or the name); *exports* ``[{spec, imported, exported}]``
+#: (*spec* null for ``export { local }`` / ``export default local``,
+#: *imported* ``*all`` for ``export *``); *uses* ``[{line, local, member,
+#: text}]`` every reference to an import binding, *member* the name read in
+#: ``x.name`` / ``x['literal']`` and null for any other use. A typescript it cannot load is exit 3 with the remedy on
 #: stderr.
 NODE_DRIVER = r"""
 import { createRequire } from 'node:module';
@@ -466,14 +472,67 @@ for (const f of files) {
       computed.push({ line: line(call.getStart(sf)), text: call.getText(sf) });
     }
   };
+  const bindings = [];
+  const exportsOut = [];
+  const uses = [];
   const onModule = (n) => {
     if ((n.kind === K.ImportDeclaration || n.kind === K.ExportDeclaration) && n.moduleSpecifier) {
-      modules.push({ kind: n.kind === K.ImportDeclaration ? 'import' : 'reexport',
-                     spec: literal(n.moduleSpecifier) ? n.moduleSpecifier.text : null });
-    } else if (n.kind === K.CallExpression && n.expression.kind === K.ImportKeyword) {
+      const spec = literal(n.moduleSpecifier) ? n.moduleSpecifier.text : null;
+      modules.push({ kind: n.kind === K.ImportDeclaration ? 'import' : 'reexport', spec });
+      if (n.kind === K.ImportDeclaration && n.importClause) {
+        const c = n.importClause;
+        if (c.name) bindings.push({ local: c.name.text, spec, imported: 'default' });
+        const nb = c.namedBindings;
+        if (nb && nb.kind === K.NamespaceImport) {
+          bindings.push({ local: nb.name.text, spec, imported: '*' });
+        } else if (nb) {
+          for (const e of nb.elements) {
+            bindings.push({ local: e.name.text, spec, imported: (e.propertyName || e.name).text });
+          }
+        }
+      } else if (n.kind === K.ExportDeclaration) {
+        const ec = n.exportClause;
+        if (!ec) exportsOut.push({ spec, imported: '*all', exported: null });
+        else if (ec.kind === K.NamespaceExport) exportsOut.push({ spec, imported: '*', exported: ec.name.text });
+        else for (const e of ec.elements) {
+          exportsOut.push({ spec, imported: (e.propertyName || e.name).text, exported: e.name.text });
+        }
+      }
+    } else if (n.kind === K.ExportDeclaration && n.exportClause && n.exportClause.kind === K.NamedExports) {
+      // export { a } / export { a as b }: a local binding leaves the file.
+      for (const e of n.exportClause.elements) {
+        exportsOut.push({ spec: null, imported: (e.propertyName || e.name).text, exported: e.name.text });
+      }
+    } else if (n.kind === K.ExportAssignment && n.expression.kind === K.Identifier) {
+      exportsOut.push({ spec: null, imported: n.expression.text, exported: 'default' });
+    } else if (n.kind === K.CallExpression && (n.expression.kind === K.ImportKeyword
+               || (n.expression.kind === K.Identifier && n.expression.text === 'require'))) {
       const a = n.arguments[0];
-      modules.push({ kind: 'import', spec: literal(a) ? a.text : null });
+      modules.push({ kind: 'dynamic', spec: literal(a) ? a.text : null });
     }
+  };
+  // Every reference to an imported binding: `x.name` and `x['literal']`
+  // carry the member, anything else (passed, assigned, destructured, spread,
+  // a computed key, returned ...) has member null. The caller decides which
+  // bindings are the fetchPageData module's namespace.
+  const SKIP = new Set([K.ImportSpecifier, K.ImportClause, K.NamespaceImport,
+                        K.ExportSpecifier, K.ExportAssignment]);
+  const KEYED = new Set([K.PropertyAccessExpression, K.PropertyAssignment, K.MethodDeclaration,
+                         K.PropertyDeclaration, K.PropertySignature, K.MethodSignature,
+                         K.GetAccessor, K.SetAccessor, K.JsxAttribute, K.QualifiedName,
+                         K.EnumMember]);
+  const onUse = (n) => {
+    const p = n.parent;
+    if (!p || SKIP.has(p.kind)) return;
+    if (KEYED.has(p.kind) && p.name === n) return;          // a key, not a reference
+    if (p.kind === K.QualifiedName && p.right === n) return;
+    if (p.kind === K.BindingElement && p.propertyName === n) return;
+    let member = null;
+    if (p.kind === K.PropertyAccessExpression && p.expression === n) member = p.name.text;
+    else if (p.kind === K.ElementAccessExpression && p.expression === n
+             && literal(p.argumentExpression)) member = p.argumentExpression.text;
+    uses.push({ line: line(n.getStart(sf)), local: n.text, member,
+                text: p.getText(sf).slice(0, 200) });
   };
   const emit = (start, end) => {
     if (end <= start) return;
@@ -491,10 +550,19 @@ for (const f of files) {
     ts.forEachChild(n, visit);
   };
   visit(sf);
+  const locals = new Set(bindings.map((b) => b.local));
+  if (locals.size) {
+    const walk = (n) => {
+      if (n.kind === K.Identifier && locals.has(n.text)) onUse(n);
+      ts.forEachChild(n, walk);
+    };
+    walk(sf);
+  }
   // A file the parser could not read has literals it never saw: no verdict.
   const d = (sf.parseDiagnostics || [])[0];
   const error = d ? `${line(d.start)}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}` : null;
-  results.push({ path: f.path, nodes, fetches, definitions, modules, computed, error });
+  results.push({ path: f.path, nodes, fetches, definitions, modules, computed,
+                 bindings, exports: exportsOut, uses, error });
 }
 process.stdout.write(JSON.stringify(results));
 """
@@ -588,6 +656,19 @@ PORTAL_BUNDLE_URL_DIR = "/assets/dist/"
 #: Runtime-loaded files read here: JSON. Another type a page loads (today
 #: ``tool-registry.yaml``, the Hub's) has no reader here and is not scanned.
 _LOADED_DATA_SUFFIXES = (".json",)
+#: The pages ``check_portal_asset_shipping.scan_files`` reads beside the
+#: sources: the portal's HTML shells and loaders.
+PORTAL_PAGE_SUFFIXES = (".html",)
+
+
+def is_scope_page(rel: str) -> bool:
+    """A page whose load sites decide the portal's runtime data (the HTML
+    ``check_portal_asset_shipping.scan_files`` reads): not scanned itself,
+    but an edit to it can move the scope, so the hooks fire on it."""
+    if not rel.endswith(PORTAL_PAGE_SUFFIXES):
+        return False
+    return (rel.startswith("docs/assets/") and "/" not in rel[len("docs/assets/"):]) \
+        or rel.startswith("docs/interactive/")
 
 
 def _resolve_import(src: Path, spec: str) -> Path | None:
@@ -609,22 +690,82 @@ def _fetch_page_data_files(parsed: dict[Path, dict], unknown: list[str]) -> set[
     out: set[Path] = set()
     page_dir = REPO_ROOT / PORTAL_PAGE_DIR
     canon = (PORTAL_DIR / FETCH_MODULE).resolve()
-    # The modules a file reaches fetchPageData through: its definition, and
-    # any module that re-exports one of them.
+    # The modules a file reaches fetchPageData through (*fetch_modules*: its
+    # definition, any module that re-exports from one of them, any module
+    # that exports a binding of one's namespace), and the names each module
+    # exports that are such a namespace (*ns_exports*).
     fetch_modules = {canon}
+    ns_exports: dict[Path, set[str]] = {}
+
+    def namespace_locals(path: Path, p: dict) -> dict[str, Path]:
+        """The bindings in *path* that hold a fetch module's namespace (an
+        ``import * as``, a default import, or a name a module exports as
+        one), with the module each points at."""
+        out_: dict[str, Path] = {}
+        for b in p["bindings"]:
+            t = _resolve_import(path, b["spec"]) if b["spec"] is not None else None
+            if t is None:
+                continue
+            if ((t in fetch_modules and b["imported"] in ("*", "default"))
+                    or b["imported"] in ns_exports.get(t, ())):
+                out_[b["local"]] = t
+        return out_
+
     grew = True
     while grew:
         grew = False
         for path, p in parsed.items():
-            if path.resolve() in fetch_modules:
-                continue
-            if any(m["kind"] == "reexport" and m["spec"] is not None
-                   and _resolve_import(path, m["spec"]) in fetch_modules for m in p["modules"]):
-                fetch_modules.add(path.resolve())
+            rp = path.resolve()
+            names: set[str] = set()
+            is_fetch = rp in fetch_modules
+            ns_locals = namespace_locals(path, p)
+            for e in p["exports"]:
+                if e["spec"] is None:            # export { local } / export default local
+                    if e["imported"] in ns_locals:
+                        names.add(e["exported"])
+                        is_fetch = True
+                    continue
+                t = _resolve_import(path, e["spec"])
+                if t is None:
+                    continue
+                if t in fetch_modules:
+                    is_fetch = True
+                    if e["imported"] in ("*", "default"):
+                        names.add(e["exported"])
+                if e["imported"] == "*all":
+                    names |= ns_exports.get(t, set()) - {"default"}
+                elif e["imported"] in ns_exports.get(t, ()):
+                    names.add(e["exported"])
+            if is_fetch and rp not in fetch_modules:
+                fetch_modules.add(rp)
+                grew = True
+            if not names <= ns_exports.get(rp, set()):
+                ns_exports.setdefault(rp, set()).update(names)
                 grew = True
     for path, p in parsed.items():
         rel = (path.relative_to(REPO_ROOT).as_posix()
                if path.is_relative_to(REPO_ROOT) else path.as_posix())
+        # A fetch module's namespace may be read only as `ns.name` or
+        # `ns['literal']` (fetchPageData through it is a fetch above); any
+        # other use hands the namespace on where its calls cannot be read.
+        ns_locals = namespace_locals(path, p)
+        for u in p["uses"]:
+            t = ns_locals.get(u["local"])
+            if t is None:
+                continue
+            if u["member"] is None:
+                unknown.append(f"{rel}:{u['line']}: {' '.join(u['text'].split())[:120]} "
+                               "(the namespace of a module that holds fetchPageData, used "
+                               "other than as ns.name or ns['literal'])")
+            elif u["member"] in ns_exports.get(t, ()):
+                unknown.append(f"{rel}:{u['line']}: {' '.join(u['text'].split())[:120]} "
+                               "(a namespace that holds fetchPageData, reached through "
+                               "another namespace)")
+        for m in p["modules"]:
+            if m["kind"] == "dynamic" and m["spec"] is not None \
+                    and _resolve_import(path, m["spec"]) in fetch_modules:
+                unknown.append(f"{rel}: loads {m['spec']!r} at run time, a module that "
+                               "holds fetchPageData: what it calls through it cannot be told")
         for d in p["definitions"]:
             if path.resolve() != canon:
                 unknown.append(f"{rel}:{d['line']}: defines another fetchPageData "
@@ -654,16 +795,24 @@ def _fetch_page_data_files(parsed: dict[Path, dict], unknown: list[str]) -> set[
     return out
 
 
-def _loaded_data_files(unknown: list[str]) -> set[Path]:
-    """The JSON files under ``/assets/`` that the portal's pages and sources
-    load at run time, read off their load sites by
+def _loaded_data_files(sources: list[Path], unknown: list[str]) -> set[Path]:
+    """The JSON files under ``/assets/`` that the portal's pages and shipped
+    *sources* load at run time, read off their load sites by
     ``check_portal_asset_shipping`` (``fetch(...)``, ``fetchPageData(...)``,
     ``<script src>`` ...; the Hub's and jsx-loader's ``fetch('flows.json')``
     among them), appending to *unknown* every load site whose URL cannot be
-    told and that lint has not registered as not an asset."""
+    told and that lint has not registered as not an asset.
+
+    The sources are the bundle inputs only: a source no entry imports never
+    ships, and its loads never run. The pages are the HTML files that lint
+    reads (``scan_files``: ``docs/assets/*.html``, ``docs/interactive/**.html``)
+    as they are on disk, an untracked one included: the Dockerfile copies the
+    directories, and a page too many only adds loads to read (or exit 2)."""
     out: set[Path] = set()
     assets = REPO_ROOT / PORTAL_PAGE_DIR
-    for path in _asset_shipping.scan_files(REPO_ROOT):
+    pages = [p for p in _asset_shipping.scan_files(REPO_ROOT)
+             if p.suffix.lower() in PORTAL_PAGE_SUFFIXES]
+    for path in sorted(set(pages) | {s for s in sources if s.is_relative_to(REPO_ROOT)}):
         rel = path.relative_to(REPO_ROOT).as_posix()
         try:
             text = path.read_text(encoding="utf-8")
@@ -693,12 +842,15 @@ def runtime_data_files(sources: list[Path]) -> list[Path]:
     :class:`PortalParseUnavailable` for a use whose file cannot be read off
     the code: a fetchPageData argument that is not a string literal, an
     alias, the function passed as a value, another function by that name, a
-    call through ``x[k]`` in a file that can reach it, a name fetchPageData
+    call through ``x[k]`` in a file that can reach it, the namespace of a
+    module that holds it used other than as ``ns.name`` / ``ns['literal']``
+    (an allowlist), such a module loaded by ``import()`` / ``require()``,
+    a name fetchPageData
     itself refuses or with no file behind it, a load site whose URL cannot
     be told. The lint cannot tell what that shows a reader."""
     unknown: list[str] = []
     out = _fetch_page_data_files(_parse_sources(sources), unknown)
-    out |= _loaded_data_files(unknown)
+    out |= _loaded_data_files(sources, unknown)
     if unknown:
         raise PortalParseUnavailable(
             "the data file a runtime load reads cannot be told from the code: "
@@ -833,7 +985,8 @@ def _parse_sources(paths: list[Path], *, portal_dir: Path = PORTAL_DIR) -> dict[
         p, text = by_label[r["path"]]
         parsed = {"nodes": [(n["start"], n["end"], n["text"]) for n in r["nodes"]],
                   "fetches": r["fetches"], "definitions": r["definitions"],
-                  "modules": r["modules"], "computed": r["computed"]}
+                  "modules": r["modules"], "computed": r["computed"],
+                  "bindings": r["bindings"], "exports": r["exports"], "uses": r["uses"]}
         _PARSE_CACHE[(portal, r["path"], text)] = parsed
         out[p] = parsed
     return out
