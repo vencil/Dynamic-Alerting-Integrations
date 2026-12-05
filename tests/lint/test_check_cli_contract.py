@@ -389,7 +389,7 @@ class TestCommandForms:
     def test_a_script_outside_command_map_is_disclosed_not_judged(self, tmp_path):
         r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --ci")
         assert _open(r.findings) == []
-        assert r.stats["cmd_script_not_in_map"] == 1
+        assert r.stats["cmd_script_unresolved"] == 1
 
     # #4466: a script outside COMMAND_MAP that exists in the checkout is
     # judged against its OWN parser (the same runpy capture), keyed by its
@@ -418,7 +418,7 @@ class TestCommandForms:
         self._plant(tmp_path)
         r = _fence_scan(tmp_path, line)
         assert _open(r.findings) == [("V1", self._ELSEWHERE_KEY, "--validate")], line
-        assert r.stats["cmd_script_not_in_map"] == 0
+        assert r.stats["cmd_script_unresolved"] == 0
         assert "python3 scripts/tools/ops/elsewhere.py --help" in r.findings[0].message
 
     def test_a_script_outside_command_map_gets_v2_and_v5(self, tmp_path):
@@ -435,7 +435,7 @@ class TestCommandForms:
         bare = tmp_path / "bare"
         bare.mkdir()
         unplanted = _fence_scan(bare, "python3 scripts/tools/ops/elsewhere.py --sources a --check")
-        assert r.stats["cmd_script_not_in_map"] == 0
+        assert r.stats["cmd_script_unresolved"] == 0
         # the two flags are scored; without the script they were not
         assert r.stats["scored"] - unplanted.stats["scored"] == 2
 
@@ -448,7 +448,7 @@ class TestCommandForms:
             self, tmp_path, line):
         self._plant(tmp_path)
         r = _fence_scan(tmp_path, line)
-        assert _open(r.findings) == [] and r.stats["cmd_script_not_in_map"] == 1, line
+        assert _open(r.findings) == [] and r.stats["cmd_script_unresolved"] == 1, line
 
     def test_a_script_without_argparse_is_disclosed_and_never_run(self, tmp_path):
         """Capturing a parser runs the script as __main__; one that builds no
@@ -495,6 +495,80 @@ class TestCommandForms:
         monkeypatch.setattr(sys, "argv", ["check_cli_contract.py", "--ci"])
         assert emit_result(mod.main()) == 2
         assert "could not load scripts/tools/ops/elsewhere.py" in capsys.readouterr().err
+
+    def _marker_script(self, marker):
+        return ("import argparse\nfrom pathlib import Path\n"
+                f"Path({str(marker)!r}).write_text('ran', encoding='utf-8')\n"
+                "argparse.ArgumentParser().parse_args()\n")
+
+    def test_prose_mentioning_a_script_path_does_not_execute_it(self, tmp_path):
+        """An ADR saying `scripts/tools/ops/elsewhere.py` names a file: no
+        interpreter, no `./`, no argument. Running it there would make the
+        gate's rc depend on whether that script imports cleanly."""
+        marker = tmp_path / "ran.txt"
+        self._plant(tmp_path, source=self._marker_script(marker))
+        doc = _doc(tmp_path, "見 `scripts/tools/ops/elsewhere.py` 的說明。\n\n"
+                   + _fence("scripts/tools/ops/elsewhere.py"))
+        r = _scan(tmp_path, docs=[doc])
+        assert _open(r.findings) == [] and r.fatal == []
+        assert r.stats["inline_spans"] == 0 and r.stats["cmd_segments"] == 0
+        assert not marker.exists(), "a bare script path in prose was executed"
+        # with `./` or an argument it IS a command, and is run to capture
+        r = _fence_scan(tmp_path, "./scripts/tools/ops/elsewhere.py")
+        assert r.stats["cmd_segments"] == 1 and marker.exists()
+
+    def test_the_capture_runs_in_a_child_process_in_a_scratch_cwd(self, tmp_path):
+        """What IS executed for a script outside COMMAND_MAP — including one
+        whose parser sits in a helper nobody calls, which therefore runs to
+        the end — runs in another process, from a scratch directory."""
+        marker = tmp_path / "where.json"
+        self._plant(tmp_path, source=(
+            "import argparse, json, os\nfrom pathlib import Path\n"
+            f"Path({str(marker)!r}).write_text(json.dumps("
+            "[os.getpid(), os.getcwd()]), encoding='utf-8')\n"
+            "Path('relative-write.txt').write_text('x', encoding='utf-8')\n"
+            "def unused():\n    return argparse.ArgumentParser()\n"))
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --x")
+        assert r.fatal == [] and r.stats["cmd_script_no_parser"] == 1
+        pid, cwd = json.loads(marker.read_text(encoding="utf-8"))
+        assert pid != os.getpid()
+        assert Path(cwd).resolve() not in (Path.cwd().resolve(), tmp_path.resolve())
+        assert not (Path.cwd() / "relative-write.txt").exists()
+        assert not (tmp_path / "relative-write.txt").exists()
+
+    @pytest.mark.parametrize("source,needle", [
+        ("import os\nos._exit(0)\n", "exited rc=0 without answering"),
+        ("import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n", "exited rc=-9"),
+        ("import time\ntime.sleep(30)\n", "no answer within"),
+    ])
+    def test_a_child_that_exits_without_answering_is_fatal(
+            self, tmp_path, monkeypatch, source, needle):
+        """Fail-closed: before, `os._exit(0)` at module level ended the LINT
+        process with rc 0."""
+        monkeypatch.setattr(mod, "_CAPTURE_TIMEOUT", 3.0)
+        self._plant(tmp_path, source="import argparse\n" + source
+                    + "argparse.ArgumentParser().parse_args()\n")
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --bogus")
+        assert len(r.fatal) == 1, r.fatal
+        assert self._ELSEWHERE_KEY in r.fatal[0] and needle in r.fatal[0], r.fatal
+
+    def test_a_child_lost_during_v5_is_fatal(self, tmp_path):
+        self._plant(tmp_path, source=(
+            "import argparse, os\n"
+            "def die(v):\n    os._exit(0)\n"
+            "p = argparse.ArgumentParser()\n"
+            "p.add_argument('--n', type=die)\np.parse_args()\n"))
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --n 3")
+        assert len(r.fatal) == 1 and "lost the child process" in r.fatal[0], r.fatal
+        assert self._ELSEWHERE_KEY in r.fatal[0]
+
+    def test_an_aliased_argument_parser_import_is_recognised(self, tmp_path):
+        self._plant(tmp_path, source=(
+            "from argparse import ArgumentParser as AP\n"
+            "p = AP()\np.add_argument('--sources')\np.parse_args()\n"))
+        r = _fence_scan(tmp_path, "python3 scripts/tools/ops/elsewhere.py --validate")
+        assert _open(r.findings) == [("V1", self._ELSEWHERE_KEY, "--validate")]
+        assert r.stats["cmd_script_not_run"] == 0
 
     @pytest.mark.parametrize("line", [
         "./scripts/tools/ops/elsewhere.py --sources a --validate",
