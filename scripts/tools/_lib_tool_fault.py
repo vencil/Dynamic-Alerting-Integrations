@@ -58,7 +58,8 @@ MEMORY_END = "memory_end"
 REASONS = (
     "not_found",        # no such file (the resolution named nothing, or nothing is there)
     "not_executable",   # there, but not executable by this process
-    "exec_failed",      # exec failed otherwise: not a program this system runs, EAGAIN, …
+    "exec_failed",      # exec failed otherwise: not a program this system runs, EAGAIN, …,
+                        # or its input could not be put where it reads it (#4296: a full disk)
     "timed_out",        # did not finish within its time limit
     "signalled",        # ended by a signal (not one of MEMORY_SIGNALS)
     "unexpected_exit",  # an exit code its subcommand never uses

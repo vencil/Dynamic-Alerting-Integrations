@@ -1,0 +1,16 @@
+# Bandit config for dev-rules.md Rule #5 (#455).
+# Floor: -ll -ii = MEDIUM severity × confidence.
+# Scope: the CI job scans `-r .`; this list is the only thing left out (#3981).
+# Not named `.bandit`: bandit looks for INI files of that name in every target
+# and exits 2 on two of them (a nested checkout is enough), before -c is read.
+# Suppression: inline `# nosec B<ID>  # rationale` (no global skips).
+
+exclude_dirs:
+  - tests
+  - .venv
+  - venv
+  - __pycache__
+  - vendor
+  - scripts/tools/vendor
+  - components/da-tools/app/tests
+  - node_modules

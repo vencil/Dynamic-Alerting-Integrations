@@ -70,7 +70,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E
 # #3981: sync_schema's reader and writer of generated targets — the output
 # entries from `_lib_output`, which does not load `_lib_constants` (a target).
 from sync_schema import (  # noqa: E402
-    RegistryError, locate, members, read_target, write_targets)
+    RegistryError, as_lf, locate, members, read_target, write_targets)
 
 CONTRACT_REL = "components/threshold-exporter/app/pkg/config/recipe_contract.json"
 SEVERITY_REL = "tests/shared/threshold_value_matrix.json"
@@ -543,14 +543,15 @@ def run(root, update):
     for rel, render in targets(root, c, grammar):
         path = Path(root) / rel
         current = read_target(path, rel, rel in WHOLE_FILE_TARGETS, ContractError)
-        wanted = render(current)
+        wanted = render(as_lf(current))
         if wanted != current:
             stale.append(rel)
             changed.append((path, wanted))
     if update:
         # The artifact entry writes LF on every platform: a CRLF portal copy
         # (os.linesep on Windows) would taint the bundle's sourcemap and
-        # re-hash the shared chunk, while --check (read_text) hides it.
+        # re-hash the shared chunk. read_target does not translate line
+        # endings, so --check sees a CRLF copy as stale (#3981).
         write_targets(changed, ContractError, make_parents=True)
     return stale
 

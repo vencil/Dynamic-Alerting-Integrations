@@ -27,7 +27,7 @@ REPO_ROOT = os.path.dirname(TESTS_DIR)
 sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "tools", "dx"))
 
 import describe_tenant as dt  # noqa: E402
-from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import EXIT_CALLER_ERROR, run  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
 from _go_refusal import assert_refused, go_refused  # noqa: E402  (#3206)
 sys.path.insert(0, os.path.join(REPO_ROOT, "tests"))
@@ -844,7 +844,7 @@ class TestCustomAlertsAsTheExporterServes:
         monkeypatch.setattr(sys, "argv", ["describe_tenant", *args, "--conf-d", str(conf_d)])
         code = 0
         try:
-            dt.main()
+            run(dt.main)  # as the CLI entry: run() writes a returned Report
         except SystemExit as exc:
             code = exc.code or 0
         out, err = capsys.readouterr()
@@ -1839,7 +1839,7 @@ class TestNoPythonYamlReadOfConfD:
         monkeypatch.setattr(sys, "argv", ["describe_tenant", *[subst.get(a, a) for a in mode],
                                           "--conf-d", str(conf_d)])
         try:
-            dt.main()
+            run(dt.main)  # as the CLI entry: run() writes a returned Report
         except SystemExit as exc:
             assert exc.code in (0, None), capsys.readouterr().err
         out = capsys.readouterr().out

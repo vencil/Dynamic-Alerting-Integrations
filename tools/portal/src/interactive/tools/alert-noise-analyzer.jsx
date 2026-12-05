@@ -2,7 +2,6 @@
 title: "Alert Noise Analyzer"
 version: v2.9.0
 lang: en
-related: [alert-simulator, alert-timeline, health-dashboard]
 dependencies: [
   "alert-noise-analyzer/analysis.js"
 ]

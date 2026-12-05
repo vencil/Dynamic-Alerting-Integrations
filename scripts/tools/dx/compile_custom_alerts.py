@@ -13,7 +13,7 @@ for when the tenant switches one back on). This script runs it
 (`_lib_tenant_values.load_custom_alert_pack`), serialises the pack, and owns
 the I/O guards below. An entry the exporter does not serve gets no rule and a
 stderr line. da-guard is required (`$DA_GUARD_BINARY`, or `da-guard` on PATH;
-`scripts/ops/with_da_guard.sh` builds one); without it, exit 2.
+`scripts/ops/with_da_binaries.sh` builds one); without it, exit 2.
 
 The generated pack flows through the EXISTING fan-out unchanged (both glob
 `rule-pack-*.yaml`): generate_rulepack_configmaps.py → configmap, and
@@ -434,7 +434,7 @@ def _regenerate_command(out_path: Path, config_dir: Path, repo: "Path | None") -
     if repo is None:
         return (f"{IMAGE_COMMAND} --config-dir {_shell_quote(shown(config_dir))} "
                 f"--out {_shell_quote(shown(out_path))}")
-    return (f"bash scripts/ops/with_da_guard.sh python3 scripts/tools/dx/compile_custom_alerts.py "
+    return (f"bash scripts/ops/with_da_binaries.sh python3 scripts/tools/dx/compile_custom_alerts.py "
             f"--config-dir {_shell_quote(shown(config_dir))} --out {_shell_quote(shown(out_path))}")
 
 

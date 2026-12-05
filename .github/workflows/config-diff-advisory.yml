@@ -63,6 +63,7 @@ on:
       # A read under it is accepted and not listed: which tenant files a run
       # reads follows the PR. The rest is generated (see the header).
       # BEGIN GENERATED path-trace
+      - ".gitattributes"
       - ".github/actions/go-build-cache/action.yml"
       - ".github/path-traces/config-diff-advisory.yml.json"
       - ".github/workflows/config-diff-advisory.yml"
@@ -136,6 +137,7 @@ on:
       - "scripts/tools/ops/_grar_routes.py"
       - "scripts/tools/ops/_grar_validate.py"
       - "scripts/tools/ops/_render_diff.py"
+      - "scripts/tools/ops/_rule_packs_generated.py"
       - "scripts/tools/ops/_threshold_alerts.py"
       - "scripts/tools/ops/config_diff.py"
       - "scripts/tools/ops/generate_alertmanager_routes.py"

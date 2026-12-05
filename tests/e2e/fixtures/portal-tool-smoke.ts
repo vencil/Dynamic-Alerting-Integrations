@@ -94,7 +94,7 @@ export async function runToolSmokeChecks(
 
   // Uncaught exceptions — catches module-evaluation throws that render
   // nothing (no error banner, no ErrorBoundary fallback, blank #root).
-  // Third-party CDN scripts (lucide-react / tailwind off unpkg+cdnjs)
+  // Third-party CDN scripts (lucide-react off unpkg, React off cdnjs)
   // have a known document.write ordering race that throws before React
   // is defined; tools tolerate it via icon fallbacks, so only errors
   // with at least one same-origin stack frame (our dist bundles / the
@@ -129,12 +129,13 @@ export async function runToolSmokeChecks(
     /Failed to load|404 Not Found/i
   );
 
-  // A `dark:` class in the rendered tool: the loader's Tailwind darkMode never
-  // matches, so the class is silently inert — fail here instead (ADR-015).
+  // A `dark:` class: Tailwind's darkMode never matches, so the class is
+  // silently inert — fail here instead (ADR-015). The build already fails on
+  // such a rule; this checks the CSS the page actually loaded.
   const { tailwindRan, neverMatching } = await tailwindGeneratedRules(page);
-  // No `--tw-` rule means the CDN never ran: an empty list would then be
-  // "not measured", not "no dark: class" — fail instead of passing.
-  expect(tailwindRan, 'Tailwind generated no CSS: the :not(*) scan measured nothing').toBe(true);
+  // No `--tw-` rule means dist/tailwind.css never loaded: an empty list would
+  // then be "not measured", not "no dark: class" — fail instead of passing.
+  expect(tailwindRan, 'no Tailwind CSS on the page: the :not(*) scan measured nothing').toBe(true);
   expect(
     neverMatching,
     'Tailwind generated `:not(*)` rules: a `dark:` class reached the page (ADR-015)'
@@ -162,12 +163,13 @@ export async function runToolSmokeChecks(
 /**
  * Walk every style rule on the page (nested @media / @supports included).
  *
- * jsx-loader sets Tailwind's `darkMode: ['variant', '&:not(*)']`, so each
- * `dark:` class that reaches the DOM makes the Play CDN generate a rule whose
- * selector ends in `:not(*)` — a rule no element can match. `neverMatching`
- * lists those selectors; any entry means a `dark:` class got past the
- * jsx-no-dark-variant hook. `tailwindRan` tells "no such rule" apart from
- * "Tailwind generated nothing": its preflight always declares `--tw-*`.
+ * tools/portal/tailwind.config.mjs sets `darkMode: ['variant', '&:not(*)']`,
+ * so each `dark:` class in the source becomes a rule in dist/tailwind.css
+ * whose selector ends in `:not(*)` — a rule no element can match.
+ * `neverMatching` lists those selectors; any entry means a `dark:` class got
+ * past the jsx-no-dark-variant hook and the build check. `tailwindRan` tells
+ * "no such rule" apart from "no Tailwind CSS loaded": its preflight always
+ * declares `--tw-*`.
  */
 export async function tailwindGeneratedRules(
   page: Page
@@ -188,7 +190,7 @@ export async function tailwindGeneratedRules(
       try {
         walk(sheet.cssRules);
       } catch {
-        /* cross-origin sheet: not Tailwind's, which is an inline <style> */
+        /* cross-origin sheet: not Tailwind's, which is same-origin dist/tailwind.css */
       }
     }
     return { tailwindRan, neverMatching };

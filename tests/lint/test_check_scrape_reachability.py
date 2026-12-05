@@ -202,6 +202,7 @@ _THRESHOLD_EXPORTER_METRICS = (
     # #4263: internal/scrape/config_metrics.go, read by ConfigExpiryRebuildOverdue
     "da_config_valid_until_unixtime_seconds",
     "da_tenant_metrics_over_limit",
+    "da_partition_owner",  # #4391: internal/scrape/collector.go partitionOwnerDesc
     "user_severity_dedup",
     "user_silent_mode",
     "user_state_filter",
@@ -479,9 +480,11 @@ def test_threshold_exporter_family_is_exhaustive_on_the_real_repo():
     """
     classes = gate.run_check()["classes"]
     # `da_generator_` is the generator container's, routed to tenant-api by
-    # its own (longer) prefix row (#2903) — pinned by the next test.
+    # its own (longer) prefix row (#2903), and `da_log_projection_` the
+    # log-projection generator's, routed to the vector chart — pinned by
+    # the next two tests.
     seen = {m for m in classes if m.startswith(("da_", "user_"))
-            and not m.startswith("da_generator_")}
+            and not m.startswith(("da_generator_", "da_log_projection_"))}
     seen |= {m for m in ("tenant_metadata_info", "tenant_expected_exporter")
              if m in classes}
     assert seen == set(_THRESHOLD_EXPORTER_METRICS), (
@@ -506,6 +509,25 @@ def test_generator_family_is_tenant_apis_not_threshold_exporters():
     classes = gate.run_check()["classes"]
     gen = {m for m in classes if m.startswith("da_generator_")}
     assert gen >= {"da_generator_judgement_peak_rss_bytes", "da_generator_judgement_memory_limit_bytes"}, gen
+
+
+def test_log_projection_family_is_the_vector_charts_not_threshold_exporters():
+    """#4212: tenant-api's `log-projection run` runs as the vector chart's
+    generator Deployment and is scraped through its `-log-projection-metrics`
+    Service. Its `da_log_projection_*` series must route there by their own
+    (longer) prefix, never through `da_` to threshold-exporter, and the
+    LogProjection* alerts must find them reachable."""
+    key, kind, spec = gate._resolve_family("da_log_projection_config_info")
+    # Literal chart, not gate.VECTOR_CHART: see the test above.
+    assert (key, kind, spec) == ("da_log_projection_", "helm-service", "helm/vector")
+    classes = gate.run_check()["classes"]
+    fam = {m for m in classes if m.startswith("da_log_projection_")}
+    assert fam >= {"da_log_projection_read_failures_total", "da_log_projection_refused_total",
+                   "da_log_projection_write_failures_total", "da_log_projection_config_info",
+                   "da_log_projection_empty_fallback"}, fam
+    # The hash Vector exports is Vector's own series, routed by `vector_`.
+    assert gate._resolve_family("vector_projection_config_info")[2] == "helm/vector"
+    assert "vector_projection_config_info" in classes
 
 
 def test_threshold_exporter_series_die_if_a_name_filter_rejects_them():
@@ -910,7 +932,7 @@ _RENDER_MINIMUM = {
 # helm/vector left it in #1595: `metrics.enabled` now defaults to true, so its
 # `-metrics` Service renders under defaults and the chart face is enforced by
 # test_helm_service_charts_render_an_annotated_service_under_defaults. (Its
-# `-projection-gate-metrics` Service still needs tenantProjections — pinned
+# `-log-projection-metrics` Service still needs logProjection.enabled — pinned
 # when opted in by test_vectors_opt_in_services_carry_the_label_when_rendered.)
 _KNOWN_UNRENDERED_UNDER_DEFAULTS: dict[str, str] = {}
 
@@ -999,17 +1021,18 @@ def test_known_unrendered_charts_are_exit_locked():
 
 @_needs_helm
 def test_vectors_opt_in_services_carry_the_label_when_rendered():
-    """Under DEFAULTS only `-metrics` renders (the gate Service needs
-    tenantProjections). Once an operator opts in, both Vector Services must be
+    """Under DEFAULTS only `-metrics` renders (the log-projection Service needs
+    logProjection.enabled). Once an operator opts in, both Vector Services must be
     ones `platform-components` keeps — otherwise opting in would still yield zero series, by label this
     time rather than by namespace (#1425)."""
     docs = _helm_template(
         "helm/vector", "--set", "metrics.enabled=true",
-        "--set", "tenantProjections[0].tenantId=tenant-alpha",
-        "--set", "tenantProjections[0].accountId=1000",
-        "--set", "projectionGate.registry.configMapName=test-registry")
+        "--set", "logProjection.enabled=true",
+        "--set", "logProjection.state.namespace=tenant-api",
+        "--set", "logProjection.confd.namespace=monitoring",
+        "--set", "logProjection.generator.image.tag=v9.9.9")
     names = sorted(d["metadata"]["name"] for d in _scrape_services(docs))
-    assert names == ["vector-metrics", "vector-projection-gate-metrics"], names
+    assert names == ["vector-log-projection-metrics", "vector-metrics"], names
 
 
 def test_exact_family_does_not_swallow_other_charts_tenant_metrics():
@@ -1090,9 +1113,9 @@ def test_ledger_entry_that_got_pinned_is_stale():
     """A ledgered metric that now classifies (e.g. its family got pinned in
     _FAMILY_TABLE) must leave the ledger — the exit-lock forces shrinkage."""
     result = _check(
-        consumed={"vector_tenant_projection_gate_info": {"p::VectorProjectionGateMismatch"}},
+        consumed={"da_log_projection_empty_fallback": {"p::LogProjectionEmptyFallback"}},
         jobs=_pre_fix_jobs(), services=[],
-        known_unknown={"vector_tenant_projection_gate_info": "stale ledger row"})
+        known_unknown={"da_log_projection_empty_fallback": "stale ledger row"})
     assert any("STALE-EXEMPTION" in e and "got pinned" in e
                for e in result["errors"]), result["errors"]
 
@@ -1127,8 +1150,8 @@ def test_only_recording_outputs_and_manufactured_series_are_not_leaves():
      ["da_config_last_reload_complete_unixtime_seconds"]),
     ("absent(federation_revocation_last_reconcile_timestamp_seconds)",
      ["federation_revocation_last_reconcile_timestamp_seconds"]),
-    ('max by (mode, namespace) (vector_tenant_projection_gate_info{category="mismatch"}) > 0',
-     ["vector_tenant_projection_gate_info"]),
+    ('max without (instance, pod) (da_log_projection_empty_fallback{job="x"}) > 0',
+     ["da_log_projection_empty_fallback"]),
     ("vector(1)", []),
     ("mysql_up==0", ["mysql_up"]),
     ("a==bool b", ["a", "b"]),

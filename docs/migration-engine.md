@@ -49,7 +49,7 @@ flowchart LR
 ## 遷移的範圍
 
 - **recording rule**：被遷移的告警讀到的同檔 recording rule（遞移地）一起遷移，加 `tenant` label，並改名為 `migrated:<租戶>:<原名>`（租戶的 `-` 寫成 `_`），讀它的 migrated 規則一併改寫——migrated 規則檔與 legacy 規則載入同一台 Prometheus，同名的話 legacy 告警會讀到 migrated record 的序列，或兩條規則寫同一組序列；讀到檔裡沒定義的 record 拒絕（要與定義它的檔一起遷移）；沒被讀到的 record 不遷移，報告列出。
-- **黃金標準**：告警只讀一個指標、而該指標在 `metric-dictionary.yaml` 有 `golden_rule` 時，平台 Rule Pack 已涵蓋，不產生 migrated 規則，只在報告的「改用黃金標準」點名（`--no-dictionary` 關掉比對）。
+- **平台規則對照**：每條告警都遷移。平台 Rule Pack（threshold registry 宣告的那些）也讀同一個原始指標（直接或經 recording rule）的告警，報告逐條列成事實：它比的門檻鍵、該鍵的平台預設值或「無平台預設，租戶設定前不響」、或「不比門檻」。這些從不是不遷移的理由——平台告警讀同一個指標不等於它涵蓋了租戶的告警（門檻鍵可能沒有預設值，條件也可能不同），而沒遷移的告警影子比對看不到。切換之後兩邊同時啟用會各自送出；要停一邊，刪掉 migrated 那條，或把平台告警比的門檻鍵寫成 disable（不比門檻的平台告警沒有鍵可寫）（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）。
 - **多叢集**：原式子的 `by(...)`／`on(...)` 點名 `tenant`、`instance`、`pod`、`namespace`、`node` 卻沒有 `da_cluster`，或 `without(...)`／`ignoring(...)` 點名 `da_cluster` 時，在報告標出「在持有多個叢集資料的 Prometheus 上」會配對或合併不同叢集的同名序列，請人確認。工具只偵測、不改寫：該不該補 `da_cluster` 取決於配對的兩邊是否都帶這個 label，從語法樹看不出來（[ADR-006](adr/006-tenant-mapping-topologies.md)）。
 
 ## 拒絕與自我 lint

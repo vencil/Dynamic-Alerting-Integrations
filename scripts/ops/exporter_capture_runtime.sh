@@ -53,7 +53,7 @@
 # container name and $NET is the network.
 #
 # Needs: docker, curl, sha256sum, python3 with pyyaml + jsonschema; da-read and
-# da-crdecode for reading the rule pack (CI: scripts/ops/with_da_*.sh).
+# da-crdecode for reading the rule pack (CI: scripts/ops/with_da_binaries.sh).
 # Exit: 0 ok / 1 finding / 2 could not run (docker missing, an image that
 # cannot be pulled, a server that never becomes ready, an exporter that never
 # reports it up — each by name, never as a finding).

@@ -2,7 +2,6 @@
 title: "Platform Demo"
 version: v2.9.0
 lang: en
-related: [wizard, cli-playground, onboarding-checklist]
 ---
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';

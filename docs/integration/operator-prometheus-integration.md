@@ -214,7 +214,7 @@ curl -s 'http://localhost:9090/api/v1/rules' | \
 |---|---|---|
 | `threshold-exporter` | `rules.mode: operator`（`rules.operator.serviceMonitor.enabled` 預設 `true`） | `threshold-exporter` |
 | `tenant-api` | `serviceMonitor.enabled: true` | `tenant-api` |
-| `vector` | `serviceMonitor.enabled: true`（端點跟著 `metrics.enabled`／`tenantProjections` 各自的 Service 走） | `vector-metrics`、`vector-projection-gate-metrics` |
+| `vector` | `serviceMonitor.enabled: true`（端點跟著 `metrics.enabled`／`logProjection.enabled` 各自的 Service 走） | `vector-metrics`、`vector-log-projection-metrics` |
 | `federation-gateway` | `serviceMonitor.enabled: true`（需 `auditLog.enabled`，預設開） | `federation-gateway` |
 | `federation-reconciler` | `serviceMonitor.enabled: true` | `federation-reconciler` |
 
@@ -226,7 +226,7 @@ curl -s 'http://localhost:9090/api/v1/rules' | \
 |---|---|---|
 | `threshold-exporter` | `networkPolicy.allowExternal`／`prometheusNamespace`／`prometheusPodLabels`（見 1b） | metrics port 不限來源 |
 | `tenant-api` | `networkPolicy.prometheusNamespace` ＋ pod 級白名單 `networkPolicy.internalPortAllow.prometheus`（raw 的 `app=prometheus`）與 `.prometheusOperator`（kube-prometheus-stack 的 `app.kubernetes.io/name=prometheus`） | `monitoring` 裡帶這兩組 label 之一的 pod；8080 只有 probe 與 metrics（帶身分 header 回 400），白名單只放抓 metrics 的 Prometheus |
-| `vector` | chart 不帶 NetworkPolicy | — |
+| `vector` | `networkPolicy.scrapeNamespaceLabel`（Vector 的 metrics port；開了 `logProjection` 時，產生器的 metrics port 另有一條同樣形狀的 NetworkPolicy） | `monitoring` 裡任何 pod；設 `null` 表示任何 namespace |
 | `federation-gateway` | `networkPolicy.scrapeNamespaceLabel`（Prometheus 所在 namespace 的 label） | `monitoring` 裡任何 pod；設 `null` 表示任何 namespace（`{}` 不會清掉預設值，Helm 會合併 map） |
 | `federation-reconciler` | `networkPolicy.scrapeNamespaceLabel`（scrape 入站）；它查 VictoriaLogs 的出站另由 `networkPolicy.victorialogsNamespaceLabel` 決定，不跟著 `null` 放寬 | 同上 |
 

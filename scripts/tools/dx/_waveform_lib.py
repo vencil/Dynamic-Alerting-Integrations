@@ -619,7 +619,16 @@ def synthesize_pack(pack: dict, seed: int = DEFAULT_SEED,
     """
     pack_id = pack["pack"]["id"]
     out: list[Series] = []
+    seen: dict[str, int] = {}
     for si, sig in enumerate(pack["signatures"]):
+        # The random streams are keyed by what the signature IS — its fault
+        # class and its occurrence among that class's signatures — not by its
+        # position in the file: adding, removing or moving another class's
+        # signature leaves this one's samples, and so its recorded outcome in
+        # the reference-validation baseline, unchanged (#1182).
+        occurrence = seen.get(sig["fault_class"], 0)
+        seen[sig["fault_class"]] = occurrence + 1
+        rid = f"{sig['fault_class']}#{occurrence}"
         kind = sig["metric_kind"]
         wobble = float(sig.get("typical_wobble") or 0.0)
         noise_kind = sig.get("noise_kind", "gaussian")
@@ -652,7 +661,7 @@ def synthesize_pack(pack: dict, seed: int = DEFAULT_SEED,
                 variant_specs.append(("fanout", base_values, inherit, [justification], n, False))
         else:
             variant_specs.append(("base", base_values, inherit, [], None, False))
-            rng_noise = random.Random(f"{seed}|{pack_id}|{si}|noise|0")
+            rng_noise = random.Random(f"{seed}|{pack_id}|{rid}|noise|0")
             variant_specs.append((
                 "noise", _apply_noise(base_values, rng_noise, wobble, noise_kind),
                 inherit, [], None, False))
@@ -668,7 +677,7 @@ def synthesize_pack(pack: dict, seed: int = DEFAULT_SEED,
                      "dips_back=false (P5: threshold-blind reset-trap coverage); "
                      "expects=probe — reported, never gates the verdict"], None, False))
             for n in range(1, fanout + 1):
-                rng_fan = random.Random(f"{seed}|{pack_id}|{si}|fanout|{n}")
+                rng_fan = random.Random(f"{seed}|{pack_id}|{rid}|fanout|{n}")
                 variant_specs.append((
                     "fanout", _apply_noise(base_values, rng_fan, wobble, noise_kind),
                     inherit, [], n, False))
@@ -704,7 +713,7 @@ def synthesize_pack(pack: dict, seed: int = DEFAULT_SEED,
                 jitter_s=jitter_s,
                 truncated=truncated or pre_trunc,
                 auto_adjustments=notes,
-                rng_key=f"{seed}|{pack_id}|{si}|{variant}|{fan_index or 0}",
+                rng_key=f"{seed}|{pack_id}|{rid}|{variant}|{fan_index or 0}",
                 fault_window=fault_window,
                 hold_start_s=hold_start_s,
             )
@@ -766,7 +775,7 @@ def synthesize_pack(pack: dict, seed: int = DEFAULT_SEED,
                     # both series' timestamps alike and each pair still sums
                     # to the total; other companions draw their own.
                     rng_key=(series.rng_key if comp["role"] == "complement" else
-                             f"{seed}|{pack_id}|{si}|{variant}|{fan_index or 0}|comp{ci}"),
+                             f"{seed}|{pack_id}|{rid}|{variant}|{fan_index or 0}|comp{ci}"),
                     fault_window=series.fault_window,  # companion 隨主 series（informational）
                     hold_start_s=series.hold_start_s,  # 隨主 series（informational）
                 ))

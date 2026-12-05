@@ -225,17 +225,19 @@ def _basic_user(header: str | None, where: str) -> str:
 
 def probe_vector(*extra: str) -> Observed:
     docs = _render("vector", f"victorialogs.auth.existingSecret={SECRET}", *extra,
-                   "tenantProjections[0].tenantId=tenant-alpha",
-                   "tenantProjections[0].accountId=1000",
-                   "projectionGate.registry.configMapName=reg")
+                   "logProjection.enabled=true",
+                   "logProjection.state.namespace=tenant-api",
+                   "logProjection.confd.namespace=monitoring",
+                   "logProjection.generator.image.tag=v9.9.9")
     ds = next(d for d in docs if d["kind"] == "DaemonSet")
     vector = next(c for c in _pod_spec(ds)["containers"] if c["name"] == "vector")
     env = _the_password_env(vector, "vector container")
     values = _load(HELM / "vector" / "values.yaml")["victorialogs"]
     store = f"http://{values['host']}:{values['port']}/"
-    # The config is split across keys of one ConfigMap (vector.yaml, plus the
-    # gated tenant-projection fragment): collect sinks from every fragment.
-    cm = next(d for d in docs if d["kind"] == "ConfigMap" and "vector.yaml" in d.get("data", {}))
+    # With logProjection on, the ConfigMap holds the template the log-projection
+    # sidecar fills (`vector-template.yaml`); its per-tenant sink is a placeholder
+    # entry that carries the same auth as the 0:0 sink. Collect sinks from every key.
+    cm = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"].endswith("-config"))
     sinks: dict[str, dict] = {}
     for text in cm["data"].values():
         frag = yaml.safe_load(text)
@@ -411,8 +413,9 @@ def test_a_secret_without_a_username_still_sends_the_registered_identity(consume
 
 @_needs_helm
 @pytest.mark.parametrize("chart,sets", [
-    ("vector", ["tenantProjections[0].tenantId=tenant-alpha", "tenantProjections[0].accountId=1000",
-                "projectionGate.registry.configMapName=reg"]),
+    ("vector", ["logProjection.enabled=true", "logProjection.state.namespace=tenant-api",
+                "logProjection.confd.namespace=monitoring",
+                "logProjection.generator.image.tag=v9.9.9"]),
     ("chargeback-aggregator", ["manualJob.enabled=true"]),
     ("federation-reconciler", []),
     ("federation-gateway", ["mode=victorialogs", "jwt.audience=tenant-federation-logs"]),

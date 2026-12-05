@@ -243,7 +243,7 @@ docker run --rm \
   ghcr.io/vencil/da-tools \
   migrate /data/my-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o /data/output --dry-run
 
-# --dry-run 只印報告（已遷移、改用黃金標準、需人工確認的多叢集分組），不寫檔；
+# --dry-run 只印報告（已遷移、平台規則讀同一指標的對照、需人工確認的多叢集分組），不寫檔；
 # 有規則被拒（例如讀 kube_node_*、up 這類選不出一個租戶的序列）時逐條列出、結束碼 2。
 # 拿掉 --dry-run 才會在 -o 目錄寫出：
 #   .migration/migrated/db-a/rules.yml  ← 交給抓取原始指標的那台 Prometheus（或 federation 的 edge）載入

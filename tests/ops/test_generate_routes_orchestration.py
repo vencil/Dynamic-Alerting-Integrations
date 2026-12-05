@@ -1755,9 +1755,75 @@ def _real_platform_label_sets():
     for (labels, _), flow in zip(platform, _lib_metric_sources.label_flow(
             "tenant", [e for _, e in platform], records)):
         out.append(labels)
-        if "tenant" not in labels and flow["result"] != "dropped":
+        if "tenant" not in labels and flow["presence"] != "never":
             out.append({**labels, "tenant": _FIRE_TIME_LABEL_VALUE})
     return out
+
+
+def _platform_alerts_and_flows():
+    """Every `alert_source: platform` alert of the deployed platform pack with
+    its `promql-label-flow tenant` answer (the recording rules followed)."""
+    import _lib_metric_sources  # noqa: PLC0415
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    path = os.path.join(repo_root, "k8s", "03-monitoring", "configmap-rules-platform.yaml")
+    cm = yaml.safe_load(open(path, encoding="utf-8").read())
+    alerts, records = [], {}
+    for body in (cm.get("data") or {}).values():
+        for group in (yaml.safe_load(body) or {}).get("groups", []):
+            for rule in group.get("rules", []):
+                if "record" in rule:
+                    records.setdefault(rule["record"], []).append(
+                        {"expr": rule["expr"], "labels": rule.get("labels") or {}})
+                elif (rule.get("labels") or {}).get("alert_source") == "platform":
+                    alerts.append(rule)
+    flows = _lib_metric_sources.label_flow("tenant", [str(r["expr"]) for r in alerts], records)
+    return list(zip(alerts, flows))
+
+
+class TestPlatformAlertTenantContract:
+    """#4447: every platform alert is exactly one of two shapes.
+
+    - platform-level: its expression provably yields no series with `tenant`
+      (`presence: never` — `max without (tenant) (…)`, `sum by (job) (…)`) and
+      its `labels:` set none;
+    - tenant-level: `labels: tenant: "{{ $labels.tenant }}"` and every series
+      the expression yields keeps a tenant (`result: kept`).
+
+    The inhibit and silence probes (`_grar_validate.platform_alert_identities`)
+    then need no guess: a platform-level alert is probed without a tenant, a
+    tenant-level one with. Anything between — an expression that MAY carry
+    tenant without declaring it — is what made those probes test both
+    identities and refuse legitimate operator inhibits.
+
+    ⛔ Out of scope, by construction: what the expression cannot see.
+    Prometheus' `external_labels` (#4434) and `alert_relabel_configs` add or
+    rewrite labels after the rule fires; neither is read here.
+    """
+
+    def test_every_platform_alert_is_one_shape(self):
+        pairs = _platform_alerts_and_flows()
+        assert len(pairs) >= _MIN_PLATFORM_ALERTS - len(_heartbeat_alertnames()), len(pairs)
+        bad = []
+        for rule, flow in pairs:
+            declared = (rule.get("labels") or {}).get("tenant")
+            platform_level = declared is None and flow["presence"] == "never"
+            tenant_level = declared == "{{ $labels.tenant }}" and flow["result"] == "kept"
+            if not (platform_level or tenant_level):
+                bad.append(f"{rule['alert']}: tenant label {declared!r}, "
+                           f"result {flow['result']}, presence {flow['presence']}")
+        assert not bad, (
+            "platform alerts neither provably tenant-less nor declaring tenant "
+            "(drop it with `max/min without (tenant) (…)` — min for `== 0`, max "
+            "for `> 0` — or declare `tenant: \"{{ $labels.tenant }}\"`):\n  "
+            + "\n  ".join(bad))
+
+    def test_both_shapes_are_exercised(self):
+        # Non-vacuous: the shipped pack holds alerts of each shape, so a
+        # reader that answered one way for everything would fail above.
+        pairs = _platform_alerts_and_flows()
+        tenant_level = {r["alert"] for r, _ in pairs if (r.get("labels") or {}).get("tenant")}
+        assert {"CustomAlertReplicasDisagree", "FederationGatewayBackendErrors"} <= tenant_level
+        assert len(tenant_level) < len(pairs) / 2, sorted(tenant_level)
 
 
 class TestPlatformAlertsNotTenantSilenceable:
@@ -2562,7 +2628,7 @@ class TestPlatformAlertSourceContract:
         assert set(seen) >= {
             "ThresholdExporterAbsent", "PrometheusRuleEvaluationFailing",
             "TenantApiSingleWriterBreach", "FederationAuditPipelineSilent",
-            "VectorProjectionGateStuck"}, sorted(seen)
+            "LogProjectionGeneratorStuck"}, sorted(seen)
 
     def test_alert_source_reserved_for_the_platform_tree(self):
         # RESERVED value: a tenant-facing alert carrying alert_source would be
@@ -3047,6 +3113,7 @@ from check_scrape_reachability import (  # noqa: E402
     VECTOR_CHART,
 )
 import _lib_consumer_read  # noqa: E402
+import _lib_metric_sources  # noqa: E402
 
 EDGE_LOCAL = "edge-local"
 PLATFORM_LOCAL = "platform-local-on-central"
@@ -3087,12 +3154,17 @@ def _selectors(expr: str) -> "list[tuple[str | None, str | None]]":
 # silently defaulted to "central" is precisely the shape #1203 spent a whole
 # investigation undoing.
 _EDGE_LOCAL_BY_SELECTOR: dict[str, str] = {
-    "VectorProjectionGateStuck":
-        'reads kube_pod_init_container_status_waiting_reason with NO namespace '
-        'selector; the gate init-containers (container=~"projection-gate|'
-        'projection-gate-registry") exist only in the Vector '
-        f'DaemonSet ({VECTOR_CHART}), so the KSM that sees it is the '
-        "EDGE cluster's, not central's (helm/vector/templates/daemonset.yaml)",
+    "LogProjectionGeneratorStuck":
+        'reads kube_pod_container_status_waiting_reason with NO namespace '
+        'selector; the log-projection generator (container="log-projection") '
+        f'is a Deployment of the vector chart ({VECTOR_CHART}), installed where '
+        "Vector runs, so the KSM that sees it is the EDGE cluster's, not "
+        "central's (helm/vector/templates/deployment-log-projection.yaml)",
+    "VectorNotStarting":
+        'reads kube_pod_container_status_waiting_reason with NO namespace '
+        'selector; the vector container is the DaemonSet of the vector chart '
+        f'({VECTOR_CHART}), so the KSM that sees it is the EDGE cluster\'s, '
+        "not central's (helm/vector/templates/daemonset.yaml)",
 }
 
 # The central-cluster counterpart (#1595 D1b). These two read a cluster-local
@@ -3140,9 +3212,15 @@ _EXPECTED_EDGE_LOCAL_ALERTS = frozenset({
     # ADR-021: a counter Vector itself exports (log_to_metric beside its
     # internal_metrics), so it lives where Vector runs, like the two above.
     "TenantProjectionStampMissing",
-    "VectorProjectionGateMismatch",
-    "VectorRegistryUnreadableAtBoot",
-    "VectorProjectionGateStuck",
+    # The log-projection generator is the vector chart's and is scraped
+    # through it (da_log_projection_*), so its alerts live where Vector runs.
+    "LogProjectionInputUnreadable",
+    "LogProjectionResultRefused",
+    "LogProjectionWriteFailing",
+    "LogProjectionConfigNotLoaded",
+    "LogProjectionEmptyFallback",
+    "LogProjectionGeneratorStuck",
+    "VectorNotStarting",
 })
 
 
@@ -3166,9 +3244,12 @@ def _alert_plane(alert: str, expr: str) -> tuple[str, list[str]]:
             continue
         namespaces_of.setdefault(metric, set()).add(namespace)
     for metric in sorted(namespaces_of):
-        if metric.startswith("vector_"):
+        fam = _lib_metric_sources.resolve_family(metric)
+        if fam is not None and fam[1:] == ("helm-service", VECTOR_CHART):
+            # Every family the scrape gate routes to the Vector chart: Vector's
+            # own (vector_) and its log-projection generator's (da_log_projection_).
             verdicts.add(EDGE_LOCAL)
-            why.append(f"{metric}: vector_ family -> {VECTOR_CHART} (edge)")
+            why.append(f"{metric}: {fam[0]} family -> {VECTOR_CHART} (edge)")
         elif metric in PLANE_OF_UNPINNED_SOURCE:
             verdicts.add(PLANE_OF_UNPINNED_SOURCE[metric])
             why.append(f"{metric}: unpinned-ns ledger -> "
@@ -3312,7 +3393,10 @@ class TestPlatformAlertPlaneContract:
         # narrow extractor misses both, which would have hidden an edge input
         ('sum(vector_buffer_discarded_events_total) and up{job="x"}', EDGE_LOCAL),
         ('up{job="x"} and vector_sink_errors_total', EDGE_LOCAL),
-        ('absent(vector_tenant_projection_gate_info)', EDGE_LOCAL),
+        ('absent(vector_tenant_projection_stamp_missed_events_total)', EDGE_LOCAL),
+        # the vector chart's log-projection generator: routed to the vector chart
+        # by its own family row, not by the `da_` threshold-exporter one
+        ('max(da_log_projection_empty_fallback) > 0', EDGE_LOCAL),
         # a helm-service family that is not vector_ (since #1595 D1b the
         # federation gateway's, ledgered before) -> central
         ('absent_over_time(tenant_log_query_requests_total[10m])', PLATFORM_LOCAL),
@@ -4987,6 +5071,17 @@ class TestPlatformIdentityReaderCompleteness:
         for i in platform_alert_identities(path):
             got.setdefault(i["alertname"], []).append(i)
         return got
+
+    def test_an_alert_that_may_carry_tenant_is_probed_with_one(self, tmp_path):
+        # #4447: the probe asks "can ANY series carry tenant", not "does every
+        # series keep it". `<kept> or vector(0)` is "dropped" yet fires with a
+        # tenant; a provably tenant-less alert is probed once, without one.
+        got = self._identities(tmp_path, [self._cm("rules", data={
+            "a.yml": self._rules_body("MayCarry", expr="m_x > 0 or vector(0)"),
+            "b.yml": self._rules_body("NeverCarries", expr="max without (tenant) (m_x) > 0"),
+        })])
+        assert sorted("tenant" in i for i in got["MayCarry"]) == [False, True], got
+        assert ["tenant" in i for i in got["NeverCarries"]] == [False], got
 
     def test_second_data_key_in_the_same_configmap_is_read(self, tmp_path):
         got = self._identities(tmp_path, [self._cm("rules", data={

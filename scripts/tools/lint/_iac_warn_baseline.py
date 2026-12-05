@@ -65,11 +65,6 @@ REGISTER: dict[Key, Entry] = {
         summary="runtime `apk add --no-cache logrotate` 未 pin",
         rationale=_APK,
         exit=_APK_EXIT),
-    ("helm/vector/projection-gate/Dockerfile", "DL3018"): Entry(
-        summary="#908 tenantProjections gate 的 init-container image "
-                "`apk add --no-cache python3 py3-yaml` 未 pin",
-        rationale=_APK + "py3-yaml 是 distro 套件，映像沒有 pip 與 build toolchain。",
-        exit=_APK_EXIT),
     ("try-local/generator/Dockerfile", "DL3018"): Entry(
         summary="runtime `apk add --no-cache git` 未 pin（try-local demo stack 專用映像，#2903）",
         rationale=_APK + "該行上方的註解即援引此政策。generator-service 用 git 讀 `--repo`"

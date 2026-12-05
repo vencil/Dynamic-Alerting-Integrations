@@ -2,6 +2,8 @@ package logprojection
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -29,17 +31,42 @@ const (
 	// in every string beneath it. With no projected tenant the entry is
 	// dropped. Anywhere else it is an error.
 	PlaceholderAccountID = "__DA_ACCOUNT_ID__"
+	// PlaceholderConfigHash stands, exactly once and inside a string, for
+	// the hash of the config it is in (ConfigHash). The template puts it in
+	// a metric Vector exports, so a Vector pod tells which config it runs:
+	// Vector keeps running its old config when a new one cannot be loaded,
+	// and counts no failed reload.
+	PlaceholderConfigHash = "__DA_CONFIG_HASH__"
 )
 
 // placeholderPrefix starts every placeholder; one left in the output is an
 // error (a misspelt placeholder would otherwise reach Vector as text).
 const placeholderPrefix = "__DA_"
 
-// Render fills ps into the template (a YAML document). It refuses a template
-// that does not carry PlaceholderAccountMap and a per-tenant entry, so a
-// template from another chart, or a broken one, never reaches Vector as a
-// configuration without any tenant routing in it.
-func Render(template []byte, ps []Projection) ([]byte, error) {
+// Render fills ps into the template (a YAML document) and returns the config
+// with its hash (ConfigHash). It refuses a template that does not carry
+// PlaceholderAccountMap, a per-tenant entry and PlaceholderConfigHash once,
+// so a template from another chart, or a broken one, never reaches Vector as
+// a configuration without any tenant routing in it, or as one no Vector pod
+// can be seen to run.
+func Render(template []byte, ps []Projection) (config []byte, hash string, err error) {
+	out, err := render(template, ps)
+	if err != nil {
+		return nil, "", err
+	}
+	hash = ConfigHash(out)
+	return bytes.Replace(out, []byte(PlaceholderConfigHash), []byte(hash), 1), hash, nil
+}
+
+// ConfigHash is the hash of a rendered config, taken while
+// PlaceholderConfigHash still stands in it: the first 16 hex digits of its
+// SHA-256. Equal inputs give equal configs and equal hashes.
+func ConfigHash(withPlaceholder []byte) string {
+	sum := sha256.Sum256(withPlaceholder)
+	return hex.EncodeToString(sum[:])[:16]
+}
+
+func render(template []byte, ps []Projection) ([]byte, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(template, &doc); err != nil {
 		return nil, fmt.Errorf("template: %w", err)
@@ -61,6 +88,9 @@ func Render(template []byte, ps []Projection) ([]byte, error) {
 	if !r.sawPerTenant {
 		return nil, fmt.Errorf("template: no entry whose key holds %s", PlaceholderAccountID)
 	}
+	if r.hashes != 1 {
+		return nil, fmt.Errorf("template: %s stands %d times, not once", PlaceholderConfigHash, r.hashes)
+	}
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
@@ -71,12 +101,14 @@ func Render(template []byte, ps []Projection) ([]byte, error) {
 		return nil, fmt.Errorf("render: %w", err)
 	}
 	out := buf.Bytes()
-	if i := bytes.Index(out, []byte(placeholderPrefix)); i >= 0 {
+	// The hash placeholder is filled by Render, after this check.
+	if rest := bytes.Replace(out, []byte(PlaceholderConfigHash), nil, 1); bytes.Contains(rest, []byte(placeholderPrefix)) {
+		i := bytes.Index(rest, []byte(placeholderPrefix))
 		end := i + len(placeholderPrefix) + 32
 		if end > len(out) {
 			end = len(out)
 		}
-		return nil, fmt.Errorf("template: placeholder left unfilled near %q", string(out[i:end]))
+		return nil, fmt.Errorf("template: placeholder left unfilled near %q", string(rest[i:end]))
 	}
 	return out, nil
 }
@@ -123,6 +155,7 @@ type renderer struct {
 	accountMap, visibleMap      string
 	ps                          []Projection
 	sawAccountMap, sawPerTenant bool
+	hashes                      int
 }
 
 // walk fills n in place. A per-tenant entry is expanded where it stands.
@@ -134,6 +167,12 @@ func (r *renderer) walk(n *yaml.Node) error {
 			k, v := n.Content[i], n.Content[i+1]
 			if strings.Contains(k.Value, PlaceholderAccountID) {
 				r.sawPerTenant = true
+				// The hash names the whole config, so it stands once outside
+				// every per-tenant entry; inside one it would be counted once
+				// per tenant and pass only with exactly one.
+				if holds(k, PlaceholderConfigHash) || holds(v, PlaceholderConfigHash) {
+					return fmt.Errorf("template: line %d: %s inside a per-tenant entry", k.Line, PlaceholderConfigHash)
+				}
 				for _, p := range r.ps {
 					id := strconv.FormatUint(uint64(p.AccountID), 10)
 					kk, vv := clone(k), clone(v)
@@ -192,7 +231,21 @@ func (r *renderer) scalar(n *yaml.Node) error {
 		n.Value = strings.ReplaceAll(n.Value, PlaceholderAccountMap, r.accountMap)
 	}
 	n.Value = strings.ReplaceAll(n.Value, PlaceholderVisibleMap, r.visibleMap)
+	r.hashes += strings.Count(n.Value, PlaceholderConfigHash)
 	return nil
+}
+
+// holds reports whether s stands in any string of n.
+func holds(n *yaml.Node, s string) bool {
+	if strings.Contains(n.Value, s) {
+		return true
+	}
+	for _, c := range n.Content {
+		if holds(c, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // replaceID puts id where PlaceholderAccountID stands in every string of n.

@@ -15,8 +15,8 @@ that may. The da-tools image has no Go source, so the reading is generated
 here and shipped beside the module (``components/da-tools/app/build.sh``).
 
 Usage:
-  bash scripts/ops/with_da_guard.sh python3 scripts/tools/dx/generate_metric_labels.py          # write
-  bash scripts/ops/with_da_guard.sh python3 scripts/tools/dx/generate_metric_labels.py --check  # 1 when stale
+  bash scripts/ops/with_da_binaries.sh python3 scripts/tools/dx/generate_metric_labels.py          # write
+  bash scripts/ops/with_da_binaries.sh python3 scripts/tools/dx/generate_metric_labels.py --check  # 1 when stale
 
 Exit codes: 0 written / up to date; 1 the file is stale (--check); 2 da-guard
 missing or unreadable, or a chart's source declares no family.
@@ -77,7 +77,7 @@ def main() -> int:
     if args.check:
         if current != text:
             print(f"{rel} is stale: the Go source declares other families or labels — run "
-                  "`bash scripts/ops/with_da_guard.sh python3 scripts/tools/dx/generate_metric_labels.py`",
+                  "`bash scripts/ops/with_da_binaries.sh python3 scripts/tools/dx/generate_metric_labels.py`",
                   file=sys.stderr)
             return EXIT_VIOLATION
         print(f"{rel}: up to date")

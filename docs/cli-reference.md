@@ -104,7 +104,7 @@ da-tools <command> --help
 | 讀端先關掉 pipe（`… \| head -c1`、`… \| true`）、stdout 寫不進去（磁碟滿、`/dev/full`），或 stdout 被關閉（`>&-`、執行中關掉 fd 1） | `2` | 寫 stdout 失敗（執行中或結束前最後一次 flush）一律以 `2` 結束、**永不為 `0`**，stderr 一行 `ERROR: cannot write to stdout: <原因>`（[#3124](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3124)；之前是直譯器自己的 `120`）。啟動前就被 shell 關掉的 fd 0／1／2，工具一啟動就以唯讀的 `/dev/null` 補上（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)）：`>&-` 因此是一般的寫入失敗，有輸出就是 `2`（之前輸出被丟棄、結束碼 `0`，⚠️ 結束碼變更）；`2>&-` 不再讓 stderr 的訊息混進 stdout；`<&-` 與 `< /dev/null` 相同、讀到空輸入（[#3602](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3602)；之前讀 stdin 的工具在 `<&-` 下 crash、結束碼 `2`，例如 `guard_defaults_scopes --null -` 現在與空輸入一樣是 `0`，⚠️ 結束碼變更）。訊息 `ERROR: stdout was closed before all output was written` 自 #3558 起不再使用，一律是上面那行。`patch-config` 的寫入結果例外：stdout 寫不進去、或 `--json` 文件本身編碼失敗（[#4046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4046)；之前是內部錯誤的 `2`，而 ConfigMap 可能已寫入）時照印一行，但結束碼保留它說明 ConfigMap 實況的碼（見該命令章節）。⚠️ **這一列的 `2` 不代表什麼都沒做**：有副作用的命令（例如 `deprecate-rule --execute` 改寫 conf.d、`maintenance-scheduler` 建立 silence）是做完之後才寫 stdout，看到這一行時副作用可能已經發生——先確認實際狀態（檔案、Alertmanager 的 silence），再決定要不要重跑；它們各自結束碼表裡的 `2` 也不一律是寫入前就停下：`deprecate-rule --execute` 改寫到一半失敗時同樣回 `2`，stderr 列出已寫入的檔（[#3561](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3561)）。**已知限制**（[dev-rules §13](internal/dev-rules.md)）：argparse 自己的 `--help`／用法輸出會吞掉寫入錯誤；`PYTHONUNBUFFERED=1` 下的部分寫入（CPython gh-85393，[#3554](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3554)）；工具自己吞掉的寫入錯誤；子行程直接寫它繼承的 stdout；stderr 那一行可能歸錯原因（寫入撞上 ENOSPC／EBADF 時印成 `unexpected internal error (OSError)`：無緩衝模式（`PYTHONUNBUFFERED=1`／`-u`）下任何大小的寫入都可能，緩衝模式下是超過一個緩衝區（`io.DEFAULT_BUFFER_SIZE`，Python 3.13 為 8 KiB、3.14 為 128 KiB）的寫入），結束碼不受影響；`guard` 等 Go 透傳命令回傳的是子行程自己的結束碼 |
 | stderr 寫不進去（讀端先關掉 pipe、`2>/dev/full`） | 工具本來的碼；`0` 改 `2` | stderr 寫入失敗只丟掉那段文字，工具繼續執行、stdout 照常交付；結束時工具回 `0` 改成 `2`（有訊息沒送到，這次的「沒問題」不完整），非零碼（`1`、`2`、`patch-config` 的 `3`～`7` 等）原樣保留；`patch-config` 交回的寫入結果連 `0` 也保留（[#3599](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3599)；之前第一次寫 stderr 就走 crash 路徑：中止、stdout 不交付、一律 `2`，⚠️ 結束碼變更）。`2>&-` 不在此列（見上一列：stderr 被補成可寫的 null device，寫得進去）。⚠️ `da-tools` 分派層自己印的錯誤行（未知命令、找不到工具）不在此列 |
 | 已宣告的輸入在判定之後才變動（目錄或檔案被刪、目錄下被選中的檔消失，例如 GitOps 換掉掛載的 `..data`） | `2` | stderr 一行 `ERROR:` 點名旗標與路徑（da-guard 之後的讀取看到的，附 da-guard 自己的那一行）；不會用比呼叫端給的更少的輸入作答，也不會降級成提示、某列「未檢查」或怪到 da-guard 頭上。⚠️ 先前依命令而異：`generate-routes` 與 `explain-route` 印出沒有租戶的結果、rc 0；`config-diff` 少掉 inhibit 變更；`lint --rule-pack-dir` 記成一條 ERROR、rc 0；`drift-detect` 與 `migrate-credentials` crash 或交出降級的計畫；`deprecate` 略過讀不到的載體；`grafana-import --dashboard-dir` 以點錯旗標（`--dashboard`）的部分答案結束、前面的 dashboard 已 apply；`state-reconcile` 列為無法解決的 drift、rc 1（[#3724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3724)）。已宣告的 conf.d 樹（[#3965](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3965)）：判定時記下 da-guard 這次 walk 的身分（`config_hash`，[cli-reference §guard](#guard)），之後 da-guard 每份走過這棵樹的文件都拿來比對，讀到的是另一棵樹（少一個檔、多一個檔、改名、改內容）就以這一行拒絕，不論 da-guard 的結束碼；工具自己的寫入以判定的身分為前置條件（`da-guard write` 在寫任何東西之前拒絕另一棵樹），寫完改以寫後的身分為準；da-guard 一次執行內各次 walk 讀到不同的樹時也以 `2` 拒絕。故障注入閘門在每個已宣告輸入判定後的每次讀取處（含啟動子行程之前）讓它消失，已宣告的 conf.d 樹另在判定當下與每個子行程啟動前逐一移除樹中的每個檔；⚠️ 涵蓋不到：conf.d 以外的輸入由 Go 讀者在自己行程內的讀取，以及旗標指向的 symlink 在判定後被換成另一棵可讀的樹（那是內容被換，不是消失） |
-| 已宣告的 YAML／JSON 輸入裡，同一個 mapping 的鍵（JSON 物件的名稱）寫了兩次 | `2` | stderr 一行點名旗標、路徑與那個鍵，YAML 另附兩次出現的行號（例如 `ERROR: --policy p.yaml: not valid YAML: the key 'denied_functions' at line 2 is given again (first at line 1); a mapping takes a key once`）。鍵的比對照 yaml.v3（節點種類＋原文）；`<<` merge 帶進來的鍵不算，顯式鍵可以覆蓋它，但同一個 mapping 只能有一個 `<<`。鍵若以 alias 寫成（`*a : 1`），訊息改點名該 mapping 的行，因為 alias 的位置就是錨點的位置。讀同一類檔案的其他路徑判法相同：`migrate`／`onboard` 與 metric dictionary lint 讀的 metric dictionary（rc 2，點名檔案）、`grafana-import --dashboard-dir` 與 ConfigMap 檢查讀的 dashboard（該檔一列 fail，點名檔名），以及 `state-reconcile --state-dir` 讀的 state 檔。⚠️ 先前一律靜默取後寫的值：lint 政策 `denied_functions: [x]` 後接 `denied_functions: []` 就不再禁止 x，部署端 policy 後接 `allowed_domains: ['*']` 就放行任何網域（[#4064](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4064)，⚠️ Breaking） |
+| 已宣告的 YAML／JSON 輸入裡，同一個 mapping 的鍵（JSON 物件的名稱）寫了兩次 | `2` | stderr 一行點名旗標、路徑與那個鍵，YAML 另附兩次出現的行號（例如 `ERROR: --policy p.yaml: not valid YAML: the key 'denied_functions' at line 2 is given again (first at line 1); a mapping takes a key once`）。鍵的比對照 yaml.v3（節點種類＋原文）；`<<` merge 帶進來的鍵不算，顯式鍵可以覆蓋它，但同一個 mapping 只能有一個 `<<`。鍵若以 alias 寫成（`*a : 1`），訊息改點名該 mapping 的行，因為 alias 的位置就是錨點的位置。讀同一類檔案的其他路徑判法相同：`onboard` 與 metric dictionary lint 讀的 metric dictionary（rc 2，點名檔案）、`grafana-import --dashboard-dir` 與 ConfigMap 檢查讀的 dashboard（該檔一列 fail，點名檔名），以及 `state-reconcile --state-dir` 讀的 state 檔。⚠️ 先前一律靜默取後寫的值：lint 政策 `denied_functions: [x]` 後接 `denied_functions: []` 就不再禁止 x，部署端 policy 後接 `allowed_domains: ['*']` 就放行任何網域（[#4064](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4064)，⚠️ Breaking） |
 
 各命令章節的結束碼表列的是主要觸發條件，**不是窮舉**：輸入壞到讓工具拋出未捕捉例外時，Python 工具一律是上面那列的 `2`（`tenant-verify` 也是，[#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393) 前是 `1`），Go 工具（`guard`、`parser`）的 panic 也是 `2`，表上不逐一列出。不經 `da-tools`、直接執行 `scripts/tools/` 下的腳本時也一樣：只要該腳本載入了 `_lib_exitcodes`（多數工具經 `_lib_io`／`_lib_python` 間接載入），之後發生的 crash 就是 `2`；在那之前的 import 期錯誤（例如缺 PyYAML）仍是 `1`。互動模式（`python -i`）不受影響。
 
@@ -1480,7 +1480,7 @@ da-tools rule-pack-diff --from <v1.yaml> --to <v2.yaml> [options]
 | Alert ↔ record kind 互換 | ⚠️ breaking（silencer 對 recording rule 無效） |
 | PromQL `expr` 變 | 📝 informational（語意等價無法自動判定） |
 | Annotation 變 | 📝 informational |
-| `for:` duration 變 | 📝 informational |
+| 其他 rule 欄位變（`for:`、`keep_firing_for:` 等，列出新舊值） | 📝 informational |
 
 **典型用法**
 
@@ -2348,7 +2348,6 @@ da-tools migrate <input_file> --tenant <ID> --owner <OWNER> --expiry <YYYY-MM-DD
 |------|------|--------|
 | `-o, --output-dir <DIR>` | 草稿目錄。`-` 不是目錄，會被拒絕（結束碼 `2`，[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)）；已存在的目錄先過共用的 conf.d 拒絕（服務中的 conf.d 一個檔都不寫，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)） | `./migration_output/` |
 | `--dry-run` | 只印報告，不寫檔；判讀、拒絕與自我 lint 照常 | false |
-| `--no-dictionary` | 停用字典比對：每條告警都遷移，不點名改用黃金標準 | false |
 | `--policy <FILE>` | 自我 lint 用的 `custom-rule-policy.yaml`；讀不了或不是可用的政策，結束碼 `2` | 內建政策 |
 
 **每條規則做什麼**
@@ -2367,7 +2366,7 @@ expr 語意、`for`、labels、annotations、alertname 原樣保留，只做三�
 2. **標記**：labels 加 `tenant: <ID>`，告警再加 `da_migrated: "true"`（靜態值，切換前後不變；recording rule 只加 `tenant`）；annotations 加 `owner`、`expiry`（放 label 的話，續期改 expiry 會讓 `for:` 重新計時）。序列自己的 `component` 原樣保留。原規則已寫了不同值的 `tenant`／`da_migrated` label、把 `owner`／`expiry` 寫成 label，或 annotation 與旗標不同，拒絕。運算式明寫保留 `da_migrated` 的告警（`da_migrated` matcher、`by(da_migrated)`、`on(da_migrated)`／`group_left(da_migrated)`，或寫入它的 `label_replace`／`label_join`／`count_values`）也拒絕。⚠️ Breaking（[#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)）：以前寫的是 `component: migrated`，會蓋掉序列的 `component`；寫了或保留 `component` 的規則以前拒絕，現在照遷移。升級：以新版 `migrate` 對**原本的 legacy 規則檔**重跑（不是對已產出的 migrated 規則檔：它含 `MigratedRulesExpiring`，會被拒），再重跑 `generate-routes`。
 3. **到期伴隨告警**：group `migrated-expiry` 裡的 `MigratedRulesExpiring`，`vector(time()) > <expiry 前 14 天的 Unix 秒數>`，不讀任何指標。它不帶 `da_migrated`，照租戶一般的告警路由，影子期也送得到（[#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)）。來源檔已有同名的 alert 或 group，拒絕。
 
-被遷移的告警讀到的同檔 recording rule（遞移地）一起遷移，並改名為 `migrated:<租戶>:<原名>`（租戶的 `-` 寫成 `_`，例如 `migrated:db_a:job:redis_queue_length:max`），讀它的 migrated 規則一併改寫：migrated 規則檔與 legacy 規則載入同一台 Prometheus，同名的話 legacy 告警會讀到 migrated record 的序列。讀到檔裡沒定義的 record，拒絕；改名後的名字已是檔裡另一條 record 的，拒絕；migrated record 帶 `tenant`，所以向量對向量的運算（沒有 `on(…)` 排除 tenant）一邊讀它、另一邊不帶 tenant（例如 `job:x:sum / sum(y)`）時兩邊配不上，拒絕並點名那個運算（兩邊都是 migrated record、或 `on()` 不含 tenant 則照常遷移）；沒被讀到的 record 不遷移，只在報告列出。只讀一個指標（每個 selector 都讀它）、而該指標在 `metric-dictionary.yaml` 有黃金標準規則的告警，不產生 migrated 規則，只在報告的「改用黃金標準」點名。原式子點名 `tenant`／`instance`／`pod`／`namespace`／`node` 卻沒有 `da_cluster` 的 `by(...)`／`on(...)`（或點名 `da_cluster` 的 `without(...)`／`ignoring(...)`），只在報告標出「在持有多個叢集資料的 Prometheus 上」會配對或合併不同叢集的序列，請人確認，不改寫。
+被遷移的告警讀到的同檔 recording rule（遞移地）一起遷移，並改名為 `migrated:<租戶>:<原名>`（租戶的 `-` 寫成 `_`，例如 `migrated:db_a:job:redis_queue_length:max`），讀它的 migrated 規則一併改寫：migrated 規則檔與 legacy 規則載入同一台 Prometheus，同名的話 legacy 告警會讀到 migrated record 的序列。讀到檔裡沒定義的 record，拒絕；改名後的名字已是檔裡另一條 record 的，拒絕；migrated record 帶 `tenant`，所以向量對向量的運算（沒有 `on(…)` 排除 tenant）一邊讀它、另一邊不帶 tenant（例如 `job:x:sum / sum(y)`）時兩邊配不上，拒絕並點名那個運算（兩邊都是 migrated record、或 `on()` 不含 tenant 則照常遷移）；沒被讀到的 record 不遷移，只在報告列出。每條告警都遷移。平台 rule pack（threshold registry 宣告的那些）也讀同一個原始指標的告警，報告逐條列成事實對照：它比的門檻鍵，以及該鍵有沒有平台預設值（沒有的話租戶設定前不響）、或它不比門檻；從不據此不遷移。⚠️ Breaking（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）：先前只讀一個指標、而 `metric-dictionary.yaml` 有黃金標準規則的告警不遷移，`--no-dictionary` 已移除。原式子點名 `tenant`／`instance`／`pod`／`namespace`／`node` 卻沒有 `da_cluster` 的 `by(...)`／`on(...)`（或點名 `da_cluster` 的 `without(...)`／`ignoring(...)`），只在報告標出「在持有多個叢集資料的 Prometheus 上」會配對或合併不同叢集的序列，請人確認，不改寫。
 
 任何一條被拒，逐條列出原因、結束碼 `2`、一個檔都不寫。寫之前先對自己的輸出跑 `lint_custom_rules`（租戶隔離、owner／expiry 治理；`--policy` 可換政策），有 ERROR 同樣結束碼 `2`、不寫；WARN 列在報告。
 
@@ -2375,9 +2374,9 @@ expr 語意、`for`、labels、annotations、alertname 原樣保留，只做三�
 
 - `.migration/migrated/<tenant>/rules.yml` — migrated 規則檔，expr 是 Prometheus 印出的注入後運算式。⛔ 由客戶抓取原始指標的那台 Prometheus 載入：單一 Prometheus，或 federation 架構下的 edge（只帶 namespace 的 kube-state-metrics 序列不會被拉到中央，載入中央的話這些規則永遠不響）；`rule_files` 要讀得到 `*.yml`。它不掛進參考 stack 的 projected volume（與 [ADR-005](adr/005-projected-volume-for-rule-packs.md) 的 custom alerts 相同）
 - `.migration/mapping/<tenant>.yaml` — 遷移對照：每條規則的 `group`、`alert` 或 `record`，以及 `selectors`（注入前 `legacy` 與注入後 `pinned` 的 instant selector，可直接拿去數序列）；record 那一筆另有 `migrated_record`（改名後的名字），到期伴隨告警也列在裡面、帶 `added: true`；`validate-migration` 讀這份檔（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)）
-- `migration-report-<tenant>.txt` — 遷移報告（每個租戶一份）：已遷移的告警與 recording rule、改用黃金標準、未遷移的 record、需人工確認（多叢集）、lint WARN
+- `migration-report-<tenant>.txt` — 遷移報告（每個租戶一份）：已遷移的告警與 recording rule、平台 rule pack 讀同一指標的告警（事實對照）、未遷移的 record、需人工確認（多叢集）、lint WARN
 
-YAML 寫在點開頭的 `.migration/`：conf.d 的每個讀取端都整棵略過它（[#3997](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3997)），`-o` 落在一棵 conf.d 裡也不會被讀成設定檔。三個檔先確認都寫得進去才寫第一個。沒有要遷移的規則（每條告警都改用黃金標準，或檔裡沒有告警）時只印報告、不寫檔；`-o` 裡還留著該租戶先前那次的規則檔或對照時，另印一行 `[WARN]` 點名它們（它們不是這份來源的遷移結果，請移除），結束碼仍是 `0`。
+YAML 寫在點開頭的 `.migration/`：conf.d 的每個讀取端都整棵略過它（[#3997](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3997)），`-o` 落在一棵 conf.d 裡也不會被讀成設定檔。三個檔先確認都寫得進去才寫第一個。檔裡沒有告警時只印報告、不寫檔；`-o` 裡還留著該租戶先前那次的規則檔或對照時，另印一行 `[WARN]` 點名它們（它們不是這份來源的遷移結果，請移除），結束碼仍是 `0`。
 
 **切換**：Alertmanager 裡帶 `da_migrated="true"` 的告警送到只有名字的 shadow receiver，直到該租戶設定 `_routing_migrated: active`（見 [generate-routes](#generate-routes)，[#4277](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4277)）。
 
@@ -2392,7 +2391,7 @@ da-tools migrate ./legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-
 `tests/fixtures/legacy-multidb.yml` 的實際輸出（節錄）：
 
 ```text
-[✓] 已遷移 6 條告警、0 條 recording rule；2 條改用黃金標準（見報告）
+[✓] 已遷移 8 條告警、0 條 recording rule（平台規則對照見報告）
 ```
 
 ```yaml
@@ -2414,7 +2413,7 @@ da-tools migrate ./legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-
 | 代碼 | 說明 |
 |------|------|
 | `0` | 成功（含 `--dry-run`，以及沒有要遷移的規則、不寫檔的情形） |
-| `2` | 呼叫端錯誤：參數錯誤（缺 `--tenant`／`--owner`／`--expiry`、租戶 id 不合法、`--owner` 是空字串或含 `{{`、`--expiry` 不是今天之後的 `YYYY-MM-DD`）；輸入檔、`--policy` 或 `metric-dictionary.yaml` 讀不了；找不到可用的 da-read；任何一條規則被拒（逐條列出）；自我 lint 有 ERROR；`-o` 是已存在的目錄而它不過 conf.d 拒絕、或沒有可用的 da-guard 判它；任一輸出路徑寫不進去（#1641）。以上一律一個檔都不寫。未捕捉的例外也是 `2` |
+| `2` | 呼叫端錯誤：參數錯誤（缺 `--tenant`／`--owner`／`--expiry`、租戶 id 不合法、`--owner` 是空字串或含 `{{`、`--expiry` 不是今天之後的 `YYYY-MM-DD`）；輸入檔或 `--policy` 讀不了；找不到可用的 da-read；任何一條規則被拒（逐條列出）；自我 lint 有 ERROR；`-o` 是已存在的目錄而它不過 conf.d 拒絕、或沒有可用的 da-guard 判它；任一輸出路徑寫不進去（#1641）。以上一律一個檔都不寫。未捕捉的例外也是 `2` |
 
 ---
 

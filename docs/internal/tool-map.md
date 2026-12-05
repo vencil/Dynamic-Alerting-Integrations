@@ -180,6 +180,7 @@ lang: zh
 | `check_exporter_queries.py` | check_exporter_queries — a rule pack reads only what its query-exporter config serves. |
 | `check_flaky_registry.py` | Validate `flaky-tests.yaml` schema + expire_at. |
 | `check_frontmatter_versions.py` | Frontmatter version global scan |
+| `check_git_only_first_party_pins.py` | a chart installed from the repo pins only released first-party images (#4483). |
 | `check_go_fmt.py` | gofmt -s -l over the staged .go files; any unformatted file fails the commit (#2583). |
 | `check_ha_threshold_aggregation.py` | HA-max invariant lint: `user_threshold` must be aggregated with `max`. |
 | `check_hardcode_tenant.py` | Detect hardcoded tenant literals in PromQL label selectors (Rule #2). |
@@ -276,6 +277,7 @@ lang: zh
 - `scripts/tools/_lib_output.py`：The output entry points: every write to an output path goes through here.
 - `scripts/tools/_lib_parse_cache.py`：the conf.d reader of the routing tools, with a cache.
 - `scripts/tools/_lib_parse_tree.py`：read `da-guard parse-tree`'s document (ADR-036 §2).
+- `scripts/tools/_lib_partition_owner.py`：Partition ownership of a shared instance: the join the rule packs are written with (#4391, ADR-040).
 - `scripts/tools/_lib_paths.py`：The one judgement of a path the caller gave (#3276).
 - `scripts/tools/_lib_portal_bundle.py`：The repo files the portal's production bundle ships, as esbuild reports them (#4402).
 - `scripts/tools/_lib_prometheus.py`：HTTP and Prometheus query helpers for Dynamic Alerting platform.

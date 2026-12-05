@@ -138,6 +138,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | TenantExporterAbsent | critical | fires | No {{ $labels.pack }} exporter of tenant {{ $labels.tenant }} has answered a scrape under job="tenan | Verify component is running and configured correctly; check component logs | tenant_expected_exporter |
 | TenantExporterReplicaDown | warning | muted | Target {{ $labels.instance }}{{ with $labels.pod }} (pod {{ . }}){{ end }} of tenant {{ $labels.tena | Immediately check server status and network connectivity; review system logs | up |
 | TenantExporterUndeclared | warning | muted | A {{ $labels.pack }} exporter of tenant {{ $labels.tenant }} has answered under job="tenant-exporter | Check alert metrics and review related logs; contact platform team for assistance if needed | pg_up |
+| PartitionOwnerConflict | warning | muted | [tier] {{ $labels.tenant }}: one partition handed to more than one tenant in _partition_owners  | Check alert metrics and review related logs; contact platform team for assistance if needed | da_partition_owner |
+| PartitionOwnerUnmatched | warning | muted | [tier] {{ $labels.tenant }}: a _partition_owners entry matches no Oracle or DB2 tablespace series  | Check alert metrics and review related logs; contact platform team for assistance if needed | da_partition_owner |
 
 ---
 

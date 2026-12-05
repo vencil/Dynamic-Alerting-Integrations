@@ -674,13 +674,13 @@ LIVE.update({
     # #4226: one alert migrated, against none.
     "migrate input_file": {
         "argv": ["{F}", "-o", "{BOX}/out", "--dry-run", "--tenant", "t1", "--owner", "team",
-                 "--expiry", "2099-12-31", "--no-dictionary"],
+                 "--expiry", "2099-12-31"],
         "live": _file(_PACK_ONE), "minimal": _file("groups: []\n"),
     },
     # The self-lint's policy: it admits the migrated rule, or denies its rate().
     "migrate --policy": {
         "argv": ["{BOX}/rules.yml", "-o", "{BOX}/out", "--dry-run", "--tenant", "t1",
-                 "--owner", "team", "--expiry", "2099-12-31", "--no-dictionary",
+                 "--owner", "team", "--expiry", "2099-12-31",
                  "--policy", "{F}"],
         "box": {"rules.yml": _file("groups:\n  - name: g\n    rules:\n      - alert: HighErr\n"
                                    "        expr: rate(errors_total[5m]) > 1\n")},

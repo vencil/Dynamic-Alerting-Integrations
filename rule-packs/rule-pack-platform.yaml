@@ -297,7 +297,7 @@ groups:
 
       # --- Exporter Health ---
       - alert: ThresholdExporterDown
-        expr: up{job="threshold-exporter"} == 0
+        expr: min without (tenant) (up{job="threshold-exporter"}) == 0
         for: 1m
         labels:
           severity: warning
@@ -387,6 +387,7 @@ groups:
         labels:
           severity: warning
           alert_source: platform
+          tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "threshold-exporter replicas disagree on custom alert {{ $labels.recipe_id }} ({{ $labels.threshold_severity }}) for {{ $labels.tenant }}"
           description: |
@@ -1240,7 +1241,7 @@ groups:
       # port: tenant-api appends its /metrics to its own (#2903), so the
       # series carry job="tenant-api".
       - alert: GeneratorJudgementMemoryNearLimit
-        expr: da_generator_judgement_peak_rss_bytes{job="tenant-api"} / da_generator_judgement_memory_limit_bytes{job="tenant-api"} > 0.8
+        expr: max without (tenant) (da_generator_judgement_peak_rss_bytes{job="tenant-api"} / da_generator_judgement_memory_limit_bytes{job="tenant-api"}) > 0.8
         for: 5m
         labels:
           severity: warning
@@ -1567,7 +1568,7 @@ groups:
       # `namespace=~"db-.+"` (rule-pack-kubernetes.yaml), which excludes
       # monitoring entirely. Hence severity CRITICAL, not warning.
       #
-      # Shape mirrors VectorProjectionGateStuck below (same KSM waiting-reason
+      # Shape mirrors LogProjectionGeneratorStuck below (same KSM waiting-reason
       # idiom, same reason list), with the non-init metric.
       - alert: ConfigReloaderNotStarting
         expr: |
@@ -1802,7 +1803,7 @@ groups:
       # and the runbook timings for no measured
       # gain. Do not re-derive them as noise suppression; they are not.
       - alert: FederationRevocationTamperSuspected
-        expr: max_over_time(federation_revocation_tamper_suspected[1h]) > 0
+        expr: max without (tenant) (max_over_time(federation_revocation_tamper_suspected[1h])) > 0
         for: 5m
         labels:
           severity: critical
@@ -1834,7 +1835,7 @@ groups:
       # pinned by tests/lint/test_absence_guard.py.
       - alert: FederationRevocationReconcileStale
         expr: |
-          (time() - federation_revocation_last_reconcile_timestamp_seconds > 1800)
+          (time() - max without (tenant) (federation_revocation_last_reconcile_timestamp_seconds) > 1800)
           or
           (
             absent(federation_revocation_last_reconcile_timestamp_seconds)
@@ -1881,7 +1882,7 @@ groups:
       # heartbeat query inside its fail-closed try block, so a failed pass
       # leaves channel_up at its previous value rather than reporting 0.
       - alert: FederationRevocationEvidenceChannelDown
-        expr: federation_revocation_channel_up == 0
+        expr: min without (tenant) (federation_revocation_channel_up) == 0
         for: 15m
         labels:
           severity: critical
@@ -1913,7 +1914,7 @@ groups:
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
 
       - alert: FederationGatewayRevocationLoadFailure
-        expr: federation_gateway_revocation_load_errors > 0
+        expr: max without (tenant) (federation_gateway_revocation_load_errors) > 0
         for: 2m
         labels:
           severity: warning
@@ -1965,7 +1966,7 @@ groups:
       # that sees the empty enforcement plane pages. `for: 5m` is retained
       # but no longer filters — see the block comment on the first alert.
       - alert: FederationGatewayRevokedSetMissing
-        expr: max_over_time(federation_gateway_revoked_set_missing[1h]) > 0
+        expr: max without (tenant) (max_over_time(federation_gateway_revoked_set_missing[1h])) > 0
         for: 5m
         labels:
           severity: critical
@@ -2041,7 +2042,7 @@ groups:
       # genuinely transient I/O condition and whose gauge outlasts it either
       # way.
       - alert: FederationRevocationLiveSetRejected
-        expr: federation_revocation_live_set_rejected_lines > 0
+        expr: max without (tenant) (federation_revocation_live_set_rejected_lines) > 0
         for: 10m
         labels:
           severity: critical
@@ -2072,7 +2073,7 @@ groups:
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
 
       - alert: FederationGatewayRevokedSetReloadRejected
-        expr: max_over_time(federation_gateway_revoked_set_reload_rejected[1h]) > 0
+        expr: max without (tenant) (max_over_time(federation_gateway_revoked_set_reload_rejected[1h])) > 0
         for: 10m
         labels:
           severity: critical
@@ -2416,6 +2417,7 @@ groups:
         labels:
           severity: warning
           alert_source: platform
+          tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Federation requests for {{ $labels.tenant }} are mostly rejected"
           description: |
@@ -2438,6 +2440,7 @@ groups:
         labels:
           severity: warning
           alert_source: platform
+          tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Federation backend errors for {{ $labels.tenant }}"
           description: |
@@ -2662,7 +2665,7 @@ groups:
       # `increase(...[10m]) > 0` with `for: 0m`: every such drop is a lost tenant
       # row, so there is nothing to ride out, and the 10m increase window already
       # holds the alert ~10m past the last error, so an intermittent bug does not
-      # flap. `sum without (instance, pod, host)`: Vector is a DaemonSet and each pod
+      # flap. `sum without (instance, pod, host, tenant)`: Vector is a DaemonSet and each pod
       # projects different rows, so per-pod counts are SUMMED into one series
       # (keeping component_id / intentional; a bare sum() would strip them).
       # ⛔ Why the `unless … offset 10m` arm: Vector creates this series lazily,
@@ -2688,7 +2691,7 @@ groups:
       # every rollout. Requires helm/vector `metrics.enabled` (default on).
       - alert: TenantProjectionMappingErrors
         expr: |
-          sum without (instance, pod, host) (
+          sum without (instance, pod, host, tenant) (
             (
               vector_component_discarded_events_total{component_id="tenant_project", intentional="false"}
               unless
@@ -2730,10 +2733,9 @@ groups:
       #
       # Why it compares against its own baseline instead of a constant: an
       # unknown tenant_id mixes two populations the counter cannot separate —
-      # a registry desync (tenant missing from `tenantProjections`) and tenants
-      # that legitimately have no projection (completeness is intentionally not
-      # enforced; see helm/vector/projection-gate/verify_tenant_projections.py,
-      # deferred under #908). Their steady volume is deployment-specific, so no
+      # a tenant that should be projected but is not (its `_log_projection`
+      # flag off, or no AccountID yet) and tenants that legitimately have no
+      # projection. Their steady volume is deployment-specific, so no
       # fixed floor can be right everywhere (the old `> 5/s` was a guess). The
       # alert fires when the current rate exceeds 3x its own 1-day average AND a
       # 0.1/s absolute floor (so a near-zero baseline does not flap on a handful
@@ -2756,7 +2758,7 @@ groups:
       # gateway-logged account_id) — is TenantProjectionStampMissing below,
       # with no baseline; this alert keeps the rows without that identity.
       #
-      # `sum without (instance, pod, host)`: Vector is a DaemonSet and each pod
+      # `sum without (instance, pod, host, tenant)`: Vector is a DaemonSet and each pod
       # handles different logs, so per-pod rates are SUMMED (same reasoning as
       # the sibling above). ⛔ `host` MUST be in the list: Vector stamps
       # `host=<pod hostname>` on every internal metric, so without it each
@@ -2782,18 +2784,18 @@ groups:
       # Requires helm/vector `metrics.enabled` (default on).
       - alert: TenantProjectionFanoutDiscardSpike
         expr: |
-          sum without (instance, pod, host) (
+          sum without (instance, pod, host, tenant) (
             rate(vector_component_discarded_events_total{component_id="tenant_project", intentional="true"}[10m])
           )
           > 3 * (
             sum_over_time(
-              sum without (instance, pod, host) (
+              sum without (instance, pod, host, tenant) (
                 rate(vector_component_discarded_events_total{component_id="tenant_project", intentional="true"}[10m])
               )[1d:10m]
             ) / 144
           )
           and
-          sum without (instance, pod, host) (
+          sum without (instance, pod, host, tenant) (
             rate(vector_component_discarded_events_total{component_id="tenant_project", intentional="true"}[10m])
           ) > 0.1
           and on () count(vector_uptime_seconds offset 1d) > 0
@@ -2805,20 +2807,21 @@ groups:
           summary: "Unprojected tenant audit rows surged above 3x their 1-day baseline for 15m"
           description: |
             The `tenant_project` remap is aborting federation_audit rows
-            whose tenant_id is blank or not in helm/vector
-            `tenantProjections` at {{ $value | humanize }}/s, more than 3x
-            its own 1-day average, for 15m. Those rows reach the platform
-            0:0 copy but no tenant partition. Likely causes: (a) audit
-            traffic from a tenant that has no projection yet (new tenant,
-            or `tenantProjections` behind `_account_registry.yaml`);
-            (b) a forged or malformed payload flood. This is a coarse
+            whose tenant_id is blank or not projected at
+            {{ $value | humanize }}/s, more than 3x its own 1-day average,
+            for 15m. Those rows reach the platform 0:0 copy but no tenant
+            partition. Likely causes: (a) audit traffic from a tenant that
+            has no projection (no `_log_projection: enable` in conf.d, or no
+            AccountID in `_account_registry.yaml` yet); (b) a forged or
+            malformed payload flood. This is a coarse
             surge signal: it cannot name the account and it is NOT a
             registry-desync detector (rows from a tenant's logs token are
             covered by TenantProjectionStampMissing) — a small or long-standing gap is
             part of the baseline and does not fire, and a permanent step
             stops firing after about a day. Query the 0:0 store for
             recent `log_type:federation_audit` rows by `tenant_id` and
-            compare against `tenantProjections`. See
+            compare against the projected tenants
+            (`da_log_projection_projected_tenants`, the generator log). See
             platform-log-aggregation-runbook §8.7.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md"
 
@@ -2838,7 +2841,7 @@ groups:
       # requests the gateway answered itself, e.g. the 403 for a revoked token
       # of an offboarded tenant, read no log data and do not count; and (3)
       # still reaches no tenant partition:
-      #   reason="not_projected"   tenant_id blank or not in tenantProjections
+      #   reason="not_projected"   tenant_id blank or not projected
       #   reason="origin_rejected" demux reclassified the row to suspicious_audit
       # Metrics-token rows have no account_id and never count, which is what
       # separates this from TenantProjectionFanoutDiscardSpike: that alert
@@ -2874,17 +2877,17 @@ groups:
       # The 1h window is how long one miss keeps the alert up, so a tenant
       # that queries rarely does not flap between queries; `for: 0m` because
       # the window already holds it.
-      # `sum without (instance, pod, host)`: per-pod series are summed, other
+      # `sum without (instance, pod, host, tenant)`: per-pod series are summed, other
       # topology (job, namespace, cluster) is kept — same as the two sibling
       # alerts above, so an evaluator that sees several Vector installs keeps
       # them apart. Not covered here (each has its own alert): VRL runtime
-      # errors in tenant_project, the projection gate leaving the tenant sinks
-      # out, a tenant sink dropping batches; and tenants that never query logs
+      # errors in tenant_project, a Vector pod still running an older
+      # projection config (LogProjection*), a tenant sink dropping batches; and tenants that never query logs
       # (no row, nothing to count). No auto cut-off: ADR-021 keeps the response
       # with the operator.
       - alert: TenantProjectionStampMissing
         expr: |
-          sum without (instance, pod, host) (
+          sum without (instance, pod, host, tenant) (
             (
               vector_tenant_projection_stamp_missed_events_total
               unless
@@ -2908,12 +2911,11 @@ groups:
             tenant partition (reason={{ $labels.reason }}). A tenant whose
             token is forwarded holds an AccountID, so it should see these rows.
             not_projected: federation_audit rows whose tenant_id is blank or
-            missing from helm/vector `tenantProjections` — usually a tenant
-            issued a logs token before its projection was added; add it
-            (copy the AccountID from `_account_registry.yaml`) and upgrade
-            the chart. If the tenant was just offboarded, its token was not
-            revoked (or the revocation has not reached the gateway yet):
-            revoke it first.
+            not projected — usually a tenant issued a logs token without
+            `_log_projection: enable` in its conf.d config; turn it on (the
+            log-projection generator picks it up at its next read). If the
+            tenant was just offboarded, its token was not revoked (or the
+            revocation has not reached the gateway yet): revoke it first.
             origin_rejected: suspicious_audit rows — demux reclassified them
             because their pod_owner fails `audit.gatewayPodOwnerPrefix`:
             either forged rows from a gateway-labelled pod, or a prefix
@@ -2925,149 +2927,197 @@ groups:
             §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
-      # ── Projection gate: unique-but-wrong accountId, DEGRADED (#908 PR-3a) ──
-      # The fail-closed projection gate (verify_tenant_projections.py init-container)
-      # found a `tenantProjections` entry whose accountId does NOT match the conf.d
-      # account registry — the "unique-but-wrong" copy-paste typo the render-time
-      # {{fail}} uniqueness guard AND values.schema.json both pass, the cross-tenant
-      # LEAK case the gate exists to catch. In degrade mode (default) the gate drops
-      # the tenant-routing fragment → Vector stays up shipping ONLY the platform 0:0
-      # copy → the leak is PREVENTED, but the tenant-sanitized projection is silently
-      # off. Everything looks green; this is the loud signal that promise relies on.
+      # ── Tenant log projection generator (ADR-021 §平台副本與租戶副本) ──────────
+      # helm/vector `logProjection`: tenant-api's `log-projection run` runs as a
+      # one-replica Deployment (container `log-projection`). It reads the
+      # AccountID ledger and the visibility records (tenant-api's state
+      # ConfigMap) and the conf.d `_log_projection` flags through the
+      # Kubernetes API, fills the chart's Vector config template with the
+      # projected tenants, and writes it into one ConfigMap that every Vector
+      # pod mounts and reloads. It serves da_log_projection_* on
+      # logProjection.generator.metricsPort (Service
+      # <vector>-log-projection-metrics, scraped by `platform-components`).
       #
-      # Metric: vector_tenant_projection_gate_info{category="mismatch",mode}=1, written
-      # by the init-container and re-served by the metrics-exposer sidecar. `max by
-      # (mode, namespace)` collapses the per-node DaemonSet duplicates (every node
-      # mounts the IDENTICAL registry+projections → identical verdict) to one series,
-      # keeps the `mode` toggle + `namespace` (so two Vector INSTALLS in different
-      # namespaces don't silently collapse into one verdict — same keep-topology
-      # discipline as the sibling KSM alert), and strips the noisy scrape labels
-      # (instance/pod/job) so a stray label cannot make `> 0` silently never match.
-      # (namespace is a no-op group key if the scrape does not attach it — harmless.)
-      # ENFORCE-mode mismatch does NOT reach here (the init exits non-zero, Vector
-      # never starts, the sidecar never serves) — that is
-      # VectorProjectionGateStuck below. `for: 5m` debounces a brief
-      # mid-rollout window; a real mismatch is sticky (one-shot-at-boot) and will not
-      # self-clear before this fires.
-      # Behavioural contract: tests/rulepacks/platform-projection-gate_test.yaml.
-      - alert: VectorProjectionGateMismatch
-        expr: |
-          max by (mode, namespace) (
-            vector_tenant_projection_gate_info{category="mismatch"}
-          ) > 0
-        for: 5m
-        labels:
-          severity: critical
-          alert_source: platform
-        annotations:
-          summary: "Vector projection gate found a wrong accountId (mode={{ $labels.mode }}) — tenant log routing degraded to 0:0"
-          description: |
-            A `tenantProjections` entry's accountId does not match the
-            AccountID registry's (`_account_registry.yaml`) allocation — a unique-but-wrong
-            value (the cross-tenant-leak case the render-time uniqueness
-            guard and the integer schema both pass). The gate DEGRADED to
-            platform-only 0:0: the tenant-sanitized projection sinks are
-            omitted, so affected tenants silently get NO own-logs partition
-            (the leak itself is PREVENTED — Vector never wrote to the wrong
-            partition). ACTION: reconcile `tenantProjections` against
-            `_account_registry.yaml` (the SSOT), fix the mismatched
-            accountId, and roll the DaemonSet so the gate re-validates.
-            The exact offending pair is in the projection-gate
-            init-container logs (`kubectl logs <vector-pod> -c
-            projection-gate`). See platform-log-aggregation-runbook §8.9.1.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md"
+      # None of the faults below writes a wrong partition: the generator keeps
+      # the last config it could stand behind. What they mean is that tenant
+      # partitions lag the ledger and conf.d (a new tenant gets no copy, an
+      # offboarded one keeps getting one), or that no tenant gets one at all.
+      # `sum/max without (instance, pod)` keeps one series per install (job /
+      # namespace / cluster), like the Vector alerts above. The counters are
+      # served from the generator's start, at 0 for every label value, and a
+      # failing input or a refused result repeats every interval (30s by
+      # default), so increase() sees a fault that lasts without a new-series
+      # arm.
+      # promtool: tests/rulepacks/platform-log-projection_test.yaml
 
-      # ── Projection gate: registry unreadable at boot / GHOST RACE (#908 PR-3a) ──
-      # The gate could not TRUST the conf.d account registry at boot, so it degraded
-      # to platform-only 0:0 (category="registry_unreadable"). The most insidious
-      # trigger is the fresh-deploy GHOST RACE Gemini flagged: Vector boots BEFORE the
-      # registry ConfigMap has synced (optional:true lets the pod start), the gate
-      # reads a missing/empty registry → degrades, and because validation is
-      # one-shot-at-boot the pod STAYS degraded even after the registry arrives.
-      # Symptom: everything green, but tenant routing silently off forever. Other
-      # triggers: a malformed/newer-schema registry (the gate refuses to validate a
-      # shape it does not understand, fail-closed). Recovery is a manual
-      # `kubectl rollout restart` (re-run the one-shot gate against the now-present
-      # registry) — this alert is what tells on-call to do it.
-      #
-      # Same aggregation discipline as VectorProjectionGateMismatch. Separated from it
-      # because the ROOT CAUSE + RECOVERY differ (config typo → fix the projection;
-      # infra/ordering → rollout restart), so on-call needs distinct identities.
-      # `for: 5m` debounces a transient mid-sync read; a real ghost race is sticky.
-      # Behavioural contract: tests/rulepacks/platform-projection-gate_test.yaml.
-      - alert: VectorRegistryUnreadableAtBoot
+      # An input the generator cannot use, for 15m: an API error (RBAC, a wrong
+      # namespace or ConfigMap name in helm/vector logProjection.state / .confd),
+      # a damaged ledger or visibility record, a ledger schema newer than the
+      # pinned tenant-api reads, an unparseable conf.d file, or its output
+      # ConfigMap (`source="output"`: unreadable, or the record of written
+      # AccountIDs in it damaged). One failed read is held by the 10m window but
+      # does not outlast `for: 15m`; only a failure that keeps repeating fires.
+      - alert: LogProjectionInputUnreadable
         expr: |
-          max by (mode, namespace) (
-            vector_tenant_projection_gate_info{category="registry_unreadable"}
+          sum without (instance, pod, tenant) (
+            increase(da_log_projection_read_failures_total[10m])
           ) > 0
-        for: 5m
+        for: 15m
         labels:
-          severity: critical
+          severity: warning
           alert_source: platform
         annotations:
-          summary: "Vector projection gate could not read the account registry at boot (mode={{ $labels.mode }}) — tenant routing silently degraded"
+          summary: "Vector's tenant log projection cannot read its {{ $labels.source }} input — the last config stays in force"
           description: |
-            The projection-gate init-container could not trust the
-            `_account_registry.yaml` it mounts at boot and DEGRADED Vector to
-            platform-only 0:0. Most likely the fresh-deploy ORDERING RACE
-            (Vector started before the registry ConfigMap synced); the gate
-            validates ONCE at boot, so it STAYS degraded even after the
-            registry appears — tenant log routing is silently off while
-            everything else looks healthy. Could also be a malformed or
-            newer-schema registry (fail-closed refusal). ACTION: confirm the
-            registry ConfigMap (`projectionGate.registry.configMapName`)
-            exists and is well-formed, then
-            `kubectl rollout restart ds/<vector>` to re-run the gate against
-            it. Details in the init-container logs (`kubectl logs
-            <vector-pod> -c projection-gate`). See
-            platform-log-aggregation-runbook §8.9.2.
+            The log-projection generator in {{ $labels.namespace }} has failed
+            to use its `{{ $labels.source }}` input for at least 15 minutes
+            ({{ $value | humanize }} failed reads in the last 10m). The last
+            config it wrote stays in force, so tenant partitions follow
+            neither the AccountID ledger nor the conf.d `_log_projection`
+            flags until this clears: a tenant turned on since gets no copy, a
+            tenant turned off keeps one. state: tenant-api's state ConfigMap
+            (logProjection.state); confd: the conf.d ConfigMap
+            (logProjection.confd); output: the generator's own ConfigMap
+            (<vector>-projection) and the record of AccountIDs in it. The
+            reason is in the generator log
+            (`kubectl logs deploy/<vector>-log-projection`).
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
-      # ── Projection gate: init-container STUCK → rollout wedged (#908 PR-3a/PR-3) ──
-      # The COMPLEMENT to the two degrade alerts above, for every state where the
-      # gate init NEVER COMPLETES: the pod never leaves Init → Vector AND the
-      # metrics-exposer sidecar never start, so the verdict metric is NEVER served
-      # and the degrade alerts above CANNOT see it. On a DaemonSet this also WEDGES
-      # the rollout: maxUnavailable halts it cluster-wide (the mid-roll node loses
-      # logging entirely; un-rolled nodes keep the old config). Covered states:
-      #   - CrashLoopBackOff — enforce-mode config-bug mismatch (gate exits 1 by
-      #     design; Gemini's original enforce-deadlock blind spot), or ANY-mode
-      #     broken args/entrypoint (argparse exits non-zero).
-      #   - ImagePullBackOff / ErrImagePull / InvalidImageName — a wrong/garbled
-      #     gate image (e.g. a bad merge-conflict resolution or typo'd override):
-      #     the init wedges BEFORE it can crash, in ANY mode (Gemini #970
-      #     empty-shell review — the original CrashLoopBackOff-only matcher was
-      #     BLIND to this, a silent zero-alert rollout wedge).
-      #   - CreateContainerConfigError — e.g. the staging ConfigMap missing.
-      # NOT matched: ContainerCreating / PodInitializing (normal startup).
-      # The only in-cluster signal for all of these is kube-state-metrics seeing
-      # the init container waiting, so this alert keys on KSM, not the (absent)
-      # verdict metric. Alert was renamed from VectorProjectionGateEnforceDeadlock
-      # when the matcher was broadened — "enforce" was a misnomer once image-level
-      # wedges (which hit degrade mode too) were included.
-      #
-      # Signal: kube_pod_init_container_status_waiting_reason{container=~"projection-gate|projection-gate-registry",
-      # reason=~...}=1 (#4164: the registry reader runs first, tenant-api's
-      # image; it always exits 0, so it wedges only on its image or config) (KSM job, default metric set — confirmed emitted, no
-      # --metric-allowlist filter). `max by (namespace)` collapses the per-node
-      # DaemonSet pods (and the reason fan-out) to one series and keeps `namespace`
-      # on the page (Vector may be installed outside `monitoring`); the stable
-      # container names of the two gate init-containers scope it. `max_over_time(...[5m])` is the
-      # kube-prometheus KubePodCrashLooping idiom: a CrashLoopBackOff series briefly
-      # drops to absent while kubelet re-runs the container between backoffs (and
-      # ErrImagePull/ImagePullBackOff alternate), and real Prometheus injects a
-      # staleness marker on the first missing scrape (it does NOT carry the value
-      # forward), so a raw `> 0` could reset `for: 5m` on such a gap and delay
-      # firing. max_over_time is 1 if ANY matched reason was seen in the trailing
-      # 5m; `for: 5m` then requires it SUSTAINED, debouncing a single transient
-      # crash or registry pull hiccup. A real wedge persists until the config/image
-      # is reverted. Depends on KSM being up (a dead KSM is its own concern).
-      # Behavioural contract: tests/rulepacks/platform-projection-gate_test.yaml.
-      - alert: VectorProjectionGateStuck
+      # A result the generator refused. account_changed: the ledger read gives a
+      # tenant another AccountID than the one written before, or gives a written
+      # id to another tenant — the ledger never moves or reuses an id, so the
+      # read is not the ledger (a restore of an older backup, a hand edit, the
+      # wrong ConfigMap) and writing it would send a tenant's rows into another
+      # tenant's partition. render: the chart's template cannot be filled (a
+      # chart bug). Either is refused on every run until fixed, so `for: 0m`.
+      - alert: LogProjectionResultRefused
+        expr: |
+          sum without (instance, pod, tenant) (
+            increase(da_log_projection_refused_total[10m])
+          ) > 0
+        for: 0m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "Vector's tenant log projection refused a new result ({{ $labels.reason }})"
+          description: |
+            The log-projection generator in {{ $labels.namespace }} refused its
+            result {{ $value | humanize }} time(s) in the last 10m
+            (reason={{ $labels.reason }}) and keeps the last config it wrote.
+            account_changed: the AccountID ledger it read moves a tenant to
+            another AccountID, or gives a written AccountID to another tenant.
+            The ledger never does either, so find out why this ledger is not
+            the one the generator wrote from (a restored older backup, a hand
+            edit, another ConfigMap) before anything else; the generator log
+            names the tenant and both ids. render: the chart's config template
+            cannot be filled — a chart bug. See the generator log
+            (`kubectl logs deploy/<vector>-log-projection`).
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+      # The generator could not write its output ConfigMap for 15m: an API
+      # error, or a write over a version another writer replaced (refused by
+      # the compare-and-swap; another writer is a second generator, or a hand
+      # edit). The last config stays in force.
+      - alert: LogProjectionWriteFailing
+        expr: |
+          sum without (instance, pod, tenant) (
+            increase(da_log_projection_write_failures_total[10m])
+          ) > 0
+        for: 15m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "Vector's tenant log projection cannot write its config in {{ $labels.namespace }} — the last config stays in force"
+          description: |
+            The log-projection generator in {{ $labels.namespace }} has failed
+            to write its output ConfigMap for at least 15 minutes
+            ({{ $value | humanize }} failed writes in the last 10m), so tenant
+            partitions lag the ledger and conf.d. A conflict means something
+            else writes that ConfigMap (a second generator, a hand edit); an
+            API error is in the generator log
+            (`kubectl logs deploy/<vector>-log-projection`).
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+      # A Vector pod that does not run the config the generator wrote. Each
+      # config carries its hash: every Vector pod exports the hash of the
+      # config it runs (vector_projection_config_info), the generator the
+      # hash of the config in its output (da_log_projection_config_info). A
+      # pod with no series of the expected hash for 10m did not load it: Vector
+      # refuses a config it cannot load and keeps the old one, counting no
+      # failed reload. Asked as "lacks the expected hash", not "reports another
+      # one": after a reload the exporter keeps the old hash's series for a
+      # while. 10m covers the kubelet's ConfigMap sync and Vector's poll.
+      # Only where the generator reports a hash (`and on (namespace)`): with
+      # the generator down every pod would read as behind, which is
+      # LogProjectionGeneratorStuck's to say.
+      - alert: LogProjectionConfigNotLoaded
+        expr: |
+          (
+            max by (namespace, pod, da_cluster) (vector_projection_config_info)
+            unless on (namespace, pod, da_cluster)
+            (
+              max by (namespace, pod, da_cluster, config_hash) (vector_projection_config_info)
+              * on (namespace, da_cluster, config_hash) group_left ()
+              max by (namespace, da_cluster, config_hash) (da_log_projection_config_info)
+            )
+          )
+          and on (namespace, da_cluster)
+          max by (namespace, da_cluster) (da_log_projection_config_info)
+        for: 10m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "Vector pod {{ $labels.pod }} does not run the newest tenant log projection config"
+          description: |
+            Vector pod {{ $labels.pod }} in {{ $labels.namespace }} has not
+            reported the hash of the projection config the generator wrote for
+            10 minutes: it still runs an older one, so tenant partitions added
+            or removed since are not in effect on that node. Look for
+            `reload aborted` and its reason in the pod's log
+            (`kubectl logs <vector-pod> -c vector`); a config Vector refuses is
+            a chart or generator bug.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+      # The output held no config and no input was usable, so the generator
+      # wrote the config with no tenant in it: Vector ships the platform 0:0
+      # copy only and no tenant partition receives anything. Usually a fresh
+      # install whose RBAC, namespaces or ConfigMaps are wrong (also
+      # LogProjectionInputUnreadable), or tenant-api's state ConfigMap not yet
+      # created. Clears by itself at the first usable read.
+      - alert: LogProjectionEmptyFallback
+        expr: |
+          max without (instance, pod, tenant) (da_log_projection_empty_fallback) > 0
+        for: 10m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "Vector runs without any tenant log projection in {{ $labels.namespace }} — no input usable since start"
+          description: |
+            The log-projection generator in {{ $labels.namespace }} found no
+            config in its output and no usable input, and wrote the config with
+            no tenant: rows reach only the platform 0:0 store, no tenant
+            partition. It recovers by itself on the first usable read. Find
+            why the inputs fail with LogProjectionInputUnreadable and the
+            generator log (`kubectl logs deploy/<vector>-log-projection`).
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+      # The generator container itself is stuck (cannot be pulled, cannot
+      # start, crash loop). Vector pods keep the last config, so nothing is
+      # written wrong, but tenant partitions stop following the ledger and
+      # conf.d, and its own metrics are not served — so the signal is
+      # kube-state-metrics seeing the container waiting.
+      # `max_over_time(...[5m])` is the KubePodCrashLooping idiom: a crash loop
+      # series drops out between backoffs. Also the case of a tenant-api image
+      # tag (logProjection.generator.image) not yet published.
+      - alert: LogProjectionGeneratorStuck
         expr: |
           max by (namespace, da_cluster) (
             max_over_time(
-              kube_pod_init_container_status_waiting_reason{container=~"projection-gate|projection-gate-registry", reason=~"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|InvalidImageName|CreateContainerConfigError"}[5m]
+              kube_pod_container_status_waiting_reason{container="log-projection", reason=~"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|InvalidImageName|CreateContainerConfigError"}[5m]
             )
           ) > 0
         for: 5m
@@ -3075,25 +3125,46 @@ groups:
           severity: critical
           alert_source: platform
         annotations:
-          summary: "Vector projection-gate init-container is stuck (crash loop / image pull) — DaemonSet rollout wedged in {{ $labels.namespace }}"
+          summary: "Vector's log-projection generator is stuck ({{ $labels.namespace }}) — tenant partitions stop following the ledger"
           description: |
-            The projection-gate init-container is stuck waiting (crash loop,
-            image-pull failure, or container-config error) — the pod never
-            starts Vector, and on a DaemonSet maxUnavailable then HALTS the
-            rollout cluster-wide (mid-roll nodes lose logging; un-rolled
-            nodes keep the old config — a split brain). The verdict metric
-            is NOT served in this state (Vector + the sidecar never start),
-            so the degrade alerts cannot see it — this KSM signal is the
-            only one. Causes: `tenantProjectionGate: enforce` + a config-bug
-            mismatch (fail-closed working as designed — REVERT the bad
-            `tenantProjections` change); a wrong/garbled gate image or args
-            (any mode — fix `projectionGate.image`, the registry reader's
-            `projectionGate.registryReader.image` / the init spec); a
-            missing staging ConfigMap. Inspect `kubectl describe pod` for
-            the waiting reason and `kubectl logs <vector-pod> -c
-            projection-gate --previous` for crash output. Consider `degrade`
-            mode if a hard rollout stop is worse than fail-available 0:0 for
-            your environment. See platform-log-aggregation-runbook §8.9.3.
+            The log-projection generator in {{ $labels.namespace }} is stuck
+            waiting (crash loop, image pull failure or container config
+            error). Vector pods keep the last config it wrote, so tenant
+            partitions follow neither the ledger nor conf.d until it runs
+            again. Check `kubectl describe pod` for the waiting reason: an
+            image pull failure means logProjection.generator.image is not
+            pullable (a tenant-api tag not yet published, or no credentials);
+            a crash loop, the generator log
+            (`kubectl logs deploy/<vector>-log-projection --previous`).
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+      # A Vector pod that cannot start (#4212 review). A running pod keeps its
+      # config when a new one fails to load, so LogProjectionConfigNotLoaded
+      # covers it; a pod that starts or restarts on a config it cannot load
+      # (or on an output ConfigMap with no vector.yaml yet) exits and loops,
+      # and exports no series for that rule to judge. Same KSM waiting-reason
+      # idiom as ConfigReloaderNotStarting.
+      - alert: VectorNotStarting
+        expr: |
+          max by (namespace, pod, da_cluster) (
+            max_over_time(
+              kube_pod_container_status_waiting_reason{container="vector", reason=~"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|InvalidImageName|CreateContainerConfigError"}[5m]
+            )
+          ) > 0
+        for: 5m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "Vector pod {{ $labels.pod }} cannot start ({{ $labels.namespace }}) — logs on its node are not collected"
+          description: |
+            The vector container of {{ $labels.pod }} in {{ $labels.namespace }}
+            is stuck waiting (crash loop, image pull failure or container
+            config error), so nothing on its node is collected or projected.
+            With log projection on, a crash loop is most often a config the
+            pod cannot load: read `kubectl logs <pod> -c vector --previous`
+            for the configuration error, and the generator's
+            LogProjection* alerts for why it wrote that config.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
   # ============================================================

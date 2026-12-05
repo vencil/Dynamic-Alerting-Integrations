@@ -6,15 +6,15 @@
 // keeps (helm/vector `tenantProjectionKeepFields`). Tier two is the tenant's:
 // a subset of those fields it chooses to keep in its own copy.
 //
-// Where it is enforced: at write time, by Vector's tenant projection. The
-// operator copies the selection into the tenant's `tenantProjections` entry
-// (`visibleFields`), next to the AccountID it already copies from the
-// registry; the projection then keeps only the always-visible fields plus the
-// selected ones. tenant-api only stores and validates the selection: it never
-// sits on the query path, and nothing here can make a field visible that the
-// platform's allowlist does not already carry (Validate refuses any field
-// outside SelectableFields, and the chart refuses any `visibleFields` entry
-// outside `tenantProjectionKeepFields`).
+// Where it is enforced: at write time, by Vector's tenant projection.
+// `tenant-api log-projection run`, a sidecar of the Vector pods, reads the
+// selection from the state store (Parse, then Validate) and fills it into
+// Vector's config next to the tenant's AccountID; the projection then keeps
+// only the always-visible fields plus the selected ones. tenant-api never sits
+// on the query path, and nothing here can make a field visible that the
+// platform's allowlist does not already carry: Validate refuses any field
+// outside SelectableFields (a record that fails it is refused whole by the
+// generator), and Vector's VRL copies only `tenantProjectionKeepFields`.
 //
 // No selection (no record, or `fields: null`) means the platform default:
 // every field the platform curates, including fields the platform adds later.

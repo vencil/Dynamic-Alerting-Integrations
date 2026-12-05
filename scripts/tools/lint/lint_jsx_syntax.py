@@ -75,7 +75,7 @@ import { join, sep } from 'node:path';
 
 const portal = process.env.DA_PORTAL_DIR;
 const modules = join(portal, 'node_modules');
-const remedy = ' — run `make portal-deps` (npm ci in tools/portal)\n';
+const remedy = ' — run `make portal-deps` (npm ci in tools/portal), or in a `git worktree add` tree `make worktree-deps`\n';
 const fail = (why) => { process.stderr.write(why + remedy); process.exit(3); };
 const require = createRequire(join(portal, 'package.json'));
 let resolved;

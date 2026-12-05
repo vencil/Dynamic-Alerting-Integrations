@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,37 @@ var labelFlowCases = []struct {
 	{"group_left include tenant matched on another label", `sum by(job) (up) * on(job) group_left(tenant) up`, flowUnknown},
 	{"group_left include tenant matched on nothing", `up * on() group_left(tenant) max by(tenant) (up{tenant="t2"})`, flowUnknown},
 	{"group_left include tenant matched by ignoring others", `up * ignoring(instance, job, ns, namespace) group_left(tenant) up`, flowKept},
+	// ADR-040: an owner's row hands its series to the tenant in
+	// `partition_tenant`. Matched on(tenant, …) against rows that keep
+	// tenant, the copy is the owner's own row; matched on anything less it
+	// may be another tenant's (#4098), and a row side that dropped tenant
+	// proves nothing.
+	{"tenant moved by the owner's own row (ADR-040)", `label_replace(up * on(tenant, job) group_left(partition_tenant) da_partition_owner, "tenant", "$1", "partition_tenant", "(.+)")`, flowKept},
+	{"tenant moved by a row matched on another label", `label_replace(up * on(job) group_left(partition_tenant) da_partition_owner, "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"tenant moved by a row side that dropped tenant", `label_replace(up * on(tenant, job) group_left(partition_tenant) max by(job, partition_tenant) (da_partition_owner), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	// ADR-040 review: matched on(tenant), any other metric of the same
+	// tenant carrying the alias label (a tenant exporter's own) is not a
+	// declaration — its value is whatever that exporter writes.
+	{"tenant moved by another metric's alias label", `label_replace(up * on(tenant) group_left(partition_tenant) c, "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"tenant moved by a one side mixing in another metric", `label_replace(up * on(tenant, job) group_left(partition_tenant) (da_partition_owner or c), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	// The rows prove partition_tenant and nothing else: a group_left of
+	// another alias from them copies a label the rows do not carry, and
+	// `(.*)` then removes tenant (CodeRabbit 4803365244).
+	{"namespace copied from the declaration rows", `label_replace(up * on(tenant, job) group_left(namespace) da_partition_owner, "tenant", "$1", "namespace", "(.*)")`, flowUnknown},
+	// The value must be a declaration the exporter served, not one the
+	// expression makes up (CodeRabbit 4803365257): absent() writes its
+	// selector's equality matchers, label_replace / label_join write any
+	// text into partition_tenant.
+	{"partition_tenant synthesised by absent", `label_replace(up * on(tenant) group_left(partition_tenant) absent(da_partition_owner{tenant="t1", partition_tenant="t3"}), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"partition_tenant synthesised by absent_over_time", `label_replace(up * on(tenant) group_left(partition_tenant) absent_over_time(da_partition_owner{tenant="t1", partition_tenant="t3"}[5m]), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"partition_tenant written by label_replace on the rows", `label_replace(up * on(tenant, job) group_left(partition_tenant) label_replace(da_partition_owner, "partition_tenant", "t3", "", ""), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"partition_tenant copied from another label of the rows", `label_replace(up * on(tenant, job) group_left(partition_tenant) label_replace(da_partition_owner, "partition_tenant", "$1", "namespace", "(.*)"), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"partition_tenant written by label_join on the rows", `label_replace(up * on(tenant, job) group_left(partition_tenant) label_join(da_partition_owner, "partition_tenant", "", "job"), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	// A raw metric's own partition_tenant is no declaration (CodeRabbit
+	// 4803365338): copied into tenant without the join, it is whatever the
+	// exporter wrote — with or without a matcher that selects it.
+	{"partition_tenant copied from a raw metric", `label_replace(c, "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
+	{"partition_tenant pinned on a raw metric", `label_replace(c{partition_tenant="t3"}, "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
 	{"group_right many side lost it", `max by(job) (up) * on(job) group_right sum by(job) (up)`, flowDropped},
 	{"scalar arithmetic", `up * 2`, flowKept},
 	{"or with a dropped side (review)", `up or sum(up)`, flowDropped},
@@ -71,6 +103,10 @@ load 1m
   up{tenant="t1", job="j1", instance="i1", ns="t1", namespace="t1"} 0 0 0 0 0 0 0 0 0 0
   up{tenant="t2", job="j2", instance="i2", ns="t2", namespace="t2"} 0 0 0 0 0 0 0 0 0 0
   c{tenant="t1", job="j1"} 0 1 2 3 4 5 6 7 8 9
+  da_partition_owner{tenant="t1", job="j1", partition_tenant="t2"} 1 1 1 1 1 1 1 1 1 1
+  da_partition_owner{tenant="t1", job="tex", partition_instance="i1", tablespace="s1", partition_tenant="t2"} 1 1 1 1 1 1 1 1 1 1
+  ts{tenant="t1", instance="i1", tablespace="s1"} 5 5 5 5 5 5 5 5 5 5
+  ts{tenant="t1", instance="i1", tablespace="s2"} 7 7 7 7 7 7 7 7 7 7
 `
 
 func TestCarriesMatchesTheEngine(t *testing.T) {
@@ -184,7 +220,7 @@ func TestPromQLLabelFlowCommand(t *testing.T) {
 	stdout.Reset()
 	ok := `{"expressions": ["r"], "records": {"r": [{"expr": "up", "labels": {"tenant": null}}]}, "aliases": ["namespace"]}`
 	if rc := run([]string{"promql-label-flow", "tenant", "-"}, strings.NewReader(ok), &stdout, &stderr); rc != exitOK ||
-		stdout.String() != `{"documents":[[{"result":"dropped","set_matches":[]}]]}`+"\n" {
+		stdout.String() != `{"documents":[[{"result":"dropped","presence":"never","set_matches":[]}]]}`+"\n" {
 		t.Fatalf("records and aliases: rc %d stdout %q stderr %s", rc, stdout.String(), stderr.String())
 	}
 	// An expression or record the parser refuses is the input refused: the
@@ -225,7 +261,7 @@ func TestPromQLLabelFlowCommand(t *testing.T) {
 
 func newFlow(records map[string]string) *flowReader {
 	f := &flowReader{label: "tenant", records: map[string][]recordDef{}, visiting: map[string]bool{},
-		aliases: map[string]bool{"namespace": true}}
+		aliases: map[string]bool{"namespace": true, "partition_tenant": true}}
 	for name, e := range records {
 		n, err := ruleParser.ParseExpr(e)
 		if err != nil {
@@ -314,7 +350,7 @@ func TestResultIsTheWholeExpressionsVerdict(t *testing.T) {
 	for _, c := range labelFlowCases {
 		exprs = append(exprs, c.lhs)
 	}
-	out, err := readPromQLLabelFlow("tenant", &labelFlowRequest{Expressions: exprs, Aliases: []string{"namespace"}})
+	out, err := readPromQLLabelFlow("tenant", &labelFlowRequest{Expressions: exprs, Aliases: []string{"namespace", "partition_tenant"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,6 +364,63 @@ func TestResultIsTheWholeExpressionsVerdict(t *testing.T) {
 		if r := got.Documents[0][i].Result; r != c.want.String() {
 			t.Errorf("%s: result %s, want %s", c.name, r, c.want)
 		}
+	}
+}
+
+// generatorRecord is what scripts/tools/_lib_partition_owner.py record_expr
+// renders (ADR-040), over the fixture's ts / tablespace: the row reduction,
+// the instance rewrite, topk, the owner kept aside, the undeclared remainder.
+const generatorRecord = `max by(tenant) (
+  label_replace(
+    label_replace(
+      ts
+      * on(tenant, instance, tablespace) group_left(partition_tenant)
+      topk by(tenant, instance, tablespace) (1,
+        label_replace(
+          max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=""}),
+          "instance", "$1", "partition_instance", "(.*)")
+      ),
+      "partition_owner", "$1", "tenant", "(.*)"),
+    "tenant", "$1", "partition_tenant", "(.+)")
+  or
+  (
+    ts
+    unless on(tenant, instance, tablespace)
+    label_replace(
+      max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=""}),
+      "instance", "$1", "partition_instance", "(.*)")
+  )
+)`
+
+// TestGeneratorPartitionRecordKeepsTenant: the counter-examples above refuse
+// what does not come from a served declaration; what the generator renders
+// must still be kept, and the engine must move s1 to t2 and leave s2 with t1.
+// tests/rulepacks/test_partition_owner.py runs the rendered records
+// themselves through the binary.
+func TestGeneratorPartitionRecordKeepsTenant(t *testing.T) {
+	t.Parallel()
+	if got := newFlow(nil).carries(mustParse(t, generatorRecord)); got != flowKept {
+		t.Fatalf("generator record: %s, want kept", got)
+	}
+	storage := promqltest.LoadedStorage(t, labelFlowSeries)
+	engine := promqltest.NewTestEngine(t, false, 5*time.Minute, promqltest.DefaultMaxSamplesPerQuery)
+	q, err := engine.NewInstantQuery(context.Background(), storage, nil,
+		generatorRecord, time.Unix(0, 0).Add(9*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	res := q.Exec(context.Background())
+	vec, err := res.Vector()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]float64{}
+	for _, smp := range vec {
+		got[smp.Metric.Get("tenant")] = smp.F
+	}
+	if want := map[string]float64{"t1": 7, "t2": 5}; !maps.Equal(got, want) {
+		t.Fatalf("engine: %v, want %v", got, want)
 	}
 }
 
@@ -443,7 +536,7 @@ func TestScrapeFactsAreTheRequestLabelsOnly(t *testing.T) {
 	if rc := run([]string{"promql-label-flow", "tenant", "-"}, strings.NewReader(in), &stdout, &stderr); rc != exitOK {
 		t.Fatalf("rc %d: %s", rc, stderr.String())
 	}
-	want := `{"documents":[[{"result":"dropped","set_matches":[]},{"result":"kept","set_matches":[]},{"result":"kept","set_matches":[]}]]}` + "\n"
+	want := `{"documents":[[{"result":"dropped","presence":"never","set_matches":[]},{"result":"kept","presence":"maybe","set_matches":[]},{"result":"kept","presence":"maybe","set_matches":[]}]]}` + "\n"
 	if stdout.String() != want {
 		t.Fatalf("got %s want %s", stdout.String(), want)
 	}
@@ -459,6 +552,121 @@ func TestScrapeFactsAreTheRequestLabelsOnly(t *testing.T) {
 		stdout.Reset()
 		if rc := run([]string{"promql-label-flow", "tenant", "-"}, strings.NewReader(bad), &stdout, &stderr); rc != exitCallerErr || stdout.Len() != 0 {
 			t.Errorf("%s: rc %d stdout %q, want the caller's error", bad, rc, stdout.String())
+		}
+	}
+}
+
+// presenceCases: what `presence` must say about `tenant` (#4447). Every case
+// is EVALUATED by the engine: "never" — no series the engine returns has a
+// tenant; "maybe" with seen — some series it returns has one (the case is
+// not a "never" this reading missed). "maybe" without seen is a reading that
+// cannot prove "never" (a label writer, a record cycle), pinned as such.
+var presenceCases = []struct {
+	name, expr string
+	never      bool
+	seen       bool
+}{
+	{"selector", `up`, false, true},
+	{"plain sum", `sum(up)`, true, false},
+	{"sum by other", `max by(job) (up)`, true, false},
+	{"sum without tenant", `sum without(tenant) (up)`, true, false},
+	{"sum by tenant", `max by(tenant) (up)`, false, true},
+	{"sum without other", `sum without(job) (up)`, false, true},
+	{"number", `vector(1) * 0 + 3`, true, false},
+	{"topk keeps inputs", `topk(1, up)`, false, true},
+	{"topk of a sum", `topk(1, sum by(job) (up))`, true, false},
+	// The case #4447 is about: dropped, yet some series carry it.
+	{"or vector(0) of a kept side", `up or vector(0)`, false, true},
+	{"or of two never", `sum(up) or vector(0)`, true, false},
+	{"and keeps the left side", `sum(up) and on() up`, true, false},
+	{"unless keeps the left side", `up unless on(job) sum by(job) (c)`, false, true},
+	{"on other one-to-one", `up >= on(job) up`, true, false},
+	{"ignoring tenant", `up >= ignoring(tenant) up`, true, false},
+	{"on tenant one-to-one", `up >= on(tenant, job) up`, false, true},
+	{"group_left many side lost it", `sum by(job) (up) * on(job) group_left max by(job) (up)`, true, false},
+	{"group_left include from a side without it", `sum by(job) (up) * on(job) group_left(tenant) max by(job) (up)`, true, false},
+	{"group_left include from a side with it", `sum by(job) (up) * on(job) group_left(tenant) up`, false, true},
+	{"rate", `rate(c[5m])`, false, true},
+	{"rate of a sum", `rate(sum by(job) (c)[5m:1m])`, true, false},
+	{"histogram_quantile keeps tenant", `histogram_quantile(0.9, sum by(tenant, le) (rate(c[5m])))`, false, false},
+	{"absent with a tenant matcher", `absent(nope{tenant="t1"})`, false, true},
+	{"absent without one", `absent(nope{job="x"})`, true, false},
+	{"selector of an empty tenant", `plain{tenant=""}`, true, false},
+	{"selector of an empty tenant, any name", `{__name__=~"up|plain", tenant=""}`, true, false},
+	{"a metric that has no tenant is not known to lack it", `plain`, false, false},
+	{"count_values into tenant", `count_values("tenant", up)`, false, true},
+	{"count_values into another label", `count_values("v", up)`, true, false},
+	{"label_replace writes tenant", `label_replace(sum(up), "tenant", "x", "", "")`, false, true},
+	{"label_replace writes another", `label_replace(sum(up), "x", "y", "", "")`, true, false},
+	{"scalar comparison", `sum(up) == 0`, true, false},
+}
+
+func TestPresenceMatchesTheEngine(t *testing.T) {
+	t.Parallel()
+	// plain: a series without tenant, which `never` must not assume.
+	storage := promqltest.LoadedStorage(t, labelFlowSeries+"  plain{job=\"j3\"} 1 1 1 1 1 1 1 1 1 1\n")
+	engine := promqltest.NewTestEngine(t, false, 5*time.Minute, promqltest.DefaultMaxSamplesPerQuery)
+	at := time.Unix(0, 0).Add(9 * time.Minute)
+	for _, c := range presenceCases {
+		if got := newFlow(nil).never(mustParse(t, c.expr)); got != c.never {
+			t.Errorf("%s: never = %v, want %v", c.name, got, c.never)
+			continue
+		}
+		q, err := engine.NewInstantQuery(context.Background(), storage, nil, c.expr, at)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		res := q.Exec(context.Background())
+		if res.Err != nil {
+			t.Fatalf("%s: %v", c.name, res.Err)
+		}
+		vec, err := res.Vector()
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if (c.never || c.seen) && len(vec) == 0 {
+			t.Fatalf("%s: the engine returned nothing; the case proves nothing", c.name)
+		}
+		with := 0
+		for _, smp := range vec {
+			if smp.Metric.Get("tenant") != "" {
+				with++
+			}
+		}
+		if c.never && with > 0 {
+			t.Errorf("%s: static never, but %d series carry tenant: %v", c.name, with, vec)
+		}
+		if c.seen && with == 0 {
+			t.Errorf("%s: the case says some series carry tenant, the engine's do not: %v", c.name, vec)
+		}
+		q.Close()
+	}
+}
+
+// Records: a record whose every definition yields none (its own `labels:`
+// removing the label counts) is never; one whose labels write a value, or a
+// cycle, is maybe. A raw metric the request says is "without" is never.
+func TestPresenceFollowsRecordsAndScrapeFacts(t *testing.T) {
+	t.Parallel()
+	f := newFlow(nil)
+	f.records = map[string][]recordDef{
+		"r:sum":     {{expr: mustParse(t, `sum(up)`)}},
+		"r:kept":    {{expr: mustParse(t, `up`)}},
+		"r:removed": {{expr: mustParse(t, `up`), labels: map[string]string{"tenant": ""}}},
+		"r:written": {{expr: mustParse(t, `sum(up)`), labels: map[string]string{"tenant": "x"}}},
+		"r:mixed":   {{expr: mustParse(t, `sum(up)`)}, {expr: mustParse(t, `up`)}},
+		"r:loop":    {{expr: mustParse(t, `r:loop * 1`)}},
+	}
+	f.metrics = map[string]string{"gauge_without": metricWithout, "gauge_unknown": metricUnknown}
+	for expr, want := range map[string]bool{
+		`r:sum`: true, `r:kept`: false, `r:removed`: true, `r:written`: false, `r:mixed`: false,
+		`r:missing`: false, `gauge_without`: true, `gauge_unknown`: false,
+		// The selector's own matcher first: it selects only series with it.
+		`gauge_without{tenant!=""}`: false, `gauge_unnamed{tenant=""}`: true, `gauge_unnamed`: false,
+		`{__name__=~"gauge_.*"}`: false, `r:loop`: false, `sum(r:loop)`: true,
+	} {
+		if got := f.never(mustParse(t, expr)); got != want {
+			t.Errorf("%s: never = %v, want %v", expr, got, want)
 		}
 	}
 }

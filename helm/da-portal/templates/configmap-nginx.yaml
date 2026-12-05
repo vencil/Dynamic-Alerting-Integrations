@@ -68,6 +68,13 @@ data:
         }
         {{- end }}
 
+        # tailwind.css keeps one name across builds: revalidate it (no-cache +
+        # ETag) instead of the 7d below, so new bundles never pair with an old
+        # stylesheet (tests/shared/test_portal_css_revalidated.py).
+        location = /assets/dist/tailwind.css {
+          expires -1;
+        }
+
         # Long TTL for hashed assets, short for pages and data.
         location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
           expires 7d;

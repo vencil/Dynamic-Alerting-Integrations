@@ -8,13 +8,8 @@
 # tests/rulepacks/test_reference_validation_sync.py; deliberate divergences live in
 # divergence-ledger.yaml).
 #
-# NOT covered here (deliberate — surfaces as MISS/FN in the report = coverage gaps):
-#   - oracledb_pga_allocated_bytes fault signatures (pga-bloat-exporter-starved,
-#     pga-runaway-query) → their descriptions state no PGA_AGGREGATE_LIMIT, so no
-#     denominator companion and no share: OracleHighPGAUsage cannot fire on them
-#     (#1320 share form; with no limit set there is nothing to measure against).
-#     Re-review when a signature states the limit, or when #4044 adds a signal
-#     for a database with no limit.
+# What this file misses, and why, is recorded per case in outcome-baseline.yaml
+# (known_false_negatives / inert_alerts), checked against every run (#1182).
 #
 # OracleHighSessionUtilization (ratio): the companion oracledb_sessions_limit inherits
 # the injection identity labels, so the division matches one-to-one and keeps the
@@ -42,7 +37,7 @@
 # OracleHighProcessCount / OracleHighPGAUsage (#1320): the same shape, a share of
 # PROCESSES / PGA_AGGREGATE_LIMIT with the same `> 0` guard; 85 is the shipped
 # default (process) and the registry's reference value (PGA). A signature with no
-# denominator companion has no share (see NOT covered above).
+# denominator companion has no share (outcome-baseline.yaml records which).
 groups:
   - name: oracle-ref
     interval: 30s

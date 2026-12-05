@@ -143,7 +143,7 @@ def _ci(run: str = _CMD, step: dict | None = None, **job) -> dict:
 
 @pytest.mark.parametrize("ci, packs, expected", [
     (_ci(), ["a"], 0),
-    (_ci(f"bash scripts/ops/with_da_read.sh {_CMD}\n"), ["a"], 0),
+    (_ci(f"bash scripts/ops/with_da_binaries.sh {_CMD}\n"), ["a"], 0),
     (_ci(), ["a", "b"], 1),
     (_ci("echo no check here"), ["a"], 1),
     (_ci("bash scripts/ops/exporter_queries_runtime.sh z"), ["a"], 2),

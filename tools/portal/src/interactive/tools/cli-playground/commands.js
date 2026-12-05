@@ -152,7 +152,6 @@ Next steps:
       { name: '--expiry', label: t('到期日', 'Expiry Date'), required: true, placeholder: 'YYYY-MM-DD' },
       { name: '--output-dir', label: t('輸出目錄', 'Output Directory'), required: false, placeholder: '/tmp/migrated' },
       { name: '--dry-run', label: t('試運行', 'Dry Run'), required: false, type: 'checkbox' },
-      { name: '--no-dictionary', label: t('停用字典比對', 'Disable Dictionary'), required: false, type: 'checkbox' },
       { name: '--policy', label: t('自我 lint 政策', 'Self-Lint Policy'), required: false, placeholder: 'custom-rule-policy.yaml' }
     ]
   },

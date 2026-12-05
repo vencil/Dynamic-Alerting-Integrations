@@ -2,7 +2,6 @@
 title: "Config Lint Report"
 version: v2.9.0
 lang: en
-related: [config-diff, playground, schema-explorer]
 dependencies: [
   "config-lint/lint.js"
 ]
