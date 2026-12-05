@@ -46,6 +46,13 @@ name: Weekly Clock Shift
 # scripts/ops/ci_flake_retry.py as in PR CI's threshold-exporter leg: only the
 # tests flaky-tests.yaml lists are retried, anything else fails at once.
 #
+# Two time limits, each for its own thing: `go test -timeout 60m` is per test
+# BINARY (one package's tests; a hang names its test). ci_flake_retry's
+# `--timeout 5400` is for the module's whole `go test ./...` including the
+# build — without a build cache (`cache: false`) the shifted standard library
+# and every dependency compile first — and on expiry it prints what go test
+# wrote so far. The job's timeout-minutes covers all modules together.
+#
 # Known limits:
 #   * File modification times come from the kernel and stay real. A test that
 #     writes a file and compares its mtime with time.Now() sees a file decades
@@ -164,8 +171,8 @@ jobs:
             echo "::group::$m"
             start=$(date +%s)
             rc=0
-            (cd "$m" && python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" -- \
-              go test -count=1 -timeout 60m ./...) || rc=$?
+            (cd "$m" && python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" \
+              --timeout 5400 -- go test -count=1 -timeout 60m ./...) || rc=$?
             echo "$m: rc=$rc in $(( $(date +%s) - start )) s"
             echo "::endgroup::"
             if [ "$rc" -ne 0 ]; then

@@ -36,6 +36,11 @@ reached at the moment `patch` runs). It must lie more than 2 x MAX_TOLERANCE_S
 in the future (a smaller shift could not be told from an unshifted clock by
 `probe`), and no later than LATEST_TARGET (see the limits below).
 
+Cleaning up is the caller's job: each `patch` leaves a full toolchain copy
+(about 290 MB for Go 1.26) in its temporary directory. In CI that is under
+$RUNNER_TEMP, which the runner empties after the job; run locally, delete the
+printed directory's parent yourself.
+
 Use the copy with GOTOOLCHAIN=local and COPY/bin first on PATH (or GOROOT=COPY):
 without GOTOOLCHAIN=local a module's go.mod may make `go` switch to a
 downloaded toolchain that carries no shift.
@@ -273,6 +278,10 @@ def cmd_probe(args: argparse.Namespace) -> int:
     want = int(real) + shift
     print(f"probe time.Now()={fields[1]} unix={seen}; expected unix~{want} "
           f"(real {int(real)} + shift {shift}); tolerance {tolerance} s")
+    # The second test is defence in depth: with shift > 2 * tolerance (checked
+    # above) a reading within tolerance of real + shift can never also be
+    # within tolerance of the real clock, so it only matters if that check
+    # is ever loosened. No test can turn red on it alone (#4558 review).
     if abs(seen - want) > tolerance or abs(seen - int(real)) <= tolerance:
         print(f"ERROR: time.Now() is {seen - int(real)} s from the real clock, not {shift} s: "
               "the shift is not in effect", file=sys.stderr)
