@@ -284,10 +284,12 @@ tests:
         runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md
 - interval: 1m
   name: generator-absent-silent-when-running-and-scraped-or-off
+  # da_cluster on the KSM series only (the up series carries none, as in a
+  # cluster with external labels): pins the up arm matching on namespace alone
   input_series:
-  - series: kube_deployment_spec_replicas{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics"}
+  - series: kube_deployment_spec_replicas{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics", da_cluster="edge-a"}
     values: 1x30
-  - series: kube_deployment_status_replicas_available{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics"}
+  - series: kube_deployment_status_replicas_available{namespace="vector", deployment="vector-log-projection", job="kube-state-metrics", da_cluster="edge-a"}
     values: 1x30
   - series: up{namespace="vector", job="vector-log-projection-metrics", instance="10.0.0.5:9599", pod="vector-log-projection-7d9f-x"}
     values: 1x30
