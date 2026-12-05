@@ -63,7 +63,7 @@ Usage:
 
 Bypass (per lint-policy.md §4): add to PR body
     bypass-lint: codename-gate
-    reason: <≥30 words explaining why this is legitimate>
+    reason: <why this is legitimate, on this same line>
 
 Exit codes:
     0  no hard violations (or bypass matched with audit-trail warning)
@@ -492,7 +492,7 @@ def main() -> int:
         "  Register new proper nouns in docs/glossary.md (see section header).\n"
         "  Intentional? add to PR body:\n"
         "    bypass-lint: codename-gate\n"
-        "    reason: <≥30 words>\n"
+        "    reason: <why this is legitimate, on this same line>\n"
         "  See docs/internal/lint-policy.md §4."
     )
     return EXIT_VIOLATION if args.ci else EXIT_OK

@@ -18,6 +18,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import tokenize
 from functools import lru_cache
 from pathlib import Path
@@ -869,71 +870,102 @@ def get_diff_added_lines(file_path: Path, base: str) -> list:
 # PR-body bypass tag matcher per lint-policy.md §4. CI workflows pass
 # ${{ github.event.pull_request.body }} via env var or file flag.
 #
-# ⛔ Only what a reviewer sees as a live block on the PR page counts (#4442).
-# An HTML comment is invisible there, and a fenced code block is a quoted
-# example (the tools' own failure messages print a template people paste
-# into fences) — both are removed before matching. The tag must start its
-# own line (leading blanks only), `reason:` must be the very next line with
-# its text on that same line, and a reason that is only an angle-bracket
-# placeholder (`<why ...>`, the shape every template prints) is no reason.
-_HTML_COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
-# Indentation plus any list / blockquote markers in front of a fence.
-_FENCE_PREFIX_RE = re.compile(r"^(?:[ \t]*(?:[-*+>]|\d+[.)])(?=[ \t]))*[ \t]*")
-_FENCE_OPEN_RE = re.compile(_FENCE_PREFIX_RE.pattern + r"(?P<fence>`{3,}|~{3,})")
-_BYPASS_TAG_RE = re.compile(
-    r"^[ \t]*bypass-lint:[ \t]*(?P<lint_name>[\w-]+)[ \t]*\n"
-    r"[ \t]*reason:[ \t]*(?P<reason>[^\n]*)$",
-    re.IGNORECASE | re.MULTILINE,
-)
-_PLACEHOLDER_RE = re.compile(r"<[^\n]*>")
+# ⛔ Only what a reviewer reads as a live block on the PR page counts (#4442),
+# and "what is visible" is answered by a CommonMark parser, not by regexes
+# that strip comments and fences: two rounds of regex blacklists each left
+# new holes (a fence "closed" by a line CommonMark keeps as content, an
+# indented code block, an HTML attribute spanning lines, a link reference
+# definition). The block must sit in a TOP-LEVEL paragraph — not in a code
+# block, fence, HTML block, inline HTML, list item, blockquote, table or
+# strikethrough — as two consecutive lines of that paragraph.
+_BYPASS_TAG_LINE_RE = re.compile(r"bypass-lint:[ \t]*(?P<lint_name>[\w-]+)[ \t]*", re.IGNORECASE)
+_BYPASS_REASON_LINE_RE = re.compile(r"reason:[ \t]*(?P<reason>.*)", re.IGNORECASE)
+# A placeholder is ONE angle-bracket span and nothing else, once code
+# backticks, surrounding blanks and trailing punctuation are taken off:
+# `<why ...>`, `<理由>`, "`<why>`.", "<>=30 words>" (the shape the tools'
+# own templates printed). `<changeme> is the documented value` is a reason.
+_PLACEHOLDER_RE = re.compile(r"<[^<>]*>|<>=?[^<>]*>")
+_TRAILING_PUNCT = " \t.,;:!?。，；：！？、"
+_MARKDOWN = None
 
 
-def _strip_fenced_code(text: str) -> str:
-    """Drop every fenced code block (a run of >= 3 backticks or tildes, closed
-    by a run of the same character at least as long). An unclosed fence runs
-    to the end, as GitHub renders it. Any indentation opens one, not only the
-    CommonMark 0-3 spaces: a fence nested in a list item is indented further
-    and is still a quoted example, and treating a stray indented run as a
-    fence can only hide a block (fail-closed), never admit one."""
-    kept: list = []
-    fence = None
-    for line in text.split("\n"):
-        if fence is None:
-            m = _FENCE_OPEN_RE.match(line)
-            if m:
-                fence = m.group("fence")
-                continue
-            kept.append(line)
-        else:
-            stripped = _FENCE_PREFIX_RE.sub("", line).strip()
-            if stripped and set(stripped) == {fence[0]} and len(stripped) >= len(fence):
-                fence = None
-    return "\n".join(kept)
+def _markdown_parser():
+    """CommonMark + the GFM table / strikethrough extensions, built once.
+    Raises ImportError when markdown-it-py is not installed."""
+    global _MARKDOWN
+    if _MARKDOWN is None:
+        from markdown_it import MarkdownIt
+        _MARKDOWN = MarkdownIt("commonmark").enable(["table", "strikethrough"])
+    return _MARKDOWN
 
 
-def visible_pr_body(pr_body: str) -> str:
-    """The part of ``pr_body`` a reviewer sees as prose on the PR page:
-    CRLF normalised, HTML comments and fenced code blocks removed."""
-    text = pr_body.replace("\r\n", "\n").replace("\r", "\n")
-    text = _HTML_COMMENT_RE.sub("", text)
-    return _strip_fenced_code(text)
+def _inline_lines(children) -> List[str]:
+    """Render one paragraph's inline tokens to the text lines a reader sees.
+    Inline HTML and images are dropped (an attribute or alt text is not
+    prose), struck-through text is dropped (it reads as withdrawn), inline
+    code keeps its backticks so it can never begin a tag line."""
+    lines = [""]
+    struck = 0
+    for tok in children:
+        if tok.type == "s_open":
+            struck += 1
+        elif tok.type == "s_close":
+            struck = max(0, struck - 1)
+        elif tok.type in ("softbreak", "hardbreak"):
+            lines.append("")
+        elif struck:
+            continue
+        elif tok.type == "text":
+            lines[-1] += tok.content
+        elif tok.type == "code_inline":
+            lines[-1] += f"`{tok.content}`"
+    return lines
+
+
+def top_level_paragraph_lines(pr_body: str) -> List[List[str]]:
+    """The lines of every top-level paragraph of ``pr_body``, as rendered
+    text, one list per paragraph. Raises ImportError without markdown-it-py."""
+    tokens = _markdown_parser().parse(pr_body)
+    out = []
+    for prev, tok in zip(tokens, tokens[1:]):
+        if (tok.type == "inline" and prev.type == "paragraph_open"
+                and prev.level == 0):
+            out.append(_inline_lines(tok.children or []))
+    return out
+
+
+def _is_placeholder(reason: str) -> bool:
+    core = reason.replace("`", "").strip().rstrip(_TRAILING_PUNCT).strip()
+    return not core or bool(_PLACEHOLDER_RE.fullmatch(core))
 
 
 def parse_bypass_tag(pr_body, lint_name: str):
     """Return the bypass reason if ``pr_body`` contains a valid ``bypass-lint:
     <lint_name>`` block, else None.
 
-    Spec from lint-policy.md §4: outside HTML comments and fenced code, the
-    tag starts its own line, and the next line is ``reason: <text>`` with
-    the text on that line, not only an ``<angle-bracket placeholder>``.
-    Optional ``issue: #NN`` after. Matched case-insensitively.
+    Spec from lint-policy.md §4: in a top-level paragraph, one line is
+    exactly ``bypass-lint: <name>`` and the next line of the same paragraph
+    is ``reason: <text>``, the text on that line and not only an
+    ``<angle-bracket placeholder>``. Optional ``issue: #NN`` after. Matched
+    case-insensitively.
+
+    Fail-closed: without markdown-it-py nothing is visible, so no bypass is
+    granted, and the reason is printed to stderr — never a regex fallback.
     """
     if not pr_body:
         return None
-    for m in _BYPASS_TAG_RE.finditer(visible_pr_body(pr_body)):
-        if m.group("lint_name").lower() != lint_name.lower():
-            continue
-        reason = m.group("reason").strip()
-        if reason and not _PLACEHOLDER_RE.fullmatch(reason):
-            return reason
+    try:
+        paragraphs = top_level_paragraph_lines(pr_body)
+    except ImportError as exc:
+        print(f"WARN: bypass-lint ignored — markdown-it-py is not installed ({exc}); "
+              "install it with -c requirements/ci-constraints.txt", file=sys.stderr)
+        return None
+    for lines in paragraphs:
+        for tag_line, reason_line in zip(lines, lines[1:]):
+            tag = _BYPASS_TAG_LINE_RE.fullmatch(tag_line.strip())
+            if not tag or tag.group("lint_name").lower() != lint_name.lower():
+                continue
+            m = _BYPASS_REASON_LINE_RE.fullmatch(reason_line.strip())
+            if m and not _is_placeholder(m.group("reason")):
+                return m.group("reason").strip()
     return None

@@ -114,7 +114,7 @@ Exit codes:
 Bypass (docs/internal/lint-policy.md §4): a BLOCK finding judged a
 legitimate exception can be waived from the PR body:
     bypass-lint: iac-vibe-rules
-    reason: <>=30 words explaining why this is legitimate>
+    reason: <why this is legitimate, on this same line>
 """
 from __future__ import annotations
 
@@ -758,7 +758,7 @@ def main() -> int:
         f"補齊 build-context 的 .dockerignore baseline / 修 hadolint error。\n"
         f"   合法例外請於 PR description 加：\n"
         f"     bypass-lint: {BYPASS_NAME}\n"
-        f"     reason: <>=30 words>\n"
+        f"     reason: <why this is legitimate, on this same line>\n"
         f"   詳見 docs/internal/lint-policy.md §4 與 epic #448 / TRK-311。"
     )
     return EXIT_VIOLATION if (args.ci or baseline_fails) else EXIT_OK

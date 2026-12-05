@@ -34,7 +34,7 @@ Usage:
 Bypass (per lint-policy.md §4):
     Add to PR description body:
         bypass-lint: ad-hoc-git-scripts
-        reason: <≥30 words explaining why this case is legitimate>
+        reason: <why this is legitimate, on this same line>
 
 Exit:
   0 = no offenders (or bypass matched)
@@ -246,7 +246,7 @@ def main() -> int:
         "  See docs/internal/windows-mcp-playbook.md for the full playbook.\n"
         "  Or add to PR description (per lint-policy.md §4):\n"
         "    bypass-lint: ad-hoc-git-scripts\n"
-        "    reason: <≥30 words explaining why this case is legitimate>",
+        "    reason: <why this is legitimate, on this same line>",
         file=sys.stderr,
     )
     return EXIT_VIOLATION

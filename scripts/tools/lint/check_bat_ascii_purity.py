@@ -59,7 +59,7 @@ already effectively **diff-aware** via pre-commit's ``files:`` filter
 Bypass (per lint-policy.md §4):
     Add to PR description body:
         bypass-lint: bat-ascii-purity
-        reason: <≥30 words explaining why this case is legitimate>
+        reason: <why this is legitimate, on this same line>
 
 Exit codes
 ----------
@@ -303,7 +303,7 @@ def main() -> int:
         "  full byte-level analysis + dogfood proof.\n"
         "  Or add to PR description (per lint-policy.md §4):\n"
         "    bypass-lint: bat-ascii-purity\n"
-        "    reason: <≥30 words explaining why this case is legitimate>\n",
+        "    reason: <why this is legitimate, on this same line>\n",
         file=sys.stderr,
     )
     return EXIT_VIOLATION

@@ -126,10 +126,11 @@ issue: #<NN>  (optional — 若需後續追蹤)
 
 **怎樣才算**（實作在 `scripts/tools/lint/_lint_helpers.py` 的 `parse_bypass_tag()`，各 lint 共用，測試在 `tests/lint/test_parse_bypass_tag.py`；#4442）：
 
-- 只看 PR 畫面上看得到的正文：HTML 註解 `<!-- -->` 與 fenced code block（```` ``` ```` 或 `~~~`）裡的區塊不算。註解在 PR 頁面上看不到，reviewer 無從對照；fence 是引用的範例，工具失敗訊息印的範本就是貼在那裡。包在清單項目或引用裡、縮排過的 fence 也算；沒關閉的註解或 fence 一路算到結尾。
-- `bypass-lint:` 從行首開始，前面只能有空白；`xbypass-lint:`、清單項目 `- bypass-lint:`、寫在同一行的 `bypass-lint: <name> — 理由` 都不算。
-- `reason:` 必須是緊接的下一行，理由寫在同一行。只取這一行；空的 `reason:` 不算，中間隔空行也不算。
-- 理由整段只是角括號佔位字（`<why ...>`、`<理由>` 這類範本）不算；理由裡提到 `<changeme>` 之類的字面值沒關係。
+- 只認**頂層段落**：PR 描述以 CommonMark（加 GFM 表格、刪除線）解析，區塊必須是某個最外層段落裡的兩行。以下都不算：fenced code（```` ``` ````、`~~~`，含清單或引用裡的）、縮排 4 格以上的 code block、HTML 註解與其他 HTML 區塊（例如 `<script>` 開頭到下一個空行）、行內 HTML 的屬性與 `<img alt>`、link reference definition（`[//]: # (...)`）、清單項目、引用（`>`）、表格、刪除線、緊接 `---` 而變成標題的兩行。註解在 PR 頁面上看不到，reviewer 無從對照；code block 是引用的範例；清單、引用與表格裡的文字是引述或摘要，放行要寫成作者自己的一段話。`<details>` 與 `</details>` 之間以空行隔開的段落仍是頂層段落，照算（點開就看得到）。
+- ⚠️ 工具失敗訊息印的範本前面有 4 格縮排；照貼在空行之後會成為 code block 而不算，貼上後把縮排拿掉。
+- 段落裡某一行恰好是 `bypass-lint: <name>`（可用粗體等強調），同一段落的下一行是 `reason: <理由>`，理由寫在同一行、只取這一行。`xbypass-lint:`、寫在同一行的 `bypass-lint: <name> — 理由`、空的 `reason:`、中間隔空行，都不算。
+- 理由去掉反引號、頭尾空白與結尾標點後，若只剩一個角括號佔位字（`<why ...>`、`<理由>`、`` `<why>` ``、`<why>.` 這類範本）就不算；提到 `` `<changeme>` `` 之類字面值的理由照算。取到的理由是 PR 頁面上看得到的文字：沒用反引號包住的 `<changeme>` 會被當成 HTML 標籤、不出現在畫面上，也不出現在理由裡。
+- 解析器是 `markdown-it-py`（版號釘在 `requirements/ci-constraints.txt`，讀 PR 描述的 pre-commit hook 在 `additional_dependencies` 釘同一版）。import 不到時一律不放行，並在 stderr 印出原因。
 - 理由不設最低長度。字數在中英文之間沒有一致的量法，`"word " * 31` 這種湊數也擋不住；把關的是 reviewer 對照 lint 列出的每一筆確認理由站得住。
 - CRLF 換行（GitHub 網頁編輯器送出的格式）照常解析。
 

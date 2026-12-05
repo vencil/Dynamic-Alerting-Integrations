@@ -26,7 +26,7 @@ Usage:
 Bypass (per lint-policy.md §4):
     Add to PR description body:
         bypass-lint: repo-name
-        reason: <≥30 words explaining why this case is legitimate>
+        reason: <why this is legitimate, on this same line>
 """
 import argparse
 import os
@@ -344,7 +344,7 @@ def _run(args):
         f'\n  Run with --full-scan --fix to auto-correct, or manually replace.'
         f'\n  Or add to PR description (per lint-policy.md §4):'
         f'\n    bypass-lint: repo-name'
-        f'\n    reason: <≥30 words explaining why this is legitimate>'
+        f'\n    reason: <why this is legitimate, on this same line>'
     )
     if args.ci:
         return EXIT_VIOLATION

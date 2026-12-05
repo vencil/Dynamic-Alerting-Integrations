@@ -12,9 +12,12 @@ def issue_table(lint_name: str) -> dict:
     return {
         "html-comment": f"## Summary\n\n<!--\nbypass-lint: {lint_name}\nreason: hidden\n-->\n",
         "empty-reason-then-section": f"bypass-lint: {lint_name}\nreason:\n\n## Test plan\n- x\n",
+        # ⛔ A real reason, not a placeholder: with `<why ...>` here the
+        # placeholder rule alone would reject it, and this shape would stay
+        # green with fence handling removed — it must measure the fence.
         "code-fence-template": (
             f"If this is legitimate, add:\n\n```\nbypass-lint: {lint_name}\n"
-            "reason: <why this is not a config bool parse>\n```\n"),
+            "reason: quoted here as an example of the block, not a live bypass\n```\n"),
         "not-at-line-start": f"see xbypass-lint: {lint_name}\nreason: y\n",
     }
 

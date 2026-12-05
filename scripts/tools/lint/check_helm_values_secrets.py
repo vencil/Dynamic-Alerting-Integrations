@@ -58,7 +58,7 @@ Exit codes:
 
 Bypass (lint-policy.md §4): add to PR description:
     bypass-lint: helm-values-secrets
-    reason: <>=30 words explaining why this is legitimate>
+    reason: <why this is legitimate, on this same line>
 """
 from __future__ import annotations
 

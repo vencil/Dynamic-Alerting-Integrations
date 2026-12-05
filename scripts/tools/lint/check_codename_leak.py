@@ -27,7 +27,7 @@ Usage:
 
 Bypass (per lint-policy.md §4): if a finding is intentional, add to PR body:
     bypass-lint: codename-leak
-    reason: <≥30 words explaining why this is legitimate>
+    reason: <why this is legitimate, on this same line>
 CI passes ${{ github.event.pull_request.body }} via $PR_BODY env var or
 --pr-body-file <path>; matched bypass turns hard-fail into warning + exit 0.
 
@@ -725,7 +725,7 @@ def main() -> int:
         f"\n"
         f"  If a finding is intentional, add to PR description:\n"
         f"    bypass-lint: codename-leak\n"
-        f"    reason: <≥30 words explaining why this is legitimate>\n"
+        f"    reason: <why this is legitimate, on this same line>\n"
         f"  See docs/internal/lint-policy.md §4 for bypass spec."
         + (
             "\n\n  A portal hit is reported whatever this PR changed: every file the\n"

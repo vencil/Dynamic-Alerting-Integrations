@@ -536,9 +536,11 @@ modules:
       resolve_diff_base: "One-line projection of resolve_diff_base_ref to the merge-base commit (#2205); covered by the same tests"
       get_diff_added_lines: "Subprocess wrapper around git diff --unified=0; parsing logic split into _parse_unified_zero_diff which has dedicated unit tests in test_check_codename_leak.py::TestDiffParsing"
       _parse_unified_zero_diff: "Pure parser tested via 5 parametrized cases in test_check_codename_leak.py::TestDiffParsing covering simple add, multi-add hunk, deletion-only, mixed hunks with distinct line numbers, empty input"
-      parse_bypass_tag: "#4442 example-covered in both directions by tests/lint/test_parse_bypass_tag.py (the four shapes from the issue table, ten more non-bypass shapes, live blocks after hidden ones, CRLF, indent) plus test_check_codename_leak.py::TestBypassTag; each lint's own test drives the issue-table shapes through its main()"
-      visible_pr_body: "#4442 CRLF normalisation + HTML-comment regex + _strip_fenced_code; pinned by test_parse_bypass_tag.py::test_visible_body_keeps_prose_and_drops_hidden_parts and every hidden-block case there"
-      _strip_fenced_code: "#4442 fence open/close (backtick or tilde, >= 3, any indent or list/quote marker in front, close at least as long, unclosed runs to the end); table-covered by the tilde-fence / longer-fence / unclosed-fence / list-nested-fence / fence-on-list-marker / after-quoted-fence cases in test_parse_bypass_tag.py"
+      parse_bypass_tag: "#4442 visibility from a CommonMark parser (markdown-it-py), then two consecutive lines of a top-level paragraph; example-covered in both directions by the REJECT / ACCEPT tables of tests/lint/test_parse_bypass_tag.py (every shape both blind reviews measured), fail-closed without the parser, and each caller's main() is driven with the issue-table shapes (in its own test or that file); each guard is pinned by a recorded mutation"
+      _markdown_parser: "#4442 one cached MarkdownIt(commonmark + table + strikethrough); its ImportError path is pinned by test_without_markdown_it_no_bypass_is_granted"
+      _inline_lines: "#4442 inline-token renderer for top_level_paragraph_lines; table-covered by test_paragraph_lines_are_what_a_reader_sees plus the html-attribute / img-alt / strikethrough / placeholder-in-code rows, and the inline-HTML and strikethrough mutations"
+      _is_placeholder: "#4442 one-span placeholder rule after dropping backticks, blanks, trailing punctuation; rows placeholder-* (reject) and the angle-bracket-mention cases (accept) both directions, plus two recorded mutations"
+      top_level_paragraph_lines: "#4442 token walk over markdown-it output: inline tokens of level-0 paragraphs, html_inline / image / struck text dropped, code spans keep backticks; pinned by test_paragraph_lines_are_what_a_reader_sees and the level / html_block / code_block mutations"
 
   scripts/tools/lint/check_flaky_registry.py:
     covered:
