@@ -51,6 +51,7 @@ from _lint_helpers import (  # noqa: E402
     DiffScanError,
     diff_changed_paths,
     get_diff_added_lines,
+    bypass_template,
     parse_bypass_tag,
     resolve_diff_base_labeled,
 )
@@ -343,8 +344,7 @@ def _run(args):
     print(
         f'\n  Run with --full-scan --fix to auto-correct, or manually replace.'
         f'\n  Or add to PR description (per lint-policy.md §4):'
-        f'\n    bypass-lint: repo-name'
-        f'\n    reason: <why this is legitimate, on this same line>'
+        + bypass_template('repo-name', 'why this is legitimate, on this same line')
     )
     if args.ci:
         return EXIT_VIOLATION

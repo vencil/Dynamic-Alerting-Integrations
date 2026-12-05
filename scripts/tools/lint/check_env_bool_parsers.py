@@ -64,6 +64,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     get_diff_added_lines,
+    bypass_template,
     parse_bypass_tag,
     resolve_diff_base,
 )
@@ -185,8 +186,8 @@ def main() -> int:
         return EXIT_OK
 
     print(
-        f"   If this is a legitimate exception, add to the PR body:\n"
-        f"\n    bypass-lint: {LINT_NAME}\n    reason: <why this is not a config bool parse>\n",
+        "   If this is a legitimate exception, add to the PR body:"
+        + bypass_template(LINT_NAME, "why this is not a config bool parse"),
         file=sys.stderr,
     )
     return EXIT_VIOLATION if args.ci else EXIT_OK

@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tokenize
 from functools import lru_cache
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
 
@@ -871,13 +872,18 @@ def get_diff_added_lines(file_path: Path, base: str) -> list:
 # ${{ github.event.pull_request.body }} via env var or file flag.
 #
 # ⛔ Only what a reviewer reads as a live block on the PR page counts (#4442),
-# and "what is visible" is answered by a CommonMark parser, not by regexes
-# that strip comments and fences: two rounds of regex blacklists each left
-# new holes (a fence "closed" by a line CommonMark keeps as content, an
-# indented code block, an HTML attribute spanning lines, a link reference
-# definition). The block must sit in a TOP-LEVEL paragraph — not in a code
-# block, fence, HTML block, inline HTML, list item, blockquote, table or
-# strikethrough — as two consecutive lines of that paragraph.
+# and "what is visible" is answered by GitHub's own Markdown library, not by
+# a second parser that approximates it. Regex blacklists (round 1) and a
+# CommonMark token walk (rounds 2-4) each disagreed with GitHub on new
+# shapes — an unclosed `<!--` inside an HTML block, an unreferenced footnote
+# definition, text joined across `<br>` — and that class has no end while
+# two parsers are involved. So: cmark-gfm (the `cmarkgfm` binding, GitHub's
+# extensions plus footnotes, raw HTML kept) renders the body, and the
+# standard-library HTML parser walks the result. The block must be two
+# adjacent lines of a TOP-LEVEL <p> (only <details> may wrap it); anything
+# the HTML hides (comments, attributes, hidden / template / struck / pre
+# content, footnotes) never counts, and HTML that does not parse cleanly
+# (a construct still open at the end, an unbalanced tag) grants nothing.
 _BYPASS_TAG_LINE_RE = re.compile(r"bypass-lint:[ \t]*(?P<lint_name>[\w-]+)[ \t]*", re.IGNORECASE)
 _BYPASS_REASON_LINE_RE = re.compile(r"reason:[ \t]*(?P<reason>.*)", re.IGNORECASE)
 # A placeholder is ONE angle-bracket span and nothing else, once code
@@ -886,57 +892,180 @@ _BYPASS_REASON_LINE_RE = re.compile(r"reason:[ \t]*(?P<reason>.*)", re.IGNORECAS
 # own templates printed). `<changeme> is the documented value` is a reason.
 _PLACEHOLDER_RE = re.compile(r"<[^<>]*>|<>=?[^<>]*>")
 _TRAILING_PUNCT = " \t.,;:!?。，；：！？、"
-_MARKDOWN = None
+# Characters that render as nothing: a reason made of them is empty.
+_ZERO_WIDTH = dict.fromkeys(map(ord, "​‌‍⁠﻿"))
+_GFM_EXTENSIONS = ("table", "autolink", "tagfilter", "strikethrough", "tasklist")
+# Elements whose content a reader does not see as live prose.
+_INVISIBLE_TAGS = frozenset({"script", "style", "template", "textarea", "title",
+                             "del", "s", "strike", "pre"})
+# Elements that only change how text looks: a tag line may be wrapped in
+# them (`**bypass-lint:** x`) and still reads as one line. Any other element
+# inside a line (inline HTML such as <span>, an image, a link, code) cuts it.
+_FORMAT_TAGS = frozenset({"strong", "em", "b", "i"})
+_VOID_TAGS = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input",
+                        "link", "meta", "param", "source", "track", "wbr"})
 
 
-def _markdown_parser():
-    """CommonMark + the GFM table / strikethrough extensions, built once.
-    Raises ImportError when markdown-it-py is not installed."""
-    global _MARKDOWN
-    if _MARKDOWN is None:
-        from markdown_it import MarkdownIt
-        _MARKDOWN = MarkdownIt("commonmark").enable(["table", "strikethrough"])
-    return _MARKDOWN
+class _MarkupAnomaly(ValueError):
+    """The rendered HTML does not parse cleanly; visibility is undecidable."""
 
 
-def _inline_lines(children) -> List[str]:
-    """Render one paragraph's inline tokens to the text lines a reader sees.
-    Inline HTML and images are dropped (an attribute or alt text is not
-    prose), struck-through text is dropped (it reads as withdrawn), inline
-    code keeps its backticks so it can never begin a tag line."""
-    lines = [""]
-    struck = 0
-    for tok in children:
-        if tok.type == "s_open":
-            struck += 1
-        elif tok.type == "s_close":
-            struck = max(0, struck - 1)
-        elif tok.type in ("softbreak", "hardbreak"):
-            lines.append("")
-        elif struck:
-            continue
-        elif tok.type == "text":
-            lines[-1] += tok.content
-        elif tok.type == "code_inline":
-            lines[-1] += f"`{tok.content}`"
-    return lines
+def _render_gfm(pr_body: str) -> str:
+    """``pr_body`` rendered the way GitHub renders a PR description, before
+    its sanitizer. Raises ImportError when cmarkgfm is not installed."""
+    import cmarkgfm
+    from cmarkgfm.cmark import Options
+    options = (Options.CMARK_OPT_UNSAFE | Options.CMARK_OPT_FOOTNOTES
+               | Options.CMARK_OPT_GITHUB_PRE_LANG)
+    return cmarkgfm.markdown_to_html_with_extensions(
+        pr_body, options=options, extensions=list(_GFM_EXTENSIONS))
+
+
+class _TopLevelLines(HTMLParser):
+    """Collects the visible lines of every top-level <p>.
+
+    ``paragraphs`` is ``[[line, ...], ...]``; a line is a list of items:
+    ``("text", s, plain)`` — visible text, ``plain`` when only format
+    elements sit between it and the <p> — or ``("cut", mark)`` where an
+    element, comment or hidden content interrupts the line (``mark`` is a
+    backtick for <code>, else empty)."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack: list = []  # [(tag, invisible)]
+        self.paragraphs: list = []
+        self._para = None  # stack depth of the open top-level <p>
+        self._after_br = False
+        self.anomaly = ""
+
+    def _line(self) -> list:
+        return self.paragraphs[-1][-1]
+
+    def _cut(self, mark: str = "") -> None:
+        if self._para is not None:
+            self._line().append(("cut", mark))
+            self._after_br = False
+
+    def handle_starttag(self, tag, attrs):
+        names = {name for name, _ in attrs}
+        # Footnotes need no rule of their own: cmark-gfm drops unreferenced
+        # ones and puts the rest in <section><ol><li>, never a top-level <p>.
+        invisible = tag in _INVISIBLE_TAGS or "hidden" in names
+        if self._para is not None:
+            if tag == "br" and not invisible:
+                self.paragraphs[-1].append([])
+                self._after_br = True
+            elif invisible or tag not in _FORMAT_TAGS:
+                self._cut("`" if tag == "code" and not invisible else "")
+        elif (tag == "p" and not invisible
+              and all(t == "details" and not inv for t, inv in self.stack)):
+            self._para = len(self.stack)
+            self.paragraphs.append([[]])
+            self._after_br = False
+        if tag not in _VOID_TAGS:
+            self.stack.append((tag, invisible))
+
+    def handle_startendtag(self, tag, attrs):
+        # `<span/>` opens a span in HTML; only void elements are complete.
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if tag in _VOID_TAGS:
+            self._cut()
+            return
+        if not self.stack or self.stack[-1][0] != tag:
+            self.anomaly = self.anomaly or f"unbalanced </{tag}>"
+            return
+        _, invisible = self.stack.pop()
+        if self._para is not None and len(self.stack) == self._para:
+            self._para = None
+        elif invisible or tag not in _FORMAT_TAGS:
+            self._cut("`" if tag == "code" and not invisible else "")
+
+    def handle_data(self, data):
+        if self._para is None or any(inv for _, inv in self.stack):
+            return
+        plain = all(t in _FORMAT_TAGS for t, _ in self.stack[self._para + 1:])
+        if self._after_br and data.startswith("\n"):
+            data = data[1:]  # cmark writes a hard break as "<br />\n"
+        self._after_br = False
+        for i, piece in enumerate(data.split("\n")):
+            if i:
+                self.paragraphs[-1].append([])
+            if piece:
+                self._line().append(("text", piece, plain))
+
+    def handle_comment(self, data):
+        self._cut()
+
+    def handle_decl(self, decl):
+        self._cut()
+
+    def handle_pi(self, data):
+        self._cut()
+
+    def unknown_decl(self, data):
+        self._cut()
+
+
+def _top_level_paragraphs(pr_body: str) -> list:
+    """Item lines (see _TopLevelLines) of every top-level paragraph.
+    Raises ImportError without cmarkgfm, _MarkupAnomaly on HTML that does
+    not parse cleanly."""
+    parser = _TopLevelLines()
+    parser.feed(_render_gfm(pr_body))
+    if parser.rawdata.strip():
+        raise _MarkupAnomaly(f"markup left open at the end: {parser.rawdata.strip()[:40]!r}")
+    if parser.anomaly:
+        raise _MarkupAnomaly(parser.anomaly)
+    if parser.stack:
+        raise _MarkupAnomaly(f"<{parser.stack[-1][0]}> never closed")
+    return parser.paragraphs
+
+
+def _render_line(line) -> str:
+    return "".join(item[1] for item in line)
 
 
 def top_level_paragraph_lines(pr_body: str) -> List[List[str]]:
-    """The lines of every top-level paragraph of ``pr_body``, as rendered
-    text, one list per paragraph. Raises ImportError without markdown-it-py."""
-    tokens = _markdown_parser().parse(pr_body)
-    out = []
-    for prev, tok in zip(tokens, tokens[1:]):
-        if (tok.type == "inline" and prev.type == "paragraph_open"
-                and prev.level == 0):
-            out.append(_inline_lines(tok.children or []))
-    return out
+    """The lines of every top-level paragraph of ``pr_body`` as a reader
+    sees them (inline code keeps its backticks), one list per paragraph.
+    Raises like _top_level_paragraphs."""
+    return [[_render_line(line) for line in para] for para in _top_level_paragraphs(pr_body)]
+
+
+def _tag_line_text(line):
+    """The line's text if it is plain visible text only; else None. Text is
+    never joined across a cut: `bypass-<br>lint:` is not a tag."""
+    if not line or any(item[0] != "text" or not item[2] for item in line):
+        return None
+    return "".join(item[1] for item in line)
+
+
+def _reason_line_text(line):
+    """The rendered line if ``reason:`` sits whole in the plain text that
+    opens it, before any cut; else None."""
+    head = ""
+    for item in line:
+        if item[0] != "text" or not item[2]:
+            break
+        head += item[1]
+    if not head.lstrip().lower().startswith("reason:"):
+        return None
+    return _render_line(line)
 
 
 def _is_placeholder(reason: str) -> bool:
     core = reason.replace("`", "").strip().rstrip(_TRAILING_PUNCT).strip()
     return not core or bool(_PLACEHOLDER_RE.fullmatch(core))
+
+
+def bypass_template(lint_name: str, why: str) -> str:
+    """The bypass block a tool prints for the operator to paste into the PR
+    description: both lines at column 1, a blank line on either side. An
+    indented copy would be a Markdown code block, which parse_bypass_tag
+    does not read (#4442) — so no tool hand-writes this block."""
+    return f"\n\nbypass-lint: {lint_name}\nreason: <{why}>\n\n"
 
 
 def parse_bypass_tag(pr_body, lint_name: str):
@@ -946,26 +1075,37 @@ def parse_bypass_tag(pr_body, lint_name: str):
     Spec from lint-policy.md §4: in a top-level paragraph, one line is
     exactly ``bypass-lint: <name>`` and the next line of the same paragraph
     is ``reason: <text>``, the text on that line and not only an
-    ``<angle-bracket placeholder>``. Optional ``issue: #NN`` after. Matched
+    ``<angle-bracket placeholder>`` or zero-width characters. Optional
+    ``issue: #NN`` after. The label, name and ``reason:`` match
     case-insensitively.
 
-    Fail-closed: without markdown-it-py nothing is visible, so no bypass is
-    granted, and the reason is printed to stderr — never a regex fallback.
+    Fail-closed, with the cause on stderr — never a regex fallback: without
+    cmarkgfm nothing is visible, and a body whose rendered HTML does not
+    parse cleanly grants no bypass.
     """
     if not pr_body:
         return None
     try:
-        paragraphs = top_level_paragraph_lines(pr_body)
+        paragraphs = _top_level_paragraphs(pr_body)
     except ImportError as exc:
-        print(f"WARN: bypass-lint ignored — markdown-it-py is not installed ({exc}); "
+        print(f"WARN: bypass-lint ignored — cmarkgfm is not installed ({exc}); "
               "install it with -c requirements/ci-constraints.txt", file=sys.stderr)
+        return None
+    except _MarkupAnomaly as exc:
+        if "bypass-lint" in pr_body.lower():
+            print(f"WARN: bypass-lint ignored — the PR description's HTML does not "
+                  f"parse cleanly ({exc}); close every HTML tag and comment",
+                  file=sys.stderr)
         return None
     for lines in paragraphs:
         for tag_line, reason_line in zip(lines, lines[1:]):
-            tag = _BYPASS_TAG_LINE_RE.fullmatch(tag_line.strip())
+            tag = _BYPASS_TAG_LINE_RE.fullmatch((_tag_line_text(tag_line) or "").strip())
             if not tag or tag.group("lint_name").lower() != lint_name.lower():
                 continue
-            m = _BYPASS_REASON_LINE_RE.fullmatch(reason_line.strip())
-            if m and not _is_placeholder(m.group("reason")):
-                return m.group("reason").strip()
+            m = _BYPASS_REASON_LINE_RE.fullmatch((_reason_line_text(reason_line) or "").strip())
+            if not m:
+                continue
+            reason = m.group("reason").translate(_ZERO_WIDTH).strip()
+            if not _is_placeholder(reason):
+                return reason
     return None

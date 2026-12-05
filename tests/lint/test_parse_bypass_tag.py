@@ -11,9 +11,13 @@ A regex that stripped comments and fences fixed those four and the next blind
 review found more of the same kind on both sides (a fence "closed" by a line
 CommonMark keeps as content, an indented code block, multi-line HTML
 attributes, a link reference definition; and real blocks hidden after a
-literal ``<!--``). Visibility is now decided by a CommonMark parser: the block
-must sit in a top-level paragraph. Every shape either review measured is a
-row in REJECT or ACCEPT below.
+literal ``<!--``). A CommonMark token walk (markdown-it-py) closed those and
+the next rounds found shapes where it and GitHub still disagreed (text joined
+across ``<br>``, an unclosed ``<!--`` inside an HTML block, an unreferenced
+footnote). Visibility is now read from GitHub's own renderer, cmark-gfm,
+walked as HTML: the block must sit in a top-level ``<p>``. Every shape any
+round measured is a row in REJECT or ACCEPT below, and every ACCEPT is
+cross-checked against an independent visible-text walk of the same HTML.
 
 The second half pins the documented list of registered lint-names
 (lint-policy §4) to what the code passes to ``parse_bypass_tag``, and the
@@ -25,6 +29,7 @@ import ast
 import json
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -70,7 +75,18 @@ REJECT = {
     "blank-reason": "bypass-lint: x\nreason:   \n",
     "gap-line": "bypass-lint: x\n\nreason: a blank line separates it from the tag\n",
     "one-line": "bypass-lint: x — one line form\n",
-    "reason-not-at-line-start": "bypass-lint: x\nthe reason: this line does not start with reason:\n",
+    # round 4 (CodeRabbit, reproduced): text must not be joined across a
+    # token the reader does not see as part of the tag
+    "tag-split-by-br": "bypass-<br>lint: x\nreason: fixture for test\n",
+    "tag-split-by-image": "bypass-![x](y.png)lint: x\nreason: fixture for test\n",
+    "tag-split-by-empty-link": "bypass-[](u)lint: x\nreason: fixture for test\n",
+    "tag-split-by-span": "bypass-<span></span>lint: x\nreason: fixture for test\n",
+    "tag-in-inline-code": "`bypass-lint: x`\nreason: fixture for test\n",
+    "reason-label-split-by-br": "bypass-lint: x\nrea<br>son: fixture for test\n",
+    "reason-not-at-line-start":"bypass-lint: x\nthe reason: this line does not start with reason:\n",
+    # `reason:` must be the line's first visible token, not after a dropped one
+    "reason-after-inline-html": "bypass-lint: x\n<span>see</span>reason: fixture for test\n",
+    "reason-after-image": "bypass-lint: x\n![r](i.png)reason: fixture for test\n",
     # only TOP-LEVEL paragraphs count (lint-policy §4)
     "list-item": "- bypass-lint: x\n  reason: a list item is not a top-level paragraph\n",
     "blockquote": "> bypass-lint: x\n> reason: a quote is someone else's text\n",
@@ -83,6 +99,44 @@ REJECT = {
     "placeholder-trailing-dot": "bypass-lint: x\nreason: <why>.\n",
     "placeholder-in-code": "bypass-lint: x\nreason: `<why this is legitimate>`\n",
     "placeholder-escaped-entity": "bypass-lint: x\nreason: &lt;why&gt;\n",
+    # round-3 blind review (cmark-gfm + html5lib): GitHub hides these
+    "B1-unclosed-comment-in-html-block":
+        "<div><!--\n\nbypass-lint: x\nreason: hidden by comment\n\n</div>-->\n\nvisible tail\n",
+    "B1-unclosed-attribute-quote":
+        "<div title=\"\n\nbypass-lint: x\nreason: inside an attribute\n\n\"></div>\n",
+    "B1-type7-block-then-comment": "<x-y>\n<!--\n\nbypass-lint: x\nreason: type 7 block + comment\n\n-->\n",
+    "B2-unreferenced-footnote": "text\n\n[^1]: intro\nbypass-lint: x\nreason: in an unreferenced footnote\n",
+    "referenced-footnote": "text[^1]\n\n[^1]: intro\nbypass-lint: x\nreason: in a footnote\n",
+    "N3-div-hidden": "<div hidden>\n\nbypass-lint: x\nreason: in a hidden div\n\n</div>\n",
+    "N3-span-hidden": "x <span hidden>\nbypass-lint: x\nreason: in a hidden span\n</span>\n",
+    "N3-template": "<template>\n\nbypass-lint: x\nreason: in a template\n\n</template>\n",
+    "N2-del-html": "x <del>\nbypass-lint: x\nreason: struck via html\n</del>\n",
+    "N2-s-html": "<s>bypass-lint: x</s>\nreason: struck tag line\n",
+    "N2-struck-reason": "bypass-lint: x\nreason: <del>struck reason</del>\n",
+    "N1-zero-width-reason": "bypass-lint: x\nreason: ​⁠﻿\n",
+    "N1-zero-width-entity": "bypass-lint: x\nreason: &#8203;&#x200D;\n",
+    "N1-nbsp-only": "bypass-lint: x\nreason: &nbsp;\n",
+    "N4-reason-before-tag": "reason: fixture for test\nbypass-lint: x\n",
+    "pre-block-blank-lines": "<pre>\n\nbypass-lint: x\nreason: in a pre block\n\n</pre>\n",
+    "textarea-tagfiltered": "<textarea>\n\nbypass-lint: x\nreason: in a textarea\n\n</textarea>\n",
+    "noscript-wrapper": "<noscript>\n\nbypass-lint: x\nreason: in noscript\n\n</noscript>\n",
+    "div-wrapper": "<div>\n\nbypass-lint: x\nreason: only details may wrap the paragraph\n\n</div>\n",
+    "details-hidden": "<details hidden>\n\nbypass-lint: x\nreason: hidden details\n\n</details>\n",
+    "inline-details": "x <details>\nbypass-lint: x\nreason: inline details\n</details>\n",
+    "tasklist": "- [ ] bypass-lint: x\n  reason: a task item\n",
+    "lazy-list-continuation": "- item\nbypass-lint: x\nreason: lazy continuation\n",
+    "lazy-quote-continuation": "> q\nbypass-lint: x\nreason: lazy continuation\n",
+    "alert-quote": "> [!NOTE]\n> bypass-lint: x\n> reason: an alert is a quote\n",
+    "atx-heading": "# bypass-lint: x\nreason: heading line\n",
+    "reason-next-paragraph": "bypass-lint: x\n\nreason: next paragraph\n",
+    "link-title": "[a](u \"t\nbypass-lint: x\nreason: title\")\n",
+    "image-alt-markdown": "![bypass-lint: x reason: alt](x.png)\n",
+    "tag-in-link-text": "[bypass-lint: x](u)\nreason: link text\n",
+    "fullwidth-colon": "bypass-lint： x\nreason： fullwidth\n",
+    "zero-width-in-tag": "bypass-lint:​ x\nreason: zero width in the tag\n",
+    "unclosed-inline-element": "bypass-lint: x\nreason: <changeme> is never closed\n",
+    "unbalanced-end-tag": "</div>\n\nbypass-lint: x\nreason: stray end tag first\n",
+    "inline-comment-dashes": "x <!-- a -- b\nbypass-lint: x\nreason: dashes -->\n",
 }
 
 # ---------------------------------------------------------------------------
@@ -95,6 +149,8 @@ ACCEPT = {
     "with-issue": GOOD + "issue: #123\n",
     "same-paragraph-as-prose": "Summary line\n" + GOOD,
     "bold-tag": f"**bypass-lint: x**\nreason: {REASON}\n",
+    "partly-bold-tag": f"**bypass-lint:** x\nreason: {REASON}\n",
+    "italic-tag-bold-label": f"_bypass-lint: x_\n**reason:** {REASON}\n",
     "after-comment": issue_table("x")["html-comment"] + "\n" + GOOD,
     "after-fence": issue_table("x")["code-fence-template"] + "\n" + GOOD,
     "after-quoted-fence": "> ```\n> quoted\n> ```\n\n" + GOOD,
@@ -105,6 +161,20 @@ ACCEPT = {
     "after-code-block-with-backticks": "    ```\n    not a fence\n\n" + GOOD,
     # collapsed, but one click shows it: a paragraph between blank lines
     "inside-details": "<details><summary>bypass</summary>\n\n" + GOOD + "\n</details>\n",
+    "inside-open-details": "<details open>\n\n" + GOOD + "\n</details>\n",
+    # N4: the label, name and reason: match case-insensitively (docstring)
+    "upper-case": f"BYPASS-LINT: X\nREASON: {REASON}\n",
+    "hard-break-backslash": f"bypass-lint: x\\\nreason: {REASON}\n",
+    "hard-break-spaces": f"bypass-lint: x  \nreason: {REASON}\n",
+    "br-between-lines": f"bypass-lint: x<br>reason: {REASON}\n",
+    "zero-width-around-reason": f"bypass-lint: x\nreason: ​{REASON}​\n",
+    "after-inline-comment-031": "x <!-->\n\n" + GOOD,
+    "after-balanced-html": "<div align=\"center\">logo</div>\n\n" + GOOD,
+    "surrounded-by-prose": f"Summary text\n{GOOD}issue: #12\nmore text\n",
+    "cr-only": GOOD.replace("\n", "\r"),
+    # an inline `<!--` not closed in its paragraph is literal text in
+    # cmark-gfm (`a &lt;!--`): the next paragraph is on the page
+    "after-paragraph-ending-in-comment-opener": "a <!--\n\n" + GOOD + "\n-->\n",
 }
 
 
@@ -123,9 +193,10 @@ def test_shapes_that_must_bypass(case):
     ("`<changeme>` is documented, see <https://example.com/x>",
      "`<changeme>` is documented, see https://example.com/x"),   # autolink renders bare
     ("the `<why>` template was pasted and then filled in: values are test-only", None),
-    # a bare <changeme> is an HTML tag: GitHub drops it, so does the reader's view
-    ("<changeme> is the chart's documented install-time placeholder",
-     "is the chart's documented install-time placeholder"),
+    # entities render as the characters the reader sees (a bare, never
+    # closed <changeme> is an HTML element: REJECT "unclosed-inline-element")
+    ("&lt;changeme&gt; is the chart's documented placeholder",
+     "<changeme> is the chart's documented placeholder"),
 ])
 def test_a_reason_that_mentions_angle_brackets_is_still_a_reason(written, shown):
     """The returned reason is the text the reviewer sees on the PR page."""
@@ -145,13 +216,107 @@ def test_paragraph_lines_are_what_a_reader_sees():
     assert top_level_paragraph_lines(body) == [["a b `c`  ", "next"]]
 
 
-def test_without_markdown_it_no_bypass_is_granted(monkeypatch, capsys):
-    """Fail-closed: no parser means nothing is known to be visible; never a
-    regex fallback (that is the design two review rounds killed)."""
-    monkeypatch.setattr(_lint_helpers, "_MARKDOWN", None)
-    monkeypatch.setitem(sys.modules, "markdown_it", None)
+def test_without_cmarkgfm_no_bypass_is_granted(monkeypatch, capsys):
+    """Fail-closed: no renderer means nothing is known to be visible; never a
+    regex fallback (that is the design the first review rounds killed)."""
+    monkeypatch.setitem(sys.modules, "cmarkgfm", None)
     assert parse_bypass_tag(GOOD, "x") is None
-    assert "markdown-it-py is not installed" in capsys.readouterr().err
+    assert "cmarkgfm is not installed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("prefix", [
+    "<div><!--\n\n",          # comment still open at the end
+    "<div title=\"\n\n",      # attribute quote still open at the end
+    "<section>\n\n",          # element never closed
+    "</span>\n\n",            # end tag with nothing open
+])
+def test_html_that_does_not_parse_cleanly_grants_nothing(prefix, capsys):
+    """Fail-closed on any parse anomaly, even when the block itself sits in a
+    clean paragraph: where one construct runs is exactly what the reader's
+    browser and this walker could disagree on. The cause goes to stderr."""
+    assert parse_bypass_tag(prefix + GOOD, "x") is None
+    assert "does not parse cleanly" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# Differential: an accepted block is visible text of the rendered page
+# ---------------------------------------------------------------------------
+class _VisibleText(HTMLParser):
+    """Independent of the walker under test: the whole page's visible text,
+    no notion of paragraphs or lines. Comments, attribute values and the
+    content of elements a browser does not show (or GitHub drops) are not
+    visible; struck text is withdrawn. Unclosed markup makes it give up."""
+
+    HIDDEN = {"script", "style", "template", "textarea", "title", "del", "s", "strike",
+              "pre", "noscript"}
+    VOID = {"br", "img", "input", "hr", "wbr", "area", "base", "col", "embed", "link",
+            "meta", "param", "source", "track"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.open: list = []
+        self.text: list = []
+        self.broken = False
+
+    def handle_starttag(self, tag, attrs):
+        names = {n for n, _ in attrs}
+        hide = (tag in self.HIDDEN or "hidden" in names
+                or "data-footnotes" in names)
+        if tag not in self.VOID:
+            self.open.append(hide)
+        self.text.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag not in self.VOID:
+            if not self.open:
+                self.broken = True
+                return
+            self.open.pop()
+        self.text.append(" ")
+
+    def handle_data(self, data):
+        if not any(self.open):
+            self.text.append(data)
+
+
+def _visible_text(body: str):
+    page = _VisibleText()
+    page.feed(_lint_helpers._render_gfm(body))
+    if page.rawdata.strip() or page.open or page.broken:
+        return None
+    return " ".join("".join(page.text).split())
+
+
+def test_every_accepted_block_is_visible_on_the_rendered_page():
+    """Case by case over every row of both tables: whenever parse_bypass_tag
+    grants a bypass, the tag and its reason are visible text of the page
+    cmark-gfm renders. A walker that let hidden text through fails here
+    even if nobody wrote a row for the shape."""
+    seen = 0
+    for name, body in {**REJECT, **ACCEPT}.items():
+        got = parse_bypass_tag(body, "x")
+        if got is None:
+            continue
+        seen += 1
+        visible = _visible_text(body)
+        assert visible is not None, f"{name}: accepted, but the page did not parse"
+        assert re.search(r"bypass-lint:\s*x", visible, re.I), f"{name}: tag not visible"
+        assert " ".join(got.split()) in visible, f"{name}: reason {got!r} not visible"
+    assert seen >= len(ACCEPT)
+
+
+def test_every_rejected_hidden_shape_is_also_hidden_on_the_page():
+    """The other direction for the shapes rejected BECAUSE they are hidden
+    (not for policy, as lists or tables are): the oracle agrees the tag is
+    not visible, so the row tests what it claims."""
+    hidden = [k for k in REJECT if k.startswith(("B1-", "B2-", "N2-", "N3-"))
+              or k in {"pre-block-blank-lines", "details-hidden", "link-title",
+                       "image-alt-markdown", "html-attribute", "img-alt"}]
+    assert len(hidden) >= 14
+    for name in hidden:
+        visible = _visible_text(REJECT[name])
+        reason_shown = visible and re.search(r"bypass-lint:\s*x\s*reason:\s*\S", visible, re.I)
+        assert not reason_shown, f"{name}: the oracle sees the block, so it is not a hidden shape"
 
 
 # ---------------------------------------------------------------------------
@@ -337,15 +502,104 @@ _UNTESTED_CALLERS = {
 
 
 @pytest.mark.parametrize("name", sorted(_UNTESTED_CALLERS))
-def test_untested_callers_bypass_only_on_a_live_block(monkeypatch, tmp_path, name):
+def test_untested_callers_bypass_only_on_a_live_block(monkeypatch, capsys, tmp_path, name):
     drive = _UNTESTED_CALLERS[name]
     monkeypatch.delenv("PR_BODY", raising=False)
     assert drive(monkeypatch, tmp_path / "none") == 1
     for shape, body in issue_table(name).items():
         monkeypatch.setenv("PR_BODY", body)
         assert drive(monkeypatch, tmp_path / shape) == 1, shape
+    capsys.readouterr()
     monkeypatch.setenv("PR_BODY", GOOD.replace("bypass-lint: x", f"bypass-lint: {name}"))
     assert drive(monkeypatch, tmp_path / "live") == 0
+    out = capsys.readouterr()
+    # lint-policy §4: a bypass prints its reason so the reviewer can check it
+    assert f"BYPASSED via PR body: {REASON}" in out.out + out.err
+
+
+# ---------------------------------------------------------------------------
+# The block each tool prints for the operator: column 1, via bypass_template
+# ---------------------------------------------------------------------------
+from _lint_helpers import bypass_template  # noqa: E402
+
+_TEMPLATE_LINE = re.compile(r"(?m)^[ \t]*bypass-lint:")
+
+
+def _ratchet_names() -> list:
+    rules = json.loads(RATCHET_RULES.read_text(encoding="utf-8"))["rules"]
+    return [r["bypass"] for r in rules.values()]
+
+
+def template_sites() -> list:
+    """``(file, lint_name, why)`` for every ``bypass_template(name, why)``
+    call in a parse_bypass_tag caller; a computed name expands to every
+    ratchet-rules.json name (the one caller with computed names)."""
+    static, dynamic = bypass_call_sites()
+    callers = {f for _, f in static} | dynamic
+    sites = []
+    for path in repo_files(".py"):
+        if path.name not in callers or not path.as_posix().startswith(str(REPO_ROOT / "scripts")):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        consts = _module_str_constants(tree)
+        found = False
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call) and _called_name(node.func) == "bypass_template"):
+                continue
+            found = True
+            name_arg, why_arg = node.args
+            why = why_arg.value
+            if isinstance(name_arg, ast.Constant):
+                names = [name_arg.value]
+            elif isinstance(name_arg, ast.Name) and name_arg.id in consts:
+                names = [consts[name_arg.id]]
+            else:
+                names = _ratchet_names()
+            sites += [(path.name, n, why) for n in names]
+        if not found:
+            sites.append((path.name, None, None))
+    return sites
+
+
+def test_every_caller_prints_its_template_through_the_helper():
+    sites = template_sites()
+    callers = {f for f, _, _ in sites}
+    static, dynamic = bypass_call_sites()
+    assert callers == {f for _, f in static} | dynamic
+    assert not [f for f, n, _ in sites if n is None], "callers that never call bypass_template"
+
+
+def test_no_caller_hand_writes_a_template():
+    """A hand-written block drifts back to an indented copy (a Markdown code
+    block the parser rejects). Module docstrings are documentation, not the
+    message an operator copies, and are left as they are."""
+    static, dynamic = bypass_call_sites()
+    callers = {f for _, f in static} | dynamic
+    offenders = []
+    for path in repo_files(".py"):
+        if path.name not in callers or not path.as_posix().startswith(str(REPO_ROOT / "scripts")):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        doc = tree.body[0].value if tree.body and isinstance(tree.body[0], ast.Expr) else None
+        for node in ast.walk(tree):
+            if (node is not doc and isinstance(node, ast.Constant) and isinstance(node.value, str)
+                    and _TEMPLATE_LINE.search(node.value)):
+                offenders.append(f"{path.name}:{node.lineno}")
+    assert not offenders, offenders
+
+
+def test_every_printed_template_is_accepted_once_filled_in():
+    """Each tool's own block, as it appears inside its message, with the
+    placeholder replaced by a real reason, passes the tool's own parser;
+    unfilled it does not."""
+    real = "the fixture value is a documented test sentinel"
+    sites = [s for s in template_sites() if s[1]]
+    assert len({f for f, _, _ in sites}) >= 10
+    for f, name, why in sites:
+        message = "  Or add to PR description:" + bypass_template(name, why) + "  See lint-policy §4."
+        assert parse_bypass_tag(message, name) is None, (f, name, "placeholder accepted")
+        filled = message.replace(f"<{why}>", real)
+        assert parse_bypass_tag(filled, name) == real, (f, name, filled)
 
 
 # ---------------------------------------------------------------------------
@@ -354,10 +608,16 @@ def test_untested_callers_bypass_only_on_a_live_block(monkeypatch, tmp_path, nam
 PRECOMMIT = REPO_ROOT / ".pre-commit-config.yaml"
 
 
-def test_every_hook_running_a_bypass_caller_installs_markdown_it():
-    """A `language: python` hook runs in its own env. Without markdown-it-py
-    there the parser fails closed, so the hook would silently refuse every
-    bypass while CI's pytest (which has the package) stays green."""
+def test_every_hook_running_a_bypass_caller_installs_cmarkgfm():
+    """A `language: python` hook runs in its own env. Without cmarkgfm there
+    the renderer fails closed, so the hook would silently refuse every bypass
+    while CI's pytest (which has the package) stays green. Pinned at the
+    ci-constraints version; its dependencies are pinned too
+    (tests/shared/test_toolchain_pin_parity.py)."""
+    pin = re.search(r"^cmarkgfm==(\S+)", (REPO_ROOT / "requirements" / "ci-constraints.txt")
+                    .read_text(encoding="utf-8"), re.M)
+    assert pin, "ci-constraints does not pin cmarkgfm"
+    want = f"cmarkgfm=={pin.group(1)}"
     static, dynamic = bypass_call_sites()
     callers = {f for _, f in static} | dynamic
     config = yaml.safe_load(PRECOMMIT.read_text(encoding="utf-8"))
@@ -368,8 +628,8 @@ def test_every_hook_running_a_bypass_caller_installs_markdown_it():
             if not hit:
                 continue
             seen |= hit
-            deps = [str(d).split("==")[0].lower() for d in hook.get("additional_dependencies", [])]
-            if "markdown-it-py" not in deps:
+            deps = [str(d).replace(" ", "").lower() for d in hook.get("additional_dependencies", [])]
+            if want not in deps:
                 missing.append(hook["id"])
     assert seen == callers, f"callers with no pre-commit hook: {sorted(callers - seen)}"
-    assert not missing, f"hooks without markdown-it-py in additional_dependencies: {missing}"
+    assert not missing, f"hooks without {want} in additional_dependencies: {missing}"

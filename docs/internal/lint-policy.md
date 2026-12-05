@@ -126,13 +126,16 @@ issue: #<NN>  (optional — 若需後續追蹤)
 
 **怎樣才算**（實作在 `scripts/tools/lint/_lint_helpers.py` 的 `parse_bypass_tag()`，各 lint 共用，測試在 `tests/lint/test_parse_bypass_tag.py`；#4442）：
 
-- 只認**頂層段落**：PR 描述以 CommonMark（加 GFM 表格、刪除線）解析，區塊必須是某個最外層段落裡的兩行。以下都不算：fenced code（```` ``` ````、`~~~`，含清單或引用裡的）、縮排 4 格以上的 code block、HTML 註解與其他 HTML 區塊（例如 `<script>` 開頭到下一個空行）、行內 HTML 的屬性與 `<img alt>`、link reference definition（`[//]: # (...)`）、清單項目、引用（`>`）、表格、刪除線、緊接 `---` 而變成標題的兩行。註解在 PR 頁面上看不到，reviewer 無從對照；code block 是引用的範例；清單、引用與表格裡的文字是引述或摘要，放行要寫成作者自己的一段話。`<details>` 與 `</details>` 之間以空行隔開的段落仍是頂層段落，照算（點開就看得到）。
-- ⚠️ 工具失敗訊息印的範本前面有 4 格縮排；照貼在空行之後會成為 code block 而不算，貼上後把縮排拿掉。
-- 段落裡某一行恰好是 `bypass-lint: <name>`（可用粗體等強調），同一段落的下一行是 `reason: <理由>`，理由寫在同一行、只取這一行。`xbypass-lint:`、寫在同一行的 `bypass-lint: <name> — 理由`、空的 `reason:`、中間隔空行，都不算。
-- 理由去掉反引號、頭尾空白與結尾標點後，若只剩一個角括號佔位字（`<why ...>`、`<理由>`、`` `<why>` ``、`<why>.` 這類範本）就不算；提到 `` `<changeme>` `` 之類字面值的理由照算。取到的理由是 PR 頁面上看得到的文字：沒用反引號包住的 `<changeme>` 會被當成 HTML 標籤、不出現在畫面上，也不出現在理由裡。
-- 解析器是 `markdown-it-py`（版號釘在 `requirements/ci-constraints.txt`，讀 PR 描述的 pre-commit hook 在 `additional_dependencies` 釘同一版）。import 不到時一律不放行，並在 stderr 印出原因。
+- 判斷「看得到」用的是 GitHub 自己的 Markdown 函式庫：PR 描述先以 cmark-gfm（`cmarkgfm`；GFM 表格、刪除線、自動連結、tagfilter、task list，加上註腳，保留原始 HTML）轉成 HTML，再以 HTML 解析器讀出畫面上的文字。不另寫一套近似 GitHub 的解析器，因為兩套解析器之間的歧異沒有盡頭。
+- 只認**頂層段落**：區塊必須是某個最外層 `<p>` 裡相鄰的兩行，外層只容許 `<details>`（點開就看得到，`<details>` 與 `</details>` 之間以空行隔開的段落照算）。以下都不算：fenced code 與縮排 4 格以上的 code block、`<pre>`、HTML 註解、HTML 屬性值與 `<img alt>`、`<script>`／`<style>`／`<template>`／`<textarea>`／`<title>` 的內容、帶 `hidden` 屬性的元素、刪除線（`~~`、`<del>`、`<s>`、`<strike>`）、註腳（有無引用都一樣）、包在 `<div>` 等其他元素裡的段落、清單項目與 task list、引用（`>`，含 `> [!NOTE]`）、表格、標題（含緊接 `---` 而變成標題的兩行）、連結文字。註解與隱藏內容在 PR 頁面上看不到，reviewer 無從對照；code block 是引用的範例；清單、引用與表格裡的文字是引述或摘要，放行要寫成作者自己的一段話。
+- **HTML 解析不乾淨就整份不放行**：轉出的 HTML 在結尾仍有沒收尾的註解或屬性引號、有沒關閉的元素，或出現對不上的結束標籤時，哪些文字看得到無法確定，PR 描述裡任何 bypass 都不算，並在 stderr 印出原因。`<changeme>` 這種沒有關閉的角括號字也算在內，要寫字面值請用反引號包住。
+- 段落裡某一行恰好是 `bypass-lint: <name>`，緊接的下一行是 `reason: <理由>`，理由寫在同一行、只取這一行。換行可以是一般換行、硬換行（行尾兩個空白或 `\`）或 `<br>`。`xbypass-lint:`、寫在同一行的 `bypass-lint: <name> — 理由`、空的 `reason:`、`reason:` 在前、中間隔空行，都不算。標籤、名稱與 `reason:` 不分大小寫。
+- 標籤那一行只能是純文字（可整行或部分加粗、斜體）；`reason:` 必須出現在該行開頭的純文字裡。行內 HTML（含 `<br>`）、圖片、連結、code span、註解夾在中間的不算：文字不會跨過畫面上不顯示或另成一塊的元素拼接起來。
+- 理由去掉零寬字元（U+200B、U+200C、U+200D、U+2060、U+FEFF）、反引號、頭尾空白與結尾標點後，若是空的，或只剩一個角括號佔位字（`<why ...>`、`<理由>`、`` `<why>` ``、`<why>.` 這類範本），就不算；提到 `` `<changeme>` `` 之類字面值的理由照算。取到的理由是 PR 頁面上看得到的文字。
+- 工具失敗訊息印的範本頂格、前後有空行，照貼後只要把 `<...>` 換成理由即可。
+- 依賴是 `cmarkgfm`（與它的 `cffi`、`pycparser`，版號都釘在 `requirements/ci-constraints.txt`；讀 PR 描述的 pre-commit hook 在 `additional_dependencies` 釘同一組版本，由 `tests/shared/test_toolchain_pin_parity.py` 檢查）。import 不到時一律不放行，並在 stderr 印出原因。
 - 理由不設最低長度。字數在中英文之間沒有一致的量法，`"word " * 31` 這種湊數也擋不住；把關的是 reviewer 對照 lint 列出的每一筆確認理由站得住。
-- CRLF 換行（GitHub 網頁編輯器送出的格式）照常解析。
+- CRLF 換行（GitHub 網頁編輯器送出的格式）與單獨的 CR 照常解析。
 
 **已註冊的 bypass lint-name**（lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串；本清單與 `scripts/` 下的呼叫點由 `tests/lint/test_parse_bypass_tag.py` 雙向比對，不一致就紅）：
 
@@ -152,7 +155,7 @@ issue: #<NN>  (optional — 若需後續追蹤)
 1. CI 的 step 把 `${{ github.event.pull_request.body }}` 放進環境變數 `PR_BODY`（部分工具另收 `--pr-body-file`）；本地跑 pre-commit 或腳本時同樣以 `PR_BODY='…'` 帶入。
 2. lint 照常列出所有發現，再用 `parse_bypass_tag()` 找自己的 lint-name。
 3. 找到有效區塊 → 印出 `⚠️  BYPASSED via PR body: <理由>`，結束碼 0，check 是**綠燈**（GitHub check 沒有黃燈狀態），理由只在 CI log 裡；reviewer 對照 PR 描述與 log 確認。上面註明不吃 bypass 的情況照樣紅。
-4. 主 `CI` workflow 不吃 PR body 的 `edited` 事件：改了描述要重跑 job 或再 push 才會生效。
+4. CI 讀的是觸發事件 payload 裡的 `github.event.pull_request.body`，主 `CI` workflow 也不吃 `edited` 事件：改了描述之後要再 push 一個 commit；重跑 job 沿用原事件的 payload，讀不到新的描述。
 5. PR template 自動 link 到本文件 §4
 
 ### Bypass 不適用 (a) / (c)

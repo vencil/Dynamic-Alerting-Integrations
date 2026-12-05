@@ -86,6 +86,7 @@ import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
+    bypass_template,
     parse_bypass_tag,
     resolve_diff_base_labeled,
 )
@@ -255,9 +256,9 @@ def removed_rules(rules: Dict[str, str], base_rules: Dict[str, str], label: str,
                   "   a reviewer must confirm the rule may leave the ratchet.\n")
             continue
         failed = True
-        print(f"✗ removing a ratcheted rule needs, in the PR description "
-              f"(docs/internal/lint-policy.md §4):\n    bypass-lint: {name}\n"
-              "    reason: <why this rule leaves the ratchet>\n")
+        print("✗ removing a ratcheted rule needs, in the PR description "
+              "(docs/internal/lint-policy.md §4):"
+              + bypass_template(name, "why this rule leaves the ratchet"))
     return failed
 
 
@@ -436,9 +437,8 @@ def _report_exemptions(added: List[Dict], rules: Dict[str, str], base_rules,
             failed = True
             print(f"\n✗ {len(grown)} file(s) with more {rule} exemptions than {label}.\n"
                   "Use a --da-* token instead. If the exemption is deliberate, add to the\n"
-                  "PR description (docs/internal/lint-policy.md §4):\n"
-                  f"    bypass-lint: {name}\n"
-                  "    reason: <why these exemptions are legitimate>")
+                  "PR description (docs/internal/lint-policy.md §4):"
+                  + bypass_template(name, "why these exemptions are legitimate"))
         print()
     return failed
 

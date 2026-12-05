@@ -135,7 +135,7 @@ repos:
         language: python
         pass_filenames: false
         files: '(^|/)Dockerfile(\.[^/]+)?$|(^|/)\.dockerignore$|^scripts/tools/(lint/check_iac_vibe_rules|lint/_iac_warn_baseline|_lib_engine)\.py$|^docs/internal/iac-lint-baseline\.md$'
-        additional_dependencies: ['pathspec', 'markdown-it-py==4.3.0', 'mdurl==0.1.2']
+        additional_dependencies: ['pathspec', 'cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
 
       # --- Container/k8s IaC SAST Layer 2 (#448 / TRK-312) ---
       # Helm template security: `helm template <chart> | kube-linter` (Mode B)
@@ -171,7 +171,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_helm_values_secrets.py --ci
         language: python
         # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['markdown-it-py==4.3.0', 'mdurl==0.1.2']
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         # Any helm YAML (values + ALL templates incl ConfigMaps + top-level
         # overlays) + raw k8s/ manifests — the wrapper scopes precisely; this
@@ -229,7 +229,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_env_bool_parsers.py --ci
         language: python
         # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['markdown-it-py==4.3.0', 'mdurl==0.1.2']
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         files: '\.go$'
         # Vendored upstream gopkg.in/yaml.v3 (#2681) is not this repo's code: it
         # must stay byte-identical to go.yaml.in/yaml/v3 v3.0.5 + one pinned hunk
@@ -285,7 +285,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ad_hoc_git_scripts.py
         language: python
         # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['markdown-it-py==4.3.0', 'mdurl==0.1.2']
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: \.(?i:bat|ps1|cmd)$
 
@@ -294,7 +294,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_bat_ascii_purity.py
         language: python
         # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['markdown-it-py==4.3.0', 'mdurl==0.1.2']
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: true
         files: ^scripts/ops/.*\.(?i:bat)$
 
@@ -576,7 +576,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_eslint_suppressions.py
         language: python
         # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['markdown-it-py==4.3.0', 'mdurl==0.1.2']
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: ^(tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)|scripts/tools/lint/check_eslint_suppressions\.py)$
 
@@ -660,7 +660,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_repo_name.py --ci
         language: python
         # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['markdown-it-py==4.3.0', 'mdurl==0.1.2']
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: \.(md|yaml|yml|py|jsx|html|json)$
 
@@ -669,7 +669,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_leak.py --ci
         language: python
         # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['markdown-it-py==4.3.0', 'mdurl==0.1.2']
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         # Re-run only when a file under DEFAULT_SCAN_PATHS (in the script)
         # changes, so unrelated commits don't pay the cost (the portal parse
@@ -1154,7 +1154,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_gate.py --ci
         language: python
         # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['markdown-it-py==4.3.0', 'mdurl==0.1.2']
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         # #4402: the script scans Layer 1's DEFAULT_SCAN_PATHS (READMEs,
         # entrypoint.py, the portal's shipped files), not `^docs/.*\.md$`.
@@ -1698,7 +1698,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_changelog_no_tbd.py --ci
         language: python
         # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['markdown-it-py==4.3.0', 'mdurl==0.1.2']
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: ^(CHANGELOG\.md|CHANGELOG-archive\.md|changelog\.d/.*\.md)$
         # Auto-stage, FATAL on findings (default for new lints when

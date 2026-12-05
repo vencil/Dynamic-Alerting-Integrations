@@ -292,7 +292,8 @@ bash scripts/ops/install_prepush_hook.sh || guards_failed=1
 # portal deps are as fresh as package-lock.json (the `make portal-deps`
 # predicate: a lockfile bump on another branch must reinstall — its esbuild
 # version is checked by jsx-syntax-check, #3669), and
-# `pre-commit install` succeeds, and helm, golangci-lint and hadolint are still
+# `pre-commit install` succeeds, cmarkgfm imports (a marker written before
+# #4442 added it would otherwise skip installing it), and helm, golangci-lint and hadolint are still
 # at their pins. Anything else runs the whole script again.
 # ⛔ The commit hook is reinstalled, not inspected (#2790): one that exists may
 # still not run (mode 0644) or not be pre-commit's (an `exit 0` stub), and
@@ -300,6 +301,7 @@ bash scripts/ops/install_prepush_hook.sh || guards_failed=1
 # failure here falls through, and step 3 records it.
 if [ -z "$guards_failed" ] && [ -f "$MARKER" ] && grep -q '^RESULT=ok$' "$MARKER" 2>/dev/null \
   && command -v pre-commit >/dev/null 2>&1 \
+  && python3 -c 'import cmarkgfm' >/dev/null 2>&1 \
   && { [ ! -f tests/e2e/package.json ] || [ -d tests/e2e/node_modules ]; } \
   && { [ ! -f tools/portal/package.json ] || { [ -f tools/portal/node_modules/.package-lock.json ] \
        && ! [ tools/portal/package-lock.json -nt tools/portal/node_modules/.package-lock.json ]; }; } \
@@ -341,7 +343,7 @@ fi
 # the mkdocs trio that `make lint-docs-mkdocs` and the mkdocs-strict pre-push
 # hook need.
 CI_PKGS="pytest pytest-cov pytest-timeout pytest-xdist \
-hypothesis pathspec jsonschema check-jsonschema pre-commit markdown markdown-it-py"
+hypothesis pathspec jsonschema check-jsonschema pre-commit markdown cmarkgfm"
 DOCS_PKGS="mkdocs-material mkdocs-static-i18n pymdown-extensions"
 
 # ⛔ PyYAML is installed SEPARATELY and it is the only one that gets
@@ -371,7 +373,7 @@ pip install --quiet $CI_PKGS $DOCS_PKGS -c requirements/ci-constraints.txt || {
 # ended in "ready" — the exact "claim decoupled from evidence" shape this repo
 # keeps getting burned by.
 missing=""
-for mod in yaml pytest hypothesis pathspec jsonschema mkdocs markdown_it; do
+for mod in yaml pytest hypothesis pathspec jsonschema mkdocs cmarkgfm; do
   python3 -c "import $mod" 2>/dev/null || missing="$missing $mod"
 done
 command -v pre-commit >/dev/null 2>&1 || missing="$missing pre-commit(cli)"

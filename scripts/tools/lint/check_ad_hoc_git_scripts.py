@@ -63,6 +63,7 @@ from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     DiffScanError,
     diff_changed_paths,
+    bypass_template,
     parse_bypass_tag,
     resolve_diff_base_labeled,
 )
@@ -244,9 +245,8 @@ def main() -> int:
         "    3. Missing subcommand?       -> extend the existing wrapper, DO\n"
         "                                    NOT write a sibling script.\n\n"
         "  See docs/internal/windows-mcp-playbook.md for the full playbook.\n"
-        "  Or add to PR description (per lint-policy.md §4):\n"
-        "    bypass-lint: ad-hoc-git-scripts\n"
-        "    reason: <why this is legitimate, on this same line>",
+        "  Or add to PR description (per lint-policy.md §4):"
+        + bypass_template("ad-hoc-git-scripts", "why this is legitimate, on this same line"),
         file=sys.stderr,
     )
     return EXIT_VIOLATION
