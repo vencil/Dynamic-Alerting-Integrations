@@ -3032,7 +3032,8 @@ groups:
       # read is not the ledger (a restore of an older backup, a hand edit, the
       # wrong ConfigMap) and writing it would send a tenant's rows into another
       # tenant's partition. render: the chart's template cannot be filled (a
-      # chart bug). Either is refused on every run until fixed, so `for: 0m`.
+      # chart bug). too_large: the result is over the ConfigMap limit (#4489).
+      # Each is refused on every run until fixed, so `for: 0m`.
       - alert: LogProjectionResultRefused
         expr: |
           sum without (instance, pod, tenant) (
@@ -3054,7 +3055,9 @@ groups:
             the one the generator wrote from (a restored older backup, a hand
             edit, another ConfigMap) before anything else; the generator log
             names the tenant and both ids. render: the chart's config template
-            cannot be filled — a chart bug. See the generator log
+            cannot be filled — a chart bug. too_large: the result is over the
+            1 MiB a ConfigMap may hold (LogProjectionOutputNearLimit warns
+            before). See the generator log
             (`kubectl logs deploy/<vector>-log-projection`).
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
@@ -3081,6 +3084,36 @@ groups:
             else writes that ConfigMap (a second generator, a hand edit); an
             API error is in the generator log
             (`kubectl logs deploy/<vector>-log-projection`).
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+      # The output ConfigMap is filling up (#4489). The API server admits at
+      # most 1 MiB in one ConfigMap and every projected tenant adds about
+      # 2.9 KB (~340 tenants with the chart's template). Past the limit the
+      # generator refuses its result (LogProjectionResultRefused,
+      # reason=too_large) and tenants whose flag changes no longer get or
+      # lose their copy. The limit comes from the generator
+      # (output_limit_bytes), so the rule holds no copy of it; before the first
+      # measurement both are 0 and 0/0 is NaN, which never fires. 85% leaves
+      # roughly 50 tenants of room; growth is slow, so `for: 30m`.
+      - alert: LogProjectionOutputNearLimit
+        expr: |
+          max without (instance, pod, tenant) (
+            da_log_projection_output_bytes / da_log_projection_output_limit_bytes
+          ) > 0.85
+        for: 30m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "Vector's tenant log projection output in {{ $labels.namespace }} is at {{ $value | humanizePercentage }} of the ConfigMap limit"
+          description: |
+            The log-projection generator's output ConfigMap in
+            {{ $labels.namespace }} would hold {{ $value | humanizePercentage }}
+            of the 1 MiB a ConfigMap may hold. Past the limit every new
+            result is refused (LogProjectionResultRefused, reason=too_large)
+            and the last config stays in force: tenants that turn
+            `_log_projection` on get no copy, and tenants that turn it off
+            keep theirs. Act before then; see the runbook.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
       # A Vector pod that does not run the config the generator wrote. Each

@@ -1107,9 +1107,10 @@ data:
     \ this ledger is not\n\n        the one the generator wrote from (a restored older\
     \ backup, a hand\n\n        edit, another ConfigMap) before anything else; the\
     \ generator log\n\n        names the tenant and both ids. render: the chart''s\
-    \ config template\n\n        cannot be filled — a chart bug. See the generator\
-    \ log\n\n        (`kubectl logs deploy/<vector>-log-projection`).\n\n        '\n\
-    \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
+    \ config template\n\n        cannot be filled — a chart bug. too_large: the result\
+    \ is over the\n\n        1 MiB a ConfigMap may hold (LogProjectionOutputNearLimit\
+    \ warns\n\n        before). See the generator log\n\n        (`kubectl logs deploy/<vector>-log-projection`).\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's tenant log projection refused a new result ({{ $labels.reason\
     \ }})\n  - alert: LogProjectionWriteFailing\n    expr: \"sum without (instance,\
     \ pod, tenant) (\\n  increase(da_log_projection_write_failures_total[10m])\\n)\
@@ -1122,13 +1123,25 @@ data:
     \ a hand edit); an\n\n        API error is in the generator log\n\n        (`kubectl\
     \ logs deploy/<vector>-log-projection`).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's tenant log projection cannot write its config in {{ $labels.namespace\
-    \ }} — the last config stays in force\n  - alert: LogProjectionConfigNotLoaded\n\
-    \    expr: \"(\\n  max by (namespace, pod, da_cluster) (vector_projection_config_info)\\\
-    n  unless on (namespace, pod, da_cluster)\\n  (\\n    max by (namespace, pod,\
-    \ da_cluster, config_hash) (vector_projection_config_info)\\n    * on (namespace,\
-    \ da_cluster, config_hash) group_left ()\\n    max by (namespace, da_cluster,\
-    \ config_hash) (da_log_projection_config_info)\\n  )\\n)\\nand on (namespace,\
-    \ da_cluster)\\nmax by (namespace, da_cluster) (da_log_projection_config_info)\\\
+    \ }} — the last config stays in force\n  - alert: LogProjectionOutputNearLimit\n\
+    \    expr: \"max without (instance, pod, tenant) (\\n  da_log_projection_output_bytes\
+    \ / da_log_projection_output_limit_bytes\\n) > 0.85\\n\"\n    for: 30m\n    labels:\n\
+    \      alert_source: platform\n      severity: warning\n    annotations:\n   \
+    \   description: 'The log-projection generator''s output ConfigMap in\n\n    \
+    \    {{ $labels.namespace }} would hold {{ $value | humanizePercentage }}\n\n\
+    \        of the 1 MiB a ConfigMap may hold. Past the limit every new\n\n     \
+    \   result is refused (LogProjectionResultRefused, reason=too_large)\n\n     \
+    \   and the last config stays in force: tenants that turn\n\n        `_log_projection`\
+    \ on get no copy, and tenants that turn it off\n\n        keep theirs. Act before\
+    \ then; see the runbook.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
+    \      summary: Vector's tenant log projection output in {{ $labels.namespace\
+    \ }} is at {{ $value | humanizePercentage }} of the ConfigMap limit\n  - alert:\
+    \ LogProjectionConfigNotLoaded\n    expr: \"(\\n  max by (namespace, pod, da_cluster)\
+    \ (vector_projection_config_info)\\n  unless on (namespace, pod, da_cluster)\\\
+    n  (\\n    max by (namespace, pod, da_cluster, config_hash) (vector_projection_config_info)\\\
+    n    * on (namespace, da_cluster, config_hash) group_left ()\\n    max by (namespace,\
+    \ da_cluster, config_hash) (da_log_projection_config_info)\\n  )\\n)\\nand on\
+    \ (namespace, da_cluster)\\nmax by (namespace, da_cluster) (da_log_projection_config_info)\\\
     n\"\n    for: 10m\n    labels:\n      alert_source: platform\n      severity:\
     \ warning\n    annotations:\n      description: 'Vector pod {{ $labels.pod }}\
     \ in {{ $labels.namespace }} has not\n\n        reported the hash of the projection\
