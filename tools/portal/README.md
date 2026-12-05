@@ -44,7 +44,6 @@ tools/portal/
 │   └── getting-started/
 │       └── wizard.jsx
 ├── entries/            # *.entry.jsx — esbuild entry points
-├── shims/              # build-time shims (lucide-react etc.)
 └── tests/              # ★ Vitest specs (was tests/portal/)
 
 docs/assets/dist/       # build output (per-tool ESM bundles + tailwind.css) — written from build.mjs; gitignored (#3738)

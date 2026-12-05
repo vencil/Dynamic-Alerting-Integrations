@@ -24,10 +24,10 @@ esac
 # there is no in-browser transpile and babel.min.js is no longer loaded.
 # Tailwind is not here either: its CSS is generated at build time into
 # docs/assets/dist/tailwind.css (ADR-015), so offline needs nothing extra.
+# Nor lucide-react: its icons are bundled into the tool bundles (#4527).
 declare -A RESOURCES=(
   ["react.production.min.js"]="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"
   ["react-dom.production.min.js"]="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"
-  ["lucide-react.min.js"]="https://unpkg.com/lucide-react@0.436.0/dist/umd/lucide-react.min.js"
 )
 
 if [[ "$MODE" == print ]]; then
