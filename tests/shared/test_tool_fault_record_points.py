@@ -49,8 +49,6 @@ EXEMPT: dict[tuple[str, str], str] = {
     ("scripts/tools/ops/generator_service.py", "da_guard_version"):
         "`da-guard --version` once at the service's start, for the version it reports; "
         "decides no verdict and no readiness",
-    ("scripts/tools/dx/measure_judgement_budget.py", "judge"):
-        "a developer measurement of the judgement's time budget, not the service",
     ("scripts/tools/dx/measure_judgement_budget.py", "prepare_repo"):
         "runs git; da-guard only named in its arguments (a developer measurement)",
     ("scripts/tools/dx/measure_judgement_budget.py", "run_judgement"):

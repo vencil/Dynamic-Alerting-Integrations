@@ -448,6 +448,24 @@ def test_a_fault_wins_over_a_memory_end(rig, cells):
     rig.assert_recovers()
 
 
+def test_a_struck_judgement_still_reports_the_tree_it_read(tmp_path):
+    """A judgement answered tool_fault read the tree all the same:
+    da_generator_tree_tenants is the latest tree read, so a fault leaves it
+    that tree's size, not the one before (#3354). A service of its own: the
+    module's has judged the same tree already, so the gauge would hold its
+    size either way."""
+    own = _Rig(tmp_path)
+    try:
+        assert own.svc.metrics()["da_generator_tree_tenants"] == 0  # nothing judged yet
+        own.strike("da-read alertmanager usage\n")
+        status, doc, _st, ran = own.judge()
+        assert status == 503 and doc["reason"] == "tool_fault", doc
+        assert ("da-read", "alertmanager") in ran, ran
+        assert own.svc.metrics()["da_generator_tree_tenants"] > 0
+    finally:
+        own.svc.stop()
+
+
 def test_names_mode_of_a_base_tree_with_a_symlink_struck(rig, cells, tmp_path):
     """A base tree with a symlink runs ``parse-tree --names`` while the tree
     is written out, before the generator: a SIGKILL there is a 503 naming

@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Measure one generator-container judgement against ADR-036 §3's budget (#3206).
+"""Measure generator-container judgements against ADR-036 §3's budget or the supported size (#3206, #3354).
 
     python3 scripts/tools/dx/measure_judgement_budget.py --runs 3
     python3 scripts/tools/dx/measure_judgement_budget.py --tree <conf.d> --work-dir <dir>
+    python3 scripts/tools/dx/measure_judgement_budget.py --criteria support
+
+The generated tree has ``generator_service.SUPPORTED_TENANTS`` tenants unless
+``--count`` says otherwise.
 
 With ``--work-dir`` (a directory that does not exist yet) the directory is
 kept: every run's job directory (its ``report.json``, stdout, stderr) and
@@ -25,9 +29,13 @@ write when the per-file parse cache is gone, in one judgement process:
    with NO parse cache installed: it reads conf.d through one
    ``da-guard parse-tree`` tree-mode run, and its ``--validate`` has
    Alertmanager's loader (``da-read alertmanager``) read the generated config;
-3. ``da-guard served-values --tenant <id> ...`` for the tenants the write
-   affects (ADR-038 decision 5), its output read and decoded by the
-   judgement process.
+3. when the generator passes, the key verdict (ADR-038 decision 5) on the
+   tenants the write declares — none for a platform file, which the
+   container leaves to the PR's CI.
+
+Steps 2 and 3 are ``_gsvc_child.run_judgement`` itself, the function the
+container answers with, called with an empty parse cache: this measures
+that code, not a copy of it (#3354).
 
 Two writes are measured, and the conditions are judged on the worse:
 
@@ -75,13 +83,40 @@ The pass rule is ADR-036 §3's: every process's peak memory at most
 ``MEMORY_FRACTION`` of the judgement process's limit, and the judgement's wall
 time at most ``TIME_FRACTION`` of the judgement deadline.
 
+THE SUPPORTED-SIZE CRITERIA (``--criteria support``, #3354)
+==========================================================
+What ``generator_service.SUPPORTED_TENANTS`` claims, measured by the weekly
+``Generator Supported Scale`` workflow. Per write, ``--runs`` judgements
+under the container's own limit, each judging the write twice in one
+process: cold (an empty parse cache, the service just started), then warm
+(the cache the cold judgement filled, and the same file raised once more so
+the written file is a miss — the long-running service's usual path). All
+three must hold:
+
+* memory: no run cut by the limit — every write gets an answer, none a 422
+  for memory;
+* warm: git read, write and judgement need at most ``WARM_FRACTION`` of
+  the deadline;
+* cold: the same need at most the deadline.
+
+What a judgement needs of the deadline is its time plus, when the key
+verdict ran, the verdict's reserve: the container starts the verdict only
+with ``VERDICT_MIN_SECONDS`` left before the deadline less
+``VERDICT_RESERVE_SECONDS`` (``_gsvc_child._key_verdict``), so a time that
+fits the bare deadline can still be a verdict the container never completes.
+
+The times are taken inside the judgement process (no interpreter start: the
+container forks a loaded one). No fraction run and no unlimited run: the
+limit itself is the criterion.
+
 A run under a limit that the limit ends — a MemoryError, any program or the
 judgement process itself ended by a signal (every Go program runs with
 ``GOTRACEBACK=crash``, so its out-of-memory is SIGABRT, not exit 2) — is a
 measured result: the memory condition does not hold. A run is complete only
 when the generator gave a verdict (exit 0 or 1), ``da-read alertmanager`` and
-the tree-mode parse-tree ran, and served-values gave a usable document. Anything else is
-not a measurement (exit 2), never a pass.
+the tree-mode parse-tree ran, and — when the generator passed — the key
+verdict completed (or, for a platform file, was left to CI as the container
+leaves it). Anything else is not a measurement (exit 2), never a pass.
 
 HOW PEAK MEMORY IS MEASURED (and its bias)
 ==========================================
@@ -118,7 +153,7 @@ A judgement process that outlives ``_HANG_GUARD_S`` (a hang, not a slow
 judgement) is ended with its whole process group, and the run is not a
 measurement. Its process group is also ended when this tool is interrupted.
 
-Exit codes: 0 measured, both conditions hold; 1 measured, a condition does not
+Exit codes: 0 measured, every condition holds; 1 measured, a condition does not
 hold; 2 not measured (no helm / da-guard / tree, a limit the render
 does not give, a judgement that did not complete for a reason other than
 memory).
@@ -251,6 +286,10 @@ from _lib_consumer_read import (  # noqa: E402  (the env-name register, #3424)
 #: memory ≤ 75 % of the judgement limit, wall time ≤ half the deadline.
 MEMORY_FRACTION = 0.75
 TIME_FRACTION = 0.5
+#: The supported-size criteria (``--criteria support``, #3354): the warm
+#: judgement at most this share of the deadline, the cold one at most all of
+#: it, and no run cut by the memory limit.
+WARM_FRACTION = 0.5
 
 _CHART = os.path.join(_REPO, "helm", "tenant-api")
 #: The chart refuses to render without writeBack.mode and a git conf.d; the
@@ -395,13 +434,17 @@ def prepare_repo(tree: "str | None", work: str, count: int, seed: int, da_guard:
 _VALUE_LINE = re.compile(rb'^(\s+[A-Za-z][A-Za-z0-9_]*: )("?)(\d+)((?:\.\d+)?"?)\s*$', re.M)
 
 
-def _bump_value(repo: str, rel: str) -> bytes:
-    """*rel*'s bytes with its first numeric value line raised by one."""
-    old = Path(repo, rel).read_bytes()
+def bump_bytes(old: bytes, rel: str) -> bytes:
+    """*old* (the bytes of *rel*) with its first numeric value line raised by one."""
     m = _VALUE_LINE.search(old)
     if m is None:
         raise NotMeasured(f"{rel}: no numeric value line to change")
     return old[:m.start(3)] + str(int(m.group(3)) + 1).encode() + old[m.end(3):]
+
+
+def _bump_value(repo: str, rel: str) -> bytes:
+    """*rel*'s bytes with its first numeric value line raised by one."""
+    return bump_bytes(Path(repo, rel).read_bytes(), rel)
 
 
 def _in_dir(rel: str, d: str) -> bool:
@@ -428,6 +471,7 @@ def choose_writes(repo: str, da_guard: str) -> "list[dict]":
     after_tenants = set((after.get("tenants") or {}).keys()) if isinstance(after, dict) else set()
     writes.append({"kind": "tenant file", "path": rel,
                    "content_b64": base64.b64encode(new).decode("ascii"),
+                   "warm_content_b64": base64.b64encode(bump_bytes(new, rel)).decode("ascii"),
                    "tenants": sorted(by_file[rel] | after_tenants)})
 
     carriers = dict(reader.tree().defaults_carriers or {})
@@ -439,6 +483,7 @@ def choose_writes(repo: str, da_guard: str) -> "list[dict]":
         cnew = _bump_value(repo, crel)
         writes.append({"kind": "defaults file", "path": crel,
                        "content_b64": base64.b64encode(cnew).decode("ascii"),
+                       "warm_content_b64": base64.b64encode(bump_bytes(cnew, crel)).decode("ascii"),
                        "tenants": sorted(below(d))})
     for w in writes:
         w["tenant_count_in_tree"] = len(declared)
@@ -473,97 +518,112 @@ def _vm_hwm_kib() -> "int | None":
     return None
 
 
-def judge(spec: dict) -> dict:
-    """Runs in the judgement process; returns its report (written as JSON)."""
+def _judge_once(spec: dict, job_dir: str, w: dict, entries: dict) -> dict:
+    """One write judged as the container judges it: the base tree read from
+    git and written to *job_dir*, the write applied, then
+    ``_gsvc_child.run_judgement`` (the generator, then the key verdict on a
+    pass) — the container's own function, never a copy of it (#3354) — with
+    a parse cache holding *entries* (empty: the cache-less path)."""
     import _gsvc_child
     import _gsvc_proto
-    import _grar_parse
-    import _lib_parse_tree
-    import generate_alertmanager_routes as gar
-    global _LAUNCH_DIR
-    t_ready = time.monotonic()
-    _lib_parse_tree.run_under_memory_limit()
-    # Every Go program of the judgement (da-read and served-values included,
-    # not only the parse-tree runs _lib_parse_tree starts): an out-of-memory
-    # is then a signal, never an exit 2 read as "no verdict" (module docstring).
-    os.environ["GOTRACEBACK"] = "crash"
-    job_dir = spec["job_dir"]
-    _LAUNCH_DIR = os.path.join(job_dir, "launched")
-    os.mkdir(_LAUNCH_DIR, 0o700)
-    tree_dir = os.path.join(job_dir, "conf.d")
-    w = spec["write"]
+    import _lib_parse_cache
+    tree_dir = os.path.join(job_dir, "conf.d")  # job_dir: made by judge()
     request = _gsvc_proto.ValidateRequest(
         spec["base_commit"], (_gsvc_proto.Write(w["path"], w["content_b64"]),),
         int(spec["deadline_seconds"] * 1000))
     job = _gsvc_child.ChildJob(
         request=request, job_dir=job_dir, repo=spec["repo"], config_subdir="", git="git",
         object_format="sha1", memory_limit=spec["memory_limit"] or 0, policy_copy=None,
-        policy_sha256=None, store_entries={}, max_transfer=0)
+        policy_sha256=None, store_entries=entries, max_transfer=0)
     stages = {}
-    t = time.monotonic()
+    t0 = t = time.monotonic()
     tree = _gsvc_child.read_tree(job)
     irregular = _gsvc_child.materialise(tree_dir, tree)
+    base = _gsvc_child.written_base(tree, request)
     del tree
-    _gsvc_child.apply_writes(tree_dir, request, irregular)
+    files = _gsvc_child.apply_writes(tree_dir, request, irregular)
     stages["git read + write"] = time.monotonic() - t
-
-    findings_path = os.path.join(job_dir, "findings.json")
-    argv = ["--config-dir", tree_dir, "--validate", "--strict", "--findings-json", findings_path]
-    _grar_parse.set_git_irregular_entries(irregular)
+    # The deadline is only the hang guard: a judgement is timed, not stopped.
+    job.deadline_at = time.monotonic() + _HANG_GUARD_S
+    cache = _lib_parse_cache.ParseCache(entries)
     t = time.monotonic()
-    memory, rc = None, None
+    memory = None
     try:
-        # As `_gsvc_child` calls it: the container judges the keys itself,
-        # not inside the generator (ADR-038 §5); stage 3 times that half.
-        gar.main(argv, key_verdict=False)
-        rc = 0
-    except SystemExit as exc:
-        rc = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        out = _gsvc_child.run_judgement(job, tree_dir, irregular, base, files, cache)
     except MemoryError as exc:
-        memory = str(exc) or "MemoryError"
-    finally:
-        _grar_parse.set_git_irregular_entries(None)
-    stages["generator (parse-tree, routes, da-read)"] = time.monotonic() - t
+        out, memory = {"outcome": "memory"}, str(exc) or "MemoryError"
+    judged_s = time.monotonic() - t
     sys.stdout.flush()
+    verdict = out.get("key_verdict")
+    verdict_s = verdict.get("seconds", 0.0) if isinstance(verdict, dict) else 0.0
+    stages["generator (parse-tree, routes, da-read)"] = judged_s - verdict_s
+    stages["key verdict"] = verdict_s
+    if out.get("outcome") == "memory":
+        memory = memory or "the judgement answered memory"
     findings = None
-    try:
-        with open(findings_path, encoding="utf-8") as fh:
-            doc = json.load(fh)
-        if isinstance(doc, dict):
-            findings = {}
-            for f in doc.get("findings", []):
-                key = f"{f.get('kind')}/{f.get('severity')}"
-                findings[key] = findings.get(key, 0) + 1
-    except (OSError, ValueError):
-        pass
+    doc = out.get("findings")
+    if isinstance(doc, dict):
+        findings = {}
+        for f in doc.get("findings", []):
+            key = f"{f.get('kind')}/{f.get('severity')}"
+            findings[key] = findings.get(key, 0) + 1
+    seconds = time.monotonic() - t0
+    # What the judgement needs of the container's deadline (#3354): the key
+    # verdict starts only with VERDICT_MIN_SECONDS left before the deadline
+    # less VERDICT_RESERVE_SECONDS (_gsvc_child._key_verdict), so a verdict
+    # that ran needs the reserve on top, and at least the minimum for itself.
+    # The criteria compare this, not the bare time, with the deadline.
+    need = seconds
+    if isinstance(verdict, dict):
+        need += (max(_gsvc_child.VERDICT_MIN_SECONDS, verdict_s) - verdict_s
+                 + _gsvc_child.VERDICT_RESERVE_SECONDS)
+    return {"seconds": seconds, "deadline_need_s": need, "stages": stages,
+            "outcome": out.get("outcome"), "generator_rc": out.get("rc"),
+            "memory_error": memory, "findings": findings, "key_verdict": verdict,
+            "cache_parses": cache.parses, "cache_hits": len(cache.hits),
+            "_new": cache.new}
 
-    t = time.monotonic()
-    cmd = [spec["da_guard"], "served-values", "--config-dir", tree_dir]
-    for tenant in w["tenants"]:
-        cmd += ["--tenant", tenant]
-    sv_rc, sv_ok, absent = None, False, None
-    try:
-        sv = subprocess.run(cmd, capture_output=True, check=False, timeout=_HANG_GUARD_S)
-        sv_rc = sv.returncode
-        if sv.returncode == 0:
-            sv_doc = json.loads(sv.stdout)
-            absent = sv_doc.get("tenants_absent")
-            from _lib_tenant_values import SERVED_VALUES_SCHEMA  # the reader's own, never a copy
-            sv_ok = sv_doc.get("schema") == SERVED_VALUES_SCHEMA and not absent
-        del sv
-    except MemoryError as exc:
-        memory = memory or f"served-values output: {exc}"
-    except ValueError:
-        pass
-    stages["served-values --tenant"] = time.monotonic() - t
+
+def judge(spec: dict) -> dict:
+    """Runs in the judgement process; returns its report (written as JSON).
+
+    The measured judgement is the cold one (an empty parse cache). With
+    ``spec["warm"]`` a second write follows in the same process — the same
+    file raised once more, so the written file is a miss — with the cache the
+    cold judgement filled: the long-running service's warm path, every file
+    but the written one already read (#3354)."""
+    import _lib_parse_tree
+    global _LAUNCH_DIR
+    t_ready = time.monotonic()
+    _lib_parse_tree.run_under_memory_limit()
+    # Every Go program of the judgement (da-read and the key verdict's included,
+    # not only the parse-tree runs _lib_parse_tree starts): an out-of-memory
+    # is then a signal, never an exit 2 read as "no verdict" (module docstring).
+    os.environ["GOTRACEBACK"] = "crash"
+    job_dir = spec["job_dir"]
+    _LAUNCH_DIR = os.path.join(job_dir, "launched")
+    for d in (_LAUNCH_DIR, os.path.join(job_dir, "cold"), os.path.join(job_dir, "warm")):
+        os.mkdir(d, 0o700)
+    cold = _judge_once(spec, os.path.join(job_dir, "cold"), spec["write"], {})
+    entries = cold.pop("_new")
+    warm = None
+    if spec.get("warm") and cold["outcome"] == "ran" and not cold["memory_error"]:
+        w = spec["write"]
+        # The same file raised once more (choose_writes): a miss in the cache.
+        warm = _judge_once(spec, os.path.join(job_dir, "warm"),
+                           dict(w, content_b64=w["warm_content_b64"]), entries)
+        warm.pop("_new")
+    del entries
+    memory = cold["memory_error"] or (warm or {}).get("memory_error")
     return {
         "affinity": sorted(os.sched_getaffinity(0)),
         "rlimit_data": resource.getrlimit(resource.RLIMIT_DATA)[0],
         "gotraceback": os.environ.get("GOTRACEBACK"),
         "judge_s": time.monotonic() - t_ready,
-        "stages": stages,
-        "generator_rc": rc, "memory_error": memory, "findings": findings,
-        "served_values_rc": sv_rc, "served_values_ok": sv_ok, "tenants_absent": absent,
+        "stages": cold["stages"],
+        "outcome": cold["outcome"], "generator_rc": cold["generator_rc"],
+        "memory_error": memory, "findings": cold["findings"], "key_verdict": cold["key_verdict"],
+        "cold_s": cold["seconds"], "cold_need_s": cold["deadline_need_s"], "warm": warm,
         "self_hwm_kib": _vm_hwm_kib(),
         "self_maxrss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
         "children": [{**r, "label": _label(r["argv"])} for r in _REAPED],
@@ -653,7 +713,7 @@ def run_judgement(spec: dict, cpus: "list[int]", limit: "int | None") -> dict:
     except OSError:
         tail = ""
     run = {"limit": limit, "exit": proc.returncode, "hung": hung, "wall_s": wall,
-           "report": report, "stderr_tail": tail}
+           "report": report, "stderr_tail": tail, "warm_expected": bool(spec.get("warm"))}
     run["outcome"], run["why"] = outcome(run)
     return run
 
@@ -695,10 +755,37 @@ def outcome(run: dict) -> "tuple[str, str | None]":
     if not any(lb.endswith(" alertmanager") for lb in labels):
         return "incomplete", ("da-read alertmanager did not run: the generator's --validate "
                               "did not have Alertmanager's loader read the config")
-    if not rep["served_values_ok"]:
-        return "incomplete", (f"served-values --tenant gave no usable document (exit "
-                              f"{rep.get('served_values_rc')}, absent: {rep['tenants_absent']})")
+    why = _answered(rep, "")
+    if why is not None:
+        return ended if why[0] == "memory" else why[0], why[1]
+    if run.get("warm_expected"):
+        warm = rep.get("warm")
+        if not isinstance(warm, dict):
+            return "incomplete", "the warm judgement did not run"
+        if warm["generator_rc"] not in _VERDICTS:
+            return "incomplete", f"the warm judgement: the generator gave no verdict (exit {warm['generator_rc']})"
+        why = _answered(warm, "the warm judgement: ")
+        if why is not None:
+            return ended if why[0] == "memory" else why[0], why[1]
     return "complete", None
+
+
+def _answered(j: dict, what: str) -> "tuple[str, str] | None":
+    """None when judgement *j* answered as the container answers a complete
+    judgement; else ("memory" | "incomplete", why)."""
+    if j["outcome"] != "ran":
+        return "incomplete", f"{what}the judgement answered {j['outcome']}"
+    verdict = j["key_verdict"]
+    if j["generator_rc"] == 0:
+        # As the container answers it: complete, or not judged here because
+        # the write is a platform file (the PR's CI judges the whole tree).
+        if not isinstance(verdict, dict):
+            return "incomplete", f"{what}the generator passed and the key verdict did not run"
+        if verdict.get("status") != "complete" and verdict.get("reason") != "platform_file":
+            if verdict.get("reason") == "memory":
+                return "memory", f"{what}the key verdict ran out of memory"
+            return "incomplete", f"{what}the key verdict did not complete ({verdict.get('reason')})"
+    return None
 
 
 def _programs(run: dict) -> "dict[str, dict]":
@@ -792,16 +879,58 @@ def summarise_write(write: dict, limits: dict, runs, frac, diag) -> dict:
     }
 
 
-def summarise(limits: dict, cpus, per_write: "list[dict]", seen: "dict | None") -> dict:
-    limit = limits["memory_limit_bytes"]
+def summarise_support(write: dict, limits: dict, runs) -> dict:
+    """One write against the supported-size criteria (``--criteria support``,
+    ``generator_service.SUPPORTED_TENANTS``): under the container's own
+    limit no run is cut (every write gets an answer, none a 422 for memory);
+    the warm judgement (the service's parse cache full) needs at most
+    ``WARM_FRACTION`` of the deadline; the cold one (a cache-less start) at
+    most the deadline. What a judgement needs of the deadline is its time
+    plus the key verdict's reserve (``deadline_need_s``, ``_judge_once``):
+    the container ends the verdict that much before the deadline."""
+    deadline = limits["deadline_seconds"]
+    cut = [r for r in runs if r["outcome"] == "memory"]
+    complete = [r for r in runs if r["outcome"] == "complete"]
+    cold = max((r["report"]["cold_need_s"] for r in complete), default=None)
+    warm = max((r["report"]["warm"]["deadline_need_s"] for r in complete), default=None)
     return {
-        "machine": _machine(), "cpus_pinned": cpus, "limits": limits, "seen": seen,
-        "pass_rule": {"memory_mib_max": MEMORY_FRACTION * limit / MiB,
-                      "wall_s_max": TIME_FRACTION * limits["deadline_seconds"]},
-        "writes": per_write,
-        "memory_holds": all(w["memory_holds"] for w in per_write),
-        "time_holds": all(w["time_holds"] for w in per_write),
+        "write": {k: write[k] for k in ("kind", "path", "tenants", "tenant_count_in_tree")},
+        "generator_rc": next(iter(sorted({r["report"]["generator_rc"] for r in complete})), None),
+        "findings": complete[0]["report"]["findings"] if complete else None,
+        "runs": [dict(_brief(r), cold_s=(r["report"] or {}).get("cold_s"),
+                      cold_need_s=(r["report"] or {}).get("cold_need_s"),
+                      warm_s=((r["report"] or {}).get("warm") or {}).get("seconds"),
+                      warm_need_s=((r["report"] or {}).get("warm") or {}).get("deadline_need_s"))
+                 for r in runs],
+        "programs": _table(runs),
+        "runs_cut_by_limit": len(cut),
+        "memory_holds": not cut,
+        "cold_worst_s": cold, "warm_worst_s": warm,
+        # A run cut short has no time: the conditions cannot hold on it.
+        "cold_holds": not cut and cold is not None and cold <= deadline,
+        "warm_holds": not cut and warm is not None and warm <= WARM_FRACTION * deadline,
     }
+
+
+def summarise(limits: dict, cpus, per_write: "list[dict]", seen: "dict | None",
+              criteria: str = "budget") -> dict:
+    limit = limits["memory_limit_bytes"]
+    out = {"machine": _machine(), "cpus_pinned": cpus, "limits": limits, "seen": seen,
+           "criteria": criteria, "writes": per_write}
+    if criteria == "support":
+        deadline = limits["deadline_seconds"]
+        out["pass_rule"] = {"runs_cut_by_limit_max": 0, "warm_s_max": WARM_FRACTION * deadline,
+                            "cold_s_max": deadline}
+        for k in ("memory_holds", "warm_holds", "cold_holds"):
+            out[k] = all(w[k] for w in per_write)
+        out["holds"] = out["memory_holds"] and out["warm_holds"] and out["cold_holds"]
+        return out
+    out["pass_rule"] = {"memory_mib_max": MEMORY_FRACTION * limit / MiB,
+                        "wall_s_max": TIME_FRACTION * limits["deadline_seconds"]}
+    out["memory_holds"] = all(w["memory_holds"] for w in per_write)
+    out["time_holds"] = all(w["time_holds"] for w in per_write)
+    out["holds"] = out["memory_holds"] and out["time_holds"]
+    return out
 
 
 # ── the command ──────────────────────────────────────────────────────────
@@ -810,12 +939,13 @@ def main(argv: "list[str] | None" = None) -> int:
     p = argparse.ArgumentParser(
         description="Measure one complete generator-container judgement (git read, "
                     "parse-tree tree mode, generate-routes --validate --strict, "
-                    "served-values --tenant), for a tenant-file and a defaults-file write, "
+                    "the key verdict), for a tenant-file and a defaults-file write, "
                     "against ADR-036 section 3's budget, with the limits read from the Helm "
                     "chart and generator-service's own parser.")
     p.add_argument("--tree", help="conf.d to measure (default: generate a synthetic-v2 fixture)")
-    p.add_argument("--count", type=int, default=5000,
-                   help="tenants of the generated fixture (default: %(default)s)")
+    p.add_argument("--count", type=int, default=None,
+                   help="tenants of the generated fixture (default: the size the defaults are "
+                        "supported for, generator_service.SUPPORTED_TENANTS)")
     p.add_argument("--seed", type=int, default=42, help="fixture seed (default: %(default)s)")
     p.add_argument("--runs", type=int, default=3,
                    help="judgements per write under the full limit (default: %(default)s)")
@@ -827,6 +957,13 @@ def main(argv: "list[str] | None" = None) -> int:
     p.add_argument("--work-dir", default=None,
                    help="scratch directory to create and keep (must not exist; default: a new "
                         "temp dir, removed)")
+    p.add_argument("--criteria", choices=("budget", "support"), default="budget",
+                   help="budget: ADR-036 section 3 (peak memory at most 75%% of the limit, a "
+                        "cache-less judgement at most half the deadline; with a fraction run and "
+                        "an unlimited run per write). support: the supported size "
+                        "(generator_service.SUPPORTED_TENANTS) - no run cut by the memory limit, "
+                        "the warm judgement (parse cache full, the written file a miss) at most "
+                        "half the deadline, the cold one at most the deadline (default: %(default)s)")
     p.add_argument("--_judge", help=argparse.SUPPRESS)
     a = p.parse_args(argv)
     # Before any chdir or child process: the judgement process changes into
@@ -837,6 +974,9 @@ def main(argv: "list[str] | None" = None) -> int:
         return _judge_main(a._judge)
     if a.runs < 1:
         p.error("--runs must be at least 1")
+    if a.count is None:
+        import generator_service
+        a.count = generator_service.SUPPORTED_TENANTS
     try:
         return measure(a)
     except NotMeasured as exc:
@@ -881,7 +1021,8 @@ def measure(a: argparse.Namespace) -> int:
         per_write, seen = [], None
         for wi, write in enumerate(writes, 1):
             spec = {"repo": repo, "base_commit": base, "write": write, "da_guard": da_guard,
-                    "deadline_seconds": limits["deadline_seconds"]}
+                    "deadline_seconds": limits["deadline_seconds"],
+                    "warm": a.criteria == "support"}
 
             def one(name: str, lim: "int | None") -> dict:
                 r = run_judgement(dict(spec, job_dir=os.path.join(work, f"w{wi}-{name}")), cpus, lim)
@@ -890,18 +1031,24 @@ def measure(a: argparse.Namespace) -> int:
                 return r
 
             runs = [one(f"run-{i + 1}", limit) for i in range(a.runs)]
+            if a.criteria == "support":
+                for r in runs:
+                    if seen is None and r["report"] is not None:
+                        seen = {k: r["report"][k] for k in ("affinity", "rlimit_data", "gotraceback")}
+                per_write.append(summarise_support(write, limits, runs))
+                continue
             frac = one("fraction", int(MEMORY_FRACTION * limit))
             diag = one("unlimited", None)
             for r in runs:
                 if seen is None and r["report"] is not None:
                     seen = {k: r["report"][k] for k in ("affinity", "rlimit_data", "gotraceback")}
             per_write.append(summarise_write(write, limits, runs, frac, diag))
-        result = summarise(limits, cpus, per_write, seen)
+        result = summarise(limits, cpus, per_write, seen, a.criteria)
         print_result(result)
         if a.work_dir is not None:
             _write_private(os.path.join(work, "result.json"),
                            json.dumps(result, indent=2, ensure_ascii=False) + "\n")
-        return EXIT_HOLD if result["memory_holds"] and result["time_holds"] else EXIT_NOT_HOLD
+        return EXIT_HOLD if result["holds"] else EXIT_NOT_HOLD
     finally:
         if a.work_dir is None:
             shutil.rmtree(work, ignore_errors=True)
@@ -945,6 +1092,15 @@ def print_result(r: dict) -> None:
         print("(! = ended by a signal under the limit; judgement process = its VmHWM)")
         for i, run in enumerate(w["runs"], 1):
             print(f"run{i}: {run['outcome']}" + (f" - {run['why']}" if run["why"] else ""))
+        if r["criteria"] == "support":
+            rule = r["pass_rule"]
+            print(f"memory: runs cut by the limit {w['runs_cut_by_limit']}/{n} -> "
+                  f"{'holds' if w['memory_holds'] else 'DOES NOT HOLD'}")
+            print(f"warm: worst need (time + verdict reserve) {_fmt(w['warm_worst_s'], '.2f')} s vs {rule['warm_s_max']:.2f} s -> "
+                  f"{'holds' if w['warm_holds'] else 'DOES NOT HOLD'}")
+            print(f"cold: worst need (time + verdict reserve) {_fmt(w['cold_worst_s'], '.2f')} s vs {rule['cold_s_max']:.2f} s -> "
+                  f"{'holds' if w['cold_holds'] else 'DOES NOT HOLD'}")
+            continue
         print("judgement wall s (start to reap): "
               + ", ".join(f"{x:.2f}" for x in w["judgement_wall_s"]))
         print(f"memory: worst peak RSS {_fmt(w['worst_peak_mib'], '.1f')} MiB vs "
@@ -962,6 +1118,12 @@ def print_result(r: dict) -> None:
             print(f"{title}, RLIMIT_DATA {f['rlimit_data']}: {f['outcome']}"
                   + (f" ({f['why']})" if f["why"] else "") + f", {f['wall_s']:.2f} s; {progs}")
     print()
+    if r["criteria"] == "support":
+        print(f"OVERALL (worst write, supported-size criteria): memory "
+              f"{'holds' if r['memory_holds'] else 'DOES NOT HOLD'}; warm "
+              f"{'holds' if r['warm_holds'] else 'DOES NOT HOLD'}; cold "
+              f"{'holds' if r['cold_holds'] else 'DOES NOT HOLD'}")
+        return
     print(f"OVERALL (worst write): memory {'holds' if r['memory_holds'] else 'DOES NOT HOLD'}; "
           f"time {'holds' if r['time_holds'] else 'DOES NOT HOLD'}")
 

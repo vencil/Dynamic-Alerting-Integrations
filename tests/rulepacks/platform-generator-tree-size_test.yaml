@@ -1,0 +1,128 @@
+# promtool behavioural test for GeneratorTreeNearSupportedSize (#3354; the
+# series reach Prometheus through tenant-api's /metrics, #2903):
+#   1) FIRES when the latest judgement's tree stays above 80% of the
+#      supported size.
+#   2) the boundary: exactly 80% does not fire, one tenant more does.
+#   3) does NOT fire on one scrape above 80% (shorter than the 5m hold-down).
+#   4) the ratio, not a count: the same tree against a larger supported size
+#      does not fire.
+#   5) only tenant-api's scrape counts (job="tenant-api").
+# Run: promtool test rules tests/rulepacks/platform-generator-tree-size_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-platform.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    name: near-supported-size-fires
+    input_series:
+      - series: 'da_generator_tree_tenants{job="tenant-api", instance="10.0.0.2:8080"}'
+        values: '2250x30'
+      - series: 'da_generator_supported_tenants{job="tenant-api", instance="10.0.0.2:8080"}'
+        values: '2500x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: GeneratorTreeNearSupportedSize
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              job: tenant-api
+              instance: 10.0.0.2:8080
+            exp_annotations:
+              description: |
+                The tree the generator container (tenant-api's write check) last
+                judged has 90% of the tenants its
+                default limits are supported for (da_generator_supported_tenants).
+                Past that size the key verdict of a tenant-file write runs out of
+                memory and every such write is refused (422 key_verdict_memory),
+                or a judgement no longer fits its deadline. Raise the judgement
+                memory limit (`--memory-limit-bytes`) together with the
+                container's memory (generator.resources), then measure this
+                tree under those limits with `measure_judgement_budget.py
+                --criteria support --tree <conf.d> --values <the deployment's
+                values>` (without --tree it measures a generated fixture, without
+                --values the chart's defaults), before the tree reaches that size.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md"
+              summary: "generator container: the conf.d tree is over 80% of the size its defaults are supported for"
+
+  # ⚠️ The boundary: 2000/2500 is exactly 0.8 (no fire), 2001 is over.
+  - interval: 1m
+    name: threshold-is-strict
+    input_series:
+      - series: 'da_generator_tree_tenants{job="tenant-api", instance="a"}'
+        values: '2000x30'
+      - series: 'da_generator_supported_tenants{job="tenant-api", instance="a"}'
+        values: '2500x30'
+      - series: 'da_generator_tree_tenants{job="tenant-api", instance="b"}'
+        values: '2001x30'
+      - series: 'da_generator_supported_tenants{job="tenant-api", instance="b"}'
+        values: '2500x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: GeneratorTreeNearSupportedSize
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              job: tenant-api
+              instance: b
+            exp_annotations:
+              description: |
+                The tree the generator container (tenant-api's write check) last
+                judged has 80.04% of the tenants its
+                default limits are supported for (da_generator_supported_tenants).
+                Past that size the key verdict of a tenant-file write runs out of
+                memory and every such write is refused (422 key_verdict_memory),
+                or a judgement no longer fits its deadline. Raise the judgement
+                memory limit (`--memory-limit-bytes`) together with the
+                container's memory (generator.resources), then measure this
+                tree under those limits with `measure_judgement_budget.py
+                --criteria support --tree <conf.d> --values <the deployment's
+                values>` (without --tree it measures a generated fixture, without
+                --values the chart's defaults), before the tree reaches that size.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md"
+              summary: "generator container: the conf.d tree is over 80% of the size its defaults are supported for"
+
+  # ⚠️ The eval at 6m is the DISCRIMINATOR for `for: 5m`: the ratio IS above
+  # 0.8 there, so a rule without the hold-down would already fire.
+  - interval: 1m
+    name: one-scrape-spike-no-fire
+    input_series:
+      - series: 'da_generator_tree_tenants{job="tenant-api", instance="10.0.0.2:8080"}'
+        values: '1000x5 2400 1000x24'
+      - series: 'da_generator_supported_tenants{job="tenant-api", instance="10.0.0.2:8080"}'
+        values: '2500x30'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: GeneratorTreeNearSupportedSize
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: GeneratorTreeNearSupportedSize
+        exp_alerts: []
+
+  # The same 2250-tenant tree against a supported size of 5000 is 45%.
+  - interval: 1m
+    name: ratio-not-count
+    input_series:
+      - series: 'da_generator_tree_tenants{job="tenant-api", instance="10.0.0.2:8080"}'
+        values: '2250x30'
+      - series: 'da_generator_supported_tenants{job="tenant-api", instance="10.0.0.2:8080"}'
+        values: '5000x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: GeneratorTreeNearSupportedSize
+        exp_alerts: []
+
+  - interval: 1m
+    name: other-job-no-fire
+    input_series:
+      - series: 'da_generator_tree_tenants{job="other", instance="10.0.0.3:9100"}'
+        values: '2250x30'
+      - series: 'da_generator_supported_tenants{job="other", instance="10.0.0.3:9100"}'
+        values: '2500x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: GeneratorTreeNearSupportedSize
+        exp_alerts: []

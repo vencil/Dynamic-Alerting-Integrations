@@ -535,3 +535,34 @@ def test_cli_extra_defaults_takes_a_threshold_number(tmp_path, value, written):
     doc = yaml.safe_load((out / "_defaults.yaml").read_text(encoding="utf-8"))
     got = doc["defaults"]["bench_trigger"]
     assert got == written and type(got) is type(written), got
+
+
+# ── the generated tree is one the generator accepts (#3354) ─────────────
+
+
+@pytest.mark.usefixtures("da_guard_env", "da_read_env")
+def test_a_synthetic_v2_tree_passes_the_generators_validate(fixture_module, tmp_path):
+    """`measure_judgement_budget.py` measures a judgement on a synthetic-v2
+    tree; a judgement is complete only when the generator's
+    `--validate --strict` gives a verdict AND has Alertmanager's loader read
+    the config, which it skips once a finding blocks. A literal credential
+    (`credential_plaintext`, #1560) is one, and it made every 5000-tenant
+    measurement "not measured" with nothing red (#3354). Judged here by the
+    generator itself, so a later blocking rule the fixture does not meet is
+    caught the same way — and over every receiver type the fixture writes."""
+    import subprocess  # noqa: PLC0415
+    import yaml  # noqa: PLC0415
+    out = tmp_path / "conf.d"
+    fixture_module.generate_synthetic_v2(count=60, output_dir=out, with_defaults=True, seed=7)
+    types = set()
+    for f in out.rglob("*.yaml"):
+        doc = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+        for body in (doc.get("tenants") or {}).values():
+            receiver = ((body or {}).get("_routing") or {}).get("receiver") or {}
+            types.add(receiver.get("type"))
+    assert set(fixture_module.RECEIVER_TYPES) <= types, sorted(types)
+    tool = REPO_ROOT / "scripts" / "tools" / "ops" / "generate_alertmanager_routes.py"
+    r = subprocess.run([sys.executable, str(tool), "--config-dir", str(out), "--validate", "--strict"],
+                       capture_output=True, text=True, encoding="utf-8", timeout=300)
+    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+    assert "ERROR" not in r.stdout + r.stderr, (r.stdout + r.stderr)[-3000:]
