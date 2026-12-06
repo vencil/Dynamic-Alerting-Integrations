@@ -12,7 +12,7 @@
 # this image no longer compiles anything.
 #
 # Build (from this directory):
-#   docker build -t <registry>/federation-audit-sidecar:alpine3.24.4-1 .
+#   docker build -t <registry>/federation-audit-sidecar:alpine3.24.4-2 .
 # ⛔ The tag is `alpine<alpine version>-<build revision>`, and values.yaml pins
 # the whole string. Change anything in this file and you MUST bump the tag: there
 # is no digest knob for this container and the pod template's checksum
@@ -31,7 +31,12 @@ FROM alpine:3.24.4
 # logrotate from the Alpine repo. busybox already supplies sh + wget
 # (wget --post-data is enough to POST Envoy's admin /reopen_logs), so the
 # image carries no curl.
-RUN apk add --no-cache logrotate \
+# `apk upgrade` first: the base image's own packages lag the 3.24 repository
+# between point releases (#4432: alpine:3.24.4 ships libcrypto3 3.5.9-r0 and
+# busybox 1.37.0-r31, the repository already has 3.5.10-r0 and 1.37.0-r32), and
+# `apk add` alone leaves them as they are.
+RUN apk upgrade --no-cache \
+ && apk add --no-cache logrotate \
  && rm -rf /etc/periodic /etc/logrotate.d/* /var/cache/apk/*
 # Match the gateway pod's non-root uid/gid (podSecurityContext: 101).
 USER 101:101

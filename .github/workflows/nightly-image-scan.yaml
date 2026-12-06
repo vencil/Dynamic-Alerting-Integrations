@@ -421,7 +421,7 @@ jobs:
         # nothing here and are not free.
         include:
           - name: delivered-kubectl # GITLAB_KUBECTL_IMAGE (init_project.py)
-            ref: "alpine/kubectl:1.37.2"
+            ref: "alpine/kubectl:1.37.3"
           - name: delivered-helm # GITLAB_HELM_IMAGE (init_project.py)
             ref: "alpine/helm:3.22.1"
           # ⛔ The PUBLISHED tool image, and the only delivered ref that reaches

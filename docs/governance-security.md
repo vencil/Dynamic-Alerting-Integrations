@@ -210,7 +210,7 @@ da-tools validate-config --config-dir conf.d/ --json
 | threshold-exporter | distroless static（[Dockerfile](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/Dockerfile)） | `nonroot` tag，會隨上游移動（非 digest） | 無 shell／apk／libc／openssl，Go 內建 crypto |
 | da-tools | python-alpine（[Dockerfile](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-tools/app/Dockerfile)） | python patch + alpine minor | `apk upgrade` |
 | da-portal | nginx-alpine（[Dockerfile](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/Dockerfile)） | nginx minor + alpine minor | `apk upgrade`；移除 image-filter／xslt 模組（連帶移除 libavif／gd／libxml2），libavif 仍在就讓 build 失敗 |
-| tenant-api | alpine（[Dockerfile](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/Dockerfile)） | alpine minor | 需要 `git`（GitOps 寫入）；**未**跑 `apk upgrade` |
+| tenant-api | alpine（[Dockerfile](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/Dockerfile)） | alpine minor | `apk upgrade`；需要 `git`（GitOps 寫入） |
 | recipe-preview | python-alpine（[Dockerfile](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/recipe-preview/Dockerfile)） | python patch + alpine minor | `apk upgrade` |
 
 **CI 掃描：** 每個 release job 都在**發布前**執行 Trivy 掃描（CRITICAL + HIGH，`ignore-unfixed`）：image 先只推到候選 tag，掃的是那個 digest；有已修復的高危漏洞時 job 失敗，正式版號 tag（`:v<version>`／`:latest`）、Helm chart、簽章與 GitHub Release 都不會產生。通過後正式 tag 指向**同一個已掃描的 digest**（[#1278](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1278)）。更早的預警來自每晚對同一批 image 的掃描。見 `.github/workflows/release.yaml` 與 `.github/workflows/nightly-image-scan.yaml`。
