@@ -197,6 +197,176 @@ def test_base_side_routing_tree_refusal_is_the_configs_fault(tmp_path, da_guard)
     assert d.routes.status == "not_compared", d.routes
     assert "_routing_enforced" in d.routes.reason
     assert d.exit_code == 1
+    # #4600：served 面向比較過 base 側，所以照樣問 base 側的鍵判決
+    assert d.base_verdict is not None and d.base_verdict.status == "computed", d.base_verdict
+
+
+#: #4097 移除的宣告寫法：同一版 da-guard 的 key verdict 判它 error（擋整棵樹），
+#: served-values 卻只是不讀它。
+_REMOVED_DECLARATION = ("    _expected_exporters: [mariadb]\n",
+                        "    _metadata:\n      db_type: [mariadb]\n")
+
+
+def _refused(d):
+    assert d.base_verdict is not None and d.base_verdict.status == "computed", d.base_verdict
+    return {(r.file, r.key, r.tenants) for r in d.base_verdict.changes}
+
+
+def test_base_side_setting_this_version_refuses_is_named_beside_the_change(tmp_path, da_guard):
+    """#4600：遷移 PR 把 main 上已移除的寫法改成新寫法。兩側都用這一版渲染，報告照常算出
+    db-a 的宣告「`[]` → `["mariadb"]`」（這一版確實不讀舊寫法），同時點名 base 側那個被拒收
+    的設定，讀者才看得出這一列可能只是改寫法。不改結束碼的成因：照常是 1（有變更）。"""
+    base, pr = _copy(tmp_path, "base"), _copy(tmp_path, "pr")
+    _edit(base, *_REMOVED_DECLARATION, rel="db-a.yaml")
+    d = rd.compare(base, pr, AT, binary=da_guard)
+    assert (d.served.status, d.routes.status) == ("computed", "computed"), d
+    assert ("db-a", "_expected_exporters") in {(c.tenant, c.key) for c in d.served.changes}
+    assert _refused(d) == {("db-a.yaml", "_metadata", ("db-a",))}
+    (r,) = d.base_verdict.changes
+    assert "db_type" in r.line and "error" in r.line, r.line
+    assert d.exit_code == 1
+
+
+def test_control_a_non_blocking_finding_on_the_base_side_is_not_named(tmp_path, da_guard):
+    """對照組：base 側的 finding 只是 warning（沒有作用的 `disable`）時不點名。`blocks` 是
+    Go 的單一規則，不是「有 finding 就點名」。先確認這個 finding 真的存在，免得對照組空轉。"""
+    base, pr = _copy(tmp_path, "base"), _copy(tmp_path, "pr")
+    _edit(base, '    container_memory: "90"\n',
+          '    container_memory: "90"\n    redis_memory_used_bytes: "disable"\n', rel="db-b.yaml")
+    findings = rd.kv.judge_tree(base, at=AT, binary=da_guard).findings
+    assert any(f.key == "redis_memory_used_bytes" and not f.blocks for f in findings), findings
+    d = rd.compare(base, pr, AT, binary=da_guard)
+    assert _refused(d) == set()
+
+
+def test_control_the_same_setting_on_the_pr_side_alone_is_not_named(tmp_path, da_guard):
+    """對照組：擋下的寫法只在 PR 側時不點名。報告照常算出 db-a 失去宣告；PR 側寫錯由
+    validate-config 擋，不歸 config-diff。"""
+    base, pr = _copy(tmp_path, "base"), _copy(tmp_path, "pr")
+    _edit(pr, *_REMOVED_DECLARATION, rel="db-a.yaml")
+    d = rd.compare(base, pr, AT, binary=da_guard)
+    assert (d.served.status, d.routes.status) == ("computed", "computed"), d
+    assert {(c.tenant, c.key) for c in d.served.changes} >= {("db-a", "_expected_exporters")}
+    assert _refused(d) == set()
+
+
+def test_first_import_asks_no_verdict(tmp_path, da_guard):
+    """第一次匯入沒有 base 可以點名。"""
+    d = rd.compare(tmp_path / "missing", _copy(tmp_path, "pr"), AT, binary=da_guard)
+    assert d.base_verdict is None
+
+
+def test_base_side_policy_rules_that_do_not_read_are_named(tmp_path, da_guard):
+    """#4600：base 側根目錄的 `_policies` 讀不了時，兩支渲染程式照樣渲染，這一版的
+    validate-config 卻會拒收整棵樹——同樣點名，是設定的事，不是工具失敗（不是 rc 2）。"""
+    base, pr = _copy(tmp_path, "base"), _copy(tmp_path, "pr")
+    p = base / "_defaults.yaml"
+    p.write_text(p.read_text(encoding="utf-8") + "_policies: oops\n", encoding="utf-8")
+    d = rd.compare(base, pr, AT, binary=da_guard)
+    assert (d.served.status, d.routes.status) == ("computed", "computed"), d
+    assert _refused(d) == {("_defaults.yaml", "_policies", ())}
+    # 點名錯在哪，讀者才知道要改什麼
+    assert "expected a list of rules" in d.base_verdict.changes[0].line, d.base_verdict.changes[0].line
+    assert d.exit_code == 0
+
+
+def test_key_verdict_parse_failure_on_the_base_side_is_the_configs(tmp_path, da_guard, monkeypatch):
+    """key verdict 回報檔案解不開，是設定的事（點名，不是 rc 2）。served-values 對同一個檔
+    會先回 3，所以實際流程走不到這裡；以注入釘住分類。"""
+    base, pr = _copy(tmp_path, "base"), _copy(tmp_path, "pr")
+
+    def parse_failed(conf_d, *, at=None, binary=None, timeout=None, **_):
+        # 照 _lib_tenant_values 的寫法：path 帶 conf.d 前綴、parse_failed 是根目錄相對路徑
+        raise rd.tv.ParseFailedError(str(Path(conf_d) / "db-a.yaml"), ValueError("bad yaml"),
+                                     ["parse_failed: db-a.yaml"], parse_failed=["db-a.yaml", "team/x.yaml"])
+
+    monkeypatch.setattr(rd.kv, "judge_tree", parse_failed)
+    d = rd.compare(base, pr, AT, binary=da_guard)
+    assert {f for f, _k, _t in _refused(d)} == {"db-a.yaml", "team/x.yaml"}
+    assert d.exit_code == 0
+
+
+def test_policy_carrier_that_does_not_read_on_the_base_side_is_the_configs(tmp_path, da_guard, monkeypatch):
+    """政策規則的載體讀不了（`YamlFileError`，不是 ParseFailedError）是設定的事，點名而不是
+    crash。served-values 對同一個檔會先失敗，實際流程走不到；以注入釘住，免得它變成 traceback。"""
+    base, pr = _copy(tmp_path, "base"), _copy(tmp_path, "pr")
+
+    def unreadable(conf_d, *, at=None, binary=None, timeout=None, **_):
+        raise rd.tv.YamlFileError(str(Path(conf_d) / "_defaults.yaml"), OSError("unreadable"))
+
+    monkeypatch.setattr(rd.kv, "judge_tree", unreadable)
+    d = rd.compare(base, pr, AT, binary=da_guard)
+    assert _refused(d) == {("_defaults.yaml", "_policies", ())}
+    assert d.exit_code == 0
+
+
+@pytest.mark.parametrize("rc", [1, 2])
+def test_key_verdict_failure_on_the_base_side_is_the_tools(tmp_path, da_guard, monkeypatch, rc):
+    """base 側的 key verdict 跑不起來是工具的事（rc 2）：報不出 base 側有沒有被拒收的設定，
+    不能當成「沒有」。兩個面向的比較結果照留。"""
+    base, pr = _copy(tmp_path, "base"), _copy(tmp_path, "pr")
+
+    def broken(conf_d, *, at=None, binary=None, timeout=None, **_):
+        # rc 2 也算：base 側 served-values 渲染得出來，key-verdict 卻拒收，是判不清
+        raise rd.kv.KeyVerdictError("key-verdict", rc, "boom")
+
+    monkeypatch.setattr(rd.kv, "judge_tree", broken)
+    d = rd.compare(base, pr, AT, binary=da_guard)
+    assert (d.served.status, d.routes.status) == ("computed", "computed"), d
+    assert d.base_verdict.status == "not_computed" and "key-verdict" in d.base_verdict.reason
+    assert d.exit_code == 2
+
+
+def test_report_names_the_refused_setting_and_the_changed_tenant(tmp_path, da_guard):
+    """config_diff 的報告：Markdown 有一節點名 base 側被拒收的設定與本報告裡有變更的租戶；
+    JSON 的 `base_refused` 帶同樣的資料。"""
+    import config_diff as cd
+    base, pr = _copy(tmp_path, "base"), _copy(tmp_path, "pr")
+    _edit(base, *_REMOVED_DECLARATION, rel="db-a.yaml")
+    d = rd.compare(base, pr, AT, binary=da_guard, served_report=cd.served_sections)
+    report = cd.build_report(d, base, pr)
+    code = cd.report_exit_code(d, report)
+    report = cd.mask_report(report, d.secrets)
+    md = cd.render_markdown(report)
+    assert "## :warning: Base Side Settings This Version Refuses" in md
+    section = md.split("## :warning: Base Side Settings This Version Refuses", 1)[1].split("\n## ", 1)[0]
+    assert "_metadata" in section and "**changed in this report:** `db-a`" in section, section
+    out = cd.report_json(report, code)
+    assert [(r["file"], r["key"], r["tenants"], r["changed_tenants"]) for r in out["base_refused"]] \
+        == [("db-a.yaml", "_metadata", ["db-a"], ["db-a"])]
+    assert out["views"]["base_verdict"]["status"] == "computed"
+    assert code == 1
+
+
+def test_changed_tenants_are_only_those_this_report_changes(tmp_path, da_guard):
+    """平台檔的一個拒收設定觸及每個租戶；PR 只改到 db-b。`changed_tenants` 只列 db-b，
+    `tenants` 照判決列全部——兩者不能混成同一份。"""
+    import config_diff as cd
+    base, pr = _copy(tmp_path, "base"), _copy(tmp_path, "pr")
+    for side in (base, pr):  # 退役的鍵（#3778）寫在 defaults：判 error、觸及每個租戶
+        p = side / "_defaults.yaml"
+        p.write_text(p.read_text(encoding="utf-8") + "\ndefaults:\n  mysql_connections: 80\n",
+                     encoding="utf-8")
+    _edit(pr, '    container_memory: "90"\n', '    container_memory: "91"\n', rel="db-b.yaml")
+    d = rd.compare(base, pr, AT, binary=da_guard, served_report=cd.served_sections)
+    report = cd.build_report(d, base, pr)
+    rows = [r for r in report["base_refused"] if r["key"] == "mysql_connections"]
+    assert rows and all(len(r["tenants"]) > 1 for r in rows), report["base_refused"]
+    assert all(r["changed_tenants"] == ["db-b"] for r in rows), rows
+
+
+def test_base_refused_section_lists_changed_first_and_caps():
+    """Markdown 那一節：有變更租戶的先列；超過上限的寫成「+N more」，JSON 才列全部。"""
+    import config_diff as cd
+    n = cd.BASE_REFUSED_LIMIT + 2
+    rows = [{"file": f"t{i}.yaml", "key": "k", "line": f"t{i}.yaml: error: k", "tenants": [f"t{i}"],
+             "changed_tenants": [f"t{i}"] if i == n - 1 else []} for i in range(n)]
+    lines: list[str] = []
+    cd._render_base_refused(rows, lines)
+    items = [ln for ln in lines if ln.startswith("- ")]
+    assert f"t{n - 1}.yaml" in items[0] and "changed in this report" in items[0], items[0]
+    assert len(items) == cd.BASE_REFUSED_LIMIT + 1
+    assert items[-1] == "- (+2 more; the JSON report lists them all)"
 
 
 def test_generator_tree_refusal_wording_is_what_we_match():

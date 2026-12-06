@@ -21,6 +21,7 @@ lang: en
 - 2026-10-17: the table of deferred carriers in decision 3 was updated: `_custom_alerts` at the top of a `_` file has no reader.
 - 2026-10-22: the platform CI's other impact report was retired; "who does this change affect" is answered by config-diff alone.
 - Revised 2026-11-24: rewritten to describe current behavior; the decision is unchanged. Two behavior statements corrected: `domain_policies` written outside `_domain_policy.yaml` / `.yml` exits 2 (the generator refuses the whole tree); a symlink loop counts on either side.
+- 2026-12-06: decision 3 gained a separate report section that names the settings on the base side this version refuses.
 
 ## Decision
 
@@ -151,6 +152,22 @@ Example two: add a root `_platform.yaml` holding only `tenants: {}` (`tenants` i
   - read here by the renders that show it in full, which show no difference: the change has no effect on them
 ```
 
+**Settings on the base side that this version refuses.** Both sides are rendered by the same version, so a setting on the base side that this version refuses (a removed field, for example) renders as if it were not written, and the difference is computed the way this version reads the trees. A live exporter older than this version may still read that spelling, though: a migration PR that rewrites the old spelling in its new form is reported as a declaration going from "none" to "some", which reads like a new declaration. So config-diff also runs the same version's `da-guard key-verdict` (which says, key by key, how this version of the tools treats each key) on the base side, and lists the verdicts that block the whole tree in the report's "Base Side Settings This Version Refuses" section, each with the tenants this report shows a change for. They are the verdicts `validate-config` and the route generator's `--validate` refuse the whole tree on, by the same rule: at least one verdict at `error` level; `warning` and `notice` are not listed. Policy rules in the root defaults file that do not read are listed here too, because `validate-config` refuses the tree for them as well. The section does not change the exit code; `key-verdict` not giving a verdict (whatever its exit code) is a tool failure, exit 2, with the comparison still printed: a tree it would refuse, served-values refuses first, so its failing on a base side that rendered is a case that cannot be told apart. Only the base side is asked: a refused setting written on the PR side is those two checks' to block.
+
+Example three: the base side's `db-a.yaml` still has the removed `_metadata: {db_type: [mariadb]}`, and the PR rewrites it as `_expected_exporters: [mariadb]`. The report lists the declaration's change as usual and names that base-side setting before it; exit 1 (for the change, not for the section):
+
+```text
+## :warning: Base Side Settings This Version Refuses
+
+...
+
+- `db-a.yaml: error: value_unread '_metadata' ('_metadata.db_type' is removed (#4097): what a tenant runs is declared in the top-level key '_expected_exporters'. Delete 'db_type' and write '_expected_exporters: [mariadb]' beside '_metadata' (the top level of this tenant or profile entry); a declared kind gets the absence alert TenantExporterAbsent, so declare only the exporters that are really scraped) — tenant(s) db-a` — **changed in this report:** `db-a`
+
+...
+
+- `_expected_exporters`: `[]` → `["mariadb"]` — tenant `db-a`
+```
+
 ### 4. Exit codes and the report
 
 Exit codes:
@@ -238,6 +255,7 @@ The last row is a control: the comparison is not fooled by formatting. Each row 
 | Ask amtool, per tenant label set, "where would this alert go", as the main detector | A `group_wait`-only change leaves receiver name and definition unchanged, so the answer is the same and the change is missed; routes split by alertname or a regular expression are missed unless the probe happens to carry that value. Kept for explanation only |
 | Compare the generator's own output format, or a separately resolved config JSON | The generator's output format is its own; the Alertmanager config format is defined upstream and is more stable. ADR-036 also decided not to output a resolved config JSON |
 | Turn `_state_<filter>` into an object carrying the severity, or put it in `severities` | Breaks existing readers silently (see decision 5) |
+| Compare neither plane when the base side has a setting this version refuses | It hides differences that are real under this version: the blocking verdicts also cover keys this version really does not serve (an undeclared dimension, for example), and "now served" after a PR fixes one is the true effect. One error in any tenant on the base side would empty the report of every PR, and an upgrade that retires a key would be enough to cause it |
 | Start an exporter and scrape `/metrics` | Needs a container in CI; served-values is the offline form of the same parsing code |
 
 ## References
