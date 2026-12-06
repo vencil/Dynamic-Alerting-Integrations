@@ -51,7 +51,7 @@ updated_at: 2026-12-06
 
    exporter 在、資料庫沒在回應時兩條都不響：存活序列還在，tablespace 序列全部消失，這由 `OracleDatabaseDown`／`DB2DatabaseDown` 回報。三條都在擁有者維護中時靜音。
 
-規則包是手寫的 YAML。join 的運算式不手寫：`scripts/tools/_lib_partition_owner.py` 依一張表（哪個規則包、哪條 recording rule、哪個原始指標、哪個分區 label）產生 recording rule 與兩條告警的 `expr`，`--write` 就地改寫規則包裡的那幾段；`tests/rulepacks/test_partition_owner.py` 檢查規則包裡的運算式與它產生的一字不差，並檢查表裡的分區 label 與 exporter 接受的、schema 列出的相同。
+規則包是手寫的 YAML。join 的運算式不手寫：`scripts/tools/_lib_partition_owner.py` 依一張表（哪個規則包、哪條 recording rule、哪個原始指標、哪個分區 label）產生 recording rule 與三條告警的 `expr`，`--write` 就地改寫規則包裡的那幾段；`tests/rulepacks/test_partition_owner.py` 檢查規則包裡的運算式與它產生的一字不差，並檢查表裡的分區 label 與 exporter 接受的、schema 列出的相同。
 
 ### 範例
 

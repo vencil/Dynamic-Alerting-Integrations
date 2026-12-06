@@ -106,7 +106,7 @@ PARTITION_METRICS: dict[str, tuple[tuple[str, str, str], ...]] = {
 
 LIVENESS_PACK = Path(RULE_PACKS.directory) / RULE_PACKS.file_name("liveness")
 
-#: The maintenance clause both alerts end in (they are `maintenance: mute`),
+#: The maintenance clause all three alerts end in (they are `maintenance: mute`),
 #: spelled as dx/generate_rulepack_derived.py MAINTENANCE_TAIL spells it —
 #: tests/rulepacks/test_partition_owner.py holds the two equal.
 _MAINTENANCE_TAIL = 'unless on(tenant)\n(user_state_filter{filter="maintenance"} == 1)'
@@ -309,8 +309,9 @@ def main(argv: list[str] | None = None) -> int:
                         help=("依分區表改寫各規則的 expr" if zh
                               else "rewrite the rules' expr from the partition table"))
     parser.add_argument("--root", default=str(Path(__file__).resolve().parents[2]),
-                        help=("repo 根目錄（預設：本工作樹）" if zh
-                              else "repository root (default: this tree's)"))
+                        help=("改寫哪棵樹的規則包（預設：本工作樹）；presence 登錄一律讀本工作樹的" if zh
+                              else "the tree whose rule packs are rewritten (default: this tree's); "
+                                   "the presence registry is always read from this tree"))
     args = parser.parse_args(argv)
     stale = []
     texts: dict[Path, str] = {}

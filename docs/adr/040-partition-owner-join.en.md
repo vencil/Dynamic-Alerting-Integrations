@@ -45,7 +45,7 @@ Concretely, four things.
 
    When the exporter answers and its database does not, neither fires: the liveness series stays, the tablespace series all go, and `OracleDatabaseDown` / `DB2DatabaseDown` report it. All three are muted while the owner is in maintenance.
 
-The rule packs are hand-written YAML. The join expressions are not hand-written: `scripts/tools/_lib_partition_owner.py` renders the `expr` of the recording rules and of the two alerts from one table (which pack, which recording rule, which raw metric, which partition label), and `--write` rewrites those spans of the rule packs in place; `tests/rulepacks/test_partition_owner.py` checks that each expression in the rule packs is exactly what it renders, and that the table's partition labels are the ones the exporter accepts and the schema lists.
+The rule packs are hand-written YAML. The join expressions are not hand-written: `scripts/tools/_lib_partition_owner.py` renders the `expr` of the recording rules and of the three alerts from one table (which pack, which recording rule, which raw metric, which partition label), and `--write` rewrites those spans of the rule packs in place; `tests/rulepacks/test_partition_owner.py` checks that each expression in the rule packs is exactly what it renders, and that the table's partition labels are the ones the exporter accepts and the schema lists.
 
 ### Example
 
