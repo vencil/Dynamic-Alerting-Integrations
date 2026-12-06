@@ -274,6 +274,29 @@ def test_a_failed_reading_is_kept_for_the_delivery_check(tmp_path, monkeypatch):
     assert result["served_facts"] is err and result["dedup_configs"] == {"t-a": None}
 
 
+def test_the_delivery_check_reads_the_trees_reading_never_raising(tmp_path, monkeypatch):
+    """`_load_served_facts` answers from ``tree.served_facts`` alone: no
+    reading (the load stopped before it) and the reading's own error are
+    returned, not raised; a reading whose load dropped a file is
+    `whole_served_facts`' error, returned too; a whole reading is itself."""
+    import generate_alertmanager_routes as gar
+    from types import SimpleNamespace
+
+    def ran(*_a, **_k):
+        raise AssertionError("da-guard ran a second time")
+    monkeypatch.setattr(tv, "load_served_facts", ran)
+    got = gar._load_served_facts(SimpleNamespace(served_facts=None), str(tmp_path))
+    assert isinstance(got, tv.ServedValuesError) and "stopped before" in str(got)
+    err = tv.ServedValuesError("boom", 2, "")
+    assert gar._load_served_facts(SimpleNamespace(served_facts=err), str(tmp_path)) is err
+    whole = tv.ServedFacts(tenants={}, skipped=[], stderr_lines=[])
+    assert gar._load_served_facts(SimpleNamespace(served_facts=whole), str(tmp_path)) is whole
+    dropped = tv.ServedFacts(tenants={}, skipped=[], stderr_lines=[],
+                             parse_failed=("t-c.yaml",))
+    assert isinstance(gar._load_served_facts(SimpleNamespace(served_facts=dropped),
+                                             str(tmp_path)), tv.ParseFailedError)
+
+
 def test_a_profile_schedule_is_not_this_readers_either(tmp_path):
     """A profile's `_severity_dedup` is not applied at all — not even its
     default — so, as for a value the exporter does not read there, a schedule
