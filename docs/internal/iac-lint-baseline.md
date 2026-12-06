@@ -31,7 +31,7 @@ lang: zh
 | Severity | Action | 來源（依層）| Escape 機制 |
 |---|---|---|---|
 | **Critical** | **BLOCK PR**（required check 擋 merge；epic AC 7 要求 Critical=0）| L1 Vibe V0–V4 / hadolint `error`；**L2 / L4** `privileged-container`·`privilege-escalation-container`·`host-network`·`host-pid`·`host-ipc`·`docker-sock`；L2 Mode A `ALLOW_EMPTY_*`/`INSECURE_*=true` | **無 escape**（必修） |
-| **Secret 字面（L3）** | **BLOCK**（lint ship 在 0）| L3 key 名像 secret 但值為非空硬編字面 | PR body `bypass-lint: helm-values-secrets` + `reason: <≥30 words>` |
+| **Secret 字面（L3）** | **BLOCK**（lint ship 在 0）| L3 key 名像 secret 但值為非空硬編字面 | PR body `bypass-lint: helm-values-secrets` + 下一行 `reason: <理由>`（格式見 `lint-policy.md` §4） |
 | **High** | **WARN**（不擋 merge，但**須列管**於本文件 + rationale）| **L2 / L4** `run-as-non-root`·`no-read-only-root-fs`·`unset-cpu·memory-requirements`·`capabilities-add`（wrapper rule）；L1 hadolint `warning` | **L2 / L4**：中央 `EXEMPTIONS` registry（`check_iac_helm.py` / `check_k8s_manifests.py`）+ 本表 rationale，否則未登記 High → BLOCK；L1 hadolint warning：`_iac_warn_baseline.py` 的 `REGISTER` 登記 rationale，未登記或過期登記 → `--ci` 紅（#3863） |
 | **Medium / Low** | **INFO**（僅 log，不列管）| 其餘所有 kube-linter check；hadolint `info`/`style` | n/a |
 

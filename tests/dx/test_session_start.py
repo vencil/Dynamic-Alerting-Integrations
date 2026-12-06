@@ -113,7 +113,8 @@ def _run(root: Path, repo: Path, marker_text: str | None, pre_commit_install_rc:
          helm: str = _HELM, golangci: str = _GOLANGCI, hadolint: str | None = _HADOLINT,
          curl: "str | bytes" = "fail", tool_bin_on_path: bool = False,
          kube_linter: str | None = _KUBE_LINTER, pint: str | None = _PINT,
-         promtool: str | None = _PROMTOOL, node: str | None = _NODE):
+         promtool: str | None = _PROMTOOL, node: str | None = _NODE,
+         cmarkgfm: bool = True):
     """Run the script; return (completed, marker text, {tool: [argument lines]}).
     `pre_commit=False` leaves no pre-commit anywhere on PATH; `real_pre_commit`
     puts the installed one there (still recorded). The stand-in's `install`
@@ -159,6 +160,12 @@ def _run(root: Path, repo: Path, marker_text: str | None, pre_commit_install_rc:
             stub = bindir / tool
             stub.write_text("#!/bin/sh\nexit 127\n", encoding="utf-8")
             stub.chmod(0o755)
+    if not cmarkgfm:
+        # python3 that cannot import cmarkgfm and is otherwise the real one
+        stub = bindir / "python3"
+        stub.write_text(f'#!/bin/sh\ncase "$*" in *"import cmarkgfm"*) exit 1;; esac\n'
+                        f'exec "{sys.executable}" "$@"\n', encoding="utf-8")
+        stub.chmod(0o755)
     served = root / "curl.serves"
     if isinstance(curl, bytes):
         served.write_bytes(curl)
@@ -291,7 +298,9 @@ def test_a_refusal_skips_pre_commit_install_and_nothing_else(tmp_path, setup):
     "kube-linter-off-pin", "pint-off-pin", "promtool-absent",
     # One suffix away from the pin: an exact match, not a prefix or substring.
     "kube-linter-near-pin", "pint-near-pin", "promtool-near-pin",
-    "node-off-pin", "node-near-pin", "node-absent"])
+    "node-off-pin", "node-near-pin", "node-absent",
+    # a marker written before #4442 added cmarkgfm (session-start CI_PKGS)
+    "cmarkgfm-absent"])
 def test_a_no_op_needs_every_condition(tmp_path, state):
     """The no-op path is taken only after a RESULT=ok run, with pre-commit on
     PATH, the e2e deps still in place and helm / golangci-lint / hadolint at
@@ -333,7 +342,8 @@ def test_a_no_op_needs_every_condition(tmp_path, state):
                        promtool={"promtool-absent": None,
                                  "promtool-near-pin": _PROMTOOL + "0"}.get(state, _PROMTOOL),
                        node={"node-off-pin": "22.23.4", "node-near-pin": _NODE + "0",
-                             "node-absent": None}.get(state, _NODE))
+                             "node-absent": None}.get(state, _NODE),
+                       cmarkgfm=state != "cmarkgfm-absent")
 
     assert "already bootstrapped" not in r.stdout
     assert calls["pip"]

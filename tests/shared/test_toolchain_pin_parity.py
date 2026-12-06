@@ -770,6 +770,75 @@ def test_precommit_hook_dependency_pins_match_ci_constraints() -> None:
                        "requirements/ci-constraints.txt:\n  " + "\n  ".join(split))
 
 
+def _hook_deps() -> list[tuple[str, dict[str, str | None]]]:
+    """``[(hook id, {package: pinned version or None}), ...]``."""
+    out = []
+    for repo in _load(_PRECOMMIT).get("repos", []):
+        for hook in repo.get("hooks", []):
+            deps: dict[str, str | None] = {}
+            for dep in hook.get("additional_dependencies", []) or []:
+                m = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*(?:==\s*(\S+))?.*",
+                                 str(dep).strip())
+                if m:
+                    deps[_pip_name(m.group(1))] = m.group(2)
+            out.append((hook["id"], deps))
+    return out
+
+
+def test_a_package_pinned_in_one_hook_is_pinned_in_every_hook() -> None:
+    """The version check above skips a dep written without `==`, so an
+    unpinned copy of a pinned package installs whatever is newest and stays
+    green (#4442 review). A package pinned anywhere is pinned everywhere."""
+    hooks = _hook_deps()
+    pinned = {name for _, deps in hooks for name, ver in deps.items() if ver}
+    assert pinned, "no `==`-pinned additional_dependencies found"
+    loose = [f"{hid}: {name}" for hid, deps in hooks
+             for name, ver in deps.items() if name in pinned and not ver]
+    assert not loose, ("hook deps pinned elsewhere but unpinned here:\n  "
+                       + "\n  ".join(loose))
+
+
+def _runtime_closure(package: str) -> set[str]:
+    """``package`` and every requirement it pulls in on this interpreter."""
+    from importlib import metadata
+
+    from packaging.requirements import Requirement
+
+    seen: set[str] = set()
+    todo = [package]
+    while todo:
+        name = _pip_name(todo.pop())
+        if name in seen:
+            continue
+        seen.add(name)
+        for spec in metadata.requires(name) or []:
+            req = Requirement(spec)
+            if req.marker is None or req.marker.evaluate({"extra": ""}):
+                todo.append(req.name)
+    return seen
+
+
+# A hook that installs the first package needs all of its runtime closure
+# pinned too: an unpinned transitive dep resolves to whatever is newest.
+_PINNED_CLOSURES = ("cmarkgfm",)  # #4442 parse_bypass_tag's renderer
+
+
+@pytest.mark.parametrize("package", _PINNED_CLOSURES)
+def test_a_hook_pins_the_whole_runtime_closure_of_its_parser(package: str) -> None:
+    """A hook that lists the package but drops one of its dependencies (or
+    lists it without `==`) used to stay green (#4442 review)."""
+    closure = _runtime_closure(package)
+    pins = _constraint_pins()
+    unpinned_in_ci = sorted(closure - set(pins))
+    assert not unpinned_in_ci, f"ci-constraints does not pin {unpinned_in_ci}"
+    users = [(hid, deps) for hid, deps in _hook_deps() if package in deps]
+    assert users, f"no pre-commit hook installs {package}"
+    gaps = [f"{hid}: {name}" for hid, deps in users for name in sorted(closure)
+            if deps.get(name) != pins[name]]
+    assert not gaps, (f"hooks installing {package} without its closure pinned "
+                      f"at the ci-constraints version:\n  " + "\n  ".join(gaps))
+
+
 @pytest.mark.parametrize("path", [_DEVCONTAINER, _INSTALL_TRIVY, _MAKEFILE, _IAC_HELM,
                                   _SESSION_START, _PRECOMMIT, _CONSTRAINTS, _KIND_NODE_ENV,
                                   _JSX_LOADER, _VENDOR_DOWNLOAD])

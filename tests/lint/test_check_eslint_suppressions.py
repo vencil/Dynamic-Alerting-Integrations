@@ -30,6 +30,7 @@ _LINT_DIR = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "lint"
 sys.path.insert(0, str(_LINT_DIR))
 
 import check_eslint_suppressions as cps  # noqa: E402
+from _bypass_shapes import issue_table  # noqa: E402
 
 RULE = "da/no-tailwind-palette"
 _PORTAL = Path(__file__).resolve().parents[2] / "tools" / "portal"
@@ -380,7 +381,8 @@ def test_bypass_is_read_from_pr_body_file(repo, capsys, tmp_path):
     "bypass-lint: palette-exemption — the code preview is dark on purpose\n",
     "bypass-lint: palette-exemption\n",
     "bypass-lint: codename-leak\nreason: an ADR cites a codename as history\n",
-], ids=["no-tag", "one-line", "no-reason", "other-lint"])
+    *issue_table("palette-exemption").values(),  # #4442
+], ids=["no-tag", "one-line", "no-reason", "other-lint", *issue_table("x")])
 def test_missing_or_malformed_bypass_does_not_pass(repo, capsys, monkeypatch, body):
     base = _grown(repo, "a")
     monkeypatch.setenv("PR_BODY", body)
