@@ -196,8 +196,8 @@ def _as_partition_instance(expr: str) -> str:
 
 def liveness_selectors() -> list[str]:
     """The presence selectors of every pack in :data:`PARTITION_METRICS`, as
-    the platform's presence registry declares them (rule-packs/
-    threshold-registry.yaml ``presence:``, read through
+    the platform's presence registry declares them
+    (rule-packs/threshold-registry.yaml ``presence:``, read through
     _lib_exporter_presence) under the tenant-exporters job: one series per
     exporter that is scraped and answers, whether or not its database does."""
     import _lib_exporter_presence as presence  # noqa: PLC0415  (scripts/tools)
