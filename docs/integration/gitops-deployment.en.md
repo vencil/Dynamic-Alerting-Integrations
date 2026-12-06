@@ -293,8 +293,12 @@ python3 scripts/ops/configmap_assemble.py \
   changes how it is halved, the other ConfigMaps of that group are renamed
   too, and no other group's. A single file over 512 KiB is exit 1, named. To deploy, run
   `kubectl apply --server-side --force-conflicts -f <dir>/configmaps.yaml`
-  first, then `helm upgrade <release> helm/threshold-exporter -f
-  <dir>/values.yaml`: with the list set, the exporter and the
+  first, then `helm upgrade <release> helm/threshold-exporter -n <namespace>
+  -f <your values> -f <dir>/values.yaml`. The namespace is the one the
+  assembler's `--namespace` named (default `monitoring`). Pass the values file
+  the release already uses first: an upgrade given only the generated file
+  drops every value set at install. Remove `thresholdConfig.existingConfigMap`
+  from it, because the chart refuses that together with the list. With the list set, the exporter and the
   config-validation CronJob mount every listed ConfigMap through one projected
   volume, and the chart renders no ConfigMap of its own. ⚠️ Not covered yet:
   the kustomize and helm pipelines `da-tools init` generates and the portal
