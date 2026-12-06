@@ -23,8 +23,10 @@ Pinned contracts
    - Adjacent sentinels (no line between them) are accepted — that is what the
      missing-sentinel message tells you to add.
 
-5. **Targets**: architecture-and-design.md + docs/adr/README.md + README.en.md.
-   The EN table uses the `.en.md` sibling's title and link, else the ZH file.
+5. **Targets**: architecture-and-design.md + docs/adr/README.md + README.en.md,
+   and mkdocs.yml's ADR nav with its English `nav_translations` (#4570).
+   The EN table and the EN nav label use the `.en.md` sibling's title, else the
+   ZH one.
 
 6. **Status consistency** (#2664): frontmatter `status:`, the `## 狀態` line and
    the `.en.md` `## Status` line name one status; a missing or disagreeing place
@@ -542,9 +544,119 @@ class TestRealCorpus:
         """If this fails, run `make adr-index` to regenerate the tables."""
         adr_files = gai.discover_adrs()
         entries = [gai.parse_adr(p) for p in adr_files]
-        table = gai.render_table(entries, prefix, lang)
         current = target.read_text(encoding="utf-8")
-        new = gai.replace_sentinel_block(current, table, target)
+        if lang == "mkdocs":
+            new = gai.render_mkdocs(current, entries, target)
+        else:
+            new = gai.replace_sentinel_block(current, gai.render_table(entries, prefix, lang), target)
         assert new == current, (
             f"ADR index in {target.name} is stale. Run `make adr-index` to refresh."
         )
+
+
+# ---------------------------------------------------------------------------
+# mkdocs.yml ADR nav (#4570)
+# ---------------------------------------------------------------------------
+def _yaml_load(text: str):
+    """mkdocs.yml as YAML, its `!!python/name:` tags read as plain strings."""
+    import yaml  # noqa: PLC0415
+
+    class _Loader(yaml.SafeLoader):
+        pass
+
+    _Loader.add_multi_constructor("tag:yaml.org,2002:python/",
+                                  lambda loader, suffix, node: suffix)
+    return yaml.load(text, Loader=_Loader)  # noqa: S506  (SafeLoader subclass)
+
+
+_MKDOCS = """\
+plugins:
+  - i18n:
+      languages:
+        - locale: en
+          nav_translations:
+            Home: Home
+            # ADR_NAV_EN_START (generated)
+            stale: stale
+            # ADR_NAV_EN_END
+nav:
+  - Home: index.md
+  - ADR:
+      - Overview: adr/README.md
+      # ADR_NAV_START (generated)
+      - stale: adr/000-x.md
+      # ADR_NAV_END
+"""
+
+
+def _entry(number, title, en_title=""):
+    return gai.AdrEntry(number=number, title=title, status_emoji="✅",
+                        status_name="Accepted", version="", rel_path=f"adr/{number}-x.md",
+                        en_title=en_title, en_filename=f"{number}-x.en.md" if en_title else "")
+
+
+class TestMkdocsNav:
+    ENTRIES = [
+        _entry("001", "嚴重度：Dedup", "Severity: Dedup # with a hash"),
+        _entry("002", "只有中文版"),
+        _entry("003", "Same Title", "Same Title"),
+    ]
+
+    def test_every_adr_is_a_nav_item_in_order_and_parses_as_yaml(self):
+        doc = _yaml_load(gai.render_mkdocs(_MKDOCS, self.ENTRIES))
+        adr = doc["nav"][1]["ADR"]
+        assert adr == [{"Overview": "adr/README.md"},
+                       {"ADR-001 嚴重度：Dedup": "adr/001-x.md"},
+                       {"ADR-002 只有中文版": "adr/002-x.md"},
+                       {"ADR-003 Same Title": "adr/003-x.md"}]
+
+    def test_the_english_label_comes_from_the_en_title(self):
+        doc = _yaml_load(gai.render_mkdocs(_MKDOCS, self.ENTRIES))
+        tr = doc["plugins"][0]["i18n"]["languages"][0]["nav_translations"]
+        # A ZH-only ADR keeps its label, as its page does; an equal label
+        # needs no translation; a title holding ": " and " #" survives.
+        assert tr == {"Home": "Home",
+                      "ADR-001 嚴重度：Dedup": "ADR-001 Severity: Dedup # with a hash"}
+
+    def test_rendering_twice_changes_nothing(self):
+        once = gai.render_mkdocs(_MKDOCS, self.ENTRIES)
+        assert gai.render_mkdocs(once, self.ENTRIES) == once
+
+    @pytest.mark.parametrize("broken", [
+        _MKDOCS.replace("      # ADR_NAV_END\n", ""),
+        _MKDOCS + "      # ADR_NAV_START again\n",
+        _MKDOCS.replace("      # ADR_NAV_END", "    # ADR_NAV_END"),
+    ], ids=["no-end", "two-starts", "end-indented-differently"])
+    def test_a_broken_sentinel_pair_is_refused(self, broken):
+        with pytest.raises(ValueError, match="ADR_NAV"):
+            gai.render_mkdocs(broken, self.ENTRIES)
+
+    def test_the_live_nav_lists_every_adr_once(self):
+        """Every ADR file is reachable from the site nav, by the generated block."""
+        doc = _yaml_load((REPO_ROOT / "mkdocs.yml").read_text(encoding="utf-8"))
+
+        def paths(node):
+            if isinstance(node, dict):
+                for v in node.values():
+                    yield from paths(v)
+            elif isinstance(node, list):
+                for v in node:
+                    yield from paths(v)
+            elif isinstance(node, str):
+                yield node
+
+        listed = [p for p in paths(doc["nav"]) if p.startswith("adr/0")]
+        assert sorted(listed) == [f"adr/{p.name}" for p in gai.discover_adrs()]
+
+    def test_the_drift_gate_renders_the_nav(self):
+        """`--check` / `--write` (and `make adr-index`) cover mkdocs.yml: a nav
+        left out of the default targets would go stale with nothing red."""
+        assert (gai.MKDOCS_YML, "", "mkdocs") in gai.DEFAULT_TARGETS
+
+    @pytest.mark.parametrize("ch", ["\x7f", "\x85", "\u2028", "\u2029", "\t", "\\", '"'])
+    def test_a_title_with_a_character_yaml_reads_differently_round_trips(self, ch):
+        entries = [_entry("001", f"a{ch}b", f"c{ch}d")]
+        doc = _yaml_load(gai.render_mkdocs(_MKDOCS, entries))
+        assert doc["nav"][1]["ADR"][1] == {f"ADR-001 a{ch}b": "adr/001-x.md"}
+        tr = doc["plugins"][0]["i18n"]["languages"][0]["nav_translations"]
+        assert tr[f"ADR-001 a{ch}b"] == f"ADR-001 c{ch}d"
