@@ -33,9 +33,11 @@ capture_config_args() {
 # distribution.
 capture_exporter_args() {
   local defs="$WORK/rabbitmq.definitions.json" conf="$WORK/rabbitmq.capture.conf"
-  printf '%s\n' '{"vhosts":[{"name":"/"}],"queues":[{"name":"capture-probe","vhost":"/","durable":true,"auto_delete":false,"arguments":{}}]}' > "$defs"
-  printf '%s\n' 'load_definitions = /capture/definitions.json' > "$conf"
-  chmod 644 "$defs" "$conf"
+  printf '%s\n' '{"vhosts":[{"name":"/"}],"queues":[{"name":"capture-probe","vhost":"/","durable":true,"auto_delete":false,"arguments":{}}]}' > "$defs" \
+    || cannot_run "could not write $defs"
+  printf '%s\n' 'load_definitions = /capture/definitions.json' > "$conf" \
+    || cannot_run "could not write $conf"
+  chmod 644 "$defs" "$conf" || cannot_run "could not make $defs and $conf readable"
   printf '%s\n' -v "$defs:/capture/definitions.json:ro" \
     -v "$conf:/etc/rabbitmq/conf.d/90-capture.conf:ro" \
     -e "RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-setcookie capture"

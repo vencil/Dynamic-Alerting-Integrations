@@ -15,7 +15,8 @@
 #
 # Needs: curl, sha256sum, python3 with pyyaml + jsonschema.
 # Exit: 0 the directories match the registry / 2 could not (a download that
-# failed, a jar whose sha256 is not the registry's — each by name).
+# failed, a jar whose sha256 is not the registry's, a file it cannot write,
+# replace or remove — each by name).
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -37,8 +38,13 @@ if [[ $# -eq 0 ]]; then
 else
   packs=("$@")
 fi
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d) || cannot "cannot create a temporary directory"
+# || true: under set -e a cleanup that fails would replace the exit code
+# (an rc 2 run would end 1, outside the contract — #4610).
+trap 'rm -rf "$tmp" || true' EXIT
+# Every name in a jars/ directory, dotfiles included (`.[!.]*` misses `..x`),
+# and none when it is empty.
+shopt -s dotglob nullglob
 
 for pack in "${packs[@]}"; do
   plan=$("$PY" "$CHECK" --plan "$pack") || cannot "cannot read the exporters: entry of $pack"
@@ -51,6 +57,9 @@ for pack in "${packs[@]}"; do
     [[ -f "$file" && "$(sha256sum "$file" | cut -d' ' -f1)" == "$sha" ]] && continue
     IFS=: read -r group artifact version <<<"$coords"
     url="$CENTRAL/${group//.//}/$artifact/$version/$artifact-$version.jar"
+    # A file it cannot write is "could not" by name, not 5 downloads read as
+    # Central not serving the jar (#4610).
+    : > "$tmp/jar" || cannot "cannot write the download of $coords"
     got=
     for n in 1 2 3 4 5; do
       curl -fsSL --max-time 60 -o "$tmp/jar" "$url" && { got=1; break; }
@@ -59,15 +68,20 @@ for pack in "${packs[@]}"; do
     [[ -n "$got" ]] || cannot "could not download $coords from $url"
     [[ "$(sha256sum "$tmp/jar" | cut -d' ' -f1)" == "$sha" ]] \
       || cannot "$coords from $url is not the registry's (sha256 differs)"
-    mkdir -p "$dir"
-    mv "$tmp/jar" "$file"
-    chmod 644 "$file"
+    chmod 644 "$tmp/jar" || cannot "cannot make the download of $coords readable"
+    mkdir -p "$dir" || cannot "cannot create ${dir#"$ROOT/"}"
+    # Something that is not the jar in its place (a directory): mv would move
+    # the download into it and the run would end 0 with no jar (#4610).
+    if [[ -e "$file" || -L "$file" ]]; then
+      rm -rf "$file" || cannot "cannot replace ${file#"$ROOT/"}"
+    fi
+    mv "$tmp/jar" "$file" || cannot "cannot write ${file#"$ROOT/"}"
     echo "fetched $coords -> ${file#"$ROOT/"}"
   done <<<"$plan"
   if [[ -d "$dir" ]]; then
-    for f in "$dir"/* "$dir"/.[!.]*; do
-      [[ -e "$f" && "$keep" != *" ${f##*/} "* ]] || continue
-      rm -rf "$f"
+    for f in "$dir"/*; do
+      [[ "$keep" != *" ${f##*/} "* ]] || continue
+      rm -rf "$f" || cannot "cannot remove ${f#"$ROOT/"}"
       echo "removed ${f#"$ROOT/"} (the registry no longer names it)"
     done
     rmdir "$dir" 2>/dev/null || true

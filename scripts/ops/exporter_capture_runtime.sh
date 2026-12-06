@@ -51,11 +51,16 @@
 #                                  registry's sha256 here (as copy_jar says).
 # and may call cannot_run, run_container and wait_until; $CAP prefixes every
 # container name and $NET is the network.
+# Every command in a driver function that can fail ends in `|| cannot_run …`:
+# a function that prints runs in $(…), where set -e does not hold, so only
+# its last command's failure reaches here; capture_server_up runs under set
+# -e, whose rc (1 from most commands) would read as a finding (#4610).
 #
 # Needs: docker, curl (scrapes only), sha256sum, python3 with pyyaml + jsonschema; da-read and
 # da-crdecode for reading the rule pack (CI: scripts/ops/with_da_binaries.sh).
 # Exit: 0 ok / 1 finding / 2 could not run (docker missing, an image that
-# cannot be pulled, a jar the repo lacks or holds with another sha256, a server
+# cannot be pulled, a jar the repo lacks or holds with another sha256, a file
+# it cannot write in its work directory, a server
 # that never becomes ready, an exporter that never reports it up — each by
 # name, never as a finding).
 set -euo pipefail
@@ -117,7 +122,19 @@ go_together jars capture_jars_args "${JARS[@]}"
 # A server to start needs the driver that starts it; an image that is its own
 # server has nothing for one to do.
 go_together server capture_server_up "${SERVERS[@]}"
-mapfile -t CAN < <(capture_states)
+# driver_lines <array> <driver function> <args…>: what the function prints,
+# one element a line. Not `mapfile < <(fn)`: a process substitution's exit
+# code is lost, so a driver function that fails would run on with what it
+# printed before it failed, and the run would end on another reason (#4610).
+driver_lines() {
+  local -n _lines=$1
+  local _out
+  shift
+  _out=$("$@") || cannot_run "$* failed"
+  mapfile -t _lines < <(printf '%s' "$_out")
+}
+
+driver_lines CAN capture_states
 for i in "${!IMAGES[@]}"; do
   while read -r state; do
     [[ -z "$state" ]] && continue
@@ -132,11 +149,13 @@ docker info >/dev/null 2>&1 || cannot_run "the docker daemon is not reachable"
 CAP="cap-$$"
 NET="$CAP-net"
 CONTAINERS=()
-WORK=$(mktemp -d)
+WORK=$(mktemp -d) || cannot_run "could not create a work directory"
 cleanup() {
   [[ ${#CONTAINERS[@]} -gt 0 ]] && docker rm -f -v "${CONTAINERS[@]}" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
-  rm -rf "$WORK"
+  # || true: a cleanup that fails must not replace the exit code — under set -e
+  # it would end an rc 2 (or 0) run as 1, which reads as a finding (#4610).
+  rm -rf "$WORK" || true
 }
 trap cleanup EXIT
 
@@ -203,12 +222,14 @@ copy_jar() {
     || cannot_run "${src#"$ROOT/"} ($coords) is not in the repo: run make exporter-capture-jars PACK=$PACK"
   [[ "$(sha256sum "$src" | cut -d' ' -f1)" == "$want" ]] \
     || cannot_run "${src#"$ROOT/"} ($coords) is not the registry's (sha256 differs)"
-  cp "$src" "$file"
-  chmod 644 "$file"
+  # A copy that fails is "could not run" by name, never set -e's rc 1, which
+  # reads as a finding (#4610).
+  cp "$src" "$file" || cannot_run "could not copy ${src#"$ROOT/"} ($coords) to $file"
+  chmod 644 "$file" || cannot_run "could not make $file readable"
 }
 
 docker network create "$NET" >/dev/null || cannot_run "could not create the docker network"
-PORT_IN=$(capture_exporter_port)
+PORT_IN=$(capture_exporter_port) || cannot_run "capture_exporter_port failed"
 CAPTURES=()
 for i in "${!IMAGES[@]}"; do
   # No server: the image is the server, serving /metrics itself (ClickHouse).
@@ -219,24 +240,28 @@ for i in "${!IMAGES[@]}"; do
   [[ -n "${SERVERS[$i]}" ]] && capture_server_up "${SERVERS[$i]}"
   config=()
   if [[ -n "${CONFIGS[$i]}" ]]; then
-    printf '%s' "${CONFIGS[$i]}" > "$WORK/$i.registry.conf"
-    chmod 644 "$WORK/$i.registry.conf"
-    mapfile -t config < <(capture_config_args "$WORK/$i.registry.conf")
+    printf '%s' "${CONFIGS[$i]}" > "$WORK/$i.registry.conf" \
+      || cannot_run "could not write $WORK/$i.registry.conf"
+    chmod 644 "$WORK/$i.registry.conf" || cannot_run "could not make $WORK/$i.registry.conf readable"
+    driver_lines config capture_config_args "$WORK/$i.registry.conf"
   fi
   jars=()
   if [[ -n "${JARS[$i]}" ]]; then
-    mkdir -p "$WORK/$i.jars"
-    chmod 755 "$WORK" "$WORK/$i.jars"
+    mkdir -p "$WORK/$i.jars" || cannot_run "could not create $WORK/$i.jars"
+    chmod 755 "$WORK" "$WORK/$i.jars" || cannot_run "could not make $WORK and $WORK/$i.jars readable"
     while read -r coords sha; do
       [[ -n "$coords" ]] && copy_jar "$WORK/$i.jars" "$coords" "$sha"
     done <<<"${JARS[$i]}"
-    mapfile -t jars < <(capture_jars_args "$WORK/$i.jars")
+    driver_lines jars capture_jars_args "$WORK/$i.jars"
   fi
   while read -r state; do
     [[ -z "$state" ]] && continue
     exp="$CAP-exp-$i-$state"
     scrape="$WORK/$i.$state.prom"
-    mapfile -t args < <(capture_exporter_args "$state")
+    # Written once here so that a file it cannot write is "could not run" by
+    # name, not 60 scrapes read as an exporter that never reports up (#4610).
+    : > "$scrape" || cannot_run "could not write $scrape"
+    driver_lines args capture_exporter_args "$state"
     connect=()
     if [[ -n "${ADDRESS_FLAGS[$i]}" ]]; then
       # Under set -e a failing driver function would end the run with its own
