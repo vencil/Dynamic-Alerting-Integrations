@@ -47,8 +47,8 @@
 #                                  that run the image with the jars in <dir>
 #                                  on its classpath — exactly when the registry
 #                                  entry has `jars:`. <dir> holds those jars,
-#                                  downloaded from Maven Central and checked
-#                                  against the registry's sha256 here.
+#                                  checked against the registry's sha256 here
+#                                  (fetched as fetch_jar says).
 # and may call cannot_run, run_container and wait_until; $CAP prefixes every
 # container name and $NET is the network.
 #
@@ -177,27 +177,64 @@ pull() {
   cannot_run "could not pull $1 (image pull failed 3 times)"
 }
 
-# fetch_jar <dir> <group:artifact:version> <sha256>: the jar from Maven Central,
-# kept only when its sha256 is the registry's. Central answers bursts with 429:
-# retried, and a jar it never serves is "could not run". Two entries that save
-# as one file (another group, or foo:1-2.0 beside foo-1:2.0) are refused: the
-# second would replace the first on the classpath.
+# The jar cache (#4508): one file per jar, named by its sha256, so a stale CI
+# cache key costs a download, never a wrong jar. CI restores and saves this
+# directory with actions/cache (the exporter-capture job in ci.yml; a test
+# holds that path to this one). Only this pack's jars stay in it.
+JAR_CACHE="$HOME/.cache/da-exporter-capture/$PACK/jars"
+# Where a jar is fetched from, in order, when the cache does not hold it.
+# Maven Central limits the heaviest consumers, and a CI runner's shared egress
+# is one: its 429s came on a job's FIRST request, so retrying harder does not
+# help (Sonatype asks for less traffic, not more tries). The GCS mirror of
+# Central (community-run, no SLA) comes first, Central last. Neither is
+# trusted: every byte is checked against the registry's sha256.
+JAR_SOURCES=("https://maven-central.storage-download.googleapis.com/maven2"
+             "https://repo1.maven.org/maven2")
+
+# fetch_jar <dir> <group:artifact:version> <sha256>: the jar into <dir>, from
+# the cache or else the first source that serves it, kept only when its sha256
+# is the registry's. A jar that no source serves is "could not run"; one a
+# source serves with another sha256 is too, by the source's name — that is not
+# a download to retry elsewhere. Two entries that save as one file (another
+# group, or foo:1-2.0 beside foo-1:2.0) are refused: the second would replace
+# the first on the classpath.
 fetch_jar() {
-  local dir=$1 coords=$2 want=$3 group artifact version file n
+  local dir=$1 coords=$2 want=$3 group artifact version file path src n
   IFS=: read -r group artifact version <<<"$coords"
   file="$dir/$artifact-$version.jar"
   [[ -e "$file" ]] \
     && cannot_run "$coords and an earlier jars: entry both save as $artifact-$version.jar"
-  for n in 1 2 3 4; do
-    curl -fsSL --max-time 60 -o "$file" \
-      "https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$artifact-$version.jar" && break
-    [[ $n -lt 4 ]] && sleep $((n * 10))
-    [[ $n -eq 4 ]] && cannot_run "could not download $coords from Maven Central"
-  done
-  [[ "$(sha256sum "$file" | cut -d' ' -f1)" == "$want" ]] \
-    || cannot_run "$coords from Maven Central is not the registry's (sha256 differs)"
+  if [[ -f "$JAR_CACHE/$want" && "$(sha256sum "$JAR_CACHE/$want" | cut -d' ' -f1)" == "$want" ]]; then
+    cp "$JAR_CACHE/$want" "$file"
+  else
+    path="${group//.//}/$artifact/$version/$artifact-$version.jar"
+    for src in "${JAR_SOURCES[@]}"; do
+      for n in 1 2; do
+        curl -fsSL --max-time 60 -o "$file" "$src/$path" && break 2
+        [[ $n -lt 2 ]] && sleep 10
+      done
+      rm -f "$file"
+    done
+    [[ -e "$file" ]] || cannot_run "could not download $coords from ${JAR_SOURCES[*]}"
+    [[ "$(sha256sum "$file" | cut -d' ' -f1)" == "$want" ]] \
+      || cannot_run "$coords from $src is not the registry's (sha256 differs)"
+    mkdir -p "$JAR_CACHE"
+    cp "$file" "$JAR_CACHE/$want"
+  fi
   chmod 644 "$file"
 }
+# Drop cached jars this pack no longer names (a version bump): the cache is
+# saved whole, so it would otherwise only grow.
+prune_jar_cache() {
+  local f keep
+  keep=" $(printf '%s' "${JARS[@]}" | awk '{print $2}' | tr '\n' ' ') "
+  [[ -d "$JAR_CACHE" ]] || return 0
+  for f in "$JAR_CACHE"/*; do
+    [[ -e "$f" && "$keep" != *" ${f##*/} "* ]] && rm -f "$f"
+  done
+  return 0
+}
+prune_jar_cache
 
 docker network create "$NET" >/dev/null || cannot_run "could not create the docker network"
 PORT_IN=$(capture_exporter_port)
