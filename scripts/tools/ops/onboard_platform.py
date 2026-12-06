@@ -592,14 +592,14 @@ def generate_tenant_routing_yamls(tenant_routings, dedup_info=None):
     each tenant's document (`da-guard write --dry-run` in an empty private
     directory: nothing is written; needs a usable da-guard, ADR-036 §2).
     """
-    import tempfile  # noqa: PLC0415
+    import _lib_parse_tree  # noqa: PLC0415
 
     docs = _tenant_routing_docs(tenant_routings, dedup_info)
     if not docs:
         return {}
     entries = [_lib_confedit.create_entry(f"{tenant}.yaml", _lib_confedit.data_value(content))
                for tenant, content in docs.items()]
-    with tempfile.TemporaryDirectory() as tmp:
+    with _lib_parse_tree.scratch_root("onboard-routing-", _lib_confedit.COMMAND) as tmp:
         results = _lib_confedit.write_all(tmp, entries, dry_run=True)
     return {tenant: r["content"] for tenant, r in zip(docs, results)}
 
