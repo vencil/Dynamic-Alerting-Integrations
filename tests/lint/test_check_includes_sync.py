@@ -423,7 +423,8 @@ def test_a_stub_that_cannot_be_written_is_rc2_one_line(umask):
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {stub}: {inc} takes no new file from this process"
-        " — internal output path, this is a bug or an unwritable workspace"], proc.stderr
+        " — internal output path, this is a bug or an unwritable workspace"
+        " (the file is unchanged)"], proc.stderr
     assert not stub.exists()
 
 

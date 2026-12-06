@@ -310,5 +310,5 @@ def test_a_file_gone_after_the_judgement_is_rc2_one_line(tmp_path, monkeypatch, 
     assert exc.value.code == 2, err
     assert err.strip().splitlines() == [
         f"ERROR: cannot write {a}: No such file or directory (errno 2)"
-        " — check the value given to FILE"], err
+        " — check the value given to FILE (the file is unchanged)"], err
     assert not a.exists(), "a file gone since the judgement was written anew"
