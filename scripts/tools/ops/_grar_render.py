@@ -67,7 +67,7 @@ from _grar_routes import (  # noqa: E402
     _build_custom_alert_routes, _build_watchdog_route, _build_synthetic_probe_route,
     _build_migrated_alert_routes, MIGRATED_SHADOW_RECEIVER, MIGRATED_LABEL, MIGRATED_VALUE,
     _build_sentinel_sinkhole_route)
-from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, CallerError  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#3276)
 from _lib_confd import WARN_LIMIT  # noqa: E402  (#1211: the alert names a line lists)
 from _grar_merge import Finding  # noqa: E402  (#1211: the undelivered-custom-alert finding)
@@ -1002,10 +1002,37 @@ def merge_generated(base: dict, routes: list[dict], receivers: list[dict],
     return merged
 
 
+class LibyamlMissingError(CallerError):
+    """This PyYAML has no libyaml: the generator's YAML is libyaml's (#4535),
+    so it writes none rather than different bytes."""
+
+    reason = "libyaml_missing"
+
+
+def emit_yaml(doc: object) -> str:
+    """*doc* as the generator writes YAML — alertmanager.yml, its source and
+    the ConfigMap holding both: libyaml's emitter (``yaml.CDumper``), block
+    style, Unicode as is, keys in their order.
+
+    #4535: PyYAML's pure-Python emitter took about 1.6 s of a 2500-tenant
+    judgement; libyaml's writes the same values (``--validate`` reads every
+    ConfigMap back the way kubectl does) in a fraction of it. Its bytes are
+    not the pure-Python emitter's — it folds a long double-quoted scalar
+    without escaping the space at the fold — so there is no fallback: a
+    PyYAML without libyaml is a caller error, not other output."""
+    if not getattr(yaml, "__with_libyaml__", False) or not hasattr(yaml, "CDumper"):
+        raise LibyamlMissingError(
+            f"PyYAML {getattr(yaml, '__version__', '?')} here is built without libyaml; "
+            "the route generator writes its YAML with libyaml's emitter and no other — "
+            "install a PyYAML wheel that bundles it (every published wheel does)")
+    return yaml.dump(doc, Dumper=yaml.CDumper, default_flow_style=False,
+                     allow_unicode=True, sort_keys=False)
+
+
 def dump_alertmanager_yml(am: dict) -> str:
     """*am* as alertmanager.yml text (the source, under
     ``alertmanager.base.yml``, is written with this)."""
-    return yaml.dump(am, default_flow_style=False, allow_unicode=True, sort_keys=False)
+    return emit_yaml(am)
 
 
 def dump_output_yml(merged: dict) -> str:
@@ -1492,10 +1519,9 @@ def configmap_binary_bytes(binary: "dict[str, str]") -> int:
 
 def configmap_manifest(name: str, namespace: str, data: "dict[str, str]") -> str:
     """A ConfigMap manifest holding *data*: what --output-configmap writes."""
-    return yaml.dump({"apiVersion": "v1", "kind": "ConfigMap",
+    return emit_yaml({"apiVersion": "v1", "kind": "ConfigMap",
                       "metadata": {"name": name, "namespace": namespace},
-                      "data": data},
-                     default_flow_style=False, allow_unicode=True, sort_keys=False)
+                      "data": data})
 
 
 #: The annotation a client-side `kubectl apply` keeps the whole object in.
@@ -1534,7 +1560,7 @@ def replaced_configmap(live: dict, data: "dict[str, str]", name: str = "",
         if not annotations:
             meta.pop("annotations")
     body.setdefault("data", {}).update(data)
-    return yaml.dump(body, default_flow_style=False, allow_unicode=True, sort_keys=False)
+    return emit_yaml(body)
 
 
 def _apply_merged_configmap(body: str, namespace: str, configmap_name: str) -> bool:
