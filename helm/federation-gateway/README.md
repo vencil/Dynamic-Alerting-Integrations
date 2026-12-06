@@ -197,6 +197,17 @@ blast-radius cap is Layer 1 — the storage backend's `--query.max-samples` /
 `-search.maxUniqueTimeseries` (ADR-020 §三層資源防護). Keep the per-token
 default low (15 r/m; corridor 15–60) for multi-replica headroom.
 
+Each limiter keeps one token bucket per key value (IP, token id, tenant id)
+in a table Envoy evicts least-recently-used, with no expiry and no stat. An
+evicted key comes back to a **full** bucket, so a table smaller than the keys
+active within a bucket's refill time loosens its limit silently (#4593):
+
+| Limiter | Table size | Why |
+|---|---|---|
+| per-tenant | uint32 max, no value key | Keys are verified tenant ids of tenants that exist (tenant-api issues tokens only for them), so the table never evicts; memory follows the tenant count (~433 B each) |
+| per-token | `rateLimit.perToken.maxDynamicDescriptors` (65536) | A memory budget: entries for minted-then-revoked or expired tokens stay until evicted, so it fills over a pod's life (~28 MB). Over it the per-token ceiling loosens toward the per-tenant one, which still holds |
+| per-IP | `rateLimit.perIp.maxDynamicDescriptors` (10000) | Runs before JWT verification, so the caller picks the key: do not raise it into a memory-exhaustion surface |
+
 ## Per-token in-flight limit
 
 The rate limits bound how many queries a token *starts* per minute; they do

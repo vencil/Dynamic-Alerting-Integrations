@@ -313,14 +313,21 @@ rateLimit:
     maxTokens: 10           # burst — opening a ~10-panel dashboard
     tokensPerFill: 15       # 15 r/m sustained
     fillInterval: "60s"
-    maxDynamicDescriptors: 4096
+    # A MEMORY budget, not a capacity claim (#4593). Envoy keeps one entry
+    # per token id seen, in an LRU with no expiry (~433 B each), and a
+    # tenant can mint, use and revoke tokens, so the table needs a bound.
+    # Over it the least recently used token is evicted and comes back to a
+    # full bucket: the per-token ceiling loosens toward the per-tenant one,
+    # which never evicts — so the tenant stays bounded. 65536 is ~28 MB at
+    # its steady state (the table fills up over a pod's life).
+    maxDynamicDescriptors: 65536
   # Per-tenant: caps a tenant that round-robins its <=16 live tokens to
   # multiply its quota (Sybil). Above per-token, well below 16x it.
+  # Its table never evicts and has no size knob (#4593, files/envoy.yaml).
   perTenant:
     maxTokens: 20
     tokensPerFill: 60       # 60 r/m sustained
     fillInterval: "60s"
-    maxDynamicDescriptors: 1024
 
 # ── Per-token in-flight limit (ADR-020 §Gateway) ─────────────────────
 # Caps how many queries one token has in flight AT ONCE on one Envoy

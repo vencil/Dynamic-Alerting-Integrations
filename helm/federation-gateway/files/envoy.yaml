@@ -420,7 +420,17 @@ static_resources:
                             max_tokens: {{ .Values.rateLimit.perTenant.maxTokens }}
                             tokens_per_fill: {{ .Values.rateLimit.perTenant.tokensPerFill }}
                             fill_interval: {{ .Values.rateLimit.perTenant.fillInterval }}
-                      max_dynamic_descriptors: {{ .Values.rateLimit.perTenant.maxDynamicDescriptors }}
+                      # Never evicts (#4593): uint32 max. Envoy keeps dynamic
+                      # descriptors in an LRU with no expiry, and an evicted
+                      # tenant returns to a FULL bucket — at a cap below the
+                      # active tenant count this limit silently loosens. The
+                      # key is the verified JWT's tenant_id, and tenant-api
+                      # issues tokens only for tenants the exporter serves
+                      # (#4601), so the table holds at most the tenants seen
+                      # since the pod started (~433 B each; Envoy does not
+                      # preallocate for the cap). No value to size, so none
+                      # to drift from the platform's scale.
+                      max_dynamic_descriptors: 4294967295
                   # 6. Buffer the request body so the audit Lua (filter 7)
                   #    can read POST PromQL bodies. Placed AFTER the rate
                   #    limiters ON PURPOSE: a rate-limited request is
