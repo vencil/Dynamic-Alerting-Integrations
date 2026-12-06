@@ -84,7 +84,7 @@ func parseConfigFile(data []byte, generic bool) (ThresholdConfig, error) {
 // parseConfigFileDoc is parseConfigFile decoding doc, the verdict's parse of
 // data, when there is one (judgeConfDoc; nil: data is parsed here).
 func parseConfigFileDoc(data []byte, doc *yaml.Node, generic bool) (ThresholdConfig, error) {
-	cfg, err := decodeConfigFileDoc(data, doc, generic)
+	cfg, err := decodeConfigFile(data, doc, generic)
 	if err == nil {
 		// #3269: a reserved key's schedule is read by no one; what every
 		// reader of this decode sees is its `default` alone, and where the
@@ -105,17 +105,14 @@ func parseConfigFileDoc(data []byte, doc *yaml.Node, generic bool) (ThresholdCon
 // that judges what a tenant wrote rather than what is served —
 // MergeTenantOverRootPlatform's tenant layer, which its ValidateTenantKeys
 // judges as the write gate judges a body (#3269).
-func decodeConfigFile(data []byte, generic bool) (ThresholdConfig, error) {
-	return decodeConfigFileDoc(data, nil, generic)
-}
-
-// decodeConfigFileDoc is decodeConfigFile decoding parsed — the verdict's
-// parse of data (judgeConfDoc), handed over so the file is parsed once per
-// decode entry (#4535) — or, when nil, yaml.Unmarshal's node of data: the
-// same node from the same parser (TestJudgeDocumentIsUnmarshalsNode), so the
-// result does not depend on which. parsed is read, never written: what
-// splitRootDefaults returns is a shallow copy.
-func decodeConfigFileDoc(data []byte, parsed *yaml.Node, generic bool) (ThresholdConfig, error) {
+//
+// It decodes parsed — the verdict's parse of data (judgeConfDoc), handed over
+// so the file is parsed once per decode entry (#4535) — or, when nil,
+// yaml.Unmarshal's node of data: the same node from the same parser
+// (TestJudgeDocumentIsUnmarshalsNode), so the result does not depend on
+// which. parsed is read, never written: what splitRootDefaults returns is a
+// shallow copy.
+func decodeConfigFile(data []byte, parsed *yaml.Node, generic bool) (ThresholdConfig, error) {
 	var cfg ThresholdConfig
 	// Through a yaml.Node rather than straight into cfg: yaml.Unmarshal builds
 	// that node anyway, so the typed decode costs the same, and the node still

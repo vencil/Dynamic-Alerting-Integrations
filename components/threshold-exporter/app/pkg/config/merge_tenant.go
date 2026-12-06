@@ -458,7 +458,7 @@ func DecodeTenantBody(data []byte) (ThresholdConfig, error) {
 	if err != nil {
 		return ThresholdConfig{}, err
 	}
-	return decodeConfigFileDoc(data, doc, false)
+	return decodeConfigFile(data, doc, false)
 }
 
 // MergeTenantOverRootPlatform is MergeTenantWithRootDefaults over a root
