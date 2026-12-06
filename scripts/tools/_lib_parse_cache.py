@@ -768,6 +768,19 @@ def reader_for(root: "str | os.PathLike[str]") -> ConfdReader:
     return reader
 
 
+def reader_of_document(root: "str | os.PathLike[str]", doc: dict, *,
+                       binary: Optional[str] = None,
+                       timeout: Optional[float] = None) -> ConfdReader:
+    """A reader of *root* whose tree-mode document is *doc*, the one the
+    caller already read this run (#3206: one parse-tree document per tree
+    per run) — so a library it hands the reader to does not index the tree
+    again. *doc* must be ``da-guard parse-tree``'s tree-mode document of
+    *root*; the reader's verdicts on it are the ones `tree` gives."""
+    reader = ConfdReader(root, binary=binary, timeout=timeout)
+    reader._tree = _lib_parse_tree.tree_of(doc)
+    return reader
+
+
 # ── a conf.d the caller gave as a declared input (#3751) ─────────────────
 
 #: What a conf.d selection looks for, as the refusal of one that selects

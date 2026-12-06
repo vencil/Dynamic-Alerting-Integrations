@@ -71,6 +71,7 @@ for _p in (_TOOLS, _TOOLS.parent):
 import _lib_confd  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: the generator's ConfigMap, read its consumers' way)
 import _lib_tenant_values as tv  # noqa: E402
+import _lib_key_verdict as kv  # noqa: E402  (#4600: what the base side has that this version refuses)
 from _lib_redact import REDACTED, Secrets, credential_values, is_secret_field  # noqa: E402
 
 PLATFORM = "(platform)"
@@ -146,6 +147,15 @@ class ViewResult(NamedTuple):
     report: Any = None
 
 
+class RefusedSetting(NamedTuple):
+    """A setting on the base side that this version's whole-tree gates refuse
+    (`base_verdict`). `key` is "" and `tenants` () when the refusal names no key."""
+    file: str | None
+    key: str
+    tenants: tuple[str, ...]
+    line: str                      # one line, as the gates print it
+
+
 class RenderDiff(NamedTuple):
     at: str
     served: ViewResult
@@ -153,11 +163,18 @@ class RenderDiff(NamedTuple):
     # The values the renders' credential fields hold, for masking them where
     # else they occur (`_lib_redact.mask_values`); its repr hides them.
     secrets: Secrets = Secrets()
+    # `base_verdict` of the base side (its `changes` are `RefusedSetting`s);
+    # None when not asked: a first import, or no view rendered the base side.
+    base_verdict: ViewResult | None = None
 
     @property
     def exit_code(self) -> int:
         views = (self.served, self.routes)
-        if any(v.status == "not_computed" for v in views):
+        # The base verdict's settings are named, not counted (#4600): only
+        # its not being had is no result.
+        verdict = self.base_verdict
+        if any(v.status == "not_computed" for v in views) or (
+                verdict is not None and verdict.status == "not_computed"):
             return 2
         if any(v.status == "not_compared" or v.changes for v in views):
             return 1
@@ -192,17 +209,85 @@ def render_served(conf_d: str | os.PathLike[str], at: str, *, binary: str | None
     except tv.DaGuardNotFoundError as e:
         raise RenderError(RenderFailure("tool", f"served-values: {e}")) from e
     except tv.DaGuardError as e:
-        # Exit 2 from a da-guard that accepts the arguments is the tree's
-        # (#2725); a timeout or a signal carries no code we can trust.
-        panic = "goroutine " in e.stderr and any(
-            ln.startswith("panic:") for ln in e.stderr.splitlines())
-        tree = not e.binary_fault and e.returncode == 2 and not panic
-        # da-guard's own last word (e.g. which tenant is declared twice):
-        # the reader has to know what to fix, not only that it exited 2.
-        last = _last_line(e.stderr)
-        raise RenderError(RenderFailure(
-            "config" if tree else "tool",
-            "; ".join(x for x in (f"served-values: {e.message}", last) if x))) from e
+        raise RenderError(_da_guard_failure(e, "served-values")) from e
+
+
+def _da_guard_failure(e: tv.DaGuardError, what: str) -> RenderFailure:
+    """A da-guard subcommand's failure, classified as the module docstring
+    lays down: exit 2 from a da-guard that accepts the arguments is the
+    tree's (#2725); a timeout, a signal or a panic carries no code we can trust."""
+    panic = "goroutine " in e.stderr and any(
+        ln.startswith("panic:") for ln in e.stderr.splitlines())
+    tree = not e.binary_fault and e.returncode == 2 and not panic
+    # da-guard's own last word (e.g. which tenant is declared twice): the
+    # reader has to know what to fix, not only that it exited 2.
+    last = _last_line(e.stderr)
+    return RenderFailure("config" if tree else "tool",
+                         "; ".join(x for x in (f"{what}: {e.message}", last) if x))
+
+
+def base_verdict(conf_d: str | os.PathLike[str], at: str, *, binary: str | None = None,
+                 timeout: float = DEFAULT_TIMEOUT, reader: Any = None) -> ViewResult:
+    """What on the base side this version's whole-tree gates refuse (#4600):
+    `da-guard key-verdict`'s blocking findings — Go's one rule, which
+    validate-config and the route generator's `--validate` read too — as
+    `RefusedSetting`s in a `computed` result (none: the gates take the tree).
+
+    Such a setting renders as if it were not written: the renders do not read
+    it. Both sides are rendered by this version, so a change it takes part in
+    is what this version renders; the report names these settings beside the
+    changes, because a live exporter that is older may still read them (a
+    removed field rewritten in its new form reads like a new declaration).
+    Asked of the base side only: the PR side's refusal is validate-config's.
+
+    `not_computed` when the verdict cannot be had (the tool's failure).
+    *reader*: the caller's `_lib_parse_cache.ConfdReader` of `conf_d`, so the
+    rules check does not index the tree a second time (#3206)."""
+    from _lib_parse_tree import ParseTreeError  # lazy, as compare's
+    from _lib_validation import ShapeError
+    from policy_engine import InvalidPolicyRules
+
+    def rel(path):
+        # Root-relative slash paths, as the verdict's own findings name files.
+        try:
+            r = os.path.relpath(path, conf_d)
+        except ValueError:
+            return str(path)
+        return str(path) if r.startswith("..") else r.replace(os.sep, "/")
+
+    def whole(entries):
+        return ViewResult("computed", "", tuple(RefusedSetting(f, k, (), ln) for f, k, ln in entries))
+
+    try:
+        verdict = kv.judge_tree(conf_d, at=at, binary=binary, timeout=timeout, reader=reader)
+    except tv.DaGuardNotFoundError as e:
+        return ViewResult("not_computed", f"key-verdict: {e}")
+    except tv.ParseFailedError as e:
+        # Every file the load skips, named as the verdict names files. The
+        # verdict of the rest is not read: served-values skips the same files
+        # first, so a compared base never gets here.
+        files = e.parse_failed or [rel(e.path)]
+        return whole((f, "", f"{f}: does not decode (da-guard key-verdict: parse_failed)")
+                     for f in files)
+    except tv.DaGuardError as e:
+        # Any other exit is no result: the tree's own refusals (a non-UTF-8
+        # name, a tenant declared twice) stop served-values first, so on a
+        # base it rendered there is nothing sound to name — when in doubt,
+        # block (ADR-037 decision 4).
+        return ViewResult("not_computed", _da_guard_failure(e, "key-verdict").reason)
+    except InvalidPolicyRules as e:
+        # The rules a whole-tree gate loads first do not read: it refuses the tree.
+        return whole([(rel(e.source), "_policies",
+                       f"{rel(e.source)}: `_policies` does not read: " + "; ".join(e.problems))])
+    except tv.YamlFileError as e:
+        # The policy rules' carrier does not read as a file (its parse-tree
+        # entry is unreadable): the tree's, as a file served-values skips is.
+        return whole([(rel(e.path), "_policies", f"{rel(e.path)}: `_policies` does not read: {e.cause}")])
+    except (ParseTreeError, ShapeError) as e:
+        return ViewResult("not_computed", f"key-verdict: {' '.join(str(e).split())}")
+    return ViewResult("computed", "", tuple(
+        RefusedSetting(f.file, f.key, tuple(f.tenants), kv.finding_line(f, 5))
+        for f in verdict.findings if f.blocks))
 
 
 def render_routes(conf_d: str | os.PathLike[str], *,
@@ -293,7 +378,7 @@ def _last_line(text: str) -> str:
 def compare(base_dir: str | os.PathLike[str], pr_dir: str | os.PathLike[str], at: str, *,
             binary: str | None = None, timeout: float = DEFAULT_TIMEOUT,
             served_report: Callable[[dict, dict], Any] | None = None,
-            has: "tuple[bool, bool] | None" = None) -> RenderDiff:
+            has: "tuple[bool, bool] | None" = None, base_reader: Any = None) -> RenderDiff:
     """Render both sides and compare them (see the module docstring).
 
     `has` is `(base has a config file, PR side has one)` when the caller
@@ -303,7 +388,10 @@ def compare(base_dir: str | os.PathLike[str], pr_dir: str | os.PathLike[str], at
     `served_report(base, pr)`, given, is called with the two sides' served
     tenants when that view is computed, and its result kept as the view's
     `report` — for a report that reads the renders itself without rendering
-    them again. It must mask what it keeps: the renders are not masked."""
+    them again. It must mask what it keeps: the renders are not masked.
+
+    `base_reader`, given, is the caller's `_lib_parse_cache.ConfdReader` of
+    the base side, for `base_verdict` (#3206: no second parse-tree run)."""
     from _lib_parse_tree import ParseTreeError, use_da_guard  # lazy: runs da-guard
     try:
         with use_da_guard(binary, timeout):
@@ -319,7 +407,6 @@ def compare(base_dir: str | os.PathLike[str], pr_dir: str | os.PathLike[str], at
         return RenderDiff(at, miss, miss)
     first_import = not base_has
     secrets: set[str] = set()
-
     def view(render_side, empty, diff, report=None) -> ViewResult:
         def render(d):
             out = render_side(d)
@@ -346,7 +433,11 @@ def compare(base_dir: str | os.PathLike[str], pr_dir: str | os.PathLike[str], at
                   dict, diff_served, served_report)
     routes = view(lambda d: render_routes(d, timeout=timeout),
                   lambda: dict(EMPTY_ROUTES), diff_routes)
-    return RenderDiff(at, served, routes, Secrets(secrets))
+    # #4600: asked once, and only of a base side some view compared against.
+    verdict = None
+    if not first_import and "computed" in (served.status, routes.status):
+        verdict = base_verdict(base_dir, at, binary=binary, timeout=timeout, reader=base_reader)
+    return RenderDiff(at, served, routes, Secrets(secrets), verdict)
 
 
 def credentials(render: Any) -> set[str]:
