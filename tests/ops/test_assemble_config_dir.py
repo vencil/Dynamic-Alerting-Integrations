@@ -1171,7 +1171,11 @@ class TestASourceTreeIsMergedAsATree:
         _write_file(b / "db-a.yaml", _TENANT_DOC.format(t="db-a", v=50))
         cli_argv("assemble", "--sources", f"{a},{b}", "--check")
         assert _rc() == 1
-        assert "eu/_defaults.yaml" in capsys.readouterr().out
+        printed = capsys.readouterr().out
+        # #4570: a defaults clash, not a tenant one — no tenant is involved.
+        assert "1 subdirectory defaults conflict(s)" in printed, printed
+        assert "tenant conflict" not in printed, printed
+        assert f"eu/_defaults.yaml ← {a}" in printed and f"eu/_defaults.yaml ← {b}" in printed
 
     def test_two_sources_spelling_a_subdirectory_carrier_differently_conflict(
             self, config_dir, cli_argv, capsys):
@@ -1186,10 +1190,24 @@ class TestASourceTreeIsMergedAsATree:
         cli_argv("assemble", "--sources", f"{a},{b}", "--output", str(out))
         assert _rc() == 1
         printed = capsys.readouterr().out
-        assert "eu/_defaults.yaml" in printed, printed
-        assert str(a) in printed and str(b) in printed, printed
+        # #4570: each source under the file it holds — `b` holds the `.yml`,
+        # not the `.yaml` the conflict is keyed by.
+        assert f"eu/_defaults.yaml ← {a}" in printed, printed
+        assert f"eu/_defaults.yml ← {b}" in printed, printed
+        assert "tenant conflict" not in printed, printed
         assert not (out / "eu" / "_defaults.yaml").exists()
         assert not (out / "eu" / "_defaults.yml").exists()
+
+    def test_the_json_conflict_names_the_file_each_source_holds(
+            self, config_dir, cli_argv, capsys):
+        a = self._nested(config_dir, "eu/_defaults.yaml", "defaults:\n  x: 1\n")
+        b = self._nested(config_dir, "eu/_defaults.yml", "defaults:\n  x: 2\n", name="team-b")
+        cli_argv("assemble", "--sources", f"{a},{b}", "--check", "--json")
+        assert _rc() == 1
+        doc = json.loads(capsys.readouterr().out)
+        (entries,) = doc["conflicts"].values()
+        assert [(e["source"], e["path"]) for e in entries] == [
+            (str(a), "eu/_defaults.yaml"), (str(b), "eu/_defaults.yml")], entries
 
     def test_a_subdirectory_carrier_its_directory_does_not_select_is_not_copied(
             self, config_dir, cli_argv, capsys):
