@@ -313,14 +313,21 @@ rateLimit:
     maxTokens: 10           # burst — opening a ~10-panel dashboard
     tokensPerFill: 15       # 15 r/m sustained
     fillInterval: "60s"
-    maxDynamicDescriptors: 4096
+    # A MEMORY budget, not a capacity claim (#4593). Envoy keeps one entry
+    # per token id seen, in an LRU with no expiry (~433 B each), and a
+    # tenant can mint, use and revoke tokens, so the table needs a bound.
+    # Over it the least recently used token is evicted and comes back to a
+    # full bucket: the per-token ceiling loosens toward the per-tenant one,
+    # which never evicts — so the tenant stays bounded. 65536 is ~28 MB at
+    # its steady state (the table fills up over a pod's life).
+    maxDynamicDescriptors: 65536
   # Per-tenant: caps a tenant that round-robins its <=16 live tokens to
   # multiply its quota (Sybil). Above per-token, well below 16x it.
+  # Its table never evicts and has no size knob (#4593, files/envoy.yaml).
   perTenant:
     maxTokens: 20
     tokensPerFill: 60       # 60 r/m sustained
     fillInterval: "60s"
-    maxDynamicDescriptors: 1024
 
 # ── Per-token in-flight limit (ADR-020 §Gateway) ─────────────────────
 # Caps how many queries one token has in flight AT ONCE on one Envoy
@@ -509,10 +516,11 @@ auditLog:
   # old image while the platform's nightly scan reports the new one.
   # tests/shared/test_federation_audit_metrics.py pins recipe ↔ tag.
   # (History: 3.0.8-N while the image built mtail 3.0.8; alpine3.23.6-1 was the
-  # first logrotate-only build; alpine3.24.4-1 is the alpine 3.24 rebuild.)
+  # first logrotate-only build; alpine3.24.4-1 is the alpine 3.24 rebuild;
+  # alpine3.24.4-2 adds `apk upgrade`, #4432.)
   image:
     repository: federation-audit-sidecar
-    tag: "alpine3.24.4-1"
+    tag: "alpine3.24.4-2"
     pullPolicy: IfNotPresent
   # audit-metrics — tails sink 2 and exposes tenant_federation_requests_total,
   # tenant_log_query_requests_total and tenant_log_query_duration_ms on this
@@ -526,8 +534,8 @@ auditLog:
       # (tests/shared/test_federation_audit_metrics.py binds the two).
       # renovate: datasource=docker depName=timberio/vector
       repository: timberio/vector
-      tag: "0.62.0-distroless-libc"
-      digest: "sha256:22100806cedabab3768edd6ac919be1a3a026b1020c5b280174a54573572db9d"
+      tag: "0.63.0-distroless-libc"
+      digest: "sha256:5f46b23416108245581f8b87550ca1c1b23be78fb7dac9c4f51207ad03afc904"
       pullPolicy: IfNotPresent
     port: 3903
     resources:

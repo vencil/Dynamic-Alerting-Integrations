@@ -276,11 +276,36 @@ python3 scripts/ops/configmap_assemble.py \
   it, the next apply after a break-glass fails with a conflict and blocks
   every tenant's deploy. The first `--server-side` apply of an object created
   client-side moves the fields client-side apply owned to the server-side
-  manager. ⚠️ Splitting the
-  tenants across several ConfigMaps is not a way out for now: the exporter
-  reads one mount. Over 1 MiB the assembly (and `gitops-check
-  --kustomize-base`) refuses and names the largest files; for now the only
-  remedy is smaller carriers.
+  manager. ⚠️ Over 1 MiB the
+  assembly of this single ConfigMap (and `gitops-check --kustomize-base`)
+  refuses and names the largest files: make the carriers smaller, or use the
+  split output in the next item.
+- **Split output, deployable by hand with helm only**
+  ([ADR-042](../adr/042-immutable-configmap-shards.en.md)): `python3
+  scripts/ops/configmap_assemble.py --config-dir <conf.d> --split-dir <dir>`
+  writes the tree as several `immutable: true` ConfigMaps of at most 512 KiB
+  each to `<dir>/configmaps.yaml`, each named `threshold-config-<hash of its
+  content>` and labelled `dynamic-alerting.io/config-shard`, and a helm values
+  file listing them (`thresholdConfig.configMaps`) to `<dir>/values.yaml`.
+  A ConfigMap whose content did not change keeps its name, so a rerun writes
+  the same bytes. Editing one file usually renames only the ConfigMap it is
+  in; when its group of keys was halved for exceeding 512 KiB and the edit
+  changes how it is halved, the other ConfigMaps of that group are renamed
+  too, and no other group's. A single file over 512 KiB is exit 1, named. To deploy, run
+  `kubectl apply --server-side --force-conflicts -f <dir>/configmaps.yaml`
+  first, then `helm get values <release> -n <namespace> -o yaml >
+  current.yaml` and `helm upgrade <release> helm/threshold-exporter -n
+  <namespace> -f current.yaml -f <dir>/values.yaml --set
+  thresholdConfig.existingConfigMap=`. The namespace is the one the
+  assembler's `--namespace` named (default `monitoring`). `current.yaml`
+  carries every value the release was given, from any number of files and
+  `--set`; an upgrade given only the generated file drops them. The `--set`
+  clears `existingConfigMap`, which the chart refuses together with the list. With the list set, the exporter and the
+  config-validation CronJob mount every listed ConfigMap through one projected
+  volume, and the chart renders no ConfigMap of its own. ⚠️ Not covered yet:
+  the kustomize and helm pipelines `da-tools init` generates and the portal
+  wizards do not run the assembler; replaced shards are not deleted, so remove
+  them yourself (by the label `dynamic-alerting.io/config-shard`).
 
 ### Method B: Helm values overlay
 

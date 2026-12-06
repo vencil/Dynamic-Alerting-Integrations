@@ -80,18 +80,18 @@ jobs:
       # benchstat installs via the Go module proxy, and there is no gh
       # usage anywhere in the job.
       - name: Checkout repo (full history for both tags)
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0  # need all tags + history
           persist-credentials: false
 
       - name: Set up Go 1.26
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
 
       - name: Cache Go modules + build
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ~/go/pkg/mod

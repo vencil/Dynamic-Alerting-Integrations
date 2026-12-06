@@ -21,6 +21,12 @@ The time-dependent settings (schedules, silences, maintenance windows) are
 read at one instant, `--at`, the same on both sides and printed on the report.
 Without `--at` it is the time of the run.
 
+What the base side has that this version's whole-tree gates refuse
+(`da-guard key-verdict`'s blocking findings, e.g. a removed field) is listed
+on its own, with the changed tenants it reaches (#4600): the renders do not
+read it, so a change it takes part in may read differently against an older
+live exporter. It does not change the exit code.
+
 Exit codes: 0 no change; 1 a change, or something not compared (a changed
 `_`-prefixed file, a base side that does not render); 2 no result (the PR side
 or a tool failed, or bad arguments). See ADR-037 decision 4.
@@ -98,6 +104,8 @@ _RFC3339 = re.compile(
 # difference still exits 1: the part no render reads may matter.
 
 VIEW_PLATFORM = "platform"
+# The base side's whole-tree verdict (#4600): `RenderDiff.base_verdict`.
+VIEW_BASE_VERDICT = "base_verdict"
 # The parse-tree reader behind each render.
 _VIEW_READER = {rd.VIEW_SERVED: "exporter", rd.VIEW_ROUTES: "generator"}
 
@@ -992,7 +1000,8 @@ _SECTIONED_FIELDS = frozenset(rd.SERVED_FIELDS) | {"tenant"}
 
 VIEW_TITLES = {rd.VIEW_SERVED: "Exporter values (da-guard served-values)",
                rd.VIEW_ROUTES: "Routing (Alertmanager configuration)",
-               VIEW_PLATFORM: "Platform settings (da-guard parse-tree)"}
+               VIEW_PLATFORM: "Platform settings (da-guard parse-tree)",
+               VIEW_BASE_VERDICT: "Base side's key verdict (da-guard key-verdict)"}
 
 
 def served_sections(old_tenants, new_tenants):
@@ -1074,6 +1083,14 @@ def build_report(diff, old_dir, new_dir, *, timeout=rd.DEFAULT_TIMEOUT, platform
     platform, old_doc, new_doc = (platform if platform is not None
                                   else _platform_view(old_dir, new_dir, timeout))
     report["views"][VIEW_PLATFORM] = platform
+    report["base_refused"] = []
+    if diff.base_verdict is not None:
+        report["views"][VIEW_BASE_VERDICT] = diff.base_verdict
+        changed = _changed_tenants(report)
+        report["base_refused"] = [
+            {"file": r.file, "key": r.key, "line": r.line, "tenants": list(r.tenants),
+             "changed_tenants": sorted(set(r.tenants) & changed)}
+            for r in diff.base_verdict.changes]
     rows = []
     if platform.status == "computed":
         changed_views = {rd.VIEW_SERVED} if _served_changed(report) else set()
@@ -1212,6 +1229,7 @@ def report_json(report, exit_code):
             lambda g, c: _add(g, "tenants", [c.tenant])),
         "uncovered_files": report["uncovered_files"],
         "platform_settings": report["platform_settings"],
+        "base_refused": report.get("base_refused", []),
     }
 
 
@@ -1242,6 +1260,35 @@ def _render_views(report, lines):
         else:
             lines.append(f"- :warning: **{VIEW_TITLES[name]}: not compared.** Nothing sound to "
                          f"compare against: {reason}")
+    lines.append("")
+
+
+#: How many of the base side's refused settings the Markdown report lists;
+#: the JSON report lists them all.
+BASE_REFUSED_LIMIT = 20
+
+
+def _render_base_refused(rows, lines):
+    """#4600: what the base side has that this version refuses, first the
+    ones reaching a tenant this report shows a change for."""
+    rows = sorted(rows, key=lambda r: not r["changed_tenants"])
+    lines.append("## :warning: Base Side Settings This Version Refuses")
+    lines.append("")
+    lines.append("This version's whole-tree checks (`validate-config`, the route generator's "
+                 "`--validate`) refuse these settings on the base side, and neither render "
+                 "reads them: both sides are rendered as if they were not written. A change "
+                 "below for these tenants is what this version renders; against an older live "
+                 "exporter that still reads them it may not be a change (a removed field "
+                 "rewritten in its new form reads like a new declaration).")
+    lines.append("")
+    for r in rows[:BASE_REFUSED_LIMIT]:
+        item = f"- {_code_span(printable_name(r['line']))}"
+        if r["changed_tenants"]:
+            item += f" — **changed in this report:** {_names(r['changed_tenants'])}"
+        lines.append(item)
+    rest = len(rows) - BASE_REFUSED_LIMIT
+    if rest > 0:
+        lines.append(f"- (+{rest} more; the JSON report lists them all)")
     lines.append("")
 
 
@@ -1558,6 +1605,8 @@ def render_markdown(report):
         lines += [f"Masked by value: {report['masked_by_value']} place(s) outside a credential "
                   f"field held a credential's value; they print as {_code_span(REDACTED)}.", ""]
     _render_views(report, lines)
+    if report.get("base_refused"):
+        _render_base_refused(report["base_refused"], lines)
     if report["platform_settings"]:
         _render_platform_settings(report["platform_settings"], lines)
     if report["tenants_added"] or report["tenants_removed"]:
@@ -1772,7 +1821,11 @@ def _run(args):
         _lib_parse_cache.check_judged(path, doc.get("config_hash"), "da-guard parse-tree")
         _lib_parse_cache.record_judgement(path, flag, "en", doc.get("config_hash"))
     has = (_has_config_file(old_doc), _has_config_file(new_doc))
-    diff = rd.compare(args.old_dir, args.new_dir, at, served_report=served_sections, has=has)
+    # #4600: the base side's key verdict reads its rules through this run's
+    # document of that side, not a second parse-tree run (#3206).
+    base_reader = (_lib_parse_cache.reader_of_document(args.old_dir, old_doc) if has[0] else None)
+    diff = rd.compare(args.old_dir, args.new_dir, at, served_report=served_sections, has=has,
+                      base_reader=base_reader)
     report = build_report(diff, args.old_dir, args.new_dir, platform=platform)
     code = report_exit_code(diff, report)
     report = mask_report(report, diff.secrets)

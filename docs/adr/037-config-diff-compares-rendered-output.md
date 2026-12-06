@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-10
-updated_at: 2026-11-28
+updated_at: 2026-12-06
 ---
 
 # ADR-037: config-diff 改為比較渲染結果
@@ -27,6 +27,7 @@ updated_at: 2026-11-28
 - 2026-10-17：決定 3 的延後載體表更新：`_` 檔頂層的 `_custom_alerts` 沒有讀取端。
 - 2026-10-22：平台 CI 的另一份影響範圍報告退役，「這個變更影響誰」只由 config-diff 回答。
 - 2026-11-24 修訂：改寫為現行行為。決策不變。更正兩處行為描述：`domain_policies` 寫在 `_domain_policy.yaml`／`.yml` 以外的檔時結束碼是 2（產生器拒收整棵樹）；symlink 迴圈在兩側都算。
+- 2026-12-06：決定 3 補上 base 側有這一版拒收的設定時，報告另列一段點名它們。
 
 ## 決策
 
@@ -157,6 +158,22 @@ db-b 自己把 `container_memory` 設成 90，所以不受影響。兩個範例�
   - read here by the renders that show it in full, which show no difference: the change has no effect on them
 ```
 
+**base 側有這一版拒收的設定。** 兩側都用同一版渲染，所以 base 側寫著這一版已經拒收的設定（例如已移除的欄位）時，它在渲染結果裡等於沒寫，差異照這一版的讀法算出。但線上的 exporter 如果比這一版舊，可能還在讀那個寫法：把舊寫法改成新寫法的遷移 PR，報告會寫成宣告從「沒有」變成「有」，讀起來像新增了宣告。所以 config-diff 對 base 側另跑一次同一版的 `da-guard key-verdict`（逐鍵判斷這版工具怎麼處理每個鍵），把其中擋下整棵樹的判決列在報告的「Base Side Settings This Version Refuses」段，每一條附上本報告裡有變更的租戶。這些判決與 `validate-config`、路由產生器的 `--validate` 拒收整棵樹時依據的是同一條規則：至少一個 `error` 等級的判決，`warning` 與 `notice` 不列。根目錄預設檔的 `_policies` 讀不了時也列在這裡，因為 `validate-config` 也會因此拒收。這一段不影響結束碼；`key-verdict` 沒有交出判決（不論結束碼是幾）是工具失敗，結束碼 2，比較結果照樣印出：會讓它拒收的樹，served-values 會先拒收，base 側渲染得出來時它再失敗就是判不清。只看 base 側：PR 側寫了這一版拒收的設定，由那兩道檢查擋下。
+
+範例三：base 側的 `db-a.yaml` 還寫著已移除的 `_metadata: {db_type: [mariadb]}`，PR 把它改成 `_expected_exporters: [mariadb]`。報告照常列出宣告的變更，並在前面點名 base 側那個設定，結束碼 1（因為有變更，不是因為這一段）：
+
+```text
+## :warning: Base Side Settings This Version Refuses
+
+...
+
+- `db-a.yaml: error: value_unread '_metadata' ('_metadata.db_type' is removed (#4097): what a tenant runs is declared in the top-level key '_expected_exporters'. Delete 'db_type' and write '_expected_exporters: [mariadb]' beside '_metadata' (the top level of this tenant or profile entry); a declared kind gets the absence alert TenantExporterAbsent, so declare only the exporters that are really scraped) — tenant(s) db-a` — **changed in this report:** `db-a`
+
+...
+
+- `_expected_exporters`: `[]` → `["mariadb"]` — tenant `db-a`
+```
+
 ### 4. 結束碼與報告
 
 結束碼：
@@ -244,6 +261,7 @@ served-values 每個租戶有一個與 `values` 同層的欄位 `state_filters`�
 | 用 amtool 拿每個租戶的 label 去問「告警會送到哪」，當作主要偵測 | 只改 `group_wait` 時 receiver 名稱與定義都沒變，問路的結果相同，看不出差異；以 alertname 或正規表示式分流的路由，探針沒帶到那個值就看不到。保留作為解釋用途 |
 | 比較產生器自己的輸出格式，或一份另外整理的設定 JSON | 產生器的輸出格式是它自己的；Alertmanager 的設定格式由上游定義，比較穩定。ADR-036 也決定不輸出整理好的設定 JSON |
 | 把 `_state_<filter>` 改成帶 severity 的物件，或放進 `severities` | 會讓現有讀取端悄悄失效（見決定 5） |
+| base 側有這一版拒收的設定時，兩個面向都不比 | 會藏掉這一版下真實的差異：拒收的判決也包括「這一版確實沒送出」的鍵（例如沒宣告的維度），PR 修好它之後「開始送出」就是真的效果。base 側任何一個租戶有一個錯，所有 PR 的報告都會整份消失，升級工具讓某個鍵退役就會觸發 |
 | 起一個 exporter 去抓 `/metrics` | CI 要起容器，成本高；served-values 是同一套解析程式的離線版本 |
 
 ## 相關

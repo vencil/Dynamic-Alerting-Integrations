@@ -82,7 +82,7 @@ jobs:
       # downloads, pytest against localhost); the issue-on-failure step uses
       # github-script's own token plumbing, not git credentials.
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
@@ -105,7 +105,7 @@ jobs:
           exit 1
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
@@ -116,13 +116,13 @@ jobs:
       # post-save can't happen because a failed step fails the job before the
       # post-job cache save).
       - name: Cache pinned binary downloads (promtool)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-ci-downloads
           key: ${{ runner.os }}-vibe-dl-promtool-3.15.1
 
       - name: Cache pinned binary downloads (vmutils)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-vmutils
           key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
@@ -199,7 +199,7 @@ jobs:
       # here, state what you observed, not why you think they did it.
       - name: Open issue on failure
         if: failure() && github.event_name == 'schedule'
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { owner, repo } = context.repo;

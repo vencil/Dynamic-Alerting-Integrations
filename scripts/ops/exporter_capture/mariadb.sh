@@ -70,8 +70,9 @@ capture_server_up() {
 # set here rather than left to the image).
 capture_exporter_args() {
   local cnf="$WORK/my.$1.cnf"
-  printf '[client]\nhost=%s\nport=3306\nuser=exporter\npassword=%s\n' "$CAP-srv-$1" "$MY_MONITOR_PW" > "$cnf"
-  chmod 644 "$cnf"
+  printf '[client]\nhost=%s\nport=3306\nuser=exporter\npassword=%s\n' "$CAP-srv-$1" "$MY_MONITOR_PW" > "$cnf" \
+    || cannot_run "could not write $cnf"
+  chmod 644 "$cnf" || cannot_run "could not make $cnf readable"
   printf '%s\n' -w / -v "$cnf:/.my.cnf:ro"
 }
 

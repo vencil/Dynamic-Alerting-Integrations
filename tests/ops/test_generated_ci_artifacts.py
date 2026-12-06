@@ -7904,8 +7904,8 @@ def test_no_portal_prose_offers_a_deploy_mode_the_cli_does_not(tmp_path) -> None
 
 _PLATFORM_WORKFLOW_DIR = _REPO_ROOT / ".github" / "workflows"
 
-# Third-party actions in this repository's own workflows are pinned to a commit
-# SHA with the version as a trailing comment (`owner/repo@<sha> # v2.9.4`;
+# Every action in this repository's own workflows is pinned to a commit
+# SHA (#4327) with the version as a trailing comment (`owner/repo@<sha> # v2.9.4`;
 # renovate.json, test_renovate_config). The YAML parse drops the comment, so for
 # a SHA ref the version is read back from the same raw line. ⛔ A SHA with no
 # version comment fails loudly: its major is unknowable offline, and skipping it

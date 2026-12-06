@@ -101,7 +101,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Extract version from tag
         id: version
@@ -168,7 +168,7 @@ jobs:
       # The pinned image's own source answers (the exporter/v* tag), so tags
       # are fetched; Go builds the da-crdecode that reads the render.
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: true
@@ -300,7 +300,7 @@ jobs:
       # docs/internal/release-signing-runbook.md §Layer 1.
       id-token: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Extract version from tag
         id: version
@@ -339,7 +339,7 @@ jobs:
       # linux/amd64 binary baked into the image) AND for the
       # cross-compile matrix below.
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: true
@@ -655,7 +655,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Extract version from tag
         id: version
@@ -830,7 +830,7 @@ jobs:
       # contents/packages are re-declared here.
       id-token: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Extract version from tag
         id: version
@@ -958,7 +958,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Extract version from tag
         id: version
@@ -998,7 +998,7 @@ jobs:
       # leaves no candidate image or promoted tag behind (it needs neither).
       # tests/ops/test_release_tenant_api_pin_capability_gate.py
       - name: Set up Python (image-pin capability gate)
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
@@ -1013,7 +1013,7 @@ jobs:
           version: v4.3.0
 
       - name: Set up Go (da-crdecode, for the image-pin and rendered-chart checks)
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: true

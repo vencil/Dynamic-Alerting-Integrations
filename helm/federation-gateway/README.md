@@ -197,6 +197,17 @@ blast-radius cap is Layer 1 — the storage backend's `--query.max-samples` /
 `-search.maxUniqueTimeseries` (ADR-020 §三層資源防護). Keep the per-token
 default low (15 r/m; corridor 15–60) for multi-replica headroom.
 
+Each limiter keeps one token bucket per key value (IP, token id, tenant id)
+in a table Envoy evicts least-recently-used, with no expiry and no stat. An
+evicted key comes back to a **full** bucket, so a table smaller than the keys
+active within a bucket's refill time loosens its limit silently (#4593):
+
+| Limiter | Table size | Why |
+|---|---|---|
+| per-tenant | uint32 max, no value key | Keys are verified tenant ids of tenants that exist (tenant-api issues tokens only for them), so the table never evicts; memory follows the tenant count (~433 B each) |
+| per-token | `rateLimit.perToken.maxDynamicDescriptors` (65536) | A memory budget: entries for minted-then-revoked or expired tokens stay until evicted, so it fills over a pod's life (~28 MB). Over it the per-token ceiling loosens toward the per-tenant one, which still holds |
+| per-IP | `rateLimit.perIp.maxDynamicDescriptors` (10000) | Runs before JWT verification, so the caller picks the key: do not raise it into a memory-exhaustion surface |
+
 ## Per-token in-flight limit
 
 The rate limits bound how many queries a token *starts* per minute; they do
@@ -381,8 +392,8 @@ exposed, 1 = one ingress, …).
 | `auditLog.maxRequestBytes` | `1048576` | Request-body buffer cap (1 MiB) — bounds the POST body the Lua audit filter reads |
 | `auditLog.volumeSizeLimit` | `1Gi` | `emptyDir` cap for the audit-log mirror. Disk-backed (node ephemeral storage, not RAM). The headroom is deliberate: under a flood of rejected requests, logrotate has to rotate the file before the `emptyDir` fills and the kubelet evicts the pod |
 | `auditLog.image.repository` | `federation-audit-sidecar` | logrotate sidecar image — build from `audit-sidecar/Dockerfile` |
-| `auditLog.image.tag` | `alpine3.24.4-1` | `alpine<version>-<build revision>`. Bump it whenever the Dockerfile changes: there is no `digest` knob here, so the tag is the only thing that makes `helm upgrade` roll the pods (#1337) |
-| `auditLog.metrics.image.*` | `timberio/vector:0.62.0-distroless-libc` + digest | The audit-metrics sidecar — kept identical to `helm/vector`'s image (one Vector version, one Renovate bump) |
+| `auditLog.image.tag` | `alpine3.24.4-2` | `alpine<version>-<build revision>`. Bump it whenever the Dockerfile changes: there is no `digest` knob here, so the tag is the only thing that makes `helm upgrade` roll the pods (#1337) |
+| `auditLog.metrics.image.*` | `timberio/vector:0.63.0-distroless-libc` + digest | The audit-metrics sidecar — kept identical to `helm/vector`'s image (one Vector version, one Renovate bump) |
 | `auditLog.metrics.port` | `3903` | `/metrics` port; the Service's scrape annotations point here |
 | `auditLog.metrics.resources` | 10m/48Mi req, 100m/128Mi limit | Measured ~42 MiB RSS |
 | `auditLog.logrotate.sizeMB` / `.keep` | `50` / `2` | Rotate the mirror at this size; keep this many rotations |

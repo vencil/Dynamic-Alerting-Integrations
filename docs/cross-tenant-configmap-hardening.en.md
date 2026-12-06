@@ -132,6 +132,21 @@ rules:
 
 > **Acceptance is not reading this YAML, it's querying effective permissions** — because permissions are the union of all bindings, a single Role can't guarantee a dangerous grant isn't added elsewhere. Verify against a **live cluster** with the §2.3 script.
 
+#### NetworkPolicy must admit the apiserver
+
+A `pods/proxy` connection is **the apiserver dialing into the pod**, not traffic from some pod. When the exporter's NetworkPolicy restricts the source (the threshold-exporter chart's `networkPolicy.allowExternal: false` admits only the scraper's pods), that connection is usually not admitted (the exception: an apiserver connecting from the pod's own node, which NetworkPolicy always allows), and patch-config cannot read the pods: before the write that is rc 4 with nothing written; after it, patch-config tries to roll back (if that fails, or another writer changed the key so it is not rolled back, the exit code differs; see [CLI reference, patch-config](cli-reference.en.md#patch-config)). When a read fails, patch-config hints at the likely cause from the error (it cannot read the policy, so it can only say "may").
+
+To verify after tightening, read the same path patch-config reads before a write; it is read-only and writes nothing (applying a value equal to the current one is a no-op that never reads the pods, so it verifies nothing):
+
+```bash
+kubectl get --raw /api/v1/namespaces/<exporter-ns>/pods/<pod>:<port>/proxy/api/v1/config/identity
+```
+
+How to admit the apiserver depends on the CNI; the chart has no field for it and this page copies no templates:
+
+- For ingress, Kubernetes NetworkPolicy itself only guarantees connections from the pod's own node; see [The two sorts of pod isolation](https://kubernetes.io/docs/concepts/services-networking/network-policies/#the-two-sorts-of-pod-isolation). When the apiserver is not on that node it must be admitted explicitly: with a control plane outside the cluster an `ipBlock` with its addresses can do it; otherwise use the CNI's own mechanism.
+- Cilium: use `fromEntities: [kube-apiserver]`; see [Entities based](https://docs.cilium.io/en/stable/security/policy/layer3/#entities-based). Cilium notes that this entity may not work for ingress on some distributions (AKS and GKE, for example), where the apiserver reaches pods through worker nodes; there, follow the same page and select the nodes' identity instead. When the apiserver runs on cluster nodes (a self-hosted control plane), CIDR / `ipBlock` selectors match no in-cluster node with default settings, so they do not select it; see [Selecting pods or nodes with CIDR / ipBlock](https://docs.cilium.io/en/stable/security/policy/layer3/#cidr-select-nodes).
+
 ### 2.3 Verification script `scripts/ops/verify_operator_rbac.sh`
 
 Queries a live cluster for the operator ServiceAccount's **effective permissions** and confirms each dangerous grant above returns `no`. Under the hood it uses `kubectl auth can-i --as=system:serviceaccount:<ns>:<sa>` (server-side permission evaluation, which folds in the union of all bindings — more reliable than reading Roles by hand).
