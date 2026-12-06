@@ -28,6 +28,7 @@ updated_at: 2026-12-06
 - 2026-10-22：平台 CI 的另一份影響範圍報告退役，「這個變更影響誰」只由 config-diff 回答。
 - 2026-11-24 修訂：改寫為現行行為。決策不變。更正兩處行為描述：`domain_policies` 寫在 `_domain_policy.yaml`／`.yml` 以外的檔時結束碼是 2（產生器拒收整棵樹）；symlink 迴圈在兩側都算。
 - 2026-12-06：決定 3 補上 base 側有這一版拒收的設定時，報告另列一段點名它們。
+- 2026-12-06：已知限制補上「同時改渲染程式的 PR」：報告的判準是決定 1 的同一版渲染程式，渲染程式本身的效果去哪裡看、哪裡還看不到。
 
 ## 決策
 
@@ -249,6 +250,7 @@ served-values 每個租戶有一個與 `values` 同層的欄位 `state_filters`�
 - **matcher 完全相同的兄弟節點**：只能依出現順序對應。順序改變時，可能報成一刪一增。
 - **放寬或刪除規則看不出來**：`domain_policies`、`_policies` 寫在檢查會讀的位置時只列為提示，放寬或刪除一條規則不會被 CI 擋，報告也不會以結束碼標出；`severity: warning` 的 `_policies` 規則違反時，CI 也不會失敗。
 - **閾值 profile 裡寫的路由層鍵**（`_routing`、`_severity_dedup` 等）：兩個讀取端都不套用，報告把這種變更列為沒有效果（`no_effect`）；為什麼見 [`routing_in_unread_location`](../cli-reference.md#guard)。
+- **同時改渲染程式的 PR，看不到渲染程式本身的效果**：平台 CI 的 advisory（決定 6 第 1 步）兩側都用 PR 這一版的工具渲染（決定 1 只要求兩側同一版，平台 CI 選的是 PR 這一版），所以報告只回答「這一版下，設定的改動做了什麼」。PR 若也改了渲染程式——da-guard、da-read、da-crdecode 的 Go（例如 da-guard 內建的閾值表），或 Python 的路由產生器——渲染程式改版對範例 conf.d 造成的變化不在報告裡；只改工具、不改 conf.d 的 PR，報告裡不會出現租戶層級的差異（新版拒收 base 側某個設定時，仍會列在報告的「Base Side Settings This Version Refuses」一節）。da-guard 的解讀改變時，看得到的地方是 da-guard 自我檢查（`da-guard self-check`：在編進 binary 的小測試樹與輸入上執行，答案與存好的 `.want` 比對）與 `tests/golden/golden.json`（幾棵測試用小樹的 `da-guard effective` 輸出）；兩者都不是範例 conf.d。範例 conf.d 每個租戶送出的閾值與產生出來的路由樹都沒有快照，所以路由產生器的改版在範例 conf.d 上看不到效果。這部分延後處理；觸發條件是記錄到一則漏報屬於這一類：渲染程式變更改了範例 conf.d 的閾值或路由，而報告與上述兩處都沒有顯示出來。advisory 的誤報與漏報也以這個判準記錄。
 - **平台 CI 沒有另一份影響範圍報告**：「這個變更影響誰」只由 config-diff 回答。
 
 ## 考慮過的替代方案

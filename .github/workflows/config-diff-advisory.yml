@@ -7,6 +7,14 @@
 # by a da-guard built from the same checkout. It posts one sticky comment and
 # uploads the Markdown and JSON reports as an artifact.
 #
+# What a report answers (ADR-037 decision 1): what the PR's config change does
+# under the PR's version of the renderers. Both sides are rendered by this
+# checkout, so a PR that also changes a renderer (the Go of da-guard, da-read
+# or da-crdecode, or the Python route generator) does not show what
+# that change itself does to the tree; where to see it is in ADR-037's known
+# limits. False reports and missed changes below are judged by this yardstick
+# (owner ruling 2026-12-06 on #1516).
+#
 # ⛔ ADVISORY: this never blocks a merge.
 #   * config-diff exit 0 (no change) and 1 (a change, or something not
 #     compared) are both normal results;
@@ -15,8 +23,11 @@
 #   * the job is NOT a required status check (`advisory:` in
 #     .github/required-checks.yaml), and must not be made one until the exit
 #     criteria below are met (that is ADR-037 decision 6, step 2).
-#   Only this workflow's own plumbing failing (git, the da-guard build) turns
-#   the job red: that is a bug in the workflow, not a verdict on the PR.
+#   This workflow's own steps failing (git, building da-guard, da-read or
+#   da-crdecode) turn the job red. That is a bug in the workflow, except when
+#   the PR changes the Go one of those binaries is built from: then a failed
+#   build is the PR's own breakage. Two more red cases, the path trace and a
+#   fork PR's comment, are described below.
 #   `tests/ops/test_config_diff_advisory_workflow.py` runs the steps' shell
 #   to hold both directions.
 #
@@ -26,7 +37,9 @@
 # Exit criteria (to become a required check), all of them:
 #   * at least 20 triggering PRs or 6 weeks from the start date, whichever is
 #     LATER; a triggering PR is one that changes the conf.d tree below (a PR
-#     that only changes the tool runs this too, but does not count);
+#     that only changes the tool runs this too, but does not count: both
+#     sides are rendered by its new tool, so its report does not show what
+#     the tool change does to the rendered tree);
 #   * 0 false reports and 0 missed changes found afterwards in that period;
 #   * a 1000-tenant tree compared within 5 minutes.
 #
