@@ -4,8 +4,9 @@ Ingress lockdown for the Vector pods (#1595 D2④).
 Vector takes NO inbound traffic of its own: the kubernetes_logs source reads node
 files, and the Vector API is disabled (configmap.yaml `api.enabled: false`). The
 only listener is the self-telemetry exporter (metrics.port, on by default). It
-carries per-tenant data: the series name every `vl_tenant_<accountId>` sink
-and its event counts. So ingress is limited to the Prometheus that scrapes it;
+carries the pipeline's component names and event counts, the tenant
+projection's among them, and the hash of the projection config. So ingress is
+limited to the Prometheus that scrapes it;
 with no scrape port rendered, ingress is denied outright (`ingress: []`).
 With logProjection.enabled, the generator's pods get a policy of the same
 shape for their own scrape port (logProjection.generator.metricsPort): their

@@ -2557,9 +2557,9 @@ groups:
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
       # ── Vector store sinks rejected by the log store (#1295) ────
-      # The sinks that write to VictoriaLogs (the 0:0 `victorialogs` sink and
-      # each tenant projection `vl_tenant_<id>`) are elasticsearch sinks: a
-      # 4xx answer is not retried — the batch is dropped on the spot and
+      # The sinks that write to VictoriaLogs (the 0:0 `victorialogs`
+      # elasticsearch sink and the tenant projection's http sink `vl_tenant`):
+      # a 4xx answer is not retried — the batch is dropped on the spot and
       # counted as an UNINTENTIONAL discard (measured on Vector 0.61.0 against
       # a 401: "Not retriable; dropping the request"). The store's vmauth
       # answers 401 when Vector sends no or wrong credentials, so a consumer
@@ -2589,21 +2589,21 @@ groups:
       # happened before Prometheus first scraped that Vector; one hidden inside
       # a gap of more than an hour; and a Vector restart in place that drops
       # exactly as many events as its counter held before (1 -> restart -> 1;
-      # likeliest on a quiet vl_tenant_ sink). The Prometheus evaluating this
+      # likeliest on a quiet sink). The Prometheus evaluating this
       # must also hold `up` for the Vector target (federation or remote-write
       # that forwards only vector_* series silences the no-history clause).
       - alert: VectorStoreSinkDroppingEvents
         expr: |
           sum by (component_id) (
             (
-              vector_component_discarded_events_total{component_kind="sink",component_id=~"victorialogs|victorialogs_.+|vl_tenant_.+",intentional="false"}
-              != last_over_time(vector_component_discarded_events_total{component_kind="sink",component_id=~"victorialogs|victorialogs_.+|vl_tenant_.+",intentional="false"}[1h] offset 10m)
+              vector_component_discarded_events_total{component_kind="sink",component_id=~"victorialogs|victorialogs_.+|vl_tenant",intentional="false"}
+              != last_over_time(vector_component_discarded_events_total{component_kind="sink",component_id=~"victorialogs|victorialogs_.+|vl_tenant",intentional="false"}[1h] offset 10m)
             )
             or
             (
               (
-                vector_component_discarded_events_total{component_kind="sink",component_id=~"victorialogs|victorialogs_.+|vl_tenant_.+",intentional="false"}
-                unless last_over_time(vector_component_discarded_events_total{component_kind="sink",component_id=~"victorialogs|victorialogs_.+|vl_tenant_.+",intentional="false"}[1h] offset 10m)
+                vector_component_discarded_events_total{component_kind="sink",component_id=~"victorialogs|victorialogs_.+|vl_tenant",intentional="false"}
+                unless last_over_time(vector_component_discarded_events_total{component_kind="sink",component_id=~"victorialogs|victorialogs_.+|vl_tenant",intentional="false"}[1h] offset 10m)
               )
               and on (job, instance) (max_over_time(up{job="vector-metrics"}[1h] offset 10m) == 1)
             )
@@ -2762,6 +2762,49 @@ groups:
             that broke the projection. Check the Vector pod logs for the
             remap error, then the `tenant_project` source in
             helm/vector/templates/configmap.yaml.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+      # ── Tenant projection: an account_id the ledger cannot have (#4489) ──
+      # helm/vector's `tenant_valid` filter passes a row to the ONE tenant sink
+      # only when its account_id is an integer >= 1000 (the sink renders it
+      # verbatim into the AccountID header). tenant_project stamps nothing but
+      # ledger ids and aborts every other row, so this filter's discard count
+      # has no benign baseline: one dropped row means the projection stamped
+      # a value it never should — a chart change that broke tenant_project, or
+      # a new input wired past it. The row is missing from the tenant plane
+      # (0:0 has it), and the projection it came from is suspect.
+      # Same shape as TenantProjectionMappingErrors above, for the same
+      # reasons (lazily-created series, the new-series arm and its empty-TSDB
+      # mute, `host` in the `without` list). A filter's drops are all
+      # intentional="true", so the selector has no `intentional` matcher.
+      # Requires helm/vector `metrics.enabled` (default on).
+      - alert: TenantProjectionInvalidAccountId
+        expr: |
+          sum without (instance, pod, host, tenant) (
+            (
+              vector_component_discarded_events_total{component_id="tenant_valid"}
+              unless
+              vector_component_discarded_events_total{component_id="tenant_valid"} offset 10m
+            ) * 1
+            unless on () (time() - min(prometheus_tsdb_lowest_timestamp_seconds) < 1200)
+            or
+            increase(vector_component_discarded_events_total{component_id="tenant_valid"}[10m])
+          ) > 0
+        for: 0m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "Vector tenant projection produced an account_id outside the ledger's range"
+          description: |
+            The `tenant_valid` filter dropped {{ $value | humanize }}
+            event(s) in the last 10m whose account_id was not an integer of
+            at least 1000. Only tenant_project stamps account_id, and only
+            with ledger ids, so this is always a bug: those rows are missing
+            from the tenant projection (the platform 0:0 copy is intact),
+            and the projection that produced them must be checked. Compare
+            the `tenant_project` and `tenant_valid` inputs and VRL in
+            helm/vector/templates/configmap.yaml with the chart release.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
       # ── Tenant-projection unprojected-audit SURGE (ADR-021 #609 PR-4, #1595) ──
@@ -3087,14 +3130,15 @@ groups:
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
       # The output ConfigMap is filling up (#4489). The API server admits at
-      # most 1 MiB in one ConfigMap and every projected tenant adds about
-      # 2.9 KB (~340 tenants with the chart's template). Past the limit the
+      # most 1 MiB in one ConfigMap; with the chart's template every projected
+      # tenant adds one map entry (about 142 B at a 63-character id, ~7,000
+      # tenants), so this guards against abnormal input more than growth. Past the limit the
       # generator refuses its result (LogProjectionResultRefused,
       # reason=too_large) and tenants whose flag changes no longer get or
       # lose their copy. The limit comes from the generator
       # (output_limit_bytes), so the rule holds no copy of it; before the first
       # measurement both are 0 and 0/0 is NaN, which never fires. 85% leaves
-      # roughly 50 tenants of room; growth is slow, so `for: 30m`.
+      # about 150 KB of room; growth is slow, so `for: 30m`.
       - alert: LogProjectionOutputNearLimit
         expr: |
           max without (instance, pod, tenant) (

@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-24
-updated_at: 2026-12-03
+updated_at: 2026-12-06
 ---
 
 # ADR-021: 租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束
@@ -25,6 +25,7 @@ updated_at: 2026-12-03
 - 2026-11-22 修訂：實作「該蓋章卻落進 `0:0`」的偵測：Vector 計數帶已驗證 AccountID 卻沒進租戶分區的 audit 列，rule pack 以 `TenantProjectionStampMissing` 告警。見「日誌進入端的契約」。
 - 2026-11-22 修訂：租戶自選的可見度子集已實作。租戶經 tenant-api 選擇自己的日誌副本保留哪些欄位，選擇存在 state store，Vector 在寫入時套用，只能縮小平台策展的欄位。見「租戶自選的可見度子集」。
 - 2026-12-03 修訂：投影對象與 AccountID 對映改由帳本與 conf.d 產生，不再手抄。投影對象＝帳本有 AccountID、且 conf.d 開了 `_log_projection: enable` 的租戶；一個獨立的 tenant-api 產生器（單副本 Deployment，有自己的 service account）讀這兩份輸入與可見度紀錄，填進 chart 產生的 Vector 設定樣板，寫進一個 ConfigMap；每個 Vector Pod 掛載它、定期檢查並自動重新載入。Vector 自己的 service account 不讀任何 ConfigMap。手抄的對映、比對手抄值的啟動檢查與它的告警一併移除。見「平台副本與租戶副本」。
+- 2026-12-06 修訂：所有租戶改走同一個 Vector sink，`AccountID` header 依每筆事件渲染；每租戶一個 sink 在數百個租戶就耗盡記憶體。sink 前加上帳號格式檢查與每租戶限流。見「平台副本與租戶副本」與「後果與已知限制」。
 
 **範圍**：租戶查「平台**關於它**的營運日誌」（目前是它自己的 federation 查詢稽核紀錄）已實作。租戶查**自己工作負載的應用日誌**延後，要等日誌進入端的另一份設計（見「已知限制」）。
 
@@ -245,13 +246,16 @@ visible_map = {"tenant-beta":["status","path"]}
 - **關聯鍵**：淨化**之前**，Vector 為每一列注入全域唯一、無語意的 `log_event_id`（UUIDv7，帶時間序的隨機識別碼），兩份副本都帶它。值班拿到租戶的截圖時，可以用它回 `0:0` 找到含節點資訊的完整那一列。
 - **`tenant_id` 到 AccountID 的對映，由帳本產生**：不能直接拿字串當 AccountID。投影對象是帳本有 AccountID、**且** conf.d 設定寫了 `_log_projection: enable` 的租戶；帳本替每個租戶配號、退租也不收回，所以「有號碼」本身不是要投影的意思。查不到的 `tenant_id` 不進任何租戶分區，只留在 `0:0`。
   - **誰產生**：一個獨立的產生器：在 Vector 的 release namespace 以單副本 Deployment（`<vector>-log-projection`，更新時先停舊的再起新的）執行 `tenant-api log-projection run`。它定期（預設 30 秒）經 Kubernetes API 唯讀讀取帳本與可見度紀錄（tenant-api 的 state ConfigMap）以及 conf.d 的 ConfigMap。它有自己的 service account，權限只有三項：對這兩個具名 ConfigMap 的 `get`（各自以跨 namespace 的 RoleBinding 授予），以及對自己 namespace 裡唯一一個輸出 ConfigMap（`<vector>-projection`）的 `get` 與 `update`；沒有 list、watch、create、delete。Vector DaemonSet 的 service account 不讀任何 ConfigMap，只讀 `kubernetes_logs` 需要的 pods、namespaces、nodes。三份輸入各由唯一的讀者判讀：帳本與可見度紀錄用 tenant-api 自己的解析函式，conf.d 用 threshold-exporter 的載入器，所以「這份帳本讀起來是什麼」只有一個答案。
-  - **產生什麼**：chart 把 Vector 設定渲染成樣板，VRL 與路由條件全部寫在樣板裡，租戶資料的位置是佔位符：租戶 → AccountID 對照表、租戶 → 自選欄位對照表，以及每個租戶一份的 route 出口與 sink。產生器只把資料填進佔位符，不寫邏輯。樣板由 chart 掛進產生器的 Pod（`<vector>-config` 的 `vector-template.yaml`）。
+  - **產生什麼**：chart 把 Vector 設定渲染成樣板，VRL 與路由條件全部寫在樣板裡，租戶資料的位置是佔位符：租戶 → AccountID 對照表與租戶 → 自選欄位對照表。設定裡的元件不隨租戶增減，多一個租戶只多對照表裡的一項。產生器只把資料填進佔位符，不寫邏輯。樣板由 chart 掛進產生器的 Pod（`<vector>-config` 的 `vector-template.yaml`）。
   - **寫到哪裡**：結果寫進輸出 ConfigMap 的 `vector.yaml`；同一次寫入一併更新 `accounts.json`（寫過的每一組租戶 → AccountID）與註記 `dynamic-alerting.io/log-projection-config-hash`（設定的雜湊）。寫入是對讀到的那個版本（resourceVersion）做 Update，也就是 compare-and-swap：讀取之後若有別人改過這個 ConfigMap，API server 拒絕這次寫入。結果與已存的相同就不寫。chart 渲染這個 ConfigMap 時只有 metadata、不帶資料，所以 `helm upgrade` 或 GitOps 同步不會蓋掉產生器寫的內容。
   - **怎麼生效**：每個 Vector Pod 把輸出 ConfigMap 整個掛成 `/etc/vector` 目錄（不用 subPath：以 subPath 掛的檔案不會隨 ConfigMap 更新），以 `--watch-config --watch-config-method=poll` 每 `logProjection.watchPollIntervalSeconds`（預設 15 秒）檢查一次設定。kubelet 更新 ConfigMap 掛載時，是切換目錄裡一個名為 `..data` 的符號連結；Vector 預設的監看方式（Linux 的 inotify 檔案事件通知）看不到這個切換，定期比對（poll）看得到，這在 Vector 0.62.0 實測過。所以一次變更的生效時間是產生器的間隔，加上 kubelet 同步 ConfigMap 的延遲（約一分鐘），再加上一次 poll 間隔。
   - **怎麼確認 Vector 載入了**：新設定無效時 Vector 拒絕載入、繼續跑舊設定，而且不輸出失敗計數，所以比對設定的雜湊。樣板裡有佔位符 `__DA_CONFIG_HASH__`，產生器填入整份設定 SHA-256 的前 16 個十六進位字元。每個 Vector Pod 以 `static_metrics` source（數值寫在設定裡的指標來源）輸出 `vector_projection_config_info{config_hash}`，也就是它正在跑的那份設定的雜湊；產生器輸出 `da_log_projection_config_info{config_hash}`，也就是輸出 ConfigMap 裡那份設定的雜湊。某個 Vector Pod 連續 10 分鐘都沒有帶產生器那個雜湊的序列，`LogProjectionConfigNotLoaded` 告警；產生器沒有回報雜湊時不評估。這個比對要讀 Vector 的指標，所以 `logProjection.enabled` 需要 `metrics.enabled`，沒開時 chart 渲染失敗。
   - **出錯時往哪邊錯**：讀不到或不能用的輸入，不寫、沿用上一份；結果裡某租戶的號碼與 `accounts.json` 記錄的不同、或某號碼記錄上屬於別的租戶，整次拒收（帳本不會這樣變，出現就代表讀到的不是帳本，寫下去會把列送進別人的分區）。這份紀錄存在 API server，產生器重啟後仍在。輸出 ConfigMap 還沒有任何設定、而且沒有可用的輸入時，才寫出不含任何租戶的設定（只有 `0:0`）。產生器停擺時，每個 Vector Pod 照舊跑最後一份設定：它存在 API server，所有 Pod 共用同一份。這些情形各有 `LogProjection*` 告警。
 - **退回**：投影是疊加層。關掉某租戶的 `_log_projection`，下一次讀取後就不再寫它的分區；關掉 chart 的 `logProjection`，Vector 回到不含任何租戶投影的設定。`0:0` 都不受影響；已寫進租戶分區的資料等保留期回收（VictoriaLogs 不支援刪單筆）。
-- **為什麼每個租戶一個固定的 sink**（sink 是 Vector 把事件送出去的輸出端）：Vector 的 `http` sink 一個 batch 一個請求，header 是請求層級的屬性；用每筆事件的模板設 header，混了多個租戶的 batch 會互相污染（[vectordotdev/vector#21402](https://github.com/vectordotdev/vector/issues/21402) 是同構的失敗），而它不支援依鍵分批。所以用 `route` 分流到 N 個 sink，各帶固定的 `AccountID` header。
+- **所有租戶共用一個 sink，header 逐筆渲染**（sink 是 Vector 把事件送出去的輸出端）：租戶副本經 `tenant_valid`（只放行整數且 ≥ 1000 的 `account_id`）、`tenant_fair`（每租戶限流）送進同一個 `http` sink `vl_tenant`，寫 VictoriaLogs 的 jsonline 端點；`AccountID` header 由每筆事件的 `account_id` 渲染。不會混批，因為 Vector 的 `http` sink 依渲染後的（URI, headers）分組成批，每個請求只來自一組，重試送的也是同一個請求；以本機抓包測試對 Vector 0.62.0 實測，每個請求只含一個租戶的列、header 與列的租戶一致。Header 寫成 `0` 加上帳號（例如 `01008`）：Vector 不接受整個 header 只是一個事件欄位的模板，加上字面前綴就不需要它的 `dangerously_*` 開關；VictoriaLogs 以十進位 uint32 解析 AccountID，`01008` 就是 1008。`tenant_valid` 是第二道防線：`account_id` 原樣進 header，空字串會渲染成 `0`、寫進平台的 `0:0`，所以只讓帳本形狀的值通過。`account_id` 不存成列的欄位（sink 的 `except_fields`）。
+  - 範例：兩個租戶的列交錯送入，sink 送出兩個請求，一個帶 `AccountID: 01000`、內含的列都是對映到 1000 的租戶，另一個帶 `AccountID: 01001`；`account_id` 為 `""`、`999`、字串 `"1005"`、物件或布林的列一個請求都不產生（`tests/shared/test_vector_tenant_sink_headers.py`）。
+  - **為什麼不是每租戶一個 sink**：那樣每個 sink 的 header 是常數，隔離不靠 Vector 的分組行為，但每個 sink 常駐約 2.1 MB 記憶體，chart 的 512Mi 上限約在 230 個租戶就會 OOM；共用一個 sink 時，2,500 個租戶、每秒 3,000 筆持續送入全數送達，RSS 峰值約 127 MB。量測條件與數據見 [#4489 的設計留言](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4489#issuecomment-7438617926)（Vector 0.62.0，sink 照 chart 樣板寫，閒置 RSS 取收斂值）。
+  - **為什麼要每租戶限流**：gateway 為每個請求寫一列稽核，被 429 擋下的請求也算，所以單一租戶灌量就能塞滿所有租戶共用的 buffer，讓其他租戶的列被丟。`tenant_fair` 依 `account_id` 各給一份額度（`tenantProjectionRatePerTenant`，預設每分鐘 640 列），預設值是**一個** gateway release 每租戶最多放行的量：(突發 20 + 每分鐘補充 60) × 最多 8 個 Envoy 副本。`helm/federation-gateway` 一個 release 只跑一種 `mode`，指標與日誌各裝一個 release、都寫 `federation_audit`，兩個都裝時要乘上 release 數（640 × 2 = 1280）。合法流量碰不到這條線；超過的列只從租戶副本丟掉，`0:0` 不受限流。兩個 chart 沒有共用 values，由 `tests/helm/test_vector_tenant_throttle_parity.py` 讀兩邊的預設值比對（以一個 release 計）。
 
 ### Token
 
@@ -343,7 +347,9 @@ VictoriaLogs 的查詢端點逐一列名放行，不用前綴比對。`helm/fede
 - **查詢文字裡的 `| limit` 抬不高上限，靠的是 VictoriaLogs 的行為。** 「請求的 `limit` 是查詢的最後一個 pipe」是對照 VictoriaLogs v1.53.0（`helm/victorialogs` 目前釘的版本）原始碼確認的；gateway 的 E2E 用模擬日誌庫，驗證的是 gateway 擋下或放行哪些請求，驗不到這一點。升級 VictoriaLogs 時要重新確認。
 - **對映與選擇的變更有延遲。** 產生器每隔一段時間（預設 30 秒）才讀一次，寫入之後還要等 kubelet 同步 ConfigMap 與 Vector 的下一次檢查；讀不到輸入時沿用上一份，期間租戶的副本照舊（剛開旗標的租戶沒有副本、剛縮小的選擇還沒套用），仍在平台策展的範圍內。`GET` 回的是租戶的選擇，不是 Vector 此刻實際套用的設定。
 - **產生器讀得到兩份輸入 ConfigMap 的全部內容。** Kubernetes 的 Role 只能限到 ConfigMap、限不到 key，所以產生器的 service account 讀得到整份 state ConfigMap 與 conf.d ConfigMap（conf.d 可能含 SMTP 密碼與 webhook URL）。這份權限只在產生器自己的 Pod 上；Vector 的 Pod 不持有它。
-- **投影租戶數受 ConfigMap 大小限制。** 整份 Vector 設定放在一個 ConfigMap 裡，而 ConfigMap 的內容上限是 1 MiB。以 chart 預設的樣板量測，不含租戶約 47 KB，每多一個投影租戶約 2.9 KB，所以大約 340 個投影租戶就會寫不進去。產生器在寫入前以 API server 的算法量大小：超過 85% 時發 warning，超過上限時拒收這次結果（不送出），上一份設定照舊生效，新開旗標的租戶得不到副本。要超過這個數量，得先把設定拆成多個 ConfigMap，或讓每個租戶的設定變小。
+- **投影租戶數受 ConfigMap 大小限制，但上限遠高於規劃規模。** 整份 Vector 設定放在一個 ConfigMap 裡，而 ConfigMap 的內容上限是 1 MiB。以 chart 預設的樣板量測，基本約 50 KB；每個租戶只在對照表多一項（對照表出現兩次），租戶 ID 8 個字元時約 32 B、63 個字元時約 142 B，所以最長的 ID 也要約 7,000 個租戶才會寫不進去；有可見度選擇的租戶另加所選欄位名稱。產生器在寫入前以 API server 的算法量大小：超過 85% 時發 warning，超過上限時拒收這次結果（不送出），上一份設定照舊生效，新開旗標的租戶得不到副本。
+- **租戶隔離依賴 Vector `http` sink 的分批行為。** header 不再是每個 sink 的常數，而是逐筆渲染；「一個請求只含一個租戶」來自 Vector 依（URI, headers）分批。升級 Vector 時，抓包測試（`tests/shared/test_vector_tenant_sink_headers.py`）在 CI 以釘住的版本重跑，它轉紅就不能升。
+- **租戶副本是盡力而為。** 共用 sink 的 buffer（`tenantProjectionBufferTotalEvents`，所有租戶合計，預設 10,000 筆）滿了就丟最新的列，不回壓 `0:0`；超過每租戶限流的列也丟。丟掉的只是租戶副本，`0:0` 仍有完整的列。每個租戶分組各自成批，請求數隨同時活躍的租戶數成長。
 - **全新安裝時，Vector 要等產生器第一次寫入。** 輸出 ConfigMap 還沒有 `vector.yaml` 時，Vector 找不到設定而退出、重啟，直到產生器寫入、kubelet 同步之後才正常運作；只發生在第一次安裝。之後產生器拉不到映像或起不來，Vector 照舊跑最後一份設定、照常送日誌，只是租戶分區不再跟著帳本與 conf.d 變動（`LogProjectionGeneratorStuck` 告警）。
 - **產生器的 tenant-api 版本是另釘的。** 它不必跟著每次 tenant-api 發版，只有產生器或紀錄格式改了才需要升；帳本 schema 比它新、或可見度紀錄有它不認得的鍵時，它拒收並沿用上一份，由告警提醒升版。
 - **只能選欄位，不能選日誌類別。** 平台目前只策展 `federation_audit` 一個類別，選類別等於「全部或不投影」。平台策展第二個類別時再擴充成類別加欄位。
@@ -351,7 +357,7 @@ VictoriaLogs 的查詢端點逐一列名放行，不用前綴比對。`helm/fede
 - **租戶目前只能直接呼叫 API 設定。** portal 沒有對應的畫面，與指標子集相同。
 - **退回前一版 tenant-api 後，備份還原會拒絕含可見度紀錄的備份。** 前一版的 `state restore` 不認得 `_log_visibility.*` 鍵，會把整份備份判為「不是 tenant-api state 備份」。要退版又要還原，先從備份移除這些鍵。孤兒偵測也不涵蓋這些紀錄，退租時要手動刪（見 offboarding runbook）。
 - **VictoriaLogs 本身的分區沒有被平台測試驗證。** 選原生分區的理由之一是它同樣套在 metadata 類端點（`field_values`、`stream_field_values` 等）上，不像 ADR-020 要顯式開 `-enable-label-apis`。但 gateway 的 E2E（`tests/federation-e2e/test_victorialogs_e2e.py`）用的是模擬日誌庫，驗證的是 gateway 送出的 header，不是 VictoriaLogs 對每個端點的隔離。
-- **租戶應用日誌延後。** 要先有另一份日誌進入端的設計，依 namespace 蓋章並滿足上面的契約與節點隔離硬化；屆時沿用同一個 gateway 模式與由帳本產生的對映，`ProjectID=1`；每個租戶一個固定 sink 在大量租戶下的擴展性要一併重估。觸發條件：合約把「應用日誌代管與合規稽核」列為必選；或客戶願意付加值授權費，足以支撐儲存擴容與節點採集架構的常態維運成本。
+- **租戶應用日誌延後。** 要先有另一份日誌進入端的設計，依 namespace 蓋章並滿足上面的契約與節點隔離硬化；屆時沿用同一個 gateway 模式與由帳本產生的對映，`ProjectID=1`；應用日誌的量遠大於稽核列，共用 sink 的 buffer 與每租戶限流要一併重估。觸發條件：合約把「應用日誌代管與合規稽核」列為必選；或客戶願意付加值授權費，足以支撐儲存擴容與節點採集架構的常態維運成本。
 - **不同日誌類別無法有不同保留期。** 社群版 VictoriaLogs 的 `-retentionPeriod` 是全域單一值（`helm/victorialogs` 預設 30 天）；應用日誌若需要更長的合規保留，要另起一個 VictoriaLogs 實例或用企業版。
 - **不能跨 `ProjectID` 一次查詢。** VictoriaLogs 沒有多租戶查詢（[VictoriaLogs#492](https://github.com/VictoriaMetrics/VictoriaLogs/issues/492)），租戶要同時看營運與應用日誌得分兩次查。
 - **單 pod 日誌庫。** `helm/victorialogs` 預設單副本加 ReadWriteOnce PVC，容量是按寫入量估的。租戶查詢是疊上去的新讀取負載，單 pod 同時是查詢的單點故障與擴展上限；開放更多租戶前要重估容量與高可用（runbook 的容量公式只算寫入）。

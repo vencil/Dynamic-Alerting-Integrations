@@ -261,8 +261,9 @@ func TestRender_FillsEveryPlaceholder(t *testing.T) {
 	for _, want := range []string{
 		`account_map = {"t1":1000,"t2":1001}`,
 		`visible_map = {"t2":["status","path"]}`,
-		`t_1000: '.account_id == 1000'`, `t_1001: '.account_id == 1001'`,
-		"vl_tenant_1000:", "- tenant_route.t_1001", `AccountID: "1001"`,
+		// The tenant plane is one sink whatever the tenants: the header is
+		// rendered per event by Vector, not here.
+		"  vl_tenant:\n", `AccountID: "0{{ account_id }}"`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("output lacks %q:\n%s", want, s)
@@ -273,36 +274,54 @@ func TestRender_FillsEveryPlaceholder(t *testing.T) {
 	}
 }
 
-// No tenant: the per-tenant entries go, the rest stays (the platform copy only).
-func TestRender_NoTenantDropsThePerTenantEntries(t *testing.T) {
+// No tenant: the map is empty and the config is otherwise the same, so
+// tenant_project aborts every row and the tenant sink receives none.
+func TestRender_NoTenantIsAnEmptyMap(t *testing.T) {
 	t.Parallel()
-	out, _, err := Render(template(t), nil)
+	none, _, err := Render(template(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := string(out)
-	if strings.Contains(s, "vl_tenant_") || strings.Contains(s, "t_1") || !strings.Contains(s, "account_map = {}") {
+	one, _, err := Render(template(t), []Projection{{TenantID: "t1", AccountID: 1000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(none)
+	if !strings.Contains(s, "account_map = {}") || !strings.Contains(s, "  vl_tenant:\n") {
 		t.Errorf("%s", s)
+	}
+	// Only the map line and the hash differ.
+	diff := 0
+	a, b := strings.Split(s, "\n"), strings.Split(string(one), "\n")
+	if len(a) != len(b) {
+		t.Fatalf("line counts %d and %d", len(a), len(b))
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			diff++
+		}
+	}
+	if diff != 2 {
+		t.Errorf("%d lines differ, want 2 (the map and the hash)", diff)
 	}
 }
 
 func TestRender_RefusesABrokenTemplate(t *testing.T) {
 	t.Parallel()
 	for name, tpl := range map[string]string{
-		"no account map":          "sinks:\n  vl_tenant___DA_ACCOUNT_ID__: {type: blackhole}\n",
-		"no per-tenant entry":     "transforms:\n  x: {source: '__DA_ACCOUNT_MAP__'}\n",
-		"id outside an entry":     "a: '__DA_ACCOUNT_MAP__'\nb: '__DA_ACCOUNT_ID__'\nc___DA_ACCOUNT_ID__: 1\n",
-		"misspelt placeholder":    "a: '__DA_ACCOUNT_MAP__ __DA_ACOUNT_MAP__'\nc___DA_ACCOUNT_ID__: 1\n",
-		"not a mapping":           "- a\n",
-		"alias in a tenant entry": "x: &a {k: v}\na: '__DA_ACCOUNT_MAP__'\nc___DA_ACCOUNT_ID__: *a\n",
-		"key twice after filling": "h: __DA_CONFIG_HASH__\na: '__DA_ACCOUNT_MAP__'\nc_1000: 1\nc___DA_ACCOUNT_ID__: 1\n",
-		"no config hash":          "a: '__DA_ACCOUNT_MAP__'\nc___DA_ACCOUNT_ID__: 1\n",
-		"config hash twice":       "h: __DA_CONFIG_HASH__\ng: __DA_CONFIG_HASH__\na: '__DA_ACCOUNT_MAP__'\nc___DA_ACCOUNT_ID__: 1\n",
-		"hash in a tenant entry":  "a: '__DA_ACCOUNT_MAP__'\nc___DA_ACCOUNT_ID__: [__DA_CONFIG_HASH__]\n",
+		"no account map":       "h: __DA_CONFIG_HASH__\nsinks:\n  vl_tenant: {type: blackhole}\n",
+		"misspelt placeholder": "h: __DA_CONFIG_HASH__\na: '__DA_ACCOUNT_MAP__ __DA_ACOUNT_MAP__'\n",
+		"not a mapping":        "- a\n",
+		"alias":                "h: __DA_CONFIG_HASH__\nx: &a {k: v}\na: '__DA_ACCOUNT_MAP__'\nc: *a\n",
+		"no config hash":       "a: '__DA_ACCOUNT_MAP__'\n",
+		"config hash twice":    "h: __DA_CONFIG_HASH__\ng: __DA_CONFIG_HASH__\na: '__DA_ACCOUNT_MAP__'\n",
+		// An older chart's per-tenant marker, in a key or in a value: such
+		// a template filled here would project no tenant at all.
+		"old per-tenant key":   "h: __DA_CONFIG_HASH__\na: '__DA_ACCOUNT_MAP__'\nc___DA_ACCOUNT_ID__: 1\n",
+		"old per-tenant value": "h: __DA_CONFIG_HASH__\na: '__DA_ACCOUNT_MAP__'\nb: 'x == __DA_ACCOUNT_ID__'\n",
 	} {
-		// One tenant as well as two: a count kept per cloned entry passes a
-		// hash inside a tenant entry with exactly one (#4212 review).
 		for _, ps := range [][]Projection{
+			nil,
 			{{TenantID: "t1", AccountID: 1000}},
 			{{TenantID: "t1", AccountID: 1000}, {TenantID: "t2", AccountID: 1001}},
 		} {
@@ -310,6 +329,17 @@ func TestRender_RefusesABrokenTemplate(t *testing.T) {
 				t.Errorf("%s with %d tenant(s): rendered", name, len(ps))
 			}
 		}
+	}
+}
+
+// A template of an older chart is refused by name, so the operator reading the
+// generator's log learns which side to upgrade.
+func TestRender_NamesAnOlderChartsTemplate(t *testing.T) {
+	t.Parallel()
+	_, _, err := Render([]byte("h: __DA_CONFIG_HASH__\na: '__DA_ACCOUNT_MAP__'\nvl_tenant___DA_ACCOUNT_ID__: 1\n"),
+		[]Projection{{TenantID: "t1", AccountID: 1000}})
+	if err == nil || !strings.Contains(err.Error(), removedAccountID) || !strings.Contains(err.Error(), "before 0.16.0") {
+		t.Errorf("err = %v", err)
 	}
 }
 

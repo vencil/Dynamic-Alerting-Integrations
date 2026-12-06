@@ -295,7 +295,7 @@ render**，錯誤訊息會一次列出缺 Secret 的消費端。不跑的消費�
     emptyDir 重啟）不會對舊的丟失重響。盲點（單次丟失、之後沒再丟才算）：
     Prometheus 第一次抓到這個 Vector 之前就丟的、藏在超過一小時中斷裡的、
     以及 Vector 原地重啟後丟的數量剛好等於重啟前計數器的值（例如 1 → 重啟
-    → 1，低流量的 `vl_tenant_*` 最可能）。評估這條規則的 Prometheus 必須
+    → 1，低流量的 sink 最可能）。評估這條規則的 Prometheus 必須
     同時有該 Vector target 的 `up`：只轉送 `vector_*` 的 federation 或
     remote-write 會讓「之前沒有值」那一段永遠不成立。
     additionalSinks 裡寫入其他 VictoriaLogs 的 sink 命名成 `victorialogs_<x>`
@@ -679,10 +679,13 @@ demux (VRL，注入 log_event_id)
    │
    └─▶ tenant_project (remap)      eligibility gate + tenant_id→AccountID 富集 + allowlist 淨化（重建）
           │                        （drop_on_abort/error + reroute_dropped:false = fail-closed）
-          └─▶ tenant_route (route, by account_id)
-                 ├─▶ vl_tenant_<id> sink (固定 AccountID header) ─▶ VictoriaLogs (AccountID:X, ProjectID:0)
-                 └─▶ _unmatched（無 sink 消費 = 丟棄）
+          └─▶ tenant_valid (filter)   只放行整數且 ≥ 1000 的 account_id
+                 └─▶ tenant_fair (throttle, key = account_id)   每租戶每 60 秒 tenantProjectionRatePerTenant 列
+                        └─▶ vl_tenant (http sink, AccountID header = "0" + 每筆的 account_id)
+                               ─▶ VictoriaLogs jsonline (AccountID:X, ProjectID:0)
 ```
+
+- **一個 sink 服務所有租戶**：`http` sink 依渲染後的（URI, headers）分組成批，一個請求只含一個租戶的列（`tests/shared/test_vector_tenant_sink_headers.py` 以 vector binary 抓包驗證）。`account_id` 不存成列的欄位。
 
 - **平台完整副本續留 `0:0`**——平台 ops 的跨租戶查詢面**不變**；`gateway_operational`／JWT-fail／`suspicious_audit`／`prometheus_query_log` 列**永遠只在 `0:0`**，不進任何租戶分區。
 - ⚠️ **上圖只畫 demux 這一條路**：ADR-028 / #1234 之後 `0:0` 有**兩條**進料——`demux`（本圖）與 `federation_evidence`（tenant-api 的撤銷 audit trail，走 `origin_split` 在 demux **之前**的獨立分支）。後者**不經過 demux**，因此連本圖裡 `tenant_project` 的入口都到不了——這正是它對租戶分區「結構性不可達」的原因，而非靠 eligibility gate 擋。拓樸全圖見 `helm/vector/README.md` §Pipeline（不加連結：`helm/` 不在 mkdocs 的文件樹內，相對連結會被 strict mode 判為死鏈——本檔其餘 `helm/vector` 引用同樣只用 code span）。
@@ -711,7 +714,7 @@ tenants:
     _log_projection: enable
 ```
 
-**運作**：chart 把 Vector 設定 render 成**樣板**（ConfigMap key `vector-template.yaml`），租戶相關的部分是佔位符：`__DA_ACCOUNT_MAP__`（租戶 → AccountID）、`__DA_VISIBLE_MAP__`（租戶 → 自選欄位），以及 key 含 `__DA_ACCOUNT_ID__` 的逐租戶條目（`tenant_route` 的 `t_<id>` 與 `vl_tenant_<id>` sink），加上 `__DA_CONFIG_HASH__`（設定的雜湊）。產生器是 Vector release namespace 裡的單副本 Deployment `<vector>-log-projection`（strategy `Recreate`），跑 tenant-api 的 `log-projection run`，樣板以 `<vector>-config` 掛進它的 Pod：
+**運作**：chart 把 Vector 設定 render 成**樣板**（ConfigMap key `vector-template.yaml`），租戶相關的部分是佔位符：`__DA_ACCOUNT_MAP__`（租戶 → AccountID）、`__DA_VISIBLE_MAP__`（租戶 → 自選欄位），加上 `__DA_CONFIG_HASH__`（設定的雜湊）。元件不隨租戶增減。chart 0.16.0 以前的樣板帶 `__DA_ACCOUNT_ID__`（每租戶一個 sink），產生器一律拒收（`log-projection render` rc 1、`run` 沿用上一份設定），chart 與產生器映像要一起升。產生器是 Vector release namespace 裡的單副本 Deployment `<vector>-log-projection`（strategy `Recreate`），跑 tenant-api 的 `log-projection run`，樣板以 `<vector>-config` 掛進它的 Pod：
 
 1. 每 `logProjection.generator.interval`（預設 30s）經 Kubernetes API **唯讀**讀帳本、可見度紀錄（state ConfigMap）與 conf.d（conf.d ConfigMap）。權限是 chart 在兩個 namespace 各建的 Role：`get`，`resourceNames` 綁定那一個 ConfigMap，以跨 namespace 的 RoleBinding 給**產生器自己的** service account（`<vector>-log-projection`）。三份輸入各由唯一的讀者判讀：帳本 `account.Parse`、可見度 `logvis.Parse`／`logvis.Validate`、conf.d 用 exporter 的載入器。
 2. 填佔位符（只填資料；VRL 與路由條件全在 chart 裡），寫進本 namespace 的輸出 ConfigMap `<vector>-projection`：data key `vector.yaml`（設定）、`accounts.json`（號碼紀錄，見下）與註記 `dynamic-alerting.io/log-projection-config-hash`，一次 Update。Update 帶著讀到的 resourceVersion（compare-and-swap）：讀取後有別人改過，API server 拒絕這次寫入（`da_log_projection_write_failures_total`）。結果與已存的相同就不寫。產生器對這個 ConfigMap 只有 `get`／`update`，沒有 list、watch、create、delete。chart render 這個 ConfigMap 時**不帶 data**（只有 metadata），所以 `helm upgrade`／GitOps sync 不會蓋掉產生器的內容。
@@ -726,7 +729,7 @@ Vector 的 service account 只讀 `kubernetes_logs` 需要的 pods／namespaces�
 > - 輸出 ConfigMap 還沒有任何設定、而且沒有可用輸入 → 寫出**不含任何租戶**的設定（只有平台 `0:0` 副本）。已經有設定時，讀不到輸入一律沿用它。
 > - 租戶 id 不符租戶 id 規則（conf.d 的載入器不擋）的不投影：Vector 會在解析設定前展開 `$NAME`（`VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION`），id 不得進到設定檔。
 >
-> 預設 `logProjection.enabled: false` → 投影**整個關閉**，ConfigMap 的 `vector.yaml` 照常 render、Vector 直接載入（不 render 任何 `tenant_project`／`tenant_route`／`vl_tenant_*`，沒有產生器、沒有輸出 ConfigMap）。
+> 預設 `logProjection.enabled: false` → 投影**整個關閉**，ConfigMap 的 `vector.yaml` 照常 render、Vector 直接載入（不 render 任何 `tenant_project`／`tenant_valid`／`tenant_fair`／`vl_tenant`，沒有產生器、沒有輸出 ConfigMap）。
 
 > ⚠️ **權限的實際範圍**：Role 只能限到 ConfigMap、限不到 key，所以產生器讀得到整份 `tenant-api-state` 與整份 conf.d ConfigMap（conf.d 可能含 SMTP 密碼與 webhook URL）。這正是產生器獨立成 Deployment、用自己 service account 的原因：這份讀取權限只在產生器的 Pod 上，Vector DaemonSet 的 Pod 沒有。
 
@@ -797,13 +800,15 @@ vector test /tmp/rendered-vector.yaml helm/vector/tests/projection_tests.yaml
 
 測試資料（`helm/vector/tests/projection-fixture/`）投影 tenant-alpha→1000、tenant-beta→1001（後者選了 `[status, path]`）；tenant-gamma 在帳本有 1002 但旗標關著，**不得**被投影。CI 的 `test_vector_projection_vrl.py` 以本 repo 建的 tenant-api 跑同一條路徑，所以 `vector test` 驗的是產生器真正寫出的設定，不是手抄的值。
 
-`projection_tests.yaml` 守的不變式：**negative assertion**（餵帶全部敏感欄位的 mock，斷言租戶副本中 `pod_node`/`pod_name`/`node_name`/`pod_ip`/`host` **確實不存在**——測「移除了」非「有產出」）／空與未知與 parse-error `tenant_id` → 僅 `0:0`（`no_outputs_from` 租戶 routes）／`log_event_id` 兩副本同在／`gateway_operational`+query-log 僅 `0:0`／跨租戶 routing 不交叉。
+`projection_tests.yaml` 守的不變式：**negative assertion**（餵帶全部敏感欄位的 mock，斷言租戶副本中 `pod_node`/`pod_name`/`node_name`/`pod_ip`/`host` **確實不存在**——測「移除了」非「有產出」）／空與未知與 parse-error `tenant_id` → 僅 `0:0`（`no_outputs_from: [tenant_fair]`，tenant sink 唯一的輸入）／`log_event_id` 兩副本同在／`gateway_operational`+query-log 僅 `0:0`／每列的 `account_id` 是自己租戶的號碼／`tenant_valid` 擋下非帳本形狀的 `account_id`。`vector test` 讀不到 sink 送出的請求，header 與「不混批」由 `tests/shared/test_vector_tenant_sink_headers.py` 抓包驗證。
 
 > ⚠️ **CI 前置**：這兩步要 `vector` binary 在 PATH。`helm` 已在 `python-tests` job（`azure/setup-helm`）；`vector` **本 PR 已補裝**（`ci.yml` 的 `Install Vector` step，checksum-pinned，照 promtool 先例）——`vector validate` + `vector test` 現為 CI **真 gate**（非 SKIP；否則安全關鍵的 allowlist/fail-closed 行為在 CI 零覆蓋）。
 
 ### 8.7 Fan-out 韌性 / 資源隔離（Gemini #894）
 
-- **Tenant sink 不阻塞 shared pipeline**：每個 `vl_tenant_<id>` sink 配 `buffer: {when_full: drop_newest}`（`tenantProjectionBufferMaxEvents` 可調）。VictoriaLogs 對**單一租戶**分區背壓時，該 sink **本地丟最新**，不會經 `tenant_route → demux` 反壓卡住 `0:0` 寫入與其他租戶（head-of-line blocking）。`0:0` 是 source of truth、投影為 best-effort；bounded memory buffer 同時擋 noisy-neighbor 的 RAM 突波（無 OOM）。需 restart-durability 的 operator 可改 disk buffer。
+- **Tenant sink 不阻塞 shared pipeline**：`vl_tenant` 配 `buffer: {type: memory, when_full: drop_newest}`，`max_events` 是**所有租戶合計**（`tenantProjectionBufferTotalEvents`，預設 10,000。chart 0.16.0 以前的 `tenantProjectionBufferMaxEvents` 是每個租戶 sink 各自的量，已移除：投影開啟時它若仍有值，render 直接失敗，因為 `--reuse-values` 會把舊值原樣帶進來）。VictoriaLogs 背壓時租戶面**本地丟最新**，不會反壓到 `demux` 卡住 `0:0` 寫入（head-of-line blocking）。`0:0` 是 source of truth、投影為 best-effort。
+- **吵鬧鄰居**：gateway 為每個請求寫一列稽核，被 429 擋下的也算，單一租戶灌量就能塞滿共用 buffer。`tenant_fair`（throttle，key = `account_id`）每租戶每 60 秒最多放行 `tenantProjectionRatePerTenant` 列（預設 640 = gateway 每租戶最多放行的量：(perTenant.maxTokens 20 + tokensPerFill 60 × 60 / fillInterval 60s) × autoscaling.maxReplicas 8，以**一個** gateway release 計；指標與日誌各裝一個 release 時兩個都寫 `federation_audit`，要乘上 release 數，例如 1280）。超過的列只從租戶副本丟掉（計在 `vector_component_discarded_events_total{component_id="tenant_fair", intentional="true"}`，只反映流量、不設告警）；`0:0` 不受限流。調高 gateway 的 `rateLimit.perTenant` 或 `autoscaling.maxReplicas` 時要一起調高這個值，`tests/helm/test_vector_tenant_throttle_parity.py` 比對兩個 chart 的預設值。
+- **容量**：2,500 個租戶、事件隨機分布持續送入時全數送達，RSS 峰值約 115 MB（每秒 1,000 筆）與 127 MB（每秒 3,000 筆）；每租戶一個 sink 時每個 sink 約 2.1 MB，512Mi 約在 230 個租戶 OOM。量測條件與數據見 [#4489 的設計留言](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4489#issuecomment-7438617926)（Vector 0.62.0）。每個租戶各自成批，請求數隨同時活躍的租戶數成長。
 - **query 長度上限**：`tenantProjectionMaxQueryBytes`（預設 8 KiB）`truncate` 租戶副本的 `query`——防 500 KB 超長 query 撐爆 `encode_json` 或 VictoriaLogs 單行限制。
 - **Stream-field 高基數**：`tenantProjectionStreamFields` 僅低基數維度（`tenant_id`/`log_type`/`status`）；⛔ **絕不**放 `query`/`token_id`/`path` 等動態值（每個 distinct 值建一條 stream → RAM 爆）。
 - **K8s 資源 / 排程**（ops）：fan-out 增加 Vector CPU。確保 `resources.requests/limits` 對 N 租戶有餘裕，並考慮給 ingestion DaemonSet 一個 `PriorityClass`（node 資源枯竭時優先驅逐低優先 batch job、保 ingestion 存活）。⛔ **Phase 2 (a) 觸發時這從「考慮」升為硬不變式**（Gemini #905）：成千上萬 pod 應用 log 湧入時，Vector CPU 因大量 `uuid_v7()` 配發 + `encode_json` 階躍式暴增；若不綁高 `PriorityClass`，Kubelet 在 node starvation 時可能誤殺 shipper → **全叢集日誌斷流**。Phase 2 排程時 ingestion DaemonSet 的高 PriorityClass 列為生產 hard requirement。
@@ -896,7 +901,7 @@ kubectl patch configmap <vector>-projection -n <ns> --type merge \
 
 產生器寫輸出 ConfigMap 失敗持續 15 分鐘，上一份設定照舊生效。衝突代表有別的寫入者（第二個產生器、手動編輯）；API 錯誤的原因在產生器 log。
 
-⚠️ **容量上限**：ConfigMap 的 data 上限是 1 MiB。量測（chart 預設樣板）：不含租戶約 47 KB，每多一個投影租戶約 2.9 KB，約 **340 個投影租戶**就會超過。產生器在寫入前以 API server 的算法量大小（`da_log_projection_output_bytes`）：超過上限的 85% 持續 30 分鐘發 `LogProjectionOutputNearLimit`（warning）；超過上限則拒收、不送出（`LogProjectionResultRefused`，`reason=too_large`）：新開旗標的租戶不再得到副本、剛關的仍保留。收到 warning 就要處理：目前唯一的手段是減少投影租戶，拆分方式見 [#4489](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4489)。
+⚠️ **容量上限**：ConfigMap 的 data 上限是 1 MiB。量測（chart 預設樣板）：基本約 50 KB，每多一個投影租戶只多對照表一項：租戶 ID 8 個字元約 32 B、63 個字元約 142 B，最長的 ID 也要約 **7,000 個投影租戶**才會超過（有可見度選擇的租戶另加所選欄位名稱）。產生器在寫入前以 API server 的算法量大小（`da_log_projection_output_bytes`）：超過上限的 85% 持續 30 分鐘發 `LogProjectionOutputNearLimit`（warning）；超過上限則拒收、不送出（`LogProjectionResultRefused`，`reason=too_large`）：新開旗標的租戶不再得到副本、剛關的仍保留。收到 warning 就要處理：先查是否有異常輸入（例如極長的可見度選擇），再考慮減少投影租戶。
 
 ```bash
 kubectl logs deploy/<vector>-log-projection -n <ns>

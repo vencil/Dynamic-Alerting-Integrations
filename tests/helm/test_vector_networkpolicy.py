@@ -1,8 +1,8 @@
 """Vector's scrape ports are reachable only from the scraping Prometheus (#1595 D2④).
 
 WHY: with `metrics.enabled` on by default, Vector's self-telemetry on
-`metrics.port` names every tenant sink (`vl_tenant_<accountId>`) with its event
-counts; the log-projection generator (its own Deployment) serves the projected
+`metrics.port` names the pipeline's components, the tenant projection's among
+them, with their event counts; the log-projection generator (its own Deployment) serves the projected
 tenant count and the config hash. Before this chart shipped no NetworkPolicy, so
 any pod that could reach a Vector pod IP read them. Vector takes no other inbound traffic (api disabled, kubernetes_logs reads
 node files), so the policy admits ONLY the scrape ports, ONLY from the scrape
