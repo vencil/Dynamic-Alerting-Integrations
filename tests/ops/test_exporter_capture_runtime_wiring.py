@@ -558,6 +558,24 @@ def test_a_jar_that_is_not_the_registrys_cannot_run(stubbed, tmp_path, pack, bre
     assert "-exp-" not in read("argv") and read("checker") == "" and read("downloads") == ""
 
 
+@pytest.mark.skipif(BASH is None or not Path("/proc/self/mem").exists(),
+                    reason="needs bash and /proc/self/mem (a file that cannot be read)")
+@pytest.mark.parametrize("pack", _JAR_PACKS)
+def test_a_jar_that_cannot_be_read_cannot_run(stubbed, tmp_path, pack) -> None:
+    """A committed jar that is there but cannot be read is exit 2 by its
+    coordinates — never cp's rc 1 under set -e, read as a finding (blind
+    review, #4508)."""
+    jars = tmp_path / "jars"
+    shutil.copytree(JAR_DIR, jars)
+    sha = _jar_shas(pack)[0]
+    (jars / f"{sha}.jar").unlink()
+    (jars / f"{sha}.jar").symlink_to("/proc/self/mem")
+    proc, read = stubbed(pack, script=_with_driver(tmp_path, jars=jars))
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert "cannot read " in proc.stderr and f"{sha}.jar" in proc.stderr, proc.stderr
+    assert "-exp-" not in read("argv") and read("checker") == ""
+
+
 def jar_dir_problems(jar_dir: Path, doc: dict = DOC) -> list[str]:
     """How *jar_dir* differs from the registry: every jar a `jars:` entry
     names is there as <sha256>.jar with that content, and nothing else is."""
@@ -652,6 +670,43 @@ def test_fetch_leaves_a_complete_directory_and_drops_what_the_registry_no_longer
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+def test_fetch_puts_right_what_else_is_in_the_directory(stubbed, tmp_path) -> None:
+    """A dotfile (.DS_Store, a download a killed run left) is not the
+    registry's either, and a directory where a jar belongs is replaced by
+    the jar — never a jar moved into it (blind review, #4508)."""
+    jars = tmp_path / "jars"
+    shutil.copytree(JAR_DIR, jars)
+    (jars / ".DS_Store").write_bytes(b"finder\n")
+    sha = sorted(_all_jars())[0]
+    (jars / f"{sha}.jar").unlink()
+    (jars / f"{sha}.jar").mkdir()
+    proc, read = stubbed("", script=_with_driver(tmp_path, jars=jars, script=FETCH),
+                         PYTHON=sys.executable, SERVE=str(_serve(tmp_path)))
+    assert proc.returncode == 0, proc.stderr
+    assert jar_dir_problems(jars) == []
+    assert read("downloads").splitlines() == [f"{_CENTRAL}/{_maven_path(_all_jars()[sha])}"]
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+def test_fetch_a_file_it_cannot_remove_is_exit_2(stubbed, tmp_path) -> None:
+    """A file it cannot remove (Windows: held open by a scanner) is "could
+    not", by its name — never set -e's rc 1 and no word (blind review)."""
+    jars = tmp_path / "jars"
+    shutil.copytree(JAR_DIR, jars)
+    (jars / ("0" * 64 + ".jar")).write_bytes(b"an older jar\n")
+    failing = tmp_path / "failing"
+    failing.mkdir()
+    (failing / "rm").write_text("#!/usr/bin/env bash\necho 'rm: Operation not permitted' >&2\nexit 1\n",
+                                encoding="utf-8")
+    (failing / "rm").chmod(0o755)
+    proc, _read = stubbed("", script=_with_driver(tmp_path, jars=jars, script=FETCH),
+                          PYTHON=sys.executable,
+                          path=os.pathsep.join([str(failing), str(stubbed.bin_dir), os.environ["PATH"]]))
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert f"cannot remove scripts/ops/exporter_capture/jars/{'0' * 64}.jar" in proc.stderr, proc.stderr
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
 @pytest.mark.parametrize("break_it, message", [
     ("not-served", "could not download"),
     ("not-the-registrys", "is not the registry's (sha256 differs)"),
@@ -670,7 +725,7 @@ def test_fetch_keeps_nothing_that_is_not_the_registrys(stubbed, tmp_path, break_
     assert proc.returncode == 2, (proc.returncode, proc.stderr)
     assert message in proc.stderr and _all_jars()[sha] in proc.stderr, proc.stderr
     assert not (jars / f"{sha}.jar").exists()
-    assert not list(jars.glob(".download.*")), list(jars.iterdir())
+    assert not list(tmp_path.glob("root/scripts/ops/exporter_capture/.jar-download.*"))
     if break_it == "not-served":
         assert read("downloads").splitlines().count(f"{_CENTRAL}/{_maven_path(_all_jars()[sha])}") == 3
 

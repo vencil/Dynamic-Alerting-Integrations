@@ -200,10 +200,11 @@ fetch_jar() {
     && cannot_run "$coords and an earlier jars: entry both save as $artifact-$version.jar"
   [[ -f "$JAR_DIR/$want.jar" ]] \
     || cannot_run "$coords is not in ${JAR_DIR#"$ROOT/"} ($want.jar): run make exporter-capture-jars"
-  cp "$JAR_DIR/$want.jar" "$file"
+  cp "$JAR_DIR/$want.jar" "$file" \
+    || cannot_run "cannot read $coords from ${JAR_DIR#"$ROOT/"}/$want.jar"
   [[ "$(sha256sum "$file" | cut -d' ' -f1)" == "$want" ]] \
     || cannot_run "$coords in ${JAR_DIR#"$ROOT/"} is not the registry's (sha256 differs)"
-  chmod 644 "$file"
+  chmod 644 "$file" || cannot_run "cannot make $file readable"
 }
 
 docker network create "$NET" >/dev/null || cannot_run "could not create the docker network"

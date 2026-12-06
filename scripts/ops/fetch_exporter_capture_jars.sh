@@ -18,7 +18,8 @@
 # Needs: curl, sha256sum, python3 with pyyaml + jsonschema; da-read and
 # da-crdecode for reading the rule pack (scripts/ops/with_da_binaries.sh).
 # Exit: 0 ok / 2 could not (a download that fails, or that is not the
-# registry's jar — by its coordinates, nothing written for it).
+# registry's jar — by its coordinates, nothing written for it; a file it
+# cannot write, replace or remove — by its name).
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -47,8 +48,12 @@ for pack in $packs; do
 done
 
 mkdir -p "$DIR" || cannot "cannot create ${DIR#"$ROOT/"}"
-tmp=$(mktemp "$DIR/.download.XXXXXX") || cannot "cannot write in ${DIR#"$ROOT/"}"
-trap 'rm -f "$tmp"' EXIT
+# The download lands beside the directory (one filesystem, so mv is a
+# rename), never in it: a run that is killed leaves nothing there for the
+# directory's check to trip on.
+tmp=$(mktemp "${DIR%/*}/.jar-download.XXXXXX") || cannot "cannot write in ${DIR%/*}"
+# || true: under set -e a cleanup that fails would replace the exit code.
+trap 'rm -f "$tmp" 2>/dev/null || true' EXIT
 fetched=0
 for i in "${!want[@]}"; do
   sha=${want[$i]} coords=${coords_of[$i]}
@@ -64,18 +69,23 @@ for i in "${!want[@]}"; do
   [[ -n "$ok" ]] || cannot "could not download $coords from $CENTRAL"
   [[ "$(sha256sum "$tmp" | cut -d' ' -f1)" == "$sha" ]] \
     || cannot "$coords from $CENTRAL is not the registry's (sha256 differs)"
-  chmod 644 "$tmp"
-  mv "$tmp" "$file"
+  chmod 644 "$tmp" || cannot "cannot make the download of $coords readable"
+  # Something that is not a file in its place (a directory): mv would move
+  # the download into it.
+  if [[ -e "$file" || -L "$file" ]]; then
+    rm -rf "$file" || cannot "cannot replace ${file#"$ROOT/"}"
+  fi
+  mv "$tmp" "$file" || cannot "cannot write ${file#"$ROOT/"}"
   echo "fetched $coords -> ${file#"$ROOT/"}"
   fetched=$((fetched + 1))
 done
 
 removed=0
+shopt -s dotglob nullglob   # .DS_Store and the like are not the registry's either
 for f in "$DIR"/*; do
-  [[ -e "$f" ]] || continue
   name=${f##*/}
   if [[ " ${want[*]/%/.jar} " != *" $name "* ]]; then
-    rm -rf "$f"
+    rm -rf "$f" || cannot "cannot remove ${f#"$ROOT/"}"
     echo "removed ${f#"$ROOT/"} (no registry jars: entry names it)"
     removed=$((removed + 1))
   fi
