@@ -133,7 +133,7 @@ steps:
   - run: make da-guard-build
   # ⛔ CONFDIR 指向你自己 config repo 的 conf.d/，不是預設那棵範例樹
   - run: make configmap-assemble CONFDIR=tenants/conf.d DA_GUARD_BINARY=$PWD/.build/da-guard
-  - run: kubectl apply -f .build/threshold-config.yaml -n monitoring
+  - run: kubectl apply --server-side --force-conflicts -f .build/threshold-config.yaml -n monitoring
 ```
 
 這一步會在寫出產物**之前**擋下下列問題，並盡可能具名到檔：
@@ -165,7 +165,7 @@ python3 scripts/ops/configmap_assemble.py \
 - **副檔名大小寫與 exporter 一致**：`DB-A.YAML`、`db-b.YML` 這類載體現在**會**進 ConfigMap。⚠️ 連帶效果：如果你同時有 `db-a.yaml` 與 `DB-A.YAML` 且兩者宣告同一個租戶，這一步會擋下來（以前是靜默丟掉大寫那個、印綠燈）。
 - **這一步失敗時不會刪掉舊產物**：`.build/threshold-config.yaml` 若是前一次跑出來的，它會**原封不動留著**（留半個檔比留舊檔更糟）。⛔ 所以 `kubectl apply` 那一步一定要接在 assemble **成功**之後——非 fail-fast 的 pipeline 會把**舊**設定推上去。
 - **`--output` 必須是一般檔**（[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)）：產物以暫存檔加改名原子取代，寫出來是 `0600`（既有檔也收緊）。`-`、本行程的 stdout（例如 `/dev/stdout`）、裝置、FIFO、socket 結束碼 `2`；要接管線，先寫檔再 `cat`。
-- **⚠️ 上面那個 1 MiB 不是你先撞到的天花板**：`kubectl apply -f`（client-side，也就是本節教的那條命令）會把**整個物件**寫進 `kubectl.kubernetes.io/last-applied-configuration` 這個 annotation，而 k8s 對一個物件的 annotation 總量上限是 **256 KiB**——`data` 上限的四分之一，而且驗證順序在前。超過時 `kubectl apply` 回的是 `metadata.annotations: Too long`，**不點名任何檔**。產物超過那個大小時 assemble 會印一則 `WARN`（不擋），出路是改用 `kubectl apply --server-side -f`（不存那個 annotation；Argo CD 開 `ServerSideApply=true`）。⚠️ 把租戶拆到多個 ConfigMap 不是出路：exporter 只讀一個掛載。超過 1 MiB 時組裝擋下並具名最大的幾個檔，目前只能縮小載體。
+- **⛔ 這個 ConfigMap 只支援 server-side apply**（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）：`kubectl apply --server-side --force-conflicts`，不是 `kubectl apply -f`。client-side apply 會把**整個物件**寫進 `kubectl.kubernetes.io/last-applied-configuration` 這個 annotation，而 k8s 對一個物件的 annotation 總量上限是 **256 KiB**——`data` 上限的四分之一，而且驗證順序在前，超過時回 `metadata.annotations: Too long`、**不點名任何檔**；server-side apply 不存這個 annotation，能用到的就是完整的 1 MiB。為此 assemble 產出的 ConfigMap 帶 annotation `argocd.argoproj.io/sync-options: ServerSideApply=true`，Argo CD 對這一個物件就走 server-side，不必改 Application 的 sync options；`da-tools init --deploy kustomize` 產生的 kustomize base 以 `generatorOptions.annotations` 帶同一個 annotation，產生的 pipeline 以同一條指令套用（kustomize base 要用 `kustomize build --load-restrictor LoadRestrictionsNone` 建再接 `-f -`：`kubectl apply -k` 沒有那個旗標，建不起連結到 base 之外的檔），`da-tools gitops-check local --kustomize-base` 在 base 沒帶它時失敗（已有其他 sync option 時以逗號接在後面即可）。`--force-conflicts` 讓 git 照舊蓋過其他管理者改的欄位（例如 §6 破窗用的 `patch_config.py`／`kubectl patch`），與它取代的 client-side apply 行為相同；少了它，破窗後下一次套用會以 conflict 失敗、擋住所有租戶的部署。先前以 client-side apply 建立的物件第一次改用 `--server-side` 時，kubectl 會把原本 client-side 擁有的欄位轉到 server-side 的管理者名下。⚠️ 把租戶拆到多個 ConfigMap 目前不是出路：exporter 只讀一個掛載。超過 1 MiB 時組裝（與 `gitops-check --kustomize-base`）擋下並具名最大的幾個檔，目前只能縮小載體。
 
 ### Method B: Helm values overlay
 

@@ -92,8 +92,11 @@ import _lib_io  # noqa: E402
 from _lib_validation import artifact_file_type  # noqa: E402  (#3107 ④)
 from _lib_kubectl import (  # noqa: E402  (#3539; the k8s limits, #3900)
     ANNOTATION_TOTAL_LIMIT_BYTES,
+    ARGOCD_SSA_ANNOTATION,
     CONFIGMAP_DATA_LIMIT_BYTES,
+    SERVER_SIDE_APPLY,
     KubectlError,
+    configmap_data_overflow,
     kubectl_run,
 )
 from _lib_exitcodes import (  # noqa: E402
@@ -143,13 +146,46 @@ _MAX_CONFIGMAP_BYTES = CONFIGMAP_DATA_LIMIT_BYTES
 #
 # `measure_artifact` below asks the question no parser change can move.
 #
-# ⛔ `kubectl apply -f` — the client-side apply the deployment doc teaches —
-# stores the ENTIRE object in the `last-applied-configuration` ANNOTATION,
-# and `ValidateObjectMeta` (run first, before the `data` rule) caps an
-# object's annotations at `TotalAnnotationSizeLimitB`, a QUARTER of the data
-# ceiling. Under it a 400 KB tree passes every check here and dies at apply
-# on `metadata.annotations: Too long`, naming no file.
-_ANNOTATION_TOTAL_LIMIT = ANNOTATION_TOTAL_LIMIT_BYTES
+# ⛔ #4477: the artifact is applied SERVER-SIDE only. A client-side
+# `kubectl apply -f` stores the whole object in the
+# `last-applied-configuration` annotation, and k8s caps an object's
+# annotations at a QUARTER of the data limit, checked first — a 400 KB tree
+# died there on `metadata.annotations: Too long`, naming no file. So the
+# manifest carries Argo CD's per-object server-side sync option
+# (ARGOCD_SSA_ANNOTATION), and the instruction this step prints is
+# `kubectl apply --server-side`.
+
+
+def with_ssa_annotation(manifest: str) -> "str | None":
+    """*manifest* (kubectl's one ConfigMap) with ARGOCD_SSA_ANNOTATION
+    added under its top-level `metadata:`, or None when that line is not
+    there exactly once. The result is read back by `measure_artifact`, which
+    checks the annotation and every value, so an insertion that moved
+    anything is refused there, not shipped."""
+    lines = manifest.splitlines(keepends=True)
+    at = [i for i, line in enumerate(lines) if line.rstrip("\r\n") == "metadata:"]
+    if len(at) != 1:
+        return None
+    key, value = ARGOCD_SSA_ANNOTATION
+    lines.insert(at[0] + 1, f"  annotations:\n    {key}: {value}\n")
+    return "".join(lines)
+
+
+def ssa_annotation_problem(manifest: str) -> "str | None":
+    """None when *manifest*, read the way kubectl reads it, is one object
+    whose annotations hold ARGOCD_SSA_ANNOTATION; else what is wrong. The
+    read-back of `with_ssa_annotation` (its values are `measure_artifact`'s
+    to reconcile). Raises ConsumerReadError when the reader cannot run."""
+    key, value = ARGOCD_SSA_ANNOTATION
+    try:
+        docs = _lib_consumer_read.kubernetes_text_documents(manifest)
+    except _lib_consumer_read.InputRefused as exc:
+        return f"kubectl's own reading refuses the annotated manifest: {exc}"
+    meta = docs[0].get("metadata") if len(docs) == 1 else None
+    notes = meta.get("annotations") if isinstance(meta, dict) else None
+    if isinstance(notes, dict) and notes.get(key) == value:
+        return None
+    return f"the manifest does not carry the annotation {key}: {value}"
 
 
 def _carriers(config_dir: Path) -> dict[str, Path]:
@@ -491,7 +527,16 @@ def main(argv: list[str] | None = None) -> int:
     # further down, and never runs if this disagrees). Everything above this
     # line is an intention; this is the only place the artifact answers.
     try:
-        disagreements, measured = measure_artifact(proc.stdout, by_key, literals)
+        manifest = with_ssa_annotation(proc.stdout)
+        if manifest is None:
+            print("ERROR: kubectl's manifest has no single top-level `metadata:` line, so "
+                  f"the annotation {ARGOCD_SSA_ANNOTATION[0]} could not be added and nothing "
+                  "was written.", file=sys.stderr)
+            return EXIT_VIOLATION
+        disagreements, measured = measure_artifact(manifest, by_key, literals)
+        note = ssa_annotation_problem(manifest)
+        if note is not None:
+            disagreements = [note, *disagreements]
     except _lib_consumer_read.ConsumerReadError as exc:
         print(f"ERROR: cannot read kubectl's manifest the way kubectl does, so it was "
               f"not measured and nothing was written: {exc}", file=sys.stderr)
@@ -531,17 +576,17 @@ def main(argv: list[str] | None = None) -> int:
     # tree: `kubectl create --dry-run=client` does not apply it, so without
     # this the refusal lands at `kubectl apply`, on the whole object, naming
     # no file.
-    total = sum(measured.values())
-    if total > _MAX_CONFIGMAP_BYTES:
+    largest = configmap_data_overflow(measured)
+    if largest is not None:
         print(
-            f"ERROR: the manifest's values total {total} bytes. k8s "
+            f"ERROR: the manifest's values total {sum(measured.values())} bytes. k8s "
             f"`ValidateConfigMap` sums them and rejects anything over "
             f"{_MAX_CONFIGMAP_BYTES} bytes, so `kubectl apply` of this "
             f"artifact fails on the OBJECT and names no file — refuse here, "
             f"where the files can be named. Largest:",
             file=sys.stderr,
         )
-        for name, n in sorted(measured.items(), key=lambda kv: -kv[1])[:5]:
+        for name, n in largest:
             print(f"  {name!r}: {n} bytes", file=sys.stderr)
         # ⛔ Not "split it across ConfigMaps": the exporter reads ONE mount,
         # so a tree spread over several ConfigMaps is not one it can serve
@@ -551,26 +596,6 @@ def main(argv: list[str] | None = None) -> int:
               f"through this step (spreading it over several ConfigMaps is "
               f"not supported).", file=sys.stderr)
         return EXIT_VIOLATION
-
-    # ⚠️ WARN, not a refusal: this ceiling belongs to ONE of the two apply
-    # modes, and blocking would stop a `--server-side` deploy that the API
-    # server accepts.
-    manifest_bytes = len(proc.stdout.encode("utf-8"))
-    if manifest_bytes > _ANNOTATION_TOTAL_LIMIT:
-        print(
-            f"WARN: this manifest is {manifest_bytes} bytes, over the "
-            f"{_ANNOTATION_TOTAL_LIMIT}-byte cap k8s puts on an object's "
-            f"ANNOTATIONS — a quarter of the {_MAX_CONFIGMAP_BYTES}-byte "
-            f"data limit, and checked first. A client-side `kubectl apply "
-            f"-f` stores the whole object in `last-applied-configuration`, "
-            f"so it answers `metadata.annotations: Too long` and names no "
-            f"file.\n"
-            f"       -> `kubectl apply --server-side -f` stores no such "
-            f"annotation (Argo CD: the `ServerSideApply=true` sync option).\n"
-            f"       ⚠️ Measured on this YAML; the annotation holds the same "
-            f"object as JSON — the same order of magnitude, not equal.",
-            file=sys.stderr,
-        )
 
     output = Path(args.output)
     try:
@@ -583,7 +608,7 @@ def main(argv: list[str] | None = None) -> int:
         _lib_io.ensure_dir(output.parent, flag="--output")
         # atomic_only: never the in-place fallback — a half manifest is the
         # thing this write exists to prevent (review of #3107).
-        _lib_io.write_repo_artifact(args.output, proc.stdout, flag="--output", mode=0o600,
+        _lib_io.write_repo_artifact(args.output, manifest, flag="--output", mode=0o600,
                                     atomic_only=True)
     except _lib_io.OutputWriteError as exc:
         print(f"ERROR: {_lib_io.safe_label(str(exc))}", file=sys.stderr)
@@ -599,6 +624,12 @@ def main(argv: list[str] | None = None) -> int:
               f"config.")
     else:
         print(f"✓ {output} ({len(carriers)} files, no duplicate tenant)")
+    # #4477: the one supported way to apply it.
+    print(f"  -> apply it server-side: {SERVER_SIDE_APPLY} -f {output}\n"
+          f"     (a client-side `kubectl apply -f` is not supported: it fails on "
+          f"`metadata.annotations: Too long` once the object passes "
+          f"{ANNOTATION_TOTAL_LIMIT_BYTES} bytes; Argo CD reads the "
+          f"{ARGOCD_SSA_ANNOTATION[0]} annotation the manifest carries)")
     return EXIT_OK
 
 

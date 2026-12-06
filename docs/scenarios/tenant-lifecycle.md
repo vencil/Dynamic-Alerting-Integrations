@@ -120,7 +120,7 @@ cp scaffold_output/.scaffold/conf.d/db-product-01.yaml conf.d/
 da-tools validate-config --config-dir conf.d/
 
 # 2. 應用配置至 ConfigMap（詳見 migration-guide §1 注入方法）
-kubectl create configmap threshold-config --from-file=conf.d/ -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+kubectl create configmap threshold-config --from-file=conf.d/ -n monitoring --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -
 
 # 3. 一鍵全面健康檢查
 da-tools diagnose db-product-01

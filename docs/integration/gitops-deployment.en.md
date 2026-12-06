@@ -159,7 +159,7 @@ steps:
   - run: make da-guard-build
   # ⛔ CONFDIR points at your own config repo's conf.d/, not the sample tree
   - run: make configmap-assemble CONFDIR=tenants/conf.d DA_GUARD_BINARY=$PWD/.build/da-guard
-  - run: kubectl apply -f .build/threshold-config.yaml -n monitoring
+  - run: kubectl apply --server-side --force-conflicts -f .build/threshold-config.yaml -n monitoring
 ```
 
 The step refuses **before** writing the artifact in the cases below, naming
@@ -252,17 +252,34 @@ python3 scripts/ops/configmap_assemble.py \
   replaced atomically (a temp file renamed into place) and ends `0600` (an
   existing one is tightened). `-`, this process's stdout (e.g. `/dev/stdout`), a device, a FIFO or a
   socket exits `2`; to pipe it, write the file and `cat` it.
-- **⚠️ That 1 MiB is not the ceiling you hit first**: `kubectl apply -f`
-  (client-side, the command this section shows) stores the ENTIRE object in
-  the `kubectl.kubernetes.io/last-applied-configuration` annotation, and k8s
-  caps an object's annotations at **256 KiB** — a quarter of the `data`
-  limit, and checked before it. Over that, `kubectl apply` answers
-  `metadata.annotations: Too long` and **names no file**. Assemble prints a
-  `WARN` (it does not refuse) once the artifact is that large; the way out
-  is `kubectl apply --server-side -f`, which stores no such annotation (Argo
-  CD: the `ServerSideApply=true` sync option). ⚠️ Splitting the tenants across
-  several ConfigMaps is not a way out: the exporter reads one mount. Over
-  1 MiB the assembly refuses and names the largest files; for now the only
+- **⛔ This ConfigMap is applied server-side only**
+  ([#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)):
+  `kubectl apply --server-side --force-conflicts`, not `kubectl apply -f`. Client-side apply
+  stores the ENTIRE object in the
+  `kubectl.kubernetes.io/last-applied-configuration` annotation, and k8s caps
+  an object's annotations at **256 KiB** — a quarter of the `data` limit, and
+  checked before it; over that it answers `metadata.annotations: Too long`
+  and **names no file**. Server-side apply stores no such annotation, so the
+  whole 1 MiB is usable. To that end the ConfigMap assemble writes carries the
+  annotation `argocd.argoproj.io/sync-options: ServerSideApply=true`, so Argo
+  CD syncs this one object server-side without a change to the Application's
+  sync options; the kustomize base `da-tools init --deploy kustomize`
+  generates carries the same annotation under `generatorOptions.annotations`,
+  the generated pipelines apply with the same command (a kustomize base is
+  built with `kustomize build --load-restrictor LoadRestrictionsNone` and
+  piped to `-f -`: `kubectl apply -k` has no such flag and cannot build files
+  linked from outside the base), and `da-tools gitops-check local
+  --kustomize-base` fails a base without it (after another sync option it
+  goes comma-separated). `--force-conflicts` keeps git overwriting a field
+  another manager changed (the §6 break-glass `patch_config.py` /
+  `kubectl patch`, say), as the client-side apply it replaces did; without
+  it, the next apply after a break-glass fails with a conflict and blocks
+  every tenant's deploy. The first `--server-side` apply of an object created
+  client-side moves the fields client-side apply owned to the server-side
+  manager. ⚠️ Splitting the
+  tenants across several ConfigMaps is not a way out for now: the exporter
+  reads one mount. Over 1 MiB the assembly (and `gitops-check
+  --kustomize-base`) refuses and names the largest files; for now the only
   remedy is smaller carriers.
 
 ### Method B: Helm values overlay

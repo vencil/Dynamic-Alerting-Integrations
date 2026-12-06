@@ -335,9 +335,14 @@ const _CICD_APPLY_BLOCKS = {
           kustomize build --load-restrictor LoadRestrictionsNone "kustomize/overlays/prod" > /tmp/manifests.yaml
       - name: Apply to cluster (dry-run first)
         run: |
-          kubectl apply --dry-run=server -f /tmp/manifests.yaml
+          # --server-side: client-side apply copies the whole object into
+          # an annotation capped at 256 KiB, a quarter of the ConfigMap's
+          # own 1 MiB limit, so a large conf.d would fail to apply.
+          # --force-conflicts: git wins over a break-glass \`kubectl patch\`,
+          # as the client-side apply this replaces always overwrote it.
+          kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml
           echo "--- Dry-run passed. Applying... ---"
-          kubectl apply -f /tmp/manifests.yaml
+          kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
       - name: Reload Prometheus
         run: |
           kubectl rollout restart deployment/prometheus -n \${{ env.MONITORING_NS }}
