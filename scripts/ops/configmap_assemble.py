@@ -18,10 +18,14 @@
    **不是**肯定的 `pass`（`tenant_uniqueness` 的 `warn` 逐字說「this is a limit
    on what was checked, not a clean result」），一律 `EXIT_CALLER_ERROR`。
 
-⛔ 裁決的對象是**產物、不是那棵樹**：ConfigMap 的 key 平面表達不出子目錄，所以
-只有頂層那組檔進得去。拿整棵樹去問，會用一個永遠不會出貨的重複宣告（例如
-`examples/` 底下那份）擋掉一個其實可部署的產物。子目錄裡的租戶不會出貨這件事由
-`warn_nested` 說出來——那是同一份誠實的另一半。
+⛔ 裁決的對象是**產物、不是那棵樹**，而產物帶得動整棵樹（#4266 D′）：ConfigMap
+的 key 是平的，所以子目錄裡的設定檔以**路徑編碼的 key** 進去——相對路徑的 `/`
+編成 `..`（`fin/us/_defaults.yaml` → `fin..us.._defaults.yaml`），另加標記 key
+`.da-confd-encoding`。編碼規則與單射條件是 Go 的（`pkg/confdmount`，經
+`da-guard confd-encode` 問；違反就 rc 1、逐條具名、什麼都不寫），exporter 以
+`-config-decode-dir`（chart `thresholdConfig.pathEncoded`）在載入時解碼成真實目錄
+樹。⚠️ 平的樹產出與以前**逐位元組相同**（沒有標記、沒有編碼）；只有樹上真的有
+子目錄設定檔時才編碼。唯一性檢查讀的是解碼後的那棵樹（含子樹繼承）。
 
 三個新軸：
 
@@ -39,6 +43,9 @@
 - **#1797 範例樹**：`CONFDIR` 的預設值指向本 repo 自帶的開發範例樹
   （`db-a` / `db-b`）。照文件的 CI 片段跑會把示範租戶 apply 上生產，所以
   這支對那棵樹**硬擋**，要明示 `ALLOW_SAMPLE_CONFDIR=1` 才放行。
+  ⚠️ #4266 起，放行後的預設範例樹仍會被**子目錄擋**擋下（它有 `examples/`），
+  所以那個 opt-in 對整棵範例樹已經組不出產物；平的範例子樹（例如
+  `examples/` 本身）照舊可以。
   ⚠️ **這道擋是 per-checkout 不是 per-repo**，這是**揭露不是疏漏**：
   `SAMPLE_CONFIG_DIR` 由 `__file__` 推導，所以它守的是「跑這一份 script 的
   這一棵樹」。另一個 checkout／worktree 的同一份範例樹要**明示打出那條路徑**
@@ -85,8 +92,11 @@ import _lib_io  # noqa: E402
 from _lib_validation import artifact_file_type  # noqa: E402  (#3107 ④)
 from _lib_kubectl import (  # noqa: E402  (#3539; the k8s limits, #3900)
     ANNOTATION_TOTAL_LIMIT_BYTES,
+    ARGOCD_SSA_ANNOTATION,
     CONFIGMAP_DATA_LIMIT_BYTES,
+    SERVER_SIDE_APPLY,
     KubectlError,
+    configmap_data_overflow,
     kubectl_run,
 )
 from _lib_exitcodes import (  # noqa: E402
@@ -97,7 +107,6 @@ from _lib_exitcodes import (  # noqa: E402
 from _lib_confd import (  # noqa: E402
     config_listing,
     configmap_key_problem,
-    warn_nested,
 )
 import _lib_tenant_uniqueness as tu  # noqa: E402
 
@@ -137,21 +146,56 @@ _MAX_CONFIGMAP_BYTES = CONFIGMAP_DATA_LIMIT_BYTES
 #
 # `measure_artifact` below asks the question no parser change can move.
 #
-# ⛔ `kubectl apply -f` — the client-side apply the deployment doc teaches —
-# stores the ENTIRE object in the `last-applied-configuration` ANNOTATION,
-# and `ValidateObjectMeta` (run first, before the `data` rule) caps an
-# object's annotations at `TotalAnnotationSizeLimitB`, a QUARTER of the data
-# ceiling. Under it a 400 KB tree passes every check here and dies at apply
-# on `metadata.annotations: Too long`, naming no file.
-_ANNOTATION_TOTAL_LIMIT = ANNOTATION_TOTAL_LIMIT_BYTES
+# ⛔ #4477: the artifact is applied SERVER-SIDE only. A client-side
+# `kubectl apply -f` stores the whole object in the
+# `last-applied-configuration` annotation, and k8s caps an object's
+# annotations at a QUARTER of the data limit, checked first — a 400 KB tree
+# died there on `metadata.annotations: Too long`, naming no file. So the
+# manifest carries Argo CD's per-object server-side sync option
+# (ARGOCD_SSA_ANNOTATION), and the instruction this step prints is
+# `kubectl apply --server-side`.
 
 
-def _carriers(config_dir: Path) -> list[Path]:
-    """The one enumeration: what the exporter reads at THIS level.
+def with_ssa_annotation(manifest: str) -> "str | None":
+    """*manifest* (kubectl's one ConfigMap) with ARGOCD_SSA_ANNOTATION
+    added under its top-level `metadata:`, or None when that line is not
+    there exactly once. The result is read back by `measure_artifact`, which
+    checks the annotation and every value, so an insertion that moved
+    anything is refused there, not shipped."""
+    lines = manifest.splitlines(keepends=True)
+    at = [i for i, line in enumerate(lines) if line.rstrip("\r\n") == "metadata:"]
+    if len(at) != 1:
+        return None
+    key, value = ARGOCD_SSA_ANNOTATION
+    lines.insert(at[0] + 1, f"  annotations:\n    {key}: {value}\n")
+    return "".join(lines)
 
-    ⛔ Flat (depth 0 of the listing) because the ConfigMap key plane cannot
-    express a subdirectory — `warn_nested`, HERE beside the flat read, says
-    that out loud, from the same listing.
+
+def ssa_annotation_problem(manifest: str) -> "str | None":
+    """None when *manifest*, read the way kubectl reads it, is one object
+    whose annotations hold ARGOCD_SSA_ANNOTATION; else what is wrong. The
+    read-back of `with_ssa_annotation` (its values are `measure_artifact`'s
+    to reconcile). Raises ConsumerReadError when the reader cannot run."""
+    key, value = ARGOCD_SSA_ANNOTATION
+    try:
+        docs = _lib_consumer_read.kubernetes_text_documents(manifest)
+    except _lib_consumer_read.InputRefused as exc:
+        return f"kubectl's own reading refuses the annotated manifest: {exc}"
+    meta = docs[0].get("metadata") if len(docs) == 1 else None
+    notes = meta.get("annotations") if isinstance(meta, dict) else None
+    if isinstance(notes, dict) and notes.get(key) == value:
+        return None
+    return f"the manifest does not carry the annotation {key}: {value}"
+
+
+def _carriers(config_dir: Path) -> dict[str, Path]:
+    """The one enumeration: every config file the exporter reads, at any
+    depth, by its conf.d-relative path (`/`-separated).
+
+    ⛔ The whole tree (#4266 D′): a file below the top level ships under a
+    path-encoded key (`_keys`), so nothing the exporter reads is left out.
+    Until D′ this read the top level only and refused a tree that was not
+    flat; before #4266 it printed a WARN and shipped without them.
 
     ⛔ The listing is the run's tree-mode index of the conf.d
     (`config_listing`, #3206): the exporter's own walk, name rules and
@@ -169,13 +213,51 @@ def _carriers(config_dir: Path) -> list[Path]:
     tree).
     """
     listing = config_listing(config_dir)
-    warn_nested(config_dir, tool="configmap_assemble", listing=listing)
     if listing is None:
-        return []
-    return [config_dir / e.path for e in listing.entries if e.depth == 0 and e.config_file]
+        return {}
+    return {e.path: config_dir / e.path for e in listing.entries if e.config_file}
 
 
-def measure_artifact(manifest: str, carriers: list[Path]) -> tuple[list[str], dict[str, int]]:
+class KeysRefused(Exception):
+    """The carriers cannot be ConfigMap keys; `lines` names each one."""
+
+    def __init__(self, lines: list[str]) -> None:
+        super().__init__("; ".join(lines))
+        self.lines = lines
+
+
+def _keys(carriers: dict[str, Path]) -> tuple[dict[str, str], dict[str, str]]:
+    """(path -> ConfigMap key, the literal keys to add) for *carriers*.
+
+    A flat tree: each file under its own name, no literal — the manifest is
+    byte-identical to the one before #4266. A tree with a file below the top
+    level: every path encoded by `da-guard confd-encode` (pkg/confdmount: `/`
+    becomes `..`, refused when the set would not decode back to exactly these
+    paths), plus the marker key the exporter's decoder reads. Raises
+    `KeysRefused` naming every path that cannot be a key, and
+    `_lib_parse_tree.ParseTreeError` when da-guard cannot answer.
+    """
+    rels = sorted(carriers)
+    if not any("/" in r for r in rels):
+        keys, literals = {r: r for r in rels}, {}
+    else:
+        from _lib_parse_tree import confd_encode  # lazy: runs da-guard
+        enc = confd_encode(rels)
+        if enc.problems:
+            raise KeysRefused(list(enc.problems))
+        keys, literals = dict(enc.keys), {enc.marker: enc.marker_value}
+    # The k8s key rule on every key as it will be written (#1796): for an
+    # encoded key Go's rules are stricter, so this answers only for flat ones.
+    illegal = [f"{r!r}: {why}" for r in rels
+               if (why := configmap_key_problem(keys[r])) is not None]
+    if illegal:
+        raise KeysRefused(illegal)
+    return keys, literals
+
+
+def measure_artifact(manifest: str, carriers: "dict[str, Path] | list[Path]",
+                     literals: "dict[str, str] | None" = None,
+                     ) -> tuple[list[str], dict[str, int]]:
     """Reconcile the manifest kubectl produced against the tree we asked for.
 
     Returns `(disagreements, bytes_per_key)`. A disagreement is a sentence
@@ -228,7 +310,12 @@ def measure_artifact(manifest: str, carriers: list[Path]) -> tuple[list[str], di
         except ValueError:   # binascii.Error too; a non-string value as well
             got[str(key)] = None
 
-    want = {p.name: p.stat().st_size for p in carriers}
+    # *carriers*: key -> file (a list: each file under its own name).
+    by_key = ({p.name: p for p in carriers} if isinstance(carriers, list)
+              else carriers)
+    want = {k: p.stat().st_size for k, p in by_key.items()}
+    for k, v in (literals or {}).items():
+        want[k] = len(v.encode("utf-8"))
     problems = []
     for name in sorted(set(want) - set(got)):
         problems.append(f"{name!r} is in {want[name]} bytes on disk but is "
@@ -236,7 +323,7 @@ def measure_artifact(manifest: str, carriers: list[Path]) -> tuple[list[str], di
                         f"alerting")
     for name in sorted(set(got) - set(want)):
         problems.append(f"{name!r} is in the manifest but is not a carrier "
-                        f"in --config-dir")
+                        f"in --config-dir (nor the encoding marker)")
     for name in sorted(set(got) & set(want)):
         if got[name] is None:
             problems.append(f"{name!r} came back in a form this check cannot "
@@ -313,14 +400,15 @@ def main(argv: list[str] | None = None) -> int:
             f"default', and that default always lands in this checkout).\n"
             f"       -> or, if assembling the samples really is the intent "
             f"(docs, demo, this repo's own tests): "
-            f"`{ALLOW_SAMPLE_ENV}=1 make configmap-assemble`",
+            f"`{ALLOW_SAMPLE_ENV}=1 make configmap-assemble` (the default "
+            f"sample tree holds `examples/`, so its ConfigMap is path-encoded "
+            f"and the exporter needs thresholdConfig.pathEncoded, #4266)",
             file=sys.stderr,
         )
         return EXIT_VIOLATION
 
-    # This step is FLAT — a ConfigMap key plane cannot express a subdirectory.
-    # `_lib_confd`'s contract is that a flat reader says so out loud
-    # (`_carriers`, from the listing it reads).
+    # The whole tree (#4266 D′): a file below the top level ships under a
+    # path-encoded key (`_keys`).
     from _lib_parse_tree import ParseTreeError  # lazy: runs da-guard
     try:
         carriers = _carriers(config_dir)
@@ -346,33 +434,37 @@ def main(argv: list[str] | None = None) -> int:
         )
         return EXIT_VIOLATION
 
-    # #1796. Name them one by one.
-    illegal = [(p.name, why) for p in carriers
-               if (why := configmap_key_problem(p.name)) is not None]
-    if illegal:
+    # #1796 / #4266 D′. Name them one by one, before kubectl runs.
+    try:
+        keys, literals = _keys(carriers)
+    except KeysRefused as exc:
         print(
-            f"ERROR: {len(illegal)} file name(s) in {config_dir} cannot be a "
+            f"ERROR: {len(exc.lines)} file(s) in {config_dir} cannot be a "
             f"ConfigMap key. A key must match `[-._a-zA-Z0-9]+` and be "
-            f"neither `.` nor `..` (k8s.io/apimachinery `IsConfigMapKey`), so "
-            f"no amount of quoting makes these work — rename them:",
+            f"neither `.` nor `..` (k8s.io/apimachinery `IsConfigMapKey`); a "
+            f"file in a subdirectory ships under its path with `/` written "
+            f"`..`, so no path segment may hold `..` or start or end with "
+            f"`.`, the key is at most 253 bytes, and no two paths may differ "
+            f"only in case (the exporter decodes the keys back into a tree, "
+            f"#4266). No amount of quoting makes these work — rename them:",
             file=sys.stderr,
         )
-        for name, why in illegal:
-            print(f"  {name!r}: {why}", file=sys.stderr)
+        for line in exc.lines:
+            print(f"  {line}", file=sys.stderr)
         print("       Leaving them out silently would delete those tenants "
               "from the ConfigMap behind a green light.", file=sys.stderr)
         return EXIT_VIOLATION
+    except ParseTreeError as exc:
+        print(f"ERROR: cannot encode the ConfigMap keys through `da-guard "
+              f"confd-encode`: {_lib_io.safe_label(' '.join(str(exc).split()))}",
+              file=sys.stderr)
+        return EXIT_CALLER_ERROR
+    by_key = {keys[r]: p for r, p in carriers.items()}
 
-    sources = [(f"{p.name}={p}", p) for p in carriers]
-
-    # ⛔ Ask the question about the ARTIFACT, not about the tree. The ConfigMap
-    # key plane is flat, so only `carriers` can ever reach the exporter through
-    # this path; validating the whole tree blocked deployable artifacts (a
-    # second declaration under `examples/`, which never ships, refused the
-    # build and told the operator the exporter would reject everything).
-    # The nested files that do NOT ship are disclosed by `warn_nested` above,
-    # which is the other half of the same honesty.
-    verdict = tu.verdict_for({p.name: p for p in carriers})
+    # ⛔ Ask the question about the ARTIFACT: the tree the exporter will hold
+    # once it decodes the ConfigMap — every carrier at its own path, so a
+    # subtree `_defaults.yaml` applies where CI applies it.
+    verdict = tu.verdict_for(carriers)
 
     if verdict.outcome == tu.DUPLICATE:
         print(f"ERROR: {tu.CHECK_NAME} failed — refusing to assemble a ConfigMap "
@@ -394,7 +486,8 @@ def main(argv: list[str] | None = None) -> int:
     # argument (which silently stripped the extension off the key).
     create_args = [
         "configmap", args.name,
-        *[f"--from-file={src}" for src, _p in sources],
+        *[f"--from-file={k}={p}" for k, p in sorted(by_key.items())],
+        *[f"--from-literal={k}={v}" for k, v in sorted(literals.items())],
         "-n", args.namespace, "--dry-run=client", "-o", "yaml",
     ]
     try:
@@ -434,7 +527,16 @@ def main(argv: list[str] | None = None) -> int:
     # further down, and never runs if this disagrees). Everything above this
     # line is an intention; this is the only place the artifact answers.
     try:
-        disagreements, measured = measure_artifact(proc.stdout, carriers)
+        manifest = with_ssa_annotation(proc.stdout)
+        if manifest is None:
+            print("ERROR: kubectl's manifest has no single top-level `metadata:` line, so "
+                  f"the annotation {ARGOCD_SSA_ANNOTATION[0]} could not be added and nothing "
+                  "was written.", file=sys.stderr)
+            return EXIT_VIOLATION
+        disagreements, measured = measure_artifact(manifest, by_key, literals)
+        note = ssa_annotation_problem(manifest)
+        if note is not None:
+            disagreements = [note, *disagreements]
     except _lib_consumer_read.ConsumerReadError as exc:
         print(f"ERROR: cannot read kubectl's manifest the way kubectl does, so it was "
               f"not measured and nothing was written: {exc}", file=sys.stderr)
@@ -474,42 +576,26 @@ def main(argv: list[str] | None = None) -> int:
     # tree: `kubectl create --dry-run=client` does not apply it, so without
     # this the refusal lands at `kubectl apply`, on the whole object, naming
     # no file.
-    total = sum(measured.values())
-    if total > _MAX_CONFIGMAP_BYTES:
+    largest = configmap_data_overflow(measured)
+    if largest is not None:
         print(
-            f"ERROR: the manifest's values total {total} bytes. k8s "
+            f"ERROR: the manifest's values total {sum(measured.values())} bytes. k8s "
             f"`ValidateConfigMap` sums them and rejects anything over "
             f"{_MAX_CONFIGMAP_BYTES} bytes, so `kubectl apply` of this "
             f"artifact fails on the OBJECT and names no file — refuse here, "
             f"where the files can be named. Largest:",
             file=sys.stderr,
         )
-        for name, n in sorted(measured.items(), key=lambda kv: -kv[1])[:5]:
+        for name, n in largest:
             print(f"  {name!r}: {n} bytes", file=sys.stderr)
-        print(f"       -> split the tenants across more than one ConfigMap "
-              f"(`make sharded-assemble`), or shrink the carriers.",
-              file=sys.stderr)
+        # ⛔ Not "split it across ConfigMaps": the exporter reads ONE mount,
+        # so a tree spread over several ConfigMaps is not one it can serve
+        # (#4266: multi-ConfigMap sharding is not built).
+        print(f"       -> shrink the carriers. The exporter reads one "
+              f"ConfigMap, so a tree over this limit cannot be deployed "
+              f"through this step (spreading it over several ConfigMaps is "
+              f"not supported).", file=sys.stderr)
         return EXIT_VIOLATION
-
-    # ⚠️ WARN, not a refusal: this ceiling belongs to ONE of the two apply
-    # modes, and blocking would stop a `--server-side` deploy that the API
-    # server accepts.
-    manifest_bytes = len(proc.stdout.encode("utf-8"))
-    if manifest_bytes > _ANNOTATION_TOTAL_LIMIT:
-        print(
-            f"WARN: this manifest is {manifest_bytes} bytes, over the "
-            f"{_ANNOTATION_TOTAL_LIMIT}-byte cap k8s puts on an object's "
-            f"ANNOTATIONS — a quarter of the {_MAX_CONFIGMAP_BYTES}-byte "
-            f"data limit, and checked first. A client-side `kubectl apply "
-            f"-f` stores the whole object in `last-applied-configuration`, "
-            f"so it answers `metadata.annotations: Too long` and names no "
-            f"file.\n"
-            f"       -> `kubectl apply --server-side -f` stores no such "
-            f"annotation; or split the tenants (`make sharded-assemble`).\n"
-            f"       ⚠️ Measured on this YAML; the annotation holds the same "
-            f"object as JSON — the same order of magnitude, not equal.",
-            file=sys.stderr,
-        )
 
     output = Path(args.output)
     try:
@@ -522,13 +608,28 @@ def main(argv: list[str] | None = None) -> int:
         _lib_io.ensure_dir(output.parent, flag="--output")
         # atomic_only: never the in-place fallback — a half manifest is the
         # thing this write exists to prevent (review of #3107).
-        _lib_io.write_repo_artifact(args.output, proc.stdout, flag="--output", mode=0o600,
+        _lib_io.write_repo_artifact(args.output, manifest, flag="--output", mode=0o600,
                                     atomic_only=True)
     except _lib_io.OutputWriteError as exc:
         print(f"ERROR: {_lib_io.safe_label(str(exc))}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    print(f"✓ {output} ({len(carriers)} files, no duplicate tenant)")
+    nested = sum(1 for r in carriers if "/" in r)
+    if nested:
+        print(f"✓ {output} ({len(carriers)} files, {nested} in subdirectories "
+              f"under path-encoded keys, no duplicate tenant)\n"
+              f"  ⚠️ The exporter must decode this ConfigMap: the chart does by "
+              f"default (thresholdConfig.pathEncoded); an exporter with it "
+              f"turned off refuses the mount by name and keeps its previous "
+              f"config.")
+    else:
+        print(f"✓ {output} ({len(carriers)} files, no duplicate tenant)")
+    # #4477: the one supported way to apply it.
+    print(f"  -> apply it server-side: {SERVER_SIDE_APPLY} -f {output}\n"
+          f"     (a client-side `kubectl apply -f` is not supported: it fails on "
+          f"`metadata.annotations: Too long` once the object passes "
+          f"{ANNOTATION_TOTAL_LIMIT_BYTES} bytes; Argo CD reads the "
+          f"{ARGOCD_SSA_ANNOTATION[0]} annotation the manifest carries)")
     return EXIT_OK
 
 

@@ -46,6 +46,12 @@
       "note": "Replaces `_metadata.db_type` (#4097). The allowed kinds are the packs of rule-packs/threshold-registry.yaml with `presence:`. A cluster is the `da_cluster` of the Prometheus the exporter's series come through (ADR-006); one kind is written alone or per cluster, not both.",
       "value": {"shape": "list", "check": "expected_exporters"}
     },
+    "_partition_owners": {
+      "read_by": {"exporter": ["tenant", "platform_tenants"]},
+      "description": "The partitions of a shared database instance this tenant (the one its exporter's series belong to) hands to other tenants: a list of {instance, label, value, tenant}, the partition label (tablespace) matched by its exact value. Served as da_partition_owner{tenant, partition_instance, tablespace, partition_tenant}; the Oracle and DB2 tablespace rules move the matching series to partition_tenant (ADR-040).",
+      "note": "Written by the owner, never by the partition's tenant (#4391). A partition is declared once; the tenant must be one the conf.d tree declares, other than the owner. Not read in a profile (ADR-040): a profile would hand the same partitions away for every tenant bound to it, each emitting rows for an instance it may not scrape.",
+      "value": {"shape": "list", "check": "partition_owners"}
+    },
     "_profile": {
       "read_by": {"exporter": ["tenant", "platform_tenants"]},
       "description": "The threshold profile in `_profiles.yaml` the tenant inherits from.",
@@ -89,7 +95,7 @@
     "_log_projection": {
       "read_by": {"log_projection": ["tenant", "platform_tenants", "profile"]},
       "description": "Whether Vector copies the tenant's own platform logs into its log partition (ADR-021): `enable`, or `disable` (the default). Only a tenant that also holds an AccountID in tenant-api's ledger is projected.",
-      "value": {"shape": "scalar"}
+      "value": {"shape": "scalar", "check": "log_projection"}
     },
     "_policies": {
       "read_by": {"policy_engine": ["platform_top"]},

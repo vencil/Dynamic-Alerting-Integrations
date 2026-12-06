@@ -1,7 +1,8 @@
 """`_severity_dedup` 的詞彙：schema 收下的值 ⇔ exporter 讀得懂的值（#2906、#3621）。
 
 路由產生器自 #3621 起不再有自己的詞表：每個租戶的模式、以及哪些值 exporter 讀不懂，
-都取自 `da-guard severity-dedup`（exporter 自己的載入與 `ResolveSeverityDedupLogf`）。
+都取自 `da-guard served-values --config-facts`（exporter 自己的載入與
+`ResolveSeverityDedupLogf`；#4535 前是獨立的 `da-guard severity-dedup`）。
 剩下唯一的第二份詞表是 `docs/schemas/tenant-config.schema.json` 的
 `definitions.severityDedup`（給作者看、`check_confd_schema` 用）。
 
@@ -68,12 +69,20 @@ def _schema_validator() -> jsonschema.Draft7Validator:
     return jsonschema.Draft7Validator(d)
 
 
-def _read(tmp_path: Path, values: list[str]) -> tuple[tv.SeverityDedupTree, dict]:
+class _Dedup:
+    """The --config-facts reading's severity-dedup part: modes and problems."""
+    def __init__(self, facts: "tv.ServedFacts") -> None:
+        self.modes = {t: f.severity_dedup for t, f in facts.tenants.items()}
+        self.problems = list(facts.severity_dedup_problems)
+        self.schedules = list(facts.severity_dedup_schedules)
+
+
+def _read(tmp_path: Path, values: list[str]) -> tuple[_Dedup, dict]:
     d = _write_tree(tmp_path, values)
-    tree = tv.load_severity_dedup(d)
-    assert tree.parse_failed == [] and tree.unreadable == [], (tree.parse_failed, tree.unreadable)
+    # Not partial: a value that makes the exporter's load drop the file fails here.
+    facts = tv.load_served_facts(d)
     doc = _lib_parse_cache.ConfdReader(d).read(d / "corpus.yaml")
-    return tree, doc["tenants"]
+    return _Dedup(facts), doc["tenants"]
 
 
 def test_schema_takes_exactly_what_the_exporter_reads(tmp_path):

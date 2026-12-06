@@ -1,6 +1,10 @@
 package gitops
 
-import "context"
+import (
+	"context"
+
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
+)
 
 // permissiveValidator passes every judgement. #1535 made the validator
 // required — a Writer without one refuses every write (ErrNoValidator) —
@@ -20,4 +24,21 @@ func newTestWriter(configDir, gitDir string) *Writer {
 	w := NewWriter(configDir, gitDir)
 	w.SetValidator(permissiveValidator{})
 	return w
+}
+
+// testTreeWalk is an unbounded walk of dir, for the tests that judge a body
+// without a Writer (validate below). ⛔ Test-only: the write paths pass their
+// own bounded walk (validateReplacing).
+func testTreeWalk(dir string) func() (*cfg.TreeScan, error) {
+	return func() (*cfg.TreeScan, error) { return cfg.ScanDirTree(dir, nil, nil, discardScanLogger) }
+}
+
+// validate is validateReplacing with the bit off, naming no other tenant, on
+// an unbounded walk of configDir — the shape the validation tests judge.
+func validate(configDir, tenantID, tenantFilePath, yamlContent string) (errs, notices []string) {
+	var walk func() (*cfg.TreeScan, error)
+	if configDir != "" {
+		walk = testTreeWalk(configDir)
+	}
+	return validateReplacing(configDir, tenantID, tenantFilePath, yamlContent, false, nil, fixedLoadAt, walk)
 }

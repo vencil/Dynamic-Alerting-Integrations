@@ -363,18 +363,20 @@ def test_a_refused_playbook_leaves_the_others_alone(tmp_path, monkeypatch, capsy
     """The entry refuses the last playbook at the write (a refusal injected at
     `check_repo_artifact`: a directory or FIFO is already a CALLER_ERROR at
     the read): rc 2, one line, and the playbooks ahead of it keep their text
-    — the bare loop wrote each as it went."""
+    — the bare loop wrote each as it went. #4250: the judgement is
+    `write_repo_artifacts`' now, so it is refused there."""
+    import _lib_output
     from _lib_output import OutputWriteError
     root = _make_playbook_tree(tmp_path, {})
     before = {rel: (root / rel).read_bytes() for rel in bpv.PLAYBOOK_PATHS}
     last = root / bpv.PLAYBOOK_PATHS[-1]
-    real_check = bpv.check_repo_artifact
+    real_check = _lib_output.check_repo_artifact
 
     def refuse_last(path, **kw):
         if Path(path) == last:
             raise OutputWriteError(path, OSError(13, "Permission denied"))
         return real_check(path, **kw)
-    monkeypatch.setattr(bpv, "check_repo_artifact", refuse_last)
+    monkeypatch.setattr(_lib_output, "check_repo_artifact", refuse_last)
     rc, _out, err = _run_cli(monkeypatch, capsys, root, "--to", "v2.8.0")
     assert rc == 2, err
     assert err.strip().splitlines() == [
@@ -420,18 +422,20 @@ def test_crlf_survives_the_bump(tmp_path):
 
 
 def test_playbooks_written_before_a_refusal_are_named(tmp_path, monkeypatch, capsys):
-    """#4312 review: a refusal at the second write (a playbook the user may
-    not write) leaves the first bumped — and named, as it was written."""
+    """#4312 review: a refusal at the second write (one that passed the
+    judgement — a full disk) leaves the first bumped — and named, in the
+    error line (#4250: the `wrote` lines are printed once all are written)."""
+    import _lib_output
     from _lib_output import OutputWriteError
     root = _make_playbook_tree(tmp_path, {})
     second = root / bpv.PLAYBOOK_PATHS[1]
-    real = bpv.write_repo_artifact
+    real = _lib_output.write_repo_artifact
 
     def refuse_second(path, data, **kw):
         if Path(path) == second:
             raise OutputWriteError(path, OSError(13, "Permission denied"))
         return real(path, data, **kw)
-    monkeypatch.setattr(bpv, "write_repo_artifact", refuse_second)
-    rc, out, _err = _run_cli(monkeypatch, capsys, root, "--to", "v2.8.0")
+    monkeypatch.setattr(_lib_output, "write_repo_artifact", refuse_second)
+    rc, _out, err = _run_cli(monkeypatch, capsys, root, "--to", "v2.8.0")
     assert rc == 2
-    assert f"  wrote {root / bpv.PLAYBOOK_PATHS[0]}" in out
+    assert f"already written, not rolled back: {root / bpv.PLAYBOOK_PATHS[0]}" in err

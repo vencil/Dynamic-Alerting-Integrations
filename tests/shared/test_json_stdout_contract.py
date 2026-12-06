@@ -1,4 +1,4 @@
-"""`--json` stdout contract gate for da-tools ops CLI tools (#1112).
+"""`--json` stdout contract gate for da-tools CLI tools: top level, ops/, lint/ (#1112).
 
 THE CONTRACT (strict; #3558)
 ----------------------------
@@ -41,7 +41,9 @@ never codified, so it rotted.  This file is that gate; its harness shape
 
 SCOPE — WHAT THIS GATE ASSERTS
 ------------------------------
-* All 38 in-scope tools: 35 spell the flag ``--json``, 3 spell it
+* Every JSON-flag tool of the walked directories (``WALKED_DIRS``; the count
+  is pinned in ``test_recipe_table_covers_every_json_tool``): most spell the
+  flag ``--json``, 3 spell it
   ``--json-output`` (``blind_spot_discovery`` / ``config_diff`` /
   ``cutover_tenant``).  Same contract, both spellings.
   ``test_recipe_table_covers_every_json_tool`` fails if a new tool grows a JSON
@@ -110,7 +112,7 @@ The HTTP stub is an *out-of-process server* rather than the in-process
 ``shadow_verify``).  One
 real socket covers every one of them uniformly, and subprocess execution gives us
 the *actual, complete* stdout byte stream — which is the thing under test — with
-no import-time module-namespace crosstalk between 38 tools.
+no import-time module-namespace crosstalk between tools.
 
 SCOPE — WHAT THIS GATE DOES *NOT* ASSERT (honest boundaries)
 ------------------------------------------------------------
@@ -159,9 +161,11 @@ of the offending stdout.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -180,6 +184,7 @@ pytestmark = pytest.mark.usefixtures("da_guard_env")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS_DIR = REPO_ROOT / "scripts" / "tools"
 OPS_DIR = TOOLS_DIR / "ops"
+LINT_DIR = TOOLS_DIR / "lint"
 
 # ── Real in-repo fixtures (all asserted to exist by test_fixture_paths_exist) ──
 SEED_CONF_D = REPO_ROOT / "try-local" / "seed" / "conf.d"
@@ -196,6 +201,16 @@ FIXTURE_PATHS = [
 
 TIMEOUT_S = 90
 
+#: check_exporter_queries derives names with query-exporter's own code. The
+#: Python Tests job does not install it; the job that does runs this file's
+#: check_exporter_queries cases with QUERY_EXPORTER_REQUIRED=1, under which a
+#: missing package fails collection instead of taking the no-document side.
+_QUERY_EXPORTER_INSTALLED = importlib.util.find_spec("query_exporter") is not None
+if os.environ.get("QUERY_EXPORTER_REQUIRED") == "1" and not _QUERY_EXPORTER_INSTALLED:
+    raise ImportError("QUERY_EXPORTER_REQUIRED=1 but query-exporter is not installed")
+#: check_log_egress_policy renders the charts with helm; without it: rc 2, no document.
+_HELM_ON_PATH = shutil.which("helm") is not None
+
 # scripts/tools/_lib_exitcodes.py is the SSOT (0 = OK, 1 = VIOLATION,
 # 2 = CALLER_ERROR); test_tool_exit_codes.py pins those values.
 EXIT_CALLER_ERROR = 2
@@ -205,6 +220,10 @@ EXIT_CALLER_ERROR = 2
 # Scope discovery — mirrors collect_tools() in test_tool_exit_codes.py
 # ═══════════════════════════════════════════════════════════════════════════
 JSON_FLAG_RE = re.compile(r'"--json(?:-output)?"')
+
+
+#: The directories whose JSON-flag tools are under this contract.
+WALKED_DIRS = (TOOLS_DIR, OPS_DIR, LINT_DIR)
 
 
 def collect_json_tools() -> dict[str, Path]:
@@ -220,17 +239,26 @@ def collect_json_tools() -> dict[str, Path]:
     enumeration is the contract's reach, so it is derived from the
     directories, not from a list.
 
-    Honest boundary: ``scripts/tools/dx/`` and ``scripts/tools/lint/`` are
-    NOT walked. Measured on af12dce0 with JSON_FLAG_RE they hold 40 more
-    files declaring a JSON flag (14 dx + 26 lint), each of which would need
-    its own recipe — a separate wave.
+    ``scripts/tools/lint/`` joined in #4206 §4: a census of its JSON-flag
+    tools found ``lint_tool_consistency --json`` exiting 0 with prose ahead
+    of the document (#4513), which no static gate can see.
+
+    Honest boundary: ``scripts/tools/dx/`` is NOT walked here. It has its
+    own gate, ``tests/dx/test_dx_json_stdout_contract.py``, which asserts
+    ``json.loads`` of the full stdout but not "non-empty iff a Report was
+    returned" nor the crash path (#4206 §4).
     """
     out: dict[str, Path] = {}
-    for d in [TOOLS_DIR, OPS_DIR]:
+    for d in WALKED_DIRS:
         for f in sorted(d.glob("*.py")):
             if f.name.startswith("_") or f.name == "__init__.py":
                 continue
             if JSON_FLAG_RE.search(f.read_text(encoding="utf-8")):
+                # Keyed by stem: two directories holding one name would
+                # silently drop a tool from the contract.
+                assert f.stem not in out, (
+                    f"{f.stem}.py is in two walked directories: "
+                    f"{out[f.stem]} and {f.relative_to(REPO_ROOT)}")
                 out[f.stem] = f.relative_to(REPO_ROOT)
     return out
 
@@ -893,6 +921,12 @@ def _confd_with_nested_tenant(tmp: Path) -> str:
 _MISSING_DA_GUARD = (("DA_GUARD_BINARY", "/nonexistent/da-guard"),)
 
 
+def _registry_without_blockers(tmp: Path) -> str:
+    f = tmp / "threshold-registry.yaml"
+    f.write_text("keys: {}\n", encoding="utf-8")
+    return str(f)
+
+
 def _broken_yaml_file(tmp: Path) -> str:
     return _write(tmp / "broken.yml", "route:\n  receiver: [\n")
 
@@ -1460,6 +1494,57 @@ RECIPES: list[Recipe] = [
     R("validate_all", "one-check",
       lambda t, s: ["--json", "--only", "repo_name"],
       doc_check=_one_check_doc),
+
+    # ── scripts/tools/lint/  (#4206 §4) ────────────────────────────────────
+    # Each runs as its hook does: over the checked-out tree, read-only. The
+    # verdict (rc 0 or 1) depends on the tree; what is pinned is that either
+    # way stdout is the one document the tool returned.
+    R("check_adr_section_refs", "tree", lambda t, s: ["--json"]),
+    R("check_bilingual_content", "tree", lambda t, s: ["--json"]),
+    R("check_bilingual_structure", "tree", lambda t, s: ["--json"]),
+    # #4534: a registry with no blocker asks GitHub nothing, so the document
+    # path runs offline; without a token nothing is checked (rc 2).
+    R("check_blocker_tracking_open", "no-blocker",
+      lambda t, s: ["--registry", _registry_without_blockers(t), "--json"],
+      env=(("GH_TOKEN", "unused"),)),
+    R("check_blocker_tracking_open", "no-token",
+      lambda t, s: ["--json"], env=(("GH_TOKEN", ""), ("GITHUB_TOKEN", "")),
+      expect_caller_error=True, expect_document=False),
+    R("check_build_completeness", "tree", lambda t, s: ["--json"]),
+    R("check_cli_contract", "tree", lambda t, s: ["--json"]),
+    R("check_cli_coverage", "tree", lambda t, s: ["--json"]),
+    R("check_cli_default_drift", "tree", lambda t, s: ["--json"]),
+    R("check_commit_scope_doc", "tree", lambda t, s: ["--json"]),
+    R("check_devcontainer_dep_parity", "tree", lambda t, s: ["--json"]),
+    R("check_doc_datools_cmds", "tree", lambda t, s: ["--json"]),
+    R("check_doc_k8s_refs", "tree", lambda t, s: ["--json"]),
+    R("check_engagement_disclosure", "tree", lambda t, s: ["--json"]),
+    R("check_exporter_capture", "tree", lambda t, s: ["--json"]),
+    R("check_frontmatter_versions", "tree", lambda t, s: ["--json"]),
+    R("check_image_caveats", "tree", lambda t, s: ["--json"]),
+    R("check_jsx_i18n", "tree", lambda t, s: ["--json"]),
+    R("check_log_egress_policy", "tree", lambda t, s: ["--json"],
+      expect_document=_HELM_ON_PATH),
+    R("check_makefile_targets", "tree", lambda t, s: ["--json"]),
+    R("check_pipestatus_errexit", "tree", lambda t, s: ["--json"]),
+    # An explicit base: the default (origin/main, or $PLANNING_SYNC_BASE)
+    # need not resolve in a checkout, and then the run is rc 2, no document.
+    R("check_planning_status_sync", "tree", lambda t, s: ["--base", "HEAD", "--json"]),
+    R("check_portal_bundle_size", "tree", lambda t, s: ["--json"]),
+    R("check_property_coverage", "tree", lambda t, s: ["--json"]),
+    R("check_retire_drift", "tree", lambda t, s: ["--json"]),
+    R("check_rulepack_sync", "tree", lambda t, s: ["--json"]),
+    R("check_threshold_unit_sanity", "tree", lambda t, s: ["--json"]),
+    R("check_trk_index_coverage", "tree", lambda t, s: ["--json"]),
+    R("lint_tool_consistency", "tree", lambda t, s: ["--json"]),
+    R("validate_docs_versions", "tree", lambda t, s: ["--json"]),
+    # query-exporter is installed only where its hook runs: without it the
+    # tool cannot derive a name and ends at rc 2 with no document (CannotRun).
+    R("check_exporter_queries", "tree", lambda t, s: ["--json"],
+      expect_document=_QUERY_EXPORTER_INSTALLED),
+    R("check_exporter_queries", "pack-without-compare-served",
+      lambda t, s: ["--pack", "oracle", "--json"],
+      expect_caller_error=True, expect_document=False),
 ]
 
 
@@ -1488,6 +1573,38 @@ def test_top_level_is_in_the_population():
         "a _lib_*.py helper was enumerated; those are libraries, not CLIs")
 
 
+def test_ci_runs_the_exporter_cases_where_query_exporter_is_installed():
+    """Python Tests has no query-exporter, so there the check_exporter_queries
+    recipe only reaches its no-document side. The job that installs it must
+    run this file's cases under QUERY_EXPORTER_REQUIRED=1 (#4206 §4)."""
+    import yaml
+    ci = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    this = Path(__file__).relative_to(REPO_ROOT).as_posix()
+    for job in ci["jobs"].values():
+        steps = job.get("steps") or []
+        installs = [i for i, s in enumerate(steps)
+                    if "pip install" in (s.get("run") or "")
+                    and "query-exporter" in (s.get("run") or "")]
+        runs = [i for i, s in enumerate(steps)
+                if "pytest" in (s.get("run") or "") and this in (s.get("run") or "")
+                and "check_exporter_queries" in (s.get("run") or "")
+                and str((s.get("env") or {}).get("QUERY_EXPORTER_REQUIRED")) == "1"
+                and "if" not in s and not s.get("continue-on-error")]
+        if installs and runs and min(installs) < min(runs) and "if" not in job:
+            return
+    pytest.fail(f"no ci.yml job installs query-exporter and then runs {this} "
+                "-k check_exporter_queries with QUERY_EXPORTER_REQUIRED=1")
+
+
+@pytest.mark.parametrize("d", WALKED_DIRS, ids=lambda d: d.name)
+def test_every_walked_directory_contributes_a_tool(d):
+    """Anti-vacuity per directory: a walk that silently stopped reading one
+    (a moved directory, a glob that no longer matches) would only shrink the
+    parametrized gate, which stays green when it shrinks."""
+    assert any((REPO_ROOT / p).parent == d for p in JSON_TOOL_PATHS.values()), (
+        f"{d.relative_to(REPO_ROOT)} is walked but contributes no --json tool")
+
+
 def test_validate_config_optional_keys_are_all_produced_somewhere():
     """Anti-vacuity for the #1653 entry-key contract.
 
@@ -1506,7 +1623,7 @@ def test_validate_config_optional_keys_are_all_produced_somewhere():
 def test_recipe_table_covers_every_json_tool():
     """A tool that grows a --json flag must gain a recipe, or this gate rots.
 
-    (35 tools spell it `--json`, 3 spell it `--json-output`; all 38 are in scope.)
+    (65 tools spell it `--json`, 3 spell it `--json-output`; all 68 are in scope.)
     """
     covered = {r.tool for r in RECIPES}
     uncovered = sorted(set(JSON_TOOLS) - covered)
@@ -1516,8 +1633,8 @@ def test_recipe_table_covers_every_json_tool():
         f"no recipe in RECIPES: {uncovered}"
     )
     assert not stale, f"RECIPES names tool(s) that no longer exist: {stale}"
-    assert len(JSON_TOOLS) == 38, (
-        f"expected 38 JSON-flag tools (35 --json + 3 --json-output), "
+    assert len(JSON_TOOLS) == 68, (
+        f"expected 68 JSON-flag tools (65 --json + 3 --json-output), "
         f"found {len(JSON_TOOLS)}: {sorted(JSON_TOOLS)}"
     )
 
@@ -1660,21 +1777,9 @@ def test_json_mode_stdout_is_one_document_iff_the_tool_returned_a_report(
 # are parsed — `ArgumentParser.parse_args` returns, then raises — so the crash
 # is in --json mode, past the tool's own argument checks. One recipe per tool
 # (its first non-rejecting one) is enough: the crash path does not depend on
-# the mode.
-_INJECTED = "injected crash (#3094)"
-_CRASH_WRAPPER = f"""
-import argparse, os, runpy, sys
-tools_dir, script = sys.argv[1], sys.argv[2]
-sys.argv = sys.argv[2:]
-sys.path.insert(0, os.path.dirname(script))
-sys.path.insert(0, tools_dir)
-_parse = argparse.ArgumentParser.parse_args
-def _parse_then_crash(self, *args, **kwargs):
-    _parse(self, *args, **kwargs)
-    raise RuntimeError({_INJECTED!r})
-argparse.ArgumentParser.parse_args = _parse_then_crash
-runpy.run_path(script, run_name="__main__")
-"""
+# the mode. The runner is shared with the dx gate (#4206 §4).
+CRASH_RUNNER = Path(__file__).with_name("_crash_runner.py")
+_INJECTED = runpy.run_path(str(CRASH_RUNNER))["INJECTED"]
 CRASH_RECIPES = list({r.tool: r for r in reversed(RECIPES)
                       if not r.expect_caller_error}.values())
 
@@ -1762,7 +1867,7 @@ def test_a_crash_in_json_mode_leaves_stdout_empty(
     if recipe.fake_cm is not None:
         env["FAKE_KUBECTL_CM"] = recipe.fake_cm
     proc = subprocess.run(
-        [sys.executable, "-c", _CRASH_WRAPPER, str(root / "scripts" / "tools"), str(script),
+        [sys.executable, str(CRASH_RUNNER), str(root / "scripts" / "tools"), str(script),
          *recipe.build(tmp_path, stub_url)],
         capture_output=True, timeout=TIMEOUT_S, cwd=str(root), env=env,
         encoding="utf-8", errors="replace",

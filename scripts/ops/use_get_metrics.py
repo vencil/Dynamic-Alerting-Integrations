@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "tools"))
 
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, exit_on_output_write_error, write_repo_artifact)
+    exit_on_output_write_error, write_repo_artifacts)
 
 
 def process_file(path: Path) -> tuple[str, int]:
@@ -84,11 +84,11 @@ def main() -> int:
         if n and (st.st_dev, st.st_ino) not in seen:
             seen.add((st.st_dev, st.st_ino))
             pending.append((arg, text, n))
-    for arg, _text, _n in pending:
-        check_repo_artifact(arg, flag="FILE")
+    # #4250: judged writable too, so a read-only last file no longer leaves
+    # the earlier ones rewritten; each is named once all are written.
+    write_repo_artifacts([(arg, text) for arg, text, _n in pending], flag="FILE")
     total = 0
-    for arg, text, n in pending:
-        write_repo_artifact(arg, text, flag="FILE")
+    for arg, _text, n in pending:
         print(f"{arg}: +{n} m.metrics → m.getMetrics()")
         total += n
     print(f"Total: {total}")

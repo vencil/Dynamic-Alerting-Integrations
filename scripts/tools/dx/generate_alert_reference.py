@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_io import (  # noqa: E402  (#3981: the two references are repo artifacts)
-    check_repo_artifact, exit_on_output_write_error, write_repo_artifact)
+    exit_on_output_write_error, write_repo_artifacts)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 # The metadata annotation templates (#3483): shown as the bare label name, so a
@@ -45,6 +45,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, "..", "ops"))
 # The registry's projection (#3833): which real exporter a pack was checked
 # against, and the start-up flags its alerts need.
 from _rule_packs_generated import THRESHOLD_PACKS  # noqa: E402
+from _registry_lib import start_flags  # noqa: E402
 
 
 def exporter_note(pack_name: str, lang: str) -> List[str]:
@@ -54,16 +55,31 @@ def exporter_note(pack_name: str, lang: str) -> List[str]:
     a pack without `exporters:`."""
     lines = []
     for e in (THRESHOLD_PACKS.get(pack_name) or {}).get("exporters") or []:
-        flags = "、".join(f"`{f}`" for f in e["flags"]) if lang == "zh" else \
-            ", ".join(f"`{f}`" for f in e["flags"])
+        # One span, in order: `--` and what follows it are positional.
+        zh, en = start_flags(e, "<伺服器位址>"), start_flags(e, "<server address>")
+        flags = (f"`{' '.join(zh)}`" if zh else "") if lang == "zh" else (f"`{' '.join(en)}`" if en else "")
         if lang == "zh":
-            text = f"> 本 pack 的告警以 `{e['name']}` {e['tag']} 的實際輸出核對過。"
+            # with jars: the tag is the JDK's; the library's version is in the jar list
+            what = (f"`{e['name']}`（跑在 {e['image']} {e['tag']} 上）" if e.get("jars")
+                    else f"`{e['name']}` {e['tag']}")
+            text = f"> 本 pack 的告警以 {what} 的實際輸出核對過。"
             if flags:
-                text += f"exporter 要帶這些啟動旗標，否則有告警沒有資料：{flags}。"
+                text += f"exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：{flags}。"
         else:
-            text = f"> This pack's alerts were checked against what `{e['name']}` {e['tag']} serves."
+            what = (f"`{e['name']}` (on {e['image']} {e['tag']})" if e.get("jars")
+                    else f"`{e['name']}` {e['tag']}")
+            text = f"> This pack's alerts were checked against what {what} serves."
             if flags:
-                text += f" Start the exporter with these flags, or some alerts have no data: {flags}."
+                text += (" Start the exporter (the server itself, where there is no separate exporter) "
+                         f"with these arguments, in this order, or some alerts have no data: {flags}.")
+        config = " ".join(f"`{c}`" for c in e.get("config") or [])
+        if config:
+            text += (f"伺服器設定檔要有這些行，否則有告警沒有資料：{config}。" if lang == "zh" else
+                     f" The server's configuration file must hold these lines, or some alerts have no data: {config}.")
+        jars = " ".join(f"`{j['coordinates']}`" for j in e.get("jars") or [])
+        if jars:
+            text += (f"指標由應用程式內的函式庫輸出，核對時 classpath 上是：{jars}。" if lang == "zh" else
+                     f" The metrics come from libraries inside the application; the check ran with: {jars}.")
         lines += [text, ""]
     return lines
 
@@ -284,6 +300,32 @@ def _escape_table_cell(text: str) -> str:
     return flattened.replace("\\|", "|").replace("|", "\\|")
 
 
+#: The table's trigger cell shows the text up to the first
+#: TRIGGER_SENTENCE_BREAK, cut at TRIGGER_CONDITION_LIMIT characters.
+TRIGGER_CONDITION_LIMIT = 100
+TRIGGER_SENTENCE_BREAK = "—"
+
+
+def _trigger_source(alert: Dict[str, Any]) -> str:
+    """The text the trigger cell is cut from: ``platform_summary`` when the
+    alert has one (written to fit the cell), else ``description``."""
+    return alert.get("platform_summary") or alert.get("description") or ""
+
+
+def trigger_condition_text(alert: Dict[str, Any]) -> str:
+    """The trigger cell's text, before table escaping: the first sentence of
+    the source, at most TRIGGER_CONDITION_LIMIT characters."""
+    return _trigger_source(alert).split(TRIGGER_SENTENCE_BREAK)[0][:TRIGGER_CONDITION_LIMIT]
+
+
+def trigger_condition_cut(alert: Dict[str, Any]) -> bool:
+    """True when the cell cuts the first sentence off mid-text — an on-call
+    reader then sees half a condition (#4533). The fix is a
+    ``platform_summary`` that states the condition within the limit."""
+    first = _trigger_source(alert).split(TRIGGER_SENTENCE_BREAK)[0]
+    return len(first) > TRIGGER_CONDITION_LIMIT
+
+
 #: How the `maintenance` label reads in the table (#3309).
 MAINTENANCE_CELL = {
     "zh": {"mute": "靜音", "page": "照常觸發"},
@@ -331,15 +373,9 @@ def generate_markdown_zh(alerts_by_pack: Dict[str, List[Dict]]) -> str:
             name = alert["name"]
             severity = alert["severity"]
 
-            # Use platform_summary if available (more concise), else description
-            trigger_condition = alert.get("platform_summary") or alert["description"]
-            # Limit to first sentence or 100 chars
-            if trigger_condition:
-                sentences = trigger_condition.split("—")
-                trigger_condition = sentences[0][:100]
             # Escape pipes/newlines so Go-template trigger text (e.g.
             # `{{ $value | printf ... }}`) doesn't break the table row.
-            trigger_condition = _escape_table_cell(trigger_condition)
+            trigger_condition = _escape_table_cell(trigger_condition_text(alert))
 
             recommended_action = get_recommended_action(name)["zh"]
             in_maintenance = MAINTENANCE_CELL["zh"].get(alert.get("maintenance", ""), "—")
@@ -397,15 +433,9 @@ def generate_markdown_en(alerts_by_pack: Dict[str, List[Dict]]) -> str:
             name = alert["name"]
             severity = alert["severity"]
 
-            # Use platform_summary if available (more concise), else description
-            trigger_condition = alert.get("platform_summary") or alert["description"]
-            # Limit to first sentence or 100 chars
-            if trigger_condition:
-                sentences = trigger_condition.split("—")
-                trigger_condition = sentences[0][:100]
             # Escape pipes/newlines so Go-template trigger text (e.g.
             # `{{ $value | printf ... }}`) doesn't break the table row.
-            trigger_condition = _escape_table_cell(trigger_condition)
+            trigger_condition = _escape_table_cell(trigger_condition_text(alert))
 
             recommended_action = get_recommended_action(name)["en"]
             in_maintenance = MAINTENANCE_CELL["en"].get(alert.get("maintenance", ""), "—")
@@ -579,15 +609,14 @@ def main():
     # that is not a regular file is refused before it is opened (a FIFO there
     # used to hang this run). BOTH targets are judged before either is
     # written, so an English target of that kind does not leave the Chinese
-    # file regenerated alone. That is all the pre-check covers: a write that
-    # fails later (a read-only file, a failing rename) still leaves the first
-    # file updated. A failure is rc 2, named, by `exit_on_output_write_error`
-    # on `main`.
-    for target in (file_zh, file_en):
-        check_repo_artifact(target)
-    write_repo_artifact(file_zh, content_zh)
+    # file regenerated alone. #4250: so does one this process may not write
+    # (a read-only file): the batch judges both writable before the first.
+    # Only what the write alone meets (a full disk, a failing rename) can
+    # still leave the first file updated, and the error names it. Both are
+    # written every run, changed or not, as before. A failure is rc 2, named,
+    # by `exit_on_output_write_error` on `main`.
+    write_repo_artifacts([(file_zh, content_zh), (file_en, content_en)])
     print(f"Generated {file_zh}")
-    write_repo_artifact(file_en, content_en)
     print(f"Generated {file_en}")
 
 

@@ -1,7 +1,7 @@
 package handler
 
 // #1988 D1 PR-3: the tenant list's silent-mode / maintenance state comes from
-// config.LoadDir + OperationalStatesAt (what the exporter emits), is cached,
+// config.LoadDirAt + OperationalStatesAt (what the exporter emits), is cached,
 // and names the files the load skipped as unparseable.
 //
 // Tenant ids here are synthetic (t-*). Each fixture tenant exercises a source
@@ -126,7 +126,7 @@ func TestTenantSnapshotCache_SecondRequestDoesNotReload(t *testing.T) {
 	first := derivedByID(t, getList(t, d))
 	// Silence t-plain on disk. Within the TTL, and with no write signal, the
 	// next request must be served from the cache: neither the list nor the
-	// LoadDir behind config_derived is re-read.
+	// LoadDirAt behind config_derived is re-read.
 	testutil.WriteYAML(t, dir, "t-plain.yaml", "tenants:\n  t-plain:\n    _silent_mode: all\n")
 	second := derivedByID(t, getList(t, d))
 	if !reflect.DeepEqual(first, second) {
@@ -276,7 +276,7 @@ func TestSearchTenants_ReportsParseFailedFiles(t *testing.T) {
 
 // dupTenantTree is the reviewer's P1 repro: the org_read_enforce fixture's two
 // tenants plus a file that declares ORG-BETA's tenant a second time, so
-// config.LoadDir fails with a message naming both files.
+// config.LoadDirAt fails with a message naming both files.
 func dupTenantTree(t *testing.T) string {
 	t.Helper()
 	return setupConfigDir(t, map[string]string{

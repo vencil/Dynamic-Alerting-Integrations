@@ -2,7 +2,6 @@
 title: "Multi-Tenant Comparison"
 version: v2.9.0
 lang: en
-related: [capacity-planner, roi-calculator, alert-noise-analyzer]
 ---
 
 import React, { useState, useMemo } from 'react';
@@ -19,7 +18,7 @@ const t = window.__t || ((zh, en) => en);
 // Semantic-first mapping: primary text -> --da-color-fg, outlier/error -> --da-color-error,
 // common-settings -> --da-color-success(-soft), silent-mode icon -> --da-color-mode-silent
 // (matches the sibling maintenance icon's --da-color-warning; the old hardcoded #8b5cf6
-// purple was off-system). px values in CSS shorthand strings remain (layout, token-exempt).
+// purple was off-system). px values in CSS shorthand strings remain (layout).
 
 // ── Sample Data ───────────────────────────────────────────────────
 // Simulates multiple tenant YAML configs with threshold overrides.
@@ -258,7 +257,8 @@ function MultiTenantComparison() {
                 {t('指標', 'Metric')}
               </th>
               {tenants.map((tenant, i) => {
-                const maintenanceIconStyle = { color: 'var(--da-color-warning)' /* token-exempt: decorative aria-hidden warning icon, not informative text */ };
+                // eslint-disable-next-line da/no-saturated-text-token -- decorative aria-hidden warning icon, not informative text
+                const maintenanceIconStyle = { color: 'var(--da-color-warning)' };
                 const silentIconStyle = { color: 'var(--da-color-mode-silent)' };
                 return (
                 <th key={i} style={tenantHeaderStyle}>

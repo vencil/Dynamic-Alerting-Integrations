@@ -86,6 +86,10 @@ if fail:
     sys.exit(3)
 data, binary = {{}}, {{}}
 for arg in sys.argv[1:]:
+    if arg.startswith("--from-literal="):
+        key, value = arg[len("--from-literal="):].split("=", 1)
+        data[key] = value
+        continue
     if not arg.startswith("--from-file="):
         continue
     key, path = arg[len("--from-file="):].split("=", 1)
@@ -566,9 +570,22 @@ class TestRefusesTheFailureWideningArms:
             self, tmp_path, kubectl_shim):
         """CONTROL on the real tree, and the half the refusal above must not
         be allowed to hide: the block is about INTENT, not about the tree
-        being malformed. Without this arm the refusal would also be satisfied
-        by the sample tree having gone invalid."""
+        being malformed. #4266 D′: the whole sample tree holds `examples/`,
+        whose files now ship under path-encoded keys."""
         r = _run(SAMPLE_TREE, _out(tmp_path), shim=kubectl_shim,
+                 env_extra={"ALLOW_SAMPLE_CONFDIR": "1"})
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert "SAMPLE" not in r.stderr, r.stderr
+        assert "examples..es-prod.yaml" in _out(tmp_path).read_text(encoding="utf-8")
+
+    def test_a_flat_sample_subtree_is_legal_when_explicitly_allowed(
+            self, tmp_path, kubectl_shim):
+        """CONTROL on real sample material, and the half the refusal above
+        must not be allowed to hide: without this arm the refusal would also
+        be satisfied by the sample tree having gone invalid. `examples/` is
+        the flat part of it (a subtree of the sample, so the opt-in is
+        needed — `test_a_subdirectory_of_the_sample_tree_is_refused`)."""
+        r = _run(SAMPLE_TREE / "examples", _out(tmp_path), shim=kubectl_shim,
                  env_extra={"ALLOW_SAMPLE_CONFDIR": "1"})
         assert r.returncode == 0, r.stdout + r.stderr
         assert _out(tmp_path).exists()
@@ -793,7 +810,9 @@ class TestNeverTreatsCannotMeasureAsClean:
             returncode = 0
             # The script reads this back and reconciles it with the tree, so
             # the fake has to answer for the fixture, not with a stub.
-            stdout = ("apiVersion: v1\nkind: ConfigMap\ndata:\n"
+            # `metadata:` as kubectl writes it: the script adds its
+            # annotation under that line (#4477).
+            stdout = ("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: threshold-config\ndata:\n"
                       + "".join(
                           f"  {p.name}: "
                           # bytes, not read_text: text mode folds the CRLF a
@@ -817,39 +836,91 @@ class TestNeverTreatsCannotMeasureAsClean:
                          "--output", str(_out(tmp_path))]) == 0  # … not our axis
 
 
-class TestSpeaksForTheArtifactNotTheTree:
-    """The ConfigMap key plane is flat. Both halves of that are pinned here."""
+def _manifest_data(out: Path) -> dict:
+    import yaml
+    return yaml.safe_load(out.read_text(encoding="utf-8"))["data"]
 
-    def test_a_nested_duplicate_does_not_block_a_shippable_artifact(
+
+class TestATreeShipsUnderPathEncodedKeys:
+    """#4266 D′ (owner ruling 2026-12-02): a file the exporter reads in a
+    subdirectory ships under a key that encodes its path (`/` -> `..`), with
+    the marker key beside them; the exporter decodes them back into the tree
+    (-config-decode-dir). The rules are Go's (`da-guard confd-encode`). Step 1
+    of #4266 refused such a tree; before it, the file was a WARN and missing
+    from the ConfigMap."""
+
+    def test_a_subdirectory_tenant_and_defaults_ship_encoded(
             self, tmp_path, kubectl_shim):
-        """A second declaration under a subdirectory never reaches the
-        ConfigMap through this path, so refusing the build over it blocks a
-        deployable artifact — and tells the operator something untrue about
-        what the exporter would do with the thing being built."""
+        d = _tree(tmp_path, ["db-a.yaml"])
+        sub = d / "region-eu"
+        sub.mkdir()
+        (sub / "db-b.yaml").write_text(_TENANT.format(t="db-b"), encoding="utf-8")
+        (sub / "_defaults.yaml").write_text(_DEFAULTS, encoding="utf-8")
+        r = _run(d, _out(tmp_path), shim=kubectl_shim)
+        assert r.returncode == 0, r.stdout + r.stderr
+        data = _manifest_data(_out(tmp_path))
+        assert set(data) == {"_defaults.yaml", "db-a.yaml", "region-eu..db-b.yaml",
+                             "region-eu.._defaults.yaml", ".da-confd-encoding"}, data
+        assert data[".da-confd-encoding"] == "path-v1"
+        assert data["region-eu..db-b.yaml"] == _TENANT.format(t="db-b")
+        assert "pathEncoded" in r.stdout, r.stdout
+
+    def test_a_flat_tree_is_byte_identical_to_before(self, tmp_path, kubectl_shim):
+        """必響對照組: no subdirectory, no encoding — no marker, keys are the
+        file names, and nothing is said about subdirectories."""
+        d = _tree(tmp_path, ["db-a.yaml"])
+        r = _run(d, _out(tmp_path), shim=kubectl_shim)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert set(_manifest_data(_out(tmp_path))) == {"_defaults.yaml", "db-a.yaml"}
+        assert "subdirector" not in r.stdout + r.stderr
+        assert "WARN" not in r.stderr
+
+    def test_a_nested_duplicate_is_a_duplicate(self, tmp_path, kubectl_shim):
+        """The declaration under a subdirectory now ships, so the exporter
+        would reject the whole tree: the uniqueness check names it."""
         d = _tree(tmp_path, ["db-a.yaml"])
         sub = d / "examples"
         sub.mkdir()
         (sub / "db-a.yaml").write_text(_TENANT.format(t="db-a"), encoding="utf-8")
         r = _run(d, _out(tmp_path), shim=kubectl_shim)
-        assert r.returncode == 0, r.stdout + r.stderr
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert tu.CHECK_NAME in r.stderr, r.stderr
+        assert not _out(tmp_path).exists()
 
-    def test_the_subtree_that_will_not_ship_is_named(self, tmp_path, kubectl_shim):
-        """The other half: flat selection is only honest if it says so."""
+    @pytest.mark.parametrize("rel, why", [
+        ("a..b/db-b.yaml", "contains"),        # the separator inside a segment
+        ("team./db-b.yaml", "ends with"),      # `team...db-b.yaml` would not decode
+        ("Team/db-c.yaml", "case is ignored"),  # beside team/db-b.yaml
+    ])
+    def test_a_path_that_would_not_decode_back_is_refused(
+            self, tmp_path, kubectl_shim, rel, why):
         d = _tree(tmp_path, ["db-a.yaml"])
-        sub = d / "region-eu"
-        sub.mkdir()
-        (sub / "db-b.yaml").write_text(_TENANT.format(t="db-b"), encoding="utf-8")
+        if why == "case is ignored":
+            (d / "team").mkdir()
+            (d / "team" / "db-b.yaml").write_text(_TENANT.format(t="db-b"), encoding="utf-8")
+        p = d / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(_TENANT.format(t="db-x"), encoding="utf-8")
+        calls = tmp_path / "calls"
+        r = _run(d, _out(tmp_path), shim=kubectl_shim,
+                 env_extra={"KUBECTL_SHIM_CALLS": str(calls)})
+        if why == "case is ignored" and sys.platform != "linux":  # pragma: no cover
+            pytest.skip("a case-insensitive filesystem folds the two directories")
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert why in r.stderr, r.stderr
+        assert not calls.exists(), "kubectl was called for a tree that cannot be keys"
+        assert not _out(tmp_path).exists()
+
+    def test_a_hidden_subdirectory_is_not_shipped(self, tmp_path, kubectl_shim):
+        """The exporter's walk prunes `.`-prefixed directories: what is in one
+        is read by no one and does not ship."""
+        d = _tree(tmp_path, ["db-a.yaml"])
+        (d / ".draft").mkdir()
+        (d / ".draft" / "db-b.yaml").write_text(_TENANT.format(t="db-b"),
+                                                encoding="utf-8")
         r = _run(d, _out(tmp_path), shim=kubectl_shim)
         assert r.returncode == 0, r.stdout + r.stderr
-        assert "db-b.yaml" in r.stderr, r.stderr
-
-    def test_a_flat_tree_says_nothing_about_nesting(self, tmp_path, kubectl_shim):
-        """必響對照組: without this the assertion above has no discrimination."""
-        d = _tree(tmp_path, ["db-a.yaml"])
-        r = _run(d, _out(tmp_path), shim=kubectl_shim)
-        assert r.returncode == 0
-        assert "region-eu" not in r.stderr
-        assert "WARN" not in r.stderr
+        assert set(_manifest_data(_out(tmp_path))) == {"_defaults.yaml", "db-a.yaml"}
 
 
 # ── #1792: the case axis, now on the producer ────────────────────────
@@ -1276,41 +1347,76 @@ class TestAnArtifactTooLargeToBeAConfigMap:
         assert "db-a.yaml" in r.stderr, r.stderr
         assert not _out(tmp_path).exists()
 
-    def test_the_client_side_apply_ceiling_is_said_out_loud(
+    def test_the_manifest_is_for_server_side_apply_only(
             self, tmp_path, kubectl_shim):
-        """⛔ The limit that bites FIRST, at a quarter of the one above.
+        """⛔ #4477: the artifact is applied server-side only.
 
-        `ValidateConfigMap` calls `ValidateObjectMeta` on its first line, and
-        a client-side `kubectl apply -f` — what the deployment doc teaches —
-        puts the whole object into the `last-applied-configuration`
-        ANNOTATION, capped at 256 KB. So a 400 KB tree passed every check
-        here and died at apply on `metadata.annotations: Too long`, naming
-        no file: the exact shape this gate exists to delete, inside the gate.
-
-        ⚠️ A WARN, not a refusal, and that is the judgement being pinned:
-        `kubectl apply --server-side` stores no such annotation, so refusing
-        would stop a deploy the API server accepts.
+        A client-side `kubectl apply -f` stores the whole object in the
+        `last-applied-configuration` ANNOTATION, capped at 256 KB — a
+        quarter of the data limit, checked first — so a 400 KB tree passed
+        every check here and died at apply on `metadata.annotations: Too
+        long`, naming no file. The step therefore teaches only
+        `--server-side`, and the manifest carries Argo CD's per-object
+        server-side sync option, for every tree, large or not: a tree over
+        256 KB builds with no WARN to read.
         """
         mod = _import_script("cma_annotation_probe")
+        key, value = mod.ARGOCD_SSA_ANNOTATION
         d = tmp_path / "conf.d"
         d.mkdir()
         (d / "db-a.yaml").write_text(
-            _TENANT.format(t="db-a") + "#" * (mod._ANNOTATION_TOTAL_LIMIT + 10),
-            encoding="utf-8")
-        assert sum(p.stat().st_size for p in d.iterdir()) < mod._MAX_CONFIGMAP_BYTES
+            _TENANT.format(t="db-a") + "#" * (300 * 1024), encoding="utf-8")
         r = _run(d, _out(tmp_path), shim=kubectl_shim)
         assert r.returncode == 0, r.stdout + r.stderr
-        assert "annotations" in r.stderr.lower(), r.stderr
-        assert "--server-side" in r.stderr, r.stderr
-        assert _out(tmp_path).exists(), "a WARN must not stop the build"
+        assert "WARN" not in r.stderr, r.stderr
+        assert f"kubectl apply --server-side --force-conflicts -f {_out(tmp_path)}" in r.stdout, r.stdout
+        import yaml
+        doc = yaml.safe_load(_out(tmp_path).read_text(encoding="utf-8"))
+        assert doc["metadata"]["annotations"] == {key: value}, doc["metadata"]
+        assert doc["data"]["db-a.yaml"].endswith("#" * 10)
 
-    def test_a_small_tree_hears_nothing_about_annotations(
+    def test_a_small_tree_carries_the_annotation_too(
             self, tmp_path, kubectl_shim):
-        """必響對照組: without this the refusal above could be unconditional."""
+        """必響對照組: the annotation is not a size reaction — a tree that
+        grows past 256 KB later is applied by the same pipeline."""
+        mod = _import_script("cma_annotation_probe_small")
+        key, value = mod.ARGOCD_SSA_ANNOTATION
         d = _tree(tmp_path, ["db-a.yaml"])
         r = _run(d, _out(tmp_path), shim=kubectl_shim)
         assert r.returncode == 0, r.stdout + r.stderr
-        assert "annotation" not in r.stderr.lower(), r.stderr
+        import yaml
+        doc = yaml.safe_load(_out(tmp_path).read_text(encoding="utf-8"))
+        assert doc["metadata"]["annotations"] == {key: value}, doc["metadata"]
+
+    def test_the_annotation_is_inserted_once_or_not_at_all(self):
+        """`with_ssa_annotation` goes under the ONE top-level `metadata:`;
+        a manifest without that line (or with two) is refused, never
+        guessed at. `ssa_annotation_problem` reads the result back."""
+        mod = _import_script("cma_annotation_insert")
+        key, value = mod.ARGOCD_SSA_ANNOTATION
+        plain = ("apiVersion: v1\ndata:\n  a.yaml: |\n    metadata:\n"
+                 "kind: ConfigMap\nmetadata:\n  name: threshold-config\n")
+        out = mod.with_ssa_annotation(plain)
+        assert out is not None and mod.ssa_annotation_problem(out) is None, out
+        # The data value that merely LOOKS like the line is indented, so it
+        # is not the top-level one and keeps its bytes.
+        assert "  a.yaml: |\n    metadata:\n" in out
+        assert mod.with_ssa_annotation("apiVersion: v1\nkind: ConfigMap\n") is None
+        assert mod.with_ssa_annotation("metadata:\nmetadata:\n") is None
+        assert mod.ssa_annotation_problem(plain), "an unannotated manifest passed"
+
+    def test_an_unannotated_manifest_is_not_written(
+            self, tmp_path, kubectl_shim, monkeypatch):
+        """The read-back is what decides: an annotation that did not survive
+        (here: the insertion stubbed to a no-op) refuses the build."""
+        mod = _import_script("cma_annotation_lost")
+        monkeypatch.setattr(mod, "with_ssa_annotation", lambda m: m)
+        monkeypatch.setenv("PATH", str(kubectl_shim) + os.pathsep + os.environ.get("PATH", ""))
+        monkeypatch.delenv("ALLOW_SAMPLE_CONFDIR", raising=False)
+        d = _tree(tmp_path, ["db-a.yaml"])
+        rc = mod.main(["--config-dir", str(d), "--output", str(_out(tmp_path))])
+        assert rc == 1
+        assert not _out(tmp_path).exists()
 
     def test_the_limit_is_the_k8s_one_and_a_tree_under_it_still_builds(
             self, tmp_path, kubectl_shim):

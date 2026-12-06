@@ -37,14 +37,16 @@ var walksTheTree = map[string][]string{
 	keyVerdictCmd:          nil,
 	keyRefsCmd:             {"--metric", "mysql_connections"},
 	compileCustomAlertsCmd: nil,
-	severityDedupCmd:       nil,
 }
 
 // readsNoTree: the subcommands no walk of --config-dir answers, and why.
 var readsNoTree = map[string]string{
 	thresholdValuesCmd: "reads values on stdin, no tree",
 	keySpellingsCmd:    "reads keys on stdin, no tree",
+	metricLabelsCmd:    "reads Go source under --root, no tree",
 	writeCmd:           "its own document, through --input: TestConfigHash_WriteTakesTheJudgedIdentity",
+	confdEncodeCmd:     "reads paths on stdin, no tree",
+	confdDecodeCmd:     "reads a ConfigMap mount (flat keys), not a conf.d tree; its output is one",
 }
 
 func TestConfigHash_EverySubcommandIsClassified(t *testing.T) {
@@ -315,12 +317,10 @@ func TestConfigHash_ATreeChangedBetweenWalksIsNotJudged(t *testing.T) {
 		{"default check: the root gone before its last walk", "", 1, removeRoot, []string{"--cardinality-limit", "0"}, nil},
 		{"key-verdict: between the facts and the served reading", keyVerdictCmd, 1, addFile, nil, nil},
 		{"key-verdict: every file unreadable after the facts", keyVerdictCmd, 1, dangleAll, nil, nil},
-		{"key-verdict: between the served reading and the effective one", keyVerdictCmd, 2, addFile, nil, nil},
 		// #4330: a line deleting which serves the same has redundant_override
 		// ask the key verdict, which walks the tree after the run's last
 		// bracketing walk.
 		{"default check: before redundant_override's key verdict", "", 2, addFile, nil, repeatsInherited},
-		{"default check: inside redundant_override's key verdict", "", 3, addFile, nil, repeatsInherited},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := tc.files
@@ -349,6 +349,69 @@ func TestConfigHash_ATreeChangedBetweenWalksIsNotJudged(t *testing.T) {
 			}
 			if rc != exitCallerErr || out.Len() != 0 || !strings.Contains(errOut.String(), "changed during this run") {
 				t.Errorf("rc %d, stdout %q, stderr %q: want exit 2, no document, the change named", rc, out.String(), errOut.String())
+			}
+		})
+	}
+}
+
+// #4535: the key verdict's effective reading is of its served reading's own
+// walk (config.EffectiveTreeFromScan), not a second walk — so a tree changed
+// after that walk (betweenWalks' nth call) reaches no part of the answer:
+// the run answers exit 0 with the document of the tree as it was, byte for
+// byte. Both runs that judge keys: key-verdict itself (after its facts walk
+// and its own walk), and the default check's redundant_override, whose key
+// verdict walks after the check's last bracketing walk. A fresh run reads the
+// changed tree as another document, so the change is one the answer would
+// show had anything read the tree again.
+func TestKeyVerdict_ATreeChangedAfterItsWalkIsNotRead(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		cmd   []string // before --config-dir <dir>
+		extra []string // after it
+		nth   int
+		files map[string]string
+	}{
+		{"key-verdict", []string{keyVerdictCmd}, []string{"--at", "2026-01-01T00:00:00Z"}, 2,
+			map[string]string{"_defaults.yaml": "defaults:\n  mysql_connections: 70\n",
+				"a.yaml": "tenants:\n  ta:\n    mysql_connections: \"80\"\n"}},
+		{"default check: inside redundant_override's key verdict", nil, walksTheTree[""], 3,
+			map[string]string{"_defaults.yaml": "defaults:\n  pg_connections: 70\n",
+				"a.yaml": "tenants:\n  ta:\n    pg_connections: \"70\"\n"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := configHashTree(t, tc.files)
+			run := func() (int, string, string) {
+				var out, errOut bytes.Buffer
+				args := append(append(append([]string{}, tc.cmd...), "--config-dir", dir), tc.extra...)
+				rc := dispatch(args, strings.NewReader(""), &out, &errOut, guard.CheckDefaultsImpact)
+				return rc, out.String(), errOut.String()
+			}
+			rc, before, stderr := run()
+			if rc != exitOK {
+				t.Fatalf("unchanged tree: rc %d, stderr %q", rc, stderr)
+			}
+			calls := 0
+			t.Cleanup(func() { betweenWalks = nil }) // also on a t.Fatal inside the hook
+			betweenWalks = func(string) {
+				calls++
+				if calls == tc.nth {
+					if err := os.WriteFile(filepath.Join(dir, "b.yaml"),
+						[]byte("tenants:\n  tb:\n    mysql_connections: \"81\"\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			rc, during, stderr := run()
+			betweenWalks = nil
+			if calls < tc.nth {
+				t.Fatalf("betweenWalks ran %d time(s); the case needs %d", calls, tc.nth)
+			}
+			if rc != exitOK || during != before {
+				t.Errorf("a tree changed after the key verdict's walk: rc %d, stderr %q, document differs from the tree as walked: %v",
+					rc, stderr, during != before)
+			}
+			if rc, after, stderr := run(); after == before {
+				t.Errorf("the changed tree read fresh: rc %d, stderr %q, same document as before the change", rc, stderr)
 			}
 		})
 	}

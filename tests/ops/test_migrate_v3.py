@@ -52,43 +52,6 @@ def test_guess_aggregation_reason_is_nonempty():
 
 
 # ===================================================================
-# 2. lookup_dictionary — 啟發式字典查找
-# ===================================================================
-
-_SAMPLE_DICT_V3 = {
-    "mysql_global_status_threads_connected": {
-        "maps_to": "mysql_connections",
-        "golden_rule": "MariaDBHighConnections",
-        "rule_pack": "mariadb",
-        "note": "test note",
-    },
-}
-
-def test_lookup_dictionary_match():
-    """測試字典命中。"""
-    result = migrate_rule.lookup_dictionary(
-        "mysql_global_status_threads_connected", _SAMPLE_DICT_V3)
-    assert result is not None
-    assert result["golden_rule"] == "MariaDBHighConnections"
-
-def test_lookup_dictionary_no_match():
-    """測試字典未命中。"""
-    result = migrate_rule.lookup_dictionary(
-        "unknown_metric", _SAMPLE_DICT_V3)
-    assert result is None
-
-def test_lookup_dictionary_empty_dict():
-    """測試空字典。"""
-    result = migrate_rule.lookup_dictionary("foo", {})
-    assert result is None
-
-def test_lookup_dictionary_none_dict():
-    """測試 None 字典。"""
-    result = migrate_rule.lookup_dictionary("foo", None)
-    assert result is None
-
-
-# ===================================================================
 # 3. parse_expr — PromQL 解析 (regex path)
 # ===================================================================
 
@@ -169,17 +132,3 @@ def test_parse_expr_scientific_notation():
 # ===================================================================
 
 
-# ===================================================================
-# 9. load_metric_dictionary — 字典載入
-# ===================================================================
-
-def test_load_metric_dictionary_loads_real_dictionary():
-    """測試從 YAML 載入字典。"""
-    d = migrate_rule.load_metric_dictionary(TOOLS_DIR)
-    assert isinstance(d, dict)
-    assert "mysql_global_status_threads_connected" in d
-
-def test_load_metric_dictionary_missing_file_returns_empty():
-    """測試缺失檔案回傳空字典。"""
-    d = migrate_rule.load_metric_dictionary("/nonexistent")
-    assert d == {}

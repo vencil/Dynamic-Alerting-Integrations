@@ -114,7 +114,10 @@ _EXPECTED: dict[str, "set[str] | dict[str, set[str]]"] = {
     "_policies": {"key_verdict_incomplete"},
     "_namespaces": set(),
     "_custom_alerts": set(),
-    "_log_projection": set(),
+    # #4358: the log projection's own reading (pkg/config LogProjectionOf).
+    "_log_projection": _VALUE_UNREAD,
+    # #4391: the exporter judges the list itself (pkg/config partitionOwnersOf).
+    "_partition_owners": _VALUE_UNREAD,
     # The routing keys: the routing matrix walks inside them; here, the key
     # itself holding a canary.
     "_routing": {"url_string": {"routing_not_mapping"},
@@ -141,9 +144,6 @@ _NOT_JUDGED = {
     ("_custom_alerts", "*"): "the generator reads the recipes the exporter serves (the #1211 "
                              "delivery check) and reports nothing about a list that serves none; "
                              "compile-custom-alerts is the tool that judges the list",
-    ("_log_projection", "*"): "read by the log projection generator (tenant-api log-projection, "
-                              "#4212), not by the route generator; validate-config's json_schema row "
-                              "(the schema's enum) and the generator itself judge its value",
     ("_routing_enforced", "url_string"): "a `_routing_enforced` that is not a mapping is read as "
                                          "absent, and nothing says so",
     ("_routing_enforced", "canary_key_list"): "as `url_string`: not a mapping, read as absent",
@@ -322,7 +322,7 @@ def test_a_platform_entry_for_no_tenant_is_not_printed(tmp_path):
     {"default": "enable", "expires": "2099-01-01T00:00:00Z"},  # a schedule on a reserved key
 ], ids=["unread_value", "schedule"])
 def test_a_severity_dedup_finding_does_not_carry_an_unvouched_id(tmp_path, value):
-    """`_severity_dedup` 由 Go 判（da-guard severity-dedup），在寫它的那一層判——
+    """`_severity_dedup` 由 Go 判（da-guard served-values --config-facts），在寫它的那一層判——
     根平台檔 `tenants:` 裡沒有租戶檔宣告的 id 也判。那個 id 是作者寫的：不進訊息，
     也不進 finding 的 `tenant`。"""
     files = _files({"cpu_usage_percent": "85"},

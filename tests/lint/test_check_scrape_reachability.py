@@ -15,6 +15,7 @@ branch of that contract:
 """
 from __future__ import annotations
 
+import functools
 import importlib.util
 import re
 import shutil
@@ -138,6 +139,8 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_service_name]
         target_label: job
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
   - job_name: "monitoring-components"
     kubernetes_sd_configs:
       - role: service
@@ -167,47 +170,36 @@ def _check(consumed, jobs, services, known_unknown=None):
         known_unknown=known_unknown or {})
 
 
-# The 17 threshold-exporter series both rule trees consume (#1285;
-# da_config_scan_failures_total and
-# da_config_last_scan_complete_unixtime_seconds since #2452's
-# ConfigScanFailing; da_config_unreadable_files and
-# da_config_defaults_unusable since #2592's ConfigFilesUnreadable /
-# ConfigDefaultsUnusable). All emitted
-# by one binary / one registry / one /metrics handler, so all share ONE scrape
-# provenance — the threshold-exporter Service in ns `monitoring`. Two DIFFERENT
-# declaration sites feed that one registry, and both must be named here so
-# verify_diff's text_map schedules this test when either moves:
+# threshold-exporter's series, READ OFF its Go source (#4533). A hand tuple of
+# the names stood here, extended by every PR that added a family the rule
+# trees read (#1285, #2452, #2592, #3831, #4263, #4391, #4414, #4415); a family
+# added or removed in Go without touching it left these tests judging a stale
+# set. The source is scripts/tools/metric_labels.json, which
+# `generate_metric_labels.py --check` keeps equal to the Go (pre-commit + CI),
+# read through `_lib_metric_sources.declared_family`.
+#
+# All of them are emitted by one binary / one registry / one /metrics handler,
+# so all share ONE scrape provenance — the threshold-exporter Service in ns
+# `monitoring`. The declaration sites, named so verify_diff's text_map
+# schedules this test when one moves:
 #   components/threshold-exporter/app/internal/scrape/collector.go — user_* +
-#       the two tenant_* info metrics + da_config_event +
+#       the tenant_* info metrics + da_config_event + da_partition_owner +
 #       da_tenant_metrics_over_limit (per-scrape ConstMetric); wired in by
 #       components/threshold-exporter/app/collector.go
 #   components/threshold-exporter/app/internal/scrape/config_metrics.go — the
-#       other 9 da_* (cumulative collectors, registered onto the same registry);
+#       cumulative da_config_* collectors, registered onto the same registry;
 #       mutated through components/threshold-exporter/app/config_metrics.go
 #   components/threshold-exporter/app/main.go            — mounts the handler
-_THRESHOLD_EXPORTER_METRICS = (
-    "da_config_blast_radius_tenants_affected_bucket",
-    "da_config_defaults_shadowed_total",
-    "da_config_event",
-    "da_config_last_reload_complete_unixtime_seconds",
-    "da_config_last_scan_complete_unixtime_seconds",
-    "da_config_parse_failure_total",
-    "da_config_reload_trigger_total",
-    "da_config_scan_failures_total",
-    "da_config_unreadable_files",
-    "da_config_defaults_unusable",
-    "da_config_builtin_defaults_info",  # #3831: internal/scrape/config_metrics.go
-    # #4263: internal/scrape/config_metrics.go, read by ConfigExpiryRebuildOverdue
-    "da_config_valid_until_unixtime_seconds",
-    "da_tenant_metrics_over_limit",
-    "user_severity_dedup",
-    "user_silent_mode",
-    "user_state_filter",
-    "user_threshold",
-    "user_threshold_unset",  # #1200 D-A A3: internal/scrape/collector.go collectUnsetThresholds
-    "tenant_metadata_info",
-    "tenant_expected_exporter",
-)
+_MS = gate._lib_metric_sources
+_TE_FAMILIES = tuple(sorted(_MS.declared_labels()[_MS.THRESHOLD_EXPORTER_CHART]))
+
+
+@functools.cache
+def _consumed_threshold_exporter_series() -> tuple:
+    """The series of threshold-exporter's families the real rule trees read."""
+    consumed, _outputs = gate.collect_rule_trees()
+    return tuple(sorted(m for m in consumed
+                        if _MS.declared_family(_MS.THRESHOLD_EXPORTER_CHART, m) is not None))
 
 
 # ── the live repo ─────────────────────────────────────────────────────────
@@ -434,14 +426,16 @@ def test_kubelet_prefix_wins_over_kube_prefix():
 # ── threshold-exporter provenance (#1285) ─────────────────────────────────
 
 def test_threshold_exporter_series_all_route_to_one_family():
-    """da_* / user_* / the two tenant_* info metrics share ONE scrape source.
+    """da_* / user_* / the tenant_* info metrics share ONE scrape source.
 
     They used to be excluded from the leaf set outright, on a value-origin
     argument ("conf.d-synthesised"). Value origin is not scrape provenance:
-    every one of them is registered on threshold-exporter's single /metrics
-    registry, so all 15 must resolve to the same threshold-exporter family.
+    every family threshold-exporter's source declares is registered on its
+    single /metrics registry, so each must resolve to the threshold-exporter
+    family.
     """
-    for m in _THRESHOLD_EXPORTER_METRICS:
+    assert len(_TE_FAMILIES) > 1
+    for m in _TE_FAMILIES:
         fam = gate._resolve_family(m)
         assert fam is not None, m
         _key, kind, spec = fam
@@ -452,19 +446,48 @@ def test_threshold_exporter_series_all_route_to_one_family():
         assert (kind, spec) == ("helm-service", "helm/threshold-exporter"), (m, fam)
 
 
+def test_every_family_a_charts_source_declares_routes_to_that_chart():
+    """#4533, the declared → routed half of the parity: a family a chart's Go
+    source serves and the family table routes elsewhere (or nowhere) is judged
+    against the wrong scrape face, and `tenant_presence` reads the wrong
+    chart's labels for it. Measured: threshold_exporter_config_info routed
+    nowhere until its exact row."""
+    stray = [(chart, name, gate._resolve_family(name))
+             for chart, families in _MS.declared_labels().items() for name in families
+             if (gate._resolve_family(name) or (None,))[1:] != ("helm-service", chart)]
+    assert stray == []
+
+
+def test_every_exact_row_naming_a_sourced_chart_is_declared_by_its_source():
+    """#4533, the routed → declared half for the exact rows: an exact row
+    exists to hand ONE name to a chart, so for a chart whose Go source is read
+    the name must be one it declares — a row left behind by a family removed
+    in Go routes a dead name."""
+    stray = [name for name, (kind, chart) in gate._FAMILY_EXACT.items()
+             if kind == "helm-service" and chart in _MS.CHART_SOURCES
+             and _MS.declared_family(chart, name) is None]
+    assert stray == []
+
+
 def test_threshold_exporter_series_are_leaves_and_reachable_on_real_repo():
-    """All 15 are now judged by this gate, and all pass on the live manifests."""
+    """Every threshold-exporter series a rule reads is judged by this gate,
+    and all pass on the live manifests."""
+    series = _consumed_threshold_exporter_series()
+    # Not vacuous: the rule trees read each of the family shapes it serves.
+    for shape in ("da_", "user_", "tenant_"):
+        assert any(m.startswith(shape) for m in series), (shape, series)
     result = gate.run_check()
     classes = result["classes"]
-    for m in _THRESHOLD_EXPORTER_METRICS:
+    for m in series:
         assert m in classes, f"{m} is not in the leaf set — the exclusion is back"
         assert classes[m][0] == gate.REACHABLE, (m, classes[m])
     assert result["errors"] == [], result["errors"]
 
 
 def test_threshold_exporter_family_is_exhaustive_on_the_real_repo():
-    """The prefix rows claim the WHOLE `da_`/`user_` namespace for one component.
+    """The routed → declared half of the parity, on what the rules read.
 
+    The prefix rows claim the WHOLE `da_`/`user_` namespace for one component.
     That claim is only safe while threshold-exporter is the only emitter. If
     another component (say the federation-gateway chart, helm-only and correctly
     ledgered UNKNOWN-SOURCE for its other metrics) grows a `da_`/`user_`-named
@@ -472,23 +495,28 @@ def test_threshold_exporter_family_is_exhaustive_on_the_real_repo():
     threshold-exporter chart's Service" — and route it around the NEW-UNKNOWN-SOURCE
     exit-lock that exists to force exactly that classification decision.
 
-    Nothing in the gate can detect that, so pin the set instead: a 14th
-    `da_`/`user_` leaf must fail here and be triaged by a human.
+    So every leaf routed to threshold-exporter must be a series its Go source
+    declares (#4533: read off the source, where a hand list stood). A rule
+    reading a family removed from the Go, or a typo the prefix swallows, turns
+    this red too.
     """
     classes = gate.run_check()["classes"]
-    # `da_generator_` is the generator container's, routed to tenant-api by
-    # its own (longer) prefix row (#2903) — pinned by the next test.
-    seen = {m for m in classes if m.startswith(("da_", "user_"))
-            and not m.startswith("da_generator_")}
-    seen |= {m for m in ("tenant_metadata_info", "tenant_expected_exporter")
-             if m in classes}
-    assert seen == set(_THRESHOLD_EXPORTER_METRICS), (
-        "threshold-exporter family membership drifted — confirm the new metric is "
-        "really emitted by threshold-exporter "
-        "(components/threshold-exporter/app/collector.go or config_metrics.go) "
-        "before adding it here; if it comes "
-        f"from another component the prefix routing is wrong. Diff: "
-        f"{seen ^ set(_THRESHOLD_EXPORTER_METRICS)}")
+    routed = {m for m in classes
+              if (gate._resolve_family(m) or (None,))[1:]
+              == ("helm-service", "helm/threshold-exporter")}
+    assert routed, "no leaf routes to threshold-exporter — the check speaks of nothing"
+    undeclared = sorted(m for m in routed
+                        if _MS.declared_family(_MS.THRESHOLD_EXPORTER_CHART, m) is None)
+    assert undeclared == [], (
+        "these leaves route to threshold-exporter but its Go source declares no such "
+        "series — if another component emits them the prefix routing is wrong; if the "
+        "family was removed, the rule reading it is dead; if it is new, regenerate "
+        "scripts/tools/metric_labels.json (python3 scripts/tools/dx/generate_metric_labels.py). "
+        "Names must be string literals in the prometheus.NewDesc / New<Kind>[Vec] call: any "
+        "other form (a const, Sprintf, a helper's parameter, an Opts value, Namespace/Subsystem, "
+        "promauto) makes the generator fail with an error (pkg/metricdecl): "
+        f"{undeclared}")
+    assert routed == set(_consumed_threshold_exporter_series())
 
 
 def test_generator_family_is_tenant_apis_not_threshold_exporters():
@@ -503,7 +531,28 @@ def test_generator_family_is_tenant_apis_not_threshold_exporters():
     assert (key, kind, spec) == ("da_generator_", "helm-service", "helm/tenant-api")
     classes = gate.run_check()["classes"]
     gen = {m for m in classes if m.startswith("da_generator_")}
-    assert gen >= {"da_generator_judgement_peak_rss_bytes", "da_generator_judgement_memory_limit_bytes"}, gen
+    assert gen >= {"da_generator_judgement_peak_rss_bytes", "da_generator_judgement_memory_limit_bytes",
+                   # GeneratorTreeNearSupportedSize (#3354)
+                   "da_generator_tree_tenants", "da_generator_supported_tenants"}, gen
+
+
+def test_log_projection_family_is_the_vector_charts_not_threshold_exporters():
+    """#4212: tenant-api's `log-projection run` runs as the vector chart's
+    generator Deployment and is scraped through its `-log-projection-metrics`
+    Service. Its `da_log_projection_*` series must route there by their own
+    (longer) prefix, never through `da_` to threshold-exporter, and the
+    LogProjection* alerts must find them reachable."""
+    key, kind, spec = gate._resolve_family("da_log_projection_config_info")
+    # Literal chart, not gate.VECTOR_CHART: see the test above.
+    assert (key, kind, spec) == ("da_log_projection_", "helm-service", "helm/vector")
+    classes = gate.run_check()["classes"]
+    fam = {m for m in classes if m.startswith("da_log_projection_")}
+    assert fam >= {"da_log_projection_read_failures_total", "da_log_projection_refused_total",
+                   "da_log_projection_write_failures_total", "da_log_projection_config_info",
+                   "da_log_projection_empty_fallback"}, fam
+    # The hash Vector exports is Vector's own series, routed by `vector_`.
+    assert gate._resolve_family("vector_projection_config_info")[2] == "helm/vector"
+    assert "vector_projection_config_info" in classes
 
 
 def test_threshold_exporter_series_die_if_a_name_filter_rejects_them():
@@ -513,25 +562,26 @@ def test_threshold_exporter_series_die_if_a_name_filter_rejects_them():
     that rejects THESE families specifically hits nothing else in the repo
     (measured: 13 DEAD, 0 collateral), so before #1285 it was invisible.
     """
+    regex = "(da_|user_|tenant_metadata_info).*"
     jobs = _face_jobs()
-    _face_job(jobs, "platform-components")["name_rules"].append(
-        ("drop", "(da_|user_|tenant_metadata_info).*"))
-    consumed = {m: {f"platform::Consumer_{m}"} for m in _THRESHOLD_EXPORTER_METRICS}
+    _face_job(jobs, "platform-components")["name_rules"].append(("drop", regex))
+    consumed = {m: {f"platform::Consumer_{m}"} for m in _TE_FAMILIES}
     result = _check(consumed=consumed, jobs=jobs, services=[])
-    for m in _THRESHOLD_EXPORTER_METRICS:
-        if m == "tenant_expected_exporter":
-            continue  # deliberately outside the drop regex — see the guard below
-        assert result["classes"][m][0] == gate.DEAD, (m, result["classes"][m])
-    # Guard against a vacuous pass: a name the filter does NOT reject must
-    # survive, otherwise this test would also pass if everything went DEAD.
-    assert result["classes"]["tenant_expected_exporter"][0] == gate.REACHABLE
+    rejected = {m for m in _TE_FAMILIES if re.fullmatch(regex, m)}
+    # Guard against a vacuous pass: some names the filter rejects, some it
+    # does not — those must survive, or this would also pass if everything
+    # went DEAD.
+    assert rejected and set(_TE_FAMILIES) - rejected
+    for m in _TE_FAMILIES:
+        want = gate.DEAD if m in rejected else gate.REACHABLE
+        assert result["classes"][m][0] == want, (m, result["classes"][m])
 
 
 @pytest.mark.parametrize("drift", ["namespace-listed", "label-keep-lost"])
 def test_threshold_exporter_series_are_dead_if_the_platform_job_drifts(drift):
     """#1425: the family's premise is a job keeping the platform label in EVERY
     namespace — not any particular namespace. Both ways that premise can break
-    must turn all 15 DEAD: the job growing a namespace list again (the release
+    must turn all of them DEAD: the job growing a namespace list again (the release
     is installed into Release.Namespace, which no list can name), and the job
     losing its label keep (it would then select nothing of the charts').
     """
@@ -541,21 +591,21 @@ def test_threshold_exporter_series_are_dead_if_the_platform_job_drifts(drift):
         job["sd_namespaces"] = ["monitoring"]
     else:
         job["platform_label"] = None
-    consumed = {m: {f"platform::Consumer_{m}"} for m in _THRESHOLD_EXPORTER_METRICS}
+    consumed = {m: {f"platform::Consumer_{m}"} for m in _TE_FAMILIES}
     result = _check(consumed=consumed, jobs=jobs, services=[])
-    for m in _THRESHOLD_EXPORTER_METRICS:
+    for m in _TE_FAMILIES:
         cls, reason = result["classes"][m]
         assert cls == gate.DEAD, (m, cls, reason)
         assert gate.PLATFORM_SCRAPE_LABEL in reason
     assert len([e for e in result["errors"] if "DEAD" in e]) == len(
-        _THRESHOLD_EXPORTER_METRICS), result["errors"]
+        _TE_FAMILIES), result["errors"]
 
 
 def test_threshold_exporter_series_are_reachable_on_the_label_face():
     """Control for the drift test: the unmodified face keeps them REACHABLE."""
-    consumed = {m: {f"platform::Consumer_{m}"} for m in _THRESHOLD_EXPORTER_METRICS}
+    consumed = {m: {f"platform::Consumer_{m}"} for m in _TE_FAMILIES}
     result = _check(consumed=consumed, jobs=_face_jobs(), services=[])
-    for m in _THRESHOLD_EXPORTER_METRICS:
+    for m in _TE_FAMILIES:
         assert result["classes"][m][0] == gate.REACHABLE, (m, result["classes"][m])
     assert result["errors"] == [], result["errors"]
 
@@ -706,6 +756,52 @@ def test_a_platform_job_without_the_service_name_job_label_is_an_error(tail):
 def test_the_label_face_sets_the_platform_job_label():
     """Control for the F5 test."""
     assert _check(consumed={}, jobs=_face_jobs(), services=[])["errors"] == []
+
+
+# ── the platform job writes `namespace` as a ServiceMonitor does (#4488) ──
+
+_NS_RELABEL = """      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+"""
+
+
+def test_real_configmap_writes_the_platform_namespace():
+    assert _face_job(gate.load_repo_jobs(), "platform-components")["namespace_from_namespace"]
+
+
+@pytest.mark.parametrize("replacement", [
+    "",  # the relabel removed
+    _NS_RELABEL + """      - target_label: namespace
+        replacement: monitoring
+""",  # a later step overwriting it wins
+    _NS_RELABEL + """      - action: labeldrop
+        regex: namespace
+""",  # dropped after
+    _NS_RELABEL + """      - action: labelmap
+        regex: __meta_kubernetes_service_label_(.+)
+""",  # a labelmap may write it from a Service label
+    """      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: namespace
+""",  # from another source
+    _NS_RELABEL + """      - source_labels: [namespace]
+        action: uppercase
+        target_label: namespace
+""",  # a case change after the copy
+    _NS_RELABEL + """      - source_labels: [namespace]
+        action: hashmod
+        modulus: 4
+        target_label: namespace
+""",  # a hash after the copy
+])
+def test_a_platform_job_without_the_namespace_label_is_an_error(replacement):
+    """Without it the platform alerts' annotations read an empty namespace and
+    two installs in one cluster fold into one group: the one whose generator
+    has no series is judged by the other's (LogProjectionConfigNotLoaded)."""
+    assert _NS_RELABEL in _FACE_PROM_YML
+    yml = _FACE_PROM_YML.replace(_NS_RELABEL, replacement)
+    result = _check(consumed={}, jobs=gate.parse_scrape_jobs(yml), services=[])
+    assert any("PLATFORM-NAMESPACE" in e and "platform-components" in e
+               for e in result["errors"]), result["errors"]
 
 
 # ── the platform job scrapes every pod exactly once (#3483) ──────────────
@@ -908,7 +1004,7 @@ _RENDER_MINIMUM = {
 # helm/vector left it in #1595: `metrics.enabled` now defaults to true, so its
 # `-metrics` Service renders under defaults and the chart face is enforced by
 # test_helm_service_charts_render_an_annotated_service_under_defaults. (Its
-# `-projection-gate-metrics` Service still needs tenantProjections — pinned
+# `-log-projection-metrics` Service still needs logProjection.enabled — pinned
 # when opted in by test_vectors_opt_in_services_carry_the_label_when_rendered.)
 _KNOWN_UNRENDERED_UNDER_DEFAULTS: dict[str, str] = {}
 
@@ -997,17 +1093,18 @@ def test_known_unrendered_charts_are_exit_locked():
 
 @_needs_helm
 def test_vectors_opt_in_services_carry_the_label_when_rendered():
-    """Under DEFAULTS only `-metrics` renders (the gate Service needs
-    tenantProjections). Once an operator opts in, both Vector Services must be
+    """Under DEFAULTS only `-metrics` renders (the log-projection Service needs
+    logProjection.enabled). Once an operator opts in, both Vector Services must be
     ones `platform-components` keeps — otherwise opting in would still yield zero series, by label this
     time rather than by namespace (#1425)."""
     docs = _helm_template(
         "helm/vector", "--set", "metrics.enabled=true",
-        "--set", "tenantProjections[0].tenantId=tenant-alpha",
-        "--set", "tenantProjections[0].accountId=1000",
-        "--set", "projectionGate.registry.configMapName=test-registry")
+        "--set", "logProjection.enabled=true",
+        "--set", "logProjection.state.namespace=tenant-api",
+        "--set", "logProjection.confd.namespace=monitoring",
+        "--set", "logProjection.generator.image.tag=v9.9.9")
     names = sorted(d["metadata"]["name"] for d in _scrape_services(docs))
-    assert names == ["vector-metrics", "vector-projection-gate-metrics"], names
+    assert names == ["vector-log-projection-metrics", "vector-metrics"], names
 
 
 def test_exact_family_does_not_swallow_other_charts_tenant_metrics():
@@ -1088,9 +1185,9 @@ def test_ledger_entry_that_got_pinned_is_stale():
     """A ledgered metric that now classifies (e.g. its family got pinned in
     _FAMILY_TABLE) must leave the ledger — the exit-lock forces shrinkage."""
     result = _check(
-        consumed={"vector_tenant_projection_gate_info": {"p::VectorProjectionGateMismatch"}},
+        consumed={"da_log_projection_empty_fallback": {"p::LogProjectionEmptyFallback"}},
         jobs=_pre_fix_jobs(), services=[],
-        known_unknown={"vector_tenant_projection_gate_info": "stale ledger row"})
+        known_unknown={"da_log_projection_empty_fallback": "stale ledger row"})
     assert any("STALE-EXEMPTION" in e and "got pinned" in e
                for e in result["errors"]), result["errors"]
 
@@ -1125,8 +1222,8 @@ def test_only_recording_outputs_and_manufactured_series_are_not_leaves():
      ["da_config_last_reload_complete_unixtime_seconds"]),
     ("absent(federation_revocation_last_reconcile_timestamp_seconds)",
      ["federation_revocation_last_reconcile_timestamp_seconds"]),
-    ('max by (mode, namespace) (vector_tenant_projection_gate_info{category="mismatch"}) > 0',
-     ["vector_tenant_projection_gate_info"]),
+    ('max without (instance, pod) (da_log_projection_empty_fallback{job="x"}) > 0',
+     ["da_log_projection_empty_fallback"]),
     ("vector(1)", []),
     ("mysql_up==0", ["mysql_up"]),
     ("a==bool b", ["a", "b"]),
@@ -1215,10 +1312,33 @@ def test_a_crashed_da_crdecode_is_raised_not_a_skipped_file(tmp_path, monkeypatc
      "      - target_label: da_cluster\n        replacement: c1\n", False),
 ], ids=["set", "next-to-cluster", "only-cluster", "empty", "no-external-labels", "a-scrape-step-is-not-it"])
 def test_a_prometheus_says_which_cluster_it_is_in(text, ok):
-    errors = gate.cluster_identity(text)
+    errors = gate.external_label_errors(text)
     assert (errors == []) == ok
     if not ok:
         assert len(errors) == 1 and errors[0].startswith("CLUSTER-IDENTITY:")
+
+
+@pytest.mark.parametrize("value, ok", [("db-a", False), ("", True), (None, True)],
+                         ids=["set", "empty-is-no-label", "absent"])
+def test_external_labels_may_not_write_tenant(value, ok):
+    """#4434: an external label is on every alert Prometheus sends, so
+    `tenant` there puts a tenant on every platform alert."""
+    text = "global:\n  external_labels:\n    da_cluster: c1\n"
+    if value is not None:
+        text += f"    {gate._lib_metric_sources.TENANT_LABEL}: '{value}'\n"
+    errors = gate.external_label_errors(text)
+    assert (errors == []) == ok, errors
+    if not ok:
+        assert len(errors) == 1 and errors[0].startswith("EXTERNAL-TENANT:"), errors
+
+
+def test_the_gate_itself_reports_an_external_tenant(monkeypatch):
+    text = gate.load_repo_prometheus_text()
+    planted = text.replace("da_cluster: lab", "da_cluster: lab\n    tenant: db-a")
+    assert planted != text
+    monkeypatch.setattr(gate, "load_repo_prometheus_text", lambda: planted)
+    assert [e for e in gate.run_check(consumed={}, outputs=set(), services=[])["errors"]
+            if e.startswith("EXTERNAL-TENANT:")]
 
 
 def test_the_cluster_label_is_spelled_as_the_rule_side_reads_it():
@@ -1228,7 +1348,7 @@ def test_the_cluster_label_is_spelled_as_the_rule_side_reads_it():
 
 def test_the_shipped_prometheus_config_says_its_cluster():
     text = gate.load_repo_prometheus_text()
-    assert gate.cluster_identity(text) == []
+    assert gate.external_label_errors(text) == []
     # … and nothing writes it at scrape time: one place, not five
     assert "target_label: da_cluster" not in text
 
@@ -1283,6 +1403,8 @@ def test_families_told_without_tenant_are_scraped_by_jobs_that_cannot_write_it()
     checked = 0
     for key, kind, spec in rows:
         sample = key + "x" if key.endswith("_") else key
+        if kind == "helm-service" and ms.declared_family(spec, sample) is not None:
+            continue  # its chart's source answers: the next test judges it (#4387)
         told_without = ms.tenant_presence(sample) == "without"
         assert told_without == (kind in ("static", "service", "name-filtered")), (key, kind)
         if not told_without:
@@ -1300,6 +1422,59 @@ def test_families_told_without_tenant_are_scraped_by_jobs_that_cannot_write_it()
             assert _may_write_tenant(raw[j["job"]]) == [], (key, j["job"])
             checked += 1
     assert checked >= 5  # prometheus, alertmanager, kube-state-metrics, the two kubelet jobs
+
+
+def test_a_charts_families_told_without_tenant_are_scraped_by_jobs_that_cannot_write_it():
+    """#4387: a helm-service family is "without" exactly when its chart's Go
+    source declares its labels and `tenant` is not among them (the generated
+    metric_labels.json). That holds only while every job keeping the charts'
+    Services has no way to write tenant itself — a job learning to must move
+    these families back to "taken to carry it"."""
+    import _lib_consumer_read
+    ms = gate._lib_metric_sources
+    raw = {sc["job_name"]: sc for sc in
+           _lib_consumer_read.prometheus_config(gate.load_repo_prometheus_text())["scrape_configs"]}
+    # A chart's Service as the gate sees it, in the namespaces it is installed
+    # into: a tenant's (the case a tenant-scoped job could reach) and the
+    # platform's. Every job that could keep it — Service-face roles exactly,
+    # pod/endpoint roles conservatively — must have no way to write tenant.
+    keeping = set()
+    for ns in ("db-a", "monitoring"):
+        svc = {"namespace": ns, "name": "chart", "annotations": {gate.SCRAPE_ANNOTATION: "true"},
+               "labels": {gate.PLATFORM_SCRAPE_LABEL: gate.PLATFORM_SCRAPE_VALUE}}
+        keeping |= {j["job"] for j in gate.load_repo_jobs() if gate._may_keep_platform_service(svc, j)}
+    assert keeping, "no job keeps the platform Services — the fact speaks of nothing"
+    for job in sorted(keeping):
+        assert _may_write_tenant(raw[job]) == [], job
+    told = 0
+    for chart, families in ms.declared_labels().items():
+        for name, entry in families.items():
+            labels = entry["labels"]
+            fam = ms.resolve_family(name)
+            if fam is None or fam[1:] != ("helm-service", chart):
+                continue  # a family the table routes to no chart, or another one: not this answer
+            want = "without" if labels is not None and ms.TENANT_LABEL not in labels else None
+            assert ms.tenant_presence(name) == want, (chart, name, labels)
+            told += want == "without"
+    assert told >= 20  # threshold-exporter's da_config_* and tenant-api's tenant_api_*
+
+
+def test_a_family_the_source_does_not_spell_out_is_taken_to_carry_tenant():
+    """#4387: null labels (a label set built at run time), a family no source
+    declares, and a family declaring `tenant` are never "without"."""
+    ms = gate._lib_metric_sources
+    exporter = ms.declared_labels()[ms.THRESHOLD_EXPORTER_CHART]
+    assert exporter["user_threshold"]["labels"] is None
+    assert ms.tenant_presence("user_threshold") is None
+    assert "tenant" in exporter["da_tenant_metrics_over_limit"]["labels"]
+    assert ms.tenant_presence("da_tenant_metrics_over_limit") is None
+    assert ms.tenant_presence("da_generator_judgement_peak_rss_bytes") is None  # Python, not in the table
+    assert ms.tenant_presence("da_config_defaults_shadowed_total") == "without"
+    # a histogram's series resolve to their family; a gauge writes no _count
+    assert exporter["da_config_reload_duration_seconds"]["type"] == "histogram"
+    assert ms.tenant_presence("da_config_reload_duration_seconds_bucket") == "without"
+    assert exporter["da_config_unreadable_files"]["type"] == "gauge"
+    assert ms.tenant_presence("da_config_unreadable_files_count") is None
 
 
 def test_the_one_job_told_to_carry_tenant_writes_it_on_every_target():

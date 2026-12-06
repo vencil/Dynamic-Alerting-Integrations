@@ -30,11 +30,14 @@ exclude_docs: |
 # `.md` dropped there is treated as a doc page like any other — measured: a probe
 # file under it fails the gate without this line. Same for `assets/`.
 #
-# ⚠️ `internal/` is NOT a uniform exemption. `internal/test-coverage-matrix.md`
-# is deliberately IN the nav (under 場景) and stays there — `not_in_nav` only
-# suppresses the "exists but is not in the nav" complaint for files that are
-# absent from the nav. It never removes anything from the nav, and mkdocs does
-# not warn about the overlap (measured, not assumed).
+# ⛔ `internal/` never enters the nav (#4457): no nav entry may point under
+# `internal/`, held by tests/lint/test_mkdocs_nav_no_internal.py. The
+# codename lints leave docs/internal/** unscanned on that premise: an
+# internal page is built (links to it still resolve) but not offered to a
+# reader as part of the public site. `not_in_nav` only suppresses the
+# "exists but is not in the nav" complaint; it never removes an entry from
+# the nav, and mkdocs does not warn about the overlap (measured), which is why
+# the rule needs its own test.
 not_in_nav: |
   internal/
   includes/
@@ -190,6 +193,8 @@ plugins:
             故障排查: Troubleshooting
             術語表: Glossary
             架構決策 (ADR): Architecture Decisions (ADR)
+            ADR-041 依時點決定的設定由呼叫端給定時點: ADR-041 Config Decided by an Instant Takes It from the Caller
+            ADR-042 設定拆成多個不可變 ConfigMap: ADR-042 Configuration Split into Immutable ConfigMaps
             總覽: Overview
             CLI 速查表: CLI Cheat Sheet
             互動式工具: Interactive Tools
@@ -348,6 +353,9 @@ nav:
       - ADR-037 config-diff 改為比較渲染結果: adr/037-config-diff-compares-rendered-output.md
       - ADR-038 沒有讀取端讀的鍵以實測判定: adr/038-unread-keys-judged-by-readers.md
       - ADR-039 效能取捨寫進接受帳本: adr/039-bench-acceptance-ledger.md
+      - ADR-040 共用實例的分區歸屬: adr/040-partition-owner-join.md
+      - ADR-041 依時點決定的設定由呼叫端給定時點: adr/041-explicit-instant-for-time-dependent-config.md
+      - ADR-042 設定拆成多個不可變 ConfigMap: adr/042-immutable-configmap-shards.md
   - 整合指南:
     - 整合指南導覽: integration/README.md
     - BYO Prometheus: integration/byo-prometheus-integration.md
@@ -381,7 +389,6 @@ nav:
   - 場景:
     - 場景指南導覽: scenarios/README.md
     - Alert Routing Split: scenarios/alert-routing-split.md
-    - 測試覆蓋矩陣: internal/test-coverage-matrix.md
     - Shadow Monitoring 切換: scenarios/shadow-monitoring-cutover.md
     - Staged Adoption Lifecycle: scenarios/staged-adoption-guide.md
     - Version-Aware Thresholds: scenarios/version-aware-thresholds.md

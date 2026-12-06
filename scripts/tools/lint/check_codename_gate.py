@@ -31,6 +31,13 @@ Glossary registries are parsed straight from ``docs/glossary.md``:
                 (+ parenthetical abbreviations), case-insensitive.
   - Internal  = the codename templates in the Internal section's table.
 
+The portal (#4402) is read the way Layer 1 reads it, through the same
+functions: only the files its production bundle ships (esbuild's metafile
+inputs), and in them only the text a user can see — a source's string
+literals, template text and JSX text (TypeScript parser), a JSON data file's
+strings. Comments and front matter are not read. Each line of such a piece
+of text is one line for the detectors below.
+
 Template syntax (readers can ignore; the lint compiles it):
   ``{N}`` → a run of digits      ``{X}``  → a single ASCII letter
   ``{x}`` → a single lowercase   ``{AE}`` → a single uppercase A–E
@@ -51,18 +58,20 @@ Usage:
     # CI gate, fully promoted: unregistered tokens also fail
     python3 scripts/tools/lint/check_codename_gate.py --ci --strict
 
-    # Wider exploratory scope (T1 + T2 docs)
+    # Wider exploratory scope (also the other files under helm/, tests/)
     python3 scripts/tools/lint/check_codename_gate.py --scope full
 
 Bypass (per lint-policy.md §4): add to PR body
     bypass-lint: codename-gate
-    reason: <≥30 words explaining why this is legitimate>
+    reason: <why this is legitimate, on this same line>
 
 Exit codes:
     0  no hard violations (or bypass matched with audit-trail warning)
     1  hard violation(s) found (with --ci): internal leak, or — with --strict —
        any unregistered shape token
-    2  glossary registries empty — glossary.md missing or section renamed
+    2  glossary registries empty — glossary.md missing or section renamed;
+       or the portal could not be read (its bundle's inputs could not be
+       listed, or a shipped file could not be parsed)
 """
 from __future__ import annotations
 
@@ -82,14 +91,17 @@ if hasattr(sys.stdout, "reconfigure"):
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
-from _lint_helpers import parse_bypass_tag  # noqa: E402
+from _lint_helpers import bypass_template, parse_bypass_tag  # noqa: E402
 
 # Reuse Layer 1's scope + hygiene infrastructure verbatim so the two gates can
 # never drift apart on *which* files count as customer-facing.
 from check_codename_leak import (  # noqa: E402
     DEFAULT_SCAN_PATHS,
     FULL_SCAN_PATHS,
+    ScopeUnavailable,
     _is_code_comment,
+    extract_visible_text,
+    is_portal_file,
     iter_files,
 )
 
@@ -325,6 +337,17 @@ def scan_line(
     return internal_hits, unregistered
 
 
+def portal_lines(nodes: list[tuple]) -> list[tuple[int, str]]:
+    """``(line, text)`` for each line of each visible-text node (a literal,
+    a JSX text, a JSON string), at its line in the file."""
+    out: list[tuple[int, str]] = []
+    for node in nodes:
+        start, _end, text = node[:3]
+        for offset, seg in enumerate(text.split("\n")):
+            out.append((start + offset, seg.rstrip("\r")))
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__.strip().splitlines()[0],
@@ -340,7 +363,7 @@ def main() -> int:
         "--scope",
         choices=["default", "full"],
         default="default",
-        help="default: Layer-1 customer-facing scope. full: also helm/ + tests/.",
+        help="default: Layer 1's scope. full: also the other files under helm/ and tests/.",
     )
     parser.add_argument("--pr-body-file", default=None, help="PR body file for bypass tag check")
     parser.add_argument("--verbose", action="store_true", help="List every finding's file:line")
@@ -356,7 +379,15 @@ def main() -> int:
         return EXIT_CALLER_ERROR
 
     scan_paths = FULL_SCAN_PATHS if args.scope == "full" else DEFAULT_SCAN_PATHS
-    files = iter_files(scan_paths)
+    try:
+        files = iter_files(scan_paths)
+        # The shipped portal files, read through Layer 1's parser: only the
+        # text a user sees (#4402). Line by line, every comment would count.
+        portal_text = extract_visible_text(
+            [fp for fp in files if is_portal_file(fp) and fp.resolve() not in GLOSSARY_SELF])
+    except ScopeUnavailable as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     # Fast path: in --ci without --strict, only internal-pattern leaks gate, so
     # skip the expensive shape-discovery scan (DX — keeps the auto-stage hook
@@ -374,15 +405,18 @@ def main() -> int:
         # Don't scan the glossary editions — they legitimately list codenames.
         if fp.resolve() in GLOSSARY_SELF:
             continue
-        try:
-            text = fp.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, PermissionError):
-            continue
-        suffix = fp.suffix.lower()
         rel = fp.relative_to(REPO_ROOT).as_posix()
-        for i, line in enumerate(text.splitlines(), 1):
-            if _is_code_comment(line, suffix):
+        if is_portal_file(fp):
+            lines = portal_lines(portal_text.get(fp, []))
+        else:
+            try:
+                text = fp.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, PermissionError):
                 continue
+            suffix = fp.suffix.lower()
+            lines = [(i, line) for i, line in enumerate(text.splitlines(), 1)
+                     if not _is_code_comment(line, suffix)]
+        for i, line in lines:
             hits, unreg = scan_line(line, internal, approved, discover=discover)
             for tmpl, match in hits:
                 internal_findings.append((rel, i, tmpl, match, line.rstrip()[:120]))
@@ -456,10 +490,9 @@ def main() -> int:
         f"FAIL {hard} hard violation(s).\n"
         "  Internal codenames belong in CHANGELOG.md / docs/internal/** only.\n"
         "  Register new proper nouns in docs/glossary.md (see section header).\n"
-        "  Intentional? add to PR body:\n"
-        "    bypass-lint: codename-gate\n"
-        "    reason: <≥30 words>\n"
-        "  See docs/internal/lint-policy.md §4."
+        "  Intentional? add to PR body:"
+        + bypass_template("codename-gate", "why this is legitimate, on this same line")
+        + "  See docs/internal/lint-policy.md §4."
     )
     return EXIT_VIOLATION if args.ci else EXIT_OK
 

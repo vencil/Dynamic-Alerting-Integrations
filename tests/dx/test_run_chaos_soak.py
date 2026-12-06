@@ -186,6 +186,121 @@ class TestTriggerReload:
         assert _reload(tmp_path) is True
         assert "soak-toggle" in f.read_text(encoding="utf-8")
 
+    @pytest.mark.skipif(os.name != "posix", reason="RLIMIT_FSIZE")
+    def test_a_write_cut_short_leaves_the_carrier_whole(self, tmp_path):
+        """#3981 — the carrier is a file of the INPUT tree; a write that fails
+        must leave it as it was, and the pass moves to the next carrier.
+        Measured on main before the fix: under `ulimit -f 4` a 12043-byte
+        carrier was cut to 4096 bytes and left behind for the exporter."""
+        import subprocess
+        carrier = tmp_path / "alpha.yaml"
+        carrier.write_text("tenants:\n  alpha:\n    max_connections: 100\n"
+                           + "# pad\n" * 2000, encoding="utf-8")
+        before = carrier.read_bytes()
+        assert len(before) > 4096, len(before)
+        small = tmp_path / "beta.yaml"
+        small.write_text("x: 1\n", encoding="utf-8")
+        code = (
+            "import resource, signal, sys\n"
+            f"sys.path.insert(0, {_TOOLS_DIR!r})\n"
+            "from pathlib import Path\n"
+            "import run_chaos_soak as rcs\n"
+            "signal.signal(signal.SIGXFSZ, signal.SIG_IGN)\n"
+            "resource.setrlimit(resource.RLIMIT_FSIZE, (4096, 4096))\n"
+            f"print(rcs.trigger_reload([Path({str(carrier)!r}), Path({str(small)!r})]))\n")
+        # Coverage writes its data at exit and would hit the same limit.
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(("COV_CORE_", "COVERAGE_"))}
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                           encoding="utf-8", timeout=60, env=env)
+        assert r.returncode == 0, r.stderr
+        assert r.stdout.strip() == "True", r.stdout
+        assert carrier.read_bytes() == before
+        assert "soak-toggle" in small.read_text(encoding="utf-8")
+
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX modes")
+    def test_the_carrier_keeps_its_mode(self, tmp_path):
+        """#3981 — rewritten whole (a new inode), the carrier keeps its own
+        permission bits: a 0640 file stays 0640."""
+        import stat
+        carrier = tmp_path / "alpha.yaml"
+        carrier.write_text("x: 1\n", encoding="utf-8")
+        carrier.chmod(0o640)
+        assert rcs.trigger_reload([carrier]) is True
+        assert stat.S_IMODE(carrier.stat().st_mode) == 0o640
+        assert "soak-toggle" in carrier.read_text(encoding="utf-8")
+
+    def test_a_hard_linked_carrier_stays_one_file(self, tmp_path):
+        """#3981 — not `atomic_only`: a carrier a replacement would detach
+        from its other names (or re-own, or that sits in a directory taking no
+        new file) is still written in place, as before. With `atomic_only`
+        the link split and, as another uid, such carriers were re-owned or
+        skipped every pass (independent review)."""
+        carrier = tmp_path / "alpha.yaml"
+        carrier.write_text("x: 1\n", encoding="utf-8")
+        other = tmp_path / "linked.yaml"
+        os.link(carrier, other)
+        assert rcs.trigger_reload([carrier]) is True
+        assert carrier.stat().st_ino == other.stat().st_ino
+        assert "soak-toggle" in other.read_text(encoding="utf-8")
+
+    def test_a_non_utf8_carrier_is_skipped(self, tmp_path):
+        """#3981 — measured on main: a carrier that is not UTF-8 ended the
+        whole soak with `UnicodeDecodeError`; it is skipped for the next."""
+        bad = tmp_path / "a.yaml"
+        bad.write_bytes(b"x: \xff\n")
+        nxt = tmp_path / "b.yaml"
+        nxt.write_text("x: 1\n", encoding="utf-8")
+        assert rcs.trigger_reload([bad, nxt]) is True
+        assert bad.read_bytes() == b"x: \xff\n"
+        assert "soak-toggle" in nxt.read_text(encoding="utf-8")
+
+    @pytest.mark.skipif(not hasattr(os, "fchown"), reason="POSIX ownership")
+    @pytest.mark.parametrize("mode, keeps_group", [(0o640, True), (0o644, False)])
+    def test_a_group_we_cannot_set_is_kept_where_it_decides_access(
+            self, tmp_path, monkeypatch, mode, keeps_group):
+        """#4456 — a carrier we own whose GROUP we cannot set: with 0640 the
+        group decides who reads it, so it is rewritten in place and keeps its
+        group (measured before: `nobody:root 0640` became `nobody:nogroup`);
+        with 0644 the group decides nothing and the replace takes ours."""
+        import _lib_atomic_write
+        other = 54321 if os.geteuid() == 0 else next(
+            (g for g in os.getgroups() if g != os.getegid()), None)
+        if other is None:
+            pytest.skip("no second group to give the carrier")
+        carrier = tmp_path / "alpha.yaml"
+        carrier.write_text("x: 1\n", encoding="utf-8")
+        os.chown(carrier, -1, other)
+        carrier.chmod(mode)
+
+        def _no_group(*_a, **_k):
+            raise PermissionError(1, "Operation not permitted")
+        monkeypatch.setattr(_lib_atomic_write.os, "fchown", _no_group)
+        assert rcs.trigger_reload([carrier]) is True
+        assert carrier.stat().st_gid == (other if keeps_group else os.getegid())
+        assert "soak-toggle" in carrier.read_text(encoding="utf-8")
+
+    @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="FIFO")
+    def test_a_fifo_carrier_is_skipped_not_read(self, tmp_path):
+        """#3981 — judged before the read: a FIFO among the carriers would
+        block the read for good; it is skipped for the next one."""
+        import signal
+        fifo = tmp_path / "a.yaml"
+        os.mkfifo(fifo)
+        nxt = tmp_path / "b.yaml"
+        nxt.write_text("x: 1\n", encoding="utf-8")
+
+        def _hang(*_):
+            raise AssertionError("trigger_reload blocked on the FIFO")
+        old = signal.signal(signal.SIGALRM, _hang)
+        signal.alarm(10)
+        try:
+            assert rcs.trigger_reload([fifo, nxt]) is True
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, old)
+        assert "soak-toggle" in nxt.read_text(encoding="utf-8")
+
     def test_hidden_file_is_not_a_reload(self, tmp_path):
         """#1630 — a `.`-prefixed carrier is never read by the exporter.
 

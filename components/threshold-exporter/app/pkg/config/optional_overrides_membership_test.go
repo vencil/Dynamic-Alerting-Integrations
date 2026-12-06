@@ -91,7 +91,7 @@ func TestDeclaredKey_FlatOverrideIsAccepted(t *testing.T) {
 }
 
 // ⭐ The pin the whole design rests on. ValidateTenantKeys compares the
-// tenant's CANONICALIZED key against canonicalizeDefaults' output, so the
+// tenant's CANONICALIZED key against the canonical root defaults, so the
 // declared list has to be canonicalized by the same table — otherwise a key
 // listed under its retired spelling never matches, the platform declares
 // something permanently un-settable, and nothing says so. That is the exact

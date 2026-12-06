@@ -434,18 +434,39 @@ def test_every_cell_out_of_memory_under_a_small_limit_is_rejected_as_memory(rig,
 def test_a_fault_wins_over_a_memory_end(rig, cells):
     """One judgement with both a program's fault and a memory end: 503
     tool_fault naming the fault, not memory."""
-    # served-values runs before da-read alertmanager, and the generator goes
-    # on past its memory end: both are reached in one judgement.
-    rig.strike("da-guard served-values sigsegv\nda-read alertmanager usage\n")
+    # `parse-tree --inputs` runs before served-values, and the generator goes
+    # on past its memory end (it reads those files by `--path` instead): both
+    # are reached in one judgement. (served-values' own memory end no longer
+    # lets it go on: since #4535 its one --config-facts reading is the
+    # severity stage's, which stops there.)
+    rig.strike("da-guard parse-tree --inputs sigsegv\nda-guard served-values usage\n")
     try:
-        _assert_tool_fault(rig, "da-read", "alertmanager", {"unexpected_exit"}, "both")
+        _assert_tool_fault(rig, "da-guard", "served-values", {"stale"}, "both")
         status, _doc, st, ran = rig.judge()
-        assert status == 503 and {("da-guard", "served-values"),
-                                  ("da-read", "alertmanager")} <= ran, ran
+        assert status == 503 and {("da-guard", "parse-tree --inputs"),
+                                  ("da-guard", "served-values")} <= ran, ran
         assert all(f["reason"] != _lib_tool_fault.MEMORY_END for f in st["tool_fault"]), st
     finally:
         h.write_atomic(rig.ctl, "")
     rig.assert_recovers()
+
+
+def test_a_struck_judgement_still_reports_the_tree_it_read(tmp_path):
+    """A judgement answered tool_fault read the tree all the same:
+    da_generator_tree_tenants is the latest tree read, so a fault leaves it
+    that tree's size, not the one before (#3354). A service of its own: the
+    module's has judged the same tree already, so the gauge would hold its
+    size either way."""
+    own = _Rig(tmp_path)
+    try:
+        assert own.svc.metrics()["da_generator_tree_tenants"] == 0  # nothing judged yet
+        own.strike("da-read alertmanager usage\n")
+        status, doc, _st, ran = own.judge()
+        assert status == 503 and doc["reason"] == "tool_fault", doc
+        assert ("da-read", "alertmanager") in ran, ran
+        assert own.svc.metrics()["da_generator_tree_tenants"] > 0
+    finally:
+        own.svc.stop()
 
 
 def test_names_mode_of_a_base_tree_with_a_symlink_struck(rig, cells, tmp_path):

@@ -320,7 +320,7 @@ type TreeScan struct {
 	// RootWalkErr is the walk's error on the root directory itself (it could
 	// not be listed), nil otherwise. Not an Unreadable entry: the tree then
 	// holds no file, and the exporter's load stops on "no .yaml files". The
-	// readers that name unreadable paths (LoadDirReport, ScopeEffective) read
+	// readers that name unreadable paths (LoadDirReportAt, ScopeEffective) read
 	// it to tell "empty" from "could not be listed" and name the root as
 	// RootUnreadable (#2588, #2627).
 	RootWalkErr error
@@ -457,6 +457,19 @@ func (s *TreeScan) InheritanceGraph() *InheritanceGraph {
 // AND TenantIDs without being read. prior may be nil (cold scan: every file
 // is read and cached).
 //
+// Permission-only changes are not seen by the fast-path (#4458): chmod (or
+// chown, an ACL change) moves neither ModTime nor Size, so a file that was
+// read once and then made unreadable (a tenant file whose prior is
+// ParseFailed is always re-read; reserved `_` files are never parsed here,
+// so never ParseFailed, and are reused even when their parse downstream
+// fails) keeps being reused by every scan that runs more than the guard
+// after its mtime (when the chmod happened does not matter; with the default
+// 30s interval that is nearly every scan) —
+// no `cannot read` WARN, no Unreadable entry (da_config_unreadable_files /
+// da_config_defaults_unusable stay 0) and its tenants keep being served —
+// until its mtime or size changes, or a cold scan (a restart) reads it and
+// drops it. Pinned by TestUnreadableFilesGauge_PermissionDeniedPastGuard.
+//
 // obs may be nil (a TRUE nil interface — see ScanObserver for the typed-nil
 // trap): parse failures are then logged but not counted and no scan metric
 // is touched. This is the flat wrapper's historical contract; every manager
@@ -469,12 +482,16 @@ func (s *TreeScan) InheritanceGraph() *InheritanceGraph {
 // root or a tree with no kept file (TreeScan.Usable, #2592), so a rejected
 // tree cannot look like a completed scan. logger nil falls back
 // to log.Default().
+//
+// ⛔ A prior or an obs needs a clock, and pkg/config reads none (#4458): pass
+// it through ScanDirTreeWith's ScanOptions.Now. ScanDirTree itself has no
+// clock, so with a non-nil prior or obs it panics (ScanDirTreeWith).
 func ScanDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Logger) (*TreeScan, error) {
 	return ScanDirTreeWith(root, prior, obs, logger, ScanOptions{})
 }
 
 // ScanOptions changes what one ScanDirTreeWith reads. The zero value is
-// ScanDirTree: the tree as it is on disk. It is passed down the call path
+// ScanDirTree: the tree as it is on disk, with no clock. It is passed down the call path
 // explicitly (never a package variable), so the exporter's serving path,
 // which passes none, reads exactly what it always read.
 type ScanOptions struct {
@@ -505,6 +522,13 @@ type ScanOptions struct {
 	// verdict, #3489), whose caller already prints them once. The scan
 	// ignores it.
 	QuietBuild bool
+	// Now is the walk's clock (#4458): the mtime fast-path ages a file
+	// against it (TreeScanMtimeGuard) and obs is told the scan's duration
+	// and completion instant by it. pkg/config reads no wall clock, so the
+	// composition root hands its own in (package main: time.Now). Required
+	// when prior or obs is non-nil — ScanDirTreeWith panics without it;
+	// unread otherwise.
+	Now func() time.Time
 }
 
 // FileOverlay is "these bytes at this tree path": Rel is root-relative
@@ -548,14 +572,20 @@ func (e *OverlayError) Error() string {
 func (e *OverlayError) Unwrap() error { return ErrOverlay }
 
 // ScanDirTreeWith is ScanDirTree with opts (see ScanOptions; the zero value
-// is ScanDirTree itself).
+// is ScanDirTree itself). A non-nil prior or obs with no opts.Now panics: the
+// caller forgot the clock (#4458).
 func ScanDirTreeWith(root string, prior *TreeScan, obs ScanObserver, logger *log.Logger, opts ScanOptions) (*TreeScan, error) {
 	if logger == nil {
 		logger = log.Default()
 	}
+	now := opts.Now
+	if now == nil && (prior != nil || obs != nil) {
+		panic("config: ScanDirTreeWith with a prior or an observer needs ScanOptions.Now " +
+			"(the composition root's clock, e.g. time.Now in package main; #4458)")
+	}
 	if obs != nil {
-		t0 := time.Now()
-		defer func() { obs.ObserveScanElapsed(time.Since(t0)) }()
+		t0 := now()
+		defer func() { obs.ObserveScanElapsed(now().Sub(t0)) }()
 	}
 	var ov *overlaySet
 	if opts.Overlay != nil || len(opts.Overlays) > 0 {
@@ -565,12 +595,12 @@ func ScanDirTreeWith(root string, prior *TreeScan, obs ScanObserver, logger *log
 		}
 		ov.files = append(ov.files, opts.Overlays...)
 	}
-	scan, err := walkDirTree(root, prior, obs, logger, walkFull, ov)
+	scan, err := walkDirTree(root, prior, obs, logger, walkFull, ov, now)
 	if err != nil {
 		return nil, err
 	}
 	if obs != nil && scan.Usable() {
-		obs.SetLastScanComplete(time.Now())
+		obs.SetLastScanComplete(now())
 	}
 	return scan, nil
 }
@@ -625,7 +655,7 @@ func ScanDirTreeFiles(root string, logger *log.Logger) (*TreeScan, error) {
 	if logger == nil {
 		logger = log.Default()
 	}
-	return walkDirTree(root, nil, nil, logger, walkListOnly, nil)
+	return walkDirTree(root, nil, nil, logger, walkListOnly, nil, nil)
 }
 
 // ScanDirTreeFilesWith is ScanDirTreeFiles of the tree as it is once every
@@ -641,7 +671,7 @@ func ScanDirTreeFilesWith(root string, logger *log.Logger, overlays []FileOverla
 	if logger == nil {
 		logger = log.Default()
 	}
-	return walkDirTree(root, nil, nil, logger, walkListOnly, &overlaySet{files: overlays, mkdirs: mkdirs})
+	return walkDirTree(root, nil, nil, logger, walkListOnly, &overlaySet{files: overlays, mkdirs: mkdirs}, nil)
 }
 
 // overlaySet is what one walk reads in place of the disk: the overlays, and
@@ -667,7 +697,7 @@ func ScanDirTreeNames(root string, logger *log.Logger) (*TreeScan, error) {
 	if logger == nil {
 		logger = log.Default()
 	}
-	return walkDirTree(root, nil, nil, logger, walkNamesOnly, nil)
+	return walkDirTree(root, nil, nil, logger, walkNamesOnly, nil, nil)
 }
 
 // scanRootDefaults is the root-only, carriers-only mode of the ONE walker
@@ -686,7 +716,7 @@ func ScanDirTreeNames(root string, logger *log.Logger) (*TreeScan, error) {
 // The returned scan has no tenants; only Files/Keys/Defaults and
 // DefaultsCarriers are meaningful.
 func scanRootDefaults(root string) (*TreeScan, error) {
-	return walkDirTree(root, nil, nil, discardLogger, walkRootCarriers, nil)
+	return walkDirTree(root, nil, nil, discardLogger, walkRootCarriers, nil, nil)
 }
 
 // scanRootPlatform is the root-only, platform-files mode of the ONE walker
@@ -705,7 +735,7 @@ func scanRootDefaults(root string) (*TreeScan, error) {
 // platform set (nothing below the root is kept, so there is nothing nested
 // to exclude). Same lister, same hidden / extension / stat / read rules.
 func scanRootPlatform(root string) (*TreeScan, error) {
-	return walkDirTree(root, nil, nil, discardLogger, walkRootPlatform, nil)
+	return walkDirTree(root, nil, nil, discardLogger, walkRootPlatform, nil, nil)
 }
 
 // dirLinkTargetIsWalked reports whether the directory symlink at linkPath
@@ -743,8 +773,10 @@ func dirLinkTargetIsWalked(absRoot, linkPath string) bool {
 // every production caller except scanRootDefaults and scanRootPlatform.
 // ov is what the walk reads in place of the disk: ScanOptions.Overlay
 // (walkFull) or ScanDirTreeFilesWith's overlays (walkListOnly); nil
-// everywhere else.
-func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Logger, mode walkMode, ov *overlaySet) (*TreeScan, error) {
+// everywhere else. now is ScanOptions.Now: non-nil whenever prior is
+// (ScanDirTreeWith checks), read only by the mtime fast-path.
+func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Logger, mode walkMode, ov *overlaySet,
+	now func() time.Time) (*TreeScan, error) {
 	absRoot := AbsScanRoot(root)
 
 	info, serr := os.Stat(absRoot)
@@ -1083,7 +1115,7 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 		}
 		odata, overlaid := overlayData[e.rel]
 		if !overlaid && pf != nil && pf.Hash != "" && !pf.ParseFailed && pf.Stat == f.Stat && sameLinkStat(pf.LinkStat, f.LinkStat) &&
-			time.Since(time.Unix(0, guardMtime(f.Stat, f.LinkStat))) > TreeScanMtimeGuard {
+			now().Sub(time.Unix(0, guardMtime(f.Stat, f.LinkStat))) > TreeScanMtimeGuard {
 			f.Hash = pf.Hash
 			// ⛔ THE CARRY. Reusing the hash without the declarations would
 			// make the tenant vanish from the hierarchy on every quiet tick.

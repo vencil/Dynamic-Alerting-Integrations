@@ -33,9 +33,10 @@ Two things a caller can do — pick deliberately, never by accident:
 
 2. `warn_nested(dir, listing=...)` — stay flat, but say so out loud: it prints the
    files being skipped to stderr, once per directory per process. Correct
-   for tools that are flat BY DESIGN (e.g. `assemble_config_dir.py` merges
-   several flat sharded sources) and for ones whose recursive semantics
-   are not yet decided. (`nested_yaml_warning` is the pure form underneath
+   for tools that are flat BY DESIGN (e.g. `config_history.py` keys its
+   snapshot by file name) and for ones whose recursive semantics are not
+   yet decided. (The deployment assemblies are not among them since #4266
+   D′: they ship the whole tree, a nested file under a path-encoded key.) (`nested_yaml_warning` is the pure form underneath
    it, for callers that want the string rather than the side effect.)
 
 `tests/shared/test_confd_enumeration_contract.py` enforces that every tool

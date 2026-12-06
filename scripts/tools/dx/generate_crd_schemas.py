@@ -51,8 +51,8 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_label import safe_label  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    OutputWriteError, check_repo_artifact, ensure_dir, exit_on_output_write_error,
-    is_special_file, write_repo_artifact)
+    OutputWriteError, exit_on_output_write_error, is_special_file,
+    write_repo_artifacts)
 from _lib_prometheus import TRANSPORT_ERRORS, transport_error_text  # noqa: E402
 
 try:
@@ -264,13 +264,13 @@ def run(check_only: bool) -> int:
     # #3981: written only after every source was fetched and read — a
     # later source that fails no longer leaves the earlier ones rewritten —
     # and every target, the lock included, judged before the first write.
+    # #4250: judged writable too (a read-only schema or lock no longer
+    # leaves the others rewritten), a missing directory by the one it would
+    # be made in. The changed schemas and the lock, which is written every
+    # run, as before.
     pending.append((LOCK, json.dumps({"sources": lock}, indent=2, sort_keys=True,
                                      ensure_ascii=False) + "\n"))
-    for p, _body in pending:
-        check_repo_artifact(p)
-    for p, body in pending:
-        ensure_dir(p.parent)
-        write_repo_artifact(p, body)
+    write_repo_artifacts(pending, make_dirs=True)
     total = sum(len(v["outputs"]) for v in lock.values())
     print(f"✓ {total} CRD schemas vendored from {len(sources)} pinned sources "
           f"({written} file(s) changed).")

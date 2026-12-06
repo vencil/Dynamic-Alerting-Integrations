@@ -60,10 +60,14 @@ class OutputWriteError(OSError):
                 ``None`` when the path is derived internally.
         cause:  The original :class:`OSError`.
         action: ``"write"`` (default) or ``"create directory"``.
+        previous_kept: what the failure left at *path* (#4325): True — the
+                file is as it was (or still absent); False — it may now be
+                empty or hold part of the new content; None — not said (no
+                regular file, or not known where it was raised).
 
-    ``str(exc)`` is the operator-facing line::
+    ``str(exc)`` is the operator-facing line, the state last when known::
 
-        cannot write <path>: <strerror> (errno <n>) — check the value given to <flag>
+        cannot write <path>: <strerror> (errno <n>) — check the value given to <flag> (the file is unchanged)
         cannot write <path>: <strerror> (errno <n>) — internal output path, this is a bug or an unwritable workspace
     """
 
@@ -74,27 +78,35 @@ class OutputWriteError(OSError):
         *,
         flag: Optional[str] = None,
         action: str = "write",
+        previous_kept: Optional[bool] = None,
     ) -> None:
         self.path = str(path)
         self.flag = flag
         self.cause = cause
         self.action = action
+        self.previous_kept = previous_kept
         strerror = getattr(cause, "strerror", None) or str(cause) or type(cause).__name__
         super().__init__(getattr(cause, "errno", None), strerror, self.path)
+
+    def hint(self) -> str:
+        """Where to look: the part after the dash."""
+        if self.flag:
+            return f"check the value given to {self.flag}"
+        if self.action == "read":
+            # #3981 (review): a file read before it is rewritten — "output
+            # path … unwritable" would send the operator the wrong way.
+            return "internal path, this is a bug or an unreadable workspace"
+        return "internal output path, this is a bug or an unwritable workspace"
 
     def __str__(self) -> str:
         detail = self.strerror or str(self.cause)
         if self.errno is not None:
             detail = f"{detail} (errno {self.errno})"
-        if self.flag:
-            hint = f"check the value given to {self.flag}"
-        elif self.action == "read":
-            # #3981 (review): a file read before it is rewritten — "output
-            # path … unwritable" would send the operator the wrong way.
-            hint = "internal path, this is a bug or an unreadable workspace"
-        else:
-            hint = "internal output path, this is a bug or an unwritable workspace"
-        return f"cannot {self.action} {self.path}: {detail} — {hint}"
+        line = f"cannot {self.action} {self.path}: {detail} — {self.hint()}"
+        if self.previous_kept is not None:
+            line += (" (the file is unchanged)" if self.previous_kept
+                     else " (the file may now be empty or incomplete)")
+        return line
 
 
 def _die_on_write_error(exc: OutputWriteError, exit_code: Optional[int]) -> None:
@@ -346,11 +358,20 @@ def open_operator_output(path: str, *, flag: Optional[str], mode: int = 0o600,
     # output's (``own``); any other one is the body's and propagates as it is.
     opened = False
     own: Optional[OSError] = None
+    pre: Optional[os.stat_result] = None
+    pre_known = path != STDOUT_PATH
+    unresolvable = False
     try:
         try:
             pre = os.stat(path) if path != STDOUT_PATH else None
-        except OSError:
+        except FileNotFoundError:
             pre = None
+        except OSError as exc:
+            # The path cannot be resolved (no search permission, a component
+            # that is no directory, a link loop): nor can the open, so
+            # nothing is written — but nothing is known to measure after.
+            pre, pre_known = None, False
+            unresolvable = exc.errno in _UNRESOLVABLE
         if path == STDOUT_PATH or _is_our_stdout(pre):
             claim_stdout(flag or path)
             sink = _StdoutSink()
@@ -394,7 +415,52 @@ def open_operator_output(path: str, *, flag: Optional[str], mode: int = 0o600,
     except OSError as exc:
         if opened and exc is not own:
             raise  # the body's own OSError, not the output path's (#4230)
-        raise OutputWriteError(path, exc, flag=flag) from exc
+        kept = (_left_as_it_was(path, pre) if pre_known
+                else True if unresolvable and not opened else None)
+        raise OutputWriteError(path, exc, flag=flag, previous_kept=kept) from exc
+
+
+#: Errnos of a path that cannot be resolved (#4325): a stat that fails so
+#: means the open fails the same way, before anything is written.
+_UNRESOLVABLE = frozenset(e for e in (errno.EACCES, errno.ENOTDIR, errno.ELOOP,
+                                      errno.ENAMETOOLONG) if e is not None)
+
+
+def _left_as_it_was(path: str, pre: Optional[os.stat_result]) -> Optional[bool]:
+    """After a failed operator write, whether *path* is as *pre* found it
+    (#4325) — measured, not inferred from where the failure was: True when
+    it is still absent or the same file of the same size and mtime; False
+    when it was created, emptied, cut short or appended to; None for what
+    is no regular file (a pipe, a terminal, a directory: no content kept)
+    or cannot be looked at now."""
+    if pre is not None and not stat.S_ISREG(pre.st_mode):
+        return None
+    try:
+        now = os.stat(path)
+    except FileNotFoundError:
+        return pre is None
+    except OSError:
+        return None
+    if not stat.S_ISREG(now.st_mode) or _is_an_output_stream(now):
+        return None
+    if pre is None:
+        return False
+    return ((now.st_dev, now.st_ino, now.st_size, now.st_mtime_ns)
+            == (pre.st_dev, pre.st_ino, pre.st_size, pre.st_mtime_ns))
+
+
+def _is_an_output_stream(st: os.stat_result) -> bool:
+    """Whether *st* is the file this process's standard output or error
+    writes to (#4325): what the tool prints — the error message itself
+    included — lands in it, so it is no longer as it was."""
+    for fd in (1, 2):
+        try:
+            o = os.fstat(fd)
+        except OSError:
+            continue
+        if (o.st_dev, o.st_ino) == (st.st_dev, st.st_ino):
+            return True
+    return False
 
 
 def write_operator_output(path: str, content: str, *, flag: Optional[str],
@@ -452,6 +518,8 @@ def check_repo_artifact(path: Any, *, flag: Optional[str] = None) -> str:
     p = os.fspath(path)
     if p == STDOUT_PATH:
         raise OutputWriteError(p, OSError(None, "an artifact cannot be standard output"), flag=flag)
+    # #4325: every refusal here comes before any byte is written — the file
+    # is as it was (a target that is no regular file has no content to keep).
     try:
         st = os.stat(p)
     except FileNotFoundError:
@@ -460,7 +528,7 @@ def check_repo_artifact(path: Any, *, flag: Optional[str] = None) -> str:
         # contract decides, as before.
         st = None
     except OSError as exc:
-        raise OutputWriteError(p, exc, flag=flag) from exc
+        raise OutputWriteError(p, exc, flag=flag, previous_kept=True) from exc
     if st is not None and not stat.S_ISREG(st.st_mode):
         raise OutputWriteError(p, OSError(None, "not a regular file"), flag=flag)
     if st is not None:
@@ -472,7 +540,11 @@ def check_repo_artifact(path: Any, *, flag: Optional[str] = None) -> str:
             except OSError:
                 continue
             if (o.st_dev, o.st_ino) == (st.st_dev, st.st_ino):
-                raise OutputWriteError(p, OSError(None, "is this process's standard stream"), flag=flag)
+                # Standard output or error: what this tool prints, the error
+                # message included, lands in it — say nothing. Only stdin
+                # (and nothing else) is still as it was.
+                raise OutputWriteError(p, OSError(None, "is this process's standard stream"), flag=flag,
+                                       previous_kept=None if _is_an_output_stream(st) else True)
     return p
 
 
@@ -531,7 +603,7 @@ def _nearest_existing(path: str) -> str:
 
 
 def check_writable_artifact(path: Any, *, flag: Optional[str] = None,
-                            make_dirs: bool = False) -> str:
+                            make_dirs: bool = False, atomic_only: bool = False) -> str:
     """:func:`check_repo_artifact`, plus what the write would find before it
     starts (#4250): an existing file this process may not write — the same
     ``os.access(W_OK)`` the atomic write refuses on — or, for a file not
@@ -545,6 +617,10 @@ def check_writable_artifact(path: Any, *, flag: Optional[str] = None,
     through a link that points nowhere (``ensure_dir`` cannot make what a
     dangling link names). Without it, a missing directory is refused.
 
+    *atomic_only*: the write will be ``atomic_only`` — it never falls back
+    to an in-place rewrite, so an existing file is also refused when its
+    directory takes no temporary file to replace it with.
+
     It cannot see what only the write meets — a full disk, a quota, a mode
     changed after the check — and root passes every ``os.access``."""
     p = check_repo_artifact(path, flag=flag)
@@ -557,11 +633,17 @@ def check_writable_artifact(path: Any, *, flag: Optional[str] = None,
         if not os.access(real, os.W_OK):
             # No errno: the write's own would be EACCES, EPERM (immutable)
             # or EROFS (read-only mount) — the check cannot tell which.
-            raise OutputWriteError(p, OSError(None, "not writable by this process"), flag=flag)
+            raise OutputWriteError(p, OSError(None, "not writable by this process"), flag=flag,
+                                   previous_kept=True)
+        where = os.path.dirname(real)
+        if atomic_only and not os.access(where, os.W_OK | os.X_OK):
+            raise OutputWriteError(p, OSError(
+                None, f"{where} takes no temporary file to replace it atomically"), flag=flag,
+                previous_kept=True)
         return p
 
     def refuse(why: str) -> "OutputWriteError":
-        return OutputWriteError(p, OSError(None, why), flag=flag)
+        return OutputWriteError(p, OSError(None, why), flag=flag, previous_kept=True)
 
     parent = os.path.dirname(real)
     if os.path.isdir(parent):
@@ -601,7 +683,7 @@ class OutputBatchStopped(OutputWriteError):
 
 
 def write_repo_artifacts(items: Any, *, flag: Optional[str] = None,
-                         make_dirs: bool = False) -> "list[str]":
+                         make_dirs: bool = False, atomic_only: bool = False) -> "list[str]":
     """Rewrite several committed artifacts, as :func:`write_repo_artifact`
     each — but only once every one has passed :func:`check_writable_artifact`
     (#4250): a read-only file, or a directory that takes no new file, among
@@ -609,25 +691,45 @@ def write_repo_artifacts(items: Any, *, flag: Optional[str] = None,
 
     *items*: ``(path, content)`` or ``(path, content, mode)``; pass only the
     files that will change, so an unchanged read-only one is not refused.
+    *mode* may be a callable, called with the path just before that file is
+    written (a working copy that keeps its own bits: ``keep_own_mode``) — an
+    ``OSError`` from it, a file gone since the judgement, is the
+    :class:`OutputWriteError` for that path, not a file written anew.
     *make_dirs*: :func:`ensure_dir` each file's directory before its write.
-    Returns the paths written, in order. A write that still fails raises
+    *atomic_only*: every write is :func:`write_repo_artifact`'s
+    ``atomic_only`` (a file that must never be half written: no in-place
+    fallback). Returns the paths written, in order. A write that still fails raises
     :class:`OutputBatchStopped` naming the ones before it (or, when none was
     written, the plain :class:`OutputWriteError`)."""
     batch = [(it[0], it[1], it[2] if len(it) > 2 else None) for it in items]
     for path, _content, _mode in batch:
-        check_writable_artifact(path, flag=flag, make_dirs=make_dirs)
+        check_writable_artifact(path, flag=flag, make_dirs=make_dirs, atomic_only=atomic_only)
     written: "list[str]" = []
     for path, content, mode in batch:
         try:
             if make_dirs:
                 ensure_dir(os.path.dirname(os.fspath(path)) or ".", flag=flag)
-            write_repo_artifact(path, content, flag=flag, mode=mode)
+            if callable(mode):
+                try:
+                    mode = mode(path)
+                except OSError as exc:
+                    # Nothing of this target is written yet (#4325).
+                    raise OutputWriteError(path, exc, flag=flag, previous_kept=True) from exc
+            write_repo_artifact(path, content, flag=flag, mode=mode, atomic_only=atomic_only)
         except OutputWriteError as exc:
             if written:
                 raise OutputBatchStopped(exc, written) from exc
             raise
         written.append(os.fspath(path))
     return written
+
+
+def keep_own_mode(path: Any) -> int:
+    """The permission bits *path* has now — a :func:`write_repo_artifacts`
+    *mode* for a working copy that keeps its own (a 0600 file stays 0600).
+    Read at the write, so a file removed since the judgement is refused, not
+    created again (#4250)."""
+    return stat.S_IMODE(os.stat(path).st_mode)
 
 
 def ensure_dir(path: Any, *, flag: Optional[str] = None, mode: int = 0o777) -> None:
@@ -842,7 +944,9 @@ def write_runtime_file(path: Any, content: bytes, *, flag: Optional[str] = None)
         with fh:
             fh.write(content)
     except OSError as exc:
-        raise OutputWriteError(p, exc, flag=flag) from exc
+        # The old file was unlinked and a new one made: what is there now
+        # is a part of *content* at most (#4325).
+        raise OutputWriteError(p, exc, flag=flag, previous_kept=False) from exc
 
 
 def _output_write_names_target(exc: OSError, path: Any) -> bool:

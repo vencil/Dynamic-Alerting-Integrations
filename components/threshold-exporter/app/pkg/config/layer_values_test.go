@@ -36,7 +36,7 @@ func loadForValues(t *testing.T, files map[string]string) LoadReport {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, rep, _, err := LoadDirFromScan(scan, dir, quiet)
+	_, rep, _, err := LoadDirFromScanAt(scan, dir, quiet, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestLayerValueProblems_MergedViewWouldCharge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, rep, _, err := LoadDirFromScan(scan, dir, quiet)
+	cfg, rep, _, err := LoadDirFromScanAt(scan, dir, quiet, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

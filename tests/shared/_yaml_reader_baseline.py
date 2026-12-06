@@ -112,14 +112,6 @@ ALLOWED = {
             "strict PyYAML refuses the duplicate key two {{ if }}/{{ else }} branches leave"),
     ('scripts/tools/lint/check_log_egress_policy.py', 'lint_chart'):
         (1, 'a Vector config read by Vector (Rust); no Go consumer and no da-tools reading'),
-    ('scripts/tools/lint/check_metric_dictionary.py', 'check_dictionary_coverage'):
-        (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
-    ('scripts/tools/lint/check_metric_dictionary.py', 'load_dictionary_golden_rules'):
-        (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
-    ('scripts/tools/lint/check_metric_dictionary.py', 'load_dictionary_metrics'):
-        (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
-    ('scripts/tools/lint/check_metric_dictionary.py', 'main'):
-        (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
     ('scripts/tools/lint/check_orphan_recordings.py', '_load_yaml'):
         (1, "the observed-map (scripts/tools/metric_observed_map.yaml), the repo's own threshold "
             "data read only by Python tools; the rule files and Grafana ConfigMaps this lint also "
@@ -153,8 +145,6 @@ ALLOWED = {
         (1, "the observed-map, the repo's own threshold data read only by Python tools"),
     ('scripts/tools/ops/_registry_lib.py', 'load_registry'):
         (1, "rule-packs/threshold-registry.yaml, the repo's own registry read only by Python tools"),
-    ('scripts/tools/ops/analyze_rule_pack_gaps.py', 'load_metric_dictionary'):
-        (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
     ('scripts/tools/ops/init_project.py', '_classify_root_file'):
         (2, "the customer repo's CI files (GitHub workflow, GitLab CI, pre-commit), read by those CI systems; no Go consumer"),
     ('scripts/tools/ops/init_project.py', '_duplicate_key_in'):
@@ -167,8 +157,6 @@ ALLOWED = {
         (1, "the customer repo's .da-init.yaml (issue 1465 file ledger), written and read only by init; no Go consumer"),
     ('scripts/tools/ops/init_project.py', '_root_relative_ci_paths'):
         (1, "the customer repo's GitHub workflows, read by GitHub Actions; no Go consumer"),
-    ('scripts/tools/ops/migrate_rule.py', 'load_metric_dictionary'):
-        (1, "metric-dictionary.yaml, the repo's own metric catalogue read only by Python tools"),
     ('scripts/tools/ops/validate_migration.py', 'load_mapping'):
         (1, 'the migration mapping migrate-rule writes (#4227), a migration input read only by Python tools'),
     # #3445: `_lib_input.document` reads a declared input file (`decode_bytes`,
@@ -176,8 +164,7 @@ ALLOWED = {
     ('scripts/tools/ops/alert_correlate.py', 'main'):
         (1, "the alerts file (--input), read through _lib_input.document as JSON (#3445): the scan reads names, no YAML is parsed"),
     ('scripts/tools/ops/analyze_rule_pack_gaps.py', '_main'):
-        (2, "a metric-dictionary.yaml given with --metric-dictionary, the repo's own metric catalogue read only by Python tools; "
-            "and --tenant-config, read through _lib_input.document as text (#3797): no YAML is parsed in Python, da-guard parse-tree reads it"),
+        (1, "--tenant-config, read through _lib_input.document as text (#3797): no YAML is parsed in Python, da-guard parse-tree reads it"),
     ('scripts/tools/ops/cutover_tenant.py', '_run'):
         (1, "cutover-readiness.json (--readiness-json), read through _lib_input.document as JSON (#3445): the scan reads names, no YAML is parsed"),
     ('scripts/tools/ops/federation_keygen.py', 'main'):

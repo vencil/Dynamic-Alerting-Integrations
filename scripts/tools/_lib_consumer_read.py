@@ -108,6 +108,8 @@ import _lib_tool_fault  # noqa: E402  (#3862: where "this reader did not run" is
 
 CRDECODE_BINARY_NAME = "da-crdecode"
 DA_READ_BINARY_NAME = "da-read"
+#: da-read's subcommand for rule files, as run and as a tool fault names it.
+_RULES_SUBCOMMAND = "prometheus-rules"
 TIMEOUT_SECONDS = 60
 
 # The one register of the environment variables that name a reader binary
@@ -169,7 +171,7 @@ def absolute_reader_binaries(environ: "dict[str, str] | None" = None, *,
     resolvers then look on ``$PATH``).
 
     ⛔ Unset stays unset, whatever ``$PATH`` holds: "variable not set" is how
-    the repo's wrappers (``scripts/ops/with_da_*.sh``, the Makefile) know to
+    the repo's wrappers (``scripts/ops/with_da_binaries.sh``, the Makefile) know to
     build the reader from this checkout, and a reader that happens to be on
     ``$PATH`` must not take that place.
 
@@ -804,20 +806,36 @@ def promql_selectors(series: str, exprs: "list[str]", binary: str | None = None)
     return docs[0]
 
 
-#: ⛔ THE labels whose whole value IS another label's (#4098: one table for
-#: every reader of label flow — the maintenance-clause check and the
-#: custom-rule lint's preserved_labels). Prometheus writes `tenant` from the
+#: ⛔ THE labels whose whole value IS another label's on the series a scrape
+#: writes (#4098) — what a selector may pin in the label's place (with the
+#: label matched to ""); every reader of label flow reads them through
+#: ``LABEL_FLOW_ALIASES`` below, which adds to them. Prometheus writes `tenant` from the
 #: namespace (k8s/03-monitoring/configmap-prometheus.yaml, `target_label:
 #: tenant` from `__meta_kubernetes_namespace`), so a `label_replace` copying
 #: `namespace` into `tenant` whole keeps the tenant. A copy from any other
 #: label proves nothing.
 LABEL_ALIASES: "dict[str, tuple[str, ...]]" = {"tenant": ("namespace",)}
 
+#: The labels a ``label_replace`` may copy into the label whole and still keep
+#: it (``promql_label_flow``): ``LABEL_ALIASES`` plus `partition_tenant`
+#: (ADR-040), the tenant an owner's `_partition_owners` hands a partition to.
+#: The exporter serves it only as a tenant id some conf.d file declares
+#: (pkg/config partition_owners.go). What da-read trusts of it is decided in
+#: da-read alone (promql_label_flow.go ``partitionTenantLabel``): only a
+#: `group_left(partition_tenant)` copy matched `on(… tenant …)` from rows that
+#: keep `tenant` and read da_partition_owner alone (sameRootMatch). Another
+#: metric's own `partition_tenant`, absent() and a label_replace / label_join
+#: into it stay ``unknown``; this list only names the alias. ⛔ It is NOT a
+#: selector-pin alias: no series carries `partition_tenant` with `tenant=""`,
+#: so a pin through it selects nothing and no remedy may suggest it.
+LABEL_FLOW_ALIASES: "dict[str, tuple[str, ...]]" = {"tenant": ("namespace", "partition_tenant")}
+
 
 def _is_label_flow(entry) -> bool:
     """*entry* has the shape of one ``promql-label-flow`` answer."""
     verdicts = ("kept", "dropped", "unknown")
     return (isinstance(entry, dict) and entry.get("result") in verdicts
+            and entry.get("presence") in ("never", "maybe")
             and isinstance(entry.get("set_matches"), list)
             and all(isinstance(h, dict) and h.get("lhs") in verdicts
                     and h.get("op") in ("and", "unless")
@@ -836,10 +854,12 @@ def promql_label_flow(label: str, exprs: "list[str]", records: "dict[str, list[d
     where a selector names one (a rule's own ``labels:`` set or, with "",
     remove the label); a recording rule named but not given is ``unknown``.
     The labels a ``label_replace`` may copy into *label* whole are
-    ``LABEL_ALIASES``'. Each entry is ``{"result": V, "set_matches": [{"op":
+    ``LABEL_FLOW_ALIASES``'. Each entry is ``{"result": V, "set_matches": [{"op":
     "and"|"unless", "start": int, "end": int, "lhs": V}, …]}``, V one of
     ``"kept"`` / ``"dropped"`` / ``"unknown"`` (byte offsets into the UTF-8
-    encoding). *metrics* ({raw metric name: "without"|"by-job"|"unknown"})
+    encoding), and ``"presence"``: ``"never"`` when no series it yields can
+    carry *label* (a proof), ``"maybe"`` otherwise (#4447; ``"dropped"`` is
+    not ``"never"``: ``<kept> or vector(0)`` is dropped and maybe). *metrics* ({raw metric name: "without"|"by-job"|"unknown"})
     and *jobs* (the scrape jobs every target of which carries *label*) are
     what the scrape says about it (#4137); a raw metric not in *metrics* is
     TAKEN to carry *label*. Both are required: ⛔ a caller that leaves them
@@ -848,7 +868,7 @@ def promql_label_flow(label: str, exprs: "list[str]", records: "dict[str, list[d
     is the caller for a label the scrape writes."""
     resolved = da_read_binary(binary)
     data = json.dumps({"expressions": list(exprs), "records": dict(records or {}),
-                       "aliases": list(LABEL_ALIASES.get(label, ())),
+                       "aliases": list(LABEL_FLOW_ALIASES.get(label, ())),
                        "metrics": dict(metrics), "jobs": list(jobs)}).encode("utf-8")
     out = _run(resolved, DA_READ_BINARY_NAME, DA_READ_ENV, "make da-read-build",
                ["promql-label-flow", label, "-"], data)
@@ -1006,7 +1026,11 @@ def promql_shape(exprs: "list[str]", binary: str | None = None) -> "list[dict]":
       (the label ``label_replace`` writes, #4136)
 
     each with ``start`` / ``end`` (byte offsets into the expression's UTF-8
-    encoding). An expression Prometheus' parser refuses raises
+    encoding). The root node also carries ``canonical``: the expression as
+    the parser prints it back — ⛔ THE one answer to "are these the same
+    PromQL" (#4264; ``promql_canonical``). The tree alone cannot say: a
+    number, a range's duration, an offset, an ``@`` and a subquery's range
+    and step are not in it. An expression Prometheus' parser refuses raises
     ``InputRefused``. No tool reads ``by (…)`` / ``on (…)`` off the text of
     an expression."""
     resolved = da_read_binary(binary)
@@ -1016,7 +1040,8 @@ def promql_shape(exprs: "list[str]", binary: str | None = None) -> "list[dict]":
                    ["promql-shape", "-"], data)
         docs = out.get("documents")
         shaped = (isinstance(docs, list) and len(docs) == 1 and isinstance(docs[0], list)
-                  and len(docs[0]) == len(exprs) and all(_is_shape(e) for e in docs[0]))
+                  and len(docs[0]) == len(exprs)
+                  and all(_is_shape(e) and isinstance(e.get("canonical"), str) for e in docs[0]))
     except RecursionError:
         # A tree nested deeper than Python's recursion limit (#4298 review):
         # no tool here can walk it, so it is refused like any expression we
@@ -1122,6 +1147,19 @@ def promql_shape_each(exprs: "list[str]", binary: str | None = None, *,
                         exc.stderr_lines) from exc
                 trees.append(exc)
         return trees
+
+
+def promql_canonical(exprs: "list[str]", binary: str | None = None) -> "list[str]":
+    """⛔ THE one answer to "are these two expressions the same PromQL"
+    (#4264): per expression of *exprs*, the root ``canonical`` of its
+    ``promql_shape`` tree — Prometheus' parser printing it back, so layout,
+    comments, a modifier's place (``sum(x) by (a)``), a duration's or a
+    number's spelling (``300s``, ``8e1``) and the quote style fall away,
+    and every value stays. Two expressions are the same PromQL when their
+    printings are equal; the printing is this binary's parser's, so only
+    printings made by one run compare. An expression the parser refuses
+    raises its ``InputRefused``, naming it."""
+    return [t["canonical"] for t in promql_shape_each(exprs, binary, raise_refused=True)]
 
 
 def shape_metric_names(tree: dict) -> "list[str]":
@@ -1275,7 +1313,7 @@ def _rule_results_of(given: "list[str]", resolved: "str | None", *,
     every file still reads, it is the tool fault at once."""
     # Absolute paths never start with `-`, so none is read as stdin.
     absolute = [os.path.abspath(p) for p in given]
-    args = ["prometheus-rules", *absolute]
+    args = [_RULES_SUBCOMMAND, *absolute]
     proc, lines = _invoke(resolved, DA_READ_BINARY_NAME, DA_READ_ENV, "make da-read-build",
                           args, None)
     # rc 0 is "every file read"; rc 2 with the refusal document (`_refusal`:
@@ -1363,20 +1401,41 @@ def prometheus_rule_text_results(texts: "Iterable[tuple[str, str | bytes]]",
     once, so the texts are written to files in a private temporary directory
     (mode 0700, removed before this returns) and handed over by path; nothing
     of the temporary paths is left in the result.
+
+    A temporary directory or file that cannot be had (a full disk, a file-size
+    limit, an unwritable TMPDIR) is :class:`ConsumerReadError` — the reading
+    could not be had, as for a binary that is not there (#4296) — not an
+    ``OSError`` for the crash handler. It names no temporary path: the
+    directory is gone by the time the caller prints it. da-read did not run,
+    so it is recorded as a tool fault (``exec_failed``): the generator
+    service answers 503, not findings against the write it was judging.
     """
     pairs = [(name, text.encode("utf-8") if isinstance(text, str) else text)
              for name, text in texts]
     if not pairs:
         return []
-    with tempfile.TemporaryDirectory(prefix="da-read-rules-") as tmp:
-        os.chmod(tmp, 0o700)   # mkdtemp's mode already; said here, not assumed
+    try:
+        tmp_dir = tempfile.TemporaryDirectory(prefix="da-read-rules-")
+    except OSError as e:
+        _fault(DA_READ_BINARY_NAME, [_RULES_SUBCOMMAND], "exec_failed")
+        raise ConsumerReadError(
+            f"cannot create a temporary directory for da-read's rule files: "
+            f"{e.strerror or e}") from e
+    with tmp_dir as tmp:
         paths = []
-        for i, (_name, data) in enumerate(pairs):
-            p = os.path.join(tmp, f"{i}.yml")
-            fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as fh:
-                fh.write(data)
-            paths.append(p)
+        try:
+            os.chmod(tmp, 0o700)   # mkdtemp's mode already; said here, not assumed
+            for i, (_name, data) in enumerate(pairs):
+                p = os.path.join(tmp, f"{i}.yml")
+                fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(data)
+                paths.append(p)
+        except OSError as e:
+            _fault(DA_READ_BINARY_NAME, [_RULES_SUBCOMMAND], "exec_failed")
+            raise ConsumerReadError(
+                f"cannot write da-read's rule files to a temporary directory: "
+                f"{e.strerror or e}") from e
         results = prometheus_rule_file_results(paths, binary)
     out = []
     for (name, _data), r in zip(pairs, results):
@@ -2408,7 +2467,6 @@ CONFIGMAP_RULES = RuleSource(
         "service-alertmanager.yaml",
         "service-grafana.yaml",
         "service-prometheus.yaml",
-        "validatingadmissionpolicy-projection-gate.yaml",
     ))
 #: ⛔ Every place this repo ships rule files from. A rule file anywhere else
 #: is not read by the repo's rule contracts (``scripts/tools/lint/_rule_tree.py``);

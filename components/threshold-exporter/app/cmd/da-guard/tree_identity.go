@@ -21,9 +21,10 @@ func configHashField(identity string) *string {
 // betweenWalks, when set, runs between two walks of --config-dir in one run
 // (after the default check's ScopeEffective and before redundant_override's
 // key verdict walks the tree again; after key-verdict's facts walk and after
-// its first scan): a test changes the tree there to have the
-// run's later walks read another one. nil outside tests; set only by
-// non-parallel tests (#3965).
+// its scan): a test changes the tree there to have the run's later walks
+// read another one — or, after key-verdict's scan, to show that nothing
+// later in the run reads the tree again (#4535). nil outside tests; set only
+// by non-parallel tests (#3965).
 var betweenWalks func(configDir string)
 
 // sameWalks reports whether two walks of one run read the same tree: first

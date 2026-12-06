@@ -235,7 +235,10 @@ _NOT_PROBED: dict[str, str] = {
     "ops/config_diff.py": ("renders both trees through da-guard and the route generator "
                            "(subprocess): its routing half is the generator's probe"),
     "dx/describe_tenant.py": _GO,
-    "dx/generate_tenant_fixture.py": _GO_WRITER, "dx/run_chaos_soak.py": _NAMES,
+    "dx/generate_tenant_fixture.py": _GO_WRITER,
+    "dx/generate_metric_labels.py": "reads Go source through da-guard metric-labels (#4387); no YAML, no conf.d", "dx/run_chaos_soak.py": _NAMES,
+    "dx/bump_docs.py": _PROSE_ONLY + ("; the docs' supported-size sentence it patches "
+                                      "(#3354), no conf.d read"),
     "dx/measure_judgement_budget.py": (_GO + "; a benchmark of the generator container's "
                                        "judgement (#3206): it runs the generator in-process, "
                                        "whose own row probes the reading"),

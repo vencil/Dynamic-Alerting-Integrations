@@ -310,8 +310,7 @@ TOOLS: dict[str, Tool] = {
                               "{cell}/rules.yaml", "-o", "{conf}"), prep=_alert_rules),
     "migrate_rule": Tool((_PY, _T + "ops/migrate_rule.py", "{cell}/rules.yaml",
                           "--tenant", "newt", "--owner", "team", "--expiry", "2099-12-31",
-                          # the alert is a dictionary hit: migrated, not named golden
-                          "--no-dictionary", "-o", "{conf}"), prep=_alert_rules),
+                          "-o", "{conf}"), prep=_alert_rules),
     # Every other write mode of those writers: each writes into the tree
     # without a conf.d file to confirm, or a different one.
     "onboard_platform --scrape-config": Tool((_PY, _T + "ops/onboard_platform.py",
@@ -359,6 +358,9 @@ NOT_IN_MATRIX: dict[str, str] = {
     "tools/ops/generator_service.py": "tenant-api's long-running judge over a stdin protocol, "
                                       "not a CLI over a tree",
     "tools/dx/generate_tenant_fixture.py": "writes a synthetic conf.d; reads none",
+    "tools/dx/generate_metric_labels.py": "reads Go source through da-guard metric-labels (#4387); reads no conf.d",
+    "tools/dx/bump_docs.py": ("patches version and count sentences in docs; names the "
+                              "supported-size sentence it patches (#3354), reads no conf.d"),
     "tools/dx/measure_judgement_budget.py": ("a benchmark of the generator container's judgement: "
                                              "needs helm, and reads its tree through "
                                              "the generator and da-guard, which have their own rows"),
@@ -411,17 +413,21 @@ XFAIL: dict[tuple[str, str], str] = {}
 # A `kubectl` that builds the manifest its `--from-file` arguments describe
 # (configmap_assemble reads the manifest back and reconciles it): the nobody
 # uid has no kubectl, and "kubectl not found" would be a non-zero exit that
-# says nothing about the tree.
+# says nothing about the tree. YAML, as the `-o yaml` the tool asks for: the
+# tool inserts an annotation under the manifest's `metadata:` line (#4477).
 _KUBECTL = """#!{python}
-import json, sys
+import sys, yaml
 data = {{}}
 for arg in sys.argv[1:]:
     if arg.startswith("--from-file="):
         key, path = arg[len("--from-file="):].split("=", 1)
         data[key] = open(path, "rb").read().decode("utf-8")
+    elif arg.startswith("--from-literal="):  # #4266: the path-encoding marker
+        key, value = arg[len("--from-literal="):].split("=", 1)
+        data[key] = value
 doc = {{"apiVersion": "v1", "kind": "ConfigMap",
        "metadata": {{"name": sys.argv[3], "namespace": "monitoring"}}, "data": data}}
-sys.stdout.write(json.dumps(doc))
+sys.stdout.write(yaml.safe_dump(doc, default_flow_style=False, sort_keys=False))
 """
 
 #: Repo directories a tool reads besides `scripts/` and `docs/schemas/`

@@ -655,11 +655,47 @@ class TestJudgeStep2ThresholdExporterScrape:
         assert c["status"] == "warn"
         assert c["detail"] == "2 target(s), some targets DOWN"
 
+    def test_one_target_warns(self):
+        # #4582: a scrape of the Service address is one target for every replica
+        c = bc._judge_step2_threshold_exporter_scrape(_value("1"), None)
+        assert c["status"] == "warn"
+        assert "ThresholdExporterTooFewReplicas" in c["detail"]
+
     def test_empty_fail_no_caller_error(self):
         c = bc._judge_step2_threshold_exporter_scrape([], None)
         assert c["status"] == "fail"
         assert "caller_error" not in c  # a missing scrape job is a real violation, not transport
-        assert c["detail"] == "No threshold-exporter scrape job found"
+        assert c["detail"].startswith('No up{job="threshold-exporter"} series')
+
+    def test_step2_queries_what_the_platform_alerts_select(self):
+        """#4582: step 2 used a loose `job=~".*threshold.*|.*dynamic.*"`, so a scrape
+        job named otherwise passed while ThresholdExporterAbsent fired. It now
+        issues the selector the platform pack's threshold-exporter alerts read."""
+        seen = []
+
+        def _rec(prom_url, promql):
+            seen.append(promql)
+            return [], None
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = b"OK"
+        mock_resp.__enter__ = lambda s: s
+        mock_resp.__exit__ = MagicMock(return_value=False)
+        with patch("urllib.request.urlopen", return_value=mock_resp):
+            with _patch_http(_mock_http_get_json({"rules": ({"status": "success", "data": {"groups": []}}, None)})):
+                with patch.object(bc, "query_prometheus", side_effect=_rec):
+                    bc.check_prometheus(_args())
+        step2 = [q for q in seen if q.startswith("up{")]
+        assert step2 == [bc.THRESHOLD_EXPORTER_UP_QUERY], seen
+        import _lib_consumer_read as cr
+        exprs = {r["alert"]: r["expr"]
+                 for pack in cr.RULE_PACKS.files_under(Path(__file__).resolve().parents[2])
+                 for doc in cr.any_yaml_documents(str(pack)) if isinstance(doc, dict)
+                 for g in doc.get("groups", [])
+                 for r in g.get("rules", []) if "alert" in r}
+        for alert in ("ThresholdExporterDown", "ThresholdExporterAbsent", "ThresholdExporterTooFewReplicas"):
+            assert bc.THRESHOLD_EXPORTER_UP_QUERY in exprs[alert], alert
+        assert exprs["ThresholdExporterTooFewReplicas"].strip().endswith(
+            f"< {bc.THRESHOLD_EXPORTER_MIN_REPLICAS}"), exprs["ThresholdExporterTooFewReplicas"]
 
 
 class TestJudgeStep2UserThresholdMetrics:
@@ -1490,6 +1526,27 @@ def _config_answer(text):
     return {"status": "success", "data": {"yaml": text}}, None
 
 
+class TestJudgeExternalTenant:
+    """#4434: `tenant` among the running config's external labels is on every
+    alert Prometheus sends — every platform alert would carry a tenant."""
+
+    def test_set_fails_and_names_the_value(self):
+        c = bc._judge_external_tenant(_CONFIG_SET.replace(
+            "da_cluster: cluster-a\n", "da_cluster: cluster-a\n    tenant: db-a\n"))
+        assert (c["check"], c["status"]) == ("external_labels_tenant", "fail"), c
+        assert "'db-a'" in c["detail"], c
+
+    @pytest.mark.parametrize("text", [_CONFIG_SET, _CONFIG_OTHER_LABELS,
+                                      "global:\n  external_labels:\n    tenant: ''\n"],
+                             ids=["identity-only", "other", "empty-is-no-label"])
+    def test_without_it_passes(self, text):
+        assert bc._judge_external_tenant(text)["status"] == "pass"
+
+    @pytest.mark.parametrize("text", [None, "scrape_configs: []\n"], ids=["not-read", "not-a-rendering"])
+    def test_a_config_not_read_is_left_to_cluster_identity(self, text):
+        assert bc._judge_external_tenant(text) is None
+
+
 class TestJudgeClusterIdentity:
     def test_set_passes_and_shows_the_value(self):
         assert bc._judge_cluster_identity(_CONFIG_SET, None) == {
@@ -1614,8 +1671,9 @@ class TestClusterIdentityInTheRun:
         with patch("urllib.request.urlopen", return_value=_healthy()):
             with _patch_http(spy):
                 checks = bc.check_prometheus(_args())
-        assert [c["check"] for c in checks][:3] == [
-            "prometheus_reachable", "cluster_identity", "step1_tenant_label"]
+        assert [c["check"] for c in checks][:4] == [
+            "prometheus_reachable", "cluster_identity", "external_labels_tenant",
+            "step1_tenant_label"]
         assert "http://localhost:9090/api/v1/status/config" in seen
 
     def test_set_is_a_pass_and_the_run_exits_0(self, capsys):

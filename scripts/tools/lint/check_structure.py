@@ -5,7 +5,7 @@ Pre-commit hook that validates the repository's directory layout stays
 normalised.  Catches common drift scenarios:
 
   1. scripts/tools/ root should only contain allowed files (shared lib,
-     metric-dictionary, validate_all, vendor_download)
+     validate_all, vendor_download)
   2. docs/ root should have no .jsx files (they belong in
      docs/interactive/tools/ or docs/getting-started/)
   3. Test files (test_*.py) should only live under tests/
@@ -75,8 +75,10 @@ ALLOWED_TOOLS_ROOT = {
     "_lib_tool_fault.py",  # #3862: the record of da-guard / da-read / da-crdecode not running (the service's 503 tool_fault)
     "_lib_metric_sources.py",  # #1595 D1b: metric family → source table; operator-generate's portability derivation
     "_lib_exporter_presence.py",  # #3771, #4097: exporter kind → presence metric (read from the registry); the inline presence exprs of 3 alerts
+    "_lib_partition_owner.py",  # #4391: the partition-owner join of the Oracle / DB2 tablespace records and its 3 alerts (ADR-040)
     "_lib_doc_yaml_inventory.py",  # #3416: the one inventory of the docs' ```yaml examples (drift / unit-sanity lints, Go loader test)
-    "metric-dictionary.yaml",
+    "_lib_portal_bundle.py",  # #4402: the portal files the production bundle ships (esbuild metafile inputs; both codename lints)
+    "metric_labels.json",  # #4387: generated beside _lib_metric_sources.py (same-dir lookup; the image ships tools flat)
     "validate_all.py",
     "vendor_download.sh",
     "__init__.py",       # in case it's ever added

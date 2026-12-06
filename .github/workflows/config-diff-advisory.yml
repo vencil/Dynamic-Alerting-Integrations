@@ -83,10 +83,12 @@ on:
       - "components/threshold-exporter/app/internal/guard/findingkind/*"
       - "components/threshold-exporter/app/internal/scrape/*"
       - "components/threshold-exporter/app/internal/thresholdmetric/*"
+      - "components/threshold-exporter/app/pkg/confdmount/*"
       - "components/threshold-exporter/app/pkg/confdname/*"
       - "components/threshold-exporter/app/pkg/confedit/*"
       - "components/threshold-exporter/app/pkg/config/*"
       - "components/threshold-exporter/app/pkg/keyverdict/*"
+      - "components/threshold-exporter/app/pkg/metricdecl/*"
       - "components/threshold-exporter/app/pkg/parsetree/*"
       - "components/threshold-exporter/app/pkg/receiverspec/*"
       - "components/threshold-exporter/app/pkg/tenantid/*"
@@ -97,7 +99,6 @@ on:
       - "helm/threshold-exporter/Chart.yaml"
       - "k8s/03-monitoring/configmap-rules-platform.yaml"
       - "requirements/ci-constraints.txt"
-      - "rule-packs/*"
       - "scripts/ops/atime_trace.py"
       - "scripts/ops/go_build.sh"
       - "scripts/ops/paths_filter_glob.py"
@@ -128,12 +129,14 @@ on:
       - "scripts/tools/_lib_tool_fault.py"
       - "scripts/tools/_lib_validation.py"
       - "scripts/tools/_lib_yaml_strict.py"
+      - "scripts/tools/metric_labels.json"
       - "scripts/tools/ops/_grar_merge.py"
       - "scripts/tools/ops/_grar_parse.py"
       - "scripts/tools/ops/_grar_render.py"
       - "scripts/tools/ops/_grar_routes.py"
       - "scripts/tools/ops/_grar_validate.py"
       - "scripts/tools/ops/_render_diff.py"
+      - "scripts/tools/ops/_rule_packs_generated.py"
       - "scripts/tools/ops/_threshold_alerts.py"
       - "scripts/tools/ops/config_diff.py"
       - "scripts/tools/ops/generate_alertmanager_routes.py"
@@ -233,7 +236,13 @@ jobs:
             echo "::error::the merge-base $mb has no $CONF_D — did the tree move? Update CONF_D rather than compare against nothing"
             exit 1
           fi
-          if ! at=$(git show -s --format=%cI "$mb") || [ -z "$at" ]; then
+          # ⛔ `git log -1`, not `git show -s` (#4522): `show -s` still diffs
+          # the commit against its parent, and when that diff both adds and
+          # deletes files, git's rename detection reads this checkout's
+          # .gitattributes — a read that follows the shape of whatever main
+          # last merged, not this job's inputs. `log` without a diff option
+          # computes no diff.
+          if ! at=$(git log -1 --format=%cI "$mb") || [ -z "$at" ]; then
             echo "::error::cannot read the commit time of the merge-base $mb"
             exit 1
           fi

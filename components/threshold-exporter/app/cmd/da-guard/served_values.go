@@ -6,7 +6,7 @@ package main
 // disable rules.
 //
 // ⛔ NO SEMANTICS OF ITS OWN. Every value comes out of the exporter's own
-// functions over the exporter's own load: config.LoadDir (the tree the
+// functions over the exporter's own load: config.LoadDirAt (the tree the
 // collector serves), ThresholdConfig.ResolveAtWithKeys (the user_threshold
 // rows, each paired by the resolver itself with the tenant-config key it
 // serves), the exporter's own /metrics registry gathered privately (which of
@@ -51,8 +51,10 @@ const servedValuesCmd = "served-values"
 // tenant's `unserved_thresholds` (#4073); v5 adds each --config-facts
 // tenant's `routing` (#4109); v6 serves `_expected_exporters` (`values`, and
 // `expected_exporters` of a --config-facts tenant) and drops `db_type` from
-// `_metadata` (#4097).
-const servedValuesSchema = "da-guard.served-values/v6"
+// `_metadata` (#4097); v7 adds each --config-facts tenant's `severity_dedup`
+// and the document's `severity_dedup_problems` / `severity_dedup_schedules`,
+// which replace the retired `da-guard severity-dedup` (#4535).
+const servedValuesSchema = "da-guard.served-values/v7"
 
 // customAlertsKey is the reserved key whose rows are the tenant's custom
 // alerts; its value is the list of those rows rather than one number.
@@ -71,7 +73,7 @@ type servedValuesDoc struct {
 	// clock). Absent with --config-facts, which reads no instant (#3918):
 	// the document must not change with the time the run starts at.
 	At string `json:"at,omitempty"`
-	// ParseFailed is LoadDir's parseFailed: the files the exporter's load
+	// ParseFailed is LoadDirAt's parseFailed: the files the exporter's load
 	// skips because they do not decode. Always present ([] when none).
 	ParseFailed []string `json:"parse_failed"`
 	// Skipped: the files the exporter's load read but serves no tenant from
@@ -125,6 +127,13 @@ type servedValuesDoc struct {
 	// when none, null when the exporter dropped the root carrier itself (no
 	// verdict), as effective's.
 	RootDefaultsRefused []rootDefaultRefused `json:"root_defaults_refused"`
+	// SeverityDedupProblems / SeverityDedupSchedules (#4535), with
+	// --config-facts only (absent otherwise, [] when none): the tree's
+	// `_severity_dedup` values the exporter does not read, and those written
+	// with a schedule (severityDedupReport). The tree's verdict, as
+	// RootDefaultsRefused: --tenant does not narrow them.
+	SeverityDedupProblems  *[]severityDedupProblem  `json:"severity_dedup_problems,omitempty"`
+	SeverityDedupSchedules *[]severityDedupSchedule `json:"severity_dedup_schedules,omitempty"`
 	// tenants_requested / tenants_absent, with --tenant only
 	// (tenant_subset.go): Tenants then holds those of the requested
 	// tenants the tree has, judged over them alone.
@@ -652,8 +661,11 @@ func parseServedValuesFlags(args []string, errOut io.Writer) (*servedValuesFlags
 	fs.BoolVar(&f.configFacts, "config-facts", false,
 		"Print each tenant's fields the exporter reads at no instant and nothing else (#3918):\n"+
 			"custom_alerts, custom_alerts_error, custom_alerts_finding (as the default mode writes them)\n"+
-			"metadata (the default mode's values._metadata) and expected_exporters (its\n"+
-			"values._expected_exporters). Nothing is resolved or gathered: a part\n"+
+			"metadata (the default mode's values._metadata), expected_exporters (its\n"+
+			"values._expected_exporters), routing and severity_dedup (its values._severity_dedup);\n"+
+			"the document adds severity_dedup_problems and severity_dedup_schedules, the tree's\n"+
+			"_severity_dedup values the exporter does not read or reads the default of alone.\n"+
+			"Nothing is resolved or gathered: a part\n"+
 			"of the day /metrics cannot be gathered in, or the time the run starts at, changes nothing.\n"+
 			"Not with --at, --schedules, --schedules-only or --disable-effects.")
 	fs.BoolVar(&f.disableEffects, "disable-effects", false,
@@ -732,7 +744,7 @@ func parseServedValuesFlags(args []string, errOut io.Writer) (*servedValuesFlags
 	return f, nil
 }
 
-// runServedValues is the subcommand's entry point. LoadDir gets its own
+// runServedValues is the subcommand's entry point. LoadDirAt gets its own
 // logger on errOut; the resolvers' log lines go wherever the process's `log`
 // already goes (stderr in the binary).
 func runServedValues(args []string, stdout, errOut io.Writer) int {
@@ -761,9 +773,17 @@ func runServedValuesFilled(args []string, stdout, errOut io.Writer, fill schedul
 			fmt.Fprintf(errOut, "%s %s: --at must be RFC3339: %v\n", programName, servedValuesCmd, err)
 			return exitCallerErr
 		}
+		// The zero instant is no point in time pkg/config will load at
+		// (#4458: it panics on it, a caller's mistake) — refuse it here.
+		if at.IsZero() {
+			fmt.Fprintf(errOut, "%s %s: --at must not be the zero instant\n", programName, servedValuesCmd)
+			return exitCallerErr
+		}
 	}
 
-	cfg, rep, written, allUnreadable, ok := loadJSONTree(f.configDir, servedValuesCmd, errOut, at)
+	// --config-facts also reports the `_severity_dedup` values of the files
+	// themselves (the load's layer reports): the same one load (#4535).
+	cfg, rep, written, allUnreadable, ok := loadJSONTree(f.configDir, servedValuesCmd, errOut, at, f.configFacts)
 	if !ok {
 		return exitCallerErr
 	}
@@ -849,6 +869,8 @@ func runServedValuesFilled(args []string, stdout, errOut io.Writer, fill schedul
 	}
 	if f.configFacts {
 		doc.At = "" // reads no instant (#3918): omitted
+		problems, schedules := severityDedupReport(rep)
+		doc.SeverityDedupProblems, doc.SeverityDedupSchedules = &problems, &schedules
 	}
 	if err := checkOutputUTF8("", reflect.ValueOf(doc)); err != nil {
 		fmt.Fprintf(errOut, "%s %s: %v\n", programName, servedValuesCmd, err)
@@ -885,12 +907,16 @@ func runServedValuesFilled(args []string, stdout, errOut io.Writer, fill schedul
 // walk cannot list too, named as "." (walk_error). Only a tree with no
 // config file at all is refused. ok=false: refused, the reason already on
 // errOut (exit 2).
-func loadJSONTree(dir, cmd string, errOut io.Writer, at time.Time) (cfg *config.ThresholdConfig, rep config.LoadReport,
+func loadJSONTree(dir, cmd string, errOut io.Writer, at time.Time, layers bool) (cfg *config.ThresholdConfig, rep config.LoadReport,
 	written map[string]map[string]string, allUnreadable, ok bool) {
 	if refuseNonUTF8Tree(dir, programName+" "+cmd, errOut) {
 		return nil, rep, nil, false, false
 	}
-	cfg, rep, written, err := config.LoadDirReportWrittenAt(dir, log.New(errOut, "", 0), at)
+	load := config.LoadDirReportWrittenAt
+	if layers {
+		load = config.LoadDirReportLayersAt
+	}
+	cfg, rep, written, err := load(dir, log.New(errOut, "", 0), at)
 	allUnreadable = errors.Is(err, config.ErrNoYAMLFiles) && len(rep.Unreadable) > 0
 	if err != nil && !allUnreadable {
 		fmt.Fprintf(errOut, "%s %s: %v\n", programName, cmd, err)
@@ -1081,6 +1107,9 @@ type servedTenantFacts struct {
 	// Routing (#4109): the default mode's `routing` (routingReading) — the
 	// resolver takes no instant. Absent when it accepts no `_routing`.
 	Routing map[string]any `json:"routing,omitempty"`
+	// SeverityDedup (#4535): "enable" or "disable", the default mode's
+	// `values._severity_dedup` (severityDedupModes).
+	SeverityDedup string `json:"severity_dedup"`
 }
 
 // servedConfigFacts is --config-facts' tenants (#3918). The resolvers'
@@ -1092,6 +1121,7 @@ func servedConfigFacts(cfg *config.ThresholdConfig) map[string]servedTenantFacts
 	for _, r := range cfg.ResolveRoutingLogf(log.Printf) {
 		routing[r.Tenant] = r
 	}
+	dedup := severityDedupModes(cfg)
 	for _, m := range cfg.ResolveMetadataLogf(log.Printf) {
 		f := servedTenantFacts{Metadata: metadataReading(m),
 			ExpectedExporters: nonNilStrings(config.ExpectedExportersOf(cfg.Tenants[m.Tenant]))}
@@ -1099,6 +1129,7 @@ func servedConfigFacts(cfg *config.ThresholdConfig) map[string]servedTenantFacts
 		if rc, ok := routing[m.Tenant]; ok {
 			f.Routing = routingReading(rc)
 		}
+		f.SeverityDedup = dedup[m.Tenant]
 		out[m.Tenant] = f
 	}
 	return out
@@ -1230,6 +1261,12 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 	for _, d := range res.SeverityDedup {
 		dedup[d.Tenant] = d.Mode
 	}
+	// #4391 (ADR-040): the entries da_partition_owner is served from, per
+	// owner (ResolvePartitionOwners logs nothing, so it is read here).
+	partitionOwners := map[string][]config.PartitionOwner{}
+	for _, o := range cfg.ResolvePartitionOwners() {
+		partitionOwners[o.Owner] = o.Entries
+	}
 	// The collector does not read _routing, so its resolver runs only here
 	// (Routing, not Values).
 	routing := map[string]config.RoutingConfig{}
@@ -1331,6 +1368,10 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 		// served from them ([] for a tenant that declares none, or a value
 		// the exporter does not read).
 		reserved["_expected_exporters"] = nonNilStrings(config.ExpectedExportersOf(cfg.Tenants[tenant]))
+		// #4391: the partitions the tenant hands to others, as
+		// da_partition_owner is served from them ([] for none, or a value the
+		// exporter does not read).
+		reserved["_partition_owners"] = partitionOwnerRows(partitionOwners[tenant])
 		if mode, ok := dedup[tenant]; ok {
 			reserved["_severity_dedup"] = mode
 		} else {
@@ -1676,7 +1717,7 @@ func addRootDisabled(tv servedTenantValues, cfg *config.ThresholdConfig, tenant 
 }
 
 // spellAsWritten re-keys each tenant's maps with its keys as written
-// (config.LoadDirReportWritten, #2031): the exporter's config keys a dimensional
+// (config.LoadDirReportWrittenAt, #2031): the exporter's config keys a dimensional
 // key by its canonical spelling, and `da-guard effective` shows it as the
 // layer that supplied it wrote it — a reader joins the two documents by key.
 // The base keeps this document's canonical #1231 spelling (config.WrittenKey).
@@ -2051,4 +2092,15 @@ func nonNilStrings(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// partitionOwnerRows is one owner's served `_partition_owners` entries in
+// the shape they are written (instance, label, value, tenant), in the order
+// written; never nil.
+func partitionOwnerRows(entries []config.PartitionOwner) []map[string]string {
+	out := make([]map[string]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, map[string]string{"instance": e.Instance, "label": e.Label, "value": e.Value, "tenant": e.Tenant})
+	}
+	return out
 }

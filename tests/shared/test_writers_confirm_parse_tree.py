@@ -1310,7 +1310,7 @@ def test_threshold_registry_regen_names_what_was_written_when_a_later_write_fail
     written (not rolled back); the registry, written last, is not."""
     monkeypatch.syspath_prepend(str(TOOLS / "lint"))
     import check_threshold_registry as gate
-    import _lib_io
+    import _lib_output
     import _registry_lib
     all_specs = _registry_lib.surface_specs  # before `_regen_setup` filters it
     lib, dev, seed = _regen_setup(tmp_path, monkeypatch, _stale(_DEV_REL, *_DEV_STALE),
@@ -1327,14 +1327,17 @@ def test_threshold_registry_regen_names_what_was_written_when_a_later_write_fail
         s for s in all_specs(doc) if s.get("confd") or s["id"] == "helm-dimensions"])
     registry = tmp_path / "repo" / "rule-packs" / "threshold-registry.yaml"
     registry_before = registry.read_bytes()
-    real_write = _lib_io.write_repo_artifact
+    # #4250: the surfaces go through `write_repo_artifacts`, which calls
+    # `_lib_output.write_repo_artifact`; a failed write is what that raises.
+    real_write = _lib_output.write_repo_artifact
 
     def failing(path, *a, **k):
         if str(path) == str(helm):
-            raise OSError(28, "No space left on device")
+            raise _lib_output.OutputWriteError(
+                str(path), OSError(28, "No space left on device"))
         return real_write(path, *a, **k)
 
-    monkeypatch.setattr(_lib_io, "write_repo_artifact", failing)
+    monkeypatch.setattr(_lib_output, "write_repo_artifact", failing)
     assert gate.main(["--regen"]) == 2
     err = capsys.readouterr().err
     assert f"regen stopped: writing {helm} failed:" in err, err

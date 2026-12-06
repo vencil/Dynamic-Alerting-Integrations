@@ -38,8 +38,8 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    OutputWriteError, check_repo_artifact, exit_on_output_write_error, is_special_file,
-    write_repo_artifact)
+    OutputWriteError, exit_on_output_write_error, is_special_file,
+    write_repo_artifacts)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent.parent
@@ -194,12 +194,11 @@ def _read(path: Path) -> str:
 def write_pending(pending: list) -> None:
     """Write what the sync steps left in *pending* — ``(path, text, lines)``
     — once every step has computed its text (#3981): each target is judged
-    before the first is written, then written through the artifact entry,
-    then its *lines* are printed."""
-    for path, _text, _lines in pending:
-        check_repo_artifact(path)
-    for path, text, lines in pending:
-        write_repo_artifact(path, text)
+    before the first is written — #4250: writable by this process too, so a
+    read-only hub no longer leaves the loader rewritten — then all are
+    written through the artifact entry, then their *lines* are printed."""
+    write_repo_artifacts([(path, text) for path, text, _lines in pending])
+    for _path, _text, lines in pending:
         for line in lines:
             print(line)
 

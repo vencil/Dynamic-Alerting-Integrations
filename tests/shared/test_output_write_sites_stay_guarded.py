@@ -268,16 +268,8 @@ _GUARDED_FILES_CEILING = 20  # #3982: generate_tenant_fixture / da_assembler's m
 # `"<repo-relative path>:<line>"` → reason. Exit-locked the same way: an
 # entry that no longer names an unguarded sink must be REMOVED, so the list
 # only shrinks.
-NOT_GUARDED: dict[str, str] = {
-    "scripts/tools/dx/run_chaos_soak.py:241":
-        "`trigger_reload`'s carrier perturbation. It writes into the "
-        "`--config-dir` INPUT tree — that toggle IS the chaos the soak "
-        "applies — and its `except OSError: continue` is the intended "
-        "behaviour: an unwritable carrier means 'perturb the next one', not "
-        "'the operator mistyped a flag'. Wrapping it would blame "
-        "`--output-dir` for a failure on a path that flag never named.",
-}
-_NOT_GUARDED_CEILING = 1
+NOT_GUARDED: dict[str, str] = {}
+_NOT_GUARDED_CEILING = 0  # #3981: trigger_reload went through write_repo_artifact (was 1)
 
 # ⚠️ **What NOT_GUARDED cannot hold, so it is written here instead.** The list
 # above is exit-locked against the SCANNER: every entry must name a line the
@@ -1013,8 +1005,9 @@ _KNOWN_SITES = {
     "scripts/tools/ops/assemble_config_dir.py": {"write_operator_output()"},  # #3982: mkdir → ensure_dir
     "scripts/tools/ops/state_reconcile.py": {"write_repo_artifact()"},  # #3982: mkdir → ensure_dir
     # #3982 / #3981: the `--output-dir` mkdir and writes go through ensure_dir /
-    # write_repo_artifacts; the sink left is NOT_GUARDED's carrier toggle.
-    "scripts/tools/dx/run_chaos_soak.py": {".write_text"},
+    # write_repo_artifacts; trigger_reload's carrier toggle through
+    # write_repo_artifact (#3981).
+    "scripts/tools/dx/run_chaos_soak.py": {"write_repo_artifact()"},
     # #2128: outside TOOLS_DIR — proves a pinned file there is really read.
     # #3982: now the operator entry.
     "scripts/ops/audit_rules_drift.py": {"write_operator_output()"},

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"k8s.io/client-go/kubernetes"
+
 	"github.com/vencil/tenant-api/internal/proxyconfig"
 	"github.com/vencil/tenant-api/internal/statestore"
 )
@@ -116,9 +118,24 @@ func within(path, dir string) bool {
 // state directory is not created and a missing one — like a missing
 // ConfigMap — is an error, never an empty store.
 func readStateSnapshot(f stateFlags) (map[string][]byte, error) {
+	read, err := stateSnapshotReader(f, buildInClusterClientset)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return read(ctx)
+}
+
+// stateSnapshotReader judges f once and returns a reader of every record of
+// the store it selects, as readStateSnapshot reads them. A ConfigMap store's
+// client is built here, once, from newClient: `log-projection run` reads the
+// store every interval through the one reader, and each read is cancelled
+// with the ctx it is given (the run's, which SIGTERM ends).
+func stateSnapshotReader(f stateFlags, newClient func() (kubernetes.Interface, error)) (func(context.Context) (map[string][]byte, error), error) {
 	switch f.Kind {
 	case "configmap":
-		client, err := buildInClusterClientset()
+		client, err := newClient()
 		if err != nil {
 			return nil, fmt.Errorf("state store: %w", err)
 		}
@@ -128,9 +145,10 @@ func readStateSnapshot(f stateFlags) (map[string][]byte, error) {
 				return nil, fmt.Errorf("state store: resolve namespace (or set --state-namespace): %w", err)
 			}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		return statestore.ReadConfigMapSnapshot(ctx, client, ns, f.ConfigMapName)
+		name := f.ConfigMapName
+		return func(ctx context.Context) (map[string][]byte, error) {
+			return statestore.ReadConfigMapSnapshot(ctx, client, ns, name)
+		}, nil
 	case "dir":
 		if f.Dir == "" {
 			return nil, fmt.Errorf("state store: --state-store=dir needs --state-dir")
@@ -138,7 +156,8 @@ func readStateSnapshot(f stateFlags) (map[string][]byte, error) {
 		if within(f.Dir, f.ConfigDir) {
 			return nil, fmt.Errorf("state store: --state-dir %q must lie outside --config-dir %q", f.Dir, f.ConfigDir)
 		}
-		return statestore.ReadDirSnapshot(f.Dir)
+		dir := f.Dir
+		return func(context.Context) (map[string][]byte, error) { return statestore.ReadDirSnapshot(dir) }, nil
 	default:
 		// The server's refusal of an empty or unknown kind; wireStateStore
 		// opens nothing for these.

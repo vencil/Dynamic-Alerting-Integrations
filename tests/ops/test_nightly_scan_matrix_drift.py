@@ -313,7 +313,7 @@ def test_every_helm_values_overlay_pin_is_in_the_scan_matrix() -> None:
 
     ⚠️ One known cost of that rule: `helm/vector/values-projection.yaml` says of
     itself that it is "NOT a deployment profile" — a synthetic render variant
-    that exists so kube-linter can see the projection-gate container. It pins no
+    that exists so kube-linter can see the log-projection sidecar. It pins no
     image today, so this is inert; but if a future lint variant ever needs a
     pinned tag to exercise some render branch, that SYNTHETIC value would be
     required to sit in the real nightly CVE matrix. Prefer moving such a fixture
@@ -2592,12 +2592,12 @@ def test_bash_comment_stripping_follows_the_shell_rule() -> None:
 # in component-docker-build.yaml, and the five hand-written `docker buildx build`
 # lines in the Makefile were kept together by a COMMENT ("Keep in sync"). Two
 # images shipped inside Helm charts — helm/federation-gateway/audit-sidecar/Dockerfile
-# and helm/vector/projection-gate/Dockerfile — were therefore deployed for months
+# and the since-retired vector projection gate — were therefore deployed for months
 # with zero CVE coverage, and no test could say so: they were absent from all
 # three lists at once, and every existing assertion was about set EQUALITY
 # BETWEEN those lists.
 #
-# ⛔ Those two paths are written out in full ON PURPOSE. `verify_diff`'s text_map
+# ⛔ The chart-shipped path is written out in full ON PURPOSE. `verify_diff`'s text_map
 # indexes LITERAL path strings, so the `ROOT / "a" / "b"` segment form used below
 # registers nothing — a guard that exists but is never selected for the diff that
 # breaks it is the failure mode this module is named after.
@@ -2959,7 +2959,7 @@ def test_scan_exemptions_stay_undeployable() -> None:
     ⚠️ GREEN-before/GREEN-after, same as the sibling above: the two bench
     fixtures were already undeployable. What it buys is that the exemption
     registry this PR introduces cannot become the next hiding place — mutation:
-    adding `helm/vector/projection-gate/Dockerfile` to _SCAN_EXEMPT (with a
+    adding `helm/federation-gateway/audit-sidecar/Dockerfile` to _SCAN_EXEMPT (with a
     plausible rationale) turns it red on the `tests/` rule.
     """
     for path, rationale in _SCAN_EXEMPT.items():
@@ -4073,8 +4073,8 @@ def _label_create_steps_with_continue_on_error() -> list[str]:
 
     Checks BOTH levels and treats any enabled value as fail-open, not just a
     literal step-level `True`:
-      * `continue-on-error` is valid on a JOB too (self-review-pass2.yaml and
-        bench-record.yaml both use it that way), and a job-level one
+      * `continue-on-error` is valid on a JOB too (bench-record.yaml uses it
+        that way), and a job-level one
         swallows every step under it.
       * a templated `${{ ... }}` value yaml-loads as a STRING, so an `is True`
         comparison silently passes the very spelling used to make it conditional.

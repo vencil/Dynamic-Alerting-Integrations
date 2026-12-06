@@ -194,7 +194,13 @@ tests:
             directory. root_unreadable = it exists but cannot be listed
             (permissions; log "cannot list config directory").
             empty_tree = it holds no usable config file (all deleted, or
-            none readable — see da_config_unreadable_files). Once the
+            none readable — see da_config_unreadable_files).
+            mount_decode = -config-decode-dir could not decode the
+            path-encoded ConfigMap mount (log "decode the ConfigMap
+            mount ..."). encoded_mount = the mount carries the
+            path-encoding marker but the exporter runs without
+            -config-decode-dir: turn the chart's thresholdConfig.pathEncoded
+            on. Once the
             cause is fixed the next tick reloads the
             tree (pending edits included), no restart needed, and the
             alert resolves once that tick's successful scan is scraped.
@@ -235,6 +241,37 @@ tests:
             "WARN: ... is a special file ..."). Fix the file mode /
             ownership or the link, or replace the special file with a
             regular one; the next tick picks it up.
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md
+
+  # ConfigPlatformFilesUnusable (#4415): one broken _profiles.yaml, seen by both replicas.
+  - interval: 1m
+    name: platform-files-unusable-two-replicas-fires-once
+    input_series:
+    - series: da_config_platform_files_unusable{job="threshold-exporter", instance="10.0.0.9:8080", pod="threshold-exporter-a"}
+      values: 1+0x20
+    - series: da_config_platform_files_unusable{job="threshold-exporter", instance="10.0.0.10:8080", pod="threshold-exporter-b"}
+      values: 1+0x20
+    alert_rule_test:
+    - eval_time: 15m
+      alertname: ConfigPlatformFilesUnusable
+      exp_alerts:
+      - exp_labels:
+          severity: critical
+          alert_source: platform
+          job: threshold-exporter
+        exp_annotations:
+          summary: "Threshold-exporter cannot parse a root platform file (_profiles.yaml or another _*.yaml) — its profiles and tenants entries dropped"
+          description: |
+                  1 root platform file(s) other than `_defaults.yaml`
+                  (`_profiles.yaml` or another `_*.yaml` at the conf.d root) have
+                  not parsed for more than 10 minutes. Everything such a file
+                  carries is dropped: every tenant electing one of its profiles
+                  loses the thresholds the profile gives, and its `tenants:`
+                  entries are not applied. A tenant value whose `expires:` has
+                  passed but has nothing else to fall back to keeps being served
+                  meanwhile (PREVENT #656). The exporter log names the file
+                  ("ERROR: skip unparseable defaults/profiles file ...").
+                  Fix the YAML; the next tick reloads and the alert resolves.
           runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md
 
   # ConfigDefaultsUnusable: one broken _defaults.yaml, seen by both replicas.

@@ -55,6 +55,8 @@ tests:
               metric_group: mariadb_liveness
               tenant: db-a
             exp_annotations:
+              platform_summary: "[] db-a: semi-sync fell back to async — writes go on, but a primary failure now risks data loss"
+              platform_summary_zh: "[] db-a：semi-sync 已退回 async — 寫入照常，但此時 primary 故障有資料遺失風險"
               summary: "MariaDB semi-sync degraded — durability guarantee lost for tenant db-a"
               summary_zh: "MariaDB semi-sync 降級 — 租戶 db-a 失去持久性保證"
               description: "Tenant db-a has semi-sync enabled but it fell back to ASYNC (rpl_semi_sync_master_status=0) — writes continue but the semi-sync durability guarantee is lost (a primary failure now risks data loss). Usually a replica timed out / disconnected. read_only stays 0, so MariaDBNoPrimary cannot see this."
@@ -71,6 +73,8 @@ tests:
               metric_group: mariadb_liveness
               tenant: db-b
             exp_annotations:
+              platform_summary: "[] db-b: no semi-sync replica connected — durability is lost until one reconnects; find why every replica dropped"
+              platform_summary_zh: "[] db-b：沒有任何 semi-sync replica 連線 — replica 重連前沒有持久性保證；追查所有 replica 為何斷線"
               summary: "MariaDB semi-sync has ZERO connected replicas for tenant db-b"
               summary_zh: "MariaDB semi-sync 租戶 db-b 連線的 replica 數為 0"
               description: "Tenant db-b has semi-sync enabled but ZERO semi-sync replicas connected (rpl_semi_sync_master_clients=0) — durability redundancy is gone, no self-recovery until a replica reconnects. By the time this pages, the ~10s write-stall (wait_no_slave) has usually auto-recovered to async — the live risk is LOST DURABILITY (a primary failure now risks data loss), so the runbook's first step is to find WHY all replicas disconnected, not to chase the stall."
@@ -117,6 +121,8 @@ tests:
               metric_group: mariadb_liveness
               tenant: db-e
             exp_annotations:
+              platform_summary: "[] db-e: no semi-sync replica connected — durability is lost until one reconnects; find why every replica dropped"
+              platform_summary_zh: "[] db-e：沒有任何 semi-sync replica 連線 — replica 重連前沒有持久性保證；追查所有 replica 為何斷線"
               summary: "MariaDB semi-sync has ZERO connected replicas for tenant db-e"
               summary_zh: "MariaDB semi-sync 租戶 db-e 連線的 replica 數為 0"
               description: "Tenant db-e has semi-sync enabled but ZERO semi-sync replicas connected (rpl_semi_sync_master_clients=0) — durability redundancy is gone, no self-recovery until a replica reconnects. By the time this pages, the ~10s write-stall (wait_no_slave) has usually auto-recovered to async — the live risk is LOST DURABILITY (a primary failure now risks data loss), so the runbook's first step is to find WHY all replicas disconnected, not to chase the stall."
@@ -172,6 +178,8 @@ tests:
               metric_group: mariadb_liveness
               tenant: db-f
             exp_annotations:
+              platform_summary: "[] db-f: semi-sync fell back to async — writes go on, but a primary failure now risks data loss"
+              platform_summary_zh: "[] db-f：semi-sync 已退回 async — 寫入照常，但此時 primary 故障有資料遺失風險"
               summary: "MariaDB semi-sync degraded — durability guarantee lost for tenant db-f"
               summary_zh: "MariaDB semi-sync 降級 — 租戶 db-f 失去持久性保證"
               description: "Tenant db-f has semi-sync enabled but it fell back to ASYNC (rpl_semi_sync_master_status=0) — writes continue but the semi-sync durability guarantee is lost (a primary failure now risks data loss). Usually a replica timed out / disconnected. read_only stays 0, so MariaDBNoPrimary cannot see this."
@@ -188,6 +196,8 @@ tests:
               metric_group: mariadb_liveness
               tenant: db-f
             exp_annotations:
+              platform_summary: "[] db-f: no semi-sync replica connected — durability is lost until one reconnects; find why every replica dropped"
+              platform_summary_zh: "[] db-f：沒有任何 semi-sync replica 連線 — replica 重連前沒有持久性保證；追查所有 replica 為何斷線"
               summary: "MariaDB semi-sync has ZERO connected replicas for tenant db-f"
               summary_zh: "MariaDB semi-sync 租戶 db-f 連線的 replica 數為 0"
               description: "Tenant db-f has semi-sync enabled but ZERO semi-sync replicas connected (rpl_semi_sync_master_clients=0) — durability redundancy is gone, no self-recovery until a replica reconnects. By the time this pages, the ~10s write-stall (wait_no_slave) has usually auto-recovered to async — the live risk is LOST DURABILITY (a primary failure now risks data loss), so the runbook's first step is to find WHY all replicas disconnected, not to chase the stall."

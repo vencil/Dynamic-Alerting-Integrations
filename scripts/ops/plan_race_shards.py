@@ -59,7 +59,8 @@ from pathlib import Path
 # Appended, so a copy beside this file (one directory holding all three) wins.
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "tools"))
 from _lib_output import (  # noqa: E402  (#3981: the two entries)
-    ensure_dir, exit_on_output_write_error, write_operator_output, write_repo_artifact)
+    ensure_dir, exit_on_output_write_error, write_operator_output, write_repo_artifact,
+    write_repo_artifacts)
 
 # Explicit, so `python3 -I` (which drops the script's own directory from
 # sys.path) still finds the sibling parser whose timeout regex, -timeout value
@@ -315,6 +316,10 @@ def fetch_timings(repo: str, workflow: str, branch: str, out_dir: Path,
     """
     ensure_dir(out_dir, flag="--out-dir")
     found: dict[str, str] = {}
+    # #4250: every module's file is written once all are fetched, and all
+    # judged writable before the first: a read-only (or FIFO) last one no
+    # longer leaves the earlier ones rewritten.
+    writes: list[tuple[Path, str]] = []
     try:
         runs = _gh_json(runner, f"repos/{repo}/actions/workflows/{workflow}/runs"
                                 f"?branch={branch}&status=completed&per_page={LOOKBACK_RUNS}")
@@ -354,10 +359,10 @@ def fetch_timings(repo: str, workflow: str, branch: str, out_dir: Path,
                 warn(f"timings artifact of run {run_id} for {module} unusable ({exc})")
                 continue
             # `plan --timings-dir` loads these whole: the artifact entry.
-            write_repo_artifact(out_dir / TIMINGS_FILE_TMPL.format(module=module),
-                                json.dumps(timings, indent=2, sort_keys=True) + "\n",
-                                flag="--out-dir")
+            writes.append((out_dir / TIMINGS_FILE_TMPL.format(module=module),
+                           json.dumps(timings, indent=2, sort_keys=True) + "\n"))
             found[module] = str(run_id)
+    write_repo_artifacts(writes, flag="--out-dir")
     for m in modules:
         if m not in found:
             warn(f"no unexpired {TIMINGS_ARTIFACT_TMPL.format(module=m)} artifact in the last "

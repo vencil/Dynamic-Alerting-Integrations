@@ -2,10 +2,11 @@
 # Rule Pack: JVM (via Micrometer / client_java / jmx_exporter)
 # v1.12.0: Heap memory, GC 時間佔比, thread pool 監控
 #
-# 需要的 exporter（擇一；GC、heap、thread 三條規則兩種命名都讀）:
+# 需要的 exporter（擇一；GC、thread 兩條規則兩種命名都讀）:
 #   - Micrometer Prometheus (Spring Boot Actuator)
 #   - 或 https://github.com/prometheus/client_java 的 JVM 指標
-#   - 或 https://github.com/prometheus/jmx_exporter
+#   - 或 https://github.com/prometheus/jmx_exporter >= 1.0 的 javaagent（輸出與
+#     client_java 相同的名稱；< 1.0 的 jvm_memory_bytes_* 不再讀，沒有 heap 告警）
 #
 # GC 時間佔比（jvm_gc_time_percent，#4116）讀的是「最忙的那個 JVM」花在 GC 暫停的
 # 時間百分比，不是租戶各 JVM 的加總。
@@ -20,12 +21,36 @@
 #   Micrometer JvmThreadMetrics.java 在 v1.0.0／v1.0.11／v1.1.0 各 tag 的內容。
 #
 # >>> GENERATED:threshold-registry:pack-jvm — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
+# scripts/ops/exporter_capture_runtime.sh jvm）。其他版本或旗標組合沒有核對過。
+#   prometheus/client_java（跑在 eclipse-temurin 25.0.5.1_2-jdk 上）
+#     映像：eclipse-temurin@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec
+#     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
+#     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-instrumentation-jvm:1.10.0
+#     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-core:1.10.0
+#     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-model:1.10.0
+#     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-config:1.10.0
+#     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-exposition-textformats:1.10.0
+#     核對對象：映像本身（/metrics 由伺服器自己提供）；狀態：serving
+#   Micrometer（跑在 eclipse-temurin 25.0.5.1_2-jdk 上）
+#     映像：eclipse-temurin@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec
+#     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
+#     應用程式 classpath 上的函式庫：io.micrometer:micrometer-registry-prometheus:1.17.2
+#     應用程式 classpath 上的函式庫：io.micrometer:micrometer-core:1.17.2
+#     應用程式 classpath 上的函式庫：io.micrometer:micrometer-commons:1.17.2
+#     應用程式 classpath 上的函式庫：io.micrometer:micrometer-observation:1.17.2
+#     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-core:1.7.0
+#     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-model:1.7.0
+#     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-config:1.7.0
+#     應用程式 classpath 上的函式庫：io.prometheus:prometheus-metrics-exposition-textformats:1.7.0
+#     核對對象：映像本身（/metrics 由伺服器自己提供）；狀態：serving
+#
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   jvm_gc_time_percent: 10
 #       % of time — GC time warning: % of wall-clock time the busiest JVM of the tenant (per
 #       cluster) spends in GC pauses, averaged over 5m (#4116). Per JVM, never summed over JVMs: ten
 #       JVMs at 7.5% each read 7.5
-#       未啟用（可攜，待驗證）：這個值可跨部署沿用，但還沒通過出貨驗證（綁定 promtool 測試、登記廠商或共識依據），通過後才出貨
+#       未啟用（可攜，待驗證）：這個值可跨部署沿用，出貨依據已登記，還差綁定的 promtool 測試，通過後才出貨
 #   jvm_memory: 80
 #       % — Heap memory warning: the whole heap as % of its max, fullest JVM (#3928: pools summed
 #       before dividing)
@@ -96,13 +121,25 @@ groups:
       #     1.12.4 / 1.13.0 (not in 1.11.x). An older Micrometer reports those
       #     whole cycles as pauses and this reads high. (Read from
       #     JvmMemory.isConcurrentPhase at those tags, not run.)
+      #   - But Micrometer files "G1 Concurrent GC" there too, by its name, and
+      #     that bean times G1's Remark and Cleanup PAUSES: on JDK 21 its count
+      #     was the -Xlog:gc count of those two pauses (1082 = 544 + 538) and
+      #     its time their sum (709 ms against 712.9 ms). Its series is read
+      #     back in, or a Micrometer JVM reads lower than a client_java one
+      #     for the same pauses (#3833). Before 1.11 Micrometer tagged that
+      #     timer with action and cause only — no `gc` to select by — so on
+      #     an older Micrometer those pauses stay out and G1 reads low, as
+      #     before (JvmGcMetrics.java at v1.10.13 against v1.11.0).
       #   - rate() of a counter of seconds is seconds per second — a share of
       #     time; `100 *` makes it the percent the registry declares
       #     (tests/lint/test_threshold_unit_matches_rule_function.py).
       - record: tenant:jvm_gc_time:percent
         expr: |
           100 * max by(tenant, da_cluster) (
-            sum without(action, cause, gc) (rate(jvm_gc_pause_seconds_sum[5m]))
+            sum without(action, cause, gc) (
+              rate(jvm_gc_pause_seconds_sum[5m])
+              or rate(jvm_gc_concurrent_phase_time_seconds_sum{gc="G1 Concurrent GC"}[5m])
+            )
             or
             sum without(action, cause, gc) (rate(jvm_gc_collection_seconds_sum{gc!~".*Cycles"}[5m]))
           )
@@ -138,23 +175,15 @@ groups:
       #       (Read from OpenJ9's modronapi.cpp, not run.)
       #     G1, Serial, ZGC and non-generational Shenandoah read exactly
       #     (measured, JDK 21).
-      #   - The second branch reads the names jmx_exporter < 1.0 exports
-      #     (jvm_memory_bytes_used / jvm_memory_bytes_max); with only the first
-      #     the alert never fired for those deployments.
-      #   - Each branch is tagged before `or`, which otherwise keeps the left
-      #     sample when both carry the same label set.
+      #   - One name for every library checked (#3833): Micrometer,
+      #     client_java and the jmx_exporter javaagent >= 1.0. jmx_exporter
+      #     < 1.0 served jvm_memory_bytes_used / jvm_memory_bytes_max, which
+      #     this no longer reads: such a deployment gets no heap alert.
       - record: tenant:jvm_memory_used:percent
         expr: |
           max by(tenant, da_cluster) (
-            label_replace(
-              100 * sum without(id) (jvm_memory_used_bytes{area="heap"})
-                / sum without(id) (jvm_memory_max_bytes{area="heap", id!~"ZGC Young Generation|Shenandoah Young Gen"} > 0),
-              "mem_source", "current", "", "")
-            or
-            label_replace(
-              100 * jvm_memory_bytes_used{area="heap"}
-                / (jvm_memory_bytes_max{area="heap"} > 0),
-              "mem_source", "legacy", "", "")
+            100 * sum without(id) (jvm_memory_used_bytes{area="heap"})
+              / sum without(id) (jvm_memory_max_bytes{area="heap", id!~"ZGC Young Generation|Shenandoah Young Gen"} > 0)
           )
 
       # Live thread count (daemon + non-daemon), the JVM with the most threads
@@ -388,7 +417,7 @@ groups:
           (
             max without(instance, pod) (user_threshold_unset{pack="jvm"})
             and on(tenant)
-            (jvm_memory_used_bytes{job="tenant-exporters"} or jvm_memory_bytes_used{job="tenant-exporters"})
+            (jvm_memory_used_bytes{job="tenant-exporters"})
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

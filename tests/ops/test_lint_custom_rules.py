@@ -1835,6 +1835,13 @@ def _alert(expr, tenant="db-a"):
      "writes namespace"),
     ('mysql_up{tenant="db-a"} * on(tenant) group_left(namespace) kube_pod_info{namespace="db-a", tenant=""}',
      "writes namespace"),
+    # partition_tenant (ADR-040) is a label-flow alias, not a pin alias: the
+    # platform pack copies it into tenant, so a tenant's rule writing it is
+    # guarded the same way
+    ('label_replace(mysql_up{tenant="db-a"}, "partition_tenant", "db-b", "", "")',
+     "writes partition_tenant"),
+    ('mysql_up{tenant="db-a"} * on(tenant) group_left(partition_tenant) mysql_up{tenant="db-a"}',
+     "writes partition_tenant"),
     # a selector in an aggregation's parameter, a subquery, a unary minus
     ('quantile(scalar(max(y{tenant=~".*"})), mysql_up{tenant="db-a"})', "can read every tenant's series"),
     ('max_over_time(mysql_up[1h:5m]) == 0', "can read every tenant's series"),

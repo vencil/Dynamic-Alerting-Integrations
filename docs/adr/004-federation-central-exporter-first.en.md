@@ -61,9 +61,22 @@ The estimate at decision time was that about four in five enterprises run centra
 ```yaml
 # prometheus.yml (central cluster)
 scrape_configs:
-  - job_name: "threshold-exporter"
-    static_configs:
-      - targets: ["threshold-exporter:8080"]
+  - job_name: "platform-components"   # the local threshold-exporter: one target per pod, job from the Service name
+    kubernetes_sd_configs:
+      - role: endpointslice
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: keep
+        regex: "platform"
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
+        action: keepequal
+        target_label: __meta_kubernetes_endpointslice_port
+      - source_labels: [__meta_kubernetes_service_name]
+        target_label: job
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
 
   - job_name: "federation-edge-asia-1"
     honor_labels: true

@@ -298,7 +298,7 @@ func (m *TenantMerge) profileLayerNoticesFor(tid string, canonDeclared map[strin
 	declaredBy := make(map[string][]string)
 	fileOf := m.profileKeyFiles(name)
 	var out []string
-	fill := profileFill(canonicalView(profile), layer, canonDeclared, func(key string) {
+	fill := profileFill(profile, layer, canonDeclared, func(key string) {
 		f := fileOf[key]
 		declaredBy[f] = append(declaredBy[f], key)
 	})
@@ -393,15 +393,28 @@ func platformLayerNotice(file, tenantID, msg string) string {
 //
 // It is intentionally NOT the full L0..Ln cascade that ResolveEffective walks
 // (that one is parity-pinned to describe_tenant.py for the /effective
-// endpoint). For the flat conf.d layout the two coincide; nested-directory
-// _defaults.yaml cascades are out of scope here, matching the historical
-// loadMergedConfig behavior this consolidates.
+// endpoint). It merges no subdirectory `_defaults.yaml`, and it does not
+// need to for tenant-api: tenant-api only addresses tenant files in the
+// conf.d root (confd.ResolveTenantFile), and the chain /metrics walks for a
+// root tenant file is the root carrier alone, so the two coincide for every
+// tenant it merges. A tenant file below the root, merged here, gets the root
+// value where /metrics serves its subtree's (#4302). For GET this is pinned
+// by tenant-api's TestGetTenant_ResolvedMatchesExporterOnANestedTree; the
+// write gate never gets a tenant file below the root because the #2078
+// guard (ensureNotDeclaredElsewhereIn) compares the walker's answer with
+// AbsRoot/<base of the target>, and refuses any other. If tenant-api ever
+// reads tenant files below the root, this merge must take the chain /metrics
+// and /effective share (chainFromCarriers) instead.
 //
 // It is LoadRootPlatform + MergeTenantOverRootPlatform. ⚠️ The read can
 // block (see LoadRootPlatform); the tenant-api GET path calls the two halves
 // itself so it can bound and share the read.
-func MergeTenantWithRootDefaults(configDir, tenantID string, tenantData []byte) TenantMerge {
-	return MergeTenantOverRootPlatform(LoadRootPlatform(configDir), tenantID, tenantData)
+//
+// at is the instant the merge answers for: a value whose `expires:` has
+// passed at at is merged as if not written (#4263). Required: a zero at
+// panics (mustAt, #4458) — the caller takes the instant once, at its entry.
+func MergeTenantWithRootDefaults(configDir, tenantID string, tenantData []byte, at time.Time) TenantMerge {
+	return MergeTenantOverRootPlatform(LoadRootPlatform(configDir), tenantID, tenantData, at)
 }
 
 // RootPlatform is ONE read of a conf.d root's platform surface — the
@@ -441,15 +454,17 @@ func LoadRootPlatform(configDir string) RootPlatform {
 // file it replaces alike, the ADR-038 decision 12 ratchet's two sides — judge
 // a tenant's values on (#3267).
 func DecodeTenantBody(data []byte) (ThresholdConfig, error) {
-	if err := judgeConfFile(data); err != nil {
+	doc, err := judgeConfDoc(data)
+	if err != nil {
 		return ThresholdConfig{}, err
 	}
-	return decodeConfigFile(data, false)
+	return decodeConfigFile(data, doc, false)
 }
 
 // MergeTenantOverRootPlatform is MergeTenantWithRootDefaults over a root
-// surface already read by LoadRootPlatform. It reads no file.
-func MergeTenantOverRootPlatform(root RootPlatform, tenantID string, tenantData []byte) TenantMerge {
+// surface already read by LoadRootPlatform. It reads no file. at is
+// MergeTenantWithRootDefaults' (required).
+func MergeTenantOverRootPlatform(root RootPlatform, tenantID string, tenantData []byte, at time.Time) TenantMerge {
 	// Decode the tenant body into the typed config. A decode error contributes
 	// no overrides (the historical behavior: the merge loop was guarded by
 	// `err == nil`); YAML validity is the caller's gate.
@@ -467,7 +482,7 @@ func MergeTenantOverRootPlatform(root RootPlatform, tenantID string, tenantData 
 		tenantCfg = ThresholdConfig{}
 	}
 
-	merged := mergeTenantAt(root.r, tenantCfg, time.Time{})
+	merged := mergeTenantAt(root.r, tenantCfg, at)
 
 	// #3504: no fallback. A file whose decode does not declare tenantID gives
 	// tenantID nothing, exactly as /metrics reads it: the exporter takes a
@@ -515,8 +530,10 @@ func MergeTenantOverRootPlatform(root RootPlatform, tenantID string, tenantData 
 // stricter than GET, never looser. Its Notices can differ both ways: fewer
 // platform/profile ones for that key, and the tenant layer's own Notices on
 // the null key itself (e.g. the rename notice for a legacy spelling).
-func MergeParsedTenantWithRootDefaults(configDir string, tenantCfg ThresholdConfig) TenantMerge {
-	return mergeTenantAt(loadRootPlatform(configDir), tenantCfg, time.Time{})
+//
+// at is MergeTenantWithRootDefaults' (required).
+func MergeParsedTenantWithRootDefaults(configDir string, tenantCfg ThresholdConfig, at time.Time) TenantMerge {
+	return mergeTenantAt(loadRootPlatform(configDir), tenantCfg, at)
 }
 
 // mergeTenantConfig is the shared core behind both Merge*TenantWithRootDefaults
@@ -974,15 +991,13 @@ func rootCarrierOf(scan *TreeScan) (path string, data []byte, ok bool) {
 }
 
 // mergeTenantAt is the per-tenant merge (mergeTenantConfig, then the
-// profiles) answering for at (zero = time.Now()): run on the platform files
+// profiles) answering for at (required: mustAt, #4458): run on the platform files
 // and the tenant body with what expired at at left out, and — when they hold
 // a time-boxed value — twice more for decideExpiry, exactly as the tree's
 // build does (#4263). own keeps the body as written: the write check judges
 // what the tenant wrote.
 func mergeTenantAt(root rootPlatform, tenantCfg ThresholdConfig, at time.Time) TenantMerge {
-	if at.IsZero() {
-		at = time.Now()
-	}
+	at = mustAt(at)
 	run := func(keep expiryKeep) TenantMerge {
 		body := tenantCfg
 		body.Tenants, _ = filterBodies(tenantCfg.Tenants, keep)

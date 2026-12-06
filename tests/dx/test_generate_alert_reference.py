@@ -475,9 +475,13 @@ class TestMainCLI:
         assert "No alerts" in err
 
 
-def test_a_pack_with_exporters_names_its_checked_exporter_and_flags() -> None:
+def test_a_pack_with_exporters_names_its_checked_exporter_and_flags(monkeypatch) -> None:
     """#3833: the flags the registry entry says a pack's alerts need reach the
-    tenant-facing reference, from the registry — not only the pack header."""
+    tenant-facing reference, from the registry — not only the pack header. A
+    pack without `exporters:` (synthetic: rabbitmq's entry less that field)
+    gets no note."""
+    monkeypatch.setitem(gar.THRESHOLD_PACKS, "rabbitmq",
+                        {k: v for k, v in gar.THRESHOLD_PACKS["rabbitmq"].items() if k != "exporters"})
     entry = gar.THRESHOLD_PACKS["postgresql"]["exporters"][0]
     assert entry["flags"], "the postgresql entry needs a flag for this test to bite"
     for lang in ("zh", "en"):
@@ -485,10 +489,92 @@ def test_a_pack_with_exporters_names_its_checked_exporter_and_flags() -> None:
         assert entry["name"] in text and entry["tag"] in text
         for flag in entry["flags"]:
             assert f"`{flag}`" in text, (lang, flag)
-    assert gar.exporter_note("redis", "zh") == []
-    md = gar.generate_markdown_zh({"postgresql": [], "redis": []})
+    assert gar.exporter_note("rabbitmq", "zh") == []
+    md = gar.generate_markdown_zh({"postgresql": [], "rabbitmq": []})
     section = md.split("## PostgreSQL Rule Pack", 1)[1].split("\n## ", 1)[0]
     assert "--collector.postmaster" in section
-    md_en = gar.generate_markdown_en({"postgresql": [], "redis": []})
+    md_en = gar.generate_markdown_en({"postgresql": [], "rabbitmq": []})
     section_en = md_en.split("## PostgreSQL Rule Pack", 1)[1].split("\n## ", 1)[0]
     assert "--collector.postmaster" in section_en
+
+
+def test_an_address_flag_is_named_as_a_flag_the_tenant_sets() -> None:
+    """An exporter that takes its server only as a flag (`address_flag:`) runs
+    with no data without it — the reference names it like any other flag."""
+    flagged = [p for p, m in gar.THRESHOLD_PACKS.items()
+               if any(e.get("address_flag") for e in m.get("exporters") or [])]
+    assert flagged, "no pack has an address_flag for this test to bite"
+    for pack in flagged:
+        for e in gar.THRESHOLD_PACKS[pack]["exporters"]:
+            if e.get("address_flag"):
+                assert f"`{e['address_flag']}=<伺服器位址>`" in "\n".join(gar.exporter_note(pack, "zh"))
+                assert f"`{e['address_flag']}=<server address>`" in "\n".join(gar.exporter_note(pack, "en"))
+
+
+def test_start_arguments_are_one_span_in_order() -> None:
+    """`--` and the overrides after it are positional (clickhouse-server): the
+    reference shows them as one span, in the registry's order, not a list."""
+    entry = gar.THRESHOLD_PACKS["clickhouse"]["exporters"][0]
+    assert entry["flags"][0] == "--"
+    for lang in ("zh", "en"):
+        assert f"`{' '.join(entry['flags'])}`" in "\n".join(gar.exporter_note("clickhouse", lang)), lang
+
+
+# ---------------------------------------------------------------------------
+# The trigger cell is never cut mid-sentence (#4533)
+# ---------------------------------------------------------------------------
+
+_REPO_RULE_PACKS = Path(__file__).resolve().parents[2] / "rule-packs"
+
+
+def test_no_alert_in_the_reference_has_its_trigger_condition_cut() -> None:
+    """The reference's trigger cell shows the first sentence of
+    ``platform_summary`` or ``description`` up to the generator's limit
+    (TRIGGER_CONDITION_LIMIT): an alert whose sentence runs past it shows an
+    on-call reader half a condition. Such an alert needs a
+    ``platform_summary`` whose first sentence fits (#4533). Judged by the
+    generator's own cut, so the limit is never restated here. An empty cell
+    (neither annotation, or only whitespace before the break) is refused too.
+
+    NOT COVERED: whether the first sentence is the whole condition. A
+    qualifier the alert depends on, written after the break (`X stopped —
+    while the database answers`), is cut off and not caught: that is a
+    question of meaning, which no string check here answers."""
+    packs = gar.load_rule_packs(str(_REPO_RULE_PACKS))
+    alerts = [(pack, a) for pack, al in packs.items() for a in al]
+    assert len(alerts) > 50, "the real packs were not read"
+    empty = sorted(f"{pack}/{a['name']}" for pack, a in alerts
+                   if not gar.trigger_condition_text(a).strip())
+    assert empty == [], (
+        "the ALERT-REFERENCE trigger cell is empty for these: give each a description "
+        f"(and description_zh) or a platform_summary (and platform_summary_zh): {empty}")
+    cut = sorted(f"{pack}/{a['name']} ({'platform_summary' if a['platform_summary'] else 'description'}: "
+                 f"{len(gar._trigger_source(a).split(gar.TRIGGER_SENTENCE_BREAK)[0])} chars)"
+                 for pack, a in alerts if gar.trigger_condition_cut(a))
+    assert cut == [], (
+        f"the ALERT-REFERENCE trigger cell cuts these at {gar.TRIGGER_CONDITION_LIMIT} characters; "
+        "give each a platform_summary (and platform_summary_zh) whose text before the first "
+        f"'{gar.TRIGGER_SENTENCE_BREAK}' fits: {cut}")
+
+
+_LIMIT = gar.TRIGGER_CONDITION_LIMIT
+_BREAK = gar.TRIGGER_SENTENCE_BREAK
+
+
+@pytest.mark.parametrize("text, cut", [
+    ("x" * _LIMIT, False),
+    ("x" * (_LIMIT + 1), True),
+    ("x" * (_LIMIT - 10) + f" {_BREAK} " + "y" * (2 * _LIMIT), False),
+])
+def test_the_cut_is_the_cells_own(text: str, cut: bool) -> None:
+    """trigger_condition_cut answers for exactly the text the cell shows."""
+    alert = {"description": text, "platform_summary": ""}
+    assert gar.trigger_condition_cut(alert) is cut
+    shown = gar.trigger_condition_text(alert)
+    assert (shown != text.split(gar.TRIGGER_SENTENCE_BREAK)[0]) is cut
+
+
+def test_a_fitting_platform_summary_uncuts_a_long_description() -> None:
+    alert = {"description": "d" * (3 * _LIMIT), "platform_summary": f"short condition {_BREAK} detail"}
+    assert not gar.trigger_condition_cut(alert)
+    assert gar.trigger_condition_text(alert) == "short condition "

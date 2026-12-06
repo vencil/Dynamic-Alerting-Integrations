@@ -90,15 +90,16 @@ jobs:
         uses: actions/checkout@v6
       - name: Start pinned VictoriaMetrics (vmsingle)
         if: steps.scope.outputs.run == 'true'
-        # Digest-pinned per the supply-chain policy (#851). On a VM_VERSION bump, update this
-        # image+digest ALONGSIDE tests/rulepacks/vm_engine_version + ci.yml VMUTILS_SHA256 (see
-        # docs/internal/backend-compat-baseline.md "版本 pin 單一 SSOT"). If you forget, the
-        # anchor's test_engine_version_matches_pin fails loudly (live vmsingle version != pin).
+        # Digest-pinned per the supply-chain policy (#851): tag and digest come from
+        # tests/rulepacks/vm_engine_version. A digest left at the old version on a bump makes
+        # the anchor's test_engine_version_matches_pin fail (live vmsingle version != pin).
         # -retentionPeriod=100y: the anchor ingests at a FIXED 2023 epoch for determinism; VM's
         # default 1-month retention would silently drop those samples.
         run: |
+          set -euo pipefail
+          . tests/rulepacks/vm_engine_version
           docker run -d --name vm-anchor -p 8428:8428 \
-            docker.io/victoriametrics/victoria-metrics:v1.146.0@sha256:b8703ff12ed437effad4fc36492fec14824277f2890a5876b8a9e6cfe5139839 \
+            "docker.io/victoriametrics/victoria-metrics:v${VM_VERSION}@${VMSINGLE_IMAGE_DIGEST}" \
             -retentionPeriod=100y
           for i in $(seq 1 30); do
             curl -fsS http://localhost:8428/health >/dev/null 2>&1 && { echo "VM up"; exit 0; }

@@ -60,6 +60,9 @@
       "enum": ["enable", "disable", null],
       "description": "Whether Vector copies the tenant's own platform logs into its log partition (ADR-021): `enable`, or `disable` (the default). Only a tenant that also holds an AccountID in tenant-api's ledger is projected."
     },
+    "_partition_owners": {
+      "description": "The partitions of a shared database instance this tenant (the one its exporter's series belong to) hands to other tenants: a list of {instance, label, value, tenant}, the partition label (tablespace) matched by its exact value. Served as da_partition_owner{tenant, partition_instance, tablespace, partition_tenant}; the Oracle and DB2 tablespace rules move the matching series to partition_tenant (ADR-040)."
+    },
     "_routing_defaults": {
       "$ref": "tenant-config.schema.json#/definitions/routingDefaults",
       "title": "Default routing inherited by all tenants under this directory",

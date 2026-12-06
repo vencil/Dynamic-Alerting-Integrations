@@ -16,16 +16,12 @@
   (function() {
     var vendorBase = 'vendor/';
     var cdn = {
-      tailwind:  'https://cdn.tailwindcss.com',
       react:     'https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js',
-      reactDom:  'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js',
-      lucide:    'https://unpkg.com/lucide-react@0.436.0/dist/umd/lucide-react.min.js'
+      reactDom:  'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js'
     };
     var local = {
-      tailwind:  vendorBase + 'tailwindcss.js',
       react:     vendorBase + 'react.production.min.js',
-      reactDom:  vendorBase + 'react-dom.production.min.js',
-      lucide:    vendorBase + 'lucide-react.min.js'
+      reactDom:  vendorBase + 'react-dom.production.min.js'
     };
     // Probe local vendor via sync XHR (fast, same-origin only)
     var useLocal = false;
@@ -53,12 +49,12 @@
     }
   })();
 </script>
-<script>document.write('<scr'+'ipt src="'+window.__DA_VENDOR.tailwind+'"><\/scr'+'ipt>')</script>
+<!-- Tailwind CSS, generated at build time from the tool sources
+     (tools/portal/tailwind-build.mjs, ADR-015): no script, no CDN. Dark mode
+     is <html data-theme> alone; tailwind.config.mjs makes `dark:` a variant
+     that never matches, and the build fails on any such rule. -->
+<link rel="stylesheet" href="../assets/dist/tailwind.css">
 <script>
-  // Dark mode is <html data-theme> alone (ADR-015): Tailwind's darkMode is
-  // not configured and the class `dark` is never set. Unset, the CDN's
-  // default makes a `dark:` class follow the OS colour scheme, not the
-  // theme toggle — the jsx-no-dark-variant hook keeps them out of the portal.
   // Theme toggle: Light / Dark / System (three-state)
   // Priority: localStorage > System preference > Light
   (function() {
@@ -70,13 +66,13 @@
     window.__DA_THEME_PREF = pref;
   })();
 </script>
-<!-- TD-030z: React + ReactDOM are bundled INSIDE each tool's dist file
-     (no longer loaded here); Babel-standalone is removed entirely (no
-     in-browser JSX transforms). lucide-react remains as a CDN global so
-     bundles can virtualize its imports without 200KB of icon payload. -->
+<!-- TD-030z: React + ReactDOM are bundled INSIDE each tool's dist file;
+     Babel-standalone is removed entirely (no in-browser JSX transforms).
+     lucide-react icons are bundled too, from tools/portal's lockfile: only
+     the icons a tool imports ship, and no icon script comes from a CDN
+     (#4527). -->
 <script>document.write('<scr'+'ipt src="'+window.__DA_VENDOR.react+'"><\/scr'+'ipt>')</script>
 <script>document.write('<scr'+'ipt src="'+window.__DA_VENDOR.reactDom+'"><\/scr'+'ipt>')</script>
-<script>document.write('<scr'+'ipt src="'+window.__DA_VENDOR.lucide+'" onerror="console.warn(\'lucide-react unavailable, using fallback icons\')"><\/scr'+'ipt>')</script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -790,28 +786,6 @@ window.__checkFlowGate = function(el) {
     if (e.target === overlay) overlay.style.display = 'none';
   });
 })();
-
-// Fallback SVG icons when lucide-react CDN is unavailable
-window.__iconFallback = function(name) {
-  var paths = {
-    Copy: 'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2 M8 2h8v4H8z',
-    RefreshCw: 'M23 4v6h-6 M1 20v-6h6 M3.51 9a9 9 0 0 1 14.85-3.36L23 10 M1 14l4.64 4.36A9 9 0 0 0 20.49 15',
-    ChevronDown: 'M6 9l6 6 6-6',
-    ChevronUp: 'M18 15l-6-6-6 6',
-    Check: 'M20 6L9 17l-5-5',
-    AlertTriangle: 'M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z M12 9v4 M12 17h.01',
-  };
-  return function(props) {
-    var size = (props && props.size) || 16;
-    return React.createElement('svg', {
-      width: size, height: size, viewBox: '0 0 24 24',
-      fill: 'none', stroke: 'currentColor', strokeWidth: 2,
-      strokeLinecap: 'round', strokeLinejoin: 'round',
-      className: props && props.className,
-      style: props && props.style,
-    }, React.createElement('path', { d: paths[name] || 'M12 12h.01' }));
-  };
-};
 </script>
 </body>
 </html>

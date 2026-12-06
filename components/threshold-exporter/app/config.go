@@ -194,8 +194,12 @@ type builtinCommit struct {
 // per-file SHA-256 tracking + parsed config cache → only changed files are
 // re-parsed on each reload cycle, then all cached partials are merged.
 type ConfigManager struct {
-	path       string // file path or directory path
-	isDir      bool   // true = directory mode
+	path  string // file path or directory path
+	isDir bool   // true = directory mode
+	// decodeSrc is the path-encoded ConfigMap mount that path is decoded
+	// from before each walk (-config-decode-dir, #4266; config_decode.go).
+	// "" = path is read as it is.
+	decodeSrc  string
 	mu         sync.RWMutex
 	config     *ThresholdConfig
 	loaded     bool
@@ -238,7 +242,9 @@ type ConfigManager struct {
 	//
 	// ⛔ Taken ONLY at the outermost reload entries (fireDebounced, the
 	// window<=0 branch of triggerDebouncedReload, and the single-file
-	// tick's reload, #4263). sync.Mutex is not
+	// tick's reload, #4263) — and, in decode mode (#4266), around the watch
+	// tick's decode of the ConfigMap mount and its walk (detectChange), the
+	// one write to the tree a reload reads. sync.Mutex is not
 	// reentrant, and the reload internals call each other (diffAndReload →
 	// Load, incrementalLoadFrom → fullDirLoadFrom, …), so taking it lower
 	// down would self-deadlock. Lock order: reloadMu is the OUTERMOST lock —
@@ -286,6 +292,21 @@ type ConfigManager struct {
 	// Per-manager, set before the tick, read on the reloading goroutine —
 	// same contract as onReloadTenantParse.
 	reloadMergeRead func(absPath string) ([]byte, error)
+
+	// walkNow is the conf.d walk's clock, nil in production (= time.Now;
+	// #4458): the instant the mtime fast-path ages a file's KERNEL mtime
+	// against (config.TreeScanMtimeGuard). Deliberately not `clock`: a
+	// clockwork.FakeClock is not comparable to kernel mtimes, so wiring the
+	// walk to it would turn every fake-clock test into a cold re-read. A
+	// test that depends on whether a file is inside or past the guard sets
+	// it from the file's own mtime (pinWalkClock), so the verdict no longer
+	// rides on how long the test took or on what the wall clock reads.
+	// It is the walk's whole clock (ScanOptions.Now), so it also stamps
+	// ObserveScanElapsed and SetLastScanComplete: a test that pins it reads
+	// the file's mtime back from the last-scan-complete gauge.
+	// Per-manager, set before the tick, read on the reloading goroutine —
+	// same contract as onReloadTenantParse.
+	walkNow func() time.Time
 
 	// clock abstracts time.NewTicker / time.AfterFunc so tests can drive
 	// the WatchLoop ticker + debounce timer deterministically with a
@@ -644,7 +665,7 @@ func (m *ConfigManager) installConfig(
 
 // rejectDuplicateTenant forwards to config.RejectDuplicateTenant
 // (pkg/config/loaddir.go), the issue-#127 hard reject every full load shares
-// with config.LoadDir (#1988).
+// with config.LoadDirAt (#1988).
 func rejectDuplicateTenant(scan *treeScan) error { return config.RejectDuplicateTenant(scan) }
 
 // Load loads config from either a single file or a directory.
@@ -660,7 +681,11 @@ func rejectDuplicateTenant(scan *treeScan) error { return config.RejectDuplicate
 // already runs the same ApplyProfiles + issue-#127 duplicate-tenant reject +
 // commitConfig sequence this path used to inline (mergePartialConfigs
 // initialises every map).
-func (m *ConfigManager) Load() error {
+//
+// #4414: every call re-Sets da_config_last_reload_successful — 1 when it
+// commits, 0 when it fails (the last good config keeps serving).
+func (m *ConfigManager) Load() (err error) {
+	defer func() { m.getMetrics().SetLastReloadSuccessful(err == nil) }()
 	if m.isDir {
 		return m.fullDirLoad()
 	}
@@ -1600,11 +1625,16 @@ func tenantExists(exists map[string]struct{}, tenant string) bool {
 // full load on a warm manager still takes the mtime fast-path and reuses
 // its parsed partials; on a cold manager every file is read and cached.
 func (m *ConfigManager) fullDirLoad() error {
+	// #4266: the cold path takes no reloadMu (production runs it once,
+	// before WatchLoop), so the decode needs none here either.
+	if err := m.prepareScanRoot(); err != nil {
+		return err
+	}
 	m.mu.RLock()
 	tree := m.flat.tree
 	m.mu.RUnlock()
 
-	scan, err := scanDirTree(m.path, tree, m.getMetrics(), m.getLogger())
+	scan, err := scanDirTreeAt(m.path, tree, m.getMetrics(), m.getLogger(), m.walkClock())
 	if err != nil {
 		return err
 	}
@@ -2094,6 +2124,8 @@ func (m *ConfigManager) tickOnce() {
 			// (/ready stays 200 by decision). The counter is the only
 			// alertable trace; reload_trigger_total must NOT move here.
 			m.getMetrics().IncScanFailure(err)
+			// #4414: no config can be loaded from the tree as it stands.
+			m.getMetrics().SetLastReloadSuccessful(false)
 			return
 		}
 		if changed {
@@ -2113,6 +2145,9 @@ func (m *ConfigManager) tickOnce() {
 			m.triggerDebouncedReload(reasonThresholdExpiry)
 			return
 		}
+		// #4414: the tree is the committed one again (a failed reload's
+		// change was reverted, say), so the committed config answers for it.
+		m.getMetrics().SetLastReloadSuccessful(true)
 		// #2100: nothing moved, so no reload will run — but a tenant whose
 		// merged_hash a previous reload could not read is still stale.
 		m.retryFailedMergedHashes()
@@ -2123,6 +2158,9 @@ func (m *ConfigManager) tickOnce() {
 	_, hash, err := loadFile(m.path)
 	if err != nil {
 		m.getLogger().Printf("WARN: cannot check config %s: %v", m.path, err)
+		// #4414: the file cannot be read or parsed: no config can be
+		// loaded from it, and the last good one keeps serving.
+		m.getMetrics().SetLastReloadSuccessful(false)
 		return
 	}
 
@@ -2134,6 +2172,11 @@ func (m *ConfigManager) tickOnce() {
 	// longer answers for the clock (its next `expires:`, or the clock set
 	// back before the last one) — unless the expiry reload is already
 	// pending, which this tick would only push back.
+	if !changed {
+		// #4414: the file is the committed one (a broken edit reverted).
+		// An expiry reload below re-Sets it again.
+		m.getMetrics().SetLastReloadSuccessful(true)
+	}
 	if changed || (m.expiredCommit() && !m.debouncePending()) {
 		m.getLogger().Printf("Config changed, reloading...")
 		// The expiry timer reloads this file too (triggerDebouncedReload,
@@ -2183,6 +2226,18 @@ func (m *ConfigManager) tickOnce() {
 // Caller responsibilities: log the (warning-level) error, and on
 // changed=true call triggerDebouncedReload(reason).
 func (m *ConfigManager) detectChange() (bool, string, error) {
+	// #4266: in decode mode the tick holds reloadMu from the decode of the
+	// ConfigMap mount to the end of its walk: the decode is the one write to
+	// the tree a reload reads, and the walk then sees exactly the generation
+	// it decoded (a reload cannot decode a newer one under it). A kubelet
+	// `..data` swap therefore reaches the tree this walk compares.
+	if m.decodeSrc != "" {
+		m.reloadMu.Lock()
+		defer m.reloadMu.Unlock()
+	}
+	if err := m.prepareScanRoot(); err != nil {
+		return false, "", err
+	}
 	m.mu.RLock()
 	tree := m.flat.tree
 	prevHash := m.lastHash
@@ -2190,7 +2245,7 @@ func (m *ConfigManager) detectChange() (bool, string, error) {
 	priorHierHashes := m.hierarchy.hashes
 	m.mu.RUnlock()
 
-	scan, err := scanDirTree(m.path, tree, m.getMetrics(), m.getLogger())
+	scan, err := scanDirTreeAt(m.path, tree, m.getMetrics(), m.getLogger(), m.walkClock())
 	// A duplicate tenant is a scan error in BOTH modes (#2452). Flat mode
 	// used to ignore the Conflict here: the composite hash still moved, so
 	// every tick scheduled a reload and the reload's own scan rejected it —
@@ -2281,7 +2336,10 @@ func (m *ConfigManager) detectConfigSource() (configSource, gitCommit string) {
 
 	// Check for .git-revision file (written by git-sync sidecar)
 	var searchDir string
-	if m.isDir {
+	if m.decodeSrc != "" {
+		// #4266: the decoded tree holds no hidden file; the mount does.
+		searchDir = m.decodeSrc
+	} else if m.isDir {
 		searchDir = m.path
 	} else {
 		searchDir = filepath.Dir(m.path)

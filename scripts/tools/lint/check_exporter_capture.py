@@ -58,9 +58,15 @@ with `exporters:` has a driver the runtime script can source.
   * Series that only appear under conditions the captured states do not
     produce. The states are the registry's; what each means is the pack's
     driver (scripts/ops/exporter_capture/<pack>.sh).
-  * The labels Prometheus adds at scrape time (`job`, `instance`, `tenant`):
-    the capture is the exporter's own /metrics, so a selector matching on one
-    of those reads as "no series matches" — a finding, not a pass.
+  * The value of a target label Prometheus adds at scrape time. `job` IS
+    added, as the scrape contract's one value
+    (`_lib_metric_sources.TENANT_EXPORTER_JOB`): every tenant rule pack is
+    scraped by that job, and the liveness rules select it. `tenant` is
+    added too, as SCRAPED_TENANT — present, value unknown: every tenant
+    scrape config writes it (tests/k8s/test_tenant_scrape_contract.py), so
+    `tenant!=""` selects and `tenant="<some id>"` does not. `instance` is not
+    added: a selector matching on it reads as "no series matches" — a
+    finding, not a pass.
 
 Usage:
   check_exporter_capture.py                 # static half (0 ok / 1 finding / 2 cannot run)
@@ -80,6 +86,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ops"))
 import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat)
 import _lib_consumer_read  # noqa: E402  (rule packs and selectors as Prometheus reads them)
+from _lib_metric_sources import TENANT_EXPORTER_JOB  # noqa: E402  (the scrape job, #3720)
 import _registry_lib as registry_lib  # noqa: E402
 from _lib_exitcodes import Report  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
@@ -106,19 +113,7 @@ COVERED_ELSEWHERE: dict[str, str] = {
 #: `exporters:` or `queries:` must leave; a registry pack that is in neither
 #: this table, COVERED_ELSEWHERE nor checked is an error. The list can only
 #: shrink or stay justified.
-_PILOT = ("not yet checked against a real exporter: the PostgreSQL pack is the #3833 pilot "
-          "(owner ruling 2026-11-28), the remaining packs wait on its numbers")
-UNVERIFIED: dict[str, str] = {
-    "mariadb": _PILOT,
-    "redis": _PILOT,
-    "mongodb": _PILOT + "; #4354 lists two names no percona/mongodb_exporter version serves together",
-    "elasticsearch": _PILOT,
-    "clickhouse": _PILOT,
-    "kafka": _PILOT,
-    "rabbitmq": _PILOT,
-    "jvm": _PILOT,
-    "nginx": _PILOT,
-}
+UNVERIFIED: dict[str, str] = {}
 
 
 class CannotRun(Exception):
@@ -187,13 +182,21 @@ def capture_ids(entries: list[dict]) -> list[str]:
 
 def plan_lines(doc: dict, pack: str) -> list[str]:
     """What the runtime script must start for *pack*, one `<word> <value>` per
-    line: per exporter `exporter <index>`, `name`, `image` and `server` (both
-    `<image>:<tag>@<digest>`), a `flag` line per flag, a `state` line per state."""
+    line: per exporter `exporter <index>`, `name`, `image` and — unless the
+    image is the server itself — `server` (both `<image>:<tag>@<digest>`), a
+    `flag` line per flag, `address_flag` when the entry has one, a `config`
+    line per line of the entry's `config:`, a `jar <coordinates> <sha256>`
+    line per entry of its `jars:`, a `state` line per state."""
     lines = []
     for i, e in enumerate(_entries(doc, pack)):
-        lines += [f"exporter {i}", f"name {e['name']}", f"image {registry_lib.image_ref(e)}",
-                  f"server {registry_lib.image_ref(e['server'])}"]
+        lines += [f"exporter {i}", f"name {e['name']}", f"image {registry_lib.image_ref(e)}"]
+        if e.get("server"):
+            lines.append(f"server {registry_lib.image_ref(e['server'])}")
         lines += [f"flag {f}" for f in e["flags"]]
+        if e.get("address_flag"):
+            lines.append(f"address_flag {e['address_flag']}")
+        lines += [f"config {c}" for c in e.get("config") or []]
+        lines += [f"jar {j['coordinates']} {j['sha256']}" for j in e.get("jars") or []]
         lines += [f"state {s}" for s in e["states"]]
     return lines
 
@@ -234,6 +237,38 @@ def parse_exposition(text: str) -> "list[tuple[str, dict[str, str], float]]":
         labels = {k: re.sub(r'\\[\\"n]', lambda e: _UNESCAPE[e.group(0)], v)
                   for k, v in _LABEL.findall(m.group(2) or "")}
         out.append((m.group(1), labels, float(m.group(3))))
+    return out
+
+
+#: The target labels the tenant exporter scrape contract sets on every series
+#: (check_scrape_reachability.tenant_scrape_contract): `job` is the contract's
+#: one value, `tenant` comes from relabeling, `instance` from Prometheus.
+TARGET_LABELS = ("job", "instance", "tenant")
+
+#: The `tenant` a capture's series carry once scraped: the scrape contract
+#: guarantees the label, never its value — no rule pack names a tenant (it
+#: may not: tenant-agnostic), so no selector should select this one value.
+SCRAPED_TENANT = "__scraped_tenant__"
+
+
+def as_scraped(labels: dict[str, str]) -> dict[str, str]:
+    """*labels* as Prometheus stores them after the tenant exporter job scrapes
+    the series. An exposed label named like a target label is renamed
+    `exported_<name>` (honor_labels is off); `job` is then the job's and
+    `tenant` SCRAPED_TENANT (present, value unknown), while `instance` has no
+    value a capture could know — a selector matching on it selects nothing."""
+    # Prometheus' own order: the exposed labels that are not target labels
+    # stay; a target label's value moves to `exported_<name>`, and when that
+    # is taken too, `exported_` is prefixed again until the name is free.
+    out = {k: v for k, v in labels.items() if k not in TARGET_LABELS}
+    for name in TARGET_LABELS:
+        if name in labels:
+            moved = f"exported_{name}"
+            while moved in out:
+                moved = f"exported_{moved}"
+            out[moved] = labels[name]
+    out["job"] = TENANT_EXPORTER_JOB
+    out["tenant"] = SCRAPED_TENANT
     return out
 
 
@@ -334,7 +369,8 @@ def _why(node: dict, captures: dict) -> str:
         return "no series of any capture matches"
     if not seen_in:
         return f"the family {name} is in no capture ({', '.join(captures)})"
-    carried = {k for samples in captures.values() for n, lb, _ in samples if n == name for k in lb}
+    carried = {k for samples in captures.values() for n, lb, _ in samples if n == name
+               for k in as_scraped(lb)}
     absent = sorted({m["name"] for m in node.get("matchers") or []
                      if m["name"] != "__name__" and m["name"] not in carried})
     what = (f"no series of {name} carries the label {', '.join(absent)}" if absent
@@ -375,8 +411,9 @@ def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path |
             matched_on |= {m["name"] for m in node.get("matchers") or []} - {"__name__"}
             if i < len(trees):
                 pending.setdefault(node.get("name") or "", set()).add((i, node["start"]))
-    # The schema gives every presence selector a metric name.
-    presence_names = {re.match(r"[A-Za-z_:][A-Za-z0-9_:]*", s).group(0) for s in presence}
+    # The metric each presence selector names, off its parse tree (#4264): a
+    # name read off the text missed `{__name__="x"}`.
+    presence_names = {n for t in presence_trees for n in _lib_consumer_read.shape_metric_names(t)}
     matched: set[tuple[int, int]] = set()
     presence_in: dict[str, bool] = dict.fromkeys(captures, not presence)
     for cid, samples in captures.items():
@@ -385,7 +422,7 @@ def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path |
             need_presence = not presence_in[cid] and name in presence_names
             if not (wanted or need_presence):
                 continue
-            whole = {**dict.fromkeys(matched_on, ""), **labels}
+            whole = {**dict.fromkeys(matched_on, ""), **as_scraped(labels)}
             hits = _lib_consumer_read.promql_selectors(series_text(name, whole), exprs + presence, binary)
             for i, found in enumerate(hits[:len(exprs)]):
                 matched |= {(i, h["start"]) for h in found}
@@ -488,8 +525,8 @@ def main() -> "int | Report":
         if args.pack:
             captures = read_captures(args.capture, capture_ids(_entries(doc, args.pack)))
             found = {args.pack: capture_findings(args.pack, doc, captures)}
-            what = (f"every raw selector of the {args.pack} pack is served by its pinned exporter "
-                    f"({', '.join(captures)})")
+            what = (f"every raw selector of the {args.pack} pack is served by its pinned "
+                    f"exporter ({', '.join(captures)})")
         else:
             found = {"registry": coverage_problems(doc) + driver_problems(doc)}
             checked = sorted(registry_lib.pack_exporters(doc))

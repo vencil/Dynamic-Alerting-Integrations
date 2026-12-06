@@ -1,6 +1,6 @@
 package main
 
-// LoadDir tests — directory-mode YAML scanning, deep-merge, boundary-rule
+// LoadDirAt tests — directory-mode YAML scanning, deep-merge, boundary-rule
 // enforcement, hash-change detection, hidden-file skip, _critical suffix
 // parsing. Split out of config_test.go in PR-2; shared helpers live in
 // config_test.go.
@@ -16,7 +16,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// region DirectoryLoading — LoadDir tests and file hashing
+// region DirectoryLoading — LoadDirAt tests and file hashing
 
 func TestConfigManager_LoadFileWithStateFilters(t *testing.T) {
 	content := `
@@ -100,7 +100,7 @@ tenants:
 
 	mgr := NewConfigManager(dir)
 	if err := mgr.Load(); err != nil {
-		t.Fatalf("LoadDir failed: %v", err)
+		t.Fatalf("LoadDirAt failed: %v", err)
 	}
 
 	if mgr.Mode() != "directory" {
@@ -158,7 +158,7 @@ tenants:
 
 	mgr := NewConfigManager(dir)
 	if err := mgr.Load(); err != nil {
-		t.Fatalf("LoadDir failed: %v", err)
+		t.Fatalf("LoadDirAt failed: %v", err)
 	}
 
 	cfg := mgr.GetConfig()

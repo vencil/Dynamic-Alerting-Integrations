@@ -46,12 +46,23 @@ k8s/**. Each leaf is classified:
                           count as keeping it unless they drop the label, and
                           each job's namespace keep regex picks the namespaces
                           probed), a label-keeping job whose `job` is not
-                          the Service name (PLATFORM-JOB-LABEL), and a
+                          the Service name (PLATFORM-JOB-LABEL), a job scraping a platform
+                          Service by name under another `job` value
+                          (PLATFORM-JOB-NAME, #4553 — the docs' snippets too), one that
+                          does not write `namespace` from the target's
+                          namespace (PLATFORM-NAMESPACE, #4488: the
+                          ServiceMonitor path writes it, and the platform
+                          alerts group, join and annotate on it), and a
                           label-keeping job that does not scrape every pod
                           exactly once (PLATFORM-PER-POD, #3483: `role:
                           service` reaches one replica per scrape; an
                           endpointslice role without the annotated-port keep
-                          scrapes a pod once per Service port).
+                          scrapes a pod once per Service port), and a job
+                          scraping a platform Service by its address
+                          (PLATFORM-STATIC-TARGET, #4582: the VIP is one
+                          target for every replica). All of these are
+                          platform_scrape_contract, which also judges each
+                          doc's scrape snippets.
   REACHABLE-IF-EXPORTED tenant-exporters face: the job WOULD admit a db-* ns
                         annotated Service, but per-tenant targets only exist at
                         runtime and whether the exporter exposes this exact
@@ -203,6 +214,8 @@ PLATFORM_SCRAPE_META = ("__meta_kubernetes_service_label_"
                         + re.sub(r"[^a-zA-Z0-9_]", "_", PLATFORM_SCRAPE_LABEL))
 #: The meta label kubernetes_sd sets to the Service's name.
 SERVICE_NAME_META = "__meta_kubernetes_service_name"
+#: The meta label kubernetes_sd sets to the target's namespace.
+NAMESPACE_META = "__meta_kubernetes_namespace"
 #: The meta label of the Service's `prometheus.io/port` annotation.
 SCRAPE_PORT_META = "__meta_kubernetes_service_annotation_prometheus_io_port"
 #: The endpointslice role's port of the referenced endpoint — the pod port the
@@ -317,6 +330,11 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             # True when the LAST relabel step writing `job` copies the Service
             # name verbatim (#1425: platform alerts select up{job="<service>"})
             "job_from_service_name": False,
+            # True when the LAST relabel step writing `namespace` copies the
+            # target's namespace verbatim and nothing drops it after (#4488:
+            # the platform alerts group, join and annotate on `namespace`, as
+            # the ServiceMonitor path writes it)
+            "namespace_from_namespace": False,
             # True when a `keepequal` keeps only the target whose __address__
             # port is the annotated scrape port (#3483: an endpoints-role job
             # otherwise scrapes each pod once per Service port)
@@ -329,6 +347,21 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             # last `replace` onto `job` writes; None when it depends on a
             # source label (e.g. the Service name)
             "job_value": sc.get("job_name"),
+            # #4553: the platform Service a job scrapes by name — the first
+            # DNS label of each static target's host, with the `job` its
+            # target group's labels set (None: job_name), and the literal
+            # regex a `keep` on the Service name selects (_platform_targets)
+            "static_targets": [
+                (str(t).rsplit(":", 1)[0].split(".", 1)[0], (st.get("labels") or {}).get("job"))
+                for st in sc.get("static_configs", []) or []
+                for t in st.get("targets", []) or []],
+            "service_name_keeps": [],
+            # True once a relabel step writes `job` (it then overrides the
+            # job_name and a target group's `job` label alike)
+            "job_relabelled": False,
+            # a job reading another path than /metrics (/federate, a blackbox
+            # /probe) does not scrape the component's own series (#4553)
+            "metrics_path": sc.get("metrics_path", "/metrics"),
             "name_rules": [],   # [(action, regex)] over __name__
             "label_rules": [],  # [(action, source_labels, regex)] other keep/drop
         }
@@ -381,6 +414,14 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             if rc.get("action", "replace") == "replace" and target == "job":
                 repl = rc.get("replacement", "$1")
                 job["job_value"] = None if (src or "$" in repl) else repl
+                job["job_relabelled"] = True
+            if (action in ("labeldrop", "labelkeep")
+                    and (re.fullmatch(rc.get("regex", "(.*)"), "job") is None)
+                    == (action == "labelkeep")):
+                # `job` dropped: no target keeps the name job_name gave it
+                job["job_value"] = None
+                job["job_relabelled"] = True
+                job["job_from_service_name"] = False
             if action == "labelmap":
                 # may write any label — `instance` included (a Service label
                 # named `instance`, as mariadb-instance's carries, would be
@@ -390,6 +431,22 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                 job["writes_tenant"] = False
             elif action == "labelkeep" and not re.fullmatch(rc.get("regex", "(.*)"), "tenant"):
                 job["writes_tenant"] = False
+            if action == "replace" and target == "namespace":
+                job["namespace_from_namespace"] = (
+                    src == [NAMESPACE_META]
+                    and rc.get("regex", "(.*)") == "(.*)"
+                    and rc.get("replacement", "$1") == "$1")
+            elif target == "namespace" and action not in ("keepequal", "dropequal"):
+                # lowercase / uppercase / hashmod write target_label too
+                # (keepequal / dropequal only compare against it)
+                job["namespace_from_namespace"] = False
+            elif action == "labelmap" or (
+                    action in ("labeldrop", "labelkeep")
+                    and (re.fullmatch(rc.get("regex", "(.*)"), "namespace") is None)
+                    == (action == "labelkeep")):
+                # a labelmap may overwrite it; a drop (or a keep not naming
+                # it) removes it
+                job["namespace_from_namespace"] = False
             if (rc.get("action", "replace") == "replace"
                     and rc.get("target_label") == "job"):
                 job["job_from_service_name"] = (
@@ -402,9 +459,11 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                 continue
             if rc.get("action") != "keep":
                 continue
-            if src == ["__meta_kubernetes_service_annotation_prometheus_io_scrape"]:
+            if src == [SERVICE_NAME_META]:
+                job["service_name_keeps"].append(rc.get("regex", "(.*)"))
+            elif src == ["__meta_kubernetes_service_annotation_prometheus_io_scrape"]:
                 job["annotation_keep"] = rc.get("regex") == "true"
-            elif src == ["__meta_kubernetes_namespace"]:
+            elif src == [NAMESPACE_META]:
                 job["ns_keep_regex"] = rc.get("regex", "(.*)")
         for mrc in sc.get("metric_relabel_configs", []) or []:
             action = mrc.get("action", "replace")
@@ -468,9 +527,11 @@ def load_repo_jobs() -> list[dict]:
 CLUSTER_LABEL = _lib_cluster_identity.CLUSTER_IDENTITY_LABEL
 
 
-def cluster_identity(prom_yaml_text: str) -> list[str]:
-    """Errors for a Prometheus configuration that does not say which cluster
-    it is in (ADR-006 contract 1 and 7, #4097).
+def external_label_errors(prom_yaml_text: str) -> list[str]:
+    """Errors for a Prometheus configuration's ``global.external_labels``:
+    CLUSTER-IDENTITY when it does not say which cluster it is in (ADR-006
+    contract 1 and 7, #4097), EXTERNAL-TENANT when it writes ``tenant``
+    (``_lib_metric_sources.external_tenant_problem``, #4434).
 
     The rule packs group and match per (tenant, da_cluster). The label is one
     line, in one place: ``global.external_labels.da_cluster``. Prometheus
@@ -484,13 +545,19 @@ def cluster_identity(prom_yaml_text: str) -> list[str]:
     Not judged: a Prometheus that itself scrapes MORE than one cluster has to
     label those jobs' series; one value per Prometheus cannot say that.
     """
-    prom = _lib_consumer_read.prometheus_config(prom_yaml_text)
-    if _lib_cluster_identity.cluster_identity(_lib_cluster_identity.config_external_labels(prom)):
-        return []
-    return [f"CLUSTER-IDENTITY: `global.external_labels.{CLUSTER_LABEL}` is not set — add it with "
+    labels = _lib_cluster_identity.config_external_labels(
+        _lib_consumer_read.prometheus_config(prom_yaml_text))
+    errors = []
+    if not _lib_cluster_identity.cluster_identity(labels):
+        errors.append(
+            f"CLUSTER-IDENTITY: `global.external_labels.{CLUSTER_LABEL}` is not set — add it with "
             "this cluster's id (a single cluster sets one fixed value too). The rule packs "
             "evaluate per (tenant, cluster); without it, alerts from two clusters of one "
-            "tenant are indistinguishable downstream. (ADR-006, #4097)"]
+            "tenant are indistinguishable downstream. (ADR-006, #4097)")
+    tenant = _lib_metric_sources.external_tenant_problem(labels)
+    if tenant:
+        errors.append(f"EXTERNAL-TENANT: {tenant}")
+    return errors
 
 
 def name_passes(metric: str, name_rules: list[tuple[str, str]]) -> bool:
@@ -711,6 +778,26 @@ def _platform_job_label(jobs: list[dict]) -> list[str]:
         if j["platform_label"] == "keep" and not j["job_from_service_name"]]
 
 
+def _platform_namespace_label(jobs: list[dict]) -> list[str]:
+    """Errors for a job keeping platform Services without `namespace` ← the
+    target's namespace (#4488).
+
+    The ServiceMonitor path writes `namespace` on every target; the platform
+    alerts group and join on it (LogProjectionConfigNotLoaded matches the
+    generator's hash to Vector's `on (namespace, da_cluster)`) and name it in
+    their annotations. Without it, on the raw path every annotation reads an
+    empty namespace and two installs in one cluster fold into one group: one
+    whose generator has no series is judged by the other's.
+    """
+    return [
+        f"PLATFORM-NAMESPACE: job '{j['job']}' keeps platform Services but its "
+        f"relabelling does not end with source_labels [{NAMESPACE_META}] → "
+        "target_label namespace — the platform alerts group, join and annotate "
+        "on `namespace`, as the ServiceMonitor path writes it. (#4488)"
+        for j in jobs
+        if j["platform_label"] == "keep" and not j["namespace_from_namespace"]]
+
+
 def _platform_per_pod(jobs: list[dict]) -> list[str]:
     """Errors for a job keeping platform Services without scraping every pod
     exactly once (#3483).
@@ -745,6 +832,99 @@ def _platform_per_pod(jobs: list[dict]) -> list[str]:
                 "__address__'s port (with __address__ not rewritten afterwards) — "
                 "every pod is scraped once per Service port. (#3483)")
     return errors
+
+
+def _platform_targets(job: dict) -> list[tuple[str, str, "str | None"]]:
+    """(Service, "static" | "sd", the target group's `job` label) for each
+    platform Service *job* scrapes for its own /metrics, by name (#4553): a
+    static target whose host's first DNS label is one, or a `keep` on the
+    Service name whose regex is exactly one. The names are the `job` values
+    the platform ServiceMonitors produce
+    (``_lib_metric_sources.CHART_SERVICEMONITOR_JOBS``, pinned to the rendered
+    Services) — the same values the platform alerts select, checked by
+    ``operator_unportable``."""
+    if job["metrics_path"] != "/metrics":
+        return []   # a /federate or blackbox job: not the component's own series
+    names = set().union(*_lib_metric_sources.CHART_SERVICEMONITOR_JOBS.values())
+    return ([(h, "static", gj) for h, gj in job["static_targets"] if h in names]
+            + [(k, "sd", None) for k in job["service_name_keeps"] if k in names])
+
+
+def platform_services_targeted(job: dict) -> list[str]:
+    """The platform Services *job* scrapes for their own /metrics, by name."""
+    return sorted({svc for svc, _origin, _gj in _platform_targets(job)})
+
+
+def platform_job_name_contract(jobs: list[dict]) -> list[str]:
+    """Errors for a job scraping a platform Service by name whose `job` label
+    is not that Service's name (#4553).
+
+    The platform alerts select `up{job="threshold-exporter"}` and so on. The
+    BYO doc taught `job_name: "dynamic-thresholds"` for threshold-exporter, so
+    ThresholdExporterAbsent fired forever and ThresholdExporterDown could
+    never fire. Shared by this gate (the repo's raw config) and
+    tests/k8s/test_tenant_scrape_contract.py (every documented scrape config),
+    so the docs cannot teach a name the alerts do not select.
+
+    ⚠️ Not modelled, so not judged: a job naming its target only by IP, a
+    non-literal Service-name regex (`a|b`), dns / file SD, and a snippet
+    that shows no target at all.
+    """
+    errors = []
+    for j in jobs:
+        for svc, origin, group_job in _platform_targets(j):
+            if origin == "sd":
+                if j["job_from_service_name"] or j["job_value"] == svc:
+                    continue
+                job = j["job_value"]
+            else:
+                # a static target has no Service-name meta label: a relabel
+                # from a source label does not name it; without a relabel its
+                # group's `job` label, else job_name, is the job
+                job = j["job_value"] if j["job_relabelled"] else (group_job or j["job"])
+                if job == svc:
+                    continue
+            shown = "set from a source label" if job is None else f"'{job}'"
+            errors.append(
+                f"PLATFORM-JOB-NAME: job '{j['job']}' scrapes the platform Service "
+                f"'{svc}' but its `job` label is {shown} — the platform alerts select "
+                f'up{{job="{svc}"}}, so they read it as absent. (#4553)')
+    return errors
+
+
+def _platform_static_target(jobs: list[dict]) -> list[str]:
+    """Errors for a job scraping a platform Service by its address (#4582).
+
+    A static target `threshold-exporter.<ns>.svc…:8080` is the Service VIP: one
+    target, each scrape landing on whichever replica the VIP picks. A dead
+    replica is invisible (ThresholdExporterDown fires only once every replica
+    behind the VIP is down), and ThresholdExporterTooFewReplicas — a count of
+    `up == 1` below 2 — fires for a healthy pair. Read off
+    ``_platform_targets`` (origin "static"), so it names exactly the targets
+    PLATFORM-JOB-NAME judges.
+    """
+    return [
+        f"PLATFORM-STATIC-TARGET: job '{j['job']}' scrapes the platform Service "
+        f"'{svc}' by its address — one target for every replica, so a dead "
+        "replica never reads up 0 and the replica-count alerts miscount. Keep "
+        f"Services labelled {PLATFORM_SCRAPE_LABEL}={PLATFORM_SCRAPE_VALUE} with "
+        "`role: endpointslice` instead. (#4582)"
+        for j in jobs
+        for svc, origin, _gj in _platform_targets(j) if origin == "static"]
+
+
+def platform_scrape_contract(jobs: list[dict]) -> list[str]:
+    """Errors for *jobs* — one prometheus.yml — breaking the scrape contract
+    the platform alerts select on (#1425 / #3483 / #4488 / #4553 / #4582).
+
+    Shared by this gate (the repo's raw config) and
+    tests/k8s/test_tenant_scrape_contract.py (each doc's scrape snippets,
+    taken as one config), so the docs cannot teach a platform job the lab
+    does not keep — the role tenant_scrape_contract plays for tenant jobs.
+    """
+    return (_platform_double_scrape(jobs) + _platform_job_label(jobs)
+            + _platform_namespace_label(jobs) + _platform_per_pod(jobs)
+            + platform_job_name_contract(jobs) + _platform_static_target(jobs))
 
 
 def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) -> list[str]:
@@ -994,9 +1174,8 @@ def run_check(
     for cls, _reason in classes.values():
         counts[cls] += 1
 
-    errors: list[str] = (_platform_double_scrape(jobs) + _platform_job_label(jobs)
-                         + _platform_per_pod(jobs) + tenant_scrape_contract(jobs)
-                         + (cluster_identity(prom_text) if prom_text is not None else []))
+    errors: list[str] = (platform_scrape_contract(jobs) + tenant_scrape_contract(jobs)
+                         + (external_label_errors(prom_text) if prom_text is not None else []))
     infos: list[str] = []
 
     for m, (cls, reason) in classes.items():

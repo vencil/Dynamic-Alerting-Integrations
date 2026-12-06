@@ -102,6 +102,7 @@ lang: zh
 | `generate_changelog.py` | Generate CHANGELOG draft entries from conventional commits. |
 | `generate_crd_schemas.py` | vendor the CRD JSON Schemas that the doc gate validates against. |
 | `generate_doc_map.py` | 文件導覽自動生成 |
+| `generate_metric_labels.py` | the label names each chart's Go source declares |
 | `generate_nav.py` | 從 docs/ 的 front matter 產生一份 MkDocs nav 草稿 |
 | `generate_platform_data.py` | 共用平台資料產生器 |
 | `generate_rule_pack_readme.py` | Generate rule-packs/README.md from actual YAML rule pack files. |
@@ -113,7 +114,7 @@ lang: zh
 | `generate_tool_map.py` | 工具導覽自動生成 |
 | `inject_waveform.py` | fault-waveform 注入執行器（ADR-030 決策層驗證） |
 | `list_subprocess_only_modules.py` | 每個模組被哪一種進入點執行到（以 coverage 實測為準）。 |
-| `measure_judgement_budget.py` | Measure one generator-container judgement against ADR-036 §3's budget (#3206). |
+| `measure_judgement_budget.py` | Measure generator-container judgements against ADR-036 §3's budget or the supported size (#3206, #3354). |
 | `migrate_conf_d.py` | Migrate flat conf.d/ to hierarchical domain/region/env/ layout. |
 | `migrate_ssot_language.py` | SSOT 語言切換遷移工具 (DORMANT, S#101 policy lock) |
 | `pair_bench_ratio.py` | Turn one night's PAIRED benchmark run into per-benchmark ratios (ADR-032). |
@@ -126,7 +127,7 @@ lang: zh
 | `run_chaos_soak.py` | v2.8.0 readiness harness: compressed-time chaos soak runner. |
 | `scaffold_lint.py` | generate a new pre-commit lint script from template. |
 | `scan_component_health.py` | JSX 元件健康快照（v2.7.0 Phase .a A-1 首發） |
-| `suggest_related.py` | 基於 audience 重疊 + tags 相似度推薦 related tools |
+| `squash_merge.py` | the one merge path: compose the squash message, check |
 | `sync_schema.py` | Generate the reserved `_` key lists from the one registry. |
 | `sync_tool_registry.py` | 從 tool-registry.yaml 同步 Hub 卡片 + CUSTOM_FLOW_MAP |
 | `tenant_verify.py` | Verify a tenant's effective config — print merged_hash and source_hash. |
@@ -146,9 +147,11 @@ lang: zh
 | `check_bilingual_annotations.py` | check_bilingual_annotations.py |
 | `check_bilingual_content.py` | 雙語內容一致性 lint |
 | `check_bilingual_structure.py` | ZH/EN 文件結構同步 lint |
+| `check_blocker_tracking_open.py` | registry 的 blocker 要指向開著的票（#4534）。 |
 | `check_build_completeness.py` | build.sh ↔ COMMAND_MAP 雙向同步檢查。 |
 | `check_changelog_no_tbd.py` | Detect TBD/TODO placeholders in CHANGELOG (Self-review Gap A.c). |
 | `check_changelog_tag_parity.py` | CHANGELOG release headings match the git tags. |
+| `check_chart_image_flags.py` | Chart image-flag gate: the pinned exporter image must register every default chart flag (#4477). |
 | `check_chart_package_contents.py` | assert what a packaged Helm chart .tgz actually contains (#1755). |
 | `check_chart_pull_surface.py` | Every chart we TELL customers to pull must be a chart we actually push. |
 | `check_chart_ship_surface.py` | a shipping chart's root files must be declared SHIP or .helmignore'd (#1755). |
@@ -164,7 +167,6 @@ lang: zh
 | `check_configmap_mount_completeness.py` | Guard: every `configmap-rules-*.yaml` must be mounted into Prometheus. |
 | `check_critical_tier_twins.py` | Critical-tier twin gate — every declared `<base>_critical` tier has exactly one critical alert, and it is the warning alert's twin (#3658). |
 | `check_cross_ns_url_consistency.py` | cross-namespace service-URL consistency lint (#1004) |
-| `check_design_token_usage.py` | JSX 設計 token 使用完整性 lint |
 | `check_dev_bypass_manifest.py` | ADR-022 Layer 4 (deploy-time guard). |
 | `check_dev_rules_enforcement.py` | detect doc-drift in dev-rules.md. |
 | `check_devcontainer_dep_parity.py` | dev container must declare every Python dep CI installs. |
@@ -175,10 +177,12 @@ lang: zh
 | `check_doc_quotes.py` | a declared quote in docs/ must match its source line for line (#1558). |
 | `check_engagement_disclosure.py` | Engagement-disclosure gate — block "active engagement" assertions in the PUBLIC repo. |
 | `check_env_bool_parsers.py` | ADR-034 mechanical enforcement (narrow). |
+| `check_eslint_suppressions.py` | the portal ESLint ratchets may only go down (#4292, #4404). |
 | `check_exporter_capture.py` | check_exporter_capture — a rule pack reads only what its real, pinned exporter serves. |
 | `check_exporter_queries.py` | check_exporter_queries — a rule pack reads only what its query-exporter config serves. |
 | `check_flaky_registry.py` | Validate `flaky-tests.yaml` schema + expire_at. |
 | `check_frontmatter_versions.py` | Frontmatter version global scan |
+| `check_git_only_first_party_pins.py` | a chart installed from the repo pins only released first-party images (#4483). |
 | `check_go_fmt.py` | gofmt -s -l over the staged .go files; any unformatted file fails the commit (#2583). |
 | `check_ha_threshold_aggregation.py` | HA-max invariant lint: `user_threshold` must be aggregated with `max`. |
 | `check_hardcode_tenant.py` | Detect hardcoded tenant literals in PromQL label selectors (Rule #2). |
@@ -201,7 +205,6 @@ lang: zh
 | `check_log_egress_policy.py` | #566 batch D (T4-1/T4-2) egress allowlist gate. |
 | `check_makefile_targets.py` | 自動化入口與 DX 工具聯動檢查 |
 | `check_md_yaml_drift.py` | Markdown 內 YAML 範例與 Schema 漂移偵測 |
-| `check_metric_dictionary.py` | Metric Dictionary 自動驗證 |
 | `check_metric_group_pairs.py` | Metric-group upgrade-pair gate — every X/XCritical alert pair must carry a shared `metric_group` label (TRK-339 WS2a / #1200; bug #1199). |
 | `check_open_encoding.py` | text-I/O hygiene: encoding= on open()/subprocess, newline= on text writes. |
 | `check_orphan_docs.py` | 孤兒文件偵測 |
@@ -275,7 +278,9 @@ lang: zh
 - `scripts/tools/_lib_output.py`：The output entry points: every write to an output path goes through here.
 - `scripts/tools/_lib_parse_cache.py`：the conf.d reader of the routing tools, with a cache.
 - `scripts/tools/_lib_parse_tree.py`：read `da-guard parse-tree`'s document (ADR-036 §2).
+- `scripts/tools/_lib_partition_owner.py`：Partition ownership of a shared instance: the join the rule packs are written with (#4391, ADR-040).
 - `scripts/tools/_lib_paths.py`：The one judgement of a path the caller gave (#3276).
+- `scripts/tools/_lib_portal_bundle.py`：The repo files the portal's production bundle ships, as esbuild reports them (#4402).
 - `scripts/tools/_lib_prometheus.py`：HTTP and Prometheus query helpers for Dynamic Alerting platform.
 - `scripts/tools/_lib_prompt.py`：`prompt_line`: the one read of an interactive answer from stdin (#3822).
 - `scripts/tools/_lib_python.py`：Shared library for Dynamic Alerting Python tools.

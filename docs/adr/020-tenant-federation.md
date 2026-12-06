@@ -202,7 +202,7 @@ prom-label-proxy 在這一層只做一件事：把 `{tenant="<X>"}` 強制注入
 
 稽核分兩個維度，存放的地方也不同。
 
-**資料面：誰查了什麼。** 由 gateway 產出，因為只有 gateway 持有 `jwt_authn` 驗證過的 claim（proxy 看不到 token）。每個請求一行 JSON，欄位：`ts`、`tenant_id`、`token_id`、`account_id`（只在 [ADR-021](021-tenant-log-query-federation.md) 的日誌查詢模式有值）、`method`、`path`（不含查詢字串，避免把放在 URL 裡的 token 寫進日誌；截斷 2048 字元）、`query`、`status`（原始 HTTP 碼）、`duration_ms`、`upstream`、`response_flags`。
+**資料面：誰查了什麼。** 由 gateway 產出，因為只有 gateway 持有 `jwt_authn` 驗證過的 claim（proxy 看不到 token）。每個請求一行 JSON，欄位：`ts`、`tenant_id`、`token_id`、`account_id`（只在 [ADR-021](021-tenant-log-query-federation.md) 的日誌查詢模式有值）、`method`、`path`（不含查詢字串，避免把放在 URL 裡的 token 寫進日誌；截斷 2048 字元）、`query`、`status`（原始 HTTP 碼）、`duration_ms`、`upstream`、`response_flags`、`admitted`（請求通過每租戶限流時為 `"true"`，租戶日誌投影依它分開計額度，見 ADR-021）。
 
 - `query`：Envoy 的存取日誌沒有讀取請求本文的變數，所以由稽核用的 Lua 統一抽出 PromQL：GET 取自查詢字串、POST 取自表單本文，格式一致。buffer 與稽核 Lua 排在限流**之後**，被限流拒絕的請求不會被緩衝進 Envoy 記憶體。
 - 刻意不記「回傳了幾條 series」：那要 Envoy 緩衝並解析回應本文，成本太高；資源上限靠儲存後端執行，不靠日誌統計。也沒有「命中哪條白名單規則」：白名單不在查詢路徑上執行。

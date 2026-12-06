@@ -267,6 +267,83 @@ def test_esbuild_parse_needs_one_result_per_input():
             proof(_cp(rc, out), {"paths": paths})
 
 
+def test_visible_text_needs_one_result_per_input_with_well_formed_nodes():
+    """#4369: check_codename_leak's portal driver; #4465: and what it reports
+    for the runtime data files (fetches, definitions, modules, computed,
+    bindings, exports, uses)."""
+    import json as _json
+    proof = E.PROOFS[("node", "visible-text")]
+
+    def res(path="a", **over):
+        r = {"path": path, "nodes": [], "fetches": [], "definitions": [], "modules": [],
+             "computed": [], "bindings": [], "exports": [], "uses": []}
+        r.update(over)
+        return {k: v for k, v in r.items() if v is not _DROP}
+
+    def out(*results):
+        return _json.dumps(list(results))
+
+    two = out(res(nodes=[{"start": 1, "end": 2, "text": "x"}]),
+              res("b", fetches=[{"line": 3, "name": "d.json", "text": "f()"},
+                                {"line": 4, "name": None, "text": "f(x)"}],
+                  definitions=[{"line": 1}],
+                  modules=[{"kind": "import", "spec": "./x.js"}, {"kind": "reexport", "spec": None}],
+                  computed=[{"line": 2, "text": "a[k]()"}],
+                  bindings=[{"local": "ns", "spec": "./x.js", "imported": "*"},
+                            {"local": "d", "spec": None, "imported": "default"}],
+                  exports=[{"spec": None, "imported": "ns", "exported": "ns"},
+                           {"spec": "./x.js", "imported": "*all", "exported": None}],
+                  uses=[{"line": 5, "local": "ns", "member": None, "text": "f(ns)"},
+                        {"line": 6, "local": "ns", "member": "a", "text": "ns.a"}]))
+    assert len(proof(_cp(0, two), {"paths": ["b", "a"]})) == 2
+    gated = out(res(nodes=[{"start": 3, "end": 3, "text": "x", "gate": [1, 3]}]))
+    assert proof(_cp(0, gated), {"paths": ["a"]})[0]["nodes"][0]["gate"] == [1, 3]
+    bad = [
+        out(res(nodes=[{"start": "1", "end": 2, "text": "x"}])),
+        out(res(nodes=_DROP)),
+        out(res(nodes=[{"start": 3, "end": 3, "text": "x", "gate": [1]}])),
+        out(res(fetches=_DROP)),
+        out(res(fetches=[{"line": 1, "text": "f()"}])),
+        out(res(fetches=[{"line": 1, "name": 2, "text": "f()"}])),
+        out(res(definitions=_DROP)),
+        out(res(definitions=[{"line": "1"}])),
+        out(res(modules=_DROP)),
+        out(res(modules=[{"kind": "require", "spec": "x"}])),
+        out(res(modules=[{"kind": "import"}])),
+        out(res(computed=_DROP)),
+        out(res(computed=[{"line": 1}])),
+        out(res(modules=[{"kind": "dynamic", "spec": 1}])),
+        out(res(bindings=_DROP)),
+        out(res(bindings=[{"local": "ns", "spec": "./x.js"}])),
+        out(res(exports=_DROP)),
+        out(res(exports=[{"spec": None, "imported": "ns"}])),
+        out(res(uses=_DROP)),
+        out(res(uses=[{"line": 1, "local": "ns", "text": "f(ns)"}])),
+        "[]", "nope",
+    ]
+    for o in bad:
+        with pytest.raises(E.NoProof):
+            proof(_cp(0, o), {"paths": ["a"]})
+    for rc, o, paths in [(0, two, ["a", "b", "c"]), (3, two, ["a", "b"]),
+                         (0, out(res(), res()), ["a", "b"])]:
+        with pytest.raises(E.NoProof):
+            proof(_cp(rc, o), {"paths": paths})
+
+
+_DROP = object()
+
+
+def test_bundle_inputs_needs_a_non_empty_list_of_paths():
+    """#4402: build.mjs --inputs, read by _lib_portal_bundle. An empty list is
+    an unknown scope, not an empty one."""
+    proof = E.PROOFS[("node", "bundle-inputs")]
+    assert proof(_cp(0, '["/p/a.jsx","lucide-virtual:x"]'), {}) == ["/p/a.jsx", "lucide-virtual:x"]
+    for rc, out in [(0, "[]"), (1, '["/p/a.jsx"]'), (0, '[""]'), (0, '[1]'),
+                    (0, '{"a": 1}'), (0, ""), (0, "nope")]:
+        with pytest.raises(E.NoProof):
+            proof(_cp(rc, out), {})
+
+
 def test_cli_playground_needs_a_non_empty_catalog():
     proof = E.PROOFS[("node", "cli-playground")]
     row = '[{"key":"k","kind":"bare","cmd":"da-tools x"}]'

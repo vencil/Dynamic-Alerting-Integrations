@@ -2,7 +2,6 @@
 title: "Rule Pack Detail Viewer"
 version: v2.9.0
 lang: en
-related: [rule-pack-matrix, rule-pack-selector, runbook-viewer]
 ---
 
 import React, { useState } from 'react';

@@ -912,6 +912,9 @@ ROWS: list[Row] = [
     # #3982 (owner 2026-11-18): artifact — `history.json` is read back on
     # every run and the `snap-N/` copies by `show` / `diff`; both through
     # `write_repo_artifact(mode=0o600)`, the directories through `ensure_dir`.
+    # #4250: one `write_repo_artifacts` batch in `_save_history` now (the
+    # snapshot directory made at its first write); `snap-1` that is no
+    # directory is still named as itself, before the batch.
     R("ops/config_history.py", "--config-dir", "dir", "artifact",
       lambda c, out: ["--config-dir", _history_conf_d(out), "snapshot", "-m", "x"],
       reach="a one-shard conf.d built in place; `snapshot` is what writes",
@@ -1087,9 +1090,8 @@ ROWS: list[Row] = [
       variant="force", writer="python+da-guard"),
     R("ops/migrate_rule.py", "-o/--output-dir", "dir", "operator",
       lambda c, out: [_legacy_rules(c.tmp), "--tenant", "t1", "--owner", "team",
-                      "--expiry", "2099-12-31", "--no-dictionary", "-o", str(out)],
-      reach="tmp legacy Prometheus rules file (--no-dictionary: the alert is migrated, "
-            "not named golden)",
+                      "--expiry", "2099-12-31", "-o", str(out)],
+      reach="tmp legacy Prometheus rules file (every alert is migrated, #4481)",
       # #4226: three files, all Python's (no conf.d). #3107: `artifact_is_dir`
       # reaches the report, judged with the other two before the first write.
       shapes=("parent_is_file", "target_is_file", "artifact_is_dir"),
@@ -2221,7 +2223,8 @@ SPAWNS: dict[Key, tuple[str, ...]] = {
     ("../ops/bench_synth_tenants.py", "--state-file"): ("da-guard", "kubectl"),
     ("../ops/workflow_path_filter.py", "--out"): ("git",),
     ("../ops/configmap_assemble.py", "--output"): ("da-crdecode", "da-guard", "da-read", "kubectl", "python"),
-    ("dx/compile_custom_alerts.py", "--out"): ("da-guard",),
+    # #4264: the compiled rules are compared as Prometheus prints them (da-read).
+    ("dx/compile_custom_alerts.py", "--out"): ("da-guard", "da-read"),
     ("dx/describe_tenant.py", "-o/--output"): ("da-guard",),
     ("dx/generate_changelog.py", "-o/--output"): ("git",),
     ("dx/generate_tenant_fixture.py", "-o/--output"): ("da-guard",),
@@ -2947,8 +2950,8 @@ def _flags_named_at_a_writer() -> dict[str, set[str]]:
     came from argv. See the module docstring for what that cannot see: a raw
     sink never wrapped is not a missing row, it is absent — and so is a write
     whose entry is passed around as a value and called under another name
-    (`_registry_lib` hands `write_repo_artifact` to `_write_or_stop`). Those
-    pass no flag; the control runs' audit sees them when a row runs them.
+    (`WRITER_NAMES_USED_AS_VALUES` lists each). Those pass no flag; the
+    control runs' audit sees them when a row runs them.
     """
     found: dict[str, set[str]] = {}
     for tool, py, module in _cli_modules():
@@ -3008,6 +3011,29 @@ def test_a_flag_expression_that_resolves_to_nothing_is_unresolved_not_absent():
 # test_output_write_sites_stay_guarded for a raw sink) — which sees the shape
 # of the code, never the rc an operator gets.
 NO_ROW: dict[Key, str] = {
+    ("dx/measure_judgement_budget.py", "--work-dir"):
+        "#3981. A clean run needs helm, da-guard, the rendered chart and at "
+        "least as many CPUs as the chart's limit, and takes minutes; this "
+        "suite does not run it. The tool's own writes there are the kept "
+        "directory (ensure_dir, flag --work-dir), the job directories in it "
+        "and result.json (write_operator_output, flag --work-dir). What "
+        "speaks for them: tests/dx/test_measure_judgement_budget.py — a "
+        "--work-dir that cannot be made, or a result.json that cannot be "
+        "written, is rc 2, one line naming the flag; a job directory that "
+        "cannot be made is rc 2 naming it; the weekly workflow's result.json "
+        "is written there.",
+    ("dx/analyze_bench_history.py", "--cache-dir"):
+        "#3981. A clean run needs GitHub: `gh run list` and `gh run download` "
+        "(the files under --cache-dir are gh's, a child the audit cannot "
+        "see); this suite is offline. The tool's own writes there are the "
+        "per-run directory (ensure_dir) and the download sentinel "
+        "(write_repo_artifact: its presence is read back as the cache hit). "
+        "What speaks for them: tests/dx/test_analyze_bench_history.py "
+        "TestCacheDirContract — a --cache-dir that cannot be a directory is "
+        "rc 2, one line naming the flag, before gh runs; a run directory or "
+        "sentinel that cannot be written skips that run / degrades to "
+        "not-cached, named; a cached file that is a FIFO or not UTF-8 is "
+        "skipped, named, not a hang or an internal error.",
     ("dx/generate_rulepack_derived.py", "--rule-packs-dir"):
         "#3981, fifth batch. The flag names the INPUT directory, whose packs "
         "the tool rewrites in place: a row's bad-path shapes (a missing "
@@ -3090,7 +3116,7 @@ NO_ROW: dict[Key, str] = {
         "`test_a_timings_file_that_cannot_be_written_names_the_flag` (the file "
         "write, with gh stubbed out).",
 }
-_NO_ROW_CEILING = 8
+_NO_ROW_CEILING = 10
 
 
 def test_every_flag_named_at_a_writer_has_a_row():
@@ -3132,6 +3158,18 @@ def test_every_row_is_about_a_flag_its_tool_names_at_a_writer():
 #: it does not hold rather than pass over them. Exact both ways; an entry
 #: that names a flag at a writer is not one of these.
 ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
+    "../mkdocs/rule_packs_bridge.py":
+        "the mkdocs hook's transient copy of the rule-pack pages into the "
+        "gitignored `docs/rule-packs/` (#3981); a hook takes no flag. "
+        "tests/dx/test_rule_packs_bridge.py holds a directory that cannot be "
+        "made (test_a_copy_that_cannot_be_made_is_an_output_write_error) and "
+        "the pages going through the artifact entry "
+        "(test_a_page_is_written_through_the_artifact_entry).",
+    "dx/generate_metric_labels.py":
+        "rewrites the committed `scripts/tools/metric_labels.json` (#4387); the "
+        "tool takes no path. A write that fails is held by "
+        "tests/dx/test_generate_metric_labels.py "
+        "(test_a_write_that_cannot_land_is_rc_2_and_writes_nothing).",
     "lint/check_iac_vibe_rules.py":
         "`--write-baseline` rewrites the generated WARN table in "
         "`docs/internal/iac-lint-baseline.md` (#3863); the flag is a switch, "
@@ -3149,6 +3187,17 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "not a path. A write that fails is held by "
         "tests/ops/test_threshold_recommend.py "
         "(test_generate_observed_map_that_cannot_be_written_is_exit_2).",
+    # #4250: it used to hand `write_repo_artifact` to a helper as a value
+    # (then a WRITER_NAMES_USED_AS_VALUES row); it calls the batch entry by
+    # name now.
+    "ops/_registry_lib.py":
+        "`check_threshold_registry --regen` rewrites the generated surfaces and "
+        "whole files of the threshold registry, fixed repository paths; the "
+        "flag is a switch, not a path. A write that fails is held by "
+        "tests/shared/test_writers_confirm_parse_tree.py "
+        "(test_threshold_registry_regen_names_what_was_written_when_a_later_write_fails) "
+        "and a read-only one by "
+        "tests/shared/test_multi_target_write_judges_every_target_first.py (`-k batch5`).",
     # #3981: the four generators that called the atomic writer directly and
     # go through the artifact entry now. None takes a path: each rewrites
     # documents the repository names.
@@ -3269,6 +3318,12 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "reads them from; a bad root fails on that read, before any write. A "
         "refused pack is held by tests/rulepacks/test_exporter_presence.py "
         "(test_a_refused_pack_leaves_the_other_stale_packs_alone).",
+    # #4391.
+    "_lib_partition_owner.py":
+        "`--write` rewrites the Oracle, DB2 and liveness rule packs under `--root`, "
+        "the repository root it reads them from; a bad root fails on that read, "
+        "before any write. A refused pack is held by tests/rulepacks/test_partition_owner.py "
+        "(test_a_refused_pack_is_rc2_and_writes_nothing).",
     "dx/migrate_ssot_language.py":
         "`--execute` rewrites the frontmatter and nav links of the pairs its plan "
         "renamed; `--directory` only narrows the plan. A refused target is held by "
@@ -3330,7 +3385,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 35
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 39  # #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:
@@ -4370,22 +4425,41 @@ UNREACHED_WRITER_CALLS: dict[tuple[str, str, str], int] = {
     # their trace files, and `record` / `merge` the trace file — paths under
     # --root, which names a checkout, not an output (flag=None). The row runs
     # `assert --out`. Held by tests/ops/test_workflow_path_filter.py:
-    # `cmd_generate`'s by test_generate_judges_every_target_before_the_first_write,
+    # `cmd_generate`'s by test_generate_judges_every_target_before_the_first_write
+    # (#4250: through `write_repo_artifacts`; and
+    # test_batch4_a_read_only_workflow_leaves_the_trace_untouched),
     # `_write_job_record`'s write by test_record_whose_write_is_refused_is_rc2_one_line
     # (its `ensure_dir` has no refusal test of its own).
     ("../ops/workflow_path_filter.py", "_write_job_record", "ensure_dir"): 1,
     ("../ops/workflow_path_filter.py", "_write_job_record", "write_repo_artifact"): 1,
-    ("../ops/workflow_path_filter.py", "cmd_generate", "write_repo_artifact"): 1,
+    ("../ops/workflow_path_filter.py", "cmd_generate", "write_repo_artifacts"): 1,
     ("../ops/plan_race_shards.py", "_write_github_output", "write_operator_output"): 1,
     ("../ops/plan_race_shards.py", "fetch_timings", "ensure_dir"): 1,
-    ("../ops/plan_race_shards.py", "fetch_timings", "write_repo_artifact"): 1,
+    ("../ops/plan_race_shards.py", "fetch_timings", "write_repo_artifacts"): 1,
     ("ops/onboard_platform.py", "_write_draft", "ensure_dir_or_die"): 1,
+    # #3981: `trigger_reload` rewrites a carrier of the INPUT tree
+    # (--config-dir, flag=None) only when the soak loop runs; the rows pass
+    # `--duration-min 0`, so no control run reaches it, and a refusal there
+    # is swallowed for the next carrier, never rc 2. Held by
+    # tests/dx/test_run_chaos_soak.py::TestTriggerReload
+    # (test_a_write_cut_short_leaves_the_carrier_whole,
+    # test_a_fifo_carrier_is_skipped_not_read, test_the_carrier_keeps_its_mode,
+    # test_a_hard_linked_carrier_stays_one_file, test_a_non_utf8_carrier_is_skipped,
+    # test_a_group_we_cannot_set_is_kept_where_it_decides_access).
+    ("dx/run_chaos_soak.py", "trigger_reload", "write_repo_artifact"): 1,
     ("ops/onboard_platform.py", "_write_phase2_outputs", "ensure_dir_or_die"): 1,
     ("ops/onboard_platform.py", "_write_phase3_outputs", "ensure_dir_or_die"): 1,
     ("ops/onboard_platform.py", "_write_phase3_outputs", "write_operator_output_or_die"): 2,
     ("ops/onboard_platform.py", "write_migration_csv", "write_operator_output_or_die"): 1,
     ("ops/onboard_platform.py", "write_outputs", "write_onboard_hints"): 1,
     ("ops/operator_generate.py", "write_crds", "write_yaml_crd"): 1,
+    # #4250, batch guard: the migrated state files, one batch — `--state-dir`
+    # has no row (NO_ROW: `MIGRATIONS` is empty, no control run migrates
+    # one). Held in process by
+    # tests/shared/test_multi_target_write_judges_every_target_first.py
+    # (test_batch6_a_read_only_last_target_leaves_every_target_untouched,
+    # test_batch6_state_reconcile_writes_atomic_only).
+    ("ops/state_reconcile.py", "reconcile", "write_repo_artifacts"): 1,
 }
 
 
@@ -4467,11 +4541,6 @@ WRITER_NAMES_USED_AS_VALUES: dict[tuple[str, str], tuple[int, str]] = {
     ("lint/check_open_encoding.py", "atomic_write_text"): (
         1, "a string in LF_PINNING_WRAPPERS: the lint's own list of writers that "
            "pin LF, a name it looks for in other files and never calls."),
-    ("ops/_registry_lib.py", "write_repo_artifact"): (
-        2, "handed to `_write_or_stop` as its `write` argument for the generated "
-        "surfaces of the threshold registry (fixed repo paths, no flag). The "
-        "write is `write_repo_artifact`'s own frame on a stack, so the audit "
-        "attributes it when a row runs it; none does today."),
 }
 
 

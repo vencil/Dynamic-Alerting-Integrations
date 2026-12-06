@@ -110,7 +110,7 @@ type KeyRef struct {
 // KeyRefsReport is KeyRefs' answer.
 type KeyRefsReport struct {
 	// Load is the report of the exporter's own load of the tree
-	// (LoadDirReport): ParseFailed and Unreadable name the files the
+	// (LoadDirReportAt): ParseFailed and Unreadable name the files the
 	// exporter drops, so no reference of theirs is listed.
 	Load LoadReport
 	// Refs: metric → its references, sorted by file, section, owner, key.
@@ -135,18 +135,18 @@ type writtenSections struct {
 
 // KeyRefs lists, for each metric, the keys of the tree at dir whose
 // platform key (PlatformKeyFor) is that metric — in every file the
-// exporter's load keeps (LoadDirReport's scan, minus the files it drops for
+// exporter's load keeps (LoadDirReportAt's scan, minus the files it drops for
 // not decoding; a nested `_` file's references are marked Nested), as written, in the
 // four sections whose keys name metrics. Every key the file writes is
 // listed, a null one too: the question is what the file still says once the
 // metric is gone, not what the exporter serves today.
 //
-// The error is LoadDirReport's: a tree the exporter refuses (no config file,
+// The error is LoadDirReportAt's: a tree the exporter refuses (no config file,
 // a tenant declared twice) is refused here. A tree whose every config file
 // is unreadable is not refused: the report then carries no reference and
-// the files in Load.Unreadable (#2627).
-func KeyRefs(dir string, metrics []string, logger *log.Logger) (KeyRefsReport, error) {
-	_, rep, scan, _, err := loadDirReport(dir, logger, time.Time{})
+// the files in Load.Unreadable (#2627). at is LoadDirReportAt's (required).
+func KeyRefs(dir string, metrics []string, logger *log.Logger, at time.Time) (KeyRefsReport, error) {
+	_, rep, scan, _, err := loadDirReport(dir, logger, at)
 	out := KeyRefsReport{Load: rep, Refs: make(map[string][]KeyRef, len(metrics))}
 	for _, m := range metrics {
 		out.Refs[m] = []KeyRef{}

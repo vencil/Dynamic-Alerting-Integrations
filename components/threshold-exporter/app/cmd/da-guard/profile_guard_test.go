@@ -8,7 +8,7 @@ package main
 // writing the chain's value next to `_profile` was told to delete it — and
 // deleting it moved /metrics to the profile's value.
 //
-// Ground truth here is /metrics (config.LoadDir + Resolve, the flat plane),
+// Ground truth here is /metrics (config.LoadDirAt + Resolve, the flat plane),
 // NOT ResolveEffective: the walker plane is the one this issue fixed, so a
 // premise measured on it would be measured on the thing under test.
 
@@ -35,7 +35,7 @@ func servedWarning(t *testing.T, dir, tenantFile, key string) (float64, bool) {
 	if err := os.WriteFile(filepath.Join(dir, "tx.yaml"), []byte(tenantFile), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, err := config.LoadDir(dir, log.New(io.Discard, "", 0))
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow) // the instant resolved at (#4436)
 	if err != nil {
 		t.Fatal(err)
 	}

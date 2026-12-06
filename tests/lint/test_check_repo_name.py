@@ -11,6 +11,7 @@ _TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'too
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_repo_name as crn  # noqa: E402
+from _bypass_shapes import SHAPES, issue_table  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -209,6 +210,18 @@ class TestBypass:
                        ["check_repo_name.py", "--full-scan", "--ci"]):
                 rc = crn.main()
         assert rc == 1  # No matching bypass → still fails
+
+    @pytest.mark.parametrize("shape", SHAPES)
+    def test_hidden_or_malformed_bypass_does_not_match(self, tmp_path, monkeypatch, shape):
+        """#4442: the shared parser's four loose shapes keep this lint red."""
+        bad_file = tmp_path / "bad.md"
+        bad_file.write_text("https://github.com/vencil/vibe-k8s-lab\n",
+                            encoding="utf-8")
+        monkeypatch.setenv("PR_BODY", issue_table("repo-name")[shape])
+        with patch.object(crn, "REPO_ROOT", tmp_path):
+            with patch("sys.argv",
+                       ["check_repo_name.py", "--full-scan", "--ci"]):
+                assert crn.main() == 1
 
 
 class TestLineViolates:

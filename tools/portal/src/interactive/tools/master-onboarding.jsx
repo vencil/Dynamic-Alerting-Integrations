@@ -2,7 +2,6 @@
 title: "Master Onboarding — Dual Entry"
 version: v2.9.0
 lang: en
-related: [cicd-setup-wizard, deployment-wizard, onboarding-checklist, tenant-manager, alert-simulator]
 ---
 
 import React, { useState, useMemo } from 'react';
@@ -45,8 +44,8 @@ const IMPORT_STEPS = [
     id: 'parser',
     title: () => t('2. 解析現有 PrometheusRule', '2. Parse existing PrometheusRule'),
     desc: () => t(
-      'C-8 parser 把 PromQL / MetricsQL rule YAML 轉成中介 JSON，標 dialect / prom_portable / vm_only_functions 等欄位。可選 --fail-on-non-portable 嚴格模式。',
-      'C-8 parser converts PromQL / MetricsQL rule YAML to intermediate JSON, tagging dialect / prom_portable / vm_only_functions. Optional --fail-on-non-portable strict mode.'
+      'da-tools parser import 把 PromQL / MetricsQL rule YAML 轉成中介 JSON，標 dialect / prom_portable / vm_only_functions 等欄位。可選 --fail-on-non-portable 嚴格模式。',
+      'da-tools parser import converts PromQL / MetricsQL rule YAML to intermediate JSON, tagging dialect / prom_portable / vm_only_functions. Optional --fail-on-non-portable strict mode.'
     ),
     cta: () => t('CLI Reference', 'CLI Reference'),
     href: docUrl('docs/cli-reference.md'),
@@ -78,8 +77,8 @@ const IMPORT_STEPS = [
     id: 'guard',
     title: () => t('5. Guard 驗證 Base PR', '5. Guard validates Base PR'),
     desc: () => t(
-      'C-12 Dangling Defaults Guard 自動 PR-time 驗證：(i) Schema validator (ii) ADR-016/017 routing guardrails（同一個 workflow 跑 route generator 判；da-guard 自 ADR-036 §9 起不判路由，回 exit 4）(iii) Cardinality guard。任一 tenant orphan / cycle / cardinality 超標 → block merge。',
-      'C-12 Dangling Defaults Guard auto-runs at PR time: (i) Schema validator (ii) ADR-016/017 routing guardrails (judged by the route generator in the same workflow; da-guard no longer judges routing since ADR-036 §9 and exits 4) (iii) Cardinality guard. Any orphan tenant / route cycle / cardinality breach → block merge.'
+      'Dangling Defaults Guard 自動 PR-time 驗證：(i) Schema validator (ii) ADR-016/017 routing guardrails（同一個 workflow 跑 route generator 判；da-guard 自 ADR-036 §9 起不判路由，回 exit 4）(iii) Cardinality guard。任一 tenant orphan / cycle / cardinality 超標 → block merge。',
+      'Dangling Defaults Guard auto-runs at PR time: (i) Schema validator (ii) ADR-016/017 routing guardrails (judged by the route generator in the same workflow; da-guard no longer judges routing since ADR-036 §9 and exits 4) (iii) Cardinality guard. Any orphan tenant / route cycle / cardinality breach → block merge.'
     ),
     cta: () => t('查看 guard workflow', 'View guard workflow'),
     href: `${REPO_BASE}/.github/workflows/guard-defaults-impact.yml`,

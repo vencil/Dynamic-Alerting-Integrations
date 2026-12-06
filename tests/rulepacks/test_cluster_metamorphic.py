@@ -80,7 +80,7 @@ _ALERT_COUNT = re.compile(
 #: Held both ways: a new rule without a firing test raises the count, a new
 #: firing test lowers it, and either fails `test_what_the_replay_reaches` until
 #: this number says what the tree does. (#4097 tracks bringing it down.)
-UNREACHED_CEILING = 47
+UNREACHED_CEILING = 45
 
 #: Alerts whose annotations name the cluster the alert is for. Read off the
 #: rule packs (`_cluster_naming`) and held equal to this, so one cannot be
@@ -232,9 +232,20 @@ def _run(src: Path, clusters: "list[str]", scopes, tmp_path: Path) -> "tuple[int
     doc = yaml.safe_load(src.read_text(encoding="utf-8"))
     if not _under_rule_packs(doc, src):
         pytest.skip("its rule_files are not all under rule-packs/")
+    original = copy.deepcopy(doc)
+    original["rule_files"] = [str((src.parent / f).resolve()) for f in doc.get("rule_files") or []]
     replay, kept = _replay(doc, records, alerts, clusters, src)
     if not kept:
         pytest.skip("nothing in it to replay (no alert_rule_test, no ALERTS count, or already da_cluster)")
+    # No cluster-scoped series and no cluster-scoped alert in it: the replay
+    # IS the original test, which the required `Lint Rule Packs` check runs
+    # (ci.yml, `promtool test rules` over tests/rulepacks). Judged per run,
+    # not listed: the day the file gains a cluster-scoped series it differs
+    # and is replayed again (#4224 A4: 21 of 108 files, the slowest replay
+    # among them, were the original twice over).
+    if replay == original:
+        pytest.skip("the replay is the original test unchanged (no cluster-scoped series or "
+                    "alert): `Lint Rule Packs` runs it")
     target = tmp_path / src.name
     target.write_text(yaml.safe_dump(replay, allow_unicode=True, sort_keys=False, width=10000), encoding="utf-8")
     r = subprocess.run([PROMTOOL, "test", "rules", str(target)], capture_output=True, text=True,
@@ -278,3 +289,24 @@ def test_what_the_replay_reaches(scopes):
     assert len(unreached) == UNREACHED_CEILING, (
         f"{len(unreached)} cluster-scoped alert(s) fire in no replayable test (ceiling "
         f"{UNREACHED_CEILING}): {unreached}")
+
+
+def test_the_unchanged_replay_skip_leaves_the_cluster_scoped_files_replayed(scopes):
+    """The skip above holds only for a replay that IS the original. A file
+    with a cluster-scoped series must come out different, or a broken
+    `_replay` (one that stopped adding the label) would skip every file and
+    the whole replay would measure nothing (#4224 A4)."""
+    records, alerts = scopes
+    changed = 0
+    for src in TESTS:
+        doc = yaml.safe_load(src.read_text(encoding="utf-8"))
+        if not _under_rule_packs(doc, src):
+            continue
+        original = copy.deepcopy(doc)
+        original["rule_files"] = [str((src.parent / f).resolve()) for f in doc.get("rule_files") or []]
+        replay, kept = _replay(copy.deepcopy(doc), records, alerts, ["east", "west"], src)
+        if kept and replay != original:
+            changed += 1
+    assert changed >= len(TESTS) // 2, (
+        f"only {changed} of {len(TESTS)} rule-pack tests change when replayed with a cluster: "
+        "the replay no longer adds the cluster label, so its skip would hide everything")

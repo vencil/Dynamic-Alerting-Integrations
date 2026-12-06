@@ -22,6 +22,17 @@ _TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'too
 sys.path.insert(0, _TOOLS_DIR)
 
 import generate_rule_pack_split as grps  # noqa: E402
+
+
+def _exporter_tenant_families() -> list:
+    """threshold-exporter's families whose labels (read off its Go source,
+    metric_labels.json) name `tenant` or are built at run time (#4533): the
+    platform-config inputs, never a hand list."""
+    ms = grps._lib_metric_sources
+    out = [n for n, e in ms.declared_labels()[ms.THRESHOLD_EXPORTER_CHART].items()
+           if e["labels"] is None or ms.TENANT_LABEL in e["labels"]]
+    assert out, "metric_labels.json lists no tenant-labelled threshold-exporter family"
+    return out
 from _lib_exitcodes import CallerError, emit_result, exit_on_crash  # noqa: E402  (#3216: in-process main() → exit status)
 
 
@@ -249,11 +260,9 @@ class TestValidateCentralReferencesEdge:
             edge_outputs=set(),
             central_inputs={
                 "up", "mysql_up", "oracledb_up",
-                "tenant_metadata_info", "tenant_expected_exporter",
-                "user_threshold", "user_state_filter", "da_config_event",
                 "kafka_brokers", "mysql_global_status_uptime",
-                "mongodb_mongod_replset_member_state", "rabbitmq_identity_info",
-            },
+                "mongodb_rs_members_state", "rabbitmq_identity_info",
+            } | set(_exporter_tenant_families()),
             filename="rule-pack-x.yaml",
         )
         assert is_valid is True
@@ -333,17 +342,28 @@ class TestIsExternalPipelineInput:
         for m in ("up", "ALERTS", "ALERTS_FOR_STATE"):
             assert grps._is_external_pipeline_input(m) is True, m
 
-    def test_platform_config_metrics_external(self):
-        for m in ("tenant_metadata_info", "tenant_expected_exporter",
-                  "da_config_event", "user_threshold", "user_state_filter",
-                  "user_severity_dedup", "user_silent_mode"):
+    def test_platform_config_metrics_are_read_off_the_exporters_source(self):
+        """#4533: input 1 is every family threshold-exporter's Go source
+        declares with `tenant` (or a run-time label set), no hand list: each
+        such family is external, each family it declares without `tenant`
+        is not (it is not federated), and a `user_*` name it does not serve
+        — a typo — is no longer excused by its prefix."""
+        ms = grps._lib_metric_sources
+        families = ms.declared_labels()[ms.THRESHOLD_EXPORTER_CHART]
+        with_tenant = _exporter_tenant_families()
+        without = [n for n in families if n not in with_tenant]
+        assert with_tenant and without
+        for m in with_tenant:
             assert grps._is_external_pipeline_input(m) is True, m
+        for m in without:
+            assert grps._is_external_pipeline_input(m) is False, m
+        assert grps._is_external_pipeline_input("user_threshhold") is False
 
     def test_per_tenant_exporter_raw_external(self):
         # Per-tenant exporters are tenant-labeled → federated → excused.
         for m in ("mysql_global_status_uptime", "mongodb_up", "kafka_brokers",
                   "rabbitmq_identity_info", "pg_stat_database_deadlocks",
-                  "redis_up", "db2_up", "ClickHouseMetrics_ReplicatedFetchQueueSize"):
+                  "redis_up", "db2_up", "ClickHouseAsyncMetrics_ReplicasMaxQueueSize"):
             assert grps._is_external_pipeline_input(m) is True, m
 
     def test_a_name_no_exporter_kind_writes_is_not_external(self):

@@ -219,26 +219,20 @@ func applySubtreeDefaults(
 					overrides = map[string]ScheduledValue{}
 					cfg.Tenants[tenantID] = overrides
 				}
+				// #4413: held under the canonical key, as the decode holds a
+				// tenant's own lines (#4253) — the spelling the level wrote
+				// rides on the value (fold.written), for what names the line.
+				// From here on key is the key the tenant's map holds.
+				if canon, retired := canonicalKeyFor(key); retired {
+					value.fold = &valueFold{written: key}
+					key = canon
+				}
 				if inherited == nil {
 					inherited = map[string]struct{}{}
 				}
-				// The deeper level wins per threshold too: another spelling a
-				// SHALLOWER level handed down is displaced, exactly as the
-				// same spelling would be overwritten. A spelling this level
-				// writes itself stays (canonical-wins inside one file, as
-				// overlayAcrossSpellings rules for one layer).
-				var buf [2]string
-				for _, s := range otherSpellings(key, &buf) {
-					if _, mine := inherited[s]; !mine {
-						continue
-					}
-					if levelWritesSpelling(level, s) {
-						continue
-					}
-					delete(overrides, s)
-					delete(inherited, s)
-					filled--
-				}
+				// The deeper level wins per threshold: key is canonical, so a
+				// shallower level's line of it, whatever its spelling, is
+				// simply overwritten.
 				if _, mine := inherited[key]; !mine {
 					filled++ // count keys filled, not times overwritten
 				}
@@ -491,24 +485,17 @@ func levelWritesSpelling(level map[string]any, s string) bool {
 // null is not in overrides at all: ParseConfigFile drops it (#2518,
 // null_threshold.go), so presence here already means "wrote a value" and
 // the subtree value fills a null exactly as it fills an absent key.
+//
+// #4413: overrides and inherited are keyed canonically (the decode and this
+// overlay both hold a threshold under its canonical key), so key — a level's
+// spelling — is looked up by its canonical key.
 func tenantAuthoredThreshold(overrides map[string]ScheduledValue, inherited map[string]struct{}, key string) bool {
-	authored := func(s string) bool {
-		if _, present := overrides[s]; !present {
-			return false
-		}
-		_, mine := inherited[s]
-		return !mine
+	canon, _ := canonicalKeyFor(key)
+	if _, present := overrides[canon]; !present {
+		return false
 	}
-	if authored(key) {
-		return true
-	}
-	var buf [2]string
-	for _, s := range otherSpellings(key, &buf) {
-		if authored(s) {
-			return true
-		}
-	}
-	return false
+	_, mine := inherited[canon]
+	return !mine
 }
 
 // keyCanReachTheOutputPlane reports whether SOMETHING downstream will iterate
@@ -620,20 +607,13 @@ func criticalBaseValued(cfg *ThresholdConfig, base string) bool {
 	return rootDefaultsHold(cfg, base)
 }
 
-// rootDefaultsHold reports whether the canonical root defaults the resolver
-// walks (canonicalizeDefaults(cfg.Defaults)) hold key, under either #1231
-// spelling of key or of the root's entry — without building that view.
+// rootDefaultsHold reports whether the root defaults the resolver walks hold
+// key under either #1231 spelling — cfg.Defaults is keyed canonically (the
+// decode folds a retired spelling, #4253), so by its canonical key.
 func rootDefaultsHold(cfg *ThresholdConfig, key string) bool {
 	canon, _ := canonicalKeyFor(key)
-	if _, ok := cfg.Defaults[canon]; ok {
-		return true
-	}
-	if legacy, aliased := legacySpellingFor(canon); aliased {
-		if _, ok := cfg.Defaults[legacy]; ok {
-			return true
-		}
-	}
-	return false
+	_, ok := cfg.Defaults[canon]
+	return ok
 }
 
 // reservedShapeWins mirrors the reserved-key exclusions at the top of
@@ -722,10 +702,9 @@ func declaredAnywhere(cfg *ThresholdConfig, key string) bool {
 	// reads a live `key: value` pair anywhere in the repo, comments included,
 	// and it is right to — the exemption belongs to the one test file that
 	// needs the fixture, not to prose.
+	// cfg.Defaults is canonical (#4253); `optional_overrides:` is a list of
+	// names as written, so a retired one is matched here.
 	if legacy, aliased := legacySpellingFor(key); aliased {
-		if _, global := cfg.Defaults[legacy]; global {
-			return true
-		}
 		for _, d := range cfg.OptionalOverrides {
 			if listable && d == legacy {
 				return true

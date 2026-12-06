@@ -1,11 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
-  "title": "vector chart values — tenant-isolation + evidence-channel trust roots",
-  "description": "Constrains ONLY the two security-load-bearing blocks (tenantProjections = tenant isolation, evidenceChannel = the ADR-028 #1234 revocation-evidence PII gate); all other values are left unconstrained (additionalProperties defaults true). A quoted or non-integer accountId would otherwise render invalid VRL and only fail later at `vector validate`; this fails it at `helm template` with a clear message. Uniqueness of tenantId/accountId is enforced separately by a render-time {{ fail }} guard in templates/configmap.yaml (JSON Schema cannot express field-level cross-item uniqueness), as are the non-empty checks on evidenceChannel.events / .keepFields (deliberately NOT minItems here — the template's {{ fail }} explains WHY an empty list is a PII hole, and a bare schema error would replace that message).",
+  "title": "vector chart values — tenant-projection + evidence-channel trust roots",
+  "description": "Constrains the security-load-bearing blocks (logProjection = where the tenant log projection reads tenant identity from, evidenceChannel = the ADR-028 #1234 revocation-evidence PII gate); plus the type of the two tenant-projection sizes; all other values are left unconstrained (additionalProperties defaults true). The non-empty checks on evidenceChannel.events / .keepFields are render-time {{ fail }} guards in templates/configmap.yaml (deliberately NOT minItems here — the template's {{ fail }} explains WHY an empty list is a PII hole, and a bare schema error would replace that message); so are the required logProjection namespaces when it is enabled.",
   "type": "object",
   "properties": {
     "evidenceChannel": {
-      "type": ["object", "null"],
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "ADR-028 §證據通道 / #1234 federation revocation EVIDENCE channel — the pre-demux origin split plus the PII gate on the evidence branch. Constrained because a typo silently MISROUTES rather than failing: the split's two conditions are positive matches on a pod label, so a wrong podLabelValue matches nothing, every tenant-api row falls into the unconsumed origin_split._unmatched, and the channel is permanently empty and indistinguishable from 'no revocations happened'. A typo'd KEY (podLabelvalue, keepfields) is the case additionalProperties:false actually catches — the template would silently fall back to its shipped default. Nullable so `helm upgrade --reuse-values` / `--set evidenceChannel=null` (no such key in stored values) still renders; the template is nil-safe and defaults every field.",
       "additionalProperties": false,
       "properties": {
@@ -42,42 +45,144 @@
         "events": {
           "type": "array",
           "description": "Fail-CLOSED ROW allowlist: the only `event` values that survive the evidence branch. Everything else aborts, which is what keeps tenant-api's per-request `caller` (operator EMAIL) / `remote` (client IP) out of the audit store. Adding an entry is a security-reviewed action. An explicitly empty list is rejected by a render-time {{ fail }}, not here.",
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "keepFields": {
           "type": "array",
           "description": "Fail-CLOSED FIELD keep-list (default: event, token_id, expires_at). The row is REBUILT from these keys, so anything unlisted is structurally absent. Widening it is a security-reviewed action — it is the second half of the PII gate, and it is the SSOT the log-visibility catalogue's evidence-row description tracks. An explicitly empty list is rejected by a render-time {{ fail }}, not here.",
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
-    "tenantProjections": {
-      "type": "array",
-      "description": "Per-tenant log projection map — a reviewed, GitOps-versioned projection of the Git account registry.",
-      "items": {
-        "type": "object",
-        "required": ["tenantId", "accountId"],
-        "properties": {
-          "tenantId": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Must equal the federation-gateway audit JSON .tenant_id (the JWT claim)."
-          },
-          "accountId": {
-            "type": "integer",
-            "minimum": 1000,
-            "maximum": 4294967295,
-            "description": "The tenant's monotonic uint32 AccountID from _account_registry.yaml. >=1000 (0=platform, 1-999 reserved); must be quoted-free (a string makes the VRL route never match → silent empty partition)."
-          },
-          "visibleFields": {
-            "type": ["array", "null"],
-            "items": {"type": "string", "minLength": 1},
-            "uniqueItems": true,
-            "description": "ADR-021 tenant-selected visibility: the fields of tenantProjectionKeepFields this tenant keeps, copied from tenant-api's log-visibility selection. Absent or null = every allowlisted field. Can only narrow — an entry outside tenantProjectionKeepFields fails the render ({{ fail }} in templates/configmap.yaml), and tenantProjectionAlwaysVisibleFields are kept regardless."
+    "logProjection": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "ADR-021 tenant log projection: the log-projection generator (tenant-api `log-projection run`, a Deployment) fills the Vector config template with the tenants that hold an AccountID in tenant-api's ledger AND set `_log_projection: enable` in conf.d. Constrained because a typo'd KEY would silently fall back to the chart default — a namespace or ConfigMap the generator then cannot read, which leaves every tenant partition without rows. Nullable for `--reuse-values` from a chart without the block (the templates read it as off).",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "configMapName": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$",
+              "description": "tenant-api's state ConfigMap (the AccountID ledger and the visibility records)."
+            },
+            "namespace": {
+              "type": "string",
+              "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "description": "Namespace tenant-api runs in; required when enabled (render-time {{ fail }})."
+            }
           }
         },
-        "additionalProperties": false
+        "confd": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "configMapName": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$",
+              "description": "The conf.d ConfigMap (flat, as `make configmap-assemble` builds it)."
+            },
+            "namespace": {
+              "type": "string",
+              "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "description": "Namespace of the conf.d ConfigMap; required when enabled (render-time {{ fail }})."
+            }
+          }
+        },
+        "generator": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "image": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^$|^sha256:[0-9a-f]{64}$"
+                },
+                "pullPolicy": {
+                  "type": "string",
+                  "enum": [
+                    "Always",
+                    "IfNotPresent",
+                    "Never"
+                  ]
+                }
+              }
+            },
+            "interval": {
+              "type": "string",
+              "pattern": "^([0-9]+(ms|s|m|h))+$"
+            },
+            "metricsPort": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "securityContext": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "resources": {
+              "type": "object"
+            },
+            "nodeSelector": {
+              "type": "object"
+            },
+            "tolerations": {
+              "type": "array"
+            }
+          }
+        },
+        "watchPollIntervalSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "How often each Vector pod polls the mounted projection config for a change."
+        }
       }
+    },
+    "tenantProjectionRatePerTenant": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "Rows per tenant per minute for the tenant_fair throttle (burst and average rate). Nullable: required only with logProjection.enabled, which the template enforces with `required` (a --reuse-values upgrade from a chart before 0.16.0 lacks the key). Typed here because the template's numeric checks let `true` through (it reads as 1)."
+    },
+    "tenantProjectionBufferTotalEvents": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "Events in the vl_tenant memory buffer, all tenants together. Nullable: required only with logProjection.enabled, which the template enforces with `required` (a --reuse-values upgrade from a chart before 0.16.0 lacks the key). Typed here because the template's numeric checks let `true` through (it reads as 1)."
     }
   }
 }

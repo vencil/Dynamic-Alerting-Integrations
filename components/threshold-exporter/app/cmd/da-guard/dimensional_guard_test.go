@@ -42,11 +42,11 @@ import (
 // label set and value, sorted.
 func servedSeries(t *testing.T, dir string) []string {
 	t.Helper()
-	cfg, _, err := config.LoadDir(dir, log.New(io.Discard, "", 0))
+	at := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
+	cfg, _, err := config.LoadDirAt(dir, log.New(io.Discard, "", 0), at) // loaded for the instant served (#4436)
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
 	reg := prometheus.NewRegistry()
 	scrape.Register(reg, scrape.NewCollectorWithHooks(staticSource{cfg, at}, scrape.Hooks{}), scrape.NewConfigMetrics())
 	mfs, err := reg.Gather()

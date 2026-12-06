@@ -2,7 +2,6 @@
 title: "Config Template Gallery"
 version: v2.9.0
 lang: en
-related: [playground, rule-pack-selector, threshold-calculator]
 dependencies: [
   "_common/components/Loading.jsx",
   "_common/hooks/useCopyToClipboard.js",

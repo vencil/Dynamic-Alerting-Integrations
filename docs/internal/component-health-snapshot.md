@@ -24,15 +24,7 @@ lang: zh
 
 ## Design Token Migration 狀態
 
-| Token Group | 定義 | Count | 佔比 |
-|:------------|:-----|------:|-----:|
-| A (mature) | density ≥10/100LOC, 0 palette | 11 | 29% |
-| B (partial) | density 5-9.9 或 <5 palette | 4 | 11% |
-| C (unmigrated) | density <5 且 ≥5 palette | 23 | 60% |
-
-**Tier 1 Group C（未遷移）**: 0/11 — ✅ Phase .a0 fully closed
-
-**Tier 1 Group A（成熟）**: 8/11 — cicd-setup-wizard、cost-estimator、notification-previewer、operator-setup-wizard、playground、rbac-setup-wizard、tenant-manager、threshold-heatmap
+本快照不再手寫分組規則或分組數字。遷移進度以每檔的 Tailwind 色票計數為準，記在 ESLint 的 bulk suppressions [`tools/portal/eslint-suppressions.json`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tools/portal/eslint-suppressions.json)，由 `da/no-tailwind-palette` 與 `eslint-suppressions-diff` 守住只降不升；`scan_component_health.py` 的 `token_group` 只是參考訊號，分組規則以 `classify_token_group()` 為準。決策與終態見 [ADR-013](../adr/013-component-health-token-density-metric.md)。
 
 ## Playwright E2E 覆蓋
 
@@ -47,8 +39,8 @@ lang: zh
 
 | 指標 | 數值 | 備註 |
 |:-----|-----:|:-----|
-| Hardcoded hex colors | 0 tools | ✅ #444 Phase 1 清零（diff-only gate enforced）|
-| Hardcoded px values | 0 tools | ✅ #444 Phase 1 清零；layout px 以 `/* token-exempt */` 標註 |
+| Hardcoded hex colors | 見 suppressions | ESLint `da/no-hardcoded-hex` 的每檔計數，記在 `tools/portal/eslint-suppressions.json`（#4404）|
+| Hardcoded px values | 見 suppressions | ESLint `da/no-hardcoded-px` 的每檔計數；layout px 以 `eslint-disable-next-line` 帶理由豁免 |
 | i18n coverage avg | >90% | Tier 1 平均 97%+ |
 
 > **#444 Phase 2 順序紀錄（historical）**：token 遷移與 Option C ESM refactor 的撞車區

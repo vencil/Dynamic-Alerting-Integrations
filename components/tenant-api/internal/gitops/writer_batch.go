@@ -467,7 +467,7 @@ func (w *Writer) stagingScan(st *stagingTree) func() (*cfg.TreeScan, error) {
 //
 // target is the op's tenant file, conf.d-relative ("" when it was not
 // resolved), for applyBatch's whole-tree verdict.
-func (w *Writer) applyBatchOp(st *stagingTree, op BatchOp, names TenantNames) (out BatchOpOutcome, target string) {
+func (w *Writer) applyBatchOp(st *stagingTree, op BatchOp, names TenantNames, at time.Time) (out BatchOpOutcome, target string) {
 	if err := guardTenantID(op.TenantID); err != nil {
 		return BatchOpOutcome{Err: err}, ""
 	}
@@ -489,7 +489,7 @@ func (w *Writer) applyBatchOp(st *stagingTree, op BatchOp, names TenantNames) (o
 	if err != nil {
 		return BatchOpOutcome{Err: err}, target
 	}
-	content, existing, notices, err := w.readMergeValidateIn(st.configDir, op.TenantID, filePath, op.mergeIn(st.configDir), names)
+	content, existing, notices, err := w.readMergeValidateIn(st.configDir, op.TenantID, filePath, op.mergeIn(st.configDir), names, w.stagingScan(st), at)
 	if errors.Is(err, ErrMergeNoOp) {
 		// B2: the merge changes nothing — accepted, nothing written, its
 		// notices kept (#1231 F5).
@@ -553,7 +553,10 @@ func (w *Writer) checkServingFileClean(st *stagingTree, filePath string) error {
 // (mirrorServingConf leaves it out), and every other entry the batch did not
 // replace is the serving tree's own. PR mode passes the staging walk: its
 // tree is the fresh base, checked out there.
-func (w *Writer) applyBatch(ctx context.Context, st *stagingTree, ops []BatchOp, judge func() (*cfg.TreeScan, error)) ([]BatchOpOutcome, error) {
+//
+// at is the batch's one instant, taken at its entry point (#4458): every op's
+// merge decides `expires:` at it.
+func (w *Writer) applyBatch(ctx context.Context, st *stagingTree, ops []BatchOp, judge func() (*cfg.TreeScan, error), at time.Time) ([]BatchOpOutcome, error) {
 	outcomes := make([]BatchOpOutcome, len(ops))
 	opTargets := make([]string, len(ops))
 	refused := false
@@ -561,7 +564,7 @@ func (w *Writer) applyBatch(ctx context.Context, st *stagingTree, ops []BatchOp,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		outcomes[i], opTargets[i] = w.applyBatchOp(st, op, TenantNamesOf(ctx))
+		outcomes[i], opTargets[i] = w.applyBatchOp(st, op, TenantNamesOf(ctx), at)
 		refused = refused || outcomes[i].Err != nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -658,6 +661,7 @@ func (w *Writer) commitStaging(st *stagingTree, before, authorEmail string) (str
 //     written — a git command past its own deadline (ErrGitTimeout)
 //     included (publishBatch reads the branch back to know).
 func (w *Writer) WriteBatch(ctx context.Context, ops []BatchOp, authorEmail string) ([]BatchOpOutcome, error) {
+	at := time.Now() // the batch's one instant (#4458): every op's merge uses it
 	if len(ops) == 0 {
 		return nil, fmt.Errorf("empty batch operations")
 	}
@@ -684,7 +688,7 @@ func (w *Writer) WriteBatch(ctx context.Context, ops []BatchOp, authorEmail stri
 	}
 	defer w.closeStaging(st) // also on a panic in an op's merge
 
-	outcomes, err := w.applyBatch(ctx, st, ops, w.scanTree)
+	outcomes, err := w.applyBatch(ctx, st, ops, w.scanTree, at)
 	if err != nil {
 		return nil, err
 	}

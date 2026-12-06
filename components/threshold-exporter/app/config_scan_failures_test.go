@@ -24,6 +24,8 @@ import (
 
 	"github.com/jonboulle/clockwork"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+
+	"github.com/vencil/threshold-exporter/pkg/confdmount"
 )
 
 // newScanFailureManager loads the hierarchical fixture (root _defaults.yaml +
@@ -403,6 +405,14 @@ func TestClassifyScanFailure_ClosedSet(t *testing.T) {
 		{"wrapped duplicate", fmt.Errorf("hierarchical scan: %w", dup), ScanFailureReasonDuplicateTenant},
 		{"stat error", fmt.Errorf("stat %q: %w", "/x", os.ErrNotExist), ScanFailureReasonWalkError},
 		{"text mentions duplicate", errors.New("duplicate tenant ID \"tx\""), ScanFailureReasonWalkError},
+		// #4477: the ConfigMap-mount failures keep their own reasons, wrapped
+		// or not, and a decode failure stays mount_decode whatever its cause.
+		{"decode failure", &mountDecodeError{src: "/m", dst: "/d", cause: os.ErrNotExist}, ScanFailureReasonMountDecode},
+		{"wrapped decode failure", fmt.Errorf("hierarchical scan: %w", &mountDecodeError{cause: errors.New("bad key")}), ScanFailureReasonMountDecode},
+		{"decode mode, mount missing", &mountDecodeError{cause: &confdmount.MountRootError{Dir: "/m", Missing: true, Err: os.ErrNotExist}}, ScanFailureReasonWalkError},
+		{"decode mode, mount unlistable", &mountDecodeError{cause: &confdmount.MountRootError{Dir: "/m", Err: os.ErrPermission}}, ScanFailureReasonRootUnreadable},
+		{"encoded mount without decode", &confdmount.EncodedRootError{Dir: "/m"}, ScanFailureReasonEncodedMount},
+		{"wrapped encoded mount", fmt.Errorf("x: %w", &confdmount.EncodedRootError{Dir: "/m"}), ScanFailureReasonEncodedMount},
 	}
 	for _, c := range cases {
 		if got := classifyScanFailure(c.err); got != c.want {
@@ -416,4 +426,29 @@ func TestIncScanFailure_NilReceiver(t *testing.T) {
 	t.Parallel()
 	var cm *configMetrics
 	cm.IncScanFailure(errors.New("x")) // must not panic
+}
+
+// #4477: the metric's HELP is what an operator reads off /metrics, and it
+// spells the reason set out by hand. Every member of the closed set must be
+// named there, so a reason added to scanFailureReasons cannot ship
+// undocumented on the scrape.
+func TestScanFailuresHelp_NamesEveryReason(t *testing.T) {
+	t.Parallel()
+	_, reg := freshMetrics(t)
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mf := range mfs {
+		if mf.GetName() != "da_config_scan_failures_total" {
+			continue
+		}
+		for _, r := range scanFailureReasons {
+			if !strings.Contains(mf.GetHelp(), r+" (") {
+				t.Errorf("HELP of da_config_scan_failures_total does not name reason %q", r)
+			}
+		}
+		return
+	}
+	t.Fatal("da_config_scan_failures_total not gathered")
 }

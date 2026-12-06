@@ -21,7 +21,7 @@ New here? Pick based on your needs:
 - **Multi-cluster needs**: [004 Federation](./004-federation-central-exporter-first.en.md) + [006 Tenant Mapping](./006-tenant-mapping-topologies.en.md) — Federation architecture and topologies
 - **Management plane**: [009 Tenant API](./009-tenant-manager-crud-api.en.md) + [011 PR Write-back](./011-pr-based-write-back.en.md) — UI/API management and compliance workflows
 - **Thousand-tenant Scale / Config management**: [010 Multi-Tenant Grouping](./010-multi-tenant-grouping.en.md) + [016 conf.d/ directory hierarchy](./016-conf-d-directory-hierarchy-mixed-mode.en.md) + [017 inheritance engine + dual-hash](./017-defaults-yaml-inheritance-dual-hash.en.md) — thousand-tenant config organization and hot-reload
-- **Frontend quality governance**: [013 Component health + Token Density](./013-component-health-token-density-metric.en.md) + [014 Wizard token migration](./014-wizard-arbitrary-value-token-migration.en.md) + [015 data-theme single-track dark mode](./015-data-theme-single-track-dark-mode.en.md)
+- **Frontend quality governance**: [013 Component health + per-file palette baseline](./013-component-health-token-density-metric.en.md) + [014 Wizard token migration](./014-wizard-arbitrary-value-token-migration.en.md) + [015 data-theme single-track dark mode](./015-data-theme-single-track-dark-mode.en.md)
 - **Accessibility patches**: [012 threshold-heatmap colorblind patch](./012-colorblind-hotfix-structured-severity-return.en.md)
 - **Customer-migration pipeline**: [018 Profile-as-Directory-Default](./018-profile-as-directory-default.en.md) — the default-vs-override rule for conf.d/ (written for the Profile Builder, a library since retired)
 
@@ -44,7 +44,7 @@ New here? Pick based on your needs:
 | ADR-010 | [Multi-Tenant Grouping Architecture](./010-multi-tenant-grouping.en.md) | ✅ Accepted | v2.5.0 |
 | ADR-011 | [PR-based Write-back Mode](./011-pr-based-write-back.en.md) | ✅ Accepted | v2.6.0 |
 | ADR-012 | [threshold-heatmap Colorblind Accessibility Hotfix — Structured Severity Return Value](./012-colorblind-hotfix-structured-severity-return.en.md) | ✅ Accepted | v2.7.0 |
-| ADR-013 | [Component Health Scanner — Tier Scoring Algorithm and token_density Auxiliary Metric](./013-component-health-token-density-metric.en.md) | ✅ Accepted | v2.7.0 |
+| ADR-013 | [Component Health Tier Scoring and a Per-File Baseline for Tailwind Palette Classes](./013-component-health-token-density-metric.en.md) | ✅ Accepted | v2.7.0 |
 | ADR-014 | [wizard.jsx design token migration adopts Option A (full Tailwind arbitrary value rewrite)](./014-wizard-arbitrary-value-token-migration.en.md) | ✅ Accepted | v2.7.0 |
 | ADR-015 | [Migrate comprehensively to `[data-theme]` single-track dark mode, remove Tailwind `dark:` variant](./015-data-theme-single-track-dark-mode.en.md) | ✅ Accepted | v2.7.0 |
 | ADR-016 | [conf.d/ Directory Hierarchy + Mixed Mode + Migration Strategy](./016-conf-d-directory-hierarchy-mixed-mode.en.md) | ✅ Accepted | v2.7.0 |
@@ -71,6 +71,9 @@ New here? Pick based on your needs:
 | ADR-037 | [config-diff Compares Rendered Output](./037-config-diff-compares-rendered-output.en.md) | ✅ Accepted | — |
 | ADR-038 | [Keys No Reader Reads Are Judged by Measurement; Reserved Keys Are Declared in One Registry](./038-unread-keys-judged-by-readers.en.md) | ✅ Accepted | — |
 | ADR-039 | [Deliberate performance costs go into an in-repo acceptance ledger that the bench gates check against measurements](./039-bench-acceptance-ledger.en.md) | ✅ Accepted | — |
+| ADR-040 | [The owner of a shared instance hands its partitions to other tenants; rules move the tenant with a join at evaluation time](./040-partition-owner-join.en.md) | ✅ Accepted | — |
+| ADR-041 | [Configuration decided by an instant takes the instant from its caller; the config library reads no wall clock](./041-explicit-instant-for-time-dependent-config.en.md) | ✅ Accepted | — |
+| ADR-042 | [Configuration split into immutable ConfigMaps, changed by a rolling restart](./042-immutable-configmap-shards.en.md) | ✅ Accepted | — |
 
 <!-- ADR_INDEX_END -->
 

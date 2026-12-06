@@ -164,6 +164,10 @@ BLOCKER_LABEL_ZH = {
 CANDIDATE_LABEL_ZH = "可攜，待驗證"
 CANDIDATE_NOTE_ZH = ("這個值可跨部署沿用，但還沒通過出貨驗證"
                      "（綁定 promtool 測試、登記廠商或共識依據），通過後才出貨")
+#: The same, once its vendor or consensus basis is registered and holds: only
+#: the bound promtool test is left (#3979).
+CANDIDATE_BASED_NOTE_ZH = ("這個值可跨部署沿用，出貨依據已登記，"
+                           "還差綁定的 promtool 測試，通過後才出貨")
 
 # The RULE_PACKS field carrying a pack's thresholds, in registry key order
 # (#4195: one mapping; the `defaults` / `optional_overrides` split is gone).
@@ -769,7 +773,9 @@ def arming_notes_zh(entry: dict) -> list[str]:
         if port_label and isinstance(port_reason, str):
             notes.append(f"未啟用（{port_label}）：{port_reason}")
         elif port == PORTABLE and b is None and is_validation_candidate(entry):
-            notes.append(f"未啟用（{CANDIDATE_LABEL_ZH}）：{CANDIDATE_NOTE_ZH}")
+            based = "validation" in entry and not validation_problems("", entry)
+            notes.append(f"未啟用（{CANDIDATE_LABEL_ZH}）："
+                         f"{CANDIDATE_BASED_NOTE_ZH if based else CANDIDATE_NOTE_ZH}")
     elif state == ARMING_DEFAULT and port_label and isinstance(port_reason, str):
         exc = entry.get("default_exception")
         t = exc.get("tracking") if isinstance(exc, dict) else None
@@ -1255,11 +1261,16 @@ def _well_formed_exporter(entry) -> bool:
     the run."""
     if not isinstance(entry, dict):
         return False
-    server, identity = entry.get("server"), entry.get("identity", {})
+    server, identity = entry.get("server", {}), entry.get("identity", {})
     return (all(isinstance(entry.get(k), str) for k in ("name", "image", "tag", "digest"))
             and _is_str_list(entry.get("flags")) and _is_str_list(entry.get("states"))
+            and isinstance(entry.get("address_flag", ""), str)
+            and _is_str_list(entry.get("config", []))
+            and isinstance(entry.get("jars", []), list)
+            and all(isinstance(j, dict) and isinstance(j.get("coordinates"), str)
+                    and isinstance(j.get("sha256"), str) for j in entry.get("jars", []))
             and isinstance(server, dict)
-            and all(isinstance(server.get(k), str) for k in ("image", "tag", "digest"))
+            and (not server or all(isinstance(server.get(k), str) for k in ("image", "tag", "digest")))
             and isinstance(identity, dict)
             and all(isinstance(v, dict) and isinstance(v.get("metric"), str)
                     and isinstance(v.get("value"), (int, float)) and not isinstance(v.get("value"), bool)
@@ -1290,7 +1301,8 @@ def image_ref(entry: dict) -> str:
 
 def exporters_problems(doc: dict) -> list[str]:
     """What breaks the `exporters:` contract beyond the schema (#3833):
-    `exporter:` is `exporter_text` of the entries; `unchecked_alternatives`
+    `exporter:` is `exporter_text` of the entries; `flags:` does not also set
+    the entry's `address_flag`; `unchecked_alternatives`
     belongs to a pack with `exporters:`, names each metric once, and each
     metric is under the pack's `metric_prefixes`."""
     problems = []
@@ -1310,6 +1322,41 @@ def exporters_problems(doc: dict) -> list[str]:
             continue   # the schema names the malformed entry
         want = exporter_text(exporters)
         for i, e in enumerate(exporters):
+            address_flag = e.get("address_flag")
+            twice = [f for f in e["flags"] if address_flag and (f == address_flag or f.startswith(f"{address_flag}="))]
+            if twice:
+                problems.append(
+                    f"pack {name!r}: exporters[{i}].flags has {twice}, but {address_flag} is its "
+                    "address_flag — the capture passes it the server's address, so the exporter "
+                    "would get it twice")
+            if address_flag and "--" in e["flags"]:
+                problems.append(
+                    f"pack {name!r}: exporters[{i}] has both a bare `--` in flags and an "
+                    f"address_flag — {address_flag}=… goes after the flags, past `--`, where "
+                    "it is no longer read as an option")
+            if e.get("jars") and e.get("server"):
+                problems.append(
+                    f"pack {name!r}: exporters[{i}] has jars: and a server: — jars: are the "
+                    "libraries of an image that is its own server (the application)")
+            if e.get("jars") and (e["flags"] or e.get("address_flag")):
+                problems.append(
+                    f"pack {name!r}: exporters[{i}] has jars: and flags:/address_flag: — the "
+                    "driver starts the application itself and passes it no arguments, so the "
+                    "pack header would list flags the check never ran with")
+            # by artifact id alone: the capture saves a jar as <artifact>-<version>.jar,
+            # so the same artifact id under two groups would land on one file
+            coords = [j["coordinates"].split(":")[1] for j in e.get("jars") or []
+                      if j["coordinates"].count(":") == 2]
+            if len(coords) != len(set(coords)):
+                problems.append(
+                    f"pack {name!r}: exporters[{i}].jars names an artifact twice "
+                    f"({sorted({c for c in coords if coords.count(c) > 1})}) — one classpath "
+                    "holds one version of it, and the capture saves each jar by artifact name")
+            if e.get("config") and e.get("server"):
+                problems.append(
+                    f"pack {name!r}: exporters[{i}] has config: and a server: — config: is the "
+                    "configuration file of an image that is its own server; an exporter pointed "
+                    "at a server takes flags")
             ident = set(e.get("identity") or {})
             if ident - set(e["states"]):
                 problems.append(
@@ -1522,10 +1569,6 @@ def regen(path: Optional[str] = None) -> tuple[dict, list[str]]:
     (ConfdWriteStopped for a conf.d batch), naming the files already
     written, and nothing after it is written.
     Returns ({path, packs, keys}, the touched surface paths)."""
-    sys.path.insert(0, _THIS_DIR)
-    sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
-    from _lib_io import write_repo_artifact  # noqa: E402  (#3107: tracked files)
-
     src = path or _repo_path_or_raise(REGISTRY_PATH, "the threshold registry")
     doc = committed_registry_doc(src)
     planned = plan_surfaces(doc)
@@ -1539,11 +1582,11 @@ def regen(path: Optional[str] = None) -> tuple[dict, list[str]]:
             with open(out, encoding="utf-8") as fh:
                 current = fh.read()
         rendered.append((out, render(doc, current), check))
-    touched = write_planned(planned)
-    for out, text, check in rendered:
-        if check(doc, out) is not None:
-            _write_or_stop(out, text, touched, write_repo_artifact)
-            touched.append(out)
+    # The whole files that are stale, written after the surfaces and judged
+    # with them before the first write (#4250).
+    stale = [(out, text) for out, text, check in rendered if check(doc, out) is not None]
+    touched = write_planned(planned, then=stale)
+    touched += [out for out, _text in stale]
     return {"path": src, "packs": len(doc["packs"]), "keys": len(doc["keys"])}, touched
 
 
@@ -1999,14 +2042,23 @@ def render_exporter_capture_lines(doc: dict, pack_name: str) -> list[str]:
         f"# scripts/ops/exporter_capture_runtime.sh {pack_name}）。其他版本或旗標組合沒有核對過。",
     ]
     for e in exporters:
-        flags = " ".join(e["flags"]) if e["flags"] else "（無；全用預設值）"
-        server = e["server"]
+        flags = " ".join(start_flags(e, "<伺服器位址>")) or "（無；全用預設值）"
+        server = e.get("server")
+        target = f"{server['image']} {server['tag']}" if server else "映像本身（/metrics 由伺服器自己提供）"
+        # An entry with jars: is a library inside an application; its tag is
+        # the JDK's, and the library's version is in the jar list below.
+        title = (f"{e['name']}（跑在 {e['image']} {e['tag']} 上）" if e.get("jars")
+                 else f"{e['name']} {e['tag']}")
         lines += [
-            f"#   {e['name']} {e['tag']}",
+            f"#   {title}",
             f"#     映像：{e['image']}@{e['digest']}",
             f"#     啟動旗標（非預設，少了就有規則讀不到資料）：{flags}",
-            f"#     核對對象：{server['image']} {server['tag']}；狀態：{'、'.join(e['states'])}",
         ]
+        lines += [f"#     設定檔要有的行（非預設，少了就有規則讀不到資料）：{line}"
+                  for line in e.get("config") or []]
+        lines += [f"#     應用程式 classpath 上的函式庫：{j['coordinates']}"
+                  for j in e.get("jars") or []]
+        lines += [f"#     核對對象：{target}；狀態：{'、'.join(e['states'])}"]
     for alt in meta.get("unchecked_alternatives") or []:
         if not (isinstance(alt, dict) and isinstance(alt.get("metric"), str) and "reason" in alt):
             continue   # the schema names it
@@ -2014,6 +2066,17 @@ def render_exporter_capture_lines(doc: dict, pack_name: str) -> list[str]:
         lines += [f"#       {seg}" for seg in _wrap_comment(str(alt["reason"]), _COMMENT_WIDTH - 8)]
     lines.append("#")
     return lines
+
+
+def start_flags(entry: dict, address: str) -> list[str]:
+    """The non-default flags a deployment starts *entry*'s exporter with: its
+    `flags:`, then `address_flag=<address>` when the exporter takes its server
+    only as a flag (#3833). One list for the capture, the rule-pack header and
+    ALERT-REFERENCE, so none of them can name a flag the others leave out."""
+    flags = list(entry["flags"])
+    if entry.get("address_flag"):
+        flags.append(f"{entry['address_flag']}={address}")
+    return flags
 
 
 def render_pack_header_lines(doc: dict, pack_name: str) -> list[str]:
@@ -2256,7 +2319,9 @@ class ConfdWriteRefused(Exception):
 class SurfaceWriteStopped(Exception):
     """A `--regen` write stopped after a file was written: the message names
     the file whose write failed and every file already written — they are
-    not rolled back — and nothing after it was written."""
+    not rolled back — and nothing after it was written. Also a surface that
+    is not writable at all, found before the first write (#4250): the
+    message names it, and nothing was written."""
 
 
 class ConfdWriteStopped(SurfaceWriteStopped):
@@ -2466,37 +2531,41 @@ def plan_surfaces(doc: dict) -> "list[tuple[str, str, bool]]":
     return changed
 
 
-def write_planned(planned: "list[tuple[str, str, bool]]") -> list[str]:
+def write_planned(planned: "list[tuple[str, str, bool]]",
+                  then: "list[tuple[str, str]]" = ()) -> list[str]:
     """Write each ``(path, text, is conf.d)`` of `plan_surfaces`: the conf.d
     files first, through ``da-guard write`` (the batches the plan judged;
-    ConfdWriteRefused / ConfdWriteStopped), then every other surface.
-    Returns the paths."""
+    ConfdWriteRefused / ConfdWriteStopped), then every other surface, then
+    each ``(path, text)`` of *then* (`regen`'s whole files). Every one of
+    those others is judged writable before anything is written — before the
+    conf.d batches too (#4250): a read-only one is SurfaceWriteStopped with
+    nothing written. Returns the paths of *planned*."""
     sys.path.insert(0, _THIS_DIR)
     sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
-    from _lib_io import write_repo_artifact  # noqa: E402  (#3107: tracked files)
+    from _lib_io import (  # noqa: E402  (#3107: tracked files; #4250)
+        OutputWriteError, check_writable_artifact, write_repo_artifacts)
 
     confd_files = [(p, new) for p, new, confd in planned if confd]
+    rest = [(p, new) for p, new, confd in planned if not confd] + list(then)
+    for path, _new in rest:
+        try:
+            check_writable_artifact(path)
+        except OutputWriteError as exc:
+            raise SurfaceWriteStopped(
+                f"writing {path} refused: {exc}; nothing was written") from None
     written: "list[str]" = []
     if confd_files:
         _write_confd(confd_files)
         written = [p for p, _new in confd_files]
-    for path, new, confd in planned:
-        if not confd:
-            _write_or_stop(path, new, written, write_repo_artifact)
-            written.append(path)
-    return [p for p, _new, _confd in planned]
-
-
-def _write_or_stop(path: str, text: str, written: "list[str]", write: Callable) -> None:
-    """*write* (`write_repo_artifact`) *text* to *path*; an OSError is
-    SurfaceWriteStopped naming *path* and every file of *written* (already
-    written, not rolled back)."""
     try:
-        write(path, text)
-    except OSError as exc:
+        write_repo_artifacts(rest)
+    except OutputWriteError as exc:
+        failed = getattr(exc, "failed", exc)
+        written += getattr(exc, "written", [])
         raise SurfaceWriteStopped(
-            f"writing {path} failed: {exc}; written before it, not rolled back: "
+            f"writing {exc.path} failed: {failed}; written before it, not rolled back: "
             f"{', '.join(written) or '(none)'}") from None
+    return [p for p, _new, _confd in planned]
 
 
 # ---------------------------------------------------------------------------

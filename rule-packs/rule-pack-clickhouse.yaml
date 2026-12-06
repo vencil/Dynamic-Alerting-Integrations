@@ -10,6 +10,13 @@
 #     負責（#3618）。
 #
 # >>> GENERATED:threshold-registry:pack-clickhouse — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
+# scripts/ops/exporter_capture_runtime.sh clickhouse）。其他版本或旗標組合沒有核對過。
+#   clickhouse/clickhouse-server 25.8.33.6
+#     映像：clickhouse/clickhouse-server@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
+#     啟動旗標（非預設，少了就有規則讀不到資料）：-- --prometheus.endpoint=/metrics --prometheus.port=9363
+#     核對對象：映像本身（/metrics 由伺服器自己提供）；狀態：serving
+#
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   clickhouse_queries_rate: 500   # qps — Query rate warning (5m)
 #       未啟用（依部署而定）：查詢量是工作負載而非故障，任何數字都只適用於特定部署
@@ -66,12 +73,15 @@ groups:
             ClickHouseAsyncMetrics_MaxPartCountForPartition{tenant!=""}
           )
 
-      # Replication queue size
+      # Replication queue size: operations (get, merge, …) still to apply, the
+      # largest queue among the Replicated tables. ClickHouse serves no
+      # ReplicatedSend/FetchQueueSize (#3833: none in 25.8.33.6's /metrics).
+      # Max, not ReplicasSumQueueSize: a sum grows with the number of tables,
+      # which would tie one threshold to the size of the schema.
       - record: tenant:clickhouse_replication_queue:max
         expr: |
           max by(tenant, da_cluster) (
-            ClickHouseMetrics_ReplicatedSendQueueSize{tenant!=""}
-            + ClickHouseMetrics_ReplicatedFetchQueueSize{tenant!=""}
+            ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant!=""}
           )
 
       # Failed queries rate (5m)

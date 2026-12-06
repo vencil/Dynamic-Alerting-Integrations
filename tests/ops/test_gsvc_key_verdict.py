@@ -107,6 +107,11 @@ def test_the_metric_counts_verdicts_by_outcome(world):
     # ADR-038 §5: the judgement's run time over its time budget (deadline_ms,
     # capped): a share of it, never 0 once a judgement ran.
     assert 0 < after["da_generator_judgement_deadline_ratio"] < 1
+    # #3354: the size of the tree the latest judgement read (t-a, t-b), against
+    # the size the defaults are supported for — the pair the alert divides.
+    assert after["da_generator_tree_tenants"] == 2
+    import generator_service as gs
+    assert after["da_generator_supported_tenants"] == gs.SUPPORTED_TENANTS > 0
 
 
 # ── the judgement deadline, in the judgement process ─────────────────────

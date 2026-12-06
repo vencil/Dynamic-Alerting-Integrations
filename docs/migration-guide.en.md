@@ -133,7 +133,7 @@ python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner
 
 - **Kept as written, tenant isolation injected**: the expr semantics, `for`, labels, annotations and alertname do not change; a tenant matcher is injected into every selector on the parse tree (`tenant="db-a"`; for kube-state-metrics series of a namespaced object and cAdvisor's / the kubelet's infrastructure series, `namespace="db-a", tenant=""`). Cluster-scoped objects (`kube_node_*`), series every scrape target yields (`up`) and Prometheus' / Alertmanager's own series have no injection that selects one tenant: those are platform-level rules, listed one by one, exit 2, nothing written
 - **Marking and governance**: every alert gets the `tenant` and `da_migrated: "true"` labels and the `owner` and `expiry` annotations (the series' own `component` is kept; ⚠️ Breaking, it used to be `component: migrated`, [#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)), plus `MigratedRulesExpiring`, which fires from 14 days before the expiry (it carries no `da_migrated`, so it routes as the tenant's other alerts and arrives in the shadow period too); before writing, the tool runs the custom rule lint on its own output and writes nothing on an ERROR
-- **Golden standard**: an alert that reads a single metric for which `metric-dictionary.yaml` has a golden rule is not migrated; the report points it at the platform Rule Pack
+- **Platform-rule facts**: every alert is migrated; platform Rule Pack alerts reading the same metric are only listed in the report as facts (threshold key, platform default or none); whether to switch to the platform rule is a human decision after shadow comparison ([#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481))
 - **Multi-cluster**: a `by(...)` / `on(...)` in the original expression that names an identity label without `da_cluster` is only flagged in the report, never rewritten
 - **Output**: `.migration/migrated/<tenant>/rules.yml` (the rule file), `.migration/mapping/<tenant>.yaml` (each rule's selectors before and after injection), `migration-report-<tenant>.txt`
 
@@ -356,7 +356,7 @@ Large tenants with 1000+ rules adopt a three-phase strategy: **Phase A Preview**
 
 ```bash
 # Run the new engine from the repo root; build da-read / da-guard / da-crdecode and set the variables as in §4 first
-# Phase A: preview (refused rules listed one by one, golden-standard alerts named)
+# Phase A: preview (refused rules listed one by one, platform alerts reading the same metric listed)
 python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run
 
 # Phase B: write the migrated rules for the edge / single Prometheus to load; alerts go to the shadow receiver first
@@ -372,7 +372,7 @@ da-tools generate-routes --config-dir /data/conf.d --apply
 da-tools batch-diagnose && da-tools blind-spot --config-dir /data/conf.d
 ```
 
-Full SOP (shadow route interception, the `_routing_migrated` cutover, K8s Job sample, the `shadow-verify all` shortcut, convergence detection, Metric Dictionary golden-standard match, plus `backtest` / `config-diff` / `patch-config` and other automation tools): [Shadow Monitoring SRE SOP](shadow-monitoring-sop.en.md) · [Incremental Migration Playbook](scenarios/incremental-migration-playbook.en.md). CLI deep dive: [`cli-reference.md`](cli-reference.md) under the matching command anchor.
+Full SOP (shadow route interception, the `_routing_migrated` cutover, K8s Job sample, the `shadow-verify all` shortcut, convergence detection, plus `backtest` / `config-diff` / `patch-config` and other automation tools): [Shadow Monitoring SRE SOP](shadow-monitoring-sop.en.md) · [Incremental Migration Playbook](scenarios/incremental-migration-playbook.en.md). CLI deep dive: [`cli-reference.md`](cli-reference.md) under the matching command anchor.
 
 ### 14. Rule Pack Dynamic Toggle
 

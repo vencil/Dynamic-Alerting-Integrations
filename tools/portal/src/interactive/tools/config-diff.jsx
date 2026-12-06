@@ -2,7 +2,6 @@
 title: "Config Version Diff"
 version: v2.9.0
 lang: en
-related: [config-lint, playground, migration-simulator]
 ---
 
 import React, { useState, useMemo } from 'react';

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"sort"
 	"strings"
 	"testing"
 
@@ -213,4 +214,104 @@ func TestAStringIsItsValue(t *testing.T) {
 	if p["kind"] != "string" || p["value"] != "tenant" {
 		t.Errorf("count_values param: %v", p)
 	}
+}
+
+// #4264: the root's "canonical" is the one answer to "the same PromQL" —
+// formatting falls away, every value the tree leaves out (a number, a
+// range's duration, an offset, a subquery's range) stays.
+func TestShapeCanonicalIsTheParsersPrinting(t *testing.T) {
+	canon := func(e string) string {
+		t.Helper()
+		out, err := readPromQLShape([]string{e})
+		if err != nil {
+			t.Fatalf("%q: %v", e, err)
+		}
+		var doc struct {
+			Documents [][]map[string]any `json:"documents"`
+		}
+		if err := json.Unmarshal(out, &doc); err != nil {
+			t.Fatal(err)
+		}
+		root := doc.Documents[0][0]
+		c, ok := root["canonical"].(string)
+		if !ok {
+			t.Fatalf("%q: no canonical on the root: %v", e, root)
+		}
+		if lhs, ok := root["lhs"].(map[string]any); ok {
+			if _, has := lhs["canonical"]; has {
+				t.Fatalf("%q: canonical below the root", e)
+			}
+		}
+		return c
+	}
+	for _, same := range [][2]string{
+		{"sum by (a) (rate(x[5m]))", "sum(rate(x[300s])) by (a)"},
+		{"x > 80", "x  >  8e1  # a comment"},
+		{`x{a="v"} offset 1m`, `x{a='v'} offset 60s`},
+	} {
+		if a, b := canon(same[0]), canon(same[1]); a != b {
+			t.Errorf("%q and %q print %q and %q", same[0], same[1], a, b)
+		}
+	}
+	for _, differ := range [][2]string{
+		{"x > 80", "x > 90"},
+		{"rate(x[5m])", "rate(x[1h])"},
+		{"x offset 1m", "x offset 2m"},
+		{"(x > 0)[5m:1m]", "(x > 0)[1h:1m]"},
+		{"x", "(x)"},
+	} {
+		if a, b := canon(differ[0]), canon(differ[1]); a == b {
+			t.Errorf("%q and %q both print %q", differ[0], differ[1], a)
+		}
+	}
+}
+
+// #4264: a matcher's start / end are where its value is written, found by
+// Prometheus' own lexer — the literal with its quotes, or the bare name.
+func TestShapeMatcherSpansAreWhereTheValueIsWritten(t *testing.T) {
+	for expr, want := range map[string][]string{
+		`x{severity="warning", a=~'b'} offset 1m`:     {`"warning"`, `'b'`, `x`},
+		`{__name__="m", s!~` + "`w`" + `}`:            {`"m"`, "`w`"},
+		`rate(k{severity="critical"}[5m])`:            {`"critical"`, `k`},
+		`{"utf8.name", "quoted.label"="v"}`:           {`"utf8.name"`, `"v"`},
+		`sum by (a) (x{b="}"}) > on(a) y`:             {`"}"`, `x`, `y`},
+		"x{\n  severity= # tier\n \"warning\"}":       {`"warning"`, `x`},
+		"x{'severity'=\"critical\"}":                  {`"critical"`, `x`},
+		"sum{job=\"a\"}":                              {`"a"`, `sum`},
+		"sum > 0":                                     {`sum`},
+		"{a=#c\n\"1\", \"x\"}":                        {`"1"`, `"x"`},
+		"x{\n # tier\n severity=\"w\",\n a=\"1\",\n}": {`"w"`, `"1"`, `x`},
+	} {
+		got := []string{}
+		var walk func(n map[string]any)
+		walk = func(n map[string]any) {
+			for _, m := range asList(n["matchers"]) {
+				mm := m.(map[string]any)
+				got = append(got, expr[int(mm["start"].(float64)):int(mm["end"].(float64))])
+			}
+			for _, k := range []string{"expr", "lhs", "rhs", "param"} {
+				if c, ok := n[k].(map[string]any); ok {
+					walk(c)
+				}
+			}
+			for _, a := range asList(n["args"]) {
+				walk(a.(map[string]any))
+			}
+		}
+		walk(shapeFor(t, expr))
+		if strings.Join(sortedCopy(got), "|") != strings.Join(sortedCopy(want), "|") {
+			t.Errorf("%s: spans %q, want %q", expr, got, want)
+		}
+	}
+}
+
+func asList(v any) []any {
+	l, _ := v.([]any)
+	return l
+}
+
+func sortedCopy(s []string) []string {
+	c := append([]string(nil), s...)
+	sort.Strings(c)
+	return c
 }

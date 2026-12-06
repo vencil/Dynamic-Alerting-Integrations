@@ -87,7 +87,7 @@ lang: zh
 
 ### 例外：強制留 `custom_` 的情境
 
-- 客戶有專屬的 metric source 不在 platform metric dictionary（例：自寫的 business-KPI scrape exporter）
+- 客戶有專屬的 metric source 不在任何平台 rule pack 的範圍內（例：自寫的 business-KPI scrape exporter）
 - 客戶有 compliance 規定 alert text 必須含特定欄位（golden 不一定 cover）
 - Domain 太小眾沒對應 Rule Pack（例：客製化 IoT device monitoring）
 

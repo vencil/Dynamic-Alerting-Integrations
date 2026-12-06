@@ -128,7 +128,8 @@ function TenantMetadataRows({ data, modeColors }) {
 
       <div style={styles.row}>
         <span style={styles.rowLabel}>{t('路由', 'Routing')}</span>
-        <span style={{ ...styles.rowValue, fontSize: 'var(--da-font-size-xs-sm)', maxWidth: '150px' /* token-exempt: routing value truncation width */, overflow: 'hidden', textOverflow: 'ellipsis' }} title={data.routing_channel}>
+        {/* eslint-disable-next-line da/no-hardcoded-px -- routing value truncation width */}
+        <span style={{ ...styles.rowValue, fontSize: 'var(--da-font-size-xs-sm)', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={data.routing_channel}>
           {data.routing_channel}
         </span>
       </div>

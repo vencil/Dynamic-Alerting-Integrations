@@ -135,13 +135,6 @@
 // readers that compare keys across #1231 spellings. It reads no tree. Exit
 // codes: 0 ok, 2 caller error.
 //
-// Subcommand `severity-dedup` (#3621, severity_dedup.go) prints, as JSON,
-// each tenant's `_severity_dedup` mode as the exporter's resolver reads it,
-// the values it does not read (the load's ValueProblems, in the file and
-// layer that write them) and the entries written with a schedule, beside
-// the load's parse_failed / unreadable, for the route generator's static
-// inhibit rules. Same exit codes as served-values.
-//
 // Subcommand `self-check` (#3943, selfcheck.go) runs every subcommand of the
 // dispatch table (`subcommands`) and the default check on a fixture built
 // into the binary and compares the answers with those built in: exit 0 and
@@ -260,7 +253,6 @@ func parseFlags(args []string, errOut io.Writer) (*flags, error) {
 		fmt.Fprintf(errOut, "       %s %s --config-dir <dir> --input <file|-> [--dry-run] [--json]\n", programName, writeCmd)
 		fmt.Fprintf(errOut, "       %s %s < values.json\n", programName, thresholdValuesCmd)
 		fmt.Fprintf(errOut, "       %s %s < keys.json\n", programName, keySpellingsCmd)
-		fmt.Fprintf(errOut, "       %s %s --config-dir <dir>\n", programName, severityDedupCmd)
 		fmt.Fprintf(errOut, "       %s %s\n", programName, selfCheckCmd)
 		fmt.Fprintf(errOut, "Validate a conf.d/ tree against the C-12 Dangling Defaults Guard.\n")
 		fmt.Fprintf(errOut, "'%s' prints the values the exporter's /metrics serves per tenant, as JSON "+
@@ -279,10 +271,7 @@ func parseFlags(args []string, errOut io.Writer) (*flags, error) {
 		fmt.Fprintf(errOut, "'%s' prints how the exporter reads each threshold value text of a JSON array on stdin, "+
 			"as JSON (see '%s %s -h').\n", thresholdValuesCmd, programName, thresholdValuesCmd)
 		fmt.Fprintf(errOut, "'%s' prints every #1231 spelling of each tenant-config key of a JSON array on stdin, "+
-			"canonical first, as JSON (see '%s %s -h').\n", keySpellingsCmd, programName, keySpellingsCmd)
-		fmt.Fprintf(errOut, "'%s' prints each tenant's _severity_dedup mode as the exporter reads it, with the values "+
-			"it does not read and those written with a schedule, as JSON (see '%s %s -h').\n\n",
-			severityDedupCmd, programName, severityDedupCmd)
+			"canonical first, as JSON (see '%s %s -h').\n\n", keySpellingsCmd, programName, keySpellingsCmd)
 		fs.PrintDefaults()
 		fmt.Fprintf(errOut, "\nExit codes:\n  0  clean\n  1  guard found errors\n"+
 			"  2  caller error, or a conf.d path that is not valid UTF-8 (no output can carry it)\n"+
@@ -344,9 +333,9 @@ var subcommands = map[string]subcommand{
 	writeCmd:           runWriteCmd,
 	thresholdValuesCmd: runThresholdValues,
 	keySpellingsCmd:    runKeySpellings,
-	severityDedupCmd: func(args []string, _ io.Reader, stdout, errOut io.Writer) int {
-		return runSeverityDedup(args, stdout, errOut)
-	},
+	metricLabelsCmd:    runMetricLabels,
+	confdEncodeCmd:     runConfdEncode,
+	confdDecodeCmd:     runConfdDecode,
 }
 
 // defaultMode names the default check (no subcommand) where the self-check
@@ -714,8 +703,8 @@ func redundantThresholds(scoped *config.ScopedTenants, f *flags, overrides map[s
 		return nil, nil, fmt.Errorf("--config-dir changed during this run (its walks read %s, then %s); nothing was judged — run it again",
 			scoped.TreeIdentity, walkName(opts.factsIdentity))
 	}
-	// keyVerdictOf compares its own walks with the facts' (factsIdentity)
-	// and with each other: a change after this point is its error.
+	// keyVerdictOf compares its one walk with the facts' (factsIdentity): a
+	// change before that walk is its error; one after it is not read (#4535).
 	opts.scan = config.ScanOptions{SkipDuplicated: true}
 	kv, err := keyVerdictOf(root, opts, now)
 	if err != nil {

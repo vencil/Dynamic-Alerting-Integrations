@@ -9,8 +9,8 @@ package federation
 //     selection (admin on the tenant; every field must be platform-curated).
 //
 // tenant-api stores and validates the selection; Vector's tenant projection
-// enforces it at write time once the operator copies it into the tenant's
-// `tenantProjections[].visibleFields` (see package logvis).
+// enforces it at write time: the log-projection sidecar of the Vector pods
+// reads it from the state store into Vector's config (see package logvis).
 
 import (
 	"bytes"

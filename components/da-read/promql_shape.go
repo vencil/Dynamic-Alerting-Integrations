@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/prometheus/prometheus/promql/parser"
+	"github.com/prometheus/prometheus/util/strutil"
 )
 
 // `da-read promql-shape -`: the tree of each PromQL expression as Prometheus'
@@ -32,7 +33,17 @@ import (
 //	{"kind": "string", "value"}
 //
 // and every node has "start" / "end", byte offsets into the expression's
-// UTF-8 encoding. "matching" is null when the operator has no vector on one
+// UTF-8 encoding; so does every matcher, for where its value is written
+// (the string literal, quotes included; the bare name of `x{…}` for the
+// name matcher it stands for). The root node — and only it — also has "canonical": the
+// expression as Prometheus' parser prints it back (Expr.String()), the one
+// answer to "are these two expressions the same PromQL" (#4264). The tree
+// alone cannot say: a number, a range's duration, an offset, an `@` and a
+// subquery's range and step are not in it. Prometheus' rule manager compares
+// a group's rules across a reload the same way. Two printings compare only
+// when the same binary made them: the printing is the parser's, and changes
+// with it. Printed on the root alone, so the output stays linear in the
+// expression (a printing on every node is quadratic in its depth). "matching" is null when the operator has no vector on one
 // side (`x > 5`); its "card" is Prometheus' own spelling ("one-to-one",
 // "many-to-one" for group_left, "one-to-many" for group_right,
 // "many-to-many" for the set operators). A selector's "name" is the metric
@@ -57,6 +68,11 @@ func readPromQLShape(exprs []string) ([]byte, error) {
 		}
 		s, err := shapeOf(node)
 		if err != nil {
+			return nil, fmt.Errorf("expression %d: %w", i, err)
+		}
+		canonical := node.String()
+		s.Canonical = &canonical
+		if err := matcherSpans(e, s); err != nil {
 			return nil, fmt.Errorf("expression %d: %w", i, err)
 		}
 		out = append(out, s)
@@ -90,6 +106,10 @@ type shapeNode struct {
 	Matchers *[]shapeMatcher `json:"matchers,omitempty"`
 	Range    *bool           `json:"range,omitempty"`
 	Value    *string         `json:"value,omitempty"`
+
+	// Canonical is on the root node only: the expression as Prometheus'
+	// parser prints it back (Expr.String()).
+	Canonical *string `json:"canonical,omitempty"`
 }
 
 // shapeParm prints an aggregation's parameter as the node or null — a
@@ -115,6 +135,12 @@ type shapeMatcher struct {
 	Name  string `json:"name"`
 	Type  string `json:"type"`
 	Value string `json:"value"`
+	// Start / End: where the matcher's value is written (#4264) — the
+	// string literal, quotes included, or for the name a selector is
+	// written with (`x{…}`) the bare name. A rewrite of one value is a
+	// splice there; the parser's own lexer found it (matcherSpans).
+	Start int `json:"start"`
+	End   int `json:"end"`
 }
 
 // The kinds of shapeNode.
@@ -245,4 +271,134 @@ func shapeSelectorInto(s *shapeNode, vs *parser.VectorSelector, ranged bool) {
 	}
 	s.Matchers = &ms
 	s.Range = &ranged
+}
+
+// matcherSpans sets each matcher's Start / End under every selector of the
+// tree s of expr: where its value is written, as Prometheus' own lexer
+// reads the selector's text (#4264: a rewrite of one matcher value — a
+// severity tier — is a splice there, then a re-read; no regex over PromQL).
+// The matchers are those the parser made, in its order; the lexed ones are
+// paired with them by name and type, and a selector whose lexed matchers do
+// not pair one for one is refused, never guessed.
+func matcherSpans(expr string, s *shapeNode) error {
+	for _, n := range shapeNodesOf(s) {
+		if n.Kind != shapeSelector || n.Matchers == nil {
+			continue
+		}
+		if err := selectorMatcherSpans(expr, n); err != nil {
+			return fmt.Errorf("selector at %d: %w", n.Start, err)
+		}
+	}
+	return nil
+}
+
+func shapeNodesOf(s *shapeNode) []*shapeNode {
+	out := []*shapeNode{}
+	stack := []*shapeNode{s}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		out = append(out, n)
+		for _, c := range []*shapeNode{n.Expr, n.LHS, n.RHS} {
+			if c != nil {
+				stack = append(stack, c)
+			}
+		}
+		if n.Param != nil && n.Param.node != nil {
+			stack = append(stack, n.Param.node)
+		}
+		if n.Args != nil {
+			stack = append(stack, *n.Args...)
+		}
+	}
+	return out
+}
+
+type lexedMatcher struct {
+	name, op   string
+	start, end int
+}
+
+func selectorMatcherSpans(expr string, n *shapeNode) error {
+	text := expr[n.Start:n.End]
+	lx := parser.Lex(text)
+	var it parser.Item
+	var lexed []lexedMatcher
+	nameStart, nameEnd := -1, -1
+	inBraces, seenBrace := false, false
+	var pend []parser.Item
+	for {
+		lx.NextItem(&it)
+		if it.Typ == parser.EOF || it.Typ == parser.ERROR {
+			break
+		}
+		if it.Typ == parser.COMMENT {
+			continue // a comment between a matcher's tokens is no part of it
+		}
+		switch {
+		case !inBraces && it.Typ == parser.LEFT_BRACE:
+			inBraces, seenBrace = true, true
+		case !inBraces && !seenBrace && nameStart < 0:
+			// The selector's span starts at its name when it is written
+			// before the braces — whatever token the lexer makes of it: a
+			// name the parser takes for a metric may be a keyword (`sum`).
+			nameStart, nameEnd = int(it.Pos), int(it.Pos)+len(it.Val)
+		case inBraces && (it.Typ == parser.RIGHT_BRACE || it.Typ == parser.COMMA):
+			// A string standing alone between the braces is the metric's
+			// name (`{"utf8.name", …}`), the selector's name matcher.
+			if len(pend) == 1 && pend[0].Typ == parser.STRING && nameStart < 0 {
+				nameStart, nameEnd = int(pend[0].Pos), int(pend[0].Pos)+len(pend[0].Val)
+			}
+			pend = pend[:0]
+			inBraces = it.Typ != parser.RIGHT_BRACE
+		case inBraces:
+			pend = append(pend, it)
+			if len(pend) == 3 {
+				label := pend[0].Val
+				if pend[0].Typ == parser.STRING {
+					u, err := strutil.Unquote(label) // the parser's own decoding
+					if err != nil {
+						return fmt.Errorf("label %s: %w", label, err)
+					}
+					label = u
+				}
+				lexed = append(lexed, lexedMatcher{name: label, op: pend[1].Val,
+					start: int(pend[2].Pos), end: int(pend[2].Pos) + len(pend[2].Val)})
+				pend = pend[:0]
+			}
+		}
+	}
+	ms := *n.Matchers
+	used := make([]bool, len(lexed))
+	for i := range ms {
+		m := &ms[i]
+		found := false
+		for j, l := range lexed {
+			if !used[j] && l.name == m.Name && l.op == m.Type {
+				used[j], found = true, true
+				m.Start, m.End = n.Start+l.start, n.Start+l.end
+				break
+			}
+		}
+		if found {
+			continue
+		}
+		name := ""
+		if n.Name != nil {
+			name = *n.Name
+		}
+		// The name a selector is written with, bare (`x{…}`) or as a string
+		// alone in its braces (`{"utf8.name", …}`, whose selector has no Name).
+		if m.Name == "__name__" && m.Type == "=" && nameStart >= 0 && (name == "" || m.Value == name) {
+			m.Start, m.End = n.Start+nameStart, n.Start+nameEnd
+			continue
+		}
+		return fmt.Errorf("matcher %s%s%q is not where the lexer reads the selector", m.Name, m.Type, m.Value)
+	}
+	for j := range lexed {
+		if !used[j] {
+			return fmt.Errorf("the lexer reads a matcher on %q the parser does not hold", lexed[j].name)
+		}
+	}
+	return nil
 }

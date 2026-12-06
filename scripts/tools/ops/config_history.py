@@ -14,6 +14,7 @@ Usage:
 Snapshots are stored in .da-history/ (gitignored by default).
 """
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -34,7 +35,8 @@ from _lib_exitcodes import EXIT_CALLER_ERROR, CallerError, encode_json  # noqa: 
 from _lib_python import detect_cli_lang  # noqa: E402
 from _lib_confd import warn_nested  # noqa: E402
 import _lib_parse_cache  # noqa: E402  (#3206: da-guard's listing)
-from _lib_io import ensure_dir, exit_on_output_write_error, write_repo_artifact  # noqa: E402  (#1789, #3107, #3982)
+from _lib_io import (  # noqa: E402  (#1789, #3107, #3982, #4250)
+    OutputWriteError, ensure_dir, exit_on_output_write_error, write_repo_artifacts)
 from _lib_label import safe_label  # noqa: E402
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 import _lib_input  # noqa: E402  (#3751)
@@ -145,17 +147,24 @@ def _index_mode(path):
         return 0o666 & ~mask
 
 
-def _save_history(config_dir, history):
-    """Save history to disk."""
+def _save_history(config_dir, history, copies=()):
+    """Save history to disk — after *copies*, a snapshot's ``(path, text)``
+    files, each judged writable with the index before the first is written
+    (#4250): an index this run may not replace leaves no snap-N/ behind."""
     hdir = _history_dir(config_dir)
     history_file = hdir / 'history.json'
     # #3982 (owner 2026-11-18): the index this tool reads back on every run is
     # an artifact — replaced whole, so a failed write leaves the previous index
     # (an in-place write half way left a JSON every later run died on). Its
-    # mode and owner are kept (`_index_mode`; the shared writer writes in
-    # place, with a WARN, where it cannot keep the owner or the inode).
-    write_repo_artifact(history_file, encode_json(history), flag="--config-dir",
-                        mode=_index_mode(history_file))
+    # mode and owner are kept (`_index_mode`, read at its write; the shared
+    # writer writes in place, with a WARN, where it cannot keep the owner or
+    # the inode). `show` and `diff` read each copy back, so it is an artifact
+    # too; a snapshot may hold sensitive config: 0o600. Its directory is made
+    # at its first write (`make_dirs`).
+    write_repo_artifacts(
+        [(path, text, 0o600) for path, text in copies]
+        + [(history_file, encode_json(history), _index_mode)],
+        flag="--config-dir", make_dirs=True)
 
 
 def cmd_snapshot(config_dir, message=None):
@@ -202,19 +211,15 @@ def cmd_snapshot(config_dir, message=None):
     # with no snap-N/ left behind and history.json as it was.
     encode_json([*history, entry])
 
-    # Save snapshot content
-    hdir = _history_dir(config_dir)
-    snap_dir = hdir / f"snap-{entry['id']}"
-    ensure_dir(snap_dir, flag="--config-dir")
-    for f in files:
-        fp = snap_dir / f['name']
-        # #3982 (owner 2026-11-18): `show` and `diff` read the copy back, so it
-        # is an artifact — replaced whole. A snapshot may hold sensitive
-        # config: 0o600.
-        write_repo_artifact(fp, f['content'], flag="--config-dir", mode=0o600)
-
+    # Save snapshot content, then the index: one batch (`_save_history`).
+    snap_dir = _history_path(config_dir) / f"snap-{entry['id']}"
+    if os.path.lexists(snap_dir) and not os.path.isdir(snap_dir):
+        # Named as the directory it is, as `ensure_dir` named it before the
+        # batch made it (#4250); the batch would name the copy inside it.
+        raise OutputWriteError(snap_dir, OSError(errno.EEXIST, os.strerror(errno.EEXIST)),
+                               flag="--config-dir", action="create directory")
     history.append(entry)
-    _save_history(config_dir, history)
+    _save_history(config_dir, history, [(snap_dir / f['name'], f['content']) for f in files])
 
     print(_t(f"✓ 快照 #{entry['id']} 已建立", f"✓ Snapshot #{entry['id']} created"))
     print(f"  {_t('時間', 'Time')}: {entry['timestamp']}")

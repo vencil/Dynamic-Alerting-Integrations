@@ -17,7 +17,7 @@
    `DA_GUARD_BINARY` 整個換掉，量 served-values 拿不到 binary 的結束碼。
 
 ⛔ 第 2 項的 patch 範圍是「整個 PyYAML 的解析」，比「conf.d 的解析」寬：凡是
-工具本來就會讀非 conf.d YAML 的（metric dictionary、rule pack、chart values、
+工具本來就會讀非 conf.d YAML 的（rule pack、chart values、
 文件裡的 fenced YAML），那一列只驅動它讀 conf.d 的那一段，並在該列寫明。
 """
 from __future__ import annotations

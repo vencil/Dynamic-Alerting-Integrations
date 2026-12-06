@@ -30,6 +30,8 @@ verified-at-version: v2.8.0
 
 ## 2. 決策矩陣：要不要遷？
 
+> ⚠️ **部署分層的樹靠 exporter 解碼**：`make configmap-assemble` 與 `da-tools init --deploy kustomize` 會把子目錄裡的檔以路徑編碼的 key（`/` 寫成 `..`）放進 ConfigMap，並加上標記 key `.da-confd-encoding`；exporter 在 chart 值 `thresholdConfig.pathEncoded`（預設開啟）下把它解碼回目錄樹。若你把這個值關掉了，下表的「遷」要先把它打開（對沒有標記的 ConfigMap 無影響）再換上分層的樹，否則 exporter 具名拒收、停在上一份設定（[GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)、[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）。
+
 | 你的情況 | 建議 | 理由 |
 |---|---|---|
 | **< 50 tenant，無組織分群需求** | ⏸️ **不遷** | hierarchical 帶來的 cascading defaults / blast-radius scope 收益 < 你維護兩種 layout 認知成本 |
@@ -153,7 +155,7 @@ sum(rate(da_config_reload_trigger_total[5m])) by (reason)
 1. `WARN: hierarchical scan during Load failed: duplicate tenant ID` 連續出現 > 1 hour（duplicate 沒被清掉）
 2. `da_config_reload_duration_seconds` p99 持續 > 5s（顯著超出 mixed-mode 預期 degradation）
 3. `da_config_parse_failure_total` 任何 `_*` 前綴 file_basename 的 increment（_defaults.yaml 解析失敗會 silently drop 整個 block，cycle-6 RCA 已 codify 為 ERROR-level + metric，但客戶可能沒設 alert）
-4. Cutover 期間 alert 觸發行為變化（例：原本 fire 的 alert 突然不 fire）— 先查租戶檔是不是搬進了子目錄：`configmap-assemble` 是扁平組裝，子目錄裡的租戶不會進 ConfigMap，線上 exporter 就沒有它（組裝時只印 WARN；見 [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) 已知限制、[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）
+4. Cutover 期間 alert 觸發行為變化（例：原本 fire 的 alert 突然不 fire）— 先查租戶檔是不是搬進了子目錄、而 exporter 的解碼被關掉：分層樹組出的 ConfigMap 帶標記，`thresholdConfig.pathEncoded=false` 的 exporter 會拒收它、停在上一份設定（log 點名 `.da-confd-encoding`，`da_config_scan_failures_total{reason="encoded_mount"}` 增加）。用 #4266 之前的版本組出、已經 apply 上去的 ConfigMap 則根本沒有子目錄租戶（見 [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5）
 
 ---
 

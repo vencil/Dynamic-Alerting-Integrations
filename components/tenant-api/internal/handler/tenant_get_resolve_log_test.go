@@ -43,7 +43,7 @@ func TestGetTenantWritesNoResolverLog(t *testing.T) {
 
 	// Control: the exporter's resolve of the same tree does write them, so
 	// the silence above is the GET's, not a tree that trips nothing.
-	c, _, err := cfg.LoadDir(configDir, nil)
+	c, _, err := cfg.LoadDirAt(configDir, nil, fixedLoadAt)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,83 @@
+# promtool unit test — RabbitMQ queue rules read per-queue series only (#3833).
+# Run: promtool test rules tests/rulepacks/rule-pack-rabbitmq-queues_test.yaml
+#
+# The rabbitmq_prometheus plugin serves the queue families per queue (with a
+# `queue` label) only under prometheus.return_per_object_metrics = true;
+# otherwise one series per family sums every queue on the node, under the
+# same name. The rules select `queue!=""`.
+#   - t-starved: q1 has 3 consumers, q2 none, threshold 1 → RabbitMQLowConsumers
+#     fires: the queue with the fewest decides. Reading the queue with the most
+#     (the rule before #3833) hid q2.
+#   - t-served: every queue has 2 consumers, threshold 1 → quiet.
+#   - t-deep: q2 holds 600 ready against 500 → RabbitMQHighQueueDepth fires.
+#   - t-spread: 300 + 300 ready, no queue above 500 → quiet. A node total
+#     (600) would have fired.
+#   - t-total: only the summed series (no `queue` label): 0 consumers and
+#     999999 ready → no data, no alert, rather than a total standing in for a
+#     queue.
+rule_files:
+  - ../../rule-packs/rule-pack-rabbitmq.yaml
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'rabbitmq_queue_consumers{tenant="t-starved", vhost="/", queue="q1"}'
+        values: '3x20'
+      - series: 'rabbitmq_queue_consumers{tenant="t-starved", vhost="/", queue="q2"}'
+        values: '0x20'
+      - series: 'user_threshold{tenant="t-starved", component="rabbitmq", metric="consumers", severity="warning"}'
+        values: '1x20'
+
+      - series: 'rabbitmq_queue_consumers{tenant="t-served", vhost="/", queue="q1"}'
+        values: '2x20'
+      - series: 'rabbitmq_queue_consumers{tenant="t-served", vhost="/", queue="q2"}'
+        values: '2x20'
+      - series: 'user_threshold{tenant="t-served", component="rabbitmq", metric="consumers", severity="warning"}'
+        values: '1x20'
+
+      - series: 'rabbitmq_queue_messages_ready{tenant="t-deep", vhost="/", queue="q1"}'
+        values: '10x20'
+      - series: 'rabbitmq_queue_messages_ready{tenant="t-deep", vhost="/", queue="q2"}'
+        values: '600x20'
+      - series: 'user_threshold{tenant="t-deep", component="rabbitmq", metric="queue_messages", severity="warning"}'
+        values: '500x20'
+
+      - series: 'rabbitmq_queue_messages_ready{tenant="t-spread", vhost="/", queue="q1"}'
+        values: '300x20'
+      - series: 'rabbitmq_queue_messages_ready{tenant="t-spread", vhost="/", queue="q2"}'
+        values: '300x20'
+      - series: 'user_threshold{tenant="t-spread", component="rabbitmq", metric="queue_messages", severity="warning"}'
+        values: '500x20'
+
+      - series: 'rabbitmq_queue_consumers{tenant="t-total"}'
+        values: '0x20'
+      - series: 'rabbitmq_queue_messages_ready{tenant="t-total"}'
+        values: '999999x20'
+      - series: 'user_threshold{tenant="t-total", component="rabbitmq", metric="consumers", severity="warning"}'
+        values: '1x20'
+      - series: 'user_threshold{tenant="t-total", component="rabbitmq", metric="queue_messages", severity="warning"}'
+        values: '500x20'
+    promql_expr_test:
+      - expr: tenant:rabbitmq_consumers:min
+        eval_time: 2m
+        exp_samples:
+          - labels: 'tenant:rabbitmq_consumers:min{tenant="t-starved"}'
+            value: 0
+          - labels: 'tenant:rabbitmq_consumers:min{tenant="t-served"}'
+            value: 2
+      - expr: tenant:rabbitmq_queue_messages:max
+        eval_time: 2m
+        exp_samples:
+          - labels: 'tenant:rabbitmq_queue_messages:max{tenant="t-deep"}'
+            value: 600
+          - labels: 'tenant:rabbitmq_queue_messages:max{tenant="t-spread"}'
+            value: 300
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"RabbitMQLowConsumers|RabbitMQHighQueueDepth"})
+        eval_time: 2m
+        exp_samples:
+          - labels: '{alertname="RabbitMQLowConsumers", tenant="t-starved"}'
+            value: 1
+          - labels: '{alertname="RabbitMQHighQueueDepth", tenant="t-deep"}'
+            value: 1

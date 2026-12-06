@@ -129,6 +129,23 @@ def test_for_exceptions_hold_on_the_real_repo():
         "NginxHighConnections", "NginxRequestRateSpike", "NginxConnectionBacklog"}
 
 
+def test_keep_firing_for_is_read_as_the_rule_loader_reads_it(tmp_path):
+    """#4348: the twin comparison sees keep_firing_for after Prometheus' rule
+    loader: `600s` and `10m` are one value, and `0s` is the same as unset."""
+    import _lib_consumer_read
+    rules = tmp_path / "r.yaml"
+    rules.write_text(
+        "groups:\n  - name: g\n    rules:\n"
+        "      - {alert: A, expr: up, keep_firing_for: 600s}\n"
+        "      - {alert: B, expr: up, keep_firing_for: 10m}\n"
+        "      - {alert: C, expr: up, keep_firing_for: 0s}\n"
+        "      - {alert: D, expr: up}\n", encoding="utf-8")
+    rf = _lib_consumer_read.prometheus_rule_file_results([str(rules)])[0]
+    assert rf.problem is None, rf.problem
+    got = {r.name: r.keep_firing_for for r in gate.rules_of_document(str(rules), rf.documents[0])}
+    assert got == {"A": "10m", "B": "10m", "C": None, "D": None}
+
+
 def test_cli_ci_exit_zero_on_repo():
     proc = subprocess.run([sys.executable, "-X", "utf8", str(_SCRIPT), "--ci"],
                           capture_output=True, text=True, encoding="utf-8",
@@ -224,7 +241,7 @@ def test_expr_with_another_length():
     doc = _clean_doc()
     c = _find(doc, "FooHighLoadCritical")
     c["expr"] = c["expr"] + " > 0"
-    _one_error(_run(doc), "NOT-A-TWIN", "tokens vs")
+    _one_error(_run(doc), "NOT-A-TWIN", "Prometheus prints the expected")
 
 
 def test_b_form_record_wrong():
@@ -272,6 +289,25 @@ def test_for_differs_with_exception_is_green():
     doc = _clean_doc()
     _find(doc, "FooHighLoadCritical")["for"] = "3m"
     assert _run(doc, for_exceptions={"FooHighLoad": ("5m", "3m")}) == []
+
+
+@pytest.mark.parametrize("on", ["FooHighLoad", "FooHighLoadCritical"])
+def test_keep_firing_for_on_one_tier_alone_is_not_a_twin(on):
+    """#4348: on one tier alone, the critical resolving releases the
+    severity-dedup inhibit and a fresh warning goes out for a value already
+    back to normal. No exception table: the two carry the same value."""
+    doc = _clean_doc()
+    _find(doc, on)["keep_firing_for"] = "10m"
+    _one_error(_run(doc), "NOT-A-TWIN", "keep_firing_for:")
+
+
+def test_keep_firing_for_equal_on_both_tiers_is_green():
+    doc = _clean_doc()
+    for n in ("FooHighLoad", "FooHighLoadCritical"):
+        _find(doc, n)["keep_firing_for"] = "10m"
+    assert _run(doc) == []
+    _find(doc, "FooHighLoadCritical")["keep_firing_for"] = "5m"
+    _one_error(_run(doc), "NOT-A-TWIN", "keep_firing_for: '10m' vs '5m'")
 
 
 def test_for_exception_stale_when_for_is_equal():
@@ -336,21 +372,32 @@ def test_composite_critical_alert_is_no_critical_reader():
     assert ix.tiers(comp) == {("foo_load", "warning"), ("foo_cpu", "warning")}
 
 
+def _reads(expr):
+    import _lib_consumer_read  # noqa: PLC0415
+    return [(r.base, r.tier) for r in gate.threshold_reads(_lib_consumer_read.promql_shape([expr])[0])]
+
+
 def test_tier_classification():
-    toks = gate.tokenize(
+    got = _reads(
         'a > tenant:alert_threshold:k_critical or tenant_version:alert_threshold:k{severity="critical"} '
         'or tenant_version:alert_threshold:k{version="default", severity="warning"} '
         'or tenant:alert_threshold:k or tenant:alert_threshold:k_x')
-    got = [(r.base, r.tier) for r in gate.threshold_reads(toks)]
     assert got == [("k", "critical"), ("k", "critical"), ("k", "warning"), ("k", "warning"),
                    ("k_x", "warning")]
 
 
+def test_a_reference_the_parse_tree_reads_is_judged():
+    """#4264: what a token scan could not judge, the parse tree reads — the
+    name however written, a matcher value with its escapes decoded."""
+    assert _reads('{__name__="tenant:alert_threshold:k"}') == [("k", "warning")]
+    assert _reads('tenant_version:alert_threshold:k{severity="\\x63ritical"}') == [("k", "critical")]
+
+
 @pytest.mark.parametrize("expr", [
     'tenant:alert_threshold:k{severity=~"crit.*"}',
-    '{__name__="tenant:alert_threshold:k"}',
     'custom:alert_threshold:k',
-    'tenant_version:alert_threshold:k{severity="\\x63ritical"}',
+    '{__name__=~"tenant:alert_threshold:k.*"}',
+    'label_replace(x, "__name__", "tenant:alert_threshold:k", "", "")',
 ])
 def test_unjudged_reference_fails_closed(expr):
     doc = _clean_doc()
@@ -468,3 +515,44 @@ def test_a_critical_record_with_other_labels_is_not_a_twin(which):
             else "rp_foo:cpu_critical:core")
     _find(doc, name)["labels"] = {"tenant": "other"}
     _one_error(_run(doc), "NOT-A-TWIN", "labels")
+
+
+@pytest.mark.parametrize("change", [
+    lambda e: f"({e})[1h:1m]",                     # a subquery range around the swap
+    lambda e: e.replace("== 1", "== 2"),            # a number
+    lambda e: e.replace("tenant:foo_load:max", "tenant:foo_load:max offset 5m", 1),
+])
+def test_a_difference_the_tree_does_not_hold_is_not_a_twin(change):
+    """#4264: a number, a range or an offset is not in the parse tree; the
+    rewritten W is re-read and compared as Prometheus prints it, so C that
+    differs there — even on the path to the swapped selector — is no twin."""
+    doc = _clean_doc()
+    w, c = _find(doc, "FooHighLoad"), _find(doc, "FooHighLoadCritical")
+    w["expr"] = f"({w['expr']})[5m:1m]" if change(".")[0] == "(" else w["expr"]
+    c["expr"] = change(c["expr"]) if change(".")[0] != "(" else f"({c['expr']})[1h:1m]"
+    _one_error(_run(doc), "NOT-A-TWIN", "Prometheus prints the expected")
+
+
+def _rename_core(doc, warning_name, critical_name, w_expr, c_expr):
+    _find(doc, "rp_foo:cpu_warning:core")["record"] = warning_name
+    _find(doc, "rp_foo:cpu_critical:core")["record"] = critical_name
+    _find(doc, "FooHighCPU")["expr"] = w_expr
+    _find(doc, "FooHighCPUCritical")["expr"] = c_expr
+
+
+def test_a_name_that_cannot_stand_bare_is_named_not_crashed_on():
+    """CodeRabbit on #4386: W reads its record bare, C's record has a `.`
+    in its name — the rewrite cannot put it bare, and says so."""
+    doc = _clean_doc()
+    _rename_core(doc, "rp_foo:cpu_warning:core", "rp_foo.cpu_critical.core",
+                 "rp_foo:cpu_warning:core", '{"rp_foo.cpu_critical.core"}')
+    _one_error(_run(doc), "NOT-A-TWIN", "cannot be written bare")
+
+
+def test_a_quoted_unicode_name_is_rewritten_as_it_reads():
+    """CodeRabbit on #4386: a quoted name keeps its characters — a JSON
+    surrogate pair would read back as another name."""
+    doc = _clean_doc()
+    _rename_core(doc, "rp_foo😀cpu_warning", "rp_foo😀cpu_critical",
+                 '{"rp_foo😀cpu_warning"}', '{"rp_foo😀cpu_critical"}')
+    assert _run(doc) == []

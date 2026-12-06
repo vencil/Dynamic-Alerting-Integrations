@@ -2,7 +2,6 @@
 title: "Prometheus Query Tester"
 version: v2.9.0
 lang: en
-related: [rule-pack-detail, schema-explorer, migration-simulator]
 ---
 
 import React, { useState, useMemo } from 'react';

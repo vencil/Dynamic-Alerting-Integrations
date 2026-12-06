@@ -2,7 +2,6 @@
 title: "CI/CD Setup Wizard"
 version: v2.9.0
 lang: en
-related: [self-service-portal, template-gallery, onboarding-checklist]
 dependencies: [
   "cicd-setup-wizard/fixtures/wizard-defaults.js",
   "cicd-setup-wizard/utils/generators.js",
@@ -275,7 +274,7 @@ function StepReview({ config, onChange }) {
 
       {!isComplete && (
         <div
-          className="p-3 bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-warning)]/30 rounded-lg text-sm text-[color:var(--da-color-warning)] mb-4"
+          className="p-3 bg-[color:var(--da-color-warning-soft)] border border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)] rounded-lg text-sm text-[color:var(--da-color-warning)] mb-4"
           role="alert"
           aria-live="polite"
         >
@@ -401,7 +400,7 @@ function StepReview({ config, onChange }) {
           )}
 
           {/* Next steps */}
-          <div className="mt-4 p-4 bg-[color:var(--da-color-info-soft)] rounded-lg border border-[color:var(--da-color-info)]/30">
+          <div className="mt-4 p-4 bg-[color:var(--da-color-info-soft)] rounded-lg border border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)]">
             <h4 className="text-sm font-medium text-[color:var(--da-color-accent-hover)] mb-2">{t('下一步', 'Next Steps')}</h4>
             <ol className="text-sm text-[color:var(--da-color-fg)] space-y-1 list-decimal list-inside">
               <li>{t('在你的 repo 根目錄執行上方的 Docker 命令', 'Run the Docker command above in your repo root')}</li>

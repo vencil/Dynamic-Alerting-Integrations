@@ -39,6 +39,7 @@ _TOOLS_DIR = os.path.join(
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_changelog_no_tbd as lint  # noqa: E402
+from _bypass_shapes import SHAPES, issue_table  # noqa: E402
 
 
 def _scan(source: str, fake_path: str = "CHANGELOG.md"):
@@ -325,6 +326,15 @@ class TestDiffAware:
         assert rc == 0  # bypass wins
         err = capsys.readouterr().err
         assert "BYPASSED" in err
+
+    @pytest.mark.timeout(15)
+    @pytest.mark.parametrize("shape", SHAPES)
+    def test_hidden_or_malformed_bypass_does_not_match(self, tmp_path, monkeypatch, shape):
+        """#4442: the shared parser's four loose shapes keep this lint red."""
+        dirty = tmp_path / "CHANGELOG.md"
+        dirty.write_text("- (TBD) entry\n", encoding="utf-8")
+        monkeypatch.setenv("PR_BODY", issue_table("changelog-no-tbd")[shape])
+        assert lint.main(["--ci", "--full-scan", str(dirty)]) == 1
 
     @pytest.mark.timeout(15)
     def test_bypass_for_other_lint_does_not_match(self, tmp_path, capsys, monkeypatch):

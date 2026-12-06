@@ -870,6 +870,61 @@ def test_nondisk_recipe_no_prereq_notice(tmp_path, capsys):
     assert "disk-IOPS-recipe prerequisite" not in err
 
 
+# #4482: the notices read the compiled rules' metric names through da-read. A
+# reading that cannot be had — the binary refused an expr, or did not run — is a
+# caller error (rc 2, one ERROR line), and the pack is not written: a ✅ with the
+# prerequisite notices silently dropped would read as "no disk recipe here".
+@pytest.mark.parametrize("refused", [True, False], ids=["refused", "not_run"])
+def test_a_reading_that_cannot_be_had_writes_nothing(tmp_path, monkeypatch, capsys, refused):
+    src, out = tmp_path / "src", tmp_path / "pack.yaml"
+    _write_tree(src, {
+        "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
+                  '      - {recipe: threshold, name: cpu_hot, metric: node_cpu, op: ">",'
+                  ' window: 5m, threshold: "80:warning"}\n',
+    })
+    cr = cc.sync._consumer_read()
+    exc = (cr.InputRefused("da-read refused its input", ["parse error at char 3"])
+           if refused else cr.ConsumerReadError("da-read did not run"))
+
+    def broken(*_a, **_kw):
+        raise exc
+
+    monkeypatch.setattr(cr, "promql_metric_names", broken)
+    assert _compile_into(src, out, monkeypatch) == 2
+    err = capsys.readouterr().err
+    # One ERROR line, then the binary's reason indented under it (error_text).
+    assert [ln for ln in err.splitlines() if ln.startswith("ERROR:")] == [
+        f"ERROR: {exc}"], err
+    assert f"ERROR: {cr.error_text(exc)}\n" in err, err
+    assert not out.exists(), "a reading that cannot be had must not write --out"
+
+
+def test_a_committed_pack_that_cannot_be_read_is_left_as_it_was(tmp_path, monkeypatch, capsys):
+    # The same rule for the pack already at --out (#4482): with no da-read to
+    # read it, the erase guard cannot judge the write — rc 2, ERROR, and the
+    # committed bytes stay. (A pack da-read REFUSES is the corrupt pack, {} by
+    # design — that is _committed_rules' own contract, not this exit.)
+    src, out = tmp_path / "src", tmp_path / "pack.yaml"
+    _write_tree(src, {
+        "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
+                  '      - {recipe: threshold, name: cpu_hot, metric: node_cpu, op: ">",'
+                  ' window: 5m, threshold: "80:warning"}\n',
+    })
+    out.write_text("committed: as it was\n", encoding="utf-8")
+    cr = cc.sync._consumer_read()
+    exc = cr.ConsumerReadError("da-read did not run")
+
+    def broken(*_a, **_kw):
+        raise exc
+
+    monkeypatch.setattr(cc.sync, "_groups_from_rulepack", broken)
+    assert _compile_into(src, out, monkeypatch) == 2
+    err = capsys.readouterr().err
+    assert [ln for ln in err.splitlines() if ln.startswith("ERROR:")] == [
+        f"ERROR: {exc}"], err
+    assert out.read_text(encoding="utf-8") == "committed: as it was\n"
+
+
 # --- D2. disk-IOPS-recipe prerequisite notice (#692 P0④) -------------------
 # A rate recipe over container_fs_* compiles fine but only fires if cadvisor scrapes
 # container_fs from the tenant namespaces AND the storage exposes I/O to cgroup
@@ -887,6 +942,24 @@ def test_iops_recipe_emits_prereq_notice(tmp_path, capsys):
     err = capsys.readouterr().err
     assert "disk-IOPS-recipe prerequisite" in err
     assert "relabel" not in err
+
+
+def test_prereq_notices_go_by_the_metric_read_not_the_text(tmp_path, capsys):
+    """#4264: the notices ask which metrics the compiled rules read (their parse
+    trees); a metric that only CONTAINS the family's name is not that family."""
+    _write_tree(tmp_path, {
+        "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
+                  '      - {recipe: rate, name: lookalike, metric: app_container_fs_writes_total,'
+                  ' op: ">", window: 5m, threshold: "500:warning"}\n'
+                  '      - {recipe: threshold, name: lookalike2, metric: my_kubelet_volume_stats_used,'
+                  ' op: ">", window: 5m, threshold: "1:warning"}\n',
+    })
+    sys.argv = ["compile_custom_alerts.py", "--config-dir", str(tmp_path),
+                "--out", str(tmp_path / "pack.yaml")]
+    assert cc.main() == 0
+    err = capsys.readouterr().err
+    assert "disk-IOPS-recipe prerequisite" not in err
+    assert "disk-recipe prerequisite" not in err
 
 
 # --- E. CLI default ↔ CI canonical source (drift gate) ----------------------

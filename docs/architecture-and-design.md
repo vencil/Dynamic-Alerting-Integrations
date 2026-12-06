@@ -247,17 +247,17 @@ Config-Driven 是平台核心：租戶與平台只改 YAML、不寫 PromQL，由
 | jvm | Micrometer / client_java / jmx_exporter | 9 | 7 |
 | kafka | kafka_exporter | 8 | 6 |
 | kubernetes | cAdvisor + kube-state-metrics | 36 | 17 |
-| liveness | threshold-exporter 心跳 | 0 | 3 |
+| liveness | threshold-exporter 心跳 | 0 | 6 |
 | mariadb | mysqld_exporter (Percona) | 11 | 18 |
 | mongodb | mongodb_exporter | 10 | 11 |
 | nginx | nginx-prometheus-exporter | 9 | 7 |
 | operational | threshold-exporter 運營模式 | 0 | 4 |
 | oracle | query-exporter | 15 | 13 |
-| platform | threshold-exporter 自監控 | 1 | 58 |
+| platform | threshold-exporter 自監控 | 1 | 68 |
 | postgresql | postgres_exporter | 8 | 8 |
-| rabbitmq | rabbitmq_exporter | 16 | 12 |
+| rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
 | redis | redis_exporter | 12 | 10 |
-| **合計** | | **176** | **206** |
+| **合計** | | **176** | **219** |
 <!-- RULE_PACK_STATS_END -->
 
 
@@ -360,7 +360,7 @@ spec:
 | ADR-010 | [Multi-Tenant Grouping Architecture](adr/010-multi-tenant-grouping.md) | ✅ Accepted | v2.5.0 |
 | ADR-011 | [PR-based Write-back 模式](adr/011-pr-based-write-back.md) | ✅ Accepted | v2.6.0 |
 | ADR-012 | [threshold-heatmap 色盲補丁 — 結構化 severity 返回值](adr/012-colorblind-hotfix-structured-severity-return.md) | ✅ Accepted | v2.7.0 |
-| ADR-013 | [Component Health Scanner — Tier 評分演算法與 token_density 輔助指標](adr/013-component-health-token-density-metric.md) | ✅ Accepted | v2.7.0 |
+| ADR-013 | [元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline](adr/013-component-health-token-density-metric.md) | ✅ Accepted | v2.7.0 |
 | ADR-014 | [wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫）](adr/014-wizard-arbitrary-value-token-migration.md) | ✅ Accepted | v2.7.0 |
 | ADR-015 | [全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體](adr/015-data-theme-single-track-dark-mode.md) | ✅ Accepted | v2.7.0 |
 | ADR-016 | [conf.d/ 目錄分層 + 混合模式 + 遷移策略](adr/016-conf-d-directory-hierarchy-mixed-mode.md) | ✅ Accepted | v2.7.0 |
@@ -387,6 +387,9 @@ spec:
 | ADR-037 | [config-diff 改為比較渲染結果](adr/037-config-diff-compares-rendered-output.md) | ✅ Accepted | — |
 | ADR-038 | [沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告](adr/038-unread-keys-judged-by-readers.md) | ✅ Accepted | — |
 | ADR-039 | [刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測](adr/039-bench-acceptance-ledger.md) | ✅ Accepted | — |
+| ADR-040 | [共用實例的分區由實例擁有者交給其他租戶，規則評估時以 join 移轉租戶](adr/040-partition-owner-join.md) | ✅ Accepted | — |
+| ADR-041 | [依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘](adr/041-explicit-instant-for-time-dependent-config.md) | ✅ Accepted | — |
+| ADR-042 | [設定拆成多個不可變 ConfigMap，以滾動重啟換設定](adr/042-immutable-configmap-shards.md) | ✅ Accepted | — |
 
 <!-- ADR_INDEX_END -->
 

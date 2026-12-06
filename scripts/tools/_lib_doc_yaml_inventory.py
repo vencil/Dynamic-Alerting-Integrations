@@ -134,7 +134,6 @@ import json
 import os
 import re
 import sys
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Iterator
@@ -727,7 +726,7 @@ def read_confd_texts(texts: "list[str]") -> "list[tuple[Any, Any, tuple[str, str
     if not texts:
         return []
     names = [f"unit{i:06d}.yaml" for i in range(len(texts))]
-    with tempfile.TemporaryDirectory(prefix="doc-yaml-inventory-") as root:
+    with _lib_parse_tree.scratch_root("doc-yaml-inventory-") as root:
         lines = _lib_parse_tree.run_files_raw(
             root, [(n, t.encode("utf-8")) for n, t in zip(names, texts)])
     out: "list[tuple[Any, Any, tuple[str, str] | None]]" = []

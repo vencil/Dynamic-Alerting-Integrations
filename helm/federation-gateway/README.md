@@ -176,7 +176,7 @@ Which read APIs a tenant can call through the gateway depends on the mode:
   wedges in `ContainerCreating` with a `FailedMount` event and recovers on its
   own once the ConfigMap appears. Loud to `kubectl describe`, but invisible to
   this platform's alerting, which deliberately excludes `ContainerCreating` as
-  normal startup (see `VectorProjectionGateStuck` in
+  normal startup (see `LogProjectionGeneratorStuck` in
   `configmap-rules-platform.yaml`). It would also turn the next rollout of every
   already-misconfigured deployment into an outage.
 - ⛔ **The invariant is a three-way equality, not a two-way one**:
@@ -264,7 +264,9 @@ replica count afterwards.
 
 Envoy writes one JSON line per federation request to **two sinks** of
 identical shape (`ts` / `tenant_id` / `token_id` / `account_id` / `method` /
-`path` / `query` / `status` / `duration_ms`). `account_id` is populated only
+`path` / `query` / `status` / `duration_ms` / `upstream` / `response_flags` /
+`admitted`). `admitted` is `"true"` once a request passes the per-tenant rate
+limiter; the Vector tenant projection keys its budget on it. `account_id` is populated only
 in `victorialogs` mode (the verified numeric tenant partition; empty in the
 other modes, whose tokens carry no `account_id` claim) — it lets the
 audit-metrics sidecar derive a per-tenant `tenant_log_query_requests_total`:

@@ -7,11 +7,8 @@
  * CHARS_PER_TICK characters per tick, so every phase finished early — the
  * 100-line baseline transcript after 3 s of a ~34 s animation.
  *
- * platform-demo.jsx itself can't be rendered here: it imports lucide-react,
- * which is not a dependency (build.mjs virtualises it to window.lucideReact)
- * and vite fails to resolve it before vi.mock applies. So the invariant is
- * pinned on the shared timing module that both the animation and the timer
- * call.
+ * The invariant is pinned on the shared timing module that both the
+ * animation and the timer call, not on a render of platform-demo.jsx.
  */
 import { describe, it, expect } from 'vitest';
 import { CHARS_PER_TICK, transcriptChars, runDurationMs } from '../src/interactive/tools/platform-demo/utils/typing.js';

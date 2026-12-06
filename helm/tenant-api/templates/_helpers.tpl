@@ -578,7 +578,7 @@ add_header X-Frame-Options "DENY" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
-add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'self'" always;
+add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/ https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'self'" always;
 add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 {{- end -}}
 
@@ -617,6 +617,25 @@ http {
         root /usr/share/nginx/html;
         index interactive/index.html;
         {{- include "tenant-api.portalSecurityHeaders" . | nindent 8 }}
+
+        # tailwind.css keeps one name across builds: revalidate it (no-cache +
+        # ETag) instead of the immutable 7d below, so new bundles never pair
+        # with an old stylesheet (tests/shared/test_portal_css_revalidated.py).
+        location = /assets/dist/tailwind.css {
+            expires -1;
+            {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
+        }
+
+        # The tool entry bundles keep their names too (the loader asks for
+        # dist/<tool>.js), as do the stylesheets under /assets/ such as
+        # design-tokens.css: revalidate them. Chunks are named by content hash
+        # (chunk-<hash>.js) and stay immutable below; this location must come
+        # first, nginx takes the first regex location that matches
+        # (tests/shared/test_portal_cache_policy.py).
+        location ~ ^/assets/(?:dist/(?!chunk-)[^/]+\.js|(?:dist/)?[^/]+\.css)$ {
+            expires -1;
+            {{- include "tenant-api.portalSecurityHeaders" . | nindent 12 }}
+        }
 
         location ~* \.(js|css|png|svg|ico|woff2?)$ {
             expires 7d;

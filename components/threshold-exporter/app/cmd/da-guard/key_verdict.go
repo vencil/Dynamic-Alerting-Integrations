@@ -10,11 +10,13 @@ package main
 //   - served-values with --disable-effects over each tenant's whole UTC day
 //     (servedDay — servedKeys at each piece of the day, key_verdict_day.go —
 //     addDisableEffectsWith, spellAsWritten, keyChecksOf over
-//     config.LoadDirFromScan, runServedValues' own load): whether the
+//     config.LoadDirFromScanAt, runServedValues' own load): whether the
 //     exporter reads a key in some part of the day, why not, the registry's
 //     other readers of a `_` key, what a `disable` does;
-//   - effective (config.EffectiveTreeWith, AsWritten — runEffective's): the
-//     layer and file each key of a tenant's effective config comes from;
+//   - effective (config.EffectiveTreeFromScan — runEffective's
+//     EffectiveTreeWith over the served reading's own walk, #4535 —
+//     AsWritten): the layer and file each key of a tenant's effective config
+//     comes from;
 //   - the Policy-as-Code rules of the root carrier (TreeScan.RootCarrier):
 //     a rule's `target` / `when.target` head names a key it reads;
 //   - parse-tree's document of the tree (parseTreeOf): whether a root
@@ -160,13 +162,13 @@ type keyVerdictOpts struct {
 	// top-level keys (#3671); nil: not judged.
 	tenantFiles map[string][]string
 	// factsIdentity: the identity of the walk profiles / tenantFiles came
-	// from ("": none taken), compared with the verdict's own walks (#3965).
+	// from ("": none taken), compared with the verdict's own walk (#3965).
 	factsIdentity string
 }
 
 // keyVerdictOf is the verdict on the tree at dir as opts makes it read,
 // over each tenant's whole day with `expires:` read at `at`. dir names the
-// tree in the load (LoadDirReport's argument).
+// tree in the load (LoadDirReportAt's argument).
 func keyVerdictOf(dir string, opts keyVerdictOpts, at time.Time) (keyVerdictResult, error) {
 	discard := log.New(io.Discard, "", 0)
 	overlays := opts.scan.Overlays
@@ -257,18 +259,12 @@ func keyVerdictOf(dir string, opts keyVerdictOpts, at time.Time) (keyVerdictResu
 			effOpts.Tenants[t] = true
 		}
 	}
-	tree, err := config.EffectiveTreeWith(dir, discard, effOpts, at)
+	// #3965: one run, one tree — the effective reading is of the served
+	// reading's own walk (#4535: EffectiveTreeFromScan, no second walk), so
+	// the two cannot read different bytes, and the tree is decoded once.
+	tree, err := config.EffectiveTreeFromScan(scan, dir, discard, effOpts, at)
 	if err != nil {
 		return unjudged(err)
-	}
-	// #3965: one run, one tree — the served reading's walk and the effective
-	// one's read the same bytes, or the verdict would mix two trees (identity
-	// is "" where an overlay or a set-aside made it another). An effective
-	// walk naming none failed on the tree the first one walked: another tree.
-	if identity != "" && tree.TreeIdentity != identity {
-		return keyVerdictResult{}, fmt.Errorf(
-			"--config-dir changed during this run (its walks read %s, then %s); nothing was judged — run it again",
-			identity, tree.TreeIdentity)
 	}
 	in := keyverdict.Input{
 		Served:    servedForVerdict(served),
@@ -676,6 +672,12 @@ func runKeyVerdict(args []string, stdout, errOut io.Writer) int {
 		var err error
 		if at, err = time.Parse(time.RFC3339, *atFlag); err != nil {
 			fmt.Fprintf(errOut, "%s %s: --at must be RFC3339: %v\n", programName, keyVerdictCmd, err)
+			return exitCallerErr
+		}
+		// The zero instant is no point in time pkg/config will load at
+		// (#4458: it panics on it, a caller's mistake) — refuse it here.
+		if at.IsZero() {
+			fmt.Fprintf(errOut, "%s %s: --at must not be the zero instant\n", programName, keyVerdictCmd)
 			return exitCallerErr
 		}
 	}

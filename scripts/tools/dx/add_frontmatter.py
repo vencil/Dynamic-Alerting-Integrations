@@ -273,6 +273,14 @@ def write_file_content(filepath: str, content: str) -> None:
     write_repo_artifact(filepath, content)
 
 
+def write_files_content(items: List[Tuple[str, str]]) -> None:
+    """Write every ``(filepath, content)`` as :func:`write_file_content`
+    does — but only once each one has been judged writable (#4250): a
+    read-only later file no longer leaves the earlier ones rewritten."""
+    from _lib_io import write_repo_artifacts  # noqa: E402, PLC0415  (as above)
+    write_repo_artifacts(items)
+
+
 def generate_frontmatter(title: str, tags: List[str], audience: List[str],
                         version: str, lang: str) -> str:
     """Generate YAML front matter block"""
@@ -296,8 +304,20 @@ def process_file(filepath: str, base_dir: str, dry_run: bool = False) -> Tuple[b
 
     Returns: (was_modified, message)
     """
-    if has_frontmatter(filepath):
+    frontmatter = frontmatter_for(filepath, base_dir)
+    if frontmatter is None:
         return False, f"Already has front matter: {filepath}"
+    new_content = frontmatter + read_file_content(filepath)
+    if dry_run:
+        return True, f"Would add front matter to: {filepath}\n{frontmatter}"
+    write_file_content(filepath, new_content)
+    return True, f"Added front matter to: {filepath}"
+
+
+def frontmatter_for(filepath: str, base_dir: str) -> Optional[str]:
+    """The front matter block *filepath* needs, or None when it has one."""
+    if has_frontmatter(filepath):
+        return None
 
     # Extract metadata
     filename = Path(filepath).name
@@ -307,17 +327,7 @@ def process_file(filepath: str, base_dir: str, dry_run: bool = False) -> Tuple[b
     tags, audience = get_tags_and_audience(filepath)
 
     # Generate front matter
-    frontmatter = generate_frontmatter(title, tags, audience, version, lang)
-
-    if dry_run:
-        content = read_file_content(filepath)
-        new_content = frontmatter + content
-        return True, f"Would add front matter to: {filepath}\n{frontmatter}"
-    else:
-        content = read_file_content(filepath)
-        new_content = frontmatter + content
-        write_file_content(filepath, new_content)
-        return True, f"Added front matter to: {filepath}"
+    return generate_frontmatter(title, tags, audience, version, lang)
 
 
 def _is_excluded(rel_path: str) -> bool:
@@ -438,11 +448,36 @@ def _run(args):
 
     # Process files.
     # NOTE: --check is a *reporting* mode: it must never write.
-    # We coerce dry_run=True whenever --check is set, so process_file()
-    # takes the read-only branch regardless of --dry-run.
+    # We coerce dry_run=True whenever --check is set, so the loop below
+    # takes process_file()'s read-only branch regardless of --dry-run.
     read_only = args.dry_run or args.check
     modified_count = 0
     missing_frontmatter = []
+
+    if not read_only:
+        # #4250: every file is rendered, and every one judged writable,
+        # before the first is written; each is named once all are.
+        pending = []
+        # Two names of one file (a hard link) are one `(st_dev, st_ino)`:
+        # the first name's front matter is the one written, as when the
+        # second name, read after that write, already had one.
+        seen = set()
+        for filepath in md_files:
+            st = os.stat(filepath)
+            if (st.st_dev, st.st_ino) in seen:
+                logger.debug(f"Already has front matter: {filepath}")
+                continue
+            seen.add((st.st_dev, st.st_ino))
+            frontmatter = frontmatter_for(filepath, base_dir)
+            if frontmatter is None:
+                logger.debug(f"Already has front matter: {filepath}")
+            else:
+                pending.append((filepath, frontmatter + read_file_content(filepath)))
+        write_files_content(pending)
+        for filepath, _content in pending:
+            logger.info(f"Added front matter to: {filepath}")
+        logger.info(f"Successfully processed {len(pending)} files")
+        return EXIT_OK
 
     for filepath in md_files:
         was_modified, message = process_file(filepath, base_dir, dry_run=read_only)
@@ -474,13 +509,9 @@ def _run(args):
             logger.info("All files have front matter")
             return EXIT_OK
 
-    # Regular mode: report what was done
-    if args.dry_run:
-        logger.info(f"Dry run: would modify {modified_count} files")
-        return EXIT_OK
-    else:
-        logger.info(f"Successfully processed {modified_count} files")
-        return EXIT_OK
+    # Dry run: report what would be done (the writing mode returned above).
+    logger.info(f"Dry run: would modify {modified_count} files")
+    return EXIT_OK
 
 
 if __name__ == '__main__':

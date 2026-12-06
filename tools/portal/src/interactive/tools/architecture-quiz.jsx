@@ -2,7 +2,6 @@
 title: "Architecture Decision Quiz"
 version: v2.9.0
 lang: en
-related: [capacity-planner, dependency-graph, onboarding-checklist]
 ---
 
 import React, { useState, useMemo } from 'react';

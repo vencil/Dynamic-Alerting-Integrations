@@ -7,7 +7,7 @@ itself (loop body was `pass` — no-op dead code, both tests assertion-free).
 Dropped from _extended:
 test methods that were duplicates of base (test_card_found / test_card_missing /
 test_audience_mismatch / test_key_present / test_key_missing / test_valid_related /
-test_missing_jsx_file / test_unknown_related_key / test_link_found / test_link_missing /
+test_missing_jsx_file / test_unknown_related_key (related itself is gone, #4449) / test_link_found / test_link_missing /
 test_no_appears_in / test_valid_flow / test_flow_unknown_tool / test_no_flows_file)
 plus TestParseRegistryExtended entirely (both methods were dups of base
 TestParseRegistry).
@@ -309,72 +309,107 @@ class TestCheckFlowMapDist:
 # check_jsx_frontmatter
 # ---------------------------------------------------------------------------
 class TestCheckJsxFrontmatter:
-    def test_valid_related(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    @staticmethod
+    def _jsx(tmp_path, name, text):
         jsx_dir = tmp_path / "tools" / "portal" / "src" / "interactive" / "tools"
-        jsx_dir.mkdir(parents=True)
-        (jsx_dir / "a.jsx").write_text(
-            "---\nrelated: ['b']\n---\ncontent", encoding="utf-8"
-        )
-        (jsx_dir / "b.jsx").write_text(
-            "---\nrelated: ['a']\n---\ncontent", encoding="utf-8"
-        )
-        tools = [
-            {"key": "a", "file": "interactive/tools/a.jsx"},
-            {"key": "b", "file": "interactive/tools/b.jsx"},
-        ]
-        errors, warnings = [], []
-        ltc.check_jsx_frontmatter(tools, errors, warnings)
-        assert len(errors) == 0
+        jsx_dir.mkdir(parents=True, exist_ok=True)
+        (jsx_dir / name).write_text(text, encoding="utf-8")
 
-    def test_invalid_related_key(self, patch_repo_root):
+    def test_a_tool_without_related_anywhere_passes(self, patch_repo_root):
         tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
-        jsx_dir = tmp_path / "tools" / "portal" / "src" / "interactive" / "tools"
-        jsx_dir.mkdir(parents=True)
-        (jsx_dir / "a.jsx").write_text(
-            "---\nrelated: ['nonexistent']\n---\ncontent", encoding="utf-8"
-        )
-        tools = [{"key": "a", "file": "interactive/tools/a.jsx"}]
+        self._jsx(tmp_path, "a.jsx", "---\ntitle: A\nversion: v1\n---\ncontent")
+        errors, warnings = [], []
+        ltc.check_jsx_frontmatter(
+            [{"key": "a", "file": "interactive/tools/a.jsx"}], errors, warnings)
+        assert errors == [] and warnings == []
+
+    @pytest.mark.parametrize("line", [
+        "related: ['b']", "related: []", "related:", "related : [b]",
+        '"related": [b]', "'related': [b]", "  related: [b]"])
+    def test_related_in_frontmatter_is_an_error(self, patch_repo_root, line):
+        """#4449: the portal build strips the frontmatter and nothing reads
+        `related`, so a copy of it is drift waiting to happen — in any
+        spelling YAML reads as that key, even empty, even when every key it
+        names is a tool."""
+        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+        self._jsx(tmp_path, "a.jsx", f"---\ntitle: A\n{line}\n---\ncontent")
+        self._jsx(tmp_path, "b.jsx", "---\ntitle: B\n---\ncontent")
+        tools = [{"key": "a", "file": "interactive/tools/a.jsx"},
+                 {"key": "b", "file": "interactive/tools/b.jsx"}]
         errors, warnings = [], []
         ltc.check_jsx_frontmatter(tools, errors, warnings)
-        assert len(errors) == 1
-        assert "nonexistent" in errors[0]
+        assert len(errors) == 1, errors
+        assert "'a'" in errors[0] and "related" in errors[0] and "#4449" in errors[0]
+
+    def test_a_related_word_outside_the_frontmatter_is_not_flagged(self, patch_repo_root):
+        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+        self._jsx(tmp_path, "a.jsx",
+                  "---\ntitle: A\n---\nconst g = { related: ['x'] };\nrelated: 1\n")
+        errors, warnings = [], []
+        ltc.check_jsx_frontmatter(
+            [{"key": "a", "file": "interactive/tools/a.jsx"}], errors, warnings)
+        assert errors == []
 
     def test_missing_jsx_file(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+        patch_repo_root(ltc, "PROJECT_ROOT")
         tools = [{"key": "ghost", "file": "interactive/tools/ghost.jsx"}]
         errors, warnings = [], []
         ltc.check_jsx_frontmatter(tools, errors, warnings)
         assert len(errors) == 1
         assert "not found" in errors[0]
 
-    # ── unique edge cases (merged from _extended) ───────────────────────
-
     def test_no_frontmatter(self, patch_repo_root):
         tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
-        jsx_dir = tmp_path / "tools" / "portal" / "src" / "interactive" / "tools"
-        jsx_dir.mkdir(parents=True)
-        jsx = jsx_dir / "tool-a.jsx"
-        jsx.write_text("// no frontmatter\ncontent", encoding="utf-8")
+        self._jsx(tmp_path, "tool-a.jsx", "// no frontmatter\ncontent")
         tools = [{"key": "tool-a", "file": "interactive/tools/tool-a.jsx"}]
-        errors = []
-        warnings = []
+        errors, warnings = [], []
         ltc.check_jsx_frontmatter(tools, errors, warnings)
         assert len(warnings) == 1
         assert "frontmatter" in warnings[0]
 
-    def test_no_related_in_frontmatter(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
-        jsx_dir = tmp_path / "tools" / "portal" / "src" / "interactive" / "tools"
-        jsx_dir.mkdir(parents=True)
-        jsx = jsx_dir / "tool-a.jsx"
-        jsx.write_text("---\ntitle: Tool A\n---\ncontent", encoding="utf-8")
-        tools = [{"key": "tool-a", "file": "interactive/tools/tool-a.jsx"}]
-        errors = []
-        warnings = []
-        ltc.check_jsx_frontmatter(tools, errors, warnings)
-        assert len(warnings) == 1
-        assert "related" in warnings[0]
+
+_REGISTRY_HEAD = "tools:\n- key: a\n  title:\n    en: A\n"
+
+
+@pytest.mark.parametrize("field", [
+    "  related:\n  - b\n", "  related: [b]\n", "  related: []\n",
+    "  related:\n", "  related: ~\n", "  related : [b]\n",
+    '  "related": [b]\n', "  'related': [b]\n"])
+def test_related_in_the_registry_is_an_error(field) -> None:
+    """#4449: every spelling YAML reads as the tool's `related` key."""
+    errors: list = []
+    ltc.check_registry_related(_REGISTRY_HEAD + field + "  icon: x\n", errors)
+    assert len(errors) == 1, errors
+    assert errors[0].startswith("[registry] tool-registry.yaml line 5 gives a tool `related`")
+
+
+def test_a_related_entry_opening_a_tool_is_an_error() -> None:
+    errors: list = []
+    ltc.check_registry_related("tools:\n- related: [b]\n  key: a\n", errors)
+    assert len(errors) == 1, errors
+
+
+@pytest.mark.parametrize("text", [
+    # a sub-key of another field is not the tool's (parse_registry would
+    # flatten it into one)
+    _REGISTRY_HEAD + "  desc:\n    related: x\n",
+    # the word in a value or a comment
+    _REGISTRY_HEAD + "  desc:\n    en: related: tools\n  # related: [b]\n",
+    _REGISTRY_HEAD + "  unrelated: [b]\n"])
+def test_related_that_is_not_a_tool_field_is_not_flagged(text) -> None:
+    errors: list = []
+    ltc.check_registry_related(text, errors)
+    assert errors == []
+
+
+def test_the_real_registry_and_portal_carry_no_related() -> None:
+    """The real tree, not a fixture: every tool passes both checks."""
+    tools = ltc.parse_registry(str(ltc.REGISTRY_PATH))
+    assert len(tools) > 40, "could not load the real registry"
+    errors, warnings = [], []
+    ltc.check_registry_related(ltc.load_text(ltc.REGISTRY_PATH), errors)
+    ltc.check_jsx_frontmatter(tools, errors, warnings)
+    assert errors == [], errors
 
 
 # ---------------------------------------------------------------------------
@@ -812,3 +847,49 @@ class TestCheckLoaderFlowInfrastructure:
             self.LOADER.replace(marker, "renamed-away"), errors
         )
         assert any(marker in e for e in errors)
+
+
+def test_main_runs_the_registry_related_check(tmp_path, monkeypatch, capsys) -> None:
+    """The check is wired into the CLI, not only defined: a registry giving a
+    tool `related` makes `lint_tool_consistency` exit 1 naming it (#4449)."""
+    registry = tmp_path / "tool-registry.yaml"
+    registry.write_text(_REGISTRY_HEAD + "  file: a.jsx\n  related: [b]\n",
+                        encoding="utf-8")
+    monkeypatch.setattr(ltc, "REGISTRY_PATH", registry)
+    for name in ("check_hub_cards", "check_hub_flow_section",
+                 "check_loader_flow_infrastructure", "check_tool_meta",
+                 "check_flow_map_dist", "check_jsx_frontmatter",
+                 "check_appears_in", "check_flow_components",
+                 "check_markdown_tool_links"):
+        monkeypatch.setattr(ltc, name, lambda *a, **k: None)
+    monkeypatch.setattr("sys.argv", ["lint_tool_consistency.py"])
+    with pytest.raises(SystemExit) as exc:
+        ltc.main()
+    assert exc.value.code == 1
+    assert "[registry] tool-registry.yaml line 6 gives a tool `related`" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("fix_hint", [False, True])
+def test_json_mode_writes_nothing_but_the_report(tmp_path, monkeypatch, capsys,
+                                                  fix_hint) -> None:
+    """#4513: under --json the document is all of stdout — `run()` writes it
+    from the Report. Neither the "Loaded N tools" line nor (with an error and
+    --fix-hint) the hints may go there; the hints go to stderr instead."""
+    registry = tmp_path / "tool-registry.yaml"
+    registry.write_text(_REGISTRY_HEAD + "  file: a.jsx\n  related: [b]\n",
+                        encoding="utf-8")
+    monkeypatch.setattr(ltc, "REGISTRY_PATH", registry)
+    for name in ("check_hub_cards", "check_hub_flow_section",
+                 "check_loader_flow_infrastructure", "check_tool_meta",
+                 "check_flow_map_dist", "check_jsx_frontmatter",
+                 "check_appears_in", "check_flow_components",
+                 "check_markdown_tool_links"):
+        monkeypatch.setattr(ltc, name, lambda *a, **k: None)
+    argv = ["lint_tool_consistency.py", "--json"] + (["--fix-hint"] if fix_hint else [])
+    monkeypatch.setattr("sys.argv", argv)
+    report = ltc.main()
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert report.status == 1
+    assert any("[registry]" in e for e in report.document["errors"])
+    assert ("Delete the `related` key" in err) is fix_hint

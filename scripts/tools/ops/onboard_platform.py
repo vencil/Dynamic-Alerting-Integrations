@@ -83,6 +83,7 @@ from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (A
 import _lib_confedit  # noqa: E402  (ADR-036 §2: Go writes conf.d, #3206)
 import _lib_write_check  # noqa: E402  (the draft conf.d's name and layout check, #4014)
 import _lib_input  # noqa: E402  (#3463: the one wording of "selected nothing")
+import _lib_metric_sources  # noqa: E402  (#4434: `tenant` among the external labels)
 # #4097: the one reading of a Prometheus' cluster identity (federation_check's
 # and byo_check's) — judged here on the document Phase 3 already parsed.
 from _lib_cluster_identity import (  # noqa: E402
@@ -96,13 +97,13 @@ _OUTPUT_FLAG = "-o/--output-dir"
 # `_defaults.yaml` producer (#1218). Re-spelling the literal here is how this
 # file came to route the critical tier into the wrong section in the first place.
 from _registry_lib import CRITICAL_SUFFIX, pack_of_metric  # noqa: E402
+import _threshold_alerts  # noqa: E402  (#4519: which platform alerts read a metric)
 
 # Conditionally import migrate_rule AST functions
 try:
     from migrate_rule import (  # noqa: E402
         parse_expr,
         guess_aggregation,
-        load_metric_dictionary,
     )
     HAS_MIGRATE = True
 except ImportError:
@@ -591,14 +592,14 @@ def generate_tenant_routing_yamls(tenant_routings, dedup_info=None):
     each tenant's document (`da-guard write --dry-run` in an empty private
     directory: nothing is written; needs a usable da-guard, ADR-036 §2).
     """
-    import tempfile  # noqa: PLC0415
+    import _lib_parse_tree  # noqa: PLC0415
 
     docs = _tenant_routing_docs(tenant_routings, dedup_info)
     if not docs:
         return {}
     entries = [_lib_confedit.create_entry(f"{tenant}.yaml", _lib_confedit.data_value(content))
                for tenant, content in docs.items()]
-    with tempfile.TemporaryDirectory() as tmp:
+    with _lib_parse_tree.scratch_root("onboard-routing-", _lib_confedit.COMMAND) as tmp:
         results = _lib_confedit.write_all(tmp, entries, dry_run=True)
     return {tenant: r["content"] for tenant, r in zip(docs, results)}
 
@@ -677,8 +678,8 @@ def _alert_core(tree):
             return node
 
 
-def _enrich_parsed_result(result, parsed, metric_dict):
-    """從 parse_expr 結果填充閾值候選資訊（aggregation、dict_match）。
+def _enrich_parsed_result(result, parsed, readers):
+    """從 parse_expr 結果填充閾值候選資訊（aggregation、platform_alerts）。
 
     就地修改 *result* dict。
     """
@@ -692,23 +693,25 @@ def _enrich_parsed_result(result, parsed, metric_dict):
     result["aggregation"] = agg
     result["agg_reason"] = reason
 
-    # Metric dictionary 比對
-    if parsed["base_key"] in metric_dict:
-        result["dict_match"] = metric_dict[parsed["base_key"]]
+    # #4519: which platform alerts read this metric, from the rule packs
+    # themselves (no hand-written dictionary); None = the packs are unknown.
+    result["platform_alerts"] = readers(parsed["base_key"])
 
 
-def extract_threshold_candidates(alert_rule, metric_dict=None, tree=None):
+def extract_threshold_candidates(alert_rule, readers=None, tree=None):
     """Extract threshold candidates from an alert rule expression.
 
     *tree* 是運算式的語法樹（省略時讀一次）；:func:`_alert_core` 取出要切門檻
-    的那一段，再由 :func:`_enrich_parsed_result` 填充解析結果。
+    的那一段，再由 :func:`_enrich_parsed_result` 填充解析結果。*readers*
+    （指標名 → {平台告警: 門檻鍵} 或 None＝未知；預設
+    ``_threshold_alerts.alerts_reading_metric``）由測試注入。
 
     Returns dict:
       {metric_key, threshold_value, operator, severity, aggregation,
-       agg_reason, dict_match, status}
+       agg_reason, platform_alerts, status}
     """
-    if metric_dict is None:
-        metric_dict = {}
+    if readers is None:
+        readers = _threshold_alerts.alerts_reading_metric
 
     alert_name = alert_rule.get("alert", "unknown")
     labels = alert_rule.get("labels", {})
@@ -722,7 +725,6 @@ def extract_threshold_candidates(alert_rule, metric_dict=None, tree=None):
         "severity": severity,
         "aggregation": None,
         "agg_reason": None,
-        "dict_match": None,
         "status": "unparseable",
         "metric_group": labels.get("metric_group"),
     }
@@ -739,7 +741,7 @@ def extract_threshold_candidates(alert_rule, metric_dict=None, tree=None):
     if parsed is None:
         return result
 
-    _enrich_parsed_result(result, parsed, metric_dict)
+    _enrich_parsed_result(result, parsed, readers)
     return result
 
 
@@ -780,7 +782,7 @@ def _read_rule_files(file_paths):
     return out
 
 
-def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, metric_dict=None):
+def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, readers=None):
     """Analyze Prometheus rule files and generate migration plan.
 
     Returns:
@@ -788,9 +790,9 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, metric_dic
         candidates: list of threshold candidate dicts
         recording_rules: list of recording rule info dicts
         summary: dict with stats
+
+    *readers*: as `extract_threshold_candidates` takes it.
     """
-    if metric_dict is None:
-        metric_dict = {}
 
     candidates = []
     recording_rules = []
@@ -830,7 +832,7 @@ def analyze_rule_files(file_paths, tenant_label=DEFAULT_TENANT_LABEL, metric_dic
     trees = (_lib_consumer_read.promql_shape_each([str(r.get("expr", "")) for r, _g, _f in alerts])
              if HAS_MIGRATE and alerts else [None] * len(alerts))
     for (rule, group_name, fname), tree in zip(alerts, trees):
-        candidate = extract_threshold_candidates(rule, metric_dict, tree)
+        candidate = extract_threshold_candidates(rule, readers, tree)
         candidate["group"] = group_name
         candidate["file"] = fname
         candidates.append(candidate)
@@ -1037,20 +1039,38 @@ def _render_critical_suggestion(critical, defaults=None):
     return "\n".join(lines) + "\n"
 
 
+#: A candidate never looked up (its expression did not parse): no metric.
+NOT_LOOKED_UP = object()
+
+
+def platform_alerts_cell(by=NOT_LOOKED_UP):
+    """The ``platform_alerts`` cell (#4519): each platform alert that reads the
+    rule's metric with the threshold keys it compares, ``Alert(key key)``
+    joined by ``; ``; ``none`` when none does; ``unknown`` when the rule packs
+    could not be read (a reason is on stderr); empty when the rule was not
+    looked up (unparseable, no metric) — the three stay apart."""
+    if by is NOT_LOOKED_UP:
+        return ""
+    if by is None:
+        return "unknown"
+    if not by:
+        return "none"
+    return "; ".join(f"{alert}({' '.join(keys)})" for alert, keys in sorted(by.items()))
+
+
 def write_migration_csv(candidates, output_path):
     """Write migration plan CSV from candidates."""
     fieldnames = [
         "alert_name", "file", "group", "status", "severity",
         "metric_key", "threshold_value", "operator",
-        "aggregation", "agg_reason", "metric_group", "dict_match",
+        "aggregation", "agg_reason", "metric_group", "platform_alerts",
     ]
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore")
     writer.writeheader()
     for c in candidates:
         row = dict(c)
-        if row.get("dict_match"):
-            row["dict_match"] = row["dict_match"].get("maps_to", "")
+        row["platform_alerts"] = platform_alerts_cell(c.get("platform_alerts", NOT_LOOKED_UP))
         writer.writerow(row)
     write_operator_output_or_die(output_path, buf.getvalue(), flag=_OUTPUT_FLAG)
 
@@ -1822,10 +1842,9 @@ def main():
             print("  WARN: migrate_rule.py not available, Phase 2 will have limited analysis",
                   file=sys.stderr)
 
-        metric_dict = load_metric_dictionary() if HAS_MIGRATE else {}
         try:
             candidates, recording_rules, summary = analyze_rule_files(
-                rule_files, args.tenant_label, metric_dict)
+                rule_files, args.tenant_label)
         except _lib_consumer_read.ConsumerReadError as e:
             # #3206: no da-read / da-crdecode to read the rule files
             # with; never another reading.
@@ -1882,6 +1901,10 @@ def main():
         print("  " + {"set": "Cluster identity: ", "missing": "WARN: cluster identity: ",
                       "unknown": "NOTE: cluster identity: "}[identity["status"]]
               + safe_label(identity["detail"]), file=sys.stderr)
+        tenant_problem = _lib_metric_sources.external_tenant_problem(
+            config_external_labels(prom_config))
+        if tenant_problem:
+            print(f"  WARN: {safe_label(tenant_problem)}", file=sys.stderr)
 
     # Generate outputs. #1641: the phase writers exit on their own via the
     # _or_die sisters; the shared write_onboard_hints raises instead, so the

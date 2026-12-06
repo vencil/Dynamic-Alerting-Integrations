@@ -21,7 +21,7 @@ lang: zh
 - **多叢集需求**：[004 Federation](./004-federation-central-exporter-first.md) + [006 租戶映射](./006-tenant-mapping-topologies.md) — Federation 架構與拓撲
 - **管理平面**：[009 Tenant API](./009-tenant-manager-crud-api.md) + [011 PR Write-back](./011-pr-based-write-back.md) — UI/API 管理與合規流程
 - **千租戶 Scale / Config 管理**：[010 Multi-Tenant Grouping](./010-multi-tenant-grouping.md) + [016 conf.d/ 目錄分層](./016-conf-d-directory-hierarchy-mixed-mode.md) + [017 繼承引擎 + dual-hash](./017-defaults-yaml-inheritance-dual-hash.md) — 千租戶 config 組織與 hot-reload
-- **Frontend 品質治理**：[013 元件健康度 + Token Density](./013-component-health-token-density-metric.md) + [014 Wizard token 遷移](./014-wizard-arbitrary-value-token-migration.md) + [015 data-theme 單軌 dark mode](./015-data-theme-single-track-dark-mode.md)
+- **Frontend 品質治理**：[013 元件健康度 + 色票每檔計數 baseline](./013-component-health-token-density-metric.md) + [014 Wizard token 遷移](./014-wizard-arbitrary-value-token-migration.md) + [015 data-theme 單軌 dark mode](./015-data-theme-single-track-dark-mode.md)
 - **Accessibility 修補**：[012 threshold-heatmap 色盲補丁](./012-colorblind-hotfix-structured-severity-return.md)
 - **客戶導入管線**：[018 Profile-as-Directory-Default](./018-profile-as-directory-default.md) — conf.d/ 的 default vs override 邊界（原為 Profile Builder 而寫，該 library 已退役）
 
@@ -44,7 +44,7 @@ lang: zh
 | ADR-010 | [Multi-Tenant Grouping Architecture](./010-multi-tenant-grouping.md) | ✅ Accepted | v2.5.0 |
 | ADR-011 | [PR-based Write-back 模式](./011-pr-based-write-back.md) | ✅ Accepted | v2.6.0 |
 | ADR-012 | [threshold-heatmap 色盲補丁 — 結構化 severity 返回值](./012-colorblind-hotfix-structured-severity-return.md) | ✅ Accepted | v2.7.0 |
-| ADR-013 | [Component Health Scanner — Tier 評分演算法與 token_density 輔助指標](./013-component-health-token-density-metric.md) | ✅ Accepted | v2.7.0 |
+| ADR-013 | [元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline](./013-component-health-token-density-metric.md) | ✅ Accepted | v2.7.0 |
 | ADR-014 | [wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫）](./014-wizard-arbitrary-value-token-migration.md) | ✅ Accepted | v2.7.0 |
 | ADR-015 | [全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體](./015-data-theme-single-track-dark-mode.md) | ✅ Accepted | v2.7.0 |
 | ADR-016 | [conf.d/ 目錄分層 + 混合模式 + 遷移策略](./016-conf-d-directory-hierarchy-mixed-mode.md) | ✅ Accepted | v2.7.0 |
@@ -71,6 +71,9 @@ lang: zh
 | ADR-037 | [config-diff 改為比較渲染結果](./037-config-diff-compares-rendered-output.md) | ✅ Accepted | — |
 | ADR-038 | [沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告](./038-unread-keys-judged-by-readers.md) | ✅ Accepted | — |
 | ADR-039 | [刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測](./039-bench-acceptance-ledger.md) | ✅ Accepted | — |
+| ADR-040 | [共用實例的分區由實例擁有者交給其他租戶，規則評估時以 join 移轉租戶](./040-partition-owner-join.md) | ✅ Accepted | — |
+| ADR-041 | [依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘](./041-explicit-instant-for-time-dependent-config.md) | ✅ Accepted | — |
+| ADR-042 | [設定拆成多個不可變 ConfigMap，以滾動重啟換設定](./042-immutable-configmap-shards.md) | ✅ Accepted | — |
 
 <!-- ADR_INDEX_END -->
 

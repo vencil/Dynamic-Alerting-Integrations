@@ -452,7 +452,7 @@ func TestValidateNamesAnotherTenantOnlyWhenShown(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, names := range map[string]TenantNames{"nil": nil, "shown": func(id string) bool { return id == "other" }} {
-		errs, _ := validateReplacing(dir, "db-a", path, base, false, names)
+		errs, _ := validateReplacing(dir, "db-a", path, base, false, names, fixedLoadAt, testTreeWalk(dir))
 		if got := strings.Join(errs, "; "); len(errs) != 1 || !strings.Contains(got, msgOwnOnly) ||
 			strings.Contains(got, "tenant=other") || strings.Contains(got, "secret_key_b") {
 			t.Errorf("%s TenantNames: errs = %q, want the #3064 refusal naming nothing of the other section", name, errs)

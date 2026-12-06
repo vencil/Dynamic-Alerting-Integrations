@@ -292,6 +292,15 @@ func (m *ConfigManager) now() time.Time {
 	return m.clock.Now()
 }
 
+// walkClock is the clock this manager's conf.d walks age mtimes against:
+// walkNow when a test set one, the wall clock otherwise (see walkNow).
+func (m *ConfigManager) walkClock() func() time.Time {
+	if m.walkNow == nil {
+		return time.Now
+	}
+	return m.walkNow
+}
+
 // debouncePending reports whether a debounced reload is scheduled and has
 // not fired yet.
 func (m *ConfigManager) debouncePending() bool {
@@ -431,7 +440,13 @@ func (m *ConfigManager) snapshotPriorState() reloadPriorState {
 // is later deleted we keep using the hierarchical path because
 // computeMergedHash with an empty chain is well-defined.
 func (m *ConfigManager) scanAndCheckHierarchical(prior reloadPriorState) (reloadScanState, bool, error) {
-	scan, scanErr := scanDirTree(m.path, prior.tree, m.getMetrics(), m.getLogger())
+	// #4266: the caller holds reloadMu, so the tree this reload walks and
+	// later re-reads is the generation decoded here.
+	var scan *treeScan
+	scanErr := m.prepareScanRoot()
+	if scanErr == nil {
+		scan, scanErr = scanDirTreeAt(m.path, prior.tree, m.getMetrics(), m.getLogger(), m.walkClock())
+	}
 	if scanErr == nil {
 		scanErr = scanVerdict(scan, m.path) // duplicate tenant, unlistable root, empty tree (#2592)
 	}
@@ -861,6 +876,9 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 // concept). Trap unchanged from v2.7.0: never hold m.mu across
 // recomputeMergedHash — long holds stall /metrics scrapes.
 func (m *ConfigManager) diffAndReload() (reloaded, noOp int, err error) {
+	// #4414: a reload that returns without error leaves a committed config
+	// that answers for the tree (committed now, or nothing to commit).
+	defer func() { m.getMetrics().SetLastReloadSuccessful(err == nil) }()
 	if !m.isDir {
 		// Single-file mode has no hierarchical concept — just reload.
 		if err := m.Load(); err != nil {

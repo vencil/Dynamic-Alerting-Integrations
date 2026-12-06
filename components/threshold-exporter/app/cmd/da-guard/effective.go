@@ -309,7 +309,7 @@ func runEffective(args []string, stdout, errOut io.Writer) int {
 	doc := effectiveDoc{Schema: effectiveSchema, ParseFailed: []string{}, Unreadable: []skippedFile{},
 		Skipped: []skippedFile{}, Tenants: map[string]effectiveTenant{}, RootDefaultsRefused: []rootDefaultRefused{},
 		RootDefaultsReserved: []string{}}
-	// The load logs on errOut, as served-values' LoadDir does (#2115): a
+	// The load logs on errOut, as served-values' LoadDirAt does (#2115): a
 	// file in parse_failed is named with the exporter's reason, not only
 	// listed (`cannot unmarshal !!str ...`).
 	if refuseNonUTF8Tree(configDir, programName+" "+effectiveCmd, errOut) {

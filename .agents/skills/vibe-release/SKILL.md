@@ -23,6 +23,8 @@ release-wrap-up 情境（**非**一般 dev）：「release 收尾 / 進入 phase
 
 **hotfix 的段落要回到 main**：從 release 分支推的 hotfix 平台 tag（例如 v2.9.1）不在 main 的歷史上，main 的 `CHANGELOG.md` 不會自己有那一段。推 tag 後開一支到 main 的 PR，把段落原樣帶過來（`git show vX.Y.Z:CHANGELOG.md`）。`changelog-tag-parity` 在 main 上沒有改到 CHANGELOG 的 PR 只發 warning，任何改到 CHANGELOG 的 PR（最晚是下一次 release 收尾）會被它擋下，直到段落補上（#4294）。
 
+**段落日期 = tag 所指 commit 的 UTC 日期**（#4396）：收尾 PR 寫的 `(YYYY-MM-DD)` 是預估，`make pre-tag` 的 `changelog-release-date` 在它與 HEAD 的 UTC 日期不符時印 ⚠️（不擋）。tag 推上去後 `changelog-tag-parity` 若為日期發 warning 或轉紅，開 PR 把段落日期改成訊息給的日期，不動 tag。主檔與 `CHANGELOG-archive.md` 一起對帳；沒有 tag 的段落只能以附理由的 `UNTAGGED_HEADINGS` 例外存在。
+
 **鐵則**：版號*內容*不變的 component **不推**其 component tag（dev-rule #7）。但平台 `v*` 因 release-notes 變動幾乎總是 bump（除非該 component 自帶獨立 release）。
 
 ## 收尾流程

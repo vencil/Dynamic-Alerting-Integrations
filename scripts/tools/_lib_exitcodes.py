@@ -887,6 +887,57 @@ def json_file_text(document: Any, *, flag: str, under_json: bool = False) -> Opt
                          reason=OutputNotSerializable.reason, code=_crash_code())
 
 
+def _write_document(text: str) -> None:
+    """Write *text* to stdout in one write, and all of it (#4208).
+
+    One write: a reader that leaves once the bytes are in the pipe cannot
+    be seen at all, so the document and its newline go together — written
+    apart, a reader that left between them made the run 0 or 2 by timing.
+
+    All of it: a write cut short (the reader left part way) takes some of
+    the bytes and raises nothing. A buffered stdout writes the rest itself
+    and the reader's absence surfaces as EPIPE; an unbuffered one
+    (``PYTHONUNBUFFERED``) is a raw stream whose text layer drops the rest
+    without a word (CPython gh-85393), so the rest is written here until it
+    is taken or fails.
+
+    The document's newlines are LF on every platform, as the repo's other
+    outputs are (dev-rules; migrate-to-operator and operator-generate
+    reconfigured stdout for it themselves): stdout is set to ``newline="\\n"``
+    first, so the bytes written past the text layer are the ones it would
+    write — its encoding and errors, no translation. An encoding that opens
+    with a BOM (utf-16, utf-32, utf-8-sig) keeps state that an encode here
+    would not know and a reconfigure would reset (a second BOM): it is left
+    as it is, newline included. Over a raw stream its text layer still drops
+    the rest of a write cut short, so there the newline stays a write of its
+    own, as before #4208: a reader that left during the document meets it
+    as EPIPE (2), and one that left after it is seen or not by timing. A
+    non-blocking one still loses the rest of a write cut short, silently.
+    """
+    out = sys.stdout
+    # None, StringIO, a harness's stream; or a BOM encoding, whose state a
+    # reconfigure would reset too (a second BOM).
+    if not isinstance(out, io.TextIOWrapper) or "".encode(out.encoding):
+        if (isinstance(getattr(out, "buffer", None), io.RawIOBase)
+                and text.endswith("\n")):
+            print(text[:-1], end="")  # may be cut short without a word
+            print("\n", end="")  # so this write meets a reader that left
+        else:
+            print(text, end="")
+        return
+    out.reconfigure(newline="\n")  # flushes what is pending
+    raw = out.buffer
+    if not isinstance(raw, io.RawIOBase):
+        print(text, end="")
+        return
+    view = memoryview(text.encode(out.encoding, out.errors or "strict"))
+    while view:
+        taken = raw.write(view)
+        if not taken:  # None: would block; 0: took nothing — never loop on it
+            raise BlockingIOError("standard output took no more of the document")
+        view = view[taken:]
+
+
 def _write_report(report: Report) -> int:
     """Encode and print *report*'s document; the exit status. A document
     that cannot be encoded is the tool's defect: one named line on stderr,
@@ -924,7 +975,7 @@ def _write_report(report: Report) -> int:
         return report.status
     _stdout_failure_line = report.on_stdout_failure  # #3450: through the last flush
     try:
-        print(text)
+        _write_document(text + "\n")
     except OSError as exc:  # this write is stdout's
         if not _best_effort:
             _stdout_failed(exc)

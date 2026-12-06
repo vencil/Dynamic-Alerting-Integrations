@@ -93,8 +93,10 @@ def test_a_ledger_row_for_a_checked_pack_fails() -> None:
 def test_a_ledger_row_for_no_pack_or_without_a_reason_fails() -> None:
     assert any("not a registry pack" in p for p in
                cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "gone": "x"}))
+    unchecked = _doc()
+    del unchecked["packs"]["postgresql"]["exporters"]
     assert any("has no reason" in p for p in
-               cec.coverage_problems(DOC, unverified={**cec.UNVERIFIED, "redis": " "}))
+               cec.coverage_problems(unchecked, unverified={**cec.UNVERIFIED, "postgresql": " "}))
 
 
 def test_a_driver_without_exporters_and_exporters_without_a_driver_fail(tmp_path) -> None:
@@ -103,8 +105,8 @@ def test_a_driver_without_exporters_and_exporters_without_a_driver_fail(tmp_path
     del doc["packs"]["postgresql"]["exporters"]
     assert any("postgresql.sh is a driver for a pack without" in p
                for p in cec.driver_problems(doc, drivers))
-    doc = _doc(redis={"exporters": DOC["packs"]["postgresql"]["exporters"]})
-    assert any("'redis' has `exporters:` but no driver" in p for p in cec.driver_problems(doc, drivers))
+    doc = _doc(newpack={"exporters": DOC["packs"]["postgresql"]["exporters"]})
+    assert any("'newpack' has `exporters:` but no driver" in p for p in cec.driver_problems(doc, drivers))
 
 
 # ── the registry gate: `exporter:` is derived from `exporters:` ────────────
@@ -113,7 +115,8 @@ def test_the_exporter_line_is_the_entries_names() -> None:
     assert registry_lib.exporters_problems(DOC) == []
     doc = _doc(postgresql={"exporter": "some other text"})
     assert any("exporter is 'some other text'" in p for p in registry_lib.exporters_problems(doc))
-    doc = _doc(redis={"unchecked_alternatives": [{"metric": "redis_x", "reason": "r"}]})
+    doc = _doc(postgresql={"unchecked_alternatives": [{"metric": "pg_x", "reason": "r"}]})
+    del doc["packs"]["postgresql"]["exporters"]
     assert any("without exporters" in p for p in registry_lib.exporters_problems(doc))
     doc = _doc(postgresql={"unchecked_alternatives": [{"metric": "mysql_x", "reason": "r"}]})
     assert any("under none of the pack's metric_prefixes" in p
@@ -129,6 +132,15 @@ def test_the_schema_refuses_an_unpinned_or_unknown_shaped_entry() -> None:
         assert registry_lib.validate_registry(bad), edit
     no_flags = {k: v for k, v in entry.items() if k != "flags"}
     assert registry_lib.validate_registry(_doc(postgresql={"exporters": [no_flags]}))
+    # `config:` lines: one line each, no edge whitespace — the runtime reads a
+    # plan line with `read`, which would strip it and write a file that is not
+    # the registry's line (#3833); a trailing newline (a YAML `|` block) is
+    # refused too, though Python's `$` matches before one
+    assert registry_lib.validate_registry(DOC) == []
+    rabbit = DOC["packs"]["rabbitmq"]["exporters"][0]
+    for config in ([], ["a = 1 "], [" a = 1"], ["a = 1\n"], ["a = 1\nb = 2"], ["a = 1", "a = 1"]):
+        bad = _doc(rabbitmq={"exporters": [{**rabbit, "config": config}]})
+        assert registry_lib.validate_registry(bad), config
 
 
 def test_every_state_of_a_multi_state_entry_names_its_identity() -> None:
@@ -142,12 +154,47 @@ def test_every_state_of_a_multi_state_entry_names_its_identity() -> None:
                for p in registry_lib.exporters_problems(_doc(postgresql={"exporters": [stray]})))
 
 
+@pytest.mark.parametrize("flag", ["--es.uri", "--es.uri=http://localhost:9200"])
+def test_flags_may_not_also_set_the_address_flag(flag) -> None:
+    """The capture passes `address_flag` the server's address; the same flag
+    in `flags:` would reach the exporter twice and the docs as two values."""
+    entry = DOC["packs"]["elasticsearch"]["exporters"][0]
+    assert entry["address_flag"] == "--es.uri"
+    doc = _doc(elasticsearch={"exporters": [{**entry, "flags": [flag]}]})
+    assert any("would get it twice" in p for p in registry_lib.exporters_problems(doc))
+    ok = _doc(elasticsearch={"exporters": [{**entry, "flags": ["--es.uri.extra"]}]})
+    assert not any("twice" in p for p in registry_lib.exporters_problems(ok))
+
+
+def test_a_bare_double_dash_and_an_address_flag_do_not_mix() -> None:
+    """The address goes after the flags: past a bare `--` it is no option."""
+    entry = DOC["packs"]["elasticsearch"]["exporters"][0]
+    doc = _doc(elasticsearch={"exporters": [{**entry, "flags": ["--", "--x=1"]}]})
+    assert any("bare `--`" in p for p in registry_lib.exporters_problems(doc))
+    assert not any("bare `--`" in p for p in registry_lib.exporters_problems(DOC))
+
+
 _ENTRY = DOC["packs"]["postgresql"]["exporters"][0]
+
+
+def test_an_entry_without_a_server_is_the_server_itself() -> None:
+    """No `server:` — the image serves /metrics itself (ClickHouse): valid,
+    the plan names no server to start, and the header says what was checked."""
+    entry = DOC["packs"]["clickhouse"]["exporters"][0]
+    assert "server" not in entry
+    assert registry_lib.validate_registry(DOC) == []
+    plan = cec.plan_lines(DOC, "clickhouse")
+    assert not any(line.startswith("server ") for line in plan), plan
+    assert f"flag --" in plan
+    text = "\n".join(registry_lib.render_exporter_capture_lines(DOC, "clickhouse"))
+    assert "核對對象：映像本身" in text and "-- --prometheus.endpoint=/metrics" in text
+    with_server = {**entry, "server": DOC["packs"]["postgresql"]["exporters"][0]["server"]}
+    assert "server " in "\n".join(cec.plan_lines(_doc(clickhouse={"exporters": [with_server]}), "clickhouse"))
 
 
 @pytest.mark.parametrize("exporters", [
     *([{k: v for k, v in _ENTRY.items() if k != field}]
-      for field in ("flags", "digest", "states", "server", "name")),
+      for field in ("flags", "digest", "states", "name")),
     [{**_ENTRY, "identity": [{"metric": "pg_replication_is_replica", "value": 0}]}],
     [{**_ENTRY, "identity": {"replica": {"metric": "pg_x", "value": "1"}}}],
     [{**_ENTRY, "flags": [1]}],
@@ -175,9 +222,22 @@ def test_the_pack_header_states_version_flags_and_states() -> None:
     for want in (entry["name"], entry["tag"], entry["digest"], *entry["flags"],
                  entry["server"]["tag"], *entry["states"], "pg_replication_lag"):
         assert want in text, want
-    assert registry_lib.render_exporter_capture_lines(DOC, "redis") == []
+    unchecked = _doc()
+    del unchecked["packs"]["postgresql"]["exporters"]
+    assert registry_lib.render_exporter_capture_lines(unchecked, "postgresql") == []
     header = (ROOT / DOC["packs"]["postgresql"]["rule_pack_file"]).read_text(encoding="utf-8")
     assert text in header
+
+
+def test_the_pack_header_names_an_address_flag_as_a_start_flag() -> None:
+    """`address_flag:` is a flag every deployment sets (#3833): the header that
+    says which flags the rules need must not read 「全用預設值」 without it."""
+    flagged = [(p, e) for p, entries in registry_lib.pack_exporters(DOC).items()
+               for e in entries if e.get("address_flag")]
+    assert flagged, "no pack has an address_flag for this test to bite"
+    for pack, e in flagged:
+        text = "\n".join(registry_lib.render_exporter_capture_lines(DOC, pack))
+        assert f"{e['address_flag']}=<伺服器位址>" in text, pack
 
 
 # ── the exposition reader ──────────────────────────────────────────────────
@@ -313,6 +373,45 @@ def test_an_or_side_whose_family_is_captured_but_not_selected_is_a_finding(tmp_p
     assert any("STALE-EXEMPTION" in f for f in out), out
 
 
+def test_the_scrape_job_is_on_every_captured_series(tmp_path, da_read_env) -> None:
+    """Prometheus adds `job` at scrape time; the liveness rules select it
+    (`redis_up{job="tenant-exporters"}`). A capture is read as that job's
+    scrape: the contract's job matches, another does not, and a `job` the
+    exporter itself exposes is `exported_job`, not the target's."""
+    from _lib_metric_sources import TENANT_EXPORTER_JOB
+    captures = {"0:a": _UP + 'demo_x{job="from-exporter"} 1\n'}
+    assert _findings(tmp_path, [f'demo_up{{job="{TENANT_EXPORTER_JOB}"}}'], captures) == []
+    assert _findings(tmp_path, ['demo_x{exported_job="from-exporter"}'], captures) == []
+    other = _findings(tmp_path, ['demo_up{job="something-else"}'], captures)
+    assert len(other) == 1 and "no series of demo_up matches the matchers" in other[0], other
+    assert cec.as_scraped({"job": "x", "a": "1"}) == {"exported_job": "x", "a": "1",
+                                                     "job": TENANT_EXPORTER_JOB,
+                                                     "tenant": cec.SCRAPED_TENANT}
+    # an `exported_job` the exporter exposes itself is kept, whatever the
+    # label order; the exposed `job` moves one prefix further
+    for exposed in ({"job": "x", "exported_job": "keep"}, {"exported_job": "keep", "job": "x"}):
+        assert cec.as_scraped(exposed) == {"exported_job": "keep", "exported_exported_job": "x",
+                                           "job": TENANT_EXPORTER_JOB,
+                                           "tenant": cec.SCRAPED_TENANT}, exposed
+    # an exposed `instance` / `tenant` is the exporter's, not the target's
+    own = {"0:a": _UP + 'demo_x{instance="exp-own", tenant="t"} 1\n'}
+    for sel in ('demo_x{instance="exp-own"}', 'demo_x{tenant="t"}'):
+        assert len(_findings(tmp_path, [sel], own)) == 1, sel
+    assert _findings(tmp_path, ['demo_x{exported_instance="exp-own", exported_tenant="t"}'], own) == []
+
+
+def test_the_scrape_tenant_is_present_with_no_known_value(tmp_path, da_read_env) -> None:
+    """Every tenant scrape config writes `tenant` (the scrape contract): a
+    captured series carries it, value unknown. `tenant!=""` and `tenant=~".+"`
+    select it; a selector naming a tenant does not, and `instance` — which the
+    contract leaves to Prometheus — still selects nothing."""
+    captures = {"0:a": _UP + "demo_x 1\n"}
+    for sel in ('demo_x{tenant!=""}', 'demo_x{tenant=~".+"}', "demo_x"):
+        assert _findings(tmp_path, [sel], captures) == [], sel
+    for sel in ('demo_x{tenant="db-a"}', 'demo_x{tenant=""}', 'demo_x{instance!=""}'):
+        assert len(_findings(tmp_path, [sel], captures)) == 1, sel
+
+
 def test_a_selector_without_a_metric_name_is_judged(tmp_path, da_read_env) -> None:
     """`{mode="x"}` could select the exporter's series, so it is answered for."""
     captures = {"0:a": _UP + 'demo_total{mode="b"} 1\n'}
@@ -324,6 +423,14 @@ def test_a_selector_without_a_metric_name_is_judged(tmp_path, da_read_env) -> No
 def test_every_capture_must_serve_a_presence_selector(tmp_path, da_read_env) -> None:
     out = _findings(tmp_path, ["demo_new"], {"0:a": _UP + "demo_new 1\n", "0:b": "demo_new 1\n"})
     assert len(out) == 1 and "capture 0:b serves none of the pack's presence selectors" in out[0]
+
+
+def test_a_presence_selector_names_its_metric_by_its_parse_tree(tmp_path, da_read_env) -> None:
+    """#4264: the presence metric is read off the parse tree, not the text —
+    `{__name__="demo_up"}` names demo_up as `demo_up` does."""
+    out = _findings(tmp_path, ["demo_new"], {"0:a": _UP + "demo_new 1\n", "0:b": "demo_new 1\n"},
+                    presence=['{__name__="demo_up"}'])
+    assert len(out) == 1 and "capture 0:b serves none of the pack's presence selectors" in out[0], out
 
 
 def test_a_pack_without_prefixes_cannot_be_judged(tmp_path, da_read_env) -> None:
@@ -365,6 +472,185 @@ def test_a_capture_filed_under_the_wrong_state_is_a_finding(da_read_env) -> None
     out = cec.capture_findings("postgresql", DOC, swapped)
     assert out == ["capture 0:replica is not of the state replica: its identity "
                    "pg_replication_is_replica 1 is not in it (pg_replication_is_replica: 0)"], out
+
+
+def test_the_redis_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """redis_exporter v1.97.0 with its defaults serves every name the pack
+    reads (fixtures: see their README), its liveness rule's
+    `redis_up{job="tenant-exporters"}` included — the job is the scrape's."""
+    captures = {"0:primary": _fixture("redis.primary.prom"), "0:replica": _fixture("redis.replica.prom")}
+    assert cec.capture_findings("redis", DOC, captures) == []
+    swapped = {"0:primary": captures["0:replica"], "0:replica": captures["0:primary"]}
+    out = cec.capture_findings("redis", DOC, swapped)
+    assert sorted(f.split(":")[0] + ":" + f.split(":")[1].split()[0] for f in out) == [
+        "capture 0:primary", "capture 0:replica"], out
+
+
+def test_the_mariadb_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """mysqld_exporter v0.21.0 with its default collectors serves every name
+    the pack reads — the semi-sync names off the primary, the slave_status
+    ones off the replica (fixtures: see their README) — and a primary's scrape
+    filed as the replica's, or the other way round, fails on identity."""
+    captures = {"0:primary": _fixture("mariadb.primary.prom"), "0:replica": _fixture("mariadb.replica.prom")}
+    assert cec.capture_findings("mariadb", DOC, captures) == []
+    swapped = {"0:primary": captures["0:replica"], "0:replica": captures["0:primary"]}
+    out = cec.capture_findings("mariadb", DOC, swapped)
+    assert sorted(f.split(":")[0] + ":" + f.split(":")[1].split()[0] for f in out) == [
+        "capture 0:primary", "capture 0:replica"], out
+
+
+def test_the_kafka_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """kafka_exporter v1.11.0 with its defaults serves every name the pack
+    reads, the consumer-group lag included once a group has committed an
+    offset (fixture: see its README)."""
+    assert cec.capture_findings("kafka", DOC, {"0:serving": _fixture("kafka.serving.prom")}) == []
+
+
+def test_the_rabbitmq_pack_is_served_by_the_pinned_broker(da_read_env) -> None:
+    """The rabbitmq 4.4.1 image's own rabbitmq_prometheus plugin, with the
+    registry's `config:` line, serves every name the pack reads, per queue
+    (fixture: see its README)."""
+    assert cec.capture_findings("rabbitmq", DOC, {"0:serving": _fixture("rabbitmq.serving.prom")}) == []
+
+
+def test_without_the_registrys_config_the_queue_rules_have_no_series(da_read_env) -> None:
+    """The config line is load-bearing: the same broker without
+    return_per_object_metrics serves each queue family once, summed over the
+    node and without a `queue` label — which the queue rules' `queue!=""`
+    reads as no data, not as a total standing in for the deepest queue."""
+    assert DOC["packs"]["rabbitmq"]["exporters"][0]["config"] == [
+        "prometheus.return_per_object_metrics = true"]
+    out = cec.capture_findings("rabbitmq", DOC,
+                               {"0:serving": _fixture("rabbitmq.serving.no-config.prom")})
+    families = ("rabbitmq_queue_messages_ready", "rabbitmq_queue_consumers",
+                "rabbitmq_queue_messages_unacked")
+    assert len(out) == len(families), out
+    for family in families:
+        assert any(f'{family}{{queue!=""}}' in f and "no series of" in f for f in out), (family, out)
+
+
+def test_config_is_for_an_image_that_is_its_own_server() -> None:
+    """`config:` is the server's configuration file; an exporter pointed at a
+    server takes flags."""
+    assert registry_lib.exporters_problems(DOC) == []
+    entry = copy.deepcopy(DOC["packs"]["postgresql"]["exporters"][0])
+    entry["config"] = ["x = 1"]
+    doc = _doc(postgresql={"exporters": [entry]})
+    assert any("has config: and a server:" in p for p in registry_lib.exporters_problems(doc))
+
+
+def _mongodb(suffix: str = "") -> dict:
+    return {"0:primary": _fixture(f"mongodb.primary{suffix}.prom"),
+            "0:secondary": _fixture(f"mongodb.secondary{suffix}.prom")}
+
+
+def test_the_mongodb_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """percona/mongodb_exporter 0.54.0 with the registry's flags serves every
+    name the pack reads off a two-member replica set (fixtures: see their
+    README), and a primary's scrape filed as the secondary's, or the other way
+    round, fails on identity."""
+    assert cec.capture_findings("mongodb", DOC, _mongodb()) == []
+    captures = _mongodb()
+    swapped = {"0:primary": captures["0:secondary"], "0:secondary": captures["0:primary"]}
+    out = cec.capture_findings("mongodb", DOC, swapped)
+    assert sorted(f.split(":")[0] + ":" + f.split(":")[1].split()[0] for f in out) == [
+        "capture 0:primary", "capture 0:secondary"], out
+
+
+def test_without_compatible_mode_the_pre_0_20_names_have_no_series(da_read_env) -> None:
+    """--compatible-mode is load-bearing (#3833, #4354): without it the same
+    exporter serves none of the older names the pack reads."""
+    assert DOC["packs"]["mongodb"]["exporters"][0]["flags"][0] == "--compatible-mode"
+    out = cec.capture_findings("mongodb", DOC, _mongodb(".no-compat"))
+    for family in ("mongodb_connections", "mongodb_mongod_replset_member_replication_lag",
+                   "mongodb_op_counters_total", "mongodb_extra_info_page_faults_total"):
+        assert any(f"the family {family} is in no capture" in f for f in out), (family, out)
+    # the replica-set state the NoPrimary rule reads is the collector's own name
+    assert not any("mongodb_rs_members_state" in f for f in out), out
+
+
+def test_the_jvm_pack_is_served_by_both_pinned_libraries(da_read_env) -> None:
+    """client_java's JvmMetrics and Micrometer's binders, each the registry's
+    jars on the pinned JDK, serve every name the pack reads (fixtures: see
+    their README)."""
+    capture = {"0:serving": _fixture("jvm.client_java.serving.prom"),
+               "1:serving": _fixture("jvm.micrometer.serving.prom")}
+    assert cec.capture_findings("jvm", DOC, capture) == []
+
+
+def test_micrometers_g1_concurrent_time_is_read(da_read_env) -> None:
+    """Micrometer files G1's Remark and Cleanup pauses under
+    jvm_gc_concurrent_phase_time_seconds (client_java counts them in
+    jvm_gc_collection_seconds as "G1 Concurrent GC"): without that side the
+    GC-time rule's Micrometer branch reads no series of it."""
+    text = (FIXTURES / "jvm.micrometer.serving.prom").read_text(encoding="utf-8")
+    without = "".join(line for line in text.splitlines(keepends=True)
+                      if "jvm_gc_concurrent_phase_time_seconds" not in line)
+    assert without != text
+    out = cec.capture_findings("jvm", DOC, {"0:serving": _fixture("jvm.client_java.serving.prom"),
+                                            "1:serving": cec.parse_exposition(without)})
+    assert len(out) == 1 and "jvm_gc_concurrent_phase_time_seconds_sum" in out[0], out
+
+
+def test_jars_are_pinned_once_each_and_only_without_a_server() -> None:
+    """`jars:` is the application's classpath, by Maven coordinates and the
+    sha256 the runtime checks the download against (#3833)."""
+    assert registry_lib.validate_registry(DOC) == []
+    assert registry_lib.exporters_problems(DOC) == []
+    jvm = DOC["packs"]["jvm"]["exporters"][0]
+    jar = jvm["jars"][0]
+    for jars in ([], [{**jar, "sha256": "abc"}], [{**jar, "sha256": jar["sha256"].upper()}],
+                 [{**jar, "coordinates": "a:b"}], [{**jar, "coordinates": "a:b:c d"}],
+                 [{"coordinates": jar["coordinates"]}], [{**jar, "note": "x"}], [jar, jar]):
+        bad = _doc(jvm={"exporters": [{**jvm, "jars": jars}]})
+        assert registry_lib.validate_registry(bad), jars
+    group, artifact, _version = jar["coordinates"].split(":")
+    # another version, or the same artifact id under another group: the capture
+    # saves each jar as <artifact>-<version>.jar, so the second would overwrite
+    # the first (CodeRabbit, #4478)
+    for other in (f"{group}:{artifact}:0.0.1", f"{group}.other:{artifact}:{_version}"):
+        twice = [jar, {"coordinates": other, "sha256": "0" * 64}]
+        doc = _doc(jvm={"exporters": [{**jvm, "jars": twice}]})
+        assert any("names an artifact twice" in p
+                   for p in registry_lib.exporters_problems(doc)), other
+    # the driver starts the application with no registry arguments: a flag
+    # here would be listed in the header and never passed
+    for edit in ({"flags": ["--x"]}, {"address_flag": "--x"}):
+        doc = _doc(jvm={"exporters": [{**jvm, **edit}]})
+        assert any("has jars: and flags:/address_flag:" in p
+                   for p in registry_lib.exporters_problems(doc)), edit
+    served = copy.deepcopy(DOC["packs"]["postgresql"]["exporters"][0])
+    served["jars"] = [jar]
+    doc = _doc(postgresql={"exporters": [served]})
+    assert any("has jars: and a server:" in p for p in registry_lib.exporters_problems(doc))
+
+
+def test_the_pack_header_names_the_jars() -> None:
+    text = "\n".join(registry_lib.render_exporter_capture_lines(DOC, "jvm"))
+    for e in DOC["packs"]["jvm"]["exporters"]:
+        for jar in e["jars"]:
+            assert jar["coordinates"] in text, jar
+        # the tag is the JDK's, not the library's version (that is in the jars)
+        assert f"{e['name']} {e['tag']}" not in text
+    for ref in ("rule-packs/ALERT-REFERENCE.md", "rule-packs/ALERT-REFERENCE.en.md"):
+        body = (ROOT / ref).read_text(encoding="utf-8")
+        for e in DOC["packs"]["jvm"]["exporters"]:
+            assert f"`{e['name']}` {e['tag']}" not in body, ref
+            assert all(j["coordinates"] in body for j in e["jars"]), ref
+
+
+def test_the_nginx_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """nginx-prometheus-exporter 1.5.3 with its defaults serves every name
+    the pack reads off stub_status (fixture: see its README)."""
+    assert cec.capture_findings("nginx", DOC, {"0:serving": _fixture("nginx.serving.prom")}) == []
+
+
+def test_the_elasticsearch_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """elasticsearch_exporter v1.11.0 with its defaults serves every name the
+    pack reads, the `color` and `area` matchers included (fixture: see its
+    README)."""
+    capture = {"0:serving": _fixture("elasticsearch.serving.prom")}
+    assert cec.capture_findings("elasticsearch", DOC, capture) == []
 
 
 def test_reading_only_the_old_lag_name_is_a_finding(tmp_path, da_read_env) -> None:

@@ -78,6 +78,11 @@ pyyaml==6.0.3
 # Python-Markdown: tests/lint/test_mkdocs_gfm_slugify.py renders headings with
 # the mkdocs hook's toc settings (#1375). Same version mkdocs pulls in.
 markdown==3.10.3
+# cmarkgfm: scripts/tools/lint/_lint_helpers.py parse_bypass_tag renders the
+# PR body with GitHub's cmark-gfm to decide which text is visible (#4442). The lint
+# hooks that read the PR body pin the same version in their
+# additional_dependencies (test_toolchain_pin_parity checks the two agree).
+cmarkgfm==2025.10.22
 
 # --- hook + docs toolchain (drift breaks lint / strict docs build) -------
 pre-commit==4.6.0
@@ -97,6 +102,7 @@ pymdown-extensions==11.0.1
 # from ci.yml `Python Tests — run` (job 126567873283)
 attrs==26.1.0
 certifi==2026.10.23
+cffi==2.1.1
 cfgv==3.5.0
 charset-normalizer==3.5.2
 click==8.5.0
@@ -111,6 +117,7 @@ nodeenv==1.12.0
 packaging==26.3
 platformdirs==4.14.4
 pluggy==1.7.0
+pycparser==3.0
 pygments==2.21.0
 python-dateutil==4.0.0
 python-discovery==1.9.4

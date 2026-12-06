@@ -70,10 +70,13 @@ type selfCheckCase struct {
 // selfCheckCases covers every entry of `subcommands` and the default check
 // (caseMode names which); selfCheck fails on one without a case.
 var selfCheckCases = []selfCheckCase{
-	// 4: the tree's `_severity_dedup` (read by severity-dedup) is a key only
+	// 4: the tree's `_severity_dedup` (read by served-values --config-facts) is a key only
 	// the route generator judges
 	{"default", []string{"--config-dir", selfCheckTree, "--format", "json"}, exitUndetermined},
 	{"served-values", []string{servedValuesCmd, "--config-dir", selfCheckTree, "--at", "2026-01-01T00:00:00Z"}, exitOK},
+	// #4535: the route generator's one reading of the tree, severity-dedup
+	// fields included
+	{"served-values-config-facts", []string{servedValuesCmd, "--config-dir", selfCheckTree, "--config-facts"}, exitOK},
 	{"effective", []string{effectiveCmd, "--config-dir", selfCheckTree}, exitOK},
 	{"key-verdict", []string{keyVerdictCmd, "--config-dir", selfCheckTree, "--at", "2026-01-01T00:00:00Z"}, exitOK},
 	{"key-refs", []string{keyRefsCmd, "--config-dir", selfCheckTree, "--metric", "mysql_connection_usage_percent"}, exitOK},
@@ -82,7 +85,10 @@ var selfCheckCases = []selfCheckCase{
 	{"write", []string{writeCmd, "--config-dir", selfCheckTree, "--input", "-", "--json"}, exitOK},
 	{"threshold-values", []string{thresholdValuesCmd}, exitOK},
 	{"key-spellings", []string{keySpellingsCmd}, exitOK},
-	{"severity-dedup", []string{severityDedupCmd, "--config-dir", selfCheckTree}, exitOK},
+	// the tree holds no Go source: no family
+	{"metric-labels", []string{metricLabelsCmd, "--reader", "client-golang", "--root", selfCheckTree}, exitOK},
+	{"confd-encode", []string{confdEncodeCmd}, exitOK},
+	{"confd-decode", []string{confdDecodeCmd, "--keys"}, exitOK},
 }
 
 // caseMode is the subcommand of *args* as dispatch() reads it, defaultMode

@@ -66,7 +66,7 @@ WORKDIR /opt/da-tools
 COPY entrypoint.py .
 COPY VERSION .
 
-# Tool scripts + metric-dictionary.yaml (assembled by build.sh from scripts/tools/)
+# Tool scripts and their data files (assembled by build.sh from scripts/tools/)
 COPY tools/ ./
 
 # ── Bundle da-guard / da-parser binaries ──────────────────────────

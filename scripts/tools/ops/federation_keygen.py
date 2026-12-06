@@ -40,7 +40,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 import _lib_io  # noqa: E402
-from _lib_exitcodes import EXIT_OK, die_caller_error  # noqa: E402
+from _lib_exitcodes import EXIT_OK, die_caller_error, json_file_text  # noqa: E402
 from _lib_io import exit_on_output_write_error, output_write  # noqa: E402  (#1789)
 import _lib_input  # noqa: E402  (#3445: --existing-jwks is read by the lib)
 
@@ -206,16 +206,14 @@ def main() -> int:
     else:
         jwks = {"keys": [jwk]}
 
-    # #1789: the raw `open` + `json.dump` stays exactly as it was — routing
-    # this through a secure writer would change both the bytes (the trailing
-    # newline is written separately) and the mode (0o600 instead of the 0o644
-    # this file deliberately wants). The chmod is inside the same block: the
-    # world-readable mode is part of producing a usable JWKS.
+    # The JWKS is world-readable (0o644): producing a usable JWKS includes
+    # its mode, unlike a secure writer's 0o600 (#1789). Its text is the one
+    # format, the bytes `--json` would print (#4206).
     # #3107 v2: stdout carries the Secret manifest, so `--jwks-out -` (or the
     # file stdout is redirected to) is refused rather than mixed into it.
     _lib_io.claim_stdout("the Secret manifest")
     _lib_io.write_operator_output_or_die(
-        args.jwks_out, json.dumps(jwks, indent=2) + "\n",
+        args.jwks_out, json_file_text(jwks, flag="--jwks-out"),
         flag="--jwks-out", mode=0o644)
 
     # stdout: ONLY the Secret manifest, so `| kubectl apply -f -` is clean.
