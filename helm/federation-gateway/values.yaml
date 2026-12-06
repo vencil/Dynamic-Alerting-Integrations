@@ -516,10 +516,11 @@ auditLog:
   # old image while the platform's nightly scan reports the new one.
   # tests/shared/test_federation_audit_metrics.py pins recipe ↔ tag.
   # (History: 3.0.8-N while the image built mtail 3.0.8; alpine3.23.6-1 was the
-  # first logrotate-only build; alpine3.24.4-1 is the alpine 3.24 rebuild.)
+  # first logrotate-only build; alpine3.24.4-1 is the alpine 3.24 rebuild;
+  # alpine3.24.4-2 adds `apk upgrade`, #4432.)
   image:
     repository: federation-audit-sidecar
-    tag: "alpine3.24.4-1"
+    tag: "alpine3.24.4-2"
     pullPolicy: IfNotPresent
   # audit-metrics — tails sink 2 and exposes tenant_federation_requests_total,
   # tenant_log_query_requests_total and tenant_log_query_duration_ms on this
