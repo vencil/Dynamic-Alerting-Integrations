@@ -227,6 +227,65 @@ class TestRunKubectl:
         assert "not found" in msg
         assert not msg.startswith(ct.CALLER_ERROR_PREFIX)
 
+    @pytest.mark.parametrize("stderr, said", [
+        ("The connection to the server 127.0.0.1:6443 was refused - did you specify the right "
+         "host or port?", "the cluster could not be reached"),
+        ("Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout",
+         "the cluster could not be reached"),
+        ("error: You must be logged in to the server (Unauthorized)",
+         "the cluster did not accept kubectl's credentials"),
+        ('Error from server (Forbidden): jobs.batch "shadow-monitor" is forbidden',
+         "RBAC refused this identity"),
+    ], ids=["refused", "dial", "401", "403"])
+    def test_the_callers_environment_is_a_caller_error(self, monkeypatch, stderr, said):
+        """#4621：kubectl 跑了、但請求沒被叢集回答（連不上、憑證、RBAC）＝環境
+        問題（caller-error，exit 2），不是 cutover 的失敗（以前 exit 1）。"""
+        _kubectl(monkeypatch, lambda cmd, **kw: (1, "", "E1206 memcache.go:381] log\n" + stderr))
+        ok, msg = ct._run_kubectl(["delete", "job", "shadow-monitor"])
+        assert not ok and msg.startswith(ct.CALLER_ERROR_PREFIX)
+        assert msg == f"{ct.CALLER_ERROR_PREFIX}{said}: {stderr}"
+
+    def test_a_refusal_the_cluster_gave_stays_a_cutover_failure(self, monkeypatch):
+        """#4621 對照組：admission webhook 拒絕是叢集的回答，仍是 exit 1；訊息是
+        kubectl 自己的最後一行，控制字元換掉（client-go 的 log 不進訊息）。"""
+        _kubectl(monkeypatch, lambda cmd, **kw: (
+            1, "", 'E1206 memcache.go:381] log\nError from server (BadRequest): '
+                   'admission webhook "x" denied the request: no\x1b[2J'))
+        ok, msg = ct._run_kubectl(["delete", "job", "shadow-monitor"])
+        assert not ok and not msg.startswith(ct.CALLER_ERROR_PREFIX)
+        assert msg == 'Error from server (BadRequest): admission webhook "x" denied the request: no?[2J'
+
+    @pytest.mark.parametrize("stderr, rc", [
+        ("The connection to the server 127.0.0.1:6443 was refused - did you specify the right "
+         "host or port?", 2),
+        ('Error from server (BadRequest): admission webhook "x" denied the request: no', 1),
+    ], ids=["unreachable-2", "webhook-1"])
+    def test_a_later_step_the_cluster_did_not_answer_is_exit_2(
+            self, monkeypatch, tmp_path, capsys, stderr, rc):
+        """#4621：第二步才連不上——exit 2，報告仍列出已完成的第一步；叢集回答的
+        拒絕維持 exit 1。"""
+        import _lib_exitcodes
+        seen = []
+
+        def kubectl(cmd, **kw):
+            seen.append(cmd[1:3])
+            return (0, "job deleted\n", "") if len(seen) == 1 else (1, "", stderr)
+        _kubectl(monkeypatch, kubectl)
+        readiness = tmp_path / "ready.json"
+        readiness.write_text(json.dumps(_readiness()), encoding="utf-8")
+        confd = _confd(tmp_path)
+        monkeypatch.setattr(sys, "argv", [
+            "cutover_tenant.py", "--readiness-json", str(readiness), "--tenant", "t1",
+            "--config-dir", str(confd), "--prometheus", "http://127.0.0.1:9", "--json-output"])
+        got = _lib_exitcodes.emit_result(ct.main())
+        out, err = capsys.readouterr()
+        assert got == rc, err
+        doc = json.loads(out)
+        assert doc["caller_error"] is (rc == 2)
+        assert doc["steps_completed"] == ["Stop Shadow Monitor Job"]
+        assert doc["failed_step"] == "Remove old Recording Rules"
+        assert "rollback" in err
+
     @pytest.mark.parametrize("raised, why", [
         (PermissionError(errno.EACCES, "Permission denied", "kubectl"), "cannot run kubectl"),
         (OSError(errno.ENOEXEC, "Exec format error", "kubectl"), "cannot run kubectl"),

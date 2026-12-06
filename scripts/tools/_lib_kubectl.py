@@ -53,10 +53,18 @@ one read here that is not a ``get``: its text when kubectl answered, else
 
 ``KubectlError`` is a named caller error (reason ``kubectl_error``):
 uncaught, ``run()`` ends the process at rc 2 with one ``ERROR:`` line.
+
+A write that exits non-zero is the caller's to judge, but not every such
+exit is the cluster refusing the change: ``environment_failure`` tells,
+from kubectl's own last stderr line, a request that never reached the
+cluster, was not authenticated, or was refused by RBAC — the caller's
+environment, a caller error (rc 2) — from an answer the cluster gave
+(#4621).
 """
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from typing import Any, Optional, Sequence
 
@@ -121,7 +129,7 @@ class KubectlError(CallerError):
     stderr: str = ""
 
 
-def _last_line(text: str) -> str:
+def last_message(text: str) -> str:
     """kubectl's own message is its last stderr line: before it, client-go
     may log (``E1024 … memcache.go … Couldn't get current server API group
     list``) on an unreachable cluster. It goes into an error message, so its
@@ -131,6 +139,47 @@ def _last_line(text: str) -> str:
         if line.strip():
             return line.strip().translate(_UNPRINTABLE)[:300]
     return ""
+
+
+#: #4621: kubectl's own last stderr line when its request got no answer from
+#: the cluster that is about the change — measured on kubectl v1.37.1:
+#: a closed port (https and http), no kubeconfig and a refused IP print
+#: `The connection to the server <host> was refused - did you specify the right
+#: host or port?`; a name that does not resolve (and a dial or TLS error)
+#: `Unable to connect to the server: <Go's error>`; a 401 `error: You must be
+#: logged in to the server (<reason>)`; a 403 on the object, discovery
+#: allowed, `Error from server (Forbidden): <message>`. Each exits 1. An answer
+#: the cluster gave about the change — an admission webhook's denial
+#: (`Error from server (BadRequest)`), a 5xx (`(InternalError)`,
+#: `(ServiceUnavailable)`) — is none of these: the caller says what it means.
+ENVIRONMENT_FAILURES: "tuple[tuple[str, re.Pattern[str]], ...]" = (
+    ("unreachable", re.compile(r"The connection to the server \S+ was refused")),
+    ("unreachable", re.compile(r"Unable to connect to the server: ")),
+    ("unauthenticated", re.compile(r"error: You must be logged in to the server\b")),
+    ("forbidden", re.compile(r"Error from server \(Forbidden\): ")),
+)
+
+#: What each kind of `environment_failure` says, before kubectl's own words.
+ENVIRONMENT_FAILURE_TEXT = {
+    # Not "nothing was sent": a request sent and then timed out also reads
+    # `Unable to connect to the server: ...`.
+    "unreachable": "the cluster could not be reached",
+    "unauthenticated": "the cluster did not accept kubectl's credentials",
+    "forbidden": "RBAC refused this identity",
+}
+
+
+def environment_failure(stderr: str) -> Optional[str]:
+    """The kind of caller-environment failure (`ENVIRONMENT_FAILURES`) a
+    kubectl that exited non-zero names on its own last stderr line —
+    ``unreachable``, ``unauthenticated`` or ``forbidden`` — else None (the
+    cluster answered, and refused). Read from the line kubectl itself
+    prints, matched at its start, never from client-go's log lines above it."""
+    line = last_message(stderr)
+    for kind, pattern in ENVIRONMENT_FAILURES:
+        if pattern.match(line):
+            return kind
+    return None
 
 
 #: kubectl's stderr is a cluster's and a plugin's words: every control
@@ -188,7 +237,7 @@ def _answer(verb: str, args: Sequence[str], what: str, timeout: float, *,
     proc = kubectl_run(verb, args, timeout=timeout, kubeconfig=kubeconfig,
                        context=context, what=what, inherit_stdin=inherit_stdin)
     if proc.returncode != 0:
-        why = _last_line(proc.stderr) or "no message on stderr"
+        why = last_message(proc.stderr) or "no message on stderr"
         error = KubectlError(f"{what} failed (exit {proc.returncode}): {why}")
         error.stderr = proc.stderr
         raise error

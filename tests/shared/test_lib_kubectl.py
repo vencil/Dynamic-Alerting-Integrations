@@ -372,3 +372,43 @@ def test_an_answer_is_read_when_kubectl_exits_not_when_its_children_do(tmp_path,
             os.kill(int(pidfile.read_text().strip()), signal.SIGKILL)
         except (OSError, ValueError):
             pass
+
+
+# ── #4621: environment_failure, on kubectl v1.37.1's own words ─────────────
+_CLIENT_GO = ('E1206 23:27:36.317544    2493 memcache.go:381] "Couldn\'t get current server '
+              'API group list" err="Get \\"https://127.0.0.1:6999/api?timeout=5s\\": dial tcp '
+              '127.0.0.1:6999: connect: connection refused"\n')
+
+
+@pytest.mark.parametrize("stderr, kind", [
+    (_CLIENT_GO + "The connection to the server 127.0.0.1:6999 was refused - did you specify "
+     "the right host or port?", "unreachable"),
+    ("The connection to the server localhost:8080 was refused - did you specify the right host "
+     "or port?", "unreachable"),
+    ("Unable to connect to the server: dial tcp: lookup no-such-host.invalid on 8.8.8.8:53: "
+     "no such host", "unreachable"),
+    ("Unable to connect to the server: net/http: TLS handshake timeout\n", "unreachable"),
+    (_CLIENT_GO.replace("dial tcp 127.0.0.1:6999: connect: connection refused",
+                        "the server has asked for the client to provide credentials")
+     + "error: You must be logged in to the server (the server has asked for the client to "
+     "provide credentials)", "unauthenticated"),
+    ('Error from server (Forbidden): jobs.batch "shadow-monitor" is forbidden: User "u" cannot '
+     'delete resource "jobs" in API group "batch" in the namespace "monitoring"', "forbidden"),
+], ids=["refused", "no-kubeconfig", "dns", "tls", "401", "403"])
+def test_environment_failure_names_what_kubectl_said(stderr, kind):
+    assert lk.environment_failure(stderr) == kind
+
+
+@pytest.mark.parametrize("stderr", [
+    'Error from server (BadRequest): admission webhook "x.example" denied the request: no',
+    "Error from server (InternalError): etcdserver: request timed out",
+    "Error from server (ServiceUnavailable): the server is currently unable to handle the request",
+    'Error from server (NotFound): configmaps "x" not found',
+    # the words inside a message the cluster answered with are not kubectl's own
+    'Error from server (BadRequest): admission webhook "x" denied the request: '
+    'Error from server (Forbidden): copied',
+    "The connection to the server 127.0.0.1:6999 was refused\nerror: something else",
+    "",
+], ids=["webhook", "500", "503", "not-found", "quoted-forbidden", "not-the-last-line", "silent"])
+def test_an_answer_the_cluster_gave_is_no_environment_failure(stderr):
+    assert lk.environment_failure(stderr) is None
