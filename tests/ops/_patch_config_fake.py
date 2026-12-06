@@ -100,7 +100,8 @@ class FakeCluster:
                  reload=lambda n: True, fail_patch=(), fail_raw=None,
                  no_pods=False, not_serving=None, patch_lands=False,
                  fail_get_cm_after=None, concurrent=None, identity=True,
-                 rejects=yaml_rejects, mode="directory", on_raw=None):
+                 rejects=yaml_rejects, mode="directory", on_raw=None,
+                 fail_list=None):
         self.data = dict(data)
         self.render, self.reload = render, reload
         self.pods = list(pods)
@@ -113,6 +114,7 @@ class FakeCluster:
         self.patches, self.fail_patch = [], set(fail_patch)
         self.fail_raw = fail_raw  # callable(pod, path, n_patches) -> bool, or a str: the stderr
         self.no_pods = no_pods
+        self.fail_list = fail_list  # str: the pod list fails with this stderr
         # pod name -> (phase, deletionTimestamp) for pods listed but not serving
         self.not_serving = dict(not_serving or {})
         self.patch_lands = patch_lands  # a failing patch was still applied (bool, or patch indices)
@@ -159,6 +161,8 @@ class FakeCluster:
             return json.dumps({"metadata": {"resourceVersion": str(self.rv)},
                                "data": self.data})
         if cmd[:3] == ["kubectl", "get", "pods"]:
+            if self.fail_list:
+                raise pc.KubectlError(self.fail_list)
             items = [] if self.no_pods else [
                 self._pod(p, "Running", None) for p in self.pods] + [
                 self._pod(p, phase, gone)

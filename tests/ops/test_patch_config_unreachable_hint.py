@@ -13,7 +13,8 @@ apiserver 撥進 pod：exporter 的 NetworkPolicy 收緊來源（chart 的
 
 stderr 樣本：撥號錯誤是 Go net 的字串（`i/o timeout`、`connect: connection refused`，
 見 patch_config 裡 `_unreachable_hint` 的註解），外層是 apimachinery 的兩種包裝；
-Forbidden 是 apiserver 授權拒絕的形狀。〔未驗：真實 CNI 擋下時 kubectl 印出的完整一行〕
+Forbidden 是 apiserver 授權拒絕的形狀。kubectl 自己連不到 apiserver 時也帶同樣的 Go
+字串，但沒有 `Error from server`，不給提示；列 pod 不撥進任何 pod，只給 RBAC 提示。〔未驗：真實 CNI 擋下時 kubectl 印出的完整一行〕
 """
 import contextlib
 import io
@@ -56,37 +57,54 @@ FORBIDDEN = ('Error from server (Forbidden): pods "exporter-0" is forbidden: Use
              'cannot get resource "pods/proxy" in API group "" in the namespace "monitoring"')
 
 
-def _hint(text):
-    return pc._unreachable_hint(text, "monitoring", "8080")
+# kubectl failing to reach the apiserver: the same Go dial text, no server answer.
+KUBECTL_TO_APISERVER = [
+    "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout",
+    "Unable to connect to the server: dial tcp: lookup api.example on 10.0.0.10:53: "
+    "read udp 10.0.0.5:4242->10.0.0.10:53: i/o timeout",
+    "Unable to connect to the server: dial tcp 10.0.0.1:6443: connect: connection refused",
+]
+
+
+def _hint(text, proxied=True):
+    return pc._unreachable_hint(text, "monitoring", "9100", proxied)
 
 
 @pytest.mark.parametrize("text", TIMEOUT)
 def test_a_dial_timeout_may_be_the_network_policy(text):
     h = _hint(text)
-    assert h and "may be something else" in h and "networkPolicy.allowExternal: false" in h, h
-    assert pc.POLICY_DOC in h, h
+    assert h and "may be something" in h and "networkPolicy.allowExternal: false" in h, h
+    assert "port 9100" in h and pc.POLICY_DOC in h, h
 
 
 def test_forbidden_names_the_rbac_an_apply_needs():
-    h = _hint(FORBIDDEN)
-    assert h and "`list pods`" in h and "`get pods/proxy`" in h and "monitoring" in h, h
-    assert pc.RBAC_DOC in h, h
+    for proxied in (True, False):
+        h = _hint(FORBIDDEN, proxied)
+        assert h and "`list pods`" in h and "`get pods/proxy`" in h and "monitoring" in h, h
+        assert pc.RBAC_DOC in h, h
 
 
-def test_refused_says_the_pod_is_not_serving_on_that_port():
+def test_refused_is_not_listening_or_a_rejecting_policy():
     h = _hint(REFUSED)
-    assert h and "port 8080" in h and "--exporter-port" in h, h
-    assert "NetworkPolicy" not in h, h
+    assert h and "port 9100" in h and "--exporter-port" in h, h
+    assert "rejects rather than drops" in h and pc.POLICY_DOC in h, h
+    assert "was reached" not in h, h  # a rejecting policy also refuses
 
 
 @pytest.mark.parametrize("text", [
     "proxy to exporter-0 failed",
     "Error from server (NotFound): the server could not find the requested resource",
-    "i/o timeout",  # not a dial: kubectl's own connection to the apiserver, say
     "Error from server (ServiceUnavailable): the server is currently unable to handle the request",
+    *KUBECTL_TO_APISERVER,
 ])
 def test_no_hint_when_nothing_matches(text):
     assert _hint(text) is None
+
+
+@pytest.mark.parametrize("text", [*TIMEOUT, REFUSED])
+def test_a_pod_list_never_gets_a_dial_hint(text):
+    """A pod list dials no pod: any dial error there is kubectl's own."""
+    assert _hint(text, proxied=False) is None
 
 
 def _apply(cluster, *flags):
@@ -128,3 +146,28 @@ def _anchors(doc):
 def test_the_cited_doc_anchor_exists(ref):
     path, anchor = ref.split("#", 1)
     assert anchor in _anchors(REPO / path), f"{ref}: no such heading"
+
+
+def test_a_failed_pod_list_hints_only_rbac():
+    # TIMEOUT[0] is server-shaped on purpose: the list path still gives it no dial hint.
+    for stderr, hinted in ((FORBIDDEN, pc.RBAC_DOC), (KUBECTL_TO_APISERVER[0], None),
+                           (TIMEOUT[0], None)):
+        c = FakeCluster({"_defaults.yaml": DEFAULTS, "t-a.yaml": T_A}, fail_list=stderr)
+        code, _, err = _apply(c)
+        assert code == pc.EXIT_EXPORTER_UNREACHABLE and c.patches == [], (code, err)
+        assert stderr in err, err
+        if hinted:
+            assert hinted in err, err
+        else:
+            assert "hint:" not in err, err
+
+
+def test_blocked_after_the_write_rolls_back_and_says_why():
+    """The port in the hint is the resolved number the proxy dialled
+    (the fake's container port named `http` is 8080), not the flag's name."""
+    c = FakeCluster({"_defaults.yaml": DEFAULTS, "t-a.yaml": T_A},
+                    fail_raw=lambda pod, path, n: TIMEOUT[0] if n == 1 else False)
+    code, _, err = _apply(c)
+    assert code == pc.EXIT_EXPORTER_UNREACHABLE, (code, err)
+    assert c.data["t-a.yaml"] == T_A and len(c.patches) == 2, c.patches
+    assert pc.POLICY_DOC in err and "port 8080" in err, err
