@@ -122,6 +122,42 @@ func TestStateRestoreCmd_MarginAndNoBackup(t *testing.T) {
 	}
 }
 
+// #4609: the default margin counts the tenants conf.d's files declare. A
+// file that cannot be read for its tenants may hide some, so the default is
+// refused, naming the file and the flag; an explicit margin needs no count.
+func TestStateRestoreCmd_DefaultMarginRefusesAnUnreadFile(t *testing.T) {
+	root := t.TempDir()
+	stateDir := filepath.Join(root, "state")
+	confDir := filepath.Join(root, "conf.d")
+	for _, d := range []string{stateDir, filepath.Join(confDir, "team")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for rel, body := range map[string]string{
+		"t-a.yaml":      "tenants:\n  t-a: {}\n",
+		"team/bad.yaml": "tenants: [\n",
+	} {
+		if err := os.WriteFile(filepath.Join(confDir, rel), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	backup := "kind: ConfigMap\ndata:\n  _account_registry.yaml: |\n    schema_version: v1\n    next_account_id: 1001\n    allocations:\n      t-a: 1000\n"
+	common := []string{"--state-store", "dir", "--state-dir", stateDir, "--config-dir", confDir, "--federation-key", "", "--from", "-"}
+	run := func(args ...string) (int, string) {
+		var out, errb bytes.Buffer
+		code := runStateCmd(append(append([]string{"restore"}, common...), args...), strings.NewReader(backup), &out, &errb)
+		return code, errb.String()
+	}
+	code, errOut := run()
+	if code != 1 || !strings.Contains(errOut, "team/bad.yaml") || !strings.Contains(errOut, "--account-id-margin") {
+		t.Fatalf("default margin with an unread file: code %d, stderr %q; want 1 naming team/bad.yaml and --account-id-margin", code, errOut)
+	}
+	if code, errOut := run("--account-id-margin", "0"); code != 0 {
+		t.Fatalf("explicit margin: code %d\n%s", code, errOut)
+	}
+}
+
 // A backup without a registry record gets no margin, so the default margin's
 // conf.d count is not needed: a missing conf.d does not fail the restore.
 func TestStateRestoreCmd_NoRegistryInBackup_NeedsNoConfDir(t *testing.T) {

@@ -1,16 +1,21 @@
 package orphan_test
 
-// Cross-caller parity for #1680: all five conf.d enumerators agree on the
-// tenant ID SET, whatever state a tenant's file is in.
+// Cross-caller parity, whatever state a tenant's file is in.
 //
-// Before #1680 only handler.loadAllTenants read file content, and it silently
-// dropped a tenant whose file was broken — so GET /api/v1/tenants answered
-// 200 [] while account.ListTenantIDs (startup guard), both orphan-detector
-// scans and the write-plane resolver all still counted the tenant. The
-// callers now share one enumeration loop (confd.ListTenantFiles); the list
-// handler reports a broken file as a degraded row instead of dropping it.
-// This test is the regression guard for that disagreement, which is the
-// issue's actual complaint — the classification detail is pinned in confd.
+// #4609: the FLEET planes — the empty-fleet guards (account.FleetSizeOf),
+// the AccountID backfill (handler.Tenants) and the orphan detector — read
+// the tenant set threshold-exporter itself loads: their ids must equal the
+// tenants the exporter's own load serves, and a file that holds no served
+// tenant must still be NAMED (TenantSet.Unread / Empty), never dropped —
+// #1680's complaint, a broken file making its tenant vanish, in its new
+// form.
+//
+// #1680: the NAME planes — GET /api/v1/tenants and the write-plane resolver —
+// address a tenant by its root file's name (they share confd.ListTenantFiles)
+// and must agree with each other: the list reports a broken file as a
+// degraded row instead of dropping it, and the resolver still finds it, so it
+// can be repaired. They are not the fleet set (a file may declare several
+// tenants, sit in a subdirectory, or declare none); see #4609.
 //
 // It lives in an external test package so it can import handler (which
 // imports orphan); the two unexported orphan scans are reached through
@@ -19,11 +24,15 @@ package orphan_test
 import (
 	"encoding/json"
 	"errors"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
+	"time"
 
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/federation/account"
@@ -31,6 +40,7 @@ import (
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/testutil"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 const parityTenant = "acme"
@@ -95,6 +105,23 @@ func resolvedSet(t *testing.T, dir string) []string {
 	}
 }
 
+// exporterServes is the oracle: the tenants threshold-exporter's own load of
+// dir serves.
+func exporterServes(t *testing.T, dir string) []string {
+	t.Helper()
+	c, _, err := cfg.LoadDirReportAt(dir, log.New(io.Discard, "", 0), time.Now())
+	if err != nil {
+		// No file at all (or none loadable) is an empty tree to the exporter.
+		return []string{}
+	}
+	ids := []string{}
+	for id := range c.Tenants {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
 func TestConfdEnumeratorsAgreeOnTenantIDSet(t *testing.T) {
 	t.Parallel()
 	for _, state := range testutil.ConfdFileStates {
@@ -105,24 +132,43 @@ func TestConfdEnumeratorsAgreeOnTenantIDSet(t *testing.T) {
 				t.Skipf("state %q cannot be built in this process (euid 0 ignores permission bits)", state)
 			}
 
+			// --- the fleet planes: the exporter's set, nothing dropped ---
+			served := exporterServes(t, configDir)
+			set, err := handler.Tenants(&handler.Deps{ConfigDir: configDir})
+			if err != nil {
+				t.Fatalf("handler.Tenants: %v", err)
+			}
+			known, unread, err := orphan.KnownTenants(func() (cfg.TenantSet, error) { return confd.ScanTenants(configDir) })
+			if err != nil {
+				t.Fatalf("orphan.knownTenants: %v", err)
+			}
+			n, err := account.FleetSizeOf(func() (cfg.TenantSet, error) { return confd.ScanTenants(configDir) })()
+			if err != nil {
+				t.Fatalf("account.FleetSizeOf: %v", err)
+			}
+			if !reflect.DeepEqual(set.IDs, served) {
+				t.Errorf("backfill's tenants = %v, the exporter serves %v", set.IDs, served)
+			}
+			if !reflect.DeepEqual(sortedKeys(known), served) || !reflect.DeepEqual(unread, set.Unread) {
+				t.Errorf("orphan detector known = %v unread = %v, want %v and %v", sortedKeys(known), unread, served, set.Unread)
+			}
+			if want := len(set.IDs) + len(set.Unread) + len(set.Empty); n != want {
+				t.Errorf("FleetSizeOf = %d, want %d", n, want)
+			}
+			named := append(append([]string{}, set.Unread...), set.Empty...)
+			counted := len(served) == 1 || slices.Contains(named, parityTenant+".yaml")
+			if wantCounted := state != testutil.ConfdRealDir; counted != wantCounted {
+				t.Errorf("tenant %s served or named = %v, want %v (ids %v, unread %v, empty %v)",
+					parityTenant, counted, wantCounted, set.IDs, set.Unread, set.Empty)
+			}
+
+			// --- the name planes: they agree with each other ---
 			want := []string{parityTenant}
 			if state == testutil.ConfdRealDir {
 				want = []string{} // a directory is not a tenant file on any plane
 			}
-
-			accountIDs, err := account.ListTenantIDs(configDir)
-			if err != nil {
-				t.Fatalf("account.ListTenantIDs: %v", err)
-			}
-			known, err := orphan.ScanKnownTenants(configDir)
-			if err != nil {
-				t.Fatalf("scanKnownTenants: %v", err)
-			}
-
 			got := map[string][]string{
 				"handler GET /api/v1/tenants":      listViaHTTP(t, configDir),
-				"account.ListTenantIDs":            uniqSorted(accountIDs),
-				"orphan.scanKnownTenants":          sortedKeys(known),
 				"confd.ResolveTenantFile (conf.d)": resolvedSet(t, configDir),
 			}
 			for caller, ids := range got {

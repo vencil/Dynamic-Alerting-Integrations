@@ -78,6 +78,10 @@ flowchart LR
 - **配發方式**：onboarding 時 tenant-api 自動配（首次簽 logs token 即配）；或對既有租戶批次
   補配 `POST /api/v1/federation/accounts/backfill`（冪等；限平台管理員，即 `tenants: ["*"]`、
   帶 `admin` 且不帶 `org-scope` 的規則，見 [#3160](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3160)）。
+  補配的對象是 threshold-exporter 讀到的租戶：任一層的租戶檔宣告了它，一個檔可以宣告好幾個，檔名不算數
+  （[#4609](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4609)）。讀不出租戶的檔列在回應的
+  `unread`，修好後再跑一次；宣告了、但不可能簽發 token 的 id（不是單純檔名、`_` 開頭、批次 PR 保留的 id）
+  列在 `skipped`，不配號。
 
 ### 2.2 開啟投影：conf.d 的 `_log_projection: enable`
 

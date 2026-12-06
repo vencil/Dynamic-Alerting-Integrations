@@ -127,18 +127,8 @@ func CreateFederationToken(d *handler.Deps) http.HandlerFunc {
 		// the other tenant-scoped handlers use, applied here for
 		// consistency and defence-in-depth (the RBAC check below is the
 		// real bar).
-		if err := handler.ValidateTenantID(req.TenantID); err != nil {
-			handler.WriteJSONError(w, r, http.StatusBadRequest, err.Error())
-			return
-		}
-		// #3123: no new credential for the id reserved by the batch PR
-		// branch namespace. Only the reservation, not all of
-		// ValidateWritableTenantID: its tenant-id rule (ADR-035) refuses ids
-		// an existing tenant may still carry, and reads/issuance keep
-		// accepting those. Revoking an existing token stays allowed.
-		if platform.ReservedTenantID(req.TenantID) {
-			handler.WriteJSONError(w, r, http.StatusBadRequest,
-				"tenant ID \""+req.TenantID+"\" is reserved: tenant-api names its batch PR branches "+platform.BatchBranchPrefix+"<timestamp>")
+		if refusal := issuableTenantID(req.TenantID); refusal != "" {
+			handler.WriteJSONError(w, r, http.StatusBadRequest, refusal)
 			return
 		}
 
@@ -323,4 +313,25 @@ func DeleteFederationToken(d *handler.Deps) http.HandlerFunc {
 			"detail":   "revocation propagates to the gateway within ~2 minutes",
 		})
 	}
+}
+
+// issuableTenantID is the id rule a federation credential is held to: ""
+// when tenantID may be issued for, else why not. Token issuance refuses with
+// it and the AccountID backfill skips by it (#4609), so the backfill never
+// commits an id for a tenant that could never hold a logs token.
+//
+//   - handler.ValidateTenantID: a bare, non-reserved file-name stem.
+//   - #3123: not the id reserved by the batch PR branch namespace. Only the
+//     reservation, not all of ValidateWritableTenantID: its tenant-id rule
+//     (ADR-035) refuses ids an existing tenant may still carry, and
+//     reads/issuance keep accepting those. Revoking an existing token stays
+//     allowed.
+func issuableTenantID(tenantID string) string {
+	if err := handler.ValidateTenantID(tenantID); err != nil {
+		return err.Error()
+	}
+	if platform.ReservedTenantID(tenantID) {
+		return "tenant ID \"" + tenantID + "\" is reserved: tenant-api names its batch PR branches " + platform.BatchBranchPrefix + "<timestamp>"
+	}
+	return ""
 }

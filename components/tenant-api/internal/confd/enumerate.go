@@ -1,6 +1,8 @@
 package confd
 
 import (
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 
@@ -41,6 +43,30 @@ import (
 // resolver deliberately stay content-blind; the list handler reads, and
 // reports a broken file as a degraded row instead of dropping it.
 
+// ⛔ #4609: WHICH TENANTS EXIST is not this file's question. ListTenantFiles
+// answers "which ROOT files are named for a tenant" — the write plane's
+// addressing (ResolveTenantFile) and the list's rows — and that is not the
+// tenant set: a file may declare several tenants, sit in a subdirectory, or
+// declare a tenant that is not its name, and the exporter serves exactly what
+// the files declare. The tenant set is TenantsFunc's (cfg.TreeScan.TenantSet,
+// the exporter's own walk), and every fleet question (the empty-fleet guards,
+// the restore margin, the AccountID backfill, the orphan detector) asks it.
+
+// TenantsFunc returns conf.d's tenant set as the exporter judges it:
+// gitops.Writer.Tenants at run time, ScanTenants where no Writer runs.
+type TenantsFunc func() (cfg.TenantSet, error)
+
+// ScanTenants is TenantsFunc on a cold walk of dir (no prior, no bound): for
+// a one-shot command such as `state restore`, which runs no Writer. A dir
+// that does not exist is an error that errors.Is(fs.ErrNotExist).
+func ScanTenants(dir string) (cfg.TenantSet, error) {
+	scan, err := cfg.ScanDirTree(dir, nil, nil, log.New(io.Discard, "", 0))
+	if err != nil {
+		return cfg.TenantSet{}, err
+	}
+	return scan.TenantSet()
+}
+
 // TenantFile is one conf.d entry that classifies as a tenant config file.
 type TenantFile struct {
 	// ID is the tenant id, confdname.TenantNamedBy's answer for Name.
@@ -49,9 +75,12 @@ type TenantFile struct {
 	Name string
 }
 
-// ListTenantFiles is THE conf.d enumeration loop: every entry of dir that is
-// not a directory and whose name satisfies confdname.TenantNamedBy, in os.ReadDir
-// order (sorted by filename). It never reads file content.
+// ListTenantFiles is THE loop over the root files NAMED for a tenant: every
+// entry of dir that is not a directory and whose name satisfies
+// confdname.TenantNamedBy, in os.ReadDir order (sorted by filename). It never
+// reads file content. ⛔ Not the tenant set (TenantsFunc, #4609): its callers
+// are the ones for whom the file name is the question, pinned with their
+// reasons by TestTenantSet_OneEntry.
 //
 // The IsDir test is the DirEntry's own type bit, i.e. lstat semantics: a
 // symlink — dangling, or pointing at a directory — is NOT a directory here

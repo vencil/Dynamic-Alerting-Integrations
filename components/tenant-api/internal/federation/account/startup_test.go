@@ -3,7 +3,9 @@ package account
 import (
 	"context"
 
+	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/statestore"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,7 +29,7 @@ func TestVerifyRegistryNotResetWithFleet_FleetNonEmptyBlankRegistry(t *testing.T
 	writeFile(t, dir, "db-a.yaml", "tenants:\n  db-a: {}\n")
 	writeFile(t, dir, RegistryFileName, "") // blank / 0-byte registry
 
-	err := VerifyRegistryNotResetWithFleet(context.Background(), dir, dirStore(t, dir))
+	err := VerifyRegistryNotResetWithFleet(context.Background(), fleetOf(dir), dirStore(t, dir))
 	if err == nil {
 		t.Fatal("expected an error: blank registry + non-empty fleet must refuse to start")
 	}
@@ -44,7 +46,7 @@ func TestVerifyRegistryNotResetWithFleet_FleetNonEmptyMissingRegistry(t *testing
 	writeFile(t, dir, "db-a.yaml", "tenants:\n  db-a: {}\n")
 	// No registry file at all.
 
-	if err := VerifyRegistryNotResetWithFleet(context.Background(), dir, dirStore(t, dir)); err == nil {
+	if err := VerifyRegistryNotResetWithFleet(context.Background(), fleetOf(dir), dirStore(t, dir)); err == nil {
 		t.Fatal("expected an error: missing registry + non-empty fleet must refuse to start")
 	}
 }
@@ -57,7 +59,7 @@ func TestVerifyRegistryNotResetWithFleet_FleetNonEmptyWhitespaceRegistry(t *test
 	writeFile(t, dir, "db-a.yaml", "tenants:\n  db-a: {}\n")
 	writeFile(t, dir, RegistryFileName, "  \n\t\n")
 
-	if err := VerifyRegistryNotResetWithFleet(context.Background(), dir, dirStore(t, dir)); err == nil {
+	if err := VerifyRegistryNotResetWithFleet(context.Background(), fleetOf(dir), dirStore(t, dir)); err == nil {
 		t.Fatal("expected an error: whitespace-only registry + non-empty fleet must refuse to start")
 	}
 }
@@ -70,13 +72,13 @@ func TestVerifyRegistryNotResetWithFleet_Day0BlankRegistryOK(t *testing.T) {
 	dir := t.TempDir()
 	// No tenant files. A blank registry present...
 	writeFile(t, dir, RegistryFileName, "")
-	if err := VerifyRegistryNotResetWithFleet(context.Background(), dir, dirStore(t, dir)); err != nil {
+	if err := VerifyRegistryNotResetWithFleet(context.Background(), fleetOf(dir), dirStore(t, dir)); err != nil {
 		t.Errorf("Day-0 (empty fleet) + blank registry should be OK, got: %v", err)
 	}
 
 	// ...and also with NO registry file at all.
 	dir2 := t.TempDir()
-	if err := VerifyRegistryNotResetWithFleet(context.Background(), dir2, dirStore(t, dir2)); err != nil {
+	if err := VerifyRegistryNotResetWithFleet(context.Background(), fleetOf(dir2), dirStore(t, dir2)); err != nil {
 		t.Errorf("Day-0 (empty fleet) + missing registry should be OK, got: %v", err)
 	}
 }
@@ -91,7 +93,7 @@ func TestVerifyRegistryNotResetWithFleet_Day0IgnoresUnderscoreFiles(t *testing.T
 	writeFile(t, dir, "_groups.yaml", "groups: {}\n")
 	writeFile(t, dir, RegistryFileName, "") // blank, but no real tenant → Day-0
 
-	if err := VerifyRegistryNotResetWithFleet(context.Background(), dir, dirStore(t, dir)); err != nil {
+	if err := VerifyRegistryNotResetWithFleet(context.Background(), fleetOf(dir), dirStore(t, dir)); err != nil {
 		t.Errorf("only _-prefixed files + blank registry is Day-0, should be OK, got: %v", err)
 	}
 }
@@ -105,7 +107,7 @@ func TestVerifyRegistryNotResetWithFleet_PopulatedRegistryOK(t *testing.T) {
 	writeFile(t, dir, RegistryFileName,
 		"schema_version: v1\nnext_account_id: 1001\nallocations:\n  db-a: 1000\n")
 
-	if err := VerifyRegistryNotResetWithFleet(context.Background(), dir, dirStore(t, dir)); err != nil {
+	if err := VerifyRegistryNotResetWithFleet(context.Background(), fleetOf(dir), dirStore(t, dir)); err != nil {
 		t.Errorf("populated registry + non-empty fleet is the steady state, should be OK, got: %v", err)
 	}
 }
@@ -115,33 +117,71 @@ func TestVerifyRegistryNotResetWithFleet_PopulatedRegistryOK(t *testing.T) {
 func TestVerifyRegistryNotResetWithFleet_MissingConfigDir(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "does-not-exist")
-	if err := VerifyRegistryNotResetWithFleet(context.Background(), missing, dirStore(t, t.TempDir())); err == nil {
+	if err := VerifyRegistryNotResetWithFleet(context.Background(), fleetOf(missing), dirStore(t, t.TempDir())); err == nil {
 		t.Fatal("expected an error for a non-existent config dir")
 	}
 }
 
-// TestListTenantIDs_SkipsNonTenants pins the shared enumeration: only
-// non-hidden, non-`_`-prefixed *.yaml/*.yml files count as tenants.
-func TestListTenantIDs_SkipsNonTenants(t *testing.T) {
+// fleetOf is the FleetSize the server wires (FleetSizeOf over the
+// exporter's tenant set), on a cold walk of dir.
+func fleetOf(dir string) FleetSize {
+	return FleetSizeOf(func() (cfg.TenantSet, error) { return confd.ScanTenants(dir) })
+}
+
+// TestFleetSizeOf_CountsWhatTheExporterDeclaresAndWhatItCannotRead pins
+// #4609: the count is the exporter's tenants (any depth, several per file,
+// never one per file name) plus every tenant file that could not be read for
+// its tenants or declares none — and nothing for `_`, hidden or non-YAML
+// files.
+func TestFleetSizeOf_CountsWhatTheExporterDeclaresAndWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, dir, "db-a.yaml", "tenants:\n  db-a: {}\n")
-	writeFile(t, dir, "db-b.yml", "tenants:\n  db-b: {}\n")
-	writeFile(t, dir, "_defaults.yaml", "defaults: {}\n") // _-prefixed → skip
-	writeFile(t, dir, RegistryFileName, "")               // _-prefixed → skip
-	writeFile(t, dir, ".hidden.yaml", "x: 1\n")           // hidden → skip
-	writeFile(t, dir, "notes.txt", "not yaml\n")          // wrong ext → skip
+	writeFile(t, dir, "pair.yml", "tenants:\n  db-b: {}\n  db-c: {}\n") // 2 tenants, no `pair`
+	if err := os.Mkdir(filepath.Join(dir, "team"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "team"), "deep.yaml", "tenants:\n  db-d: {}\n")
+	writeFile(t, dir, "broken.yaml", "tenants: [\n") // unread: 1
+	writeFile(t, dir, "shell.yaml", "")              // empty: 1
+	writeFile(t, dir, "_defaults.yaml", "defaults: {}\n")
+	writeFile(t, dir, RegistryFileName, "")
+	writeFile(t, dir, ".hidden.yaml", "tenants:\n  h: {}\n")
+	writeFile(t, dir, "notes.txt", "not yaml\n")
 
-	ids, err := ListTenantIDs(dir)
+	n, err := fleetOf(dir)()
 	if err != nil {
-		t.Fatalf("ListTenantIDs: %v", err)
+		t.Fatal(err)
 	}
-	got := map[string]bool{}
-	for _, id := range ids {
-		got[id] = true
+	if n != 6 { // db-a db-b db-c db-d + broken.yaml + shell.yaml
+		t.Errorf("FleetSizeOf = %d, want 6", n)
 	}
-	if len(ids) != 2 || !got["db-a"] || !got["db-b"] {
-		t.Errorf("ListTenantIDs = %v, want exactly [db-a db-b]", ids)
+}
+
+// TestVerifyRegistryNotResetWithFleet_FleetTheRootNamesDoNotShow: each of
+// these fleets has no tenant at the root by FILE NAME (the pre-#4609
+// enumeration counted none of them, or none of the first), yet the ledger
+// they were onboarded against is not Day 0: a blank registry must refuse.
+func TestVerifyRegistryNotResetWithFleet_FleetTheRootNamesDoNotShow(t *testing.T) {
+	t.Parallel()
+	for name, files := range map[string]map[string]string{
+		"tenant in a subdirectory": {"team/db-a.yaml": "tenants:\n  db-a: {}\n"},
+		"only tenant file broken":  {"db-a.yaml": "tenants: [\n"},
+		"only tenant file emptied": {"db-a.yaml": ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			for rel, body := range files {
+				if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, dir, rel, body)
+			}
+			if err := VerifyRegistryNotResetWithFleet(context.Background(), fleetOf(dir), dirStore(t, t.TempDir())); err == nil {
+				t.Fatal("missing registry + this fleet must refuse to start")
+			}
+		})
 	}
 }
 

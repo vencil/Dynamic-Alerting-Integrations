@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -214,6 +215,54 @@ func TestBackfillAccounts_AllocatesFleet(t *testing.T) {
 	}
 	if resp2.AlreadyPresent != 2 {
 		t.Errorf("re-run already_present = %d, want 2", resp2.AlreadyPresent)
+	}
+}
+
+// TestBackfillAccounts_TheExportersTenants pins #4609: the backfill
+// allocates the tenants conf.d's files declare as the exporter reads them —
+// two from a shared file, one from a subdirectory, one that is not its
+// file's name — and nothing for a file NAME (`team-a-pair`, `mismatch`,
+// `shell`). A file the walk cannot read is named in unread and allocates
+// nothing; a declared id no token could be issued for is named in skipped.
+func TestBackfillAccounts_TheExportersTenants(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"team-a-pair.yaml": "tenants:\n  pa: {}\n  pb: {}\n",
+		"mismatch.yaml":    "tenants:\n  other: {}\n",
+		"shell.yaml":       "",
+		"broken.yaml":      "tenants: [\n",
+		"odd.yaml":         "tenants:\n  _odd: {}\n",
+	}
+	d, configDir := newLogsFederationDeps(t, platformAdminRBAC, files)
+	if err := os.MkdirAll(filepath.Join(configDir, "team"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "team", "deep.yaml"), []byte("tenants:\n  deep: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	w := executeWithRBAC(t, BackfillAccounts(d), fedReq(t, "POST", "/api/v1/federation/accounts/backfill", "", "", ""))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body: %s", w.Code, w.Body.String())
+	}
+	var resp BackfillAccountsResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if want := []string{"deep", "other", "pa", "pb"}; !reflect.DeepEqual(resp.Allocated, want) {
+		t.Errorf("allocated = %v, want %v", resp.Allocated, want)
+	}
+	if want := []string{"broken.yaml"}; !reflect.DeepEqual(resp.Unread, want) {
+		t.Errorf("unread = %v, want %v", resp.Unread, want)
+	}
+	if want := []string{"_odd"}; !reflect.DeepEqual(resp.Skipped, want) {
+		t.Errorf("skipped = %v, want %v", resp.Skipped, want)
+	}
+	reg := readRegistry(t, configDir)
+	for _, name := range []string{"team-a-pair", "mismatch", "shell", "broken", "_odd"} {
+		if _, ok := reg.Lookup(name); ok {
+			t.Errorf("backfill allocated an id to %q, which is no tenant a token can be issued for", name)
+		}
 	}
 }
 

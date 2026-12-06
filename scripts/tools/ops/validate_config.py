@@ -1799,10 +1799,11 @@ def check_tenant_file_name(config_dir: str) -> dict[str, object]:
         for label in labels:
             by_file.setdefault(label, []).append(str(tenant_id))
 
-    # tenant-api enumerates the conf.d ROOT only (`ListTenantFiles`), so its
-    # consequence is named for a root file; a file in a sub-directory is held
-    # to the same invariant (the exporter reads it) with that said instead.
-    nested_note = ("tenant-api reads only the conf.d root, but the invariant "
+    # tenant-api addresses a tenant's file (GET /tenants/{id}, every write) by
+    # a conf.d ROOT file's name (`ListTenantFiles`), so its consequence is
+    # named for a root file; a file in a sub-directory is held to the same
+    # invariant (the exporter reads it) with that said instead.
+    nested_note = ("tenant-api addresses a tenant's file only at the conf.d root, but the invariant "
                    "holds at every level: the file keeps its tenant's id "
                    "wherever it is moved.")
 

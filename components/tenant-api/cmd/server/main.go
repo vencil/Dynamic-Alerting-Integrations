@@ -402,10 +402,7 @@ func main() {
 			hist = writer
 		}
 		ictx, cancel := context.WithTimeout(context.Background(), *writeTimeout)
-		rep, ierr := statemigrate.Import(ictx, stateStore, *configDir, hist, func() (int, error) {
-			ids, err := account.ListTenantIDs(*configDir)
-			return len(ids), err
-		})
+		rep, ierr := statemigrate.Import(ictx, stateStore, *configDir, hist, statemigrate.FleetSize(account.FleetSizeOf(writer.Tenants)))
 		cancel()
 		if ierr != nil {
 			log.Fatalf("FATAL: move tenant-api state out of conf.d: %v", ierr)
@@ -510,17 +507,14 @@ func main() {
 	// via the same gitops Writer (no external stateful DB).
 	var accountAllocator *account.Allocator
 	if federationMgr != nil {
-		accountAllocator = account.NewAllocator(stateStore, func() (int, error) {
-			ids, err := account.ListTenantIDs(*configDir)
-			return len(ids), err
-		}).WithHighWater(accountHighWater)
+		accountAllocator = account.NewAllocator(stateStore, account.FleetSizeOf(writer.Tenants)).WithHighWater(accountHighWater)
 		// #609 (Gemini #2) fail-loud startup guard: if the AccountID registry is
 		// blank/missing BUT conf.d already holds tenants, the ledger was lost
 		// (truncated mount / interrupted write) and booting would silently
 		// re-issue ids from the floor → cross-tenant log leak. Day-0 (no tenants
 		// yet) with a blank registry is fine and proceeds. Refuse to start
 		// otherwise — before any token can be issued against the reset registry.
-		if err := account.VerifyRegistryNotResetWithFleet(context.Background(), *configDir, stateStore); err != nil {
+		if err := account.VerifyRegistryNotResetWithFleet(context.Background(), account.FleetSizeOf(writer.Tenants), stateStore); err != nil {
 			log.Fatalf("FATAL: %v", err)
 		}
 		// #2884: a live logs token the registry does not account for means
@@ -616,7 +610,7 @@ func main() {
 	// offboarding runbook; never auto-revokes (a transient conf.d
 	// glitch must not nuke live tenants' tokens).
 	if federationMgr != nil {
-		go orphan.NewDetector(*configDir, orphan.SubsetTenants(stateStore), federationMgr.ListAllRecords).
+		go orphan.NewDetector(writer.Tenants, orphan.SubsetTenants(stateStore), federationMgr.ListAllRecords).
 			Run(*reloadInterval, stopCh)
 		// ADR-028 §證據通道 / #1234: evidence-channel liveness canary. Gated on the
 		// SAME `federationMgr != nil` condition as the orphan detector on

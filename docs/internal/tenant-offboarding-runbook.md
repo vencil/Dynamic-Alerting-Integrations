@@ -103,6 +103,8 @@ tenant-api 內建一個**被動偵測器**：週期性掃描，若發現 federat
 - 噴一條 `slog` **WARN** log（列出孤兒 token id / 孤兒 subset 紀錄的租戶 id；log key 仍叫 `orphaned_subset_files`）。
 - 更新 `/metrics` 的 `tenant_api_federation_orphaned_tokens` / `tenant_api_federation_orphaned_subset_files` gauge（後者名稱沿用，計的是 state store 裡留有 subset 紀錄的已退租租戶數）。
 
+「在 conf.d」指 threshold-exporter 讀到的租戶：conf.d 裡任一層的租戶檔宣告了它（一個檔可以宣告好幾個租戶，檔名不算數，[#4609](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4609)）。如果有租戶檔讀不出租戶（exporter 拒收、讀不到、列不出的目錄），被藏住的可能正是活著的租戶，那一輪就不判孤兒：WARN log 列出這些檔，`tenant_api_federation_orphan_unread_files` 是它們的數目，上面兩個 gauge 停在最後一次有判的那輪。修好這些檔，下一輪就恢復。
+
 偵測器**只觀測、不自動撤銷、不自動刪紀錄** —— 它是「人忘了跑本 runbook」的安全網，不是替代品。看到該 metric > 0 或該 WARN log，就回到本 runbook 把對應租戶補清乾淨。
 
 > 為什麼不做「自動撤銷的 reconciler」：自動依「租戶不在 conf.d」推論去撤銷，在 conf.d 暫態異常（GitOps sync 中、設定壞檔）時會誤殺活租戶的憑證。低風險問題不值得用一個有誤殺風險的常駐自動化去解 —— 偵測（warn）給了安全網卻零誤殺風險。詳 [#521](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/521) 的決策討論。
