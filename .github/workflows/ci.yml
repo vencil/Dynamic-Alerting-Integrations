@@ -1148,7 +1148,8 @@ jobs:
       # The jars a pack's `jars:` entries name (#4508): the runtime script's
       # cache, one file per sha256, so a key from an older registry still
       # serves every jar it holds and the script fetches only the rest. A pack
-      # with no jars leaves the path absent and nothing is saved.
+      # with no jars leaves the path absent: nothing is saved, and the save
+      # step logs a "Path Validation Error" warning, not a failure.
       - name: Jar cache
         uses: actions/cache@v5
         with:

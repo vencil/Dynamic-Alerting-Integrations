@@ -363,6 +363,7 @@ def stubbed(tmp_path):
         env = {**os.environ, "PATH": path or f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                "REC": str(rec), "PYTHON": str(bin_dir / "pystub"), "HOME": str(tmp_path / "home"),
                "REAL_PYTHON": sys.executable, "JAR_SHAS": str(shas), "SCRAPE": _up(pack) if pack in PACKS else "", **extra}
+        env = {k: v for k, v in env.items() if v is not None}   # None unsets
         proc = subprocess.run([BASH, str(script), pack], capture_output=True, text=True,
                               encoding="utf-8", timeout=180, env=env, cwd=tmp_path)
 
@@ -606,10 +607,35 @@ def test_a_jar_the_pack_no_longer_names_leaves_the_cache(stubbed, pack) -> None:
     assert sorted(p.name for p in cache.iterdir()) == sorted(_jar_shas(pack))
 
 
+_NO_JAR_PACK = next(p for p in PACKS if p not in _JAR_PACKS)
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("pack", _JAR_PACKS + [_NO_JAR_PACK])
+@pytest.mark.parametrize("break_it", ["no-home", "cache-path-is-a-file", "a-dir-in-the-cache"])
+def test_a_broken_cache_never_decides_the_exit_code(stubbed, pack, break_it) -> None:
+    """The cache is an optimisation (#4508 review): no $HOME, a cache path
+    that cannot be created, or something other than a jar in it leaves a run
+    that is otherwise clean at rc 0 — never a finding (rc 1), never "could
+    not run" (rc 2)."""
+    cache = _cache(stubbed, pack)
+    env: dict = {}
+    if break_it == "no-home":
+        env["HOME"] = None
+    elif break_it == "cache-path-is-a-file":
+        cache.parent.mkdir(parents=True)
+        cache.write_text("not a directory\n", encoding="utf-8")
+    else:
+        (cache / "junkdir").mkdir(parents=True)
+    proc, read = stubbed(pack, **env)
+    assert proc.returncode == 0, (break_it, proc.stderr)
+    assert read("checker") != "", "the checker did not run"
+
+
 def test_ci_caches_the_directory_the_script_reads() -> None:
     """The workflow's jar cache path is the script's, for the leg's pack."""
     script = SCRIPT.read_text(encoding="utf-8")
-    assert 'JAR_CACHE="$HOME/.cache/da-exporter-capture/$PACK/jars"' in script
+    assert "JAR_CACHE=${HOME:+$HOME/.cache/da-exporter-capture/$PACK/jars}" in script
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     steps = ci["jobs"]["exporter-capture"]["steps"]
     cache = [s for s in steps if str(s.get("uses", "")).startswith("actions/cache@")]
