@@ -50,12 +50,14 @@ for pack in $packs; do
 done
 
 mkdir -p "$DIR" || cannot "cannot create ${DIR#"$ROOT/"}"
-# The download lands in the directory (one filesystem, so mv is a rename)
-# under a name no registry jar has: one a killed run leaves (SIGKILL skips
-# the trap) is not the registry's, so the next run removes it below.
-tmp=$(mktemp "$DIR/.download.XXXXXX") || cannot "cannot write in ${DIR#"$ROOT/"}"
-# || true: under set -e a cleanup that fails would replace the exit code.
-trap 'rm -f "$tmp" 2>/dev/null || true' EXIT
+# A download lands in the directory (one filesystem, so mv is a rename)
+# under a name no registry jar has, made only for a jar that is fetched and
+# gone once it is moved into place: a run that ends 0 leaves none. One a
+# killed run leaves (SIGKILL skips the trap) is not the registry's, so the
+# next run removes it below. || true: under set -e a cleanup that fails would
+# replace the exit code (it runs only on a run that is already 2).
+tmp=
+trap '[[ -z "$tmp" ]] || rm -f "$tmp" 2>/dev/null || true' EXIT
 fetched=0
 for i in "${!want[@]}"; do
   sha=${want[$i]} coords=${coords_of[$i]}
@@ -63,6 +65,7 @@ for i in "${!want[@]}"; do
   [[ -f "$file" && "$(sha256sum "$file" | cut -d' ' -f1)" == "$sha" ]] && continue
   IFS=: read -r group artifact version <<<"$coords"
   url="$CENTRAL/${group//.//}/$artifact/$version/$artifact-$version.jar"
+  tmp=$(mktemp "$DIR/.download.XXXXXX") || cannot "cannot write in ${DIR#"$ROOT/"}"
   ok=
   for n in 1 2 3; do
     curl -fsSL --max-time 60 -o "$tmp" "$url" && { ok=1; break; }
@@ -78,6 +81,7 @@ for i in "${!want[@]}"; do
     rm -rf "$file" || cannot "cannot replace ${file#"$ROOT/"}"
   fi
   mv "$tmp" "$file" || cannot "cannot write ${file#"$ROOT/"}"
+  tmp=
   echo "fetched $coords -> ${file#"$ROOT/"}"
   fetched=$((fetched + 1))
 done
@@ -85,7 +89,6 @@ done
 removed=0
 shopt -s dotglob nullglob   # .DS_Store and the like are not the registry's either
 for f in "$DIR"/*; do
-  [[ "$f" == "$tmp" ]] && continue   # this run's own, the trap removes it
   name=${f##*/}
   if [[ -z "${named[$name]:-}" ]]; then
     rm -rf "$f" || cannot "cannot remove ${f#"$ROOT/"}"

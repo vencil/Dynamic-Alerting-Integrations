@@ -285,6 +285,7 @@ while (($#)); do
 done
 if [[ -n "$out" ]]; then
   printf '%s\\n' "$url" >> "$REC/downloads"
+  printf '%s\\n' "$out" >> "$REC/download_paths"
   src="${SERVE:-/nonexistent}/${url#*/maven2/}"
   [[ -f "$src" ]] || exit 22
   cp "$src" "$out"
@@ -367,7 +368,8 @@ def stubbed(tmp_path):
     def run(pack: str, path: "str | None" = None, script: Path = SCRIPT, **extra):
         env = {**os.environ, "PATH": path or f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                "REC": str(rec), "PYTHON": str(bin_dir / "pystub"), "HOME": str(tmp_path / "home"),
-               "REAL_PYTHON": sys.executable, "SCRAPE": _up(pack) if pack in PACKS else "", **extra}
+               "REAL_PYTHON": sys.executable, "SCRAPE": _up(pack) if pack in PACKS else "",
+               "TMPDIR": str(tmp_path), **extra}
         env = {k: v for k, v in env.items() if v is not None}   # None unsets
         proc = subprocess.run([BASH, str(script), *([pack] if pack else [])], capture_output=True, text=True,
                               encoding="utf-8", timeout=180, env=env, cwd=tmp_path)
@@ -655,6 +657,11 @@ def test_fetch_brings_an_empty_directory_to_the_registry(stubbed, tmp_path) -> N
     assert jar_dir_problems(jars) == []
     assert sorted(read("downloads").splitlines()) == sorted(
         f"{_CENTRAL}/{_maven_path(c)}" for c in _all_jars().values())
+    # each download is written in the directory itself, under a dotted name:
+    # what a killed run leaves is there for the next run to remove (#4508)
+    paths = [Path(p) for p in read("download_paths").splitlines()]
+    assert paths and all(p.parent.resolve() == jars.resolve() and p.name.startswith(".download.")
+                         for p in paths), paths
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
@@ -663,8 +670,16 @@ def test_fetch_leaves_a_complete_directory_and_drops_what_the_registry_no_longer
     jars = tmp_path / "jars"
     shutil.copytree(JAR_DIR, jars)
     (jars / ("0" * 64 + ".jar")).write_bytes(b"an older jar\n")
+    # a cleanup that cannot remove anything changes nothing when nothing was
+    # downloaded: a complete directory gets no temporary file (blind review)
+    failing = tmp_path / "failing"
+    failing.mkdir()
+    (failing / "rm").write_text('#!/usr/bin/env bash\n[[ "$*" == *.download.* ]] && exit 1\nexec /bin/rm "$@"\n',
+                                encoding="utf-8")
+    (failing / "rm").chmod(0o755)
     proc, read = stubbed("", script=_with_driver(tmp_path, jars=jars, script=FETCH),
-                         PYTHON=sys.executable)
+                         PYTHON=sys.executable,
+                         path=os.pathsep.join([str(failing), str(stubbed.bin_dir), os.environ["PATH"]]))
     assert proc.returncode == 0, proc.stderr
     assert jar_dir_problems(jars) == [] and read("downloads") == ""
 
