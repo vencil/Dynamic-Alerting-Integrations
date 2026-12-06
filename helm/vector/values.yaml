@@ -164,7 +164,7 @@ additionalSources: []
 # A sink that writes to another VictoriaLogs store: name it
 # `victorialogs_<x>` — that prefix is what VectorStoreSinkDroppingEvents
 # (rule-pack-platform) watches for refused, dropped batches. Give no other
-# sink that prefix or `vl_tenant_` (the projection sinks' own), or its
+# sink that prefix or the name `vl_tenant` (the projection sink's own), or its
 # drops page as a log-store failure.
 #
 # ⛔ `inputs:` MUST be `[demux, federation_evidence]`, not `[demux]`
@@ -543,11 +543,49 @@ tenantProjectionStreamFields:
   - log_type
   - status
 
-# Tenant sink buffer (fan-out resilience): bounded memory buffer with
-# drop_newest so a backpressured tenant partition drops LOCALLY instead of
-# head-of-line-blocking the shared 0:0 write + other tenants (Gemini #894).
-# Raise for burstier tenants; the memory ceiling is max_events × per-event size.
-tenantProjectionBufferMaxEvents: 1000
+# Per-tenant rate cap on the tenant projection (the `tenant_fair` throttle).
+# REQUIRED when logProjection.enabled. It is a token bucket (Vector's throttle
+# is GCRA): a tenant may send a burst of this many rows, after which one row
+# is earned back every 60 s / this value (93.75 ms at 640), i.e. this many
+# rows per minute on average.
+# Every row is a gateway audit row, one per request, refused ones (429)
+# included, and they all draw on the tenant's ONE budget. The cap keeps one
+# tenant's refused flood from filling the buffer below that all tenants
+# share; while such a flood lasts it also cuts that tenant's ADMITTED rows
+# from its copy (0:0 keeps them).
+# Default = the most the gateway ADMITS per tenant in a minute, so admitted
+# traffic alone, with no refused rows, never reaches it:
+#   (rateLimit.perTenant.maxTokens + tokensPerFill × 60 / fillInterval[s])
+#     × autoscaling.maxReplicas            (helm/federation-gateway values)
+#   = (20 + 60 × 60 / 60) × 8 = 640
+# The gateway's bucket is per Envoy replica, hence × maxReplicas. That is
+# per gateway RELEASE: helm/federation-gateway serves one `mode` per release
+# (`prom-label-proxy` for metrics, `victorialogs` for logs) and both write
+# federation_audit rows, so with both installed multiply by the number of
+# releases (2 → 1280). The default covers one release. Raise this with any
+# of those (tests/helm/test_vector_tenant_throttle_parity.py reads
+# both charts' defaults and fails when this falls below the formula). Rows
+# over the cap leave the tenant's copy only; the platform 0:0 copy keeps
+# every row.
+tenantProjectionRatePerTenant: 640
+
+# The tenant sink's memory buffer, in events, for ALL tenants together (one
+# sink serves every tenant). REQUIRED when logProjection.enabled. drop_newest:
+# when VictoriaLogs pushes back, the tenant plane drops instead of
+# head-of-line-blocking the shared 0:0 write (Gemini #894).
+# Default 10000: what all tenants together send in a few seconds at the
+# planned scale (2,500 tenants), so a short store stall loses nothing, and a
+# memory ceiling of about 10000 × the row size (a few MB for audit rows;
+# `query` is capped at tenantProjectionMaxQueryBytes) inside the pod's 512Mi.
+# ⚠️ It replaces tenantProjectionBufferMaxEvents (charts before 0.16.0), which
+# sized one buffer per tenant sink. A value still set under the old name
+# fails the render with logProjection on: `--reuse-values` would otherwise
+# carry the old per-sink size over as this total.
+# A `--reuse-values` upgrade from a chart before 0.16.0 also lacks this key and
+# tenantProjectionRatePerTenant (the old values stand in for these defaults):
+# pass both with --set, plus --set tenantProjectionBufferMaxEvents=null, or
+# upgrade without --reuse-values.
+tenantProjectionBufferTotalEvents: 10000
 
 # Cap (bytes) on the tenant's own `query` field projected into its partition —
 # the only unbounded audit field. Prevents a pathologically long query from
@@ -656,8 +694,8 @@ metrics:
 
 # Ingress NetworkPolicy for the Vector pods (#1595 D2④). Vector takes no inbound
 # traffic of its own (api disabled, kubernetes_logs reads node files); its only
-# listener is the scrape port above. The self-telemetry series name every tenant
-# sink (`vl_tenant_<accountId>`) with its event counts. So only the scraping
+# listener is the scrape port above. The self-telemetry series carry Vector's
+# component names and event counts. So only the scraping
 # Prometheus may reach it; with no scrape port rendered all ingress is denied.
 # With logProjection, the generator's pods get the same for their metrics port.
 # Egress is left open (deployment-specific; the generator needs the Kubernetes

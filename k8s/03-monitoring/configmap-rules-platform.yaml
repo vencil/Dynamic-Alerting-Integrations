@@ -969,13 +969,13 @@ data:
     \      summary: Vector sink {{ $labels.component_id }} dropping events for 5m\n\
     \  - alert: VectorStoreSinkDroppingEvents\n    expr: \"sum by (component_id) (\\\
     n  (\\n    vector_component_discarded_events_total{component_kind=\\\"sink\\\"\
-    ,component_id=~\\\"victorialogs|victorialogs_.+|vl_tenant_.+\\\",intentional=\\\
-    \"false\\\"}\\n    != last_over_time(vector_component_discarded_events_total{component_kind=\\\
-    \"sink\\\",component_id=~\\\"victorialogs|victorialogs_.+|vl_tenant_.+\\\",intentional=\\\
+    ,component_id=~\\\"victorialogs|victorialogs_.+|vl_tenant\\\",intentional=\\\"\
+    false\\\"}\\n    != last_over_time(vector_component_discarded_events_total{component_kind=\\\
+    \"sink\\\",component_id=~\\\"victorialogs|victorialogs_.+|vl_tenant\\\",intentional=\\\
     \"false\\\"}[1h] offset 10m)\\n  )\\n  or\\n  (\\n    (\\n      vector_component_discarded_events_total{component_kind=\\\
-    \"sink\\\",component_id=~\\\"victorialogs|victorialogs_.+|vl_tenant_.+\\\",intentional=\\\
+    \"sink\\\",component_id=~\\\"victorialogs|victorialogs_.+|vl_tenant\\\",intentional=\\\
     \"false\\\"}\\n      unless last_over_time(vector_component_discarded_events_total{component_kind=\\\
-    \"sink\\\",component_id=~\\\"victorialogs|victorialogs_.+|vl_tenant_.+\\\",intentional=\\\
+    \"sink\\\",component_id=~\\\"victorialogs|victorialogs_.+|vl_tenant\\\",intentional=\\\
     \"false\\\"}[1h] offset 10m)\\n    )\\n    and on (job, instance) (max_over_time(up{job=\\\
     \"vector-metrics\\\"}[1h] offset 10m) == 1)\\n  )\\n) > 0\\n\"\n    for: 0s\n\
     \    labels:\n      alert_source: platform\n      severity: critical\n    annotations:\n\
@@ -1027,8 +1027,24 @@ data:
     \ remap error, then the `tenant_project` source in\n\n        helm/vector/templates/configmap.yaml.\n\
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector tenant projection is dropping rows on VRL runtime errors\n\
-    \  - alert: TenantProjectionFanoutDiscardSpike\n    expr: \"sum without (instance,\
-    \ pod, host, tenant) (\\n  rate(vector_component_discarded_events_total{component_id=\\\
+    \  - alert: TenantProjectionInvalidAccountId\n    expr: \"sum without (instance,\
+    \ pod, host, tenant) (\\n  (\\n    vector_component_discarded_events_total{component_id=\\\
+    \"tenant_valid\\\"}\\n    unless\\n    vector_component_discarded_events_total{component_id=\\\
+    \"tenant_valid\\\"} offset 10m\\n  ) * 1\\n  unless on () (time() - min(prometheus_tsdb_lowest_timestamp_seconds)\
+    \ < 1200)\\n  or\\n  increase(vector_component_discarded_events_total{component_id=\\\
+    \"tenant_valid\\\"}[10m])\\n) > 0\\n\"\n    for: 0s\n    labels:\n      alert_source:\
+    \ platform\n      severity: warning\n    annotations:\n      description: 'The\
+    \ `tenant_valid` filter dropped {{ $value | humanize }}\n\n        event(s) in\
+    \ the last 10m whose account_id was not an integer of\n\n        at least 1000.\
+    \ Only tenant_project stamps account_id, and only\n\n        with ledger ids,\
+    \ so this is always a bug: those rows are missing\n\n        from the tenant projection\
+    \ (the platform 0:0 copy is intact),\n\n        and the projection that produced\
+    \ them must be checked. Compare\n\n        the `tenant_project` and `tenant_valid`\
+    \ inputs and VRL in\n\n        helm/vector/templates/configmap.yaml with the chart\
+    \ release.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
+    \      summary: Vector tenant projection produced an account_id outside the ledger's\
+    \ range\n  - alert: TenantProjectionFanoutDiscardSpike\n    expr: \"sum without\
+    \ (instance, pod, host, tenant) (\\n  rate(vector_component_discarded_events_total{component_id=\\\
     \"tenant_project\\\", intentional=\\\"true\\\"}[10m])\\n)\\n> 3 * (\\n  sum_over_time(\\\
     n    sum without (instance, pod, host, tenant) (\\n      rate(vector_component_discarded_events_total{component_id=\\\
     \"tenant_project\\\", intentional=\\\"true\\\"}[10m])\\n    )[1d:10m]\\n  ) /\
