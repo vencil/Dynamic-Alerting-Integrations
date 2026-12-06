@@ -54,6 +54,22 @@ func newRequestWithChiParam(method, path, paramName, paramValue string, body *by
 	return req
 }
 
+// tenantConfigDir is a conf.d holding a minimal file for each id: since #4601
+// a federation token is issued only for a tenant that exists.
+func tenantConfigDir(t *testing.T, ids ...string) string {
+	t.Helper()
+	return setupConfigDir(t, tenantFiles(ids...))
+}
+
+// tenantFiles is tenantConfigDir's file map, for helpers that take one.
+func tenantFiles(ids ...string) map[string]string {
+	files := make(map[string]string, len(ids))
+	for _, id := range ids {
+		files[id+".yaml"] = "tenants:\n  " + id + ": {}\n"
+	}
+	return files
+}
+
 func setupConfigDir(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
