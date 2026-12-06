@@ -76,7 +76,7 @@ def get_added_lines(file_path, base="origin/main"):
 **所有 (b)/(c) class lint 對應的 GitHub Actions workflow 必須**：
 
 ```yaml
-- uses: actions/checkout@v6
+- uses: actions/checkout@<40 位 commit SHA> # vX.Y.Z（本 repo 每個 action 都釘 SHA，見 toolchain-versions.md）
   with:
     fetch-depth: 0    # full history — required for diff-only lints
 ```

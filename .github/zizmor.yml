@@ -1,13 +1,14 @@
-# zizmor (#3756 ③c, owner 2026-11-28): three audits on, every other one off.
+# zizmor (#3756 ③c, owner 2026-11-28): four audits on, every other one off.
 #
 # On: excessive-permissions, overprovisioned-secrets, secrets-inherit — the
 # whole repository was brought to zero findings for these when the hook was
-# added, so there is no baseline and no ignore list.
+# added, so there is no baseline and no ignore list. unpinned-uses (#4327,
+# owner 2026-12-06) with its default policy — every `uses:` pinned to a commit
+# SHA, GitHub-owned actions included — likewise from zero.
 #
 # Off: every other audit zizmor 1.32.0 has (read off the pinned binary: each
 # finding's documentation link names its audit). They stay off by decision,
-# not by oversight — `unpinned-uses`, the largest of them, is its own
-# question (#4327).
+# not by oversight.
 #
 # ⚠️ zizmor accepts a rule name it does not know without a word. A wrong or
 # stale name below therefore turns nothing off silently: the audit it meant
@@ -78,8 +79,6 @@ rules:
   unpinned-images:
     disable: true
   unpinned-tools:
-    disable: true
-  unpinned-uses:
     disable: true
   unredacted-secrets:
     disable: true

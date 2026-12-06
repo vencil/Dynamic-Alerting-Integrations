@@ -513,9 +513,8 @@ def test_python_moves_as_one_group_across_every_manager(update):
 
 
 @pytest.mark.parametrize("manager,dep,datasource,dep_type", [
-    # GitHub-owned: stays on tags. Third-party actions are the exception —
-    # test_third_party_actions_are_sha_pinned_and_renovate_keeps_them_so.
-    ("github-actions", "actions/checkout", "github-tags", "action"),
+    # github-actions is not here: every action is SHA-pinned (#4327) —
+    # test_every_action_is_sha_pinned_and_renovate_keeps_it_so.
     ("dockerfile", "alpine", "docker", "final"),
     ("devcontainer", "ghcr.io/devcontainers/features/go", "docker", "feature"),
 ])
@@ -539,49 +538,48 @@ _USES_LINE = re.compile(r"^\s*-?\s*uses:\s*(?P<ref>[^\s#]+)(?P<rest>.*)$", re.M)
 _GITHUB_OWNED = ("actions", "github")
 
 
-def _third_party_uses() -> list[tuple[str, str, str]]:
-    """(file, `owner/repo[/path]@ref`, trailing text) for every non-GitHub-owned
-    `uses:`. Raw text on purpose: the `# vX.Y.Z` comment is what Renovate reads
-    back as currentValue, and a YAML parse would throw it away."""
+def _action_uses() -> list[tuple[str, str, str]]:
+    """(file, `owner/repo[/path]@ref`, trailing text) for every `uses:` of a
+    repository action, GitHub-owned ones included (#4327). Raw text on purpose:
+    the `# vX.Y.Z` comment is what Renovate reads back as currentValue, and a
+    YAML parse would throw it away."""
     out = []
     for pattern in _WORKFLOW_GLOBS:
         for f in sorted(REPO.glob(pattern)):
             for m in _USES_LINE.finditer(f.read_text(encoding="utf-8")):
-                ref = m.group("ref")
-                if ref.startswith(("./", "docker://")) or ref.split("/")[0] in _GITHUB_OWNED:
+                ref = m.group("ref").strip("'\"")
+                if ref.startswith(("./", "docker://")):
                     continue
                 out.append((f.relative_to(REPO).as_posix(), ref, m.group("rest")))
     return out
 
 
-def test_third_party_actions_are_sha_pinned_and_renovate_keeps_them_so():
-    """A tag can be re-pointed upstream; a commit SHA cannot. Every third-party
-    action is `@<40-hex>  # vX.Y.Z` (the comment is Renovate's currentValue),
-    and the set Renovate pins is DERIVED from the workflows — so adding a new
-    third-party action on a tag, or dropping one from the rule, both go red."""
-    uses = _third_party_uses()
-    assert len(uses) >= 20, f"anti-vacuity: expected the release/nightly actions, got {len(uses)}"
+def test_every_action_is_sha_pinned_and_renovate_keeps_it_so():
+    """A tag can be re-pointed upstream; a commit SHA cannot. Every action,
+    GitHub-owned ones included (#4327), is `@<40-hex>  # vX.Y.Z` (the comment
+    is Renovate's currentValue), and Renovate keeps every one of them pinned:
+    one rule for the whole manager, no list to keep in step with the
+    workflows."""
+    uses = _action_uses()
+    owned = [r for _, r, _ in uses if r.split("/")[0] in _GITHUB_OWNED]
+    assert len(uses) >= 200 and len(owned) >= 100, (
+        f"anti-vacuity: expected every workflow's actions, got {len(uses)} ({len(owned)} GitHub-owned)")
     bad = [(f, r) for f, r, rest in uses
            if not re.fullmatch(r"[^@]+@[0-9a-f]{40}", r)
            or not re.fullmatch(r"\s+#\s+v\d+\.\d+\.\d+\s*", rest)]
-    assert not bad, f"third-party actions not pinned as `@<sha> # vX.Y.Z`: {bad}"
+    assert not bad, f"actions not pinned as `@<sha> # vX.Y.Z`: {bad}"
     repos = {"/".join(r.split("@")[0].split("/")[:2]) for _, r, _ in uses}
     cfg = _load_config()
     for repo in sorted(repos):
-        got = _resolve(cfg, manager="github-actions", dep=repo, datasource="github-tags",
-                       dep_type="action", update="patch")
-        assert got["pinDigests"] is True, f"{repo} is SHA-pinned but Renovate would not keep it pinned"
-    pinned_rule = {d for r in cfg["packageRules"] if r.get("pinDigests") is True
-                   and r.get("matchManagers") == ["github-actions"] for d in r.get("matchDepNames", [])}
-    assert pinned_rule == repos, (
-        f"renovate.json pin list != third-party actions in use:\n"
-        f"  unused in workflows: {sorted(pinned_rule - repos)}\n  missing from rule: {sorted(repos - pinned_rule)}")
-
-
-def test_github_owned_actions_stay_on_tags():
-    got = _resolve(_load_config(), manager="github-actions", dep="actions/checkout",
-                   datasource="github-tags", dep_type="action", update="patch")
-    assert got["pinDigests"] is False, got
+        for update in ("patch", "minor", "major", "digest"):
+            got = _resolve(cfg, manager="github-actions", dep=repo, datasource="github-tags",
+                           dep_type="action", update=update)
+            assert got["pinDigests"] is True, f"{repo} ({update}) is SHA-pinned but Renovate would not keep it pinned"
+    listed = [r for r in cfg["packageRules"] if "github-actions" in r.get("matchManagers", [])
+              and "pinDigests" in r]
+    assert [(r["matchManagers"], r["pinDigests"], r.get("matchDepNames")) for r in listed] == \
+        [(["github-actions"], True, None)], (
+        f"one rule turns pinDigests on for every action, and no other rule touches it: {listed}")
 
 
 def test_builtin_manager_groups_are_distinct_and_not_the_image_group():

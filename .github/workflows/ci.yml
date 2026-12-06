@@ -48,7 +48,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # changelog-lint calls `git describe --tags --abbrev=0` and
           # walks `<tag>..HEAD`. The default fetch-depth: 1 shallow
@@ -73,7 +73,7 @@ jobs:
           git fetch --no-tags origin "${GITHUB_BASE_REF:-main}"
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
@@ -81,7 +81,7 @@ jobs:
         # lint_jsx_syntax and check_cli_contract need node and exit 2 without
         # it (#3611 Q1). Pinned to the devcontainer major, as every other
         # setup-node here, instead of the runner image's floating node.
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
 
@@ -91,7 +91,7 @@ jobs:
         run: npm ci --prefix tools/portal --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=5000
 
       - name: Cache pip packages
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-lint-${{ hashFiles('**/requirements*.txt', '**/.pre-commit-config.yaml') }}
@@ -150,7 +150,7 @@ jobs:
       # a missing path is a no-op, so a flake can never freeze a partial
       # entry under an exact-hit key.
       - name: Cache pinned binary downloads (hadolint)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-ci-downloads
           key: ${{ runner.os }}-vibe-dl-lint-hadolint-v2.12.0
@@ -511,15 +511,15 @@ jobs:
       VIBE_TEST_GO_BINARIES: build
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
       - name: Cache pip packages
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-lint-rule-packs-${{ hashFiles('**/requirements*.txt') }}
@@ -581,13 +581,13 @@ jobs:
       # post-save can capture a partial state). vmutils' version lives in
       # the tests/rulepacks/vm_engine_version pins SSOT → hashFiles keys it.
       - name: Cache pinned binary downloads (promtool)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-ci-downloads
           key: ${{ runner.os }}-vibe-dl-promtool-3.15.1
 
       - name: Cache pinned binary downloads (vmutils)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-vmutils
           key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
@@ -595,13 +595,13 @@ jobs:
       # Its own entry: nightly-vm-replay.yaml saves the vmutils key without
       # this tarball, and a hit on a saved key is never re-saved.
       - name: Cache pinned binary downloads (vmsingle)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-vmsingle
           key: ${{ runner.os }}-vibe-dl-vmsingle-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
 
       - name: Cache pinned binary downloads (pint)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-pint
           key: ${{ runner.os }}-vibe-dl-pint-0.86.0
@@ -714,7 +714,7 @@ jobs:
       # fixture to run the README's own `kustomize build` line; the guard's
       # KUSTOMIZE_MODULES requires every such module on this one pytest line.
       - name: Cache pinned binary downloads (kustomize)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-kustomize
           key: ${{ runner.os }}-vibe-dl-kustomize-5.8.1
@@ -853,7 +853,7 @@ jobs:
 
       - name: Upload the regenerated outcome record
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: outcome-baseline-regenerated
           path: ${{ runner.temp }}/outcome-baseline.yaml
@@ -1046,10 +1046,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
@@ -1091,12 +1091,12 @@ jobs:
       packs: ${{ steps.list.outputs.packs }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
@@ -1130,12 +1130,12 @@ jobs:
         pack: ${{ fromJSON(needs.exporter-capture-packs.outputs.packs) }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
@@ -1194,10 +1194,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
@@ -1221,7 +1221,7 @@ jobs:
       # every run until the key is fixed (correctness unaffected; only the
       # cache benefit is lost).
       - name: Cache pinned binary downloads (kube-linter)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-kube-linter
           key: ${{ runner.os }}-vibe-dl-kube-linter-v0.7.4
@@ -1415,7 +1415,7 @@ jobs:
       VIBE_REQUIRE_ENCODING_GATE: "1"
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # tests/lint/test_check_image_pin_capability.py resolves the pinned
           # `tools/v*` tag's tree (`git show <tag>:...`) to assert what a
@@ -1435,7 +1435,7 @@ jobs:
         run: git fetch --no-tags origin "${GITHUB_BASE_REF:-main}"
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
@@ -1478,7 +1478,7 @@ jobs:
       # installs here are HARD steps, so a download flake fails the job and
       # the post-save never captures a partial entry.
       - name: Cache pinned binary downloads (Vector / actionlint)
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-ci-downloads
           key: ${{ runner.os }}-vibe-dl-pytests-vector-0.63.0-actionlint-1.7.12
@@ -1578,7 +1578,7 @@ jobs:
           test -f tools/portal/node_modules/eslint/package.json
 
       - name: Cache pip packages
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('.python-version') }}-${{ hashFiles('**/requirements*.txt') }}
@@ -1709,7 +1709,7 @@ jobs:
 
       - name: Upload raw coverage data (this shard)
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-shard${{ matrix.shard }}
           path: .coverage
@@ -1793,10 +1793,10 @@ jobs:
       - name: Checkout code
         # coverage.xml / the report resolve measured files against the
         # source tree, so it has to be here.
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
@@ -1804,7 +1804,7 @@ jobs:
         run: pip install pytest-cov -c requirements/ci-constraints.txt
 
       - name: Download shard coverage data
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: coverage-data-shard*
           path: coverage-shards
@@ -1834,7 +1834,7 @@ jobs:
       - name: Upload coverage artifact
         # always(): a run whose floor failed still gets its delta comment.
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-python
           path: coverage.xml
@@ -1867,10 +1867,10 @@ jobs:
     # version that every Go bump had to change in branch protection too.
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Go (version from go.mod)
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
 
@@ -1880,7 +1880,7 @@ jobs:
         # build different things, and a shared key kept whichever saved first.
         # The module name is plan_race_shards.MODULES' — nightly-race restores
         # `<os>-go-<module>-<hash>` per leg; a guard test pins both sides.
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ~/go/pkg/mod
@@ -1917,7 +1917,7 @@ jobs:
 
       - name: Upload coverage artifact
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-go-threshold-exporter
           path: components/threshold-exporter/app/coverage.out
@@ -1937,10 +1937,10 @@ jobs:
     # Toolchain from go.mod, no version in any name — see go-tests-threshold-exporter.
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Go (version from go.mod)
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/tenant-api/go.mod
 
@@ -1952,7 +1952,7 @@ jobs:
         # what this job's tests build in-test (generator_real_test.go builds
         # da-guard, da-crdecode and da-read) is what gets saved, and nightly
         # race's tenant-api legs restore it instead of rebuilding cold.
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ~/go/pkg/mod
@@ -2042,7 +2042,7 @@ jobs:
         # Saves ~5-7s on the schemathesis install step on cache-hit runs.
         # The Lint and Python Tests jobs already have pip cache; this brings
         # parity to the Go Tests job which transitively pip-installs.
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/pip
           # Key on the pinned-requirements hash so the cache invalidates
@@ -2064,7 +2064,7 @@ jobs:
 
       - name: Upload coverage artifact
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-go-tenant-api
           path: components/tenant-api/coverage.out
@@ -2147,15 +2147,15 @@ jobs:
       contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
 
       - name: Cache Go modules + build cache
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ~/go/pkg/mod
@@ -2285,7 +2285,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Node.js 24
         # Pinned to Node 24 to match the dev container (where `make
@@ -2293,7 +2293,7 @@ jobs:
         # bundles (Pages deploy, da-portal image, smoke run). The bundles are
         # not committed (#3738); each of those builds them from the same
         # source and lockfile this leg builds and tests.
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
           cache: 'npm'
@@ -2315,7 +2315,7 @@ jobs:
         run: python3 scripts/tools/lint/check_portal_bundle_size.py --ci
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
@@ -2350,7 +2350,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 1
           # LFS-tracked visual baselines under tests/e2e/*-snapshots/ must be
@@ -2359,7 +2359,7 @@ jobs:
           lfs: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
           cache: 'npm'
@@ -2371,7 +2371,7 @@ jobs:
         run: npm ci
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('tests/e2e/package-lock.json') }}
@@ -2424,7 +2424,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: tests/e2e/playwright-report/
@@ -2435,7 +2435,7 @@ jobs:
       # nothing (`if-no-files-found: ignore`).
       - name: Upload test videos
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-videos
           path: tests/e2e/test-results/
@@ -2464,7 +2464,7 @@ jobs:
     # pass — so while `Lint` was red, `make lint-docs` had no CI run at all.
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # make lint-docs runs validate_all.py --only ...,changelog,...
           # which calls generate_changelog.py --check, which walks
@@ -2489,12 +2489,12 @@ jobs:
           git fetch --no-tags origin "${GITHUB_BASE_REF:-main}"
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
       - name: Cache pip packages
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-lint-docs-${{ hashFiles('**/requirements*.txt') }}
@@ -2580,7 +2580,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
@@ -2590,7 +2590,7 @@ jobs:
           version: v4.3.0
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
