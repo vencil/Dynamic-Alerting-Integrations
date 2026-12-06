@@ -107,6 +107,8 @@ if extra:
     data[extra] = "tenants: {{}}\\n"
 doc = {{"apiVersion": "v1", "kind": "ConfigMap",
        "metadata": {{"name": sys.argv[3], "namespace": "monitoring"}}}}
+if os.environ.get("KUBECTL_SHIM_LABELS"):
+    doc["metadata"]["labels"] = {{"from": "kubectl"}}
 if data:
     doc["data"] = data
 if binary:
@@ -1694,3 +1696,259 @@ def test_an_existing_manifest_ends_0600(tmp_path, kubectl_shim):
     r = _run(d, out, shim=kubectl_shim)
     assert r.returncode == 0, (r.stdout, r.stderr)
     assert stat.S_IMODE(out.stat().st_mode) == 0o600
+
+
+# ── --split-dir: immutable, content-named ConfigMaps (ADR-042) ───────
+
+
+def _assembler():
+    return _import_script("_configmap_assemble_split_probe")
+
+
+def _run_split(config_dir, split_dir, *, shim, env_extra=None, extra_args=None):
+    env = dict(os.environ)
+    env.pop("ALLOW_SAMPLE_CONFDIR", None)
+    env["PATH"] = str(shim) + os.pathsep + env.get("PATH", "")
+    env.update(env_extra or {})
+    return subprocess.run(
+        [sys.executable, "-X", "utf8", str(SCRIPT),
+         "--config-dir", str(config_dir), "--split-dir", str(split_dir),
+         *(extra_args or [])],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        env=env, timeout=300,
+    )
+
+
+def _shards(split_dir: Path):
+    import yaml  # noqa: PLC0415
+    docs = list(yaml.safe_load_all((split_dir / "configmaps.yaml").read_text(encoding="utf-8")))
+    values = yaml.safe_load((split_dir / "values.yaml").read_text(encoding="utf-8"))
+    return docs, values["thresholdConfig"]["configMaps"]
+
+
+class TestShardPlan:
+    """ADR-042's second decision item: where a shard ends depends on the keys alone."""
+
+    KEYS = [f"t-{i:04d}.yaml" for i in range(400)]
+
+    def test_every_shard_but_the_last_ends_on_a_boundary_key(self):
+        m = _assembler()
+        plan = m.plan_shards({k: 100 for k in self.KEYS})
+        assert [k for g in plan for k in g] == sorted(self.KEYS)
+        assert len(plan) > 1, "400 keys should make several shards"
+        for group in plan[:-1]:
+            assert m.is_shard_boundary(group[-1]), group[-1]
+        assert not any(m.is_shard_boundary(k) for g in plan for k in g[:-1])
+
+    def test_a_value_changing_size_moves_no_boundary(self):
+        m = _assembler()
+        sizes = {k: 100 for k in self.KEYS}
+        before = m.plan_shards(sizes)
+        sizes[self.KEYS[7]] = 90_000
+        assert m.plan_shards(sizes) == before
+
+    def test_adding_a_key_changes_only_the_shard_it_joins(self):
+        m = _assembler()
+        before = m.plan_shards({k: 100 for k in self.KEYS})
+        after = m.plan_shards({k: 100 for k in [*self.KEYS, "t-0100a.yaml"]})
+        changed = [g for g in after if g not in before]
+        assert len(changed) == 1 and "t-0100a.yaml" in changed[0], changed
+
+    def test_an_oversized_group_is_halved_until_each_part_fits(self):
+        m = _assembler()
+        sizes = {k: 200_000 for k in self.KEYS[:20]}
+        plan = m.plan_shards(sizes)
+        assert [k for g in plan for k in g] == sorted(sizes)
+        assert all(sum(sizes[k] for k in g) <= m.SHARD_DATA_LIMIT_BYTES for g in plan)
+
+    def test_the_marker_is_in_the_first_shard_only(self):
+        m = _assembler()
+        sizes = {k: 100 for k in self.KEYS}
+        sizes[".da-confd-encoding"] = 7
+        plan = m.plan_shards(sizes, ".da-confd-encoding")
+        assert plan[0][0] == ".da-confd-encoding"
+        assert sum(g.count(".da-confd-encoding") for g in plan) == 1
+
+    def test_the_digest_is_of_content_and_unambiguous(self):
+        m = _assembler()
+        assert m.shard_digest({"a": b"x", "b": b"y"}) == m.shard_digest({"b": b"y", "a": b"x"})
+        assert m.shard_digest({"a": b"x"}) != m.shard_digest({"a": b"y"})
+        # Length-prefixed: moving bytes between a key and its value is another shard.
+        assert m.shard_digest({"ab": b"c"}) != m.shard_digest({"a": b"bc"})
+        # Each key length-prefixed too: without it, one key spelling out the
+        # first item's value length and value, then the second key, feeds the
+        # same bytes as the two items.
+        assert (m.shard_digest({"a": b"x", "b": b"y"})
+                != m.shard_digest({"a" + "\0" * 7 + "\x01xb": b"y"}))
+
+    @pytest.mark.parametrize("prefix", ["Threshold", "a_b", "-a", "a" * 64, "a" * 243])
+    def test_a_prefix_no_object_name_can_start_with_is_refused(self, prefix):
+        assert _assembler().shard_name_problem(prefix) is not None
+
+    def test_the_default_prefix_is_a_name(self):
+        m = _assembler()
+        assert m.shard_name_problem(m.DEFAULT_NAME) is None
+        assert m.shard_name_problem("a" * 63) is None, "63 fits a label value"
+
+
+class TestShardFields:
+    """The label and `immutable: true` a shard carries, read back the way
+    kubectl reads the manifest."""
+
+    BARE = ("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: n-0123456789\n"
+            "  namespace: monitoring\ndata:\n  a.yaml: |\n    tenants: {}\n")
+
+    def test_added_fields_read_back(self):
+        m = _assembler()
+        text = m.with_shard_fields(self.BARE, "n")
+        assert m.shard_fields_problem(text, "n-0123456789", "n") is None
+
+    @pytest.mark.parametrize("manifest,needle", [
+        (BARE + "immutable: true\n", "label"),
+        (BARE.replace("metadata:\n", "metadata:\n  labels:\n"
+                      "    dynamic-alerting.io/config-shard: \"n\"\n"), "immutable"),
+        (BARE + "immutable: \"true\"\n", "label"),
+    ])
+    def test_a_missing_field_is_named(self, manifest, needle):
+        problem = _assembler().shard_fields_problem(manifest, "n-0123456789", "n")
+        assert problem is not None and needle in problem, problem
+
+    @pytest.mark.parametrize("prefix", ["n", "on", "yes", "true", "010", "1.5"])
+    def test_a_prefix_yaml_reads_as_no_string_is_still_a_string_label(self, prefix):
+        """kubectl's YAML 1.1 reading takes `n`, `on`, `010` for booleans and
+        numbers; a label value that is not a string refuses the object."""
+        m = _assembler()
+        text = m.with_shard_fields(self.BARE.replace("n-0123456789", f"{prefix}-0123456789"),
+                                   prefix)
+        assert m.shard_fields_problem(text, f"{prefix}-0123456789", prefix) is None
+
+    def test_another_name_is_named(self):
+        m = _assembler()
+        text = m.with_shard_fields(self.BARE, "n")
+        assert "expected 'n-9999999999'" in m.shard_fields_problem(text, "n-9999999999", "n")
+
+
+class TestSplitOutput:
+    """`--split-dir` end to end, through the kubectl shim and kubectl's own
+    reading (da-crdecode)."""
+
+    def _big_tree(self, tmp_path, n=300, at="conf.d"):
+        return _tree(tmp_path, [f"t-{i:04d}.yaml" for i in range(n)], at=at)
+
+    def test_shards_cover_the_tree_and_the_values_list_them(self, tmp_path, kubectl_shim):
+        m = _assembler()
+        d = self._big_tree(tmp_path)
+        out = tmp_path / "split"
+        r = _run_split(d, out, shim=kubectl_shim)
+        assert r.returncode == 0, r.stdout + r.stderr
+        docs, names = _shards(out)
+        assert len(docs) > 1
+        assert [doc["metadata"]["name"] for doc in docs] == names
+        keys = [k for doc in docs for k in doc["data"]]
+        assert sorted(keys) == sorted(p.name for p in d.iterdir())
+        assert len(keys) == len(set(keys)), "a key is in two shards"
+        for doc in docs:
+            assert doc["immutable"] is True
+            assert doc["metadata"]["labels"] == {m.SHARD_LABEL: "threshold-config"}
+            assert re.fullmatch(r"threshold-config-[0-9a-f]{10}", doc["metadata"]["name"])
+            assert sum(len(v.encode()) for v in doc["data"].values()) <= m.SHARD_DATA_LIMIT_BYTES
+
+    def test_a_rerun_writes_the_same_bytes_and_one_edit_renames_one_shard(
+            self, tmp_path, kubectl_shim):
+        d = self._big_tree(tmp_path)
+        out = tmp_path / "split"
+        assert _run_split(d, out, shim=kubectl_shim).returncode == 0
+        first = (out / "configmaps.yaml").read_bytes()
+        _docs, before = _shards(out)
+        assert _run_split(d, out, shim=kubectl_shim).returncode == 0
+        assert (out / "configmaps.yaml").read_bytes() == first
+        (d / "t-0150.yaml").write_text(_TENANT.format(t="t-0150").replace("connections: 50", "connections: 51"),
+                                       encoding="utf-8")
+        assert _run_split(d, out, shim=kubectl_shim).returncode == 0
+        _docs, after = _shards(out)
+        assert len(set(before) ^ set(after)) == 2, (before, after)
+
+    def test_a_nested_tree_carries_the_marker_once_in_the_first_shard(
+            self, tmp_path, kubectl_shim):
+        d = self._big_tree(tmp_path)
+        sub = d / "team"
+        sub.mkdir()
+        (sub / "t-sub.yaml").write_text(_TENANT.format(t="t-sub"), encoding="utf-8")
+        out = tmp_path / "split"
+        r = _run_split(d, out, shim=kubectl_shim)
+        assert r.returncode == 0, r.stdout + r.stderr
+        docs, _names = _shards(out)
+        holders = [i for i, doc in enumerate(docs) if ".da-confd-encoding" in doc["data"]]
+        assert holders == [0], holders
+        assert any("team..t-sub.yaml" in doc["data"] for doc in docs)
+
+    def test_a_file_over_the_shard_limit_is_refused_by_name_before_kubectl(
+            self, tmp_path, kubectl_shim):
+        m = _assembler()
+        d = _tree(tmp_path, ["a.yaml", "b.yaml"])
+        (d / "b.yaml").write_text(_TENANT.format(t="b") + "#" + "x" * m.SHARD_DATA_LIMIT_BYTES
+                                  + "\n", encoding="utf-8")
+        calls = tmp_path / "calls"
+        out = tmp_path / "split"
+        r = _run_split(d, out, shim=kubectl_shim, env_extra={"KUBECTL_SHIM_CALLS": str(calls)})
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "b.yaml" in r.stderr and "a.yaml" not in r.stderr, r.stderr
+        assert not calls.exists(), "kubectl ran for a tree refused before it"
+        assert not out.exists()
+
+    def test_a_file_writing_a_key_twice_is_refused_and_nothing_written(
+            self, tmp_path, kubectl_shim):
+        """The parse gate (#4570): a duplicate key the exporter refuses."""
+        d = _tree(tmp_path, ["a.yaml"])
+        (d / "b.yaml").write_text("tenants:\n  b:\n    mysql_connections: 1\n"
+                                  "    mysql_connections: 2\n", encoding="utf-8")
+        out = tmp_path / "split"
+        r = _run_split(d, out, shim=kubectl_shim)
+        assert r.returncode == 2, r.stdout + r.stderr
+        assert "b.yaml" in r.stderr and "duplicate_key" in r.stderr, r.stderr
+        assert not out.exists()
+
+    def test_a_shard_kubectl_built_wrong_is_refused_and_nothing_written(
+            self, tmp_path, kubectl_shim):
+        d = self._big_tree(tmp_path, n=40)
+        out = tmp_path / "split"
+        r = _run_split(d, out, shim=kubectl_shim, env_extra={"KUBECTL_SHIM_DROP": "t-0005.yaml"})
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "t-0005.yaml" in r.stderr and "ABSENT" in r.stderr, r.stderr
+        assert not out.exists()
+
+    def test_a_shard_whose_label_kubectl_overrides_is_refused(self, tmp_path, kubectl_shim):
+        """kubectl's own `labels:` after the inserted one wins in its reading;
+        the read-back names the shard instead of shipping it unlabelled."""
+        d = _tree(tmp_path, ["a.yaml"])
+        out = tmp_path / "split"
+        r = _run_split(d, out, shim=kubectl_shim, env_extra={"KUBECTL_SHIM_LABELS": "1"})
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "does not carry the label" in r.stderr, r.stderr
+        assert not out.exists()
+
+    def test_an_empty_split_dir_is_a_caller_error(self, tmp_path, kubectl_shim):
+        """An unset variable must not write into the working directory."""
+        d = _tree(tmp_path, ["a.yaml"])
+        cwd = tmp_path / "cwd"
+        cwd.mkdir()
+        env = dict(os.environ, PATH=str(kubectl_shim) + os.pathsep + os.environ["PATH"])
+        env.pop("ALLOW_SAMPLE_CONFDIR", None)
+        r = subprocess.run([sys.executable, "-X", "utf8", str(SCRIPT), "--config-dir", str(d),
+                            "--split-dir", ""], cwd=cwd, env=env, capture_output=True,
+                           text=True, encoding="utf-8", timeout=300)
+        assert r.returncode == 2 and "--split-dir" in r.stderr, r.stderr
+        assert list(cwd.iterdir()) == []
+
+    def test_split_dir_with_output_is_a_caller_error(self, tmp_path, kubectl_shim):
+        d = _tree(tmp_path, ["a.yaml"])
+        r = _run_split(d, tmp_path / "split", shim=kubectl_shim,
+                       extra_args=["--output", str(_out(tmp_path))])
+        assert r.returncode == 2 and "--split-dir" in r.stderr, r.stderr
+
+    def test_a_name_no_shard_can_have_is_a_caller_error(self, tmp_path, kubectl_shim):
+        d = _tree(tmp_path, ["a.yaml"])
+        out = tmp_path / "split"
+        r = _run_split(d, out, shim=kubectl_shim, extra_args=["--name", "Threshold_Config"])
+        assert r.returncode == 2 and "DNS-1123" in r.stderr, r.stderr
+        assert not out.exists()

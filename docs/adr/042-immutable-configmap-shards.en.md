@@ -12,7 +12,7 @@ lang: en
 
 ## Status
 
-✅ **Accepted** (2026-12-06). Not implemented yet; below, "today" means how main behaves as this is written, and "becomes" means the behaviour once it is implemented. When it lands, [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md) decision 5 and [ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md) are revised where they describe hot reload on Kubernetes.
+✅ **Accepted** (2026-12-06). Being implemented: the assembler can write the shards and the values fragment (`configmap_assemble.py --split-dir`), and the chart does not read them yet; below, "today" means how main behaves as this is written, and "becomes" means the behaviour once it is implemented. When it lands, [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md) decision 5 and [ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md) are revised where they describe hot reload on Kubernetes.
 
 ## Decision
 
@@ -29,23 +29,23 @@ Terms:
 
 It comes down to eight things.
 
-1. **The assembler is the only entry point, and the parse gate.** It reads the whole conf.d and forms keys with the path encoding of [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md) decision 5. A file that does not parse as YAML, or a single file over 512 KiB, is exit 1 naming that file, and nothing is written. The 512 KiB counts the bytes of the values, the way Kubernetes validates a ConfigMap's size and today's assembler checks its 1 MiB.
+1. **The assembler is the only entry point, and the parse gate.** It reads the whole conf.d and forms keys with the path encoding of [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md) decision 5. A file the exporter cannot read (a YAML syntax error, a key written twice in one mapping) is exit 2 naming that file, and nothing is written: the refusal every conf.d tool shares. A single file over 512 KiB is exit 1 naming that file, again with nothing written. The 512 KiB counts the bytes of the values, the way Kubernetes validates a ConfigMap's size and today's assembler checks its 1 MiB.
 2. **Shard boundaries come from the keys, not from sizes.** With the keys sorted, a shard ends after every key whose SHA-256, first 16 bits, is 0 modulo 64: 64 files a shard on average. A shard over 512 KiB is split in two at its middle key, again until none is. Because a boundary depends only on keys, changing one file's content renames only the shard it is in; adding or removing a file touches only the shards around it. The path encoding's marker key (`.da-confd-encoding`) goes in the first shard only: when two sources of a projected volume hold the same key, one silently overwrites the other.
 3. **Names come from the content.** Each shard is named `threshold-config-<hash>`, the hash taken over all of the shard's keys and contents, sorted. A shard whose content did not change keeps its name, so re-running the assembler creates no new object.
 4. **A helm values fragment; ConfigMaps first, then the upgrade.** The assembler also writes a values file holding only `thresholdConfig.configMaps: [<name>, …]`. The deploy step creates those ConfigMaps with server-side apply first, then runs `helm upgrade -f <that file>`. The other way round, new pods wait in creation and start once the ConfigMaps exist; the risk is `helm upgrade --wait` / `--atomic`, which can time out, and roll back.
 5. **Every reader mounts the same projected volume, and every source is required.** The exporter Deployment, the config-validation CronJob and the Vector chart's log-projection generator all mount a projected volume from this list, one source per name, none `optional`. With a shard missing the pod does not start, rather than starting with half the tree. An empty list fails the chart render, saying why. The `checksum/config` annotation goes: the names carry the hash. Once the log-projection generator reads the mount, its Role no longer needs to read this ConfigMap. The emptyDir the exporter decodes into gets a `sizeLimit` the chart works out from the list's length, instead of a fixed 16 Mi.
 6. **What makes the rolling restart safe.** Today's `replicaCount: 2`, `maxUnavailable: 0`, `maxSurge: 1` and the PodDisruptionBudget rendered when `replicaCount > 1` stay. A new pod whose first load fails exits (today's behaviour), restarts over and over and is never ready; the old pods stay, because of `maxUnavailable: 0`, and keep serving, and the rollout stops there until its deadline, without rolling back. A single file that fails to parse is skipped by the exporter today, which still becomes ready; item 1 stops that before the deploy.
-7. **Old shards are kept for a grace period before deletion.** The deploy step gives the ConfigMaps a common label; one inside the grace period (7 days by default), or still in the current list, is kept, and the deploy step deletes the rest. They are kept for rollbacks: the pods that `helm rollback` (the Deployment is helm's, so this is the main way back) and `kubectl rollout undo` create need the old ConfigMaps and cannot start without them.
+7. **Old shards are kept for a grace period before deletion.** The assembler labels every shard `dynamic-alerting.io/config-shard`, its value the name prefix (`threshold-config` by default); one inside the grace period (7 days by default), or still in the current list, is kept, and the deploy step deletes the rest. They are kept for rollbacks: the pods that `helm rollback` (the Deployment is helm's, so this is the main way back) and `kubectl rollout undo` create need the old ConfigMaps and cannot start without them.
 8. **The other writers and readers follow.** `da-tools patch-config` no longer patches the ConfigMap (it is immutable and its name is not fixed); it changes the conf.d file, which goes out through the same deploy flow. The command-line tools that read the configuration from the API under the fixed name `threshold-config` (`batch_diagnose`, `analyze_rule_pack_gaps`, `gitops-check`) list the shards by item 7's label instead, or read the local conf.d.
 
-The intended shape of the deploy step (a design; there is no implementation to compare it with yet):
+The intended shape of the deploy step (the values fragment is the format the assembler writes today, with made-up shard names; the volume is a design the chart does not implement yet):
 
 ```yaml
 # the values fragment the assembler writes
 thresholdConfig:
   configMaps:
-    - threshold-config-3f9a1c2b7d
-    - threshold-config-8e04d6a1f2
+    - "threshold-config-3f9a1c2b7d"
+    - "threshold-config-8e04d6a1f2"
 
 # the volume the chart renders
 volumes:
