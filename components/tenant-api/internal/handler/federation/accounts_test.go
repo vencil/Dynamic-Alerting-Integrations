@@ -64,7 +64,7 @@ func newLogsFederationDeps(t *testing.T, rbacYAML string, tenantFiles map[string
 // id, 1000) and the logs capability.
 func TestCreateFederationToken_LogsCapabilityEmbedsAccountID(t *testing.T) {
 	t.Parallel()
-	d, configDir := newLogsFederationDeps(t, platformAdminRBAC, nil)
+	d, configDir := newLogsFederationDeps(t, platformAdminRBAC, tenantFiles("tenant-alpha"))
 
 	body := `{"tenant_id":"tenant-alpha","capability":"logs"}`
 	w := executeWithRBAC(t, CreateFederationToken(d), fedReq(t, "POST", "/api/v1/federation/tokens", "", "", body))
@@ -91,7 +91,7 @@ func TestCreateFederationToken_LogsCapabilityEmbedsAccountID(t *testing.T) {
 // the same tenant share one account_id (the id is allocate-once).
 func TestCreateFederationToken_LogsAllocationIsIdempotent(t *testing.T) {
 	t.Parallel()
-	d, _ := newLogsFederationDeps(t, platformAdminRBAC, nil)
+	d, _ := newLogsFederationDeps(t, platformAdminRBAC, tenantFiles("tenant-x"))
 
 	issue := func() uint32 {
 		body := `{"tenant_id":"tenant-x","capability":"logs"}`
@@ -120,7 +120,7 @@ func TestCreateFederationToken_LogsAllocationIsIdempotent(t *testing.T) {
 // Capability:"metrics").
 func TestCreateFederationToken_DefaultCapabilityIsMetrics(t *testing.T) {
 	t.Parallel()
-	d, _ := newLogsFederationDeps(t, platformAdminRBAC, nil)
+	d, _ := newLogsFederationDeps(t, platformAdminRBAC, tenantFiles("tenant-alpha"))
 
 	body := `{"tenant_id":"tenant-alpha"}`
 	w := executeWithRBAC(t, CreateFederationToken(d), fedReq(t, "POST", "/api/v1/federation/tokens", "", "", body))
@@ -246,6 +246,7 @@ func TestCreateFederationToken_LogsAllocatorErrorMapping(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			d := &handler.Deps{
+				ConfigDir:  tenantConfigDir(t, "tenant-alpha"),
 				RBAC:       newRBACManager(t, platformAdminRBAC),
 				Federation: fed,
 				Accounts:   account.NewAllocator(fakeRegistryWriter{err: tc.err}, nil),

@@ -51,7 +51,7 @@ func newTestFederation(t *testing.T) *token.Manager {
 func TestCreateFederationToken_Success(t *testing.T) {
 	t.Parallel()
 	rbacMgr := newRBACManager(t, fedAdminRBAC)
-	d := &handler.Deps{RBAC: rbacMgr, Federation: newTestFederation(t)}
+	d := &handler.Deps{ConfigDir: tenantConfigDir(t, "tenant-alpha"), RBAC: rbacMgr, Federation: newTestFederation(t)}
 
 	req := httptest.NewRequest("POST", "/api/v1/federation/tokens",
 		bytes.NewBufferString(`{"tenant_id":"tenant-alpha","description":"grafana pull"}`))
@@ -331,7 +331,7 @@ func TestListFederationTokens_RejectsInvalidTenantID(t *testing.T) {
 func TestCreateFederationToken_RateLimited(t *testing.T) {
 	t.Parallel()
 	rbacMgr := newRBACManager(t, fedAdminRBAC)
-	d := &handler.Deps{RBAC: rbacMgr, Federation: newTestFederation(t)}
+	d := &handler.Deps{ConfigDir: tenantConfigDir(t, "tenant-burst"), RBAC: rbacMgr, Federation: newTestFederation(t)}
 	h := wrapWithRBACMiddleware(CreateFederationToken(d), rbacMgr, rbac.PermRead, nil)
 
 	var last *httptest.ResponseRecorder

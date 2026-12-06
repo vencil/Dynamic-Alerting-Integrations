@@ -77,7 +77,7 @@ func TestCreateFederationToken_OverBodyCapIs413AndIssuesNothing(t *testing.T) {
 	}
 
 	mgr := newRBACManager(t, fedAdminRBAC)
-	d := &handler.Deps{RBAC: mgr, Federation: newTestFederation(t), MaxBodyBytes: limit}
+	d := &handler.Deps{ConfigDir: tenantConfigDir(t, bodyCapTenant), RBAC: mgr, Federation: newTestFederation(t), MaxBodyBytes: limit}
 	assertPayloadTooLarge(t, post(d, mgr, overCap))
 	recs, err := d.Federation.List(bodyCapTenant)
 	if err != nil {

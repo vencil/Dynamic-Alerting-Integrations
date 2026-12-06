@@ -47,16 +47,17 @@
 #                                  that run the image with the jars in <dir>
 #                                  on its classpath — exactly when the registry
 #                                  entry has `jars:`. <dir> holds those jars,
-#                                  checked against the registry's sha256 here
-#                                  (fetched as fetch_jar says).
+#                                  copied from the repo and checked against the
+#                                  registry's sha256 here (as copy_jar says).
 # and may call cannot_run, run_container and wait_until; $CAP prefixes every
 # container name and $NET is the network.
 #
-# Needs: docker, curl, sha256sum, python3 with pyyaml + jsonschema; da-read and
+# Needs: docker, curl (scrapes only), sha256sum, python3 with pyyaml + jsonschema; da-read and
 # da-crdecode for reading the rule pack (CI: scripts/ops/with_da_binaries.sh).
 # Exit: 0 ok / 1 finding / 2 could not run (docker missing, an image that
-# cannot be pulled, a server that never becomes ready, an exporter that never
-# reports it up — each by name, never as a finding).
+# cannot be pulled, a jar the repo lacks or holds with another sha256, a server
+# that never becomes ready, an exporter that never reports it up — each by
+# name, never as a finding).
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -177,71 +178,34 @@ pull() {
   cannot_run "could not pull $1 (image pull failed 3 times)"
 }
 
-# The jar cache (#4508): one file per jar, named by its sha256, so a stale CI
-# cache key costs a download, never a wrong jar. CI restores and saves this
-# directory with actions/cache (the exporter-capture job in ci.yml; a test
-# holds that path to this one). Only this pack's jars stay in it. The cache is
-# an optimisation and never decides the exit code: with no $HOME it is off,
-# and a cache that cannot be written is a warning.
-JAR_CACHE=${HOME:+$HOME/.cache/da-exporter-capture/$PACK/jars}
-# Where a jar is fetched from, in order, when the cache does not hold it.
-# Maven Central limits the heaviest consumers, and a CI runner's shared egress
-# is one: its 429s came on a job's FIRST request, so retrying harder does not
-# help (Sonatype asks for less traffic, not more tries). The GCS mirror of
-# Central (not an officially supported Google product, by its own page; no
-# SLA) comes first, Central last. Neither is
-# trusted: every byte is checked against the registry's sha256.
-JAR_SOURCES=("https://maven-central.storage-download.googleapis.com/maven2"
-             "https://repo1.maven.org/maven2")
+# A pack's jars are in the repo (#4508): scripts/ops/exporter_capture/<pack>/
+# jars/<sha256>.jar, one file per registry `jars:` entry. Nothing here
+# downloads: Maven Central rate-limits a CI runner's shared egress, and a
+# required check must not turn red for that. After a `jars:` change,
+# scripts/ops/fetch_exporter_capture_jars.sh (make exporter-capture-jars)
+# brings the directory in line; tests/ops/test_exporter_capture_runtime_wiring.py
+# holds it to the registry.
+JAR_DIR="$ROOT/scripts/ops/exporter_capture/$PACK/jars"
 
-# fetch_jar <dir> <group:artifact:version> <sha256>: the jar into <dir>, from
-# the cache or else the first source that serves it, kept only when its sha256
-# is the registry's. A jar that no source serves is "could not run"; one a
-# source serves with another sha256 is too, by the source's name — that is not
-# a download to retry elsewhere. Two entries that save as one file (another
-# group, or foo:1-2.0 beside foo-1:2.0) are refused: the second would replace
-# the first on the classpath.
-fetch_jar() {
-  local dir=$1 coords=$2 want=$3 group artifact version file path src n
+# copy_jar <dir> <group:artifact:version> <sha256>: the repo's jar into <dir>
+# as <artifact>-<version>.jar, only when its sha256 is the registry's. A jar
+# the repo lacks, or one that is not the registry's, is "could not run" by
+# name. Two entries that save as one file (another group, or foo:1-2.0 beside
+# foo-1:2.0) are refused: the second would replace the first on the classpath.
+copy_jar() {
+  local dir=$1 coords=$2 want=$3 group artifact version file src
   IFS=: read -r group artifact version <<<"$coords"
   file="$dir/$artifact-$version.jar"
   [[ -e "$file" ]] \
     && cannot_run "$coords and an earlier jars: entry both save as $artifact-$version.jar"
-  if [[ -n "$JAR_CACHE" && -f "$JAR_CACHE/$want" && "$(sha256sum "$JAR_CACHE/$want" | cut -d' ' -f1)" == "$want" ]]; then
-    cp "$JAR_CACHE/$want" "$file"
-  else
-    path="${group//.//}/$artifact/$version/$artifact-$version.jar"
-    for src in "${JAR_SOURCES[@]}"; do
-      for n in 1 2; do
-        curl -fsSL --max-time 60 -o "$file" "$src/$path" && break 2
-        [[ $n -lt 2 ]] && sleep 10
-      done
-      rm -f "$file"
-    done
-    [[ -e "$file" ]] || cannot_run "could not download $coords from ${JAR_SOURCES[*]}"
-    [[ "$(sha256sum "$file" | cut -d' ' -f1)" == "$want" ]] \
-      || cannot_run "$coords from $src is not the registry's (sha256 differs)"
-    if [[ -n "$JAR_CACHE" ]]; then
-      { mkdir -p "$JAR_CACHE" && cp "$file" "$JAR_CACHE/$want"; } 2>/dev/null \
-        || echo "exporter_capture_runtime: warning: could not cache $coords in $JAR_CACHE" >&2
-    fi
-  fi
+  src="$JAR_DIR/$want.jar"
+  [[ -f "$src" ]] \
+    || cannot_run "${src#"$ROOT/"} ($coords) is not in the repo: run make exporter-capture-jars PACK=$PACK"
+  [[ "$(sha256sum "$src" | cut -d' ' -f1)" == "$want" ]] \
+    || cannot_run "${src#"$ROOT/"} ($coords) is not the registry's (sha256 differs)"
+  cp "$src" "$file"
   chmod 644 "$file"
 }
-# Drop cached jars this pack no longer names (a version bump): the cache is
-# saved whole, so it would otherwise only grow.
-prune_jar_cache() {
-  local f keep
-  keep=" $(printf '%s' "${JARS[@]}" | awk '{print $2}' | tr '\n' ' ') "
-  [[ -n "$JAR_CACHE" && -d "$JAR_CACHE" ]] || return 0
-  for f in "$JAR_CACHE"/*; do
-    if [[ -f "$f" && "$keep" != *" ${f##*/} "* ]]; then
-      rm -f "$f" || true
-    fi
-  done
-  return 0
-}
-prune_jar_cache
 
 docker network create "$NET" >/dev/null || cannot_run "could not create the docker network"
 PORT_IN=$(capture_exporter_port)
@@ -264,7 +228,7 @@ for i in "${!IMAGES[@]}"; do
     mkdir -p "$WORK/$i.jars"
     chmod 755 "$WORK" "$WORK/$i.jars"
     while read -r coords sha; do
-      [[ -n "$coords" ]] && fetch_jar "$WORK/$i.jars" "$coords" "$sha"
+      [[ -n "$coords" ]] && copy_jar "$WORK/$i.jars" "$coords" "$sha"
     done <<<"${JARS[$i]}"
     mapfile -t jars < <(capture_jars_args "$WORK/$i.jars")
   fi
