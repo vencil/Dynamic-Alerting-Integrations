@@ -531,9 +531,12 @@ class TestOneRowIsWhatItWas:
 
     @pytest.mark.parametrize("rows", [[_row("west", _nan())], [_row(None, _nan())]],
                              ids=["one-cluster", "no-cluster-label"])
-    def test_only_nan_is_named_and_goes_to_manual_review(self, rows):
-        """#4618：序列在、值全是 NaN，與沒有序列分開說，並進人工審查。"""
-        _, rec = _analyze(rows, {"connections": 50}, _UPPER_MAP)
+    @pytest.mark.parametrize("mapping, current", [(_UPPER_MAP, {"connections": 50}),
+                                                  (_LOWER_MAP, {"hit_ratio": "0.90"})],
+                             ids=["upper", "lower"])
+    def test_only_nan_is_named_and_goes_to_manual_review(self, rows, mapping, current):
+        """#4618：序列在、值全是 NaN，與沒有序列分開說，並進人工審查（兩個方向）。"""
+        _, rec = _analyze(rows, current, mapping)
         assert type(rec) is tr.KeyRecommendation
         assert (rec.reason, rec.sample_count, rec.confidence) == (
             tr._NON_FINITE_MANUAL, 0, "LOW")

@@ -389,6 +389,13 @@ def main():
         """The notes above that apply to *key*, in that order."""
         return [n for n in (failed_note(key), non_finite_note(key)) if n]
 
+    def no_row_points(key):
+        """Points answered with no row at all — neither failed nor a value
+        that is not a number: the ones the no-data note is about. With
+        `caveats` they are still named (review of #4618)."""
+        return (total_samples - failed_per_key[key] - non_finite_per_key[key]
+                - all_stats[key]["count"])
+
     # 計算統計
     all_stats = {}
     for key in metrics:
@@ -409,7 +416,7 @@ def main():
         for caveat in caveats(key):
             print(f"  ⚠️  {caveat}")
         if stats["count"] == 0:
-            if caveats(key):
+            if not no_row_points(key):
                 print()
                 continue
             print(f"  ⚠️  無有效資料")
@@ -483,7 +490,8 @@ def main():
             suggestion = {"warning": None, "critical": None, "note": verdict}
         note = suggestion["note"]
         if caveats(key):
-            note = "；".join(caveats(key) + ([] if stats["count"] == 0 else [note]))
+            note = "；".join(caveats(key) + (
+                [] if stats["count"] == 0 and not no_row_points(key) else [note]))
         writer.writerow([
             key, info["unit"], stats["count"],
             stats["min"], stats["max"], stats["avg"],
