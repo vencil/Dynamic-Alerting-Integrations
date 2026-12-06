@@ -260,6 +260,15 @@ def discover_entries(source_dir: Path) -> "Tuple[List[Tuple[Path, Any]], str | N
     return out, selected
 
 
+def _held_as(label: str, path: Path) -> str:
+    """*path*'s own path in the source *label* names (POSIX), or the path
+    itself when it is not below it."""
+    try:
+        return path.relative_to(label).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def _file_sha256(path: Path) -> str:
     """Compute SHA-256 hex digest of a file."""
     h = hashlib.sha256()
@@ -573,6 +582,9 @@ def main() -> "int | Report":
     def _platform_dup(k: str) -> bool:
         return "/" not in k and is_platform_file(k, conflict_classes[k])
 
+    def _subtree_carrier(k: str) -> bool:
+        return "/" in k and conflict_classes[k.rsplit("/", 1)[-1]] == "defaults"
+
     real_conflicts = {k: v for k, v in conflicts.items() if not _platform_dup(k)}
     platform_dups = {k: v for k, v in conflicts.items() if _platform_dup(k)}
 
@@ -585,9 +597,24 @@ def main() -> "int | Report":
                     # (#1674) lists files whose names differ from the winner.
                     print(f"   {p.name} ← {lbl}")
 
-        if real_conflicts:
-            print(f"\n❌ {len(real_conflicts)} tenant conflict(s):")
-            for name, entries in real_conflicts.items():
+        # A subdirectory's `_defaults` two sources set is no tenant clash:
+        # it says which source's defaults that directory would get (#4570).
+        # Each source is listed under the file it holds — a `.yml` spelling
+        # is not the `.yaml` the conflict is keyed by.
+        carrier_conflicts = {k: v for k, v in real_conflicts.items() if _subtree_carrier(k)}
+        file_conflicts = {k: v for k, v in real_conflicts.items() if k not in carrier_conflicts}
+        if carrier_conflicts:
+            print(f"\n❌ {len(carrier_conflicts)} subdirectory defaults conflict(s): "
+                  f"two sources set the defaults of one directory, and no source "
+                  f"owns a subtree (only the root's `_defaults` is first-source-wins). "
+                  f"Keep it in one source:")
+            for name, entries in carrier_conflicts.items():
+                print(f"   {name.rsplit('/', 1)[0]}/:")
+                for lbl, p in entries:
+                    print(f"     {_held_as(lbl, p)} ← {lbl} (sha256:{_file_sha256(p)[:12]})")
+        if file_conflicts:
+            print(f"\n❌ {len(file_conflicts)} tenant conflict(s):")
+            for name, entries in file_conflicts.items():
                 print(f"   {name}:")
                 for lbl, p in entries:
                     sha = _file_sha256(p)[:12]
@@ -598,7 +625,7 @@ def main() -> "int | Report":
             return Report({
                 "status": "conflict",
                 "conflicts": {
-                    n: [{"source": l, "sha256": _file_sha256(p)}
+                    n: [{"source": l, "path": _held_as(l, p), "sha256": _file_sha256(p)}
                         for l, p in entries]
                     for n, entries in real_conflicts.items()
                 },
