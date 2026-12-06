@@ -164,15 +164,17 @@ DEFAULT_WARM_REF = "HEAD"
 # "Needs" is its time plus the key verdict's reserve (_gsvc_child
 # VERDICT_RESERVE_SECONDS): the container ends the verdict that much early.
 # The binding one is 2: the key verdict reads the whole tree on every write,
-# so the warm path is barely cheaper than the cold one, and on the reference
-# it needs more than half the deadline from about 2000 tenants (memory, 1,
-# gives out from about 3000). 1500 leaves about 20% of that half: hosted
-# runners and clusters differ in CPU speed by about a third. The
+# so the warm path is barely cheaper than the cold one. On the reference (1
+# CPU, the shipped static binaries: a cgo build's thread stacks count against
+# RLIMIT_DATA and read as memory it does not use, #4535) the worst warm write
+# needs 7.3 s at 2500 tenants and 8.4 s at 3000, of a 10 s half; no
+# judgement is cut for memory up to 3500. 2500 is the owner's target (#4535)
+# and leaves its 7.3 s room for a machine a third slower (9.8 s). The
 # `Generator Supported Scale` workflow measures it weekly; red there means
 # lower this number or make the judgement cheaper, nothing else. Exported as
 # da_generator_supported_tenants, so the platform alert divides by it and
 # repeats nothing.
-SUPPORTED_TENANTS = 1500
+SUPPORTED_TENANTS = 2500
 DEFAULT_WARM_SECONDS = 300.0
 DEFAULT_SELF_CHECK_SECONDS = 30.0
 DEFAULT_SELF_CHECK_TIMEOUT_SECONDS = 60.0
