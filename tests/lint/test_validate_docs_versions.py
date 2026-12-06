@@ -2728,8 +2728,7 @@ def test_no_file_is_written_when_a_later_target_is_this_process_stdout(tmp_path)
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {b}: is this process's standard stream"
-        " — internal output path, this is a bug or an unwritable workspace"
-        " (the file is unchanged)"], proc.stderr
+        " — internal output path, this is a bug or an unwritable workspace"], proc.stderr
     assert a.read_text(encoding="utf-8") == "bilingual-1%20pairs\n"
     assert b.read_text(encoding="utf-8") == "bilingual-1%20pairs\n"
 

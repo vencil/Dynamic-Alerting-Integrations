@@ -558,8 +558,7 @@ def test_a_refused_pack_leaves_the_other_stale_packs_alone(tmp_path):
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {target}: is this process's standard stream"
-        " — internal output path, this is a bug or an unwritable workspace"
-        " (the file is unchanged)"], proc.stderr
+        " — internal output path, this is a bug or an unwritable workspace"], proc.stderr
     assert other.read_bytes() == before[other]
     assert target.read_bytes() == before[target]
 

@@ -178,7 +178,6 @@ def test_a_refused_pack_is_rc2_and_writes_nothing(tmp_path):
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {target}: is this process's standard stream"
-        " — internal output path, this is a bug or an unwritable workspace"
-        " (the file is unchanged)"], proc.stderr
+        " — internal output path, this is a bug or an unwritable workspace"], proc.stderr
     for dst, before in stale.items():
         assert dst.read_bytes() == before, dst

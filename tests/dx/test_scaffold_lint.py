@@ -852,8 +852,7 @@ def test_a_config_that_is_this_process_stdout_writes_nothing(tmp_path, monkeypat
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {config}: is this process's standard stream"
-        " — internal output path, this is a bug or an unwritable workspace"
-        " (the file is unchanged)"], proc.stderr
+        " — internal output path, this is a bug or an unwritable workspace"], proc.stderr
     assert not (lint_dir / "check_dummy.py").exists()
     assert config.read_text(encoding="utf-8") == body
 

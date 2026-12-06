@@ -441,10 +441,26 @@ def _left_as_it_was(path: str, pre: Optional[os.stat_result]) -> Optional[bool]:
         return pre is None
     except OSError:
         return None
+    if not stat.S_ISREG(now.st_mode) or _is_an_output_stream(now):
+        return None
     if pre is None:
         return False
     return ((now.st_dev, now.st_ino, now.st_size, now.st_mtime_ns)
             == (pre.st_dev, pre.st_ino, pre.st_size, pre.st_mtime_ns))
+
+
+def _is_an_output_stream(st: os.stat_result) -> bool:
+    """Whether *st* is the file this process's standard output or error
+    writes to (#4325): what the tool prints — the error message itself
+    included — lands in it, so it is no longer as it was."""
+    for fd in (1, 2):
+        try:
+            o = os.fstat(fd)
+        except OSError:
+            continue
+        if (o.st_dev, o.st_ino) == (st.st_dev, st.st_ino):
+            return True
+    return False
 
 
 def write_operator_output(path: str, content: str, *, flag: Optional[str],
@@ -524,10 +540,11 @@ def check_repo_artifact(path: Any, *, flag: Optional[str] = None) -> str:
             except OSError:
                 continue
             if (o.st_dev, o.st_ino) == (st.st_dev, st.st_ino):
-                # Standard error is where this very message goes: once it is
-                # printed the file is no longer as it was — say nothing.
+                # Standard output or error: what this tool prints, the error
+                # message included, lands in it — say nothing. Only stdin
+                # (and nothing else) is still as it was.
                 raise OutputWriteError(p, OSError(None, "is this process's standard stream"), flag=flag,
-                                       previous_kept=None if fd == 2 else True)
+                                       previous_kept=None if _is_an_output_stream(st) else True)
     return p
 
 

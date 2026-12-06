@@ -289,3 +289,60 @@ def test_a_chmod_that_fails_after_an_in_place_write_says_nothing(tmp_path, monke
     assert target.read_text(encoding="utf-8") == "new\n"   # it was the in-place path
     assert info.value.previous_kept is None, str(info.value)
     assert not str(info.value).endswith((KEPT, CHANGED))
+
+
+# CodeRabbit on #4587: standard output is no file left as it was either (what
+# the tool prints lands in it); only stdin is. And the measurement of the
+# operator entry says nothing about a directory or an output stream.
+
+_STREAM_CHILD = r"""
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from _lib_output import write_repo_artifact, OutputWriteError, _left_as_it_was
+target, how, out = sys.argv[2], sys.argv[3], int(sys.argv[4])
+if how == "left":
+    os.write(out, repr(_left_as_it_was(target, os.stat(target))).encode())
+    raise SystemExit(0)
+try:
+    write_repo_artifact(target, "new\n", flag="-o")
+    os.write(out, b"written")
+except OutputWriteError as e:
+    os.write(out, repr(e.previous_kept).encode())
+"""
+
+
+def _stream_run(target, how: str, stdin=None, stdout=None, stderr=None) -> str:
+    r, w = os.pipe()
+    try:
+        subprocess.run(
+            [sys.executable, "-c", _STREAM_CHILD, str(REPO_ROOT / "scripts" / "tools"), str(target), how, str(w)],
+            pass_fds=(w,), timeout=60, stdin=stdin, stdout=stdout, stderr=stderr)
+    finally:
+        os.close(w)
+    with os.fdopen(r, "rb") as fh:
+        return fh.read().decode()
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stdin"])
+def test_a_standard_stream_target_is_unchanged_only_when_it_is_stdin(stream, tmp_path) -> None:
+    target = tmp_path / "f"
+    target.write_text("old\n", encoding="utf-8")
+    mode = "a" if stream == "stdout" else "r"
+    with open(target, mode, encoding="utf-8") as fh:
+        got = _stream_run(target, "write", **{stream: fh, "stderr": subprocess.DEVNULL})
+    assert got == ("None" if stream == "stdout" else "True"), got
+
+
+def test_left_as_it_was_says_nothing_about_a_file_that_is_standard_error(tmp_path) -> None:
+    target = tmp_path / "f"
+    target.write_text("old\n", encoding="utf-8")
+    with open(target, "a", encoding="utf-8") as err:
+        assert _stream_run(target, "left", stderr=err) == "None"
+    assert _stream_run(target, "left", stderr=subprocess.DEVNULL) == "True"
+
+
+def test_left_as_it_was_says_nothing_about_a_directory_made_meanwhile(tmp_path) -> None:
+    from _lib_output import _left_as_it_was
+    d = tmp_path / "d"
+    d.mkdir()
+    assert _left_as_it_was(str(d), None) is None
