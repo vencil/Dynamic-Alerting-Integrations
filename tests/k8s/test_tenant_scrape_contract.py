@@ -242,10 +242,11 @@ def _scrape_texts(block: str) -> list[str]:
     return []
 
 
-def _documented_scrape_jobs() -> tuple[list[tuple[str, dict]], set[str]]:
-    """Every job of every scrape-config snippet under docs/, and the docs
-    with a snippet Prometheus' loader refuses."""
-    jobs, refused = [], set()
+def _documented_scrape_configs() -> tuple[list[tuple[str, list[dict]]], set[str]]:
+    """(doc, its jobs) for every scrape-config snippet under docs/ — one
+    snippet, one prometheus.yml — and the docs with a snippet Prometheus'
+    loader refuses."""
+    configs, refused = [], set()
     for path in repo_files(".md"):
         rel = path.relative_to(REPO).as_posix()
         if not rel.startswith("docs/"):
@@ -253,23 +254,42 @@ def _documented_scrape_jobs() -> tuple[list[tuple[str, dict]], set[str]]:
         for block in _YAML_BLOCK.findall(path.read_text(encoding="utf-8")):
             for text in _scrape_texts(block):
                 try:
-                    jobs += [(rel, j) for j in gate.parse_scrape_jobs(text)]
+                    configs.append((rel, gate.parse_scrape_jobs(text)))
                 except gate._lib_consumer_read.InputRefused:
                     refused.add(rel)
-    return jobs, refused
+    return configs, refused
 
 
-def test_every_documented_platform_job_is_named_after_its_service():
-    jobs, refused = _documented_scrape_jobs()
+def _teaches_a_platform_job(job: dict) -> bool:
+    """A job reaching platform Services: by name, or by keeping their label."""
+    return bool(gate.platform_services_targeted(job)) or job["platform_label"] == "keep"
+
+
+def test_every_documented_platform_job_keeps_the_platform_contract():
+    configs, refused = _documented_scrape_configs()
     assert refused == _NOT_PROMETHEUS, (
         "a docs/ scrape_configs snippet Prometheus refuses must be ledgered in "
         "_NOT_PROMETHEUS, and an entry that loads must leave it", refused ^ _NOT_PROMETHEUS)
-    targeting = [(doc, j) for doc, j in jobs if gate.platform_services_targeted(j)]
-    assert {doc for doc, _j in targeting} == _TEACH_PLATFORM_JOBS, (
+    teaching = {doc for doc, jobs in configs if any(map(_teaches_a_platform_job, jobs))}
+    assert teaching == _TEACH_PLATFORM_JOBS, (
         "the docs teaching a platform scrape job changed — a snippet that no longer names "
-        "its target is no longer judged", {doc for doc, _j in targeting} ^ _TEACH_PLATFORM_JOBS)
-    assert [(doc, e) for doc, j in targeting
-            for e in gate.platform_job_name_contract([j])] == []
+        "its target is no longer judged", teaching ^ _TEACH_PLATFORM_JOBS)
+    assert [(doc, e) for doc, jobs in configs
+            for e in gate.platform_scrape_contract(jobs)] == []
+
+
+def test_every_documented_tenant_job_leaves_platform_services_to_the_platform_job():
+    # A doc shows its tenant job and its platform job in separate snippets
+    # (and alternative tenant jobs side by side), so each documented tenant
+    # job is judged beside the lab's platform job: kept by both, a platform
+    # chart in a tenant namespace reads `job="tenant-exporters"` and every
+    # up{job="<Service>"} platform alert loses it (PLATFORM-DOUBLE-SCRAPE, #4582).
+    (platform,) = [j for j in gate.load_repo_jobs() if j["platform_label"] == "keep"]
+    tenant_jobs = [(doc, j) for doc, jobs in _documented_scrape_configs()[0]
+                   for j in jobs if j["writes_tenant"]]
+    assert tenant_jobs
+    assert [(doc, e) for doc, j in tenant_jobs
+            for e in gate.platform_scrape_contract([j, platform])] == []
 
 
 _PLATFORM_STATIC = (
@@ -367,3 +387,45 @@ def test_a_job_label_dropped_by_relabel_is_red(relabel):
     text = _PLATFORM_STATIC + "    relabel_configs:\n" + relabel
     errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(text))
     assert any("set from a source label" in e or "None" in e for e in errors), errors
+
+
+# ── platform Services by address, and tenant jobs keeping them (#4582) ─────
+
+def test_a_platform_service_scraped_by_its_address_is_red():
+    # the VIP is one target for every replica: a dead one never reads up 0 and
+    # ThresholdExporterTooFewReplicas (count of up == 1 below 2) fires for a healthy pair
+    errors = gate.platform_scrape_contract(gate.parse_scrape_jobs(_PLATFORM_STATIC))
+    assert [e for e in errors if e.startswith("PLATFORM-STATIC-TARGET")], errors
+    # ... by name through Kubernetes SD it is not an address
+    assert not [e for e in gate.platform_scrape_contract(gate.parse_scrape_jobs(_PLATFORM_SD))
+                if e.startswith("PLATFORM-STATIC-TARGET")]
+
+
+def test_the_repo_config_keeps_the_platform_contract():
+    assert gate.platform_scrape_contract(gate.load_repo_jobs()) == []
+
+
+_TENANT_JOB = (
+    "scrape_configs:\n"
+    "  - job_name: \"tenant-exporters\"\n"
+    "    kubernetes_sd_configs:\n"
+    "      - role: endpointslice\n"
+    "    relabel_configs:\n"
+    "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]\n"
+    "        action: keep\n        regex: \"true\"\n"
+    "      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]\n"
+    "        action: drop\n        regex: \"platform\"\n"
+    "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]\n"
+    "        action: keepequal\n        target_label: __meta_kubernetes_endpointslice_port\n"
+    "      - source_labels: [__meta_kubernetes_namespace]\n        target_label: tenant\n")
+
+
+def test_a_tenant_job_keeping_platform_services_is_red_beside_the_platform_job():
+    (platform,) = [j for j in gate.load_repo_jobs() if j["platform_label"] == "keep"]
+    (tenant,) = gate.parse_scrape_jobs(_TENANT_JOB)
+    assert gate.platform_scrape_contract([tenant, platform]) == []
+    drop = ("      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]\n"
+            "        action: drop\n        regex: \"platform\"\n")
+    (keeping,) = gate.parse_scrape_jobs(_TENANT_JOB.replace(drop, ""))
+    errors = gate.platform_scrape_contract([keeping, platform])
+    assert [e for e in errors if e.startswith("PLATFORM-DOUBLE-SCRAPE")], errors

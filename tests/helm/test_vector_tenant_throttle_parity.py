@@ -4,9 +4,11 @@ WHY: every row of the tenant projection is one federation-gateway audit row,
 one per request, refused (429) ones included. helm/vector's `tenant_fair`
 throttle gives each tenant `tenantProjectionRatePerTenant` rows per
 `window_secs` so that a refused flood cannot fill the buffer every tenant
-shares. Admitted and refused rows share that budget, so this only bounds the
-numbers: with no refused rows, admitted traffic alone stays within the cap;
-a refused flood can still cut admitted rows. The two numbers live in two
+shares. Rows the gateway marked `admitted` have a budget of their own
+(tenant_fair keys on account_id and that class), so with the cap at least
+the gateway's per-tenant admission, admitted rows are never cut, even during
+a refused flood (the capture test in
+tests/shared/test_vector_tenant_sink_headers.py shows the separation). The two numbers live in two
 charts with no shared values, so this test reads both charts' defaults.
 
 WHAT IS CHECKED:

@@ -334,13 +334,15 @@ class TestProjectionEnabledShape:
     def test_fairness_throttle_is_keyed_per_tenant(self, repo_root: Path) -> None:
         """tenant_fair caps each tenant's rows per minute on the ONE shared
         sink, so a tenant's refused flood (every 429 is an audit row) cannot
-        fill the buffer every tenant shares. Keyed by account_id — without
-        the key it would be one budget for all tenants together."""
+        fill the buffer every tenant shares. Keyed by account_id and
+        quota_class (admitted vs refused, #4592) — without the account_id
+        part it would be one budget for all tenants together."""
         cfg = _vector_yaml(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
         tf = cfg["transforms"]["tenant_fair"]
         assert tf["type"] == "throttle"
         assert tf["inputs"] == ["tenant_valid"]
-        assert tf["key_field"] == "{{ account_id }}"
+        # Two budgets per tenant: admitted and refused rows (#4592).
+        assert tf["key_field"] == "{{ account_id }}-{{ quota_class }}"
         assert tf["window_secs"] == 60
         assert tf["threshold"] == 640
 
@@ -361,7 +363,7 @@ class TestProjectionEnabledShape:
         assert sink["uri"].endswith(
             "/insert/jsonline?_msg_field=message&_time_field=timestamp"
             "&_stream_fields=tenant_id,log_type,status"), sink["uri"]
-        assert sink["encoding"] == {"codec": "json", "except_fields": ["account_id"]}
+        assert sink["encoding"] == {"codec": "json", "except_fields": ["account_id", "quota_class"]}
         assert sink["framing"] == {"method": "newline_delimited"}
         headers = sink["request"]["headers"]
         assert headers == {"AccountID": "0{{ account_id }}", "ProjectID": "0"}, headers

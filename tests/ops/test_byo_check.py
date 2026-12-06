@@ -655,11 +655,47 @@ class TestJudgeStep2ThresholdExporterScrape:
         assert c["status"] == "warn"
         assert c["detail"] == "2 target(s), some targets DOWN"
 
+    def test_one_target_warns(self):
+        # #4582: a scrape of the Service address is one target for every replica
+        c = bc._judge_step2_threshold_exporter_scrape(_value("1"), None)
+        assert c["status"] == "warn"
+        assert "ThresholdExporterTooFewReplicas" in c["detail"]
+
     def test_empty_fail_no_caller_error(self):
         c = bc._judge_step2_threshold_exporter_scrape([], None)
         assert c["status"] == "fail"
         assert "caller_error" not in c  # a missing scrape job is a real violation, not transport
-        assert c["detail"] == "No threshold-exporter scrape job found"
+        assert c["detail"].startswith('No up{job="threshold-exporter"} series')
+
+    def test_step2_queries_what_the_platform_alerts_select(self):
+        """#4582: step 2 used a loose `job=~".*threshold.*|.*dynamic.*"`, so a scrape
+        job named otherwise passed while ThresholdExporterAbsent fired. It now
+        issues the selector the platform pack's threshold-exporter alerts read."""
+        seen = []
+
+        def _rec(prom_url, promql):
+            seen.append(promql)
+            return [], None
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = b"OK"
+        mock_resp.__enter__ = lambda s: s
+        mock_resp.__exit__ = MagicMock(return_value=False)
+        with patch("urllib.request.urlopen", return_value=mock_resp):
+            with _patch_http(_mock_http_get_json({"rules": ({"status": "success", "data": {"groups": []}}, None)})):
+                with patch.object(bc, "query_prometheus", side_effect=_rec):
+                    bc.check_prometheus(_args())
+        step2 = [q for q in seen if q.startswith("up{")]
+        assert step2 == [bc.THRESHOLD_EXPORTER_UP_QUERY], seen
+        import _lib_consumer_read as cr
+        exprs = {r["alert"]: r["expr"]
+                 for pack in cr.RULE_PACKS.files_under(Path(__file__).resolve().parents[2])
+                 for doc in cr.any_yaml_documents(str(pack)) if isinstance(doc, dict)
+                 for g in doc.get("groups", [])
+                 for r in g.get("rules", []) if "alert" in r}
+        for alert in ("ThresholdExporterDown", "ThresholdExporterAbsent", "ThresholdExporterTooFewReplicas"):
+            assert bc.THRESHOLD_EXPORTER_UP_QUERY in exprs[alert], alert
+        assert exprs["ThresholdExporterTooFewReplicas"].strip().endswith(
+            f"< {bc.THRESHOLD_EXPORTER_MIN_REPLICAS}"), exprs["ThresholdExporterTooFewReplicas"]
 
 
 class TestJudgeStep2UserThresholdMetrics:

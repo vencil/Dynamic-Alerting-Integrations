@@ -58,7 +58,7 @@ N:1 的一個常見情形是同一個租戶跑在好幾個叢集。這時每台 
 
 加在抓共用實例的那個 scrape job 下。`metric_relabel_configs` 在 `relabel_configs` 之後套用，所以會蓋過從 namespace 寫進去的 `tenant`。
 
-範例沿用 tablespace 序列只為示範寫法。Oracle 與 DB2 的 tablespace 使用率請改用 `_partition_owners`，**兩者不能用在同一批序列上**：relabel 在抓取時就改掉 `tenant`，宣告的鍵（擁有者、instance、tablespace）對不上任何序列，分區不會移轉；擁有者還有其他 tablespace 序列時（例如下面留給擁有者的 `SYSTEM`），`PartitionOwnerUnmatched` 會對擁有者告警。
+範例沿用 tablespace 序列只為示範寫法。Oracle 與 DB2 的 tablespace 使用率請改用 `_partition_owners`，**兩者不能用在同一批序列上**：relabel 在抓取時就改掉 `tenant`，宣告的鍵（擁有者、instance、tablespace）對不上任何序列，分區不會移轉；擁有者在那個 instance 上還有其他 tablespace 序列時（例如下面留給擁有者的 `SYSTEM`），`PartitionOwnerUnmatched` 會對擁有者告警。
 
 
 ```yaml

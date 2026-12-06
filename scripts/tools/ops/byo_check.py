@@ -58,6 +58,18 @@ import _lib_metric_sources  # noqa: E402
 # The orchestrator's one query call: (rows, None) or (None, why).
 query_prometheus = instant_or_error
 
+#: Step 2: the exporter's targets, selected as the platform alerts select them
+#: (ThresholdExporterAbsent / Down / TooFewReplicas read `up{job="<Service name>"}`).
+#: A scrape job that leaves `job` as its own name yields no such series, so it
+#: fails here instead of passing a looser match while the alerts break (#4582).
+(THRESHOLD_EXPORTER_JOB,) = _lib_metric_sources.CHART_SERVICEMONITOR_JOBS[
+    _lib_metric_sources.THRESHOLD_EXPORTER_CHART]
+THRESHOLD_EXPORTER_UP_QUERY = f'up{{job="{THRESHOLD_EXPORTER_JOB}"}}'
+#: ThresholdExporterTooFewReplicas fires below this many `up == 1` series; a
+#: scrape of the Service address shows as one (#4582). Pinned to the alert by
+#: tests/ops/test_byo_check.py.
+THRESHOLD_EXPORTER_MIN_REPLICAS = 2
+
 #: Step 2b: how many user_threshold rows the exporter serves, replica-independent.
 THRESHOLD_ROWS_QUERY = f"count({collapse_replicas('user_threshold')})"
 
@@ -217,17 +229,32 @@ def _judge_step2_threshold_exporter_scrape(results, err):
         return _query_failed("step2_threshold_exporter_scrape", err)
     elif results:
         all_up = all(vector_sample(r) == 1 for r in results)
+        if not all_up:
+            return {
+                "check": "step2_threshold_exporter_scrape",
+                "status": "warn",
+                "detail": f"{len(results)} target(s), some targets DOWN",
+            }
+        if len(results) < THRESHOLD_EXPORTER_MIN_REPLICAS:
+            return {
+                "check": "step2_threshold_exporter_scrape",
+                "status": "warn",
+                "detail": f"{len(results)} target(s), all UP, but "
+                          "ThresholdExporterTooFewReplicas fires below "
+                          f"{THRESHOLD_EXPORTER_MIN_REPLICAS} — one target per pod "
+                          "is expected; a scrape of the Service address shows as one",
+            }
         return {
             "check": "step2_threshold_exporter_scrape",
-            "status": "pass" if all_up else "warn",
-            "detail": f"{len(results)} target(s), "
-                      + ("all UP" if all_up else "some targets DOWN"),
+            "status": "pass",
+            "detail": f"{len(results)} target(s), all UP",
         }
     else:
         return {
             "check": "step2_threshold_exporter_scrape",
             "status": "fail",
-            "detail": "No threshold-exporter scrape job found",
+            "detail": f"No {THRESHOLD_EXPORTER_UP_QUERY} series — the platform alerts "
+                      "select this job, so they read the exporter as absent",
         }
 
 
@@ -622,7 +649,7 @@ def check_prometheus(args):
     checks.append(c)
 
     # Step 2: threshold-exporter scrape
-    results, err = query_prometheus(prom_url, 'up{job=~".*threshold.*|.*dynamic.*"}')
+    results, err = query_prometheus(prom_url, THRESHOLD_EXPORTER_UP_QUERY)
     checks.append(_judge_step2_threshold_exporter_scrape(results, err))
 
     # Step 2b: user_threshold metrics present

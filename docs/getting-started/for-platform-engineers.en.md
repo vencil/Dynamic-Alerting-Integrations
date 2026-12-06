@@ -542,8 +542,10 @@ Benefits of this architecture: secrets never enter Git, automatic rotation via `
 
 threshold-exporter speaks HTTP only; it has no TLS flags. Its endpoints need no authentication: `/metrics` and `/api/v1/config` list tenant names and thresholds, and `/api/v1/tenants/simulate` takes POSTed trial runs. To protect it:
 
-- **Restrict the source inside the cluster**: the chart's NetworkPolicy restricts the port but not the source by default; set `networkPolicy.allowExternal: false` and fill in your scraper's namespace and pod labels to admit only your Prometheus (see the NetworkPolicy note in step 2 of the [BYO Prometheus integration guide](../integration/byo-prometheus-integration.md)).
-- **Your organization requires encryption in transit**: use a service mesh's mTLS. Connections between platform components are all HTTP (TLS at the outside entry point is terminated by the Ingress), and the mesh covers them all at once; in STRICT mode a client outside the mesh (for example a Prometheus that is not in it) cannot reach the exporter.
+- **Restrict the source inside the cluster**: the chart's NetworkPolicy restricts the port but not the source by default; set `networkPolicy.allowExternal: false` and fill in your scraper's namespace and pod labels to admit only your Prometheus (see the NetworkPolicy note in step 2 of the [BYO Prometheus integration guide](../integration/byo-prometheus-integration.en.md)).
+- **Your organization requires encryption in transit**: use a service mesh's mTLS and make it mandatory (in Istio, PeerAuthentication STRICT). Connections between platform components are all HTTP, and the mesh covers them all at once; TLS at the outside entry point is yours to configure on the Ingress (for example the tenant-api chart's `ingress.tls`, empty by default). Watch for:
+  - Istio's default PERMISSIVE mode accepts both plaintext and mTLS, so a client outside the mesh can still scrape the exporter in plaintext; under STRICT such a client (for example a Prometheus outside the mesh) cannot connect until it joins the mesh.
+  - The chart's egress NetworkPolicy allows only DNS, and it also applies to a sidecar in the same pod. With a sidecar mesh, add a second egress NetworkPolicy that allows the control plane (in Istio, istiod on TCP 15012), or the sidecar gets no certificate and the pod never becomes ready. NetworkPolicies are additive, so one extra policy is enough; the chart needs no change.
 
 **Alertmanager webhook client TLS:**
 

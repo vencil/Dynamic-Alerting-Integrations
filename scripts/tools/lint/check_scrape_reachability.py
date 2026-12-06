@@ -57,7 +57,12 @@ k8s/**. Each leaf is classified:
                           exactly once (PLATFORM-PER-POD, #3483: `role:
                           service` reaches one replica per scrape; an
                           endpointslice role without the annotated-port keep
-                          scrapes a pod once per Service port).
+                          scrapes a pod once per Service port), and a job
+                          scraping a platform Service by its address
+                          (PLATFORM-STATIC-TARGET, #4582: the VIP is one
+                          target for every replica). All of these are
+                          platform_scrape_contract, which also judges each
+                          doc's scrape snippets.
   REACHABLE-IF-EXPORTED tenant-exporters face: the job WOULD admit a db-* ns
                         annotated Service, but per-tenant targets only exist at
                         runtime and whether the exporter exposes this exact
@@ -887,6 +892,41 @@ def platform_job_name_contract(jobs: list[dict]) -> list[str]:
     return errors
 
 
+def _platform_static_target(jobs: list[dict]) -> list[str]:
+    """Errors for a job scraping a platform Service by its address (#4582).
+
+    A static target `threshold-exporter.<ns>.svc…:8080` is the Service VIP: one
+    target, each scrape landing on whichever replica the VIP picks. A dead
+    replica is invisible (ThresholdExporterDown fires only once every replica
+    behind the VIP is down), and ThresholdExporterTooFewReplicas — a count of
+    `up == 1` below 2 — fires for a healthy pair. Read off
+    ``_platform_targets`` (origin "static"), so it names exactly the targets
+    PLATFORM-JOB-NAME judges.
+    """
+    return [
+        f"PLATFORM-STATIC-TARGET: job '{j['job']}' scrapes the platform Service "
+        f"'{svc}' by its address — one target for every replica, so a dead "
+        "replica never reads up 0 and the replica-count alerts miscount. Keep "
+        f"Services labelled {PLATFORM_SCRAPE_LABEL}={PLATFORM_SCRAPE_VALUE} with "
+        "`role: endpointslice` instead. (#4582)"
+        for j in jobs
+        for svc, origin, _gj in _platform_targets(j) if origin == "static"]
+
+
+def platform_scrape_contract(jobs: list[dict]) -> list[str]:
+    """Errors for *jobs* — one prometheus.yml — breaking the scrape contract
+    the platform alerts select on (#1425 / #3483 / #4488 / #4553 / #4582).
+
+    Shared by this gate (the repo's raw config) and
+    tests/k8s/test_tenant_scrape_contract.py (each doc's scrape snippets,
+    taken as one config), so the docs cannot teach a platform job the lab
+    does not keep — the role tenant_scrape_contract plays for tenant jobs.
+    """
+    return (_platform_double_scrape(jobs) + _platform_job_label(jobs)
+            + _platform_namespace_label(jobs) + _platform_per_pod(jobs)
+            + platform_job_name_contract(jobs) + _platform_static_target(jobs))
+
+
 def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) -> list[str]:
     """Errors for a job admitting the tenant-exporter face that breaks the
     scrape contract the tenant rule packs select on (#3720 / #3680).
@@ -1134,9 +1174,7 @@ def run_check(
     for cls, _reason in classes.values():
         counts[cls] += 1
 
-    errors: list[str] = (_platform_double_scrape(jobs) + _platform_job_label(jobs)
-                         + _platform_namespace_label(jobs) + _platform_per_pod(jobs) + platform_job_name_contract(jobs)
-                         + tenant_scrape_contract(jobs)
+    errors: list[str] = (platform_scrape_contract(jobs) + tenant_scrape_contract(jobs)
                          + (external_label_errors(prom_text) if prom_text is not None else []))
     infos: list[str] = []
 

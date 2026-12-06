@@ -36,14 +36,22 @@ its raw metric through :func:`record_expr`:
   threshold-exporter runs in; ``max by`` drops the cluster of the copy it came
   through, and the raw series keep their own ``da_cluster`` through the join.
 
-Two alerts (rule-packs/rule-pack-liveness.yaml) watch the declarations, both
-to the owner (their ``tenant`` is the owner):
+Three alerts (rule-packs/rule-pack-liveness.yaml) watch the declarations, all
+to the owner (their ``tenant`` is the owner). ``instance`` is a scrape address
+nothing can check before the series exist, so the last two compare it with
+what is scraped:
 
 * PartitionOwnerConflict — two rows for one partition (:func:`conflict_expr`).
-* PartitionOwnerUnmatched — a row no raw series of any partition metric
-  matches while the owner has partition series at all (:func:`unmatched_expr`):
-  ``instance`` is a scrape address nothing can check before the series exist;
-  an owner with none (its exporter not answering) is TenantExporterAbsent's.
+* PartitionOwnerUnmatched — the declared instance serves the owner's series
+  of the partition label, but none with the declared partition
+  (:func:`unmatched_expr`): a dropped or mistyped partition.
+* PartitionOwnerInstanceUnseen — no Oracle or DB2 exporter of the owner is
+  scraped at the declared instance (:func:`instance_unseen_expr`): a
+  mistyped address, a port of another exporter, a pod IP that changed. The
+  exporters are told by the liveness series the platform's presence registry
+  declares (:func:`liveness_selectors`). An exporter that answers while its
+  database does not fires neither: its liveness series stays, its partition
+  series go, and its own alerts say so.
 
 Regenerate after editing :data:`PARTITION_METRICS` or a template::
 
@@ -98,7 +106,7 @@ PARTITION_METRICS: dict[str, tuple[tuple[str, str, str], ...]] = {
 
 LIVENESS_PACK = Path(RULE_PACKS.directory) / RULE_PACKS.file_name("liveness")
 
-#: The maintenance clause both alerts end in (they are `maintenance: mute`),
+#: The maintenance clause all three alerts end in (they are `maintenance: mute`),
 #: spelled as dx/generate_rulepack_derived.py MAINTENANCE_TAIL spells it —
 #: tests/rulepacks/test_partition_owner.py holds the two equal.
 _MAINTENANCE_TAIL = 'unless on(tenant)\n(user_state_filter{filter="maintenance"} == 1)'
@@ -175,29 +183,74 @@ def conflict_expr() -> str:
     ])
 
 
+def _label_metrics(label: str) -> str:
+    """The raw partition metrics that carry *label*, ``or``-ed."""
+    return " or ".join(m for rows in PARTITION_METRICS.values()
+                       for _r, m, lab in rows if lab == label)
+
+
+def _as_partition_instance(expr: str) -> str:
+    """*expr* with its ``instance`` copied into ``partition_instance``."""
+    return f'label_replace({expr}, "{INSTANCE_LABEL}", "$1", "instance", "(.*)")'
+
+
+def liveness_selectors() -> list[str]:
+    """The presence selectors of every pack in :data:`PARTITION_METRICS`, as
+    the platform's presence registry declares them
+    (rule-packs/threshold-registry.yaml ``presence:``, read through
+    _lib_exporter_presence) under the tenant-exporters job: one series per
+    exporter that is scraped and answers, whether or not its database does."""
+    import _lib_exporter_presence as presence  # noqa: PLC0415  (scripts/tools)
+    table = presence.presence_table()
+    out = []
+    for pack in PARTITION_METRICS:
+        entries = table.get(pack, ())
+        if not entries:
+            raise ValueError(f"pack {pack!r} has partition metrics but no presence entry")
+        out.extend(presence.selector(entry) for entry in entries)
+    return out
+
+
 def unmatched_expr() -> str:
     """PartitionOwnerUnmatched: a declaration no raw series of a partition
-    metric of its label matches, while the owner has partition series at all
-    (an exporter that is not answering is TenantExporterAbsent's, not a
-    declaration that matches nothing), outside the owner's maintenance."""
-    all_metrics = " or ".join(m for rows in PARTITION_METRICS.values() for _r, m, _l in rows)
+    metric of its label matches, while the declared instance does serve
+    series of that label under the owner (an instance with none is
+    PartitionOwnerInstanceUnseen's when its exporter is not there, and no
+    one's when only its database is down), outside the owner's maintenance."""
     branches = []
     for label in partition_labels():
-        metrics = " or ".join(m for rows in PARTITION_METRICS.values()
-                              for _r, m, lab in rows if lab == label)
+        metrics = _label_metrics(label)
         branches.append("\n".join([
             "(",
             f"  max by(tenant, {INSTANCE_LABEL}, {label}, {TARGET_LABEL}) ({INFO_METRIC}{{{label}!=\"\"}})",
             f"  unless on(tenant, {INSTANCE_LABEL}, {label})",
-            f'  label_replace({metrics}, "{INSTANCE_LABEL}", "$1", "instance", "(.*)")',
+            f"  {_as_partition_instance(metrics)}",
             ")",
+            f"and on(tenant, {INSTANCE_LABEL})",
+            _as_partition_instance(f"max by(tenant, instance) ({metrics})"),
         ]))
     return "\n".join([
         "(",
-        _indent("\nor\n".join(branches), 1),
+        _indent("\nor\n".join(f"(\n{_indent(b, 1)}\n)" for b in branches), 1),
         ")",
-        "and on(tenant)",
-        f"count by(tenant, da_cluster) ({all_metrics})",
+        _MAINTENANCE_TAIL,
+    ])
+
+
+def instance_unseen_expr() -> str:
+    """PartitionOwnerInstanceUnseen: a declared instance at which no Oracle
+    or DB2 exporter of the owner is scraped (no liveness series of the
+    owner carries that instance), outside the owner's maintenance."""
+    rows = "\nor\n".join(
+        f"max by(tenant, {INSTANCE_LABEL}) ({INFO_METRIC}{{{label}!=\"\"}})"
+        for label in partition_labels())
+    live = " or ".join(liveness_selectors())
+    return "\n".join([
+        "(",
+        _indent(rows, 1),
+        ")",
+        f"unless on(tenant, {INSTANCE_LABEL})",
+        _as_partition_instance(f"max by(tenant, instance) ({live})"),
         _MAINTENANCE_TAIL,
     ])
 
@@ -212,6 +265,7 @@ def rule_exprs() -> dict[tuple[Path, str, str], str]:
             out[(path, "record", record)] = record_expr(metric, label)
     out[(LIVENESS_PACK, "alert", "PartitionOwnerConflict")] = conflict_expr()
     out[(LIVENESS_PACK, "alert", "PartitionOwnerUnmatched")] = unmatched_expr()
+    out[(LIVENESS_PACK, "alert", "PartitionOwnerInstanceUnseen")] = instance_unseen_expr()
     return out
 
 
@@ -255,8 +309,9 @@ def main(argv: list[str] | None = None) -> int:
                         help=("依分區表改寫各規則的 expr" if zh
                               else "rewrite the rules' expr from the partition table"))
     parser.add_argument("--root", default=str(Path(__file__).resolve().parents[2]),
-                        help=("repo 根目錄（預設：本工作樹）" if zh
-                              else "repository root (default: this tree's)"))
+                        help=("改寫哪棵樹的規則包（預設：本工作樹）；presence 登錄一律讀本工作樹的" if zh
+                              else "the tree whose rule packs are rewritten (default: this tree's); "
+                                   "the presence registry is always read from this tree"))
     args = parser.parse_args(argv)
     stale = []
     texts: dict[Path, str] = {}

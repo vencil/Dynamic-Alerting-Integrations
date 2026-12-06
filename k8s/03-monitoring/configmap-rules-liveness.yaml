@@ -260,44 +260,79 @@ data:
     \ }} to more than one tenant\n      summary_zh: 租戶 {{ $labels.tenant }} 把 {{ $labels.partition_instance\
     \ }} 的同一個分區同時交給多個租戶\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: PartitionOwnerUnmatched\n    expr: \"(\\n  (\\n    max by(tenant,\
+    \  - alert: PartitionOwnerUnmatched\n    expr: \"(\\n  (\\n    (\\n      max by(tenant,\
     \ partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=\\\
-    \"\\\"})\\n    unless on(tenant, partition_instance, tablespace)\\n    label_replace(oracledb_tablespace_used_percent\
+    \"\\\"})\\n      unless on(tenant, partition_instance, tablespace)\\n      label_replace(oracledb_tablespace_used_percent\
     \ or db2_tablespace_used_percent, \\\"partition_instance\\\", \\\"$1\\\", \\\"\
-    instance\\\", \\\"(.*)\\\")\\n  )\\n)\\nand on(tenant)\\ncount by(tenant, da_cluster)\
-    \ (oracledb_tablespace_used_percent or db2_tablespace_used_percent)\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 30m\n   \
-    \ labels:\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
-    \ $labels.tenant }}'\n    annotations:\n      description: 'An entry of tenant\
-    \ {{ $labels.tenant }}''s _partition_owners hands tablespace {{ $labels.tablespace\
-    \ }} on instance {{ $labels.partition_instance }} to {{ $labels.partition_tenant\
-    \ }}, and no Oracle or DB2 tablespace series of tenant {{ $labels.tenant }} has\
-    \ that instance and tablespace. {{ $labels.partition_tenant }} gets no alert for\
-    \ it until one does. Compare the entry with the instance and tablespace labels\
-    \ the exporter''s series carry: instance is the scrape address, which changes\
-    \ when the scrape target is a pod IP and the pod is recreated. Remove the entry\
-    \ if the tablespace was dropped. A DB2 SMS or temporary tablespace is never served\
-    \ as db2_tablespace_used_percent, so an entry for one never matches: remove it.'\n\
-    \      description_zh: 租戶 {{ $labels.tenant }} 的 _partition_owners 有一個條目把實例 {{\
-    \ $labels.partition_instance }} 的 tablespace {{ $labels.tablespace }} 交給 {{ $labels.partition_tenant\
-    \ }}，但租戶 {{ $labels.tenant }} 沒有任何 Oracle 或 DB2 tablespace 序列帶這個 instance 與 tablespace。在對上之前，{{\
-    \ $labels.partition_tenant }} 收不到這個分區的告警。請拿條目和 exporter 序列上的 instance、tablespace\
-    \ label 比對：instance 是抓取位址，抓取目標是 pod IP 時 pod 重建就會改變。tablespace 已經刪除的話，移除這個條目。DB2\
+    instance\\\", \\\"(.*)\\\")\\n    )\\n    and on(tenant, partition_instance)\\\
+    n    label_replace(max by(tenant, instance) (oracledb_tablespace_used_percent\
+    \ or db2_tablespace_used_percent), \\\"partition_instance\\\", \\\"$1\\\", \\\"\
+    instance\\\", \\\"(.*)\\\")\\n  )\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'An entry of tenant {{ $labels.tenant }}''s _partition_owners\
+    \ hands tablespace {{ $labels.tablespace }} on instance {{ $labels.partition_instance\
+    \ }} to {{ $labels.partition_tenant }}, and that instance serves tablespace series\
+    \ of tenant {{ $labels.tenant }}, but none with that tablespace. {{ $labels.partition_tenant\
+    \ }} gets no alert for it until one does. Compare the entry''s tablespace with\
+    \ the tablespace labels the exporter''s series at that instance carry. Remove\
+    \ the entry if the tablespace was dropped. A DB2 SMS or temporary tablespace is\
+    \ never served as db2_tablespace_used_percent, so an entry for one never matches:\
+    \ remove it.'\n      description_zh: 租戶 {{ $labels.tenant }} 的 _partition_owners\
+    \ 有一個條目把實例 {{ $labels.partition_instance }} 的 tablespace {{ $labels.tablespace\
+    \ }} 交給 {{ $labels.partition_tenant }}，這個 instance 也送出了租戶 {{ $labels.tenant }}\
+    \ 的 tablespace 序列，就是沒有這個 tablespace。在對上之前，{{ $labels.partition_tenant }} 收不到這個分區的告警。請拿條目的\
+    \ tablespace 和該 instance 上 exporter 序列的 tablespace label 比對。tablespace 已經刪除的話，移除這個條目。DB2\
     \ 的 SMS 與暫存 tablespace 不會送出 db2_tablespace_used_percent，這種條目永遠對不上：移除它。\n     \
     \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: a _partition_owners entry matches no Oracle or DB2 tablespace series — compare\
-    \ its instance and tablespace with the exporter series'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}: a _partition_owners tablespace its instance does not serve — compare it\
+    \ with the exporter series'' tablespace labels'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：_partition_owners 的條目對不上任何 Oracle 或 DB2 tablespace 序列 — 拿條目的 instance、tablespace\
-    \ 與 exporter 序列比對'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }}：_partition_owners 的條目寫的 tablespace 在該 instance 上沒有序列 — 拿它和 exporter 序列的 tablespace\
+    \ label 比對'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: Tenant {{ $labels.tenant }} hands tablespace {{ $labels.tablespace\
     \ }} of {{ $labels.partition_instance }} to {{ $labels.partition_tenant }}, but\
-    \ no series of it is scraped\n      summary_zh: 租戶 {{ $labels.tenant }} 把 {{ $labels.partition_instance\
-    \ }} 的 tablespace {{ $labels.tablespace }} 交給 {{ $labels.partition_tenant }}，但抓不到這個分區的序列\n\
-    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ that instance serves no such tablespace\n      summary_zh: 租戶 {{ $labels.tenant\
+    \ }} 把 {{ $labels.partition_instance }} 的 tablespace {{ $labels.tablespace }}\
+    \ 交給 {{ $labels.partition_tenant }}，但該實例沒有這個 tablespace\n      tier: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: PartitionOwnerInstanceUnseen\n\
+    \    expr: \"(\\n  max by(tenant, partition_instance) (da_partition_owner{tablespace!=\\\
+    \"\\\"})\\n)\\nunless on(tenant, partition_instance)\\nlabel_replace(max by(tenant,\
+    \ instance) (query_interval{query=\\\"oracle_liveness\\\", job=\\\"tenant-exporters\\\
+    \"} or query_interval{query=\\\"db2_liveness\\\", job=\\\"tenant-exporters\\\"\
+    }), \\\"partition_instance\\\", \\\"$1\\\", \\\"instance\\\", \\\"(.*)\\\")\\\
+    nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
+    \n    for: 30m\n    labels:\n      maintenance: mute\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Tenant\
+    \ {{ $labels.tenant }}''s _partition_owners hands partitions of instance {{ $labels.partition_instance\
+    \ }}, and no Oracle or DB2 exporter of tenant {{ $labels.tenant }} is scraped\
+    \ at that instance (no liveness series carries it). The tenants it hands them\
+    \ to get no alert for any partition of it. instance is the scrape address, as\
+    \ the instance label of the exporter''s series has it: look for a typing mistake,\
+    \ a port that points at another exporter, or a pod IP that changed when the pod\
+    \ was recreated.'\n      description_zh: 租戶 {{ $labels.tenant }} 的 _partition_owners\
+    \ 交出了實例 {{ $labels.partition_instance }} 的分區，但在這個實例抓不到租戶 {{ $labels.tenant }}\
+    \ 的 Oracle 或 DB2 exporter（沒有任何 liveness 序列帶這個 instance）。拿到這些分區的租戶收不到其中任何一個的告警。instance\
+    \ 是抓取位址，與 exporter 序列的 instance label 相同：請查位址是否打錯、port 是否指到別的 exporter，或抓取目標是\
+    \ pod IP 而 pod 重建後變了。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: a _partition_owners instance with no Oracle or DB2 exporter\
+    \ — compare it with the exporter series'' instance label'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：_partition_owners 寫的 instance 上沒有該租戶的 Oracle 或 DB2 exporter — 拿它和 exporter\
+    \ 序列的 instance label 比對'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Tenant {{ $labels.tenant }} hands partitions of {{ $labels.partition_instance\
+    \ }}, but no Oracle or DB2 exporter of it is scraped at that instance\n      summary_zh:\
+    \ 租戶 {{ $labels.tenant }} 交出了 {{ $labels.partition_instance }} 的分區，但在這個實例抓不到它的\
+    \ Oracle 或 DB2 exporter\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"

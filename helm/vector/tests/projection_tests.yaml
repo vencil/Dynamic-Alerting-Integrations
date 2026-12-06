@@ -118,6 +118,33 @@ tests:
               assert_eq!(.query, "_time:5m")
               assert_eq!(.token_id, "tok-abc")
               assert!(is_string(.log_event_id), "join key kept")
+              # No `admitted` mark from the gateway: the row is refused-class.
+              assert_eq!(.quota_class, "refused")
+
+  # tenant_fair's budget class (#4592): the gateway's `admitted` mark makes the
+  # row admitted-class; the class keys the throttle but is in no stored field
+  # (not in the re-serialized message; the sink's except_fields drops it), and
+  # the mark itself is not on the tenant's allowlist.
+  - name: "the gateway's admitted mark sets the budget class, which is stored nowhere"
+    inputs:
+      - insert_at: demux
+        type: log
+        log_fields:
+          message: '{"tenant_id":"tenant-alpha","token_id":"tok-abc","method":"GET","path":"/select/logsql/query","status":200,"response_flags":"-","admitted":"true"}'
+          kubernetes.container_name: federation-gateway
+          kubernetes.pod_namespace: monitoring
+          kubernetes.pod_name: federation-gateway-7d9f-abcde
+          kubernetes.pod_node_name: node-7
+          kubernetes.pod_owner: ReplicaSet/federation-gateway-7d9f
+    outputs:
+      - extract_from: tenant_fair
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.quota_class, "admitted")
+              assert!(!exists(.admitted), "the gateway's mark is not a tenant field")
+              assert!(!contains(to_string(.message) ?? "", "quota_class"), "the class reached the stored message")
+              assert!(!contains(to_string(.message) ?? "", "admitted"), "the mark reached the stored message")
 
   # ── (iv) log_event_id is the SAME value in both copies ────────────────────
   # On-call joins a tenant's redacted row to the full 0:0 row by this id, so
