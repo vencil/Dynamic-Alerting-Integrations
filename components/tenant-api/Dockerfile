@@ -67,7 +67,12 @@ FROM alpine:3.24.4
 # /state: the default home of the dir state store (--state-store=dir, #2856).
 # Created here, owned by nonroot, so an empty named volume mounted on it
 # (try-local) inherits that ownership instead of root's.
-RUN apk add --no-cache git ca-certificates tzdata \
+# `apk upgrade` first: the base image's own packages lag the 3.24 repository
+# between point releases (#4432: alpine:3.24.4 ships libcrypto3 3.5.9-r0 and
+# busybox 1.37.0-r31, the repository already has 3.5.10-r0 and 1.37.0-r32), and
+# `apk add` alone leaves them as they are.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache git ca-certificates tzdata \
     && addgroup -S nonroot \
     && adduser  -S -G nonroot nonroot \
     && mkdir -p /state && chown nonroot:nonroot /state
