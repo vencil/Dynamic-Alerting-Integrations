@@ -705,12 +705,27 @@ def test_vendor_download_rejects_two_modes(argv: list[str]) -> None:
 # ── one version per action ──────────────────────────────────────────────────
 
 
+def _composite_steps() -> list[tuple[str, str, dict]]:
+    """(file, "runs", step) for every step with a `uses:` in a composite
+    action of this repository (.github/actions/*/action.yml): their `uses:`
+    run in the jobs that call them, so they are held to the same version
+    (#4327)."""
+    out = []
+    for p in sorted(_REPO.glob(".github/actions/*/action.y*ml")):
+        for step in (_load(p).get("runs") or {}).get("steps") or []:
+            if isinstance(step, dict) and "uses" in step:
+                out.append((p.relative_to(_REPO).as_posix(), "runs", step))
+    assert out, "no `uses:` steps found in any composite action"
+    return out
+
+
 def test_each_action_is_used_at_a_single_version() -> None:
     """Two majors of the same action = two behaviours, and the difference shows
-    up as 'this workflow does X, that one does Y' during an incident."""
+    up as 'this workflow does X, that one does Y' during an incident. A
+    composite action's steps count with the workflows' (#4327)."""
     refs: dict[str, set[str]] = defaultdict(set)
     where: dict[str, list[str]] = defaultdict(list)
-    for f, j, _job, step in _steps():
+    for f, j, step in [(f, j, st) for f, j, _job, st in _steps()] + _composite_steps():
         uses = str(step["uses"])
         if uses.startswith(("./", "docker://")) or "@" not in uses:
             continue

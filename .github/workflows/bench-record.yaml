@@ -50,7 +50,7 @@ jobs:
       # weaker than the PR gate's, but no step here touches the network via
       # git after checkout — dropping the token from .git/config is free.
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
@@ -72,7 +72,7 @@ jobs:
       # That is a cheap price for removing a shared mutable dependency from a
       # privileged job, so this is not merely appeasing the scanner.
       - name: Set up Go 1.26
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: false
@@ -143,7 +143,7 @@ jobs:
 
       - name: Checkout reference version
         if: steps.ref.outputs.ok == 'true'
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ steps.ref.outputs.sha }}
           path: .ref
@@ -430,7 +430,7 @@ jobs:
       # and expects that file. The paired files are additive.
       - name: Upload bench artifacts
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bench-baseline-${{ github.run_id }}
           path: |
@@ -481,7 +481,7 @@ jobs:
       actions: read   # gh run list / gh run download (prior nights' artifacts)
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
@@ -491,7 +491,7 @@ jobs:
       # workflow without `setup-python` first. That gap is being handled
       # separately; this job does not reproduce it.
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 

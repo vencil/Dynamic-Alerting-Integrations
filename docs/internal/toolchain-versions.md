@@ -38,9 +38,9 @@ Renovate（repo 根目錄 `renovate.json`，由 `.github/workflows/renovate.yaml
 | — | `sigstore/cosign-installer`、`anchore/sbom-action` | 仍會出現在 Dashboard，但每次都要打勾才開 PR（release.yaml：「bump deliberately」） |
 | — | `tests/**`、`test/**` 下的一切（`ignorePaths`） | bench Dockerfile 與 federation-e2e compose 由各自的綁定測試守，不交給 Renovate |
 
-⚠️ **這三個內建 manager 不做 digest／SHA pin**：全域 `pinDigests: true` 是給 #902 映像用的，對它們以 packageRule 關掉——否則第一次執行就會開一支把每個 `uses:` 改成 commit SHA、每個 `FROM` 加 `@sha256` 的 pin PR。要不要走 action SHA pin 是另一個決定，不是開 manager 的副作用。
+⚠️ **`dockerfile`、`devcontainer`、`pyenv` 不做 digest pin**：全域 `pinDigests: true` 是給 #902 映像用的，對它們以 packageRule 關掉——否則第一次執行就會開一支替每個 `FROM` 與 devcontainer feature 加 `@sha256` 的 pin PR。要不要 pin 是另一個決定，不是開 manager 的副作用。
 
-⛔ **例外：第三方 action 一律 pin 到 commit SHA**（owner 拍板）。非 `actions/*`、`github/*` 的 action 寫成 `owner/repo@<40 位 SHA> # vX.Y.Z`，`renovate.json` 只對這份清單打開 `pinDigests`，由 Renovate 同時更新 SHA 與版本註解。理由：tag 可以被上游改指（tj-actions/changed-files，2025），而這些 action 跑在拿得到 `packages: write`／`id-token: write`（release.yaml）、`RENOVATE_TOKEN` 或 Docker Hub 帳密的 job 裡。清單與 workflow 的綁定由 `tests/ops/test_renovate_config.py` 的 `test_third_party_actions_are_sha_pinned_and_renovate_keeps_them_so` 守——新增第三方 action 時要同一個 PR 加進清單並 pin SHA。
+⛔ **每個 action 一律 pin 到 commit SHA，`actions/*`、`github/*` 也一樣**（owner 拍板：第三方 D4-A；第一方 [#4327](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4327)，2026-12-06）。寫成 `owner/repo@<40 位 SHA> # vX.Y.Z`，`renovate.json` 對整個 github-actions manager 打開 `pinDigests`，由 Renovate 同時更新 SHA 與版本註解。理由：tag 可以被上游改指（tj-actions/changed-files，2025），而 workflow 跑在拿得到 `packages: write`／`id-token: write`（release.yaml）、`RENOVATE_TOKEN` 或 Docker Hub 帳密的 job 裡。機械守衛有兩道：zizmor 的 `unpinned-uses`（預設政策＝全部 hash-pin；`tests/shared/test_zizmor_pin.py` 不准關掉它），以及 `tests/ops/test_renovate_config.py` 的 `test_every_action_is_sha_pinned_and_renovate_keeps_it_so`（每處 `uses:` 都是 SHA＋三段式版號註解，且 Renovate 會維持釘版）。新增 action 時直接寫成 SHA＋註解，沒有清單要加。
 
 ## 對照表
 
