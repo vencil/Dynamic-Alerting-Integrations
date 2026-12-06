@@ -72,7 +72,7 @@ type: application
 # 0.10.2 — #4212: comments only (they ship in the package): the stuck-pod alert idiom they cite is now LogProjectionGeneratorStuck (helm/vector's projection gate and its ValidatingAdmissionPolicy were retired). No template logic or value change.
 # 0.10.3 — #4592: the audit log gains `admitted` ("true" once the request passed the per-tenant rate limiter, set by audit_extract.lua; unset for one refused before it). helm/vector's tenant projection keys its per-tenant budget on it. PATCH: no new value keys
 # 0.10.4 — #4432: auditLog.image.tag alpine3.24.4-1 -> alpine3.24.4-2 (audit-sidecar/Dockerfile runs `apk upgrade` before `apk add`, clearing the base image's libcrypto3 / libssl3 / busybox findings). No digest knob, so only the tag rolls the pods. PATCH: no value keys change. ⚠️ REQUIRES ACTION: rebuild audit-sidecar/Dockerfile and push it as alpine3.24.4-2 BEFORE upgrading, or logrotate hits ImagePullBackOff.
-version: 0.10.4
+version: 0.10.5
 # appVersion: pinned Envoy release
 appVersion: "v1.38.0"
 # kubeVersion: the deployment uses the native preStop.sleep lifecycle
