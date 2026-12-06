@@ -1991,3 +1991,66 @@ class TestSplitOutput:
         r = _run_split(d, out, shim=kubectl_shim, extra_args=["--name", "Threshold_Config"])
         assert r.returncode == 2 and "DNS-1123" in r.stderr, r.stderr
         assert not out.exists()
+
+
+_HAS_HELM = shutil.which("helm") is not None
+_CHART = REPO / "helm" / "threshold-exporter"
+
+
+def test_helm_present_when_required() -> None:
+    """Fail-closed guard: without helm, TestTheChartMountsTheAssemblersList
+    would skip with nothing red (#2955)."""
+    from _helm_gate import helm_required  # noqa: PLC0415
+    reason = helm_required()
+    if reason:
+        assert _HAS_HELM, f"{reason}: but no `helm` on PATH"
+
+
+@pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+class TestTheChartMountsTheAssemblersList:
+    """ADR-042 end to end: the values.yaml `--split-dir` writes, passed to the
+    chart with `-f`, mounts exactly the shards configmaps.yaml defines — the
+    two halves of the deploy step agree because one run wrote both."""
+
+    def _rendered(self, tmp_path, kubectl_shim):
+        import yaml  # noqa: PLC0415
+        d = _tree(tmp_path, [f"t-{i:04d}.yaml" for i in range(300)])
+        out = tmp_path / "split"
+        r = _run_split(d, out, shim=kubectl_shim)
+        assert r.returncode == 0, r.stdout + r.stderr
+        docs, names = _shards(out)
+        proc = subprocess.run(
+            ["helm", "template", "t", str(_CHART), "-f", str(out / "values.yaml"),
+             "--set", "configValidation.enabled=true"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=120,
+        )
+        assert proc.returncode == 0, proc.stderr
+        rendered = [x for x in yaml.safe_load_all(proc.stdout) if x]
+        return [doc["metadata"]["name"] for doc in docs], names, rendered
+
+    @staticmethod
+    def _config_sources(pod_spec) -> list[str]:
+        (vol,) = [v for v in pod_spec["volumes"] if v["name"] == "config"]
+        return [s["configMap"]["name"] for s in vol["projected"]["sources"]]
+
+    def test_every_reader_mounts_exactly_the_shards_the_manifest_defines(
+            self, tmp_path, kubectl_shim):
+        defined, listed, rendered = self._rendered(tmp_path, kubectl_shim)
+        assert len(defined) > 1 and listed == defined
+        (dep,) = [x for x in rendered if x["kind"] == "Deployment"]
+        assert self._config_sources(dep["spec"]["template"]["spec"]) == defined
+        (cron,) = [x for x in rendered if x["kind"] == "CronJob"]
+        spec = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        assert self._config_sources(spec) == defined
+        assert not [x for x in rendered if x["kind"] == "ConfigMap"
+                    and x["metadata"]["name"].startswith("threshold-config")], (
+            "the chart rendered a ConfigMap of its own beside the shards")
+
+    def test_the_decode_volume_is_sized_from_the_shard_count(
+            self, tmp_path, kubectl_shim):
+        defined, _, rendered = self._rendered(tmp_path, kubectl_shim)
+        (dep,) = [x for x in rendered if x["kind"] == "Deployment"]
+        limits = [v["emptyDir"].get("sizeLimit")
+                  for v in dep["spec"]["template"]["spec"]["volumes"] if "emptyDir" in v]
+        assert f"{len(defined) + 1}Mi" in limits, limits

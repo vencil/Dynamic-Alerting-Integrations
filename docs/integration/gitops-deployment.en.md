@@ -281,7 +281,7 @@ python3 scripts/ops/configmap_assemble.py \
   reads one mount. Over 1 MiB the assembly (and `gitops-check
   --kustomize-base`) refuses and names the largest files; for now the only
   remedy is smaller carriers.
-- **Split output, not deployable yet**
+- **Split output, deployable by hand with helm only**
   ([ADR-042](../adr/042-immutable-configmap-shards.en.md)): `python3
   scripts/ops/configmap_assemble.py --config-dir <conf.d> --split-dir <dir>`
   writes the tree as several `immutable: true` ConfigMaps of at most 512 KiB
@@ -292,8 +292,15 @@ python3 scripts/ops/configmap_assemble.py \
   the same bytes. Editing one file usually renames only the ConfigMap it is
   in; when its group of keys was halved for exceeding 512 KiB and the edit
   changes how it is halved, the other ConfigMaps of that group are renamed
-  too, and no other group's. A single file over 512 KiB is exit 1, named. ⚠️ The chart does not
-  read that list yet: keep deploying the single ConfigMap of `--output`.
+  too, and no other group's. A single file over 512 KiB is exit 1, named. To deploy, run
+  `kubectl apply --server-side --force-conflicts -f <dir>/configmaps.yaml`
+  first, then `helm upgrade <release> helm/threshold-exporter -f
+  <dir>/values.yaml`: with the list set, the exporter and the
+  config-validation CronJob mount every listed ConfigMap through one projected
+  volume, and the chart renders no ConfigMap of its own. ⚠️ Not covered yet:
+  the kustomize and helm pipelines `da-tools init` generates and the portal
+  wizards do not run the assembler; replaced shards are not deleted, so remove
+  them yourself (by the label `dynamic-alerting.io/config-shard`).
 
 ### Method B: Helm values overlay
 

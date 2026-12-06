@@ -12,7 +12,7 @@ lang: en
 
 ## Status
 
-✅ **Accepted** (2026-12-06). Being implemented: the assembler can write the shards and the values fragment (`configmap_assemble.py --split-dir`), and the chart does not read them yet; below, "today" means how main behaves as this is written, and "becomes" means the behaviour once it is implemented. When it lands, [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md) decision 5 and [ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md) are revised where they describe hot reload on Kubernetes.
+✅ **Accepted** (2026-12-06). Being implemented: the assembler can write the shards and the values fragment (`configmap_assemble.py --split-dir`), and the threshold-exporter chart reads that list (the exporter and the config-validation CronJob mount item 5's projected volume), still using the single ConfigMap when the list is empty; the pipelines `da-tools init` generates, Vector's log-projection and collecting old shards are not done yet; below, "today" means how main behaves as this is written, and "becomes" means the behaviour once it is implemented. When it lands, [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md) decision 5 and [ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md) are revised where they describe hot reload on Kubernetes.
 
 ## Decision
 
@@ -38,7 +38,7 @@ It comes down to eight things.
 7. **Old shards are kept for a grace period before deletion.** The assembler labels every shard `dynamic-alerting.io/config-shard`, its value the name prefix (`threshold-config` by default); one inside the grace period (7 days by default), or still in the current list, is kept, and the deploy step deletes the rest. They are kept for rollbacks: the pods that `helm rollback` (the Deployment is helm's, so this is the main way back) and `kubectl rollout undo` create need the old ConfigMaps and cannot start without them.
 8. **The other writers and readers follow.** `da-tools patch-config` no longer patches the ConfigMap (it is immutable and its name is not fixed); it changes the conf.d file, which goes out through the same deploy flow. The command-line tools that read the configuration from the API under the fixed name `threshold-config` (`batch_diagnose`, `analyze_rule_pack_gaps`, `gitops-check`) list the shards by item 7's label instead, or read the local conf.d.
 
-The intended shape of the deploy step (the values fragment is the format the assembler writes today, with made-up shard names; the volume is a design the chart does not implement yet):
+The intended shape of the deploy step (the values fragment is the format the assembler writes today, and the volume is the shape the chart renders from it; the shard names are made up):
 
 ```yaml
 # the values fragment the assembler writes
