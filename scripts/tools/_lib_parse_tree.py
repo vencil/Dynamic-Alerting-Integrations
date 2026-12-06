@@ -122,6 +122,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field as _field, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -257,6 +258,41 @@ class FileUnreadable(ParseTreeError):
         self.file = file
         self.kind = kind
         self.message = message
+
+
+@contextlib.contextmanager
+def scratch_root(prefix: str, command: str = SUBCOMMAND) -> Iterator[str]:
+    """A private temporary directory of this process for `da-guard <command>`
+    to run in (parse-tree's file mode, `run_files_raw`, a `write` dry run),
+    removed when the block ends: the one way such a directory is had
+    (`test_da_guard_scratch_dirs.py`).
+
+    A directory that cannot be had (a full disk, a file-size limit, an
+    unwritable TMPDIR) is ParseTreeError, as a da-guard that is not there
+    is: its answer could not be had (#4492), so the caller names it on one
+    line and exits 2, not a traceback for the crash handler. da-guard did
+    not run, so it is recorded as its tool fault (``exec_failed``, as
+    da-read's rule files are in #4296); :func:`scratch_failed` is the same
+    for a file the caller cannot put there."""
+    with scratch_dir(prefix, command) as root:
+        yield root
+
+
+def scratch_dir(prefix: str, command: str = SUBCOMMAND) -> "tempfile.TemporaryDirectory[str]":
+    """`scratch_root`'s directory as the `TemporaryDirectory` itself, for a
+    holder that keeps it past one block (removed when it is cleaned up or
+    collected). Raises as `scratch_root`."""
+    try:
+        return tempfile.TemporaryDirectory(prefix=prefix)
+    except OSError as e:
+        raise scratch_failed(command, "create a temporary directory", e) from e
+
+
+def scratch_failed(command: str, what: str, e: OSError) -> ParseTreeError:
+    """The ParseTreeError of a `scratch_root` step that failed (*what*: "write
+    its input there", say), its tool fault recorded."""
+    _fault(command, "exec_failed")
+    return ParseTreeError(f"cannot {what} for `da-guard {command}`: {e.strerror or e}")
 
 
 def run(root: Path | str, binary: Optional[str] = None,
