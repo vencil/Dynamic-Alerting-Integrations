@@ -66,6 +66,20 @@ victorialogs mode, jwt.audience MUST be `tenant-federation-logs`.
 {{- include "federation-gateway.validateRevokedSet" . }}
 {{- include "federation-gateway.validatePreflight" . }}
 {{- include "federation-gateway.validateInflightLimit" . }}
+{{- include "federation-gateway.validateRateLimit" . }}
+{{- end }}
+
+{{/*
+#4593: rateLimit.perTenant.maxDynamicDescriptors is gone. The per-tenant table
+is sized to never evict (files/envoy.yaml), so the key has nothing left to
+set. A value still present — e.g. carried by `helm upgrade --reuse-values`
+from an older release, where it was 1024 — fails the render instead of being
+silently ignored.
+*/}}
+{{- define "federation-gateway.validateRateLimit" -}}
+{{- if hasKey (.Values.rateLimit.perTenant | default dict) "maxDynamicDescriptors" }}
+{{- fail "federation-gateway: rateLimit.perTenant.maxDynamicDescriptors was removed (#4593): the per-tenant table now never evicts, because its keys are the verified tenant ids of tenants that exist. Delete it from your values. If an earlier release set it, upgrade with --reset-values and pass your other overrides again (--reuse-values and --reset-then-reuse-values both keep it); if it only came from the old chart's default via --reuse-values, --reset-then-reuse-values is enough." }}
+{{- end }}
 {{- end }}
 
 {{/*
