@@ -249,7 +249,7 @@ def _verdicts_of(load_node):
 
 def _load_as_root_defaults(data):
     """*data* 以 parse-tree 單檔模式、當成空 conf.d 的 `_defaults.yaml` 讀出的節點。"""
-    with tempfile.TemporaryDirectory(prefix="deprecate-rule-") as empty:
+    with _lib_parse_tree.scratch_root("deprecate-rule-") as empty:
         return _read_as(empty, "_defaults.yaml", data).node("_defaults.yaml")
 
 

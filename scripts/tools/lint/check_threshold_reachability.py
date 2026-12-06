@@ -79,6 +79,7 @@ from _lib_validation import i18n_text  # noqa: E402
 # read as Helm reads them (da-crdecode). This module reads no YAML itself.
 from _lib_parse_tree import FileUnreadable as _FileUnreadable  # noqa: E402
 from _lib_parse_tree import ParseTreeError as _ParseTreeError  # noqa: E402
+from _lib_parse_tree import scratch_root as _scratch_root  # noqa: E402
 
 
 class _GateViolation(RuntimeError):
@@ -673,11 +674,10 @@ def _parse_artifact(rel: str, data: bytes) -> dict:
     not the loader's selection, so no tree is walked. Raises
     `_lib_parse_tree.FileUnreadable` (bad syntax, several documents, a key
     written twice, a top level that is not a mapping …) and ParseTreeError."""
-    import tempfile  # noqa: PLC0415
     import _lib_parse_cache  # noqa: PLC0415
     root = conf_d_root(rel)
     inner = rel[len(root) + 1:] if root else rel
-    with tempfile.TemporaryDirectory(prefix="da-reach-") as empty:
+    with _scratch_root("da-reach-") as empty:
         return _lib_parse_cache.read_text_as(empty, inner, data)
 
 
@@ -1038,6 +1038,13 @@ def main(argv: list[str] | None = None) -> int:
         import _lib_consumer_read  # noqa: PLC0415
         if isinstance(exc, _lib_consumer_read.ConsumerReadError):
             print(f"ERROR: {_lib_consumer_read.error_text(exc)}", file=sys.stderr)
+            return EXIT_CALLER_ERROR
+        if isinstance(exc, _ParseTreeError):
+            # #4492: da-guard gave no answer (not there, failing, or no
+            # temporary directory to run it in): the environment, named.
+            from _lib_io import safe_label  # noqa: PLC0415
+            print("ERROR: da-guard did not answer, so nothing was judged: "
+                  f"{safe_label(' '.join(str(exc).split()))}", file=sys.stderr)
             return EXIT_CALLER_ERROR
         print(f"ERROR: reachability check crashed: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR

@@ -300,18 +300,22 @@ class _ConfdView:
                 + "); this tool reads the keys as files, and on a "
                 "case-insensitive filesystem they would be one file — rename "
                 "one of them.")
-        self._tmp = tempfile.TemporaryDirectory(prefix="patch-config-")
+        self._tmp = _lib_parse_tree.scratch_dir("patch-config-")
         self.root = self._tmp.name
         for key, text in data.items():
             if not _mountable(key):
                 continue  # not a ConfigMap key; the mount has no such file
             path = os.path.join(self.root, key)
-            with open(path, "wb") as fh:
-                # A value that is not a string (malformed data) fails here,
-                # as an unexpected error — never read as an empty key.
-                fh.write(("" if text is None else text).encode(
-                    "utf-8", "surrogateescape"))
-            os.chmod(path, 0o600)
+            try:
+                with open(path, "wb") as fh:
+                    # A value that is not a string (malformed data) fails here,
+                    # as an unexpected error — never read as an empty key.
+                    fh.write(("" if text is None else text).encode(
+                        "utf-8", "surrogateescape"))
+                os.chmod(path, 0o600)
+            except OSError as e:  # #4492: a full disk, a file-size limit
+                raise _lib_parse_tree.scratch_failed(
+                    _lib_parse_tree.SUBCOMMAND, "write the ConfigMap's keys out", e) from e
         self.tree = _lib_parse_tree.load(self.root, None, PARSE_TREE_TIMEOUT_S)
 
     def node(self, key):
@@ -742,13 +746,17 @@ def config_hash(files, mode="directory"):
     if mode == "single-file":
         data = files.get(LEGACY_KEY)
         return None if data is None else hashlib.sha256(data).hexdigest()
-    with tempfile.TemporaryDirectory(prefix="patch-config-identity-") as root:
+    with _lib_parse_tree.scratch_root("patch-config-identity-") as root:
         keys = sorted(k for k in files if _mountable(k))
         for key in keys:
             path = os.path.join(root, key)
-            with open(path, "wb") as fh:
-                fh.write(files[key])
-            os.chmod(path, 0o600)
+            try:
+                with open(path, "wb") as fh:
+                    fh.write(files[key])
+                os.chmod(path, 0o600)
+            except OSError as e:  # #4492: a full disk, a file-size limit
+                raise _lib_parse_tree.scratch_failed(
+                    _lib_parse_tree.SUBCOMMAND, "write the ConfigMap's keys out", e) from e
         # A filesystem that folds case (macOS, Windows) or rewrites a name
         # (a trailing dot) puts two keys in one file, where kubelet's mount
         # has two: its identity would be another tree's, and no pod would
