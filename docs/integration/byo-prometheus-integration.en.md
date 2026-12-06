@@ -180,7 +180,9 @@ scrape_configs:
   # ... your existing jobs ...
 
   # ⭐ Dynamic threshold engine
-  - job_name: "dynamic-thresholds"
+  # ⛔ The job name must be threshold-exporter: the platform alerts select up{job="threshold-exporter"};
+  # under another name ThresholdExporterAbsent fires forever and ThresholdExporterDown never fires.
+  - job_name: "threshold-exporter"
     scrape_interval: 15s
     # Method 1: Static configuration (simplest)
     static_configs:
@@ -213,14 +215,14 @@ scrape_configs:
 
 ```bash
 # Confirm target status is UP and threshold metrics are queryable
-curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{job="dynamic-thresholds"}' \
+curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{job="threshold-exporter"}' \
   | jq '.data.result[] | {instance: .metric.instance, up: .value[1]}'
 
 curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{component="mysql", metric="connection_usage_percent"}' \
   | jq '.data.result[] | {tenant: .metric.tenant, value: .value[1]}'
 ```
 
-**✅ Success Criteria**: The `dynamic-thresholds` job status is `up`, and `user_threshold` metrics are queryable.
+**✅ Success Criteria**: The `threshold-exporter` job status is `up`, and `user_threshold` metrics are queryable.
 
 ---
 

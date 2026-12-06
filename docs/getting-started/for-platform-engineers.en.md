@@ -597,8 +597,11 @@ volumes:
 
 ```yaml
 scrape_configs:
-  - job_name: "dynamic-thresholds"
+  # ⛔ The job name is fixed: the platform alerts select up{job="threshold-exporter"}
+  - job_name: "threshold-exporter"
     scheme: https
+    static_configs:
+      - targets: ["threshold-exporter.monitoring.svc.cluster.local:8080"]
     tls_config:
       ca_file: /etc/prometheus/tls/ca.crt
       # For mTLS, add client cert

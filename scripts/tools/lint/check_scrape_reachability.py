@@ -46,7 +46,9 @@ k8s/**. Each leaf is classified:
                           count as keeping it unless they drop the label, and
                           each job's namespace keep regex picks the namespaces
                           probed), a label-keeping job whose `job` is not
-                          the Service name (PLATFORM-JOB-LABEL), one that
+                          the Service name (PLATFORM-JOB-LABEL), a job scraping a platform
+                          Service by name under another `job` value
+                          (PLATFORM-JOB-NAME, #4553 — the docs' snippets too), one that
                           does not write `namespace` from the target's
                           namespace (PLATFORM-NAMESPACE, #4488: the
                           ServiceMonitor path writes it, and the platform
@@ -340,6 +342,17 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             # last `replace` onto `job` writes; None when it depends on a
             # source label (e.g. the Service name)
             "job_value": sc.get("job_name"),
+            # #4553: the platform Service a job scrapes by name — the first
+            # DNS label of each static target's host, and the literal regex a
+            # `keep` on the Service name selects (platform_services_targeted)
+            "static_hosts": [
+                str(t).rsplit(":", 1)[0].split(".", 1)[0]
+                for st in sc.get("static_configs", []) or []
+                for t in st.get("targets", []) or []],
+            "service_name_keeps": [],
+            # a job reading another path than /metrics (/federate, a blackbox
+            # /probe) does not scrape the component's own series (#4553)
+            "metrics_path": sc.get("metrics_path", "/metrics"),
             "name_rules": [],   # [(action, regex)] over __name__
             "label_rules": [],  # [(action, source_labels, regex)] other keep/drop
         }
@@ -429,7 +442,9 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                 continue
             if rc.get("action") != "keep":
                 continue
-            if src == ["__meta_kubernetes_service_annotation_prometheus_io_scrape"]:
+            if src == [SERVICE_NAME_META]:
+                job["service_name_keeps"].append(rc.get("regex", "(.*)"))
+            elif src == ["__meta_kubernetes_service_annotation_prometheus_io_scrape"]:
                 job["annotation_keep"] = rc.get("regex") == "true"
             elif src == [NAMESPACE_META]:
                 job["ns_keep_regex"] = rc.get("regex", "(.*)")
@@ -802,6 +817,49 @@ def _platform_per_pod(jobs: list[dict]) -> list[str]:
     return errors
 
 
+def platform_services_targeted(job: dict) -> list[str]:
+    """The platform Services *job* scrapes for their own /metrics, by name
+    (#4553): a static target
+    whose host's first DNS label is one, or a `keep` on the Service name whose
+    regex is exactly one. The names are the `job` values the platform
+    ServiceMonitors produce (``_lib_metric_sources.CHART_SERVICEMONITOR_JOBS``,
+    pinned to the rendered Services) — the same values the platform alerts
+    select, checked by ``operator_unportable``."""
+    if job["metrics_path"] != "/metrics":
+        return []   # a /federate or blackbox job: not the component's own series
+    names = set().union(*_lib_metric_sources.CHART_SERVICEMONITOR_JOBS.values())
+    return sorted(names.intersection(job["static_hosts"] + job["service_name_keeps"]))
+
+
+def platform_job_name_contract(jobs: list[dict]) -> list[str]:
+    """Errors for a job scraping a platform Service by name whose `job` label
+    is not that Service's name (#4553).
+
+    The platform alerts select `up{job="threshold-exporter"}` and so on. The
+    BYO doc taught `job_name: "dynamic-thresholds"` for threshold-exporter, so
+    ThresholdExporterAbsent fired forever and ThresholdExporterDown could
+    never fire. Shared by this gate (the repo's raw config) and
+    tests/k8s/test_tenant_scrape_contract.py (every documented scrape config),
+    so the docs cannot teach a name the alerts do not select.
+
+    ⚠️ Not modelled, so not judged: a job naming its target only by IP, a
+    non-literal Service-name regex (`a|b`), dns / file SD, a `job` set in
+    ``static_configs[].labels``, and a snippet that shows no target at all.
+    """
+    errors = []
+    for j in jobs:
+        for svc in platform_services_targeted(j):
+            # the Service-name relabel only names the job under Kubernetes SD
+            if (j["job_from_service_name"] and j["sd_roles"]) or j["job_value"] == svc:
+                continue
+            shown = "set from a source label" if j["job_value"] is None else f"'{j['job_value']}'"
+            errors.append(
+                f"PLATFORM-JOB-NAME: job '{j['job']}' scrapes the platform Service "
+                f"'{svc}' but its `job` label is {shown} — the platform alerts select "
+                f'up{{job="{svc}"}}, so they read it as absent. (#4553)')
+    return errors
+
+
 def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) -> list[str]:
     """Errors for a job admitting the tenant-exporter face that breaks the
     scrape contract the tenant rule packs select on (#3720 / #3680).
@@ -1050,7 +1108,8 @@ def run_check(
         counts[cls] += 1
 
     errors: list[str] = (_platform_double_scrape(jobs) + _platform_job_label(jobs)
-                         + _platform_namespace_label(jobs) + _platform_per_pod(jobs) + tenant_scrape_contract(jobs)
+                         + _platform_namespace_label(jobs) + _platform_per_pod(jobs) + platform_job_name_contract(jobs)
+                         + tenant_scrape_contract(jobs)
                          + (external_label_errors(prom_text) if prom_text is not None else []))
     infos: list[str] = []
 

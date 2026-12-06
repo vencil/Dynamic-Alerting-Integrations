@@ -180,7 +180,9 @@ scrape_configs:
   # ... 你現有的 jobs ...
 
   # ★ 動態閾值引擎
-  - job_name: "dynamic-thresholds"
+  # ⛔ job 名稱必須是 threshold-exporter：平台告警選 up{job="threshold-exporter"}，
+  # 取別的名字，ThresholdExporterAbsent 會一直響、ThresholdExporterDown 永遠不響。
+  - job_name: "threshold-exporter"
     scrape_interval: 15s
     # 方式一：靜態配置（最簡單）
     static_configs:
@@ -213,14 +215,14 @@ scrape_configs:
 
 ```bash
 # 確認 target 狀態為 UP 且閾值指標可查詢
-curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{job="dynamic-thresholds"}' \
+curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{job="threshold-exporter"}' \
   | jq '.data.result[] | {instance: .metric.instance, up: .value[1]}'
 
 curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{component="mysql", metric="connection_usage_percent"}' \
   | jq '.data.result[] | {tenant: .metric.tenant, value: .value[1]}'
 ```
 
-**✅ 通過條件**：`dynamic-thresholds` job 狀態為 `up`，且 `user_threshold` 指標可正常查詢。
+**✅ 通過條件**：`threshold-exporter` job 狀態為 `up`，且 `user_threshold` 指標可正常查詢。
 
 ---
 
