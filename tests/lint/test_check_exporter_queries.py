@@ -676,3 +676,95 @@ def test_non_ascii_query_names_decode_by_go_rules(value):
     """Go: \\x / octal are bytes (UTF-8 assembled), \\u a code point, a literal
     é itself — all four spell the same name."""
     assert ceq.query_label_findings([f'q{{query="{value}"}}'], {"oracle_café"}, "P") == []
+
+
+# ── #4533: db2_tablespace_used_percent values against the facts ──────────────
+
+_GIB = 2 ** 30
+_FS_SIZE, _FS_USED = 100 * _GIB, 60 * _GIB          # 40 GiB free on the one file system
+_DB2_FACTS = "\n".join([
+    # name used total usable max_size page_size content auto_resize
+    f"TS CI_TS_MAX {8 * 2**20} {32 * 2**20} {32 * 2**20} {64 * 2**20} 4096 LARGE 1",
+    f"TS CI_TS_FIX {2 * 2**20} {8 * 2**20} {7 * 2**20} -1 4096 LARGE 0",
+    f"TS CI_TS_TWO {1 * 2**20} {16 * 2**20} {15 * 2**20} -1 4096 ANY 1",
+    f"TS USERSPACE1 {4 * 2**20} {32 * 2**20} {32 * 2**20} -1 4096 LARGE 1",
+    f"TS SYSCATSPACE {100 * 2**20} {128 * 2**20} {128 * 2**20} -1 4096 ANY 1",
+    f"FS {_FS_SIZE} {_FS_USED}",
+])
+_FREE = _FS_SIZE - _FS_USED
+
+
+def _db2_scrape(**override: "tuple[str, float] | None") -> list:
+    values = {
+        "CI_TS_MAX": ("maxsize", 100 * 8 / 64),
+        "CI_TS_FIX": ("maxsize", 100 * 2 / 7),
+        "CI_TS_TWO": ("fs", 100 * 2**20 / (16 * 2**20 + _FREE)),
+        "USERSPACE1": ("fs", 100 * 4 * 2**20 / (32 * 2**20 + _FREE)),
+    }
+    values.update(override)
+    return [("db2_tablespace_used_percent", {"tablespace": n, "bound": b}, v)
+            for n, bv in values.items() if bv is not None for b, v in [bv]]
+
+
+def test_db2_values_that_match_the_facts_pass():
+    assert ceq.db2_value_findings(_db2_scrape(), _DB2_FACTS) == []
+
+
+@pytest.mark.parametrize("override, says", [
+    # the file system's free bytes counted once per container, not per file system
+    ({"CI_TS_TWO": ("fs", 100 * 2**20 / (16 * 2**20 + 2 * _FREE))}, "CI_TS_TWO: served"),
+    # MAXSIZE NONE read as unbounded (the page-size limit, not the file system)
+    ({"USERSPACE1": ("maxsize", 100 * 4 / (2**31 * 4096 / 2**20))}, "USERSPACE1: served bound"),
+    # the file system ignored for a tablespace with a MAXSIZE it can never reach
+    ({"CI_TS_MAX": ("fs", 12.5)}, "CI_TS_MAX: served bound"),
+    # the old fixed-size form (used over usable pages) must still hold
+    ({"CI_TS_FIX": ("maxsize", 100 * 2 / 8)}, "CI_TS_FIX: served"),
+    # not served at all (the old query left MAXSIZE NONE out)
+    ({"USERSPACE1": None}, "0 series served"),
+])
+def test_db2_values_that_do_not_match_are_findings(override, says):
+    found = ceq.db2_value_findings(_db2_scrape(**override), _DB2_FACTS)
+    assert any(says in f for f in found), found
+
+
+def test_db2_a_tablespace_served_twice_is_a_finding():
+    scrape = _db2_scrape() + [("db2_tablespace_used_percent",
+                               {"tablespace": "CI_TS_MAX", "bound": "fs"}, 12.5)]
+    assert any("2 series served" in f for f in ceq.db2_value_findings(scrape, _DB2_FACTS))
+
+
+def test_db2_a_setup_that_stops_giving_the_pinned_bound_is_named():
+    """A MAXSIZE larger than the file system's room turns CI_TS_MAX's bound to
+    fs: the table pins the setup, so the drift is a finding, not a pass."""
+    facts = _DB2_FACTS.replace(f"{64 * 2**20} 4096 LARGE 1", f"{200 * _GIB} 4096 LARGE 1")
+    found = ceq.db2_value_findings(_db2_scrape(), facts)
+    assert any("no longer gives CI_TS_MAX the bound maxsize" in f for f in found), found
+
+
+@pytest.mark.parametrize("facts", [
+    "\n".join(line for line in _DB2_FACTS.splitlines() if not line.startswith("FS")),
+    "\n".join(line for line in _DB2_FACTS.splitlines() if "CI_TS_TWO" not in line),
+    "",
+])
+def test_db2_facts_that_cannot_answer_are_cannot_run(facts):
+    with pytest.raises(ceq.CannotRun):
+        ceq.db2_value_findings(_db2_scrape(), facts)
+
+
+def test_db2_facts_go_with_the_db2_pack_only(tmp_path, monkeypatch, capsys):
+    scrape, facts = tmp_path / "s.txt", tmp_path / "f.txt"
+    scrape.write_text("", encoding="utf-8")
+    facts.write_text(_DB2_FACTS, encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["x", "--pack", "oracle", "--compare-served", str(scrape),
+                                      "--db2-facts", str(facts)])
+    assert ceq.main() == 2
+    assert "--db2-facts goes with --pack db2" in capsys.readouterr().err
+
+
+def test_db2_the_page_size_limit_caps_a_tablespace_with_no_maxsize():
+    """A regular (not LARGE) 4K tablespace can hold 2^24 pages = 64 GiB: on a
+    file system with 1 TiB free that, not the file system, is its ceiling."""
+    facts = _DB2_FACTS.replace(f"FS {_FS_SIZE} {_FS_USED}", f"FS {2 * 2**40} {2**40}")
+    found = ceq.db2_value_findings(_db2_scrape(), facts)
+    assert any("no longer gives CI_TS_TWO the bound fs (the facts give maxsize)" in f
+               for f in found), found

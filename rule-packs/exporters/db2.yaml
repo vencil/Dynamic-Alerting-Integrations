@@ -25,11 +25,12 @@
 # pureScale / DPF: run one exporter per member (each DSN pinned to its member,
 # same tenant namespace); the pack takes each ratio per exporter before the
 # max / min, so a saturated member is not diluted by the others.
-# The monitor user needs EXECUTE on the four table functions below; SYSMON
+# The monitor user needs EXECUTE on the five table functions below; SYSMON
 # authority does NOT grant it (SQL0551N on DB2 11.5.9). Grant it explicitly:
 #   GRANT EXECUTE ON FUNCTION SYSPROC.MON_GET_DATABASE TO USER MONITOR
 #   GRANT EXECUTE ON FUNCTION SYSPROC.MON_GET_TRANSACTION_LOG TO USER MONITOR
 #   GRANT EXECUTE ON FUNCTION SYSPROC.MON_GET_TABLESPACE TO USER MONITOR
+#   GRANT EXECUTE ON FUNCTION SYSPROC.MON_GET_CONTAINER TO USER MONITOR
 #   GRANT EXECUTE ON FUNCTION SYSPROC.ADMIN_GET_STORAGE_PATHS TO USER MONITOR
 # Without a grant that query fails on every run, and DB2QueryStalled names it.
 # ADMIN_GET_STORAGE_PATHS is called with member -1 like the rest; that was run
@@ -97,15 +98,23 @@ metrics:
   db2_tablespace_used_percent:
     type: gauge
     description: >-
-      Share of the space a tablespace can grow to, 0-100 (MON_GET_TABLESPACE): used
-      pages over usable pages for a tablespace that does not auto-resize, used bytes
-      over TBSP_MAX_SIZE for one that does. Only DMS / automatic-storage regular and
-      large tablespaces: SMS and temporary tablespaces, and an auto-resizing one with
-      no maximum (bounded only by its file system), are not served. A default
-      database's automatic-storage tablespaces have no maximum (MAXSIZE NONE), so
-      it serves no rows until one is set; what bounds those is the file system of
-      their storage paths, db2_storage_path_fs_*_bytes below.
-    labels: [tablespace]
+      Share of the space a tablespace can grow to, 0-100, the way Oracle's
+      DBA_TABLESPACE_USAGE_METRICS reads an autoextensible tablespace (#4533): used
+      bytes (MON_GET_TABLESPACE) over the smaller of two ceilings. Its own: the
+      usable pages of one that does not auto-resize, else its MAXSIZE, else (MAXSIZE
+      NONE) the most its page size allows (2^24 pages, 2^31 for a LARGE one). And the
+      room it can still grow into: its current size (TBSP_TOTAL_PAGES) plus what is
+      free on the file systems its containers are on (MON_GET_CONTAINER, each file
+      system once; one whose every storage path is drop pending is left out). Label
+      `bound` says which ceiling it is: `maxsize` (its own) or `fs` (the file
+      systems, which other data may share). Only DMS / automatic-storage regular and
+      large tablespaces; SMS and temporary ones are not served. When its containers
+      report no file system, one with a MAXSIZE is read against it (`maxsize`) and
+      one without is not served. Free space is what the file systems report, shared
+      by every tablespace on them, and an automatic-storage tablespace may also
+      grow onto a storage path where it has no container yet, which is not counted.
+      When the bound flips, the old series stays until `expiration`.
+    labels: [tablespace, bound]
     expiration: 10m
   db2_storage_path_fs_total_bytes:
     type: gauge
@@ -204,16 +213,46 @@ queries:
     databases: [db2]
     metrics: [db2_tablespace_used_percent]
     sql: >-
-      SELECT tbsp_name AS "tablespace",
-             CASE WHEN tbsp_auto_resize_enabled = 1
-                  THEN 100e0 * tbsp_used_pages * tbsp_page_size / tbsp_max_size
-                  ELSE 100e0 * tbsp_used_pages / tbsp_usable_pages
-             END AS db2_tablespace_used_percent
-      FROM TABLE(MON_GET_TABLESPACE(NULL, -1))
-      WHERE tbsp_type = 'DMS'
-        AND tbsp_content_type NOT IN ('SYSTEMP', 'USRTEMP')
-        AND tbsp_usable_pages > 0
-        AND (tbsp_auto_resize_enabled = 0 OR tbsp_max_size > 0)
+      SELECT t.tbsp_name AS "tablespace",
+             CASE WHEN t.own <= t.room THEN 'maxsize' ELSE 'fs' END AS "bound",
+             100e0 * t.used / CASE WHEN t.own <= t.room THEN t.own ELSE t.room END
+               AS db2_tablespace_used_percent
+      FROM (
+        SELECT s.tbsp_name,
+               1e0 * s.tbsp_used_pages * s.tbsp_page_size AS used,
+               CASE WHEN s.tbsp_auto_resize_enabled = 0
+                      THEN 1e0 * s.tbsp_usable_pages * s.tbsp_page_size
+                    WHEN s.tbsp_max_size > 0 THEN 1e0 * s.tbsp_max_size
+                    WHEN s.tbsp_content_type = 'LARGE' THEN 2147483648e0 * s.tbsp_page_size
+                    ELSE 16777216e0 * s.tbsp_page_size
+               END AS own,
+               CASE WHEN s.tbsp_auto_resize_enabled = 0
+                      THEN 1e0 * s.tbsp_usable_pages * s.tbsp_page_size
+                    ELSE COALESCE(1e0 * s.tbsp_total_pages * s.tbsp_page_size + f.fs_free,
+                                  CASE WHEN s.tbsp_max_size > 0 THEN 1e0 * s.tbsp_max_size END)
+               END AS room
+        FROM TABLE(MON_GET_TABLESPACE(NULL, -1)) s
+        LEFT JOIN (
+          SELECT c.tbsp_id, SUM(c.free) AS fs_free
+          FROM (
+            SELECT tbsp_id, fs_id, MAX(fs_total_size - fs_used_size) AS free
+            FROM TABLE(MON_GET_CONTAINER(NULL, -1))
+            WHERE fs_total_size > 0 AND fs_used_size >= 0
+              AND fs_id NOT IN (
+                SELECT fs_id FROM TABLE(ADMIN_GET_STORAGE_PATHS(NULL, -1))
+                WHERE fs_id IS NOT NULL
+                GROUP BY fs_id
+                HAVING MIN(CASE WHEN db_storage_path_state = 'DROP_PENDING'
+                                THEN 1 ELSE 0 END) = 1)
+            GROUP BY tbsp_id, fs_id
+          ) c
+          GROUP BY c.tbsp_id
+        ) f ON f.tbsp_id = s.tbsp_id
+        WHERE s.tbsp_type = 'DMS'
+          AND s.tbsp_content_type NOT IN ('SYSTEMP', 'USRTEMP')
+          AND s.tbsp_usable_pages > 0
+      ) t
+      WHERE t.room > 0 AND t.own > 0
   db2_storage_path:
     interval: 60
     timeout: 8
