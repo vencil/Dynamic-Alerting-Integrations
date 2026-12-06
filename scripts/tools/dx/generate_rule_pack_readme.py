@@ -247,7 +247,7 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
     lines.append("- **query-exporter** (Oracle, DB2; queries in `exporters/oracle.yaml`, `exporters/db2.yaml`): https://github.com/albertodonato/query-exporter")
     lines.append("- **ClickHouse 內建 /metrics**：沒有獨立 exporter（本 pack 讀的指標名不是 clickhouse_exporter 的）")
     lines.append("- **kafka_exporter**: https://github.com/danielqsj/kafka-exporter")
-    lines.append("- **rabbitmq_exporter**: https://github.com/kbudde/rabbitmq_exporter")
+    lines.append("- **RabbitMQ 內建 rabbitmq_prometheus plugin**：沒有獨立 exporter，需開 `prometheus.return_per_object_metrics = true`（kbudde/rabbitmq_exporter 已 EOL，不支援）")
     lines.append("- **kube-state-metrics**: https://github.com/kubernetes/kube-state-metrics")
 
     return "\n".join(lines) + "\n"

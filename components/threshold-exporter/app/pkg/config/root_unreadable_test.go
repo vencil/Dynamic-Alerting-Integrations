@@ -54,13 +54,13 @@ const rootUnreadableTenant = "tenants:\n  tenant-t:\n    mysql_connections: 70\n
 func TestErrNoYAMLFiles_WrappedByEveryRefusal(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if _, _, err := LoadDirReport(dir, nil); !errors.Is(err, ErrNoYAMLFiles) {
-		t.Errorf("LoadDirReport: err = %v, want ErrNoYAMLFiles", err)
+	if _, _, err := LoadDirReportAt(dir, nil, fixedNow); !errors.Is(err, ErrNoYAMLFiles) {
+		t.Errorf("LoadDirReportAt: err = %v, want ErrNoYAMLFiles", err)
 	}
 	if _, err := EffectiveTree(dir, fixedNow); !errors.Is(err, ErrNoYAMLFiles) {
 		t.Errorf("EffectiveTree: err = %v, want ErrNoYAMLFiles", err)
 	}
-	if _, err := BuildFlatConfig(&TreeScan{}, FlatBuildInput{Root: dir}); !errors.Is(err, ErrNoYAMLFiles) {
+	if _, err := BuildFlatConfig(&TreeScan{}, FlatBuildInput{Root: dir, At: fixedNow}); !errors.Is(err, ErrNoYAMLFiles) {
 		t.Errorf("BuildFlatConfig: err = %v, want ErrNoYAMLFiles", err)
 	}
 	// The message is the one operators know.
@@ -96,7 +96,7 @@ func TestStatErrIsWrongPath(t *testing.T) {
 }
 
 // A configDir the walk cannot list: RootUnreadable + RootListErr from both
-// readers, and LoadDirReport does not log the walker's WARN for the root
+// readers, and LoadDirReportAt does not log the walker's WARN for the root
 // (its RootListErr carries the same reason).
 func TestRootUnlistable_NamedAsRootUnreadable(t *testing.T) {
 	t.Parallel()
@@ -124,15 +124,15 @@ func TestRootUnlistable_NamedAsRootUnreadable(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	_, rep, err := LoadDirReport(dir, log.New(&buf, "", 0))
+	_, rep, err := LoadDirReportAt(dir, log.New(&buf, "", 0), fixedNow)
 	if !errors.Is(err, ErrNoYAMLFiles) || !errors.Is(err, fs.ErrPermission) {
-		t.Errorf("LoadDirReport err = %v, want ErrNoYAMLFiles wrapping permission denied", err)
+		t.Errorf("LoadDirReportAt err = %v, want ErrNoYAMLFiles wrapping permission denied", err)
 	}
 	if !reflect.DeepEqual(rep.Unreadable, []UnreadableFile{RootUnreadable}) || rep.RootListErr == nil {
-		t.Errorf("LoadDirReport report = %+v", rep)
+		t.Errorf("LoadDirReportAt report = %+v", rep)
 	}
 	if strings.Contains(buf.String(), "walk error at "+AbsScanRoot(dir)+":") {
-		t.Errorf("LoadDirReport logged the root's walk error beside RootListErr: %q", buf.String())
+		t.Errorf("LoadDirReportAt logged the root's walk error beside RootListErr: %q", buf.String())
 	}
 }
 
@@ -159,9 +159,9 @@ func TestRootStatDenied_NamedAsRootStatUnreadable(t *testing.T) {
 			t.Errorf("%s: unreadable = %v RootListErr = %v", name, st.Unreadable, st.RootListErr)
 		}
 	}
-	_, rep, err := LoadDirReport(dir, nil)
+	_, rep, err := LoadDirReportAt(dir, nil, fixedNow)
 	if !errors.Is(err, ErrNoYAMLFiles) || !reflect.DeepEqual(rep.Unreadable, []UnreadableFile{RootStatUnreadable}) || rep.RootListErr == nil {
-		t.Errorf("LoadDirReport: err = %v report = %+v", err, rep)
+		t.Errorf("LoadDirReportAt: err = %v report = %+v", err, rep)
 	}
 	// A configDir that does not exist stays an error.
 	if _, err := ScopeEffective(filepath.Join(t.TempDir(), "nope"), "", fixedNow); err == nil {

@@ -58,10 +58,25 @@ def test_committed_copies_are_in_sync():
 
 
 def test_committed_copies_are_lf_on_disk():
-    # esbuild bundles the portal copies from the raw bytes; --check reads with
-    # universal newlines and cannot see a CRLF copy.
+    # esbuild bundles the portal copies from the raw bytes.
     for rel in (gen.PORTAL_ENUMS_REL, gen.PORTAL_STATUS_REL):
         assert b"\r\n" not in (_REPO / rel).read_bytes(), rel
+
+
+# #3981: the target is compared as it is on disk. Read through newline
+# translation a CRLF copy looked identical: --check passed and --update left
+# it CRLF.
+@pytest.mark.parametrize("rel", sorted(rel for rel, _ in gen.targets(_REPO, *gen.load(_REPO))))
+def test_a_crlf_copy_is_stale_and_update_writes_it_lf(tmp_path, rel):
+    root = _tree(tmp_path)
+    lf = (root / rel).read_bytes()
+    assert b"\r" not in lf and b"\n" in lf, rel
+    (root / rel).write_bytes(lf.replace(b"\n", b"\r\n"))
+    r = _cli(root, "--check")
+    assert r.returncode == 1 and f"STALE: {rel}" in r.stdout, r.stdout + r.stderr
+    assert _cli(root, "--update").returncode == 0
+    assert (root / rel).read_bytes() == lf, rel
+    assert _cli(root, "--check").returncode == 0
 
 
 def test_a_contract_edit_reaches_every_copy(tmp_path):

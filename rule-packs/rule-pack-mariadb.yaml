@@ -7,6 +7,13 @@
 #   - 或 Percona PMM exporter
 #
 # >>> GENERATED:threshold-registry:pack-mariadb — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
+# scripts/ops/exporter_capture_runtime.sh mariadb）。其他版本或旗標組合沒有核對過。
+#   prometheus/mysqld_exporter v0.21.0
+#     映像：prom/mysqld-exporter@sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318
+#     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
+#     核對對象：mariadb 11.4.14；狀態：primary、replica
+#
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   mysql_connection_usage_percent: 80   [chart-default]
 #       % of max_connections — Connection usage warning: threads_connected as a share of
@@ -65,8 +72,8 @@ groups:
       # (promtool-verified). avg_over_time absorbs the dips; max by(tenant) still keeps
       # the per-tenant busiest instance (topology-aware: the saturated primary, not
       # diluted by idle replicas — which avg-across-instances would, and sum would
-      # false-fire). Consumed by the `mysql_threads_running` threshold key + MariaDBHighThreadsRunning alert
-      # (metric-dictionary.yaml). This is SATURATION; for true CPU UTILISATION see
+      # false-fire). Consumed by the `mysql_threads_running` threshold key + MariaDBHighThreadsRunning alert.
+      # This is SATURATION; for true CPU UTILISATION see
       # PodContainerHighCPU (rule-pack-kubernetes, cAdvisor ÷ limit/request) — complementary
       # signals, NOT equal (USE method; threads_running and CPU% decouple both ways).
       - record: tenant:mysql_threads_running:avg1m
@@ -319,6 +326,8 @@ groups:
           metric_group: mariadb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: semi-sync fell back to async — writes go on, but a primary failure now risks data loss"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：semi-sync 已退回 async — 寫入照常，但此時 primary 故障有資料遺失風險"
           summary: "MariaDB semi-sync degraded — durability guarantee lost for tenant {{ $labels.tenant }}"
           summary_zh: "MariaDB semi-sync 降級 — 租戶 {{ $labels.tenant }} 失去持久性保證"
           description: "Tenant {{ $labels.tenant }} has semi-sync enabled but it fell back to ASYNC (rpl_semi_sync_master_status=0) — writes continue but the semi-sync durability guarantee is lost (a primary failure now risks data loss). Usually a replica timed out / disconnected. read_only stays 0, so MariaDBNoPrimary cannot see this."
@@ -347,6 +356,8 @@ groups:
           metric_group: mariadb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: no semi-sync replica connected — durability is lost until one reconnects; find why every replica dropped"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：沒有任何 semi-sync replica 連線 — replica 重連前沒有持久性保證；追查所有 replica 為何斷線"
           summary: "MariaDB semi-sync has ZERO connected replicas for tenant {{ $labels.tenant }}"
           summary_zh: "MariaDB semi-sync 租戶 {{ $labels.tenant }} 連線的 replica 數為 0"
           description: "Tenant {{ $labels.tenant }} has semi-sync enabled but ZERO semi-sync replicas connected (rpl_semi_sync_master_clients=0) — durability redundancy is gone, no self-recovery until a replica reconnects. By the time this pages, the ~10s write-stall (wait_no_slave) has usually auto-recovered to async — the live risk is LOST DURABILITY (a primary failure now risks data loss), so the runbook's first step is to find WHY all replicas disconnected, not to chase the stall."

@@ -3,9 +3,10 @@
 Pinned contracts
 ----------------
 1. **Serialization-agnostic**: block-scalar vs `\\n`-escaped vs different
-   whitespace/comments around the same PromQL compare EQUAL (`_norm_expr`).
-2. **Token-minify + comment-strip** (Gemini review): `by(t)` == `by (t)`,
-   and a `#` line comment must not change the normalized expr.
+   whitespace/comments around the same PromQL compare EQUAL: an expr is
+   Prometheus' parser printing it back (`canonical_exprs`, #4264).
+2. **Every value counts**: a label value, a number, a duration, an offset
+   that differ make different rules.
 3. **Drift detection**: a record whose expr genuinely differs is flagged;
    a missing/extra rule is flagged.
 4. **Both committed formats parse**: raw rule-pack / ConfigMap data-keys.
@@ -30,31 +31,32 @@ sys.path.insert(0, _TOOLS_DIR)
 import check_rulepack_sync as sync  # noqa: E402
 
 
-def test_norm_expr_whitespace_and_token_minify():
-    a = sync._norm_expr("max by(tenant) (user_threshold{metric=\"x\"})")
-    b = sync._norm_expr("max  by (tenant)  (\n  user_threshold{metric=\"x\"}\n)")
-    assert a == b
+def _same(a: str, b: str) -> bool:
+    x, y = sync.canonical_exprs([a, b])
+    return x == y
 
 
-def test_norm_expr_comment_strip():
-    a = sync._norm_expr("sum by(tenant) (user_threshold)")
-    b = sync._norm_expr("sum by(tenant) (\n  # a comment\n  user_threshold\n)")
-    assert a == b
+@pytest.mark.parametrize("a,b", [
+    ('max by(tenant) (user_threshold{metric="x"})',
+     'max  by (tenant)  (\n  user_threshold{metric="x"}\n)'),        # layout
+    ("sum by(tenant) (user_threshold)",
+     "sum by(tenant) (\n  # a comment\n  user_threshold\n)"),       # comment
+    ("a > on(tenant) b", "a>on(tenant)b"),                            # spacing
+    ("sum by (tenant) (x)", "sum(x) by (tenant)"),                     # modifier place
+    ("rate(x[5m])", "rate(x[300s])"),                                  # duration spelling
+    ("x > 80", "x > 8e1"),                                            # number spelling
+    ("up{job='a'} == 0", 'up{job="a"} == 0'),                         # quote style
+    ("x == 0  # don't do this", "x == 0"),                            # quote in a comment
+])
+def test_the_same_promql_prints_the_same(a, b):
+    """#4264: an expr's identity is Prometheus' parser printing it back."""
+    assert _same(a, b), sync.canonical_exprs([a, b])
 
 
-def test_norm_expr_operator_spacing():
-    assert sync._norm_expr("a > on(tenant) b") == sync._norm_expr("a>on(tenant)b")
-
-
-# ⛔ Normalization is for SERIALIZATION, and a string literal is not
-# serialization — a label matcher's value is the query. Every pair below used to
-# normalize to the same thing, in all three of PromQL's quote styles, and the
-# `#` cases did not merely collide: they truncated the expression to a fragment
-# (`up{job="a`). Two consumers, both wrong in the fail-open direction — this
-# module's drift gate stops seeing a real difference between a source pack and
-# its deployed copies, and `_rule_tree._alert_names` accepts a hand-authored
-# rule as a faithful copy of a pack it only resembles, which is the provenance
-# test that decides whether the platform contracts apply to it.
+# ⛔ A string literal is not serialization — a label matcher's value is the
+# query. Every pair below once normalized to the same thing under the regex
+# this module used; and what the regex never saw (a number, a duration, an
+# offset) is in the list too.
 @pytest.mark.parametrize("a,b", [
     ('up{job="a#b"} == 0', 'up{job="a#c"} == 0'),          # hash in a value
     ("up{job='x#y'} == 0", "up{job='x#z'} == 0"),          # single-quoted
@@ -63,57 +65,31 @@ def test_norm_expr_operator_spacing():
     ('up{path=~"/a, b"} == 0', 'up{path=~"/a,b"} == 0'),   # different regexes
     ('up{re=~"(a )b"} == 0', 'up{re=~"(a)b"} == 0'),       # different regexes
     ('up{msg="a > b"} == 0', 'up{msg="a>b"} == 0'),        # operator chars
+    ("x > 80", "x > 90"),                                  # a threshold
+    ("rate(x[5m])", "rate(x[1h])"),                        # a range
+    ("x offset 1m", "x offset 2m"),                        # an offset
+    ("(x > 0)[5m:1m]", "(x > 0)[1h:1m]"),                  # a subquery range
 ])
-def test_norm_expr_does_not_rewrite_inside_string_literals(a, b):
-    assert sync._norm_expr(a) != sync._norm_expr(b), (
-        f"{a!r} and {b!r} are different queries and normalized to the same "
-        f"thing: {sync._norm_expr(a)!r}")
-    # …and the literal survives intact, rather than being merely non-equal.
-    assert '"a  b"' in sync._norm_expr('up{msg="a  b"} == 0')
+def test_different_promql_prints_differently(a, b):
+    assert not _same(a, b), sync.canonical_exprs([a, b])
 
 
-def test_norm_expr_still_strips_a_real_comment_containing_a_quote():
-    """The interleaving rule, which handling either token alone gets wrong.
-
-    `#` before a quote opens a comment (the apostrophe in "don't" is inside it);
-    a quote before a `#` opens a string (the hash is data). One left-to-right
-    alternation gives both; two independent passes give whichever ran first.
-    """
-    plain = sync._norm_expr("x == 0")
-    assert sync._norm_expr("x == 0  # don't do this") == plain
-    assert sync._norm_expr('x == 0  # a "quoted" note') == plain
-    assert sync._norm_expr("x == 0\n# trailing comment line") == plain
-
-
-def test_norm_expr_is_unchanged_on_every_shipped_expression():
-    """The no-op claim, asserted rather than asserted-in-prose.
-
-    String-awareness is a behaviour change to a CI drift gate, so the tree it
-    guards has to be measured, not reasoned about. Recomputed here rather than
-    pinned to a snapshot: what matters is that the normal form of a real
-    expression contains no comment and no rewritten literal.
-    """
+def test_every_shipped_expression_prints_to_a_fixed_point():
+    """Printing a printing gives it back: the identity is stable on the
+    tree it guards, so two copies equal by it stay equal after either is
+    regenerated from the other."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]
                           / "scripts" / "tools" / "lint"))
     from _rule_tree import _rule_containers  # noqa: PLC0415
 
-    checked = 0
-    for _where, doc, _prov in _rule_containers():
-        for group in (doc.get("groups") or []):
-            for rule in ((group or {}).get("rules") or []):
-                expr = rule.get("expr")
-                if expr is None:
-                    continue
-                checked += 1
-                normalized = sync._norm_expr(expr)
-                # Idempotent: normalizing twice is normalizing once. A
-                # string-unaware pass fails this the moment a literal contains
-                # any of the characters the passes rewrite.
-                assert sync._norm_expr(normalized) == normalized, expr
-    # 643 on the tree since #3427 dropped the committed PrometheusRule copy
-    # (a third of it); the floor only has to catch a sweep that went blind.
-    assert checked >= 600, (
-        f"only {checked} expressions examined — the sweep is not covering the "
+    exprs = [str(rule["expr"]) for _where, doc, _prov in _rule_containers()
+             for group in (doc.get("groups") or [])
+             for rule in ((group or {}).get("rules") or []) if rule.get("expr") is not None]
+    printed = sync.canonical_exprs(exprs)
+    assert sync.canonical_exprs(printed) == printed
+    # 643 on the tree since #3427; the floor only has to catch a sweep that went blind.
+    assert len(exprs) >= 600, (
+        f"only {len(exprs)} expressions examined — the sweep is not covering the "
         "tree it claims to")
 
 

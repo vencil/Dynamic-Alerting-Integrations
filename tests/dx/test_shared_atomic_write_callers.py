@@ -233,22 +233,22 @@ CALLERS: dict[str, Caller] = {
         "gen_tenant_id_json", "scripts/tools/dx/gen_tenant_id_json.py:131",
         None, _setup_schema_json),
     "am_duration_json": Caller(
-        "gen_am_duration_json", "scripts/tools/dx/gen_am_duration_json.py:138",
+        "gen_am_duration_json", "scripts/tools/dx/gen_am_duration_json.py:137",
         None, _setup_schema_json),
     "rule_pack_readme": Caller(
         "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:361",
         None, _setup_rule_pack_readme),
     "alert_reference_zh": Caller(
-        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:588",
+        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:618",
         None, _setup_alert_reference_zh),
     "alert_reference_en": Caller(
-        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:590",
+        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:618",
         None, _setup_alert_reference_en),
     "repo_name_fix": Caller(
-        "check_repo_name", "scripts/tools/lint/check_repo_name.py:127",
+        "check_repo_name", "scripts/tools/lint/check_repo_name.py:120",
         None, _setup_repo_name),
     "add_frontmatter": Caller(
-        "add_frontmatter", "scripts/tools/dx/add_frontmatter.py:272",
+        "add_frontmatter", "scripts/tools/dx/add_frontmatter.py:281",
         None, _setup_add_frontmatter),
     "rule_pack_stats_fragment": Caller(
         "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:496",
@@ -257,10 +257,10 @@ CALLERS: dict[str, Caller] = {
         "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:496",
         None, _setup_rule_pack_stats_inject),
     "tool_map": Caller(
-        "generate_tool_map", "scripts/tools/dx/generate_tool_map.py:370", None,
+        "generate_tool_map", "scripts/tools/dx/generate_tool_map.py:413", None,
         _setup_tool_map),
     "doc_map": Caller(
-        "generate_doc_map", "scripts/tools/dx/generate_doc_map.py:506", None,
+        "generate_doc_map", "scripts/tools/dx/generate_doc_map.py:542", None,
         _setup_doc_map),
     "byo_rulepack_table": Caller(
         "generate_byo_rulepack_table", "scripts/tools/dx/generate_byo_rulepack_table.py:289",
@@ -273,10 +273,10 @@ CALLERS: dict[str, Caller] = {
         _setup_planning_index),
     # #3981, fourth batch: both write through sync_schema.write_targets.
     "reserved_key_lists": Caller(
-        "sync_schema", "scripts/tools/dx/sync_schema.py:668", None,
+        "sync_schema", "scripts/tools/dx/sync_schema.py:678", None,
         _setup_reserved_key_lists),
     "recipe_contract": Caller(
-        "gen_recipe_contract", "scripts/tools/dx/sync_schema.py:668", None,
+        "gen_recipe_contract", "scripts/tools/dx/sync_schema.py:678", None,
         _setup_recipe_contract),
 }
 
@@ -483,7 +483,7 @@ def test_enospc_mid_write_is_rc2_and_keeps_the_previous_file(name, root, monkeyp
     assert rc == 2, err
     assert "Traceback" not in err, err
     assert f"cannot write {target}:" in err and "full or over quota" in err, err
-    assert "previous file is unchanged" in err, err
+    assert "the file is unchanged" in err, err
     assert target.read_text(encoding="utf-8") == OLD
     assert sorted(p.name for p in target.parent.iterdir()) == ["target.md"]
 

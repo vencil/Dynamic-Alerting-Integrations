@@ -74,8 +74,8 @@ required:
   # Owner 裁決 2026-11-28／29（#3833）：registry 有 `exporters:` 的每個 pack，每支 PR
   # 都對釘住版本的真實 exporter 核對一次。pack 清單由 registry 推導（matrix），這個
   # aggregate gate 是唯一的必要檢查，新增 pack 不必改設定。拉不到映像時腳本重試三次
-  # 後以 exit 2 與點名「image pull failed」的訊息結束。`pending` 的意思同上一筆。
-  - {name: Exporter Capture, kind: gate, pending: true}
+  # 後以 exit 2 與點名「image pull failed」的訊息結束。
+  - {name: Exporter Capture, kind: gate}
   # #4224：docs-ci 的六項文件檢查（Mermaid、Links、HEAD Blob Hygiene、Front Matter、
   # Coverage、MkDocs）併成一個 job，各自一個 step。
   - {name: Documentation Checks, kind: job}
@@ -127,10 +127,10 @@ advisory:
     reason: >-
       Phase 2 起只提供資訊：退化會留言並貼 `perf-regression` label，job 除了基礎
       設施錯誤一律 exit 0（見 bench-gate-pr.yaml 的 Governance 段）。
-  - name: Validate Self-Review-Pass-2 trailer
+  - name: Validate planning trailers ↔ frontmatter
     reason: >-
-      soft-fail 推行期：job 帶 continue-on-error，狀態會顯示但不擋 merge，等採用率
-      穩定後再關掉（#454）。
+      ADR-019 Layer 3 定案為 soft-warn（exit 0 加 annotation），不是推行期，不會轉成
+      必要（見 planning-status-sync.yaml 檔頭）。
   - name: Check required checks match branch protection
     reason: >-
       本檔與 GitHub 實際設定的對帳。owner 改設定的那一刻所有開著的 PR 都會紅，不能

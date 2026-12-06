@@ -41,7 +41,7 @@ import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads 
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, exit_on_output_write_error, write_repo_artifact)
+    exit_on_output_write_error, write_repo_artifacts)
 
 try:
     from _lib_compat import try_utf8_stdout  # noqa: E402
@@ -203,11 +203,10 @@ def main() -> int:
         return EXIT_OK
 
     # #3981: every ConfigMap judged before the first is written — one that
-    # is no regular file leaves the others as they were.
-    for target, _text in pending:
-        check_repo_artifact(target)
-    for target, text in pending:
-        write_repo_artifact(target, text)
+    # is no regular file leaves the others as they were. #4250: so does one
+    # this process may not write (a read-only ConfigMap). Every one is
+    # written, changed or not, as before.
+    write_repo_artifacts(pending)
     print(f"✅ Generated {wrote} configmaps into {out_dir.relative_to(repo)}/.")
     return EXIT_OK
 

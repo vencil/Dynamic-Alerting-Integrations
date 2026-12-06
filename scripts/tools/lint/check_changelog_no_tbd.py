@@ -57,7 +57,7 @@ Override with --full-scan for periodic manual audit.
 Bypass (per lint-policy.md §4):
     Add to PR description body:
         bypass-lint: changelog-no-tbd
-        reason: <≥30 words explaining why this case is legitimate>
+        reason: <why this is legitimate, on this same line>
 """
 from __future__ import annotations
 
@@ -76,6 +76,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     get_diff_added_lines,
+    bypass_template,
     parse_bypass_tag,
     resolve_diff_base_labeled,
 )
@@ -351,9 +352,8 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "\nFix: replace placeholder with the real value (PR # / commit "
         f"hash / final wording), OR add `{_IGNORE_MARKER}` if intentional.\n"
-        "Or add to PR description (per lint-policy.md §4):\n"
-        "  bypass-lint: changelog-no-tbd\n"
-        "  reason: <≥30 words explaining why this is legitimate>",
+        "Or add to PR description (per lint-policy.md §4):"
+        + bypass_template("changelog-no-tbd", "why this is legitimate, on this same line"),
         file=sys.stderr,
     )
 

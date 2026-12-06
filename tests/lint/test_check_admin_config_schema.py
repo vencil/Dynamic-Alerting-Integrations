@@ -527,9 +527,11 @@ class TestGateIntegrity:
             assert not pattern.search(rel), f"hook regex unexpectedly selects {rel}"
 
     def test_hook_runs_with_the_go_readers(self):
-        # ADR-036 §12: the hook's entry provides tenant-api / da-crdecode /
-        # da-guard (built when unset), so it never runs without them.
-        assert self._hook()["entry"].startswith("bash scripts/ops/with_admin_config_tools.sh "), \
+        # ADR-036 §12: the hook's entry provides da-crdecode / da-guard
+        # (with_da_binaries.sh, #4422) and tenant-api (with_admin_config_tools.sh),
+        # built when unset, so it never runs without them.
+        assert self._hook()["entry"].startswith(
+            "bash scripts/ops/with_da_binaries.sh bash scripts/ops/with_admin_config_tools.sh "), \
             self._hook()["entry"]
 
     def test_yml_variant_is_validated_not_skipped(self, tmp):

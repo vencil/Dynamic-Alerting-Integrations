@@ -231,6 +231,11 @@ pr-preflight-quick: ## PR 快速檢查（--skip-hooks 只跳 pre-commit --all-fi
 diag-pr: ## PR CI 自動排障（#446；ARGS="<PR-N>" 或 ARGS="<PR-N> --json"）
 	@python3 scripts/tools/dx/diag_pr_ci.py $(ARGS)
 
+.PHONY: squash-merge
+squash-merge: ## 合併 PR 的唯一路徑：組 squash 訊息、用 commit 規則引擎驗過、釘 head sha 合併（PR=<N>；MERGE=1 才真的合，預設只印）
+	@test -n "$(PR)" || { echo "usage: make squash-merge PR=<N> [MERGE=1]" >&2; exit 2; }
+	@python3 scripts/tools/dx/squash_merge.py $(PR) $(if $(filter 1,$(MERGE)),--merge,)
+
 .PHONY: vscode-git-off
 vscode-git-off: ## 關閉 VS Code Git（Agent session 用）
 	@python3 scripts/session-guards/vscode_git_toggle.py off
@@ -267,6 +272,10 @@ agent-progress: ## 長時 agent progress ledger 快照 + liveness 探針（協�
 .PHONY: agent-adapters
 agent-adapters: ## 由 .agents/ 中性 SSOT 重生跨 AI 轉接檔（.claude/** + .cursor/skills/vibe-paths-* + .github/instructions/vibe-paths-* + AGENTS.md；改完 SSOT 必跑）
 	@python3 scripts/tools/dx/gen_agent_adapters.py --generate
+
+.PHONY: exporter-capture-jars
+exporter-capture-jars: ## 依 registry 的 `jars:` 更新 repo 內的 jar（scripts/ops/exporter_capture/<pack>/jars/<sha256>.jar；改了 `jars:` 後跑，再 commit 該目錄；PACK= 限定 pack；#4508）
+	@bash scripts/ops/fetch_exporter_capture_jars.sh $(PACK)
 
 .PHONY: workflow-path-filters
 workflow-path-filters: ## 重生各 workflow `on.pull_request.paths` 的 GENERATED path-trace 區塊（來源：.github/path-traces/ 的 atime 讀檔量測＋其中 .py 的字面 import；#3756）
@@ -781,11 +790,11 @@ sync-counts: $(DA_READ_PREREQ) ## 把 README／CLAUDE.md 等處的計數寫回�
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/bump_docs.py --sync-counts
 
 .PHONY: pre-tag
-pre-tag: version-check lint-docs lint-image-caveats init-chart-pin-published wizard-chart-pins-released playbook-freshness-ll changelog-fragments-consumed draft-advisory-check advisory-patched-check benchmark-report-warn docker-build-all trivy-scan-all ## ⛔ Pre-tag 品質閘門（所有檢查必須通過才能打 tag；benchmark-report + trivy informational）
+pre-tag: version-check lint-docs lint-image-caveats init-chart-pin-published chart-image-flags wizard-chart-pins-released playbook-freshness-ll changelog-fragments-consumed changelog-release-date draft-advisory-check advisory-patched-check benchmark-report-warn docker-build-all trivy-scan-all ## ⛔ Pre-tag 品質閘門（所有檢查必須通過才能打 tag；benchmark-report + trivy informational）
 	@echo ""
 	@echo "============================================================"
-	@echo "  Pre-tag Gate: version-check ✅  lint-docs ✅  image-caveats ✅  init-chart-pin ✅  wizard-chart-pins ✅  playbook-freshness (advisory — read its output above; it never blocks)"
-	@echo "  Changelog fragments assembled ✅  Draft-advisory check ✅  Advisory patched versions ✅  Docker build (8 self-built images) ✅  Trivy CVE scan (informational)"
+	@echo "  Pre-tag Gate: version-check ✅  lint-docs ✅  image-caveats ✅  init-chart-pin ✅  chart-image-flags ✅  wizard-chart-pins ✅  playbook-freshness (advisory — read its output above; it never blocks)"
+	@echo "  Changelog fragments assembled ✅  Changelog release date (advisory — read its output above)  Draft-advisory check ✅  Advisory patched versions ✅  Docker build (8 self-built images) ✅  Trivy CVE scan (informational)"
 	@echo "  Bench baseline: .build/bench-baseline.txt (informational, issue #60 Phase 1)"
 	@echo "  Safe to create tags."
 	@echo "============================================================"
@@ -797,6 +806,20 @@ pre-tag: version-check lint-docs lint-image-caveats init-chart-pin-published wiz
 .PHONY: changelog-fragments-consumed
 changelog-fragments-consumed: ## ⛔ 擋住「changelog.d/ 還有沒組裝的片段就打 tag」（#2102）
 	@python3 scripts/tools/dx/generate_changelog.py --check-consumed
+
+# --- #4396: the new heading's date is checked against its tag's commit ---
+# changelog-tag-parity holds every `## [vX.Y.Z] ... (date)` to the UTC date of
+# the commit its tag points to. The wrap-up PR writes that date before the tag
+# exists, so it is a guess; --pre-tag prints a ⚠️ when the newest, untagged
+# heading is not dated like HEAD (the commit a tag pushed now lands on).
+# The date advice itself never blocks (no --ci, so findings exit 0): a wrong
+# date is fixed by a PR after the tag, and the gate enforces it on the next
+# change to a CHANGELOG file. ⚠️ It still exits 2, and stops pre-tag, when it
+# cannot judge at all: no final v* tag, an unreadable tag commit, a shallow
+# clone missing tags, or no resolvable diff base — fetch the tags and rerun.
+.PHONY: changelog-release-date
+changelog-release-date: ## 提示新版段落日期與 HEAD commit 的 UTC 日期不符（advisory；#4396）
+	@python3 -X utf8 scripts/tools/lint/check_changelog_tag_parity.py --pre-tag
 
 # --- #1269 / TRK-354: unpublished draft security advisory gate ---
 # WHY THIS IS A MAKE TARGET AND NOT ONLY A CHECKLIST LINE: a draft advisory
@@ -876,12 +899,11 @@ advisory-patched-check: ## ⛔ 擋住「advisory 的 patched 版號不存在，�
 	@python3 -X utf8 scripts/tools/dx/check_advisory_patched_versions.py
 
 # --- #474 Layer 2: local pre-tag Docker build + Trivy gate ---
-# release.yaml builds 5 of these 8 images at tag push; building them locally in
+# release.yaml builds 5 of these 7 images at tag push; building them locally in
 # pre-tag catches #472/#473-class build breaks BEFORE the tag, not after.
-# ⚠️ The last two (federation-audit-sidecar / vector-projection-gate) ship
-# INSIDE Helm charts and are never published, so release.yaml never builds them
-# at all (#1337). Their other build paths differ — vector-projection-gate is
-# built ONLY here, by component-docker-build.yaml and by the nightly scan, while
+# ⚠️ federation-audit-sidecar ships INSIDE a Helm chart and is never published,
+# so release.yaml never builds it at all (#1337); it is built here, by
+# component-docker-build.yaml and by the nightly scan.
 # (Until #1278 D1 federation-audit-sidecar also compiled mtail and was rebuilt
 # by the federation-e2e compose stack; it is Alpine + logrotate now.) pre-tag already reaches the network for
 # recipe-preview's promtool tarball and tenant-api's `go mod download`, so this
@@ -895,7 +917,7 @@ advisory-patched-check: ## ⛔ 擋住「advisory 的 patched 版號不存在，�
 # test_selfbuilt_matrix_covers_every_dockerfile (#1337) — adding a build here
 # without adding it there (or vice versa) is a hard test failure, by design.
 .PHONY: docker-build-all trivy-scan-all
-docker-build-all: ## 建 8 個 self-built image（local --load，無 push；#474 Layer 2）
+docker-build-all: ## 建 7 個 self-built image（local --load，無 push；#474 Layer 2）
 	@docker buildx build --load -t local-test:threshold-exporter -f components/threshold-exporter/app/Dockerfile .
 	@mkdir -p docs/assets/vendor  # da-portal COPYs vendor/（空目錄即可，runtime CDN fallback）
 	@docker buildx build --load -t local-test:da-portal -f components/da-portal/Dockerfile .
@@ -909,9 +931,8 @@ docker-build-all: ## 建 8 個 self-built image（local --load，無 push；#474
 	@mkdir -p components/da-tools/app/tools
 	@for b in da-guard da-parser da-crdecode da-read; do for a in amd64 arm64; do touch "components/da-tools/app/$$b.$$a"; done; done
 	@docker buildx build --load -t local-test:da-tools components/da-tools/app
-	@# 兩顆隨 chart 出貨、從不發布的自建 image（#1337）——build context 就是各自目錄。
+	@# 隨 chart 出貨、從不發布的自建 image（#1337）——build context 就是它自己的目錄。
 	@docker buildx build --load -t local-test:federation-audit-sidecar helm/federation-gateway/audit-sidecar
-	@docker buildx build --load -t local-test:vector-projection-gate helm/vector/projection-gate
 	@# try-local 的產生器服務 runtime（#2903）：只給 demo compose 用、從不發布。
 	@# build context 是 repo root：da-guard stage 從 exporter 的 Go 建置（#3530）。
 	@docker buildx build --load -t local-test:try-local-generator -f try-local/generator/Dockerfile .
@@ -922,12 +943,12 @@ docker-build-all: ## 建 8 個 self-built image（local --load，無 push；#474
 # 所以版本不符時明講，不靜默用 PATH 上剛好有的那支。
 TRIVY_VERSION := 0.74.0
 
-trivy-scan-all: docker-build-all ## Trivy CVE scan 8 個 image（informational：印出但不擋，#448）
+trivy-scan-all: docker-build-all ## Trivy CVE scan 7 個 image（informational：印出但不擋，#448）
 	@have=$$(trivy --version 2>/dev/null | awk '/^Version:/{print $$2; exit}'); \
 	if [ "$$have" != "$(TRIVY_VERSION)" ]; then \
 	  echo "⚠️  本地 trivy $${have:-<未安裝>} ≠ CI 釘的 $(TRIVY_VERSION)：CVE 結果可能與 CI 不同（bash .devcontainer/install-trivy.sh 裝同版）"; \
 	fi
-	@for img in threshold-exporter da-portal tenant-api da-tools recipe-preview federation-audit-sidecar vector-projection-gate try-local-generator; do \
+	@for img in threshold-exporter da-portal tenant-api da-tools recipe-preview federation-audit-sidecar try-local-generator; do \
 	  echo "[trivy] local-test:$$img"; \
 	  trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 0 local-test:$$img || true; \
 	done
@@ -959,7 +980,7 @@ generate-fixtures: $(DA_GUARD_PREREQ) ## 產生合成 Tenant Fixture 供基準�
 
 .PHONY: describe-tenant
 describe-tenant: ## 展開 Tenant 有效配置（含 _defaults.yaml 繼承）(使用: make describe-tenant ARGS="<tenant-id> --conf-d conf.d/ --show-sources")
-	@bash scripts/ops/with_da_guard.sh python3 ./scripts/tools/dx/describe_tenant.py $(ARGS)
+	@bash scripts/ops/with_da_binaries.sh python3 ./scripts/tools/dx/describe_tenant.py $(ARGS)
 
 .PHONY: migrate-conf-d
 migrate-conf-d: ## 遷移 flat conf.d/ 至分層結構 (使用: make migrate-conf-d ARGS="--conf-d conf.d/ --dry-run")
@@ -1107,6 +1128,10 @@ lint-image-caveats: ## 「已發布映像還是舊行為」註記的到期閘門
 init-chart-pin-published: ## #1425 init 釘的 chart 版本必須就是樹裡的 chart：helm/threshold-exporter/ 在 exporter/v<pin> 之後有改動就失敗（pre-tag 會跑；release.yaml 的 tools/v* job 以 --require-tag 再跑）
 	@python3 ./scripts/tools/lint/check_init_chart_pin_published.py
 
+.PHONY: chart-image-flags
+chart-image-flags: $(DA_CRDECODE_PREREQ) ## #4477 threshold-exporter chart 以預設值傳給 exporter 的每個旗標（例如 pathEncoded 的 -config-decode-dir），都要是它釘的映像（exporter/v<tag> 的原始碼；未打 tag 的本版看 HEAD）認得的（pre-tag 會跑；需 helm，以及讀渲染結果的 da-crdecode——沒設 DA_CRDECODE_BINARY 時自動建，需要 go）
+	@$(DA_CRDECODE_ENV) python3 ./scripts/tools/lint/check_chart_image_flags.py
+
 .PHONY: wizard-chart-pins-released
 wizard-chart-pins-released: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## #2947 部署精靈釘的 chart 版本必須是樹裡的 chart 或已有 tag 的版本（pre-tag 會跑）；發版收尾用 `make platform-data RELEASE_CHARTS=1` 從 Chart.yaml 重寫
 	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/generate_platform_data.py --check --release-charts
@@ -1153,7 +1178,7 @@ lint-e2e: ## Playwright 專用 lint（test.fixme/skip guard，A-13 enforcement�
 	@bash scripts/tools/lint/e2e_spec_lint.sh
 
 .PHONY: lint-portal
-lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / jsx-i18n / esbuild parse / line-count / registry-jsx parity
+lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / jsx-i18n / esbuild parse / line-count / registry-jsx parity / design-token ESLint ratchet
 	@# Bundle of every lint that protects the docs/interactive/ tree.
 	@# Each script exits 0 on success / 1 on findings. Run from repo
 	@# root; designed for CI + local pre-tag verification.
@@ -1175,6 +1200,32 @@ lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / j
 	@python3 scripts/tools/lint/check_portal_audience_enum.py
 	@echo "==> portal runtime assets shipped in da-portal image"
 	@python3 scripts/tools/lint/check_portal_asset_shipping.py
+	@echo "==> design-token ESLint ratchet (palette / hex / px / text token + suppressions diff)"
+	@$(MAKE) --no-print-directory lint-portal-eslint
+
+# #4292 / #4404 (ADR-013): raw Tailwind palette classes, hardcoded hex, hardcoded px in
+# inline styles and the saturated error/warning token as text are ESLint rules
+# (tools/portal/eslint-rules/, listed in ratchet-rules.json); the per-file, per-rule
+# counts they tolerate are ESLint's bulk suppressions (tools/portal/eslint-suppressions.json)
+# and may only go down.
+# 同樣的兩步由 pre-commit 的 portal-eslint / eslint-suppressions-diff 執行（CI Lint job 逐條列出）。
+.PHONY: lint-portal-eslint
+lint-portal-eslint: portal-deps ## portal design-token ESLint ratchet：ESLint（新增或殘留 suppressions 都擋）＋ 每條規則的 suppressions 對 diff base 不得上升
+	@cd tools/portal && npx --no-install eslint .
+	@python3 scripts/tools/lint/check_eslint_suppressions.py
+
+# 遷掉違規、刪檔或改名後重寫 suppressions：先 prune（rc 1 代表還有未 suppress 的報告，
+# 例如改名後的新路徑，交給下一步），再對 ratchet-rules.json 每條規則 --suppress-rule 補上。
+# 新增的違規也會被這一步吸收，所以最後跑 diff 檢查：任一檔任一規則高於 diff base 即 rc 1；
+# 被豁免指令壓住的報告數上升也是 rc 1（放行：PR_BODY 帶該規則的 `bypass-lint:` 區塊，名稱見
+# ratchet-rules.json 與 ADR-013）。ESLint 寫出的檔沒有結尾換行，補上以免 file-hygiene 每次都改它。
+.PHONY: eslint-suppressions
+eslint-suppressions: portal-deps ## 重寫 tools/portal/eslint-suppressions.json（prune ＋ re-suppress），再跑 diff 檢查
+	@cd tools/portal && { npx --no-install eslint . --prune-suppressions >/dev/null; rc=$$?; [ $$rc -le 1 ] || exit $$rc; } \
+		&& flags=$$(node -p "Object.keys(require('./eslint-rules/ratchet-rules.json').rules).map((r) => '--suppress-rule ' + r).join(' ')") \
+		&& npx --no-install eslint . $$flags \
+		&& node -e "const f='eslint-suppressions.json',fs=require('fs'),t=fs.readFileSync(f,'utf8');if(!t.endsWith('\\n'))fs.writeFileSync(f,t+'\\n')"
+	@python3 scripts/tools/lint/check_eslint_suppressions.py
 
 .PHONY: lint-new-script
 lint-new-script: ## Run all CLI/SAST conventions on a single new lint script (PR-portal-6) — usage: make lint-new-script SCRIPT=scripts/tools/lint/check_foo.py
@@ -1275,6 +1326,13 @@ portal-deps: ## Install tools/portal npm deps when missing or older than package
 		cd tools/portal && npm ci --no-audit --no-fund; \
 	fi
 
+# #3984：`git worktree add` 開的新樹沒有 tools/portal 與 tests/e2e 的 node_modules，
+# 第一次 pr-preflight 必被 jsx-syntax-check 與 playwright-lint 擋。lockfile 與主
+# checkout 相同時 hard link 主 checkout 的 node_modules（不下載、不佔空間），否則 npm ci。
+.PHONY: worktree-deps
+worktree-deps: ## Install tools/portal + tests/e2e npm deps in this tree (hard links from the main checkout when the lockfiles match)
+	@bash scripts/ops/worktree_deps.sh
+
 .PHONY: portal-build-watch
 portal-build-watch: portal-deps ## Watch-mode portal build for dev iteration (TRK-230)
 	@cd tools/portal && npm run build:watch
@@ -1284,7 +1342,7 @@ test-portal: portal-deps ## Vitest unit tests for portal components (TRK-230; te
 	@cd tools/portal && npm run test
 
 .PHONY: portal-bundle-budget
-portal-bundle-budget: portal-build ## Check portal dist bundle size budgets (TRK-232a; per-tool 100KB / shared chunk 200KB / total 4MB)
+portal-bundle-budget: portal-build ## Check portal dist bundle size budgets (TRK-232a; per-tool 100KB / shared chunk 200KB / stylesheet 150KB / total 4MB)
 	@python3 scripts/tools/lint/check_portal_bundle_size.py --ci
 
 .PHONY: test-skip-audit

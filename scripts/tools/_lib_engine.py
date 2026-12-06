@@ -468,6 +468,121 @@ def _node_esbuild_parse(proc: subprocess.CompletedProcess, expect: dict) -> list
     return doc
 
 
+def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
+    """check_codename_leak's portal driver (``node -e``, TypeScript from the
+    portal's lockfile, #4369): rc 0 and exactly one ``{path, nodes}`` result
+    per source file it was handed (``expect["paths"]``), each node a
+    ``{start, end, text}`` with integer lines, and an optional ``gate`` of two
+    integer lines (a template's whole expression), and a ``fetches`` list
+    (#4465) of ``{line, name, text}``: an integer line, the literal file name
+    or null, the code there; ``definitions`` ``[{line}]``, ``modules``
+    ``[{kind: import|reexport|dynamic, spec}]``, ``computed`` ``[{line, text}]``,
+    ``bindings`` ``[{local, spec, imported}]``, ``exports``
+    ``[{spec, imported, exported}]`` and ``uses`` ``[{line, local, member, text}]``.
+    A missing or doubled path is a file never read; a result without those
+    lists is a driver that did not look for them; a
+    non-zero exit (typescript not installed: rc 3, the remedy on stderr) is
+    no run."""
+    if proc.returncode != 0:
+        raise NoProof("non-zero exit")
+    doc = _json_stdout(proc)
+    if not (isinstance(doc, list)
+            and all(isinstance(r, dict) and {"path", "nodes"} <= r.keys()
+                    and isinstance(r["nodes"], list) for r in doc)):
+        raise NoProof("stdout is not a list of {path, nodes} results")
+    for r in doc:
+        for n in r["nodes"]:
+            if not (isinstance(n, dict) and isinstance(n.get("start"), int)
+                    and isinstance(n.get("end"), int) and isinstance(n.get("text"), str)):
+                raise NoProof(f"{r['path']}: a node is not {{start, end, text}}")
+            gate = n.get("gate")
+            if gate is not None and not (isinstance(gate, list) and len(gate) == 2
+                                         and all(isinstance(x, int) for x in gate)):
+                raise NoProof(f"{r['path']}: a node's gate is not [start, end]")
+        fetches = r.get("fetches")
+        if not (isinstance(fetches, list) and all(
+                isinstance(f, dict) and isinstance(f.get("line"), int) and "name" in f
+                and (f["name"] is None or isinstance(f["name"], str))
+                and isinstance(f.get("text"), str) for f in fetches)):
+            raise NoProof(f"{r['path']}: fetches is not a list of {{line, name, text}}")
+        shapes = {
+            "definitions": lambda d: isinstance(d.get("line"), int),
+            "modules": lambda m: m.get("kind") in ("import", "reexport", "dynamic") and "spec" in m
+            and (m["spec"] is None or isinstance(m["spec"], str)),
+            "computed": lambda c: isinstance(c.get("line"), int) and isinstance(c.get("text"), str),
+            "bindings": lambda b: isinstance(b.get("local"), str) and isinstance(b.get("imported"), str)
+            and "spec" in b and (b["spec"] is None or isinstance(b["spec"], str)),
+            "exports": lambda e: isinstance(e.get("imported"), str) and "spec" in e
+            and (e["spec"] is None or isinstance(e["spec"], str))
+            and "exported" in e and (e["exported"] is None or isinstance(e["exported"], str)),
+            "uses": lambda u: isinstance(u.get("line"), int) and isinstance(u.get("local"), str)
+            and "member" in u and (u["member"] is None or isinstance(u["member"], str))
+            and isinstance(u.get("text"), str),
+        }
+        for key, ok in shapes.items():
+            items = r.get(key)
+            if not (isinstance(items, list) and all(isinstance(i, dict) and ok(i) for i in items)):
+                raise NoProof(f"{r['path']}: {key} is missing or malformed")
+    if sorted(r["path"] for r in doc) != sorted(expect["paths"]):
+        raise NoProof(f"{len(doc)} result(s) for {len(expect['paths'])} file(s), "
+                      "not one per file")
+    return doc
+
+
+def _node_bundle_inputs(proc: subprocess.CompletedProcess, expect: dict) -> list[str]:
+    """``tools/portal/build.mjs --inputs`` (#4402, read by
+    ``_lib_portal_bundle``): rc 0 and a non-empty JSON list of non-empty
+    strings, the metafile's inputs. An empty list is a bundle whose scope is
+    unknown, not a bundle with nothing in it; a non-zero exit (esbuild not
+    installed, an import that does not resolve) is no run."""
+    if proc.returncode != 0:
+        raise NoProof("non-zero exit")
+    doc = _json_stdout(proc)
+    if not (isinstance(doc, list) and doc
+            and all(isinstance(p, str) and p for p in doc)):
+        raise NoProof("stdout is not a non-empty list of input paths")
+    return doc
+
+
+def _node_eslint_directives(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
+    """check_eslint_suppressions' directive lister
+    (``tools/portal/eslint-rules/list-suppressed-directives.mjs``, ESLint from
+    the portal's lockfile, #4292, #4404, #4476): rc 0 and exactly one ``{key,
+    directives, reports, fatal}`` result per text it was handed
+    (``expect["keys"]``), ``directives`` a list of ``{rule, line, reason,
+    count, messages}`` (count >= 1, one message string per suppressed
+    report), ``reports`` a list of ``{rule, message}`` (the reports no
+    directive suppressed), ``skipped`` a bool (ESLint does not lint that
+    path), ``fatal`` a parse error or null. A missing or
+    doubled key is a text never linted; a non-zero exit (eslint not
+    installed: rc 3, the remedy on stderr) is no run."""
+    if proc.returncode != 0:
+        raise NoProof("non-zero exit")
+    doc = _json_stdout(proc)
+    if not (isinstance(doc, list)
+            and all(isinstance(r, dict)
+                    and {"key", "skipped", "directives", "reports", "fatal"} <= r.keys()
+                    and isinstance(r["skipped"], bool)
+                    and isinstance(r["directives"], list)
+                    and all(isinstance(d, dict) and isinstance(d.get("rule"), str)
+                            and isinstance(d.get("line"), int)
+                            and isinstance(d.get("reason"), str)
+                            and isinstance(d.get("count"), int) and d["count"] >= 1
+                            and isinstance(d.get("messages"), list)
+                            and len(d["messages"]) == d["count"]
+                            and all(isinstance(m, str) for m in d["messages"])
+                            for d in r["directives"])
+                    and isinstance(r["reports"], list)
+                    and all(isinstance(p, dict) and isinstance(p.get("rule"), str)
+                            and isinstance(p.get("message"), str) for p in r["reports"])
+                    and (r["fatal"] is None or isinstance(r["fatal"], str)) for r in doc)):
+        raise NoProof("stdout is not a list of {key, skipped, directives, reports, fatal} results")
+    if sorted(r["key"] for r in doc) != sorted(expect["keys"]):
+        raise NoProof(f"{len(doc)} result(s) for {len(expect['keys'])} text(s), "
+                      "not one per text")
+    return doc
+
+
 def _node_cli_playground(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
     """check_cli_contract's CLI Playground driver: rc 0 and a non-empty list
     of ``{key, kind, cmd}`` rows (a catalog that evaluates to no command is
@@ -595,7 +710,10 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("kubectl", "replace"): _kubectl_exited,  # #3900: generate-routes --apply
     ("mmdc", "render"): _mmdc_render,
     ("node", "esbuild-parse"): _node_esbuild_parse,
+    ("node", "bundle-inputs"): _node_bundle_inputs,  # #4402: _lib_portal_bundle
     ("node", "cli-playground"): _node_cli_playground,
+    ("node", "eslint-directives"): _node_eslint_directives,  # #4292, #4404
+    ("node", "visible-text"): _node_visible_text,  # #4369: check_codename_leak
     ("pint", "lint"): _pint_lint,
     ("promtool", "check-rules"): _promtool_check_rules,
     ("promtool", "test-rules"): _promtool_test_rules,

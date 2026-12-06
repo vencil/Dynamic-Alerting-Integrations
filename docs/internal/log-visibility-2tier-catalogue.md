@@ -63,7 +63,7 @@ template 還**結構性注入**下列欄位（故它們出現在 §Tier-2 表、
 
 平台完整 log 落 `0:0`（跨租戶 audit view，平台 ops 自用）。其中**只有**下列 stream class
 **有資格**被投影成租戶可見副本——其餘 stream class **永遠 platform-only**（連淨化副本都不產）。
-此 tier-1 由 Vector `tenant_route` 的「帶有效 `tenant_id` 的 `federation_audit` 列才投影」邏輯
+此 tier-1 由 Vector `tenant_eligible`／`tenant_project` 的「帶有效 `tenant_id` 的 `federation_audit` 列才投影」邏輯
 enforced（runbook §8.1 / §8.3）。
 
 | `log_type`（stream class） | 對租戶可見？ | 理由 |
@@ -75,10 +75,11 @@ enforced（runbook §8.1 / §8.3）。
 | `federation_evidence` | ⛔ platform-only | 聯邦 token 撤銷的 tamper-evidence audit trail（ADR-028 §證據通道 / #1234）。⛔ 它**不經過 `demux`**——`origin_split` 在 demux **之前**就把它分出去，所以它連 `tenant_project` 的入口都到不了，是**結構性**不可投影（非靠 runtime 判斷）。**實際欄位集＝keep-list 重建的結果**（`evidenceChannel.keepFields` 預設 `event` / `token_id` / `expires_at`，加上平台注入的 `timestamp` / `log_type` / `app` / `k8s_namespace` / `pod_name` / `pod_node` / `log_event_id` 與由這些欄位 re-serialize 的 `message`）——注意它**帶平台拓樸欄位**（`app` / `k8s_namespace` / `pod_name` / `pod_node`，stream field 與值班定位需要），這正是它 platform-only 的理由之一。⚠️ **「不帶租戶識別碼」不是 channel 本身的性質**，而是 producer（tenant-api 在這兩個事件裡只寫 token 層欄位）＋ keep-list 未列任何租戶 id 兩者合成的結果：keep-list 是 operator 可調的 SSOT，`evidenceChannel.keepFields` 加一個 `tenant_id`（或 producer 把租戶 id 塞進 `token_id` 語意）就會帶進來，而 `token_id` 本身即可經 token registry 回推到單一租戶（**間接**可歸屬）。ADR-028 §事件不帶租戶識別碼 是對 producer 與 keep-list 的**要求**，改動任一側都要重新檢視 |
 | JWT-fail / 未帶有效 `tenant_id` 的列 | ⛔ platform-only | 無法歸屬到租戶 → fail-closed 落 `0:0`（runbook §8.3）|
 
-> tier-1 的「只投影 `federation_audit` 且帶有效 `tenant_id`」由 Vector `tenant_route`
-> 的 `abort`/`_unmatched` fail-closed 邏輯 enforced（runbook §8.3、`vector test` 的
-> negative assertion）。本表是該行為的**可讀策展視圖**；要改 tier-1（讓另一個
-> `log_type` 對租戶可見）＝改 Vector `tenant_route` 邏輯 + ADR review，**非**改本文件。
+> tier-1 的「只投影 `federation_audit` 且帶有效 `tenant_id`」由 Vector `tenant_eligible`
+> 的 filter 與 `tenant_project` 的 `abort` fail-closed 邏輯 enforced，`tenant_valid` 再擋下
+> 非帳本形狀的 `account_id`（runbook §8.3、`vector test` 的 negative assertion）。本表是該行為的
+> **可讀策展視圖**；要改 tier-1（讓另一個 `log_type` 對租戶可見）＝改 Vector
+> `tenant_eligible`／`tenant_project` 邏輯 + ADR review，**非**改本文件。
 
 ## Tier-2 — Tenant-visible field subset（租戶在自己分區裡看得到的欄位）
 
@@ -122,13 +123,13 @@ ADR-021 [§租戶自選的可見度子集](../adr/021-tenant-log-query-federatio
 | | 在哪 | 誰改 |
 |---|---|---|
 | 租戶的選擇 | tenant-api state store 的 `_log_visibility.<tenant>.yaml`（`GET`／`PUT /api/v1/tenants/{id}/federation/log-visibility`）| 該租戶的 admin |
-| Vector 套用的副本 | `helm/vector/values.yaml` `tenantProjections[].visibleFields` | 平台，從 tenant-api 抄（與抄 `accountId` 同一個 PR 流程）|
+| Vector 套用的副本 | Vector 設定裡的 `visible_map`，由 log-projection 產生器（獨立的 Deployment，跑 `tenant-api log-projection run`）從 state store 讀進去、以 `logvis.Parse`／`logvis.Validate` 判讀 | 無人工步驟（產生器每 `logProjection.generator.interval` 讀一次）|
 | 永遠保留、不能被選掉的欄位 | `tenantProjectionAlwaysVisibleFields`（`tenant_id` / `log_type` / `log_event_id` / `timestamp`）| 平台 |
 
-- 沒有選擇（無紀錄、`fields: null`、或 `tenantProjections` 項目沒有 `visibleFields`）＝ Tier-2 全部欄位。
-- `tenant_project` 的迴圈仍只走 `tenantProjectionKeepFields`，選擇只能讓某個可選欄位**不被複製**；`visibleFields` 裡出現不在 keepFields 的欄位時 chart 渲染失敗。
+- 沒有選擇（無紀錄或 `fields: null`）＝ Tier-2 全部欄位。
+- `tenant_project` 的迴圈仍只走 `tenantProjectionKeepFields`，選擇只能讓某個可選欄位**不被複製**；紀錄裡出現可選清單以外的欄位時，產生器整次拒收、沿用上一份設定（`da_log_projection_read_failures_total{source="state"}`）。
 - tenant-api 的可選清單（`components/tenant-api/internal/federation/logvis`）＝ keepFields − always-visible，由 `logvis_test.go` 的 `TestVocabularyMatchesVectorChart` 比對本 chart 的 `values.yaml`。
-- ⚠️ 抄寫沒有機制比對：沒抄或抄舊了，租戶副本保留平台預設或舊選擇（仍在 Tier-2 之內）。
+- ⚠️ 套用有延遲：產生器讀到之後還要等 kubelet 同步 ConfigMap 與 Vector 的下一次檢查；產生器讀不到 state store 時沿用上一份設定，租戶副本保留舊選擇（仍在 Tier-2 之內），`LogProjectionInputUnreadable` 會告警。
 
 ## 租戶看不到（即使在自己分區）的東西 — 明確邊界
 
@@ -147,9 +148,9 @@ ADR-021 [§租戶自選的可見度子集](../adr/021-tenant-log-query-federatio
 | 要改什麼 | 改哪（enforced） | 同步 | 驗證 |
 |---|---|---|---|
 | 讓某欄位對租戶可見 / 不可見 | `helm/vector/values.yaml` `tenantProjectionKeepFields`（security-reviewed）| 本文件 §Tier-2 表 | `test_log_visibility_catalogue.py`（drift-guard）+ `test_vector_projection_vrl.py`（VRL allowlist）|
-| 讓某 `log_type` 對租戶可見 / 不可見 | Vector `tenant_route` 邏輯 + ADR review | 本文件 §Tier-1 表 | `vector test`（runbook §8.6 negative assertion）|
+| 讓某 `log_type` 對租戶可見 / 不可見 | Vector `tenant_eligible`／`tenant_project` 邏輯 + ADR review | 本文件 §Tier-1 表 | `vector test`（runbook §8.6 negative assertion）|
 | 改 stream field 維度 | `tenantProjectionStreamFields` | 本文件 §Stream fields | `test_vector_projection_vrl.py` |
-| 套用某租戶的可見度選擇 | `tenantProjections[].visibleFields`（從 tenant-api 的 `GET .../federation/log-visibility` 抄 `fields`）| — | render-time `{{ fail }}`（不在 keepFields 的欄位）+ `vector test`（projection_tests.yaml 的 visibleFields 案例）|
+| 套用某租戶的可見度選擇 | 無需平台動作：租戶 `PUT .../federation/log-visibility`，產生器下一次讀取套用 | — | `logvis.Validate`（可選清單以外的欄位整筆拒收）+ `vector test`（projection_tests.yaml 在產生器輸出上跑的可見度案例）|
 | 改永遠保留的欄位 | `tenantProjectionAlwaysVisibleFields` + `templates/configmap.yaml` 裡寫死的 `$alwaysWant` 與 `$always`（chart 拒絕任何其他集合）+ tenant-api `logvis.AlwaysVisibleFields`，同一個 PR，chart 要升版 | 本文件 §租戶自選子集 | `TestVocabularyMatchesVectorChart`（只比對 values 與 Go）**加上** `helm template`／`test_vector_projection_vrl.py` 的渲染測試：只改 values 與 Go 時詞彙測試會過，但 chart 渲染會失敗 |
 
 > 所有變更走 GitOps commit 歷史（控制平面 audit；ADR-021 §稽核）。

@@ -73,8 +73,8 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), "..", "lint"))
 from _lib_compat import SEMVER_PATTERN, try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    OutputWriteError, check_repo_artifact, exit_on_output_write_error, is_special_file,
-    write_repo_artifact)
+    OutputWriteError, exit_on_output_write_error, is_special_file,
+    write_repo_artifacts)
 from _lib_toolcount import count_by_subdir, count_scope  # noqa: E402
 from _version_patterns import (  # noqa: E402
     DOCS_TREE_SYMLINK_ALIASES,
@@ -476,14 +476,6 @@ def _build_tenant_api_rules():
         "replacement": lambda v: f"ghcr.io/vencil/tenant-api:v{v}",
         "require_match": True,
     })
-
-    # ⚠️ No rule for helm/vector's projection-gate registry reader (#4164,
-    # projectionGate.registryReader.image.tag). It must move with this line,
-    # but rewriting it changes the vector chart, whose version no release line
-    # moves — check_chart_version_bump would refuse every release wrap. The
-    # move is made by hand: tests/shared/test_vector_projection_gate_image_tag.py
-    # fails until the tag and the chart version are bumped together (#4212
-    # retires the pin).
 
     # da-tools README versioning table — the tenant-api row.
     #
@@ -1241,6 +1233,24 @@ def _count_jsx_tools():
     return count
 
 
+def _supported_tenants():
+    """``generator_service.SUPPORTED_TENANTS`` (#3354), read from the source
+    by its AST, not imported: the size of conf.d the generator container's
+    default limits are supported for. 0 when the assignment is not a plain
+    int literal (the rule then reports NO-SOURCE, never a silent pass)."""
+    import ast
+    src = REPO_ROOT / "scripts" / "tools" / "ops" / "generator_service.py"
+    if not src.exists():
+        return 0
+    for node in ast.parse(src.read_text(encoding="utf-8")).body:
+        target = (node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1
+                  else node.target if isinstance(node, ast.AnnAssign) else None)
+        if (isinstance(target, ast.Name) and target.id == "SUPPORTED_TENANTS"
+                and isinstance(node.value, ast.Constant) and type(node.value.value) is int):
+            return node.value.value
+    return 0
+
+
 def _count_docs():
     """Count DISTINCT ``*.md`` documents under ``docs/``.
 
@@ -1384,6 +1394,8 @@ COUNT_RULE_IDS = (
     "readme-rule-pack-badge",
     "readme-python-tools",
     "readme-en-python-tools",
+    "cli-reference-supported-tenants",
+    "cli-reference-en-supported-tenants",
 )
 # ⛔ Retiring one of those means editing THREE places in the same commit:
 # COUNT_RULE_IDS above, the matching `rules.append({...})` in
@@ -1539,6 +1551,32 @@ def _build_count_rules():
         "source_ok": total_tools > 0,
     })
 
+    # docs/cli-reference{,.en}.md: the generator container's supported size
+    # (#3354). The number is a constant the service exports
+    # (da_generator_supported_tenants) and the weekly workflow measures; the
+    # docs' one sentence per language follows it.
+    supported = _supported_tenants()
+    rules.append({
+        "id": "cli-reference-supported-tenants",
+        "file": "docs/cli-reference.md",
+        "desc": f"cli-reference.md: generator supported size ({supported} tenants)",
+        "pattern": r"支援的 conf\.d 規模是 \*\*\d+ 個租戶\*\*",
+        "replacement": lambda _: f"支援的 conf.d 規模是 **{supported} 個租戶**",
+        "is_count": True,
+        "source": "scripts/tools/ops/generator_service.py SUPPORTED_TENANTS",
+        "source_ok": supported > 0,
+    })
+    rules.append({
+        "id": "cli-reference-en-supported-tenants",
+        "file": "docs/cli-reference.en.md",
+        "desc": f"cli-reference.en.md: generator supported size ({supported} tenants)",
+        "pattern": r"supported for a conf\.d of \*\*\d+ tenants\*\*",
+        "replacement": lambda _: f"supported for a conf.d of **{supported} tenants**",
+        "is_count": True,
+        "source": "scripts/tools/ops/generator_service.py SUPPORTED_TENANTS",
+        "source_ok": supported > 0,
+    })
+
     # Self-check: the built set must BE the declared expectation. Without this,
     # deleting a rule here and forgetting COUNT_RULE_IDS would reintroduce the
     # very "the set is whatever got built" semantics this replaced.
@@ -1578,9 +1616,11 @@ class _Staged:
     names (a symlink): texts are keyed by ``(st_dev, st_ino)`` so every rule
     edits the same accumulated text. :meth:`read` refuses a file that is not
     regular and turns a read error or non-UTF-8 text into
-    ``OutputWriteError(action="read")`` (:func:`_read_target`). :meth:`commit` judges every changed
-    target with ``check_repo_artifact`` before the first is written, then
-    writes them through ``write_repo_artifact``.
+    ``OutputWriteError(action="read")`` (:func:`_read_target`). :meth:`commit` hands every changed
+    target — and any *extra* ``(path, text)`` the caller writes with them —
+    to ``write_repo_artifacts``: all judged writable before the first is
+    written (#4250), so a read-only later one leaves the earlier ones as
+    they were.
     """
 
     def __init__(self):
@@ -1602,12 +1642,10 @@ class _Staged:
         # (#4311 review: a KeyError, not an OutputWriteError).
         self._text[self._key_of[str(path)]] = text
 
-    def commit(self) -> None:
-        changed = [k for k in self._text if self._text[k] != self._original[k]]
-        for key in changed:
-            check_repo_artifact(self._paths[key])
-        for key in changed:
-            write_repo_artifact(self._paths[key], self._text[key])
+    def commit(self, extra: "list[tuple[Path, str]]" = ()) -> None:
+        write_repo_artifacts(
+            [(self._paths[k], self._text[k]) for k in self._text
+             if self._text[k] != self._original[k]] + list(extra))
 
 
 def apply_count_updates(check_only=False, dry_run=False, verbose=False):
@@ -2407,11 +2445,9 @@ def _init_changelog_entry(version: str, lang: str = "zh"):
         messages.append(f"✅ Inserted v{version} stub into {changelog.name} "
                         f"({today})")
 
-    for path, _text in creates:
-        check_repo_artifact(path)
-    staged.commit()  # judges every changed target before its first write
-    for path, text in creates:
-        write_repo_artifact(path, text)
+    # The changed CHANGELOGs, then the ones created: one batch, every target
+    # judged before the first write (#4250).
+    staged.commit(creates)
     for msg in messages:
         print(msg)
 

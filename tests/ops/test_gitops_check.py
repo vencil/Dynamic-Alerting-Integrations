@@ -872,6 +872,21 @@ class TestOutputFormatting:
         assert "/path/to/config" in captured.out
         assert "tenant_files" in captured.out
 
+    def test_text_output_names_each_file_not_read(self, tmp_path, da_guard_env, capsys):
+        """#4477: `not_read` is a list detail; without --json each file in it
+        is printed on its own line, not dropped (the walk reads
+        `_defaults.yaml`, so the `.yml` spelling beside it is not read)."""
+        d = tmp_path / "conf.d"
+        d.mkdir()
+        for name in ("_defaults.yaml", "_defaults.yml"):
+            (d / name).write_text("defaults: {}\n", encoding="utf-8")
+
+        run_main(["gitops-check", "local", "--dir", str(d)])
+
+        out = capsys.readouterr().out
+        assert "  not_read:\n" in out, out
+        assert "    - _defaults.yml (unselected_defaults_carrier)\n" in out, out
+
 
 # ── 9. Integration Tests ───────────────────────────────────────────────────
 

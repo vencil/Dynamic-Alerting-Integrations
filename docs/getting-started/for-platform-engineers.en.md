@@ -540,73 +540,14 @@ Benefits of this architecture: secrets never enter Git, automatic rotation via `
 
 ### TLS Encrypted Communication Guide
 
-In production environments, communication between threshold-exporter, Prometheus, and Alertmanager should use TLS to prevent metrics data and alert content from being intercepted during network transmission.
+threshold-exporter speaks HTTP only; it has no TLS flags. Its endpoints need no authentication: `/metrics` and `/api/v1/config` list tenant names and thresholds, and `/api/v1/tenants/simulate` takes POSTed trial runs. To protect it:
 
-**Step 1 — Issue certificates with cert-manager (recommended):**
+- **Restrict the source inside the cluster**: the chart's NetworkPolicy restricts the port but not the source by default; set `networkPolicy.allowExternal: false` and fill in your scraper's namespace and pod labels to admit only your Prometheus (see the NetworkPolicy note in step 2 of the [BYO Prometheus integration guide](../integration/byo-prometheus-integration.en.md)).
+- **Your organization requires encryption in transit**: use a service mesh's mTLS and make it mandatory (in Istio, PeerAuthentication STRICT). Connections between platform components are all HTTP, and the mesh covers them all at once; TLS at the outside entry point is yours to configure on the Ingress (for example the tenant-api chart's `ingress.tls`, empty by default). Watch for:
+  - Istio's default PERMISSIVE mode accepts both plaintext and mTLS, so a client outside the mesh can still scrape the exporter in plaintext; under STRICT such a client (for example a Prometheus outside the mesh) cannot connect until it joins the mesh.
+  - The chart's egress NetworkPolicy allows only DNS, and it also applies to a sidecar in the same pod. With a sidecar mesh, add a second egress NetworkPolicy that allows the control plane (in Istio, istiod on TCP 15012), or the sidecar gets no certificate and the pod never becomes ready. NetworkPolicies are additive, so one extra policy is enough; the chart needs no change.
 
-```bash
-# Install cert-manager
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.14.0/cert-manager.yaml
-```
-
-```yaml {.k8s}
-# Create self-signed CA (dev) or reference production CA
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
-metadata:
-  name: monitoring-ca
-spec:
-  selfSigned: {}  # Use ACME or internal CA in production
----
-# Issue Prometheus TLS certificate
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: prometheus-tls
-  namespace: monitoring
-spec:
-  secretName: prometheus-tls
-  issuerRef:
-    name: monitoring-ca
-    kind: ClusterIssuer
-  commonName: prometheus.monitoring.svc.cluster.local
-  dnsNames:
-    - prometheus.monitoring.svc.cluster.local
-    - prometheus.monitoring.svc
-    - prometheus
-```
-
-**Step 2 — Enable TLS on threshold-exporter:**
-
-```yaml
-# Add TLS args to Deployment
-args:
-  - "--tls-cert-file=/etc/tls/tls.crt"
-  - "--tls-key-file=/etc/tls/tls.key"
-volumeMounts:
-  - name: tls
-    mountPath: /etc/tls
-    readOnly: true
-volumes:
-  - name: tls
-    secret:
-      secretName: exporter-tls
-```
-
-**Step 3 — Configure Prometheus scrape_configs with TLS:**
-
-```yaml
-scrape_configs:
-  - job_name: "dynamic-thresholds"
-    scheme: https
-    tls_config:
-      ca_file: /etc/prometheus/tls/ca.crt
-      # For mTLS, add client cert
-      # cert_file: /etc/prometheus/tls/tls.crt
-      # key_file: /etc/prometheus/tls/tls.key
-```
-
-**Step 4 — Alertmanager HTTP config TLS:**
+**Alertmanager webhook client TLS:**
 
 ```yaml
 # Add TLS to webhook_configs in alertmanager.yml

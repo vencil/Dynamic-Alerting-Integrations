@@ -1,5 +1,17 @@
 # A template of the shape helm/vector renders (#4212): the placeholders are
 # what Render fills; everything else is the chart's and passes through as is.
+sources:
+  projection_config:
+    type: static_metrics
+    namespace: vector
+    metrics:
+      - name: projection_config_info
+        kind: absolute
+        value:
+          gauge:
+            value: 1
+        tags:
+          config_hash: __DA_CONFIG_HASH__
 transforms:
   tenant_project:
     type: remap
@@ -18,20 +30,31 @@ transforms:
       kept = {}
       kept.account_id = aid
       . = kept
-  tenant_route:
-    type: route
+  tenant_valid:
+    type: filter
     inputs:
       - tenant_project
-    route:
-      t___DA_ACCOUNT_ID__: '.account_id == __DA_ACCOUNT_ID__'
-sinks:
-  vl_tenant___DA_ACCOUNT_ID__:
-    type: elasticsearch
+    condition: 'is_integer(.account_id) && to_int!(.account_id) >= 1000'
+  tenant_fair:
+    type: throttle
     inputs:
-      - tenant_route.t___DA_ACCOUNT_ID__
-    endpoints:
-      - http://victorialogs.monitoring.svc:9428/insert/elasticsearch/
+      - tenant_valid
+    key_field: '{{ account_id }}'
+    threshold: 640
+    window_secs: 60
+sinks:
+  vl_tenant:
+    type: http
+    inputs:
+      - tenant_fair
+    uri: http://victorialogs.monitoring.svc:9428/insert/jsonline?_msg_field=message&_time_field=timestamp&_stream_fields=tenant_id,log_type,status
+    encoding:
+      codec: json
+      except_fields:
+        - account_id
+    framing:
+      method: newline_delimited
     request:
       headers:
-        AccountID: "__DA_ACCOUNT_ID__"
+        AccountID: "0{{ account_id }}"
         ProjectID: "0"

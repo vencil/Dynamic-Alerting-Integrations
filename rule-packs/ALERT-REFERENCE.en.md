@@ -19,6 +19,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## ClickHouse Rule Pack
 
+> This pack's alerts were checked against what `clickhouse/clickhouse-server` 25.8.33.6 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `-- --prometheus.endpoint=/metrics --prometheus.port=9363`.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | ClickHouseHighQueryRate | warning | muted | [tier] {{ $labels.tenant }}: ClickHouse query rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_queries:rate5m |
@@ -36,7 +38,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | DB2DatabaseDown | critical | fires | The DB2 liveness query has not succeeded for 90s on {{ $labels.instance }} | Immediately check server status and network connectivity; review system logs | query_timestamp |
-| DB2QueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query-exporter query {{ $labels.query }} stopped while the database ans | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
+| DB2QueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers  | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
 | DB2HighConnections | warning | muted | [tier] {{ $labels.tenant }}: DB2 connection usage high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:db2_connections_active:max |
 | DB2HighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: DB2 connections at critical level  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:db2_connections_active:max |
 | DB2LowBufferpoolHitRatio | warning | muted | [tier] {{ $labels.tenant }}: DB2 bufferpool hit ratio low  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_bufferpool_hit_ratio:min |
@@ -52,6 +54,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 ---
 
 ## Elasticsearch Rule Pack
+
+> This pack's alerts were checked against what `prometheus-community/elasticsearch_exporter` v1.11.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--es.uri=<server address>`.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
@@ -72,6 +76,10 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## JVM Rule Pack
 
+> This pack's alerts were checked against what `prometheus/client_java` (on eclipse-temurin 25.0.5.1_2-jdk) serves. The metrics come from libraries inside the application; the check ran with: `io.prometheus:prometheus-metrics-instrumentation-jvm:1.10.0` `io.prometheus:prometheus-metrics-core:1.10.0` `io.prometheus:prometheus-metrics-model:1.10.0` `io.prometheus:prometheus-metrics-config:1.10.0` `io.prometheus:prometheus-metrics-exposition-textformats:1.10.0`.
+
+> This pack's alerts were checked against what `Micrometer` (on eclipse-temurin 25.0.5.1_2-jdk) serves. The metrics come from libraries inside the application; the check ran with: `io.micrometer:micrometer-registry-prometheus:1.17.2` `io.micrometer:micrometer-core:1.17.2` `io.micrometer:micrometer-commons:1.17.2` `io.micrometer:micrometer-observation:1.17.2` `io.prometheus:prometheus-metrics-core:1.7.0` `io.prometheus:prometheus-metrics-model:1.7.0` `io.prometheus:prometheus-metrics-config:1.7.0` `io.prometheus:prometheus-metrics-exposition-textformats:1.7.0`.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | JVMHighGCPause | warning | muted | [tier] {{ $labels.tenant }}: GC time elevated on the busiest JVM  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:jvm_gc_time:percent |
@@ -85,6 +93,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 ---
 
 ## Kafka Rule Pack
+
+> This pack's alerts were checked against what `danielqsj/kafka-exporter` v1.11.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--kafka.server=<server address>`.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
@@ -111,9 +121,9 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | ContainerOOMKilledCritical | critical | muted | [tier] {{ $labels.tenant }}: >=3 OOM kills on one container within 1h  | Check alert metrics and review related logs; contact platform team for assistance if needed | rule_pack_kubernetes:container_oom_killed_critical:core |
 | ContainerCrashLoop | critical | muted | [tier] {{ $labels.tenant }}: crash loop detected  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:container_crashloop_waiting:by_container |
 | ContainerImagePullFailure | warning | muted | [tier] {{ $labels.tenant }}: image pull failing  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:container_waiting_reason:count |
-| VersionAwareThresholdInert | warning | fires | {{ $value \| printf "%.0f" }} version-specific container CPU threshold(s) declared and tenant pods ar | Check alert metrics and review related logs; contact platform team for assistance if needed | user_threshold |
+| VersionAwareThresholdInert | warning | fires | kube-state-metrics exposes no pod labels, so version-specific CPU thresholds never match  | Check alert metrics and review related logs; contact platform team for assistance if needed | user_threshold |
 | ContainerMetricsMissing | warning | muted | [tier] {{ $labels.tenant }}: {{ $value }} running container(s) with no cAdvisor sample for 5m  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:containers_without_metrics:count |
-| PodStateMetricsMissing | warning | muted | [tier] {{ $labels.tenant }}: {{ $value }} container(s) reporting but kube-state-metrics shows no pod | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:container_metrics:count |
+| PodStateMetricsMissing | warning | muted | [tier] {{ $labels.tenant }}: kube-state-metrics shows no pod while {{ $value }} container(s) run  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:container_metrics:count |
 | CustomRecipeDiskInert | warning | muted | [SRE] {{ $labels.tenant }} disk recipe inert  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kube_pods_running:count |
 | NodeNotReady | warning | muted | [tier] {{ $labels.tenant }}: node {{ $labels.node }} NotReady  | Check alert metrics and review related logs; contact platform team for assistance if needed | rule_pack_kubernetes:node_not_ready:core |
 | NodeReadinessFlapping | warning | muted | [tier] {{ $labels.tenant }}: node {{ $labels.node }} readiness flapping, more than 2 changes in 15m  | Check alert metrics and review related logs; contact platform team for assistance if needed | rule_pack_kubernetes:node_readiness_flapping:core |
@@ -125,21 +135,26 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
-| TenantExporterAbsent | critical | fires | No {{ $labels.pack }} exporter of tenant {{ $labels.tenant }} has answered a scrape under job="tenan | Verify component is running and configured correctly; check component logs | tenant_expected_exporter |
-| TenantExporterReplicaDown | warning | muted | Target {{ $labels.instance }}{{ with $labels.pod }} (pod {{ . }}){{ end }} of tenant {{ $labels.tena | Immediately check server status and network connectivity; review system logs | up |
-| TenantExporterUndeclared | warning | muted | A {{ $labels.pack }} exporter of tenant {{ $labels.tenant }} has answered under job="tenant-exporter | Check alert metrics and review related logs; contact platform team for assistance if needed | pg_up |
+| TenantExporterAbsent | critical | fires | [tier] {{ $labels.tenant }}: no {{ $labels.pack }} exporter has answered a scrape for 3m  | Verify component is running and configured correctly; check component logs | tenant_expected_exporter |
+| TenantExporterReplicaDown | warning | muted | [tier] {{ $labels.tenant }}: target {{ $labels.instance }} down 10m while another is up  | Immediately check server status and network connectivity; review system logs | up |
+| TenantExporterUndeclared | warning | muted | [tier] {{ $labels.tenant }}: a {{ $labels.pack }} exporter answers but _expected_exporters omits it  | Check alert metrics and review related logs; contact platform team for assistance if needed | pg_up |
+| PartitionOwnerConflict | warning | muted | [tier] {{ $labels.tenant }}: one partition handed to more than one tenant in _partition_owners  | Check alert metrics and review related logs; contact platform team for assistance if needed | da_partition_owner |
+| PartitionOwnerUnmatched | warning | muted | [tier] {{ $labels.tenant }}: a _partition_owners tablespace its instance does not serve  | Check alert metrics and review related logs; contact platform team for assistance if needed | da_partition_owner |
+| PartitionOwnerInstanceUnseen | warning | muted | [tier] {{ $labels.tenant }}: a _partition_owners instance with no Oracle or DB2 exporter  | Check alert metrics and review related logs; contact platform team for assistance if needed | da_partition_owner |
 
 ---
 
 ## MariaDB Rule Pack
+
+> This pack's alerts were checked against what `prometheus/mysqld_exporter` v0.21.0 serves.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | MariaDBDown | warning | muted | mysql_up=0 on {{ $labels.instance }}  | Immediately check server status and network connectivity; review system logs | mysql_up |
 | MariaDBClusterDown | critical | fires | No mysqld reports up=1 for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mysql_up |
 | MariaDBNoPrimary | critical | fires | All instances are read_only for tenant {{ $labels.tenant }}  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_variables_read_only |
-| MariaDBSemiSyncDegraded | warning | muted | Tenant {{ $labels.tenant }} has semi-sync enabled but it fell back to ASYNC (rpl_semi_sync_master_st | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_variables_rpl_semi_sync_master_enabled |
-| MariaDBSemiSyncReplicasGone | critical | fires | Tenant {{ $labels.tenant }} has semi-sync enabled but ZERO semi-sync replicas connected (rpl_semi_sy | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_variables_rpl_semi_sync_master_enabled |
+| MariaDBSemiSyncDegraded | warning | muted | [tier] {{ $labels.tenant }}: semi-sync fell back to async  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_variables_rpl_semi_sync_master_enabled |
+| MariaDBSemiSyncReplicasGone | critical | fires | [tier] {{ $labels.tenant }}: no semi-sync replica connected  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_variables_rpl_semi_sync_master_enabled |
 | MariaDBReplicaIOThreadDown | critical | fires | Replica IO thread is stopped (Slave_IO_Running=No) for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mysql_slave_status_slave_io_running |
 | MariaDBReplicaSQLThreadDown | critical | fires | Replica SQL thread is stopped (Slave_SQL_Running=No) for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mysql_slave_status_slave_sql_running |
 | MariaDBReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: replication lag threshold breached  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_replication_lag:max |
@@ -158,11 +173,13 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## MongoDB Rule Pack
 
+> This pack's alerts were checked against what `percona/mongodb_exporter` 0.54.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--compatible-mode --collector.diagnosticdata --collector.replicasetstatus`.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | MongoDBDown | warning | muted | mongodb_up=0 on {{ $labels.instance }}  | Immediately check server status and network connectivity; review system logs | mongodb_up |
 | MongoDBClusterDown | critical | fires | No mongod reports up=1 for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mongodb_up |
-| MongoDBNoPrimary | critical | fires | Replica-set members are reachable but none is PRIMARY for tenant {{ $labels.tenant }}  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_mongod_replset_member_state |
+| MongoDBNoPrimary | critical | fires | Replica-set members are reachable but none is PRIMARY for tenant {{ $labels.tenant }}  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_rs_members_state |
 | MongoDBHighConnections | warning | muted | [tier] {{ $labels.tenant }}: MongoDB connection threshold breached  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:mongodb_connections_current:max |
 | MongoDBHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: MongoDB connections at critical level  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:mongodb_connections_current:max |
 | MongoDBReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: MongoDB replication lag  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_replication_lag:max |
@@ -175,6 +192,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 ---
 
 ## Nginx Rule Pack
+
+> This pack's alerts were checked against what `nginx/nginx-prometheus-exporter` 1.5.3 serves.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
@@ -192,10 +211,10 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
-| TenantSilentWarning | none | fires | Warning alerts for tenant {{ $labels.tenant }} will be recorded in TSDB but notifications suppressed | Check alert metrics and review related logs; contact platform team for assistance if needed | user_silent_mode |
-| TenantSilentCritical | none | fires | Critical alerts for tenant {{ $labels.tenant }} will be recorded in TSDB but notifications suppresse | Check alert metrics and review related logs; contact platform team for assistance if needed | user_silent_mode |
-| TenantSeverityDedupEnabled | none | fires | Warning notifications for {{ $labels.tenant }} will be suppressed when critical fires for the same m | Check alert metrics and review related logs; contact platform team for assistance if needed | user_severity_dedup |
-| TenantConfigEvent | warning | fires | Timed config for tenant {{ $labels.tenant }} has expired and auto-deactivated. Event: {{ $labels.eve | Check alert metrics and review related logs; contact platform team for assistance if needed | da_config_event |
+| TenantSilentWarning | none | fires | [tier] {{ $labels.tenant }}: silent mode on for warning  | Check alert metrics and review related logs; contact platform team for assistance if needed | user_silent_mode |
+| TenantSilentCritical | none | fires | [tier] {{ $labels.tenant }}: silent mode on for critical  | Check alert metrics and review related logs; contact platform team for assistance if needed | user_silent_mode |
+| TenantSeverityDedupEnabled | none | fires | [tier] {{ $labels.tenant }}: severity dedup on  | Check alert metrics and review related logs; contact platform team for assistance if needed | user_severity_dedup |
+| TenantConfigEvent | warning | fires | [tier] {{ $labels.tenant }}: timed config expired and was deactivated ({{ $labels.event }})  | Check alert metrics and review related logs; contact platform team for assistance if needed | da_config_event |
 
 ---
 
@@ -204,7 +223,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | OracleDatabaseDown | critical | fires | The Oracle liveness query has not succeeded for 90s on {{ $labels.instance }} | Immediately check server status and network connectivity; review system logs | query_timestamp |
-| OracleQueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query-exporter query {{ $labels.query }} stopped while the database ans | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
+| OracleQueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers  | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
 | OracleHighActiveSessions | warning | muted | [tier] {{ $labels.tenant }}: Oracle active sessions elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_sessions_active:max |
 | OracleHighActiveSessionsCritical | critical | muted | [tier] {{ $labels.tenant }}: Oracle active sessions at critical level  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_sessions_active:max |
 | OracleTablespaceAlmostFull | warning | muted | [tier] {{ $labels.tenant }}: Oracle tablespace nearing capacity  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_tablespace_used_percent:max |
@@ -213,7 +232,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | OracleHighProcessCount | warning | muted | [tier] {{ $labels.tenant }}: Oracle processes near the PROCESSES limit  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_process_usage:percent |
 | OracleHighPGAUsage | warning | muted | [tier] {{ $labels.tenant }}: Oracle PGA near PGA_AGGREGATE_LIMIT  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_pga_usage:percent |
 | OracleHighHardParseTime | warning | muted | [tier] {{ $labels.tenant }}: Oracle hard parse share of DB time high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_hard_parse_time:percent |
-| OraclePGALimitNotSet | info | muted | {{ $labels.tenant }}: PGA_AGGREGATE_LIMIT is 0, so oracle_pga_usage_percent has nothing to measure a | Set PGA_AGGREGATE_LIMIT on the database the instance label names, and its PGA share is computed again; write "disable" for oracle_pga_usage_percent if the PGA alert is not wanted, which also ends the notice | oracledb_pga_aggregate_limit_bytes |
+| OraclePGALimitNotSet | info | muted | {{ $labels.tenant }}: PGA_AGGREGATE_LIMIT is 0, so OracleHighPGAUsage cannot fire  | Set PGA_AGGREGATE_LIMIT on the database the instance label names, and its PGA share is computed again; write "disable" for oracle_pga_usage_percent if the PGA alert is not wanted, which also ends the notice | oracledb_pga_aggregate_limit_bytes |
 | OracleHighSessionUtilization | warning | muted | [tier] {{ $labels.tenant }}: Oracle session limit approaching  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_session_utilization:ratio |
 | OracleThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
@@ -221,7 +240,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## PostgreSQL Rule Pack
 
-> This pack's alerts were checked against what `prometheus-community/postgres_exporter` v0.21.1 serves. Start the exporter with these flags, or some alerts have no data: `--collector.postmaster`.
+> This pack's alerts were checked against what `prometheus-community/postgres_exporter` v0.21.1 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--collector.postmaster`.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
@@ -238,6 +257,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## RabbitMQ Rule Pack
 
+> This pack's alerts were checked against what `rabbitmq` 4.4.1 serves. The server's configuration file must hold these lines, or some alerts have no data: `prometheus.return_per_object_metrics = true`.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
 | RabbitMQHighQueueDepth | warning | muted | [tier] {{ $labels.tenant }}: queue depth threshold exceeded  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_queue_messages:max |
@@ -246,7 +267,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | RabbitMQHighMemoryCritical | critical | muted | [tier] {{ $labels.tenant }}: critical RabbitMQ memory  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:rabbitmq_node_mem_percent:ratio |
 | RabbitMQHighConnections | warning | muted | [tier] {{ $labels.tenant }}: RabbitMQ connection count high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:rabbitmq_connections:max |
 | RabbitMQHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: critical connection count  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:rabbitmq_connections:max |
-| RabbitMQLowConsumers | warning | muted | [tier] {{ $labels.tenant }}: RabbitMQ consumer count low  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_consumers:max |
+| RabbitMQLowConsumers | warning | muted | [tier] {{ $labels.tenant }}: RabbitMQ consumer count low  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_consumers:min |
 | RabbitMQHighUnackedMessages | warning | muted | [tier] {{ $labels.tenant }}: unacked messages piling up  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_unacked_messages:max |
 | RabbitMQHighUnackedMessagesCritical | critical | muted | [tier] {{ $labels.tenant }}: critical unacked backlog  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_unacked_messages:max |
 | RabbitMQMemoryAlarm | critical | muted | [tier] {{ $labels.tenant }}: RabbitMQ memory alarm  | Free memory (drain queues, add consumers) or raise vm_memory_high_watermark; a watermark of 0 blocks publishers by design | tenant:rabbitmq_memory_alarm:max |
@@ -257,9 +278,11 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## Redis Rule Pack
 
+> This pack's alerts were checked against what `oliver006/redis_exporter` v1.97.0 serves.
+
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
-| RedisDown | critical | fires |  | Immediately check server status and network connectivity; review system logs | redis_up |
+| RedisDown | critical | fires | [tier] {{ $labels.tenant }}: Redis {{ $labels.instance }} does not answer its exporter (redis_up=0)  | Immediately check server status and network connectivity; review system logs | redis_up |
 | RedisHighMemory | warning | muted | [tier] {{ $labels.tenant }}: Redis memory threshold breached  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:redis_memory_used_bytes:max |
 | RedisHighMemoryCritical | critical | muted | [tier] {{ $labels.tenant }}: Redis memory at critical level  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:redis_memory_used_bytes:max |
 | RedisHighConnections | warning | muted | [tier] {{ $labels.tenant }}: Redis connection count high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:redis_connected_clients:max |

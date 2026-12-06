@@ -140,7 +140,7 @@ func TestScanDirTree_FileReplacedByFIFO_WarmScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	mkfifoOrSkip(t, p)
-	warm := scanWithin(t, "warm ScanDirTree", func() (*TreeScan, error) { return ScanDirTree(root, prior, nil, discardLogger) })
+	warm := scanWithin(t, "warm ScanDirTree", func() (*TreeScan, error) { return scanAt(root, prior, nil, discardLogger) })
 	if want := []UnreadableFile{{RelKey: "t2.yaml", Reason: specialFileReason}}; !reflect.DeepEqual(warm.Unreadable, want) {
 		t.Errorf("Unreadable = %+v, want %+v", warm.Unreadable, want)
 	}

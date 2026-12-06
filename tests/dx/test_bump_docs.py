@@ -60,6 +60,8 @@ PINNED_COUNT_RULE_IDS = (
     "readme-rule-pack-badge",
     "readme-python-tools",
     "readme-en-python-tools",
+    "cli-reference-supported-tenants",
+    "cli-reference-en-supported-tenants",
 )
 
 

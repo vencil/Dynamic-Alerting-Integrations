@@ -21,14 +21,13 @@ data:
     \n  - record: tenant:clickhouse_max_part_count:max\n    expr: \"max by(tenant,\
     \ da_cluster) (\\n  ClickHouseAsyncMetrics_MaxPartCountForPartition{tenant!=\\\
     \"\\\"}\\n)\\n\"\n  - record: tenant:clickhouse_replication_queue:max\n    expr:\
-    \ \"max by(tenant, da_cluster) (\\n  ClickHouseMetrics_ReplicatedSendQueueSize{tenant!=\\\
-    \"\\\"}\\n  + ClickHouseMetrics_ReplicatedFetchQueueSize{tenant!=\\\"\\\"}\\n)\\\
-    n\"\n  - record: tenant:clickhouse_failed_queries:rate5m\n    expr: \"sum by(tenant,\
-    \ da_cluster) (\\n  rate(ClickHouseProfileEvents_FailedQuery{tenant!=\\\"\\\"\
-    }[5m])\\n)\\n\"\n- name: clickhouse-threshold-normalization\n  rules:\n  - record:\
-    \ tenant:alert_threshold:clickhouse_queries_rate\n    expr: \"max by(tenant) (\\\
-    n  user_threshold{component=\\\"clickhouse\\\", metric=\\\"queries_rate\\\", severity=\\\
-    \"warning\\\"}\\n)\\n\"\n  - record: tenant:alert_threshold:clickhouse_active_connections\n\
+    \ \"max by(tenant, da_cluster) (\\n  ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant!=\\\
+    \"\\\"}\\n)\\n\"\n  - record: tenant:clickhouse_failed_queries:rate5m\n    expr:\
+    \ \"sum by(tenant, da_cluster) (\\n  rate(ClickHouseProfileEvents_FailedQuery{tenant!=\\\
+    \"\\\"}[5m])\\n)\\n\"\n- name: clickhouse-threshold-normalization\n  rules:\n\
+    \  - record: tenant:alert_threshold:clickhouse_queries_rate\n    expr: \"max by(tenant)\
+    \ (\\n  user_threshold{component=\\\"clickhouse\\\", metric=\\\"queries_rate\\\
+    \", severity=\\\"warning\\\"}\\n)\\n\"\n  - record: tenant:alert_threshold:clickhouse_active_connections\n\
     \    expr: \"max by(tenant) (\\n  user_threshold{component=\\\"clickhouse\\\"\
     , metric=\\\"active_connections\\\", severity=\\\"warning\\\"}\\n)\\n\"\n  - record:\
     \ tenant:alert_threshold:clickhouse_active_connections_critical\n    expr: \"\

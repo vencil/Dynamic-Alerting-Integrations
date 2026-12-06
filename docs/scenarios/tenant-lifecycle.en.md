@@ -121,7 +121,7 @@ Three strategies:
 da-tools validate-config --config-dir conf.d/
 
 # 2. Apply config to ConfigMap (see migration-guide §1 for injection methods)
-kubectl create configmap threshold-config --from-file=conf.d/ -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+kubectl create configmap threshold-config --from-file=conf.d/ -n monitoring --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -
 
 # 3. One-command comprehensive health check
 da-tools diagnose db-product-01

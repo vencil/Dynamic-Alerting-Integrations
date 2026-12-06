@@ -2,7 +2,6 @@
 title: "Deployment Profile Wizard"
 version: v2.9.0
 lang: en
-related: [architecture-quiz, cicd-setup-wizard, capacity-planner]
 dependencies: [
   "deployment-wizard/fixtures/wizard-defaults.js",
   "deployment-wizard/utils/generators.js",
@@ -10,7 +9,6 @@ dependencies: [
 ]
 ---
 
-/* eslint-disable */
 // PR-portal-10: data + helpers extracted to sibling subdirectory
 // (mirrors operator-setup-wizard PR-portal-4 + cicd-setup-wizard PR-10).
 // Step components remain inline; future PR can extract them.

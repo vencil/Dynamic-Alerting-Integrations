@@ -76,7 +76,8 @@ export async function loadPortalTool(page: Page, toolKey: string): Promise<void>
  *   2. #root contains rendered content (blank #root = bundle never mounted)
  *   3. Title matches expected regex (if provided)
  *   4. No "Failed to load" / "404" text anywhere on page
- *   5. axe-core WCAG 2.1 AA scan — 0 Critical violations
+ *   5. No Tailwind rule ending in `:not(*)` (a `dark:` class reached the page)
+ *   6. axe-core WCAG 2.1 AA scan — 0 Critical violations
  */
 export async function runToolSmokeChecks(
   page: Page,
@@ -93,11 +94,11 @@ export async function runToolSmokeChecks(
 
   // Uncaught exceptions — catches module-evaluation throws that render
   // nothing (no error banner, no ErrorBoundary fallback, blank #root).
-  // Third-party CDN scripts (lucide-react / tailwind off unpkg+cdnjs)
-  // have a known document.write ordering race that throws before React
-  // is defined; tools tolerate it via icon fallbacks, so only errors
-  // with at least one same-origin stack frame (our dist bundles / the
-  // loader page) fail the smoke gate.
+  // Errors thrown inside third-party CDN scripts (React off cdnjs) are not
+  // ours to fix (the lucide-react UMD off unpkg had a document.write
+  // ordering race that threw before React was defined; it is bundled
+  // since #4527), so only errors with at least one same-origin stack frame
+  // (our dist bundles / the loader page) fail the smoke gate.
   const uncaught = (pageErrors.get(page) ?? []).filter((e) => {
     const urls = (e.stack ?? '').match(/https?:\/\/[^\s):]+/g) ?? [];
     return urls.length === 0 || urls.some((u) => u.includes('localhost') || u.includes('127.0.0.1'));
@@ -128,6 +129,18 @@ export async function runToolSmokeChecks(
     /Failed to load|404 Not Found/i
   );
 
+  // A `dark:` class: Tailwind's darkMode never matches, so the class is
+  // silently inert — fail here instead (ADR-015). The build already fails on
+  // such a rule; this checks the CSS the page actually loaded.
+  const { tailwindRan, neverMatching } = await tailwindGeneratedRules(page);
+  // No `--tw-` rule means dist/tailwind.css never loaded: an empty list would
+  // then be "not measured", not "no dark: class" — fail instead of passing.
+  expect(tailwindRan, 'no Tailwind CSS on the page: the :not(*) scan measured nothing').toBe(true);
+  expect(
+    neverMatching,
+    'Tailwind generated `:not(*)` rules: a `dark:` class reached the page (ADR-015)'
+  ).toEqual([]);
+
   if (skipA11y) return;
 
   const { violations } = await checkA11y(page, { exclude: axeExclude });
@@ -145,6 +158,43 @@ export async function runToolSmokeChecks(
       `Non-critical a11y violations (${nonCritical.length}) exceed budget (${allowedNonCriticalViolations}):\n${formatA11yViolations(nonCritical)}`
     );
   }
+}
+
+/**
+ * Walk every style rule on the page (nested @media / @supports included).
+ *
+ * tools/portal/tailwind.config.mjs sets `darkMode: ['variant', '&:not(*)']`,
+ * so each `dark:` class in the source becomes a rule in dist/tailwind.css
+ * whose selector ends in `:not(*)` — a rule no element can match.
+ * `neverMatching` lists those selectors; any entry means a `dark:` class got
+ * past the jsx-no-dark-variant hook and the build check. `tailwindRan` tells
+ * "no such rule" apart from "no Tailwind CSS loaded": its preflight always
+ * declares `--tw-*`.
+ */
+export async function tailwindGeneratedRules(
+  page: Page
+): Promise<{ tailwindRan: boolean; neverMatching: string[] }> {
+  return page.evaluate(() => {
+    const neverMatching: string[] = [];
+    let tailwindRan = false;
+    const walk = (rules: CSSRuleList) => {
+      for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSStyleRule) {
+          if (rule.selectorText.includes(':not(*)')) neverMatching.push(rule.selectorText);
+          if (rule.style.cssText.includes('--tw-')) tailwindRan = true;
+        }
+        if ('cssRules' in rule) walk((rule as CSSGroupingRule).cssRules);
+      }
+    };
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        walk(sheet.cssRules);
+      } catch {
+        /* cross-origin sheet: not Tailwind's, which is same-origin dist/tailwind.css */
+      }
+    }
+    return { tailwindRan, neverMatching };
+  });
 }
 
 /**

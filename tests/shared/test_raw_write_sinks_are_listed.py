@@ -190,34 +190,12 @@ def verdict(scanned: dict[str, Counter[str]], want: dict[str, Counter[str]]) -> 
 # Seeded 2026-11-20 from main efd02e901 (#3981: 213 sinks read one by one).
 
 #: Writes the contract covers, not through an entry yet. Shrink-only.
-DEBT: dict[str, dict[str, int]] = {
-    "scripts/mkdocs/rule_packs_bridge.py": {
-        "on_pre_build .mkdir [work_dir]": 1,
-        "on_pre_build shutil.copy2 [work_dir]": 1,
-    },
-    "scripts/tools/dx/analyze_bench_history.py": {
-        "download_artifact .mkdir [work_dir]": 1,
-        "download_artifact .write_text [work_dir]": 1,
-        "main .mkdir [operator]": 1,
-    },
-    "scripts/tools/dx/measure_judgement_budget.py": {
-        "judge os.mkdir [work_dir]": 1,
-        "measure os.makedirs [work_dir]": 1,
-        "prepare_repo shutil.copytree [work_dir]": 1,
-        "run_judgement os.makedirs [work_dir]": 1,
-    },
-    "scripts/tools/dx/run_chaos_soak.py": {
-        "trigger_reload .write_text [operator]": 1,
-    },
-    "scripts/tools/dx/suggest_related.py": {
-        "main .write_text [artifact]": 1,
-    },
-}
+DEBT: dict[str, dict[str, int]] = {}
 
 #: How many sinks DEBT holds: one number to read. A site that moves to an
 #: entry lowers it. What stops it going UP is not this line (it is edited in
 #: the same diff as the list) but the comparison with the base commit below.
-_DEBT_CEILING = 11
+_DEBT_CEILING = 0
 
 #: Writes the three-class contract does not cover. Exact, not shrink-only.
 REGISTERED: dict[str, dict[str, int]] = {
@@ -275,6 +253,15 @@ REGISTERED: dict[str, dict[str, int]] = {
         "plumbing_commit .mkdir [state]": 1,
         "plumbing_commit .write_text [state]": 1,
         "plumbing_commit shutil.copy [state]": 1,
+    },
+    # #4458: the shifted Go toolchain is copied into a tempfile.mkdtemp the
+    # patch makes (its path is printed, never taken from a flag); the probe's
+    # go.mod and main.go go into a TemporaryDirectory.
+    "scripts/ops/go_clock_shift.py": {
+        "cmd_patch .write_text [scratch]": 1,
+        "cmd_patch os.chmod [scratch]": 1,
+        "cmd_patch shutil.copytree [scratch]": 1,
+        "cmd_probe .write_text [scratch]": 2,
     },
     "scripts/session-guards/_guardlib.py": {
         "append_jsonl .mkdir [state]": 1,
@@ -346,6 +333,10 @@ REGISTERED: dict[str, dict[str, int]] = {
         "package_digest .mkdir [scratch]": 1,
     },
     "scripts/tools/lint/check_cli_contract.py": {
+        # the child's stderr capture, under the mkdtemp dir _ask_child made (#4466)
+        "_ask_child open(w) [scratch]": 1,
+        # a dup of the child's own stdout pipe, the answer channel: no file (#4466)
+        "_capture_child os.fdopen [not_a_file]": 1,
         "portal_commands .write_text [scratch]": 1,
     },
     "scripts/tools/lint/check_exporter_queries.py": {
@@ -422,7 +413,14 @@ REGISTERED: dict[str, dict[str, int]] = {
 # ── The gate ───────────────────────────────────────────────────────────────
 def test_every_raw_write_sink_is_listed_and_every_entry_is_real():
     scanned = scan_tree()
-    assert len(scanned) > 40, "the scan found almost nothing: it measured the wrong tree"
+    # Not a count (#3981: one at 40 went red when debt was paid): the files
+    # whose own sinks are the entries' (`[entry]` in REGISTERED) always hold
+    # raw sinks, so a scan that misses one measured the wrong tree.
+    homes = {rel for rel, sites in REGISTERED.items()
+             if any(_split(key)[1] == "entry" for key in sites)}
+    missed = sorted(homes - scanned.keys())
+    assert homes and not missed, (
+        f"the scan did not see the entries' own files {missed or '(none listed)'}: wrong tree")
     faults = verdict(scanned, listed(DEBT, REGISTERED))
     assert not faults, "raw write sinks and the lists disagree:\n  " + "\n  ".join(faults)
 
@@ -746,10 +744,11 @@ def test_the_two_lists_sum_per_site():
     assert listed(debt, registered) == {"scripts/x.py": Counter({"main .write_text": 3})}
 
 
-@pytest.mark.parametrize("rel", ["scripts/tools/dx/analyze_bench_history.py",
-                                 "scripts/tools/lint/check_iac_helm.py",
-                                 "scripts/session-guards/session-init.py"])
-def test_the_scan_reaches_each_kind_of_tree(rel):
+@pytest.mark.parametrize("prefix", ["scripts/tools/dx/", "scripts/tools/lint/",
+                                    "scripts/session-guards/"])
+def test_the_scan_reaches_each_kind_of_tree(prefix):
     """dx generators, lint scratch files and the session guards are all in
-    the population — none is excluded by where it lives."""
-    assert rel in population() and scan_tree().get(rel)
+    the population — none is excluded by where it lives. A directory, not a
+    named file (#3981: the dx one named had its sinks paid off)."""
+    assert any(rel.startswith(prefix) for rel in population())
+    assert any(rel.startswith(prefix) for rel in scan_tree())

@@ -114,7 +114,7 @@ Exit codes:
 Bypass (docs/internal/lint-policy.md §4): a BLOCK finding judged a
 legitimate exception can be waived from the PR body:
     bypass-lint: iac-vibe-rules
-    reason: <>=30 words explaining why this is legitimate>
+    reason: <why this is legitimate, on this same line>
 """
 from __future__ import annotations
 
@@ -137,7 +137,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 import _lib_engine  # noqa: E402
-from _lint_helpers import parse_bypass_tag  # noqa: E402
+from _lint_helpers import bypass_template, parse_bypass_tag  # noqa: E402
 import _iac_warn_baseline  # noqa: E402  (#3863: the WARN register + generated table)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -255,7 +255,6 @@ DOCKERFILE_CONTEXTS: dict[str, str] = {
     "tests/e2e-bench/driver/Dockerfile": "tests/e2e-bench/driver",
     "tests/e2e-bench/receiver/Dockerfile": ".",
     "helm/federation-gateway/audit-sidecar/Dockerfile": "helm/federation-gateway/audit-sidecar",
-    "helm/vector/projection-gate/Dockerfile": "helm/vector/projection-gate",
     # try-local's generator service runtime (#2903): built by the demo
     # compose stack, never published; the service code is bind-mounted. The
     # repo root since #3530: its da-guard stage builds the exporter's Go.
@@ -757,10 +756,9 @@ def main() -> int:
         f"   容器 SAST 第 1 層失敗：{n_block} 個阻擋項（Critical）須修。\n"
         f"   修法：補 HEALTHCHECK 或 `# rationale:` 註解 / 收斂過寬 COPY / 移除 lint 指令註解 / "
         f"補齊 build-context 的 .dockerignore baseline / 修 hadolint error。\n"
-        f"   合法例外請於 PR description 加：\n"
-        f"     bypass-lint: {BYPASS_NAME}\n"
-        f"     reason: <>=30 words>\n"
-        f"   詳見 docs/internal/lint-policy.md §4 與 epic #448 / TRK-311。"
+        f"   合法例外請於 PR description 加："
+        + bypass_template(BYPASS_NAME, "why this is legitimate, on this same line")
+        + f"   詳見 docs/internal/lint-policy.md §4 與 epic #448 / TRK-311。"
     )
     return EXIT_VIOLATION if (args.ci or baseline_fails) else EXIT_OK
 

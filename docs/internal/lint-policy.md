@@ -95,6 +95,36 @@ def get_added_lines(file_path, base="origin/main"):
 
 Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 re-run CI。**這是預期行為**，不是 bug——它正是「合併後的最終狀態必須合法」的保證。
 
+### 代號 lint 的 Markdown 範圍：預設全掃、只列例外類別（#4457）
+
+兩支代號 lint 對 Markdown 的範圍**不是**手寫的檔案清單：repo 內所有受追蹤的 Markdown 檔（`git ls-files`，含 `.en.md`）預設都掃，只有 `check_codename_leak.py` 的 `MARKDOWN_EXCLUDES` 列的類別不掃，每條都附理由：`docs/internal/**`、`changelog.d/`、檔名 `CHANGELOG*`（含 `docs/CHANGELOG.md`）、`.github/`、`.agents/`、`.claude/`、`.cursor/`、任何目錄下的 `CLAUDE` 與 `AGENTS`、`tests/`、`third_party` 目錄。另外 `PER_FILE_ALLOWLIST` 照舊（ADR-019 與 glossary 兩版，它們本來就在講代號）。
+
+- **什麼算 Markdown**：mkdocs 自己的副檔名清單（`mkdocs.utils.markdown_extensions`：`.md`、`.markdown`、`.mdown`、`.mkdn`、`.mkd`），而且**不分大小寫**——`README.MD` 在 GitHub 上一樣會被渲染。程式裡的 `MARKDOWN_SUFFIXES` 由測試釘住與已安裝的 mkdocs 相同；`git ls-files` 用 `:(icase)` pathspec，目錄走訪跳過 Markdown 的條件與它同一套。
+- **`docs/internal/**` 排除的前提**：internal 頁面照樣會被 mkdocs 建置（連到它的連結仍可用），但**不在公開 nav 裡**，不會被當成網站內容提供給讀者。這個前提由 `tests/lint/test_mkdocs_nav_no_internal.py` 把關：`mkdocs.yml` 的 nav 只要有任何項目指向 `internal/` 就紅（`not_in_nav` 不會把頁面移出 nav，mkdocs 也不會警告兩者重疊）。要讓某份 internal 文件進公開 nav，先把它移出 `docs/internal/` 並清掉代號。
+- **`.github/` 的代價**：例外的理由是貢獻者文件，但其中的 issue／PR 範本文字會顯示給外部回報者；排除它等於這幾份範本不受代號檢查，這是接受的取捨，不是遺漏。
+
+- **新增的 md 自動進範圍**（fail-closed）：不用改任何清單。要把一份 md 排除，只能歸進某個既有類別，或新增一個有理由的類別；不接受為單一檔案開例外（那是 `PER_FILE_ALLOWLIST`，而且要求的是「這份文件的主題就是代號」）。
+- **取不到清單就是結束碼 2**：不在 git 工作樹、`git ls-files` 失敗，或一份 md 都沒列出。
+- **為什麼不用 frontmatter `audience` 或 mkdocs 發布集合推範圍**：`audience` 回答「誰會讀」，不是「能不能含代號」，且只有少數 md 有標、詞彙不一；`docs/internal/` 只在 mkdocs 的 `not_in_nav`，照樣發布，發布集合分不出內外。
+- **hook 的 `files:` 與 `exclude:`**：`codename-leak-check` 與 `codename-gate-check` 用同一組，`exclude:` 就是 `MARKDOWN_EXCLUDES` 的 regex 版本；由 `tests/lint/test_check_codename_leak_portal.py` 對全部受追蹤檔雙向比對，並另在一個放滿怪檔名（大小寫、各種副檔名、例外類別）的暫存 repo 上直接比對 `iter_files` 的實際輸出，不是比對測試自己寫的模型。改例外類別時兩邊一起改。
+- Layer 2 在 `--ci` 是整檔掃，所以範圍擴大的那一刻，範圍內每份 md 的舊代號都要先清掉。
+
+### 代號 lint 讀 portal 的方式（#4369、#4402、#4465）
+
+`check_codename_leak.py`（Layer 1）與 `check_codename_gate.py`（Layer 2）讀 portal 的方式相同，且共用同一組函式：
+
+- **範圍是會出貨的檔**：由 esbuild metafile 的 inputs 決定（`node tools/portal/build.mjs --inputs`，經 `scripts/tools/_lib_portal_bundle.py`）。被 import 進 bundle 的 JSON 資料檔要掃；portal 從 repo 其他地方 import 的檔、`tools/portal` 底下 symlink 指向的檔（metafile 記的是實體路徑）也要掃，因為它們一樣出貨。沒有被任何 entry import 的原始碼不掃。「是不是 portal 檔」看的是**有沒有出貨**，不是「在不在 `tools/portal/` 底下」（#4457）：`tools/portal/README.md` 這類 md 不出貨，照一般 Markdown 範圍逐行掃；`CLAUDE.md` 則屬例外類別。
+- **執行時讀的資料檔也算出貨**（#4465）：portal 用 `fetchPageData('<檔名>')` 在執行時讀 `docs/assets/<檔名>`（bundle 跑在 `/assets/jsx-loader.html`，裸檔名相對於那個頁面解析），內容一樣顯示給使用者。清單由出貨原始碼的語法樹推出：每個 `fetchPageData(...)` 呼叫的字串字面值，不手寫路徑。經由屬性呼叫（`x.fetchPageData`，或以字串字面值當屬性名的 `x['fetchPageData']`）也算呼叫點。參數不是單一字串字面值（變數、拼接、帶插值的 template）、函式被改名 import 或當值傳遞、`_common/api/api-fetch.js` 以外另有一個 `function fetchPageData`、能 import 到該模組的檔裡出現以非字面值當屬性名的呼叫（`x[k]` 後接引數）這種靜態看不出呼叫誰的寫法、檔名是 `fetchPageData` 本身會拒絕的、或 `docs/assets/` 底下沒有那個檔，都是結束碼 2：lint 說不出那個呼叫會顯示什麼。
+- **模組命名空間是允許清單，不是逃逸清單**：凡是指向持有 `fetchPageData` 的模組命名空間的 binding——`import * as ns`、轉手匯出的命名空間（`import * as a` 再 `export { a }`、`export default a`、`export * as x from`，以及經 `export *` 一路轉出的）——**只允許** `ns.名稱` 與 `ns['字面值']` 兩種用法，前者照樣解析並檢查是否為 `fetchPageData`。其餘任何用法一律結束碼 2：當引數傳出（`Reflect.get(ns, …)`、`Object.values(ns)`）、指派、解構、展開、以非字面值當屬性名（`ns[k]`，不論後面有沒有接呼叫）、回傳。經命名空間再取到另一個命名空間（`ns.a` 本身又是命名空間），以及以字面值 `import()`／`require()` 載入這類模組，也是結束碼 2。這和 `fetchPageData` 這個名字本身的規則一致：能讀懂的用法是列舉出來的，其他都算讀不懂。模組的 default import 只有在該模組的 default export 本身就是這類命名空間（`export default a`）時才算命名空間；一個模組 `export * from` api-fetch、又 `export default` 一個元件，import 那個元件不受此限。比對是按名字、且只認 binding 本身緊接的 `.名稱`／`['字面值']`：TS 的 `ns!`／`ns as X`、加了括號的 `(ns).x` 都會 fail-closed 判結束碼 2，不會往下解析。同名區域變數遮蔽了命名空間時，比對不分辨兩者：不帶 `.名稱`／`['字面值']` 的用法（如 `String(api)`）一樣判結束碼 2；寫成 `api.x` 則仍當命名空間成員解析——`x` 若是 `fetchPageData` 就照樣檢查那次呼叫，結果只會多掃檔案，不會漏掃，也不會因此結束碼 2。
+- **執行時才決定的程式碼一律結束碼 2**：出貨原始碼裡任何 `import()`／`require()` 的模組名不是字串字面值（變數、帶插值的 template——esbuild 會把 template import 展開成所有能比對到的檔一起打包），以及以 `eval`／`Function` 這兩個名字直接呼叫（`eval(...)`、`Function(...)`、`new Function(...)`），不論該檔能不能 import 到 `fetchPageData`，都是結束碼 2：那裡呼叫了哪個模組的哪個函式不在程式碼裡。間接呼叫（`(0, eval)(...)`、`globalThis.eval(...)`、`window.Function(...)`）不判：它們在全域 scope 執行，看不到模組內的 binding，而正式 build 經 minify 後 import 進來的名字也已改名，從字串裡寫 `fetchPageData` 拿不到它（實測 ReferenceError）。
+- **`require` 是允許清單**：出貨原始碼裡識別字 `require`（未被區域宣告遮蔽者；TS 的 `declare` 不算遮蔽，esbuild 會把它拿掉）**只允許**直接寫成 `require('<字面值>')` 的呼叫——這種呼叫照前兩條檢查載入的是不是持有 `fetchPageData` 的模組。其他任何引用一律結束碼 2：加括號 `(require)(…)`、TS 的 `require as X`／`require!`、指派給變數（`const r = require`）、`require.call(…)`、`require?.(…)`、`new require(…)`、當引數傳遞、物件簡寫 `{ require }`。這些寫法 esbuild 仍會把載入的模組打包進去，lint 卻讀不到載入的是誰。遮蔽判斷只認函式參數、函式運算式自己的名字、區塊／檔案頂層直接宣告的 `let`／`const`／`var`／`function`／`class`／import、`catch` 變數與 for 迴圈的宣告；沒建模的情形（例如從區塊內 hoist 出去的 `var`）只會多判結束碼 2，不會漏判。
+- **頁面直接 `fetch` 的 JSON 也算**（#4465）：`jsx-loader.html` 與 Hub（`docs/interactive/index.html`）用 `fetch(...)` 讀的 `flows.json` 不經過 bundle。這部分重用 `check_portal_asset_shipping.py` 的載入點辨識（`fetch`、`fetchPageData`、`XHR.open`、`.src =`、HTML 標籤），取所有落在 `/assets/` 底下、存在於 `docs/assets/` 的 `.json`。讀的來源是 **bundle 實際的 inputs**（沒被任何 entry import 的原始碼不會出貨，它的載入點不會執行，不讀）加上那支 lint 的 HTML 頁面（`docs/assets/*.html`、`docs/interactive/**/*.html`）。頁面照磁碟上的樣子讀、包含未追蹤的檔：Dockerfile 是整個目錄複製，多讀一頁只會多出要解析（或結束碼 2）的載入點，失敗方向仍是 fail-closed。URL 讀不出來、而那支 lint 的 `EXEMPTIONS` 也沒登記為「不是資產」的載入點，是結束碼 2；只證明了目錄的執行時拼接路徑，除了 bundle 自己的 `/assets/dist/` 也是結束碼 2。已知邊界：`.json` 以外的執行時資料檔（目前是 Hub 讀的 `tool-registry.yaml`）沒有讀取器，不掃。
+- **取不到範圍就是結束碼 2**，不會當成「沒有東西要掃」：沒有 node、esbuild 沒裝、build 失敗、inputs 裡沒有 portal 自己的檔；inputs 裡有 repo 以外的檔（不在 portal 的 `node_modules` 裡）、不是實際一般檔的 input（import 帶 `?`／`#` 後綴、`data:` URL），或 build 沒定義過的虛擬模組；出貨的檔不能以 UTF-8 讀取（esbuild 照樣打包）。
+- **只看使用者看得到的文字**：原始碼用 TypeScript parser 取字串字面值、template 文字、JSX 文字與 JSX 屬性字串，註解與 front matter 不看；JSON 看每個字串 token，物件的 key 也算，因為 portal 會用 `Object.keys`／`Object.entries` 把 key 顯示出來，lint 分不出哪些 key 會上畫面。
+- **diff 模式下出貨的檔整檔檢查，是設計**：Layer 1 對其他檔只看新增行，對 portal 出貨的檔則和 `--full-scan` 一樣整檔看。一個 PR 第一次把舊檔 import 進 bundle 時，那個檔一行都沒新增，舊內容卻整份出貨；多行 template 或 JSX 文字也是一段 UI 文字。所以只改出貨檔的一行，也會被告知同檔別處的舊代號，這不是誤報，處理方式是一併改掉。portal 目前是乾淨的，代價只有 parse 的時間。
+- **已知邊界：跳脫寫法不在範圍**。比對的是字面值的原始碼片段，不是解碼後的值，所以 `"PR-\u0031"`、JSX entity `PR-&#49;2` 這類寫法不會命中；字串拼接、由變數組字也一樣。這些屬於刻意規避，靜態掃描本來就擋不了，目前不處理。日後要處理，做法是改掃解碼後的值，並另外維護解碼後文字與原始行號的對應。
+- **parity 的副作用**：兩支 hook 的 `files:`／`exclude:` 由 `tests/lint/test_check_codename_leak_portal.py` 對全部受追蹤檔雙向比對，portal 部分以實際 inputs 加上 `fetchPageData` 讀的資料檔計（hook 裡那幾個 `docs/assets/*.json` 檔名因此會被比對，新增一個 `fetchPageData` 呼叫要同步補上）。決定範圍、但本身不掃的頁面（`is_scope_page`：`docs/assets/*.html` 與 `docs/interactive/**/*.html`，與 `scan_files` 讀的 HTML 對帳）也列在 `files:` 裡——改頁面的載入點會改變範圍，hook 必須觸發。`tools/portal/entries/` 或 `src/` 底下出現沒有被任何 entry import 的受追蹤 js／jsx／ts／tsx／json 時，Python Tests 會轉紅：要嘛縮窄 `files:`，要嘛刪掉那個死檔。
+
 ## 4. Bypass 機制（PR-level，僅限 (b) class）
 
 ### 為什麼要 bypass
@@ -109,18 +139,44 @@ Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 r
 
 ```markdown
 bypass-lint: <lint-name>
-reason: <≥30 words 解釋為何此例外合法>
+reason: <解釋為何此例外合法，寫在同一行>
 issue: #<NN>  (optional — 若需後續追蹤)
 ```
 
-**已註冊的 bypass lint-name**：`codename-leak`（Layer 1）、`codename-gate`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）。lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串。
+**怎樣才算**（實作在 `scripts/tools/lint/_lint_helpers.py` 的 `parse_bypass_tag()`，各 lint 共用，測試在 `tests/lint/test_parse_bypass_tag.py`；#4442）：
 
-**CI 邏輯**（`check_*_lint` GitHub Action）：
+- 判斷「看得到」用的是 GitHub 自己的 Markdown 函式庫：PR 描述先以 cmark-gfm（`cmarkgfm`；GFM 表格、刪除線、自動連結、tagfilter、task list，加上註腳，保留原始 HTML）轉成 HTML，再以 HTML 解析器讀出畫面上的文字。不另寫一套近似 GitHub 的解析器，因為兩套解析器之間的歧異沒有盡頭。
+- 只認**頂層段落**：區塊必須是某個最外層 `<p>` 裡相鄰的兩行，外層只容許 `<details>`（點開就看得到，`<details>` 與 `</details>` 之間以空行隔開的段落照算）。以下都不算：fenced code 與縮排 4 格以上的 code block、`<pre>`、HTML 註解、HTML 屬性值與 `<img alt>`、`<script>`／`<style>`／`<template>`／`<textarea>`／`<title>` 的內容、帶 `hidden` 屬性的元素、刪除線（`~~`、`<del>`、`<s>`、`<strike>`）、註腳（有無引用都一樣）、包在 `<div>` 等其他元素裡的段落、清單項目與 task list、引用（`>`，含 `> [!NOTE]`）、表格、標題（含緊接 `---` 而變成標題的兩行）、連結文字。註解與隱藏內容在 PR 頁面上看不到，reviewer 無從對照；code block 是引用的範例；清單、引用與表格裡的文字是引述或摘要，放行要寫成作者自己的一段話。
+- **HTML 解析不乾淨就整份不放行**：轉出的 HTML 在結尾仍有沒收尾的註解或屬性引號、有沒關閉的元素，或出現對不上的結束標籤時，哪些文字看得到無法確定，PR 描述裡任何 bypass 都不算，並在 stderr 印出原因。`<changeme>` 這種沒有關閉的角括號字也算在內，要寫字面值請用反引號包住。
+- 段落裡某一行恰好是 `bypass-lint: <name>`，緊接的下一行是 `reason: <理由>`，理由寫在同一行、只取這一行。換行可以是一般換行、硬換行（行尾兩個空白或 `\`）或 `<br>`。`xbypass-lint:`、寫在同一行的 `bypass-lint: <name> — 理由`、空的 `reason:`、`reason:` 在前、中間隔空行，都不算。標籤、名稱與 `reason:` 不分大小寫。
+- 標籤那一行只能是純文字（可整行或部分加粗、斜體）；`reason:` 必須出現在該行開頭的純文字裡。行內 HTML（含 `<br>`）、圖片、連結、code span、註解夾在中間的不算：文字不會跨過畫面上不顯示或另成一塊的元素拼接起來。
+- 理由要有**看得到的字**，判斷用允許清單而不是列舉隱形字元：先去掉 Unicode 格式字元（類別 Cf：零寬字元、軟連字號、雙向控制字元等），再去掉反引號、頭尾空白與結尾標點，剩下的至少要有一個字母、數字、標點或符號（類別 L\*、N\*、P\*、S\*），且不是字型畫成空白的那幾個（U+115F、U+1160、U+3164、U+FFA0 諺文填充字，U+2800 空白點字）；沒有就不算。只剩一個角括號佔位字（`<why ...>`、`<理由>`、`` `<why>` ``、`<why>.` 這類範本），就不算；提到 `` `<changeme>` `` 之類字面值的理由照算。取到的理由是 PR 頁面上看得到的文字。
+- **段落裡有 `$` 就整段不算**：GitHub 會把 PR 描述裡的 `$…$`、`$$…$$` 排成數學式（例如 `$$\phantom{…}$$` 讓區塊在頁面上消失），cmark-gfm 不知道這件事，畫面上剩下什麼無從確定。判斷看的是該段落的文字（含 code span 與隱藏元素裡的字）與 HTML 註解，`$` 出現一次就略過整段並在 stderr 印出原因；理由要提金額請改寫，或把區塊與含 `$` 的文字以空行分成不同段落。限制：GitHub 的數學式是否會跨空行配對未實測，只依段落判斷。
+- 工具失敗訊息印的範本頂格、前後有空行，照貼後只要把 `<...>` 換成理由即可。
+- 依賴是 `cmarkgfm`（與它的 `cffi`、`pycparser`，版號都釘在 `requirements/ci-constraints.txt`；讀 PR 描述的 pre-commit hook 在 `additional_dependencies` 釘同一組版本，由 `tests/shared/test_toolchain_pin_parity.py` 檢查）。import 不到時一律不放行，並在 stderr 印出原因。
+- 理由不設最低長度。字數在中英文之間沒有一致的量法，`"word " * 31` 這種湊數也擋不住；把關的是 reviewer 對照 lint 列出的每一筆確認理由站得住。
+- CRLF 換行（GitHub 網頁編輯器送出的格式）與單獨的 CR 照常解析。
 
-1. 透過 GitHub API 讀 `${{ github.event.pull_request.body }}`
-2. parse `bypass-lint:` 行，取 lint-name
-3. 若當前 lint name match → CI 黃燈警告（記入 PR check）但不擋 merge
-4. PR template 自動 link 到本文件 §4
+**已註冊的 bypass lint-name**（lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串；本清單與 `scripts/` 下的呼叫點由 `tests/lint/test_parse_bypass_tag.py` 雙向比對，不一致就紅）：
+
+- `ad-hoc-git-scripts` — `check_ad_hoc_git_scripts.py`
+- `bat-ascii-purity` — `check_bat_ascii_purity.py`
+- `changelog-no-tbd` — `check_changelog_no_tbd.py`
+- `codename-gate` — `check_codename_gate.py`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）
+- `codename-leak` — `check_codename_leak.py`（Layer 1）
+- `env-bool-parsers` — `check_env_bool_parsers.py`
+- `helm-values-secrets` — `check_helm_values_secrets.py`
+- `iac-vibe-rules` — `check_iac_vibe_rules.py`（基線的未登記、過期登記、漂移不吃 bypass，見 `iac-lint-baseline.md`）
+- `repo-name` — `check_repo_name.py`
+- portal ESLint ratchet 的各規則名稱 — `check_eslint_suppressions.py`：每條規則一個，名單與對照只記在 `tools/portal/eslint-rules/ratchet-rules.json` 各規則的 `bypass`。某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則；把規則移出或改名也要 base 那份 json 給它的名稱；只放行豁免，suppressions 計數上升照擋（#4435、#4404）。這些名稱與上面的名稱不得重複，同一個測試檢查。
+
+**CI 邏輯**：
+
+1. CI 的 step 把 `${{ github.event.pull_request.body }}` 放進環境變數 `PR_BODY`（部分工具另收 `--pr-body-file`）；本地跑 pre-commit 或腳本時同樣以 `PR_BODY='…'` 帶入。
+2. lint 照常列出所有發現，再用 `parse_bypass_tag()` 找自己的 lint-name。
+3. 找到有效區塊 → 印出 `⚠️  BYPASSED via PR body: <理由>`，結束碼 0，check 是**綠燈**（GitHub check 沒有黃燈狀態），理由只在 CI log 裡；reviewer 對照 PR 描述與 log 確認。上面註明不吃 bypass 的情況照樣紅。
+4. CI 讀的是觸發事件 payload 裡的 `github.event.pull_request.body`，主 `CI` workflow 也不吃 `edited` 事件：改了描述之後要再 push 一個 commit；重跑 job 沿用原事件的 payload，讀不到新的描述。
+5. PR template 自動 link 到本文件 §4
 
 ### Bypass 不適用 (a) / (c)
 
@@ -188,7 +244,7 @@ PR 新增 lint 須在 PR description 答：
 - [ ] 改既有 lint 的**預設行為**、或改任何被測試以字串鍵住的識別字（rule 描述、dict key、函式名、印出來的訊息）之前，先 grep 整個 `tests/`，同一顆 commit 一起改——只跑同名測試檔會漏掉別處釘著舊字串的斷言
 - [ ] 新工具有 argparse `--help` 嗎？→ `tests/shared/test_bilingual_help_contract.py` 把每支工具分進恰好一格，**沒登記就預設要求雙語**。二選一，不要停在中間：真的接 `_lib_validation.i18n_text` 讓 help 隨 `DA_LANG` 切換，**或**登記進 `ENGLISH_ONLY`（附一行理由，並在同一顆 commit 調 `test_allowlists_shrink_only_count_pin`）且 help 完全不含 CJK。英文 description 夾一個中文 `help=` 的中間態，兩格都會紅
 - [ ] 本地驗證跑 `pytest tests/`，不是只跑 `tests/<自己那層>/`——管「新增 CLI 工具」的契約測試住在 `tests/shared/`（雙語 help、`test_every_cli_entrypoint_imports_a_hardening_carrier` 要求 entrypoint **直接** import stdout hardening carrier、寫入閘門 `test_output_path_write_failure.py`）與 `tests/ops/`，只跑自己那支一定漏
-- [ ] 工具會寫檔嗎？→ 先分類，再用 `_lib_output` 的對應入口（`_lib_io` 轉出同名，但 `_lib_output` 不載入 PyYAML 與 `_lib_constants`），不要自己 `open(path, "w")`＋chmod：輸出會被讀回（工具自己，或 repo 內另一支工具——後者在該列的 `readers` 以 `Reader(工具, argv)` 指名，由寫入稽核量到讀取）、預設是被追蹤的檔、或被 repo 外的程式整份載入（`EXTERNAL_READERS`，只有 owner 能加）⇒ artifact，用 `write_repo_artifact`（旗標宣告 `_lib_validation.artifact_file_type()`）；服務為了自己運作而建、跑完不留給人讀的工作目錄（`caller_path_manifest.yaml` 宣告 `kind: runtime` 的旗標，例如 `generator-service --work-dir`）⇒ runtime，目錄用 `make_runtime_dir`、檔用 `write_runtime_file`／`open_runtime_file`：目錄不得是 symlink，已存在的必須屬於 euid 且 `mode & 0o077 == 0`，新建的是 0700；檔先 unlink 再以 `O_CREAT|O_EXCL|O_NOFOLLOW` 0600 建立（[#3981](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3981)）。誰可以呼叫由 manifest 雙向推出（`tests/shared/test_runtime_entry_callers.py`），寫入落點由 generator-service 在寫入稽核下的控制組量（`tests/ops/test_gsvc_runtime_writes.py`）；其餘（含 append）⇒ operator，用 `write_operator_output`（旗標宣告 `operator_file_type()`）；目錄用 `ensure_dir`（`output_dir_type()`）。分類錯了 `test_output_path_write_failure.py::test_the_class_follows_the_read_back` 紅，新增輸出旗標要在同檔的 `ROWS` 加一列。沒有旗標的寫入（產生器重寫被追蹤的檔、`--fix`、暫存檔、marker）由 [`test_raw_write_sinks_are_listed.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/shared/test_raw_write_sinks_are_listed.py) 管（[#3981](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3981)）：`scripts/` 底下每個裸寫入 sink 都要在兩張清單之一——`DEBT`（該走入口而還沒走的，只減不增）或 `REGISTERED`（暫存檔與 marker 這類三類契約不涵蓋的，新增要標 `scratch`／`state`）；新的裸寫入會讓它轉紅
+- [ ] 工具會寫檔嗎？→ 先分類，再用 `_lib_output` 的對應入口（`_lib_io` 轉出同名，但 `_lib_output` 不載入 PyYAML 與 `_lib_constants`），不要自己 `open(path, "w")`＋chmod：輸出會被讀回（工具自己，或 repo 內另一支工具——後者在該列的 `readers` 以 `Reader(工具, argv)` 指名，由寫入稽核量到讀取）、預設是被追蹤的檔、或被 repo 外的程式整份載入（`EXTERNAL_READERS`，只有 owner 能加）⇒ artifact，用 `write_repo_artifact`（旗標宣告 `_lib_validation.artifact_file_type()`）；服務為了自己運作而建、跑完不留給人讀的工作目錄（`caller_path_manifest.yaml` 宣告 `kind: runtime` 的旗標，例如 `generator-service --work-dir`）⇒ runtime，目錄用 `make_runtime_dir`、檔用 `write_runtime_file`／`open_runtime_file`：目錄不得是 symlink，已存在的必須屬於 euid 且 `mode & 0o077 == 0`，新建的是 0700；檔先 unlink 再以 `O_CREAT|O_EXCL|O_NOFOLLOW` 0600 建立（[#3981](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3981)）。誰可以呼叫由 manifest 雙向推出（`tests/shared/test_runtime_entry_callers.py`），寫入落點由 generator-service 在寫入稽核下的控制組量（`tests/ops/test_gsvc_runtime_writes.py`）；其餘（含 append）⇒ operator，用 `write_operator_output`（旗標宣告 `operator_file_type()`）；目錄用 `ensure_dir`（`output_dir_type()`）。分類錯了 `test_output_path_write_failure.py::test_the_class_follows_the_read_back` 紅，新增輸出旗標要在同檔的 `ROWS` 加一列。沒有旗標的寫入（產生器重寫被追蹤的檔、`--fix`、暫存檔、marker）由 [`test_raw_write_sinks_are_listed.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/shared/test_raw_write_sinks_are_listed.py) 管（[#3981](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3981)）：`scripts/` 底下每個裸寫入 sink 都要在兩張清單之一——`DEBT`（該走入口而還沒走的，只減不增）或 `REGISTERED`（暫存檔與 marker 這類三類契約不涵蓋的，新增要標 `scratch`／`state`）；新的裸寫入會讓它轉紅。一次改寫多個 artifact 的工具把 `(path, content)` 收齊後交給 `write_repo_artifacts` 一次寫（每個目標先判斷寫得進去才寫第一個）；在迴圈裡逐檔呼叫 `write_repo_artifact`——直接、或經同模組會呼叫它的函式——由 [`test_artifact_writes_are_batched.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/shared/test_artifact_writes_are_batched.py) 擋，不能整批的寫進它的 `ALLOWED`（`(模組, 函式)` 配一行理由，量不到命中的條目也紅；[#4250](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4250)）
 
 ### JS-toolchain-first gate（codified，#444 follow-up）
 
@@ -196,7 +252,11 @@ PR 新增 lint 須在 PR description 答：
 ESLint / stylelint rule**，而非手寫 Python regex scanner。理由：這些 engine
 已內建 AST parser（非脆弱 regex）、autofix、editor 整合、rule 生態系；手寫
 Python 掃描是重造輪子。repo 已有 ESLint toolchain（`tests/e2e/eslint.config.mjs`
-+ `tools/portal/package.json`），新 JS lint 的 marginal cost 低。
+與 `tools/portal/eslint.config.mjs`，後者帶本地 plugin `tools/portal/eslint-rules/`），
+新 JS lint 的 marginal cost 低。實例：Tailwind 色票 ratchet（#4292）原本以 Python
+逐行計數，一再在「Python 重新拆解 JS」的邊角出錯（註解、字串裡的 `/*`、非 `\n`
+斷行），改成 ESLint rule `da/no-tailwind-palette` 加 ESLint 內建的 bulk suppressions，
+自寫的部分只剩比對 suppressions JSON 的 diff 檢查。
 
 **自動強制**（不靠人腦記 checklist）：`scripts/tools/lint/check_lint_toolchain_fit.py`
 （pre-commit `lint-toolchain-fit`，於任何 `scripts/tools/lint/*.py` 變更觸發）偵測
@@ -214,9 +274,12 @@ JS lint。偵測刻意**窄**（只認目錄 content-scanning、排除
 
 ### Design-token migration 準則（#444 收尾上抬）
 
-`check_design_token_usage.py`（(b) class，diff-only fatal gate）擋 portal JSX 裡
-新增的硬編碼 hex/px，以及**飽和 error/warning token 當文字色**（`text-[…--da-color-error)]`
-→ 改 AA 版 `-error-text`/`-warning-text`，WCAG 1.4.3；#904 codify 防 stroke-as-text 復發）。
+ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-text-token`
+（`tools/portal/eslint-rules/design-tokens.js`，與色票規則 `da/no-tailwind-palette` 同一套
+每檔每規則計數 ratchet，見 [dev-rules S1](dev-rules.md) 與 [ADR-013](../adr/013-component-health-token-density-metric.md)）
+擋 portal 原始碼新增的硬編碼 hex／px，以及**飽和 error/warning token 當文字色**
+（`text-[…--da-color-error)]` → 改 AA 版 `-error-text`/`-warning-text`，WCAG 1.4.3）。
+既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。px 規則認得 `style`／`…Style` 變數、`styles`／`…Styles` 樣式表、同檔宣告後經名稱傳進 `style` 的物件、`px(12)` 與字串裡 `{ … }` 區塊的 CSS；hex 規則把不在樣式語境、只由數字組成的 `#123` 當票號（Tailwind 方括號 `bg-[#333]`、`[background:#333]`、CSS 函式引數、顏色屬性與 `x.style.y =` 的值算樣式語境；JSX 文字不算；連結豁免只給 JSX 屬性 `href`／`to`／`id`／`src` 等與 markup 字串裡的 `href`／`xlink:href`，物件屬性、`data:` URI 與 SVG 動畫元素的 `to` 不吃豁免）。規則看不到的寫法（跨檔 import 或函式參數傳入的樣式物件、經變數傳入的值、名稱不是 `px` 的 helper、`{ … }` 與 `style="…"` 以外的 CSS 字串、巢狀 CSS 的外層、Tailwind 任意值 `p-[42px]`、`el.style.padding =`、`` `${h}px` `` 與 `34 + 'px'`、大寫 `PX`、解構或 `useMemo` 取得的樣式物件、沒在同檔傳進 `style` 的屬性 key 樣式表；hex 的單獨值字串與大寫屬性名宣告、CSS 變數任意屬性 `[--brand:#333]`；反向誤報 `see [issue:#123]`）及理由見 ADR-013「後果與已知限制」，遷移時一併人工檢查。
 **遇到既有違規要遷移成 `var(--da-*)` token 時，依下列耐久準則**
 （原 `token-migration-cheatsheet.md` 的決策核心，Phase 1 遷移完成後上抬至此；該
 cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移除）：
@@ -226,21 +289,24 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
    可能對到不同 token（例：`#1e293b` 當主文字 → `--da-color-fg`，當深底 → `toast-bg`）。
 2. **fontSize px → `--da-font-size-*`**；**spacing px → `--da-space-*`**（若 scale 有對應）。
 3. **layout 尺寸 px**（`maxWidth`/`minWidth`/一次性版面值）通常無語意 token →
-   行末加帶理由的 `/* token-exempt: <why> */`（gate 認可的豁免，非技術債）。
+   上一行加 `// eslint-disable-next-line da/no-hardcoded-px -- <why>`（JSX 裡用
+   `{/* … */}` 包起來；認可的豁免，非技術債；新增時 PR 描述帶該規則在 `ratchet-rules.json` 的 bypass 名稱）。
 4. **`var(--token, #fallback)` 的 CSS fallback**：design-tokens.css 是 SSOT 且有
    `check_undefined_tokens` 護著，fallback 是冗餘 → 移除只留 `var(--token)`。**注意**
    fallback 常暴露語意 bug（同 token 配不同 fallback ⇒ 原作者其實要不同色），趁機修正。
-5. **完全無語意對應的一次性色**：保留原值 + 行末 `/* FIXME: no token match */`，
+5. **完全無語意對應的一次性色**：保留原值，上一行加
+   `// eslint-disable-next-line da/no-hardcoded-hex -- no token match`（新增時 PR 描述帶該規則在 `ratchet-rules.json` 的 bypass 名稱），
    **不要**為單一用途硬塞語意不明的新 token；若是成套的領域分類色（如 dependency-graph
    的節點類型），才在 design-tokens.css 新設一組 token（見 §3.6 of design-system-guide，#726）。
-6. **豁免精確語法**：`/* token-exempt */` 或帶理由的 `/* token-exempt: <reason> */`
-   （後者鼓勵；gate 兩種都認）。`#fff`/`#000`、`0/1/2px`(border)、`%`/`vh`/`em` 等非 px 單位
-   不報。
+6. **豁免精確語法**：只有 `// eslint-disable-next-line da/<規則> -- <理由>`（理由必填）；
+   行尾 `/* token-exempt */` 已不再有作用。`#fff`/`#000`、`0/1/2px`(border)、`%`/`vh`/`em` 等
+   非 px 單位、React 不補 px 的屬性（`opacity`/`zIndex`/`flex`/`fontWeight` 等）不報。
 
-> **gate scan mode 決定（#444 收尾）**：維持 **diff-only**（不翻 full-scan）。理由依 §3——
-> (b) class 用 diff-only 避免 collateral damage（PR #375 已對抗點出）；既有違規已於 Phase 1
-> 清零，新增行 diff-only 即擋下，full-scan 對「防技術債」零增益卻重新引入「改鄰近行被舊
-> exempt 牽連」的摩擦。
+> **gate scan mode**：不是 diff-only，而是全掃加每檔每規則的計數上限（ESLint bulk
+> suppressions）。diff-only 只看新增的行，改到一行就把該行既有的違規算成新增；計數上限
+> 讓既有違規留在原地、任一檔任一規則的計數上升就擋，進度也看得到（#4404）。改動過的檔另外
+> 逐則比對報告訊息：同檔同規則刪一個舊的、加一個不同值的，計數不變也擋；同一個值換位置擋不到，
+> 靠 review。規則本身放寬造成的上升，base 內容在新規則下已有那麼多報告時只列說明（#4476，ADR-013）。
 
 ## 8. 季度治理 cadence
 

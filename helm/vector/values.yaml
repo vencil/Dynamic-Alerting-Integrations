@@ -164,7 +164,7 @@ additionalSources: []
 # A sink that writes to another VictoriaLogs store: name it
 # `victorialogs_<x>` — that prefix is what VectorStoreSinkDroppingEvents
 # (rule-pack-platform) watches for refused, dropped batches. Give no other
-# sink that prefix or `vl_tenant_` (the projection sinks' own), or its
+# sink that prefix or the name `vl_tenant` (the projection sink's own), or its
 # drops page as a log-store failure.
 #
 # ⛔ `inputs:` MUST be `[demux, federation_evidence]`, not `[demux]`
@@ -362,181 +362,122 @@ evidenceChannel:
     - token_id
     - expires_at
 
-# ── (b) Tenant-sanitized log projection — ADR-021 §平台副本與租戶副本 / #609 ────────────
+# ── (b) Tenant-sanitized log projection — ADR-021 §平台副本與租戶副本 ─────────────────────────
 # Fan-out (NOT a move): the platform full copy keeps flowing to the primary
 # `victorialogs` sink at (AccountID, ProjectID) = (victorialogs.accountId,
-# victorialogs.projectId) — by default (0, 0). This list adds a SECOND,
-# net-new, SANITIZED write of each tenant's own federation_audit rows into
-# that tenant's native VictoriaLogs partition, so a tenant can query the
-# platform's operational logs ABOUT ITSELF (why an alert fired, its
+# victorialogs.projectId) — by default (0, 0). With this on, a SECOND,
+# net-new, SANITIZED write of each projected tenant's own federation_audit rows
+# lands in that tenant's native VictoriaLogs partition, so a tenant can query
+# the platform's operational logs ABOUT ITSELF (why an alert fired, its
 # federation behavior) without seeing infra topology or another tenant's rows.
 #
-# ⛔ SECURITY MODEL (read before editing — a wrong entry is a cross-tenant leak):
-#   - `accountId` is the tenant's monotonic uint32 AccountID from the AccountID
-#     registry (key `_account_registry.yaml` of tenant-api's `tenant-api-state`
-#     ConfigMap, #2856; ADR-021 / #609 PR-1). It is
-#     the SSOT. This list is a REVIEWED, GitOps-versioned PROJECTION of that
-#     registry (Phase 1 (b) is static-N; Phase 2 (a) generates it from the
-#     registry at render time). When you onboard a tenant for log query, copy
-#     its `tenant_id: account_id` row from the registry to here — do NOT
-#     invent an id, and NEVER reuse a retired id (the registry is monotonic
-#     for exactly this reason: a recycled id would expose the old tenant's
-#     logs still inside the retention window).
-#   - `tenantId` MUST be the SAME string the federation-gateway audit JSON
-#     carries in `.tenant_id` (the JWT `tenant_id` claim). A row whose
-#     tenant_id is not in this list gets NO projection (fail-closed → the
-#     line stays platform-only in 0:0, never lands in a tenant partition).
-#   - Default empty: single-tenant store, projection disabled, pipeline is
-#     byte-for-byte the #539 behavior (no extra transforms/sinks rendered).
+# WHO is projected is not written here. A tenant is projected when tenant-api's
+# AccountID ledger (`_account_registry.yaml` in the `tenant-api-state`
+# ConfigMap) holds an AccountID for it AND its conf.d config sets
+# `_log_projection: enable`. The ledger gives every tenant an id and never
+# takes one back, so holding an id is not a request to be projected; the conf.d
+# flag is. A tenant's own visibility selection (ADR-021 §租戶自選的可見度子集) is
+# read from the same state ConfigMap.
 #
-#   - `visibleFields` (optional): the tenant's own visibility selection
-#     (ADR-021 §租戶自選的可見度子集) — the fields of
-#     tenantProjectionKeepFields it chose to keep, copied from tenant-api
-#     (`GET /api/v1/tenants/<id>/federation/log-visibility`, its `fields`). Omit it
-#     (or copy a `fields: null`) for the default: every allowlisted field. It can
-#     only narrow: an entry outside tenantProjectionKeepFields fails the render,
-#     and tenantProjectionAlwaysVisibleFields are kept whatever it says. A
-#     change applies to rows written after the DaemonSet rolls, never to rows
-#     already in the partition.
+# HOW: with `enabled`, this chart renders the Vector config as a TEMPLATE
+# (ConfigMap key `vector-template.yaml`) whose tenant parts are placeholders,
+# and runs tenant-api's `log-projection run` as a one-replica Deployment (the
+# generator). It reads the ledger, the visibility records and conf.d through
+# the Kubernetes API (`get` on exactly the two ConfigMaps named below), fills
+# the placeholders, and writes the result into one ConfigMap in this namespace
+# (`<name>-projection`; `get`/`update` on that one only), over the version it
+# read (compare-and-swap). Every Vector pod mounts that ConfigMap as a
+# directory and reloads it (`--watch-config`, poll). A new or offboarded tenant
+# therefore takes effect at the next read (`interval`) plus the kubelet's
+# ConfigMap sync and Vector's poll, with no `helm upgrade` and no DaemonSet
+# rollout. Every line of VRL and every routing condition stays in this chart;
+# the generator only fills data in.
 #
-# Each entry renders: a `t_<accountId>` route on the `tenant_route` transform
-# + a `vl_tenant_<accountId>` elasticsearch sink with a FIXED `AccountID`
-# header (static-N, because a per-event header template pollutes mixed-tenant
-# batches — vectordotdev/vector#21402; see configmap.yaml).
-tenantProjections: []
-  # - tenantId: "tenant-alpha"
-  #   accountId: 1000
-  # - tenantId: "tenant-beta"
-  #   accountId: 1001
-  #   visibleFields: [status, path]   # tenant-beta keeps only these (+ always-visible)
-
-# ── Fail-closed projection GATE (#908) — active ONLY when tenantProjections is set.
-# A Vector init-container validates the rendered tenantProjections against the
-# authoritative _account_registry.yaml (tenant-api's AccountID registry) BEFORE
-# Vector starts, and places the tenant-routing config-dir fragment ONLY when
-# every {tenantId→accountId} pair
-# matches the registry. This catches a "unique-but-wrong" accountId (a copy-paste
-# typo the render-time uniqueness {{fail}} and the integer schema both pass) — the
-# cross-tenant-leak case the other guards are blind to.
-#   degrade (default) — mismatch / unreadable registry → OMIT the tenant fragment;
-#                       Vector runs platform-only 0:0 (the safe default) and stays up.
-#                       ⚠️ ONE-SHOT-AT-BOOT: if the registry ConfigMap is absent at pod
-#                       start (e.g. a fresh-deploy ORDERING RACE — Vector boots before
-#                       the registry is synced; optional:true lets it start), the gate
-#                       degrades to 0:0 and STAYS there even after the registry arrives
-#                       (Vector won't re-read the boot config). Symptom: everything
-#                       green, but tenant routing silently off. Recovery:
-#                       `kubectl rollout restart ds/<vector>`. (A follow-up PR alerts on
-#                       the gate's registry_unreadable metric so this isn't silent.)
-#   enforce           — a config-bug mismatch hard-fails the pod (paranoid envs).
-#                       ⚠️ On a DaemonSet this DEADLOCKS the rollout: a bad config makes
-#                       the new pod Init:CrashLoopBackOff, and maxUnavailable halts the
-#                       rollout cluster-wide (the mid-roll node loses logging; un-rolled
-#                       nodes keep the old config). Intended fail-closed — REVERT the bad
-#                       config (or delete the stuck pod) to recover.
-tenantProjectionGate: degrade
-projectionGate:
-  image:
-    # The vector-projection-gate image (helm/vector/projection-gate/Dockerfile).
-    # ⛔ NOT published by any pipeline — measured 2026-08-04: release.yaml
-    # pushes five images and this is not one of them, and an anonymous
-    # `docker manifest inspect ghcr.io/vencil/vector-projection-gate:0.1.0`
-    # comes back `denied` while the five real first-party refs resolve. (CI does
-    # BUILD it since #1337 — nightly scan, PR smoke, `make docker-build-all` —
-    # but building is not publishing; nothing ever pushes it.) Treat
-    # this value as a NAMING DEFAULT, not a pullable ref: build it from the
-    # Dockerfile above, push it somewhere your cluster can pull, and override
-    # `repository` (+ `digest`). Left as-is on a cluster without credentials
-    # for it, the gate INIT-container never pulls — so Vector never starts on
-    # that node. Only reached when `tenantProjections` is set (#1337).
-    repository: ghcr.io/vencil/vector-projection-gate
-    # ⛔ Bump this tag whenever the image's BUILD changes (Dockerfile
-    # instructions or a COPY'd script) — 0.1.0 -> 0.1.1 was the #1278 runtime
-    # base move to alpine 3.23.6, 0.1.1 -> 0.1.2 the #3715 move to 3.24.4,
-    # 0.1.2 -> 0.1.3 the #4111 strict YAML reading (_lib_yaml_strict.py COPYed),
-    # 0.1.3 -> 0.1.4 the #4164 move to tenant-api's reading (no PyYAML, no copy).
-    # With `digest: ""` and `IfNotPresent`, an unchanged tag renders a byte-identical pod spec: no rollout, and every
-    # node keeps the image it already pulled. Pinned by
-    # tests/shared/test_vector_projection_gate_image_tag.py.
-    tag: "0.1.4"
-    digest: ""
-    pullPolicy: IfNotPresent
-  # ── Registry reader (#4164) ────────────────────────────────────────────────
-  # An init-container that runs BEFORE the gate: tenant-api's own binary prints
-  # the mounted registry as tenant-api reads it (`tenant-api state show`), so the
-  # registry is judged by its one reader (schema, next_account_id, the id range,
-  # two tenants on one id) and the gate only compares projections against it.
-  # ⛔ The tag is tenant-api's release: `v<helm/tenant-api Chart appVersion>`,
-  # pinned equal by tests/shared/test_vector_projection_gate_image_tag.py —
-  # bump it (and the chart version) by hand with each tenant-api release
-  # (#4212 retires the pin). The registry key is mounted alone, by subPath,
-  # as a regular file.
-  registryReader:
+# Fail-closed behaviour of the generator:
+#   - an input it cannot read or use (API error, a damaged ledger or visibility
+#     record, an unparseable conf.d file) → nothing is written, the last config
+#     stays in force for every Vector pod;
+#   - a tenant whose AccountID differs from the one written before, or an id
+#     written for another tenant before → the whole result is refused (the
+#     ledger never moves or reuses an id; the record of written ids is kept in
+#     the output ConfigMap), the last config stays in force;
+#   - the output holds no config yet and no input is usable → the config with
+#     NO tenant (the platform 0:0 copy only).
+# A new config Vector cannot load is refused by Vector, which keeps running
+# the old one. Each config carries its hash, which every Vector pod exports
+# (`vector_projection_config_info`) and the generator too
+# (`da_log_projection_config_info`): a pod that does not run the newest one is
+# LogProjectionConfigNotLoaded. Alerts: LogProjection* in the platform rule pack.
+#
+# ⛔ Needs `metrics.enabled` (the hash is reported through it); the render
+# refuses otherwise. Until the generator's first write after a fresh install
+# the ConfigMap holds no config and Vector restarts until it does.
+# ⛔ The Vector pods' service account reads no ConfigMap: only the generator's
+# account can read the state and conf.d ConfigMaps (conf.d may hold SMTP
+# passwords and webhook URLs).
+logProjection:
+  enabled: false
+  # tenant-api's state ConfigMap (the ledger and the visibility records).
+  state:
+    configMapName: tenant-api-state
+    # REQUIRED when enabled: the namespace tenant-api runs in. A Role there
+    # grants the generator's service account `get` on `configMapName` only.
+    namespace: ""
+  # The conf.d ConfigMap (flat, as `make configmap-assemble` builds it — the one
+  # threshold-exporter mounts).
+  confd:
+    configMapName: threshold-config
+    # REQUIRED when enabled. A Role there grants `get` on `configMapName` only.
+    namespace: ""
+  # How often each Vector pod checks the mounted config for a change. The
+  # kubelet's ConfigMap sync (about a minute) comes before it.
+  watchPollIntervalSeconds: 15
+  generator:
     image:
+      # tenant-api's image: `log-projection` is a tenant-api subcommand, so the
+      # ledger and the visibility records are read by tenant-api's own
+      # parsers. The tag does NOT have to follow every tenant-api release —
+      # only a change of the generator or of the record formats needs a bump.
+      # A ledger schema or a visibility key the pinned version does not know is
+      # refused (the last file stays in force, `read_failures_total` grows).
       repository: ghcr.io/vencil/tenant-api
-      tag: "v2.9.25"
+      # REQUIRED when logProjection.enabled (tag or digest): a tenant-api
+      # release that has `log-projection`. Empty until one is released — this
+      # chart is installed from the repo, so a default here is pulled as is,
+      # and check_git_only_first_party_pins.py refuses a tag that is not a
+      # released `tenant-api/v*` (#4483). Set at release wrap-up
+      # (docs/internal/github-release-playbook.md).
+      tag: ""
+      # With a digest set, the digest is what runs.
       digest: ""
       pullPolicy: IfNotPresent
-  registry:
-    # ConfigMap in THIS release's namespace exposing the key
-    # `_account_registry.yaml` (read-only — the gate never writes it). tenant-api
-    # keeps the registry under that key in its `tenant-api-state` ConfigMap
-    # (#2856): when tenant-api runs in the same namespace as Vector, name that
-    # ConfigMap here directly; otherwise the operator syncs a copy into this
-    # namespace. REQUIRED when tenantProjections is set.
-    configMapName: ""
-  # ── Least-privilege securityContext for the gate init-container + exposer sidecar
-  # (#908 PR-3 m3). SEPARATE from the Vector container's `containerSecurityContext`
-  # (which MUST run as root + keep DAC_READ_SEARCH to read root-owned /var/log host
-  # files): the gate only reads a ConfigMap-mounted registry and writes the shared
-  # emptyDirs, so it needs neither. The image is already USER 65532; this pins it
-  # non-root + drops ALL capabilities. The emptyDirs stay writable via the pod's
-  # `fsGroup: 0` (adds gid 0 to the container's supplementary groups, and the
-  # emptyDir is group-0 + group-writable; strictly, kubelet already creates
-  # emptyDirs 0777 so ANY uid can write — fsGroup is belt-and-suspenders, not the
-  # load-bearing permission) — readOnlyRootFilesystem does not block writes to
-  # MOUNTED volumes, only to the container rootfs.
-  securityContext:
-    allowPrivilegeEscalation: false
-    readOnlyRootFilesystem: true
-    runAsNonRoot: true
-    runAsUser: 65532
-    runAsGroup: 65532
-    capabilities:
-      drop: ["ALL"]
-    seccompProfile:
-      type: RuntimeDefault
-  # Small fixed footprint — the gate is a short-lived one-shot validator that
-  # parses two YAML files. Set explicitly so kube-linter (Container SAST L4
-  # unset-cpu/memory-requirements) is satisfied; override if your registry is large.
-  resources:
-    requests:
-      cpu: 10m
-      memory: 32Mi
-    limits:
-      cpu: 100m
-      memory: 64Mi
-  # ── Verdict-metric observability (#908 PR-3a) ───────────────────────────────
-  # The init-container writes its verdict to a Prometheus textfile in a shared
-  # emptyDir; a long-lived metrics-exposer SIDECAR (serve_metrics.py, same image)
-  # re-serves it over HTTP so Prometheus can scrape it via a headless Service
-  # (rendered ONLY when tenantProjections is set — the gate observability does NOT
-  # require Vector's own metrics.enabled). The verdict is decided ONCE at boot; the
-  # sidecar never re-evaluates. Tying the endpoint to the pod means the series goes
-  # ABSENT (not stale-"ok") on a pod crash — see serve_metrics.py + the
-  # VectorProjectionGateDegraded / EnforceDeadlock alerts (configmap-rules-platform).
-  metrics:
-    # Port the exposer listens on (distinct from Vector's own metrics.port 9598).
-    port: 9599
-    # Sidecar footprint — a stdlib HTTP server re-reading one small textfile per
-    # scrape. Set explicitly so kube-linter L4 (unset cpu/memory) is satisfied.
+    # How often the inputs are read.
+    interval: 30s
+    # The generator's own /metrics port.
+    metricsPort: 9599
+    nodeSelector: {}
+    tolerations: []
+    # Least-privilege: the generator reads and writes through the API and
+    # writes only /tmp (an emptyDir, for its conf.d copy). Non-root, no
+    # capabilities.
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+      runAsUser: 65532
+      runAsGroup: 65532
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault
+    # It holds conf.d in memory each read; raise memory for a large conf.d.
     resources:
       requests:
         cpu: 10m
-        memory: 32Mi
-      limits:
-        cpu: 50m
         memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
 
 # ⛔ ALLOWLIST of the ONLY fields projected into a tenant partition (ADR-021
 # §寫入時只留白名單欄位; fail-CLOSED sanitization). The tenant copy is rebuilt from scratch
@@ -569,7 +510,8 @@ tenantProjectionKeepFields:
   - duration_ms    # the tenant's own request latency (if emitted)
   - response_flags # Envoy response flags (not infra-identifying)
 
-# Fields of tenantProjectionKeepFields a tenant's `visibleFields` selection
+# Fields of tenantProjectionKeepFields a tenant's visibility selection
+# (tenant-api's `_log_visibility.<id>.yaml`, read by the logProjection generator)
 # cannot drop (ADR-021 §租戶自選的可見度子集): the partition's identity
 # (tenant_id, log_type — also stream fields), the event time, and the
 # log_event_id join key the platform needs to find the full row in 0:0.
@@ -601,11 +543,52 @@ tenantProjectionStreamFields:
   - log_type
   - status
 
-# Tenant sink buffer (fan-out resilience): bounded memory buffer with
-# drop_newest so a backpressured tenant partition drops LOCALLY instead of
-# head-of-line-blocking the shared 0:0 write + other tenants (Gemini #894).
-# Raise for burstier tenants; the memory ceiling is max_events × per-event size.
-tenantProjectionBufferMaxEvents: 1000
+# Per-tenant rate cap on the tenant projection (the `tenant_fair` throttle).
+# REQUIRED when logProjection.enabled. It is a token bucket (Vector's throttle
+# is GCRA): a tenant may send a burst of this many rows, after which one row
+# is earned back every 60 s / this value (93.75 ms at 640), i.e. this many
+# rows per minute on average.
+# Every row is a gateway audit row, one per request, refused ones (429)
+# included. Each tenant gets TWO budgets of this size: one for rows the
+# gateway marked `admitted` (past its per-tenant rate limiter), one for the
+# rest. The refused budget keeps one tenant's refused flood from filling the
+# buffer below that all tenants share; the admitted budget keeps that flood
+# from cutting the tenant's admitted rows. Worst case per tenant is twice
+# this value per minute (a burst of up to 2× it per budget).
+# Default = the most the gateway ADMITS per tenant in a minute, so live
+# admitted rows never reach their budget (the throttle counts Vector's
+# processing time: a backlog read at once after downtime can exceed it):
+#   (rateLimit.perTenant.maxTokens + tokensPerFill × 60 / fillInterval[s])
+#     × autoscaling.maxReplicas            (helm/federation-gateway values)
+#   = (20 + 60 × 60 / 60) × 8 = 640
+# The gateway's bucket is per Envoy replica, hence × maxReplicas. That is
+# per gateway RELEASE: helm/federation-gateway serves one `mode` per release
+# (`prom-label-proxy` for metrics, `victorialogs` for logs) and both write
+# federation_audit rows, so with both installed multiply by the number of
+# releases (2 → 1280). The default covers one release. Raise this with any
+# of those (tests/helm/test_vector_tenant_throttle_parity.py reads
+# both charts' defaults and fails when this falls below the formula). Rows
+# over the cap leave the tenant's copy only; the platform 0:0 copy keeps
+# every row.
+tenantProjectionRatePerTenant: 640
+
+# The tenant sink's memory buffer, in events, for ALL tenants together (one
+# sink serves every tenant). REQUIRED when logProjection.enabled. drop_newest:
+# when VictoriaLogs pushes back, the tenant plane drops instead of
+# head-of-line-blocking the shared 0:0 write (Gemini #894).
+# Default 10000: what all tenants together send in a few seconds at the
+# planned scale (2,500 tenants), so a short store stall loses nothing, and a
+# memory ceiling of about 10000 × the row size (a few MB for audit rows;
+# `query` is capped at tenantProjectionMaxQueryBytes) inside the pod's 512Mi.
+# ⚠️ It replaces tenantProjectionBufferMaxEvents (charts before 0.16.0), which
+# sized one buffer per tenant sink. A value still set under the old name
+# fails the render with logProjection on: `--reuse-values` would otherwise
+# carry the old per-sink size over as this total.
+# A `--reuse-values` upgrade from a chart before 0.16.0 also lacks this key and
+# tenantProjectionRatePerTenant (the old values stand in for these defaults):
+# pass both with --set, plus --set tenantProjectionBufferMaxEvents=null, or
+# upgrade without --reuse-values.
+tenantProjectionBufferTotalEvents: 10000
 
 # Cap (bytes) on the tenant's own `query` field projected into its partition —
 # the only unbounded audit field. Prevents a pathologically long query from
@@ -714,10 +697,12 @@ metrics:
 
 # Ingress NetworkPolicy for the Vector pods (#1595 D2④). Vector takes no inbound
 # traffic of its own (api disabled, kubernetes_logs reads node files); its only
-# listeners are the scrape ports above and the projection-gate exposer, and the
-# self-telemetry series name every tenant sink (`vl_tenant_<accountId>`) with its
-# event counts. So only the scraping Prometheus may reach them; with no scrape
-# port rendered all ingress is denied. Egress is left open (deployment-specific).
+# listener is the scrape port above. The self-telemetry series carry Vector's
+# component names and event counts. So only the scraping
+# Prometheus may reach it; with no scrape port rendered all ingress is denied.
+# With logProjection, the generator's pods get the same for their metrics port.
+# Egress is left open (deployment-specific; the generator needs the Kubernetes
+# API).
 # ⚠️ Only isolates on a CNI that enforces NetworkPolicy.
 networkPolicy:
   enabled: true
@@ -732,8 +717,8 @@ networkPolicy:
 # ServiceMonitor for a Prometheus Operator install (kube-prometheus-stack),
 # #1595 D1b. Off by default: without the monitoring.coreos.com CRDs the object
 # cannot be applied. On, it scrapes whichever of the two metrics Services is
-# rendered (`-metrics` with metrics.enabled, `-projection-gate-metrics` with
-# tenantProjections) on the same pod ports as the raw `platform-components`
+# rendered (`-metrics` with metrics.enabled, `-log-projection-metrics` with
+# logProjection.enabled) on the same pod ports as the raw `platform-components`
 # job, with no jobLabel, so `job` is the Service name in both modes.
 serviceMonitor:
   enabled: false

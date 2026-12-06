@@ -2,7 +2,6 @@
 title: "Migration ROI Calculator"
 version: v2.9.0
 lang: en
-related: [roi-calculator, operator-setup-wizard, migration-simulator]
 dependencies: [
   "migration-roi-calculator/calc.js",
   "_common/components/MetricCard.jsx"

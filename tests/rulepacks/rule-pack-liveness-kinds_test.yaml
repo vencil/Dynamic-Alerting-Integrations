@@ -73,6 +73,8 @@ tests:
               pack: mariadb
               job: threshold-exporter
             exp_annotations:
+              platform_summary: "[] t-multi: no mariadb exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
+              platform_summary_zh: "[] t-multi：mariadb exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t-multi (mariadb)"
               summary_zh: "租戶 t-multi (mariadb) 的 exporter 缺席"
               description: "No mariadb exporter of tenant t-multi has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs mariadb, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
@@ -93,6 +95,8 @@ tests:
               pod: mdb-0
               service: mdb
             exp_annotations:
+              platform_summary: "[] t-multi: target 10.1.0.1:9104 down 10m while another is up — its Service may no longer be scraped"
+              platform_summary_zh: "[] t-multi：target 10.1.0.1:9104 已 10 分鐘 up=0，同租戶仍有其他 target 正常 — 它的 Service 可能已完全沒被抓取"
               summary: "Exporter target 10.1.0.1:9104 down for tenant t-multi (another tenant-exporters target of the tenant is up)"
               summary_zh: "租戶 t-multi 的 exporter target 10.1.0.1:9104 停機（同租戶仍有其他 tenant-exporters target 為 up）"
               description: "Target 10.1.0.1:9104 (pod mdb-0) of tenant t-multi has read up=0 for 10m while at least one other up{job=\"tenant-exporters\"} target of the same tenant reads up=1. That target may belong to a different Service: if Service mdb has no other replica, its metrics are no longer scraped at all. When it was the only exporter of one of the kinds the tenant declares in _expected_exporters, TenantExporterAbsent (critical) fires for that kind as well; when another Service of the same kind is still up, this warning is the only signal. If every target of the tenant goes down, this alert resolves and TenantExporterAbsent takes over. Only tenants that declare _expected_exporters get this alert; an undeclared tenant gets TenantExporterUndeclared instead."
@@ -166,6 +170,8 @@ tests:
               tenant: t-single
               pack: mariadb
             exp_annotations:
+              platform_summary: "[] t-single: no mariadb exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
+              platform_summary_zh: "[] t-single：mariadb exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t-single (mariadb)"
               summary_zh: "租戶 t-single (mariadb) 的 exporter 缺席"
               description: "No mariadb exporter of tenant t-single has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs mariadb, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
@@ -218,14 +224,12 @@ tests:
         values: '1+1x30'
       - series: 'tenant_metadata_info{tenant="t-app", owner="", runbook_url="", tier=""}'
         values: '1x30'
-      # U4b（#4097）：未宣告、應用順帶吐 jvm_*（新舊兩個名字都有）→ 不響。jvm 可以宣告，
+      # U4b（#4097）：未宣告、應用順帶吐 jvm_* → 不響。jvm 可以宣告，
       #     但 registry 標了 undeclared_notice: false，Undeclared 不點名它；把那個欄位拿掉
       #     （或讓左手邊涵蓋每一種 kind）就轉紅（t-java 會以 pack=jvm 響）。
       - series: 'up{job="tenant-exporters", tenant="t-java", instance="10.4.0.5:8080"}'
         values: '1x30'
       - series: 'jvm_memory_used_bytes{job="tenant-exporters", tenant="t-java", instance="10.4.0.5:8080", area="heap"}'
-        values: '5x30'
-      - series: 'jvm_memory_bytes_used{job="tenant-exporters", tenant="t-java", instance="10.4.0.5:8080", area="heap"}'
         values: '5x30'
       - series: 'tenant_metadata_info{tenant="t-java", owner="", runbook_url="", tier=""}'
         values: '1x30'
@@ -242,6 +246,8 @@ tests:
               tenant: t-loose
               pack: mariadb
             exp_annotations:
+              platform_summary: "[] t-loose: a mariadb exporter answers but _expected_exporters omits it — nothing pages if it stops; declare mariadb"
+              platform_summary_zh: "[] t-loose：mariadb exporter 有回應，但 _expected_exporters 沒宣告它 — 它停止時不會有告警；請宣告 mariadb"
               summary: "Tenant t-loose runs a mariadb exporter but does not declare mariadb in _expected_exporters"
               summary_zh: "租戶 t-loose 有 mariadb exporter 在回應，但沒有在 _expected_exporters 宣告 mariadb"
               description: "A mariadb exporter of tenant t-loose has answered under job=\"tenant-exporters\" within the last hour, and no entry of the tenant's _expected_exporters covers it, so TenantExporterAbsent does not cover that exporter: if it stops answering, nothing pages. What to add to the tenant's top-level _expected_exporters list depends on what the list already holds for mariadb; one kind is never written in both forms (the whole list is then not read). If the list has no mariadb entry at all, add mariadb (for example _expected_exporters: [mariadb, redis])."
@@ -270,6 +276,8 @@ tests:
               tenant: t-loose
               pack: mariadb
             exp_annotations:
+              platform_summary: "[] t-loose: a mariadb exporter answers but _expected_exporters omits it — nothing pages if it stops; declare mariadb"
+              platform_summary_zh: "[] t-loose：mariadb exporter 有回應，但 _expected_exporters 沒宣告它 — 它停止時不會有告警；請宣告 mariadb"
               summary: "Tenant t-loose runs a mariadb exporter but does not declare mariadb in _expected_exporters"
               summary_zh: "租戶 t-loose 有 mariadb exporter 在回應，但沒有在 _expected_exporters 宣告 mariadb"
               description: "A mariadb exporter of tenant t-loose has answered under job=\"tenant-exporters\" within the last hour, and no entry of the tenant's _expected_exporters covers it, so TenantExporterAbsent does not cover that exporter: if it stops answering, nothing pages. What to add to the tenant's top-level _expected_exporters list depends on what the list already holds for mariadb; one kind is never written in both forms (the whole list is then not read). If the list has no mariadb entry at all, add mariadb (for example _expected_exporters: [mariadb, redis])."
@@ -386,6 +394,8 @@ tests:
               tenant: t-web
               pack: nginx
             exp_annotations:
+              platform_summary: "[] t-web: no nginx exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
+              platform_summary_zh: "[] t-web：nginx exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t-web (nginx)"
               summary_zh: "租戶 t-web (nginx) 的 exporter 缺席"
               description: "No nginx exporter of tenant t-web has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs nginx, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
@@ -395,9 +405,10 @@ tests:
               tier: ""
 
   # ── M7 #4097：宣告 [jvm]、JVM 的 target 整個不見 → Absent{pack=jvm} 響；另一個租戶的
-  #    JVM 只吐舊名 jvm_memory_bytes_used（jmx_exporter 1.0 之前）也算在場 → 不響。
+  #    JVM 只吐舊名 jvm_memory_bytes_used（jmx_exporter 1.0 之前）→ 也響：#3833 起這個
+  #    pack 不讀舊名，那個 JVM 沒有告警可用，缺席是實情。
   - interval: 1m
-    name: M7-jvm-declared-and-absent-fires-old-metric-name-counts
+    name: M7-jvm-declared-and-absent-fires-old-metric-name-too
     input_series:
       - series: 'tenant_expected_exporter{tenant="t-app", pack="jvm"}'
         values: '1x20'
@@ -421,10 +432,27 @@ tests:
               tenant: t-app
               pack: jvm
             exp_annotations:
+              platform_summary: "[] t-app: no jvm exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
+              platform_summary_zh: "[] t-app：jvm exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t-app (jvm)"
               summary_zh: "租戶 t-app (jvm) 的 exporter 缺席"
               description: "No jvm exporter of tenant t-app has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs jvm, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
               description_zh: "租戶 t-app 的 jvm exporter 已 3 分鐘沒有在 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 jvm，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: critical
+              maintenance: page
+              tenant: t-legacy
+              pack: jvm
+            exp_annotations:
+              platform_summary: "[] t-legacy: no jvm exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
+              platform_summary_zh: "[] t-legacy：jvm exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
+              summary: "Exporter absent for tenant t-legacy (jvm)"
+              summary_zh: "租戶 t-legacy (jvm) 的 exporter 缺席"
+              description: "No jvm exporter of tenant t-legacy has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs jvm, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
+              description_zh: "租戶 t-legacy 的 jvm exporter 已 3 分鐘沒有在 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series 缺席)。若租戶已不再使用 jvm，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -454,6 +482,8 @@ tests:
               tenant: t-edge
               pack: nginx
             exp_annotations:
+              platform_summary: "[] t-edge: a nginx exporter answers but _expected_exporters omits it — nothing pages if it stops; declare nginx"
+              platform_summary_zh: "[] t-edge：nginx exporter 有回應，但 _expected_exporters 沒宣告它 — 它停止時不會有告警；請宣告 nginx"
               summary: "Tenant t-edge runs a nginx exporter but does not declare nginx in _expected_exporters"
               summary_zh: "租戶 t-edge 有 nginx exporter 在回應，但沒有在 _expected_exporters 宣告 nginx"
               description: "A nginx exporter of tenant t-edge has answered under job=\"tenant-exporters\" within the last hour, and no entry of the tenant's _expected_exporters covers it, so TenantExporterAbsent does not cover that exporter: if it stops answering, nothing pages. What to add to the tenant's top-level _expected_exporters list depends on what the list already holds for nginx; one kind is never written in both forms (the whole list is then not read). If the list has no nginx entry at all, add nginx (for example _expected_exporters: [mariadb, redis])."

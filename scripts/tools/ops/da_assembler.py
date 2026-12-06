@@ -67,7 +67,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -87,6 +86,7 @@ from _lib_io import (  # noqa: E402  (#1789)
 )
 from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-035)
 import _lib_confedit  # noqa: E402  (ADR-036 §2: Go writes conf.d, #3206)
+import _lib_parse_tree  # noqa: E402  (scratch_root: its preview's empty tree, #4492)
 import _lib_write_check  # noqa: E402  (ADR-036 §2, #2906)
 
 try:
@@ -217,7 +217,7 @@ def render_cr_files(cr: dict) -> "dict[str, str]":
     `ParseTreeError`; a refusal: `EditsRefused`).
     """
     entries = render_entries(cr)
-    with tempfile.TemporaryDirectory(prefix="da-assembler-") as tmp:
+    with _lib_parse_tree.scratch_root("da-assembler-", _lib_confedit.COMMAND) as tmp:
         results = _lib_confedit.write_all(tmp, entries, dry_run=True)
     return {e["path"]: r["content"] for e, r in zip(entries, results) if "create" in e}
 
@@ -571,7 +571,7 @@ def write_rendered(
         if config_dir.is_dir():
             results = _lib_confedit.write_all(config_dir, entries, dry_run=True)
         else:
-            with tempfile.TemporaryDirectory(prefix="da-assembler-") as tmp:
+            with _lib_parse_tree.scratch_root("da-assembler-", _lib_confedit.COMMAND) as tmp:
                 results = _lib_confedit.write_all(tmp, entries, dry_run=True)
         files: "dict[str, str | bytes]" = {}
         for entry, result in zip(entries, results):

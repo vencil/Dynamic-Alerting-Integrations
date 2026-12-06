@@ -99,6 +99,11 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_namespace]
         action: keep
         regex: "db-.+"                    # ← 調整為你的 tenant namespace 命名模式
+      # 平台元件交給步驟 2 的 platform-components：裝在 tenant namespace 的平台 chart
+      # 若也被這裡抓到，job 會變成 tenant-exporters，平台告警就找不到它
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: drop
+        regex: "platform"
       # 每個 pod 只留 annotation 指定的那個 port（annotation 要寫 pod 實際監聽的 port）
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
         action: keepequal
@@ -179,33 +184,33 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{tenant!=""}' \
 scrape_configs:
   # ... 你現有的 jobs ...
 
-  # ★ 動態閾值引擎
-  - job_name: "dynamic-thresholds"
+  # ★ 平台元件（threshold-exporter 等）：依 chart 給 Service 的平台 label 探索，
+  # 不列 namespace，chart 裝在哪個 namespace（helm -n）都找得到。
+  - job_name: "platform-components"
     scrape_interval: 15s
-    # 方式一：靜態配置（最簡單）
-    static_configs:
-      - targets: ["threshold-exporter.monitoring.svc.cluster.local:8080"]
-    # 方式二：K8s Service Discovery（自動發現，推薦生產環境）
-    # 依 chart 給 Service 的平台 label 探索，不列 namespace：
-    # chart 裝在哪個 namespace（helm -n）都找得到。
-    # kubernetes_sd_configs:
-    #   - role: service
-    # relabel_configs:
-    #   - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
-    #     action: keep
-    #     regex: "platform"
-    #   - source_labels: [__meta_kubernetes_service_name]
-    #     action: keep
-    #     regex: "threshold-exporter"
-    #   - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
-    #     action: replace
-    #     target_label: __address__
-    #     source_labels: [__address__, __meta_kubernetes_service_annotation_prometheus_io_port]
-    #     regex: ([^:]+)(?::\d+)?;(\d+)
-    #     replacement: $1:$2
+    kubernetes_sd_configs:
+      - role: endpointslice              # 每個 pod 一個 target，停掉的那個才會讀到 up 0
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: keep
+        regex: "platform"
+      # 每個 pod 只留 annotation 指定的那個 port
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
+        action: keepequal
+        target_label: __meta_kubernetes_endpointslice_port
+      # ⛔ job 取自 Service 名：平台告警選 up{job="threshold-exporter"}，看的是最終的 job 標籤
+      - source_labels: [__meta_kubernetes_service_name]
+        target_label: job
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      # 平台告警以 namespace 分組與配對，和 ServiceMonitor 寫的一樣
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
 ```
 
-> **提示**：`threshold-exporter` 以 HA ×2 副本部署，Service 會自動負載均衡。兩個副本吐出的指標內容完全一致（基於相同 ConfigMap），Prometheus 不論抓到哪個 Pod 都能取得完整的閾值集合。
+> **不要用 Service 位址靜態抓**：`static_configs` 寫 `threshold-exporter.monitoring.svc…:8080` 只有一個 target，每次抓取落在 Service 挑到的那一個副本。掛掉的副本讀不到 `up 0`，`ThresholdExporterTooFewReplicas`（`up == 1` 的副本數少於 2）對健康的兩個副本也會一直響。上面的 job 每個 pod 一個 target；兩個副本吐出的閾值相同，規則會把它們聚合掉。
+
+> **前置條件**：與步驟 1 相同，Prometheus ≥ 2.41（`keepequal`），ServiceAccount 需要 `endpointslices` 的 list／watch 權限。
 
 > **NetworkPolicy**：chart 預設替 exporter 建 NetworkPolicy，入站**只限 metrics port、不限來源**（`networkPolicy.allowExternal: true`）——chart 無從得知你的 Prometheus 帶什麼 pod label，猜錯會讓 scrape 靜默斷掉。要把入站收到只放 Prometheus，設 `networkPolicy.allowExternal: false`，並填 `networkPolicy.prometheusNamespace`（它所在的 namespace）與 `networkPolicy.prometheusPodLabels`（它 pod 上的 label）；兩者都不可為空，否則 chart 拒絕 render。
 
@@ -213,14 +218,14 @@ scrape_configs:
 
 ```bash
 # 確認 target 狀態為 UP 且閾值指標可查詢
-curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{job="dynamic-thresholds"}' \
+curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{job="threshold-exporter"}' \
   | jq '.data.result[] | {instance: .metric.instance, up: .value[1]}'
 
 curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{component="mysql", metric="connection_usage_percent"}' \
   | jq '.data.result[] | {tenant: .metric.tenant, value: .value[1]}'
 ```
 
-**✅ 通過條件**：`dynamic-thresholds` job 狀態為 `up`，且 `user_threshold` 指標可正常查詢。
+**✅ 通過條件**：`up{job="threshold-exporter"}` 每個副本一筆（預設 2 筆，`instance` 各不相同），值都是 `1`；`user_threshold` 指標可正常查詢。只有一筆時，多半還在以 Service 位址抓。
 
 ---
 
@@ -248,8 +253,8 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{compone
 | `prometheus-rules-rabbitmq` | `rabbitmq-recording.yml`, `rabbitmq-alert.yml` | 16R + 12A |
 | `prometheus-rules-jvm` | `jvm-recording.yml`, `jvm-alert.yml` | 9R + 7A |
 | `prometheus-rules-nginx` | `nginx-recording.yml`, `nginx-alert.yml` | 9R + 7A |
-| `prometheus-rules-platform` | `platform-alert.yml` | 1R + 58A |
-| `prometheus-rules-liveness` | `liveness-alert.yml` | 0R + 3A |
+| `prometheus-rules-platform` | `platform-alert.yml` | 1R + 68A |
+| `prometheus-rules-liveness` | `liveness-alert.yml` | 0R + 6A |
 | `prometheus-rules-operational` | `operational-alert.yml` | 0R + 4A |
 <!-- BYO_RULEPACK_TABLE_END -->
 
@@ -347,6 +352,8 @@ da-tools byo-check prometheus --prometheus http://<your-prometheus>:9090 --json
 工具自動檢查：叢集身分（`external_labels.da_cluster`）→ tenant 標籤注入 → threshold-exporter scrape → user_threshold metrics → Rule Pack 載入 → recording rules 輸出 → 向量匹配 → MariaDB 的 `max_connections`。所有項目均通過後顯示 `PASS`。
 
 第一項 `cluster_identity` 讀這台 Prometheus 實際載入的設定（`/api/v1/status/config`）：`global.external_labels.da_cluster` 有值就通過並顯示那個值；沒有值就失敗（結束碼 `1`），訊息寫出要加在哪裡，單一叢集也一樣（見步驟 1 的「叢集身分」）。設定讀不到（端點錯誤、回應格式不對、回來的內容不是 Prometheus 的設定）時這一項同樣列為失敗，訊息寫的是「讀不到」而不是「沒設」，結束碼是 `2`。指到查詢層（例如 Thanos Querier、VictoriaMetrics）時，那個端點沒有 `/api/v1/status/config`（回 HTTP 404），這一項列為 skip、不影響結束碼，訊息請你改用 `da-tools federation-check edge --prometheus <url>` 逐一檢查它後面的每台 Prometheus；這個行為沒有對真的 Thanos／VictoriaMetrics 量過。
+
+設定讀得到時，緊接著的 `external_labels_tenant` 檢查同一份 external labels 裡**沒有** `tenant`：Prometheus 會把 external label 加在每一則送往 Alertmanager 的告警上，`tenant` 寫在這裡會讓每一則平台告警都帶上 tenant，租戶觸發的 inhibit 就可能把它們靜音。有值就失敗（結束碼 `1`），訊息點名那個值；租戶序列上的 `tenant` 由抓取寫入，不需要 external label（[#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434)）。`federation-check edge` 以 `edge_external_tenant` 做同一個判定，`onboard-platform` 在 Phase 3 讀到時印一行 `WARN`、結束碼不變。
 
 最後一項只在有 `mysql_global_status_threads_connected` 時檢查（沒有就 skip）：MariaDB 連線使用率是 `threads_connected ÷ max_connections`，分母 `mysql_global_variables_max_connections` 來自 mysqld_exporter 的 `global_variables` collector（預設開啟，`--collect.global_variables`）。缺這個指標或讀到 0 的 instance 會從比值裡消失，它的 `MariaDBHighConnections`／`Critical` 永遠不會響，所以這項列為 warn 並點名 collector。
 

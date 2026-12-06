@@ -836,10 +836,10 @@ tests:
               instance: qe-db-r:9560
               query: db2_tablespace
             exp_annotations:
+              platform_summary: "[] db-r: query db2_tablespace stopped while the database answers — query-exporter dropped it; the alerts on its metrics are silent"
+              platform_summary_zh: "[] db-r：資料庫有回應，但查詢 db2_tablespace 已停止 — query-exporter 移除了它，讀它指標的告警不會響"
               summary: "DB2 query db2_tablespace stopped on qe-db-r:9560"
               summary_zh: "qe-db-r:9560 上的 DB2 查詢 db2_tablespace 已停止"
-              platform_summary: "[] db-r: query-exporter query db2_tablespace stopped while the database answers — the alerts on its metrics are silent"
-              platform_summary_zh: "[] db-r：資料庫有回應，但 query-exporter 的查詢 db2_tablespace 已停止 — 讀它指標的告警不會響"
               description: "query-exporter stopped running db2_tablespace (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/db2.yaml, then restart the exporter."
               description_zh: "query-exporter 不再執行 db2_tablespace（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"query failed\"）與 queries_total{status=\"error\"}。修正 rule-packs/exporters/db2.yaml 的 SQL 後重啟 exporter。"
               runbook_url: ""
@@ -855,10 +855,10 @@ tests:
               instance: qe-db-r:9560
               query: db2_tablespace
             exp_annotations:
+              platform_summary: "[] db-r: query db2_tablespace stopped while the database answers — query-exporter dropped it; the alerts on its metrics are silent"
+              platform_summary_zh: "[] db-r：資料庫有回應，但查詢 db2_tablespace 已停止 — query-exporter 移除了它，讀它指標的告警不會響"
               summary: "DB2 query db2_tablespace stopped on qe-db-r:9560"
               summary_zh: "qe-db-r:9560 上的 DB2 查詢 db2_tablespace 已停止"
-              platform_summary: "[] db-r: query-exporter query db2_tablespace stopped while the database answers — the alerts on its metrics are silent"
-              platform_summary_zh: "[] db-r：資料庫有回應，但 query-exporter 的查詢 db2_tablespace 已停止 — 讀它指標的告警不會響"
               description: "query-exporter stopped running db2_tablespace (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/db2.yaml, then restart the exporter."
               description_zh: "query-exporter 不再執行 db2_tablespace（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"query failed\"）與 queries_total{status=\"error\"}。修正 rule-packs/exporters/db2.yaml 的 SQL 後重啟 exporter。"
               runbook_url: ""
@@ -874,10 +874,10 @@ tests:
               instance: qe-db-q:9560
               query: db2_database
             exp_annotations:
+              platform_summary: "[] db-q: query db2_database stopped while the database answers — query-exporter dropped it; the alerts on its metrics are silent"
+              platform_summary_zh: "[] db-q：資料庫有回應，但查詢 db2_database 已停止 — query-exporter 移除了它，讀它指標的告警不會響"
               summary: "DB2 query db2_database stopped on qe-db-q:9560"
               summary_zh: "qe-db-q:9560 上的 DB2 查詢 db2_database 已停止"
-              platform_summary: "[] db-q: query-exporter query db2_database stopped while the database answers — the alerts on its metrics are silent"
-              platform_summary_zh: "[] db-q：資料庫有回應，但 query-exporter 的查詢 db2_database 已停止 — 讀它指標的告警不會響"
               description: "query-exporter stopped running db2_database (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/db2.yaml, then restart the exporter."
               description_zh: "query-exporter 不再執行 db2_database（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"query failed\"）與 queries_total{status=\"error\"}。修正 rule-packs/exporters/db2.yaml 的 SQL 後重啟 exporter。"
               runbook_url: ""
@@ -890,10 +890,10 @@ tests:
               instance: qe-db-r:9560
               query: db2_tablespace
             exp_annotations:
+              platform_summary: "[] db-r: query db2_tablespace stopped while the database answers — query-exporter dropped it; the alerts on its metrics are silent"
+              platform_summary_zh: "[] db-r：資料庫有回應，但查詢 db2_tablespace 已停止 — query-exporter 移除了它，讀它指標的告警不會響"
               summary: "DB2 query db2_tablespace stopped on qe-db-r:9560"
               summary_zh: "qe-db-r:9560 上的 DB2 查詢 db2_tablespace 已停止"
-              platform_summary: "[] db-r: query-exporter query db2_tablespace stopped while the database answers — the alerts on its metrics are silent"
-              platform_summary_zh: "[] db-r：資料庫有回應，但 query-exporter 的查詢 db2_tablespace 已停止 — 讀它指標的告警不會響"
               description: "query-exporter stopped running db2_tablespace (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/db2.yaml, then restart the exporter."
               description_zh: "query-exporter 不再執行 db2_tablespace（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"query failed\"）與 queries_total{status=\"error\"}。修正 rule-packs/exporters/db2.yaml 的 SQL 後重啟 exporter。"
               runbook_url: ""

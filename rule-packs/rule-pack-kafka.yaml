@@ -6,11 +6,19 @@
 #   - danielqsj/kafka-exporter (https://github.com/danielqsj/kafka-exporter)
 #
 # >>> GENERATED:threshold-registry:pack-kafka — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
+# scripts/ops/exporter_capture_runtime.sh kafka）。其他版本或旗標組合沒有核對過。
+#   danielqsj/kafka-exporter v1.11.0
+#     映像：danielqsj/kafka-exporter@sha256:54d4296c5b8ce01232f6762e06cbc3eec25887c0b5c5940ccb9e891ac7fc51d8
+#     啟動旗標（非預設，少了就有規則讀不到資料）：--kafka.server=<伺服器位址>
+#     核對對象：apache/kafka 4.4.0；狀態：serving
+#
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   kafka_consumer_lag: 1000   # messages — Consumer lag warning
 #       未啟用（依部署而定）：可容忍的訊息延遲隨各 topic 的吞吐量而定
 #   kafka_under_replicated_partitions: 0   # count — Under-replicated partitions (should be 0)
-#       未啟用（尚未量測，#3979）：讀這個 exporter 指標的來源只有 Strimzi 一個（自稱是要自行調整的範例）；也沒有來源給出滾動重啟不會誤觸的 for: 長度
+#       未啟用（尚未量測，#3979）：來源都在 > 0 告警（Strimzi 與 Google Cloud Managed Prometheus 都讀這個 exporter
+#       的指標，Zabbix 讀 broker 的 JMX），但沒有來源給出滾動重啟不會誤觸的 for: 長度：Strimzi 10 秒、Google Cloud 1 分鐘、Zabbix 沒有
 #   kafka_broker_count: 3   # count — Minimum broker count warning
 #       未啟用（依部署而定）：預期的 broker 數是各部署的拓撲
 #

@@ -108,6 +108,8 @@ lang: zh
 |---|---:|---:|---:|
 | **告警 fire 延遲** | **4763.5 ms** | **4971.55 ms** | **4984.07 ms** |
 
+> 這是告警路徑（threshold-exporter）的規模。tenant-api 寫入路徑（產生器容器）有自己的支援規模，見 [CLI 參考](cli-reference.md)「支援規模」。
+
 **1000 → 5000 租戶，P95 幾乎持平（+0.4%）**——證實主導延遲是 **Prometheus 5 s scrape 量化間隔**，不是 exporter 掃描時間。從 1000 擴到 5000 租戶，**客戶看到的告警延遲不增加**。
 
 > 客戶導入若需 SLA 合約用的延遲數字，可對客戶實際 fixture 形狀重新校準（±30% gate）後再 promote 為合約數字。校準流程見 [Benchmark Playbook](internal/benchmark-playbook.md#v280-phase-2-e2e-alert-fire-through-b-1-phase-2)。

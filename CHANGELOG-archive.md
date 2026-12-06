@@ -56,7 +56,7 @@ PromQL 層級 Runbook 注入（`tenant_metadata_info` info metric + Rule Pack `g
 
 ---
 
-## [v1.10.0] — Shadow Monitoring 自動化 + AM GitOps 閉環 + 盲區掃描 + 配置差異比對 (Shadow Monitoring Automation + AM GitOps + Blind Spot Discovery + Config Diff) (2026-03-08)
+## [v1.10.0] — Shadow Monitoring 自動化 + AM GitOps 閉環 + 盲區掃描 + 配置差異比對 (Shadow Monitoring Automation + AM GitOps + Blind Spot Discovery + Config Diff) (2026-03-07)
 
 Shadow Monitoring 工具鏈完善（One-command 切換 + Grafana 儀表板）、Alertmanager 配置 GitOps 閉環、Cluster 監控盲區掃描、Directory-level 配置差異比對。
 
@@ -407,7 +407,7 @@ Alertmanager 動態 Reload + 多類型 Receiver 支援 + Routing CI 驗證，回
 
 ---
 
-## [v1.2.0] - Silent Mode, Severity Dedup & Alert Routing (2026-03-03)
+## [v1.2.0] - Silent Mode, Severity Dedup & Alert Routing (2026-03-04)
 
 三態運營模式 + Severity Dedup 可選化 + Config-Driven Alert Routing，回應 user feedback「還給 tenant 合理的自理權」。
 
@@ -499,6 +499,21 @@ Helm chart OCI 發佈、da-tools 容器優先敘述、Config 分離、Auto-Suppr
 ### 🧪 Testing
 
 * **13 個新測試案例** (`test_migrate_ast.py::TestAutoSuppression`)：基本配對、critical 不被修改、單一嚴重度不配對、不同 metric 不配對、多組配對、運算子保留、備註新增、unparseable/golden 跳過、write_outputs 端到端、dry-run 路徑、無前綴配對。
+
+---
+
+## [v1.0.1] - OCI Chart Publishing（版號隨即改為 v1.1.0）(2026-03-01)
+
+`v1.0.1` tag 指向 `75bc5a8dc`（v1.0.0 之後的唯一一個 commit），沒有 GitHub Release，GHCR 上也沒有 1.0.1 的 threshold-exporter image 或 chart。
+
+### 📦 這個 tag 的內容
+
+* `75bc5a8dc` 把 `Chart.yaml` 的 `version`／`appVersion` 升為 1.0.1，並以 `## [v1.0.1]` 寫下：Helm chart OCI 發佈（新增 `release.yaml`、`.helmignore`、`make chart-package`／`chart-push`）、`bump_docs.py` 版號線重構、da-tools 容器優先敘述、`values.yaml` 與 `environments/local/` 的 Config 分離、`migrate_rule.py` Auto-Suppression 與 13 個新測試、全 repo 文件一致性修正。
+* 逐項內容與上方 `[v1.1.0]` 段落相同（`git show v1.0.1:CHANGELOG.md` 可對照），此處不重列。
+
+### 🏷️ 版號沿革
+
+* 之後的 `d93e4538d`（chore: change version number decision）把版號改為 1.1.0，`cdd7583ad`（chore: fix error ci flow）把段落標題改為 `[v1.1.0]` 並修正 release CI；這兩個 commit 加上同一批內容以 `v1.1.0` tag 發布。
 
 ---
 
@@ -946,7 +961,7 @@ threshold-exporter Go 核心重構：支援 regex 維度閾值與排程式閾值
 
 ---
 
-## [v0.3.0] - Dimensional Metrics Milestone (Phase 2B) (2026-02-25)
+## [v0.3.0] - Dimensional Metrics Milestone (Phase 2B) (2026-02-24)
 
 系統現在具備了處理 Redis、Elasticsearch、MongoDB 等多維度指標的能力。
 

@@ -48,6 +48,7 @@ _TOOLS_DIR = os.path.join(
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_iac_vibe_rules as iac  # noqa: E402
+from _bypass_shapes import issue_table  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -733,6 +734,9 @@ def test_v4_is_a_block_finding_and_rc_1(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["prog", "--ci"])
     monkeypatch.delenv("PR_BODY", raising=False)
     assert iac.main() == 1
+    for shape, body in issue_table("iac-vibe-rules").items():  # #4442
+        monkeypatch.setenv("PR_BODY", body)
+        assert iac.main() == 1, shape
     monkeypatch.setenv("PR_BODY", "bypass-lint: iac-vibe-rules\nreason: " + "word " * 31)
     assert iac.main() == 0
 

@@ -444,6 +444,7 @@ class TestCLI:
     def test_cli_fix_that_cannot_write_a_doc_is_exit_2(self, tmp_path, monkeypatch, capsys):
         """#1641／#3107：--fix 寫不進文件是 rc 2 加一行 ERROR，不是 traceback。"""
         import _lib_io
+        import _lib_output
         docs = tmp_path / "docs"
         docs.mkdir()
         doc = docs / "old.md"
@@ -455,7 +456,9 @@ class TestCLI:
         def refused(path, content, **kw):
             raise _lib_io.OutputWriteError(path, OSError(13, "Permission denied"))
 
-        monkeypatch.setattr(cfv, "write_repo_artifact", refused)
+        # #4250: `fix_drift` writes through `write_repo_artifacts`, which
+        # calls `_lib_output.write_repo_artifact` for each file.
+        monkeypatch.setattr(_lib_output, "write_repo_artifact", refused)
         with pytest.raises(SystemExit) as exc_info:
             cfv.main(["--fix"])
         assert exc_info.value.code == EXIT_CALLER_ERROR

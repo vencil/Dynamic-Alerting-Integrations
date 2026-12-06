@@ -1,0 +1,33 @@
+# HELP elasticsearch_cluster_health_number_of_pending_tasks Cluster level changes which have not yet been executed
+# TYPE elasticsearch_cluster_health_number_of_pending_tasks gauge
+elasticsearch_cluster_health_number_of_pending_tasks{cluster="elasticsearch"} 0
+# HELP elasticsearch_cluster_health_status Whether all primary and replica shards are allocated.
+# TYPE elasticsearch_cluster_health_status gauge
+elasticsearch_cluster_health_status{cluster="elasticsearch",color="green"} 1
+elasticsearch_cluster_health_status{cluster="elasticsearch",color="red"} 0
+elasticsearch_cluster_health_status{cluster="elasticsearch",color="yellow"} 0
+# HELP elasticsearch_cluster_health_unassigned_shards The number of shards that exist in the cluster state, but cannot be found in the cluster itself.
+# TYPE elasticsearch_cluster_health_unassigned_shards gauge
+elasticsearch_cluster_health_unassigned_shards{cluster="elasticsearch"} 0
+# HELP elasticsearch_exporter_build_info A metric with a constant '1' value labeled by version, revision, branch, goversion from which elasticsearch_exporter was built, and the goos and goarch for the build.
+# TYPE elasticsearch_exporter_build_info gauge
+elasticsearch_exporter_build_info{branch="HEAD",goarch="amd64",goos="linux",goversion="go1.26.5",revision="57a0ca7c43f9fb07e52272d4acd3f4315a8b9a67",tags="unknown",version="1.11.0"} 1
+# HELP elasticsearch_filesystem_data_available_bytes Available space on block device in bytes
+# TYPE elasticsearch_filesystem_data_available_bytes gauge
+elasticsearch_filesystem_data_available_bytes{cluster="elasticsearch",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="127.0.0.1",mount="/ (/dev/vda)",name="vm",path="/home/user/wt/es/data"} 5.0924376064e+10
+# HELP elasticsearch_filesystem_data_size_bytes Size of block device in bytes
+# TYPE elasticsearch_filesystem_data_size_bytes gauge
+elasticsearch_filesystem_data_size_bytes{cluster="elasticsearch",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="127.0.0.1",mount="/ (/dev/vda)",name="vm",path="/home/user/wt/es/data"} 2.70553174016e+11
+# HELP elasticsearch_indices_search_query_time_seconds Total search query time in seconds
+# TYPE elasticsearch_indices_search_query_time_seconds counter
+elasticsearch_indices_search_query_time_seconds{cluster="elasticsearch",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="127.0.0.1",name="vm"} 0.01
+# HELP elasticsearch_indices_search_query_total Total number of queries
+# TYPE elasticsearch_indices_search_query_total counter
+elasticsearch_indices_search_query_total{cluster="elasticsearch",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="127.0.0.1",name="vm"} 1
+# HELP elasticsearch_jvm_memory_max_bytes JVM memory max
+# TYPE elasticsearch_jvm_memory_max_bytes gauge
+elasticsearch_jvm_memory_max_bytes{area="heap",cluster="elasticsearch",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="127.0.0.1",name="vm"} 5.36870912e+08
+# HELP elasticsearch_jvm_memory_used_bytes JVM memory currently used by area
+# TYPE elasticsearch_jvm_memory_used_bytes gauge
+elasticsearch_jvm_memory_used_bytes{area="heap",cluster="elasticsearch",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="127.0.0.1",name="vm"} 2.2036268e+08
+elasticsearch_jvm_memory_used_bytes{area="non-heap",cluster="elasticsearch",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="127.0.0.1",name="vm"} 2.1840612e+08

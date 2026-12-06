@@ -22,17 +22,28 @@ data:
     \ (\\n  100 * db2_log_used_bytes\\n  / ((db2_log_used_bytes + db2_log_available_bytes)\
     \ > 0)\\n)\\n\"\n  - record: tenant:db2_deadlocks:increase5m\n    expr: sum by(tenant,\
     \ da_cluster) (increase(db2_deadlocks_total[5m]))\n  - record: tenant:db2_tablespace_used_percent:max\n\
-    \    expr: max by(tenant, da_cluster) (db2_tablespace_used_percent)\n  - record:\
-    \ tenant:db2_storage_path_used_percent:max\n    expr: \"max by(tenant, da_cluster)\
-    \ (\\n  100 * db2_storage_path_fs_used_bytes\\n  / (db2_storage_path_fs_total_bytes\
-    \ > 0)\\n)\\n\"\n  - record: tenant:db2_lock_wait_time:rate5m\n    expr: sum by(tenant,\
-    \ da_cluster) (rate(db2_lock_wait_time_seconds_total[5m]))\n  - record: tenant:db2_sort_overflow_ratio:avg\n\
-    \    expr: 'sum by(tenant, da_cluster) (rate(db2_sort_overflows_total[5m]))\n\n\
-    \      / (sum by(tenant, da_cluster) (rate(db2_sorts_total[5m])) >= 200 / 300)\n\
-    \n      '\n- name: db2-threshold-normalization\n  interval: 15s\n  rules:\n  -\
-    \ record: tenant:alert_threshold:db2_connections_active\n    expr: max by(tenant)\
-    \ (user_threshold{component=\"db2\", metric=\"connections_active\", severity=\"\
-    warning\"})\n  - record: tenant:alert_threshold:db2_connections_active_critical\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  label_replace(\\n    label_replace(\\\
+    n      db2_tablespace_used_percent\\n      * on(tenant, instance, tablespace)\
+    \ group_left(partition_tenant)\\n      topk by(tenant, instance, tablespace) (1,\\\
+    n        label_replace(\\n          max by(tenant, partition_instance, tablespace,\
+    \ partition_tenant) (da_partition_owner{tablespace!=\\\"\\\"}),\\n          \\\
+    \"instance\\\", \\\"$1\\\", \\\"partition_instance\\\", \\\"(.*)\\\")\\n     \
+    \ ),\\n      \\\"partition_owner\\\", \\\"$1\\\", \\\"tenant\\\", \\\"(.*)\\\"\
+    ),\\n    \\\"tenant\\\", \\\"$1\\\", \\\"partition_tenant\\\", \\\"(.+)\\\")\\\
+    n  or\\n  (\\n    db2_tablespace_used_percent\\n    unless on(tenant, instance,\
+    \ tablespace)\\n    label_replace(\\n      max by(tenant, partition_instance,\
+    \ tablespace, partition_tenant) (da_partition_owner{tablespace!=\\\"\\\"}),\\\
+    n      \\\"instance\\\", \\\"$1\\\", \\\"partition_instance\\\", \\\"(.*)\\\"\
+    )\\n  )\\n)\\n\"\n  - record: tenant:db2_storage_path_used_percent:max\n    expr:\
+    \ \"max by(tenant, da_cluster) (\\n  100 * db2_storage_path_fs_used_bytes\\n \
+    \ / (db2_storage_path_fs_total_bytes > 0)\\n)\\n\"\n  - record: tenant:db2_lock_wait_time:rate5m\n\
+    \    expr: sum by(tenant, da_cluster) (rate(db2_lock_wait_time_seconds_total[5m]))\n\
+    \  - record: tenant:db2_sort_overflow_ratio:avg\n    expr: 'sum by(tenant, da_cluster)\
+    \ (rate(db2_sort_overflows_total[5m]))\n\n      / (sum by(tenant, da_cluster)\
+    \ (rate(db2_sorts_total[5m])) >= 200 / 300)\n\n      '\n- name: db2-threshold-normalization\n\
+    \  interval: 15s\n  rules:\n  - record: tenant:alert_threshold:db2_connections_active\n\
+    \    expr: max by(tenant) (user_threshold{component=\"db2\", metric=\"connections_active\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:db2_connections_active_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"db2\", metric=\"connections_active\"\
     , severity=\"critical\"})\n  - record: tenant:alert_threshold:db2_bufferpool_hit_ratio\n\
     \    expr: max by(tenant) (user_threshold{component=\"db2\", metric=\"bufferpool_hit_ratio\"\
@@ -99,12 +110,12 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: query-exporter query {{ $labels.query }} stopped while\
-    \ the database answers — the alerts on its metrics are silent'\n      platform_summary_zh:\
+    \ {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers\
+    \ — query-exporter dropped it; the alerts on its metrics are silent'\n      platform_summary_zh:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：資料庫有回應，但 query-exporter 的查詢 {{ $labels.query }} 已停止 — 讀它指標的告警不會響'\n     \
-    \ runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }}：資料庫有回應，但查詢 {{ $labels.query }} 已停止 — query-exporter 移除了它，讀它指標的告警不會響'\n  \
+    \    runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: DB2 query {{ $labels.query }} stopped on {{ $labels.instance\
     \ }}\n      summary_zh: '{{ $labels.instance }} 上的 DB2 查詢 {{ $labels.query }}\

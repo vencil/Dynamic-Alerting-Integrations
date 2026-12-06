@@ -27,7 +27,7 @@ lang: zh
 | `TRK-010` | dx | TRK-010: Flake 自動重試 CI Policy（不是盲目全域 retry） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 | `TRK-336` | dx | TRK-336: 補齊本地 gate 覆蓋（CI-only / 單邊 gate 執行點判準） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 
-### accepted (38)
+### accepted (41)
 
 | ID | Kind | Title | Domain | PR | Source |
 |----|------|-------|--------|------|--------|
@@ -43,7 +43,7 @@ lang: zh
 | `ADR-010` | adr | ADR-010: Multi-Tenant Grouping Architecture | tenant-api | — | [docs/adr/010-multi-tenant-grouping.md](../adr/010-multi-tenant-grouping.md) |
 | `ADR-011` | adr | ADR-011: PR-based Write-back 模式 | tenant-api | — | [docs/adr/011-pr-based-write-back.md](../adr/011-pr-based-write-back.md) |
 | `ADR-012` | adr | ADR-012: threshold-heatmap 色盲補丁 — 結構化 severity 返回值 | portal | — | [docs/adr/012-colorblind-hotfix-structured-severity-return.md](../adr/012-colorblind-hotfix-structured-severity-return.md) |
-| `ADR-013` | adr | ADR-013: Component Health Scanner — Tier 評分演算法與 token_density 輔助指標 | dx | — | [docs/adr/013-component-health-token-density-metric.md](../adr/013-component-health-token-density-metric.md) |
+| `ADR-013` | adr | ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline | dx | — | [docs/adr/013-component-health-token-density-metric.md](../adr/013-component-health-token-density-metric.md) |
 | `ADR-014` | adr | ADR-014: wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫） | portal | — | [docs/adr/014-wizard-arbitrary-value-token-migration.md](../adr/014-wizard-arbitrary-value-token-migration.md) |
 | `ADR-015` | adr | ADR-015: 全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體 | portal | — | [docs/adr/015-data-theme-single-track-dark-mode.md](../adr/015-data-theme-single-track-dark-mode.md) |
 | `ADR-016` | adr | ADR-016: conf.d/ 目錄分層 + 混合模式 + 遷移策略 | exporter | — | [docs/adr/016-conf-d-directory-hierarchy-mixed-mode.md](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) |
@@ -69,6 +69,9 @@ lang: zh
 | `ADR-037` | adr | ADR-037: config-diff 改為比較渲染結果 | platform | — | [docs/adr/037-config-diff-compares-rendered-output.md](../adr/037-config-diff-compares-rendered-output.md) |
 | `ADR-038` | adr | ADR-038: 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告 | platform | — | [docs/adr/038-unread-keys-judged-by-readers.md](../adr/038-unread-keys-judged-by-readers.md) |
 | `ADR-039` | adr | ADR-039: 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測 | dx | — | [docs/adr/039-bench-acceptance-ledger.md](../adr/039-bench-acceptance-ledger.md) |
+| `ADR-040` | adr | ADR-040: 共用實例的分區由實例擁有者交給其他租戶，規則評估時以 join 移轉租戶 | exporter | — | [docs/adr/040-partition-owner-join.md](../adr/040-partition-owner-join.md) |
+| `ADR-041` | adr | ADR-041: 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘 | exporter | — | [docs/adr/041-explicit-instant-for-time-dependent-config.md](../adr/041-explicit-instant-for-time-dependent-config.md) |
+| `ADR-042` | adr | ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定 | exporter | — | [docs/adr/042-immutable-configmap-shards.md](../adr/042-immutable-configmap-shards.md) |
 
 ### proposed (16)
 

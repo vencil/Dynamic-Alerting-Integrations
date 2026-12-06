@@ -36,6 +36,6 @@ gh api repos/vencil/Dynamic-Alerting-Integrations/commits/<sha>/check-runs --jq 
 
 ## 設計階段
 
-評估「該不該升級某個 portal entry 的 UX」之前，**預設它是 demo / onboarding**。要主張它是 production surface，三項要全過：資料來源是真的（不是 `MOCK_*` / `EXAMPLE_*` / 寫死陣列）、frontmatter `audience:` 以 `platform-engineer` / `sre` 為主（實際在用的值只有這幾個，沒有 `operator`）、frontmatter `related:` 以 production 工具為主。任一項不過就重新 scope 成「改善 demo 完成度」。
+評估「該不該升級某個 portal entry 的 UX」之前，**預設它是 demo / onboarding**。要主張它是 production surface，兩項要全過：資料來源是真的（不是 `MOCK_*` / `EXAMPLE_*` / 寫死陣列）、`docs/assets/tool-registry.yaml` 裡它的 `audience:` 以 `platform` / `sre` 為主（封閉詞彙見 `check_portal_audience_enum.py` 的 `ALLOWED_AUDIENCES`；JSX frontmatter 已不帶 `audience`，#1454）。任一項不過就重新 scope 成「改善 demo 完成度」。
 
 ⚠️ 反過來也不要一竿子打翻：`tenant-manager` 接真的 tenant-api，是真的 production 工具。**逐個開檔判斷，不要從一個 entry 推論整棵樹。**

@@ -67,21 +67,21 @@ Why each metric (read from the exporter's own source):
                 (main.go), always emitted; the health / node collectors emit
                 nothing when the cluster call fails, so none of them is a
                 presence signal.
-* rabbitmq      two exporters, two metrics (the registry declares both):
-                ``rabbitmq_up`` — kbudde/rabbitmq_exporter
-                (exporter.go upMetric, namespace "rabbitmq"); and
-                ``rabbitmq_identity_info`` — the built-in rabbitmq_prometheus
+* rabbitmq      ``rabbitmq_identity_info`` — the built-in rabbitmq_prometheus
                 plugin (prometheus_rabbitmq_core_metrics_collector.erl,
-                emit_identity_info on every endpoint). Either one counts.
+                emit_identity_info on every endpoint). The endpoint is the
+                broker, so "absent" means the broker (#3833: the EOL
+                kbudde/rabbitmq_exporter and its ``rabbitmq_up`` are no
+                longer supported).
 * jvm           ``jvm_memory_used_bytes`` — the heap used series of
-                client_java / jmx_exporter / Micrometer — and
-                ``jvm_memory_bytes_used`` — jmx_exporter before 1.0; the two
-                names rule-pack-jvm.yaml reads. Many applications expose
+                client_java, Micrometer and the jmx_exporter javaagent >= 1.0
+                (#3833: jmx_exporter before 1.0 and its
+                ``jvm_memory_bytes_used`` are no longer read). Many applications expose
                 ``jvm_*`` without anyone meaning to run "a JVM exporter", so
                 the registry marks the pack ``undeclared_notice: false``:
                 TenantExporterUndeclared does not name it, a tenant may still
                 declare it.
-* nginx         ``nginx_up`` — nginxinc/nginx-prometheus-exporter, written on
+* nginx         ``nginx_up`` — nginx/nginx-prometheus-exporter, written on
                 every scrape.
 
 Every series is read under ``job="tenant-exporters"`` — the scrape contract
@@ -147,7 +147,7 @@ if _HERE not in sys.path:
 import _lib_exitcodes  # noqa: E402  (the one exit path: tests/shared/test_single_exit_path.py)
 from _lib_consumer_read import RULE_PACKS  # noqa: E402  (#3471: the rule-pack file names)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, exit_on_output_write_error, is_special_file, write_repo_artifact)
+    exit_on_output_write_error, is_special_file, write_repo_artifacts)
 from _lib_python import detect_cli_lang  # noqa: E402  (dev-rules §9: CLI help 語言)
 
 #: The label of ``tenant_expected_exporter`` that carries the kind — the label
@@ -540,12 +540,10 @@ def main(argv: list[str] | None = None) -> int:
     # #3981: only the packs that change, every one judged before the first
     # is written; a bad `--root` fails on the read above, before this. No
     # `flag=`: the write gate reads a `_`-prefixed module's writers as a
-    # library's, forwarding a caller's flag.
-    changed = [path for path, text in texts.items() if text != originals[path]]
-    for path in changed:
-        check_repo_artifact(path)
-    for path in changed:
-        write_repo_artifact(path, texts[path])
+    # library's, forwarding a caller's flag. #4250: judged writable too, so
+    # a read-only last pack no longer leaves the earlier ones rewritten.
+    write_repo_artifacts([(path, text) for path, text in texts.items()
+                          if text != originals[path]])
     for item in stale:
         print(f"{item}: expr rewritten")
     return 0

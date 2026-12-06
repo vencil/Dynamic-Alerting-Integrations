@@ -375,15 +375,6 @@ def unlistable_dir(monkeypatch):
 # ── Session-scoped constant fixtures ──────────────────────────────────
 
 @pytest.fixture(scope="session")
-def metric_dictionary():
-    """metric-dictionary.yaml 完整內容（session scope，僅載入一次）。"""
-    import yaml
-    dict_path = os.path.join(REPO_ROOT, "scripts", "tools", "metric-dictionary.yaml")
-    with open(dict_path, encoding="utf-8") as f:
-        return yaml.safe_load(f)
-
-
-@pytest.fixture(scope="session")
 def da_guard_binary(tmp_path_factory):
     """從本 repo 的 Go 原始碼建出的 da-guard（#2115）。
 

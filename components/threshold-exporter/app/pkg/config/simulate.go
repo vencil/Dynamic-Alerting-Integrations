@@ -241,7 +241,7 @@ func simulateProfiles(chain []string, files map[string][]byte) *PlatformProfiles
 //   - L0 is judged with ParseConfigFile — the decode the flat plane gives the
 //     ROOT `_defaults.yaml` (parsePartialConfig for a `_` file). A file it
 //     rejects is dropped whole on /metrics, the keys that WERE valid included
-//     (ERROR, parse_failure, LoadDir's parseFailed).
+//     (ERROR, parse_failure, LoadDirAt's parseFailed).
 //
 // L0 is DefaultsChainYAML[0] by construction: SimulateEffective places it at
 // SimRoot/_defaults.yaml, the only chain entry at the scan root — the same

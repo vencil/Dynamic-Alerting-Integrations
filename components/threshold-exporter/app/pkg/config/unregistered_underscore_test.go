@@ -44,9 +44,9 @@ func TestResolve_UnregisteredUnderscoreKeyServesNoRow(t *testing.T) {
 			"    _myth_critical: 8\n    _myth{y=\"b\"}: 6\n    _policies: \"6\"\n    _routing_x_critical: 8\n",
 		"tb.yaml": "tenants:\n  tb: {}\n",
 	})
-	cfg, failed, err := LoadDir(dir, discardLogger)
+	cfg, failed, err := LoadDirAt(dir, discardLogger, fixedNow)
 	if err != nil || len(failed) > 0 {
-		t.Fatalf("LoadDir: err %v, parse failed %v", err, failed)
+		t.Fatalf("LoadDirAt: err %v, parse failed %v", err, failed)
 	}
 	rows := cfg.ResolveAt(time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC))
 	cpu := map[string]float64{}

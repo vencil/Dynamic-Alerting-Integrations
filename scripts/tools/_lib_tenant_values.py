@@ -40,16 +40,16 @@ fields, `partial` and `tenants` are `load_served_tree`'s.
 `load_served_facts(conf_d, binary=None, partial=False)`
 (#3918) returns a `ServedFacts`: `tenants` is each tenant's `TenantFacts`
 (`custom_alerts`, `custom_alerts_error`, `custom_alerts_finding`,
-`metadata`), from `da-guard served-values --config-facts`, which resolves
-and gathers nothing — so the time the run starts at, and a part of the day
-/metrics cannot be gathered in, change nothing. For a caller whose verdict
-must not depend on when it runs. The other fields and `partial` are
-`load_served_tree`'s.
-
-`load_severity_dedup(conf_d, binary=None)` (#3621) returns a
-`SeverityDedupTree`: each tenant's `_severity_dedup` mode as the exporter
-reads it (`da-guard severity-dedup`), the values it does not read and the
-values written with a schedule — for the route generator's inhibit rules.
+`metadata`, `routing`, `expected_exporters`, `severity_dedup`), from
+`da-guard served-values --config-facts`, which resolves and gathers
+nothing — so the time the run starts at, and a part of the day /metrics
+cannot be gathered in, change nothing. For a caller whose verdict must not
+depend on when it runs. `severity_dedup_problems` / `severity_dedup_schedules`
+(#3621, #4535) are the tree's `_severity_dedup` values the exporter does not
+read and those written with a schedule — for the route generator's inhibit
+rules. The other fields and `partial` are `load_served_tree`'s;
+`whole_served_facts` raises for a partial answer what `partial=False`
+would have.
 
 `load_served_values(conf_d, at=None, binary=None, schedules=False)` returns
 `{tenant_id: TenantValues}`:
@@ -346,15 +346,13 @@ __all__ = [
     "load_guard_report",
     "load_custom_alert_pack",
     "load_key_refs",
-    "load_severity_dedup",
-    "SeverityDedupError",
     "SeverityDedupProblem",
     "SeverityDedupSchedule",
-    "SeverityDedupTree",
     "load_served_facts",
     "load_served_schedules",
     "load_served_tree",
     "load_served_values",
+    "whole_served_facts",
     "print_load_error",
     "print_load_warnings",
     "written_config",
@@ -362,22 +360,23 @@ __all__ = [
 
 SUBCOMMAND = "served-values"
 # The `schema` value load_served_tree reads; any other is refused (ADR-037).
-SERVED_VALUES_SCHEMA = "da-guard.served-values/v6"
+SERVED_VALUES_SCHEMA = "da-guard.served-values/v7"
 #: Earlier versions of the document: a da-guard writing one is older than
 #: this tool (v1: `key_checks` as sentences that quoted the key — #3703;
 #: v2: no `ungathered` beside the schedules — #3991; v3: no
 #: `unserved_thresholds` beside a --schedules-only tenant's schedules — #4073;
 #: v4: no `routing` among a --config-facts tenant's fields — #4109; v5: the
 #: declared exporter kinds as `_metadata.db_type`, no `_expected_exporters` —
-#: #4097).
+#: #4097; v6: no `severity_dedup` among a --config-facts tenant's fields, no
+#: `severity_dedup_problems` / `severity_dedup_schedules` — #4535).
 SERVED_VALUES_OLDER_SCHEMAS = ("da-guard.served-values/v1", "da-guard.served-values/v2",
                                "da-guard.served-values/v3", "da-guard.served-values/v4",
-                               "da-guard.served-values/v5")
+                               "da-guard.served-values/v5", "da-guard.served-values/v6")
 #: The fields of every --config-facts tenant (#3918), and those it may lack:
 #: `custom_alerts_error` only beside a block that does not decode, `routing`
 #: when the resolver accepts no `_routing` (#4109).
 _FACTS_FIELDS = frozenset({"custom_alerts", "custom_alerts_finding", "metadata",
-                           "expected_exporters"})
+                           "expected_exporters", "severity_dedup"})
 _FACTS_OPTIONAL = frozenset({"custom_alerts_error", "routing"})
 EFFECTIVE_SUBCOMMAND = "effective"
 # The `schema` value load_effective reads; any other is refused.
@@ -388,9 +387,6 @@ KEY_REFS_SCHEMA = "da-guard.key-refs/v1"
 CUSTOM_ALERT_PACK_SUBCOMMAND = "compile-custom-alerts"
 # The `schema` value load_custom_alert_pack reads; any other is refused.
 CUSTOM_ALERT_PACK_SCHEMA = "da-guard.compile-custom-alerts/v1"
-SEVERITY_DEDUP_SUBCOMMAND = "severity-dedup"
-# The `schema` value load_severity_dedup reads; any other is refused.
-SEVERITY_DEDUP_SCHEMA = "da-guard.severity-dedup/v1"
 _SEVERITY_DEDUP_MODES = frozenset({"enable", "disable"})
 _SEVERITY_DEDUP_LAYERS = frozenset({"tenant", "platform_tenants", "profile"})
 _SEVERITY_DEDUP_SECTIONS = frozenset({"tenants", "profiles"})
@@ -974,16 +970,6 @@ class SeverityDedupSchedule(NamedTuple):
     owner: str    # the tenant id, or the profile name
 
 
-class SeverityDedupTree(NamedTuple):
-    """`da-guard severity-dedup`'s document (#3621)."""
-    modes: dict[str, str]                   # every tenant the exporter loads -> "enable" | "disable"
-    problems: list[SeverityDedupProblem]    # values the exporter does not read
-    schedules: list[SeverityDedupSchedule]  # values written with a schedule
-    parse_failed: list[str]                 # the files the exporter's load skips (do not decode)
-    unreadable: list[UnreadableFile]        # the paths the load cannot stat, read or list
-    stderr_lines: list[str]                 # every non-empty line of da-guard's stderr, as written
-
-
 class NotCompiledEntry(NamedTuple):
     """An entry the exporter does not serve, so no rule (#3229)."""
     tenant: str
@@ -1075,10 +1061,6 @@ class KeyRefsError(DaGuardError):
 
 class CustomAlertPackError(DaGuardError):
     """da-guard compile-custom-alerts failed."""
-
-
-class SeverityDedupError(DaGuardError):
-    """da-guard severity-dedup failed."""
 
 
 def _stderr_text(b: bytes | str | None) -> str:
@@ -1338,17 +1320,7 @@ def _run_da_guard(
     if "--overlay" not in extra:
         _lib_parse_cache.check_judged(conf_d, config_hash, f"da-guard {subcommand}")
     if (parse_failed or unreadable) and not dropped_ok:
-        clauses = []
-        if parse_failed:
-            clauses.append(f"the exporter's load skips {len(parse_failed)} file(s) that do not decode: "
-                           f"{', '.join(parse_failed)}")
-        if unreadable:
-            clauses.append(f"the exporter's load cannot read {len(unreadable)} path(s): "
-                           f"{', '.join(f'{u.file} ({u.reason})' for u in unreadable)}")
-        first = parse_failed[0] if parse_failed else unreadable[0].file
-        raise ParseFailedError(str(Path(conf_d) / first), ValueError("; ".join(clauses)),
-                               _nonempty_lines(stderr), unreadable,
-                               [str(f) for f in parse_failed], doc)
+        raise _dropped_error(conf_d, parse_failed, unreadable, _nonempty_lines(stderr), doc)
     if proc.returncode != _EXIT_OK and not (parse_failed or unreadable):
         fields = "parse_failed or unreadable" if reads_unreadable else "parse_failed"
         _fault(subcommand, "bad_output")
@@ -1356,6 +1328,23 @@ def _run_da_guard(
             f"da-guard {subcommand} exited {proc.returncode} with no file in {fields}",
             proc.returncode, stderr, broken=True)
     return got, proc.returncode, stderr
+
+
+def _dropped_error(conf_d: str | Path, parse_failed: "list[str]", unreadable: "list[UnreadableFile]",
+                   stderr_lines: "list[str]", doc: "dict[str, Any] | None") -> ParseFailedError:
+    """The `ParseFailedError` for a document naming files the exporter's
+    load drops — `_run_da_guard`'s without `dropped_ok`, and
+    `whole_served_facts`' (#4535): one sentence for both."""
+    clauses = []
+    if parse_failed:
+        clauses.append(f"the exporter's load skips {len(parse_failed)} file(s) that do not decode: "
+                       f"{', '.join(parse_failed)}")
+    if unreadable:
+        clauses.append(f"the exporter's load cannot read {len(unreadable)} path(s): "
+                       f"{', '.join(f'{u.file} ({u.reason})' for u in unreadable)}")
+    first = parse_failed[0] if parse_failed else unreadable[0].file
+    return ParseFailedError(str(Path(conf_d) / first), ValueError("; ".join(clauses)),
+                            stderr_lines, list(unreadable), [str(f) for f in parse_failed], doc)
 
 
 # Fields a da-guard document gained after its first version: one missing
@@ -1696,13 +1685,16 @@ class TenantFacts(NamedTuple):
     each as written, an exporter kind or `kind@cluster`: the entries
     `tenant_expected_exporter` is served for, `()` when it declares none or
     the exporter does not read the value. A consumer that asks BY KIND takes
-    `expected_exporter_kind` of an entry."""
+    `expected_exporter_kind` of an entry. `severity_dedup` (#4535) is
+    `_severity_dedup` as the exporter's resolver reads it, "enable" or
+    "disable", as `TenantValues.values["_severity_dedup"]`."""
     custom_alerts: "tuple[CustomAlertEntry, ...]"
     custom_alerts_error: str | None
     custom_alerts_finding: str | None
     metadata: dict[str, Any]
     routing: "dict[str, Any] | None" = None
     expected_exporters: "tuple[str, ...]" = ()
+    severity_dedup: str = "disable"
 
 
 def expected_exporter_kind(entry: str) -> str:
@@ -1721,12 +1713,15 @@ def expected_exporter_kinds(entries: "Iterable[str]") -> "list[str]":
 
 class ServedFacts(NamedTuple):
     """`load_served_facts`' answer (#3918): `ServedTree` with each tenant's
-    `TenantFacts` alone."""
+    `TenantFacts` alone, and the tree's `_severity_dedup` values the
+    exporter does not read or reads the default of alone (#4535)."""
     tenants: dict[str, TenantFacts]
     skipped: list[SkippedFile]
     stderr_lines: list[str]
     parse_failed: "tuple[str, ...] | list[str]" = ()
     unreadable: "tuple[UnreadableFile, ...] | list[UnreadableFile]" = ()
+    severity_dedup_problems: "tuple[SeverityDedupProblem, ...]" = ()
+    severity_dedup_schedules: "tuple[SeverityDedupSchedule, ...]" = ()
 
 
 @_records_output_faults(SUBCOMMAND)
@@ -1741,14 +1736,24 @@ def load_served_facts(
     so neither the time the run starts at nor a part of the day /metrics
     cannot be gathered in changes the answer — for a reader whose verdict
     must not depend on when it runs. Same exceptions as `load_served_tree`;
-    a da-guard without `--config-facts` is named as older than this tool."""
-    (facts, skipped, dropped), returncode, stderr = _run_da_guard(
+    a da-guard without `--config-facts` is named as older than this tool.
+
+    The route generator reads the tree once with it (#4535): each tenant's
+    `severity_dedup` and the document's `severity_dedup_problems` /
+    `severity_dedup_schedules` are what the retired `da-guard
+    severity-dedup` answered (#3621)."""
+    def read(doc: dict[str, Any]) -> tuple:
+        # The document-level fields are judged after the tenants: another
+        # mode's document is named for its tenants first (it lacks these too).
+        return (doc["tenants"],
+                [SkippedFile(str(e["file"]), str(e["reason"])) for e in doc["skipped"]],
+                ([str(f) for f in doc["parse_failed"]],
+                 [UnreadableFile(str(e["file"]), str(e["reason"])) for e in doc["unreadable"]]),
+                (doc.get("severity_dedup_problems", _MISSING), doc.get("severity_dedup_schedules", _MISSING)))
+
+    (facts, skipped, dropped, raw_dedup), returncode, stderr = _run_da_guard(
         SUBCOMMAND, ["--config-facts"], conf_d, binary, timeout, ServedValuesError,
-        schema=SERVED_VALUES_SCHEMA,
-        read=lambda doc: (doc["tenants"],
-                          [SkippedFile(str(e["file"]), str(e["reason"])) for e in doc["skipped"]],
-                          ([str(f) for f in doc["parse_failed"]],
-                           [UnreadableFile(str(e["file"]), str(e["reason"])) for e in doc["unreadable"]])),
+        schema=SERVED_VALUES_SCHEMA, read=read,
         reads_unreadable=True, dropped_ok=partial,
         older_schemas=SERVED_VALUES_OLDER_SCHEMAS, fields_added_since=())
     _check_tenant_map(facts, returncode, stderr)
@@ -1770,12 +1775,46 @@ def load_served_facts(
             kinds = tv["expected_exporters"]
             if not (isinstance(kinds, list) and all(isinstance(k, str) for k in kinds)):
                 raise _ShapeError("expected_exporters is not a list of strings")
-            out[tenant_id] = TenantFacts(custom_alerts, error, finding, metadata, routing, tuple(kinds))
+            dedup_mode = tv["severity_dedup"]
+            if dedup_mode not in _SEVERITY_DEDUP_MODES:
+                raise _ShapeError(f"severity_dedup {shown_value(dedup_mode)} is neither enable nor disable")
+            out[tenant_id] = TenantFacts(custom_alerts, error, finding, metadata, routing, tuple(kinds),
+                                         dedup_mode)
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             raise ServedValuesError(
                 f"da-guard {SUBCOMMAND}: tenant '{shown_key(tenant_id)}' carries config facts that are not of their shape ({error_text(e)})",
                 returncode, stderr, broken=True) from e
-    return ServedFacts(out, skipped, _nonempty_lines(stderr), *dropped)
+    try:
+        raw_problems, raw_schedules = raw_dedup
+        problems = []
+        for p in raw_problems:
+            problem = SeverityDedupProblem(p["file"], p["layer"], p["owner"], p["problem"], p["value"])
+            if not all(isinstance(v, str) for v in problem) or problem.layer not in _SEVERITY_DEDUP_LAYERS:
+                raise _ShapeError(f"problem {shown_value(p)} is not of its shape")
+            problems.append(problem)
+        schedules = []
+        for e in raw_schedules:
+            sched = SeverityDedupSchedule(e["file"], e["section"], e["owner"])
+            if not all(isinstance(v, str) for v in sched) or sched.section not in _SEVERITY_DEDUP_SECTIONS:
+                raise _ShapeError(f"schedule {shown_value(e)} is not of its shape")
+            schedules.append(sched)
+    except (ValueError, KeyError, TypeError) as e:  # _MISSING is not iterable: a TypeError
+        raise ServedValuesError(
+            f"da-guard {SUBCOMMAND}: the --config-facts document's severity_dedup_problems / "
+            f"severity_dedup_schedules are not of their shape ({error_text(e)})",
+            returncode, stderr, broken=True) from e
+    return ServedFacts(out, skipped, _nonempty_lines(stderr), *dropped, tuple(problems), tuple(schedules))
+
+
+def whole_served_facts(facts: ServedFacts, conf_d: str | Path) -> ServedFacts:
+    """*facts*, read with `partial=True`, as `partial=False` answers: a
+    `ParseFailedError` when the exporter's load drops a file (#4535: the
+    route generator's one reading of the tree serves a reader that takes a
+    partial answer and one that does not)."""
+    if facts.parse_failed or facts.unreadable:
+        raise _dropped_error(conf_d, list(facts.parse_failed), list(facts.unreadable),
+                             list(facts.stderr_lines), None)
+    return facts
 
 
 def _root_defaults_refused(entries: Any, returncode: int, stderr: str, subcommand: str,
@@ -2317,52 +2356,6 @@ def load_key_refs(
     tree, _returncode, stderr = _run_da_guard(
         KEY_REFS_SUBCOMMAND, extra, conf_d, binary, timeout, KeyRefsError, schema=KEY_REFS_SCHEMA,
         read=read, reads_unreadable=True, dropped_ok=True)
-    return tree._replace(stderr_lines=_nonempty_lines(stderr))
-
-
-def load_severity_dedup(
-    conf_d: str | Path,
-    binary: str | None = None,
-    timeout: float = DEFAULT_TIMEOUT,
-) -> SeverityDedupTree:
-    """`da-guard severity-dedup` over the tree at `conf_d` (#3621): each
-    tenant's `_severity_dedup` mode as the exporter's resolver reads it, the
-    values it does not read and the values written with a schedule. Nothing
-    is judged here: every field is Go's.
-
-    A file the exporter's load drops is returned (`parse_failed` /
-    `unreadable`), not raised: the caller compares tenant sets and names
-    them. Raises `DaGuardNotFoundError`, or `SeverityDedupError` — `stale`
-    for a da-guard without the subcommand (older than this tool), `broken`
-    for one that does not answer as da-guard does; neither for a tree the
-    exporter's load rejects (exit 2: a tenant declared twice, no config
-    file)."""
-    def read(doc: dict[str, Any]) -> SeverityDedupTree:
-        modes: dict[str, str] = {}
-        for tenant, entry in doc["tenants"].items():
-            mode = entry["mode"]
-            if mode not in _SEVERITY_DEDUP_MODES:
-                raise _ShapeError(f"tenant '{shown_key(tenant)}': mode {shown_value(mode)} is neither enable nor disable")
-            modes[tenant] = mode
-        problems = []
-        for p in doc["problems"]:
-            problem = SeverityDedupProblem(p["file"], p["layer"], p["owner"], p["problem"], p["value"])
-            if not all(isinstance(v, str) for v in problem) or problem.layer not in _SEVERITY_DEDUP_LAYERS:
-                raise _ShapeError(f"problem {shown_value(p)} is not of its shape")
-            problems.append(problem)
-        schedules = []
-        for e in doc["schedules"]:
-            sched = SeverityDedupSchedule(e["file"], e["section"], e["owner"])
-            if not all(isinstance(v, str) for v in sched) or sched.section not in _SEVERITY_DEDUP_SECTIONS:
-                raise _ShapeError(f"schedule {shown_value(e)} is not of its shape")
-            schedules.append(sched)
-        return SeverityDedupTree(
-            modes, problems, schedules, [str(f) for f in doc["parse_failed"]],
-            [UnreadableFile(str(e["file"]), str(e["reason"])) for e in doc["unreadable"]], [])
-
-    tree, _returncode, stderr = _run_da_guard(
-        SEVERITY_DEDUP_SUBCOMMAND, [], conf_d, binary, timeout, SeverityDedupError,
-        schema=SEVERITY_DEDUP_SCHEMA, read=read, reads_unreadable=True, dropped_ok=True)
     return tree._replace(stderr_lines=_nonempty_lines(stderr))
 
 

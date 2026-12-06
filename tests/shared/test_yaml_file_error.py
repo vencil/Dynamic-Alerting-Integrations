@@ -307,8 +307,7 @@ def fx(tmp_path_factory) -> dict[str, Path]:
     }
     files = root / "files"
     files.mkdir()
-    for name, doc in (("policy", POLICY_DOC), ("alertmanager", AM_DOC),
-                      ("metric-dictionary", b"cpu_usage:\n  maps_to: cpu_usage\n")):
+    for name, doc in (("policy", POLICY_DOC), ("alertmanager", AM_DOC)):
         (files / f"{name}.yaml").write_bytes(doc)
         (files / f"{name}.bad.yaml").write_bytes(_dirty(doc))
     out["files"] = files
@@ -326,12 +325,6 @@ _ROWS = [
     ("analyze_gaps --tenant-config", OPS / "analyze_rule_pack_gaps.py",
      lambda f: ["--tenant-config", str(f["confd_bad"] / "alpha.yaml")], None, "alpha.yaml",
      lambda f: ["--tenant-config", str(f["confd_ok"] / "alpha.yaml")], EXIT_OK),
-    ("analyze_gaps --metric-dictionary", OPS / "analyze_rule_pack_gaps.py",
-     lambda f: ["--config-dir", str(f["confd_ok"]),
-                "--metric-dictionary", str(f["files"] / "metric-dictionary.bad.yaml")],
-     None, "metric-dictionary.bad.yaml",
-     lambda f: ["--config-dir", str(f["confd_ok"]),
-                "--metric-dictionary", str(f["files"] / "metric-dictionary.yaml")], EXIT_OK),
     ("onboard --alertmanager-config", OPS / "onboard_platform.py",
      lambda f: ["--alertmanager-config", str(f["files"] / "alertmanager.bad.yaml"), "--dry-run"],
      None, "alertmanager.bad.yaml",
@@ -406,8 +399,7 @@ assert _REFUSED_ROWS <= set(_ROW_IDS), _REFUSED_ROWS - set(_ROW_IDS)
 #: reason in words ("not valid UTF-8 (byte N)") instead of a cause class.
 #: #3797: --tenant-config and --alertmanager-config are declared text
 #: documents — strict UTF-8 is the declaration's, before parse-tree / da-read.
-_DOCUMENT_ROWS = {"analyze_gaps --metric-dictionary", "analyze_gaps --tenant-config",
-                  "onboard --alertmanager-config"}
+_DOCUMENT_ROWS = {"analyze_gaps --tenant-config", "onboard --alertmanager-config"}
 assert _DOCUMENT_ROWS <= set(_ROW_IDS), _DOCUMENT_ROWS - set(_ROW_IDS)
 
 def _expected_bad_rc(script: Path) -> int:
@@ -646,7 +638,7 @@ def _module_aliases(tree: ast.Module) -> dict[str, str]:
 def _module_reexports_lib_root(modname: str, attr: str) -> bool:
     """Does ``<modname>.<attr>`` resolve to the lib helper (imported, not
     defined locally)? ``deprecate_rule.load_yaml_file`` is that tool's own
-    function; ``analyze_rule_pack_gaps.load_yaml_file`` is the lib's,
+    function; ``validate_config.load_yaml_file`` is the lib's,
     re-exported."""
     for d in (TOOLS, OPS, LINT):
         p = d / f"{modname}.py"
@@ -736,7 +728,9 @@ def test_scan_sees_the_known_population():
     # findings now (`guard_errors`); `test_validate_config_unchanged_rc_1_named`
     # above still pins its handling of an unreadable file.
     expected = {
-        "analyze_rule_pack_gaps.py", "backtest_threshold.py",
+        # analyze_rule_pack_gaps.py left with #4519: its one lib load was the
+        # metric dictionary; --tenant-config is read through `_lib_input`.
+        "backtest_threshold.py",
         # migrate_to_operator.py, onboard_platform.py and operator_generate.py
         # left with #3206 (ADR-036 §12): their rule files are read by
         # `da-read prometheus-rules`, their manifests by da-crdecode.
@@ -848,13 +842,13 @@ def test_scanner_still_flags_a_handler_that_does_not_catch_it():
 
 
 def test_scanner_sees_reexport_through_a_tool_module():
-    """`from analyze_rule_pack_gaps import load_yaml_file` resolves to the
-    lib helper (the tool imports it and does not define its own; it reads the
-    metric dictionary with it; the tenant-mapping generator was the other
-    example until #4291 removed it). (policy_engine was the example until
+    """`from validate_config import load_yaml_file` resolves to the
+    lib helper (the tool imports it and does not define its own;
+    analyze_rule_pack_gaps was the example until #4519 removed its metric
+    dictionary, the tenant-mapping generator until #4291 removed it). (policy_engine was the example until
     #2906 moved its policy reads to parse-tree; analyze_rule_pack_gaps's
     strict exporter-key read left with its `--tenant-config` file, #2906 F2.)"""
-    assert _sites_of("from analyze_rule_pack_gaps import load_yaml_file\n"
+    assert _sites_of("from validate_config import load_yaml_file\n"
                      "def f(p):\n    return load_yaml_file(p)\n")
     # control: a tool's OWN function of the same name is not the lib
     # (deprecate_rule defines its own parse-tree `load_yaml_file`)

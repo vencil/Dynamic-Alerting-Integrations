@@ -1,0 +1,13 @@
+# HELP kafka_brokers Number of Brokers in the Kafka Cluster.
+# TYPE kafka_brokers gauge
+kafka_brokers 1
+# HELP kafka_consumergroup_lag_sum Current Approximate Lag of a ConsumerGroup at Topic for all partitions
+# TYPE kafka_consumergroup_lag_sum gauge
+kafka_consumergroup_lag_sum{consumergroup="capture-group",topic="capture-probe"} 0
+# HELP kafka_exporter_build_info A metric with a constant '1' value labeled by version, revision, branch, goversion from which kafka_exporter was built, and the goos and goarch for the build.
+# TYPE kafka_exporter_build_info gauge
+kafka_exporter_build_info{branch="HEAD",goarch="amd64",goos="linux",goversion="go1.27.3",revision="c08240632142c807ef860d56e8a5c2ce0407b58a",tags="netgo",version="1.11.0"} 1
+# HELP kafka_topic_partition_under_replicated_partition 1 if Topic/Partition is under Replicated
+# TYPE kafka_topic_partition_under_replicated_partition gauge
+kafka_topic_partition_under_replicated_partition{partition="0",topic="capture-probe"} 0
+kafka_topic_partition_under_replicated_partition{partition="1",topic="capture-probe"} 0

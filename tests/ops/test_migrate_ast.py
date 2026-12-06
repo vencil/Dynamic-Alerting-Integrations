@@ -213,39 +213,6 @@ def test_every_semantic_break_function_is_one_prometheus_knows():
     known = _lib_consumer_read.promql_names(names)
     assert all(known), [n for n, k in zip(names, known) if not k]
 
-def test_dict_load_from_nonexistent_dir():
-    """測試不存在的目錄回傳空 dict。"""
-    result = migrate_rule.load_metric_dictionary("/nonexistent/path")
-    assert result == {}
-
-def test_dict_load_from_scripts_tools():
-    """測試從 scripts/tools 載入（若檔案存在）。"""
-    script_dir = os.path.join(REPO_ROOT, "scripts", "tools")
-    dict_path = os.path.join(script_dir, "metric-dictionary.yaml")
-    result = migrate_rule.load_metric_dictionary(script_dir)
-    if os.path.exists(dict_path):
-        assert isinstance(result, dict)
-        assert len(result) > 0
-    else:
-        assert result == {}
-
-def test_dict_lookup_dictionary_none():
-    """測試空字典查找回傳 None。"""
-    result = migrate_rule.lookup_dictionary("any_metric", None)
-    assert result is None
-
-def test_dict_lookup_dictionary_miss():
-    """測試字典中不存在的 metric 回傳 None。"""
-    result = migrate_rule.lookup_dictionary("missing", {"other": {}})
-    assert result is None
-
-def test_dict_lookup_dictionary_hit():
-    """測試字典中存在的 metric 回傳對應 entry。"""
-    entry = {"maps_to": "mysql_connections", "golden_rule": "X"}
-    result = migrate_rule.lookup_dictionary("mysql_up", {"mysql_up": entry})
-    assert result == entry
-
-
 # --- #4215: what the text reading got wrong, read off the parse tree ---------
 
 def test_a_multi_line_alert_is_split():

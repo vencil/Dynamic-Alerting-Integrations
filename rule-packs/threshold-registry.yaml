@@ -57,9 +57,13 @@
 #                #1320）| site_specific（沒有普世的值）。非 portable 必附
 #                portability_reason 與 portability_reason_zh，各一行。
 #   blocker      選填 {kind, tracking, reason, reason_zh}：kind 為 unwired（沒有資料源）、
-#                aggregation_bug、unmeasured、value_disputed；tracking 是追蹤的 issue 號。
+#                aggregation_bug、unmeasured、value_disputed；tracking 是負責拿掉這個 blocker
+#                的那張開著的 issue（證據寫在 reason，不靠 tracking）。
 # 閘門：arming: default 必須 portable 且沒有 blocker；要出貨一個不可攜的值，得寫
-# default_exception: {tracking: <issue>}。
+# default_exception: {tracking: <issue>}，tracking 同樣是承接它的那張開著的票。
+# 這兩種 tracking 指向的票關了（不論 completed 或 not_planned）、轉移或刪除，都由
+# check_blocker_tracking_open.py 擋下（#4534）：要嘛改指向開著的票，要嘛改掉條目本身。
+# 票的開關在 repo 外，所以它依排程與關票事件跑，不在 PR 閘門裡。
 # 推導、不手寫：「可攜、未出貨、無阻塞」的 A2 驗證候選集合。
 #
 # validation（D-A A2a，#1200 裁決 B）：出貨的值憑什麼。arming: default 必填；operator 的
@@ -151,12 +155,30 @@ packs:
           pg_replication_lag_seconds。保留給還在用那份查詢檔的租戶，釘住的版本不供應這個名稱
   mariadb:
     display: MariaDB / MySQL (mysqld_exporter)
-    exporter: prom/mysqld-exporter or Percona
+    exporter: prometheus/mysqld_exporter
     default_on: true
     rule_pack_file: rule-packs/rule-pack-mariadb.yaml
     metric_prefixes: [mysql_]
     presence:
       - mysql_up
+    exporters:
+      # MySQL servers and Percona's fork of the exporter are not checked here.
+      - name: prometheus/mysqld_exporter
+        image: prom/mysqld-exporter
+        tag: v0.21.0
+        digest: sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318
+        # Every name the pack reads is served with the default collectors.
+        flags: []
+        server:
+          image: mariadb
+          tag: "11.4.14"
+          digest: sha256:3142de550b6cd60c30636e2b260eb2f923fe10a5675e88dc86a8ea09eacda8c5
+        # primary: the exporter on the primary, a semi-sync replica attached;
+        # replica: the exporter on that replica.
+        states: [primary, replica]
+        identity:
+          primary: {metric: mysql_global_status_rpl_semi_sync_master_clients, value: 1}
+          replica: {metric: mysql_slave_status_slave_sql_running, value: 1}
   redis:
     display: Redis (oliver006/redis_exporter)
     exporter: oliver006/redis_exporter
@@ -165,6 +187,23 @@ packs:
     metric_prefixes: [redis_]
     presence:
       - redis_up
+    exporters:
+      - name: oliver006/redis_exporter
+        image: oliver006/redis_exporter
+        tag: v1.97.0
+        digest: sha256:f5f903fbe77571d455ede0453b084d6840bc62fc105efac001034421cab83b99
+        # Every name the pack reads is served with the exporter's defaults.
+        flags: []
+        server:
+          image: redis
+          tag: "7.4.11"
+          digest: sha256:44960b3100c48159a66d28c18b0588c193492e25f7551d60e51dd464fc3eca5b
+        # primary: the exporter on the master of a master/replica pair (the
+        # replica's lag is reported here); replica: the exporter on the replica.
+        states: [primary, replica]
+        identity:
+          primary: {metric: redis_connected_slaves, value: 1}
+          replica: {metric: redis_master_link_up, value: 1}
   mongodb:
     display: MongoDB (percona/mongodb_exporter)
     exporter: percona/mongodb_exporter
@@ -173,14 +212,53 @@ packs:
     metric_prefixes: [mongodb_]
     presence:
       - mongodb_up
+    exporters:
+      - name: percona/mongodb_exporter
+        image: percona/mongodb_exporter
+        tag: 0.54.0
+        digest: sha256:934e9db87e85e0fa63654e73c3504845993a254e898783ca905e65a68848b5a4
+        # With no collector flag the exporter serves mongodb_up and little
+        # else. diagnosticdata (serverStatus: connections, opcounters, page
+        # faults) and replicasetstatus (member states, lag) are the two the
+        # pack reads; --compatible-mode adds the pre-0.20 names the pack reads
+        # (mongodb_connections, mongodb_mongod_replset_member_replication_lag,
+        # mongodb_extra_info_page_faults_total, mongodb_op_counters_total)
+        # beside the current ones — Grafana Alloy's and PMM 2's default.
+        flags: [--compatible-mode, --collector.diagnosticdata, --collector.replicasetstatus]
+        server:
+          image: mongo
+          tag: "9.0.8"
+          digest: sha256:f3ab7aaf2a3e69494655e418eb450569a0bb6a1a913c3dc624245a0000bfaf4b
+        states: [primary, secondary]
+        identity:
+          primary: {metric: mongodb_rs_myState, value: 1}
+          secondary: {metric: mongodb_rs_myState, value: 2}
   elasticsearch:
     display: Elasticsearch (elasticsearch_exporter)
-    exporter: justwatchcom/elasticsearch_exporter
+    exporter: prometheus-community/elasticsearch_exporter
     default_on: false
     rule_pack_file: rule-packs/rule-pack-elasticsearch.yaml
     metric_prefixes: [elasticsearch_]
     presence:
       - elasticsearch_exporter_build_info
+    exporters:
+      # Formerly justwatchcom/elasticsearch_exporter (handed to
+      # prometheus-community). Elasticsearch 9.x is not checked here.
+      - name: prometheus-community/elasticsearch_exporter
+        image: quay.io/prometheuscommunity/elasticsearch-exporter
+        tag: v1.11.0
+        digest: sha256:a056739b095df4baaa076f0b31321394233da9a240eeada2623d1b028b7ee7a6
+        # Every name the pack reads is served with the exporter's defaults,
+        # once it is told the node: --es.uri defaults to empty in v1.11.0 and
+        # has no environment variable — without it no elasticsearch_ series.
+        flags: []
+        address_flag: --es.uri
+        server:
+          image: elasticsearch
+          tag: "8.19.23"
+          digest: sha256:ef5cafd961d7e273f13fed8def82e63c5ae0491106b5eecb5a69aa12d64f089b
+        # serving: a single-node cluster, green.
+        states: [serving]
   oracle:
     display: Oracle Database (query-exporter)
     exporter: albertodonato/query-exporter
@@ -201,12 +279,23 @@ packs:
       - 'query_interval{query="db2_liveness"}'
   clickhouse:
     display: ClickHouse (built-in /metrics)
-    exporter: ClickHouse built-in Prometheus endpoint
+    exporter: clickhouse/clickhouse-server
     default_on: false
     rule_pack_file: rule-packs/rule-pack-clickhouse.yaml
     metric_prefixes: [ClickHouse]
     presence:
       - ClickHouseMetrics_TCPConnection
+    exporters:
+      # No exporter: ClickHouse serves /metrics itself, once its <prometheus>
+      # section names an endpoint and a port — here as clickhouse-server's
+      # command-line overrides, which follow a bare `--`. A config.d file
+      # with the same two settings is the same thing.
+      - name: clickhouse/clickhouse-server
+        image: clickhouse/clickhouse-server
+        tag: "25.8.33.6"
+        digest: sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
+        flags: ["--", --prometheus.endpoint=/metrics, --prometheus.port=9363]
+        states: [serving]
   kafka:
     display: Apache Kafka (danielqsj/kafka-exporter)
     exporter: danielqsj/kafka-exporter
@@ -215,33 +304,126 @@ packs:
     metric_prefixes: [kafka_]
     presence:
       - kafka_brokers
+    exporters:
+      - name: danielqsj/kafka-exporter
+        image: danielqsj/kafka-exporter
+        tag: v1.11.0
+        digest: sha256:54d4296c5b8ce01232f6762e06cbc3eec25887c0b5c5940ccb9e891ac7fc51d8
+        # Every name the pack reads is served with the exporter's defaults,
+        # --kafka.version=2.0.0 included (it negotiates with Kafka 4.x), once
+        # it is told the broker: --kafka.server has no environment variable,
+        # and its default kafka:9092 makes the exporter exit at startup.
+        flags: []
+        address_flag: --kafka.server
+        server:
+          image: apache/kafka
+          tag: "4.4.0"
+          digest: sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+        # serving: a single KRaft node with a topic and a consumer group that
+        # has committed an offset.
+        states: [serving]
   rabbitmq:
-    display: RabbitMQ (kbudde/rabbitmq_exporter)
-    exporter: kbudde/rabbitmq_exporter or built-in Prometheus plugin
+    display: RabbitMQ (built-in rabbitmq_prometheus plugin)
+    exporter: rabbitmq
     default_on: false
     rule_pack_file: rule-packs/rule-pack-rabbitmq.yaml
     metric_prefixes: [rabbitmq_]
     presence:
-      - rabbitmq_up
       - rabbitmq_identity_info
+    exporters:
+      - name: rabbitmq
+        image: rabbitmq
+        tag: "4.4.1"
+        digest: sha256:081a2fa04e33290157429b45fd6ec58ac4ed4007d7851fdc33d9d18f626699d7
+        # No exporter: the broker's own rabbitmq_prometheus plugin (enabled in
+        # the image) serves /metrics on 15692. The queue rules read per-queue
+        # series, which /metrics serves only with this rabbitmq.conf line
+        # (#3833). kbudde/rabbitmq_exporter is not supported: EOL upstream,
+        # RabbitMQ 3 only.
+        flags: []
+        config:
+          - prometheus.return_per_object_metrics = true
+        states: [serving]
   jvm:
     display: JVM (Micrometer / client_java / jmx_exporter)
-    exporter: Micrometer (Spring Boot Actuator), prometheus/client_java or prometheus/jmx_exporter
+    exporter: prometheus/client_java or Micrometer
     default_on: false
     rule_pack_file: rule-packs/rule-pack-jvm.yaml
     metric_prefixes: [jvm_]
     presence:
       - jvm_memory_used_bytes
-      - jvm_memory_bytes_used
+    # No exporter process: the metrics come from a library inside the
+    # application. The image is a JDK; the jars are the library, the smallest
+    # set its JVM metrics run with (Maven resolves more); the application is
+    # scripts/ops/exporter_capture/jvm/. The jmx_exporter javaagent >= 1.0
+    # serves client_java's names (1.0.1 run on JDK 21, not in CI); < 1.0 served
+    # jvm_memory_bytes_*, which the pack no longer reads (#3833).
+    exporters:
+      - name: prometheus/client_java
+        image: eclipse-temurin
+        tag: "25.0.5.1_2-jdk"
+        digest: sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec
+        flags: []
+        jars:
+          - coordinates: io.prometheus:prometheus-metrics-instrumentation-jvm:1.10.0
+            sha256: d9a4085ee0c59f77d73ae3c7024af28a2cfe5079a07541140a471567edc548ae
+          - coordinates: io.prometheus:prometheus-metrics-core:1.10.0
+            sha256: a83cb5935bf71c3c0595929d82a321f0c6fbd7dcfb963d9d6d2ef37407ecc470
+          - coordinates: io.prometheus:prometheus-metrics-model:1.10.0
+            sha256: 7f3aefbe01052f993e4b7fdee2e4c11770c347a48385d7cfd13c36b7c475d34f
+          - coordinates: io.prometheus:prometheus-metrics-config:1.10.0
+            sha256: c934d7b26cbd21a03f0a60c94b813272de261673c5a0b6ca053d6bf54f35ee96
+          - coordinates: io.prometheus:prometheus-metrics-exposition-textformats:1.10.0
+            sha256: 3feb08530c19c961d358d0379bb40beb4b1a7bc42d32164188524306ce5ffb70
+        states: [serving]
+      - name: Micrometer
+        image: eclipse-temurin
+        tag: "25.0.5.1_2-jdk"
+        digest: sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec
+        flags: []
+        # micrometer-registry-prometheus 1.17.2 is built on client_java 1.7.0.
+        jars:
+          - coordinates: io.micrometer:micrometer-registry-prometheus:1.17.2
+            sha256: 407d7da0bf04caaabc53203344835b8d0587f6c3c10b4358a7689bb0e584427b
+          - coordinates: io.micrometer:micrometer-core:1.17.2
+            sha256: e28ddecbd27477cc7020defd1c2061a3d8b6b2e543d90856186711fe7f346532
+          - coordinates: io.micrometer:micrometer-commons:1.17.2
+            sha256: af8c85e879025ce30c381e6810e14c4f52b4150894e36c815860d14763271348
+          - coordinates: io.micrometer:micrometer-observation:1.17.2
+            sha256: d3ff53cfa0532dc1af0de349073f9aeb985e01f4b88c1d904350178805859695
+          - coordinates: io.prometheus:prometheus-metrics-core:1.7.0
+            sha256: f9e5f1c8a20073347c88941d43e8c64ae6810afe0a61cbfe9c2f4efffe72808b
+          - coordinates: io.prometheus:prometheus-metrics-model:1.7.0
+            sha256: e6d94538f8735c4161c36a660298f3a0fa8e4b281ceaf209723aaf9e212d292d
+          - coordinates: io.prometheus:prometheus-metrics-config:1.7.0
+            sha256: bc9455f938df76ec4add13fe31903a5bb583c605679a16a779d6a6c2b21218f2
+          - coordinates: io.prometheus:prometheus-metrics-exposition-textformats:1.7.0
+            sha256: 7e49065895a35181c57f2c3c6d07b7b3f9b5754cd6422e0a7bd793f20a29c28a
+        states: [serving]
     undeclared_notice: false
   nginx:
     display: Nginx (nginx-prometheus-exporter)
-    exporter: nginxinc/nginx-prometheus-exporter
+    exporter: nginx/nginx-prometheus-exporter
     default_on: false
     rule_pack_file: rule-packs/rule-pack-nginx.yaml
     metric_prefixes: [nginx_]
     presence:
       - nginx_up
+    exporters:
+      # The project moved from nginxinc/ to nginx/ (the old Docker Hub repo is
+      # gone). It reads the server's stub_status page.
+      - name: nginx/nginx-prometheus-exporter
+        image: nginx/nginx-prometheus-exporter
+        tag: "1.5.3"
+        digest: sha256:85666e7fde7e253f1c6d978f9a961245df4c9cdb7677e1866d9bb28e8f9ee41d
+        # Every name the pack reads is served with the exporter's defaults.
+        flags: []
+        server:
+          image: nginx
+          tag: "1.30.6"
+          digest: sha256:42c68eab6f7e22611786a9fe1d1c019e275c50185bd54b8f75dc2b9184322703
+        # serving: nginx with a stub_status location.
+        states: [serving]
 keys:
   container_cpu:
     pack: kubernetes
@@ -518,8 +700,8 @@ keys:
     blocker:
       kind: unmeasured
       tracking: 3979
-      reason: "No source with a replica-lag threshold found yet (only awesome-prometheus-alerts checked); 30s copies the MySQL/PostgreSQL anchor"
-      reason_zh: "尚未找到給出 replica lag 門檻的來源（只查了 awesome-prometheus-alerts）；30 秒是比照 MySQL／PostgreSQL 訂的"
+      reason: "One source, and not Redis's own: Zabbix warns at 30s on master_last_io_seconds_ago (the replica's view), not the per-replica lag the master reports. Redis Cloud's 600s is for Replica Of between databases; AWS ElastiCache gives no number. 30s copies the MySQL/PostgreSQL anchor"
+      reason_zh: "只有一個來源，且不是 Redis 自己的：Zabbix 在 30 秒告警，但讀的是 replica 端的 master_last_io_seconds_ago，不是 master 回報的各 replica lag。Redis Cloud 的 600 秒是資料庫之間的 Replica Of；AWS ElastiCache 不給數字。30 秒是比照 MySQL／PostgreSQL 訂的"
   redis_connected_clients_critical:
     pack: redis
     value: 300
@@ -556,15 +738,29 @@ keys:
     value: 10
     unit: seconds
     desc: 'Replication lag warning; #1196 C identity fix: renamed from mongodb_repl_lag_seconds
-      (alert demands mongodb_replication_lag) — unwired dead key, no alias'
+      (alert demands mongodb_replication_lag) — unwired dead key, no alias. The pinned
+      exporter serves the name (#3833); on an idle healthy set the primary''s view reads
+      10s on about one scrape in six, never two in a row, which for: 2m absorbs'
     metric_class: replication
     arming: operator
     portability: portable
-    blocker:
-      kind: unmeasured
-      tracking: 3979
-      reason: "Sources disagree (10s vs 30s), and the current exporter may no longer export the metric the rule reads (#3833)"
-      reason_zh: "來源的值不一致（10 秒與 30 秒），現行 exporter 是否還輸出規則讀的指標也沒確認（#3833）"
+    validation:
+      basis: consensus
+      sources:
+      - org: "Zabbix"
+        url: https://raw.githubusercontent.com/zabbix/zabbix/release/7.0/templates/db/mongodb/README.md
+        quote: "|{$MONGODB.REPL.LAG.MAX.WARN}|<p>Maximum replication lag in seconds</p>|`10s`|"
+        value: 10
+        tier: warning
+      - org: "awesome-prometheus-alerts"
+        url: https://raw.githubusercontent.com/samber/awesome-prometheus-alerts/master/_data/rules.yml
+        quote: "Older exporters (or --compatible-mode) instead expose a ready-made lag in seconds: mongodb_mongod_replset_member_replication_lag > 30."
+        value: 30
+        tier: warning
+      - org: "MongoDB"
+        url: https://www.mongodb.com/docs/atlas/architecture/current/monitoring-alerts.md
+        quote: "| Replication lag | > 240 second for 5 minutes | > 1 hour for 5 minutes | Monitor replication lag to determine whether the secondary might fall off the oplog. |"
+        value: 240
   mongodb_opcounters_rate:
     pack: mongodb
     value: 10000
@@ -756,7 +952,7 @@ keys:
     portability: portable
     blocker:
       kind: unmeasured
-      tracking: 1174
+      tracking: 4538
       reason: "No vendor default exists (Oracle EM leaves its parse metrics Not Defined). 20 sits between what #1174 measured on Oracle Free 23: healthy work 0.2-1.5%, dictionary stats gathering 12%, a hard-parse storm diluted by a recursive batch 38%, undiluted 73%"
       reason_zh: "沒有 vendor 預設值（Oracle EM 的 parse 指標閾值為 Not Defined）。20 落在 #1174 於 Oracle Free 23 實測的區間：健康負載 0.2–1.5%、字典統計收集 12%、被遞迴批次稀釋的 hard parse 風暴 38%、未稀釋 73%"
   oracle_process_usage_percent:
@@ -892,13 +1088,14 @@ keys:
     pack: db2
     value: 80
     unit: '%'
-    desc: 'Tablespace usage warning: share of the space a tablespace can grow to, fullest
-      tablespace per tenant; 80 = the default warning threshold IBM states for the
-      ts.ts_util health indicator (used over usable pages — the form served for a
-      tablespace that does not auto-resize; that indicator is not evaluated for an
-      auto-resizing one, and the pages cited state no default for the auto-resize form,
-      which reuses 80 here). The health monitor itself is deprecated; the number is
-      what is borrowed'
+    desc: 'Tablespace usage warning: share of the space a tablespace can grow to (the
+      smaller of its own ceiling and its current size plus its file systems'' free
+      bytes, as Oracle reads an autoextensible tablespace; #4533), fullest tablespace
+      per tenant; 80 = the default warning threshold IBM states for the ts.ts_util
+      health indicator (used over usable pages — the form served for a tablespace that
+      does not auto-resize; that indicator is not evaluated for an auto-resizing one,
+      and the pages cited state no default for the auto-resize form, which reuses 80
+      here). The health monitor itself is deprecated; the number is what is borrowed'
     metric_class: capacity
     arming: default
     portability: portable
@@ -1025,8 +1222,8 @@ keys:
     blocker:
       kind: unmeasured
       tracking: 3979
-      reason: "Only one source reads this exporter's metric (Strimzi, an example to adapt), and no source gives a for: that a rolling restart will not trip"
-      reason_zh: "讀這個 exporter 指標的來源只有 Strimzi 一個（自稱是要自行調整的範例）；也沒有來源給出滾動重啟不會誤觸的 for: 長度"
+      reason: "Sources agree on > 0 (Strimzi and Google Cloud Managed Prometheus both on this exporter's metric, Zabbix on the broker's JMX), but none gives a for: that a rolling restart will not trip: Strimzi 10s, Google Cloud 1m, Zabbix none"
+      reason_zh: "來源都在 > 0 告警（Strimzi 與 Google Cloud Managed Prometheus 都讀這個 exporter 的指標，Zabbix 讀 broker 的 JMX），但沒有來源給出滾動重啟不會誤觸的 for: 長度：Strimzi 10 秒、Google Cloud 1 分鐘、Zabbix 沒有"
   kafka_broker_count:
     pack: kafka
     value: 3

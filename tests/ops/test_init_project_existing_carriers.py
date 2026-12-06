@@ -104,6 +104,8 @@ def _place(out: Path, rel: str, body) -> Path:
 
 
 _ONE = 'tenants:\n  db-c:\n    mysql_connections: "5"\n'
+
+
 _TWO = ('tenants:\n  db-c:\n    mysql_connections: "5"\n'
         '  db-d:\n    mysql_connections: "6"\n')
 
@@ -440,24 +442,72 @@ def test_the_deploy_artifacts_name_the_customers_carrier(tmp_path):
         "db-c": ["conf.d/db-c.yml"]}
 
 
-@pytest.mark.parametrize("deploy", ["kustomize", "helm"])
-def test_a_skipped_tenant_below_the_root_is_named_for_kustomize(tmp_path,
-                                                                deploy):
-    """F3：`configMapGenerator.files` 是扁平的，子目錄載體進不了 ConfigMap。"""
+def _kustomization(out: Path) -> dict:
+    return yaml.safe_load((out / "kustomize" / "base" / "kustomization.yaml")
+                          .read_text(encoding="utf-8"))
+
+
+def test_a_nested_carrier_ships_under_a_path_encoded_key(tmp_path):
+    """#4266 D′：子目錄裡 exporter 會讀的檔以它的 key（把 `/` 寫成 `..` 的相對
+    路徑）列進 configMapGenerator.files、README 以同一個名稱連結（或複製）進
+    base，並帶上標記 literal。（第一步曾在寫入前拒絕；更早只 WARN、子目錄租戶
+    不在 ConfigMap 裡。）"""
     out = _brownfield(tmp_path)
     _place(out, "prod/db-c.yaml", _ONE)
-    run = _rerun(out, RERUN_TENANTS, "--deploy", deploy)
+    _place(out, "prod/_defaults.yaml", "defaults:\n  mysql_connections: 70\n")
+    run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize")
     assert run.returncode == 0, run.stderr[-800:]
-    says = ("db-c's carrier conf.d/prod/db-c.yaml is below the conf.d root, "
-            "so it is not in the kustomize ConfigMap")
-    if deploy == "kustomize":
-        assert says in run.stderr, run.stderr
-        assert says in run.stdout
-        assert "gitops-deployment.md §3" in run.stderr
-    else:
-        # helm 不經 configMapGenerator：不該對它說 kustomize 的事
-        assert says not in run.stderr
+    gen = _kustomization(out)["configMapGenerator"][0]
+    assert "prod..db-c.yaml" in gen["files"], gen
+    assert "prod.._defaults.yaml" in gen["files"], gen
+    assert not any("=" in f for f in gen["files"]), gen
+    assert gen["literals"] == [".da-confd-encoding=path-v1"], gen
+    readme = (out / "kustomize" / "base" / "README.md").read_text(encoding="utf-8")
+    assert "ln -s ../../conf.d/prod/db-c.yaml prod..db-c.yaml" in readme
     assert not (out / "conf.d" / "db-c.yaml").exists()
+
+
+def test_a_flat_tree_has_no_encoding(tmp_path):
+    """必響對照組：沒有子目錄檔就沒有編碼的 key、沒有 literal——與 #4266 之前的
+    輸出相同。"""
+    out = _brownfield(tmp_path)
+    run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize")
+    assert run.returncode == 0, run.stderr[-800:]
+    gen = _kustomization(out)["configMapGenerator"][0]
+    assert "literals" not in gen and not any(".." in f for f in gen["files"]), gen
+
+
+@pytest.mark.parametrize("dry", [False, True], ids=["run", "dry-run"])
+def test_a_path_that_cannot_be_an_encoded_key_is_refused(tmp_path, dry):
+    """一段名稱以 `.` 結尾（`team./`）會讓 `team...x.yaml` 解不回原路徑：在任何
+    寫入之前拒絕（rc 1、具名，`--dry-run` 也一樣）。"""
+    out = _brownfield(tmp_path)
+    _place(out, "team./db-c.yaml", _ONE)
+    before = _snapshot(out)
+    run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize",
+                 *(["--dry-run"] if dry else []))
+    assert run.returncode == 1, (run.returncode, run.stderr[-800:])
+    assert "team./db-c.yaml" in run.stderr and "ends with" in run.stderr, run.stderr
+    assert _snapshot(out) == before, "拒絕時不得寫入任何檔案"
+
+
+def test_the_key_refusal_follows_the_cli_language(tmp_path):
+    out = _brownfield(tmp_path)
+    _place(out, "team./db-c.yaml", _ONE)
+    run = _rerun(out, RERUN_TENANTS, lang="zh_TW.UTF-8")
+    assert run.returncode == 1, (run.returncode, run.stderr[-800:])
+    assert "init 拒絕執行" in run.stderr, run.stderr
+    assert "路徑編碼" in run.stderr and "team./db-c.yaml" in run.stderr, run.stderr
+
+
+def test_a_hidden_subdirectory_is_not_shipped(tmp_path):
+    """exporter 的 walk 不進 `.` 開頭的目錄，那裡的檔誰都不讀，也不進 ConfigMap。"""
+    out = _brownfield(tmp_path)
+    _place(out, ".draft/db-c.yaml", _ONE)
+    run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize")
+    assert run.returncode == 0, run.stderr[-800:]
+    gen = _kustomization(out)["configMapGenerator"][0]
+    assert "literals" not in gen and not any(".draft" in f for f in gen["files"]), gen
 
 
 def test_helm_values_do_not_skeleton_a_skipped_tenant(tmp_path):

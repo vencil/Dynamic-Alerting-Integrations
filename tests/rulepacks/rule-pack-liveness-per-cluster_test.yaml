@@ -86,6 +86,8 @@ tests:
               pack: mariadb
               da_cluster: west
             exp_annotations:
+              platform_summary: "[] t-1: no mariadb exporter has answered a scrape for 3m — its alerts are blind in cluster west; check the exporter pod and scrape target, or _expected_exporters"
+              platform_summary_zh: "[] t-1：mariadb exporter 已 3 分鐘沒有回應抓取 — 它的告警在叢集 west 不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant t-1 (mariadb, da_cluster west)"
               summary_zh: "租戶 t-1 (mariadb，da_cluster west) 的 exporter 缺席"
               description: "No mariadb exporter of tenant t-1 has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs mariadb, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive). This alert carries da_cluster=west. For a kind declared per cluster (mariadb@west in _expected_exporters) that is the declared cluster no exporter answers from; the kind may be healthy in the tenant's other clusters. If west is not a cluster the tenant runs in (a misspelt cluster id, or a cluster it left), correct or remove that entry. For a kind declared alone the label only names the Prometheus the declaration came through: no cluster has one answering."
@@ -351,6 +353,8 @@ tests:
               pack: mariadb
               da_cluster: west
             exp_annotations:
+              platform_summary: "[] t-1: a mariadb exporter answers but _expected_exporters omits it — nothing pages if it stops; declare mariadb"
+              platform_summary_zh: "[] t-1：mariadb exporter 有回應，但 _expected_exporters 沒宣告它 — 它停止時不會有告警；請宣告 mariadb"
               summary: "Tenant t-1 runs a mariadb exporter in cluster west but does not declare mariadb for that cluster in _expected_exporters"
               summary_zh: "租戶 t-1 有 mariadb exporter（叢集 west） 在回應，但沒有在 _expected_exporters 為該叢集宣告 mariadb"
               description: "A mariadb exporter of tenant t-1 has answered under job=\"tenant-exporters\" in cluster west within the last hour, and no entry of the tenant's _expected_exporters covers it in that cluster, so TenantExporterAbsent does not cover that exporter: if it stops answering, nothing pages. What to add to the tenant's top-level _expected_exporters list depends on what the list already holds for mariadb; one kind is never written in both forms (the whole list is then not read). If the list has no mariadb entry at all, add mariadb (for example _expected_exporters: [mariadb, redis]); written alone, mariadb covers every cluster but is satisfied by an exporter in any one of them. If the list already declares mariadb per cluster, what to do depends on the cluster ID: when it is 1 to 63 characters of ASCII letters, digits, '.', '_' and '-', the first and the last a letter or a digit, add mariadb@west; a cluster whose ID does not match that format cannot be declared per cluster, so replace every mariadb@… entry of the list with mariadb written alone."

@@ -112,6 +112,33 @@ class TestCheckAndUpdate:
         p = _cli("--root", str(root))
         assert p.returncode == 0 and f"STALE: {ss.GO_REL}" in p.stdout
 
+    # #3981: the target is compared as it is on disk. A CRLF copy is not
+    # what the generator writes; read through newline translation it looked
+    # identical, so `--check` passed and `--update` left it CRLF.
+    # A bare-CR copy too: the renderer is handed the text universal-newline
+    # reading gave it, not a splice that finds no "\n" (a ValueError).
+    @pytest.mark.parametrize("ending", [b"\r\n", b"\r"], ids=["crlf", "cr"])
+    @pytest.mark.parametrize("rel", _TARGETS)
+    def test_a_crlf_copy_is_stale_and_update_writes_it_lf(self, tmp_path, rel, ending):
+        root = _copy_tree(tmp_path)
+        lf = (root / rel).read_bytes()
+        assert b"\r" not in lf and b"\n" in lf, rel
+        (root / rel).write_bytes(lf.replace(b"\n", ending))
+        check = _cli("--root", str(root), "--check")
+        assert check.returncode == 1 and f"STALE: {rel}" in check.stdout, check.stdout
+        assert _cli("--root", str(root), "--update").returncode == 0
+        assert (root / rel).read_bytes() == lf, rel
+        assert _cli("--root", str(root), "--check").returncode == 0
+
+    @pytest.mark.parametrize("rel", _TARGETS)
+    def test_one_update_settles_a_cr_cr_lf_ending(self, tmp_path, rel):
+        root = _copy_tree(tmp_path)
+        lf = (root / rel).read_bytes()
+        (root / rel).write_bytes(lf.replace(b"\n", b"\r\r\n", 1))
+        assert _cli("--root", str(root), "--update").returncode == 0
+        assert b"\r" not in (root / rel).read_bytes(), rel
+        assert _cli("--root", str(root), "--check").returncode == 0
+
 
 class TestANewKeyReachesEveryCopy:
     """Adding one key to the registry is the whole change: every copy follows."""
@@ -249,8 +276,6 @@ class TestRegistryShape:
          "keys._silent_mode.value: allowed fields"),
         (lambda r: r["keys"]["_policies"].update({"batch": None}),
          "keys._policies.batch: allowed fields"),
-        (lambda r: r["keys"]["_routing"]["value"].update({"check": "routing"}),
-         "only a key or prefix the exporter reads can name a check"),
         (lambda r: r["keys"]["_silent_mode"]["value"].update({"check": ""}),
          "keys._silent_mode.value.check: must be a non-empty string"),
         (lambda r: r["keys"]["_profile"]["value"].update({"refers_to": "profiles"}),
@@ -274,8 +299,6 @@ class TestRegistryShape:
          "prefixes._state_.value: a prefix's value carries check alone"),
         (lambda r: r["prefixes"]["_state_"].update({"value": {"check": ""}}),
          "prefixes._state_.value.check: must be a non-empty string"),
-        (lambda r: r["prefixes"]["_routing"].update({"value": {"check": "routing"}}),
-         "prefixes._routing.value.check: only a key or prefix the exporter reads can name a check"),
     ])
     def test_refused(self, tmp_path, mutate, needle):
         reg = _registry()
@@ -309,8 +332,13 @@ class TestValueAndBatchDerivations:
         # write gate (valueChecks in pkg/config/reserved_values.go).
         # #4097: `_expected_exporters` by the reading tenant_expected_exporter
         # is served from.
+        # #4358: `_log_projection` by the log projection generator's reading.
+        # #4391: `_partition_owners` by the reading da_partition_owner is served from.
         assert d["value_checks"] == {"_expected_exporters": "expected_exporters",
-                                     "_metadata": "metadata", "_severity_dedup": "severity_dedup",
+                                     "_log_projection": "log_projection",
+                                     "_metadata": "metadata",
+                                     "_partition_owners": "partition_owners",
+                                     "_severity_dedup": "severity_dedup",
                                      "_silent_mode": "silent_mode"}
         # #3620: every `_state_<filter>` by the exporter's one state-value reading.
         assert d["prefix_value_checks"] == {"_state_": "state_filter"}
@@ -337,7 +365,8 @@ class TestValueAndBatchDerivations:
         go = _read(root, ss.GO_REL)
         assert '"_namespaces":         "scalar",' in go
         assert ('var reservedValueChecks = map[string]string{\n'
-                '\t"_expected_exporters": "expected_exporters",\n\t"_metadata":           "metadata",\n'
+                '\t"_expected_exporters": "expected_exporters",\n\t"_log_projection":     "log_projection",\n'
+                '\t"_metadata":           "metadata",\n\t"_partition_owners":   "partition_owners",\n'
                 '\t"_severity_dedup":     "severity_dedup",\n\t"_silent_mode":        "silent_mode",\n}') in go
         assert 'var reservedPrefixValueChecks = map[string]string{\n\t"_state_": "state_filter",\n}' in go
         assert "var scopeMetadataKeys = []string{}\n" in go

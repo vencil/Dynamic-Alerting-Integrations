@@ -512,8 +512,8 @@ def test_the_enforced_trailer_key_is_named_in_both_always_on_files():
     nothing was checking that the two copies still name the same trailers.
     They had already diverged: AGENTS.md listed three trailer keys and
     `Self-Review-Pass-2:` was not among them, so an agent working from the
-    portable file produced commits that `Validate Self-Review-Pass-2 trailer`
-    has nothing to find. TRK-377 / #1737.
+    portable file produced commits that the Self-Review-Pass-2 check (CI `commitlint`
+    job) has nothing to find in. TRK-377 / #1737.
 
     Scope is deliberately one key, not a similarity engine over both files.
     That was built and withdrawn: measured against these two files it produced
@@ -772,18 +772,21 @@ def test_an_adapter_that_is_a_fifo_is_rc2_and_nothing_is_written(tmp_path, monke
 def test_a_write_refused_part_way_is_rc2_and_names_what_was_written(
         tmp_path, monkeypatch, capsys):
     """A target that passes the judgement can still be refused at the write
-    (#4250: an unwritable file); the adapters already written are named."""
+    (what only the write meets: a full disk, a mode changed in between); the
+    adapters already written are named. #4250: by the batch's error line —
+    the `wrote` lines are printed once every adapter is written."""
     _fake_ssot(tmp_path, monkeypatch)
-    real = gaa.write_repo_artifact
+    real = gaa_output.write_repo_artifact
 
     def refuse_the_skill(path, data, **kw):
         if path.endswith("SKILL.md"):
             raise gaa_output.OutputWriteError(path, PermissionError(13, "Permission denied"))
         real(path, data, **kw)
-    monkeypatch.setattr(gaa, "write_repo_artifact", refuse_the_skill)
+    monkeypatch.setattr(gaa_output, "write_repo_artifact", refuse_the_skill)
     rc, out, err = _generate(capsys)
     assert rc == gaa.EXIT_CALLER_ERROR, err
-    assert f"wrote {gaa.OUT_ROLES}/r.md" in out
+    assert "already written, not rolled back: " in err, err
+    assert f"{gaa.OUT_ROLES}/r.md" in err.split("already written, not rolled back: ", 1)[1], err
     assert "cannot write" in err and "Permission denied" in err
     assert "Traceback" not in err
 
@@ -830,13 +833,13 @@ def test_loading_the_paths_map_validator_leaves_the_caller_error_code_at_2(
     _fake_paths_map(tmp_path)
     monkeypatch.setattr(_lib_exitcodes, "_caller_error_code", _lib_exitcodes.EXIT_CALLER_ERROR)
     monkeypatch.setattr(_lib_exitcodes, "_crash_exit_code", _lib_exitcodes.EXIT_CALLER_ERROR)
-    real = gaa.write_repo_artifact
+    real = gaa_output.write_repo_artifact
 
     def refuse_the_skill(path, data, **kw):
         if path.endswith("SKILL.md"):
             raise gaa_output.OutputWriteError(path, PermissionError(13, "Permission denied"))
         real(path, data, **kw)
-    monkeypatch.setattr(gaa, "write_repo_artifact", refuse_the_skill)
+    monkeypatch.setattr(gaa_output, "write_repo_artifact", refuse_the_skill)
     rc, _out, err = _generate(capsys)
     assert any(k.startswith(gaa.OUT_CURSOR) for k in gaa.planned_outputs()), \
         "the paths map was not projected, so its validator never loaded"

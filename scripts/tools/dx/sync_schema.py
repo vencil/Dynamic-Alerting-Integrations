@@ -60,7 +60,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E
 # PyYAML (`--check` is an isolated pre-commit hook) nor `_lib_constants` (a
 # target this tool repairs: a broken generated block must not stop --update).
 from _lib_output import (  # noqa: E402
-    OutputWriteError, check_repo_artifact, ensure_dir, is_special_file, write_repo_artifact)
+    OutputWriteError, is_special_file, write_repo_artifacts)
 
 REGISTRY_REL = "components/threshold-exporter/app/pkg/config/reserved_keys.json"
 PY_REL = "scripts/tools/_lib_constants.py"
@@ -202,11 +202,10 @@ def _check_check(where, value, entry):
     """`value.check` of a key or a prefix."""
     if not isinstance(value["check"], str) or not value["check"]:
         raise RegistryError(f"{where}.value.check: must be a non-empty string")
-    # The check is bound to a function of the exporter's parser
-    # (pkg/config/reserved_values.go): a key the exporter does not read
-    # has no parser there to judge it.
-    if "exporter" not in entry["read_by"]:
-        raise RegistryError(f"{where}.value.check: only a key or prefix the exporter reads can name a check")
+    # The check is bound to a reader's reading in pkg/config/reserved_values.go
+    # (#4358: the exporter's, or another reader's whose reading lives there);
+    # that every key naming it lists that reader in `read_by` is held there,
+    # by TestValueChecks_BoundBothWays, where the binding is.
 
 
 def _check_batch(where, entry):
@@ -638,37 +637,47 @@ def read_target(path, rel, whole_file, error=None):
     `--check` as in `--update`. Reading a target that is also this
     process's stdin / stdout is harmless, so it is not refused here; only
     one `write_targets` replaces is. *error* is the exception class raised
-    (the caller's own; `RegistryError` by default)."""
+    (the caller's own; `RegistryError` by default).
+
+    The text is returned as it is on disk, line endings untranslated
+    (#3981): a CRLF copy is not what `write_targets` writes, so it must
+    compare unequal to the rendered text and be stale. Render from
+    `as_lf(current)`, compare with `current`."""
     error = error or RegistryError
     if is_special_file(path):
         raise error(f"{rel}: cannot read: not a regular file")
     try:
-        return path.read_text(encoding="utf-8") if path.exists() or not whole_file else ""
+        if not (path.exists() or not whole_file):
+            return ""
+        with open(path, encoding="utf-8", newline="") as f:
+            return f.read()
     except (OSError, UnicodeDecodeError) as e:
         raise error(f"{rel}: cannot read: {e}") from e
+
+
+def as_lf(text):
+    """*text* with every line ending made LF — CRLF and a bare CR alike, as
+    universal-newline reading turns them: what a renderer splices into, so
+    it parses the same text it did before #3981 and a rewritten target is LF
+    throughout, not only in its block."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def write_targets(changed, error=None, make_parents=False):
     """Write each ``(path, text)`` of *changed* (the stale targets) through
     the artifact entry (atomic replace, LF, the mode git would give it).
-    Every one of them passes `check_repo_artifact` before the first is
-    written — not this process's stdin / stdout / stderr — so a refused
-    target leaves the others untouched; a write that fails later (a full
-    disk) still leaves the ones before it rewritten. *make_parents*:
-    create a missing parent directory first (`ensure_dir`)."""
+    Every one of them is judged before the first is written — a regular
+    file, not this process's stdin / stdout / stderr, and (#4250) one this
+    process may write, or a new one in a directory that takes it — so a
+    refused target leaves the others untouched; a write that fails later (a
+    full disk) still leaves the ones before it rewritten, and the error
+    names them. *make_parents*: create a missing parent directory first
+    (`ensure_dir`), so a missing one is judged by the one it is made in."""
     error = error or RegistryError
-    for path, _text in changed:
-        try:
-            check_repo_artifact(path)
-        except OutputWriteError as e:
-            raise error(str(e)) from e
-    for path, text in changed:
-        try:
-            if make_parents:
-                ensure_dir(path.parent)
-            write_repo_artifact(path, text)
-        except OutputWriteError as e:
-            raise error(str(e)) from e
+    try:
+        write_repo_artifacts(changed, make_dirs=make_parents)
+    except OutputWriteError as e:
+        raise error(str(e)) from e
 
 
 def run(root, registry, update):
@@ -679,7 +688,7 @@ def run(root, registry, update):
     for rel, render in targets(root, d):
         path = Path(root) / rel
         current = read_target(path, rel, rel in WHOLE_FILE_TARGETS)
-        wanted = render(current)
+        wanted = render(as_lf(current))
         if wanted != current:
             stale.append(rel)
             changed.append((path, wanted))

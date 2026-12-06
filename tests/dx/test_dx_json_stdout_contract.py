@@ -29,6 +29,11 @@ gate flushed out) lands as a red here, not in a caller's ``| jq``.
 
 SCOPE — WHAT THIS GATE ASSERTS
 ------------------------------
+* The ops gate's two further invariants (#3558; here since #4206 §4): stdout
+  carries a document exactly when the tool handed a ``Report`` back to
+  ``run()`` (``tests/shared/_report_probe_runner.py`` logs each one), and an
+  unexpected crash in JSON mode ends at rc 2 with stdout empty
+  (``tests/shared/_crash_runner.py``, the same runner the ops gate uses).
 * The dx tools that DECLARE a JSON-output flag as an argparse ``add_argument``
   — ``--json`` / ``--json-output``, or (``describe_tenant``) ``--format`` with a
   ``json`` choice.
@@ -105,6 +110,7 @@ import ast
 import importlib.util
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -429,6 +435,24 @@ RECIPES: list[Recipe] = [
     R("describe_tenant", "all-format-json",
       lambda t: ["--all", "--conf-d", str(SEED_CONF_D), "--format", "json"],
       expect_exit=EXIT_OK),
+    # #4206 §4: every mode returns its own Report — each is a separate return.
+    R("describe_tenant", "default-json",
+      lambda t: ["db-demo", "--conf-d", str(SEED_CONF_D), "--format", "json"],
+      expect_exit=EXIT_OK),
+    R("describe_tenant", "show-sources-json",
+      lambda t: ["db-demo", "--show-sources", "--conf-d", str(SEED_CONF_D),
+                 "--format", "json"],
+      expect_exit=EXIT_OK),
+    R("describe_tenant", "diff-json",
+      lambda t: ["db-demo", "--diff", "cache-demo", "--conf-d", str(SEED_CONF_D),
+                 "--format", "json"],
+      expect_exit=EXIT_OK),
+    R("describe_tenant", "what-if-json",
+      lambda t: ["db-demo", "--what-if",
+                 _write(t / "draft.yaml", (SEED_CONF_D / "db-demo.yaml").read_text(encoding="utf-8")),
+                 "--replaces", str(SEED_CONF_D / "db-demo.yaml"),
+                 "--conf-d", str(SEED_CONF_D), "--format", "json"],
+      expect_exit=EXIT_OK),
 
     # ── diag_pr_ci  (gh-facing; fake gh + recorded fixtures) ───────────────
     R("diag_pr_ci", "json",
@@ -534,8 +558,11 @@ def _run(recipe: Recipe, tmp_path: Path, fake_gh: Path) -> subprocess.CompletedP
     env["PYTHONIOENCODING"] = "utf-8"
     if recipe.needs_gh:
         env["PATH"] = str(fake_gh) + os.pathsep + env.get("PATH", "")
+    env["REPORT_PROBE_LOG"] = str(tmp_path / "reports.log")
+    env["REPORT_PROBE_TOOLS"] = str(REPO_ROOT / "scripts" / "tools")
+    probe = REPO_ROOT / "tests" / "shared" / "_report_probe_runner.py"
     return subprocess.run(
-        [sys.executable, str(script), *recipe.build(tmp_path)],
+        [sys.executable, str(probe), str(script), *recipe.build(tmp_path)],
         capture_output=True, timeout=TIMEOUT_S, cwd=str(REPO_ROOT), env=env,
     )
 
@@ -560,6 +587,8 @@ def test_json_mode_emits_exactly_one_json_document(recipe: Recipe, tmp_path: Pat
     proc = _run(recipe, tmp_path, fake_gh_dir)
     stdout = proc.stdout.decode("utf-8", "replace")
     stderr = proc.stderr.decode("utf-8", "replace")
+    log = tmp_path / "reports.log"
+    reports = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
     def fail(why: str) -> str:
         return (
@@ -568,11 +597,21 @@ def test_json_mode_emits_exactly_one_json_document(recipe: Recipe, tmp_path: Pat
             f"  mode  : {recipe.mode}\n"
             f"  reason: {why}\n"
             f"  exit  : {proc.returncode}\n"
+            f"  Report: {reports}\n"
             f"  stdout[:200]: {stdout[:200]!r}\n"
             f"  stderr[:200]: {stderr[:200]!r}\n"
             f"  fix   : route every human-readable line to stderr; emit the one "
             f"JSON document to stdout on THIS path too.\n"
         )
+
+    # #4206 §4 (the ops gate's #3558 invariant): stdout carries a document
+    # exactly when the tool handed a Report back to run() — a tool printing
+    # its own JSON leaves the probe log empty while stdout is not.
+    assert len(reports) <= 1, fail("more than one Report reached run()")
+    assert bool(stdout) == bool(reports), fail(
+        "stdout is not empty but the tool returned no Report (it printed a "
+        "document or prose itself)" if stdout else
+        "the tool returned a Report but stdout is empty")
 
     if recipe.expect_caller_error:
         assert proc.returncode == EXIT_CALLER_ERROR, fail(
@@ -598,3 +637,48 @@ def test_json_mode_emits_exactly_one_json_document(recipe: Recipe, tmp_path: Pat
         assert proc.returncode == recipe.expect_exit, fail(
             f"expected exit {recipe.expect_exit}, got {proc.returncode}"
         )
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# A crash is a terminal path too (#3094 → #3558: no envelope; #4206 §4)
+# ═══════════════════════════════════════════════════════════════════════════
+# Each dx tool is driven once more with an exception injected right after its
+# arguments parse (tests/shared/_crash_runner.py, the ops gate's runner): rc 2,
+# the crash line on stderr, nothing on stdout. One recipe per tool — its first
+# non-rejecting one; the crash fires before any of the tool's work, so a
+# recipe skipped above for a missing harness runs here.
+CRASH_RUNNER = REPO_ROOT / "tests" / "shared" / "_crash_runner.py"
+INJECTED = runpy.run_path(str(CRASH_RUNNER))["INJECTED"]
+CRASH_RECIPES = list({r.tool: r for r in reversed(RECIPES)
+                      if not r.expect_caller_error}.values())
+
+
+def test_every_json_tool_has_a_crash_recipe():
+    """Anti-vacuity: the crash gate below reaches every dx JSON tool."""
+    assert sorted(r.tool for r in CRASH_RECIPES) == sorted(JSON_TOOLS)
+
+
+@pytest.mark.parametrize("recipe", CRASH_RECIPES, ids=[r.tool for r in CRASH_RECIPES])
+@pytest.mark.real_crash_exit_code
+def test_a_crash_in_json_mode_leaves_stdout_empty(recipe: Recipe, tmp_path: Path,
+                                                  fake_gh_dir: Path, request):
+    if recipe.needs_da_guard:
+        request.getfixturevalue("da_guard_env")
+    if recipe.needs_gh and os.name == "nt":
+        pytest.skip(f"{recipe.id}: fake-gh shim cannot intercept on Windows")
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    if recipe.needs_gh:
+        env["PATH"] = str(fake_gh_dir) + os.pathsep + env.get("PATH", "")
+    proc = subprocess.run(
+        [sys.executable, str(CRASH_RUNNER), str(REPO_ROOT / "scripts" / "tools"),
+         str(DX_DIR / f"{recipe.tool}.py"), *recipe.build(tmp_path)],
+        capture_output=True, timeout=TIMEOUT_S, cwd=str(REPO_ROOT), env=env,
+        encoding="utf-8", errors="replace",
+    )
+    where = (f"dx/{recipe.tool}.py ({recipe.mode}) rc={proc.returncode}\n"
+             f"  stdout[:300]: {proc.stdout[:300]!r}\n"
+             f"  stderr[-300:]: {proc.stderr[-300:]!r}")
+    assert f"ERROR: unexpected internal error (RuntimeError): {INJECTED}" in proc.stderr, (
+        f"the injected crash never fired: {where}")
+    assert proc.returncode == EXIT_CALLER_ERROR, f"a crash must exit 2: {where}"
+    assert proc.stdout == "", f"a crash must write nothing to stdout: {where}"

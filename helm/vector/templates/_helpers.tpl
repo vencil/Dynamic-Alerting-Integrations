@@ -88,3 +88,31 @@ which is this consumer's name in helm/victorialogs auth.consumers
 {{- $auth := .Values.victorialogs.auth | default dict -}}
 {{- $auth.username | default .Chart.Name -}}
 {{- end }}
+
+{{/*
+The log-projection generator's pods (deployment-log-projection.yaml). A name
+of their own, so no selector of the Vector DaemonSet, its Service or its
+NetworkPolicy ever takes them in.
+*/}}
+{{- define "vector.logProjection.name" -}}
+{{- printf "%s-log-projection" (include "vector.name" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "vector.logProjection.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "vector.logProjection.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{- define "vector.logProjection.labels" -}}
+helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+{{ include "vector.logProjection.selectorLabels" . }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/part-of: dynamic-alerting
+app.kubernetes.io/component: log-projection
+{{- end }}
+
+{{/* The ConfigMap the generator writes and every Vector pod mounts. */}}
+{{- define "vector.logProjection.outputName" -}}
+{{- printf "%s-projection" (include "vector.name" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}

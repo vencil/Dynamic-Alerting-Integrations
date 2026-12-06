@@ -24,7 +24,7 @@ lang: en
 | `docs/adr/010-multi-tenant-grouping.md` (.en.md) | Platform Engineers, developers | ADR-010: Multi-Tenant Grouping Architecture |
 | `docs/adr/011-pr-based-write-back.md` (.en.md) | Platform Engineers, developers | ADR-011: PR-based Write-back Mode |
 | `docs/adr/012-colorblind-hotfix-structured-severity-return.md` (.en.md) | frontend-developers, design-system-maintainers | ADR-012: threshold-heatmap Colorblind Accessibility Hotfix — Structured Severity Return Value |
-| `docs/adr/013-component-health-token-density-metric.md` (.en.md) | frontend-developers, Platform Engineers, maintainers | ADR-013: Component Health Scanner — Tier Scoring Algorithm and token_density Auxiliary Metric |
+| `docs/adr/013-component-health-token-density-metric.md` (.en.md) | frontend-developers, Platform Engineers, maintainers | ADR-013: Component Health Tier Scoring and a Per-File Baseline for Tailwind Palette Classes |
 | `docs/adr/014-wizard-arbitrary-value-token-migration.md` (.en.md) | frontend-developers, maintainers | ADR-014: wizard.jsx design token migration adopts Option A (full Tailwind arbitrary value rewrite) |
 | `docs/adr/015-data-theme-single-track-dark-mode.md` (.en.md) | frontend-developers, designers, maintainers | ADR-015: Migrate comprehensively to `[data-theme]` single-track dark mode, remove Tailwind `dark:` variant |
 | `docs/adr/016-conf-d-directory-hierarchy-mixed-mode.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-016: conf.d/ Directory Hierarchy + Mixed Mode + Migration Strategy |
@@ -51,6 +51,9 @@ lang: en
 | `docs/adr/037-config-diff-compares-rendered-output.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-037: config-diff Compares Rendered Output |
 | `docs/adr/038-unread-keys-judged-by-readers.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-038: Keys No Reader Reads Are Judged by Measurement; Reserved Keys Are Declared in One Registry |
 | `docs/adr/039-bench-acceptance-ledger.md` (.en.md) | Platform Engineers, contributors | ADR-039: Deliberate performance costs go into an in-repo acceptance ledger that the bench gates check against measurements |
+| `docs/adr/040-partition-owner-join.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-040: The owner of a shared instance hands its partitions to other tenants; rules move the tenant with a join at evaluation time |
+| `docs/adr/041-explicit-instant-for-time-dependent-config.md` (.en.md) | Platform Engineers, contributors | ADR-041: Configuration decided by an instant takes the instant from its caller; the config library reads no wall clock |
+| `docs/adr/042-immutable-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-042: Configuration split into immutable ConfigMaps, changed by a rolling restart |
 | `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Beyond Actionable: From Alert Decisions to the Idempotency Spectrum of Automated Actions |
 | `docs/alerting-design-fundamentals.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | Before the Alert Fires: From Resource Saturation to Symptom-Based Alerting |
 | `docs/alerting-slo-error-budget.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | How Strict Is Strict Enough: Setting Alert Thresholds with SLOs and Error Budgets |

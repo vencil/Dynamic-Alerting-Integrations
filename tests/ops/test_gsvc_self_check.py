@@ -387,8 +387,9 @@ def test_a_base_commit_not_in_the_repo_leaves_ready_alone(rig):
 
 #: A --git that hangs on the --repo judgement's first run once armed; every
 #: other run (the judgement's reads, `--local-env-vars`) is the real git.
-#: The sleep is a child, not an exec: the process the service started keeps
-#: its command line (`_NO_PIDFD_READER` picks that process by it).
+#: The sleep is a child, not an exec: the process the service started is the
+#: one that hangs (`_NO_PIDFD_READER` picks it by the argv the service gave
+#: Popen, and refuses the reader of its pidfd).
 _HANGING_GIT = """#!/bin/sh
 if [ "$4" = "--show-object-format" ] && [ -e '{armed}' ]; then
   '{sleep}' '{hang}'
@@ -520,23 +521,36 @@ def test_a_program_the_kill_does_not_end_fails_the_round_at_its_time_limit(rig):
 #: ENOSPC / ENOMEM, say) while *armed* exists — and ``_kill_group`` a no-op:
 #: that process can then be neither watched nor ended; only polling sees it
 #: end. Every other pidfd (a judgement's, a program's) is watched as usual.
+#: Each refusal is written to *refused*: the test reads the service's verdict
+#: only once it knows the fault was injected.
+#:
+#: ⛔ The probe is told by the service's own calls — the argv it gave Popen,
+#: the pid it gave pidfd_open — never by reading /proc (#4500): the earlier
+#: injection read /proc/self/fd, /proc/self/fdinfo and /proc/<pid>/cmdline,
+#: and on CI it twice did not refuse; the round then went down the watched
+#: path and failed ``repo_unreadable`` (that path's correct record), read as
+#: a service that broke #4050.
 _NO_PIDFD_READER = """
-import asyncio.selector_events as _se, errno as _errno, os as _os
-_add_reader = _se.BaseSelectorEventLoop.add_reader
-def _probe_pid(fd):
-    try:
-        if "pidfd" not in _os.readlink(f"/proc/self/fd/{{fd}}"):
-            return None
-        with open(f"/proc/self/fdinfo/{{fd}}", encoding="ascii") as fh:
-            pid = [l.split()[1] for l in fh if l.startswith("Pid:")][0]
-        with open(f"/proc/{{pid}}/cmdline", "rb") as fh:
-            return pid if b"--show-object-format" in fh.read().split(b"\\0") else None
-    except (OSError, IndexError):
-        return None
+import asyncio.selector_events as _se, errno as _errno, os as _os, subprocess as _sp
+_add_reader, _pidfd_open = _se.BaseSelectorEventLoop.add_reader, _os.pidfd_open
+_probe_pids, _pidfd_pid = set(), {{}}
+class _Popen(_sp.Popen):
+    def __init__(self, args, *a, **kw):
+        super().__init__(args, *a, **kw)
+        if "--show-object-format" in list(args):
+            _probe_pids.add(self.pid)
+def _recorded_pidfd_open(pid, *a):
+    fd = _pidfd_open(pid, *a)
+    _pidfd_pid[fd] = pid
+    return fd
 def _no_pidfd_reader(self, fd, *a):
-    if _os.path.exists({armed!r}) and _probe_pid(fd) is not None:
+    pid = _pidfd_pid.pop(fd, None)  # once: a later descriptor may take the number
+    if pid in _probe_pids and _os.path.exists({armed!r}):
+        with open({refused!r}, "a", encoding="ascii") as fh:
+            fh.write(f"{{pid}}\\n")
         raise OSError(_errno.ENOSPC, "No space left on device")
     return _add_reader(self, fd, *a)
+_sp.Popen, _os.pidfd_open = _Popen, _recorded_pidfd_open
 _se.BaseSelectorEventLoop.add_reader = _no_pidfd_reader
 """ + _KILL_DOES_NOTHING
 
@@ -551,16 +565,27 @@ def test_a_probe_whose_exit_cannot_be_watched_holds_the_slot_not_the_loop(rig):
     service's own failure, never ``repo_unreadable``. Once it ends the round
     is counted failed."""
     git, armed = _hanging_git(rig)
+    refused = rig.tmp / "probe-reader-refused"
     want = [{"binary": _gsvc_proto.SELF_CHECK_GIT_BINARY, "reason": "internal_error"}]
     try:
         with rig.service("probe-unwatched", "--git", str(git),
                          "--self-check-timeout-seconds", "1",
-                         prelude=_NO_PIDFD_READER.format(armed=str(armed))) as svc:
+                         prelude=_NO_PIDFD_READER.format(armed=str(armed),
+                                                         refused=str(refused))) as svc:
             assert _status(svc)["ready"] is True
             armed.touch()
             status, doc = svc.validate("0" * 40, timeout=30)
             assert doc.get("reason") == "git_read", doc
             _until(lambda: rig.hanging(), "the probe hanging", timeout=10)
+            # the fault is in place before anything is read of the service:
+            # a probe still watched fails `repo_unreadable`, rightly (#4500).
+            # Waited for: the sleep can be up before the service has reached
+            # add_reader for its pidfd.
+            _until(lambda: refused.is_file()
+                   and refused.read_text(encoding="ascii").endswith("\n"),
+                   "the injection refusing the probe's pidfd reader (without it the round "
+                   "is on the watched path, and this run says nothing about the unwatched "
+                   "one)", timeout=10)
             time.sleep(2.0)  # past the 1 s limit
             for _ in range(3):
                 st = _answers_at_once(svc)

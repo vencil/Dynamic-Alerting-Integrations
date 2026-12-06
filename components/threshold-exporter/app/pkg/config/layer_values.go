@@ -91,10 +91,23 @@ func LayerValueProblems(scan *TreeScan, built *FlatBuild) []LayerValueProblem {
 		return nil
 	}
 	profiles := built.Config.Profiles
+	var known map[string]bool
 	var out []LayerValueProblem
 	eachLayerValues(scan, built, func(file, layer, owner string, values map[string]ScheduledValue, _ ThresholdConfig) {
 		for key, sv := range values {
-			if p := layerValueProblem(layer, key, sv, values, profiles); p != "" {
+			p := layerValueProblem(layer, key, sv, values, profiles)
+			if canon, read := checkReaderReadsIn(layer, key, values); p == "" && read && canon == partitionOwnersKey {
+				// #4391: each entry's tenant against the tree's tenants (the
+				// key is read in a tenant's own layers only — a profile is
+				// not_read_in_profile, ADR-040 — so owner is a tenant).
+				if known == nil {
+					known = built.Config.tenantUniverse()
+				}
+				if entries, problem := partitionOwnersOf(sv); problem == "" {
+					p = partitionOwnersTreeProblem(owner, entries, known)
+				}
+			}
+			if p != "" {
 				canon, _ := canonicalKeyFor(key)
 				out = append(out, LayerValueProblem{File: file, Layer: layer, Owner: owner, Key: key, Problem: p,
 					Value:      sv.Default,
@@ -224,12 +237,14 @@ func ValueReading(k string, sv ScheduledValue) string {
 	return sv.Default
 }
 
-// exporterReadsIn reports whether the exporter reads reserved key key,
+// checkReaderReadsIn reports whether the reader key's value check belongs
+// to (valueReader: the exporter, unless the check is another reader's,
+// #4358) reads reserved key key,
 // written in layer beside the other keys of its map (values), and its
 // canonical spelling: not for a threshold key, a key the registry declares
 // no exporter reader for in layer, or a deprecated spelling its canonical
 // sibling overrides (resolve ignores it).
-func exporterReadsIn(layer, key string, values map[string]ScheduledValue) (string, bool) {
+func checkReaderReadsIn(layer, key string, values map[string]ScheduledValue) (string, bool) {
 	if !strings.HasPrefix(key, "_") {
 		return "", false
 	}
@@ -240,12 +255,12 @@ func exporterReadsIn(layer, key string, values map[string]ScheduledValue) (strin
 		}
 	}
 	readers, _ := RegisteredReaders(canon)
-	return canon, containsString(readers["exporter"], layer)
+	return canon, containsString(readers[valueReader(canon)], layer)
 }
 
 // someReaderReadsIn reports whether some reader the registry declares reads
 // reserved key key in layer, written beside the other keys of its map
-// (values) — exporterReadsIn for any reader.
+// (values) — checkReaderReadsIn for any reader.
 func someReaderReadsIn(layer, key string, values map[string]ScheduledValue) bool {
 	if !strings.HasPrefix(key, "_") {
 		return false
@@ -271,7 +286,7 @@ func someReaderReadsIn(layer, key string, values map[string]ScheduledValue) bool
 // sibling overrides (resolve ignores it), or a value the exporter reads.
 func layerValueProblem(layer, key string, sv ScheduledValue, values map[string]ScheduledValue,
 	profiles map[string]map[string]ScheduledValue) string {
-	canon, ok := exporterReadsIn(layer, key, values)
+	canon, ok := checkReaderReadsIn(layer, key, values)
 	if !ok {
 		return ""
 	}

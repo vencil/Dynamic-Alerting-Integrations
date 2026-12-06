@@ -68,3 +68,46 @@ tests:
               runbook_url: ""
               owner: ""
               tier: ""
+
+  # #3833: the replication queue reads ClickHouseAsyncMetrics_ReplicasMaxQueueSize
+  # — the series ClickHouse serves (the Replicated{Send,Fetch}QueueSize it read
+  # before do not exist, so this alert could never fire). Two instances of
+  # t-rep: the tenant's queue is the larger one. t-ok stays under 50.
+  - interval: 1m
+    input_series:
+      - series: 'ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant="t-rep", instance="ch-0:9363"}'
+        values: '80x15'
+      - series: 'ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant="t-rep", instance="ch-1:9363"}'
+        values: '20x15'
+      - series: 'ClickHouseAsyncMetrics_ReplicasMaxQueueSize{tenant="t-ok", instance="ch-0:9363"}'
+        values: '10x15'
+      - series: 'user_threshold{tenant="t-rep", component="clickhouse", metric="replication_queue", severity="warning"}'
+        values: '50x15'
+      - series: 'user_threshold{tenant="t-ok", component="clickhouse", metric="replication_queue", severity="warning"}'
+        values: '50x15'
+    promql_expr_test:
+      - expr: tenant:clickhouse_replication_queue:max
+        eval_time: 5m
+        exp_samples:
+          - labels: 'tenant:clickhouse_replication_queue:max{tenant="t-rep"}'
+            value: 80
+          - labels: 'tenant:clickhouse_replication_queue:max{tenant="t-ok"}'
+            value: 10
+    alert_rule_test:
+      - alertname: ClickHouseReplicationLag
+        eval_time: 10m
+        exp_alerts:
+          - exp_labels:
+              tenant: t-rep
+              severity: warning
+              maintenance: mute
+            exp_annotations:
+              summary: "ClickHouse replication queue size exceeds threshold"
+              summary_zh: "ClickHouse 複寫隊列大小超出閾值"
+              platform_summary: "[] t-rep: ClickHouse replication queue high — replica health check"
+              platform_summary_zh: "[] t-rep：ClickHouse 複寫隊列過高 — replica 健康檢查"
+              description: "Queue size: 80 tasks pending"
+              description_zh: "隊列大小：80 個待處理任務"
+              runbook_url: ""
+              owner: ""
+              tier: ""

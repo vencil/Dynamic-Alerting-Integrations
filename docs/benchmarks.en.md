@@ -108,6 +108,8 @@ The end-to-end measurement covers the full chain: write to `conf.d/` → exporte
 |---|---:|---:|---:|
 | **Alert fire latency** | **4763.5 ms** | **4971.55 ms** | **4984.07 ms** |
 
+> This is the alert path's size (threshold-exporter). tenant-api's write path (the generator container) has its own supported size: see "Supported size" in the [CLI reference](cli-reference.en.md).
+
 **1000 → 5000 tenants, P95 near-flat (+0.4%)** — confirming the dominant latency is **Prometheus's 5 s scrape quantization**, not exporter scan time. Scaling the platform from 1000 to 5000 tenants **does not increase customer-visible alert latency**.
 
 > For an SLA-contract latency number on customer onboarding, recalibrate against the customer's actual fixture shape (±30% gate), then promote to a contract number. Calibration flow: [Benchmark Playbook](internal/benchmark-playbook.md#v280-phase-2-e2e-alert-fire-through-b-1-phase-2).

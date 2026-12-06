@@ -59,7 +59,7 @@ already effectively **diff-aware** via pre-commit's ``files:`` filter
 Bypass (per lint-policy.md §4):
     Add to PR description body:
         bypass-lint: bat-ascii-purity
-        reason: <≥30 words explaining why this case is legitimate>
+        reason: <why this is legitimate, on this same line>
 
 Exit codes
 ----------
@@ -83,6 +83,7 @@ from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     DiffScanError,
     diff_changed_paths,
+    bypass_template,
     parse_bypass_tag,
     resolve_diff_base_labeled,
 )
@@ -301,9 +302,8 @@ def main() -> int:
         "  breaking @echo off / setlocal / goto.\n"
         "\n  See docs/internal/windows-mcp-playbook.md pitfall #45 for the\n"
         "  full byte-level analysis + dogfood proof.\n"
-        "  Or add to PR description (per lint-policy.md §4):\n"
-        "    bypass-lint: bat-ascii-purity\n"
-        "    reason: <≥30 words explaining why this case is legitimate>\n",
+        "  Or add to PR description (per lint-policy.md §4):"
+        + bypass_template("bat-ascii-purity", "why this is legitimate, on this same line"),
         file=sys.stderr,
     )
     return EXIT_VIOLATION

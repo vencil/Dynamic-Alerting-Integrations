@@ -1780,18 +1780,22 @@ def test_the_motivating_files_are_in_the_generated_region() -> None:
                      "requirements/ci-constraints.txt",                # pip's `-c`
                      "Makefile",                                       # read by make
                      ".python-version",                                # read by setup-python
-                     # Read by every `make`: the Makefile's `CHART_VER :=
-                     # $(shell grep … Chart.yaml)` runs when it is parsed. The
-                     # Python tracer this replaced never saw it, and nobody
-                     # had listed it by hand.
-                     "helm/threshold-exporter/Chart.yaml",
                      "scripts/ops/go_build.sh",                        # read by sh
                      "scripts/ops/workflow_path_filter.py",            # MACHINERY
                      "scripts/ops/atime_trace.py",                     # MACHINERY
                      "scripts/ops/paths_filter_glob.py",               # …and its import
-                     "components/threshold-exporter/app/third_party/yaml.v3/*.go",
                      "components/threshold-exporter/app/go.sum"):
         assert expected in traced.block, expected
+    # In a directory the job listed, so its `<dir>/*` stands for it (#4389):
+    # Chart.yaml is read by every `make` — the Makefile's `CHART_VER :=
+    # $(shell grep … Chart.yaml)` runs when it is parsed; the Python tracer
+    # this replaced never saw it, and nobody had listed it by hand.
+    for listed, a_file in (
+            ("helm/threshold-exporter/*", "helm/threshold-exporter/Chart.yaml"),
+            ("components/threshold-exporter/app/third_party/yaml.v3/*",
+             "components/threshold-exporter/app/third_party/yaml.v3/yaml.go")):
+        assert listed in traced.block, listed
+        assert paths_filter_glob.on_paths_covers(traced.paths_now(), a_file), a_file
     # Every one of those but MACHINERY and the closure is there because the
     # committed trace names it — measured, not listed by hand.
     job = traced.trace["jobs"]["resolve"]
@@ -1854,13 +1858,10 @@ def test_the_real_ledger_holds_both_kinds_and_the_ruled_members() -> None:
         "bench-gate-pr.yaml", "bench-probe-write-latency.yaml",
         "bench-workload-effect.yaml", "bench-workload-record.yaml"]
     assert wpf.READ_ASSERTION_ORDER == ()
-    # Traced before `listed` existed, and runnable only in CI; each leaves
-    # with a `merge` of a CI run's `--out` files. The two recorded with it
-    # are not here (generate --check: UNLISTED / STALE).
-    assert sorted(wpf.LISTINGS_NOT_RECORDED) == [
-        "backtest.yaml", "component-docker-build.yaml", "forge-e2e-github.yaml",
-        "image-ref-resolve.yaml"]
-    assert all(len(why) > 20 for why in wpf.LISTINGS_NOT_RECORDED.values())
+    # Every trace records its listings: backtest.yaml left with #4446's
+    # merge (#4387), the last three with #4389's (generate --check: UNLISTED /
+    # STALE keeps it so).
+    assert wpf.LISTINGS_NOT_RECORDED == {}
 
 
 def test_every_listed_directory_of_every_traced_workflow_is_covered_for_a_new_file() -> None:
@@ -1896,9 +1897,12 @@ def test_every_listed_directory_of_every_traced_workflow_is_covered_for_a_new_fi
      ["components/threshold-exporter/app/pkg/config/*",
       "k8s/03-monitoring/configmap-rules-platform.yaml",
       "scripts/ops/guard_defaults_scopes.py"]),
+    # No `rule-packs/*` (#4387): config-diff reads no rule pack — measured on
+    # two CI runs (#4386's and #4446's trace) and by strace locally; the
+    # trace #4385 recorded still listed them.
     ("config-diff-advisory.yml", (),
      ["components/threshold-exporter/config/conf.d/**"],
-     ["components/threshold-exporter/app/cmd/da-guard/*", "rule-packs/*",
+     ["components/threshold-exporter/app/cmd/da-guard/*",
       "scripts/tools/ops/config_diff.py", "scripts/tools/_lib_io.py"]),
 ])
 def test_the_diff_driven_advisories_are_traced_with_their_subject_declared(
@@ -2018,13 +2022,15 @@ def test_generate_judges_every_target_before_the_first_write(
     capsys.readouterr()
     trace_before = _trace_file(repo).read_bytes()
     workflow_before = _workflow(repo).read_bytes()
-    real = wpf.check_repo_artifact
+    real = _lib_output.check_repo_artifact
 
     def refuse_the_workflow(path, **kw):
         if Path(path).name == WORKFLOW:
             raise _lib_output.OutputWriteError(path, PermissionError(13, "Permission denied"))
         return real(path, **kw)
-    monkeypatch.setattr(wpf, "check_repo_artifact", refuse_the_workflow)
+    # #4250: the judgement is `write_repo_artifacts`' (`check_writable_artifact`
+    # starts with `check_repo_artifact`), so it is refused there.
+    monkeypatch.setattr(_lib_output, "check_repo_artifact", refuse_the_workflow)
     with pytest.raises(SystemExit) as caught:
         _main(repo, "generate")
     assert caught.value.code == 2
@@ -2038,23 +2044,64 @@ def test_generate_judges_every_target_before_the_first_write(
 def test_a_write_refused_part_way_is_rc2_and_names_what_was_written(
         repo: Path, tmp_path: Path, monkeypatch, capsys) -> None:
     """Refused at the write itself (#4250: an unwritable file passes the
-    judgement): rc 2, one line, and the target written before it is named."""
+    judgement): rc 2, one line, and the target written before it is named —
+    #4250: in the error line (`already written, not rolled back`), the
+    `wrote` lines being printed once every target is written."""
     import _lib_output
     _stale_trace_and_drifted_region(repo, tmp_path)
     capsys.readouterr()
-    real = wpf.write_repo_artifact
+    real = _lib_output.write_repo_artifact
 
     def refuse_the_workflow(path, data, **kw):
         if Path(path).name == WORKFLOW:
             raise _lib_output.OutputWriteError(path, PermissionError(13, "Permission denied"))
         real(path, data, **kw)
-    monkeypatch.setattr(wpf, "write_repo_artifact", refuse_the_workflow)
+    monkeypatch.setattr(_lib_output, "write_repo_artifact", refuse_the_workflow)
     with pytest.raises(SystemExit) as caught:
         _main(repo, "generate")
     assert caught.value.code == 2
     out, err = capsys.readouterr()
-    assert f"wrote .github/path-traces/{WORKFLOW}.json" in out
+    assert "already written, not rolled back" in err, err
+    assert str(_trace_file(repo)) in err, err
     assert "Permission denied" in err and "Traceback" not in err
+
+
+def test_batch4_control_generate_writes_both_targets(
+        repo: Path, tmp_path: Path, capsys) -> None:
+    """#4250 control: the stale trace and the drifted region are both
+    rewritten, so the refused run below is not green for writing nothing."""
+    _stale_trace_and_drifted_region(repo, tmp_path)
+    targets = [_trace_file(repo), _workflow(repo)]
+    before = {p: p.read_bytes() for p in targets}
+    assert _main(repo, "generate") == 0
+    for p in targets:
+        assert p.read_bytes() != before[p], p
+
+
+def test_batch4_a_read_only_workflow_leaves_the_trace_untouched(
+        repo: Path, tmp_path: Path, monkeypatch, capsys) -> None:
+    """#4250: `os.access(W_OK)` false for the workflow, written after the
+    trace file: rc 2 naming it, and both keep their bytes and inode. Before:
+    the trace file was already rewritten."""
+    import _lib_output
+    _stale_trace_and_drifted_region(repo, tmp_path)
+    targets = [_trace_file(repo), _workflow(repo)]
+    before = {p: (p.read_bytes(), p.stat().st_ino) for p in targets}
+    real = os.access
+    denied = os.path.realpath(_workflow(repo))
+
+    def access(path, mode, *a, **k):
+        if mode & os.W_OK and os.path.realpath(path) == denied:
+            return False
+        return real(path, mode, *a, **k)
+    monkeypatch.setattr(_lib_output.os, "access", access)
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as caught:
+        _main(repo, "generate")
+    err = capsys.readouterr().err
+    assert {p: (p.read_bytes(), p.stat().st_ino) for p in targets} == before, err
+    assert caught.value.code == 2, err
+    assert "not writable" in err and str(_workflow(repo)) in err, err
 
 
 def test_record_whose_write_is_refused_is_rc2_one_line(

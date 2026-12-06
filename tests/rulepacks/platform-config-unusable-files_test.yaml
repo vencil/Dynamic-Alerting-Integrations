@@ -213,3 +213,60 @@ tests:
       - eval_time: 15m
         alertname: ConfigDefaultsUnusable
         exp_alerts: []
+
+  # #4415: a broken root platform file (_profiles.yaml) FIRES
+  #    ConfigPlatformFilesUnusable within 10m, KEEPS firing while broken and
+  #    RESOLVES on the first scrape after the fix; ConfigDefaultsUnusable stays
+  #    quiet (its gauge is 0). Broken 2m30s..30m30s, fixed at 31m.
+  - interval: 30s
+    name: broken-platform-file-fires-and-holds-until-fixed
+    input_series:
+      - series: 'da_config_platform_files_unusable{job="threshold-exporter", instance="10.0.0.9:8080"}'
+        values: '0x4 1x56 0x20'
+      - series: 'da_config_defaults_unusable{reason="parse_failure", job="threshold-exporter", instance="10.0.0.9:8080"}'
+        values: '0x80'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: ConfigPlatformFilesUnusable
+        exp_alerts: []
+      - eval_time: 13m
+        alertname: ConfigPlatformFilesUnusable
+        exp_alerts: &platform_files_unusable
+          - exp_labels:
+              severity: critical
+              alert_source: platform
+              job: threshold-exporter
+            exp_annotations:
+              description: |
+                1 root platform file(s) other than `_defaults.yaml`
+                (`_profiles.yaml` or another `_*.yaml` at the conf.d root) have
+                not parsed for more than 10 minutes. Everything such a file
+                carries is dropped: every tenant electing one of its profiles
+                loses the thresholds the profile gives, and its `tenants:`
+                entries are not applied. A tenant value whose `expires:` has
+                passed but has nothing else to fall back to keeps being served
+                meanwhile (PREVENT #656). The exporter log names the file
+                ("ERROR: skip unparseable defaults/profiles file ...").
+                Fix the YAML; the next tick reloads and the alert resolves.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+              summary: "Threshold-exporter cannot parse a root platform file (_profiles.yaml or another _*.yaml) — its profiles and tenants entries dropped"
+      - eval_time: 30m
+        alertname: ConfigPlatformFilesUnusable
+        exp_alerts: *platform_files_unusable
+      - eval_time: 31m
+        alertname: ConfigPlatformFilesUnusable
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ConfigDefaultsUnusable
+        exp_alerts: []
+
+  # #4415: a blip shorter than `for: 10m` fires nothing.
+  - interval: 30s
+    name: platform-file-blip-fires-nothing
+    input_series:
+      - series: 'da_config_platform_files_unusable{job="threshold-exporter", instance="10.0.0.9:8080"}'
+        values: '0x4 1x10 0x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ConfigPlatformFilesUnusable
+        exp_alerts: []

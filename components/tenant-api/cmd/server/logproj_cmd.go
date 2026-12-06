@@ -16,6 +16,7 @@ import (
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 
 	"github.com/vencil/tenant-api/internal/federation/logprojection"
 	"github.com/vencil/tenant-api/internal/staterestore"
@@ -24,9 +25,9 @@ import (
 
 // logProjCmdUsage is printed for `tenant-api log-projection` misuse.
 const logProjCmdUsage = `usage: tenant-api log-projection render --config-dir DIR --state-from FILE|DIR|- --template FILE [--out FILE]
-       tenant-api log-projection run --template FILE --out FILE [--confd-configmap NAME [--confd-namespace NS] | --config-dir DIR]
+       tenant-api log-projection run --template FILE --out-configmap NAME [--out-namespace NS]
+                                     [--confd-configmap NAME [--confd-namespace NS] | --config-dir DIR]
                                      [--state-store configmap|dir ...] [--interval 30s] [--metrics-addr :9599]
-                                     [--vector-metrics-url URL] [--reload-metric vector_reloaded_total] [--reload-timeout 30s]
 
 Writes Vector's tenant log projection config (ADR-021, #4212): the template
 (helm/vector renders it) with the projected tenants filled in. A tenant is
@@ -38,13 +39,15 @@ takes: a ConfigMap YAML/JSON file, a state directory, or - for stdin) once,
 and writes the config to --out or standard output. Exit 0 written; 1 an
 input cannot be used (nothing is written); 2 usage.
 
-run keeps --out equal to what the inputs say, every --interval: conf.d from
-the ConfigMap --confd-configmap (read through the Kubernetes API) or the
-directory --config-dir, the records from the state store (the server's
---state-* flags). A run that cannot use an input writes nothing and the last
-file stays in force; only when no file exists yet and no input was ever usable
-is the template written with no tenant in it. With --vector-metrics-url, each
-write waits up to --reload-timeout for Vector's reload counter to grow.
+run keeps the ConfigMap --out-configmap (it must exist; Vector mounts it)
+equal to what the inputs say, every --interval: conf.d from the ConfigMap
+--confd-configmap (read through the Kubernetes API) or the directory
+--config-dir, the records from the state store (the server's --state-*
+flags). Each write replaces the ConfigMap's data only over the version read
+(compare-and-swap). A run that cannot use an input writes nothing and the
+last config stays in force; only when the ConfigMap holds no config yet is
+the template written with no tenant in it. The config carries its own hash,
+which Vector exports, so a pod still running an older config is seen.
 Metrics: http://<--metrics-addr>/metrics.`
 
 func logProjSubcommand(argv []string) bool {
@@ -108,7 +111,7 @@ func runLogProjRender(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	for _, f := range res.Findings {
 		fmt.Fprintf(stderr, "log-projection render: tenant %s not projected: %s\n", f.TenantID, f.Reason)
 	}
-	text, err := logprojection.Render(tpl, res.Projections)
+	text, _, err := logprojection.Render(tpl, res.Projections)
 	if err != nil {
 		fmt.Fprintf(stderr, "log-projection render: %v\n", err)
 		return 1
@@ -132,7 +135,8 @@ func runLogProjRender(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 // tree without it, but here a tenant whose file is lost would read as "not
 // projected" and its copy would stop.
 func loadConfd(dir string) (*cfg.ThresholdConfig, error) {
-	c, rep, err := cfg.LoadDirReport(dir, nil)
+	// This load's one instant (#4458): pkg/config takes it from its caller.
+	c, rep, err := cfg.LoadDirReportAt(dir, nil, time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -155,21 +159,19 @@ func runLogProjRun(args []string, stderr io.Writer) int {
 	fs.Usage = func() { fmt.Fprintln(stderr, logProjCmdUsage) }
 	sf := registerStateFlags(fs)
 	tplPath := fs.String("template", "", "The template helm/vector renders")
-	out := fs.String("out", "", "The config file Vector watches")
+	outCM := fs.String("out-configmap", "", "The ConfigMap Vector mounts (must exist)")
+	outNS := fs.String("out-namespace", "", "Namespace of --out-configmap (default: the pod's own)")
 	cmName := fs.String("confd-configmap", "", "ConfigMap holding conf.d (instead of --config-dir)")
 	cmNS := fs.String("confd-namespace", "", "Namespace of --confd-configmap (default: the pod's own)")
 	interval := fs.Duration("interval", 30*time.Second, "How often to read the inputs")
 	metricsAddr := fs.String("metrics-addr", ":9599", "Listen address of /metrics (empty: none)")
-	vectorURL := fs.String("vector-metrics-url", "", "Vector's Prometheus page, to confirm each reload (empty: not confirmed)")
-	reloadMetric := fs.String("reload-metric", "vector_reloaded_total", "Vector's reload counter on --vector-metrics-url")
-	reloadTimeout := fs.Duration("reload-timeout", 30*time.Second, "How long to wait for a reload after a write")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if !checkTAEnv(os.Environ(), stderr) {
 		return 2
 	}
-	if fs.NArg() > 0 || *tplPath == "" || *out == "" || *interval <= 0 {
+	if fs.NArg() > 0 || *tplPath == "" || *outCM == "" || *interval <= 0 {
 		fmt.Fprintln(stderr, logProjCmdUsage)
 		return 2
 	}
@@ -178,23 +180,16 @@ func runLogProjRun(args []string, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "log-projection run: --template: %v\n", err)
 		return 1
 	}
-	confd, err := confdSource(*cmName, *cmNS, sf.ConfigDir)
+	src, out, err := logProjIO(*sf, *cmName, *cmNS, *outCM, *outNS, buildInClusterClientset)
 	if err != nil {
 		fmt.Fprintf(stderr, "log-projection run: %v\n", err)
 		return 1
 	}
 	r := &logprojection.Runner{
-		Source: logprojection.Source{
-			State: func(context.Context) (map[string][]byte, error) { return readStateSnapshot(*sf) },
-			Confd: confd,
-		},
-		Template:      tpl,
-		Out:           *out,
-		ReloadTimeout: *reloadTimeout,
-		Logger:        slog.Default(),
-	}
-	if *vectorURL != "" {
-		r.Reloads = logprojection.ReloadCounter(&http.Client{Timeout: 5 * time.Second}, *vectorURL, *reloadMetric)
+		Source:   src,
+		Template: tpl,
+		Out:      out,
+		Logger:   slog.Default(),
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -213,16 +208,56 @@ func runLogProjRun(args []string, stderr io.Writer) int {
 	return 0
 }
 
+// logProjIO builds what `run` uses every interval, once: the two readers —
+// the state store (as `state show` reads it) and conf.d — and the output
+// ConfigMap. One Kubernetes client, built on first need from newClient,
+// serves all three for the life of the process. Each call is bounded by the
+// ctx the runner passes, so SIGTERM cancels one in flight.
+func logProjIO(sf stateFlags, cmName, cmNS, outName, outNS string, newClient func() (kubernetes.Interface, error)) (logprojection.Source, logprojection.Store, error) {
+	var client kubernetes.Interface
+	shared := func() (kubernetes.Interface, error) {
+		if client != nil {
+			return client, nil
+		}
+		c, err := newClient()
+		if err != nil {
+			return nil, err
+		}
+		client = c
+		return c, nil
+	}
+	state, err := stateSnapshotReader(sf, shared)
+	if err != nil {
+		return logprojection.Source{}, nil, err
+	}
+	confd, err := confdSource(cmName, cmNS, sf.ConfigDir, shared)
+	if err != nil {
+		return logprojection.Source{}, nil, err
+	}
+	outClient, err := shared()
+	if err != nil {
+		return logprojection.Source{}, nil, fmt.Errorf("--out-configmap: %w", err)
+	}
+	ns := outNS
+	if ns == "" {
+		if ns, err = inClusterNamespace(); err != nil {
+			return logprojection.Source{}, nil, fmt.Errorf("--out-configmap: resolve namespace (or set --out-namespace): %w", err)
+		}
+	}
+	return logprojection.Source{State: state, Confd: confd},
+		&logprojection.ConfigMapStore{Client: outClient, Namespace: ns, Name: outName}, nil
+}
+
 // confdSource reads conf.d from the named ConfigMap (each data key one file
 // of a flat tree, as `make configmap-assemble` builds it) or from dir.
-func confdSource(cmName, cmNS, dir string) (func(context.Context) (*cfg.ThresholdConfig, error), error) {
+func confdSource(cmName, cmNS, dir string, newClient func() (kubernetes.Interface, error)) (func(context.Context) (*cfg.ThresholdConfig, error), error) {
 	if cmName == "" {
 		if dir == "" {
 			return nil, fmt.Errorf("--confd-configmap or --config-dir is required")
 		}
 		return func(context.Context) (*cfg.ThresholdConfig, error) { return loadConfd(dir) }, nil
 	}
-	client, err := buildInClusterClientset()
+	client, err := newClient()
 	if err != nil {
 		return nil, fmt.Errorf("--confd-configmap: %w", err)
 	}

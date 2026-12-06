@@ -403,6 +403,11 @@ data:
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/scenarios/version-aware-thresholds.md#for-platform-operators-ksm-allowlist-remediation\n\
+    \      platform_summary: kube-state-metrics exposes no pod labels, so version-specific\
+    \ CPU thresholds never match — set --metric-labels-allowlist=pods=[app.kubernetes.io/version]\
+    \ on it{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}\n      platform_summary_zh:\
+    \ kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上 — 請為{{ with $labels.da_cluster\
+    \ }}叢集 {{ . }} 的{{ end }} kube-state-metrics 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]\n\
     \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: Version-aware thresholds declared but kube-state-metrics\
@@ -461,11 +466,11 @@ data:
     \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
     \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
     \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
-    \ {{ $value }} container(s) reporting but kube-state-metrics shows no pod of this\
-    \ tenant — check kube-state-metrics and its scrape'\n      platform_summary_zh:\
+    \ kube-state-metrics shows no pod while {{ $value }} container(s) run — pod-state\
+    \ alerts are blind; check kube-state-metrics and its scrape'\n      platform_summary_zh:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：{{ $value }} 個容器有回報，但 kube-state-metrics 沒有這個租戶的任何 Pod — 請查 kube-state-metrics\
+    \ }}：{{ $value }} 個容器在跑，但 kube-state-metrics 沒有這個租戶的任何 Pod — Pod 狀態類告警不會響；請查 kube-state-metrics\
     \ 與它的抓取'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: No pod state metrics for {{ $labels.tenant }} while its\

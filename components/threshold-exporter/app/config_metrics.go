@@ -91,6 +91,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/vencil/threshold-exporter/internal/scrape"
+	"github.com/vencil/threshold-exporter/pkg/confdmount"
 	"github.com/vencil/threshold-exporter/pkg/confdname"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -184,8 +185,24 @@ type configMetrics struct {
 //     nothing, or only part of the root.
 //   - empty_tree (#2592): the walk kept no config file — every file was
 //     deleted, or none of them could be read.
+//   - mount_decode (#4477): with -config-decode-dir, the path-encoded
+//     ConfigMap mount could not be decoded into the decode directory
+//     (confdmount.Materialize: a key outside the encoding, a key that is
+//     not a regular file, a decode directory this decoder does not own, a
+//     write the disk refused). The walk never runs. The mount itself
+//     missing or not a directory is walk_error, and a mount that cannot
+//     be listed is root_unreadable (*confdmount.MountRootError), as in
+//     plain mode.
+//   - encoded_mount (#4477): WITHOUT -config-decode-dir, the config
+//     directory carries the path-encoding marker key
+//     (*confdmount.EncodedRootError) — the chart's
+//     thresholdConfig.pathEncoded and the mounted ConfigMap disagree.
+//     The walk never runs.
 //
-// The last two used to be no error at all: the scan "succeeded", stamped
+// Both used to count as walk_error (#4266), which reads as "the config
+// directory is missing" and sends the operator to the wrong place.
+//
+// root_unreadable and empty_tree used to be no error at all: the scan "succeeded", stamped
 // da_config_last_scan_complete_unixtime_seconds, and the hierarchical reload
 // counted every tenant as reload_trigger{delete} before its commit refused
 // the empty tree — a frozen tree ConfigScanFailing could not see. scanVerdict
@@ -201,6 +218,8 @@ const (
 	ScanFailureReasonWalkError       = "walk_error"
 	ScanFailureReasonRootUnreadable  = "root_unreadable"
 	ScanFailureReasonEmptyTree       = "empty_tree"
+	ScanFailureReasonMountDecode     = "mount_decode"
+	ScanFailureReasonEncodedMount    = "encoded_mount"
 )
 
 // scanFailureReasons is the closed set above; newConfigMetrics pre-creates
@@ -210,6 +229,8 @@ var scanFailureReasons = []string{
 	ScanFailureReasonWalkError,
 	ScanFailureReasonRootUnreadable,
 	ScanFailureReasonEmptyTree,
+	ScanFailureReasonMountDecode,
+	ScanFailureReasonEncodedMount,
 }
 
 // unusableTreeError is the scan error scanVerdict returns for a walk that
@@ -258,6 +279,24 @@ func classifyScanFailure(err error) string {
 	var unusable *unusableTreeError
 	if errors.As(err, &unusable) {
 		return unusable.reason
+	}
+	// #4477: the mount itself missing or unlistable is what the plain walk
+	// calls walk_error / root_unreadable — checked before mount_decode,
+	// which wraps it.
+	var root *confdmount.MountRootError
+	if errors.As(err, &root) {
+		if root.Missing {
+			return ScanFailureReasonWalkError
+		}
+		return ScanFailureReasonRootUnreadable
+	}
+	var decode *mountDecodeError
+	if errors.As(err, &decode) {
+		return ScanFailureReasonMountDecode
+	}
+	var encoded *confdmount.EncodedRootError
+	if errors.As(err, &encoded) {
+		return ScanFailureReasonEncodedMount
 	}
 	return ScanFailureReasonWalkError
 }
@@ -771,6 +810,8 @@ func (cm *configMetrics) SetUnreadableFiles(us []config.UnreadableFile) {
 // da_config_parse_failure_total, by contrast, moves only when a reload reads
 // the file, so an increase() over it decays to 0 while the defaults are
 // still gone.
+// The same list re-Sets da_config_platform_files_unusable (#4415): the root
+// platform files other than `_defaults` among them (rootPlatformFilesIn).
 // Nil-receiver safe (see IncParseFailure).
 func (cm *configMetrics) SetDefaultsParseFailures(parseFailed []string) {
 	if cm == nil {
@@ -783,4 +824,33 @@ func (cm *configMetrics) SetDefaultsParseFailures(parseFailed []string) {
 		}
 	}
 	cm.defaultsUnusable[DefaultsUnusableReasonParseFailure].Set(float64(broken))
+	cm.set.PlatformFilesUnusable.Set(float64(rootPlatformFilesIn(parseFailed)))
+}
+
+// SetLastReloadSuccessful re-Sets da_config_last_reload_successful (#4414):
+// 1 when the last load or reload attempt left a committed config that answers
+// for the source, 0 when it failed. Nil-receiver safe.
+func (cm *configMetrics) SetLastReloadSuccessful(ok bool) {
+	if cm == nil {
+		return
+	}
+	v := 0.0
+	if ok {
+		v = 1
+	}
+	cm.set.LastReloadSuccessful.Set(v)
+}
+
+// rootPlatformFilesIn counts the scan keys of keys that are root platform
+// files other than `_defaults` (#4415): a `_`-prefixed name at the conf.d
+// root. Such a file may carry `profiles:` (any platform file may, see
+// applyBoundaryRules) and `tenants:` entries; a nested one is never merged.
+func rootPlatformFilesIn(keys []string) int {
+	n := 0
+	for _, k := range keys {
+		if base := path.Base(k); base == k && confdname.IsReserved(base) && !confdname.IsDefaults(base) {
+			n++
+		}
+	}
+	return n
 }

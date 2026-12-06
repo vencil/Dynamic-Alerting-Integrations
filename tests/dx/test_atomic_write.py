@@ -169,6 +169,141 @@ class TestSymlink:
         assert link.is_symlink() and real.read_text(encoding="utf-8") == NEW
 
 
+def _refused_fchown(*_a, **_k):
+    raise PermissionError(1, "Operation not permitted")
+
+
+class TestGroupDecidesAccess:
+    """#4456 — the tmp's group is MEASURED after fchown/fchmod: where it is
+    not the target's and the mode gives the group other access than everyone
+    else (0640), replacing would change who may read the file, so it is
+    written in place with a WARN. Measured on main before: a 0640 file in a
+    setgid directory became the directory's group with no fchown failing,
+    and a reader of that group gained access."""
+
+    def _setgid_dir(self, tmp_path: Path) -> "tuple[Path, int]":
+        require_os_attrs("fchown", "getegid")
+        if os.geteuid() != 0:
+            pytest.skip("making a directory of another group needs root")
+        other = os.getegid() + 54321
+        d = tmp_path / "shared"
+        d.mkdir()
+        os.chown(d, -1, other)
+        d.chmod(0o2777)
+        if not os.stat(d).st_mode & stat.S_ISGID:
+            pytest.skip("this filesystem drops the setgid bit")
+        return d, other
+
+    def test_a_group_that_can_be_set_is_kept_atomically(self, mod, tmp_path, capsys):
+        """The file's group is our egid, the setgid directory's is not: the
+        tmp starts in the directory's group, fchown hands it back, and the
+        replace stays atomic (independent review: the egid guess skipped
+        fchown and fell back in place for nothing)."""
+        d, other = self._setgid_dir(tmp_path)
+        t = d / "out.md"
+        t.write_text(OLD, encoding="utf-8")
+        os.chown(t, -1, os.getegid())
+        ino = os.stat(t).st_ino
+        mod.atomic_write_text(t, NEW, mode=0o640)
+        st = os.stat(t)
+        assert st.st_ino != ino and st.st_gid == os.getegid(), (st.st_ino, st.st_gid, other)
+        assert capsys.readouterr().err == ""
+
+    @pytest.mark.parametrize("mode", [0o2755])
+    def test_a_setgid_file_keeps_its_group(self, mod, tmp_path, mode):
+        """2755: the group bits equal the other bits, yet the setgid bit runs
+        the program as the file's group — fchown keeps it."""
+        d, _other = self._setgid_dir(tmp_path)
+        t = d / "tool"
+        t.write_text(OLD, encoding="utf-8")
+        os.chown(t, -1, os.getegid())
+        mod.atomic_write_text(t, NEW, mode=mode)
+        assert os.stat(t).st_gid == os.getegid()
+
+    def test_a_group_that_decides_access_is_kept_in_place(self, mod, tmp_path, capsys,
+                                                          monkeypatch):
+        """fchown refused (not in the group): with 0640 the tmp's group would
+        decide who reads the file, so it is written in place."""
+        d, other = self._setgid_dir(tmp_path)
+        t = d / "out.md"
+        t.write_text(OLD, encoding="utf-8")
+        os.chown(t, -1, os.getegid())
+        t.chmod(0o640)
+        ino = os.stat(t).st_ino
+        monkeypatch.setattr(mod.os, "fchown", _refused_fchown)
+        mod.atomic_write_text(t, NEW, mode=0o640)
+        monkeypatch.undo()
+        st = os.stat(t)
+        assert t.read_text(encoding="utf-8") == NEW
+        assert (st.st_ino, st.st_gid) == (ino, os.getegid()), (st.st_ino, st.st_gid, other)
+        assert stat.S_IMODE(st.st_mode) == 0o640
+        err = capsys.readouterr().err
+        assert "WARN:" in err and f"to {other}" in err and "in place" in err, err
+
+    def test_a_group_that_decides_nothing_may_change(self, mod, tmp_path, capsys,
+                                                     monkeypatch):
+        """Control: fchown refused, but 0644 gives the group what everyone
+        has, so the replace goes ahead and takes the directory's group."""
+        d, other = self._setgid_dir(tmp_path)
+        t = d / "out.md"
+        t.write_text(OLD, encoding="utf-8")
+        os.chown(t, -1, os.getegid())
+        ino = os.stat(t).st_ino
+        monkeypatch.setattr(mod.os, "fchown", _refused_fchown)
+        mod.atomic_write_text(t, NEW, mode=0o644)
+        monkeypatch.undo()
+        st = os.stat(t)
+        assert st.st_ino != ino and st.st_gid == other
+        assert capsys.readouterr().err == ""
+
+    def test_atomic_only_still_replaces(self, mod, tmp_path, capsys, monkeypatch):
+        d, other = self._setgid_dir(tmp_path)
+        t = d / "out.md"
+        t.write_text(OLD, encoding="utf-8")
+        os.chown(t, -1, os.getegid())
+        ino = os.stat(t).st_ino
+        monkeypatch.setattr(mod.os, "fchown", _refused_fchown)
+        mod.atomic_write_text(t, NEW, mode=0o640, atomic_only=True)
+        monkeypatch.undo()
+        assert os.stat(t).st_ino != ino and os.stat(t).st_gid == other
+
+    @pytest.mark.parametrize("mode, in_place", [(0o640, True), (0o644, False)])
+    def test_any_user_the_tmp_in_another_group_with_fchown_refused(
+            self, mod, target, capsys, monkeypatch, mode, in_place):
+        """Runs without root: the tmp is MEASURED (fstat of the fd) to sit in
+        another group and fchown refuses to hand it back — as for a file of a
+        group we are not in. 0640 → in place, group untouched; 0644 → the
+        replace goes ahead."""
+        require_os_attrs("fchown")
+        real_fstat = os.fstat
+        target.chmod(mode)
+        gid = os.stat(target).st_gid
+
+        def fstat(fd, *a, **k):
+            st = real_fstat(fd, *a, **k)
+            if isinstance(fd, int):
+                return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink,
+                                       st.st_uid, gid + 1, st.st_size, st.st_atime,
+                                       st.st_mtime, st.st_ctime))
+            return st
+        ino = os.stat(target).st_ino
+        monkeypatch.setattr(mod.os, "fstat", fstat)
+        monkeypatch.setattr(mod.os, "fchown", _refused_fchown)
+        mod.atomic_write_text(target, NEW, mode=mode)
+        monkeypatch.undo()
+        assert target.read_text(encoding="utf-8") == NEW
+        assert (os.stat(target).st_ino == ino) is in_place
+        err = capsys.readouterr().err
+        assert ("WARN:" in err and f"to {gid + 1}" in err) is in_place, err
+
+    @pytest.mark.parametrize("mode, kept", [(0o640, True), (0o660, True), (0o604, True),
+                                            (0o644, False), (0o600, False), (0o755, False)])
+    def test_the_rule_reads_the_group_bits_against_the_other_bits(self, mod, mode, kept):
+        st = os.stat_result((0o100000 | mode, 0, 0, 1, 0, 5, 0, 0, 0, 0))
+        assert (mod._group_mismatch(st, 7, mode) is not None) is kept
+        assert mod._group_mismatch(st, 5, mode) is None  # same group: nothing changes
+
+
 class TestHardLink:
     def test_every_name_is_updated_in_place_with_a_warn(self, mod, target, capsys):
         other = target.with_name("other.md")
@@ -329,7 +464,7 @@ def test_enospc_mid_write_keeps_the_previous_file(mod, target, monkeypatch):
     exc = info.value
     assert isinstance(exc, _lib_io.OutputWriteError)
     assert exc.path == str(target) and exc.previous_kept is True
-    assert "full or over quota" in str(exc) and "previous file is unchanged" in str(exc)
+    assert "full or over quota" in str(exc) and "the file is unchanged" in str(exc)
     assert target.read_text(encoding="utf-8") == OLD
     assert _entries(target.parent) == ["out.md"], "the half-written tmp was left behind"
 
@@ -395,7 +530,7 @@ class TestErrorNamesTheTarget:
         _failing_replace(monkeypatch)
         with pytest.raises(_lib_io.OutputWriteError) as info:
             mod.atomic_write_text(target, NEW, flag="--target")
-        assert str(info.value).endswith("check the value given to --target")
+        assert str(info.value).endswith("check the value given to --target (the file is unchanged)")
         assert "--output" not in str(info.value)
 
     def test_output_write_turns_it_into_rc2_one_line(self, mod, target, monkeypatch, capsys):
@@ -412,7 +547,7 @@ class TestErrorNamesTheTarget:
         assert info.value.code == 2
         err = capsys.readouterr().err
         assert err.startswith(f"ERROR: cannot write {target}: ")
-        assert err.rstrip().endswith("check the value given to --out")
+        assert err.rstrip().endswith("check the value given to --out (the file is unchanged)")
         assert ".tmp" not in err and "Traceback" not in err
 
     def test_a_directory_as_target_is_an_error_named_by_it(self, mod, tmp_path):
@@ -637,10 +772,11 @@ def test_regen_tools_write_atomically_on_every_run():
     """#3981: the two map generators replace their output through the
     artifact entry on EVERY run. The atomic write used to be an opt-in
     (`--safe`, Trap #60) beside a bare in-place write; the flag is gone, and
-    so is the second way of writing."""
+    so is the second way of writing. #4250: both maps go through the
+    entry's batch form, `write_repo_artifacts`."""
     for name in ("generate_doc_map.py", "generate_tool_map.py"):
         src = (_REPO_ROOT / "scripts" / "tools" / "dx" / name).read_text(encoding="utf-8")
-        assert "write_repo_artifact(" in src
+        assert "write_repo_artifacts(" in src
         assert '"--safe"' not in src and "args.safe" not in src
 
 

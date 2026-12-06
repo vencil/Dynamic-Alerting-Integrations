@@ -58,7 +58,7 @@ Exit codes:
 
 Bypass (lint-policy.md §4): add to PR description:
     bypass-lint: helm-values-secrets
-    reason: <>=30 words explaining why this is legitimate>
+    reason: <why this is legitimate, on this same line>
 """
 from __future__ import annotations
 
@@ -81,6 +81,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     get_diff_added_lines,
+    bypass_template,
     parse_bypass_tag,
     resolve_diff_base_labeled,
 )
@@ -324,8 +325,11 @@ def main() -> int:
         return EXIT_OK
 
     pr_body = _read_pr_body(args.pr_body_file)
-    if parse_bypass_tag(pr_body, BYPASS_NAME):
-        print(f"\n⚠️  BYPASSED via PR body — {total} finding(s) author-acknowledged.")
+    bypass_reason = parse_bypass_tag(pr_body, BYPASS_NAME)
+    if bypass_reason:
+        print(f"\n⚠️  BYPASSED via PR body: {bypass_reason}\n"
+              f"   {total} finding(s) above are author-acknowledged; "
+              "reviewer must confirm the bypass is justified.")
         return EXIT_OK
 
     print(
@@ -333,10 +337,9 @@ def main() -> int:
         f"   硬編字面 secret 不可進 repo。改用：`${{ENV_VAR}}` 插值 / "
         f"`{{{{ .Values.x }}}}` template ref / `valueFrom.secretKeyRef` / "
         f"留空 `\"\"`（install 時提供）/ `<changeme>` placeholder。\n"
-        f"   合法例外（如固定的測試假值）請於 PR description 加：\n"
-        f"     bypass-lint: {BYPASS_NAME}\n"
-        f"     reason: <>=30 words>\n"
-        f"   詳見 docs/internal/lint-policy.md §4 與 epic #448 / TRK-313。"
+        f"   合法例外（如固定的測試假值）請於 PR description 加："
+        + bypass_template(BYPASS_NAME, "why this literal is not a real secret, on this line")
+        + f"   詳見 docs/internal/lint-policy.md §4 與 epic #448 / TRK-313。"
     )
     return EXIT_VIOLATION if args.ci else EXIT_OK
 

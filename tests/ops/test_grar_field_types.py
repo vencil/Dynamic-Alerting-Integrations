@@ -9,7 +9,7 @@ ADR-036 步驟 4 讓產生器改讀 yaml.v3（`da-guard parse-tree`）之後，�
   `require_tls`、webhook `http_config.proxy_from_environment`。加引號的 `"yes"`、`"true"`
   一律是型別錯誤；不再把字串轉回布林（`coerce_yaml_bool` 已刪）。
 * 租戶的 `_severity_dedup` 照 exporter 自己的合併與讀法（#3621）：模式取自 `da-guard
-  severity-dedup`，exporter 讀不懂的值（`"no"`、`"yes"`、`""`、數字…，與 key verdict 的
+  served-values --config-facts`，exporter 讀不懂的值（`"no"`、`"yes"`、`""`、數字…，與 key verdict 的
   value_unread 同一個 Go 檢查）、以及寫成排程的值，整棵樹拒收，kind 仍是
   `severity_dedup_invalid`。產生器自己不再有詞表（詞表與 schema 的對照在
   tests/shared/test_severity_dedup_vocabulary_parity.py）。

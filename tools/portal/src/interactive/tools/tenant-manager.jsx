@@ -2,7 +2,6 @@
 title: "Tenant Manager"
 version: v2.9.0
 lang: en
-related: [config-diff, playground, threshold-calculator, alert-simulator]
 dependencies: [
   "tenant-manager/fixtures/demo-tenants.js",
   "tenant-manager/styles.js",
@@ -128,7 +127,6 @@ export default function TenantManager() {
     if (debouncedQ !== urlState.state.q) {
       urlState.setKey('q', debouncedQ);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     // Intentionally [debouncedQ] only — adding urlState.setKey or
     // urlState.state.q would either no-op (setKey stable thanks to
     // TENANT_MANAGER_URL_KEYS module-const) or fire on popstate

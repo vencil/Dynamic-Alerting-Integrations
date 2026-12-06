@@ -18,7 +18,7 @@
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 148,
+  "tenantAlertRules": 151,
   "declaredKeys": {
     "mariadb": [
       {
@@ -71,7 +71,7 @@
         "key": "mongodb_replication_lag",
         "value": 10,
         "unit": "seconds",
-        "desc": "Replication lag warning; #1196 C identity fix: renamed from mongodb_repl_lag_seconds (alert demands mongodb_replication_lag) — unwired dead key, no alias",
+        "desc": "Replication lag warning; #1196 C identity fix: renamed from mongodb_repl_lag_seconds (alert demands mongodb_replication_lag) — unwired dead key, no alias. The pinned exporter serves the name (#3833); on an idle healthy set the primary's view reads 10s on about one scrape in six, never two in a row, which for: 2m absorbs",
         "metricClass": "replication"
       },
       {
@@ -538,7 +538,7 @@
         "db2_tablespace_used_percent": {
           "value": 80,
           "unit": "%",
-          "desc": "Tablespace usage warning: share of the space a tablespace can grow to, fullest tablespace per tenant; 80 = the default warning threshold IBM states for the ts.ts_util health indicator (used over usable pages — the form served for a tablespace that does not auto-resize; that indicator is not evaluated for an auto-resizing one, and the pages cited state no default for the auto-resize form, which reuses 80 here). The health monitor itself is deprecated; the number is what is borrowed",
+          "desc": "Tablespace usage warning: share of the space a tablespace can grow to (the smaller of its own ceiling and its current size plus its file systems' free bytes, as Oracle reads an autoextensible tablespace; #4533), fullest tablespace per tenant; 80 = the default warning threshold IBM states for the ts.ts_util health indicator (used over usable pages — the form served for a tablespace that does not auto-resize; that indicator is not evaluated for an auto-resizing one, and the pages cited state no default for the auto-resize form, which reuses 80 here). The health monitor itself is deprecated; the number is what is borrowed",
           "metricClass": "capacity"
         },
         "db2_storage_path_used_percent": {
@@ -618,7 +618,7 @@
     "rabbitmq": {
       "label": "RabbitMQ",
       "category": "messaging",
-      "exporter": "rabbitmq_exporter",
+      "exporter": "built-in rabbitmq_prometheus",
       "configMap": "prometheus-rules-rabbitmq",
       "recordingRules": 16,
       "alertRules": 12,
@@ -739,7 +739,7 @@
       "exporter": "threshold-exporter",
       "configMap": "prometheus-rules-liveness",
       "recordingRules": 0,
-      "alertRules": 3,
+      "alertRules": 6,
       "required": true,
       "defaults": {},
       "metrics": [
@@ -769,7 +769,7 @@
       "exporter": "threshold-exporter",
       "configMap": "prometheus-rules-platform",
       "recordingRules": 1,
-      "alertRules": 58,
+      "alertRules": 68,
       "required": true,
       "defaults": {},
       "metrics": [

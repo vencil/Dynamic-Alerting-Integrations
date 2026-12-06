@@ -1147,9 +1147,8 @@ def read_text_alone(data: "str | bytes", mode: ParseMode = VALUES, *, label: str
     tree is walked and nothing is read from the caller's file again — the
     text `_lib_input.document` read once (#3797). Raises FileUnreadable
     (``file`` is *label*, the path as the caller gave it) and ParseTreeError."""
-    import tempfile
     raw = data.encode("utf-8") if isinstance(data, str) else data
-    with tempfile.TemporaryDirectory(prefix="da-parse-") as empty:
+    with _lib_parse_tree.scratch_root("da-parse-") as empty:
         try:
             # A fixed neutral name, not the file's: the content is judged the
             # same under any name, and a name that is not UTF-8 (which JSON

@@ -4,8 +4,9 @@ package config
 // judge a symlinked file by its TARGET, and a symlink whose target cannot be
 // statted must be dropped (not carried from the prior).
 //
-// Every link is aged past TreeScanMtimeGuard with testutil.AgeSymlink (the
-// link's OWN mtime; os.Chtimes follows links). Without that, the defective
+// Every link is aged past TreeScanMtimeGuard with testutil.SetSymlinkMtime
+// (the link's OWN mtime; os.Chtimes follows links), from fixedNow — the
+// clock every warm scan here walks with (scanAt, #4458). Without that, the defective
 // walker re-reads the young link through the guard and these tests pass on
 // the defect. The app-level end-to-end twin (the manager's watch tick and
 // its reload) is app/config_symlink_reload_test.go.
@@ -34,7 +35,7 @@ func agedWrite(t *testing.T, path, content string, age time.Duration) {
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	old := time.Now().Add(-age)
+	old := fixedNow.Add(-age)
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +47,7 @@ func agedSymlinkOrSkip(t *testing.T, target, link string) {
 		t.Skipf("os.Symlink unavailable here (%v) — symlinked rows cannot be built on this platform "+
 			"(Windows without the symlink privilege); CI measures them on ubuntu-latest, its only runner", err)
 	}
-	testutil.AgeSymlink(t, link, symlinkFixtureAge)
+	testutil.SetSymlinkMtime(t, link, fixedNow.Add(-symlinkFixtureAge))
 }
 
 // TestScanDirTree_ConfigMapDataSwapChangesHash: the kubelet layout
@@ -102,7 +103,7 @@ func TestScanDirTree_ConfigMapDataSwapChangesHash(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			next, err := ScanDirTree(root, prior, nil, logger)
+			next, err := scanAt(root, prior, nil, logger)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -152,7 +153,7 @@ func TestScanDirTree_SymlinkRetargetToIdenticalStatTarget(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
-			same := time.Now().Add(-symlinkFixtureAge).Truncate(time.Second)
+			same := fixedNow.Add(-symlinkFixtureAge).Truncate(time.Second)
 			for p, body := range map[string]string{".a/d.yaml": v1, ".b/d.yaml": v2} {
 				full := filepath.Join(root, filepath.FromSlash(p))
 				agedWrite(t, full, body, 0)
@@ -162,9 +163,8 @@ func TestScanDirTree_SymlinkRetargetToIdenticalStatTarget(t *testing.T) {
 			}
 			link := filepath.Join(root, "_defaults.yaml")
 			agedSymlinkOrSkip(t, filepath.Join(".a", "d.yaml"), link)
-			// young is inside the guard but far enough from its edge for the
-			// two scans below to finish first.
-			young := time.Now().Add(-TreeScanMtimeGuard / 4).Truncate(time.Microsecond)
+			// young is inside the guard at the walk's clock (fixedNow).
+			young := fixedNow.Add(-TreeScanMtimeGuard / 4).Truncate(time.Microsecond)
 			if mode == "link lstat collides, link young" {
 				testutil.SetSymlinkMtime(t, link, young)
 			}
@@ -186,7 +186,7 @@ func TestScanDirTree_SymlinkRetargetToIdenticalStatTarget(t *testing.T) {
 			}
 			switch mode {
 			case "new link aged":
-				testutil.AgeSymlink(t, tmp, symlinkFixtureAge/2)
+				testutil.SetSymlinkMtime(t, tmp, fixedNow.Add(-symlinkFixtureAge/2))
 			case "link lstat collides, link young":
 				testutil.SetSymlinkMtime(t, tmp, young)
 			}
@@ -205,7 +205,7 @@ func TestScanDirTree_SymlinkRetargetToIdenticalStatTarget(t *testing.T) {
 				}
 			}
 
-			next, err := ScanDirTree(root, prior, nil, logger)
+			next, err := scanAt(root, prior, nil, logger)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -269,7 +269,7 @@ func testDanglingSymlinkedCarrier(t *testing.T, collide bool) {
 	link := filepath.Join(root, "_defaults.yaml")
 	agedSymlinkOrSkip(t, target, link)
 	if collide {
-		when := time.Now().Add(-symlinkFixtureAge).Truncate(time.Second)
+		when := fixedNow.Add(-symlinkFixtureAge).Truncate(time.Second)
 		if err := os.Chtimes(filepath.Join(root, target), when, when); err != nil {
 			t.Fatal(err)
 		}
@@ -296,7 +296,7 @@ func testDanglingSymlinkedCarrier(t *testing.T, collide bool) {
 		t.Fatal(err)
 	}
 
-	next, err := ScanDirTree(root, prior, nil, logger)
+	next, err := scanAt(root, prior, nil, logger)
 	if err != nil {
 		t.Fatal(err)
 	}

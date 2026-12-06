@@ -230,9 +230,10 @@ rate(requests_total[5m]) > 100
 文件裡貼出 repo 內某個檔案的片段時，在 fence 上宣告它是節錄，`check_doc_quotes`（pre-commit 的 `doc-quote-check`，CI 的 Lint job 每個 PR 都跑）會逐行比對它與來源檔（[#1558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1558)）。任何語言的 fence 都可以：
 
 ````markdown
-```yaml {.quote src="scripts/tools/metric-dictionary.yaml"}
-mysql_global_status_threads_connected:
-  maps_to: mysql_connection_usage_percent
+```yaml {.quote src="rule-packs/threshold-registry.yaml"}
+  mysql_connection_usage_percent:
+    pack: mariadb
+    value: 80
 ```
 ````
 

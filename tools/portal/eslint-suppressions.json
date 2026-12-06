@@ -1,0 +1,309 @@
+{
+  "src/getting-started/wizard.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 1
+    }
+  },
+  "src/interactive/tools/AlertPreviewTab.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 62
+    }
+  },
+  "src/interactive/tools/RoutingTraceTab.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 95
+    }
+  },
+  "src/interactive/tools/YamlValidatorTab.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 30
+    }
+  },
+  "src/interactive/tools/_common/components/EmptyState.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 12
+    }
+  },
+  "src/interactive/tools/_common/components/ErrorBoundary.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 15
+    }
+  },
+  "src/interactive/tools/_common/components/Loading.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 3
+    }
+  },
+  "src/interactive/tools/_common/format/severity.js": {
+    "da/no-tailwind-palette": {
+      "count": 4
+    }
+  },
+  "src/interactive/tools/access-report-dryrun.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 117
+    }
+  },
+  "src/interactive/tools/alert-builder.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 3
+    }
+  },
+  "src/interactive/tools/alert-noise-analyzer.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 52
+    }
+  },
+  "src/interactive/tools/alert-simulator.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 66
+    }
+  },
+  "src/interactive/tools/alert-timeline.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 23
+    }
+  },
+  "src/interactive/tools/architecture-quiz.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 57
+    }
+  },
+  "src/interactive/tools/capacity-planner.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 55
+    }
+  },
+  "src/interactive/tools/cicd-setup-wizard.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 2
+    },
+    "da/no-tailwind-palette": {
+      "count": 5
+    }
+  },
+  "src/interactive/tools/cli-playground.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 72
+    }
+  },
+  "src/interactive/tools/component-health.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 5
+    }
+  },
+  "src/interactive/tools/config-diff.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 70
+    }
+  },
+  "src/interactive/tools/config-lint.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 5
+    }
+  },
+  "src/interactive/tools/cost-estimator.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 3
+    }
+  },
+  "src/interactive/tools/dependency-graph.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 1
+    },
+    "da/no-tailwind-palette": {
+      "count": 48
+    }
+  },
+  "src/interactive/tools/deployment-wizard.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 14
+    }
+  },
+  "src/interactive/tools/glossary.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 25
+    }
+  },
+  "src/interactive/tools/health-dashboard.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 63
+    }
+  },
+  "src/interactive/tools/master-onboarding.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 1
+    }
+  },
+  "src/interactive/tools/migration-roi-calculator.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 13
+    }
+  },
+  "src/interactive/tools/migration-simulator.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 62
+    }
+  },
+  "src/interactive/tools/multi-tenant-comparison.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 84
+    }
+  },
+  "src/interactive/tools/notification-previewer.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 9
+    }
+  },
+  "src/interactive/tools/onboarding-checklist.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 55
+    }
+  },
+  "src/interactive/tools/operator-setup-wizard.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 3
+    }
+  },
+  "src/interactive/tools/operator-setup-wizard/components/StepReview.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 2
+    }
+  },
+  "src/interactive/tools/platform-demo.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 76
+    }
+  },
+  "src/interactive/tools/playground.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 6
+    }
+  },
+  "src/interactive/tools/portal-shared.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 21
+    }
+  },
+  "src/interactive/tools/promql-tester.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 74
+    }
+  },
+  "src/interactive/tools/rbac-setup-wizard.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 5
+    },
+    "da/no-tailwind-palette": {
+      "count": 11
+    }
+  },
+  "src/interactive/tools/release-notes-generator.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 11
+    }
+  },
+  "src/interactive/tools/roi-calculator.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 3
+    }
+  },
+  "src/interactive/tools/routing-trace.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 4
+    }
+  },
+  "src/interactive/tools/rule-pack-detail.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 28
+    }
+  },
+  "src/interactive/tools/rule-pack-matrix.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 46
+    }
+  },
+  "src/interactive/tools/rule-pack-selector.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 52
+    }
+  },
+  "src/interactive/tools/runbook-viewer.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 30
+    }
+  },
+  "src/interactive/tools/schema-explorer.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 42
+    }
+  },
+  "src/interactive/tools/self-service-portal.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 12
+    }
+  },
+  "src/interactive/tools/simulate-preview.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 1
+    }
+  },
+  "src/interactive/tools/template-gallery.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 82
+    }
+  },
+  "src/interactive/tools/tenant-manager.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 8
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/ApiNotificationToast.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 4
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/CustomAlertsModal.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 3
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/GroupSidebar.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 1
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/IdentityStrip.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 1
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/OverflowBanner.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 1
+    }
+  },
+  "src/interactive/tools/tenant-manager/components/SavedViewsPanel.jsx": {
+    "da/no-hardcoded-px": {
+      "count": 3
+    }
+  },
+  "src/interactive/tools/tenant-manager/styles.js": {
+    "da/no-hardcoded-px": {
+      "count": 17
+    }
+  },
+  "src/interactive/tools/threshold-calculator.jsx": {
+    "da/no-tailwind-palette": {
+      "count": 63
+    }
+  },
+  "src/interactive/tools/threshold-heatmap.jsx": {
+    "da/no-saturated-text-token": {
+      "count": 6
+    },
+    "da/no-tailwind-palette": {
+      "count": 1
+    }
+  }
+}

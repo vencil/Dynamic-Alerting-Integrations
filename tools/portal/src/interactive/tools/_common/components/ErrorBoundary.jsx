@@ -87,7 +87,7 @@ class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     const scope = this.props.scope || 'root';
-    // eslint-disable-next-line no-console
+    // Deliberate console.error: the boundary's only diagnostic channel.
     console.error(
       '[ErrorBoundary scope=' + scope + '] caught render error:',
       error,

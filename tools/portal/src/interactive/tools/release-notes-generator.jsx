@@ -2,7 +2,6 @@
 title: "Release Notes Generator"
 version: v2.9.0
 lang: en
-related: [deployment-wizard, health-dashboard, platform-health]
 dependencies: [
   "release-notes-generator/changelog.js",
   "_common/hooks/useCopyToClipboard.js"

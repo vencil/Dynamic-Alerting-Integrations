@@ -18,7 +18,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 sys.path.insert(0, str(SCRIPT_DIR.parent))
-from _lib_io import exit_on_output_write_error, write_repo_artifact  # noqa: E402  (#2128, #3981)
+from _lib_io import exit_on_output_write_error, write_repo_artifacts  # noqa: E402  (#2128, #3981, #4250)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR,
     EXIT_VIOLATION,
@@ -358,18 +358,14 @@ def main():
         return
 
     outdated = False
+    # --generate: every map is rendered first, and written below (#4250).
+    maps: list[tuple[str, Path, str]] = []
     for lang in langs:
         content = generate_tool_map(categorized, lang)
         target = TOOL_MAP if lang == "zh" else TOOL_MAP_EN
 
         if args.generate:
-            # #3981: a tracked file this tool owns — the artifact entry, on
-            # every run (the atomic replace `--safe` used to opt into; LF on
-            # every host). An internal path (flag=None): a failure is rc 2 +
-            # one line naming the map, not a traceback (#2128).
-            write_repo_artifact(target, content)
-            print(f"✅ Generated {_shown(target)} "
-                  f"({total} tools, {lang})")
+            maps.append((lang, target, content))
 
         elif args.check:
             if not target.exists():
@@ -406,6 +402,18 @@ def main():
                 continue
 
             print(f"✅ Tool map ({lang}) is up to date.")
+
+    if maps:
+        # #3981: a tracked file this tool owns — the artifact entry, on
+        # every run (the atomic replace `--safe` used to opt into; LF on
+        # every host). An internal path (flag=None): a failure is rc 2 +
+        # one line naming the map, not a traceback (#2128). #4250: every
+        # map judged writable before the first is written; each named once
+        # all are.
+        write_repo_artifacts([(target, content) for _lang, target, content in maps])
+        for lang, target, _content in maps:
+            print(f"✅ Generated {_shown(target)} "
+                  f"({total} tools, {lang})")
 
     if _UNREADABLE:
         # #1542: `--check` may find the document matching — but matching a

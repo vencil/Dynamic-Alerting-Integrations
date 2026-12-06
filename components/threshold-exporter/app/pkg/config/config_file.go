@@ -66,10 +66,11 @@ import (
 // also for what yaml.v3 refuses on its own (a syntax error, a repeated key).
 // parseConfigFile below is the decode alone, for tests that need it.
 func ParseConfigFile(data []byte) (ThresholdConfig, error) {
-	if err := judgeConfFile(data); err != nil {
+	doc, err := judgeConfDoc(data)
+	if err != nil {
 		return ThresholdConfig{}, err
 	}
-	return parseConfigFile(data, false)
+	return parseConfigFileDoc(data, doc, false)
 }
 
 // parseConfigFile is ParseConfigFile; generic additionally requires the
@@ -77,7 +78,13 @@ func ParseConfigFile(data []byte) (ThresholdConfig, error) {
 // before the post-decode steps run.
 // It does NOT ask parse-tree (ParseConfigFile and ParseTenantFile do, first).
 func parseConfigFile(data []byte, generic bool) (ThresholdConfig, error) {
-	cfg, err := decodeConfigFile(data, generic)
+	return parseConfigFileDoc(data, nil, generic)
+}
+
+// parseConfigFileDoc is parseConfigFile decoding doc, the verdict's parse of
+// data, when there is one (judgeConfDoc; nil: data is parsed here).
+func parseConfigFileDoc(data []byte, doc *yaml.Node, generic bool) (ThresholdConfig, error) {
+	cfg, err := decodeConfigFile(data, doc, generic)
 	if err == nil {
 		// #3269: a reserved key's schedule is read by no one; what every
 		// reader of this decode sees is its `default` alone, and where the
@@ -98,14 +105,21 @@ func parseConfigFile(data []byte, generic bool) (ThresholdConfig, error) {
 // that judges what a tenant wrote rather than what is served —
 // MergeTenantOverRootPlatform's tenant layer, which its ValidateTenantKeys
 // judges as the write gate judges a body (#3269).
-func decodeConfigFile(data []byte, generic bool) (ThresholdConfig, error) {
+//
+// It decodes parsed — the verdict's parse of data (judgeConfDoc), handed over
+// so the file is parsed once per decode entry (#4535) — or, when nil,
+// yaml.Unmarshal's node of data: the same node from the same parser
+// (TestJudgeDocumentIsUnmarshalsNode), so the result does not depend on
+// which. parsed is read, never written: what splitRootDefaults returns is a
+// shallow copy.
+func decodeConfigFile(data []byte, parsed *yaml.Node, generic bool) (ThresholdConfig, error) {
 	var cfg ThresholdConfig
 	// Through a yaml.Node rather than straight into cfg: yaml.Unmarshal builds
 	// that node anyway, so the typed decode costs the same, and the node still
 	// shows what the typed decode erases — whether `_metadata` was written as
 	// a string (stringMetadataEntries, #2859).
-	var doc yaml.Node
-	err := yaml.Unmarshal(data, &doc)
+	docp, err := parsedOrUnmarshal(data, parsed)
+	doc := *docp
 	if err == nil && doc.Kind != 0 {
 		// #3250: `defaults:` is read value by value as text
 		// (readRootDefaults), not by the typed decode into float64.
@@ -258,16 +272,23 @@ func rootTakes(v float64) bool { return finiteThreshold(v) || RootDisabledDefaul
 // below now refuses nothing parse-tree lets through; it stays as the decode
 // this function's verdict was built on.
 func ParseTenantFile(data []byte) (ThresholdConfig, error) {
-	if err := judgeConfFile(data); err != nil {
+	doc, err := judgeConfDoc(data)
+	if err != nil {
 		return ThresholdConfig{}, err
 	}
-	return parseTenantFileDecode(data)
+	return parseTenantFileDecodeDoc(data, doc)
 }
 
 // parseTenantFileDecode is ParseTenantFile without parse-tree's verdict: the
 // typed and generic decodes and the non-UTF-8 id rejection. For tests.
 func parseTenantFileDecode(data []byte) (ThresholdConfig, error) {
-	cfg, err := parseConfigFile(data, true)
+	return parseTenantFileDecodeDoc(data, nil)
+}
+
+// parseTenantFileDecodeDoc is parseTenantFileDecode decoding doc when the
+// verdict handed one over (parseConfigFileDoc).
+func parseTenantFileDecodeDoc(data []byte, doc *yaml.Node) (ThresholdConfig, error) {
+	cfg, err := parseConfigFileDoc(data, doc, true)
 	if err != nil {
 		return cfg, err
 	}

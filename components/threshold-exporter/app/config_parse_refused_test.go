@@ -6,7 +6,7 @@ package main
 // da_config_parse_refused_total{file_basename,kind}, and the kind in the
 // log line. Driven through the real ConfigManager with injected metrics and
 // logger (the seams of docs/internal/test-map.md); pkg/config's
-// parse_verdict_test.go holds the same matrix against LoadDir and
+// parse_verdict_test.go holds the same matrix against LoadDirAt and
 // ResolveEffective.
 
 import (

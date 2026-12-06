@@ -151,7 +151,6 @@ modules:
       add_prometheus_arg: "argparse boilerplate"
       prometheus_url: "#3528 flag → env → default precedence with the env judged by url_problem; example-pinned by tests/shared/test_lib_python.py::TestAddPrometheusArg and the per-tool env-fallback tests"
       exit_on_yaml_file_error: "CLI-entry decorator (stderr + sys.exit on YamlFileError, #1654); example-pinned in tests/shared/test_yaml_file_error.py, no value computation to fuzz"
-      find_metric_dictionary: "Filesystem probe over two fixed candidate paths (issue 1513); the answer is which file exists on disk, not a value law — example-pinned for both layouts and the none-found case in tests/ops/test_metric_dictionary_inputs.py"
       load_confd_file: "A conf.d file through da-guard parse-tree (ADR-036 step 4, #2906); I/O and subprocess-bound, contract pinned in tests/ops/test_lib_parse_cache.py and across tools in tests/shared/test_yaml_v3_reading_across_tools.py"
       # #2164 → #2906 quoting of string fields. The verdict is yaml.v3's tag (da-guard
       # parse-tree) × the repo's JSON Schemas; a generator would re-derive both from
@@ -184,6 +183,9 @@ modules:
       _die_on_write_error: "print-to-stderr + sys.exit; no value computation (#1641)"
       claim_stdout: "run-scoped stdout owner (#3107 v2) over _lib_exitcodes.claim_stdout_owner; conflict and per-run reset pinned in tests/shared/test_lib_io_operator_output.py"
       _is_our_stdout: "fstat comparison against fd 1 (#3107 v2 R3); side-effect free but environment-bound, exercised via open_operator_output in tests/shared/test_lib_io_operator_output.py"
+      _left_as_it_was: "stat comparison of the path before and after a failed write (#4325); filesystem-bound, every branch pinned in tests/shared/test_write_failure_says_what_is_left.py"
+      _is_an_output_stream: "fstat identity of fd 1/2 against a stat (#4325); environment-bound, pinned in tests/shared/test_write_failure_says_what_is_left.py"
+      OutputWriteError.hint: "a three-way choice of a fixed string by flag/action; no value computation to fuzz, pinned by tests/shared/test_write_failure_class.py"
       targets_stdout: "path → _is_our_stdout predicate (#3107 v2); environment-bound, same file"
       _StdoutSink.writable: "io.TextIOBase protocol stub over sys.stdout (#3107 v2); no value computation"
       _StdoutSink.write: "delegates to sys.stdout.write (#3107 v2); pinned by the `-` case in tests/shared/test_lib_io_operator_output.py"
@@ -213,6 +215,7 @@ modules:
       open_runtime_file: "#3981 _create_private_file raising OutputWriteError; same files"
       write_runtime_file: "#3981 open_runtime_file + one write of the bytes as given (I/O); the failure cases pinned in tests/shared/test_lib_output_runtime_entry.py"
       write_repo_artifacts: "#4250 judge the whole batch, then write_repo_artifact each (side-effecting I/O); order, OutputBatchStopped and modes pinned in tests/shared/test_multi_target_write_judges_every_target_first.py"
+      keep_own_mode: "#4250 os.stat of the file at its write (I/O); a file gone since the judgement pinned by the gone_after_the_judgement tests in tests/lint/test_fix_file_hygiene.py and test_check_head_blob_hygiene.py"
 
   scripts/tools/_lib_yaml_strict.py:
     # #4064: moved from _lib_io (re-exported there) so _lib_input reads every
@@ -373,6 +376,7 @@ modules:
       validate_central_references_edge: "Multi-rule validator; covered by tests/ops/test_generate_rule_pack_split.py"
       _is_external_pipeline_input: "Pure string classifier for federated external inputs (liveness/injected/per-tenant-exporter); covered by explicit unit tests in tests/ops/test_generate_rule_pack_split.py"
       is_federated_exporter_metric: "TRK-353 shared per-tenant-exporter-family predicate (the one provenance SSOT, also imported by check_scrape_reachability); single startswith over _FEDERATED_EXPORTER_PREFIXES — example-covered by tests/ops/test_generate_rule_pack_split.py::TestIsExternalPipelineInput (family hit / non-family `*_up` miss) and by the platform-gauge mutation pins in tests/lint/test_check_scrape_reachability.py"
+      _is_platform_config_metric: "#4533 two-call composition of _lib_metric_sources.declared_family and tenant_presence over the generated metric_labels.json; example-covered over every declared family (with and without tenant) by tests/ops/test_generate_rule_pack_split.py::TestIsExternalPipelineInput::test_platform_config_metrics_are_read_off_the_exporters_source"
       _group_follows_suffix: "Boolean suffix-convention predicate driving the fail-loud routing WARN; covered by tests/ops/test_generate_rule_pack_split.py"
       split_rule_pack: "Orchestrator routing groups to edge / central by suffix and data-locality"
       process_rule_packs: "Top-level orchestrator over directory walk + split_rule_pack"
@@ -535,7 +539,29 @@ modules:
       resolve_diff_base: "One-line projection of resolve_diff_base_ref to the merge-base commit (#2205); covered by the same tests"
       get_diff_added_lines: "Subprocess wrapper around git diff --unified=0; parsing logic split into _parse_unified_zero_diff which has dedicated unit tests in test_check_codename_leak.py::TestDiffParsing"
       _parse_unified_zero_diff: "Pure parser tested via 5 parametrized cases in test_check_codename_leak.py::TestDiffParsing covering simple add, multi-add hunk, deletion-only, mixed hunks with distinct line numbers, empty input"
-      parse_bypass_tag: "Regex matcher tested via 7 parametrized cases in test_check_codename_leak.py::TestBypassTag covering basic match, optional issue, wrong lint name, case-insensitive, empty body, multi-bypass disambiguation"
+      parse_bypass_tag: "#4442 visibility from GitHub's renderer (cmarkgfm, GFM + footnotes, raw HTML kept) walked as HTML, then two adjacent lines of a top-level <p>; example-covered in both directions by the REJECT / ACCEPT tables of tests/lint/test_parse_bypass_tag.py (every shape any review round measured), every accept cross-checked by an independent visible-text walk (test_every_accepted_block_is_visible_on_the_rendered_page), fail-closed without the renderer and on HTML that does not parse cleanly; each caller's main() is driven with the issue-table shapes; each guard is pinned by a recorded mutation"
+      _render_gfm: "#4442 thin cmarkgfm call with GitHub's extensions + footnotes + unsafe; its ImportError path is pinned by test_without_cmarkgfm_no_bypass_is_granted and the footnote rows by B2-unreferenced-footnote / referenced-footnote"
+      _TopLevelLines.handle_starttag: "#4442 top-level <p> detection (only <details> may wrap), invisible elements, <br> line breaks, cuts; pinned by the div-wrapper / details-hidden / N3-* / N2-* / tag-split-* rows and recorded mutations"
+      _TopLevelLines.handle_startendtag: "#4442 `<x/>` opens x as in HTML; void elements stay complete; covered through the hard-break-* rows (cmark writes <br />)"
+      _TopLevelLines.handle_endtag: "#4442 balance check and paragraph close; unbalanced-end-tag row and test_html_that_does_not_parse_cleanly_grants_nothing"
+      _TopLevelLines.handle_data: "#4442 visible text split into lines, hidden subtrees skipped, br+newline collapse; pinned by the hard-break-* accept rows and the N3/N2 reject rows"
+      _TopLevelLines.handle_comment: "#4442 a comment inside a line cuts it and a $ in it marks the paragraph; after-inline-comment-031 accept row, inline-comment-dashes and R5-N1-*-comment / R5-S2-dollar-in-comment reject rows, mutation N1-comment-pass"
+      _TopLevelLines._cut: "#4442 appends a cut item to the open paragraph's current line; exercised by every tag-split-* row"
+      _TopLevelLines._note_dollar: "#4442 round 5: marks the open paragraph when its text or a comment holds a $ (GitHub math); R5-S2-* rows, mutations S2-no-data / S2-no-comment"
+      _TopLevelLines._line: "#4442 accessor for the open paragraph's current line; one expression"
+      _TopLevelLines.handle_decl: "#4442 same cut as handle_comment for <!DOCTYPE ...>; one line, no branch; R5-N1-tag-split-by-doctype, mutation N1-decl-pass"
+      _TopLevelLines.handle_pi: "#4442 same cut as handle_comment for <?...>; one line, no branch; R5-N1-tag-split-by-pi, mutation N1-pi-pass"
+      _TopLevelLines.unknown_decl: "#4442 same cut as handle_comment for <![CDATA[...]]>; one line, no branch; R5-N1-tag-split-by-cdata, mutation N1-unknown-decl-pass"
+      _render_line: "#4442 join of a line's items; pinned by test_paragraph_lines_are_what_a_reader_sees"
+      _tag_line_text: "#4442 tag line must be plain visible text only (strong/em/b/i allowed); rows tag-split-by-br / -image / -empty-link / -span / tag-in-inline-code / N2-s-html reject, partly-bold-tag accepts; concat and format mutations recorded"
+      _reason_line_text: "#4442 reason: must sit in the text that opens its line, before any cut (plainness is decided on the tag line, round 5); rows reason-label-split-by-br, reason-not-at-line-start, reason-after-inline-html, reason-after-image reject, italic-tag-bold-label accepts"
+      _top_level_parse: "#4442 runs the walker and fails closed on leftover markup, unbalanced or unclosed tags; test_html_that_does_not_parse_cleanly_grants_nothing and the B1-* rows"
+      _top_level_paragraphs: "#4442 round 5: one-line accessor, the paragraphs of _top_level_parse; pinned by test_paragraph_lines_are_what_a_reader_sees"
+      bypass_template: "#4442 the one template every caller prints; test_every_printed_template_is_accepted_once_filled_in (all callers) and the indentation mutation"
+      _drop_format_chars: "#4442 round 5: drops category Cf from the reason; R5-format-chars-around-reason / zero-width-around-reason accept rows, mutation S1-keep-format-chars"
+      _shows_a_glyph: "#4442 round 5: allowlist L/N/P/S minus blank glyphs; R5-S1-* reject rows and test_a_reason_with_one_shown_glyph_counts, mutations S1-no-blank-glyphs / S1-allow-marks"
+      _is_placeholder: "#4442 one-span placeholder rule after dropping backticks, blanks, trailing punctuation; rows placeholder-* (reject) and the angle-bracket-mention cases (accept) both directions, plus two recorded mutations"
+      top_level_paragraph_lines: "#4442 rendered lines of each top-level <p> (inline code keeps backticks); pinned by test_paragraph_lines_are_what_a_reader_sees"
 
   scripts/tools/lint/check_flaky_registry.py:
     covered:

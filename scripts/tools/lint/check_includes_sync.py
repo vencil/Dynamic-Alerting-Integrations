@@ -27,7 +27,8 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    OutputWriteError, exit_on_output_write_error, is_special_file, write_repo_artifact)
+    OutputWriteError, exit_on_output_write_error, is_special_file, write_repo_artifact,
+    write_repo_artifacts)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent.parent
@@ -190,9 +191,11 @@ def main() -> int:
     missing_en = 0
     fixed = 0
     # #3981: every stub is computed before the first is written, so an
-    # include that cannot be read leaves the others unwritten. (No target is
-    # judged ahead: a stub is made only where `en_path.exists()` is False, a
-    # path `check_repo_artifact` has nothing to refuse in.)
+    # include that cannot be read leaves the others unwritten. #4250: and
+    # every one judged writable first — a stub is made only where
+    # `en_path.exists()` is False, but a dangling link there, or a directory
+    # that takes no new file, would refuse a later stub after the earlier
+    # ones were written.
     stubs: list[tuple[Path, Path, str]] = []
 
     for zh_path in zh_files:
@@ -217,8 +220,8 @@ def main() -> int:
         elif args.verbose:
             print(f"✅ {zh_path.name} ↔ {en_name}: in sync")
 
-    for en_path, zh_path, text in stubs:
-        write_repo_artifact(en_path, text)
+    write_repo_artifacts([(en_path, text) for en_path, _zh_path, text in stubs])
+    for en_path, zh_path, _text in stubs:
         print(f"  🔧 Created {en_path.name} from {zh_path.name}")
 
     # Summary

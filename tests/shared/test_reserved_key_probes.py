@@ -74,6 +74,10 @@ _SENTINELS = {
     # #4097: served as tenant_expected_exporter{tenant, pack} and as
     # served-values' `_expected_exporters`.
     "_expected_exporters": ("_expected_exporters", "[redis]"),
+    # #4391 (ADR-040): served as da_partition_owner; the target must be a
+    # tenant the tree declares other than t2, so _tree adds t3 for this key.
+    "_partition_owners": ("_partition_owners",
+                          "[{instance: 'ora:9161', label: tablespace, value: APP, tenant: t3}]"),
     "_profile": ("_profile", "p9"),
     "_routing": ("_routing", "{receiver: {type: webhook, url: 'https://w.example/probe'}}"),
     "_routing_profile": ("_routing_profile", "rp1"),
@@ -133,6 +137,10 @@ def _tree(d, name, layer, routed):
     if routed and not (key == "_routing" and layer == "tenant"):
         body += "    _routing: {receiver: {type: webhook, url: 'https://w.example/base'}}\n"
     _write(os.path.join(d, "team", "t2.yaml"), "tenants:\n  t2:\n" + body + put("tenant", 4))
+    if name == "_partition_owners":
+        # The partition's tenant, in the baseline as well: an entry handing
+        # to a tenant no file declares is refused and serves nothing.
+        _write(os.path.join(d, "team", "t3.yaml"), "tenants:\n  t3: {}\n")
 
 
 def _run(cmd, env):

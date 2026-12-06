@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"time"
 
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 
@@ -88,6 +89,7 @@ func CheckAPIManaged(tenantID string, existing []byte) error {
 func (w *Writer) resolvePut(ctx context.Context, configDir, tenantID, yamlContent string,
 	walk func() (*cfg.TreeScan, error), beforeRead, afterResolve func(filePath string) error,
 ) (res PutResolution, errs []string, err error) {
+	at := time.Now() // the PUT's one instant (#4458): the validation's merge decides `expires:` at it
 	filePath, err := w.resolveTenantFilePath(configDir, tenantID, walk)
 	if err != nil {
 		return res, nil, err
@@ -113,7 +115,7 @@ func (w *Writer) resolvePut(ctx context.Context, configDir, tenantID, yamlConten
 	res.FilePath = filePath
 	res.Existing, res.Exists = existing, rerr == nil
 	res.Content = yamlContent
-	errs, res.Notices = validateReplacing(configDir, tenantID, filePath, yamlContent, replaceUnparseableAllowed(ctx), TenantNamesOf(ctx))
+	errs, res.Notices = validateReplacing(configDir, tenantID, filePath, yamlContent, replaceUnparseableAllowed(ctx), TenantNamesOf(ctx), at, walk)
 	return res, errs, nil
 }
 

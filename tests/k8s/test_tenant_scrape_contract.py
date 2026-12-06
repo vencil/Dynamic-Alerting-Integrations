@@ -179,3 +179,253 @@ def test_the_contract_turns_red(label, snippet, code):
         text += _EXTRA[label][0]
     errors = gate.tenant_scrape_contract(gate.parse_scrape_jobs(text))
     assert any(e.startswith(code) for e in errors), (label, errors)
+
+
+# ── platform components (#4553) ─────────────────────────────────────────────
+# The platform alerts select up{job="<Service name>"} (threshold-exporter,
+# tenant-api, …: _lib_metric_sources.CHART_SERVICEMONITOR_JOBS, pinned to the
+# rendered Services). The BYO doc taught `job_name: "dynamic-thresholds"` for
+# threshold-exporter, so ThresholdExporterAbsent fired forever and
+# ThresholdExporterDown never could. One predicate judges the repo's raw config
+# (in the scrape gate) and every documented scrape config here.
+
+sys.path.insert(0, str(REPO / "tests"))
+from _tree import repo_files  # noqa: E402
+
+#: Docs whose `scrape_configs:` snippet is not a prometheus.yml, so Prometheus'
+#: loader refuses it — exit-locked: an entry whose snippets all load is an error.
+_NOT_PROMETHEUS = {
+    # a vmagent config (`remoteWrite`) whose job is the `...` placeholder
+    "docs/scenarios/multi-system-migration-playbook.md",
+    "docs/scenarios/multi-system-migration-playbook.en.md",
+}
+
+
+#: The docs that teach a scrape job for a platform component — exit-locked, so
+#: a snippet that stops naming its target (and with it stops being judged)
+#: turns this red instead of dropping out silently.
+_TEACH_PLATFORM_JOBS = {
+    "docs/adr/004-federation-central-exporter-first.md",
+    "docs/adr/004-federation-central-exporter-first.en.md",
+    "docs/integration/byo-prometheus-integration.md",
+    "docs/integration/byo-prometheus-integration.en.md",
+    "docs/integration/federation-integration.md",
+    "docs/integration/federation-integration.en.md",
+}
+
+
+def _scrape_texts(block: str) -> list[str]:
+    """The prometheus.yml texts a doc's YAML block shows: a `scrape_configs:`
+    document, a chart's `additionalScrapeConfigs:` list, or a bare
+    `- job_name:` list."""
+    if "scrape_configs:" in block:
+        return [block]
+    if "additionalScrapeConfigs:" in block:
+        found = []
+
+        def walk(node):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    if k == "additionalScrapeConfigs" and isinstance(v, list):
+                        found.append(yaml.safe_dump({"scrape_configs": v}))
+                    walk(v)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v)
+
+        for obj in yaml.safe_load_all(block):
+            walk(obj)
+        return found
+    body = [line for line in block.split("\n") if line.strip() and not line.lstrip().startswith("#")]
+    if body and body[0].startswith("- job_name:"):
+        return ["scrape_configs:\n" + "".join(f"  {line}\n" for line in block.split("\n"))]
+    return []
+
+
+def _documented_scrape_configs() -> tuple[list[tuple[str, list[dict]]], set[str]]:
+    """(doc, its jobs) for every scrape-config snippet under docs/ — one
+    snippet, one prometheus.yml — and the docs with a snippet Prometheus'
+    loader refuses."""
+    configs, refused = [], set()
+    for path in repo_files(".md"):
+        rel = path.relative_to(REPO).as_posix()
+        if not rel.startswith("docs/"):
+            continue
+        for block in _YAML_BLOCK.findall(path.read_text(encoding="utf-8")):
+            for text in _scrape_texts(block):
+                try:
+                    configs.append((rel, gate.parse_scrape_jobs(text)))
+                except gate._lib_consumer_read.InputRefused:
+                    refused.add(rel)
+    return configs, refused
+
+
+def _teaches_a_platform_job(job: dict) -> bool:
+    """A job reaching platform Services: by name, or by keeping their label."""
+    return bool(gate.platform_services_targeted(job)) or job["platform_label"] == "keep"
+
+
+def test_every_documented_platform_job_keeps_the_platform_contract():
+    configs, refused = _documented_scrape_configs()
+    assert refused == _NOT_PROMETHEUS, (
+        "a docs/ scrape_configs snippet Prometheus refuses must be ledgered in "
+        "_NOT_PROMETHEUS, and an entry that loads must leave it", refused ^ _NOT_PROMETHEUS)
+    teaching = {doc for doc, jobs in configs if any(map(_teaches_a_platform_job, jobs))}
+    assert teaching == _TEACH_PLATFORM_JOBS, (
+        "the docs teaching a platform scrape job changed — a snippet that no longer names "
+        "its target is no longer judged", teaching ^ _TEACH_PLATFORM_JOBS)
+    assert [(doc, e) for doc, jobs in configs
+            for e in gate.platform_scrape_contract(jobs)] == []
+
+
+def test_every_documented_tenant_job_leaves_platform_services_to_the_platform_job():
+    # A doc shows its tenant job and its platform job in separate snippets
+    # (and alternative tenant jobs side by side), so each documented tenant
+    # job is judged beside the lab's platform job: kept by both, a platform
+    # chart in a tenant namespace reads `job="tenant-exporters"` and every
+    # up{job="<Service>"} platform alert loses it (PLATFORM-DOUBLE-SCRAPE, #4582).
+    (platform,) = [j for j in gate.load_repo_jobs() if j["platform_label"] == "keep"]
+    tenant_jobs = [(doc, j) for doc, jobs in _documented_scrape_configs()[0]
+                   for j in jobs if j["writes_tenant"]]
+    assert tenant_jobs
+    assert [(doc, e) for doc, j in tenant_jobs
+            for e in gate.platform_scrape_contract([j, platform])] == []
+
+
+_PLATFORM_STATIC = (
+    "scrape_configs:\n"
+    "  - job_name: \"threshold-exporter\"\n"
+    "    static_configs:\n"
+    "      - targets: [\"threshold-exporter.monitoring.svc.cluster.local:8080\"]\n")
+_PLATFORM_SD = (
+    "scrape_configs:\n"
+    "  - job_name: \"tenant-api\"\n"
+    "    kubernetes_sd_configs:\n"
+    "      - role: endpointslice\n"
+    "    relabel_configs:\n"
+    "      - source_labels: [__meta_kubernetes_service_name]\n"
+    "        action: keep\n        regex: \"tenant-api\"\n")
+
+
+@pytest.mark.parametrize("label,text,old,new", [
+    ("static target, another job name", _PLATFORM_STATIC,
+     'job_name: "threshold-exporter"', 'job_name: "dynamic-thresholds"'),
+    ("static target, job relabelled to a literal", _PLATFORM_STATIC + (
+        "    relabel_configs:\n      - target_label: job\n        replacement: exporter\n"), None, None),
+    ("Service-name keep, another job name", _PLATFORM_SD,
+     'job_name: "tenant-api"', 'job_name: "api"'),
+])
+def test_the_platform_job_name_contract_turns_red(label, text, old, new):
+    if old is None:
+        errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(text))
+    else:
+        assert gate.platform_job_name_contract(gate.parse_scrape_jobs(text)) == []
+        errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(text.replace(old, new)))
+    assert any(e.startswith("PLATFORM-JOB-NAME") for e in errors), (label, errors)
+
+
+@pytest.mark.parametrize("label,text", [
+    ("a /federate job through a host named like a platform Service",
+     "scrape_configs:\n  - job_name: edge\n    metrics_path: /federate\n"
+     "    static_configs:\n      - targets: [\"federation-gateway.example.com:443\"]\n"),
+    ("a blackbox probe of the exporter (docs/grafana-dashboards.md)",
+     "scrape_configs:\n  - job_name: blackbox-threshold-exporter\n    metrics_path: /probe\n"
+     "    static_configs:\n      - targets: [\"threshold-exporter:8080\"]\n"),
+])
+def test_a_job_not_reading_the_components_metrics_is_not_judged(label, text):
+    assert gate.platform_job_name_contract(gate.parse_scrape_jobs(text)) == [], label
+
+
+def test_the_service_name_relabel_does_not_name_a_static_job():
+    # no Kubernetes SD, no __meta_kubernetes_service_name: `job` is written empty
+    text = _PLATFORM_STATIC.replace('job_name: "threshold-exporter"', 'job_name: "x"') + (
+        "    relabel_configs:\n      - source_labels: [__meta_kubernetes_service_name]\n"
+        "        target_label: job\n")
+    errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(text))
+    assert any(e.startswith("PLATFORM-JOB-NAME") for e in errors), errors
+
+
+def test_a_job_named_by_the_service_name_relabel_keeps_the_contract():
+    text = _PLATFORM_SD.replace('job_name: "tenant-api"', 'job_name: "platform-components"') + (
+        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: job\n")
+    assert gate.platform_job_name_contract(gate.parse_scrape_jobs(text)) == []
+
+
+def test_a_static_group_job_label_names_the_job():
+    # static_configs[].labels.job overrides job_name for that group's targets
+    text = _PLATFORM_STATIC.replace('job_name: "threshold-exporter"', 'job_name: "x"') + (
+        "        labels:\n          job: threshold-exporter\n")
+    assert gate.platform_job_name_contract(gate.parse_scrape_jobs(text)) == []
+    wrong = text.replace("job: threshold-exporter", "job: dynamic-thresholds")
+    errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(wrong))
+    assert any("'dynamic-thresholds'" in e for e in errors), errors
+
+
+def test_a_relabel_onto_job_overrides_the_group_label():
+    text = _PLATFORM_STATIC + (
+        "        labels:\n          job: threshold-exporter\n"
+        "    relabel_configs:\n      - target_label: job\n        replacement: other\n")
+    errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(text))
+    assert any("'other'" in e for e in errors), errors
+
+
+def test_a_static_target_in_a_service_named_job_is_still_judged():
+    # a job mixing Kubernetes SD (named by the Service) with a static target:
+    # the static target has no Service-name meta label, so its job is empty
+    text = _PLATFORM_SD.replace('job_name: "tenant-api"', 'job_name: "platform-components"') + (
+        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: job\n"
+        "    static_configs:\n      - targets: [\"threshold-exporter:8080\"]\n")
+    errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(text))
+    assert [e for e in errors if "threshold-exporter" in e and "tenant-api" not in e], errors
+
+
+@pytest.mark.parametrize("relabel", [
+    "      - action: labeldrop\n        regex: job\n",
+    "      - action: labelkeep\n        regex: instance\n",
+])
+def test_a_job_label_dropped_by_relabel_is_red(relabel):
+    text = _PLATFORM_STATIC + "    relabel_configs:\n" + relabel
+    errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(text))
+    assert any("set from a source label" in e or "None" in e for e in errors), errors
+
+
+# ── platform Services by address, and tenant jobs keeping them (#4582) ─────
+
+def test_a_platform_service_scraped_by_its_address_is_red():
+    # the VIP is one target for every replica: a dead one never reads up 0 and
+    # ThresholdExporterTooFewReplicas (count of up == 1 below 2) fires for a healthy pair
+    errors = gate.platform_scrape_contract(gate.parse_scrape_jobs(_PLATFORM_STATIC))
+    assert [e for e in errors if e.startswith("PLATFORM-STATIC-TARGET")], errors
+    # ... by name through Kubernetes SD it is not an address
+    assert not [e for e in gate.platform_scrape_contract(gate.parse_scrape_jobs(_PLATFORM_SD))
+                if e.startswith("PLATFORM-STATIC-TARGET")]
+
+
+def test_the_repo_config_keeps_the_platform_contract():
+    assert gate.platform_scrape_contract(gate.load_repo_jobs()) == []
+
+
+_TENANT_JOB = (
+    "scrape_configs:\n"
+    "  - job_name: \"tenant-exporters\"\n"
+    "    kubernetes_sd_configs:\n"
+    "      - role: endpointslice\n"
+    "    relabel_configs:\n"
+    "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]\n"
+    "        action: keep\n        regex: \"true\"\n"
+    "      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]\n"
+    "        action: drop\n        regex: \"platform\"\n"
+    "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]\n"
+    "        action: keepequal\n        target_label: __meta_kubernetes_endpointslice_port\n"
+    "      - source_labels: [__meta_kubernetes_namespace]\n        target_label: tenant\n")
+
+
+def test_a_tenant_job_keeping_platform_services_is_red_beside_the_platform_job():
+    (platform,) = [j for j in gate.load_repo_jobs() if j["platform_label"] == "keep"]
+    (tenant,) = gate.parse_scrape_jobs(_TENANT_JOB)
+    assert gate.platform_scrape_contract([tenant, platform]) == []
+    drop = ("      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]\n"
+            "        action: drop\n        regex: \"platform\"\n")
+    (keeping,) = gate.parse_scrape_jobs(_TENANT_JOB.replace(drop, ""))
+    errors = gate.platform_scrape_contract([keeping, platform])
+    assert [e for e in errors if e.startswith("PLATFORM-DOUBLE-SCRAPE")], errors

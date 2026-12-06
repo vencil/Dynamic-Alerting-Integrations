@@ -37,8 +37,7 @@
 #       ├── patch_config.py
 #       ├── alert_quality.py
 #       ├── policy_engine.py
-#       ├── cardinality_forecasting.py
-#       └── metric-dictionary.yaml
+#       └── cardinality_forecasting.py
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -310,12 +309,15 @@ TOOL_FILES=(
     # ops/generate_rule_pack_split. Imports _lib_consumer_read (above).
     _lib_metric_sources.py
     # Data files
-    metric-dictionary.yaml
     # #719 — SoT map read by _observed_map_lib.py via same-dir lookup
     # (DEFAULT_MAP_PATH); without it load_observed_map() raises and
     # threshold-recommend / threshold-govern exit 2 (#3017), so it MUST ship
     # with the lib.
     ops/metric_observed_map.yaml
+    # #4387 — read by _lib_metric_sources.declared_labels via same-dir lookup
+    # (METRIC_LABELS_FILE); without it tenant_presence raises, so it MUST
+    # ship with the lib.
+    metric_labels.json
 )
 
 for f in "${TOOL_FILES[@]}"; do

@@ -38,7 +38,6 @@ none. A refusal, or no usable da-guard ($DA_GUARD_BINARY / PATH), is exit 2
 with nothing written but the output directory itself.
 """
 import argparse
-import hashlib
 import math
 import os
 import random
@@ -190,14 +189,22 @@ def _gen_dimensional_key(rng: random.Random, metric: str) -> str:
 
 
 def _gen_receiver(rng: random.Random, tenant_id: str) -> dict:
-    """Generate a routing receiver configuration."""
+    """Generate a routing receiver configuration.
+
+    Every credential is a Secret reference (`{secret: {key: …}}`, the
+    tenant's own Secret), never a literal: the generator refuses a literal
+    under --validate (#1560, `credential_plaintext`), so a tree with one
+    is not one a customer can run, and `measure_judgement_budget.py` stops
+    before Alertmanager's loader on it (#3354).
+    `test_a_synthetic_v2_tree_passes_the_generators_validate` holds the two
+    together."""
     rtype = rng.choice(RECEIVER_TYPES)
-    base = {"type": rtype}
+    base: dict[str, Any] = {"type": rtype}
     if rtype == "webhook":
         base["url"] = f"https://hooks.example.com/{tenant_id}/alerts"
         base["send_resolved"] = rng.choice([True, False])
     elif rtype == "slack":
-        base["api_url"] = "https://hooks.slack.com/services/T00/B00/xxxx"
+        base["api_url"] = {"secret": {"key": "slack-api-url"}}
         base["channel"] = f"#alerts-{tenant_id}"
         base["send_resolved"] = True
     elif rtype == "email":
@@ -205,10 +212,10 @@ def _gen_receiver(rng: random.Random, tenant_id: str) -> dict:
         base["smarthost"] = "smtp.example.com:587"
         base["from"] = "alerting@example.com"
     elif rtype == "teams":
-        base["webhook_url"] = f"https://outlook.office.com/webhook/{tenant_id}"
+        base["webhook_url"] = {"secret": {"key": "teams-webhook-url"}}
         base["send_resolved"] = True
     elif rtype == "pagerduty":
-        base["routing_key"] = hashlib.md5(tenant_id.encode(), usedforsecurity=False).hexdigest()[:24]
+        base["routing_key"] = {"secret": {"key": "pagerduty-routing-key"}}
         base["severity"] = "critical"
     return base
 

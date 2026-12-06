@@ -78,21 +78,22 @@ def test_no_full_set_probe_carries_a_template_string(full):
 def test_a_templated_non_tenant_label_is_probed_as_a_placeholder(tmp_path):
     p = _pack(tmp_path, "      severity: warning\n"
                         "      component: \"{{ $labels.job }}\"\n")
-    (ident,) = _VALIDATE.platform_alert_identities(p)
+    # #4264: an expr that may keep `tenant` is probed with and without it.
+    idents = _VALIDATE.platform_alert_identities(p)
     rule = {"source_matchers": ['tenant=~".+"'],
             "target_matchers": ['alertname="Templated"', 'component=~"[a-z0-9-]+"']}
-    assert _VALIDATE.find_tenant_silenceable_platform_inhibits([rule], (ident,))
+    assert _VALIDATE.find_tenant_silenceable_platform_inhibits([rule], idents)
 
 
 def test_control_a_literal_label_value_is_kept_as_is(tmp_path):
     p = _pack(tmp_path, "      severity: warning\n"
                         "      component: exporter\n")
-    (ident,) = _VALIDATE.platform_alert_identities(p)
-    assert ident["component"] == "exporter"
+    idents = _VALIDATE.platform_alert_identities(p)
+    assert idents and all(i["component"] == "exporter" for i in idents)
     rule = {"source_matchers": ['tenant=~".+"'],
             "target_matchers": ['alertname="Templated"', 'component="other"']}
     assert not _VALIDATE.find_tenant_silenceable_platform_inhibits(
-        [rule], (ident,))
+        [rule], idents)
 
 
 def test_a_templated_tenant_is_re_probed_with_a_pinned_literal(tmp_path):
@@ -138,8 +139,8 @@ def test_output_configmap_refuses_the_issue_rule(full, monkeypatch, capsys,
 
 def test_a_partial_template_keeps_its_literal_part(tmp_path):
     p = _pack(tmp_path, "      component: \"exp-{{ $labels.job }}\"\n")
-    (ident,) = _VALIDATE.platform_alert_identities(p)
-    assert ident["component"] == "exp-any-tenant"
+    idents = _VALIDATE.platform_alert_identities(p)
+    assert idents and all(i["component"] == "exp-any-tenant" for i in idents)
     rule = {"source_matchers": ['tenant=~".+"'],
             "target_matchers": ['alertname="Templated"', 'component=~"exp-.+"']}
-    assert _VALIDATE.find_tenant_silenceable_platform_inhibits([rule], (ident,))
+    assert _VALIDATE.find_tenant_silenceable_platform_inhibits([rule], idents)

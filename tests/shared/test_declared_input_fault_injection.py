@@ -381,17 +381,6 @@ LIVE.update({
         "live": _file((HOOK / "fixtures" / "lint-policy" / "policy.yaml")
                       .read_text(encoding="utf-8")),
     },
-    # Tenants with custom_ thresholds: the shipped dictionary matches them
-    # exactly; an empty one leaves only the prefix heuristic. (One file, not
-    # a conf.d: a tracked `_defaults*` tree is a root the reachability gate
-    # pins.)
-    "analyze-gaps --metric-dictionary": {
-        "argv": ["--tenant-config",
-                 str(HOOK / "fixtures" / "analyze-gaps-metric-dictionary" / "tenants.yaml"),
-                 "--metric-dictionary", "{F}", "--json"],
-        "live": _file((REPO / "scripts" / "tools" / "metric-dictionary.yaml")
-                      .read_text(encoding="utf-8")),
-    },
 })
 
 # ── group C: documents ──
@@ -674,13 +663,13 @@ LIVE.update({
     # #4226: one alert migrated, against none.
     "migrate input_file": {
         "argv": ["{F}", "-o", "{BOX}/out", "--dry-run", "--tenant", "t1", "--owner", "team",
-                 "--expiry", "2099-12-31", "--no-dictionary"],
+                 "--expiry", "2099-12-31"],
         "live": _file(_PACK_ONE), "minimal": _file("groups: []\n"),
     },
     # The self-lint's policy: it admits the migrated rule, or denies its rate().
     "migrate --policy": {
         "argv": ["{BOX}/rules.yml", "-o", "{BOX}/out", "--dry-run", "--tenant", "t1",
-                 "--owner", "team", "--expiry", "2099-12-31", "--no-dictionary",
+                 "--owner", "team", "--expiry", "2099-12-31",
                  "--policy", "{F}"],
         "box": {"rules.yml": _file("groups:\n  - name: g\n    rules:\n      - alert: HighErr\n"
                                    "        expr: rate(errors_total[5m]) > 1\n")},

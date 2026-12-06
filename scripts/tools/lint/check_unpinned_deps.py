@@ -83,10 +83,6 @@ BASELINE_ALLOWLIST: List[_Alw] = [
          'benchstat@latest"',
          "hint text inside an echo, not an install (the real benchstat "
          "install in bench-gate-release.yaml is pinned)."),
-    _Alw(".github/workflows/commitlint.yaml",
-         "npm install --save-dev @commitlint/cli",
-         "dev-tool global without a lockfile; pinning npm globals is a "
-         "documented #1158 follow-up."),
     _Alw(".github/workflows/docs-ci.yaml",
          "npm install -g @mermaid-js/mermaid-cli",
          "dev-tool global without a lockfile; pinning npm globals is a "

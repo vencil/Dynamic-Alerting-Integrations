@@ -33,6 +33,9 @@ mod = importlib.util.module_from_spec(_spec)
 sys.modules["check_codename_gate"] = mod
 _spec.loader.exec_module(mod)
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _bypass_shapes import SHAPES, issue_table  # noqa: E402
+
 
 # ============================================================
 # compile_template
@@ -401,6 +404,15 @@ def test_main_ci_bypass_flips_leak_to_pass(tmp_path, monkeypatch):
     assert rc == 0  # author-acknowledged bypass turns hard-fail into exit 0
 
 
+@pytest.mark.parametrize("shape", SHAPES)
+def test_main_ci_hidden_or_malformed_bypass_keeps_leak_red(tmp_path, monkeypatch, shape):
+    """#4442: the shared parser's four loose shapes do not waive the gate."""
+    rc = _drive_main(monkeypatch, tmp_path, "mentions TD-42 intentionally",
+                     argv=["--ci"], internal=["TD-{N}"],
+                     pr_body=issue_table("codename-gate")[shape])
+    assert rc == 1
+
+
 def test_main_strict_blocks_on_unregistered(tmp_path, monkeypatch):
     # Phase C readiness: --strict promotes unregistered shape tokens to hard.
     # internal set is non-empty (else main() early-returns 2).
@@ -421,3 +433,21 @@ def test_main_returns_2_on_empty_internal(tmp_path, monkeypatch):
     # renamed / removed), never a silent pass.
     rc = _drive_main(monkeypatch, tmp_path, "anything", argv=["--ci"], internal=[])
     assert rc == 2
+
+
+def test_portal_is_read_with_layer_1s_scope_and_parser():
+    """#4402: Layer 2 scans the portal too, with Layer 1's own functions — the
+    bundle's shipped files (iter_files) read through the parser
+    (extract_visible_text), never line by line. The end-to-end cases (comments
+    not leaks, visible text and JSON strings leaks, no inputs exit 2) are in
+    test_check_codename_leak_portal.py."""
+    import check_codename_leak as ccl
+    assert ccl.PORTAL_ROOT in mod.DEFAULT_SCAN_PATHS
+    assert mod.iter_files is ccl.iter_files
+    assert mod.extract_visible_text is ccl.extract_visible_text
+    assert mod.is_portal_file is ccl.is_portal_file
+
+
+def test_portal_lines_keep_the_file_line_numbers():
+    nodes = [(3, 5, "`a\nWave 2\nc`", 1, 5), (9, 9, '"x"')]
+    assert mod.portal_lines(nodes) == [(3, "`a"), (4, "Wave 2"), (5, "c`"), (9, '"x"')]

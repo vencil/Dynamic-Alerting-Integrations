@@ -74,7 +74,7 @@ OUT_FILE = "_dx_out.txt"
 # was about. Distribution names are checked via importlib.metadata, so no
 # fragile dist-name → import-name mapping is needed (pyyaml → yaml etc.).
 DOCTOR_SKIP_ENV = "VIBE_SKIP_DC_DOCTOR"
-_DOCTOR_STAMP_DIR = "/tmp"
+_DOCTOR_STAMP_DIR = "/tmp"  # nosec B108  # a path inside the dev container, tested with `docker exec test -f`
 
 
 def _declared_packages() -> set[str] | None:

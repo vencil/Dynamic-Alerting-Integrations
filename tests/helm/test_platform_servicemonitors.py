@@ -46,9 +46,10 @@ _LABEL = "dynamic-alerting.io/scrape"
 _SERVICE_KIND = re.compile(r"^kind:\s*Service\s*$", re.MULTILINE)
 _BASELINE = ["-f", str(_REPO / "tests" / "helm" / "tenant_api_render_baseline.yaml")]
 _VECTOR_ON = ["--set", "metrics.enabled=true",
-              "--set", "tenantProjections[0].tenantId=tenant-alpha",
-              "--set", "tenantProjections[0].accountId=1000",
-              "--set", "projectionGate.registry.configMapName=test-registry"]
+              "--set", "logProjection.enabled=true",
+              "--set", "logProjection.state.namespace=tenant-api",
+              "--set", "logProjection.confd.namespace=monitoring",
+              "--set", "logProjection.generator.image.tag=v9.9.9"]
 
 # chart -> `helm template` args turning on every platform Service AND its
 # ServiceMonitor. Must cover exactly the derived chart set.

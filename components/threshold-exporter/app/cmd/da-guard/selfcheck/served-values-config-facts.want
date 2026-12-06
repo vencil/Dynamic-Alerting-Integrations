@@ -1,0 +1,47 @@
+{
+  "schema": "da-guard.served-values/v7",
+  "config_hash": "52288814bb386bd985ea1713ac5b51d1e5c4ff7ada90fa3bf2d45f08e309bcb8",
+  "parse_failed": [],
+  "skipped": [],
+  "unreadable": [],
+  "tenants": {
+    "t1": {
+      "custom_alerts": [
+        {
+          "index": 0,
+          "spec": {
+            "metric": "qd",
+            "name": "q_high",
+            "op": "\u003e",
+            "recipe": "threshold",
+            "threshold": "100",
+            "window": "5m"
+          },
+          "status": "served",
+          "recipe_id": "threshold__qd__gt__w5m__for1m",
+          "severities": [
+            "warning"
+          ],
+          "finding": null
+        }
+      ],
+      "custom_alerts_finding": null,
+      "metadata": {
+        "domain": "",
+        "environment": "",
+        "groups": [],
+        "owner": "",
+        "region": "",
+        "runbook_url": "",
+        "tags": [],
+        "tier": ""
+      },
+      "expected_exporters": [],
+      "severity_dedup": "enable"
+    }
+  },
+  "unread_keys": [],
+  "root_defaults_refused": [],
+  "severity_dedup_problems": [],
+  "severity_dedup_schedules": []
+}

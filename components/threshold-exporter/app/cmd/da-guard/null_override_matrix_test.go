@@ -13,7 +13,7 @@ package main
 //  1. the walker's per-threshold value (`da-guard effective`: the
 //     effective_config spelling whose key_sources layer is highest) is the
 //     model's: the topmost layer writing a non-null value;
-//  2. /metrics (servedValues over LoadDirReport — exactly `da-guard
+//  2. /metrics (servedValues over LoadDirReportAt — exactly `da-guard
 //     served-values`, the collector's own Gather) serves that same value
 //     when the root declares the threshold. When the root does not (absent,
 //     or — the #2518 root cell — null), nothing is served, and a value the
@@ -101,11 +101,12 @@ func nullMatrixObserve(t *testing.T, dir, tenantKey string) nullMatrixObs {
 	t.Helper()
 	var o nullMatrixObs
 
-	cfg, rep, err := config.LoadDirReport(dir, log.New(io.Discard, "", 0))
+	at := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
+	cfg, rep, _, err := config.LoadDirReportWrittenAt(dir, log.New(io.Discard, "", 0), at) // the instant served (#4436)
 	if err != nil {
-		t.Fatalf("LoadDirReport: %v", err)
+		t.Fatalf("LoadDirReportWrittenAt: %v", err)
 	}
-	sv, err := servedValues(cfg, time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC), rep.Undeliverable, false, nil, nil)
+	sv, err := servedValues(cfg, at, rep.Undeliverable, false, nil, nil)
 	if err != nil {
 		t.Fatalf("servedValues: %v", err)
 	}
@@ -217,7 +218,7 @@ func TestGuard_NullOverrideIsNoWriteOnEveryLayer(t *testing.T) {
 						// fast-path), so a cell reads the tree a fresh TempDir
 						// would have given it (#3180). Cost of the full run: 8125
 						// cells over 625 trees (13 tenant states each; `-short`
-						// 7), each cell one LoadDirReport + one EffectiveTree +
+						// 7), each cell one LoadDirReportAt + one EffectiveTree +
 						// one guard run.
 						dir := t.TempDir()
 						testutil.WriteTree(t, dir, files)

@@ -106,7 +106,7 @@ except Exception:  # pragma: no cover - compat shim optional
         pass
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 import _lib_parse_cache  # noqa: E402
-from _lib_parse_tree import FileUnreadable  # noqa: E402
+from _lib_parse_tree import FileUnreadable, scratch_root  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
@@ -178,8 +178,7 @@ _UINT32_MAX = 2**32 - 1
 def _read_registry(data: bytes) -> object:
     """*data* as yaml.v3 reads it (``da-guard parse-tree`` file mode).
     Raises FileUnreadable and ParseTreeError (no usable da-guard)."""
-    import tempfile  # noqa: PLC0415
-    with tempfile.TemporaryDirectory(prefix="da-account-registry-") as empty:
+    with scratch_root("da-account-registry-") as empty:
         return _lib_parse_cache.read_text_as(empty, _BLOB_NAME, data)
 
 

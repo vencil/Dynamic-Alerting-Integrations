@@ -245,10 +245,7 @@ revokedSet:
 # 3. SUCCESS IS SILENCE, so "healthy" and "the check was removed" are
 #    observationally identical: `mode: off`, an init-container edited out of a
 #    live Deployment, or a broken log hop all look like a clean mount. There is
-#    no positive heartbeat. helm/vector's `projection-gate` has the same shape
-#    and answers it with a ValidatingAdmissionPolicy
-#    (k8s/03-monitoring/validatingadmissionpolicy-projection-gate.yaml); nothing
-#    equivalent guards this one yet.
+#    no positive heartbeat, and nothing guards it yet.
 # 4. IT ADDS AN IMAGE-PULL DEPENDENCY to a pod that had none. If busybox is
 #    unreachable (private registry not mirrored, rate limit, bad digest) the pod
 #    wedges in `Init:ImagePullBackOff` in EVERY mode, warn included — a rolling

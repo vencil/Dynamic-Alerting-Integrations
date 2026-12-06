@@ -76,6 +76,8 @@ tests:
               tenant: db-a
               pack: mariadb
             exp_annotations:
+              platform_summary: "[] db-a: no mariadb exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
+              platform_summary_zh: "[] db-a：mariadb exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant db-a (mariadb)"
               summary_zh: "租戶 db-a (mariadb) 的 exporter 缺席"
               description: "No mariadb exporter of tenant db-a has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs mariadb, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
@@ -122,6 +124,8 @@ tests:
               tenant: db-a
               pack: mariadb
             exp_annotations:
+              platform_summary: "[] db-a: no mariadb exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
+              platform_summary_zh: "[] db-a：mariadb exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant db-a (mariadb)"
               summary_zh: "租戶 db-a (mariadb) 的 exporter 缺席"
               description: "No mariadb exporter of tenant db-a has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs mariadb, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."
@@ -177,6 +181,8 @@ tests:
               tenant: db-a
               pack: mariadb
             exp_annotations:
+              platform_summary: "[] db-a: no mariadb exporter has answered a scrape for 3m — its alerts are blind; check the exporter pod and scrape target, or _expected_exporters"
+              platform_summary_zh: "[] db-a：mariadb exporter 已 3 分鐘沒有回應抓取 — 它的告警不會響；請查 exporter pod 與抓取目標，或 _expected_exporters"
               summary: "Exporter absent for tenant db-a (mariadb)"
               summary_zh: "租戶 db-a (mariadb) 的 exporter 缺席"
               description: "No mariadb exporter of tenant db-a has answered a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent; other exporter kinds of the tenant may still be up). Either the exporter pod is down (up=0, Service alive) or the tenant's scrape target was removed (series absent). If the tenant no longer runs mariadb, remove it from _expected_exporters; if the tenant was de-provisioned, remove its conf.d entry too (otherwise this is a stale-config false positive)."

@@ -1,6 +1,6 @@
 package main
 
-// config.LoadDir + OperationalStatesAt against the exporter itself (#1988).
+// config.LoadDirAt + OperationalStatesAt against the exporter itself (#1988).
 //
 // ⛔ THE ORACLE IS THE SCRAPE, NOT A RESOLVER CALL. One side loads the tree
 // through ConfigManager and reads user_silent_mode / da_config_event /
@@ -25,6 +25,7 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
@@ -54,6 +55,10 @@ func writeConfTree(t *testing.T, dir string, files map[string]string) {
 func scrapedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 	t.Helper()
 	mgr := NewConfigManagerWithDebounce(dir, 0)
+	// Loaded and scraped at fixedNow, the instant sharedView reads at: the
+	// fixture's `expires:` would otherwise be judged at the wall clock on
+	// this side only, and t-future's 2999 expiry would split the two (#4436).
+	mgr.SetClock(clockwork.NewFakeClockAt(fixedNow))
 	fresh, _ := freshMetrics(t)
 	mgr.SetMetrics(fresh)
 	mgr.SetLogger(log.New(io.Discard, "", 0))
@@ -107,12 +112,13 @@ func scrapedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 // sharedView is what a reader outside package main computes.
 func sharedView(t *testing.T, dir string) (operationalView, *ThresholdConfig) {
 	t.Helper()
-	cfg, parseFailed, err := config.LoadDir(dir, nil)
+	// Built for the instant it is read at, as the scrape side is (#4436).
+	cfg, parseFailed, err := config.LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
-		t.Fatalf("config.LoadDir: %v", err)
+		t.Fatalf("config.LoadDirAt: %v", err)
 	}
 	if parseFailed != nil {
-		t.Fatalf("config.LoadDir reported parse failures on a tree without any: %v", parseFailed)
+		t.Fatalf("config.LoadDirAt reported parse failures on a tree without any: %v", parseFailed)
 	}
 	ops := cfg.OperationalStatesAt(fixedNow)
 	view := operationalView{States: ops.ByTenant(cfg), ExpiredSilences: []string{}}
@@ -172,12 +178,12 @@ func TestLoadDirOperationalStatesMatchTheScrape(t *testing.T) {
 			shared, loadedCfg := sharedView(t, dir)
 
 			if !reflect.DeepEqual(scraped, shared) {
-				t.Errorf("LoadDir + OperationalStatesAt disagrees with the scrape\n scrape: %+v\n shared: %+v", scraped, shared)
+				t.Errorf("LoadDirAt + OperationalStatesAt disagrees with the scrape\n scrape: %+v\n shared: %+v", scraped, shared)
 			}
 			// The states agreeing could hide two different configs that happen
 			// to resolve alike on this fixture; the config itself must match.
 			if !sameThresholdConfig(managerCfg, loadedCfg) {
-				t.Errorf("config.LoadDir built a different ThresholdConfig from ConfigManager.Load")
+				t.Errorf("config.LoadDirAt built a different ThresholdConfig from ConfigManager.Load")
 			}
 			// Guard against a vacuous pass: the fixture must light up every
 			// channel the comparison reads.
@@ -200,7 +206,7 @@ func TestLoadDirOperationalStatesMatchTheScrape(t *testing.T) {
 	}
 }
 
-// ⛔ W1 (#1988): LoadDir skips a file that does not parse — as the exporter
+// ⛔ W1 (#1988): LoadDirAt skips a file that does not parse — as the exporter
 // does — and returns nil error, so its parse-failure list is the only thing
 // that tells a caller "this file is broken" apart from "there is no such
 // tenant". The oracle is again the exporter itself: the files it counts on
@@ -222,6 +228,9 @@ func TestLoadDirParseFailuresMatchTheExporterCounter(t *testing.T) {
 	writeConfTree(t, dir, files)
 
 	mgr := NewConfigManagerWithDebounce(dir, 0)
+	// The instant LoadDirAt below builds for (#4458): the two configs are
+	// compared whole, so both sides decide `expires:` at one instant.
+	mgr.SetClock(clockwork.NewFakeClockAt(fixedNow))
 	fresh, reg := freshMetrics(t)
 	mgr.SetMetrics(fresh)
 	mgr.SetLogger(log.New(io.Discard, "", 0))
@@ -246,25 +255,25 @@ func TestLoadDirParseFailuresMatchTheExporterCounter(t *testing.T) {
 		}
 	}
 
-	cfg, parseFailed, err := config.LoadDir(dir, nil)
+	cfg, parseFailed, err := config.LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
-		t.Fatalf("config.LoadDir: %v", err)
+		t.Fatalf("config.LoadDirAt: %v", err)
 	}
 	reported := map[string]bool{}
 	for _, key := range parseFailed {
 		reported[path.Base(key)] = true
 	}
 	if !reflect.DeepEqual(counted, reported) {
-		t.Errorf("LoadDir's parse failures disagree with the exporter's counter\n counter: %v\n LoadDir: %v", counted, parseFailed)
+		t.Errorf("LoadDirAt's parse failures disagree with the exporter's counter\n counter: %v\n LoadDirAt: %v", counted, parseFailed)
 	}
 	want := []string{"_profiles.yaml", "t-broken-shape.yaml", "t-broken-syntax.yaml", "team/_defaults.yaml"}
 	if !reflect.DeepEqual(parseFailed, want) {
-		t.Errorf("LoadDir parse failures = %v, want %v (scan keys, sorted)", parseFailed, want)
+		t.Errorf("LoadDirAt parse failures = %v, want %v (scan keys, sorted)", parseFailed, want)
 	}
 	// Skipped, not fatal: the rest of the tree still loads, and loads as the
 	// exporter loaded it.
 	if !sameThresholdConfig(mgr.GetConfig(), cfg) {
-		t.Errorf("config.LoadDir built a different ThresholdConfig from ConfigManager.Load on a tree with broken files")
+		t.Errorf("config.LoadDirAt built a different ThresholdConfig from ConfigManager.Load on a tree with broken files")
 	}
 	if _, ok := cfg.Tenants["t-plain"]; !ok {
 		t.Errorf("a broken sibling took down a valid tenant: t-plain missing")

@@ -101,7 +101,7 @@
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["name", "image", "tag", "digest", "flags", "server", "states"],
+                "required": ["name", "image", "tag", "digest", "flags", "states"],
                 "properties": {
                   "name": {"type": "string", "minLength": 1, "pattern": "^[^\\s]+$"},
                   "image": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._/-]*$"},
@@ -110,11 +110,39 @@
                   "flags": {
                     "type": "array",
                     "uniqueItems": true,
-                    "items": {"type": "string", "pattern": "^--[A-Za-z0-9][^\\s]*$"},
-                    "description": "Command-line flags the exporter is started with, beyond its defaults. [] = defaults only."
+                    "items": {"type": "string", "pattern": "^--([A-Za-z0-9][^\\s]*)?$"},
+                    "description": "Command-line flags the exporter is started with, beyond its defaults, in order. [] = defaults only. A bare `--` is the end-of-options separator some servers need before setting overrides (clickhouse-server)."
+                  },
+                  "config": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {"type": "string", "pattern": "^\\S(?:[^\\n]*\\S)?(?![\\s\\S])"},
+                    "description": "Lines the server's own configuration file must hold, beyond its defaults, for an image that is its own server and takes the setting only from that file (rabbitmq.conf for RabbitMQ). Every deployment writes them; the capture writes exactly these lines to a file its driver's capture_config_args mounts where the server reads its configuration."
+                  },
+                  "jars": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["coordinates", "sha256"],
+                      "properties": {
+                        "coordinates": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+$"},
+                        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+                      }
+                    },
+                    "description": "The libraries an image that is its own server runs with, for a pack whose metrics come from a library inside the application rather than from an exporter process (JVM). Maven Central coordinates group:artifact:version and the jar's sha256: the jar itself is in the repo as scripts/ops/exporter_capture/<pack>/jars/<sha256>.jar (make exporter-capture-jars fetches it after a change); the capture copies each from there, refuses one that is missing or whose sha256 differs, and hands their directory to its driver's capture_jars_args. Every deployment that wants the pack's alerts has these libraries (other versions are not checked)."
+                  },
+                  "address_flag": {
+                    "type": "string",
+                    "pattern": "^--[A-Za-z0-9][A-Za-z0-9._-]*$",
+                    "description": "The flag that names the server to scrape, for an exporter that takes its target only as a flag (no environment variable, no usable default). Every deployment sets it, to its own server; the capture passes it the address its driver's capture_server_address prints."
                   },
                   "server": {
                     "type": "object",
+                    "description": "The server the exporter is pointed at. Absent when the image IS the server, serving /metrics itself (ClickHouse): the capture then starts that image alone.",
                     "additionalProperties": false,
                     "required": ["image", "tag", "digest"],
                     "properties": {

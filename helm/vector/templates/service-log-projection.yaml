@@ -1,0 +1,28 @@
+{{- $lp := .Values.logProjection | default dict }}
+{{- if $lp.enabled }}
+# log-projection generator metrics Service (da_log_projection_*). Prometheus's
+# `platform-components` job (role: endpointslice — every pod a target, #3483 —
+# any namespace, kept by the platform scrape label below plus the scrape
+# annotation, #1425) discovers and scrapes it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "vector.logProjection.name" . }}-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vector.logProjection.labels" . | nindent 4 }}
+    dynamic-alerting.io/scrape: platform
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: {{ $lp.generator.metricsPort | quote }}
+    prometheus.io/path: /metrics
+spec:
+  clusterIP: None
+  selector:
+    {{- include "vector.logProjection.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: proj-metrics
+      port: {{ $lp.generator.metricsPort }}
+      targetPort: proj-metrics
+      protocol: TCP
+{{- end }}

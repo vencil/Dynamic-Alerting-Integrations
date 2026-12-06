@@ -12,12 +12,15 @@ from __future__ import annotations
 import os
 import sys
 
+import pytest
+
 _TOOLS_DIR = os.path.join(
     os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
 )
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_env_bool_parsers as guard  # noqa: E402
+from _bypass_shapes import SHAPES, issue_table  # noqa: E402
 
 # Verbatim from components/tenant-api/cmd/server/main.go before #1624.
 PRE_1624_ENVBOOL = '''\
@@ -159,6 +162,15 @@ def test_main_bypass_tag_downgrades_to_ok(monkeypatch):
     )
     monkeypatch.setattr("sys.argv", ["prog", "--ci", "components/x/main.go"])
     assert guard.main() == guard.EXIT_OK
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_main_hidden_or_malformed_bypass_does_not_apply(monkeypatch, shape):
+    """#4442: the shared parser's four loose shapes keep this lint red."""
+    _stub_diff(monkeypatch, [(10, VIOLATION_LINE)])
+    monkeypatch.setenv("PR_BODY", issue_table(guard.LINT_NAME)[shape])
+    monkeypatch.setattr("sys.argv", ["prog", "--ci", "components/x/main.go"])
+    assert guard.main() == guard.EXIT_VIOLATION
 
 
 def test_main_bypass_for_a_different_lint_does_not_apply(monkeypatch):

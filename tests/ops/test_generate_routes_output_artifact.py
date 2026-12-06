@@ -29,20 +29,40 @@ OLD = "old routes\n"
 posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX modes / links")
 
 
-def _run(o: str, *, cwd: Path, stdout=subprocess.PIPE, preexec=None,
+# The shipped platform rules are read first (their ~100 KB rule file goes to a
+# scratch directory for da-read, and its failing write is a named rc 2 of its
+# own, #4296); only then is RLIMIT_FSIZE set, so the write that fails is -o's.
+_FSIZE_AFTER_PLATFORM_READ = """\
+import resource, runpy, signal, sys
+sys.path[:0] = [{ops!r}, {tools!r}]
+import _grar_validate
+_grar_validate.platform_alert_identities()
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+resource.setrlimit(resource.RLIMIT_FSIZE, ({limit}, {limit}))
+sys.argv = [{gar!r}, *sys.argv[1:]]
+runpy.run_path({gar!r}, run_name="__main__")
+"""
+
+
+def _run(o: str, *, cwd: Path, stdout=subprocess.PIPE,
          timeout: int = 300, mode: str = "--output-alertmanager",
-         unmeasured: bool = False) -> subprocess.CompletedProcess:
+         fsize_limit: "int | None" = None) -> subprocess.CompletedProcess:
     env = {**os.environ, "PYTHONUTF8": "1"}
-    if unmeasured:
+    if fsize_limit is not None:
         # A child under RLIMIT_FSIZE cannot save pytest-cov's data either: its
         # atexit traceback would land in the stderr asserted on (and leave a
         # corrupt .coverage.* behind). Not measured, then.
         env = {k: v for k, v in env.items()
                if not k.startswith(("COV_CORE_", "COVERAGE_"))}
+    program = [str(_GAR)]
+    if fsize_limit is not None:
+        program = ["-c", _FSIZE_AFTER_PLATFORM_READ.format(
+            ops=str(_GAR.parent), tools=str(_GAR.parent.parent), gar=str(_GAR),
+            limit=fsize_limit)]
     return subprocess.run(
-        [sys.executable, str(_GAR), "--config-dir", str(SEED), mode, "-o", o],
+        [sys.executable, *program, "--config-dir", str(SEED), mode, "-o", o],
         stdout=stdout, stderr=subprocess.PIPE, cwd=cwd, timeout=timeout,
-        preexec_fn=preexec, env=env)
+        env=env)
 
 
 def _err(r: subprocess.CompletedProcess) -> str:
@@ -74,16 +94,10 @@ def test_the_file_is_replaced_whole_and_ends_0600(tmp_path, existing):
 def test_a_failed_write_leaves_the_old_file_whole(tmp_path):
     """RLIMIT_FSIZE stops the write half way (EFBIG): the old file is what a
     reader still sees, and no tmp is left beside it."""
-    resource = pytest.importorskip("resource")
-    import signal
+    pytest.importorskip("resource")
     out = tmp_path / "am.yml"
     _old(out)
-
-    def limit():
-        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
-        resource.setrlimit(resource.RLIMIT_FSIZE, (64, 64))
-
-    r = _run(str(out), cwd=tmp_path, preexec=limit, unmeasured=True)
+    r = _run(str(out), cwd=tmp_path, fsize_limit=64)
     err = _err(r)
     assert r.returncode == 2, err
     assert f"ERROR: cannot write {out}: " in err and "check the value given to -o/--output" in err
@@ -160,15 +174,9 @@ def test_a_symlink_is_written_through_and_a_hard_link_is_detached(tmp_path):
 def test_a_control_character_in_the_path_is_escaped_in_the_error(tmp_path):
     """The path is operator argv: the ERROR line escapes it (#1538) on the
     write's failure path, not only the pre-check's."""
-    resource = pytest.importorskip("resource")
-    import signal
+    pytest.importorskip("resource")
     out = tmp_path / "a\x1b[31mX.yml"
-
-    def limit():
-        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
-        resource.setrlimit(resource.RLIMIT_FSIZE, (64, 64))
-
-    r = _run(str(out), cwd=tmp_path, preexec=limit, unmeasured=True)
+    r = _run(str(out), cwd=tmp_path, fsize_limit=64)
     err = _err(r)
     assert r.returncode == 2, err
     assert "ERROR: cannot write" in err

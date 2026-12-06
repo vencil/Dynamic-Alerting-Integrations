@@ -150,7 +150,7 @@ func TestNotServedUnconsumed_EffectiveTable(t *testing.T) {
 }
 
 // TestNotServedUnconsumed_IsWhatMetricsDoesNotServe measures each verdict on
-// the output: over the exporter's own build of the tree (LoadDir) resolved
+// the output: over the exporter's own build of the tree (LoadDirAt) resolved
 // with keys at every minute of the day a schedule changes (the rows
 // /metrics serves, ResolveAtWithKeys), a key the resolver records
 // unconsumed is served at no minute, and every key of tx's built map that is
@@ -161,7 +161,7 @@ func TestNotServedUnconsumed_IsWhatMetricsDoesNotServe(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			root := writeUnconsumedTree(t, tc.files)
-			cfg, _, err := LoadDir(root, log.New(io.Discard, "", 0))
+			cfg, _, err := LoadDirAt(root, log.New(io.Discard, "", 0), fixedNow)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -182,7 +182,7 @@ func TestNotServedUnconsumed_IsWhatMetricsDoesNotServe(t *testing.T) {
 				read(cfg.AtMinuteOfDay(m))
 			}
 			verdicts := cfg.ValuesNotServed(fixedNow)["tx"]
-			canonTx, _ := canonicalizeOverrides(cfg.Tenants["tx"])
+			canonTx := cfg.Tenants["tx"] // keyed canonically (#4253, #4413)
 			for k, sv := range canonTx {
 				if baseRowsSkipKey(k) {
 					continue

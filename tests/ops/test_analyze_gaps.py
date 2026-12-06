@@ -5,13 +5,10 @@ pytest style：使用 plain assert + conftest fixtures。
 
 驗證:
   1. extract_custom_metrics() — custom_ prefix 抽取
-  2. match_by_prefix() — Rule Pack prefix 匹配
-  3. token_overlap_score() — Jaccard token 相似度
-  4. tokenize() — metric name 分詞
-  5. analyze_gaps() — 完整 gap 分析流程（含 fuzzy match）
-  6. load_tenant_configs() — 配置載入
-  7. load_metric_dictionary() — metric dictionary 載入與反向索引
-  8. print_report() — 報表輸出格式
+  2. metric_pack() — registry metric_prefixes 的 pack 歸屬
+  3. analyze_gaps() — 由 rule pack 推導讀這個指標的平台告警（#4519，無字典）
+  4. load_tenant_configs() — 配置載入
+  5. print_report() — 報表輸出格式
   9. --tenant-config — da-guard parse-tree 檔案模式讀（#2906）：yes 是字串、
      日期原文、重複鍵 / 多文件 rc 2、缺 da-guard rc 2
 """
@@ -54,6 +51,20 @@ class TestExtractCustomMetrics:
         """空配置回傳空清單。"""
         assert ag.extract_custom_metrics({}) == []
 
+    @pytest.mark.parametrize("key,metric,tier", [
+        ("custom_mysql_global_status_threads_connected",
+         "mysql_global_status_threads_connected", "warning"),
+        # the critical tier of the same metric, not a metric of its own
+        ("custom_mysql_global_status_threads_connected_critical",
+         "mysql_global_status_threads_connected", "critical"),
+        # a dimension selector is not part of the metric name
+        ('custom_redis_queue_length{queue="tasks"}', "redis_queue_length", "warning"),
+        ('custom_redis_queue_length_critical{queue="tasks"}', "redis_queue_length", "critical"),
+    ], ids=["plain", "critical", "dimension", "critical-dimension"])
+    def test_the_raw_metric_and_tier(self, key, metric, tier):
+        [r] = ag.extract_custom_metrics({"db-a": {key: 1}})
+        assert (r["original_metric"], r["tier"]) == (metric, tier)
+
     def test_multiple_tenants(self):
         """多租戶正確抽取各自的 custom_ 指標。"""
         configs = {
@@ -65,203 +76,98 @@ class TestExtractCustomMetrics:
 
 
 # ============================================================
-# match_by_prefix
+# metric_pack
 # ============================================================
 
-class TestMatchByPrefix:
-    """match_by_prefix() Rule Pack 前綴匹配。"""
-
-    def test_mysql_prefix(self):
-        """mysql_ 前綴匹配到 mariadb pack。"""
-        pack, conf = ag.match_by_prefix("mysql_connections")
-        assert pack == "mariadb"
-        assert conf > 0
-
-    def test_pg_prefix(self):
-        """pg_ 前綴匹配到 postgresql pack。"""
-        pack, conf = ag.match_by_prefix("pg_stat_activity")
-        assert pack == "postgresql"
-
-    def test_redis_prefix(self):
-        """redis_ 前綴匹配到 redis pack。"""
-        pack, conf = ag.match_by_prefix("redis_memory_used")
-        assert pack == "redis"
-
-    def test_no_match(self):
-        """無匹配前綴回傳 (None, 0.0)。"""
-        pack, conf = ag.match_by_prefix("custom_unknown_metric")
-        assert pack is None
-        assert conf == 0.0
-
-    def test_case_insensitive(self):
-        """大小寫不敏感匹配。"""
-        pack, _ = ag.match_by_prefix("MySQL_Connections")
-        assert pack == "mariadb"
+class TestMetricPack:
+    """metric_pack()：registry metric_prefixes 的 pack 歸屬。"""
 
     @pytest.mark.parametrize("metric,pack", [
+        ("mysql_connections", "mariadb"),
+        ("pg_stat_activity", "postgresql"),
+        ("redis_memory_used", "redis"),
+        ("MySQL_Connections", "mariadb"),
         ("ClickHouseProfileEvents_Query", "clickhouse"),
         ("jvm_memory_used_bytes", "jvm"),
         ("nginx_connections_active", "nginx"),
-        # the heuristic ignores case, so an older exporter's lowercase
-        # `clickhouse_*` still hints at ClickHouse
+        # case is ignored, so an older exporter's lowercase `clickhouse_*`
+        # still lands in ClickHouse
         ("clickhouse_query_total", "clickhouse"),
         ("custom_unknown_metric", None),
     ])
     def test_the_pack_comes_from_the_registry_namespaces(self, metric, pack):
-        """#4270: the hand map had `clickhouse_` (ClickHouse's own /metrics
-        names are CamelCase) and no jvm or nginx; the registry's
-        metric_prefixes have all."""
-        assert ag.match_by_prefix(metric)[0] == pack
+        """#4270: the registry's metric_prefixes, not a hand map."""
+        assert ag.metric_pack(metric) == pack
 
 
 # ============================================================
-# tokenize
+# analyze_gaps（#4519：由 rule pack 推導，無字典）
 # ============================================================
 
-class TestTokenize:
-    """tokenize() metric name 分詞。"""
+def _cm(original, value=1):
+    return {"tenant": "db-a", "metric_key": f"custom_{original}", "value": value,
+            "original_metric": original}
 
-    def test_underscore_split(self):
-        """底線分隔正確分詞。"""
-        tokens = ag.tokenize("mysql_connections_total")
-        assert tokens == {"mysql", "connections", "total"}
-
-    def test_hyphen_split(self):
-        """連字號分隔正確分詞。"""
-        tokens = ag.tokenize("redis-memory-used")
-        assert tokens == {"redis", "memory", "used"}
-
-    def test_lowercase(self):
-        """分詞結果全部小寫。"""
-        tokens = ag.tokenize("MySQL_Connections")
-        assert all(t == t.lower() for t in tokens)
-
-    def test_single_word(self):
-        """單一詞彙正確分詞。"""
-        tokens = ag.tokenize("uptime")
-        assert tokens == {"uptime"}
-
-
-# ============================================================
-# token_overlap_score
-# ============================================================
-
-class TestTokenOverlapScore:
-    """token_overlap_score() Jaccard token 相似度。"""
-
-    def test_identical(self):
-        """完全相同 metric name 回傳 1.0。"""
-        assert ag.token_overlap_score("mysql_connections", "mysql_connections") == 1.0
-
-    def test_partial_overlap(self):
-        """部分重疊回傳 0 < score < 1。"""
-        score = ag.token_overlap_score("mysql_connections", "mysql_threads")
-        assert 0.0 < score < 1.0
-
-    def test_no_overlap(self):
-        """無重疊回傳 0.0。"""
-        assert ag.token_overlap_score("redis_memory", "kafka_topic") == 0.0
-
-    def test_empty_name(self):
-        """空名稱回傳 0.0。"""
-        assert ag.token_overlap_score("", "mysql") == 0.0
-
-
-# ============================================================
-# analyze_gaps
-# ============================================================
 
 class TestAnalyzeGaps:
-    """analyze_gaps() 完整 gap 分析流程。"""
+    """analyze_gaps()：讀這個指標的平台告警與它們比的鍵，全由 rule pack 推導。"""
 
-    def test_exact_match(self):
-        """字典精確匹配回傳 confidence=1.0。"""
-        custom_metrics = [{
-            "tenant": "db-a",
-            "metric_key": "custom_mysql_connections",
-            "value": 50,
-            "original_metric": "mysql_connections",
-        }]
-        metric_dict = {
-            "mysql_connections": {
-                "pack": "mariadb",
-                "description": "Active connections",
-                "golden_name": "mysql_connections",
-            }
-        }
-        results = ag.analyze_gaps(custom_metrics, metric_dict)
-        assert len(results) == 1
-        assert results[0]["match_type"] == "exact"
-        assert results[0]["confidence"] == 1.0
-        assert results[0]["best_match_pack"] == "mariadb"
+    def test_a_metric_a_platform_alert_reads(self):
+        readers = {"mysql_global_status_threads_connected":
+                   {"MariaDBHighConnections": ("mysql_connection_usage_percent",)}}.get
+        [r] = ag.analyze_gaps([_cm("mysql_global_status_threads_connected", 100)], readers)
+        assert r["coverage"] == ag.COVERAGE_READ
+        assert r["pack"] == "mariadb"
+        assert r["written"] == 100
+        [alert] = r["platform_alerts"]
+        assert alert["alert"] == "MariaDBHighConnections"
+        # the key's unit and default come from the registry: a connection
+        # count is not this key's percent, and the report says so
+        assert alert["keys"] == [{"key": "mysql_connection_usage_percent",
+                                  "unit": "% of max_connections", "default": 80}]
 
-    def test_prefix_match(self):
-        """前綴匹配回傳 confidence=0.7。"""
-        custom_metrics = [{
-            "tenant": "db-a",
-            "metric_key": "custom_mysql_slow_queries",
-            "value": 100,
-            "original_metric": "mysql_slow_queries",
-        }]
-        results = ag.analyze_gaps(custom_metrics, {})
-        assert len(results) == 1
-        assert results[0]["match_type"] == "prefix"
-        assert results[0]["best_match_pack"] == "mariadb"
+    def test_the_critical_tier_is_looked_up_by_its_metric(self, da_read_env):
+        """`custom_X_critical` is the critical threshold of X: the alerts
+        reading X answer it, against the real rule packs."""
+        [cm] = ag.extract_custom_metrics(
+            {"db-a": {"custom_mysql_global_status_threads_connected_critical": 95}})
+        [r] = ag.analyze_gaps([cm])
+        assert (r["coverage"], r["tier"]) == (ag.COVERAGE_READ, "critical")
+        assert "MariaDBHighConnectionsCritical" in {a["alert"] for a in r["platform_alerts"]}
 
-    def test_no_match(self):
-        """完全無匹配回傳 match_type=none。"""
-        custom_metrics = [{
-            "tenant": "db-a",
-            "metric_key": "custom_unknown_thing",
-            "value": 1,
-            "original_metric": "unknown_thing",
-        }]
-        results = ag.analyze_gaps(custom_metrics, {})
-        assert len(results) == 1
-        assert results[0]["match_type"] == "none"
-        assert "No official substitute" in results[0]["recommendation"]
+    def test_a_pack_metric_no_alert_reads(self):
+        [r] = ag.analyze_gaps([_cm("mysql_global_status_bogus")], lambda m: {})
+        assert (r["coverage"], r["pack"], r["platform_alerts"]) == (ag.COVERAGE_PACK, "mariadb", [])
 
-    def test_fuzzy_match(self):
-        """Token 重疊觸發 fuzzy match。"""
-        custom_metrics = [{
-            "tenant": "db-a",
-            "metric_key": "custom_mysql_conn_idle",
-            "value": 10,
-            "original_metric": "mysql_conn_idle",
-        }]
-        # 字典含共享 token 的 metric → 觸發 fuzzy 或 prefix
-        metric_dict = {
-            "mysql_conn_total": {
-                "pack": "mariadb",
-                "description": "Total connections",
-                "golden_name": "mysql_conn_total",
-            }
-        }
-        results = ag.analyze_gaps(custom_metrics, metric_dict)
-        assert len(results) == 1
-        assert results[0]["confidence"] >= 0.4
+    def test_a_metric_no_pack_claims(self):
+        [r] = ag.analyze_gaps([_cm("unknown_thing")], lambda m: {})
+        assert (r["coverage"], r["pack"]) == (ag.COVERAGE_NONE, None)
+
+    def test_unknown_rule_packs_are_refused_not_read_as_no_alert(self):
+        """alerts_reading_metric answers None when the rule packs cannot be
+        read: that is not "no platform alert reads it"."""
+        with pytest.raises(ag.RulePacksUnknown):
+            ag.analyze_gaps([_cm("mysql_global_status_threads_connected")], lambda m: None)
 
     def test_empty_custom_metrics(self):
-        """空輸入回傳空結果。"""
-        assert ag.analyze_gaps([], {}) == []
+        assert ag.analyze_gaps([], lambda m: None) == []
 
-    def test_high_confidence_recommendation(self):
-        """高信心度產生 'Consider official Rule Pack' 建議。"""
-        custom_metrics = [{
-            "tenant": "db-a",
-            "metric_key": "custom_mysql_uptime",
-            "value": 1,
-            "original_metric": "mysql_uptime",
-        }]
-        metric_dict = {
-            "mysql_uptime": {
-                "pack": "mariadb",
-                "description": "Uptime",
-                "golden_name": "mysql_uptime",
-            }
-        }
-        results = ag.analyze_gaps(custom_metrics, metric_dict)
-        assert "Consider official Rule Pack" in results[0]["recommendation"]
+    def test_the_default_readers_are_the_rule_packs(self, da_read_env):
+        """No injection: the real rule packs answer (the same question the
+        deleted dictionary answered by hand)."""
+        [r] = ag.analyze_gaps([_cm("mysql_global_status_threads_connected")])
+        assert "MariaDBHighConnections" in {a["alert"] for a in r["platform_alerts"]}
+
+
+class TestKeyFacts:
+    @pytest.mark.parametrize("key,unit,default", [
+        ("mysql_connection_usage_percent", "% of max_connections", 80),
+        # shipped off: no alert compares against it until the tenant sets it
+        ("redis_connected_clients", "count", None),
+        ("no_such_key", None, None),
+    ])
+    def test_unit_and_default_from_the_registry(self, key, unit, default):
+        assert ag.key_facts(key) == {"key": key, "unit": unit, "default": default}
 
 
 # ============================================================
@@ -485,63 +391,6 @@ class TestSingleFileReadsParseTree:
 
 
 # ============================================================
-# load_metric_dictionary
-# ============================================================
-
-class TestLoadMetricDictionary:
-    """load_metric_dictionary() metric dictionary 載入與反向索引。"""
-
-    def test_basic_load(self, config_dir):
-        """基本字典載入建立正確索引。"""
-        data = {
-            "mysql_connections": {
-                "rule_pack": "mariadb",
-                "description": "Active connections",
-                "original_metric": "mysql_global_status_connections",
-            }
-        }
-        path = write_yaml(config_dir, "dict.yaml",
-                          yaml.dump(data, default_flow_style=False))
-        result = ag.load_metric_dictionary(path)
-        assert "mysql_connections" in result
-        assert result["mysql_connections"]["pack"] == "mariadb"
-        # 反向索引原始 metric
-        assert "mysql_global_status_connections" in result
-        assert result["mysql_global_status_connections"]["golden_name"] == "mysql_connections"
-
-    def test_non_dict_entries_skipped(self, config_dir):
-        """非 dict 類型的條目被忽略。"""
-        data = {
-            "valid_metric": {"rule_pack": "test", "description": "OK"},
-            "invalid_metric": "just a string",
-        }
-        path = write_yaml(config_dir, "dict.yaml",
-                          yaml.dump(data, default_flow_style=False))
-        result = ag.load_metric_dictionary(path)
-        assert "valid_metric" in result
-        assert "invalid_metric" not in result
-
-    def test_missing_file_returns_empty(self):
-        """檔案不存在回傳空字典。"""
-        assert ag.load_metric_dictionary("/nonexistent/dict.yaml") == {}
-
-    def test_same_golden_and_original_no_duplicate(self, config_dir):
-        """golden_name 與 original_metric 相同時不重複索引。"""
-        data = {
-            "cpu_usage": {
-                "rule_pack": "kubernetes",
-                "description": "CPU usage",
-                "original_metric": "cpu_usage",
-            }
-        }
-        path = write_yaml(config_dir, "dict.yaml",
-                          yaml.dump(data, default_flow_style=False))
-        result = ag.load_metric_dictionary(path)
-        assert "cpu_usage" in result
-        assert len(result) == 1  # 不重複
-
-
-# ============================================================
 # print_report
 # ============================================================
 
@@ -554,59 +403,30 @@ class TestPrintReport:
         out = capsys.readouterr().out
         assert "No custom_ metrics found" in out
 
-    def test_report_contains_summary(self, capsys):
-        """報表包含統計摘要。"""
-        results = [{
-            "tenant": "db-a",
-            "custom_metric": "custom_cpu",
-            "original_metric": "cpu",
-            "written": 80,
-            "best_match_pack": "kubernetes",
-            "golden_name": "container_cpu",
-            "confidence": 1.0,
-            "match_type": "exact",
-            "recommendation": "Consider official Rule Pack 'kubernetes'",
-        }]
-        ag.print_report(results)
-        out = capsys.readouterr().out
-        assert "Rule Pack Gap Analysis" in out
-        assert "Exact match:" in out
-
-    def test_report_grouped_by_pack(self, capsys):
-        """報表按 pack 分組顯示。"""
+    def test_report_names_alerts_keys_units_and_defaults(self, capsys):
         results = [
-            {
-                "tenant": "db-a", "custom_metric": "custom_mysql_conn",
-                "original_metric": "mysql_conn", "written": 50,
-                "best_match_pack": "mariadb", "golden_name": "mysql_conn",
-                "confidence": 1.0, "match_type": "exact",
-                "recommendation": "Consider official Rule Pack 'mariadb'",
-            },
-            {
-                "tenant": "db-b", "custom_metric": "custom_redis_mem",
-                "original_metric": "redis_mem", "written": 70,
-                "best_match_pack": "redis", "golden_name": None,
-                "confidence": 0.7, "match_type": "prefix",
-                "recommendation": "Consider official Rule Pack 'redis'",
-            },
+            {"tenant": "db-a", "custom_metric": "custom_mysql_global_status_threads_connected",
+             "original_metric": "mysql_global_status_threads_connected", "written": 100,
+             "pack": "mariadb", "coverage": ag.COVERAGE_READ,
+             "platform_alerts": [{"alert": "MariaDBHighConnections", "keys": [
+                 {"key": "mysql_connection_usage_percent", "unit": "% of max_connections",
+                  "default": 80}]}]},
+            {"tenant": "db-b", "custom_metric": "custom_redis_bogus",
+             "original_metric": "redis_bogus", "written": 1, "pack": "redis",
+             "coverage": ag.COVERAGE_PACK, "platform_alerts": []},
+            {"tenant": "db-b", "custom_metric": "custom_node_load5",
+             "original_metric": "node_load5", "written": 3, "pack": None,
+             "coverage": ag.COVERAGE_NONE, "platform_alerts": []},
         ]
         ag.print_report(results)
         out = capsys.readouterr().out
-        assert "[mariadb]" in out
-        assert "[redis]" in out
-
-    def test_report_migratable_count(self, capsys):
-        """報表顯示可遷移 metric 數量。"""
-        results = [{
-            "tenant": "db-a", "custom_metric": "custom_test",
-            "original_metric": "test", "written": 1,
-            "best_match_pack": "mariadb", "golden_name": "test",
-            "confidence": 0.8, "match_type": "prefix",
-            "recommendation": "Consider official Rule Pack 'mariadb'",
-        }]
-        ag.print_report(results)
-        out = capsys.readouterr().out
-        assert "can be replaced" in out
+        assert "Read by a platform alert:          1" in out
+        assert ("read by MariaDBHighConnections — mysql_connection_usage_percent "
+                "(% of max_connections; platform default 80)") in out
+        # only the name's prefix is matched: never "the pack scrapes it"
+        assert "under pack 'redis' (its metric_prefixes); no platform alert reads it" in out
+        assert "no pack claims this metric" in out
+        assert "raw metric's unit" in out
 
 
 # The real crash code (2): an unencodable document ends the run with the
@@ -819,3 +639,16 @@ class TestWholeDay:
         assert p.returncode == 0, p.stderr
         [row] = json.loads(p.stdout)
         assert row["written"] == "7" and "served" not in row
+
+
+@pytest.mark.parametrize("flag", ["--config-dir", "--tenant-config"])
+def test_a_missing_input_is_a_caller_error(tmp_path, flag):
+    """issue 1513: a path that does not exist was rc 0 and "No custom_
+    metrics found", the same as a clean scan."""
+    tool = (os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "ops",
+                         "analyze_rule_pack_gaps.py"))
+    proc = subprocess.run([sys.executable, tool, flag, str(tmp_path / "nope")],
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert flag in proc.stderr and "nope" in proc.stderr
+    assert "No custom_ metrics found" not in proc.stdout

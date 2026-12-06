@@ -103,14 +103,14 @@ jobs:
         run: pip install pre-commit pyyaml -c requirements/ci-constraints.txt
 
       # #2115 0-B/B4: `platform-data-check` reads the tenants through
-      # `da-guard served-values`; its wrapper (scripts/ops/with_da_guard.sh)
+      # `da-guard served-values`; its wrapper (scripts/ops/with_da_binaries.sh)
       # builds .build/da-guard with `make da-guard-build`, which needs go. Without
       # this step the hook fails by name (go is not on PATH), never passes.
       # ADR-036 §12: `admin-config-schema-check`'s wrapper
-      # (scripts/ops/with_admin_config_tools.sh) builds .build/tenant-api and
-      # .build/da-crdecode the same way.
+      # (scripts/ops/with_admin_config_tools.sh) builds .build/tenant-api the
+      # same way.
       # #3206: a hook that reads a prometheus.yml builds .build/da-read
-      # (scripts/ops/with_da_read.sh) from its own module.
+      # (scripts/ops/with_da_binaries.sh) from its own module.
       # The build cache all of them compile against is main's, restored by the
       # go-build-cache action (its header says why not setup-go's cache).
       - name: Set up Go (da-guard / tenant-api / da-crdecode / da-read for the lint hooks)
@@ -208,6 +208,9 @@ jobs:
           pre-commit run changelog-fragments --all-files
           pre-commit run includes-sync --all-files
           pre-commit run platform-data-check --all-files
+          # #4387: scripts/tools/metric_labels.json is da-guard metric-labels'
+          # reading of the charts' Go source; tenant_presence trusts it.
+          pre-commit run metric-labels-check --all-files
           # Fence hygiene over docs/**. Lives HERE, not in a pytest, because
           # this Lint job has no `if:` and no `needs:` — it runs on every PR
           # and gives the cheap early signal. (A pytest would run too: Python
@@ -245,7 +248,12 @@ jobs:
           # not trigger on every PR, but lints should run always.
           pre-commit run ad-hoc-git-scripts-check --all-files
           pre-commit run bat-ascii-purity-check --all-files
-          pre-commit run design-token-usage --all-files
+          # #4292 / #4404: the portal design-token ratchet (ESLint da/* rules,
+          # portal deps installed above) and its suppressions-vs-diff-base
+          # check. PR_BODY (set on the step) enables each rule's `bypass-lint:`
+          # name (ratchet-rules.json) for exemption growth (#4435).
+          pre-commit run portal-eslint --all-files
+          pre-commit run eslint-suppressions-diff --all-files
           pre-commit run tool-consistency-check --all-files
           # #2539: text I/O hygiene (encoding= + the #1366 newline= rule).
           # Named here because this job runs hooks BY NAME — without this line
@@ -294,7 +302,7 @@ jobs:
           # cheaper signal (red in ~10s instead of ~5m), not retired; but do
           # not cite "docs-only PRs skip Python Tests" as the reason. All four
           # scripts scan their FULL fixed surface on every run — none is
-          # diff-only. Same hoisting rationale as design-token-usage above.
+          # diff-only. Same hoisting rationale as the diff-only (b) lints above.
           pre-commit run undefined-tokens-check --all-files
           pre-commit run jsx-loader-compat-check --all-files
           pre-commit run window-x-no-fallback-check --all-files
@@ -316,10 +324,8 @@ jobs:
           #     unguarded in CI.
           #   * threshold-observed-map-drift-check — its tests/lint/ test
           #     (#3017) pins the exit codes on stubs, not the shipped tree.
-          #   * metric-dictionary-check — its live-repo test accepted exit
-          #     code 1 (this PR tightens that to 0), so even Python Tests
-          #     could not have caught a red gate.
-          # All three scan a fixed surface and run in under 3s, so the usual
+          # (A third, metric-dictionary-check, went with the dictionary, #4519.)
+          # Both scan a fixed surface and run in under 3s, so the usual
           # "too expensive for the ungated leg" argument does not apply.
           pre-commit run vmalert-coverage-check --all-files
           # #3833: rule packs read only what their query-exporter config serves.
@@ -333,7 +339,6 @@ jobs:
           # #978: same fixed surface and cost as vmalert-coverage-check above.
           pre-commit run percent-render-pinned-check --all-files
           pre-commit run threshold-observed-map-drift-check --all-files
-          pre-commit run metric-dictionary-check --all-files
           pre-commit run structure-check --all-files
           pre-commit run routing-profiles-check --all-files
           # #880: conf.d tenant YAML vs tenant-config schema (liveness-typo guard).
@@ -400,6 +405,10 @@ jobs:
           # is why the gate lives here rather than only in local pre-commit.
           # Fail-closed: an unfetched tag is exit 2, never a silent pass.
           pre-commit run image-pin-capability-check --all-files
+          # #4483: a chart installed from the repo (GIT_ONLY) deploys only
+          # released first-party images — every ghcr.io/vencil/* tag must be a
+          # git tag of its line; this job's fetch-depth: 0 has them all.
+          pre-commit run git-only-first-party-pins --all-files
           # #4294: CHANGELOG `## [vX.Y.Z]` headings ⇔ v* platform tags; needs the
           # tags this job's fetch-depth: 0 checkout has (exit 2 without them).
           pre-commit run changelog-tag-parity --all-files
@@ -471,7 +480,7 @@ jobs:
           # otherwise build three up front).
           VIBE_TEST_GO_BINARIES: skip
         run: |
-          pip install pytest pathspec -c requirements/ci-constraints.txt
+          pip install pytest pathspec cmarkgfm -c requirements/ci-constraints.txt
           python -m pytest tests/lint/test_check_iac_vibe_rules.py -q -rs
 
   lint-rule-packs:
@@ -522,7 +531,7 @@ jobs:
         run: pip install pyyaml -c requirements/ci-constraints.txt
 
       # #2858: the RETIRE gate reads the declared exporter kinds through `da-guard served-values`;
-      # its wrapper (scripts/ops/with_da_guard.sh) builds .build/da-guard with
+      # its wrapper (scripts/ops/with_da_binaries.sh) builds .build/da-guard with
       # `make da-guard-build`, which needs go. Without this step the gate fails
       # by name (go is not on PATH), never passes.
       - name: Set up Go (da-guard for the RETIRE-ordering gate; da-read / da-crdecode)
@@ -551,10 +560,10 @@ jobs:
         # delete-only PRs). Forbids stranding tenant_expected_exporter → a
         # false-positive TenantExporterAbsent critical against a de-provisioned tenant.
         run: |
-          bash scripts/ops/with_da_guard.sh bash scripts/ops/with_da_crdecode.sh python scripts/tools/lint/check_retire_drift.py --ci
+          bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_retire_drift.py --ci
 
       # Download-caches for the 3 pinned tarballs this job curls every run
-      # (promtool / vmutils / pint — see the Lint job's hadolint step for the
+      # (promtool / vmutils / vmsingle / pint — see the Lint job's hadolint step for the
       # full pattern rationale: versioned filenames, always-on SHA-256 on
       # cached bytes, keep the key's version in sync when re-pinning).
       #
@@ -582,6 +591,14 @@ jobs:
         with:
           path: ~/.cache/vibe-dl-vmutils
           key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
+
+      # Its own entry: nightly-vm-replay.yaml saves the vmutils key without
+      # this tarball, and a hit on a saved key is never re-saved.
+      - name: Cache pinned binary downloads (vmsingle)
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/vibe-dl-vmsingle
+          key: ${{ runner.os }}-vibe-dl-vmsingle-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
 
       - name: Cache pinned binary downloads (pint)
         uses: actions/cache@v5
@@ -740,9 +757,8 @@ jobs:
           # anchor (test_vm_backend_parity.py)
           # so the gate's engine and the anchor-verified engine can't drift (pin-coupling guard).
           . tests/rulepacks/vm_engine_version
-          # Pinned SHA-256 of vmutils-linux-amd64-v${VM_VERSION}.tar.gz (upstream release);
-          # a version/hash mismatch fails _verify_download.sh below (couples SHA <-> version).
-          VMUTILS_SHA256=ec597bc2168d0792638ab0dc847e37041bace57a358bafa0da034c9fd438efac
+          # VMUTILS_SHA256 (vmutils-linux-amd64-v${VM_VERSION}.tar.gz) comes from the same
+          # file; a version/hash mismatch fails _verify_download.sh below.
           # Download to /tmp; mkdir+mv into the cache dir ONLY on full curl success —
           # keeps the cache post-save from freezing an empty/partial entry under an
           # exact-hit key if the download is interrupted (the dir stays absent until
@@ -787,6 +803,70 @@ jobs:
         # without it, was no faster on the runner (287 s serial vs 306 s). On a
         # 4-core machine: 689 s serial, 191 s with both (#4224).
         run: python -m pytest tests/rulepacks/test_vm_alert_parity.py -v -n auto --dist worksteal --durations=15 --durations-min=5.0
+
+      # Reference validation (ADR-030, #1182): every waveform library injected into a
+      # real vmsingle, its engine's candidate rules replayed (vmalert -replay), and
+      # each case's outcome compared with the record beside the libraries
+      # (outcome-baseline.yaml) — a new, vanished, earlier or later alert, or a case
+      # healed or broken, fails the step naming the case. Per PR and unfiltered on
+      # purpose: it reads the rule packs' candidates, the waveform libraries and the
+      # inject/score tools, and a change to any of them is seen on the PR that makes
+      # it, with the record's update in the same diff. Overturns #952 and the
+      # ticket's "not per PR": the run is ~70s (rulesDelay 1s — the candidates have
+      # no recording rules, asserted in the test), not the ~30 min it took at 30s
+      # serially. vmsingle comes from the release tarball (sha256 in the pin file),
+      # not Docker: no registry pull on the required path. These steps run when
+      # an earlier step (the parity gate) failed too: their result is not its.
+      - name: Start vmsingle (pinned release tarball) for the reference validation
+        if: always()
+        run: |
+          set -euo pipefail
+          . tests/rulepacks/vm_engine_version
+          DL="$HOME/.cache/vibe-dl-vmsingle"
+          if [ ! -f "$DL/victoria-metrics-v${VM_VERSION}.tgz" ]; then
+            curl -fsSL --retry 3 --retry-connrefused --retry-delay 5 "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v${VM_VERSION}/victoria-metrics-linux-amd64-v${VM_VERSION}.tar.gz" -o /tmp/vmsingle.tgz.part
+            mkdir -p "$DL"
+            mv /tmp/vmsingle.tgz.part "$DL/victoria-metrics-v${VM_VERSION}.tgz"
+          fi
+          bash scripts/ops/_verify_download.sh "$DL/victoria-metrics-v${VM_VERSION}.tgz" "$VMSINGLE_SHA256"
+          tar xzf "$DL/victoria-metrics-v${VM_VERSION}.tgz" -C /tmp
+          # vmalert: the same verified vmutils tarball the vmalert-tool step unpacked.
+          sudo cp /tmp/vmalert-prod /usr/local/bin/vmalert
+          # -retentionPeriod=100y: the libraries are injected at a fixed past epoch.
+          nohup /tmp/victoria-metrics-prod -retentionPeriod=100y -httpListenAddr=127.0.0.1:8428 \
+            -storageDataPath="$RUNNER_TEMP/vmdata" > "$RUNNER_TEMP/vmsingle.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8428/health >/dev/null 2>&1 && { echo "vmsingle up"; exit 0; }
+            sleep 1
+          done
+          echo "vmsingle did not become healthy within 30s" >&2
+          cat "$RUNNER_TEMP/vmsingle.log" >&2 || true
+          exit 1
+
+      - name: Reference validation outcome record
+        if: always()
+        env:
+          REFVAL_REQUIRE: "1"
+          REFVAL_VM_URL: http://127.0.0.1:8428
+          REFVAL_BASELINE_OUT: ${{ runner.temp }}/outcome-baseline.yaml
+        run: python -m pytest tests/rulepacks/test_reference_validation_baseline.py -v
+
+      - name: Upload the regenerated outcome record
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: outcome-baseline-regenerated
+          path: ${{ runner.temp }}/outcome-baseline.yaml
+          if-no-files-found: ignore
+
+      # The inject tool's own end-to-end tests ran nowhere in CI until here: they
+      # skip without a VM, and no job had one.
+      - name: Waveform inject e2e
+        if: always()
+        env:
+          WAVEFORM_INJECT_REQUIRE: "1"
+          WAVEFORM_INJECT_VM_URL: http://127.0.0.1:8428
+        run: python -m pytest tests/dx/test_inject_waveform.py -v
 
       # pint (ADR-025 supporting check): static analysis of the rule-pack SOURCE.
       # The high-ROI check is alerts/template — it mechanically catches the
@@ -851,7 +931,7 @@ jobs:
       # #3206 (ADR-036 §12): the manifests are read through da-crdecode
       # (kubectl's reading); the wrapper builds it with the setup-go above.
       - name: "ConfigMap mount completeness (#869 dead-rule guard)"
-        run: bash scripts/ops/with_da_crdecode.sh python scripts/tools/lint/check_configmap_mount_completeness.py --ci
+        run: bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_configmap_mount_completeness.py --ci
 
       # #741 S3b: the deployed custom-alert pack is COMPILED from the live conf.d
       # _custom_alerts (not hand-edited). This is the source→pack drift gate that
@@ -860,14 +940,14 @@ jobs:
       # #3042: the compiler reads the tree as the exporter serves it (da-guard
       # served-values); the wrapper builds .build/da-guard with the setup-go above.
       - name: "Custom-alert pack matches live conf.d source (HARD gate — #741 S3b)"
-        run: bash scripts/ops/with_da_guard.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir components/threshold-exporter/config/conf.d
+        run: bash scripts/ops/with_da_binaries.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir components/threshold-exporter/config/conf.d
 
       # #3679: the runtime canary's custom-alert rules are the same compiler's
       # output for tests/rulepacks/runtime-canary-recipe/; a compiler change that
       # regenerates the pack above must regenerate the canary too
       # (`make runtime-canary-compile`).
       - name: "Runtime canary matches its recipe's compiler output (HARD gate — #3679)"
-        run: bash scripts/ops/with_da_guard.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir tests/rulepacks/runtime-canary-recipe --out tests/rulepacks/runtime-canary.compiled.rules.yaml
+        run: bash scripts/ops/with_da_binaries.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir tests/rulepacks/runtime-canary-recipe --out tests/rulepacks/runtime-canary.compiled.rules.yaml
 
       # SEC-AUDIT #741: promtool-check the GENERATED custom-alert pack itself. The
       # drift gate above only compares STRUCTURE (source↔pack), and the unit-test
@@ -925,18 +1005,20 @@ jobs:
       # #4043: the tests of check_exporter_queries.py that derive names with
       # query-exporter's own code skip where it is not installed — and the Python
       # Tests job does not install it. Here it is, so they run here, and
-      # QUERY_EXPORTER_REQUIRED=1 turns a missing package into a failure.
+      # QUERY_EXPORTER_REQUIRED=1 turns a missing package into a failure. The
+      # --json stdout contract's check_exporter_queries cases run here too: only
+      # here does the tool reach its document (#4206 §4).
       - name: "check_exporter_queries tests with query-exporter present (HARD gate — #4043)"
         env:
           QUERY_EXPORTER_REQUIRED: "1"
-        run: python -m pytest tests/lint/test_check_exporter_queries.py -q -p no:cacheprovider
+        run: python -m pytest tests/lint/test_check_exporter_queries.py tests/shared/test_json_stdout_contract.py -q -p no:cacheprovider -k check_exporter_queries
 
       # ⛔ One command, nothing around it: tests/ops/test_exporter_queries_runtime_wiring.py
       # refuses anything else in this `run:` (a pipe, `||`, a condition, a second
       # line), because each is a way for the step to pass without the check.
       # The comparison reads the rule pack the way Prometheus does (da-read).
       - name: "Oracle queries run against a real Oracle and serve the derived names (HARD gate — #3833)"
-        run: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/exporter_queries_runtime.sh oracle
+        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh oracle
 
   exporter-queries-db2:
     # #3833: the runtime half of check_exporter_queries.py for the DB2 pack —
@@ -980,7 +1062,7 @@ jobs:
       # ⛔ One command, nothing around it (see the Oracle step in Lint Rule Packs).
       # The comparison reads the rule pack the way Prometheus does (da-read).
       - name: "DB2 queries run against a real DB2 and serve the derived names (HARD gate — #3833)"
-        run: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/exporter_queries_runtime.sh db2
+        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh db2
 
   exporter-capture-packs:
     # #3833 (owner ruling 2026-11-28): the list of metrics an exporter serves
@@ -1069,7 +1151,7 @@ jobs:
       - name: "Pack selectors are served by the pinned exporter (HARD gate — #3833)"
         env:
           PACK: ${{ matrix.pack }}
-        run: bash scripts/ops/with_da_read.sh bash scripts/ops/with_da_crdecode.sh bash scripts/ops/exporter_capture_runtime.sh "$PACK"
+        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_capture_runtime.sh "$PACK"
 
   exporter-capture-gate:
     # Aggregation gate for the matrix above: the required check, whatever the
@@ -1194,14 +1276,14 @@ jobs:
         # registry. 0 Critical / baseline-High exempt -> exit 0; a new Critical
         # or unregistered High -> exit 1 (fails this required-check job).
         # Also runs the native, WARN-only PSS namespace-label rule (#1018).
-        run: bash scripts/ops/with_da_crdecode.sh python3 scripts/tools/lint/check_k8s_manifests.py --ci
+        run: bash scripts/ops/with_da_binaries.sh python3 scripts/tools/lint/check_k8s_manifests.py --ci
 
   python-tests-run:
     # Not the required check: "Python Tests" is reported by the python-tests
     # aggregate below, which needs every shard of this job to succeed (the
     # same pattern as go-tests). A matrix job reports one check per shard,
     # none of them under the required name.
-    name: Python Tests — run (${{ matrix.shard }}/3)
+    name: Python Tests — run (${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     # Least-privilege token (CodeQL: workflow-missing-permissions, same
     # class as the Go split jobs): tests + coverage-artifact upload need
@@ -1209,16 +1291,20 @@ jobs:
     permissions:
       contents: read
     strategy:
-      # `shard`: the tree is split across parallel jobs by `--shard=K/3`
+      # `shard`: the tree is split across parallel jobs by `--shard=K/4`
       # (tests/_shard.py — a crc32 of the nodeid, so every job computes the
       # same partition). This pytest step was the required path's longest
       # step; splitting it is what shortens the path. The gate job below
       # reads `needs.python-tests-run.result`, which is `failure` if ANY
-      # shard fails, so it needs no change. ⛔ The list and the `/3` in the
-      # pytest command must name the same N — a shorter list silently drops
-      # a shard's tests; tests/ops/test_ci_pytest_shards.py pins them.
+      # shard fails, so it needs no change. ⛔ The list, the `/4` in the
+      # pytest command and the count the combine step expects must name the
+      # same N — a shorter list silently drops a shard's tests;
+      # tests/ops/test_ci_pytest_shards.py pins all three.
+      # N=4 (#4224): with 3, the Python shards were still the critical path
+      # (pytest p50 924/1195/1001 s over 15 runs, against ~520 s for the
+      # longest other job), and no single test dominates a shard.
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
       fail-fast: false
     env:
       # The pytest session builds da-guard / da-crdecode / da-read up front
@@ -1245,6 +1331,11 @@ jobs:
       # netpol consumer set, egress allowlist, the VRL render tests) skips
       # silently without it. setup-helm failing open would hide all of them.
       VIBE_REQUIRE_HELM: "1"
+      # And for the portal ESLint ratchet's diff check (#4292, #4404): its directive-listing
+      # tests are skipif-gated on node + the portal's eslint (installed by the
+      # portal deps step below); a broken install would skip them all.
+      # test_portal_eslint_present_when_required fails instead.
+      VIBE_REQUIRE_PORTAL_ESLINT: "1"
       # And for the role verdict's permission cases
       # (tests/shared/test_lib_parse_tree_entries.py): run as root without
       # setpriv they would skip, leaving EACCES unmeasured.
@@ -1484,6 +1575,7 @@ jobs:
         run: |
           npm ci --prefix tools/portal --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=5000
           test -f tools/portal/node_modules/esbuild/package.json
+          test -f tools/portal/node_modules/eslint/package.json
 
       - name: Cache pip packages
         uses: actions/cache@v5
@@ -1529,7 +1621,7 @@ jobs:
         # already installs it, but this job did not, and the wiring assertions live
         # here. VIBE_REQUIRE_PRE_COMMIT above makes its absence a failure
         # rather than a silent skip.
-        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pymdown-extensions mkdocs -c requirements/ci-constraints.txt
+        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown cmarkgfm pymdown-extensions mkdocs -c requirements/ci-constraints.txt
 
       # There is deliberately NO separate collect-only step before the real
       # run: it collected the same tree a second time (~30s of the job's
@@ -1584,7 +1676,7 @@ jobs:
         # Coverage source is defined in pyproject.toml [tool.coverage.run]
         # Do NOT use --cov=<path> here — it overrides pyproject.toml source list
         # and would silently exclude components/da-tools/app from measurement.
-        # --cov-fail-under=0: a shard measures a third of the tree, so the
+        # --cov-fail-under=0: a shard measures a quarter of the tree, so the
         # floor is applied once, on the combined data, in the python-tests
         # gate below.
         # -n auto: parallel execution via pytest-xdist (see Install step).
@@ -1613,7 +1705,7 @@ jobs:
         # --shard: this job's slice of the tree (see the matrix comment).
         env:
           COVERAGE_CORE: sysmon
-        run: pytest tests/ --ignore=tests/shared/test_property.py --ignore=tests/ops/test_benchmark.py --ignore=tests/shared/test_pipeline_integration.py --ignore=tests/federation-e2e -x --tb=short --timeout=300 -n auto --cov --cov-report= --cov-fail-under=0 --durations=40 --durations-min=1.0 --shard=${{ matrix.shard }}/3
+        run: pytest tests/ --ignore=tests/shared/test_property.py --ignore=tests/ops/test_benchmark.py --ignore=tests/shared/test_pipeline_integration.py --ignore=tests/federation-e2e -x --tb=short --timeout=300 -n auto --cov --cov-report= --cov-fail-under=0 --durations=40 --durations-min=1.0 --shard=${{ matrix.shard }}/4
 
       - name: Upload raw coverage data (this shard)
         if: always()
@@ -1731,8 +1823,8 @@ jobs:
             n=$((n + 1))
             cp "$f" ".coverage.shard$n"
           done
-          if [ "$n" -ne 3 ]; then
-            echo "::error::expected 3 shard coverage files, found $n"
+          if [ "$n" -ne 4 ]; then
+            echo "::error::expected 4 shard coverage files, found $n"
             exit 1
           fi
           python -m coverage combine .coverage.shard*
@@ -2216,10 +2308,26 @@ jobs:
         run: npm run build
 
       - name: Enforce portal bundle size budget (TRK-232a)
-        # Per-tool 100 KB / shared chunk 200 KB / total 4 MB.
+        # Per-tool 100 KB / shared chunk 200 KB / stylesheet 150 KB
+        # (tailwind.css and every CSS a portal page loads, #4530) / total 4 MB.
         # Calibrated headroom over current sizes — catches accidents
         # (full lodash bundle, etc.) without chasing micro-optimization.
         run: python3 scripts/tools/lint/check_portal_bundle_size.py --ci
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - name: Third-party loads in the built bundles (#4527)
+        # The only leg that has dist: here a missing dist fails instead of
+        # skipping. The CSP check, the boundary, runs with the Python tests.
+        env:
+          PORTAL_DIST_REQUIRED: '1'
+          VIBE_TEST_GO_BINARIES: skip
+        run: |
+          pip install pytest pyyaml -c requirements/ci-constraints.txt
+          python -m pytest -q tests/shared/test_portal_third_party_origins.py -k built_bundles
 
       - name: Run Vitest unit tests
         working-directory: tools/portal

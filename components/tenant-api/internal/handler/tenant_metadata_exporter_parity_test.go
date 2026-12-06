@@ -6,7 +6,7 @@ package handler
 // every field empty, metadata_incomplete — the exporter's decoded=false), and
 // a non-string scalar read as its text. The four tenants are the issue's table; t4 is the
 // control every reader read before. threshold-exporter's
-// metadata_layers_test.go pins the same shapes against LoadDir.
+// metadata_layers_test.go pins the same shapes against LoadDirAt.
 
 import (
 	"net/http"

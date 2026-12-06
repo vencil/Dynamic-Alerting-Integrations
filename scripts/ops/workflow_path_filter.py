@@ -108,7 +108,7 @@ workflow ought to declare one, and the job's `assert` then names the subject
 files it read — red on the next run, not on the PR that deleted it.
 
 A MATRIX job is one job id with several legs, each reading its own part
-(component-docker-build.yaml: eight images). Every leg runs the same two
+(component-docker-build.yaml: seven images). Every leg runs the same two
 generated steps and is asserted on its own reads; the committed record of the
 job is the UNION of the legs — `merge`, given every leg's `--out` file. Each
 file says which leg of how many wrote it, so `merge` refuses a set that is not
@@ -156,8 +156,8 @@ time that did not move is not proof that a file was not used
     a SUBdirectory added to a listed one (`*` does not cross `/`; the next
     run lists it and `assert` names it); a file added to a directory the
     exemptions above leave out — Python's import directories and their
-    ancestors, read by a `glob` as well; a trace recorded before `listed`
-    existed (LISTINGS_NOT_RECORDED);
+    ancestors, read by a `glob` as well; a trace named in
+    LISTINGS_NOT_RECORDED (empty since #4389);
   * a tracked file the job REPLACED (a new inode at the path) or deleted is
     reported by atime_trace.py as replaced / gone. Whether the old content
     was read first is unknown, so both are COUNTED as read here — a job that
@@ -220,8 +220,8 @@ sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.par
 
 import _lib_exitcodes  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
-    check_repo_artifact, ensure_dir, exit_on_output_write_error, is_special_file,
-    write_repo_artifact)
+    ensure_dir, exit_on_output_write_error, is_special_file, write_repo_artifact,
+    write_repo_artifacts)
 from paths_filter_glob import (  # noqa: E402
     Unmodelled,
     covers,
@@ -388,18 +388,11 @@ RESERVED_PATTERNS: dict[tuple[str, str, str], str] = {}
 # Their `paths` hold no `<dir>/*` entry yet, and `assert` does not check their
 # listings — it says so — until the trace is recorded again: every CI run's
 # `--out` file now carries `listed`, and `merge` of it (all legs) fills it in.
-# Their jobs need what this checkout cannot run (a registry, Docker, a
-# Prometheus, the GitHub API). Checked both ways by `generate --check`: a
-# trace without `listed` that is not here is UNLISTED, an entry whose trace
-# has it (or that is not traced) is STALE.
-_LISTINGS_WHY = ("recorded before `listed` existed; the job needs {what}, so it "
-                 "is re-recorded from a CI run's `--out` file with `merge`")
-LISTINGS_NOT_RECORDED: dict[str, str] = {
-    "backtest.yaml": _LISTINGS_WHY.format(what="a Prometheus"),
-    "component-docker-build.yaml": _LISTINGS_WHY.format(what="Docker builds of eight images"),
-    "forge-e2e-github.yaml": _LISTINGS_WHY.format(what="the GitHub API"),
-    "image-ref-resolve.yaml": _LISTINGS_WHY.format(what="image registries"),
-}
+# Checked both ways by `generate --check`: a trace without `listed` that is
+# not here is UNLISTED, an entry whose trace has it (or that is not traced) is
+# STALE. Empty since #4389: the last three left with a `merge` of CI runs'
+# `--out` files; an entry here is a trace someone committed without `listed`.
+LISTINGS_NOT_RECORDED: dict[str, str] = {}
 
 
 def _caller_error(message: str) -> _lib_exitcodes.CallerError:
@@ -1811,12 +1804,12 @@ def cmd_generate(args: argparse.Namespace) -> int:
         for name in sorted(set(LISTINGS_NOT_RECORDED) - unlisted_names)]
     # Every workflow has been read and every region placed by now: a caller
     # error above leaves the tree as it was. Every target is judged before the
-    # first write (#3981), and each is named as it is written, so a write
-    # refused part-way leaves the earlier ones named.
-    for path, _data, _label in writes:
-        check_repo_artifact(path)
-    for path, data, label in writes:
-        write_repo_artifact(path, data)
+    # first write (#3981) — #4250: writable by this process too, so a
+    # read-only workflow no longer leaves the trace files before it
+    # rewritten — and each is named once all are written (a write that still
+    # fails part-way names the ones already written in its error).
+    write_repo_artifacts([(path, data) for path, data, _label in writes])
+    for _path, _data, label in writes:
         print(f"wrote {label}")
     if findings:
         print(f"{len(findings)} finding(s):", file=sys.stderr)

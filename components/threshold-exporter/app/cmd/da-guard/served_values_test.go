@@ -251,7 +251,7 @@ func TestServedValues_MetadataInherited(t *testing.T) {
 		t.Errorf("tenant-b owner = %v, want team-b", got)
 	}
 	// And it is what the exporter's resolver reads.
-	cfg, _, err := config.LoadDir(dir, nil)
+	cfg, _, err := config.LoadDirAt(dir, nil, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -649,7 +649,7 @@ func TestServedValues_MatchesResolveAt(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !reflect.DeepEqual(keysOf(doc.Tenants), keysOf(cfg.Tenants)) {
-				t.Fatalf("tenants %v, LoadDir has %v", keysOf(doc.Tenants), keysOf(cfg.Tenants))
+				t.Fatalf("tenants %v, LoadDirAt has %v", keysOf(doc.Tenants), keysOf(cfg.Tenants))
 			}
 
 			// Rows, per tenant: (value, severity) for thresholds, and the
@@ -1361,8 +1361,8 @@ func TestServedValues_SchemaIsNamed(t *testing.T) {
 	t.Parallel()
 	code, doc, _, stderr := served(t, map[string]string{"t.yaml": "tenants:\n  t:\n    x: 1\n"}, "")
 	mustOK(t, code, stderr)
-	if doc.Schema != servedValuesSchema || servedValuesSchema != "da-guard.served-values/v6" {
-		t.Fatalf("schema = %q, want %q", doc.Schema, "da-guard.served-values/v6")
+	if doc.Schema != servedValuesSchema || servedValuesSchema != "da-guard.served-values/v7" {
+		t.Fatalf("schema = %q, want %q", doc.Schema, "da-guard.served-values/v7")
 	}
 }
 
