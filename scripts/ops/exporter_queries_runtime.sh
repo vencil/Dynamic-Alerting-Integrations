@@ -151,9 +151,12 @@ if [[ "$PACK" == oracle ]]; then
 elif [[ "$PACK" == db2 ]]; then
   # DB2 authenticates against the operating system: the monitor user is an OS
   # user of the container, with no instance authority (not SYSMON).
-  # A new database's automatic-storage tablespaces have no maximum size, which
-  # db2_tablespace leaves out (db2_storage_path serves their file system, #4093),
-  # so it would serve no row. One tablespace per served shape: auto-resize with a maximum, and a fixed-size DMS one.
+  # One tablespace per shape db2_tablespace serves (#4533), beside the new
+  # database's own automatic-storage ones (MAXSIZE NONE, bounded by the file
+  # system): auto-resize with a maximum, a fixed-size DMS one, and an
+  # auto-resizing DMS one with two FILE containers on one file system (its free
+  # bytes must count once). Their values are checked after the scrape against
+  # what `df` gives (the facts script below).
   # Last, each monitoring table function is called once as the instance owner:
   # the first call on a database that has just been created is slow, and the
   # queries' 8s timeouts would turn that into a finding about the SQL.
@@ -164,15 +167,28 @@ elif [[ "$PACK" == db2 ]]; then
     printf 'db2 "%s"\n' \
       "CREATE TABLESPACE CI_TS_MAX MANAGED BY AUTOMATIC STORAGE AUTORESIZE YES MAXSIZE 64 M" \
       "CREATE TABLESPACE CI_TS_FIX MANAGED BY DATABASE USING (FILE '/database/data/ci_ts_fix.dat' 2000) AUTORESIZE NO" \
+      "CREATE TABLESPACE CI_TS_TWO MANAGED BY DATABASE USING (FILE '/database/data/ci_ts_two_a.dat' 2000, FILE '/database/data/ci_ts_two_b.dat' 2000) AUTORESIZE YES MAXSIZE NONE" \
       "SELECT COUNT(*) FROM TABLE(MON_GET_DATABASE(-1))" \
       "SELECT COUNT(*) FROM TABLE(MON_GET_TRANSACTION_LOG(-1))" \
       "SELECT COUNT(*) FROM TABLE(MON_GET_TABLESPACE(NULL, -1))" \
+      "SELECT COUNT(*) FROM TABLE(MON_GET_CONTAINER(NULL, -1))" \
       "SELECT COUNT(*) FROM TABLE(ADMIN_GET_STORAGE_PATHS(NULL, -1))"
   } >"$WORK/setup.sh"
+  # What check_exporter_queries.py --db2-facts reads, measured after the scrape:
+  # each tablespace's bytes (MON_GET_TABLESPACE) and the free bytes of the one
+  # file system every container above is on, from df — not from Db2.
+  {
+    printf 'set -e\n'
+    printf 'db2 connect to CIDB >/dev/null\n'
+    printf 'db2 -x "%s"\n' "SELECT 'TS', tbsp_name, tbsp_used_pages * tbsp_page_size, tbsp_total_pages * tbsp_page_size, tbsp_usable_pages * tbsp_page_size, tbsp_max_size, tbsp_page_size, tbsp_content_type, tbsp_auto_resize_enabled FROM TABLE(MON_GET_TABLESPACE(NULL, -1))"
+    printf "df -B1 --output=size,used /database/data | awk 'NR == 2 { print \"FS\", \$1, \$2 }'\n"
+  } >"$WORK/facts.sh"
   docker cp "$WORK/setup.sh" "$DB:/tmp/ci_setup.sh" >/dev/null \
     || cannot_run "could not copy the setup script into the db2 container"
+  docker cp "$WORK/facts.sh" "$DB:/tmp/ci_facts.sh" >/dev/null \
+    || cannot_run "could not copy the facts script into the db2 container"
   {
-    docker exec "$DB" bash -c "useradd monitor && echo 'monitor:$MONITOR_PW' | chpasswd && chmod 644 /tmp/ci_setup.sh" \
+    docker exec "$DB" bash -c "useradd monitor && echo 'monitor:$MONITOR_PW' | chpasswd && chmod 644 /tmp/ci_setup.sh /tmp/ci_facts.sh" \
       && docker exec "$DB" su - db2inst1 -c "bash /tmp/ci_setup.sh"
   } >"$WORK/setup.log" 2>&1 \
     || { cat "$WORK/setup.log" >&2; cannot_run "could not set up the db2 monitor user and tablespaces"; }
@@ -218,8 +234,15 @@ sleep 20   # one more round of the 15s queries, so a counter has moved once
 curl -fsS --max-time 20 "http://127.0.0.1:$PORT/metrics" > "$WORK/scrape.txt" \
   || exporter_gone "query-exporter did not answer /metrics"
 
+FACTS=()
+if [[ "$PACK" == db2 ]]; then
+  docker exec "$DB" su - db2inst1 -c "bash /tmp/ci_facts.sh" >"$WORK/facts.txt" 2>"$WORK/facts.err" \
+    || { cat "$WORK/facts.err" >&2; cannot_run "could not read the db2 tablespace facts"; }
+  FACTS=(--db2-facts "$WORK/facts.txt")
+fi
+
 set +e
-"$PY" "$ROOT/scripts/tools/lint/check_exporter_queries.py" --pack "$PACK" --compare-served "$WORK/scrape.txt"
+"$PY" "$ROOT/scripts/tools/lint/check_exporter_queries.py" --pack "$PACK" --compare-served "$WORK/scrape.txt" "${FACTS[@]}"
 rc=$?
 set -e
 if [[ $rc -ne 0 ]]; then

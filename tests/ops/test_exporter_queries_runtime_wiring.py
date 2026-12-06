@@ -274,17 +274,31 @@ _DB_SETUP = {
     },
     "db2": {
         "exec": ["exec qe-db bash -c useradd monitor && echo 'monitor:Ci_monitor_pw1' | chpasswd"
-                 " && chmod 644 /tmp/ci_setup.sh",
-                 "exec qe-db su - db2inst1 -c bash /tmp/ci_setup.sh"],
+                 " && chmod 644 /tmp/ci_setup.sh /tmp/ci_facts.sh",
+                 "exec qe-db su - db2inst1 -c bash /tmp/ci_setup.sh",
+                 # #4533: after the scrape, the facts the values are checked against
+                 "exec qe-db su - db2inst1 -c bash /tmp/ci_facts.sh"],
         "before": ["set -e", "db2 connect to CIDB"],
         "grant": 'db2 "{}"',
         "after": ['db2 "CREATE TABLESPACE CI_TS_MAX MANAGED BY AUTOMATIC STORAGE AUTORESIZE YES MAXSIZE 64 M"',
                   "db2 \"CREATE TABLESPACE CI_TS_FIX MANAGED BY DATABASE USING"
                   " (FILE '/database/data/ci_ts_fix.dat' 2000) AUTORESIZE NO\"",
+                  "db2 \"CREATE TABLESPACE CI_TS_TWO MANAGED BY DATABASE USING"
+                  " (FILE '/database/data/ci_ts_two_a.dat' 2000, FILE '/database/data/ci_ts_two_b.dat' 2000)"
+                  " AUTORESIZE YES MAXSIZE NONE\"",
                   'db2 "SELECT COUNT(*) FROM TABLE(MON_GET_DATABASE(-1))"',
                   'db2 "SELECT COUNT(*) FROM TABLE(MON_GET_TRANSACTION_LOG(-1))"',
                   'db2 "SELECT COUNT(*) FROM TABLE(MON_GET_TABLESPACE(NULL, -1))"',
-                  'db2 "SELECT COUNT(*) FROM TABLE(ADMIN_GET_STORAGE_PATHS(NULL, -1))"'],
+                  'db2 "SELECT COUNT(*) FROM TABLE(MON_GET_CONTAINER(NULL, -1))"',
+                  'db2 "SELECT COUNT(*) FROM TABLE(ADMIN_GET_STORAGE_PATHS(NULL, -1))"',
+                  # the facts script (read-only: a SELECT and df)
+                  "set -e",
+                  "db2 connect to CIDB >/dev/null",
+                  "db2 -x \"SELECT 'TS', tbsp_name, tbsp_used_pages * tbsp_page_size,"
+                  " tbsp_total_pages * tbsp_page_size, tbsp_usable_pages * tbsp_page_size,"
+                  " tbsp_max_size, tbsp_page_size, tbsp_content_type, tbsp_auto_resize_enabled"
+                  " FROM TABLE(MON_GET_TABLESPACE(NULL, -1))\"",
+                  "df -B1 --output=size,used /database/data | awk 'NR == 2 { print \"FS\", $1, $2 }'"],
     },
 }
 
@@ -322,6 +336,8 @@ def test_the_database_is_given_the_header_grants_and_nothing_else(stubbed, pack)
     checker = read("checker").split()
     assert checker[1:4] == ["--pack", pack, "--compare-served"], checker
     assert checker[0].endswith("scripts/tools/lint/check_exporter_queries.py")
+    # #4533: DB2's values are checked against the facts read after the scrape.
+    assert (checker[5:6] == ["--db2-facts"]) == (pack == "db2"), checker
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")

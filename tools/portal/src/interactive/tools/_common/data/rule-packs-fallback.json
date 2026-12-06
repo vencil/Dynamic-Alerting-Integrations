@@ -538,7 +538,7 @@
         "db2_tablespace_used_percent": {
           "value": 80,
           "unit": "%",
-          "desc": "Tablespace usage warning: share of the space a tablespace can grow to, fullest tablespace per tenant; 80 = the default warning threshold IBM states for the ts.ts_util health indicator (used over usable pages — the form served for a tablespace that does not auto-resize; that indicator is not evaluated for an auto-resizing one, and the pages cited state no default for the auto-resize form, which reuses 80 here). The health monitor itself is deprecated; the number is what is borrowed",
+          "desc": "Tablespace usage warning: share of the space a tablespace can grow to (the smaller of its own ceiling and its current size plus its file systems' free bytes, as Oracle reads an autoextensible tablespace; #4533), fullest tablespace per tenant; 80 = the default warning threshold IBM states for the ts.ts_util health indicator (used over usable pages — the form served for a tablespace that does not auto-resize; that indicator is not evaluated for an auto-resizing one, and the pages cited state no default for the auto-resize form, which reuses 80 here). The health monitor itself is deprecated; the number is what is borrowed",
           "metricClass": "capacity"
         },
         "db2_storage_path_used_percent": {
