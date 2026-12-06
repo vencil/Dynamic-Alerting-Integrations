@@ -207,7 +207,6 @@ _NOT_PROMETHEUS = {
 _TEACH_PLATFORM_JOBS = {
     "docs/adr/004-federation-central-exporter-first.md",
     "docs/adr/004-federation-central-exporter-first.en.md",
-    "docs/getting-started/for-platform-engineers.en.md",
     "docs/integration/byo-prometheus-integration.md",
     "docs/integration/byo-prometheus-integration.en.md",
     "docs/integration/federation-integration.md",
