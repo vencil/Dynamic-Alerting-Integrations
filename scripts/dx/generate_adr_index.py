@@ -272,14 +272,19 @@ def nav_label(e: AdrEntry, lang: str = "zh") -> str:
     return f"ADR-{e.number} {title}"
 
 
+# What YAML 1.2 does not take raw inside a double-quoted scalar, beyond the C0
+# controls JSON already escapes: DEL and the C1 controls (NEL among them, which
+# YAML would also read as a line break), the line and paragraph separators,
+# surrogates, and U+FFFE / U+FFFF.
+_YAML_UNPRINTABLE = re.compile("[\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]")
+
+
 def _yaml_str(text: str) -> str:
     """A double-quoted YAML scalar: a title may hold `: `, `#` or backticks.
-    JSON escapes only C0, `"` and `\\`; YAML also refuses DEL and reads NEL,
-    LS and PS as line breaks, so those are escaped as well."""
+    JSON escapes only C0, `"` and `\\`; every other character YAML refuses or
+    reads as a line break is escaped as `\\uXXXX`."""
     out = json.dumps(text, ensure_ascii=False)
-    for ch in "\x7f\x85\u2028\u2029":
-        out = out.replace(ch, f"\\u{ord(ch):04x}")
-    return out
+    return _YAML_UNPRINTABLE.sub(lambda m: f"\\u{ord(m.group()):04x}", out)
 
 
 def render_nav(entries: List[AdrEntry]) -> "list[str]":

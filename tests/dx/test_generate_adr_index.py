@@ -645,7 +645,10 @@ class TestMkdocsNav:
             elif isinstance(node, str):
                 yield node
 
-        listed = [p for p in paths(doc["nav"]) if p.startswith("adr/0")]
+        listed = [
+            p for p in paths(doc["nav"])
+            if p.startswith("adr/") and gai.ADR_FILE_RE.match(p[len("adr/"):])
+        ]
         assert sorted(listed) == [f"adr/{p.name}" for p in gai.discover_adrs()]
 
     def test_the_drift_gate_renders_the_nav(self):
@@ -653,7 +656,11 @@ class TestMkdocsNav:
         left out of the default targets would go stale with nothing red."""
         assert (gai.MKDOCS_YML, "", "mkdocs") in gai.DEFAULT_TARGETS
 
-    @pytest.mark.parametrize("ch", ["\x7f", "\x85", "\u2028", "\u2029", "\t", "\\", '"'])
+    @pytest.mark.parametrize(
+        "ch",
+        ["\x7f", "\x80", "\x85", "\x9f", "\u2028", "\u2029", "\ufffe", "\uffff",
+         "\t", "\\", '"'],
+    )
     def test_a_title_with_a_character_yaml_reads_differently_round_trips(self, ch):
         entries = [_entry("001", f"a{ch}b", f"c{ch}d")]
         doc = _yaml_load(gai.render_mkdocs(_MKDOCS, entries))
