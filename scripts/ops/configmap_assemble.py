@@ -751,8 +751,8 @@ def assemble_split(args: argparse.Namespace, config_dir: Path,
           f"✓ {values_path} (thresholdConfig.configMaps)\n"
           f"  -> apply the ConfigMaps first: {SERVER_SIDE_APPLY} -f {manifest_path}\n"
           f"     then pass {values_path} to `helm upgrade -f`.\n"
-          f"  ⚠️ The threshold-exporter chart does not read thresholdConfig.configMaps "
-          f"yet (ADR-042); until it does, deploy the single ConfigMap of --output.")
+          f"  ⚠️ Replaced shards are not deleted yet (ADR-042): remove them by the "
+          f"label {SHARD_LABEL}.")
     return EXIT_OK
 
 

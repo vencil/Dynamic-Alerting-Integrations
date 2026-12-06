@@ -8,6 +8,9 @@
   literally named "true"; it is refused instead.
 */ -}}
 {{- define "threshold-exporter.configMapName" -}}
+{{- if include "threshold-exporter.configMaps" . | fromJsonArray -}}
+{{- fail "threshold-exporter.configMapName is the single-ConfigMap path; thresholdConfig.configMaps is set (a chart bug: use threshold-exporter.configSource)" -}}
+{{- end -}}
 {{- $existing := .Values.thresholdConfig.existingConfigMap -}}
 {{- if not (or (kindIs "invalid" $existing) (kindIs "string" $existing)) -}}
 {{- fail (printf "thresholdConfig.existingConfigMap must be a ConfigMap NAME (string), got %s" (kindOf $existing)) -}}
@@ -41,4 +44,76 @@
 {{- $n := regexFind "^[0-9]+" $q | atoi -}}
 {{- $unit := regexReplaceAll "^[0-9]+" $q "" -}}
 {{- printf "%d%s" (mul $n (int64 .Values.configValidation.memoryFactor)) $unit -}}
+{{- end -}}
+
+{{- /*
+  ADR-042: the assembler's ConfigMap list (`thresholdConfig.configMaps`,
+  written by `configmap_assemble.py --split-dir` as values.yaml). Returned as
+  a JSON array so every reader takes the list from ONE guard. Refused: a
+  non-list, an entry that is not a non-empty string, a name listed twice
+  (one source twice in a projected volume), and the list together with
+  `existingConfigMap` (two answers to "which ConfigMaps"). Empty: the
+  single-ConfigMap path below, unchanged.
+*/ -}}
+{{- define "threshold-exporter.configMaps" -}}
+{{- $list := .Values.thresholdConfig.configMaps -}}
+{{- if kindIs "invalid" $list -}}{{- $list = list -}}{{- end -}}
+{{- if not (kindIs "slice" $list) -}}
+{{- fail (printf "thresholdConfig.configMaps must be a LIST of ConfigMap names (the values.yaml the assembler writes with --split-dir), got %s" (kindOf $list)) -}}
+{{- end -}}
+{{- range $list -}}
+{{- if not (and (kindIs "string" .) .) -}}
+{{- fail (printf "thresholdConfig.configMaps: every entry must be a non-empty ConfigMap name (string), got %s %v" (kindOf .) .) -}}
+{{- end -}}
+{{- end -}}
+{{- if ne (len $list) (len (uniq $list)) -}}
+{{- fail "thresholdConfig.configMaps lists a ConfigMap twice: re-run the assembler instead of editing its values.yaml" -}}
+{{- end -}}
+{{- if and $list .Values.thresholdConfig.existingConfigMap -}}
+{{- fail "thresholdConfig.configMaps and thresholdConfig.existingConfigMap are both set: the assembler's list replaces existingConfigMap; set one" -}}
+{{- end -}}
+{{- toJson $list -}}
+{{- end -}}
+
+{{- /*
+  The `config` volume's source, for every reader of the conf.d tree (the
+  exporter's Deployment and the config-validation CronJob): one projected
+  volume over the assembler's list, each source required (no `optional`: a
+  missing ConfigMap keeps the pod from starting instead of starting it with
+  part of the tree), else the single ConfigMap of threshold-exporter.configMapName.
+*/ -}}
+{{- define "threshold-exporter.configSource" -}}
+{{- $list := include "threshold-exporter.configMaps" . | fromJsonArray -}}
+{{- if $list -}}
+projected:
+  sources:
+  {{- range $list }}
+  - configMap:
+      name: {{ . | quote }}
+  {{- end }}
+{{- else -}}
+configMap:
+  name: {{ include "threshold-exporter.configMapName" . | quote }}
+{{- end -}}
+{{- end -}}
+
+{{- /*
+  The decode emptyDir's sizeLimit (-config-decode-dir). The decoder writes
+  one file at a time beside the copy it replaces, so the copy holds the
+  mount plus one file. The kubelet measures an emptyDir in filesystem
+  blocks, so a small file takes a whole block: the cost follows the number
+  of files as much as their bytes. With the assembler's list: one Mi per
+  ConfigMap plus one, which holds while the assembler's key boundaries keep
+  a ConfigMap near 64 files (a 512 KiB ConfigMap of a few hundred files can
+  outgrow it), and never under the fixed 16Mi, so a small tree whose files
+  all land in one or two ConfigMaps is not evicted. Without the list: one
+  ConfigMap of at most 1 MiB, the fixed 16Mi.
+*/ -}}
+{{- define "threshold-exporter.decodeSizeLimit" -}}
+{{- $list := include "threshold-exporter.configMaps" . | fromJsonArray -}}
+{{- if $list -}}
+{{- printf "%dMi" (max (add (len $list) 1) 16) -}}
+{{- else -}}
+16Mi
+{{- end -}}
 {{- end -}}
