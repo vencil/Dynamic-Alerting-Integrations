@@ -158,6 +158,21 @@ type renderer struct {
 func (r *renderer) walk(n *yaml.Node) error {
 	switch n.Kind {
 	case yaml.MappingNode, yaml.SequenceNode:
+		if n.Kind == yaml.MappingNode {
+			// yaml.v3 decodes a node tree without checking keys, and Vector
+			// would keep only one of two same-named components.
+			seen := make(map[string]bool, len(n.Content)/2)
+			for i := 0; i+1 < len(n.Content); i += 2 {
+				k := n.Content[i]
+				if k.Kind != yaml.ScalarNode {
+					continue
+				}
+				if seen[k.Value] {
+					return fmt.Errorf("template: line %d: key %q twice", k.Line, k.Value)
+				}
+				seen[k.Value] = true
+			}
+		}
 		for _, c := range n.Content {
 			if err := r.walk(c); err != nil {
 				return err

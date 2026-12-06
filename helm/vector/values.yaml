@@ -543,13 +543,18 @@ tenantProjectionStreamFields:
   - log_type
   - status
 
-# Per-tenant rate cap on the tenant projection (the `tenant_fair` throttle),
-# in rows per tenant per 60-second window. REQUIRED when logProjection.enabled.
+# Per-tenant rate cap on the tenant projection (the `tenant_fair` throttle).
+# REQUIRED when logProjection.enabled. It is a token bucket (Vector's throttle
+# is GCRA): a tenant may send a burst of this many rows, after which one row
+# is earned back every 60 s / this value (93.75 ms at 640), i.e. this many
+# rows per minute on average.
 # Every row is a gateway audit row, one per request, refused ones (429)
-# included; this cap is what keeps one tenant's refused flood from filling
-# the buffer below that all tenants share.
+# included, and they all draw on the tenant's ONE budget. The cap keeps one
+# tenant's refused flood from filling the buffer below that all tenants
+# share; while such a flood lasts it also cuts that tenant's ADMITTED rows
+# from its copy (0:0 keeps them).
 # Default = the most the gateway ADMITS per tenant in a minute, so admitted
-# traffic never reaches it:
+# traffic alone, with no refused rows, never reaches it:
 #   (rateLimit.perTenant.maxTokens + tokensPerFill × 60 / fillInterval[s])
 #     × autoscaling.maxReplicas            (helm/federation-gateway values)
 #   = (20 + 60 × 60 / 60) × 8 = 640
@@ -576,6 +581,10 @@ tenantProjectionRatePerTenant: 640
 # sized one buffer per tenant sink. A value still set under the old name
 # fails the render with logProjection on: `--reuse-values` would otherwise
 # carry the old per-sink size over as this total.
+# A `--reuse-values` upgrade from a chart before 0.16.0 also lacks this key and
+# tenantProjectionRatePerTenant (the old values stand in for these defaults):
+# pass both with --set, plus --set tenantProjectionBufferMaxEvents=null, or
+# upgrade without --reuse-values.
 tenantProjectionBufferTotalEvents: 10000
 
 # Cap (bytes) on the tenant's own `query` field projected into its partition —

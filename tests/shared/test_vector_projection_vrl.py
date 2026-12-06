@@ -382,13 +382,14 @@ class TestProjectionEnabledShape:
         chart defaults, so after an upgrade from a chart before 0.16.0 both new
         keys are absent: the render must fail naming the key, not render a
         config Vector refuses (or one with no per-tenant cap). A bad value
-        fails too; a whole number written in a values file (YAML gives a float,
+        fails too (`true` included: Helm reads it as 1 in a number check); a
+        whole number written in a values file (YAML gives a float,
         1000000 prints as 1e+06) passes."""
         chart = repo_root / "helm/vector"
         for key in ("tenantProjectionRatePerTenant", "tenantProjectionBufferTotalEvents"):
             r = _render_result(chart, sets={**_PROJECTION_SETS, key: "null"})
             assert r.returncode != 0 and f"{key} is required" in r.stderr, r.stderr
-            for bad in ("0", "-1", "1.5"):
+            for bad in ("0", "-1", "1.5", "true"):
                 r = _render_result(chart, sets={**_PROJECTION_SETS, key: bad})
                 assert r.returncode != 0 and key in r.stderr, (key, bad, r.stderr)
             for value, ok in (("1000000", True), ("1.5", False)):

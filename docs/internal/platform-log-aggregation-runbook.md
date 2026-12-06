@@ -680,7 +680,7 @@ demux (VRL，注入 log_event_id)
    └─▶ tenant_project (remap)      eligibility gate + tenant_id→AccountID 富集 + allowlist 淨化（重建）
           │                        （drop_on_abort/error + reroute_dropped:false = fail-closed）
           └─▶ tenant_valid (filter)   只放行整數且 ≥ 1000 的 account_id
-                 └─▶ tenant_fair (throttle, key = account_id)   每租戶每 60 秒 tenantProjectionRatePerTenant 列
+                 └─▶ tenant_fair (throttle, key = account_id)   每租戶可突發 tenantProjectionRatePerTenant 列，平均每分鐘同數（GCRA）
                         └─▶ vl_tenant (http sink, AccountID header = "0" + 每筆的 account_id)
                                ─▶ VictoriaLogs jsonline (AccountID:X, ProjectID:0)
 ```
@@ -806,8 +806,8 @@ vector test /tmp/rendered-vector.yaml helm/vector/tests/projection_tests.yaml
 
 ### 8.7 Fan-out 韌性 / 資源隔離（Gemini #894）
 
-- **Tenant sink 不阻塞 shared pipeline**：`vl_tenant` 配 `buffer: {type: memory, when_full: drop_newest}`，`max_events` 是**所有租戶合計**（`tenantProjectionBufferTotalEvents`，預設 10,000。chart 0.16.0 以前的 `tenantProjectionBufferMaxEvents` 是每個租戶 sink 各自的量，已移除：投影開啟時它若仍有值，render 直接失敗，因為 `--reuse-values` 會把舊值原樣帶進來）。VictoriaLogs 背壓時租戶面**本地丟最新**，不會反壓到 `demux` 卡住 `0:0` 寫入（head-of-line blocking）。`0:0` 是 source of truth、投影為 best-effort。
-- **吵鬧鄰居**：gateway 為每個請求寫一列稽核，被 429 擋下的也算，單一租戶灌量就能塞滿共用 buffer。`tenant_fair`（throttle，key = `account_id`）每租戶每 60 秒最多放行 `tenantProjectionRatePerTenant` 列（預設 640 = gateway 每租戶最多放行的量：(perTenant.maxTokens 20 + tokensPerFill 60 × 60 / fillInterval 60s) × autoscaling.maxReplicas 8，以**一個** gateway release 計；指標與日誌各裝一個 release 時兩個都寫 `federation_audit`，要乘上 release 數，例如 1280）。超過的列只從租戶副本丟掉（計在 `vector_component_discarded_events_total{component_id="tenant_fair", intentional="true"}`，只反映流量、不設告警）；`0:0` 不受限流。調高 gateway 的 `rateLimit.perTenant` 或 `autoscaling.maxReplicas` 時要一起調高這個值，`tests/helm/test_vector_tenant_throttle_parity.py` 比對兩個 chart 的預設值。
+- **Tenant sink 不阻塞 shared pipeline**：`vl_tenant` 配 `buffer: {type: memory, when_full: drop_newest}`，`max_events` 是**所有租戶合計**（`tenantProjectionBufferTotalEvents`，預設 10,000。chart 0.16.0 以前的 `tenantProjectionBufferMaxEvents` 是每個租戶 sink 各自的量，已移除：投影開啟時它若仍有值，render 直接失敗，因為 `--reuse-values` 會把舊值原樣帶進來。用 `--reuse-values` 升級還要一起 `--set` `tenantProjectionBufferTotalEvents` 與 `tenantProjectionRatePerTenant`，舊 release 的 values 兩者都沒有；或改用不帶 `--reuse-values` 的升級）。VictoriaLogs 背壓時租戶面**本地丟最新**，不會反壓到 `demux` 卡住 `0:0` 寫入（head-of-line blocking）。`0:0` 是 source of truth、投影為 best-effort。
+- **吵鬧鄰居**：gateway 為每個請求寫一列稽核，被 429 擋下的也算，單一租戶灌量就能塞滿共用 buffer。`tenant_fair`（throttle，key = `account_id`，Vector 的 throttle 是 GCRA 令牌桶）給每個租戶一份額度：可突發 `tenantProjectionRatePerTenant` 列，之後每 60 秒 ÷ 該值（預設約 93.75 毫秒）補回一列，平均每分鐘該值列（預設 640 = gateway 每租戶最多放行的量：(perTenant.maxTokens 20 + tokensPerFill 60 × 60 / fillInterval 60s) × autoscaling.maxReplicas 8，以**一個** gateway release 計；指標與日誌各裝一個 release 時兩個都寫 `federation_audit`，要乘上 release 數，例如 1280）。⚠️ 額度由該租戶的所有稽核列共用，429 的列也算：只有放行流量時碰不到；有被擋的洪水時，放行請求的列也會一起從租戶副本被丟。超過的列只從租戶副本丟掉（計在 `vector_component_discarded_events_total{component_id="tenant_fair", intentional="true"}`，只反映流量、不設告警）；`0:0` 不受限流。調高 gateway 的 `rateLimit.perTenant` 或 `autoscaling.maxReplicas` 時要一起調高這個值，`tests/helm/test_vector_tenant_throttle_parity.py` 比對兩個 chart 的預設值。
 - **容量**：2,500 個租戶、事件隨機分布持續送入時全數送達，RSS 峰值約 115 MB（每秒 1,000 筆）與 127 MB（每秒 3,000 筆）；每租戶一個 sink 時每個 sink 約 2.1 MB，512Mi 約在 230 個租戶 OOM。量測條件與數據見 [#4489 的設計留言](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4489#issuecomment-7438617926)（Vector 0.62.0）。每個租戶各自成批，請求數隨同時活躍的租戶數成長。
 - **query 長度上限**：`tenantProjectionMaxQueryBytes`（預設 8 KiB）`truncate` 租戶副本的 `query`——防 500 KB 超長 query 撐爆 `encode_json` 或 VictoriaLogs 單行限制。
 - **Stream-field 高基數**：`tenantProjectionStreamFields` 僅低基數維度（`tenant_id`/`log_type`/`status`）；⛔ **絕不**放 `query`/`token_id`/`path` 等動態值（每個 distinct 值建一條 stream → RAM 爆）。
@@ -901,7 +901,7 @@ kubectl patch configmap <vector>-projection -n <ns> --type merge \
 
 產生器寫輸出 ConfigMap 失敗持續 15 分鐘，上一份設定照舊生效。衝突代表有別的寫入者（第二個產生器、手動編輯）；API 錯誤的原因在產生器 log。
 
-⚠️ **容量上限**：ConfigMap 的 data 上限是 1 MiB。量測（chart 預設樣板）：基本約 50 KB，每多一個投影租戶只多對照表一項：租戶 ID 8 個字元約 32 B、63 個字元約 142 B，最長的 ID 也要約 **7,000 個投影租戶**才會超過（有可見度選擇的租戶另加所選欄位名稱）。產生器在寫入前以 API server 的算法量大小（`da_log_projection_output_bytes`）：超過上限的 85% 持續 30 分鐘發 `LogProjectionOutputNearLimit`（warning）；超過上限則拒收、不送出（`LogProjectionResultRefused`，`reason=too_large`）：新開旗標的租戶不再得到副本、剛關的仍保留。收到 warning 就要處理：先查是否有異常輸入（例如極長的可見度選擇），再考慮減少投影租戶。
+⚠️ **容量上限**：ConfigMap 的 data 上限是 1 MiB。量測（chart 預設樣板）：基本約 50 KB，每多一個投影租戶，`vector.yaml` 只多對照表一項：租戶 ID 8 個字元約 32 B、63 個字元約 142 B。同一個 ConfigMap 的 `accounts.json` 記著每個**曾經**投影過的租戶的 AccountID，下架後也不刪，每個再約 16 B／71 B（四位數 AccountID）。最長的 ID、沒有下架過的租戶時約 **4,600 個投影租戶**就會超過；每個已下架的租戶仍佔約 71 B（有可見度選擇的租戶另加所選欄位名稱）。產生器在寫入前以 API server 的算法量大小（`da_log_projection_output_bytes`）：超過上限的 85% 持續 30 分鐘發 `LogProjectionOutputNearLimit`（warning）；超過上限則拒收、不送出（`LogProjectionResultRefused`，`reason=too_large`）：新開旗標的租戶不再得到副本、剛關的仍保留。收到 warning 就要處理：先查是否有異常輸入（例如極長的可見度選擇），再考慮減少投影租戶。
 
 ```bash
 kubectl logs deploy/<vector>-log-projection -n <ns>

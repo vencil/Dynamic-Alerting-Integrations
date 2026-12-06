@@ -3131,8 +3131,9 @@ groups:
 
       # The output ConfigMap is filling up (#4489). The API server admits at
       # most 1 MiB in one ConfigMap; with the chart's template every projected
-      # tenant adds one map entry (about 142 B at a 63-character id, ~7,000
-      # tenants), so this guards against abnormal input more than growth. Past the limit the
+      # tenant adds one map entry (about 142 B at a 63-character id) and every
+      # tenant ever projected one accounts.json entry (about 71 B, kept after
+      # offboarding): ~4,600 tenants at the longest ids. Past the limit the
       # generator refuses its result (LogProjectionResultRefused,
       # reason=too_large) and tenants whose flag changes no longer get or
       # lose their copy. The limit comes from the generator

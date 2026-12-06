@@ -143,7 +143,10 @@ def _reaches(paths: list[str], path: str) -> bool:
 
 def test_only_vector_can_write_and_nobody_can_delete_by_default() -> None:
     consumers = _values()["auth"]["consumers"]
-    writers = [c["name"] for c in consumers if _reaches(c["paths"], "/insert/elasticsearch/_bulk")]
+    # Both write paths helm/vector uses: the 0:0 elasticsearch sink and the
+    # tenant http sink (vl_tenant, /insert/jsonline).
+    writers = [c["name"] for c in consumers
+               if any(_reaches(c["paths"], p) for p in ("/insert/elasticsearch/_bulk", "/insert/jsonline"))]
     assert writers == ["vector"], f"consumers that can write: {writers} (ADR-028: only the shipper)"
     deleters = [c["name"] for c in consumers if _reaches(c["paths"], "/delete/run_task")]
     assert not deleters, f"consumers that can reach /delete: {deleters}"

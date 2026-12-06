@@ -42,21 +42,16 @@
        chart's values.yaml defines is still absent after such an upgrade
        from a chart without it — `required` then names it. The buffer was
        renamed rather than re-meant for the same reason: the old key would
-       arrive with its old per-sink size and nothing could tell it apart. */}}
+       arrive with its old per-sink size and nothing could tell it apart.
+       Their type and minimum (integer >= 1) are in values.schema.json. */}}
 {{- $rate := 0 }}
 {{- $tenantBuffer := 0 }}
 {{- if $lpOn }}
 {{-   if not (kindIs "invalid" .Values.tenantProjectionBufferMaxEvents) }}
-{{-     fail (printf "tenantProjectionBufferMaxEvents was removed in chart 0.16.0 (got %v): it sized one buffer PER TENANT sink; all tenants now share one sink, sized by tenantProjectionBufferTotalEvents (the total for every tenant together, default 10000). Re-derive the total from your tenant count and traffic, set tenantProjectionBufferTotalEvents, and drop the old key (--set tenantProjectionBufferMaxEvents=null when upgrading with --reuse-values)." .Values.tenantProjectionBufferMaxEvents) }}
+{{-     fail (printf "tenantProjectionBufferMaxEvents was removed in chart 0.16.0 (got %v): it sized one buffer PER TENANT sink; all tenants now share one sink, sized by tenantProjectionBufferTotalEvents (the total for every tenant together, default 10000). Re-derive the total from your tenant count and traffic, set tenantProjectionBufferTotalEvents, and drop the old key. Upgrading with --reuse-values: also pass --set tenantProjectionBufferMaxEvents=null --set tenantProjectionBufferTotalEvents=<total> --set tenantProjectionRatePerTenant=<rate> (the reused values carry neither new key), or upgrade without --reuse-values." .Values.tenantProjectionBufferMaxEvents) }}
 {{-   end }}
 {{-   $rate = required "tenantProjectionRatePerTenant is required when logProjection.enabled (a --reuse-values upgrade from a chart before 0.16.0 does not carry it: supply it, or upgrade without --reuse-values)" .Values.tenantProjectionRatePerTenant }}
 {{-   $tenantBuffer = required "tenantProjectionBufferTotalEvents is required when logProjection.enabled (a --reuse-values upgrade from a chart before 0.16.0 does not carry it: supply it, or upgrade without --reuse-values)" .Values.tenantProjectionBufferTotalEvents }}
-{{-   if or (lt (float64 $rate) 1.0) (ne (float64 (int64 $rate)) (float64 $rate)) }}
-{{-     fail (printf "tenantProjectionRatePerTenant must be a whole number of rows per minute, at least 1 (got %v)" $rate) }}
-{{-   end }}
-{{-   if or (lt (float64 $tenantBuffer) 1.0) (ne (float64 (int64 $tenantBuffer)) (float64 $tenantBuffer)) }}
-{{-     fail (printf "tenantProjectionBufferTotalEvents must be a whole number of events, at least 1 (got %v)" $tenantBuffer) }}
-{{-   end }}
 {{-   $rate = int64 $rate }}
 {{-   $tenantBuffer = int64 $tenantBuffer }}
 {{- end }}
@@ -946,9 +941,12 @@ data:
       # an audit row for every request, refused ones (429) included, so one
       # tenant flooding the gateway would otherwise fill the shared buffer
       # and drop every other tenant's rows. Keyed by account_id: each tenant
-      # gets its own budget. The default sits at the most the gateway admits
-      # per tenant (see values.yaml tenantProjectionRatePerTenant), so only a
-      # refused flood is cut. The 0:0 copy is fed from demux and never
+      # gets its own budget: a burst of `threshold` rows, then one row back
+      # every window_secs / threshold (GCRA). Admitted and refused rows share
+      # that budget. The default sits at the most the gateway admits per
+      # tenant (see values.yaml tenantProjectionRatePerTenant), so admitted
+      # traffic alone is never cut; during a refused flood the tenant's
+      # admitted rows are cut too. The 0:0 copy is fed from demux and never
       # throttled.
       tenant_fair:
         type: throttle

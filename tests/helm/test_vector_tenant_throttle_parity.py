@@ -1,13 +1,13 @@
-"""The tenant projection's per-tenant cap stays above what the gateway admits per tenant (#4489).
+"""The tenant projection's per-tenant cap is not below what the gateway admits per tenant (#4489).
 
 WHY: every row of the tenant projection is one federation-gateway audit row,
-one per request. helm/vector's `tenant_fair` throttle caps each tenant at
-`tenantProjectionRatePerTenant` rows per `window_secs`, so that a tenant whose
-refused requests (429) flood the gateway cannot fill the buffer every tenant
-shares. The cap is meant to cut ONLY such a flood: set below what the gateway
-admits, it would drop admitted requests from the tenant's own copy, silently.
-The two numbers live in two charts with no shared values, so this test reads
-both charts' defaults and holds them together.
+one per request, refused (429) ones included. helm/vector's `tenant_fair`
+throttle gives each tenant `tenantProjectionRatePerTenant` rows per
+`window_secs` so that a refused flood cannot fill the buffer every tenant
+shares. Admitted and refused rows share that budget, so this only bounds the
+numbers: with no refused rows, admitted traffic alone stays within the cap;
+a refused flood can still cut admitted rows. The two numbers live in two
+charts with no shared values, so this test reads both charts' defaults.
 
 WHAT IS CHECKED:
 * the rendered throttle's window is 60 s and its threshold is the vector
@@ -53,14 +53,14 @@ def _gateway_admitted_per_window() -> float:
     return per_replica * v["autoscaling"]["maxReplicas"]
 
 
-def test_default_cap_admits_everything_the_gateway_admits() -> None:
+def test_default_cap_is_at_least_the_gateway_per_tenant_admission() -> None:
     v = yaml.safe_load((_REPO / "helm/vector/values.yaml").read_text(encoding="utf-8"))
     cap = v["tenantProjectionRatePerTenant"]
     admitted = _gateway_admitted_per_window()
     assert cap >= admitted, (
         f"tenantProjectionRatePerTenant {cap} is below the {admitted:g} requests per {_WINDOW_SECS}s the "
         "gateway admits per tenant (helm/federation-gateway rateLimit.perTenant x autoscaling.maxReplicas): "
-        "admitted requests would be dropped from the tenant's own copy. Raise it with the gateway's limits.")
+        "admitted requests alone would exceed it. Raise it with the gateway's limits.")
 
 
 @pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")

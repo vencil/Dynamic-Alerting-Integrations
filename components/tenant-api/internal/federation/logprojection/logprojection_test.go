@@ -319,6 +319,9 @@ func TestRender_RefusesABrokenTemplate(t *testing.T) {
 		// a template filled here would project no tenant at all.
 		"old per-tenant key":   "h: __DA_CONFIG_HASH__\na: '__DA_ACCOUNT_MAP__'\nc___DA_ACCOUNT_ID__: 1\n",
 		"old per-tenant value": "h: __DA_CONFIG_HASH__\na: '__DA_ACCOUNT_MAP__'\nb: 'x == __DA_ACCOUNT_ID__'\n",
+		// Vector keeps one of two same-named sinks; which one is not ours to
+		// pick, so a template that names a key twice is refused.
+		"duplicate sink key": "h: __DA_CONFIG_HASH__\na: '__DA_ACCOUNT_MAP__'\nsinks:\n  vl_tenant: {type: http}\n  vl_tenant: {type: blackhole}\n",
 	} {
 		for _, ps := range [][]Projection{
 			nil,

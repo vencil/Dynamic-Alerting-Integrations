@@ -34,9 +34,11 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import shutil
 import subprocess
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -55,7 +57,7 @@ _NOISY = "syn-000"
 _QUIET_ROWS = 5
 _RATE = 640
 _NOISY_ROWS = _RATE + 200
-_SLACK = 60
+_SLACK = 2
 
 # account_id values tenant_project never stamps, injected after it.
 _INVALID = {
@@ -154,7 +156,7 @@ def _events() -> list[dict]:
     return rows
 
 
-def _run(tmp_path: Path, tenant_api_binary: str) -> list[tuple[dict[str, str], list[dict]]]:
+def _run(tmp_path: Path, tenant_api_binary: str) -> tuple[list[tuple[dict[str, str], list[dict]]], float]:
     _Capture.requests = []
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _Capture)
     th = threading.Thread(target=srv.serve_forever, daemon=True)
@@ -166,8 +168,10 @@ def _run(tmp_path: Path, tenant_api_binary: str) -> list[tuple[dict[str, str], l
         conf = tmp_path / "harness.yaml"
         conf.write_text(yaml.safe_dump(_harness(cfg, data)), encoding="utf-8")
         stdin = "".join(json.dumps(e) + "\n" for e in _events())
+        start = time.monotonic()
         r = subprocess.run(["vector", "--quiet", "--config", str(conf)], input=stdin,
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        elapsed = time.monotonic() - start
         assert r.returncode == 0, f"vector exited {r.returncode}:\n{r.stderr}"
     finally:
         srv.shutdown()
@@ -175,11 +179,11 @@ def _run(tmp_path: Path, tenant_api_binary: str) -> list[tuple[dict[str, str], l
     for headers, body in _Capture.requests:
         lines = [json.loads(x) for x in body.decode("utf-8").splitlines() if x.strip()]
         out.append(({k.lower(): v for k, v in headers.items()}, lines))
-    return out
+    return out, elapsed
 
 
 def test_each_request_is_one_tenant_under_its_own_header(tmp_path: Path, tenant_api_binary: str) -> None:
-    reqs = _run(tmp_path, tenant_api_binary)
+    reqs, elapsed = _run(tmp_path, tenant_api_binary)
     assert reqs, "the tenant sink sent nothing"
     by_tenant: dict[str, int] = {}
     for headers, rows in reqs:
@@ -195,12 +199,16 @@ def test_each_request_is_one_tenant_under_its_own_header(tmp_path: Path, tenant_
             by_tenant[r["tenant_id"]] = by_tenant.get(r["tenant_id"], 0) + 1
     # Nothing injected with an invalid account_id was sent.
     assert not set(by_tenant) & set(_INVALID), sorted(set(by_tenant) & set(_INVALID))
-    # Fairness: the flood is cut at the per-tenant rate, the quiet tenants are whole.
-    # The throttle is a GCRA bucket of _RATE per 60 s: it starts full and earns
-    # one more row every 60 / _RATE s (93.75 ms), so a run whose flood takes a
-    # few seconds to pass lets a few extra rows through. _SLACK allows ~5.6 s of
-    # that and stays well under _NOISY_ROWS, so an unthrottled flood still fails.
-    n = by_tenant.get(_NOISY, 0)
-    assert _RATE <= n <= _RATE + _SLACK, n
+    # Fairness: the quiet tenants are whole, the flood is cut at the per-tenant rate.
     quiet = {t: by_tenant.get(t, 0) for t in _TENANTS if t != _NOISY}
     assert all(n == _QUIET_ROWS for n in quiet.values()), quiet
+    # The throttle is a GCRA bucket: a burst of _RATE, then one row every
+    # 60 / _RATE s. The flood cannot take longer than the whole vector run, so
+    # that run's length bounds how many rows it earned back.
+    n = by_tenant.get(_NOISY, 0)
+    upper = _RATE + math.ceil(elapsed / (60 / _RATE)) + _SLACK
+    assert n >= _RATE, n
+    if upper >= _NOISY_ROWS:
+        pytest.skip(f"vector ran {elapsed:.1f}s, long enough to earn back {upper - _RATE} rows; "
+                    f"an upper bound of {upper} could not tell a throttled flood of {_NOISY_ROWS} from an unthrottled one")
+    assert n <= upper, (n, upper, elapsed)
