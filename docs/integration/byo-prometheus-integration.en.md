@@ -180,8 +180,8 @@ scrape_configs:
   # ... your existing jobs ...
 
   # ⭐ Dynamic threshold engine
-  # ⛔ The job name must be threshold-exporter: the platform alerts select up{job="threshold-exporter"};
-  # under another name ThresholdExporterAbsent fires forever and ThresholdExporterDown never fires.
+  # ⛔ Keep job_name threshold-exporter. The platform alerts select up{job="threshold-exporter"}, the final job label;
+  # if no target has that job label, ThresholdExporterAbsent fires forever and ThresholdExporterDown never fires.
   - job_name: "threshold-exporter"
     scrape_interval: 15s
     # Method 1: Static configuration (simplest)

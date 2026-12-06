@@ -597,7 +597,7 @@ volumes:
 
 ```yaml
 scrape_configs:
-  # ⛔ The job name is fixed: the platform alerts select up{job="threshold-exporter"}
+  # ⛔ Keep job_name threshold-exporter: the platform alerts select up{job="threshold-exporter"}, the final job label
   - job_name: "threshold-exporter"
     scheme: https
     static_configs:

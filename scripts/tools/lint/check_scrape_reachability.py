@@ -343,13 +343,17 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             # source label (e.g. the Service name)
             "job_value": sc.get("job_name"),
             # #4553: the platform Service a job scrapes by name — the first
-            # DNS label of each static target's host, and the literal regex a
-            # `keep` on the Service name selects (platform_services_targeted)
-            "static_hosts": [
-                str(t).rsplit(":", 1)[0].split(".", 1)[0]
+            # DNS label of each static target's host, with the `job` its
+            # target group's labels set (None: job_name), and the literal
+            # regex a `keep` on the Service name selects (_platform_targets)
+            "static_targets": [
+                (str(t).rsplit(":", 1)[0].split(".", 1)[0], (st.get("labels") or {}).get("job"))
                 for st in sc.get("static_configs", []) or []
                 for t in st.get("targets", []) or []],
             "service_name_keeps": [],
+            # True once a relabel step writes `job` (it then overrides the
+            # job_name and a target group's `job` label alike)
+            "job_relabelled": False,
             # a job reading another path than /metrics (/federate, a blackbox
             # /probe) does not scrape the component's own series (#4553)
             "metrics_path": sc.get("metrics_path", "/metrics"),
@@ -405,6 +409,7 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             if rc.get("action", "replace") == "replace" and target == "job":
                 repl = rc.get("replacement", "$1")
                 job["job_value"] = None if (src or "$" in repl) else repl
+                job["job_relabelled"] = True
             if action == "labelmap":
                 # may write any label — `instance` included (a Service label
                 # named `instance`, as mariadb-instance's carries, would be
@@ -817,18 +822,25 @@ def _platform_per_pod(jobs: list[dict]) -> list[str]:
     return errors
 
 
-def platform_services_targeted(job: dict) -> list[str]:
-    """The platform Services *job* scrapes for their own /metrics, by name
-    (#4553): a static target
-    whose host's first DNS label is one, or a `keep` on the Service name whose
-    regex is exactly one. The names are the `job` values the platform
-    ServiceMonitors produce (``_lib_metric_sources.CHART_SERVICEMONITOR_JOBS``,
-    pinned to the rendered Services) — the same values the platform alerts
-    select, checked by ``operator_unportable``."""
+def _platform_targets(job: dict) -> list[tuple[str, str, "str | None"]]:
+    """(Service, "static" | "sd", the target group's `job` label) for each
+    platform Service *job* scrapes for its own /metrics, by name (#4553): a
+    static target whose host's first DNS label is one, or a `keep` on the
+    Service name whose regex is exactly one. The names are the `job` values
+    the platform ServiceMonitors produce
+    (``_lib_metric_sources.CHART_SERVICEMONITOR_JOBS``, pinned to the rendered
+    Services) — the same values the platform alerts select, checked by
+    ``operator_unportable``."""
     if job["metrics_path"] != "/metrics":
         return []   # a /federate or blackbox job: not the component's own series
     names = set().union(*_lib_metric_sources.CHART_SERVICEMONITOR_JOBS.values())
-    return sorted(names.intersection(job["static_hosts"] + job["service_name_keeps"]))
+    return ([(h, "static", gj) for h, gj in job["static_targets"] if h in names]
+            + [(k, "sd", None) for k in job["service_name_keeps"] if k in names])
+
+
+def platform_services_targeted(job: dict) -> list[str]:
+    """The platform Services *job* scrapes for their own /metrics, by name."""
+    return sorted({svc for svc, _origin, _gj in _platform_targets(job)})
 
 
 def platform_job_name_contract(jobs: list[dict]) -> list[str]:
@@ -843,16 +855,24 @@ def platform_job_name_contract(jobs: list[dict]) -> list[str]:
     so the docs cannot teach a name the alerts do not select.
 
     ⚠️ Not modelled, so not judged: a job naming its target only by IP, a
-    non-literal Service-name regex (`a|b`), dns / file SD, a `job` set in
-    ``static_configs[].labels``, and a snippet that shows no target at all.
+    non-literal Service-name regex (`a|b`), dns / file SD, and a snippet
+    that shows no target at all.
     """
     errors = []
     for j in jobs:
-        for svc in platform_services_targeted(j):
-            # the Service-name relabel only names the job under Kubernetes SD
-            if (j["job_from_service_name"] and j["sd_roles"]) or j["job_value"] == svc:
-                continue
-            shown = "set from a source label" if j["job_value"] is None else f"'{j['job_value']}'"
+        for svc, origin, group_job in _platform_targets(j):
+            if origin == "sd":
+                if j["job_from_service_name"] or j["job_value"] == svc:
+                    continue
+                job = j["job_value"]
+            else:
+                # a static target has no Service-name meta label: a relabel
+                # from a source label does not name it; without a relabel its
+                # group's `job` label, else job_name, is the job
+                job = j["job_value"] if j["job_relabelled"] else (group_job or j["job"])
+                if job == svc:
+                    continue
+            shown = "set from a source label" if job is None else f"'{job}'"
             errors.append(
                 f"PLATFORM-JOB-NAME: job '{j['job']}' scrapes the platform Service "
                 f"'{svc}' but its `job` label is {shown} — the platform alerts select "

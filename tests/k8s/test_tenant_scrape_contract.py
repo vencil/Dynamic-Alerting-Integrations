@@ -255,7 +255,7 @@ def _documented_scrape_jobs() -> tuple[list[tuple[str, dict]], set[str]]:
             for text in _scrape_texts(block):
                 try:
                     jobs += [(rel, j) for j in gate.parse_scrape_jobs(text)]
-                except gate._lib_consumer_read.ConsumerReadError:
+                except gate._lib_consumer_read.InputRefused:
                     refused.add(rel)
     return jobs, refused
 
@@ -330,3 +330,31 @@ def test_a_job_named_by_the_service_name_relabel_keeps_the_contract():
     text = _PLATFORM_SD.replace('job_name: "tenant-api"', 'job_name: "platform-components"') + (
         "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: job\n")
     assert gate.platform_job_name_contract(gate.parse_scrape_jobs(text)) == []
+
+
+def test_a_static_group_job_label_names_the_job():
+    # static_configs[].labels.job overrides job_name for that group's targets
+    text = _PLATFORM_STATIC.replace('job_name: "threshold-exporter"', 'job_name: "x"') + (
+        "        labels:\n          job: threshold-exporter\n")
+    assert gate.platform_job_name_contract(gate.parse_scrape_jobs(text)) == []
+    wrong = text.replace("job: threshold-exporter", "job: dynamic-thresholds")
+    errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(wrong))
+    assert any("'dynamic-thresholds'" in e for e in errors), errors
+
+
+def test_a_relabel_onto_job_overrides_the_group_label():
+    text = _PLATFORM_STATIC + (
+        "        labels:\n          job: threshold-exporter\n"
+        "    relabel_configs:\n      - target_label: job\n        replacement: other\n")
+    errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(text))
+    assert any("'other'" in e for e in errors), errors
+
+
+def test_a_static_target_in_a_service_named_job_is_still_judged():
+    # a job mixing Kubernetes SD (named by the Service) with a static target:
+    # the static target has no Service-name meta label, so its job is empty
+    text = _PLATFORM_SD.replace('job_name: "tenant-api"', 'job_name: "platform-components"') + (
+        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: job\n"
+        "    static_configs:\n      - targets: [\"threshold-exporter:8080\"]\n")
+    errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(text))
+    assert [e for e in errors if "threshold-exporter" in e and "tenant-api" not in e], errors

@@ -180,8 +180,8 @@ scrape_configs:
   # ... 你現有的 jobs ...
 
   # ★ 動態閾值引擎
-  # ⛔ job 名稱必須是 threshold-exporter：平台告警選 up{job="threshold-exporter"}，
-  # 取別的名字，ThresholdExporterAbsent 會一直響、ThresholdExporterDown 永遠不響。
+  # ⛔ job_name 保持 threshold-exporter：平台告警選 up{job="threshold-exporter"}，看的是最終的 job 標籤；
+  # 沒有任何 target 帶這個 job 標籤時，ThresholdExporterAbsent 會一直響、ThresholdExporterDown 永遠不響。
   - job_name: "threshold-exporter"
     scrape_interval: 15s
     # 方式一：靜態配置（最簡單）
