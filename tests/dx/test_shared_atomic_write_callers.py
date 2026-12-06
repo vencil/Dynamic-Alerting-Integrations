@@ -266,7 +266,7 @@ CALLERS: dict[str, Caller] = {
         "generate_byo_rulepack_table", "scripts/tools/dx/generate_byo_rulepack_table.py:289",
         None, _setup_byo),
     "adr_index": Caller(
-        "generate_adr_index", "scripts/dx/generate_adr_index.py:376", "--target",
+        "generate_adr_index", "scripts/dx/generate_adr_index.py:446", "--target",
         _setup_adr_index),
     "planning_index": Caller(
         "generate_planning_index", "scripts/dx/generate_planning_index.py:525", "--target",
