@@ -36,7 +36,7 @@ updated_at: 2026-12-06
 具體分成八件事。
 
 1. **assembler 是唯一入口，也是解析的關卡。** 它讀整棵 conf.d，以 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 的路徑編碼產生 key。一個檔 exporter 讀不了（YAML 語法錯、同一個 mapping 裡寫了兩次的 key），就結束碼 2、點名該檔，什麼都不寫，這是所有 conf.d 工具共用的拒收；單一檔案超過 512 KiB 則結束碼 1、點名該檔，同樣什麼都不寫。512 KiB 計的是值的位元組總和，與 Kubernetes 驗證 ConfigMap 大小的算法、現在 assembler 的 1 MiB 檢查相同。
-2. **切片邊界由 key 決定，不由大小決定。** key 排序後，凡是 key 的 SHA-256 前 16 位元除以 64 餘 0，就在它之後切開，平均每片 64 個檔。一片超過 512 KiB 時從中間的 key 對半再切，直到每片都不超過。邊界只看 key，所以改一個檔的內容只會讓同一組 key 裡的切片改名：通常就是它所在的那一片；只有那組因為超過 512 KiB 而對半切過、這次修改又改變了切法時，同組的其他片才跟著改名。增刪一個檔只影響它前後的切片。路徑編碼的標記 key（`.da-confd-encoding`）只放在第一片：projected volume 各來源若有同名的 key，其中一個會被默默蓋掉。
+2. **分組邊界由 key 決定，大小只決定要不要對半切。** key 排序後，凡是 key 的 SHA-256 前 16 位元除以 64 餘 0，就在它之後切開成一組，平均每組 64 個檔。一組超過 512 KiB 時從中間的 key 對半再切，直到每片都不超過。分組邊界只看 key，所以改一個檔的內容只會讓同一組 key 裡的切片改名：通常就是它所在的那一片；只有那組因為超過 512 KiB 而對半切過、這次修改又改變了切法時，同組的其他片才跟著改名。增刪一個檔只影響它前後的切片。路徑編碼的標記 key（`.da-confd-encoding`）只放在第一片：projected volume 各來源若有同名的 key，其中一個會被默默蓋掉。
 3. **名稱取內容雜湊。** 每片名為 `threshold-config-<雜湊>`，雜湊取自該片排序後的全部 key 與內容。內容沒變的切片名稱不變，重跑 assembler 不會產生新物件。
 4. **helm values 片段，先建 ConfigMap 再升級。** assembler 另寫一份 values 檔，只含 `thresholdConfig.configMaps: [<名稱>, …]`。部署步驟先以 server-side apply 建立這些 ConfigMap，再 `helm upgrade -f <該檔>`。順序反過來時，新 pod 會停在建立中、等 ConfigMap 出現後自己起來；風險在 `helm upgrade --wait`／`--atomic`，等不到就逾時、甚至自動回滾。
 5. **讀設定的元件都掛同一個 projected volume，每個來源都必要。** exporter 的 Deployment、config-validation CronJob、Vector chart 的 log-projection generator，都以這份清單掛 projected volume，每個名稱一個來源、不設 `optional`。少一片，pod 就不會啟動，而不是帶著半棵樹啟動。清單為空時 chart 渲染失敗並說明原因。`checksum/config` annotation 拿掉：名稱本身就帶雜湊。log-projection generator 改讀掛載後，它的 Role 不再需要讀這個 ConfigMap 的權限。exporter 解碼用的 emptyDir，`sizeLimit` 改由 chart 依清單長度算出，不再寫死 16 Mi。

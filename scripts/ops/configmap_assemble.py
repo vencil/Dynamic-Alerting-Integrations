@@ -210,11 +210,11 @@ def ssa_annotation_problem(manifest: str) -> "str | None":
 SHARD_DATA_LIMIT_BYTES = CONFIGMAP_DATA_LIMIT_BYTES // 2
 
 #: A key whose SHA-256, first 16 bits as a big-endian integer, is a multiple
-#: of this ends a shard (ADR-042's second decision item): shards hold this many files on
-#: average, and where they end depends on the keys alone, so editing a file
-#: renames only shards between the same two boundary keys: its own, and the
-#: others there only when the edit changes how `plan_shards` halves a group
-#: over the size limit.
+#: of this ends a group of keys (ADR-042's second decision item): groups hold
+#: this many files on average. Where a group ends depends on the keys alone;
+#: size only decides whether `plan_shards` halves a group at its middle key.
+#: Editing a file therefore renames only shards of its own group: its own,
+#: and the others only when the edit changes how that group is halved.
 SHARD_BOUNDARY_EVERY = 64
 
 #: Hex digits of the content hash in a shard's name.
@@ -257,7 +257,7 @@ def shard_name_problem(prefix: str) -> "str | None":
 
 
 def is_shard_boundary(key: str) -> bool:
-    """Whether a shard ends after *key* (ADR-042's second decision item)."""
+    """Whether a group of keys ends after *key* (ADR-042's second decision item)."""
     head = hashlib.sha256(key.encode("utf-8")).digest()[:2]
     return int.from_bytes(head, "big") % SHARD_BOUNDARY_EVERY == 0
 

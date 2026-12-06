@@ -1733,7 +1733,8 @@ def _shards(split_dir: Path):
 
 
 class TestShardPlan:
-    """ADR-042's second decision item: where a shard ends depends on the keys alone."""
+    """ADR-042's second decision item: where a group of keys ends depends on the
+    keys alone; size only decides whether a group is halved."""
 
     KEYS = [f"t-{i:04d}.yaml" for i in range(400)]
 
