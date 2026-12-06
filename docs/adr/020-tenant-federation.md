@@ -128,7 +128,7 @@ prom-label-proxy：對每個查詢強制注入 tenant="<X>"
 
 | 項目 | 做法 | 理由 |
 |---|---|---|
-| 簽發 | tenant-api `POST /api/v1/federation/tokens`；只替 exporter 有在服務的租戶簽發：conf.d 裡恰好一個檔宣告它（任何深度、一檔多租戶都算，以 exporter 自己的掃描判定）；沒有檔宣告回 404、兩個檔宣告回 409，在權限檢查之後判 | 沿用既有的 tenant-api 認證流程，不另起服務。要求租戶存在，是因為 gateway 的每租戶限流以 token 的 tenant_id 為鍵：前綴授權（`team-a-*`）的管理員若能替任意名字簽發，就能換一個名字換一份額度 |
+| 簽發 | tenant-api `POST /api/v1/federation/tokens`；只替 conf.d 宣告的租戶簽發：恰好一個檔宣告它（任何深度、一檔多租戶都算，以 exporter 自己的掃描判定；判的是這個租戶本身，別的租戶重複不影響）；沒有檔宣告回 404、兩個檔宣告回 409，在權限檢查之後判 | 沿用既有的 tenant-api 認證流程，不另起服務。要求租戶存在，是因為 gateway 的每租戶限流以 token 的 tenant_id 為鍵：前綴授權（`team-a-*`）的管理員若能替任意名字簽發，就能換一個名字換一份額度 |
 | 效期 | 預設 4 小時（`--federation-token-ttl` 或 `TA_FEDERATION_TOKEN_TTL` 可調） | 短到撤銷不再那麼關鍵，長到重簽不擾人 |
 | 範圍綁定 | JWT 內含 `tenant_id` claim；gateway 只用驗證過的 claim 設定租戶，不信請求裡帶的值 | 查詢字串或 header 裡的租戶 id 都可以偽造 |
 | 撤銷 | `DELETE /api/v1/federation/tokens/{id}` 把 `token_id` 寫進 `tenant-federation-store` ConfigMap 的撤銷集；gateway 掛載衍生的 `revoked.txt`，每 30 秒重讀一次，清單內的 token 回 403 | 撤銷要經 ConfigMap 同步與重讀，不是即時生效；撤銷紀錄被竄改的偵測見 [ADR-028](028-federation-revocation-tamper-evidence.md) |

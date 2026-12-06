@@ -13,7 +13,9 @@ import (
 // LocateTenant reports whether tenantID is declared in conf.d, judged by the
 // exporter's own walker (#4601): the Writer's read-path walk when there is a
 // Writer, else one cold walk of d.ConfigDir — the same split GET
-// /tenants/{id}/effective makes. nil means exactly one file declares it.
+// /tenants/{id}/effective makes. nil means exactly one file declares it;
+// a duplicate of some other tenant does not count against it, although the
+// exporter refuses a tree that holds any duplicate.
 // Answer a non-nil error with WriteLocateTenantError.
 func LocateTenant(d *Deps, tenantID string) error {
 	if d.Writer != nil {

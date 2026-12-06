@@ -151,8 +151,10 @@ func CreateFederationToken(d *handler.Deps) http.HandlerFunc {
 				"admin permission required on tenant "+req.TenantID+" to issue a federation token")
 			return
 		}
-		// #4601: a token names a tenant the exporter serves — declared by
-		// exactly one conf.d file, judged by the exporter's own walker. A
+		// #4601: a token names a tenant conf.d declares — in exactly one
+		// file, judged by the exporter's own walker. This is the tenant's own
+		// declaration, as /effective judges it, not whether the whole tree
+		// loads (the exporter refuses a tree with any duplicate). A
 		// "prefix-*" admin could otherwise mint for any made-up name in the
 		// prefix: each one a fresh per-tenant rate-limit bucket at the
 		// gateway and, for logs, a fresh AccountID committed to the

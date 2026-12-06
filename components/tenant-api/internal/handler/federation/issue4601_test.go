@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -142,5 +143,25 @@ func TestIssue4601_ExistsAsTheExporterSeesIt(t *testing.T) {
 				t.Errorf("writer=%v %s: status %d %s, want %d", withWriter, id, w.Code, w.Body.String(), code)
 			}
 		}
+	}
+}
+
+// A conf.d that cannot be walked is a 500, not a 404 or a token: a walk
+// failure must not read as "absent", nor fall through to issuance.
+func TestIssue4601_UnwalkableConfDIsNotAnAnswer(t *testing.T) {
+	t.Parallel()
+	rbacMgr := newRBACManager(t, prefixAdminRBAC)
+	fed := newTestFederation(t)
+	d := &handler.Deps{
+		ConfigDir:  filepath.Join(t.TempDir(), "missing"),
+		RBAC:       rbacMgr,
+		Federation: fed,
+	}
+	w := issue4601Mint(t, d, rbacMgr, "team-a-admins", `{"tenant_id":"team-a-one"}`)
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("mint over an unwalkable conf.d = %d %s, want 500", w.Code, w.Body.String())
+	}
+	if recs, err := fed.List("team-a-one"); err != nil || len(recs) != 0 {
+		t.Errorf("token store holds %d record(s) after a failed walk (err %v)", len(recs), err)
 	}
 }
