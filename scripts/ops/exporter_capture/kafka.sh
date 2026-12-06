@@ -57,7 +57,8 @@ capture_server_up() {
   # pack reads exist. The console consumer exits 0 on its timeout too, so the
   # commit itself is what is checked.
   _kafka "$server" kafka-console-consumer.sh --topic capture-probe --group capture-group \
-    --from-beginning --max-messages 1 --timeout-ms 60000 >/dev/null
+    --from-beginning --max-messages 1 --timeout-ms 60000 >/dev/null \
+    || cannot_run "could not read the kafka topic as the consumer group"
   # The grep runs in the container: this script's pipefail would fail the
   # pipeline when grep -q stops reading early, match or not.
   docker exec "$server" sh -c '/opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server 127.0.0.1:9092 \
