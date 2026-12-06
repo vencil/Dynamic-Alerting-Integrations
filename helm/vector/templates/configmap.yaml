@@ -929,8 +929,10 @@ data:
           # tenant_fair's budget class, set after `message` so it is in no
           # stored field (the sink drops it). `admitted` is the gateway's own
           # mark (audit_extract.lua): the request got past the per-tenant rate
-          # limiter. Anything else (a 429, a revoked token's 403) is refused,
-          # so a refused flood cannot spend the admitted budget.
+          # limiter, so it already spent a per-tenant token (a later in-flight
+          # 429 or query_limit 400 is still marked). Unmarked rows (the
+          # limiter's 429, a revoked token's 403) are refused, so a refused
+          # flood cannot spend the admitted budget.
           kept.quota_class = if .admitted == "true" { "admitted" } else { "refused" }
           . = kept
       # Second line of defence behind tenant_project: account_id reaches the

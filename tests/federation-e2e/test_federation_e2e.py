@@ -156,7 +156,9 @@ def test_s5_sybil_rate_limit(gateway_url, audit_metrics_url, signer):
 
     # Each audit row says whether the request got past the per-tenant limiter
     # (`admitted`), which Vector's tenant projection keys its per-tenant budget
-    # on: every 200 carries the mark, no limiter 429 does (#4592).
+    # on: every 200 carries the mark, no limiter 429 does (#4592). S5 sends
+    # sequentially, so every 429 here is the limiter's (the in-flight cap's
+    # 429 comes after the mark and would carry it).
     def marked():
         rows = _audit_rows("s5-sybil")
         ok = [r.get("admitted") for r in rows if str(r.get("status")) == "200"]

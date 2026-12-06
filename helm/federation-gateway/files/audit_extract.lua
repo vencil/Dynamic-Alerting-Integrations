@@ -50,6 +50,10 @@ local function extract_audit_query(s)
 end
 
 function envoy_on_request(handle)
+  -- Set first: a runtime error further down (Envoy logs it and still
+  -- forwards the request) must not leave an admitted request unmarked.
+  handle:streamInfo():dynamicMetadata():set(
+    "envoy.filters.http.lua", "admitted", "true")
   local audit_query = ""
   local method = handle:headers():get(":method")
   if method == "GET" then
@@ -71,6 +75,4 @@ function envoy_on_request(handle)
   end
   handle:streamInfo():dynamicMetadata():set(
     "envoy.filters.http.lua", "audit_query", audit_query)
-  handle:streamInfo():dynamicMetadata():set(
-    "envoy.filters.http.lua", "admitted", "true")
 end

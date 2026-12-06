@@ -680,7 +680,7 @@ demux (VRL，注入 log_event_id)
    └─▶ tenant_project (remap)      eligibility gate + tenant_id→AccountID 富集 + allowlist 淨化（重建）
           │                        （drop_on_abort/error + reroute_dropped:false = fail-closed）
           └─▶ tenant_valid (filter)   只放行整數且 ≥ 1000 的 account_id
-                 └─▶ tenant_fair (throttle, key = account_id)   每租戶可突發 tenantProjectionRatePerTenant 列，平均每分鐘同數（GCRA）
+                 └─▶ tenant_fair (throttle, key = account_id + quota_class)   每租戶的放行列與被擋列各自可突發 tenantProjectionRatePerTenant 列，平均每分鐘同數（GCRA）
                         └─▶ vl_tenant (http sink, AccountID header = "0" + 每筆的 account_id)
                                ─▶ VictoriaLogs jsonline (AccountID:X, ProjectID:0)
 ```

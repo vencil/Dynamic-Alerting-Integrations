@@ -334,8 +334,9 @@ class TestProjectionEnabledShape:
     def test_fairness_throttle_is_keyed_per_tenant(self, repo_root: Path) -> None:
         """tenant_fair caps each tenant's rows per minute on the ONE shared
         sink, so a tenant's refused flood (every 429 is an audit row) cannot
-        fill the buffer every tenant shares. Keyed by account_id — without
-        the key it would be one budget for all tenants together."""
+        fill the buffer every tenant shares. Keyed by account_id and
+        quota_class (admitted vs refused, #4592) — without the account_id
+        part it would be one budget for all tenants together."""
         cfg = _vector_yaml(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
         tf = cfg["transforms"]["tenant_fair"]
         assert tf["type"] == "throttle"
