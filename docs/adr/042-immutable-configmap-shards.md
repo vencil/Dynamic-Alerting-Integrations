@@ -1,0 +1,117 @@
+---
+title: "ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定"
+tags: [adr, architecture, exporter, helm, deployment, conf.d]
+audience: [platform-engineers, sre, contributors]
+version: v2.9.0
+lang: zh
+id: ADR-042
+tracking_kind: adr
+status: accepted
+domain: exporter
+created_at: 2026-12-06
+updated_at: 2026-12-06
+---
+
+# ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定
+
+> **Language / 語言：** **中文 (Current)** | [English](./042-immutable-configmap-shards.en.md)
+
+## 狀態
+
+✅ **Accepted**（2026-12-06）。尚未實作；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
+
+## 決策
+
+**threshold-exporter 在 Kubernetes 上的設定，改由 assembler（`make configmap-assemble`）這一個入口產生：讀整棵 conf.d，切成多個名稱帶內容雜湊、設成 `immutable: true` 的 ConfigMap，每片資料不超過 512 KiB，同時產生一份列出這些名稱的 helm values 片段。叢集裡讀設定的元件一律以一個 projected volume 掛上清單裡的全部 ConfigMap；名稱一變 pod spec 就變，Deployment 滾動重啟換上新設定。kustomize 的 `configMapGenerator` 與 chart 從 values 渲染 ConfigMap 這兩條路退場。**
+
+用語：
+
+- **不可變 ConfigMap**：設了 `immutable: true` 的 ConfigMap。建立後內容不能改，只能刪掉；kubelet 不再追蹤它的變化。
+- **Projected volume（投影卷）**：Kubernetes 的一種 volume，把多個來源（這裡是多個 ConfigMap）合併掛到同一個目錄。平台的 Rule Pack 已經這樣掛（[ADR-005](005-projected-volume-for-rule-packs.md)）。
+- **滾動重啟**：Deployment 的 pod 範本一改，Kubernetes 逐一以新 pod 取代舊 pod。
+- **Server-side apply**：由 API server 合併並記錄欄位歸屬的 `kubectl apply --server-side`；平台的 ConfigMap 現在已一律這樣套用。
+- **PodDisruptionBudget**：限制同時有多少 pod 可以因維護而被撤下的物件。
+- **config-validation CronJob**：chart 附的定時工作，對掛載的設定跑 `validate-config`。
+
+具體分成八件事。
+
+1. **assembler 是唯一入口，也是解析的關卡。** 它讀整棵 conf.d，以 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 的路徑編碼產生 key。一個檔解析不了 YAML、或單一檔案超過 512 KiB，就結束碼 1、點名該檔，什麼都不寫。512 KiB 計的是值的位元組總和，與 Kubernetes 驗證 ConfigMap 大小的算法、現在 assembler 的 1 MiB 檢查相同。
+2. **切片邊界由 key 決定，不由大小決定。** key 排序後，凡是 key 的 SHA-256 前 16 位元除以 64 餘 0，就在它之後切開，平均每片 64 個檔。一片超過 512 KiB 時從中間的 key 對半再切，直到每片都不超過。邊界只看 key，所以改一個檔的內容只會讓它所在的那一片改名；增刪一個檔只影響它前後的切片。路徑編碼的標記 key（`.da-confd-encoding`）只放在第一片：projected volume 各來源若有同名的 key，其中一個會被默默蓋掉。
+3. **名稱取內容雜湊。** 每片名為 `threshold-config-<雜湊>`，雜湊取自該片排序後的全部 key 與內容。內容沒變的切片名稱不變，重跑 assembler 不會產生新物件。
+4. **helm values 片段，先建 ConfigMap 再升級。** assembler 另寫一份 values 檔，只含 `thresholdConfig.configMaps: [<名稱>, …]`。部署步驟先以 server-side apply 建立這些 ConfigMap，再 `helm upgrade -f <該檔>`。順序反過來時，新 pod 會停在建立中、等 ConfigMap 出現後自己起來；風險在 `helm upgrade --wait`／`--atomic`，等不到就逾時、甚至自動回滾。
+5. **讀設定的元件都掛同一個 projected volume，每個來源都必要。** exporter 的 Deployment、config-validation CronJob、Vector chart 的 log-projection generator，都以這份清單掛 projected volume，每個名稱一個來源、不設 `optional`。少一片，pod 就不會啟動，而不是帶著半棵樹啟動。清單為空時 chart 渲染失敗並說明原因。`checksum/config` annotation 拿掉：名稱本身就帶雜湊。log-projection generator 改讀掛載後，它的 Role 不再需要讀這個 ConfigMap 的權限。exporter 解碼用的 emptyDir，`sizeLimit` 改由 chart 依清單長度算出，不再寫死 16 Mi。
+6. **滾動重啟的安全條件。** 維持現在的 `replicaCount: 2`、`maxUnavailable: 0`、`maxSurge: 1` 與 `replicaCount > 1` 時的 PodDisruptionBudget。新 pod 第一次載入失敗時程式結束（現在的行為），pod 反覆重啟、永遠不 ready，舊 pod 因 `maxUnavailable: 0` 留著繼續服務，rollout 停在那裡直到逾時，不會自動回滾。個別檔案解析失敗時 exporter 現在略過該檔、照常 ready；這在部署前已由第 1 件事擋下。
+7. **舊切片保留一段寬限期再刪。** 部署步驟給 ConfigMap 加上共同 label；寬限期（預設 7 天）內、或仍被目前清單引用的不刪，其餘由部署步驟刪除。保留是為了回滾：`helm rollback`（Deployment 由 helm 管，這是主要的回滾方式）與 `kubectl rollout undo` 產生的 pod 都要用舊的 ConfigMap，被刪掉就起不來。
+8. **其他寫入者與讀取者跟著改。** `da-tools patch-config` 不再直接 patch ConfigMap（它不可變、名稱也不固定），改成修改 conf.d 的檔案、經同一條部署流程送出。以固定名稱 `threshold-config` 向 API 讀設定的命令列工具（`batch_diagnose`、`analyze_rule_pack_gaps`、`gitops-check`）改以第 7 件事的 label 列出切片，或直接讀本機的 conf.d。
+
+部署步驟的目標形狀（設計，尚無實作可對照）：
+
+```yaml
+# assembler 寫出的 values 片段
+thresholdConfig:
+  configMaps:
+    - threshold-config-3f9a1c2b7d
+    - threshold-config-8e04d6a1f2
+
+# chart 渲染出的 volume
+volumes:
+  - name: config
+    projected:
+      sources:
+        - configMap: {name: threshold-config-3f9a1c2b7d}
+        - configMap: {name: threshold-config-8e04d6a1f2}
+```
+
+### GitOps 工具
+
+用 Argo CD 或 Flux 的使用者，把 assembler 的產物（各切片的 manifest 與 values 片段）commit 進 git；CI 重跑 assembler 比對，產物與 conf.d 不一致就擋下。這兩個工具自己渲染 chart、不跑 `helm upgrade`，所以第 4、7 件事改這樣做：
+
+- **先建 ConfigMap。** assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-wave: "-1"`，讓它們比 Deployment 早同步；Flux 把切片放在另一個 Kustomization，讓 exporter 那個 `dependsOn` 它。
+- **舊切片不被 prune 立即刪掉。** 舊切片從 git 消失時，開著 prune 的工具會立刻刪除它，關著就永遠不刪。assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-options: Prune=false` 與 Flux 的 `kustomize.toolkit.fluxcd.io/prune: disabled`，回收改由 CI 的部署步驟依第 7 件事的寬限期處理。
+
+## 背景
+
+Kubernetes 對單一 ConfigMap 的資料上限是 1 MiB。現在整棵 conf.d 只放進一個 ConfigMap：
+
+- `make configmap-assemble` 只產生一個 ConfigMap，總量超過 1 MiB 時拒收。
+- `da-tools init --deploy kustomize` 產生的 kustomize base 只有一個 `configMapGenerator`（`disableNameSuffixHash: true`，名稱固定為 `threshold-config`），exporter 的 Deployment 由 helm chart 部署，以 `thresholdConfig.existingConfigMap` 指向這個名稱。
+- 用 helm 部署時，chart 從 values 渲染自己那一個 `threshold-config`。
+
+以合成的租戶設定量，每個租戶約 0.8 KB，1 MiB 約 1300 個租戶；平台的容量目標是 2500 個租戶，換算約 2 MB。以 repo 範例檔的大小估，2500 個租戶約 6 MB。單一 ConfigMap 達不到。
+
+只把一個 ConfigMap 拆成多個還不夠。kustomize 的雜湊後綴只改寫同一棵 kustomize 樹裡的引用，傳不到 helm 部署的 Deployment；一個 `configMapGenerator` 也只產生一個物件，不會依大小切片。所以切片與「讀取者知道有哪些切片」必須出自同一處，這就是第 1 與第 4 件事讓 assembler 同時產生兩者的原因。
+
+## 後果與已知限制
+
+- **Kubernetes 上不再就地熱重載。** 改設定就是滾動重啟。exporter 的目錄監看與 SHA-256 比對保留：本機目錄掛載照舊熱重載；Kubernetes 上同一個 pod 的設定在它的生命週期內不變，每輪監看的解碼與掃描在這裡是白做的。
+- **一個 pod 不會讀到兩代設定。** 不可變切片在 pod 的生命週期內不變，所以不需要另外做「確認各切片屬於同一代」的檢查。
+- **改一個租戶也會重啟所有 pod。** 切片邊界穩定只省下物件與回收的數量，滾動重啟的次數不變。
+- **breaking。** 受影響的對象：
+  - 用 helm values 放租戶設定（`thresholdConfig.defaults` 等）的使用者：改成在 conf.d 的 `_defaults.yaml` 寫。repo 自己的 `environments/local`、try-local 與 chart 測試也是這種用法，要一起改。
+  - 用 `thresholdConfig.existingConfigMap` 或 kustomize base 的使用者：改用 assembler 產生的清單。
+  - 用 `patch-config` 就地改 ConfigMap 的使用者：改成修改 conf.d 的檔案。
+  - 開了 Vector log-projection 的使用者：`logProjection.confd.configMapName` 改成同一份清單。
+- **`--kustomize-base` 的漂移檢查退役。** 它檢查的是「kustomize 的 `files:` 清單漏了 conf.d 的檔案」；assembler 讀整棵樹，這類漂移不再存在。
+- **超過寬限期的回滾會失敗。** 回滾到一個引用已刪 ConfigMap 的版本時，新 pod 停在建立中，舊 pod 因為 `maxUnavailable: 0` 不會被撤下，服務不中斷，但 rollout 停住。要回滾到更早的版本，先重跑該版本的 assembler 建回 ConfigMap。
+- **單檔上限 512 KiB。** 一個租戶檔超過它時 assembler 拒收；以目前每租戶不到 3 KB 的量，這是設定錯誤而不是容量問題。
+- **GitOps 使用者多一份產物。** 產物進 git 會讓每次改設定多一份生成檔的 diff；換來的是 Argo CD、Flux 不用跑任何外掛，只靠標準 annotation 與 `dependsOn`。
+
+## 考慮過的替代方案
+
+| 選項 | 為什麼沒選 |
+|---|---|
+| 固定數量的切片槽位，就地更新，加「各切片屬於同一代」的檢查 | kubelet 對 projected volume 的更新是一次原子替換，但每個來源各自從快取讀，同一次替換可能新舊混雜，檢查非做不可；槽位數要在 assembler、chart、CronJob 之間保持一致，多一種失敗模式 |
+| 依序填滿 512 KiB 再開下一片 | 一個檔變大或變小，後面每一片的邊界都跟著移、全部改名 |
+| 依 `hash(路徑) mod N` 分配切片 | N 一變幾乎所有檔都換切片，diff 失去可讀性 |
+| kustomize 拿掉 `disableNameSuffixHash`，把 Deployment 搬進同一棵 kustomize 樹 | 仍是單一 ConfigMap，卡在 1 MiB |
+| 整棵樹壓縮後放 `binaryData` | 範例 conf.d 只壓縮約 2.4 倍，6 MB 的樹在邊緣；diff 變成不可讀的二進位 |
+| exporter 直接向 API server 讀 ConfigMap | 多一條讀取路徑與一組 RBAC 權限，換設定時仍要另外解決「各物件屬於同一代」的問題 |
+| git-sync、OCI 映像卷、HTTP 設定包 | 多一個元件或憑證，換設定一樣要重啟 pod；映像卷還要求較新的 Kubernetes |
+| 叢集內的 controller 代為切片（prometheus-operator 的做法） | 多一個要部署與維運的元件；平台目前沒有 operator |
+
+## 相關
+
+- [ADR-005](005-projected-volume-for-rule-packs.md)：Rule Pack 以 projected volume 掛載。
+- [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md)：conf.d 分層與 ConfigMap 的路徑編碼（決策 5）。
+- [ADR-017](017-defaults-yaml-inheritance-dual-hash.md)：`_defaults.yaml` 繼承與熱重載用的雙重雜湊。
+- 追蹤：[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)。
