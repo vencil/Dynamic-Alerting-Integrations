@@ -296,8 +296,9 @@ _DB_SETUP = {
                   "db2 connect to CIDB >/dev/null",
                   "db2 -x \"SELECT 'TS', tbsp_name, tbsp_used_pages * tbsp_page_size,"
                   " tbsp_total_pages * tbsp_page_size, tbsp_usable_pages * tbsp_page_size,"
-                  " tbsp_max_size, tbsp_page_size, tbsp_content_type, tbsp_auto_resize_enabled"
-                  " FROM TABLE(MON_GET_TABLESPACE(NULL, -1))\"",
+                  " COALESCE(tbsp_max_size, -1), tbsp_page_size, tbsp_content_type,"
+                  " tbsp_auto_resize_enabled FROM TABLE(MON_GET_TABLESPACE(NULL, -1))"
+                  " WHERE tbsp_type = 'DMS' AND tbsp_content_type NOT IN ('SYSTEMP', 'USRTEMP')\"",
                   "df -B1 --output=size,used /database/data | awk 'NR == 2 { print \"FS\", $1, $2 }'"],
     },
 }

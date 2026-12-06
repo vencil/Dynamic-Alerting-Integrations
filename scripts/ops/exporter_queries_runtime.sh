@@ -180,7 +180,7 @@ elif [[ "$PACK" == db2 ]]; then
   {
     printf 'set -e\n'
     printf 'db2 connect to CIDB >/dev/null\n'
-    printf 'db2 -x "%s"\n' "SELECT 'TS', tbsp_name, tbsp_used_pages * tbsp_page_size, tbsp_total_pages * tbsp_page_size, tbsp_usable_pages * tbsp_page_size, tbsp_max_size, tbsp_page_size, tbsp_content_type, tbsp_auto_resize_enabled FROM TABLE(MON_GET_TABLESPACE(NULL, -1))"
+    printf 'db2 -x "%s"\n' "SELECT 'TS', tbsp_name, tbsp_used_pages * tbsp_page_size, tbsp_total_pages * tbsp_page_size, tbsp_usable_pages * tbsp_page_size, COALESCE(tbsp_max_size, -1), tbsp_page_size, tbsp_content_type, tbsp_auto_resize_enabled FROM TABLE(MON_GET_TABLESPACE(NULL, -1)) WHERE tbsp_type = 'DMS' AND tbsp_content_type NOT IN ('SYSTEMP', 'USRTEMP')"
     printf "df -B1 --output=size,used /database/data | awk 'NR == 2 { print \"FS\", \$1, \$2 }'\n"
   } >"$WORK/facts.sh"
   docker cp "$WORK/setup.sh" "$DB:/tmp/ci_setup.sh" >/dev/null \
