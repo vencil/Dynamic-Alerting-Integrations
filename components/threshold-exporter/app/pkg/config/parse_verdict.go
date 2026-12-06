@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/vencil/threshold-exporter/pkg/parsetree"
+	"gopkg.in/yaml.v3"
 )
 
 // ⛔ ONE VERDICT ON WHICH conf.d FILES CAN BE READ (ADR-036 §2 "Go 端的讀取者也
@@ -51,7 +52,30 @@ func (e *UnreadableFileError) Error() string {
 // *UnreadableFileError otherwise. parsetree.Judge gives that verdict without
 // building the content no reader here uses.
 func judgeConfFile(data []byte) error {
-	return defaultVerdictCache.judge(data)
+	_, err := defaultVerdictCache.judgeDoc(data)
+	return err
+}
+
+// judgeConfDoc is judgeConfFile, and also the document parse-tree parsed
+// when it judged data on this call (parsetree.JudgeDocument) — nil when the
+// verdict came from the cache or the file holds no document. A decode entry
+// decodes that node instead of parsing data again (#4535); on nil it parses
+// data itself (parsedOrUnmarshal), so what it decodes is the same node either
+// way.
+func judgeConfDoc(data []byte) (*yaml.Node, error) {
+	return defaultVerdictCache.judgeDoc(data)
+}
+
+// parsedOrUnmarshal is doc when the verdict handed one over, else
+// yaml.Unmarshal's node of data. With err from yaml.Unmarshal: it is nil
+// for any bytes parse-tree reads.
+func parsedOrUnmarshal(data []byte, doc *yaml.Node) (*yaml.Node, error) {
+	if doc != nil {
+		return doc, nil
+	}
+	var d yaml.Node
+	err := yaml.Unmarshal(data, &d)
+	return &d, err
 }
 
 // unreadableFileError is the error for parse-tree's refusal bad, as parse-tree
@@ -103,12 +127,20 @@ func newVerdictCache(max int, logf func(string, ...any)) *verdictCache {
 
 // judge is judgeConfFile over this cache.
 func (c *verdictCache) judge(data []byte) error {
+	_, err := c.judgeDoc(data)
+	return err
+}
+
+// judgeDoc is judgeConfDoc over this cache: the document is handed over
+// only on a miss, the one call that parsed data.
+func (c *verdictCache) judgeDoc(data []byte) (doc *yaml.Node, err error) {
 	key := sha256.Sum256(data)
 	c.mu.Lock()
 	v, hit := c.m[key]
 	c.mu.Unlock()
 	if !hit {
-		if bad := parsetree.Judge(data); bad != nil {
+		var bad *parsetree.Unreadable
+		if doc, bad = parsetree.JudgeDocument(data); bad != nil {
 			v = unreadableFileError(bad)
 		}
 		c.mu.Lock()
@@ -124,9 +156,9 @@ func (c *verdictCache) judge(data []byte) error {
 		}
 	}
 	if v == nil {
-		return nil // not a typed nil in the error interface
+		return doc, nil // not a typed nil in the error interface
 	}
-	return v
+	return nil, v
 }
 
 // UnreadableKindOf is the parsetree.Kind of err when a decode entry failed
