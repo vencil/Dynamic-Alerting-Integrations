@@ -3316,17 +3316,18 @@ class TestCustomerDeliveredImagePins:
                 f'{ref!r} pins only a major version ({tag!r}), which upstream '
                 f'moves — pin the full release')
 
-    def test_helm_image_stays_on_the_helm_3_line(self):
-        """The Helm 3 pin is a DECISION, so it needs a gate, not a comment.
+    def test_helm_image_stays_on_its_major_line(self):
+        """The Helm major is a DECISION, so it needs a gate, not a comment.
 
-        `alpine/helm:latest` resolving to Helm 4 is the headline defect this
-        change exists to fix; a later "just bump it" would reproduce it exactly,
-        and every other assertion in this class would stay green because 4.x is
-        a perfectly concrete tag. Bumping to Helm 4 is allowed — but it has to
-        be a deliberate edit here, taken together with the generated
-        `helm upgrade` flags, which Helm 4 changed.
+        `alpine/helm:latest` once walked customer pipelines from Helm 3 to 4 on
+        its own; a later "just bump it" across a major would reproduce that
+        exactly, and every other assertion in this class would stay green
+        because any x.y.z is a perfectly concrete tag. Crossing a major is
+        allowed — but it has to be a deliberate edit here, taken together with
+        the generated `helm upgrade` flags, which a major may change. Helm 3 -> 4
+        was taken that way (#1401; the evidence is at HELM_VERSION).
 
-        It now holds BOTH CI platforms: `HELM_VERSION` feeds this image and the
+        It holds BOTH CI platforms: `HELM_VERSION` feeds this image and the
         GitHub apply job's `azure/setup-helm` step, and
         `test_github_helm_apply_installs_the_pinned_helm_before_using_it` makes
         the GitHub side follow it.
@@ -3334,11 +3335,11 @@ class TestCustomerDeliveredImagePins:
         _, ref = ip._GITLAB_APPLY_IMAGES['helm']
         tag = self._tag_of(ref)
         major = tag.lstrip('v').split('.', 1)[0]
-        assert major == '3', (
-            f'helm image is pinned to {ref!r} (major {major}). Helm 4 carries '
-            f'"backward incompatible changes ... to the flags and output of the '
-            f'Helm CLI"; if this move is intended, update the generated '
-            f'`helm upgrade` invocation and this test together.')
+        assert major == '4', (
+            f'helm image is pinned to {ref!r} (major {major}). A Helm major '
+            f'carries "backward incompatible changes ... to the flags and '
+            f'output of the Helm CLI"; if this move is intended, check the '
+            f'generated `helm upgrade` invocation and update this test together.')
 
     # Substring that must appear in the image chosen for each deploy method.
     # Derived from the tool the branch actually runs, so a table entry pointing
