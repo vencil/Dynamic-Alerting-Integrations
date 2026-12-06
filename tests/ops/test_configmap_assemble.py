@@ -84,6 +84,12 @@ fail = os.environ.get("KUBECTL_SHIM_FAIL")
 if fail:
     sys.stderr.write(fail + "\\n")
     sys.exit(3)
+rewrite = os.environ.get("KUBECTL_SHIM_REWRITE")
+if rewrite:   # an edit landing while the assembler runs: same length, new bytes
+    with open(rewrite, "rb") as fh:
+        old = fh.read()
+    with open(rewrite, "wb") as fh:
+        fh.write(old.replace(b"5", b"7"))
 data, binary = {{}}, {{}}
 for arg in sys.argv[1:]:
     if arg.startswith("--from-literal="):
@@ -1834,6 +1840,38 @@ class TestSplitOutput:
 
     def _big_tree(self, tmp_path, n=300, at="conf.d"):
         return _tree(tmp_path, [f"t-{i:04d}.yaml" for i in range(n)], at=at)
+
+    def test_kubectl_builds_from_the_bytes_the_names_were_hashed_from(
+            self, tmp_path, kubectl_shim):
+        """A file edited while the assembler runs (same length, new bytes)
+        must not ship under the name hashed from its old content."""
+        d = self._big_tree(tmp_path)
+        r = _run_split(d, tmp_path / "calm", shim=kubectl_shim)
+        assert r.returncode == 0, r.stdout + r.stderr
+        edited = d / "t-0150.yaml"
+        before = edited.read_text(encoding="utf-8")
+        r = _run_split(d, tmp_path / "raced", shim=kubectl_shim,
+                       env_extra={"KUBECTL_SHIM_REWRITE": str(edited)})
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert edited.read_text(encoding="utf-8") != before, "the race did not happen"
+        assert _shards(tmp_path / "raced") == _shards(tmp_path / "calm")
+
+    @pytest.mark.parametrize("blocked, other", [("values.yaml", "configmaps.yaml"),
+                                                ("configmaps.yaml", "values.yaml")])
+    def test_one_blocked_artifact_leaves_the_other_as_it_was(
+            self, tmp_path, kubectl_shim, blocked, other):
+        """Both files are judged writable before either is written: a stale
+        manifest beside fresh values (or the reverse) would deploy a list of
+        ConfigMaps that does not match the objects applied."""
+        d = self._big_tree(tmp_path, n=20)
+        out = tmp_path / "split"
+        out.mkdir()
+        (out / blocked).mkdir()
+        (out / other).write_text("stale\n", encoding="utf-8")
+        r = _run_split(d, out, shim=kubectl_shim)
+        assert r.returncode == 2, r.stdout + r.stderr
+        assert blocked in r.stderr
+        assert (out / other).read_text(encoding="utf-8") == "stale\n"
 
     def test_shards_cover_the_tree_and_the_values_list_them(self, tmp_path, kubectl_shim):
         m = _assembler()

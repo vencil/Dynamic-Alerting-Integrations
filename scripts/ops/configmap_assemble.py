@@ -88,6 +88,7 @@ import hashlib
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 _THIS_DIR = Path(__file__).resolve().parent
@@ -211,7 +212,9 @@ SHARD_DATA_LIMIT_BYTES = CONFIGMAP_DATA_LIMIT_BYTES // 2
 #: A key whose SHA-256, first 16 bits as a big-endian integer, is a multiple
 #: of this ends a shard (ADR-042's second decision item): shards hold this many files on
 #: average, and where they end depends on the keys alone, so editing a file
-#: renames only its own shard.
+#: renames only shards between the same two boundary keys: its own, and the
+#: others there only when the edit changes how `plan_shards` halves a group
+#: over the size limit.
 SHARD_BOUNDARY_EVERY = 64
 
 #: Hex digits of the content hash in a shard's name.
@@ -597,6 +600,56 @@ def _left_in(paths: "list[Path]") -> str:
             f"run's output, which may be stale")
 
 
+def _build_shards(args: argparse.Namespace, config_dir: Path,
+                  carriers: "dict[str, Path]", plan: "list[list[str]]",
+                  values: "dict[str, bytes]", snapshot: "dict[str, Path]",
+                  literals: "dict[str, str]", left: str,
+                  ) -> "tuple[list[str], list[str]] | int":
+    """One kubectl-built, read-back manifest per planned shard, from the
+    snapshot `assemble_split` hashed; an exit code at the first that fails."""
+    prefix = args.name
+    manifests: "list[str]" = []
+    names: "list[str]" = []
+    for group in plan:
+        name = f"{prefix}-{shard_digest({k: values[k] for k in group})}"
+        files = {k: snapshot[k] for k in group if k in snapshot}
+        lits = {k: literals[k] for k in group if k in literals}
+        try:
+            proc = kubectl_run("create", _create_args(name, args.namespace, files, lits),
+                               timeout=_KUBECTL_TIMEOUT_S,
+                               what="`kubectl create configmap`")
+        except KubectlError as exc:
+            return _kubectl_unusable(exc, left)
+        if proc.returncode != 0:
+            return _kubectl_failed(proc)
+        annotated = with_ssa_annotation(proc.stdout)
+        manifest = None if annotated is None else with_shard_fields(annotated, prefix)
+        if manifest is None:
+            print(f"ERROR: kubectl's manifest for {name} has no single top-level "
+                  f"`metadata:` line, so its label and annotation could not be "
+                  f"added and nothing was written.", file=sys.stderr)
+            return EXIT_VIOLATION
+        try:
+            disagreements, measured = measure_artifact(manifest, files, lits)
+            notes = [ssa_annotation_problem(manifest),
+                     shard_fields_problem(manifest, name, prefix)]
+        except _lib_consumer_read.ConsumerReadError as exc:
+            print(f"ERROR: cannot read kubectl's manifest the way kubectl does, so it "
+                  f"was not measured and nothing was written: {exc}", file=sys.stderr)
+            return EXIT_CALLER_ERROR
+        disagreements = [n for n in notes if n is not None] + disagreements
+        total = sum(measured.values())
+        if total > SHARD_DATA_LIMIT_BYTES:
+            disagreements.append(f"the shard {name} carries {total} bytes, over "
+                                 f"the {SHARD_DATA_LIMIT_BYTES} a shard may")
+        if disagreements:
+            _print_disagreements(disagreements, len(carriers), config_dir)
+            return EXIT_VIOLATION
+        manifests.append(manifest)
+        names.append(name)
+    return manifests, names
+
+
 def assemble_split(args: argparse.Namespace, config_dir: Path,
                    carriers: "dict[str, Path]", keys: "dict[str, str]",
                    literals: "dict[str, str]") -> int:
@@ -642,46 +695,26 @@ def assemble_split(args: argparse.Namespace, config_dir: Path,
     manifest_path = split_dir / SPLIT_MANIFEST
     values_path = split_dir / SPLIT_VALUES
     left = _left_in([manifest_path, values_path])
-    manifests: "list[str]" = []
-    names: "list[str]" = []
-    for group in plan:
-        name = f"{prefix}-{shard_digest({k: values[k] for k in group})}"
-        files = {k: by_key[k] for k in group if k in by_key}
-        lits = {k: literals[k] for k in group if k in literals}
+    # kubectl reads the bytes the names were hashed from, not the tree again:
+    # a file edited between the two reads would otherwise ship under a name
+    # that describes its old content (the read-back compares lengths only).
+    with tempfile.TemporaryDirectory(prefix="da-split-") as snap_dir:
+        snapshot: "dict[str, Path]" = {}
         try:
-            proc = kubectl_run("create", _create_args(name, args.namespace, files, lits),
-                               timeout=_KUBECTL_TIMEOUT_S,
-                               what="`kubectl create configmap`")
-        except KubectlError as exc:
-            return _kubectl_unusable(exc, left)
-        if proc.returncode != 0:
-            return _kubectl_failed(proc)
-        annotated = with_ssa_annotation(proc.stdout)
-        manifest = None if annotated is None else with_shard_fields(annotated, prefix)
-        if manifest is None:
-            print(f"ERROR: kubectl's manifest for {name} has no single top-level "
-                  f"`metadata:` line, so its label and annotation could not be "
-                  f"added and nothing was written.", file=sys.stderr)
-            return EXIT_VIOLATION
-        try:
-            disagreements, measured = measure_artifact(manifest, files, lits)
-            notes = [ssa_annotation_problem(manifest),
-                     shard_fields_problem(manifest, name, prefix)]
-        except _lib_consumer_read.ConsumerReadError as exc:
-            print(f"ERROR: cannot read kubectl's manifest the way kubectl does, so it "
-                  f"was not measured and nothing was written: {exc}", file=sys.stderr)
+            for i, k in enumerate(sorted(by_key)):
+                snapshot[k] = Path(snap_dir) / str(i)
+                fd = os.open(snapshot[k], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(values[k])
+        except OSError as exc:
+            print(f"ERROR: cannot keep a private copy of the tree for kubectl, so "
+                  f"nothing was written: {exc}", file=sys.stderr)
             return EXIT_CALLER_ERROR
-        disagreements = [n for n in notes if n is not None] + disagreements
-        total = sum(measured.values())
-        if total > SHARD_DATA_LIMIT_BYTES:
-            disagreements.append(f"the shard {name} carries {total} bytes, over "
-                                 f"the {SHARD_DATA_LIMIT_BYTES} a shard may")
-        if disagreements:
-            _print_disagreements(disagreements, len(carriers), config_dir)
-            return EXIT_VIOLATION
-        manifests.append(manifest)
-        names.append(name)
-
+        built = _build_shards(args, config_dir, carriers, plan, values, snapshot,
+                              literals, left)
+    if isinstance(built, int):
+        return built
+    manifests, names = built
     joined = "---\n".join(manifests)
     # The file as `kubectl apply -f` reads it: every shard, in order, and
     # nothing else — a separator a value swallowed would merge two of them.
