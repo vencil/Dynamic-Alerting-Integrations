@@ -26,8 +26,9 @@
 #       seconds — Replica lag warning; 30 = same anchor as mysql/pg replication_lag — redis
 #       replication is normally sub-second, so 30s is unambiguous trouble (noise-averse pick, #1231
 #       owner call); #1196 C identity fix, no alias
-#       未啟用（尚未量測，#3979）：尚未找到給出 replica lag 門檻的來源（只查了 awesome-prometheus-alerts）；30 秒是比照
-#       MySQL／PostgreSQL 訂的
+#       未啟用（尚未量測，#3979）：只有一個來源，且不是 Redis 自己的：Zabbix 在 30 秒告警，但讀的是 replica 端的
+#       master_last_io_seconds_ago，不是 master 回報的各 replica lag。Redis Cloud 的 600 秒是資料庫之間的 Replica
+#       Of；AWS ElastiCache 不給數字。30 秒是比照 MySQL／PostgreSQL 訂的
 #
 # <base>_critical（critical 層；沒有平台值）：租戶、子目錄或 profile 寫了就送一條
 # severity=critical 的列，根目錄寫的是每個租戶的 critical 預設值（#4173）；

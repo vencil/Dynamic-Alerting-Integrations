@@ -120,7 +120,8 @@ def test_a_target_that_is_stdin_is_refused_and_the_others_are_left_alone(tool, t
     assert CRASH not in proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {second}: is this process's standard stream"
-        f" — check the value given to {metavar}"], proc.stderr
+        f" — check the value given to {metavar}"
+        " (the file is unchanged)"], proc.stderr
     assert first.read_text(encoding="utf-8") == before
     assert proc.stdout == ""
 
@@ -224,7 +225,8 @@ def test_a_write_that_fails_is_rc2_one_line_naming_the_positional(tool, umask):
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {target}: not writable by this process"
-        f" — check the value given to {_CHANGES[tool][0]}"], proc.stderr
+        f" — check the value given to {_CHANGES[tool][0]}"
+        " (the file is unchanged)"], proc.stderr
     assert target.read_text(encoding="utf-8") == _CHANGES[tool][1]
 
 

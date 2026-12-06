@@ -164,6 +164,10 @@ BLOCKER_LABEL_ZH = {
 CANDIDATE_LABEL_ZH = "可攜，待驗證"
 CANDIDATE_NOTE_ZH = ("這個值可跨部署沿用，但還沒通過出貨驗證"
                      "（綁定 promtool 測試、登記廠商或共識依據），通過後才出貨")
+#: The same, once its vendor or consensus basis is registered and holds: only
+#: the bound promtool test is left (#3979).
+CANDIDATE_BASED_NOTE_ZH = ("這個值可跨部署沿用，出貨依據已登記，"
+                           "還差綁定的 promtool 測試，通過後才出貨")
 
 # The RULE_PACKS field carrying a pack's thresholds, in registry key order
 # (#4195: one mapping; the `defaults` / `optional_overrides` split is gone).
@@ -769,7 +773,9 @@ def arming_notes_zh(entry: dict) -> list[str]:
         if port_label and isinstance(port_reason, str):
             notes.append(f"未啟用（{port_label}）：{port_reason}")
         elif port == PORTABLE and b is None and is_validation_candidate(entry):
-            notes.append(f"未啟用（{CANDIDATE_LABEL_ZH}）：{CANDIDATE_NOTE_ZH}")
+            based = "validation" in entry and not validation_problems("", entry)
+            notes.append(f"未啟用（{CANDIDATE_LABEL_ZH}）："
+                         f"{CANDIDATE_BASED_NOTE_ZH if based else CANDIDATE_NOTE_ZH}")
     elif state == ARMING_DEFAULT and port_label and isinstance(port_reason, str):
         exc = entry.get("default_exception")
         t = exc.get("tracking") if isinstance(exc, dict) else None

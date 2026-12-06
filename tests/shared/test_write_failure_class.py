@@ -83,7 +83,7 @@ class TestOutputWriteError:
         msg = str(ei.value)
         assert msg.startswith(f"cannot write {missing_parent}: ")
         assert "(errno 2)" in msg
-        assert msg.endswith("— check the value given to -o/--output")
+        assert msg.endswith("— check the value given to -o/--output (the file is unchanged)")
         assert "internal output path" not in msg
 
     def test_message_without_flag_says_internal_path(self, missing_parent):
@@ -92,7 +92,7 @@ class TestOutputWriteError:
         msg = str(ei.value)
         assert msg.startswith(f"cannot write {missing_parent}: ")
         assert msg.endswith(
-            "— internal output path, this is a bug or an unwritable workspace")
+            "— internal output path, this is a bug or an unwritable workspace (the file is unchanged)")
         assert "check the value given to" not in msg
 
     def test_existing_except_oserror_guards_still_catch_it(self, missing_parent):

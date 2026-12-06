@@ -486,6 +486,15 @@ def test_notes_say_why_and_render_nothing_for_a_clean_default():
     cand = {"arming": "operator", "portability": "portable"}
     assert lib.arming_notes_zh(cand) == [
         f"未啟用（{lib.CANDIDATE_LABEL_ZH}）：{lib.CANDIDATE_NOTE_ZH}"]
+    # A registered basis that holds leaves only the promtool binding to do;
+    # one that does not hold says nothing is registered yet (#3979 review).
+    basis = {"basis": "consensus", "sources": [
+        {"org": "A", "url": "https://a.example/x", "quote": "warn at 10", "value": 10},
+        {"org": "B", "url": "https://b.example/y", "quote": "warn at 30", "value": 30}]}
+    assert lib.arming_notes_zh({**cand, "value": 10, "validation": basis}) == [
+        f"未啟用（{lib.CANDIDATE_LABEL_ZH}）：{lib.CANDIDATE_BASED_NOTE_ZH}"]
+    assert lib.arming_notes_zh({**cand, "value": 5, "validation": basis}) == [
+        f"未啟用（{lib.CANDIDATE_LABEL_ZH}）：{lib.CANDIDATE_NOTE_ZH}"]
     exc = {"arming": "default", "portability": "ratio_pending",
            "portability_reason_zh": "絕對值", "default_exception": {"tracking": 1320}}
     assert lib.arming_notes_zh(exc) == ["出貨例外（待改比值，#1320）：絕對值"]
@@ -574,12 +583,16 @@ def test_real_validation_candidates_are_derived():
     dropped the tier condition; it admitted no new key). D-A A2b promoted four `%` keys. The last four candidates are blocked
     (#1200, 2026-11-15): jvm_memory is aggregation_bug (#3976 — Micrometer's
     per-pool limits do not add up to the heap limit), and the three non-`%`
-    keys, which D-A does not promote, are unmeasured (#3979 — no source to
-    register). #4116 replaced the JVM GC key by jvm_gc_time_percent (the
+    keys, which D-A does not promote, were then unmeasured (#3979 — no source
+    to register). #4116 replaced the JVM GC key by jvm_gc_time_percent (the
     busiest JVM's share of time in GC pauses): portable, its consensus sources
-    registered ahead of promotion, not shipped — the one candidate."""
+    registered ahead of promotion, not shipped. #3979 then found a consensus
+    for mongodb_replication_lag (Zabbix 10s, awesome-prometheus-alerts 30s,
+    MongoDB Atlas 240s around the shipped 10s), so its blocker went and it is
+    a candidate again — still operator-supplied until a bound promtool test."""
     doc = lib.build_registry_doc()
-    assert lib.validation_candidates(doc) == frozenset({"jvm_gc_time_percent"})
+    assert lib.validation_candidates(doc) == frozenset(
+        {"jvm_gc_time_percent", "mongodb_replication_lag"})
 
 
 def test_the_old_jvm_gc_key_is_retired_not_aliased():
@@ -606,12 +619,10 @@ def test_former_candidates_point_at_their_tracking_issue():
     keys = doc["keys"]
     got = {k: (keys[k]["blocker"]["kind"], keys[k]["blocker"]["tracking"])
            for k in ("jvm_memory", "redis_replication_lag",
-                     "mongodb_replication_lag",
                      "kafka_under_replicated_partitions")}
     assert got == {
         "jvm_memory": ("aggregation_bug", 3976),
         "redis_replication_lag": ("unmeasured", 3979),
-        "mongodb_replication_lag": ("unmeasured", 3979),
         "kafka_under_replicated_partitions": ("unmeasured", 3979)}
 
 

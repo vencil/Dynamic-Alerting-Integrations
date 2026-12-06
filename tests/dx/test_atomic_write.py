@@ -464,7 +464,7 @@ def test_enospc_mid_write_keeps_the_previous_file(mod, target, monkeypatch):
     exc = info.value
     assert isinstance(exc, _lib_io.OutputWriteError)
     assert exc.path == str(target) and exc.previous_kept is True
-    assert "full or over quota" in str(exc) and "previous file is unchanged" in str(exc)
+    assert "full or over quota" in str(exc) and "the file is unchanged" in str(exc)
     assert target.read_text(encoding="utf-8") == OLD
     assert _entries(target.parent) == ["out.md"], "the half-written tmp was left behind"
 
@@ -530,7 +530,7 @@ class TestErrorNamesTheTarget:
         _failing_replace(monkeypatch)
         with pytest.raises(_lib_io.OutputWriteError) as info:
             mod.atomic_write_text(target, NEW, flag="--target")
-        assert str(info.value).endswith("check the value given to --target")
+        assert str(info.value).endswith("check the value given to --target (the file is unchanged)")
         assert "--output" not in str(info.value)
 
     def test_output_write_turns_it_into_rc2_one_line(self, mod, target, monkeypatch, capsys):
@@ -547,7 +547,7 @@ class TestErrorNamesTheTarget:
         assert info.value.code == 2
         err = capsys.readouterr().err
         assert err.startswith(f"ERROR: cannot write {target}: ")
-        assert err.rstrip().endswith("check the value given to --out")
+        assert err.rstrip().endswith("check the value given to --out (the file is unchanged)")
         assert ".tmp" not in err and "Traceback" not in err
 
     def test_a_directory_as_target_is_an_error_named_by_it(self, mod, tmp_path):

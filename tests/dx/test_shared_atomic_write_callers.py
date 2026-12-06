@@ -483,7 +483,7 @@ def test_enospc_mid_write_is_rc2_and_keeps_the_previous_file(name, root, monkeyp
     assert rc == 2, err
     assert "Traceback" not in err, err
     assert f"cannot write {target}:" in err and "full or over quota" in err, err
-    assert "previous file is unchanged" in err, err
+    assert "the file is unchanged" in err, err
     assert target.read_text(encoding="utf-8") == OLD
     assert sorted(p.name for p in target.parent.iterdir()) == ["target.md"]
 
