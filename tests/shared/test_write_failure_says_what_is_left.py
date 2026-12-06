@@ -1,0 +1,156 @@
+"""#4325：每個寫入失敗都說它在目標上留下了什麼。
+
+``OutputWriteError.previous_kept`` 是唯一的來源，訊息尾端由它決定：
+True →「(the file is unchanged)」、False →「(the file may now be empty or
+incomplete)」、None → 不說（不是一般檔案，或無從得知）。原本只有空間不足
+（``OutputNoSpaceError``）才說，EFBIG、EIO、EACCES 都不說。
+
+兩個入口各自得到這個事實：
+- ``write_repo_artifact``（``_lib_atomic_write``）由走到哪條路得知；
+- ``write_operator_output``（``O_TRUNC`` 開檔，失敗時清空）在失敗後量
+  目標，與開檔前比對（``_lib_output._left_as_it_was``）。
+
+每一格都同時量磁碟上真正剩下的東西，訊息必須與它一致。檔案大小限制
+（``RLIMIT_FSIZE``）只設在子行程。
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+from _tree import REPO_ROOT
+
+resource = pytest.importorskip("resource")
+
+_CHILD = r"""
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+from _lib_output import write_operator_output, write_repo_artifact, OutputWriteError
+entry, path, append = sys.argv[2], sys.argv[3], sys.argv[4] == "1"
+try:
+    if entry == "operator":
+        write_operator_output(path, "x" * 8192, flag="-o", append=append)
+    else:
+        write_repo_artifact(path, "x" * 8192, flag="-o")
+    print(json.dumps({"error": None}))
+except OutputWriteError as e:
+    print(json.dumps({"error": str(e), "kept": e.previous_kept}))
+"""
+
+KEPT = " (the file is unchanged)"
+CHANGED = " (the file may now be empty or incomplete)"
+
+
+def _limit() -> None:
+    resource.setrlimit(resource.RLIMIT_FSIZE, (1024, 1024))
+
+
+def _run(entry: str, path: str, append: bool = False) -> dict:
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("COV_CORE_", "COVERAGE_"))}
+    proc = subprocess.run(
+        [sys.executable, "-c", _CHILD, str(REPO_ROOT / "scripts" / "tools"), entry, path,
+         "1" if append else "0"],
+        capture_output=True, encoding="utf-8", timeout=60, preexec_fn=_limit, env=env)
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)
+
+
+def _content(path) -> "str | None":
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
+@pytest.mark.parametrize("entry", ["operator", "artifact"])
+def test_an_existing_file_cut_off_by_a_size_limit(entry, tmp_path) -> None:
+    target = tmp_path / "out.txt"
+    target.write_text("old\n", encoding="utf-8")
+    got = _run(entry, str(target))
+    left = _content(target)
+    if entry == "artifact":
+        # Atomic: the new bytes went to a scratch file; the old file stays.
+        assert left == "old\n" and got["kept"] is True and got["error"].endswith(KEPT), got
+    else:
+        # O_TRUNC: emptied, and the message says so.
+        assert left == "" and got["kept"] is False and got["error"].endswith(CHANGED), got
+    assert "File too large" in got["error"]
+
+
+@pytest.mark.parametrize("entry", ["operator", "artifact"])
+def test_a_new_file_cut_off_by_a_size_limit(entry, tmp_path) -> None:
+    target = tmp_path / "new.txt"
+    got = _run(entry, str(target))
+    left = _content(target)
+    if entry == "artifact":
+        assert left is None and got["kept"] is True and got["error"].endswith(KEPT), got
+    else:
+        # The open created it; the failed write emptied it: it is there now.
+        assert left == "" and got["kept"] is False and got["error"].endswith(CHANGED), got
+
+
+def test_an_append_cut_off_by_a_size_limit(tmp_path) -> None:
+    target = tmp_path / "log.txt"
+    target.write_text("old\n", encoding="utf-8")
+    got = _run("operator", str(target), append=True)
+    assert _content(target) != "old\n" and got["kept"] is False, (got, _content(target))
+    assert got["error"].endswith(CHANGED)
+
+
+@pytest.mark.parametrize("entry", ["operator", "artifact"])
+def test_a_directory_that_is_not_there(entry, tmp_path) -> None:
+    target = tmp_path / "absent" / "out.txt"
+    got = _run(entry, str(target))
+    assert not target.parent.exists()
+    assert got["kept"] is True and got["error"].endswith(KEPT), got
+
+
+@pytest.mark.parametrize("entry", ["operator", "artifact"])
+def test_a_directory_at_the_path_says_nothing_about_a_file(entry, tmp_path) -> None:
+    target = tmp_path / "dir"
+    target.mkdir()
+    got = _run(entry, str(target))
+    assert got["kept"] is None, got
+    assert not got["error"].endswith((KEPT, CHANGED)), got
+
+
+def test_a_fifo_with_no_reader_says_nothing_about_a_file(tmp_path) -> None:
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("no FIFOs on this platform")
+    target = tmp_path / "fifo"
+    os.mkfifo(target)
+    got = _run("operator", str(target))
+    assert got["kept"] is None and not got["error"].endswith((KEPT, CHANGED)), got
+
+
+def test_the_state_is_one_suffix_of_the_one_message() -> None:
+    import _lib_output
+    from _lib_atomic_write import OutputNoSpaceError
+    cause = OSError(5, "Input/output error")
+    plain = _lib_output.OutputWriteError("p", cause, flag="-o")
+    assert str(plain) == "cannot write p: Input/output error (errno 5) — check the value given to -o"
+    for kept, tail in ((True, KEPT), (False, CHANGED)):
+        assert str(_lib_output.OutputWriteError("p", cause, flag="-o", previous_kept=kept)) == (
+            str(plain) + tail)
+        nospace = OutputNoSpaceError("p", OSError(28, "No space left on device"), flag="-o",
+                                     previous_kept=kept)
+        assert str(nospace).endswith("free space and re-run" + tail), str(nospace)
+
+
+def test_left_as_it_was_compares_what_is_there_now(tmp_path) -> None:
+    from _lib_output import _left_as_it_was
+    f = tmp_path / "f"
+    assert _left_as_it_was(str(f), None) is True           # absent, still absent
+    f.write_text("a", encoding="utf-8")
+    assert _left_as_it_was(str(f), None) is False          # created
+    pre = os.stat(f)
+    assert _left_as_it_was(str(f), pre) is True            # the same file, untouched
+    f.write_text("ab", encoding="utf-8")
+    assert _left_as_it_was(str(f), pre) is False           # its content changed
+    pre = os.stat(f)
+    f.unlink()
+    assert _left_as_it_was(str(f), pre) is False           # there before, gone now
+    d = tmp_path / "d"
+    d.mkdir()
+    assert _left_as_it_was(str(d), os.stat(d)) is None     # no regular file

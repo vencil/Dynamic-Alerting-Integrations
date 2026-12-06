@@ -122,28 +122,15 @@ _KERNEL_MAINTAINED_XATTRS = frozenset({"security.ima", "security.evm"})
 class OutputNoSpaceError(OutputWriteError):
     """``OutputWriteError`` for a full / over-quota filesystem (#2082).
 
-    The shared message ends in "check the value given to <flag>", which for
-    ENOSPC sends the operator to the one thing that is right. Same class
-    family (so ``exit_on_output_write_error`` still turns it into rc 2 with no
-    traceback), different hint — and it says whether the previous file
-    survived, because on the atomic path it did and on the in-place
-    fallbacks it may not have.
+    The shared hint, "check the value given to <flag>", would send the
+    operator to edit the one value that is right. Same class family (so
+    ``exit_on_output_write_error`` still turns it into rc 2 with no
+    traceback), another hint; whether the file survived is said as for
+    every ``OutputWriteError`` (``previous_kept``, #4325).
     """
 
-    def __init__(self, path: Any, cause: OSError, *, flag: Optional[str],
-                 previous_kept: bool) -> None:
-        super().__init__(path, cause, flag=flag)
-        self.previous_kept = previous_kept
-
-    def __str__(self) -> str:
-        detail = self.strerror or str(self.cause)
-        if self.errno is not None:
-            detail = f"{detail} (errno {self.errno})"
-        state = ("the previous file is unchanged" if self.previous_kept
-                 else "the file may now be incomplete")
-        return (f"cannot {self.action} {self.path}: {detail} — the filesystem "
-                f"holding it is full or over quota; free space and re-run "
-                f"({state})")
+    def hint(self) -> str:
+        return "the filesystem holding it is full or over quota; free space and re-run"
 
 
 class _Opts:
@@ -168,9 +155,8 @@ def _output_error(out: Path, exc: OSError, opts: _Opts, *,
     the symlink's resolved target: those are paths the operator did not type,
     and ``_lib_output.output_write`` would not attribute them to *out*.
     """
-    if getattr(exc, "errno", None) in _NO_SPACE_ERRNOS:
-        return OutputNoSpaceError(out, exc, flag=opts.flag, previous_kept=previous_kept)
-    return OutputWriteError(out, exc, flag=opts.flag)
+    cls = OutputNoSpaceError if getattr(exc, "errno", None) in _NO_SPACE_ERRNOS else OutputWriteError
+    return cls(out, exc, flag=opts.flag, previous_kept=previous_kept)
 
 
 def _warn_not_atomic(out: Path, why: str) -> None:
@@ -285,7 +271,7 @@ def _create_new(out: Path, content: Union[str, bytes], opts: _Opts) -> None:
     and POSIX has no "unlink only if it is still this inode" (CodeRabbit on
     #4324, a second time). An empty file — unless the truncate fails too
     (an I/O error; shrinking a file to zero needs no space), when the prefix
-    may stay; the error says the file may now be incomplete either way."""
+    may stay; the error says the file may now be empty or incomplete either way."""
     target = os.path.realpath(out)
     flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
              | getattr(os, "O_BINARY", 0))  # see _read_old

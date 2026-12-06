@@ -60,10 +60,14 @@ class OutputWriteError(OSError):
                 ``None`` when the path is derived internally.
         cause:  The original :class:`OSError`.
         action: ``"write"`` (default) or ``"create directory"``.
+        previous_kept: what the failure left at *path* (#4325): True — the
+                file is as it was (or still absent); False — it may now be
+                empty or hold part of the new content; None — not said (no
+                regular file, or not known where it was raised).
 
-    ``str(exc)`` is the operator-facing line::
+    ``str(exc)`` is the operator-facing line, the state last when known::
 
-        cannot write <path>: <strerror> (errno <n>) — check the value given to <flag>
+        cannot write <path>: <strerror> (errno <n>) — check the value given to <flag> (the file is unchanged)
         cannot write <path>: <strerror> (errno <n>) — internal output path, this is a bug or an unwritable workspace
     """
 
@@ -74,27 +78,35 @@ class OutputWriteError(OSError):
         *,
         flag: Optional[str] = None,
         action: str = "write",
+        previous_kept: Optional[bool] = None,
     ) -> None:
         self.path = str(path)
         self.flag = flag
         self.cause = cause
         self.action = action
+        self.previous_kept = previous_kept
         strerror = getattr(cause, "strerror", None) or str(cause) or type(cause).__name__
         super().__init__(getattr(cause, "errno", None), strerror, self.path)
+
+    def hint(self) -> str:
+        """Where to look: the part after the dash."""
+        if self.flag:
+            return f"check the value given to {self.flag}"
+        if self.action == "read":
+            # #3981 (review): a file read before it is rewritten — "output
+            # path … unwritable" would send the operator the wrong way.
+            return "internal path, this is a bug or an unreadable workspace"
+        return "internal output path, this is a bug or an unwritable workspace"
 
     def __str__(self) -> str:
         detail = self.strerror or str(self.cause)
         if self.errno is not None:
             detail = f"{detail} (errno {self.errno})"
-        if self.flag:
-            hint = f"check the value given to {self.flag}"
-        elif self.action == "read":
-            # #3981 (review): a file read before it is rewritten — "output
-            # path … unwritable" would send the operator the wrong way.
-            hint = "internal path, this is a bug or an unreadable workspace"
-        else:
-            hint = "internal output path, this is a bug or an unwritable workspace"
-        return f"cannot {self.action} {self.path}: {detail} — {hint}"
+        line = f"cannot {self.action} {self.path}: {detail} — {self.hint()}"
+        if self.previous_kept is not None:
+            line += (" (the file is unchanged)" if self.previous_kept
+                     else " (the file may now be empty or incomplete)")
+        return line
 
 
 def _die_on_write_error(exc: OutputWriteError, exit_code: Optional[int]) -> None:
@@ -346,11 +358,15 @@ def open_operator_output(path: str, *, flag: Optional[str], mode: int = 0o600,
     # output's (``own``); any other one is the body's and propagates as it is.
     opened = False
     own: Optional[OSError] = None
+    pre: Optional[os.stat_result] = None
+    pre_known = path != STDOUT_PATH
     try:
         try:
             pre = os.stat(path) if path != STDOUT_PATH else None
-        except OSError:
+        except FileNotFoundError:
             pre = None
+        except OSError:
+            pre, pre_known = None, False
         if path == STDOUT_PATH or _is_our_stdout(pre):
             claim_stdout(flag or path)
             sink = _StdoutSink()
@@ -394,7 +410,29 @@ def open_operator_output(path: str, *, flag: Optional[str], mode: int = 0o600,
     except OSError as exc:
         if opened and exc is not own:
             raise  # the body's own OSError, not the output path's (#4230)
-        raise OutputWriteError(path, exc, flag=flag) from exc
+        kept = _left_as_it_was(path, pre) if pre_known else None
+        raise OutputWriteError(path, exc, flag=flag, previous_kept=kept) from exc
+
+
+def _left_as_it_was(path: str, pre: Optional[os.stat_result]) -> Optional[bool]:
+    """After a failed operator write, whether *path* is as *pre* found it
+    (#4325) — measured, not inferred from where the failure was: True when
+    it is still absent or the same file of the same size and mtime; False
+    when it was created, emptied, cut short or appended to; None for what
+    is no regular file (a pipe, a terminal, a directory: no content kept)
+    or cannot be looked at now."""
+    if pre is not None and not stat.S_ISREG(pre.st_mode):
+        return None
+    try:
+        now = os.stat(path)
+    except FileNotFoundError:
+        return pre is None
+    except OSError:
+        return None
+    if pre is None:
+        return False
+    return ((now.st_dev, now.st_ino, now.st_size, now.st_mtime_ns)
+            == (pre.st_dev, pre.st_ino, pre.st_size, pre.st_mtime_ns))
 
 
 def write_operator_output(path: str, content: str, *, flag: Optional[str],

@@ -194,7 +194,7 @@ class TestInterruptedWrite:
         assert "Traceback" not in err
         assert f"cannot write {out}" in err
         assert "full or over quota" in err
-        assert "previous file is unchanged" in err
+        assert "the file is unchanged" in err
         assert "check the value given to --output" not in err
 
     def test_a_failing_replace_removes_its_tmp_and_names_output(
@@ -880,7 +880,7 @@ class TestSameResultAsInPlace:
 
         assert rc == 2
         assert err_lines == [f"ERROR: cannot write {out}: Permission denied "
-                             f"(errno 13) — check the value given to --output"]
+                             f"(errno 13) — check the value given to --output (the file is unchanged)"]
 
     @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs mkfifo")
     @pytest.mark.parametrize("check", [False, True], ids=["write", "check"])
