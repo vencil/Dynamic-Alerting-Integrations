@@ -209,7 +209,7 @@ def _h(key: str) -> str:
 # stage is a GitLab `script:` block, which the runner executes through a shell
 # inside this image, so it needs a shell and `kubectl` — and nothing else:
 # the overlay is built with `kubectl kustomize` (kubectl embeds kustomize;
-# 1.37.1 and 1.37.2 ship kustomize v5.8.1, which takes the same `--load-restrictor`
+# 1.37.1 through 1.37.3 ship kustomize v5.8.1, which takes the same `--load-restrictor`
 # flag), not with a standalone `kustomize` binary.
 # `alpine/kubectl` is that and only that (busybox + kubectl). It replaced
 # `alpine/k8s`, same publisher, whose fixable HIGH/CRITICAL findings (32 on
@@ -220,6 +220,11 @@ def _h(key: str) -> str:
 # Re-measured 2026-11-01 (#1401, same flags, trivy 0.74.0): 1.37.1 had grown
 # to 8 and 1.37.2 carries 2; alpine/helm 3.22.0 13 -> 3.22.1 5 (counted
 # per package row, so a CVE in two packages counts twice).
+# Re-measured 2026-12-06 (#1401, same flags, trivy 0.74.0): 1.37.2 had grown
+# to 10, 1.37.3 carries 3 — all in the upstream kubectl binary's golang.org/x
+# modules, which no image bump on our side clears. alpine/helm 3.22.1 carries
+# 26 and is still the newest Helm 3 tag; the Helm 4 move is the planned
+# decision noted at HELM_VERSION, not a pin bump.
 # ⛔ Two images were rejected on measurement, not on preference:
 #   * `bitnami/kubectl` is no longer pinnable at all — Broadcom moved the
 #     versioned catalog behind a subscription and deleted the free version tags
@@ -234,7 +239,7 @@ def _h(key: str) -> str:
 # at 1.34.2, so staying on an older minor would mean an unpatched image. A
 # customer whose control plane sits further back overrides DA_KUBECTL_IMAGE
 # (e.g. alpine/kubectl:1.36.4 covers 1.35–1.37).
-GITLAB_KUBECTL_IMAGE = 'alpine/kubectl:1.37.2'
+GITLAB_KUBECTL_IMAGE = 'alpine/kubectl:1.37.3'
 
 # ⛔ Held on the Helm 3 line ON PURPOSE — pinned by
 # `test_helm_image_stays_on_the_helm_3_line`, because a comment alone did not

@@ -281,6 +281,19 @@ python3 scripts/ops/configmap_assemble.py \
   reads one mount. Over 1 MiB the assembly (and `gitops-check
   --kustomize-base`) refuses and names the largest files; for now the only
   remedy is smaller carriers.
+- **Split output, not deployable yet**
+  ([ADR-042](../adr/042-immutable-configmap-shards.en.md)): `python3
+  scripts/ops/configmap_assemble.py --config-dir <conf.d> --split-dir <dir>`
+  writes the tree as several `immutable: true` ConfigMaps of at most 512 KiB
+  each to `<dir>/configmaps.yaml`, each named `threshold-config-<hash of its
+  content>` and labelled `dynamic-alerting.io/config-shard`, and a helm values
+  file listing them (`thresholdConfig.configMaps`) to `<dir>/values.yaml`.
+  A ConfigMap whose content did not change keeps its name, so a rerun writes
+  the same bytes. Editing one file usually renames only the ConfigMap it is
+  in; when its group of keys was halved for exceeding 512 KiB and the edit
+  changes how it is halved, the other ConfigMaps of that group are renamed
+  too, and no other group's. A single file over 512 KiB is exit 1, named. ⚠️ The chart does not
+  read that list yet: keep deploying the single ConfigMap of `--output`.
 
 ### Method B: Helm values overlay
 

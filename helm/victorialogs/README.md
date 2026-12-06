@@ -2,7 +2,7 @@
 
 Central log store for the platform log-aggregation pipeline ([#539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/539) Phase 1).
 
-Built on **VictoriaLogs** (`victoriametrics/victoria-logs:v1.54.0`) — single binary, no object-storage ring / compactor / memcached. The operational-simplicity choice over Loki / ELK is recorded in the source issue §3.
+Built on **VictoriaLogs** (`victoriametrics/victoria-logs:v1.55.0`) — single binary, no object-storage ring / compactor / memcached. The operational-simplicity choice over Loki / ELK is recorded in the source issue §3.
 
 Consumer #1: federation-gateway audit log (ADR-020 §稽核日誌與指標, [#511](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/511)).
 Consumer #2: chargeback query log ([#552](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/552)).
