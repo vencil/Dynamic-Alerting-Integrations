@@ -288,9 +288,9 @@ data:
     \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: a _partition_owners entry names a tablespace its instance does not serve\
-    \ — compare it with the exporter series'' tablespace labels'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}: a _partition_owners tablespace its instance does not serve — compare it\
+    \ with the exporter series'' tablespace labels'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}：_partition_owners 的條目寫的 tablespace 在該 instance 上沒有序列 — 拿它和 exporter 序列的 tablespace\
     \ label 比對'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
@@ -324,16 +324,15 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: a _partition_owners instance has no Oracle or DB2 exporter\
-    \ of the tenant — compare it with the exporter series'' instance label'\n    \
-    \  platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：_partition_owners 寫的 instance 上沒有該租戶的 Oracle 或 DB2 exporter\
-    \ — 拿它和 exporter 序列的 instance label 比對'\n      runbook_url: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Tenant {{ $labels.tenant\
-    \ }} hands partitions of {{ $labels.partition_instance }}, but no Oracle or DB2\
-    \ exporter of it is scraped at that instance\n      summary_zh: 租戶 {{ $labels.tenant\
-    \ }} 交出了 {{ $labels.partition_instance }} 的分區，但在這個實例抓不到它的 Oracle 或 DB2 exporter\n\
-    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ {{ $labels.tenant }}: a _partition_owners instance with no Oracle or DB2 exporter\
+    \ — compare it with the exporter series'' instance label'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：_partition_owners 寫的 instance 上沒有該租戶的 Oracle 或 DB2 exporter — 拿它和 exporter\
+    \ 序列的 instance label 比對'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Tenant {{ $labels.tenant }} hands partitions of {{ $labels.partition_instance\
+    \ }}, but no Oracle or DB2 exporter of it is scraped at that instance\n      summary_zh:\
+    \ 租戶 {{ $labels.tenant }} 交出了 {{ $labels.partition_instance }} 的分區，但在這個實例抓不到它的\
+    \ Oracle 或 DB2 exporter\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"
