@@ -597,7 +597,9 @@ volumes:
 
 ```yaml
 scrape_configs:
-  - job_name: "dynamic-thresholds"
+  # Add to the platform-components job (BYO integration guide, Step 2); keep its
+  # relabel_configs — the platform alerts select job="<Service name>".
+  - job_name: "platform-components"
     scheme: https
     tls_config:
       ca_file: /etc/prometheus/tls/ca.crt

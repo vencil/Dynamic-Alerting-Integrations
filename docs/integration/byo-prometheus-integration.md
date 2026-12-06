@@ -179,33 +179,41 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{tenant!=""}' \
 scrape_configs:
   # ... 你現有的 jobs ...
 
-  # ★ 動態閾值引擎
-  - job_name: "dynamic-thresholds"
+  # ★ 平台元件（threshold-exporter，以及有裝的 tenant-api、Vector 等 chart）
+  # ⛔ job label 必須是 Service 名稱：平台告警選 up{job="threshold-exporter"}，
+  # 留成 job_name 的話 ThresholdExporterAbsent 會一直響、ThresholdExporterDown 永不響。
+  - job_name: "platform-components"
     scrape_interval: 15s
-    # 方式一：靜態配置（最簡單）
-    static_configs:
-      - targets: ["threshold-exporter.monitoring.svc.cluster.local:8080"]
-    # 方式二：K8s Service Discovery（自動發現，推薦生產環境）
-    # 依 chart 給 Service 的平台 label 探索，不列 namespace：
-    # chart 裝在哪個 namespace（helm -n）都找得到。
-    # kubernetes_sd_configs:
-    #   - role: service
-    # relabel_configs:
-    #   - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
-    #     action: keep
-    #     regex: "platform"
-    #   - source_labels: [__meta_kubernetes_service_name]
-    #     action: keep
-    #     regex: "threshold-exporter"
-    #   - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
-    #     action: replace
-    #     target_label: __address__
-    #     source_labels: [__address__, __meta_kubernetes_service_annotation_prometheus_io_port]
-    #     regex: ([^:]+)(?::\d+)?;(\d+)
-    #     replacement: $1:$2
+    kubernetes_sd_configs:
+      - role: endpointslice              # 每個 pod 一個 target，停掉的副本才會讀到 up 0
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
+        action: keep
+        regex: "true"
+      # 只留平台 chart 的 Service（依 label 探索，不列 namespace：chart 裝在哪都找得到）
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: keep
+        regex: "platform"
+      # 每個 pod 只留 annotation 指定的那個 port
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
+        action: keepequal
+        target_label: __meta_kubernetes_endpointslice_port
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_path]
+        target_label: __metrics_path__
+        regex: (.+)
+      # job ← Service 名稱（threshold-exporter、tenant-api、vector-metrics…）
+      - source_labels: [__meta_kubernetes_service_name]
+        target_label: job
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      # 平台告警以 namespace 分組與標註，與 ServiceMonitor 路徑寫的一樣
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
 ```
 
-> **提示**：`threshold-exporter` 以 HA ×2 副本部署，Service 會自動負載均衡。兩個副本吐出的指標內容完全一致（基於相同 ConfigMap），Prometheus 不論抓到哪個 Pod 都能取得完整的閾值集合。
+> **不要用 Service 位址靜態抓取**（`static_configs` 寫 `threshold-exporter.<ns>.svc:8080`）：那只是一個 target，每次抓到哪個副本由 Service 決定，掛掉的副本看不到，而 `ThresholdExporterTooFewReplicas`（`up == 1` 少於 2 個）會對健康的兩副本一直響。前置條件與 tenant exporter 的 job 相同：Prometheus ≥ 2.41（`keepequal`），ServiceAccount 要有 `discovery.k8s.io` 的 `endpointslices` list／watch 權限。
+
+> **提示**：`threshold-exporter` 以 HA ×2 副本部署，兩個副本吐出的指標內容完全一致（基於相同 ConfigMap），所以每個 pod 各是一個 target；規則以 `max by(tenant)` 把副本收成一份。
 
 > **NetworkPolicy**：chart 預設替 exporter 建 NetworkPolicy，入站**只限 metrics port、不限來源**（`networkPolicy.allowExternal: true`）——chart 無從得知你的 Prometheus 帶什麼 pod label，猜錯會讓 scrape 靜默斷掉。要把入站收到只放 Prometheus，設 `networkPolicy.allowExternal: false`，並填 `networkPolicy.prometheusNamespace`（它所在的 namespace）與 `networkPolicy.prometheusPodLabels`（它 pod 上的 label）；兩者都不可為空，否則 chart 拒絕 render。
 
@@ -213,14 +221,14 @@ scrape_configs:
 
 ```bash
 # 確認 target 狀態為 UP 且閾值指標可查詢
-curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{job="dynamic-thresholds"}' \
+curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{job="threshold-exporter"}' \
   | jq '.data.result[] | {instance: .metric.instance, up: .value[1]}'
 
 curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{component="mysql", metric="connection_usage_percent"}' \
   | jq '.data.result[] | {tenant: .metric.tenant, value: .value[1]}'
 ```
 
-**✅ 通過條件**：`dynamic-thresholds` job 狀態為 `up`，且 `user_threshold` 指標可正常查詢。
+**✅ 通過條件**：`threshold-exporter` job 的每個副本（預設 2 個）都是 `up`，且 `user_threshold` 指標可正常查詢。
 
 ---
 

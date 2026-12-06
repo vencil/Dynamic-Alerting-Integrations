@@ -58,6 +58,15 @@ import _lib_metric_sources  # noqa: E402
 # The orchestrator's one query call: (rows, None) or (None, why).
 query_prometheus = instant_or_error
 
+#: Step 2: the exporter's targets, selected exactly as the platform alerts
+#: select them (ThresholdExporterAbsent / Down / TooFewReplicas read
+#: `up{job="<Service name>"}`). A scrape job that leaves `job` as its own name
+#: (the BYO doc taught `dynamic-thresholds` before #4553) yields no such series,
+#: so it fails here instead of passing a looser match while the alerts break.
+(THRESHOLD_EXPORTER_JOB,) = _lib_metric_sources.CHART_SERVICEMONITOR_JOBS[
+    _lib_metric_sources.THRESHOLD_EXPORTER_CHART]
+THRESHOLD_EXPORTER_UP_QUERY = f'up{{job="{THRESHOLD_EXPORTER_JOB}"}}'
+
 #: Step 2b: how many user_threshold rows the exporter serves, replica-independent.
 THRESHOLD_ROWS_QUERY = f"count({collapse_replicas('user_threshold')})"
 
@@ -227,7 +236,9 @@ def _judge_step2_threshold_exporter_scrape(results, err):
         return {
             "check": "step2_threshold_exporter_scrape",
             "status": "fail",
-            "detail": "No threshold-exporter scrape job found",
+            "detail": f"No {THRESHOLD_EXPORTER_UP_QUERY} series — the platform "
+                      "alerts select this job; a scrape job that does not set `job` "
+                      "to the Service name leaves ThresholdExporterAbsent firing",
         }
 
 
@@ -622,7 +633,7 @@ def check_prometheus(args):
     checks.append(c)
 
     # Step 2: threshold-exporter scrape
-    results, err = query_prometheus(prom_url, 'up{job=~".*threshold.*|.*dynamic.*"}')
+    results, err = query_prometheus(prom_url, THRESHOLD_EXPORTER_UP_QUERY)
     checks.append(_judge_step2_threshold_exporter_scrape(results, err))
 
     # Step 2b: user_threshold metrics present

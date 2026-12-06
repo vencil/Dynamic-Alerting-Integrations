@@ -172,10 +172,9 @@ python3 scripts/tools/ops/scaffold_tenant.py \
 ```yaml
 # prometheus.yml (central cluster)
 scrape_configs:
-  # 1. Scrape local threshold-exporter (HA ×2)
-  - job_name: "threshold-exporter"
-    static_configs:
-      - targets: ["threshold-exporter:8080"]
+  # 1. 本叢集的平台元件（threshold-exporter HA ×2）：照 BYO 整合指南步驟 2 的
+  #    platform-components job 抓（byo-prometheus-integration.md）。不要用 Service
+  #    位址靜態抓取——只會抓到一個副本，job 也不是平台告警選的 Service 名稱。
 
   # 2. Federate from edge clusters
   - job_name: "federation-edge-asia-1"

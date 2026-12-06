@@ -179,33 +179,42 @@ Add a new scrape job to your `prometheus.yml`:
 scrape_configs:
   # ... your existing jobs ...
 
-  # ⭐ Dynamic threshold engine
-  - job_name: "dynamic-thresholds"
+  # ⭐ Platform components (threshold-exporter, plus tenant-api, Vector, … if installed)
+  # ⛔ The job label must be the Service name: the platform alerts select
+  # up{job="threshold-exporter"}; left as the job_name, ThresholdExporterAbsent
+  # fires forever and ThresholdExporterDown never fires.
+  - job_name: "platform-components"
     scrape_interval: 15s
-    # Method 1: Static configuration (simplest)
-    static_configs:
-      - targets: ["threshold-exporter.monitoring.svc.cluster.local:8080"]
-    # Method 2: K8s Service Discovery (auto-discovery, recommended for production)
-    # Discovers by the platform label the chart puts on the Service, with no
-    # namespace list: found wherever the chart is installed (helm -n).
-    # kubernetes_sd_configs:
-    #   - role: service
-    # relabel_configs:
-    #   - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
-    #     action: keep
-    #     regex: "platform"
-    #   - source_labels: [__meta_kubernetes_service_name]
-    #     action: keep
-    #     regex: "threshold-exporter"
-    #   - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
-    #     action: replace
-    #     target_label: __address__
-    #     source_labels: [__address__, __meta_kubernetes_service_annotation_prometheus_io_port]
-    #     regex: ([^:]+)(?::\d+)?;(\d+)
-    #     replacement: $1:$2
+    kubernetes_sd_configs:
+      - role: endpointslice              # one target per pod, so a dead replica reads up 0
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
+        action: keep
+        regex: "true"
+      # Only platform chart Services (by label, no namespace list: found wherever the chart is installed)
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: keep
+        regex: "platform"
+      # Per pod, keep only the port the annotation names
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
+        action: keepequal
+        target_label: __meta_kubernetes_endpointslice_port
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_path]
+        target_label: __metrics_path__
+        regex: (.+)
+      # job ← Service name (threshold-exporter, tenant-api, vector-metrics, …)
+      - source_labels: [__meta_kubernetes_service_name]
+        target_label: job
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      # The platform alerts group and annotate on namespace, as the ServiceMonitor path writes it
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
 ```
 
-> **Tip**: `threshold-exporter` is deployed as HA ×2 replicas with Service-level load balancing. Both replicas emit identical metrics (based on the same ConfigMap), so Prometheus obtains the complete threshold set from either Pod.
+> **Do not scrape the Service address statically** (`static_configs` with `threshold-exporter.<ns>.svc:8080`): that is one target, each scrape lands on whichever replica the Service picks, a dead replica is invisible, and `ThresholdExporterTooFewReplicas` (fewer than 2 targets at `up == 1`) fires for a healthy pair. Prerequisites are the same as for the tenant exporter job: Prometheus ≥ 2.41 (`keepequal`), and `list`/`watch` on `discovery.k8s.io` `endpointslices` for its ServiceAccount.
+
+> **Tip**: `threshold-exporter` is deployed as HA ×2 replicas emitting identical metrics (based on the same ConfigMap), so each pod is a target of its own; the rules fold the replicas into one with `max by(tenant)`.
 
 > **NetworkPolicy**: the chart creates a NetworkPolicy for the exporter that, by default, restricts ingress to the metrics port **without restricting the source** (`networkPolicy.allowExternal: true`) — the chart cannot know your Prometheus's pod labels, and a wrong guess silently cuts the scrape. To admit only your Prometheus, set `networkPolicy.allowExternal: false` and fill in `networkPolicy.prometheusNamespace` (the namespace it runs in) and `networkPolicy.prometheusPodLabels` (its pod labels); both must be non-empty, or the chart refuses to render.
 
@@ -213,14 +222,14 @@ scrape_configs:
 
 ```bash
 # Confirm target status is UP and threshold metrics are queryable
-curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{job="dynamic-thresholds"}' \
+curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{job="threshold-exporter"}' \
   | jq '.data.result[] | {instance: .metric.instance, up: .value[1]}'
 
 curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{component="mysql", metric="connection_usage_percent"}' \
   | jq '.data.result[] | {tenant: .metric.tenant, value: .value[1]}'
 ```
 
-**✅ Success Criteria**: The `dynamic-thresholds` job status is `up`, and `user_threshold` metrics are queryable.
+**✅ Success Criteria**: Every replica of the `threshold-exporter` job (2 by default) is `up`, and `user_threshold` metrics are queryable.
 
 ---
 

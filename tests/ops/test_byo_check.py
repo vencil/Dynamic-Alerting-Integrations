@@ -659,7 +659,24 @@ class TestJudgeStep2ThresholdExporterScrape:
         c = bc._judge_step2_threshold_exporter_scrape([], None)
         assert c["status"] == "fail"
         assert "caller_error" not in c  # a missing scrape job is a real violation, not transport
-        assert c["detail"] == "No threshold-exporter scrape job found"
+        assert c["detail"].startswith('No up{job="threshold-exporter"} series')
+
+    def test_the_query_is_the_selector_the_platform_alerts_read(self):
+        """#4553: a looser match (it was `job=~".*threshold.*|.*dynamic.*"`)
+        passed the job the BYO doc taught, `dynamic-thresholds`, while
+        ThresholdExporterAbsent fired. The check reads what the alerts read."""
+        platform = (Path(__file__).resolve().parents[2] / "rule-packs"
+                    / "rule-pack-platform.yaml").read_text(encoding="utf-8")
+        assert f"absent({bc.THRESHOLD_EXPORTER_UP_QUERY} == 1)" in platform
+        asked = []
+
+        def fake(_url, query):
+            asked.append(query)
+            return [], None
+        with patch.object(bc, "query_prometheus", fake), \
+                patch("urllib.request.urlopen", return_value=_healthy()):
+            bc.check_prometheus(_args())
+        assert bc.THRESHOLD_EXPORTER_UP_QUERY in asked, asked
 
 
 class TestJudgeStep2UserThresholdMetrics:

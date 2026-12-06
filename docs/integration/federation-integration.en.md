@@ -168,10 +168,10 @@ Suitable for scenarios with fewer edge clusters (< 10) and where scrape interval
 ```yaml
 # prometheus.yml (central cluster)
 scrape_configs:
-  # 1. Scrape local threshold-exporter (HA ×2)
-  - job_name: "threshold-exporter"
-    static_configs:
-      - targets: ["threshold-exporter:8080"]
+  # 1. This cluster's platform components (threshold-exporter HA ×2): scrape them
+  #    with the platform-components job from Step 2 of the BYO integration guide
+  #    (byo-prometheus-integration.en.md). Not by the Service address — that reaches
+  #    one replica, and its job is not the Service name the platform alerts select.
 
   # 2. Federate from edge clusters
   - job_name: "federation-edge-asia-1"
