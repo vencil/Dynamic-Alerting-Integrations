@@ -53,6 +53,10 @@
   identity 的代價更壞：客戶樹上未必有 `git`，而缺 `git` 時那道判定會**靜默
   放行**——一個只在測得到的地方才成立的守衛。
 
+`--split-dir`（ADR-042）是第二種產物：同一棵樹切成多個 `immutable: true`、名稱
+帶內容雜湊的 ConfigMap 加一份列出名稱的 helm values 片段；選檔、key、唯一性與
+讀回都與單一 ConfigMap 共用同一條路，切片規則見 `plan_shards`。
+
 ⛔ 不自己重寫 kubectl 的 YAML 產生器：`kubectl` 本來就是這條 recipe 的既有
 依賴，第二份產生器只會與它漂移。
 
@@ -80,8 +84,11 @@ recipe 這一側能做的（不讓 **shell** 再解析一次）已經做了—�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
+import re
 import sys
+import tempfile
 from pathlib import Path
 
 _THIS_DIR = Path(__file__).resolve().parent
@@ -89,7 +96,7 @@ _TOOLS = _THIS_DIR.parent / "tools"
 sys.path.insert(0, str(_TOOLS))
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: kubectl's own manifest, read kubectl's way)
 import _lib_io  # noqa: E402
-from _lib_validation import artifact_file_type  # noqa: E402  (#3107 ④)
+from _lib_validation import artifact_file_type, output_dir_type  # noqa: E402  (#3107 ④)
 from _lib_kubectl import (  # noqa: E402  (#3539; the k8s limits, #3900)
     ANNOTATION_TOTAL_LIMIT_BYTES,
     ARGOCD_SSA_ANNOTATION,
@@ -186,6 +193,178 @@ def ssa_annotation_problem(manifest: str) -> "str | None":
     if isinstance(notes, dict) and notes.get(key) == value:
         return None
     return f"the manifest does not carry the annotation {key}: {value}"
+
+
+# ── split output: immutable, content-named ConfigMaps (ADR-042) ──────
+#
+# `--split-dir` writes the tree as several ConfigMaps instead of one, each
+# `immutable: true` and named `<--name>-<hash of its keys and values>`, plus
+# a helm values fragment listing those names. A reader mounts every one of
+# them through a projected volume, so a new name is a new pod spec and the
+# Deployment rolls. The single-ConfigMap `--output` stays until the chart
+# reads the list (ADR-042: the two outputs coexist meanwhile).
+
+#: The most one split ConfigMap's values may total: half the API server's
+#: limit (ADR-042's first decision item), so a shard never sits at the edge of it. A file over
+#: it is refused, since no split can make it fit.
+SHARD_DATA_LIMIT_BYTES = CONFIGMAP_DATA_LIMIT_BYTES // 2
+
+#: A key whose SHA-256, first 16 bits as a big-endian integer, is a multiple
+#: of this ends a group of keys (ADR-042's second decision item): groups hold
+#: this many files on average. Where a group ends depends on the keys alone;
+#: size only decides whether `plan_shards` halves a group at its middle key.
+#: Editing a file therefore renames only shards of its own group: its own,
+#: and the others only when the edit changes how that group is halved.
+SHARD_BOUNDARY_EVERY = 64
+
+#: Hex digits of the content hash in a shard's name.
+SHARD_HASH_HEX = 10
+
+#: The label every split ConfigMap carries, its value the `--name` prefix:
+#: what the deploy step selects the shards of one deployment by (ADR-042's seventh decision item).
+SHARD_LABEL = "dynamic-alerting.io/config-shard"
+
+#: The files `--split-dir` writes.
+SPLIT_MANIFEST = "configmaps.yaml"
+SPLIT_VALUES = "values.yaml"
+
+#: A DNS-1123 subdomain (k8s `IsDNS1123Subdomain`): what an object's name
+#: must be. Checked on the prefix, which the hash suffix keeps a subdomain.
+_DNS1123_SUBDOMAIN = re.compile(
+    r"[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*")
+_DNS1123_SUBDOMAIN_MAX = 253
+
+#: The most a label value holds (k8s `IsValidLabelValue`): the prefix is
+#: also the SHARD_LABEL value, so it must fit there too.
+_LABEL_VALUE_MAX = 63
+
+
+def shard_name_problem(prefix: str) -> "str | None":
+    """None when `<prefix>-<hash>` is a legal ConfigMap name, else why not."""
+    full = len(prefix) + 1 + SHARD_HASH_HEX
+    if not _DNS1123_SUBDOMAIN.fullmatch(prefix):
+        return (f"--name {prefix!r} is not a DNS-1123 subdomain (lower-case "
+                f"letters, digits, '-' and '.', starting and ending with a "
+                f"letter or digit)")
+    if len(prefix) > _LABEL_VALUE_MAX:
+        return (f"--name {prefix!r} is {len(prefix)} characters; it is also the "
+                f"value of the label {SHARD_LABEL}, which holds at most "
+                f"{_LABEL_VALUE_MAX}")
+    if full > _DNS1123_SUBDOMAIN_MAX:
+        return (f"--name {prefix!r} makes shard names of {full} characters; "
+                f"an object name holds at most {_DNS1123_SUBDOMAIN_MAX}")
+    return None
+
+
+def is_shard_boundary(key: str) -> bool:
+    """Whether a group of keys ends after *key* (ADR-042's second decision item)."""
+    head = hashlib.sha256(key.encode("utf-8")).digest()[:2]
+    return int.from_bytes(head, "big") % SHARD_BOUNDARY_EVERY == 0
+
+
+def plan_shards(sizes: "dict[str, int]", marker: "str | None" = None) -> "list[list[str]]":
+    """The keys of each shard, in order, for values of *sizes* bytes by key.
+
+    Keys are sorted and cut after every `is_shard_boundary` key; a group
+    whose values total more than SHARD_DATA_LIMIT_BYTES is halved at its
+    middle key, again until each half fits (a single key always ends it:
+    the caller refuses a file over the limit first). *marker*, the path
+    encoding's marker key, goes at the head of the first shard and nowhere
+    else: a projected volume whose sources hold one key twice keeps one of
+    them without a word, so it must be in exactly one."""
+    keys = sorted(k for k in sizes if k != marker)
+    groups: "list[list[str]]" = []
+    current: "list[str]" = []
+    for key in keys:
+        current.append(key)
+        if is_shard_boundary(key):
+            groups.append(current)
+            current = []
+    if current:
+        groups.append(current)
+    if marker is not None:
+        groups = [[marker, *groups[0]], *groups[1:]] if groups else [[marker]]
+
+    out: "list[list[str]]" = []
+
+    def fit(group: "list[str]") -> None:
+        if len(group) == 1 or sum(sizes[k] for k in group) <= SHARD_DATA_LIMIT_BYTES:
+            out.append(group)
+            return
+        middle = len(group) // 2
+        fit(group[:middle])
+        fit(group[middle:])
+
+    for group in groups:
+        fit(group)
+    return out
+
+
+def shard_digest(values: "dict[str, bytes]") -> str:
+    """The content hash naming a shard: SHA-256 over its keys and values in
+    key order, each length-prefixed so no two different shards feed it the
+    same bytes. Only content: the same files give the same name on every
+    run, whatever the namespace or labels."""
+    h = hashlib.sha256()
+    for key in sorted(values):
+        k = key.encode("utf-8")
+        h.update(len(k).to_bytes(8, "big"))
+        h.update(k)
+        h.update(len(values[key]).to_bytes(8, "big"))
+        h.update(values[key])
+    return h.hexdigest()[:SHARD_HASH_HEX]
+
+
+def with_shard_fields(manifest: str, prefix: str) -> "str | None":
+    """*manifest* (kubectl's one ConfigMap) with the SHARD_LABEL label under
+    its top-level `metadata:` and a top-level `immutable: true`, or None when
+    that `metadata:` line is not there exactly once. Read back by
+    `shard_fields_problem`, and its values by `measure_artifact`."""
+    lines = manifest.splitlines(keepends=True)
+    at = [i for i, line in enumerate(lines) if line.rstrip("\r\n") == "metadata:"]
+    if len(at) != 1:
+        return None
+    # Double-quoted: a prefix such as `n` or `on` is a boolean to kubectl's
+    # YAML 1.1 reading, and a label value that is not a string is refused.
+    lines.insert(at[0] + 1, f'  labels:\n    {SHARD_LABEL}: "{prefix}"\n')
+    text = "".join(lines)
+    if not text.endswith("\n"):
+        text += "\n"
+    return text + "immutable: true\n"
+
+
+def shard_fields_problem(manifest: str, name: str, prefix: str) -> "str | None":
+    """None when *manifest*, read the way kubectl reads it, is one object
+    named *name*, labelled SHARD_LABEL=*prefix* and `immutable: true`; else
+    what is wrong. Raises ConsumerReadError when the reader cannot run."""
+    try:
+        docs = _lib_consumer_read.kubernetes_text_documents(manifest)
+    except _lib_consumer_read.InputRefused as exc:
+        return f"kubectl's own reading refuses the shard manifest: {exc}"
+    if len(docs) != 1:
+        return f"the shard manifest is {len(docs)} document(s), expected one ConfigMap"
+    doc = docs[0]
+    meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+    labels = meta.get("labels") if isinstance(meta.get("labels"), dict) else {}
+    if meta.get("name") != name:
+        return f"the shard manifest is named {meta.get('name')!r}, expected {name!r}"
+    if labels.get(SHARD_LABEL) != prefix:
+        return f"the shard {name} does not carry the label {SHARD_LABEL}: {prefix}"
+    if doc.get("immutable") is not True:
+        return f"the shard {name} is not `immutable: true`"
+    return None
+
+
+def values_fragment(names: "list[str]") -> str:
+    """The helm values file listing the shards (ADR-042's fourth decision item). Each name is a
+    double-quoted scalar, so every YAML reader reads the same string."""
+    items = "".join(f'    - "{n}"\n' for n in names)
+    return ("# Generated by the threshold-config assembler (ADR-042): the ConfigMaps\n"
+            "# to mount. Apply the ConfigMaps first, then pass this file to\n"
+            "# `helm upgrade -f`. Do not edit.\n"
+            "thresholdConfig:\n"
+            "  configMaps:\n"
+            f"{items}")
 
 
 def _carriers(config_dir: Path) -> dict[str, Path]:
@@ -342,6 +521,249 @@ def _forward(verdict: tu.Verdict) -> None:
         print(f"  -> {verdict.action}", file=sys.stderr)
 
 
+def _create_args(name: str, namespace: str, by_key: "dict[str, Path]",
+                 literals: "dict[str, str]") -> "list[str]":
+    """`kubectl create` arguments for one ConfigMap.
+
+    ⛔ argv list, `shell=False`: every `--from-file=key=path` is ONE argv
+    element, so nothing re-parses a file name. That is the whole of #1796 —
+    a name holding a space, `(`, `` ` `` or `$( )` reaches kubectl byte for
+    byte instead of being split, evaluated, or fed to `basename` as a second
+    argument (which silently stripped the extension off the key)."""
+    return [
+        "configmap", name,
+        *[f"--from-file={k}={p}" for k, p in sorted(by_key.items())],
+        *[f"--from-literal={k}={v}" for k, v in sorted(literals.items())],
+        "-n", namespace, "--dry-run=client", "-o", "yaml",
+    ]
+
+
+def _kubectl_unusable(exc: Exception, left: str) -> int:
+    """kubectl gave no usable run: say so, and what is on disk (*left*)."""
+    print(f"ERROR: {exc}\n"
+          f"       This target builds the manifest with `kubectl create "
+          f"configmap --dry-run=client` rather than hand-rolling a second "
+          f"YAML generator, so a kubectl that runs is a hard prerequisite.\n"
+          f"       Nothing was written, so {left}.\n"
+          f"       -> do NOT `kubectl apply` that file on the strength "
+          f"of this run; re-run this step until it succeeds.",
+          file=sys.stderr)
+    return EXIT_CALLER_ERROR
+
+
+def _kubectl_failed(proc: "object") -> int:
+    print(f"ERROR: `kubectl create configmap` failed (rc="
+          f"{proc.returncode}). Its own message follows:", file=sys.stderr)
+    for line in (proc.stderr or "(no stderr)").rstrip().splitlines():
+        print(f"  {line}", file=sys.stderr)
+    return EXIT_VIOLATION
+
+
+def _print_disagreements(disagreements: "list[str]", n_carriers: int,
+                         config_dir: Path) -> None:
+    print(
+        f"ERROR: the manifest `kubectl` produced does not match the "
+        f"{n_carriers} carrier(s) in {config_dir}. Nothing was "
+        f"written — applying it would deploy a ConfigMap that is not "
+        f"this tree:",
+        file=sys.stderr,
+    )
+    for line in disagreements:
+        print(f"  {line}", file=sys.stderr)
+    # ⛔ TWO causes, not one. A value holding U+0085 under a path with
+    # none of those characters lands here too, and "move the tree"
+    # reproduces the failure exactly.
+    print(
+        f"       Two different things land here:\n"
+        f"       1) ARGUMENT layer — a `,`, a `\"` or an `=` in "
+        f"--config-dir is enough: kubectl splits the --from-file value "
+        f"(pflag CSV, then `key=path`) before it ever opens a file, so "
+        f"a key goes missing or one nobody asked for appears.\n"
+        f"       -> point --config-dir at a path holding none of those "
+        f"characters, or copy the tree somewhere plainer.\n"
+        f"       2) CONTENT layer — the key set is right and only a "
+        f"LENGTH differs. Then the path is innocent and moving the tree "
+        f"changes nothing: the value did not survive kubectl's YAML "
+        f"emitter and kubectl's own reading byte for byte.\n"
+        f"       -> diff the manifest's value against the file itself, "
+        f"not the path: `kubectl create configmap ... --dry-run=client "
+        f"-o yaml` and compare that key's value with the carrier.",
+        file=sys.stderr)
+
+
+def _left_in(paths: "list[Path]") -> str:
+    """What a failed run left on disk at *paths* (nothing was written)."""
+    there = [str(p) for p in paths if p.exists()]
+    if not there:
+        return "no " + " or ".join(str(p) for p in paths) + " was written"
+    return (f"{', '.join(there)} was NOT touched: it still holds a PREVIOUS "
+            f"run's output, which may be stale")
+
+
+def _build_shards(args: argparse.Namespace, config_dir: Path,
+                  carriers: "dict[str, Path]", plan: "list[list[str]]",
+                  values: "dict[str, bytes]", snapshot: "dict[str, Path]",
+                  literals: "dict[str, str]", left: str,
+                  ) -> "tuple[list[str], list[str]] | int":
+    """One kubectl-built, read-back manifest per planned shard, from the
+    snapshot `assemble_split` hashed; an exit code at the first that fails."""
+    prefix = args.name
+    manifests: "list[str]" = []
+    names: "list[str]" = []
+    for group in plan:
+        name = f"{prefix}-{shard_digest({k: values[k] for k in group})}"
+        files = {k: snapshot[k] for k in group if k in snapshot}
+        lits = {k: literals[k] for k in group if k in literals}
+        try:
+            proc = kubectl_run("create", _create_args(name, args.namespace, files, lits),
+                               timeout=_KUBECTL_TIMEOUT_S,
+                               what="`kubectl create configmap`")
+        except KubectlError as exc:
+            return _kubectl_unusable(exc, left)
+        if proc.returncode != 0:
+            return _kubectl_failed(proc)
+        annotated = with_ssa_annotation(proc.stdout)
+        manifest = None if annotated is None else with_shard_fields(annotated, prefix)
+        if manifest is None:
+            print(f"ERROR: kubectl's manifest for {name} has no single top-level "
+                  f"`metadata:` line, so its label and annotation could not be "
+                  f"added and nothing was written.", file=sys.stderr)
+            return EXIT_VIOLATION
+        try:
+            disagreements, measured = measure_artifact(manifest, files, lits)
+            notes = [ssa_annotation_problem(manifest),
+                     shard_fields_problem(manifest, name, prefix)]
+        except _lib_consumer_read.ConsumerReadError as exc:
+            print(f"ERROR: cannot read kubectl's manifest the way kubectl does, so it "
+                  f"was not measured and nothing was written: {exc}", file=sys.stderr)
+            return EXIT_CALLER_ERROR
+        disagreements = [n for n in notes if n is not None] + disagreements
+        total = sum(measured.values())
+        if total > SHARD_DATA_LIMIT_BYTES:
+            disagreements.append(f"the shard {name} carries {total} bytes, over "
+                                 f"the {SHARD_DATA_LIMIT_BYTES} a shard may")
+        if disagreements:
+            _print_disagreements(disagreements, len(carriers), config_dir)
+            return EXIT_VIOLATION
+        manifests.append(manifest)
+        names.append(name)
+    return manifests, names
+
+
+def assemble_split(args: argparse.Namespace, config_dir: Path,
+                   carriers: "dict[str, Path]", keys: "dict[str, str]",
+                   literals: "dict[str, str]") -> int:
+    """`--split-dir` (ADR-042): the tree as immutable, content-named
+    ConfigMaps of at most SHARD_DATA_LIMIT_BYTES each (`plan_shards`),
+    written to `<split-dir>/configmaps.yaml`, and the values fragment
+    listing them to `<split-dir>/values.yaml`. Each shard is built by
+    kubectl and read back as the single ConfigMap is; both files are
+    written only once every shard has passed, the manifest first."""
+    split_dir = Path(args.split_dir)
+    prefix = args.name
+    problem = shard_name_problem(prefix)
+    if problem is not None:
+        print(f"ERROR: {problem}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+
+    by_key = {keys[r]: p for r, p in carriers.items()}
+    rel_of = {keys[r]: r for r in carriers}
+    try:
+        values = {k: p.read_bytes() for k, p in by_key.items()}
+    except OSError as exc:
+        print(f"ERROR: cannot read a carrier to size it: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+    # ADR-042's first decision item: no split makes a file over the limit fit, so it is refused
+    # here, every one named, before kubectl runs.
+    big = sorted((rel_of[k], len(v)) for k, v in values.items()
+                 if len(v) > SHARD_DATA_LIMIT_BYTES)
+    if big:
+        print(f"ERROR: {len(big)} file(s) in {config_dir} hold more than "
+              f"{SHARD_DATA_LIMIT_BYTES} bytes, the most one split ConfigMap "
+              f"carries (ADR-042), so no split can ship them:", file=sys.stderr)
+        for rel, n in big:
+            print(f"  {_lib_io.safe_label(rel)}: {n} bytes", file=sys.stderr)
+        print("       -> a tenant file this size is a configuration error: "
+              "split it, or move what it repeats into a `_defaults.yaml`.",
+              file=sys.stderr)
+        return EXIT_VIOLATION
+    for k, v in literals.items():
+        values[k] = v.encode("utf-8")
+
+    marker = next(iter(literals), None)   # the path encoding's marker, if any
+    plan = plan_shards({k: len(v) for k, v in values.items()}, marker)
+    manifest_path = split_dir / SPLIT_MANIFEST
+    values_path = split_dir / SPLIT_VALUES
+    left = _left_in([manifest_path, values_path])
+    # kubectl reads the bytes the names were hashed from, not the tree again:
+    # a file edited between the two reads would otherwise ship under a name
+    # that describes its old content (the read-back compares lengths only).
+    with tempfile.TemporaryDirectory(prefix="da-split-") as snap_dir:
+        snapshot: "dict[str, Path]" = {}
+        try:
+            for i, k in enumerate(sorted(by_key)):
+                snapshot[k] = Path(snap_dir) / str(i)
+                fd = os.open(snapshot[k], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(values[k])
+        except OSError as exc:
+            print(f"ERROR: cannot keep a private copy of the tree for kubectl, so "
+                  f"nothing was written: {exc}", file=sys.stderr)
+            return EXIT_CALLER_ERROR
+        built = _build_shards(args, config_dir, carriers, plan, values, snapshot,
+                              literals, left)
+    if isinstance(built, int):
+        return built
+    manifests, names = built
+    joined = "---\n".join(manifests)
+    # The file as `kubectl apply -f` reads it: every shard, in order, and
+    # nothing else — a separator a value swallowed would merge two of them.
+    try:
+        docs = _lib_consumer_read.kubernetes_text_documents(joined)
+    except _lib_consumer_read.ConsumerReadError as exc:
+        print(f"ERROR: kubectl's own reading refuses the joined manifest, so nothing "
+              f"was written: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR if not isinstance(
+            exc, _lib_consumer_read.InputRefused) else EXIT_VIOLATION
+    read = [d.get("metadata", {}).get("name") if isinstance(d.get("metadata"), dict)
+            else None for d in docs]
+    if read != names:
+        print(f"ERROR: the joined manifest reads as the ConfigMaps {read}, not the "
+              f"{len(names)} built ({names}); nothing was written.", file=sys.stderr)
+        return EXIT_VIOLATION
+
+    try:
+        # Both files are artifacts a reader must never see half of (#3107);
+        # both are judged writable before either is written (#4250), and the
+        # manifest goes first: values naming ConfigMaps the manifest lacks
+        # would leave pods waiting for objects that never come.
+        # The directory first, so a path blocking it is the one named.
+        _lib_io.ensure_dir(split_dir, flag="--split-dir")
+        _lib_io.write_repo_artifacts(
+            [(manifest_path, joined, 0o600), (values_path, values_fragment(names), 0o600)],
+            flag="--split-dir", atomic_only=True)
+    except _lib_io.OutputWriteError as exc:
+        print(f"ERROR: {_lib_io.safe_label(str(exc))}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+
+    print(f"✓ {manifest_path} ({len(names)} immutable ConfigMap(s), "
+          f"{len(carriers)} files, no duplicate tenant)\n"
+          f"✓ {values_path} (thresholdConfig.configMaps)\n"
+          f"  -> apply the ConfigMaps first: {SERVER_SIDE_APPLY} -f {manifest_path}\n"
+          f"     then pass {values_path} to `helm upgrade -f`.\n"
+          f"  ⚠️ The threshold-exporter chart does not read thresholdConfig.configMaps "
+          f"yet (ADR-042); until it does, deploy the single ConfigMap of --output.")
+    return EXIT_OK
+
+
+def _named_dir(value: str) -> str:
+    """`--split-dir` names a directory: an empty value (an unset variable)
+    would write into the working directory, so it is refused (rc 2)."""
+    if not value:
+        raise argparse.ArgumentTypeError("an empty value names no directory")
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Gate and build the threshold-config ConfigMap "
@@ -349,13 +771,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config-dir", required=True,
                     help="conf.d directory the ConfigMap is assembled from")
     # #3107 ④: an artifact (owner 2026-10-24) — `-` and "" refused here.
-    ap.add_argument("--output", default=str(DEFAULT_OUTPUT), type=artifact_file_type(),
+    ap.add_argument("--output", default=None, type=artifact_file_type(),
                     help=f"where to write the manifest (default: {DEFAULT_OUTPUT})")
+    ap.add_argument("--split-dir", default=None, type=output_dir_type(then=_named_dir),
+                    help=f"write the tree as immutable, content-named ConfigMaps of "
+                         f"at most {SHARD_DATA_LIMIT_BYTES} bytes each to "
+                         f"<dir>/{SPLIT_MANIFEST}, and the helm values listing them to "
+                         f"<dir>/{SPLIT_VALUES} (ADR-042); not with --output")
     ap.add_argument("--namespace", default=DEFAULT_NAMESPACE,
                     help=f"ConfigMap namespace (default: {DEFAULT_NAMESPACE})")
     ap.add_argument("--name", default=DEFAULT_NAME,
                     help=f"ConfigMap name (default: {DEFAULT_NAME})")
     args = ap.parse_args(argv)
+    if args.split_dir is not None and args.output is not None:
+        ap.error("--split-dir and --output are two different outputs; pass one")
+    if args.output is None:
+        args.output = str(DEFAULT_OUTPUT)
 
     config_dir = Path(args.config_dir)
     if not config_dir.is_dir():
@@ -479,22 +910,14 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return tu.EXIT_FOR[verdict.outcome]
 
-    # ⛔ argv list, `shell=False`: every `--from-file=key=path` is ONE argv
-    # element, so nothing re-parses a file name. That is the whole of #1796 —
-    # a name holding a space, `(`, `` ` `` or `$( )` reaches kubectl byte for
-    # byte instead of being split, evaluated, or fed to `basename` as a second
-    # argument (which silently stripped the extension off the key).
-    create_args = [
-        "configmap", args.name,
-        *[f"--from-file={k}={p}" for k, p in sorted(by_key.items())],
-        *[f"--from-literal={k}={v}" for k, v in sorted(literals.items())],
-        "-n", args.namespace, "--dry-run=client", "-o", "yaml",
-    ]
+    if args.split_dir is not None:
+        return assemble_split(args, config_dir, carriers, keys, literals)
+
     try:
         # #3539: started by _lib_kubectl, the one place that says whether
         # kubectl ran at all (not on PATH, not startable, out of time).
-        proc = kubectl_run("create", create_args, timeout=_KUBECTL_TIMEOUT_S,
-                           what="`kubectl create configmap`")
+        proc = kubectl_run("create", _create_args(args.name, args.namespace, by_key, literals),
+                           timeout=_KUBECTL_TIMEOUT_S, what="`kubectl create configmap`")
     except KubectlError as exc:
         # ⛔ Say what is ON DISK, not what we wish were. Nothing was written,
         # so a PREVIOUS run's `{args.output}` is still sitting there intact —
@@ -502,26 +925,10 @@ def main(argv: list[str] | None = None) -> int:
         # old one). The docs make assemble and `kubectl apply` two steps, so
         # an operator told the artifact was "not left behind" runs the second
         # step anyway and ships the OLD config believing it is this one.
-        left = (f"{args.output} was NOT touched: it still holds a PREVIOUS "
-                f"run's manifest, which may be stale"
-                if Path(args.output).exists()
-                else f"no {args.output} was written")
-        print(f"ERROR: {exc}\n"
-              f"       This target builds the manifest with `kubectl create "
-              f"configmap --dry-run=client` rather than hand-rolling a second "
-              f"YAML generator, so a kubectl that runs is a hard prerequisite.\n"
-              f"       Nothing was written, so {left}.\n"
-              f"       -> do NOT `kubectl apply` that file on the strength "
-              f"of this run; re-run this step until it succeeds.",
-              file=sys.stderr)
-        return EXIT_CALLER_ERROR
+        return _kubectl_unusable(exc, _left_in([Path(args.output)]))
 
     if proc.returncode != 0:
-        print(f"ERROR: `kubectl create configmap` failed (rc="
-              f"{proc.returncode}). Its own message follows:", file=sys.stderr)
-        for line in (proc.stderr or "(no stderr)").rstrip().splitlines():
-            print(f"  {line}", file=sys.stderr)
-        return EXIT_VIOLATION
+        return _kubectl_failed(proc)
 
     # ⛔ Read back the manifest we are ABOUT to write (`write_repo_artifact` is
     # further down, and never runs if this disagrees). Everything above this
@@ -542,34 +949,7 @@ def main(argv: list[str] | None = None) -> int:
               f"not measured and nothing was written: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
     if disagreements:
-        print(
-            f"ERROR: the manifest `kubectl` produced does not match the "
-            f"{len(carriers)} carrier(s) in {config_dir}. Nothing was "
-            f"written — applying it would deploy a ConfigMap that is not "
-            f"this tree:",
-            file=sys.stderr,
-        )
-        for line in disagreements:
-            print(f"  {line}", file=sys.stderr)
-        # ⛔ TWO causes, not one. A value holding U+0085 under a path with
-        # none of those characters lands here too, and "move the tree"
-        # reproduces the failure exactly.
-        print(
-            f"       Two different things land here:\n"
-            f"       1) ARGUMENT layer — a `,`, a `\"` or an `=` in "
-            f"--config-dir is enough: kubectl splits the --from-file value "
-            f"(pflag CSV, then `key=path`) before it ever opens a file, so "
-            f"a key goes missing or one nobody asked for appears.\n"
-            f"       -> point --config-dir at a path holding none of those "
-            f"characters, or copy the tree somewhere plainer.\n"
-            f"       2) CONTENT layer — the key set is right and only a "
-            f"LENGTH differs. Then the path is innocent and moving the tree "
-            f"changes nothing: the value did not survive kubectl's YAML "
-            f"emitter and kubectl's own reading byte for byte.\n"
-            f"       -> diff the manifest's value against the file itself, "
-            f"not the path: `kubectl create configmap ... --dry-run=client "
-            f"-o yaml` and compare that key's value with the carrier.",
-            file=sys.stderr)
+        _print_disagreements(disagreements, len(carriers), config_dir)
         return EXIT_VIOLATION
 
     # The size rule, asked of the artifact rather than predicted from the
