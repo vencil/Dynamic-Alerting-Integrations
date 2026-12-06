@@ -248,6 +248,69 @@ def test_missing_tree_is_exit_2_and_creates_nothing(monkeypatch, tmp_path, capsy
     assert not work.exists()
 
 
+
+# ── a dynamically linked (cgo) binary is not measured (#4535) ────────────
+
+def _elf(path: Path, *, interp: bool, bits: int = 64, order: str = "<") -> str:
+    """A minimal ELF file: a header and two program headers, PT_LOAD then
+    PT_INTERP (or PT_LOAD twice)."""
+    import struct
+    types = (1, 3 if interp else 1)
+    if bits == 64:
+        phoff, phentsize = 64, 56
+        head = struct.pack(order + "4sBBBB8xHHIQQQIHHHHHH", b"\x7fELF", 2, 1 if order == "<" else 2,
+                           1, 0, 2, 62, 1, 0, phoff, 0, 0, 64, phentsize, len(types), 0, 0, 0)
+    else:
+        phoff, phentsize = 52, 32
+        head = struct.pack(order + "4sBBBB8xHHIIIIIHHHHHH", b"\x7fELF", 1, 1 if order == "<" else 2,
+                           1, 0, 2, 3, 1, 0, phoff, 0, 0, 52, phentsize, len(types), 0, 0, 0)
+    table = b"".join(struct.pack(order + "I", t) + bytes(phentsize - 4) for t in types)
+    path.write_bytes(head + table)
+    path.chmod(0o755)
+    return str(path)
+
+
+@pytest.mark.parametrize("bits,order", [(64, "<"), (64, ">"), (32, "<"), (32, ">")])
+def test_an_elf_file_naming_a_loader_is_dynamic(tmp_path, bits, order):
+    assert mjb.elf_is_dynamic(_elf(tmp_path / "dyn", interp=True, bits=bits, order=order)) is True
+    assert mjb.elf_is_dynamic(_elf(tmp_path / "sta", interp=False, bits=bits, order=order)) is False
+
+
+def test_what_is_not_a_whole_elf_file_is_not_judged(tmp_path):
+    script = tmp_path / "script"
+    script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    cut = tmp_path / "cut"
+    cut.write_bytes(Path(_elf(tmp_path / "whole", interp=True)).read_bytes()[:80])
+    for path in (script, cut, tmp_path / "missing"):
+        assert mjb.elf_is_dynamic(str(path)) is None
+
+
+@pytest.mark.parametrize("which", ["da-guard", "da-read", "da-crdecode"])
+def test_a_dynamically_linked_binary_is_exit_2_and_creates_nothing(monkeypatch, tmp_path, capsys,
+                                                                   which):
+    """A cgo build's thread stacks count against RLIMIT_DATA: what it reads
+    is not the shipped binary's memory, so it is not a measurement."""
+    static = _elf(tmp_path / "static", interp=False)
+    dynamic = _elf(tmp_path / "dynamic", interp=True)
+    monkeypatch.setenv("DA_READ_BINARY", dynamic if which == "da-read" else static)
+    monkeypatch.setenv("DA_CRDECODE_BINARY", dynamic if which == "da-crdecode" else static)
+    work = tmp_path / "work"
+    rc = mjb.main(["--da-guard-binary", dynamic if which == "da-guard" else static,
+                   "--work-dir", str(work)])
+    assert rc == mjb.EXIT_NOT_MEASURED
+    err = capsys.readouterr().err
+    assert f"dynamically linked (cgo): {which} (" in err
+    assert err.count("(cgo)") == 1 and "go_build.sh" in err
+    assert not work.exists()
+
+
+def test_static_binaries_pass_the_linkage_check(monkeypatch, tmp_path):
+    static = _elf(tmp_path / "static", interp=False)
+    monkeypatch.setenv("DA_READ_BINARY", static)
+    monkeypatch.setenv("DA_CRDECODE_BINARY", static)
+    mjb._refuse_dynamic_readers(static)
+
+
 # ── where it writes (#3981) ──────────────────────────────────────────────
 
 def test_a_work_dir_that_cannot_be_made_is_exit_2_naming_the_flag(staged, tmp_path, capsys):

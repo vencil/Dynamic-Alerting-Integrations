@@ -161,8 +161,8 @@ judgement) is ended with its whole process group, and the run is not a
 measurement. Its process group is also ended when this tool is interrupted.
 
 Exit codes: 0 measured, every condition holds; 1 measured, a condition does not
-hold; 2 not measured (no helm / da-guard / tree, a limit the render
-does not give, a judgement that did not complete for a reason other than
+hold; 2 not measured (no helm / da-guard / tree, a dynamically linked (cgo)
+da-guard / da-read / da-crdecode, a limit the render does not give, a judgement that did not complete for a reason other than
 memory).
 """
 import os
@@ -219,6 +219,7 @@ import resource  # noqa: E402
 import shutil  # noqa: E402
 import signal  # noqa: E402
 import statistics  # noqa: E402
+import struct  # noqa: E402
 import subprocess  # noqa: E402
 import tempfile  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -287,7 +288,8 @@ from _lib_io import safe_label  # noqa: E402  (#3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_output import OutputWriteError, ensure_dir, write_operator_output  # noqa: E402  (#3981)
 from _lib_consumer_read import (  # noqa: E402  (the env-name register, #3424)
-    DA_GUARD_ENV, absolute_reader_binaries,
+    DA_GUARD_ENV, READER_BINARY_ENVS, READER_BUILD_SOURCES, absolute_reader_binaries,
+    resolve_binary,
 )
 
 #: ADR-036 §3's pass rule (the owner's decision rule, not a limit): peak
@@ -1058,9 +1060,66 @@ def _preflight(a: argparse.Namespace) -> str:
         raise NotMeasured(problem.message)
     if a.work_dir is not None and os.path.lexists(a.work_dir):
         raise NotMeasured(f"--work-dir {a.work_dir} already exists: name a new directory")
+    _refuse_dynamic_readers(da_guard)
     # The env value is already absolute (main); --da-guard-binary and a
     # $PATH hit are not, and the judgement runs in another directory.
     return os.path.abspath(da_guard)
+
+
+#: ELF program header type of the dynamic loader's path: a binary that has
+#: one is dynamically linked.
+_PT_INTERP = 3
+
+
+def elf_is_dynamic(path: str) -> bool | None:
+    """True when *path* is an ELF file that names a dynamic loader
+    (``PT_INTERP``), False for an ELF file that names none (static), None
+    when it is not an ELF file this reads (a script, a truncated file)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(64)
+            if len(head) < 52 or head[:4] != b"\x7fELF" or head[4] not in (1, 2) \
+                    or head[5] not in (1, 2):
+                return None
+            order = "<" if head[5] == 1 else ">"
+            if head[4] == 2:   # ELF64
+                phoff, = struct.unpack_from(order + "Q", head, 32)
+                phentsize, phnum = struct.unpack_from(order + "HH", head, 54)
+            else:              # ELF32
+                phoff, = struct.unpack_from(order + "I", head, 28)
+                phentsize, phnum = struct.unpack_from(order + "HH", head, 42)
+            if phentsize < 4:
+                return None
+            f.seek(phoff)
+            table = f.read(phentsize * phnum)
+    except OSError:
+        return None
+    if len(table) < phentsize * phnum:
+        return None
+    return any(struct.unpack_from(order + "I", table, i * phentsize)[0] == _PT_INTERP
+               for i in range(phnum))
+
+
+def _refuse_dynamic_readers(da_guard: str) -> None:
+    """Not measured when da-guard, or a reader the judgement would run, is a
+    dynamically linked (cgo) build. A cgo Go runtime starts each OS thread
+    with pthread_create, whose stack (RLIMIT_STACK, typically 8 MiB) counts
+    against RLIMIT_DATA: its memory is not the shipped binary's
+    (``scripts/ops/go_build.sh``, CGO_ENABLED=0). #4535: a plain ``go
+    build`` of da-guard read 1/3 runs cut at 3000 tenants where the shipped
+    build had 3/3 complete. A reader that is not found, or not an ELF file,
+    is left to the judgement."""
+    found = {DA_GUARD_ENV: da_guard}
+    for var in READER_BINARY_ENVS:
+        if var != DA_GUARD_ENV:
+            found[var] = resolve_binary(None, var, READER_BUILD_SOURCES[var][2])
+    dynamic = [f"{READER_BUILD_SOURCES[var][2]} ({path})" for var, path in found.items()
+               if path and elf_is_dynamic(path)]
+    if dynamic:
+        raise NotMeasured(
+            f"dynamically linked (cgo): {', '.join(dynamic)} — each thread's stack counts "
+            "against RLIMIT_DATA, so its memory is not the shipped binary's; build it with "
+            "scripts/ops/go_build.sh (CGO_ENABLED=0), e.g. `make da-guard-build`")
 
 
 def measure(a: argparse.Namespace) -> int:
