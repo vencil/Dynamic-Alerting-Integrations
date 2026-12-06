@@ -29,7 +29,11 @@ cannot() {
 }
 
 if [[ $# -eq 0 ]]; then
-  mapfile -t packs < <("$PY" "$CHECK" --list) || cannot "cannot list the packs"
+  # Not `mapfile < <(…) || …`: a process substitution's exit code is lost, so
+  # a --list that fails would leave no pack and an rc 0 that reads "in line".
+  list=$("$PY" "$CHECK" --list) || cannot "cannot list the packs"
+  mapfile -t packs <<<"$list"
+  [[ -n "${packs[*]}" ]] || cannot "--list named no pack"
 else
   packs=("$@")
 fi

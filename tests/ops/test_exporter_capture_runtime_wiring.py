@@ -628,9 +628,9 @@ def fetcher(tmp_path):
                 at.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(ROOT / _JAR_DIR.format(pack=pack) / f"{j['sha256']}.jar", at)
 
-    def run(*packs: str):
+    def run(*packs: str, **extra: str):
         env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-               "REC": str(rec), "MAVEN": str(maven)}
+               "REC": str(rec), "MAVEN": str(maven), **extra}
         proc = subprocess.run([BASH, str(fetch), *packs], capture_output=True, text=True,
                               encoding="utf-8", timeout=180, env=env, cwd=tmp_path)
         log = rec / "downloads"
@@ -663,6 +663,16 @@ def test_fetch_brings_the_jar_directory_in_line_with_the_registry(fetcher) -> No
     assert len(downloads) == len(set(_jar_shas(pack))), downloads
     assert all(u.startswith("https://repo1.maven.org/maven2/") for u in downloads), downloads
     assert vendored_jar_problems(fetcher.root, DOC) == []
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("python", ["false", "true"], ids=["list-fails", "list-is-empty"])
+def test_fetch_with_no_pack_it_can_list_cannot_run(fetcher, python) -> None:
+    """With no pack named, a `--list` that fails or names nothing is exit 2 —
+    never an rc 0 that reads "every directory is in line" (review, #4508)."""
+    proc, downloads = fetcher(PYTHON=python)
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert "list" in proc.stderr and downloads == [], proc.stderr
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
