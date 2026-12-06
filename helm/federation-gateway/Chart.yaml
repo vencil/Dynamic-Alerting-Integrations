@@ -71,7 +71,7 @@ type: application
 # 0.10.0 — #2789: victorialogs mode requires a bounded `limit` on /select/logsql/query (ADR-021). New value `victorialogs.maxQueryLimit` (default 1000) and a Lua filter, files/query_limit.lua, after the buffer and before the in-flight limit (a request it refuses takes no in-flight slot): exactly one `limit`, 1..max, across the query string and a form-urlencoded POST body, else 400; a POST body that is not form-urlencoded or carries a Content-Encoding gets 415. /select/logsql/field_values and stream_field_values get the same cap, but a missing (or URL `limit=0`) limit is replaced by `limit=<max>` in the URL instead of rejected (Grafana's VictoriaLogs data source omits it there). ⚠️ TENANT-VISIBLE: a log query without `limit`, with `limit=0`, or above the max was forwarded before and is now rejected; field_values / stream_field_values results are now capped at the max. In the other modes envoy.yaml and the Lua files render unchanged (only the chart label, and so the pod checksums, move). MINOR, not patch: a new value key and a runtime behaviour change in victorialogs mode.
 # 0.10.2 — #4212: comments only (they ship in the package): the stuck-pod alert idiom they cite is now LogProjectionGeneratorStuck (helm/vector's projection gate and its ValidatingAdmissionPolicy were retired). No template logic or value change.
 # 0.10.3 — #4592: the audit log gains `admitted` ("true" once the request passed the per-tenant rate limiter, set by audit_extract.lua; unset for one refused before it). helm/vector's tenant projection keys its per-tenant budget on it. PATCH: no new value keys
-version: 0.10.3
+version: 0.10.4
 # appVersion: pinned Envoy release
 appVersion: "v1.38.0"
 # kubeVersion: the deployment uses the native preStop.sleep lifecycle
