@@ -524,8 +524,10 @@ def check_repo_artifact(path: Any, *, flag: Optional[str] = None) -> str:
             except OSError:
                 continue
             if (o.st_dev, o.st_ino) == (st.st_dev, st.st_ino):
+                # Standard error is where this very message goes: once it is
+                # printed the file is no longer as it was — say nothing.
                 raise OutputWriteError(p, OSError(None, "is this process's standard stream"), flag=flag,
-                                       previous_kept=True)
+                                       previous_kept=None if fd == 2 else True)
     return p
 
 
@@ -694,7 +696,8 @@ def write_repo_artifacts(items: Any, *, flag: Optional[str] = None,
                 try:
                     mode = mode(path)
                 except OSError as exc:
-                    raise OutputWriteError(path, exc, flag=flag) from exc
+                    # Nothing of this target is written yet (#4325).
+                    raise OutputWriteError(path, exc, flag=flag, previous_kept=True) from exc
             write_repo_artifact(path, content, flag=flag, mode=mode, atomic_only=atomic_only)
         except OutputWriteError as exc:
             if written:
@@ -924,7 +927,9 @@ def write_runtime_file(path: Any, content: bytes, *, flag: Optional[str] = None)
         with fh:
             fh.write(content)
     except OSError as exc:
-        raise OutputWriteError(p, exc, flag=flag) from exc
+        # The old file was unlinked and a new one made: what is there now
+        # is a part of *content* at most (#4325).
+        raise OutputWriteError(p, exc, flag=flag, previous_kept=False) from exc
 
 
 def _output_write_names_target(exc: OSError, path: Any) -> bool:

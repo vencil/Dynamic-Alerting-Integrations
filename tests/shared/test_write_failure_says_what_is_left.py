@@ -195,3 +195,97 @@ def test_a_directory_written_in_place_says_nothing_about_a_file(tmp_path) -> Non
         atomic_write_text(d, "x", flag="--out")
     assert info.value.previous_kept is None, str(info.value)
     assert not str(info.value).endswith((KEPT, CHANGED))
+
+
+# Second review of #4325: a target that is this process's standard error,
+# a mode callable that fails, the runtime entry, and a chmod that fails after
+# an in-place write.
+
+_STDERR_CHILD = r"""
+import sys
+sys.path.insert(0, sys.argv[1])
+from _lib_output import write_repo_artifact, OutputWriteError
+try:
+    write_repo_artifact(sys.argv[2], "new\n", flag="-o")
+except OutputWriteError as e:
+    sys.stdout.write(repr(e.previous_kept))
+    sys.stderr.write(f"ERROR: {e}\n")
+"""
+
+
+def test_a_target_that_is_standard_error_says_nothing_about_the_file(tmp_path) -> None:
+    """The message itself lands in that file: "unchanged" would be false
+    the moment it is printed."""
+    target = tmp_path / "f"
+    target.write_text("old\n", encoding="utf-8")
+    with open(target, "a", encoding="utf-8") as err:
+        proc = subprocess.run(
+            [sys.executable, "-c", _STDERR_CHILD, str(REPO_ROOT / "scripts" / "tools"), str(target)],
+            stdout=subprocess.PIPE, stderr=err, encoding="utf-8", timeout=60)
+    assert proc.stdout == "None", proc.stdout
+    written = target.read_text(encoding="utf-8")
+    assert "is this process's standard stream" in written, written
+    assert not written.rstrip("\n").endswith((KEPT, CHANGED)), written
+
+
+def test_a_mode_that_cannot_be_read_says_the_file_is_unchanged(tmp_path) -> None:
+    import _lib_output
+    target = tmp_path / "a"
+    target.write_text("old\n", encoding="utf-8")
+
+    def gone(path):
+        raise FileNotFoundError(2, "No such file or directory", str(path))
+
+    with pytest.raises(_lib_output.OutputWriteError) as info:
+        _lib_output.write_repo_artifacts([(str(target), "new\n", gone)], flag="-o")
+    assert info.value.previous_kept is True and str(info.value).endswith(KEPT)
+    assert target.read_text(encoding="utf-8") == "old\n"
+
+
+_RUNTIME_CHILD = r"""
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from _lib_output import write_runtime_file, OutputWriteError
+try:
+    write_runtime_file(sys.argv[2], b"x" * 8192, flag="--state")
+    print(json.dumps({"error": None}))
+except OutputWriteError as e:
+    print(json.dumps({"error": str(e), "kept": e.previous_kept}))
+"""
+
+
+def test_a_runtime_file_cut_off_by_a_size_limit_may_be_incomplete(tmp_path) -> None:
+    target = tmp_path / "rt"
+    target.write_text("old\n", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("COV_CORE_", "COVERAGE_"))}
+    proc = subprocess.run(
+        [sys.executable, "-c", _RUNTIME_CHILD, str(REPO_ROOT / "scripts" / "tools"), str(target)],
+        capture_output=True, encoding="utf-8", timeout=60, preexec_fn=_limit, env=env)
+    assert proc.returncode == 0, proc.stderr
+    got = json.loads(proc.stdout)
+    assert got["kept"] is False and got["error"].endswith(CHANGED), got
+    assert target.read_bytes() != b"old\n"
+
+
+def test_a_chmod_that_fails_after_an_in_place_write_says_nothing(tmp_path, monkeypatch) -> None:
+    """A hard-linked file is rewritten in place; the content is in, only its
+    mode is not: neither "unchanged" nor "empty or incomplete"."""
+    import errno as _errno
+    import _lib_atomic_write
+    from _lib_output import OutputWriteError
+    target = tmp_path / "a"
+    target.write_text("old\n", encoding="utf-8")
+    os.link(target, tmp_path / "other-name")
+    real_chmod = os.chmod
+
+    def chmod(path, mode, *a, **k):
+        if os.fspath(path) == str(target):
+            raise OSError(_errno.EIO, "Input/output error")
+        return real_chmod(path, mode, *a, **k)
+
+    monkeypatch.setattr(_lib_atomic_write.os, "chmod", chmod)
+    with pytest.raises(OutputWriteError) as info:
+        _lib_atomic_write.atomic_write_text(target, "new\n", flag="--out")
+    assert target.read_text(encoding="utf-8") == "new\n"   # it was the in-place path
+    assert info.value.previous_kept is None, str(info.value)
+    assert not str(info.value).endswith((KEPT, CHANGED))
