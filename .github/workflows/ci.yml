@@ -1145,18 +1145,6 @@ jobs:
       - name: Set up Go (da-read / da-crdecode)
         uses: ./.github/actions/go-build-cache
 
-      # The jars a pack's `jars:` entries name (#4508): the runtime script's
-      # cache, one file per sha256, so a key from an older registry still
-      # serves every jar it holds and the script fetches only the rest. A pack
-      # with no jars leaves the path absent: nothing is saved, and the save
-      # step logs a "Path Validation Error" warning, not a failure.
-      - name: Jar cache
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/da-exporter-capture/${{ matrix.pack }}/jars
-          key: exporter-capture-jars-${{ matrix.pack }}-${{ hashFiles('rule-packs/threshold-registry.yaml') }}
-          restore-keys: exporter-capture-jars-${{ matrix.pack }}-
-
       # ⛔ One command, nothing around it (see the Oracle step in Lint Rule Packs).
       # The comparison reads the rule pack and judges each selector the way
       # Prometheus does (da-read).
