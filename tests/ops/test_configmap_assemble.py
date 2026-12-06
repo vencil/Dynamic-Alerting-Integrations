@@ -2053,4 +2053,4 @@ class TestTheChartMountsTheAssemblersList:
         (dep,) = [x for x in rendered if x["kind"] == "Deployment"]
         limits = [v["emptyDir"].get("sizeLimit")
                   for v in dep["spec"]["template"]["spec"]["volumes"] if "emptyDir" in v]
-        assert f"{len(defined) + 1}Mi" in limits, limits
+        assert f"{max(len(defined) + 1, 16)}Mi" in limits, limits

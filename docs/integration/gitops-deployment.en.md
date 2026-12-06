@@ -276,11 +276,10 @@ python3 scripts/ops/configmap_assemble.py \
   it, the next apply after a break-glass fails with a conflict and blocks
   every tenant's deploy. The first `--server-side` apply of an object created
   client-side moves the fields client-side apply owned to the server-side
-  manager. ⚠️ Splitting the
-  tenants across several ConfigMaps is not a way out for now: the exporter
-  reads one mount. Over 1 MiB the assembly (and `gitops-check
-  --kustomize-base`) refuses and names the largest files; for now the only
-  remedy is smaller carriers.
+  manager. ⚠️ Over 1 MiB the
+  assembly of this single ConfigMap (and `gitops-check --kustomize-base`)
+  refuses and names the largest files: make the carriers smaller, or use the
+  split output in the next item.
 - **Split output, deployable by hand with helm only**
   ([ADR-042](../adr/042-immutable-configmap-shards.en.md)): `python3
   scripts/ops/configmap_assemble.py --config-dir <conf.d> --split-dir <dir>`

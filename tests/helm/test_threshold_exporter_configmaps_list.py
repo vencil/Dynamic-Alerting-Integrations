@@ -112,11 +112,14 @@ def test_the_list_drops_the_checksum_annotation():
 
 
 @_needs_helm
-@pytest.mark.parametrize("n", [1, 3, 40])
-def test_the_decode_size_limit_follows_the_list(n):
+@pytest.mark.parametrize("n, limit", [(1, "16Mi"), (3, "16Mi"), (15, "16Mi"),
+                                      (16, "17Mi"), (40, "41Mi")])
+def test_the_decode_size_limit_follows_the_list_above_a_floor(n, limit):
+    """One Mi per ConfigMap plus one, never under the single-ConfigMap 16Mi: a
+    small tree's files can all land in one ConfigMap, a block each."""
     names = [f"threshold-config-{i:010x}" for i in range(n)]
     vols = _volumes(_docs(*_list_args(names)), "Deployment")
-    assert vols["config-decoded"]["emptyDir"]["sizeLimit"] == f"{n + 1}Mi"
+    assert vols["config-decoded"]["emptyDir"]["sizeLimit"] == limit
 
 
 @_needs_helm
@@ -172,5 +175,9 @@ def test_the_template_guard_refuses(args, why):
 @_needs_helm
 @pytest.mark.parametrize("args, why", _REFUSED)
 def test_the_normal_install_refuses(args, why):
+    """The schema refuses first where it can; the template guard otherwise.
+    Either way the refusal names the list, so an unrelated render failure
+    does not pass for this one."""
     proc = _render(*_with_cronjob(*args))
     assert proc.returncode != 0, proc.stdout[:400]
+    assert "at '/thresholdConfig/configMaps" in proc.stderr or why in proc.stderr, proc.stderr

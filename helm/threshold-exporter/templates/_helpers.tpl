@@ -100,16 +100,19 @@ configMap:
 {{- /*
   The decode emptyDir's sizeLimit (-config-decode-dir). The decoder writes
   one file at a time beside the copy it replaces, so the copy holds the
-  mount plus one file. With the assembler's list: a ConfigMap carries at
-  most 512 KiB of data, and the budget per ConfigMap is twice that, because
-  the kubelet measures an emptyDir in filesystem blocks and a small file
-  takes a whole block; one ConfigMap more covers the file being replaced.
-  Without the list: one ConfigMap of at most 1 MiB, the fixed 16Mi.
+  mount plus one file. The kubelet measures an emptyDir in filesystem
+  blocks, so a small file takes a whole block: the cost follows the number
+  of files as much as their bytes. With the assembler's list: one Mi per
+  ConfigMap plus one, which holds while the assembler's key boundaries keep
+  a ConfigMap near 64 files (a 512 KiB ConfigMap of a few hundred files can
+  outgrow it), and never under the fixed 16Mi, so a small tree whose files
+  all land in one or two ConfigMaps is not evicted. Without the list: one
+  ConfigMap of at most 1 MiB, the fixed 16Mi.
 */ -}}
 {{- define "threshold-exporter.decodeSizeLimit" -}}
 {{- $list := include "threshold-exporter.configMaps" . | fromJsonArray -}}
 {{- if $list -}}
-{{- printf "%dMi" (add (len $list) 1) -}}
+{{- printf "%dMi" (max (add (len $list) 1) 16) -}}
 {{- else -}}
 16Mi
 {{- end -}}
