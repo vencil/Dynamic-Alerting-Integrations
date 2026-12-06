@@ -968,13 +968,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         for name, n in largest:
             print(f"  {name!r}: {n} bytes", file=sys.stderr)
-        # ⛔ Not "split it across ConfigMaps": the exporter reads ONE mount,
-        # so a tree spread over several ConfigMaps is not one it can serve
-        # (#4266: multi-ConfigMap sharding is not built).
-        print(f"       -> shrink the carriers. The exporter reads one "
-              f"ConfigMap, so a tree over this limit cannot be deployed "
-              f"through this step (spreading it over several ConfigMaps is "
-              f"not supported).", file=sys.stderr)
+        # ADR-042: the chart mounts the list `--split-dir` writes, so a tree
+        # over this limit has a way out other than shrinking.
+        print(f"       -> shrink the carriers, or write the tree as several "
+              f"ConfigMaps with --split-dir <dir> (ADR-042; the chart's "
+              f"thresholdConfig.configMaps mounts the list it writes).",
+              file=sys.stderr)
         return EXIT_VIOLATION
 
     output = Path(args.output)

@@ -1353,6 +1353,9 @@ class TestAnArtifactTooLargeToBeAConfigMap:
         assert r.returncode == 1, r.stdout + r.stderr
         assert str(limit) in r.stderr, r.stderr
         assert "db-a.yaml" in r.stderr, r.stderr
+        # ADR-042: the way out the chart now reads is named, not refused.
+        assert "--split-dir" in r.stderr, r.stderr
+        assert "not supported" not in r.stderr, r.stderr
         assert not _out(tmp_path).exists()
 
     def test_the_manifest_is_for_server_side_apply_only(
