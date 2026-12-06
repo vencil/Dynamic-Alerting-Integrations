@@ -73,6 +73,7 @@ New here? Pick based on your needs:
 | ADR-039 | [Deliberate performance costs go into an in-repo acceptance ledger that the bench gates check against measurements](./039-bench-acceptance-ledger.en.md) | ✅ Accepted | — |
 | ADR-040 | [The owner of a shared instance hands its partitions to other tenants; rules move the tenant with a join at evaluation time](./040-partition-owner-join.en.md) | ✅ Accepted | — |
 | ADR-041 | [Configuration decided by an instant takes the instant from its caller; the config library reads no wall clock](./041-explicit-instant-for-time-dependent-config.en.md) | ✅ Accepted | — |
+| ADR-042 | [Configuration split into immutable ConfigMaps, changed by a rolling restart](./042-immutable-configmap-shards.en.md) | ✅ Accepted | — |
 
 <!-- ADR_INDEX_END -->
 

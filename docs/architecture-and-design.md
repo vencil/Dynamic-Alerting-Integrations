@@ -389,6 +389,7 @@ spec:
 | ADR-039 | [刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測](adr/039-bench-acceptance-ledger.md) | ✅ Accepted | — |
 | ADR-040 | [共用實例的分區由實例擁有者交給其他租戶，規則評估時以 join 移轉租戶](adr/040-partition-owner-join.md) | ✅ Accepted | — |
 | ADR-041 | [依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘](adr/041-explicit-instant-for-time-dependent-config.md) | ✅ Accepted | — |
+| ADR-042 | [設定拆成多個不可變 ConfigMap，以滾動重啟換設定](adr/042-immutable-configmap-shards.md) | ✅ Accepted | — |
 
 <!-- ADR_INDEX_END -->
 
