@@ -473,9 +473,16 @@ def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[
     portal's lockfile, #4369): rc 0 and exactly one ``{path, nodes}`` result
     per source file it was handed (``expect["paths"]``), each node a
     ``{start, end, text}`` with integer lines, and an optional ``gate`` of two
-    integer lines (a template's whole expression). A missing or doubled path is a
-    file never read; a non-zero exit (typescript not installed: rc 3, the
-    remedy on stderr) is no run."""
+    integer lines (a template's whole expression), and a ``fetches`` list
+    (#4465) of ``{line, name, text}``: an integer line, the literal file name
+    or null, the code there; ``definitions`` ``[{line}]``, ``modules``
+    ``[{kind: import|reexport|dynamic, spec}]``, ``computed`` ``[{line, text}]``,
+    ``bindings`` ``[{local, spec, imported}]``, ``exports``
+    ``[{spec, imported, exported}]`` and ``uses`` ``[{line, local, member, text}]``.
+    A missing or doubled path is a file never read; a result without those
+    lists is a driver that did not look for them; a
+    non-zero exit (typescript not installed: rc 3, the remedy on stderr) is
+    no run."""
     if proc.returncode != 0:
         raise NoProof("non-zero exit")
     doc = _json_stdout(proc)
@@ -492,6 +499,30 @@ def _node_visible_text(proc: subprocess.CompletedProcess, expect: dict) -> list[
             if gate is not None and not (isinstance(gate, list) and len(gate) == 2
                                          and all(isinstance(x, int) for x in gate)):
                 raise NoProof(f"{r['path']}: a node's gate is not [start, end]")
+        fetches = r.get("fetches")
+        if not (isinstance(fetches, list) and all(
+                isinstance(f, dict) and isinstance(f.get("line"), int) and "name" in f
+                and (f["name"] is None or isinstance(f["name"], str))
+                and isinstance(f.get("text"), str) for f in fetches)):
+            raise NoProof(f"{r['path']}: fetches is not a list of {{line, name, text}}")
+        shapes = {
+            "definitions": lambda d: isinstance(d.get("line"), int),
+            "modules": lambda m: m.get("kind") in ("import", "reexport", "dynamic") and "spec" in m
+            and (m["spec"] is None or isinstance(m["spec"], str)),
+            "computed": lambda c: isinstance(c.get("line"), int) and isinstance(c.get("text"), str),
+            "bindings": lambda b: isinstance(b.get("local"), str) and isinstance(b.get("imported"), str)
+            and "spec" in b and (b["spec"] is None or isinstance(b["spec"], str)),
+            "exports": lambda e: isinstance(e.get("imported"), str) and "spec" in e
+            and (e["spec"] is None or isinstance(e["spec"], str))
+            and "exported" in e and (e["exported"] is None or isinstance(e["exported"], str)),
+            "uses": lambda u: isinstance(u.get("line"), int) and isinstance(u.get("local"), str)
+            and "member" in u and (u["member"] is None or isinstance(u["member"], str))
+            and isinstance(u.get("text"), str),
+        }
+        for key, ok in shapes.items():
+            items = r.get(key)
+            if not (isinstance(items, list) and all(isinstance(i, dict) and ok(i) for i in items)):
+                raise NoProof(f"{r['path']}: {key} is missing or malformed")
     if sorted(r["path"] for r in doc) != sorted(expect["paths"]):
         raise NoProof(f"{len(doc)} result(s) for {len(expect['paths'])} file(s), "
                       "not one per file")

@@ -30,11 +30,14 @@ exclude_docs: |
 # `.md` dropped there is treated as a doc page like any other — measured: a probe
 # file under it fails the gate without this line. Same for `assets/`.
 #
-# ⚠️ `internal/` is NOT a uniform exemption. `internal/test-coverage-matrix.md`
-# is deliberately IN the nav (under 場景) and stays there — `not_in_nav` only
-# suppresses the "exists but is not in the nav" complaint for files that are
-# absent from the nav. It never removes anything from the nav, and mkdocs does
-# not warn about the overlap (measured, not assumed).
+# ⛔ `internal/` never enters the nav (#4457): no nav entry may point under
+# `internal/`, held by tests/lint/test_mkdocs_nav_no_internal.py. The
+# codename lints leave docs/internal/** unscanned on that premise: an
+# internal page is built (links to it still resolve) but not offered to a
+# reader as part of the public site. `not_in_nav` only suppresses the
+# "exists but is not in the nav" complaint; it never removes an entry from
+# the nav, and mkdocs does not warn about the overlap (measured), which is why
+# the rule needs its own test.
 not_in_nav: |
   internal/
   includes/
@@ -384,7 +387,6 @@ nav:
   - 場景:
     - 場景指南導覽: scenarios/README.md
     - Alert Routing Split: scenarios/alert-routing-split.md
-    - 測試覆蓋矩陣: internal/test-coverage-matrix.md
     - Shadow Monitoring 切換: scenarios/shadow-monitoring-cutover.md
     - Staged Adoption Lifecycle: scenarios/staged-adoption-guide.md
     - Version-Aware Thresholds: scenarios/version-aware-thresholds.md
