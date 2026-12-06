@@ -99,6 +99,9 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
         action: keep
         regex: "true"
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: drop                  # platform components are not tenant exporters (see below)
+        regex: "platform"
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
         action: keepequal
         target_label: __meta_kubernetes_endpointslice_port
@@ -117,6 +120,9 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
         action: keep
         regex: "true"
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: drop
+        regex: "platform"
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
         action: keepequal
         target_label: __meta_kubernetes_endpointslice_port
@@ -127,7 +133,7 @@ scrape_configs:
         action: drop   # Drop pods without tenant label
 ```
 
-> Both patterns need the Service to carry `prometheus.io/scrape: "true"` and a `prometheus.io/port` naming the pod's port, plus list/watch on `endpointslices` and Prometheus ≥ 2.41 (see the prerequisites in [BYO Prometheus Integration](byo-prometheus-integration.en.md)).
+> Both patterns need the Service to carry `prometheus.io/scrape: "true"` and a `prometheus.io/port` naming the pod's port, plus list/watch on `endpointslices` and Prometheus ≥ 2.41 (see the prerequisites in [BYO Prometheus Integration](byo-prometheus-integration.en.md)). Services labelled `dynamic-alerting.io/scrape: platform` belong to a platform chart and are dropped: scraped here, their `job` would read `tenant-exporters` and platform alerts such as `up{job="threshold-exporter"}` would lose them.
 
 ### 3.3 Applicable Exporters
 
@@ -168,10 +174,24 @@ Suitable for scenarios with fewer edge clusters (< 10) and where scrape interval
 ```yaml
 # prometheus.yml (central cluster)
 scrape_configs:
-  # 1. Scrape local threshold-exporter (HA ×2)
-  - job_name: "threshold-exporter"
-    static_configs:
-      - targets: ["threshold-exporter:8080"]
+  # 1. The local threshold-exporter (HA ×2): one target per pod, job from the Service name
+  #    (not the Service address statically: see Step 2 of BYO Prometheus Integration)
+  - job_name: "platform-components"
+    kubernetes_sd_configs:
+      - role: endpointslice
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: keep
+        regex: "platform"
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
+        action: keepequal
+        target_label: __meta_kubernetes_endpointslice_port
+      - source_labels: [__meta_kubernetes_service_name]
+        target_label: job
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
 
   # 2. Federate from edge clusters
   - job_name: "federation-edge-asia-1"

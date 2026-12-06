@@ -597,17 +597,41 @@ volumes:
 
 ```yaml
 scrape_configs:
-  # ⛔ Keep job_name threshold-exporter: the platform alerts select up{job="threshold-exporter"}, the final job label
+  # Only threshold-exporter serves TLS: the other platform Services (vector, tenant-api, the
+  # federation charts) stay plain HTTP in the platform-components job (see the note below).
+  # One target per pod, job from the Service name — the platform alerts select up{job="threshold-exporter"}.
+  # Not the Service address statically: that is one target for both replicas (see BYO Prometheus Integration, Step 2).
   - job_name: "threshold-exporter"
     scheme: https
-    static_configs:
-      - targets: ["threshold-exporter.monitoring.svc.cluster.local:8080"]
+    kubernetes_sd_configs:
+      - role: endpointslice
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: keep
+        regex: "platform"
+      - source_labels: [__meta_kubernetes_service_name]
+        action: keep
+        regex: "threshold-exporter"
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
+        action: keepequal
+        target_label: __meta_kubernetes_endpointslice_port
+      - source_labels: [__meta_kubernetes_service_name]
+        target_label: job
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
     tls_config:
       ca_file: /etc/prometheus/tls/ca.crt
+      # Targets are pod IPs: verify against a name the exporter's certificate carries
+      # (<namespace> = where the chart is installed)
+      server_name: threshold-exporter.<namespace>.svc
       # For mTLS, add client cert
       # cert_file: /etc/prometheus/tls/tls.crt
       # key_file: /etc/prometheus/tls/tls.key
 ```
+
+In the `platform-components` job of [BYO Prometheus Integration](../integration/byo-prometheus-integration.en.md) Step 2, add a drop of `threshold-exporter` right after its platform-label keep (`source_labels: [__meta_kubernetes_service_name]`, `action: drop`, `regex: "threshold-exporter"`), so the exporter is scraped only by the TLS job above and the other platform Services stay on plain HTTP.
 
 **Step 4 — Alertmanager HTTP config TLS:**
 

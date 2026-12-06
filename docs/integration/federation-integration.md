@@ -103,6 +103,9 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
         action: keep
         regex: "true"
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: drop                  # 平台元件不是租戶 exporter（見下方說明）
+        regex: "platform"
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
         action: keepequal
         target_label: __meta_kubernetes_endpointslice_port
@@ -121,6 +124,9 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
         action: keep
         regex: "true"
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: drop
+        regex: "platform"
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
         action: keepequal
         target_label: __meta_kubernetes_endpointslice_port
@@ -131,7 +137,7 @@ scrape_configs:
         action: drop   # 丟棄沒有 tenant label 的 pod
 ```
 
-> 兩種模式都要 Service 帶 `prometheus.io/scrape: "true"` 與指向 pod port 的 `prometheus.io/port`，並需要 `endpointslices` 的 list／watch 權限與 Prometheus ≥ 2.41（見 [BYO Prometheus 整合](byo-prometheus-integration.md) 的前置條件）。
+> 兩種模式都要 Service 帶 `prometheus.io/scrape: "true"` 與指向 pod port 的 `prometheus.io/port`，並需要 `endpointslices` 的 list／watch 權限與 Prometheus ≥ 2.41（見 [BYO Prometheus 整合](byo-prometheus-integration.md) 的前置條件）。帶 `dynamic-alerting.io/scrape: platform` 的是平台 chart 的 Service，要丟掉：被這裡抓到時 `job` 會變成 `tenant-exporters`，`up{job="threshold-exporter"}` 這類平台告警就找不到它。
 
 ### 3.3 適用的 Exporter
 
@@ -172,10 +178,24 @@ python3 scripts/tools/ops/scaffold_tenant.py \
 ```yaml
 # prometheus.yml (central cluster)
 scrape_configs:
-  # 1. Scrape local threshold-exporter (HA ×2)
-  - job_name: "threshold-exporter"
-    static_configs:
-      - targets: ["threshold-exporter:8080"]
+  # 1. 本地的 threshold-exporter（HA ×2）：每個 pod 一個 target，job 取自 Service 名
+  #    （不要以 Service 位址靜態抓，原因見 BYO Prometheus 整合的步驟 2）
+  - job_name: "platform-components"
+    kubernetes_sd_configs:
+      - role: endpointslice
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: keep
+        regex: "platform"
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
+        action: keepequal
+        target_label: __meta_kubernetes_endpointslice_port
+      - source_labels: [__meta_kubernetes_service_name]
+        target_label: job
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
 
   # 2. Federate from edge clusters
   - job_name: "federation-edge-asia-1"

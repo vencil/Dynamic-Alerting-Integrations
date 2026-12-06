@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-04-07
-updated_at: 2026-11-28
+updated_at: 2026-12-06
 ---
 # ADR-004: Federation 架構——中央 Exporter 優先
 
@@ -68,9 +68,22 @@ v2.3.0：新增邊緣評估——Rule Pack 的正規化部分可在邊緣 Promet
 ```yaml
 # prometheus.yml（中央叢集）
 scrape_configs:
-  - job_name: "threshold-exporter"
-    static_configs:
-      - targets: ["threshold-exporter:8080"]
+  - job_name: "platform-components"   # 本地的 threshold-exporter：每個 pod 一個 target，job 取自 Service 名
+    kubernetes_sd_configs:
+      - role: endpointslice
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: keep
+        regex: "platform"
+      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
+        action: keepequal
+        target_label: __meta_kubernetes_endpointslice_port
+      - source_labels: [__meta_kubernetes_service_name]
+        target_label: job
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
 
   - job_name: "federation-edge-asia-1"
     honor_labels: true
