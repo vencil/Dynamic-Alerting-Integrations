@@ -346,8 +346,10 @@ describe('through tools/portal/eslint.config.mjs, on the files the old scan went
   it('cicd-setup-wizard generators.js: code after the `${t}/**` template is checked', async () => {
     const rel = 'src/interactive/tools/cicd-setup-wizard/utils/generators.js';
     const text = readFileSync(resolve(PORTAL, rel), 'utf8');
-    expect(text.split('\n')[406]).toContain("'${t}/**'");
-    // The old scan blanked from line 407 to the end of the file.
+    // Found, not pinned to a line number: the generator's text above it moves.
+    const at = text.split('\n').findIndex((l) => l.includes("'${t}/**'"));
+    expect(at).toBeGreaterThan(0);
+    // The old scan blanked from that line to the end of the file.
     const appended = `${text.replace(/\n$/, '')}\nexport const __probe = '#abcdef';\n`;
     const n = appended.split('\n').length - 1;
     expect(await lint(appended, rel)).toEqual([`${n}:da/no-hardcoded-hex`]);

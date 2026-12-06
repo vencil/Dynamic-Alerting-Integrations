@@ -229,7 +229,8 @@ var allowedScalarTags = map[string]bool{
 
 // Parse reads one file's bytes. Exactly one of the results is non-nil.
 func Parse(data []byte) (Content, *Unreadable) {
-	return parse(data, false)
+	c, _, bad := parse(data, false)
+	return c, bad
 }
 
 // Judge is Parse's verdict alone — nil exactly when Parse reads data, else
@@ -238,31 +239,51 @@ func Parse(data []byte) (Content, *Unreadable) {
 // step 6) pay for the checks and the content's byte bound, not for the
 // content. TestJudgeIsParsesVerdict holds the two together over the corpora.
 func Judge(data []byte) *Unreadable {
-	_, bad := parse(data, true)
+	_, _, bad := parse(data, true)
 	return bad
 }
 
+// JudgeDocument is Judge, and on a file it reads also the document it
+// parsed (nil when the file holds none: empty, or comments only) — the node
+// yaml.Unmarshal(data, &doc) builds, from the same parser (#4535: a reader
+// that decodes the file after the verdict decodes this node rather than
+// parsing the bytes a second time). Nothing here writes the node, and it is
+// the caller's alone. TestJudgeDocumentIsUnmarshalsNode holds it to
+// yaml.Unmarshal's over the corpora.
+func JudgeDocument(data []byte) (*yaml.Node, *Unreadable) {
+	_, doc, bad := parse(data, true)
+	if bad != nil {
+		return nil, bad
+	}
+	return doc, nil
+}
+
 // parse is Parse; verdictOnly is Judge (the returned Content is then nil).
-func parse(data []byte, verdictOnly bool) (Content, *Unreadable) {
+// doc is the parsed document when the file is read (nil when it holds none).
+func parse(data []byte, verdictOnly bool) (Content, *yaml.Node, *Unreadable) {
 	if !utf8.Valid(data) {
-		return nil, fail(KindInvalidUTF8, "not valid UTF-8 at byte %d", firstInvalidUTF8(data))
+		return nil, nil, fail(KindInvalidUTF8, "not valid UTF-8 at byte %d", firstInvalidUTF8(data))
 	}
 	start := 0
 	if bytes.HasPrefix(data, bom) {
 		start = len(bom)
 	}
 	if i := bytes.Index(data[start:], bom); i >= 0 {
-		return nil, fail(KindBOMNotAtStart, "byte order mark (U+FEFF) at byte %d; only the first bytes of a file may hold one", start+i)
+		return nil, nil, fail(KindBOMNotAtStart, "byte order mark (U+FEFF) at byte %d; only the first bytes of a file may hold one", start+i)
 	}
 
 	doc, bad := parseDocument(data)
 	if bad != nil {
-		return nil, bad
+		return nil, nil, bad
 	}
 	if doc == nil {
-		return Content{}, nil // empty, or comments only
+		return Content{}, nil, nil // empty, or comments only
 	}
-	return judge(data, doc, verdictOnly)
+	c, bad := judge(data, doc, verdictOnly)
+	if bad != nil {
+		return nil, nil, bad
+	}
+	return c, doc, nil
 }
 
 // parseDocument parses the one document of data (nil, nil: there is none).

@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-03
-updated_at: 2026-12-03
+updated_at: 2026-12-06
 ---
 
 # ADR-040: 共用實例的分區由實例擁有者交給其他租戶，規則評估時以 join 移轉租戶
@@ -19,6 +19,8 @@ updated_at: 2026-12-03
 ## 狀態
 
 ✅ **Accepted**（2026-12-03）。第一版涵蓋 Oracle 與 DB2 的 tablespace 使用率。
+
+修訂（2026-12-06）：每個擁有者最多宣告 500 筆，超過時整個值不送出。
 
 ## 決策
 
@@ -32,7 +34,7 @@ updated_at: 2026-12-03
 
 具體分成四件事。
 
-1. **宣告寫在擁有者的檔案，用保留鍵 `_partition_owners`。** 值是一個列表，每筆四個欄位：`instance`（exporter 序列上的 `instance`）、`label`（分區 label，目前只能是 `tablespace`）、`value`（分區的精確值，不接受正則）、`tenant`（分區租戶）。分區租戶不在自己的檔案裡認領。這個鍵與其他保留鍵一樣登錄在 `reserved_keys.json`，值由 exporter 的讀取函式判定；da-guard、tenant-api 與 exporter 共用同一個判定套件（[ADR-036](./036-single-parser-effective-config.md) 的單一解析器、[ADR-038](./038-unread-keys-judged-by-readers.md) 的「由讀者判定」）。這個鍵只能寫在租戶檔，或根平台檔 `tenants:` 下該租戶的那一段；寫在 profile 裡不被讀取，da-guard 報 error（`not_read_in_profile`）。profile 會套到每一個綁定它的租戶，等於每個租戶都把同樣的分區交出去，各自對自己未必抓取的實例送出宣告。tenant-api 只寫租戶檔的 `tenants:` 區塊，帶 `profiles:` 的內容直接被拒，所以經 tenant-api 寫不進 profile。下列情形在租戶檔與根平台檔的 `tenants:` 都是 error，整個值不送出任何一筆：不是列表、某筆不是剛好這四個非空字串欄位、`label` 不是分區 label、`tenant` 不是合法租戶 ID、同一個分區（實例、label、值）寫兩次、交給擁有者自己、交給 conf.d 裡沒有宣告的租戶。`da-guard served-values` 在 `values._partition_owners` 列出 exporter 實際送出的條目。
+1. **宣告寫在擁有者的檔案，用保留鍵 `_partition_owners`。** 值是一個列表，每筆四個欄位：`instance`（exporter 序列上的 `instance`）、`label`（分區 label，目前只能是 `tablespace`）、`value`（分區的精確值，不接受正則）、`tenant`（分區租戶）。分區租戶不在自己的檔案裡認領。這個鍵與其他保留鍵一樣登錄在 `reserved_keys.json`，值由 exporter 的讀取函式判定；da-guard、tenant-api 與 exporter 共用同一個判定套件（[ADR-036](./036-single-parser-effective-config.md) 的單一解析器、[ADR-038](./038-unread-keys-judged-by-readers.md) 的「由讀者判定」）。這個鍵只能寫在租戶檔，或根平台檔 `tenants:` 下該租戶的那一段；寫在 profile 裡不被讀取，da-guard 報 error（`not_read_in_profile`）。profile 會套到每一個綁定它的租戶，等於每個租戶都把同樣的分區交出去，各自對自己未必抓取的實例送出宣告。tenant-api 只寫租戶檔的 `tenants:` 區塊，帶 `profiles:` 的內容直接被拒，所以經 tenant-api 寫不進 profile。下列情形在租戶檔與根平台檔的 `tenants:` 都是 error，整個值不送出任何一筆：不是列表、超過 500 筆、某筆不是剛好這四個非空字串欄位、`label` 不是分區 label、`tenant` 不是合法租戶 ID、同一個分區（實例、label、值）寫兩次、交給擁有者自己、交給 conf.d 裡沒有宣告的租戶。`da-guard served-values` 在 `values._partition_owners` 列出 exporter 實際送出的條目。
 2. **exporter 依宣告送出 info metric。** 每筆一條 `da_partition_owner{tenant=<擁有者>, partition_instance, tablespace, partition_tenant} 1`（info metric：只帶 label、值恆為 1、用來被 join 的序列）。宣告的實例放在 `partition_instance`，因為 Prometheus 抓 threshold-exporter 時會把 exporter 副本自己的位址寫進 `instance`。設定熱重載後下一次抓取即生效，不必改 Prometheus 設定。
 3. **分區層級的 recording rule 以擁有者在內的鍵 join。** 鍵是 `(tenant, instance, tablespace)`，其中原始序列的 `tenant` 是擁有者：一筆宣告只能移動原本就歸擁有者的序列，寫在 A 檔案裡的宣告動不到 B 的序列。配對到的序列以 `group_left(partition_tenant)` 帶上分區租戶，再寫進 `tenant`；沒配對到的以 `or … unless` 原樣留給擁有者。右側先收成每個鍵一列，再 join：
    `topk by(tenant, instance, tablespace) (1, label_replace(max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=""}), "instance", "$1", "partition_instance", "(.*)"))`。
@@ -95,8 +97,8 @@ tenants:
 - **各叢集的宣告要一致；同一個位址在兩個叢集指的是同一台。** 宣告是租戶一份，各叢集送上來的內容不同時就是上一項的衝突。擁有者在兩個叢集各有一台實例、抓取位址又剛好相同時，一筆宣告兩邊都會移轉。
 - **宣告要在 recording rule 評估的地方看得到。** 規則分層部署、在邊緣叢集評估 recording rule 時，那台 Prometheus 必須也抓得到（或 federate 到）`da_partition_owner`，條件與閾值序列相同。
 - **與暫行的 `metric_relabel_configs` 不並用。** 已經在抓取時把 `tenant` 改成分區租戶的序列不再屬於擁有者，宣告對不上，`PartitionOwnerUnmatched` 會響。改用宣告時，先拿掉那段 relabel。
-- **規則不限定 `da_partition_owner` 的來源。** 與 `user_threshold`、`user_state_filter` 這些 threshold-exporter 序列一樣，規則只以名稱選它，不限定抓取 job：平台無法控制每一種安裝方式下 threshold-exporter 用什麼 job 被抓。租戶自己的 exporter 若送出同名序列，因為 join 的鍵含 `tenant`，它只能移動自己名下的序列，但可以移給任意的 label 值，繞過「目標租戶必須已宣告」的檢查。宣告的筆數也沒有上限。兩者都留待之後處理。
-- **每條分區層級的規則多一段 join。** 右側的序列數等於宣告的筆數乘上 exporter 副本數，評估成本隨宣告數成長，不隨原始序列數加倍。
+- **規則不限定 `da_partition_owner` 的來源。** 與 `user_threshold`、`user_state_filter` 這些 threshold-exporter 序列一樣，規則只以名稱選它，不限定抓取 job：平台無法控制每一種安裝方式下 threshold-exporter 用什麼 job 被抓。租戶自己的 exporter 若送出同名序列，因為 join 的鍵含 `tenant`，它只能移動自己名下的序列，但可以移給任意的 label 值，繞過「目標租戶必須已宣告」的檢查。這點留待之後處理。
+- **每條分區層級的規則多一段 join。** 右側的序列數等於宣告的筆數（每個擁有者最多 500 筆）乘上 exporter 副本數，評估成本隨宣告數成長，不隨原始序列數加倍。
 
 ## 延後決定的事
 

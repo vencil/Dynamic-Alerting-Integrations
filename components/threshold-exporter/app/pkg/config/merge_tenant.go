@@ -454,10 +454,11 @@ func LoadRootPlatform(configDir string) RootPlatform {
 // file it replaces alike, the ADR-038 decision 12 ratchet's two sides — judge
 // a tenant's values on (#3267).
 func DecodeTenantBody(data []byte) (ThresholdConfig, error) {
-	if err := judgeConfFile(data); err != nil {
+	doc, err := judgeConfDoc(data)
+	if err != nil {
 		return ThresholdConfig{}, err
 	}
-	return decodeConfigFile(data, false)
+	return decodeConfigFile(data, doc, false)
 }
 
 // MergeTenantOverRootPlatform is MergeTenantWithRootDefaults over a root

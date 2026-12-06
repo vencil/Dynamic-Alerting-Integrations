@@ -4159,9 +4159,9 @@ def _normalized_commands(text: str) -> list[str]:
 _EXPECTED_GH_APPLY: dict[str, list[str]] = {
     "kustomize": [
         'kustomize build --load-restrictor LoadRestrictionsNone "kustomize/overlays/prod" > /tmp/manifests.yaml',
-        "kubectl apply --dry-run=server -f /tmp/manifests.yaml",
+        "kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml",
         'echo "--- Dry-run passed. Applying... ---"',
-        "kubectl apply -f /tmp/manifests.yaml",
+        "kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml",
         "kubectl rollout restart deployment/prometheus "
         "-n ${{ env.MONITORING_NS }}",
     ],
@@ -4179,8 +4179,8 @@ _EXPECTED_GL_APPLY: dict[str, list[str]] = {
     "kustomize": [
         # `kubectl kustomize`: the GitLab apply image ships kubectl only.
         'kubectl kustomize --load-restrictor LoadRestrictionsNone "kustomize/overlays/prod" > /tmp/manifests.yaml',
-        "kubectl apply --dry-run=server -f /tmp/manifests.yaml",
-        "kubectl apply -f /tmp/manifests.yaml",
+        "kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml",
+        "kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml",
         "kubectl rollout restart deployment/prometheus -n $MONITORING_NS",
     ],
     "helm": [
