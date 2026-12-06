@@ -24,8 +24,8 @@
 #   vector test /tmp/rendered-vector.yaml helm/vector/tests/projection_tests.yaml
 #
 # The fixture projects tenant-alpha→1000 and tenant-beta→1001 (an AccountID in
-# the ledger AND `_log_projection: enable`); the t_1000 / t_1001 routes these
-# tests reference come from there. tenant-beta also carries a visibility
+# the ledger AND `_log_projection: enable`); the AccountIDs these tests
+# assert come from there. tenant-beta also carries a visibility
 # selection ([status, path]) and tenant-alpha none, so both sides of ADR-021's
 # tenant-selected visibility run. tenant-gamma holds 1002 in the ledger but
 # leaves the flag off: it must not be projected.
@@ -36,9 +36,15 @@
 # VRL runs, then assert on:
 #   - `demux`                 → the platform full copy (0:0) — what the
 #                               primary `victorialogs` sink writes.
-#   - `tenant_route.t_1000`   → tenant-alpha's sanitized partition.
-#   - `tenant_route._unmatched` → the discard bucket (no sink consumes it):
-#                               proof a row did NOT reach any tenant partition.
+#   - `tenant_fair`           → what the ONE tenant sink `vl_tenant` receives.
+#                               Its `.account_id` is what the sink renders into
+#                               the AccountID header, so asserting it IS
+#                               asserting the partition. `vector test` cannot
+#                               read a sink's requests; the per-request header
+#                               proof is tests/shared/test_vector_tenant_sink_headers.py.
+#                               `no_outputs_from: [tenant_fair]` proves a row
+#                               reached no tenant partition at all.
+#   - `tenant_valid`          → the shape gate in front of the sink.
 #   - `tenant_eligible` / `tenant_project` (#1595) → where a non-audit row is
 #                               dropped: the filter, never the projection remap.
 #
@@ -84,7 +90,7 @@ tests:
               assert_eq!(.k8s_namespace, "monitoring", "0:0 keeps namespace")
               assert!(is_string(.log_event_id), "0:0 carries log_event_id")
       # Tenant copy: ALLOWLIST only — infra gone, injected ids overridden.
-      - extract_from: tenant_route.t_1000
+      - extract_from: tenant_fair
         conditions:
           - type: vrl
             source: |
@@ -144,10 +150,11 @@ tests:
                   r'^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
                 "log_event_id must be a v7 (time-sortable) uuid, not v4/random"
               )
-      - extract_from: tenant_route.t_1000
+      - extract_from: tenant_fair
         conditions:
           - type: vrl
             source: |
+              assert_eq!(.account_id, 1000, "the AccountID header is rendered from this")
               assert!(is_string(.log_event_id), "tenant copy carries the same join key field")
               assert!(
                 match(to_string(.log_event_id) ?? "",
@@ -176,12 +183,11 @@ tests:
               # The 0:0 copy still gets it (platform sees everything).
               assert!(is_string(.log_event_id))
     # The load-bearing fail-closed assertion: NOTHING from this input reaches
-    # the tenant plane. _unmatched is the discard bucket; t_1000/t_1001 are the
-    # tenant sinks. Asserting no output from ALL tenant-facing routes proves
-    # the blank-tenant row cannot land in a tenant partition.
+    # the tenant plane. tenant_fair is the tenant sink's only input, so no
+    # output from it proves the blank-tenant row cannot land in a tenant
+    # partition.
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (ii') FAIL-CLOSED: unknown/forged tenant_id → 0:0 only ────────────────
   # A tenant_id that is not projected (never onboarded, or a forged value)
@@ -204,8 +210,7 @@ tests:
             source: |
               assert_eq!(.tenant_id, "tenant-ZZZ-not-onboarded", "0:0 keeps the row verbatim")
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # A tenant that holds an AccountID in the ledger but does not set
   # `_log_projection: enable` (tenant-gamma → 1002 in the fixture) is not
@@ -229,8 +234,7 @@ tests:
             source: |
               assert_eq!(.tenant_id, "tenant-gamma", "0:0 keeps the row")
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
       - tenant_project
 
   # ── (ii'') FAIL-CLOSED: MISSING tenant_id field (key absent) → 0:0 only ───
@@ -261,8 +265,7 @@ tests:
               # bearing assertion is no_outputs_from below (tenant plane empty).
               assert!(is_string(.log_event_id), "0:0 still stamps the correlation id")
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (iii) PARSE-ERROR / non-JSON payload → 0:0 only (Gemini 1c) ───────────
   # A line that isn't JSON becomes gateway_operational in demux. It is NOT
@@ -289,8 +292,7 @@ tests:
               # 0:0 still receives operational lines (centrally queryable).
               assert!(is_string(.log_event_id))
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (v) gateway_operational → 0:0 ONLY (never a tenant partition) ─────────
   # Even a perfectly-formed operational JSON (parse OK) that is NOT
@@ -318,8 +320,7 @@ tests:
             source: |
               assert_eq!(.log_type, "prometheus_query_log", "parse-OK non-audit shape")
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (v-b) #1595: non-audit rows are dropped by the tenant_eligible FILTER ──
   # The point of the filter is that tenant_project's discard counter stops
@@ -349,8 +350,7 @@ tests:
     no_outputs_from:
       - tenant_eligible
       - tenant_project
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (v-c) #1595: an audit row passes tenant_eligible into tenant_project ──
   # The other half: the filter must not drop what the projection is for.
@@ -372,16 +372,16 @@ tests:
             source: |
               assert_eq!(.log_type, "federation_audit")
               assert_eq!(.tenant_id, "tenant-alpha")
-      - extract_from: tenant_route.t_1000
+      - extract_from: tenant_fair
         conditions:
           - type: vrl
             source: |
               assert_eq!(.account_id, 1000)
-    no_outputs_from:
-      - tenant_route.t_1001
 
-  # ── multi-tenant routing isolation: alpha and beta never cross ────────────
-  - name: "tenant-beta row routes to t_1001 only, never t_1000"
+  # ── multi-tenant isolation: alpha and beta never cross ────────────────────
+  # One event reaches the sink once, under the header its own account_id
+  # renders, so "only 1001" is the assertion that it is 1001.
+  - name: "tenant-beta row is stamped 1001 only, never 1000"
     inputs:
       - insert_at: demux
         type: log
@@ -393,16 +393,72 @@ tests:
           kubernetes.pod_node_name: node-9
           kubernetes.pod_owner: ReplicaSet/federation-gateway-7d9f
     outputs:
-      - extract_from: tenant_route.t_1001
+      - extract_from: tenant_fair
         conditions:
           - type: vrl
             source: |
               assert_eq!(.account_id, 1001, "tenant-beta → AccountID 1001")
               assert_eq!(.tenant_id, "tenant-beta")
               assert!(!exists(.pod_node), "still sanitized")
-    # Must NOT leak into tenant-alpha's partition.
+
+  # ── tenant_valid: only a ledger-shaped account_id reaches the sink ───────
+  # account_id is rendered verbatim into the AccountID header. tenant_project
+  # stamps only the ledger's integers; this pins the second line behind it:
+  # every other shape drops, so none can render a header such as `0` (the
+  # platform's own 0:0) or `0"1005"`.
+  - name: "tenant_valid drops every account_id that is not a ledger integer"
+    inputs:
+      - insert_at: tenant_valid
+        type: log
+        log_fields:
+          tenant_id: t-null
+      - insert_at: tenant_valid
+        type: log
+        log_fields:
+          tenant_id: t-empty
+          account_id: ""
+      - insert_at: tenant_valid
+        type: log
+        log_fields:
+          tenant_id: t-reserved
+          account_id: 999
+      - insert_at: tenant_valid
+        type: log
+        log_fields:
+          tenant_id: t-string
+          account_id: "1005"
+      - insert_at: tenant_valid
+        type: log
+        log_fields:
+          tenant_id: t-object
+          account_id.nested: 1005
+      - insert_at: tenant_valid
+        type: log
+        log_fields:
+          tenant_id: t-bool
+          account_id: true
+      - insert_at: tenant_valid
+        type: log
+        log_fields:
+          tenant_id: t-float
+          account_id: 1005.0
     no_outputs_from:
-      - tenant_route.t_1000
+      - tenant_valid
+      - tenant_fair
+
+  - name: "tenant_valid passes the lowest ledger id"
+    inputs:
+      - insert_at: tenant_valid
+        type: log
+        log_fields:
+          tenant_id: t-low
+          account_id: 1000
+    outputs:
+      - extract_from: tenant_fair
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.account_id, 1000)
 
   # ── ADR-021 tenant-selected visibility: a selection only NARROWS ─────────
   # tenant-beta selected [status, path]. Its copy keeps those plus the
@@ -428,7 +484,7 @@ tests:
             source: |
               assert_eq!(.query, "_time:5m secret-term", "0:0 keeps every field")
               assert_eq!(.token_id, "tok-b")
-      - extract_from: tenant_route.t_1001
+      - extract_from: tenant_fair
         conditions:
           - type: vrl
             source: |
@@ -453,8 +509,6 @@ tests:
               # Outside the allowlist: still absent.
               assert!(!exists(.upstream), "LEAK: upstream")
               assert!(!contains(msg, "10.42.7.13"), "LEAK: upstream inside message")
-    no_outputs_from:
-      - tenant_route.t_1000
 
   - name: "tenant-alpha (no visibility selection) keeps every allowlisted field"
     inputs:
@@ -468,17 +522,16 @@ tests:
           kubernetes.pod_node_name: node-7
           kubernetes.pod_owner: ReplicaSet/federation-gateway-7d9f
     outputs:
-      - extract_from: tenant_route.t_1000
+      - extract_from: tenant_fair
         conditions:
           - type: vrl
             source: |
+              assert_eq!(.account_id, 1000, "the AccountID header is rendered from this")
               assert_eq!(.query, "_time:1h")
               assert_eq!(.method, "GET")
               assert_eq!(.token_id, "tok-a")
               assert_eq!(.response_flags, "-")
               assert!(exists(.duration_ms))
-    no_outputs_from:
-      - tenant_route.t_1001
 
   # ══ ADR-028 §證據通道 / #1234 — federation revocation EVIDENCE channel ═══════════
   # These insert_at `origin_split` (NOT demux) because the routing decision is
@@ -532,8 +585,7 @@ tests:
     # structural guarantee here rather than a runtime branch we hope fires.
     no_outputs_from:
       - demux
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (E2) The liveness canary takes the same path ──────────────────────────
   - name: "ADR-028: heartbeat canary reaches the evidence stream (channel_up depends on it)"
@@ -559,8 +611,7 @@ tests:
               assert!(!exists(.tenant_id), "heartbeat must not carry a tenant identifier")
     no_outputs_from:
       - demux
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (E3) PII filter: ordinary tenant-api request logs are DROPPED ─────────
   # tenant-api's request middleware logs `caller` (the operator's EMAIL) and
@@ -591,8 +642,7 @@ tests:
     no_outputs_from:
       - federation_evidence
       - demux
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (E4) Non-JSON tenant-api stderr is dropped too ────────────────────────
   # Go runtime noise / panics are not evidence. Deliberately NOT reclassified
@@ -618,8 +668,7 @@ tests:
     no_outputs_from:
       - federation_evidence
       - demux
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (E5) REGRESSION: gateway rows behave exactly as before ────────────────
   # The split must be transparent to the pre-existing pipeline: a gateway row
@@ -646,7 +695,7 @@ tests:
               assert_eq!(.log_type, "federation_audit", "gateway classification unchanged by the split")
               assert_eq!(.tenant_id, "tenant-alpha")
               assert_eq!(.k8s_namespace, "monitoring")
-      - extract_from: tenant_route.t_1000
+      - extract_from: tenant_fair
         conditions:
           - type: vrl
             source: |
@@ -694,8 +743,7 @@ tests:
     # reach a tenant partition however the eligibility gate changes.
     no_outputs_from:
       - federation_evidence
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ══ #1293 — pod_owner is "<Kind>/<Name>", not a bare workload name ═════════
   # The origin spoof guard compares a workload-NAME prefix. Vector builds
@@ -743,7 +791,7 @@ tests:
             source: |
               assert_eq!(.log_type, "federation_audit",
                 "a real gateway pod must NOT be reclassified — the Kind prefix has to be stripped before the compare")
-      - extract_from: tenant_route.t_1000
+      - extract_from: tenant_fair
         conditions:
           - type: vrl
             source: |
@@ -773,8 +821,7 @@ tests:
             source: |
               assert_eq!(.log_type, "suspicious_audit", "foreign owner must still be caught")
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (O3) No ownerReferences ⇒ no pod_owner field ⇒ fail-closed ────────────
   # Vector omits pod_owner entirely for a pod with no ownerReferences (a bare
@@ -798,8 +845,7 @@ tests:
             source: |
               assert_eq!(.log_type, "suspicious_audit", "absent pod_owner must fail closed")
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ══ #1294 — platform-owned fields must survive the untrusted payload merge ══
   # Both transforms deep-merge the producer's own JSON into the event. Anything
@@ -857,8 +903,7 @@ tests:
               assert_eq!(.log_type, "suspicious_audit",
                 "the guard must read the kubelet's pod_owner, not the payload's")
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (F2) demux: forged origin fields must not corrupt the 0:0 record ──────
   # `app` additionally feeds the reconciler's `app:"envoy"` query filter, so a
@@ -968,10 +1013,11 @@ tests:
                 "0:0 _time_field must be Vector's Timestamp, not the payload's string")
               assert!(!contains(to_string(.timestamp) ?? "", "1999-01-01"),
                 "payload time reached the 0:0 store: " + (to_string(.timestamp) ?? "?"))
-      - extract_from: tenant_route.t_1000
+      - extract_from: tenant_fair
         conditions:
           - type: vrl
             source: |
+              assert_eq!(.account_id, 1000, "the AccountID header is rendered from this")
               assert!(!contains(to_string(.timestamp) ?? "", "1999-01-01"),
                 "payload time reached the tenant partition: " + (to_string(.timestamp) ?? "?"))
 
@@ -1049,8 +1095,7 @@ tests:
     no_outputs_from:
       - federation_evidence
       - demux
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (N2) evidence: the legitimate producer is unaffected ──────────────────
   # The binding must not cost us the control it protects.
@@ -1091,8 +1136,7 @@ tests:
     no_outputs_from:
       - demux
       - federation_evidence
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (N4) gateway: the legitimate producer is unaffected ───────────────────
   - name: "#1288: the real federation-gateway pod still flows demux → 0:0 → tenant partition"
@@ -1113,10 +1157,11 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.log_type, "federation_audit")
-      - extract_from: tenant_route.t_1000
+      - extract_from: tenant_fair
         conditions:
           - type: vrl
             source: |
+              assert_eq!(.account_id, 1000, "the AccountID header is rendered from this")
               assert_eq!(.token_id, "tok-ok")
 
   # ══ ADR-021 §日誌進入端的契約 — the should-have-been-stamped counter ══════════
@@ -1161,8 +1206,7 @@ tests:
               assert_eq!(.tags.reason, "not_projected")
               assert_eq!(.kind, "incremental")
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (S2) the gateway may log account_id as a JSON number (int or float) ───
   - name: "stamp-miss: a numeric account_id (integer) is accepted"
@@ -1220,8 +1264,7 @@ tests:
             source: |
               assert_eq!(.reason, "not_projected")
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (S4) the stamped case is NOT counted ──────────────────────────────────
   - name: "stamp-miss: a projected tenant's logs-token row reaches its partition and is not counted"
@@ -1236,10 +1279,11 @@ tests:
           kubernetes.pod_node_name: node-7
           kubernetes.pod_owner: ReplicaSet/federation-gateway-7d9f
     outputs:
-      - extract_from: tenant_route.t_1000
+      - extract_from: tenant_fair
         conditions:
           - type: vrl
             source: |
+              assert_eq!(.account_id, 1000, "the AccountID header is rendered from this")
               assert_eq!(.token_id, "tok-a")
     no_outputs_from:
       - tenant_stamp_check
@@ -1263,8 +1307,7 @@ tests:
     no_outputs_from:
       - tenant_stamp_check
       - tenant_stamp_missed
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
   # ── (S6) account_id the gateway Lua would refuse → not counted ────────────
   # Same acceptance rule as revoked_check.lua: whole number in [1000, 2^32-1].
@@ -1364,8 +1407,7 @@ tests:
             source: |
               assert_eq!(.tags.reason, "origin_rejected")
     no_outputs_from:
-      - tenant_route.t_1000
-      - tenant_route.t_1001
+      - tenant_fair
 
 
   # ── (S9) only rows the gateway forwarded to the store count ───────────────

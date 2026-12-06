@@ -539,6 +539,82 @@ def compare_served(pack: str, scrape: Path) -> list[str]:
     return out
 
 
+# #4533: the value db2_tablespace_used_percent serves, checked against an
+# oracle that does not share the query's file-system half. The runtime script
+# collects, inside the database container after the scrape, one
+#   TS <name> <used> <total> <usable> <max_size> <page_size> <content_type> <auto_resize>
+# line per tablespace (bytes, from MON_GET_TABLESPACE; max_size as the
+# function gives it) and one `FS <size> <used>` line from `df -B1` of the one
+# file system every CI container is on. The expected ceiling is the smaller of
+# the tablespace's own and its current size plus that file system's free bytes
+# (Oracle's DBA_TABLESPACE_USAGE_METRICS rule), and `bound` names which.
+# DB2_EXPECTED_BOUND pins the bound the CI setup gives each tablespace, so a
+# mistake the query and this oracle shared would still show.
+DB2_EXPECTED_BOUND = {
+    "CI_TS_MAX": "maxsize",   # auto-resize, MAXSIZE 64 M
+    "CI_TS_FIX": "maxsize",   # DMS, fixed size
+    "CI_TS_TWO": "fs",        # DMS, two FILE containers on one file system, MAXSIZE NONE
+    "USERSPACE1": "fs",       # a new database's automatic-storage default, MAXSIZE NONE
+}
+# Relative tolerance: a ceiling of the tablespace's own is exact; one of the
+# file system moves with whatever writes to it between the scrape and `df`
+# (and Db2 and df may round differently).
+_DB2_TOL = {"maxsize": 1e-3, "fs": 0.05}
+
+
+def _db2_own_ceiling(ts: dict) -> float:
+    if not ts["auto_resize"]:
+        return ts["usable"]
+    if ts["max_size"] > 0:
+        return ts["max_size"]
+    return ts["page_size"] * (2 ** 31 if ts["content_type"] == "LARGE" else 2 ** 24)
+
+
+def db2_value_findings(samples: "list[tuple[str, dict[str, str], float]]", facts: str) -> list[str]:
+    """Findings for the db2_tablespace_used_percent values in *samples* against
+    the *facts* the runtime script collected (format above)."""
+    tablespaces: dict[str, dict] = {}
+    fs_free = None
+    for line in facts.splitlines():
+        f = line.split()
+        if f[:1] == ["TS"] and len(f) == 9:
+            try:
+                tablespaces[f[1]] = {
+                    "used": float(f[2]), "total": float(f[3]), "usable": float(f[4]),
+                    "max_size": float(f[5]), "page_size": float(f[6]),
+                    "content_type": f[7], "auto_resize": f[8] == "1"}
+            except ValueError as e:
+                raise CannotRun(f"facts line {line!r} does not parse: {e}") from e
+        elif f[:1] == ["FS"] and len(f) == 3:
+            fs_free = float(f[1]) - float(f[2])
+    missing = sorted(set(DB2_EXPECTED_BOUND) - set(tablespaces))
+    if missing or fs_free is None or fs_free <= 0:
+        raise CannotRun(f"the facts name no {', '.join(missing) or 'free file system bytes'}")
+    out = []
+    for name, want_bound in sorted(DB2_EXPECTED_BOUND.items()):
+        ts = tablespaces[name]
+        own = _db2_own_ceiling(ts)
+        room = ts["usable"] if not ts["auto_resize"] else ts["total"] + fs_free
+        bound = "maxsize" if own <= room else "fs"
+        want = 100 * ts["used"] / min(own, room)
+        got = [(lb.get("bound"), v) for n, lb, v in samples
+               if n == "db2_tablespace_used_percent" and lb.get("tablespace") == name]
+        if bound != want_bound:
+            out.append(f"the CI setup no longer gives {name} the bound {want_bound} "
+                       f"(the facts give {bound}): fix the setup, not this table")
+        if len(got) != 1:
+            out.append(f"db2_tablespace_used_percent{{tablespace=\"{name}\"}}: "
+                       f"{len(got)} series served, 1 expected")
+            continue
+        got_bound, value = got[0]
+        if got_bound != want_bound:
+            out.append(f"{name}: served bound=\"{got_bound}\", expected \"{want_bound}\"")
+        if abs(value - want) > _DB2_TOL[want_bound] * want:
+            out.append(f"{name}: served {value:.6g}%, expected {want:.6g}% "
+                       f"(used {ts['used']:.0f} B over {min(own, room):.0f} B)")
+    return out
+
+
 def main() -> "int | Report":
     ap = argparse.ArgumentParser(description=i18n_text(
         "rule pack 讀的原始指標必須由它在 registry 登記的 query-exporter 查詢設定產生；"
@@ -557,6 +633,12 @@ def main() -> "int | Report":
     ap.add_argument("--compare-served", type=Path, metavar="FILE",
                     help=i18n_text("執行層：比對這份 /metrics 抓取結果與推導出的名稱",
                                    "runtime half: compare this /metrics scrape with the derived names"))
+    ap.add_argument("--db2-facts", type=Path, metavar="FILE",
+                    help=i18n_text("搭配 --pack db2 --compare-served：以資料庫容器內量到的事實"
+                                   "核對 db2_tablespace_used_percent 的值（#4533）",
+                                   "with --pack db2 --compare-served: check the values of "
+                                   "db2_tablespace_used_percent against facts measured in the "
+                                   "database container (#4533)"))
     ap.add_argument("files", nargs="*",
                     help=i18n_text("忽略（pre-commit 傳入的變更檔）",
                                    "ignored (pre-commit passes changed files)"))
@@ -564,10 +646,20 @@ def main() -> "int | Report":
     if bool(args.pack) != bool(args.compare_served):
         print("check_exporter_queries: --pack and --compare-served go together", file=sys.stderr)
         return 2
+    if args.db2_facts and args.pack != "db2":
+        print("check_exporter_queries: --db2-facts goes with --pack db2", file=sys.stderr)
+        return 2
     try:
         found: dict[str, list[str]] = {}
         if args.compare_served:
             found[args.pack] = compare_served(args.pack, args.compare_served)
+            if args.db2_facts:
+                try:
+                    facts = args.db2_facts.read_text(encoding="utf-8")
+                    samples = _parse_exposition(args.compare_served.read_text(encoding="utf-8"))
+                except OSError as e:
+                    raise CannotRun(f"cannot read {e.filename}: {e}") from e
+                found[args.pack] += db2_value_findings(samples, facts)
         else:
             for pack, rule_pack, queries in bindings():
                 found[pack] = findings_for(pack, rule_pack, queries)

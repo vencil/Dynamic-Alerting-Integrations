@@ -223,6 +223,18 @@ def _basic_user(header: str | None, where: str) -> str:
     return user
 
 
+def _store_paths(sink: dict, store: str) -> list[str]:
+    """The paths a Vector sink requests on the store, by sink type: the
+    elasticsearch sink POSTs to <endpoint>_bulk, the http sink to its `uri`
+    (query string dropped). Other types, or targets elsewhere, give []."""
+    if sink.get("type") == "elasticsearch":
+        return ["/" + str(u)[len(store):].rstrip("/") + "/_bulk"
+                for u in sink.get("endpoints") or [] if str(u).startswith(store)]
+    if sink.get("type") == "http" and str(sink.get("uri", "")).startswith(store):
+        return ["/" + str(sink["uri"])[len(store):].split("?", 1)[0]]
+    return []
+
+
 def probe_vector(*extra: str) -> Observed:
     docs = _render("vector", f"victorialogs.auth.existingSecret={SECRET}", *extra,
                    "logProjection.enabled=true",
@@ -244,17 +256,14 @@ def probe_vector(*extra: str) -> Observed:
         if isinstance(frag, dict):
             sinks.update(frag.get("sinks") or {})
     users, paths = set(), []
-    store_sinks = {n: s for n, s in sinks.items()
-                   if any(str(u).startswith(store) for u in s.get("endpoints") or [])}
+    store_sinks = {n: t for n, s in sinks.items() if (t := _store_paths(s, store))}
     assert len(store_sinks) >= 2, f"expected the 0:0 sink and a tenant projection sink, got {sorted(store_sinks)}"
-    for name, sink in store_sinks.items():
-        auth = sink.get("auth") or {}
+    for name, sink_paths in store_sinks.items():
+        auth = sinks[name].get("auth") or {}
         assert auth.get("strategy") == "basic" and auth.get("password") == f"${{{env}}}", (
             f"vector sink {name} writes to the store without the Secret-backed basic auth: {auth}")
         users.add(auth.get("user"))
-        # The elasticsearch sink POSTs to <endpoint>_bulk; check that, not the
-        # endpoint base, against the grant.
-        paths += ["/" + u[len(store):].rstrip("/") + "/_bulk" for u in sink["endpoints"]]
+        paths += sink_paths
     assert len(users) == 1, f"vector sinks disagree on the username: {users}"
     return Observed(users.pop(), paths)
 
