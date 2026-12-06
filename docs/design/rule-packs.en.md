@@ -36,8 +36,8 @@ parent: architecture-and-design.en.md
 | Kubernetes | `prometheus-rules-kubernetes` | 36 | 17 |
 | Exporter Liveness | `prometheus-rules-liveness` | 0 | 5 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
-| Platform | `prometheus-rules-platform` | 1 | 67 |
-| **Total** | | **176** | **217** (= **393** rules) |
+| Platform | `prometheus-rules-platform` | 1 | 68 |
+| **Total** | | **176** | **218** (= **394** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### Team split (illustrative — **not** an ownership declaration)

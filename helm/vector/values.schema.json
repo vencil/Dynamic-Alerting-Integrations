@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
   "title": "vector chart values — tenant-projection + evidence-channel trust roots",
-  "description": "Constrains ONLY the security-load-bearing blocks (logProjection = where the tenant log projection reads tenant identity from, evidenceChannel = the ADR-028 #1234 revocation-evidence PII gate); all other values are left unconstrained (additionalProperties defaults true). The non-empty checks on evidenceChannel.events / .keepFields are render-time {{ fail }} guards in templates/configmap.yaml (deliberately NOT minItems here — the template's {{ fail }} explains WHY an empty list is a PII hole, and a bare schema error would replace that message); so are the required logProjection namespaces when it is enabled.",
+  "description": "Constrains the security-load-bearing blocks (logProjection = where the tenant log projection reads tenant identity from, evidenceChannel = the ADR-028 #1234 revocation-evidence PII gate); plus the type of the two tenant-projection sizes; all other values are left unconstrained (additionalProperties defaults true). The non-empty checks on evidenceChannel.events / .keepFields are render-time {{ fail }} guards in templates/configmap.yaml (deliberately NOT minItems here — the template's {{ fail }} explains WHY an empty list is a PII hole, and a bare schema error would replace that message); so are the required logProjection namespaces when it is enabled.",
   "type": "object",
   "properties": {
     "evidenceChannel": {
@@ -167,6 +167,22 @@
           "description": "How often each Vector pod polls the mounted projection config for a change."
         }
       }
+    },
+    "tenantProjectionRatePerTenant": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "Rows per tenant per minute for the tenant_fair throttle (burst and average rate). Nullable: required only with logProjection.enabled, which the template enforces with `required` (a --reuse-values upgrade from a chart before 0.16.0 lacks the key). Typed here because the template's numeric checks let `true` through (it reads as 1)."
+    },
+    "tenantProjectionBufferTotalEvents": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "Events in the vl_tenant memory buffer, all tenants together. Nullable: required only with logProjection.enabled, which the template enforces with `required` (a --reuse-values upgrade from a chart before 0.16.0 lacks the key). Typed here because the template's numeric checks let `true` through (it reads as 1)."
     }
   }
 }

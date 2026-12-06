@@ -1,0 +1,98 @@
+# promtool behavioural test for TenantProjectionInvalidAccountId (#4489).
+# helm/vector's `tenant_valid` filter drops a row whose account_id is not an
+# integer >= 1000. tenant_project stamps only ledger ids, so the baseline is 0
+# and one drop pages. Vector creates the counter at the first drop (measured on
+# 0.62.0: absent before, 1 after one dropped row, labels as below).
+# Run: promtool test rules tests/rulepacks/platform-tenant-projection-invalid-account_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-platform.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 1) One pod drops from 10m on; summed across pods, cleared 10m after the
+  #    last drop (30m -> fires through 39m, clear at 40m).
+  - interval: 1m
+    name: invalid-account-id-fires-then-clears
+    input_series:
+      - series: 'vector_component_discarded_events_total{component_id="tenant_valid",component_kind="transform",component_type="filter",intentional="true",instance="10.0.0.1:9598",pod="vector-aaaaa",host="vector-aaaaa"}'
+        values: '0x9 1+1x20 21x30'
+      - series: 'vector_component_discarded_events_total{component_id="tenant_valid",component_kind="transform",component_type="filter",intentional="true",instance="10.0.0.2:9598",pod="vector-bbbbb",host="vector-bbbbb"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: TenantProjectionInvalidAccountId
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TenantProjectionInvalidAccountId
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              component_id: tenant_valid
+              component_kind: transform
+              component_type: filter
+              intentional: "true"
+            exp_annotations:
+              summary: "Vector tenant projection produced an account_id outside the ledger's range"
+              description: |
+                The `tenant_valid` filter dropped 10
+                event(s) in the last 10m whose account_id was not an integer of
+                at least 1000. Only tenant_project stamps account_id, and only
+                with ledger ids, so this is always a bug: those rows are missing
+                from the tenant projection (the platform 0:0 copy is intact),
+                and the projection that produced them must be checked. Compare
+                the `tenant_project` and `tenant_valid` inputs and VRL in
+                helm/vector/templates/configmap.yaml with the chart release.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+      - eval_time: 40m
+        alertname: TenantProjectionInvalidAccountId
+        exp_alerts: []
+
+  # 2) The counter appears at the first drop, already non-zero, and never
+  #    moves: the new-series arm fires.
+  - interval: 1m
+    name: invalid-account-id-fires-on-lazily-created-series
+    input_series:
+      - series: 'vector_component_discarded_events_total{component_id="tenant_valid",component_kind="transform",component_type="filter",intentional="true",instance="10.0.0.1:9598",pod="vector-aaaaa",host="vector-aaaaa"}'
+        values: '_x15 3x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TenantProjectionInvalidAccountId
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              component_id: tenant_valid
+              component_kind: transform
+              component_type: filter
+              intentional: "true"
+            exp_annotations:
+              summary: "Vector tenant projection produced an account_id outside the ledger's range"
+              description: |
+                The `tenant_valid` filter dropped 3
+                event(s) in the last 10m whose account_id was not an integer of
+                at least 1000. Only tenant_project stamps account_id, and only
+                with ledger ids, so this is always a bug: those rows are missing
+                from the tenant projection (the platform 0:0 copy is intact),
+                and the projection that produced them must be checked. Compare
+                the `tenant_project` and `tenant_valid` inputs and VRL in
+                helm/vector/templates/configmap.yaml with the chart release.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+  # 3) Nothing dropped by tenant_valid: a flat counter and tenant_project's
+  #    own aborts (another component) never fire it.
+  - interval: 1m
+    name: invalid-account-id-silent-without-drops
+    input_series:
+      - series: 'vector_component_discarded_events_total{component_id="tenant_valid",component_kind="transform",component_type="filter",intentional="true",instance="10.0.0.1:9598",pod="vector-aaaaa",host="vector-aaaaa"}'
+        values: '0x40'
+      - series: 'vector_component_discarded_events_total{component_id="tenant_project",component_kind="transform",component_type="remap",intentional="true",instance="10.0.0.1:9598",pod="vector-aaaaa",host="vector-aaaaa"}'
+        values: '0+600x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TenantProjectionInvalidAccountId
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: TenantProjectionInvalidAccountId
+        exp_alerts: []

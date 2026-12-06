@@ -50,7 +50,7 @@ func TestLogProjRender_WritesTheConfig(t *testing.T) {
 	if rc != 0 {
 		t.Fatalf("rc %d: %s", rc, errb.String())
 	}
-	if !strings.Contains(out.String(), `"t1":1000`) || !strings.Contains(out.String(), "vl_tenant_1000:") {
+	if !strings.Contains(out.String(), `"t1":1000`) || !strings.Contains(out.String(), "  vl_tenant:\n") {
 		t.Errorf("%s", out.String())
 	}
 }
@@ -65,18 +65,25 @@ func TestLogProjRender_ExitCodes(t *testing.T) {
 		[]byte("schema_version: v1\nnext_account_id: 1001\nallocations: {t1: 1000, t2: 1000}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// A template from a chart before 0.16.0 (one sink per tenant) is an input
+	// that cannot be used: nothing is written.
+	old := filepath.Join(t.TempDir(), "old.yaml")
+	if err := os.WriteFile(old, []byte("h: __DA_CONFIG_HASH__\na: '__DA_ACCOUNT_MAP__'\nvl_tenant___DA_ACCOUNT_ID__: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for name, tc := range map[string]struct {
 		args []string
 		rc   int
 	}{
-		"no subcommand":     {nil, 2},
-		"unknown":           {[]string{"show"}, 2},
-		"missing flag":      {[]string{"render", "--config-dir", confd, "--template", tpl}, 2},
-		"stray argument":    {[]string{"render", "--config-dir", confd, "--state-from", state, "--template", tpl, "x"}, 2},
-		"damaged ledger":    {[]string{"render", "--config-dir", confd, "--state-from", bad, "--template", tpl}, 1},
-		"missing template":  {[]string{"render", "--config-dir", confd, "--state-from", state, "--template", "/nonexistent"}, 1},
-		"missing conf.d":    {[]string{"render", "--config-dir", "/nonexistent", "--state-from", state, "--template", tpl}, 1},
-		"run missing flags": {[]string{"run", "--template", tpl}, 2},
+		"older chart's template": {[]string{"render", "--config-dir", confd, "--state-from", state, "--template", old}, 1},
+		"no subcommand":          {nil, 2},
+		"unknown":                {[]string{"show"}, 2},
+		"missing flag":           {[]string{"render", "--config-dir", confd, "--template", tpl}, 2},
+		"stray argument":         {[]string{"render", "--config-dir", confd, "--state-from", state, "--template", tpl, "x"}, 2},
+		"damaged ledger":         {[]string{"render", "--config-dir", confd, "--state-from", bad, "--template", tpl}, 1},
+		"missing template":       {[]string{"render", "--config-dir", confd, "--state-from", state, "--template", "/nonexistent"}, 1},
+		"missing conf.d":         {[]string{"render", "--config-dir", "/nonexistent", "--state-from", state, "--template", tpl}, 1},
+		"run missing flags":      {[]string{"run", "--template", tpl}, 2},
 	} {
 		var out, errb bytes.Buffer
 		if rc := runLogProjCmd(tc.args, nil, &out, &errb); rc != tc.rc {

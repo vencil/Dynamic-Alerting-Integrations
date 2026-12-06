@@ -96,8 +96,8 @@ def test_helm_present_when_required() -> None:
 # fixed fixture in helm/vector/tests/projection-fixture/: tenant-alpha → 1000
 # (no visibility selection), tenant-beta → 1001 (selects [status, path]) are
 # projected; tenant-gamma holds 1002 in the ledger but leaves _log_projection
-# off, so it is NOT projected. The routes projection_tests.yaml references
-# (t_1000 / t_1001) come from there.
+# off, so it is NOT projected. The tenants projection_tests.yaml feeds come
+# from there.
 _PROJECTION_SETS = {
     "logProjection.enabled": "true",
     "logProjection.state.namespace": "tenant-api",
@@ -179,11 +179,14 @@ def _vector_yaml(docs: list[dict]) -> dict:
 
 
 def _render_result(chart_dir: Path, *, sets: dict[str, str] | None = None,
-                   string_sets: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+                   string_sets: dict[str, str] | None = None,
+                   files: list[Path] | None = None) -> subprocess.CompletedProcess:
     """helm template WITHOUT check=True — for asserting a render-time {{ fail }}
     guard or a values.schema.json rejection (the success path uses _render)."""
     cmd = ["helm", "template", "test-release", str(chart_dir), "-n", "monitoring",
            *_RENDER_BASELINES.get(chart_dir.name, [])]
+    for f in files or []:
+        cmd += ["-f", str(f)]
     for k, v in (sets or {}).items():
         cmd += ["--set", f"{k}={v}"]
     for k, v in (string_sets or {}).items():
@@ -210,14 +213,15 @@ class TestProjectionDisabledByDefault:
     @_needs_helm
     def test_no_projection_transforms_or_sinks_by_default(self, repo_root: Path) -> None:
         """logProjection off (default) → byte-for-byte #539 pipeline:
-        no tenant_project / tenant_route transforms, no vl_tenant_* sinks.
+        no tenant_* projection transforms, no vl_tenant sink.
         A regression here would silently start (or fail to render) the
         projection for every existing single-tenant install."""
         cfg = _vector_yaml(_render(repo_root / "helm/vector"))
         assert "tenant_eligible" not in cfg["transforms"]
         assert "tenant_project" not in cfg["transforms"]
-        assert "tenant_route" not in cfg["transforms"]
-        assert not any(k.startswith("vl_tenant_") for k in cfg["sinks"])
+        for name in ("tenant_valid", "tenant_fair"):
+            assert name not in cfg["transforms"]
+        assert not any(k.startswith("vl_tenant") for k in cfg["sinks"])
         # The primary 0:0 sink is still there and still reads demux.
         #
         # ⛔ CONTRACT CHANGE (ADR-028 §證據通道 / #1234), not a test dodge: the 0:0
@@ -313,49 +317,120 @@ class TestProjectionEnabledShape:
             "tenant_project must keep its own non-audit abort (defense in depth)")
 
     @_needs_helm
-    def test_route_has_one_exact_match_route_per_tenant(self, repo_root: Path) -> None:
-        """tenant_route maps each AccountID to an EXACT-equality route. No
-        catch-all/default route exists — an unmapped row hits the reserved
-        _unmatched output (discarded), which is the structural fail-closed."""
+    def test_only_a_ledger_shaped_account_id_reaches_the_sink(self, repo_root: Path) -> None:
+        """tenant_valid sits between tenant_project and the sink: account_id is
+        rendered verbatim into the AccountID header, so only an integer of at
+        least 1000 may pass (an empty string would render the header `0` and
+        write into the platform's 0:0). The behavioural proof (null, "", 999,
+        "1005", an object, a boolean all dropped) is in projection_tests.yaml
+        and tests/shared/test_vector_tenant_sink_headers.py."""
         cfg = _vector_yaml(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
-        rt = cfg["transforms"]["tenant_route"]
-        assert rt["type"] == "route"
-        assert rt["inputs"] == ["tenant_project"]
-        routes = rt["route"]
-        assert set(routes) == {"t_1000", "t_1001"}
-        assert routes["t_1000"] == ".account_id == 1000"
-        assert routes["t_1001"] == ".account_id == 1001"
-        # No default/catch-all route key.
-        assert "_default" not in routes and "_unmatched" not in routes
+        tv = cfg["transforms"]["tenant_valid"]
+        assert tv["type"] == "filter"
+        assert tv["inputs"] == ["tenant_project"]
+        assert tv["condition"] == "is_integer(.account_id) && to_int!(.account_id) >= 1000", tv["condition"]
 
     @_needs_helm
-    def test_static_n_sinks_each_pinned_to_fixed_account_header(self, repo_root: Path) -> None:
-        """Static-N sinks (NOT one dynamic header-templated sink): each
-        vl_tenant_<id> consumes ONLY its own route output and pins a CONSTANT
-        AccountID header. This is the vectordotdev/vector#21402 mitigation —
-        a per-event header on a mixed-tenant batch would mis-stamp."""
+    def test_fairness_throttle_is_keyed_per_tenant(self, repo_root: Path) -> None:
+        """tenant_fair caps each tenant's rows per minute on the ONE shared
+        sink, so a tenant's refused flood (every 429 is an audit row) cannot
+        fill the buffer every tenant shares. Keyed by account_id — without
+        the key it would be one budget for all tenants together."""
         cfg = _vector_yaml(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
-        for aid in (1000, 1001):
-            sink = cfg["sinks"][f"vl_tenant_{aid}"]
-            assert sink["type"] == "elasticsearch"
-            # Single-tenant input — the constant header below cannot mis-stamp.
-            assert sink["inputs"] == [f"tenant_route.t_{aid}"]
-            headers = sink["request"]["headers"]
-            assert headers["AccountID"] == str(aid), "fixed per-sink AccountID header"
-            assert headers["ProjectID"] == "0", "(b) operational logs use ProjectID 0"
+        tf = cfg["transforms"]["tenant_fair"]
+        assert tf["type"] == "throttle"
+        assert tf["inputs"] == ["tenant_valid"]
+        assert tf["key_field"] == "{{ account_id }}"
+        assert tf["window_secs"] == 60
+        assert tf["threshold"] == 640
 
     @_needs_helm
-    def test_tenant_sinks_drop_newest_no_hol_blocking(self, repo_root: Path) -> None:
-        """Fan-out resilience (#539 §2 / Gemini #894): each tenant sink MUST
-        buffer with when_full=drop_newest so VictoriaLogs backpressure on ONE
-        tenant's partition drops LOCALLY instead of head-of-line-blocking the
-        shared demux → 0:0 write + every other tenant."""
+    def test_one_tenant_sink_with_a_per_event_account_header(self, repo_root: Path) -> None:
+        """ONE http sink for every tenant (#4489): Vector's http sink batches
+        per rendered (uri, headers), so a request carries one tenant's rows
+        under that tenant's header (the per-request proof is
+        test_vector_tenant_sink_headers.py). The uri is fixed — the tenant
+        lives only in the header — and account_id never reaches the row."""
         cfg = _vector_yaml(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
-        for aid in (1000, 1001):
-            buf = cfg["sinks"][f"vl_tenant_{aid}"].get("buffer", {})
-            assert buf.get("when_full") == "drop_newest", (
-                f"vl_tenant_{aid} must not block the shared pipeline on backpressure"
-            )
+        tenant_sinks = sorted(k for k in cfg["sinks"] if k.startswith("vl_tenant"))
+        assert tenant_sinks == ["vl_tenant"], tenant_sinks
+        sink = cfg["sinks"]["vl_tenant"]
+        assert sink["type"] == "http"
+        assert sink["inputs"] == ["tenant_fair"]
+        assert "{{" not in sink["uri"], "the uri must not vary per event"
+        assert sink["uri"].endswith(
+            "/insert/jsonline?_msg_field=message&_time_field=timestamp"
+            "&_stream_fields=tenant_id,log_type,status"), sink["uri"]
+        assert sink["encoding"] == {"codec": "json", "except_fields": ["account_id"]}
+        assert sink["framing"] == {"method": "newline_delimited"}
+        headers = sink["request"]["headers"]
+        assert headers == {"AccountID": "0{{ account_id }}", "ProjectID": "0"}, headers
+
+    @_needs_helm
+    def test_tenant_sink_drops_newest_no_hol_blocking(self, repo_root: Path) -> None:
+        """Fan-out resilience (#539 §2 / Gemini #894): the tenant sink MUST
+        buffer with when_full=drop_newest so VictoriaLogs backpressure drops on
+        the tenant plane instead of head-of-line-blocking the shared demux →
+        0:0 write. max_events is the total for all tenants."""
+        cfg = _vector_yaml(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
+        buf = cfg["sinks"]["vl_tenant"]["buffer"]
+        assert buf == {"type": "memory", "max_events": 10000, "when_full": "drop_newest"}, buf
+
+    @_needs_helm
+    def test_rate_and_buffer_are_required_when_projecting(self, repo_root: Path, tmp_path: Path) -> None:
+        """`helm upgrade --reuse-values` takes the OLD release's values as the
+        chart defaults, so after an upgrade from a chart before 0.16.0 both new
+        keys are absent: the render must fail naming the key, not render a
+        config Vector refuses (or one with no per-tenant cap). A bad value
+        fails too (`true` included: Helm reads it as 1 in a number check); a
+        whole number written in a values file (YAML gives a float,
+        1000000 prints as 1e+06) passes."""
+        chart = repo_root / "helm/vector"
+        for key in ("tenantProjectionRatePerTenant", "tenantProjectionBufferTotalEvents"):
+            r = _render_result(chart, sets={**_PROJECTION_SETS, key: "null"})
+            assert r.returncode != 0 and f"{key} is required" in r.stderr, r.stderr
+            for bad in ("0", "-1", "1.5", "true"):
+                r = _render_result(chart, sets={**_PROJECTION_SETS, key: bad})
+                assert r.returncode != 0 and key in r.stderr, (key, bad, r.stderr)
+            for value, ok in (("1000000", True), ("1.5", False)):
+                f = tmp_path / f"{key}-{value}.yaml"
+                f.write_text(f"{key}: {value}\n", encoding="utf-8")
+                r = _render_result(chart, sets=_PROJECTION_SETS, files=[f])
+                assert (r.returncode == 0) == ok, (key, value, r.stderr)
+        # Off, neither is read.
+        r = _render_result(chart, sets={"tenantProjectionRatePerTenant": "null",
+                                        "tenantProjectionBufferTotalEvents": "null"})
+        assert r.returncode == 0, r.stderr
+
+    @_needs_helm
+    def test_the_per_sink_buffer_key_is_refused(self, repo_root: Path, tmp_path: Path) -> None:
+        """tenantProjectionBufferMaxEvents sized one buffer per tenant sink
+        before 0.16.0 (default 1000). `--reuse-values` would carry that value
+        over, so had the key merely changed meaning, every tenant together
+        would get one tenant's room with no error. It was renamed instead, and
+        the old key set (as reuse-values sets it: the old default, the new keys
+        absent) fails the render with the rename."""
+        chart = repo_root / "helm/vector"
+        old = tmp_path / "reused.yaml"
+        old.write_text("tenantProjectionBufferMaxEvents: 1000\n"
+                       "tenantProjectionBufferTotalEvents: null\n"
+                       "tenantProjectionRatePerTenant: null\n", encoding="utf-8")
+        r = _render_result(chart, sets=_PROJECTION_SETS, files=[old])
+        assert r.returncode != 0, "a reused per-sink buffer size must not render"
+        assert "tenantProjectionBufferMaxEvents was removed" in r.stderr, r.stderr
+        assert "tenantProjectionBufferTotalEvents" in r.stderr, r.stderr
+        # Projection off: the leftover is not read.
+        r = subprocess.run(["helm", "template", "t", str(chart), "-f", str(old)],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        assert r.returncode == 0, r.stderr
+
+    @_needs_helm
+    def test_stream_fields_must_be_plain_names(self, repo_root: Path) -> None:
+        """The tenant stream fields are written into the sink's URI query string
+        unescaped; a name with `&`, `,` or `=` would change the request."""
+        r = _render_result(repo_root / "helm/vector",
+                           sets={**_PROJECTION_SETS, "tenantProjectionStreamFields[0]": "status&x=1"})
+        assert r.returncode != 0 and "not a plain field name" in r.stderr, r.stderr
 
     @_needs_helm
     def test_allowlist_sanitization_not_denylist(self, repo_root: Path) -> None:
@@ -404,39 +479,39 @@ class TestProjectionEnabledShape:
     @_needs_helm
     def test_template_carries_placeholders_not_tenant_data(self, repo_root: Path) -> None:
         """With logProjection on, the chart ships a TEMPLATE, never a tenant
-        list: the account map, the visibility map and the per-tenant route and
-        sink are the generator's placeholders, and the key is not one Vector
-        would load as a config."""
+        list: the account map and the visibility map are the generator's
+        placeholders, nothing is repeated per tenant, and the key is not one
+        Vector would load as a config."""
         cm = _config_map(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
         assert set(cm["data"]) == {"vector-template.yaml"}, sorted(cm["data"])
         tpl = yaml.safe_load(cm["data"]["vector-template.yaml"])
         assert "account_map = __DA_ACCOUNT_MAP__" in tpl["transforms"]["tenant_project"]["source"]
         assert "visible_map = __DA_VISIBLE_MAP__" in tpl["transforms"]["tenant_project"]["source"]
         assert "account_map = __DA_ACCOUNT_MAP__" in tpl["transforms"]["tenant_stamp_check"]["source"]
-        assert tpl["transforms"]["tenant_route"]["route"] == {
-            "t___DA_ACCOUNT_ID__": ".account_id == __DA_ACCOUNT_ID__"}
-        assert [k for k in tpl["sinks"] if k.startswith("vl_tenant_")] == ["vl_tenant___DA_ACCOUNT_ID__"]
+        # tenant-api refuses the per-tenant marker of charts before 0.16.0.
+        assert "__DA_ACCOUNT_ID__" not in cm["data"]["vector-template.yaml"]
+        assert [k for k in tpl["sinks"] if k.startswith("vl_tenant")] == ["vl_tenant"]
         assert "tenant-alpha" not in cm["data"]["vector-template.yaml"]
 
     @_needs_helm
     def test_only_flagged_ledger_tenants_are_projected(self, repo_root: Path) -> None:
         """The generator's join, on the chart's own template: tenant-gamma holds
         an AccountID in the fixture ledger but leaves `_log_projection` off, so
-        it gets no map entry, no route and no sink (the ledger gives every
-        tenant an id; holding one is not a request to be projected)."""
+        it gets no map entry (the ledger gives every tenant an id; holding one
+        is not a request to be projected). The map is the only place tenants
+        appear: one sink serves them all."""
         cfg = _vector_yaml(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
         vrl = cfg["transforms"]["tenant_project"]["source"]
         assert '"tenant-gamma"' not in vrl
-        assert set(cfg["transforms"]["tenant_route"]["route"]) == {"t_1000", "t_1001"}
-        assert sorted(k for k in cfg["sinks"] if k.startswith("vl_tenant_")) == [
-            "vl_tenant_1000", "vl_tenant_1001"]
+        assert 'account_map = {"tenant-alpha":1000,"tenant-beta":1001}' in vrl, vrl
+        assert sorted(k for k in cfg["sinks"] if k.startswith("vl_tenant")) == ["vl_tenant"]
 
     @_needs_vector
     def test_no_projected_tenant_is_a_valid_platform_only_config(
             self, repo_root: Path, tmp_path: Path) -> None:
         """No tenant projected (the sidecar's empty fallback, or no flag on):
-        the per-tenant route output and sink are dropped and what remains must
-        still load — a route with no output, the platform 0:0 copy unchanged."""
+        the map is empty and the config must still load — tenant_project aborts
+        every row, the platform 0:0 copy is unchanged."""
         confd = tmp_path / "conf.d"
         confd.mkdir()
         (confd / "tenant-alpha.yaml").write_text("tenants:\n  tenant-alpha:\n    _log_projection: disable\n",
@@ -444,8 +519,7 @@ class TestProjectionEnabledShape:
         cm = _config_map(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
         text = _generate(cm["data"]["vector-template.yaml"], confd=confd)
         cfg = yaml.safe_load(text)
-        assert cfg["transforms"]["tenant_route"]["route"] == {}
-        assert not any(k.startswith("vl_tenant_") for k in cfg["sinks"])
+        assert "vl_tenant" in cfg["sinks"]
         assert "account_map = {}" in cfg["transforms"]["tenant_project"]["source"]
         p = tmp_path / "vector.yaml"
         p.write_text(text, encoding="utf-8")
@@ -902,8 +976,10 @@ class TestFederationEvidenceChannel:
             "the tenant projection must fork off demux ONLY — the evidence stream "
             "is platform-only (0:0) and must be unreachable from any tenant partition"
         )
+        assert cfg["transforms"]["tenant_valid"]["inputs"] == ["tenant_project"]
+        assert cfg["transforms"]["tenant_fair"]["inputs"] == ["tenant_valid"]
         for name, sink in cfg["sinks"].items():
-            if name.startswith("vl_tenant_"):
+            if name.startswith("vl_tenant"):
                 assert "federation_evidence" not in sink["inputs"], (
                     f"{name} must not consume the evidence stream"
                 )
