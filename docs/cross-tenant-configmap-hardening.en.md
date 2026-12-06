@@ -134,7 +134,7 @@ rules:
 
 #### NetworkPolicy must admit the apiserver
 
-A `pods/proxy` connection is **the apiserver dialing into the pod**, not traffic from some pod. When the exporter's NetworkPolicy restricts the source (the threshold-exporter chart's `networkPolicy.allowExternal: false` admits only the scraper's pods), that connection is usually not admitted (the exception: an apiserver connecting from the pod's own node, which NetworkPolicy always allows), and patch-config cannot read the pods: before the write that is rc 4 with nothing written; after it, a rollback. When a read fails, patch-config hints at the likely cause from the error (it cannot read the policy, so it can only say "may").
+A `pods/proxy` connection is **the apiserver dialing into the pod**, not traffic from some pod. When the exporter's NetworkPolicy restricts the source (the threshold-exporter chart's `networkPolicy.allowExternal: false` admits only the scraper's pods), that connection is usually not admitted (the exception: an apiserver connecting from the pod's own node, which NetworkPolicy always allows), and patch-config cannot read the pods: before the write that is rc 4 with nothing written; after it, patch-config tries to roll back (if that fails, or another writer changed the key so it is not rolled back, the exit code differs; see [CLI reference, patch-config](cli-reference.en.md#patch-config)). When a read fails, patch-config hints at the likely cause from the error (it cannot read the policy, so it can only say "may").
 
 To verify after tightening, read the same path patch-config reads before a write; it is read-only and writes nothing (applying a value equal to the current one is a no-op that never reads the pods, so it verifies nothing):
 

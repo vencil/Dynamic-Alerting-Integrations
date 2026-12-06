@@ -134,7 +134,7 @@ rules:
 
 #### NetworkPolicy 要放行 apiserver
 
-`pods/proxy` 的連線是 **apiserver 撥進 pod**，不是從哪個 pod 來。exporter 的 NetworkPolicy 收緊來源時（threshold-exporter chart 的 `networkPolicy.allowExternal: false` 只放行 scraper 的 pod），這條連線多半不在放行之列（例外是 apiserver 從 pod 所在節點連入，NetworkPolicy 一律放行），patch-config 就讀不到 pod：寫入前讀不到時 rc 4、什麼都沒寫，寫入後讀不到時回滾。讀不到時 patch-config 會依錯誤內容提示可能的原因（工具讀不到 policy，只能說「可能」）。
+`pods/proxy` 的連線是 **apiserver 撥進 pod**，不是從哪個 pod 來。exporter 的 NetworkPolicy 收緊來源時（threshold-exporter chart 的 `networkPolicy.allowExternal: false` 只放行 scraper 的 pod），這條連線多半不在放行之列（例外是 apiserver 從 pod 所在節點連入，NetworkPolicy 一律放行），patch-config 就讀不到 pod：寫入前讀不到時 rc 4、什麼都沒寫，寫入後讀不到時嘗試回滾（回滾失敗、或已被別人改過而不回滾時結束碼不同，見 [CLI 參考〈patch-config〉](cli-reference.md#patch-config)）。讀不到時 patch-config 會依錯誤內容提示可能的原因（工具讀不到 policy，只能說「可能」）。
 
 收緊之後要驗證，用 patch-config 寫入前讀的同一條路徑，唯讀、不寫任何東西（apply 一個等於現值的值是 no-op，不會讀 pod，驗不到）：
 
