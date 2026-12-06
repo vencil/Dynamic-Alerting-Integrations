@@ -23,9 +23,8 @@ spec:
         prometheus.io/scrape: "true"
         prometheus.io/port: "{{ .Values.service.port }}"
         prometheus.io/path: "/metrics"
-        {{- /* ADR-042: with thresholdConfig.configMaps the names carry the
-               content hash, so a new list changes this pod template by
-               itself. */}}
+        {{- /* ADR-042: with thresholdConfig.configMaps the names carry the content hash, */}}
+        {{- /* so a new list changes this pod template by itself. */}}
         {{- if not (include "threshold-exporter.configMaps" . | fromJsonArray) }}
         # Force rolling restart when config changes
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
@@ -121,9 +120,8 @@ spec:
         emptyDir:
           sizeLimit: {{ include "threshold-exporter.decodeSizeLimit" . }}
       {{- end }}
-      {{- /* The conf.d tree, in both rules modes (operator mode delivers
-             Rule Packs as PrometheusRule CRDs; the exporter still reads
-             conf.d). One definition with the config-validation CronJob:
-             _helpers.tpl. */}}
+      {{- /* The conf.d tree, in both rules modes: operator mode delivers Rule Packs */}}
+      {{- /* as PrometheusRule CRDs, and the exporter still reads conf.d. */}}
+      {{- /* One definition with the config-validation CronJob: _helpers.tpl. */}}
       - name: config
         {{- include "threshold-exporter.configSource" . | nindent 8 }}

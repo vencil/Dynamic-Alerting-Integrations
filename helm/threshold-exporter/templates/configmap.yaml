@@ -3,10 +3,11 @@
        threshold-config from conf.d). Set, this chart renders no ConfigMap
        of its own and the Deployment mounts that one; every other
        thresholdConfig.* value is then not rendered anywhere. */}}
+{{- if not .Values.thresholdConfig.existingConfigMap }}
 {{- /* ADR-042: with thresholdConfig.configMaps the assembler made the
        ConfigMaps; this chart renders none (the guard refuses the list
        together with existingConfigMap). */}}
-{{- if not (or .Values.thresholdConfig.existingConfigMap (include "threshold-exporter.configMaps" . | fromJsonArray)) }}
+{{- if not (include "threshold-exporter.configMaps" . | fromJsonArray) }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -112,4 +113,5 @@ data:
       {{ $tenant }}:
         {{- $overrides | toYaml | nindent 8 }}
   {{- end }}
+{{- end }}
 {{- end }}
