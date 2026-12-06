@@ -78,7 +78,7 @@ silently ignored.
 */}}
 {{- define "federation-gateway.validateRateLimit" -}}
 {{- if hasKey (.Values.rateLimit.perTenant | default dict) "maxDynamicDescriptors" }}
-{{- fail "federation-gateway: rateLimit.perTenant.maxDynamicDescriptors was removed (#4593): the per-tenant table now never evicts, because its keys are the verified tenant ids of tenants that exist. Delete it from your values; if it only comes from an old release's values via --reuse-values, upgrade with --reset-then-reuse-values instead." }}
+{{- fail "federation-gateway: rateLimit.perTenant.maxDynamicDescriptors was removed (#4593): the per-tenant table now never evicts, because its keys are the verified tenant ids of tenants that exist. Delete it from your values. If an earlier release set it, upgrade with --reset-values and pass your other overrides again (--reuse-values and --reset-then-reuse-values both keep it); if it only came from the old chart's default via --reuse-values, --reset-then-reuse-values is enough." }}
 {{- end }}
 {{- end }}
 

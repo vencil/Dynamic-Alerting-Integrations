@@ -35,7 +35,7 @@ import yaml
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
 
-from _helm_gate import HAS_HELM  # noqa: E402
+from _helm_gate import HAS_HELM, helm_required  # noqa: E402
 
 _CHART = _REPO / "helm/federation-gateway"
 _UINT32_MAX = 2**32 - 1
@@ -68,8 +68,9 @@ def _rate_limit_filters(rendered: str) -> dict:
     return found
 
 
-@pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
+@pytest.mark.skipif(not HAS_HELM and helm_required() is None, reason="helm CLI not on PATH")
 def test_per_tenant_table_never_evicts() -> None:
+    assert HAS_HELM, f"helm is required here: {helm_required()}"
     out = _render()
     assert out.returncode == 0, out.stderr
     filters = _rate_limit_filters(out.stdout)
@@ -82,8 +83,9 @@ def test_values_have_no_per_tenant_size_key() -> None:
     assert "maxDynamicDescriptors" not in v["rateLimit"]["perTenant"], v["rateLimit"]["perTenant"]
 
 
-@pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
+@pytest.mark.skipif(not HAS_HELM and helm_required() is None, reason="helm CLI not on PATH")
 def test_a_carried_per_tenant_size_key_fails_the_render() -> None:
+    assert HAS_HELM, f"helm is required here: {helm_required()}"
     out = _render("rateLimit.perTenant.maxDynamicDescriptors=1024")
     assert out.returncode != 0, "render accepted the removed rateLimit.perTenant.maxDynamicDescriptors"
     assert "#4593" in out.stderr and "maxDynamicDescriptors" in out.stderr, out.stderr
