@@ -597,15 +597,21 @@ volumes:
 
 ```yaml
 scrape_configs:
-  # Add to the platform-components job (BYO integration guide, Step 2); keep its
-  # relabel_configs — the platform alerts select job="<Service name>".
+  # Added to the platform-components job (BYO integration guide, Step 2). It also
+  # scrapes the other platform charts over plain HTTP, so switch the scheme for
+  # threshold-exporter alone rather than setting `scheme: https` on the job.
   - job_name: "platform-components"
-    scheme: https
     tls_config:
       ca_file: /etc/prometheus/tls/ca.crt
       # For mTLS, add client cert
       # cert_file: /etc/prometheus/tls/tls.crt
       # key_file: /etc/prometheus/tls/tls.key
+    relabel_configs:
+      # ... the job's existing relabel_configs, unchanged ...
+      - source_labels: [__meta_kubernetes_service_name]
+        regex: threshold-exporter
+        target_label: __scheme__
+        replacement: https
 ```
 
 **Step 4 — Alertmanager HTTP config TLS:**

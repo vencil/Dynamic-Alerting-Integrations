@@ -18,6 +18,12 @@ ADRs (`docs/adr/`) are decision records, not instructions to copy, and
 Prometheus would refuse (a fragment with `...`) cannot be judged, so it may
 not name a platform Service at all — otherwise a broken platform job could
 hide behind the refusal.
+
+What it does not see: a job that reaches a platform Service without keeping
+the platform label or naming its address — selected by Service name or pod
+label, or through `dns_sd_configs` — is not recognised as a platform job, so
+its `job` is not judged. A fragment with no discovery at all (the TLS one in
+for-platform-engineers) is not judged either.
 """
 from __future__ import annotations
 
@@ -81,6 +87,19 @@ def test_the_services_are_the_ones_the_packs_select():
 @pytest.mark.parametrize("path", DOCS, ids=lambda p: p.relative_to(REPO).as_posix())
 def test_every_documented_platform_scrape_keeps_the_contract(path):
     assert gate.platform_scrape_contract(_doc_jobs(path)) == []
+
+
+@pytest.mark.parametrize("path", DOCS, ids=lambda p: p.relative_to(REPO).as_posix())
+def test_no_documented_job_also_keeps_a_platform_service(path):
+    # Each documented job beside the lab's platform job, one at a time: a
+    # doc's snippets may be alternatives (Federation's two tenant modes), so
+    # they are not one config — but every one of them sits beside the platform
+    # job the BYO doc teaches. A second job keeping a platform Service scrapes
+    # it twice and, as the tenant job, rewrites its `job`. (#4553 review F1)
+    (platform,) = [j for j in gate.load_repo_jobs() if j["platform_label"] == "keep"]
+    for job in _doc_jobs(path):
+        if job["platform_label"] != "keep":
+            assert gate._platform_double_scrape([platform, job]) == [], (path.name, job["job"])
 
 
 @pytest.mark.parametrize("path", TEACHING_DOCS, ids=lambda p: p.name)

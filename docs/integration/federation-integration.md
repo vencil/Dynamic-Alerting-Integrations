@@ -103,6 +103,11 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
         action: keep
         regex: "true"
+      # 平台 chart 的 Service 交給 platform-components 抓（裝進 tenant namespace 也一樣），
+      # 否則會被抓兩次、job 被改寫成 tenant-exporters，平台告警失去 target
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: drop
+        regex: "platform"
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
         action: keepequal
         target_label: __meta_kubernetes_endpointslice_port
@@ -121,6 +126,11 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
         action: keep
         regex: "true"
+      # 平台 chart 的 Service 交給 platform-components 抓（裝進 tenant namespace 也一樣），
+      # 否則會被抓兩次、job 被改寫成 tenant-exporters，平台告警失去 target
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: drop
+        regex: "platform"
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
         action: keepequal
         target_label: __meta_kubernetes_endpointslice_port

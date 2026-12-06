@@ -100,6 +100,11 @@ scrape_configs:
         action: keep
         regex: "db-.+"                    # ← 調整為你的 tenant namespace 命名模式
       # 每個 pod 只留 annotation 指定的那個 port（annotation 要寫 pod 實際監聽的 port）
+      # 平台 chart 的 Service 交給 platform-components 抓（裝進 tenant namespace 也一樣），
+      # 否則會被抓兩次、job 被改寫成 tenant-exporters，平台告警失去 target
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: drop
+        regex: "platform"
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
         action: keepequal
         target_label: __meta_kubernetes_endpointslice_port
@@ -211,7 +216,7 @@ scrape_configs:
         target_label: namespace
 ```
 
-> **不要用 Service 位址靜態抓取**（`static_configs` 寫 `threshold-exporter.<ns>.svc:8080`）：那只是一個 target，每次抓到哪個副本由 Service 決定，掛掉的副本看不到，而 `ThresholdExporterTooFewReplicas`（`up == 1` 少於 2 個）會對健康的兩副本一直響。前置條件與 tenant exporter 的 job 相同：Prometheus ≥ 2.41（`keepequal`），ServiceAccount 要有 `discovery.k8s.io` 的 `endpointslices` list／watch 權限。
+> **不要用 Service 位址靜態抓取**（`static_configs` 寫 `threshold-exporter.<ns>.svc:8080`）：那只是一個 target，每次抓到哪個副本由 Service 決定，掛掉的副本看不到，而 `ThresholdExporterTooFewReplicas`（`up == 1` 少於 2 個）會對健康的兩副本一直響。前置條件與 tenant exporter 的 job 相同：Prometheus ≥ 2.41（`keepequal`），ServiceAccount 要能 list／watch `services`、`pods` 與 `discovery.k8s.io` 的 `endpointslices`。
 
 > **提示**：`threshold-exporter` 以 HA ×2 副本部署，兩個副本吐出的指標內容完全一致（基於相同 ConfigMap），所以每個 pod 各是一個 target；規則以 `max by(tenant)` 把副本收成一份。
 

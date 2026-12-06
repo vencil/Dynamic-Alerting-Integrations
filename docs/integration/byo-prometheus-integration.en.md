@@ -100,6 +100,12 @@ scrape_configs:
         action: keep
         regex: "db-.+"                    # ← Adjust to your tenant namespace naming pattern
       # Keep each pod's target on the annotated port only (the annotation must name the port the pod listens on)
+      # Platform chart Services belong to platform-components (even in a tenant
+      # namespace); kept here too, they are scraped twice and their job becomes
+      # tenant-exporters, so the platform alerts lose their target
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: drop
+        regex: "platform"
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
         action: keepequal
         target_label: __meta_kubernetes_endpointslice_port
@@ -212,7 +218,7 @@ scrape_configs:
         target_label: namespace
 ```
 
-> **Do not scrape the Service address statically** (`static_configs` with `threshold-exporter.<ns>.svc:8080`): that is one target, each scrape lands on whichever replica the Service picks, a dead replica is invisible, and `ThresholdExporterTooFewReplicas` (fewer than 2 targets at `up == 1`) fires for a healthy pair. Prerequisites are the same as for the tenant exporter job: Prometheus ≥ 2.41 (`keepequal`), and `list`/`watch` on `discovery.k8s.io` `endpointslices` for its ServiceAccount.
+> **Do not scrape the Service address statically** (`static_configs` with `threshold-exporter.<ns>.svc:8080`): that is one target, each scrape lands on whichever replica the Service picks, a dead replica is invisible, and `ThresholdExporterTooFewReplicas` (fewer than 2 targets at `up == 1`) fires for a healthy pair. Prerequisites are the same as for the tenant exporter job: Prometheus ≥ 2.41 (`keepequal`), and `list`/`watch` on `services`, `pods` and `discovery.k8s.io` `endpointslices` for its ServiceAccount.
 
 > **Tip**: `threshold-exporter` is deployed as HA ×2 replicas emitting identical metrics (based on the same ConfigMap), so each pod is a target of its own; the rules fold the replicas into one with `max by(tenant)`.
 

@@ -99,6 +99,12 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
         action: keep
         regex: "true"
+      # Platform chart Services belong to platform-components (even in a tenant
+      # namespace); kept here too, they are scraped twice and their job becomes
+      # tenant-exporters, so the platform alerts lose their target
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: drop
+        regex: "platform"
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
         action: keepequal
         target_label: __meta_kubernetes_endpointslice_port
@@ -117,6 +123,12 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
         action: keep
         regex: "true"
+      # Platform chart Services belong to platform-components (even in a tenant
+      # namespace); kept here too, they are scraped twice and their job becomes
+      # tenant-exporters, so the platform alerts lose their target
+      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
+        action: drop
+        regex: "platform"
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]
         action: keepequal
         target_label: __meta_kubernetes_endpointslice_port
