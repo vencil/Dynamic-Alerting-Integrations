@@ -324,10 +324,8 @@ jobs:
           #     unguarded in CI.
           #   * threshold-observed-map-drift-check — its tests/lint/ test
           #     (#3017) pins the exit codes on stubs, not the shipped tree.
-          #   * metric-dictionary-check — its live-repo test accepted exit
-          #     code 1 (this PR tightens that to 0), so even Python Tests
-          #     could not have caught a red gate.
-          # All three scan a fixed surface and run in under 3s, so the usual
+          # (A third, metric-dictionary-check, went with the dictionary, #4519.)
+          # Both scan a fixed surface and run in under 3s, so the usual
           # "too expensive for the ungated leg" argument does not apply.
           pre-commit run vmalert-coverage-check --all-files
           # #3833: rule packs read only what their query-exporter config serves.
@@ -341,7 +339,6 @@ jobs:
           # #978: same fixed surface and cost as vmalert-coverage-check above.
           pre-commit run percent-render-pinned-check --all-files
           pre-commit run threshold-observed-map-drift-check --all-files
-          pre-commit run metric-dictionary-check --all-files
           pre-commit run structure-check --all-files
           pre-commit run routing-profiles-check --all-files
           # #880: conf.d tenant YAML vs tenant-config schema (liveness-typo guard).
@@ -483,7 +480,7 @@ jobs:
           # otherwise build three up front).
           VIBE_TEST_GO_BINARIES: skip
         run: |
-          pip install pytest pathspec -c requirements/ci-constraints.txt
+          pip install pytest pathspec cmarkgfm -c requirements/ci-constraints.txt
           python -m pytest tests/lint/test_check_iac_vibe_rules.py -q -rs
 
   lint-rule-packs:
@@ -1624,7 +1621,7 @@ jobs:
         # already installs it, but this job did not, and the wiring assertions live
         # here. VIBE_REQUIRE_PRE_COMMIT above makes its absence a failure
         # rather than a silent skip.
-        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pymdown-extensions mkdocs -c requirements/ci-constraints.txt
+        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown cmarkgfm pymdown-extensions mkdocs -c requirements/ci-constraints.txt
 
       # There is deliberately NO separate collect-only step before the real
       # run: it collected the same tree a second time (~30s of the job's
@@ -2311,10 +2308,26 @@ jobs:
         run: npm run build
 
       - name: Enforce portal bundle size budget (TRK-232a)
-        # Per-tool 100 KB / shared chunk 200 KB / total 4 MB.
+        # Per-tool 100 KB / shared chunk 200 KB / stylesheet 150 KB
+        # (tailwind.css and every CSS a portal page loads, #4530) / total 4 MB.
         # Calibrated headroom over current sizes — catches accidents
         # (full lodash bundle, etc.) without chasing micro-optimization.
         run: python3 scripts/tools/lint/check_portal_bundle_size.py --ci
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - name: Third-party loads in the built bundles (#4527)
+        # The only leg that has dist: here a missing dist fails instead of
+        # skipping. The CSP check, the boundary, runs with the Python tests.
+        env:
+          PORTAL_DIST_REQUIRED: '1'
+          VIBE_TEST_GO_BINARIES: skip
+        run: |
+          pip install pytest pyyaml -c requirements/ci-constraints.txt
+          python -m pytest -q tests/shared/test_portal_third_party_origins.py -k built_bundles
 
       - name: Run Vitest unit tests
         working-directory: tools/portal

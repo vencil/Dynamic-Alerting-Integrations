@@ -614,9 +614,13 @@ groups:
       # tenant — is silently ignored until the tree is fixed.
       # da_config_scan_failures_total{reason} counts each failed
       # watch-path scan (reason ∈ {duplicate_tenant, walk_error,
-      # root_unreadable, empty_tree}, a closed set; all pre-initialised
-      # at 0; #2592 added the last two — a root that cannot be listed and
-      # a tree with no usable file used to count as clean scans). Both
+      # root_unreadable, empty_tree, mount_decode, encoded_mount}, a closed
+      # set; all pre-initialised at 0; #2592 added root_unreadable and
+      # empty_tree — a root that cannot be listed and a tree with no usable
+      # file used to count as clean scans; #4477 split mount_decode and
+      # encoded_mount — the path-encoded ConfigMap mount failing to decode,
+      # or carrying the marker without -config-decode-dir — out of
+      # walk_error). Both
       # directory modes: the flat mode (no _defaults.yaml) rejects them
       # in its per-tick change check too and freezes the same way.
       #
@@ -690,7 +694,13 @@ groups:
             directory. root_unreadable = it exists but cannot be listed
             (permissions; log "cannot list config directory").
             empty_tree = it holds no usable config file (all deleted, or
-            none readable — see da_config_unreadable_files). Once the
+            none readable — see da_config_unreadable_files).
+            mount_decode = -config-decode-dir could not decode the
+            path-encoded ConfigMap mount (log "decode the ConfigMap
+            mount ..."). encoded_mount = the mount carries the
+            path-encoding marker but the exporter runs without
+            -config-decode-dir: turn the chart's thresholdConfig.pathEncoded
+            on. Once the
             cause is fixed the next tick reloads the
             tree (pending edits included), no restart needed, and the
             alert resolves once that tick's successful scan is scraped.
@@ -3022,7 +3032,8 @@ groups:
       # read is not the ledger (a restore of an older backup, a hand edit, the
       # wrong ConfigMap) and writing it would send a tenant's rows into another
       # tenant's partition. render: the chart's template cannot be filled (a
-      # chart bug). Either is refused on every run until fixed, so `for: 0m`.
+      # chart bug). too_large: the result is over the ConfigMap limit (#4489).
+      # Each is refused on every run until fixed, so `for: 0m`.
       - alert: LogProjectionResultRefused
         expr: |
           sum without (instance, pod, tenant) (
@@ -3044,7 +3055,9 @@ groups:
             the one the generator wrote from (a restored older backup, a hand
             edit, another ConfigMap) before anything else; the generator log
             names the tenant and both ids. render: the chart's config template
-            cannot be filled — a chart bug. See the generator log
+            cannot be filled — a chart bug. too_large: the result is over the
+            1 MiB a ConfigMap may hold (LogProjectionOutputNearLimit warns
+            before). See the generator log
             (`kubectl logs deploy/<vector>-log-projection`).
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
@@ -3071,6 +3084,36 @@ groups:
             else writes that ConfigMap (a second generator, a hand edit); an
             API error is in the generator log
             (`kubectl logs deploy/<vector>-log-projection`).
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+      # The output ConfigMap is filling up (#4489). The API server admits at
+      # most 1 MiB in one ConfigMap and every projected tenant adds about
+      # 2.9 KB (~340 tenants with the chart's template). Past the limit the
+      # generator refuses its result (LogProjectionResultRefused,
+      # reason=too_large) and tenants whose flag changes no longer get or
+      # lose their copy. The limit comes from the generator
+      # (output_limit_bytes), so the rule holds no copy of it; before the first
+      # measurement both are 0 and 0/0 is NaN, which never fires. 85% leaves
+      # roughly 50 tenants of room; growth is slow, so `for: 30m`.
+      - alert: LogProjectionOutputNearLimit
+        expr: |
+          max without (instance, pod, tenant) (
+            da_log_projection_output_bytes / da_log_projection_output_limit_bytes
+          ) > 0.85
+        for: 30m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "Vector's tenant log projection output in {{ $labels.namespace }} is at {{ $value | humanizePercentage }} of the ConfigMap limit"
+          description: |
+            The log-projection generator's output ConfigMap in
+            {{ $labels.namespace }} would hold {{ $value | humanizePercentage }}
+            of the 1 MiB a ConfigMap may hold. Past the limit every new
+            result is refused (LogProjectionResultRefused, reason=too_large)
+            and the last config stays in force: tenants that turn
+            `_log_projection` on get no copy, and tenants that turn it off
+            keep theirs. Act before then; see the runbook.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
       # A Vector pod that does not run the config the generator wrote. Each
@@ -3169,6 +3212,52 @@ groups:
             pullable (a tenant-api tag not yet published, or no credentials);
             a crash loop, the generator log
             (`kubectl logs deploy/<vector>-log-projection --previous`).
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
+
+      # The generator is deployed but not seen (#4488): no available replica
+      # (Pending on a nodeSelector, a taint, a quota — a pod with no container
+      # yet, which LogProjectionGeneratorStuck cannot see), or running but not
+      # scraped (its Service, ServiceMonitor or NetworkPolicy). Every other
+      # LogProjection* alert reads the generator's own series, so with none
+      # they are all silent. Keyed on the Deployment kube-state-metrics
+      # reports: with logProjection off there is none and nothing fires. The
+      # `up` arm needs `namespace` on the scrape, which both paths write (the
+      # scrape gate's PLATFORM-NAMESPACE). It matches on `namespace` alone:
+      # `up` of a platform job need not carry `da_cluster` where it meets
+      # kube-state-metrics (ADR-006; check_cluster_identity's PLATFORM_JOBS),
+      # so a generator scraped in one cluster also covers that namespace in
+      # another. The replica arm is kube-state-metrics on both sides and
+      # stays per cluster.
+      - alert: LogProjectionGeneratorAbsent
+        expr: |
+          (
+            max by (namespace, da_cluster) (kube_deployment_spec_replicas{deployment="vector-log-projection"}) > 0
+            unless on (namespace, da_cluster)
+            max by (namespace, da_cluster) (kube_deployment_status_replicas_available{deployment="vector-log-projection"}) > 0
+          )
+          or
+          (
+            max by (namespace, da_cluster) (kube_deployment_spec_replicas{deployment="vector-log-projection"}) > 0
+            unless on (namespace)
+            max by (namespace) (up{job="vector-log-projection-metrics"}) > 0
+          )
+        for: 15m
+        labels:
+          severity: critical
+          alert_source: platform
+        annotations:
+          summary: "Vector's log-projection generator is not running or not scraped ({{ $labels.namespace }}) — no projection alert can fire"
+          description: |
+            The log-projection generator in {{ $labels.namespace }} has had no
+            available replica, or no scrape of its metrics answering, for 15
+            minutes. The other LogProjection* alerts read its metrics, so they
+            cannot fire. With no replica, Vector pods keep the last config it
+            wrote and tenant partitions follow neither the ledger nor conf.d;
+            a running one that is only not scraped may still be writing. A
+            pod stuck Pending is in `kubectl describe pod` (nodeSelector,
+            taint, quota); a running one not scraped is its Service
+            `<vector>-log-projection-metrics`, the ServiceMonitor, or the
+            NetworkPolicy admitting Prometheus on port 9599.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
       # A Vector pod that cannot start (#4212 review). A running pod keeps its

@@ -526,10 +526,10 @@ issue；在那之前，可行的替代是在你自己的 CI 裡把各團隊的 `
 
 ```bash
 # 合併多團隊的 conf.d/ 到統一輸出
+# （不需要也沒有 --validate：da-guard 驗證會點名的檔在組裝前一律拒絕、結束碼 2，#3206）
 python3 scripts/tools/ops/assemble_config_dir.py \
   --sources team-dba/conf.d,team-app/conf.d,team-infra/conf.d \
-  --output build/merged-config-dir \
-  --validate
+  --output build/merged-config-dir
 ```
 
 ⚠️ **需要 da-guard**（[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）：租戶唯一性檢查經 `validate-config` 讀 conf.d，來源與輸出目錄也都經 `da-guard parse-tree` 讀（與 exporter 同一種讀法；有 da-guard 驗證會點名的路徑時在組裝前拒絕，#3206）。先 `make da-guard-build`、設 `DA_GUARD_BINARY=$PWD/.build/da-guard`（或改用 `make sharded-assemble`，它會自己建）；沒有時結束碼 2。
@@ -538,7 +538,7 @@ python3 scripts/tools/ops/assemble_config_dir.py \
 
 **來源可以是分層的**：每個來源子目錄裡的檔放到輸出的相同相對路徑，根目錄與子目錄的 `_defaults.yaml` 照原樣繼承（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）。根目錄的平台檔（`_defaults`、`_profiles`）兩個來源都有時第一個來源勝出（照舊）；其他同一路徑兩個來源內容不同（子目錄 `_defaults.yaml` 也算）就是衝突、結束碼 1。輸出是一個目錄；要部署成 ConfigMap，再對它跑 `make configmap-assemble`，子目錄檔會以路徑編碼的 key 出貨，由 exporter 解碼（chart 值 `thresholdConfig.pathEncoded`，預設開啟）（見 [GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)）。不要把同一棵 conf.d 的子目錄拆成多個來源：那樣會丟掉根目錄的 `_defaults.yaml`，子目錄的 `_defaults.yaml` 變成同層每個租戶的預設值。
 
-⚠️ **這支工具不會清空 `--output`。** 它只複製進去，所以在 CI 裡反覆寫同一個目錄時，上一輪的載體會留著——**exporter 也會讀它們**。後果有兩種：來源端下架的租戶不會從產物消失（工具會列出這些殘留並把它們算進租戶唯一性的判定，但仍然組裝並回 0）；而拒絕的那一輪雖然不寫新東西，上一輪那份**完整、可 apply 的產物仍在原地**。建議每輪先清空輸出目錄，或把它視為只增不減。
+⚠️ **這支工具不會清空 `--output`。** 它只複製進去，所以在 CI 裡反覆寫同一個目錄時，上一輪的載體會留著——**exporter 也會讀它們**。後果有兩種：來源端下架的租戶不會從產物消失（工具會列出這些殘留並把它們算進租戶唯一性的判定，`--output` 子目錄裡的也算——輸出是一棵樹、`configmap-assemble` 整棵出貨——但仍然組裝並回 0）；而拒絕的那一輪雖然不寫新東西，上一輪那份**完整、可 apply 的產物仍在原地**。建議每輪先清空輸出目錄，或把它視為只增不減。
 
 ## 7. 故障排查
 

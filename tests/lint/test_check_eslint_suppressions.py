@@ -30,6 +30,7 @@ _LINT_DIR = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "lint"
 sys.path.insert(0, str(_LINT_DIR))
 
 import check_eslint_suppressions as cps  # noqa: E402
+from _bypass_shapes import issue_table  # noqa: E402
 
 RULE = "da/no-tailwind-palette"
 _PORTAL = Path(__file__).resolve().parents[2] / "tools" / "portal"
@@ -380,7 +381,8 @@ def test_bypass_is_read_from_pr_body_file(repo, capsys, tmp_path):
     "bypass-lint: palette-exemption — the code preview is dark on purpose\n",
     "bypass-lint: palette-exemption\n",
     "bypass-lint: codename-leak\nreason: an ADR cites a codename as history\n",
-], ids=["no-tag", "one-line", "no-reason", "other-lint"])
+    *issue_table("palette-exemption").values(),  # #4442
+], ids=["no-tag", "one-line", "no-reason", "other-lint", *issue_table("x")])
 def test_missing_or_malformed_bypass_does_not_pass(repo, capsys, monkeypatch, body):
     base = _grown(repo, "a")
     monkeypatch.setenv("PR_BODY", body)
@@ -684,3 +686,121 @@ def test_removing_the_palette_rule_from_a_legacy_base_fails(repo, capsys, monkey
     rc, out = _run(base, capsys)
     assert rc == 1, out
     assert "bypass-lint: palette-exemption" in out
+
+
+# --- per report, not per count (#4476): a swap within a file and rule ---
+
+#: Per rule, a second offending value of the same rule (OFFENDERS has the first).
+SWAPS = {
+    "da/no-tailwind-palette": 'export const b = "bg-black";\n',
+    "da/no-hardcoded-hex": 'export const c = "#123abc";\n',
+    "da/no-hardcoded-px": "export const el = <div style={{ padding: '14px' }} />;\n",
+    "da/no-saturated-text-token": "export const s = { color: 'var(--da-color-warning)' };\n",
+}
+
+
+def test_swaps_cover_every_ratcheted_rule():
+    assert set(SWAPS) == set(cps.load_ratchet())
+
+
+@needs_eslint
+@pytest.mark.parametrize("rule", sorted(SWAPS))
+def test_a_report_swapped_for_another_fails_at_the_same_count(repo, capsys, rule):
+    """One report removed, a different one of the same rule added in the same
+    file: the suppressions count does not move, the report does."""
+    line = OFFENDERS[rule][0]
+    base = _base(repo, {"src/a.jsx": {rule: {"count": 1}}},
+                 {"tools/portal/src/a.jsx": BODY + line})
+    _write(repo, "tools/portal/src/a.jsx", SWAPS[rule] + BODY)
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert f"tools/portal/src/a.jsx: new {rule} report not in the diff base:" in out
+    assert "count rose" not in out
+
+
+@needs_eslint
+def test_the_message_names_the_new_value(repo, capsys):
+    base = _base(repo, {"src/a.jsx": 1}, {"tools/portal/src/a.jsx": 'export const b = "bg-white";\n'})
+    _write(repo, "tools/portal/src/a.jsx", 'export const b = "bg-black";\n')
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "'bg-black'" in out and "'bg-white'" not in out
+
+
+@needs_eslint
+def test_the_same_value_moved_within_the_file_passes(repo, capsys):
+    """Known limit (ADR-013): a report keeps its message when it moves."""
+    line = OFFENDERS["da/no-hardcoded-hex"][0]
+    base = _base(repo, {"src/a.jsx": {"da/no-hardcoded-hex": {"count": 1}}},
+                 {"tools/portal/src/a.jsx": line + BODY})
+    _write(repo, "tools/portal/src/a.jsx", BODY + line)
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+
+
+@needs_eslint
+def test_a_value_swapped_on_an_exempted_line_is_exemption_growth(repo, capsys, monkeypatch):
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": DIRECTIVE + 'export const b = "bg-white";\n'})
+    _write(repo, "tools/portal/src/a.jsx", DIRECTIVE + 'export const b = "bg-black";\n')
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "tools/portal/src/a.jsx: 1 -> 1 suppressed" in out
+    assert "not exempted at the base:" in out and "'bg-black'" in out
+    monkeypatch.setenv("PR_BODY", BYPASS)
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+
+
+# --- a rule widened by the change (#4476): its new reports in old code ---
+
+WIDENED = "const styles = { td: { padding: '12px' } };\n"
+
+
+@needs_eslint
+def test_a_rise_the_base_text_already_has_under_the_new_rules_is_a_note(repo, capsys):
+    """The base suppressions predate the wider rule (count 0); the file did not
+    change; under this change's rules its base text has the report."""
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": WIDENED + BODY})
+    _write(repo, cps.SUPPRESSIONS_REL,
+           _supp({"src/a.jsx": {"da/no-hardcoded-px": {"count": 1}}}))
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert ("src/a.jsx: da/no-hardcoded-px count rose 0 -> 1; the file did not change and "
+            "its text already has 1") in out
+
+
+@needs_eslint
+def test_a_widened_rise_in_a_changed_file_does_not_claim_old_code(repo, capsys):
+    """The same value moved within a changed file looks exactly like the
+    widening: the note must not call it old code, and asks for the diff."""
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": WIDENED + BODY})
+    _write(repo, "tools/portal/src/a.jsx", BODY + WIDENED)
+    _write(repo, cps.SUPPRESSIONS_REL,
+           _supp({"src/a.jsx": {"da/no-hardcoded-px": {"count": 1}}}))
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "src/a.jsx: da/no-hardcoded-px count rose 0 -> 1, no more than the base text" in out
+    assert "cannot be told apart: check its diff" in out
+    assert "not new code" not in out
+
+
+@needs_eslint
+def test_a_rise_above_what_the_base_text_has_still_fails(repo, capsys):
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": WIDENED + BODY})
+    _write(repo, cps.SUPPRESSIONS_REL,
+           _supp({"src/a.jsx": {"da/no-hardcoded-px": {"count": 2}}}))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "src/a.jsx: da/no-hardcoded-px count rose 0 -> 2 against the diff base" in out
+
+
+@needs_eslint
+def test_a_widened_rule_does_not_excuse_new_code_in_the_same_file(repo, capsys):
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": WIDENED + BODY})
+    _write(repo, "tools/portal/src/a.jsx",
+           WIDENED + "const fooStyle = { margin: 8 };\n" + BODY)
+    _write(repo, cps.SUPPRESSIONS_REL,
+           _supp({"src/a.jsx": {"da/no-hardcoded-px": {"count": 2}}}))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "new da/no-hardcoded-px report not in the diff base: hardcoded px '8px' in margin" in out

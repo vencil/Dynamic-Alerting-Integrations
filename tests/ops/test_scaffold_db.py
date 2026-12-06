@@ -4,7 +4,6 @@
 涵蓋：
 - RULE_PACKS 目錄：所有 DB 類型具備必要鍵和結構
 - 非互動模式為各 DB 類型生成正確的租戶 YAML
-- metric dictionary 條目存在於所有 DB 類型
 - Rule pack YAML 檔案遵循三層組結構
 - ConfigMap ↔ Rule Pack 同步漂移偵測
 - N:1 命名空間映射 (relabel snippets)
@@ -255,36 +254,6 @@ class TestNamespaceMapping:
             with open(os.path.join(tmpdir, "scaffold-report.txt"), encoding="utf-8") as f:
                 content = f.read()
             assert "relabel" in content.lower()
-
-
-# ── Metric Dictionary ────────────────────────────────────────────────
-# (prefix, min_count, golden_metric)
-
-METRIC_DICT_CASES = [
-    ("oracledb_", 3, "oracledb_sessions_active"),
-    ("db2_", 3, "db2_connections_current"),
-    ("ClickHouse", 3, "ClickHouseProfileEvents_Query"),
-    ("kafka_", 3, "kafka_consumergroup_lag_sum"),  # #4451, #4479: entries removed
-    ("rabbitmq_", 5, "rabbitmq_queue_messages_ready"),
-]
-
-
-class TestMetricDictionary:
-    """Verify metric-dictionary.yaml has entries for all DB types."""
-
-    @pytest.mark.parametrize("prefix,min_count,golden_metric", METRIC_DICT_CASES,
-                             ids=[c[0].rstrip("_") for c in METRIC_DICT_CASES])
-    def test_entries_exist(self, metric_dictionary, prefix, min_count, golden_metric):
-        """Dictionary 至少有 min_count 筆 prefix 開頭的項目。"""
-        keys = [k for k in metric_dictionary if k.startswith(prefix)]
-        assert len(keys) >= min_count, f"Only {len(keys)} {prefix}* entries"
-
-    @pytest.mark.parametrize("prefix,min_count,golden_metric", METRIC_DICT_CASES,
-                             ids=[c[0].rstrip("_") for c in METRIC_DICT_CASES])
-    def test_golden_metric_has_golden_rule(self, metric_dictionary, prefix, min_count, golden_metric):
-        """Golden metric 有 golden_rule mapping。"""
-        entry = metric_dictionary.get(golden_metric, {})
-        assert "golden_rule" in entry, f"Missing golden_rule for {golden_metric}"
 
 
 # ── Rule Pack YAML Validation ────────────────────────────────────────

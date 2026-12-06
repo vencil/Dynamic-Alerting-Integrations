@@ -180,11 +180,12 @@ func copyTree(t *testing.T, src string) string {
 	return dst
 }
 
-// ageTree sets every file's mtime well past TreeScanMtimeGuard, so a scan
-// with a prior takes the fast-path for each.
+// ageTree sets every file's mtime well past TreeScanMtimeGuard before
+// fixedNow, so a scan with a prior and the tests' clock (scanAt) takes the
+// fast-path for each.
 func ageTree(t *testing.T, root string) {
 	t.Helper()
-	past := time.Now().Add(-time.Hour)
+	past := fixedNow.Add(-time.Hour)
 	err := filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() {
 			return err
@@ -206,7 +207,7 @@ func warmScanOf(t *testing.T, root string) *TreeScan {
 		t.Fatal(err)
 	}
 	prior.ReleaseData()
-	warm, err := ScanDirTree(root, prior, nil, discardLogger)
+	warm, err := scanAt(root, prior, nil, discardLogger)
 	if err != nil {
 		t.Fatal(err)
 	}

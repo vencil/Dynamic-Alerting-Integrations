@@ -10,12 +10,20 @@
  * stdin:  [{key, filePath, text}]  filePath under tools/portal (picks the
  *                                  config block: parser, processor, rules);
  *                                  text null = the file is not UTF-8
- * stdout: [{key, skipped, directives: [{rule, line, reason, count}], fatal}]
+ * stdout: [{key, skipped, directives: [{rule, line, reason, count, messages}],
+ *          reports: [{rule, message}], fatal}]
  *         one per input; skipped = ESLint lints that path with none of the
  *         ratcheted rules (ignored, or no config block turns one on), which
  *         is the scope's one definition; count = how many reports of that
- *         rule the directive suppressed on that line; fatal is ESLint's parse
- *         error for that text (or "not UTF-8" for an in-scope file), or null
+ *         rule the directive suppressed on that line, messages = their
+ *         texts; reports = every report of a ratcheted rule that no
+ *         directive suppressed (the ones bulk suppressions hold), by its
+ *         message, which names the value (`'bg-red-50'`, `'#3b82f6'`,
+ *         `'12px' in padding`) and not the position (#4476: the diff check
+ *         compares these per file and rule, so a report removed in one place
+ *         does not pay for a different one added in another); fatal is
+ *         ESLint's parse error for that text (or "not UTF-8" for an in-scope
+ *         file), or null
  * exit 3 when ESLint is not installed under tools/portal (make portal-deps).
  */
 import { dirname, resolve } from 'node:path';
@@ -46,16 +54,16 @@ for (const { key, filePath, text } of items) {
   const abs = resolve(PORTAL, filePath);
   const config = (await eslint.isPathIgnored(abs)) ? undefined : await eslint.calculateConfigForFile(abs);
   if (![...RULES].some((r) => config?.rules?.[r]?.[0] === 2)) {
-    out.push({ key, skipped: true, directives: [], fatal: null });
+    out.push({ key, skipped: true, directives: [], reports: [], fatal: null });
     continue;
   }
   if (text === null) {
-    out.push({ key, skipped: false, directives: [], fatal: 'not UTF-8' });
+    out.push({ key, skipped: false, directives: [], reports: [], fatal: 'not UTF-8' });
     continue;
   }
   const [result] = await eslint.lintText(text, { filePath: abs, warnIgnored: false });
   if (!result) {
-    out.push({ key, skipped: false, directives: [], fatal: `${filePath}: ESLint returned no result` });
+    out.push({ key, skipped: false, directives: [], reports: [], fatal: `${filePath}: ESLint returned no result` });
     continue;
   }
   const fatal = result.messages.find((m) => m.fatal);
@@ -68,11 +76,19 @@ for (const { key, filePath, text } of items) {
     const directive = m.suppressions.find((s) => s.kind === 'directive');
     if (!directive) continue;
     const id = `${m.ruleId}\0${m.line}\0${directive.justification}`;
-    const entry = seen.get(id) ?? { rule: m.ruleId, line: m.line, reason: directive.justification, count: 0 };
+    const entry = seen.get(id)
+      ?? { rule: m.ruleId, line: m.line, reason: directive.justification, count: 0, messages: [] };
     entry.count += 1;
+    entry.messages.push(m.message);
     seen.set(id, entry);
   }
   const directives = [...seen.values()];
-  out.push({ key, skipped: false, directives, fatal: fatal ? `${fatal.line}:${fatal.column} ${fatal.message}` : null });
+  const reports = result.messages
+    .filter((m) => RULES.has(m.ruleId))
+    .map((m) => ({ rule: m.ruleId, message: m.message }));
+  out.push({
+    key, skipped: false, directives, reports,
+    fatal: fatal ? `${fatal.line}:${fatal.column} ${fatal.message}` : null,
+  });
 }
 process.stdout.write(JSON.stringify(out));

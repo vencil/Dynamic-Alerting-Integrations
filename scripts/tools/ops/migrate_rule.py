@@ -74,7 +74,7 @@ from _lib_python import (  # noqa: E402
 from _lib_output import OutputWriteError, check_writable_artifact  # noqa: E402  (#4250)
 from _lib_exitcodes import die_caller_error  # noqa: E402
 from _lib_label import safe_label  # noqa: E402
-from _lib_io import exit_on_yaml_file_error, find_metric_dictionary, load_yaml_file  # noqa: E402
+from _lib_io import exit_on_yaml_file_error  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 import _lib_input  # noqa: E402  (#4040: the rule file is read once, here)
 import _lib_metric_sources  # noqa: E402  (#4226: how each metric is pinned)
@@ -177,29 +177,6 @@ def cluster_grouping_note(groupings):
     return (f"原式子的 {'、'.join(groupings)} 不保留 {CLUSTER_IDENTITY_LABEL}：在持有多個叢集資料的 "
             f"Prometheus 上會配對或合併不同叢集的同名序列（on() 可能 many-to-many）。"
             f"兩邊都帶 {CLUSTER_IDENTITY_LABEL} 才補上，請人工確認；工具不改寫")
-
-
-# ============================================================
-# Metric Dictionary: 載入外部啟發式字典
-# ============================================================
-
-def load_metric_dictionary(script_dir=None):
-    """載入 metric-dictionary.yaml 啟發式字典。
-
-    沒給 script_dir 時，映像佈局（與工具同層）與 repo 佈局（scripts/tools/，
-    工具在 ops/ 子目錄）都找；先前只找工具同層，repo 佈局下字典恆為空
-    （issue 1513）。
-    """
-    if script_dir is None:
-        dict_path = find_metric_dictionary(str(_THIS_DIR))
-    else:
-        dict_path = str(Path(script_dir) / "metric-dictionary.yaml")
-    if dict_path and os.path.exists(dict_path):
-        # #4064: the one reading of a YAML file (strict: a key given twice
-        # is refused, YamlFileError naming the file), as analyze-gaps reads
-        # the same dictionary.
-        return load_yaml_file(dict_path, default={}) or {}
-    return {}
 
 
 # ============================================================

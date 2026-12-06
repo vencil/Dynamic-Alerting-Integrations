@@ -1,7 +1,7 @@
 package config
 
 // #1981: /simulate refuses what the exporter would drop on load. Each case
-// builds the same tree on disk and asks the exporter's own load (LoadDir) for
+// builds the same tree on disk and asks the exporter's own load (LoadDirAt) for
 // its verdict, so "simulate rejects" is checked against "the real path skips
 // the file" rather than against a hand-kept list.
 
@@ -27,8 +27,8 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 		tenant string
 		// wantErr: substrings the error must carry ("" = must succeed).
 		wantErr []string
-		// wantFailed: the scan key LoadDir reports in parseFailed for the
-		// same tree ("" = LoadDir must report none).
+		// wantFailed: the scan key LoadDirAt reports in parseFailed for the
+		// same tree ("" = LoadDirAt must report none).
 		wantFailed string
 		// wantVal: simulated effective mysql_connections on success.
 		wantVal any
@@ -140,9 +140,9 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 			}
 			files[tenantKey] = tc.tenant
 			dir := writeSimProfileTree(t, files)
-			_, parseFailed, lerr := LoadDir(dir, log.New(io.Discard, "", 0))
+			_, parseFailed, lerr := LoadDirAt(dir, log.New(io.Discard, "", 0), fixedNow)
 			if lerr != nil {
-				t.Fatalf("LoadDir: %v", lerr)
+				t.Fatalf("LoadDirAt: %v", lerr)
 			}
 			wantFailed := tc.wantFailed
 			if wantFailed == "tx.yaml" {

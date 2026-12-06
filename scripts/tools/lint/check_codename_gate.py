@@ -63,7 +63,7 @@ Usage:
 
 Bypass (per lint-policy.md §4): add to PR body
     bypass-lint: codename-gate
-    reason: <≥30 words explaining why this is legitimate>
+    reason: <why this is legitimate, on this same line>
 
 Exit codes:
     0  no hard violations (or bypass matched with audit-trail warning)
@@ -91,7 +91,7 @@ if hasattr(sys.stdout, "reconfigure"):
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
-from _lint_helpers import parse_bypass_tag  # noqa: E402
+from _lint_helpers import bypass_template, parse_bypass_tag  # noqa: E402
 
 # Reuse Layer 1's scope + hygiene infrastructure verbatim so the two gates can
 # never drift apart on *which* files count as customer-facing.
@@ -490,10 +490,9 @@ def main() -> int:
         f"FAIL {hard} hard violation(s).\n"
         "  Internal codenames belong in CHANGELOG.md / docs/internal/** only.\n"
         "  Register new proper nouns in docs/glossary.md (see section header).\n"
-        "  Intentional? add to PR body:\n"
-        "    bypass-lint: codename-gate\n"
-        "    reason: <≥30 words>\n"
-        "  See docs/internal/lint-policy.md §4."
+        "  Intentional? add to PR body:"
+        + bypass_template("codename-gate", "why this is legitimate, on this same line")
+        + "  See docs/internal/lint-policy.md §4."
     )
     return EXIT_VIOLATION if args.ci else EXIT_OK
 

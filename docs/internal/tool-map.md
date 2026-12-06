@@ -147,9 +147,11 @@ lang: zh
 | `check_bilingual_annotations.py` | check_bilingual_annotations.py |
 | `check_bilingual_content.py` | 雙語內容一致性 lint |
 | `check_bilingual_structure.py` | ZH/EN 文件結構同步 lint |
+| `check_blocker_tracking_open.py` | registry 的 blocker 要指向開著的票（#4534）。 |
 | `check_build_completeness.py` | build.sh ↔ COMMAND_MAP 雙向同步檢查。 |
 | `check_changelog_no_tbd.py` | Detect TBD/TODO placeholders in CHANGELOG (Self-review Gap A.c). |
 | `check_changelog_tag_parity.py` | CHANGELOG release headings match the git tags. |
+| `check_chart_image_flags.py` | Chart image-flag gate: the pinned exporter image must register every default chart flag (#4477). |
 | `check_chart_package_contents.py` | assert what a packaged Helm chart .tgz actually contains (#1755). |
 | `check_chart_pull_surface.py` | Every chart we TELL customers to pull must be a chart we actually push. |
 | `check_chart_ship_surface.py` | a shipping chart's root files must be declared SHIP or .helmignore'd (#1755). |
@@ -203,7 +205,6 @@ lang: zh
 | `check_log_egress_policy.py` | #566 batch D (T4-1/T4-2) egress allowlist gate. |
 | `check_makefile_targets.py` | 自動化入口與 DX 工具聯動檢查 |
 | `check_md_yaml_drift.py` | Markdown 內 YAML 範例與 Schema 漂移偵測 |
-| `check_metric_dictionary.py` | Metric Dictionary 自動驗證 |
 | `check_metric_group_pairs.py` | Metric-group upgrade-pair gate — every X/XCritical alert pair must carry a shared `metric_group` label (TRK-339 WS2a / #1200; bug #1199). |
 | `check_open_encoding.py` | text-I/O hygiene: encoding= on open()/subprocess, newline= on text writes. |
 | `check_orphan_docs.py` | 孤兒文件偵測 |

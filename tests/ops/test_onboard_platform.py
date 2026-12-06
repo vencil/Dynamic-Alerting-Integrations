@@ -31,6 +31,7 @@ from onboard_platform import (
     generate_defaults_from_candidates,
     _render_critical_suggestion,
     write_migration_csv,
+    platform_alerts_cell,
     parse_scrape_configs,
     analyze_relabel_configs,
     analyze_scrape_configs,
@@ -688,6 +689,26 @@ class TestExtractThresholdCandidates:
             assert result["operator"] == ">"
             assert result["severity"] == "warning"
 
+    def test_platform_alerts_come_from_the_readers(self):
+        """#4519: which platform alerts read the rule's metric is the rule
+        packs' answer (injected here), not a dictionary entry."""
+        rule = {"alert": "HighConnections",
+                "expr": "mysql_global_status_threads_connected > 100"}
+        asked = []
+
+        def readers(metric):
+            asked.append(metric)
+            return {"MariaDBHighConnections": ("mysql_connection_usage_percent",)}
+        result = extract_threshold_candidates(rule, readers)
+        assert asked == ["mysql_global_status_threads_connected"]
+        assert result["platform_alerts"] == {
+            "MariaDBHighConnections": ("mysql_connection_usage_percent",)}
+
+    def test_platform_alerts_from_the_real_rule_packs(self, da_read_env):
+        rule = {"alert": "HighConnections",
+                "expr": "mysql_global_status_threads_connected > 100"}
+        assert "MariaDBHighConnections" in extract_threshold_candidates(rule)["platform_alerts"]
+
     def test_unparseable_expr(self):
         """無法解析的運算式標記為 unparseable。"""
         rule = {
@@ -1140,7 +1161,7 @@ class TestWriteMigrationCsv:
             "alert_name": "HighCPU", "file": "rules.yaml", "group": "test",
             "status": "perfect", "severity": "warning", "metric_key": "cpu",
             "threshold_value": "80", "operator": ">", "aggregation": "max",
-            "agg_reason": "test", "metric_group": None, "dict_match": None,
+            "agg_reason": "test", "metric_group": None, "platform_alerts": {},
         }]
         path = os.path.join(config_dir, "plan.csv")
         write_migration_csv(candidates, path)
@@ -1458,13 +1479,39 @@ class TestWriteOutputs:
         assert len(report["files_written"]) > 0
         assert os.path.exists(os.path.join(config_dir, _CONFD_DIR, "db-a.yaml"))
 
+    @pytest.mark.parametrize("by,cell", [
+        ({"B": ("k2",), "A": ("k1", "k1_critical")}, "A(k1 k1_critical); B(k2)"),
+        ({}, "none"),
+        # the rule packs could not be read: not "none"
+        (None, "unknown"),
+    ], ids=["alerts", "none", "unknown"])
+    def test_platform_alerts_cell(self, by, cell):
+        assert platform_alerts_cell(by) == cell
+
+    def test_an_unparseable_rule_is_not_looked_up(self):
+        """Not parsed is not "no platform alert reads it": the cell is empty,
+        never `none`, and the candidate carries no lookup."""
+        rule = {"alert": "Weird", "expr": "vector(1)", "labels": {"severity": "warning"}}
+        result = extract_threshold_candidates(rule, readers=lambda m: {})
+        assert result["status"] == "unparseable" and "platform_alerts" not in result
+        assert platform_alerts_cell() == ""
+
+    def test_csv_writes_the_platform_alerts_cell(self, config_dir):
+        candidates = [{"alert_name": "A", "metric_key": "m", "status": "perfect",
+                       "platform_alerts": None}]
+        path = os.path.join(config_dir, "plan.csv")
+        write_migration_csv(candidates, path)
+        with open(path, encoding="utf-8") as f:
+            [row] = list(csv.DictReader(f))
+        assert row["platform_alerts"] == "unknown" and "dict_match" not in row
+
     def test_phase2_file_output(self, config_dir):
         """Phase 2 輸出檔案正確產生。"""
         candidates = [
             {"alert_name": "Test", "file": "r.yaml", "group": "g",
              "status": "perfect", "severity": "warning", "metric_key": "cpu",
              "threshold_value": "80", "operator": ">", "aggregation": "max",
-             "agg_reason": "test", "metric_group": None, "dict_match": None},
+             "agg_reason": "test", "metric_group": None, "platform_alerts": {}},
         ]
         report = write_outputs(
             config_dir,

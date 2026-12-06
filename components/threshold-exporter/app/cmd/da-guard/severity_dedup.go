@@ -6,7 +6,7 @@ package main
 // read the key with a Python word list and merge of its own.
 //
 // ⛔ NO SEMANTICS OF ITS OWN. Every field is the exporter's own load's:
-//   - the tree is read by config.ScanDirTree and config.LoadDirFromScan —
+//   - the tree is read by config.ScanDirTree and config.LoadDirFromScanAt —
 //     the walk and post-walk half of the exporter's load, the one
 //     key-verdict reads (no Gather, no served-values rows);
 //   - mode: config.ThresholdConfig.ResolveSeverityDedupLogf on that
@@ -39,6 +39,7 @@ import (
 	"log"
 	"reflect"
 	"sort"
+	"time"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -152,7 +153,8 @@ func runSeverityDedup(args []string, stdout, errOut io.Writer) int {
 	if refuseNonUTF8Tree(*configDir, programName+" "+severityDedupCmd, errOut) {
 		return exitCallerErr // utf8_names.go (#3206)
 	}
-	doc, err := severityDedupOf(*configDir, log.New(errOut, "", 0), errOut)
+	// The run's one instant (#4458): the load decides `expires:` at it.
+	doc, err := severityDedupOf(*configDir, log.New(errOut, "", 0), errOut, time.Now().UTC())
 	if err != nil {
 		return fail(err)
 	}
@@ -181,8 +183,9 @@ func runSeverityDedup(args []string, stdout, errOut io.Writer) int {
 // severityDedupOf is the document for the tree at dir. The load logs on
 // logger, as served-values' does (a file in parse_failed is named with the
 // exporter's reason); a root the walk cannot list is said on errOut. An
-// error is a tree the exporter's load rejects (exit 2).
-func severityDedupOf(dir string, logger *log.Logger, errOut io.Writer) (severityDedupDoc, error) {
+// error is a tree the exporter's load rejects (exit 2). at is the run's
+// instant, taken once at the entry point (#4458).
+func severityDedupOf(dir string, logger *log.Logger, errOut io.Writer, at time.Time) (severityDedupDoc, error) {
 	doc := severityDedupDoc{Schema: severityDedupSchema, Tenants: map[string]severityDedupTenant{},
 		Problems: []severityDedupProblem{}, Schedules: []severityDedupSchedule{},
 		ParseFailed: []string{}, Unreadable: []skippedFile{}}
@@ -191,7 +194,7 @@ func severityDedupOf(dir string, logger *log.Logger, errOut io.Writer) (severity
 		return doc, err
 	}
 	doc.ConfigHash = configHashField(scan.Composite)
-	cfg, rep, _, err := config.LoadDirFromScan(scan, dir, logger)
+	cfg, rep, _, err := config.LoadDirFromScanAt(scan, dir, logger, at)
 	if rep.RootListErr != nil {
 		// The reason; the root itself is named in unreadable as "." (#2627).
 		fmt.Fprintf(errOut, "%s %s: %v\n", programName, severityDedupCmd, rep.RootListErr)

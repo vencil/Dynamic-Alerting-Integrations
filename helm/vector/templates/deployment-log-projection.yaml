@@ -12,7 +12,9 @@ template with no tenant (the platform 0:0 copy only).
 
 Vector pods mount the output ConfigMap and reload it (daemonset.yaml). They
 run on without this pod: if it is down, they keep the last config, and
-LogProjectionGeneratorStuck says so.
+LogProjectionGeneratorAbsent says so (GeneratorStuck reads the container's
+waiting reason from kube-state-metrics: a crash loop or an image it cannot
+pull, not a pod that was never scheduled or has no container status).
 
 One replica and Recreate: one writer at a time. The compare-and-swap makes a
 second one harmless (its write over a version it did not read is refused),

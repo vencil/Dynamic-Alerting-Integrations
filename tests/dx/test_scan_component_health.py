@@ -9,6 +9,7 @@ Covers:
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 from datetime import datetime, timedelta, timezone
@@ -201,8 +202,13 @@ class TestScanArchivedHandling:
         assert "tier_breakdown" not in entry
         assert "token_group" not in entry
 
-    def test_archived_tool_excluded_from_tier_distribution(self, scan_env):
+    def test_archived_tool_excluded_from_tier_distribution(self, scan_env, monkeypatch):
+        # The archived file's hex (its `#ff0000`) as ESLint's suppressions hold it.
+        monkeypatch.setattr(sch, "load_hex_counts", lambda: {
+            "docs/interactive/tools/LegacyTool.jsx": 1})
         data = sch.scan(today=self.TODAY)
+        legacy = next(r for r in data["tools"] if r["key"] == "legacy-tool")
+        assert legacy["hex_colors_hardcoded"] == 1
         summary = data["summary"]
         # Tier distribution only counts active tools.
         assert sum(summary["tier_distribution"].values()) == 1
@@ -267,7 +273,7 @@ class TestScanArchivedHandling:
             "tier", "tier_score", "tier_breakdown",
             "i18n_enabled", "i18n_calls",
             "cjk_strings_total", "cjk_hardcoded_strings", "i18n_coverage_ratio",
-            "hex_colors_total", "hex_colors_hardcoded", "px_hardcoded",
+            "hex_colors_hardcoded", "px_hardcoded",
             "design_tokens", "tailwind_palette", "token_density_per_100_loc",
             "token_group", "playwright_spec",
             "last_modified", "first_commit",
@@ -354,3 +360,44 @@ class TestPaletteCountsFromSuppressions:
         registered = {(sch.JSX_ROOT / t["file"]).relative_to(sch.REPO).as_posix()
                       for t in reg["tools"]}
         assert registered & set(counts), "no registered tool has a palette count"
+
+
+# ---------------------------------------------------------------------------
+# Hex counts (#4476): one definition, ESLint's da/no-hardcoded-hex. The
+# scanner used to match `#[0-9a-fA-F]{3,8}` itself, so an issue number such as
+# `(#3778)` was a color here whatever the rule decided.
+# ---------------------------------------------------------------------------
+class TestHexCountsFromSuppressions:
+    def test_scanner_defines_no_hex_pattern(self):
+        assert not hasattr(sch, "_HEX_RE")
+        assert not hasattr(sch, "count_hex_colors")
+        source = Path(sch.__file__).read_text(encoding="utf-8")
+        assert "0-9a-fA-F" not in source and "0-9a-f]" not in source, (
+            "scan_component_health.py defines a hex pattern again; read "
+            "da/no-hardcoded-hex's counts (load_hex_counts) instead")
+
+    def test_reads_the_hex_rule_only(self, tmp_path):
+        p = tmp_path / "s.json"
+        p.write_text(
+            '{"src/a.jsx": {"da/no-hardcoded-hex": {"count": 2},'
+            ' "da/no-tailwind-palette": {"count": 7}},'
+            ' "src/b.js": {"da/no-tailwind-palette": {"count": 1}}}', encoding="utf-8")
+        assert sch.load_hex_counts(p) == {"tools/portal/src/a.jsx": 2}
+        assert sch.load_palette_counts(p) == {
+            "tools/portal/src/a.jsx": 7, "tools/portal/src/b.js": 1}
+
+    def test_scan_uses_the_suppressions_count(self, scan_env, monkeypatch):
+        # ActiveTool.jsx holds no hex at all: the number is the rule's, not a
+        # second count of the file's text.
+        monkeypatch.setattr(sch, "load_hex_counts", lambda: {
+            "docs/interactive/tools/ActiveTool.jsx": 3})
+        data = sch.scan(today=datetime(2026, 4, 19, tzinfo=timezone.utc))
+        by_key = {r["key"]: r for r in data["tools"]}
+        assert by_key["active-tool"]["hex_colors_hardcoded"] == 3
+        assert "hex_colors_total" not in by_key["active-tool"]
+        assert data["summary"]["tools_with_hardcoded_hex"] == 1
+
+    def test_the_rule_is_ratcheted(self):
+        rules = json.loads((sch.REPO / "tools/portal/eslint-rules/ratchet-rules.json")
+                           .read_text(encoding="utf-8"))["rules"]
+        assert sch.HEX_RULE in rules and sch.PALETTE_RULE in rules

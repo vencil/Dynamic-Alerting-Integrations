@@ -56,6 +56,25 @@ func chmodRestore(t *testing.T, p string, mode, restore fs.FileMode) {
 	t.Cleanup(func() { _ = os.Chmod(p, restore) })
 }
 
+// pinWalkClock sets m's walk clock (ConfigManager.walkNow) to p's own mtime
+// plus age, for every later tick. A chmod moves no mtime, so a mode-0 file
+// whose stat equals the prior scan's is re-read — and its EACCES seen —
+// only while it is inside config.TreeScanMtimeGuard (age ≤ the guard);
+// past it the mtime fast-path reuses the prior hash without opening the
+// file. Before #4458 these tests left that to the wall clock: they passed
+// because the fixture was younger than 2s by the time the tick ran, and
+// failed under the weekly clock-shift run (time.Now 398 days ahead of the
+// kernel's mtimes). Set it before the tick: read on the reloading goroutine.
+func pinWalkClock(t *testing.T, m *ConfigManager, p string, age time.Duration) {
+	t.Helper()
+	fi, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := fi.ModTime().Add(age)
+	m.walkNow = func() time.Time { return at }
+}
+
 // newUnusableTreeManager loads a tree through a synchronous-debounce manager
 // wired to fresh metrics, after write fills it. hier=true is the
 // hierarchical fixture (root _defaults.yaml + team-a/tenant-a.yaml) plus a
@@ -340,6 +359,9 @@ func TestUnreadableFilesGauge_PermissionDenied(t *testing.T) {
 	skipAsRoot(t)
 	t.Parallel()
 	m, fresh, dir := newUnusableTreeManager(t, true)
+	// Precondition: tenant-b.yaml is inside the mtime guard, so the tick
+	// re-reads it (pinWalkClock; the fast-path case is the test below).
+	pinWalkClock(t, m, filepath.Join(dir, "tenant-b.yaml"), 0)
 	chmodRestore(t, filepath.Join(dir, "tenant-b.yaml"), 0, 0o600)
 	chmodRestore(t, filepath.Join(dir, "team-a"), 0, 0o755)
 	writeTestYAML(t, filepath.Join(dir, "tenant-c.yaml"), "tenants:\n  tenant-c:\n    mysql_connections: \"5\"\n")
@@ -369,6 +391,39 @@ func TestUnreadableFilesGauge_PermissionDenied(t *testing.T) {
 		if got := unreadableGauge(fresh, r); got != 0 {
 			t.Errorf("unreadable_files{%s} = %v once readable again, want 0", r, got)
 		}
+	}
+}
+
+// §2, non-root, the mtime fast-path side of the test above (#4458): a file
+// past config.TreeScanMtimeGuard whose stat still equals the prior scan's
+// is not opened, so a chmod to 0 alone (no mtime / size change) is NOT seen
+// — read_error stays 0 and the tenant keeps being served from the prior
+// hash — until the file's mtime moves. This pins the documented limitation
+// (tree_scan.go, "Permission-only changes"); a change that closes it must
+// flip this test, not delete it.
+func TestUnreadableFilesGauge_PermissionDeniedPastGuard(t *testing.T) {
+	skipAsRoot(t)
+	t.Parallel()
+	m, fresh, dir := newUnusableTreeManager(t, true)
+	p := filepath.Join(dir, "tenant-b.yaml")
+	pinWalkClock(t, m, p, time.Hour) // well past the guard
+	chmodRestore(t, p, 0, 0o600)
+	m.tickOnce()
+	if got := unreadableGauge(fresh, config.UnreadableReadError); got != 0 {
+		t.Errorf("unreadable_files{read_error} = %v past the guard, want 0 (fast-path: the file is not opened)", got)
+	}
+	if _, ok := m.GetConfig().Tenants["tenant-b"]; !ok {
+		t.Error("tenant-b not served: the fast-path should have carried its prior declaration")
+	}
+
+	// Moving the mtime breaks the stat match: the next tick opens the file.
+	at := m.walkNow()
+	if err := os.Chtimes(p, at, at); err != nil {
+		t.Fatal(err)
+	}
+	m.tickOnce()
+	if got := unreadableGauge(fresh, config.UnreadableReadError); got != 1 {
+		t.Errorf("unreadable_files{read_error} = %v once the mtime moved, want 1", got)
 	}
 }
 
@@ -453,6 +508,8 @@ func TestDefaultsUnusableGauge_PermissionDenied(t *testing.T) {
 	skipAsRoot(t)
 	t.Parallel()
 	m, fresh, dir := newUnusableTreeManager(t, true)
+	// Precondition: _defaults.yaml is inside the mtime guard (pinWalkClock).
+	pinWalkClock(t, m, filepath.Join(dir, "_defaults.yaml"), 0)
 	chmodRestore(t, filepath.Join(dir, "_defaults.yaml"), 0, 0o600)
 	m.tickOnce()
 	m.tickOnce()

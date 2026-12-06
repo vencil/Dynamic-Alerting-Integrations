@@ -107,7 +107,7 @@ CLAUDE_CODE_REMOTE=true CLAUDE_PROJECT_DIR="$PWD" bash .claude/hooks/session-sta
 
 ## Pre-commit 品質閘門
 
-133 auto-run + 6 manual-stage hooks，清單見 [`.pre-commit-config.yaml`](.pre-commit-config.yaml)。
+132 auto-run + 6 manual-stage hooks，清單見 [`.pre-commit-config.yaml`](.pre-commit-config.yaml)。
 
 ⛔ 上面那組數字由 `bump_docs.py --sync-counts` 自動同步（入口是 `make sync-counts`）——**改寫這個句型會讓同步規則變 DEAD、`Version Consistency` 轉紅**（它 fail-closed 在「規則撈不到東西」而不是靜默放行）。要改句型請一併改 `_build_count_rules()` 的 `pattern`。
 
@@ -144,7 +144,7 @@ pre-commit run --hook-stage manual --all-files   # manual stage（較重）
 
 - `make squash-merge PR=<N> [MERGE=1]` — 合併 PR 的唯一路徑：從 PR 組出 squash 訊息、用同一支 commit 規則引擎驗過、釘 head sha 合併；繞過它合併的會被 main 上的 `Landed commit message` 抓到。
 - `make pr-preflight` — ⛔ PR merge 前必跑，寫 `.git/.preflight-ok.<SHA>` marker（marker 綁 sha，commit 後要重跑）。剛證 hooks 綠可用 `make pr-preflight-quick`。
-- `make pre-tag` — ⛔ 打 tag 前必跑（version-check + lint-docs + 部署精靈釘的 chart 版本可發布 + `changelog.d/` 片段已組裝 + 未發布 draft advisory 檢查 + advisory patched 版號存在 + docker build hard gate；需 docker / trivy / gh）。
+- `make pre-tag` — ⛔ 打 tag 前必跑（version-check + lint-docs + chart 預設傳給 exporter 的旗標其釘的映像認得 + 部署精靈釘的 chart 版本可發布 + `changelog.d/` 片段已組裝 + 未發布 draft advisory 檢查 + advisory patched 版號存在 + docker build hard gate；需 docker / trivy / gh）。
 - `make lint-docs` — 一站式文件 lint。
 - `make session-cleanup` — session 結束清理。
 - `make api-docs` — 從 tenant-api swag 標註產生 OpenAPI spec（改 handler 標註或標註可達的 struct 後必跑，CI 有 drift check）。

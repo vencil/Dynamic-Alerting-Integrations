@@ -34,7 +34,7 @@ Usage:
 
 Bypass (per lint-policy.md §4): if a finding is intentional, add to PR body:
     bypass-lint: codename-leak
-    reason: <≥30 words explaining why this is legitimate>
+    reason: <why this is legitimate, on this same line>
 CI passes ${{ github.event.pull_request.body }} via $PR_BODY env var or
 --pr-body-file <path>; matched bypass turns hard-fail into warning + exit 0.
 
@@ -147,6 +147,7 @@ import check_portal_asset_shipping as _asset_shipping  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     get_diff_added_lines,
+    bypass_template,
     parse_bypass_tag,
     resolve_diff_base_labeled,
 )
@@ -1362,10 +1363,9 @@ def main() -> int:
         f"  surfaces. Replace with feature names\n"
         f"  or version labels.\n"
         f"\n"
-        f"  If a finding is intentional, add to PR description:\n"
-        f"    bypass-lint: codename-leak\n"
-        f"    reason: <≥30 words explaining why this is legitimate>\n"
-        f"  See docs/internal/lint-policy.md §4 for bypass spec."
+        f"  If a finding is intentional, add to PR description:"
+        + bypass_template("codename-leak", "why this is legitimate, on this same line")
+        + "  See docs/internal/lint-policy.md §4 for bypass spec."
         + (
             "\n\n  A portal hit is reported whatever this PR changed: every file the\n"
             "  portal bundle ships is checked whole, in diff mode too (a file first\n"

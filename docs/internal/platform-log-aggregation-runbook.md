@@ -849,13 +849,14 @@ promtool fire/no-fire 與上述 §8.7 spike alert 同放 `tests/rulepacks/tenant
 | `da_log_projection_projected_tenants` | 生效中的投影租戶數 |
 | `da_log_projection_unprojected_tenants{reason}` | 旗標要求投影卻沒投影的租戶：`flag_unread`（旗標寫法不認得）、`no_account`（帳本還沒號碼）、`tenant_id_invalid` |
 | `da_log_projection_read_failures_total{source}` | 讀不到或不能用的輸入：`state`、`confd`、`output`（輸出 ConfigMap 讀不到，或其中的 `accounts.json` 損壞、或有 `vector.yaml` 卻沒有 `accounts.json`） |
-| `da_log_projection_refused_total{reason}` | 拒收的結果：`account_changed`、`render` |
+| `da_log_projection_refused_total{reason}` | 拒收的結果：`account_changed`、`render`、`too_large`（結果超過輸出 ConfigMap 的上限，沒有送出） |
+| `da_log_projection_output_bytes`、`da_log_projection_output_limit_bytes` | 最近一次結果放進輸出 ConfigMap 後的大小（以 API server 的算法計：`data` 與 `binaryData` 所有值的總和，不含 key）與上限（1 MiB；還沒量過時兩者為 0） |
 | `da_log_projection_writes_total` | 輸出 ConfigMap 被改寫的次數 |
 | `da_log_projection_write_failures_total` | 輸出 ConfigMap 寫入失敗（API 錯誤，或 compare-and-swap 衝突：讀取後有別人改過） |
 | `da_log_projection_empty_fallback` | 1：生效中的是不含租戶的設定（輸出原本沒有設定、又沒有可用輸入時寫的），且輸入仍不可用；產生器重啟後依內容判定，不會歸零 |
 | `da_log_projection_config_info{config_hash}` | 輸出 ConfigMap 裡那份設定的雜湊；每個 Vector Pod 的 `vector_projection_config_info` 應該相同 |
 
-對應七條 alert（`rule-packs/rule-pack-platform.yaml` `federation-audit` group，部署副本 `configmap-rules-platform.yaml`；promtool 契約 `tests/rulepacks/platform-log-projection_test.yaml`）：
+對應以下 alert（`rule-packs/rule-pack-platform.yaml` `federation-audit` group，部署副本 `configmap-rules-platform.yaml`；promtool 契約 `tests/rulepacks/platform-log-projection_test.yaml`）：
 
 #### 8.9.1 `LogProjectionInputUnreadable`（warning）
 
@@ -889,12 +890,13 @@ kubectl patch configmap <vector>-projection -n <ns> --type merge \
 
 - `account_changed`：帳本讀到的號碼與 `accounts.json` 記錄的矛盾（某租戶換了號，或某號換了租戶）。帳本從不這樣做，所以**先查這份帳本為什麼不是產生器寫過的那份**：還原了舊備份？手動改過？`logProjection.state` 指到別的 ConfigMap？產生器 log 會列出租戶與新舊號碼。⛔ 不要用改 `accounts.json` 繞過：那份紀錄就是這道保護；確認帳本正確後才動它。
 - `render`：chart 的樣板填不進去，是 chart 的 bug（`vector test` 與 render 測試應先抓到）。
+- `too_large`：結果超過輸出 ConfigMap 的上限，產生器沒有送出。見 §8.9.3 的容量上限。
 
-#### 8.9.3 `LogProjectionWriteFailing`（warning）
+#### 8.9.3 `LogProjectionWriteFailing`、`LogProjectionOutputNearLimit`（warning）
 
 產生器寫輸出 ConfigMap 失敗持續 15 分鐘，上一份設定照舊生效。衝突代表有別的寫入者（第二個產生器、手動編輯）；API 錯誤的原因在產生器 log。
 
-⚠️ **容量上限**：ConfigMap 的 data 上限是 1 MiB。量測（chart 預設樣板）：不含租戶約 47 KB，每多一個投影租戶約 2.9 KB，約 **340 個投影租戶**就會超過，之後每次寫入都被 API server 拒絕（log 裡是 `Too long` 或 `too large`）：新開旗標的租戶不再得到副本、剛關的仍保留。接近這個數量前要先處理（見 ADR-021 已知限制）。
+⚠️ **容量上限**：ConfigMap 的 data 上限是 1 MiB。量測（chart 預設樣板）：不含租戶約 47 KB，每多一個投影租戶約 2.9 KB，約 **340 個投影租戶**就會超過。產生器在寫入前以 API server 的算法量大小（`da_log_projection_output_bytes`）：超過上限的 85% 持續 30 分鐘發 `LogProjectionOutputNearLimit`（warning）；超過上限則拒收、不送出（`LogProjectionResultRefused`，`reason=too_large`）：新開旗標的租戶不再得到副本、剛關的仍保留。收到 warning 就要處理：目前唯一的手段是減少投影租戶，拆分方式見 [#4489](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4489)。
 
 ```bash
 kubectl logs deploy/<vector>-log-projection -n <ns>
@@ -904,7 +906,7 @@ kubectl auth can-i update configmap/<vector>-projection -n <ns> \
 
 #### 8.9.4 `LogProjectionConfigNotLoaded`（warning）
 
-某個 Vector Pod 連續 10 分鐘沒有回報產生器那份設定的雜湊：它還在跑舊設定（Vector 拒絕載入不了的設定、繼續跑舊的，且不記失敗 metric）。10 分鐘涵蓋 kubelet 同步 ConfigMap 與 Vector 的 poll。產生器沒有回報雜湊時不評估（那是 §8.9.6 的事）。
+某個 Vector Pod 連續 10 分鐘沒有回報產生器那份設定的雜湊：它還在跑舊設定（Vector 拒絕載入不了的設定、繼續跑舊的，且不記失敗 metric）。10 分鐘涵蓋 kubelet 同步 ConfigMap 與 Vector 的 poll。產生器沒有回報雜湊時不評估（那是 §8.9.6 與 §8.9.8 的事）。
 
 ```bash
 kubectl logs <vector-pod> -n <ns> -c vector | grep -i "reload"   # 找 reload aborted 與原因
@@ -936,7 +938,20 @@ kube-state-metrics 看到 Vector DaemonSet 的 `vector` 容器卡在 `CrashLoopB
 kubectl logs <vector-pod> -n <ns> -c vector --previous   # 找 Configuration error 與原因
 ```
 
-**觀測層自身的盲點**：(a) 產生器活著但 scrape 斷了，§8.9.1–8.9.5 會失明；KSM 路徑（§8.9.6）不受影響。(b) `logProjection` 沒開時不部署產生器與 Service，所以不設「metric absent」哨兵（否則每個沒用投影的部署都會假性告警）。
+#### 8.9.8 `LogProjectionGeneratorAbsent`（critical）
+
+產生器 Deployment 存在（kube-state-metrics 的 `kube_deployment_spec_replicas{deployment="vector-log-projection"} > 0`），但連續 15 分鐘**沒有可用副本**，或**它的 metrics 沒被抓到**（`up{job="vector-log-projection-metrics"}` 不是 1）。§8.9.1–8.9.5 讀的都是產生器自己的 series，這兩種情況下它們全部失明；§8.9.6 只看得到已有容器的等待原因，Pending 的 Pod 沒有容器狀態。`logProjection` 沒開時沒有這個 Deployment，不會誤報。
+
+⚠️ 「沒被抓到」只依 `namespace` 判：平台 job 的 `up` 在與 kube-state-metrics 匯合處不一定帶 `da_cluster`（ADR-006），所以多叢集時，只要任一叢集同名 namespace 的產生器有被抓到，其他叢集這一項就不響；「沒有可用副本」兩邊都是 kube-state-metrics，仍逐叢集判。
+
+```bash
+kubectl get deploy,pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection
+kubectl describe pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection | grep -A5 "Events:"
+# Pending：nodeSelector／taint／quota；Running 但沒被抓：Service <vector>-log-projection-metrics、
+# ServiceMonitor（Operator 模式）、NetworkPolicy 是否放行 Prometheus 到 9599
+```
+
+`up` 依 `namespace` 對到產生器，raw 與 Operator 兩條 scrape 路徑都寫這個 label（scrape 閘門的 PLATFORM-NAMESPACE，[#4488](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4488)）。
 
 ## Refs
 

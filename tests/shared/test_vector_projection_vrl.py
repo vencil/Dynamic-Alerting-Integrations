@@ -1126,6 +1126,25 @@ class TestLogProjectionGeneratorWiring:
         assert gen["image"] == f"ghcr.io/vencil/tenant-api@{digest}"
 
     @_needs_helm
+    def test_the_absent_alert_names_what_the_chart_renders(self, repo_root: Path) -> None:
+        """LogProjectionGeneratorAbsent (#4488) matches the generator by the
+        Deployment's name in kube-state-metrics and by the metrics Service's
+        name as `job`. A literal that drifts from the chart selects nothing,
+        and an alert selecting nothing never fires: the one alert meant to
+        speak while the generator's own metrics are gone would go silent too."""
+        docs = _render(repo_root / "helm/vector", sets=_PROJECTION_SETS)
+        dep = _generator(docs)["metadata"]["name"]
+        svcs = {d["metadata"]["name"] for d in docs if d.get("kind") == "Service"
+                and d["metadata"]["name"].startswith(dep)}
+        pack = yaml.safe_load((repo_root / "rule-packs/rule-pack-platform.yaml").read_text(encoding="utf-8"))
+        (expr,) = [r["expr"] for g in pack["groups"] for r in g["rules"]
+                   if r.get("alert") == "LogProjectionGeneratorAbsent"]
+        deployments = set(re.findall(r'deployment="([^"]+)"', expr))
+        jobs = set(re.findall(r'job="([^"]+)"', expr))
+        assert deployments == {dep}, (deployments, dep)
+        assert jobs and jobs <= svcs, (jobs, svcs)
+
+    @_needs_helm
     def test_generator_is_one_deployment_writing_the_output_configmap(self, repo_root: Path) -> None:
         """tenant-api's `log-projection run` runs once per install, as a
         one-replica Deployment (Recreate: one writer at a time), under its own

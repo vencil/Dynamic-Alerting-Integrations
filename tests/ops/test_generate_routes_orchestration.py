@@ -3160,6 +3160,13 @@ _EDGE_LOCAL_BY_SELECTOR: dict[str, str] = {
         f'is a Deployment of the vector chart ({VECTOR_CHART}), installed where '
         "Vector runs, so the KSM that sees it is the EDGE cluster's, not "
         "central's (helm/vector/templates/deployment-log-projection.yaml)",
+    "LogProjectionGeneratorAbsent":
+        'reads kube_deployment_{spec_replicas,status_replicas_available}'
+        '{deployment="vector-log-projection"} and up{job='
+        '"vector-log-projection-metrics"} with NO namespace selector; the '
+        f'generator is a Deployment of the vector chart ({VECTOR_CHART}), '
+        "installed where Vector runs, so the KSM and the scrape that see it "
+        "are the EDGE cluster's (helm/vector/templates/deployment-log-projection.yaml)",
     "VectorNotStarting":
         'reads kube_pod_container_status_waiting_reason with NO namespace '
         'selector; the vector container is the DaemonSet of the vector chart '
@@ -3217,9 +3224,11 @@ _EXPECTED_EDGE_LOCAL_ALERTS = frozenset({
     "LogProjectionInputUnreadable",
     "LogProjectionResultRefused",
     "LogProjectionWriteFailing",
+    "LogProjectionOutputNearLimit",
     "LogProjectionConfigNotLoaded",
     "LogProjectionEmptyFallback",
     "LogProjectionGeneratorStuck",
+    "LogProjectionGeneratorAbsent",
     "VectorNotStarting",
 })
 

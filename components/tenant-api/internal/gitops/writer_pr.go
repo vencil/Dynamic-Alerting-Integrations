@@ -623,6 +623,7 @@ func (w *Writer) refuseUntrackedNonRegular(filePath, tenantID string) error {
 // against the current on-disk base, so one bad op fails fast (ErrValidation→400,
 // #795 F1) without leaving an orphaned feature branch behind.
 func (w *Writer) WritePRBatch(ctx context.Context, ops []PRBatchOp, authorEmail string) (*PRWriteResult, error) {
+	at := time.Now() // the batch's one instant (#4458): every op's merge uses it
 	if len(ops) == 0 {
 		return nil, fmt.Errorf("empty batch operations")
 	}
@@ -745,7 +746,7 @@ func (w *Writer) WritePRBatch(ctx context.Context, ops []PRBatchOp, authorEmail 
 	for i, op := range ops {
 		batch[i] = BatchOp{TenantID: op.TenantID, Merge: op.mergeIn(st.configDir)}
 	}
-	outcomes, err := w.applyBatch(ctx, st, batch, w.stagingScan(st))
+	outcomes, err := w.applyBatch(ctx, st, batch, w.stagingScan(st), at)
 	if err != nil {
 		return nil, err
 	}

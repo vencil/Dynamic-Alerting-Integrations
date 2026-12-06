@@ -22,7 +22,7 @@
 #       % of DB time — Hard parse time warning: v$sys_time_model "hard parse elapsed time" as a
 #       share of "DB time" over 5m (the AWR Time Model "% of DB Time" row), per exporter, busiest
 #       per tenant; only while the database averages at least one active session (AAS >= 1)
-#       未啟用（尚未量測，#1174）：沒有 vendor 預設值（Oracle EM 的 parse 指標閾值為 Not Defined）。20 落在 #1174 於 Oracle Free
+#       未啟用（尚未量測，#4538）：沒有 vendor 預設值（Oracle EM 的 parse 指標閾值為 Not Defined）。20 落在 #1174 於 Oracle Free
 #       23 實測的區間：健康負載 0.2–1.5%、字典統計收集 12%、被遞迴批次稀釋的 hard parse 風暴 38%、未稀釋 73%
 #   oracle_process_usage_percent: 85   [chart-default]
 #       % of PROCESSES — Process usage warning: v$process rows as a share of the PROCESSES
@@ -313,10 +313,10 @@ groups:
           maintenance: mute
           tenant: "{{ $labels.tenant }}"
         annotations:
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers — query-exporter dropped it; the alerts on its metrics are silent"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：資料庫有回應，但查詢 {{ $labels.query }} 已停止 — query-exporter 移除了它，讀它指標的告警不會響"
           summary: "Oracle query {{ $labels.query }} stopped on {{ $labels.instance }}"
           summary_zh: "{{ $labels.instance }} 上的 Oracle 查詢 {{ $labels.query }} 已停止"
-          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: query-exporter query {{ $labels.query }} stopped while the database answers — the alerts on its metrics are silent"
-          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：資料庫有回應，但 query-exporter 的查詢 {{ $labels.query }} 已停止 — 讀它指標的告警不會響"
           description: "query-exporter stopped running {{ $labels.query }} (or it never succeeded). When a result does not fit the declared metrics it drops the query for good; the cause is in its log at the default level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL in rule-packs/exporters/oracle.yaml, then restart the exporter."
           description_zh: "query-exporter 不再執行 {{ $labels.query }}（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"query failed\"）與 queries_total{status=\"error\"}。修正 rule-packs/exporters/oracle.yaml 的 SQL 後重啟 exporter。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
@@ -551,10 +551,10 @@ groups:
           maintenance: mute
           tenant: "{{ $labels.tenant }}"
         annotations:
+          platform_summary: "{{ $labels.tenant }}: PGA_AGGREGATE_LIMIT is 0, so OracleHighPGAUsage cannot fire — set the limit or disable oracle_pga_usage_percent"
+          platform_summary_zh: "{{ $labels.tenant }}：PGA_AGGREGATE_LIMIT 為 0，OracleHighPGAUsage 不會響 — 設定上限，或停用 oracle_pga_usage_percent"
           summary: "Oracle PGA_AGGREGATE_LIMIT is not set on {{ $labels.tenant }}: the PGA alert stays silent"
           summary_zh: "{{ $labels.tenant }} 的 Oracle 沒有設定 PGA_AGGREGATE_LIMIT：PGA 告警不會響"
-          platform_summary: "{{ $labels.tenant }}: PGA_AGGREGATE_LIMIT is 0, so oracle_pga_usage_percent has nothing to measure against"
-          platform_summary_zh: "{{ $labels.tenant }}：PGA_AGGREGATE_LIMIT 為 0，oracle_pga_usage_percent 沒有可比的上限"
           description: "Database {{ $labels.instance }} of this tenant runs with PGA_AGGREGATE_LIMIT = 0 (no limit), so its PGA share is not computed and OracleHighPGAUsage cannot fire for it, although oracle_pga_usage_percent is set. Set PGA_AGGREGATE_LIMIT, or write \"disable\" for oracle_pga_usage_percent to end this notice."
           description_zh: "這個租戶的資料庫 {{ $labels.instance }} 的 PGA_AGGREGATE_LIMIT 為 0（沒有上限），所以不計算它的 PGA 比例，即使設了 oracle_pga_usage_percent，OracleHighPGAUsage 也不會為它而響。設定 PGA_AGGREGATE_LIMIT，或把 oracle_pga_usage_percent 寫成 \"disable\" 就會結束這則提醒。"
 

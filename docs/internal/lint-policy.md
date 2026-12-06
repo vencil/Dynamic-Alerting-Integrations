@@ -139,18 +139,44 @@ Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 r
 
 ```markdown
 bypass-lint: <lint-name>
-reason: <≥30 words 解釋為何此例外合法>
+reason: <解釋為何此例外合法，寫在同一行>
 issue: #<NN>  (optional — 若需後續追蹤)
 ```
 
-**已註冊的 bypass lint-name**：`codename-leak`（Layer 1）、`codename-gate`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）、portal ESLint ratchet 的各規則名稱（`check_eslint_suppressions.py`；每條規則一個，名單與對照只記在 `tools/portal/eslint-rules/ratchet-rules.json` 各規則的 `bypass`：某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則；把規則移出或改名也要 base 那份 json 給它的名稱；只放行豁免，suppressions 計數上升照擋，#4435、#4404）。lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串。
+**怎樣才算**（實作在 `scripts/tools/lint/_lint_helpers.py` 的 `parse_bypass_tag()`，各 lint 共用，測試在 `tests/lint/test_parse_bypass_tag.py`；#4442）：
 
-**CI 邏輯**（`check_*_lint` GitHub Action）：
+- 判斷「看得到」用的是 GitHub 自己的 Markdown 函式庫：PR 描述先以 cmark-gfm（`cmarkgfm`；GFM 表格、刪除線、自動連結、tagfilter、task list，加上註腳，保留原始 HTML）轉成 HTML，再以 HTML 解析器讀出畫面上的文字。不另寫一套近似 GitHub 的解析器，因為兩套解析器之間的歧異沒有盡頭。
+- 只認**頂層段落**：區塊必須是某個最外層 `<p>` 裡相鄰的兩行，外層只容許 `<details>`（點開就看得到，`<details>` 與 `</details>` 之間以空行隔開的段落照算）。以下都不算：fenced code 與縮排 4 格以上的 code block、`<pre>`、HTML 註解、HTML 屬性值與 `<img alt>`、`<script>`／`<style>`／`<template>`／`<textarea>`／`<title>` 的內容、帶 `hidden` 屬性的元素、刪除線（`~~`、`<del>`、`<s>`、`<strike>`）、註腳（有無引用都一樣）、包在 `<div>` 等其他元素裡的段落、清單項目與 task list、引用（`>`，含 `> [!NOTE]`）、表格、標題（含緊接 `---` 而變成標題的兩行）、連結文字。註解與隱藏內容在 PR 頁面上看不到，reviewer 無從對照；code block 是引用的範例；清單、引用與表格裡的文字是引述或摘要，放行要寫成作者自己的一段話。
+- **HTML 解析不乾淨就整份不放行**：轉出的 HTML 在結尾仍有沒收尾的註解或屬性引號、有沒關閉的元素，或出現對不上的結束標籤時，哪些文字看得到無法確定，PR 描述裡任何 bypass 都不算，並在 stderr 印出原因。`<changeme>` 這種沒有關閉的角括號字也算在內，要寫字面值請用反引號包住。
+- 段落裡某一行恰好是 `bypass-lint: <name>`，緊接的下一行是 `reason: <理由>`，理由寫在同一行、只取這一行。換行可以是一般換行、硬換行（行尾兩個空白或 `\`）或 `<br>`。`xbypass-lint:`、寫在同一行的 `bypass-lint: <name> — 理由`、空的 `reason:`、`reason:` 在前、中間隔空行，都不算。標籤、名稱與 `reason:` 不分大小寫。
+- 標籤那一行只能是純文字（可整行或部分加粗、斜體）；`reason:` 必須出現在該行開頭的純文字裡。行內 HTML（含 `<br>`）、圖片、連結、code span、註解夾在中間的不算：文字不會跨過畫面上不顯示或另成一塊的元素拼接起來。
+- 理由要有**看得到的字**，判斷用允許清單而不是列舉隱形字元：先去掉 Unicode 格式字元（類別 Cf：零寬字元、軟連字號、雙向控制字元等），再去掉反引號、頭尾空白與結尾標點，剩下的至少要有一個字母、數字、標點或符號（類別 L\*、N\*、P\*、S\*），且不是字型畫成空白的那幾個（U+115F、U+1160、U+3164、U+FFA0 諺文填充字，U+2800 空白點字）；沒有就不算。只剩一個角括號佔位字（`<why ...>`、`<理由>`、`` `<why>` ``、`<why>.` 這類範本），就不算；提到 `` `<changeme>` `` 之類字面值的理由照算。取到的理由是 PR 頁面上看得到的文字。
+- **段落裡有 `$` 就整段不算**：GitHub 會把 PR 描述裡的 `$…$`、`$$…$$` 排成數學式（例如 `$$\phantom{…}$$` 讓區塊在頁面上消失），cmark-gfm 不知道這件事，畫面上剩下什麼無從確定。判斷看的是該段落的文字（含 code span 與隱藏元素裡的字）與 HTML 註解，`$` 出現一次就略過整段並在 stderr 印出原因；理由要提金額請改寫，或把區塊與含 `$` 的文字以空行分成不同段落。限制：GitHub 的數學式是否會跨空行配對未實測，只依段落判斷。
+- 工具失敗訊息印的範本頂格、前後有空行，照貼後只要把 `<...>` 換成理由即可。
+- 依賴是 `cmarkgfm`（與它的 `cffi`、`pycparser`，版號都釘在 `requirements/ci-constraints.txt`；讀 PR 描述的 pre-commit hook 在 `additional_dependencies` 釘同一組版本，由 `tests/shared/test_toolchain_pin_parity.py` 檢查）。import 不到時一律不放行，並在 stderr 印出原因。
+- 理由不設最低長度。字數在中英文之間沒有一致的量法，`"word " * 31` 這種湊數也擋不住；把關的是 reviewer 對照 lint 列出的每一筆確認理由站得住。
+- CRLF 換行（GitHub 網頁編輯器送出的格式）與單獨的 CR 照常解析。
 
-1. 透過 GitHub API 讀 `${{ github.event.pull_request.body }}`
-2. parse `bypass-lint:` 行，取 lint-name
-3. 若當前 lint name match → CI 黃燈警告（記入 PR check）但不擋 merge
-4. PR template 自動 link 到本文件 §4
+**已註冊的 bypass lint-name**（lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串；本清單與 `scripts/` 下的呼叫點由 `tests/lint/test_parse_bypass_tag.py` 雙向比對，不一致就紅）：
+
+- `ad-hoc-git-scripts` — `check_ad_hoc_git_scripts.py`
+- `bat-ascii-purity` — `check_bat_ascii_purity.py`
+- `changelog-no-tbd` — `check_changelog_no_tbd.py`
+- `codename-gate` — `check_codename_gate.py`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）
+- `codename-leak` — `check_codename_leak.py`（Layer 1）
+- `env-bool-parsers` — `check_env_bool_parsers.py`
+- `helm-values-secrets` — `check_helm_values_secrets.py`
+- `iac-vibe-rules` — `check_iac_vibe_rules.py`（基線的未登記、過期登記、漂移不吃 bypass，見 `iac-lint-baseline.md`）
+- `repo-name` — `check_repo_name.py`
+- portal ESLint ratchet 的各規則名稱 — `check_eslint_suppressions.py`：每條規則一個，名單與對照只記在 `tools/portal/eslint-rules/ratchet-rules.json` 各規則的 `bypass`。某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則；把規則移出或改名也要 base 那份 json 給它的名稱；只放行豁免，suppressions 計數上升照擋（#4435、#4404）。這些名稱與上面的名稱不得重複，同一個測試檢查。
+
+**CI 邏輯**：
+
+1. CI 的 step 把 `${{ github.event.pull_request.body }}` 放進環境變數 `PR_BODY`（部分工具另收 `--pr-body-file`）；本地跑 pre-commit 或腳本時同樣以 `PR_BODY='…'` 帶入。
+2. lint 照常列出所有發現，再用 `parse_bypass_tag()` 找自己的 lint-name。
+3. 找到有效區塊 → 印出 `⚠️  BYPASSED via PR body: <理由>`，結束碼 0，check 是**綠燈**（GitHub check 沒有黃燈狀態），理由只在 CI log 裡；reviewer 對照 PR 描述與 log 確認。上面註明不吃 bypass 的情況照樣紅。
+4. CI 讀的是觸發事件 payload 裡的 `github.event.pull_request.body`，主 `CI` workflow 也不吃 `edited` 事件：改了描述之後要再 push 一個 commit；重跑 job 沿用原事件的 payload，讀不到新的描述。
+5. PR template 自動 link 到本文件 §4
 
 ### Bypass 不適用 (a) / (c)
 
@@ -253,7 +279,7 @@ ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-te
 每檔每規則計數 ratchet，見 [dev-rules S1](dev-rules.md) 與 [ADR-013](../adr/013-component-health-token-density-metric.md)）
 擋 portal 原始碼新增的硬編碼 hex／px，以及**飽和 error/warning token 當文字色**
 （`text-[…--da-color-error)]` → 改 AA 版 `-error-text`/`-warning-text`，WCAG 1.4.3）。
-既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。規則看不到的寫法（`const styles = {…}` 這類非 `style`／`…Style` 名稱的樣式物件、經變數傳入的值、`padding: px(12)` 這類呼叫、`<style>` 與 CSS 字串裡的規則）及理由見 ADR-013「後果與已知限制」，遷移時一併人工檢查。
+既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。px 規則認得 `style`／`…Style` 變數、`styles`／`…Styles` 樣式表、同檔宣告後經名稱傳進 `style` 的物件、`px(12)` 與字串裡 `{ … }` 區塊的 CSS；hex 規則把不在樣式語境、只由數字組成的 `#123` 當票號（Tailwind 方括號 `bg-[#333]`、`[background:#333]`、CSS 函式引數、顏色屬性與 `x.style.y =` 的值算樣式語境；JSX 文字不算；連結豁免只給 JSX 屬性 `href`／`to`／`id`／`src` 等與 markup 字串裡的 `href`／`xlink:href`，物件屬性、`data:` URI 與 SVG 動畫元素的 `to` 不吃豁免）。規則看不到的寫法（跨檔 import 或函式參數傳入的樣式物件、經變數傳入的值、名稱不是 `px` 的 helper、`{ … }` 與 `style="…"` 以外的 CSS 字串、巢狀 CSS 的外層、Tailwind 任意值 `p-[42px]`、`el.style.padding =`、`` `${h}px` `` 與 `34 + 'px'`、大寫 `PX`、解構或 `useMemo` 取得的樣式物件、沒在同檔傳進 `style` 的屬性 key 樣式表；hex 的單獨值字串與大寫屬性名宣告、CSS 變數任意屬性 `[--brand:#333]`；反向誤報 `see [issue:#123]`）及理由見 ADR-013「後果與已知限制」，遷移時一併人工檢查。
 **遇到既有違規要遷移成 `var(--da-*)` token 時，依下列耐久準則**
 （原 `token-migration-cheatsheet.md` 的決策核心，Phase 1 遷移完成後上抬至此；該
 cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移除）：
@@ -278,8 +304,9 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 
 > **gate scan mode**：不是 diff-only，而是全掃加每檔每規則的計數上限（ESLint bulk
 > suppressions）。diff-only 只看新增的行，改到一行就把該行既有的違規算成新增；計數上限
-> 讓既有違規留在原地、任一檔任一規則的計數上升就擋，進度也看得到（#4404）。計數不記位置：
-> 同檔同規則刪一個舊的、加一個新的，計數不變擋不到，靠 review（ADR-013 已知限制）。
+> 讓既有違規留在原地、任一檔任一規則的計數上升就擋，進度也看得到（#4404）。改動過的檔另外
+> 逐則比對報告訊息：同檔同規則刪一個舊的、加一個不同值的，計數不變也擋；同一個值換位置擋不到，
+> 靠 review。規則本身放寬造成的上升，base 內容在新規則下已有那麼多報告時只列說明（#4476，ADR-013）。
 
 ## 8. 季度治理 cadence
 

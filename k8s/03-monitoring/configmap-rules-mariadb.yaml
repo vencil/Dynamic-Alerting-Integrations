@@ -108,15 +108,21 @@ data:
     \ primary 故障有資料遺失風險）。通常是 replica timeout／斷線。read_only 仍為 0，故 MariaDBNoPrimary\
     \ 看不到。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: MariaDB semi-sync degraded — durability guarantee lost for\
-    \ tenant {{ $labels.tenant }}\n      summary_zh: MariaDB semi-sync 降級 — 租戶 {{\
-    \ $labels.tenant }} 失去持久性保證\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: MariaDBSemiSyncReplicasGone\n    expr: \"max by(tenant, da_cluster)\
-    \ (\\n  mysql_global_variables_rpl_semi_sync_master_enabled{job=\\\"tenant-exporters\\\
-    \"} == 1\\n  and on(tenant, instance, da_cluster)\\n  mysql_global_status_rpl_semi_sync_master_clients{job=\\\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: semi-sync fell back to async — writes go on, but a primary\
+    \ failure now risks data loss'\n      platform_summary_zh: '[{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：semi-sync 已退回\
+    \ async — 寫入照常，但此時 primary 故障有資料遺失風險'\n      runbook_url: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: MariaDB semi-sync\
+    \ degraded — durability guarantee lost for tenant {{ $labels.tenant }}\n     \
+    \ summary_zh: MariaDB semi-sync 降級 — 租戶 {{ $labels.tenant }} 失去持久性保證\n      tier:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MariaDBSemiSyncReplicasGone\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  mysql_global_variables_rpl_semi_sync_master_enabled{job=\\\
+    \"tenant-exporters\\\"} == 1\\n  and on(tenant, instance, da_cluster)\\n  mysql_global_status_rpl_semi_sync_master_clients{job=\\\
     \"tenant-exporters\\\"} == 0\\n)\\n\"\n    for: 1m\n    labels:\n      maintenance:\
     \ page\n      metric_group: mariadb_liveness\n      severity: critical\n     \
     \ tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Tenant\
@@ -130,7 +136,14 @@ data:
     \ 重連前無法自癒。此告警響起時 ~10s 寫入 stall（wait_no_slave）通常已自動 fallback async — 真正風險是失去持久性（此時\
     \ primary 故障會資料遺失），故 runbook 第一步是追查為何所有 replica 斷線、而非修 stall。\n      owner: '{{\
     \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url:\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: no semi-sync replica connected — durability is lost until one reconnects;\
+    \ find why every replica dropped'\n      platform_summary_zh: '[{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：沒有任何\
+    \ semi-sync replica 連線 — replica 重連前沒有持久性保證；追查所有 replica 為何斷線'\n      runbook_url:\
     \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
     \ MariaDB semi-sync has ZERO connected replicas for tenant {{ $labels.tenant }}\n\

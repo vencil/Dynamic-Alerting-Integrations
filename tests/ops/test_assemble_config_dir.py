@@ -1173,6 +1173,41 @@ class TestASourceTreeIsMergedAsATree:
         assert _rc() == 1
         assert "eu/_defaults.yaml" in capsys.readouterr().out
 
+    def test_two_sources_spelling_a_subdirectory_carrier_differently_conflict(
+            self, config_dir, cli_argv, capsys):
+        """`a/eu/_defaults.yaml` + `b/eu/_defaults.yml` are two names but one
+        carrier slot: the exporter reads one of them in `eu/` and ignores the
+        other. Unlike the root (first source wins), no source owns a subtree,
+        so it is a conflict naming both sources, and neither is copied."""
+        a = self._nested(config_dir, "eu/_defaults.yaml", "defaults:\n  x: 1\n")
+        b = self._nested(config_dir, "eu/_defaults.yml", "defaults:\n  x: 2\n", name="team-b")
+        _write_file(b / "db-a.yaml", _TENANT_DOC.format(t="db-a", v=50))
+        out = Path(config_dir) / "out"
+        cli_argv("assemble", "--sources", f"{a},{b}", "--output", str(out))
+        assert _rc() == 1
+        printed = capsys.readouterr().out
+        assert "eu/_defaults.yaml" in printed, printed
+        assert str(a) in printed and str(b) in printed, printed
+        assert not (out / "eu" / "_defaults.yaml").exists()
+        assert not (out / "eu" / "_defaults.yml").exists()
+
+    def test_a_subdirectory_carrier_its_directory_does_not_select_is_not_copied(
+            self, config_dir, cli_argv, capsys):
+        """One source holding both spellings in `eu/`: the walk reads the
+        `.yaml` (Go's selection) and nothing reads the `.yml`, so it is named
+        on stderr and left out — the output holds what the source's walk
+        reads, and `da-guard write` would refuse a file no reader reads."""
+        s = self._nested(config_dir, "eu/_defaults.yaml", "defaults:\n  x: 1\n")
+        _write_file(s / "_defaults.yaml", "defaults:\n  x: 5\n")
+        _write_file(s / "eu" / "_defaults.yml", "defaults:\n  x: 2\n")
+        out = Path(config_dir) / "out"
+        cli_argv("assemble", "--sources", str(s), "--output", str(out))
+        assert _rc() == 0
+        err = capsys.readouterr().err
+        assert "_defaults.yml is not copied: no reader reads it" in err, err
+        assert (out / "eu" / "_defaults.yaml").read_text(encoding="utf-8") == "defaults:\n  x: 1\n"
+        assert not (out / "eu" / "_defaults.yml").exists()
+
     def test_a_nested_duplicate_tenant_is_refused(self, config_dir, cli_argv, capsys):
         """A tenant declared at the root of one source and in a subdirectory of
         another ships twice, which the exporter rejects in full."""
@@ -1183,6 +1218,37 @@ class TestASourceTreeIsMergedAsATree:
         cli_argv("assemble", "--sources", f"{a},{b}", "--check")
         assert _rc() == 1
         assert "tenant_uniqueness" in capsys.readouterr().err
+
+    def test_a_leftover_in_an_output_subdirectory_is_residue(
+            self, config_dir, cli_argv, capsys):
+        """#4466: a carrier left in a SUBDIRECTORY of `--output` is read by the
+        exporter (the output is a tree; configmap-assemble ships it under a
+        path-encoded key), so it is residue exactly like a root leftover —
+        named, counted, rc 0 — not something the flat world dropped."""
+        s = _shard(config_dir, "team-a", ("db-a.yaml", "db-a", 50))
+        out = Path(config_dir) / "out"
+        (out / "sub").mkdir(parents=True)
+        _write_file(out / "sub" / "db-x.yaml", _TENANT_DOC.format(t="db-x", v=1))
+        cli_argv("assemble", "--sources", str(s), "--output", str(out), "--json")
+        assert _rc() == 0
+        doc = json.loads(capsys.readouterr().out)
+        assert doc["residue"] == ["sub/db-x.yaml"], doc
+        assert doc["artifact_file_count"] == 2, doc
+
+    def test_a_leftover_in_an_output_subdirectory_counts_for_uniqueness(
+            self, config_dir, cli_argv, capsys):
+        """The same leftover declaring a tenant a source also declares: the
+        exporter would reject the whole tree, so the run is refused and the
+        leftover — not the source — is blamed."""
+        s = _shard(config_dir, "team-a", ("db-a.yaml", "db-a", 50))
+        out = Path(config_dir) / "out"
+        (out / "sub").mkdir(parents=True)
+        _write_file(out / "sub" / "db-x.yaml", _TENANT_DOC.format(t="db-a", v=1))
+        cli_argv("assemble", "--sources", str(s), "--output", str(out))
+        assert _rc() == 1
+        err = capsys.readouterr().err
+        assert "-> sub/db-x.yaml is in" in err and "left over" in err, err
+        assert not (out / "db-a.yaml").exists(), "nothing written on a refusal"
 
     def test_a_hidden_subdirectory_is_not_merged(self, config_dir, cli_argv):
         """The walk prunes a `.`-prefixed directory: the exporter does not

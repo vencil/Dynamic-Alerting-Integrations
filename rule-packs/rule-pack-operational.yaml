@@ -73,6 +73,8 @@ groups:
           component: sentinel
           tenant: "{{ $labels.tenant }}"
         annotations:
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: silent mode on for warning — warning alerts are recorded but not notified"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：警告等級靜默中 — 警告告警照常記錄，但不發通知"
           summary: "Silent mode (warning) active for {{ $labels.tenant }}"
           summary_zh: "{{ $labels.tenant }} 的靜默模式（警告級別）已啟用"
           description: "Warning alerts for tenant {{ $labels.tenant }} will be recorded in TSDB but notifications suppressed."
@@ -91,6 +93,8 @@ groups:
           component: sentinel
           tenant: "{{ $labels.tenant }}"
         annotations:
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: silent mode on for critical — critical alerts are recorded but not notified"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：嚴重等級靜默中 — 嚴重告警照常記錄，但不發通知"
           summary: "Silent mode (critical) active for {{ $labels.tenant }}"
           summary_zh: "{{ $labels.tenant }} 的靜默模式（嚴重級別）已啟用"
           description: "Critical alerts for tenant {{ $labels.tenant }} will be recorded in TSDB but notifications suppressed."
@@ -112,6 +116,8 @@ groups:
           component: sentinel
           tenant: "{{ $labels.tenant }}"
         annotations:
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: severity dedup on — a warning is not notified while critical fires for the same metric_group"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：嚴重度去重已開啟 — 同一指標群組的嚴重告警觸發時，警告不發通知"
           summary: "Severity dedup enabled for {{ $labels.tenant }}"
           summary_zh: "{{ $labels.tenant }} 已啟用嚴重等級去重"
           description: "Warning notifications for {{ $labels.tenant }} will be suppressed when critical fires for the same metric_group."
@@ -133,6 +139,8 @@ groups:
           maintenance: page
           tenant: "{{ $labels.tenant }}"
         annotations:
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: timed config expired and was deactivated ({{ $labels.event }}) — update or remove the expired entry"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：定時組態已過期並停用（{{ $labels.event }}）— 請更新或移除過期的項目"
           summary: "Config expired for {{ $labels.tenant }}: {{ $labels.event }}"
           summary_zh: "{{ $labels.tenant }} 的組態已過期：{{ $labels.event }}"
           description: "Timed config for tenant {{ $labels.tenant }} has expired and auto-deactivated. Event: {{ $labels.event }}. Reason: {{ $labels.reason }}. Please update or remove the expired config entry."

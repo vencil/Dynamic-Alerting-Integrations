@@ -5,7 +5,7 @@ A fenced block in docs/**/*.md that declares itself an excerpt of a file in
 the repo,
 
     ```yaml {.quote src="k8s/03-monitoring/deployment-prometheus.yaml"}
-    ```text {.quote src="scripts/tools/metric-dictionary.yaml" anchor="mysql_global_status_threads_connected:"}
+    ```text {.quote src="rule-packs/rule-pack-mariadb.yaml" anchor="- record: tenant:mysql_threads_running:avg1m"}
 
 is held to that file. Opt-in: a block without `.quote` is not looked at, and
 this guard claims nothing about undeclared quotes, inline code spans, code

@@ -33,6 +33,9 @@ mod = importlib.util.module_from_spec(_spec)
 sys.modules["check_codename_gate"] = mod
 _spec.loader.exec_module(mod)
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _bypass_shapes import SHAPES, issue_table  # noqa: E402
+
 
 # ============================================================
 # compile_template
@@ -399,6 +402,15 @@ def test_main_ci_bypass_flips_leak_to_pass(tmp_path, monkeypatch):
     rc = _drive_main(monkeypatch, tmp_path, "mentions TD-42 intentionally",
                      argv=["--ci"], internal=["TD-{N}"], pr_body=body)
     assert rc == 0  # author-acknowledged bypass turns hard-fail into exit 0
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_main_ci_hidden_or_malformed_bypass_keeps_leak_red(tmp_path, monkeypatch, shape):
+    """#4442: the shared parser's four loose shapes do not waive the gate."""
+    rc = _drive_main(monkeypatch, tmp_path, "mentions TD-42 intentionally",
+                     argv=["--ci"], internal=["TD-{N}"],
+                     pr_body=issue_table("codename-gate")[shape])
+    assert rc == 1
 
 
 def test_main_strict_blocks_on_unregistered(tmp_path, monkeypatch):

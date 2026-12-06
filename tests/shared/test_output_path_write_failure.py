@@ -3011,6 +3011,29 @@ def test_a_flag_expression_that_resolves_to_nothing_is_unresolved_not_absent():
 # test_output_write_sites_stay_guarded for a raw sink) — which sees the shape
 # of the code, never the rc an operator gets.
 NO_ROW: dict[Key, str] = {
+    ("dx/measure_judgement_budget.py", "--work-dir"):
+        "#3981. A clean run needs helm, da-guard, the rendered chart and at "
+        "least as many CPUs as the chart's limit, and takes minutes; this "
+        "suite does not run it. The tool's own writes there are the kept "
+        "directory (ensure_dir, flag --work-dir), the job directories in it "
+        "and result.json (write_operator_output, flag --work-dir). What "
+        "speaks for them: tests/dx/test_measure_judgement_budget.py — a "
+        "--work-dir that cannot be made, or a result.json that cannot be "
+        "written, is rc 2, one line naming the flag; a job directory that "
+        "cannot be made is rc 2 naming it; the weekly workflow's result.json "
+        "is written there.",
+    ("dx/analyze_bench_history.py", "--cache-dir"):
+        "#3981. A clean run needs GitHub: `gh run list` and `gh run download` "
+        "(the files under --cache-dir are gh's, a child the audit cannot "
+        "see); this suite is offline. The tool's own writes there are the "
+        "per-run directory (ensure_dir) and the download sentinel "
+        "(write_repo_artifact: its presence is read back as the cache hit). "
+        "What speaks for them: tests/dx/test_analyze_bench_history.py "
+        "TestCacheDirContract — a --cache-dir that cannot be a directory is "
+        "rc 2, one line naming the flag, before gh runs; a run directory or "
+        "sentinel that cannot be written skips that run / degrades to "
+        "not-cached, named; a cached file that is a FIFO or not UTF-8 is "
+        "skipped, named, not a hang or an internal error.",
     ("dx/generate_rulepack_derived.py", "--rule-packs-dir"):
         "#3981, fifth batch. The flag names the INPUT directory, whose packs "
         "the tool rewrites in place: a row's bad-path shapes (a missing "
@@ -3093,7 +3116,7 @@ NO_ROW: dict[Key, str] = {
         "`test_a_timings_file_that_cannot_be_written_names_the_flag` (the file "
         "write, with gh stubbed out).",
 }
-_NO_ROW_CEILING = 8
+_NO_ROW_CEILING = 10
 
 
 def test_every_flag_named_at_a_writer_has_a_row():
@@ -3135,6 +3158,13 @@ def test_every_row_is_about_a_flag_its_tool_names_at_a_writer():
 #: it does not hold rather than pass over them. Exact both ways; an entry
 #: that names a flag at a writer is not one of these.
 ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
+    "../mkdocs/rule_packs_bridge.py":
+        "the mkdocs hook's transient copy of the rule-pack pages into the "
+        "gitignored `docs/rule-packs/` (#3981); a hook takes no flag. "
+        "tests/dx/test_rule_packs_bridge.py holds a directory that cannot be "
+        "made (test_a_copy_that_cannot_be_made_is_an_output_write_error) and "
+        "the pages going through the artifact entry "
+        "(test_a_page_is_written_through_the_artifact_entry).",
     "dx/generate_metric_labels.py":
         "rewrites the committed `scripts/tools/metric_labels.json` (#4387); the "
         "tool takes no path. A write that fails is held by "
@@ -3355,7 +3385,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 38  # #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 39  # #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:

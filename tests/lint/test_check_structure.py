@@ -31,7 +31,6 @@ class TestCheckToolsRoot:
     def test_allowed_files_pass(self, tmp_path):
         tracked = _fake_tracked(
             "scripts/tools/_lib_python.py",
-            "scripts/tools/metric-dictionary.yaml",
             "scripts/tools/validate_all.py",
             "scripts/tools/vendor_download.sh",
         )

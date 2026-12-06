@@ -547,27 +547,36 @@ def _node_bundle_inputs(proc: subprocess.CompletedProcess, expect: dict) -> list
 def _node_eslint_directives(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
     """check_eslint_suppressions' directive lister
     (``tools/portal/eslint-rules/list-suppressed-directives.mjs``, ESLint from
-    the portal's lockfile, #4292, #4404): rc 0 and exactly one ``{key,
-    directives, fatal}`` result per text it was handed (``expect["keys"]``),
-    ``directives`` a list of ``{rule, line, reason, count}`` (count >= 1),
-    ``skipped`` a bool (ESLint does not lint that path), ``fatal`` a parse
-    error or null. A missing or
+    the portal's lockfile, #4292, #4404, #4476): rc 0 and exactly one ``{key,
+    directives, reports, fatal}`` result per text it was handed
+    (``expect["keys"]``), ``directives`` a list of ``{rule, line, reason,
+    count, messages}`` (count >= 1, one message string per suppressed
+    report), ``reports`` a list of ``{rule, message}`` (the reports no
+    directive suppressed), ``skipped`` a bool (ESLint does not lint that
+    path), ``fatal`` a parse error or null. A missing or
     doubled key is a text never linted; a non-zero exit (eslint not
     installed: rc 3, the remedy on stderr) is no run."""
     if proc.returncode != 0:
         raise NoProof("non-zero exit")
     doc = _json_stdout(proc)
     if not (isinstance(doc, list)
-            and all(isinstance(r, dict) and {"key", "skipped", "directives", "fatal"} <= r.keys()
+            and all(isinstance(r, dict)
+                    and {"key", "skipped", "directives", "reports", "fatal"} <= r.keys()
                     and isinstance(r["skipped"], bool)
                     and isinstance(r["directives"], list)
                     and all(isinstance(d, dict) and isinstance(d.get("rule"), str)
                             and isinstance(d.get("line"), int)
                             and isinstance(d.get("reason"), str)
                             and isinstance(d.get("count"), int) and d["count"] >= 1
+                            and isinstance(d.get("messages"), list)
+                            and len(d["messages"]) == d["count"]
+                            and all(isinstance(m, str) for m in d["messages"])
                             for d in r["directives"])
+                    and isinstance(r["reports"], list)
+                    and all(isinstance(p, dict) and isinstance(p.get("rule"), str)
+                            and isinstance(p.get("message"), str) for p in r["reports"])
                     and (r["fatal"] is None or isinstance(r["fatal"], str)) for r in doc)):
-        raise NoProof("stdout is not a list of {key, skipped, directives, fatal} results")
+        raise NoProof("stdout is not a list of {key, skipped, directives, reports, fatal} results")
     if sorted(r["key"] for r in doc) != sorted(expect["keys"]):
         raise NoProof(f"{len(doc)} result(s) for {len(expect['keys'])} text(s), "
                       "not one per text")

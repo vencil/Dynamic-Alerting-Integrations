@@ -921,6 +921,12 @@ def _confd_with_nested_tenant(tmp: Path) -> str:
 _MISSING_DA_GUARD = (("DA_GUARD_BINARY", "/nonexistent/da-guard"),)
 
 
+def _registry_without_blockers(tmp: Path) -> str:
+    f = tmp / "threshold-registry.yaml"
+    f.write_text("keys: {}\n", encoding="utf-8")
+    return str(f)
+
+
 def _broken_yaml_file(tmp: Path) -> str:
     return _write(tmp / "broken.yml", "route:\n  receiver: [\n")
 
@@ -1496,6 +1502,14 @@ RECIPES: list[Recipe] = [
     R("check_adr_section_refs", "tree", lambda t, s: ["--json"]),
     R("check_bilingual_content", "tree", lambda t, s: ["--json"]),
     R("check_bilingual_structure", "tree", lambda t, s: ["--json"]),
+    # #4534: a registry with no blocker asks GitHub nothing, so the document
+    # path runs offline; without a token nothing is checked (rc 2).
+    R("check_blocker_tracking_open", "no-blocker",
+      lambda t, s: ["--registry", _registry_without_blockers(t), "--json"],
+      env=(("GH_TOKEN", "unused"),)),
+    R("check_blocker_tracking_open", "no-token",
+      lambda t, s: ["--json"], env=(("GH_TOKEN", ""), ("GITHUB_TOKEN", "")),
+      expect_caller_error=True, expect_document=False),
     R("check_build_completeness", "tree", lambda t, s: ["--json"]),
     R("check_cli_contract", "tree", lambda t, s: ["--json"]),
     R("check_cli_coverage", "tree", lambda t, s: ["--json"]),
@@ -1512,7 +1526,6 @@ RECIPES: list[Recipe] = [
     R("check_log_egress_policy", "tree", lambda t, s: ["--json"],
       expect_document=_HELM_ON_PATH),
     R("check_makefile_targets", "tree", lambda t, s: ["--json"]),
-    R("check_metric_dictionary", "tree", lambda t, s: ["--json"]),
     R("check_pipestatus_errexit", "tree", lambda t, s: ["--json"]),
     # An explicit base: the default (origin/main, or $PLANNING_SYNC_BASE)
     # need not resolve in a checkout, and then the run is rc 2, no document.

@@ -193,6 +193,7 @@ plugins:
             故障排查: Troubleshooting
             術語表: Glossary
             架構決策 (ADR): Architecture Decisions (ADR)
+            ADR-041 依時點決定的設定由呼叫端給定時點: ADR-041 Config Decided by an Instant Takes It from the Caller
             總覽: Overview
             CLI 速查表: CLI Cheat Sheet
             互動式工具: Interactive Tools
@@ -352,6 +353,7 @@ nav:
       - ADR-038 沒有讀取端讀的鍵以實測判定: adr/038-unread-keys-judged-by-readers.md
       - ADR-039 效能取捨寫進接受帳本: adr/039-bench-acceptance-ledger.md
       - ADR-040 共用實例的分區歸屬: adr/040-partition-owner-join.md
+      - ADR-041 依時點決定的設定由呼叫端給定時點: adr/041-explicit-instant-for-time-dependent-config.md
   - 整合指南:
     - 整合指南導覽: integration/README.md
     - BYO Prometheus: integration/byo-prometheus-integration.md

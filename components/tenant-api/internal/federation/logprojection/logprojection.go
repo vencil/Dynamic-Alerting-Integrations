@@ -10,7 +10,7 @@
 //
 // Every input is read by its one reader: the ledger by account.Parse, a
 // tenant's visibility selection by logvis.Parse (both what `tenant-api state
-// show` prints), and conf.d by the exporter's loader (config.LoadDir), whose
+// show` prints), and conf.d by the exporter's loader (config.LoadDirAt), whose
 // tenant map already holds the root platform file's `tenants:` entry and the
 // profile the tenant names, under the tenant file's own values. This package
 // only joins them.

@@ -135,7 +135,7 @@ repos:
         language: python
         pass_filenames: false
         files: '(^|/)Dockerfile(\.[^/]+)?$|(^|/)\.dockerignore$|^scripts/tools/(lint/check_iac_vibe_rules|lint/_iac_warn_baseline|_lib_engine)\.py$|^docs/internal/iac-lint-baseline\.md$'
-        additional_dependencies: ['pathspec']
+        additional_dependencies: ['pathspec', 'cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
 
       # --- Container/k8s IaC SAST Layer 2 (#448 / TRK-312) ---
       # Helm template security: `helm template <chart> | kube-linter` (Mode B)
@@ -170,6 +170,8 @@ repos:
         name: "Container SAST L3: Helm values secret-shape (diff-only)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_helm_values_secrets.py --ci
         language: python
+        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         # Any helm YAML (values + ALL templates incl ConfigMaps + top-level
         # overlays) + raw k8s/ manifests — the wrapper scopes precisely; this
@@ -226,6 +228,8 @@ repos:
         name: "ADR-034: forbid hand-rolled env-to-bool parsers in Go"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_env_bool_parsers.py --ci
         language: python
+        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         files: '\.go$'
         # Vendored upstream gopkg.in/yaml.v3 (#2681) is not this repo's code: it
         # must stay byte-identical to go.yaml.in/yaml/v3 v3.0.5 + one pinned hunk
@@ -280,6 +284,8 @@ repos:
         name: "Guard: no ad-hoc _*.bat / _*.ps1 outside scripts/ops/"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ad_hoc_git_scripts.py
         language: python
+        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: \.(?i:bat|ps1|cmd)$
 
@@ -287,6 +293,8 @@ repos:
         name: "Guard: scripts/ops/*.bat must be ASCII + CRLF + no-BOM (pitfall #45)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_bat_ascii_purity.py
         language: python
+        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: true
         files: ^scripts/ops/.*\.(?i:bat)$
 
@@ -539,7 +547,9 @@ repos:
         # above): docs, the landing pages, the CLI contract under scripts/tools/
         # and entrypoint.py, the ledger, and the CLI Playground catalog + engine
         # (evaluated with node, #1379 portal half) are all files this gate reads.
-        files: ^(docs/.*\.md|docs/internal/cli-contract-baseline\.yaml|components/da-tools/(README\.md|app/(QUICKSTART\.md|entrypoint\.py))|try-local/README\.md|scripts/tools/.*\.py|tools/portal/src/interactive/tools/cli-playground/(commands|engine)\.js)$
+        # #4466: any `scripts/**.py` a doc runs as `python3 scripts/…` is judged
+        # against its own parser, so `scripts/` (not only scripts/tools/) is read.
+        files: ^(docs/.*\.md|docs/internal/cli-contract-baseline\.yaml|components/da-tools/(README\.md|app/(QUICKSTART\.md|entrypoint\.py))|try-local/README\.md|scripts/.*\.py|tools/portal/src/interactive/tools/cli-playground/(commands|engine)\.js)$
 
       # #4292 / #4404 (ADR-013): the portal design-token rules, one ESLint
       # report each (tools/portal/eslint-rules/, listed in ratchet-rules.json):
@@ -567,6 +577,8 @@ repos:
         name: Portal ESLint suppressions never rise against the diff base
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_eslint_suppressions.py
         language: python
+        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: ^(tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)|scripts/tools/lint/check_eslint_suppressions\.py)$
 
@@ -649,6 +661,8 @@ repos:
         name: Repo name guard (no vibe-k8s-lab in GitHub URLs)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_repo_name.py --ci
         language: python
+        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: \.(md|yaml|yml|py|jsx|html|json)$
 
@@ -656,6 +670,8 @@ repos:
         name: Codename leak guard (Phase .c / Track A / TD-NNN in user-facing files)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_leak.py --ci
         language: python
+        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         # Re-run only when a file the script scans changes, so unrelated
         # commits don't pay the cost (the portal parse starts node). The
@@ -989,19 +1005,6 @@ repos:
         # be added by a commit touching nothing else and the hook would stay silent.
         files: ^(Makefile|scripts/tools/dx/.*\.py|scripts/tools/lint/check_makefile_targets\.py|\.pre-commit-config\.yaml)$
 
-      - id: metric-dictionary-check
-        name: Metric Dictionary ↔ Rule Pack cross-validation
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
-        # loader reads them (`da-read prometheus-rules`), a ConfigMap /
-        # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
-        # build both when unset; a run without go fails by name, never a
-        # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_metric_dictionary.py --ci
-        language: python
-        pass_filenames: false
-        files: (?:^(scripts/tools/metric-dictionary\.yaml|rule-packs/.*\.ya?ml|k8s/03-monitoring/.*\.ya?ml)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
-        additional_dependencies: ['pyyaml']
-
       # --- v2.7.0 Harness Audit: 啟用原本未掛入的防守工具 ---
       - id: bilingual-content-check
         name: Bilingual content purity (CJK ratio in .en.md / zh docs)
@@ -1147,6 +1150,8 @@ repos:
         name: Codename gate Layer 2 (glossary-driven, internal-leak blocking)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_gate.py --ci
         language: python
+        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         # The script scans Layer 1's scope (#4402, #4457): the same files:
         # and exclude: as codename-leak-check; both are held equal to the
@@ -1690,6 +1695,8 @@ repos:
         name: Detect TBD/TODO placeholders in CHANGELOG (Self-review Gap A.c)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_changelog_no_tbd.py --ci
         language: python
+        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
+        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: ^(CHANGELOG\.md|CHANGELOG-archive\.md|changelog\.d/.*\.md)$
         # Auto-stage, FATAL on findings (default for new lints when

@@ -45,9 +45,11 @@ func metricLabelsUsage(errOut io.Writer, fs *flag.FlagSet) func() {
 		fmt.Fprintf(errOut, "Print, as a JSON object keyed by family name, {labels, type} for every metric family DIR's\n"+
 			"non-test Go files declare: client-golang reads prometheus.NewDesc / New<Kind>[Vec] calls, exposition\n"+
 			"hand-written \"# TYPE\" and series lines. labels is null when the label set cannot be read off the\n"+
-			"source; a family whose name is not a literal is not listed.\n\n")
+			"source. client-golang refuses (exit 2) a call whose name is not a string literal in it (a const, a\n"+
+			"Sprintf, a helper's parameter, an Opts value, Namespace/Subsystem, a prefix wrapper, promauto);\n"+
+			"exposition does not list a family whose name is not a literal.\n\n")
 		fs.PrintDefaults()
-		fmt.Fprintf(errOut, "\nExit codes:\n  0  ok\n  2  caller error: an argument, or DIR unreadable or not Go\n")
+		fmt.Fprintf(errOut, "\nExit codes:\n  0  ok\n  2  caller error: an argument, DIR unreadable or not Go, or a name client-golang cannot read\n")
 	}
 }
 

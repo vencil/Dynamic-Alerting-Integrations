@@ -194,7 +194,13 @@ tests:
             directory. root_unreadable = it exists but cannot be listed
             (permissions; log "cannot list config directory").
             empty_tree = it holds no usable config file (all deleted, or
-            none readable — see da_config_unreadable_files). Once the
+            none readable — see da_config_unreadable_files).
+            mount_decode = -config-decode-dir could not decode the
+            path-encoded ConfigMap mount (log "decode the ConfigMap
+            mount ..."). encoded_mount = the mount carries the
+            path-encoding marker but the exporter runs without
+            -config-decode-dir: turn the chart's thresholdConfig.pathEncoded
+            on. Once the
             cause is fixed the next tick reloads the
             tree (pending edits included), no restart needed, and the
             alert resolves once that tick's successful scan is scraped.

@@ -205,10 +205,15 @@ data:
     \ is missing or not a\n\n        directory. root_unreadable = it exists but cannot\
     \ be listed\n\n        (permissions; log \"cannot list config directory\").\n\n\
     \        empty_tree = it holds no usable config file (all deleted, or\n\n    \
-    \    none readable — see da_config_unreadable_files). Once the\n\n        cause\
-    \ is fixed the next tick reloads the\n\n        tree (pending edits included),\
-    \ no restart needed, and the\n\n        alert resolves once that tick''s successful\
-    \ scan is scraped.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
+    \    none readable — see da_config_unreadable_files).\n\n        mount_decode\
+    \ = -config-decode-dir could not decode the\n\n        path-encoded ConfigMap\
+    \ mount (log \"decode the ConfigMap\n\n        mount ...\"). encoded_mount = the\
+    \ mount carries the\n\n        path-encoding marker but the exporter runs without\n\
+    \n        -config-decode-dir: turn the chart''s thresholdConfig.pathEncoded\n\n\
+    \        on. Once the\n\n        cause is fixed the next tick reloads the\n\n\
+    \        tree (pending edits included), no restart needed, and the\n\n       \
+    \ alert resolves once that tick''s successful scan is scraped.\n\n        '\n\
+    \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
     \      summary: Threshold-exporter conf.d unscannable for >5m ({{ $labels.reason\
     \ }}) — config frozen at last good state\n  - alert: ConfigExpiryRebuildOverdue\n\
     \    expr: \"max without (instance, pod) (\\n  (da_config_valid_until_unixtime_seconds\
@@ -1102,9 +1107,10 @@ data:
     \ this ledger is not\n\n        the one the generator wrote from (a restored older\
     \ backup, a hand\n\n        edit, another ConfigMap) before anything else; the\
     \ generator log\n\n        names the tenant and both ids. render: the chart''s\
-    \ config template\n\n        cannot be filled — a chart bug. See the generator\
-    \ log\n\n        (`kubectl logs deploy/<vector>-log-projection`).\n\n        '\n\
-    \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
+    \ config template\n\n        cannot be filled — a chart bug. too_large: the result\
+    \ is over the\n\n        1 MiB a ConfigMap may hold (LogProjectionOutputNearLimit\
+    \ warns\n\n        before). See the generator log\n\n        (`kubectl logs deploy/<vector>-log-projection`).\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's tenant log projection refused a new result ({{ $labels.reason\
     \ }})\n  - alert: LogProjectionWriteFailing\n    expr: \"sum without (instance,\
     \ pod, tenant) (\\n  increase(da_log_projection_write_failures_total[10m])\\n)\
@@ -1117,13 +1123,25 @@ data:
     \ a hand edit); an\n\n        API error is in the generator log\n\n        (`kubectl\
     \ logs deploy/<vector>-log-projection`).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's tenant log projection cannot write its config in {{ $labels.namespace\
-    \ }} — the last config stays in force\n  - alert: LogProjectionConfigNotLoaded\n\
-    \    expr: \"(\\n  max by (namespace, pod, da_cluster) (vector_projection_config_info)\\\
-    n  unless on (namespace, pod, da_cluster)\\n  (\\n    max by (namespace, pod,\
-    \ da_cluster, config_hash) (vector_projection_config_info)\\n    * on (namespace,\
-    \ da_cluster, config_hash) group_left ()\\n    max by (namespace, da_cluster,\
-    \ config_hash) (da_log_projection_config_info)\\n  )\\n)\\nand on (namespace,\
-    \ da_cluster)\\nmax by (namespace, da_cluster) (da_log_projection_config_info)\\\
+    \ }} — the last config stays in force\n  - alert: LogProjectionOutputNearLimit\n\
+    \    expr: \"max without (instance, pod, tenant) (\\n  da_log_projection_output_bytes\
+    \ / da_log_projection_output_limit_bytes\\n) > 0.85\\n\"\n    for: 30m\n    labels:\n\
+    \      alert_source: platform\n      severity: warning\n    annotations:\n   \
+    \   description: 'The log-projection generator''s output ConfigMap in\n\n    \
+    \    {{ $labels.namespace }} would hold {{ $value | humanizePercentage }}\n\n\
+    \        of the 1 MiB a ConfigMap may hold. Past the limit every new\n\n     \
+    \   result is refused (LogProjectionResultRefused, reason=too_large)\n\n     \
+    \   and the last config stays in force: tenants that turn\n\n        `_log_projection`\
+    \ on get no copy, and tenants that turn it off\n\n        keep theirs. Act before\
+    \ then; see the runbook.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
+    \      summary: Vector's tenant log projection output in {{ $labels.namespace\
+    \ }} is at {{ $value | humanizePercentage }} of the ConfigMap limit\n  - alert:\
+    \ LogProjectionConfigNotLoaded\n    expr: \"(\\n  max by (namespace, pod, da_cluster)\
+    \ (vector_projection_config_info)\\n  unless on (namespace, pod, da_cluster)\\\
+    n  (\\n    max by (namespace, pod, da_cluster, config_hash) (vector_projection_config_info)\\\
+    n    * on (namespace, da_cluster, config_hash) group_left ()\\n    max by (namespace,\
+    \ da_cluster, config_hash) (da_log_projection_config_info)\\n  )\\n)\\nand on\
+    \ (namespace, da_cluster)\\nmax by (namespace, da_cluster) (da_log_projection_config_info)\\\
     n\"\n    for: 10m\n    labels:\n      alert_source: platform\n      severity:\
     \ warning\n    annotations:\n      description: 'Vector pod {{ $labels.pod }}\
     \ in {{ $labels.namespace }} has not\n\n        reported the hash of the projection\
@@ -1158,7 +1176,27 @@ data:
     \n        a crash loop, the generator log\n\n        (`kubectl logs deploy/<vector>-log-projection\
     \ --previous`).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Vector's log-projection generator is stuck ({{ $labels.namespace\
-    \ }}) — tenant partitions stop following the ledger\n  - alert: VectorNotStarting\n\
+    \ }}) — tenant partitions stop following the ledger\n  - alert: LogProjectionGeneratorAbsent\n\
+    \    expr: \"(\\n  max by (namespace, da_cluster) (kube_deployment_spec_replicas{deployment=\\\
+    \"vector-log-projection\\\"}) > 0\\n  unless on (namespace, da_cluster)\\n  max\
+    \ by (namespace, da_cluster) (kube_deployment_status_replicas_available{deployment=\\\
+    \"vector-log-projection\\\"}) > 0\\n)\\nor\\n(\\n  max by (namespace, da_cluster)\
+    \ (kube_deployment_spec_replicas{deployment=\\\"vector-log-projection\\\"}) >\
+    \ 0\\n  unless on (namespace)\\n  max by (namespace) (up{job=\\\"vector-log-projection-metrics\\\
+    \"}) > 0\\n)\\n\"\n    for: 15m\n    labels:\n      alert_source: platform\n \
+    \     severity: critical\n    annotations:\n      description: 'The log-projection\
+    \ generator in {{ $labels.namespace }} has had no\n\n        available replica,\
+    \ or no scrape of its metrics answering, for 15\n\n        minutes. The other\
+    \ LogProjection* alerts read its metrics, so they\n\n        cannot fire. With\
+    \ no replica, Vector pods keep the last config it\n\n        wrote and tenant\
+    \ partitions follow neither the ledger nor conf.d;\n\n        a running one that\
+    \ is only not scraped may still be writing. A\n\n        pod stuck Pending is\
+    \ in `kubectl describe pod` (nodeSelector,\n\n        taint, quota); a running\
+    \ one not scraped is its Service\n\n        `<vector>-log-projection-metrics`,\
+    \ the ServiceMonitor, or the\n\n        NetworkPolicy admitting Prometheus on\
+    \ port 9599.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
+    \      summary: Vector's log-projection generator is not running or not scraped\
+    \ ({{ $labels.namespace }}) — no projection alert can fire\n  - alert: VectorNotStarting\n\
     \    expr: \"max by (namespace, pod, da_cluster) (\\n  max_over_time(\\n    kube_pod_container_status_waiting_reason{container=\\\
     \"vector\\\", reason=~\\\"CrashLoopBackOff|ImagePullBackOff|ErrImagePull|InvalidImageName|CreateContainerConfigError\\\
     \"}[5m]\\n  )\\n) > 0\\n\"\n    for: 5m\n    labels:\n      alert_source: platform\n\

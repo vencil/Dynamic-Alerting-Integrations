@@ -318,7 +318,10 @@ func GetTenant(d *Deps) http.HandlerFunc {
 		// Merge over the root platform surface: the defaults carrier, the
 		// platform files' per-tenant `tenants:` layer (#2208) and the
 		// profile the tenant elects (#1385).
-		merged, err := d.loadMergedConfig(tenantID, data)
+		// The request's one instant (#4458): the merge decides `expires:` and
+		// the resolve reads the schedule at the same one.
+		now := time.Now()
+		merged, err := d.loadMergedConfig(tenantID, data, now)
 		if err != nil {
 			slog.Error("tenant GET: conf.d root platform read failed", "tenant", tenantID, "error", err)
 			WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.Internal, msgRootPlatformRead)
@@ -334,7 +337,7 @@ func GetTenant(d *Deps) http.HandlerFunc {
 		// caller may not read are counted, not shown.
 		warnings, notices := gitops.DiscloseKeyValidation(tenantID, gitops.SelfRatchetValues(merged.ValidateTenantKeysByTenant()),
 			tenantNamesFor(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r)))
-		resolved := merged.ResolveAt(time.Now())
+		resolved := merged.ResolveAt(now)
 
 		// Filter to only this tenant's thresholds. Initialized non-nil so a
 		// tenant with zero thresholds serializes as [] (the spec declares an
@@ -415,7 +418,9 @@ func getGitManagedTenant(w http.ResponseWriter, r *http.Request, d *Deps, tenant
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	merged, err := d.loadMergedConfig(tenantID, data)
+	// The request's one instant (#4458), as above.
+	now := time.Now()
+	merged, err := d.loadMergedConfig(tenantID, data, now)
 	if err != nil {
 		slog.Error("tenant GET: conf.d root platform read failed", "tenant", tenantID, "error", err)
 		WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.Internal, msgRootPlatformRead)
@@ -426,7 +431,7 @@ func getGitManagedTenant(w http.ResponseWriter, r *http.Request, d *Deps, tenant
 	out.Warnings, out.Notices = gitops.DiscloseKeyValidation(tenantID, gitops.SelfRatchetValues(merged.ValidateTenantKeysByTenant()),
 		tenantNamesFor(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r)))
 	resolved := make([]cfg.ResolvedThreshold, 0)
-	for _, rt := range merged.ResolveAt(time.Now()) {
+	for _, rt := range merged.ResolveAt(now) {
 		if rt.Tenant == tenantID {
 			resolved = append(resolved, rt)
 		}
@@ -500,7 +505,7 @@ var defaultRootReadGuard = &boundedcall.Guard{}
 // (nothing is kept; unchanged files still hit the content-hash decode
 // cache). The per-tenant merge then runs on this goroutine — a panic there
 // reaches chi's Recoverer, as before the bound.
-func (d *Deps) loadMergedConfig(tenantID string, tenantData []byte) (cfg.TenantMerge, error) {
+func (d *Deps) loadMergedConfig(tenantID string, tenantData []byte, at time.Time) (cfg.TenantMerge, error) {
 	guard := d.RootReadGuard
 	if guard == nil {
 		guard = defaultRootReadGuard
@@ -521,12 +526,12 @@ func (d *Deps) loadMergedConfig(tenantID string, tenantData []byte) (cfg.TenantM
 	if err != nil {
 		return cfg.TenantMerge{}, err
 	}
-	return cfg.MergeTenantOverRootPlatform(root, tenantID, tenantData), nil
+	return cfg.MergeTenantOverRootPlatform(root, tenantID, tenantData, at), nil
 }
 
 // loadMergedConfig is the unbounded, unshared merge (see Deps.loadMergedConfig).
-func loadMergedConfig(configDir, tenantID string, tenantData []byte) cfg.TenantMerge {
-	return cfg.MergeTenantWithRootDefaults(configDir, tenantID, tenantData)
+func loadMergedConfig(configDir, tenantID string, tenantData []byte, at time.Time) cfg.TenantMerge {
+	return cfg.MergeTenantWithRootDefaults(configDir, tenantID, tenantData, at)
 }
 
 // rootReads is the process-wide in-flight set behind Deps.loadMergedConfig.
