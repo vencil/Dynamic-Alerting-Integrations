@@ -37,6 +37,7 @@ cross-reference was added. Pre-commit drift gate kills that class of bug.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from dataclasses import dataclass
@@ -72,14 +73,21 @@ if hasattr(sys.stdout, "reconfigure"):
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ADR_DIR = REPO_ROOT / "docs" / "adr"
 TARGET_DOC = REPO_ROOT / "docs" / "architecture-and-design.md"
+MKDOCS_YML = REPO_ROOT / "mkdocs.yml"
 # (path, link prefix, language). Links are relative to the target's own directory.
 DEFAULT_TARGETS = (
     (TARGET_DOC, "adr/", "zh"),
     (ADR_DIR / "README.md", "./", "zh"),
     (ADR_DIR / "README.en.md", "./", "en"),
+    (MKDOCS_YML, "", "mkdocs"),
 )
 SENTINEL_START = "<!-- ADR_INDEX_START -->"
 SENTINEL_END = "<!-- ADR_INDEX_END -->"
+# The site nav (#4570): one entry per ADR in mkdocs.yml's nav, and the English
+# label of each in the i18n plugin's `nav_translations`. Both are YAML comment
+# lines; what sits between each pair is rewritten, indented like its START.
+NAV_BLOCK = ("ADR_NAV_START", "ADR_NAV_END")
+NAV_EN_BLOCK = ("ADR_NAV_EN_START", "ADR_NAV_EN_END")
 
 ADR_FILE_RE = re.compile(r"^(\d{3})-[a-z0-9\-]+\.md$")
 TITLE_PREFIX_RE = re.compile(r"^ADR-\d+[:：]\s*")
@@ -257,6 +265,70 @@ def render_table(entries: List[AdrEntry], link_prefix: str = "adr/", lang: str =
     return "\n".join(lines) + "\n"
 
 
+def nav_label(e: AdrEntry, lang: str = "zh") -> str:
+    """The nav label: `ADR-NNN <title>`, the English title for `lang="en"`
+    (the ZH one when the ADR has no `.en.md`)."""
+    title = (e.en_title or e.title) if lang == "en" else e.title
+    return f"ADR-{e.number} {title}"
+
+
+# What YAML 1.2 does not take raw inside a double-quoted scalar, beyond the C0
+# controls JSON already escapes: DEL and the C1 controls (NEL among them, which
+# YAML would also read as a line break), the line and paragraph separators,
+# surrogates, and U+FFFE / U+FFFF.
+_YAML_UNPRINTABLE = re.compile("[\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]")
+
+
+def _yaml_str(text: str) -> str:
+    """A double-quoted YAML scalar: a title may hold `: `, `#` or backticks.
+    JSON escapes only C0, `"` and `\\`; every other character YAML refuses or
+    reads as a line break is escaped as `\\uXXXX`."""
+    out = json.dumps(text, ensure_ascii=False)
+    return _YAML_UNPRINTABLE.sub(lambda m: f"\\u{ord(m.group()):04x}", out)
+
+
+def render_nav(entries: List[AdrEntry]) -> "list[str]":
+    """mkdocs.yml nav items, one per ADR, without indentation."""
+    return [f"- {_yaml_str(nav_label(e))}: {e.rel_path}" for e in entries]
+
+
+def render_nav_en(entries: List[AdrEntry]) -> "list[str]":
+    """`nav_translations` lines for the English site: one per ADR whose English
+    label differs. An ADR with no `.en.md` keeps its ZH label there, as its
+    page does (some ADRs are ZH-only by language policy)."""
+    out = []
+    for e in entries:
+        zh, en = nav_label(e), nav_label(e, "en")
+        if en != zh:
+            out.append(f"{_yaml_str(zh)}: {_yaml_str(en)}")
+    return out
+
+
+def replace_yaml_block(content: str, block: "tuple[str, str]", body: "list[str]",
+                       target: Path = MKDOCS_YML) -> str:
+    """Replace the lines between the `# <START>` and `# <END>` comment lines,
+    indenting each line of *body* like the START comment."""
+    start, end = block
+    lines = content.split("\n")
+    starts = [i for i, ln in enumerate(lines) if ln.lstrip().startswith(f"# {start}")]
+    ends = [i for i, ln in enumerate(lines) if ln.lstrip() == f"# {end}"]
+    if len(starts) != 1 or len(ends) != 1 or ends[0] < starts[0]:
+        raise ValueError(
+            f"{_display(target)} must hold exactly one `# {start}` line followed by one "
+            f"`# {end}` line (found {len(starts)} and {len(ends)})")
+    i, j = starts[0], ends[0]
+    indent = lines[i][: len(lines[i]) - len(lines[i].lstrip())]
+    if lines[j][: len(lines[j]) - len(lines[j].lstrip())] != indent:
+        raise ValueError(f"{_display(target)}: `# {end}` is not indented like `# {start}`")
+    return "\n".join(lines[: i + 1] + [indent + b for b in body] + lines[j:])
+
+
+def render_mkdocs(content: str, entries: List[AdrEntry], target: Path = MKDOCS_YML) -> str:
+    """mkdocs.yml with both ADR nav blocks rendered."""
+    content = replace_yaml_block(content, NAV_BLOCK, render_nav(entries), target)
+    return replace_yaml_block(content, NAV_EN_BLOCK, render_nav_en(entries), target)
+
+
 def replace_sentinel_block(content: str, table: str, target: Path = TARGET_DOC) -> str:
     """Replace whatever sits between SENTINEL_START / SENTINEL_END with the rendered table."""
     pattern = re.compile(
@@ -359,7 +431,10 @@ def main() -> int:
         if current is None:
             return 2
         try:
-            new = replace_sentinel_block(current, render_table(entries, prefix, lang), target)
+            if lang == "mkdocs":
+                new = render_mkdocs(current, entries, target)
+            else:
+                new = replace_sentinel_block(current, render_table(entries, prefix, lang), target)
         except ValueError as e:
             print(f"ERROR: {e}", file=sys.stderr)
             return 2
