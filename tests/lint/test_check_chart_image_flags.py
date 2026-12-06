@@ -199,3 +199,23 @@ def test_the_default_render_of_this_chart_passes_the_decode_flag(da_crdecode_env
     image, args = gate.rendered_container(_REPO_ROOT)
     assert image.startswith(_IMAGE + ":")
     assert "config-decode-dir" in gate.passed_flags(args)
+
+
+def test_the_exporter_release_job_runs_the_gate_before_it_packages_the_chart():
+    """#4570: `make pre-tag` is a local step a tag can be pushed without; the
+    `release-exporter` job asks the same question before the chart is
+    packaged, with the helm, Go (da-crdecode) and tags it needs in place."""
+    import yaml  # noqa: PLC0415
+    wf = yaml.safe_load((_REPO_ROOT / ".github/workflows/release.yaml").read_text(encoding="utf-8"))
+    steps = wf["jobs"]["release-exporter"]["steps"]
+
+    def at(pred) -> int:
+        hits = [i for i, s in enumerate(steps) if pred(s)]
+        assert len(hits) == 1, hits
+        return hits[0]
+
+    gate_at = at(lambda s: "make chart-image-flags" in str(s.get("run", "")))
+    assert "git fetch --quiet --tags origin" in steps[gate_at]["run"]
+    assert at(lambda s: str(s.get("uses", "")).startswith("azure/setup-helm@")) < gate_at
+    assert at(lambda s: str(s.get("uses", "")).startswith("actions/setup-go@")) < gate_at
+    assert gate_at < at(lambda s: "helm package helm/threshold-exporter" in str(s.get("run", "")))
