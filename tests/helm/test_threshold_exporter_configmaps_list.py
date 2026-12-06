@@ -6,8 +6,8 @@ Deployment and the config-validation CronJob) mounts each listed ConfigMap
 through ONE projected volume, each source required; the chart renders no
 ConfigMap of its own and no `checksum/config` annotation (the names carry the
 content hash); the decode emptyDir's sizeLimit follows the list's length.
-Empty, the single-ConfigMap path is unchanged — test_threshold_exporter_
-namespace_render.py holds that side.
+Empty, the single-ConfigMap path is unchanged —
+test_threshold_exporter_namespace_render.py holds that side.
 
 Render checks need helm and carry their own fail-closed guard, like the other
 helm-gated files here.
