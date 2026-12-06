@@ -571,7 +571,7 @@ def test_a_jar_that_cannot_be_read_cannot_run(stubbed, tmp_path, pack) -> None:
     shutil.copytree(JAR_DIR, jars)
     sha = _jar_shas(pack)[0]
     (jars / f"{sha}.jar").unlink()
-    (jars / f"{sha}.jar").symlink_to("/proc/self/mem")
+    symlink_or_skip(Path("/proc/self/mem"), jars / f"{sha}.jar")
     proc, read = stubbed(pack, script=_with_driver(tmp_path, jars=jars))
     assert proc.returncode == 2, (proc.returncode, proc.stderr)
     assert "cannot read " in proc.stderr and f"{sha}.jar" in proc.stderr, proc.stderr
