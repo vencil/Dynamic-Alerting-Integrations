@@ -229,31 +229,39 @@ class TestRunKubectl:
 
     @pytest.mark.parametrize("stderr, said", [
         ("The connection to the server 127.0.0.1:6443 was refused - did you specify the right "
-         "host or port?", "the cluster could not be reached"),
+         "host or port?", "kubectl could not connect to the cluster"),
         ("Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout",
-         "the cluster could not be reached"),
+         "kubectl could not connect to the cluster"),
         ("error: You must be logged in to the server (Unauthorized)",
-         "the cluster did not accept kubectl's credentials"),
-        ('Error from server (Forbidden): jobs.batch "shadow-monitor" is forbidden',
+         "the cluster did not accept kubectl's credentials, or kubectl could not get them"),
+        ("Error in configuration: context was not found for specified context: nosuch",
+         "kubectl's configuration (kubeconfig) could not be used"),
+        ('Error from server (Forbidden): jobs.batch "shadow-monitor" is forbidden: User "u" '
+         'cannot delete resource "jobs" in API group "batch" in the namespace "monitoring"',
          "RBAC refused this identity"),
-    ], ids=["refused", "dial", "401", "403"])
+    ], ids=["refused", "dial", "401", "no-such-context", "403"])
     def test_the_callers_environment_is_a_caller_error(self, monkeypatch, stderr, said):
         """#4621：kubectl 跑了、但請求沒被叢集回答（連不上、憑證、RBAC）＝環境
         問題（caller-error，exit 2），不是 cutover 的失敗（以前 exit 1）。"""
-        _kubectl(monkeypatch, lambda cmd, **kw: (1, "", "E1206 memcache.go:381] log\n" + stderr))
+        _kubectl(monkeypatch, lambda cmd, **kw: (
+            1, "", 'E1206 23:27:36.317544    2493 memcache.go:381] "log"\n' + stderr))
         ok, msg = ct._run_kubectl(["delete", "job", "shadow-monitor"])
         assert not ok and msg.startswith(ct.CALLER_ERROR_PREFIX)
         assert msg == f"{ct.CALLER_ERROR_PREFIX}{said}: {stderr}"
 
-    def test_a_refusal_the_cluster_gave_stays_a_cutover_failure(self, monkeypatch):
-        """#4621 對照組：admission webhook 拒絕是叢集的回答，仍是 exit 1；訊息是
-        kubectl 自己的最後一行，控制字元換掉（client-go 的 log 不進訊息）。"""
+    @pytest.mark.parametrize("code", ["BadRequest", "Forbidden"])
+    def test_a_refusal_the_cluster_gave_stays_a_cutover_failure(self, monkeypatch, code):
+        """#4621 對照組：admission webhook 拒絕（400，或 Gatekeeper 的 403）是叢集
+        的回答，仍是 exit 1；訊息是 kubectl 自己的整段（多行都在），控制字元
+        換掉，client-go 的 log 不進訊息。"""
         _kubectl(monkeypatch, lambda cmd, **kw: (
-            1, "", 'E1206 memcache.go:381] log\nError from server (BadRequest): '
-                   'admission webhook "x" denied the request: no\x1b[2J'))
+            1, "", 'E1206 23:27:36.317544    2493 memcache.go:381] "log"\n'
+                   f'Error from server ({code}): admission webhook "x" denied the request:\n'
+                   "[c1] a\n[c2] no\x1b[2J"))
         ok, msg = ct._run_kubectl(["delete", "job", "shadow-monitor"])
         assert not ok and not msg.startswith(ct.CALLER_ERROR_PREFIX)
-        assert msg == 'Error from server (BadRequest): admission webhook "x" denied the request: no?[2J'
+        assert msg == (f'Error from server ({code}): admission webhook "x" denied the request:\n'
+                       "[c1] a\n[c2] no?[2J")
 
     @pytest.mark.parametrize("stderr, rc", [
         ("The connection to the server 127.0.0.1:6443 was refused - did you specify the right "

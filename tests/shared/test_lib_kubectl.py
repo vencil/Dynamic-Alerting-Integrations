@@ -394,7 +394,16 @@ _CLIENT_GO = ('E1206 23:27:36.317544    2493 memcache.go:381] "Couldn\'t get cur
      "provide credentials)", "unauthenticated"),
     ('Error from server (Forbidden): jobs.batch "shadow-monitor" is forbidden: User "u" cannot '
      'delete resource "jobs" in API group "batch" in the namespace "monitoring"', "forbidden"),
-], ids=["refused", "no-kubeconfig", "dns", "tls", "401", "403"])
+    ('Error from server (Forbidden): jobs.batch is forbidden: User "system:serviceaccount:a:b" '
+     'cannot list resource "jobs" in API group "batch" in the namespace "m"', "forbidden"),
+    (_CLIENT_GO + "Unable to connect to the server: getting credentials: exec: executable "
+     "/bin/false failed with exit code 1", "unauthenticated"),
+    ("Error in configuration: context was not found for specified context: nosuch",
+     "misconfigured"),
+    ('error: error loading config file "/k/kc": yaml: line 2: did not find expected node content',
+     "misconfigured"),
+], ids=["refused", "no-kubeconfig", "dns", "tls", "401", "403", "403-collection",
+        "exec-plugin", "no-such-context", "malformed-kubeconfig"])
 def test_environment_failure_names_what_kubectl_said(stderr, kind):
     assert lk.environment_failure(stderr) == kind
 
@@ -407,8 +416,26 @@ def test_environment_failure_names_what_kubectl_said(stderr, kind):
     # the words inside a message the cluster answered with are not kubectl's own
     'Error from server (BadRequest): admission webhook "x" denied the request: '
     'Error from server (Forbidden): copied',
-    "The connection to the server 127.0.0.1:6999 was refused\nerror: something else",
+    "error: something else\nThe connection to the server 127.0.0.1:6999 was refused",
+    # a 403 the cluster answered about the change (Gatekeeper, a VAP) is not RBAC
+    'Error from server (Forbidden): admission webhook "validation.gatekeeper.sh" denied the '
+    'request: [no-delete] deleting shadow-monitor is not allowed',
+    'Error from server (Forbidden): admission webhook "validation.gatekeeper.sh" denied the '
+    'request: [c1] a\n[c2] b',
+    'Error from server (Forbidden): jobs.batch "shadow-monitor" is forbidden: '
+    "ValidatingAdmissionPolicy 'protect' with binding 'protect-b' denied request: deletion blocked",
     "",
-], ids=["webhook", "500", "503", "not-found", "quoted-forbidden", "not-the-last-line", "silent"])
+], ids=["webhook", "500", "503", "not-found", "quoted-forbidden", "not-the-first-line",
+        "gatekeeper-403", "gatekeeper-403-multiline", "vap-403", "silent"])
 def test_an_answer_the_cluster_gave_is_no_environment_failure(stderr):
     assert lk.environment_failure(stderr) is None
+
+
+def test_kubectl_message_is_whole_without_client_go_and_printable():
+    """#4621 review: a cluster's message can take several lines (Gatekeeper,
+    one violation a line): all of them, client-go's log lines left out."""
+    stderr = (_CLIENT_GO + 'Error from server (BadRequest): admission webhook "g" denied the '
+              "request:\n[must-have-owner] missing label owner\n[no-delete] not allowed\x1b[2J\n")
+    assert lk.kubectl_message(stderr) == (
+        'Error from server (BadRequest): admission webhook "g" denied the request:\n'
+        "[must-have-owner] missing label owner\n[no-delete] not allowed?[2J")

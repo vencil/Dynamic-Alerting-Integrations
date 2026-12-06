@@ -66,7 +66,7 @@ from _lib_python import add_prometheus_arg, prometheus_url  # noqa: E402
 import _lib_input  # noqa: E402  (#3445: --readiness-json is read by the lib)
 from _lib_shadow_report import READINESS_FIELDS  # noqa: E402  (#4227: the one definition)
 from _lib_kubectl import (  # noqa: E402  (#3539)
-    ENVIRONMENT_FAILURE_TEXT, KubectlError, environment_failure, kubectl_run, last_message)
+    ENVIRONMENT_FAILURE_TEXT, KubectlError, environment_failure, kubectl_message, kubectl_run)
 import _lib_confedit  # noqa: E402  (ADR-036 §2: only Go writes conf.d)
 from _grar_routes import MIGRATED_SHADOW_RECEIVER  # noqa: E402  (#4277: the one spelling)
 import _lib_exitcodes  # noqa: E402
@@ -151,11 +151,12 @@ def _run_kubectl(args, dry_run=False):
         return False, f"{CALLER_ERROR_PREFIX}{exc}"
     output = result.stdout.strip()
     if result.returncode != 0:
-        # kubectl's own last line, made printable (client-go's log lines
-        # above it are not its message).
-        why = last_message(result.stderr) or f"exit code {result.returncode}"
+        # kubectl's own message, whole and printable (client-go's log lines
+        # above it are not part of it).
+        why = kubectl_message(result.stderr) or f"exit code {result.returncode}"
         # #4621: no answer about the change — the cluster not reached, the
-        # credentials or RBAC refused — is the caller's environment (exit 2),
+        # credentials, the kubeconfig or RBAC refused — is the caller's
+        # environment (exit 2),
         # as an unreachable Prometheus is; a refusal the cluster gave is 1.
         kind = environment_failure(result.stderr)
         if kind:

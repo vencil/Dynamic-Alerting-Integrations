@@ -56,10 +56,10 @@ uncaught, ``run()`` ends the process at rc 2 with one ``ERROR:`` line.
 
 A write that exits non-zero is the caller's to judge, but not every such
 exit is the cluster refusing the change: ``environment_failure`` tells,
-from kubectl's own last stderr line, a request that never reached the
-cluster, was not authenticated, or was refused by RBAC — the caller's
-environment, a caller error (rc 2) — from an answer the cluster gave
-(#4621).
+from kubectl's own message (``kubectl_message``), a request that could not
+reach the cluster, was not authenticated, had no usable kubeconfig, or was
+refused by RBAC — the caller's environment, a caller error (rc 2) — from an
+answer the cluster gave (#4621).
 """
 from __future__ import annotations
 
@@ -129,7 +129,7 @@ class KubectlError(CallerError):
     stderr: str = ""
 
 
-def last_message(text: str) -> str:
+def _last_line(text: str) -> str:
     """kubectl's own message is its last stderr line: before it, client-go
     may log (``E1024 … memcache.go … Couldn't get current server API group
     list``) on an unreachable cluster. It goes into an error message, so its
@@ -141,43 +141,73 @@ def last_message(text: str) -> str:
     return ""
 
 
-#: #4621: kubectl's own last stderr line when its request got no answer from
-#: the cluster that is about the change — measured on kubectl v1.37.1:
-#: a closed port (https and http), no kubeconfig and a refused IP print
-#: `The connection to the server <host> was refused - did you specify the right
-#: host or port?`; a name that does not resolve (and a dial or TLS error)
-#: `Unable to connect to the server: <Go's error>`; a 401 `error: You must be
-#: logged in to the server (<reason>)`; a 403 on the object, discovery
-#: allowed, `Error from server (Forbidden): <message>`. Each exits 1. An answer
-#: the cluster gave about the change — an admission webhook's denial
-#: (`Error from server (BadRequest)`), a 5xx (`(InternalError)`,
-#: `(ServiceUnavailable)`) — is none of these: the caller says what it means.
+#: #4621: the start of kubectl's own message when its request got no answer
+#: from the cluster about the change — measured on kubectl v1.37.1. Each
+#: exits 1:
+#:
+#: * unreachable — a closed port (https and http), no kubeconfig and a refused
+#:   IP: `The connection to the server <host> was refused - did you specify the
+#:   right host or port?`; a name that does not resolve, a timeout, a TLS
+#:   error: `Unable to connect to the server: <Go's error>`;
+#: * unauthenticated — a 401: `error: You must be logged in to the server
+#:   (<reason>)`; an exec credential plugin that fails: `Unable to connect to
+#:   the server: getting credentials: ...` (listed first: the same prefix);
+#: * misconfigured — a current-context that does not exist: `Error in
+#:   configuration: ...`; a kubeconfig that does not parse: `error: error
+#:   loading config file "<path>": ...`;
+#: * forbidden — RBAC, and only RBAC: the authorizer's own words,
+#:   `Error from server (Forbidden): <resource>[ "<name>"] is forbidden: User
+#:   "<user>" cannot <verb> ...`. A 403 is also what an admission webhook
+#:   (Gatekeeper's `admission webhook "..." denied the request: ...`) or a
+#:   ValidatingAdmissionPolicy (`... is forbidden: ValidatingAdmissionPolicy
+#:   '...' ... denied request: ...`) may answer with: the cluster's answer
+#:   about the change, as a 400 webhook denial or a 5xx is — none of these.
 ENVIRONMENT_FAILURES: "tuple[tuple[str, re.Pattern[str]], ...]" = (
+    ("unauthenticated", re.compile(r"Unable to connect to the server: getting credentials: ")),
     ("unreachable", re.compile(r"The connection to the server \S+ was refused")),
     ("unreachable", re.compile(r"Unable to connect to the server: ")),
     ("unauthenticated", re.compile(r"error: You must be logged in to the server\b")),
-    ("forbidden", re.compile(r"Error from server \(Forbidden\): ")),
+    ("misconfigured", re.compile(r"Error in configuration: ")),
+    ("misconfigured", re.compile(r"error: error loading config file ")),
+    ("forbidden", re.compile(
+        r'Error from server \(Forbidden\): [\w.-]+(?: "[^"]*")? is forbidden: User "[^"]*" cannot ')),
 )
 
 #: What each kind of `environment_failure` says, before kubectl's own words.
 ENVIRONMENT_FAILURE_TEXT = {
     # Not "nothing was sent": a request sent and then timed out also reads
     # `Unable to connect to the server: ...`.
-    "unreachable": "the cluster could not be reached",
-    "unauthenticated": "the cluster did not accept kubectl's credentials",
+    "unreachable": "kubectl could not connect to the cluster",
+    "unauthenticated": "the cluster did not accept kubectl's credentials, or kubectl could not get them",
+    "misconfigured": "kubectl's configuration (kubeconfig) could not be used",
     "forbidden": "RBAC refused this identity",
 }
+
+#: client-go's log line (klog's header: severity, MMDD, time, pid, file:line]).
+_KLOG_LINE = re.compile(r"[IWEF]\d{4} \d{2}:\d{2}:\d{2}\.\d+\s+\d+ \S+:\d+\] ")
+
+
+def kubectl_message(stderr: str, limit: int = 4000) -> str:
+    """kubectl's own message on *stderr*: every line but client-go's log
+    lines (``E1206 … memcache.go:381] …``, written before it on an
+    unreachable cluster), whole — a cluster's message can take several lines
+    (Gatekeeper lists one violation a line) — and printable
+    (``printable_stderr``)."""
+    lines = [line for line in (stderr or "").replace("\r\n", "\n").split("\n")
+             if not _KLOG_LINE.match(line)]
+    return printable_stderr("\n".join(lines).strip(), limit)
 
 
 def environment_failure(stderr: str) -> Optional[str]:
     """The kind of caller-environment failure (`ENVIRONMENT_FAILURES`) a
-    kubectl that exited non-zero names on its own last stderr line —
-    ``unreachable``, ``unauthenticated`` or ``forbidden`` — else None (the
-    cluster answered, and refused). Read from the line kubectl itself
-    prints, matched at its start, never from client-go's log lines above it."""
-    line = last_message(stderr)
+    kubectl that exited non-zero names — ``unreachable``,
+    ``unauthenticated``, ``misconfigured`` or ``forbidden`` — else None (the
+    cluster answered about the change, and refused). Matched at the start
+    of the first line of kubectl's own message (`kubectl_message`), never
+    in client-go's log lines nor further down a message the cluster wrote."""
+    first = kubectl_message(stderr).partition("\n")[0]
     for kind, pattern in ENVIRONMENT_FAILURES:
-        if pattern.match(line):
+        if pattern.match(first):
             return kind
     return None
 
@@ -237,7 +267,7 @@ def _answer(verb: str, args: Sequence[str], what: str, timeout: float, *,
     proc = kubectl_run(verb, args, timeout=timeout, kubeconfig=kubeconfig,
                        context=context, what=what, inherit_stdin=inherit_stdin)
     if proc.returncode != 0:
-        why = last_message(proc.stderr) or "no message on stderr"
+        why = _last_line(proc.stderr) or "no message on stderr"
         error = KubectlError(f"{what} failed (exit {proc.returncode}): {why}")
         error.stderr = proc.stderr
         raise error
