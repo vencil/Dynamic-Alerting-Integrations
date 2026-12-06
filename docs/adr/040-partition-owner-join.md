@@ -24,6 +24,8 @@ updated_at: 2026-12-06
 
 修訂（2026-12-06）：DB2 沒有上限的 tablespace 也送出使用率，可以交出去（見「後果與已知限制」）。
 
+修訂（2026-12-06）：宣告對不上的告警分成兩條：instance 上沒有擁有者的 exporter，與 instance 在、分區不在（決策 4）。
+
 ## 決策
 
 **一台資料庫實例服務多個租戶時，由實例擁有者在自己的設定檔宣告「哪個實例的哪個分區交給哪個租戶」。threshold-exporter 把每筆宣告送成一條 `da_partition_owner` 序列，分區層級的 recording rule 在評估時以 join 把序列移給宣告的租戶；沒有宣告的分區留給擁有者。**
@@ -42,7 +44,12 @@ updated_at: 2026-12-06
    `topk by(tenant, instance, tablespace) (1, label_replace(max by(tenant, partition_instance, tablespace, partition_tenant) (da_partition_owner{tablespace!=""}), "instance", "$1", "partition_instance", "(.*)"))`。
    `max by` 去掉 exporter 副本自己的 label（副本位址 `instance`、`pod` 等；兩個副本送同一筆宣告是兩條序列），`label_replace` 再把宣告的實例 `partition_instance` 複製成 `instance`，鍵才對得上原始序列的 `instance`；`topk` 讓同一個分區即使同時被交給兩個租戶也只剩一列。沒有這一步，「一對多」會變成「多對多」，Prometheus 拒絕評估這條規則，所有租戶的 tablespace 告警一起停掉。threshold-exporter 的 Helm chart 預設跑兩個副本，熱重載的那一下兩邊可能讀到不同版本，所以這一步不是理論情形。
    左側也有一種會讓整條規則失敗的情形：兩個擁有者以同一個抓取位址抓同一台實例（靜態或 DNS 目標，序列只差在 `tenant`），又都把同一個分區交給同一個租戶，`tenant` 被改寫後兩條序列的 label 完全相同，Prometheus 回報 `vector cannot contain metrics with the same labelset`。所以改寫 `tenant` 之前，先把原本的擁有者留在 `partition_owner`，外層的 `max by` 再把它去掉。這兩步保證的是：宣告重複、副本不一致、兩個擁有者交出同一個分區時，規則照樣評估；不保證衝突時哪個租戶拿到分區（見「後果與已知限制」）。
-4. **兩條告警看宣告本身，都發給擁有者。** `PartitionOwnerConflict`：同一個分區同時交給兩個以上的租戶，持續 10 分鐘（避開重載瞬間）。`PartitionOwnerUnmatched`：宣告了卻沒有任何 Oracle 或 DB2 tablespace 序列對得上，持續 30 分鐘；擁有者完全沒有 tablespace 序列時（exporter 沒在回應）不響，那是 `TenantExporterAbsent` 的事。`instance` 是抓取位址，讀設定時無從檢查，序列出現後才知道對不對。兩條都在擁有者維護中時靜音。
+4. **三條告警看宣告本身，都發給擁有者。** `instance` 是抓取位址，讀設定時無從檢查，序列出現後才知道對不對，所以後兩條拿宣告和實際抓到的序列比：
+   - `PartitionOwnerConflict`：同一個分區同時交給兩個以上的租戶，持續 10 分鐘（避開重載瞬間）。
+   - `PartitionOwnerInstanceUnseen`：宣告的 instance 上抓不到擁有者的 Oracle 或 DB2 exporter，持續 30 分鐘。exporter 在不在，看的是它的存活查詢（liveness，exporter 每輪都跑的固定查詢）有沒有帶這個 instance 的序列；查詢名稱取自平台的 exporter 存在登錄（`threshold-registry.yaml` 的 `presence:`），與 `TenantExporterAbsent` 看的是同一組。位址打錯、port 指到別的 exporter、pod 重建後 IP 變了，都是這一條。
+   - `PartitionOwnerUnmatched`：宣告的 instance 送著擁有者的 tablespace 序列，就是沒有宣告的這一個，持續 30 分鐘：分區刪了或名稱寫錯。
+
+   exporter 在、資料庫沒在回應時兩條都不響：存活序列還在，tablespace 序列全部消失，這由 `OracleDatabaseDown`／`DB2DatabaseDown` 回報。三條都在擁有者維護中時靜音。
 
 規則包是手寫的 YAML。join 的運算式不手寫：`scripts/tools/_lib_partition_owner.py` 依一張表（哪個規則包、哪條 recording rule、哪個原始指標、哪個分區 label）產生 recording rule 與兩條告警的 `expr`，`--write` 就地改寫規則包裡的那幾段；`tests/rulepacks/test_partition_owner.py` 檢查規則包裡的運算式與它產生的一字不差，並檢查表裡的分區 label 與 exporter 接受的、schema 列出的相同。
 
@@ -90,10 +97,10 @@ tenants:
 ## 後果與已知限制
 
 - **只有分區層級的指標會移轉。** 實例層級的指標（連線數、PGA、等待事件）與存活判定沒有分區 label，留在擁有者。
-- **分區租戶看不到「exporter 不在」。** exporter 的存活序列與 `_expected_exporters` 只屬於擁有者，`TenantExporterAbsent` 只發給擁有者。分區租戶不要在 `_expected_exporters` 宣告這個 exporter：它找不到自己的存活序列，會一直告警。exporter 停掉時，分區租戶的 tablespace 告警只是不再觸發，不會有任何訊號告訴它；能分辨「exporter 不在」與「分區不存在」的只有擁有者（前者是 `TenantExporterAbsent`，後者是 `PartitionOwnerUnmatched`）。擁有者有好幾台實例、只有其中一台的 exporter 停掉時，擁有者仍有別台的 tablespace 序列，那台實例上的宣告會同時觸發 `PartitionOwnerUnmatched`。
+- **分區租戶看不到「exporter 不在」。** exporter 的存活序列與 `_expected_exporters` 只屬於擁有者，`TenantExporterAbsent` 只發給擁有者。分區租戶不要在 `_expected_exporters` 宣告這個 exporter：它找不到自己的存活序列，會一直告警。exporter 停掉時，分區租戶的 tablespace 告警只是不再觸發，不會有任何訊號告訴它；能分辨「exporter 不在」與「分區不存在」的只有擁有者（前者是 `TenantExporterAbsent` 與 `PartitionOwnerInstanceUnseen`，後者是 `PartitionOwnerUnmatched`）。exporter 停掉 30 分鐘後，那台實例上的宣告觸發 `PartitionOwnerInstanceUnseen`，擁有者有沒有別台實例都一樣。
 - **移轉後的序列套用分區租戶的設定。** 閾值、維護模式、靜音、路由都以移轉後的 `tenant` 為準，也就是分區租戶的。擁有者進維護不會讓分區租戶的 tablespace 告警靜音。
 - **擁有者單方面決定。** 分區租戶不必同意就會開始收到這個分區的告警；平台只檢查目標租戶存在、不是擁有者自己。
-- **`instance` 是抓取位址。** 平台附的抓取設定裡它是 `<pod IP>:<port>`，pod 重建就會改變，宣告隨之失效、分區回到擁有者，`PartitionOwnerUnmatched` 在 30 分鐘後指出來。穩定的做法是讓 exporter 經由固定位址被抓（例如 Service 名稱）。
+- **`instance` 是抓取位址。** 平台附的抓取設定裡它是 `<pod IP>:<port>`，pod 重建就會改變，宣告隨之失效、分區回到擁有者，`PartitionOwnerInstanceUnseen` 在 30 分鐘後指出來。穩定的做法是讓 exporter 經由固定位址被抓（例如 Service 名稱）。
 - **DB2 沒有上限的 tablespace 以檔案系統封頂，共用檔案系統時分區租戶也看得到別人的用量。** 平台附的 DB2 exporter 設定（`rule-packs/exporters/db2.yaml`）照 Oracle `DBA_TABLESPACE_USAGE_METRICS` 的算法：`db2_tablespace_used_percent` = 已用 ÷ min（tablespace 自己的上限，目前大小 + 它的 container 所在檔案系統的剩餘空間），label `bound` 標出封頂的是哪一個（`maxsize`／`fs`）。所以會自動擴充又沒有上限（MAXSIZE NONE，預設資料庫的 automatic-storage tablespace）的 tablespace 也有序列，可以交出去。代價是：同一個檔案系統承載多個租戶的 tablespace、或還有其他資料時，任何一方把它填滿，每個 `bound="fs"` 的分區使用率都會一起上升，分區租戶會因為不是自己的資料收到 `DB2TablespaceAlmostFull`。要讓分區只對自己的用量負責，就替它設定 MAXSIZE：檔案系統還容得下這個 MAXSIZE 時序列是 `bound="maxsize"`，容不下時又回到 `bound="fs"`。SMS 與暫存 tablespace 不送這個序列，宣告它們永遠對不上，`PartitionOwnerUnmatched` 的說明寫明這一點。
 - **衝突時哪個租戶拿到分區沒有定義。** 規則照樣評估，`topk` 選中哪一列不保證；`PartitionOwnerConflict` 會點名這個分區。同一個值寫兩次在讀設定時就被擋，所以衝突只會來自 exporter 副本讀到不同版本，或各叢集的設定內容不同。
 - **各叢集的宣告要一致；同一個位址在兩個叢集指的是同一台。** 宣告是租戶一份，各叢集送上來的內容不同時就是上一項的衝突。擁有者在兩個叢集各有一台實例、抓取位址又剛好相同時，一筆宣告兩邊都會移轉。
@@ -110,7 +117,7 @@ tenants:
 ## 考慮過的替代方案
 
 - **分區租戶在自己的檔案認領分區。** 租戶可以經 tenant-api 改自己的檔案；認領寫在那裡，任何租戶都能把別人的 tablespace 拿走。改成擁有者宣告，又把擁有者放進 join 的鍵，宣告只能處理自己的序列。
-- **允許寫在 profile。** 幾個租戶共用同一份宣告看似省事，但 profile 套到每個綁定它的租戶：每個租戶都會對同一個實例送出宣告，沒抓這台實例的租戶得到一條永遠對不上的 `PartitionOwnerUnmatched`，而其中被交付的那個租戶自己的宣告變成「交給自己」。宣告是擁有者對自己抓的那台實例說的話，所以只讀擁有者自己的層。
+- **允許寫在 profile。** 幾個租戶共用同一份宣告看似省事，但 profile 套到每個綁定它的租戶：每個租戶都會對同一個實例送出宣告，沒抓這台實例的租戶得到一條永遠不會解除的 `PartitionOwnerInstanceUnseen`，而其中被交付的那個租戶自己的宣告變成「交給自己」。宣告是擁有者對自己抓的那台實例說的話，所以只讀擁有者自己的層。
 - **join 的鍵不含 `tenant`。** 任何租戶的宣告都能移動別人實例上的序列，而且兩個擁有者宣告同一個位址時會互相干擾。
 - **分區值用正則。** 兩筆正則是否重疊，讀設定時判斷不了，重疊就是多對多，規則停止評估。精確值的重複在讀設定時就能擋下。
 - **右側不收斂，直接 `group_left`。** 宣告重複或兩個副本短暫不一致時，規則評估失敗，所有租戶的 tablespace 告警一起停掉。收斂的代價是衝突時結果不確定，由 `PartitionOwnerConflict` 補上訊號。

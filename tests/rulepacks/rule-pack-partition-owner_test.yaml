@@ -14,8 +14,15 @@
 #   C. One partition handed to two tenants at once (the two replicas disagree):
 #      the recording rule still evaluates — every other tablespace keeps its
 #      tenant — and PartitionOwnerConflict fires to the owner after `for:`.
-#   D. A declaration no raw series matches (an instance that is not scraped):
-#      PartitionOwnerUnmatched fires to the owner after `for:`.
+#   D. The declared instance serves the owner's tablespaces, but not the
+#      declared one: PartitionOwnerUnmatched fires to the owner after `for:`,
+#      once although two threshold-exporter replicas serve the entry.
+#   D2. No Oracle or DB2 exporter of the owner is scraped at the declared
+#      instance (a mistyped address, a port that is another exporter's):
+#      PartitionOwnerInstanceUnseen fires to the owner, Unmatched does not.
+#   D3. The exporter answers but its database does not (no tablespace series,
+#      the liveness series still there), or the owner is in maintenance:
+#      neither fires.
 #   E. DB2 takes the same join.
 #
 # The expressions are generated (scripts/tools/_lib_partition_owner.py);
@@ -162,18 +169,26 @@ tests:
               owner: ""
               tier: ""
 
-  # D: an entry whose instance is not scraped (a pod IP that changed).
+  # D: the instance serves the owner's tablespaces, APP_GONE is not one of
+  # them (dropped, or mistyped); two replicas serve the entry, one alert.
   - interval: 1m
     input_series:
+      - series: 'query_interval{tenant="t-owner", instance="ora:9161", job="tenant-exporters", query="oracle_liveness"}'
+        values: '30x40'
       - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT"}'
         values: '85x40'
       - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x40'
-      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora-old:9161", tablespace="APP_B", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_GONE", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_GONE", partition_tenant="t-part-b", instance="te-1:8080", pod="te-1"}'
         values: '1x40'
     alert_rule_test:
       - eval_time: 20m
         alertname: PartitionOwnerUnmatched
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: PartitionOwnerInstanceUnseen
         exp_alerts: []
       - eval_time: 35m
         alertname: PartitionOwnerUnmatched
@@ -182,19 +197,130 @@ tests:
               severity: warning
               maintenance: mute
               tenant: t-owner
-              partition_instance: "ora-old:9161"
-              tablespace: APP_B
+              partition_instance: "ora:9161"
+              tablespace: APP_GONE
               partition_tenant: t-part-b
             exp_annotations:
-              summary: "Tenant t-owner hands tablespace APP_B of ora-old:9161 to t-part-b, but no series of it is scraped"
-              summary_zh: "租戶 t-owner 把 ora-old:9161 的 tablespace APP_B 交給 t-part-b，但抓不到這個分區的序列"
-              description: "An entry of tenant t-owner's _partition_owners hands tablespace APP_B on instance ora-old:9161 to t-part-b, and no Oracle or DB2 tablespace series of tenant t-owner has that instance and tablespace. t-part-b gets no alert for it until one does. Compare the entry with the instance and tablespace labels the exporter's series carry: instance is the scrape address, which changes when the scrape target is a pod IP and the pod is recreated. Remove the entry if the tablespace was dropped. A DB2 SMS or temporary tablespace is never served as db2_tablespace_used_percent, so an entry for one never matches: remove it."
-              description_zh: "租戶 t-owner 的 _partition_owners 有一個條目把實例 ora-old:9161 的 tablespace APP_B 交給 t-part-b，但租戶 t-owner 沒有任何 Oracle 或 DB2 tablespace 序列帶這個 instance 與 tablespace。在對上之前，t-part-b 收不到這個分區的告警。請拿條目和 exporter 序列上的 instance、tablespace label 比對：instance 是抓取位址，抓取目標是 pod IP 時 pod 重建就會改變。tablespace 已經刪除的話，移除這個條目。DB2 的 SMS 與暫存 tablespace 不會送出 db2_tablespace_used_percent，這種條目永遠對不上：移除它。"
-              platform_summary: "[] t-owner: a _partition_owners entry matches no Oracle or DB2 tablespace series — compare its instance and tablespace with the exporter series"
-              platform_summary_zh: "[] t-owner：_partition_owners 的條目對不上任何 Oracle 或 DB2 tablespace 序列 — 拿條目的 instance、tablespace 與 exporter 序列比對"
+              summary: "Tenant t-owner hands tablespace APP_GONE of ora:9161 to t-part-b, but that instance serves no such tablespace"
+              summary_zh: "租戶 t-owner 把 ora:9161 的 tablespace APP_GONE 交給 t-part-b，但該實例沒有這個 tablespace"
+              description: "An entry of tenant t-owner's _partition_owners hands tablespace APP_GONE on instance ora:9161 to t-part-b, and that instance serves tablespace series of tenant t-owner, but none with that tablespace. t-part-b gets no alert for it until one does. Compare the entry's tablespace with the tablespace labels the exporter's series at that instance carry. Remove the entry if the tablespace was dropped. A DB2 SMS or temporary tablespace is never served as db2_tablespace_used_percent, so an entry for one never matches: remove it."
+              description_zh: "租戶 t-owner 的 _partition_owners 有一個條目把實例 ora:9161 的 tablespace APP_GONE 交給 t-part-b，這個 instance 也送出了租戶 t-owner 的 tablespace 序列，就是沒有這個 tablespace。在對上之前，t-part-b 收不到這個分區的告警。請拿條目的 tablespace 和該 instance 上 exporter 序列的 tablespace label 比對。tablespace 已經刪除的話，移除這個條目。DB2 的 SMS 與暫存 tablespace 不會送出 db2_tablespace_used_percent，這種條目永遠對不上：移除它。"
+              platform_summary: "[] t-owner: a _partition_owners entry names a tablespace its instance does not serve — compare it with the exporter series' tablespace labels"
+              platform_summary_zh: "[] t-owner：_partition_owners 的條目寫的 tablespace 在該 instance 上沒有序列 — 拿它和 exporter 序列的 tablespace label 比對"
               runbook_url: ""
               owner: ""
               tier: ""
+
+  # D2: entries at three instances where no Oracle or DB2 exporter of the
+  # owner is scraped: a mistyped address, a port that is the owner's MariaDB
+  # exporter (a liveness series, but not an Oracle or DB2 one), and a DB2
+  # address the owner never scrapes. Each fires once per instance, with no
+  # Unmatched: an instance that serves nothing is not a missing tablespace.
+  - interval: 1m
+    input_series:
+      - series: 'query_interval{tenant="t-owner", instance="ora:9161", job="tenant-exporters", query="oracle_liveness"}'
+        values: '30x40'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-owner", instance="ora:9161", tablespace="APP_A", type="PERMANENT"}'
+        values: '85x40'
+      - series: 'mysql_up{tenant="t-owner", instance="maria:9104", job="tenant-exporters"}'
+        values: '1x40'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="orra:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="orra:9161", tablespace="APP_B", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="maria:9104", tablespace="APP_C", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="db2:9560", tablespace="USERSPACE1", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+    promql_expr_test:
+      - expr: count by(alertname, partition_instance) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*"})
+        eval_time: 35m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerInstanceUnseen", partition_instance="orra:9161"}'
+            value: 1
+          - labels: '{alertname="PartitionOwnerInstanceUnseen", partition_instance="maria:9104"}'
+            value: 1
+          - labels: '{alertname="PartitionOwnerInstanceUnseen", partition_instance="db2:9560"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PartitionOwnerInstanceUnseen
+        exp_alerts: []
+      - eval_time: 35m
+        alertname: PartitionOwnerInstanceUnseen
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              maintenance: mute
+              tenant: t-owner
+              partition_instance: "orra:9161"
+            exp_annotations:
+              summary: "Tenant t-owner hands partitions of orra:9161, but no Oracle or DB2 exporter of it is scraped at that instance"
+              summary_zh: "租戶 t-owner 交出了 orra:9161 的分區，但在這個實例抓不到它的 Oracle 或 DB2 exporter"
+              description: "Tenant t-owner's _partition_owners hands partitions of instance orra:9161, and no Oracle or DB2 exporter of tenant t-owner is scraped at that instance (no liveness series carries it). The tenants it hands them to get no alert for any partition of it. instance is the scrape address, as the instance label of the exporter's series has it: look for a typing mistake, a port that points at another exporter, or a pod IP that changed when the pod was recreated."
+              description_zh: "租戶 t-owner 的 _partition_owners 交出了實例 orra:9161 的分區，但在這個實例抓不到租戶 t-owner 的 Oracle 或 DB2 exporter（沒有任何 liveness 序列帶這個 instance）。拿到這些分區的租戶收不到其中任何一個的告警。instance 是抓取位址，與 exporter 序列的 instance label 相同：請查位址是否打錯、port 是否指到別的 exporter，或抓取目標是 pod IP 而 pod 重建後變了。"
+              platform_summary: "[] t-owner: a _partition_owners instance has no Oracle or DB2 exporter of the tenant — compare it with the exporter series' instance label"
+              platform_summary_zh: "[] t-owner：_partition_owners 寫的 instance 上沒有該租戶的 Oracle 或 DB2 exporter — 拿它和 exporter 序列的 instance label 比對"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: warning
+              maintenance: mute
+              tenant: t-owner
+              partition_instance: "maria:9104"
+            exp_annotations:
+              summary: "Tenant t-owner hands partitions of maria:9104, but no Oracle or DB2 exporter of it is scraped at that instance"
+              summary_zh: "租戶 t-owner 交出了 maria:9104 的分區，但在這個實例抓不到它的 Oracle 或 DB2 exporter"
+              description: "Tenant t-owner's _partition_owners hands partitions of instance maria:9104, and no Oracle or DB2 exporter of tenant t-owner is scraped at that instance (no liveness series carries it). The tenants it hands them to get no alert for any partition of it. instance is the scrape address, as the instance label of the exporter's series has it: look for a typing mistake, a port that points at another exporter, or a pod IP that changed when the pod was recreated."
+              description_zh: "租戶 t-owner 的 _partition_owners 交出了實例 maria:9104 的分區，但在這個實例抓不到租戶 t-owner 的 Oracle 或 DB2 exporter（沒有任何 liveness 序列帶這個 instance）。拿到這些分區的租戶收不到其中任何一個的告警。instance 是抓取位址，與 exporter 序列的 instance label 相同：請查位址是否打錯、port 是否指到別的 exporter，或抓取目標是 pod IP 而 pod 重建後變了。"
+              platform_summary: "[] t-owner: a _partition_owners instance has no Oracle or DB2 exporter of the tenant — compare it with the exporter series' instance label"
+              platform_summary_zh: "[] t-owner：_partition_owners 寫的 instance 上沒有該租戶的 Oracle 或 DB2 exporter — 拿它和 exporter 序列的 instance label 比對"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: warning
+              maintenance: mute
+              tenant: t-owner
+              partition_instance: "db2:9560"
+            exp_annotations:
+              summary: "Tenant t-owner hands partitions of db2:9560, but no Oracle or DB2 exporter of it is scraped at that instance"
+              summary_zh: "租戶 t-owner 交出了 db2:9560 的分區，但在這個實例抓不到它的 Oracle 或 DB2 exporter"
+              description: "Tenant t-owner's _partition_owners hands partitions of instance db2:9560, and no Oracle or DB2 exporter of tenant t-owner is scraped at that instance (no liveness series carries it). The tenants it hands them to get no alert for any partition of it. instance is the scrape address, as the instance label of the exporter's series has it: look for a typing mistake, a port that points at another exporter, or a pod IP that changed when the pod was recreated."
+              description_zh: "租戶 t-owner 的 _partition_owners 交出了實例 db2:9560 的分區，但在這個實例抓不到租戶 t-owner 的 Oracle 或 DB2 exporter（沒有任何 liveness 序列帶這個 instance）。拿到這些分區的租戶收不到其中任何一個的告警。instance 是抓取位址，與 exporter 序列的 instance label 相同：請查位址是否打錯、port 是否指到別的 exporter，或抓取目標是 pod IP 而 pod 重建後變了。"
+              platform_summary: "[] t-owner: a _partition_owners instance has no Oracle or DB2 exporter of the tenant — compare it with the exporter series' instance label"
+              platform_summary_zh: "[] t-owner：_partition_owners 寫的 instance 上沒有該租戶的 Oracle 或 DB2 exporter — 拿它和 exporter 序列的 instance label 比對"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+
+  # D3: the DB2 exporter answers (its liveness series is there) but the
+  # database does not: no tablespace series, and the exporter's own alerts say
+  # so. The Oracle instance's tablespace query fails the same way. t-maint's
+  # entries match nothing, but it is in maintenance. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'query_interval{tenant="t-owner", instance="db2:9560", job="tenant-exporters", query="db2_liveness"}'
+        values: '30x40'
+      - series: 'query_interval{tenant="t-owner", instance="ora:9161", job="tenant-exporters", query="oracle_liveness"}'
+        values: '30x40'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="db2:9560", tablespace="USERSPACE1", partition_tenant="t-part-b", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+      - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+      - series: 'oracledb_tablespace_used_percent{tenant="t-maint", instance="ora2:9161", tablespace="X", type="PERMANENT"}'
+        values: '50x40'
+      - series: 'da_partition_owner{tenant="t-maint", partition_instance="ora2:9161", tablespace="GONE", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+      - series: 'da_partition_owner{tenant="t-maint", partition_instance="ora3:9161", tablespace="Y", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
+        values: '1x40'
+      - series: 'user_state_filter{tenant="t-maint", filter="maintenance"}'
+        values: '1x40'
+    promql_expr_test:
+      - expr: count(ALERTS{alertname=~"PartitionOwnerUnmatched|PartitionOwnerInstanceUnseen"})
+        eval_time: 35m
+        exp_samples: []
 
   # E: DB2 takes the same join, and its threshold is the partition tenant's.
   - interval: 1m
@@ -250,16 +376,19 @@ tests:
           - labels: 'tenant:oracle_tablespace_used_percent:max{tenant="t-other"}'
             value: 50
 
-  # G: the owner's exporter is not answering — no tablespace series of the
-  # owner at all. Every declaration matches nothing, but that is
-  # TenantExporterAbsent's to say: PartitionOwnerUnmatched stays quiet.
+  # G: the owner's exporter is not scraped at all — no liveness series and no
+  # tablespace series of the owner. That is not a missing tablespace, so
+  # Unmatched stays quiet; the declared instance has no exporter of the
+  # owner, so InstanceUnseen names it.
   - interval: 1m
     input_series:
       - series: 'da_partition_owner{tenant="t-owner", partition_instance="ora:9161", tablespace="APP_A", partition_tenant="t-part-a", instance="te-0:8080", pod="te-0"}'
         values: '1x40'
       - series: 'oracledb_tablespace_used_percent{tenant="t-other", instance="ora2:9161", tablespace="X", type="PERMANENT"}'
         values: '50x40'
-    alert_rule_test:
-      - eval_time: 35m
-        alertname: PartitionOwnerUnmatched
-        exp_alerts: []
+    promql_expr_test:
+      - expr: count by(alertname, tenant, partition_instance) (ALERTS{alertstate="firing", alertname=~"PartitionOwner.*"})
+        eval_time: 35m
+        exp_samples:
+          - labels: '{alertname="PartitionOwnerInstanceUnseen", tenant="t-owner", partition_instance="ora:9161"}'
+            value: 1

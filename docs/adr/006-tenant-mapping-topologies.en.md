@@ -53,7 +53,7 @@ For other metrics that carry a partition label, **write `metric_relabel_configs`
 
 Add it under the scrape job of the shared instance. `metric_relabel_configs` is applied after `relabel_configs`, so it overrides the `tenant` written from the namespace.
 
-The example uses tablespace series only to show the snippet. For Oracle and DB2 tablespace usage use `_partition_owners` instead; **the two cannot be applied to the same series**: the relabel rewrites `tenant` at scrape time, so a declaration's key (owner, instance, tablespace) matches no series and the partition is not moved; while the owner still has other tablespace series (such as `SYSTEM` below, which stays with it), `PartitionOwnerUnmatched` alerts the owner.
+The example uses tablespace series only to show the snippet. For Oracle and DB2 tablespace usage use `_partition_owners` instead; **the two cannot be applied to the same series**: the relabel rewrites `tenant` at scrape time, so a declaration's key (owner, instance, tablespace) matches no series and the partition is not moved; while the owner still has other tablespace series at that instance (such as `SYSTEM` below, which stays with it), `PartitionOwnerUnmatched` alerts the owner.
 
 
 ```yaml
