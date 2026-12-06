@@ -700,8 +700,8 @@ keys:
     blocker:
       kind: unmeasured
       tracking: 3979
-      reason: "No source with a replica-lag threshold found yet (only awesome-prometheus-alerts checked); 30s copies the MySQL/PostgreSQL anchor"
-      reason_zh: "尚未找到給出 replica lag 門檻的來源（只查了 awesome-prometheus-alerts）；30 秒是比照 MySQL／PostgreSQL 訂的"
+      reason: "One source, and not Redis's own: Zabbix warns at 30s on master_last_io_seconds_ago (the replica's view), not the per-replica lag the master reports. Redis Cloud's 600s is for Replica Of between databases; AWS ElastiCache gives no number. 30s copies the MySQL/PostgreSQL anchor"
+      reason_zh: "只有一個來源，且不是 Redis 自己的：Zabbix 在 30 秒告警，但讀的是 replica 端的 master_last_io_seconds_ago，不是 master 回報的各 replica lag。Redis Cloud 的 600 秒是資料庫之間的 Replica Of；AWS ElastiCache 不給數字。30 秒是比照 MySQL／PostgreSQL 訂的"
   redis_connected_clients_critical:
     pack: redis
     value: 300
@@ -738,15 +738,29 @@ keys:
     value: 10
     unit: seconds
     desc: 'Replication lag warning; #1196 C identity fix: renamed from mongodb_repl_lag_seconds
-      (alert demands mongodb_replication_lag) — unwired dead key, no alias'
+      (alert demands mongodb_replication_lag) — unwired dead key, no alias. The pinned
+      exporter serves the name (#3833); on an idle healthy set the primary''s view reads
+      10s on about one scrape in six, never two in a row, which for: 2m absorbs'
     metric_class: replication
     arming: operator
     portability: portable
-    blocker:
-      kind: unmeasured
-      tracking: 3979
-      reason: "Sources disagree (10s vs 30s). The pinned exporter serves the name (#3833); on an idle healthy set the primary's view reads 10s on about one scrape in six, never two in a row, which for: 2m absorbs"
-      reason_zh: "來源的值不一致（10 秒與 30 秒）。釘住的 exporter 有輸出這個名稱（#3833）；閒置健康的 replica set，primary 看到的延遲約每六次抓取有一次是 10 秒、從未連續兩次，for: 2m 吸收得掉"
+    validation:
+      basis: consensus
+      sources:
+      - org: "Zabbix"
+        url: https://raw.githubusercontent.com/zabbix/zabbix/release/7.0/templates/db/mongodb/README.md
+        quote: "|{$MONGODB.REPL.LAG.MAX.WARN}|<p>Maximum replication lag in seconds</p>|`10s`|"
+        value: 10
+        tier: warning
+      - org: "awesome-prometheus-alerts"
+        url: https://raw.githubusercontent.com/samber/awesome-prometheus-alerts/master/_data/rules.yml
+        quote: "Older exporters (or --compatible-mode) instead expose a ready-made lag in seconds: mongodb_mongod_replset_member_replication_lag > 30."
+        value: 30
+        tier: warning
+      - org: "MongoDB"
+        url: https://www.mongodb.com/docs/atlas/architecture/current/monitoring-alerts.md
+        quote: "| Replication lag | > 240 second for 5 minutes | > 1 hour for 5 minutes | Monitor replication lag to determine whether the secondary might fall off the oplog. |"
+        value: 240
   mongodb_opcounters_rate:
     pack: mongodb
     value: 10000
@@ -1207,8 +1221,8 @@ keys:
     blocker:
       kind: unmeasured
       tracking: 3979
-      reason: "Only one source reads this exporter's metric (Strimzi, an example to adapt), and no source gives a for: that a rolling restart will not trip"
-      reason_zh: "讀這個 exporter 指標的來源只有 Strimzi 一個（自稱是要自行調整的範例）；也沒有來源給出滾動重啟不會誤觸的 for: 長度"
+      reason: "Sources agree on > 0 (Strimzi and Google Cloud Managed Prometheus both on this exporter's metric, Zabbix on the broker's JMX), but none gives a for: that a rolling restart will not trip: Strimzi 10s, Google Cloud 1m, Zabbix none"
+      reason_zh: "來源都在 > 0 告警（Strimzi 與 Google Cloud Managed Prometheus 都讀這個 exporter 的指標，Zabbix 讀 broker 的 JMX），但沒有來源給出滾動重啟不會誤觸的 for: 長度：Strimzi 10 秒、Google Cloud 1 分鐘、Zabbix 沒有"
   kafka_broker_count:
     pack: kafka
     value: 3

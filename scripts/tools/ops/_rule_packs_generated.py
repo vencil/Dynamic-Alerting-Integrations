@@ -267,7 +267,13 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
                                                                 'identity fix: renamed from '
                                                                 'mongodb_repl_lag_seconds (alert '
                                                                 'demands mongodb_replication_lag) '
-                                                                '— unwired dead key, no alias',
+                                                                '— unwired dead key, no alias. The '
+                                                                'pinned exporter serves the name '
+                                                                '(#3833); on an idle healthy set '
+                                                                "the primary's view reads 10s on "
+                                                                'about one scrape in six, never '
+                                                                'two in a row, which for: 2m '
+                                                                'absorbs',
                                                         'metric_class': 'replication'},
                             'mongodb_opcounters_rate': {'value': 10000,
                                                         'unit': 'ops/s',

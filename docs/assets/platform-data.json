@@ -582,7 +582,7 @@
         "key": "mongodb_replication_lag",
         "value": 10,
         "unit": "seconds",
-        "desc": "Replication lag warning; #1196 C identity fix: renamed from mongodb_repl_lag_seconds (alert demands mongodb_replication_lag) — unwired dead key, no alias",
+        "desc": "Replication lag warning; #1196 C identity fix: renamed from mongodb_repl_lag_seconds (alert demands mongodb_replication_lag) — unwired dead key, no alias. The pinned exporter serves the name (#3833); on an idle healthy set the primary's view reads 10s on about one scrape in six, never two in a row, which for: 2m absorbs",
         "metricClass": "replication"
       },
       {
