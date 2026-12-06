@@ -413,9 +413,10 @@ XFAIL: dict[tuple[str, str], str] = {}
 # A `kubectl` that builds the manifest its `--from-file` arguments describe
 # (configmap_assemble reads the manifest back and reconciles it): the nobody
 # uid has no kubectl, and "kubectl not found" would be a non-zero exit that
-# says nothing about the tree.
+# says nothing about the tree. YAML, as the `-o yaml` the tool asks for: the
+# tool inserts an annotation under the manifest's `metadata:` line (#4477).
 _KUBECTL = """#!{python}
-import json, sys
+import sys, yaml
 data = {{}}
 for arg in sys.argv[1:]:
     if arg.startswith("--from-file="):
@@ -426,7 +427,7 @@ for arg in sys.argv[1:]:
         data[key] = value
 doc = {{"apiVersion": "v1", "kind": "ConfigMap",
        "metadata": {{"name": sys.argv[3], "namespace": "monitoring"}}, "data": data}}
-sys.stdout.write(json.dumps(doc))
+sys.stdout.write(yaml.safe_dump(doc, default_flow_style=False, sort_keys=False))
 """
 
 #: Repo directories a tool reads besides `scripts/` and `docs/schemas/`

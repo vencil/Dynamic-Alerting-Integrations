@@ -1375,7 +1375,7 @@ da-tools gitops-check local --dir <path> [--kustomize-base <dir>] [--json]
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
 | `--dir <PATH>` | 本地配置目錄（必填） | （無） |
-| `--kustomize-base <DIR>` | `da-tools init --deploy kustomize` 產生的 kustomize base：它 `threshold-config` 的 `configMapGenerator.files` 必須正好列出 `--dir` 的每個設定檔（子目錄檔以路徑編碼的 key，`/` 寫成 `..`；`key=path` 取 `=` 前的 key），有子目錄檔時 `literals:` 要有 `.da-confd-encoding`、沒有時不能有。少列的 conf.d 檔、多列而沒有檔的 key、標記不對都 fail，具名列出，`--json` 時在 `details.missing` / `extra` / `marker`（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)） | （不檢查） |
+| `--kustomize-base <DIR>` | `da-tools init --deploy kustomize` 產生的 kustomize base：它 `threshold-config` 的 `configMapGenerator.files` 必須正好列出 `--dir` 的每個設定檔（子目錄檔以路徑編碼的 key，`/` 寫成 `..`；`key=path` 取 `=` 前的 key），有子目錄檔時 `literals:` 要有 `.da-confd-encoding`、沒有時不能有。少列的 conf.d 檔、多列而沒有檔的 key、標記不對都 fail，具名列出，`--json` 時在 `details.missing` / `extra` / `marker`（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）。清單對得上之後再量兩件事（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）：這些檔與 `literals:` 的值合計超過 k8s 對 ConfigMap 的 1 MiB 上限時 fail，具名最大的幾個 key（`details.largest`）；`commonAnnotations`、`generatorOptions.annotations` 或該 generator 自己的 `options.annotations` 合起來（kustomize 的合併順序）的 `argocd.argoproj.io/sync-options` 不含 `ServerSideApply=true`（逗號分隔的選項之一即可）時 fail（`details.annotation`）；值的大小量的是 base 實際出貨的檔（連結跟到 conf.d 的檔，複製的就量複本）——這個 ConfigMap 只支援 server-side apply | （不檢查） |
 | `--json` | JSON 輸出 | false |
 
 **`local` 的讀法**（ADR-036 步驟 4，[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）：哪些檔、各寫了什麼，一律經 `da-guard parse-tree`（yaml.v3，exporter 的選檔）。根目錄的 defaults 載體是 exporter 讀的那一份（任何大小寫，`.yaml` 優先）；租戶檔算**整棵樹**（子目錄裡的也算），exporter 讀的每個檔（含 `_` 平台檔）讀不了時，整棵樹以 `2` 拒收、逐條點名（上述共用的拒絕，`--json` 時 stdout 為空）。需要 da-guard（`$DA_GUARD_BINARY`，否則 `$PATH`）；沒有或執行失敗時結束碼 2，不給結論。⚠️ **Breaking**：先前只看根目錄、子目錄的租戶檔不算也不驗，`_` 平台檔讀不了也不 fail。
@@ -1385,7 +1385,7 @@ da-tools gitops-check local --dir <path> [--kustomize-base <dir>] [--json]
 | 代碼 | 說明 |
 |------|------|
 | `0` | 通過 |
-| `1` | 有 fail：缺根目錄 defaults 載體；帶 `--kustomize-base` 時 kustomize base 的清單與 conf.d 不一致 |
+| `1` | 有 fail：缺根目錄 defaults 載體；帶 `--kustomize-base` 時 kustomize base 的清單與 conf.d 不一致、值合計超過 1 MiB，或沒帶 server-side apply 的 annotation |
 | `2` | 沒有結論：沒給子命令（印出說明）、argparse 拒絕的參數（未知子命令、缺 `--dir`、未知旗標）；conf.d 有讀不了的檔；`--dir` 指到的不是目錄，或判斷不了是不是目錄、例如上層目錄執行者進不去（這三種原因只在 stderr，`--json` 時 stdout 為空）；找不到可用的 `da-guard parse-tree`（`$DA_GUARD_BINARY`，否則 `$PATH`）或它執行失敗；工具未預期的例外 |
 
 ⚠️ **行為變更（[#3376](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3376)、[#3348](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3348)）**：`repo`、`sidecar` 子命令與 `--ci` 移除。它們檢查的是 GitOps Native Mode，自 [#1349](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1349) 起不支援：chart 不部署 git-sync 容器，`sidecar` 只會 fail；`repo` 在 GitHub 上驗不了 `--path`（不支援 `git archive --remote`）。帶它們的呼叫結束碼 `0`／`1` → `2`。
