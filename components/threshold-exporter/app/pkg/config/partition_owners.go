@@ -68,6 +68,18 @@ const (
 
 var partitionFields = []string{partitionFieldInstance, partitionFieldLabel, partitionFieldValue, partitionFieldTenant}
 
+// maxPartitionOwnerEntries is the most entries one owner's
+// `_partition_owners` may hold (#4533). Each entry is one da_partition_owner
+// series per exporter replica and one more row on the right-hand side of
+// every partition-level rule's join, so the count is the owner's own
+// cardinality: unbounded, one file could grow both without limit. It is the
+// same budget a tenant's threshold rows get by default
+// (DefaultMaxMetricsPerTenant), held apart because that one is tunable and
+// truncates, while this one is a judgement of the value: a longer list is
+// not read at all, as any other problem, so which entries are served never
+// depends on their order.
+const maxPartitionOwnerEntries = 500
+
 // partitionShapeText is the tail every shape problem ends with.
 func partitionShapeText() string {
 	return "each entry is a mapping of instance, label (" + strings.Join(partitionLabels, ", ") +
@@ -106,6 +118,10 @@ func partitionOwnersOf(sv ScheduledValue) (entries []PartitionOwner, problem str
 	}
 	if err != nil || node == nil || node.Kind != yaml.SequenceNode {
 		return nil, "it is not a list: " + partitionShapeText()
+	}
+	if n := len(node.Content); n > maxPartitionOwnerEntries {
+		return nil, fmt.Sprintf("it has %d entries, more than the %d one tenant may declare: "+
+			"hand over fewer partitions (the ones not handed over stay with this tenant)", n, maxPartitionOwnerEntries)
 	}
 	first := make(map[[3]string]int, len(node.Content))
 	for i, item := range node.Content {

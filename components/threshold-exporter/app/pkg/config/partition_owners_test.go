@@ -4,12 +4,22 @@ package config
 // what the exporter serves. Tenant names are fixture names.
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 )
 
 const poEntryA = `{instance: "ora:9161", label: tablespace, value: APP_A, tenant: ta}`
+
+// poEntries is a flow list of n entries, each a partition of its own.
+func poEntries(n int) string {
+	items := make([]string, n)
+	for i := range items {
+		items[i] = fmt.Sprintf(`{instance: "ora:9161", label: tablespace, value: P%d, tenant: ta}`, i)
+	}
+	return "[" + strings.Join(items, ", ") + "]"
+}
 
 func TestPartitionOwnersOf(t *testing.T) {
 	t.Parallel()
@@ -44,6 +54,8 @@ func TestPartitionOwnersOf(t *testing.T) {
 		{"one partition declared to two tenants",
 			"[" + poEntryA + `, {instance: "ora:9161", label: tablespace, value: APP_A, tenant: tb}]`, nil,
 			"entries [0] and [1] declare the same partition"},
+		{"one entry more than the cap", poEntries(maxPartitionOwnerEntries + 1), nil,
+			fmt.Sprintf("it has %d entries, more than the %d", maxPartitionOwnerEntries+1, maxPartitionOwnerEntries)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -58,6 +70,16 @@ func TestPartitionOwnersOf(t *testing.T) {
 				t.Fatalf("partitionOwnersOf = %v, %q; want nothing read and a problem containing %q", got, problem, tc.problem)
 			}
 		})
+	}
+}
+
+// The cap itself is read: exactly maxPartitionOwnerEntries entries are all
+// read, in the order written.
+func TestPartitionOwnersOf_AtTheCap(t *testing.T) {
+	t.Parallel()
+	got, problem := partitionOwnersOf(svOf(t, partitionOwnersKey, poEntries(maxPartitionOwnerEntries)))
+	if problem != "" || len(got) != maxPartitionOwnerEntries || got[len(got)-1].Value != fmt.Sprintf("P%d", maxPartitionOwnerEntries-1) {
+		t.Fatalf("partitionOwnersOf at the cap = %d entries, %q; want all %d read", len(got), problem, maxPartitionOwnerEntries)
 	}
 }
 
@@ -76,6 +98,7 @@ func TestResolvePartitionOwners(t *testing.T) {
 		{"the owner itself serves none of the value",
 			"[" + poEntryA + `, {instance: "ora:9161", label: tablespace, value: SYS, tenant: shared}]`, nil},
 		{"a duplicate serves none of the value", "[" + poEntryA + ", " + poEntryA + "]", nil},
+		{"more entries than the cap serves none of the value", poEntries(maxPartitionOwnerEntries + 1), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -136,6 +159,10 @@ func TestPartitionOwners_WriteGate(t *testing.T) {
 	dup := cfgOf("[" + poEntryA + ", " + poEntryA + "]")
 	if errs := errsOf(dup); len(errs) != 1 || !strings.Contains(errs[0], "declare the same partition") {
 		t.Errorf("a duplicate: errors %q", errs)
+	}
+	over := cfgOf(poEntries(maxPartitionOwnerEntries + 1))
+	if errs := errsOf(over); len(errs) != 1 || !strings.Contains(errs[0], "more than the") {
+		t.Errorf("more entries than the cap: errors %q", errs)
 	}
 }
 

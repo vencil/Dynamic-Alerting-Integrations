@@ -66,6 +66,7 @@ from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-035)
 import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906)
 import _lib_parse_tree  # noqa: E402
 import _lib_write_check  # noqa: E402
+import _lib_kubectl  # noqa: E402  (#4477: the Argo CD server-side apply annotation)
 import _lib_confedit  # noqa: E402  (ADR-036 §2: conf.d goes to da-guard write)
 from _lib_confd import (  # noqa: E402
     configmap_key_problem,
@@ -1135,9 +1136,14 @@ def _build_github_apply_stage(
               kustomize build --load-restrictor LoadRestrictionsNone "{kustomize_overlay}" > /tmp/manifests.yaml
           - name: Apply to cluster (dry-run first)
             run: |
-              kubectl apply --dry-run=server -f /tmp/manifests.yaml
+              # --server-side: client-side apply copies the whole object into
+              # an annotation capped at 256 KiB, a quarter of the ConfigMap's
+              # own 1 MiB limit, so a large conf.d would fail to apply.
+              # --force-conflicts: git wins over a break-glass `kubectl patch`,
+              # as the client-side apply this replaces always overwrote it.
+              kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml
               echo "--- Dry-run passed. Applying... ---"
-              kubectl apply -f /tmp/manifests.yaml
+              kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
           - name: Reload Prometheus
             run: |
               kubectl rollout restart deployment/prometheus -n ${{{{ env.MONITORING_NS }}}}
@@ -1829,8 +1835,13 @@ def _build_gitlab_apply_stage(
         # outside that directory. `kubectl kustomize`, not `kustomize build`:
         # the apply image (GITLAB_KUBECTL_IMAGE) ships kubectl only.
         - kubectl kustomize --load-restrictor LoadRestrictionsNone "{kustomize_overlay}" > /tmp/manifests.yaml
-        - kubectl apply --dry-run=server -f /tmp/manifests.yaml
-        - kubectl apply -f /tmp/manifests.yaml
+        # --server-side: client-side apply copies the whole object into an
+        # annotation capped at 256 KiB, a quarter of the ConfigMap's own
+        # 1 MiB limit, so a large conf.d would fail to apply.
+        # --force-conflicts: git wins over a break-glass `kubectl patch`, as
+        # the client-side apply this replaces always overwrote it.
+        - kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml
+        - kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
         - kubectl rollout restart deployment/prometheus -n $MONITORING_NS
     """).format(namespace=namespace, image_var=image_var,
                   stage_no=stage_no,
@@ -3014,6 +3025,14 @@ def _gen_kustomize_base(
         "\n"
         "generatorOptions:\n"
         "  disableNameSuffixHash: true\n"
+        "  # Apply this ConfigMap server-side only (`kustomize build\n"
+        "  # --load-restrictor LoadRestrictionsNone <overlay> | kubectl apply\n"
+        "  # --server-side --force-conflicts -f -`, as the pipelines do).\n"
+        "  # Client-side apply copies the whole object into an annotation capped\n"
+        "  # at 256 KiB; this one tells Argo CD to sync it server-side.\n"
+        "  # `da-tools gitops-check --kustomize-base` requires it.\n"
+        "  annotations:\n"
+        f"    {_lib_kubectl.ARGOCD_SSA_ANNOTATION[0]}: {_lib_kubectl.ARGOCD_SSA_ANNOTATION[1]}\n"
     )
 
 

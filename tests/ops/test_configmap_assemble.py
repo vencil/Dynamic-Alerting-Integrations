@@ -810,7 +810,9 @@ class TestNeverTreatsCannotMeasureAsClean:
             returncode = 0
             # The script reads this back and reconciles it with the tree, so
             # the fake has to answer for the fixture, not with a stub.
-            stdout = ("apiVersion: v1\nkind: ConfigMap\ndata:\n"
+            # `metadata:` as kubectl writes it: the script adds its
+            # annotation under that line (#4477).
+            stdout = ("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: threshold-config\ndata:\n"
                       + "".join(
                           f"  {p.name}: "
                           # bytes, not read_text: text mode folds the CRLF a
@@ -1345,41 +1347,76 @@ class TestAnArtifactTooLargeToBeAConfigMap:
         assert "db-a.yaml" in r.stderr, r.stderr
         assert not _out(tmp_path).exists()
 
-    def test_the_client_side_apply_ceiling_is_said_out_loud(
+    def test_the_manifest_is_for_server_side_apply_only(
             self, tmp_path, kubectl_shim):
-        """⛔ The limit that bites FIRST, at a quarter of the one above.
+        """⛔ #4477: the artifact is applied server-side only.
 
-        `ValidateConfigMap` calls `ValidateObjectMeta` on its first line, and
-        a client-side `kubectl apply -f` — what the deployment doc teaches —
-        puts the whole object into the `last-applied-configuration`
-        ANNOTATION, capped at 256 KB. So a 400 KB tree passed every check
-        here and died at apply on `metadata.annotations: Too long`, naming
-        no file: the exact shape this gate exists to delete, inside the gate.
-
-        ⚠️ A WARN, not a refusal, and that is the judgement being pinned:
-        `kubectl apply --server-side` stores no such annotation, so refusing
-        would stop a deploy the API server accepts.
+        A client-side `kubectl apply -f` stores the whole object in the
+        `last-applied-configuration` ANNOTATION, capped at 256 KB — a
+        quarter of the data limit, checked first — so a 400 KB tree passed
+        every check here and died at apply on `metadata.annotations: Too
+        long`, naming no file. The step therefore teaches only
+        `--server-side`, and the manifest carries Argo CD's per-object
+        server-side sync option, for every tree, large or not: a tree over
+        256 KB builds with no WARN to read.
         """
         mod = _import_script("cma_annotation_probe")
+        key, value = mod.ARGOCD_SSA_ANNOTATION
         d = tmp_path / "conf.d"
         d.mkdir()
         (d / "db-a.yaml").write_text(
-            _TENANT.format(t="db-a") + "#" * (mod._ANNOTATION_TOTAL_LIMIT + 10),
-            encoding="utf-8")
-        assert sum(p.stat().st_size for p in d.iterdir()) < mod._MAX_CONFIGMAP_BYTES
+            _TENANT.format(t="db-a") + "#" * (300 * 1024), encoding="utf-8")
         r = _run(d, _out(tmp_path), shim=kubectl_shim)
         assert r.returncode == 0, r.stdout + r.stderr
-        assert "annotations" in r.stderr.lower(), r.stderr
-        assert "--server-side" in r.stderr, r.stderr
-        assert _out(tmp_path).exists(), "a WARN must not stop the build"
+        assert "WARN" not in r.stderr, r.stderr
+        assert f"kubectl apply --server-side --force-conflicts -f {_out(tmp_path)}" in r.stdout, r.stdout
+        import yaml
+        doc = yaml.safe_load(_out(tmp_path).read_text(encoding="utf-8"))
+        assert doc["metadata"]["annotations"] == {key: value}, doc["metadata"]
+        assert doc["data"]["db-a.yaml"].endswith("#" * 10)
 
-    def test_a_small_tree_hears_nothing_about_annotations(
+    def test_a_small_tree_carries_the_annotation_too(
             self, tmp_path, kubectl_shim):
-        """必響對照組: without this the refusal above could be unconditional."""
+        """必響對照組: the annotation is not a size reaction — a tree that
+        grows past 256 KB later is applied by the same pipeline."""
+        mod = _import_script("cma_annotation_probe_small")
+        key, value = mod.ARGOCD_SSA_ANNOTATION
         d = _tree(tmp_path, ["db-a.yaml"])
         r = _run(d, _out(tmp_path), shim=kubectl_shim)
         assert r.returncode == 0, r.stdout + r.stderr
-        assert "annotation" not in r.stderr.lower(), r.stderr
+        import yaml
+        doc = yaml.safe_load(_out(tmp_path).read_text(encoding="utf-8"))
+        assert doc["metadata"]["annotations"] == {key: value}, doc["metadata"]
+
+    def test_the_annotation_is_inserted_once_or_not_at_all(self):
+        """`with_ssa_annotation` goes under the ONE top-level `metadata:`;
+        a manifest without that line (or with two) is refused, never
+        guessed at. `ssa_annotation_problem` reads the result back."""
+        mod = _import_script("cma_annotation_insert")
+        key, value = mod.ARGOCD_SSA_ANNOTATION
+        plain = ("apiVersion: v1\ndata:\n  a.yaml: |\n    metadata:\n"
+                 "kind: ConfigMap\nmetadata:\n  name: threshold-config\n")
+        out = mod.with_ssa_annotation(plain)
+        assert out is not None and mod.ssa_annotation_problem(out) is None, out
+        # The data value that merely LOOKS like the line is indented, so it
+        # is not the top-level one and keeps its bytes.
+        assert "  a.yaml: |\n    metadata:\n" in out
+        assert mod.with_ssa_annotation("apiVersion: v1\nkind: ConfigMap\n") is None
+        assert mod.with_ssa_annotation("metadata:\nmetadata:\n") is None
+        assert mod.ssa_annotation_problem(plain), "an unannotated manifest passed"
+
+    def test_an_unannotated_manifest_is_not_written(
+            self, tmp_path, kubectl_shim, monkeypatch):
+        """The read-back is what decides: an annotation that did not survive
+        (here: the insertion stubbed to a no-op) refuses the build."""
+        mod = _import_script("cma_annotation_lost")
+        monkeypatch.setattr(mod, "with_ssa_annotation", lambda m: m)
+        monkeypatch.setenv("PATH", str(kubectl_shim) + os.pathsep + os.environ.get("PATH", ""))
+        monkeypatch.delenv("ALLOW_SAMPLE_CONFDIR", raising=False)
+        d = _tree(tmp_path, ["db-a.yaml"])
+        rc = mod.main(["--config-dir", str(d), "--output", str(_out(tmp_path))])
+        assert rc == 1
+        assert not _out(tmp_path).exists()
 
     def test_the_limit_is_the_k8s_one_and_a_tree_under_it_still_builds(
             self, tmp_path, kubectl_shim):

@@ -702,6 +702,13 @@ class TestGenKustomizeBase:
         assert 'generatorOptions' in config
         assert config['generatorOptions']['disableNameSuffixHash'] is True
 
+    def test_generator_options_ask_argo_for_server_side_apply(self):
+        """#4477: the base is server-side apply only, and says so to Argo CD."""
+        import _lib_kubectl  # noqa: PLC0415
+        config = yaml.safe_load(ip._gen_kustomize_base(['db-a'], 'monitoring'))
+        key, value = _lib_kubectl.ARGOCD_SSA_ANNOTATION
+        assert config['generatorOptions']['annotations'] == {key: value}
+
     def test_comment_header(self):
         """Comment header references da-tools init."""
         yaml_str = ip._gen_kustomize_base(['db-a'], 'monitoring')

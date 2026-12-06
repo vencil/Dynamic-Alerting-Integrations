@@ -47,6 +47,8 @@ import _lib_parse_cache  # noqa: E402
 import _lib_paths  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#4266: kustomization.yaml read the way kustomize reads it)
+from _lib_kubectl import (  # noqa: E402  (#4477: the one ConfigMap size rule + SSA annotation)
+    ARGOCD_SSA_ANNOTATION, CONFIGMAP_DATA_LIMIT_BYTES, SERVER_SIDE_APPLY, configmap_data_overflow)
 
 # ---------------------------------------------------------------------------
 # Initialization
@@ -174,9 +176,13 @@ _NAMED_IN_MESSAGE = frozenset({"missing", "extra"})
 KUSTOMIZE_CONFIGMAP = "threshold-config"
 
 
-def _generator_entries(base: Path) -> "tuple[list[str], list[str]] | str":
-    """(files, literals) of the `threshold-config` configMapGenerator in
-    *base*/kustomization.yaml, or a sentence saying why there is none."""
+def _generator_entries(base: Path) -> "tuple[list[str], list[str], dict] | str":
+    """(files, literals, generatorOptions annotations) of the
+    `threshold-config` configMapGenerator in *base*/kustomization.yaml, or a
+    sentence saying why there is none. The annotations are those kustomize
+    puts on the ConfigMap: the file's `commonAnnotations`, then its
+    `generatorOptions.annotations`, then the generator's own
+    `options.annotations`, a later one winning on the same key."""
     path = base / "kustomization.yaml"
     try:
         docs = _lib_consumer_read.any_yaml_documents(str(path))
@@ -194,7 +200,13 @@ def _generator_entries(base: Path) -> "tuple[list[str], list[str]] | str":
             if not (isinstance(files, list) and isinstance(literals, list)
                     and all(isinstance(x, str) for x in files + literals)):
                 return f"{path}: `files:` / `literals:` of {KUSTOMIZE_CONFIGMAP} are not lists of strings"
-            return files, literals
+            notes: dict = {}
+            common = doc.get("commonAnnotations")
+            for got in (common, *(o.get("annotations") if isinstance(o, dict) else None
+                                  for o in (doc.get("generatorOptions"), g.get("options")))):
+                if isinstance(got, dict):
+                    notes.update(got)
+            return files, literals, notes
     return f"{path} has no configMapGenerator named {KUSTOMIZE_CONFIGMAP}"
 
 
@@ -210,7 +222,7 @@ def check_kustomize_base(dir_path: str, base_dir: str) -> CheckResult:
     if isinstance(entries, str):
         return CheckResult(check="kustomize-base", status="fail", message=entries,
                            details=details)
-    files, literals = entries
+    files, literals, notes = entries
     listing = config_listing(Path(dir_path))
     rels = [] if listing is None else sorted(e.path for e in listing.config_files())
     nested = any("/" in r for r in rels)
@@ -255,6 +267,48 @@ def check_kustomize_base(dir_path: str, base_dir: str) -> CheckResult:
             + _h("。→ 依 kustomize/base/README.md 補上連結與 files: 條目（子目錄檔的 key 是把 `/` 寫成 `..` 的路徑）",
                  ". -> link the files and add them to files: as kustomize/base/README.md says "
                  "(a subdirectory file's key is its path with `/` written `..`)"),
+            details=details)
+    # #4477: what kustomize would put in `data`, measured on the files the
+    # base ships — a link is followed to its conf.d file, a copy is the copy,
+    # stale or not — with the one size rule `make configmap-assemble` applies.
+    shipped = {}
+    for f in files:
+        key, _, rel = f.partition("=") if "=" in f else (f.rsplit("/", 1)[-1], "", f)
+        p = Path(base_dir) / rel
+        if p.is_file():
+            shipped[key] = p
+    sizes = {k: (shipped.get(k) or Path(dir_path) / r).stat().st_size for k, r in want.items()}
+    for lit in literals:
+        k, _, v = lit.partition("=")
+        sizes[k] = len(v.encode("utf-8"))
+    largest = configmap_data_overflow(sizes)
+    if largest is not None:
+        details["largest"] = [{"key": k, "bytes": n} for k, n in largest]
+        return CheckResult(
+            check="kustomize-base", status="fail",
+            message=_h(f"ConfigMap 的值合計 {sum(sizes.values())} bytes，超過 k8s 上限 "
+                       f"{CONFIGMAP_DATA_LIMIT_BYTES} bytes（apply 時整個物件被拒、不點名檔案）。最大的："
+                       + ", ".join(f"{k} {n}" for k, n in largest),
+                       f"the ConfigMap's values total {sum(sizes.values())} bytes, over the k8s "
+                       f"limit of {CONFIGMAP_DATA_LIMIT_BYTES} (apply refuses the whole object and "
+                       f"names no file). Largest: " + ", ".join(f"{k} {n}" for k, n in largest)),
+            details=details)
+    ssa_key, ssa_value = ARGOCD_SSA_ANNOTATION
+    # Argo CD reads this annotation as a comma-separated list of options.
+    options = {o.strip() for o in str(notes.get(ssa_key, "")).split(",")}
+    if ssa_value not in options:
+        details["annotation"] = "missing"
+        return CheckResult(
+            check="kustomize-base", status="fail",
+            message=_h(f"kustomize base 沒有讓 {KUSTOMIZE_CONFIGMAP} 帶 `{ssa_key}: {ssa_value}`"
+                       "（#4477：只支援 server-side apply）。→ 在 generatorOptions.annotations 加上它"
+                       "（已有其他 sync option 時以逗號接在後面），kubectl 請用 `kustomize build "
+                       f"--load-restrictor LoadRestrictionsNone <overlay> | {SERVER_SIDE_APPLY} -f -`",
+                       f"the kustomize base does not give {KUSTOMIZE_CONFIGMAP} the annotation "
+                       f"`{ssa_key}: {ssa_value}` (#4477: server-side apply only). -> add it under "
+                       "generatorOptions.annotations (after any other sync option, comma-separated), "
+                       "and apply with `kustomize build --load-restrictor LoadRestrictionsNone "
+                       f"<overlay> | {SERVER_SIDE_APPLY} -f -`"),
             details=details)
     details["files"] = len(want)
     return CheckResult(check="kustomize-base", status="pass",

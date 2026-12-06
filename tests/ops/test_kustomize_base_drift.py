@@ -98,14 +98,22 @@ def test_both_pipelines_carry_the_step_only_for_kustomize(tmp_path):
     assert "too old for this check" in gh  # an image without the flag: red, not skipped
 
 
-def _base(tmp_path: Path, files: list[str], literals: list[str] | None = None) -> Path:
+_SSA = {"argocd.argoproj.io/sync-options": "ServerSideApply=true"}
+
+
+def _base(tmp_path: Path, files: list[str], literals: list[str] | None = None,
+          file_notes: dict | None = _SSA, gen_notes: dict | None = None) -> Path:
     base = tmp_path / "base"
     base.mkdir()
     gen = {"name": "threshold-config", "behavior": "create", "files": files}
     if literals is not None:
         gen["literals"] = literals
-    (base / "kustomization.yaml").write_text(
-        yaml.safe_dump({"configMapGenerator": [gen]}), encoding="utf-8")
+    if gen_notes is not None:
+        gen["options"] = {"annotations": gen_notes}
+    doc: dict = {"configMapGenerator": [gen]}
+    if file_notes is not None:
+        doc["generatorOptions"] = {"annotations": file_notes}
+    (base / "kustomization.yaml").write_text(yaml.safe_dump(doc), encoding="utf-8")
     return base
 
 
@@ -222,3 +230,91 @@ def test_text_output_names_a_missing_file_once(tmp_path, da_tools_env):
     r = _run_step(tmp_path, str(conf), str(base))
     assert r.returncode == 1, r.stdout + r.stderr
     assert r.stdout.count("t-b.yaml") == 1 and r.stdout.count("gone.yaml") == 1, r.stdout
+
+
+# ── #4477: the ConfigMap is applied server-side only, and must fit 1 MiB ──
+
+@pytest.mark.parametrize("file_notes, gen_notes, rc", [
+    (_SSA, None, 0),                                   # generatorOptions (what init writes)
+    (None, _SSA, 0),                                   # the generator's own options
+    ({"x": "y"}, _SSA, 0),                             # merged, as kustomize merges them
+    (None, None, 1),                                   # neither
+    ({"argocd.argoproj.io/sync-options": "Prune=false"}, None, 1),  # another value
+    # Argo CD reads a comma-separated list of options
+    ({"argocd.argoproj.io/sync-options": "Prune=false, ServerSideApply=true"}, None, 0),
+    ({"argocd.argoproj.io/sync-options": "ServerSideApply=truex"}, None, 1),
+    # the generator's own options win over generatorOptions on the same key
+    (_SSA, {"argocd.argoproj.io/sync-options": "Prune=false"}, 1),
+])
+def test_the_base_must_ask_argo_for_server_side_apply(tmp_path, da_tools_env,
+                                                     file_notes, gen_notes, rc):
+    conf = _conf(tmp_path, ["t-a.yaml"])
+    base = _base(tmp_path, ["_defaults.yaml", "t-a.yaml"],
+                 file_notes=file_notes, gen_notes=gen_notes)
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == rc, r.stdout + r.stderr
+    if rc:
+        # the remedy is the build-and-pipe the pipelines run: `kubectl apply
+        # -k` cannot take --load-restrictor, which the linked layout needs
+        assert "ServerSideApply=true" in r.stdout, r.stdout
+        assert "--load-restrictor LoadRestrictionsNone" in r.stdout, r.stdout
+        assert "kubectl apply --server-side --force-conflicts -f -" in r.stdout, r.stdout
+        assert "apply -k" not in r.stdout and "--server-side -k" not in r.stdout, r.stdout
+
+
+def test_common_annotations_reach_the_configmap_too(tmp_path, da_tools_env):
+    conf = _conf(tmp_path, ["t-a.yaml"])
+    base = _base(tmp_path, ["_defaults.yaml", "t-a.yaml"], file_notes=None)
+    k = base / "kustomization.yaml"
+    doc = yaml.safe_load(k.read_text(encoding="utf-8"))
+    doc["commonAnnotations"] = dict(_SSA)
+    k.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_init_writes_a_base_that_asks_for_server_side_apply(tmp_path, da_tools_env):
+    """The base `da-tools init` writes passes the annotation check as written."""
+    out = tmp_path / "repo"
+    _init(out, nested=False)
+    config_dir, base = _gitlab_step(out)
+    text = (out / base / "kustomization.yaml").read_text(encoding="utf-8")
+    assert "ServerSideApply=true" in text, text
+    ok = _run_step(out, config_dir, base)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+
+
+def test_a_tree_over_one_mib_fails_naming_the_largest_files(tmp_path, da_tools_env):
+    """Over the 1 MiB `data` limit the apply refuses the whole object and
+    names no file; the check fails first and names the largest keys."""
+    conf = _conf(tmp_path, ["t-a.yaml", "t-big.yaml"])
+    pad = "# " + "x" * 98 + "\n"
+    (conf / "t-big.yaml").write_text("tenants:\n  t-big: {}\n" + pad * 10_600, encoding="utf-8")
+    base = _base(tmp_path, ["_defaults.yaml", "t-a.yaml", "t-big.yaml"])
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "1048576" in r.stdout and "t-big.yaml" in r.stdout, r.stdout
+
+
+def test_a_tree_just_under_one_mib_passes(tmp_path, da_tools_env):
+    conf = _conf(tmp_path, ["t-a.yaml", "t-big.yaml"])
+    head = "tenants:\n  t-big: {}\n"
+    others = sum((conf / n).stat().st_size for n in ("_defaults.yaml", "t-a.yaml"))
+    (conf / "t-big.yaml").write_text(
+        head + "#" * (1_048_576 - others - len(head) - 1) + "\n", encoding="utf-8")
+    base = _base(tmp_path, ["_defaults.yaml", "t-a.yaml", "t-big.yaml"])
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_a_copy_in_the_base_is_measured_not_its_conf_d_original(tmp_path, da_tools_env):
+    """A base that copies (not links) a conf.d file ships the copy: a stale
+    copy over 1 MiB fails though conf.d itself is small."""
+    conf = _conf(tmp_path, ["t-a.yaml"])
+    base = _base(tmp_path, ["_defaults.yaml", "t-a.yaml"])
+    (base / "_defaults.yaml").write_text("defaults: {}\n", encoding="utf-8")
+    (base / "t-a.yaml").write_text("tenants:\n  t-a: {}\n" + "#" * 1_100_000 + "\n",
+                                   encoding="utf-8")
+    r = _run_step(tmp_path, str(conf), str(base))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "1048576" in r.stdout and "t-a.yaml" in r.stdout, r.stdout
