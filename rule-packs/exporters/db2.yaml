@@ -108,10 +108,12 @@ metrics:
       system once; one whose every storage path is drop pending is left out). Label
       `bound` says which ceiling it is: `maxsize` (its own) or `fs` (the file
       systems, which other data may share). Only DMS / automatic-storage regular and
-      large tablespaces; SMS and temporary ones, and an auto-resizing one whose
-      containers report no file system, are not served. An automatic-storage
-      tablespace may also grow onto a storage path where it has no container yet;
-      that space is not counted, so the share reads high, never low.
+      large tablespaces; SMS and temporary ones are not served. When its containers
+      report no file system, one with a MAXSIZE is read against it (`maxsize`) and
+      one without is not served. Free space is what the file systems report, shared
+      by every tablespace on them, and an automatic-storage tablespace may also
+      grow onto a storage path where it has no container yet, which is not counted.
+      When the bound flips, the old series stays until `expiration`.
     labels: [tablespace, bound]
     expiration: 10m
   db2_storage_path_fs_total_bytes:
@@ -226,7 +228,8 @@ queries:
                END AS own,
                CASE WHEN s.tbsp_auto_resize_enabled = 0
                       THEN 1e0 * s.tbsp_usable_pages * s.tbsp_page_size
-                    ELSE 1e0 * s.tbsp_total_pages * s.tbsp_page_size + f.fs_free
+                    ELSE COALESCE(1e0 * s.tbsp_total_pages * s.tbsp_page_size + f.fs_free,
+                                  CASE WHEN s.tbsp_max_size > 0 THEN 1e0 * s.tbsp_max_size END)
                END AS room
         FROM TABLE(MON_GET_TABLESPACE(NULL, -1)) s
         LEFT JOIN (
