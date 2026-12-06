@@ -145,7 +145,14 @@ def _events() -> list[dict]:
         if i < _QUIET_ROWS:
             for t in _TENANTS:
                 if t != _NOISY:
-                    rows.append({"feed": "audit", "log_type": "federation_audit", "tenant_id": t, "status": 200, "path": f"/q{i}"})
+                    rows.append({"feed": "audit", "log_type": "federation_audit", "tenant_id": t, "status": 200,
+                                 "admitted": "true", "path": f"/q{i}"})
+    # After its refused flood has spent its budget, the noisy tenant's admitted
+    # requests — as many as the gateway admits per tenant — must all arrive:
+    # they are counted apart from the refused ones.
+    for i in range(_RATE):
+        rows.append({"feed": "audit", "log_type": "federation_audit", "tenant_id": _NOISY, "status": 200,
+                     "admitted": "true", "path": f"/a{i}"})
     for name, val in _INVALID.items():
         ev = {"feed": "raw", "tenant_id": name, "log_type": "federation_audit", "status": 200}
         if val == "null":
@@ -196,12 +203,17 @@ def test_each_request_is_one_tenant_under_its_own_header(tmp_path: Path, tenant_
         assert headers.get("projectid") == "0", headers.get("projectid")
         for r in rows:
             assert "account_id" not in r, f"account_id reached the row: {r}"
-            by_tenant[r["tenant_id"]] = by_tenant.get(r["tenant_id"], 0) + 1
+            assert "quota_class" not in r, f"the throttle's class reached the row: {r}"
+            key = f"{_NOISY}/admitted" if str(r.get("path", "")).startswith("/a") else r["tenant_id"]
+            by_tenant[key] = by_tenant.get(key, 0) + 1
     # Nothing injected with an invalid account_id was sent.
     assert not set(by_tenant) & set(_INVALID), sorted(set(by_tenant) & set(_INVALID))
     # Fairness: the quiet tenants are whole, the flood is cut at the per-tenant rate.
     quiet = {t: by_tenant.get(t, 0) for t in _TENANTS if t != _NOISY}
     assert all(n == _QUIET_ROWS for n in quiet.values()), quiet
+    # The noisy tenant's admitted rows are whole although its refused flood
+    # came first: admitted and refused rows have separate budgets.
+    assert by_tenant.get(f"{_NOISY}/admitted", 0) == _RATE, by_tenant.get(f"{_NOISY}/admitted", 0)
     # The throttle is a GCRA bucket: a burst of _RATE, then one row every
     # 60 / _RATE s. The flood cannot take longer than the whole vector run, so
     # that run's length bounds how many rows it earned back.

@@ -264,7 +264,9 @@ replica count afterwards.
 
 Envoy writes one JSON line per federation request to **two sinks** of
 identical shape (`ts` / `tenant_id` / `token_id` / `account_id` / `method` /
-`path` / `query` / `status` / `duration_ms`). `account_id` is populated only
+`path` / `query` / `status` / `duration_ms` / `upstream` / `response_flags` /
+`admitted`). `admitted` is `"true"` once a request passes the per-tenant rate
+limiter; the Vector tenant projection keys its budget on it. `account_id` is populated only
 in `victorialogs` mode (the verified numeric tenant partition; empty in the
 other modes, whose tokens carry no `account_id` claim) — it lets the
 audit-metrics sidecar derive a per-tenant `tenant_log_query_requests_total`:
