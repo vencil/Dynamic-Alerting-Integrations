@@ -68,8 +68,9 @@ func TestScanOrphans_AllOrphaned(t *testing.T) {
 
 // TestKnownTenants pins #4609: the known set is what the files declare, as
 // the exporter reads them — several tenants in one file, a tenant in a
-// subdirectory, a tenant that is not its file's name — and never a `_`,
-// hidden or non-YAML file, nor a file that declares nothing.
+// subdirectory, a tenant that is not its file's name — plus the name of a
+// tenant file that declares nothing (it may be one truncated in place), and
+// never a `_`, hidden or non-YAML file.
 func TestKnownTenants(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
@@ -97,7 +98,7 @@ func TestKnownTenants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]struct{}{"db-a": {}, "db-b": {}, "db-c": {}, "db-d": {}, "db-e": {}}
+	want := map[string]struct{}{"db-a": {}, "db-b": {}, "db-c": {}, "db-d": {}, "db-e": {}, "shell": {}}
 	if !reflect.DeepEqual(known, want) || len(unread) != 0 {
 		t.Errorf("known tenants = %v, unread = %v; want %v and none", known, unread, want)
 	}
@@ -145,6 +146,26 @@ func TestDetector_ScanOnce_UnreadFileSkipsVerdict(t *testing.T) {
 	d.scanOnce()
 	if tok, _ := OrphanCounts(); tok != 0 || UnreadFiles() != 0 {
 		t.Errorf("after the repair: tokens %d, unread %d; want 0, 0", tok, UnreadFiles())
+	}
+}
+
+// TestDetector_ScanOnce_TruncatedTenantFileIsNotOffboarded: a tenant file
+// emptied in place declares nothing, but its tenant's token is not orphaned
+// (the pre-#4609 name enumeration counted it too), and the pass still
+// judges the rest.
+func TestDetector_ScanOnce_TruncatedTenantFileIsNotOffboarded(t *testing.T) {
+	saveGauges(t)
+	dir, subs := seedConfDir(t)
+	subs.ids = nil
+	if err := os.WriteFile(filepath.Join(dir, "db-gone.yaml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDetector(scanOf(dir), subs.list, func() ([]token.Record, error) {
+		return []token.Record{{TokenID: "ftk_gone", TenantID: "db-gone"}, {TokenID: "ftk_x", TenantID: "db-x"}}, nil
+	})
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 1 || UnreadFiles() != 0 {
+		t.Errorf("OrphanCounts tokens = %d, unread = %d; want 1 (db-x only), 0", tok, UnreadFiles())
 	}
 }
 

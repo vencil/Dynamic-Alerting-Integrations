@@ -3,6 +3,7 @@ package orphan
 import (
 	"context"
 	"log/slog"
+	"path"
 	"sort"
 	"sync/atomic"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/federation/token"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/threshold-exporter/pkg/confdname"
 )
 
 // orphanedTokens / orphanedSubsets hold the most recent Detector
@@ -19,9 +21,10 @@ import (
 var (
 	orphanedTokens  atomic.Int64
 	orphanedSubsets atomic.Int64
-	// unreadFiles is how many conf.d files the latest pass could not read
-	// for their tenants (#4609). Non-zero means that pass gave no verdict,
-	// so the two counts above are older than it.
+	// unreadFiles is how many conf.d files the latest pass that read
+	// conf.d could not read for their tenants (#4609). Non-zero means that
+	// pass gave no verdict, so the two counts above are older than it (0
+	// when no pass has judged yet).
 	unreadFiles atomic.Int64
 )
 
@@ -71,8 +74,8 @@ func scanOrphans(known map[string]struct{}, records []token.Record, subsetTenant
 
 // knownTenants returns the set of tenants conf.d declares, as the exporter
 // reads them (confd.TenantsFunc, #4609) — at any depth and several to a
-// file, never one per file name — and the files the walk could not read for
-// their tenants. On an error it returns (nil, nil, err); callers MUST treat
+// file — plus the name of every tenant file that declares none, and the files
+// the walk could not read for their tenants. On an error it returns (nil, nil, err); callers MUST treat
 // the error as "skip this pass" and never as "no tenants exist", which would
 // flag every artifact as orphaned.
 //
@@ -86,9 +89,20 @@ func knownTenants(tenants confd.TenantsFunc) (known map[string]struct{}, unread 
 	if err != nil {
 		return nil, nil, err
 	}
-	known = make(map[string]struct{}, len(set.IDs))
+	known = make(map[string]struct{}, len(set.IDs)+len(set.Empty))
 	for _, id := range set.IDs {
 		known[id] = struct{}{}
+	}
+	// A tenant file that declares nothing (TenantSet.Empty) holds no tenant
+	// on the exporter — but a file truncated in place is one of them, and its
+	// tenant is not offboarded. Its NAME is the only guess at whose it was;
+	// counting that guess as live errs the safe way, and unlike Unread it
+	// does not cost the pass its verdict (a shell file made ahead of a
+	// tenant would otherwise blind the detector).
+	for _, key := range set.Empty {
+		if id, ok := confdname.TenantNamedBy(path.Base(key)); ok {
+			known[id] = struct{}{}
+		}
 	}
 	return known, set.Unread, nil
 }

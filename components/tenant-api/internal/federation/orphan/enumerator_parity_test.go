@@ -149,11 +149,23 @@ func TestConfdEnumeratorsAgreeOnTenantIDSet(t *testing.T) {
 			if !reflect.DeepEqual(set.IDs, served) {
 				t.Errorf("backfill's tenants = %v, the exporter serves %v", set.IDs, served)
 			}
-			if !reflect.DeepEqual(sortedKeys(known), served) || !reflect.DeepEqual(unread, set.Unread) {
-				t.Errorf("orphan detector known = %v unread = %v, want %v and %v", sortedKeys(known), unread, served, set.Unread)
+			if !reflect.DeepEqual(unread, set.Unread) {
+				t.Errorf("orphan detector unread = %v, want %v", unread, set.Unread)
+			}
+			for _, id := range served {
+				if _, ok := known[id]; !ok {
+					t.Errorf("orphan detector does not know %s, which the exporter serves", id)
+				}
 			}
 			if want := len(set.IDs) + len(set.Unread) + len(set.Empty); n != want {
 				t.Errorf("FleetSizeOf = %d, want %d", n, want)
+			}
+			// What the detector itself does with it: the tenant is known, or
+			// its file is unread (and the pass gives no verdict).
+			_, isKnown := known[parityTenant]
+			if guarded := isKnown || slices.Contains(unread, parityTenant+".yaml"); guarded != (state != testutil.ConfdRealDir) {
+				t.Errorf("orphan detector: tenant %s known or its file unread = %v, want %v (known %v, unread %v)",
+					parityTenant, guarded, state != testutil.ConfdRealDir, sortedKeys(known), unread)
 			}
 			named := append(append([]string{}, set.Unread...), set.Empty...)
 			counted := len(served) == 1 || slices.Contains(named, parityTenant+".yaml")

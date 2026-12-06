@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/statestore"
@@ -155,6 +156,21 @@ func TestFleetSizeOf_CountsWhatTheExporterDeclaresAndWhatItCannotRead(t *testing
 	}
 	if n != 6 { // db-a db-b db-c db-d + broken.yaml + shell.yaml
 		t.Errorf("FleetSizeOf = %d, want 6", n)
+	}
+}
+
+// TestVerifyRegistryNotResetWithFleet_PresentRegistryWalksNothing: a
+// non-blank registry ends the check before conf.d is walked (#4609: the walk
+// decodes every tenant file under a bound, and a slow mount must not stop a
+// server whose ledger is intact from booting).
+func TestVerifyRegistryNotResetWithFleet_PresentRegistryWalksNothing(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFile(t, dir, RegistryFileName, "schema_version: v1\nnext_account_id: 1001\nallocations:\n  db-a: 1000\n")
+	walked := false
+	fleet := func() (int, error) { walked = true; return 0, errors.New("conf.d walk timed out") }
+	if err := VerifyRegistryNotResetWithFleet(context.Background(), fleet, dirStore(t, dir)); err != nil || walked {
+		t.Errorf("err = %v, walked = %v; want nil and no walk", err, walked)
 	}
 }
 

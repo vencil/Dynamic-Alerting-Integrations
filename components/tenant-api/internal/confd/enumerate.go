@@ -39,9 +39,11 @@ import (
 //
 // So enumeration (ListTenantFiles) is one loop that never looks at content,
 // and usability (ReadTenantFile) is one classifier that only the caller who
-// needs content calls. The federation enumerators and the write-plane
-// resolver deliberately stay content-blind; the list handler reads, and
-// reports a broken file as a degraded row instead of dropping it.
+// needs content calls. The write-plane resolver deliberately stays
+// content-blind; the list handler reads, and reports a broken file as a
+// degraded row instead of dropping it. (The federation planes that used to
+// share this loop count the exporter's tenant set since #4609 — TenantsFunc
+// below — and keep #1680's stance through TenantSet.Unread and Empty.)
 
 // ⛔ #4609: WHICH TENANTS EXIST is not this file's question. ListTenantFiles
 // answers "which ROOT files are named for a tenant" — the write plane's

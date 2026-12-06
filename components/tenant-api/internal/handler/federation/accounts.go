@@ -40,7 +40,8 @@ type BackfillAccountsResponse struct {
 	AlreadyPresent int `json:"already_present"`
 	// Unread lists the conf.d files (root-relative paths) that cannot be
 	// read for the tenants they declare — a file threshold-exporter rejects,
-	// an unreadable or special file, a directory that cannot be listed — so
+	// an unreadable or special file, a directory that cannot be listed, a
+	// directory symlink the walk does not enter — so
 	// no tenant of theirs was allocated (#4609). Empty when every file was
 	// read; repair them and run the backfill again.
 	Unread []string `json:"unread"`

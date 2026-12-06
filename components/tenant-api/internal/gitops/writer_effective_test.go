@@ -239,3 +239,48 @@ func TestResolveEffective_StaleRetriesAreBounded(t *testing.T) {
 		t.Errorf("walks = %d, want %d", got, effectiveResolveAttempts)
 	}
 }
+
+// #4609: Writer.Tenants is the exporter's tenant set on its own walk — a
+// tenant a write just added is in the next answer, and a read walk held in
+// flight is never joined (the backfill after an onboarding must see it).
+func TestTenants_SeesAWriteThatReturnedAndDoesNotJoin(t *testing.T) {
+	t.Parallel()
+	dir := seedTreeRepo(t, map[string]string{"_defaults.yaml": effDefaults, "t1.yaml": effTenant("t1", "61")})
+	ageTree(t, dir)
+	w := newTestWriter(dir, dir)
+	set, err := w.Tenants()
+	if err != nil || fmt.Sprint(set.IDs) != "[t1]" {
+		t.Fatalf("before the write: %v, %v", set.IDs, err)
+	}
+	if _, err := w.Write(context.Background(), "t2", "op@example.com", effTenant("t2", "70")); err != nil {
+		t.Fatalf("write t2: %v", err)
+	}
+	if set, err = w.Tenants(); err != nil || fmt.Sprint(set.IDs) != "[t1 t2]" {
+		t.Fatalf("after writing t2: %v, %v", set.IDs, err)
+	}
+
+	held := t.TempDir()
+	writeFile(t, filepath.Join(held, "t1.yaml"), effTenant("t1", "61"))
+	hw := &Writer{configDir: held, treeScanTimeout: time.Minute}
+	_, entered, release := holdFirstWalk(t, hw)
+	defer release()
+	joined := make(chan struct{}, 1)
+	hw.onReadScanJoin = func() { joined <- struct{}{} }
+	go func() { _, _ = hw.scanTreeForRead() }()
+	awaitSignal(t, entered, "the read walk to start")
+	answer := make(chan string, 1)
+	go func() {
+		s, err := hw.Tenants()
+		answer <- fmt.Sprint(s.IDs, err)
+	}()
+	select {
+	case got := <-answer:
+		if got != "[t1] <nil>" {
+			t.Fatalf("Tenants = %s", got)
+		}
+	case <-joined:
+		t.Fatal("Tenants joined the read walk in flight")
+	case <-time.After(10 * time.Second):
+		t.Fatal("Tenants waited on the read walk in flight")
+	}
+}

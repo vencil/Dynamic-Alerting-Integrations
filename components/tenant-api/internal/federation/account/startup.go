@@ -72,23 +72,29 @@ func FleetSizeOf(tenants confd.TenantsFunc) FleetSize {
 // or RBAC must not boot silently). Run it after statemigrate.Import, so a
 // registry still in its old conf.d home has been carried over first.
 func VerifyRegistryNotResetWithFleet(ctx context.Context, fleet FleetSize, s statestore.Store) error {
+	// The registry first: a present one ends the check, so a normal boot
+	// never walks conf.d (#4609 — the walk decodes every tenant file, under
+	// the Writer's bound, and a slow mount must not crash-loop a server whose
+	// ledger is intact).
+	data, ok, err := s.Get(ctx, RegistryFileName)
+	if err != nil {
+		return fmt.Errorf("account: cannot read %s from %s for registry integrity check: %w", RegistryFileName, s.Describe(), err)
+	}
+	if ok && !isBlank(data) {
+		return nil
+	}
 	n, err := fleet()
 	if err != nil {
 		return fmt.Errorf("account: cannot enumerate conf.d's tenants for registry integrity check: %w", err)
 	}
-	if n == 0 {
-		return nil
-	}
-	data, ok, err := s.Get(ctx, RegistryFileName)
 	switch {
-	case err != nil:
-		return fmt.Errorf("account: cannot read %s from %s for registry integrity check: %w", RegistryFileName, s.Describe(), err)
+	case n == 0:
+		return nil
 	case !ok:
 		return registryResetError(s.Describe(), n, "is missing")
-	case isBlank(data):
+	default:
 		return registryResetError(s.Describe(), n, "is blank (0 bytes / whitespace only)")
 	}
-	return nil
 }
 
 // registryResetError formats the fail-loud message for a blank/missing registry

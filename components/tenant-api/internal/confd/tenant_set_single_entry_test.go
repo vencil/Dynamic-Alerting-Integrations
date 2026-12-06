@@ -28,7 +28,7 @@ import (
 //     with its reason below. A new caller must argue its case here.
 var listTenantFilesCallers = map[string]string{
 	"internal/confd/resolve.go":       "the write plane addresses a tenant by its root file's name, and must still find a file that no longer parses to repair it (#1680)",
-	"internal/handler/tenant_list.go": "GET /tenants lists one row per root tenant file, the files the per-tenant endpoints resolve (whether it should list the tenant set instead is #4609's open question)",
+	"internal/handler/tenant_list.go": "GET /tenants lists one row per root tenant file, the files the per-tenant endpoints resolve (whether it should list the tenant set instead is #4623)",
 	"internal/statemigrate/import.go": "the legacy conf.d/_federation/<id>.yaml subset files are named for their tenant; they are not conf.d's tenants",
 }
 
@@ -78,15 +78,21 @@ func TestTenantSet_OneEntry(t *testing.T) {
 			var name string
 			switch n := n.(type) {
 			case *ast.SelectorExpr:
-				if n.Sel.Name == "TenantIDs" {
+				switch n.Sel.Name {
+				case "TenantIDs":
 					name = n.Sel.Name // the field, read or written
+				case "TenantSet":
+					if x, ok := n.X.(*ast.Ident); ok && x.Name == "cfg" {
+						return true // the type cfg.TenantSet, not the method
+					}
+					name = n.Sel.Name // the method, called or taken as a value
 				}
-			case *ast.CallExpr:
-				switch fun := n.Fun.(type) {
-				case *ast.SelectorExpr:
-					name = fun.Sel.Name // x.TenantSet(), confd.ListTenantFiles(…)
-				case *ast.Ident:
-					name = fun.Name // an unqualified call inside package confd
+			case *ast.Ident:
+				if n.Name == "ListTenantFiles" {
+					// Called or taken as a value, qualified (the Sel of a
+					// selector is this Ident too) or not, the declaration
+					// included (enumerate.go is exempt below).
+					name = n.Name
 				}
 			default:
 				return true
@@ -97,13 +103,13 @@ func TestTenantSet_OneEntry(t *testing.T) {
 				t.Errorf("%s:%d: reads a walked file's TenantIDs — a second tenant set; use confd.TenantsFunc (#4609)", rel, pos.Line)
 			case "TenantSet":
 				if !tenantSetCallers[rel] {
-					t.Errorf("%s:%d: calls TenantSet outside confd.ScanTenants / gitops.Writer.Tenants; take a confd.TenantsFunc (#4609)", rel, pos.Line)
+					t.Errorf("%s:%d: uses TenantSet outside confd.ScanTenants / gitops.Writer.Tenants; take a confd.TenantsFunc (#4609)", rel, pos.Line)
 				}
 			case "ListTenantFiles":
 				if _, ok := listTenantFilesCallers[rel]; ok {
 					seenList[rel] = true
 				} else if rel != "internal/confd/enumerate.go" {
-					t.Errorf("%s:%d: calls ListTenantFiles — root file names, not the tenant set; use confd.TenantsFunc, or add the file to listTenantFilesCallers with its reason (#4609)", rel, pos.Line)
+					t.Errorf("%s:%d: uses ListTenantFiles — root file names, not the tenant set; use confd.TenantsFunc, or add the file to listTenantFilesCallers with its reason (#4609)", rel, pos.Line)
 				}
 			}
 			return true
