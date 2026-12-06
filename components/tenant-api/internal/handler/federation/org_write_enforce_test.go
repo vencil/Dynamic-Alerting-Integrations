@@ -81,7 +81,7 @@ func TestOrgWriteEnforce_CreateFederationToken(t *testing.T) {
 	run := func(t *testing.T, callerOrg string) (*httptest.ResponseRecorder, *handler.Deps) {
 		t.Helper()
 		rbacMgr := newFedOrgEnforceRBAC(t)
-		d := &handler.Deps{RBAC: rbacMgr, TenantOrg: newFedOrgTenantOrg(), Federation: newTestFederation(t)}
+		d := &handler.Deps{ConfigDir: tenantConfigDir(t, fedOrgTenant), RBAC: rbacMgr, TenantOrg: newFedOrgTenantOrg(), Federation: newTestFederation(t)}
 		req := httptest.NewRequest("POST", "/api/v1/federation/tokens",
 			bytes.NewBufferString(`{"tenant_id":"`+fedOrgTenant+`","description":"harness"}`))
 		req.Header.Set("Content-Type", "application/json")
