@@ -273,6 +273,10 @@ agent-progress: ## 長時 agent progress ledger 快照 + liveness 探針（協�
 agent-adapters: ## 由 .agents/ 中性 SSOT 重生跨 AI 轉接檔（.claude/** + .cursor/skills/vibe-paths-* + .github/instructions/vibe-paths-* + AGENTS.md；改完 SSOT 必跑）
 	@python3 scripts/tools/dx/gen_agent_adapters.py --generate
 
+.PHONY: exporter-capture-jars
+exporter-capture-jars: ## 依 registry 的 `jars:` 更新 repo 內的 jar（scripts/ops/exporter_capture/<pack>/jars/<sha256>.jar；改了 `jars:` 後跑，再 commit 該目錄；PACK= 限定 pack；#4508）
+	@bash scripts/ops/fetch_exporter_capture_jars.sh $(PACK)
+
 .PHONY: workflow-path-filters
 workflow-path-filters: ## 重生各 workflow `on.pull_request.paths` 的 GENERATED path-trace 區塊（來源：.github/path-traces/ 的 atime 讀檔量測＋其中 .py 的字面 import；#3756）
 	@python3 scripts/ops/workflow_path_filter.py generate

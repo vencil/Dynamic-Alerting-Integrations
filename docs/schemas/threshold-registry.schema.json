@@ -133,7 +133,7 @@
                         "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
                       }
                     },
-                    "description": "The libraries an image that is its own server runs with, for a pack whose metrics come from a library inside the application rather than from an exporter process (JVM). Maven Central coordinates group:artifact:version and the jar's sha256: the capture downloads each, refuses one whose sha256 differs, and hands their directory to its driver's capture_jars_args. Every deployment that wants the pack's alerts has these libraries (other versions are not checked)."
+                    "description": "The libraries an image that is its own server runs with, for a pack whose metrics come from a library inside the application rather than from an exporter process (JVM). Maven Central coordinates group:artifact:version and the jar's sha256: the jar itself is in the repo as scripts/ops/exporter_capture/<pack>/jars/<sha256>.jar (make exporter-capture-jars fetches it after a change); the capture copies each from there, refuses one that is missing or whose sha256 differs, and hands their directory to its driver's capture_jars_args. Every deployment that wants the pack's alerts has these libraries (other versions are not checked)."
                   },
                   "address_flag": {
                     "type": "string",
