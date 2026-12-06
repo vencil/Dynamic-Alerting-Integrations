@@ -410,6 +410,13 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
                 repl = rc.get("replacement", "$1")
                 job["job_value"] = None if (src or "$" in repl) else repl
                 job["job_relabelled"] = True
+            if (action in ("labeldrop", "labelkeep")
+                    and (re.fullmatch(rc.get("regex", "(.*)"), "job") is None)
+                    == (action == "labelkeep")):
+                # `job` dropped: no target keeps the name job_name gave it
+                job["job_value"] = None
+                job["job_relabelled"] = True
+                job["job_from_service_name"] = False
             if action == "labelmap":
                 # may write any label — `instance` included (a Service label
                 # named `instance`, as mariadb-instance's carries, would be

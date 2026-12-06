@@ -358,3 +358,13 @@ def test_a_static_target_in_a_service_named_job_is_still_judged():
         "    static_configs:\n      - targets: [\"threshold-exporter:8080\"]\n")
     errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(text))
     assert [e for e in errors if "threshold-exporter" in e and "tenant-api" not in e], errors
+
+
+@pytest.mark.parametrize("relabel", [
+    "      - action: labeldrop\n        regex: job\n",
+    "      - action: labelkeep\n        regex: instance\n",
+])
+def test_a_job_label_dropped_by_relabel_is_red(relabel):
+    text = _PLATFORM_STATIC + "    relabel_configs:\n" + relabel
+    errors = gate.platform_job_name_contract(gate.parse_scrape_jobs(text))
+    assert any("set from a source label" in e or "None" in e for e in errors), errors
