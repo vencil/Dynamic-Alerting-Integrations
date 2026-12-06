@@ -89,7 +89,7 @@ func toFederationTokenRecord(r token.Record) FederationTokenRecord {
 // a body without the field issues the unchanged ADR-020 metrics token.
 //
 // @Summary     Issue a tenant federation token
-// @Description Mints a short-lived RS256 JWT for the named tenant. capability=metrics (default, ADR-020) → metrics audience, no account_id. capability=logs (ADR-021) → logs audience with the tenant's monotonic account_id embedded (allocated on first use). Requires admin permission on the tenant. The signed token is returned once and is not retrievable afterwards.
+// @Description Mints a short-lived RS256 JWT for the named tenant. capability=metrics (default, ADR-020) → metrics audience, no account_id. capability=logs (ADR-021) → logs audience with the tenant's monotonic account_id embedded (allocated on first use). Requires admin permission on the tenant, and the tenant must be declared by exactly one conf.d file, at any depth (404 when none, 409 when two; checked after the permission, so a caller without admin cannot tell). The signed token is returned once and is not retrievable afterwards.
 // @Tags        federation
 // @Accept      json
 // @Produce     json
@@ -97,6 +97,7 @@ func toFederationTokenRecord(r token.Record) FederationTokenRecord {
 // @Success     201  {object} CreateFederationTokenResponse
 // @Failure     400  {object} handler.ErrorResponse
 // @Failure     403  {object} handler.ErrorResponse
+// @Failure     404  {object} handler.ErrorResponse "no conf.d file declares the tenant"
 // @Failure     409  {object} handler.ErrorResponse
 // @Failure     413  {object} handler.ErrorResponse
 // @Failure     429  {object} handler.ErrorResponse
@@ -148,6 +149,19 @@ func CreateFederationToken(d *handler.Deps) http.HandlerFunc {
 		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), req.TenantID, rbac.PermAdmin, handler.WriteScopeMeta(d.ConfigDir)) {
 			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
 				"admin permission required on tenant "+req.TenantID+" to issue a federation token")
+			return
+		}
+		// #4601: a token names a tenant conf.d declares — in exactly one
+		// file, judged by the exporter's own walker. This is the tenant's own
+		// declaration, as /effective judges it, not whether the whole tree
+		// loads (the exporter refuses a tree with any duplicate). A
+		// "prefix-*" admin could otherwise mint for any made-up name in the
+		// prefix: each one a fresh per-tenant rate-limit bucket at the
+		// gateway and, for logs, a fresh AccountID committed to the
+		// registry. Checked after the admin bar, so a caller without admin
+		// cannot tell an absent tenant from an existing one.
+		if err := handler.LocateTenant(d, req.TenantID); err != nil {
+			handler.WriteLocateTenantError(w, r, d, req.TenantID, err)
 			return
 		}
 
