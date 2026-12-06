@@ -217,7 +217,8 @@ def test_a_refused_file_is_rc2_and_the_others_are_left_alone(tmp_path):
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {b}: is this process's standard stream"
-        " — check the value given to FILE"], proc.stderr
+        " — check the value given to FILE"
+        " (the file is unchanged)"], proc.stderr
     assert a.read_bytes() == b"no newline"
 
 

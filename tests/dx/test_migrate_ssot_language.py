@@ -95,7 +95,8 @@ def test_a_refused_file_is_judged_before_the_first_rename(tmp_path):
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {src}: is this process's standard stream"
-        " — internal output path, this is a bug or an unwritable workspace"], proc.stderr
+        " — internal output path, this is a bug or an unwritable workspace"
+        " (the file is unchanged)"], proc.stderr
     # The banner printed ahead of the plan lands in the file (it is stdout).
     assert src.read_text(encoding="utf-8").startswith(_STALE)
     assert not (tmp_path / "b.zh.md").exists()

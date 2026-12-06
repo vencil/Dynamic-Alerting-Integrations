@@ -381,7 +381,8 @@ def test_no_target_is_written_when_the_hub_is_this_process_stdout(wired, tmp_pat
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {hub}: is this process's standard stream"
-        " — internal output path, this is a bug or an unwritable workspace"], proc.stderr
+        " — internal output path, this is a bug or an unwritable workspace"
+        " (the file is unchanged)"], proc.stderr
     assert loader.read_bytes() == before[loader]
     # The report printed ahead of the writes lands in the hub (it is stdout);
     # its own text is untouched.

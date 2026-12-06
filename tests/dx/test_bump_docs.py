@@ -4149,7 +4149,8 @@ def test_no_target_is_written_when_a_later_one_is_this_process_stdout(tmp_path):
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {b}: is this process's standard stream"
-        " — internal output path, this is a bug or an unwritable workspace"], proc.stderr
+        " — internal output path, this is a bug or an unwritable workspace"
+        " (the file is unchanged)"], proc.stderr
     assert a.read_text(encoding="utf-8") == "ghcr.io/vencil/da-tools:0.1.0\n"
     assert b.read_text(encoding="utf-8") == "ghcr.io/vencil/da-tools:0.1.0\n"
 
@@ -4280,7 +4281,8 @@ def test_init_changelog_writes_neither_when_the_en_one_is_this_process_stdout(tm
     assert proc.returncode == 2, proc.stderr
     assert proc.stderr.strip().splitlines() == [
         f"ERROR: cannot write {en}: is this process's standard stream"
-        " — internal output path, this is a bug or an unwritable workspace"], proc.stderr
+        " — internal output path, this is a bug or an unwritable workspace"
+        " (the file is unchanged)"], proc.stderr
     assert zh.read_text(encoding="utf-8") == "# CL\n\n## [v1.0.0]\n"
 
 
