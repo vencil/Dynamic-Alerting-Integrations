@@ -540,76 +540,12 @@ Benefits of this architecture: secrets never enter Git, automatic rotation via `
 
 ### TLS Encrypted Communication Guide
 
-In production environments, communication between threshold-exporter, Prometheus, and Alertmanager should use TLS to prevent metrics data and alert content from being intercepted during network transmission.
+threshold-exporter speaks HTTP only; it has no TLS flags. Its endpoints need no authentication: `/metrics` and `/api/v1/config` list tenant names and thresholds, and `/api/v1/tenants/simulate` takes POSTed trial runs. To protect it:
 
-**Step 1 — Issue certificates with cert-manager (recommended):**
+- **Restrict the source inside the cluster**: the chart's NetworkPolicy restricts the port but not the source by default; set `networkPolicy.allowExternal: false` and fill in your scraper's namespace and pod labels to admit only your Prometheus (see the NetworkPolicy note in step 2 of the [BYO Prometheus integration guide](../integration/byo-prometheus-integration.md)).
+- **Your organization requires encryption in transit**: use a service mesh's mTLS. Connections between platform components are all HTTP (TLS at the outside entry point is terminated by the Ingress), and the mesh covers them all at once; in STRICT mode a client outside the mesh (for example a Prometheus that is not in it) cannot reach the exporter.
 
-```bash
-# Install cert-manager
-kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.14.0/cert-manager.yaml
-```
-
-```yaml {.k8s}
-# Create self-signed CA (dev) or reference production CA
-apiVersion: cert-manager.io/v1
-kind: ClusterIssuer
-metadata:
-  name: monitoring-ca
-spec:
-  selfSigned: {}  # Use ACME or internal CA in production
----
-# Issue Prometheus TLS certificate
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: prometheus-tls
-  namespace: monitoring
-spec:
-  secretName: prometheus-tls
-  issuerRef:
-    name: monitoring-ca
-    kind: ClusterIssuer
-  commonName: prometheus.monitoring.svc.cluster.local
-  dnsNames:
-    - prometheus.monitoring.svc.cluster.local
-    - prometheus.monitoring.svc
-    - prometheus
-```
-
-**Step 2 — Enable TLS on threshold-exporter:**
-
-```yaml
-# Add TLS args to Deployment
-args:
-  - "--tls-cert-file=/etc/tls/tls.crt"
-  - "--tls-key-file=/etc/tls/tls.key"
-volumeMounts:
-  - name: tls
-    mountPath: /etc/tls
-    readOnly: true
-volumes:
-  - name: tls
-    secret:
-      secretName: exporter-tls
-```
-
-**Step 3 — Configure Prometheus scrape_configs with TLS:**
-
-```yaml
-scrape_configs:
-  # ⛔ Keep job_name threshold-exporter: the platform alerts select up{job="threshold-exporter"}, the final job label
-  - job_name: "threshold-exporter"
-    scheme: https
-    static_configs:
-      - targets: ["threshold-exporter.monitoring.svc.cluster.local:8080"]
-    tls_config:
-      ca_file: /etc/prometheus/tls/ca.crt
-      # For mTLS, add client cert
-      # cert_file: /etc/prometheus/tls/tls.crt
-      # key_file: /etc/prometheus/tls/tls.key
-```
-
-**Step 4 — Alertmanager HTTP config TLS:**
+**Alertmanager webhook client TLS:**
 
 ```yaml
 # Add TLS to webhook_configs in alertmanager.yml

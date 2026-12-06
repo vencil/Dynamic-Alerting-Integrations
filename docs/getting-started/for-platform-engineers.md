@@ -466,7 +466,11 @@ spec:
 
 ### TLS 加密通訊指南
 
-元件間通訊應啟用 TLS。推薦用 cert-manager 簽發憑證，threshold-exporter 支援 `--tls-cert-file` / `--tls-key-file` 參數，Prometheus 用 `scheme: https` + `tls_config` 抓取。
+threshold-exporter 只講 HTTP，沒有 TLS 旗標。它的端點不需認證：`/metrics` 與 `/api/v1/config` 會列出租戶名與閾值，`/api/v1/tenants/simulate` 接受 POST 試算。保護方式：
+
+- **叢集內限制來源**：chart 的 NetworkPolicy 預設只限 port、不限來源；設 `networkPolicy.allowExternal: false` 並填 scraper 的 namespace 與 pod label，就只放行你的 Prometheus（見 [BYO Prometheus 整合指南](../integration/byo-prometheus-integration.md)步驟 2 的 NetworkPolicy 說明）。
+- **組織要求傳輸加密**：用 service mesh 的 mTLS。平台元件之間的連線都是 HTTP（對外入口的 TLS 由 Ingress 終結），由 mesh 一次涵蓋；注意 STRICT 模式下，不在 mesh 裡的 client（例如 mesh 外的 Prometheus）會連不上 exporter。
+
 
 Alertmanager 送通知時用的 TLS 設定（例如 `http_config.tls_config.ca_file`）放在平台自己的 base Alertmanager config。寫在 conf.d 的 receiver 不能帶 `ca_file` 或任何 `*_file`／`*_ref` 鍵：路由產生器會拒收（[#3257](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3257)）。
 
