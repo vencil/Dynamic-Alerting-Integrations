@@ -43,8 +43,11 @@ _CI_YML = _REPO / ".github" / "workflows" / "ci.yml"
 _CONFIG = _REPO / ".github" / "zizmor.yml"
 _TOOLCHAIN = _REPO / "docs" / "internal" / "toolchain-versions.md"
 _HOOK_REPO = "https://github.com/zizmorcore/zizmor-pre-commit"
-#: The audits the owner turned on (2026-11-28). The config may not turn them off.
-_ON = frozenset({"excessive-permissions", "overprovisioned-secrets", "secrets-inherit"})
+#: The audits the owner turned on (2026-11-28; unpinned-uses 2026-12-06, #4327).
+#: The config may not turn them off, nor give unpinned-uses a policy of its own:
+#: its default is the rule (every `uses:` SHA-pinned).
+_ON = frozenset({"excessive-permissions", "overprovisioned-secrets", "secrets-inherit",
+                 "unpinned-uses"})
 
 # A second way of getting zizmor (blind review widened it): an installer or
 # runner naming it on the same line, its container image, its action, or a

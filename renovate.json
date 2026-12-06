@@ -189,25 +189,13 @@
       "groupName": "dev container features"
     },
     {
-      "description": "#1354 — no digest/SHA pinning from the built-in managers in this change: pinDigests=true (global, for the #902 images) would otherwise open a pin PR rewriting every `uses:` to a commit SHA and every Dockerfile FROM to @sha256. That is a separate, deliberate decision (see docs/internal/toolchain-versions.md), not a side effect of turning managers on.",
-      "matchManagers": ["github-actions", "dockerfile", "devcontainer", "pyenv"],
+      "description": "#1354 — no digest pinning from these built-in managers: pinDigests=true (global, for the #902 images) would otherwise open a pin PR adding @sha256 to every Dockerfile FROM and devcontainer feature. That is a separate, deliberate decision (see docs/internal/toolchain-versions.md), not a side effect of turning managers on. github-actions is not here: every action is SHA-pinned (#4327, next rule).",
+      "matchManagers": ["dockerfile", "devcontainer", "pyenv"],
       "pinDigests": false
     },
     {
-      "description": "Third-party (non-GitHub-owned) actions are pinned to a full commit SHA with a '# vX.Y.Z' comment: a tag can be re-pointed upstream (tj-actions/changed-files, 2025), and these run in jobs holding packages:write / id-token:write (release.yaml), RENOVATE_TOKEN or Docker Hub credentials. pinDigests on for exactly these so Renovate moves SHA and comment together. actions/* and github/* stay on tags. The list is bound to the workflows by tests/ops/test_renovate_config.py — a new third-party action must be added here and pinned in the same PR.",
+      "description": "#4327 — every action is pinned to a full commit SHA with a '# vX.Y.Z' comment, GitHub-owned ones (actions/*, github/*) included: a tag can be re-pointed upstream (tj-actions/changed-files, 2025), and zizmor's unpinned-uses (on, its default policy: hash-pin everything) holds every `uses:` to that. pinDigests on for the whole manager so Renovate moves SHA and comment together. Bound by tests/ops/test_renovate_config.py.",
       "matchManagers": ["github-actions"],
-      "matchDepNames": [
-        "anchore/sbom-action",
-        "aquasecurity/trivy-action",
-        "azure/setup-helm",
-        "docker/build-push-action",
-        "docker/login-action",
-        "docker/setup-buildx-action",
-        "docker/setup-qemu-action",
-        "marocchino/sticky-pull-request-comment",
-        "renovatebot/github-action",
-        "sigstore/cosign-installer"
-      ],
       "pinDigests": true
     },
     {

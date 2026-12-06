@@ -75,7 +75,7 @@ jobs:
           echo "::error::RENOVATE_TOKEN secret is missing. Add a fine-grained PAT (Contents + Pull requests + Workflows: read/write — Workflows is needed because Renovate edits nightly-image-scan.yaml) under Settings → Secrets and variables → Actions. A PAT — NOT GITHUB_TOKEN — is required so Renovate's PRs trigger CI (the drift-guard safety net). See docs/internal/dx-tooling-backlog.md (#902 L3)."
           exit 1
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Renovate
         # renovatebot/github-action ships ONLY full vMAJOR.MINOR.PATCH tags — there is no

@@ -232,12 +232,12 @@ jobs:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
 
@@ -316,7 +316,7 @@ jobs:
       # the pairing already proven in nightly-image-scan.yaml.
       - name: Upload shard measurements
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xaa-${{ github.run_id }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/aa/raw
@@ -331,7 +331,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Download every shard
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: xaa-${{ github.run_id }}-*
           path: ${{ runner.temp }}/all

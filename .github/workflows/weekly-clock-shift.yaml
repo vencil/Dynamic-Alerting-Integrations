@@ -97,7 +97,7 @@ jobs:
         target: ["+398d", "2080-06-01"]
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
@@ -108,7 +108,7 @@ jobs:
       # and the shifted time package changes the build of nearly every
       # package anyway.
       - name: Set up Go (version from the SSOT go.mod)
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: false

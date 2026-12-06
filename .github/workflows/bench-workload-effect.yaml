@@ -196,7 +196,7 @@ jobs:
       # 理由：這個 job 會 checkout 並執行一個舊版本的程式碼，工作區裡不該留
       # 著可用的 token。
       - name: Checkout main
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
@@ -214,7 +214,7 @@ jobs:
       #    我當時是照抄 setup-go 的常見用法，沒有照抄同 repo 已經解過同一題的
       #    `bench-record.yaml`。
       - name: Set up Go 1.26
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: false
@@ -377,7 +377,7 @@ jobs:
           echo "reference version: $tag ($sha) [$kind]"
 
       - name: Checkout reference version (R)
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ steps.ref.outputs.sha }}
           path: .ref
@@ -643,7 +643,7 @@ jobs:
       # They are not: they run only on pull_request, which has no privilege.
       - name: Checkout the pinned nightly reference (self-test probe)
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ steps.ref.outputs.pinned_sha }}
           path: .pinref
@@ -913,7 +913,7 @@ jobs:
 
       - name: Upload results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bench-workload-effect-${{ github.run_id }}
           path: |
