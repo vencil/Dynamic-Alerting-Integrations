@@ -1569,7 +1569,7 @@ def generate_inhibit_rules(dedup_configs: "dict[str, str | None]") -> tuple[list
     too (#3899, accepted as breaking). The list is the tenants with
     ``_severity_dedup: "disable"`` (both notifications are sent) and those
     whose mode is None (#3621: the tree was refused before
-    ``da-guard severity-dedup`` could answer for it — rendering it as enable
+    ``da-guard served-values --config-facts`` could answer for it — rendering it as enable
     would dedup a tenant nobody judged).
 
     With no tenant at "enable" there is nothing to dedup: no rule is listed

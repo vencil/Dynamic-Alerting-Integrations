@@ -152,7 +152,7 @@ FINDING_KINDS: dict[str, str] = {
         "\"true\" included); the whole tree is refused in every mode.",
     "severity_dedup_invalid":
         "A _severity_dedup the exporter does not read, or one written with a "
-        "time window or expires (da-guard severity-dedup, #3621); the whole "
+        "time window or expires (da-guard served-values --config-facts, #3621); the whole "
         "tree is refused in every mode.",
     "severity_dedup_excluded":
         "A tenant set _severity_dedup: disable, so it is in the tenant!~ list "

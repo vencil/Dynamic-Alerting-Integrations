@@ -652,8 +652,9 @@ def test_served_facts_refuse_expected_exporters_not_of_their_shape(tmp_path, kin
     字串讀成七個單字元的種類、`tuple({...})` 讀成鍵名，下游拿它判「宣告了哪些 exporter」。"""
     doc = {"schema": tv.SERVED_VALUES_SCHEMA, "config_hash": None, "parse_failed": [], "skipped": [],
            "unreadable": [], "unread_keys": [], "root_defaults_refused": [],
+           "severity_dedup_problems": [], "severity_dedup_schedules": [],
            "tenants": {"t": {"custom_alerts": [], "custom_alerts_finding": None, "metadata": {},
-                             "expected_exporters": kinds}}}
+                             "expected_exporters": kinds, "severity_dedup": "enable"}}}
     fake = _old_da_guard(tmp_path, json.dumps(doc))
     if ok:
         assert tv.load_served_facts(tmp_path, binary=fake).tenants["t"].expected_exporters == tuple(kinds)
@@ -663,15 +664,75 @@ def test_served_facts_refuse_expected_exporters_not_of_their_shape(tmp_path, kin
     assert ei.value.broken and "expected_exporters is not a list of strings" in str(ei.value), ei.value
 
 
+@pytest.mark.parametrize("fields, ok", [
+    ({"severity_dedup_problems": [], "severity_dedup_schedules": []}, True),
+    ({"severity_dedup_problems": [{"file": "t.yaml", "layer": "tenant", "owner": "t", "problem": "p",
+                                   "value": "no"}],
+      "severity_dedup_schedules": [{"file": "t.yaml", "section": "tenants", "owner": "t"}]}, True),
+    ({"severity_dedup_schedules": []}, False),
+    ({"severity_dedup_problems": [], "severity_dedup_schedules": None}, False),
+    ({"severity_dedup_problems": [{"file": "t.yaml", "layer": "root", "owner": "t", "problem": "p",
+                                   "value": "no"}], "severity_dedup_schedules": []}, False),
+    ({"severity_dedup_problems": [], "severity_dedup_schedules": [{"file": "t.yaml", "section": 1,
+                                                                   "owner": "t"}]}, False),
+], ids=["empty", "one-each", "missing", "null", "unknown-layer", "non-string"])
+def test_served_facts_refuse_severity_dedup_fields_not_of_their_shape(tmp_path, fields, ok):
+    """#4535：`severity_dedup_problems` / `severity_dedup_schedules` 是 v7 的必備欄位，取代
+    已退場的 `da-guard severity-dedup`；缺欄位或形狀不對都是壞輸出（broken），不能當成「沒有問題」讀。"""
+    doc = {"schema": tv.SERVED_VALUES_SCHEMA, "config_hash": None, "parse_failed": [], "skipped": [],
+           "unreadable": [], "unread_keys": [], "root_defaults_refused": [], **fields,
+           "tenants": {"t": {"custom_alerts": [], "custom_alerts_finding": None, "metadata": {},
+                             "expected_exporters": [], "severity_dedup": "disable"}}}
+    fake = _old_da_guard(tmp_path, json.dumps(doc))
+    if ok:
+        facts = tv.load_served_facts(tmp_path, binary=fake)
+        assert facts.tenants["t"].severity_dedup == "disable"
+        assert len(facts.severity_dedup_problems) == len(fields["severity_dedup_problems"])
+        assert len(facts.severity_dedup_schedules) == len(fields["severity_dedup_schedules"])
+        return
+    with pytest.raises(tv.ServedValuesError) as ei:
+        tv.load_served_facts(tmp_path, binary=fake)
+    assert ei.value.broken and "severity_dedup_problems / severity_dedup_schedules" in str(ei.value), ei.value
+
+
+def test_served_facts_refuse_an_unknown_severity_dedup_mode(tmp_path):
+    """租戶的 `severity_dedup` 只有 enable／disable；其他值是壞輸出。"""
+    doc = {"schema": tv.SERVED_VALUES_SCHEMA, "config_hash": None, "parse_failed": [], "skipped": [],
+           "unreadable": [], "unread_keys": [], "root_defaults_refused": [],
+           "severity_dedup_problems": [], "severity_dedup_schedules": [],
+           "tenants": {"t": {"custom_alerts": [], "custom_alerts_finding": None, "metadata": {},
+                             "expected_exporters": [], "severity_dedup": "maybe"}}}
+    fake = _old_da_guard(tmp_path, json.dumps(doc))
+    with pytest.raises(tv.ServedValuesError) as ei:
+        tv.load_served_facts(tmp_path, binary=fake)
+    assert ei.value.broken and "neither enable nor disable" in str(ei.value), ei.value
+
+
+def test_whole_served_facts_raises_what_a_whole_reading_raises(tmp_path, da_guard):
+    """#4535：產生器只讀一次（partial），投遞檢查要的是整棵樹的答案；`whole_served_facts` 對
+    有檔被丟掉的讀數 raise 與 `partial=False` 同一個 `ParseFailedError`，沒有就原樣交回。"""
+    conf_d = _tree(tmp_path, {"ta.yaml": "tenants:\n  ta:\n    cpu: 1\n",
+                              "tb.yaml": "tenants:\n  tb: [not, a, mapping]\n"})
+    partial = tv.load_served_facts(conf_d, binary=da_guard, partial=True)
+    with pytest.raises(tv.ParseFailedError) as whole:
+        tv.load_served_facts(conf_d, binary=da_guard)
+    with pytest.raises(tv.ParseFailedError) as ours:
+        tv.whole_served_facts(partial, conf_d)
+    assert str(ours.value) == str(whole.value) and ours.value.parse_failed == whole.value.parse_failed == ["tb.yaml"]
+    clean = partial._replace(parse_failed=(), unreadable=())
+    assert tv.whole_served_facts(clean, conf_d) is clean
+
+
 def test_served_facts_read_what_the_default_mode_reads(tmp_path, da_guard):
     """#3918：`load_served_facts` 的每個欄位，等於 `load_served_tree` 在 Gather 得起來時讀到的
-    （custom alerts、`values["_metadata"]`、`values["_expected_exporters"]`（#4097）與 `routing`，#4109），含解碼失敗的 `_custom_alerts`。"""
+    （custom alerts、`values["_metadata"]`、`values["_expected_exporters"]`（#4097）、`routing`（#4109）
+    與 `values["_severity_dedup"]`（#4535）），含解碼失敗的 `_custom_alerts`。"""
     conf_d = _tree(tmp_path, {
         "_defaults.yaml": "defaults:\n  redis_memory: 90\n",
         "tc.yaml": ("tenants:\n  tc:\n    _metadata:\n      owner: team-c\n    _expected_exporters: [mariadb, redis]\n    _custom_alerts:\n"
                     "      - recipe: threshold\n        name: q_high\n        metric: q_high_depth\n"
                     "        op: \">\"\n        window: 5m\n        threshold: \"1000:warning\"\n"),
-        "tbad.yaml": "tenants:\n  tbad:\n    _custom_alerts: \"oops\"\n",
+        "tbad.yaml": "tenants:\n  tbad:\n    _custom_alerts: \"oops\"\n    _severity_dedup: disable\n",
         "tr.yaml": ("tenants:\n  tr:\n    _routing:\n      receiver:\n        type: webhook\n"
                     "        url: \"https://hooks.example.com/tr\"\n"),
     })
@@ -681,10 +742,11 @@ def test_served_facts_read_what_the_default_mode_reads(tmp_path, da_guard):
     for t, v in full.items():
         assert facts[t] == tv.TenantFacts(v.custom_alerts, v.custom_alerts_error,
                                           v.custom_alerts_finding, v.values["_metadata"], v.routing,
-                                          tuple(v.values["_expected_exporters"])), t
+                                          tuple(v.values["_expected_exporters"]), v.values["_severity_dedup"]), t
     assert facts["tbad"].custom_alerts_error and facts["tc"].metadata["owner"] == "team-c"
     assert facts["tc"].expected_exporters == ("mariadb", "redis") and facts["tbad"].expected_exporters == ()
     assert "db_type" not in facts["tc"].metadata
+    assert facts["tbad"].severity_dedup == "disable" and facts["tc"].severity_dedup == "enable"
     assert facts["tr"].routing["receiver"]["url"] == "https://hooks.example.com/tr" and facts["tc"].routing is None
 
 
@@ -946,7 +1008,7 @@ def test_real_da_guard_names_the_schema_this_reader_reads(tmp_path, da_guard):
     conf_d = _tree(tmp_path, {"t.yaml": "tenants:\n  t:\n    _silent_mode: disable\n"})
     proc = subprocess.run([da_guard, "served-values", "--config-dir", str(conf_d)],
                           capture_output=True, text=True, encoding="utf-8", check=True, timeout=120)
-    assert json.loads(proc.stdout)["schema"] == tv.SERVED_VALUES_SCHEMA == "da-guard.served-values/v6"
+    assert json.loads(proc.stdout)["schema"] == tv.SERVED_VALUES_SCHEMA == "da-guard.served-values/v7"
     assert tv.load_served_values(conf_d, binary=da_guard)["t"].state_filters == {}
 
 
@@ -961,12 +1023,12 @@ def test_output_without_schema_is_refused_as_older(tmp_path):
 
 
 def test_output_with_an_unknown_schema_is_refused(tmp_path):
-    """認不得的 schema（例如未來的 v7）：raise 並寫出兩個值，不當成舊版、也不照 v6 讀。"""
-    fake = _old_da_guard(tmp_path, _sv_doc("da-guard.served-values/v7"))
+    """認不得的 schema（例如未來的 v8）：raise 並寫出兩個值，不當成舊版、也不照 v7 讀。"""
+    fake = _old_da_guard(tmp_path, _sv_doc("da-guard.served-values/v8"))
     with pytest.raises(tv.ServedValuesError) as ei:
         tv.load_served_tree(tmp_path, binary=fake)
     msg = str(ei.value)
-    assert "da-guard.served-values/v7" in msg and tv.SERVED_VALUES_SCHEMA in msg
+    assert "da-guard.served-values/v8" in msg and tv.SERVED_VALUES_SCHEMA in msg
     assert "older than this tool" not in msg
     assert ei.value.binary_fault and not ei.value.stale
 
@@ -975,7 +1037,7 @@ def test_output_with_an_unknown_schema_is_refused(tmp_path):
 # these cells red, not leave nothing to parametrize over.
 @pytest.mark.parametrize("schema", ["da-guard.served-values/v1", "da-guard.served-values/v2",
                                     "da-guard.served-values/v3", "da-guard.served-values/v4",
-                                    "da-guard.served-values/v5"])
+                                    "da-guard.served-values/v5", "da-guard.served-values/v6"])
 @pytest.mark.parametrize("load", [tv.load_served_tree, tv.load_served_schedules])
 def test_output_with_an_older_schema_is_refused_as_older(tmp_path, schema, load):
     """#3703：較舊的 schema（v1：key_checks 是引用鍵的整句；v2：schedules 旁沒有
@@ -1026,7 +1088,7 @@ def test_state_filters_not_of_their_shape_are_refused(tmp_path, extra):
 
 def test_schema_refusal_exits_2_through_the_cli_decorator(tmp_path, capsys):
     """讀取端的 CLI 一律經 exit_on_served_values_error：schema 缺少或認不得都是 rc 2、一行 ERROR。"""
-    for schema in (None, "da-guard.served-values/v7", *tv.SERVED_VALUES_OLDER_SCHEMAS):
+    for schema in (None, "da-guard.served-values/v8", *tv.SERVED_VALUES_OLDER_SCHEMAS):
         fake = _old_da_guard(tmp_path, _sv_doc(schema))
 
         @tv.exit_on_served_values_error

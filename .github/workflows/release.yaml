@@ -161,6 +161,24 @@ jobs:
           # crossed Helm 3→4). tests/shared/test_toolchain_pin_parity.py.
           version: v4.3.0
 
+      # #4477: every flag the chart passes the exporter with its default values
+      # must be one the image it pins registers, or a default install
+      # crash-loops. `make pre-tag` asks this too; the release job asks again,
+      # so a tag pushed without pre-tag still cannot publish such a chart.
+      # The pinned image's own source answers (the exporter/v* tag), so tags
+      # are fetched; Go builds the da-crdecode that reads the render.
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: components/threshold-exporter/app/go.mod
+          cache: true
+          cache-dependency-path: components/threshold-exporter/app/go.sum
+
+      - name: Verify the pinned image registers every default chart flag
+        run: |
+          git fetch --quiet --tags origin
+          make chart-image-flags
+
       - name: Package Helm chart
         run: |
           mkdir -p .build

@@ -37,7 +37,6 @@ var walksTheTree = map[string][]string{
 	keyVerdictCmd:          nil,
 	keyRefsCmd:             {"--metric", "mysql_connections"},
 	compileCustomAlertsCmd: nil,
-	severityDedupCmd:       nil,
 }
 
 // readsNoTree: the subcommands no walk of --config-dir answers, and why.

@@ -241,11 +241,32 @@ func LoadDirFromScanAt(scan *TreeScan, dir string, logger *log.Logger, at time.T
 	if err != nil || built == nil {
 		return cfg, rep, nil, err
 	}
+	addLayerReports(&rep, scan, built)
+	return cfg, rep, writtenKeys(scan, built), nil
+}
+
+// LoadDirReportLayersAt is LoadDirReportWrittenAt whose LoadReport also
+// carries what LoadDirFromScanAt adds — ValueProblems, ScheduledReserved,
+// ScheduleProblems, DefaultsFiles (addLayerReports) — so a reader that needs
+// those and the load's own root handling reads the tree once (#4535:
+// `da-guard served-values --config-facts`).
+func LoadDirReportLayersAt(dir string, logger *log.Logger, at time.Time) (cfg *ThresholdConfig, rep LoadReport, written map[string]map[string]string, err error) {
+	cfg, rep, scan, built, err := loadDirReport(dir, logger, at)
+	if err != nil || built == nil {
+		return cfg, rep, nil, err
+	}
+	addLayerReports(&rep, scan, built)
+	return cfg, rep, writtenKeys(scan, built), nil
+}
+
+// addLayerReports fills the per-layer parts of rep that only a reader
+// judging the files themselves needs: one definition for
+// LoadDirFromScanAt and LoadDirReportLayersAt.
+func addLayerReports(rep *LoadReport, scan *TreeScan, built *FlatBuild) {
 	rep.ValueProblems = LayerValueProblems(scan, built)
 	rep.ScheduledReserved = scheduledReservedOfFiles(built.FileConfigs)
 	rep.ScheduleProblems = LayerScheduleProblems(scan, built)
 	rep.DefaultsFiles = scopeDefaultsFiles(scan, ".")
-	return cfg, rep, writtenKeys(scan, built), nil
 }
 
 // loadDirFromScan is the one post-walk half of loadDirReport and

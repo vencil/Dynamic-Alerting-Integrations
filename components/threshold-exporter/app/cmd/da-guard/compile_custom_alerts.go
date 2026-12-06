@@ -129,7 +129,7 @@ func compileCustomAlertsAt(args []string, stdout, errOut io.Writer, at time.Time
 		fmt.Fprintf(errOut, "%s %s: %v\n", programName, compileCustomAlertsCmd, err)
 		return exitCallerErr
 	}
-	cfg, rep, written, allUnreadable, ok := loadJSONTree(configDir, compileCustomAlertsCmd, errOut, at)
+	cfg, rep, written, allUnreadable, ok := loadJSONTree(configDir, compileCustomAlertsCmd, errOut, at, false)
 	if !ok {
 		return exitCallerErr
 	}

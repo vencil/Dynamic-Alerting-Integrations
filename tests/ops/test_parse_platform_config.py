@@ -322,7 +322,7 @@ class TestParseTenantOverrides:
         {"cpu": "80"}, {"_severity_dedup": "disable"}, {"_severity_dedup": "no"}])
     def test_dedup_mode_is_not_judged_here(self, overrides):
         """#3621: parsing a tenant only joins it to the dedup tenant set; its
-        mode is the exporter's reading (`da-guard severity-dedup`), filled in
+        mode is the exporter's reading (`da-guard served-values --config-facts`), filled in
         once the whole tree is read (TestSeverityDedupFromGo below), so no
         value, valid or not, is judged or reported at this step."""
         result = _empty_result()

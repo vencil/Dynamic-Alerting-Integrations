@@ -41,7 +41,7 @@ from _lib_paths import classify_path  # noqa: E402  (#3276)
 # its content-addressed cache).
 import _lib_parse_cache  # noqa: E402
 # #3621: each tenant's severity dedup is the exporter's reading of it
-# (`da-guard severity-dedup`).
+# (`da-guard served-values --config-facts`, #4535).
 import _lib_tenant_values  # noqa: E402
 from _lib_parse_tree import (  # noqa: E402
     RESERVED_CLASSES, FileUnreadable, ParseTreeError, classify_names)
@@ -1522,12 +1522,12 @@ def _refused_before_dedup(result: dict) -> bool:
 
 
 def severity_dedup_failure_exit(message: str, config_dir: str) -> "None":
-    """No usable `da-guard severity-dedup` (missing, older than this tool,
-    failing), or a tree whose tenants this reader and the exporter do not
-    agree on: no tenant's severity dedup is known, so exit 2 — as for
-    `parse_tree_failure_exit`."""
+    """No usable `da-guard served-values --config-facts` (missing, older
+    than this tool, failing), or a tree whose tenants this reader and the
+    exporter do not agree on: no tenant's severity dedup is known, so exit 2
+    — as for `parse_tree_failure_exit`."""
     print(f"ERROR: {safe_label(config_dir)}: cannot read each tenant's _severity_dedup "
-          f"as the exporter reads it (`da-guard severity-dedup`, #3621): "
+          f"as the exporter reads it (`da-guard served-values --config-facts`, #3621): "
           f"{' '.join(message.split())}", file=sys.stderr)
     sys.exit(EXIT_CALLER_ERROR)
 
@@ -1542,7 +1542,11 @@ def _dedup_value_shown(problem: "_lib_tenant_values.SeverityDedupProblem") -> st
 def _resolve_severity_dedup(config_dir: str, result: dict,
                             reader: "_lib_parse_cache.ConfdReader | None" = None) -> None:
     """#3621: each tenant's severity-dedup mode, by the exporter's own
-    reading — one `da-guard severity-dedup` of *config_dir* per tree load.
+    reading — one `da-guard served-values --config-facts` of *config_dir*
+    per tree load (#4535). That reading, or the `DaGuardError` that stopped
+    it, is kept as ``result["served_facts"]`` (``TenantTree.served_facts``):
+    the route generator's custom-alert delivery check reads the same one
+    rather than the tree a second time.
 
     ``dedup_configs[tenant]`` becomes Go's mode ("enable" / "disable"). Every
     run compares the tenant sets: this reader's (``dedup_configs``) and the
@@ -1560,20 +1564,27 @@ def _resolve_severity_dedup(config_dir: str, result: dict,
     """
     dedup = result["dedup_configs"]
     binary = getattr(reader, "binary", None)
+    try:
+        # partial: a file the exporter's load drops is named, not raised —
+        # the tenant sets are compared below; the delivery check asks for
+        # the whole tree itself (`whole_served_facts`).
+        tree = _lib_tenant_values.load_served_facts(config_dir, binary=binary, partial=True)
+    except (_lib_tenant_values.DaGuardNotFoundError, _lib_tenant_values.DaGuardError) as e:
+        result["served_facts"] = e
+        tree = e
+    else:
+        result["served_facts"] = tree
     if _refused_before_dedup(result):
         # Best effort only: a reader that still lists such a tree's routes
         # (validate-config's rows) gets Go's mode where Go has the tenant;
         # nothing is compared or refused here, and a failure is no finding.
-        try:
-            tree = _lib_tenant_values.load_severity_dedup(config_dir, binary=binary)
-        except (_lib_tenant_values.DaGuardNotFoundError, _lib_tenant_values.DaGuardError):
+        if isinstance(tree, BaseException):
             return
         for tenant in dedup:
-            dedup[tenant] = tree.modes.get(tenant)
+            dedup[tenant] = tree.tenants[tenant].severity_dedup if tenant in tree.tenants else None
         return
-    try:
-        tree = _lib_tenant_values.load_severity_dedup(config_dir, binary=binary)
-    except (_lib_tenant_values.DaGuardNotFoundError, _lib_tenant_values.DaGuardError) as e:
+    if isinstance(tree, BaseException):
+        e = tree
         if not dedup and isinstance(e, _lib_tenant_values.DaGuardError) and not e.binary_fault:
             # The exporter's load rejects a tree this reader loaded no tenant
             # from (no config file at all): no mode to read, nothing to
@@ -1585,7 +1596,7 @@ def _resolve_severity_dedup(config_dir: str, result: dict,
     # A null body in the tenant file still loads here when a platform entry
     # gives the tenant a mapping: excused only when it is not ours.
     excused = (set(result.get("invalid_tenant_ids", ())) | result.get("unloaded_tenants", set())) - ours
-    theirs = set(tree.modes) - excused
+    theirs = set(tree.tenants) - excused
     if ours != theirs:
         def names(ids: "set[str]") -> str:
             return ", ".join(safe_label(shown_key(t)) for t in sorted(ids, key=str)) or "none"
@@ -1599,24 +1610,24 @@ def _resolve_severity_dedup(config_dir: str, result: dict,
              f"internal error: the route generator and the exporter do not load the same "
              f"tenants ({sides})"), config_dir)
     for tenant in dedup:
-        dedup[tenant] = tree.modes[tenant]
+        dedup[tenant] = tree.tenants[tenant].severity_dedup
     layer_text = {"tenant": "tenant", "platform_tenants": "platform tenants: entry",
                   "profile": "profile"}
-    for p in tree.problems:
+    for p in tree.severity_dedup_problems:
         _field_type_error(
             result, "severity_dedup_invalid",
             f"{shown_file(p.file)}: {layer_text.get(p.layer, p.layer)} '{shown_key(p.owner)}': "
             f"_severity_dedup {_dedup_value_shown(p)} — the exporter serves enable for it "
-            f"(da-guard severity-dedup); write enable or disable",
+            f"(da-guard served-values --config-facts); write enable or disable",
             file=p.file, tenant=tenant_id_field(p.owner) if p.layer != "profile" else None,
             field="_severity_dedup")
-    for e in tree.schedules:
+    for e in tree.severity_dedup_schedules:
         _field_type_error(
             result, "severity_dedup_invalid",
             f"{shown_file(e.file)}: {e.section}.{shown_key(e.owner)}._severity_dedup is written with a time "
             f"window or expires (`overrides:` / `expires:` / `reason:`) — a reserved key takes "
             f"no schedule: the exporter reads its `default` alone and ignores the rest "
-            f"(#3269; da-guard severity-dedup); write the value alone",
+            f"(#3269; da-guard served-values --config-facts); write the value alone",
             file=e.file, tenant=tenant_id_field(e.owner) if e.section == "tenants" else None,
             field="_severity_dedup")
 
@@ -1854,6 +1865,12 @@ class TenantTree:
     # receivers cannot be judged (`CredentialFact`, judged as each file was
     # read) — `credential_findings` turns them into the run's findings.
     credential_facts: list = field(default_factory=list)
+    # #4535: the run's ONE `da-guard served-values --config-facts` reading
+    # of the tree (partial: a file the exporter's load drops is named in
+    # it), or the `DaGuardError` that stopped it — what the severity-dedup
+    # stage read (`_resolve_severity_dedup`); None when the load stopped
+    # before it.
+    served_facts: "_lib_tenant_values.ServedFacts | BaseException | None" = None
 
 
 def policy_level_source(parsed: dict, level: str) -> str:
@@ -2087,7 +2104,8 @@ def load_tenant_tree(
         unselected_carriers=list(parsed.get("unselected_carriers", [])),
         routing_disabled=frozenset(parsed.get("disabled_tenants", ())),
         migrated_active=frozenset(parsed.get("migrated_active", ())),
-        credential_facts=list(parsed.get("credential_facts", ())))
+        credential_facts=list(parsed.get("credential_facts", ())),
+        served_facts=parsed.get("served_facts"))
 
 
 def print_reader_warnings(source: "TenantTree | dict") -> None:
