@@ -66,3 +66,6 @@ Makefile    text eol=lf
 # `-text` overrides the earlier `* text=auto eol=lf` default so LFS sees
 # raw bytes (no line-ending normalization on what's logically opaque blobs).
 tests/e2e/*-snapshots/*.png filter=lfs diff=lfs merge=lfs -text
+
+# Binary: the jars an exporter capture runs with (#4508)
+*.jar   binary

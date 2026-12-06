@@ -31,7 +31,14 @@ Pinned contracts
    a pack added with neither `exporters:` nor a ledger row is caught only by
    pytest.
 
-3–4 run the real script and the real driver with `docker` / `curl` / `sleep`
+6. The jars a capture runs with are the repo's (#4508): one file per jar
+   the registry names, scripts/ops/exporter_capture/jars/<sha256>.jar with
+   that content, and nothing else; the capture checks each against the
+   registry and downloads nothing, and CI keeps no jar cache.
+   fetch_exporter_capture_jars.sh (make exporter-capture-jars) is the one
+   step that downloads, from Maven Central, keeping only the registry's jar.
+
+3–4 and 6 run the real scripts and the real driver with `docker` / `curl` / `sleep`
 and the checker's python replaced by recorders.
 
 ⚠️ What this does NOT cover: that the driver's docker commands bring up the
@@ -41,6 +48,7 @@ settings (required-checks-drift.yml compares).
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -229,6 +237,12 @@ printf '%s\n' "$*" >> "$REC/argv"
 if [[ "$1" == run ]]; then
   for a in "$@"; do
     [[ "$a" == *.registry.conf:* ]] && cp "${a%%:*}" "$REC/$(basename "${a%%:*}")"
+    # the jars mounted at /jars (#4508): `<name> <sha256>` a line
+    if [[ "$a" == *:/jars:ro ]]; then
+      for f in "${a%%:*}"/*; do
+        printf '%s %s\n' "$(basename "$f")" "$(sha256sum "$f" | cut -d' ' -f1)"
+      done > "$REC/$(basename "${a%%:*}")"
+    fi
   done
 fi
 fail=${FAIL:-}
@@ -260,9 +274,10 @@ exit "${CHECKER_RC:-0}"
 
 # The scrape the exporter answers with: $SCRAPE (the run below defaults it to
 # the pack's presence series at 1, the exporter reporting the server up). A
-# download (`-o <file>`, a registry `jars:` entry) writes the URL it was asked
-# for into the file and records it; $FAIL_JAR=1 makes every download fail, any
-# other $FAIL_JAR every download from a URL containing it (one source).
+# download (`-o <file>`) is recorded and served from $SERVE, a tree laid out
+# as Maven Central's (`<group path>/<artifact>/<version>/<file>`); a file it
+# does not hold fails as curl -f does. The capture itself must never download
+# (#4508); only fetch_exporter_capture_jars.sh does.
 _CURL_STUB = """#!/usr/bin/env bash
 out= url=
 while (($#)); do
@@ -270,32 +285,30 @@ while (($#)); do
 done
 if [[ -n "$out" ]]; then
   printf '%s\\n' "$url" >> "$REC/downloads"
-  [[ -n "${FAIL_JAR:-}" && ( "$FAIL_JAR" == 1 || "$url" == *"$FAIL_JAR"* ) ]] && exit 22
-  printf '%s\\n' "$url" > "$out"
+  src="${SERVE:-/nonexistent}/${url#*/maven2/}"
+  [[ -f "$src" ]] || exit 22
+  cp "$src" "$out"
   exit 0
 fi
 printf '%s\\n' "${SCRAPE-}"
 """
 
-# A downloaded "jar" holds its URL (above): its sha256 is the one $JAR_SHAS
-# (lines `<url> <sha256>`) gives that URL, zeros for a URL it does not name.
-_SHA256SUM_STUB = """#!/usr/bin/env bash
-url=$(head -n1 "$1")
-sha=$(awk -v u="$url" '$1 == u {print $2}' "${JAR_SHAS:-/dev/null}")
-printf '%s  %s\\n' "${sha:-0000000000000000000000000000000000000000000000000000000000000000}" "$1"
-"""
+#: Where fetch_exporter_capture_jars.sh downloads from: Maven Central only.
+_CENTRAL = "https://repo1.maven.org/maven2"
+JAR_DIR = ROOT / "scripts/ops/exporter_capture/jars"
+FETCH = ROOT / "scripts/ops/fetch_exporter_capture_jars.sh"
 
 
-#: The script's jar sources, in its order (#4508): read from the script, so a
-#: source added there is served by the stubs here without a second list.
-_SOURCES = re.findall(r'"(https://[^"]+)"', re.search(
-    r"^JAR_SOURCES=\((.*?)\)$", SCRIPT.read_text(encoding="utf-8"), re.S | re.M).group(1))
-
-
-def _jar_url(coords: str, source: str = _SOURCES[0]) -> str:
-    """Where *source* serves *coords* (group:artifact:version)."""
+def _maven_path(coords: str) -> str:
+    """Where Maven Central serves *coords* (group:artifact:version), below its root."""
     group, artifact, version = coords.split(":")
-    return f"{source}/{group.replace('.', '/')}/{artifact}/{version}/{artifact}-{version}.jar"
+    return f"{group.replace('.', '/')}/{artifact}/{version}/{artifact}-{version}.jar"
+
+
+def _all_jars(doc: dict = DOC) -> dict[str, str]:
+    """sha256 → coordinates of every jar a registry `jars:` entry names."""
+    return {j["sha256"]: j["coordinates"] for es in registry_lib.pack_exporters(doc).values()
+            for e in es for j in e.get("jars", [])}
 
 
 def _address_args(pack: str, entry: dict, cap: str, state: str) -> list[str]:
@@ -346,25 +359,17 @@ def stubbed(tmp_path):
     bin_dir.mkdir()
     rec.mkdir()
     for name, body in (("docker", _DOCKER_STUB), ("pystub", _PYTHON_STUB), ("curl", _CURL_STUB),
-                       ("sha256sum", _SHA256SUM_STUB), ("sleep", "#!/usr/bin/env bash\nexit 0\n")):
+                       ("sleep", "#!/usr/bin/env bash\nexit 0\n")):
         path = bin_dir / name
         path.write_text(body, encoding="utf-8")
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
-    # The registry's own sha256 for each jar it names, at the URL the jar is
-    # served from: a runtime that fetched another URL, or compared another
-    # hash, would not match.
-    shas = tmp_path / "jar_shas"
-    shas.write_text("".join(f"{_jar_url(j['coordinates'], src)} {j['sha256']}\n"
-                            for es in registry_lib.pack_exporters(DOC).values()
-                            for e in es for j in e.get("jars", []) for src in _SOURCES),
-                    encoding="utf-8")
 
     def run(pack: str, path: "str | None" = None, script: Path = SCRIPT, **extra):
         env = {**os.environ, "PATH": path or f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                "REC": str(rec), "PYTHON": str(bin_dir / "pystub"), "HOME": str(tmp_path / "home"),
-               "REAL_PYTHON": sys.executable, "JAR_SHAS": str(shas), "SCRAPE": _up(pack) if pack in PACKS else "", **extra}
+               "REAL_PYTHON": sys.executable, "SCRAPE": _up(pack) if pack in PACKS else "", **extra}
         env = {k: v for k, v in env.items() if v is not None}   # None unsets
-        proc = subprocess.run([BASH, str(script), pack], capture_output=True, text=True,
+        proc = subprocess.run([BASH, str(script), *([pack] if pack else [])], capture_output=True, text=True,
                               encoding="utf-8", timeout=180, env=env, cwd=tmp_path)
 
         def read(name: str) -> str:
@@ -408,11 +413,16 @@ def test_the_script_starts_what_the_registry_entry_names(stubbed, pack) -> None:
             assert (".registry.conf:" in line) == bool(e.get("config")), line
             # the entry's jars, and only for an entry that names some
             assert (f"/{i}.jars:/jars:ro" in line) == bool(e.get("jars")), line
+        if e.get("jars"):
+            # each as <artifact>-<version>.jar, with the registry's content
+            assert sorted(read(f"{i}.jars").splitlines()) == sorted(
+                f"{c.split(':')[1]}-{c.split(':')[2]}.jar {j['sha256']}"
+                for j in e["jars"] for c in [j["coordinates"]])
         if e.get("config"):
             assert read(f"{i}.registry.conf") == "".join(f"{c}\n" for c in e["config"])
         captures += [f"{i}:{state}" for state in e["states"]]
-    assert read("downloads").splitlines() == \
-        [_jar_url(j["coordinates"]) for e in entries for j in e.get("jars", [])]
+    # the jars come from the repo: a capture downloads nothing (#4508)
+    assert read("downloads") == ""
     checker = read("checker").split()
     assert checker[0].endswith("scripts/tools/lint/check_exporter_capture.py")
     assert checker[1:3] == ["--pack", pack]
@@ -439,10 +449,12 @@ def test_a_registry_field_and_its_driver_function_go_together(stubbed, pack, fie
     assert read("argv") == "", "containers were started for a mis-wired pack"
 
 
-def _with_driver(tmp_path: Path, pack: str, body: str) -> Path:
-    """The runtime script in a tree whose *pack* driver ends with *body* (a
-    later definition wins in bash); everything else is the repo's, linked. The
-    script takes its root from its own path, not the resolved one."""
+def _with_driver(tmp_path: Path, pack: str = "", body: str = "", jars: "Path | None" = None,
+                 script: Path = SCRIPT) -> Path:
+    """*script* in a tree whose *pack* driver ends with *body* (a later
+    definition wins in bash) and whose jar directory is *jars* (when given);
+    everything else is the repo's, linked. The scripts take their root from
+    their own path, not the resolved one."""
     root = tmp_path / "root"
     ops = root / "scripts" / "ops"
     (ops / "exporter_capture").mkdir(parents=True)
@@ -456,13 +468,14 @@ def _with_driver(tmp_path: Path, pack: str, body: str) -> Path:
         if f.name != "exporter_capture":
             symlink_or_skip(f, ops / f.name)
     for f in (ROOT / "scripts" / "ops" / "exporter_capture").iterdir():
-        if f.is_dir():   # a driver's own files (jvm/), mounted as they are
-            symlink_or_skip(f, ops / "exporter_capture" / f.name)
+        if f.is_dir():   # a driver's own files (jvm/) and the jars, as they are
+            symlink_or_skip(jars if jars is not None and f == JAR_DIR else f,
+                            ops / "exporter_capture" / f.name)
             continue
         text = f.read_text(encoding="utf-8")
         (ops / "exporter_capture" / f.name).write_text(
             text + body if f.name == f"{pack}.sh" else text, encoding="utf-8")
-    return ops / SCRIPT.name
+    return ops / script.name
 
 
 _ADDRESS_PACKS = [p for p in PACKS
@@ -520,128 +533,146 @@ def test_failing_infrastructure_is_exit_2_by_name(stubbed, env, message) -> None
 _JAR_PACKS = [p for p in PACKS if any(e.get("jars") for e in registry_lib.pack_exporters(DOC)[p])]
 
 
-@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
-@pytest.mark.parametrize("pack", _JAR_PACKS)
-@pytest.mark.parametrize("env, message", [
-    ({"FAIL_JAR": "1"}, "could not download"),
-    ({"JAR_SHAS": os.devnull}, "is not the registry's (sha256 differs)"),
-], ids=["download-fails", "sha256-differs"])
-def test_a_jar_that_is_not_the_registrys_cannot_run(stubbed, pack, env, message) -> None:
-    """A jar no source serves, or one whose sha256 is not the registry's,
-    is exit 2 by name, each source tried twice first, and no exporter starts
-    with it."""
-    proc, read = stubbed(pack, **env)
-    assert proc.returncode == 2, (proc.returncode, proc.stderr)
-    assert message in proc.stderr, proc.stderr
-    assert "-exp-" not in read("argv") and read("checker") == ""
-    if "FAIL_JAR" in env:
-        assert len(read("downloads").splitlines()) == 2 * len(_SOURCES), read("downloads")
-
-
-def _cache(stubbed, pack: str) -> Path:
-    """The jar cache the script keeps for *pack* under the stubbed $HOME."""
-    return stubbed.bin_dir.parent / "home" / ".cache" / "da-exporter-capture" / pack / "jars"
-
-
 def _jar_shas(pack: str) -> list[str]:
     return [j["sha256"] for e in registry_lib.pack_exporters(DOC)[pack] for j in e.get("jars", [])]
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
 @pytest.mark.parametrize("pack", _JAR_PACKS)
-def test_a_cached_jar_is_not_downloaded_again(stubbed, pack) -> None:
-    """#4508: once a run has the registry's jars, the next one needs no
-    source at all — the cache, one file per sha256, serves every jar."""
-    proc, read = stubbed(pack)
-    assert proc.returncode == 0, proc.stderr
-    assert sorted(p.name for p in _cache(stubbed, pack).iterdir()) == sorted(_jar_shas(pack))
-    (stubbed.bin_dir.parent / "rec" / "downloads").unlink()
-    proc, read = stubbed(pack, FAIL_JAR="1")
-    assert proc.returncode == 0, proc.stderr
-    assert read("downloads") == ""
+@pytest.mark.parametrize("break_it, message", [
+    ("missing", "run make exporter-capture-jars"),
+    ("tampered", "is not the registry's (sha256 differs)"),
+])
+def test_a_jar_that_is_not_the_registrys_cannot_run(stubbed, tmp_path, pack, break_it, message) -> None:
+    """A jar the committed directory lacks, or one whose content is not the
+    registry's, is exit 2 by its coordinates — never a download, and no
+    exporter starts with it (#4508)."""
+    jars = tmp_path / "jars"
+    jars.mkdir()
+    if break_it == "tampered":
+        for sha in _jar_shas(pack):
+            (jars / f"{sha}.jar").write_bytes(b"not the registry's jar\n")
+    proc, read = stubbed(pack, script=_with_driver(tmp_path, jars=jars))
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert message in proc.stderr, proc.stderr
+    assert "-exp-" not in read("argv") and read("checker") == "" and read("downloads") == ""
 
 
-@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
-@pytest.mark.parametrize("pack", _JAR_PACKS)
-def test_a_cached_file_that_is_not_the_registrys_is_not_used(stubbed, pack) -> None:
-    """A cache entry is trusted no more than a download: one whose sha256 is
-    not its name is fetched again (and, with no source, cannot run)."""
-    cache = _cache(stubbed, pack)
-    cache.mkdir(parents=True)
-    for sha in _jar_shas(pack):
-        (cache / sha).write_text("tampered\n", encoding="utf-8")
-    proc, read = stubbed(pack, FAIL_JAR="1")
-    assert proc.returncode == 2 and "could not download" in proc.stderr, proc.stderr
-    assert "-exp-" not in read("argv")
+def jar_dir_problems(jar_dir: Path, doc: dict = DOC) -> list[str]:
+    """How *jar_dir* differs from the registry: every jar a `jars:` entry
+    names is there as <sha256>.jar with that content, and nothing else is."""
+    want = _all_jars(doc)
+    have = {p.name: p for p in jar_dir.iterdir()} if jar_dir.is_dir() else {}
+    problems = [f"missing {sha}.jar ({coords})" for sha, coords in sorted(want.items())
+                if f"{sha}.jar" not in have]
+    for name, path in sorted(have.items()):
+        sha = name[:-len(".jar")] if name.endswith(".jar") else None
+        if sha not in want:
+            problems.append(f"{name}: no registry jars: entry names it")
+        elif not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != sha:
+            problems.append(f"{name}: content is not {want[sha]} (sha256 differs)")
+    return problems
 
 
-@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
-@pytest.mark.parametrize("pack", _JAR_PACKS)
-def test_the_mirror_comes_first_and_central_backs_it(stubbed, pack) -> None:
-    """The first source is asked first; when it fails, the next serves the
-    jar and the run goes on (#4508). Maven Central is last: it rate-limits a
-    runner's shared egress, so it serves only what no other source did."""
-    assert len(_SOURCES) > 1 and _SOURCES[-1] == "https://repo1.maven.org/maven2", _SOURCES
-    proc, read = stubbed(pack)
-    assert proc.returncode == 0, proc.stderr
-    assert all(u.startswith(_SOURCES[0]) for u in read("downloads").splitlines())
-    first = _SOURCES[0].split("/")[2]
-    for f in _cache(stubbed, pack).iterdir():
-        f.unlink()
-    (stubbed.bin_dir.parent / "rec" / "downloads").unlink()
-    proc, read = stubbed(pack, FAIL_JAR=first)
-    assert proc.returncode == 0, proc.stderr
-    assert any(u.startswith(_SOURCES[-1]) for u in read("downloads").splitlines())
+def test_the_committed_jars_are_exactly_the_registrys() -> None:
+    """#4508: the directory a capture takes its jars from holds every jar the
+    registry names, by sha256, and nothing else: a registry change that names
+    a new jar is red here until `make exporter-capture-jars` is run."""
+    assert _all_jars(), "the registry names no jar: nothing for this to hold"
+    assert jar_dir_problems(JAR_DIR) == []
 
 
-@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
-@pytest.mark.parametrize("pack", _JAR_PACKS)
-def test_a_jar_the_pack_no_longer_names_leaves_the_cache(stubbed, pack) -> None:
-    """The cache is saved whole: a jar of an older registry would stay in it
-    for ever unless the script drops it."""
-    cache = _cache(stubbed, pack)
-    cache.mkdir(parents=True)
-    (cache / ("0" * 64)).write_text("an older jar\n", encoding="utf-8")
-    proc, _read = stubbed(pack)
-    assert proc.returncode == 0, proc.stderr
-    assert sorted(p.name for p in cache.iterdir()) == sorted(_jar_shas(pack))
-
-
-_NO_JAR_PACK = next(p for p in PACKS if p not in _JAR_PACKS)
-
-
-@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
-@pytest.mark.parametrize("pack", _JAR_PACKS + [_NO_JAR_PACK])
-@pytest.mark.parametrize("break_it", ["no-home", "cache-path-is-a-file", "a-dir-in-the-cache"])
-def test_a_broken_cache_never_decides_the_exit_code(stubbed, pack, break_it) -> None:
-    """The cache is an optimisation (#4508 review): no $HOME, a cache path
-    that cannot be created, or something other than a jar in it leaves a run
-    that is otherwise clean at rc 0 — never a finding (rc 1), never "could
-    not run" (rc 2)."""
-    cache = _cache(stubbed, pack)
-    env: dict = {}
-    if break_it == "no-home":
-        env["HOME"] = None
-    elif break_it == "cache-path-is-a-file":
-        cache.parent.mkdir(parents=True)
-        cache.write_text("not a directory\n", encoding="utf-8")
+@pytest.mark.parametrize("break_it, expected", [
+    ("missing", "missing "),
+    ("extra", "no registry jars: entry names it"),
+    ("tampered", "sha256 differs"),
+    ("a-dir", "sha256 differs"),
+])
+def test_the_jar_rule_can_fail(tmp_path, break_it, expected) -> None:
+    jars = tmp_path / "jars"
+    shutil.copytree(JAR_DIR, jars)
+    first = sorted(jars.iterdir())[0]
+    if break_it == "missing":
+        first.unlink()
+    elif break_it == "extra":
+        (jars / ("0" * 64 + ".jar")).write_bytes(b"an older jar\n")
+    elif break_it == "tampered":
+        first.write_bytes(b"tampered\n")
     else:
-        (cache / "junkdir").mkdir(parents=True)
-    proc, read = stubbed(pack, **env)
-    assert proc.returncode == 0, (break_it, proc.stderr)
-    assert read("checker") != "", "the checker did not run"
+        first.unlink()
+        first.mkdir()
+    problems = jar_dir_problems(jars)
+    assert len(problems) == 1 and expected in problems[0], problems
 
 
-def test_ci_caches_the_directory_the_script_reads() -> None:
-    """The workflow's jar cache path is the script's, for the leg's pack."""
-    script = SCRIPT.read_text(encoding="utf-8")
-    assert "JAR_CACHE=${HOME:+$HOME/.cache/da-exporter-capture/$PACK/jars}" in script
-    ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+def test_ci_downloads_no_jar() -> None:
+    """The capture job keeps no jar cache and the runtime names no Maven
+    source: the jars are the repo's (#4508)."""
+    ci = yaml.safe_load(CI.read_text(encoding="utf-8"))
     steps = ci["jobs"]["exporter-capture"]["steps"]
-    cache = [s for s in steps if str(s.get("uses", "")).startswith("actions/cache@")]
-    assert len(cache) == 1, cache
-    assert cache[0]["with"]["path"] == "~/.cache/da-exporter-capture/${{ matrix.pack }}/jars"
-    assert steps.index(cache[0]) < next(i for i, s in enumerate(steps) if "env" in s and "PACK" in s["env"])
+    assert not [s for s in steps if str(s.get("uses", "")).startswith("actions/cache@")], steps
+    urls = re.findall(r"https?://[^\s\"']+", SCRIPT.read_text(encoding="utf-8"))
+    assert urls and all(u.startswith("http://127.0.0.1:") for u in urls), urls
+
+
+def _serve(tmp_path: Path, content: "dict[str, bytes] | None" = None) -> Path:
+    """A Maven Central stand-in: every registry jar at its path, with the
+    committed content (or *content*[sha256] in its place)."""
+    serve = tmp_path / "serve"
+    for sha, coords in _all_jars().items():
+        f = serve / _maven_path(coords)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes((content or {}).get(sha) or (JAR_DIR / f"{sha}.jar").read_bytes())
+    return serve
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+def test_fetch_brings_an_empty_directory_to_the_registry(stubbed, tmp_path) -> None:
+    """Every jar comes from Maven Central, by its path there, once."""
+    jars = tmp_path / "jars"
+    jars.mkdir()
+    proc, read = stubbed("", script=_with_driver(tmp_path, jars=jars, script=FETCH),
+                         PYTHON=sys.executable, SERVE=str(_serve(tmp_path)))
+    assert proc.returncode == 0, proc.stderr
+    assert jar_dir_problems(jars) == []
+    assert sorted(read("downloads").splitlines()) == sorted(
+        f"{_CENTRAL}/{_maven_path(c)}" for c in _all_jars().values())
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+def test_fetch_leaves_a_complete_directory_and_drops_what_the_registry_no_longer_names(
+        stubbed, tmp_path) -> None:
+    jars = tmp_path / "jars"
+    shutil.copytree(JAR_DIR, jars)
+    (jars / ("0" * 64 + ".jar")).write_bytes(b"an older jar\n")
+    proc, read = stubbed("", script=_with_driver(tmp_path, jars=jars, script=FETCH),
+                         PYTHON=sys.executable)
+    assert proc.returncode == 0, proc.stderr
+    assert jar_dir_problems(jars) == [] and read("downloads") == ""
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("break_it, message", [
+    ("not-served", "could not download"),
+    ("not-the-registrys", "is not the registry's (sha256 differs)"),
+])
+def test_fetch_keeps_nothing_that_is_not_the_registrys(stubbed, tmp_path, break_it, message) -> None:
+    """A download that fails (tried three times) or whose sha256 is not the
+    registry's is exit 2 by its coordinates, and leaves no file for it."""
+    jars = tmp_path / "jars"
+    jars.mkdir()
+    sha = sorted(_all_jars())[0]
+    serve = _serve(tmp_path, {sha: b"not the registry's jar\n"})
+    if break_it == "not-served":
+        (serve / _maven_path(_all_jars()[sha])).unlink()
+    proc, read = stubbed("", script=_with_driver(tmp_path, jars=jars, script=FETCH),
+                         PYTHON=sys.executable, SERVE=str(serve))
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert message in proc.stderr and _all_jars()[sha] in proc.stderr, proc.stderr
+    assert not (jars / f"{sha}.jar").exists()
+    assert not list(jars.glob(".download.*")), list(jars.iterdir())
+    if break_it == "not-served":
+        assert read("downloads").splitlines().count(f"{_CENTRAL}/{_maven_path(_all_jars()[sha])}") == 3
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
@@ -657,7 +688,7 @@ def test_two_jars_that_save_as_one_file_cannot_run(stubbed, pack) -> None:
     proc, read = stubbed(pack, ADD_PLAN=f"jar other.group:{artifact}:{version} {'0' * 64}")
     assert proc.returncode == 2, (proc.returncode, proc.stderr)
     assert f"save as {artifact}-{version}.jar" in proc.stderr, proc.stderr
-    assert _jar_url(f"other.group:{artifact}:{version}") not in read("downloads")
+    assert read("downloads") == ""
     assert f"-exp-{len(entries) - 1}-" not in read("argv") and read("checker") == ""
 
 
