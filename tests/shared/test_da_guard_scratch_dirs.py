@@ -20,6 +20,9 @@ da-guard 執行函式」的地方，必須是零。述詞：
   ``from … import`` 進來的名字，或在那三個模組自己裡面呼叫的本模組函式
   （``_one(COMMAND, X, …)``）。
 
+``tempfile`` 以 ``import tempfile [as …]`` 或 ``from tempfile import
+TemporaryDirectory [as …]`` 引入都認得。
+
 已知盲點（構造上如此）：暫存目錄存在屬性上（``patch_config._ConfdView``
 的 ``self._tmp``，改用 ``scratch_dir``）、經過另一個函式才交給 da-guard，
 或交給的是 ``_lib_tenant_values`` 等其他執行函式。下方逐站的行為測試
@@ -45,20 +48,37 @@ _TEMP_MAKERS = frozenset({"TemporaryDirectory", "mkdtemp"})
 TOOLS = REPO_ROOT / "scripts" / "tools"
 
 
-def _is_temp_maker(node: ast.AST) -> bool:
-    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-            and node.func.attr in _TEMP_MAKERS
-            and isinstance(node.func.value, ast.Name) and node.func.value.id == "tempfile")
+def _tempfile_names(tree: ast.Module) -> tuple[set[str], set[str]]:
+    """(names of the `tempfile` module, bare names of its directory makers)
+    in *tree*: `import tempfile [as tf]`, `from tempfile import
+    TemporaryDirectory [as TD]`."""
+    modules: set[str] = set()
+    makers: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules.update(a.asname or a.name for a in node.names if a.name == "tempfile")
+        elif isinstance(node, ast.ImportFrom) and node.module == "tempfile":
+            makers.update(a.asname or a.name for a in node.names if a.name in _TEMP_MAKERS)
+    return modules, makers
 
 
-def _temp_names(fn: ast.AST) -> set[str]:
+def _is_temp_maker(node: ast.AST, modules: set[str], makers: set[str]) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    f = node.func
+    return ((isinstance(f, ast.Attribute) and f.attr in _TEMP_MAKERS
+             and isinstance(f.value, ast.Name) and f.value.id in modules)
+            or (isinstance(f, ast.Name) and f.id in makers))
+
+
+def _temp_names(fn: ast.AST, modules: set[str], makers: set[str]) -> set[str]:
     """The names a temporary directory is bound to in *fn*."""
     names: set[str] = set()
     for node in ast.walk(fn):
-        if isinstance(node, ast.withitem) and _is_temp_maker(node.context_expr):
+        if isinstance(node, ast.withitem) and _is_temp_maker(node.context_expr, modules, makers):
             if isinstance(node.optional_vars, ast.Name):
                 names.add(node.optional_vars.id)
-        elif isinstance(node, ast.Assign) and _is_temp_maker(node.value):
+        elif isinstance(node, ast.Assign) and _is_temp_maker(node.value, modules, makers):
             names.update(t.id for t in node.targets if isinstance(t, ast.Name))
     return names
 
@@ -87,11 +107,12 @@ def scratch_dirs_handed_to_da_guard(path: Path, text: str) -> list[str]:
     tree = ast.parse(text)
     module = path.stem
     aliases, bare = _runner_names(tree, module)
+    modules, makers = _tempfile_names(tree)
     found = []
     for fn in ast.walk(tree):
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
-        temps = _temp_names(fn)
+        temps = _temp_names(fn, modules, makers)
         if not temps:
             continue
         for call in ast.walk(fn):
@@ -129,10 +150,16 @@ def test_every_da_guard_scratch_dir_goes_through_scratch_root() -> None:
     # `from … import`, assignment, keyword argument
     "import tempfile\nfrom _lib_parse_cache import read_text_as\n"
     "def f(d):\n    t = tempfile.mkdtemp()\n    return read_text_as(root=t, rel='a', data=d)\n",
+    # `from tempfile import … as`, `import tempfile as`
+    "from tempfile import TemporaryDirectory as TD\nimport _lib_parse_tree\n"
+    "def f(d):\n    with TD() as t:\n        return _lib_parse_tree.run(t)\n",
+    "import tempfile as tf\nimport _lib_parse_tree as pt\n"
+    "def f(d):\n    with tf.TemporaryDirectory() as t:\n        return pt.run(t)\n",
 ])
 def test_the_predicate_sees_a_scratch_dir_handed_to_da_guard(src) -> None:
+    line = next(i for i, ln in enumerate(src.splitlines(), 1) if ln.startswith("def f"))
     assert scratch_dirs_handed_to_da_guard(Path("scripts/tools/x.py"), src) == [
-        "scripts/tools/x.py:2 f" if "from" not in src else "scripts/tools/x.py:3 f"]
+        f"scripts/tools/x.py:{line} f"]
 
 
 def test_the_predicate_sees_an_in_module_runner() -> None:
@@ -251,6 +278,7 @@ def _sites(tmp_path):
     import check_account_registry_monotonic
     import check_threshold_reachability
     import da_assembler
+    import deprecate_rule
     import onboard_platform
     import patch_config
     src = tmp_path / "_defaults.yaml"
@@ -272,12 +300,14 @@ def _sites(tmp_path):
             {"t1": {"receiver": {"type": "webhook", "url": "https://example.invalid/"}}}),
         "patch_config_hash": lambda: patch_config.config_hash({"t1.yaml": b"a: 1\n"}),
         "patch_config_view": lambda: patch_config._ConfdView({"t1.yaml": "a: 1\n"}),
+        "deprecate_rule": lambda: deprecate_rule.exporter_verdicts(b"defaults:\n  cpu: 80\n"),
     }
 
 
 _SITE_NAMES = ["read_confd_texts", "read_text_alone", "reachability", "account_registry",
                "confedit_preview", "render_cr_files", "write_rendered_dry_run",
-               "assemble_check", "onboard_routing", "patch_config_hash", "patch_config_view"]
+               "assemble_check", "onboard_routing", "patch_config_hash", "patch_config_view",
+               "deprecate_rule"]
 
 
 @pytest.mark.parametrize("site", _SITE_NAMES)
@@ -300,5 +330,34 @@ def test_each_site_names_a_scratch_dir_it_cannot_have(site, tmp_path, monkeypatc
     with pytest.raises(pt.ParseTreeError, match=r"^cannot create a temporary directory for "
                                                 r"`da-guard (parse-tree|write)`: No space left"):
         call()
+    assert [f.as_dict()["reason"] for f in _lib_tool_fault.faults()] == ["exec_failed"]
+    _lib_tool_fault.clear()
+
+
+# A directory that is had, and a file that cannot be put in it: the same
+# ParseTreeError (`scratch_failed`). os.chmod is what each of these three
+# writes calls after the bytes are in; refused here as a full disk would.
+_WRITE_SITES = {
+    "confedit_preview": "cannot write the preview's root _defaults.yaml for `da-guard write`",
+    "patch_config_hash": "cannot write the ConfigMap's keys out for `da-guard parse-tree`",
+    "patch_config_view": "cannot write the ConfigMap's keys out for `da-guard parse-tree`",
+}
+
+
+@pytest.mark.parametrize("site", sorted(_WRITE_SITES))
+def test_a_file_that_cannot_be_put_in_the_scratch_dir_is_named(site, tmp_path, monkeypatch) -> None:
+    import _lib_parse_tree as pt
+    import _lib_tool_fault
+    call = _sites(tmp_path)[site]
+    call()  # the baseline: it runs
+
+    def refuse(*_a, **_k):
+        raise OSError(27, "File too large")
+
+    _lib_tool_fault.clear()
+    monkeypatch.setattr(os, "chmod", refuse)
+    with pytest.raises(pt.ParseTreeError) as exc_info:
+        call()
+    assert str(exc_info.value) == _WRITE_SITES[site] + ": File too large"
     assert [f.as_dict()["reason"] for f in _lib_tool_fault.faults()] == ["exec_failed"]
     _lib_tool_fault.clear()
