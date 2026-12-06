@@ -41,7 +41,7 @@ from _lib_paths import classify_path  # noqa: E402  (#3276)
 # its content-addressed cache).
 import _lib_parse_cache  # noqa: E402
 # #3621: each tenant's severity dedup is the exporter's reading of it
-# (`da-guard severity-dedup`).
+# (`da-guard served-values --config-facts`, #4535).
 import _lib_tenant_values  # noqa: E402
 from _lib_parse_tree import (  # noqa: E402
     RESERVED_CLASSES, FileUnreadable, ParseTreeError, classify_names)
