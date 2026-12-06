@@ -38,20 +38,22 @@ cannot() {
 packs=$("$PY" "$CHECK" --list) || cannot "cannot list the packs with exporters:"
 want=()
 coords_of=()
+declare -A named=()
 for pack in $packs; do
   plan=$("$PY" "$CHECK" --plan "$pack") || cannot "cannot read the exporters: entry of $pack"
   while read -r word coords sha; do
     [[ "$word" == jar ]] || continue
     want+=("$sha")
     coords_of+=("$coords")
+    named["$sha.jar"]=1
   done <<<"$plan"
 done
 
 mkdir -p "$DIR" || cannot "cannot create ${DIR#"$ROOT/"}"
-# The download lands beside the directory (one filesystem, so mv is a
-# rename), never in it: a run that is killed leaves nothing there for the
-# directory's check to trip on.
-tmp=$(mktemp "${DIR%/*}/.jar-download.XXXXXX") || cannot "cannot write in ${DIR%/*}"
+# The download lands in the directory (one filesystem, so mv is a rename)
+# under a name no registry jar has: one a killed run leaves (SIGKILL skips
+# the trap) is not the registry's, so the next run removes it below.
+tmp=$(mktemp "$DIR/.download.XXXXXX") || cannot "cannot write in ${DIR#"$ROOT/"}"
 # || true: under set -e a cleanup that fails would replace the exit code.
 trap 'rm -f "$tmp" 2>/dev/null || true' EXIT
 fetched=0
@@ -83,8 +85,9 @@ done
 removed=0
 shopt -s dotglob nullglob   # .DS_Store and the like are not the registry's either
 for f in "$DIR"/*; do
+  [[ "$f" == "$tmp" ]] && continue   # this run's own, the trap removes it
   name=${f##*/}
-  if [[ " ${want[*]/%/.jar} " != *" $name "* ]]; then
+  if [[ -z "${named[$name]:-}" ]]; then
     rm -rf "$f" || cannot "cannot remove ${f#"$ROOT/"}"
     echo "removed ${f#"$ROOT/"} (no registry jars: entry names it)"
     removed=$((removed + 1))

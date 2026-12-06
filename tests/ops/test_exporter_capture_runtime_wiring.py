@@ -672,11 +672,16 @@ def test_fetch_leaves_a_complete_directory_and_drops_what_the_registry_no_longer
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
 def test_fetch_puts_right_what_else_is_in_the_directory(stubbed, tmp_path) -> None:
     """A dotfile (.DS_Store, a download a killed run left) is not the
-    registry's either, and a directory where a jar belongs is replaced by
-    the jar — never a jar moved into it (blind review, #4508)."""
+    registry's either, nor is a name that merely holds registry names, and a
+    directory where a jar belongs is replaced by the jar — never a jar moved
+    into it (blind review, #4508)."""
     jars = tmp_path / "jars"
     shutil.copytree(JAR_DIR, jars)
     (jars / ".DS_Store").write_bytes(b"finder\n")
+    (jars / ".download.AbC123").write_bytes(b"half a jar")   # a killed run's
+    # a name that holds two registry names is neither (blind review)
+    a, b = sorted(_all_jars())[:2]
+    (jars / f"{a}.jar {b}.jar").write_bytes(b"not a jar\n")
     sha = sorted(_all_jars())[0]
     (jars / f"{sha}.jar").unlink()
     (jars / f"{sha}.jar").mkdir()
@@ -725,7 +730,7 @@ def test_fetch_keeps_nothing_that_is_not_the_registrys(stubbed, tmp_path, break_
     assert proc.returncode == 2, (proc.returncode, proc.stderr)
     assert message in proc.stderr and _all_jars()[sha] in proc.stderr, proc.stderr
     assert not (jars / f"{sha}.jar").exists()
-    assert not list(tmp_path.glob("root/scripts/ops/exporter_capture/.jar-download.*"))
+    assert not list(jars.glob(".download.*")), list(jars.iterdir())
     if break_it == "not-served":
         assert read("downloads").splitlines().count(f"{_CENTRAL}/{_maven_path(_all_jars()[sha])}") == 3
 
@@ -745,6 +750,21 @@ def test_two_jars_that_save_as_one_file_cannot_run(stubbed, pack) -> None:
     assert f"save as {artifact}-{version}.jar" in proc.stderr, proc.stderr
     assert read("downloads") == ""
     assert f"-exp-{len(entries) - 1}-" not in read("argv") and read("checker") == ""
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("rc", [0, 2])
+def test_a_cleanup_that_fails_keeps_the_exit_code(stubbed, tmp_path, rc) -> None:
+    """Under set -e a failing command in the EXIT trap turns any exit into 1
+    — a finding. Removing the work directory may fail; the verdict stays the
+    checker's (blind review, #4508)."""
+    failing = tmp_path / "failing"
+    failing.mkdir()
+    (failing / "rm").write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+    (failing / "rm").chmod(0o755)
+    proc, _read = stubbed(PACKS[0], CHECKER_RC=str(rc),
+                          path=os.pathsep.join([str(failing), str(stubbed.bin_dir), os.environ["PATH"]]))
+    assert proc.returncode == rc, (proc.returncode, proc.stderr)
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")

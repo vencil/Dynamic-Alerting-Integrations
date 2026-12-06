@@ -135,7 +135,9 @@ WORK=$(mktemp -d)
 cleanup() {
   [[ ${#CONTAINERS[@]} -gt 0 ]] && docker rm -f -v "${CONTAINERS[@]}" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
-  rm -rf "$WORK"
+  # || true: under set -e a cleanup that fails would turn any exit into 1,
+  # read as a finding.
+  rm -rf "$WORK" || true
 }
 trap cleanup EXIT
 
