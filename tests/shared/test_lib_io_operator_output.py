@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import io
 import os
+import select
 import stat
 import sys
+import time
 
 import pytest
 
@@ -547,13 +549,22 @@ def test_the_file_handle_is_what_io_open_would_give(tmp_path):
 
 @pytest.mark.skipif(not hasattr(os, "openpty"), reason="no pty")
 def test_a_terminal_output_is_line_buffered():
-    """As io.open: a line written to a terminal shows when it ends."""
+    """As io.open: a line written to a terminal shows when it ends.
+
+    One read of the master may return before the tty's output processing
+    hands over the `\\r\\n` it makes of `\\n` (#4588: a CI run read `b'line'`),
+    so read until the newline arrives — and while the file is
+    still open: a line that only shows on close was never line-buffered."""
     master, slave = os.openpty()
     try:
         with _lib_io.open_operator_output(os.ttyname(slave), flag="-o") as fh:
             assert fh.line_buffering is True
             fh.write("line\n")
-            assert os.read(master, 100).replace(b"\r", b"") == b"line\n"
+            got, deadline = b"", time.monotonic() + 5
+            while b"\n" not in got and time.monotonic() < deadline:
+                if select.select([master], [], [], 0.1)[0]:
+                    got += os.read(master, 100)
+            assert got.replace(b"\r", b"") == b"line\n"
     finally:
         os.close(master)
         os.close(slave)
