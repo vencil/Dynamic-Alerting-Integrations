@@ -306,12 +306,17 @@ def test_one_served_values_run_per_invocation(tmp_path, monkeypatch, capsys):
     assert any("page-mode custom alert" in ln for ln in err.splitlines()), err[-2000:]
 
 
-def test_a_failing_served_values_read_is_a_notice_not_a_refusal(tmp_path, monkeypatch,
-                                                                 capsys):
+def test_a_reading_the_delivery_check_cannot_use_is_a_notice_not_a_refusal(
+        tmp_path, monkeypatch, capsys):
+    """#4535: the delivery check reads the severity stage's one
+    `served-values --config-facts` reading (a reading that failed whole
+    stopped the run there already, exit 2). One the check cannot use — a
+    partial reading, which `whole_served_facts` refuses — leaves it not
+    checked: a NOTICE, never a refusal."""
     def boom(*_a, **_kw):
         raise _lib_tenant_values.ServedValuesError("da-guard broke", 1, "")
 
-    monkeypatch.setattr(_lib_tenant_values, "load_served_facts", boom)
+    monkeypatch.setattr(_lib_tenant_values, "whole_served_facts", boom)
     code = _main(["--config-dir", str(_tree(tmp_path, "page_no_routing")),
                   "--output-configmap", "--strict", "-o", str(tmp_path / "cm.yaml")])
     err = capsys.readouterr().err
