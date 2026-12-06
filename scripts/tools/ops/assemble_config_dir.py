@@ -48,7 +48,6 @@ import hashlib
 import os
 import stat
 import sys
-import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Tuple
 
@@ -73,6 +72,7 @@ from _lib_paths import require_dir  # noqa: E402  (#3276)
 from _lib_io import claim_stdout, targets_stdout, write_operator_output  # noqa: E402  (#3107)
 import _lib_confedit  # noqa: E402  (#3206: da-guard write puts the files in place)
 import _lib_parse_cache  # noqa: E402  (ADR-036 step 4: the artifact's reader)
+import _lib_parse_tree  # noqa: E402  (scratch_root: --check's empty tree, #4492)
 import _lib_tenant_uniqueness as tu  # noqa: E402
 
 
@@ -412,7 +412,7 @@ def judge(file_map: Dict[str, Path], output_dir: "Path | None") -> None:
     if output_dir is not None and output_dir.is_dir():
         _lib_confedit.write_all_or_exit(output_dir, entries, tool=_TOOL, dry_run=True)
         return
-    with tempfile.TemporaryDirectory(prefix="assemble-config-dir-") as tmp:
+    with _lib_parse_tree.scratch_root("assemble-config-dir-", _lib_confedit.COMMAND) as tmp:
         _lib_confedit.write_all_or_exit(tmp, entries, tool=_TOOL, dry_run=True)
 
 
