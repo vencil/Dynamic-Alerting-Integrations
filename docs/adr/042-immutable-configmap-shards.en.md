@@ -1,0 +1,111 @@
+---
+title: "ADR-042: Configuration split into immutable ConfigMaps, changed by a rolling restart"
+tags: [adr, architecture, exporter, helm, deployment, conf.d]
+audience: [platform-engineers, sre, contributors]
+version: v2.9.0
+lang: en
+---
+
+# ADR-042: Configuration split into immutable ConfigMaps, changed by a rolling restart
+
+> **Language / 語言：** [中文](./042-immutable-configmap-shards.md) | **English (Current)**
+
+## Status
+
+✅ **Accepted** (2026-12-06). Not implemented yet; below, "today" means how main behaves as this is written, and "becomes" means the behaviour once it is implemented. When it lands, [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md) decision 5 and [ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md) are revised where they describe hot reload on Kubernetes.
+
+## Decision
+
+**threshold-exporter's configuration on Kubernetes is produced by one entry point, the assembler (`make configmap-assemble`): it reads the whole conf.d and splits it into several ConfigMaps named by a hash of their content, each set `immutable: true` and holding at most 512 KiB of data, and it writes a helm values fragment listing those names. Every in-cluster component that reads the configuration mounts all listed ConfigMaps through one projected volume; a new name changes the pod spec, and the Deployment's rolling restart brings in the new configuration. The kustomize `configMapGenerator` and the chart's ConfigMap rendered from values are retired.**
+
+Terms:
+
+- **Immutable ConfigMap**: a ConfigMap with `immutable: true`. Once created its content cannot change, only be deleted; the kubelet stops tracking it.
+- **Projected volume**: a Kubernetes volume that mounts several sources (here, several ConfigMaps) into one directory. The platform's Rule Packs are mounted this way already ([ADR-005](005-projected-volume-for-rule-packs.en.md)).
+- **Rolling restart**: once a Deployment's pod template changes, Kubernetes replaces the old pods with new ones, one by one.
+- **Server-side apply**: `kubectl apply --server-side`, where the API server merges the object and records who owns each field; the platform's ConfigMap is already always applied this way.
+- **PodDisruptionBudget**: an object that limits how many pods may be taken down for maintenance at once.
+- **config-validation CronJob**: the scheduled job the chart ships, which runs `validate-config` over the mounted configuration.
+
+It comes down to eight things.
+
+1. **The assembler is the only entry point, and the parse gate.** It reads the whole conf.d and forms keys with the path encoding of [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md) decision 5. A file that does not parse as YAML, or a single file over 512 KiB, is exit 1 naming that file, and nothing is written. The 512 KiB counts the bytes of the values, the way Kubernetes validates a ConfigMap's size and today's assembler checks its 1 MiB.
+2. **Shard boundaries come from the keys, not from sizes.** With the keys sorted, a shard ends after every key whose SHA-256, first 16 bits, is 0 modulo 64: 64 files a shard on average. A shard over 512 KiB is split in two at its middle key, again until none is. Because a boundary depends only on keys, changing one file's content renames only the shard it is in; adding or removing a file touches only the shards around it. The path encoding's marker key (`.da-confd-encoding`) goes in the first shard only: when two sources of a projected volume hold the same key, one silently overwrites the other.
+3. **Names come from the content.** Each shard is named `threshold-config-<hash>`, the hash taken over all of the shard's keys and contents, sorted. A shard whose content did not change keeps its name, so re-running the assembler creates no new object.
+4. **A helm values fragment; ConfigMaps first, then the upgrade.** The assembler also writes a values file holding only `thresholdConfig.configMaps: [<name>, …]`. The deploy step creates those ConfigMaps with server-side apply first, then runs `helm upgrade -f <that file>`. The other way round, new pods wait in creation and start once the ConfigMaps exist; the risk is `helm upgrade --wait` / `--atomic`, which can time out, and roll back.
+5. **Every reader mounts the same projected volume, and every source is required.** The exporter Deployment, the config-validation CronJob and the Vector chart's log-projection generator all mount a projected volume from this list, one source per name, none `optional`. With a shard missing the pod does not start, rather than starting with half the tree. An empty list fails the chart render, saying why. The `checksum/config` annotation goes: the names carry the hash. Once the log-projection generator reads the mount, its Role no longer needs to read this ConfigMap. The emptyDir the exporter decodes into gets a `sizeLimit` the chart works out from the list's length, instead of a fixed 16 Mi.
+6. **What makes the rolling restart safe.** Today's `replicaCount: 2`, `maxUnavailable: 0`, `maxSurge: 1` and the PodDisruptionBudget rendered when `replicaCount > 1` stay. A new pod whose first load fails exits (today's behaviour), restarts over and over and is never ready; the old pods stay, because of `maxUnavailable: 0`, and keep serving, and the rollout stops there until its deadline, without rolling back. A single file that fails to parse is skipped by the exporter today, which still becomes ready; item 1 stops that before the deploy.
+7. **Old shards are kept for a grace period before deletion.** The deploy step gives the ConfigMaps a common label; one inside the grace period (7 days by default), or still in the current list, is kept, and the deploy step deletes the rest. They are kept for rollbacks: the pods that `helm rollback` (the Deployment is helm's, so this is the main way back) and `kubectl rollout undo` create need the old ConfigMaps and cannot start without them.
+8. **The other writers and readers follow.** `da-tools patch-config` no longer patches the ConfigMap (it is immutable and its name is not fixed); it changes the conf.d file, which goes out through the same deploy flow. The command-line tools that read the configuration from the API under the fixed name `threshold-config` (`batch_diagnose`, `analyze_rule_pack_gaps`, `gitops-check`) list the shards by item 7's label instead, or read the local conf.d.
+
+The intended shape of the deploy step (a design; there is no implementation to compare it with yet):
+
+```yaml
+# the values fragment the assembler writes
+thresholdConfig:
+  configMaps:
+    - threshold-config-3f9a1c2b7d
+    - threshold-config-8e04d6a1f2
+
+# the volume the chart renders
+volumes:
+  - name: config
+    projected:
+      sources:
+        - configMap: {name: threshold-config-3f9a1c2b7d}
+        - configMap: {name: threshold-config-8e04d6a1f2}
+```
+
+### GitOps tools
+
+Users of Argo CD or Flux commit the assembler's output (each shard's manifest and the values fragment) to git; CI re-runs the assembler and blocks when the output and conf.d disagree. These tools render the chart themselves and run no `helm upgrade`, so items 4 and 7 are done this way:
+
+- **ConfigMaps first.** The assembler gives the shards Argo CD's `argocd.argoproj.io/sync-wave: "-1"`, so they sync before the Deployment; with Flux the shards go in a separate Kustomization that the exporter's one `dependsOn`.
+- **Old shards are not pruned at once.** When an old shard leaves git, a tool with pruning on deletes it at once, and with pruning off never does. The assembler gives the shards Argo CD's `argocd.argoproj.io/sync-options: Prune=false` and Flux's `kustomize.toolkit.fluxcd.io/prune: disabled`, and CI's deploy step collects them after item 7's grace period.
+
+## Context
+
+Kubernetes caps one ConfigMap's data at 1 MiB. Today the whole conf.d goes into a single ConfigMap:
+
+- `make configmap-assemble` writes one ConfigMap and refuses when the total exceeds 1 MiB.
+- The kustomize base `da-tools init --deploy kustomize` writes has one `configMapGenerator` (`disableNameSuffixHash: true`, so the name is always `threshold-config`); the exporter's Deployment comes from the helm chart, which points at that name through `thresholdConfig.existingConfigMap`.
+- Deployed with helm, the chart renders its own `threshold-config` from values.
+
+At the size of the synthetic tenant configuration, about 0.8 KB a tenant, 1 MiB holds about 1300 tenants; the platform's capacity target is 2500 tenants, about 2 MB. Estimated from the repo's example files, 2500 tenants come to about 6 MB. One ConfigMap cannot hold that.
+
+Splitting one ConfigMap into several is not enough on its own. kustomize's hash suffix only rewrites references inside the same kustomize tree, so it never reaches the Deployment helm deploys; and one `configMapGenerator` makes one object, never split by size. The shards and "the readers know which shards there are" must therefore come from one place, which is why items 1 and 4 have the assembler produce both.
+
+## Consequences and known limitations
+
+- **No in-place hot reload on Kubernetes.** A configuration change is a rolling restart. The exporter's directory watch and SHA-256 comparison stay: a local directory mount still hot-reloads; on Kubernetes a pod's configuration does not change during its life, and each watch round's decode and scan is wasted work there.
+- **A pod never reads two generations of configuration.** Immutable shards do not change during the pod's life, so no separate check that all shards belong to one generation is needed.
+- **Changing one tenant still restarts every pod.** Stable shard boundaries only save objects and collection; the number of rolling restarts is the same.
+- **Breaking.** Who is affected:
+  - Users who keep tenant configuration in helm values (`thresholdConfig.defaults` and the like): write it in conf.d's `_defaults.yaml` instead. The repo's own `environments/local`, try-local and chart tests use it this way and change too.
+  - Users of `thresholdConfig.existingConfigMap` or the kustomize base: use the list the assembler writes.
+  - Users who change the ConfigMap in place with `patch-config`: change the conf.d file instead.
+  - Users with Vector's log-projection on: `logProjection.confd.configMapName` becomes the same list.
+- **The `--kustomize-base` drift check retires.** It checks for conf.d files missing from kustomize's `files:` list; the assembler reads the whole tree, so that drift no longer exists.
+- **A rollback past the grace period fails.** Rolled back to a version that refers to a deleted ConfigMap, the new pods wait in creation; the old pods stay, because of `maxUnavailable: 0`, so service continues, but the rollout stops. To roll back further, re-run that version's assembler to recreate its ConfigMaps first.
+- **A 512 KiB cap per file.** The assembler refuses a tenant file larger than that; at today's under 3 KB a tenant, that is a configuration mistake, not a capacity limit.
+- **GitOps users carry one more artifact.** Output in git adds a generated file's diff to every configuration change; in exchange Argo CD and Flux need no plugin, only standard annotations and `dependsOn`.
+
+## Alternatives considered
+
+| Option | Why not |
+|---|---|
+| A fixed number of shard slots, updated in place, plus a check that all shards belong to one generation | The kubelet swaps a projected volume atomically, but reads each source from its own cache, so one swap can mix old and new and the check is mandatory; the slot count must agree across the assembler, the chart and the CronJob, one more way to fail |
+| Fill 512 KiB in order, then start the next shard | One file growing or shrinking moves every later boundary and renames every later shard |
+| Assign shards by `hash(path) mod N` | Changing N moves almost every file to another shard; the diff stops being readable |
+| Drop kustomize's `disableNameSuffixHash` and move the Deployment into the same kustomize tree | Still a single ConfigMap, capped at 1 MiB |
+| Compress the whole tree into `binaryData` | The example conf.d compresses only about 2.4×, which puts a 6 MB tree at the edge; the diff becomes an unreadable binary |
+| The exporter reads the ConfigMaps from the API server | One more read path and another set of RBAC permissions, and "do all objects belong to one generation" still needs its own answer when the configuration changes |
+| git-sync, an OCI image volume, an HTTP config bundle | One more component or credential, and a configuration change still restarts the pod; image volumes also need a newer Kubernetes |
+| An in-cluster controller splits for us (what prometheus-operator does) | One more component to deploy and run; the platform has no operator today |
+
+## Related
+
+- [ADR-005](005-projected-volume-for-rule-packs.en.md): Rule Packs mounted through a projected volume.
+- [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md): the conf.d hierarchy and the ConfigMap path encoding (decision 5).
+- [ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md): `_defaults.yaml` inheritance and the dual hash hot reload uses.
+- Tracking: [#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477).
