@@ -69,3 +69,20 @@ func (w *Writer) ResolveEffective(tenantID string, now time.Time) (*cfg.Effectiv
 		return ec, err
 	}
 }
+
+// LocateTenant is the exporter's own walker's answer to "is tenantID declared
+// in conf.d" (cfg.TreeScan.Locate) on the read path's walk: nil when exactly
+// one file declares it, at any depth and in a file that declares several;
+// cfg.ErrTenantNotFound when none does (a file the full decode rejects
+// declares nothing); the tenant's *cfg.DuplicateTenantError when two do; a
+// walk failure as another error. Federation token issuance asks it (#4601),
+// so "a tenant exists" is what the exporter serves, not a file name at the
+// root.
+func (w *Writer) LocateTenant(tenantID string) error {
+	scan, err := w.scanTreeForRead()
+	if err != nil {
+		return fmt.Errorf("conf.d walk for tenant %s: %w", tenantID, err)
+	}
+	_, err = scan.Locate(tenantID)
+	return err
+}

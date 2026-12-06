@@ -369,7 +369,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Mints a short-lived RS256 JWT for the named tenant. capability=metrics (default, ADR-020) → metrics audience, no account_id. capability=logs (ADR-021) → logs audience with the tenant's monotonic account_id embedded (allocated on first use). Requires admin permission on the tenant. The signed token is returned once and is not retrievable afterwards.",
+                "description": "Mints a short-lived RS256 JWT for the named tenant. capability=metrics (default, ADR-020) → metrics audience, no account_id. capability=logs (ADR-021) → logs audience with the tenant's monotonic account_id embedded (allocated on first use). Requires admin permission on the tenant, and the tenant must be declared by exactly one conf.d file, at any depth (404 when none, 409 when two; checked after the permission, so a caller without admin cannot tell). The signed token is returned once and is not retrievable afterwards.",
                 "consumes": [
                     "application/json"
                 ],
@@ -406,6 +406,12 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "no conf.d file declares the tenant",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }

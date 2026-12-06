@@ -1,0 +1,47 @@
+package handler
+
+import (
+	"errors"
+	"io"
+	"log"
+	"log/slog"
+	"net/http"
+
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
+)
+
+// LocateTenant reports whether tenantID is declared in conf.d, judged by the
+// exporter's own walker (#4601): the Writer's read-path walk when there is a
+// Writer, else one cold walk of d.ConfigDir — the same split GET
+// /tenants/{id}/effective makes. nil means exactly one file declares it;
+// a duplicate of some other tenant does not count against it, although the
+// exporter refuses a tree that holds any duplicate.
+// Answer a non-nil error with WriteLocateTenantError.
+func LocateTenant(d *Deps, tenantID string) error {
+	if d.Writer != nil {
+		return d.Writer.LocateTenant(tenantID)
+	}
+	scan, err := cfg.ScanDirTree(d.ConfigDir, nil, nil, log.New(io.Discard, "", 0))
+	if err != nil {
+		return err
+	}
+	_, err = scan.Locate(tenantID)
+	return err
+}
+
+// WriteLocateTenantError answers a LocateTenant error: 404 for a tenant no
+// file declares, the /effective 409 for one declared twice, and a fixed-text
+// 500 (the walk error carries server paths; it goes to the log) otherwise.
+func WriteLocateTenantError(w http.ResponseWriter, r *http.Request, d *Deps, tenantID string, err error) {
+	var dup *cfg.DuplicateTenantError
+	switch {
+	case errors.Is(err, cfg.ErrTenantNotFound):
+		WriteJSONError(w, r, http.StatusNotFound, "tenant not found: "+tenantID)
+	case errors.As(err, &dup):
+		k, msg := effectiveDuplicate(d.ConfigDir, tenantID, dup)
+		WriteKind(w, r, k, msg)
+	default:
+		slog.Error("cannot locate tenant in conf.d", "tenant", tenantID, "error", err)
+		WriteJSONError(w, r, http.StatusInternalServerError, msgEffectiveUnresolved)
+	}
+}
