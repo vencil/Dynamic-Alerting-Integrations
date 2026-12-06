@@ -1,4 +1,5 @@
-"""#3621：路由產生器的 `_severity_dedup` 只照 exporter 的讀法（`da-guard severity-dedup`）。
+"""#3621：路由產生器的 `_severity_dedup` 只照 exporter 的讀法（`da-guard served-values
+--config-facts`；#4535 前是獨立的 `da-guard severity-dedup`）。
 
 產生器過去有自己的詞表與合併（`severity_dedup_mode`、平台 `tenants:` 與租戶檔的
 覆寫順序），現在每個租戶的模式、exporter 讀不懂的值、寫成排程的值全取自 Go
@@ -11,7 +12,10 @@
   或 profile）與寫成排程的值 → 整棵樹拒收（所有模式 rc 1），kind 沿用
   `severity_dedup_invalid`；值進訊息只經 `shown_value`。
 * 子命令跑不起來／太舊／壞掉 → exit 2，訊息指名 da-guard；樹已被更早的原因拒收時
-  不問。
+  只取 Go 有的模式，不比對也不拒收。
+
+#4535：這次讀取每次載入只跑一次，同一份結果也交給 custom alert 投遞檢查
+（`TenantTree.served_facts`），不再為它重讀整棵樹。
 
 租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
 """
@@ -164,8 +168,9 @@ def test_a_schedule_refuses_the_tree(tmp_path, value):
 
 # ── the tenant sets are compared on every load ──────────────────────────
 
-def _fake(modes: dict[str, str], **kw) -> "tv.SeverityDedupTree":
-    return tv.SeverityDedupTree(modes, [], [], kw.get("parse_failed", []), [], [])
+def _fake(modes: dict[str, str], **kw) -> "tv.ServedFacts":
+    return tv.ServedFacts({t: tv.TenantFacts((), None, None, {}, severity_dedup=m) for t, m in modes.items()},
+                          [], [], kw.get("parse_failed", ()), ())
 
 
 @pytest.mark.parametrize("go_modes,sides", [
@@ -173,7 +178,7 @@ def _fake(modes: dict[str, str], **kw) -> "tv.SeverityDedupTree":
     ({"t-a": "enable", "t-b": "enable", "t-z": "enable"}, "only the generator: none; only the exporter: t-z"),
 ])
 def test_a_tenant_set_mismatch_stops_with_exit_2(tmp_path, monkeypatch, capsys, go_modes, sides):
-    monkeypatch.setattr(tv, "load_severity_dedup", lambda *_a, **_k: _fake(go_modes))
+    monkeypatch.setattr(tv, "load_served_facts", lambda *_a, **_k: _fake(go_modes))
     with pytest.raises(SystemExit) as exc:
         load_tenant_tree(str(_write(tmp_path, {})))
     assert exc.value.code == 2
@@ -193,8 +198,8 @@ def test_excused_tenants_are_not_a_mismatch(tmp_path):
 
 def test_a_tree_refused_before_is_not_judged_here(tmp_path):
     """A tenant declared twice: the exporter's load rejects the tree too
-    (severity-dedup exit 2); the duplicate is the refusal, not a failing
-    severity-dedup, and no mode is made up (None)."""
+    (served-values exit 2); the duplicate is the refusal, not a failing
+    da-guard, and no mode is made up (None)."""
     d = _write(tmp_path, {"sub/t-a.yaml": _tenant("t-a")})
     tree = load_tenant_tree(str(d))
     assert tree.duplicate_tenants and tree.dedup_configs == {"t-a": None, "t-b": None}
@@ -205,7 +210,7 @@ def test_a_tree_refused_before_is_not_judged_here(tmp_path):
 def test_a_tree_refused_before_takes_gos_modes_without_comparing(tmp_path, monkeypatch):
     """A tenant file this reader drops (refused, #1460): Go's mode where Go
     has the tenant, no tenant-set comparison, no exit 2."""
-    monkeypatch.setattr(tv, "load_severity_dedup", lambda *_a, **_k: _fake({"t-a": "disable", "t-z": "enable"}))
+    monkeypatch.setattr(tv, "load_served_facts", lambda *_a, **_k: _fake({"t-a": "disable", "t-z": "enable"}))
     result = {"dedup_configs": {"t-a": None, "t-b": None},
               "tenant_file_errors": [("t-c.yaml", "dropped")]}
     _grar_parse._resolve_severity_dedup(str(tmp_path), result)
@@ -216,19 +221,19 @@ def test_a_tree_refused_before_takes_gos_modes_without_comparing(tmp_path, monke
 # ── a da-guard that cannot answer ───────────────────────────────────────
 
 def _wrapper(tmp_path: Path, body: str) -> Path:
-    """A da-guard that runs the real one, except for `severity-dedup`."""
+    """A da-guard that runs the real one, except for `served-values`."""
     real = os.environ["DA_GUARD_BINARY"]
     exe = tmp_path / "bin" / "da-guard"
     exe.parent.mkdir(exist_ok=True)
-    exe.write_text(f'#!/bin/sh\nif [ "$1" = severity-dedup ]; then\n{body}\nfi\nexec "{real}" "$@"\n',
+    exe.write_text(f'#!/bin/sh\nif [ "$1" = served-values ]; then\n{body}\nfi\nexec "{real}" "$@"\n',
                    encoding="utf-8")
     exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
     return exe
 
 
 @pytest.mark.parametrize("body,said", [
-    # A da-guard older than the subcommand: it reads the name as a stray
-    # argument, `-h` included (exit 2 both times).
+    # A da-guard older than the flag: it refuses `--config-facts`, `-h`
+    # included (exit 2 both times).
     ('echo "flag provided but not defined" >&2; exit 2', "older than this tool"),
     ("exit 7", "an exit code it never uses"),
     ("echo not-json; exit 0", "without the expected JSON"),
@@ -244,19 +249,58 @@ def test_a_da_guard_that_cannot_answer_stops_with_exit_2(tmp_path, body, said):
     assert "Traceback" not in p.stderr
 
 
-def test_one_severity_dedup_run_per_load(tmp_path, monkeypatch):
+def test_one_config_facts_run_per_load(tmp_path, monkeypatch):
+    """One reading per load, kept on the tree for the delivery check (#4535)."""
     calls = []
-    real = tv.load_severity_dedup
-    monkeypatch.setattr(tv, "load_severity_dedup", lambda *a, **k: calls.append(a) or real(*a, **k))
-    load_tenant_tree(str(_write(tmp_path, {})))
+    real = tv.load_served_facts
+    monkeypatch.setattr(tv, "load_served_facts", lambda *a, **k: calls.append(a) or real(*a, **k))
+    tree = load_tenant_tree(str(_write(tmp_path, {})))
     assert len(calls) == 1
     assert _grar_parse._lib_tenant_values is tv
+    assert isinstance(tree.served_facts, tv.ServedFacts)
+    assert {t: f.severity_dedup for t, f in tree.served_facts.tenants.items()} == tree.dedup_configs
+
+
+def test_a_failed_reading_is_kept_for_the_delivery_check(tmp_path, monkeypatch):
+    """A tree refused before the reading still keeps what the reading said —
+    here the da-guard error — for the custom-alert delivery check, which
+    names it as not checked rather than running da-guard again."""
+    err = tv.ServedValuesError("boom", 2, "")
+    def fail(*_a, **_k):
+        raise err
+    monkeypatch.setattr(tv, "load_served_facts", fail)
+    result = {"dedup_configs": {"t-a": None}, "tenant_file_errors": [("t-c.yaml", "dropped")]}
+    _grar_parse._resolve_severity_dedup(str(tmp_path), result)
+    assert result["served_facts"] is err and result["dedup_configs"] == {"t-a": None}
+
+
+def test_the_delivery_check_reads_the_trees_reading_never_raising(tmp_path, monkeypatch):
+    """`_load_served_facts` answers from ``tree.served_facts`` alone: no
+    reading (the load stopped before it) and the reading's own error are
+    returned, not raised; a reading whose load dropped a file is
+    `whole_served_facts`' error, returned too; a whole reading is itself."""
+    import generate_alertmanager_routes as gar
+    from types import SimpleNamespace
+
+    def ran(*_a, **_k):
+        raise AssertionError("da-guard ran a second time")
+    monkeypatch.setattr(tv, "load_served_facts", ran)
+    got = gar._load_served_facts(SimpleNamespace(served_facts=None), str(tmp_path))
+    assert isinstance(got, tv.ServedValuesError) and "stopped before" in str(got)
+    err = tv.ServedValuesError("boom", 2, "")
+    assert gar._load_served_facts(SimpleNamespace(served_facts=err), str(tmp_path)) is err
+    whole = tv.ServedFacts(tenants={}, skipped=[], stderr_lines=[])
+    assert gar._load_served_facts(SimpleNamespace(served_facts=whole), str(tmp_path)) is whole
+    dropped = tv.ServedFacts(tenants={}, skipped=[], stderr_lines=[],
+                             parse_failed=("t-c.yaml",))
+    assert isinstance(gar._load_served_facts(SimpleNamespace(served_facts=dropped),
+                                             str(tmp_path)), tv.ParseFailedError)
 
 
 def test_a_profile_schedule_is_not_this_readers_either(tmp_path):
     """A profile's `_severity_dedup` is not applied at all — not even its
     default — so, as for a value the exporter does not read there, a schedule
-    there refuses nothing here (severity-dedup lists no `profiles:` entry);
+    there refuses nothing here (Go lists no `profiles:` schedule);
     the profile's own WARN (#2914) is the one that names it."""
     d = _write(tmp_path, {"_defaults.yaml": _DEFAULTS + "profiles:\n  p1:\n    _severity_dedup:\n"
                           "      default: disable\n      expires: \"2099-01-01T00:00:00Z\"\n",

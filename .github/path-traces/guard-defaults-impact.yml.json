@@ -176,7 +176,6 @@
         "components/threshold-exporter/app/cmd/da-guard/selfcheck/metric-labels.want",
         "components/threshold-exporter/app/cmd/da-guard/selfcheck/parse-tree.want",
         "components/threshold-exporter/app/cmd/da-guard/selfcheck/served-values.want",
-        "components/threshold-exporter/app/cmd/da-guard/selfcheck/severity-dedup.want",
         "components/threshold-exporter/app/cmd/da-guard/selfcheck/threshold-values.input",
         "components/threshold-exporter/app/cmd/da-guard/selfcheck/threshold-values.want",
         "components/threshold-exporter/app/cmd/da-guard/selfcheck/write.input",

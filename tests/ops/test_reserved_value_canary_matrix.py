@@ -322,7 +322,7 @@ def test_a_platform_entry_for_no_tenant_is_not_printed(tmp_path):
     {"default": "enable", "expires": "2099-01-01T00:00:00Z"},  # a schedule on a reserved key
 ], ids=["unread_value", "schedule"])
 def test_a_severity_dedup_finding_does_not_carry_an_unvouched_id(tmp_path, value):
-    """`_severity_dedup` 由 Go 判（da-guard severity-dedup），在寫它的那一層判——
+    """`_severity_dedup` 由 Go 判（da-guard served-values --config-facts），在寫它的那一層判——
     根平台檔 `tenants:` 裡沒有租戶檔宣告的 id 也判。那個 id 是作者寫的：不進訊息，
     也不進 finding 的 `tenant`。"""
     files = _files({"cpu_usage_percent": "85"},
