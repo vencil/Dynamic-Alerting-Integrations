@@ -1618,15 +1618,26 @@ def _report_key_verdict(config_dir: str, findings: list[str],
 
 # ── #1211: served page-mode custom alerts that reach no one ─────────
 
-def _load_served_facts(config_dir: str) -> "_lib_tenant_values.ServedFacts | BaseException":
+def _load_served_facts(tree: TenantTree, config_dir: str) -> "_lib_tenant_values.ServedFacts | BaseException":
     """The run's ONE da-guard served-values reading of *config_dir* — its
     config facts (`--config-facts`, #3918), which resolve and gather nothing,
     so what this run says does not depend on when it runs: a /metrics that
     cannot be gathered at the run's instant is no failure here — or the
     exception that stopped it (each reader reports that its own way: never a
-    refusal — a broken da-guard must not fail a run the generator passed)."""
+    refusal — a broken da-guard must not fail a run the generator passed).
+
+    #4535: the reading the tree load already made for the severity-dedup
+    stage (``tree.served_facts``), not a second run of da-guard; a file the
+    exporter's load drops is the `ParseFailedError` a whole reading raises
+    (`whole_served_facts`)."""
+    served = tree.served_facts
+    if served is None:
+        return _lib_tenant_values.ServedValuesError(
+            "the tree load stopped before it read the config facts", None, "")
+    if isinstance(served, BaseException):
+        return served
     try:
-        return _lib_tenant_values.load_served_facts(config_dir)
+        return _lib_tenant_values.whole_served_facts(served, config_dir)
     except (Exception, SystemExit) as exc:  # noqa: BLE001 — "not checked", never a refusal
         return exc
 
@@ -2174,7 +2185,7 @@ def validate_tree(config_dir: str, *, strict: bool = False,
         # child under the custom route fall to the firehose receiver, which
         # only a mode that assembles the config it writes knows: --validate
         # says it could not check.
-        served = _load_served_facts(config_dir)
+        served = _load_served_facts(tree, config_dir)
         undelivered = _undelivered_custom_alerts(served, routes, tree, findings)
         if undelivered:
             _emit_custom_firehose_findings(undelivered, None, strict=strict,
@@ -2342,7 +2353,7 @@ def _run(args: argparse.Namespace, findings: list[str], *,
     # assembles the config it writes (--output-configmap, --output-alertmanager,
     # --apply) knows that receiver — it judges there. The same modes judge
     # the watchdog-heartbeat receiver.
-    served = _load_served_facts(args.config_dir)
+    served = _load_served_facts(tree, args.config_dir)
     undelivered = _undelivered_custom_alerts(served, routes, tree, findings)
     # A real base: the operator's --base-config, or the cluster's on --apply.
     assembled_judge = _assembled_judge(
