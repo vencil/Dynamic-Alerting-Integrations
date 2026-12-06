@@ -132,6 +132,21 @@ rules:
 
 > **驗收方式不是讀這份 YAML，而是查有效權限**——因為權限是所有綁定的聯集，光看單一 Role 無法保證別處沒補上危險 grant。用 §2.3 的腳本對**活叢集**驗證。
 
+#### NetworkPolicy 要放行 apiserver
+
+`pods/proxy` 的連線是 **apiserver 撥進 pod**，不是從哪個 pod 來。exporter 的 NetworkPolicy 收緊來源時（threshold-exporter chart 的 `networkPolicy.allowExternal: false` 只放行 scraper 的 pod），這條連線多半不在放行之列（例外是 apiserver 從 pod 所在節點連入，NetworkPolicy 一律放行），patch-config 就讀不到 pod：寫入前讀不到時 rc 4、什麼都沒寫，寫入後讀不到時嘗試回滾（回滾失敗、或已被別人改過而不回滾時結束碼不同，見 [CLI 參考〈patch-config〉](cli-reference.md#patch-config)）。讀不到時 patch-config 會依錯誤內容提示可能的原因（工具讀不到 policy，只能說「可能」）。
+
+收緊之後要驗證，用 patch-config 寫入前讀的同一條路徑，唯讀、不寫任何東西（apply 一個等於現值的值是 no-op，不會讀 pod，驗不到）：
+
+```bash
+kubectl get --raw /api/v1/namespaces/<exporter-ns>/pods/<pod>:<port>/proxy/api/v1/config/identity
+```
+
+怎麼放行 apiserver 取決於 CNI，chart 沒有對應欄位，本文也不抄範本：
+
+- Kubernetes NetworkPolicy 對 ingress 只保證放行 pod 所在節點來的連線，見 [The two sorts of pod isolation](https://kubernetes.io/docs/concepts/services-networking/network-policies/#the-two-sorts-of-pod-isolation)；apiserver 不在那個節點上時要另外放行：控制平面在叢集外時可用 `ipBlock` 寫它的位址，否則用 CNI 自己的機制。
+- Cilium：用 `fromEntities: [kube-apiserver]`，見 [Entities based](https://docs.cilium.io/en/stable/security/policy/layer3/#entities-based)；Cilium 註明這個 entity 在某些發行版（例如 AKS、GKE）對 ingress 可能不生效，那裡 apiserver 經工作節點連入，要照同一頁的說明改用節點的身分；apiserver 跑在叢集節點上時（自架控制平面），預設設定下 CIDR／`ipBlock` 選不到叢集內的節點，所以選不到它，見 [Selecting pods or nodes with CIDR / ipBlock](https://docs.cilium.io/en/stable/security/policy/layer3/#cidr-select-nodes)。
+
 ### 2.3 驗證腳本 `scripts/ops/verify_operator_rbac.sh`
 
 對一個活叢集查 operator ServiceAccount 的**有效權限**，逐條確認上述危險 grant 都回 `no`。底層是 `kubectl auth can-i --as=system:serviceaccount:<ns>:<sa>`（server-side 權限求值，會把所有綁定的聯集算進去，比人工讀 Role 可靠）。

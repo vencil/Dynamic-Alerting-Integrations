@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -640,6 +641,7 @@ def fetcher(tmp_path):
         return proc, downloads
     run.root = script.parents[2]
     run.maven = maven
+    run.bin_dir = bin_dir
     return run
 
 
@@ -718,6 +720,212 @@ def test_two_jars_that_save_as_one_file_cannot_run(stubbed, pack) -> None:
     assert f"save as {artifact}-{version}.jar" in proc.stderr, proc.stderr
     assert read("downloads") == ""
     assert f"-exp-{len(entries) - 1}-" not in read("argv") and read("checker") == ""
+
+
+def _fail_when(bin_dir: Path, name: str, pattern: str) -> None:
+    """Put a *name* on PATH that fails (rc 1, a line on stderr) when its
+    arguments, joined by spaces, match the bash regex *pattern*, and is the
+    real one otherwise: a write that fails mid-run (#4610)."""
+    real = shutil.which(name)
+    assert real, name
+    path = bin_dir / name
+    path.write_text("#!/usr/bin/env bash\n"
+                    f"re={shlex.quote(pattern)}\n"
+                    f'if [[ "$*" =~ $re ]]; then echo "{name}: simulated failure" >&2; exit 1; fi\n'
+                    f'exec {shlex.quote(real)} "$@"\n', encoding="utf-8")
+    path.chmod(0o755)
+
+
+_CONFIG_PACKS = [p for p in PACKS if any(e.get("config") for e in registry_lib.pack_exporters(DOC)[p])]
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("packs, command, pattern, message", [
+    (PACKS, "mktemp", r"^-d$", "could not create a work directory"),
+    (_JAR_PACKS, "mkdir", r"\.jars$", "could not create"),
+    (_JAR_PACKS, "chmod", r"^755 ", "could not make"),
+    (_JAR_PACKS, "cp", r"/jars/[0-9a-f]{64}\.jar ", "could not copy"),
+    (_JAR_PACKS, "chmod", r"^644 .*\.jar$", "could not make"),
+    (_CONFIG_PACKS, "chmod", r"\.registry\.conf$", "could not make"),
+    (["mariadb"], "chmod", r"my\..*\.cnf$", "could not make"),
+    (["rabbitmq"], "chmod", r"definitions\.json", "could not make"),
+], ids=["work-dir", "jar-dir", "jar-dir-mode", "jar-copy", "jar-mode", "config-mode",
+        "mariadb-cnf", "rabbitmq-definitions"])
+def test_a_write_that_fails_cannot_run(stubbed, packs, command, pattern, message) -> None:
+    """A file the script, or a driver, cannot write is exit 2 by name — never
+    set -e's rc 1, which reads as a finding — and the checker never runs
+    (#4610)."""
+    assert packs, "no pack exercises this write"
+    _fail_when(stubbed.bin_dir, command, pattern)
+    for pack in packs:
+        proc, read = stubbed(pack)
+        assert proc.returncode == 2, (pack, proc.returncode, proc.stderr)
+        assert f"{command}: simulated failure" in proc.stderr, (pack, proc.stderr)
+        assert message in proc.stderr and read("checker") == "", (pack, proc.stderr)
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("packs, name", [
+    (_CONFIG_PACKS, "0.registry.conf"),
+    (["mariadb"], "my.primary.cnf"),
+    (["rabbitmq"], "rabbitmq.definitions.json"),
+    (["rabbitmq"], "rabbitmq.capture.conf"),
+    (["clickhouse"], "0.serving.prom"),
+], ids=["registry-config", "mariadb-cnf", "rabbitmq-definitions", "rabbitmq-conf", "scrape"])
+def test_a_work_file_it_cannot_write_cannot_run(stubbed, packs, name) -> None:
+    """A file in the work directory that cannot be written (a directory in
+    its place) is exit 2 by name — not set -e's rc 1 from the redirection,
+    a driver function that goes on to rc 0, or a scrape read as an exporter
+    that never reports up (#4610)."""
+    assert packs, "no pack writes this file"
+    real = shutil.which("mktemp")
+    stub = stubbed.bin_dir / "mktemp"
+    stub.write_text("#!/usr/bin/env bash\n"
+                    f'd=$({shlex.quote(real)} "$@") || exit $?\n'
+                    f'mkdir "$d/{name}"\n'
+                    'printf \'%s\\n\' "$d"\n', encoding="utf-8")
+    stub.chmod(0o755)
+    for pack in packs:
+        proc, read = stubbed(pack)
+        assert proc.returncode == 2, (pack, proc.returncode, proc.stderr)
+        assert f"could not write" in proc.stderr and name in proc.stderr, (pack, proc.stderr)
+        assert read("checker") == "", pack
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+def test_a_kafka_consumer_that_fails_cannot_run(stubbed) -> None:
+    """The consumer that commits the group's offsets failing is exit 2 by
+    name — not docker's own rc (125, or 1: a finding) (#4610)."""
+    proc, read = stubbed("kafka", FAIL="exec:kafka-console-consumer")
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert "could not read the kafka topic" in proc.stderr and read("checker") == "", proc.stderr
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("packs, function", [
+    (PACKS[:1], "capture_states"),
+    (PACKS[:1], "capture_exporter_port"),
+    (PACKS[:1], "capture_exporter_args"),
+    (_CONFIG_PACKS, "capture_config_args"),
+    (_JAR_PACKS, "capture_jars_args"),
+])
+def test_a_driver_function_that_fails_cannot_run(stubbed, tmp_path, packs, function) -> None:
+    """A driver function that fails is exit 2 by name, even after printing a
+    line — not lost in a process substitution, with the run going on short of
+    what the function was to give (#4610)."""
+    assert packs, "no pack calls this function"
+    for pack in packs:
+        script = _with_driver(tmp_path / pack, pack, f"{function}() {{ echo -v; return 1; }}\n")
+        proc, read = stubbed(pack, script=script)
+        assert proc.returncode == 2, (pack, proc.returncode, proc.stderr)
+        assert f"{function}" in proc.stderr and "failed" in proc.stderr, (pack, proc.stderr)
+        assert "-exp-" not in read("argv") and read("checker") == "", pack
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("env, rc", [({"FAIL": "network"}, 2), ({}, 0), ({"CHECKER_RC": "1"}, 1)],
+                         ids=["could-not-run", "ok", "finding"])
+def test_a_cleanup_that_fails_keeps_the_exit_code(stubbed, tmp_path, env, rc) -> None:
+    """The work directory that cannot be removed at exit leaves the run's own
+    exit code: under set -e a failing cleanup would end it 1, a finding
+    (#4610)."""
+    work = tmp_path / "worktmp"
+    work.mkdir()
+    _fail_when(stubbed.bin_dir, "rm", "worktmp")
+    proc, _read = stubbed(PACKS[0], TMPDIR=str(work), **env)
+    assert proc.returncode == rc, (proc.returncode, proc.stderr)
+    assert "rm: simulated failure" in proc.stderr, proc.stderr
+
+
+def _fetch_jar(fetcher) -> "tuple[Path, str]":
+    """The first jar pack's first jar in the fetcher's tree, and its coordinates."""
+    pack = _JAR_PACKS[0]
+    sha = _jar_shas(pack)[0]
+    coords = next(j["coordinates"] for e in registry_lib.pack_exporters(DOC)[pack]
+                  for j in e.get("jars", []) if j["sha256"] == sha)
+    return fetcher.root / _JAR_DIR.format(pack=pack) / f"{sha}.jar", coords
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("setup, command, pattern, message", [
+    ("missing", "mktemp", r"^-d$", "cannot create a temporary directory"),
+    ("missing", "chmod", r"/jar$", "cannot make the download of"),
+    ("no-dir", "mkdir", r"/jars$", "cannot create"),
+    ("missing", "mv", r"\.jar$", "cannot write"),
+    ("directory", "rm", r"[0-9a-f]{64}\.jar$", "cannot replace"),
+    ("extra", "rm", r"/stale\.jar$", "cannot remove"),
+], ids=["temp-dir", "download-mode", "jar-dir", "move", "replace", "remove"])
+def test_fetch_a_file_it_cannot_write_is_exit_2(fetcher, setup, command, pattern, message) -> None:
+    """A file the fetch cannot write, replace or remove is exit 2 by name —
+    never set -e's rc 1, which the contract does not have (#4610)."""
+    jar, _coords = _fetch_jar(fetcher)
+    if setup == "missing":
+        jar.unlink()
+    elif setup == "no-dir":
+        shutil.rmtree(jar.parent)
+    elif setup == "directory":
+        jar.unlink()
+        jar.mkdir()
+    else:
+        (jar.parent / "stale.jar").write_bytes(b"x")
+    _fail_when(fetcher.bin_dir, command, pattern)
+    proc, _downloads = fetcher(_JAR_PACKS[0])
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert f"{command}: simulated failure" in proc.stderr and message in proc.stderr, proc.stderr
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+def test_fetch_a_download_it_cannot_write_is_exit_2(fetcher) -> None:
+    """A download that cannot be written (a directory in its place) is exit 2
+    by name — not retried and read as Central not serving the jar (#4610)."""
+    jar, coords = _fetch_jar(fetcher)
+    jar.unlink()
+    real = shutil.which("mktemp")
+    stub = fetcher.bin_dir / "mktemp"
+    stub.write_text("#!/usr/bin/env bash\n"
+                    f'd=$({shlex.quote(real)} "$@") || exit $?\n'
+                    'mkdir "$d/jar"\n'
+                    'printf \'%s\\n\' "$d"\n', encoding="utf-8")
+    stub.chmod(0o755)
+    proc, downloads = fetcher(_JAR_PACKS[0])
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert "cannot write the download of" in proc.stderr and coords in proc.stderr, proc.stderr
+    assert downloads == [], downloads
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("served, rc", [(False, 2), (True, 0)], ids=["could-not", "ok"])
+def test_fetch_a_cleanup_that_fails_keeps_the_exit_code(fetcher, tmp_path, served, rc) -> None:
+    """The temporary directory that cannot be removed at exit leaves the
+    run's own exit code (#4610)."""
+    jar, coords = _fetch_jar(fetcher)
+    jar.unlink()
+    if not served:
+        group, artifact, version = coords.split(":")
+        (fetcher.maven / group.replace(".", "/") / artifact / version / f"{artifact}-{version}.jar").unlink()
+    work = tmp_path / "fetchtmp"
+    work.mkdir()
+    _fail_when(fetcher.bin_dir, "rm", "fetchtmp")
+    proc, _downloads = fetcher(_JAR_PACKS[0], TMPDIR=str(work))
+    assert proc.returncode == rc, (proc.returncode, proc.stderr)
+    assert "rm: simulated failure" in proc.stderr, proc.stderr
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("put", ["directory", "dotdot-file"])
+def test_fetch_puts_right_what_else_is_in_the_directory(fetcher, put) -> None:
+    """A directory where a jar belongs is replaced by the jar — not given the
+    download inside it, with an rc 0 and no jar — and a file named `..x` is
+    removed like any other the registry does not name (#4610)."""
+    jar, _coords = _fetch_jar(fetcher)
+    if put == "directory":
+        jar.unlink()
+        jar.mkdir()
+    else:
+        (jar.parent / "..x").write_bytes(b"x")
+    proc, _downloads = fetcher(_JAR_PACKS[0])
+    assert proc.returncode == 0, proc.stderr
+    assert vendored_jar_problems(fetcher.root, DOC) == []
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")

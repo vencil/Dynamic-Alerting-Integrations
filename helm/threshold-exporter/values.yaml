@@ -161,6 +161,19 @@ thresholdConfig:
   # thresholdConfig.* value is ignored (nothing renders them).
   existingConfigMap: ""
 
+  # ADR-042: the ConfigMaps the assembler made from the whole conf.d —
+  # `configmap_assemble.py --split-dir DIR` writes DIR/configmaps.yaml
+  # (apply it first, server-side) and DIR/values.yaml holding this list
+  # (then `helm upgrade -f DIR/values.yaml`). Set, the Deployment and the
+  # config-validation CronJob mount every listed ConfigMap through one
+  # projected volume, each required; this chart renders no ConfigMap and no
+  # checksum/config annotation (a new list is a new pod template, so a
+  # configuration change is a rolling restart); every other
+  # thresholdConfig.* value except pathEncoded is then not rendered
+  # anywhere. Refused together with existingConfigMap. Empty: the single
+  # ConfigMap above, as before.
+  configMaps: []
+
   # #4266: decode a PATH-ENCODED ConfigMap — one assembled from a conf.d with
   # subdirectories by `make configmap-assemble` or
   # `da-tools init --deploy kustomize`, whose keys carry the paths

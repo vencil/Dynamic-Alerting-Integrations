@@ -23,8 +23,12 @@ spec:
         prometheus.io/scrape: "true"
         prometheus.io/port: "{{ .Values.service.port }}"
         prometheus.io/path: "/metrics"
+        {{- /* ADR-042: with thresholdConfig.configMaps the names carry the content hash, */}}
+        {{- /* so a new list changes this pod template by itself. */}}
+        {{- if not (include "threshold-exporter.configMaps" . | fromJsonArray) }}
         # Force rolling restart when config changes
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- end }}
     spec:
       affinity:
         podAntiAffinity:
@@ -107,27 +111,17 @@ spec:
           {{- toYaml .Values.readinessProbe | nindent 10 }}
         resources:
           {{- toYaml .Values.resources | nindent 10 }}
-      {{- /* #1425: one name for both mount branches, and for the
-             config-validation CronJob (#3353): _helpers.tpl. */}}
-      {{- $configMapName := include "threshold-exporter.configMapName" . }}
       volumes:
       {{- if .Values.thresholdConfig.pathEncoded }}
       # #4266: the decoded conf.d tree (readOnlyRootFilesystem: the decoder
       # needs a writable directory of its own).
+      {{- /* sizeLimit: _helpers.tpl. */}}
       - name: config-decoded
         emptyDir:
-          # A ConfigMap is at most 1 MiB; the decoded copy plus one file
-          # being replaced stays far below this.
-          sizeLimit: 16Mi
+          sizeLimit: {{ include "threshold-exporter.decodeSizeLimit" . }}
       {{- end }}
-      {{- if eq .Values.rules.mode "configmap" }}
+      {{- /* The conf.d tree, in both rules modes: operator mode delivers Rule Packs */}}
+      {{- /* as PrometheusRule CRDs, and the exporter still reads conf.d. */}}
+      {{- /* One definition with the config-validation CronJob: _helpers.tpl. */}}
       - name: config
-        configMap:
-          name: {{ $configMapName | quote }}
-      {{- else }}
-      # Operator mode: threshold-exporter still reads conf.d/ for tenant thresholds.
-      # Rule Packs are delivered via PrometheusRule CRD (not file-mounted).
-      - name: config
-        configMap:
-          name: {{ $configMapName | quote }}
-      {{- end }}
+        {{- include "threshold-exporter.configSource" . | nindent 8 }}

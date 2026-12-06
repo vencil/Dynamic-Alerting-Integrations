@@ -86,13 +86,34 @@ class TestHelmChartThresholdExporter:
         content = sm_template.read_text(encoding="utf-8")
         assert 'eq .Values.rules.mode "operator"' in content
 
-    def test_deployment_template_handles_both_modes(self, chart_dir: Path):
-        """Deployment template handles configmap and operator mode."""
-        deployment = chart_dir / "templates" / "deployment.yaml"
-        # encoding= 顯式 UTF-8：template 含非 ASCII（em-dash 註解），
-        # Windows host cp950 預設解碼會炸（host 假紅）。
-        content = deployment.read_text(encoding="utf-8")
-        assert 'eq .Values.rules.mode "configmap"' in content
+    @pytest.mark.parametrize("mode", ["configmap", "operator"])
+    def test_deployment_mounts_conf_d_in_both_modes(self, chart_dir: Path, mode: str):
+        """Both rules modes mount the conf.d tree: operator mode delivers the
+        Rule Packs as PrometheusRule CRDs, but the exporter still reads its
+        tenant thresholds from conf.d. Judged on the rendered Deployment, not
+        on the template's text (the two modes share one volume definition)."""
+        import shutil  # noqa: PLC0415
+        import subprocess  # noqa: PLC0415
+        import yaml  # noqa: PLC0415
+        if shutil.which("helm") is None:
+            from _helm_gate import helm_required  # noqa: PLC0415
+            reason = helm_required()
+            assert not reason, f"{reason}: but no `helm` on PATH"
+            pytest.skip("helm CLI not on PATH")
+        proc = subprocess.run(
+            ["helm", "template", "t", str(chart_dir), "--set", f"rules.mode={mode}"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=120,
+        )
+        assert proc.returncode == 0, proc.stderr
+        (dep,) = [d for d in yaml.safe_load_all(proc.stdout)
+                  if d and d.get("kind") == "Deployment"]
+        pod = dep["spec"]["template"]["spec"]
+        vols = {v["name"]: v for v in pod["volumes"]}
+        assert vols["config"] == {"name": "config",
+                                  "configMap": {"name": "threshold-config"}}
+        mounts = {m["name"] for c in pod["containers"] for m in c.get("volumeMounts", [])}
+        assert "config" in mounts
 
 
 # ──────────────────────────────────────────────────────────────────────────────

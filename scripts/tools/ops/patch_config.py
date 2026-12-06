@@ -713,6 +713,52 @@ def _http_404(exc):
             and "the server could not find the requested resource" in text)
 
 
+# #4594: what a failed pods/proxy (or pod list) read most likely means, read
+# off kubectl's stderr like `_http_404`, so the unreachable message says what
+# to look at. No hint when nothing matches.
+#
+# The dial buckets are for the apiserver's own dial into the pod, which comes
+# back as a server answer ("Error from server ...: error trying to reach
+# service: dial tcp ...", or "... error dialing backend: dial tcp ..."):
+# apimachinery wraps Go's net error unchanged. kubectl failing to reach the
+# apiserver carries the same Go text ("Unable to connect to the server: dial
+# tcp <apiserver>:6443: i/o timeout") but no "Error from server", so it gets
+# no hint; and a pod list involves no dial into a pod at all, so only the
+# RBAC bucket applies there (`proxied=False`). A dial deadline reads "i/o
+# timeout" whether it came from the dialer's timeout or a context
+# (net.mapErr); a refused SYN reads "connect: connection refused" - which a
+# NetworkPolicy that rejects instead of dropping also produces. This tool
+# cannot read the policy, so both dial hints say "may".
+_DOC = "docs/cross-tenant-configmap-hardening.en.md"
+POLICY_DOC = f"{_DOC}#networkpolicy-must-admit-the-apiserver"
+RBAC_DOC = f"{_DOC}#22-recommended-narrow-operator-role-least-privilege-template"
+
+
+def _unreachable_hint(text, namespace, port, proxied=True):
+    if "(Forbidden)" in text:
+        return (f"hint: RBAC refused this identity; an apply needs `list pods` and "
+                f"`get pods/proxy` in namespace {namespace} (see {RBAC_DOC}).")
+    if not (proxied and "Error from server" in text and "dial tcp" in text):
+        return None
+    if "i/o timeout" in text:
+        return (f"hint: the apiserver could not connect to the pod on port {port}. "
+                "An exporter NetworkPolicy that does not admit the apiserver looks "
+                "like this (threshold-exporter chart: networkPolicy.allowExternal: "
+                "false); this tool cannot see the policy, so it may be something "
+                f"else on the path (see {POLICY_DOC}).")
+    if "connection refused" in text:
+        return (f"hint: the apiserver's connection to the pod on port {port} was "
+                "refused: nothing listens there (the exporter is not up yet, or "
+                "--exporter-port names another port), or a NetworkPolicy that "
+                f"rejects rather than drops may block the apiserver (see {POLICY_DOC}).")
+    return None
+
+
+def _unreachable(prefix, exc, namespace, port, proxied=True):
+    hint = _unreachable_hint(str(exc), namespace, port, proxied)
+    return ExporterUnreachable(f"{prefix}: {exc}" + (f"\n{hint}" if hint else ""))
+
+
 def _same_install(a, b):
     return (a["config_hash"], a["last_reload"]) == (b["config_hash"], b["last_reload"])
 
@@ -792,7 +838,8 @@ class Exporter:
                 "-l", self.selector, "-o", "json"]))
             items = out["items"]
         except (KubectlError, ValueError, KeyError, TypeError) as exc:
-            raise ExporterUnreachable(f"cannot list exporter pods: {exc}") from exc
+            raise _unreachable("cannot list exporter pods", exc,
+                               self.namespace, self.port, proxied=False) from exc
         for pod in items:
             meta = pod.get("metadata") or {}
             if ((pod.get("status") or {}).get("phase") != "Running"
@@ -829,7 +876,8 @@ class Exporter:
         except KubectlError as exc:
             if missing_ok and _http_404(exc):
                 return None
-            raise ExporterUnreachable(f"pod {pod}: {exc}") from exc
+            raise _unreachable(f"pod {pod}", exc, self.namespace,
+                               self.pods[pod]) from exc
 
     def probe(self, pod):
         """Decide, once per pod, how it is verified: by its identity, or —
