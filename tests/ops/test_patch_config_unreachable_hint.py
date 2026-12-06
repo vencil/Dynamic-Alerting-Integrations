@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""patch-config 讀不到 pod 時，依 kubectl 的 stderr 說明該看哪裡（#4594）。
+
+apply 寫入前後都經 apiserver 的 `pods/<pod>:<port>/proxy` 讀 exporter。這條連線是
+apiserver 撥進 pod：exporter 的 NetworkPolicy 收緊來源（chart 的
+`networkPolicy.allowExternal: false`）而沒放行 apiserver 時，它會讀不到 pod，rc 4。
+先前訊息只有原始 stderr，讀的人無從得知該看 policy、RBAC 還是 pod 本身。
+
+這裡釘住：
+* 三類 stderr 各自的提示，以及什麼都不吻合時不加提示（不是每次 rc 4 都印）；
+* 寫入前讀不到仍是 rc 4、什麼都沒寫，提示同時出現在 stderr 與 --json 的 detail；
+* 提示引用的文件錨點真的存在（用 doc-link check 的 GFM slug 算）。
+
+stderr 樣本：撥號錯誤是 Go net 的字串（`i/o timeout`、`connect: connection refused`，
+見 patch_config 裡 `_unreachable_hint` 的註解），外層是 apimachinery 的兩種包裝；
+Forbidden 是 apiserver 授權拒絕的形狀。〔未驗：真實 CNI 擋下時 kubectl 印出的完整一行〕
+"""
+import contextlib
+import io
+import json
+import re
+import signal
+import sys
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+import patch_config as pc  # noqa: E402
+from _patch_config_fake import FakeCluster, run_main  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "scripts" / "tools" / "lint"))
+from check_doc_links import _gfm_anchor  # noqa: E402
+
+FAST = ["--poll-interval", "0.001", "--reload-timeout", "0.05"]
+DEFAULTS = "defaults:\n  mysql_connections: 80\n"
+T_A = "tenants:\n  t-a:\n    mysql_connection_usage_percent: '70'\n"
+
+
+@pytest.fixture(autouse=True)
+def _signals_reset():
+    was = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    yield
+    pc.SIGNALS.reset()
+    assert {s: signal.getsignal(s) for s in was} == was
+
+TIMEOUT = [
+    "Error from server (ServiceUnavailable): error trying to reach service: "
+    "dial tcp 10.244.1.7:8080: i/o timeout",
+    "Error from server: error dialing backend: dial tcp 10.244.1.7:8080: i/o timeout",
+]
+REFUSED = ("Error from server (ServiceUnavailable): error trying to reach service: "
+           "dial tcp 10.244.1.7:8080: connect: connection refused")
+FORBIDDEN = ('Error from server (Forbidden): pods "exporter-0" is forbidden: User "ops" '
+             'cannot get resource "pods/proxy" in API group "" in the namespace "monitoring"')
+
+
+def _hint(text):
+    return pc._unreachable_hint(text, "monitoring", "8080")
+
+
+@pytest.mark.parametrize("text", TIMEOUT)
+def test_a_dial_timeout_may_be_the_network_policy(text):
+    h = _hint(text)
+    assert h and "may be something else" in h and "networkPolicy.allowExternal: false" in h, h
+    assert pc.POLICY_DOC in h, h
+
+
+def test_forbidden_names_the_rbac_an_apply_needs():
+    h = _hint(FORBIDDEN)
+    assert h and "`list pods`" in h and "`get pods/proxy`" in h and "monitoring" in h, h
+    assert pc.RBAC_DOC in h, h
+
+
+def test_refused_says_the_pod_is_not_serving_on_that_port():
+    h = _hint(REFUSED)
+    assert h and "port 8080" in h and "--exporter-port" in h, h
+    assert "NetworkPolicy" not in h, h
+
+
+@pytest.mark.parametrize("text", [
+    "proxy to exporter-0 failed",
+    "Error from server (NotFound): the server could not find the requested resource",
+    "i/o timeout",  # not a dial: kubectl's own connection to the apiserver, say
+    "Error from server (ServiceUnavailable): the server is currently unable to handle the request",
+])
+def test_no_hint_when_nothing_matches(text):
+    assert _hint(text) is None
+
+
+def _apply(cluster, *flags):
+    out, err = io.StringIO(), io.StringIO()
+    argv = ["patch_config.py", *flags, "t-a", "mysql_connection_usage_percent", "65", *FAST]
+    with mock.patch("patch_config.run_cmd", side_effect=cluster), \
+            mock.patch("sys.argv", argv), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            run_main()
+            code = 0
+        except SystemExit as exc:
+            code = exc.code
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_blocked_before_the_write_writes_nothing_and_says_why():
+    c = FakeCluster({"_defaults.yaml": DEFAULTS, "t-a.yaml": T_A},
+                    fail_raw=lambda pod, path, n: TIMEOUT[0])
+    code, _, err = _apply(c)
+    assert code == pc.EXIT_EXPORTER_UNREACHABLE and c.patches == [], (code, err)
+    assert TIMEOUT[0] in err and pc.POLICY_DOC in err, err
+
+
+def test_the_hint_is_in_the_json_detail():
+    c = FakeCluster({"_defaults.yaml": DEFAULTS, "t-a.yaml": T_A},
+                    fail_raw=lambda pod, path, n: TIMEOUT[0])
+    code, out, _ = _apply(c, "--json")
+    assert code == pc.EXIT_EXPORTER_UNREACHABLE and c.patches == []
+    assert pc.POLICY_DOC in json.dumps(json.loads(out)), out
+
+
+def _anchors(doc):
+    return {_gfm_anchor(m.group(1)) for m in
+            re.finditer(r"^#{1,6}\s+(.+?)\s*$", doc.read_text(encoding="utf-8"), re.M)}
+
+
+@pytest.mark.parametrize("ref", [pc.POLICY_DOC, pc.RBAC_DOC])
+def test_the_cited_doc_anchor_exists(ref):
+    path, anchor = ref.split("#", 1)
+    assert anchor in _anchors(REPO / path), f"{ref}: no such heading"

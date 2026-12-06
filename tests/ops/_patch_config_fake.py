@@ -111,7 +111,7 @@ class FakeCluster:
         self.on_raw = on_raw
         self.gen = {p: 0 for p in self.pods}
         self.patches, self.fail_patch = [], set(fail_patch)
-        self.fail_raw = fail_raw  # callable(pod, path, n_patches) -> bool
+        self.fail_raw = fail_raw  # callable(pod, path, n_patches) -> bool, or a str: the stderr
         self.no_pods = no_pods
         # pod name -> (phase, deletionTimestamp) for pods listed but not serving
         self.not_serving = dict(not_serving or {})
@@ -168,8 +168,10 @@ class FakeCluster:
             rest = cmd[3].split("/pods/", 1)[1]
             pod_port, path = rest.split("/proxy/", 1)
             pod = pod_port.split(":")[0]
-            if self.fail_raw and self.fail_raw(pod, path, len(self.patches)):
-                raise pc.KubectlError(f"proxy to {pod} failed")
+            failed = self.fail_raw and self.fail_raw(pod, path, len(self.patches))
+            if failed:  # a str is kubectl's stderr
+                raise pc.KubectlError(failed if isinstance(failed, str)
+                                      else f"proxy to {pod} failed")
             if self.on_raw:
                 self.on_raw(pod, path, self)
             if path == "api/v1/config/identity":
