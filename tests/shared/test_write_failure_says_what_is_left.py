@@ -154,3 +154,44 @@ def test_left_as_it_was_compares_what_is_there_now(tmp_path) -> None:
     d = tmp_path / "d"
     d.mkdir()
     assert _left_as_it_was(str(d), os.stat(d)) is None     # no regular file
+
+
+# Review of #4325: refusals before any byte is written, a path that cannot
+# be resolved, and a target that is no regular file.
+
+@pytest.mark.parametrize("entry", ["operator", "artifact"])
+def test_a_path_that_cannot_be_resolved_is_unchanged(entry, tmp_path) -> None:
+    """ENOTDIR (a component that is a file) resolves no further, as EACCES on
+    an unsearchable directory does: the open fails the same way."""
+    blocker = tmp_path / "file"
+    blocker.write_text("x", encoding="utf-8")
+    got = _run(entry, str(blocker / "out.txt"))
+    assert "Not a directory" in got["error"]
+    assert got["kept"] is True and got["error"].endswith(KEPT), got
+    assert blocker.read_text(encoding="utf-8") == "x"
+
+
+def test_a_batch_refusal_before_writing_says_the_file_is_unchanged(tmp_path, monkeypatch) -> None:
+    import _lib_output
+    target = tmp_path / "out.txt"
+    target.write_text("old\n", encoding="utf-8")
+    real_access = os.access
+    monkeypatch.setattr(_lib_output.os, "access",
+                        lambda p, m, *a, **k: False if os.fspath(p) == str(target)
+                        else real_access(p, m, *a, **k))
+    with pytest.raises(_lib_output.OutputWriteError) as info:
+        _lib_output.write_repo_artifacts([(str(target), "new\n")], flag="-o")
+    assert "not writable by this process" in str(info.value)
+    assert info.value.previous_kept is True and str(info.value).endswith(KEPT)
+    assert target.read_text(encoding="utf-8") == "old\n"
+
+
+def test_a_directory_written_in_place_says_nothing_about_a_file(tmp_path) -> None:
+    from _lib_atomic_write import atomic_write_text
+    from _lib_output import OutputWriteError
+    d = tmp_path / "d"
+    d.mkdir()
+    with pytest.raises(OutputWriteError) as info:
+        atomic_write_text(d, "x", flag="--out")
+    assert info.value.previous_kept is None, str(info.value)
+    assert not str(info.value).endswith((KEPT, CHANGED))

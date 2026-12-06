@@ -70,7 +70,7 @@ import stat
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Optional, Union
 
 # #3107: shipped beside `_lib_output` in scripts/tools/ (and flat in the
 # da-tools image), so its dependencies are sibling imports. #4223: not
@@ -148,7 +148,7 @@ class _Opts:
 
 
 def _output_error(out: Path, exc: OSError, opts: _Opts, *,
-                  previous_kept: bool) -> OutputWriteError:
+                  previous_kept: Optional[bool]) -> OutputWriteError:
     """The #1789 exception for a failure while producing *out*, named by *out*.
 
     Named by the path the caller passed, never by the private tmp file or
@@ -391,7 +391,8 @@ def _write_in_place(out: Path, content: Union[str, bytes], opts: _Opts, *,
         try:
             _write_content(out, content, opts)
         except OSError as exc:
-            raise _output_error(out, exc, opts, previous_kept=False) from exc
+            # No regular file: there is no content to keep (#4325: None).
+            raise _output_error(out, exc, opts, previous_kept=None) from exc
         return
     # #4106: an in-place write that fails half way leaves the first part of
     # the NEW content — the shape a reader most easily takes for valid. So:
@@ -418,13 +419,14 @@ def _write_in_place(out: Path, content: Union[str, bytes], opts: _Opts, *,
         try:
             _write_content(out, content, opts)
         except OSError as exc:
-            raise _output_error(out, exc, opts, previous_kept=False) from exc
+            raise _output_error(out, exc, opts, previous_kept=None) from exc
         return
     try:
         os.chmod(out, opts.mode)
     except OSError as exc:
         if exc.errno != errno.EPERM:
-            raise _output_error(out, exc, opts, previous_kept=False) from exc
+            # The new content is in; only its mode is not: neither state.
+            raise _output_error(out, exc, opts, previous_kept=None) from exc
         try:
             current = stat.S_IMODE(os.stat(out).st_mode)
         except OSError:

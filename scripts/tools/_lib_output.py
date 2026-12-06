@@ -360,13 +360,18 @@ def open_operator_output(path: str, *, flag: Optional[str], mode: int = 0o600,
     own: Optional[OSError] = None
     pre: Optional[os.stat_result] = None
     pre_known = path != STDOUT_PATH
+    unresolvable = False
     try:
         try:
             pre = os.stat(path) if path != STDOUT_PATH else None
         except FileNotFoundError:
             pre = None
-        except OSError:
+        except OSError as exc:
+            # The path cannot be resolved (no search permission, a component
+            # that is no directory, a link loop): nor can the open, so
+            # nothing is written — but nothing is known to measure after.
             pre, pre_known = None, False
+            unresolvable = exc.errno in _UNRESOLVABLE
         if path == STDOUT_PATH or _is_our_stdout(pre):
             claim_stdout(flag or path)
             sink = _StdoutSink()
@@ -410,8 +415,15 @@ def open_operator_output(path: str, *, flag: Optional[str], mode: int = 0o600,
     except OSError as exc:
         if opened and exc is not own:
             raise  # the body's own OSError, not the output path's (#4230)
-        kept = _left_as_it_was(path, pre) if pre_known else None
+        kept = (_left_as_it_was(path, pre) if pre_known
+                else True if unresolvable and not opened else None)
         raise OutputWriteError(path, exc, flag=flag, previous_kept=kept) from exc
+
+
+#: Errnos of a path that cannot be resolved (#4325): a stat that fails so
+#: means the open fails the same way, before anything is written.
+_UNRESOLVABLE = frozenset(e for e in (errno.EACCES, errno.ENOTDIR, errno.ELOOP,
+                                      errno.ENAMETOOLONG) if e is not None)
 
 
 def _left_as_it_was(path: str, pre: Optional[os.stat_result]) -> Optional[bool]:
@@ -490,6 +502,8 @@ def check_repo_artifact(path: Any, *, flag: Optional[str] = None) -> str:
     p = os.fspath(path)
     if p == STDOUT_PATH:
         raise OutputWriteError(p, OSError(None, "an artifact cannot be standard output"), flag=flag)
+    # #4325: every refusal here comes before any byte is written — the file
+    # is as it was (a target that is no regular file has no content to keep).
     try:
         st = os.stat(p)
     except FileNotFoundError:
@@ -498,7 +512,7 @@ def check_repo_artifact(path: Any, *, flag: Optional[str] = None) -> str:
         # contract decides, as before.
         st = None
     except OSError as exc:
-        raise OutputWriteError(p, exc, flag=flag) from exc
+        raise OutputWriteError(p, exc, flag=flag, previous_kept=True) from exc
     if st is not None and not stat.S_ISREG(st.st_mode):
         raise OutputWriteError(p, OSError(None, "not a regular file"), flag=flag)
     if st is not None:
@@ -510,7 +524,8 @@ def check_repo_artifact(path: Any, *, flag: Optional[str] = None) -> str:
             except OSError:
                 continue
             if (o.st_dev, o.st_ino) == (st.st_dev, st.st_ino):
-                raise OutputWriteError(p, OSError(None, "is this process's standard stream"), flag=flag)
+                raise OutputWriteError(p, OSError(None, "is this process's standard stream"), flag=flag,
+                                       previous_kept=True)
     return p
 
 
@@ -599,15 +614,17 @@ def check_writable_artifact(path: Any, *, flag: Optional[str] = None,
         if not os.access(real, os.W_OK):
             # No errno: the write's own would be EACCES, EPERM (immutable)
             # or EROFS (read-only mount) — the check cannot tell which.
-            raise OutputWriteError(p, OSError(None, "not writable by this process"), flag=flag)
+            raise OutputWriteError(p, OSError(None, "not writable by this process"), flag=flag,
+                                   previous_kept=True)
         where = os.path.dirname(real)
         if atomic_only and not os.access(where, os.W_OK | os.X_OK):
             raise OutputWriteError(p, OSError(
-                None, f"{where} takes no temporary file to replace it atomically"), flag=flag)
+                None, f"{where} takes no temporary file to replace it atomically"), flag=flag,
+                previous_kept=True)
         return p
 
     def refuse(why: str) -> "OutputWriteError":
-        return OutputWriteError(p, OSError(None, why), flag=flag)
+        return OutputWriteError(p, OSError(None, why), flag=flag, previous_kept=True)
 
     parent = os.path.dirname(real)
     if os.path.isdir(parent):

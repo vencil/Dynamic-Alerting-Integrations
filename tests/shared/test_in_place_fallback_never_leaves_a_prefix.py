@@ -384,8 +384,8 @@ def test_a_fifo_is_neither_read_nor_rewritten_as_a_file(tmp_path):
 def test_when_even_emptying_fails_the_error_says_the_file_may_be_incomplete(
         tmp_path, monkeypatch, case):
     """CodeRabbit on #4324: emptying through the descriptor can fail too (an
-    I/O error), and then a prefix may stay. That is never reported as "the
-    the file is unchanged": the error says it may now be empty or incomplete."""
+    I/O error), and then a prefix may stay. That is never reported as
+    "the file is unchanged": the error says it may now be empty or incomplete."""
     import errno as _errno
     law = _law()
     OutputNoSpaceError = law.OutputNoSpaceError
