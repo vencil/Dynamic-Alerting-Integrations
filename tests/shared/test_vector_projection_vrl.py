@@ -340,7 +340,8 @@ class TestProjectionEnabledShape:
         tf = cfg["transforms"]["tenant_fair"]
         assert tf["type"] == "throttle"
         assert tf["inputs"] == ["tenant_valid"]
-        assert tf["key_field"] == "{{ account_id }}"
+        # Two budgets per tenant: admitted and refused rows (#4592).
+        assert tf["key_field"] == "{{ account_id }}-{{ quota_class }}"
         assert tf["window_secs"] == 60
         assert tf["threshold"] == 640
 
@@ -361,7 +362,7 @@ class TestProjectionEnabledShape:
         assert sink["uri"].endswith(
             "/insert/jsonline?_msg_field=message&_time_field=timestamp"
             "&_stream_fields=tenant_id,log_type,status"), sink["uri"]
-        assert sink["encoding"] == {"codec": "json", "except_fields": ["account_id"]}
+        assert sink["encoding"] == {"codec": "json", "except_fields": ["account_id", "quota_class"]}
         assert sink["framing"] == {"method": "newline_delimited"}
         headers = sink["request"]["headers"]
         assert headers == {"AccountID": "0{{ account_id }}", "ProjectID": "0"}, headers

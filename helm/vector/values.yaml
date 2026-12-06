@@ -549,12 +549,14 @@ tenantProjectionStreamFields:
 # is earned back every 60 s / this value (93.75 ms at 640), i.e. this many
 # rows per minute on average.
 # Every row is a gateway audit row, one per request, refused ones (429)
-# included, and they all draw on the tenant's ONE budget. The cap keeps one
-# tenant's refused flood from filling the buffer below that all tenants
-# share; while such a flood lasts it also cuts that tenant's ADMITTED rows
-# from its copy (0:0 keeps them).
+# included. Each tenant gets TWO budgets of this size: one for rows the
+# gateway marked `admitted` (past its per-tenant rate limiter), one for the
+# rest. The refused budget keeps one tenant's refused flood from filling the
+# buffer below that all tenants share; the admitted budget keeps that flood
+# from cutting the tenant's admitted rows. Worst case per tenant is twice
+# this value per minute (a burst of up to 2× it per budget).
 # Default = the most the gateway ADMITS per tenant in a minute, so admitted
-# traffic alone, with no refused rows, never reaches it:
+# rows never reach their budget:
 #   (rateLimit.perTenant.maxTokens + tokensPerFill × 60 / fillInterval[s])
 #     × autoscaling.maxReplicas            (helm/federation-gateway values)
 #   = (20 + 60 × 60 / 60) × 8 = 640

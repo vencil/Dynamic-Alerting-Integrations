@@ -9,6 +9,7 @@ per-tenant rate limit; the rate-limit / payload / revocation scenarios
 use their own throwaway tenants so they cannot deplete each other's
 bucket.
 """
+import json
 import re
 import time
 
@@ -152,6 +153,34 @@ def test_s5_sybil_rate_limit(gateway_url, audit_metrics_url, signer):
                           tenant="s5-sybil", status="rate_limited"),
             "rate_limited count"),
         timeout=20.0, desc="audit metric records rate_limited")
+
+    # Each audit row says whether the request got past the per-tenant limiter
+    # (`admitted`), which Vector's tenant projection keys its per-tenant budget
+    # on: every 200 carries the mark, no limiter 429 does (#4592).
+    def marked():
+        rows = _audit_rows("s5-sybil")
+        ok = [r.get("admitted") for r in rows if str(r.get("status")) == "200"]
+        refused = [r.get("admitted") for r in rows if str(r.get("status")) == "429"]
+        assert ok and refused, f"no 200 or no 429 row for s5-sybil yet: {len(ok)}, {len(refused)}"
+        assert set(ok) == {"true"}, f"a 200 row without the admitted mark: {sorted(map(str, set(ok)))}"
+        assert "true" not in refused, "a 429 row carries the admitted mark"
+    assert_eventually(marked, timeout=15.0, desc="audit rows carry the admitted mark")
+
+
+def _audit_rows(tenant):
+    """The gateway's file audit log (auditLog.path, mounted at
+    rendered/audit-log), one dict per JSON line, for one tenant."""
+    path = RENDERED / "audit-log" / "audit.log"
+    rows = []
+    for raw in (path.read_text(encoding="utf-8", errors="replace").splitlines()
+                if path.exists() else []):
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            continue
+        if row.get("tenant_id") == tenant:
+            rows.append(row)
+    return rows
 
 
 def test_s6_oversized_payload(gateway_url, signer):

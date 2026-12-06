@@ -120,6 +120,11 @@ static_resources:
                           duration_ms: "%DURATION%"
                           upstream: "%UPSTREAM_HOST%"
                           response_flags: "%RESPONSE_FLAGS%"
+                          # "true" once the request passed the per-tenant rate
+                          # limiter (set by audit_extract.lua); unset for one
+                          # refused before it. Vector's tenant projection keys
+                          # its per-tenant budget on it (helm/vector tenant_fair).
+                          admitted: "%DYNAMIC_METADATA(envoy.filters.http.lua:admitted)%"
                   {{- if .Values.auditLog.enabled }}
                   - name: envoy.access_loggers.file
                     typed_config:

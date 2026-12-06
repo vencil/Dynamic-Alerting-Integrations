@@ -926,6 +926,12 @@ data:
           # synthesize a clean structured message from what survived the
           # allowlist. encode_json is infallible (no `??`).
           kept.message = encode_json(kept)
+          # tenant_fair's budget class, set after `message` so it is in no
+          # stored field (the sink drops it). `admitted` is the gateway's own
+          # mark (audit_extract.lua): the request got past the per-tenant rate
+          # limiter. Anything else (a 429, a revoked token's 403) is refused,
+          # so a refused flood cannot spend the admitted budget.
+          kept.quota_class = if .admitted == "true" { "admitted" } else { "refused" }
           . = kept
       # Second line of defence behind tenant_project: account_id reaches the
       # sink's AccountID header verbatim, so only the ledger's shape passes —
@@ -940,19 +946,19 @@ data:
       # Per-tenant fairness on the ONE shared tenant sink. The gateway writes
       # an audit row for every request, refused ones (429) included, so one
       # tenant flooding the gateway would otherwise fill the shared buffer
-      # and drop every other tenant's rows. Keyed by account_id: each tenant
-      # gets its own budget: a burst of `threshold` rows, then one row back
-      # every window_secs / threshold (GCRA). Admitted and refused rows share
-      # that budget. The default sits at the most the gateway admits per
-      # tenant (see values.yaml tenantProjectionRatePerTenant), so admitted
-      # traffic alone is never cut; during a refused flood the tenant's
-      # admitted rows are cut too. The 0:0 copy is fed from demux and never
-      # throttled.
+      # and drop every other tenant's rows. Keyed by account_id and
+      # quota_class: each tenant gets two budgets, one for admitted rows and
+      # one for refused rows, each a burst of `threshold` rows, then one row
+      # back every window_secs / threshold (GCRA). The default sits at the
+      # most the gateway admits per tenant (see values.yaml
+      # tenantProjectionRatePerTenant), so admitted rows are never cut, even
+      # during the tenant's own refused flood. The 0:0 copy is fed from demux
+      # and never throttled.
       tenant_fair:
         type: throttle
         inputs:
           - tenant_valid
-        key_field: "{{ "{{" }} account_id {{ "}}" }}"
+        key_field: "{{ "{{" }} account_id {{ "}}" }}-{{ "{{" }} quota_class {{ "}}" }}"
         threshold: {{ $rate }}
         window_secs: 60
       {{- end }}
@@ -1160,9 +1166,10 @@ data:
           # account_id only selects the partition (the header below); it is
           # not stored as a field of the tenant's row. The re-serialized
           # `message` still carries it (tenant_project encodes it before the
-          # sink) — the tenant's own id.
+          # sink) — the tenant's own id. quota_class only keys tenant_fair.
           except_fields:
             - account_id
+            - quota_class
         framing:
           method: newline_delimited
         # ── Resilience: the tenant sink MUST NOT block (#539 §2 hard rule /

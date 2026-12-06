@@ -14,6 +14,14 @@
 -- or POST (selector in an urlencoded form body) — a mixed-shape field
 -- breaks downstream log analysis — so extraction is unified here. The
 -- access log reads %DYNAMIC_METADATA(envoy.filters.http.lua:audit_query)%.
+--
+-- It also marks the request `admitted` (the access log's `admitted` field):
+-- reaching this filter means the request passed the per-tenant rate
+-- limiter. Vector's tenant projection counts admitted and refused rows
+-- against separate budgets on this mark (helm/vector tenant_fair), so a
+-- tenant's refused flood cannot crowd out its admitted rows. A request
+-- refused before this filter (rate limited, revoked token, oversized body)
+-- has no mark.
 
 local AUDIT_QUERY_MAX = 2048
 
@@ -63,4 +71,6 @@ function envoy_on_request(handle)
   end
   handle:streamInfo():dynamicMetadata():set(
     "envoy.filters.http.lua", "audit_query", audit_query)
+  handle:streamInfo():dynamicMetadata():set(
+    "envoy.filters.http.lua", "admitted", "true")
 end
