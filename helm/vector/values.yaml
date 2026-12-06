@@ -555,8 +555,9 @@ tenantProjectionStreamFields:
 # buffer below that all tenants share; the admitted budget keeps that flood
 # from cutting the tenant's admitted rows. Worst case per tenant is twice
 # this value per minute (a burst of up to 2× it per budget).
-# Default = the most the gateway ADMITS per tenant in a minute, so admitted
-# rows never reach their budget:
+# Default = the most the gateway ADMITS per tenant in a minute, so live
+# admitted rows never reach their budget (the throttle counts Vector's
+# processing time: a backlog read at once after downtime can exceed it):
 #   (rateLimit.perTenant.maxTokens + tokensPerFill × 60 / fillInterval[s])
 #     × autoscaling.maxReplicas            (helm/federation-gateway values)
 #   = (20 + 60 × 60 / 60) × 8 = 640

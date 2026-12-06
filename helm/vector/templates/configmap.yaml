@@ -953,8 +953,11 @@ data:
       # one for refused rows, each a burst of `threshold` rows, then one row
       # back every window_secs / threshold (GCRA). The default sits at the
       # most the gateway admits per tenant (see values.yaml
-      # tenantProjectionRatePerTenant), so admitted rows are never cut, even
-      # during the tenant's own refused flood. The 0:0 copy is fed from demux
+      # tenantProjectionRatePerTenant), so live admitted rows are not cut,
+      # even during the tenant's own refused flood. The throttle counts
+      # processing time, not request time: a backlog read at once (resuming
+      # from the checkpoint after downtime) can exceed the budget and lose
+      # its excess from the tenant's copy. The 0:0 copy is fed from demux
       # and never throttled.
       tenant_fair:
         type: throttle
