@@ -24,6 +24,7 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,7 +58,7 @@ def _find(node, key):
 
 def test_rule_exprs_are_fresh():
     exprs = po.rule_exprs()
-    assert len(exprs) == sum(len(r) for r in po.PARTITION_METRICS.values()) + 2
+    assert len(exprs) == sum(len(r) for r in po.PARTITION_METRICS.values()) + len(ALERTS)
     for (pack, kind, name), want in exprs.items():
         matches = [r for r in _rules(ROOT / pack) if r.get(kind) == name]
         assert len(matches) == 1, (pack, kind, name)
@@ -139,19 +140,40 @@ def test_label_flow_keeps_tenant_through_every_rendered_record(da_read_env):
     assert [f["result"] for f in flows] == ["kept"] * len(exprs), flows
 
 
-def test_the_alerts_go_to_the_owner_and_unmatched_respects_maintenance():
+ALERTS = ("PartitionOwnerConflict", "PartitionOwnerUnmatched", "PartitionOwnerInstanceUnseen")
+
+
+def test_the_alerts_go_to_the_owner_and_respect_maintenance():
     rules = {r["alert"]: r for r in _rules(ROOT / po.LIVENESS_PACK) if "alert" in r}
-    for name in ("PartitionOwnerConflict", "PartitionOwnerUnmatched"):
+    for name in ALERTS:
         assert rules[name]["labels"]["tenant"] == "{{ $labels.tenant }}"
-    assert 'user_state_filter{filter="maintenance"}' in rules["PartitionOwnerUnmatched"]["expr"]
-    assert rules["PartitionOwnerUnmatched"]["labels"].get("maintenance") == "mute"
+        assert 'user_state_filter{filter="maintenance"}' in rules[name]["expr"], name
+        assert rules[name]["labels"].get("maintenance") == "mute", name
+
+
+def test_instance_unseen_reads_the_presence_registry():
+    """The liveness series InstanceUnseen looks for are the presence
+    registry's for every pack with partition metrics, not a copy."""
+    import _lib_exporter_presence as presence
+    table = presence.presence_table()
+    want = [presence.selector(e) for pack in po.PARTITION_METRICS for e in table[pack]]
+    assert want and po.liveness_selectors() == want
+    for sel in want:
+        assert sel in po.instance_unseen_expr()
+
+
+def test_a_partition_pack_without_presence_is_refused(monkeypatch):
+    import _lib_exporter_presence as presence
+    monkeypatch.setattr(presence, "presence_table", lambda: {"oracle": ("x",)})
+    with pytest.raises(ValueError, match="db2"):
+        po.liveness_selectors()
 
 
 def test_maintenance_tail_is_the_derived_generators():
     sys.path.insert(0, str(ROOT / "scripts" / "tools" / "dx"))
     import generate_rulepack_derived
     assert po._MAINTENANCE_TAIL == generate_rulepack_derived.MAINTENANCE_TAIL
-    for name in ("PartitionOwnerConflict", "PartitionOwnerUnmatched"):
+    for name in ALERTS:
         want = po.rule_exprs()[(po.LIVENESS_PACK, "alert", name)]
         assert want.endswith(po._MAINTENANCE_TAIL), name
 

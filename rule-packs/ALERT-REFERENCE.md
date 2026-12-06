@@ -139,7 +139,8 @@ lang: zh
 | TenantExporterReplicaDown | warning | 靜音 | [tier] {{ $labels.tenant }}: target {{ $labels.instance }} down 10m while another is up  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | up |
 | TenantExporterUndeclared | warning | 靜音 | [tier] {{ $labels.tenant }}: a {{ $labels.pack }} exporter answers but _expected_exporters omits it  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_up |
 | PartitionOwnerConflict | warning | 靜音 | [tier] {{ $labels.tenant }}: one partition handed to more than one tenant in _partition_owners  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_partition_owner |
-| PartitionOwnerUnmatched | warning | 靜音 | [tier] {{ $labels.tenant }}: a _partition_owners entry matches no Oracle or DB2 tablespace series  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_partition_owner |
+| PartitionOwnerUnmatched | warning | 靜音 | [tier] {{ $labels.tenant }}: a _partition_owners tablespace its instance does not serve  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_partition_owner |
+| PartitionOwnerInstanceUnseen | warning | 靜音 | [tier] {{ $labels.tenant }}: a _partition_owners instance with no Oracle or DB2 exporter  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_partition_owner |
 
 ---
 
