@@ -351,16 +351,66 @@ const _CICD_APPLY_BLOCKS = {
   helm: {
     header: `  # ── Stage 3: Apply via Helm (manual trigger only) ─────
 `,
-    steps: `      # Pins helm: the runner's own helm follows the runner image, which
+    steps: `      # issue 4477 (ADR-042): CONFIG_DIR is what deploys. da-guard splits it into
+      # immutable ConfigMap shards plus a values file naming them; the
+      # chart mounts exactly the names that file lists.
+      - name: Split conf.d into ConfigMap shards
+        run: |
+          mkdir -p ".build/threshold-config"
+          err="$(mktemp)"
+          # --user: the image runs as nonroot, which cannot write into
+          # the runner's checkout; the shards are written 0600, so they
+          # must be owned by the user the next steps run as. DA_LANG=en:
+          # the too-old check below matches da-tools' English message.
+          rc=0
+          docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en \\
+            -v "\${{ github.workspace }}/\${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\
+            -v "\${{ github.workspace }}/.build/threshold-config:/data/out" \\
+            \${{ env.DA_TOOLS_IMAGE }} \\
+            guard confd-split --config-dir /data/conf.d --out-dir /data/out \\
+            --namespace \${{ env.MONITORING_NS }} 2>"$err" || rc=$?
+          cat "$err" >&2
+          if [ "$rc" -eq 2 ] && grep -q -F -- "unknown guard subcommand 'confd-split'" "$err"; then
+            echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split, so it cannot turn CONFIG_DIR into the ConfigMaps the chart mounts (issue 4477). Pin a da-tools release that includes issue 4477 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
+            exit 1
+          fi
+          exit "$rc"
+      # Pins helm: the runner's own helm follows the runner image, which
       # moves across Helm majors on GitHub's schedule, not ours.
       - uses: ${CICD_SETUP_HELM_ACTION}
         with:
           version: v${CICD_HELM_VERSION}
+      - name: Refuse a chart that cannot mount the shards
+        run: |
+          # A chart that predates thresholdConfig.configMaps ignores the list and
+          # renders its own ConfigMap with no tenants in it (issue 4477).
+          rendered="$(helm template threshold-exporter \\
+            oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\
+            -n "$MONITORING_NS" \\
+            --set 'thresholdConfig.configMaps={da-probe-shard}')" || {
+            echo "::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above."
+            exit 1
+          }
+          case "$rendered" in
+            *da-probe-shard*) ;;
+            *) echo "::error::chart oci://ghcr.io/vencil/charts/threshold-exporter ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release."
+               exit 1 ;;
+          esac
+      - name: Apply the shards (dry-run first)
+        run: |
+          # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
+          # client-side apply can copy into its annotation.
+          kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml"
+          kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml"
       - name: Helm upgrade threshold-exporter
         run: |
+          # The second -f lists the shards just applied
+          # (\`thresholdConfig.configMaps\`); the first carries your other
+          # chart values and no tenant config.
           helm upgrade --install threshold-exporter \\
             oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\
             -f "environments/prod/values.yaml" \\
+            -f ".build/threshold-config/values.yaml" \\
             -n \${{ env.MONITORING_NS }} \\
             --wait --timeout 5m
 `,

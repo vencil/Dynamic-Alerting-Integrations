@@ -5339,15 +5339,13 @@ class TestRoundEightMutationSurvivors:
         ('kustomize', 'kubectl / kustomize', 'KUBECONFIG',
          ('conf.d/ 已連結進 kustomize/base/',
           'conf.d/ linked into kustomize/base/')),
-        # ⛔ Reworded by issue 1454 B: the file IS generated now, so "this tool
-        # does not generate it" became false while the prerequisite stayed real
-        # — it ships with `thresholdConfig.tenants` EMPTY. The pin follows the
-        # sentence rather than the other way round, and the zh/en halves are
-        # still graded separately (that is what this test exists for).
-        ('helm', 'helm', 'KUBECONFIG',
-         ('environments/prod/values.yaml 的 thresholdConfig.tenants 已填好',
-          'thresholdConfig.tenants filled in in '
-          'environments/prod/values.yaml')),
+        # The pin follows the sentence, and the zh/en halves are graded
+        # separately (that is what this test exists for). #4477: conf.d deploys as ConfigMap shards, applied with kubectl and
+        # listed to helm; what the target still needs is a chart that mounts
+        # the list — the pinned one, until a release cuts one that does.
+        ('helm', 'kubectl / helm', 'KUBECONFIG',
+         ('pipeline 裡釘的 threshold-exporter chart',
+          'the threshold-exporter chart the pipeline pins')),
         # ⚠️ A third row for `--deploy argocd` sat here until #1351 retired that
         # method; its prerequisite was "an ArgoCD Application named
         # 'dynamic-alerting', which this tool does not create" — the sentence
@@ -5413,6 +5411,10 @@ class TestRoundEightMutationSurvivors:
         others = {
             ('conf.d/ 已連結進 kustomize/base/',
              'conf.d/ linked into kustomize/base/')[idx],
+            ('pipeline 裡釘的 threshold-exporter chart',
+             'the threshold-exporter chart the pipeline pins')[idx],
+            # #4477 retired this one: the helm values file carries no tenant
+            # config any more, so no row may send the customer to fill it in.
             ('environments/prod/values.yaml 的 thresholdConfig.tenants 已填好',
              'thresholdConfig.tenants filled in in '
              'environments/prod/values.yaml')[idx],
@@ -5601,8 +5603,7 @@ def _named_paths(summary):
     for pat in (r"(?:Edit|編輯) (.+?) — ",
                 r"from (.+?) into your",
                 r"把 (.+?) 裡的",
-                r"filled in in (.+?) — ",
-                r"已備妥（(.+?) 的 thresholdConfig"):
+                ):
         found += re.findall(pat, summary, flags=re.M)
     return found
 
@@ -5640,8 +5641,9 @@ def test_next_step_paths_work_where_init_was_run(lang, out, tmp_path):
         f"{validate[0]}\n{run.stdout[-400:]}{run.stderr[-400:]}")
 
     paths = _named_paths(summary)
-    # defaults, tenant, pre-commit snippet, helm values.yaml
-    assert len(paths) == 4, (paths, summary)
+    # defaults, tenant, pre-commit snippet (#4477: the helm values file is
+    # no longer a next step — it carries no tenant config).
+    assert len(paths) == 3, (paths, summary)
     for p in paths:
         assert (repo / p).is_file(), f"{p} does not exist from {repo}\n{summary}"
     if out == ".":

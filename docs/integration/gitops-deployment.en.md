@@ -309,8 +309,10 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   fails on a base without it, or whose total exceeds 1 MiB (append it after
   a comma when other sync options are already there). `--force-conflicts`
   keeps git overwriting fields other managers changed.
-- ⚠️ **Not yet covered**: the kustomize / helm pipelines `da-tools init`
-  generates and the portal wizard do not run `confd-split` yet; replaced
+- ⚠️ **Not yet covered**: the pipeline `da-tools init --deploy helm`
+  generates (and the portal wizard's GitHub preview) runs `confd-split` (see
+  [GitOps CI integration §3.2](../scenarios/gitops-ci-integration.en.md#32-helm)),
+  while the `--deploy kustomize` base is still the single ConfigMap; replaced
   shards are not deleted — clean them up yourself (by the label
   `dynamic-alerting.io/config-shard`). ⛔ Vector's log-projection
   (`logProjection.confd.configMapName` in `helm/vector`) and the break-glass

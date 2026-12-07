@@ -168,6 +168,10 @@ MIGRATED: dict[Key, int] = {
     ("scripts/tools/ops/cutover_tenant.py", "kubectl"): 1,
     ("scripts/tools/ops/drift_detect.py", "kubectl"): 1,
     ("scripts/tools/ops/grafana_import.py", "kubectl"): 4,
+    # #4477: not a migration to _lib_engine — the site was never a call (it
+    # sat in NOT_CALLS: a prerequisite tuple headed "helm"). The helm row now
+    # names "kubectl / helm", so the literal the scanner counted is gone.
+    ("scripts/tools/ops/init_project.py", "helm"): 1,
 }
 
 #: Baseline sites the scanner counts that are not engine calls. They stay in
@@ -178,8 +182,6 @@ NOT_CALLS: dict[Key, str] = {
         "a list of directory names to scan, headed by helm/",
     ("scripts/tools/lint/check_dev_bypass_manifest.py", "helm"):
         "a tuple of directory names to scan, headed by helm/",
-    ("scripts/tools/ops/init_project.py", "helm"):
-        "a data tuple (prerequisite name, env var, description), not argv",
     ("scripts/tools/ops/init_project.py", "kubectl"):
         "a data tuple (prerequisite name, env var, description), not argv",
     ("scripts/tools/ops/patch_config.py", "kubectl"):
