@@ -739,3 +739,12 @@ def test_a_harness_assertion_quoting_an_error_answer_is_bounded(monkeypatch, cap
         "VM query error: " + repr({"status": "error", "error": "E" * 3000})))
     assert err.startswith("ERROR: VM query error:"), err[:100]
     assert len(err) < iw.ASSERTION_HEAD + iw.ASSERTION_TAIL + 20, len(err)
+
+
+def test_a_timeout_keeps_its_cause(monkeypatch, capsys):
+    """#4626: a timeout's text is this tool's own — the argv, then the cause
+    last: not cut."""
+    import subprocess
+    argv = ["/usr/local/bin/vmalert", *(f"-flag{i}=" + "v" * 40 for i in range(8))]
+    err = _main_failing_with(monkeypatch, capsys, subprocess.TimeoutExpired(argv, 120))
+    assert "timed out after 120 seconds" in err, err[-200:]

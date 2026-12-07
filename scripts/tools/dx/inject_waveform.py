@@ -764,8 +764,8 @@ def main() -> "int | Report":
         # harness assertion quotes VictoriaMetrics too (a whole error answer)
         # but vmalert's fatal cause is at the tail of the stderr it quotes:
         # its head and its tail are kept, the middle cut.
-        if isinstance(exc, InjectError):
-            said = str(exc)
+        if isinstance(exc, (InjectError, subprocess.TimeoutExpired)):
+            said = str(exc)     # our own words: a timeout names its argv, the cause last
         elif isinstance(exc, AssertionError):
             said = _head_and_tail(str(exc))
         else:
