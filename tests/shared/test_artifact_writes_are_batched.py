@@ -34,12 +34,15 @@ What is red:
       such a function handed to `map` / `starmap` / `filter` (or any
       `.map(...)`, an executor's included): that is the same loop, spelled
       as a call. Excused only up to the number of such sites
-      ``(module path, enclosing function)`` holds in `ALLOWED`, with a
-      one-line reason: one more site in an excused function is red as a new
-      function is (#4629 — an excuse was the whole function before).
+      ``(module path, enclosing function)`` holds in `ALLOWED` minus
+      `REMOVED`, with a one-line reason: one more site in an excused
+      function is red as a new function is (#4629 — an excuse was the whole
+      function before).
   (c) Fewer sites than `ALLOWED` minus `REMOVED` (a site gone but not
-      recorded in `REMOVED`), an `ALLOWED` count changed (its keys and
-      counts are frozen by digest: the excuses only shrink), a `REMOVED` key
+      recorded in `REMOVED`), an `ALLOWED` key or count changed (frozen by
+      digest, lowering one too: a site gone is recorded in `REMOVED`, never
+      by editing `ALLOWED`; an excused function renamed or moved changes its
+      key, and only a new digest, in review, takes that), a `REMOVED` key
       `ALLOWED` does not hold, or a key written twice in either literal (a
       dict keeps the last and says nothing).
 
@@ -58,8 +61,11 @@ The counts are frozen, the places are not: in an excused function, one site
 taken out and one put in elsewhere sum the same and stay green (so do two
 same-named module-level definitions, which share a key), and a same-module
 helper the excused site calls may come to write more files without the count
-moving. A site is a loop row of `findings()`, not a call node: a writing
-`lambda` handed to `map` inside a loop is two rows (the loop and the map).
+moving. A site is a loop row of `findings()`, not a write: one row per call
+the loop repeats, however many loops wrap it (a second loop around an
+excused site writes more files, same count), and one row for a writing
+`lambda` handed to `map` however many writes it holds (inside a loop, it is
+two rows: the loop and the map).
 `REMOVED` itself is not frozen; like `test_engine_call_sites`' `MIGRATED`, it
 slows a widening down and leaves it in the diff, it does not forbid one.
 """
@@ -417,18 +423,16 @@ def _as_excused() -> "dict[str, list[tuple[str, str, int, str]]]":
     return hits
 
 
-def _a_key_excusing(at_least: int) -> Key:
-    keys = sorted(k for k, n in _excused().items() if n >= at_least)
-    if not keys:
-        pytest.skip(f"no excuse left with {at_least}+ sites: nothing to measure here")
-    return keys[0]
+#: A key no real module holds: the arithmetic tests excuse it themselves, so
+#: they measure the same thing whatever `ALLOWED` / `REMOVED` hold now.
+_FAKE: Key = ("scripts/fake_module.py", "f")
 
 
-def test_one_more_site_in_an_excused_function_is_red():
+def test_one_more_site_in_an_excused_function_is_red(monkeypatch):
     """#4629: an excuse covers the sites it counts, not the function — a new
     loop write in an excused function is named; one gone is asked for."""
-    rel, fn = _a_key_excusing(1)
-    n = _excused()[(rel, fn)]
+    (rel, fn), n = _FAKE, 1
+    monkeypatch.setitem(ALLOWED, _FAKE, (n, "x"))
     hits = _as_excused()
     assert _unexcused(hits) == [] and _not_recorded(hits) == {}
     hits[rel].append(("loop", fn, 99, "`w`"))
@@ -439,13 +443,13 @@ def test_one_more_site_in_an_excused_function_is_red():
 
 
 def test_one_site_gone_of_two_is_asked_for_until_recorded(monkeypatch):
-    rel, fn = _a_key_excusing(2)
-    n = _excused()[(rel, fn)]
+    (rel, fn), n = _FAKE, 2
+    monkeypatch.setitem(ALLOWED, _FAKE, (n, "x"))
     full = _as_excused()
     hits = {r: list(h) for r, h in full.items()}
     del hits[rel][next(i for i, h in enumerate(hits[rel]) if h[1] == fn)]
     assert _not_recorded(hits) == {f"{rel} {fn}": f"{n - 1} < {n}"}
-    monkeypatch.setitem(REMOVED, (rel, fn), REMOVED.get((rel, fn), 0) + 1)
+    monkeypatch.setitem(REMOVED, _FAKE, 1)
     assert _not_recorded(hits) == {} and _unexcused(hits) == []
     assert _unexcused(full)  # recorded gone, so the site coming back is new
     after = _as_excused()  # the synthetic tree follows REMOVED, so it stays green
@@ -459,10 +463,11 @@ def _digest(allowed: "dict[Key, tuple[int, str]]") -> str:
 
 
 def test_allowed_is_frozen():
-    """ALLOWED's keys and counts are what they were when #4629 froze them: a
-    changed digest means an excuse was added or widened — take it back, and
-    batch the new write instead."""
-    assert _digest(ALLOWED) == _ALLOWED_SHA256
+    """ALLOWED's keys and counts are what they were when #4629 froze them."""
+    assert _digest(ALLOWED) == _ALLOWED_SHA256, (
+        "ALLOWED's keys or counts changed. Added or widened: take it back and "
+        "batch the new write. Lowered or removed: put ALLOWED back and record "
+        "the site gone in REMOVED. Renamed or moved: only a new digest takes it.")
     widened = {**ALLOWED, ("scripts/tools/ops/init_project.py", "run_init"): (2, "x")}
     assert _digest(widened) != _ALLOWED_SHA256
     assert _digest({**ALLOWED, ("a.py", "f"): (1, "x")}) != _ALLOWED_SHA256
