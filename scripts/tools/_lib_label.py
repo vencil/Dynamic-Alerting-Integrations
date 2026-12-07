@@ -95,3 +95,17 @@ def safe_label(value: Any) -> str:
         ``\\x85`` (NEL) forges a line exactly like ``\\n`` does.
     """
     return _CONTROL_CHARS_RE.sub("?", str(value))
+
+
+#: The most of a peer's own text :func:`peer_text` keeps.
+ERROR_TEXT_MAX = 200
+
+
+def peer_text(text: Any) -> str:
+    """*text* a peer chose (a server's error, the reason phrase or the
+    ``Location`` of a reply, a transport error's text), made one line of
+    bounded length: :func:`safe_label`, then cut to :data:`ERROR_TEXT_MAX`
+    characters (``…`` marks the cut). The one cut for what a server says about
+    itself (#4626)."""
+    said = safe_label(str(text).strip())
+    return said[:ERROR_TEXT_MAX] + "…" if len(said) > ERROR_TEXT_MAX else said

@@ -61,7 +61,8 @@ import urllib.parse
 import urllib.request
 from typing import Callable, List, NamedTuple, Optional
 
-from _lib_prometheus import TRANSPORT_ERRORS
+from _lib_label import peer_text
+from _lib_prometheus import TRANSPORT_ERRORS, transport_error_text
 
 RESOLVED, NOT_RESOLVED, NO_ANSWER = "resolved", "not-resolved", "no-answer"
 
@@ -224,15 +225,15 @@ def _anonymous_token(challenge: dict, repository: str, timeout: float,
     if status in (401, 403):
         return None
     if status != 200:
-        raise NoAnswer(f"HTTP {status} from the token service {realm}")
+        raise NoAnswer(f"HTTP {status} from the token service {peer_text(realm)}")
     if len(body) > MAX_TOKEN_BYTES:
-        raise NoAnswer(f"a {len(body)}-byte reply from the token service {realm} is not read")
+        raise NoAnswer(f"a {len(body)}-byte reply from the token service {peer_text(realm)} is not read")
     payload = json.loads(body)
     token = payload.get("token") or payload.get("access_token") if isinstance(payload, dict) else None
     if not isinstance(token, str) or not token:
         # A 200 without a token is not a refusal: going on without one would
         # judge the manifest's tokenless 401 as "not pullable anonymously".
-        raise NoAnswer(f"HTTP 200 from the token service {realm} without a token")
+        raise NoAnswer(f"HTTP 200 from the token service {peer_text(realm)} without a token")
     return token
 
 
@@ -257,7 +258,7 @@ def _judge_ok(ref: Ref, headers, body: Optional[bytes]) -> Optional[Answer]:
     tell (a digest ref whose reply carries no ``Docker-Content-Digest``)."""
     content_type = _content_type(headers)
     if content_type not in MANIFEST_TYPES:
-        return Answer(NO_ANSWER, f"HTTP 200 but not a manifest (Content-Type {content_type or 'absent'})")
+        return Answer(NO_ANSWER, f"HTTP 200 but not a manifest (Content-Type {peer_text(content_type) or 'absent'})")
     algorithm, colon, _ = ref.reference.partition(":")
     if not colon:                       # a tag: a tag has no ':'
         return Answer(RESOLVED, "")
@@ -270,13 +271,19 @@ def _judge_ok(ref: Ref, headers, body: Optional[bytes]) -> Optional[Answer]:
         if not got:
             return None
     if got != ref.reference:
-        return Answer(NO_ANSWER, f"HTTP 200 for a different manifest ({got})")
+        return Answer(NO_ANSWER, f"HTTP 200 for a different manifest ({peer_text(got)})")
     return Answer(RESOLVED, "")
+
+
+def _codes_text(codes: list[str]) -> str:
+    """The registry's ``errors[].code`` values for a message: its own words,
+    so cleaned and cut as every peer text is (#4626)."""
+    return peer_text(",".join(codes)) or "without an errors[].code"
 
 
 def _judge_error(ref: Ref, status: int, body: bytes) -> Answer:
     codes = _error_codes(body)
-    detail = f"HTTP {status} {','.join(codes) or 'without an errors[].code'}"
+    detail = f"HTTP {status} {_codes_text(codes)}"
     if status == 404 and NOT_FOUND_CODES.intersection(codes):
         return Answer(NOT_RESOLVED, f"{detail}: the registry has no such manifest")
     if status == 401 and "UNAUTHORIZED" in codes:
@@ -322,7 +329,7 @@ def resolve(ref: str, *, timeout: float, transport: Transport = _urllib_transpor
         return Answer(NO_ANSWER, str(exc))
     except (*TRANSPORT_ERRORS, RecursionError) as exc:
         # RecursionError: json.loads of a pathologically nested body.
-        return Answer(NO_ANSWER, f"no answer from the registry: {type(exc).__name__}: {exc}")
+        return Answer(NO_ANSWER, f"no answer from the registry: {transport_error_text(exc, with_type=True)}")
 
 
 # ── reading what a repository holds (#3848) ─────────────────────────────────
@@ -353,13 +360,13 @@ _NEXT_LINK = re.compile(r'<([^>]+)>\s*;\s*rel="?next"?')
 
 def _digest_of(algorithm: str, body: bytes) -> str:
     if algorithm not in DIGEST_ALGORITHMS:
-        raise NoAnswer(f"cannot check a {algorithm} digest")
+        raise NoAnswer(f"cannot check a {peer_text(algorithm)} digest")
     return f"{algorithm}:" + hashlib.new(algorithm, body).hexdigest()
 
 
 def _refusal(status: int, body: bytes, credentials: Optional[Credentials]) -> str:
     codes = _error_codes(body)
-    detail = f"HTTP {status} {','.join(codes) or 'without an errors[].code'}"
+    detail = f"HTTP {status} {_codes_text(codes)}"
     if status in (401, 403):
         if credentials is None:
             return (f"{detail}: not readable anonymously — a registry answers a repository it "
@@ -403,7 +410,7 @@ class Repository:
         realm = challenge.get("realm") or ""
         if urllib.parse.urlsplit(realm).scheme != "https" \
                 or urllib.parse.urlsplit(realm).hostname != self.host.split(":", 1)[0]:
-            raise NoAnswer(f"refusing to send credentials to the token service {realm or '<none>'}: "
+            raise NoAnswer(f"refusing to send credentials to the token service {peer_text(realm) or '<none>'}: "
                            f"not https on the registry's own host {self.host}")
         query = {"scope": challenge.get("scope") or f"repository:{self.repository}:pull"}
         if challenge.get("service"):
@@ -413,13 +420,13 @@ class Repository:
         status, _, body = self.transport("GET", f"{realm}?{urllib.parse.urlencode(query)}",
                                          {"Authorization": f"Basic {basic}"}, self.timeout)
         if status != 200:
-            raise NoAnswer(f"HTTP {status} from the token service {realm} for the given credentials")
+            raise NoAnswer(f"HTTP {status} from the token service {peer_text(realm)} for the given credentials")
         if len(body) > MAX_TOKEN_BYTES:
-            raise NoAnswer(f"a {len(body)}-byte reply from the token service {realm} is not read")
+            raise NoAnswer(f"a {len(body)}-byte reply from the token service {peer_text(realm)} is not read")
         payload = json.loads(body)
         token = payload.get("token") or payload.get("access_token") if isinstance(payload, dict) else None
         if not isinstance(token, str) or not token:
-            raise NoAnswer(f"HTTP 200 from the token service {realm} without a token")
+            raise NoAnswer(f"HTTP 200 from the token service {peer_text(realm)} without a token")
         return token
 
     def _get(self, url: str, accept: Optional[str] = None) -> tuple:
@@ -453,7 +460,7 @@ class Repository:
         except NoAnswer:
             raise
         except (*TRANSPORT_ERRORS, RecursionError) as exc:
-            raise NoAnswer(f"no answer from {self.host}: {type(exc).__name__}: {exc}") from exc
+            raise NoAnswer(f"no answer from {self.host}: {transport_error_text(exc, with_type=True)}") from exc
 
     def manifest(self, reference: str) -> Optional[Manifest]:
         """The manifest *reference* (tag or digest) names; None only when the
@@ -468,7 +475,7 @@ class Repository:
         content_type = _content_type(reply)
         if content_type not in MANIFEST_TYPES:
             raise NoAnswer(f"{where}: HTTP 200 but not a manifest "
-                           f"(Content-Type {content_type or 'absent'})")
+                           f"(Content-Type {peer_text(content_type) or 'absent'})")
         if len(body) > MAX_MANIFEST_BYTES:
             raise NoAnswer(f"{where}: a {len(body)}-byte manifest is not read")
         algorithm, colon, _ = reference.partition(":")
@@ -477,7 +484,7 @@ class Repository:
                 raise NoAnswer(f"{where}: HTTP 200 for a different manifest")
         claimed = reply.get("Docker-Content-Digest")
         if claimed and _digest_of(claimed.partition(":")[0], body) != claimed:
-            raise NoAnswer(f"{where}: the body's digest is not the {claimed} the registry names")
+            raise NoAnswer(f"{where}: the body's digest is not the {peer_text(claimed)} the registry names")
         try:
             document = json.loads(body)
         except (ValueError, RecursionError) as exc:
@@ -528,6 +535,6 @@ class Repository:
                 return tags
             url = urllib.parse.urljoin(f"https://{self.host}/", match.group(1))
             if urllib.parse.urlsplit(url).netloc != self.host or not url.startswith("https://"):
-                raise NoAnswer(f"{self.host}/{self.repository} tags: next page {url} "
+                raise NoAnswer(f"{self.host}/{self.repository} tags: next page {peer_text(url)} "
                                f"is not on the registry")
         raise NoAnswer(f"{self.host}/{self.repository} tags: more than {MAX_TAG_PAGES} pages")

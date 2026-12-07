@@ -86,6 +86,7 @@ import _waveform_lib as wf  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report, encode_json  # noqa: E402
 from _lib_io import OutputWriteError, safe_label  # noqa: E402  (#1789; #3276)
 from _lib_io import write_operator_output  # noqa: E402  (#3107 ④)
+from _lib_label import peer_text  # noqa: E402  (#4626)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_validation import url_type  # noqa: E402  (#3528)
 from _lib_validation import operator_file_type  # noqa: E402  (#3107 ④)
@@ -132,6 +133,18 @@ RESERVED_LABEL_KEYS = ("waveform_signature", "waveform_variant", "series")
 # 引擎預設偶然）；e2e 鏈式 case 把此行為釘成 regression。
 REMOTE_WRITE_FLUSH_INTERVAL_S = 1
 DEFAULT_RULES_DELAY_S = 6
+
+
+#: How much of a harness assertion is kept at each end (#4626): vm_harness
+#: quotes vmalert's stderr up to its last 1500 characters.
+ASSERTION_HEAD, ASSERTION_TAIL = 200, 1600
+
+
+def _head_and_tail(text: str) -> str:
+    """*text* with its middle cut when longer than both ends together."""
+    if len(text) <= ASSERTION_HEAD + ASSERTION_TAIL:
+        return text
+    return f"{text[:ASSERTION_HEAD]} … {text[-ASSERTION_TAIL:]}"
 
 
 class InjectError(Exception):
@@ -747,7 +760,17 @@ def main() -> "int | Report":
         report = run_pipeline(args, pack, parsed_rules)
     except (InjectError, AssertionError, OSError, ValueError, KeyError,
             subprocess.TimeoutExpired, http.client.HTTPException) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        # A failed request's text is the peer's: cleaned and cut (#4626). A
+        # harness assertion quotes VictoriaMetrics too (a whole error answer)
+        # but vmalert's fatal cause is at the tail of the stderr it quotes:
+        # its head and its tail are kept, the middle cut.
+        if isinstance(exc, (InjectError, subprocess.TimeoutExpired)):
+            said = str(exc)     # our own words: a timeout names its argv, the cause last
+        elif isinstance(exc, AssertionError):
+            said = _head_and_tail(str(exc))
+        else:
+            said = peer_text(exc)
+        print(f"ERROR: {said}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
     # 聚合型規則剝除 identity labels 的開火進 unattributed——顯性警告、不只藏在
