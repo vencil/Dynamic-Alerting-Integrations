@@ -560,3 +560,66 @@ def test_client_gos_fatal_log_line_is_not_kubectls_message():
     assert lk.kubectl_message("F1207 00:30:01.945580   31901 helpers.go:118] fatal\n"
                               "Error from server (BadRequest): denied") == (
         "Error from server (BadRequest): denied")
+
+
+_PLUGIN_THEN_LOG = ("Error from server (Conflict): printed by a credential plugin\n"
+                    "E1206 10:00:00.000000   123 memcache.go:265] couldn't get group list\n")
+
+
+@pytest.mark.parametrize("stderr, answer", [
+    ("Error from server (Conflict): the object has been modified\n",
+     "Error from server (Conflict): the object has been modified"),
+    (_PLUGIN_THEN_LOG + "Error from server (NotFound): x\n", "Error from server (NotFound): x"),
+    (_PLUGIN_THEN_LOG + "Unable to connect to the server: EOF\n", None),
+    ("The connection to the server h:6443 was refused\n", None),
+    ("", None),
+    # #4640 review: a 422, printed by kubectl's checkErr without "Error from server"
+    ('The ConfigMap "c" is invalid: []: Too long: must have at most 1048576 bytes\n',
+     'The ConfigMap "c" is invalid: []: Too long: must have at most 1048576 bytes'),
+    ("The request is invalid: spec: Required value\n", "The request is invalid: spec: Required value"),
+])
+def test_cluster_answer_is_read_after_client_gos_last_log_line(stderr, answer):
+    """#4640: the reason of an answer (409, 404) is read off the cluster's
+    own line, where `environment_failure` reads it — not off a plugin's
+    stderr in front of client-go's log."""
+    assert lk.cluster_answer(stderr) == answer
+
+
+@pytest.mark.parametrize("stderr", [
+    'The token "abc" is invalid, refreshing\nUnable to connect to the server: EOF\n',
+    "E1206 10:00:00.000000   1 memcache.go:265] x\nUnable to connect to the server: getting "
+    "credentials: exec: not found\nThe request is invalid without kubelogin; install it\n",
+])
+def test_a_422_form_that_is_not_kubectls_first_line_is_not_an_answer(stderr):
+    """#4640 review: the 422 forms are plain English — only kubectl's own
+    first line counts, not a plugin's prose before it or an install hint after."""
+    assert lk.cluster_answer(stderr) is None
+    assert lk.environment_failure(stderr) is not None
+
+
+@pytest.mark.parametrize("stderr, answer", [
+    ('Warning: policy p is in Warn mode: x\nThe ConfigMap "c" is invalid: []: Too long\n',
+     'The ConfigMap "c" is invalid: []: Too long'),
+    ("\x1b[33;1mWarning:\x1b[0m unknown field \"spec.x\"\nThe request is invalid\n",
+     "The request is invalid"),
+    ('The token "abc" is invalid, refreshing\n'
+     "Error from server (Conflict): the object has been modified\n",
+     "Error from server (Conflict): the object has been modified"),
+])
+def test_a_422_after_the_servers_warnings_and_an_answer_after_prose(stderr, answer):
+    """#4640 review 3: the server's `Warning:` lines come before kubectl's
+    message, so a 422 after them is still its first line; prose shaped like
+    a 422 does not hide the cluster's answer after it."""
+    assert lk.cluster_answer(stderr) == answer
+    assert lk.environment_failure(stderr) is None
+
+
+def test_a_422_is_the_cluster_refusing_not_the_environment():
+    assert lk.environment_failure('The ConfigMap "c" is invalid: x\n') is None
+    assert lk.environment_failure("The request is invalid\n") is None
+
+
+def test_unreachable_warns_of_an_applied_step_on_a_write_only():
+    assert "may have been applied" in lk.environment_failure_text("unreachable", write=True)
+    assert "may have been applied" not in lk.environment_failure_text("unreachable", write=False)
+    assert lk.environment_failure_text("refused", write=False) == lk.ENVIRONMENT_FAILURE_TEXT["refused"]

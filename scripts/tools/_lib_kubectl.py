@@ -57,9 +57,9 @@ uncaught, ``run()`` ends the process at rc 2 with one ``ERROR:`` line.
 A write that exits non-zero is the caller's to judge, but not every such
 exit is the cluster refusing the change: ``environment_failure`` tells,
 from kubectl's own message (``kubectl_message``), an answer the cluster gave
-(``Error from server …``) from no answer at all — not reached, not
-authenticated, no usable kubeconfig — or an RBAC refusal: the caller's
-environment, a caller error (rc 2) (#4621).
+(``Error from server …``, or a 422's ``The … is invalid``) from no answer at
+all — not reached, not authenticated, no usable kubeconfig — or an RBAC
+refusal: the caller's environment, a caller error (rc 2) (#4621).
 """
 from __future__ import annotations
 
@@ -142,8 +142,9 @@ def _last_line(text: str) -> str:
 
 
 #: #4621: the cluster's answer, in kubectl's words — `Error from server
-#: (<Reason>): <message>` or `Error from server: <message>`, the one form
-#: kubectl gives an API status in. A kubectl that exited non-zero with no such
+#: (<Reason>): <message>` or `Error from server: <message>` — or, for a 422,
+#: `The <Kind> "<name>" is invalid: …` / `The request is invalid…`, which
+#: kubectl's checkErr prints without that prefix (#4640). A kubectl that exited non-zero with no such
 #: line got no answer from the cluster about the change: everything else it
 #: writes is about the caller's side — measured on kubectl v1.37.1: a closed
 #: port, a name that does not resolve, a TLS error, a credential plugin that
@@ -156,6 +157,15 @@ _CLUSTER_ANSWER = re.compile(
     # #4621 review: a group-version's discovery that fails with a 5xx/403
     # reads as a resource type the server does not have — its answer too
     r'Error from server\b|error: the server doesn\'t have a resource type ')
+
+#: #4640: a 422 is printed by kubectl's checkErr without "Error from server" —
+#: `The request is invalid[: <message>]`, or `The <Kind> "<name>" is invalid:
+#: <causes>` (kubectl pkg/cmd/util/helpers.go checkErr). Plain English, so it
+#: is the answer only as the first line of kubectl's own message (checkErr
+#: prints one message, last; the server's `Warning:` lines may come first)
+#: with no other answer or no-answer message after it: not a line of a
+#: plugin's prose in front, or of an install hint.
+_INVALID_ANSWER = re.compile(r'The request is invalid\b|The \S* "(?:[^"\\]|\\.)*" is invalid\b')
 
 #: The one answer from the cluster that is the caller's environment: RBAC, in
 #: the authorizer's own words, `Error from server (Forbidden): <resource>[
@@ -190,6 +200,15 @@ ENVIRONMENT_FAILURE_TEXT = {
     "forbidden": "RBAC refused this identity",
     "no_answer": "kubectl got no answer from the cluster about this step",
 }
+
+def environment_failure_text(kind: str, *, write: bool) -> str:
+    """What *kind* says before kubectl's own words. ``unreachable`` warns that
+    a step may have been applied only for a write: a read changes nothing
+    (#4640 review)."""
+    if kind == "unreachable" and not write:
+        return "kubectl got no answer from the cluster"
+    return ENVIRONMENT_FAILURE_TEXT[kind]
+
 
 #: client-go's log line (klog's header: severity, MMDD, time, pid, file:line]).
 #: A value with a line break is logged as `key=<`, its lines indented by a
@@ -232,6 +251,31 @@ def kubectl_message(stderr: str, limit: int = 4000) -> str:
     return printable_stderr("\n".join(_own_lines(stderr)).strip(), limit)
 
 
+#: A warning the server sent with its answer, as client-go's warning writer
+#: prints it before kubectl's message (rest/warnings.go: `Warning: <msg>`,
+#: the word in bold yellow on a terminal) — not the first line of the message.
+_WARNING_LINE = re.compile(r"(?:\x1b\[33;1m)?Warning:(?:\x1b\[0m)? ")
+
+
+def _first_answer(lines: "list[str]") -> Optional[str]:
+    own = [line for line in lines if line.strip() and not _WARNING_LINE.match(line)]
+    if (own and _INVALID_ANSWER.match(own[0])
+            and not any(p.match(line) for line in own[1:]
+                        for p in (_CLUSTER_ANSWER, *(p for _, p in ENVIRONMENT_FAILURES)))):
+        return own[0]
+    return next((line for line in lines if _CLUSTER_ANSWER.match(line)), None)
+
+
+def cluster_answer(stderr: str) -> Optional[str]:
+    """The cluster's answer on *stderr* (``Error from server …``, its first
+    line), read after client-go's last log line as ``environment_failure``
+    reads it — a credential plugin's stderr before that line is not the
+    cluster's (#4621 review) — else None. Its reason (``(Conflict)``,
+    ``(NotFound)``) is read here, not anywhere in the text."""
+    lines, start = _split_lines(stderr)
+    return _first_answer(lines[start:])
+
+
 def environment_failure(stderr: str) -> Optional[str]:
     """The kind of caller-environment failure a kubectl that exited non-zero
     names — None when the cluster answered and refused (`_CLUSTER_ANSWER`,
@@ -247,7 +291,7 @@ def environment_failure(stderr: str) -> Optional[str]:
     its stderr stays in front of kubectl's message."""
     lines, start = _split_lines(stderr)
     lines = lines[start:]
-    answer = next((line for line in lines if _CLUSTER_ANSWER.match(line)), None)
+    answer = _first_answer(lines)
     if answer is not None:
         return "forbidden" if _RBAC_REFUSAL.match(answer) else None
     for line in reversed(lines):

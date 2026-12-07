@@ -267,6 +267,18 @@ class TestRunKubectl:
         assert msg == (f'Error from server ({code}): admission webhook "x" denied the request:\n'
                        "[c1] a\n[c2] no?[2J")
 
+    @pytest.mark.parametrize("stderr", [
+        'The Job "shadow-monitor" is invalid: spec.template: Invalid value: "x": immutable',
+        "The request is invalid: spec: Required value",
+    ], ids=["422-kind", "422-request"])
+    def test_a_422_is_a_refusal_the_cluster_gave(self, monkeypatch, stderr):
+        """#4640：kubectl 印 422 不加 `Error from server`（checkErr 的
+        `The <Kind> "<name>" is invalid`／`The request is invalid`）；它仍是叢集
+        的回答，exit 1——先前被當成「沒有回答」而 exit 2。"""
+        _kubectl(monkeypatch, lambda cmd, **kw: (1, "", stderr + "\n"))
+        ok, msg = ct._run_kubectl(["delete", "job", "shadow-monitor"])
+        assert not ok and msg == stderr
+
     @pytest.mark.parametrize("stderr, rc", [
         ("The connection to the server 127.0.0.1:6443 was refused - did you specify the right "
          "host or port?", 2),

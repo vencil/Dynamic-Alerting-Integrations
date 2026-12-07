@@ -59,7 +59,6 @@ import contextlib
 import hashlib
 import re
 import signal
-import subprocess
 import time
 import sys
 import json
@@ -76,6 +75,7 @@ import _lib_confedit  # noqa: E402  (ADR-036 §2, #3206: Go writes the key's tex
 from _lib_consumer_read import binary_data_bytes  # noqa: E402  (#3461: the one binaryData decode)
 import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906: parse-tree's selection)
 import _lib_parse_tree  # noqa: E402
+import _lib_kubectl  # noqa: E402  (the one place that starts kubectl)
 from _threshold_alerts import alerts_for_key  # noqa: E402
 
 LEGACY_KEY = "config.yaml"
@@ -222,22 +222,48 @@ class _Unparseable(ConfigMapShapeError):
     """Locating skips a key whose read raises this."""
 
 
-class KubectlError(Exception):
-    """kubectl could not be run, failed, or printed something that is not JSON."""
+class KubectlError(_lib_kubectl.KubectlError):
+    """kubectl could not be run, failed, or printed something that is not
+    JSON. ``stderr`` is kubectl's whole stderr when it exited non-zero."""
+
+
+#: How long one kubectl call may take.
+KUBECTL_TIMEOUT_S = 60
 
 
 def run_cmd(cmd):
-    """Execute a command safely using list arguments (no shell=True)."""
-    if isinstance(cmd, str):
-        import shlex
-        cmd = shlex.split(cmd)
+    """kubectl's stdout (stripped) once it answered with rc 0, else
+    KubectlError. *cmd* is ``["kubectl", <verb>, *args]``; kubectl is
+    started by ``_lib_kubectl.kubectl_run``, the one place that starts it
+    (#4640). The error's message is kubectl's own words made printable —
+    client-go's log lines dropped, control characters replaced
+    (``kubectl_message``) — led by the kind of no-answer
+    (``environment_failure``) when the cluster gave none; ``stderr`` keeps
+    the whole stderr."""
+    if not isinstance(cmd, (list, tuple)) or len(cmd) < 2 or cmd[0] != "kubectl":
+        raise ValueError(f"run_cmd runs kubectl: {cmd!r}")
+    what = "`" + " ".join(cmd) + "`"
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise KubectlError(f"Error executing: {' '.join(cmd)}\n{exc}") from exc
-    if result.returncode != 0:
-        raise KubectlError(f"Error executing: {' '.join(cmd)}\n{result.stderr}")
-    return result.stdout.strip()
+        proc = _lib_kubectl.kubectl_run(cmd[1], cmd[2:], timeout=KUBECTL_TIMEOUT_S,
+                                        what=what)
+    except _lib_kubectl.KubectlError as exc:
+        raise KubectlError(str(exc)) from exc
+    if proc.returncode != 0:
+        raise kubectl_failed(cmd, proc.returncode, proc.stderr)
+    return proc.stdout.strip()
+
+
+def kubectl_failed(cmd, returncode, stderr):
+    """The KubectlError for *cmd* exiting *returncode* with *stderr* (see
+    `run_cmd`). A `get` is a read: an unreachable cluster changed nothing."""
+    what = "`" + " ".join(cmd) + "`"
+    kind = _lib_kubectl.environment_failure(stderr)
+    lead = (": " + _lib_kubectl.environment_failure_text(kind, write=cmd[1] != "get")
+            if kind else "")
+    said = _lib_kubectl.kubectl_message(stderr) or "no message on stderr"
+    error = KubectlError(f"{what} failed (exit {returncode}){lead}\n{said}")
+    error.stderr = stderr
+    return error
 
 
 def _mountable(key):
@@ -708,9 +734,9 @@ def _http_404(exc):
     `Error from server (NotFound): the server could not find the requested
     resource`; the apiserver's own NotFound (e.g. the pod is gone) carries
     a Status message naming the object instead, so it does not match."""
-    text = str(exc)
-    return ("(NotFound)" in text
-            and "the server could not find the requested resource" in text)
+    answer = _lib_kubectl.cluster_answer(exc.stderr or str(exc)) or ""
+    return answer.startswith("Error from server (NotFound): the server could "
+                             "not find the requested resource")
 
 
 # #4594: what a failed pods/proxy (or pod list) read most likely means, read
@@ -755,7 +781,10 @@ def _unreachable_hint(text, namespace, port, proxied=True):
 
 
 def _unreachable(prefix, exc, namespace, port, proxied=True):
-    hint = _unreachable_hint(str(exc), namespace, port, proxied)
+    # The cluster's answer only, as for 409 / 404: a credential plugin's
+    # stderr in front of client-go's log is not it (#4640 review).
+    answer = _lib_kubectl.cluster_answer(getattr(exc, "stderr", "") or str(exc)) or ""
+    hint = _unreachable_hint(answer, namespace, port, proxied)
     return ExporterUnreachable(f"{prefix}: {exc}" + (f"\n{hint}" if hint else ""))
 
 
@@ -1134,7 +1163,8 @@ def _kubectl_patch(patch_data, resource_version):
                            "-n", _CM_NS, "--type", "merge",
                            "--patch-file", temp_path, "-o", "json"])
         except KubectlError as exc:
-            if "(Conflict)" in str(exc):
+            answer = _lib_kubectl.cluster_answer(exc.stderr or str(exc)) or ""
+            if answer.startswith("Error from server (Conflict)"):
                 raise PatchConflict(str(exc)) from exc
             raise
         try:

@@ -160,7 +160,7 @@ MIGRATED: dict[Key, int] = {
     ("scripts/tools/ops/generator_service.py", "amtool"): 2,
     # #3539: kubectl is started in one place — `_lib_kubectl.kubectl_run`,
     # which locates and runs it here (a proof per verb) — for reads and
-    # writes alike. patch_config's sites are the ones left.
+    # writes alike. patch_config's argv lists are NOT_CALLS since #4640.
     ("scripts/tools/_lib_kubectl.py", "kubectl"): 2,
     ("scripts/ops/bench_synth_tenants.py", "kubectl"): 1,
     ("scripts/ops/configmap_assemble.py", "kubectl"): 1,
@@ -182,6 +182,9 @@ NOT_CALLS: dict[Key, str] = {
         "a data tuple (prerequisite name, env var, description), not argv",
     ("scripts/tools/ops/init_project.py", "kubectl"):
         "a data tuple (prerequisite name, env var, description), not argv",
+    ("scripts/tools/ops/patch_config.py", "kubectl"):
+        "argv lists handed to run_cmd, which starts kubectl through "
+        "_lib_kubectl.kubectl_run (#4640)",
 }
 
 

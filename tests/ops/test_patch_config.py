@@ -7,10 +7,11 @@
   3. find_affected_alerts() — Alert 影響分析
   4. print_diff() — 格式化輸出
   5. patch_legacy() / patch_multifile() — 實際 patch 邏輯
-  6. run_cmd() — 指令執行
+  6. run_cmd() — kubectl 經 _lib_kubectl 執行、錯誤訊息可印（#4640）
 """
 
 import json
+import os
 from unittest import mock
 
 import pytest
@@ -164,25 +165,166 @@ class TestPrintDiff:
 # run_cmd
 # ---------------------------------------------------------------------------
 
+_KLOG = "E1206 10:00:00.000000   123 memcache.go:265] couldn't get group list\n"
+
+
+@pytest.fixture
+def kubectl(tmp_path, monkeypatch):
+    """A `kubectl` on PATH that prints *stderr* and *stdout* and exits *rc*;
+    returns a setter. The argv it was given is written to `argv`."""
+    if os.name != "posix":
+        pytest.skip("a #!/bin/sh fake kubectl needs POSIX")
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    out, err, argv = tmp_path / "out", tmp_path / "err", tmp_path / "argv"
+    script = bindir / "kubectl"
+    script.write_text(
+        f'#!/bin/sh\nprintf "%s\\n" "$@" > "{argv}"\ncat "{out}"\ncat "{err}" >&2\n'
+        'exit "$(cat "$0.rc")"\n', encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ.get('PATH', '')}")
+
+    def set_(rc=0, stdout="", stderr=""):
+        out.write_text(stdout, encoding="utf-8")
+        err.write_text(stderr, encoding="utf-8")
+        (bindir / "kubectl.rc").write_text(str(rc), encoding="utf-8")
+        return argv
+    return set_
+
+
 class TestRunCmd:
-    """run_cmd() 測試。"""
+    """run_cmd(): kubectl through `_lib_kubectl.kubectl_run` (#4640)."""
 
-    def test_success(self):
-        result = pc.run_cmd(["echo", "hello"])
-        assert result == "hello"
+    def test_answer_is_stdout_stripped(self, kubectl):
+        argv = kubectl(stdout="  {}\n")
+        assert pc.run_cmd(["kubectl", "get", "configmap", "x"]) == "{}"
+        assert argv.read_text(encoding="utf-8").split() == ["get", "configmap", "x"]
 
-    def test_string_input_converts(self):
-        """String input should be split via shlex."""
-        result = pc.run_cmd("echo hello")
-        assert result == "hello"
+    def test_only_kubectl_argv(self):
+        for cmd in ("kubectl get pods", ["echo", "hi"], ["kubectl"]):
+            with pytest.raises(ValueError):
+                pc.run_cmd(cmd)
 
-    def test_failure_raises(self):
-        with pytest.raises(pc.KubectlError):
-            pc.run_cmd(["false"])
+    def test_not_on_path_is_kubectl_error(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("PATH", str(tmp_path))
+        with pytest.raises(pc.KubectlError, match="kubectl is not available"):
+            pc.run_cmd(["kubectl", "get", "pods"])
 
-    def test_missing_binary_raises(self):
-        with pytest.raises(pc.KubectlError):
-            pc.run_cmd(["/nonexistent/kubectl-for-test"])
+    def test_failure_is_printable_and_without_client_go_log(self, kubectl):
+        kubectl(rc=1, stderr=_KLOG + "error: failed\x1b[2J\x1b]0;pwned\x07\n")
+        with pytest.raises(pc.KubectlError) as e:
+            pc.run_cmd(["kubectl", "get", "pods"])
+        text = str(e.value)
+        assert "\x1b" not in text and "\x07" not in text, repr(text)
+        assert "error: failed?[2J?]0;pwned?" in text, repr(text)
+        assert "memcache.go" not in text, repr(text)
+        assert "memcache.go" in e.value.stderr  # the whole stderr is kept
+
+    @pytest.mark.parametrize("stderr, lead", [
+        (_KLOG + "The connection to the server 10.0.0.1:6443 was refused - did you "
+         "specify the right host or port?\n", "kubectl could not connect to the cluster"),
+        ('Error from server (Forbidden): configmaps "threshold-config" is forbidden: '
+         'User "u" cannot get resource "configmaps"\n', "RBAC refused this identity"),
+    ])
+    def test_failure_names_the_environment_kind(self, kubectl, stderr, lead):
+        kubectl(rc=1, stderr=stderr)
+        with pytest.raises(pc.KubectlError, match=f"failed \\(exit 1\\): {lead}"):
+            pc.run_cmd(["kubectl", "get", "configmap", "x"])
+
+    def test_cluster_refusal_has_no_environment_lead(self, kubectl):
+        kubectl(rc=1, stderr='Error from server (Invalid): bad\n')
+        with pytest.raises(pc.KubectlError) as e:
+            pc.run_cmd(["kubectl", "patch", "configmap", "x"])
+        assert str(e.value).splitlines()[0].endswith("failed (exit 1)"), str(e.value)
+
+
+class TestClusterAnswerOnly:
+    """409 and the pod's 404 are read off the cluster's answer, not off a
+    credential plugin's stderr printed before client-go's log (#4640)."""
+
+    PLUGIN = "plugin says: Error from server (Conflict): not the cluster\n" + _KLOG
+
+    def test_conflict_from_the_answer(self, kubectl, tmp_path):
+        kubectl(rc=1, stderr='Error from server (Conflict): Operation cannot be fulfilled\n')
+        with pytest.raises(pc.PatchConflict):
+            pc._kubectl_patch({"data": {}}, "1")
+
+    def test_conflict_in_plugin_stderr_is_not_a_conflict(self, kubectl):
+        kubectl(rc=1, stderr=self.PLUGIN + "Unable to connect to the server: EOF\n")
+        with pytest.raises(pc.KubectlError) as e:
+            pc._kubectl_patch({"data": {}}, "1")
+        assert not isinstance(e.value, pc.PatchConflict)
+
+    def test_not_found_in_plugin_stderr_is_not_a_404(self):
+        exc = pc.KubectlError("x")
+        exc.stderr = ("Error from server (NotFound): the server could not find "
+                      "the requested resource\n" + _KLOG
+                      + "Unable to connect to the server: EOF\n")
+        assert not pc._http_404(exc)
+        exc.stderr = _KLOG + ("Error from server (NotFound): the server could not "
+                              "find the requested resource\n")
+        assert pc._http_404(exc)
+
+
+class TestReviewOfRunCmd:
+    """#4640 review: what the lead says, the 422 form, the hint's source, and
+    kubectl reached through run_cmd only."""
+
+    UNREACHABLE = _KLOG + "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout\n"
+
+    def test_a_read_that_got_no_answer_does_not_say_it_may_have_applied(self):
+        read = str(pc.kubectl_failed(["kubectl", "get", "configmap", "x"], 1, self.UNREACHABLE))
+        write = str(pc.kubectl_failed(["kubectl", "patch", "configmap", "x"], 1, self.UNREACHABLE))
+        assert "may have been applied" not in read, read
+        assert "kubectl got no answer from the cluster" in read, read
+        assert "may have been applied" in write, write
+
+    def test_a_422_is_the_clusters_answer(self):
+        e = pc.kubectl_failed(["kubectl", "patch", "configmap", "x"], 1,
+                              'The ConfigMap "x" is invalid: []: Too long: must have at '
+                              'most 1048576 bytes\n')
+        assert str(e).splitlines()[0].endswith("failed (exit 1)"), str(e)
+
+    def test_rbac_hint_reads_the_clusters_answer_only(self):
+        plugin = ("plugin: Error from server (Forbidden): secrets is forbidden\n" + _KLOG
+                  + "Unable to connect to the server: getting credentials: exec: exit 1\n")
+        exc = pc.kubectl_failed(["kubectl", "get", "--raw", "/x"], 1, plugin)
+        assert "hint:" not in str(pc._unreachable("pod p", exc, "ns", "8080"))
+        rbac = pc.kubectl_failed(["kubectl", "get", "--raw", "/x"], 1,
+                                 'Error from server (Forbidden): pods "p" is forbidden: '
+                                 'User "u" cannot get resource "pods/proxy"\n')
+        assert "RBAC refused" in str(pc._unreachable("pod p", rbac, "ns", "8080"))
+
+    def test_kubectl_is_reached_through_run_cmd_only(self):
+        """test_engine_call_sites counts patch_config's `["kubectl", ...]`
+        lists as NOT_CALLS: this is what keeps each of them an argument of
+        run_cmd, and the module off subprocess."""
+        import ast
+        tree = ast.parse(open(pc.__file__, encoding="utf-8").read())
+        imported = {a.name.split(".")[0] for n in ast.walk(tree)
+                    if isinstance(n, (ast.Import, ast.ImportFrom))
+                    for a in (n.names if isinstance(n, ast.Import)
+                              else [ast.alias(n.module or "")])}
+        assert not imported & {"subprocess", "asyncio", "pty"}, imported
+        assert not any(isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+                       and n.value.id == "os" and (n.attr in ("system", "popen")
+                                                   or n.attr.startswith(("exec", "spawn")))
+                       for n in ast.walk(tree))
+        args = {id(c.args[0]) for c in ast.walk(tree)
+                if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
+                and c.func.id == "run_cmd" and c.args}
+        heads = [n for n in ast.walk(tree) if isinstance(n, ast.List) and n.elts
+                 and isinstance(n.elts[0], ast.Constant) and n.elts[0].value == "kubectl"]
+        assert len(heads) == 5 and all(id(n) in args for n in heads), len(heads)
+        # ...and run_cmd itself starts kubectl through _lib_kubectl, with no
+        # module's `subprocess` reached as an attribute (#4640 review).
+        assert not any(isinstance(n, ast.Attribute) and n.attr == "subprocess"
+                       for n in ast.walk(tree))
+        body = next(n for n in tree.body
+                    if isinstance(n, ast.FunctionDef) and n.name == "run_cmd")
+        assert any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                   and c.func.attr == "kubectl_run" and isinstance(c.func.value, ast.Name)
+                   and c.func.value.id == "_lib_kubectl" for c in ast.walk(body))
 
 
 # ---------------------------------------------------------------------------
