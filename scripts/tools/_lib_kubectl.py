@@ -162,8 +162,9 @@ _CLUSTER_ANSWER = re.compile(
 #: `The request is invalid[: <message>]`, or `The <Kind> "<name>" is invalid:
 #: <causes>` (kubectl pkg/cmd/util/helpers.go checkErr). Plain English, so it
 #: is the answer only as the first line of kubectl's own message (checkErr
-#: prints one message, last) with no no-answer message after it: not a line
-#: of a plugin's prose in front, or of an install hint.
+#: prints one message, last; the server's `Warning:` lines may come first)
+#: with no other answer or no-answer message after it: not a line of a
+#: plugin's prose in front, or of an install hint.
 _INVALID_ANSWER = re.compile(r'The request is invalid\b|The \S* "(?:[^"\\]|\\.)*" is invalid\b')
 
 #: The one answer from the cluster that is the caller's environment: RBAC, in
@@ -250,11 +251,17 @@ def kubectl_message(stderr: str, limit: int = 4000) -> str:
     return printable_stderr("\n".join(_own_lines(stderr)).strip(), limit)
 
 
+#: A warning the server sent with its answer, as client-go's warning writer
+#: prints it before kubectl's message (rest/warnings.go: `Warning: <msg>`,
+#: the word in bold yellow on a terminal) — not the first line of the message.
+_WARNING_LINE = re.compile(r"(?:\x1b\[33;1m)?Warning:(?:\x1b\[0m)? ")
+
+
 def _first_answer(lines: "list[str]") -> Optional[str]:
-    own = [line for line in lines if line.strip()]
+    own = [line for line in lines if line.strip() and not _WARNING_LINE.match(line)]
     if (own and _INVALID_ANSWER.match(own[0])
             and not any(p.match(line) for line in own[1:]
-                        for _, p in ENVIRONMENT_FAILURES)):
+                        for p in (_CLUSTER_ANSWER, *(p for _, p in ENVIRONMENT_FAILURES)))):
         return own[0]
     return next((line for line in lines if _CLUSTER_ANSWER.match(line)), None)
 

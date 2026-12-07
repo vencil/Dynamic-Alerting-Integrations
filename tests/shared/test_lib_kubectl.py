@@ -597,6 +597,23 @@ def test_a_422_form_that_is_not_kubectls_first_line_is_not_an_answer(stderr):
     assert lk.environment_failure(stderr) is not None
 
 
+@pytest.mark.parametrize("stderr, answer", [
+    ('Warning: policy p is in Warn mode: x\nThe ConfigMap "c" is invalid: []: Too long\n',
+     'The ConfigMap "c" is invalid: []: Too long'),
+    ("\x1b[33;1mWarning:\x1b[0m unknown field \"spec.x\"\nThe request is invalid\n",
+     "The request is invalid"),
+    ('The token "abc" is invalid, refreshing\n'
+     "Error from server (Conflict): the object has been modified\n",
+     "Error from server (Conflict): the object has been modified"),
+])
+def test_a_422_after_the_servers_warnings_and_an_answer_after_prose(stderr, answer):
+    """#4640 review 3: the server's `Warning:` lines come before kubectl's
+    message, so a 422 after them is still its first line; prose shaped like
+    a 422 does not hide the cluster's answer after it."""
+    assert lk.cluster_answer(stderr) == answer
+    assert lk.environment_failure(stderr) is None
+
+
 def test_a_422_is_the_cluster_refusing_not_the_environment():
     assert lk.environment_failure('The ConfigMap "c" is invalid: x\n') is None
     assert lk.environment_failure("The request is invalid\n") is None
