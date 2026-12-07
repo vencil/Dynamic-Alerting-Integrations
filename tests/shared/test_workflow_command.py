@@ -29,6 +29,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts" / "tools"))
 
+from _tree import repo_files  # noqa: E402
 import _lib_compat  # noqa: E402
 from _lib_compat import format_workflow_command, workflow_command  # noqa: E402
 
@@ -118,13 +119,15 @@ def command_literals(source: str) -> list[int]:
 
 
 def _sources():
-    for top in ("scripts", "components"):
-        for path in sorted((REPO / top).rglob("*.py")):
-            rel = path.relative_to(REPO).as_posix()
-            parts = path.relative_to(REPO).parts
-            if "tests" in parts or path.name.startswith("test_") or "node_modules" in parts:
-                continue
-            yield rel, path
+    """Tracked and untracked-not-ignored .py under scripts/ and components/
+    (`repo_files`: an ignored scratch file is not a source), tests excluded."""
+    for path in repo_files(".py"):
+        parts = path.relative_to(REPO).parts
+        if parts[0] not in ("scripts", "components"):
+            continue
+        if "tests" in parts or path.name.startswith("test_"):
+            continue
+        yield path.relative_to(REPO).as_posix(), path
 
 
 def test_the_scanner_sees_a_planted_literal():

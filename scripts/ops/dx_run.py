@@ -43,7 +43,6 @@ from pathlib import Path
 # #3579: the run() exit (_lib_exitcodes, with _lib_compat) lives in scripts/tools/.
 # Appended, so a copy beside this file (one directory holding all three) wins.
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "tools"))
-import _lib_compat  # noqa: E402  (#4626: write_output_bytes; installs the output filter)
 
 #: dx-run's own failures (no docker, the container not running, the doctor's
 #: missing set, docker exec failing, an exit status that cannot be read back)
@@ -311,6 +310,7 @@ def cmd_run(cmd: list[str], detach: bool = False) -> int:
         return EXIT_ENV
     # The command's own bytes, through the output filter (#4626): its escape
     # sequences (colour included) print as `?`.
+    import _lib_compat  # #4626; loaded already by _lib_exitcodes, which installed the filter
     _lib_compat.write_output_bytes(cat.stdout)
     rc_cat = subprocess.run(
         ["docker", "exec", name, "cat", out_path_in_container + ".rc"],

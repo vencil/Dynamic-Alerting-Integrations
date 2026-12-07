@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from _gha_runner import legacy_commands, runner_commands  # noqa: E402  (tests/shared on sys.path)
+from _tree import repo_files  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
@@ -148,15 +149,15 @@ def test_the_scanner_sees_a_planted_buffer_write():
 
 def test_no_write_past_the_filter():
     offenders = []
-    for top in ("scripts", "components"):
-        for path in sorted((REPO / top).rglob("*.py")):
-            rel = path.relative_to(REPO).as_posix()
-            if ("tests" in path.relative_to(REPO).parts or path.name.startswith("test_")
-                    or "node_modules" in rel or rel in _OWNERS):
-                continue
-            lines = stream_buffer_uses(path.read_text(encoding="utf-8"))
-            if lines:
-                offenders.append(f"{rel}:{','.join(map(str, lines))}")
+    for path in repo_files(".py"):  # an ignored scratch file is not a source
+        parts = path.relative_to(REPO).parts
+        rel = path.relative_to(REPO).as_posix()
+        if (parts[0] not in ("scripts", "components") or "tests" in parts
+                or path.name.startswith("test_") or rel in _OWNERS):
+            continue
+        lines = stream_buffer_uses(path.read_text(encoding="utf-8"))
+        if lines:
+            offenders.append(f"{rel}:{','.join(map(str, lines))}")
     assert not offenders, (
         "a write to sys.stdout/sys.stderr's buffer skips the output filter (#4626); "
         "use _lib_compat.write_output_bytes:\n  " + "\n  ".join(offenders))
