@@ -1484,3 +1484,67 @@ def test_an_atomic_only_batch_judges_the_directory_of_an_existing_file(tmp_path,
     assert "atomically" in str(info.value) and str(second) in str(info.value)
     assert first.read_bytes() == _STALE
     assert check_writable_artifact(second) == str(second)
+
+
+def _sticky(monkeypatch, tmp_path: Path, euid_is: str, sticky: bool = True):
+    """A file in a sticky directory (*sticky*), with the effective uid made
+    *euid_is*: ``"other"`` (owns neither), ``"file"`` (owns the file, not the
+    directory), ``"dir"`` (owns the directory, not the file) or ``"root"``
+    (owns neither). Uid and owners are faked — ``geteuid`` and the
+    ``st_uid`` that ``os.stat``/``os.lstat`` report for the two — so every
+    case runs unprivileged (CI is not root)."""
+    d = tmp_path / "sticky"
+    d.mkdir()
+    d.chmod(0o1777 if sticky else 0o777)
+    first, second = tmp_path / "first.txt", d / "second.txt"
+    _stale(first, second)
+    owners = {os.path.realpath(second): 4242, os.path.realpath(d): 4343}
+    uid = {"other": 4444, "file": 4242, "dir": 4343, "root": 0}[euid_is]
+
+    def faking(real):
+        def fake(path, *a, **k):
+            st = real(path, *a, **k)
+            key = os.fspath(path) if isinstance(path, (str, os.PathLike)) else None
+            if key not in owners:
+                return st
+            fields = list(st[:10])
+            fields[4] = owners[key]
+            return os.stat_result(fields)
+        return fake
+    monkeypatch.setattr(os, "stat", faking(os.stat))
+    monkeypatch.setattr(os, "lstat", faking(os.lstat))
+    monkeypatch.setattr(os, "geteuid", lambda: uid, raising=False)
+    return first, second
+
+@pytest.mark.skipif(not hasattr(os, "geteuid"), reason="no uids on this platform")
+def test_an_atomic_only_batch_refuses_a_file_another_owns_in_a_sticky_directory(tmp_path, monkeypatch):
+    """In a sticky directory (`/tmp`) only the file's or the directory's
+    owner may rename over the file, however writable both look to
+    `os.access`: the atomic write failed there with EPERM after writing the
+    files before it (#4636). Judged first now, the earlier file untouched."""
+    first, second = _sticky(monkeypatch, tmp_path, "other")
+    with pytest.raises(OutputWriteError) as info:
+        check_writable_artifact(second, atomic_only=True)
+    assert "sticky" in str(info.value) and info.value.previous_kept
+    with pytest.raises(OutputWriteError):
+        write_repo_artifacts([(first, "NEW\n"), (second, "NEW\n")], atomic_only=True)
+    assert first.read_bytes() == _STALE and second.read_bytes() == _STALE
+    # Without `atomic_only` the write rewrites in place: not refused.
+    assert check_writable_artifact(second) == str(second)
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid"), reason="no uids on this platform")
+@pytest.mark.parametrize("euid_is", ["file", "dir", "root"])
+def test_a_sticky_directory_still_takes_an_owner_or_root(tmp_path, monkeypatch, euid_is):
+    """The file's owner, the directory's owner and root may replace it
+    there: still passes."""
+    _, second = _sticky(monkeypatch, tmp_path, euid_is)
+    assert check_writable_artifact(second, atomic_only=True) == str(second)
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid"), reason="no uids on this platform")
+def test_a_directory_without_the_sticky_bit_takes_anyone_who_may_write_it(tmp_path, monkeypatch):
+    """Without `S_ISVTX` the rename needs only a writable directory: the
+    same file and uid as the refused case pass."""
+    _, second = _sticky(monkeypatch, tmp_path, "other", sticky=False)
+    assert check_writable_artifact(second, atomic_only=True) == str(second)
