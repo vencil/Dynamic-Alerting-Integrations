@@ -103,7 +103,7 @@ L1／L2／L4 與 pint 都經 `scripts/tools/_lib_engine.py` 定位並執行引�
 
 要跳過某個 hook，用 pre-commit 自己的 `SKIP=<hook id>`。畫面上會顯示 Skipped，不會顯示 Passed。
 
-哪些呼叫點還沒經過 `_lib_engine`，由 `tests/shared/test_engine_call_sites.py` 從 AST 算出來，清單只准縮小。
+哪些呼叫點還沒經過 `_lib_engine`，由 `tests/shared/test_engine_call_sites.py` 從 AST 算出來，清單只准縮小。它只認得 `subprocess.<run|Popen|…>` 這一種啟動行程的寫法，所以其他寫法（`import subprocess as …`、`from subprocess import …`、`os.system`／`os.popen`／`os.exec*`／`os.spawn*`、`asyncio.create_subprocess_*`）在受管範圍內一律擋下（#4638）；它看不到的形狀列在該檔的 Known blind spots。
 
 ### hadolint 的等級設定：登記表＋同次金絲雀（#3643）
 

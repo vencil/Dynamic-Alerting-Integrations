@@ -12,7 +12,8 @@ direct call site, in any module but ``_lib_engine``, is:
   ``import shutil as sh``, or a bare ``which`` after ``from shutil import which``;
 * a list / tuple literal whose first element is ``"<engine>"`` or a path
   ending in ``/<engine>`` (an argv: ``["promtool", "test", "rules", ...]``);
-* a string ``"<engine> ..."`` passed to ``subprocess.*`` (``shell=True``).
+* a string ``"<engine> ..."`` passed to ``subprocess.*`` (``shell=True``),
+  an f-string included when its first word is literal (``f"helm {args}"``).
 
 A module-level ``NAME = "<literal>"`` is resolved where a name stands in for
 the literal (``[HELM, "template"]``).
@@ -29,11 +30,21 @@ Completeness of the vocabulary: every ``which("<literal>")`` and every
 literal argv head passed to ``subprocess.*`` must name an engine or an entry
 of :data:`NOT_ENGINES`, so a new engine cannot be adopted unseen.
 
+One way to start a process: the shell-string and classification checks
+know a launch only as ``subprocess.<run|Popen|check_output|check_call|call>``,
+so every other way is red in the gated trees (#4638) — ``import subprocess
+as sp``, ``from subprocess import …``, ``os.system`` / ``os.popen`` /
+``os.exec*`` / ``os.spawn*`` / ``os.posix_spawn*`` (or imported from
+``os``), ``asyncio.create_subprocess_*``. None stood when this gate landed;
+route a new one through ``_lib_engine`` or ``subprocess.<attr>``.
+
 Known blind spots (by construction, not oversights): a binary name reaching
 ``which`` / argv through a function argument, an attribute or another module
-(``which(cmd[0])``); an engine run inside ``docker run <image>`` (the image,
-not the argv head, names it); ``.sh`` wrappers. Those are left to the tools'
-own tests.
+(``which(cmd[0])``); a shell string or f-string whose first word is not a
+literal (``f"{tool} x"``, ``cmd`` built elsewhere); an engine run inside
+``docker run <image>`` (the image, not the argv head, names it); ``.sh``
+wrappers; a launch through another module's helper (``_lib_engine.run``,
+``pty.spawn``, ``multiprocessing``). Those are left to the tools' own tests.
 """
 from __future__ import annotations
 
@@ -42,6 +53,8 @@ import collections
 import hashlib
 import sys
 from pathlib import Path
+
+import pytest
 
 from _tree import REPO_ROOT, repo_files
 from test_single_exit_path import GATED_TREES
@@ -164,11 +177,24 @@ def _consts(tree: ast.Module) -> dict[str, str]:
     return out
 
 
-def _str(node: ast.AST, consts: dict[str, str]) -> str | None:
+def _str(node: ast.AST, consts: dict[str, str], *, prefix: bool = False) -> str | None:
+    """The literal *node* stands for. An f-string resolves when every part
+    is literal or a module constant; with *prefix*, its literal start does
+    too once that start holds a whole first word (``f"helm {x}"`` → ``"helm "``)."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     if isinstance(node, ast.Name):
         return consts.get(node.id)
+    if isinstance(node, ast.JoinedStr):
+        parts: list[str] = []
+        for v in node.values:
+            text = _str(v.value if isinstance(v, ast.FormattedValue) and v.conversion == -1
+                        and v.format_spec is None else v, consts)
+            if text is None:
+                head = "".join(parts)
+                return head if prefix and head[:1].strip() and head != head.rstrip() else None
+            parts.append(text)
+        return "".join(parts)
     return None
 
 
@@ -221,13 +247,45 @@ def scan(tree: ast.Module) -> tuple[collections.Counter, set[str]]:
             if isinstance(head, (ast.List, ast.Tuple)) and head.elts:
                 classify(_binary(_str(head.elts[0], consts)))
             else:
-                text = _str(head, consts)
+                text = _str(head, consts, prefix=True)
                 if text and text.split():
                     name = _binary(text.split()[0])
                     if name in engines:
                         found[name] += 1
                     classify(name)
     return found, unknown
+
+
+_OS_LAUNCH_PREFIXES = ("exec", "spawn", "posix_spawn")
+_OS_LAUNCH = {"system", "popen"}
+
+
+def _os_launch(name: str) -> bool:
+    return name in _OS_LAUNCH or name.startswith(_OS_LAUNCH_PREFIXES)
+
+
+def launch_shapes(tree: ast.Module) -> list[str]:
+    """Each way *tree* starts a process other than ``subprocess.<attr>``,
+    as ``line: shape``: the shapes :func:`scan` cannot see (#4638)."""
+    out: list[str] = []
+    for node in ast.walk(tree):
+        line = getattr(node, "lineno", 0)
+        if isinstance(node, ast.Import):
+            out += [f"{line}: import subprocess as {a.asname}"
+                    for a in node.names if a.name == "subprocess" and a.asname]
+        elif isinstance(node, ast.ImportFrom) and node.module == "subprocess":
+            out.append(f"{line}: from subprocess import "
+                       + ", ".join(a.name for a in node.names))
+        elif isinstance(node, ast.ImportFrom) and node.module == "os":
+            out += [f"{line}: from os import {a.name}"
+                    for a in node.names if _os_launch(a.name)]
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            f = node.func
+            if isinstance(f.value, ast.Name) and f.value.id == "os" and _os_launch(f.attr):
+                out.append(f"{line}: os.{f.attr}()")
+            elif f.attr in ("create_subprocess_exec", "create_subprocess_shell"):
+                out.append(f"{line}: {f.attr}()")
+    return out
 
 
 def _gated_modules() -> list[Path]:
@@ -298,6 +356,21 @@ def test_every_named_binary_is_classified():
         f"NOT_ENGINES with why: {unknown}")
 
 
+def test_processes_start_only_through_subprocess_attr():
+    """The scanner knows a launch only as ``subprocess.<attr>``: any other
+    way would pass both checks above unseen (#4638)."""
+    found = {}
+    for path in _gated_modules():
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        shapes = launch_shapes(ast.parse(path.read_text(encoding="utf-8"), filename=rel))
+        if shapes:
+            found[rel] = shapes
+    assert not found, (
+        "a process started other than through subprocess.<run|Popen|check_output|"
+        "check_call|call> — the engine-site and classification checks cannot see "
+        f"it; route it through _lib_engine or subprocess.<attr>: {found}")
+
+
 def test_not_engines_and_engines_are_disjoint():
     assert not set(NOT_ENGINES) & set(_lib_engine.ENGINES.values())
 
@@ -352,3 +425,45 @@ def test_scan_reports_an_unclassified_binary():
     assert scan(ast.parse('import subprocess\nsubprocess.run(["trivy", "fs"])'))[1] == {"trivy"}
     assert scan(ast.parse('shutil.which("gh")'))[1] == set()
     assert scan(ast.parse('gh.run(["api", "x"])'))[1] == set()   # not subprocess
+
+
+def test_scan_sees_an_f_string_shell_command():
+    assert _found('import subprocess\nsubprocess.run(f"helm template {x}", shell=True)') \
+        == {"helm": 1}
+    assert _found('HELM = "helm"\nimport subprocess\n'
+                  'subprocess.run(f"{HELM} template {x}", shell=True)') == {"helm": 1}
+    assert scan(ast.parse('import subprocess\nsubprocess.run(f"trivy fs {d}", shell=True)'))[1] \
+        == {"trivy"}
+
+
+def test_scan_takes_no_half_word_from_an_f_string():
+    # The first word is not whole: no binary is named, not a wrong one.
+    assert scan(ast.parse('import subprocess\nsubprocess.run(f"helm{v} x", shell=True)')) \
+        == (collections.Counter(), set())
+    assert scan(ast.parse('import subprocess\nsubprocess.run(f"{tool} x", shell=True)')) \
+        == (collections.Counter(), set())
+    # At an argv head an f-string counts only when wholly literal.
+    assert _found('cmd = [f"helm{v}", "x"]') == {}
+    assert _found('cmd = [f"helm", "x"]') == {"helm": 1}
+
+
+@pytest.mark.parametrize("src", [
+    "import subprocess as sp\nsp.run(['helm', 'x'])",
+    "from subprocess import run\nrun('helm template x', shell=True)",
+    "import os\nos.system('helm template x')",
+    "import os\nos.popen('helm template x')",
+    "import os\nos.execvp('helm', args)",
+    "import os\nos.spawnlp(os.P_WAIT, 'helm', 'helm')",
+    "import os\nos.posix_spawnp('helm', args, env)",
+    "from os import system\nsystem('helm template x')",
+    "import asyncio\nasyncio.create_subprocess_exec('helm', 'x')",
+    "import asyncio\nasyncio.create_subprocess_shell('helm x')",
+])
+def test_launch_shapes_names_every_other_way_to_start_a_process(src):
+    assert launch_shapes(ast.parse(src))
+
+
+def test_launch_shapes_leaves_the_seen_shape_and_lookalikes_alone():
+    assert launch_shapes(ast.parse(
+        "import subprocess, os\nsubprocess.run(['helm'])\nos.environ.get('X')\n"
+        "from os import path, environ\nos.path.join('a')")) == []
