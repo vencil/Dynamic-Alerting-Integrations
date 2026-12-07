@@ -867,9 +867,21 @@ def encode_json(document: Any) -> str:
     formatting options: one format for every tool. ``json.dumps`` only
     prints the plain tree :func:`_to_json_tree` built, so what was checked
     is what is printed.
+
+    What a terminal or a CI log would act on is escaped as JSON escapes it,
+    so a parser reads the same value and the output filter finds nothing to
+    rewrite (#4626): DEL and C1 (``json.dumps`` escapes only C0) as
+    ``\\u00XX``, and the ``[`` of a legacy ``##[`` command as ``\\u005b``.
+    Both occur only inside a string: outside one, JSON has no ``#`` and no
+    control.
     """
     import json
-    return json.dumps(_to_json_tree(document), allow_nan=False, ensure_ascii=False, indent=2)
+    text = json.dumps(_to_json_tree(document), allow_nan=False, ensure_ascii=False, indent=2)
+    return text.translate(_JSON_UNSAFE).replace("##[", "##\\u005b")
+
+
+#: DEL and C1 as JSON escapes (see encode_json).
+_JSON_UNSAFE = {c: f"\\u{c:04x}" for c in range(0x7f, 0xa0)}
 
 
 def json_file_text(document: Any, *, flag: str, under_json: bool = False) -> Optional[str]:

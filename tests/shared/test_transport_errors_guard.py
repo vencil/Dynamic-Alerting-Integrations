@@ -324,8 +324,8 @@ def test_no_peer_byte_is_a_control_or_a_command(recipe, mode, hostile, tmp_path,
     """#4626: under GitHub Actions, whatever a tool given a hostile peer
     prints — in `--json` and in text, on stdout and stderr — carries no
     control character and no workflow command. `--json` alone would pass
-    with no filter at all: the JSON encoder escapes the controls and the
-    line break that the text mode prints raw."""
+    with no filter at all: the JSON encoder escapes the controls (DEL and
+    C1 too), `##[` and the line break that the text mode prints raw."""
     if not _takes_the_url(recipe, tmp_path):
         pytest.skip("the recipe is not given a URL")
     reply = _ERROR_BODY if hostile == "error-body" else _HOSTILE[hostile]

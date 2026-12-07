@@ -350,8 +350,8 @@ def main():
     for i in range(total_samples):
         ts = time.strftime("%Y-%m-%d %H:%M:%S")
         timestamps.append(ts)
-        sys.stdout.write(f"\r  採樣 {i+1}/{total_samples} ({ts})")
-        sys.stdout.flush()
+        # One line a sample: the output filter prints a CR as `?` (#4626).
+        print(f"  採樣 {i+1}/{total_samples} ({ts})", flush=True)
 
         for key, info in metrics.items():
             try:
@@ -371,7 +371,7 @@ def main():
         if i < total_samples - 1:
             time.sleep(args.interval)
 
-    print(f"\n\n✅ 觀測完成：共 {total_samples} 個採樣點\n")
+    print(f"\n✅ 觀測完成：共 {total_samples} 個採樣點\n")
 
     def failed_note(key):
         """#3133: a point not measured is named as such — never as too few samples."""
