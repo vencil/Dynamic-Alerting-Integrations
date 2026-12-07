@@ -119,18 +119,27 @@ The target runs `da-guard confd-split`
 tree the way the exporter reads it and writes it as several
 `immutable: true` ConfigMaps of at most 512 KiB each, plus a helm values
 file listing their names (`thresholdConfig.configMaps`). For a tree holding
-only `t1.yaml` the output is:
+only this `t1.yaml`:
+
+```yaml
+# tenants/conf.d/t1.yaml
+tenants:
+  t1:
+    mysql_connection_usage_percent: "80"
+```
+
+the output is:
 
 ```text
 $ make configmap-assemble CONFDIR=tenants/conf.d
-{"configmaps":["threshold-config-d44b02ce48"],"files":1,"manifest":".build/threshold-config/configmaps.yaml","values":".build/threshold-config/values.yaml"}
+{"configmaps":["threshold-config-dad84ec911"],"files":1,"manifest":".build/threshold-config/configmaps.yaml","values":".build/threshold-config/values.yaml"}
 ```
 
 ```yaml
 # .build/threshold-config/values.yaml
 thresholdConfig:
   configMaps:
-    - "threshold-config-d44b02ce48"
+    - "threshold-config-dad84ec911"
 ```
 
 Each shard is named `threshold-config-<content hash>` and carries the label
@@ -147,7 +156,7 @@ It can also be called without make (the da-tools image ships
 --out-dir <dir> [--name threshold-config] [--namespace monitoring]`.
 `--out-dir` may not be inside `--config-dir` (the next run would read
 `configmaps.yaml` as a config file); below a `.`-prefixed directory there it
-may.
+may. ⚠️ The v2.9.0 image's da-guard has no `confd-split` <!-- image-caveat: v2.9.0 -->; use the next image, or build it from this checkout.
 
 ⚠️ **da-guard is required**: in a checkout of this repo, `make` builds one
 into `.build/da-guard` when `DA_GUARD_BINARY` is unset (Go needed); or run
@@ -275,8 +284,11 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   are **left exactly as they were**. ⛔ So the apply step must run only
   after assemble **succeeds** — a pipeline that is not fail-fast pushes the
   **old** configuration. Both files are replaced atomically (temp file plus
-  rename) at mode `0600`; `configmaps.yaml` is written first, so
-  `values.yaml` never lists a name the manifest lacks.
+  rename) at mode `0600`; `configmaps.yaml` is written first, so a
+  successful run never leaves a `values.yaml` listing a name the manifest
+  lacks. ⚠️ When writing `values.yaml` fails (exit 2, the message says the
+  manifest was written), the old `values.yaml` is still there, listing old
+  names: do not deploy with it.
 - **⛔ The shards support server-side apply only**
   ([#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)):
   `kubectl apply --server-side --force-conflicts`, not `kubectl apply -f`.
@@ -300,7 +312,14 @@ the make layer** — for it, call `da-tools guard confd-split` (or
 - ⚠️ **Not yet covered**: the kustomize / helm pipelines `da-tools init`
   generates and the portal wizard do not run `confd-split` yet; replaced
   shards are not deleted — clean them up yourself (by the label
-  `dynamic-alerting.io/config-shard`).
+  `dynamic-alerting.io/config-shard`). ⛔ Vector's log-projection
+  (`logProjection.confd.configMapName` in `helm/vector`) and the break-glass
+  path of [§6](#6-three-layer-change-flow) (`patch_config.py`) still read
+  and write the single `threshold-config` ConfigMap: deployed as shards, that
+  object does not exist, and a shard is `immutable: true`, so it cannot be
+  patched. A deployment that uses either stays on the single ConfigMap (the
+  `da-tools init --deploy kustomize` base) until ADR-042's remaining
+  implementation lands.
 
 ### Method B: Helm values overlay
 

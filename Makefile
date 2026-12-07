@@ -594,9 +594,13 @@ export CONFDIR
 # about the same directory the real run writes into, or its green means
 # something narrower than the operator reads it as (#1794).
 SHARDED_OUTDIR := .build/config-dir
+# Where configmap-assemble writes configmaps.yaml and values.yaml. Exported
+# for the same reason as CONFDIR: the recipe reads it as a shell variable.
+CONFIGMAP_OUTDIR := .build/threshold-config
+export CONFIGMAP_OUTDIR
 
 .PHONY: configmap-assemble
-configmap-assemble: ## 從 conf.d/ 產生 ADR-042 的不可變 ConfigMap 切片與 helm values 片段（.build/threshold-config/configmaps.yaml、values.yaml；使用: make configmap-assemble CONFDIR=/path/to/your/conf.d；產生器是 da-guard confd-split，DA_GUARD_BINARY 未設時從本 checkout 建）
+configmap-assemble: ## 從 conf.d/ 產生 ADR-042 的不可變 ConfigMap 切片與 helm values 片段（.build/threshold-config/configmaps.yaml、values.yaml；使用: make configmap-assemble CONFDIR=/path/to/your/conf.d；產生器是 da-guard confd-split，DA_GUARD_BINARY 未設且 PATH 上沒有時從本 checkout 建；輸出目錄可用 CONFIGMAP_OUTDIR= 改）
 	@# ⛔ Selection, refusals and quoting live in da-guard confd-split; the
 	@# shell never touches a file name here, and make pastes no value into
 	@# this command (CONFDIR is read as the exported shell variable). The
@@ -605,8 +609,7 @@ configmap-assemble: ## 從 conf.d/ 產生 ADR-042 的不可變 ConfigMap 切片�
 	@# at all, including in these comments -- make expands a recipe comment
 	@# before `#` ever reaches the shell, so a function call written here
 	@# would RUN. `TestTheRecipeIsInertToMakeAndToTheShell` holds both halves.
-	@bash scripts/ops/with_da_binaries.sh bash scripts/ops/configmap_assemble.sh \
-		"$$CONFDIR" .build/threshold-config
+	@bash scripts/ops/configmap_assemble.sh "$$CONFDIR" "$$CONFIGMAP_OUTDIR"
 
 .PHONY: assembler-render
 assembler-render: ## CRD Assembler: 離線渲染 CR → YAML (使用: make assembler-render CR=k8s/crd/example-thresholdconfig.yaml)

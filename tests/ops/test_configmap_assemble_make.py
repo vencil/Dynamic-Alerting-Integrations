@@ -170,8 +170,7 @@ class TestTheRecipeIsInertToMakeAndToTheShell:
         commands = [" ".join(ln.split()) for ln in text.splitlines()
                     if ln.strip() and not ln.lstrip().startswith("#")]
         assert commands == [
-            'bash scripts/ops/with_da_binaries.sh bash scripts/ops/configmap_assemble.sh '
-            '"$CONFDIR" .build/threshold-config'
+            'bash scripts/ops/configmap_assemble.sh "$CONFDIR" "$CONFIGMAP_OUTDIR"'
         ], text
 
     @_needs_make
@@ -202,15 +201,16 @@ class TestTheTargetCanFail:
 
     def test_a_duplicate_tenant_fails_the_target_and_writes_nothing(self, tmp_path):
         d = _tree(tmp_path, ["a.yaml", "b.yaml"], tenant_of={"a.yaml": "t-x", "b.yaml": "t-x"})
-        out = REPO / ".build" / "threshold-config"
-        before = {p.name: p.stat().st_mtime_ns for p in out.iterdir()} if out.is_dir() else None
-        r = subprocess.run(["make", TARGET, f"CONFDIR={d}"], cwd=REPO,
-                           capture_output=True, text=True, encoding="utf-8",
+        # Each test writes to its own out-dir, never the repo's .build/: a
+        # developer's artifacts stay theirs, and a parallel test's write
+        # cannot look like this one's.
+        out = tmp_path / "out"
+        r = subprocess.run(["make", TARGET, f"CONFDIR={d}", f"CONFIGMAP_OUTDIR={out}"],
+                           cwd=REPO, capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=600)
         assert r.returncode != 0, r.stdout + r.stderr
         assert "exporter would reject" in r.stderr, r.stderr
-        after = {p.name: p.stat().st_mtime_ns for p in out.iterdir()} if out.is_dir() else None
-        assert after == before, "the target wrote its artifact anyway"
+        assert not out.exists(), "the target wrote its artifact anyway"
 
     def test_a_confdir_holding_shell_syntax_is_a_path_not_code(self, tmp_path):
         """CONFDIR is read as the exported shell variable: a shell command
@@ -220,10 +220,12 @@ class TestTheTargetCanFail:
         canary = tmp_path / "ran"
         d = tmp_path / f"`touch {canary}`"
         _tree(d, ["t-a.yaml"])
-        r = subprocess.run(["make", TARGET, f"CONFDIR={d}/conf.d"], cwd=REPO,
-                           capture_output=True, text=True, encoding="utf-8",
+        out = tmp_path / "out"
+        r = subprocess.run(["make", TARGET, f"CONFDIR={d}/conf.d", f"CONFIGMAP_OUTDIR={out}"],
+                           cwd=REPO, capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=600)
         assert r.returncode == 0, r.stdout + r.stderr
+        assert (out / "values.yaml").is_file(), r.stdout + r.stderr
         assert not canary.exists(), "the value of CONFDIR ran as a command"
 
 
@@ -305,3 +307,49 @@ class TestTheSampleTreeBlockCannotBeWalkedAround:
         r = subprocess.run(["bash", str(SCRIPT), str(tmp_path)], capture_output=True,
                            text=True, encoding="utf-8", errors="replace", timeout=60)
         assert r.returncode == 2 and "usage" in r.stderr, r.stderr
+
+    def test_a_dash_is_a_directory_named_dash_not_oldpwd(self, tmp_path):
+        """`cd -- -` is `cd "$OLDPWD"`: read that way, the refusal would judge
+        $OLDPWD while da-guard reads `./-`, a link to the sample tree."""
+        try:
+            symlink_or_skip(SAMPLE_TREE, tmp_path / "-", target_is_directory=True)
+        except (OSError, NotImplementedError):  # pragma: no cover
+            pytest.skip("this filesystem/user cannot create symlinks")
+        env = {k: v for k, v in os.environ.items() if k != "ALLOW_SAMPLE_CONFDIR"}
+        env["OLDPWD"] = str(tmp_path / "elsewhere")
+        (tmp_path / "elsewhere").mkdir()
+        r = subprocess.run(["bash", str(SCRIPT), "-", str(tmp_path / "out")], cwd=tmp_path,
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", env=env, timeout=300)
+        assert r.returncode == 1, r.stdout + r.stderr
+        assert "SAMPLE" in r.stderr, r.stderr
+        assert not (tmp_path / "out").exists()
+
+
+# ── which da-guard ───────────────────────────────────────────────────
+
+
+class TestOnlyDaGuardIsNeeded:
+    """confd-split is da-guard alone: a caller who set DA_GUARD_BINARY (the
+    da-tools image, a CI with a prebuilt binary) needs no Go, and nothing
+    else is built."""
+
+    @_needs_make
+    def test_the_target_runs_with_da_guard_set_and_no_go(self, tmp_path):
+        d = _tree(tmp_path, ["t-a.yaml"])
+        bindir = tmp_path / "bin"  # make, bash and coreutils, but no go
+        bindir.mkdir()
+        for tool in ("make", "bash", "sh", "dirname", "env", "cat"):
+            found = shutil.which(tool)
+            if found:
+                (bindir / tool).symlink_to(found)
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("DA_READ_BINARY", "DA_CRDECODE_BINARY", "ALLOW_SAMPLE_CONFDIR")}
+        env["PATH"] = str(bindir)
+        assert shutil.which("go", path=env["PATH"]) is None
+        out = tmp_path / "out"
+        r = subprocess.run(["make", TARGET, f"CONFDIR={d}", f"CONFIGMAP_OUTDIR={out}"],
+                           cwd=REPO, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", env=env, timeout=300)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert (out / "configmaps.yaml").is_file(), r.stdout + r.stderr

@@ -25,8 +25,11 @@
 # class is "ran with the built-in default", which always lands in this
 # checkout; the message says so.
 #
-# da-guard: $DA_GUARD_BINARY, else `da-guard` on PATH (the Makefile runs this
-# through scripts/ops/with_da_binaries.sh, which builds one when unset).
+# da-guard: $DA_GUARD_BINARY when set (non-blank), else `da-guard` on PATH,
+# else one built from this checkout (`make da-guard-build`, needs Go). Only
+# da-guard: the other Go readers (scripts/ops/with_da_binaries.sh) are not
+# needed here, and building them would demand Go of a caller who set
+# DA_GUARD_BINARY precisely to need none.
 #
 # Exit codes: da-guard confd-split's (0 written; 1 the tree cannot ship,
 # nothing written; 2 caller error or a tree not read whole), plus 1 for the
@@ -39,6 +42,12 @@ if [ "$#" -ne 2 ]; then
 fi
 confdir=$1
 outdir=$2
+# `cd -- -` is `cd "$OLDPWD"`: the refusal would judge one directory and
+# da-guard read another. A relative path is spelled `./<path>` for both.
+case "$confdir" in
+    /*) ;;
+    *) confdir="./$confdir" ;;
+esac
 
 repo_root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 sample="$repo_root/components/threshold-exporter/config/conf.d"
@@ -71,4 +80,14 @@ EOF
     esac
 fi
 
-exec "${DA_GUARD_BINARY:-da-guard}" confd-split --config-dir "$confdir" --out-dir "$outdir"
+guard="${DA_GUARD_BINARY:-}"
+if [ -z "${guard//[[:space:]]/}" ]; then
+    if command -v da-guard >/dev/null 2>&1; then
+        guard=da-guard
+    else
+        # stdout stays the one JSON line da-guard prints.
+        make -s -C "$repo_root" da-guard-build >&2
+        guard="$repo_root/.build/da-guard"
+    fi
+fi
+exec "$guard" confd-split --config-dir "$confdir" --out-dir "$outdir"

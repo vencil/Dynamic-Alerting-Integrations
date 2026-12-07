@@ -152,7 +152,9 @@ def test_an_empty_list_is_the_single_configmap_path():
 class TestTheChartMountsTheAssemblersList:
     """The values.yaml `da-guard confd-split` writes, passed to the chart
     with `-f`, mounts exactly the shards its configmaps.yaml defines: the two
-    halves of the deploy step agree because one run wrote both."""
+    halves of the deploy step agree because one run wrote both. (The decode
+    volume's size is the parametrized sizing test above: a real tree of a
+    few hundred tenants is under 16 shards, where the formula is flat.)"""
 
     def _rendered(self, tmp_path, da_guard_binary):
         tree = tmp_path / "conf.d"
@@ -185,13 +187,6 @@ class TestTheChartMountsTheAssemblersList:
         assert self._config_sources(_pod(rendered, "CronJob")["spec"]) == defined
         assert not [d for d in rendered if d["kind"] == "ConfigMap"], (
             "the chart rendered a ConfigMap of its own beside the shards")
-
-    def test_the_decode_volume_is_sized_from_the_shard_count(
-            self, tmp_path, da_guard_binary):
-        defined, _, rendered = self._rendered(tmp_path, da_guard_binary)
-        vols = _volumes(rendered, "Deployment")
-        assert vols["config-decoded"]["emptyDir"]["sizeLimit"] == \
-            f"{max(len(defined) + 1, 16)}Mi"
 
 
 # ── what the list refuses ───────────────────────────────────────────────────

@@ -704,7 +704,7 @@ logProjection:
     # configMapName: tenant-api-state（預設）
   confd:
     namespace: monitoring        # conf.d ConfigMap 所在
-    # configMapName: threshold-config（預設；make configmap-assemble 組出來的扁平 ConfigMap）
+    # configMapName: threshold-config（預設；單一的扁平 ConfigMap，還不讀 ADR-042 的切片）
 ```
 
 ```yaml
