@@ -84,6 +84,16 @@ func TestTenantSet_IsTheWalkersSetAndNamesWhatItCouldNotRead(t *testing.T) {
 	if want := []string{"empty.yaml"}; !reflect.DeepEqual(got.Empty, want) {
 		t.Errorf("Empty = %v, want %v", got.Empty, want)
 	}
+	wantDeclaring := map[string][]string{
+		"alpha.yaml":               {"alpha"},
+		"mismatch.yaml":            {"other"},
+		"realdir.yaml/inside.yaml": {"indir"},
+		"sub/deep.yaml":            {"deep"},
+		"team-a-pair.yaml":         {"pa", "pb"},
+	}
+	if !reflect.DeepEqual(got.Declaring, wantDeclaring) {
+		t.Errorf("Declaring = %v, want %v", got.Declaring, wantDeclaring)
+	}
 }
 
 // TestTenantSet_DuplicateIsOneTenant: the exporter refuses a tree that
@@ -106,6 +116,11 @@ func TestTenantSet_DuplicateIsOneTenant(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.IDs, []string{"alpha"}) || len(got.Unread) != 0 {
 		t.Errorf("TenantSet = %+v, want IDs [alpha] and nothing unread", got)
+	}
+	// Both files are named as declaring it: neither is the one true file.
+	want := map[string][]string{"alpha.yaml": {"alpha"}, "sub/again.yaml": {"alpha"}}
+	if !reflect.DeepEqual(got.Declaring, want) {
+		t.Errorf("Declaring = %v, want %v", got.Declaring, want)
 	}
 }
 

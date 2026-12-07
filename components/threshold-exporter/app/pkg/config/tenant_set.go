@@ -55,6 +55,12 @@ type TenantSet struct {
 	// empty" (the AccountID ledger guards) counts it all the same, because
 	// a truncation is what those guards defend against.
 	Empty []string
+	// Declaring maps the root-relative slash path of every tenant (non-`_`)
+	// file that declares at least one tenant to the ids it declares, sorted.
+	// A tenant declared in two files is under both. It is what lets a reader
+	// that remembers an earlier set tell whose tenants a file held before it
+	// turned Empty (the orphan detector, #4625 review).
+	Declaring map[string][]string
 }
 
 // TenantSet returns the tree's TenantSet. An unlistable root (RootWalkErr)
@@ -72,6 +78,7 @@ func (s *TreeScan) TenantSet() (TenantSet, error) {
 
 	unread := map[string]struct{}{}
 	empty := []string{}
+	declaring := map[string][]string{}
 	for key, f := range s.Files {
 		switch {
 		case isPlatformKey(key):
@@ -79,6 +86,10 @@ func (s *TreeScan) TenantSet() (TenantSet, error) {
 			unread[key] = struct{}{}
 		case len(f.TenantIDs) == 0:
 			empty = append(empty, key)
+		default:
+			held := append([]string(nil), f.TenantIDs...)
+			sort.Strings(held)
+			declaring[key] = held
 		}
 	}
 	sort.Strings(empty)
@@ -93,7 +104,7 @@ func (s *TreeScan) TenantSet() (TenantSet, error) {
 			unread[nf.RelKey] = struct{}{}
 		}
 	}
-	out := TenantSet{IDs: ids, Unread: make([]string, 0, len(unread)), Empty: empty}
+	out := TenantSet{IDs: ids, Unread: make([]string, 0, len(unread)), Empty: empty, Declaring: declaring}
 	for k := range unread {
 		out.Unread = append(out.Unread, k)
 	}

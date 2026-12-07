@@ -2,6 +2,7 @@ package federation
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -315,11 +316,20 @@ func DeleteFederationToken(d *handler.Deps) http.HandlerFunc {
 	}
 }
 
+// maxIssuableTenantIDLen is the longest tenant id a federation token is
+// issued for: CreateFederationTokenRequest's `max=128` tag. A test holds the
+// tag to this value.
+const maxIssuableTenantIDLen = 128
+
 // issuableTenantID is the id rule a federation credential is held to: ""
 // when tenantID may be issued for, else why not. Token issuance refuses with
 // it and the AccountID backfill skips by it (#4609), so the backfill never
 // commits an id for a tenant that could never hold a logs token.
 //
+//   - at most maxIssuableTenantIDLen bytes: the token request's own cap
+//     (its `max=128` tag), which ValidateTenantID does not hold. A longer
+//     declared id would get an AccountID no token could ever use (#4625
+//     review).
 //   - handler.ValidateTenantID: a bare, non-reserved file-name stem.
 //   - #3123: not the id reserved by the batch PR branch namespace. Only the
 //     reservation, not all of ValidateWritableTenantID: its tenant-id rule
@@ -327,6 +337,9 @@ func DeleteFederationToken(d *handler.Deps) http.HandlerFunc {
 //     reads/issuance keep accepting those. Revoking an existing token stays
 //     allowed.
 func issuableTenantID(tenantID string) string {
+	if len(tenantID) > maxIssuableTenantIDLen {
+		return fmt.Sprintf("tenant ID is %d bytes long; a federation token is issued for at most %d", len(tenantID), maxIssuableTenantIDLen)
+	}
 	if err := handler.ValidateTenantID(tenantID); err != nil {
 		return err.Error()
 	}

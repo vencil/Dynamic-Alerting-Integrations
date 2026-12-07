@@ -138,7 +138,7 @@ func TestConfdEnumeratorsAgreeOnTenantIDSet(t *testing.T) {
 			if err != nil {
 				t.Fatalf("handler.Tenants: %v", err)
 			}
-			known, unread, err := orphan.KnownTenants(func() (cfg.TenantSet, error) { return confd.ScanTenants(configDir) })
+			known, unread, _, err := orphan.KnownTenants(func() (cfg.TenantSet, error) { return confd.ScanTenants(configDir) }, nil)
 			if err != nil {
 				t.Fatalf("orphan.knownTenants: %v", err)
 			}

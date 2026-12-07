@@ -6,11 +6,13 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -232,6 +234,9 @@ func TestBackfillAccounts_TheExportersTenants(t *testing.T) {
 		"shell.yaml":       "",
 		"broken.yaml":      "tenants: [\n",
 		"odd.yaml":         "tenants:\n  _odd: {}\n",
+		// The token request caps tenant_id at 128: the longest that may be
+		// issued for gets an id, one byte more is skipped (#4625 review).
+		"long.yaml": "tenants:\n  " + strings.Repeat("y", maxIssuableTenantIDLen) + ": {}\n  " + strings.Repeat("x", maxIssuableTenantIDLen+1) + ": {}\n",
 	}
 	d, configDir := newLogsFederationDeps(t, platformAdminRBAC, files)
 	if err := os.MkdirAll(filepath.Join(configDir, "team"), 0o755); err != nil {
@@ -249,13 +254,13 @@ func TestBackfillAccounts_TheExportersTenants(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if want := []string{"deep", "other", "pa", "pb"}; !reflect.DeepEqual(resp.Allocated, want) {
+	if want := []string{"deep", "other", "pa", "pb", strings.Repeat("y", maxIssuableTenantIDLen)}; !reflect.DeepEqual(resp.Allocated, want) {
 		t.Errorf("allocated = %v, want %v", resp.Allocated, want)
 	}
 	if want := []string{"broken.yaml"}; !reflect.DeepEqual(resp.Unread, want) {
 		t.Errorf("unread = %v, want %v", resp.Unread, want)
 	}
-	if want := []string{"_odd"}; !reflect.DeepEqual(resp.Skipped, want) {
+	if want := []string{"_odd", strings.Repeat("x", maxIssuableTenantIDLen+1)}; !reflect.DeepEqual(resp.Skipped, want) {
 		t.Errorf("skipped = %v, want %v", resp.Skipped, want)
 	}
 	reg := readRegistry(t, configDir)
@@ -404,5 +409,20 @@ func TestLogsFederationNotConfigured_IsNotRetryable(t *testing.T) {
 			t.Errorf("%s: envelope %+v Retry-After %q, want %s with no Retry-After",
 				name, env, w.Header().Get("Retry-After"), errcode.FederationNotConfigured)
 		}
+	}
+}
+
+// TestMaxIssuableTenantIDLenIsTheRequestTag: the backfill's length cap and the
+// token request's validate tag are one number; a tag changed alone would let
+// the backfill allocate ids issuance refuses, or skip ids it accepts.
+func TestMaxIssuableTenantIDLenIsTheRequestTag(t *testing.T) {
+	t.Parallel()
+	f, ok := reflect.TypeOf(CreateFederationTokenRequest{}).FieldByName("TenantID")
+	if !ok {
+		t.Fatal("CreateFederationTokenRequest has no TenantID field")
+	}
+	want := fmt.Sprintf("max=%d", maxIssuableTenantIDLen)
+	if tag := f.Tag.Get("validate"); !strings.Contains(","+tag+",", ","+want+",") {
+		t.Errorf("TenantID validate tag = %q, want it to hold %q", tag, want)
 	}
 }
