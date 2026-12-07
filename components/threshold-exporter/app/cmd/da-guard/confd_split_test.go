@@ -244,6 +244,22 @@ func TestPlanShards_CutsAfterBoundaryKeysAndHalvesOversizeGroups(t *testing.T) {
 	if got := planShards(big, ""); !reflect.DeepEqual(got, want) {
 		t.Fatalf("plan = %v, want %v", got, want)
 	}
+	// An odd group halves with the smaller half first: 3 keys → 1 + 2.
+	odd := map[string]int{}
+	for _, k := range plain[:3] {
+		odd[k] = 300 << 10
+	}
+	want = [][]string{plain[:1], plain[1:2], plain[2:3]}
+	if got := planShards(odd, ""); !reflect.DeepEqual(got, want) {
+		t.Fatalf("odd plan = %v, want %v", got, want)
+	}
+	for _, k := range plain[:3] {
+		odd[k] = 200 << 10
+	}
+	want = [][]string{plain[:1], plain[1:3]}
+	if got := planShards(odd, ""); !reflect.DeepEqual(got, want) {
+		t.Fatalf("odd plan = %v, want %v", got, want)
+	}
 	if got := planShards(map[string]int{}, ""); len(got) != 0 {
 		t.Fatalf("empty plan = %v", got)
 	}
@@ -324,7 +340,13 @@ func TestConfdSplit_Refusals(t *testing.T) {
 		{"no config file", map[string]string{"README.md": "hi\n"}, nil, exitFindings, "holds no config file"},
 		{"name not a key", map[string]string{"t a.yaml": tenantFile("t-a")}, nil, exitFindings, "cannot be a ConfigMap key"},
 		{"nested key set refused", map[string]string{"a./t.yaml": tenantFile("t-a")}, nil, exitFindings, "cannot be a ConfigMap key"},
-		{"does not parse", map[string]string{"t.yaml": "tenants: [\n"}, nil, exitCallerErr, "does not parse"},
+		{"does not parse", map[string]string{"t.yaml": "tenants: [\n"}, nil, exitCallerErr, "t.yaml"},
+		// `_`-prefixed files are hashed, not parsed, by the walk: the build
+		// drops them all the same, and every tenant loses those defaults.
+		{"defaults do not parse", map[string]string{"_defaults.yaml": "defaults:\n  x: [1\n",
+			"t-a.yaml": tenantFile("t-a")}, nil, exitCallerErr, "_defaults.yaml"},
+		{"nested defaults do not parse", map[string]string{"sub/_defaults.yaml": "defaults:\n  x: [1\n",
+			"sub/t-a.yaml": tenantFile("t-a")}, nil, exitCallerErr, "sub/_defaults.yaml"},
 		{"bad prefix", map[string]string{"t.yaml": tenantFile("t-a")}, []string{"--name", "Bad_Name"}, exitCallerErr, "DNS-1123"},
 		{"long prefix", map[string]string{"t.yaml": tenantFile("t-a")}, []string{"--name", strings.Repeat("a", 64)}, exitCallerErr, "label"},
 		{"bad namespace", map[string]string{"t.yaml": tenantFile("t-a")}, []string{"--namespace", "a.b"}, exitCallerErr, "--namespace"},
@@ -342,6 +364,47 @@ func TestConfdSplit_Refusals(t *testing.T) {
 				t.Fatalf("out-dir exists after a refusal: %v", err)
 			}
 		})
+	}
+}
+
+// A link to the tree is the tree: an out-dir that does not exist yet,
+// reached through either side's link, is still refused.
+func TestConfdSplit_OutDirThroughALinkIsStillInside(t *testing.T) {
+	t.Parallel()
+	root := writeTree(t, map[string]string{"t-a.yaml": tenantFile("t-a")})
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Skip("no symlinks:", err)
+	}
+	for _, c := range [][2]string{{link, filepath.Join(link, "out")}, {link, filepath.Join(root, "out")},
+		{root, filepath.Join(link, "out", "deeper")}} {
+		rc, _, errOut := runCmd(t, "", confdSplitCmd, "--config-dir", c[0], "--out-dir", c[1])
+		if rc != exitCallerErr || !strings.Contains(errOut, "inside --config-dir") {
+			t.Fatalf("config-dir %s out-dir %s: rc=%d %s", c[0], c[1], rc, errOut)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "out")); !os.IsNotExist(err) {
+		t.Fatalf("written into the tree: %v", err)
+	}
+}
+
+// Both targets are judged before either is written.
+func TestConfdSplit_ATargetThatIsNoFileWritesNeither(t *testing.T) {
+	t.Parallel()
+	root := writeTree(t, map[string]string{"t-a.yaml": tenantFile("t-a")})
+	for _, blocked := range []string{splitValuesFile, splitManifestFile} {
+		out := t.TempDir()
+		if err := os.Mkdir(filepath.Join(out, blocked), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rc, _, errOut := runCmd(t, "", confdSplitCmd, "--config-dir", root, "--out-dir", out)
+		if rc != exitCallerErr || !strings.Contains(errOut, "not a regular file") {
+			t.Fatalf("%s blocked: rc=%d %s", blocked, rc, errOut)
+		}
+		entries, err := os.ReadDir(out)
+		if err != nil || len(entries) != 1 {
+			t.Fatalf("%s blocked: out-dir holds %v (%v)", blocked, entries, err)
+		}
 	}
 }
 

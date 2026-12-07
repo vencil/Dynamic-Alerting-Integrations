@@ -18,7 +18,7 @@ updated_at: 2026-12-07
 
 ## 狀態
 
-✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。實作中：`da-guard confd-split` 已能寫出切片與 values 片段；`make configmap-assemble` 仍呼叫 Python 版的 `--split-dir`，兩者由對拍測試鎖定產出相同，直到 make 與 da-tools 改呼叫 `da-guard`；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init` 產生的管線、Vector 的 log-projection 與舊切片回收還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
+✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。實作中：`da-guard confd-split` 已能寫出切片與 values 片段；`make configmap-assemble` 仍呼叫 Python 版的 `--split-dir`，對拍測試比對兩者在平面、分層、多片、對半切四種樹上的產出，以及兩者都拒收 exporter 讀不了的 `_defaults.yaml`，直到 make 與 da-tools 改呼叫 `da-guard`；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init` 產生的管線、Vector 的 log-projection 與舊切片回收還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
 
 ## 決策
 
@@ -45,7 +45,7 @@ updated_at: 2026-12-07
 7. **舊切片保留一段寬限期再刪。** assembler 給每片加上 label `dynamic-alerting.io/config-shard`，值是名稱的前綴（預設 `threshold-config`）；寬限期（預設 7 天）內、或仍被目前清單引用的不刪，其餘由部署步驟刪除。保留是為了回滾：`helm rollback`（Deployment 由 helm 管，這是主要的回滾方式）與 `kubectl rollout undo` 產生的 pod 都要用舊的 ConfigMap，被刪掉就起不來。
 8. **其他寫入者與讀取者跟著改。** `da-tools patch-config` 不再直接 patch ConfigMap（它不可變、名稱也不固定），改成修改 conf.d 的檔案、經同一條部署流程送出。以固定名稱 `threshold-config` 向 API 讀設定的命令列工具（`batch_diagnose`、`analyze_rule_pack_gaps`、`gitops-check`）改以第 7 件事的 label 列出切片，或直接讀本機的 conf.d。
 
-產生切片（以兩個檔的樹為例；`out/configmaps.yaml` 是各切片的 manifest，多片時以 `---` 分隔）：
+產生切片（以兩個檔的樹為例，名稱隨檔案內容而異；`out/configmaps.yaml` 是各切片的 manifest，多片時以 `---` 分隔）：
 
 ```console
 $ da-guard confd-split --config-dir conf.d --out-dir out

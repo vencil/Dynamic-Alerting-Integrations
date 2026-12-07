@@ -2097,9 +2097,11 @@ class TestDaGuardSplitParity:
         yield "nested", nested
         yield "many shards", _tree(tmp_path, [f"t-{i:04d}.yaml" for i in range(300)],
                                    at="many")
-        big = _tree(tmp_path, [f"t-{i}.yaml" for i in range(8)], at="big")
+        # Six files of ~150 KiB beside _defaults.yaml: seven keys, so a
+        # group of odd length is halved (where its middle falls is pinned).
+        big = _tree(tmp_path, [f"t-{i}.yaml" for i in range(6)], at="big")
         pad = "# " + "x" * (150 << 10) + "\n"
-        for i in range(8):
+        for i in range(6):
             p = big / f"t-{i}.yaml"
             p.write_text(p.read_text(encoding="utf-8") + pad, encoding="utf-8")
         yield "halved", big
@@ -2118,3 +2120,17 @@ class TestDaGuardSplitParity:
             assert go_docs == py_docs, label
             assert json.loads(g.stdout)["configmaps"] == \
                 [d["metadata"]["name"] for d in py_docs], label
+
+    @pytest.mark.parametrize("at", ["_defaults.yaml", "sub/_defaults.yaml"])
+    def test_both_refuse_defaults_the_exporter_cannot_read(
+            self, tmp_path, kubectl_shim, da_guard_binary, at):
+        """A `_`-prefixed file is hashed, not parsed, by the walk; the build
+        drops it all the same. Both generators refuse the tree, writing nothing."""
+        tree = _tree(tmp_path, ["t-a.yaml"])
+        (tree / at).parent.mkdir(parents=True, exist_ok=True)
+        (tree / at).write_text("defaults:\n  x: [1\n", encoding="utf-8")
+        r = _run_split(tree, tmp_path / "py", shim=kubectl_shim)
+        g = self._go(da_guard_binary, tree, tmp_path / "go")
+        assert (r.returncode, g.returncode) == (2, 2), (r.stderr, g.stderr)
+        assert at in r.stderr and at in g.stderr, (r.stderr, g.stderr)
+        assert not (tmp_path / "py").exists() and not (tmp_path / "go").exists()

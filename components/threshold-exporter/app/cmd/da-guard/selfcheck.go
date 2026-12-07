@@ -192,7 +192,7 @@ func runSelfCheckCase(c selfCheckCase, fixtures fs.FS) (selfCheckRun, error) {
 	// the binary runs: the case would write outside its copy.
 	for _, a := range args {
 		if strings.Contains(a, selfCheckTree) {
-			return selfCheckRun{}, fmt.Errorf("argument %q holds %s other than at its start", a, selfCheckTree)
+			return selfCheckRun{}, fmt.Errorf("argument %q holds %s other than as %s or %s/…", a, selfCheckTree, selfCheckTree, selfCheckTree)
 		}
 	}
 	var out, errOut bytes.Buffer

@@ -96,7 +96,7 @@ func TestSelfCheckRefusesATreePlaceholderItCannotReplace(t *testing.T) {
 		// Refused for the placeholder, before it ran: not for an answer that
 		// differs after writing below the working directory.
 		if len(failed) != 1 || failed[0] != "confd-split" ||
-			!strings.Contains(errOut.String(), "other than at its start") {
+			!strings.Contains(errOut.String(), "other than as {tree} or {tree}/…") {
 			t.Fatalf("%s: failed=%q stderr=%q", arg, failed, errOut.String())
 		}
 	}

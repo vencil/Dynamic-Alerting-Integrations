@@ -23,6 +23,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -289,15 +290,24 @@ func splitKeys(rels []string) (keys map[string]string, literals map[string][]byt
 // reads: inside it, below no hidden directory (the walk skips those). Its
 // configmaps.yaml would ship as a config file on the next run.
 func outDirIsWalked(configDir, outDir string) bool {
+	// Symlinks resolved on both sides; for a path that does not exist yet,
+	// on its deepest existing ancestor (a link to the tree then still
+	// counts as the tree).
 	resolve := func(p string) string {
 		abs, err := filepath.Abs(p)
 		if err != nil {
 			return filepath.Clean(p)
 		}
-		if real, err := filepath.EvalSymlinks(abs); err == nil {
-			return real
+		rest := ""
+		for dir := abs; ; dir = filepath.Dir(dir) {
+			if real, err := filepath.EvalSymlinks(dir); err == nil {
+				return filepath.Join(real, rest)
+			}
+			if filepath.Dir(dir) == dir {
+				return abs
+			}
+			rest = filepath.Join(filepath.Base(dir), rest)
 		}
-		return abs
 	}
 	rel, err := filepath.Rel(resolve(configDir), resolve(outDir))
 	if err != nil {
@@ -345,22 +355,22 @@ func writeFileAtomic(p string, b []byte) error {
 // summary on stdout; 1: the tree cannot ship (named on stderr, nothing
 // written); 2: caller error or a tree that could not be read whole.
 func runConfdSplit(args []string, _ io.Reader, stdout, errOut io.Writer) int {
-	fs := flag.NewFlagSet(programName+" "+confdSplitCmd, flag.ContinueOnError)
-	fs.SetOutput(errOut)
-	configDir := fs.String("config-dir", "", "conf.d directory to split (required)")
-	outDir := fs.String("out-dir", "", "directory to write "+splitManifestFile+" and "+splitValuesFile+" to (required)")
-	prefix := fs.String("name", defaultSplitName, "shard name prefix, also the "+shardLabel+" label value")
-	namespace := fs.String("namespace", defaultSplitNamespace, "namespace of the ConfigMaps")
-	fs.Usage = func() {
+	flags := flag.NewFlagSet(programName+" "+confdSplitCmd, flag.ContinueOnError)
+	flags.SetOutput(errOut)
+	configDir := flags.String("config-dir", "", "conf.d directory to split (required)")
+	outDir := flags.String("out-dir", "", "directory to write "+splitManifestFile+" and "+splitValuesFile+" to (required)")
+	prefix := flags.String("name", defaultSplitName, "shard name prefix, also the "+shardLabel+" label value")
+	namespace := flags.String("namespace", defaultSplitNamespace, "namespace of the ConfigMaps")
+	flags.Usage = func() {
 		fmt.Fprintf(errOut, "Usage: %s %s --config-dir <conf.d> --out-dir <dir> [--name P] [--namespace NS]\n", programName, confdSplitCmd)
 		fmt.Fprintf(errOut, "Write the tree as immutable ConfigMaps of at most %d bytes each, named\n"+
 			"<name>-<content hash>, to <dir>/%s, and the helm values listing them\n"+
 			"(thresholdConfig.configMaps) to <dir>/%s (ADR-042). Prints\n"+
 			"{configmaps, files, manifest, values} on stdout.\n\n", shardDataLimitBytes, splitManifestFile, splitValuesFile)
-		fs.PrintDefaults()
+		flags.PrintDefaults()
 		fmt.Fprintf(errOut, "\nExit codes:\n  0  written\n  1  the tree cannot ship (nothing written)\n  2  caller error, or a tree not read whole\n")
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
 		}
@@ -370,8 +380,8 @@ func runConfdSplit(args []string, _ io.Reader, stdout, errOut io.Writer) int {
 		fmt.Fprintf(errOut, "%s %s: "+format+"\n", append([]any{programName, confdSplitCmd}, a...)...)
 		return rc
 	}
-	if fs.NArg() > 0 {
-		return fail(exitCallerErr, "unexpected argument %q", fs.Arg(0))
+	if flags.NArg() > 0 {
+		return fail(exitCallerErr, "unexpected argument %q", flags.Arg(0))
 	}
 	if *configDir == "" || *outDir == "" {
 		return fail(exitCallerErr, "--config-dir and --out-dir are required")
@@ -397,26 +407,32 @@ func runConfdSplit(args []string, _ io.Reader, stdout, errOut io.Writer) int {
 	if scan.RootWalkErr != nil {
 		return fail(exitCallerErr, "cannot list %s: %v", *configDir, scan.RootWalkErr)
 	}
-	// Not read whole: a file the walk could not read, or an entry named like a
-	// config file that is no file, is a ConfigMap one tenant short.
-	var notRead []string
+	// Not read whole: the set parse-tree's verdict calls unservable (a file
+	// the walk could not read, or one the exporter's build drops: a tenant
+	// file that does not parse, a `_`-prefixed file that does not decode),
+	// plus entries named like a config file that are no file. Shipped, any
+	// of them is a ConfigMap missing tenants or defaults behind a green run.
+	reasons := map[string]string{}
 	for _, u := range scan.Unreadable {
-		notRead = append(notRead, fmt.Sprintf("%s: %s", u.RelKey, u.Reason))
+		reasons[u.RelKey] = string(u.Reason)
 	}
 	for _, nf := range scan.NotFiles {
-		notRead = append(notRead, fmt.Sprintf("%s: %s", nf.RelKey, nf.Reason))
+		reasons[nf.RelKey] = string(nf.Reason)
 	}
-	for _, rel := range scan.Keys {
-		if f := scan.Files[rel]; f != nil && f.ParseFailed {
-			// Its tenant declarations are unknown, so a duplicate cannot be ruled out.
-			notRead = append(notRead, fmt.Sprintf("%s: does not parse, so its tenants are unknown", rel))
+	for p := range treeDropped(scan) {
+		if _, ok := reasons[p]; !ok {
+			reasons[p] = "the exporter cannot read or decode it (`" + programName + " " + parseTreeCmd + "` names why)"
 		}
 	}
-	if len(notRead) > 0 {
-		sort.Strings(notRead)
+	if len(reasons) > 0 {
+		paths := make([]string, 0, len(reasons))
+		for p := range reasons {
+			paths = append(paths, p)
+		}
+		sort.Strings(paths)
 		fmt.Fprintf(errOut, "%s %s: %s was not read whole, so nothing was written:\n", programName, confdSplitCmd, *configDir)
-		for _, l := range notRead {
-			fmt.Fprintf(errOut, "  %s\n", l)
+		for _, p := range paths {
+			fmt.Fprintf(errOut, "  %s: %s\n", p, reasons[p])
 		}
 		return exitCallerErr
 	}
@@ -490,13 +506,23 @@ func runConfdSplit(args []string, _ io.Reader, stdout, errOut io.Writer) int {
 		names = append(names, name)
 	}
 
+	manifestPath := filepath.Join(*outDir, splitManifestFile)
+	valuesPath := filepath.Join(*outDir, splitValuesFile)
+	// Both targets judged before either is written: a fresh manifest beside
+	// stale values (or the reverse) deploys a list that does not match the
+	// objects applied.
+	for _, p := range []string{manifestPath, valuesPath} {
+		if st, err := os.Lstat(p); err == nil && !st.Mode().IsRegular() {
+			return fail(exitCallerErr, "cannot write %s: not a regular file; check --out-dir", p)
+		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fail(exitCallerErr, "cannot write %s: %v", p, err)
+		}
+	}
 	// The manifest first: values naming ConfigMaps the manifest lacks would
 	// leave pods waiting for objects that never come.
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		return fail(exitCallerErr, "--out-dir: %v", err)
 	}
-	manifestPath := filepath.Join(*outDir, splitManifestFile)
-	valuesPath := filepath.Join(*outDir, splitValuesFile)
 	if err := writeFileAtomic(manifestPath, manifest); err != nil {
 		return fail(exitCallerErr, "cannot write %s: %v", manifestPath, err)
 	}
