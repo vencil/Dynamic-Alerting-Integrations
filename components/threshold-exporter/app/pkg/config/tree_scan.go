@@ -1143,6 +1143,14 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 			f.TenantIDs = pf.TenantIDs
 			f.Reused = true
 		} else {
+			// The guard clock for ReadInsideGuard, taken BEFORE the read: a
+			// stall between the read and a later clock would age the bytes
+			// past the guard they were read inside. An earlier instant only
+			// flags more reads, never fewer (#4632).
+			var readAt time.Time
+			if now != nil {
+				readAt = now()
+			}
 			// ReadConfFile, not os.ReadFile: an entry swapped for a FIFO
 			// since phase 1 judged it is refused here without blocking.
 			var data []byte
@@ -1180,7 +1188,7 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 			// scan with no clock (a cold scan, no prior, no observer) cannot
 			// tell, so it says inside: a later scan re-reads once, never reuses
 			// bytes nobody judged settled.
-			f.ReadInsideGuard = now == nil || now().Sub(time.Unix(0, guardMtime(f.Stat, f.LinkStat))) <= TreeScanMtimeGuard
+			f.ReadInsideGuard = now == nil || readAt.Sub(time.Unix(0, guardMtime(f.Stat, f.LinkStat))) <= TreeScanMtimeGuard
 			// ScanDirTreeNames opened and closed the file, never read it: no
 			// hash, no bytes, no declarations.
 			if mode != walkNamesOnly {

@@ -7,9 +7,12 @@ package main
 // every quiet tick until the next commit — decode mode writes the whole tree
 // just before its first load, so that was every file.
 //
-// Seams: ConfigManager.walkNow (the walk clock); t.TempDir() trees.
+// Seams: ConfigManager.walkNow (the walk clock), SetMetrics(freshMetrics),
+// SetLogger; t.TempDir() trees.
 
 import (
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,6 +46,9 @@ func TestDetectChange_QuietTickSettlesAFileReadInsideTheGuard(t *testing.T) {
 				}
 			}
 			m := NewConfigManager(dir)
+			fresh, _ := freshMetrics(t)
+			m.SetMetrics(fresh)
+			m.SetLogger(log.New(io.Discard, "", 0))
 			// The load reads every file inside the guard, as decode mode's
 			// first load does right after it writes the tree.
 			m.walkNow = func() time.Time { return mtime.Add(config.TreeScanMtimeGuard / 4) }
