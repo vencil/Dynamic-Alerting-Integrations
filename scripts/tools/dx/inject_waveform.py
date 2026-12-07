@@ -86,6 +86,7 @@ import _waveform_lib as wf  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report, encode_json  # noqa: E402
 from _lib_io import OutputWriteError, safe_label  # noqa: E402  (#1789; #3276)
 from _lib_io import write_operator_output  # noqa: E402  (#3107 ④)
+from _lib_label import peer_text  # noqa: E402  (#4626)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_validation import url_type  # noqa: E402  (#3528)
 from _lib_validation import operator_file_type  # noqa: E402  (#3107 ④)
@@ -747,7 +748,10 @@ def main() -> "int | Report":
         report = run_pipeline(args, pack, parsed_rules)
     except (InjectError, AssertionError, OSError, ValueError, KeyError,
             subprocess.TimeoutExpired, http.client.HTTPException) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        # Past InjectError, the text may be VictoriaMetrics' own: a failed
+        # request's, or a whole error answer (vm_harness asserts on it):
+        # cleaned and cut (#4626).
+        print(f"ERROR: {exc if isinstance(exc, InjectError) else peer_text(exc)}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
     # 聚合型規則剝除 identity labels 的開火進 unattributed——顯性警告、不只藏在

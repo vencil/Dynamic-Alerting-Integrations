@@ -592,6 +592,21 @@ class TestEvidenceChannelCanary:
         )
         assert m.heartbeats_seen == 6         # likewise not zeroed by a failed pass
 
+    def test_a_failed_requests_text_is_cleaned_and_cut(self, tmp_path, monkeypatch, capsys):
+        """#4626: the text of a failed request may be VictoriaLogs' own (a
+        reason phrase): one line, its controls `?`, cut to ERROR_TEXT_MAX."""
+        import urllib.error
+        from _lib_label import ERROR_TEXT_MAX
+
+        def _boom(*_a, **_k):
+            raise urllib.error.HTTPError("http://vl/", 500, "\x1b[2J\n" + "R" * 3000, None, None)
+
+        monkeypatch.setattr(rec, "query_victorialogs", _boom)
+        rec.reconcile_once(_cfg(tmp_path), rec.Metrics(), now=1000.0)
+        err = capsys.readouterr().err
+        assert err.count("\n") == 1 and "\x1b" not in err, err
+        assert "R" * (ERROR_TEXT_MAX - 30) in err and "R" * (ERROR_TEXT_MAX + 1) not in err
+
     def test_heartbeat_query_failure_alone_is_fail_closed(self, tmp_path, monkeypatch):
         """Narrower variant: only the HEARTBEAT query fails (the other two
         succeed). The whole pass must still fail closed — no partial update that

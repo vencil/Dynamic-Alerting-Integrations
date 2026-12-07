@@ -126,6 +126,7 @@ modules:
   scripts/tools/_lib_label.py:
     covered:
       - safe_label
+      - peer_text
 
   scripts/tools/_lib_paths.py:
     excluded:
@@ -245,6 +246,7 @@ modules:
     covered:
       - _validate_url_scheme
     excluded:
+      _answered_error: "One line: peer_text of a Prometheus answer's `error` (#4626); against a peer answering 3000 characters in every recipe, tests/shared/test_transport_errors_guard.py"
       transport_error_text: "Formats one exception's text (#3519); each branch (non-HTTP reply cut to one line, connection error kept, with_type) pinned by example, and against a real non-HTTP peer, in tests/shared/test_transport_errors_guard.py"
       http_get_json: "I/O-bound; covered by integration via tools that consume it"
       query_prometheus_instant: "I/O-bound; thin wrapper over http_get_json"

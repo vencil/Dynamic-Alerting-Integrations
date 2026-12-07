@@ -136,6 +136,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
+from _lib_label import peer_text  # noqa: E402  (#4626: what OPA's side says, cut)
 from _lib_validation import url_type  # noqa: E402  (#3528)
 # ADR-036 step 4 (#2906): the root defaults carrier is parse-tree's choice
 # (`defaults_carriers`) and its content parse-tree's yaml.v3 reading.
@@ -471,12 +472,12 @@ def call_opa_rest(
             location = e.headers.get("Location", "") if e.headers else ""
             raise OpaEvalError(
                 f"OPA API call failed: POST {endpoint}: HTTP {e.code} redirect"
-                + (f" to {location}" if location else "")
+                + (f" to {peer_text(location)}" if location else "")
                 + " (redirects are not followed; point --opa-url at OPA's final address)"
             ) from e
         detail = ""
         try:
-            detail = _first_lines(e.read().decode("utf-8", "replace"), 3)
+            detail = peer_text(_first_lines(e.read().decode("utf-8", "replace"), 3))
         except (OSError, HTTPException):
             pass
         raise OpaEvalError(
@@ -486,7 +487,7 @@ def call_opa_rest(
         # URLError, refused, timeout, bad URL; HTTPException: a malformed
         # status line (BadStatusLine), a body cut short (IncompleteRead), ...
         raise OpaEvalError(
-            f"OPA API call failed: POST {endpoint}: {type(e).__name__}: {e}") from e
+            f"OPA API call failed: POST {endpoint}: {type(e).__name__}: {peer_text(e)}") from e
 
     where = f"OPA response from {endpoint}"
     try:

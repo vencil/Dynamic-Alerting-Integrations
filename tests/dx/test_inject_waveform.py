@@ -700,3 +700,21 @@ def test_e2e_chained_record_alert_fires(tmp_path):
     assert {a["alertname"] for a in base["alerts"]} == {"SelftestDiskChainedHigh"}
     assert base["alerts"][0]["labels"]["waveform_signature"] == "0"
     assert rep["unattributed_alerts"] == []
+
+
+def test_an_error_answer_of_the_vm_is_cleaned_and_cut(monkeypatch, capsys):
+    """#4626: past InjectError the text may be VictoriaMetrics' own (vm_harness
+    asserts with the whole error answer): one line, its controls `?`, cut to
+    ERROR_TEXT_MAX."""
+    from _lib_label import ERROR_TEXT_MAX
+
+    def _vm_said(*_a):
+        raise AssertionError("VM query error: \x1b[2J\n" + "E" * 3000)
+
+    monkeypatch.setattr(iw, "run_pipeline", _vm_said)
+    monkeypatch.setattr(sys, "argv", [
+        "inject_waveform.py", str(_DISK), "--rules", str(_RULES), "--allow-selftest"])
+    assert emit_result(iw.main()) == 2
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1 and "\x1b" not in err, err
+    assert "E" * (ERROR_TEXT_MAX - 30) in err and "E" * (ERROR_TEXT_MAX + 1) not in err

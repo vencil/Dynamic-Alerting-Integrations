@@ -61,6 +61,7 @@ import urllib.parse
 import urllib.request
 from typing import Callable, List, NamedTuple, Optional
 
+from _lib_label import peer_text
 from _lib_prometheus import TRANSPORT_ERRORS
 
 RESOLVED, NOT_RESOLVED, NO_ANSWER = "resolved", "not-resolved", "no-answer"
@@ -274,9 +275,15 @@ def _judge_ok(ref: Ref, headers, body: Optional[bytes]) -> Optional[Answer]:
     return Answer(RESOLVED, "")
 
 
+def _codes_text(codes: list[str]) -> str:
+    """The registry's ``errors[].code`` values for a message: its own words,
+    so cleaned and cut as every peer text is (#4626)."""
+    return peer_text(",".join(codes)) or "without an errors[].code"
+
+
 def _judge_error(ref: Ref, status: int, body: bytes) -> Answer:
     codes = _error_codes(body)
-    detail = f"HTTP {status} {','.join(codes) or 'without an errors[].code'}"
+    detail = f"HTTP {status} {_codes_text(codes)}"
     if status == 404 and NOT_FOUND_CODES.intersection(codes):
         return Answer(NOT_RESOLVED, f"{detail}: the registry has no such manifest")
     if status == 401 and "UNAUTHORIZED" in codes:
@@ -359,7 +366,7 @@ def _digest_of(algorithm: str, body: bytes) -> str:
 
 def _refusal(status: int, body: bytes, credentials: Optional[Credentials]) -> str:
     codes = _error_codes(body)
-    detail = f"HTTP {status} {','.join(codes) or 'without an errors[].code'}"
+    detail = f"HTTP {status} {_codes_text(codes)}"
     if status in (401, 403):
         if credentials is None:
             return (f"{detail}: not readable anonymously — a registry answers a repository it "

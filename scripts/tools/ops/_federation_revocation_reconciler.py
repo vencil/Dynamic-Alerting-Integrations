@@ -47,6 +47,7 @@ from __future__ import annotations
 import argparse
 import base64
 import dataclasses
+import http.client
 import json
 import os
 import re
@@ -65,6 +66,7 @@ sys.path.insert(0, str(_P(__file__).resolve().parents[1]))
 import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat)
 # #2966: the chart forwards reconcile.intervalSeconds verbatim (no values schema),
 # so this argparse type is the only gate against 0 (busy loop) / negative (crash).
+from _lib_label import peer_text  # noqa: E402  (#4626)
 from _lib_validation import positive_seconds, url_type  # noqa: E402
 
 # ── pure domain logic (unit-tested without a cluster) ──────────────────────────
@@ -726,7 +728,10 @@ def reconcile_once(cfg: "Config", metrics: Metrics, now: float) -> None:
         result = reconcile(parsed, live, now, cfg.skew_margin_s)
     except Exception as exc:  # noqa: BLE001 — any failure is fail-closed
         metrics.reconcile_errors_total += 1
-        print(f"reconcile pass failed (fail-closed, no all-clear): {exc}", file=sys.stderr, flush=True)
+        # A failed request's text may be VictoriaLogs' own (a reason phrase, a
+        # redirect's Location): cleaned and cut (#4626).
+        said = peer_text(exc) if isinstance(exc, (OSError, http.client.HTTPException)) else exc
+        print(f"reconcile pass failed (fail-closed, no all-clear): {said}", file=sys.stderr, flush=True)
         return
     metrics.tamper_suspected = result.tamper_suspected
     metrics.events_checked = result.checked

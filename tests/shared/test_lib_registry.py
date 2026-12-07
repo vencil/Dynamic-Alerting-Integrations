@@ -493,3 +493,16 @@ def test_an_oversized_manifest_is_no_answer(monkeypatch):
     monkeypatch.setattr(R, "MAX_MANIFEST_BYTES", 4)
     with pytest.raises(R.NoAnswer, match="is not read"):
         _repo(Script(("GET", 200, _headers(Content_Type=MANIFEST), b'{"a": 1}'))).manifest("v1")
+
+
+def test_the_registrys_own_codes_are_cleaned_and_cut():
+    """#4626: `errors[].code` is the registry's word: one line, controls `?`,
+    cut to ERROR_TEXT_MAX however many codes and however long."""
+    from _lib_label import ERROR_TEXT_MAX
+    t = Script(("HEAD", 404, _headers(), b""),
+               ("GET", 400, _headers(), _errors("X\x1b[2J\n" + "C" * 3000, "D" * 3000)))
+    status, detail = R.resolve("quay.io/o/p:v1", timeout=5, transport=t)
+    assert status == R.NO_ANSWER
+    assert "\n" not in detail and "\x1b" not in detail, detail
+    assert "C" * (ERROR_TEXT_MAX - 10) in detail and "C" * (ERROR_TEXT_MAX + 1) not in detail
+    assert "D" not in detail

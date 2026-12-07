@@ -142,6 +142,25 @@ _ERROR_BODY = _ok(json.dumps({
     "error": "bad\x1b]0;PWNED\x07\x1b[2J\x9b2J\n::error::forged\n  ##[warning]legacy",
 }).encode())
 
+#: The same, with an error of 3000 characters: what reaches the output is
+#: cut to ERROR_TEXT_MAX where the text is taken from the answer.
+_LONG_ERROR_BODY = _ok(json.dumps({
+    "status": "error", "errorType": "bad_data", "error": "E" * 3000,
+}).encode())
+
+#: A Prometheus that answers `success`, its series labelled with the payload:
+#: a label value is data, printed as it came — only the output filter stands
+#: between it and the terminal / the CI log.
+_HOSTILE_LABEL = "x\x1b]0;PWNED\x07\n::error::forged\n"
+_LABEL_BODY = _ok(json.dumps({"status": "success", "data": {"resultType": "vector", "result": [
+    {"metric": {"__name__": "up", "job": _HOSTILE_LABEL, "tenant": _HOSTILE_LABEL,
+                "cluster": _HOSTILE_LABEL, "da_cluster": _HOSTILE_LABEL, "instance": _HOSTILE_LABEL},
+     "value": [0, "1"]}]}}).encode())
+
+#: Every reply the output rules are checked against, by name.
+_REPLIES = {**_HOSTILE, "error-body": _ERROR_BODY, "error-body-long": _LONG_ERROR_BODY,
+            "label": _LABEL_BODY}
+
 
 @pytest.fixture()
 def peer():
@@ -244,10 +263,6 @@ def test_the_error_text_names_the_type_when_asked():
 #: text this lib does not write. Checked both ways — the pair must still
 #: break the rule, or the entry goes.
 _NOT_THIS_LIBS_TEXT: dict[tuple[str, str], str] = {
-    ("policy_opa_bridge[opa-url]", "redirect-scheme"):
-        "policy_opa_bridge writes its own OPA error line (call_opa_rest): the Location of a "
-        "refused redirect is printed uncut (control characters are already shown as `?`). "
-        "Found by this test in #3519; its own ticket",
 }
 
 
@@ -269,6 +284,8 @@ def _raw_peer_bytes(text: str) -> Optional[str]:
         return "the reason phrase was not cut"
     if "Z" * (lp.ERROR_TEXT_MAX + 1) in text:
         return "the Location was not cut"
+    if "E" * (lp.ERROR_TEXT_MAX + 1) in text:
+        return "the error the server answered with was not cut"
     # urllib's redirect-loop message is three lines; its 2nd must not start
     # a line of the tool's output.
     if any(line.startswith("The last 30x error message was:") for line in text.splitlines()):
@@ -277,18 +294,22 @@ def _raw_peer_bytes(text: str) -> Optional[str]:
 
 
 @pytest.mark.parametrize("recipe", contract.RECIPES, ids=lambda r: r.id)
-@pytest.mark.parametrize("hostile", ["reason-500", "redirect-scheme", "redirect-loop"])
-def test_a_tools_output_holds_no_raw_bytes_of_the_peer(recipe, hostile, tmp_path, peer,
+@pytest.mark.parametrize("mode", ["json", "text"])
+@pytest.mark.parametrize("hostile", ["reason-500", "redirect-scheme", "redirect-loop",
+                                     "error-body-long"])
+def test_a_tools_output_holds_no_raw_bytes_of_the_peer(recipe, mode, hostile, tmp_path, peer,
                                                       sandbox_repo, fake_kubectl_dir):
     """Every --json recipe that is given the stub URL, against each hostile
-    peer: whatever the tool prints, the peer's bytes do not reach the
-    terminal raw."""
+    peer, in `--json` and in text: whatever the tool prints, the peer's
+    bytes do not reach the terminal raw, and no more than ERROR_TEXT_MAX
+    of them in a row."""
     if not _takes_the_url(recipe, tmp_path):
         pytest.skip("the recipe is not given a URL")
-    url, _hits = peer(_HOSTILE[hostile])
+    url, _hits = peer(_REPLIES[hostile])
     work = tmp_path / "run"
     work.mkdir()
-    proc = contract._run(recipe, work, url, sandbox_repo, fake_kubectl_dir)
+    run = recipe if mode == "json" else _text_mode(recipe)
+    proc = contract._run(run, work, url, sandbox_repo, fake_kubectl_dir)
     faults = [fault for stream in (proc.stdout, proc.stderr)
               if (fault := _raw_peer_bytes(stream.decode("utf-8", "replace")))]
     excuse = _NOT_THIS_LIBS_TEXT.get((recipe.id, hostile))
@@ -318,7 +339,7 @@ def _unfiltered(text: str) -> Optional[str]:
 
 @pytest.mark.parametrize("recipe", contract.RECIPES, ids=lambda r: r.id)
 @pytest.mark.parametrize("mode", ["json", "text"])
-@pytest.mark.parametrize("hostile", ["error-body", "reason-500", "redirect-scheme"])
+@pytest.mark.parametrize("hostile", ["error-body", "label", "reason-500", "redirect-scheme"])
 def test_no_peer_byte_is_a_control_or_a_command(recipe, mode, hostile, tmp_path, peer,
                                                 monkeypatch, sandbox_repo, fake_kubectl_dir):
     """#4626: under GitHub Actions, whatever a tool given a hostile peer
@@ -328,7 +349,7 @@ def test_no_peer_byte_is_a_control_or_a_command(recipe, mode, hostile, tmp_path,
     C1 too), `##[` and the line break that the text mode prints raw."""
     if not _takes_the_url(recipe, tmp_path):
         pytest.skip("the recipe is not given a URL")
-    reply = _ERROR_BODY if hostile == "error-body" else _HOSTILE[hostile]
+    reply = _REPLIES[hostile]
     url, _hits = peer(reply)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     run = recipe if mode == "json" else _text_mode(recipe)
@@ -340,13 +361,15 @@ def test_no_peer_byte_is_a_control_or_a_command(recipe, mode, hostile, tmp_path,
     assert not faults, (faults, proc.stderr[-400:])
 
 
-def test_the_hostile_error_body_reaches_a_tools_output(tmp_path, peer, monkeypatch,
-                                                         sandbox_repo, fake_kubectl_dir):
+def test_a_hostile_label_reaches_a_tools_output(tmp_path, peer, monkeypatch,
+                                                sandbox_repo, fake_kubectl_dir):
     """The test above is not green for want of a hazard: with the filter
-    taken off (_unfiltered_runner.py), the same peer forges a command and
-    sends control characters through federation_check's text mode."""
+    taken off (_unfiltered_runner.py), a label value the peer answered with
+    forges a command and sends control characters through federation_check's
+    text mode. (Its error text no longer can: it is cleaned and cut where it
+    is read, peer_text.)"""
     recipe = next(r for r in contract.RECIPES if r.id == "federation_check[central]")
-    url, _hits = peer(_ERROR_BODY)
+    url, _hits = peer(_LABEL_BODY)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     run = _text_mode(recipe)
     script = REPO_ROOT / contract.JSON_TOOL_PATHS[recipe.tool]

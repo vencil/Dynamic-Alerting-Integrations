@@ -18,7 +18,7 @@ from _lib_validation import url_problem
 # No import cycle: _lib_exitcodes imports only stdlib + _lib_compat (#1641).
 from _lib_exitcodes import CallerError
 # No import cycle: _lib_label is standard library only.
-from _lib_label import safe_label
+from _lib_label import ERROR_TEXT_MAX, peer_text, safe_label  # noqa: F401  (re-exported)
 
 #: What a request over urllib raises when it got no usable HTTP answer: the
 #: connection (``OSError``, ``URLError`` among them), a reply that is not
@@ -35,8 +35,8 @@ TRANSPORT_ERRORS: tuple[type[BaseException], ...] = (
     OSError, http.client.HTTPException, ValueError)
 
 
-#: The most of an exception's own text :func:`transport_error_text` keeps.
-ERROR_TEXT_MAX = 200
+#: (re-exported) the cut of every peer text, _lib_label's: ERROR_TEXT_MAX,
+#: peer_text.
 
 
 class HttpErrorText(str):
@@ -54,6 +54,11 @@ class HttpErrorText(str):
         return self
 
 
+def _answered_error(body: dict) -> str:
+    """The ``error`` a Prometheus answered with, through :func:`peer_text`."""
+    return peer_text(body.get("error", "Unknown Prometheus error"))
+
+
 def transport_error_text(exc: BaseException, *, with_type: bool = False) -> str:
     """The error text of a :data:`TRANSPORT_ERRORS` instance, for the line a
     caller that catches the list prints.
@@ -61,18 +66,14 @@ def transport_error_text(exc: BaseException, *, with_type: bool = False) -> str:
     Whatever the exception, its text may hold what the peer sent — the
     status line of a reply that is not HTTP, the reason phrase of an HTTP
     error, the ``Location`` of a redirect urllib refuses — so every text
-    goes through the same cleaning: ``safe_label`` (each control character,
-    a line ending among them, shown as ``?``), then cut to
-    :data:`ERROR_TEXT_MAX` characters (``…`` marks the cut). One line of
-    bounded length, never a message of the peer's choosing.
+    goes through :func:`peer_text`. One line of bounded length, never a
+    message of the peer's choosing.
 
     The type is named (``BadStatusLine: …``) for a reply that is not HTTP —
     such an exception carries only the peer's bytes or a bare count — and,
     with *with_type*, for every exception.
     """
-    said = safe_label(str(exc).strip())
-    if len(said) > ERROR_TEXT_MAX:
-        said = said[:ERROR_TEXT_MAX] + "…"
+    said = peer_text(str(exc))
     not_http = isinstance(exc, http.client.HTTPException) and not isinstance(exc, OSError)
     return f"{type(exc).__name__}: {said}" if with_type or not_http else said
 
@@ -264,7 +265,7 @@ def query_prometheus_instant(
     if err or not isinstance(data, dict):
         return None, err or "non-JSON-object response"
     if data.get("status") != "success":
-        return None, data.get("error", "Unknown Prometheus error")
+        return None, _answered_error(data)
     return data.get("data", {}).get("result", []), None
 
 
@@ -311,7 +312,7 @@ def query_prometheus_range(
     if err or not isinstance(data, dict):
         return None, err or "non-JSON-object response"
     if data.get("status") != "success":
-        return None, data.get("error", "Unknown Prometheus error")
+        return None, _answered_error(data)
     return data.get("data", {}).get("result", []), None
 
 
@@ -375,7 +376,7 @@ def _success_result(body: Any, result_type: str) -> Any:
     if not isinstance(body, dict):
         raise _malformed("Prometheus", "body is not a JSON object")
     if body.get("status") != "success":
-        raise QueryError(str(body.get("error", "Unknown Prometheus error")))
+        raise QueryError(_answered_error(body))
     data = body.get("data")
     if not isinstance(data, dict):
         raise _malformed("Prometheus", "'data' is missing or not an object")
@@ -685,7 +686,7 @@ def _api_list(prom_url: str, path: str, key: str, item: str, timeout: int) -> li
     if not isinstance(data, dict):
         raise _malformed("Prometheus", "body is not a JSON object")
     if data.get("status") != "success":
-        raise QueryError(str(data.get("error", "Unknown Prometheus error")))
+        raise QueryError(_answered_error(data))
     body = data.get("data")
     if not isinstance(body, dict):
         raise _malformed("Prometheus", "'data' is missing or not an object")
@@ -764,7 +765,7 @@ def _success_data(prom_url: str, path: str, timeout: int) -> Any:
     if not isinstance(data, dict):
         raise _malformed("Prometheus", "body is not a JSON object")
     if data.get("status") != "success":
-        raise QueryError(str(data.get("error", "Unknown Prometheus error")))
+        raise QueryError(_answered_error(data))
     return data.get("data")
 
 
@@ -792,7 +793,7 @@ def rules_groups(body: Any) -> list[dict[str, Any]]:
     if not isinstance(body, dict):
         raise _malformed("Prometheus", "body is not a JSON object")
     if body.get("status") != "success":
-        raise QueryError(str(body.get("error", "Unknown Prometheus error")))
+        raise QueryError(_answered_error(body))
     data = body.get("data")
     if not isinstance(data, dict):
         raise _malformed("Prometheus", "'data' is missing or not an object")

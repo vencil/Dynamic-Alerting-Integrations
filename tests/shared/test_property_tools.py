@@ -687,6 +687,28 @@ _C0_DEL_C1 = (frozenset(chr(c) for c in range(0x00, 0x20))
               | frozenset(chr(c) for c in range(0x7f, 0xa0)))
 
 
+class TestPeerTextProperties:
+    """`peer_text` — #4626's one cut for what a peer says about itself: one
+    line, no control character, at most ERROR_TEXT_MAX characters (plus the
+    `…` that marks a cut), and otherwise the peer's text as it came."""
+
+    @given(st.text(max_size=600))
+    @PILOT_SETTINGS
+    def test_one_bounded_line_without_controls(self, s):
+        import _lib_label
+        out = _lib_label.peer_text(s)
+        assert not any(c in out for c in _C0_DEL_C1), out
+        assert len(out) <= _lib_label.ERROR_TEXT_MAX + 1
+
+    @given(st.text(max_size=600))
+    @PILOT_SETTINGS
+    def test_it_is_the_cleaned_text_or_its_marked_head(self, s):
+        import _lib_label
+        out, whole = _lib_label.peer_text(s), lio.safe_label(s.strip())
+        assert out == whole or (out.endswith("…") and whole.startswith(out[:-1])
+                                and len(out) == _lib_label.ERROR_TEXT_MAX + 1)
+
+
 class TestSafeLabelProperties:
     """`safe_label` — #1538's output-layer escape for untrusted names.
 
