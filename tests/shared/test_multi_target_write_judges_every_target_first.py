@@ -1490,24 +1490,31 @@ def _sticky(monkeypatch, tmp_path: Path, euid_is: str, sticky: bool = True):
     """A file in a sticky directory (*sticky*), with the effective uid made
     *euid_is*: ``"other"`` (owns neither), ``"file"`` (owns the file, not the
     directory), ``"dir"`` (owns the directory, not the file) or ``"root"``
-    (owns neither). The uid is faked; all but ``"other"`` give the file and
-    directory two other owners, which takes a root run."""
+    (owns neither). Uid and owners are faked — ``geteuid`` and the
+    ``st_uid`` that ``os.stat``/``os.lstat`` report for the two — so every
+    case runs unprivileged (CI is not root)."""
     d = tmp_path / "sticky"
     d.mkdir()
     d.chmod(0o1777 if sticky else 0o777)
     first, second = tmp_path / "first.txt", d / "second.txt"
     _stale(first, second)
-    if euid_is != "other":
-        if os.geteuid() != 0:
-            pytest.skip("giving the file and directory other owners takes root")
-        os.chown(second, 4242, 4242)
-        os.chown(d, 4343, 4343)
-    owner, dir_owner = os.stat(second).st_uid, os.stat(d).st_uid
-    uid = {"other": max(owner, dir_owner) + 4444, "file": owner, "dir": dir_owner,
-           "root": 0}[euid_is]
+    owners = {os.path.realpath(second): 4242, os.path.realpath(d): 4343}
+    uid = {"other": 4444, "file": 4242, "dir": 4343, "root": 0}[euid_is]
+
+    def faking(real):
+        def fake(path, *a, **k):
+            st = real(path, *a, **k)
+            key = os.fspath(path) if isinstance(path, (str, os.PathLike)) else None
+            if key not in owners:
+                return st
+            fields = list(st[:10])
+            fields[4] = owners[key]
+            return os.stat_result(fields)
+        return fake
+    monkeypatch.setattr(os, "stat", faking(os.stat))
+    monkeypatch.setattr(os, "lstat", faking(os.lstat))
     monkeypatch.setattr(os, "geteuid", lambda: uid, raising=False)
     return first, second
-
 
 @pytest.mark.skipif(not hasattr(os, "geteuid"), reason="no uids on this platform")
 def test_an_atomic_only_batch_refuses_a_file_another_owns_in_a_sticky_directory(tmp_path, monkeypatch):

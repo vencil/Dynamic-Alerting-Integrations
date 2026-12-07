@@ -644,8 +644,9 @@ def check_writable_artifact(path: Any, *, flag: Optional[str] = None,
 
     It cannot see what only the write meets — a full disk, a quota, a mode
     changed after the check — and root passes every ``os.access`` and the
-    sticky check alike. A non-root process holding ``CAP_FOWNER`` may in
-    fact replace the file the sticky check refuses."""
+    sticky check alike, even root in a user namespace, which cannot replace
+    a file whose owner is not mapped into it. A non-root process holding
+    ``CAP_FOWNER`` may in fact replace the file the sticky check refuses."""
     p = check_repo_artifact(path, flag=flag)
     if not p:
         # `realpath("")` is the working directory: an empty name would pass
