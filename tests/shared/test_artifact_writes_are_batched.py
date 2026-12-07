@@ -33,11 +33,18 @@ What is red:
       counting as where it is (the safe direction). Also
       such a function handed to `map` / `starmap` / `filter` (or any
       `.map(...)`, an executor's included): that is the same loop, spelled
-      as a call. Excused only when ``(module path, enclosing function)`` is
-      in `ALLOWED`, with a one-line reason — which excuses the whole
-      function, every loop in it.
-  (c) An `ALLOWED` entry that excuses nothing any more (stale), or a key
-      written twice in its literal (a dict keeps the last and says nothing).
+      as a call. Excused only up to the number of such sites
+      ``(module path, enclosing function)`` holds in `ALLOWED` minus
+      `REMOVED`, with a one-line reason: one more site in an excused
+      function is red as a new function is (#4629 — an excuse was the whole
+      function before).
+  (c) Fewer sites than `ALLOWED` minus `REMOVED` (a site gone but not
+      recorded in `REMOVED`), an `ALLOWED` key or count changed (frozen by
+      digest, lowering one too: a site gone is recorded in `REMOVED`, never
+      by editing `ALLOWED`; an excused function renamed or moved changes its
+      key, and only a new digest, in review, takes that), a `REMOVED` key
+      `ALLOWED` does not hold, or a key written twice in either literal (a
+      dict keeps the last and says nothing).
 
 What it cannot see: a helper in ANOTHER module that calls
 `write_repo_artifact` (only the same module's functions are followed); a
@@ -50,6 +57,17 @@ loop of `write_repo_artifacts` calls, one batch per turn (the batch entry is
 not followed). `self.put()` is matched by name to ANY class's `put` that
 writes — the safe direction. A nested writer reached through the value
 its enclosing function returns (`factory()(p, t)`) is not followed either.
+The counts are frozen, the places are not: in an excused function, one site
+taken out and one put in elsewhere sum the same and stay green (so do two
+same-named module-level definitions, which share a key), and a same-module
+helper the excused site calls may come to write more files without the count
+moving. A site is a loop row of `findings()`, not a write: one row per call
+the loop repeats, however many loops wrap it (a second loop around an
+excused site writes more files, same count), and one row for a writing
+`lambda` handed to `map` however many writes it holds (inside a loop, it is
+two rows: the loop and the map).
+`REMOVED` itself is not frozen; like `test_engine_call_sites`' `MIGRATED`, it
+slows a widening down and leaves it in the diff, it does not forbid one.
 """
 from __future__ import annotations
 
@@ -65,33 +83,43 @@ from _tree import REPO_ROOT, repo_files  # noqa: E402
 
 TARGET = "write_repo_artifact"
 
-#: ``(module path, enclosing function)`` → why its loop may write one file
-#: per turn. The function is dotted through enclosing classes / functions.
-ALLOWED: dict[tuple[str, str], str] = {
-    ("scripts/tools/_lib_output.py", "write_repo_artifacts"):
-        "the batch entry itself: it writes each file only after judging every one",
-    ("scripts/tools/dx/migrate_ssot_language.py", "execute_plan"):
+Key = tuple[str, str]
+
+#: ``(module path, enclosing function)`` → (how many loop sites write one
+#: file per turn there, why they may). The function is dotted through
+#: enclosing classes / functions. The keys and counts are frozen by
+#: `_ALLOWED_SHA256` (#4629): a new site is never excused here; one that
+#: goes is recorded in `REMOVED`. The reasons may be reworded.
+ALLOWED: dict[Key, tuple[int, str]] = {
+    ("scripts/tools/_lib_output.py", "write_repo_artifacts"): (1,
+        "the batch entry itself: it writes each file only after judging every one"),
+    ("scripts/tools/dx/migrate_ssot_language.py", "execute_plan"): (2,
         "dormant pilot (language policy locked, #145): each file is read after "
-        "the `git mv` before it and rewritten as it is read",
-    ("scripts/tools/ops/init_project.py", "run_init"):
+        "the `git mv` before it and rewritten as it is read"),
+    ("scripts/tools/ops/init_project.py", "run_init"): (1,
         "every target is judged by check_writable_artifact before the first "
         "write; one batch cannot hold the marker, made from the digests of the "
-        "files written before it",
-    ("scripts/tools/dx/run_chaos_soak.py", "trigger_reload"):
+        "files written before it"),
+    ("scripts/tools/dx/run_chaos_soak.py", "trigger_reload"): (1,
         "returns at the first carrier written, so one file per call; a carrier "
-        "refused even at the write (a sticky directory) passes to the next",
-    ("scripts/tools/dx/run_chaos_soak.py", "main"):
+        "refused even at the write (a sticky directory) passes to the next"),
+    ("scripts/tools/dx/run_chaos_soak.py", "main"): (1,
         "the soak's timed loop: each pass rewrites ONE carrier (trigger_reload "
-        "takes the first it can write), so no later target is left to refuse",
-    ("scripts/tools/dx/add_frontmatter.py", "_run"):
+        "takes the first it can write), so no later target is left to refuse"),
+    ("scripts/tools/dx/add_frontmatter.py", "_run"): (1,
         "its loop calls process_file only on the read-only paths (--dry-run / "
-        "--check); the writes go through write_files_content's one batch",
-    ("scripts/tools/dx/analyze_bench_history.py", "main"):
+        "--check); the writes go through write_files_content's one batch"),
+    ("scripts/tools/dx/analyze_bench_history.py", "main"): (1,
         "each pass downloads one run into its own --cache-dir/run-<id> and "
         "writes that run's completion marker: the markers are independent, "
         "untracked cache entries, and one that cannot be written only leaves "
-        "its run uncached",
+        "its run uncached"),
 }
+_ALLOWED_SHA256 = "81d209a96f17d02f719c6ddfb63e856903628252104c4150a95780ecd11a3805"
+
+#: Sites gone from an `ALLOWED` key since it was frozen: key → how many.
+REMOVED: dict[Key, int] = {}
+
 
 _LOOPS = (ast.For, ast.AsyncFor, ast.While, ast.ListComp, ast.SetComp,
           ast.DictComp, ast.GeneratorExp)
@@ -346,23 +374,120 @@ def test_no_reference_hides_a_call(tree_hits):
         + "\n  ".join(bad))
 
 
+def _loop_sites(tree_hits) -> "Counter[Key]":
+    return Counter((rel, fn) for rel, hits in tree_hits.items()
+                   for kind, fn, _line, _what in hits if kind == "loop")
+
+
+def _excused() -> dict[Key, int]:
+    out = {k: n - REMOVED.get(k, 0) for k, (n, _why) in ALLOWED.items()}
+    return {k: n for k, n in out.items() if n}
+
+
+def _unexcused(tree_hits) -> "list[str]":
+    sites, excused = _loop_sites(tree_hits), _excused()
+    return [f"{rel}:{line} in {fn}: {what}" for rel, hits in tree_hits.items()
+            for kind, fn, line, what in hits
+            if kind == "loop" and sites[(rel, fn)] > excused.get((rel, fn), 0)]
+
+
+def _not_recorded(tree_hits) -> "dict[str, str]":
+    sites = _loop_sites(tree_hits)
+    return {f"{rel} {fn}": f"{sites.get((rel, fn), 0)} < {n}"
+            for (rel, fn), n in _excused().items() if sites.get((rel, fn), 0) < n}
+
+
 def test_no_loop_writes_one_artifact_per_turn(tree_hits):
-    bad = [f"{rel}:{line} in {fn}: {what}" for rel, hits in tree_hits.items()
-           for kind, fn, line, what in hits
-           if kind == "loop" and (rel, fn) not in ALLOWED]
+    bad = _unexcused(tree_hits)
     assert not bad, (
         "a loop writes one tracked file per turn: a later target that cannot "
         "be written leaves the earlier ones rewritten (#4250). Collect "
-        "(path, content) and hand them to write_repo_artifacts once, or add "
-        "(module, function) to ALLOWED with the reason it cannot:\n  "
-        + "\n  ".join(bad))
+        "(path, content) and hand them to write_repo_artifacts once — ALLOWED "
+        "is frozen (#4629), an excused function holds no more sites than it "
+        "lists (every site of the function is named):\n  " + "\n  ".join(bad))
 
 
-def test_no_allowed_entry_is_stale(tree_hits):
-    hit = {(rel, fn) for rel, hits in tree_hits.items()
-           for kind, fn, _line, _what in hits if kind == "loop"}
-    stale = sorted(key for key in ALLOWED if key not in hit)
-    assert not stale, f"ALLOWED excuses a loop write that is no longer there: {stale}"
+def test_a_site_gone_is_recorded(tree_hits):
+    fewer = _not_recorded(tree_hits)
+    assert not fewer, f"a loop write ALLOWED excuses is gone — record it in REMOVED: {fewer}"
+
+
+def _as_excused() -> "dict[str, list[tuple[str, str, int, str]]]":
+    """A tree holding exactly the sites still excused — `ALLOWED` minus
+    `REMOVED` (not the live tree: these tests read the gate's arithmetic,
+    whatever the tree holds now, and keep holding once a removal is
+    recorded)."""
+    hits: dict[str, list[tuple[str, str, int, str]]] = {}
+    for (rel, fn), n in _excused().items():
+        hits.setdefault(rel, []).extend(("loop", fn, i, "`w`") for i in range(1, n + 1))
+    return hits
+
+
+#: A key no real module holds: the arithmetic tests excuse it themselves, so
+#: they measure the same thing whatever `ALLOWED` / `REMOVED` hold now.
+_FAKE: Key = ("scripts/fake_module.py", "f")
+
+
+def test_one_more_site_in_an_excused_function_is_red(monkeypatch):
+    """#4629: an excuse covers the sites it counts, not the function — a new
+    loop write in an excused function is named; one gone is asked for."""
+    (rel, fn), n = _FAKE, 1
+    monkeypatch.setitem(ALLOWED, _FAKE, (n, "x"))
+    hits = _as_excused()
+    assert _unexcused(hits) == [] and _not_recorded(hits) == {}
+    hits[rel].append(("loop", fn, 99, "`w`"))
+    named = _unexcused(hits)
+    assert len(named) == n + 1 and f"{rel}:99 in {fn}: `w`" in named
+    hits[rel] = [h for h in hits[rel] if h[1] != fn]
+    assert _not_recorded(hits) == {f"{rel} {fn}": f"0 < {n}"}
+
+
+def test_one_site_gone_of_two_is_asked_for_until_recorded(monkeypatch):
+    (rel, fn), n = _FAKE, 2
+    monkeypatch.setitem(ALLOWED, _FAKE, (n, "x"))
+    full = _as_excused()
+    hits = {r: list(h) for r, h in full.items()}
+    del hits[rel][next(i for i, h in enumerate(hits[rel]) if h[1] == fn)]
+    assert _not_recorded(hits) == {f"{rel} {fn}": f"{n - 1} < {n}"}
+    monkeypatch.setitem(REMOVED, _FAKE, 1)
+    assert _not_recorded(hits) == {} and _unexcused(hits) == []
+    assert _unexcused(full)  # recorded gone, so the site coming back is new
+    after = _as_excused()  # the synthetic tree follows REMOVED, so it stays green
+    assert _unexcused(after) == [] and _not_recorded(after) == {}
+
+
+def _digest(allowed: "dict[Key, tuple[int, str]]") -> str:
+    import hashlib
+    lines = sorted(f"{m}\t{f}\t{n}" for (m, f), (n, _why) in allowed.items())
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def test_allowed_is_frozen():
+    """ALLOWED's keys and counts are what they were when #4629 froze them."""
+    assert _digest(ALLOWED) == _ALLOWED_SHA256, (
+        "ALLOWED's keys or counts changed. Added or widened: take it back and "
+        "batch the new write. Lowered or removed: put ALLOWED back and record "
+        "the site gone in REMOVED. Renamed or moved: only a new digest takes it.")
+    widened = {**ALLOWED, ("scripts/tools/ops/init_project.py", "run_init"): (2, "x")}
+    assert _digest(widened) != _ALLOWED_SHA256
+    assert _digest({**ALLOWED, ("a.py", "f"): (1, "x")}) != _ALLOWED_SHA256
+    reworded = {k: (n, why + ".") for k, (n, why) in ALLOWED.items()}
+    assert _digest(reworded) == _ALLOWED_SHA256
+
+
+def _removed_problems(removed: "dict[Key, int]", allowed) -> "list[str]":
+    return ([f"{k}: not in ALLOWED" for k in sorted(set(removed) - set(allowed))]
+            + [f"{k}: {n} not in 1..{allowed[k][0]}" for k, n in sorted(removed.items())
+               if k in allowed and not 0 < n <= allowed[k][0]])
+
+
+def test_removed_names_allowed_keys():
+    assert _removed_problems(REMOVED, ALLOWED) == []
+    assert all(isinstance(why, str) and why for _n, why in ALLOWED.values())
+    k, (n, _why) = next(iter(sorted(ALLOWED.items())))
+    assert _removed_problems({k: n + 1}, ALLOWED) and _removed_problems({k: 0}, ALLOWED)
+    assert _removed_problems({("a.py", "f"): 1}, ALLOWED)
+    assert _removed_problems({k: n}, ALLOWED) == []
 
 
 def test_no_allowed_key_is_written_twice():
@@ -372,13 +497,13 @@ def test_no_allowed_key_is_written_twice():
     seen = 0
     for node in ast.walk(module):
         if (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
-                and node.target.id == "ALLOWED"):
+                and node.target.id in ("ALLOWED", "REMOVED")):
             seen += 1
             assert isinstance(node.value, ast.Dict)
             keys = [ast.unparse(k) for k in node.value.keys]
             twice = sorted(k for k, n in Counter(keys).items() if n > 1)
-            assert not twice, f"ALLOWED: written twice: {twice}"
-    assert seen == 1, "the ALLOWED literal was not found: this test measured nothing"
+            assert not twice, f"{node.target.id}: written twice: {twice}"
+    assert seen == 2, "the ALLOWED / REMOVED literals were not found: this test measured nothing"
 
 
 # --- must fire: the detector on synthetic sources ----------------------------
