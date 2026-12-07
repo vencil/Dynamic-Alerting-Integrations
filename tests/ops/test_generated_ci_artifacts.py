@@ -1555,7 +1555,9 @@ def _markdown_code_spans(text: str) -> list[str]:
 
 
 def _da_tools_invocations(text: str) -> list[tuple[str, tuple[str, ...]]]:
-    """``(subcommand, flags)`` for every `da-tools` call inside a code span."""
+    """``(subcommand, flags)`` for every `da-tools` call inside a code span.
+    A forwarded `guard` subcommand is kept as ``"guard <name>"``: its flags
+    are da-guard's, declared in Go (#4477)."""
     out: list[tuple[str, tuple[str, ...]]] = []
     for span in _markdown_code_spans(text):
         # Fold shell line-continuations: the page splits `da-tools init … \`
@@ -1564,8 +1566,12 @@ def _da_tools_invocations(text: str) -> list[tuple[str, tuple[str, ...]]]:
         folded = re.sub(r"\\\s*\n\s*", " ", span)
         for match in re.finditer(r"(?<![\w./-])da-tools\s+([a-z][a-z0-9-]*)", folded):
             tail = re.split(r"\n", folded[match.end():], maxsplit=1)[0]
+            sub = match.group(1)
+            nxt = re.match(r"\s+([a-z][a-z0-9-]*)", tail)
+            if sub == "guard" and nxt and nxt.group(1) in _guard_forwarded():
+                sub = f"guard {nxt.group(1)}"
             flags = tuple(re.findall(r"(?<![\w-])(--[a-z][a-z0-9-]*)", tail))
-            out.append((match.group(1), flags))
+            out.append((sub, flags))
     return out
 
 
@@ -1581,9 +1587,11 @@ def _undeclared_da_tools_usage(
     """
     problems: list[str] = []
     for sub, flags in _da_tools_invocations(text):
-        if sub not in declared:
+        top, _, nxt = sub.partition(" ")
+        if top not in declared:
             problems.append(f"da-tools {sub} (no such subcommand)")
             continue
+        own = _flags_of(declared, top, nxt or None)
         problems.extend(
             f"da-tools {sub} {flag}" for flag in flags
             # ⛔ `_CLI_GLOBAL_FLAGS` subtracted here as it is at the module's
@@ -1591,7 +1599,7 @@ def _undeclared_da_tools_usage(
             # `da-tools validate-config --help` was reported as a flag "the CLI
             # would reject" — measured rc=0, so the message asserted something
             # false, on a page a customer reads.
-            if flag not in declared[sub] and flag not in _CLI_GLOBAL_FLAGS
+            if flag not in own and flag not in _CLI_GLOBAL_FLAGS
         )
     return problems
 
@@ -2602,9 +2610,24 @@ def _declared_flags_for(declared: dict[str, set[str]], argv: list[str], i: int) 
     """Flags `argv[i]` (a da-tools subcommand) declares. #4477: `guard`
     forwards to the Go da-guard, whose flags are declared in Go, not by
     `add_argument` in the Python dispatcher."""
-    if argv[i] == "guard" and i + 1 < len(argv) and not argv[i + 1].startswith("-"):
-        return _da_guard_flags(argv[i + 1])
-    return declared[argv[i]]
+    nxt = argv[i + 1] if i + 1 < len(argv) else None
+    return _flags_of(declared, argv[i], nxt)
+
+
+def _guard_forwarded() -> frozenset[str]:
+    """The `guard` subcommands the dispatcher forwards to da-guard verbatim
+    (read from the dispatcher, not re-listed). `defaults-impact` is not one:
+    it is a Python-side layer whose flags argparse declares."""
+    sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools"))
+    import guard_dispatch
+    return guard_dispatch._DISPATCHER.forwarded_subcommands
+
+
+def _flags_of(declared: dict[str, set[str]], sub: str, nxt: str | None) -> set[str]:
+    """Flags `da-tools <sub> [<nxt>]` accepts."""
+    if sub == "guard" and nxt in _guard_forwarded():
+        return _da_guard_flags(nxt)
+    return declared[sub]
 
 
 def _da_tools_subcommands() -> dict[str, set[str]]:
