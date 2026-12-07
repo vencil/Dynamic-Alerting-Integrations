@@ -221,17 +221,19 @@ class TestRunKubectl:
 
     def test_failure(self, monkeypatch):
         """失敗執行返回 False 和錯誤訊息。"""
-        _kubectl(monkeypatch, lambda cmd, **kw: (1, "", "not found"))
+        _kubectl(monkeypatch, lambda cmd, **kw: (
+            1, "", "Error from server (InternalError): etcdserver: request timed out"))
         ok, msg = ct._run_kubectl(["delete", "job", "shadow-monitor"])
         assert not ok
-        assert "not found" in msg
+        assert "etcdserver" in msg
         assert not msg.startswith(ct.CALLER_ERROR_PREFIX)
 
     @pytest.mark.parametrize("stderr, said", [
         ("The connection to the server 127.0.0.1:6443 was refused - did you specify the right "
          "host or port?", "kubectl could not connect to the cluster"),
         ("Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout",
-         "kubectl could not connect to the cluster"),
+         "kubectl got no answer from the cluster (if the connection broke after the request "
+         "was sent, the step may have been applied)"),
         ("error: You must be logged in to the server (Unauthorized)",
          "the cluster did not accept kubectl's credentials, or kubectl could not get them"),
         ("Error in configuration: context was not found for specified context: nosuch",
@@ -239,7 +241,9 @@ class TestRunKubectl:
         ('Error from server (Forbidden): jobs.batch "shadow-monitor" is forbidden: User "u" '
          'cannot delete resource "jobs" in API group "batch" in the namespace "monitoring"',
          "RBAC refused this identity"),
-    ], ids=["refused", "dial", "401", "no-such-context", "403"])
+        ("error: The gcp auth plugin has been removed.",
+         "kubectl got no answer from the cluster about this step"),
+    ], ids=["refused", "dial", "401", "no-such-context", "403", "no-answer"])
     def test_the_callers_environment_is_a_caller_error(self, monkeypatch, stderr, said):
         """#4621：kubectl 跑了、但請求沒被叢集回答（連不上、憑證、RBAC）＝環境
         問題（caller-error，exit 2），不是 cutover 的失敗（以前 exit 1）。"""
