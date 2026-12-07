@@ -127,7 +127,7 @@ def test_the_files_are_read() -> None:
     """Tripwire: the gate is only as wide as the files it walks."""
     names = {p.relative_to(SCRIPTS).as_posix() for p in _files()}
     for must in ("tools/ops/validate_config.py", "tools/ops/deprecate_rule.py",
-                 "tools/ops/init_project.py", "ops/configmap_assemble.py",
+                 "tools/ops/init_project.py",
                  "tools/ops/_gsvc_child.py"):
         assert must in names, must
     assert "tools/_lib_confd.py" not in names

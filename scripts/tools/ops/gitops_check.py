@@ -270,7 +270,7 @@ def check_kustomize_base(dir_path: str, base_dir: str) -> CheckResult:
             details=details)
     # #4477: what kustomize would put in `data`, measured on the files the
     # base ships — a link is followed to its conf.d file, a copy is the copy,
-    # stale or not — with the one size rule `make configmap-assemble` applies.
+    # stale or not — against the API server's ConfigMap size limit.
     shipped = {}
     for f in files:
         key, _, rel = f.partition("=") if "=" in f else (f.rsplit("/", 1)[-1], "", f)

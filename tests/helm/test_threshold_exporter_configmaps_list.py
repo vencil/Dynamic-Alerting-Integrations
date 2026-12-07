@@ -1,7 +1,7 @@
 """test_threshold_exporter_configmaps_list.py — ADR-042: the chart mounts the assembler's list
 
-`thresholdConfig.configMaps` is the list `configmap_assemble.py --split-dir`
-writes as values.yaml. Set, every reader of the conf.d tree (the exporter's
+`thresholdConfig.configMaps` is the list `da-guard confd-split` writes as
+values.yaml. Set, every reader of the conf.d tree (the exporter's
 Deployment and the config-validation CronJob) mounts each listed ConfigMap
 through ONE projected volume, each source required; the chart renders no
 ConfigMap of its own and no `checksum/config` annotation (the names carry the
@@ -143,6 +143,55 @@ def test_an_empty_list_is_the_single_configmap_path():
         "threshold-config"]
     assert _volumes(docs, "Deployment")["config"] == {
         "name": "config", "configMap": {"name": "threshold-config"}}
+
+
+# ── end to end: the list da-guard confd-split writes ────────────────────────
+
+
+@_needs_helm
+class TestTheChartMountsTheAssemblersList:
+    """The values.yaml `da-guard confd-split` writes, passed to the chart
+    with `-f`, mounts exactly the shards its configmaps.yaml defines: the two
+    halves of the deploy step agree because one run wrote both."""
+
+    def _rendered(self, tmp_path, da_guard_binary):
+        tree = tmp_path / "conf.d"
+        tree.mkdir()
+        for i in range(300):
+            (tree / f"t-{i:04d}.yaml").write_text(
+                f"tenants:\n  t-{i:04d}:\n    mysql_connections: 50\n", encoding="utf-8")
+        out = tmp_path / "split"
+        r = subprocess.run([da_guard_binary, "confd-split", "--config-dir", str(tree),
+                            "--out-dir", str(out)],
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=300)
+        assert r.returncode == 0, r.stdout + r.stderr
+        defined = [d["metadata"]["name"] for d in yaml.safe_load_all(
+            (out / "configmaps.yaml").read_text(encoding="utf-8")) if d]
+        listed = yaml.safe_load((out / "values.yaml").read_text(
+            encoding="utf-8"))["thresholdConfig"]["configMaps"]
+        return defined, listed, _docs(*_with_cronjob("-f", str(out / "values.yaml")))
+
+    @staticmethod
+    def _config_sources(pod_spec) -> list[str]:
+        (vol,) = [v for v in pod_spec["volumes"] if v["name"] == "config"]
+        return [s["configMap"]["name"] for s in vol["projected"]["sources"]]
+
+    def test_every_reader_mounts_exactly_the_shards_the_manifest_defines(
+            self, tmp_path, da_guard_binary):
+        defined, listed, rendered = self._rendered(tmp_path, da_guard_binary)
+        assert len(defined) > 1 and listed == defined
+        assert self._config_sources(_pod(rendered, "Deployment")["spec"]) == defined
+        assert self._config_sources(_pod(rendered, "CronJob")["spec"]) == defined
+        assert not [d for d in rendered if d["kind"] == "ConfigMap"], (
+            "the chart rendered a ConfigMap of its own beside the shards")
+
+    def test_the_decode_volume_is_sized_from_the_shard_count(
+            self, tmp_path, da_guard_binary):
+        defined, _, rendered = self._rendered(tmp_path, da_guard_binary)
+        vols = _volumes(rendered, "Deployment")
+        assert vols["config-decoded"]["emptyDir"]["sizeLimit"] == \
+            f"{max(len(defined) + 1, 16)}Mi"
 
 
 # ── what the list refuses ───────────────────────────────────────────────────

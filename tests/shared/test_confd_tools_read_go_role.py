@@ -252,8 +252,8 @@ def test_stat_refused_entries_stay_config_files_as_nobody() -> None:
     """A symlink into a mode-000 directory and a file in a mode-444 directory
     cannot be statted — EACCES proves nothing — so both stay config files
     (`iter_config_files` yields them, `unusable_config_paths` does not), and
-    `configmap_assemble` refuses (rc 2) because the uniqueness check cannot
-    read the linked carrier — never WARNs a tenant out of the ConfigMap."""
+    `da-guard confd-split` refuses (rc 2) because it cannot read the linked
+    carrier — never ships a ConfigMap a tenant short."""
     with unprivileged_sandbox(str(REPO)) as (box, run):
         box = pathlib.Path(box)
         conf = _write(box / "conf.d", {"_defaults.yaml": "defaults: {}\n",
@@ -282,13 +282,12 @@ def test_stat_refused_entries_stay_config_files_as_nobody() -> None:
         r = run([sys.executable, "-c", probe, str(box / "scripts" / "tools"), str(conf)])
         assert r.returncode == 2, r.stdout + r.stderr
         assert "ERROR: db-b.yaml:" in r.stderr and "ERROR: sub/t.yaml:" in r.stderr, r.stderr
-        cm = run([sys.executable, str(box / "scripts" / "ops" / "configmap_assemble.py"),
-                  "--config-dir", str(conf), "--output", str(box / "out.yaml")])
+        out = box / "out"
+        cm = run([os.environ["DA_GUARD_BINARY"], "confd-split",
+                  "--config-dir", str(conf), "--out-dir", str(out)])
         assert cm.returncode == 2, cm.stdout + cm.stderr
-        assert "absent from the ConfigMap" not in cm.stderr, cm.stderr
-        # The refusal names db-b.yaml — not a missing kubectl, also rc 2.
-        assert "ERROR: db-b.yaml:" in cm.stderr, cm.stderr
-        assert "kubectl" not in cm.stderr, cm.stderr
+        assert "  db-b.yaml:" in cm.stderr and "  sub/t.yaml:" in cm.stderr, cm.stderr
+        assert not out.exists(), "a ConfigMap was written a tenant short"
 
 
 @pytest.mark.parametrize("tool", ["validate_config", "deprecate_rule", "migrate_conf_d"])

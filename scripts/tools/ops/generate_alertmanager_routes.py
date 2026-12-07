@@ -376,7 +376,7 @@ def _write_output_or_die(output: str, content: str) -> None:
     never see half of it. ``write_repo_artifact`` with ``atomic_only``
     replaces it whole (tmp + rename in its directory, never the in-place
     fallback) and leaves it ``0o600`` (it can carry receiver credentials),
-    as ``configmap_assemble --output`` does. ``-`` is refused at parse time
+    as ``state-reconcile --manifest-path`` does. ``-`` is refused at parse time
     (``artifact_file_type``); a device, a FIFO or the file this process's
     stdout already is, before the run (``refuse_clashing_outputs``). ⚠️ A
     target swapped for a FIFO between that check and this write is NOT

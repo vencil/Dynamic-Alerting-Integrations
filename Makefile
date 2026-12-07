@@ -580,9 +580,9 @@ baseline-discovery: ## Baseline Discovery: 觀測指標 + 建議閾值 (使用: 
 
 # ⛔ This default is the repo's DEVELOPMENT SAMPLE tree (`db-a` / `db-b` are
 # reference templates that ship in neither the chart nor the image). A
-# customer must override it — `make configmap-assemble CONFDIR=...` — and the
-# script HARD-REFUSES this default unless `ALLOW_SAMPLE_CONFDIR=1` says the
-# samples really are the intent (#1797).
+# customer must override it — `make configmap-assemble CONFDIR=...` — and
+# scripts/ops/configmap_assemble.sh HARD-REFUSES this default unless
+# `ALLOW_SAMPLE_CONFDIR=1` says the samples really are the intent (#1797).
 CONFDIR := components/threshold-exporter/config/conf.d
 # ⛔ Exported so the recipe can read it as a SHELL variable (`"$$CONFDIR"`)
 # instead of having make paste its VALUE into the command text. A pasted
@@ -596,23 +596,17 @@ export CONFDIR
 SHARDED_OUTDIR := .build/config-dir
 
 .PHONY: configmap-assemble
-configmap-assemble: ## 從 conf.d/ 組裝 threshold-config ConfigMap YAML（供 GitOps sync；使用: make configmap-assemble CONFDIR=/path/to/your/conf.d DA_GUARD_BINARY=<da-guard> DA_CRDECODE_BINARY=<da-crdecode>；租戶唯一性檢查需要 da-guard、讀回 kubectl 產物需要 da-crdecode，沒有時結束碼 2）
-	@# ⛔ Selection AND quoting live in the script; the shell never touches a
-	@# file name here. There used to be three independent enumerations of
-	@# "which files ship" (the script's own, plus two make-level `shell`
-	@# function calls running a glob loop here), which is how one set could
-	@# be three: the globs were case-SENSITIVE so `DB-A.YAML` was dropped on
-	@# every platform (#1792), and make pasted their unquoted output back
-	@# into the recipe for the shell to re-parse, so a name holding a space
-	@# lost its extension and one holding `(` killed the recipe (#1796).
-	@# The script calls `kubectl` with an argv list (`shell=False`), gates
-	@# the sample tree (#1797), and is its own line so it can fail the target.
-	@# This recipe therefore needs NO make expansion at all, including in
-	@# these comments -- make expands a recipe comment before `#` ever
-	@# reaches the shell, so a function call written here would RUN.
-	@# `TestTheRecipeIsInertToMakeAndToTheShell` is what holds both halves.
-	@python3 ./scripts/ops/configmap_assemble.py \
-		--config-dir "$$CONFDIR" --output .build/threshold-config.yaml
+configmap-assemble: ## 從 conf.d/ 產生 ADR-042 的不可變 ConfigMap 切片與 helm values 片段（.build/threshold-config/configmaps.yaml、values.yaml；使用: make configmap-assemble CONFDIR=/path/to/your/conf.d；產生器是 da-guard confd-split，DA_GUARD_BINARY 未設時從本 checkout 建）
+	@# ⛔ Selection, refusals and quoting live in da-guard confd-split; the
+	@# shell never touches a file name here, and make pastes no value into
+	@# this command (CONFDIR is read as the exported shell variable). The
+	@# wrapper script adds the sample-tree refusal (#1797) and is its own
+	@# line so it can fail the target. This recipe needs NO make expansion
+	@# at all, including in these comments -- make expands a recipe comment
+	@# before `#` ever reaches the shell, so a function call written here
+	@# would RUN. `TestTheRecipeIsInertToMakeAndToTheShell` holds both halves.
+	@bash scripts/ops/with_da_binaries.sh bash scripts/ops/configmap_assemble.sh \
+		"$$CONFDIR" .build/threshold-config
 
 .PHONY: assembler-render
 assembler-render: ## CRD Assembler: 離線渲染 CR → YAML (使用: make assembler-render CR=k8s/crd/example-thresholdconfig.yaml)

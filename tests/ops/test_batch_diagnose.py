@@ -785,9 +785,9 @@ class TestMainCLI:
 class TestDiscoverTenantsSpellingMatchesTheProducer:
     """#1603 — the ConfigMap keys ARE conf.d filenames, so match the producer.
 
-    `scripts/ops/configmap_assemble.py` (what `make configmap-assemble` runs)
-    turns a conf.d into those keys by the exporter's own case-insensitive
-    rule, so both spellings ship; a narrower set here would report a smaller
+    `da-guard confd-split` (what `make configmap-assemble` runs) turns a
+    conf.d into those keys by the exporter's own case-insensitive rule, so
+    both spellings ship; a narrower set here would report a smaller
     tenant set than what is deployed. Bounded on both sides below.
 
     #1525: the tenants are now the ones the exporter reads from those files

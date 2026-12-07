@@ -425,7 +425,7 @@ def unusable_config_paths(
 #
 # ⛔ ONE copy, in `_lib_validation` (#3703: recipe-preview ships that module
 # and not this one, and `shown_file` there needs the rule); re-exported here
-# under its own name for `configmap_assemble` and `init_project`.
+# under its own name for `init_project`.
 from _lib_validation import configmap_key_problem  # noqa: E402
 
 
@@ -483,7 +483,7 @@ def _running_tool() -> str:
 
 #: How many entries a per-file warning from this plane names before it says
 #: "(+N more)". ⛔ Named rather than spelled twice: a second reader writing
-#: to the same stderr (`configmap_assemble`'s unreadable-carrier WARN) has to
+#: to the same stderr (an unreadable-carrier WARN) has to
 #: truncate at the SAME count, or the operator cannot tell from the output
 #: whether a list is complete without knowing which reader wrote which line.
 WARN_LIMIT = 5

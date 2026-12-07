@@ -236,8 +236,6 @@ def _what_if(cell: pathlib.Path) -> None:
 _PY = "{py}"
 _T = "{scripts}/tools/"
 TOOLS: dict[str, Tool] = {
-    "configmap_assemble": Tool((_PY, "{scripts}/ops/configmap_assemble.py", "--config-dir", "{conf}",
-                                "--output", "{out}/cm.yaml")),
     "validate_config": Tool((_PY, _T + "ops/validate_config.py", "--config-dir", "{conf}")),
     "check_confd_schema": Tool((_PY, _T + "lint/check_confd_schema.py", "--config-dir", "{conf}",
                                 "--ci")),
@@ -397,8 +395,10 @@ NOT_IN_MATRIX: dict[str, str] = {
     "tools/validate_all.py": "runs other tools on the repo's fixed paths; takes no conf.d operand",
 }
 
-#: Table rows outside the population's root (`scripts/tools`).
-OUTSIDE_POPULATION = {"ops/configmap_assemble.py"}
+#: Table rows outside the population's root (`scripts/tools`). Empty: the
+#: ConfigMap assembler is `da-guard confd-split` (#4477), whose read-whole
+#: verdict is the oracle's own (`treeDropped`), so it has no row here.
+OUTSIDE_POPULATION: set[str] = set()
 
 def _cells(tool: str, reason: str, *rows: str) -> dict[tuple[str, str], str]:
     return {(tool, r): reason for r in rows}
@@ -409,26 +409,6 @@ def _cells(tool: str, reason: str, *rows: str) -> dict[tuple[str, str], str]:
 XFAIL: dict[tuple[str, str], str] = {}
 
 # ── running one cell ────────────────────────────────────────────────────
-
-# A `kubectl` that builds the manifest its `--from-file` arguments describe
-# (configmap_assemble reads the manifest back and reconciles it): the nobody
-# uid has no kubectl, and "kubectl not found" would be a non-zero exit that
-# says nothing about the tree. YAML, as the `-o yaml` the tool asks for: the
-# tool inserts an annotation under the manifest's `metadata:` line (#4477).
-_KUBECTL = """#!{python}
-import sys, yaml
-data = {{}}
-for arg in sys.argv[1:]:
-    if arg.startswith("--from-file="):
-        key, path = arg[len("--from-file="):].split("=", 1)
-        data[key] = open(path, "rb").read().decode("utf-8")
-    elif arg.startswith("--from-literal="):  # #4266: the path-encoding marker
-        key, value = arg[len("--from-literal="):].split("=", 1)
-        data[key] = value
-doc = {{"apiVersion": "v1", "kind": "ConfigMap",
-       "metadata": {{"name": sys.argv[3], "namespace": "monitoring"}}, "data": data}}
-sys.stdout.write(yaml.safe_dump(doc, default_flow_style=False, sort_keys=False))
-"""
 
 #: Repo directories a tool reads besides `scripts/` and `docs/schemas/`
 #: (which the sandbox already holds).
@@ -441,14 +421,12 @@ _PROM = "http://127.0.0.1:9"
 @contextlib.contextmanager
 def matrix_box():
     """`unprivileged_sandbox` plus what the table's tools need beside it:
-    the rule packs, and a `kubectl` on the PATH the cells run with."""
+    the rule packs, and a `bin/` on the PATH the cells run with."""
     with unprivileged_sandbox(str(REPO)) as (box, run):
         box = pathlib.Path(box)
         for d in _EXTRA_TREES:
             shutil.copytree(REPO / d, box / d, ignore=shutil.ignore_patterns("__pycache__"))
         (box / "bin").mkdir()
-        (box / "bin" / "kubectl").write_text(_KUBECTL.format(python=sys.executable),
-                                             encoding="utf-8")
         (box / "cells").mkdir()
         for p in (box / "bin", box / "cells", *(box / d for d in _EXTRA_TREES)):
             for q in [p, *p.rglob("*")]:

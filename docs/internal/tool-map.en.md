@@ -289,7 +289,7 @@ lang: en
 - `scripts/tools/_lib_shadow_report.py`: The shadow-monitoring documents: the migration mapping migrate-rule writes,
 - `scripts/tools/_lib_site_pages.py`: The site pages that live outside ``docs/`` (#4251).
 - `scripts/tools/_lib_tenant_state.py`: Read tenant-api's state records as tenant-api reads them (#2883, ADR-036 §12).
-- `scripts/tools/_lib_tenant_uniqueness.py`: Does this ARTIFACT declare one tenant twice? One measurement, two producers.
+- `scripts/tools/_lib_tenant_uniqueness.py`: Does this ARTIFACT declare one tenant twice? The measurement.
 - `scripts/tools/_lib_tenant_values.py`: Per-tenant values from Go: /metrics via da-guard served-values, /effective via da-guard effective.
 - `scripts/tools/_lib_tool_fault.py`: The one record of "an external program of this process did not run" (#3862).
 - `scripts/tools/_lib_toolcount.py`: One scan behind the "N 個 Python 工具" sentence.

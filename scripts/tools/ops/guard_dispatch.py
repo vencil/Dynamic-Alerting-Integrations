@@ -34,6 +34,11 @@ Subcommands:
                     binding and per-key sources (#2564; forwarded as
                     da-guard effective ...). Read by load_effective in
                     scripts/tools/_lib_tenant_values.py.
+  confd-split       Write the tree as ADR-042's immutable, content-named
+                    ConfigMaps (<out-dir>/configmaps.yaml) and the helm
+                    values listing them (<out-dir>/values.yaml); forwarded
+                    as da-guard confd-split ... Exit 1: the tree cannot
+                    ship; 2: caller error or a tree not read whole.
 
 Resolution order for the `da-guard` binary:
   1. --da-guard-binary <path>   (explicit override)
@@ -53,6 +58,7 @@ at the top of cmd/da-guard/main.go):
 Usage:
   da-tools guard served-values --config-dir conf.d/ [--at 2026-07-01T03:00:00Z]
   da-tools guard effective --config-dir conf.d/
+  da-tools guard confd-split --config-dir conf.d/ --out-dir build/threshold-config
   da-tools guard defaults-impact --config-dir conf.d/
   da-tools guard defaults-impact --config-dir conf.d/ --scope db/ \\
       --required-fields cpu,memory
@@ -86,6 +92,12 @@ _USAGE_EN = (
     "  effective         Print, as JSON, every tenant's effective config as\n"
     "                    tenant-api's /effective resolves it, with profile\n"
     "                    binding and per-key sources (--config-dir).\n"
+    "  confd-split       Write the tree as immutable ConfigMaps of at most\n"
+    "                    512 KiB each, named by their content (ADR-042), to\n"
+    "                    <out-dir>/configmaps.yaml, and the helm values listing\n"
+    "                    them to <out-dir>/values.yaml (--config-dir, --out-dir,\n"
+    "                    optional --name, --namespace; exit 1: the tree cannot\n"
+    "                    ship, nothing written).\n"
     "\n"
     "Flags (most common; full list via `da-tools guard defaults-impact --help`):\n"
     "  --config-dir <path>          Required. conf.d/ root.\n"
@@ -133,6 +145,11 @@ _USAGE_ZH = (
     "                    (--config-dir，可加 --at RFC3339)。\n"
     "  effective         以 JSON 印出每個租戶在 tenant-api /effective 的有效設定，\n"
     "                    含綁定的 profile 與每個 key 的來源 (--config-dir)。\n"
+    "  confd-split       把整棵樹寫成多個不可變、名稱帶內容雜湊、每個不超過\n"
+    "                    512 KiB 的 ConfigMap（ADR-042）到 <out-dir>/configmaps.yaml，\n"
+    "                    列出它們的 helm values 寫到 <out-dir>/values.yaml\n"
+    "                    (--config-dir、--out-dir，可加 --name、--namespace；\n"
+    "                    結束碼 1：這棵樹無法出貨，什麼都不寫)。\n"
     "\n"
     "常用選項 (完整選項見 `da-tools guard defaults-impact --help`):\n"
     "  --config-dir <path>          必填，conf.d/ 根目錄。\n"
@@ -168,18 +185,19 @@ _USAGE_ZH = (
 
 # `defaults-impact` is a Python-side organising layer — da-guard's
 # default mode takes flags directly — so it is stripped before
-# forwarding (pass_subcommand=False). `served-values` and `effective`
-# (#2564) are real da-guard subcommands and are forwarded.
+# forwarding (pass_subcommand=False). `served-values`, `effective` (#2564)
+# and `confd-split` (ADR-042) are real da-guard subcommands and are
+# forwarded.
 _DISPATCHER = GoBinaryDispatcher(
     binary_name="da-guard",
     cli_alias="guard",
     binary_flag="--da-guard-binary",
     env_var=DA_GUARD_ENV,
-    subcommands={"defaults-impact", "served-values", "effective"},
+    subcommands={"defaults-impact", "served-values", "effective", "confd-split"},
     pass_subcommand=False,
     usage_en=_USAGE_EN,
     usage_zh=_USAGE_ZH,
-    forwarded_subcommands=frozenset({"served-values", "effective"}),
+    forwarded_subcommands=frozenset({"served-values", "effective", "confd-split"}),
 )
 
 # The same resolution, for _lib_tenant_values (which calls da-guard as a

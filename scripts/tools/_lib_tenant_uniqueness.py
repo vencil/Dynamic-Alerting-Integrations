@@ -1,9 +1,9 @@
-"""Does this ARTIFACT declare one tenant twice? One measurement, two producers.
+"""Does this ARTIFACT declare one tenant twice? The measurement.
 
-Two tools build a flat set of carriers the exporter will read —
-``configmap_assemble`` (for ``make configmap-assemble``) and
-``assemble_config_dir`` (for ``make sharded-assemble``). Both have to ask
-the same question before they hand that set on, because the exporter's
+``assemble_config_dir`` (for ``make sharded-assemble``) builds a set of
+carriers the exporter will read and has to ask this before it hands that
+set on (``make configmap-assemble`` is ``da-guard confd-split``, which asks
+it in Go, #4477), because the exporter's
 answer is all-or-nothing: a tenant id found in two files raises
 ``*DuplicateTenantError`` (``config_hierarchy.go``) and ``config.go`` rejects
 the ENTIRE directory, so every tenant there loses alerting.
@@ -17,8 +17,7 @@ stem is blind to the first and a false refusal on the second.
 This module owns the MEASUREMENT only: run ``validate_config``'s
 ``tenant_uniqueness`` (#1577 — the check that already asks this question)
 against the staged artifact and classify the answer into three states. It
-deliberately does NOT own the wording: the two callers refuse for different
-reasons and must be able to say so.
+deliberately does NOT own the wording: the caller says why it refuses.
 
 ⛔ Three states, not two. "Could not measure" (the validator hung, its output
 would not parse, or it stopped reporting the check) is its own outcome —
@@ -49,8 +48,8 @@ CLEAN = "clean"
 DUPLICATE = "duplicate"
 UNMEASURED = "unmeasured"
 
-#: What each outcome means for a producer's exit code. Shared so the two
-#: callers cannot drift on which state blocks and which is a caller error.
+#: What each outcome means for a producer's exit code, kept beside the
+#: states so which one blocks and which is a caller error is stated once.
 EXIT_FOR: Mapping[str, int] = {
     CLEAN: EXIT_OK,
     DUPLICATE: EXIT_VIOLATION,

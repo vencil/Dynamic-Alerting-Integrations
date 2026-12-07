@@ -194,7 +194,7 @@ def test_the_umask_is_not_read(tmp_path, existing):
 @pytest.mark.parametrize("existing", [None, 0o644, 0o755], ids=str)
 @pytest.mark.parametrize("asked", [0o600, 0o640, 0o644])
 def test_a_mode_the_caller_names_is_the_mode(tmp_path, existing, asked):
-    """`state-reconcile` and `configmap_assemble` pass 0600 for a manifest
+    """`state-reconcile` and the route generator pass 0600 for a manifest
     that holds secrets: the file being replaced has no say in it."""
     p = tmp_path / "m.yaml"
     if existing is not None:

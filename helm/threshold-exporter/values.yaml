@@ -162,7 +162,8 @@ thresholdConfig:
   existingConfigMap: ""
 
   # ADR-042: the ConfigMaps the assembler made from the whole conf.d —
-  # `configmap_assemble.py --split-dir DIR` writes DIR/configmaps.yaml
+  # `da-guard confd-split --config-dir <conf.d> --out-dir DIR` (what
+  # `make configmap-assemble` runs) writes DIR/configmaps.yaml
   # (apply it first, server-side) and DIR/values.yaml holding this list
   # (then `helm upgrade -f DIR/values.yaml`). Set, the Deployment and the
   # config-validation CronJob mount every listed ConfigMap through one

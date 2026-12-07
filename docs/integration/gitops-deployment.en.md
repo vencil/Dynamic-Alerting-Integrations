@@ -110,202 +110,197 @@ GitOps sync requires converting the `conf.d/` directory into a K8s ConfigMap.
 
 ```bash
 make configmap-assemble CONFDIR=/path/to/your/conf.d DA_GUARD_BINARY=/path/to/da-guard
-# Output: .build/threshold-config.yaml (tenant config for threshold-exporter)
+# Output: .build/threshold-config/configmaps.yaml (immutable ConfigMap shards)
+#         .build/threshold-config/values.yaml     (helm values listing them)
 ```
 
-⚠️ **It needs da-guard** ([#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)): the tenant-uniqueness check before the artifact is written reads conf.d through `validate-config`, which reads it through `da-guard parse-tree` (the exporter's own reading). The da-tools image ships it (`/usr/local/bin/da-guard`); from a checkout of this repo, run `make da-guard-build` (it builds `.build/da-guard`) and pass `DA_GUARD_BINARY=`, or put `da-guard` on `$PATH`. Without one the exit code is 2, nothing is written, and the message says why.
+The target runs `da-guard confd-split`
+([ADR-042](../adr/042-immutable-configmap-shards.en.md)): it reads the whole
+tree the way the exporter reads it and writes it as several
+`immutable: true` ConfigMaps of at most 512 KiB each, plus a helm values
+file listing their names (`thresholdConfig.configMaps`). For a tree holding
+only `t1.yaml` the output is:
 
-⛔ **`CONFDIR` must be set explicitly.** Its built-in default is
-`components/threshold-exporter/config/conf.d` — **this repo's development
-sample tree**. Its `db-a` / `db-b` tenants are reference templates that ship
-in neither the released chart nor the image, so they are almost certainly not
-yours. Running without `CONFDIR=` is **hard-refused**, because
-`kubectl apply` of the resulting artifact would **replace** the live
-`threshold-config` with the samples. Subdirectories of that tree (`examples/`
-and the like) are refused too — the same demonstration tenants do not become
-yours by being one level down.
+```text
+$ make configmap-assemble CONFDIR=tenants/conf.d
+{"configmaps":["threshold-config-d44b02ce48"],"files":1,"manifest":".build/threshold-config/configmaps.yaml","values":".build/threshold-config/values.yaml"}
+```
 
-When assembling that sample tree really is the intent (docs, demos, this
-repo's own tests), say so explicitly:
+```yaml
+# .build/threshold-config/values.yaml
+thresholdConfig:
+  configMaps:
+    - "threshold-config-d44b02ce48"
+```
+
+Each shard is named `threshold-config-<content hash>` and carries the label
+`dynamic-alerting.io/config-shard: threshold-config` and the annotation
+`argocd.argoproj.io/sync-options: ServerSideApply=true`. A shard whose
+content did not change keeps its name, so a rerun writes the same bytes;
+changing one file usually renames only the shard holding it. Only when that
+group of keys was halved for exceeding 512 KiB and the edit moves the cut do
+the group's other shards get new names too; shards of other groups are not
+affected.
+
+It can also be called without make (the da-tools image ships
+`/usr/local/bin/da-guard`): `da-tools guard confd-split --config-dir <conf.d>
+--out-dir <dir> [--name threshold-config] [--namespace monitoring]`.
+`--out-dir` may not be inside `--config-dir` (the next run would read
+`configmaps.yaml` as a config file); below a `.`-prefixed directory there it
+may.
+
+⚠️ **da-guard is required**: in a checkout of this repo, `make` builds one
+into `.build/da-guard` when `DA_GUARD_BINARY` is unset (Go needed); or run
+`make da-guard-build` first and pass `DA_GUARD_BINARY=`, or put `da-guard`
+on `$PATH`.
+
+⛔ **Always set `CONFDIR` explicitly.** Its built-in default is
+`components/threshold-exporter/config/conf.d` — **this repo's own
+development sample tree**. Its `db-a` / `db-b` are reference templates that
+ship in neither the published chart nor the image, and are almost certainly
+not your tenants. Running without `CONFDIR=` is **hard-refused**, because
+deploying what it builds replaces the live configuration **with the demo
+content**. **Subdirectories** of that tree (`examples/` and the like) are
+refused too — the same demo tenants do not become yours by changing the
+path. The refusal lives in `scripts/ops/configmap_assemble.sh`, which make
+calls; `da-tools guard confd-split` does not have it (it cannot know where
+your checkout is).
+
+When assembling that sample tree really is the intent (docs, a demo, this
+repo's own tests), allow it explicitly:
 
 ```bash
 ALLOW_SAMPLE_CONFDIR=1 make configmap-assemble
 ```
 
-⚠️ That opt-in lifts **this refusal only**. The whole sample tree holds
-`examples/`, a subdirectory with tenants, so the ConfigMap it builds is
+⚠️ The opt-in lifts **only the sample-tree refusal**. The full sample tree
+holds a tenant subdirectory, `examples/`, so the ConfigMaps it builds are
 path-encoded (see "Files in subdirectories ship under path-encoded keys"
 below).
 
-⚠️ **The refusal is PER-CHECKOUT, not per-repo.** It is written here
-because the message's remedy — "point the target at your own tree" — reads
-as covering more than it does: spelling out the path to the *same* sample
-tree inside a second checkout or worktree of this repo gets a green light.
-The sample tree's location is derived from the script's own `__file__`, so
-it guards the tree the running script lives in. ⛔ This is a **known
-boundary, not an oversight**: the defect it exists for is "ran with the
-built-in default", and that default always lands inside this checkout;
-reaching the other one means typing its full path by hand. Converging repo
-identity through `git` instead would be worse — a customer tree may have no
-`git`, and without it that check would **pass silently**.
+⚠️ **The refusal is per-checkout, not per-repo** — stated here because the
+remedy the refusal prints is "point it at your own tree", and pointing it
+literally at **the same sample tree in another checkout / worktree** is
+green. The sample tree's location is derived from the script's own
+location, so it guards "this tree, for this copy of the script". ⛔ This is
+a **known boundary, not an oversight**: the defect it blocks is "ran with
+the built-in default", and the default always lands in this checkout;
+reaching another checkout's tree means typing its full path yourself.
 
-Use in CI pipeline:
+In a CI pipeline:
 
 ```yaml
-# ArgoCD pre-sync hook or Flux Kustomization postBuild
 steps:
-  # da-guard first (#2906): build it from this checkout (needs Go), or run the
+  # Have da-guard first: build it from this checkout (needs Go), or run this
   # step in the da-tools image, which ships /usr/local/bin/da-guard.
   - run: make da-guard-build
-  # ⛔ CONFDIR points at your own config repo's conf.d/, not the sample tree
+  # ⛔ CONFDIR points at YOUR config repo's conf.d/, not the sample default
   - run: make configmap-assemble CONFDIR=tenants/conf.d DA_GUARD_BINARY=$PWD/.build/da-guard
-  - run: kubectl apply --server-side --force-conflicts -f .build/threshold-config.yaml -n monitoring
+  - run: kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml
+  - run: helm get values threshold-exporter -n monitoring -o yaml > current.yaml
+  - run: >-
+      helm upgrade threshold-exporter helm/threshold-exporter -n monitoring
+      -f current.yaml -f .build/threshold-config/values.yaml
+      --set thresholdConfig.existingConfigMap=
 ```
 
-The step refuses **before** writing the artifact in the cases below, naming
-the offending files wherever there are any to name:
+Apply the shards first, then upgrade the chart: a pod waits for a
+ConfigMap the values list until it exists. `current.yaml` carries every
+value the release took, however many files or `--set`s it was given;
+passing only the generated file drops them on upgrade. The final `--set`
+clears `existingConfigMap`, which the chart refuses alongside the list.
+With the list set, the exporter and the config-validation CronJob mount
+every listed ConfigMap through one projected volume, and the chart renders
+no ConfigMap of its own. The shards' namespace is `--namespace` (default
+`monitoring`) and must match the release's.
 
-| Refused | Why this is not a warning |
-|---|---|
-| A file in a subdirectory whose path cannot be a path-encoded key | A file in a subdirectory ships under its relative path with `/` written `..` (see below), and the exporter decodes the key back into the path; a key that does not decode to exactly one path would serve a different tree. A path segment holding `..` or starting or ending with `.`, a key over 253 bytes, and two paths that differ only in case (file and file, file and directory) are all refused, **each one named** |
-| One tenant id declared in two files | The exporter hard-rejects the ENTIRE directory, so **every** tenant there loses alerting |
-| A file name that cannot be a ConfigMap key | A key must match `[-._a-zA-Z0-9]+` and be neither `.` nor `..` (k8s `IsConfigMapKey`). `db b.yaml` or `db-a (copy).yaml` can **never** become a key — rename them |
-| A produced ConfigMap that is not your tree | Once built, this step **reads back the manifest it is about to write** (nothing has landed yet): the key set and every value's length must equal the carriers it selected. ⚠️ **Two** different causes land here: (1) the **argument layer** — a `,`, a `"` or an `=` in the path makes kubectl mangle the `--from-file` argument before it ever opens a file (it splits on CSV first, then on `key=path`) — one tenant short, or one key nobody declared; the remedy is a path holding none of those characters. (2) The **content layer** — the key set is right and only a **length** differs, which has nothing to do with the path: the value did not survive kubectl's YAML emitter and this loader byte for byte. Moving the tree reproduces that failure exactly — compare the manifest's value with the file instead. |
-| Carriers totalling more than 1 MiB | k8s `ValidateConfigMap` bounds the sum of the `data` values; over it, `kubectl apply` fails on the whole OBJECT and names no file. Measured on the **values in the produced manifest**, not predicted from file sizes |
-| No config carrier in the directory | "Assembled zero tenants" is indistinguishable from "the platform has none"; usually a mis-pointed `CONFDIR`. ⚠️ This row has **no file to name** — "there are none" is the finding |
+This step refuses the following **before** writing anything, naming the
+file:
 
-⛔ **Which exit code you see depends on which layer you call.** The script
-itself follows this repo's convention — `1 = config violation`,
-`2 = caller or tooling error` (`kubectl` missing from `PATH`, say). But
-**`make` exits 2 for any failed recipe**, so that distinction **collapses
-entirely at the make layer**: CI **cannot** use the rc of
-`make configmap-assemble` to tell the two apart. Call the script directly
-when you need it (the same convention as Method C on this page):
+| Refused | Exit | Why it is not a warning |
+|---|---|---|
+| The tree was not read whole: a file that cannot be read, a file the exporter cannot decode (YAML syntax error, multiple documents), a path named like a config file that is no file (a `db-x.yaml/` directory, a broken symlink, a FIFO) | 2 | Shipped anyway, it is a ConfigMap missing tenants or defaults, and those tenants have no alerting on the cluster. **All are listed, untruncated** |
+| One tenant id declared in two files | 1 | The exporter hard-rejects the whole dir, so **every** tenant loses alerting. The verdict is the exporter's own tree scan |
+| A file name or path that cannot be a ConfigMap key | 1 | Subdirectory files ship keyed by their relative path with `/` written as `..` (see below), and the exporter decodes the key back into a path; a key that does not decode back to one path would serve another tree. `db b.yaml` can **never** be a valid key (k8s `IsConfigMapKey`); rename it |
+| A single file over 512 KiB | 1 | A shard carries at most 512 KiB, so no split fits it; split the file, or move what it repeats into a `_defaults.yaml` |
+| No config file in the directory | 1 | "Assembled zero tenants" is indistinguishable from "the platform truly has none", and usually means `CONFDIR` is mis-pointed (a tree with only `_defaults.yaml` is allowed) |
 
-```bash
-python3 scripts/ops/configmap_assemble.py \
-  --config-dir tenants/conf.d --output .build/threshold-config.yaml
-# rc 1 = config violation (a path or file name that cannot be a key /
-#        duplicate tenant / artifact does not match the tree /
-#        over 1 MiB / no carrier)
-# rc 2 = caller or tooling error (--config-dir missing, kubectl absent, not
-#        startable, timed out or killed by a signal, a path on the tree da-guard
-#        validation names)
-```
+⛔ **Which exit code you see depends on which layer you call.**
+`da-guard confd-split` returns `0 = written`, `1 = the tree cannot ship`,
+`2 = caller error or a tree not read whole`; the script make calls adds 1
+for the sample tree. But **`make` exits 2 for any recipe failure**, so run
+through `make configmap-assemble` that distinction **collapses entirely at
+the make layer** — for it, call `da-tools guard confd-split` (or
+`bash scripts/ops/configmap_assemble.sh <conf.d> <out-dir>`) directly.
 
-⚠️ More things this page did not previously state:
+⚠️ Other things to know:
 
 - **Files in subdirectories ship under path-encoded keys**
   ([#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)):
-  a ConfigMap key is flat and cannot hold `/`, so a file the exporter reads in
-  a subdirectory of `CONFDIR` (a tenant in a subdirectory, a subdirectory
-  `_defaults.yaml`, and a subdirectory file only the route generator reads)
-  goes in under its relative path with `/` written `..`:
-  `finance/us/_defaults.yaml` becomes the key `finance..us.._defaults.yaml`,
-  beside the marker key `.da-confd-encoding` (content `path-v1`). **Such a ConfigMap
-  is decoded by the exporter**: the chart value `thresholdConfig.pathEncoded`
-  is on by default (the exporter runs with `-config-decode-dir`, copies the
-  mount into an emptyDir — decoding when the marker is there, as it is when
-  it is not — and loads that; inheritance and hot reload behave as for the
-  tree read directly). ⚠️ An exporter with it turned off refuses a ConfigMap
-  carrying the marker by name and keeps serving its previous config
-  (alert `ConfigScanFailing`, `reason="encoded_mount"`; a decode that itself
-  fails is `reason="mount_decode"`); the
-  chart's config-validation CronJob decodes before it validates. A flat `CONFDIR` assembles to
-  a ConfigMap with no marker and byte-identical keys to before. A
-  `.`-prefixed directory is not read by the exporter and does not ship.
-  ⚠️ This replaces "the assembly is flat and refuses files in subdirectories
-  (rc 1)"; before that, it printed a `WARN` and built a ConfigMap without
-  those tenants. The output of `make sharded-assemble` is a directory (not a
-  ConfigMap): a source's subdirectory files land at the same relative paths;
-  to deploy it as a ConfigMap, run `make configmap-assemble` on it. The
+  ConfigMap keys are flat and cannot contain `/`, so the files under
+  `CONFDIR`'s subdirectories that the exporter reads (subdirectory tenants,
+  subdirectory `_defaults.yaml`, and the subdirectory files only the route
+  generator reads) are keyed by their relative path with `/` written as
+  `..`: `finance/us/_defaults.yaml` is the key
+  `finance..us.._defaults.yaml`, plus a marker key `.da-confd-encoding`
+  (value `path-v1`, in the first shard). **The exporter decodes such a
+  ConfigMap**: the chart value `thresholdConfig.pathEncoded` is on by
+  default (the exporter runs with `-config-decode-dir`, copies the mount
+  into an emptyDir — decoded when the marker is there, as-is otherwise —
+  and loads that, with inheritance and hot reload as when reading the tree
+  directly). ⚠️ An exporter with it turned off refuses a marked mount by
+  name and keeps serving the previous configuration (alert
+  `ConfigScanFailing`, `reason="encoded_mount"`; a failed decode itself is
+  `reason="mount_decode"`); the chart's config-validation CronJob decodes
+  before it validates, too. Shards assembled from a flat `CONFDIR` carry no
+  marker. Directories starting with `.` are not read by the exporter and do
+  not ship. `make sharded-assemble`'s output is a directory (not a
+  ConfigMap): source subdirectory files land at the same relative paths;
+  run `make configmap-assemble` on it to deploy it as ConfigMaps. The
   kustomize base `da-tools init --deploy kustomize` generates links (or
-  copies) a subdirectory file into the base under its key, lists it in
-  `files:` and adds the marker literal, so the README's copy route builds
-  under kustomize's default load restrictor too. `files:` lists the files
-  present when init ran; a file added to conf.d later (at the top or in a
-  subdirectory) has to be added by hand, and the pipeline init generates runs
-  `da-tools gitops-check local --dir <conf.d> --kustomize-base <base>` in its
-  validate stage, which fails (exit 1, named) on a conf.d file the list
-  lacks, a listed key with no file, or a wrong marker; apply does not run.
-- **A tree with a path nothing can be read from is refused whole**: every
-  path `da-guard` validation names — a **dangling symlink**, a **directory
-  carrying a config name** (`db-x.yaml/`), a symlink to a directory, a FIFO,
-  a subdirectory that cannot be listed, a file the exporter cannot decode (a
-  YAML syntax error, several documents) — gets its own `ERROR:` line on
-  stderr (**all of them, none elided**), then **rc 2** and nothing is
-  written. ⛔ Such a carrier used to get a `WARN` while the ConfigMap was
-  assembled one tenant short, and that tenant had no alerting in-cluster;
-  now it has to be fixed or removed first. Every other conf.d tool behaves
-  the same way (#3206).
-- **Extension casing now matches the exporter**: carriers such as
-  `DB-A.YAML` or `db-b.YML` **do** enter the ConfigMap. ⚠️ Knock-on effect: if
-  you hold both `db-a.yaml` and `DB-A.YAML` and they declare the same tenant,
-  this step now refuses (it used to drop the uppercase one silently and print
-  a green light).
-- **A failure here does not remove an older artifact**: if
-  `.build/threshold-config.yaml` is left over from a previous run it survives
-  **untouched** (half a file is worse than an old one). ⛔ So the
-  `kubectl apply` step must run only after assemble **succeeds** — a pipeline
-  that is not fail-fast will push the **stale** config.
-- **`--output` must be a regular file** ([#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)): the artifact is
-  replaced atomically (a temp file renamed into place) and ends `0600` (an
-  existing one is tightened). `-`, this process's stdout (e.g. `/dev/stdout`), a device, a FIFO or a
-  socket exits `2`; to pipe it, write the file and `cat` it.
-- **⛔ This ConfigMap is applied server-side only**
+  copies) each subdirectory file into the base under its key, lists it in
+  `files:`, and adds the marker literal, so the README's copy recipe builds
+  under kustomize's default load restrictor too. `files:` is the list as of
+  generation time; files added to conf.d later (top level or
+  subdirectory) must be added by hand. The pipeline init generates runs
+  `da-tools gitops-check local --dir <conf.d> --kustomize-base <base>` in
+  its validate stage, which fails (exit 1, naming them) when the list is
+  missing a file, holds a key with no file, or the marker is wrong; apply
+  does not run.
+- **Extension case matches the exporter**: carriers like `DB-A.YAML` and
+  `db-b.YML` **do** ship. ⚠️ Side effect: if you have both `db-a.yaml` and
+  `DB-A.YAML` declaring the same tenant, this step refuses it.
+- **A failed run does not delete the previous artifacts**: if
+  `.build/threshold-config/` holds the two files from an earlier run, they
+  are **left exactly as they were**. ⛔ So the apply step must run only
+  after assemble **succeeds** — a pipeline that is not fail-fast pushes the
+  **old** configuration. Both files are replaced atomically (temp file plus
+  rename) at mode `0600`; `configmaps.yaml` is written first, so
+  `values.yaml` never lists a name the manifest lacks.
+- **⛔ The shards support server-side apply only**
   ([#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)):
-  `kubectl apply --server-side --force-conflicts`, not `kubectl apply -f`. Client-side apply
-  stores the ENTIRE object in the
-  `kubectl.kubernetes.io/last-applied-configuration` annotation, and k8s caps
-  an object's annotations at **256 KiB** — a quarter of the `data` limit, and
-  checked before it; over that it answers `metadata.annotations: Too long`
-  and **names no file**. Server-side apply stores no such annotation, so the
-  whole 1 MiB is usable. To that end the ConfigMap assemble writes carries the
-  annotation `argocd.argoproj.io/sync-options: ServerSideApply=true`, so Argo
-  CD syncs this one object server-side without a change to the Application's
-  sync options; the kustomize base `da-tools init --deploy kustomize`
-  generates carries the same annotation under `generatorOptions.annotations`,
-  the generated pipelines apply with the same command (a kustomize base is
-  built with `kustomize build --load-restrictor LoadRestrictionsNone` and
-  piped to `-f -`: `kubectl apply -k` has no such flag and cannot build files
-  linked from outside the base), and `da-tools gitops-check local
-  --kustomize-base` fails a base without it (after another sync option it
-  goes comma-separated). `--force-conflicts` keeps git overwriting a field
-  another manager changed (the §6 break-glass `patch_config.py` /
-  `kubectl patch`, say), as the client-side apply it replaces did; without
-  it, the next apply after a break-glass fails with a conflict and blocks
-  every tenant's deploy. The first `--server-side` apply of an object created
-  client-side moves the fields client-side apply owned to the server-side
-  manager. ⚠️ Over 1 MiB the
-  assembly of this single ConfigMap (and `gitops-check --kustomize-base`)
-  refuses and names the largest files: make the carriers smaller, or use the
-  split output in the next item.
-- **Split output, deployable by hand with helm only**
-  ([ADR-042](../adr/042-immutable-configmap-shards.en.md)): `python3
-  scripts/ops/configmap_assemble.py --config-dir <conf.d> --split-dir <dir>`
-  writes the tree as several `immutable: true` ConfigMaps of at most 512 KiB
-  each to `<dir>/configmaps.yaml`, each named `threshold-config-<hash of its
-  content>` and labelled `dynamic-alerting.io/config-shard`, and a helm values
-  file listing them (`thresholdConfig.configMaps`) to `<dir>/values.yaml`.
-  A ConfigMap whose content did not change keeps its name, so a rerun writes
-  the same bytes. Editing one file usually renames only the ConfigMap it is
-  in; when its group of keys was halved for exceeding 512 KiB and the edit
-  changes how it is halved, the other ConfigMaps of that group are renamed
-  too, and no other group's. A single file over 512 KiB is exit 1, named. To deploy, run
-  `kubectl apply --server-side --force-conflicts -f <dir>/configmaps.yaml`
-  first, then `helm get values <release> -n <namespace> -o yaml >
-  current.yaml` and `helm upgrade <release> helm/threshold-exporter -n
-  <namespace> -f current.yaml -f <dir>/values.yaml --set
-  thresholdConfig.existingConfigMap=`. The namespace is the one the
-  assembler's `--namespace` named (default `monitoring`). `current.yaml`
-  carries every value the release was given, from any number of files and
-  `--set`; an upgrade given only the generated file drops them. The `--set`
-  clears `existingConfigMap`, which the chart refuses together with the list. With the list set, the exporter and the
-  config-validation CronJob mount every listed ConfigMap through one projected
-  volume, and the chart renders no ConfigMap of its own. ⚠️ Not covered yet:
-  the kustomize and helm pipelines `da-tools init` generates and the portal
-  wizards do not run the assembler; replaced shards are not deleted, so remove
-  them yourself (by the label `dynamic-alerting.io/config-shard`).
+  `kubectl apply --server-side --force-conflicts`, not `kubectl apply -f`.
+  A client-side apply writes **the whole object** into the
+  `kubectl.kubernetes.io/last-applied-configuration` annotation, and k8s
+  caps an object's annotations at **256 KiB** in total — half a shard's
+  limit; past it the answer is `metadata.annotations: Too long`, **naming no
+  file**. So every shard carries the annotation
+  `argocd.argoproj.io/sync-options: ServerSideApply=true`, and Argo CD
+  applies those objects server-side without a change to the Application's
+  sync options. The single-ConfigMap kustomize base
+  `da-tools init --deploy kustomize` generates carries the same annotation
+  through `generatorOptions.annotations`, and the generated pipeline applies
+  it with the same command (build the base with
+  `kustomize build --load-restrictor LoadRestrictionsNone` and pipe it to
+  `-f -`: `kubectl apply -k` has no such flag and cannot build files linked
+  from outside the base); `da-tools gitops-check local --kustomize-base`
+  fails on a base without it, or whose total exceeds 1 MiB (append it after
+  a comma when other sync options are already there). `--force-conflicts`
+  keeps git overwriting fields other managers changed.
+- ⚠️ **Not yet covered**: the kustomize / helm pipelines `da-tools init`
+  generates and the portal wizard do not run `confd-split` yet; replaced
+  shards are not deleted — clean them up yourself (by the label
+  `dynamic-alerting.io/config-shard`).
 
 ### Method B: Helm values overlay
 

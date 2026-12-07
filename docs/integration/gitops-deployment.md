@@ -106,12 +106,31 @@ GitOps sync 需要將 `conf.d/` 目錄轉為 K8s ConfigMap。
 
 ```bash
 make configmap-assemble CONFDIR=/path/to/your/conf.d DA_GUARD_BINARY=/path/to/da-guard
-# 產出: .build/threshold-config.yaml（threshold-exporter 用的 tenant 配置）
+# 產出: .build/threshold-config/configmaps.yaml（不可變的 ConfigMap 切片）
+#       .build/threshold-config/values.yaml   （列出那些切片的 helm values）
 ```
 
-⚠️ **需要 da-guard**（[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）：寫出產物前的租戶唯一性檢查經 `validate-config` 讀 conf.d，而它經 `da-guard parse-tree` 讀（與 exporter 同一種讀法）。da-tools 映像已內建（`/usr/local/bin/da-guard`）；在本 repo 的 checkout 裡跑時，先 `make da-guard-build`（建到 `.build/da-guard`）再帶 `DA_GUARD_BINARY=`，或讓 `da-guard` 在 `$PATH` 上。沒有時結束碼 2、不寫產物，訊息寫出原因。
+這個 target 跑的是 `da-guard confd-split`（[ADR-042](../adr/042-immutable-configmap-shards.md)）：用 exporter 自己的讀法讀整棵樹，寫成多個 `immutable: true`、每個不超過 512 KiB 的 ConfigMap，另寫一份列出這些名稱的 helm values（`thresholdConfig.configMaps`）。一棵只有 `t1.yaml` 的樹，輸出是：
 
-⛔ **`CONFDIR` 一定要明示。** 它的內建預設值是 `components/threshold-exporter/config/conf.d`——**本 repo 自帶的開發範例樹**，裡面的 `db-a` / `db-b` 是參考範本，既不包含在發布的 chart 也不在 image 裡，幾乎不可能是你的租戶。不帶 `CONFDIR=` 直接跑會被**硬擋**，因為照著組出來的產物 `kubectl apply` 上去會把線上的 `threshold-config` **換成示範內容**。那棵樹**底下的子目錄**（`examples/` 之類）一樣擋——同一批示範租戶，換個路徑不會變成你的。
+```text
+$ make configmap-assemble CONFDIR=tenants/conf.d
+{"configmaps":["threshold-config-d44b02ce48"],"files":1,"manifest":".build/threshold-config/configmaps.yaml","values":".build/threshold-config/values.yaml"}
+```
+
+```yaml
+# .build/threshold-config/values.yaml
+thresholdConfig:
+  configMaps:
+    - "threshold-config-d44b02ce48"
+```
+
+每個切片的名稱是 `threshold-config-<內容雜湊>`，帶 label `dynamic-alerting.io/config-shard: threshold-config` 與 annotation `argocd.argoproj.io/sync-options: ServerSideApply=true`。內容沒變的切片名稱不變，所以重跑寫出相同的位元組；改一個檔通常只換掉它所在那一片的名稱；只有那組 key 因為超過 512 KiB 被對半切過、這次修改又改變了切法時，同組的其他片也會換名，別組的切片不受影響。
+
+不經 make 也能直接呼叫（da-tools 映像內建 `/usr/local/bin/da-guard`）：`da-tools guard confd-split --config-dir <conf.d> --out-dir <dir> [--name threshold-config] [--namespace monitoring]`。`--out-dir` 不能在 `--config-dir` 裡面（下一次會把 `configmaps.yaml` 當設定檔讀；放在 `.` 開頭的子目錄下則可以）。
+
+⚠️ **需要 da-guard**：在本 repo 的 checkout 裡跑時，`make` 會在 `DA_GUARD_BINARY` 沒設時先建一份到 `.build/da-guard`（需要 Go）；也可以先 `make da-guard-build` 再帶 `DA_GUARD_BINARY=`，或讓 `da-guard` 在 `$PATH` 上。
+
+⛔ **`CONFDIR` 一定要明示。** 它的內建預設值是 `components/threshold-exporter/config/conf.d`——**本 repo 自帶的開發範例樹**，裡面的 `db-a` / `db-b` 是參考範本，既不包含在發布的 chart 也不在 image 裡，幾乎不可能是你的租戶。不帶 `CONFDIR=` 直接跑會被**硬擋**，因為照著組出來的產物部署上去會把線上的設定**換成示範內容**。那棵樹**底下的子目錄**（`examples/` 之類）一樣擋——同一批示範租戶，換個路徑不會變成你的。這道擋在 make 呼叫的 `scripts/ops/configmap_assemble.sh` 裡，`da-tools guard confd-split` 沒有它（它不知道你的 checkout 在哪）。
 
 真的要組那棵範例樹時（寫文件、跑 demo、本 repo 自己的測試），明示放行：
 
@@ -121,52 +140,46 @@ ALLOW_SAMPLE_CONFDIR=1 make configmap-assemble
 
 ⚠️ 這個放行只解掉**範例樹這一道擋**。整棵範例樹底下有 `examples/` 這個帶租戶的子目錄，所以組出來的 ConfigMap 是路徑編碼的（見下方「子目錄的檔以路徑編碼的 key 出貨」）。
 
-⚠️ **這道擋的射程是 per-checkout，不是 per-repo**——寫在這裡是因為拒絕訊息給的補救是「指向你自己的樹」，而照字面去指**另一個 checkout／worktree 裡同一棵範例樹**就是綠燈。範例樹的位置由 script 自己的 `__file__` 推導，所以它守的是「跑這一份 script 的這一棵樹」。⛔ 這是**已知邊界不是疏漏**：它要擋的缺陷是「照內建預設值跑」，而預設值一定落在本 checkout；要碰到另一個 checkout 的那棵樹，得自己把完整路徑打出來。改用 `git` 收斂 repo identity 的代價更壞——客戶樹上未必有 `git`，而缺 `git` 時那道判定會**靜默放行**。
+⚠️ **這道擋的射程是 per-checkout，不是 per-repo**——寫在這裡是因為拒絕訊息給的補救是「指向你自己的樹」，而照字面去指**另一個 checkout／worktree 裡同一棵範例樹**就是綠燈。範例樹的位置由 script 自己的位置推導，所以它守的是「跑這一份 script 的這一棵樹」。⛔ 這是**已知邊界不是疏漏**：它要擋的缺陷是「照內建預設值跑」，而預設值一定落在本 checkout；要碰到另一個 checkout 的那棵樹，得自己把完整路徑打出來。
 
 在 CI pipeline 中使用：
 
 ```yaml
-# ArgoCD pre-sync hook 或 Flux Kustomization postBuild
 steps:
-  # 先備好 da-guard（#2906）：從本 checkout 建（需要 Go），或改在內建
+  # 先備好 da-guard：從本 checkout 建（需要 Go），或改在內建
   # /usr/local/bin/da-guard 的 da-tools 映像裡跑這一步。
   - run: make da-guard-build
   # ⛔ CONFDIR 指向你自己 config repo 的 conf.d/，不是預設那棵範例樹
   - run: make configmap-assemble CONFDIR=tenants/conf.d DA_GUARD_BINARY=$PWD/.build/da-guard
-  - run: kubectl apply --server-side --force-conflicts -f .build/threshold-config.yaml -n monitoring
+  - run: kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml
+  - run: helm get values threshold-exporter -n monitoring -o yaml > current.yaml
+  - run: >-
+      helm upgrade threshold-exporter helm/threshold-exporter -n monitoring
+      -f current.yaml -f .build/threshold-config/values.yaml
+      --set thresholdConfig.existingConfigMap=
 ```
 
-這一步會在寫出產物**之前**擋下下列問題，並盡可能具名到檔：
+先套用切片、再升級 chart：values 列出的 ConfigMap 不存在時 pod 會一直等它。`current.yaml` 帶著 release 收過的所有值，不論當初用了幾個檔或 `--set`；只給產生的那一份，升級會把它們丟掉。最後的 `--set` 清掉 `existingConfigMap`，chart 拒絕它與清單並設。chart 讀到清單後，exporter 與 config-validation CronJob 以一個 projected volume 掛載清單上的每個 ConfigMap，chart 自己不再渲染 ConfigMap。切片的 namespace 是 `--namespace`（預設 `monitoring`），要與 release 的一致。
 
-| 擋什麼 | 為什麼不是警告 |
-|---|---|
-| 子目錄裡有做不成路徑編碼 key 的檔 | 子目錄的檔以「相對路徑、`/` 寫成 `..`」當 key 出貨（見下方），exporter 再把 key 解碼回路徑；解不回唯一路徑的 key 會讓線上讀到另一棵樹。路徑的某一段含 `..`、以 `.` 開頭或結尾、key 超過 253 bytes、兩個路徑只差大小寫（檔與檔、檔與目錄）都擋，**逐條具名** |
-| 同一個租戶 id 出現在兩個檔 | exporter 對整棵 dir 是 hard reject，**每一個**租戶都會失去告警 |
-| 檔名不能當 ConfigMap key | key 必須匹配 `[-._a-zA-Z0-9]+` 且不是 `.` / `..`（k8s `IsConfigMapKey`）。`db b.yaml`、`db-a (copy).yaml` 這種**永遠**不可能成為合法 key，只能改名 |
-| 產出的 ConfigMap 與你的樹對不上 | 組完之後這一步會**讀回它即將寫出的那份 manifest**（還沒落地）：裡面的 key 集合與每個值的長度，必須等於選中的那批載體。⚠️ 落到這一列的成因有**兩類**：⑴ **引數層**——路徑裡的 `,`、`"`、`=` 會讓 kubectl 在讀檔之前就把 `--from-file` 的引數切壞（先過 CSV 再過 `key=path` 兩層切割）⇒ 少一個租戶、或多一個沒人宣告的 key，解法是換一條不含那些字元的路徑；⑵ **內容層**——key 集合正確、只有**長度**對不上，那與路徑無關：值沒能逐位元組通過 kubectl 的 YAML emitter 與這一步的 loader，此時搬樹重跑會得到一模一樣的錯，要比對的是 manifest 裡那個 key 的值與檔案內容。 |
-| 載體總位元組超過 1 MiB | k8s `ValidateConfigMap` 對 `data` 的總和設上限，超過時 `kubectl apply` 是對**整個物件**失敗、不提任何檔。量的是**產出的 manifest 裡的值**，不是檔案大小的預測 |
-| 目錄裡沒有任何載體 | 「組出零個租戶」與「平台真的沒有租戶」無法區分，通常是 `CONFDIR` 指錯。⚠️ 這一列**沒有檔可以點名**——它就是「一個都沒有」 |
+這一步會在寫出任何東西**之前**擋下下列問題，並具名到檔：
 
-⛔ **退出碼要看你呼叫的是哪一層。** script 本身依 repo 慣例回 `1 = 設定違規` / `2 = 呼叫端或工具錯誤`（例如 `kubectl` 不在 PATH）。但 **`make` 對任何 recipe 失敗一律 exit 2**，所以經由 `make configmap-assemble` 跑時這個區分**在 make 這一層整個塌掉**——CI **不能**靠 `make` 的 rc 分辨這兩類。要那個區分就直接呼叫 script（與本頁方式 C 同一個慣例）：
+| 擋什麼 | 結束碼 | 為什麼不是警告 |
+|---|---|---|
+| 樹沒有整棵讀到：讀不了的檔、exporter 解不開的檔（YAML 語法錯、多文件）、取了 config 名字卻不是檔的路徑（`db-x.yaml/` 目錄、斷鏈 symlink、FIFO） | 2 | 照樣組出來就是少了租戶或 defaults 的 ConfigMap，而那個租戶在叢集上沒有告警。**全部列出、不截斷** |
+| 同一個租戶 id 出現在兩個檔 | 1 | exporter 對整棵 dir 是 hard reject，**每一個**租戶都會失去告警。判定用的就是 exporter 自己的讀樹結果 |
+| 檔名或路徑做不成 ConfigMap key | 1 | 子目錄的檔以「相對路徑、`/` 寫成 `..`」當 key 出貨（見下方），exporter 再把 key 解碼回路徑；解不回唯一路徑的 key 會讓線上讀到另一棵樹。`db b.yaml` 這種**永遠**不可能成為合法 key（k8s `IsConfigMapKey`），只能改名 |
+| 單一檔案超過 512 KiB | 1 | 一個切片最多 512 KiB，沒有任何切法能裝下它；把檔拆開，或把重複的部分移進 `_defaults.yaml` |
+| 目錄裡沒有任何設定檔 | 1 | 「組出零個租戶」與「平台真的沒有租戶」無法區分，通常是 `CONFDIR` 指錯（只有 `_defaults.yaml` 的樹可以） |
 
-```bash
-python3 scripts/ops/configmap_assemble.py \
-  --config-dir tenants/conf.d --output .build/threshold-config.yaml
-# rc 1 = 設定違規（做不成 key 的路徑或檔名 / 重複租戶 / 產物與樹對不上 /
-#        超過 1 MiB / 沒有載體）
-# rc 2 = 呼叫端或工具錯誤（--config-dir 不存在、kubectl 缺席、起不來、逾時或被 signal 中止、
-#        樹上有 da-guard 驗證會點名的路徑）
-```
+⛔ **退出碼要看你呼叫的是哪一層。** `da-guard confd-split` 回 `0 = 寫出`、`1 = 這棵樹不能出貨`、`2 = 呼叫端錯誤或樹沒有整棵讀到`；make 呼叫的 script 另外對範例樹回 1。但 **`make` 對任何 recipe 失敗一律 exit 2**，所以經由 `make configmap-assemble` 跑時這個區分**在 make 這一層整個塌掉**——CI 要那個區分就直接呼叫 `da-tools guard confd-split`（或 `bash scripts/ops/configmap_assemble.sh <conf.d> <out-dir>`）。
 
-⚠️ 幾件文件以前沒說的事：
+⚠️ 其他要知道的事：
 
-- **子目錄的檔以路徑編碼的 key 出貨**（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）：ConfigMap 的 key 是平的、不能含 `/`，所以 `CONFDIR` 子目錄裡 exporter 會讀的檔（子目錄租戶、子目錄 `_defaults.yaml`，以及只有路由產生器讀的子目錄檔）以相對路徑當 key，`/` 寫成 `..`：`finance/us/_defaults.yaml` 的 key 是 `finance..us.._defaults.yaml`，另加標記 key `.da-confd-encoding`（內容 `path-v1`）。**這樣的 ConfigMap 由 exporter 解碼**：chart 值 `thresholdConfig.pathEncoded` 預設開啟（exporter 帶 `-config-decode-dir`，把掛載點複製進 emptyDir——帶標記就解碼、沒有就原樣——再載入，繼承與熱重載和直接讀那棵樹相同）。⚠️ 把它關掉的 exporter 遇到帶標記的 ConfigMap 會具名拒收、繼續服務上一份設定（告警 `ConfigScanFailing`，`reason="encoded_mount"`；解碼本身失敗則是 `reason="mount_decode"`）；chart 的 config-validation CronJob 也會先解碼再驗證。平的 `CONFDIR` 組出來的 ConfigMap 沒有標記、key 與以前逐位元組相同。`.` 開頭的目錄 exporter 不讀，也不出貨。⚠️ 這個行為取代了「組裝是扁平的，子目錄的檔擋下（rc 1）」——更早的版本只印 `WARN`、照常組出少了那些租戶的 ConfigMap。`make sharded-assemble` 的輸出是一個目錄（不是 ConfigMap）：來源的子目錄檔放在相同的相對路徑，要部署成 ConfigMap 時再對它跑 `make configmap-assemble`。`da-tools init --deploy kustomize` 產生的 kustomize base 把子目錄檔以它的 key 為名連結（或複製）進 base、列進 `files:`，並加上標記 literal，所以 README 的複製做法在 kustomize 預設的 load restrictor 下也建得起來。`files:` 是產生當下的清單；之後加進 conf.d 的檔（頂層或子目錄）要自己補上，init 產生的 pipeline 在 validate 階段跑 `da-tools gitops-check local --dir <conf.d> --kustomize-base <base>`，清單少了檔、多了沒有檔的 key、或標記不對時失敗（結束碼 1、具名），apply 不會跑。
-- **樹上有讀不到的路徑就整個拒絕**：`da-guard` 驗證會點名的每一條路徑——**斷鏈 symlink**、**取了 config 名字的目錄**（`db-x.yaml/`）、指向目錄的 symlink、FIFO、列不出內容的子目錄、exporter 解不開的檔（YAML 語法錯、多文件）——這一步都會在 stderr 逐條 `ERROR:` 點名（**全部列出、不截斷**），然後 **rc 2**、什麼都不寫。⛔ 以前這類載體只印 `WARN`、照樣組出少一個租戶的 ConfigMap，那個租戶在叢集上沒有告警；現在要先修好或移走它們才組得出來。其他 conf.d 工具也是同一個行為（#3206）。
-- **副檔名大小寫與 exporter 一致**：`DB-A.YAML`、`db-b.YML` 這類載體現在**會**進 ConfigMap。⚠️ 連帶效果：如果你同時有 `db-a.yaml` 與 `DB-A.YAML` 且兩者宣告同一個租戶，這一步會擋下來（以前是靜默丟掉大寫那個、印綠燈）。
-- **這一步失敗時不會刪掉舊產物**：`.build/threshold-config.yaml` 若是前一次跑出來的，它會**原封不動留著**（留半個檔比留舊檔更糟）。⛔ 所以 `kubectl apply` 那一步一定要接在 assemble **成功**之後——非 fail-fast 的 pipeline 會把**舊**設定推上去。
-- **`--output` 必須是一般檔**（[#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)）：產物以暫存檔加改名原子取代，寫出來是 `0600`（既有檔也收緊）。`-`、本行程的 stdout（例如 `/dev/stdout`）、裝置、FIFO、socket 結束碼 `2`；要接管線，先寫檔再 `cat`。
-- **⛔ 這個 ConfigMap 只支援 server-side apply**（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）：`kubectl apply --server-side --force-conflicts`，不是 `kubectl apply -f`。client-side apply 會把**整個物件**寫進 `kubectl.kubernetes.io/last-applied-configuration` 這個 annotation，而 k8s 對一個物件的 annotation 總量上限是 **256 KiB**——`data` 上限的四分之一，而且驗證順序在前，超過時回 `metadata.annotations: Too long`、**不點名任何檔**；server-side apply 不存這個 annotation，能用到的就是完整的 1 MiB。為此 assemble 產出的 ConfigMap 帶 annotation `argocd.argoproj.io/sync-options: ServerSideApply=true`，Argo CD 對這一個物件就走 server-side，不必改 Application 的 sync options；`da-tools init --deploy kustomize` 產生的 kustomize base 以 `generatorOptions.annotations` 帶同一個 annotation，產生的 pipeline 以同一條指令套用（kustomize base 要用 `kustomize build --load-restrictor LoadRestrictionsNone` 建再接 `-f -`：`kubectl apply -k` 沒有那個旗標，建不起連結到 base 之外的檔），`da-tools gitops-check local --kustomize-base` 在 base 沒帶它時失敗（已有其他 sync option 時以逗號接在後面即可）。`--force-conflicts` 讓 git 照舊蓋過其他管理者改的欄位（例如 §6 破窗用的 `patch_config.py`／`kubectl patch`），與它取代的 client-side apply 行為相同；少了它，破窗後下一次套用會以 conflict 失敗、擋住所有租戶的部署。先前以 client-side apply 建立的物件第一次改用 `--server-side` 時，kubectl 會把原本 client-side 擁有的欄位轉到 server-side 的管理者名下。⚠️ 超過 1 MiB 時這個單一 ConfigMap 的組裝（與 `gitops-check --kustomize-base`）擋下並具名最大的幾個檔：縮小載體，或改用下一條的切片輸出。
-- **切片輸出，目前只能手動以 helm 部署**（[ADR-042](../adr/042-immutable-configmap-shards.md)）：`python3 scripts/ops/configmap_assemble.py --config-dir <conf.d> --split-dir <dir>` 把整棵樹寫成多個 `immutable: true`、每個不超過 512 KiB 的 ConfigMap（`<dir>/configmaps.yaml`），名稱為 `threshold-config-<內容雜湊>`、帶 label `dynamic-alerting.io/config-shard`，另寫一份列出這些名稱的 helm values（`thresholdConfig.configMaps`，`<dir>/values.yaml`）。內容沒變的 ConfigMap 名稱不變，所以重跑寫出相同的位元組；改一個檔通常只換掉它所在那一片的名稱；只有那組 key 因為超過 512 KiB 被對半切過、這次修改又改變了切法時，同組的其他片也會換名，別組的切片不受影響。單一檔案超過 512 KiB 結束碼 1、具名。部署時先 `kubectl apply --server-side --force-conflicts -f <dir>/configmaps.yaml`，再 `helm get values <release> -n <namespace> -o yaml > current.yaml`，然後 `helm upgrade <release> helm/threshold-exporter -n <namespace> -f current.yaml -f <dir>/values.yaml --set thresholdConfig.existingConfigMap=`。namespace 是 assembler 的 `--namespace`（預設 `monitoring`）。`current.yaml` 帶著 release 收過的所有值，不論當初用了幾個檔或 `--set`；只給產生的那一份，升級會把它們丟掉。最後的 `--set` 清掉 `existingConfigMap`，chart 拒絕它與清單並設。chart 讀到清單後，exporter 與 config-validation CronJob 以一個 projected volume 掛載清單上的每個 ConfigMap，chart 自己不再渲染 ConfigMap。⚠️ 尚未涵蓋：`da-tools init` 產生的 kustomize／helm 管線與 portal 精靈還不會跑 assembler；換下來的舊切片不會被刪，要自己清（依 label `dynamic-alerting.io/config-shard`）。
+- **子目錄的檔以路徑編碼的 key 出貨**（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）：ConfigMap 的 key 是平的、不能含 `/`，所以 `CONFDIR` 子目錄裡 exporter 會讀的檔（子目錄租戶、子目錄 `_defaults.yaml`，以及只有路由產生器讀的子目錄檔）以相對路徑當 key，`/` 寫成 `..`：`finance/us/_defaults.yaml` 的 key 是 `finance..us.._defaults.yaml`，另加標記 key `.da-confd-encoding`（內容 `path-v1`，在第一個切片裡）。**這樣的 ConfigMap 由 exporter 解碼**：chart 值 `thresholdConfig.pathEncoded` 預設開啟（exporter 帶 `-config-decode-dir`，把掛載點複製進 emptyDir——帶標記就解碼、沒有就原樣——再載入，繼承與熱重載和直接讀那棵樹相同）。⚠️ 把它關掉的 exporter 遇到帶標記的掛載會具名拒收、繼續服務上一份設定（告警 `ConfigScanFailing`，`reason="encoded_mount"`；解碼本身失敗則是 `reason="mount_decode"`）；chart 的 config-validation CronJob 也會先解碼再驗證。平的 `CONFDIR` 組出來的切片沒有標記。`.` 開頭的目錄 exporter 不讀，也不出貨。`make sharded-assemble` 的輸出是一個目錄（不是 ConfigMap）：來源的子目錄檔放在相同的相對路徑，要部署成 ConfigMap 時再對它跑 `make configmap-assemble`。`da-tools init --deploy kustomize` 產生的 kustomize base 把子目錄檔以它的 key 為名連結（或複製）進 base、列進 `files:`，並加上標記 literal，所以 README 的複製做法在 kustomize 預設的 load restrictor 下也建得起來。`files:` 是產生當下的清單；之後加進 conf.d 的檔（頂層或子目錄）要自己補上，init 產生的 pipeline 在 validate 階段跑 `da-tools gitops-check local --dir <conf.d> --kustomize-base <base>`，清單少了檔、多了沒有檔的 key、或標記不對時失敗（結束碼 1、具名），apply 不會跑。
+- **副檔名大小寫與 exporter 一致**：`DB-A.YAML`、`db-b.YML` 這類載體**會**出貨。⚠️ 連帶效果：如果你同時有 `db-a.yaml` 與 `DB-A.YAML` 且兩者宣告同一個租戶，這一步會擋下來。
+- **這一步失敗時不會刪掉舊產物**：`.build/threshold-config/` 裡若是前一次跑出來的兩個檔，它們會**原封不動留著**。⛔ 所以套用那一步一定要接在 assemble **成功**之後——非 fail-fast 的 pipeline 會把**舊**設定推上去。兩個檔都以暫存檔加改名原子取代，寫出來是 `0600`；`configmaps.yaml` 先寫，所以 `values.yaml` 不會列出 manifest 裡沒有的名稱。
+- **⛔ 切片只支援 server-side apply**（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）：`kubectl apply --server-side --force-conflicts`，不是 `kubectl apply -f`。client-side apply 會把**整個物件**寫進 `kubectl.kubernetes.io/last-applied-configuration` 這個 annotation，而 k8s 對一個物件的 annotation 總量上限是 **256 KiB**——切片上限的一半，超過時回 `metadata.annotations: Too long`、**不點名任何檔**。為此每個切片帶 annotation `argocd.argoproj.io/sync-options: ServerSideApply=true`，Argo CD 對這些物件就走 server-side，不必改 Application 的 sync options。`da-tools init --deploy kustomize` 產生的單一 ConfigMap kustomize base 以 `generatorOptions.annotations` 帶同一個 annotation，產生的 pipeline 以同一條指令套用（kustomize base 要用 `kustomize build --load-restrictor LoadRestrictionsNone` 建再接 `-f -`：`kubectl apply -k` 沒有那個旗標，建不起連結到 base 之外的檔），`da-tools gitops-check local --kustomize-base` 在 base 沒帶它、或總量超過 1 MiB 時失敗（已有其他 sync option 時以逗號接在後面即可）。`--force-conflicts` 讓 git 照舊蓋過其他管理者改的欄位。
+- ⚠️ **尚未涵蓋**：`da-tools init` 產生的 kustomize／helm 管線與 portal 精靈還不會跑 `confd-split`；換下來的舊切片不會被刪，要自己清（依 label `dynamic-alerting.io/config-shard`）。
 
 ### Method B: Helm values overlay
 

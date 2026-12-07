@@ -48,7 +48,7 @@
 
 {{- /*
   ADR-042: the assembler's ConfigMap list (`thresholdConfig.configMaps`,
-  written by `configmap_assemble.py --split-dir` as values.yaml). Returned as
+  written by `da-guard confd-split` as values.yaml). Returned as
   a JSON array so every reader takes the list from ONE guard. Refused: a
   non-list, an entry that is not a non-empty string, a name listed twice
   (one source twice in a projected volume), and the list together with
@@ -59,7 +59,7 @@
 {{- $list := .Values.thresholdConfig.configMaps -}}
 {{- if kindIs "invalid" $list -}}{{- $list = list -}}{{- end -}}
 {{- if not (kindIs "slice" $list) -}}
-{{- fail (printf "thresholdConfig.configMaps must be a LIST of ConfigMap names (the values.yaml the assembler writes with --split-dir), got %s" (kindOf $list)) -}}
+{{- fail (printf "thresholdConfig.configMaps must be a LIST of ConfigMap names (the values.yaml `da-guard confd-split` writes), got %s" (kindOf $list)) -}}
 {{- end -}}
 {{- range $list -}}
 {{- if not (and (kindIs "string" .) .) -}}
