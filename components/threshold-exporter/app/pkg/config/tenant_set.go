@@ -48,8 +48,9 @@ type TenantSet struct {
 	Unread []string
 	// Empty is the root-relative slash path of every tenant (non-`_`) file
 	// that was read and parses but declares no tenant, sorted: an empty
-	// file, comments only, `tenants:` null or `{}` — a shell tenant-api
-	// creates ahead of the tenant, or a tenant file truncated in place. It
+	// file, comments only, `tenants:` null or `{}` — a shell someone made
+	// ahead of the tenant (no tool here writes one), a file emptied to
+	// offboard its tenants, or one truncated in place. It
 	// holds no tenant on the exporter, and is not in Unread: nothing in it
 	// was missed. A reader whose dangerous direction is "the fleet looks
 	// empty" (the AccountID ledger guards) counts it all the same, because
