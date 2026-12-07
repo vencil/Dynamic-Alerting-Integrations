@@ -68,9 +68,9 @@ func TestScanOrphans_AllOrphaned(t *testing.T) {
 
 // TestKnownTenants pins #4609: the known set is what the files declare, as
 // the exporter reads them — several tenants in one file, a tenant in a
-// subdirectory, a tenant that is not its file's name — plus the name of a
-// tenant file that declares nothing (it may be one truncated in place), and
-// never a `_`, hidden or non-YAML file.
+// subdirectory, a tenant that is not its file's name — and nothing else: not
+// the name of a tenant file that declares nothing (#4633), nor a `_`, hidden
+// or non-YAML file.
 func TestKnownTenants(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
@@ -94,11 +94,11 @@ func TestKnownTenants(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	known, unread, _, err := knownTenants(scanOf(dir), nil)
+	known, unread, err := knownTenants(scanOf(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]struct{}{"db-a": {}, "db-b": {}, "db-c": {}, "db-d": {}, "db-e": {}, "shell": {}}
+	want := map[string]struct{}{"db-a": {}, "db-b": {}, "db-c": {}, "db-d": {}, "db-e": {}}
 	if !reflect.DeepEqual(known, want) || len(unread) != 0 {
 		t.Errorf("known tenants = %v, unread = %v; want %v and none", known, unread, want)
 	}
@@ -107,7 +107,7 @@ func TestKnownTenants(t *testing.T) {
 // A read error must surface as an error — never as an empty set, which
 // scanOrphans would read as "every tenant is gone".
 func TestKnownTenants_ReadError(t *testing.T) {
-	if _, _, _, err := knownTenants(scanOf(filepath.Join(t.TempDir(), "nope")), nil); err == nil {
+	if _, _, err := knownTenants(scanOf(filepath.Join(t.TempDir(), "nope"))); err == nil {
 		t.Fatal("expected an error for a missing configDir, got nil")
 	}
 }
@@ -149,11 +149,12 @@ func TestDetector_ScanOnce_UnreadFileSkipsVerdict(t *testing.T) {
 	}
 }
 
-// TestDetector_ScanOnce_TruncatedTenantFileIsNotOffboarded: a tenant file
-// emptied in place declares nothing, but its tenant's token is not orphaned
-// (the pre-#4609 name enumeration counted it too), and the pass still
-// judges the rest.
-func TestDetector_ScanOnce_TruncatedTenantFileIsNotOffboarded(t *testing.T) {
+// TestDetector_ScanOnce_EmptiedFileDeclaresNoTenant pins #4633: a tenant file
+// that declares nothing — emptied in place, truncated, a shell — holds no
+// tenant on the exporter, so it holds none here either: not the tenant it is
+// named for, not the tenants it once declared. Their tokens are reported, and
+// the pass still judges (an Empty file is not an unread one).
+func TestDetector_ScanOnce_EmptiedFileDeclaresNoTenant(t *testing.T) {
 	saveGauges(t)
 	dir, subs := seedConfDir(t)
 	subs.ids = nil
@@ -164,17 +165,17 @@ func TestDetector_ScanOnce_TruncatedTenantFileIsNotOffboarded(t *testing.T) {
 		return []token.Record{{TokenID: "ftk_gone", TenantID: "db-gone"}, {TokenID: "ftk_x", TenantID: "db-x"}}, nil
 	})
 	d.scanOnce()
-	if tok, _ := OrphanCounts(); tok != 1 || UnreadFiles() != 0 {
-		t.Errorf("OrphanCounts tokens = %d, unread = %d; want 1 (db-x only), 0", tok, UnreadFiles())
+	if tok, _ := OrphanCounts(); tok != 2 || UnreadFiles() != 0 {
+		t.Errorf("OrphanCounts tokens = %d, unread = %d; want 2 (db-gone, named by its empty file, and db-x), 0", tok, UnreadFiles())
 	}
 }
 
-// TestDetector_ScanOnce_TruncatedSharedFileKeepsItsTenants (#4625 review): a
-// file declaring pa and pb, emptied in place, is named for neither; the
-// detector remembers what an earlier pass saw it declare, so neither token
-// reads as orphaned — through a pass where it is broken, too. Once the file
-// is gone, they are judged again, even if an empty file of that name returns.
-func TestDetector_ScanOnce_TruncatedSharedFileKeepsItsTenants(t *testing.T) {
+// TestDetector_ScanOnce_VerdictDoesNotDependOnUptime pins #4633: the verdict
+// is a function of conf.d as it is now. A file that declared pa and pb and is
+// then emptied gives the same verdict to the detector that saw it declare
+// them and to a new one (a restart) — before #4633 the first kept pa and pb
+// live from memory, the second did not.
+func TestDetector_ScanOnce_VerdictDoesNotDependOnUptime(t *testing.T) {
 	saveGauges(t)
 	dir := t.TempDir()
 	pair := filepath.Join(dir, "pair.yaml")
@@ -182,46 +183,24 @@ func TestDetector_ScanOnce_TruncatedSharedFileKeepsItsTenants(t *testing.T) {
 		t.Fatal(err)
 	}
 	none := func() ([]string, error) { return nil, nil }
-	d := NewDetector(scanOf(dir), none, func() ([]token.Record, error) {
+	records := func() ([]token.Record, error) {
 		return []token.Record{{TokenID: "ftk_pa", TenantID: "pa"}, {TokenID: "ftk_pb", TenantID: "pb"}}, nil
-	})
-	d.scanOnce()
+	}
+	running := NewDetector(scanOf(dir), none, records)
+	running.scanOnce()
 	if tok, _ := OrphanCounts(); tok != 0 {
 		t.Fatalf("baseline tokens = %d, want 0", tok)
 	}
 	if err := os.WriteFile(pair, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d.scanOnce()
-	if tok, _ := OrphanCounts(); tok != 0 || UnreadFiles() != 0 {
-		t.Errorf("pair.yaml truncated: tokens %d, unread %d; want 0, 0 — pa and pb read as offboarded", tok, UnreadFiles())
-	}
-	if err := os.WriteFile(pair, []byte("tenants: [\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	d.scanOnce() // broken: no verdict, but the memory must survive it
-	if err := os.WriteFile(pair, []byte("# emptied again\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	d.scanOnce()
-	if tok, _ := OrphanCounts(); tok != 0 {
-		t.Errorf("pair.yaml broken then emptied: tokens %d, want 0", tok)
-	}
-	if err := os.Remove(pair); err != nil {
-		t.Fatal(err)
-	}
-	d.scanOnce()
+	running.scanOnce()
 	if tok, _ := OrphanCounts(); tok != 2 {
-		t.Errorf("pair.yaml removed: tokens %d, want 2 — a deleted file must not keep its tenants", tok)
+		t.Errorf("pair.yaml emptied, detector that saw it declare pa and pb: tokens %d, want 2", tok)
 	}
-	// Made again as an empty shell, it is a new file: the memory of the
-	// deleted one is gone, so pa and pb stay judged offboarded.
-	if err := os.WriteFile(pair, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	d.scanOnce()
+	NewDetector(scanOf(dir), none, records).scanOnce()
 	if tok, _ := OrphanCounts(); tok != 2 {
-		t.Errorf("pair.yaml made again empty: tokens %d, want 2 — the deleted file's tenants came back", tok)
+		t.Errorf("pair.yaml emptied, new detector: tokens %d, want 2", tok)
 	}
 }
 

@@ -152,6 +152,7 @@ from pathlib import Path
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "tools"))
 from _lib_output import (  # noqa: E402  (#3981: the operator entry)
     exit_on_output_write_error, write_operator_output)
+from _lib_compat import workflow_command  # noqa: E402  (#4626)
 
 # GitHub API hard limits. Documented here because exceeding one 422s from deep
 # inside the alerting path, where it reads as "the nightly is broken" rather than
@@ -281,13 +282,19 @@ class Gh:
         proc = self.run(args)
         if proc.returncode != 0:
             self.failures.append(what)
-            print(
-                f"::error title=Race report::{what} FAILED (gh exited "
+            _alert(
+                "error", f"{what} FAILED (gh exited "
                 f"{proc.returncode}) — the alert did NOT land. Fix this before "
                 "trusting any green night from this workflow."
             )
             return False
         return True
+
+
+
+def _alert(command: str, message: str, **kw) -> None:
+    """A `Race report` annotation: the workflow command, escaped (#4626)."""
+    workflow_command(command, message, title="Race report", **kw)
 
 
 def ensure_label(gh: Gh, repo: str) -> bool:
@@ -301,8 +308,8 @@ def ensure_label(gh: Gh, repo: str) -> bool:
     """
     desc = LABEL_DESC
     if len(desc) > LABEL_DESC_MAX:
-        print(
-            f"::warning title=Race report::label description {len(desc)} > "
+        _alert(
+            "warning", f"label description {len(desc)} > "
             f"{LABEL_DESC_MAX} chars — clamping. Shorten LABEL_DESC in file_race_report.py."
         )
         desc = desc[:LABEL_DESC_MAX]
@@ -323,13 +330,13 @@ def ensure_label(gh: Gh, repo: str) -> bool:
 
     probe = gh.run(["api", f"repos/{repo}/labels/{LABEL}", "--silent"])
     if probe.returncode == 0:
-        print(
-            f"::warning title=Race report::could not update the '{LABEL}' label "
+        _alert(
+            "warning", f"could not update the '{LABEL}' label "
             "description, but the label exists — continuing."
         )
         return True
-    print(
-        f"::error title=Race report::label '{LABEL}' is missing and could not be "
+    _alert(
+        "error", f"label '{LABEL}' is missing and could not be "
         "created. Falling back to the unlabelled lookup so the alert still lands; "
         "fix the label so filtering works again."
     )
@@ -404,8 +411,8 @@ def list_open_issues(gh: Gh, repo: str, label_ok: bool, want: set[str]) -> tuple
         proc = gh.run(args)
         if proc.returncode != 0:
             gh.degradations.append(f"issue lookup (gh exited {proc.returncode})")
-            print(
-                f"::error title=Race report::issue lookup failed (gh exited "
+            _alert(
+                "error", f"issue lookup failed (gh exited "
                 f"{proc.returncode}). Cannot tell 'no existing issue' from 'the "
                 "API is down', so dedup is NOT trustworthy this run."
             )
@@ -416,8 +423,8 @@ def list_open_issues(gh: Gh, repo: str, label_ok: bool, want: set[str]) -> tuple
                 raise ValueError("not a list")
         except ValueError:
             gh.degradations.append("issue lookup (unparseable JSON)")
-            print(
-                "::error title=Race report::issue lookup returned unparseable JSON "
+            _alert(
+                "error", "issue lookup returned unparseable JSON "
                 "— treating dedup as unavailable rather than as 'nothing found'."
             )
             return None
@@ -1237,14 +1244,14 @@ def main(argv: list[str] | None = None, runner=None) -> int:
 
     modules = [m.strip() for m in args.expected_modules.split(",") if m.strip()]
     if not modules:
-        print("::error title=Race report::--expected-modules is empty", file=sys.stderr)
+        _alert("error", "--expected-modules is empty", file=sys.stderr)
         return 2
 
     do_file = os.environ.get("DO_FILE", "false") == "true"
     dry_run = os.environ.get("DRY_RUN", "0") == "1"
     repo = os.environ.get("REPO", "")
     if do_file and not repo:
-        print("::error title=Race report::REPO is required when DO_FILE=true", file=sys.stderr)
+        _alert("error", "REPO is required when DO_FILE=true", file=sys.stderr)
         return 2
 
     gh = Gh(dry_run, runner=runner)
@@ -1258,7 +1265,7 @@ def main(argv: list[str] | None = None, runner=None) -> int:
         frag, degraded = load_fragment(args.frags_dir, module)
         if degraded:
             ok = False
-            print(f"::error title=Race report::{degraded}")
+            _alert("error", degraded)
         lines += [handle_module(gh, repo, module, frag, degraded,
                                 args.run_url, do_file, label_ok), ""]
 
@@ -1275,21 +1282,21 @@ def main(argv: list[str] | None = None, runner=None) -> int:
         # it. Never let this exit 0 — a monitoring job that reports success
         # while its own delivery is broken is strictly worse than one that is
         # merely red, because nobody goes looking.
-        print(
-            "::error title=Race report::"
+        _alert(
+            "error",
             f"{len(gh.failures)} issue write(s) FAILED: {'; '.join(gh.failures)}. "
             "The tracking issues do NOT reflect this run."
         )
         ok = False
     if gh.degradations:
-        print(
-            "::error title=Race report::dedup was NOT trustworthy this run: "
+        _alert(
+            "error", "dedup was NOT trustworthy this run: "
             f"{'; '.join(gh.degradations)}. Check for duplicate issues."
         )
         ok = False
     if not label_ok:
-        print(
-            f"::error title=Race report::alert delivered WITHOUT the '{LABEL}' label — "
+        _alert(
+            "error", f"alert delivered WITHOUT the '{LABEL}' label — "
             "lookup is degraded and WILL duplicate issues until the label is fixed."
         )
         ok = False

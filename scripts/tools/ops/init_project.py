@@ -119,11 +119,15 @@ _HELP = {
     'deploy': {
         'zh': ('部署方式: kustomize, helm (預設: kustomize)。kustomize 產生的 '
                'ConfigMap 是扁平的：既有 conf.d 的子目錄裡有 exporter 會讀的檔時'
-               '拒絕執行（rc 1），不寫入任何檔案'),
+               '拒絕執行（rc 1），不寫入任何檔案。helm 的 apply 階段以 '
+               '`da-tools guard confd-split` 把 conf.d 切成 ConfigMap 分片部署，'
+               '租戶設定只寫在 conf.d'),
         'en': ('Deployment method: kustomize, helm (default: kustomize). The '
                'kustomize ConfigMap is flat: when the subdirectories of an '
                'existing conf.d hold files the exporter reads, init refuses '
-               '(rc 1) and writes nothing'),
+               '(rc 1) and writes nothing. The helm apply stage deploys conf.d '
+               'as ConfigMap shards (`da-tools guard confd-split`); tenant '
+               'config lives in conf.d only'),
     },
     'output_dir': {
         'zh': '輸出根目錄 (預設: 當前目錄)',
@@ -405,6 +409,12 @@ _GITLAB_APPLY_IMAGES = {
     'helm': ('DA_HELM_IMAGE', GITLAB_HELM_IMAGE),
 }
 
+# ⛔ `--deploy helm` runs a SECOND cluster-writing image: its `apply-shards`
+# job applies the ConfigMap shards with kubectl before `apply` runs helm
+# (#4477). Same variable and pin as the kustomize apply, so one override
+# moves both.
+_GITLAB_HELM_SHARD_IMAGE = _GITLAB_APPLY_IMAGES['kustomize']
+
 
 def _gitlab_apply_image(deploy_method: str) -> tuple[str, str]:
     """(variable name, pinned ref) for the apply stage's runner image.
@@ -634,11 +644,9 @@ def _tenant_file(tenant: str, rule_packs: list[str]) -> "_lib_confedit.NewFile":
 def _tenant_override_rows(tenant: str, rule_packs: list[str]) -> dict:
     """The override mapping `conf.d/<tenant>.yaml` carries for this run.
 
-    ⛔ Factored out of `_tenant_file` because a SECOND artifact names the same
-    keys. Under `--deploy helm` the chart renders its ConfigMap from
-    `thresholdConfig.tenants` and nothing feeds `conf.d/` to it, so
-    `_gen_helm_values` has to tell the customer which keys to carry across.
-    One derivation, two readers (issue 1454 B).
+    Factored out of `_tenant_file` when a second artifact (the helm values
+    skeleton, issue 1454 B) named the same keys; since #4477 that file
+    carries no tenant config and `conf.d/` is the one reader.
 
     No threshold key (#3924): the readers build every one in, so a tenant
     line could only copy a value it already inherits or arm a number the
@@ -655,135 +663,40 @@ def _tenant_override_rows(tenant: str, rule_packs: list[str]) -> dict:
     }
 
 
-def _gen_helm_values(
-    tenants: list[str], rule_packs: list[str],
-    declared_elsewhere: Optional[dict[str, list[str]]] = None,
-) -> str:
-    """Generate `environments/prod/values.yaml` — the file the helm apply reads.
+def _gen_helm_values() -> str:
+    """Generate `environments/prod/values.yaml` — the first `-f` of the helm apply.
 
-    `tenants` is the tenants whose `conf.d/<t>.yaml` this run GENERATES.
-    ⛔ A tenant another conf.d file already declares (#1942,
-    `declared_elsewhere`) gets no skeleton block: those example keys are the
-    ones init's stub carries, not the customer's file, and every block says
-    "the value from conf.d/<t>.yaml" — a file that does not exist for it. It
-    is NAMED instead, with the file to carry across from, in a comment
-    OUTSIDE the uncomment-me block, so following the fill-in instructions
-    cannot turn it into a live entry with made-up keys.
+    ⛔ It carries NO tenant config, and that is the design (#4477, ADR-042).
+    The apply stage splits `conf.d/` into ConfigMap shards and passes the
+    values file the split wrote (`thresholdConfig.configMaps`) as the SECOND
+    `-f`, and with that list set the chart renders no ConfigMap of its own.
+    `conf.d/` is therefore the one place tenant config is written: the file
+    CI validates is the file that deploys. Before #4477 this file carried
+    `thresholdConfig.tenants` and `conf.d/` was validated but never deployed
+    — two copies with nothing comparing them.
 
-    ⛔ The file exists because the generated apply step already named it:
-    `helm upgrade --install … -f environments/prod/values.yaml`, with no code
-    path creating it, so the customer's first manual deploy died on `no such
-    file or directory` (issue 1454 B).
-
-    ⛔ It carries `thresholdConfig.tenants` and NOTHING ELSE, and the two
-    absences are the design:
-
-      * no `defaults:` — the exporter builds the platform's calibrated
-        numbers in (#3924) and a copy here pins today's number OVER them, so a
-        later upstream recalibration is silently reverted. The platform hit exactly that
-        (mysql_cpu 80→30, #944) and left the warning standing in its own
-        `environments/local/threshold-exporter.yaml`. Shipping a second copy
-        to every customer would industrialise that trap.
-      * no VALUES copied out of `conf.d/` — that would be two live copies of
-        every threshold with nothing comparing them. The keys are named in
-        comments so the customer knows exactly what to carry across and from
-        which file; the numbers stay in one place until they choose otherwise.
-
-    ⚠️ Stated rather than papered over: until the customer fills this in, a
-    `helm upgrade` deploys the chart's defaults with NO tenant overrides. That
-    is a real gap, and it is the honest one — the alternative silently ships a
-    divergent second copy. The summary step says so in words.
-
-    ⛔ NOT verified by rendering: no `helm` in this repo's test environment, so
-    nothing here proves the chart accepts this file. What IS asserted is the
-    property a render would have caught — every key set here exists in
-    `helm/threshold-exporter/values.yaml` — and even that reads the chart in
-    THIS repo while the customer's apply pulls the published chart at
-    THRESHOLD_EXPORTER_CHART_VERSION (issue 2932). The two agree only while
-    this repo's chart is the one that version was cut from; nothing here
-    checks the published artifact itself.
+    ⛔ The file still exists because both apply stages name it: it is where
+    the customer's other chart values go. Its body is an empty mapping, not
+    an empty document, so `helm -f` reads it as "no values" on every helm.
     """
-    # Derived, never a second list: the same call `conf.d/<tenant>.yaml` is
-    # written from, so the keys named below cannot drift away from the keys
-    # that file actually carries.
-    example_tenant = tenants[0] if tenants else 'db-a'
-    example_keys = [
-        k for k in _tenant_override_rows(example_tenant, rule_packs)
-        if k != '_routing'
-    ]
-    skeleton_lines: list[str] = []
-    for tenant in tenants:
-        skeleton_lines.append(f'  #   {tenant}:')
-        for key in example_keys:
-            skeleton_lines.append(
-                f'  #     {key}: "<the value from conf.d/{tenant}.yaml>"')
-        # `_routing` is part of the tenant's config too, so in helm mode it
-        # reaches the cluster only through this file — naming it here is the
-        # difference between "my alerts route somewhere" and silence.
-        skeleton_lines.append('  #     _routing:')
-        skeleton_lines.append('  #       receiver:')
-        skeleton_lines.append('  #         type: webhook')
-        skeleton_lines.append(
-            f'  #         url: https://webhook.{tenant}.example.com/alerts')
-    skeleton = '\n'.join(skeleton_lines)
-    existing_lines = ''
-    if declared_elsewhere:
-        rows = [f'#   {t}: carry across from {", ".join(files)}'
-                for t, files in declared_elsewhere.items()]
-        existing_lines = (
-            '#\n'
-            '# Tenants possibly declared by your own conf.d/ files — init did\n'
-            '# not generate them and lists no skeleton for them below; add\n'
-            '# their entries under `tenants:` from those files yourself:\n'
-            + '\n'.join(rows) + '\n')
-
-    # ⛔ The `{skeleton}` placeholder sits at the template's OWN margin, so
-    # `skeleton` must carry its own indentation for EVERY line including the
-    # first: an `.lstrip()` here left line one at column 0 while its siblings
-    # kept two spaces, and the block stopped being a child of `tenants:`. Same
-    # arithmetic as `_ci_trigger_paths_block`, and the tests parse the
-    # UNCOMMENTED result rather than trusting this sentence.
     return textwrap.dedent("""\
     # environments/prod/values.yaml — Helm values for threshold-exporter
     # Generated by: da-tools init
     #
-    # ⛔ READ THIS BEFORE EDITING conf.d/ AND EXPECTING THE DEPLOY TO CHANGE.
-    # With `--deploy helm`, THIS FILE — not `conf.d/` — is what reaches the
-    # cluster. The chart renders the `threshold-config` ConfigMap from its own
-    # `thresholdConfig` values (one `<tenant>.yaml` entry per key of
-    # `thresholdConfig.tenants`), and the generated apply step passes only
-    # `-f environments/prod/values.yaml`. Nothing feeds `conf.d/` to the chart,
-    # so a tenant override that lives ONLY in `conf.d/<tenant>.yaml` is
-    # validated by CI and never deployed.
+    # ⛔ Tenant config does NOT go here: write it in conf.d/. The apply stage
+    # splits conf.d/ into ConfigMap shards (`da-tools guard confd-split`),
+    # applies them, and passes the values file that split wrote
+    # (`thresholdConfig.configMaps`) after this one. With that list set the
+    # chart renders no ConfigMap of its own, so `thresholdConfig.tenants` and
+    # `thresholdConfig.defaults` set here would be ignored, and it refuses
+    # `thresholdConfig.existingConfigMap` together with the list.
     #
-    # `conf.d/` is still what `da-tools validate-config`, the custom-rule lint
-    # and the blast-radius diff read, so it is not dead — it is the reviewed
-    # source of truth, and this file is the deploy face. Keeping the two in
-    # step is yours to do: this tool deliberately does NOT copy values between
-    # them, because two live copies with nothing comparing them is a
-    # silent-drift trap.
-    #
-    # ⛔ No `thresholdConfig.defaults:` here, deliberately. The exporter
-    # builds the platform's calibrated values in; a copy in this file pins
-    # today's number for every tenant, so a later upstream recalibration is
-    # silently reverted for you. Override a value only when you mean to, and
-    # re-check it on every upgrade.
+    # Put your other chart values here (resources, replicas, ...).
     #
     # ⛔ No credentials here, ever. No kubeconfig, no tokens, no webhook
     # secrets — wire receiver credentials through the chart's Secret reference.
-    #
-    # TO FILL IN: delete the `{{}}` after `tenants:`, then uncomment the block
-    # below by deleting `# ` — the hash AND the single space after it — from
-    # each line. The remaining indentation is already correct: a tenant lands
-    # at 4 spaces (under `tenants:`) and its keys at 6.
-    # The keys listed are the ones your `conf.d/<tenant>.yaml` already
-    # carries; copy across the values you want deployed. Until you do,
-    # `helm upgrade` deploys the chart's defaults with NO tenant overrides.
-    {existing}
-    thresholdConfig:
-      tenants: {{}}
-    {skeleton}
-    """).format(skeleton=skeleton, existing=existing_lines)
+    {}
+    """)
 
 # ============================================================
 # CI/CD Pipeline Generators (GitHub Actions / GitLab CI)
@@ -1083,6 +996,97 @@ def _gitlab_kustomize_drift_line(deploy_method: str, indent: str, base: str) -> 
     return ''.join('\n' + indent + line for line in lines)
 
 
+# ── `--deploy helm`: conf.d/ ships as ConfigMap shards (#4477, ADR-042) ──
+#
+# The apply stage splits conf.d/ with `da-tools guard confd-split`, applies the
+# shards server-side, then runs `helm upgrade` with the values file the split
+# wrote (`thresholdConfig.configMaps`). conf.d/ is the one source the cluster
+# gets its tenant config from; `environments/prod/values.yaml` carries no
+# tenant config.
+
+#: Where the apply stage writes the shards, relative to the checkout root
+#: (GitLab artifacts must sit inside the project directory). Not under
+#: CONFIG_DIR: confd-split refuses an out-dir its own walk would read.
+_SHARD_OUT_REL = '.build/threshold-config'
+
+#: The da-tools dispatcher's words when its da-guard predates confd-split.
+_SPLIT_UNKNOWN = "unknown guard subcommand 'confd-split'"
+
+#: A name rendered into the chart to ask it whether it mounts
+#: `thresholdConfig.configMaps`. Never applied, so it never names a real shard.
+_CHART_PROBE_SHARD = 'da-probe-shard'
+
+
+def _split_too_old_lines(prefix: str) -> list[str]:
+    """The split step's answer to a DA_TOOLS_IMAGE whose da-guard has no
+    `confd-split` — the dispatcher's rc 2 naming it — at column 0 of the
+    step's script body.
+
+    ⛔ Fail-closed, as `_drift_too_old_lines`: only that exact refusal is
+    re-worded; every other exit, 2 included, passes through unchanged.
+    """
+    stderr = '' if prefix.startswith('::') else ' >&2'
+    return [
+        f'if [ "$rc" -eq 2 ] && grep -q -F -- "{_SPLIT_UNKNOWN}" "$err"; then',
+        f'  echo "{prefix}DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this '
+        'deploy: its da-guard has no confd-split, so it cannot turn CONFIG_DIR into '
+        'the ConfigMaps the chart mounts (issue 4477). Pin a da-tools release that '
+        'includes issue 4477 in DA_TOOLS_IMAGE, or re-run da-tools init with the '
+        f'same da-tools version as the image."{stderr}',
+        '  exit 1',
+        'fi',
+    ]
+
+
+def _github_split_too_old_lines(indent: str) -> str:
+    """`_split_too_old_lines` for a GitHub `run:` body, every line at *indent*
+    (the first included: the caller's placeholder sits at the margin)."""
+    return '\n'.join(indent + line for line in _split_too_old_lines('::error::'))
+
+
+def _chart_probe_lines(indent: str, github: bool) -> str:
+    """Refuse a pinned chart that does not mount `thresholdConfig.configMaps`.
+
+    ⛔ Why this exists: the published threshold-exporter chart 2.9.0 has no
+    values schema and no `configMaps`, so it IGNORES the list without a word
+    and renders its own ConfigMap from `thresholdConfig.tenants` — which the
+    generated values file no longer fills. Every tenant would silently lose
+    its thresholds. Asked by rendering, not by reading the chart's values
+    text: what matters is whether the Deployment mounts a listed name.
+
+    A render that fails (registry unreachable, a values error) is reported as
+    that, not as "the chart is too old".
+    """
+    prefix = '::error::' if github else 'ERROR: '
+    stderr = '' if github else ' >&2'
+    lines = [
+        '# A chart that predates thresholdConfig.configMaps ignores the list and',
+        '# renders its own ConfigMap with no tenants in it (issue 4477).',
+        'rendered="$(helm template threshold-exporter \\',
+        f'  {THRESHOLD_EXPORTER_CHART} --version {THRESHOLD_EXPORTER_CHART_VERSION} \\',
+        '  -n "$MONITORING_NS" \\',
+        f"  --set 'thresholdConfig.configMaps={{{_CHART_PROBE_SHARD}}}')\" || {{",
+        f'  echo "{prefix}could not render chart {THRESHOLD_EXPORTER_CHART} '
+        f'{THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts '
+        f'thresholdConfig.configMaps; see the helm error above."{stderr}',
+        '  exit 1',
+        '}',
+        # ⛔ `case`, not `printf | grep -q`: under `pipefail` (GitHub's bash)
+        # grep's early exit can SIGPIPE printf and turn a hit into a miss; and
+        # GitLab's helm image runs the script in a POSIX sh with no `<<<`.
+        'case "$rendered" in',
+        f'  *{_CHART_PROBE_SHARD}*) ;;',
+        f'  *) echo "{prefix}chart {THRESHOLD_EXPORTER_CHART} '
+        f'{THRESHOLD_EXPORTER_CHART_VERSION} does not mount '
+        'thresholdConfig.configMaps, so it would deploy no tenant config. Pin a '
+        'threshold-exporter chart that includes issue 4477 in the --version of the '
+        f'helm lines, or re-run da-tools init with a matching da-tools release."{stderr}',
+        '     exit 1 ;;',
+        'esac',
+    ]
+    return '\n'.join(indent + line for line in lines)
+
+
 def _build_github_apply_stage(
     deploy_method: str, namespace: str, offset: str = '',
 ) -> str:
@@ -1200,16 +1204,50 @@ def _build_github_apply_stage(
           cancel-in-progress: false
         steps:
           - uses: actions/checkout@v6
+          # issue 4477 (ADR-042): CONFIG_DIR is what deploys. da-guard splits it into
+          # immutable ConfigMap shards plus a values file naming them; the
+          # chart mounts exactly the names that file lists.
+          - name: Split conf.d into ConfigMap shards
+            run: |
+              mkdir -p "{shard_out}"
+              err="$(mktemp)"
+              # --user: the image runs as nonroot, which cannot write into
+              # the runner's checkout; the shards are written 0600, so they
+              # must be owned by the user the next steps run as. DA_LANG=en:
+              # the too-old check below matches da-tools' English message.
+              rc=0
+              docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en \\
+                -v "${{{{ github.workspace }}}}/${{{{ env.CONFIG_DIR }}}}:/data/conf.d:ro" \\
+                -v "${{{{ github.workspace }}}}/{shard_out}:/data/out" \\
+                ${{{{ env.DA_TOOLS_IMAGE }}}} \\
+                guard confd-split --config-dir /data/conf.d --out-dir /data/out \\
+                --namespace ${{{{ env.MONITORING_NS }}}} 2>"$err" || rc=$?
+              cat "$err" >&2
+      {too_old}
+              exit "$rc"
           # Pins helm: the runner's own helm follows the runner image, which
           # moves across Helm majors on GitHub's schedule, not ours.
           - uses: {setup_helm}
             with:
               version: v{helm_version}
+          - name: Refuse a chart that cannot mount the shards
+            run: |
+      {chart_probe}
+          - name: Apply the shards (dry-run first)
+            run: |
+              # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
+              # client-side apply can copy into its annotation.
+              kubectl apply --server-side --force-conflicts --dry-run=server -f "{shard_out}/configmaps.yaml"
+              kubectl apply --server-side --force-conflicts -f "{shard_out}/configmaps.yaml"
           - name: Helm upgrade threshold-exporter
             run: |
+              # The second -f lists the shards just applied
+              # (`thresholdConfig.configMaps`); the first carries your other
+              # chart values and no tenant config.
               helm upgrade --install threshold-exporter \\
                 {chart} --version {chart_version} \\
                 -f "{helm_values}" \\
+                -f "{shard_out}/values.yaml" \\
                 -n ${{{{ env.MONITORING_NS }}}} \\
                 --wait --timeout 5m
     """).format(namespace=namespace,
@@ -1217,7 +1255,10 @@ def _build_github_apply_stage(
                 setup_helm=SETUP_HELM_ACTION,
                 chart=THRESHOLD_EXPORTER_CHART,
                 chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
-                helm_values=_offset_path(offset, _HELM_VALUES_REL.as_posix()))
+                helm_values=_offset_path(offset, _HELM_VALUES_REL.as_posix()),
+                shard_out=_SHARD_OUT_REL,
+                too_old=_github_split_too_old_lines(' ' * 8),
+                chart_probe=_chart_probe_lines(' ' * 8, github=True))
 
     else:
         # ⛔ An unknown method is an ERROR, not a branch. This used to be
@@ -1865,19 +1906,49 @@ def _build_gitlab_apply_stage(
                       offset, 'kustomize/overlays/prod'))
 
     elif deploy_method == 'helm':
+        kubectl_var, _ = _GITLAB_HELM_SHARD_IMAGE
         return textwrap.dedent("""\
 
     # ── Stage {stage_no}: Apply via Helm ────────────────────────────
-    apply:
+    # issue 4477 (ADR-042): CONFIG_DIR is what deploys. `split-config` turns it into
+    # immutable ConfigMap shards and a values file naming them; `apply-shards`
+    # applies the shards; `apply` installs the chart, which mounts exactly the
+    # names that file lists. Three jobs because no one image carries da-tools,
+    # kubectl and helm. `apply-shards` is the one you start by hand; `apply`
+    # follows it.
+    split-config:
       stage: apply
       image:
-        name: ${image_var}
-        # ⛔ Load-bearing, not boilerplate. GitLab runs `script:` through a shell
-        # INSIDE this image, so an image whose ENTRYPOINT is the tool itself
-        # (alpine/helm is `ENTRYPOINT ["helm"]`) turns that shell invocation into
-        # arguments to the tool and the job dies before the first script line.
-        # Harmless for images that already start a shell.
+        name: $DA_TOOLS_IMAGE
+        # ⛔ Load-bearing — see validate-config above (issue 1408).
         entrypoint: [""]
+      rules:
+        # Read-only (no cluster credentials), so not manual: on the default
+        # branch it always shows whether CONFIG_DIR can ship.
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      script:
+        - |
+          err="$(mktemp)"
+          set +e
+          # DA_LANG=en: the too-old check below matches da-tools' English message.
+          DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir "{shard_out}" --namespace "$MONITORING_NS" 2>"$err"
+          rc=$?
+          set -e
+          cat "$err" >&2
+    {too_old}
+          exit "$rc"
+      artifacts:
+        paths:
+          - {shard_out}/
+        expire_in: 1 week
+
+    apply-shards:
+      stage: apply
+      image:
+        name: ${kubectl_var}
+        # ⛔ Load-bearing — see `apply` below.
+        entrypoint: [""]
+      needs: [split-config]
       environment:
         name: production
       rules:
@@ -1900,18 +1971,51 @@ def _build_gitlab_apply_stage(
         - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
           when: manual
       script:
+        # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
+        # client-side apply can copy into its annotation.
+        - kubectl apply --server-side --force-conflicts --dry-run=server -f "{shard_out}/configmaps.yaml"
+        - kubectl apply --server-side --force-conflicts -f "{shard_out}/configmaps.yaml"
+
+    apply:
+      stage: apply
+      image:
+        name: ${image_var}
+        # ⛔ Load-bearing, not boilerplate. GitLab runs `script:` through a shell
+        # INSIDE this image, so an image whose ENTRYPOINT is the tool itself
+        # (alpine/helm is `ENTRYPOINT ["helm"]`) turns that shell invocation into
+        # arguments to the tool and the job dies before the first script line.
+        # Harmless for images that already start a shell.
+        entrypoint: [""]
+      # Runs once `apply-shards` has: the values file lists the shards it
+      # applied, and a pod waits for a listed ConfigMap until it exists.
+      needs: [split-config, apply-shards]
+      environment:
+        name: production
+      rules:
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      script:
+        - |
+    {chart_probe}
+        # The second -f lists the shards (`thresholdConfig.configMaps`); the
+        # first carries your other chart values and no tenant config.
         - |
           helm upgrade --install threshold-exporter \\
             {chart} --version {chart_version} \\
             -f "{helm_values}" \\
+            -f "{shard_out}/values.yaml" \\
             -n $MONITORING_NS \\
             --wait --timeout 5m
     """).format(namespace=namespace, image_var=image_var,
+                  kubectl_var=kubectl_var,
                   stage_no=stage_no,
                   chart=THRESHOLD_EXPORTER_CHART,
                   chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
                   helm_values=_offset_path(
-                      offset, _HELM_VALUES_REL.as_posix()))
+                      offset, _HELM_VALUES_REL.as_posix()),
+                  shard_out=_SHARD_OUT_REL,
+                  too_old='\n'.join(' ' * 6 + line for line in
+                                     _split_too_old_lines('ERROR: ')),
+                  chart_probe=_chart_probe_lines(' ' * 6, github=False))
 
     else:
         # ⛔ Same refusal as the GitHub sibling, and the two must stay in step:
@@ -2595,7 +2699,7 @@ def _gen_gitlab_ci(
       DA_TOOLS_IMAGE: {da_tools_image}
       # Apply-stage runner image. Pinned to a version tag we verified resolves;
       # override it here (not in the job) to track your own cluster / Helm line.
-      {apply_image_var}: {apply_image_ref}
+      {apply_image_var}: {apply_image_ref}{shard_image_line}
       CONFIG_DIR: {config_dir}
       {monitoring_ns_var}
 
@@ -2822,6 +2926,11 @@ def _gen_gitlab_ci(
         custom_rules_glob=_offset_path(offset, 'rule-packs/custom/**/*'),
         apply_image_var=apply_image_var,
         apply_image_ref=apply_image_ref,
+        # #4477: `--deploy helm` also runs `apply-shards` (kubectl). Two
+        # spaces: the column `variables:` entries land on after dedent.
+        shard_image_line=(
+            '\n  {}: {}'.format(*_GITLAB_HELM_SHARD_IMAGE)
+            if deploy_method == 'helm' else ''),
         # Same rule as the GitHub leg: declare the knob only where a script
         # reads it. Both surviving branches read it (`kubectl rollout restart
         # -n`, `helm upgrade -n`), so it is unconditional; the branch that read
@@ -4713,8 +4822,7 @@ def run_init(config: dict, output_dir: str,
     if deploy == 'helm':
         _write_file(
             str(out / _HELM_VALUES_REL),
-            _gen_helm_values(plan.generate, rule_packs,
-                             declared_elsewhere=plan.skipped),
+            _gen_helm_values(),
             created,
         )
 
@@ -4990,22 +5098,21 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
     # attempted. `--deploy argocd` was the extreme case — the prerequisite was
     # an ArgoCD Application this generator never created — and it is why that
     # method is retired rather than patched (#1351).
-    values_rel = _as_typed_here(output_dir, 'environments/prod/values.yaml')
     _apply_needs = {
         'kustomize': ('kubectl / kustomize', 'KUBECONFIG',
                       'conf.d/ 已連結進 kustomize/base/（見上面的步驟）',
                       'conf.d/ linked into kustomize/base/ (the step above)'),
-        # ⛔ Reworded by issue 1454 B, and the distinction is the whole point:
-        # the file IS generated now, but it ships with `thresholdConfig.tenants`
-        # EMPTY. "The tool does not create it" became false while the
-        # prerequisite stayed real, and a sentence that goes stale in the safe
-        # direction is the one nobody re-reads.
-        'helm': ('helm', 'KUBECONFIG',
-                 f'{values_rel} 的 thresholdConfig.tenants '
-                 '已填好——本工具產生骨架但不填任何租戶覆寫',
-                 'thresholdConfig.tenants filled in in '
-                 f'{values_rel} — this tool generates the '
-                 'skeleton but no tenant override'),
+        # #4477: conf.d/ deploys as ConfigMap shards, so the target needs a
+        # chart that mounts them — the pinned one, until the next release
+        # cuts one that does, does not; the apply stage refuses it by name.
+        'helm': ('kubectl / helm', 'KUBECONFIG',
+                 f'pipeline 裡釘的 threshold-exporter chart（{THRESHOLD_EXPORTER_CHART_VERSION}）'
+                 '認得 thresholdConfig.configMaps（含 issue 4477 的版本）；'
+                 '不認得時 apply 階段會直接拒絕',
+                 f'the threshold-exporter chart the pipeline pins '
+                 f'({THRESHOLD_EXPORTER_CHART_VERSION}) to mount '
+                 'thresholdConfig.configMaps (a release that includes issue '
+                 '4477); the apply stage refuses one that does not'),
     }.get(config.get('deploy'),
           ('kubectl', 'KUBECONFIG', '目標叢集可連線', 'a reachable cluster'))
     if is_zh:

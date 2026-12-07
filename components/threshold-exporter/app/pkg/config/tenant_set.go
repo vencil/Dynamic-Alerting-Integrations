@@ -48,8 +48,9 @@ type TenantSet struct {
 	Unread []string
 	// Empty is the root-relative slash path of every tenant (non-`_`) file
 	// that was read and parses but declares no tenant, sorted: an empty
-	// file, comments only, `tenants:` null or `{}` — a shell tenant-api
-	// creates ahead of the tenant, or a tenant file truncated in place. It
+	// file, comments only, `tenants:` null or `{}` — a shell someone made
+	// ahead of the tenant (no tool here writes one), a file emptied to
+	// offboard its tenants, or one truncated in place. It
 	// holds no tenant on the exporter, and is not in Unread: nothing in it
 	// was missed. A reader whose dangerous direction is "the fleet looks
 	// empty" (the AccountID ledger guards) counts it all the same, because
@@ -57,9 +58,10 @@ type TenantSet struct {
 	Empty []string
 	// Declaring maps the root-relative slash path of every tenant (non-`_`)
 	// file that declares at least one tenant to the ids it declares, sorted.
-	// A tenant declared in two files is under both. It is what lets a reader
-	// that remembers an earlier set tell whose tenants a file held before it
-	// turned Empty (the orphan detector, #4625 review).
+	// A tenant declared in two files is under both. Files turns it around
+	// (tenant-api's list and GET of a tenant with no root file of its name,
+	// #4623). The orphan detector reads IDs and Unread alone: it remembers
+	// nothing of what a file declared before it turned Empty (#4633).
 	Declaring map[string][]string
 }
 

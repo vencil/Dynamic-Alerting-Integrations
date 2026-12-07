@@ -1138,7 +1138,8 @@ def test_reject_messages_in_process():
         return "\n".join(out)
 
     err = analyze_probe.reject(analyze_probe.load(break_n(5), "x"))
-    assert err.startswith("::error::5 malformed PROBEROW record(s)")
+    # The refusal is the message; main() prints it as the ::error:: line.
+    assert err.startswith("5 malformed PROBEROW record(s)")
     assert err.count("missing load_p50") == 3 and "(+2 more)" in err
 
     mixed = "\n".join(
