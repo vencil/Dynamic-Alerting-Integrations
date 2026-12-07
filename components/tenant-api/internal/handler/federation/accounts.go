@@ -46,8 +46,9 @@ type BackfillAccountsResponse struct {
 	// read; repair them and run the backfill again.
 	Unread []string `json:"unread"`
 	// Skipped lists the declared tenant ids no federation token could be
-	// issued for (not a bare file-name stem, `_`-prefixed, or the id the
-	// batch PR branches reserve), so none got an account_id (#4609).
+	// issued for (longer than the token request's 128, not a bare file-name
+	// stem, `_`-prefixed, or the id the batch PR branches reserve), so none
+	// got an account_id (#4609).
 	Skipped []string `json:"skipped"`
 }
 

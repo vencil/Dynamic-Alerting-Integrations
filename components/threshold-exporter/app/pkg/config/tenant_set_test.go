@@ -84,13 +84,23 @@ func TestTenantSet_IsTheWalkersSetAndNamesWhatItCouldNotRead(t *testing.T) {
 	if want := []string{"empty.yaml"}; !reflect.DeepEqual(got.Empty, want) {
 		t.Errorf("Empty = %v, want %v", got.Empty, want)
 	}
+	wantDeclaring := map[string][]string{
+		"alpha.yaml":               {"alpha"},
+		"mismatch.yaml":            {"other"},
+		"realdir.yaml/inside.yaml": {"indir"},
+		"sub/deep.yaml":            {"deep"},
+		"team-a-pair.yaml":         {"pa", "pb"},
+	}
+	if !reflect.DeepEqual(got.Declaring, wantDeclaring) {
+		t.Errorf("Declaring = %v, want %v", got.Declaring, wantDeclaring)
+	}
 	wantFiles := map[string]string{"alpha": "alpha.yaml", "deep": "sub/deep.yaml", "indir": "realdir.yaml/inside.yaml",
 		"other": "mismatch.yaml", "pa": "team-a-pair.yaml", "pb": "team-a-pair.yaml"}
-	if !reflect.DeepEqual(got.Files, wantFiles) {
-		t.Errorf("Files = %v, want %v", got.Files, wantFiles)
+	if !reflect.DeepEqual(got.Files(), wantFiles) {
+		t.Errorf("Files = %v, want %v", got.Files(), wantFiles)
 	}
 	// Files is what Locate answers, under the root.
-	for id, key := range got.Files {
+	for id, key := range got.Files() {
 		abs, err := scan.Locate(id)
 		if err != nil || abs != filepath.Join(scan.AbsRoot, filepath.FromSlash(key)) {
 			t.Errorf("Locate(%s) = %q, %v; Files says %s", id, abs, err, key)
@@ -116,8 +126,13 @@ func TestTenantSet_DuplicateIsOneTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got.IDs, []string{"alpha"}) || len(got.Unread) != 0 || len(got.Files) != 0 {
+	if !reflect.DeepEqual(got.IDs, []string{"alpha"}) || len(got.Unread) != 0 || len(got.Files()) != 0 {
 		t.Errorf("TenantSet = %+v, want IDs [alpha], nothing unread and no file of its own", got)
+	}
+	// Both files are named as declaring it: neither is the one true file.
+	want := map[string][]string{"alpha.yaml": {"alpha"}, "sub/again.yaml": {"alpha"}}
+	if !reflect.DeepEqual(got.Declaring, want) {
+		t.Errorf("Declaring = %v, want %v", got.Declaring, want)
 	}
 }
 

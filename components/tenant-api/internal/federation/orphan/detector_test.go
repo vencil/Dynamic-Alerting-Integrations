@@ -94,7 +94,7 @@ func TestKnownTenants(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	known, unread, err := knownTenants(scanOf(dir))
+	known, unread, _, err := knownTenants(scanOf(dir), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestKnownTenants(t *testing.T) {
 // A read error must surface as an error — never as an empty set, which
 // scanOrphans would read as "every tenant is gone".
 func TestKnownTenants_ReadError(t *testing.T) {
-	if _, _, err := knownTenants(scanOf(filepath.Join(t.TempDir(), "nope"))); err == nil {
+	if _, _, _, err := knownTenants(scanOf(filepath.Join(t.TempDir(), "nope")), nil); err == nil {
 		t.Fatal("expected an error for a missing configDir, got nil")
 	}
 }
@@ -166,6 +166,62 @@ func TestDetector_ScanOnce_TruncatedTenantFileIsNotOffboarded(t *testing.T) {
 	d.scanOnce()
 	if tok, _ := OrphanCounts(); tok != 1 || UnreadFiles() != 0 {
 		t.Errorf("OrphanCounts tokens = %d, unread = %d; want 1 (db-x only), 0", tok, UnreadFiles())
+	}
+}
+
+// TestDetector_ScanOnce_TruncatedSharedFileKeepsItsTenants (#4625 review): a
+// file declaring pa and pb, emptied in place, is named for neither; the
+// detector remembers what an earlier pass saw it declare, so neither token
+// reads as orphaned — through a pass where it is broken, too. Once the file
+// is gone, they are judged again, even if an empty file of that name returns.
+func TestDetector_ScanOnce_TruncatedSharedFileKeepsItsTenants(t *testing.T) {
+	saveGauges(t)
+	dir := t.TempDir()
+	pair := filepath.Join(dir, "pair.yaml")
+	if err := os.WriteFile(pair, []byte("tenants:\n  pa: {}\n  pb: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	none := func() ([]string, error) { return nil, nil }
+	d := NewDetector(scanOf(dir), none, func() ([]token.Record, error) {
+		return []token.Record{{TokenID: "ftk_pa", TenantID: "pa"}, {TokenID: "ftk_pb", TenantID: "pb"}}, nil
+	})
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 0 {
+		t.Fatalf("baseline tokens = %d, want 0", tok)
+	}
+	if err := os.WriteFile(pair, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 0 || UnreadFiles() != 0 {
+		t.Errorf("pair.yaml truncated: tokens %d, unread %d; want 0, 0 — pa and pb read as offboarded", tok, UnreadFiles())
+	}
+	if err := os.WriteFile(pair, []byte("tenants: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.scanOnce() // broken: no verdict, but the memory must survive it
+	if err := os.WriteFile(pair, []byte("# emptied again\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 0 {
+		t.Errorf("pair.yaml broken then emptied: tokens %d, want 0", tok)
+	}
+	if err := os.Remove(pair); err != nil {
+		t.Fatal(err)
+	}
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 2 {
+		t.Errorf("pair.yaml removed: tokens %d, want 2 — a deleted file must not keep its tenants", tok)
+	}
+	// Made again as an empty shell, it is a new file: the memory of the
+	// deleted one is gone, so pa and pb stay judged offboarded.
+	if err := os.WriteFile(pair, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 2 {
+		t.Errorf("pair.yaml made again empty: tokens %d, want 2 — the deleted file's tenants came back", tok)
 	}
 }
 

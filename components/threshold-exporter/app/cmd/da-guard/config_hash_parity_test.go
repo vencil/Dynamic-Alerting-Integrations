@@ -39,7 +39,8 @@ var walksTheTree = map[string][]string{
 	compileCustomAlertsCmd: nil,
 }
 
-// readsNoTree: the subcommands no walk of --config-dir answers, and why.
+// readsNoTree: the subcommands whose answer carries no config identity of a
+// walk of --config-dir, and why.
 var readsNoTree = map[string]string{
 	thresholdValuesCmd: "reads values on stdin, no tree",
 	keySpellingsCmd:    "reads keys on stdin, no tree",
@@ -47,6 +48,7 @@ var readsNoTree = map[string]string{
 	writeCmd:           "its own document, through --input: TestConfigHash_WriteTakesTheJudgedIdentity",
 	confdEncodeCmd:     "reads paths on stdin, no tree",
 	confdDecodeCmd:     "reads a ConfigMap mount (flat keys), not a conf.d tree; its output is one",
+	confdSplitCmd:      "walks the tree but answers with the files it wrote; each shard's name is the hash of what it ships",
 }
 
 func TestConfigHash_EverySubcommandIsClassified(t *testing.T) {

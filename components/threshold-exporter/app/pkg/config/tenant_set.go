@@ -55,14 +55,12 @@ type TenantSet struct {
 	// empty" (the AccountID ledger guards) counts it all the same, because
 	// a truncation is what those guards defend against.
 	Empty []string
-	// Files is, for each tenant in IDs that exactly one file declares, the
-	// root-relative slash path of that file — what Locate answers, as a
-	// path under the root. A tenant two files declare (the exporter
-	// rejects the tree for it, Conflict) is in IDs and not here: no one
-	// file is its own. A reader that shows a tenant's content reads it
-	// from this file (tenant-api's list and GET of a tenant with no file
-	// of its own name, #4623).
-	Files map[string]string
+	// Declaring maps the root-relative slash path of every tenant (non-`_`)
+	// file that declares at least one tenant to the ids it declares, sorted.
+	// A tenant declared in two files is under both. It is what lets a reader
+	// that remembers an earlier set tell whose tenants a file held before it
+	// turned Empty (the orphan detector, #4625 review).
+	Declaring map[string][]string
 }
 
 // TenantSet returns the tree's TenantSet. An unlistable root (RootWalkErr)
@@ -80,8 +78,7 @@ func (s *TreeScan) TenantSet() (TenantSet, error) {
 
 	unread := map[string]struct{}{}
 	empty := []string{}
-	files := make(map[string]string, len(ids))
-	twice := map[string]struct{}{}
+	declaring := map[string][]string{}
 	for key, f := range s.Files {
 		switch {
 		case isPlatformKey(key):
@@ -89,19 +86,11 @@ func (s *TreeScan) TenantSet() (TenantSet, error) {
 			unread[key] = struct{}{}
 		case len(f.TenantIDs) == 0:
 			empty = append(empty, key)
+		default:
+			held := append([]string(nil), f.TenantIDs...)
+			sort.Strings(held)
+			declaring[key] = held
 		}
-		if isPlatformKey(key) {
-			continue // declaredTenantIDs' own skip: never parsed for tenants
-		}
-		for _, id := range f.TenantIDs {
-			if _, dup := files[id]; dup {
-				twice[id] = struct{}{}
-			}
-			files[id] = key
-		}
-	}
-	for id := range twice {
-		delete(files, id)
 	}
 	sort.Strings(empty)
 	for _, u := range s.Unreadable {
@@ -115,10 +104,34 @@ func (s *TreeScan) TenantSet() (TenantSet, error) {
 			unread[nf.RelKey] = struct{}{}
 		}
 	}
-	out := TenantSet{IDs: ids, Unread: make([]string, 0, len(unread)), Empty: empty, Files: files}
+	out := TenantSet{IDs: ids, Unread: make([]string, 0, len(unread)), Empty: empty, Declaring: declaring}
 	for k := range unread {
 		out.Unread = append(out.Unread, k)
 	}
 	sort.Strings(out.Unread)
 	return out, nil
+}
+
+// Files is, for each tenant exactly one file declares, the root-relative
+// slash path of that file — what Locate answers, as a path under the root.
+// A tenant two files declare (the exporter rejects the tree for it,
+// Conflict) is not in it: no one file is its own. It is Declaring turned
+// around, not a second walk of the scan. A reader that shows a tenant's
+// content reads it from this file (tenant-api's list and GET of a tenant
+// with no file of its own name, #4623).
+func (t TenantSet) Files() map[string]string {
+	files := make(map[string]string, len(t.IDs))
+	twice := map[string]struct{}{}
+	for key, ids := range t.Declaring {
+		for _, id := range ids {
+			if _, dup := files[id]; dup {
+				twice[id] = struct{}{}
+			}
+			files[id] = key
+		}
+	}
+	for id := range twice {
+		delete(files, id)
+	}
+	return files
 }

@@ -352,7 +352,7 @@ func loadAllTenants(configDir string) ([]TenantSummary, error) {
 	if err != nil {
 		return nil, err
 	}
-	declaring := declaringBlocks{configDir: configDir, files: set.Files}
+	declaring := declaringBlocks{configDir: configDir, files: set.Files()}
 
 	summaries := []TenantSummary{}
 	seen := make(map[string]string, len(files)) // tenant id → the file that claimed it

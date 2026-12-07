@@ -4124,7 +4124,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "skipped": {
-                    "description": "Skipped lists the declared tenant ids no federation token could be\nissued for (not a bare file-name stem, ` + "`" + `_` + "`" + `-prefixed, or the id the\nbatch PR branches reserve), so none got an account_id (#4609).",
+                    "description": "Skipped lists the declared tenant ids no federation token could be\nissued for (longer than the token request's 128, not a bare file-name\nstem, ` + "`" + `_` + "`" + `-prefixed, or the id the batch PR branches reserve), so none\ngot an account_id (#4609).",
                     "type": "array",
                     "items": {
                         "type": "string"
