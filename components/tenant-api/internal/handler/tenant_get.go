@@ -25,9 +25,12 @@ import (
 
 // TenantDetail is the full tenant representation returned by GET /api/v1/tenants/{id}.
 type TenantDetail struct {
-	ID       string                  `json:"id"`
-	RawYAML  string                  `json:"raw_yaml"`
-	Resolved []cfg.ResolvedThreshold `json:"resolved_thresholds"`
+	ID      string `json:"id"`
+	RawYAML string `json:"raw_yaml"`
+	// The thresholds threshold-exporter serves for this tenant; [] when it serves none. Absent when they are not
+	// known: the file cannot be loaded (config_error), or threshold-exporter serves the id from another file and those
+	// rows cannot be read right now. Absent is "not known", not "none".
+	Resolved *[]cfg.ResolvedThreshold `json:"resolved_thresholds,omitempty"`
 	// Warnings is the BLOCKING validation set (KeyValidation.Errors) — what a
 	// write of this exact file would be rejected on by tenant-api's own value
 	// checks. Whether any reader reads a key is not here: the shared key
@@ -104,9 +107,12 @@ type TenantDetail struct {
 	// not_tenant_document (not YAML, its root or tenants: is not a
 	// mapping, or its root has a key other than tenants),
 	// several_documents, yaml_indirection, tenant_count (several
-	// tenants), id_mismatch (the one tenant is not the file's name). A
-	// fixed code: it names no tenant. Absent when managed_by is api.
-	GitManagedReason string `json:"git_managed_reason,omitempty" enums:"not_tenant_document,several_documents,yaml_indirection,tenant_count,id_mismatch"`
+	// tenants), id_mismatch (the one tenant is not the file's name),
+	// no_own_file (no root file is named for the tenant; the exporter
+	// serves it from another file — a subdirectory, a file shared with
+	// other tenants or named for another id; #4623). A fixed code: it
+	// names no tenant. Absent when managed_by is api.
+	GitManagedReason string `json:"git_managed_reason,omitempty" enums:"not_tenant_document,several_documents,yaml_indirection,tenant_count,id_mismatch,no_own_file"`
 	// DeclaredElsewhere is true when, in the tree this server reads now, a
 	// conf.d file other than the tenant's own declares the tenant id (#3172)
 	// — the condition the #2078 write guard (409 TENANT_DECLARED_ELSEWHERE)
@@ -205,6 +211,15 @@ func rawYAMLFor(r *http.Request, d *Deps, tenantID string, data []byte) (raw str
 // @Description effective view only — resolved_thresholds and validation_warnings / validation_notices, or config_error —
 // @Description and raw_yaml, source_hash and custom_alerts are ABSENT, for every caller. Every write to such a tenant is
 // @Description refused with 409 TENANT_GIT_MANAGED; change it in git.
+// @Description A tenant with no conf.d root file of its name that threshold-exporter serves from another file (a
+// @Description subdirectory, a file shared with other tenants or named for another id) is answered the same git-managed
+// @Description way, git_managed_reason no_own_file (#4623); a write to it is refused (409 TENANT_DECLARED_ELSEWHERE).
+// @Description Its resolved_thresholds are threshold-exporter's full load (the subdirectory defaults chain included), from
+// @Description the snapshot the list's config_derived reads, resolved at the snapshot's instant (at most 30s old); absent
+// @Description when that load does not hold the tenant, the snapshot cannot be built, or the one at hand is older than
+// @Description that (a write holds the tree). The same rows, absent alike, answer a tenant whose root file of its name
+// @Description declares nothing for it (a shell, id_mismatch) while the exporter serves it from another file.
+// @Description 404 means no conf.d file declares the tenant; two files declaring it answer as /effective does (409).
 // @Description When an API-managed tenant's file cannot be loaded as a tenant config, the answer is still 200 with raw_yaml
 // @Description and source_hash, plus `config_error` (invalid_config, as on the list row); threshold-exporter skips such a
 // @Description file, so resolved_thresholds, custom_alerts and the validation fields are absent (not empty: the file's
@@ -235,7 +250,7 @@ func rawYAMLFor(r *http.Request, d *Deps, tenantID string, data []byte) (raw str
 // @Success     200  {object} TenantDetail
 // @Failure     400  {object} ErrorResponse
 // @Failure     404  {object} ErrorResponse
-// @Failure     409  {object} ErrorResponse "Conflict: ambiguous tenant file (code TENANT_FILE_AMBIGUOUS), or the tenant's conf.d file is not a regular file (code TENANT_CONFIG_NOT_LOADABLE, config_error not_regular_file)"
+// @Failure     409  {object} ErrorResponse "Conflict: ambiguous tenant file (code TENANT_FILE_AMBIGUOUS), or the tenant's conf.d file is not a regular file (code TENANT_CONFIG_NOT_LOADABLE, config_error not_regular_file), or a tenant with no root file of its name declared by two other conf.d files (code TENANT_DECLARED_ELSEWHERE)"
 // @Failure     500  {object} ErrorResponse
 // @Router      /api/v1/tenants/{id} [get]
 func GetTenant(d *Deps) http.HandlerFunc {
@@ -252,7 +267,9 @@ func GetTenant(d *Deps) http.HandlerFunc {
 		filePath, err := confd.ResolveTenantFile(d.ConfigDir, tenantID)
 		switch {
 		case errors.Is(err, confd.ErrTenantFileNotFound):
-			WriteJSONError(w, r, http.StatusNotFound, "tenant not found: "+tenantID)
+			// #4623: no root file of its name — but the exporter may serve
+			// it from another file. The answer is then the effective view.
+			getTenantWithNoOwnFile(w, r, d, tenantID)
 			return
 		case errors.Is(err, confd.ErrAmbiguousTenantFile):
 			WriteKind(w, r, errkind.AmbiguousTenantFile, err.Error())
@@ -281,6 +298,13 @@ func GetTenant(d *Deps) http.HandlerFunc {
 		// guard's condition as /diff judges it, on the Writer's shared read
 		// walk. Carried on every 200 shape below.
 		elsewhere := declaredElsewhereFor(d, tenantID)
+		// #4623: a root file named for the tenant that does not declare it
+		// (a shell, id_mismatch) while the exporter serves it from another
+		// file: the root-only merge of this file would answer "no
+		// thresholds" for a tenant /metrics serves. Its rows are then the
+		// exporter's (exporterResolvedFor), as for a tenant with no root
+		// file at all.
+		servedElsewhere := rootFileServedElsewhere(d, tenantID, data)
 
 		// #2373: a file threshold-exporter rejects whole (cfg.ParseTenantFile
 		// — not YAML, the wrong shape, or a non-UTF-8 declared tenant id) is
@@ -297,6 +321,11 @@ func GetTenant(d *Deps) http.HandlerFunc {
 		// nullable) and does not require them, so absence stays valid.
 		// #3064: a git-managed tenant gets the effective view only.
 		if gitReason := confd.TenantFileManagement(data, tenantID); gitReason != "" {
+			if servedElsewhere {
+				writeJSON(w, http.StatusOK, tenantDetailGitManaged{ID: tenantID, ManagedBy: managedByGit,
+					GitManagedReason: gitReason, DeclaredElsewhere: elsewhere, Resolved: exporterResolvedFor(r, d, tenantID)})
+				return
+			}
 			getGitManagedTenant(w, r, d, tenantID, data, gitReason, elsewhere)
 			return
 		}
@@ -337,7 +366,16 @@ func GetTenant(d *Deps) http.HandlerFunc {
 		// caller may not read are counted, not shown.
 		warnings, notices := gitops.DiscloseKeyValidation(tenantID, gitops.SelfRatchetValues(merged.ValidateTenantKeysByTenant()),
 			tenantNamesFor(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r)))
-		resolved := merged.ResolveAt(now)
+		resolved, resolvedKnown := merged.ResolveAt(now), true
+		if servedElsewhere {
+			// An API-shaped shell: nothing it holds is resolved; the
+			// exporter's rows, or the field absent when they cannot be read
+			// ([] would read as "no thresholds").
+			resolved, resolvedKnown = nil, false
+			if rows := exporterResolvedFor(r, d, tenantID); rows != nil {
+				resolved, resolvedKnown = *rows, true
+			}
+		}
 
 		// Filter to only this tenant's thresholds. Initialized non-nil so a
 		// tenant with zero thresholds serializes as [] (the spec declares an
@@ -385,10 +423,14 @@ func GetTenant(d *Deps) http.HandlerFunc {
 				customAlerts[i], _ = credmask.MaskValue(recipe).(map[string]any)
 			}
 		}
+		var resolvedField *[]cfg.ResolvedThreshold
+		if resolvedKnown {
+			resolvedField = &tenantResolved
+		}
 		detail := TenantDetail{
 			ID:                tenantID,
 			RawYAML:           raw,
-			Resolved:          tenantResolved,
+			Resolved:          resolvedField,
 			Warnings:          warnings,
 			Notices:           notices,
 			SourceHash:        sourceHashFor(data, masked || withheld),
@@ -438,6 +480,82 @@ func getGitManagedTenant(w http.ResponseWriter, r *http.Request, d *Deps, tenant
 	}
 	out.Resolved = &resolved
 	writeJSON(w, http.StatusOK, out)
+}
+
+// getTenantWithNoOwnFile answers GET /tenants/{id} for a tenant conf.d holds
+// no root file of the name of (#4623). When the exporter's own walker finds
+// the one file that declares it — in a subdirectory, shared with other
+// tenants, named for another id — the answer is git-managed
+// (git_managed_reason no_own_file): the write plane addresses a tenant by
+// its root file's name, so it cannot write this one (a whole-file PUT would
+// create that file, and the #2078 guard refuses it, 409
+// TENANT_DECLARED_ELSEWHERE). Otherwise 404, or the /effective answer for a
+// tenant two files declare.
+//
+// ⛔ resolved_thresholds ARE /metrics' OWN ROWS, not loadMergedConfig's.
+// That merge is root-only (#4302): it would serve a tenant below the root
+// without its subtree's `_defaults.yaml`. They come from the full load the
+// list's config_derived reads (the snapshot, cfg.LoadDirAt: the exporter's
+// load, chain and all), resolved at the snapshot's instant — at most
+// snapshotTTL old, `expires:` and schedule windows included — and absent
+// while that load has no answer for the tenant (exporterResolvedFor). The
+// validation fields are absent too: their merge is the root-only one. GET /tenants/{id}/effective gives the merged config
+// with its defaults chain.
+//
+// Read access is unchanged: the route gate judges the id (and its org), not
+// the file, so a caller allowed to read the id was always allowed this
+// answer — it used to get 404 for a tenant the exporter serves.
+func getTenantWithNoOwnFile(w http.ResponseWriter, r *http.Request, d *Deps, tenantID string) {
+	if _, err := LocateTenant(d, tenantID); err != nil {
+		WriteLocateTenantError(w, r, d, tenantID, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, tenantDetailGitManaged{ID: tenantID, ManagedBy: managedByGit,
+		GitManagedReason: confd.GitManagedNoOwnFile, DeclaredElsewhere: declaredElsewhereFor(d, tenantID),
+		Resolved: exporterResolvedFor(r, d, tenantID)})
+}
+
+// exporterResolvedFor is resolved_thresholds for a tenant the exporter serves
+// from a file other than one named for it (#4623): /metrics' own rows, from
+// the tenant snapshot's full load (tenantSnapshot.exporterRows — one resolve
+// per snapshot, at its instant, so at most snapshotTTL old), or nil (the
+// field is then absent) when that load has no answer for the tenant: the
+// tree does not load, the snapshot predates the tenant, or the listing it
+// belongs to could not be built (an error elsewhere in conf.d, logged, not
+// this tenant's 500), or the snapshot is older than the cache's TTL — served
+// while a write holds the tree (answerWithout keeps a cached snapshot
+// that no Invalidate has touched yet, whatever its age), which would break
+// the bound.
+func exporterResolvedFor(r *http.Request, d *Deps, tenantID string) *[]cfg.ResolvedThreshold {
+	snap, err := d.SearchCache.snapshot(r.Context(), d.ConfigDir)
+	if err != nil {
+		slog.Warn("tenant GET: no conf.d snapshot to read the exporter's rows from", "tenant", tenantID, "error", err)
+		return nil
+	}
+	if time.Since(snap.loadedAt) >= d.SearchCache.maxAge() {
+		return nil
+	}
+	rows, ok := snap.exporterRows(tenantID)
+	if !ok {
+		return nil
+	}
+	return &rows
+}
+
+// rootFileServedElsewhere reports whether data — the root file named for
+// tenantID — decodes but does not declare tenantID while the exporter's
+// walker finds exactly one other file that does (#4623). A walk that cannot
+// run answers false: the root file's own answer stands, as before.
+func rootFileServedElsewhere(d *Deps, tenantID string, data []byte) bool {
+	partial, err := cfg.ParseTenantFile(data)
+	if err != nil {
+		return false
+	}
+	if _, declared := partial.Tenants[tenantID]; declared {
+		return false
+	}
+	_, err = LocateTenant(d, tenantID)
+	return err == nil
 }
 
 // declaredElsewhereFor is GET's declared_elsewhere (#3172): the Writer's

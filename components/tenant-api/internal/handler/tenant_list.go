@@ -3,6 +3,9 @@ package handler
 import (
 	"fmt"
 	"net/http"
+	"path"
+	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -54,7 +57,7 @@ type TenantSummary struct {
 	// Silent-mode / maintenance state DERIVED FROM CONFIG (「依設定推算」) at request time — what threshold-exporter would emit for this conf.d, not a reading from Alertmanager. Absent when it cannot be derived: a degraded row (config_error), a file the exporter skips, or conf.d not loading (see config_derivation on the search response).
 	ConfigDerived *ConfigDerivedState `json:"config_derived,omitempty"`
 
-	// Set when the row's metadata is unknown: the conf.d root platform files could not be read (the metadata fields then carry only the tenant file's own `_metadata` values), the tenant's `_metadata` does not decode (the metadata fields are then empty, as threshold-exporter reads them), or the file is git-managed and does not declare the row's id (git_managed_reason id_mismatch, or any other git-managed file whose decoded tenants leave the row's id out; the metadata fields are then empty). The row's visibility is that of a degraded row (only callers whose matching RBAC rule does not restrict environments or domains see it); the search metadata filters do not match it. Absent otherwise.
+	// Set when the row's metadata is unknown: the conf.d root platform files could not be read (the metadata fields then carry only the tenant file's own `_metadata` values), the tenant's `_metadata` does not decode (the metadata fields are then empty, as threshold-exporter reads them), or the file is git-managed and does not declare the row's id (git_managed_reason id_mismatch, or any other git-managed file whose decoded tenants leave the row's id out; the metadata fields are then empty) and no one other file declares it (when one does, #4623, the row's fields are read from that file's block for the id and the flag follows that block). The row's visibility is that of a degraded row (only callers whose matching RBAC rule does not restrict environments or domains see it); the search metadata filters do not match it. Absent otherwise.
 	MetadataIncomplete bool `json:"metadata_incomplete,omitempty"`
 
 	// ManagedBy says who changes the tenant (#3064, #3157): the verdict GET /api/v1/tenants/{id} gives for the same file
@@ -66,11 +69,14 @@ type TenantSummary struct {
 	// GitManagedReason is why the tenant is git-managed (managed_by: git), the code GET /api/v1/tenants/{id} gives:
 	// not_tenant_document (not YAML, its root or tenants: is not a mapping, or its root has a key other than
 	// tenants), several_documents, yaml_indirection,
-	// tenant_count (several tenants), id_mismatch (the one tenant the file declares is not the file's name — the row's
-	// other fields are then empty: the file's content is that other id's, which the list does not show). A fixed code:
-	// it names no tenant. Absent when managed_by is api. A git-managed row whose file does not declare the row's id
-	// (always so for id_mismatch) is marked metadata_incomplete: its metadata is unknown, not unlabeled.
-	GitManagedReason string `json:"git_managed_reason,omitempty" enums:"not_tenant_document,several_documents,yaml_indirection,tenant_count,id_mismatch"`
+	// tenant_count (several tenants), id_mismatch (the one tenant the file declares is not the file's name — nothing in
+	// the file is the row's: its fields are read from the one other file that declares the row's id, if any, #4623,
+	// else empty). A fixed code: it names no tenant. Absent when managed_by is api. A git-managed row whose file does
+	// not declare the row's id (always so for id_mismatch), and that no one other file declares, is marked
+	// metadata_incomplete: its metadata is unknown, not unlabeled.
+	// no_own_file (#4623): a tenant threshold-exporter serves that no root file is named for (declared in a subdirectory,
+	// in a file shared with other tenants or named for another id); its fields are read from its own block of that file.
+	GitManagedReason string `json:"git_managed_reason,omitempty" enums:"not_tenant_document,several_documents,yaml_indirection,tenant_count,id_mismatch,no_own_file"`
 }
 
 // setManagement marks row with confd.TenantFileManagement's verdict on its
@@ -122,10 +128,19 @@ func (t TenantSummary) metadataIsUnknown() bool {
 // @Description A row whose `_metadata` does not decode is marked `metadata_incomplete` the same way, with empty metadata fields.
 // @Description Each row carries `managed_by` (api | git) and, for git, `git_managed_reason` — the verdict and codes
 // @Description GET /api/v1/tenants/{id} gives for the same file (absent on an unreadable / not_regular_file row). A file
-// @Description that declares one tenant under another name is listed under its name with git_managed_reason id_mismatch,
-// @Description marked `metadata_incomplete` and with no other field: the declared id is not shown. Any git-managed row
-// @Description whose file does not declare the row's id is marked `metadata_incomplete` the same way; its visibility is
-// @Description that of a degraded row.
+// @Description that declares one tenant under another name is listed under its name with git_managed_reason id_mismatch;
+// @Description nothing in it is that row's (the declared id has a row of its own). When no other file declares the row's
+// @Description id, the row is marked `metadata_incomplete` with no other field, and so is any git-managed row whose file
+// @Description does not declare the row's id; its visibility is that of a degraded row. When one other file declares it,
+// @Description the row's fields and metadata are read from that file's block, as for the rows below.
+// @Description Besides one row per conf.d root tenant file (by its name), the list holds every tenant threshold-exporter
+// @Description serves that no root file is named for (#4623) — declared in a subdirectory, in a file shared with other
+// @Description tenants or named for another id — with managed_by git, git_managed_reason no_own_file, and its fields and
+// @Description metadata read from its own block of the file that declares it; its visibility is that of any labelled row.
+// @Description When two files declare it, the row is the marker and metadata_incomplete alone.
+// @Description While no load of conf.d has finished (the first timed out, or a write holds the tree), the list holds the
+// @Description root files' rows alone, read without walking below the root: no no_own_file row and no field read from
+// @Description another file (the search response's config_derivation.load_error says why).
 // @Tags        tenants
 // @Produce     json
 // @Success     200 {array}  TenantSummary
@@ -306,7 +321,9 @@ func writeTenantFileNotLoadable(w http.ResponseWriter, r *http.Request, e *tenan
 }
 
 // loadAllTenants scans configDir for tenant config files and extracts tenant
-// summaries.
+// summaries: one row per root tenant file (by its name), then one per tenant
+// of the exporter's tenant set that no root file is named for (#4623,
+// tenantWithNoOwnFile), sorted by id.
 //
 // Enumeration is confd.ListTenantFiles and usability is confd.ReadTenantFile
 // — the one loop and the one classifier every conf.d caller shares (#1680).
@@ -317,6 +334,25 @@ func writeTenantFileNotLoadable(w http.ResponseWriter, r *http.Request, e *tenan
 // counted it — so the portal read "offboarded" for a tenant that was merely
 // broken, and that no one could see needed repair.
 func loadAllTenants(configDir string) ([]TenantSummary, error) {
+	return listTenants(configDir, true)
+}
+
+// loadRootTenants is loadAllTenants without the exporter's tenant set: the
+// root tenant files alone, read without walking conf.d below its root. It is
+// the listing of an unknown snapshot with no earlier one to fall back on
+// (unknownSnapshot): that answer is given because the bounded full load did
+// not finish, so it must not run the walk that load could not finish — an
+// unbounded walk there would block the request, and the startup prime
+// (WireTenantSnapshots) with it. The rows a walk would add (no_own_file, and
+// the fields of a root row served from another file) wait for a load that
+// finishes.
+func loadRootTenants(configDir string) ([]TenantSummary, error) {
+	return listTenants(configDir, false)
+}
+
+// listTenants is loadAllTenants, with the exporter's tenant set only when
+// served (see loadRootTenants).
+func listTenants(configDir string, served bool) ([]TenantSummary, error) {
 	files, err := confd.ListTenantFiles(configDir)
 	if err != nil {
 		return nil, err
@@ -333,6 +369,16 @@ func loadAllTenants(configDir string) ([]TenantSummary, error) {
 	// One resolver per listing: what every tenant shares (the profiles,
 	// the carrier's optional_overrides) is computed once here (#2830).
 	metadata := platform.MetadataResolver()
+	// #4623: the exporter's tenant set — the rows below the root names,
+	// and the file each tenant's fields are read from when the file named
+	// for it does not declare it.
+	var set cfg.TenantSet
+	if served {
+		if set, err = confd.ScanTenants(configDir); err != nil {
+			return nil, err
+		}
+	}
+	declaring := declaringBlocks{configDir: configDir, files: set.Files()}
 
 	summaries := []TenantSummary{}
 	seen := make(map[string]string, len(files)) // tenant id → the file that claimed it
@@ -393,34 +439,7 @@ func loadAllTenants(configDir string) ([]TenantSummary, error) {
 
 		summary := TenantSummary{ID: tenantID}
 		summary.setManagement(gitReason)
-		if overrides, ok := partial.Tenants[tenantID]; ok {
-			if sv, exists := overrides["_silent_mode"]; exists {
-				summary.SilentMode = sv.Default
-			}
-			if sv, exists := overrides["_state_maintenance"]; exists {
-				summary.Maintenance = sv.Default
-			}
-			if sv, exists := overrides["_profile"]; exists {
-				summary.Profile = sv.Default
-			}
-		}
-
-		// v2.5.0: Extract _metadata fields for filtering and UI display.
-		// partial is ParseConfigFile's decode (ParseTenantFile), the one
-		// the resolver reads, so the file is not decoded a second time.
-		// A `_metadata` that is written but does not decode reads as empty
-		// fields (as on /metrics) and is marked metadata_incomplete, like an
-		// unreadable root platform layer.
-		decoded := true
-		overrides, declared := partial.Tenants[tenantID]
-		if declared {
-			var meta cfg.ResolvedMetadata
-			meta, decoded = metadata.Resolve(tenantID, overrides)
-			setMetadata(&summary, meta)
-			// #4097: the declared exporter kinds, through the same layers
-			// (the exporter's own reading; an unread value lists none).
-			summary.ExpectedExporters = metadata.ExpectedExporters(tenantID, overrides)
-		}
+		declared, decoded := summary.fillDeclared(&partial, metadata)
 		// #3157: a git-managed file that does not declare the row's id
 		// (id_mismatch; tenant_count, several_documents or yaml_indirection
 		// whose decoded tenants leave this id out) holds metadata — but
@@ -431,11 +450,130 @@ func loadAllTenants(configDir string) ([]TenantSummary, error) {
 		// An API-shaped file declaring no tenant yet (a shell) stays as it
 		// was: nothing in it belongs to anyone else.
 		summary.MetadataIncomplete = !platformKnown || !decoded || (gitReason != "" && !declared)
+		// #4623: the file named for the tenant does not declare it (a
+		// shell, id_mismatch, …) but the exporter serves it from another
+		// file: the row reads the tenant's own block there, as /metrics
+		// does, and keeps the root file's management marker (that file is
+		// what the write plane addresses).
+		if !declared {
+			if block, ok := declaring.block(tenantID); ok {
+				fromBlock, blockDecoded := summary.fillDeclared(&block, metadata)
+				summary.MetadataIncomplete = !platformKnown || !fromBlock || !blockDecoded
+			}
+		}
 
 		summaries = append(summaries, summary)
 	}
 
+	// #4623: the tenants the exporter serves that no root file is named for
+	// — declared in a subdirectory, in a file shared with other tenants or
+	// named for another id. The rows above are the root files the write
+	// plane addresses (a broken one among them still listed, so that it
+	// can be repaired, #1680); these are the rest of the exporter's tenant
+	// set, the one set every tenant-api reader of "which tenants" now
+	// shares (#4609), each read from the one file that declares it.
+	for _, tenantID := range set.IDs {
+		if _, listed := seen[tenantID]; listed || ValidateTenantID(tenantID) != nil {
+			// An id the API cannot address (GET answers 400) gets no row.
+			continue
+		}
+		summaries = append(summaries, tenantWithNoOwnFile(tenantID, &declaring, metadata, platformKnown))
+	}
+	sort.Slice(summaries, func(i, j int) bool { return summaries[i].ID < summaries[j].ID })
 	return summaries, nil
+}
+
+// tenantWithNoOwnFile is the list row of a tenant of the exporter's tenant
+// set that no root file is named for (#4623): git-managed, no_own_file, as
+// GET /tenants/{id} answers it, with the fields read from the tenant's own
+// block of the one file that declares it. Its metadata is /metrics' reading
+// of that block, so its visibility is that of any labelled row. With no one
+// file (two declare it, which the exporter rejects the tree for) or a file
+// that no longer declares it when read again, nothing of it is known: the
+// row is the marker alone, metadata_incomplete, visible as a degraded row
+// is.
+func tenantWithNoOwnFile(tenantID string, declaring *declaringBlocks, metadata cfg.MetadataResolver, platformKnown bool) TenantSummary {
+	row := TenantSummary{ID: tenantID}
+	row.setManagement(confd.GitManagedNoOwnFile)
+	block, ok := declaring.block(tenantID)
+	if !ok {
+		row.MetadataIncomplete = true
+		return row
+	}
+	declared, decoded := row.fillDeclared(&block, metadata)
+	row.MetadataIncomplete = !platformKnown || !declared || !decoded
+	return row
+}
+
+// declaringBlocks reads, for a listing, the file that declares each tenant
+// (cfg.TenantSet.Files) — each file read and decoded ONCE however many
+// tenants it declares: a file declaring N tenants decoded per tenant would
+// cost the listing N decodes of the whole file (#4623 review).
+type declaringBlocks struct {
+	configDir string
+	files     map[string]string // tenant id → root-relative slash path
+	decoded   map[string]*cfg.ThresholdConfig
+}
+
+// block returns the decode of the one file that declares tenantID, false
+// when no one file does, or the file can no longer be read or decoded.
+// Whether it still declares tenantID is the caller's question
+// (fillDeclared).
+func (b *declaringBlocks) block(tenantID string) (cfg.ThresholdConfig, bool) {
+	key, ok := b.files[tenantID]
+	if !ok {
+		return cfg.ThresholdConfig{}, false
+	}
+	if b.decoded == nil {
+		b.decoded = map[string]*cfg.ThresholdConfig{}
+	}
+	partial, seen := b.decoded[key]
+	if !seen {
+		data, problem := confd.ReadTenantFile(filepath.Join(b.configDir, filepath.FromSlash(path.Dir(key))), path.Base(key))
+		if problem == confd.ProblemNone {
+			if p, err := cfg.ParseTenantFile(data); err == nil {
+				partial = &p
+			}
+		}
+		b.decoded[key] = partial // nil: unreadable now, not retried
+	}
+	if partial == nil {
+		return cfg.ThresholdConfig{}, false
+	}
+	return *partial, true
+}
+
+// fillDeclared sets the row's fields from the block partial (a tenant file,
+// decoded by cfg.ParseTenantFile) declares for the row's id: the raw
+// `_silent_mode`, `_state_maintenance` and `_profile` values, and the
+// metadata and expected exporters metadata reads through the tenant's
+// layers. declared is whether partial declares the id at all (nothing is
+// set when not); decoded is false when its `_metadata` is written but does
+// not decode (the metadata fields are then empty, as on /metrics, and the
+// row is metadata_incomplete, like an unreadable root platform layer).
+func (t *TenantSummary) fillDeclared(partial *cfg.ThresholdConfig, metadata cfg.MetadataResolver) (declared, decoded bool) {
+	overrides, declared := partial.Tenants[t.ID]
+	if !declared {
+		return false, true
+	}
+	if sv, exists := overrides["_silent_mode"]; exists {
+		t.SilentMode = sv.Default
+	}
+	if sv, exists := overrides["_state_maintenance"]; exists {
+		t.Maintenance = sv.Default
+	}
+	if sv, exists := overrides["_profile"]; exists {
+		t.Profile = sv.Default
+	}
+	// v2.5.0: _metadata for filtering and UI display. partial is
+	// ParseConfigFile's decode (ParseTenantFile), the one the resolver
+	// reads, so the file is not decoded a second time.
+	meta, decoded := metadata.Resolve(t.ID, overrides)
+	setMetadata(t, meta)
+	// #4097: the declared exporter kinds, through the same layers (the
+	// exporter's own reading; an unread value lists none).
+	t.ExpectedExporters = metadata.ExpectedExporters(t.ID, overrides)
+	return true, decoded
 }
 
 // setMetadata copies the metadata a cfg.MetadataResolver read for the tenant

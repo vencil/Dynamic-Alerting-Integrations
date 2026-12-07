@@ -10,12 +10,14 @@ package orphan_test
 // #1680's complaint, a broken file making its tenant vanish, in its new
 // form.
 //
-// #1680: the NAME planes — GET /api/v1/tenants and the write-plane resolver —
-// address a tenant by its root file's name (they share confd.ListTenantFiles)
-// and must agree with each other: the list reports a broken file as a
-// degraded row instead of dropping it, and the resolver still finds it, so it
-// can be repaired. They are not the fleet set (a file may declare several
-// tenants, sit in a subdirectory, or declare none); see #4609.
+// #1680: the write-plane resolver addresses a tenant by its root file's name,
+// and GET /api/v1/tenants lists every root tenant file by that name: the
+// list reports a broken file as a degraded row instead of dropping it, and
+// the resolver still finds it, so it can be repaired.
+//
+// #4623: the list ALSO holds every tenant the exporter serves (a file may
+// declare several tenants, sit in a subdirectory, or be named for another
+// id), and GET answers each of them — TestListAndGetHoldTheExportersTenants.
 //
 // It lives in an external test package so it can import handler (which
 // imports orphan); the two unexported orphan scans are reached through
@@ -28,11 +30,15 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/federation/account"
@@ -174,7 +180,7 @@ func TestConfdEnumeratorsAgreeOnTenantIDSet(t *testing.T) {
 					parityTenant, counted, wantCounted, set.IDs, set.Unread, set.Empty)
 			}
 
-			// --- the name planes: they agree with each other ---
+			// --- the root names: the list and the resolver agree ---
 			want := []string{parityTenant}
 			if state == testutil.ConfdRealDir {
 				want = []string{} // a directory is not a tenant file on any plane
@@ -189,5 +195,78 @@ func TestConfdEnumeratorsAgreeOnTenantIDSet(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func writeTree(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for rel, body := range files {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestListAndGetHoldTheExportersTenants pins #4623 on a tree where the root
+// names and the exporter's tenant set differ in every way they can: GET
+// /api/v1/tenants lists every tenant the exporter serves AND every root
+// tenant file (by its name, a broken one included); GET /api/v1/tenants/{id}
+// answers 200 for each served tenant — git-managed no_own_file for one with
+// no root file of its name.
+func TestListAndGetHoldTheExportersTenants(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{
+		"alpha.yaml":       "tenants:\n  alpha:\n    cpu: \"70\"\n",
+		"team-a-pair.yaml": "tenants:\n  pa:\n    cpu: \"70\"\n  pb:\n    cpu: \"71\"\n",
+		"mismatch.yaml":    "tenants:\n  other:\n    cpu: \"70\"\n",
+		"sub/deep.yaml":    "tenants:\n  deep:\n    cpu: \"70\"\n",
+		"broken.yaml":      "tenants: [\n",
+		"empty.yaml":       "",
+	})
+	served := exporterServes(t, dir)
+	if want := []string{"alpha", "deep", "other", "pa", "pb"}; !reflect.DeepEqual(served, want) {
+		t.Fatalf("precondition: the exporter serves %v, want %v", served, want)
+	}
+	files, err := confd.ListTenantFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := listViaHTTP(t, dir)
+	for _, id := range served {
+		if !slices.Contains(list, id) {
+			t.Errorf("GET /api/v1/tenants = %v lacks %s, which the exporter serves", list, id)
+		}
+	}
+	for _, f := range files {
+		if !slices.Contains(list, f.ID) {
+			t.Errorf("GET /api/v1/tenants = %v lacks %s, the root file %s (the resolver addresses it)", list, f.ID, f.Name)
+		}
+	}
+	r := chi.NewRouter()
+	r.Get("/api/v1/tenants/{id}", handler.GetTenant(&handler.Deps{ConfigDir: dir}))
+	for _, id := range served {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/tenants/"+id, nil))
+		if w.Code != http.StatusOK {
+			t.Errorf("GET /api/v1/tenants/%s = %d %s; want 200 for a tenant the exporter serves", id, w.Code, w.Body.String())
+			continue
+		}
+		var body struct {
+			ManagedBy string `json:"managed_by"`
+			Reason    string `json:"git_managed_reason"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		ownFile := id == "alpha"
+		if ownFile != (body.Reason != "no_own_file") {
+			t.Errorf("GET /api/v1/tenants/%s: managed_by %q, git_managed_reason %q; no_own_file iff no root file is named for it",
+				id, body.ManagedBy, body.Reason)
+		}
 	}
 }

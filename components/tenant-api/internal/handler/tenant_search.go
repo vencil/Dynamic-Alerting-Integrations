@@ -438,6 +438,47 @@ type tenantSnapshot struct {
 	summaries []TenantSummary
 	derived   configDerivation
 	loadedAt  time.Time
+	// served is the exporter's rows per tenant, resolved once from derived
+	// at loadedAt (exporterRows); nil on a snapshot without a derivation.
+	served *servedRows
+}
+
+// servedRows is a snapshot's /metrics rows, by tenant: derived.config
+// resolved at the snapshot's instant, once, on first use (#4623: GET of a
+// tenant with no root file of its name reads them).
+type servedRows struct {
+	once     sync.Once
+	byTenant map[string][]cfg.ResolvedThreshold
+	ok       bool
+}
+
+// exporterRows returns the rows /metrics served for tenantID at the
+// snapshot's instant — the load's own resolve (chain and all), silent (the
+// resolver's WARN lines are the exporter's to write) — and whether the load
+// holds the tenant at all. false when there is no derivation, the tenant is
+// not in it (loaded before it was added), or the resolve could not key a
+// row. One resolve per snapshot, however many GETs read it.
+func (s *tenantSnapshot) exporterRows(tenantID string) ([]cfg.ResolvedThreshold, bool) {
+	c := s.derived.config
+	if s.served == nil || c == nil {
+		return nil, false
+	}
+	s.served.once.Do(func() {
+		keyed, _, err := c.ResolveAtWithKeysSilent(s.loadedAt)
+		if err != nil {
+			return
+		}
+		s.served.byTenant = make(map[string][]cfg.ResolvedThreshold, len(c.Tenants))
+		for _, k := range keyed {
+			s.served.byTenant[k.Tenant] = append(s.served.byTenant[k.Tenant], k.ResolvedThreshold)
+		}
+		s.served.ok = true
+	})
+	if _, held := c.Tenants[tenantID]; !held || !s.served.ok {
+		return nil, false
+	}
+	rows := make([]cfg.ResolvedThreshold, 0, len(s.served.byTenant[tenantID]))
+	return append(rows, s.served.byTenant[tenantID]...), true
 }
 
 func loadTenantSnapshot(configDir string) (*tenantSnapshot, error) {
@@ -448,7 +489,8 @@ func loadTenantSnapshot(configDir string) (*tenantSnapshot, error) {
 	// One instant for the snapshot (#4458): the config is built for it, and
 	// it is the ConfigLoadedAt the response reports.
 	at := time.Now()
-	return &tenantSnapshot{summaries: summaries, derived: loadConfigDerivation(configDir, at), loadedAt: at}, nil
+	return &tenantSnapshot{summaries: summaries, derived: loadConfigDerivation(configDir, at), loadedAt: at,
+		served: &servedRows{}}, nil
 }
 
 // underivedSnapshot is what is served when there is no trustworthy tree to
@@ -561,6 +603,15 @@ func NewTenantSnapshotCache() *tenantSnapshotCache {
 	return &tenantSnapshotCache{ttl: snapshotTTL}
 }
 
+// maxAge is how old a snapshot the cache serves fresh may be: its TTL
+// (snapshotTTL unless a test shortened it). A nil cache loads on every call.
+func (c *tenantSnapshotCache) maxAge() time.Duration {
+	if c == nil || c.ttl <= 0 {
+		return snapshotTTL
+	}
+	return c.ttl
+}
+
 // WireTenantSnapshots builds the cache Deps.SearchCache serves from, ties
 // it to writer (see tenantSnapshotCache) and loads it once, so a request
 // arriving during the first write still has a base snapshot to serve.
@@ -641,13 +692,14 @@ func (c *tenantSnapshotCache) answerWithout(configDir string, cur *tenantSnapsho
 }
 
 // unknownSnapshot lists the tenants without derived state: from cur when
-// there is one, otherwise from conf.d as it stands (the pre-#1988 list read;
-// known limitation: that read is not under the tree lock).
+// there is one, otherwise from the root tenant files as they stand
+// (loadRootTenants: no walk below the root — the full load just failed to
+// finish one; known limitation: that read is not under the tree lock).
 func unknownSnapshot(configDir string, cur *tenantSnapshot, why string) (*tenantSnapshot, error) {
 	if cur != nil {
 		return underivedSnapshot(cur.summaries, cur.loadedAt, why), nil
 	}
-	summaries, err := loadAllTenants(configDir)
+	summaries, err := loadRootTenants(configDir)
 	if err != nil {
 		return nil, err
 	}

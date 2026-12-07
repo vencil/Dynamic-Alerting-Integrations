@@ -151,7 +151,7 @@ func CreateFederationToken(d *handler.Deps) http.HandlerFunc {
 		// gateway and, for logs, a fresh AccountID committed to the
 		// registry. Checked after the admin bar, so a caller without admin
 		// cannot tell an absent tenant from an existing one.
-		if err := handler.LocateTenant(d, req.TenantID); err != nil {
+		if _, err := handler.LocateTenant(d, req.TenantID); err != nil {
 			handler.WriteLocateTenantError(w, r, d, req.TenantID, err)
 			return
 		}

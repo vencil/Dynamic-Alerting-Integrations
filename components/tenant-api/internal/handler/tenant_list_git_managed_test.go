@@ -4,7 +4,9 @@ package handler
 // managed_by / git_managed_reason GET /api/v1/tenants/{id} gives the same
 // file (#3064, confd.TenantFileManagement). A file whose name is not the one
 // tenant it declares used to be listed as a silent empty row; it is now
-// marked git-managed, id_mismatch, and still never shows the declared id.
+// marked git-managed, id_mismatch, and still never shows the declared id's
+// content. #4623: the declared id is a row of its own — the exporter serves
+// it — git-managed, no_own_file, read from its own block of that file.
 
 import (
 	"encoding/json"
@@ -13,13 +15,15 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // Fixture ids: test constants, no real tenant.
 const (
 	lgOwn      = "lg-own"      // its file declares itself: API-managed
 	lgStem     = "lg-stem"     // its file declares lgDeclared alone
-	lgDeclared = "lg-declared" // declared under lgStem's name; never listed
+	lgDeclared = "lg-declared" // declared under lgStem's name; listed as no_own_file
 	lgShared   = "lg-shared"   // its file declares itself and lgCoTenant
 	lgCoTenant = "lg-cotenant"
 	lgShell    = "lg-shell" // an empty file created ahead of the tenant
@@ -55,8 +59,8 @@ func TestLoadAllTenants_ManagementMarkers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadAllTenants: %v", err)
 	}
-	// Listed by file name: the declared id is not a row.
-	if got, want := idsOf(rows), []string{lgOwn, lgShared, lgShell, lgStem}; !reflect.DeepEqual(got, want) {
+	// Every root file by its name, and every tenant the exporter serves.
+	if got, want := idsOf(rows), []string{lgCoTenant, lgDeclared, lgOwn, lgShared, lgShell, lgStem}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("ids = %v, want %v", got, want)
 	}
 	for _, c := range []struct{ id, managedBy, reason string }{
@@ -64,6 +68,8 @@ func TestLoadAllTenants_ManagementMarkers(t *testing.T) {
 		{lgShell, "api", ""},
 		{lgShared, "git", "tenant_count"},
 		{lgStem, "git", "id_mismatch"},
+		{lgDeclared, "git", "no_own_file"},
+		{lgCoTenant, "git", "no_own_file"},
 	} {
 		r := rowByID(t, rows, c.id)
 		if r.ManagedBy != c.managedBy || r.GitManagedReason != c.reason {
@@ -79,6 +85,15 @@ func TestLoadAllTenants_ManagementMarkers(t *testing.T) {
 	// read, so its metadata is known.
 	if r := rowByID(t, rows, lgShared); r.SilentMode != "warning" || r.MetadataIncomplete {
 		t.Errorf("tenant_count row declaring its own id = %+v; want its fields, metadata_incomplete false", r)
+	}
+	// #4623: a tenant with no file of its own name reads its own block of
+	// the file that declares it — lgDeclared's labels are its own, known.
+	if got, want := rowByID(t, rows, lgDeclared), (TenantSummary{ID: lgDeclared, Environment: "staging", Tier: "tier2",
+		Domain: "web", Owner: "bob", ExpectedExporters: []string{"redis"}, ManagedBy: "git", GitManagedReason: "no_own_file"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("no_own_file row = %+v, want %+v", got, want)
+	}
+	if r := rowByID(t, rows, lgCoTenant); r.SilentMode != "critical" || r.MetadataIncomplete {
+		t.Errorf("co-tenant row = %+v; want its own block's fields, metadata_incomplete false", r)
 	}
 	// An API-shaped shell declares nothing of anyone else: unchanged.
 	if r := rowByID(t, rows, lgShell); r.MetadataIncomplete {
@@ -116,9 +131,16 @@ func TestListTenants_ManagementMarkersJSON(t *testing.T) {
 	} else if _, ok := r["git_managed_reason"]; ok {
 		t.Errorf("git_managed_reason on an API-managed row: %v", r)
 	}
-	for _, other := range []string{lgDeclared, lgCoTenant} {
-		if strings.Contains(w.Body.String(), other) {
-			t.Errorf("the list names %q, which no file is named for: %s", other, w.Body.String())
+	// #4623: the tenants the exporter serves under no file of their name
+	// are rows, git-managed, no_own_file — what GET answers for them.
+	for _, id := range []string{lgDeclared, lgCoTenant} {
+		if r := byID[id]; r["managed_by"] != "git" || r["git_managed_reason"] != "no_own_file" {
+			t.Errorf("row %s JSON = %v; want managed_by git, git_managed_reason no_own_file", id, r)
+		}
+		w := httptest.NewRecorder()
+		GetTenant(&Deps{ConfigDir: dir})(w, newRequestWithChiParam("GET", "/api/v1/tenants/"+id, "id", id, nil))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"git_managed_reason":"no_own_file"`) {
+			t.Errorf("GET %s = %d %s; want 200, git_managed_reason no_own_file", id, w.Code, w.Body.String())
 		}
 	}
 }
@@ -187,7 +209,9 @@ func TestListTenants_IDMismatchRowVisibility(t *testing.T) {
 		group string
 		want  []string
 	}{
-		{"all-tenants", []string{lgOwn, lgStem}},
+		// lgDeclared (#4623) is labeled staging / web by its own block: a
+		// labelled row, decided by its labels.
+		{"all-tenants", []string{lgDeclared, lgOwn, lgStem}},
 		{"prod-only", []string{lgOwn}},
 		{"db-only", []string{lgOwn}},
 	} {
@@ -239,5 +263,49 @@ func TestLoadAllTenants_GitManagedMetadataIncomplete(t *testing.T) {
 				t.Errorf("row = %+v; want git_managed_reason %q, metadata_incomplete %v", r, c.reason, c.incomplete)
 			}
 		})
+	}
+}
+
+// #4623: a tenant the exporter serves under an id the API cannot address
+// (GET answers 400 for it: a path separator, here) gets no row — a row whose
+// link answers 400 would be a dead end. The exporter does serve it.
+func TestLoadAllTenants_UnaddressableIDIsNoRow(t *testing.T) {
+	t.Parallel()
+	dir := setupConfigDir(t, map[string]string{
+		lgOwn + ".yaml":    fixtureTenantYAML(lgOwn, "production", "tier1", "db", "mariadb", "alice"),
+		"slashed-ids.yaml": "tenants:\n  \"a/b\":\n    _silent_mode: \"warning\"\n",
+	})
+	served, _, err := cfg.LoadDirAt(dir, nil, fixedLoadAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := served.Tenants["a/b"]; !ok {
+		t.Fatalf("precondition: the exporter serves a/b; tenants %v", served.Tenants)
+	}
+	rows, err := loadAllTenants(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.ID == "a/b" {
+			t.Errorf("row %+v: an id GET answers 400 for", r)
+		}
+	}
+}
+
+// #4623: a tenant two files declare, neither named for it (the exporter
+// rejects the whole tree): no one file is its own, so its row is the marker
+// alone, metadata unknown — visible only as a degraded row is.
+func TestLoadAllTenants_NoOwnFileDeclaredTwice(t *testing.T) {
+	t.Parallel()
+	body := fixtureTenantYAML(lgDeclared, "staging", "tier2", "web", "redis", "bob")
+	dir := setupConfigDir(t, map[string]string{"team-a/one.yaml": body, "team-b/two.yaml": body})
+	rows, err := loadAllTenants(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := TenantSummary{ID: lgDeclared, ManagedBy: "git", GitManagedReason: "no_own_file", MetadataIncomplete: true}
+	if got := rowByID(t, rows, lgDeclared); !reflect.DeepEqual(got, want) {
+		t.Errorf("row = %+v, want %+v", got, want)
 	}
 }

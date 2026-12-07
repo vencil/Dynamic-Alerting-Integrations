@@ -80,6 +80,8 @@ func TestConfigCheckScope_Fixture(t *testing.T) {
 		// Not YAML: a tenant problem; its org axis is still judged.
 		"tenant-echo.yaml": "tenants:\n  tenant-echo: [unclosed\n",
 		// Declares another id: git-managed (id_mismatch), metadata unknown.
+		// other-id is a tenant of its own (#4623: summary.tenants counts
+		// it), labeled by its block; no rule's pattern names it.
 		"tenant-foxtrot.yaml": "tenants:\n  other-id:\n    _metadata:\n      environment: production\n",
 	})
 	code, out, errOut := runScope(t, "--config-dir", dir, "--oauth2-proxy-config", scopeFixtureClaims)
@@ -160,7 +162,7 @@ func TestConfigCheckScope_Fixture(t *testing.T) {
   ],
   "config_problems": [],
   "summary": {
-    "tenants": 7,
+    "tenants": 8,
     "rules": 4,
     "findings": 8,
     "findings_by_axis": {

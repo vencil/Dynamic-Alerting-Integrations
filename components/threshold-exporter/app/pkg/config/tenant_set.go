@@ -111,3 +111,27 @@ func (s *TreeScan) TenantSet() (TenantSet, error) {
 	sort.Strings(out.Unread)
 	return out, nil
 }
+
+// Files is, for each tenant exactly one file declares, the root-relative
+// slash path of that file — what Locate answers, as a path under the root.
+// A tenant two files declare (the exporter rejects the tree for it,
+// Conflict) is not in it: no one file is its own. It is Declaring turned
+// around, not a second walk of the scan. A reader that shows a tenant's
+// content reads it from this file (tenant-api's list and GET of a tenant
+// with no file of its own name, #4623).
+func (t TenantSet) Files() map[string]string {
+	files := make(map[string]string, len(t.IDs))
+	twice := map[string]struct{}{}
+	for key, ids := range t.Declaring {
+		for _, id := range ids {
+			if _, dup := files[id]; dup {
+				twice[id] = struct{}{}
+			}
+			files[id] = key
+		}
+	}
+	for id := range twice {
+		delete(files, id)
+	}
+	return files
+}

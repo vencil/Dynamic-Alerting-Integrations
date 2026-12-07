@@ -309,7 +309,7 @@ func TestGetTenant_WithDefaults(t *testing.T) {
 	if detail.ID != "db-a" {
 		t.Errorf("TenantDetail.ID = %q, want %q", detail.ID, "db-a")
 	}
-	if len(detail.Resolved) == 0 {
+	if len(rowsOf(detail.Resolved)) == 0 {
 		t.Error("expected resolved thresholds from merged config")
 	}
 }

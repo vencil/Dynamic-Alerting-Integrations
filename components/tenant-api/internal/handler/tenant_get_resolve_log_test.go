@@ -33,8 +33,8 @@ func TestGetTenantWritesNoResolverLog(t *testing.T) {
 
 	for i := 0; i < 2; i++ {
 		detail := getTenantDetail(t, &Deps{ConfigDir: configDir}, "tx")
-		if len(detail.Resolved) != 2 {
-			t.Fatalf("precondition: resolved_thresholds has %d rows, want the cut to 2", len(detail.Resolved))
+		if len(rowsOf(detail.Resolved)) != 2 {
+			t.Fatalf("precondition: resolved_thresholds has %d rows, want the cut to 2", len(rowsOf(detail.Resolved)))
 		}
 	}
 	if buf.Len() != 0 {

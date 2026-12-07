@@ -15,22 +15,22 @@ import (
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// #4302: GET /api/v1/tenants/{id} computes resolved_thresholds with the
-// root-only merge (cfg.MergeTenantOverRootPlatform): the root defaults
-// carrier, the root platform files and profiles — NOT the `_defaults.yaml`
-// of a subdirectory. /metrics walks the chain from the conf.d root down to
-// the directory of the tenant's file. The two agree only because tenant-api
-// never merges a tenant file that is not in the conf.d root
-// (confd.ResolveTenantFile lists the root alone), and the chain of a root
-// tenant file is the root carrier alone.
+// #4302: GET /api/v1/tenants/{id} computes an own root file's
+// resolved_thresholds with the root-only merge
+// (cfg.MergeTenantOverRootPlatform): the root defaults carrier, the root
+// platform files and profiles — NOT the `_defaults.yaml` of a subdirectory.
+// /metrics walks the chain from the conf.d root down to the directory of the
+// tenant's file. The two agree for a root file because its chain is the root
+// carrier alone.
 //
-// This test pins that invariant on a tree where the nested layer is live:
-// every tenant /metrics serves either gets no value from GET (404, or the
-// root file is a shell: declared_elsewhere: true with no rows), or gets
-// exactly /metrics' rows. If tenant-api ever
-// starts reading tenant files below the root, a nested tenant reaches the
-// root-only merge and this goes red — then the merge must take the
-// exporter's chain (pkg/config hierarchy.go), not stay root-only.
+// #4623: a tenant with no root file of its name (nested-t here) is answered
+// too, and its rows are /metrics' own (the snapshot's full load), never the
+// root-only merge's.
+//
+// This test pins that on a tree where the nested layer is live: every tenant
+// /metrics serves either gets no value from GET (the root file is a shell:
+// declared_elsewhere: true with no rows), or gets exactly /metrics' rows —
+// and both the root tenant and the nested one are compared.
 func TestGetTenant_ResolvedMatchesExporterOnANestedTree(t *testing.T) {
 	t.Parallel()
 	dir := seedNestedTree(t, map[string]string{
@@ -94,9 +94,11 @@ func TestGetTenant_ResolvedMatchesExporterOnANestedTree(t *testing.T) {
 		}
 		compared[tid] = true
 	}
-	// Not vacuous: the root tenant is the one GET does answer.
-	if !compared["root-t"] {
-		t.Fatalf("GET root-t was not compared with /metrics")
+	// Not vacuous: the root tenant and, since #4623, the nested one.
+	for _, tid := range []string{"root-t", "nested-t"} {
+		if !compared[tid] {
+			t.Fatalf("GET %s was not compared with /metrics", tid)
+		}
 	}
 }
 

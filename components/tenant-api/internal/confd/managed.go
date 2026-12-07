@@ -52,6 +52,13 @@ const (
 	// GitManagedIDMismatch: the one tenant it declares is not the file's
 	// name (stem).
 	GitManagedIDMismatch = "id_mismatch"
+	// GitManagedNoOwnFile: conf.d holds no root file named for the tenant;
+	// the exporter serves it from a file named otherwise — in a
+	// subdirectory, shared with other tenants, or named for another id
+	// (#4623). Not a verdict of TenantFileManagement, which judges a file
+	// by its name: the list and GET give it to a tenant of the exporter's
+	// tenant set that the write plane cannot address.
+	GitManagedNoOwnFile = "no_own_file"
 )
 
 // TenantFileManagement reports whether data, the content of the tenant file

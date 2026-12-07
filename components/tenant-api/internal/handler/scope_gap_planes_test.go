@@ -61,7 +61,7 @@ func TestScopeGapsMatchEveryPlane(t *testing.T) {
 		"t-labeled.yaml":   "tenants:\n  t-labeled:\n    _metadata:\n      environment: production\n      domain: finance\n",
 		"t-unlabeled.yaml": "tenants:\n  t-unlabeled: {}\n",
 		"t-broken.yaml":    "tenants:\n  t-broken: [unclosed\n",
-		"t-idmis.yaml":     "tenants:\n  other-id:\n    _metadata:\n      environment: production\n",
+		"t-idmis.yaml":     "tenants:\n  t-declared:\n    _metadata:\n      environment: production\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
@@ -108,8 +108,10 @@ func TestScopeGapsMatchEveryPlane(t *testing.T) {
 			unknown++
 		}
 	}
-	if len(rows) != 4 || unknown != 2 {
-		t.Fatalf("rows %d (unknown %d), want 4 (2)", len(rows), unknown)
+	// Four root files and t-declared, which t-idmis.yaml declares (#4623:
+	// a tenant with no file of its own name is a row, labeled by its block).
+	if len(rows) != 5 || unknown != 2 {
+		t.Fatalf("rows %d (unknown %d), want 5 (2)", len(rows), unknown)
 	}
 
 	for _, rule := range cfg.Groups {
@@ -137,6 +139,16 @@ func TestScopeGapsMatchEveryPlane(t *testing.T) {
 			g := gap[key{rule.Name, r.ID}]
 			if g == listAllowed {
 				t.Errorf("%s × %s: offline gap %v, list plane allowed %v", rule.Name, r.ID, g, listAllowed)
+			}
+			// ⛔ The one known divergence (#4628): the write plane reads a
+			// tenant with no root file of its name as unlabeled
+			// (WriteScopeMeta addresses the root file), while the list and
+			// the offline listing read its labels from the file that
+			// declares it. Fail-closed: the write plane can only be
+			// stricter, which TestScopeGaps_NoOwnFileWritePlaneIsStricter
+			// pins. Lift this when #4628 lands.
+			if r.GitManagedReason == "no_own_file" {
+				continue
 			}
 			if g == writeAllowed {
 				t.Errorf("%s × %s: offline gap %v, write plane allowed %v", rule.Name, r.ID, g, writeAllowed)
@@ -181,5 +193,45 @@ func TestScopeGapsRootPlatformUnreadableFollowsTheList(t *testing.T) {
 	if !OrgAllowed(mgr, orgs, p, "t-own", rbac.PermWrite, WriteScopeMeta(dir)) {
 		t.Error("write plane refuses t-own: it no longer reads the tenant file's own _metadata " +
 			"when the root layer is unreadable — update the gap listing's file comment and this test")
+	}
+}
+
+// #4628's divergence, pinned: for a tenant with no root file of its name the
+// write plane is never more permissive than the list plane — it reads the
+// tenant as unlabeled, so a rule restricted on environments or domains is
+// denied there even where the tenant's own labels (read by the list from the
+// file that declares it) match.
+func TestScopeGaps_NoOwnFileWritePlaneIsStricter(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "team"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "team", "sub.yaml"),
+		[]byte("tenants:\n  t-sub:\n    _metadata:\n      environment: production\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mgr := newRBACManagerWithClaims(t, "groups:\n  - name: g-env\n    tenants: [\"*\"]\n    permissions: [read, write]\n    environments: [production]\n  - name: g-none\n    tenants: [\"*\"]\n    permissions: [read, write]\n", nil)
+	orgs := tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{}})
+	rows, err := LoadTenantScopeLabels(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].ID != "t-sub" || rows[0].Environment != "production" || rows[0].MetadataUnknown() {
+		t.Fatalf("rows = %+v; want t-sub labeled production", rows)
+	}
+	for _, c := range []struct {
+		group           string
+		list, writePlan bool
+	}{
+		{"g-env", true, false}, // labels match; the write plane reads none
+		{"g-none", true, true}, // no metadata axis: both planes grant
+	} {
+		p := &rbac.VerifiedPrincipal{Email: "u@example.com", Subject: "u@example.com", Groups: []string{c.group}}
+		list := mgr.ScopeAllowed(p, "t-sub", rows[0].Environment, rows[0].Domain, nil)
+		write := OrgAllowed(mgr, orgs, p, "t-sub", rbac.PermWrite, WriteScopeMeta(dir))
+		if list != c.list || write != c.writePlan {
+			t.Errorf("%s: list %v write %v; want list %v write %v", c.group, list, write, c.list, c.writePlan)
+		}
 	}
 }
