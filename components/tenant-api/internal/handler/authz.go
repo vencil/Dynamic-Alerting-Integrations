@@ -156,8 +156,9 @@ func labelOriginOf(rootFound, rootUsable, rootDeclares bool) labelOrigin {
 // per lookup, taken on first need (Tenants: the Writer's own bounded walk, as
 // the AccountID backfill takes it), and each declaring file read and decoded
 // once (declaringBlocks, the list's). A resolver asked for every member of a
-// group, or a batch's ops, walks once; a request whose tenants all have their
-// own root file walks not at all. A walk that fails reads as no declaring
+// group, or a batch's ops, walks once; a resolver whose tenants are each
+// declared by the root file named for them walks not at all (a root file that
+// is only a shell still walks). A walk that fails reads as no declaring
 // file: unlabeled, never more than that.
 type declaringLookup struct {
 	configDir string
