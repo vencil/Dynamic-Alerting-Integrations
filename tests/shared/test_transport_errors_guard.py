@@ -251,6 +251,39 @@ def test_the_error_text(exc, text):
     assert lp.transport_error_text(exc) == text
 
 
+#: Every way the library reads an answered error, called against a peer that
+#: answers one of 3000 characters with a control in it (#4626).
+_ANSWERED_ERROR_READERS = {
+    "instant": lambda url: lp.query_prometheus_instant(url, "up", timeout=5)[1],
+    "range": lambda url: lp.query_prometheus_range(url, "up", 0, 60, 15, timeout=5)[1],
+    "success-result": lambda url: lp.prometheus_instant(url, "up", timeout=5),
+    "api-list": lambda url: lp.prometheus_alerts(url, timeout=5),
+    "success-data": lambda url: lp.prometheus_status_config(url, timeout=5),
+    "rules-groups": lambda url: lp.rules_groups(
+        {"status": "error", "error": "\x1b[2J" + "E" * 3000}),
+}
+
+
+@pytest.mark.parametrize("reader", sorted(_ANSWERED_ERROR_READERS))
+def test_an_answered_error_is_one_bounded_line(reader, peer):
+    url, _ = peer(_ok(json.dumps({"status": "error", "error": "\x1b[2J" + "E" * 3000}).encode()))
+    try:
+        said = _ANSWERED_ERROR_READERS[reader](url)
+    except lp.QueryError as exc:
+        said = str(exc)
+    _one_bounded_line(said)
+    assert "E" * (lp.ERROR_TEXT_MAX - 10) in said, said
+
+
+def test_a_label_key_in_a_malformed_answer_is_one_bounded_line(peer):
+    key = "\x1b[2J" + "k" * 3000
+    url, _ = peer(_ok(json.dumps({"status": "success", "data": {"alerts": [
+        {"labels": {key: 1}}]}}).encode()))
+    with pytest.raises(lp.QueryError) as caught:
+        lp.prometheus_alerts(url, timeout=5)
+    assert "\x1b" not in str(caught.value) and "k" * (lp.ERROR_TEXT_MAX + 1) not in str(caught.value)
+
+
 def test_the_error_text_names_the_type_when_asked():
     assert lp.transport_error_text(OSError("boom"), with_type=True) == "OSError: boom"
     assert lp.transport_error_text(http.client.LineTooLong("status line"), with_type=True) == (

@@ -91,6 +91,7 @@ from _lib_python import (  # noqa: E402
     positive_seconds,
 )
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
+from _lib_label import peer_text  # noqa: E402  (#4626)
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402
@@ -674,7 +675,7 @@ def _send_test_request(
             receiver_type=rtype,
             status=status,
             latency_ms=latency,
-            detail=f"HTTP {exc.code}: {exc.reason}",
+            detail=f"HTTP {exc.code}: {peer_text(exc.reason)}",
             url_tested=target_url,
         )
 

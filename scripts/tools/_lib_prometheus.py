@@ -673,7 +673,7 @@ def _string_labels(source: str, where: str, labels: Any) -> None:
         raise _malformed(source, f"{where}.labels is not an object")
     bad = next((k for k, v in labels.items() if not isinstance(v, str)), None)
     if bad is not None:
-        raise _malformed(source, f"{where}.labels.{bad} is not a string")
+        raise _malformed(source, f"{where}.labels.{peer_text(bad)} is not a string")
 
 
 def _api_list(prom_url: str, path: str, key: str, item: str, timeout: int) -> list[dict[str, Any]]:

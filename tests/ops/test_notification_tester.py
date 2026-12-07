@@ -325,6 +325,19 @@ class TestHttpTests:
         assert "500" in result.detail
 
     @patch("notification_tester.urllib.request.urlopen")
+    def test_a_reason_phrase_is_cleaned_and_cut(self, mock_urlopen):
+        """#4626: the reason phrase is the receiver's word: one line, cut."""
+        from _lib_label import ERROR_TEXT_MAX
+        mock_urlopen.side_effect = urllib.error.HTTPError(
+            url="https://hooks.example.com", code=500, msg="\x1b[2J\n" + "R" * 3000,
+            hdrs=None, fp=None,
+        )
+        recv = {"type": "webhook", "url": "https://hooks.example.com", "_label": "server-err"}
+        detail = nt.test_receiver(recv).detail
+        assert "\n" not in detail and "\x1b" not in detail, detail
+        assert "R" * (ERROR_TEXT_MAX - 10) in detail and "R" * (ERROR_TEXT_MAX + 1) not in detail
+
+    @patch("notification_tester.urllib.request.urlopen")
     def test_timeout(self, mock_urlopen):
         """連線逾時應返回 TIMEOUT。"""
         mock_urlopen.side_effect = urllib.error.URLError(reason="timed out")

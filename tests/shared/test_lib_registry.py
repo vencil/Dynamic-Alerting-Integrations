@@ -506,3 +506,31 @@ def test_the_registrys_own_codes_are_cleaned_and_cut():
     assert "\n" not in detail and "\x1b" not in detail, detail
     assert "C" * (ERROR_TEXT_MAX - 10) in detail and "C" * (ERROR_TEXT_MAX + 1) not in detail
     assert "D" not in detail
+
+
+@pytest.mark.parametrize("script", [
+    lambda junk: Script(("HEAD", 401, _headers(
+        WWW_Authenticate=f'Bearer realm="https://auth.example/{junk}"'), b""),
+        ("GET", 500, _headers(), b"")),
+    lambda junk: Script(("HEAD", 200, _headers(Content_Type=f"text/{junk}"), b"")),
+], ids=["token-service-realm", "content-type"])
+def test_a_header_the_registry_chose_is_cleaned_and_cut(script):
+    """#4626: a realm and a Content-Type are the registry's words: one line,
+    controls `?`, cut to ERROR_TEXT_MAX."""
+    from _lib_label import ERROR_TEXT_MAX
+    status, detail = R.resolve("example.io/o/p:v1", timeout=5,
+                               transport=script("\x1b[2J" + "H" * 3000))
+    assert status == R.NO_ANSWER
+    assert "\x1b" not in detail, detail
+    assert "H" * (ERROR_TEXT_MAX - 30) in detail and "H" * (ERROR_TEXT_MAX + 1) not in detail
+
+
+def test_a_manifests_content_type_is_cleaned_and_cut():
+    """#4626: the same, where a repository is read for its manifest."""
+    from _lib_label import ERROR_TEXT_MAX
+    with pytest.raises(R.NoAnswer) as caught:
+        _repo(Script(("GET", 200, _headers(Content_Type="text/\x1b[2J" + "H" * 3000), b"{}"))
+              ).manifest("v1")
+    said = str(caught.value)
+    assert "\x1b" not in said and "H" * (ERROR_TEXT_MAX + 1) not in said, said[:300]
+    assert "H" * (ERROR_TEXT_MAX - 30) in said

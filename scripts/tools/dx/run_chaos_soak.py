@@ -194,7 +194,7 @@ def fetch_metrics(target_url: str, timeout_sec: float = 5.0) -> dict[str, float]
             text = resp.read().decode("utf-8", errors="replace")
         return parse_metrics(text)
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        print(f"[warn] /metrics fetch failed: {exc}", file=sys.stderr)
+        print(f"[warn] /metrics fetch failed: {transport_error_text(exc)}", file=sys.stderr)
         return None
 
 

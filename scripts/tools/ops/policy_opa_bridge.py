@@ -398,7 +398,7 @@ def _undefined(package: str) -> OpaEvalError:
 def _first_lines(text: str, limit: int = 5) -> str:
     lines = [ln for ln in (text or "").splitlines() if ln.strip()]
     more = f" (+{len(lines) - limit} more lines)" if len(lines) > limit else ""
-    return " / ".join(lines[:limit]) + more
+    return " / ".join(peer_text(ln) for ln in lines[:limit]) + more
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -477,7 +477,7 @@ def call_opa_rest(
             ) from e
         detail = ""
         try:
-            detail = peer_text(_first_lines(e.read().decode("utf-8", "replace"), 3))
+            detail = _first_lines(e.read().decode("utf-8", "replace"), 3)
         except (OSError, HTTPException):
             pass
         raise OpaEvalError(

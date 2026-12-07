@@ -748,10 +748,11 @@ def main() -> "int | Report":
         report = run_pipeline(args, pack, parsed_rules)
     except (InjectError, AssertionError, OSError, ValueError, KeyError,
             subprocess.TimeoutExpired, http.client.HTTPException) as exc:
-        # Past InjectError, the text may be VictoriaMetrics' own: a failed
-        # request's, or a whole error answer (vm_harness asserts on it):
-        # cleaned and cut (#4626).
-        print(f"ERROR: {exc if isinstance(exc, InjectError) else peer_text(exc)}", file=sys.stderr)
+        # A failed request's text is the peer's: cleaned and cut (#4626). A
+        # harness assertion keeps its whole text — vmalert's fatal cause is at
+        # the tail of the stderr it quotes; the output filter still cleans it.
+        said = peer_text(exc) if isinstance(exc, (OSError, http.client.HTTPException)) else exc
+        print(f"ERROR: {said}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
     # 聚合型規則剝除 identity labels 的開火進 unattributed——顯性警告、不只藏在
