@@ -156,11 +156,15 @@ def _last_line(text: str) -> str:
 _CLUSTER_ANSWER = re.compile(
     # #4621 review: a group-version's discovery that fails with a 5xx/403
     # reads as a resource type the server does not have — its answer too
-    r'Error from server\b|error: the server doesn\'t have a resource type '
-    # #4640 review: a 422 is printed by kubectl's checkErr without "Error from
-    # server" — `The request is invalid[: <message>]`, or `The <Kind> "<name>"
-    # is invalid: <causes>` (kubectl pkg/cmd/util/helpers.go checkErr)
-    r'|The request is invalid\b|The \S* "(?:[^"\\]|\\.)*" is invalid\b')
+    r'Error from server\b|error: the server doesn\'t have a resource type ')
+
+#: #4640: a 422 is printed by kubectl's checkErr without "Error from server" —
+#: `The request is invalid[: <message>]`, or `The <Kind> "<name>" is invalid:
+#: <causes>` (kubectl pkg/cmd/util/helpers.go checkErr). Plain English, so it
+#: is the answer only as the first line of kubectl's own message (checkErr
+#: prints one message, last) with no no-answer message after it: not a line
+#: of a plugin's prose in front, or of an install hint.
+_INVALID_ANSWER = re.compile(r'The request is invalid\b|The \S* "(?:[^"\\]|\\.)*" is invalid\b')
 
 #: The one answer from the cluster that is the caller's environment: RBAC, in
 #: the authorizer's own words, `Error from server (Forbidden): <resource>[
@@ -247,6 +251,11 @@ def kubectl_message(stderr: str, limit: int = 4000) -> str:
 
 
 def _first_answer(lines: "list[str]") -> Optional[str]:
+    own = [line for line in lines if line.strip()]
+    if (own and _INVALID_ANSWER.match(own[0])
+            and not any(p.match(line) for line in own[1:]
+                        for _, p in ENVIRONMENT_FAILURES)):
+        return own[0]
     return next((line for line in lines if _CLUSTER_ANSWER.match(line)), None)
 
 

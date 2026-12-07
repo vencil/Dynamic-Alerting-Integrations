@@ -585,6 +585,18 @@ def test_cluster_answer_is_read_after_client_gos_last_log_line(stderr, answer):
     assert lk.cluster_answer(stderr) == answer
 
 
+@pytest.mark.parametrize("stderr", [
+    'The token "abc" is invalid, refreshing\nUnable to connect to the server: EOF\n',
+    "E1206 10:00:00.000000   1 memcache.go:265] x\nUnable to connect to the server: getting "
+    "credentials: exec: not found\nThe request is invalid without kubelogin; install it\n",
+])
+def test_a_422_form_that_is_not_kubectls_first_line_is_not_an_answer(stderr):
+    """#4640 review: the 422 forms are plain English — only kubectl's own
+    first line counts, not a plugin's prose before it or an install hint after."""
+    assert lk.cluster_answer(stderr) is None
+    assert lk.environment_failure(stderr) is not None
+
+
 def test_a_422_is_the_cluster_refusing_not_the_environment():
     assert lk.environment_failure('The ConfigMap "c" is invalid: x\n') is None
     assert lk.environment_failure("The request is invalid\n") is None

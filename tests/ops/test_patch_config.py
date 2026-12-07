@@ -316,6 +316,15 @@ class TestReviewOfRunCmd:
         heads = [n for n in ast.walk(tree) if isinstance(n, ast.List) and n.elts
                  and isinstance(n.elts[0], ast.Constant) and n.elts[0].value == "kubectl"]
         assert len(heads) == 5 and all(id(n) in args for n in heads), len(heads)
+        # ...and run_cmd itself starts kubectl through _lib_kubectl, with no
+        # module's `subprocess` reached as an attribute (#4640 review).
+        assert not any(isinstance(n, ast.Attribute) and n.attr == "subprocess"
+                       for n in ast.walk(tree))
+        body = next(n for n in tree.body
+                    if isinstance(n, ast.FunctionDef) and n.name == "run_cmd")
+        assert any(isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                   and c.func.attr == "kubectl_run" and isinstance(c.func.value, ast.Name)
+                   and c.func.value.id == "_lib_kubectl" for c in ast.walk(body))
 
 
 # ---------------------------------------------------------------------------
