@@ -174,14 +174,14 @@ class FakeCluster:
             pod = pod_port.split(":")[0]
             failed = self.fail_raw and self.fail_raw(pod, path, len(self.patches))
             if failed:  # a str is kubectl's stderr
-                raise pc.KubectlError(failed if isinstance(failed, str)
-                                      else f"proxy to {pod} failed")
+                # #4640: the error run_cmd raises for that stderr, .stderr set
+                raise pc.kubectl_failed(cmd, 1, failed if isinstance(failed, str)
+                                        else f"proxy to {pod} failed\n")
             if self.on_raw:
                 self.on_raw(pod, path, self)
             if path == "api/v1/config/identity":
                 if not self.has_identity(pod):
-                    raise pc.KubectlError(
-                        f"Error executing: kubectl get --raw ...\n{NOT_FOUND}")
+                    raise pc.kubectl_failed(cmd, 1, NOT_FOUND + "\n")
                 return json.dumps(self.identity_doc(pod))
             if path == "api/v1/config":
                 return (f"Config loaded: true\nLast reload:   "

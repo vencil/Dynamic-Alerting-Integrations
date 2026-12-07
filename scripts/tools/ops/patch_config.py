@@ -249,13 +249,21 @@ def run_cmd(cmd):
     except _lib_kubectl.KubectlError as exc:
         raise KubectlError(str(exc)) from exc
     if proc.returncode != 0:
-        kind = _lib_kubectl.environment_failure(proc.stderr)
-        lead = f": {_lib_kubectl.ENVIRONMENT_FAILURE_TEXT[kind]}" if kind else ""
-        said = _lib_kubectl.kubectl_message(proc.stderr) or "no message on stderr"
-        error = KubectlError(f"{what} failed (exit {proc.returncode}){lead}\n{said}")
-        error.stderr = proc.stderr
-        raise error
+        raise kubectl_failed(cmd, proc.returncode, proc.stderr)
     return proc.stdout.strip()
+
+
+def kubectl_failed(cmd, returncode, stderr):
+    """The KubectlError for *cmd* exiting *returncode* with *stderr* (see
+    `run_cmd`). A `get` is a read: an unreachable cluster changed nothing."""
+    what = "`" + " ".join(cmd) + "`"
+    kind = _lib_kubectl.environment_failure(stderr)
+    lead = (": " + _lib_kubectl.environment_failure_text(kind, write=cmd[1] != "get")
+            if kind else "")
+    said = _lib_kubectl.kubectl_message(stderr) or "no message on stderr"
+    error = KubectlError(f"{what} failed (exit {returncode}){lead}\n{said}")
+    error.stderr = stderr
+    return error
 
 
 def _mountable(key):
@@ -773,7 +781,10 @@ def _unreachable_hint(text, namespace, port, proxied=True):
 
 
 def _unreachable(prefix, exc, namespace, port, proxied=True):
-    hint = _unreachable_hint(str(exc), namespace, port, proxied)
+    # The cluster's answer only, as for 409 / 404: a credential plugin's
+    # stderr in front of client-go's log is not it (#4640 review).
+    answer = _lib_kubectl.cluster_answer(getattr(exc, "stderr", "") or str(exc)) or ""
+    hint = _unreachable_hint(answer, namespace, port, proxied)
     return ExporterUnreachable(f"{prefix}: {exc}" + (f"\n{hint}" if hint else ""))
 
 

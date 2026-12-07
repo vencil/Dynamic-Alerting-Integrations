@@ -57,9 +57,9 @@ uncaught, ``run()`` ends the process at rc 2 with one ``ERROR:`` line.
 A write that exits non-zero is the caller's to judge, but not every such
 exit is the cluster refusing the change: ``environment_failure`` tells,
 from kubectl's own message (``kubectl_message``), an answer the cluster gave
-(``Error from server …``) from no answer at all — not reached, not
-authenticated, no usable kubeconfig — or an RBAC refusal: the caller's
-environment, a caller error (rc 2) (#4621).
+(``Error from server …``, or a 422's ``The … is invalid``) from no answer at
+all — not reached, not authenticated, no usable kubeconfig — or an RBAC
+refusal: the caller's environment, a caller error (rc 2) (#4621).
 """
 from __future__ import annotations
 
@@ -142,8 +142,9 @@ def _last_line(text: str) -> str:
 
 
 #: #4621: the cluster's answer, in kubectl's words — `Error from server
-#: (<Reason>): <message>` or `Error from server: <message>`, the one form
-#: kubectl gives an API status in. A kubectl that exited non-zero with no such
+#: (<Reason>): <message>` or `Error from server: <message>` — or, for a 422,
+#: `The <Kind> "<name>" is invalid: …` / `The request is invalid…`, which
+#: kubectl's checkErr prints without that prefix (#4640). A kubectl that exited non-zero with no such
 #: line got no answer from the cluster about the change: everything else it
 #: writes is about the caller's side — measured on kubectl v1.37.1: a closed
 #: port, a name that does not resolve, a TLS error, a credential plugin that
@@ -155,7 +156,11 @@ def _last_line(text: str) -> str:
 _CLUSTER_ANSWER = re.compile(
     # #4621 review: a group-version's discovery that fails with a 5xx/403
     # reads as a resource type the server does not have — its answer too
-    r'Error from server\b|error: the server doesn\'t have a resource type ')
+    r'Error from server\b|error: the server doesn\'t have a resource type '
+    # #4640 review: a 422 is printed by kubectl's checkErr without "Error from
+    # server" — `The request is invalid[: <message>]`, or `The <Kind> "<name>"
+    # is invalid: <causes>` (kubectl pkg/cmd/util/helpers.go checkErr)
+    r'|The request is invalid\b|The \S* "(?:[^"\\]|\\.)*" is invalid\b')
 
 #: The one answer from the cluster that is the caller's environment: RBAC, in
 #: the authorizer's own words, `Error from server (Forbidden): <resource>[
@@ -190,6 +195,15 @@ ENVIRONMENT_FAILURE_TEXT = {
     "forbidden": "RBAC refused this identity",
     "no_answer": "kubectl got no answer from the cluster about this step",
 }
+
+def environment_failure_text(kind: str, *, write: bool) -> str:
+    """What *kind* says before kubectl's own words. ``unreachable`` warns that
+    a step may have been applied only for a write: a read changes nothing
+    (#4640 review)."""
+    if kind == "unreachable" and not write:
+        return "kubectl got no answer from the cluster"
+    return ENVIRONMENT_FAILURE_TEXT[kind]
+
 
 #: client-go's log line (klog's header: severity, MMDD, time, pid, file:line]).
 #: A value with a line break is logged as `key=<`, its lines indented by a

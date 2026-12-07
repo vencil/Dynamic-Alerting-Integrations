@@ -266,6 +266,58 @@ class TestClusterAnswerOnly:
         assert pc._http_404(exc)
 
 
+class TestReviewOfRunCmd:
+    """#4640 review: what the lead says, the 422 form, the hint's source, and
+    kubectl reached through run_cmd only."""
+
+    UNREACHABLE = _KLOG + "Unable to connect to the server: dial tcp 10.0.0.1:6443: i/o timeout\n"
+
+    def test_a_read_that_got_no_answer_does_not_say_it_may_have_applied(self):
+        read = str(pc.kubectl_failed(["kubectl", "get", "configmap", "x"], 1, self.UNREACHABLE))
+        write = str(pc.kubectl_failed(["kubectl", "patch", "configmap", "x"], 1, self.UNREACHABLE))
+        assert "may have been applied" not in read, read
+        assert "kubectl got no answer from the cluster" in read, read
+        assert "may have been applied" in write, write
+
+    def test_a_422_is_the_clusters_answer(self):
+        e = pc.kubectl_failed(["kubectl", "patch", "configmap", "x"], 1,
+                              'The ConfigMap "x" is invalid: []: Too long: must have at '
+                              'most 1048576 bytes\n')
+        assert str(e).splitlines()[0].endswith("failed (exit 1)"), str(e)
+
+    def test_rbac_hint_reads_the_clusters_answer_only(self):
+        plugin = ("plugin: Error from server (Forbidden): secrets is forbidden\n" + _KLOG
+                  + "Unable to connect to the server: getting credentials: exec: exit 1\n")
+        exc = pc.kubectl_failed(["kubectl", "get", "--raw", "/x"], 1, plugin)
+        assert "hint:" not in str(pc._unreachable("pod p", exc, "ns", "8080"))
+        rbac = pc.kubectl_failed(["kubectl", "get", "--raw", "/x"], 1,
+                                 'Error from server (Forbidden): pods "p" is forbidden: '
+                                 'User "u" cannot get resource "pods/proxy"\n')
+        assert "RBAC refused" in str(pc._unreachable("pod p", rbac, "ns", "8080"))
+
+    def test_kubectl_is_reached_through_run_cmd_only(self):
+        """test_engine_call_sites counts patch_config's `["kubectl", ...]`
+        lists as NOT_CALLS: this is what keeps each of them an argument of
+        run_cmd, and the module off subprocess."""
+        import ast
+        tree = ast.parse(open(pc.__file__, encoding="utf-8").read())
+        imported = {a.name.split(".")[0] for n in ast.walk(tree)
+                    if isinstance(n, (ast.Import, ast.ImportFrom))
+                    for a in (n.names if isinstance(n, ast.Import)
+                              else [ast.alias(n.module or "")])}
+        assert not imported & {"subprocess", "asyncio", "pty"}, imported
+        assert not any(isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+                       and n.value.id == "os" and (n.attr in ("system", "popen")
+                                                   or n.attr.startswith(("exec", "spawn")))
+                       for n in ast.walk(tree))
+        args = {id(c.args[0]) for c in ast.walk(tree)
+                if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)
+                and c.func.id == "run_cmd" and c.args}
+        heads = [n for n in ast.walk(tree) if isinstance(n, ast.List) and n.elts
+                 and isinstance(n.elts[0], ast.Constant) and n.elts[0].value == "kubectl"]
+        assert len(heads) == 5 and all(id(n) in args for n in heads), len(heads)
+
+
 # ---------------------------------------------------------------------------
 # patch_legacy
 # ---------------------------------------------------------------------------

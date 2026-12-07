@@ -573,9 +573,24 @@ _PLUGIN_THEN_LOG = ("Error from server (Conflict): printed by a credential plugi
     (_PLUGIN_THEN_LOG + "Unable to connect to the server: EOF\n", None),
     ("The connection to the server h:6443 was refused\n", None),
     ("", None),
+    # #4640 review: a 422, printed by kubectl's checkErr without "Error from server"
+    ('The ConfigMap "c" is invalid: []: Too long: must have at most 1048576 bytes\n',
+     'The ConfigMap "c" is invalid: []: Too long: must have at most 1048576 bytes'),
+    ("The request is invalid: spec: Required value\n", "The request is invalid: spec: Required value"),
 ])
 def test_cluster_answer_is_read_after_client_gos_last_log_line(stderr, answer):
     """#4640: the reason of an answer (409, 404) is read off the cluster's
     own line, where `environment_failure` reads it — not off a plugin's
     stderr in front of client-go's log."""
     assert lk.cluster_answer(stderr) == answer
+
+
+def test_a_422_is_the_cluster_refusing_not_the_environment():
+    assert lk.environment_failure('The ConfigMap "c" is invalid: x\n') is None
+    assert lk.environment_failure("The request is invalid\n") is None
+
+
+def test_unreachable_warns_of_an_applied_step_on_a_write_only():
+    assert "may have been applied" in lk.environment_failure_text("unreachable", write=True)
+    assert "may have been applied" not in lk.environment_failure_text("unreachable", write=False)
+    assert lk.environment_failure_text("refused", write=False) == lk.ENVIRONMENT_FAILURE_TEXT["refused"]
