@@ -510,23 +510,18 @@ def test_a_hidden_subdirectory_is_not_shipped(tmp_path):
     assert "literals" not in gen and not any(".draft" in f for f in gen["files"]), gen
 
 
-def test_helm_values_do_not_skeleton_a_skipped_tenant(tmp_path):
+def test_helm_values_name_no_tenant_not_even_a_skipped_one(tmp_path):
+    """#4477：helm 模式由 conf.d 切分片部署，values 檔不帶任何租戶設定——
+    客戶自己的 `conf.d/db-c.yml` 照樣隨分片出貨，不需要「搬過去」的提示。"""
     out = _brownfield(tmp_path)
     _place(out, "db-c.yml", _ONE)
     run = _rerun(out, RERUN_TENANTS, "--deploy", "helm")
     assert run.returncode == 0, run.stderr[-800:]
     text = (out / "environments" / "prod" / "values.yaml").read_text(
         encoding="utf-8")
-    assert "conf.d/db-c.yaml" not in text
-    assert "#   db-c: carry across from conf.d/db-c.yml" in text
-    assert "#   db-a:" in text
-    # 檔頭的填寫指示：刪掉 `tenants:` 後的 `{}`，再逐行刪掉 `# `（井號＋一個空白）
-    _, _, block = text.partition("thresholdConfig:")
-    lines = ["thresholdConfig:"] + [
-        ln.replace("# ", "", 1) if ln.startswith("  #") else ln
-        for ln in block.replace("tenants: {}", "tenants:").splitlines()]
-    tenants = yaml.safe_load("\n".join(lines))["thresholdConfig"]["tenants"]
-    assert set(tenants) == {"db-a", "db-b"}
+    assert yaml.safe_load(text) == {}, text
+    for tenant in ("db-a", "db-b", "db-c"):
+        assert tenant not in text, (tenant, text)
 
 
 def test_the_notices_follow_the_cli_language(tmp_path):

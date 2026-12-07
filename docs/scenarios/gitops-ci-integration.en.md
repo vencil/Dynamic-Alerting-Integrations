@@ -387,29 +387,33 @@ kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
 
 Best for: teams already using the threshold-exporter Helm chart.
 
-**Concept**: Embed `conf.d/` thresholds in Helm values. Helm upgrade automatically updates the ConfigMap.
+**Concept**: tenant config lives in `conf.d/` only. The apply stage splits `conf.d/` into content-hash-named, `immutable: true` ConfigMap shards ([ADR-042](../adr/042-immutable-configmap-shards.en.md)), applies them, then runs `helm upgrade` with the list of shards; the chart mounts every listed shard and renders no ConfigMap of its own. `environments/prod/values.yaml` holds only your other chart settings (resources, replicas and so on) and is generated as an empty mapping:
 
-```yaml {.helm-values}
+```yaml
 # environments/prod/values.yaml
-thresholdConfig:
-  defaults:
-    mysql_connection_usage_percent: 80
-    container_cpu: 80
-  tenants:
-    prod-mariadb:
-      mysql_connection_usage_percent: "70"
-      _routing:
-        receiver:
-          type: webhook
-          url: "https://webhook.prod.example.com/alerts"
+{}
 ```
 
+The generated apply does this, in order (shown with the default `CONFIG_DIR: conf.d` and `MONITORING_NS: monitoring`):
+
 ```bash
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
+# the pinned chart must mount thresholdConfig.configMaps; see the ⛔ below
+kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -f environments/prod/values.yaml \
-  -n monitoring --wait
+  -f .build/threshold-config/values.yaml \
+  -n monitoring --wait --timeout 5m
 ```
+
+The second `-f` is the `thresholdConfig.configMaps` the split wrote. The GitHub workflow does all of it in one apply job (the split step runs `DA_TOOLS_IMAGE` with `docker run`). The GitLab pipeline uses three jobs, because no one image carries da-tools, kubectl and helm: `split-config` (`DA_TOOLS_IMAGE`, no cluster access, runs on its own on the default branch) → `apply-shards` (`DA_KUBECTL_IMAGE`, the one you start by hand) → `apply` (`DA_HELM_IMAGE`, runs once `apply-shards` has).
+
+⛔ **The chart the pipeline pins must mount `thresholdConfig.configMaps`.** The published chart 2.9.0 has no values schema and does not know the key: it ignores the list without a word and renders its own ConfigMap from `thresholdConfig.tenants`, which is now empty — every tenant would lose its thresholds, with no error. So the apply renders the chart with `helm template` before `helm upgrade`, and fails (exit 1, naming the chart version) when the chart does not mount a listed name. Until the next chart release, the pinned 2.9.0 is refused by that step. <!-- image-caveat: v2.9.0 -->
+
+⚠️ When the da-guard in `DA_TOOLS_IMAGE` has no `confd-split` (the v2.9.0 image has none), the split step fails and names the image. <!-- image-caveat: v2.9.0 -->
+
+⚠️ Replaced shards are not deleted; clean them up yourself by the label `dynamic-alerting.io/config-shard`.
 
 **The chart version is pinned**: in the GitHub workflow and GitLab pipeline that `--deploy helm` generates, `helm upgrade --install` always carries `--version`, set to the threshold-exporter chart version that belongs to **the release that ran `init`** (the chart's own `exporter/v*` release line, whose source of truth is `version` in `helm/threshold-exporter/Chart.yaml` — a different number from the da-tools image tag). Without `--version`, helm pulls whatever chart is newest in the registry when the job runs, so your deployment changes version without any change on your side. To upgrade the chart, edit the `--version` on that one line of the generated files (the same path as moving `DA_TOOLS_IMAGE`). ⚠️ The v2.9.0 image's `init` still writes the helm command without `--version`; the pin starts with the next image. For a project generated with it, add `--version` to that line yourself. <!-- image-caveat: v2.9.0 -->
 

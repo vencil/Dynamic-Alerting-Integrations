@@ -745,6 +745,22 @@ _EXPECTED_GL_JOBS = {
     "validate-config", "lint-custom-rules", "blast-radius", "apply",
 }
 
+# #4477: `--deploy helm` ships conf.d as ConfigMap shards, in two more jobs —
+# `split-config` (da-tools, read-only) and `apply-shards` (kubectl, a cluster
+# write under `environment:`) — because no one image carries da-tools,
+# kubectl and helm.
+_GL_HELM_SHARD_JOBS = {"split-config", "apply-shards"}
+
+
+def _expected_gl_jobs(deploy: str) -> set[str]:
+    """The exact job set of the `--deploy <deploy>` GitLab pipeline."""
+    return _EXPECTED_GL_JOBS | (_GL_HELM_SHARD_JOBS if deploy == "helm" else set())
+
+
+#: Jobs that write to the cluster (and carry `environment:`), per `--deploy`.
+def _expected_gl_deploy_jobs(deploy: str) -> set[str]:
+    return {"apply"} | ({"apply-shards"} if deploy == "helm" else set())
+
 # ⛔ The NON-deploy jobs' gates, pinned exactly. The deploy-trigger guard selects
 # on `environment:`, so the three validation jobs were graded by nothing but
 # "does the job still exist" — and their gate is where the damage is quiet:
@@ -784,6 +800,9 @@ _EXPECTED_GL_JOB_STAGES = {
     "lint-custom-rules": "validate",
     "blast-radius": "generate",
     "apply": "apply",
+    # #4477, `--deploy helm` only.
+    "split-config": "apply",
+    "apply-shards": "apply",
 }
 
 def _expected_gl_job_rules(deploy: str) -> dict:
@@ -820,6 +839,10 @@ def _expected_gl_job_rules(deploy: str) -> dict:
         {"if": '$CI_PIPELINE_SOURCE == "merge_request_event"',
          "changes": [f"{tree}/**/*" for tree in _CLI_TRIGGER_TREES[deploy]]}
     ],
+    # #4477: read-only (no cluster credentials), so not manual — but the
+    # default branch only, the one branch `apply-shards` can run on.
+    **({"split-config": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}]}
+       if deploy == "helm" else {}),
     }
 
 
@@ -1250,11 +1273,12 @@ def test_generated_commands_pass_only_flags_the_cli_declares(
                     t.split("=")[0] for t in argv[i + 1:]
                     if t.startswith("--")
                 }
-                unknown = sorted(used - declared[tok] - _CLI_GLOBAL_FLAGS)
+                own = _declared_flags_for(declared, argv, i)
+                unknown = sorted(used - own - _CLI_GLOBAL_FLAGS)
                 assert not unknown, (
                     f"{path.name} runs `da-tools {tok}` with flag(s) {unknown}, "
                     f"which that subcommand does not declare "
-                    f"(it has {sorted(declared[tok]) or 'none'}).\n"
+                    f"(it has {sorted(own) or 'none'}).\n"
                     "argparse exits 2 on an unrecognised flag, so the step fails "
                     "on every run and every job that `needs:` it is skipped — a "
                     "pipeline that can never go green. Neither actionlint nor "
@@ -2463,8 +2487,8 @@ def test_gitlab_jobs_reference_declared_stages(generated, ci, deploy) -> None:
     # (which selects on `environment:`, a key the new job simply omits).
     # Selecting on a marker the subject chooses for itself is the same failure
     # the actionlint classifier had; pinning the set removes the choice.
-    assert set(jobs) == _EXPECTED_GL_JOBS, (
-        f"GitLab job set is {sorted(jobs)}, expected {sorted(_EXPECTED_GL_JOBS)}.\n"
+    assert set(jobs) == _expected_gl_jobs(deploy), (
+        f"GitLab job set is {sorted(jobs)}, expected {sorted(_expected_gl_jobs(deploy))}.\n"
         "A NEW job is not automatically covered by the checks in this file — in "
         "particular a cluster-writing job that omits `environment:` is skipped "
         "by the deploy-trigger guard entirely. Add it here AND make sure the "
@@ -2547,6 +2571,40 @@ def _walk_scalars(node):
     elif isinstance(node, dict):
         for v in node.values():
             yield from _walk_scalars(v)
+
+
+_DA_GUARD_DIR = _REPO_ROOT / "components" / "threshold-exporter" / "app" / "cmd" / "da-guard"
+_GO_FLAG_DECL = re.compile(
+    r'\.(?:String|Bool|Int|Int64|Uint|Float64|Duration|Var|Func|BoolFunc)'
+    r'\(\s*(?:[^,()]+,\s*)?"([a-z][a-z0-9-]*)"')
+
+
+def _da_guard_flags(sub: str) -> set[str]:
+    """`--flag` set a da-guard subcommand declares, read from its Go source.
+
+    The file that spells the subcommand name as a string literal is the one
+    that defines it (`const confdSplitCmd = "confd-split"`); its `flag`
+    declarations are the subcommand's flags. ⛔ Fails rather than returning
+    nothing when no file names the subcommand: an empty set would report
+    every flag unknown, and a reader that stopped matching must say so.
+    """
+    hits = [f for f in sorted(_DA_GUARD_DIR.glob("*.go"))
+            if not f.name.endswith("_test.go")
+            and re.search(r'=\s*"' + re.escape(sub) + r'"', f.read_text(encoding="utf-8"))]
+    assert hits, f"no da-guard Go file defines the subcommand {sub!r}"
+    flags = {"--" + m for f in hits
+             for m in _GO_FLAG_DECL.findall(f.read_text(encoding="utf-8"))}
+    assert flags, f"no flag declarations found for da-guard {sub!r} in {hits}"
+    return flags
+
+
+def _declared_flags_for(declared: dict[str, set[str]], argv: list[str], i: int) -> set[str]:
+    """Flags `argv[i]` (a da-tools subcommand) declares. #4477: `guard`
+    forwards to the Go da-guard, whose flags are declared in Go, not by
+    `add_argument` in the Python dispatcher."""
+    if argv[i] == "guard" and i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+        return _da_guard_flags(argv[i + 1])
+    return declared[argv[i]]
 
 
 def _da_tools_subcommands() -> dict[str, set[str]]:
@@ -3054,10 +3112,11 @@ def _assert_github_deploy_contract(
                     if tok not in declared:
                         continue
                     used = {t.split("=")[0] for t in argv[i + 1:] if t.startswith("--")}
-                    unknown = sorted(used - declared[tok] - _CLI_GLOBAL_FLAGS)
+                    own = _declared_flags_for(declared, argv, i)
+                    unknown = sorted(used - own - _CLI_GLOBAL_FLAGS)
                     assert not unknown, (
                         f"{label}: `da-tools {tok}` is passed {unknown}, which "
-                        f"it does not declare (it has {sorted(declared[tok])}). "
+                        f"it does not declare (it has {sorted(own)}). "
                         "argparse exits 2 on an unrecognised flag, so the step "
                         "fails every run and `needs:` takes the rest down."
                     )
@@ -3294,7 +3353,7 @@ def test_gitlab_deploy_jobs_are_not_offered_on_every_pipeline(
     # the pipeline: every non-deploy job must have its gate pinned, whatever
     # that set becomes.
     expected_gl_job_rules = _expected_gl_job_rules(deploy)
-    _non_deploy = _EXPECTED_GL_JOBS - {"apply"}
+    _non_deploy = _expected_gl_jobs(deploy) - _expected_gl_deploy_jobs(deploy)
     assert set(expected_gl_job_rules) == _non_deploy, (
         f"_expected_gl_job_rules({deploy!r}) pins "
         f"{sorted(expected_gl_job_rules)} but the "
@@ -3306,9 +3365,9 @@ def test_gitlab_deploy_jobs_are_not_offered_on_every_pipeline(
         "_EXPECTED_GL_JOBS contains no non-deploy job, so the loop below "
         "describes nothing."
     )
-    assert set(expected_gl_job_rules) <= _EXPECTED_GL_JOBS, (
-        "_expected_gl_job_rules names jobs that are not in _EXPECTED_GL_JOBS: "
-        f"{sorted(set(expected_gl_job_rules) - _EXPECTED_GL_JOBS)}"
+    assert set(expected_gl_job_rules) <= _expected_gl_jobs(deploy), (
+        "_expected_gl_job_rules names jobs that are not in _expected_gl_jobs: "
+        f"{sorted(set(expected_gl_job_rules) - _expected_gl_jobs(deploy))}"
     )
     # ⛔ Same rule as the GitHub leg's `continue-on-error` ban, with NO
     # exemptions — the two legs must reach the same verdict on the same input.
@@ -3324,9 +3383,10 @@ def test_gitlab_deploy_jobs_are_not_offered_on_every_pipeline(
     # same script in ci.yml and validate.yaml with `--ci` and no exemption. The
     # exemption was weaker than the tool's own severity call and weaker than what
     # we hold ourselves to, so it is gone rather than documented.
-    assert set(pipeline) == _EXPECTED_GL_TOP_LEVEL, (
+    expected_top = _EXPECTED_GL_TOP_LEVEL | _expected_gl_jobs(deploy)
+    assert set(pipeline) == expected_top, (
         f"GitLab top-level keys are {sorted(map(str, pipeline))}, expected "
-        f"{sorted(_EXPECTED_GL_TOP_LEVEL)}.\nA new GLOBAL key is invisible to "
+        f"{sorted(expected_top)}.\nA new GLOBAL key is invisible to "
         "every other assertion here — `include:` pulls third-party CI config "
         "into a pipeline that holds cluster-write credentials, and `default:` "
         "injects into every job including `apply`. Both are valid per the "
@@ -3363,12 +3423,13 @@ def test_gitlab_deploy_jobs_are_not_offered_on_every_pipeline(
     # `_BYPASSES`, `DEPLOY_CHOICES`) — this one was missed. Measured: emptying
     # it while moving all three `apply` jobs into `stage: validate` left
     # the suite green, i.e. the production play button in stage 1 with no red.
-    assert set(_EXPECTED_GL_JOB_STAGES) == _EXPECTED_GL_JOBS, (
+    assert set(_EXPECTED_GL_JOB_STAGES) >= _expected_gl_jobs(deploy), (
         f"_EXPECTED_GL_JOB_STAGES covers {sorted(_EXPECTED_GL_JOB_STAGES)}, "
-        f"but the job set is {sorted(_EXPECTED_GL_JOBS)} — every job needs a "
+        f"but the job set is {sorted(_expected_gl_jobs(deploy))} — every job needs a "
         "pinned stage, or the loop below silently skips it."
     )
-    for jname, want_stage in _EXPECTED_GL_JOB_STAGES.items():
+    for jname in sorted(_expected_gl_jobs(deploy)):
+        want_stage = _EXPECTED_GL_JOB_STAGES[jname]
         assert jobs[jname].get("stage") == want_stage, (
             f"job {jname!r} runs in stage {jobs[jname].get('stage')!r}, expected "
             f"{want_stage!r}. Stage ORDER is pinned below, but order alone does "
@@ -3597,11 +3658,22 @@ def test_gitlab_deploy_jobs_are_not_offered_on_every_pipeline(
             # production with no human in the loop — while the GitHub sibling
             # still demands an explicit workflow_dispatch. Alignment means both
             # halves: which branch, AND that a person presses it.
-            assert entry.get("when") == "manual", (
+            # #4477: a deploy job may instead run after a MANUAL deploy job it
+            # `needs:` — `--deploy helm`'s `apply` (helm) follows
+            # `apply-shards` (kubectl), so the person presses once. Derived from
+            # the gate job's own rules, not from a name: the gate must itself
+            # pass this loop's manual check.
+            gates = [n for n in _needs_of(body)
+                     if n in deploying and n != name
+                     and all(isinstance(e, dict) and e.get("when") == "manual"
+                             for e in (deploying[n].get("rules") or [None]))]
+            assert entry.get("when") == "manual" or (
+                entry.get("when") in (None, "on_success") and gates), (
                 f"job {name!r} deploys to {env!r} and rule entry {entry!r} is "
-                f"`when: {entry.get('when')!r}`, not `manual`. That deploys "
-                "automatically on every matching pipeline; the GitHub sibling "
-                "requires an explicit workflow_dispatch."
+                f"`when: {entry.get('when')!r}`, not `manual`, and it needs no "
+                "manual deploy job. That deploys automatically on every "
+                "matching pipeline; the GitHub sibling requires an explicit "
+                "workflow_dispatch."
             )
 
 
@@ -4166,31 +4238,76 @@ _EXPECTED_GH_APPLY: dict[str, list[str]] = {
         "-n ${{ env.MONITORING_NS }}",
     ],
     "helm": [
-        "helm upgrade --install threshold-exporter "
-        # #2932: pinned to the chart version of the generating release.
-        "oci://ghcr.io/vencil/charts/threshold-exporter "
-        f"--version {ip.THRESHOLD_EXPORTER_CHART_VERSION} "
-        '-f "environments/prod/values.yaml" -n ${{ env.MONITORING_NS }} '
-        "--wait --timeout 5m",
+        # #4477: split conf.d into shards, refuse a chart that cannot mount
+        # them, apply them server-side, then helm with the list they wrote.
+        'mkdir -p ".build/threshold-config"',
+        'err="$(mktemp)"',
+        'rc=0',
+        'docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" -v "${{ github.workspace }}/.build/threshold-config:/data/out" ${{ env.DA_TOOLS_IMAGE }} guard confd-split --config-dir /data/conf.d --out-dir /data/out --namespace ${{ env.MONITORING_NS }} 2>"$err" || rc=$?',
+        'cat "$err" >&2',
+        'if [ "$rc" -eq 2 ] && grep -q -F -- "unknown guard subcommand \'confd-split\'" "$err"; then',
+        'echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split, so it cannot turn CONFIG_DIR into the ConfigMaps the chart mounts (issue 4477). Pin a da-tools release that includes issue 4477 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."',
+        'exit 1',
+        'fi',
+        'exit "$rc"',
+        f'rendered="$(helm template threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -n "$MONITORING_NS" --set \'thresholdConfig.configMaps={{da-probe-shard}}\')" || {{',
+        f'echo "::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above."',
+        'exit 1',
+        '}',
+        'case "$rendered" in',
+        '*da-probe-shard*) ;;',
+        f'*) echo "::error::chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release."',
+        'exit 1 ;;',
+        'esac',
+        'kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml"',
+        'kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml"',
+        f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f ".build/threshold-config/values.yaml" -n ${{{{ env.MONITORING_NS }}}} --wait --timeout 5m',
     ],
 }
 
-_EXPECTED_GL_APPLY: dict[str, list[str]] = {
-    "kustomize": [
-        # `kubectl kustomize`: the GitLab apply image ships kubectl only.
-        'kubectl kustomize --load-restrictor LoadRestrictionsNone "kustomize/overlays/prod" > /tmp/manifests.yaml',
-        "kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml",
-        "kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml",
-        "kubectl rollout restart deployment/prometheus -n $MONITORING_NS",
-    ],
-    "helm": [
-        "helm upgrade --install threshold-exporter "
-        # #2932: pinned to the chart version of the generating release.
-        "oci://ghcr.io/vencil/charts/threshold-exporter "
-        f"--version {ip.THRESHOLD_EXPORTER_CHART_VERSION} "
-        '-f "environments/prod/values.yaml" -n $MONITORING_NS '
-        "--wait --timeout 5m",
-    ],
+# job name -> commands, for every job in the `apply` stage.
+_EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
+    "kustomize": {
+        "apply": [
+            # `kubectl kustomize`: the GitLab apply image ships kubectl only.
+            'kubectl kustomize --load-restrictor LoadRestrictionsNone "kustomize/overlays/prod" > /tmp/manifests.yaml',
+            "kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml",
+            "kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml",
+            "kubectl rollout restart deployment/prometheus -n $MONITORING_NS",
+        ],
+    },
+    "helm": {
+        # #4477: three jobs, because no one image carries da-tools, kubectl and helm.
+        "split-config": [
+            'err="$(mktemp)"',
+            'set +e',
+            'DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir ".build/threshold-config" --namespace "$MONITORING_NS" 2>"$err"',
+            'rc=$?',
+            'set -e',
+            'cat "$err" >&2',
+            'if [ "$rc" -eq 2 ] && grep -q -F -- "unknown guard subcommand \'confd-split\'" "$err"; then',
+            'echo "ERROR: DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split, so it cannot turn CONFIG_DIR into the ConfigMaps the chart mounts (issue 4477). Pin a da-tools release that includes issue 4477 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image." >&2',
+            'exit 1',
+            'fi',
+            'exit "$rc"',
+        ],
+        "apply-shards": [
+            'kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml"',
+            'kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml"',
+        ],
+        "apply": [
+            f'rendered="$(helm template threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -n "$MONITORING_NS" --set \'thresholdConfig.configMaps={{da-probe-shard}}\')" || {{',
+            f'echo "ERROR: could not render chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above." >&2',
+            'exit 1',
+            '}',
+            'case "$rendered" in',
+            '*da-probe-shard*) ;;',
+            f'*) echo "ERROR: chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release." >&2',
+            'exit 1 ;;',
+            'esac',
+            f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f ".build/threshold-config/values.yaml" -n $MONITORING_NS --wait --timeout 5m',
+        ],
+    },
 }
 
 
@@ -5896,17 +6013,12 @@ def test_apply_stage_body_is_pinned_on_both_legs(generated, ci, deploy) -> None:
 
     if ci in ("gitlab", "both"):
         pipe = yaml.safe_load((root / _GL_PIPELINE).read_text(encoding="utf-8"))
-        apply_jobs = [
-            body for name, body in pipe.items()
+        got_gl = {
+            name: [c for line in body.get("script", [])
+                   for c in _normalized_commands(str(line))]
+            for name, body in pipe.items()
             if isinstance(body, dict) and body.get("stage") == "apply"
-        ]
-        assert len(apply_jobs) == 1, (
-            f"expected exactly one GitLab job in the apply stage, found "
-            f"{len(apply_jobs)}"
-        )
-        got_gl: list[str] = []
-        for line in apply_jobs[0].get("script", []):
-            got_gl.extend(_normalized_commands(str(line)))
+        }
         assert got_gl == _EXPECTED_GL_APPLY[deploy], (
             f"the GitLab apply body for --deploy {deploy} changed.\n"
             f"  expected: {_EXPECTED_GL_APPLY[deploy]}\n"
@@ -6608,31 +6720,6 @@ def test_the_trigger_tree_pins_cover_every_deploy_method() -> None:
 # time; a customer who later moves `--version` is outside what this sees.
 
 _HELM_VALUES = Path("environments") / "prod" / "values.yaml"
-_CHART_VALUES = _REPO_ROOT / "helm" / "threshold-exporter" / "values.yaml"
-
-# Anything that would be a credential if it appeared in a values file the
-# customer commits. `init` supplies none by design (the summary names them as
-# the operator's own step), and a generator that started guessing one would be
-# writing a secret into version control.
-_CREDENTIAL_SHAPED = ("password", "token", "secret", "kubeconfig", "apikey",
-                      "api_key", "credential")
-
-
-def _uncomment_fill_in_block(text: str) -> str:
-    """Do exactly what the file's own TO FILL IN instruction says.
-
-    Delete the `{}` after `tenants:` and strip `# ` — hash plus ONE space —
-    from the commented skeleton lines. Nothing else: if the instruction needs
-    more than it says, that is the defect this reproduces.
-    """.format("{}")
-    out: list[str] = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("thresholdConfig:") or stripped == "tenants: {}":
-            out.append(line.replace("tenants: {}", "tenants:"))
-        elif re.match(r"^\s*# {2,}\S", line):
-            out.append(re.sub(r"^(\s*)# ", r"\1", line, count=1))
-    return "\n".join(out)
 
 
 @pytest.mark.parametrize("ci,deploy", MATRIX)
@@ -6658,141 +6745,178 @@ def test_the_helm_values_file_exists_for_helm_and_only_for_helm(
         )
 
 
-def test_the_helm_values_skeleton_asserts_no_platform_default(generated) -> None:
-    """⛔ The ABSENCE is the contract, so it is pinned like a presence.
+def test_the_helm_values_file_carries_no_tenant_config(generated) -> None:
+    """⛔ #4477: the ABSENCE is the contract, so it is pinned like a presence.
 
-    A `thresholdConfig.defaults:` in this file deep-merges over the chart's
-    own, so the next upstream recalibration is silently reverted for every
-    customer who took the generated file. Adding one here would industrialise
-    the trap the platform already documented against itself.
+    The helm apply passes the values file `da-tools guard confd-split` wrote
+    (`thresholdConfig.configMaps`) after this one, and with that list set the
+    chart renders no ConfigMap of its own: `thresholdConfig.tenants` or
+    `defaults` here would be ignored, and `existingConfigMap` is refused
+    together with the list. conf.d/ is the one place tenant config lives.
     """
     text = (generated[("both", "helm")] / _HELM_VALUES).read_text(encoding="utf-8")
     doc = yaml.safe_load(text)
-    assert isinstance(doc, dict) and "thresholdConfig" in doc, (
-        f"the values file does not parse to a mapping with thresholdConfig: {doc!r}"
+    # An empty MAPPING, not an empty document: `helm -f` reads it as no values.
+    assert doc == {}, (
+        f"the values file sets {doc!r}; it is meant to carry no values until "
+        "the customer adds non-tenant chart settings."
     )
-    assert set(doc) == {"thresholdConfig"}, (
-        f"the values file sets top-level keys {sorted(doc)}; it is meant to "
-        "carry the tenant overrides and nothing else."
-    )
-    assert set(doc["thresholdConfig"]) == {"tenants"}, (
-        "the values file sets "
-        f"thresholdConfig.{sorted(doc['thresholdConfig'])}; only `tenants` "
-        "belongs here. `defaults:` in particular pins today's number over the "
-        "exporter's calibrated values and silently reverts a later recalibration."
-    )
-    assert doc["thresholdConfig"]["tenants"] == {}, (
-        "the skeleton ships a non-empty `tenants:` "
-        f"({doc['thresholdConfig']['tenants']!r}). Copying conf.d values in "
-        "here creates two live copies of every threshold with nothing "
-        "comparing them; the keys are named in comments on purpose."
-    )
-    # ⛔ Scanned over the PARSED keys and values, never the raw text. The first
-    # version matched the file's own prose ("no kubeconfig, no tokens, no
-    # webhook secrets") and reported four leaks in a sentence that says the
-    # opposite — a guard matching a comment instead of the artifact, which is
-    # the shape this module documents against itself. Both the shipped mapping
-    # and the block the customer is told to uncomment are scanned, because the
-    # skeleton is what they will actually materialise.
-    def _tokens(node):
-        if isinstance(node, dict):
-            for key, value in node.items():
-                yield str(key)
-                yield from _tokens(value)
-        elif isinstance(node, list):
-            for item in node:
-                yield from _tokens(item)
-        elif node is not None:
-            yield str(node)
-
-    filled = yaml.safe_load(_uncomment_fill_in_block(text)) or {}
-    scanned = " ".join(list(_tokens(doc)) + list(_tokens(filled))).lower()
-    leaked = [word for word in _CREDENTIAL_SHAPED if word in scanned]
-    assert not leaked, (
-        f"the values file's own keys/values carry {leaked} — this artifact is "
-        "committed to the customer's repository and must never hold a "
-        "credential, nor invite one by example."
+    # The prose must not tell the customer to put tenants here — what the
+    # previous skeleton did.
+    assert "TO FILL IN" not in text and "conf.d/" in text, (
+        "the values file no longer points the customer at conf.d/ for tenant "
+        "config, or still carries the old fill-in instruction"
     )
 
 
-def test_every_key_the_helm_values_file_sets_exists_in_the_chart(generated) -> None:
-    """⛔ The dead-knob property (#1361's class) on the values face.
-
-    A values key the chart never reads is a setting the customer will edit and
-    watch do nothing. Graded against the chart's own `values.yaml` rather than
-    a list written here.
-
-    ⚠️ Boundary, stated: this reads the chart IN THIS REPO. The generated
-    apply step pins `--version` to that chart's Chart.yaml version (#2932), so
-    the two agree at generation time; a customer who later edits `--version`
-    to a chart whose schema has moved on is not seen from here.
-    """
-    doc = yaml.safe_load(
-        (generated[("both", "helm")] / _HELM_VALUES).read_text(encoding="utf-8"))
-    chart = yaml.safe_load(_CHART_VALUES.read_text(encoding="utf-8"))
-    assert isinstance(chart, dict) and "thresholdConfig" in chart, (
-        f"{_CHART_VALUES} does not look like the threshold-exporter chart's "
-        "values file; re-point this test rather than deleting it."
-    )
-    for key in doc:
-        assert key in chart, (
-            f"the values file sets top-level `{key}`, which the chart's "
-            f"values.yaml does not declare — the customer would edit a knob "
-            "nothing reads."
-        )
-    for key in doc["thresholdConfig"]:
-        assert key in chart["thresholdConfig"], (
-            f"the values file sets thresholdConfig.{key}, which the chart does "
-            "not declare."
-        )
+_HELM = shutil.which("helm")
+_CHART_DIR = _REPO_ROOT / "helm" / "threshold-exporter"
 
 
-def test_the_fill_in_instruction_actually_produces_the_shape_the_chart_reads(
-    generated,
+def _da_guard_binary() -> str | None:
+    path = os.environ.get("DA_GUARD_BINARY") or shutil.which("da-guard")
+    return path if path and Path(path).is_file() else None
+
+
+@pytest.mark.skipif(_HELM is None, reason="helm not on PATH")
+def test_the_helm_apply_inputs_render_a_chart_that_mounts_the_shards(
+    generated, tmp_path,
 ) -> None:
-    """⛔ The instruction is executed here, not read.
+    """⛔ #4477 end to end, without a cluster: what the helm apply stage feeds
+    `helm upgrade` makes THIS repo's chart mount every shard the split wrote,
+    and render no ConfigMap of its own.
 
-    The file tells the customer to delete the `{}` and strip `# ` from each
-    commented line. If the indentation is off by one level the result is a
-    sibling of `tenants:` instead of a child, `helm upgrade` accepts it, and
-    the tenant overrides silently never reach the ConfigMap — an off-by-two
-    that no YAML parser and no linter would report. Measured against the shape
-    the chart consumes: `range $tenant, $overrides := .Values
-    .thresholdConfig.tenants` (templates/configmap.yaml), i.e. a mapping of
-    tenant id to its override mapping.
+    Runs the split on the generated conf.d with the da-guard binary (the same
+    subcommand the pipeline runs in DA_TOOLS_IMAGE), then `helm template`
+    with both `-f` files in the pipeline's order.
 
-    ⛔ Also pins WHICH keys are named: the same ones `conf.d/<tenant>.yaml`
-    carries, from `ip._tenant_override_rows`. A skeleton naming keys the
-    sibling file does not have would send the customer looking for values that
-    are not there.
+    ⚠️ Boundary: the pipeline pulls the PUBLISHED chart at
+    THRESHOLD_EXPORTER_CHART_VERSION; this renders the chart in this repo.
+    The apply stage's own probe is what refuses a published chart that
+    does not mount the list (test below).
     """
-    tenants = ["db-a"]
-    rule_packs = ["mariadb"]
-    text = (generated[("both", "helm")] / _HELM_VALUES).read_text(encoding="utf-8")
-    filled = yaml.safe_load(_uncomment_fill_in_block(text))
-    assert isinstance(filled, dict), (
-        f"following the file's own instruction does not parse: {filled!r}")
-    overrides = filled["thresholdConfig"]["tenants"]
-    assert set(overrides) == set(tenants), (
-        f"the skeleton names tenants {sorted(overrides)}, but this run was "
-        f"initialised with {tenants}."
+    guard = _da_guard_binary()
+    if guard is None:
+        pytest.skip("no da-guard binary (DA_GUARD_BINARY / PATH)")
+    root = generated[("both", "helm")]
+    out = tmp_path / "shards"
+    split = subprocess.run(
+        [guard, "confd-split", "--config-dir", str(root / "conf.d"),
+         "--out-dir", str(out), "--namespace", "monitoring"],
+        capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert split.returncode == 0, split.stderr
+    names = yaml.safe_load((out / "values.yaml").read_text(encoding="utf-8"))[
+        "thresholdConfig"]["configMaps"]
+    assert names, "the split listed no shard"
+    rendered = subprocess.run(
+        [_HELM, "template", "threshold-exporter", str(_CHART_DIR), "-n", "monitoring",
+         "-f", str(root / _HELM_VALUES), "-f", str(out / "values.yaml")],
+        capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert rendered.returncode == 0, rendered.stderr
+    docs = [d for d in yaml.safe_load_all(rendered.stdout) if isinstance(d, dict)]
+    assert not [d for d in docs if d.get("kind") == "ConfigMap"
+                and d["metadata"]["name"] == "threshold-config"], (
+        "the chart still renders its own threshold-config ConfigMap")
+    deploy = next(d for d in docs if d.get("kind") == "Deployment")
+    mounted = [
+        src["configMap"]["name"]
+        for vol in deploy["spec"]["template"]["spec"]["volumes"]
+        for src in (vol.get("projected") or {}).get("sources", [])
+        if "configMap" in src
+    ]
+    assert mounted == names, (
+        f"the Deployment mounts {mounted}, the split listed {names}")
+
+
+def test_the_too_old_check_matches_what_an_old_dispatcher_prints(
+    monkeypatch, capsys,
+):
+    """The split's too-old check greps for the message a da-tools without
+    `confd-split` prints, so that message is taken from the real dispatcher
+    with `confd-split` removed — not re-typed. The dispatcher localizes it
+    from DA_LANG / LC_ALL / LANG, which is why the generated commands pin
+    DA_LANG=en: under a zh locale the English text never appears.
+    """
+    import dataclasses
+    sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools"))
+    import guard_dispatch
+    gone = {"confd-split"}
+    old = dataclasses.replace(
+        guard_dispatch._DISPATCHER,
+        subcommands=set(guard_dispatch._DISPATCHER.subcommands) - gone,
+        forwarded_subcommands=frozenset(
+            guard_dispatch._DISPATCHER.forwarded_subcommands) - gone,
     )
-    expected_keys = set(ip._tenant_override_rows(tenants[0], rule_packs))
-    for tenant, rows in overrides.items():
-        assert isinstance(rows, dict), (
-            f"tenant {tenant!r} did not come out as a mapping: {rows!r} — the "
-            "commented block's indentation does not survive uncommenting."
-        )
-        assert set(rows) == expected_keys, (
-            f"the skeleton names {sorted(set(rows) ^ expected_keys)} "
-            f"differently from conf.d/{tenant}.yaml, which carries "
-            f"{sorted(expected_keys)}."
-        )
-        assert isinstance(rows.get("_routing"), dict), (
-            "`_routing` did not survive as a mapping. In helm mode routing "
-            "reaches the cluster only through this file, so a flattened "
-            "`_routing` is silent alerting."
-        )
+    for var in ("DA_LANG", "LC_ALL", "LANG"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("LANG", "zh_TW.UTF-8")
+    monkeypatch.setenv("DA_LANG", "en")
+    assert old.dispatch(["confd-split", "--config-dir", "x"]) == 2
+    assert ip._SPLIT_UNKNOWN in capsys.readouterr().err
+    monkeypatch.delenv("DA_LANG")
+    old.dispatch(["confd-split", "--config-dir", "x"])
+    assert ip._SPLIT_UNKNOWN not in capsys.readouterr().err, (
+        "the dispatcher no longer localizes this message; DA_LANG=en on the "
+        "generated split commands can go")
+    for gen, marker in ((ip._gen_github_actions, "docker run --rm --user"),
+                        (ip._gen_gitlab_ci, "da-tools guard confd-split")):
+        text = gen("monitoring", "ghcr.io/vencil/da-tools:v2.9.0", "helm")
+        runs = [ln for ln in text.splitlines() if marker in ln]
+        assert runs and all("DA_LANG=en" in ln for ln in runs), (gen, runs)
+
+
+@pytest.mark.skipif(_HELM is None, reason="helm not on PATH")
+@pytest.mark.skipif(shutil.which("sh") is None, reason="no sh")
+@pytest.mark.parametrize("chart_ref,mounts", [
+    ("HEAD", True),
+    # The published 2.9.0: no values schema, no configMaps (measured with
+    # `git cat-file -e` / `git grep` on the exporter/v2.9.0 tag).
+    ("exporter/v2.9.0", False),
+])
+def test_the_chart_probe_refuses_a_chart_that_ignores_the_list(
+    tmp_path, chart_ref, mounts,
+) -> None:
+    """⛔ #4477: the apply stage's probe, executed. A chart that predates
+    `thresholdConfig.configMaps` ignores the list and renders its own
+    ConfigMap from `thresholdConfig.tenants`, which the generated values file
+    no longer fills — every tenant would silently lose its thresholds. The
+    probe must pass this repo's chart and refuse the published 2.9.0.
+
+    A `helm` shim on PATH maps the pinned OCI reference to a local checkout
+    of that chart and calls the real helm, so the probe text runs unchanged.
+    """
+    chart = tmp_path / "chart"
+    archive = subprocess.run(
+        ["git", "-C", str(_REPO_ROOT), "archive", "--format=tar", chart_ref,
+         "helm/threshold-exporter"], capture_output=True, timeout=60)
+    if archive.returncode != 0:
+        pytest.skip(f"{chart_ref} is not in this clone (shallow?): "
+                    f"{archive.stderr.decode(errors='replace')[:200]}")
+    chart.mkdir()
+    subprocess.run(["tar", "-x", "-C", str(chart)], input=archive.stdout,
+                   check=True, timeout=60)
+    chart_dir = chart / "helm" / "threshold-exporter"
+    shim_dir = tmp_path / "bin"
+    shim_dir.mkdir()
+    shim = shim_dir / "helm"
+    shim.write_text(
+        "#!/bin/sh\n"
+        'for a; do shift; case "$a" in '
+        f'{ip.THRESHOLD_EXPORTER_CHART}) set -- "$@" "{chart_dir}" ;; '
+        '--version) skip=1; continue ;; '
+        '*) if [ -n "$skip" ]; then skip=; continue; fi; set -- "$@" "$a" ;; esac; done\n'
+        f'exec "{_HELM}" "$@"\n', encoding="utf-8")
+    shim.chmod(0o755)
+    script = ip._chart_probe_lines("", github=False)
+    env = {**os.environ, "PATH": f"{shim_dir}{os.pathsep}{os.environ['PATH']}",
+           "MONITORING_NS": "monitoring"}
+    proc = subprocess.run(["sh", "-c", "set -e\n" + script], env=env,
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    if mounts:
+        assert proc.returncode == 0, proc.stderr
+    else:
+        assert proc.returncode == 1, (proc.returncode, proc.stderr)
+        assert "does not mount thresholdConfig.configMaps" in proc.stderr, proc.stderr
 
 
 # ============================================================
