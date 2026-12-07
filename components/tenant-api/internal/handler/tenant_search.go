@@ -603,6 +603,15 @@ func NewTenantSnapshotCache() *tenantSnapshotCache {
 	return &tenantSnapshotCache{ttl: snapshotTTL}
 }
 
+// maxAge is how old a snapshot the cache serves fresh may be: its TTL
+// (snapshotTTL unless a test shortened it). A nil cache loads on every call.
+func (c *tenantSnapshotCache) maxAge() time.Duration {
+	if c == nil || c.ttl <= 0 {
+		return snapshotTTL
+	}
+	return c.ttl
+}
+
 // WireTenantSnapshots builds the cache Deps.SearchCache serves from, ties
 // it to writer (see tenantSnapshotCache) and loads it once, so a request
 // arriving during the first write still has a base snapshot to serve.
@@ -683,13 +692,14 @@ func (c *tenantSnapshotCache) answerWithout(configDir string, cur *tenantSnapsho
 }
 
 // unknownSnapshot lists the tenants without derived state: from cur when
-// there is one, otherwise from conf.d as it stands (the pre-#1988 list read;
-// known limitation: that read is not under the tree lock).
+// there is one, otherwise from the root tenant files as they stand
+// (loadRootTenants: no walk below the root — the full load just failed to
+// finish one; known limitation: that read is not under the tree lock).
 func unknownSnapshot(configDir string, cur *tenantSnapshot, why string) (*tenantSnapshot, error) {
 	if cur != nil {
 		return underivedSnapshot(cur.summaries, cur.loadedAt, why), nil
 	}
-	summaries, err := loadAllTenants(configDir)
+	summaries, err := loadRootTenants(configDir)
 	if err != nil {
 		return nil, err
 	}

@@ -31,7 +31,7 @@ func getTenantDetail(t *testing.T, d *Deps, id string) TenantDetail {
 }
 
 func resolvedValue(detail TenantDetail, component, metric, severity string) (float64, bool) {
-	for _, r := range detail.Resolved {
+	for _, r := range rowsOf(detail.Resolved) {
 		if r.Component == component && r.Metric == metric && r.Severity == severity && len(r.CustomLabels) == 0 {
 			return r.Value, true
 		}
@@ -53,7 +53,7 @@ func TestGetTenantShowsThePlatformLayer(t *testing.T) {
 	if v, _ := resolvedValue(detail, "mysql", "connections", "warning"); v != 90 {
 		t.Errorf("mysql_connections = %v, want the tenant file's 90 (tenant wins key by key)", v)
 	}
-	for _, r := range detail.Resolved {
+	for _, r := range rowsOf(detail.Resolved) {
 		if r.Tenant != "tx" {
 			t.Errorf("resolved row for tenant %q", r.Tenant)
 		}

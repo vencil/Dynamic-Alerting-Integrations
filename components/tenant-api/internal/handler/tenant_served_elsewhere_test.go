@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+	"time"
 
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -137,5 +138,80 @@ func TestDeclaringBlocks_DecodesEachFileOnce(t *testing.T) {
 	}
 	if len(b.decoded) != 1 {
 		t.Errorf("decoded %d files, want 1", len(b.decoded))
+	}
+}
+
+// rowsOf reads an omittable resolved_thresholds: absent reads as no rows.
+func rowsOf(p *[]cfg.ResolvedThreshold) []cfg.ResolvedThreshold {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+// #4630 review: an API-shaped shell the exporter serves from another file
+// answers resolved_thresholds from the exporter's rows; when those cannot be
+// read (here the listing the snapshot builds fails for an unrelated tenant's
+// two spellings) the field is absent — [] would read as "no thresholds".
+func TestGetTenant_ShellServedElsewhereWithoutRowsOmitsResolved(t *testing.T) {
+	t.Parallel()
+	dir := setupConfigDir(t, map[string]string{
+		"se-shell.yaml":  "",
+		"sub/owner.yaml": "tenants:\n  se-shell:\n    pg_connections: \"70\"\n",
+		"twice.yaml":     "tenants:\n  twice: {}\n",
+		"twice.yml":      "tenants:\n  twice: {}\n",
+	})
+	if _, err := loadAllTenants(dir); err == nil {
+		t.Fatal("precondition: the listing refuses two files for one tenant")
+	}
+	w := getRecorded(t, &Deps{ConfigDir: dir}, "se-shell")
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET = %d %s; want 200", w.Code, w.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["managed_by"] != "api" {
+		t.Fatalf("precondition: the shell is API-managed; body = %s", w.Body.String())
+	}
+	if v, ok := body["resolved_thresholds"]; ok {
+		t.Errorf("resolved_thresholds = %#v; want it absent while the exporter's rows cannot be read", v)
+	}
+}
+
+// #4630 review: resolved_thresholds of a tenant served from another file are
+// at most the cache's TTL old. A write holding the tree makes the cache serve
+// the snapshot it holds, whatever its age (answerWithout); past the TTL the
+// field is then absent instead of older than the bound.
+func TestGetTenant_NoOwnFileRowsPastTheTTLAreAbsent(t *testing.T) {
+	t.Parallel()
+	dir := setupConfigDir(t, map[string]string{
+		"sub/owner.yaml": "tenants:\n  se-sub:\n    pg_connections: \"70\"\n",
+	})
+	cache := wireTenantSnapshots(nil, false)
+	cache.ttl = 200 * time.Millisecond
+	d := &Deps{ConfigDir: dir, SearchCache: cache}
+	resolvedPresent := func() bool {
+		t.Helper()
+		w := getRecorded(t, d, "se-sub")
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET = %d %s; want 200", w.Code, w.Body.String())
+		}
+		var body map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		_, ok := body["resolved_thresholds"]
+		return ok
+	}
+	if !resolvedPresent() {
+		t.Fatal("precondition: a fresh snapshot answers the exporter's rows")
+	}
+	// A write now holds the tree: the cache keeps serving what it has.
+	cache.tryReadTree = func(func()) bool { return false }
+	time.Sleep(2 * cache.ttl)
+	if resolvedPresent() {
+		t.Error("resolved_thresholds from a snapshot older than the TTL")
 	}
 }

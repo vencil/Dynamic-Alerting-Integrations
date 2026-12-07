@@ -100,7 +100,7 @@ func TestGetTenant_ConfigError(t *testing.T) {
 				if present {
 					t.Errorf("healthy tenant carries config_error = %v", gotErr)
 				}
-				if len(d.Resolved) == 0 {
+				if len(rowsOf(d.Resolved)) == 0 {
 					t.Errorf("healthy tenant has no resolved_thresholds")
 				}
 				return

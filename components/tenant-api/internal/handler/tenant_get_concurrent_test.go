@@ -150,7 +150,7 @@ func TestGetTenant_ConcurrentGETsGetTheirOwnTenantAndFreshFiles(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &detail); err != nil {
 			return 0, err
 		}
-		for _, r := range detail.Resolved {
+		for _, r := range rowsOf(detail.Resolved) {
 			if r.Tenant != id {
 				return 0, fmt.Errorf("GET %s carries a row of tenant %s", id, r.Tenant)
 			}

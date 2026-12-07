@@ -25,9 +25,12 @@ import (
 
 // TenantDetail is the full tenant representation returned by GET /api/v1/tenants/{id}.
 type TenantDetail struct {
-	ID       string                  `json:"id"`
-	RawYAML  string                  `json:"raw_yaml"`
-	Resolved []cfg.ResolvedThreshold `json:"resolved_thresholds"`
+	ID      string `json:"id"`
+	RawYAML string `json:"raw_yaml"`
+	// The thresholds threshold-exporter serves for this tenant; [] when it serves none. Absent when they are not
+	// known: the file cannot be loaded (config_error), or threshold-exporter serves the id from another file and those
+	// rows cannot be read right now. Absent is "not known", not "none".
+	Resolved *[]cfg.ResolvedThreshold `json:"resolved_thresholds,omitempty"`
 	// Warnings is the BLOCKING validation set (KeyValidation.Errors) — what a
 	// write of this exact file would be rejected on by tenant-api's own value
 	// checks. Whether any reader reads a key is not here: the shared key
@@ -213,8 +216,9 @@ func rawYAMLFor(r *http.Request, d *Deps, tenantID string, data []byte) (raw str
 // @Description way, git_managed_reason no_own_file (#4623); a write to it is refused (409 TENANT_DECLARED_ELSEWHERE).
 // @Description Its resolved_thresholds are threshold-exporter's full load (the subdirectory defaults chain included), from
 // @Description the snapshot the list's config_derived reads, resolved at the snapshot's instant (at most 30s old); absent
-// @Description when that load does not hold the tenant. The same rows answer a tenant whose root file of its name declares
-// @Description nothing for it (a shell, id_mismatch) while the exporter serves it from another file.
+// @Description when that load does not hold the tenant, the snapshot cannot be built, or the one at hand is older than
+// @Description that (a write holds the tree). The same rows, absent alike, answer a tenant whose root file of its name
+// @Description declares nothing for it (a shell, id_mismatch) while the exporter serves it from another file.
 // @Description 404 means no conf.d file declares the tenant; two files declaring it answer as /effective does (409).
 // @Description When an API-managed tenant's file cannot be loaded as a tenant config, the answer is still 200 with raw_yaml
 // @Description and source_hash, plus `config_error` (invalid_config, as on the list row); threshold-exporter skips such a
@@ -362,13 +366,14 @@ func GetTenant(d *Deps) http.HandlerFunc {
 		// caller may not read are counted, not shown.
 		warnings, notices := gitops.DiscloseKeyValidation(tenantID, gitops.SelfRatchetValues(merged.ValidateTenantKeysByTenant()),
 			tenantNamesFor(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r)))
-		resolved := merged.ResolveAt(now)
+		resolved, resolvedKnown := merged.ResolveAt(now), true
 		if servedElsewhere {
 			// An API-shaped shell: nothing it holds is resolved; the
-			// exporter's rows, or none known (the field is an array here).
-			resolved = nil
+			// exporter's rows, or the field absent when they cannot be read
+			// ([] would read as "no thresholds").
+			resolved, resolvedKnown = nil, false
 			if rows := exporterResolvedFor(r, d, tenantID); rows != nil {
-				resolved = *rows
+				resolved, resolvedKnown = *rows, true
 			}
 		}
 
@@ -418,10 +423,14 @@ func GetTenant(d *Deps) http.HandlerFunc {
 				customAlerts[i], _ = credmask.MaskValue(recipe).(map[string]any)
 			}
 		}
+		var resolvedField *[]cfg.ResolvedThreshold
+		if resolvedKnown {
+			resolvedField = &tenantResolved
+		}
 		detail := TenantDetail{
 			ID:                tenantID,
 			RawYAML:           raw,
-			Resolved:          tenantResolved,
+			Resolved:          resolvedField,
 			Warnings:          warnings,
 			Notices:           notices,
 			SourceHash:        sourceHashFor(data, masked || withheld),
@@ -513,11 +522,17 @@ func getTenantWithNoOwnFile(w http.ResponseWriter, r *http.Request, d *Deps, ten
 // field is then absent) when that load has no answer for the tenant: the
 // tree does not load, the snapshot predates the tenant, or the listing it
 // belongs to could not be built (an error elsewhere in conf.d, logged, not
-// this tenant's 500).
+// this tenant's 500), or the snapshot is older than the cache's TTL — served
+// while a write holds the tree (answerWithout keeps a cached snapshot
+// that no Invalidate has touched yet, whatever its age), which would break
+// the bound.
 func exporterResolvedFor(r *http.Request, d *Deps, tenantID string) *[]cfg.ResolvedThreshold {
 	snap, err := d.SearchCache.snapshot(r.Context(), d.ConfigDir)
 	if err != nil {
 		slog.Warn("tenant GET: no conf.d snapshot to read the exporter's rows from", "tenant", tenantID, "error", err)
+		return nil
+	}
+	if time.Since(snap.loadedAt) >= d.SearchCache.maxAge() {
 		return nil
 	}
 	rows, ok := snap.exporterRows(tenantID)

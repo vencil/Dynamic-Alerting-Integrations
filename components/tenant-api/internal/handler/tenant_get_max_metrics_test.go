@@ -52,7 +52,7 @@ func TestGetTenantHonoursRootMaxMetricsPerTenant(t *testing.T) {
 			t.Parallel()
 			configDir := setupConfigDir(t, maxMetricsTree(tc.capLine, tc.keys))
 			detail := getTenantDetail(t, &Deps{ConfigDir: configDir}, "tx")
-			if got := len(detail.Resolved); got != tc.wantRows {
+			if got := len(rowsOf(detail.Resolved)); got != tc.wantRows {
 				t.Errorf("resolved_thresholds has %d rows, want %d (the cap /metrics applies)", got, tc.wantRows)
 			}
 			// The tenant's own override sorts inside every cut here, so the
