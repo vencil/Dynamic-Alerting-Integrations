@@ -217,8 +217,11 @@ type TreeFile struct {
 	// its stat unchanged — git's "racily clean" file. ⛔ Such a file NEVER
 	// takes the mtime fast-path on the next scan: that scan reads it again,
 	// and only a read made once the mtime is past the guard (this flag
-	// false) lets a later scan reuse it. Each file pays at most one extra
-	// read after it last changed. False on a reused file: the read it
+	// false) lets a later scan reuse it. Scans inside the guard read the
+	// file anyway (the fast-path never applies there), so the cost over the
+	// fast-path before #4632 is one read per change: the first scan past the
+	// guard, provided that scan becomes the next one's prior (the exporter's
+	// quiet tick: adoptQuietScan). False on a reused file: the read it
 	// carries was judged outside the guard.
 	ReadInsideGuard bool
 }
