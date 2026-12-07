@@ -2895,7 +2895,7 @@ def _kustomize_carrier_files(
         (`_KustomizeAnswers.nested`, `_gen_kustomize_base`).
       * a name that can never be a ConfigMap key (`db b.yaml`, `a=b.yaml`,
         `#h.yaml`) — `configmap_key_problem`, the ONE transcription of k8s
-        `IsConfigMapKey`, shared with `configmap_assemble`.
+        `IsConfigMapKey` (da-guard's Go copy is `confdmount`).
     A config-NAMED entry nothing can be read from (a broken symlink, a
     `db-x.yaml/` directory) is not left out here: `_plan_confd` refused the
     tree before any write (#3206), so none can be in it.
@@ -4054,7 +4054,7 @@ def _conflict_row(c: _Conflict, is_zh: bool) -> str:
                 f"--tenants too (if init should generate it).")
     if c.kind == 'keys':
         # The reasons are da-guard confd-encode's (pkg/confdmount), shared
-        # with configmap_assemble — not re-worded here.
+        # with `da-guard confd-split` — not re-worded here.
         return ((f"`--deploy kustomize` 把 conf.d 子目錄裡的檔以路徑編碼的 key "
                  f"放進 ConfigMap（`/` 寫成 `..`，#4266），下列路徑做不成那樣的 "
                  f"key，請改名：\n" if is_zh else

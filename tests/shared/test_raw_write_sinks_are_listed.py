@@ -249,10 +249,6 @@ REGISTERED: dict[str, dict[str, int]] = {
         "check_commit_msg os.fdopen [scratch]": 1,
         "check_commit_msg tempfile.mkstemp [scratch]": 1,
     },
-    "scripts/ops/configmap_assemble.py": {
-        # ADR-042: the snapshot kubectl reads, under its own TemporaryDirectory.
-        "assemble_split os.fdopen [scratch]": 1,
-    },
     "scripts/ops/fuse_plumbing_commit.py": {
         "plumbing_commit .mkdir [state]": 1,
         "plumbing_commit .write_text [state]": 1,

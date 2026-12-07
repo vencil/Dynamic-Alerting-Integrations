@@ -76,10 +76,11 @@ SPECS = [
         binary_name="da-guard",
         binary_flag="--da-guard-binary",
         env_var="DA_GUARD_BINARY",
-        subcommands=("defaults-impact", "served-values", "effective"),
+        subcommands=("defaults-impact", "served-values", "effective", "confd-split"),
         pass_subcommand=False,
         sample_flags=("--config-dir", "/tmp/conf.d"),
-        help_regexes=(r"guard", r"defaults-impact", r"served-values", r"effective"),
+        help_regexes=(r"guard", r"defaults-impact", r"served-values", r"effective",
+                      r"confd-split"),
         passthrough_samples=(
             (
                 "defaults-impact",
@@ -100,8 +101,13 @@ SPECS = [
                 "effective",
                 ("--config-dir", "/conf.d"),
             ),
+            (
+                "confd-split",
+                ("--config-dir", "/conf.d", "--out-dir", "/out",
+                 "--name", "cfg", "--namespace", "ns"),
+            ),
         ),
-        forwarded_subcommands=("served-values", "effective"),
+        forwarded_subcommands=("served-values", "effective", "confd-split"),
     ),
     ShimSpec(
         id="parser",

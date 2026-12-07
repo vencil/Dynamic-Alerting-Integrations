@@ -249,7 +249,7 @@ func logProjIO(sf stateFlags, cmName, cmNS, outName, outNS string, newClient fun
 }
 
 // confdSource reads conf.d from the named ConfigMap (each data key one file
-// of a flat tree, as `make configmap-assemble` builds it) or from dir.
+// of a flat tree; ADR-042's shards are not read yet, #4477) or from dir.
 func confdSource(cmName, cmNS, dir string, newClient func() (kubernetes.Interface, error)) (func(context.Context) (*cfg.ThresholdConfig, error), error) {
 	if cmName == "" {
 		if dir == "" {

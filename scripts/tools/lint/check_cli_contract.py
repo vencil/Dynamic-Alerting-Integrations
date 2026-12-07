@@ -164,7 +164,7 @@ _IMAGE_REF = re.compile(r"^(?:[\w.-]+/)*da-tools(?:[:@][^\s\\]+)?$")
 # versioned spellings were not recognised at all).
 _PY_INTERPRETER = re.compile(r"^(?:python(?:\d+(?:\.\d+)?)?|py)$")
 # Any repository script (`scripts/tools/`, `scripts/ops/`, …): the docs
-# teach `python3 scripts/ops/configmap_assemble.py` as well (#4466).
+# teach scripts outside `scripts/tools/` as well (#4466).
 _SCRIPT_TREE = "scripts/"
 _REDIRECT = re.compile(r"^(\d*>|<)")
 # argparse's own `_negative_number_matcher`: `-1` and `-.5` are values, `-1d`

@@ -94,8 +94,8 @@ ANNOTATION_TOTAL_LIMIT_BYTES = 256 * 1024
 #: applied server-side only — a client-side apply stores the whole object in
 #: `last-applied-configuration` and fails at ANNOTATION_TOTAL_LIMIT_BYTES,
 #: a quarter of the data limit — so both producers of it (`make
-#: configmap-assemble` and the kustomize base `da-tools init --deploy
-#: kustomize` writes) put this on the object, and `gitops-check
+#: configmap-assemble`, i.e. `da-guard confd-split`, and the kustomize base
+#: `da-tools init --deploy kustomize` writes) put this on the object, and `gitops-check
 #: --kustomize-base` refuses a base without it.
 #: #4477: how the threshold-config ConfigMap is applied, the one form every
 #: remedy prints. Server-side, so no last-applied annotation (256 KiB) caps
@@ -112,9 +112,9 @@ def configmap_data_overflow(sizes: "dict[str, int]") -> "list[tuple[str, int]] |
     """The ConfigMap size rule (CONFIGMAP_DATA_LIMIT_BYTES) for values of
     *sizes* bytes, by key: None when their sum is within it, else the
     largest OVERFLOW_NAMED (key, bytes), largest first — what a refusal
-    names, since the API server's own refusal names no key. The one
-    judgement `make configmap-assemble` and `gitops-check --kustomize-base`
-    share (#4477)."""
+    names, since the API server's own refusal names no key. Asked by
+    `gitops-check --kustomize-base` (#4477); `make configmap-assemble` is
+    `da-guard confd-split`, whose shards stop at 512 KiB each (ADR-042)."""
     if sum(sizes.values()) <= CONFIGMAP_DATA_LIMIT_BYTES:
         return None
     return sorted(sizes.items(), key=lambda kv: (-kv[1], kv[0]))[:OVERFLOW_NAMED]

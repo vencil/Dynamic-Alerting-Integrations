@@ -1223,28 +1223,6 @@ ROWS: list[Row] = [
       env=lambda c: _bench_kubectl_env(c.tmp),
       readers=lambda c, out: [["cleanup", "--state-file", str(out)]],
       shapes=("missing_parent", "parent_is_file", "target_is_dir")),
-    R("../ops/configmap_assemble.py", "--output", "file", "artifact",
-      lambda c, out: ["--config-dir", str(_jsc.SEED_CONF_D), "--output", str(out)],
-      reach="in-repo try-local seed conf.d through a stand-in `kubectl` that "
-            "builds the ConfigMap from --from-file (test_configmap_assemble's)",
-      out_name="configmap.yaml",
-      env=lambda c: _kubectl_shim_env(c.tmp),
-      shapes=("parent_is_file", "target_is_dir")),
-    # ADR-042: `--split-dir` writes two artifacts, judged together before
-    # either is written (`write_repo_artifacts`), so each blocked in turn
-    # proves the other is not written alone.
-    R("../ops/configmap_assemble.py", "--split-dir", "dir", "artifact",
-      lambda c, out: ["--config-dir", str(_jsc.SEED_CONF_D), "--split-dir", str(out)],
-      reach="same seed conf.d and stand-in `kubectl`, one call per shard",
-      env=lambda c: _kubectl_shim_env(c.tmp),
-      shapes=("parent_is_file", "target_is_file")),
-    *[R("../ops/configmap_assemble.py", "--split-dir", "dir", "artifact",
-        lambda c, out: ["--config-dir", str(_jsc.SEED_CONF_D), "--split-dir", str(out)],
-        reach=f"same; {_artefact} is blocked, so the joint judgement refuses both",
-        env=lambda c: _kubectl_shim_env(c.tmp),
-        shapes=("artifact_is_dir",),
-        artifact=_artefact, variant=_artefact)
-      for _artefact in ("configmaps.yaml", "values.yaml")],
     # ── scripts/dx: the two index generators rewrite a sentinel block INSIDE
     # --target, so the target is read before it is written and must already
     # be a document holding the two sentinel lines.
@@ -1376,24 +1354,6 @@ def _empty_file(tmp: Path) -> Path:
     p = tmp / "empty-input.jsonl"
     p.write_text("", encoding="utf-8")
     return p
-
-
-def _kubectl_shim_env(tmp: Path) -> dict[str, str]:
-    """PATH with test_configmap_assemble's stand-in `kubectl` first (it builds
-    the ConfigMap YAML from `--from-file`), plus the opt-in the tool wants
-    before it reads a conf.d inside the repo."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "_cmasm_tests", REPO_ROOT / "tests" / "ops" / "test_configmap_assemble.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    bindir = tmp / "kubectl-shim"
-    bindir.mkdir(parents=True, exist_ok=True)
-    exe = bindir / "kubectl"
-    exe.write_text(mod._SHIM.format(python=sys.executable), encoding="utf-8")
-    exe.chmod(0o755)
-    return {"PATH": f"{bindir}{os.pathsep}{os.environ.get('PATH', '')}",
-            "ALLOW_SAMPLE_CONFDIR": "1"}
 
 
 def _files_under(scope: Path) -> frozenset[str]:
@@ -2205,10 +2165,6 @@ RAW_UNDER_OUT: dict[Key, tuple[str, tuple[str, ...]]] = {
 EXTERNAL_READERS: dict[Key, str] = {
     ("ops/generate_alertmanager_routes.py", "-o/--output"):
         "Alertmanager loads it as its configuration (owner 2026-11-15)",
-    ("../ops/configmap_assemble.py", "--output"):
-        "kubectl applies it as the ConfigMap manifest (owner 2026-10-24)",
-    ("../ops/configmap_assemble.py", "--split-dir"):
-        "kubectl applies configmaps.yaml and helm reads values.yaml (ADR-042, owner 2026-12-06)",
     ("lint/trufflehog_to_sarif.py", "--output"):
         "github/codeql-action/upload-sarif uploads it whole to Code Scanning "
         "(secret-scan.yml; owner 2026-11-28)",
@@ -2239,8 +2195,6 @@ VIA_OTHER_CLASS: dict[Key, str] = {
 SPAWNS: dict[Key, tuple[str, ...]] = {
     ("../ops/bench_synth_tenants.py", "--state-file"): ("da-guard", "kubectl"),
     ("../ops/workflow_path_filter.py", "--out"): ("git",),
-    ("../ops/configmap_assemble.py", "--output"): ("da-crdecode", "da-guard", "da-read", "kubectl", "python"),
-    ("../ops/configmap_assemble.py", "--split-dir"): ("da-crdecode", "da-guard", "da-read", "kubectl", "python"),
     # #4264: the compiled rules are compared as Prometheus prints them (da-read).
     ("dx/compile_custom_alerts.py", "--out"): ("da-guard", "da-read"),
     ("dx/describe_tenant.py", "-o/--output"): ("da-guard",),

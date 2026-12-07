@@ -367,6 +367,37 @@ func TestConfdSplit_Refusals(t *testing.T) {
 	}
 }
 
+// Entries named like a config file that are no file (the walk's NotFiles):
+// a directory, a dangling link. Shipped without them, a green run would
+// deploy a tree missing those tenants; they are refused, each named.
+func TestConfdSplit_ConfigNamedEntriesThatAreNoFileAreRefused(t *testing.T) {
+	t.Parallel()
+	root := writeTree(t, map[string]string{"t-a.yaml": tenantFile("t-a")})
+	if err := os.Mkdir(filepath.Join(root, "t-dir.yaml"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(root, "t-link.yaml")); err != nil {
+		t.Skipf("cannot create a symlink here: %v", err)
+	}
+	rc, _, errOut, out := splitRun(t, root)
+	if rc != exitCallerErr || !strings.Contains(errOut, "t-dir.yaml:") || !strings.Contains(errOut, "t-link.yaml:") {
+		t.Fatalf("rc=%d (want %d) stderr=%s", rc, exitCallerErr, errOut)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatalf("out-dir exists after a refusal: %v", err)
+	}
+}
+
+// A tree with only _defaults.yaml is not the empty tree the "no config
+// file" refusal is for: it ships (platform defaults before any tenant).
+func TestConfdSplit_ADefaultsOnlyTreeShips(t *testing.T) {
+	t.Parallel()
+	rc, got, errOut, _ := splitRun(t, writeTree(t, map[string]string{"_defaults.yaml": "defaults:\n  x: 1\n"}))
+	if rc != exitOK || got.Files != 1 || len(got.ConfigMaps) != 1 {
+		t.Fatalf("rc=%d got=%+v stderr=%s", rc, got, errOut)
+	}
+}
+
 // A link to the tree is the tree: an out-dir that does not exist yet,
 // reached through either side's link, is still refused.
 func TestConfdSplit_OutDirThroughALinkIsStillInside(t *testing.T) {

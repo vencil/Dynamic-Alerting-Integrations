@@ -9,9 +9,8 @@ Devices, FIFOs and fd 1's file are not decidable from the string; the write
 
 ⚠️ The list is the flags that declare it, written out (as in
 ``test_output_dir_flag``). Every one must be an ``artifact`` file row of the
-write gate; the other artifact rows (``configmap_assemble --output``,
-``state-reconcile --manifest-path``) do not declare it yet, and this file
-holds them to nothing.
+write gate; the other artifact row (``state-reconcile --manifest-path``) does not
+declare it yet, and this file holds it to nothing.
 """
 from __future__ import annotations
 
@@ -30,7 +29,6 @@ from test_output_path_write_failure import ROWS, TOOLS_DIR, Ctx
 ARTIFACT_FILE_FLAGS = [
     ("dx/compile_custom_alerts.py", "--out"),  # #3982, owner 2026-11-18
     ("dx/generate_tenant_metadata.py", "--output"),  # #3982, owner 2026-11-18
-    ("../ops/configmap_assemble.py", "--output"),  # #3107 ④, owner 2026-10-24
     ("ops/state_reconcile.py", "--manifest-path"),  # #3107 ④, owner 2026-11-15
     ("ops/generate_alertmanager_routes.py", "-o/--output"),
     ("lint/trufflehog_to_sarif.py", "--output"),  # #3981, owner 2026-11-28
@@ -139,7 +137,7 @@ def test_dot_dash_is_a_file_called_dash(tool, flag, tmp_path):
     ctx = Ctx(tmp_path, "http://127.0.0.1:1")
     argv = ["./-" if a == str(marker) else a for a in row.build(ctx, marker)]
     env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
-    if row.env is not None:  # a row's fake executable (configmap_assemble's kubectl)
+    if row.env is not None:  # a row's fake executable on PATH
         if os.name == "nt":  # as the write gate's `_run`: a POSIX launcher
             pytest.skip(f"{row.id}: its fake executable is a POSIX launcher")
         env.update(row.env(ctx))

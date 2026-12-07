@@ -3,7 +3,7 @@
 
 #3107: the one atomic writer. It moved here from ``scripts/tools/dx/`` so
 the da-tools image ships it (``state-reconcile`` rewrites its manifest
-atomically there; ``configmap-assemble``, run from the repo, does too);
+atomically there);
 ``_lib_output.write_repo_artifact`` is its entry point.
 
 Long-running regen tools (``generate_doc_map.py``, ``generate_tool_map.py``,
@@ -517,7 +517,7 @@ def atomic_write_text(
     """Write *content* to *path* so an interrupted run keeps the old file.
 
     *atomic_only* (#3107, for an artifact a consumer must never see half of —
-    configmap-assemble's manifest, state-reconcile's): never fall back to
+    state-reconcile's manifest): never fall back to
     the in-place write. A hard-linked file or one owned by someone else is
     replaced anyway (the name gets a new inode, as the tools' own
     tmp+replace did before the shared writer); a directory that cannot take

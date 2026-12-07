@@ -1635,8 +1635,8 @@ def _stand_in(name: Any) -> str:
 
 # ── ConfigMap key legality (#1796; shared since #1791) ────────────────
 #
-# ⛔ ONE copy. `configmap_assemble` (ops, repo layout) and `init_project`'s
-# kustomize base (tools, flat da-tools image layout) need it through
+# ⛔ ONE copy. `init_project`'s kustomize base (tools, flat da-tools image
+# layout) needs it through
 # `_lib_confd` (which re-exports it under this name), and `shown_file` below
 # judges a conf.d path segment by it (#3703). It lives here, not in
 # `_lib_confd`, because this module ships in every image that ships

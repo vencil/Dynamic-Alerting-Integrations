@@ -91,7 +91,7 @@
           "description": "Typed by the guard in templates/_helpers.tpl (a ConfigMap name)."
         },
         "configMaps": {
-          "description": "ADR-042: the ConfigMap names the assembler's --split-dir values.yaml lists, mounted as one projected volume. The guard in templates/_helpers.tpl refuses a non-list, an empty or non-string entry, a repeated name, and the list together with existingConfigMap.",
+          "description": "ADR-042: the ConfigMap names the values.yaml of `da-guard confd-split` lists, mounted as one projected volume. The guard in templates/_helpers.tpl refuses a non-list, an empty or non-string entry, a repeated name, and the list together with existingConfigMap.",
           "type": ["array", "null"],
           "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
