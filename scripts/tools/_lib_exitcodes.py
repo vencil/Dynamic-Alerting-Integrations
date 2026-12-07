@@ -291,7 +291,9 @@ def _lossy_stderr() -> None:
     its finalizer cannot close the raw stream written through."""
     global _ORIGINAL_STDERR, _stderr_lost
     err = sys.stderr
-    if err is None or err is not sys.__stderr__ or type(err) is not io.TextIOWrapper:
+    filtered = getattr(err, "_da_filtered", False)  # _lib_compat was imported first (#4626)
+    if (err is None or err is not sys.__stderr__
+            or not (filtered or type(err) is io.TextIOWrapper)):
         return
     buffer = err.buffer
     raw = getattr(buffer, "raw", buffer)
@@ -309,10 +311,13 @@ def _lossy_stderr() -> None:
     if isinstance(buffer, io.BufferedWriter):
         lossy = io.BufferedWriter(lossy)
     _ORIGINAL_STDERR = err
-    wrapper = io.TextIOWrapper(
-        lossy, encoding=err.encoding, errors=err.errors,
-        newline="\n",  # as sanitize_std_fds' own streams (.gitattributes: eol=lf)
-        line_buffering=err.line_buffering, write_through=err.write_through)
+    if filtered:  # stays filtered, its state carried
+        wrapper = err._da_refilter(lossy)
+    else:  # _lib_compat, imported at the end of this module, filters it
+        wrapper = io.TextIOWrapper(
+            lossy, encoding=err.encoding, errors=err.errors,
+            newline="\n",  # as sanitize_std_fds' own streams (.gitattributes: eol=lf)
+            line_buffering=err.line_buffering, write_through=err.write_through)
     wrapper.mode = "w"  # as the interpreter's own (create_stdio); `name` comes from the raw
     sys.stderr = sys.__stderr__ = wrapper
 
@@ -930,6 +935,9 @@ def _write_document(text: str) -> None:
     if not isinstance(raw, io.RawIOBase):
         print(text, end="")
         return
+    # Past the text layer, so through its filter here (#4626).
+    if getattr(out, "_da_filtered", False):
+        text = out._da_filter(text)
     view = memoryview(text.encode(out.encoding, out.errors or "strict"))
     while view:
         taken = raw.write(view)

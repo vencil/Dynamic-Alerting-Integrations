@@ -1,0 +1,162 @@
+"""The output filter `_lib_compat` installs on stdout and stderr (#4626).
+
+Every write of a tool goes through one text-layer filter: C0 (but TAB and
+LF), DEL and C1 print as `?`; under GitHub Actions a line the runner would
+read as a workflow command is not one. Each case runs a fresh interpreter,
+because the filter is installed at import on the interpreter's own streams
+(pytest's capture is a stream it leaves alone).
+
+What a tool prints against a hostile Prometheus, per recipe and in both
+output modes, is tests/shared/test_transport_errors_guard.py's.
+"""
+from __future__ import annotations
+
+import ast
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from _gha_runner import legacy_commands, runner_commands  # noqa: E402  (tests/shared on sys.path)
+
+REPO = Path(__file__).resolve().parents[2]
+TOOLS = REPO / "scripts" / "tools"
+
+#: Code points no output may carry once filtered.
+UNPRINTABLE = {chr(c) for c in (*range(0x20), *range(0x7f, 0xa0))} - {"\t", "\n"}
+
+HOSTILE = (
+    "ok 中文一 ✓\n"                       # CJK: continuation bytes 0x80–0x9F
+    "bad\x1b]0;PWNED\x07\x1b[2J\x9b2J\x7f\r\n"
+    "::error::forged\n"
+    "  　::add-mask::x\n"              # Unicode white space first
+    "a ##[error]legacy\n"
+)
+
+
+def _run(code: str, *, gha: bool, encoding: str = "utf-8") -> subprocess.CompletedProcess:
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"}
+    if gha:
+        env["GITHUB_ACTIONS"] = "true"
+    env["PYTHONIOENCODING"] = encoding
+    prelude = f"import sys; sys.path.insert(0, {str(TOOLS)!r})\n"
+    return subprocess.run([sys.executable, "-c", prelude + code], capture_output=True,
+                          env=env, timeout=60, check=False)
+
+
+def _clean(text: str) -> None:
+    assert not UNPRINTABLE & set(text), repr(text)
+    assert runner_commands(text) == [], repr(text)
+    assert legacy_commands(text) == [], repr(text)
+
+
+@pytest.mark.parametrize("first", ["_lib_compat", "_lib_exitcodes"])
+@pytest.mark.parametrize("chunk", [1, 3, 10_000])
+def test_no_control_and_no_command_reaches_either_stream(first, chunk):
+    """Written a character at a time, three at a time, or whole; to stdout
+    and to stderr; whichever carrier lib is imported first."""
+    proc = _run(
+        f"import {first}, _lib_exitcodes\n"
+        f"h = {HOSTILE!r}\n"
+        f"for s in (sys.stdout, sys.stderr):\n"
+        f"    for i in range(0, len(h), {chunk}): s.write(h[i:i + {chunk}])\n",
+        gha=True)
+    assert proc.returncode == 0, proc.stderr
+    for raw in (proc.stdout, proc.stderr):
+        text = raw.decode("utf-8")
+        _clean(text)
+        assert "ok 中文一 ✓" in text
+
+
+def test_outside_github_actions_only_controls_are_replaced():
+    proc = _run(f"import _lib_compat\nprint({HOSTILE!r}, end='')", gha=False)
+    text = proc.stdout.decode("utf-8")
+    assert not UNPRINTABLE & set(text)
+    assert "​" not in text
+    assert "::error::forged" in text  # a plain line where nothing parses it
+
+
+def test_workflow_command_is_the_one_way_past_it():
+    proc = _run(
+        "import _lib_compat\n"
+        "sys.stdout.write('mid-line')\n"
+        "_lib_compat.workflow_command('error', 'one\\n::warning::two', title='t')\n"
+        "_lib_compat.workflow_command('notice', 'n', file=sys.stderr)\n",
+        gha=True)
+    out, err = proc.stdout.decode("utf-8"), proc.stderr.decode("utf-8")
+    assert runner_commands(out) == [("error", {"title": "t"}, "one\n::warning::two")]
+    assert out.startswith("mid-line\n")  # put on a line of its own
+    assert runner_commands(err) == [("notice", {}, "n")]
+
+
+def test_the_streams_stay_what_the_tools_rely_on():
+    """Lossy stderr (#3599) kept under the filter; `__stdout__`/`__stderr__`
+    the same objects; the interpreter's encoding and errors kept."""
+    proc = _run(
+        "import _lib_compat, _lib_exitcodes as e\n"
+        "assert e._lossy_raw() is not None\n"
+        "assert sys.stdout is sys.__stdout__ and sys.stderr is sys.__stderr__\n"
+        "assert sys.stdout._da_filtered and sys.stderr._da_filtered\n"
+        "print(sys.stdout.encoding, sys.stdout.errors)\n",
+        gha=True, encoding="cp950")
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.decode().split() == ["cp950", "backslashreplace"]
+
+
+def test_a_legacy_console_encoding_is_filtered_as_text():
+    """cp950 encodes U+009B as a single byte 0x9B: filtered as text, it
+    never gets there; CJK the console can encode passes."""
+    proc = _run(f"import _lib_compat\nprint({'中文' + chr(0x9b) + '[2J'!r})", gha=False,
+                encoding="cp950")
+    assert proc.stdout == "中文?[2J\n".encode("cp950")
+
+
+def test_writes_past_the_text_layer_go_through_it():
+    proc = _run(
+        "import _lib_compat, _lib_exitcodes as e\n"
+        f"e._write_document({HOSTILE!r})\n"
+        f"_lib_compat.write_output_bytes({HOSTILE!r}.encode('utf-8', 'surrogateescape') + b'\\xff\\n')\n",
+        gha=True)
+    assert proc.returncode == 0, proc.stderr
+    _clean(proc.stdout.decode("utf-8", "replace").replace("�", ""))
+    assert proc.stdout.endswith(b"\xff\n")  # a byte that does not decode passes as it came
+
+
+# ── Gate: nothing writes to the interpreter's streams past the text layer
+
+_STREAMS = {"stdout", "stderr", "__stdout__", "__stderr__"}
+#: The modules that own the text layer and route their byte writes through it.
+_OWNERS = {"scripts/tools/_lib_compat.py", "scripts/tools/_lib_exitcodes.py"}
+
+
+def stream_buffer_uses(source: str) -> list[int]:
+    """Lines reading ``sys.<stream>.buffer`` (a write there skips the filter)."""
+    return sorted(
+        node.lineno for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Attribute) and node.attr == "buffer"
+        and isinstance(node.value, ast.Attribute) and node.value.attr in _STREAMS
+        and isinstance(node.value.value, ast.Name) and node.value.value.id == "sys")
+
+
+def test_the_scanner_sees_a_planted_buffer_write():
+    assert stream_buffer_uses(
+        "import sys\nsys.stdout.buffer.write(b'x')\nb = sys.__stderr__.buffer\n"
+        "# sys.stdout.buffer in a comment\nx = io.TextIOWrapper(f.buffer)\n") == [2, 3]
+
+
+def test_no_write_past_the_filter():
+    offenders = []
+    for top in ("scripts", "components"):
+        for path in sorted((REPO / top).rglob("*.py")):
+            rel = path.relative_to(REPO).as_posix()
+            if ("tests" in path.relative_to(REPO).parts or path.name.startswith("test_")
+                    or "node_modules" in rel or rel in _OWNERS):
+                continue
+            lines = stream_buffer_uses(path.read_text(encoding="utf-8"))
+            if lines:
+                offenders.append(f"{rel}:{','.join(map(str, lines))}")
+    assert not offenders, (
+        "a write to sys.stdout/sys.stderr's buffer skips the output filter (#4626); "
+        "use _lib_compat.write_output_bytes:\n  " + "\n  ".join(offenders))

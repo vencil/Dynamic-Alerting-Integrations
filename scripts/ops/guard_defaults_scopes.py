@@ -119,6 +119,7 @@ from pathlib import PurePosixPath
 # #3579: the run() exit (_lib_exitcodes, with _lib_compat) lives in scripts/tools/.
 # Appended, so a copy beside this file (one directory holding all three) wins.
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "tools"))
+import _lib_compat  # noqa: E402  (#4626: write_output_bytes; installs the output filter)
 
 CONF_D = "conf.d"
 EXIT_QUOTED_INPUT = 2
@@ -598,9 +599,9 @@ def main(argv: list[str] | None = None) -> int:
     # strictly (UnicodeEncodeError on a surrogate) and, on Windows, would turn
     # every `\n` into `\r\n` — the consuming `while IFS=$'\t' read -r` then
     # carries a CR into the scope it hands da-guard.
+    # Through the output filter (#4626), which decodes and encodes it the same way.
     payload = "".join(lines).encode("utf-8", errors="surrogateescape")
-    sys.stdout.buffer.write(payload)
-    sys.stdout.buffer.flush()
+    _lib_compat.write_output_bytes(payload, encoding="utf-8")
     return 0
 
 
