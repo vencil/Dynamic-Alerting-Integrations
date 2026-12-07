@@ -152,7 +152,10 @@ def _last_line(text: str) -> str:
 #: context, holds a bad certificate, URL or token file, or still uses a
 #: removed `auth-provider`. Classifying the answer, not the failures, is what
 #: keeps an unlisted failure out of exit 1.
-_CLUSTER_ANSWER = "Error from server"
+_CLUSTER_ANSWER = re.compile(
+    # #4621 review: a group-version's discovery that fails with a 5xx/403
+    # reads as a resource type the server does not have — its answer too
+    r'Error from server\b|error: the server doesn\'t have a resource type ')
 
 #: The one answer from the cluster that is the caller's environment: RBAC, in
 #: the authorizer's own words, `Error from server (Forbidden): <resource>[
@@ -190,21 +193,34 @@ ENVIRONMENT_FAILURE_TEXT = {
 
 #: client-go's log line (klog's header: severity, MMDD, time, pid, file:line]).
 #: A value with a line break is logged as `key=<`, its lines indented by a
-#: tab, closed by a line ` >`.
+#: tab, closed by a line ` >` — a value is over at the first line that is
+#: neither: one never closed must not take kubectl's own message with it.
 _KLOG_LINE = re.compile(r"[IWEF]\d{4} \d{2}:\d{2}:\d{2}\.\d+\s+\d+ \S+:\d+\] ")
+
+
+def _split_lines(stderr: str) -> "tuple[list[str], int]":
+    """*stderr* without client-go's log lines, multi-line values included,
+    and how many of those lines came before the last log line."""
+    lines, in_value, before_last_log = [], False, 0
+    for line in (stderr or "").replace("\r\n", "\n").split("\n"):
+        if in_value:
+            if line == " >":
+                in_value = False
+                continue
+            if line.startswith("\t"):
+                continue
+            in_value = False
+        if _KLOG_LINE.match(line):
+            in_value = line.endswith("=<")
+            before_last_log = len(lines)
+        else:
+            lines.append(line)
+    return lines, before_last_log
 
 
 def _own_lines(stderr: str) -> "list[str]":
     """*stderr* without client-go's log lines, multi-line values included."""
-    lines, in_value = [], False
-    for line in (stderr or "").replace("\r\n", "\n").split("\n"):
-        if in_value:
-            in_value = line != " >"
-        elif _KLOG_LINE.match(line):
-            in_value = line.endswith("=<")
-        else:
-            lines.append(line)
-    return lines
+    return _split_lines(stderr)[0]
 
 
 def kubectl_message(stderr: str, limit: int = 4000) -> str:
@@ -222,9 +238,16 @@ def environment_failure(stderr: str) -> Optional[str]:
     not RBAC). Otherwise ``forbidden`` (RBAC), the kind kubectl's own
     message names (`ENVIRONMENT_FAILURES`, its last line matching first:
     kubectl writes it last) or ``no_answer``. For a command whose only
-    answers from the cluster are API statuses, as `kubectl delete` is."""
-    lines = _own_lines(stderr)
-    answer = next((line for line in lines if line.startswith(_CLUSTER_ANSWER)), None)
+    answers from the cluster are API statuses, as `kubectl delete` is.
+
+    Read after client-go's last log line: before it, a credential plugin's
+    own stderr may stand, which client-go prints before each attempt — a
+    plugin that runs `kubectl` itself may print `Error from server …` there
+    (#4621 review). Residual: a plugin that succeeds writes no log line, so
+    its stderr stays in front of kubectl's message."""
+    lines, start = _split_lines(stderr)
+    lines = lines[start:]
+    answer = next((line for line in lines if _CLUSTER_ANSWER.match(line)), None)
     if answer is not None:
         return "forbidden" if _RBAC_REFUSAL.match(answer) else None
     for line in reversed(lines):
