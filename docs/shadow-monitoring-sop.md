@@ -341,7 +341,7 @@ done
 ```
 <!-- image-caveat: v2.9.0 — v2.9.0 映像的 cutover 沒有 --config-dir，第 3、4 步仍是 kubectl label … migration_status- -->
 
-`--config-dir` 收 conf.d 根目錄。第 3 步寫進宣告該租戶的那一個租戶檔（產生器先合併根目錄平台檔的 `tenants:`、再以租戶自己的檔覆蓋），根目錄平台檔不動；找不到這個檔、有兩個以上的檔宣告它、或寫入被 da-guard 拒絕，都在任何 `kubectl` 步驟之前以結束碼 2 點名、什麼都不寫。`kubectl` 步驟失敗時，沒得到叢集的回答（連不上、憑證不被接受、kubeconfig 不能用）或叢集回答的是 RBAC 拒絕這次身分，是結束碼 2（呼叫端環境，與 Prometheus 連不上相同）；叢集有回答的拒絕（admission webhook 或 ValidatingAdmissionPolicy，即使回的是 403；5xx）是結束碼 1。兩者都印出失敗的步驟與回滾指引（[#4621](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4621)）。readiness 只收同一個租戶的，所以批次切換時每個租戶各自一份 `cutover-readiness.json`。
+`--config-dir` 收 conf.d 根目錄。第 3 步寫進宣告該租戶的那一個租戶檔（產生器先合併根目錄平台檔的 `tenants:`、再以租戶自己的檔覆蓋），根目錄平台檔不動；找不到這個檔、有兩個以上的檔宣告它、或寫入被 da-guard 拒絕，都在任何 `kubectl` 步驟之前以結束碼 2 點名、什麼都不寫。`kubectl` 步驟失敗時，沒得到叢集的回答（連不上、憑證不被接受、kubeconfig 不能用）或叢集回答的是 RBAC 拒絕這次身分，是結束碼 2（呼叫端環境，與 Prometheus 連不上相同）；叢集有回答的拒絕（admission webhook 或 ValidatingAdmissionPolicy，即使回的是 403；5xx）是結束碼 1（以 `reason: Unauthorized` 拒絕的 VAP 除外：`kubectl` 把它印成 `You must be logged in`，與憑證被拒分不出來，是 `2`）。兩者都印出失敗的步驟與回滾指引（[#4621](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4621)）。readiness 只收同一個租戶的，所以批次切換時每個租戶各自一份 `cutover-readiness.json`。
 
 **`--force` 的使用時機：**
 
