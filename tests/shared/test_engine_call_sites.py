@@ -33,18 +33,21 @@ of :data:`NOT_ENGINES`, so a new engine cannot be adopted unseen.
 One way to start a process: the shell-string and classification checks
 know a launch only as a call ``subprocess.<run|Popen|check_output|
 check_call|call>(...)``, so every other reference to a function that starts
-one is red in the gated trees (#4638), however it is spelled: another
+one is red in the gated trees (#4638), in the spellings Python code uses
+plainly: another
 ``subprocess`` function (``getoutput``), ``os`` / ``posix`` ``system``,
 ``popen``, ``exec*``, ``spawn*``, ``posix_spawn*``, ``asyncio.
-create_subprocess_*``, ``pty.spawn``, a loop's ``subprocess_exec`` /
+create_subprocess_*`` and ``asyncio.subprocess``, ``pty.spawn``, a loop's ``subprocess_exec`` /
 ``subprocess_shell`` — called, imported by name, or taken as a value
 (``f = os.system``, ``runner=subprocess.run``, ``getattr(os, "system")``);
 and any of those modules under another name (``import os as o``, ``sp =
 subprocess``, passed as an argument) or star-imported. Importing anything
 else by name (``from subprocess import PIPE``), a type annotation and
-``getattr(os, "O_NOFOLLOW")`` are fine. An injection seam kept on purpose
-is listed in :data:`LAUNCH_SEAMS` with why; route anything else through
-``_lib_engine`` or the call above.
+``getattr(os, "O_NOFOLLOW")``, ``hasattr`` and ``isinstance`` / ``cast``
+are fine. An injection seam kept on purpose is listed in
+:data:`LAUNCH_SEAMS` with how many references and why; in its module every
+literal argv passed to any call must name a classified binary. Route
+anything else through ``_lib_engine`` or the call above.
 
 Known blind spots (by construction, not oversights): a binary name reaching
 ``which`` / argv through a function argument, an attribute or another module
@@ -53,9 +56,12 @@ literal (``f"{tool} x"``, ``f"{HELM!r} x"``, ``f"{HELM:>4} x"``, ``cmd``
 built elsewhere); a launch module bound under a local name never imported
 as it (a parameter called ``os``); an engine run inside ``docker run <image>`` (the image,
 not the argv head, names it); ``.sh`` wrappers; a launch through another
-module's helper (``_lib_engine.run``, ``multiprocessing``); a module or
-function reached without naming its module (``__import__``,
-``importlib``, ``sys.modules``). Those are left to the tools' own tests.
+module's helper (``_lib_engine.run``, ``multiprocessing``,
+``webbrowser``); a module or function reached without naming it
+(``__import__``, ``importlib``, ``sys.modules``, ``os.__dict__[...]``) or
+through an attribute of the function (``subprocess.run.__call__`` — the
+exemption that lets ``Popen.__init__`` be patched); a launch module's
+function bound to another name inside a seam's module beyond its count. Those are left to the tools' own tests.
 """
 from __future__ import annotations
 
@@ -89,6 +95,8 @@ NOT_ENGINES: dict[str, str] = {
     "npm": "package installer, not a verdict engine (lint_jsx_babel installed "
            "@babel/standalone with it until #3669; no caller left)",
     "openssl": "key generation (federation_keygen), not a lint verdict",
+    "cosign": "image signing in release_publish (run through its RUN seam), not a "
+              "lint verdict",
     "pre-commit": "fuse_plumbing_commit only probes `--version` to know git's hook can "
                   "start; the hooks' output is never parsed and any failure is 2 (#3634)",
     "notify-send": "desktop notification (validate_all --notify)",
@@ -300,8 +308,9 @@ def launch_shapes(tree: ast.Module) -> list[str]:
     subprocess.Popen``); an attribute of the function (``subprocess.Popen.
     __init__``); ``getattr`` / ``hasattr`` of an imported module with a
     literal name that starts nothing (``getattr(os, "O_NOFOLLOW", 0)``)."""
-    imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import)
-                for a in n.names if a.name in _LAUNCH_MODULES and a.asname in (None, a.name)}
+    imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)
+                for a in n.names if a.asname is None or a.asname == a.name}
+    imported &= set(_LAUNCH_MODULES)   # `import os.path` binds `os` too
     seen_calls = {id(n.func) for n in ast.walk(tree)
                   if isinstance(n, ast.Call) and _is_subprocess(n)}
     in_annotation: set[int] = set()
@@ -314,12 +323,26 @@ def launch_shapes(tree: ast.Module) -> list[str]:
         elif isinstance(n, ast.AnnAssign):
             notes.append(n.annotation)
         for note in notes:
-            in_annotation |= {id(m) for m in ast.walk(note)}
+            inside = list(ast.walk(note))
+            if not any(isinstance(m, ast.Call) for m in inside):   # a call there runs
+                in_annotation |= {id(m) for m in inside}
     attr_values = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
-    probed: dict[int, str] = {}   # id(Name) → the literal getattr/hasattr asks for
+    probed: dict[int, str] = {}   # id(Name) → the literal getattr / hasattr asks for
+    for n in ast.walk(tree):     # hasattr only asks: a feature probe starts nothing
+        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                and n.func.id == "hasattr" and len(n.args) >= 2
+                and isinstance(n.args[0], ast.Name)):
+            probed[id(n.args[0])] = ""
+    typed: set[int] = set()       # a type asked about: isinstance(p, subprocess.Popen)
+    for n in ast.walk(tree):
+        f = n.func if isinstance(n, ast.Call) else None
+        name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
+        if name in ("isinstance", "issubclass", "cast"):
+            for a in n.args:
+                typed |= {id(a)} | {id(e) for e in getattr(a, "elts", [])}
     for n in ast.walk(tree):
         if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-                and n.func.id in ("getattr", "hasattr") and len(n.args) >= 2
+                and n.func.id == "getattr" and len(n.args) >= 2
                 and isinstance(n.args[0], ast.Name) and isinstance(n.args[1], ast.Constant)
                 and isinstance(n.args[1].value, str)):
             probed[id(n.args[0])] = n.args[1].value
@@ -330,17 +353,28 @@ def launch_shapes(tree: ast.Module) -> list[str]:
             continue
         if isinstance(node, ast.Import):
             out += [f"{line}: import {a.name} as {a.asname}" for a in node.names
-                    if a.name in _LAUNCH_MODULES and a.asname not in (None, a.name)]
+                    if a.name.split(".")[0] in _LAUNCH_MODULES
+                    and a.asname not in (None, a.name)]
+            out += [f"{line}: import {a.name}" for a in node.names
+                    if a.name == "asyncio.subprocess"]
+        elif isinstance(node, ast.ImportFrom) and node.module == "asyncio.subprocess":
+            out.append(f"{line}: from asyncio.subprocess import "
+                       + ", ".join(a.name for a in node.names))
         elif isinstance(node, ast.ImportFrom) and node.module in _LAUNCH_MODULES:
             out += [f"{line}: from {node.module} import {a.name}" for a in node.names
-                    if a.name == "*" or _starts_process(node.module, a.name)]
+                    if a.name == "*" or _starts_process(node.module, a.name)
+                    or (node.module, a.name) == ("asyncio", "subprocess")]
         elif isinstance(node, ast.Attribute):
             v = node.value
             if (isinstance(v, ast.Name) and v.id in imported and _starts_process(v.id, node.attr)
-                    and id(node) not in seen_calls and id(node) not in attr_values):
+                    and id(node) not in seen_calls and id(node) not in attr_values
+                    and id(node) not in typed):
                 out.append(f"{line}: {v.id}.{node.attr}")
             elif node.attr in _LOOP_LAUNCH:
                 out.append(f"{line}: .{node.attr}")
+            elif (node.attr == "subprocess" and isinstance(v, ast.Name)
+                    and v.id == "asyncio" and "asyncio" in imported):
+                out.append(f"{line}: asyncio.subprocess")
         elif (isinstance(node, ast.Name) and node.id in imported
                 and isinstance(node.ctx, ast.Load) and id(node) not in attr_values):
             asked = probed.get(id(node))
@@ -352,16 +386,31 @@ def launch_shapes(tree: ast.Module) -> list[str]:
 
 
 #: Functions that start processes taken as a value on purpose — an
-#: injection seam whose calls ``scan`` cannot read: (module, shape) → why.
-#: Exact: the live set equals this, so one more or one gone is red.
-LAUNCH_SEAMS: dict[tuple[str, str], str] = {
-    ("scripts/tools/dx/check_advisory_patched_versions.py", "subprocess.run"):
-        "fetch_advisories(runner=subprocess.run) test seam; runs the literal "
-        "argv [\"gh\", \"api\", ...] (gh is in NOT_ENGINES)",
-    ("scripts/tools/dx/release_publish.py", "subprocess.run"):
-        "RUN = subprocess.run test seam; _run() passes literal [\"gh\", \"release\", ...] "
-        "argvs (gh is in NOT_ENGINES)",
+#: injection seam whose calls ``scan`` cannot read: (module, shape) →
+#: (references, why). Exact: one more reference, or one gone, is red.
+LAUNCH_SEAMS: dict[tuple[str, str], tuple[int, str]] = {
+    ("scripts/tools/dx/check_advisory_patched_versions.py", "subprocess.run"): (1,
+        "fetch_advisories(runner=subprocess.run) test seam"),
+    ("scripts/tools/dx/release_publish.py", "subprocess.run"): (1,
+        "RUN = subprocess.run test seam"),
 }
+#: What a seam's calls run cannot be read off the call, so in a seam's
+#: module every literal argv passed to any call has its head classified.
+
+
+def seam_heads(tree: ast.Module) -> set[str]:
+    """Binaries at the head of a literal argv passed to any call in *tree*
+    that are neither engines nor NOT_ENGINES — for a seam's module."""
+    engines = set(_lib_engine.ENGINES.values())
+    consts = _consts(tree)
+    out = set()
+    for n in ast.walk(tree):
+        if (isinstance(n, ast.Call) and n.args and isinstance(n.args[0], (ast.List, ast.Tuple))
+                and n.args[0].elts):
+            name = _binary(_str(n.args[0].elts[0], consts))
+            if name and name not in engines and name not in NOT_ENGINES:
+                out.add(name)
+    return out
 
 
 def _gated_modules() -> list[Path]:
@@ -376,7 +425,10 @@ def _survey() -> tuple[dict[Key, int], dict[str, set[str]]]:
         rel = path.relative_to(REPO_ROOT).as_posix()
         if rel == LIB:
             continue
-        found, unk = scan(ast.parse(path.read_text(encoding="utf-8"), filename=rel))
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+        found, unk = scan(tree)
+        if any(m == rel for m, _shape in LAUNCH_SEAMS):
+            unk |= seam_heads(tree)
         for engine, n in found.items():
             sites[(rel, engine)] = n
         if unk:
@@ -432,26 +484,36 @@ def test_every_named_binary_is_classified():
         f"NOT_ENGINES with why: {unknown}")
 
 
-def _judge_launches(live: dict[str, list[str]], seams: dict[tuple[str, str], str]
+def _judge_launches(live: dict[str, list[str]],
+                    seams: dict[tuple[str, str], tuple[int, str]]
                     ) -> tuple[dict[str, list[str]], list[tuple[str, str]]]:
-    """(shapes no seam excuses, by module; seams with no live shape)."""
+    """(shapes past what a seam excuses, by module; seams with fewer live
+    references than listed)."""
     found: dict[str, list[str]] = {}
-    used: set[tuple[str, str]] = set()
+    used: collections.Counter = collections.Counter()
     for rel, shapes in live.items():
         for shape in shapes:
             key = (rel, shape.split(": ", 1)[1])
-            if key in seams:
-                used.add(key)
+            if key in seams and used[key] < seams[key][0]:
+                used[key] += 1
             else:
                 found.setdefault(rel, []).append(shape)
-    return found, sorted(set(seams) - used)
+    return found, sorted(k for k, (n, _why) in seams.items() if used[k] < n)
+
+
+def test_a_seam_module_classifies_every_literal_argv_head():
+    tree = ast.parse("RUN = run\ndef f(): RUN(['cosign-x', 'y']); g(['gh', 'z'])")
+    assert seam_heads(tree) == {"cosign-x"}
 
 
 def test_a_seam_excuses_its_own_shape_only_and_goes_when_its_site_does():
-    seams = {("m.py", "subprocess.run"): "why"}
+    seams = {("m.py", "subprocess.run"): (1, "why")}
     found, stale = _judge_launches({"m.py": ["3: subprocess.run", "9: os.system"]}, seams)
     assert found == {"m.py": ["9: os.system"]} and stale == []
     assert _judge_launches({}, seams) == ({}, [("m.py", "subprocess.run")])
+    # One more reference of the same shape is not excused.
+    found, _ = _judge_launches({"m.py": ["3: subprocess.run", "7: subprocess.run"]}, seams)
+    assert found == {"m.py": ["7: subprocess.run"]}
 
 
 def test_processes_start_only_through_subprocess_attr():
@@ -575,8 +637,15 @@ def test_scan_takes_no_half_word_from_an_f_string():
     "loop.subprocess_shell(proto, 'helm x')",
     "import pty\npty.spawn(['helm', 'x'])",
     "import os\ngetattr(os, 'system')('helm x')",
-    "import os\nhasattr(os, name)",
+    "import os\ngetattr(os, name)('helm x')",
     "import subprocess\ndef f(runner=subprocess.run): ...",
+    "import os.path\nos.system('helm x')",
+    "import asyncio.subprocess",
+    "from asyncio.subprocess import create_subprocess_exec",
+    "from asyncio import subprocess as asp",
+    "import asyncio\nasyncio.subprocess.create_subprocess_exec('helm')",
+    "import os\ndef f(x: os.system('helm x')): pass",
+    "import subprocess\nx: subprocess.getoutput('helm x') = 1",
 ])
 def test_launch_shapes_names_every_other_way_to_start_a_process(src):
     assert launch_shapes(ast.parse(src))
@@ -592,6 +661,10 @@ def test_launch_shapes_leaves_the_seen_shape_and_lookalikes_alone():
         "def f(proc: subprocess.Popen) -> subprocess.Popen: ...\nx: subprocess.Popen = y\n"
         "orig = subprocess.Popen.__init__\n"
         "flags = getattr(os, 'O_NOFOLLOW', 0) | hasattr(os, 'geteuid')\n"
+        "if hasattr(os, 'posix_spawn'): pass\n"
+        "isinstance(p, subprocess.Popen) or isinstance(p, (subprocess.Popen, int))\n"
+        "import typing\ntyping.cast(subprocess.Popen, p)\n"
+        "subprocess = None\n"
         "posix = 'a/b'\nreturn_value = posix\n")) == []
 
 
