@@ -353,29 +353,33 @@ kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
 
 適合：已經使用 threshold-exporter Helm chart 的團隊。
 
-**概念**：將 `conf.d/` 的閾值寫進 Helm values，Helm upgrade 時自動更新 ConfigMap。
+**概念**：租戶設定只寫在 `conf.d/`。apply 階段把 `conf.d/` 切成內容雜湊命名、`immutable: true` 的 ConfigMap 分片（[ADR-042](../adr/042-immutable-configmap-shards.md)），先套用分片，再帶著分片清單 `helm upgrade`；chart 掛載清單裡的每一片，不再渲染自己的 ConfigMap。`environments/prod/values.yaml` 只放其他 chart 設定（資源、副本數等），產生時是空的 mapping：
 
-```yaml {.helm-values}
+```yaml
 # environments/prod/values.yaml
-thresholdConfig:
-  defaults:
-    mysql_connection_usage_percent: 80
-    container_cpu: 80
-  tenants:
-    prod-mariadb:
-      mysql_connection_usage_percent: "70"
-      _routing:
-        receiver:
-          type: webhook
-          url: "https://webhook.prod.example.com/alerts"
+{}
 ```
 
+產生出來的 apply 依序做這幾件事（以預設的 `CONFIG_DIR: conf.d`、`MONITORING_NS: monitoring` 為例）：
+
 ```bash
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
+# 釘住的 chart 必須認得 thresholdConfig.configMaps，見下方 ⛔
+kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -f environments/prod/values.yaml \
-  -n monitoring --wait
+  -f .build/threshold-config/values.yaml \
+  -n monitoring --wait --timeout 5m
 ```
+
+第二個 `-f` 是切分片時寫出的 `thresholdConfig.configMaps`。GitHub workflow 在同一個 apply job 裡做完（切分片那一步以 `docker run` 執行 `DA_TOOLS_IMAGE`）。GitLab pipeline 拆成三個 job，因為沒有一個映像同時帶 da-tools、kubectl 與 helm：`split-config`（`DA_TOOLS_IMAGE`，不碰叢集，預設分支上自動跑）→ `apply-shards`（`DA_KUBECTL_IMAGE`，你手動按的那一個）→ `apply`（`DA_HELM_IMAGE`，接在 `apply-shards` 之後自動跑）。
+
+⛔ **pipeline 釘住的 chart 必須認得 `thresholdConfig.configMaps`。** 已發布的 chart 2.9.0 沒有 values schema，也不認得這個 key：它會默默忽略清單，改從 `thresholdConfig.tenants` 渲染自己的 ConfigMap，而那裡現在是空的——所有租戶的門檻值都會消失，且不報錯。所以 apply 在 `helm upgrade` 之前先用 `helm template` 試渲染：chart 沒有掛上清單裡的名稱，就以 exit 1 失敗並點名 chart 版本。下一個 chart 發布之前，釘住的 2.9.0 會被這一步擋下。 <!-- image-caveat: v2.9.0 -->
+
+⚠️ `DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split`（v2.9.0 映像就沒有）時，切分片那一步失敗並點名映像。 <!-- image-caveat: v2.9.0 -->
+
+⚠️ 被換掉的分片不會自動刪除；請依 label `dynamic-alerting.io/config-shard` 自行清理。
 
 **chart 版本是固定的**：`--deploy helm` 產生的 GitHub workflow 與 GitLab pipeline 裡，`helm upgrade --install` 一律帶 `--version`，值是**執行 `init` 那一版**對應的 threshold-exporter chart 版本（chart 自己的 `exporter/v*` 版號線，以 `helm/threshold-exporter/Chart.yaml` 的 `version` 為準，與 da-tools 映像的版號是兩回事）。少了 `--version`，helm 會在 job 執行當下抓 registry 上最新的 chart，你的部署會在你沒改任何東西的情況下換版。要升 chart，直接改產生物裡那一行的 `--version`（與升 `DA_TOOLS_IMAGE` 同一個做法）。⚠️ v2.9.0 映像的 `init` 產生的 helm 指令仍沒有 `--version`，下一版映像起才固定；用它產生的專案請自行在那一行補上 `--version`。 <!-- image-caveat: v2.9.0 -->
 

@@ -3,7 +3,6 @@ package orphan
 import (
 	"context"
 	"log/slog"
-	"path"
 	"sort"
 	"sync/atomic"
 	"time"
@@ -11,7 +10,6 @@ import (
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/federation/token"
 	"github.com/vencil/tenant-api/internal/statestore"
-	"github.com/vencil/threshold-exporter/pkg/confdname"
 )
 
 // orphanedTokens / orphanedSubsets hold the most recent Detector
@@ -74,11 +72,10 @@ func scanOrphans(known map[string]struct{}, records []token.Record, subsetTenant
 
 // knownTenants returns the set of tenants conf.d declares, as the exporter
 // reads them (confd.TenantsFunc, #4609) — at any depth and several to a
-// file — plus the tenants an Empty tenant file may still stand for (below),
-// the files the walk could not read for their tenants, and what to remember
-// for the next pass. On an error it returns all nil and err; callers MUST
-// treat the error as "skip this pass" and never as "no tenants exist", which
-// would flag every artifact as orphaned.
+// file — and the files the walk could not read for their tenants. On an
+// error it returns all nil and err; callers MUST treat the error as "skip
+// this pass" and never as "no tenants exist", which would flag every
+// artifact as orphaned.
 //
 // ⛔ A NON-EMPTY unread MEANS THE SET MAY BE SHORT (#1680). A tenant whose
 // file broke declares nothing on the exporter, yet it is not an offboarded
@@ -86,52 +83,25 @@ func scanOrphans(known map[string]struct{}, records []token.Record, subsetTenant
 // is the direction this detector must never err in. scanOnce skips the
 // verdict instead.
 //
-// ⛔ AN Empty FILE MAY BE A TRUNCATED ONE. A tenant file that declares
-// nothing (TenantSet.Empty) holds no tenant on the exporter — but a file
-// truncated in place is one of them, and its tenants are not offboarded.
-// Counting them as live errs the safe way and, unlike Unread, does not cost
-// the pass its verdict (a shell file made ahead of a tenant would otherwise
-// blind the detector). Whose they were comes from two places:
-//
-//   - held, what an earlier pass of this process saw the file declare: a
-//     `pair.yaml` that held pa and pb keeps both live while it stays Empty
-//     (or Unread). remember is held carried forward: every file that
-//     declares now, plus every held file that is Empty or Unread now; a
-//     file that is gone is forgotten.
-//   - its NAME, the only guess left after a restart (held starts empty):
-//     it covers a file named for the one tenant it declared, not a
-//     truncated `pair.yaml` read for the first time — that limit is stated
-//     in the runbook.
-func knownTenants(tenants confd.TenantsFunc, held map[string][]string) (known map[string]struct{}, unread []string, remember map[string][]string, err error) {
+// ⛔ THE SET IS conf.d AS IT IS NOW, AND NOTHING ELSE (#4633). A file that
+// reads fine but declares nothing (TenantSet.Empty: emptied, truncated, a
+// shell made ahead of a tenant) holds no tenant on the exporter, so it
+// holds none here: no history of what it once declared, no guess from its
+// name. Either would keep a tenant offboarded by emptying its file "live"
+// for good — the miss this safety net exists to catch — and would make the
+// verdict depend on how long this process has run. A truncated file's
+// tenants are reported, the same before and after a restart; the runbook
+// has the reader confirm the offboarding before revoking anything.
+func knownTenants(tenants confd.TenantsFunc) (known map[string]struct{}, unread []string, err error) {
 	set, err := tenants()
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
-	known = make(map[string]struct{}, len(set.IDs)+len(set.Empty))
+	known = make(map[string]struct{}, len(set.IDs))
 	for _, id := range set.IDs {
 		known[id] = struct{}{}
 	}
-	remember = make(map[string][]string, len(set.Declaring))
-	for key, ids := range set.Declaring {
-		remember[key] = ids
-	}
-	for _, key := range set.Empty {
-		if id, ok := confdname.TenantNamedBy(path.Base(key)); ok {
-			known[id] = struct{}{}
-		}
-		for _, id := range held[key] {
-			known[id] = struct{}{}
-		}
-		if ids, ok := held[key]; ok {
-			remember[key] = ids
-		}
-	}
-	for _, key := range set.Unread {
-		if ids, ok := held[key]; ok {
-			remember[key] = ids
-		}
-	}
-	return known, set.Unread, remember, nil
+	return known, set.Unread, nil
 }
 
 // SubsetTenants lists the tenants that have a federation subset record in
@@ -169,10 +139,6 @@ type Detector struct {
 	tenants confd.TenantsFunc
 	subsets func() ([]string, error)
 	records func() ([]token.Record, error)
-	// held is what the last pass that read conf.d saw each tenant file
-	// declare (knownTenants). Only scanOnce touches it, and Run calls
-	// scanOnce from one goroutine.
-	held map[string][]string
 }
 
 // NewDetector builds a detector. tenants is conf.d's tenant set
@@ -188,12 +154,11 @@ func NewDetector(tenants confd.TenantsFunc, subsets func() ([]string, error), re
 // on the token store aborts the pass WITHOUT touching the gauges — a
 // transient failure must never be read as "everything is orphaned".
 func (d *Detector) scanOnce() {
-	known, unread, remember, err := knownTenants(d.tenants, d.held)
+	known, unread, err := knownTenants(d.tenants)
 	if err != nil {
 		slog.Warn("federation orphan detector: cannot scan conf.d, skipping pass", "error", err)
 		return
 	}
-	d.held = remember
 	unreadFiles.Store(int64(len(unread)))
 	if len(unread) > 0 {
 		// #4609: a file that cannot be read for its tenants may hide a live

@@ -144,7 +144,7 @@ func TestConfdEnumeratorsAgreeOnTenantIDSet(t *testing.T) {
 			if err != nil {
 				t.Fatalf("handler.Tenants: %v", err)
 			}
-			known, unread, _, err := orphan.KnownTenants(func() (cfg.TenantSet, error) { return confd.ScanTenants(configDir) }, nil)
+			known, unread, err := orphan.KnownTenants(func() (cfg.TenantSet, error) { return confd.ScanTenants(configDir) })
 			if err != nil {
 				t.Fatalf("orphan.knownTenants: %v", err)
 			}
@@ -158,20 +158,22 @@ func TestConfdEnumeratorsAgreeOnTenantIDSet(t *testing.T) {
 			if !reflect.DeepEqual(unread, set.Unread) {
 				t.Errorf("orphan detector unread = %v, want %v", unread, set.Unread)
 			}
-			for _, id := range served {
-				if _, ok := known[id]; !ok {
-					t.Errorf("orphan detector does not know %s, which the exporter serves", id)
-				}
+			// #4633: the detector knows exactly what the exporter serves.
+			if got := sortedKeys(known); !reflect.DeepEqual(got, served) && (len(got) != 0 || len(served) != 0) {
+				t.Errorf("orphan detector knows %v, the exporter serves %v", got, served)
 			}
 			if want := len(set.IDs) + len(set.Unread) + len(set.Empty); n != want {
 				t.Errorf("FleetSizeOf = %d, want %d", n, want)
 			}
 			// What the detector itself does with it: the tenant is known, or
-			// its file is unread (and the pass gives no verdict).
+			// its file is unread (and the pass gives no verdict). A file that
+			// declares nothing guards nothing (#4633): the exporter serves no
+			// tenant from it, so its tenant's artifacts are judged.
 			_, isKnown := known[parityTenant]
-			if guarded := isKnown || slices.Contains(unread, parityTenant+".yaml"); guarded != (state != testutil.ConfdRealDir) {
+			wantGuarded := state != testutil.ConfdRealDir && state != testutil.ConfdEmptyFile
+			if guarded := isKnown || slices.Contains(unread, parityTenant+".yaml"); guarded != wantGuarded {
 				t.Errorf("orphan detector: tenant %s known or its file unread = %v, want %v (known %v, unread %v)",
-					parityTenant, guarded, state != testutil.ConfdRealDir, sortedKeys(known), unread)
+					parityTenant, guarded, wantGuarded, sortedKeys(known), unread)
 			}
 			named := append(append([]string{}, set.Unread...), set.Empty...)
 			counted := len(served) == 1 || slices.Contains(named, parityTenant+".yaml")
