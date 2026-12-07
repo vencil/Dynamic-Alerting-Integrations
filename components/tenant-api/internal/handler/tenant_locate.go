@@ -24,20 +24,21 @@ func Tenants(d *Deps) (cfg.TenantSet, error) {
 // LocateTenant reports whether tenantID is declared in conf.d, judged by the
 // exporter's own walker (#4601): the Writer's read-path walk when there is a
 // Writer, else one cold walk of d.ConfigDir — the same split GET
-// /tenants/{id}/effective makes. nil means exactly one file declares it;
+// /tenants/{id}/effective makes. A nil error means exactly one file declares
+// it, and the path (absolute) is that file — what GET /tenants/{id} reads
+// for a tenant with no root file of its own name (#4623);
 // a duplicate of some other tenant does not count against it, although the
 // exporter refuses a tree that holds any duplicate.
 // Answer a non-nil error with WriteLocateTenantError.
-func LocateTenant(d *Deps, tenantID string) error {
+func LocateTenant(d *Deps, tenantID string) (string, error) {
 	if d.Writer != nil {
 		return d.Writer.LocateTenant(tenantID)
 	}
 	scan, err := cfg.ScanDirTree(d.ConfigDir, nil, nil, log.New(io.Discard, "", 0))
 	if err != nil {
-		return err
+		return "", err
 	}
-	_, err = scan.Locate(tenantID)
-	return err
+	return scan.Locate(tenantID)
 }
 
 // WriteLocateTenantError answers a LocateTenant error: 404 for a tenant no

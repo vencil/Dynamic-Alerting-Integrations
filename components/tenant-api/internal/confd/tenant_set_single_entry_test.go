@@ -28,7 +28,7 @@ import (
 //     with its reason below. A new caller must argue its case here.
 var listTenantFilesCallers = map[string]string{
 	"internal/confd/resolve.go":       "the write plane addresses a tenant by its root file's name, and must still find a file that no longer parses to repair it (#1680)",
-	"internal/handler/tenant_list.go": "GET /tenants lists one row per root tenant file, the files the per-tenant endpoints resolve (whether it should list the tenant set instead is #4623)",
+	"internal/handler/tenant_list.go": "GET /tenants lists every root tenant file by its name — the files the write plane addresses, a broken one included so it can be repaired (#1680) — beside the tenant set (#4623)",
 	"internal/statemigrate/import.go": "the legacy conf.d/_federation/<id>.yaml subset files are named for their tenant; they are not conf.d's tenants",
 }
 

@@ -1363,14 +1363,18 @@ definitions:
           not_tenant_document (not YAML, its root or tenants: is not a
           mapping, or its root has a key other than tenants),
           several_documents, yaml_indirection, tenant_count (several
-          tenants), id_mismatch (the one tenant is not the file's name). A
-          fixed code: it names no tenant. Absent when managed_by is api.
+          tenants), id_mismatch (the one tenant is not the file's name),
+          no_own_file (no root file is named for the tenant; the exporter
+          serves it from another file — a subdirectory, a file shared with
+          other tenants or named for another id; #4623). A fixed code: it
+          names no tenant. Absent when managed_by is api.
         enum:
         - not_tenant_document
         - several_documents
         - yaml_indirection
         - tenant_count
         - id_mismatch
+        - no_own_file
         type: string
       id:
         type: string
@@ -1609,12 +1613,15 @@ definitions:
           other fields are then empty: the file's content is that other id's, which the list does not show). A fixed code:
           it names no tenant. Absent when managed_by is api. A git-managed row whose file does not declare the row's id
           (always so for id_mismatch) is marked metadata_incomplete: its metadata is unknown, not unlabeled.
+          no_own_file (#4623): a tenant threshold-exporter serves that no root file is named for (declared in a subdirectory,
+          in a file shared with other tenants or named for another id); its fields are read from its own block of that file.
         enum:
         - not_tenant_document
         - several_documents
         - yaml_indirection
         - tenant_count
         - id_mismatch
+        - no_own_file
         type: string
       groups:
         items:
@@ -2599,6 +2606,11 @@ paths:
         marked `metadata_incomplete` and with no other field: the declared id is not shown. Any git-managed row
         whose file does not declare the row's id is marked `metadata_incomplete` the same way; its visibility is
         that of a degraded row.
+        Besides one row per conf.d root tenant file (by its name), the list holds every tenant threshold-exporter
+        serves that no root file is named for (#4623) — declared in a subdirectory, in a file shared with other
+        tenants or named for another id — with managed_by git, git_managed_reason no_own_file, and its fields and
+        metadata read from its own block of the file that declares it; its visibility is that of any labelled row.
+        When two files declare it, the row is the marker and metadata_incomplete alone.
       produces:
       - application/json
       responses:
@@ -2627,6 +2639,14 @@ paths:
         effective view only — resolved_thresholds and validation_warnings / validation_notices, or config_error —
         and raw_yaml, source_hash and custom_alerts are ABSENT, for every caller. Every write to such a tenant is
         refused with 409 TENANT_GIT_MANAGED; change it in git.
+        A tenant with no conf.d root file of its name that threshold-exporter serves from another file (a
+        subdirectory, a file shared with other tenants or named for another id) is answered the same git-managed
+        way, git_managed_reason no_own_file (#4623); a write to it is refused (409 TENANT_DECLARED_ELSEWHERE).
+        Its resolved_thresholds are threshold-exporter's full load (the subdirectory defaults chain included), from
+        the snapshot the list's config_derived reads, resolved at the snapshot's instant (at most 30s old); absent
+        when that load does not hold the tenant. The same rows answer a tenant whose root file of its name declares
+        nothing for it (a shell, id_mismatch) while the exporter serves it from another file.
+        404 means no conf.d file declares the tenant; two files declaring it answer as /effective does (409).
         When an API-managed tenant's file cannot be loaded as a tenant config, the answer is still 200 with raw_yaml
         and source_hash, plus `config_error` (invalid_config, as on the list row); threshold-exporter skips such a
         file, so resolved_thresholds, custom_alerts and the validation fields are absent (not empty: the file's
@@ -2675,7 +2695,8 @@ paths:
         "409":
           description: 'Conflict: ambiguous tenant file (code TENANT_FILE_AMBIGUOUS),
             or the tenant''s conf.d file is not a regular file (code TENANT_CONFIG_NOT_LOADABLE,
-            config_error not_regular_file)'
+            config_error not_regular_file), or a tenant with no root file of its name
+            declared by two other conf.d files (code TENANT_DECLARED_ELSEWHERE)'
           schema:
             $ref: '#/definitions/ErrorResponse'
         "500":

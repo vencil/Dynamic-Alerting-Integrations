@@ -55,6 +55,14 @@ type TenantSet struct {
 	// empty" (the AccountID ledger guards) counts it all the same, because
 	// a truncation is what those guards defend against.
 	Empty []string
+	// Files is, for each tenant in IDs that exactly one file declares, the
+	// root-relative slash path of that file — what Locate answers, as a
+	// path under the root. A tenant two files declare (the exporter
+	// rejects the tree for it, Conflict) is in IDs and not here: no one
+	// file is its own. A reader that shows a tenant's content reads it
+	// from this file (tenant-api's list and GET of a tenant with no file
+	// of its own name, #4623).
+	Files map[string]string
 }
 
 // TenantSet returns the tree's TenantSet. An unlistable root (RootWalkErr)
@@ -72,6 +80,8 @@ func (s *TreeScan) TenantSet() (TenantSet, error) {
 
 	unread := map[string]struct{}{}
 	empty := []string{}
+	files := make(map[string]string, len(ids))
+	twice := map[string]struct{}{}
 	for key, f := range s.Files {
 		switch {
 		case isPlatformKey(key):
@@ -80,6 +90,18 @@ func (s *TreeScan) TenantSet() (TenantSet, error) {
 		case len(f.TenantIDs) == 0:
 			empty = append(empty, key)
 		}
+		if isPlatformKey(key) {
+			continue // declaredTenantIDs' own skip: never parsed for tenants
+		}
+		for _, id := range f.TenantIDs {
+			if _, dup := files[id]; dup {
+				twice[id] = struct{}{}
+			}
+			files[id] = key
+		}
+	}
+	for id := range twice {
+		delete(files, id)
 	}
 	sort.Strings(empty)
 	for _, u := range s.Unreadable {
@@ -93,7 +115,7 @@ func (s *TreeScan) TenantSet() (TenantSet, error) {
 			unread[nf.RelKey] = struct{}{}
 		}
 	}
-	out := TenantSet{IDs: ids, Unread: make([]string, 0, len(unread)), Empty: empty}
+	out := TenantSet{IDs: ids, Unread: make([]string, 0, len(unread)), Empty: empty, Files: files}
 	for k := range unread {
 		out.Unread = append(out.Unread, k)
 	}
