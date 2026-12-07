@@ -360,7 +360,7 @@ _NEXT_LINK = re.compile(r'<([^>]+)>\s*;\s*rel="?next"?')
 
 def _digest_of(algorithm: str, body: bytes) -> str:
     if algorithm not in DIGEST_ALGORITHMS:
-        raise NoAnswer(f"cannot check a {algorithm} digest")
+        raise NoAnswer(f"cannot check a {peer_text(algorithm)} digest")
     return f"{algorithm}:" + hashlib.new(algorithm, body).hexdigest()
 
 
@@ -484,7 +484,7 @@ class Repository:
                 raise NoAnswer(f"{where}: HTTP 200 for a different manifest")
         claimed = reply.get("Docker-Content-Digest")
         if claimed and _digest_of(claimed.partition(":")[0], body) != claimed:
-            raise NoAnswer(f"{where}: the body's digest is not the {claimed} the registry names")
+            raise NoAnswer(f"{where}: the body's digest is not the {peer_text(claimed)} the registry names")
         try:
             document = json.loads(body)
         except (ValueError, RecursionError) as exc:

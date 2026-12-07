@@ -275,6 +275,15 @@ def test_an_answered_error_is_one_bounded_line(reader, peer):
     assert "E" * (lp.ERROR_TEXT_MAX - 10) in said, said
 
 
+@pytest.mark.parametrize("said", ["", " \n ", "\t"], ids=["empty", "blanks", "tab"])
+def test_an_answered_error_of_blanks_is_still_an_error(said, peer):
+    """A caller tells failure by a truthy error: an ``error`` that cleans to
+    nothing is still one."""
+    url, _ = peer(_ok(json.dumps({"status": "error", "error": said}).encode()))
+    rows, err = lp.query_prometheus_instant(url, "up", timeout=5)
+    assert rows is None and err == "Unknown Prometheus error", err
+
+
 def test_a_label_key_in_a_malformed_answer_is_one_bounded_line(peer):
     key = "\x1b[2J" + "k" * 3000
     url, _ = peer(_ok(json.dumps({"status": "success", "data": {"alerts": [

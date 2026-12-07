@@ -135,6 +135,18 @@ REMOTE_WRITE_FLUSH_INTERVAL_S = 1
 DEFAULT_RULES_DELAY_S = 6
 
 
+#: How much of a harness assertion is kept at each end (#4626): vm_harness
+#: quotes vmalert's stderr up to its last 1500 characters.
+ASSERTION_HEAD, ASSERTION_TAIL = 200, 1600
+
+
+def _head_and_tail(text: str) -> str:
+    """*text* with its middle cut when longer than both ends together."""
+    if len(text) <= ASSERTION_HEAD + ASSERTION_TAIL:
+        return text
+    return f"{text[:ASSERTION_HEAD]} … {text[-ASSERTION_TAIL:]}"
+
+
 class InjectError(Exception):
     """Operational / pipeline error — maps to EXIT_CALLER_ERROR (2)."""
 
@@ -749,9 +761,15 @@ def main() -> "int | Report":
     except (InjectError, AssertionError, OSError, ValueError, KeyError,
             subprocess.TimeoutExpired, http.client.HTTPException) as exc:
         # A failed request's text is the peer's: cleaned and cut (#4626). A
-        # harness assertion keeps its whole text — vmalert's fatal cause is at
-        # the tail of the stderr it quotes; the output filter still cleans it.
-        said = peer_text(exc) if isinstance(exc, (OSError, http.client.HTTPException)) else exc
+        # harness assertion quotes VictoriaMetrics too (a whole error answer)
+        # but vmalert's fatal cause is at the tail of the stderr it quotes:
+        # its head and its tail are kept, the middle cut.
+        if isinstance(exc, InjectError):
+            said = str(exc)
+        elif isinstance(exc, AssertionError):
+            said = _head_and_tail(str(exc))
+        else:
+            said = peer_text(exc)
         print(f"ERROR: {said}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 

@@ -607,6 +607,7 @@ def _classify_connection_error(cause: object, message: str) -> tuple[str, str]:
     string; a string reason is never a refused connection (urllib always
     passes the ConnectionRefusedError object), so it is CONNECTION_ERROR.
     """
+    message = peer_text(message)    # a proxy's reason, a peer's words (#4626)
     if message.startswith(_PROXY_TUNNEL_PREFIX):
         return STATUS_CONNECTION_ERROR, ("via proxy: " + message)[:80]
     if isinstance(cause, ConnectionRefusedError):
@@ -751,7 +752,7 @@ def _send_test_request(
             receiver_type=rtype,
             status=STATUS_HTTP_ERROR,
             latency_ms=latency,
-            detail=f"malformed response: {type(exc).__name__}: {exc}"[:80],
+            detail=f"malformed response: {type(exc).__name__}: {peer_text(exc)}"[:80],
             url_tested=target_url,
         )
 

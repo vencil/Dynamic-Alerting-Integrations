@@ -729,3 +729,13 @@ def test_a_harness_assertion_keeps_its_tail(monkeypatch, capsys):
     err = _main_failing_with(
         monkeypatch, capsys, AssertionError("vmalert exited:\n" + "x" * 3000 + "\nFATAL: cause"))
     assert "FATAL: cause" in err, err[-200:]
+    assert "vmalert exited:" in err and len(err) < iw.ASSERTION_HEAD + iw.ASSERTION_TAIL + 20
+
+
+def test_a_harness_assertion_quoting_an_error_answer_is_bounded(monkeypatch, capsys):
+    """#4626: vm_harness asserts with VictoriaMetrics' whole error answer:
+    its head and tail reach the output, not all of it."""
+    err = _main_failing_with(monkeypatch, capsys, AssertionError(
+        "VM query error: " + repr({"status": "error", "error": "E" * 3000})))
+    assert err.startswith("ERROR: VM query error:"), err[:100]
+    assert len(err) < iw.ASSERTION_HEAD + iw.ASSERTION_TAIL + 20, len(err)

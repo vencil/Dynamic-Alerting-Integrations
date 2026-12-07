@@ -534,3 +534,61 @@ def test_a_manifests_content_type_is_cleaned_and_cut():
     said = str(caught.value)
     assert "\x1b" not in said and "H" * (ERROR_TEXT_MAX + 1) not in said, said[:300]
     assert "H" * (ERROR_TEXT_MAX - 30) in said
+
+
+_JUNK = "\x1b[2J" + "H" * 3000
+_CHALLENGE_AT = 'Bearer realm="https://{host}/{junk}",service="s",scope="repository:o/p:pull"'
+
+
+def _raising(*_a):
+    raise OSError(_JUNK)
+
+
+def _creds(t):
+    return _repo(t, credentials=R.Credentials("u", "p"))
+
+
+def _challenged(host, *then):
+    """A 401 with a challenge whose realm is on *host* and holds the junk,
+    the anonymous token refused, then *then*."""
+    return Script(("GET", 401, _headers(WWW_Authenticate=_CHALLENGE_AT.format(host=host, junk=_JUNK)), b""),
+                  ("GET", 401, _headers(), b""), *then)
+
+
+_REGISTRY_SAYS = {
+    "anon-realm-too-big": lambda: R.resolve("example.io/o/p:v1", timeout=5, transport=Script(
+        ("HEAD", 401, _headers(WWW_Authenticate=_CHALLENGE_AT.format(host="auth.example", junk=_JUNK)), b""),
+        ("GET", 200, _headers(), b"x" * (R.MAX_TOKEN_BYTES + 1))))[1],
+    "anon-realm-no-token": lambda: R.resolve("example.io/o/p:v1", timeout=5, transport=Script(
+        ("HEAD", 401, _headers(WWW_Authenticate=_CHALLENGE_AT.format(host="auth.example", junk=_JUNK)), b""),
+        ("GET", 200, _headers(), b"{}")))[1],
+    "different-manifest": lambda: R.resolve(f"quay.io/o/p@sha512:{'a' * 128}", timeout=5, transport=Script(
+        _ok_head(Docker_Content_Digest="sha512:" + _JUNK)))[1],
+    "resolve-transport": lambda: R.resolve("quay.io/o/p:v1", timeout=5, transport=_raising)[1],
+    "cred-realm-refused": lambda: _creds(_challenged("evil.example")).manifest("v1"),
+    "cred-realm-status": lambda: _creds(_challenged("ghcr.io", ("GET", 500, _headers(), b""))).manifest("v1"),
+    "cred-realm-too-big": lambda: _creds(_challenged(
+        "ghcr.io", ("GET", 200, _headers(), b"x" * (R.MAX_TOKEN_BYTES + 1)))).manifest("v1"),
+    "cred-realm-no-token": lambda: _creds(_challenged("ghcr.io", ("GET", 200, _headers(), b"{}"))).manifest("v1"),
+    "repository-transport": lambda: _repo(_raising).manifest("v1"),
+    "tags-next-page": lambda: _repo(Script(("GET", 200, _headers(
+        Link=f'<https://evil.example/{_JUNK}>; rel="next"'), b'{"tags": ["a"]}'))).tags(),
+    "claimed-digest": lambda: _repo(Script(("GET", 200, _headers(
+        Content_Type=MANIFEST, Docker_Content_Digest="sha256:" + _JUNK), b"{}"))).manifest("v1"),
+    "claimed-algorithm": lambda: _repo(Script(("GET", 200, _headers(
+        Content_Type=MANIFEST, Docker_Content_Digest=_JUNK + ":x"), b"{}"))).manifest("v1"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_REGISTRY_SAYS))
+def test_what_the_registry_says_is_cleaned_and_cut(case):
+    """#4626: every word of the registry's that reaches a message — a realm,
+    a digest, a link, a failed request's text — is one line, controls `?`,
+    cut to ERROR_TEXT_MAX."""
+    from _lib_label import ERROR_TEXT_MAX
+    try:
+        said = _REGISTRY_SAYS[case]()
+    except R.NoAnswer as exc:
+        said = str(exc)
+    assert "\x1b" not in said and "\n" not in said, said[:300]
+    assert "H" * (ERROR_TEXT_MAX - 40) in said and "H" * (ERROR_TEXT_MAX + 1) not in said, said[:300]

@@ -1002,6 +1002,12 @@ class TestOpaNotEvaluatedIsCallerError:
         assert "\x1b" not in err and "E" * (ERROR_TEXT_MAX + 1) not in err, err[:400]
         assert err.count("E" * (ERROR_TEXT_MAX - 4) + "…") == 3, err   # "?[2J" takes 4
 
+    def test_a_local_opa_evals_lines_are_not_cut(self):
+        """#4626: only OPA's words over REST are the peer's; a local `opa eval`
+        prints its own, whole."""
+        line = "load error: " + "p" * 500 + " FATAL"
+        assert pob._first_lines(line) == line
+
     def test_rest_broken_exchange_text_is_cut(self, monkeypatch, capsys, tree):
         """#4626: a failed exchange's text is the peer's (here its status
         line): cleaned and cut."""

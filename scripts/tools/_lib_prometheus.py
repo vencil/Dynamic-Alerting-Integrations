@@ -55,8 +55,10 @@ class HttpErrorText(str):
 
 
 def _answered_error(body: dict) -> str:
-    """The ``error`` a Prometheus answered with, through :func:`peer_text`."""
-    return peer_text(body.get("error", "Unknown Prometheus error"))
+    """The ``error`` a Prometheus answered with, through :func:`peer_text`;
+    never empty — a caller tells failure by a truthy error (an ``error`` of
+    blanks cleans to ``""``)."""
+    return peer_text(body.get("error", "")) or "Unknown Prometheus error"
 
 
 def transport_error_text(exc: BaseException, *, with_type: bool = False) -> str:
