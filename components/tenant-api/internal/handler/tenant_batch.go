@@ -301,7 +301,7 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 	// (postStateScopeMeta). A refused op is never appended: nothing of it
 	// lands.
 	included := map[string][]BatchOperation{}
-	metaOf := WriteScopeMeta(d.ConfigDir) // one resolver: the root platform files are read once per batch
+	metaOf := WriteScopeMeta(d) // one resolver: the root platform files are read once per batch
 	// lastPost[t]: the local post-state pair of t's last op taken into the PR.
 	lastPost := map[string]writeGate{}
 	judge := prTreeJudge(d, p)
@@ -716,10 +716,13 @@ func executeBatchOpsShown(ctx context.Context, w *gitops.Writer, configDir strin
 	lastPost := map[string]writeGate{}
 	// judged[i]: what the gates judged op i on, for its in-lock verdict.
 	judged := make([]batchOp, len(ops))
+	// One walk for the request, if any op's tenant has no root file
+	// declaring it (#4628): its declaring file is found on it.
+	declaring := newDeclaringLookup(configDir, w)
 	for i, op := range ops {
 		// A resolver per op: its metadata, the root platform layer included
 		// (#2370), is read when that op is judged.
-		pre := writeGate{scopePairOf(WriteScopeMeta(configDir), op.TenantID), tenantOrgsKey(tenantOrg, op.TenantID)}
+		pre := writeGate{scopePairOf(writeScopeMetaWith(configDir, declaring), op.TenantID), tenantOrgsKey(tenantOrg, op.TenantID)}
 		if res, failed := gateBatchOp(op.TenantID, p, rbacMgr, tenantOrg, fixedScopeMeta(pre.pair)); failed {
 			refuse(i, res)
 			continue

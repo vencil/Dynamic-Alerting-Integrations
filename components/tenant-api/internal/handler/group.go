@@ -275,7 +275,7 @@ func PutGroup(d *Deps) http.HandlerFunc {
 		// error so the operator can fix in one round-trip rather
 		// than discovering them one-at-a-time. These ids come from the
 		// request, so naming them tells the caller nothing they did not send.
-		if forbidden := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, req.Members, rbac.PermWrite, WriteScopeMeta(d.ConfigDir)); len(forbidden) > 0 {
+		if forbidden := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, req.Members, rbac.PermWrite, WriteScopeMeta(d)); len(forbidden) > 0 {
 			writeGroupMemberForbidden(w, r, d, p, "write", forbidden, nil)
 			return
 		}
@@ -313,7 +313,7 @@ func PutGroup(d *Deps) http.HandlerFunc {
 					if !groupVisible(d, p, stored.Members) {
 						return nil, errGroupIDUnavailable
 					}
-					if f := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, stored.Members, rbac.PermWrite, WriteScopeMeta(d.ConfigDir)); len(f) > 0 {
+					if f := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, stored.Members, rbac.PermWrite, WriteScopeMeta(d)); len(f) > 0 {
 						forbiddenOnDisk = f
 						return nil, errGroupMemberForbidden
 					}
@@ -402,7 +402,7 @@ func DeleteGroup(d *Deps) http.HandlerFunc {
 		// pre-check entirely and paying an admission slot per forbidden call;
 		// that trade is deliberately not made here — it is recorded so the
 		// next reader does not mistake the current shape for full coverage.
-		if forbidden := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, existing.Members, rbac.PermWrite, WriteScopeMeta(d.ConfigDir)); len(forbidden) > 0 {
+		if forbidden := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, existing.Members, rbac.PermWrite, WriteScopeMeta(d)); len(forbidden) > 0 {
 			writeGroupMemberForbidden(w, r, d, p, "delete", nil, forbidden)
 			return
 		}
@@ -440,7 +440,7 @@ func DeleteGroup(d *Deps) http.HandlerFunc {
 				if !groupVisible(d, p, stored.Members) {
 					return nil, errGroupNotVisible
 				}
-				if f := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, stored.Members, rbac.PermWrite, WriteScopeMeta(d.ConfigDir)); len(f) > 0 {
+				if f := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, stored.Members, rbac.PermWrite, WriteScopeMeta(d)); len(f) > 0 {
 					forbiddenOnDisk = f
 					return nil, errGroupMemberForbidden
 				}

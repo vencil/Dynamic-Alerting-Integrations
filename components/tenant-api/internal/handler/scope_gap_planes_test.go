@@ -10,12 +10,14 @@ package handler
 // to one side that the other does not follow turns this red.
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // adr-check: ADR-027/9.7b
@@ -62,7 +64,27 @@ func TestScopeGapsMatchEveryPlane(t *testing.T) {
 		"t-unlabeled.yaml": "tenants:\n  t-unlabeled: {}\n",
 		"t-broken.yaml":    "tenants:\n  t-broken: [unclosed\n",
 		"t-idmis.yaml":     "tenants:\n  t-declared:\n    _metadata:\n      environment: production\n",
+		// #4628, the label precedence (labelOriginOf) on every plane:
+		// no root file — the declaring file's labels;
+		"team/sub.yaml": "tenants:\n  t-sub:\n    _metadata:\n      environment: production\n      domain: finance\n",
+		// a root shell — the declaring file's labels;
+		"t-shell.yaml":       "tenants: {}\n",
+		"team/shell-of.yaml": "tenants:\n  t-shell:\n    _metadata:\n      environment: production\n      domain: finance\n",
+		// a broken root file — unknown, never another file's labels (the
+		// walk skips the broken file, so team/shadow.yaml is the only
+		// declaring file: lending its labels would let its author scope
+		// t-shadow);
+		"t-shadow.yaml":    "tenants:\n  t-shadow: [unclosed\n",
+		"team/shadow.yaml": "tenants:\n  t-shadow:\n    _metadata:\n      environment: production\n      domain: finance\n",
+		// a root file that declares it, beside another that does too — the
+		// root file's labels (the other's are outside every allow-list, so
+		// reading them would deny where the listing sees no gap).
+		"t-dup.yaml":    "tenants:\n  t-dup:\n    _metadata:\n      environment: production\n      domain: finance\n",
+		"team/dup.yaml": "tenants:\n  t-dup:\n    _metadata:\n      environment: staging\n      domain: retail\n",
 	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -108,10 +130,11 @@ func TestScopeGapsMatchEveryPlane(t *testing.T) {
 			unknown++
 		}
 	}
-	// Four root files and t-declared, which t-idmis.yaml declares (#4623:
-	// a tenant with no file of its own name is a row, labeled by its block).
-	if len(rows) != 5 || unknown != 2 {
-		t.Fatalf("rows %d (unknown %d), want 5 (2)", len(rows), unknown)
+	// Seven root files, t-declared (t-idmis.yaml declares it, #4623: a
+	// tenant with no file of its own name is a row, labeled by its block)
+	// and t-sub; unknown: t-broken, t-idmis and t-shadow.
+	if len(rows) != 9 || unknown != 3 {
+		t.Fatalf("rows %d (unknown %d), want 9 (3)", len(rows), unknown)
 	}
 
 	for _, rule := range cfg.Groups {
@@ -135,20 +158,10 @@ func TestScopeGapsMatchEveryPlane(t *testing.T) {
 			} else {
 				listAllowed = mgr.ScopeAllowed(p, r.ID, r.Environment, r.Domain, rowOrgs)
 			}
-			writeAllowed := OrgAllowed(mgr, orgs, p, r.ID, rbac.PermWrite, WriteScopeMeta(dir))
+			writeAllowed := OrgAllowed(mgr, orgs, p, r.ID, rbac.PermWrite, WriteScopeMeta(&Deps{ConfigDir: dir}))
 			g := gap[key{rule.Name, r.ID}]
 			if g == listAllowed {
 				t.Errorf("%s × %s: offline gap %v, list plane allowed %v", rule.Name, r.ID, g, listAllowed)
-			}
-			// ⛔ The one known divergence (#4628): the write plane reads a
-			// tenant with no root file of its name as unlabeled
-			// (WriteScopeMeta addresses the root file), while the list and
-			// the offline listing read its labels from the file that
-			// declares it. Fail-closed: the write plane can only be
-			// stricter, which TestScopeGaps_NoOwnFileWritePlaneIsStricter
-			// pins. Lift this when #4628 lands.
-			if r.GitManagedReason == "no_own_file" {
-				continue
 			}
 			if g == writeAllowed {
 				t.Errorf("%s × %s: offline gap %v, write plane allowed %v", rule.Name, r.ID, g, writeAllowed)
@@ -190,18 +203,16 @@ func TestScopeGapsRootPlatformUnreadableFollowsTheList(t *testing.T) {
 	if mgr.ScopeAllowedUnknownMetadata(p, "t-own", nil) {
 		t.Error("list plane shows t-own to g-env; the offline gap says it does not")
 	}
-	if !OrgAllowed(mgr, orgs, p, "t-own", rbac.PermWrite, WriteScopeMeta(dir)) {
+	if !OrgAllowed(mgr, orgs, p, "t-own", rbac.PermWrite, WriteScopeMeta(&Deps{ConfigDir: dir})) {
 		t.Error("write plane refuses t-own: it no longer reads the tenant file's own _metadata " +
 			"when the root layer is unreadable — update the gap listing's file comment and this test")
 	}
 }
 
-// #4628's divergence, pinned: for a tenant with no root file of its name the
-// write plane is never more permissive than the list plane — it reads the
-// tenant as unlabeled, so a rule restricted on environments or domains is
-// denied there even where the tenant's own labels (read by the list from the
-// file that declares it) match.
-func TestScopeGaps_NoOwnFileWritePlaneIsStricter(t *testing.T) {
+// #4628: a tenant with no root file of its name is read by its block in the
+// file that declares it on the write plane too, as the list reads it — a rule
+// restricted on environments grants it where its labels match.
+func TestScopeGaps_NoOwnFileWritePlaneReadsTheDeclaringFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "team"), 0o755); err != nil {
@@ -224,14 +235,70 @@ func TestScopeGaps_NoOwnFileWritePlaneIsStricter(t *testing.T) {
 		group           string
 		list, writePlan bool
 	}{
-		{"g-env", true, false}, // labels match; the write plane reads none
+		{"g-env", true, true},  // labels match, on both planes
 		{"g-none", true, true}, // no metadata axis: both planes grant
 	} {
 		p := &rbac.VerifiedPrincipal{Email: "u@example.com", Subject: "u@example.com", Groups: []string{c.group}}
 		list := mgr.ScopeAllowed(p, "t-sub", rows[0].Environment, rows[0].Domain, nil)
-		write := OrgAllowed(mgr, orgs, p, "t-sub", rbac.PermWrite, WriteScopeMeta(dir))
+		write := OrgAllowed(mgr, orgs, p, "t-sub", rbac.PermWrite, WriteScopeMeta(&Deps{ConfigDir: dir}))
 		if list != c.list || write != c.writePlan {
 			t.Errorf("%s: list %v write %v; want list %v write %v", c.group, list, write, c.list, c.writePlan)
 		}
+	}
+}
+
+// #4628: the write plane's declaring files come from ONE walk per resolver,
+// taken only when a tenant has no root file declaring it: a group or batch
+// over 2500 members must not walk conf.d per member.
+func TestWriteScopeMeta_WalksOncePerResolverAndOnlyWhenNeeded(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"t-own.yaml":  "tenants:\n  t-own:\n    _metadata:\n      environment: production\n",
+		"team/a.yaml": "tenants:\n  t-a:\n    _metadata:\n      environment: production\n  t-b:\n    _metadata:\n      environment: staging\n",
+	} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	walks := 0
+	lookup := newDeclaringLookup(dir, nil)
+	scan := lookup.tenants
+	lookup.tenants = func() (cfg.TenantSet, error) { walks++; return scan() }
+	meta := writeScopeMetaWith(dir, lookup)
+
+	if env, _ := meta("t-own"); env != "production" || walks != 0 {
+		t.Fatalf("t-own: env %q after %d walks; want production after 0 (its root file declares it)", env, walks)
+	}
+	for id, want := range map[string]string{"t-a": "production", "t-b": "staging", "t-none": ""} {
+		if env, _ := meta(id); env != want {
+			t.Errorf("%s: env %q, want %q", id, env, want)
+		}
+	}
+	if walks != 1 {
+		t.Errorf("walks = %d, want 1 for the whole resolver", walks)
+	}
+}
+
+// #4628: a walk that fails reads as no declaring file — unlabeled, the
+// fail-closed answer — and is not retried per tenant.
+func TestWriteScopeMeta_FailedWalkReadsAsUnlabeled(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	walks := 0
+	lookup := newDeclaringLookup(dir, nil)
+	lookup.tenants = func() (cfg.TenantSet, error) { walks++; return cfg.TenantSet{}, errors.New("walk stuck") }
+	meta := writeScopeMetaWith(dir, lookup)
+	for _, id := range []string{"t-a", "t-b"} {
+		if env, dm := meta(id); env != "" || dm != "" {
+			t.Errorf("%s: (%q, %q), want unlabeled", id, env, dm)
+		}
+	}
+	if walks != 1 {
+		t.Errorf("walks = %d, want 1", walks)
 	}
 }

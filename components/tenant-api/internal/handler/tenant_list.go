@@ -454,8 +454,10 @@ func listTenants(configDir string, served bool) ([]TenantSummary, error) {
 		// shell, id_mismatch, …) but the exporter serves it from another
 		// file: the row reads the tenant's own block there, as /metrics
 		// does, and keeps the root file's management marker (that file is
-		// what the write plane addresses).
-		if !declared {
+		// what the write plane addresses). The precedence is labelOriginOf,
+		// the write plane's too (#4628); a root file that cannot be read or
+		// parsed never gets here (its row is degraded above).
+		if labelOriginOf(true, true, declared) == labelsFromDeclaringFile {
 			if block, ok := declaring.block(tenantID); ok {
 				fromBlock, blockDecoded := summary.fillDeclared(&block, metadata)
 				summary.MetadataIncomplete = !platformKnown || !fromBlock || !blockDecoded
@@ -495,7 +497,11 @@ func listTenants(configDir string, served bool) ([]TenantSummary, error) {
 func tenantWithNoOwnFile(tenantID string, declaring *declaringBlocks, metadata cfg.MetadataResolver, platformKnown bool) TenantSummary {
 	row := TenantSummary{ID: tenantID}
 	row.setManagement(confd.GitManagedNoOwnFile)
-	block, ok := declaring.block(tenantID)
+	var block cfg.ThresholdConfig
+	ok := false
+	if labelOriginOf(false, false, false) == labelsFromDeclaringFile {
+		block, ok = declaring.block(tenantID)
+	}
 	if !ok {
 		row.MetadataIncomplete = true
 		return row
