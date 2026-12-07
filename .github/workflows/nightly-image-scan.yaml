@@ -242,9 +242,9 @@ jobs:
           - name: victoria-logs # helm/victorialogs/values.yaml
             ref: "victoriametrics/victoria-logs:v1.55.0@sha256:7bec543b83cbff641e4b568c6f28d8e9cd779e4eab3add9f8806c32af23ea1e1"
           - name: vmauth # helm/victorialogs/values.yaml auth.image (#1295)
-            ref: "victoriametrics/vmauth:v1.157.0@sha256:f2691155bd12c39153ec26439e5d1b145f3bedc326d6b4c72965b06220f1c092"
+            ref: "victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661"
           - name: chargeback-python # helm/chargeback-aggregator/values.yaml
-            ref: "gcr.io/distroless/python3-debian13:nonroot@sha256:72de1dda9d4c52c370e2ef2d93c28e3e1a8193c92058b7dfa42bace38a83d114"
+            ref: "gcr.io/distroless/python3-debian13:nonroot@sha256:a776eb5b6be753e3b29c1c45ddb7c4f1c1f813c35089f9598686d2b3b2e984ec"
           - name: envoy # helm/federation-gateway/values.yaml
             ref: "envoyproxy/envoy:distroless-v1.38.0@sha256:a7a56545102f7a682e0cafea2c9b8448af1b09ebb710eab688dfb931e3ec7ff6"
           - name: oauth2-proxy # helm/tenant-api values.yaml
@@ -255,7 +255,7 @@ jobs:
           - name: prom-label-proxy # helm/federation-proxy/values.yaml
             ref: "prometheuscommunity/prom-label-proxy:v0.16.2@sha256:5709cd2e1add82a57bc613fe34f0f6864fdba84d77c13f87e2508fc0eaf71888"
           - name: mariadb # helm/mariadb-instance/values.yaml
-            ref: "mariadb:11.8.10@sha256:73c35e8483b56390cc98f8d6d9840244bd03c929aea7109490641b9389a18088"
+            ref: "mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24"
           - name: mysqld-exporter # helm/mariadb-instance/values.yaml
             ref: "prom/mysqld-exporter:v0.21.0@sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318"
           - name: grafana # k8s/03-monitoring/deployment-grafana.yaml
@@ -296,7 +296,7 @@ jobs:
             # inventory", never as clean.
             no_inventory: true
           - name: alpine-git # helm/tenant-api/templates/deployment.yaml (git-clone / git-gc-off init containers, hardcoded in the template)
-            ref: "alpine/git:v2.54.1@sha256:27279f417b0d0f6267fe22468fb12ecc2dd84783e6b44a6642d1c31f61e174b7"
+            ref: "alpine/git:v2.56.1@sha256:e4b3f90659bd0bb4f68a3ebbefe976ec5d7b65e9299ec7f11448ecb876b719ec"
           # try-local demo stack ONLY (#1337 ①) — README points prospective customers
           # at it and try-local-smoke runs it nightly, but nothing under helm/ or k8s/
           # pulls these two, so the extractor cannot see them. The compose file keeps
