@@ -54,6 +54,14 @@ loop of `write_repo_artifacts` calls, one batch per turn (the batch entry is
 not followed). `self.put()` is matched by name to ANY class's `put` that
 writes — the safe direction. A nested writer reached through the value
 its enclosing function returns (`factory()(p, t)`) is not followed either.
+The counts are frozen, the places are not: in an excused function, one site
+taken out and one put in elsewhere sum the same and stay green (so do two
+same-named module-level definitions, which share a key), and a same-module
+helper the excused site calls may come to write more files without the count
+moving. A site is a loop row of `findings()`, not a call node: a writing
+`lambda` handed to `map` inside a loop is two rows (the loop and the map).
+`REMOVED` itself is not frozen; like `test_engine_call_sites`' `MIGRATED`, it
+slows a widening down and leaves it in the diff, it does not forbid one.
 """
 from __future__ import annotations
 
@@ -399,35 +407,49 @@ def test_a_site_gone_is_recorded(tree_hits):
 
 
 def _as_excused() -> "dict[str, list[tuple[str, str, int, str]]]":
-    """A tree holding exactly the sites `ALLOWED` excuses (not the live one:
-    these tests read the gate's arithmetic, whatever the tree holds now)."""
+    """A tree holding exactly the sites still excused — `ALLOWED` minus
+    `REMOVED` (not the live tree: these tests read the gate's arithmetic,
+    whatever the tree holds now, and keep holding once a removal is
+    recorded)."""
     hits: dict[str, list[tuple[str, str, int, str]]] = {}
-    for (rel, fn), (n, _why) in ALLOWED.items():
+    for (rel, fn), n in _excused().items():
         hits.setdefault(rel, []).extend(("loop", fn, i, "`w`") for i in range(1, n + 1))
     return hits
+
+
+def _a_key_excusing(at_least: int) -> Key:
+    keys = sorted(k for k, n in _excused().items() if n >= at_least)
+    if not keys:
+        pytest.skip(f"no excuse left with {at_least}+ sites: nothing to measure here")
+    return keys[0]
 
 
 def test_one_more_site_in_an_excused_function_is_red():
     """#4629: an excuse covers the sites it counts, not the function — a new
     loop write in an excused function is named; one gone is asked for."""
-    rel, fn = "scripts/tools/ops/init_project.py", "run_init"
+    rel, fn = _a_key_excusing(1)
+    n = _excused()[(rel, fn)]
     hits = _as_excused()
     assert _unexcused(hits) == [] and _not_recorded(hits) == {}
     hits[rel].append(("loop", fn, 99, "`w`"))
-    assert _unexcused(hits) == [f"{rel}:1 in {fn}: `w`", f"{rel}:99 in {fn}: `w`"]
+    named = _unexcused(hits)
+    assert len(named) == n + 1 and f"{rel}:99 in {fn}: `w`" in named
     hits[rel] = [h for h in hits[rel] if h[1] != fn]
-    assert _not_recorded(hits) == {f"{rel} {fn}": "0 < 1"}
+    assert _not_recorded(hits) == {f"{rel} {fn}": f"0 < {n}"}
 
 
 def test_one_site_gone_of_two_is_asked_for_until_recorded(monkeypatch):
-    rel, fn = "scripts/tools/dx/migrate_ssot_language.py", "execute_plan"
-    hits = _as_excused()
-    first = next(i for i, h in enumerate(hits[rel]) if h[1] == fn)
-    del hits[rel][first]
-    assert _not_recorded(hits) == {f"{rel} {fn}": "1 < 2"}
-    monkeypatch.setitem(REMOVED, (rel, fn), 1)
+    rel, fn = _a_key_excusing(2)
+    n = _excused()[(rel, fn)]
+    full = _as_excused()
+    hits = {r: list(h) for r, h in full.items()}
+    del hits[rel][next(i for i, h in enumerate(hits[rel]) if h[1] == fn)]
+    assert _not_recorded(hits) == {f"{rel} {fn}": f"{n - 1} < {n}"}
+    monkeypatch.setitem(REMOVED, (rel, fn), REMOVED.get((rel, fn), 0) + 1)
     assert _not_recorded(hits) == {} and _unexcused(hits) == []
-    assert _unexcused(_as_excused())  # recorded gone, so a second site is new
+    assert _unexcused(full)  # recorded gone, so the site coming back is new
+    after = _as_excused()  # the synthetic tree follows REMOVED, so it stays green
+    assert _unexcused(after) == [] and _not_recorded(after) == {}
 
 
 def _digest(allowed: "dict[Key, tuple[int, str]]") -> str:
@@ -448,10 +470,19 @@ def test_allowed_is_frozen():
     assert _digest(reworded) == _ALLOWED_SHA256
 
 
+def _removed_problems(removed: "dict[Key, int]", allowed) -> "list[str]":
+    return ([f"{k}: not in ALLOWED" for k in sorted(set(removed) - set(allowed))]
+            + [f"{k}: {n} not in 1..{allowed[k][0]}" for k, n in sorted(removed.items())
+               if k in allowed and not 0 < n <= allowed[k][0]])
+
+
 def test_removed_names_allowed_keys():
-    assert set(REMOVED) <= set(ALLOWED), sorted(set(REMOVED) - set(ALLOWED))
-    assert all(0 < n <= ALLOWED[k][0] for k, n in REMOVED.items())
+    assert _removed_problems(REMOVED, ALLOWED) == []
     assert all(isinstance(why, str) and why for _n, why in ALLOWED.values())
+    k, (n, _why) = next(iter(sorted(ALLOWED.items())))
+    assert _removed_problems({k: n + 1}, ALLOWED) and _removed_problems({k: 0}, ALLOWED)
+    assert _removed_problems({("a.py", "f"): 1}, ALLOWED)
+    assert _removed_problems({k: n}, ALLOWED) == []
 
 
 def test_no_allowed_key_is_written_twice():
