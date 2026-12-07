@@ -7,8 +7,19 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/vencil/tenant-api/internal/confd"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
+
+// Tenants is conf.d's tenant set as the exporter judges it (#4609): the
+// Writer's walk when there is a Writer, else one cold walk of d.ConfigDir —
+// LocateTenant's split, for the whole set instead of one tenant.
+func Tenants(d *Deps) (cfg.TenantSet, error) {
+	if d.Writer != nil {
+		return d.Writer.Tenants()
+	}
+	return confd.ScanTenants(d.ConfigDir)
+}
 
 // LocateTenant reports whether tenantID is declared in conf.d, judged by the
 // exporter's own walker (#4601): the Writer's read-path walk when there is a

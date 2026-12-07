@@ -86,3 +86,21 @@ func (w *Writer) LocateTenant(tenantID string) error {
 	_, err = scan.Locate(tenantID)
 	return err
 }
+
+// Tenants is conf.d's tenant set as the exporter judges it
+// (cfg.TreeScan.TenantSet, #4609), on a bounded walk of this Writer's
+// prior: the tenants some tenant file declares, at any depth and several to
+// a file, plus every file the walk could not read for declarations.
+//
+// ⛔ ITS OWN WALK, as ResolveEffective's, never one joined in flight: the
+// AccountID backfill an operator runs right after onboarding a tenant must
+// see the file that onboarding wrote. On the prior a quiet tree costs a stat
+// per file (the mtime fast-path), so the orphan detector's periodic pass
+// does not re-decode the fleet.
+func (w *Writer) Tenants() (cfg.TenantSet, error) {
+	scan, err := w.walkTree(&w.stuckReadTreeScans)
+	if err != nil {
+		return cfg.TenantSet{}, fmt.Errorf("conf.d walk for the tenant set: %w", err)
+	}
+	return scan.TenantSet()
+}

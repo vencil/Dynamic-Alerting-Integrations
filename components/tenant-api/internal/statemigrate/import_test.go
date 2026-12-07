@@ -203,7 +203,7 @@ func TestImportWithholdsALostRegistryWhileTenantsExist(t *testing.T) {
 			if len(rep.Withheld) != 1 || rep.Withheld[0] != account.RegistryFileName {
 				t.Errorf("withheld = %v, want the registry", rep.Withheld)
 			}
-			if err := account.VerifyRegistryNotResetWithFleet(context.Background(), confd, st); err == nil {
+			if err := account.VerifyRegistryNotResetWithFleet(context.Background(), account.FleetSize(fleetOf(1)), st); err == nil {
 				t.Error("the startup check passed after the import; it must still refuse the lost ledger")
 			}
 		})

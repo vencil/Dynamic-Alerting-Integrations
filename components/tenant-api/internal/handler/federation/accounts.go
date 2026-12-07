@@ -23,7 +23,6 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
-	"github.com/vencil/tenant-api/internal/federation/account"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
@@ -39,6 +38,18 @@ type BackfillAccountsResponse struct {
 	// AlreadyPresent is how many scanned tenants already held an id (so a
 	// re-run shows 0 newly allocated and every tenant already present).
 	AlreadyPresent int `json:"already_present"`
+	// Unread lists the conf.d files (root-relative paths) that cannot be
+	// read for the tenants they declare — a file threshold-exporter rejects,
+	// an unreadable or special file, a directory that cannot be listed, a
+	// directory symlink the walk does not enter — so
+	// no tenant of theirs was allocated (#4609). Empty when every file was
+	// read; repair them and run the backfill again.
+	Unread []string `json:"unread"`
+	// Skipped lists the declared tenant ids no federation token could be
+	// issued for (longer than the token request's 128, not a bare file-name
+	// stem, `_`-prefixed, or the id the batch PR branches reserve), so none
+	// got an account_id (#4609).
+	Skipped []string `json:"skipped"`
 }
 
 // BackfillAccounts handles POST /api/v1/federation/accounts/backfill.
@@ -51,7 +62,7 @@ type BackfillAccountsResponse struct {
 // bar as editing the platform federation whitelist.
 //
 // @Summary     Backfill account IDs for all existing tenants
-// @Description Assigns a monotonic account_id (ADR-021) to every conf.d tenant lacking one, in one committed registry write. Idempotent. Requires a non-org-scoped platform admin (an org-scoped "*" admin rule is refused).
+// @Description Assigns a monotonic account_id (ADR-021) to every conf.d tenant lacking one, in one committed registry write: the tenants conf.d's files declare, at any depth and several to a file, as threshold-exporter reads them. A file that cannot be read for its tenants allocates nothing and is listed in unread; a declared id no federation token could be issued for is listed in skipped. Idempotent. Requires a non-org-scoped platform admin (an org-scoped "*" admin rule is refused).
 // @Tags        federation
 // @Produce     json
 // @Success     200 {object} BackfillAccountsResponse
@@ -77,11 +88,30 @@ func BackfillAccounts(d *handler.Deps) http.HandlerFunc {
 			return
 		}
 
-		tenantIDs, err := account.ListTenantIDs(d.ConfigDir)
+		// #4609: the tenants conf.d's files declare, as the exporter reads
+		// them — not one per root file name. A file the walk cannot read
+		// for its tenants allocates nothing (no id can be read from it) and
+		// is named in the response, so the operator repairs it and runs the
+		// backfill again; the tenants it may hide get their id then, or at
+		// their first logs token.
+		tenants, err := handler.Tenants(d)
 		if err != nil {
 			handler.WriteJSONError(w, r, http.StatusInternalServerError,
 				"enumerate tenants: "+err.Error())
 			return
+		}
+		// A declared id no logs token could ever be issued for (the
+		// exporter reads any YAML key as a tenant: `a/b`, `_x`, the batch
+		// reservation) gets no AccountID: one would be committed to the
+		// ledger for good and never used. Listed in the response.
+		tenantIDs := make([]string, 0, len(tenants.IDs))
+		skipped := []string{}
+		for _, id := range tenants.IDs {
+			if issuableTenantID(id) != "" {
+				skipped = append(skipped, id)
+				continue
+			}
+			tenantIDs = append(tenantIDs, id)
 		}
 
 		// Run the GitOps backfill on a context DETACHED from the request's
@@ -112,6 +142,8 @@ func BackfillAccounts(d *handler.Deps) http.HandlerFunc {
 			Allocated:      res.Allocated,
 			AllocatedCount: len(res.Allocated),
 			AlreadyPresent: res.AlreadyPresent,
+			Unread:         tenants.Unread,
+			Skipped:        skipped,
 		})
 	}
 }

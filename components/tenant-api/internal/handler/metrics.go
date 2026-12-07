@@ -151,6 +151,9 @@ func MetricsHandler(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprintf(w, "# HELP tenant_api_federation_orphaned_subset_files Tenants no longer in conf.d that still have a federation subset record in the tenant-api state store (name kept from when subsets were conf.d/_federation/ files).\n")
 	_, _ = fmt.Fprintf(w, "# TYPE tenant_api_federation_orphaned_subset_files gauge\n")
 	_, _ = fmt.Fprintf(w, "tenant_api_federation_orphaned_subset_files %d\n", orphanSubsets)
+	_, _ = fmt.Fprintf(w, "# HELP tenant_api_federation_orphan_unread_files conf.d files the orphan detector's latest pass that read conf.d could not read for their tenants; non-zero means that pass judged nothing and the orphan gauges are older than it (0 if no pass has judged yet).\n")
+	_, _ = fmt.Fprintf(w, "# TYPE tenant_api_federation_orphan_unread_files gauge\n")
+	_, _ = fmt.Fprintf(w, "tenant_api_federation_orphan_unread_files %d\n", orphan.UnreadFiles())
 
 	// ADR-027 §7: decisions a scope axis denied, by axis.
 	writeScopeDeniedMetrics(w)

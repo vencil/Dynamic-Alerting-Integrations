@@ -176,7 +176,7 @@
         },
         "/api/v1/federation/accounts/backfill": {
             "post": {
-                "description": "Assigns a monotonic account_id (ADR-021) to every conf.d tenant lacking one, in one committed registry write. Idempotent. Requires a non-org-scoped platform admin (an org-scoped \"*\" admin rule is refused).",
+                "description": "Assigns a monotonic account_id (ADR-021) to every conf.d tenant lacking one, in one committed registry write: the tenants conf.d's files declare, at any depth and several to a file, as threshold-exporter reads them. A file that cannot be read for its tenants allocates nothing and is listed in unread; a declared id no federation token could be issued for is listed in skipped. Idempotent. Requires a non-org-scoped platform admin (an org-scoped \"*\" admin rule is refused).",
                 "produces": [
                     "application/json"
                 ],
@@ -4113,8 +4113,22 @@
                     "description": "AlreadyPresent is how many scanned tenants already held an id (so a\nre-run shows 0 newly allocated and every tenant already present).",
                     "type": "integer"
                 },
+                "skipped": {
+                    "description": "Skipped lists the declared tenant ids no federation token could be\nissued for (longer than the token request's 128, not a bare file-name\nstem, `_`-prefixed, or the id the batch PR branches reserve), so none\ngot an account_id (#4609).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "status": {
                     "type": "string"
+                },
+                "unread": {
+                    "description": "Unread lists the conf.d files (root-relative paths) that cannot be\nread for the tenants they declare — a file threshold-exporter rejects,\nan unreadable or special file, a directory that cannot be listed, a\ndirectory symlink the walk does not enter — so\nno tenant of theirs was allocated (#4609). Empty when every file was\nread; repair them and run the backfill again.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

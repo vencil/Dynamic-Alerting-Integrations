@@ -2472,7 +2472,7 @@ class TestTenantFileName:
         assert "rename the file to team/deep/pay-a.yaml" in detail, detail
         # tenant-api reads the root only: its consequence is not claimed.
         assert "id_mismatch" not in detail, detail
-        assert "reads only the conf.d root" in detail, detail
+        assert "addresses a tenant's file only at the conf.d root" in detail, detail
 
     def test_a_file_declaring_several_tenants_fails_even_if_one_matches(
             self, tmp_path):

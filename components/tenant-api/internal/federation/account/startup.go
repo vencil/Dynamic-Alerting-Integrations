@@ -1,6 +1,6 @@
 package account
 
-// Startup integrity guard + the shared conf.d tenant enumeration (#609 / ADR-021).
+// Startup integrity guard + the fleet size the empty-fleet checks read (#609 / ADR-021).
 //
 // Threat: the registry file is truncated to 0 bytes (a botched mount, an
 // interrupted write, a disk-full). Parse() treats blank input as a brand-new
@@ -30,39 +30,36 @@ import (
 	"github.com/vencil/tenant-api/internal/statestore"
 )
 
-// ListTenantIDs returns the tenant IDs in configDir — one per non-hidden,
-// non-`_`-prefixed *.yaml / *.yml file. This mirrors the enumeration
-// ListTenants and the threshold-exporter loader use, so callers see exactly the
-// set of files that count as tenants (and skip _defaults.yaml, _groups.yaml, the
-// _account_registry.yaml itself, etc.).
+// FleetSizeOf is the FleetSize every empty-fleet check reads (#4609): the
+// tenants conf.d declares (confd.TenantsFunc, the exporter's own set) plus
+// one for every file the walk could not read for declarations and one for
+// every tenant file that declares none (TenantSet.Empty).
 //
-// Shared by the backfill handler and the startup integrity guard; the
-// "what counts as a tenant file" rule itself lives once in package confd,
-// which every scanner and ValidateTenantID share (no copy to drift), and so
-// does the enumeration loop itself (confd.ListTenantFiles, #1680).
-//
-// ⛔ Content-blind on purpose: a tenant whose file is broken (malformed YAML,
-// dangling symlink) is still a tenant that was onboarded against the
-// registry, so it must still count toward "the fleet is non-empty". Whether
-// the file is usable is confd.ReadTenantFile's question, which this caller
-// deliberately does not ask.
-func ListTenantIDs(configDir string) ([]string, error) {
-	files, err := confd.ListTenantFiles(configDir)
-	if err != nil {
-		return nil, err
+// ⛔ AN UNREAD OR EMPTY FILE COUNTS. The checks behind it (the startup guard, the
+// allocator's reset check, the legacy registry import) refuse to treat a
+// blank AccountID ledger as Day 0 while tenants exist; a tenant whose file
+// broke was onboarded against that ledger all the same, and reading it as
+// absent would let a lost ledger re-issue its id (#1680: err toward "still
+// live"). An empty tenant file counts for the threat these checks name: a
+// botched mount that truncates the ledger can truncate the tenant files
+// with it, and before #4609 every such file still counted. The count is therefore an upper bound, fit for "is it zero" and
+// for nothing that needs the exact number.
+func FleetSizeOf(tenants confd.TenantsFunc) FleetSize {
+	return func() (int, error) {
+		set, err := tenants()
+		if err != nil {
+			return 0, err
+		}
+		return len(set.IDs) + len(set.Unread) + len(set.Empty), nil
 	}
-	ids := make([]string, 0, len(files))
-	for _, f := range files {
-		ids = append(ids, f.ID)
-	}
-	return ids, nil
 }
 
 // VerifyRegistryNotResetWithFleet is the startup self-check for the
 // blank-registry-but-fleet-nonempty corruption (Gemini #2). It returns a
 // non-nil error — for the caller to treat as FATAL — when the AccountID
 // registry record in the state store is blank/missing BUT conf.d already
-// holds ≥1 tenant.
+// holds ≥1 tenant. fleet is FleetSizeOf the exporter's tenant set (#4609): a
+// file the walk could not read counts as a tenant.
 //
 // Decision table:
 //   - registry present and non-blank        → OK (nil). Parse's own
@@ -74,31 +71,38 @@ func ListTenantIDs(configDir string) ([]string, error) {
 // An unreadable conf.d or state store is an error too (a misconfigured mount
 // or RBAC must not boot silently). Run it after statemigrate.Import, so a
 // registry still in its old conf.d home has been carried over first.
-func VerifyRegistryNotResetWithFleet(ctx context.Context, configDir string, s statestore.Store) error {
-	tenants, err := ListTenantIDs(configDir)
+func VerifyRegistryNotResetWithFleet(ctx context.Context, fleet FleetSize, s statestore.Store) error {
+	// The registry first: a present one ends the check, so a normal boot
+	// never walks conf.d (#4609 — the walk decodes every tenant file, under
+	// the Writer's bound, and a slow mount must not crash-loop a server whose
+	// ledger is intact).
+	data, ok, err := s.Get(ctx, RegistryFileName)
 	if err != nil {
-		return fmt.Errorf("account: cannot enumerate tenants in %q for registry integrity check: %w", configDir, err)
+		return fmt.Errorf("account: cannot read %s from %s for registry integrity check: %w", RegistryFileName, s.Describe(), err)
 	}
-	if len(tenants) == 0 {
+	if ok && !isBlank(data) {
 		return nil
 	}
-	data, ok, err := s.Get(ctx, RegistryFileName)
-	switch {
-	case err != nil:
-		return fmt.Errorf("account: cannot read %s from %s for registry integrity check: %w", RegistryFileName, s.Describe(), err)
-	case !ok:
-		return registryResetError(s.Describe(), len(tenants), "is missing")
-	case isBlank(data):
-		return registryResetError(s.Describe(), len(tenants), "is blank (0 bytes / whitespace only)")
+	n, err := fleet()
+	if err != nil {
+		return fmt.Errorf("account: cannot enumerate conf.d's tenants for registry integrity check: %w", err)
 	}
-	return nil
+	switch {
+	case n == 0:
+		return nil
+	case !ok:
+		return registryResetError(s.Describe(), n, "is missing")
+	default:
+		return registryResetError(s.Describe(), n, "is blank (0 bytes / whitespace only)")
+	}
 }
 
 // registryResetError formats the fail-loud message for a blank/missing registry
 // alongside a non-empty fleet, naming the remediation.
 func registryResetError(store string, tenantCount int, state string) error {
 	return fmt.Errorf(
-		"account: refusing to start — %s in %s %s, but conf.d already holds %d tenant(s); "+
+		"account: refusing to start — %s in %s %s, but conf.d already holds %d tenant(s) "+
+			"(a tenant file that cannot be read, or that declares no tenant, counts as one); "+
 			"booting would silently re-issue account_ids from %d (cross-tenant log leak). "+
 			"Restore %s from a backup, or (only if this is a genuine fresh install "+
 			"with no prior allocations) remove the stale tenant files",

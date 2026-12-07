@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/federation/account"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/federation/logvis"
@@ -64,8 +65,10 @@ replaced whole, and only those named in --keys.
 next_account_id also goes above the AccountID high-water mark and at least
 --account-id-margin above the backup's next_account_id (#2928): ids handed
 out after the backup may be recorded nowhere that survived. The default is
-twice the number of tenants in --config-dir, at least 10000. Running the same
-restore again with the same margin changes nothing.
+twice the number of tenants in --config-dir, at least 10000: the tenants its
+files declare, at any depth, as threshold-exporter reads them. A file there
+that cannot be read for its tenants refuses the default, naming the file.
+Running the same restore again with the same margin changes nothing.
 
 --no-backup merges only the current registry, live logs tokens and the
 high-water mark: for a registry that is blank while the mark remains (a
@@ -145,12 +148,23 @@ func runStateCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// No backup registry: the margin would not be applied, so its
 		// default is not worth reading conf.d for.
 	default:
-		tenants, err := account.ListTenantIDs(sf.ConfigDir)
+		// #4609: the tenants the exporter's walk finds declared — at any
+		// depth, several to a file. A file the walk cannot read for its
+		// tenants may hide some, and the margin must not shrink silently
+		// for it: refuse, name the files, and let the operator pass a
+		// margin or repair them.
+		tenants, err := confd.ScanTenants(sf.ConfigDir)
 		if err != nil {
-			fmt.Fprintf(stderr, "state restore: count tenants in %s for the default --account-id-margin (or pass it): %v\n", sf.ConfigDir, err)
+			fmt.Fprintf(stderr, "state restore: count tenants in --config-dir %s for the default --account-id-margin (or pass it): %v\n", sf.ConfigDir, err)
 			return 1
 		}
-		lim.Margin = account.DefaultRestoreMargin(len(tenants))
+		if len(tenants.Unread) > 0 {
+			fmt.Fprintf(stderr, "state restore: count tenants in --config-dir %s for the default --account-id-margin: "+
+				"these files cannot be read for their tenants, so the count may be short: %s; "+
+				"repair them, or pass --account-id-margin\n", sf.ConfigDir, strings.Join(tenants.Unread, ", "))
+			return 1
+		}
+		lim.Margin = account.DefaultRestoreMargin(len(tenants.IDs))
 	}
 	s, err := wireStateStore(*sf, nil)
 	if err != nil {

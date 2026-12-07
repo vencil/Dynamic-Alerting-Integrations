@@ -6,10 +6,13 @@ import (
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -217,6 +220,57 @@ func TestBackfillAccounts_AllocatesFleet(t *testing.T) {
 	}
 }
 
+// TestBackfillAccounts_TheExportersTenants pins #4609: the backfill
+// allocates the tenants conf.d's files declare as the exporter reads them —
+// two from a shared file, one from a subdirectory, one that is not its
+// file's name — and nothing for a file NAME (`team-a-pair`, `mismatch`,
+// `shell`). A file the walk cannot read is named in unread and allocates
+// nothing; a declared id no token could be issued for is named in skipped.
+func TestBackfillAccounts_TheExportersTenants(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"team-a-pair.yaml": "tenants:\n  pa: {}\n  pb: {}\n",
+		"mismatch.yaml":    "tenants:\n  other: {}\n",
+		"shell.yaml":       "",
+		"broken.yaml":      "tenants: [\n",
+		"odd.yaml":         "tenants:\n  _odd: {}\n",
+		// The token request caps tenant_id at 128: the longest that may be
+		// issued for gets an id, one byte more is skipped (#4625 review).
+		"long.yaml": "tenants:\n  " + strings.Repeat("y", maxIssuableTenantIDLen) + ": {}\n  " + strings.Repeat("x", maxIssuableTenantIDLen+1) + ": {}\n",
+	}
+	d, configDir := newLogsFederationDeps(t, platformAdminRBAC, files)
+	if err := os.MkdirAll(filepath.Join(configDir, "team"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "team", "deep.yaml"), []byte("tenants:\n  deep: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	w := executeWithRBAC(t, BackfillAccounts(d), fedReq(t, "POST", "/api/v1/federation/accounts/backfill", "", "", ""))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body: %s", w.Code, w.Body.String())
+	}
+	var resp BackfillAccountsResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if want := []string{"deep", "other", "pa", "pb", strings.Repeat("y", maxIssuableTenantIDLen)}; !reflect.DeepEqual(resp.Allocated, want) {
+		t.Errorf("allocated = %v, want %v", resp.Allocated, want)
+	}
+	if want := []string{"broken.yaml"}; !reflect.DeepEqual(resp.Unread, want) {
+		t.Errorf("unread = %v, want %v", resp.Unread, want)
+	}
+	if want := []string{"_odd", strings.Repeat("x", maxIssuableTenantIDLen+1)}; !reflect.DeepEqual(resp.Skipped, want) {
+		t.Errorf("skipped = %v, want %v", resp.Skipped, want)
+	}
+	reg := readRegistry(t, configDir)
+	for _, name := range []string{"team-a-pair", "mismatch", "shell", "broken", "_odd"} {
+		if _, ok := reg.Lookup(name); ok {
+			t.Errorf("backfill allocated an id to %q, which is no tenant a token can be issued for", name)
+		}
+	}
+}
+
 // TestCreateFederationToken_LogsAllocatorErrorMapping: when the account
 // allocator fails, the logs path maps a degraded/overloaded write plane to
 // 503 and a registry HEAD conflict to 409 (so the client retries) and any
@@ -355,5 +409,20 @@ func TestLogsFederationNotConfigured_IsNotRetryable(t *testing.T) {
 			t.Errorf("%s: envelope %+v Retry-After %q, want %s with no Retry-After",
 				name, env, w.Header().Get("Retry-After"), errcode.FederationNotConfigured)
 		}
+	}
+}
+
+// TestMaxIssuableTenantIDLenIsTheRequestTag: the backfill's length cap and the
+// token request's validate tag are one number; a tag changed alone would let
+// the backfill allocate ids issuance refuses, or skip ids it accepts.
+func TestMaxIssuableTenantIDLenIsTheRequestTag(t *testing.T) {
+	t.Parallel()
+	f, ok := reflect.TypeOf(CreateFederationTokenRequest{}).FieldByName("TenantID")
+	if !ok {
+		t.Fatal("CreateFederationTokenRequest has no TenantID field")
+	}
+	want := fmt.Sprintf("max=%d", maxIssuableTenantIDLen)
+	if tag := f.Tag.Get("validate"); !strings.Contains(","+tag+",", ","+want+",") {
+		t.Errorf("TenantID validate tag = %q, want it to hold %q", tag, want)
 	}
 }

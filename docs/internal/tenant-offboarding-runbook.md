@@ -103,6 +103,8 @@ tenant-api 內建一個**被動偵測器**：週期性掃描，若發現 federat
 - 噴一條 `slog` **WARN** log（列出孤兒 token id / 孤兒 subset 紀錄的租戶 id；log key 仍叫 `orphaned_subset_files`）。
 - 更新 `/metrics` 的 `tenant_api_federation_orphaned_tokens` / `tenant_api_federation_orphaned_subset_files` gauge（後者名稱沿用，計的是 state store 裡留有 subset 紀錄的已退租租戶數）。
 
+「在 conf.d」指 threshold-exporter 讀到的租戶：conf.d 裡任一層的租戶檔宣告了它（一個檔可以宣告好幾個租戶，檔名不算數，[#4609](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4609)）。如果有租戶檔讀不出租戶（exporter 拒收、讀不到、列不出的目錄、不會被走進的目錄 symlink），被藏住的可能正是活著的租戶，那一輪就不判孤兒：WARN log 列出這些檔，`tenant_api_federation_orphan_unread_files` 是它們的數目，上面兩個 gauge 停在最後一次有判的那輪（還沒判過就是 0）。修好這些檔，下一輪就恢復。讀得到、但沒宣告任何租戶的租戶檔（空檔、被截斷的檔）不影響判定，它的租戶照樣算活著：tenant-api 這個程序先前看過它宣告哪些租戶，就照那些算（一檔多租戶也一樣）；程序重啟後第一次就讀到空檔，只能照檔名猜——所以重啟前已被截斷的多租戶檔（例如宣告 `pa`、`pb` 的 `pair.yaml`），它的租戶在重啟後會被判成孤兒，修好檔案即恢復。檔案刪掉就不再記得。只改權限（`chmod 000`）、內容沒變、先前讀過的租戶檔，mtime 已超過 2 秒保護窗時，掃描可能沿用上次讀到的宣告而不重讀，`tenant_api_federation_orphan_unread_files` 仍是 0、照常判定，它的租戶照舊算活著（mtime 還在保護窗內時會重讀，讀不到就算進這個 gauge、那一輪不判）；重啟或檔案一改就會讀到（[#4458](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4458)）。
+
 偵測器**只觀測、不自動撤銷、不自動刪紀錄** —— 它是「人忘了跑本 runbook」的安全網，不是替代品。看到該 metric > 0 或該 WARN log，就回到本 runbook 把對應租戶補清乾淨。
 
 > 為什麼不做「自動撤銷的 reconciler」：自動依「租戶不在 conf.d」推論去撤銷，在 conf.d 暫態異常（GitOps sync 中、設定壞檔）時會誤殺活租戶的憑證。低風險問題不值得用一個有誤殺風險的常駐自動化去解 —— 偵測（warn）給了安全網卻零誤殺風險。詳 [#521](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/521) 的決策討論。

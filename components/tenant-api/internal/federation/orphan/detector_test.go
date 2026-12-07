@@ -7,12 +7,15 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/federation/token"
 	"github.com/vencil/tenant-api/internal/statestore"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 func TestScanOrphans(t *testing.T) {
@@ -63,37 +66,187 @@ func TestScanOrphans_AllOrphaned(t *testing.T) {
 	}
 }
 
-func TestScanKnownTenants(t *testing.T) {
+// TestKnownTenants pins #4609: the known set is what the files declare, as
+// the exporter reads them — several tenants in one file, a tenant in a
+// subdirectory, a tenant that is not its file's name — plus the name of a
+// tenant file that declares nothing (it may be one truncated in place), and
+// never a `_`, hidden or non-YAML file.
+func TestKnownTenants(t *testing.T) {
 	dir := t.TempDir()
-	for _, f := range []string{
-		"db-a.yaml", "db-b.yml", // tenants
-		"_defaults.yaml", "_rbac.yaml", "_federation_policy.yaml", // "_" specials — skipped
-		".hidden.yaml", ".gitkeep", // "." hidden files — skipped (regression: scanKnownTenants once skipped only "_")
-		"notes.txt", // non-YAML — skipped
-	} {
-		if err := os.WriteFile(filepath.Join(dir, f), []byte("{}"), 0o600); err != nil {
+	files := map[string]string{
+		"db-a.yaml":               "tenants:\n  db-a: {}\n",
+		"pair.yml":                "tenants:\n  db-b: {}\n  db-c: {}\n",
+		"team/deep.yaml":          "tenants:\n  db-d: {}\n",
+		"mismatch.yaml":           "tenants:\n  db-e: {}\n",
+		"shell.yaml":              "",
+		"_defaults.yaml":          "defaults: {}\n",
+		"_rbac.yaml":              "{}",
+		"_federation_policy.yaml": "{}",
+		".hidden.yaml":            "tenants:\n  h: {}\n",
+		"notes.txt":               "tenants:\n  n: {}\n",
+	}
+	for rel, body := range files {
+		p := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// a subdirectory (e.g. _federation/) — skipped
-	if err := os.Mkdir(filepath.Join(dir, "_federation"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	known, err := scanKnownTenants(dir)
+	known, unread, _, err := knownTenants(scanOf(dir), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]struct{}{"db-a": {}, "db-b": {}}
-	if !reflect.DeepEqual(known, want) {
-		t.Errorf("known tenants = %v, want %v", known, want)
+	want := map[string]struct{}{"db-a": {}, "db-b": {}, "db-c": {}, "db-d": {}, "db-e": {}, "shell": {}}
+	if !reflect.DeepEqual(known, want) || len(unread) != 0 {
+		t.Errorf("known tenants = %v, unread = %v; want %v and none", known, unread, want)
 	}
 }
 
 // A read error must surface as an error — never as an empty set, which
 // scanOrphans would read as "every tenant is gone".
-func TestScanKnownTenants_ReadError(t *testing.T) {
-	if _, err := scanKnownTenants(filepath.Join(t.TempDir(), "nope")); err == nil {
+func TestKnownTenants_ReadError(t *testing.T) {
+	if _, _, _, err := knownTenants(scanOf(filepath.Join(t.TempDir(), "nope")), nil); err == nil {
 		t.Fatal("expected an error for a missing configDir, got nil")
+	}
+}
+
+// TestDetector_ScanOnce_UnreadFileSkipsVerdict pins #4609's #1680 stance: a
+// tenant file the walk cannot read declares nothing, but may be a live
+// tenant — db-gone's here. The pass gives no verdict (the published gauges
+// stay as they were, never spiking to "orphaned") and says how many files
+// it could not read; once the file is repaired, the next pass judges again.
+func TestDetector_ScanOnce_UnreadFileSkipsVerdict(t *testing.T) {
+	saveGauges(t)
+	dir, subs := seedConfDir(t)
+	subs.ids = nil
+	d := NewDetector(scanOf(dir), subs.list, func() ([]token.Record, error) {
+		return []token.Record{{TokenID: "ftk_live", TenantID: "db-a"}}, nil
+	})
+	d.scanOnce()
+	if tok, sub := OrphanCounts(); tok != 0 || sub != 0 || UnreadFiles() != 0 {
+		t.Fatalf("baseline = (%d, %d, unread %d), want (0, 0, 0)", tok, sub, UnreadFiles())
+	}
+
+	broken := filepath.Join(dir, "db-gone.yaml")
+	if err := os.WriteFile(broken, []byte("tenants: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d = NewDetector(scanOf(dir), subs.list, liveAndZombieRecords)
+	d.scanOnce()
+	if tok, sub := OrphanCounts(); tok != 0 || sub != 0 {
+		t.Errorf("with db-gone.yaml unparseable: OrphanCounts() = (%d, %d), want the earlier (0, 0) — its token was judged orphaned", tok, sub)
+	}
+	if got := UnreadFiles(); got != 1 {
+		t.Errorf("UnreadFiles() = %d, want 1", got)
+	}
+
+	writeTenantFile(t, dir, "db-gone.yaml")
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 0 || UnreadFiles() != 0 {
+		t.Errorf("after the repair: tokens %d, unread %d; want 0, 0", tok, UnreadFiles())
+	}
+}
+
+// TestDetector_ScanOnce_TruncatedTenantFileIsNotOffboarded: a tenant file
+// emptied in place declares nothing, but its tenant's token is not orphaned
+// (the pre-#4609 name enumeration counted it too), and the pass still
+// judges the rest.
+func TestDetector_ScanOnce_TruncatedTenantFileIsNotOffboarded(t *testing.T) {
+	saveGauges(t)
+	dir, subs := seedConfDir(t)
+	subs.ids = nil
+	if err := os.WriteFile(filepath.Join(dir, "db-gone.yaml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDetector(scanOf(dir), subs.list, func() ([]token.Record, error) {
+		return []token.Record{{TokenID: "ftk_gone", TenantID: "db-gone"}, {TokenID: "ftk_x", TenantID: "db-x"}}, nil
+	})
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 1 || UnreadFiles() != 0 {
+		t.Errorf("OrphanCounts tokens = %d, unread = %d; want 1 (db-x only), 0", tok, UnreadFiles())
+	}
+}
+
+// TestDetector_ScanOnce_TruncatedSharedFileKeepsItsTenants (#4625 review): a
+// file declaring pa and pb, emptied in place, is named for neither; the
+// detector remembers what an earlier pass saw it declare, so neither token
+// reads as orphaned — through a pass where it is broken, too. Once the file
+// is gone, they are judged again, even if an empty file of that name returns.
+func TestDetector_ScanOnce_TruncatedSharedFileKeepsItsTenants(t *testing.T) {
+	saveGauges(t)
+	dir := t.TempDir()
+	pair := filepath.Join(dir, "pair.yaml")
+	if err := os.WriteFile(pair, []byte("tenants:\n  pa: {}\n  pb: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	none := func() ([]string, error) { return nil, nil }
+	d := NewDetector(scanOf(dir), none, func() ([]token.Record, error) {
+		return []token.Record{{TokenID: "ftk_pa", TenantID: "pa"}, {TokenID: "ftk_pb", TenantID: "pb"}}, nil
+	})
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 0 {
+		t.Fatalf("baseline tokens = %d, want 0", tok)
+	}
+	if err := os.WriteFile(pair, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 0 || UnreadFiles() != 0 {
+		t.Errorf("pair.yaml truncated: tokens %d, unread %d; want 0, 0 — pa and pb read as offboarded", tok, UnreadFiles())
+	}
+	if err := os.WriteFile(pair, []byte("tenants: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.scanOnce() // broken: no verdict, but the memory must survive it
+	if err := os.WriteFile(pair, []byte("# emptied again\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 0 {
+		t.Errorf("pair.yaml broken then emptied: tokens %d, want 0", tok)
+	}
+	if err := os.Remove(pair); err != nil {
+		t.Fatal(err)
+	}
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 2 {
+		t.Errorf("pair.yaml removed: tokens %d, want 2 — a deleted file must not keep its tenants", tok)
+	}
+	// Made again as an empty shell, it is a new file: the memory of the
+	// deleted one is gone, so pa and pb stay judged offboarded.
+	if err := os.WriteFile(pair, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.scanOnce()
+	if tok, _ := OrphanCounts(); tok != 2 {
+		t.Errorf("pair.yaml made again empty: tokens %d, want 2 — the deleted file's tenants came back", tok)
+	}
+}
+
+// TestDetector_ScanOnce_TenantsTheRootNamesDoNotShow: since #4601 a token is
+// issued for any tenant the exporter's walk declares; the detector must count
+// the same set, or a token for a tenant in a subdirectory or in a shared
+// file reads as orphaned (it did before #4609).
+func TestDetector_ScanOnce_TenantsTheRootNamesDoNotShow(t *testing.T) {
+	saveGauges(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pair.yaml"), []byte("tenants:\n  pa: {}\n  pb: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "team"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "team", "deep.yaml"), []byte("tenants:\n  deep: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDetector(scanOf(dir), func() ([]string, error) { return []string{"pb"}, nil }, func() ([]token.Record, error) {
+		return []token.Record{{TokenID: "ftk_pa", TenantID: "pa"}, {TokenID: "ftk_deep", TenantID: "deep"}}, nil
+	})
+	d.scanOnce()
+	if tok, sub := OrphanCounts(); tok != 0 || sub != 0 {
+		t.Errorf("OrphanCounts() = (%d, %d), want (0, 0)", tok, sub)
 	}
 }
 
@@ -148,18 +301,28 @@ func TestSubsetTenants_Empty(t *testing.T) {
 func saveGauges(t *testing.T) {
 	t.Helper()
 	prevTok, prevSub := OrphanCounts()
+	prevUnread := UnreadFiles()
 	t.Cleanup(func() {
 		orphanedTokens.Store(prevTok)
 		orphanedSubsets.Store(prevSub)
+		unreadFiles.Store(prevUnread)
 	})
 }
 
-// writeTenantFile drops a minimal tenant YAML into dir.
+// writeTenantFile drops a minimal tenant YAML into dir, declaring the
+// tenant its name's stem says (the walker counts what a file declares, not
+// its name).
 func writeTenantFile(t *testing.T, dir, name string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte("{}"), 0o600); err != nil {
+	id := strings.TrimSuffix(strings.TrimSuffix(name, ".yaml"), ".yml")
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("tenants:\n  "+id+": {}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// scanOf is the detector's tenant set on a cold walk of dir.
+func scanOf(dir string) confd.TenantsFunc {
+	return func() (cfg.TenantSet, error) { return confd.ScanTenants(dir) }
 }
 
 // subsetList is a settable subset listing for the detector.
@@ -190,7 +353,7 @@ func TestDetector_ScanOnce_UpdatesGauges(t *testing.T) {
 	saveGauges(t)
 	dir, subs := seedConfDir(t)
 
-	d := NewDetector(dir, subs.list, liveAndZombieRecords)
+	d := NewDetector(scanOf(dir), subs.list, liveAndZombieRecords)
 	d.scanOnce()
 
 	tok, sub := OrphanCounts()
@@ -219,7 +382,7 @@ func TestDetector_ScanOnce_FailSafeSkipsPass(t *testing.T) {
 
 	// Publish a known-good baseline first: (1, 1).
 	dir, subs := seedConfDir(t)
-	d := NewDetector(dir, subs.list, liveAndZombieRecords)
+	d := NewDetector(scanOf(dir), subs.list, liveAndZombieRecords)
 	d.scanOnce()
 	if tok, sub := OrphanCounts(); tok != 1 || sub != 1 {
 		t.Fatalf("baseline OrphanCounts() = (%d, %d), want (1, 1)", tok, sub)
@@ -233,13 +396,13 @@ func TestDetector_ScanOnce_FailSafeSkipsPass(t *testing.T) {
 	}
 
 	t.Run("confd_unreadable", func(t *testing.T) {
-		bad := NewDetector(filepath.Join(t.TempDir(), "nope"), subs.list, liveAndZombieRecords)
+		bad := NewDetector(scanOf(filepath.Join(t.TempDir(), "nope")), subs.list, liveAndZombieRecords)
 		bad.scanOnce()
 		assertGaugesUntouched(t, "conf.d read error")
 	})
 
 	t.Run("subset_list_error", func(t *testing.T) {
-		bad := NewDetector(dir, func() ([]string, error) {
+		bad := NewDetector(scanOf(dir), func() ([]string, error) {
 			return nil, errors.New("state store unavailable")
 		}, liveAndZombieRecords)
 		bad.scanOnce()
@@ -247,7 +410,7 @@ func TestDetector_ScanOnce_FailSafeSkipsPass(t *testing.T) {
 	})
 
 	t.Run("token_store_error", func(t *testing.T) {
-		bad := NewDetector(dir, subs.list, func() ([]token.Record, error) {
+		bad := NewDetector(scanOf(dir), subs.list, func() ([]token.Record, error) {
 			return nil, errors.New("configmap get: transient apiserver timeout")
 		})
 		bad.scanOnce()
@@ -270,7 +433,7 @@ func TestDetector_Run_ScansImmediatelyTicksAndStops(t *testing.T) {
 	dir, subs := seedConfDir(t)
 
 	var scans atomic.Int64
-	d := NewDetector(dir, subs.list, func() ([]token.Record, error) {
+	d := NewDetector(scanOf(dir), subs.list, func() ([]token.Record, error) {
 		scans.Add(1)
 		return liveAndZombieRecords()
 	})
