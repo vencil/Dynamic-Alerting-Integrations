@@ -43,8 +43,9 @@ create_subprocess_*`` and ``asyncio.subprocess``, ``pty.spawn``, a loop's ``subp
 and any of those modules under another name (``import os as o``, ``sp =
 subprocess``, passed as an argument) or star-imported. Importing anything
 else by name (``from subprocess import PIPE``), a type annotation and
-``getattr(os, "O_NOFOLLOW")``, ``hasattr`` and ``isinstance`` / ``cast``
-are fine. An injection seam kept on purpose is listed in
+``getattr(os, "O_NOFOLLOW")``, ``hasattr``, and the type given to
+``isinstance`` / ``issubclass`` / ``cast`` (never the value ``cast`` passes
+on) are fine. An injection seam kept on purpose is listed in
 :data:`LAUNCH_SEAMS` with how many references and why; in its module every
 literal argv passed to any call must name a classified binary. Route
 anything else through ``_lib_engine`` or the call above.
@@ -323,9 +324,9 @@ def launch_shapes(tree: ast.Module) -> list[str]:
         elif isinstance(n, ast.AnnAssign):
             notes.append(n.annotation)
         for note in notes:
-            inside = list(ast.walk(note))
-            if not any(isinstance(m, ast.Call) for m in inside):   # a call there runs
-                in_annotation |= {id(m) for m in inside}
+            called = {id(m) for c in ast.walk(note) if isinstance(c, ast.Call)
+                      for m in ast.walk(c)}   # a call in an annotation runs
+            in_annotation |= {id(m) for m in ast.walk(note)} - called
     attr_values = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     probed: dict[int, str] = {}   # id(Name) → the literal getattr / hasattr asks for
     for n in ast.walk(tree):     # hasattr only asks: a feature probe starts nothing
@@ -335,11 +336,18 @@ def launch_shapes(tree: ast.Module) -> list[str]:
             probed[id(n.args[0])] = ""
     typed: set[int] = set()       # a type asked about: isinstance(p, subprocess.Popen)
     for n in ast.walk(tree):
-        f = n.func if isinstance(n, ast.Call) else None
-        name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ""
-        if name in ("isinstance", "issubclass", "cast"):
-            for a in n.args:
-                typed |= {id(a)} | {id(e) for e in getattr(a, "elts", [])}
+        if not isinstance(n, ast.Call):
+            continue
+        f = n.func
+        if isinstance(f, ast.Name) and f.id in ("isinstance", "issubclass") and len(n.args) == 2:
+            kind = n.args[1]          # the type, never the value
+        elif ((isinstance(f, ast.Name) and f.id == "cast")
+              or (isinstance(f, ast.Attribute) and f.attr == "cast"
+                  and isinstance(f.value, ast.Name) and f.value.id == "typing")) and n.args:
+            kind = n.args[0]          # cast(type, value): the value goes on as it is
+        else:
+            continue
+        typed |= {id(kind)} | {id(e) for e in getattr(kind, "elts", [])}
     for n in ast.walk(tree):
         if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
                 and n.func.id == "getattr" and len(n.args) >= 2
@@ -353,8 +361,8 @@ def launch_shapes(tree: ast.Module) -> list[str]:
             continue
         if isinstance(node, ast.Import):
             out += [f"{line}: import {a.name} as {a.asname}" for a in node.names
-                    if a.name.split(".")[0] in _LAUNCH_MODULES
-                    and a.asname not in (None, a.name)]
+                    if a.name in (*_LAUNCH_MODULES, "asyncio.subprocess")
+                    and a.asname not in (None, a.name)]   # `os.path as osp` binds no launch
             out += [f"{line}: import {a.name}" for a in node.names
                     if a.name == "asyncio.subprocess"]
         elif isinstance(node, ast.ImportFrom) and node.module == "asyncio.subprocess":
@@ -506,6 +514,13 @@ def test_a_seam_module_classifies_every_literal_argv_head():
     assert seam_heads(tree) == {"cosign-x"}
 
 
+def test_a_seam_module_has_its_argv_heads_classified_in_the_survey(monkeypatch):
+    """The live survey reads a seam module's argv heads: cosign, run only
+    through release_publish's RUN seam, is unclassified without its entry."""
+    monkeypatch.delitem(NOT_ENGINES, "cosign")
+    assert _survey()[1].get("scripts/tools/dx/release_publish.py") == {"cosign"}
+
+
 def test_a_seam_excuses_its_own_shape_only_and_goes_when_its_site_does():
     seams = {("m.py", "subprocess.run"): (1, "why")}
     found, stale = _judge_launches({"m.py": ["3: subprocess.run", "9: os.system"]}, seams)
@@ -646,6 +661,11 @@ def test_scan_takes_no_half_word_from_an_f_string():
     "import asyncio\nasyncio.subprocess.create_subprocess_exec('helm')",
     "import os\ndef f(x: os.system('helm x')): pass",
     "import subprocess\nx: subprocess.getoutput('helm x') = 1",
+    "import subprocess, typing\nr = typing.cast(Any, subprocess.getoutput)",
+    "import os\nf = cast('Callable', os.system)",
+    "import os\nf = conv.cast(os.system)",
+    "import subprocess\nisinstance(subprocess.getoutput, object)",
+    "import os.path as osp, os\nos.system('x')",
 ])
 def test_launch_shapes_names_every_other_way_to_start_a_process(src):
     assert launch_shapes(ast.parse(src))
@@ -665,6 +685,8 @@ def test_launch_shapes_leaves_the_seen_shape_and_lookalikes_alone():
         "isinstance(p, subprocess.Popen) or isinstance(p, (subprocess.Popen, int))\n"
         "import typing\ntyping.cast(subprocess.Popen, p)\n"
         "subprocess = None\n"
+        "import os.path as osp\n"
+        "def g(p: Annotated[subprocess.Popen, Doc('x')]): ...\n"
         "posix = 'a/b'\nreturn_value = posix\n")) == []
 
 
