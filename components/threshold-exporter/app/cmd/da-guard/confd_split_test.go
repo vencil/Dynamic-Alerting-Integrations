@@ -1,0 +1,375 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/vencil/threshold-exporter/pkg/confdmount"
+)
+
+// splitRun runs confd-split on root into a fresh out-dir and returns the rc,
+// the decoded summary (exit 0 only), stderr and the out-dir.
+func splitRun(t *testing.T, root string, extra ...string) (int, confdSplitOut, string, string) {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "split")
+	args := append([]string{confdSplitCmd, "--config-dir", root, "--out-dir", out}, extra...)
+	rc, stdout, errOut := runCmd(t, "", args...)
+	var got confdSplitOut
+	if rc == exitOK {
+		if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+			t.Fatalf("stdout %q: %v", stdout, err)
+		}
+	} else if stdout != "" {
+		t.Fatalf("rc=%d with stdout %q", rc, stdout)
+	}
+	return rc, got, errOut, out
+}
+
+// splitDocs reads back the manifest the run wrote.
+func splitDocs(t *testing.T, outDir string) []splitConfigMap {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(outDir, splitManifestFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var docs []splitConfigMap
+	for _, part := range strings.Split(string(b), "---\n") {
+		var cm splitConfigMap
+		if err := yaml.UnmarshalStrict([]byte(part), &cm); err != nil {
+			t.Fatalf("manifest document %q: %v", part, err)
+		}
+		docs = append(docs, cm)
+	}
+	return docs
+}
+
+func tenantFile(id string) string {
+	return fmt.Sprintf("tenants:\n  %s:\n    cpu_pct: \"80\"\n", id)
+}
+
+// boundaryKeys returns n file names ending with suffix that end a group
+// (want true) or do not (want false), in sorted order.
+func boundaryKeys(t *testing.T, n int, want bool, prefix string) []string {
+	t.Helper()
+	var out []string
+	for i := 0; len(out) < n && i < 100000; i++ {
+		k := fmt.Sprintf("%s%05d.yaml", prefix, i)
+		if isShardBoundary(k) == want {
+			out = append(out, k)
+		}
+	}
+	if len(out) < n {
+		t.Fatalf("found %d of %d keys", len(out), n)
+	}
+	return out
+}
+
+func TestConfdSplit_FlatTreeShipsEveryFileAsIs(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{"_defaults.yaml": "defaults:\n  cpu_pct: 70\n"}
+	for _, id := range []string{"t-a", "t-b", "t-c"} {
+		files[id+".yaml"] = tenantFile(id)
+	}
+	root := writeTree(t, files)
+	rc, got, errOut, out := splitRun(t, root)
+	if rc != exitOK {
+		t.Fatalf("rc=%d stderr=%s", rc, errOut)
+	}
+	if got.Files != 4 || got.Manifest != filepath.Join(out, splitManifestFile) ||
+		got.Values != filepath.Join(out, splitValuesFile) {
+		t.Fatalf("summary = %+v", got)
+	}
+	docs := splitDocs(t, out)
+	if len(docs) != len(got.ConfigMaps) {
+		t.Fatalf("%d documents, %d names", len(docs), len(got.ConfigMaps))
+	}
+	shipped := map[string]string{}
+	for i, cm := range docs {
+		if cm.Metadata.Name != got.ConfigMaps[i] || cm.Metadata.Namespace != defaultSplitNamespace ||
+			!cm.Immutable || cm.APIVersion != "v1" || cm.Kind != "ConfigMap" ||
+			!reflect.DeepEqual(cm.Metadata.Labels, map[string]string{shardLabel: defaultSplitName}) ||
+			!reflect.DeepEqual(cm.Metadata.Annotations, map[string]string{argoCDSyncOptionsKey: argoCDSyncOptionsValue}) ||
+			len(cm.BinaryData) != 0 {
+			t.Fatalf("document %d = %+v", i, cm)
+		}
+		// The name is the hash of exactly what the document carries.
+		values := map[string][]byte{}
+		for k, v := range cm.Data {
+			values[k] = []byte(v)
+			shipped[k] = v
+		}
+		if want := defaultSplitName + "-" + shardDigest(values); cm.Metadata.Name != want {
+			t.Fatalf("name %s, content hashes to %s", cm.Metadata.Name, want)
+		}
+	}
+	// A flat tree carries no path-encoding marker.
+	if !reflect.DeepEqual(shipped, files) {
+		t.Fatalf("shipped %v, want %v", shipped, files)
+	}
+	values, err := os.ReadFile(got.Values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(values) != valuesFragment(got.ConfigMaps) {
+		t.Fatalf("values = %s", values)
+	}
+	for _, n := range got.ConfigMaps {
+		if !strings.Contains(string(values), fmt.Sprintf("    - %q\n", n)) {
+			t.Fatalf("values lack %s: %s", n, values)
+		}
+	}
+}
+
+func TestConfdSplit_NamesDependOnContentOnly(t *testing.T) {
+	t.Parallel()
+	root := writeTree(t, map[string]string{"t-a.yaml": tenantFile("t-a")})
+	_, a, _, _ := splitRun(t, root)
+	_, b, _, outB := splitRun(t, root, "--namespace", "elsewhere")
+	if !reflect.DeepEqual(a.ConfigMaps, b.ConfigMaps) {
+		t.Fatalf("namespace changed the names: %v vs %v", a.ConfigMaps, b.ConfigMaps)
+	}
+	if ns := splitDocs(t, outB)[0].Metadata.Namespace; ns != "elsewhere" {
+		t.Fatalf("namespace = %s", ns)
+	}
+	if err := os.WriteFile(filepath.Join(root, "t-a.yaml"), []byte(tenantFile("t-a")+"# edit\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, c, _, _ := splitRun(t, root)
+	if reflect.DeepEqual(a.ConfigMaps, c.ConfigMaps) {
+		t.Fatalf("an edit kept the name %v", c.ConfigMaps)
+	}
+}
+
+func TestConfdSplit_NestedTreeEncodesPathsAndHeadsTheMarker(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"_defaults.yaml":     "defaults:\n  cpu_pct: 70\n",
+		"fin/_defaults.yaml": "defaults:\n  cpu_pct: 60\n",
+		"fin/us/t-fin.yaml":  tenantFile("t-fin"),
+		"ops/t-ops.yaml":     tenantFile("t-ops"),
+	}
+	rc, got, errOut, out := splitRun(t, writeTree(t, files), "--name", "cfg")
+	if rc != exitOK {
+		t.Fatalf("rc=%d stderr=%s", rc, errOut)
+	}
+	docs := splitDocs(t, out)
+	shipped := map[string]string{}
+	for i, cm := range docs {
+		if !strings.HasPrefix(cm.Metadata.Name, "cfg-") || cm.Metadata.Labels[shardLabel] != "cfg" {
+			t.Fatalf("document %d metadata = %+v", i, cm.Metadata)
+		}
+		_, hasMarker := cm.Data[confdmount.MarkerKey]
+		if hasMarker != (i == 0) {
+			t.Fatalf("marker in document %d: %v", i, hasMarker)
+		}
+		for k, v := range cm.Data {
+			shipped[k] = v
+		}
+	}
+	want := map[string]string{confdmount.MarkerKey: confdmount.MarkerValue}
+	for rel, body := range files {
+		k, err := confdmount.EncodeKey(rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[k] = body
+	}
+	if !reflect.DeepEqual(shipped, want) {
+		t.Fatalf("shipped %v, want %v", shipped, want)
+	}
+	if got.Files != len(files) {
+		t.Fatalf("files = %d", got.Files)
+	}
+}
+
+func TestIsShardBoundary_PinnedKeys(t *testing.T) {
+	t.Parallel()
+	// Worked out apart from this code: SHA-256 of the key, first two bytes
+	// big-endian, mod 64 (ADR-042). b00000..b00052 hold no boundary.
+	for _, k := range []string{"b00053.yaml", "b00063.yaml", "b00080.yaml"} {
+		if !isShardBoundary(k) {
+			t.Errorf("%s ends a group", k)
+		}
+	}
+	for i := 0; i < 53; i++ {
+		if k := fmt.Sprintf("b%05d.yaml", i); isShardBoundary(k) {
+			t.Errorf("%s does not end a group", k)
+		}
+	}
+}
+
+func TestPlanShards_CutsAfterBoundaryKeysAndHalvesOversizeGroups(t *testing.T) {
+	t.Parallel()
+	ends := boundaryKeys(t, 2, true, "b")
+	plain := boundaryKeys(t, 4, false, "a")
+	sizes := map[string]int{}
+	for _, k := range append(append([]string{}, ends...), plain...) {
+		sizes[k] = 10
+	}
+	// a* sort before b*: the four plain keys and the first boundary key are
+	// one group, the second boundary key the next.
+	want := [][]string{append(append([]string{}, plain...), ends[0]), {ends[1]}}
+	if got := planShards(sizes, ""); !reflect.DeepEqual(got, want) {
+		t.Fatalf("plan = %v, want %v", got, want)
+	}
+	// The marker heads the first shard, and only it.
+	withMarker := map[string]int{"~marker": 7}
+	for k, v := range sizes {
+		withMarker[k] = v
+	}
+	got := planShards(withMarker, "~marker")
+	if got[0][0] != "~marker" || len(got) != 2 || len(got[0]) != 6 {
+		t.Fatalf("plan with marker = %v", got)
+	}
+	// Four plain keys of 200 KiB: 800 KiB is over the limit, so the group
+	// is halved; each half (400 KiB) fits.
+	big := map[string]int{}
+	for _, k := range plain {
+		big[k] = 200 << 10
+	}
+	want = [][]string{plain[:2], plain[2:]}
+	if got := planShards(big, ""); !reflect.DeepEqual(got, want) {
+		t.Fatalf("halved plan = %v, want %v", got, want)
+	}
+	// A key that fills a shard alone stays alone.
+	big[plain[0]] = shardDataLimitBytes
+	want = [][]string{plain[:1], plain[1:2], plain[2:]}
+	if got := planShards(big, ""); !reflect.DeepEqual(got, want) {
+		t.Fatalf("plan = %v, want %v", got, want)
+	}
+	if got := planShards(map[string]int{}, ""); len(got) != 0 {
+		t.Fatalf("empty plan = %v", got)
+	}
+}
+
+func TestConfdSplit_ShardsStayUnderTheLimit(t *testing.T) {
+	t.Parallel()
+	pad := "# " + strings.Repeat("x", 150<<10) + "\n"
+	files := map[string]string{}
+	for i := 0; i < 8; i++ {
+		id := fmt.Sprintf("t-%d", i)
+		files[id+".yaml"] = tenantFile(id) + pad
+	}
+	rc, got, errOut, out := splitRun(t, writeTree(t, files))
+	if rc != exitOK {
+		t.Fatalf("rc=%d stderr=%s", rc, errOut)
+	}
+	if len(got.ConfigMaps) < 3 {
+		t.Fatalf("1.2 MiB in %d shards", len(got.ConfigMaps))
+	}
+	n := 0
+	for _, cm := range splitDocs(t, out) {
+		total := 0
+		for _, v := range cm.Data {
+			total += len(v)
+		}
+		n += len(cm.Data)
+		if total > shardDataLimitBytes {
+			t.Fatalf("%s carries %d bytes", cm.Metadata.Name, total)
+		}
+	}
+	if n != len(files) {
+		t.Fatalf("shipped %d of %d files", n, len(files))
+	}
+}
+
+func TestShardManifest_NonUTF8GoesToBinaryData(t *testing.T) {
+	t.Parallel()
+	values := map[string][]byte{"a.yaml": []byte("ok\n"), "b.bin": {0xff, 0xfe}}
+	doc, err := shardManifest("p-0123456789", "ns", "p", []string{"a.yaml", "b.bin"}, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cm splitConfigMap
+	if err := yaml.UnmarshalStrict(doc, &cm); err != nil {
+		t.Fatal(err)
+	}
+	if cm.Data["a.yaml"] != "ok\n" || string(cm.BinaryData["b.bin"]) != "\xff\xfe" || len(cm.Data) != 1 {
+		t.Fatalf("shard = %+v", cm)
+	}
+}
+
+func TestShardDigest_LengthPrefixesKeepSplitsApart(t *testing.T) {
+	t.Parallel()
+	a := shardDigest(map[string][]byte{"ab": []byte("c")})
+	b := shardDigest(map[string][]byte{"a": []byte("bc")})
+	if a == b || len(a) != shardHashHex {
+		t.Fatalf("%s vs %s", a, b)
+	}
+	if a != shardDigest(map[string][]byte{"ab": []byte("c")}) {
+		t.Fatal("not stable")
+	}
+}
+
+func TestConfdSplit_Refusals(t *testing.T) {
+	t.Parallel()
+	big := tenantFile("t-big") + "# " + strings.Repeat("x", shardDataLimitBytes) + "\n"
+	cases := []struct {
+		name  string
+		files map[string]string
+		args  []string
+		rc    int
+		why   string
+	}{
+		{"duplicate tenant", map[string]string{"a.yaml": tenantFile("t-x"), "b.yaml": tenantFile("t-x")},
+			nil, exitFindings, "exporter would reject"},
+		{"file over the shard limit", map[string]string{"t-big.yaml": big}, nil, exitFindings, "t-big.yaml"},
+		{"no config file", map[string]string{"README.md": "hi\n"}, nil, exitFindings, "holds no config file"},
+		{"name not a key", map[string]string{"t a.yaml": tenantFile("t-a")}, nil, exitFindings, "cannot be a ConfigMap key"},
+		{"nested key set refused", map[string]string{"a./t.yaml": tenantFile("t-a")}, nil, exitFindings, "cannot be a ConfigMap key"},
+		{"does not parse", map[string]string{"t.yaml": "tenants: [\n"}, nil, exitCallerErr, "does not parse"},
+		{"bad prefix", map[string]string{"t.yaml": tenantFile("t-a")}, []string{"--name", "Bad_Name"}, exitCallerErr, "DNS-1123"},
+		{"long prefix", map[string]string{"t.yaml": tenantFile("t-a")}, []string{"--name", strings.Repeat("a", 64)}, exitCallerErr, "label"},
+		{"bad namespace", map[string]string{"t.yaml": tenantFile("t-a")}, []string{"--namespace", "a.b"}, exitCallerErr, "--namespace"},
+	}
+	for _, c := range cases {
+		c := c
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			rc, _, errOut, out := splitRun(t, writeTree(t, c.files), c.args...)
+			if rc != c.rc || !strings.Contains(errOut, c.why) {
+				t.Fatalf("rc=%d (want %d) stderr=%s", rc, c.rc, errOut)
+			}
+			// Nothing written: not even the out-dir.
+			if _, err := os.Stat(out); !os.IsNotExist(err) {
+				t.Fatalf("out-dir exists after a refusal: %v", err)
+			}
+		})
+	}
+}
+
+func TestConfdSplit_CallerErrors(t *testing.T) {
+	t.Parallel()
+	root := writeTree(t, map[string]string{"t-a.yaml": tenantFile("t-a")})
+	for _, out := range []string{root, filepath.Join(root, "out"), filepath.Join(root, "team", "out")} {
+		rc, _, errOut := runCmd(t, "", confdSplitCmd, "--config-dir", root, "--out-dir", out)
+		if rc != exitCallerErr || !strings.Contains(errOut, "inside --config-dir") {
+			t.Fatalf("out-dir %s: rc=%d %s", out, rc, errOut)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, splitManifestFile)); !os.IsNotExist(err) {
+		t.Fatalf("written into the tree: %v", err)
+	}
+	// Below a hidden directory, or beside the tree, the walk does not reach it.
+	for _, out := range []string{filepath.Join(root, ".split"), filepath.Join(root, "team", ".x", "y"), root + "-out"} {
+		if rc, _, errOut := runCmd(t, "", confdSplitCmd, "--config-dir", root, "--out-dir", out); rc != exitOK {
+			t.Fatalf("out-dir %s: rc=%d %s", out, rc, errOut)
+		}
+	}
+	if rc, _, errOut := runCmd(t, "", confdSplitCmd, "--config-dir", t.TempDir()); rc != exitCallerErr ||
+		!strings.Contains(errOut, "required") {
+		t.Fatalf("missing --out-dir: rc=%d %s", rc, errOut)
+	}
+	missing := filepath.Join(t.TempDir(), "nope")
+	if rc, _, errOut := runCmd(t, "", confdSplitCmd, "--config-dir", missing, "--out-dir", t.TempDir()); rc != exitCallerErr ||
+		!strings.Contains(errOut, "not a directory") {
+		t.Fatalf("missing tree: rc=%d %s", rc, errOut)
+	}
+}

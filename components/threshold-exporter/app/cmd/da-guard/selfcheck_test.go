@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -73,6 +74,30 @@ func TestSelfCheckWritesOnlyACopy(t *testing.T) {
 		var errOut bytes.Buffer
 		if failed := selfCheck(dispatchNames(), selfCheckCases, selfCheckFixtures, &errOut); len(failed) != 0 {
 			t.Fatalf("run %d: failed=%q stderr=%q", i, failed, errOut.String())
+		}
+	}
+}
+
+// A `{tree}` the copy cannot replace would name a path relative to the
+// binary's working directory: the case is refused before it runs.
+func TestSelfCheckRefusesATreePlaceholderItCannotReplace(t *testing.T) {
+	t.Parallel()
+	for _, arg := range []string{"out/" + selfCheckTree, selfCheckTree + "x"} {
+		cases := append([]selfCheckCase(nil), selfCheckCases...)
+		for i := range cases {
+			if cases[i].name == "confd-split" {
+				args := append([]string(nil), cases[i].args...)
+				args[len(args)-1] = arg
+				cases[i].args = args
+			}
+		}
+		var errOut bytes.Buffer
+		failed := selfCheck(dispatchNames(), cases, selfCheckFixtures, &errOut)
+		// Refused for the placeholder, before it ran: not for an answer that
+		// differs after writing below the working directory.
+		if len(failed) != 1 || failed[0] != "confd-split" ||
+			!strings.Contains(errOut.String(), "other than at its start") {
+			t.Fatalf("%s: failed=%q stderr=%q", arg, failed, errOut.String())
 		}
 	}
 }
