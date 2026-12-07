@@ -46,12 +46,17 @@ def _tree(base: Path, names, *, tenant_of=None, at="conf.d") -> Path:
     return d
 
 
+#: bash by its resolved path: on Windows the bare name is WSL's (the module
+#: is skipped there; the rule is repo-wide, tests/shared/test_platform_fs.py).
+_BASH = shutil.which("bash") or "bash"
+
+
 def _run(config_dir, out_dir, *, cwd=REPO, allow=False):
     env = {k: v for k, v in os.environ.items() if k != "ALLOW_SAMPLE_CONFDIR"}
     if allow:
         env["ALLOW_SAMPLE_CONFDIR"] = "1"
     return subprocess.run(
-        ["bash", str(SCRIPT), str(config_dir), str(out_dir)],
+        [_BASH, str(SCRIPT), str(config_dir), str(out_dir)],
         cwd=cwd, capture_output=True, text=True, encoding="utf-8",
         errors="replace", env=env, timeout=300)
 
@@ -304,7 +309,7 @@ class TestTheSampleTreeBlockCannotBeWalkedAround:
         assert r.returncode == 2 and "not a directory" in r.stderr, r.stderr
 
     def test_a_usage_error_is_exit_2(self, tmp_path):
-        r = subprocess.run(["bash", str(SCRIPT), str(tmp_path)], capture_output=True,
+        r = subprocess.run([_BASH, str(SCRIPT), str(tmp_path)], capture_output=True,
                            text=True, encoding="utf-8", errors="replace", timeout=60)
         assert r.returncode == 2 and "usage" in r.stderr, r.stderr
 
@@ -318,7 +323,7 @@ class TestTheSampleTreeBlockCannotBeWalkedAround:
         env = {k: v for k, v in os.environ.items() if k != "ALLOW_SAMPLE_CONFDIR"}
         env["OLDPWD"] = str(tmp_path / "elsewhere")
         (tmp_path / "elsewhere").mkdir()
-        r = subprocess.run(["bash", str(SCRIPT), "-", str(tmp_path / "out")], cwd=tmp_path,
+        r = subprocess.run([_BASH, str(SCRIPT), "-", str(tmp_path / "out")], cwd=tmp_path,
                            capture_output=True, text=True, encoding="utf-8",
                            errors="replace", env=env, timeout=300)
         assert r.returncode == 1, r.stdout + r.stderr
@@ -342,7 +347,7 @@ class TestOnlyDaGuardIsNeeded:
         for tool in ("make", "bash", "sh", "dirname", "env", "cat"):
             found = shutil.which(tool)
             if found:
-                (bindir / tool).symlink_to(found)
+                symlink_or_skip(found, bindir / tool)
         env = {k: v for k, v in os.environ.items()
                if k not in ("DA_READ_BINARY", "DA_CRDECODE_BINARY", "ALLOW_SAMPLE_CONFDIR")}
         env["PATH"] = str(bindir)
