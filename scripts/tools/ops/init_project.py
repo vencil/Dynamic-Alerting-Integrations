@@ -223,8 +223,8 @@ def _h(key: str) -> str:
 # Re-measured 2026-12-06 (#1401, same flags, trivy 0.74.0): 1.37.2 had grown
 # to 10, 1.37.3 carries 3 — all in the upstream kubectl binary's golang.org/x
 # modules, which no image bump on our side clears. alpine/helm 3.22.1 carries
-# 26 and is still the newest Helm 3 tag; the Helm 4 move is the planned
-# decision noted at HELM_VERSION, not a pin bump.
+# 26 and is still the newest Helm 3 tag; the Helm 4 move is recorded at
+# HELM_VERSION (alpine/helm 4.3.2: 7, same date and flags).
 # ⛔ Two images were rejected on measurement, not on preference:
 #   * `bitnami/kubectl` is no longer pinnable at all — Broadcom moved the
 #     versioned catalog behind a subscription and deleted the free version tags
@@ -241,15 +241,29 @@ def _h(key: str) -> str:
 # (e.g. alpine/kubectl:1.36.4 covers 1.35–1.37).
 GITLAB_KUBECTL_IMAGE = 'alpine/kubectl:1.37.3'
 
-# ⛔ Held on the Helm 3 line ON PURPOSE — pinned by
-# `test_helm_image_stays_on_the_helm_3_line`, because a comment alone did not
-# stop this: `alpine/helm:latest` now resolves to Helm 4.x (4.0.0 GA'd
-# 2025-11-12; `latest` and `4.2.3` share a digest), and Helm 4 ships "backward
-# incompatible changes including to the flags and output of the Helm CLI", so
-# the previous floating tag walked existing customer pipelines across a major
-# boundary with no change on their side. A future "just bump it" would do the
-# same thing deliberately; the test is what makes that a decision instead of an
+# ⛔ The MAJOR is a decision, pinned by `test_helm_image_stays_on_its_major_line`,
+# because a comment alone did not stop this: `alpine/helm:latest` once walked
+# existing customer pipelines from Helm 3 to 4 with no change on their side, and
+# a major ships "backward incompatible changes including to the flags and output
+# of the Helm CLI". A future "just bump it" across a major would do the same
+# thing deliberately; the test is what makes that a decision instead of an
 # accident. The image's own README also says not to use `latest` in production.
+# Helm 3 -> 4 was taken on 2026-12-06 (#1401), ahead of Helm 3's security-fix
+# end (2027-02-10, helm.sh/blog/helm-v3-end-of-life), against the generated
+# `helm upgrade --install … --version … -f … -n … --wait --timeout 5m`:
+#   * Helm 4.3.2 accepts every one of those flags (run as emitted, it stops at
+#     the cluster connection, while an unknown flag is refused at parse time).
+#   * The published threshold-exporter chart, rendered from a generated
+#     project's values, is the same manifest under 3.22.1 and 4.3.2 (the only
+#     difference is three blank lines).
+#   * Bare `--wait` now means the `watcher` strategy (kstatus readiness), not
+#     Helm 3's built-in checks; it still waits for the release's resources up
+#     to `--timeout`.
+#   * `--server-side` defaults to `auto`: per helm.sh/docs/overview, a release
+#     Helm 3 installed keeps client-side apply on upgrade, and a fresh install
+#     uses server-side apply.
+#   * Per helm.sh/blog/helm-v3-end-of-life, "Helm 4 can manage existing Helm 3
+#     releases without any migration steps" (upstream's word, not measured here).
 # ⓘ Measured: ships a shell, but `ENTRYPOINT ["helm"]` — see the
 # `entrypoint: [""]` override in the emitted job, without which the job dies
 # before its first script line.
@@ -259,11 +273,8 @@ GITLAB_KUBECTL_IMAGE = 'alpine/kubectl:1.37.3'
 #: existed the GitHub workflow used whatever helm the runner image carried, and
 #: `ubuntu-latest` moving from 24.04 (Helm 3.22.1) to 26.04 (Helm 4.3.1) between
 #: 2026-10-19 and 2026-11-19 (actions/runner-images#14748) walked every GitHub
-#: customer across the major boundary the pin below exists to hold.
-#: ⚠️ Helm 3 security fixes end 2027-02-10 (helm.sh/blog/helm-v3-end-of-life):
-#: moving this to 4.x is a planned decision, taken with the generated
-#: `helm upgrade` flags, before that date.
-HELM_VERSION = '3.22.1'
+#: customer across a major boundary while this pin still held Helm 3.
+HELM_VERSION = '4.3.2'
 GITLAB_HELM_IMAGE = f'alpine/helm:{HELM_VERSION}'
 #: The action the generated GitHub apply job installs HELM_VERSION with.
 #: Renovate cannot see this string; its major follows the `azure/setup-helm`
