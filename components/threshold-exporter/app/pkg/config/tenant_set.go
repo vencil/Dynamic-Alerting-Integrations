@@ -58,9 +58,10 @@ type TenantSet struct {
 	Empty []string
 	// Declaring maps the root-relative slash path of every tenant (non-`_`)
 	// file that declares at least one tenant to the ids it declares, sorted.
-	// A tenant declared in two files is under both. It is what lets a reader
-	// that remembers an earlier set tell whose tenants a file held before it
-	// turned Empty (the orphan detector, #4625 review).
+	// A tenant declared in two files is under both. Files turns it around
+	// (tenant-api's list and GET of a tenant with no root file of its name,
+	// #4623). The orphan detector reads IDs and Unread alone: it remembers
+	// nothing of what a file declared before it turned Empty (#4633).
 	Declaring map[string][]string
 }
 
