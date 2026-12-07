@@ -202,7 +202,10 @@ func ageTree(t *testing.T, root string) {
 // ReleaseData'd. Fails the test unless every file took the fast-path.
 func warmScanOf(t *testing.T, root string) *TreeScan {
 	t.Helper()
-	prior, err := ScanDirTree(root, nil, nil, discardLogger)
+	// The cold scan carries the clock too, as both production chains' first
+	// scans do: a clockless scan cannot age its reads, so every file of it
+	// counts as read inside the guard and is read again (#4632).
+	prior, err := scanAt(root, nil, nil, discardLogger)
 	if err != nil {
 		t.Fatal(err)
 	}
