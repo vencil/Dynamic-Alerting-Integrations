@@ -87,7 +87,7 @@ func BenchmarkWriteScopeMeta_MetadataProfiles(b *testing.B) {
 	dir := writeMetadataBenchTree(b)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		WriteScopeMeta(dir)("t1")
+		WriteScopeMeta(&Deps{ConfigDir: dir})("t1")
 	}
 }
 
@@ -118,7 +118,7 @@ func TestMetadataBenchTreeReads(t *testing.T) {
 	if r := byID["t1"]; r.Environment != "e1" || r.Domain != "d1" || r.Owner != "" {
 		t.Errorf("t1 on LIST = %+v, want e1 / d1 (profile p1), no owner", r)
 	}
-	if env, domain := WriteScopeMeta(dir)("t1"); env != "e1" || domain != "d1" {
+	if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})("t1"); env != "e1" || domain != "d1" {
 		t.Errorf("on-disk read for t1 = (%q, %q), want (e1, d1)", env, domain)
 	}
 	if env, domain := proposedScopeMeta(dir, "tenants:\n  t1:\n    _profile: p3\n")("t1"); env != "e3" || domain != "d3" {

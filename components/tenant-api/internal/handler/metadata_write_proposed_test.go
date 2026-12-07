@@ -42,7 +42,7 @@ func TestProposedScopeMetaReadsTheBody(t *testing.T) {
 	t.Parallel()
 	dir := setupConfigDir(t, map[string]string{"db-a.yaml": tenantInProd})
 
-	if onDisk, _ := WriteScopeMeta(dir)("db-a"); onDisk != "production" {
+	if onDisk, _ := WriteScopeMeta(&Deps{ConfigDir: dir})("db-a"); onDisk != "production" {
 		t.Fatalf("precondition: on-disk environment = %q, want production", onDisk)
 	}
 	proposed, _ := proposedScopeMeta(dir, tenantInDev)("db-a")
@@ -61,7 +61,7 @@ func TestWriteThatRelabelsTenantOutOfScopeIsRefused(t *testing.T) {
 
 	m := rbac.NewForTest(proposedTestCfg())
 
-	if !OrgAllowed(m, nil, p, "db-a", rbac.PermWrite, WriteScopeMeta(dir)) {
+	if !OrgAllowed(m, nil, p, "db-a", rbac.PermWrite, WriteScopeMeta(&Deps{ConfigDir: dir})) {
 		t.Fatal("pre-state gate must allow: the tenant is production today and the caller is production-scoped")
 	}
 	if OrgAllowed(m, nil, p, "db-a", rbac.PermWrite, proposedScopeMeta(dir, tenantInDev)) {

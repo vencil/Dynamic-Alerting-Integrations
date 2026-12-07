@@ -134,7 +134,7 @@ func PutTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 			handler.WriteJSONError(w, r, http.StatusBadRequest, err.Error())
 			return
 		}
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d.ConfigDir)) {
+		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
 			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
 				"admin permission required on tenant "+tenantID+" to edit its log visibility")
 			return

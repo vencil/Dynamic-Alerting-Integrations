@@ -91,7 +91,7 @@ func TestPRModeScopeAuthoritativeOnFreshBase(t *testing.T) {
 			audit := &countingScopeAuditor{n: map[string]int{}}
 			mgr.SetScopeAuditor(audit)
 			f.deps.RBAC = mgr
-			if env, _ := WriteScopeMeta(f.dir)("db-a"); env != "production" {
+			if env, _ := WriteScopeMeta(&Deps{ConfigDir: f.dir})("db-a"); env != "production" {
 				t.Fatalf("precondition: db-a on the local tree = %q, want production", env)
 			}
 			before := gitRev(t, f.bare, "main")

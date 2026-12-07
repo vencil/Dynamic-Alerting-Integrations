@@ -63,7 +63,7 @@ func postStateBatchOn(t *testing.T, tree map[string]string, mode WriteMode, ops 
 	t.Helper()
 	dir := seedGitTree(t, tree)
 	mgr := newRBACManager(t, postStateRBAC)
-	if env, _ := WriteScopeMeta(dir)("db-a"); env != "production" {
+	if env, _ := WriteScopeMeta(&Deps{ConfigDir: dir})("db-a"); env != "production" {
 		t.Fatalf("precondition: db-a environment on disk = %q, want production", env)
 	}
 	prCalls := 0
@@ -187,7 +187,7 @@ func TestBatchPRModeScopeJudgedOnFreshBase(t *testing.T) {
 	{
 		f := newStaleFixture(t, local, origin)
 		f.deps.RBAC = newRBACManager(t, postStateRBAC)
-		if env, _ := WriteScopeMeta(f.dir)("db-a"); env != "production" {
+		if env, _ := WriteScopeMeta(&Deps{ConfigDir: f.dir})("db-a"); env != "production" {
 			t.Fatalf("precondition: db-a on the local tree = %q, want production", env)
 		}
 		before := gitRev(t, f.bare, "main")
