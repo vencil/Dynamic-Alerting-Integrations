@@ -72,7 +72,7 @@ from pathlib import Path
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
-from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_compat import try_utf8_stdout, workflow_command  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the operator entry)
     exit_on_output_write_error, write_operator_output)
 
@@ -445,7 +445,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--ledger-head", help=f"commit whose {LEDGER_PATH} is the 'after' set")
     args = ap.parse_args(argv)
     if bool(args.ledger_base) != bool(args.ledger_head):
-        print("::error::--ledger-base and --ledger-head go together", file=sys.stderr)
+        workflow_command("error", "--ledger-base and --ledger-head go together", file=sys.stderr)
         return 2
 
     try:
@@ -462,12 +462,13 @@ def main(argv: list[str] | None = None) -> int:
         # hiding it would turn an over-bound regression into "not replicated".
         second = _read(args.replicate) if args.replicate else None
     except ShapeError as exc:
-        print(f"::error::benchstat output shape changed — {exc}. The regression "
-              "detector may be silently passing; pin benchstat to a known-good "
-              "version (see the install note in bench_gate_compare.sh).", file=sys.stderr)
+        workflow_command(
+            "error", f"benchstat output shape changed — {exc}. The regression "
+            "detector may be silently passing; pin benchstat to a known-good "
+            "version (see the install note in bench_gate_compare.sh).", file=sys.stderr)
         return 2
     except (LedgerError, subprocess.SubprocessError) as exc:
-        print(f"::error::cannot apply {LEDGER_PATH}: {exc}", file=sys.stderr)
+        workflow_command("error", f"cannot apply {LEDGER_PATH}: {exc}", file=sys.stderr)
         return 2
 
     v = decide(first, second)
@@ -479,10 +480,11 @@ def main(argv: list[str] | None = None) -> int:
     write_operator_output(args.github_output, render_outputs(v, args.benchstat),
                           flag="--github-output", append=True)
     if v.inconclusive_reason:
-        print(f"::warning::{v.inconclusive_reason}", file=sys.stderr)
+        workflow_command("warning", v.inconclusive_reason, file=sys.stderr)
     if v.basis == "timing-not-replicated":
-        print("::notice::timing-only flag did not replicate in a second interleaved "
-              "pass — not counted as a regression:", file=sys.stderr)
+        workflow_command("notice", "timing-only flag did not replicate in a second "
+                         "interleaved pass — not counted as a regression:",
+                         file=sys.stderr)
         for r in v.unreplicated:
             print(f"  {r.line}", file=sys.stderr)
     print(f"[bench_verdict] verdict: regression={str(v.regression).lower()} "

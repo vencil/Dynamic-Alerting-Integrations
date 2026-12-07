@@ -74,6 +74,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "dx"))
 sys.path.insert(0, str(SCRIPT_DIR))  # Docker flat layout
 sys.path.insert(0, str(SCRIPT_DIR.parent))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_compat import workflow_command  # noqa: E402  (#4626)
 try:
     from generate_planning_index import discover_all, PlanningEntry  # noqa: E402
 except ImportError as e:
@@ -300,20 +301,12 @@ def _emit_gha_warnings(issues: List[ValidationIssue], stream=None) -> None:
     output. The GHA workflow-command syntax is plaintext + a magic prefix;
     runs as a no-op outside GHA (the runner is what interprets it).
 
-    Newlines + commas need URL-escaping per
-    https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions
+    The escaping is `workflow_command`'s (#4626).
     """
     for issue in issues:
-        # Single-line %xx-escape for newlines / commas / colons that would
-        # otherwise terminate the workflow command.
-        msg = (
-            issue.detail
-            .replace("%", "%25")
-            .replace("\r", "%0D")
-            .replace("\n", "%0A")
-        )
         # `title=` shows up as the annotation header in the PR Checks tab.
-        print(f"::warning title=planning-sync ({issue.kind})::{issue.id}: {msg}", file=stream)
+        workflow_command("warning", f"{issue.id}: {issue.detail}",
+                         title=f"planning-sync ({issue.kind})", file=stream)
 
 
 def main() -> int:

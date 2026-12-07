@@ -77,6 +77,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_compat import workflow_command  # noqa: E402  (#4626)
 import _lint_helpers  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -334,7 +335,7 @@ def main() -> int:
             # Not this change's to fix (no CHANGELOG file is touched): say so
             # in the CI annotation format, without failing the run. The hook
             # is `verbose: true` so pre-commit shows this on a pass (#4396).
-            print(f"::warning title=changelog-tag-parity::{line}")
+            workflow_command("warning", line, title="changelog-tag-parity")
     if not failing:
         return EXIT_OK
     return EXIT_VIOLATION if args.ci else EXIT_OK

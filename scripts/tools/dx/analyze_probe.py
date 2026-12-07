@@ -63,7 +63,7 @@ import sys
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
-from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_compat import try_utf8_stdout, workflow_command  # noqa: E402
 from _lib_paths import classify_path  # noqa: E402  (#3276: stdlib only)
 
 # #1497's three same-day dispatches read M/W = +30.38% / +4.85% / +3.98%. The
@@ -249,7 +249,8 @@ def load(text, name):
 
 
 def reject(session, thin_msg=None):
-    """Return an ::error:: string if this session must not be summarised.
+    """Return the refusal (an ::error:: message, printed through
+    `workflow_command`) if this session must not be summarised.
 
     ⛔ `thin_msg` exists because the two originals worded the "too few rows"
     refusal DIFFERENTLY, and that wording is part of each report's output.
@@ -262,20 +263,20 @@ def reject(session, thin_msg=None):
         shown = "; ".join(f"line {n}: {why}" for n, why in session.malformed[:3])
         more = (f" (+{len(session.malformed) - 3} more)"
                 if len(session.malformed) > 3 else "")
-        return (f"::error::{len(session.malformed)} malformed PROBEROW"
+        return (f"{len(session.malformed)} malformed PROBEROW"
                 f" record(s) — {shown}{more}")
     if len(session.rows) < 2:
         if thin_msg is not None:
             return thin_msg(session)
-        return (f"::error::expected >=2 measurement PROBEROW records, parsed"
+        return (f"expected >=2 measurement PROBEROW records, parsed"
                 f" {len(session.rows)} (calibration rows seen: {session.ncal})")
     if not session.env:
-        return "::error::no PROBEENV record — cannot identify what was measured"
+        return "no PROBEENV record — cannot identify what was measured"
     # ⛔ `iters` is a divisor further down. Zero here is a MALFORMED record, not a
     # degenerate-but-valid measurement, so it is rejected rather than printed n/a.
     bad = [r["round"] for r in session.rows if r.get("iters", 0) <= 0]
     if bad:
-        return (f"::error::rounds {bad} report iters<=0; a round with no"
+        return (f"rounds {bad} report iters<=0; a round with no"
                 " iterations cannot be summarised")
     # ⛔ The per-iteration figures divide by ONE `iters` taken from the first row,
     # while the level/above-level split divides row by row. On a log whose rows
@@ -285,7 +286,7 @@ def reject(session, thin_msg=None):
     # the first row's `iters` is doubled, rc=0, no warning. TRK-375 (#1733).
     spread = sorted({r["iters"] for r in session.rows})
     if len(spread) > 1:
-        return (f"::error::rounds report differing iters {spread}; the"
+        return (f"rounds report differing iters {spread}; the"
                 " per-iteration figures divide by a single value, so a log"
                 " mixing them cannot be summarised")
     return None
@@ -645,8 +646,8 @@ def emit(render):
         with contextlib.redirect_stdout(buf):
             rc = render()
     except Exception as exc:  # noqa: BLE001 - see docstring
-        print(f"::error::report generation failed after the input was accepted:"
-              f" {type(exc).__name__}: {exc}")
+        workflow_command("error", f"report generation failed after the input was"
+                         f" accepted: {type(exc).__name__}: {exc}")
         return 2
     sys.stdout.write(buf.getvalue())
     return rc
@@ -676,18 +677,18 @@ def main(argv=None):
         # (a directory, mode 000) is named too — rc 2, never a traceback.
         problem = classify_path(path, "any", lang="en", flag="--from-log")
         if problem is not None:
-            print(f"::error::missing data file {path}" if problem.missing
-                  else f"::error::{problem.message}")
+            workflow_command("error", f"missing data file {path}" if problem.missing
+                             else problem.message)
             return 2
         try:
             text = path.read_text(encoding="utf-8")
         except OSError as exc:
-            print(f"::error::--from-log {path}: {exc.strerror}")
+            workflow_command("error", f"--from-log {path}: {exc.strerror}")
             return 2
         session = load(text, path.name)
         err = reject(session)
         if err:
-            print(err)
+            workflow_command("error", err)
             return 2
         return emit(lambda: render_ci(session))
 
@@ -706,7 +707,7 @@ def main(argv=None):
     # refusal below, as before.
     problem = classify_path(args.archive, "dir", lang="en", flag="--archive")
     if problem is not None and not problem.missing:
-        print(f"::error::{problem.message}")
+        workflow_command("error", problem.message)
         return 2
     sessions = []
     for name in RUNS:
@@ -718,15 +719,15 @@ def main(argv=None):
         # approved rc changes.
         problem = classify_path(path, "any", lang="en")
         if problem is not None:
-            print(f"::error::missing data file {path}" if problem.missing
-                  else f"::error::--archive {problem.message}")
+            workflow_command("error", f"missing data file {path}" if problem.missing
+                             else f"--archive {problem.message}")
             return 2
         text = path.read_text(encoding="utf-8")
         session = load(text, path.name)
         err = reject(session, thin_msg=lambda s: (
-            f"::error::parsed {len(s.rows)} measurement rows, need >= 2"))
+            f"parsed {len(s.rows)} measurement rows, need >= 2"))
         if err:
-            print(err.replace("::error::", f"::error::{path.name}: ", 1))
+            workflow_command("error", f"{path.name}: {err}")
             return 2
         sessions.append(session)
 
@@ -744,9 +745,9 @@ def main(argv=None):
     if len(spread) > 1:
         per_run = ", ".join(
             f"{s.name}={sorted({r['iters'] for r in s.rows})}" for s in sessions)
-        print(f"::error::runs report differing iters {spread} ({per_run}); the"
-              " per-iteration figures pool every run and divide by a single"
-              " value, so these cannot be summarised together")
+        workflow_command("error", f"runs report differing iters {spread} ({per_run});"
+                         " the per-iteration figures pool every run and divide"
+                         " by a single value, so these cannot be summarised together")
         return 2
     return emit(lambda: render_archive(sessions))
 
