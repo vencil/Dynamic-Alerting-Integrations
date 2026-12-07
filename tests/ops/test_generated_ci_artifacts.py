@@ -8111,7 +8111,7 @@ def test_inline_uses_shape_is_read_and_prose_is_not() -> None:
     """The inline pattern reads the copy-me span and nothing looser, and the
     passages that carry one today are actually reached by it."""
     assert _DOC_INLINE_USES_RE.findall(
-        "add `- uses: azure/setup-helm@v5` with `with: {version: v3.22.1}`"
+        "add `- uses: azure/setup-helm@v5` with `with: {version: v4.3.2}`"
     ) == ["azure/setup-helm@v5"]
     assert _DOC_INLINE_USES_RE.findall("`uses: actions/checkout@v6`") == ["actions/checkout@v6"]
     for prose in ("actions/checkout@v3 is retired", "`actions/checkout@v3` is retired",
@@ -8543,7 +8543,7 @@ def test_github_helm_apply_installs_the_pinned_helm_before_using_it(
     (Helm 3.22.1) to 26.04 (Helm 4.3.1) between 2026-10-19 and 2026-11-19
     (actions/runner-images#14748; the image READMEs list both helms), so a
     workflow that calls `helm` without installing one crossed the Helm major on
-    GitHub's schedule — the exact move `test_helm_image_stays_on_the_helm_3_line`
+    GitHub's schedule — the exact move `test_helm_image_stays_on_its_major_line`
     stops on the GitLab side. Equality with the GitLab image's tag, not with a
     literal here: the two platforms deploy with one helm, and that is the
     property, whatever version it is.

@@ -39,7 +39,7 @@ const CHECKLISTS = {
         icon: '📋',
         steps: [
           { text: t('確認 Kubernetes 叢集可用（Kind / EKS / GKE）', 'Confirm Kubernetes cluster is available (Kind / EKS / GKE)'), doc: null },
-          { text: t('安裝 Helm 3.x 和 kubectl', 'Install Helm 3.x and kubectl'), doc: null },
+          { text: t('安裝 Helm 4.x 和 kubectl', 'Install Helm 4.x and kubectl'), doc: null },
           { text: t('安裝 da-tools CLI（Docker 或 pip）', 'Install da-tools CLI (Docker or pip)'), doc: 'docs/cli-reference.md' },
           { text: t('閱讀架構概覽', 'Read the Architecture Overview'), doc: 'docs/architecture-and-design.md' },
           { text: t('閱讀平台工程師快速入門', 'Read Platform Engineer Quick Start'), doc: 'docs/getting-started/for-platform-engineers.md' },
