@@ -2057,3 +2057,80 @@ class TestTheChartMountsTheAssemblersList:
         limits = [v["emptyDir"].get("sizeLimit")
                   for v in dep["spec"]["template"]["spec"]["volumes"] if "emptyDir" in v]
         assert f"{max(len(defined) + 1, 16)}Mi" in limits, limits
+
+
+# ── parity with `da-guard confd-split` (ADR-042) ─────────────────────
+# The generator moves into da-guard; while this script still ships, both
+# must write the same shards from the same tree: the same names (content
+# hashes), the same keys and values, the same metadata, the same values
+# fragment byte for byte. This class goes with the script.
+
+
+class TestDaGuardSplitParity:
+
+    @staticmethod
+    def _go(da_guard_binary, config_dir, out_dir):
+        return subprocess.run(
+            [da_guard_binary, "confd-split", "--config-dir", str(config_dir),
+             "--out-dir", str(out_dir)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=300)
+
+    @staticmethod
+    def _docs(split_dir: Path):
+        import yaml  # noqa: PLC0415
+        docs = list(yaml.safe_load_all(
+            (split_dir / "configmaps.yaml").read_text(encoding="utf-8")))
+        for d in docs:
+            # kubectl's `creationTimestamp: null` is no field a shard sets.
+            d["metadata"].pop("creationTimestamp", None)
+        return docs
+
+    def _trees(self, tmp_path):
+        yield "flat", _tree(tmp_path, ["a.yaml", "b.yaml", "c.yaml"], at="flat")
+        nested = _tree(tmp_path, [], at="nested")
+        for rel, body in {"fin/_defaults.yaml": _DEFAULTS,
+                          "fin/us/t-fin.yaml": _TENANT.format(t="t-fin"),
+                          "ops/t-ops.yaml": _TENANT.format(t="t-ops")}.items():
+            (nested / rel).parent.mkdir(parents=True, exist_ok=True)
+            (nested / rel).write_text(body, encoding="utf-8")
+        yield "nested", nested
+        yield "many shards", _tree(tmp_path, [f"t-{i:04d}.yaml" for i in range(300)],
+                                   at="many")
+        # Six files of ~150 KiB beside _defaults.yaml: seven keys, so a
+        # group of odd length is halved (where its middle falls is pinned).
+        big = _tree(tmp_path, [f"t-{i}.yaml" for i in range(6)], at="big")
+        pad = "# " + "x" * (150 << 10) + "\n"
+        for i in range(6):
+            p = big / f"t-{i}.yaml"
+            p.write_text(p.read_text(encoding="utf-8") + pad, encoding="utf-8")
+        yield "halved", big
+
+    def test_both_generators_write_the_same_shards(self, tmp_path, kubectl_shim,
+                                                    da_guard_binary):
+        for label, tree in self._trees(tmp_path):
+            py_out, go_out = tmp_path / f"py-{label}", tmp_path / f"go-{label}"
+            r = _run_split(tree, py_out, shim=kubectl_shim)
+            assert r.returncode == 0, (label, r.stdout, r.stderr)
+            g = self._go(da_guard_binary, tree, go_out)
+            assert g.returncode == 0, (label, g.stdout, g.stderr)
+            assert (go_out / "values.yaml").read_bytes() == \
+                (py_out / "values.yaml").read_bytes(), label
+            py_docs, go_docs = self._docs(py_out), self._docs(go_out)
+            assert go_docs == py_docs, label
+            assert json.loads(g.stdout)["configmaps"] == \
+                [d["metadata"]["name"] for d in py_docs], label
+
+    @pytest.mark.parametrize("at", ["_defaults.yaml", "sub/_defaults.yaml"])
+    def test_both_refuse_defaults_the_exporter_cannot_read(
+            self, tmp_path, kubectl_shim, da_guard_binary, at):
+        """A `_`-prefixed file is hashed, not parsed, by the walk; the build
+        drops it all the same. Both generators refuse the tree, writing nothing."""
+        tree = _tree(tmp_path, ["t-a.yaml"])
+        (tree / at).parent.mkdir(parents=True, exist_ok=True)
+        (tree / at).write_text("defaults:\n  x: [1\n", encoding="utf-8")
+        r = _run_split(tree, tmp_path / "py", shim=kubectl_shim)
+        g = self._go(da_guard_binary, tree, tmp_path / "go")
+        assert (r.returncode, g.returncode) == (2, 2), (r.stderr, g.stderr)
+        assert at in r.stderr and at in g.stderr, (r.stderr, g.stderr)
+        assert not (tmp_path / "py").exists() and not (tmp_path / "go").exists()

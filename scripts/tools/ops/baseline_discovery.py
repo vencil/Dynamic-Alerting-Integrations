@@ -204,6 +204,16 @@ def extract_scalar(results):
     return val
 
 
+def non_finite_answer(results):
+    """Whether an instant answer's first row has a sample that is NaN /
+    ±Inf (#4618): `extract_scalar` reads it as None, as it reads no row —
+    but the series is there, and what it says is not a number."""
+    if not results:
+        return False
+    val = vector_sample(results[0])
+    return val is not None and not math.isfinite(val)
+
+
 def percentile(sorted_values, p):
     """Calculate percentile from sorted list."""
     if not sorted_values:
@@ -335,6 +345,7 @@ def main():
     timestamps = []
     failed_queries: list[str] = []
     failed_per_key = {key: 0 for key in metrics}
+    non_finite_per_key = {key: 0 for key in metrics}
 
     for i in range(total_samples):
         ts = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -352,7 +363,10 @@ def main():
                 failed_per_key[key] += 1
                 samples[key].append(None)
             else:
-                samples[key].append(extract_scalar(results))
+                value = extract_scalar(results)
+                if value is None and non_finite_answer(results):
+                    non_finite_per_key[key] += 1
+                samples[key].append(value)
 
         if i < total_samples - 1:
             time.sleep(args.interval)
@@ -363,6 +377,24 @@ def main():
         """#3133: a point not measured is named as such — never as too few samples."""
         n = failed_per_key[key]
         return f"查詢失敗 {n}/{total_samples} 次，本列不完整" if n else None
+
+    def non_finite_note(key):
+        """#4618: a point whose value is NaN / ±Inf is named as such — never
+        as no data, nor as the note for a missing series (no limit set...)."""
+        n = non_finite_per_key[key]
+        return (f"{n}/{total_samples} 個採樣點的值是 NaN／±Inf（序列有回應、但值不是數字），"
+                "未計入統計" if n else None)
+
+    def caveats(key):
+        """The notes above that apply to *key*, in that order."""
+        return [n for n in (failed_note(key), non_finite_note(key)) if n]
+
+    def no_row_points(key):
+        """Points answered with no row at all — neither failed nor a value
+        that is not a number: the ones the no-data note is about. With
+        `caveats` they are still named (review of #4618)."""
+        return (total_samples - failed_per_key[key] - non_finite_per_key[key]
+                - all_stats[key]["count"])
 
     # 計算統計
     all_stats = {}
@@ -381,10 +413,10 @@ def main():
         print(f"■ {key} ({info['description']})")
         print(f"  Unit: {info['unit']}")
 
-        if failed_note(key):
-            print(f"  ⚠️  {failed_note(key)}")
+        for caveat in caveats(key):
+            print(f"  ⚠️  {caveat}")
         if stats["count"] == 0:
-            if failed_note(key):
+            if not no_row_points(key):
                 print()
                 continue
             print(f"  ⚠️  無有效資料")
@@ -457,8 +489,9 @@ def main():
                        (info["no_data_note"] if stats["count"] == 0 else suggestion["note"]))
             suggestion = {"warning": None, "critical": None, "note": verdict}
         note = suggestion["note"]
-        if failed_note(key):
-            note = failed_note(key) if stats["count"] == 0 else f"{failed_note(key)}；{note}"
+        if caveats(key):
+            note = "；".join(caveats(key) + (
+                [] if stats["count"] == 0 and not no_row_points(key) else [note]))
         writer.writerow([
             key, info["unit"], stats["count"],
             stats["min"], stats["max"], stats["avg"],

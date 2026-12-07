@@ -1212,6 +1212,18 @@ NOT_MEASURED_CAUSES = "the query failed, or rows the da_cluster label does not t
 #: could not be read as one series: nothing was measured there.
 _NOT_MEASURED = "not measured"
 
+#: #4618: the series answered, but every sample in the window is NaN / ±Inf.
+#: Told apart from no series at all (`_NO_DATA`): that one is a mapping or a
+#: recording rule to fix; this one an alert that compares a value that is
+#: never a number (`NaN > t` is false in PromQL), which no threshold learned
+#: from the window can answer — a key with no other sample goes to manual
+#: review. A cluster's entry says only the first part: one such cluster does
+#: not hold the key (#1200).
+_NON_FINITE = "only non-finite samples (NaN / ±Inf) in the lookback window"
+_NON_FINITE_MANUAL = (f"{_NON_FINITE} — the series exists but no threshold can be "
+                      "learned from it; manual review")
+_NO_DATA = "no data points found"
+
 
 def _cluster_entry(cluster: str, rec: KeyRecommendation, measured: bool = True) -> dict[str, Any]:
     """One cluster's own measurement, as `ClusteredKeyRecommendation.clusters`
@@ -1232,17 +1244,19 @@ def _cluster_entry(cluster: str, rec: KeyRecommendation, measured: bool = True) 
 
 def _measure_cluster(
     key: str, current_value: Any, direction: Any,
-    pairs: "list[tuple[float, float]]", min_samples: int,
+    pairs: "list[tuple[float, float]]", min_samples: int, *, sampled: bool = True,
 ) -> KeyRecommendation:
     """`_measure` for one cluster among several: a cluster with no finite
-    sample is listed as such, and a lower-bound cluster that reports a
-    constant 0 says so (the engine's own words for it are about units,
-    which an idle standby reporting 0 has nothing wrong with). Manual
-    review either way: there is no floor to learn from it."""
+    sample is listed as such — as `_NON_FINITE` when its rows have samples
+    (*sampled*: every one NaN / ±Inf, #4618), else as no data — and a
+    lower-bound cluster that reports a constant 0 says so (the engine's own
+    words for it are about units, which an idle standby reporting 0 has
+    nothing wrong with). Manual review for that one: there is no floor to
+    learn from it."""
     if not pairs:
         return KeyRecommendation(key=key, current_value=current_value,
                                  confidence=CONFIDENCE_LOW, sample_count=0,
-                                 reason="no data points found")
+                                 reason=_NON_FINITE if sampled else _NO_DATA)
     rec = _measure(key, current_value, direction, pairs, min_samples)
     if direction == "<" and rec.force_manual and all(v == 0 for _, v in pairs):
         why = ("every sample is 0 (an idle cluster?) — no floor can be learned from it; "
@@ -1362,7 +1376,8 @@ def _across_clusters(
             continue
         samples[cluster] = [pair for row in in_time_order(rows, lambda row: row["span"])
                             for pair in row["pairs"]]
-        rec = _measure_cluster(key, current_value, direction, samples[cluster], min_samples)
+        rec = _measure_cluster(key, current_value, direction, samples[cluster], min_samples,
+                               sampled=any(row["span"] for row in rows))
         measured.append((cluster, rec))
         entries.append(_cluster_entry(cluster, rec))
 
@@ -1385,6 +1400,13 @@ def _across_clusters(
     elif not numeric:
         (cluster, rec), why = (next((m for m in measured if m[1].sample_count), measured[0]),
                                "no cluster has a value to recommend")
+        if any(r.reason == _NON_FINITE for _, r in measured) and not any(
+                r.sample_count for _, r in measured):
+            # #4618: no cluster has a finite sample, and one has samples —
+            # the single-series answer: manual review, never "no data".
+            rec = replace(rec, reason=_NON_FINITE_MANUAL, force_manual=True,
+                          guardrail_reason=_NON_FINITE_MANUAL)
+            why = "no cluster has a finite sample"
     else:
         if direction == "<":
             (cluster, rec), why = min(numeric, key=lambda m: m[1].recommended), "lowest floor"
@@ -1449,10 +1471,15 @@ def _query_key(
             pairs = [pair for row in in_time_order(series, lambda row: row["span"])
                      for pair in row["pairs"]]
             if not pairs:
+                # #4618: a series whose samples are all NaN / ±Inf is not
+                # "no data" — told apart, and routed to manual review.
+                non_finite = any(row["span"] for row in series)
+                why = _NON_FINITE_MANUAL if non_finite else _NO_DATA
                 return KeyRecommendation(
                     key=key, current_value=current_value,
                     confidence=CONFIDENCE_LOW, sample_count=0,
-                    reason="no data points found", promql=promql,
+                    reason=why, promql=promql, force_manual=non_finite,
+                    guardrail_reason=why if non_finite else "",
                 )
             rec = _measure(key, current_value, direction, pairs, min_samples)
     except QueryError as exc:

@@ -225,7 +225,8 @@ class TestAClusterWithNoRecommendationOfItsOwn:
         assert rec.clusters[0] == {
             "da_cluster": "dr", "measured": True, "sample_count": 0,
             "p50": None, "p95": None, "p99": None, "recommended": None, "delta_pct": None,
-            "confidence": "LOW", "force_manual": False, "reason": "no data points found"}
+            "confidence": "LOW", "force_manual": False,
+            "reason": "only non-finite samples (NaN / ±Inf) in the lookback window"}
         assert report.recommended_changes == 1
 
     def test_the_candidates_own_reason_survives_being_held(self):
@@ -367,7 +368,7 @@ class TestLowerBound:
         report, rec = _analyze([_row("dr", _nan()), _row("prod", _floor(0.97))],
                                {"hit_ratio": "0.90"}, _LOWER_MAP)
         assert rec.recommended == pytest.approx(0.97, abs=1e-9)
-        assert (rec.held_by_cluster, rec.clusters[0]["reason"]) == (None, "no data points found")
+        assert (rec.held_by_cluster, rec.clusters[0]["reason"]) == (None, tr._NON_FINITE)
         assert report.recommended_changes == 1
 
     def test_a_standby_reporting_zero_is_manual_review_and_says_so(self):
@@ -522,11 +523,36 @@ class TestOneRowIsWhatItWas:
         key = tr.json_document([report])["tenants"][0]["keys"][0]
         assert not {"clusters", "conservative_cluster", "held_by_cluster", "direction"} & set(key)
 
-    @pytest.mark.parametrize("rows", [[], [_row("west", _nan())]], ids=["no-row", "only-nan"])
-    def test_no_finite_sample_is_no_data(self, rows):
-        _, rec = _analyze(rows, {"connections": 50}, _UPPER_MAP)
+    def test_no_row_is_no_data(self):
+        _, rec = _analyze([], {"connections": 50}, _UPPER_MAP)
         assert type(rec) is tr.KeyRecommendation
         assert (rec.reason, rec.sample_count, rec.confidence) == ("no data points found", 0, "LOW")
+        assert not rec.force_manual
+
+    @pytest.mark.parametrize("rows", [[_row("west", _nan())], [_row(None, _nan())]],
+                             ids=["one-cluster", "no-cluster-label"])
+    @pytest.mark.parametrize("mapping, current", [(_UPPER_MAP, {"connections": 50}),
+                                                  (_LOWER_MAP, {"hit_ratio": "0.90"})],
+                             ids=["upper", "lower"])
+    def test_only_nan_is_named_and_goes_to_manual_review(self, rows, mapping, current):
+        """#4618：序列在、值全是 NaN，與沒有序列分開說，並進人工審查（兩個方向）。"""
+        _, rec = _analyze(rows, current, mapping)
+        assert type(rec) is tr.KeyRecommendation
+        assert (rec.reason, rec.sample_count, rec.confidence) == (
+            tr._NON_FINITE_MANUAL, 0, "LOW")
+        assert rec.force_manual and rec.guardrail_reason == tr._NON_FINITE_MANUAL
+        assert not tr._exportable(rec)
+
+    @pytest.mark.parametrize("mapping, current", [(_UPPER_MAP, {"connections": 50}),
+                                                  (_LOWER_MAP, {"hit_ratio": "0.90"})],
+                             ids=["upper", "lower"])
+    def test_every_cluster_only_nan_goes_to_manual_review(self, mapping, current):
+        """#4618：每個叢集都沒有有限樣本＝與單一序列同答：人工審查，不是「沒資料」。"""
+        _, rec = _analyze([_row("dr", _nan()), _row("prod", _nan())], current, mapping)
+        assert rec.force_manual and rec.recommended is None
+        assert rec.reason == (f"{tr._NON_FINITE_MANUAL} "
+                              '[da_cluster="dr" of 2 clusters: no cluster has a finite sample]')
+        assert [c["reason"] for c in rec.clusters] == [tr._NON_FINITE] * 2
 
 
 class TestReports:
@@ -566,7 +592,7 @@ class TestReports:
         report, _ = _analyze([_row("dr", _nan()), _row("prod", _WEST)],
                              {"connections": 50}, _UPPER_MAP)
         assert ('    └─ da_cluster="dr": P95 —, recommend —, delta —, LOW, 0 samples '
-                '(no data points found)') in tr.format_text_report([report])
+                f'({tr._NON_FINITE})') in tr.format_text_report([report])
 
     def test_json_carries_clusters(self):
         key = tr.json_document([self._report()])["tenants"][0]["keys"][0]
