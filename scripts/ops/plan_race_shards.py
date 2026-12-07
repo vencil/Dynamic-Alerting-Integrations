@@ -61,6 +61,7 @@ sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.par
 from _lib_output import (  # noqa: E402  (#3981: the two entries)
     ensure_dir, exit_on_output_write_error, write_operator_output, write_repo_artifact,
     write_repo_artifacts)
+from _lib_compat import workflow_command  # noqa: E402  (#4626)
 
 # Explicit, so `python3 -I` (which drops the script's own directory from
 # sys.path) still finds the sibling parser whose timeout regex, -timeout value
@@ -108,7 +109,7 @@ _GO_DURATION_UNITS = {"h": 3600.0, "m": 60.0, "s": 1.0, "ms": 1e-3,
 
 
 def warn(msg: str) -> None:
-    print(f"::warning title=Nightly race plan::{msg}", file=sys.stderr)
+    workflow_command("warning", msg, title="Nightly race plan", file=sys.stderr)
 
 
 def module_names() -> list[str]:
@@ -503,9 +504,10 @@ def main(argv: list[str] | None = None) -> int:
         res = merge(args.module, ids, args.raw_dir, args.output)
         print(f"[plan_race_shards] merge: {json.dumps(res, sort_keys=True)}")
         if res["missing_shards"]:
-            print(f"::error title=Nightly race::{args.module}: shard(s) "
-                  f"{', '.join(res['missing_shards'])} left no complete evidence; the module "
-                  "is reported as no-result, not parsed from the shards that arrived")
+            workflow_command(
+                "error", f"{args.module}: shard(s) {', '.join(res['missing_shards'])} left no "
+                "complete evidence; the module is reported as no-result, not parsed from the "
+                "shards that arrived", title="Nightly race")
         _write_github_output({"go_exit_code": str(res["go_exit_code"]),
                               "complete": "true" if res["complete"] else "false"})
         return 0

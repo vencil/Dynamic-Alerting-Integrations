@@ -170,6 +170,62 @@ def harden_stdout_errors() -> None:
 harden_stdout_errors()
 
 
+# ── GitHub Actions workflow commands (#4626) ──
+#
+# The one place a tool prints a `::error::`-style line. The runner parses a
+# line on stdout AND stderr as a command when, after leading white space, it
+# starts with `::`; its message runs to the end of the line, and a property
+# ends at `,` or at the `::` before the message. So a message or a property
+# value built from data (a file's line, a peer's answer) has to be escaped as
+# the runner unescapes it (actions/runner ActionCommand.cs,
+# `_escapeDataMappings` / `_escapePropertyMappings`), or a newline in it
+# starts a second, forged command. Gate: tests/shared/test_workflow_command.py
+# refuses a command literal anywhere else.
+
+#: The commands a tool may send. Deliberately not the runner's whole list:
+#: none of the tools sets outputs, env, paths or masks, or stops commands.
+WORKFLOW_COMMANDS = frozenset({"error", "warning", "notice"})
+
+_PROPERTY_NAME_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+
+
+def _escape_command_data(value: str) -> str:
+    # `%` first, so an escape is not escaped again.
+    return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def _escape_command_property(value: str) -> str:
+    return _escape_command_data(value).replace(":", "%3A").replace(",", "%2C")
+
+
+def format_workflow_command(command: str, message: object = "", **properties: object) -> str:
+    """One workflow-command line, without its newline: ``::command
+    name=value,...::message``, every property value and the message escaped
+    as the runner unescapes them. A property given None is left out.
+    ValueError on a command outside :data:`WORKFLOW_COMMANDS` or a property
+    name that is not letters only (the runner reads a name up to `=`)."""
+    if command not in WORKFLOW_COMMANDS:
+        raise ValueError(f"not a workflow command a tool may send: {command!r}")
+    parts = []
+    for name, value in properties.items():
+        if not name or not set(name) <= _PROPERTY_NAME_CHARS:
+            raise ValueError(f"not a workflow-command property name: {name!r}")
+        if value is not None:
+            parts.append(f"{name}={_escape_command_property(str(value))}")
+    head = f"::{command} {','.join(parts)}" if parts else f"::{command}"
+    return f"{head}::{_escape_command_data(str(message))}"
+
+
+def workflow_command(command: str, message: object = "", *, file=None,
+                     **properties: object) -> None:
+    """Print :func:`format_workflow_command`'s line to ``file`` (default
+    ``sys.stdout``, looked up at call time). It is a command in a GitHub
+    Actions log and a plain line anywhere else, as a literal one was."""
+    print(format_workflow_command(command, message, **properties),
+          file=sys.stdout if file is None else file)
+
+
 # ── Locating this tree's root from a shipped tool ──
 #
 # ⛔ Shipped tools must not locate repo content by counting directory levels:

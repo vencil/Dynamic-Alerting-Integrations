@@ -70,6 +70,7 @@ from pathlib import Path
 # #3579: the run() exit (_lib_exitcodes, with _lib_compat) lives in scripts/tools/.
 # Appended, so a copy beside this file (one directory holding all three) wins.
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "tools"))
+from _lib_compat import workflow_command  # noqa: E402  (#4626)
 
 # A registry that gave no answer about a ref. Distinct from EXIT_VIOLATION (1):
 # "the check could not run" is not "the refs are bad", and a reader of a CI log
@@ -607,13 +608,16 @@ def main() -> int:
             print(f"  FAIL     {ref}  ({answer.reason})")
 
     if failed:
-        print(f"\n::error:: {len(failed)} image ref(s) do NOT resolve in their registry "
-              f"(the #897 class — typo'd / yanked tag):", file=sys.stderr)
+        print(file=sys.stderr)
+        workflow_command("error", f"{len(failed)} image ref(s) do NOT resolve in their "
+                         "registry (the #897 class — typo'd / yanked tag):", file=sys.stderr)
         for ref, reason in failed:
             print(f"  - {ref}: {reason}", file=sys.stderr)
     if unanswered:
-        print(f"\n::error:: {len(unanswered)} image ref(s) got NO answer from the "
-              f"registry, so whether they resolve was NOT checked:", file=sys.stderr)
+        print(file=sys.stderr)
+        workflow_command("error", f"{len(unanswered)} image ref(s) got NO answer from the "
+                         "registry, so whether they resolve was NOT checked:",
+                         file=sys.stderr)
         for ref, reason in unanswered:
             print(f"  - {ref}: {reason}", file=sys.stderr)
         return EXIT_NOT_CHECKED
