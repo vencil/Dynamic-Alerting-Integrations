@@ -27,6 +27,7 @@ package handler
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"sort"
@@ -86,40 +87,170 @@ func (s *platformMetadataSource) environmentDomainOf(data []byte, tenantID strin
 // declaredIn is environmentDomainOf that also reports whether data declares
 // tenantID, and (ResolveFile's decoded) whether its `_metadata` decodes.
 func (s *platformMetadataSource) declaredIn(data []byte, tenantID string) (environment, domain string, ok, decoded bool) {
-	var metadata cfg.MetadataResolver
-	if s.configDir != "" {
-		s.once.Do(func() {
-			root, _ := platformMetadataOrNone(s.configDir, "write")
-			s.metadata = root.MetadataResolver()
-		})
-		metadata = s.metadata
-	}
-	meta, ok, decoded := metadata.ResolveFile(tenantID, data)
+	meta, ok, decoded := s.resolver().ResolveFile(tenantID, data)
 	return meta.Environment, meta.Domain, ok, decoded
 }
 
-// WriteScopeMeta builds the write-plane resolver: one targeted read of the
-// tenant's actual file (confd.ResolveTenantFile, so a `<id>.yml` tenant is not
-// silently treated as unlabeled — #1673).
-func WriteScopeMeta(configDir string) ScopeMetaFunc {
+// resolver is the root platform layer's metadata resolver, read on first use;
+// with no configDir, the zero resolver (the tenant document's own `_metadata`
+// alone).
+func (s *platformMetadataSource) resolver() cfg.MetadataResolver {
+	if s.configDir == "" {
+		return cfg.MetadataResolver{}
+	}
+	s.once.Do(func() {
+		root, _ := platformMetadataOrNone(s.configDir, "write")
+		s.metadata = root.MetadataResolver()
+	})
+	return s.metadata
+}
+
+// labelOrigin is where a tenant's scope labels are read from (#4628).
+type labelOrigin int
+
+const (
+	// labelsUnknown: nothing of the tenant's labels can be read. The list
+	// marks its metadata unknown; the write plane reads it as unlabeled.
+	// Either way a rule restricting environments or domains does not grant it.
+	labelsUnknown labelOrigin = iota
+	// labelsFromRootFile: the root file named for the tenant declares it.
+	labelsFromRootFile
+	// labelsFromDeclaringFile: the tenant's own block in the one file the
+	// exporter's walk finds declaring it (cfg.TenantSet.Files) — what /metrics
+	// reads for it.
+	labelsFromDeclaringFile
+)
+
+// labelOriginOf is THE precedence every plane reads a tenant's labels by
+// (#4628): GET /tenants and its derived planes (listTenants), and the write
+// plane's scope (WriteScopeMeta), so the offline `config check --kind scope`
+// that follows the list predicts both. rootFound: a root file is named for
+// the id (confd.ResolveTenantFile); rootUsable: it was read and parses;
+// rootDeclares: it declares the id.
+//
+//   - no root file → the declaring file (a tenant in a subdirectory or in a
+//     shared file);
+//   - a root file that parses but does not declare the id (a `tenants: {}`
+//     shell, id_mismatch) → the declaring file, as with no root file;
+//   - a root file that declares the id → that file;
+//   - ⛔ a root file that cannot be read or does not parse (or a name that
+//     resolves to two files) → unknown, and NEVER the declaring file: the
+//     walk skips a file the decode rejects, so another file declaring the id
+//     would otherwise lend it its labels whenever its own file breaks — a
+//     file's author scoping a tenant they do not own.
+func labelOriginOf(rootFound, rootUsable, rootDeclares bool) labelOrigin {
+	switch {
+	case !rootFound:
+		return labelsFromDeclaringFile
+	case !rootUsable:
+		return labelsUnknown
+	case rootDeclares:
+		return labelsFromRootFile
+	default:
+		return labelsFromDeclaringFile
+	}
+}
+
+// declaringLookup finds, for the write plane, the file that declares a tenant
+// with no root file declaring it (labelsFromDeclaringFile): ONE walk of conf.d
+// per lookup, taken on first need (Tenants: the Writer's own bounded walk, as
+// the AccountID backfill takes it), and each declaring file read and decoded
+// once (declaringBlocks, the list's). A resolver asked for every member of a
+// group, or a batch's ops, walks once; a resolver whose tenants are each
+// declared by the root file named for them walks not at all (a root file that
+// is only a shell still walks). A walk that fails reads as no declaring
+// file: unlabeled, never more than that.
+type declaringLookup struct {
+	configDir string
+	tenants   func() (cfg.TenantSet, error)
+
+	mu     sync.Mutex
+	walked bool
+	blocks *declaringBlocks // nil: the walk failed
+}
+
+func newDeclaringLookup(configDir string, w *gitops.Writer) *declaringLookup {
+	d := &Deps{ConfigDir: configDir, Writer: w}
+	return &declaringLookup{configDir: configDir, tenants: func() (cfg.TenantSet, error) { return Tenants(d) }}
+}
+
+// block is the decode of the one file that declares tenantID, false when no
+// one file does or the walk failed (see declaringBlocks.block).
+func (l *declaringLookup) block(tenantID string) (cfg.ThresholdConfig, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.walked {
+		l.walked = true
+		set, err := l.tenants()
+		if err != nil {
+			slog.Warn("write scope: conf.d walk for declaring files failed; tenants with no root file read as unlabeled", "error", err)
+		} else {
+			l.blocks = &declaringBlocks{configDir: l.configDir, files: set.Files()}
+		}
+	}
+	if l.blocks == nil {
+		return cfg.ThresholdConfig{}, false
+	}
+	return l.blocks.block(tenantID)
+}
+
+// WriteScopeMeta builds the write-plane resolver: a tenant's labels by
+// labelOriginOf — one targeted read of its root file (confd.ResolveTenantFile,
+// so a `<id>.yml` tenant is not silently treated as unlabeled — #1673), and,
+// when that file is absent or does not declare it, its block in the file that
+// declares it (#4628), as GET /tenants reads it.
+func WriteScopeMeta(d *Deps) ScopeMetaFunc {
+	return writeScopeMetaWith(d.ConfigDir, newDeclaringLookup(d.ConfigDir, d.Writer))
+}
+
+// writeScopeMetaWith is WriteScopeMeta over a declaringLookup the caller
+// shares across resolvers (a batch: one per op, one walk per request).
+func writeScopeMetaWith(configDir string, declaring *declaringLookup) ScopeMetaFunc {
 	src := &platformMetadataSource{configDir: configDir}
 	return func(tenantID string) (string, string) {
 		if configDir == "" {
 			return "", ""
 		}
+		var environment, domain string
+		rootFound, rootUsable, rootDeclares := true, false, false
 		path, err := confd.ResolveTenantFile(configDir, tenantID)
-		if err != nil {
-			return "", "" // absent, ambiguous or unsafe id → unlabeled
+		switch {
+		case errors.Is(err, confd.ErrTenantFileNotFound):
+			rootFound = false
+		case err != nil:
+			// ambiguous or unsafe id: unknown
+		default:
+			// #2477: confd.ReadTenantFile, not os.ReadFile — it opens
+			// without blocking and refuses a non-regular file on the opened
+			// fd, so the write gate answers at once whatever kind of file is
+			// at the path. Any problem → unknown.
+			data, problem := confd.ReadTenantFile(filepath.Dir(path), filepath.Base(path))
+			if problem == confd.ProblemNone {
+				environment, domain, rootDeclares, _ = src.declaredIn(data, tenantID)
+				if rootDeclares {
+					rootUsable = true
+				} else {
+					_, perr := cfg.ParseTenantFile(data)
+					rootUsable = perr == nil
+				}
+			}
 		}
-		// #2477: confd.ReadTenantFile, not os.ReadFile — it opens without
-		// blocking and refuses a non-regular file on the opened fd, so the
-		// write gate answers at once whatever kind of file is at the path.
-		// Any problem → unlabeled, the same fail-soft as above.
-		data, problem := confd.ReadTenantFile(filepath.Dir(path), filepath.Base(path))
-		if problem != confd.ProblemNone {
-			return "", ""
+		switch labelOriginOf(rootFound, rootUsable, rootDeclares) {
+		case labelsFromRootFile:
+			return environment, domain
+		case labelsFromDeclaringFile:
+			block, ok := declaring.block(tenantID)
+			if !ok {
+				return "", ""
+			}
+			own, declared := block.Tenants[tenantID]
+			if !declared {
+				return "", ""
+			}
+			meta, _ := src.resolver().Resolve(tenantID, own)
+			return meta.Environment, meta.Domain
 		}
-		return src.environmentDomainOf(data, tenantID)
+		return "", ""
 	}
 }
 
@@ -179,7 +310,7 @@ func RequireOrgWrite(w http.ResponseWriter, r *http.Request, d *Deps, tenantID s
 // requireOrgWriteAt is RequireOrgWrite that also returns what it judged, for
 // a write to pass to its in-lock re-judgement (treeJudge.scopeAllowed).
 func requireOrgWriteAt(w http.ResponseWriter, r *http.Request, d *Deps, tenantID string, want rbac.Permission) (writeGate, bool) {
-	pair := scopePairOf(WriteScopeMeta(d.ConfigDir), tenantID)
+	pair := scopePairOf(WriteScopeMeta(d), tenantID)
 	return writeGate{pair, gateOrgs(d, tenantID)}, requireOrgWriteWithMeta(w, r, d, tenantID, want, fixedScopeMeta(pair),
 		orgWriteDeniedText(tenantID))
 }
@@ -194,7 +325,7 @@ func orgWriteDeniedText(tenantID string) string {
 // judged, and whether the caller may write (#3062's planPut, which decides
 // where a refusal goes). The same predicate as canSeeCredentials.
 func orgWriteAt(r *http.Request, d *Deps, tenantID string) (writeGate, bool) {
-	pair := scopePairOf(WriteScopeMeta(d.ConfigDir), tenantID)
+	pair := scopePairOf(WriteScopeMeta(d), tenantID)
 	gate := writeGate{pair, gateOrgs(d, tenantID)}
 	if d.RBAC == nil {
 		return gate, true // test-only state, see requireOrgWriteWithMeta

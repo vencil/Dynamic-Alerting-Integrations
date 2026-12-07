@@ -24,5 +24,5 @@ func canSeeCredentials(r *http.Request, d *Deps, tenantID string) bool {
 	if d.RBAC == nil {
 		return true
 	}
-	return OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermWrite, WriteScopeMeta(d.ConfigDir))
+	return OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermWrite, WriteScopeMeta(d))
 }

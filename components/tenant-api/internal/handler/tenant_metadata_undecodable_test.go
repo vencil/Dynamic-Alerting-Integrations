@@ -109,7 +109,7 @@ func TestUndecodableMetadataScopeMetaReadsEmptyPair(t *testing.T) {
 	earlier := func(string) (string, string) { return "", "finance" }
 	for _, id := range []string{"tbad", "ttags"} {
 		readers := map[string]ScopeMetaFunc{
-			"on-disk":  WriteScopeMeta(dir),
+			"on-disk":  WriteScopeMeta(&Deps{ConfigDir: dir}),
 			"proposed": proposedScopeMeta(dir, files[id+".yaml"]),
 		}
 		for name, meta := range readers {

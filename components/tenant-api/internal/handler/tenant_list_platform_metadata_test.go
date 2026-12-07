@@ -226,10 +226,10 @@ func TestMetadataReadersMergePlatformLayerPerKey(t *testing.T) {
 		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      region: r-1\n",
 		"ty.yaml":        listControlTenantFile,
 	})
-	if env, domain := WriteScopeMeta(dir)("tx"); env != "production" || domain != "finance" {
+	if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})("tx"); env != "production" || domain != "finance" {
 		t.Errorf("on-disk read for tx = (%q, %q), want (production, finance)", env, domain)
 	}
-	if env, domain := WriteScopeMeta(dir)("ty"); env != "" || domain != "" {
+	if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})("ty"); env != "" || domain != "" {
 		t.Errorf("on-disk read for ty = (%q, %q), want (\"\", \"\")", env, domain)
 	}
 	body := "tenants:\n  tx:\n    _metadata:\n      domain: payments\n"
@@ -247,7 +247,7 @@ func TestMetadataReadersFallBackToTenantLayerWhenPlatformFileUnreadable(t *testi
 		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      environment: production\n",
 	})
 	writeDanglingPlatformFile(t, dir)
-	if env, domain := WriteScopeMeta(dir)("tx"); env != "production" || domain != "" {
+	if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})("tx"); env != "production" || domain != "" {
 		t.Errorf("on-disk read = (%q, %q), want (production, \"\")", env, domain)
 	}
 	body := "tenants:\n  tx:\n    _metadata:\n      domain: payments\n"

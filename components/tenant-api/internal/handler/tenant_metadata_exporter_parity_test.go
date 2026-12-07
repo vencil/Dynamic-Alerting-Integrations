@@ -107,7 +107,7 @@ func TestSearchTenants_MetadataReadLikeExporter(t *testing.T) {
 func TestPerTenantMetadataReaders_ReadLikeExporter(t *testing.T) {
 	t.Parallel()
 	files := exporterParityTree()
-	onDisk := WriteScopeMeta(setupConfigDir(t, files))
+	onDisk := WriteScopeMeta(&Deps{ConfigDir: setupConfigDir(t, files)})
 	for id, want := range exporterParityWant {
 		if env, domain := onDisk(id); env != want.Environment || domain != want.Domain {
 			t.Errorf("on-disk read for %s = (%q, %q), want (%q, %q)", id, env, domain, want.Environment, want.Domain)
@@ -120,7 +120,7 @@ func TestPerTenantMetadataReaders_ReadLikeExporter(t *testing.T) {
 	}
 	dir := setupConfigDir(t, other)
 	for id, want := range exporterParityWant {
-		if env, domain := WriteScopeMeta(dir)(id); env != "on-disk" || domain != "on-disk" {
+		if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})(id); env != "on-disk" || domain != "on-disk" {
 			t.Fatalf("fixture: on-disk read for %s = (%q, %q), want (on-disk, on-disk)", id, env, domain)
 		}
 		if env, domain := proposedScopeMeta(dir, files[id+".yaml"])(id); env != want.Environment || domain != want.Domain {

@@ -137,7 +137,7 @@ func CreateFederationToken(d *handler.Deps) http.HandlerFunc {
 		// the target tenant (ADR-020). Org-scope-aware
 		// (ADR-027 §7): an org-scoped rule only grants admin on
 		// a tenant inside the caller's org.
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), req.TenantID, rbac.PermAdmin, handler.WriteScopeMeta(d.ConfigDir)) {
+		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), req.TenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
 			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
 				"admin permission required on tenant "+req.TenantID+" to issue a federation token")
 			return
@@ -229,7 +229,7 @@ func ListFederationTokens(d *handler.Deps) http.HandlerFunc {
 		// Org-scope-aware (ADR-027 §7) even though this is a GET:
 		// token records are an enumeration oracle for federation activity,
 		// so the list gate matches the issue/revoke gates.
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d.ConfigDir)) {
+		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
 			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
 				"admin permission required on tenant "+tenantID)
 			return
@@ -292,7 +292,7 @@ func DeleteFederationToken(d *handler.Deps) http.HandlerFunc {
 		// read on some tenant (#2520), so nearly any caller reaches this point; a 403
 		// naming rec.TenantID resolved any token id to its tenant, and even a
 		// bare 403 would confirm the id exists.
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), rec.TenantID, rbac.PermAdmin, handler.WriteScopeMeta(d.ConfigDir)) {
+		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), rec.TenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
 			writeTokenNotFound(w, r, tokenID)
 			return
 		}
