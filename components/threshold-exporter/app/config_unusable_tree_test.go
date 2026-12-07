@@ -407,6 +407,11 @@ func TestUnreadableFilesGauge_PermissionDeniedPastGuard(t *testing.T) {
 	m, fresh, dir := newUnusableTreeManager(t, true)
 	p := filepath.Join(dir, "tenant-b.yaml")
 	pinWalkClock(t, m, p, time.Hour) // well past the guard
+	// The load read the fresh fixture inside the guard, so the first tick
+	// past it reads every file once more (ReadInsideGuard, #4632) and its
+	// scan becomes the prior. Only a prior read past the guard is reused
+	// unopened — the case this test pins.
+	m.tickOnce()
 	chmodRestore(t, p, 0, 0o600)
 	m.tickOnce()
 	if got := unreadableGauge(fresh, config.UnreadableReadError); got != 0 {

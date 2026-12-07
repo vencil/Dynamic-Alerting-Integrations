@@ -210,6 +210,20 @@ type TreeFile struct {
 	// broken file each tick keeps the counter's meaning identical to the
 	// walkers this one replaced; broken files are rare, so the cost is nil.
 	ParseFailed bool
+	// ReadInsideGuard records that THIS scan read the file while its mtime
+	// was still within TreeScanMtimeGuard of the scan's clock (#4632). Bytes
+	// read then are not proven settled: on a coarse-mtime filesystem the file
+	// can be rewritten within the same mtime tick, to the same size, leaving
+	// its stat unchanged — git's "racily clean" file. ⛔ Such a file NEVER
+	// takes the mtime fast-path on the next scan: that scan reads it again,
+	// and only a read made once the mtime is past the guard (this flag
+	// false) lets a later scan reuse it. Scans inside the guard read the
+	// file anyway (the fast-path never applies there), so the cost over the
+	// fast-path before #4632 is one read per change: the first scan past the
+	// guard, provided that scan becomes the next one's prior (the exporter's
+	// quiet tick: adoptQuietScan). False on a reused file: the read it
+	// carries was judged outside the guard.
+	ReadInsideGuard bool
 }
 
 // Closed set of UnreadableFile.Reason values. The OS error itself is only
@@ -454,8 +468,11 @@ func (s *TreeScan) InheritanceGraph() *InheritanceGraph {
 // prior enables the mtime fast-path: a file whose FileStat equals the
 // prior's (for a symlink: the link's lstat AND the target's stat) and that
 // is older than TreeScanMtimeGuard reuses the prior's hash
-// AND TenantIDs without being read. prior may be nil (cold scan: every file
-// is read and cached).
+// AND TenantIDs without being read — unless the prior READ it while its
+// mtime was still inside the guard (TreeFile.ReadInsideGuard, #4632): those
+// bytes may predate a same-tick, same-size rewrite, so that file is read
+// once more first. prior may be nil (cold scan: every file is read and
+// cached).
 //
 // Permission-only changes are not seen by the fast-path (#4458): chmod (or
 // chown, an ACL change) moves neither ModTime nor Size, so a file that was
@@ -941,7 +958,9 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 		// the tick that sees a swap almost never falls inside it.) dev+inode
 		// would close the gap, but they live in FileInfo.Sys() —
 		// *syscall.Stat_t on unix, no inode on Windows — so it needs a
-		// per-platform build-tagged file; not done.
+		// per-platform build-tagged file; not done. (A SAME file rewritten
+		// within its mtime tick after a read inside the guard is a different
+		// case, closed by TreeFile.ReadInsideGuard, #4632.)
 		var st FileStat
 		var link *FileStat
 		if d.Type()&fs.ModeSymlink != 0 {
@@ -1114,7 +1133,8 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 			pf = prior.Files[e.rel]
 		}
 		odata, overlaid := overlayData[e.rel]
-		if !overlaid && pf != nil && pf.Hash != "" && !pf.ParseFailed && pf.Stat == f.Stat && sameLinkStat(pf.LinkStat, f.LinkStat) &&
+		if !overlaid && pf != nil && pf.Hash != "" && !pf.ParseFailed && !pf.ReadInsideGuard &&
+			pf.Stat == f.Stat && sameLinkStat(pf.LinkStat, f.LinkStat) &&
 			now().Sub(time.Unix(0, guardMtime(f.Stat, f.LinkStat))) > TreeScanMtimeGuard {
 			f.Hash = pf.Hash
 			// ⛔ THE CARRY. Reusing the hash without the declarations would
@@ -1126,6 +1146,14 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 			f.TenantIDs = pf.TenantIDs
 			f.Reused = true
 		} else {
+			// The guard clock for ReadInsideGuard, taken BEFORE the read: a
+			// stall between the read and a later clock would age the bytes
+			// past the guard they were read inside. An earlier instant only
+			// flags more reads, never fewer (#4632).
+			var readAt time.Time
+			if now != nil {
+				readAt = now()
+			}
 			// ReadConfFile, not os.ReadFile: an entry swapped for a FIFO
 			// since phase 1 judged it is refused here without blocking.
 			var data []byte
@@ -1158,6 +1186,12 @@ func walkDirTree(root string, prior *TreeScan, obs ScanObserver, logger *log.Log
 				}
 				continue
 			}
+			// Read while its mtime was still inside the guard: the next scan
+			// reads it again instead of reusing it (#4632, ReadInsideGuard). A
+			// scan with no clock (a cold scan, no prior, no observer) cannot
+			// tell, so it says inside: a later scan re-reads once, never reuses
+			// bytes nobody judged settled.
+			f.ReadInsideGuard = now == nil || readAt.Sub(time.Unix(0, guardMtime(f.Stat, f.LinkStat))) <= TreeScanMtimeGuard
 			// ScanDirTreeNames opened and closed the file, never read it: no
 			// hash, no bytes, no declarations.
 			if mode != walkNamesOnly {

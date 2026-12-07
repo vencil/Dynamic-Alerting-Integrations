@@ -31,7 +31,8 @@ type flatScanState struct {
 	configs map[string]ThresholdConfig // filename → parsed partial config
 	mtimes  map[string]fileStat        // filename → mtime+size for quick skip (v2.1.0)
 
-	// tree is the *treeScan the last COMMIT was built from, and the prior of
+	// tree is the *treeScan the last COMMIT was built from — or a later quiet
+	// tick's scan of the same bytes (adoptQuietScan, #4632) — and the prior of
 	// the next scan (#1568). It is retained here, next to `hashes` and
 	// `configs`, and installed with them by installConfig. Correctness of
 	// the partial reuse in commitFlatFrom does not depend on that pairing —
@@ -2279,13 +2280,42 @@ func (m *ConfigManager) detectChange() (bool, string, error) {
 				}
 			}
 		}
+		if !changed {
+			m.adoptQuietScan(tree, scan)
+		}
 		return changed, ReloadReasonForced, nil
 	}
 
 	if err != nil {
 		return false, "", err
 	}
-	return scan.Composite != prevHash, ReloadReasonSource, nil
+	if scan.Composite != prevHash {
+		return true, ReloadReasonSource, nil
+	}
+	m.adoptQuietScan(tree, scan)
+	return false, ReloadReasonSource, nil
+}
+
+// adoptQuietScan makes a quiet tick's scan the prior of the next one
+// (#4632). The walk refuses the fast-path to a file its prior read while the
+// mtime was inside TreeScanMtimeGuard, so the read that settles it has to
+// become a prior: with flat.tree only ever set by a commit, a file the
+// commit's scan read young was read again on every quiet tick until the
+// next commit (decode mode writes the whole tree just before its first load,
+// so that was every file).
+//
+// Sound because the tick found nothing changed: every file hashes as in the
+// prior, so the commit's hashes/configs pair with this scan as they did with
+// the old one (commitFlatFrom gates partial reuse on the hash anyway). Swapped
+// only while flat.tree is still the prior this tick walked against: a commit
+// that landed in between installed a newer scan, which wins.
+func (m *ConfigManager) adoptQuietScan(prior, scan *treeScan) {
+	scan.ReleaseData()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.flat.tree == prior {
+		m.flat.tree = scan
+	}
 }
 
 func (m *ConfigManager) GetConfig() *ThresholdConfig {
