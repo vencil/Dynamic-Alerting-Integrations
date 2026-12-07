@@ -372,3 +372,191 @@ def test_an_answer_is_read_when_kubectl_exits_not_when_its_children_do(tmp_path,
             os.kill(int(pidfile.read_text().strip()), signal.SIGKILL)
         except (OSError, ValueError):
             pass
+
+
+# ── #4621: environment_failure, on kubectl v1.37.1's own words ─────────────
+_CLIENT_GO = ('E1206 23:27:36.317544    2493 memcache.go:381] "Couldn\'t get current server '
+              'API group list" err="Get \\"https://127.0.0.1:6999/api?timeout=5s\\": dial tcp '
+              '127.0.0.1:6999: connect: connection refused"\n')
+
+#: kubectl v1.37.1, an exec plugin that wrote to stderr and exited 255
+#: (client-go prints its stderr before each attempt's log line).
+_PLUGIN_SAID = (
+    "Error when retrieving token from sso: Token has expired and refresh failed\n"
+    'E1206 23:59:01.945580   31901 memcache.go:381] "Couldn\'t get current server API group '
+    'list" err="Get \\"https://127.0.0.1:6999/api?timeout=32s\\": getting credentials: exec: '
+    'executable /p/plug.sh failed with exit code 255"\n'
+    "Error when retrieving token from sso: Token has expired and refresh failed\n"
+    "Unable to connect to the server: getting credentials: exec: executable /p/plug.sh failed "
+    "with exit code 255\n")
+#: kubectl v1.37.1, an exec plugin that is not installed: klog writes a value
+#: with line breaks as `err=<`, tab-indented lines, then ` >`.
+_PLUGIN_MISSING = (
+    'E1206 23:58:56.237213   30486 memcache.go:381] "Couldn\'t get current server API group '
+    'list" err=<\n'
+    '\tGet "https://127.0.0.1:6999/api?timeout=32s": getting credentials: exec: executable '
+    "no-such-plugin-x not found\n\t\n"
+    "\tIt looks like you are trying to use a client-go credential plugin that is not "
+    "installed.\n >\n"
+    "Unable to connect to the server: getting credentials: exec: executable no-such-plugin-x "
+    "not found\n\nIt looks like you are trying to use a client-go credential plugin that is not "
+    "installed.\n")
+
+
+@pytest.mark.parametrize("stderr, kind", [
+    (_CLIENT_GO + "The connection to the server 127.0.0.1:6999 was refused - did you specify "
+     "the right host or port?", "refused"),
+    ("The connection to the server localhost:8080 was refused - did you specify the right host "
+     "or port?", "refused"),
+    ("Unable to connect to the server: dial tcp: lookup no-such-host.invalid on 8.8.8.8:53: "
+     "no such host", "unreachable"),
+    ("Unable to connect to the server: net/http: TLS handshake timeout\n", "unreachable"),
+    (_CLIENT_GO.replace("dial tcp 127.0.0.1:6999: connect: connection refused",
+                        "the server has asked for the client to provide credentials")
+     + "error: You must be logged in to the server (the server has asked for the client to "
+     "provide credentials)", "unauthenticated"),
+    ('Error from server (Forbidden): jobs.batch "shadow-monitor" is forbidden: User "u" cannot '
+     'delete resource "jobs" in API group "batch" in the namespace "monitoring"', "forbidden"),
+    ('Error from server (Forbidden): jobs.batch is forbidden: User "system:serviceaccount:a:b" '
+     'cannot list resource "jobs" in API group "batch" in the namespace "m"', "forbidden"),
+    (_CLIENT_GO + "Unable to connect to the server: getting credentials: exec: executable "
+     "/bin/false failed with exit code 1", "unauthenticated"),
+    ("Error in configuration: context was not found for specified context: nosuch",
+     "misconfigured"),
+    ('error: error loading config file "/k/kc": yaml: line 2: did not find expected node content',
+     "misconfigured"),
+    # kubectl's own message is its last line: what comes before it is not
+    ("error: something else\nThe connection to the server 127.0.0.1:6999 was refused",
+     "refused"),
+    # #4621 review: a credential plugin's own stderr, which client-go prints
+    # before kubectl's message (aws sso, kubelogin, gke-gcloud-auth-plugin)
+    (_PLUGIN_SAID, "unauthenticated"),
+    # a plugin that is not installed: client-go logs a value with line breaks
+    (_PLUGIN_MISSING, "unauthenticated"),
+    # whatever else is not the cluster's answer is no answer: a kubeconfig
+    # with a bad certificate, URL or token file, a removed auth-provider
+    ("error: unable to load root certificates: unable to parse bytes as PEM block",
+     "no_answer"),
+    ("error: tls: failed to find any PEM data in certificate input", "no_answer"),
+    ('error: host must be a URL or a host:port pair: "https://[::1"', "no_answer"),
+    ("error: open /nonexistent/tok: no such file or directory", "no_answer"),
+    ("error: The gcp auth plugin has been removed.\nPlease use the \"gke-gcloud-auth-plugin\" "
+     "kubectl/client-go credential plugin instead.", "no_answer"),
+    ("", "no_answer"),
+    # an RBAC refusal after a warning, and after a plugin's stderr
+    ('Warning: deprecated\nError from server (Forbidden): jobs.batch "x" is forbidden: User "u" '
+     'cannot delete resource "jobs"', "forbidden"),
+], ids=["refused", "no-kubeconfig", "dns", "tls", "401", "403", "403-collection",
+        "exec-plugin", "no-such-context", "malformed-kubeconfig", "kubectl-writes-last",
+        "plugin-stderr-first", "plugin-not-installed", "bad-ca-data", "bad-cert-data",
+        "bad-url", "no-token-file", "removed-auth-provider", "silent", "403-after-warning"])
+def test_environment_failure_names_what_kubectl_said(stderr, kind):
+    assert lk.environment_failure(stderr) == kind
+
+
+@pytest.mark.parametrize("stderr", [
+    'Error from server (BadRequest): admission webhook "x.example" denied the request: no',
+    "Error from server (InternalError): etcdserver: request timed out",
+    "Error from server (ServiceUnavailable): the server is currently unable to handle the request",
+    'Error from server (NotFound): configmaps "x" not found',
+    # the words inside a message the cluster answered with are not kubectl's own
+    'Error from server (BadRequest): admission webhook "x" denied the request: '
+    'Error from server (Forbidden): copied',
+    # #4621 review: kubectl's line for the cluster's answer comes first
+    'Error from server (BadRequest): admission webhook "x" denied the request:\n'
+    "Unable to connect to the server: quoted",
+    # a 403 the cluster answered about the change (Gatekeeper, a VAP) is not RBAC
+    'Error from server (Forbidden): admission webhook "validation.gatekeeper.sh" denied the '
+    'request: [no-delete] deleting shadow-monitor is not allowed',
+    'Error from server (Forbidden): admission webhook "validation.gatekeeper.sh" denied the '
+    'request: [c1] a\n[c2] b',
+    'Error from server (Forbidden): jobs.batch "shadow-monitor" is forbidden: '
+    "ValidatingAdmissionPolicy 'protect' with binding 'protect-b' denied request: deletion blocked",
+    # a load balancer's 502 page: the cluster's answer as kubectl tells it
+    'Error from server (InternalError): an error on the server ("<html>\\r\\n<head><title>502 '
+    'Bad Gateway</title></head>") has prevented the request from succeeding',
+], ids=["webhook", "500", "503", "not-found", "quoted-forbidden", "quoted-unreachable",
+        "gatekeeper-403", "gatekeeper-403-multiline", "vap-403", "lb-502"])
+def test_an_answer_the_cluster_gave_is_no_environment_failure(stderr):
+    assert lk.environment_failure(stderr) is None
+
+
+def test_kubectl_message_is_whole_without_client_go_and_printable():
+    """#4621 review: a cluster's message can take several lines (Gatekeeper,
+    one violation a line): all of them, client-go's log lines left out."""
+    stderr = (_CLIENT_GO + 'Error from server (BadRequest): admission webhook "g" denied the '
+              "request:\n[must-have-owner] missing label owner\n[no-delete] not allowed\x1b[2J\n")
+    assert lk.kubectl_message(stderr) == (
+        'Error from server (BadRequest): admission webhook "g" denied the request:\n'
+        "[must-have-owner] missing label owner\n[no-delete] not allowed?[2J")
+
+
+def test_kubectl_message_leaves_out_a_multi_line_client_go_value():
+    """#4621 review: klog's `err=<` … ` >` block is client-go's, all of it."""
+    assert lk.kubectl_message(_PLUGIN_MISSING) == (
+        "Unable to connect to the server: getting credentials: exec: executable no-such-plugin-x "
+        "not found\n\nIt looks like you are trying to use a client-go credential plugin that is "
+        "not installed.")
+
+
+# ── #4621 third review: what stands before kubectl's own message ───────────
+_KLOG_CREDS = ('E1207 00:30:01.945580   31901 memcache.go:381] "Couldn\'t get current server '
+               'API group list" err="getting credentials: exec: executable /p/plug.sh failed"\n')
+_KLOG_REFUSED = ('E1207 00:30:01.945580   31901 memcache.go:381] "Couldn\'t get current server '
+                 'API group list" err="dial tcp 127.0.0.1:18502: connect: connection refused"\n')
+
+
+@pytest.mark.parametrize("stderr, kind", [
+    # a plugin that runs kubectl itself, failing: its `Error from server`
+    # lines come before client-go's log, kubectl's own message after it
+    (('Error from server (NotFound): secrets "deploy-token" not found\n' + _KLOG_CREDS) * 2
+     + "Unable to connect to the server: getting credentials: exec: executable /p/plug.sh "
+       "failed with exit code 1\n", "unauthenticated"),
+    # a plugin that succeeded but said so in those words, the cluster down
+    ("Error from server (InternalError): cache warm-up failed\n" + _KLOG_REFUSED * 2
+     + "The connection to the server 127.0.0.1:18502 was refused - did you specify the right "
+       "host or port?\n", "refused"),
+    # kubectl's own message is its last line: an earlier one is not
+    ("Unable to connect to the server: quoted by a plugin\n"
+     "error: You must be logged in to the server (Unauthorized)", "unauthenticated"),
+    # `Error from server` is kubectl's only where a line starts with it
+    ("plugin: Error from server (Forbidden): copied", "no_answer"),
+    # client-go's fatal log line is client-go's too
+    ("F1207 00:30:01.945580   31901 helpers.go:118] fatal\n"
+     "Error from server (BadRequest): denied", None),
+    # a group-version whose discovery failed (5xx, 403): the cluster's answer
+    ('E1207 00:30:01.945580   31901 memcache.go:403] "Couldn\'t get resource list" '
+     'err="disc fail" groupVersion="batch/v1"\n'
+     'error: the server doesn\'t have a resource type "job"', None),
+    # the first answer decides; RBAC's words inside a webhook's message are not RBAC's
+    ('Error from server (BadRequest): admission webhook "x" denied the request: Error from '
+     'server (Forbidden): jobs.batch "j" is forbidden: User "u" cannot delete resource "jobs"',
+     None),
+    ('Error from server (BadRequest): admission webhook "x" denied the request:\n'
+     'Error from server (Forbidden): jobs.batch "j" is forbidden: User "u" cannot delete', None),
+], ids=["plugin-prints-error-from-server", "plugin-error-then-refused", "last-line-wins",
+        "answer-starts-a-line", "klog-fatal", "group-version-discovery", "rbac-words-quoted",
+        "first-answer-decides"])
+def test_environment_failure_reads_kubectls_own_message(stderr, kind):
+    assert lk.environment_failure(stderr) == kind
+
+
+def test_a_log_value_never_closed_leaves_kubectls_message():
+    """#4621 third review: a `key=<` that no ` >` closes (a plugin's own
+    klog-shaped line) ends at the first line that is not tab-indented."""
+    stderr = ('W1207 00:00:00.000000    1 cache.go:12] "token near expiry" detail=<\n'
+              "Error from server (BadRequest): server said no\n")
+    assert lk.environment_failure(stderr) is None
+    assert lk.kubectl_message(stderr) == "Error from server (BadRequest): server said no"
+
+
+def test_a_log_value_closed_on_a_crlf_line():
+    stderr = ('E1207 00:00:00.000000    1 memcache.go:381] "x" err=<\r\n\tdetail\r\n >\r\n'
+              "Error from server (BadRequest): no\r\n")
+    assert lk.kubectl_message(stderr) == "Error from server (BadRequest): no"
+
+
+def test_client_gos_fatal_log_line_is_not_kubectls_message():
+    assert lk.kubectl_message("F1207 00:30:01.945580   31901 helpers.go:118] fatal\n"
+                              "Error from server (BadRequest): denied") == (
+        "Error from server (BadRequest): denied")
