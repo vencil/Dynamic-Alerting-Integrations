@@ -602,6 +602,24 @@ def _nearest_existing(path: str) -> str:
     return p
 
 
+def _sticky_bars_replace(real: str, where: str) -> bool:
+    """Whether a rename over *real* in *where* would be refused for the
+    sticky bit: *where* has ``S_ISVTX``, the effective uid is not 0 and owns
+    neither *where* nor *real*. False where there are no uids."""
+    geteuid = getattr(os, "geteuid", None)
+    if geteuid is None:
+        return False
+    euid = geteuid()
+    if euid == 0:
+        return False
+    try:
+        dst = os.stat(where)
+        fst = os.lstat(real)
+    except OSError:
+        return False
+    return bool(dst.st_mode & stat.S_ISVTX) and euid not in (dst.st_uid, fst.st_uid)
+
+
 def check_writable_artifact(path: Any, *, flag: Optional[str] = None,
                             make_dirs: bool = False, atomic_only: bool = False) -> str:
     """:func:`check_repo_artifact`, plus what the write would find before it
@@ -619,10 +637,15 @@ def check_writable_artifact(path: Any, *, flag: Optional[str] = None,
 
     *atomic_only*: the write will be ``atomic_only`` — it never falls back
     to an in-place rewrite, so an existing file is also refused when its
-    directory takes no temporary file to replace it with.
+    directory takes no temporary file to replace it with, or when the
+    directory is sticky (``S_ISVTX``, as ``/tmp``) and this process owns
+    neither it nor the file: there only the owner may rename over the
+    file, however writable both look to ``os.access`` (#4636).
 
     It cannot see what only the write meets — a full disk, a quota, a mode
-    changed after the check — and root passes every ``os.access``."""
+    changed after the check — and root passes every ``os.access`` and the
+    sticky check alike. A non-root process holding ``CAP_FOWNER`` may in
+    fact replace the file the sticky check refuses."""
     p = check_repo_artifact(path, flag=flag)
     if not p:
         # `realpath("")` is the working directory: an empty name would pass
@@ -640,6 +663,12 @@ def check_writable_artifact(path: Any, *, flag: Optional[str] = None,
             raise OutputWriteError(p, OSError(
                 None, f"{where} takes no temporary file to replace it atomically"), flag=flag,
                 previous_kept=True)
+        if atomic_only and _sticky_bars_replace(real, where):
+            # The rename over the file is what fails (EPERM), after the
+            # batch may have written the files before it (#4636).
+            raise OutputWriteError(p, OSError(
+                None, f"{where} is sticky and neither it nor the file is this process's,"
+                " so the file cannot be replaced"), flag=flag, previous_kept=True)
         return p
 
     def refuse(why: str) -> "OutputWriteError":
