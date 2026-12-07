@@ -580,6 +580,79 @@ class TestReportOutput:
         assert "無有效資料" in out
         assert "查詢失敗" not in out
 
+    @pytest.mark.parametrize("metric", ["slow_queries", "cpu", "connections"],
+                             ids=["unbounded", "bounded", "bounded-connections"])
+    @pytest.mark.parametrize("spelled", ["NaN", "+Inf", "-Inf"])
+    def test_report_non_finite_only_is_named_not_no_data(
+            self, capsys, monkeypatch, tmp_path, cli_argv, metric, spelled):
+        """#4618：序列有回應、值全是 NaN／±Inf，不寫成「無有效資料」，
+        bounded 指標也不把原因推給沒設 limit；stdout 與摘要 CSV 都點名，rc 0。"""
+        import csv
+        out_dir = tmp_path / "out"
+        cli_argv("baseline_discovery", "--tenant", "db-a", "--prometheus", "http://mock:9090", "--duration", "6", "--interval", "2", "--metrics", metric, "-o", str(out_dir))
+        monkeypatch.setattr(baseline_discovery, "query_prometheus", _as_reader(
+            lambda url, q: ([{"metric": {}, "value": [0, spelled]}], None)))
+        monkeypatch.setattr(baseline_discovery.time, "sleep", lambda s: None)
+
+        baseline_discovery.main()
+        out = capsys.readouterr().out
+        with open(out_dir / "baseline-db-a-summary.csv", encoding="utf-8-sig") as fh:
+            note = list(csv.DictReader(fh))[0]["note"]
+        named = "3/3 個採樣點的值是 NaN／±Inf（序列有回應、但值不是數字），未計入統計"
+        assert note == named, note
+        assert named in out
+        for wrong in ("無有效資料", baseline_discovery.NO_LIMIT_NOTE,
+                      baseline_discovery.DEFAULT_METRICS["connections"]["no_data_note"]):
+            assert wrong not in out
+
+    @pytest.mark.parametrize("first", [("NaN", None), (None, "connection refused")],
+                             ids=["non-finite", "failed"])
+    def test_points_with_no_row_are_still_named_beside_a_caveat(
+            self, capsys, monkeypatch, tmp_path, cli_argv, first):
+        """審查 #4618：一點非有限（或查詢失敗）、其餘兩點沒有序列——那兩點的
+        「無有效資料」與 bounded 指標「沒設 limit」的說明不能被前者的說明蓋掉。"""
+        import csv
+        out_dir = tmp_path / "out"
+        cli_argv("baseline_discovery", "--tenant", "db-a", "--prometheus", "http://mock:9090", "--duration", "6", "--interval", "2", "--metrics", "cpu", "-o", str(out_dir))
+        value, error = first
+        answers = iter([(None, error) if error else ([{"metric": {}, "value": [0, value]}], None),
+                        ([], None), ([], None)])
+        monkeypatch.setattr(baseline_discovery, "query_prometheus",
+                            _as_reader(lambda url, q: next(answers)))
+        monkeypatch.setattr(baseline_discovery.time, "sleep", lambda s: None)
+
+        if error:
+            with pytest.raises(SystemExit):
+                baseline_discovery.main()
+        else:
+            baseline_discovery.main()
+        out = capsys.readouterr().out
+        with open(out_dir / "baseline-db-a-summary.csv", encoding="utf-8-sig") as fh:
+            note = list(csv.DictReader(fh))[0]["note"]
+        caveat = "查詢失敗 1/3 次" if error else "1/3 個採樣點的值是 NaN／±Inf"
+        assert caveat in out and note.startswith(caveat), note
+        assert "無有效資料" in out and baseline_discovery.NO_LIMIT_NOTE in out
+        assert note.endswith(baseline_discovery.NO_LIMIT_NOTE), note
+
+    def test_report_some_non_finite_points_are_counted_apart(
+            self, capsys, monkeypatch, tmp_path, cli_argv):
+        """#4618：部分點非有限時照常統計有限值，另註明幾點被排除。"""
+        import csv
+        out_dir = tmp_path / "out"
+        cli_argv("baseline_discovery", "--tenant", "db-a", "--prometheus", "http://mock:9090", "--duration", "24", "--interval", "2", "--metrics", "slow_queries", "-o", str(out_dir))
+        values = iter(["NaN", "NaN"] + ["5.0"] * 10)
+        monkeypatch.setattr(baseline_discovery, "query_prometheus", _as_reader(
+            lambda url, q: ([{"metric": {}, "value": [0, next(values)]}], None)))
+        monkeypatch.setattr(baseline_discovery.time, "sleep", lambda s: None)
+
+        baseline_discovery.main()
+        out = capsys.readouterr().out
+        with open(out_dir / "baseline-db-a-summary.csv", encoding="utf-8-sig") as fh:
+            row = list(csv.DictReader(fh))[0]
+        assert row["samples"] == "10", row
+        assert row["note"].startswith("2/12 個採樣點的值是 NaN／±Inf"), row["note"]
+        assert "Samples: 10" in out
+
     def test_report_patch_suggestions(self, capsys, monkeypatch, tmp_path, cli_argv):
         """報告包含 patch 建議指令。
 

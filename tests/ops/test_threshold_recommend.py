@@ -1149,13 +1149,31 @@ class TestAnalyzeTenantUpperBoundFiniteSamples:
         assert rec.sample_count == 1
         assert rec.confidence == tr.CONFIDENCE_LOW
 
-    def test_upper_bound_all_nan_is_no_data(self):
-        """#2956: all-NaN used to grade HIGH and recommend 0 (-100%)."""
-        rec = self._upper([float("nan")] * 1500)
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")],
+                             ids=["nan", "inf", "-inf"])
+    def test_upper_bound_all_non_finite_is_named_and_manual(self, value):
+        """#2956: all-NaN used to grade HIGH and recommend 0 (-100%). #4618:
+        and is not "no data" — the series is there; manual review."""
+        rec = self._upper([value] * 1500)
         assert rec.sample_count == 0
         assert rec.recommended is None
         assert rec.confidence == tr.CONFIDENCE_LOW
-        assert rec.reason == "no data points found"
+        assert rec.reason == tr._NON_FINITE_MANUAL
+        assert rec.force_manual is True
+        # the consumers: govern's manual-review section, export-patch's comment
+        import threshold_govern as tg
+        (listed,) = tg.collect_force_manual([tr.TenantRecommendation(tenant="db-x", keys=[rec])])
+        assert (listed.key, listed.guardrail_reason) == ("connections", tr._NON_FINITE_MANUAL)
+        assert tr._skip_comment_body(rec)[0] == "manual"
+
+    def test_upper_bound_no_series_is_no_data(self):
+        """#4618 control: no series at all stays "no data points found", not manual."""
+        with patch("threshold_recommend.prometheus_instant", return_value=[]):
+            report = tr.analyze_tenant("db-x", {"connections": "2000"},
+                                       prometheus_url="http://p:9090",
+                                       observed_map=self._UPPER_MAP)
+        rec = report.keys[0]
+        assert (rec.reason, rec.force_manual) == ("no data points found", False)
 
     def test_upper_bound_finite_samples_unchanged(self):
         """Control: the same count of finite points still grades HIGH."""

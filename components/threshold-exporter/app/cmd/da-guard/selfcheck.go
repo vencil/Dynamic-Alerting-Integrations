@@ -33,7 +33,8 @@ import (
 //
 // The fixtures that read a conf.d tree each get their own copy of
 // selfcheck/conf.d, written below $TMPDIR (os.MkdirTemp) and removed after;
-// `{tree}` in a fixture's arguments is that copy, and the copy's path in
+// `{tree}` in a fixture's arguments is that copy (`{tree}/x` a path inside
+// it), and the copy's path in
 // what it prints reads `{tree}` again before the comparison.
 const selfCheckCmd = "self-check"
 
@@ -89,6 +90,8 @@ var selfCheckCases = []selfCheckCase{
 	{"metric-labels", []string{metricLabelsCmd, "--reader", "client-golang", "--root", selfCheckTree}, exitOK},
 	{"confd-encode", []string{confdEncodeCmd}, exitOK},
 	{"confd-decode", []string{confdDecodeCmd, "--keys"}, exitOK},
+	// the out-dir is a `.`-prefixed directory inside the copy: the walk skips it
+	{"confd-split", []string{confdSplitCmd, "--config-dir", selfCheckTree, "--out-dir", selfCheckTree + "/.split"}, exitOK},
 }
 
 // caseMode is the subcommand of *args* as dispatch() reads it, defaultMode
@@ -159,6 +162,12 @@ func copyTree(fixtures fs.FS) (string, error) {
 	return dir, nil
 }
 
+// namesSelfCheckTree reports whether argument *a* is the tree copy or a
+// path inside it (`{tree}/…`).
+func namesSelfCheckTree(a string) bool {
+	return a == selfCheckTree || strings.HasPrefix(a, selfCheckTree+"/")
+}
+
 // runSelfCheckCase runs case *c* with its input from *fixtures*, on a copy
 // of the tree when its arguments name one.
 func runSelfCheckCase(c selfCheckCase, fixtures fs.FS) (selfCheckRun, error) {
@@ -168,15 +177,22 @@ func runSelfCheckCase(c selfCheckCase, fixtures fs.FS) (selfCheckRun, error) {
 	}
 	args := append([]string(nil), c.args...)
 	tree := ""
-	if slices.Contains(args, selfCheckTree) {
+	if slices.ContainsFunc(args, namesSelfCheckTree) {
 		if tree, err = copyTree(fixtures); err != nil {
 			return selfCheckRun{}, err
 		}
 		defer func() { _ = os.RemoveAll(tree) }()
 		for i, a := range args {
-			if a == selfCheckTree {
-				args[i] = tree
+			if namesSelfCheckTree(a) {
+				args[i] = tree + strings.TrimPrefix(a, selfCheckTree)
 			}
+		}
+	}
+	// A `{tree}` left in an argument would be a path relative to wherever
+	// the binary runs: the case would write outside its copy.
+	for _, a := range args {
+		if strings.Contains(a, selfCheckTree) {
+			return selfCheckRun{}, fmt.Errorf("argument %q holds %s other than as %s or %s/…", a, selfCheckTree, selfCheckTree, selfCheckTree)
 		}
 	}
 	var out, errOut bytes.Buffer
@@ -198,14 +214,20 @@ func runSelfCheckCase(c selfCheckCase, fixtures fs.FS) (selfCheckRun, error) {
 // withoutTree is *out* with the tree copy's path *tree* read back as
 // `{tree}` in each form da-guard writes it: as one shell word in a remedy
 // (shellQuote, quoted when $TMPDIR holds a byte a shell reads), as it is,
-// and as a JSON string holds it (encoding/json escapes `"`, `\`, `<`, `>`
-// and `&`). The quoted form first: it holds the plain one.
+// and as a JSON string holds it: encoding/json escapes `"` and `\`, and
+// `<`, `>` and `&` too unless the encoder is told not to (writeJSON is), so
+// both forms. The quoted form first: it holds the plain one.
 func withoutTree(out []byte, tree string) []byte {
 	out = bytes.ReplaceAll(out, []byte(shellQuote(tree)), []byte(selfCheckTree))
 	out = bytes.ReplaceAll(out, []byte(tree), []byte(selfCheckTree))
-	if quoted, err := json.Marshal(tree); err == nil {
-		escaped := quoted[1 : len(quoted)-1]
-		out = bytes.ReplaceAll(out, escaped, []byte(selfCheckTree))
+	for _, html := range []bool{true, false} {
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(html)
+		if err := enc.Encode(tree); err == nil {
+			quoted := bytes.TrimSuffix(b.Bytes(), []byte("\n"))
+			out = bytes.ReplaceAll(out, quoted[1:len(quoted)-1], []byte(selfCheckTree))
+		}
 	}
 	return out
 }

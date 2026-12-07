@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-06
-updated_at: 2026-12-06
+updated_at: 2026-12-07
 ---
 
 # ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定
@@ -18,14 +18,15 @@ updated_at: 2026-12-06
 
 ## 狀態
 
-✅ **Accepted**（2026-12-06）。實作中：assembler 已能寫出切片與 values 片段（`configmap_assemble.py --split-dir`），threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init` 產生的管線、Vector 的 log-projection 與舊切片回收還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
+✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。實作中：`da-guard confd-split` 已能寫出切片與 values 片段；`make configmap-assemble` 仍呼叫 Python 版的 `--split-dir`，對拍測試比對兩者在平面、分層、多片、對半切四種樹上的產出，以及兩者都拒收 exporter 讀不了的 `_defaults.yaml`，直到 make 與 da-tools 改呼叫 `da-guard`；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init` 產生的管線、Vector 的 log-projection 與舊切片回收還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
 
 ## 決策
 
-**threshold-exporter 在 Kubernetes 上的設定，改由 assembler（`make configmap-assemble`）這一個入口產生：讀整棵 conf.d，切成多個名稱帶內容雜湊、設成 `immutable: true` 的 ConfigMap，每片資料不超過 512 KiB，同時產生一份列出這些名稱的 helm values 片段。叢集裡讀設定的元件一律以一個 projected volume 掛上清單裡的全部 ConfigMap；名稱一變 pod spec 就變，Deployment 滾動重啟換上新設定。kustomize 的 `configMapGenerator` 與 chart 從 values 渲染 ConfigMap 這兩條路退場。**
+**threshold-exporter 在 Kubernetes 上的設定，改由 assembler 這一個入口產生：讀整棵 conf.d，切成多個名稱帶內容雜湊、設成 `immutable: true` 的 ConfigMap，每片資料不超過 512 KiB，同時產生一份列出這些名稱的 helm values 片段。叢集裡讀設定的元件一律以一個 projected volume 掛上清單裡的全部 ConfigMap；名稱一變 pod spec 就變，Deployment 滾動重啟換上新設定。kustomize 的 `configMapGenerator` 與 chart 從 values 渲染 ConfigMap 這兩條路退場。**
 
 用語：
 
+- **assembler**：產生切片與 values 片段的命令 `da-guard confd-split`。`da-guard` 是隨 da-tools 映像發佈的 Go 工具，與 exporter 同一個 Go module。
 - **不可變 ConfigMap**：設了 `immutable: true` 的 ConfigMap。建立後內容不能改，只能刪掉；kubelet 不再追蹤它的變化。
 - **Projected volume（投影卷）**：Kubernetes 的一種 volume，把多個來源（這裡是多個 ConfigMap）合併掛到同一個目錄。平台的 Rule Pack 已經這樣掛（[ADR-005](005-projected-volume-for-rule-packs.md)）。
 - **滾動重啟**：Deployment 的 pod 範本一改，Kubernetes 逐一以新 pod 取代舊 pod。
@@ -35,7 +36,7 @@ updated_at: 2026-12-06
 
 具體分成八件事。
 
-1. **assembler 是唯一入口，也是解析的關卡。** 它讀整棵 conf.d，以 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 的路徑編碼產生 key。一個檔 exporter 讀不了（YAML 語法錯、同一個 mapping 裡寫了兩次的 key），就結束碼 2、點名該檔，什麼都不寫，這是所有 conf.d 工具共用的拒收；單一檔案超過 512 KiB 則結束碼 1、點名該檔，同樣什麼都不寫。512 KiB 計的是值的位元組總和，與 Kubernetes 驗證 ConfigMap 大小的算法、現在 assembler 的 1 MiB 檢查相同。
+1. **assembler 是唯一入口，也是解析的關卡。** 它讀整棵 conf.d，以 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 的路徑編碼產生 key。一個檔 exporter 讀不了（YAML 語法錯、同一個 mapping 裡寫了兩次的 key），就結束碼 2、點名該檔，什麼都不寫，這是所有 conf.d 工具共用的拒收；兩個檔宣告同一個租戶、或單一檔案超過 512 KiB，則結束碼 1、點名，同樣什麼都不寫。列出哪些檔、判定重複租戶、產生 key，用的都是 exporter 讀設定的同一份程式碼；名稱、label 與 key 的合法性照 Kubernetes 自己的驗證程式（`k8s.io/apimachinery`）；manifest 由 kubectl 輸出 YAML 用的同一個程式庫（`sigs.k8s.io/yaml`）序列化，不呼叫 kubectl。所以切片的內容只取決於 conf.d，不取決於執行它的機器上裝了哪一版 kubectl。512 KiB 計的是值的位元組總和，與 Kubernetes 驗證 ConfigMap 大小的算法、現在 assembler 的 1 MiB 檢查相同。
 2. **分組邊界由 key 決定，大小只決定要不要對半切。** key 排序後，凡是 key 的 SHA-256 前 16 位元除以 64 餘 0，就在它之後切開成一組，平均每組 64 個檔。一組超過 512 KiB 時從中間的 key 對半再切，直到每片都不超過。分組邊界只看 key，所以改一個檔的內容只會讓同一組 key 裡的切片改名：通常就是它所在的那一片；只有那組因為超過 512 KiB 而對半切過、這次修改又改變了切法時，同組的其他片才跟著改名。增刪一個檔只影響它前後的切片。路徑編碼的標記 key（`.da-confd-encoding`）只放在第一片：projected volume 各來源若有同名的 key，其中一個會被默默蓋掉。
 3. **名稱取內容雜湊。** 每片名為 `threshold-config-<雜湊>`，雜湊取自該片排序後的全部 key 與內容。內容沒變的切片名稱不變，重跑 assembler 不會產生新物件。
 4. **helm values 片段，先建 ConfigMap 再升級。** assembler 另寫一份 values 檔，只含 `thresholdConfig.configMaps: [<名稱>, …]`。部署步驟先以 server-side apply 建立這些 ConfigMap，再 `helm upgrade -f <該檔>`。順序反過來時，新 pod 會停在建立中、等 ConfigMap 出現後自己起來；風險在 `helm upgrade --wait`／`--atomic`，等不到就逾時、甚至自動回滾。
@@ -43,6 +44,15 @@ updated_at: 2026-12-06
 6. **滾動重啟的安全條件。** 維持現在的 `replicaCount: 2`、`maxUnavailable: 0`、`maxSurge: 1` 與 `replicaCount > 1` 時的 PodDisruptionBudget。新 pod 第一次載入失敗時程式結束（現在的行為），pod 反覆重啟、永遠不 ready，舊 pod 因 `maxUnavailable: 0` 留著繼續服務，rollout 停在那裡直到逾時，不會自動回滾。個別檔案解析失敗時 exporter 現在略過該檔、照常 ready；這在部署前已由第 1 件事擋下。
 7. **舊切片保留一段寬限期再刪。** assembler 給每片加上 label `dynamic-alerting.io/config-shard`，值是名稱的前綴（預設 `threshold-config`）；寬限期（預設 7 天）內、或仍被目前清單引用的不刪，其餘由部署步驟刪除。保留是為了回滾：`helm rollback`（Deployment 由 helm 管，這是主要的回滾方式）與 `kubectl rollout undo` 產生的 pod 都要用舊的 ConfigMap，被刪掉就起不來。
 8. **其他寫入者與讀取者跟著改。** `da-tools patch-config` 不再直接 patch ConfigMap（它不可變、名稱也不固定），改成修改 conf.d 的檔案、經同一條部署流程送出。以固定名稱 `threshold-config` 向 API 讀設定的命令列工具（`batch_diagnose`、`analyze_rule_pack_gaps`、`gitops-check`）改以第 7 件事的 label 列出切片，或直接讀本機的 conf.d。
+
+產生切片（以兩個檔的樹為例，名稱隨檔案內容而異；`out/configmaps.yaml` 是各切片的 manifest，多片時以 `---` 分隔）：
+
+```console
+$ da-guard confd-split --config-dir conf.d --out-dir out
+{"configmaps":["threshold-config-e2d97acbd4"],"files":2,"manifest":"out/configmaps.yaml","values":"out/values.yaml"}
+```
+
+`--name` 換掉名稱前綴（預設 `threshold-config`），`--namespace` 換掉 manifest 裡的 namespace（預設 `monitoring`）；namespace 不進雜湊，換了名稱不變。
 
 部署步驟的目標形狀（values 片段是 assembler 現在寫出的格式，volume 是 chart 讀到它時渲染的形狀；切片名稱為示意）：
 
@@ -108,6 +118,9 @@ Kubernetes 對單一 ConfigMap 的資料上限是 1 MiB。現在整棵 conf.d �
 | exporter 直接向 API server 讀 ConfigMap | 多一條讀取路徑與一組 RBAC 權限，換設定時仍要另外解決「各物件屬於同一代」的問題 |
 | git-sync、OCI 映像卷、HTTP 設定包 | 多一個元件或憑證，換設定一樣要重啟 pod；映像卷還要求較新的 Kubernetes |
 | 叢集內的 controller 代為切片（prometheus-operator 的做法） | 多一個要部署與維運的元件；平台目前沒有 operator |
+| assembler 用 Python 寫，以 `kubectl create configmap --dry-run=client -o yaml` 產生 manifest，再逐行補上 label 與 annotation | 列檔、重複租戶判定與 key 規則各有一份 Python 實作，與 exporter 的平行維護；輸出格式取決於客戶機器上的 kubectl 版本，只能產生後再讀回檢查。改呼叫固定版本的 kubectl 也只消除版本差異，前兩件事還在 |
+| 由 kustomize 的 `configMapGenerator` 產生 | 它的 `files:` 清單要手寫、會與 conf.d 漂移；不依大小切片；雜湊後綴傳不到 helm 部署的 Deployment |
+| 由 chart 從 values 渲染切片 | 租戶設定要整份塞進 values，helm 存 release 的 Secret 也受同一個 1 MiB 上限 |
 
 ## 相關
 

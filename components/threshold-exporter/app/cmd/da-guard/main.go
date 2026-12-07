@@ -336,6 +336,7 @@ var subcommands = map[string]subcommand{
 	metricLabelsCmd:    runMetricLabels,
 	confdEncodeCmd:     runConfdEncode,
 	confdDecodeCmd:     runConfdDecode,
+	confdSplitCmd:      runConfdSplit,
 }
 
 // defaultMode names the default check (no subcommand) where the self-check
