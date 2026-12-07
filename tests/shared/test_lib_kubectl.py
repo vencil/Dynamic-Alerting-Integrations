@@ -560,3 +560,22 @@ def test_client_gos_fatal_log_line_is_not_kubectls_message():
     assert lk.kubectl_message("F1207 00:30:01.945580   31901 helpers.go:118] fatal\n"
                               "Error from server (BadRequest): denied") == (
         "Error from server (BadRequest): denied")
+
+
+_PLUGIN_THEN_LOG = ("Error from server (Conflict): printed by a credential plugin\n"
+                    "E1206 10:00:00.000000   123 memcache.go:265] couldn't get group list\n")
+
+
+@pytest.mark.parametrize("stderr, answer", [
+    ("Error from server (Conflict): the object has been modified\n",
+     "Error from server (Conflict): the object has been modified"),
+    (_PLUGIN_THEN_LOG + "Error from server (NotFound): x\n", "Error from server (NotFound): x"),
+    (_PLUGIN_THEN_LOG + "Unable to connect to the server: EOF\n", None),
+    ("The connection to the server h:6443 was refused\n", None),
+    ("", None),
+])
+def test_cluster_answer_is_read_after_client_gos_last_log_line(stderr, answer):
+    """#4640: the reason of an answer (409, 404) is read off the cluster's
+    own line, where `environment_failure` reads it — not off a plugin's
+    stderr in front of client-go's log."""
+    assert lk.cluster_answer(stderr) == answer

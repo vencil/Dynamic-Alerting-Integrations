@@ -232,6 +232,20 @@ def kubectl_message(stderr: str, limit: int = 4000) -> str:
     return printable_stderr("\n".join(_own_lines(stderr)).strip(), limit)
 
 
+def _first_answer(lines: "list[str]") -> Optional[str]:
+    return next((line for line in lines if _CLUSTER_ANSWER.match(line)), None)
+
+
+def cluster_answer(stderr: str) -> Optional[str]:
+    """The cluster's answer on *stderr* (``Error from server …``, its first
+    line), read after client-go's last log line as ``environment_failure``
+    reads it — a credential plugin's stderr before that line is not the
+    cluster's (#4621 review) — else None. Its reason (``(Conflict)``,
+    ``(NotFound)``) is read here, not anywhere in the text."""
+    lines, start = _split_lines(stderr)
+    return _first_answer(lines[start:])
+
+
 def environment_failure(stderr: str) -> Optional[str]:
     """The kind of caller-environment failure a kubectl that exited non-zero
     names — None when the cluster answered and refused (`_CLUSTER_ANSWER`,
@@ -247,7 +261,7 @@ def environment_failure(stderr: str) -> Optional[str]:
     its stderr stays in front of kubectl's message."""
     lines, start = _split_lines(stderr)
     lines = lines[start:]
-    answer = next((line for line in lines if _CLUSTER_ANSWER.match(line)), None)
+    answer = _first_answer(lines)
     if answer is not None:
         return "forbidden" if _RBAC_REFUSAL.match(answer) else None
     for line in reversed(lines):

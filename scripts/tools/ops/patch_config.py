@@ -59,7 +59,6 @@ import contextlib
 import hashlib
 import re
 import signal
-import subprocess
 import time
 import sys
 import json
@@ -76,6 +75,7 @@ import _lib_confedit  # noqa: E402  (ADR-036 §2, #3206: Go writes the key's tex
 from _lib_consumer_read import binary_data_bytes  # noqa: E402  (#3461: the one binaryData decode)
 import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906: parse-tree's selection)
 import _lib_parse_tree  # noqa: E402
+import _lib_kubectl  # noqa: E402  (the one place that starts kubectl)
 from _threshold_alerts import alerts_for_key  # noqa: E402
 
 LEGACY_KEY = "config.yaml"
@@ -222,22 +222,40 @@ class _Unparseable(ConfigMapShapeError):
     """Locating skips a key whose read raises this."""
 
 
-class KubectlError(Exception):
-    """kubectl could not be run, failed, or printed something that is not JSON."""
+class KubectlError(_lib_kubectl.KubectlError):
+    """kubectl could not be run, failed, or printed something that is not
+    JSON. ``stderr`` is kubectl's whole stderr when it exited non-zero."""
+
+
+#: How long one kubectl call may take.
+KUBECTL_TIMEOUT_S = 60
 
 
 def run_cmd(cmd):
-    """Execute a command safely using list arguments (no shell=True)."""
-    if isinstance(cmd, str):
-        import shlex
-        cmd = shlex.split(cmd)
+    """kubectl's stdout (stripped) once it answered with rc 0, else
+    KubectlError. *cmd* is ``["kubectl", <verb>, *args]``; kubectl is
+    started by ``_lib_kubectl.kubectl_run``, the one place that starts it
+    (#4640). The error's message is kubectl's own words made printable —
+    client-go's log lines dropped, control characters replaced
+    (``kubectl_message``) — led by the kind of no-answer
+    (``environment_failure``) when the cluster gave none; ``stderr`` keeps
+    the whole stderr."""
+    if not isinstance(cmd, (list, tuple)) or len(cmd) < 2 or cmd[0] != "kubectl":
+        raise ValueError(f"run_cmd runs kubectl: {cmd!r}")
+    what = "`" + " ".join(cmd) + "`"
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise KubectlError(f"Error executing: {' '.join(cmd)}\n{exc}") from exc
-    if result.returncode != 0:
-        raise KubectlError(f"Error executing: {' '.join(cmd)}\n{result.stderr}")
-    return result.stdout.strip()
+        proc = _lib_kubectl.kubectl_run(cmd[1], cmd[2:], timeout=KUBECTL_TIMEOUT_S,
+                                        what=what)
+    except _lib_kubectl.KubectlError as exc:
+        raise KubectlError(str(exc)) from exc
+    if proc.returncode != 0:
+        kind = _lib_kubectl.environment_failure(proc.stderr)
+        lead = f": {_lib_kubectl.ENVIRONMENT_FAILURE_TEXT[kind]}" if kind else ""
+        said = _lib_kubectl.kubectl_message(proc.stderr) or "no message on stderr"
+        error = KubectlError(f"{what} failed (exit {proc.returncode}){lead}\n{said}")
+        error.stderr = proc.stderr
+        raise error
+    return proc.stdout.strip()
 
 
 def _mountable(key):
@@ -708,9 +726,9 @@ def _http_404(exc):
     `Error from server (NotFound): the server could not find the requested
     resource`; the apiserver's own NotFound (e.g. the pod is gone) carries
     a Status message naming the object instead, so it does not match."""
-    text = str(exc)
-    return ("(NotFound)" in text
-            and "the server could not find the requested resource" in text)
+    answer = _lib_kubectl.cluster_answer(exc.stderr or str(exc)) or ""
+    return answer.startswith("Error from server (NotFound): the server could "
+                             "not find the requested resource")
 
 
 # #4594: what a failed pods/proxy (or pod list) read most likely means, read
@@ -1134,7 +1152,8 @@ def _kubectl_patch(patch_data, resource_version):
                            "-n", _CM_NS, "--type", "merge",
                            "--patch-file", temp_path, "-o", "json"])
         except KubectlError as exc:
-            if "(Conflict)" in str(exc):
+            answer = _lib_kubectl.cluster_answer(exc.stderr or str(exc)) or ""
+            if answer.startswith("Error from server (Conflict)"):
                 raise PatchConflict(str(exc)) from exc
             raise
         try:
