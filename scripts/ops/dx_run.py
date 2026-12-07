@@ -308,8 +308,10 @@ def cmd_run(cmd: list[str], detach: bool = False) -> int:
         print(f"dx-run: could not read the command's output back "
               f"({out_path_in_container}: {err})", file=sys.stderr)
         return EXIT_ENV
-    sys.stdout.buffer.write(cat.stdout)
-    sys.stdout.flush()
+    # The command's own bytes, through the output filter (#4626): its escape
+    # sequences (colour included) print as `?`.
+    import _lib_compat  # #4626; loaded already by _lib_exitcodes, which installed the filter
+    _lib_compat.write_output_bytes(cat.stdout)
     rc_cat = subprocess.run(
         ["docker", "exec", name, "cat", out_path_in_container + ".rc"],
         capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=30,

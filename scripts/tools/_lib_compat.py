@@ -19,6 +19,9 @@ Module history:
 """
 from __future__ import annotations
 
+import io
+import os
+import re
 import sys
 
 
@@ -222,8 +225,207 @@ def workflow_command(command: str, message: object = "", *, file=None,
     """Print :func:`format_workflow_command`'s line to ``file`` (default
     ``sys.stdout``, looked up at call time). It is a command in a GitHub
     Actions log and a plain line anywhere else, as a literal one was."""
-    print(format_workflow_command(command, message, **properties),
-          file=sys.stdout if file is None else file)
+    line = format_workflow_command(command, message, **properties)
+    stream = sys.stdout if file is None else file
+    write_command = getattr(stream, "_da_write_command", None)
+    if write_command is not None:
+        write_command(line)  # the one write the output filter lets through
+    else:
+        print(line, file=stream)
+
+
+# ── The output filter (#4626) ──
+#
+# What a tool prints may carry a peer's bytes: a Prometheus error, a registry
+# answer, kubectl's stderr, a label value. This is the ONE place they are made
+# printable, for every write to stdout and stderr, instead of at each of the
+# ~150 places that print them:
+#
+#   * C0 controls but TAB and LF, DEL and C1 (U+0080–U+009F) print as `?`:
+#     no escape sequence reaches the terminal (title, clear screen, cursor),
+#     and no CR rewrites a line. The tools print no colour and no CR progress
+#     line of their own.
+#   * Under GitHub Actions (GITHUB_ACTIONS=true), a line that would be read
+#     as a workflow command is not one: U+200B goes before a `:` that opens a
+#     line (after the white space the runner's TrimStart drops, which is
+#     Unicode's, as str.isspace), and between `##` and `[` (the legacy form,
+#     read anywhere in a line). U+200B is not white space to either.
+#     workflow_command() is the one way past it.
+#
+# It works on text, not bytes: a UTF-8 continuation byte may be 0x80–0x9F, a
+# buffered write cuts anywhere, and a legacy console encodes U+009B as one
+# byte. Its state (at line start, the last two characters) runs across
+# writes, so `:` and `:` written apart are still seen. Installed at import
+# (below), by the same carrier libs as harden_stdout_errors; a write that goes
+# past the text layer takes it through write_output_bytes().
+#
+# A document a program reads is never rewritten: the --json document escapes
+# what this would act on as JSON escapes it (_lib_exitcodes.encode_json), so
+# the filter finds nothing in it; a TSV a script reads goes out unfiltered by
+# write_document_bytes(), its writer refusing what it cannot carry.
+# Gate: tests/shared/test_output_filter.py.
+
+_ZWSP = "\u200b"
+_UNPRINTABLE = {c: "?" for c in (*range(0x20), *range(0x7f, 0xa0)) if c not in (0x09, 0x0a)}
+
+
+class _OutputState:
+    __slots__ = ("line_start", "tail", "github_actions")
+
+    def __init__(self) -> None:
+        self.line_start = True  # nothing but white space since the last LF
+        self.tail = ""          # the last two characters written
+        self.github_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+
+
+#: A `:` that may open a line (after white space); a write of JSON has many
+#: `:`, none of them there.
+_LINE_START_COLON = re.compile(r"(?:^|\n)[^\S\n]*:")
+
+
+def _filter_output(text: str, state: _OutputState) -> str:
+    text = text.translate(_UNPRINTABLE)
+    if not state.github_actions:
+        return text
+    if ("##[" not in state.tail + text  # nothing to neutralize: no scan
+            and not _LINE_START_COLON.search(text)):
+        lf = text.rfind("\n")
+        rest = text[lf + 1:]
+        state.line_start = (lf >= 0 or state.line_start) and (not rest or rest.isspace())
+        state.tail = (state.tail + text)[-2:]
+        return text
+    out = []
+    line_start, tail = state.line_start, state.tail
+    for ch in text:
+        if (ch == ":" and line_start) or (ch == "[" and tail == "##"):
+            out.append(_ZWSP)
+        out.append(ch)
+        if ch == "\n":
+            line_start = True
+        elif not ch.isspace():
+            line_start = False
+        tail = (tail + ch)[-2:]
+    state.line_start, state.tail = line_start, tail
+    return "".join(out)
+
+
+class FilteredTextIO(io.TextIOWrapper):
+    """``sys.stdout`` / ``sys.stderr`` once the filter is installed: the
+    interpreter's own text stream, re-made over the same buffer with the same
+    settings, whose writes go through :func:`_filter_output`."""
+
+    #: Recognised by this marker, not by class: a second copy of this module
+    #: (loaded by path) must see the first one's stream and leave it.
+    _da_filtered = True
+
+    def __init__(self, buffer, *args, state: "_OutputState | None" = None, **kwargs) -> None:
+        super().__init__(buffer, *args, **kwargs)
+        self._da_state = state if state is not None else _OutputState()
+
+    def write(self, s):  # noqa: D102  (TextIOWrapper.write, filtered)
+        if not isinstance(s, str):
+            return super().write(s)  # its own TypeError
+        super().write(_filter_output(s, self._da_state))
+        return len(s)
+
+    def _da_filter(self, text: str) -> str:
+        """``text`` as a write would put it, for a caller that encodes past
+        the text layer itself (_lib_exitcodes._write_document)."""
+        return _filter_output(text, self._da_state)
+
+    def _da_refilter(self, buffer) -> "FilteredTextIO":
+        """This stream re-made over ``buffer`` (see :func:`refilter`)."""
+        return refilter(self, buffer)
+
+    def _da_write_command(self, line: str) -> None:
+        """A workflow_command() line: unprintables still `?`, not neutralized,
+        on a line of its own (a command mid-line is no command)."""
+        state = self._da_state
+        text = line.translate(_UNPRINTABLE) + "\n"
+        if not state.line_start:
+            text = "\n" + text
+        super().write(text)
+        state.line_start, state.tail = True, text[-2:]
+
+
+def refilter(stream, buffer, *, newline: "str | None" = "\n"):
+    """A :class:`FilteredTextIO` over ``buffer`` set as ``stream`` is, carrying
+    its filter state (``stream`` filtered or a plain TextIOWrapper). For
+    _lib_exitcodes' lossy stderr, which re-makes the text layer over a new
+    raw stream (LF, as sanitize_std_fds' own streams), and for
+    :func:`install_output_filter` (``newline`` as the interpreter's own)."""
+    new = FilteredTextIO(
+        buffer, encoding=stream.encoding, errors=stream.errors, newline=newline,
+        line_buffering=stream.line_buffering, write_through=stream.write_through,
+        state=getattr(stream, "_da_state", None))
+    new.mode = "w"  # as the interpreter's own (create_stdio)
+    return new
+
+
+#: The interpreter's own streams, replaced: kept alive so their finalizers do
+#: not close the buffers the filtered ones write through.
+_REPLACED_STREAMS: list = []
+
+#: The interpreter's own stdout/stderr translate LF to CRLF on Windows, and
+#: nothing elsewhere (CPython create_stdio); a TextIOWrapper does not say.
+_INTERPRETER_NEWLINE = None if sys.platform == "win32" else "\n"
+
+
+def install_output_filter() -> None:
+    """Re-make the interpreter's own ``sys.stdout`` and ``sys.stderr`` (and
+    their ``sys.__stdout__`` / ``sys.__stderr__``) as :class:`FilteredTextIO`.
+    A stream a harness or a caller rebound (pytest's capture, a StringIO), one
+    already filtered, or one that cannot be flushed is left as it is.
+    Idempotent."""
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        if (stream is None or type(stream) is not io.TextIOWrapper
+                or stream is not getattr(sys, f"__{name}__")):
+            continue
+        try:
+            stream.flush()
+            buffer = stream.buffer
+        except (OSError, ValueError, AttributeError):
+            continue
+        new = refilter(stream, buffer, newline=_INTERPRETER_NEWLINE)
+        _REPLACED_STREAMS.append(stream)
+        setattr(sys, name, new)
+        setattr(sys, f"__{name}__", new)
+
+
+def write_output_bytes(data: bytes, *, stream=None, encoding: str = "utf-8") -> None:
+    """Write ``data`` to ``stream``'s buffer (default ``sys.stdout``), as a
+    tool that must not re-encode does (bytes it read with surrogateescape,
+    another process's output), through the same filter: decoded as
+    ``encoding`` with surrogateescape, filtered, encoded back the same way.
+    UTF-8 by default, whatever the stream's: the bytes are someone else's,
+    and UTF-8 with surrogateescape gives back every byte it took (a legacy
+    code page does not: cp950 maps two byte pairs to one character). On a
+    stream that is not filtered, written as it is."""
+    stream = sys.stdout if stream is None else stream
+    state = getattr(stream, "_da_state", None)
+    if state is not None:
+        stream.flush()
+        codec = encoding
+        data = _filter_output(data.decode(codec, "surrogateescape"), state).encode(
+            codec, "surrogateescape")
+    stream.buffer.write(data)
+    stream.buffer.flush()
+
+
+def write_document_bytes(data: bytes, *, stream=None) -> None:
+    """Write ``data`` to ``stream``'s buffer (default ``sys.stdout``)
+    unfiltered: a document a program reads, which the filter must not
+    rewrite (a scope path with `##[` in it would name another directory).
+    Its writer refuses what the document cannot carry. The callers are
+    listed in tests/shared/test_output_filter.py."""
+    stream = sys.stdout if stream is None else stream
+    stream.flush()
+    stream.buffer.write(data)
+    stream.buffer.flush()
+
+
+install_output_filter()
 
 
 # ── Locating this tree's root from a shipped tool ──

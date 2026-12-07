@@ -29,44 +29,11 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts" / "tools"))
 
+from _tree import repo_files  # noqa: E402
 import _lib_compat  # noqa: E402
 from _lib_compat import format_workflow_command, workflow_command  # noqa: E402
 
-# ── A port of the runner's parser (actions/runner src/Runner.Worker/ActionCommand.cs)
-
-_DATA_UNESCAPE = (("%0D", "\r"), ("%0A", "\n"), ("%25", "%"))
-_PROPERTY_UNESCAPE = (("%0D", "\r"), ("%0A", "\n"), ("%3A", ":"), ("%2C", ","), ("%25", "%"))
-
-
-def _unescape(value: str, table) -> str:
-    for escaped, token in table:
-        value = value.replace(escaped, token)
-    return value
-
-
-def runner_commands(output: str, registered=frozenset({"error", "warning", "notice"})):
-    """Every (command, properties, data) the runner would act on in ``output``.
-    Lines split as .NET's StreamReader.ReadLine splits them (\\n, \\r, \\r\\n);
-    leading white space trimmed as String.TrimStart trims it (str.isspace)."""
-    found = []
-    for line in re.split(r"\r\n|\r|\n", output):
-        message = line.lstrip()
-        if not message.startswith("::"):
-            continue
-        end = message.find("::", 2)
-        if end < 0:
-            continue
-        info = message[2:end]
-        name, _, props = info.partition(" ")
-        if name not in registered:
-            continue
-        properties = {}
-        for prop in filter(None, props.strip().split(",")):
-            key, sep, value = prop.partition("=")
-            if sep and key and value:
-                properties[key] = _unescape(value, _PROPERTY_UNESCAPE)
-        found.append((name, properties, _unescape(message[end + 2:], _DATA_UNESCAPE)))
-    return found
+from _gha_runner import runner_commands  # noqa: E402  (tests/shared on sys.path)
 
 
 HOSTILE = [
@@ -152,13 +119,15 @@ def command_literals(source: str) -> list[int]:
 
 
 def _sources():
-    for top in ("scripts", "components"):
-        for path in sorted((REPO / top).rglob("*.py")):
-            rel = path.relative_to(REPO).as_posix()
-            parts = path.relative_to(REPO).parts
-            if "tests" in parts or path.name.startswith("test_") or "node_modules" in parts:
-                continue
-            yield rel, path
+    """Tracked and untracked-not-ignored .py under scripts/ and components/
+    (`repo_files`: an ignored scratch file is not a source), tests excluded."""
+    for path in repo_files(".py"):
+        parts = path.relative_to(REPO).parts
+        if parts[0] not in ("scripts", "components"):
+            continue
+        if "tests" in parts or path.name.startswith("test_"):
+            continue
+        yield path.relative_to(REPO).as_posix(), path
 
 
 def test_the_scanner_sees_a_planted_literal():

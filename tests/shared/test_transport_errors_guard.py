@@ -62,10 +62,14 @@ from __future__ import annotations
 
 import ast
 import builtins
+import dataclasses
+import json
 import http.client
 import importlib
+import os
 import socket
 import ssl
+import subprocess
 import sys
 import threading
 import urllib.error
@@ -85,6 +89,7 @@ import _lib_prometheus as lp  # noqa: E402
 from _lib_label import safe_label  # noqa: E402
 
 import test_json_stdout_contract as contract  # noqa: E402  (tests/shared on sys.path)
+from _gha_runner import legacy_commands, runner_commands  # noqa: E402
 from test_json_stdout_contract import fake_kubectl_dir, sandbox_repo  # noqa: E402,F401  (fixtures)
 
 LIB = "scripts/tools/_lib_prometheus.py"
@@ -127,6 +132,15 @@ _HOSTILE = {
 
 def _ok(body: bytes) -> bytes:
     return b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body) + body
+
+
+#: A Prometheus that answers, with an error of its own (#4626): the bytes come
+#: in a well-formed 200 body, past every transport check, so only the output
+#: filter stands between them and the terminal / the CI log.
+_ERROR_BODY = _ok(json.dumps({
+    "status": "error", "errorType": "bad_data",
+    "error": "bad\x1b]0;PWNED\x07\x1b[2J\x9b2J\n::error::forged\n  ##[warning]legacy",
+}).encode())
 
 
 @pytest.fixture()
@@ -282,6 +296,70 @@ def test_a_tools_output_holds_no_raw_bytes_of_the_peer(recipe, hostile, tmp_path
         assert faults, f"{recipe.id} / {hostile} is clean now — remove it from _NOT_THIS_LIBS_TEXT"
         return
     assert not faults, (faults, proc.stderr[-400:])
+
+
+def _text_mode(recipe):
+    """*recipe* without ``--json``: what a person at a terminal runs."""
+    return dataclasses.replace(
+        recipe, build=lambda tmp, url: [a for a in recipe.build(tmp, url) if a != "--json"])
+
+
+#: Code points the output filter replaces (#4626).
+_UNPRINTABLE = {chr(c) for c in (*range(0x20), *range(0x7f, 0xa0))} - {"\t", "\n"}
+
+
+def _unfiltered(text: str) -> Optional[str]:
+    if _UNPRINTABLE & set(text):
+        return f"a control character reached the output: {sorted(_UNPRINTABLE & set(text))!r}"
+    if runner_commands(text) or legacy_commands(text):
+        return f"a workflow command the tool did not send: {runner_commands(text)!r}"
+    return None
+
+
+@pytest.mark.parametrize("recipe", contract.RECIPES, ids=lambda r: r.id)
+@pytest.mark.parametrize("mode", ["json", "text"])
+@pytest.mark.parametrize("hostile", ["error-body", "reason-500", "redirect-scheme"])
+def test_no_peer_byte_is_a_control_or_a_command(recipe, mode, hostile, tmp_path, peer,
+                                                monkeypatch, sandbox_repo, fake_kubectl_dir):
+    """#4626: under GitHub Actions, whatever a tool given a hostile peer
+    prints — in `--json` and in text, on stdout and stderr — carries no
+    control character and no workflow command. `--json` alone would pass
+    with no filter at all: the JSON encoder escapes the controls (DEL and
+    C1 too), `##[` and the line break that the text mode prints raw."""
+    if not _takes_the_url(recipe, tmp_path):
+        pytest.skip("the recipe is not given a URL")
+    reply = _ERROR_BODY if hostile == "error-body" else _HOSTILE[hostile]
+    url, _hits = peer(reply)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    run = recipe if mode == "json" else _text_mode(recipe)
+    work = tmp_path / "run"
+    work.mkdir()
+    proc = contract._run(run, work, url, sandbox_repo, fake_kubectl_dir)
+    faults = [f"{name}: {fault}" for name, raw in (("stdout", proc.stdout), ("stderr", proc.stderr))
+              if (fault := _unfiltered(raw.decode("utf-8", "surrogateescape")))]
+    assert not faults, (faults, proc.stderr[-400:])
+
+
+def test_the_hostile_error_body_reaches_a_tools_output(tmp_path, peer, monkeypatch,
+                                                         sandbox_repo, fake_kubectl_dir):
+    """The test above is not green for want of a hazard: with the filter
+    taken off (_unfiltered_runner.py), the same peer forges a command and
+    sends control characters through federation_check's text mode."""
+    recipe = next(r for r in contract.RECIPES if r.id == "federation_check[central]")
+    url, _hits = peer(_ERROR_BODY)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    run = _text_mode(recipe)
+    script = REPO_ROOT / contract.JSON_TOOL_PATHS[recipe.tool]
+    work = tmp_path / "run"
+    work.mkdir()
+    proc = subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("_unfiltered_runner.py")), str(script),
+         *run.build(work, url)],
+        capture_output=True, timeout=contract.TIMEOUT_S, cwd=str(REPO_ROOT),
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    text = (proc.stdout + proc.stderr).decode("utf-8", "surrogateescape")
+    assert _unfiltered(text) is not None, text[-600:]
+    assert ("error", {}, "forged") in runner_commands(text), text[-600:]
 
 
 def test_the_url_recipes_are_there(tmp_path):

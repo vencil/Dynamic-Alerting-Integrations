@@ -291,7 +291,9 @@ def _lossy_stderr() -> None:
     its finalizer cannot close the raw stream written through."""
     global _ORIGINAL_STDERR, _stderr_lost
     err = sys.stderr
-    if err is None or err is not sys.__stderr__ or type(err) is not io.TextIOWrapper:
+    filtered = getattr(err, "_da_filtered", False)  # _lib_compat was imported first (#4626)
+    if (err is None or err is not sys.__stderr__
+            or not (filtered or type(err) is io.TextIOWrapper)):
         return
     buffer = err.buffer
     raw = getattr(buffer, "raw", buffer)
@@ -309,10 +311,13 @@ def _lossy_stderr() -> None:
     if isinstance(buffer, io.BufferedWriter):
         lossy = io.BufferedWriter(lossy)
     _ORIGINAL_STDERR = err
-    wrapper = io.TextIOWrapper(
-        lossy, encoding=err.encoding, errors=err.errors,
-        newline="\n",  # as sanitize_std_fds' own streams (.gitattributes: eol=lf)
-        line_buffering=err.line_buffering, write_through=err.write_through)
+    if filtered:  # stays filtered, its state carried
+        wrapper = err._da_refilter(lossy)
+    else:  # _lib_compat, imported at the end of this module, filters it
+        wrapper = io.TextIOWrapper(
+            lossy, encoding=err.encoding, errors=err.errors,
+            newline="\n",  # as sanitize_std_fds' own streams (.gitattributes: eol=lf)
+            line_buffering=err.line_buffering, write_through=err.write_through)
     wrapper.mode = "w"  # as the interpreter's own (create_stdio); `name` comes from the raw
     sys.stderr = sys.__stderr__ = wrapper
 
@@ -862,9 +867,21 @@ def encode_json(document: Any) -> str:
     formatting options: one format for every tool. ``json.dumps`` only
     prints the plain tree :func:`_to_json_tree` built, so what was checked
     is what is printed.
+
+    What a terminal or a CI log would act on is escaped as JSON escapes it,
+    so a parser reads the same value and the output filter finds nothing to
+    rewrite (#4626): DEL and C1 (``json.dumps`` escapes only C0) as
+    ``\\u00XX``, and the ``[`` of a legacy ``##[`` command as ``\\u005b``.
+    Both occur only inside a string: outside one, JSON has no ``#`` and no
+    control.
     """
     import json
-    return json.dumps(_to_json_tree(document), allow_nan=False, ensure_ascii=False, indent=2)
+    text = json.dumps(_to_json_tree(document), allow_nan=False, ensure_ascii=False, indent=2)
+    return text.translate(_JSON_UNSAFE).replace("##[", "##\\u005b")
+
+
+#: DEL and C1 as JSON escapes (see encode_json).
+_JSON_UNSAFE = {c: f"\\u{c:04x}" for c in range(0x7f, 0xa0)}
 
 
 def json_file_text(document: Any, *, flag: str, under_json: bool = False) -> Optional[str]:
@@ -930,6 +947,9 @@ def _write_document(text: str) -> None:
     if not isinstance(raw, io.RawIOBase):
         print(text, end="")
         return
+    # Past the text layer, so through its filter here (#4626).
+    if getattr(out, "_da_filtered", False):
+        text = out._da_filter(text)
     view = memoryview(text.encode(out.encoding, out.errors or "strict"))
     while view:
         taken = raw.write(view)

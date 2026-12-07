@@ -303,6 +303,8 @@ class _JsonText:
             f = e.func
             if self._is(f, self.dumps, "dumps") or (isinstance(f, ast.Name) and f.id in self.fmt):
                 return True
+            if isinstance(f, ast.Attribute) and f.attr in _TEXT_METHODS:
+                return self.is_json(f.value)  # JSON text, edited (encode_json's escapes)
             return (isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name)
                     and f.attr in self.formatters.get(self.mods.get(f.value.id, ""), ()))
         if isinstance(e, ast.Name):
@@ -322,6 +324,10 @@ class _JsonText:
                 (k.value for k in call.keywords if k.arg == "fp"), None)
             return fp is not None and ast.unparse(fp) == "sys.stdout"
         return False
+
+
+#: str methods whose answer on JSON text is JSON text still.
+_TEXT_METHODS = frozenset({"replace", "translate"})
 
 
 def _parsed(root: pathlib.Path, *, with_lib: bool = False):

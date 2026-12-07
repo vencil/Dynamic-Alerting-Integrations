@@ -806,6 +806,18 @@ class TestNonAsciiPathsAreNotSilentlyMisplaced:
         expected = "target\tconf.d\twe" + sep + "ird\n"
         assert out.out == expected, (
             f"{sep!r} split the path: {out.out!r}")
+    def test_a_row_is_not_rewritten_by_the_output_filter(self):
+        """#4626：列交給 script 讀，輸出過濾不得改寫它——GitHub Actions 上
+        `##[` 前插 U+200B、NEL 印成 `?`，scope 就指向不存在的目錄。"""
+        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        for scope in ("##[x", "t\x85n"):
+            proc = subprocess.run(
+                [sys.executable, str(_REPO / "scripts" / "ops" / "guard_defaults_scopes.py"),
+                 "--null", "-"], input=f"conf.d/{scope}/_defaults.yaml\0".encode("utf-8"),
+                capture_output=True, env=env, timeout=60, check=False)
+            assert proc.returncode == 0, proc.stderr
+            assert proc.stdout.decode("utf-8") == f"target\tconf.d\t{scope}\n"
+
     def test_the_newline_splitter_still_accepts_ordinary_lines(self, capsys,
                                                                monkeypatch):
         """反向樣本：真正的換行仍然是分隔符，兩筆就是兩筆。"""

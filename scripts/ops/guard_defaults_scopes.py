@@ -598,9 +598,12 @@ def main(argv: list[str] | None = None) -> int:
     # strictly (UnicodeEncodeError on a surrogate) and, on Windows, would turn
     # every `\n` into `\r\n` — the consuming `while IFS=$'\t' read -r` then
     # carries a CR into the scope it hands da-guard.
+    # ⛔ Not through the output filter (#4626): a script reads these rows, and
+    # a scope rewritten (`##[` → `##\u200b[`, NEL → `?`) names a directory
+    # that is not there. What a row cannot carry is refused above.
     payload = "".join(lines).encode("utf-8", errors="surrogateescape")
-    sys.stdout.buffer.write(payload)
-    sys.stdout.buffer.flush()
+    import _lib_compat  # #4626; loaded already by _lib_exitcodes
+    _lib_compat.write_document_bytes(payload)
     return 0
 
 
