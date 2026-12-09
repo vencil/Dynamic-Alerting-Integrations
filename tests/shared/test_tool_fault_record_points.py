@@ -14,8 +14,8 @@
 （``resolve_binary``、``DISPATCHER``、``da_read_binary`` …）。
 
 已知盲點（構造上如此）：程式路徑由參數傳進來、函式裡完全不提程式名的
-執行（``_lib_consumer_read._invoke`` 本身、``_lib_godispatch`` 的通用轉送），
-本檔看不見；前者是執行函式，另以結構斷言守住它仍在、仍記錄。述詞也會撈到
+執行（``_lib_consumer_read._invoke`` 本身），本檔看不見；``_lib_godispatch``
+的通用轉送（``_lib_compat.relay_child``）只因 docstring 提到程式名才被撈到，列在豁免；前者是執行函式，另以結構斷言守住它仍在、仍記錄。述詞也會撈到
 執行別的程式、只是訊息提到 da-guard 的函式——那些列在豁免裡並寫明。
 服務判定實際走到哪些 (程式, 子指令)，由
 ``tests/ops/test_gsvc_tool_fault_matrix.py`` 的故障注入矩陣回答。
@@ -55,6 +55,10 @@ EXEMPT: dict[tuple[str, str], str] = {
         "runs this tool's own Python child; da-guard only named in its spec",
     ("scripts/tools/lint/check_image_pin_capability.py", "collect_rendered_workloads"):
         "runs helm; da-guard only named in what it reads",
+    ("scripts/tools/_lib_compat.py", "relay_child"):
+        "the generic relay behind `_lib_godispatch.dispatch` (`da-tools guard`/`parser` on the "
+        "command line, #4626), found only by its docstring naming the programs; the generator "
+        "service resolves the binary through the dispatcher, never dispatches",
 }
 
 _SUBPROCESS_RUNS = frozenset({"run", "Popen", "call", "check_call", "check_output"})
