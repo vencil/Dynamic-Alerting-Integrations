@@ -7,6 +7,7 @@ test_operator_routing_single_renderer.py。這裡留下 PrometheusRule / Service
 """
 from __future__ import annotations
 
+import re
 import json
 import sys
 from pathlib import Path
@@ -49,9 +50,16 @@ class TestHelmChartThresholdExporter:
         with open(chart_dir / "values.yaml", encoding='utf-8') as f:
             return yaml.safe_load(f)
 
-    def test_chart_version_290(self, chart_yaml: dict):
-        """Chart version is 2.9.0."""
-        assert chart_yaml["version"] == "2.9.0"
+    def test_chart_version_tracks_app_version(self, chart_yaml: dict):
+        """Chart version moves in lockstep with appVersion.
+
+        This used to pin a literal release number, which went red the
+        moment the release that test named was superseded; the
+        invariant it was standing in for is the lockstep.
+        """
+        version = str(chart_yaml["version"])
+        assert re.fullmatch(r"\d+\.\d+\.\d+", version), version
+        assert version == str(chart_yaml["appVersion"]).lstrip("v")
 
     def test_values_has_rules_mode(self, values_yaml: dict):
         """values.yaml has rules.mode field."""

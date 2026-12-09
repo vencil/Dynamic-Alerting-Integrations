@@ -444,8 +444,6 @@ ALLOWED: "tuple[tuple[str, str, str], ...]" = (
      "the file this compiler writes, by name"),
     ("scripts/tools/ops/_grar_validate.py", r"configmap-rules-platform\.yaml",
      "the platform rules ConfigMap (generated from the platform pack since #1595), by name"),
-    ("scripts/tools/lint/check_image_pin_capability.py", r"configmap-rules-platform\.yaml",
-     "a caveat message to a person"),
     ("scripts/tools/lint/check_vmalert_coverage.py", r"rule-pack-",
      "baseline-file header prose naming promtool fixtures (`rule-pack-<db>-threshold_test.yaml`)"),
     ("scripts/tools/ops/rule_pack_diff.py", r"rule-packs/rule-pack-mariadb\.yaml",
