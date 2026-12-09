@@ -179,11 +179,13 @@ tests:
   # at 8m, so the same counters (4) reappear under a new label set. MetricsQL's
   # increase would read either as rising from 0; only the vmalert parity run
   # sees that, as promtool's increase does not. t-first's OOM series appears
-  # at 7m already at 3 (Redis serves errorstat_OOM only after the first OOM):
+  # at 8m already at 3 (Redis serves errorstat_OOM only after the first OOM):
   # its appearance is the event, on both engines. t-blip had 2 OOMs long ago
   # and one failed scrape at 4m (redis_up 0, the OOM series stale): its OOM
   # series is back at 2 by 9m, which is no new OOM. Both alerts resolve 5
-  # minutes after the last refusal.
+  # minutes after the last refusal. The alerts read the recordings of another
+  # group, whose order promtool does not fix: no alert assertion sits on the
+  # minute a window opens or closes.
   - interval: 1m
     input_series:
       - series: 'redis_up{tenant="t-fire", instance="a:9121"}'
@@ -217,7 +219,7 @@ tests:
       - series: 'redis_rejected_connections_total{tenant="t-first", instance="d:9121"}'
         values: "0x20"
       - series: 'redis_errors_total{tenant="t-first", instance="d:9121", err="OOM"}'
-        values: "_x7 3x13"
+        values: "_x8 3x12"
       - series: 'redis_up{tenant="t-blip", instance="e:9121"}'
         values: "1x3 0 1x16"
       - series: 'redis_rejected_connections_total{tenant="t-blip", instance="e:9121"}'
@@ -255,21 +257,7 @@ tests:
         exp_alerts: []
       - eval_time: 7m
         alertname: RedisOOMRejectingWrites
-        exp_alerts:
-          - exp_labels:
-              severity: "critical"
-              maintenance: "mute"
-              tenant: "t-first"
-            exp_annotations:
-              summary: "Redis refusing writes at maxmemory on t-first"
-              summary_zh: "t-first 的 Redis 在 maxmemory 拒絕寫入"
-              platform_summary: "[] t-first: Redis answered OOM to writes — maxmemory is full and nothing could be evicted; free memory, raise maxmemory or change the eviction policy"
-              platform_summary_zh: "[] t-first: Redis 對寫入回 OOM — maxmemory 已滿且沒有可驅逐的 key；請釋放記憶體、調高 maxmemory 或改 eviction policy"
-              description: "Commands were refused with OOM in the last 5 minutes"
-              description_zh: "過去 5 分鐘內有指令被以 OOM 拒絕"
-              runbook_url: ""
-              owner: ""
-              tier: ""
+        exp_alerts: []
       - eval_time: 18m
         alertname: RedisRejectedConnections
         exp_alerts: []
@@ -305,6 +293,20 @@ tests:
               summary_zh: "t-fire 的 Redis 在 maxmemory 拒絕寫入"
               platform_summary: "[] t-fire: Redis answered OOM to writes — maxmemory is full and nothing could be evicted; free memory, raise maxmemory or change the eviction policy"
               platform_summary_zh: "[] t-fire: Redis 對寫入回 OOM — maxmemory 已滿且沒有可驅逐的 key；請釋放記憶體、調高 maxmemory 或改 eviction policy"
+              description: "Commands were refused with OOM in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有指令被以 OOM 拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-first"
+            exp_annotations:
+              summary: "Redis refusing writes at maxmemory on t-first"
+              summary_zh: "t-first 的 Redis 在 maxmemory 拒絕寫入"
+              platform_summary: "[] t-first: Redis answered OOM to writes — maxmemory is full and nothing could be evicted; free memory, raise maxmemory or change the eviction policy"
+              platform_summary_zh: "[] t-first: Redis 對寫入回 OOM — maxmemory 已滿且沒有可驅逐的 key；請釋放記憶體、調高 maxmemory 或改 eviction policy"
               description: "Commands were refused with OOM in the last 5 minutes"
               description_zh: "過去 5 分鐘內有指令被以 OOM 拒絕"
               runbook_url: ""
