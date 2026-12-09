@@ -465,7 +465,11 @@ def test_control_clean_bytes_keep_the_normal_rc(fx, label, script, bad, cwd, nam
     report). Without this row the test above cannot tell 'named the bad
     file' from 'every input is called unreadable'."""
     p = _run(script, ctrl(fx), fx[cwd.replace("bad", "ok")] if cwd else None)
-    assert p.returncode == ctrl_rc, f"{label}: control rc {p.returncode}\nstderr={p.stderr[-500:]!r}"
+    # #3939: an HTTP error from the stub URL is answered with who holds the
+    # port now (X-Stub vs this pid), so an unexplained 500 can be told apart.
+    assert p.returncode == ctrl_rc, (
+        f"{label}: control rc {p.returncode}\nstderr={p.stderr[-500:]!r}"
+        + (f"\n{_stub_upstream.diagnose()}" if "HTTP Error" in p.stderr else ""))
     assert "cannot read" not in p.stderr and "Traceback" not in p.stderr, p.stderr[-500:]
 
 
