@@ -109,3 +109,29 @@ def peer_text(text: Any) -> str:
     itself (#4626)."""
     said = safe_label(str(text).strip())
     return said[:ERROR_TEXT_MAX] + "…" if len(said) > ERROR_TEXT_MAX else said
+
+
+#: Every control character but the line break and the tab, for
+#: :func:`printable_stderr` (a child's text keeps its lines).
+UNPRINTABLE_KEEP_LINES = {c: "?" for c in [*range(0x20), *range(0x7f, 0xa0)]
+                          if c not in (0x0a, 0x09)}
+
+#: The most of a child's stderr :func:`printable_stderr` keeps.
+CHILD_TEXT_MAX = 4000
+
+
+def printable_stderr(text: "str | bytes | None", limit: int = CHILD_TEXT_MAX) -> str:
+    """A child program's stderr (kubectl's, an engine's, openssl's …) for a
+    person, over several lines: whole, or its last *limit* characters marked
+    with how many came before; control characters but the line break and the
+    tab replaced by ``?``; bytes that are not UTF-8 shown escaped. The one cut
+    for a child's own text kept in lines (#4626); one line is :func:`peer_text`.
+
+    The tail, not the head: kubectl, git and the engines say why last. A Go
+    panic says it first — a cut one is marked, never silently headless."""
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", errors="backslashreplace")
+    text = (text or "").replace("\r\n", "\n").strip("\n").translate(UNPRINTABLE_KEEP_LINES)
+    if len(text) > limit:
+        text = f"… ({len(text) - limit} earlier characters not shown)\n{text[-limit:]}"
+    return text

@@ -127,6 +127,7 @@ modules:
     covered:
       - safe_label
       - peer_text
+      - printable_stderr
 
   scripts/tools/_lib_paths.py:
     excluded:

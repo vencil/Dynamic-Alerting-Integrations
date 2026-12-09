@@ -70,6 +70,10 @@ from typing import Any, Optional, Sequence
 
 import _lib_engine
 from _lib_exitcodes import CallerError
+# #4626: the one cut for a child's text kept in lines lives with peer_text;
+# re-exported here for kubectl's callers.
+from _lib_label import UNPRINTABLE_KEEP_LINES as _UNPRINTABLE
+from _lib_label import printable_stderr  # noqa: F401
 
 
 #: What a ConfigMap's `data` (with `binaryData`) may total: k8s core
@@ -300,20 +304,6 @@ def environment_failure(stderr: str) -> Optional[str]:
                 return kind
     return "no_answer"
 
-
-#: kubectl's stderr is a cluster's and a plugin's words: every control
-#: character but the line break and the tab is replaced before it is printed.
-_UNPRINTABLE = {c: "?" for c in [*range(0x20), *range(0x7f, 0xa0)] if c not in (0x0a, 0x09)}
-
-
-def printable_stderr(text: str, limit: int = 4000) -> str:
-    """kubectl's stderr for an operator's terminal: whole (its last *limit*
-    characters when longer, marked), control characters replaced by ``?``,
-    line breaks kept."""
-    text = (text or "").replace("\r\n", "\n").strip("\n").translate(_UNPRINTABLE)
-    if len(text) > limit:
-        text = f"… ({len(text) - limit} earlier characters not shown)\n{text[-limit:]}"
-    return text
 
 
 def kubectl_run(verb: str, args: Sequence[str], *, timeout: float,

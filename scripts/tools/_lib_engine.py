@@ -53,6 +53,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence, Union
 
+from _lib_label import printable_stderr
+
 #: Every external engine whose output decides a verdict somewhere under the
 #: gated trees: the name the gate looks for, mapped to the executable name on
 #: PATH. Adding an engine here makes every bypassing call site of it visible to
@@ -76,9 +78,6 @@ ENGINES: dict[str, str] = {
 #: stay tellable apart. Reasons only; never an exit status of the tool.
 _TIMEOUT_RC = 124
 _NOT_RUNNABLE_RC = 127
-
-_STDERR_TAIL = 2000
-
 
 @dataclass(frozen=True)
 class Ran:
@@ -249,14 +248,14 @@ def run(located: Located, subcommand: str, args: Sequence[str], *,
         # by then is unknown (a kubectl write may have reached the cluster).
         return NoVerdict(
             f"{located.engine} {subcommand}{via} was killed by signal "
-            f"{-proc.returncode}", (proc.stderr or "").strip()[-_STDERR_TAIL:])
+            f"{-proc.returncode}", printable_stderr(proc.stderr))
     try:
         data = proof(proc, expect or {})
     except NoProof as exc:
         return NoVerdict(
             f"{located.engine} {subcommand}{via} did not run: {exc} "
             f"(exit {proc.returncode})",
-            (proc.stderr or "").strip()[-_STDERR_TAIL:])
+            printable_stderr(proc.stderr))
     return Ran(data, proc)
 
 
