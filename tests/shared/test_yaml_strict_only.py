@@ -212,8 +212,6 @@ TOKEN_ALLOWED: "dict[str, tuple[int, str]]" = {
     ".coderabbit.yaml": (1, "a comment quoting what PyYAML makes of a bare `off`"),
     ".github/workflows/ci.yml": (1, "a comment describing what an old test asserted"),
     "CHANGELOG.md": (1, "a released entry; history is not rewritten"),
-    "changelog.d/2335-crd-loader-no-global-mutation.md": (
-        1, "a changelog fragment describing a past change, not a reading"),
     "tools/portal/src/interactive/tools/cicd-setup-wizard.jsx": (
         1, "a comment on how a customer's YAML parser rejects a folded include"),
     "tools/portal/tests/cicdGenerators.test.ts": (
