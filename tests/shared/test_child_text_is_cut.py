@@ -17,11 +17,15 @@ parse_build_sh_tool_paths()``）的 AST 找出繞過它們的三種形狀，必�
 - **原樣串接**：``"…" + <x>.stderr``。
 
 ``<x>.stderr`` 也包含它後面接 ``.decode()``／``.strip()`` 系列，以及
-``(<x>.stderr or "")`` 這種寫法。``sys.stderr``、``self.stdout`` 不算（不是子程序的輸出）。
+``(<x>.stderr or "")`` 這種寫法，以及同一個函式裡被指派過這些值的變數名
+（``out = (proc.stdout or "").strip()``；不看流程，指派過一次就整個函式都算）。
+``sys.stderr``、``self.stdout`` 不算（不是子程序的輸出）。
 
 已知盲點（構造上如此）：包進任何函式呼叫都算過（``f"{str(proc.stderr)}"``
-不會被抓：述詞認的是形狀，不認是哪個函式）；先存進變數再內插（``err = proc.stderr; f"{err}"``，
-例如 ``_lib_tenant_values`` 從執行函式解開的 ``stderr``）；``.format()``、``%``；
+不會被抓：述詞認的是形狀，不認是哪個函式）；不是由 ``.stderr``／``.stdout``
+指派、而是從函式回傳值或 tuple 解開的名字（``_lib_tenant_values`` 從執行函式解開
+的 ``stderr``、``generator_service`` 的 ``rc, out, err = …``）；屬性與跨函式的
+傳遞；以讀取上限截斷的（``fh.read(N)``）；``.format()``、``%``；
 ``str.join``；出貨清單以外的模組（``dx/``、多數 ``lint/``）。給程式解析的讀法
 （``json.loads``、regex、``in``）本來就不是顯示，不在形狀內。
 """
@@ -41,16 +45,49 @@ import _lint_helpers  # noqa: E402
 _CHAIN = frozenset({"decode", "strip", "rstrip", "lstrip"})
 
 
-def _child_output(node: ast.AST) -> bool:
-    """*node* reads a child's stderr / stdout (see the module docstring)."""
+def _child_output(node: ast.AST, names: "frozenset[str]" = frozenset()) -> bool:
+    """*node* reads a child's stderr / stdout (see the module docstring), or a
+    name in *names* that holds one."""
+    if isinstance(node, ast.Name):
+        return node.id in names
     if isinstance(node, ast.Attribute) and node.attr in ("stderr", "stdout"):
         return not (isinstance(node.value, ast.Name) and node.value.id in ("sys", "self"))
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
             and node.func.attr in _CHAIN:
-        return _child_output(node.func.value)
+        return _child_output(node.func.value, names)
     if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
-        return any(_child_output(v) for v in node.values)
+        return any(_child_output(v, names) for v in node.values)
     return False
+
+
+_FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def _own_nodes(scope: ast.AST):
+    """The nodes of *scope* (a module or a function), not those of the
+    functions defined inside it: each is a scope of its own."""
+    todo = list(ast.iter_child_nodes(scope))
+    while todo:
+        n = todo.pop()
+        yield n
+        if not isinstance(n, _FUNCTIONS):
+            todo.extend(ast.iter_child_nodes(n))
+
+
+def _held_names(scope: ast.AST) -> "frozenset[str]":
+    """Every plain name assigned a child's text anywhere in *scope*
+    (``out = (proc.stdout or "").strip()``), to a fixed point. Not by flow:
+    a name once assigned one holds one throughout its scope."""
+    names: "set[str]" = set()
+    while True:
+        more = {t.id for n in _own_nodes(scope)
+                if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None
+                and _child_output(n.value, frozenset(names))
+                for t in (n.targets if isinstance(n, ast.Assign) else [n.target])
+                if isinstance(t, ast.Name)}
+        if more <= names:
+            return frozenset(names)
+        names |= more
 
 
 def _text(node: ast.AST) -> bool:
@@ -60,19 +97,22 @@ def _text(node: ast.AST) -> bool:
 
 def uncut_sites(tree: ast.AST) -> list[tuple[int, str]]:
     """(line, shape) of every place in *tree* a child's text is cut by hand or
-    shown as it came."""
-    out = []
-    for n in ast.walk(tree):
-        if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Slice) \
-                and _child_output(n.value):
-            out.append((n.lineno, "slice"))
-        elif isinstance(n, ast.FormattedValue) and _child_output(n.value):
-            out.append((n.lineno, "f-string"))
-        elif isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add) and (
-                (_child_output(n.left) and _text(n.right))
-                or (_child_output(n.right) and _text(n.left))):
-            out.append((n.lineno, "concat"))
-    return out
+    shown as it came, read in each function with the names it holds that text
+    in (the module's own top level as one more scope)."""
+    found = set()
+    for scope in [tree, *(n for n in ast.walk(tree) if isinstance(n, _FUNCTIONS))]:
+        names = _held_names(scope)
+        for n in _own_nodes(scope):
+            if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Slice) \
+                    and _child_output(n.value, names):
+                found.add((n.lineno, "slice"))
+            elif isinstance(n, ast.FormattedValue) and _child_output(n.value, names):
+                found.add((n.lineno, "f-string"))
+            elif isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add) and (
+                    (_child_output(n.left, names) and _text(n.right))
+                    or (_child_output(n.right, names) and _text(n.left))):
+                found.add((n.lineno, "concat"))
+    return sorted(found)
 
 
 def _shipped() -> list[str]:
@@ -109,9 +149,11 @@ def test_no_shipped_tool_shows_a_childs_text_uncut() -> None:
     ('proc.stdout + " tail"', "concat"),
     ("proc.stderr[:60]", "slice"),
     ('(proc.stderr or "").strip()[-2000:]', "slice"),
+    ('def f(proc):\n    out = (proc.stdout or "").strip()\n    raise E(f"x {out[:300]}")', "slice"),
+    ('def f(proc):\n    err = proc.stderr.decode()\n    raise E(f"x {err}")', "f-string"),
 ])
 def test_the_scan_sees(src: str, shape: str) -> None:
-    assert uncut_sites(ast.parse(src)) == [(1, shape)]
+    assert [s for _, s in uncut_sites(ast.parse(src))] == [shape]
 
 
 @pytest.mark.parametrize("src", [
@@ -123,6 +165,9 @@ def test_the_scan_sees(src: str, shape: str) -> None:
     "json.loads(proc.stdout)",
     'proc.stdout + proc.stderr',
     'proc.stderr[0]',
+    # a name holds a child's text in its own function only
+    'def f(proc):\n    out = proc.stdout\ndef g(out):\n    return f"x {out}"',
+    'def f(proc):\n    out = printable_stderr(proc.stdout)\n    return f"x {out}"',
 ])
 def test_the_scan_leaves(src: str) -> None:
     assert uncut_sites(ast.parse(src)) == []

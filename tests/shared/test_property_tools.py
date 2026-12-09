@@ -734,9 +734,26 @@ class TestPrintableStderrProperties:
         whole = s.replace("\r\n", "\n").strip("\n").translate(
             _lib_label.UNPRINTABLE_KEEP_LINES)
         out = _lib_label.printable_stderr(s, limit)
-        assert out == whole or out.endswith("\n" + whole[-limit:])
-        assert _lib_label.printable_stderr(s.encode("utf-8", "surrogatepass"), limit) == out \
-            or "\\x" in _lib_label.printable_stderr(s.encode("utf-8", "surrogatepass"), limit)
+        if not whole.strip():
+            assert out == ""
+        else:
+            assert out == whole or out.endswith("\n" + whole[-limit:])
+        # UTF-8 bytes are read as the text they encode.
+        assert _lib_label.printable_stderr(s.encode("utf-8"), limit) == out
+
+    def test_the_tail_is_kept_not_the_head(self):
+        import _lib_label
+        out = _lib_label.printable_stderr("first\n" + "x" * 50 + "\nwhy it failed", 20)
+        assert out == "… (50 earlier characters not shown)\n" + ("x" * 50 + "\nwhy it failed")[-20:]
+        assert out.endswith("why it failed") and "first" not in out
+
+    def test_bytes_that_are_not_utf8_are_shown_escaped(self):
+        import _lib_label
+        assert _lib_label.printable_stderr(b"bad \xff\xfe byte") == "bad \\xff\\xfe byte"
+
+    def test_only_blanks_is_nothing(self):
+        import _lib_label
+        assert _lib_label.printable_stderr("  \n\t \n") == ""
 
 
 class TestSafeLabelProperties:

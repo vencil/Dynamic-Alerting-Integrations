@@ -246,6 +246,14 @@ def _own_lines(stderr: str) -> "list[str]":
     return _split_lines(stderr)[0]
 
 
+def kubectl_reason(stderr: str) -> str:
+    """kubectl's failure in one line, for a table cell or a JSON detail: the
+    cluster's answer (``cluster_answer``, past any ``Warning:`` line), else
+    its last stderr line, else that there was none. Not a cut of the head:
+    kubectl says why last (#4626 review)."""
+    return cluster_answer(stderr) or _last_line(stderr) or "no message on stderr"
+
+
 def kubectl_message(stderr: str, limit: int = 4000) -> str:
     """kubectl's own message on *stderr*: every line but client-go's log
     (``E1206 … memcache.go:381] …``, written before it on an unreachable

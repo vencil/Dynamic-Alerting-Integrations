@@ -623,3 +623,19 @@ def test_unreachable_warns_of_an_applied_step_on_a_write_only():
     assert "may have been applied" in lk.environment_failure_text("unreachable", write=True)
     assert "may have been applied" not in lk.environment_failure_text("unreachable", write=False)
     assert lk.environment_failure_text("refused", write=False) == lk.ENVIRONMENT_FAILURE_TEXT["refused"]
+
+
+@pytest.mark.parametrize("stderr, reason", [
+    # #4626 review: Warning lines before the answer, and an answer past the
+    # first 200 characters, still give the answer.
+    ("Warning: spec.a: deprecated field " + "w" * 300 + "\n"
+     "Warning: spec.b: deprecated field\n"
+     "Error from server (Forbidden): exceeded quota: compute\n",
+     "Error from server (Forbidden): exceeded quota: compute"),
+    ("E1206 10:00:00.000000 1 memcache.go:265] couldn't get current server API group list\n"
+     "error: the server doesn't have a resource type \"job\"\n",
+     "error: the server doesn't have a resource type \"job\""),
+    ("", "no message on stderr"),
+])
+def test_kubectl_reason_is_the_answer_not_the_head(stderr, reason):
+    assert lk.kubectl_reason(stderr) == reason

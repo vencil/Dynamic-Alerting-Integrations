@@ -132,6 +132,8 @@ def printable_stderr(text: "str | bytes | None", limit: int = CHILD_TEXT_MAX) ->
     if isinstance(text, bytes):
         text = text.decode("utf-8", errors="backslashreplace")
     text = (text or "").replace("\r\n", "\n").strip("\n").translate(UNPRINTABLE_KEEP_LINES)
+    if not text.strip():
+        return ""
     if len(text) > limit:
         text = f"… ({len(text) - limit} earlier characters not shown)\n{text[-limit:]}"
     return text

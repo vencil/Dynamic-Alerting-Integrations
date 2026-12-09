@@ -53,7 +53,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence, Union
 
-from _lib_label import printable_stderr
+from _lib_label import peer_text, printable_stderr
 
 #: Every external engine whose output decides a verdict somewhere under the
 #: gated trees: the name the gate looks for, mapped to the executable name on
@@ -314,7 +314,7 @@ def _kube_linter_lint(proc: subprocess.CompletedProcess, expect: dict) -> list[d
     try:
         doc = json.loads(out)
     except json.JSONDecodeError:
-        raise NoProof(f"stdout is not JSON: {out[:300]}") from None
+        raise NoProof(f"stdout is not JSON: {peer_text(out)}") from None
     if not (isinstance(doc, dict) and "Reports" in doc and "Summary" in doc):
         raise NoProof("stdout is not a kube-linter report (no Reports/Summary)")
     reports = [] if doc["Reports"] is None else doc["Reports"]
@@ -401,10 +401,10 @@ def _hadolint(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
     try:
         doc = json.loads(out)
     except json.JSONDecodeError:
-        raise NoProof(f"stdout is not JSON: {out[:500]}") from None
+        raise NoProof(f"stdout is not JSON: {peer_text(out)}") from None
     if not (isinstance(doc, list)
             and all(isinstance(f, dict) and _HADOLINT_FIELDS <= f.keys() for f in doc)):
-        raise NoProof(f"stdout is not a JSON array of findings: {out[:500]}")
+        raise NoProof(f"stdout is not a JSON array of findings: {peer_text(out)}")
     for code, levels in canary.items():
         got = sorted(f["level"] for f in doc
                      if f["file"] == _HADOLINT_STDIN and f["code"] == code)
@@ -446,7 +446,7 @@ def _json_stdout(proc: subprocess.CompletedProcess) -> Any:
     try:
         return json.loads(out)
     except json.JSONDecodeError:
-        raise NoProof(f"stdout is not JSON: {out[:300]}") from None
+        raise NoProof(f"stdout is not JSON: {peer_text(out)}") from None
 
 
 def _node_esbuild_parse(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
