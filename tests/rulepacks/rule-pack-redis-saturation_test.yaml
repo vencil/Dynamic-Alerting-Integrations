@@ -180,7 +180,9 @@ tests:
   # increase would read either as rising from 0; only the vmalert parity run
   # sees that, as promtool's increase does not. t-first's OOM series appears
   # at 7m already at 3 (Redis serves errorstat_OOM only after the first OOM):
-  # its appearance is the event, on both engines. Both alerts resolve 5
+  # its appearance is the event, on both engines. t-blip had 2 OOMs long ago
+  # and one failed scrape at 4m (redis_up 0, the OOM series stale): its OOM
+  # series is back at 2 by 9m, which is no new OOM. Both alerts resolve 5
   # minutes after the last refusal.
   - interval: 1m
     input_series:
@@ -216,11 +218,24 @@ tests:
         values: "0x20"
       - series: 'redis_errors_total{tenant="t-first", instance="d:9121", err="OOM"}'
         values: "_x7 3x13"
+      - series: 'redis_up{tenant="t-blip", instance="e:9121"}'
+        values: "1x3 0 1x16"
+      - series: 'redis_rejected_connections_total{tenant="t-blip", instance="e:9121"}'
+        values: "5x3 stale 5x16"
+      - series: 'redis_errors_total{tenant="t-blip", instance="e:9121", err="OOM"}'
+        values: "2x3 stale 2x16"
     promql_expr_test:
       - expr: (tenant:redis_rejected_connections:increase5m > 0) > bool 0
         eval_time: 10m
         exp_samples:
           - labels: '{tenant="t-fire"}'
+            value: 1
+      - expr: (tenant:redis_oom_errors:increase5m > 0) > bool 0
+        eval_time: 9m
+        exp_samples:
+          - labels: '{tenant="t-fire"}'
+            value: 1
+          - labels: '{tenant="t-first"}'
             value: 1
       - expr: (tenant:redis_oom_errors:increase5m > 0) > bool 0
         eval_time: 10m

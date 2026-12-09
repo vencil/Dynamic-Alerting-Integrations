@@ -112,10 +112,14 @@ groups:
       # rising from 0, so a new label set (an exporter redeployed onto a new
       # address, a renamed job) would report the count Redis built up since
       # it started.
-      # The OOM series does not exist until the first OOM, so its appearance
-      # is itself the event, on both engines: it counts when no OOM series of
-      # that instance existed 5 minutes ago while the instance was scraped.
+      # The OOM series does not exist until the first OOM, so on its
+      # appearance its value is the increase, on both engines: it counts when
+      # no OOM series of that instance existed 5 minutes ago while Redis
+      # answered the exporter (redis_up 1; on redis_up 0 the exporter serves
+      # no INFO series, so a missing OOM series then says nothing).
       # Within 5 minutes of an instance's first scrape neither alert can fire.
+      # Missed: Redis restarting and reaching exactly its old OOM count within
+      # 5 minutes (no counter reset is seen).
       - record: tenant:redis_rejected_connections:increase5m
         expr: |
           sum by(tenant, da_cluster) (
@@ -137,7 +141,7 @@ groups:
                 unless on(tenant, da_cluster, instance)
                 redis_errors_total{err="OOM"} offset 5m
               )
-              and on(tenant, da_cluster, instance) (redis_up offset 5m)
+              and on(tenant, da_cluster, instance) (redis_up offset 5m == 1)
             )
           )
 
