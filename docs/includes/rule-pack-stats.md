@@ -18,5 +18,5 @@
 | platform | threshold-exporter 自監控 | 1 | 68 |
 | postgresql | postgres_exporter | 8 | 8 |
 | rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
-| redis | redis_exporter | 12 | 10 |
-| **合計** | | **176** | **219** |
+| redis | redis_exporter | 16 | 14 |
+| **合計** | | **180** | **223** |
