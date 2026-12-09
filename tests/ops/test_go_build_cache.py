@@ -291,3 +291,217 @@ def test_only_the_warm_workflow_saves_under_the_composite_key() -> None:
                 if any(f"steps.{i}.outputs.key" in key for i in ids) or "go-build-" in key:
                     writers.append(path.name)
     assert writers == [WARM], writers
+
+
+# ── An interrupted restore is not a miss (#4388) ────────────────────────────
+# actions/cache/restore sets neither `cache-matched-key` nor `cache-hit` when
+# the download or extraction fails (it logs a warning, then "Cache not
+# found"), exactly as on a real miss. The composite tells them apart with a
+# `lookup-only` lookup, retries once, and its verdict step decides; the
+# writer alone builds cold when that also fails. Held below: the steps'
+# wiring (read from action.yml) and what the verdict step does (it is run).
+# Not shown here: that actions/cache behaves as modelled. That is measured
+# in CI by injecting an interruption (SEGMENT_DOWNLOAD_TIMEOUT_MINS), not by
+# this file.
+
+def _restore_steps(action: dict) -> dict[str, dict]:
+    steps = (action.get("runs") or {}).get("steps") or []
+    return {str(s.get("id")): s for s in steps
+            if _uses(s).startswith("actions/cache/restore")}
+
+
+def _step(action: dict, sid: str) -> dict:
+    steps = (action.get("runs") or {}).get("steps") or []
+    return next((s for s in steps if s.get("id") == sid), {})
+
+
+def _norm(expr) -> str:
+    return re.sub(r"\s+", " ", str(expr or "")).strip()
+
+
+def interruption_problems(action: dict) -> list[str]:
+    """Problems with how the composite handles an interrupted restore. PURE."""
+    out = []
+    restores = _restore_steps(action)
+    if set(restores) != {"restore", "lookup", "retry"}:
+        return [f"the composite's restores are {sorted(restores)}; expected "
+                f"restore, lookup and retry"]
+    same = {k: v for k, v in (restores["restore"].get("with") or {}).items()}
+    lookup_with = dict(restores["lookup"].get("with") or {})
+    if str(lookup_with.pop("lookup-only", "")).lower() != "true":
+        out.append("the lookup must be `lookup-only: true` (no second download)")
+    if lookup_with != same:
+        out.append("the lookup must ask for the restore's path, key and restore-keys")
+    if (restores["retry"].get("with") or {}) != same:
+        out.append("the retry must restore the restore's path, key and restore-keys")
+    if _norm(restores["lookup"].get("if")) != "steps.restore.outputs.cache-matched-key == ''":
+        out.append("the lookup must run exactly when the restore matched nothing")
+    if _norm(restores["retry"].get("if")) != (
+            "steps.restore.outputs.cache-matched-key == '' && "
+            "steps.lookup.outputs.cache-matched-key != ''"):
+        out.append("the retry must run exactly when the restore matched nothing "
+                   "and the lookup found an entry")
+    env = _step(action, "verdict").get("env") or {}
+    want = {"RESTORED": "restore", "FOUND": "lookup", "RETRIED": "retry"}
+    for var, sid in want.items():
+        if _norm(env.get(var)) != f"${{{{ steps.{sid}.outputs.cache-matched-key }}}}":
+            out.append(f"the verdict's {var} must be {sid}'s cache-matched-key")
+    hit = _norm(((action.get("outputs") or {}).get("cache-hit") or {}).get("value"))
+    if hit != "${{ steps.verdict.outputs.cache-hit }}":
+        out.append("the composite's cache-hit must be the verdict's (a retried "
+                   "restore is a hit too)")
+    steps = (action.get("runs") or {}).get("steps") or []
+    order = [s.get("id") for s in steps]
+    if [i for i in order if i in {"restore", "lookup", "retry", "verdict"}] != [
+            "restore", "lookup", "retry", "verdict"]:
+        out.append("the steps must run restore, lookup, retry, verdict in that order")
+    if "if" in _step(action, "verdict"):
+        out.append("the verdict must always run (no `if:` of its own)")
+    retry_at = order.index("retry") if "retry" in order else len(order)
+    cleans = [s for s in steps[:retry_at] if "go clean -cache -modcache" in str(s.get("run", ""))
+              and _norm(s.get("if")) == _norm(restores["retry"].get("if"))]
+    if not cleans:
+        out.append("the caches must be emptied just before the retry, on the retry's "
+                   "condition (a failed extraction leaves read-only files)")
+    unr = _norm(((action.get("outputs") or {}).get("unrestorable") or {}).get("value"))
+    if unr != "${{ steps.verdict.outputs.unrestorable }}":
+        out.append("the composite must output the verdict's unrestorable entry")
+    default = ((action.get("inputs") or {}).get("on-interrupted") or {}).get("default")
+    if default != "fail":
+        out.append("on-interrupted must default to fail: a builder job does not "
+                   "fall back to fetching every module")
+    return out
+
+
+def test_the_composite_tells_an_interrupted_restore_from_a_miss() -> None:
+    problems = interruption_problems(_composite())
+    assert not problems, "\n".join(problems)
+
+
+def test_the_interruption_rule_can_fail() -> None:
+    text = ACTION_FILE.read_text(encoding="utf-8")
+    assert not interruption_problems(yaml.safe_load(text))
+    for old, new, why in [
+        ("        lookup-only: true\n", "", "the lookup downloads"),
+        ("      if: steps.restore.outputs.cache-matched-key == ''\n", "", "lookup always"),
+        ("      id: retry\n      if: steps.restore.outputs.cache-matched-key == '' && "
+         "steps.lookup.outputs.cache-matched-key != ''",
+         "      id: retry\n      if: steps.restore.outputs.cache-matched-key == ''",
+         "retry on a real miss"),
+        ("      if: steps.restore.outputs.cache-matched-key == '' && "
+         "steps.lookup.outputs.cache-matched-key != ''\n      shell: bash\n      run: go clean",
+         "      if: steps.restore.outputs.cache-matched-key == ''\n      shell: bash\n      run: go clean",
+         "clean on a real miss"),
+        ("RETRIED: ${{ steps.retry.outputs", "RETRIED: ${{ steps.restore.outputs", "verdict"),
+        ("value: ${{ steps.verdict.outputs.cache-hit }}",
+         "value: ${{ steps.restore.outputs.cache-hit }}", "a retried hit reads as a miss"),
+        ("    default: fail\n", "    default: build\n", "falls back by default"),
+        ("      id: retry\n", "      id: again\n", "no retry step"),
+        ("      run: go clean -cache -modcache\n", "      run: true\n", "no clean before retry"),
+        ("    - name: Go cache restore verdict\n      id: verdict\n",
+         "    - name: Go cache restore verdict\n      id: verdict\n      if: success()\n",
+         "verdict gated"),
+        ("value: ${{ steps.verdict.outputs.unrestorable }}", "value: ''", "no unrestorable"),
+    ]:
+        assert text.count(old) == 1, why
+        assert interruption_problems(yaml.safe_load(text.replace(old, new))), why
+
+
+def test_the_interruption_rule_sees_the_step_order() -> None:
+    action = _composite()
+    steps = action["runs"]["steps"]
+    ids = [s.get("id") for s in steps]
+    v, r = ids.index("verdict"), ids.index("retry")
+    moved = list(steps)
+    moved[v], moved[r] = moved[r], moved[v]
+    assert interruption_problems({**action, "runs": {**action["runs"], "steps": moved}})
+
+
+def writer_problems(wf: dict) -> list[str]:
+    """The writer deletes an unrestorable entry before it saves. PURE."""
+    steps = [s for j in (wf.get("jobs") or {}).values() for s in (j.get("steps") or [])]
+    sid = next((s.get("id") for s in steps if _uses(s) == COMPOSITE), None)
+    save = next((i for i, s in enumerate(steps)
+                 if _uses(s).startswith("actions/cache/save")), None)
+    want_if = f"steps.{sid}.outputs.unrestorable != ''"
+    deletes = [i for i, s in enumerate(steps)
+               if _norm(s.get("if")) == want_if and "gh cache delete" in str(s.get("run", ""))
+               and f"steps.{sid}.outputs.unrestorable" in str((s.get("env") or {}).values())]
+    if not deletes or save is None or not min(deletes) < save:
+        return ["the writer must delete the unrestorable entry before it saves: a "
+                "save cannot overwrite the exact key, and the cleanup keeps it"]
+    return []
+
+
+def test_the_writer_deletes_an_unrestorable_entry_before_saving() -> None:
+    text = (WORKFLOWS / WARM).read_text(encoding="utf-8")
+    assert not writer_problems(yaml.safe_load(text))
+    for old, new in [
+        ("        if: steps.go.outputs.unrestorable != ''\n", ""),
+        ("        run: gh cache delete --repo", "        run: echo --repo"),
+    ]:
+        assert text.count(old) == 1, old
+        assert writer_problems(yaml.safe_load(text.replace(old, new))), old
+
+
+def test_only_the_writer_builds_on_an_interrupted_restore() -> None:
+    # The writer must, or a broken entry would fail the one run that can
+    # replace it; a builder job must not, or the interruption is silent again.
+    chosen = {}
+    for path in _workflows():
+        for name, job in (_load(path).get("jobs") or {}).items():
+            for s in job.get("steps") or []:
+                if _uses(s) == COMPOSITE:
+                    mode = (s.get("with") or {}).get("on-interrupted", "fail")
+                    chosen.setdefault(mode, []).append(f"{path.name}:{name}")
+    assert chosen.get("build") == [f"{WARM}:warm"], chosen
+    assert set(chosen) <= {"fail", "build"}, chosen
+
+
+def _run_verdict(tmp_path: Path, **env: str):
+    """Run the composite's verdict step as the runner would. Returns
+    (rc, stdout, GITHUB_OUTPUT, the `go` calls)."""
+    import os
+    import subprocess
+
+    script = _step(_composite(), "verdict")["run"]
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    calls = tmp_path / "go.calls"
+    fake_go = bindir / "go"
+    fake_go.write_text(f'#!/bin/sh\necho "$*" >> "{calls}"\n', encoding="utf-8")
+    fake_go.chmod(0o755)
+    out = tmp_path / "github_output"
+    out.write_text("", encoding="utf-8")
+    full = {"PATH": f"{bindir}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(out),
+            "KEY": "go-build-Linux-1.26-abc", "RESTORED": "", "FOUND": "",
+            "RETRIED": "", "ON_INTERRUPTED": "fail", **env}
+    proc = subprocess.run(["bash", "-c", script], env=full, capture_output=True,
+                          text=True, encoding="utf-8", check=False, timeout=60)
+    go_calls = calls.read_text(encoding="utf-8") if calls.exists() else ""
+    return proc.returncode, proc.stdout, out.read_text(encoding="utf-8"), go_calls
+
+
+K = "go-build-Linux-1.26-abc"
+OLD = "go-build-Linux-1.26-old"
+
+
+@pytest.mark.parametrize("env, rc, hit, cleans, says", [
+    ({"RESTORED": K}, 0, "true", False, "Restored"),
+    ({"RESTORED": OLD}, 0, "false", False, "Restored"),
+    ({}, 0, "false", True, "building cold"),                       # a real miss
+    ({"FOUND": OLD, "RETRIED": OLD}, 0, "false", False, "::warning"),
+    ({"FOUND": K, "RETRIED": K}, 0, "true", False, "::warning"),
+    ({"FOUND": OLD}, 1, None, False, "::error"),                   # twice: fail
+    ({"FOUND": OLD, "ON_INTERRUPTED": "build"}, 0, "false", True, "::warning"),
+    ({"ON_INTERRUPTED": "maybe"}, 2, None, False, "::error"),
+], ids=["exact", "prefix", "miss", "retried-prefix", "retried-exact",
+        "interrupted-fail", "interrupted-build", "bad-mode"])
+def test_the_verdict(tmp_path, env, rc, hit, cleans, says) -> None:
+    got_rc, stdout, output, go_calls = _run_verdict(tmp_path, **env)
+    assert got_rc == rc, stdout
+    assert says in stdout, stdout
+    unrestorable = (f"unrestorable={env['FOUND']}\n"
+                    if rc == 0 and env.get("FOUND") and not env.get("RETRIED") else "")
+    assert output == ("" if hit is None else f"{unrestorable}cache-hit={hit}\n")
+    assert ("clean -cache -modcache" in go_calls) == cleans, go_calls
