@@ -1,6 +1,6 @@
 """The `--deploy helm` pipelines refuse before they write (#4570).
 
-Three gaps the #4646 blind review left, each held here:
+Two gaps the #4646 blind review left, each held here:
 
 1. The PR stage only ran `validate-config`; the first `confd-split` ran in
    the apply stage, after merge. A path that cannot be a ConfigMap key, or one
@@ -12,10 +12,11 @@ Three gaps the #4646 blind review left, each held here:
    whether it mounts them (`apply`), so a refused chart left shards nobody
    mounts. The probe is now its own job, `check-chart`, that `apply-shards`
    needs.
-3. `apply-shards` is started by hand. Started after `split-config`'s
-   artifacts expired, kubectl answered only that the file is not there. Both
-   jobs that read an artifact now say why it may be gone, naming the expiry
-   `split-config` sets.
+
+Not held here, because it was not a gap: `apply-shards` started after
+`split-config`'s artifacts expired never reaches kubectl. GitLab fails the job
+before its script ("could not retrieve the needed artifacts"), so the
+pipeline's own message already names the cause; the docs say what to do.
 """
 from __future__ import annotations
 
@@ -125,6 +126,10 @@ def test_both_validate_jobs_split_only_for_helm(tmp_path, helm_repo):
     split = [s for s in steps if _SPLIT in s]
     assert len(split) == 1, "the GitHub validate job must run the split once"
     assert '-v "$out:/data/out"' in split[0], split[0]
+    # The image runs as nonroot; `mktemp -d` makes a 0700 directory the runner
+    # owns, so without --user the container cannot write the shards and every
+    # helm PR goes red.
+    assert '--user "$(id -u):$(id -g)"' in split[0], split[0]
     assert "--namespace" not in split[0]  # the namespace changes no verdict
     kgh = yaml.safe_load((kust / _GH).read_text(encoding="utf-8"))
     assert not [s for s in kgh["jobs"]["validate"]["steps"] if _SPLIT in s.get("run", "")]
@@ -151,24 +156,3 @@ def test_gitlab_asks_the_chart_before_it_writes_a_shard(helm_repo):
     # The probe only renders: no cluster credentials, no manual gate.
     assert "environment" not in doc["check-chart"]
     assert doc["check-chart"]["rules"] == [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}]
-
-
-@pytest.mark.parametrize("job, artifact", [
-    ("apply-shards", ".build/threshold-config/configmaps.yaml"),
-    ("apply", ".build/threshold-config/values.yaml"),
-])
-def test_a_job_started_after_the_artifacts_expired_says_so(helm_repo, tmp_path, job, artifact):
-    doc = _gitlab(helm_repo)
-    expiry = doc["split-config"]["artifacts"]["expire_in"]
-    first = doc[job]["script"][0]
-    run = subprocess.run(["bash", "-e", "-c", first], cwd=str(tmp_path),
-                         capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert artifact in run.stderr and f"keeps for {expiry}" in run.stderr, run.stderr
-    # With the artifact in place the guard lets the job go on.
-    p = tmp_path / artifact
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("{}\n", encoding="utf-8")
-    ok = subprocess.run(["bash", "-e", "-c", first], cwd=str(tmp_path),
-                        capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
-    assert ok.returncode == 0, ok.stderr

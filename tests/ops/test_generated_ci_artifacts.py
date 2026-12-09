@@ -4319,10 +4319,6 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
             'exit "$rc"',
         ],
         "apply-shards": [
-            'if [ ! -f ".build/threshold-config/configmaps.yaml" ]; then',
-            'echo "ERROR: .build/threshold-config/configmaps.yaml is not here. split-config writes it as an artifact that GitLab keeps for 1 week: this job was started after that, or split-config did not pass. Run a new pipeline on the default branch and start apply-shards from it." >&2',
-            'exit 1',
-            'fi',
             'kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml"',
             'kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml"',
         ],
@@ -4339,10 +4335,6 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
             'esac',
         ],
         "apply": [
-            'if [ ! -f ".build/threshold-config/values.yaml" ]; then',
-            'echo "ERROR: .build/threshold-config/values.yaml is not here. split-config writes it as an artifact that GitLab keeps for 1 week: this job was started after that, or split-config did not pass. Run a new pipeline on the default branch and start apply-shards from it." >&2',
-            'exit 1',
-            'fi',
             f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f ".build/threshold-config/values.yaml" -n $MONITORING_NS --wait --timeout 5m',
         ],
     },

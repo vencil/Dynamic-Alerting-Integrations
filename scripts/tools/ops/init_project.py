@@ -1104,31 +1104,6 @@ def _gitlab_split_check_line(deploy_method: str, indent: str) -> str:
     return '\n' + '\n'.join(indent + line for line in lines)
 
 
-#: How long GitLab keeps `split-config`'s shards; `apply-shards` is started by
-#: hand, so the guard below names this when it finds them gone.
-_SHARD_ARTIFACT_EXPIRY = '1 week'
-
-
-def _gitlab_shard_artifact_guard(path: str) -> str:
-    """#4570: one `script:` item (at column 0) that refuses to go on when
-    *path*, an artifact of `split-config`, is not in the job's checkout.
-
-    `apply-shards` is started by hand: started after the artifacts expired,
-    kubectl would answer only that the file does not exist, which does not
-    say why or what to do. The expiry named is the one `split-config` sets.
-    """
-    return '\n'.join([
-        '- |',
-        f'  if [ ! -f "{path}" ]; then',
-        f'    echo "ERROR: {path} is not here. split-config writes it as an artifact '
-        f'that GitLab keeps for {_SHARD_ARTIFACT_EXPIRY}: this job was started after '
-        'that, or split-config did not pass. Run a new pipeline on the default branch '
-        'and start apply-shards from it." >&2',
-        '    exit 1',
-        '  fi',
-    ])
-
-
 def _chart_probe_lines(indent: str, github: bool) -> str:
     """Refuse a pinned chart that does not mount `thresholdConfig.configMaps`.
 
@@ -2029,7 +2004,7 @@ def _build_gitlab_apply_stage(
       artifacts:
         paths:
           - {shard_out}/
-        expire_in: {shard_expiry}
+        expire_in: 1 week
 
     check-chart:
       stage: apply
@@ -2073,7 +2048,6 @@ def _build_gitlab_apply_stage(
         - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
           when: manual
       script:
-    {manifest_guard}
         # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
         # client-side apply can copy into its annotation.
         - kubectl apply --server-side --force-conflicts --dry-run=server -f "{shard_out}/configmaps.yaml"
@@ -2097,7 +2071,6 @@ def _build_gitlab_apply_stage(
       rules:
         - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       script:
-    {values_guard}
         # The second -f lists the shards (`thresholdConfig.configMaps`); the
         # first carries your other chart values and no tenant config.
         - |
@@ -2117,11 +2090,6 @@ def _build_gitlab_apply_stage(
                   shard_out=_SHARD_OUT_REL,
                   too_old='\n'.join(' ' * 6 + line for line in
                                      _split_too_old_lines('ERROR: ')),
-                  shard_expiry=_SHARD_ARTIFACT_EXPIRY,
-                  manifest_guard=textwrap.indent(_gitlab_shard_artifact_guard(
-                      f'{_SHARD_OUT_REL}/configmaps.yaml'), ' ' * 4),
-                  values_guard=textwrap.indent(_gitlab_shard_artifact_guard(
-                      f'{_SHARD_OUT_REL}/values.yaml'), ' ' * 4),
                   chart_probe=_chart_probe_lines(' ' * 6, github=False))
 
     else:
