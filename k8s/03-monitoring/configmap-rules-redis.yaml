@@ -29,12 +29,15 @@ data:
     \ > 0))\\n  and on(tenant, da_cluster, instance)\\n  redis_instance_info{maxmemory_policy=\\\
     \"noeviction\\\", role=\\\"master\\\"}\\n)\\n\"\n  - record: tenant:redis_rejected_connections:increase5m\n\
     \    expr: \"sum by(tenant, da_cluster) (\\n  increase(redis_rejected_connections_total[5m])\\\
-    n  and on(tenant, da_cluster, instance) (redis_up offset 5m)\\n)\\n\"\n  - record:\
-    \ tenant:redis_oom_errors:increase5m\n    expr: \"sum by(tenant, da_cluster) (\\\
-    n  increase(redis_errors_total{err=\\\"OOM\\\"}[5m])\\n  and on(tenant, da_cluster,\
-    \ instance) (redis_up offset 5m)\\n)\\n\"\n- name: redis-threshold-normalization\n\
-    \  interval: 15s\n  rules:\n  - record: tenant:alert_threshold:redis_memory_used_bytes\n\
-    \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"memory_used_bytes\"\
+    n  and redis_rejected_connections_total offset 5m\\n)\\n\"\n  - record: tenant:redis_oom_errors:increase5m\n\
+    \    expr: \"sum by(tenant, da_cluster) (\\n  (\\n    increase(redis_errors_total{err=\\\
+    \"OOM\\\"}[5m])\\n    and redis_errors_total{err=\\\"OOM\\\"} offset 5m\\n  )\\\
+    n  or\\n  (\\n    (\\n      redis_errors_total{err=\\\"OOM\\\"}\\n      unless\
+    \ on(tenant, da_cluster, instance)\\n      redis_errors_total{err=\\\"OOM\\\"\
+    } offset 5m\\n    )\\n    and on(tenant, da_cluster, instance) (redis_up offset\
+    \ 5m)\\n  )\\n)\\n\"\n- name: redis-threshold-normalization\n  interval: 15s\n\
+    \  rules:\n  - record: tenant:alert_threshold:redis_memory_used_bytes\n    expr:\
+    \ max by(tenant) (user_threshold{component=\"redis\", metric=\"memory_used_bytes\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:redis_memory_used_bytes_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"memory_used_bytes\"\
     , severity=\"critical\"})\n  - record: tenant:alert_threshold:redis_connected_clients\n\

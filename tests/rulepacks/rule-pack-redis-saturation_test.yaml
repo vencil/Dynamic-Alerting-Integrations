@@ -12,7 +12,8 @@ tests:
   # maxclients (no INFO maxclients) at 95%. t-quiet is at 85%. t-mix has 900
   # clients on an instance allowing 10000 and 50 on one allowing 100 (9% and
   # 50%): dividing the tenant's largest count by its smallest limit would read
-  # 900%, so it fires only if the instances are mixed.
+  # 900%, so it fires only if the instances are mixed. t-info serves both
+  # limits and they disagree: INFO's 1000 is read before CONFIG's 100.
   - interval: 15s
     input_series:
       - series: 'redis_connected_clients{tenant="t-fire", instance="a:9121"}'
@@ -41,6 +42,12 @@ tests:
         values: "50x60"
       - series: 'redis_max_clients{tenant="t-mix", instance="f:9121"}'
         values: "100x60"
+      - series: 'redis_connected_clients{tenant="t-info", instance="g:9121"}'
+        values: "95x60"
+      - series: 'redis_max_clients{tenant="t-info", instance="g:9121"}'
+        values: "1000x60"
+      - series: 'redis_config_maxclients{tenant="t-info", instance="g:9121"}'
+        values: "100x60"
     promql_expr_test:
       - expr: tenant:redis_connection_usage:ratio
         eval_time: 1m
@@ -49,6 +56,8 @@ tests:
             value: 0.95
           - labels: 'tenant:redis_connection_usage:ratio{tenant="t-fire"}'
             value: 0.95
+          - labels: 'tenant:redis_connection_usage:ratio{tenant="t-info"}'
+            value: 0.095
           - labels: 'tenant:redis_connection_usage:ratio{tenant="t-mix"}'
             value: 0.5
           - labels: 'tenant:redis_connection_usage:ratio{tenant="t-quiet"}'
@@ -93,6 +102,8 @@ tests:
   # t-fire is a noeviction master at 95%. t-lru is at 95% under allkeys-lru (a
   # cache at its limit by design), t-unbounded has maxmemory 0 (no limit),
   # t-replica is a noeviction replica at 95%: none of the three fires.
+  # t-mixmem has a noeviction master at 50% and an allkeys-lru master at 99%:
+  # the policy is matched per instance, so its share is 50%.
   - interval: 15s
     input_series:
       - series: 'redis_memory_used_bytes{tenant="t-fire", instance="a:9121"}'
@@ -119,12 +130,26 @@ tests:
         values: "100x60"
       - series: 'redis_instance_info{tenant="t-replica", instance="d:9121", maxmemory_policy="noeviction", role="slave", redis_version="7.4.11"}'
         values: "1x60"
+      - series: 'redis_memory_used_bytes{tenant="t-mixmem", instance="e:9121"}'
+        values: "50x60"
+      - series: 'redis_memory_max_bytes{tenant="t-mixmem", instance="e:9121"}'
+        values: "100x60"
+      - series: 'redis_instance_info{tenant="t-mixmem", instance="e:9121", maxmemory_policy="noeviction", role="master", redis_version="7.4.11"}'
+        values: "1x60"
+      - series: 'redis_memory_used_bytes{tenant="t-mixmem", instance="f:9121"}'
+        values: "99x60"
+      - series: 'redis_memory_max_bytes{tenant="t-mixmem", instance="f:9121"}'
+        values: "100x60"
+      - series: 'redis_instance_info{tenant="t-mixmem", instance="f:9121", maxmemory_policy="allkeys-lru", role="master", redis_version="7.4.11"}'
+        values: "1x60"
     promql_expr_test:
       - expr: tenant:redis_memory_usage_noeviction:ratio
         eval_time: 1m
         exp_samples:
           - labels: 'tenant:redis_memory_usage_noeviction:ratio{tenant="t-fire"}'
             value: 0.95
+          - labels: 'tenant:redis_memory_usage_noeviction:ratio{tenant="t-mixmem"}'
+            value: 0.5
     alert_rule_test:
       - eval_time: 4m
         alertname: RedisMemoryNearMaxmemory
@@ -150,9 +175,13 @@ tests:
   # The limit already hit. t-fire's counters rise by 1 a minute from 8m to
   # 11m, on an instance scraped from the start. t-new is an instance first
   # scraped at 6m whose counters already stand at 7 (an exporter redeployed
-  # onto a new address): MetricsQL's increase would read that 7 as new, so
-  # the rules count only an instance scraped 5 minutes earlier. Both alerts
-  # resolve 5 minutes after the last refusal.
+  # onto a new address). t-relabel keeps its instance but its job is renamed
+  # at 8m, so the same counters (4) reappear under a new label set. MetricsQL's
+  # increase would read either as rising from 0; only the vmalert parity run
+  # sees that, as promtool's increase does not. t-first's OOM series appears
+  # at 7m already at 3 (Redis serves errorstat_OOM only after the first OOM):
+  # its appearance is the event, on both engines. Both alerts resolve 5
+  # minutes after the last refusal.
   - interval: 1m
     input_series:
       - series: 'redis_up{tenant="t-fire", instance="a:9121"}'
@@ -169,13 +198,63 @@ tests:
         values: "_x6 7x14"
       - series: 'redis_errors_total{tenant="t-new", instance="b:9121", err="ERR"}'
         values: "_x6 0+5x14"
+      - series: 'redis_up{tenant="t-relabel", instance="c:9121", job="old"}'
+        values: "1x7"
+      - series: 'redis_rejected_connections_total{tenant="t-relabel", instance="c:9121", job="old"}'
+        values: "4x7"
+      - series: 'redis_errors_total{tenant="t-relabel", instance="c:9121", job="old", err="OOM"}'
+        values: "4x7"
+      - series: 'redis_up{tenant="t-relabel", instance="c:9121", job="new"}'
+        values: "_x8 1x12"
+      - series: 'redis_rejected_connections_total{tenant="t-relabel", instance="c:9121", job="new"}'
+        values: "_x8 4x12"
+      - series: 'redis_errors_total{tenant="t-relabel", instance="c:9121", job="new", err="OOM"}'
+        values: "_x8 4x12"
+      - series: 'redis_up{tenant="t-first", instance="d:9121"}'
+        values: "1x20"
+      - series: 'redis_rejected_connections_total{tenant="t-first", instance="d:9121"}'
+        values: "0x20"
+      - series: 'redis_errors_total{tenant="t-first", instance="d:9121", err="OOM"}'
+        values: "_x7 3x13"
+    promql_expr_test:
+      - expr: (tenant:redis_rejected_connections:increase5m > 0) > bool 0
+        eval_time: 10m
+        exp_samples:
+          - labels: '{tenant="t-fire"}'
+            value: 1
+      - expr: (tenant:redis_oom_errors:increase5m > 0) > bool 0
+        eval_time: 10m
+        exp_samples:
+          - labels: '{tenant="t-fire"}'
+            value: 1
+          - labels: '{tenant="t-first"}'
+            value: 1
+      - expr: (tenant:redis_oom_errors:increase5m > 0) > bool 0
+        eval_time: 13m
+        exp_samples:
+          - labels: '{tenant="t-fire"}'
+            value: 1
     alert_rule_test:
       - eval_time: 7m
         alertname: RedisRejectedConnections
         exp_alerts: []
       - eval_time: 7m
         alertname: RedisOOMRejectingWrites
-        exp_alerts: []
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-first"
+            exp_annotations:
+              summary: "Redis refusing writes at maxmemory on t-first"
+              summary_zh: "t-first 的 Redis 在 maxmemory 拒絕寫入"
+              platform_summary: "[] t-first: Redis answered OOM to writes — maxmemory is full and nothing could be evicted; free memory, raise maxmemory or change the eviction policy"
+              platform_summary_zh: "[] t-first: Redis 對寫入回 OOM — maxmemory 已滿且沒有可驅逐的 key；請釋放記憶體、調高 maxmemory 或改 eviction policy"
+              description: "Commands were refused with OOM in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有指令被以 OOM 拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
       - eval_time: 18m
         alertname: RedisRejectedConnections
         exp_alerts: []

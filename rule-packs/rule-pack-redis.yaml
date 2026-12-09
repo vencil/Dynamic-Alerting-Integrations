@@ -106,24 +106,39 @@ groups:
           )
 
       # Limit already hit (#1320): connections refused at maxclients, writes
-      # refused at maxmemory (errorstats, Redis 6.2+). Counted only on an
-      # instance scraped 5 minutes ago: MetricsQL's increase reads a series
-      # that starts inside the window as rising from 0, so a new instance
-      # label (an exporter redeployed onto a new address) would report the
-      # count Redis built up since it started. On Prometheus, an OOM series
-      # that first appears at its first error shows no increase until the next.
+      # refused at maxmemory (errorstats, Redis 6.2+). An increase counts
+      # only on a series that existed 5 minutes ago, all labels alike:
+      # MetricsQL's increase reads a series that starts inside the window as
+      # rising from 0, so a new label set (an exporter redeployed onto a new
+      # address, a renamed job) would report the count Redis built up since
+      # it started.
+      # The OOM series does not exist until the first OOM, so its appearance
+      # is itself the event, on both engines: it counts when no OOM series of
+      # that instance existed 5 minutes ago while the instance was scraped.
+      # Within 5 minutes of an instance's first scrape neither alert can fire.
       - record: tenant:redis_rejected_connections:increase5m
         expr: |
           sum by(tenant, da_cluster) (
             increase(redis_rejected_connections_total[5m])
-            and on(tenant, da_cluster, instance) (redis_up offset 5m)
+            and redis_rejected_connections_total offset 5m
           )
 
       - record: tenant:redis_oom_errors:increase5m
         expr: |
           sum by(tenant, da_cluster) (
-            increase(redis_errors_total{err="OOM"}[5m])
-            and on(tenant, da_cluster, instance) (redis_up offset 5m)
+            (
+              increase(redis_errors_total{err="OOM"}[5m])
+              and redis_errors_total{err="OOM"} offset 5m
+            )
+            or
+            (
+              (
+                redis_errors_total{err="OOM"}
+                unless on(tenant, da_cluster, instance)
+                redis_errors_total{err="OOM"} offset 5m
+              )
+              and on(tenant, da_cluster, instance) (redis_up offset 5m)
+            )
           )
 
   # -------------------------------------------------------
