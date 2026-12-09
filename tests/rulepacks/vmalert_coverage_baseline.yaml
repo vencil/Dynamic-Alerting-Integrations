@@ -40,7 +40,6 @@ uncovered:
   - MariaDBHighSlowQueries
   - MariaDBSystemBottleneck
   rule-pack-mongodb.yaml:
-  - MongoDBConnectionSaturation
   - MongoDBHighConnections
   - MongoDBHighPageFaults
   - MongoDBReplicationLag
