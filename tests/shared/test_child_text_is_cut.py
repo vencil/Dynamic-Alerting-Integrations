@@ -28,7 +28,8 @@ parse_build_sh_tool_paths()``）的 AST 找出繞過它們的三種形狀，必�
 「包進函式呼叫」）；``+=``、``:=``、條件式（``a if c else proc.stderr``）、
 ``for line in proc.stderr.splitlines()`` 這類指派；``.splitlines()`` 後索引
 （``lines[0]``：``_lib_compat`` 的 git 首行即此形狀，該模組刻意只依賴 stdlib、
-被單獨複製進 workflow，不改）；先 ``.replace()`` 再切片；
+被單獨複製進 workflow，不改；``_render_diff._last_line`` 也是，da-guard 把要修的
+檔名放在行尾，留頭的 ``peer_text`` 會截掉它，不改）；先 ``.replace()`` 再切片；
 ``CalledProcessError.output``；屬性與跨函式的傳遞；以讀取上限截斷的
 （``fh.read(N)``）；``.format()``、``%``；``str.join``；出貨清單以外的模組
 （``dx/``、多數 ``lint/``）。給程式解析的讀法（``json.loads``、regex、``in``）

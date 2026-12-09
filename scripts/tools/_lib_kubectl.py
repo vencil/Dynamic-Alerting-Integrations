@@ -272,7 +272,7 @@ def kubectl_reason(stderr: str) -> str:
             or next((line for line in own if _ERROR_LINE.match(line)), None)
             or (own[-1] if own else None))
     if said:
-        return said.translate(_UNPRINTABLE)[:300]
+        return said.strip().translate(_UNPRINTABLE)[:300]
     return ("no message of kubectl's own on stderr" if (stderr or "").strip()
             else "no message on stderr")
 
