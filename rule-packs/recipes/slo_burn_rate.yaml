@@ -3,6 +3,7 @@
 # components/threshold-exporter/app/pkg/config/custom_alert_compile.go::sloBurnRecords/sloCoreRecord.
 recipe: slo_burn_rate
 status: active   # lifecycle: active|deprecated|eol (ADR-024 #6; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
+instances: tenant_total   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared (#4276; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
 summary: Multi-window SLO error-budget burn-rate alerting (SRE Workbook ch.5) from one declaration — fast burn pages, slow burn tickets.
 summary_zh: 一條宣告展開多窗 SLO 錯誤預算 burn-rate 告警（SRE Workbook ch.5）——fast 檔叫人、slow 檔開單。
 params:

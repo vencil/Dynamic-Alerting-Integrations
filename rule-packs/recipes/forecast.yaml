@@ -3,6 +3,7 @@
 # components/threshold-exporter/app/pkg/config/custom_alert_compile.go::forecastRecords.
 recipe: forecast
 status: active   # lifecycle: active|deprecated|eol (ADR-024 #6; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
+instances: {"default": "per_instance_any", "capacity_metric": "tenant_total"}   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared (#4276; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
 summary: Predict (linear) that a gauge or headroom ratio will cross a threshold within a horizon.
 summary_zh: 用線性預測判斷某 gauge 或餘量比例會在指定提前量內越過閾值（趨勢/耗盡預測）。
 params:
@@ -19,7 +20,10 @@ emitted_shape: |
   # ratio mode (capacity_metric set):
   custom:fcbase:<id> = sum by(tenant,da_cluster)(<metric><sel>) / (sum by(tenant,da_cluster)(<capacity><sel>) > 0)
   # raw mode (no capacity_metric):
-  custom:fcbase:<id> = max by(tenant, version, da_cluster)(<metric><sel>)
+  custom:fcbase:<id> = <agg> by(tenant, version, da_cluster)(<metric><sel>)
+  # <agg> follows `instances` default per_instance_any (#4276): max for >/>=,
+  # min for </<=, so ANY instance predicted across fires (before #4276: max for
+  # every op). Ratio mode is tenant_total: the ratio of the sums.
   # Per cluster (ADR-006 "one tenant in several clusters"): the base keeps
   # `da_cluster` (and each group_by dimension after it), so every cluster — and a
   # PVC of the same name in two clusters — is forecast on its own and the alert

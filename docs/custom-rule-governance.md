@@ -463,6 +463,13 @@ flowchart TD
 
 `==` 為 **threshold recipe 限定**（其他 recipe 兩側 validator 一律拒絕：計算出來的值做浮點等值很脆弱，absence 則根本不比數值）。語意是 **any-match**：逐 replica 的原始值先比代碼再聚合，**任一**實例等於該碼即觸發，多副本持不同碼不會互相掩蓋。
 
+其他 op 的多實例語意由 recipe 決定，宣告在 [`recipe_contract.json`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/pkg/config/recipe_contract.json) 的 `instances`（[#4276](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4276)）：
+
+- **`per_instance_any`**（`threshold`、`forecast` 不帶 `capacity_metric` 的 raw 模式）：同一組（租戶、叢集、`group_by` 維度）的實例中**任一**越線即觸發。`>`／`>=` 以 `max` 聚合、`<`／`<=` 以 `min` 聚合——單一閾值下兩者恰好等於「任一實例越線」。
+- **`tenant_total`**（`rate`、`ratio`、`p99_latency`、`forecast` 的 ratio 模式、`slo_burn_rate`、`absence`）：比的是租戶的總量（加總、加總後的比值、合併後直方圖的分位數、存在與否），不看單一實例。
+
+⚠️ 在此之前 `threshold` 與 raw 模式 `forecast` 不論 op 一律 `max`：寫 `<`／`<=` 時要**全部**實例都低於才響。舊工具編出的規則包維持舊語意，要用含此修正的 da-tools／da-guard 重新編譯。
+
 **決策樹**
 
 1. 能否讓 exporter／relabel 把代碼放進**標籤**？→ 能：用 **label-form**（首選）。

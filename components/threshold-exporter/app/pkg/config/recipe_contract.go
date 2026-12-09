@@ -38,6 +38,43 @@ type recipeContractRecipe struct {
 	FixedOp string `json:"fixed_op" optional:"true"`
 	// GroupBy says whether group_by (per-dimension eval) applies.
 	GroupBy bool `json:"group_by"`
+	// Instances is the recipe's instance semantics per mode (#4276): what
+	// the alert is judged on when the metric has several series in one
+	// group. Key "default", or the field whose presence switches the mode
+	// (instanceModeFields); value instancePerInstanceAny or
+	// instanceTenantTotal. See instanceSemantics.
+	Instances map[string]string `json:"instances"`
+}
+
+// The instance semantics a recipe mode declares (#4276).
+const (
+	// instancePerInstanceAny: the alert fires when ANY one instance crosses
+	// the threshold. Under one threshold, `max > t` ⇔ some instance > t and
+	// `min < t` ⇔ some instance < t, so the aggregation follows from the op.
+	instancePerInstanceAny = "per_instance_any"
+	// instanceTenantTotal: the tenant's aggregate is compared.
+	instanceTenantTotal = "tenant_total"
+)
+
+// instanceModeFields are the fields whose presence switches a recipe's mode
+// and so may key its instances map besides "default".
+var instanceModeFields = map[string]func(customAlertShape) bool{
+	"capacity_metric": func(sh customAlertShape) bool { return sh.Capacity != "" },
+}
+
+// instanceSemanticsSupported says which semantics each recipe mode's emitted
+// rule can implement. A recipe whose metric side is a single aggregation of
+// per-instance series (threshold, rate, raw forecast) takes either; one that
+// is structurally a ratio of sums, a quantile over the summed histogram or a
+// presence count takes tenant_total only.
+var instanceSemanticsSupported = map[string]map[string][]string{
+	"threshold":     {"default": {instancePerInstanceAny, instanceTenantTotal}},
+	"rate":          {"default": {instancePerInstanceAny, instanceTenantTotal}},
+	"ratio":         {"default": {instanceTenantTotal}},
+	"absence":       {"default": {instanceTenantTotal}},
+	"p99_latency":   {"default": {instanceTenantTotal}},
+	"forecast":      {"default": {instancePerInstanceAny, instanceTenantTotal}, "capacity_metric": {instanceTenantTotal}},
+	"slo_burn_rate": {"default": {instanceTenantTotal}},
 }
 
 type recipeContractField struct {
@@ -214,6 +251,9 @@ func parseRecipeContract(data []byte) (recipeContract, error) {
 		if r.FixedOp != "" && !contains(c.Op.Enum, r.FixedOp) {
 			return c, fmt.Errorf("recipe %q fixed_op %q is not in %v", r.Name, r.FixedOp, c.Op.Enum)
 		}
+		if err := checkInstances(r); err != nil {
+			return c, err
+		}
 	}
 	for _, iv := range []struct {
 		what   string
@@ -281,6 +321,44 @@ func parseRecipeContract(data []byte) (recipeContract, error) {
 		return c, fmt.Errorf("edit_number int_max_length %d must be at least 1", c.EditNumber.IntMaxLength)
 	}
 	return c, nil
+}
+
+// checkInstances: a recipe's instances map has a "default", every other key
+// is a mode-switching field the recipe takes, and every semantic is one the
+// compiler emits for that mode (instanceSemanticsSupported).
+func checkInstances(r recipeContractRecipe) error {
+	if _, ok := r.Instances["default"]; !ok {
+		return fmt.Errorf("recipe %q instances has no \"default\"", r.Name)
+	}
+	for mode, sem := range r.Instances {
+		if mode != "default" {
+			if _, ok := instanceModeFields[mode]; !ok || !contains(r.Params, mode) {
+				return fmt.Errorf("recipe %q instances key %q is neither \"default\" nor a mode field of the recipe", r.Name, mode)
+			}
+		}
+		if !contains(instanceSemanticsSupported[r.Name][mode], sem) {
+			return fmt.Errorf("recipe %q instances %q = %q: the compiler emits %v for that mode",
+				r.Name, mode, sem, instanceSemanticsSupported[r.Name][mode])
+		}
+	}
+	return nil
+}
+
+// instanceSemantics is the semantic the contract declares for sh's recipe
+// mode: the value of the first mode field sh carries, else "default".
+func instanceSemantics(sh customAlertShape) string {
+	r, _ := contractRecipe(sh.Recipe)
+	keys := make([]string, 0, len(r.Instances))
+	for k := range r.Instances {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if present := instanceModeFields[k]; present != nil && present(sh) {
+			return r.Instances[k]
+		}
+	}
+	return r.Instances["default"]
 }
 
 // The grammar of a number the conf.d writer takes (pkg/confedit, #3866),

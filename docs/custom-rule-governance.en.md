@@ -457,6 +457,13 @@ When you **cannot** reshape the metric into label-form (off-the-shelf exporter, 
 
 `==` is **threshold-recipe-only** (both validators reject it for every other recipe: float equality on a computed value is fragile, and absence compares no value at all). Its semantics are **any-match**: each replica's raw value is compared to the code *before* aggregating, so it fires if **any** instance equals the code — replicas holding different codes do not mask each other.
 
+For the other ops, what several instances mean is the recipe's, declared as `instances` in [`recipe_contract.json`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/pkg/config/recipe_contract.json) ([#4276](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4276)):
+
+- **`per_instance_any`** (`threshold`, and `forecast` in raw mode, without `capacity_metric`): it fires when **any** instance in one group (tenant, cluster, `group_by` dimensions) crosses. `>`/`>=` aggregate with `max`, `<`/`<=` with `min` — under one threshold each is exactly "some instance crosses".
+- **`tenant_total`** (`rate`, `ratio`, `p99_latency`, `forecast` in ratio mode, `slo_burn_rate`, `absence`): the tenant's aggregate is compared (a sum, a ratio of sums, a quantile of the merged histogram, presence), not any single instance.
+
+⚠️ Before this, `threshold` and raw-mode `forecast` took `max` for every op: with `<`/`<=` they fired only when **all** instances were below. A pack compiled by an older tool keeps the old semantics; recompile it with a da-tools / da-guard that has the fix.
+
 **Decision tree**
 
 1. Can the exporter / a relabel put the code in a **label**? → Yes: use **label-form** (preferred).

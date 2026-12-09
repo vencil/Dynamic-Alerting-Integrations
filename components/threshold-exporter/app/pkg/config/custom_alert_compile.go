@@ -455,14 +455,40 @@ func thresholdRecord(id, metric string) orderedMap {
 	return record("custom:threshold:"+id, normVersion(inner))
 }
 
+// instanceAgg is the aggregation over a group's instances that realises the
+// shape's declared instance semantics (#4276, recipe_contract.json
+// `instances`). per_instance_any: under one threshold, `max > t` holds iff
+// some instance is > t and `min < t` iff some instance is < t, so `>`/`>=`
+// take max and `<`/`<=` take min (`==` never gets here: eqCoreRecord compares
+// each raw series first). tenant_total: the tenant's sum. Only the recipe
+// modes whose metric side is one aggregation of per-instance series call it;
+// the contract load refuses per_instance_any for the others
+// (instanceSemanticsSupported).
+func instanceAgg(sh customAlertShape) string {
+	switch sem := instanceSemantics(sh); sem {
+	case instancePerInstanceAny:
+		switch sh.Op {
+		case ">", ">=":
+			return "max"
+		case "<", "<=":
+			return "min"
+		}
+		panic(fmt.Sprintf("instanceAgg: %s op %q has no per-instance aggregation", sh.Recipe, sh.Op))
+	case instanceTenantTotal:
+		return "sum"
+	default:
+		panic(fmt.Sprintf("instanceAgg: %s declares unknown instance semantics %q", sh.Recipe, sem))
+	}
+}
+
 func metricRecord(id string, sh customAlertShape, sel string) orderedMap {
 	g := gbSuffix(sh.GroupBy)
 	var inner string
 	switch sh.Recipe {
 	case "threshold":
-		inner = "max by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
+		inner = instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
 	case "rate":
-		inner = "sum by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)) + ")"
+		inner = instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)) + ")"
 	case "ratio":
 		inner = "sum by(tenant" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)) + ")\n" +
 			"  /\n" +
@@ -505,7 +531,7 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]any, error) 
 			"count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)
 	} else {
 		// raw mode: an arbitrary gauge — no [0,1] clamp, no band (TRK-327, #936).
-		baseInner = "max by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
+		baseInner = instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
 		predictInner = "predict_linear(" + base + "[" + l + "s], " + h + ")\n" +
 			"  and\n" +
 			"count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)

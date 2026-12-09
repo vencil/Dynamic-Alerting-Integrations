@@ -135,6 +135,25 @@ def test_a_hand_edited_copy_is_caught(tmp_path):
     assert f"STALE: {gen.PORTAL_ENUMS_REL}" in r.stdout
 
 
+def test_instance_semantics_reach_the_governance_yaml(tmp_path):
+    """#4276: each recipe yaml's `instances:` line is the contract's, a bare
+    semantic for a one-mode recipe and a mapping keyed by mode otherwise; a
+    contract edit makes it stale and --update writes it back."""
+    c = json.loads((_REPO / gen.CONTRACT_REL).read_text(encoding="utf-8"))
+    for r in c["recipes"]:
+        doc = yaml.safe_load((_REPO / gen.RECIPES_DIR_REL / f"{r['name']}.yaml").read_text(encoding="utf-8"))
+        want = r["instances"]["default"] if len(r["instances"]) == 1 else r["instances"]
+        assert doc["instances"] == want, r["name"]
+    root = _tree(tmp_path)
+    _edit_contract(root, lambda d: next(x for x in d["recipes"] if x["name"] == "rate")
+                   ["instances"].update(default="per_instance_any"))
+    r = _cli(root, "--check")
+    assert r.returncode == 1 and f"STALE: {gen.RECIPES_DIR_REL}/rate.yaml" in r.stdout, r.stdout + r.stderr
+    assert _cli(root, "--update").returncode == 0
+    rate = yaml.safe_load((root / gen.RECIPES_DIR_REL / "rate.yaml").read_text(encoding="utf-8"))
+    assert rate["instances"] == "per_instance_any"
+
+
 def test_op_enum_is_per_recipe():
     # `==` is threshold-only: the governance yamls offer it there and nowhere else.
     for path in sorted((_REPO / gen.RECIPES_DIR_REL).glob("*.yaml")):
