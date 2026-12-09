@@ -462,8 +462,14 @@ def _run_verdict(tmp_path: Path, **env: str):
     """Run the composite's verdict step as the runner would. Returns
     (rc, stdout, GITHUB_OUTPUT, the `go` calls)."""
     import os
+    import shutil
     import subprocess
 
+    # Resolved, never the bare name: on Windows a bare `bash` is WSL's
+    # (tests/shared/test_platform_fs.py).
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("bash is not on PATH")
     script = _step(_composite(), "verdict")["run"]
     bindir = tmp_path / "bin"
     bindir.mkdir(exist_ok=True)
@@ -476,7 +482,7 @@ def _run_verdict(tmp_path: Path, **env: str):
     full = {"PATH": f"{bindir}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(out),
             "KEY": "go-build-Linux-1.26-abc", "RESTORED": "", "FOUND": "",
             "RETRIED": "", "ON_INTERRUPTED": "fail", **env}
-    proc = subprocess.run(["bash", "-c", script], env=full, capture_output=True,
+    proc = subprocess.run([bash, "-c", script], env=full, capture_output=True,
                           text=True, encoding="utf-8", check=False, timeout=60)
     go_calls = calls.read_text(encoding="utf-8") if calls.exists() else ""
     return proc.returncode, proc.stdout, out.read_text(encoding="utf-8"), go_calls
