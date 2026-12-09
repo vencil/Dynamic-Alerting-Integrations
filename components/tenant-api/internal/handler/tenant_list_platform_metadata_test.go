@@ -257,6 +257,36 @@ func TestMetadataReadersReadUnlabeledWhenPlatformFileUnreadable(t *testing.T) {
 	}
 }
 
+// #4648 (CodeRabbit on #4652): the in-lock label check reads the labels
+// before and after a write through one read of the root platform layer. Were
+// they two reads, the layer breaking between them would make the post-state
+// unknown — the empty pair — equal to a known unlabeled before-state, and a
+// write setting labels would pass for anyone. Here the layer is read, then
+// broken: both readers over src still answer from that read, where a fresh
+// read answers unknown.
+func TestLabelReadersShareOnePlatformRead(t *testing.T) {
+	t.Parallel()
+	dir := setupConfigDir(t, map[string]string{
+		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
+		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      tier: gold\n",
+	})
+	src := &platformMetadataSource{configDir: dir}
+	if src.platformUnread() {
+		t.Fatal("platform layer unread before it was broken")
+	}
+	writeDanglingPlatformFile(t, dir)
+	if fresh := scopeLabelsOnTree(dir, "tx"); fresh.known {
+		t.Fatalf("fresh read after breaking the layer = %+v, want unknown", fresh)
+	}
+	if before := scopeLabelsOnTreeFrom(src, "tx"); !before.known || before.pair != (scopePair{}) {
+		t.Errorf("labels before over src = %+v, want known unlabeled", before)
+	}
+	body := "tenants:\n  tx:\n    _metadata:\n      environment: production\n"
+	if post := scopePairOf(src.scopeMetaOver([]byte(body)), "tx"); post != (scopePair{"production", ""}) {
+		t.Errorf("post-state over src = %+v, want {production}", post)
+	}
+}
+
 // putFixtureGroups is the test server's groups file.
 const putFixtureGroups = `groups:
   - name: prod-ops

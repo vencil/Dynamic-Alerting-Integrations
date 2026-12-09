@@ -87,11 +87,14 @@ func (j treeJudge) putTreeCheck(tenantID, body string, gatePre, gatePost writeGa
 				return orFreshScopeError(err, &refusal)
 			}
 		}
-		post := scopePairOf(proposedScopeMeta(configDir, body), tenantID)
+		// One read of the root platform layer for the post-state and the
+		// labels before it (scopeLabelsOnTreeFrom).
+		src := &platformMetadataSource{configDir: configDir}
+		post := scopePairOf(src.scopeMetaOver([]byte(body)), tenantID)
 		if ok, err := j.scopeAllowed(configDir, tenantID, gatePost, post, !judged); err != nil || !ok {
 			return orFreshScopeError(err, &refusal)
 		}
-		if before := scopeLabelsOnTree(configDir, tenantID); !labelChangeAllowed(j.rbac, j.p, before, post) {
+		if before := scopeLabelsOnTreeFrom(src, tenantID); !labelChangeAllowed(j.rbac, j.p, before, post) {
 			refusal.Labels, refusal.LabelsUnknown = true, !before.known
 			return &refusal
 		}
@@ -148,14 +151,17 @@ func (j treeJudge) batchOpMerge(o batchOp) func(configDir string, existing []byt
 		if !touchesScopeMetadata(op) && judged {
 			return merged, nil
 		}
-		post := scopePairOf(proposedScopeMeta(configDir, merged), op.TenantID)
+		// One read of the root platform layer for the post-state and the
+		// labels before it (scopeLabelsOnTreeFrom).
+		src := &platformMetadataSource{configDir: configDir}
+		post := scopePairOf(src.scopeMetaOver([]byte(merged)), op.TenantID)
 		if ok, err := j.scopeAllowed(configDir, op.TenantID, o.gatePost, post, countOrg); err != nil || !ok {
 			return "", orFreshScopeError(err, &refusal)
 		}
 		if !touchesScopeMetadata(op) {
 			return merged, nil
 		}
-		before := scopeLabelsOf(&platformMetadataSource{configDir: configDir}, existing, op.TenantID)
+		before := scopeLabelsOf(src, existing, op.TenantID)
 		if !labelChangeAllowed(j.rbac, j.p, before, post) {
 			refusal.Labels, refusal.LabelsUnknown = true, !before.known
 			return "", &refusal

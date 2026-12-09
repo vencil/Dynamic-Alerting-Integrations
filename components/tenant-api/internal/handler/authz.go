@@ -396,9 +396,14 @@ func requireOrgWriteProposedAt(w http.ResponseWriter, r *http.Request, d *Deps,
 // `_metadata` merged per key over configDir's root platform layer (#2370),
 // the value the tenant will have once the body is written.
 func proposedScopeMeta(configDir, yamlContent string) ScopeMetaFunc {
-	src := &platformMetadataSource{configDir: configDir}
+	return (&platformMetadataSource{configDir: configDir}).scopeMetaOver([]byte(yamlContent))
+}
+
+// scopeMetaOver is a ScopeMetaFunc over data, a tenant document, through
+// src's one read of the root platform layer.
+func (s *platformMetadataSource) scopeMetaOver(data []byte) ScopeMetaFunc {
 	return func(tenantID string) (string, string) {
-		return src.environmentDomainOf([]byte(yamlContent), tenantID)
+		return s.environmentDomainOf(data, tenantID)
 	}
 }
 

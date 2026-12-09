@@ -147,7 +147,17 @@ func scopeLabelsOf(src *platformMetadataSource, data []byte, tenantID string) la
 // unresolvable symlink holds no labels anywhere — the write replaces it as it
 // would create the tenant — so it reads as no file, not as unknown.
 func scopeLabelsOnTree(configDir, tenantID string) labelState {
-	src := &platformMetadataSource{configDir: configDir}
+	return scopeLabelsOnTreeFrom(&platformMetadataSource{configDir: configDir}, tenantID)
+}
+
+// scopeLabelsOnTreeFrom is scopeLabelsOnTree over src's read of the root
+// platform layer. The in-lock label check reads the labels before and after
+// the write through one src: two reads of that layer could disagree — the
+// first read, the second not — and an unknown post-state would then compare
+// as the empty pair, equal to a known unlabeled before-state, so a write
+// setting labels would pass for anyone (#4648).
+func scopeLabelsOnTreeFrom(src *platformMetadataSource, tenantID string) labelState {
+	configDir := src.configDir
 	path, err := confd.ResolveTenantFile(configDir, tenantID)
 	if errors.Is(err, confd.ErrTenantFileNotFound) {
 		return scopeLabelsOf(src, nil, tenantID)
