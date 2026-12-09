@@ -1,27 +1,45 @@
+# HELP redis_config_maxclients config_maxclients metric
+# TYPE redis_config_maxclients gauge
+redis_config_maxclients 10000
 # HELP redis_connected_clients connected_clients metric
 # TYPE redis_connected_clients gauge
 redis_connected_clients 1
 # HELP redis_connected_slave_lag_seconds Lag of connected slave
 # TYPE redis_connected_slave_lag_seconds gauge
-redis_connected_slave_lag_seconds{slave_ip="127.0.0.1",slave_port="6392",slave_state="online"} 1
+redis_connected_slave_lag_seconds{slave_ip="172.19.0.3",slave_port="6379",slave_state="online"} 1
 # HELP redis_connected_slaves connected_slaves metric
 # TYPE redis_connected_slaves gauge
 redis_connected_slaves 1
+# HELP redis_errors_total Total number of errors per error type
+# TYPE redis_errors_total counter
+redis_errors_total{err="OOM"} 1
 # HELP redis_evicted_keys_total evicted_keys_total metric
 # TYPE redis_evicted_keys_total counter
 redis_evicted_keys_total 0
 # HELP redis_exporter_build_info redis exporter build_info
 # TYPE redis_exporter_build_info gauge
-redis_exporter_build_info{build_date="2026-11-04-06:56:48",commit_sha="72d2a71f1f7c91fc4564083bc4c58655df85e5d0",golang_version="go1.27.3",version="v1.97.0"} 1
+redis_exporter_build_info{build_date="",commit_sha="72d2a71f1f7c91fc4564083bc4c58655df85e5d0",golang_version="go1.27.3",version="v1.97.0"} 1
+# HELP redis_instance_info instance_info metric
+# TYPE redis_instance_info gauge
+redis_instance_info{master_replid="bf986f7abe7f72ef0ba9717c28d5467f62a0cd29",maxmemory_policy="noeviction",os="Linux 6.18.44-fc-v1422 x86_64",process_id="1",redis_build_id="b394e6906e232e3",redis_mode="standalone",redis_version="7.4.11",role="master",run_id="210a28e56148b929bc0f48c06acae64649745a86",tcp_port="6379"} 1
 # HELP redis_keyspace_hits_total keyspace_hits_total metric
 # TYPE redis_keyspace_hits_total counter
-redis_keyspace_hits_total 20
+redis_keyspace_hits_total 0
 # HELP redis_keyspace_misses_total keyspace_misses_total metric
 # TYPE redis_keyspace_misses_total counter
-redis_keyspace_misses_total 20
+redis_keyspace_misses_total 0
+# HELP redis_max_clients max_clients metric
+# TYPE redis_max_clients gauge
+redis_max_clients 10000
+# HELP redis_memory_max_bytes memory_max_bytes metric
+# TYPE redis_memory_max_bytes gauge
+redis_memory_max_bytes 0
 # HELP redis_memory_used_bytes memory_used_bytes metric
 # TYPE redis_memory_used_bytes gauge
-redis_memory_used_bytes 1.281064e+06
+redis_memory_used_bytes 1.159792e+06
+# HELP redis_rejected_connections_total rejected_connections_total metric
+# TYPE redis_rejected_connections_total counter
+redis_rejected_connections_total 0
 # HELP redis_up Information about the Redis instance
 # TYPE redis_up gauge
 redis_up 1
