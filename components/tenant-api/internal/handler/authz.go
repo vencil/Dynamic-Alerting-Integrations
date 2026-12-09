@@ -72,8 +72,11 @@ type ScopeMetaFunc func(tenantID string) (environment, domain string)
 // use, for one resolver.
 type platformMetadataSource struct {
 	configDir string
-	once      sync.Once
-	metadata  cfg.MetadataResolver
+	// read reads the root platform layer; nil is platformMetadataOrNone. A
+	// test sets it to make the layer's reads disagree (treeJudge.platform).
+	read     func(configDir string) (cfg.RootPlatform, bool)
+	once     sync.Once
+	metadata cfg.MetadataResolver
 	// unread: the root platform layer could not be read (#4648).
 	unread bool
 }
@@ -108,7 +111,13 @@ func (s *platformMetadataSource) resolver() cfg.MetadataResolver {
 		return cfg.MetadataResolver{}
 	}
 	s.once.Do(func() {
-		root, known := platformMetadataOrNone(s.configDir, "write")
+		read := s.read
+		if read == nil {
+			read = func(configDir string) (cfg.RootPlatform, bool) {
+				return platformMetadataOrNone(configDir, "write")
+			}
+		}
+		root, known := read(s.configDir)
 		s.metadata = root.MetadataResolver()
 		s.unread = !known
 	})

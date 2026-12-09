@@ -8,16 +8,19 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // listedMetadata is the metadata part of one LIST row.
@@ -284,6 +287,42 @@ func TestLabelReadersShareOnePlatformRead(t *testing.T) {
 	body := "tenants:\n  tx:\n    _metadata:\n      environment: production\n"
 	if post := scopePairOf(src.scopeMetaOver([]byte(body)), "tx"); post != (scopePair{"production", ""}) {
 		t.Errorf("post-state over src = %+v, want {production}", post)
+	}
+}
+
+// #4648: the in-lock PUT check of a writer granted every tenant but not a
+// platform administrator, over a root platform layer whose first read fails
+// and whose later reads succeed. One read for the post-state and the labels
+// before it: both unknown, the write setting a label is refused. Were they
+// two reads, the post-state would be the empty pair, the labels before a
+// known empty pair, and the write would pass.
+func TestPutTreeCheck_PlatformReadsDisagreeingRefuseLabelChange(t *testing.T) {
+	t.Parallel()
+	dir := setupConfigDir(t, map[string]string{
+		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
+		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      tier: gold\n",
+	})
+	mgr := newRBACManager(t, "groups:\n  - name: all-writers\n    tenants: [\"*\"]\n    permissions: [read, write]\n")
+	var calls atomic.Int32
+	j := treeJudge{
+		rbac: mgr,
+		p:    principalWithGroups("all-writers"),
+		orgs: func(string, string) ([]string, error) { return nil, nil },
+		platform: func(configDir string) (cfg.RootPlatform, bool) {
+			if calls.Add(1) == 1 {
+				return cfg.RootPlatform{}, false
+			}
+			return platformMetadataOrNone(configDir, "test")
+		},
+	}
+	body := "tenants:\n  tx:\n    _metadata:\n      tier: gold\n      environment: production\n"
+	err := j.putTreeCheck("tx", body, writeGate{}, writeGate{})(dir)
+	var refusal *freshBaseScopeError
+	if !errors.As(err, &refusal) || !refusal.Labels || !refusal.LabelsUnknown {
+		t.Fatalf("putTreeCheck = %v, want a label refusal over unknown labels", err)
+	}
+	if n := calls.Load(); n != 1 {
+		t.Errorf("platform layer read %d times by the label check, want 1", n)
 	}
 }
 

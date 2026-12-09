@@ -28,6 +28,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // treeJudge is one request's in-lock verdict: who writes, and where the
@@ -40,6 +41,15 @@ type treeJudge struct {
 	// direct: the serving tree, not a PR's fresh base — the refusals say
 	// what the gates outside the lock say (freshBaseScopeError.Direct).
 	direct bool
+	// platform reads the root platform layer for the label check; nil is
+	// platformMetadataOrNone. Tests set it (platformSource).
+	platform func(configDir string) (cfg.RootPlatform, bool)
+}
+
+// platformSource is one read of the root platform layer at configDir, shared
+// by the post-state and the labels before it (scopeLabelsOnTreeFrom).
+func (j treeJudge) platformSource(configDir string) *platformMetadataSource {
+	return &platformMetadataSource{configDir: configDir, read: j.platform}
 }
 
 // prTreeJudge reads the organizations from the fresh base's own
@@ -87,9 +97,7 @@ func (j treeJudge) putTreeCheck(tenantID, body string, gatePre, gatePost writeGa
 				return orFreshScopeError(err, &refusal)
 			}
 		}
-		// One read of the root platform layer for the post-state and the
-		// labels before it (scopeLabelsOnTreeFrom).
-		src := &platformMetadataSource{configDir: configDir}
+		src := j.platformSource(configDir)
 		post := scopePairOf(src.scopeMetaOver([]byte(body)), tenantID)
 		if ok, err := j.scopeAllowed(configDir, tenantID, gatePost, post, !judged); err != nil || !ok {
 			return orFreshScopeError(err, &refusal)
@@ -151,9 +159,7 @@ func (j treeJudge) batchOpMerge(o batchOp) func(configDir string, existing []byt
 		if !touchesScopeMetadata(op) && judged {
 			return merged, nil
 		}
-		// One read of the root platform layer for the post-state and the
-		// labels before it (scopeLabelsOnTreeFrom).
-		src := &platformMetadataSource{configDir: configDir}
+		src := j.platformSource(configDir)
 		post := scopePairOf(src.scopeMetaOver([]byte(merged)), op.TenantID)
 		if ok, err := j.scopeAllowed(configDir, op.TenantID, o.gatePost, post, countOrg); err != nil || !ok {
 			return "", orFreshScopeError(err, &refusal)
