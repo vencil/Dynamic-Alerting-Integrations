@@ -175,7 +175,7 @@ const DocumentLink = ({ doc, isRead, onToggleRead }) => {
             <h4 className={`font-semibold text-sm ${isRead ? "text-[color:var(--da-color-success)] line-through" : "text-[color:var(--da-color-fg)]"}`}>
               {doc.name}
               {isPriority && !isRead && (
-                <span className="ml-2 inline-block px-2 py-1 bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning)] text-xs font-bold rounded">
+                <span className="ml-2 inline-block px-2 py-1 bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)] text-xs font-bold rounded">
                   {t("從這開始", "START HERE")}
                 </span>
               )}
