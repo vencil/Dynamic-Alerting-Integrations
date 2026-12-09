@@ -1285,9 +1285,9 @@ keys:
     desc: Connection count warning
     metric_class: saturation
     arming: operator
-    portability: ratio_pending
-    portability_reason: "An absolute connection count does not carry across deployments; the exporter's sockets_used/sockets_available is a candidate denominator, but it is file-descriptor derived, so #1320 decides"
-    portability_reason_zh: "絕對連線數跨部署沒有意義；exporter 的 sockets_used／sockets_available 是候選分母，但它由檔案描述符推得，由 #1320 決定"
+    portability: site_specific
+    portability_reason: "A healthy connection count depends on the client count. /metrics exports no connection ceiling (neither connection_max nor the vhost and user limits are served), so there is no share to alert on"
+    portability_reason_zh: "正常的連線數取決於客戶端數量。/metrics 不匯出連線上限（connection_max、vhost 與 user 上限都不輸出），沒有比例可以告警"
   rabbitmq_consumers:
     pack: rabbitmq
     value: 5
