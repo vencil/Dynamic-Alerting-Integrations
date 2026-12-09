@@ -53,8 +53,8 @@
 # arming／portability／blocker（D-A A1，#3773 拆成正交欄位）：每個非 _critical 的
 # key 都要寫前兩個，_critical 都不寫（跟隨 base）。
 #   arming       default（讀取端內建平台值）| operator（內建為 off，要部署方或租戶給值）
-#   portability  portable（一個值可跨部署沿用）| ratio_pending（絕對值，正解是改比值，
-#                #1320）| site_specific（沒有普世的值）。非 portable 必附
+#   portability  portable（一個值可跨部署沿用）| site_specific（沒有普世的值；
+#                佔上限的比例另寫成不必填值的告警，#1320）。非 portable 必附
 #                portability_reason 與 portability_reason_zh，各一行。
 #   blocker      選填 {kind, tracking, reason, reason_zh}：kind 為 unwired（沒有資料源）、
 #                aggregation_bug、unmeasured、value_disputed；tracking 是負責拿掉這個 blocker

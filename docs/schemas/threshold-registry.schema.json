@@ -234,8 +234,8 @@
               "$comment": "REQUIRED on every key that is not a <base>_critical, FORBIDDEN on a <base>_critical (it follows its base). That split depends on the derived critical_of, so _registry_lib.arming_problems enforces it through the fixed-point check, as it does the rule that a default key is portable and unblocked unless it records default_exception."
             },
             "portability": {
-              "enum": ["portable", "ratio_pending", "site_specific"],
-              "description": "Whether ONE value of this key carries across deployments. portable = yes. ratio_pending = an absolute value that does not; the fix is a ratio form (#1320). site_specific = no universal value exists. Required on shipped keys too, so a shipped absolute value is caught.",
+              "enum": ["portable", "site_specific"],
+              "description": "Whether ONE value of this key carries across deployments. portable = yes. site_specific = no universal value exists (a share of a limit the server reports is its own alert that needs no value, #1320). Required on shipped keys too, so a shipped absolute value is caught.",
               "$comment": "Same presence rule as arming. A portable, unshipped, unblocked key is a validation candidate (the D-A A2 input), derived by _registry_lib.validation_candidates — never authored."
             },
             "portability_reason": {
