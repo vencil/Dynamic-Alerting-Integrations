@@ -1654,11 +1654,13 @@ def _private_tree(tmp_path: Path, breaker: Callable[[Path], None]) -> Path:
 
 def _run(recipe: Recipe, tmp_path: Path, stub: str, sandbox_root: Path,
          fake_bin: Path, net_log: Path | None = None,
-         report_log: Path | None = None) -> subprocess.CompletedProcess:
+         report_log: Path | None = None,
+         knock_out: str | None = None) -> subprocess.CompletedProcess:
     """Run *recipe*. With *net_log*, under ``_net_hook_runner`` — the tool's
     network use is logged there (``test_ops_http_through_lib``, #3215). With
     *report_log*, under ``_report_probe_runner`` — every Report the tool
-    hands back to ``run()`` is logged there (#3558)."""
+    hands back to ``run()`` is logged there (#3558). With *knock_out*, under
+    ``_unfiltered_runner`` with that #4626 defence taken off."""
     root = sandbox_root if recipe.sandbox else REPO_ROOT
     if recipe.private_tree is not None:
         root = _private_tree(tmp_path, recipe.private_tree)
@@ -1687,6 +1689,9 @@ def _run(recipe: Recipe, tmp_path: Path, stub: str, sandbox_root: Path,
         env["REPORT_PROBE_LOG"] = str(report_log)
         env["REPORT_PROBE_TOOLS"] = str(root / "scripts" / "tools")
         argv.insert(1, str(Path(__file__).with_name("_report_probe_runner.py")))
+    elif knock_out is not None:
+        argv[1:1] = [str(Path(__file__).with_name("_unfiltered_runner.py")),
+                     f"--knock-out={knock_out}"]
     return subprocess.run(argv, capture_output=True, timeout=TIMEOUT_S, cwd=str(root), env=env)
 
 

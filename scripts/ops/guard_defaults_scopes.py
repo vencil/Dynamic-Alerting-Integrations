@@ -78,6 +78,12 @@ guard 驗錯樹之後貼上綠色 sticky comment。
   python3 scripts/ops/guard_defaults_scopes.py <changed-path>...
   git diff -z --name-only ... | python3 scripts/ops/guard_defaults_scopes.py --null -
   ... | python3 scripts/ops/guard_defaults_scopes.py --null --deleted <NUL 分隔的刪除清單檔> -
+  ... | python3 scripts/ops/guard_defaults_scopes.py --echo --null - > targets.tsv
+
+`--echo`：stdout 照舊是給程式讀的 TSV（不經輸出過濾，見下方 main 的註解）；同一份
+列另經輸出過濾寫到 stderr 給人看——控制字元印成 `?`、GitHub Actions 上不成為
+workflow 指令（#4626）。要在 CI 日誌顯示結果時用它，不要 `cat` 那份 TSV：`##[`
+與 NEL 是 TSV 合法內容，`cat` 會原樣送進 runner 日誌。
 
 ⛔ 非 ASCII 路徑必須走 `-z` + `--null`
 ------------------------------------
@@ -427,6 +433,8 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_USAGE
         deleted_file = args[i + 1]
         del args[i:i + 2]
+    echo = "--echo" in args
+    args = [a for a in args if a != "--echo"]
     null_sep = False
     for flag in ("--null", "-0"):
         if flag in args:
@@ -604,6 +612,10 @@ def main(argv: list[str] | None = None) -> int:
     payload = "".join(lines).encode("utf-8", errors="surrogateescape")
     import _lib_compat  # #4626; loaded already by _lib_exitcodes
     _lib_compat.write_document_bytes(payload)
+    if echo:
+        # For a person (the CI log): the same rows through the filter.
+        sys.stderr.write(payload.decode("utf-8", errors="surrogateescape"))
+        sys.stderr.flush()
     return 0
 
 

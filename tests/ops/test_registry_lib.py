@@ -233,7 +233,7 @@ def _fixed_point_doc():
      "remove ['portability_reason']"),
     ("a shipped key that is not portable, with no exception",
      lambda d: d["keys"]["alpha_conn"].update(
-         portability="ratio_pending", portability_reason="r",
+         portability="site_specific", portability_reason="r",
          portability_reason_zh="r"),
      "a shipped value must be portable"),
     ("a default_exception on a portable key",
@@ -495,9 +495,9 @@ def test_notes_say_why_and_render_nothing_for_a_clean_default():
         f"未啟用（{lib.CANDIDATE_LABEL_ZH}）：{lib.CANDIDATE_BASED_NOTE_ZH}"]
     assert lib.arming_notes_zh({**cand, "value": 5, "validation": basis}) == [
         f"未啟用（{lib.CANDIDATE_LABEL_ZH}）：{lib.CANDIDATE_NOTE_ZH}"]
-    exc = {"arming": "default", "portability": "ratio_pending",
+    exc = {"arming": "default", "portability": "site_specific",
            "portability_reason_zh": "絕對值", "default_exception": {"tracking": 1320}}
-    assert lib.arming_notes_zh(exc) == ["出貨例外（待改比值，#1320）：絕對值"]
+    assert lib.arming_notes_zh(exc) == ["出貨例外（依部署而定，#1320）：絕對值"]
     assert lib.arming_notes_zh({"arming": "default", "portability": "portable"}) == []
 
 

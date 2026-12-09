@@ -60,10 +60,11 @@ func loadPlatformMetadata(configDir string) (cfg.RootPlatform, error) {
 // platformMetadataOrNone is loadPlatformMetadata for the metadata readers:
 // when the root platform layer cannot be read it logs an ERROR naming the
 // reader and returns the empty layer and known=false, instead of failing.
-// What the empty layer means is the reader's call: the write plane answers
-// from the tenant file's own `_metadata` alone — what tenant-api read before
-// #2370 — while the list marks every healthy row's metadata unknown
-// (loadAllTenants).
+// Every reader reads known=false the same way (#4648): no tenant's labels
+// can be read — the list marks every healthy row's metadata unknown
+// (loadAllTenants), the write plane reads every tenant as unlabeled
+// (ScopeMetaFunc) and its labels as unknown (scopeLabelsOf). None answers
+// from the tenant file's own `_metadata` alone.
 func platformMetadataOrNone(configDir, reader string) (root cfg.RootPlatform, known bool) {
 	root, err := loadPlatformMetadata(configDir)
 	if err != nil {

@@ -8,16 +8,19 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // listedMetadata is the metadata part of one LIST row.
@@ -238,21 +241,88 @@ func TestMetadataReadersMergePlatformLayerPerKey(t *testing.T) {
 	}
 }
 
-// platform file unreadable: both metadata readers return the tenant layer's
-// own values (the file on disk, the proposed body).
-func TestMetadataReadersFallBackToTenantLayerWhenPlatformFileUnreadable(t *testing.T) {
+// #4648: platform file unreadable: both metadata readers read the tenant as
+// unlabeled (the file on disk, the proposed body), as the list marks its
+// metadata unknown — not the tenant layer's own values.
+func TestMetadataReadersReadUnlabeledWhenPlatformFileUnreadable(t *testing.T) {
 	t.Parallel()
 	dir := setupConfigDir(t, map[string]string{
 		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      environment: staging\n      domain: finance\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      environment: production\n",
 	})
 	writeDanglingPlatformFile(t, dir)
-	if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})("tx"); env != "production" || domain != "" {
-		t.Errorf("on-disk read = (%q, %q), want (production, \"\")", env, domain)
+	if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})("tx"); env != "" || domain != "" {
+		t.Errorf("on-disk read = (%q, %q), want (\"\", \"\")", env, domain)
 	}
 	body := "tenants:\n  tx:\n    _metadata:\n      domain: payments\n"
-	if env, domain := proposedScopeMeta(dir, body)("tx"); env != "" || domain != "payments" {
-		t.Errorf("proposed-body read = (%q, %q), want (\"\", payments)", env, domain)
+	if env, domain := proposedScopeMeta(dir, body)("tx"); env != "" || domain != "" {
+		t.Errorf("proposed-body read = (%q, %q), want (\"\", \"\")", env, domain)
+	}
+}
+
+// #4648 (CodeRabbit on #4652): the in-lock label check reads the labels
+// before and after a write through one read of the root platform layer. Were
+// they two reads, the layer breaking between them would make the post-state
+// unknown — the empty pair — equal to a known unlabeled before-state, and a
+// write setting labels would pass for anyone. Here the layer is read, then
+// broken: both readers over src still answer from that read, where a fresh
+// read answers unknown.
+func TestLabelReadersShareOnePlatformRead(t *testing.T) {
+	t.Parallel()
+	dir := setupConfigDir(t, map[string]string{
+		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
+		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      tier: gold\n",
+	})
+	src := &platformMetadataSource{configDir: dir}
+	if src.platformUnread() {
+		t.Fatal("platform layer unread before it was broken")
+	}
+	writeDanglingPlatformFile(t, dir)
+	if fresh := scopeLabelsOnTree(dir, "tx"); fresh.known {
+		t.Fatalf("fresh read after breaking the layer = %+v, want unknown", fresh)
+	}
+	if before := scopeLabelsOnTreeFrom(src, "tx"); !before.known || before.pair != (scopePair{}) {
+		t.Errorf("labels before over src = %+v, want known unlabeled", before)
+	}
+	body := "tenants:\n  tx:\n    _metadata:\n      environment: production\n"
+	if post := scopePairOf(src.scopeMetaOver([]byte(body)), "tx"); post != (scopePair{"production", ""}) {
+		t.Errorf("post-state over src = %+v, want {production}", post)
+	}
+}
+
+// #4648: the in-lock PUT check of a writer granted every tenant but not a
+// platform administrator, over a root platform layer whose first read fails
+// and whose later reads succeed. One read for the post-state and the labels
+// before it: both unknown, the write setting a label is refused. Were they
+// two reads, the post-state would be the empty pair, the labels before a
+// known empty pair, and the write would pass.
+func TestPutTreeCheck_PlatformReadsDisagreeingRefuseLabelChange(t *testing.T) {
+	t.Parallel()
+	dir := setupConfigDir(t, map[string]string{
+		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
+		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      tier: gold\n",
+	})
+	mgr := newRBACManager(t, "groups:\n  - name: all-writers\n    tenants: [\"*\"]\n    permissions: [read, write]\n")
+	var calls atomic.Int32
+	j := treeJudge{
+		rbac: mgr,
+		p:    principalWithGroups("all-writers"),
+		orgs: func(string, string) ([]string, error) { return nil, nil },
+		platform: func(configDir string) (cfg.RootPlatform, bool) {
+			if calls.Add(1) == 1 {
+				return cfg.RootPlatform{}, false
+			}
+			return platformMetadataOrNone(configDir, "test")
+		},
+	}
+	body := "tenants:\n  tx:\n    _metadata:\n      tier: gold\n      environment: production\n"
+	err := j.putTreeCheck("tx", body, writeGate{}, writeGate{})(dir)
+	var refusal *freshBaseScopeError
+	if !errors.As(err, &refusal) || !refusal.Labels || !refusal.LabelsUnknown {
+		t.Fatalf("putTreeCheck = %v, want a label refusal over unknown labels", err)
+	}
+	if n := calls.Load(); n != 1 {
+		t.Errorf("platform layer read %d times by the label check, want 1", n)
 	}
 }
 
@@ -264,38 +334,56 @@ const putFixtureGroups = `groups:
     environments: [production]
 `
 
-// A root platform file that cannot be read does not trip the metadata write
-// gate (it reads the tenant layer's metadata, as it did before #2370) — the
-// write reaches the Writer, which refuses it on the whole tree (#2939,
-// ADR-036 §4): the route generator refuses a tree holding a dangling
-// `_dangling.yaml`, so the write is 409 TENANT_TREE_UNREADABLE, not 403,
-// and nothing is written.
-func TestPutTenant_RootPlatformFileUnreadablePassesTheGateRefusedOnTheTree(t *testing.T) {
+// #4648: a root platform file that cannot be read leaves every tenant's
+// labels unreadable on the write plane, as on the list: a writer restricted
+// to production is refused at the scope gate (403) — its own `_metadata`
+// saying production does not grant it. A platform administrator passes the
+// gates and reaches the Writer, which refuses the write on the whole tree
+// (#2939, ADR-036 §4): the route generator refuses a tree holding a dangling
+// `_dangling.yaml`, so that write is 409 TENANT_TREE_UNREADABLE. Nothing is
+// written either way.
+func TestPutTenant_RootPlatformFileUnreadable(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
-		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
-		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      environment: production\n",
-	})
-	writeDanglingPlatformFile(t, configDir)
-	initGitRepo(t, configDir)
-	rbacMgr := newRBACManager(t, putFixtureGroups)
-	h := PutTenant(&Deps{
-		Writer:    newTestWriter(configDir),
-		ConfigDir: configDir,
-		RBAC:      rbacMgr,
-		WriteMode: WriteModeDirect,
-	})
-	body := "tenants:\n  tx:\n    _metadata:\n      environment: production\n      tier: gold\n"
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/tx", "id", "tx", bytes.NewBufferString(body))
-	req.Header.Set("X-Forwarded-Email", "ops@example.com")
-	req.Header.Set("X-Forwarded-Groups", "prod-ops")
-	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), string(errcode.TenantTreeUnreadable)) {
-		t.Fatalf("PUT status = %d, body %s; want 409 %s", w.Code, w.Body.String(), errcode.TenantTreeUnreadable)
-	}
-	if got, err := os.ReadFile(filepath.Join(configDir, "tx.yaml")); err != nil || string(got) == body {
-		t.Errorf("tx.yaml after the refused PUT = %q, %v; want it unchanged", got, err)
+	const groups = putFixtureGroups + `  - name: plat-admin
+    tenants: ["*"]
+    permissions: [read, write, admin]
+`
+	for _, tc := range []struct {
+		group    string
+		wantCode int
+		wantErr  errcode.Code
+	}{
+		{"prod-ops", http.StatusForbidden, errcode.Forbidden},
+		{"plat-admin", http.StatusConflict, errcode.TenantTreeUnreadable},
+	} {
+		t.Run(tc.group, func(t *testing.T) {
+			t.Parallel()
+			configDir := setupConfigDir(t, map[string]string{
+				"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
+				"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      environment: production\n",
+			})
+			writeDanglingPlatformFile(t, configDir)
+			initGitRepo(t, configDir)
+			rbacMgr := newRBACManager(t, groups)
+			h := PutTenant(&Deps{
+				Writer:    newTestWriter(configDir),
+				ConfigDir: configDir,
+				RBAC:      rbacMgr,
+				WriteMode: WriteModeDirect,
+			})
+			body := "tenants:\n  tx:\n    _metadata:\n      environment: production\n      tier: gold\n"
+			req := newRequestWithChiParam("PUT", "/api/v1/tenants/tx", "id", "tx", bytes.NewBufferString(body))
+			req.Header.Set("X-Forwarded-Email", "ops@example.com")
+			req.Header.Set("X-Forwarded-Groups", tc.group)
+			w := httptest.NewRecorder()
+			wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+			if w.Code != tc.wantCode || !strings.Contains(w.Body.String(), string(tc.wantErr)) {
+				t.Fatalf("PUT status = %d, body %s; want %d %s", w.Code, w.Body.String(), tc.wantCode, tc.wantErr)
+			}
+			if got, err := os.ReadFile(filepath.Join(configDir, "tx.yaml")); err != nil || string(got) == body {
+				t.Errorf("tx.yaml after the refused PUT = %q, %v; want it unchanged", got, err)
+			}
+		})
 	}
 }
 

@@ -427,6 +427,27 @@ def test_a_hostile_label_reaches_a_tools_output(tmp_path, peer, monkeypatch,
     assert ("error", {}, "forged") in runner_commands(text), text[-600:]
 
 
+def test_an_uncut_peer_text_reaches_a_tools_output(tmp_path, peer, sandbox_repo,
+                                                   fake_kubectl_dir):
+    """test_a_tools_output_holds_no_raw_bytes_of_the_peer is not green for
+    want of a hazard: with ``peer_text`` giving back what it was handed
+    (_unfiltered_runner.py --knock-out=peer_text, the filter still on), a
+    recipe's text mode prints more of the peer's error than ERROR_TEXT_MAX
+    in a row. Recipes are tried in order until one does."""
+    tried = []
+    for recipe in contract.RECIPES:
+        if not _takes_the_url(recipe, _fresh(tmp_path)):
+            continue
+        url, _hits = peer(_REPLIES["error-body-long"])
+        proc = contract._run(_text_mode(recipe), _fresh(tmp_path), url, sandbox_repo,
+                             fake_kubectl_dir, knock_out="peer_text")
+        tried.append(recipe.id)
+        if any(_raw_peer_bytes(stream.decode("utf-8", "replace"))
+               for stream in (proc.stdout, proc.stderr)):
+            return
+    pytest.fail(f"no recipe printed an uncut peer error: {tried}")
+
+
 def test_the_url_recipes_are_there(tmp_path):
     """The test above skips a recipe that takes no URL: it must not skip all."""
     taking = {r.tool for r in contract.RECIPES if _takes_the_url(r, _fresh(tmp_path))}

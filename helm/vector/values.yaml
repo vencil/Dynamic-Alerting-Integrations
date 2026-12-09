@@ -423,11 +423,18 @@ logProjection:
     # REQUIRED when enabled: the namespace tenant-api runs in. A Role there
     # grants the generator's service account `get` on `configMapName` only.
     namespace: ""
-  # The conf.d ConfigMap (flat, as `make configmap-assemble` builds it — the one
-  # threshold-exporter mounts).
+  # conf.d, read from the threshold-exporter release: its index ConfigMap
+  # lists the ConfigMaps the exporter mounts (ADR-042's shards, named by their
+  # content), and that chart's Role grants this generator `get` on the index
+  # and on exactly those names. Enable it there, in the same install:
+  #   --set logProjectionReader.enabled=true \
+  #   --set logProjectionReader.namespace=<this release's namespace>
+  # (logProjectionReader.serviceAccount defaults to vector-log-projection, the
+  # generator's account under this chart's name).
   confd:
-    configMapName: threshold-config
-    # REQUIRED when enabled. A Role there grants `get` on `configMapName` only.
+    # Must equal the exporter chart's logProjectionReader.indexName.
+    indexName: threshold-config-index
+    # REQUIRED when enabled: the threshold-exporter release's namespace.
     namespace: ""
   # How often each Vector pod checks the mounted config for a change. The
   # kubelet's ConfigMap sync (about a minute) comes before it.

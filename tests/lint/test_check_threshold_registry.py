@@ -69,7 +69,7 @@ def test_missing_metric_class_is_a_schema_error(tmp_path):
                for e in result["errors"]), result
 
 
-@pytest.mark.parametrize("bad", [["ratio_pending"], {"state": "x"}, 3])
+@pytest.mark.parametrize("bad", [["operator"], {"state": "x"}, 3])
 def test_a_malformed_arming_is_reported_not_raised(tmp_path, bad):
     """The surfaces are rendered after validation finds problems; a
     non-string arming must come back as a violation, not crash the gate
@@ -881,24 +881,23 @@ def test_live_repo_announces_its_builtin_digest():
     assert gate.check_builtin_digest_announced(lib.load_registry()) is None
 
 
-# ── which keys still wait for a ratio form (#1320) ────────────────────────
+# ── no key waits for a ratio form (#1320) ──────────────────────────────────
 
-def test_the_keys_waiting_for_a_ratio_form_are_these():
-    """`ratio_pending` says "the fix is a ratio form, not written yet" and
-    renders 「待改比值」 on every generated surface. Nothing can check that
-    claim against the rule packs, so the set is pinned: a key leaves it when
-    its ratio form ships or is ruled out (then it is `site_specific`, with the
-    reason — oracle_sessions_active and mongodb_connections_current: the
-    share is its own alert, OracleHighSessionUtilization /
-    MongoDBConnectionSaturation; clickhouse_active_connections: /metrics
-    exports no ceiling; db2_connections_active: MAXAPPLS defaults to
-    AUTOMATIC, which is no ceiling), and a key joins it only with #1320 told
-    about it. For the three left, no rule in their pack reads a ceiling yet."""
-    doc = lib.load_registry()
-    pending = sorted(k for k, e in doc["keys"].items()
-                     if e.get("portability") == "ratio_pending")
-    assert pending == ["rabbitmq_connections", "redis_connected_clients",
-                       "redis_memory_used_bytes"], pending
+def test_ratio_pending_is_not_a_portability_state(tmp_path):
+    """`ratio_pending` meant "the fix is a ratio form, not written yet". #1320
+    settled every key that held it: the share of a limit the server reports
+    is its own alert that needs no value (OracleHighSessionUtilization,
+    MongoDBConnectionSaturation, RedisConnectionSaturation,
+    RedisMemoryNearMaxmemory), or the exporter serves no limit
+    (clickhouse_active_connections, rabbitmq_connections), and the absolute
+    key is `site_specific`. A registry entry still spelling it is refused by
+    the gate (the state list here and the schema's enum both reject it)."""
+    assert lib.PORTABILITY_STATES == ("portable", "site_specific")
+
+    def relabel(doc):
+        doc["keys"]["redis_memory_used_bytes"]["portability"] = "ratio_pending"
+    result = gate.run_check(registry_path=_write_registry_variant(tmp_path, relabel))
+    assert any("ratio_pending" in e for e in result["errors"]), result
 
 
 # ── the pre-commit hook fires on every file --regen writes (#4346) ─────────

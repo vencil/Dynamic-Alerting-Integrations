@@ -32,8 +32,8 @@ lang: zh
 | Platform | rule-pack-platform.yaml | 1 | 68 | 69 |
 | Postgresql | rule-pack-postgresql.yaml | 8 | 8 | 16 |
 | Rabbitmq | rule-pack-rabbitmq.yaml | 16 | 12 | 28 |
-| Redis | rule-pack-redis.yaml | 12 | 10 | 22 |
-| **TOTAL** | | **176** | **219** | **395** |
+| Redis | rule-pack-redis.yaml | 16 | 14 | 30 |
+| **TOTAL** | | **180** | **223** | **403** |
 
 ## 架構說明
 
