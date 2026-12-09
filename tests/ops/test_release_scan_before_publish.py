@@ -7,9 +7,10 @@ Trivy given an index scans one platform — the runner's, amd64 — so arm64 was
 published unscanned while this guard was green: it checked that the scanned
 digest was the published one, and it was; what was scanned behind it was not.
 
-Since #3898 the scan runs INSIDE the image publish (scripts/tools/dx/
-release_publish.py image): it expands the candidate index and scans every
-platform by its own digest, before it signs or writes a tag, with nothing in
+Since #3898 the scan runs INSIDE the image publish
+(scripts/tools/dx/release_publish.py image): it expands the candidate index
+and scans every platform by its own digest, before it signs or writes a tag,
+with nothing in
 the workflow able to configure it (no TRIVY_* reaches trivy, it runs in an
 empty directory, the version is the pinned one, the waiver register is the
 image's own). Those properties are the tool's and are tested on the tool,
