@@ -110,7 +110,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK  # noqa: E402
 from _lib_paths import classify_path  # noqa: E402  (#3276)
-from _lib_label import safe_label  # noqa: E402  (#3415)
+from _lib_label import printable_stderr, safe_label  # noqa: E402  (#3415, #4626)
 # #3981: every write under --work-dir is a runtime class write.
 from _lib_output import (  # noqa: E402
     OutputWriteError, make_runtime_dir, open_runtime_file, write_runtime_file,
@@ -1253,7 +1253,7 @@ class Service:
                     # what git said before it stopped answering: the log only
                     _log(f"self-check: --repo: git did not answer within "
                          f"{self.s.self_check_timeout_seconds}s: "
-                         + run.stderr.decode("utf-8", "replace"))
+                         + printable_stderr(run.stderr))
                     return "repo_unreadable"
                 # cut: `_run_held` reads one byte past the limit to tell
                 argv = steps.send((run.rc, run.stdout, run.stderr,
@@ -1323,7 +1323,7 @@ class Service:
             reason = "unexpected_exit"
         if reason is not None:
             _log(f"self-check: {name}: {reason} (exit {rc}): "
-                 + run.stderr.decode("utf-8", "replace"))
+                 + printable_stderr(run.stderr))
         return reason
 
     def _fail_round_now(self, failure: dict) -> None:

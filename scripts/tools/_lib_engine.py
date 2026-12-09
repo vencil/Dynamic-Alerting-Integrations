@@ -53,6 +53,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence, Union
 
+from _lib_label import peer_text, printable_stderr
+
 #: Every external engine whose output decides a verdict somewhere under the
 #: gated trees: the name the gate looks for, mapped to the executable name on
 #: PATH. Adding an engine here makes every bypassing call site of it visible to
@@ -77,9 +79,6 @@ ENGINES: dict[str, str] = {
 #: stay tellable apart. Reasons only; never an exit status of the tool.
 _TIMEOUT_RC = 124
 _NOT_RUNNABLE_RC = 127
-
-_STDERR_TAIL = 2000
-
 
 @dataclass(frozen=True)
 class Ran:
@@ -250,14 +249,14 @@ def run(located: Located, subcommand: str, args: Sequence[str], *,
         # by then is unknown (a kubectl write may have reached the cluster).
         return NoVerdict(
             f"{located.engine} {subcommand}{via} was killed by signal "
-            f"{-proc.returncode}", (proc.stderr or "").strip()[-_STDERR_TAIL:])
+            f"{-proc.returncode}", printable_stderr(proc.stderr))
     try:
         data = proof(proc, expect or {})
     except NoProof as exc:
         return NoVerdict(
             f"{located.engine} {subcommand}{via} did not run: {exc} "
             f"(exit {proc.returncode})",
-            (proc.stderr or "").strip()[-_STDERR_TAIL:])
+            printable_stderr(proc.stderr))
     return Ran(data, proc)
 
 
@@ -316,7 +315,7 @@ def _kube_linter_lint(proc: subprocess.CompletedProcess, expect: dict) -> list[d
     try:
         doc = json.loads(out)
     except json.JSONDecodeError:
-        raise NoProof(f"stdout is not JSON: {out[:300]}") from None
+        raise NoProof(f"stdout is not JSON: {peer_text(out)}") from None
     if not (isinstance(doc, dict) and "Reports" in doc and "Summary" in doc):
         raise NoProof("stdout is not a kube-linter report (no Reports/Summary)")
     reports = [] if doc["Reports"] is None else doc["Reports"]
@@ -330,7 +329,7 @@ def _helm_template(proc: subprocess.CompletedProcess, expect: dict) -> str:
     as "no objects", which is no scan at all."""
     if proc.returncode != 0:
         lines = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise NoProof(lines[0] if lines else "render failed")
+        raise NoProof(peer_text(lines[0]) if lines else "render failed")
     if not (proc.stdout or "").strip():
         raise NoProof("rendered nothing")
     return proc.stdout
@@ -346,7 +345,7 @@ def _helm_show_chart(proc: subprocess.CompletedProcess, expect: dict) -> str:
     a `name:` and a `version:` line. Anything else did not read a chart."""
     if proc.returncode != 0:
         lines = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise NoProof(lines[0] if lines else "helm show chart failed")
+        raise NoProof(peer_text(lines[0]) if lines else "helm show chart failed")
     out = proc.stdout or ""
     if not (_HELM_CHART_NAME.search(out) and _HELM_CHART_VERSION.search(out)):
         raise NoProof("printed no chart name / version")
@@ -359,7 +358,7 @@ def _helm_push(proc: subprocess.CompletedProcess, expect: dict) -> str:
     (release_publish.py chart)."""
     if proc.returncode != 0:
         lines = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise NoProof(lines[0] if lines else "helm push failed")
+        raise NoProof(peer_text(lines[0]) if lines else "helm push failed")
     return (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -403,10 +402,10 @@ def _hadolint(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
     try:
         doc = json.loads(out)
     except json.JSONDecodeError:
-        raise NoProof(f"stdout is not JSON: {out[:500]}") from None
+        raise NoProof(f"stdout is not JSON: {peer_text(out)}") from None
     if not (isinstance(doc, list)
             and all(isinstance(f, dict) and _HADOLINT_FIELDS <= f.keys() for f in doc)):
-        raise NoProof(f"stdout is not a JSON array of findings: {out[:500]}")
+        raise NoProof(f"stdout is not a JSON array of findings: {peer_text(out)}")
     for code, levels in canary.items():
         got = sorted(f["level"] for f in doc
                      if f["file"] == _HADOLINT_STDIN and f["code"] == code)
@@ -448,7 +447,7 @@ def _json_stdout(proc: subprocess.CompletedProcess) -> Any:
     try:
         return json.loads(out)
     except json.JSONDecodeError:
-        raise NoProof(f"stdout is not JSON: {out[:300]}") from None
+        raise NoProof(f"stdout is not JSON: {peer_text(out)}") from None
 
 
 def _node_esbuild_parse(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
