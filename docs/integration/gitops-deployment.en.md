@@ -314,14 +314,16 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   [GitOps CI integration §3.2](../scenarios/gitops-ci-integration.en.md#32-helm)),
   while the `--deploy kustomize` base is still the single ConfigMap; replaced
   shards are not deleted — clean them up yourself (by the label
-  `dynamic-alerting.io/config-shard`). ⛔ Vector's log-projection
-  (`logProjection.confd.configMapName` in `helm/vector`) and the break-glass
-  path of [§6](#6-three-layer-change-flow) (`patch_config.py`) still read
-  and write the single `threshold-config` ConfigMap: deployed as shards, that
-  object does not exist, and a shard is `immutable: true`, so it cannot be
-  patched. A deployment that uses either stays on the single ConfigMap (the
-  `da-tools init --deploy kustomize` base) until ADR-042's remaining
-  implementation lands.
+  `dynamic-alerting.io/config-shard`). Vector's log-projection reads the
+  shards through the exporter chart's index: turn on
+  `logProjectionReader.enabled` in `helm/threshold-exporter` and set
+  `logProjectionReader.namespace` to the vector release's namespace. ⛔ The
+  break-glass path of [§6](#6-three-layer-change-flow) (`patch_config.py`)
+  still writes the single `threshold-config` ConfigMap: deployed as shards,
+  that object does not exist, and a shard is `immutable: true`, so it cannot
+  be patched. A deployment that uses break-glass stays on the single
+  ConfigMap (the `da-tools init --deploy kustomize` base) until ADR-042's
+  remaining implementation lands.
 
 ### Method B: Helm values overlay
 

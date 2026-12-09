@@ -190,6 +190,30 @@ thresholdConfig:
   # name — the exporter keeps its previous config, and fails at startup.
   pathEncoded: true
 
+# ADR-021 / ADR-042: lets the Vector chart's log-projection generator read
+# this release's conf.d. It runs in Vector's namespace and reads through the
+# Kubernetes API, so it cannot mount the ConfigMaps above, and their names
+# change with their content. Enabled, this chart renders in its own
+# namespace, from the same list the Deployment mounts (thresholdConfig.
+# configMaps, or the one ConfigMap without it):
+#   - the index ConfigMap `indexName`, whose `configmaps.json` lists those
+#     names (the generator's --confd-index);
+#   - a Role allowing `get` on the index and on exactly those names — no list,
+#     no watch — bound to `serviceAccount` in `namespace`.
+# Both change with every `helm upgrade`, so the generator follows each new
+# list without an upgrade of the Vector chart. ⚠️ A Role cannot narrow to
+# keys: all of conf.d (SMTP passwords, webhook URLs) is readable to that
+# account, which is why only the generator's pod holds it.
+logProjectionReader:
+  enabled: false
+  # The generator's ServiceAccount: helm/vector names it
+  # `<chart name>-log-projection`.
+  serviceAccount: vector-log-projection
+  # REQUIRED when enabled: the namespace the Vector chart is installed in.
+  namespace: ""
+  # Must equal helm/vector's logProjection.confd.indexName.
+  indexName: threshold-config-index
+
 # Rules deployment mode: configmap (default) or operator (CRD-based).
 # This chart does NOT ship Rule Packs in either mode — the mode only decides
 # whether it renders a ServiceMonitor for the exporter (operator) or not.

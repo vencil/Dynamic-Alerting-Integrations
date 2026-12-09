@@ -92,16 +92,16 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "configMapName": {
+            "indexName": {
               "type": "string",
               "minLength": 1,
               "pattern": "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$",
-              "description": "The conf.d ConfigMap (flat, as `make configmap-assemble` builds it)."
+              "description": "The threshold-exporter chart's index ConfigMap (its logProjectionReader.indexName), which lists the conf.d ConfigMaps the exporter mounts (ADR-042)."
             },
             "namespace": {
               "type": "string",
               "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
-              "description": "Namespace of the conf.d ConfigMap; required when enabled (render-time {{ fail }})."
+              "description": "The threshold-exporter release's namespace; required when enabled (render-time {{ fail }})."
             }
           }
         },

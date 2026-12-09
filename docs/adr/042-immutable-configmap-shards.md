@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-06
-updated_at: 2026-12-07
+updated_at: 2026-12-09
 ---
 
 # ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定
@@ -18,7 +18,7 @@ updated_at: 2026-12-07
 
 ## 狀態
 
-✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init --deploy helm` 產生的管線改以切片部署；`--deploy kustomize` 的 base、Vector 的 log-projection 與舊切片回收還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
+✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。2026-12-09 修訂：Vector 的 log-projection 產生器不掛載切片，改經 exporter chart 建的索引 ConfigMap 讀取（見第 5 點）。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init --deploy helm` 產生的管線改以切片部署；Vector 的 log-projection 經索引讀切片；`--deploy kustomize` 的 base 與舊切片回收還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
 
 ## 決策
 
@@ -40,7 +40,7 @@ updated_at: 2026-12-07
 2. **分組邊界由 key 決定，大小只決定要不要對半切。** key 排序後，凡是 key 的 SHA-256 前 16 位元除以 64 餘 0，就在它之後切開成一組，平均每組 64 個檔。一組超過 512 KiB 時從中間的 key 對半再切，直到每片都不超過。分組邊界只看 key，所以改一個檔的內容只會讓同一組 key 裡的切片改名：通常就是它所在的那一片；只有那組因為超過 512 KiB 而對半切過、這次修改又改變了切法時，同組的其他片才跟著改名。增刪一個檔只影響它前後的切片。路徑編碼的標記 key（`.da-confd-encoding`）只放在第一片：projected volume 各來源若有同名的 key，其中一個會被默默蓋掉。
 3. **名稱取內容雜湊。** 每片名為 `threshold-config-<雜湊>`，雜湊取自該片排序後的全部 key 與內容。內容沒變的切片名稱不變，重跑 assembler 不會產生新物件。
 4. **helm values 片段，先建 ConfigMap 再升級。** assembler 另寫一份 values 檔，只含 `thresholdConfig.configMaps: [<名稱>, …]`。部署步驟先以 server-side apply 建立這些 ConfigMap，再 `helm upgrade -f <該檔>`。順序反過來時，新 pod 會停在建立中、等 ConfigMap 出現後自己起來；風險在 `helm upgrade --wait`／`--atomic`，等不到就逾時、甚至自動回滾。
-5. **讀設定的元件都掛同一個 projected volume，每個來源都必要。** exporter 的 Deployment、config-validation CronJob、Vector chart 的 log-projection generator，都以這份清單掛 projected volume，每個名稱一個來源、不設 `optional`。少一片，pod 就不會啟動，而不是帶著半棵樹啟動。清單為空時 chart 渲染失敗並說明原因。`checksum/config` annotation 拿掉：名稱本身就帶雜湊。log-projection generator 改讀掛載後，它的 Role 不再需要讀這個 ConfigMap 的權限。exporter 解碼用的 emptyDir，`sizeLimit` 改由 chart 依清單長度算出，16 Mi 只當下限。
+5. **讀設定的元件都掛同一個 projected volume，每個來源都必要。** exporter 的 Deployment 與 config-validation CronJob 都以這份清單掛 projected volume，每個名稱一個來源、不設 `optional`。少一片，pod 就不會啟動，而不是帶著半棵樹啟動。清單為空時 chart 渲染失敗並說明原因。`checksum/config` annotation 拿掉：名稱本身就帶雜湊。Vector chart 的 log-projection 產生器跑在 Vector 的 namespace，projected volume 只能引用 pod 自己 namespace 的 ConfigMap，所以它不掛載，而是經 API 讀：exporter chart 開了 `logProjectionReader` 時，另外渲染一份固定名字的索引 ConfigMap（預設 `threshold-config-index`，鍵 `configmaps.json` 是所掛名稱的 JSON 陣列、依掛載順序），以及只對索引與那些名稱有 `get` 的 Role，跨 namespace 綁給產生器的 service account。產生器讀索引、再逐一讀清單上的 ConfigMap，同一個 key 出現在兩份裡就拒絕。名稱只有掛載它們的這張 chart 寫得出來，所以授權也由它給；單一 ConfigMap 時索引就列那一個名字。exporter 解碼用的 emptyDir，`sizeLimit` 改由 chart 依清單長度算出，16 Mi 只當下限。
 6. **滾動重啟的安全條件。** 維持現在的 `replicaCount: 2`、`maxUnavailable: 0`、`maxSurge: 1` 與 `replicaCount > 1` 時的 PodDisruptionBudget。新 pod 第一次載入失敗時程式結束（現在的行為），pod 反覆重啟、永遠不 ready，舊 pod 因 `maxUnavailable: 0` 留著繼續服務，rollout 停在那裡直到逾時，不會自動回滾。個別檔案解析失敗時 exporter 現在略過該檔、照常 ready；這在部署前已由第 1 件事擋下。
 7. **舊切片保留一段寬限期再刪。** assembler 給每片加上 label `dynamic-alerting.io/config-shard`，值是名稱的前綴（預設 `threshold-config`）；寬限期（預設 7 天）內、或仍被目前清單引用的不刪，其餘由部署步驟刪除。保留是為了回滾：`helm rollback`（Deployment 由 helm 管，這是主要的回滾方式）與 `kubectl rollout undo` 產生的 pod 都要用舊的 ConfigMap，被刪掉就起不來。
 8. **其他寫入者與讀取者跟著改。** `da-tools patch-config` 不再直接 patch ConfigMap（它不可變、名稱也不固定），改成修改 conf.d 的檔案、經同一條部署流程送出。以固定名稱 `threshold-config` 向 API 讀設定的命令列工具（`batch_diagnose`、`analyze_rule_pack_gaps`、`gitops-check`）改以第 7 件事的 label 列出切片，或直接讀本機的 conf.d。
@@ -100,7 +100,7 @@ Kubernetes 對單一 ConfigMap 的資料上限是 1 MiB。現在整棵 conf.d �
   - 用 helm values 放租戶設定（`thresholdConfig.defaults` 等）的使用者：改成在 conf.d 的 `_defaults.yaml` 寫。repo 自己的 `environments/local`、try-local 與 chart 測試也是這種用法，要一起改。
   - 用 `thresholdConfig.existingConfigMap` 或 kustomize base 的使用者：改用 assembler 產生的清單。
   - 用 `patch-config` 就地改 ConfigMap 的使用者：改成修改 conf.d 的檔案。
-  - 開了 Vector log-projection 的使用者：`logProjection.confd.configMapName` 改成同一份清單。
+  - 開了 Vector log-projection 的使用者：`logProjection.confd.configMapName` 換成 `logProjection.confd.indexName`，並在 threshold-exporter chart 開 `logProjectionReader.enabled`、把 `logProjectionReader.namespace` 設成 Vector release 的 namespace。
 - **`--kustomize-base` 的漂移檢查退役。** 它檢查的是「kustomize 的 `files:` 清單漏了 conf.d 的檔案」；assembler 讀整棵樹，這類漂移不再存在。
 - **超過寬限期的回滾會失敗。** 回滾到一個引用已刪 ConfigMap 的版本時，新 pod 停在建立中，舊 pod 因為 `maxUnavailable: 0` 不會被撤下，服務不中斷，但 rollout 停住。要回滾到更早的版本，先重跑該版本的 assembler 建回 ConfigMap。
 - **單檔上限 512 KiB。** 一個租戶檔超過它時 assembler 拒收；以目前每租戶不到 3 KB 的量，這是設定錯誤而不是容量問題。
@@ -120,6 +120,9 @@ Kubernetes 對單一 ConfigMap 的資料上限是 1 MiB。現在整棵 conf.d �
 | 叢集內的 controller 代為切片（prometheus-operator 的做法） | 多一個要部署與維運的元件；平台目前沒有 operator |
 | assembler 用 Python 寫，以 `kubectl create configmap --dry-run=client -o yaml` 產生 manifest，再逐行補上 label 與 annotation | 列檔、重複租戶判定與 key 規則各有一份 Python 實作，與 exporter 的平行維護；輸出格式取決於客戶機器上的 kubectl 版本，只能產生後再讀回檢查。改呼叫固定版本的 kubectl 也只消除版本差異，前兩件事還在 |
 | 由 kustomize 的 `configMapGenerator` 產生 | 它的 `files:` 清單要手寫、會與 conf.d 漂移；不依大小切片；雜湊後綴傳不到 helm 部署的 Deployment |
+| log-projection 產生器也掛載切片 | projected volume 只能引用 pod 自己 namespace 的 ConfigMap，產生器得搬進 exporter 的 namespace，Vector chart 就要在別人的 namespace 擁有一個工作負載 |
+| 產生器的 Role 依 label 或 `list` 授權 | RBAC 的 `resourceNames` 綁不住會變的名字，也沒有 label 條件；給 `list` 等於讀得到那個 namespace 的每一個 ConfigMap |
+| Vector chart 的 values 也帶一份切片清單 | 每次改設定都得連 Vector 一起升級，漏了就一直讀舊的那一代，舊切片回收後就讀不到 |
 | 由 chart 從 values 渲染切片 | 租戶設定要整份塞進 values，helm 存 release 的 Secret 也受同一個 1 MiB 上限 |
 
 ## 相關
