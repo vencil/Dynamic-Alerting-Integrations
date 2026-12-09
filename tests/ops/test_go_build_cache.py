@@ -438,7 +438,8 @@ def test_the_writer_deletes_an_unrestorable_entry_before_saving() -> None:
     assert not writer_problems(yaml.safe_load(text))
     for old, new in [
         ("        if: steps.go.outputs.unrestorable != ''\n", ""),
-        ("        run: gh cache delete --repo", "        run: echo --repo"),
+        ('          if gh cache delete --repo "$GITHUB_REPOSITORY" "$BROKEN"',
+         '          if echo --repo "$GITHUB_REPOSITORY" "$BROKEN"'),
     ]:
         assert text.count(old) == 1, old
         assert writer_problems(yaml.safe_load(text.replace(old, new))), old
