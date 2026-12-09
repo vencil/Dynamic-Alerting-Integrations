@@ -17,8 +17,8 @@ Held here:
     running exporter).
 
 The garbage collector itself (owners accumulate, the last owner's deletion
-collects) is Kubernetes behaviour; it was measured against
-kube-controller-manager and is recorded in ADR-042, not re-run here.
+collects) is Kubernetes behaviour and is not re-run here; the measurement
+against kube-controller-manager is in the commit that added this file.
 """
 from __future__ import annotations
 
@@ -170,10 +170,50 @@ def test_the_image_is_the_repos_one_kubectl_pin():
     assert (image["repository"], image["tag"]) == (m.group(1), m.group(2))
 
 
+@_needs_helm
+def test_the_init_container_is_restricted():
+    sc = _init(_docs(*_SHARDS))["securityContext"]
+    assert sc["allowPrivilegeEscalation"] is False
+    assert sc["readOnlyRootFilesystem"] is True
+    assert sc["capabilities"] == {"drop": ["ALL"]}
+
+
+def _egress(docs: list[dict]) -> list[dict]:
+    (np,) = [d for d in _of(docs, "NetworkPolicy")
+             if d["metadata"]["name"] == "threshold-exporter-egress"]
+    return np["spec"]["egress"]
+
+
+_API_RULE = {"ports": [{"protocol": "TCP", "port": 443},
+                       {"protocol": "TCP", "port": 6443}]}
+
+
+@_needs_helm
+def test_the_egress_policy_lets_the_init_container_reach_the_api_server():
+    """Without it the chart's own DNS-only egress policy makes every owner
+    write time out, and the feature does nothing."""
+    assert _API_RULE in _egress(_docs(*_SHARDS))
+    narrowed = _egress(_docs(*_SHARDS, "--set",
+                             "shardOwner.apiServerEgress.cidrs={10.0.0.1/32}"))
+    assert {**_API_RULE, "to": [{"ipBlock": {"cidr": "10.0.0.1/32"}}]} in narrowed
+
+
+@_needs_helm
+@pytest.mark.parametrize("args", [
+    [],
+    [*_SHARDS, "--set", "shardOwner.enabled=false"],
+])
+def test_no_api_server_egress_without_the_init_container(args):
+    assert len(_egress(_docs(*args))) == 1   # DNS only
+
+
 # ── the script, against a kubectl stub ──────────────────────────────────────
 
 _STUB = """#!/bin/sh
 echo "$*" >> "$LOG"
+# Every call must bound its wait: a blocked API server must not stall pod start.
+[ "$1" = "--request-timeout=10s" ] || exit 3
+shift
 case "$1" in
   get) [ -n "$GET_UID" ] && { printf '%s' "$GET_UID"; exit 0; }; echo nf >&2; exit 1 ;;
   apply) body=$(cat); echo "$body" >> "$LOG"
@@ -205,11 +245,11 @@ def _run_script(tmp_path: Path, *, hash_: str, uid: str, fail_on: str = ""):
 def test_each_shard_gets_the_replicaset_as_owner(tmp_path):
     proc, log = _run_script(tmp_path, hash_="5d7db765dd", uid="u-1")
     assert proc.returncode == 0, proc.stderr
-    assert log[0] == "get replicaset threshold-exporter-5d7db765dd -o jsonpath={.metadata.uid}"
-    applies = [i for i, line in enumerate(log) if line.startswith("apply")]
+    assert log[0] == "--request-timeout=10s get replicaset threshold-exporter-5d7db765dd -o jsonpath={.metadata.uid}"
+    applies = [i for i, line in enumerate(log) if line.startswith("--request-timeout=10s apply")]
     assert len(applies) == len(_NAMES)
     for i, name in zip(applies, _NAMES):
-        assert log[i] == "apply --server-side --field-manager=da-shard-owner-u-1 -f -"
+        assert log[i] == "--request-timeout=10s apply --server-side --field-manager=da-shard-owner-u-1 -f -"
         body = json.loads(log[i + 1])
         assert body["metadata"] == {"name": name, "ownerReferences": [{
             "apiVersion": "apps/v1", "kind": "ReplicaSet",
@@ -224,9 +264,9 @@ def test_each_shard_gets_the_replicaset_as_owner(tmp_path):
 def test_no_replicaset_means_no_apply_and_a_running_pod(tmp_path, hash_, uid):
     proc, log = _run_script(tmp_path, hash_=hash_, uid=uid)
     assert proc.returncode == 0
-    assert not [line for line in log if line.startswith("apply")], log
+    assert not [line for line in log if " apply " in line], log
     assert "cannot read ReplicaSet" in proc.stderr
-    assert "a rollback to it may find one collected" in proc.stderr
+    assert "a rollback to it may find one missing" in proc.stderr
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX sh script")
@@ -234,6 +274,6 @@ def test_a_failed_apply_is_named_and_the_rest_still_applied(tmp_path):
     proc, log = _run_script(tmp_path, hash_="5d7db765dd", uid="u-1",
                             fail_on=_NAMES[0])
     assert proc.returncode == 0
-    assert len([line for line in log if line.startswith("apply")]) == len(_NAMES)
+    assert len([line for line in log if " apply " in line]) == len(_NAMES)
     assert f"could not add owner threshold-exporter-5d7db765dd to: {_NAMES[0]}" in proc.stderr
     assert _NAMES[1] not in proc.stderr

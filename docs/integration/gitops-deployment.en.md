@@ -322,7 +322,7 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   be patched. A deployment that uses break-glass stays on the single
   ConfigMap (the `da-tools init --deploy kustomize` base) until ADR-042's
   remaining implementation lands.
-- **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`, so shards are kept exactly as far back as a rollback reaches ([ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7). ⚠️ A shard no pod ever mounted (a deploy that failed before its rollout) is never collected: find the ones with the label `dynamic-alerting.io/config-shard` and no `ownerReferences` and delete them by hand. `helm uninstall` takes every shard with it; apply them again before installing anew.
+- **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`, so shards are kept exactly as far back as a rollback reaches ([ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7). ⚠️ A shard no pod ever mounted (a deploy that failed before its rollout) is never collected: find the ones with the label `dynamic-alerting.io/config-shard` and no `ownerReferences` and delete them by hand. Deleting or recreating the Deployment (`helm uninstall`, `kubectl delete`, Argo CD's `Replace=true`) takes every shard with it, the ones in use included; apply them again before it comes back.
 
 ### Method B: Helm values overlay
 

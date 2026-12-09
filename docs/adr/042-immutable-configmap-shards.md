@@ -44,7 +44,7 @@ updated_at: 2026-12-09
 6. **滾動重啟的安全條件。** 維持現在的 `replicaCount: 2`、`maxUnavailable: 0`、`maxSurge: 1` 與 `replicaCount > 1` 時的 PodDisruptionBudget。新 pod 第一次載入失敗時程式結束（現在的行為），pod 反覆重啟、永遠不 ready，舊 pod 因 `maxUnavailable: 0` 留著繼續服務，rollout 停在那裡直到逾時，不會自動回滾。個別檔案解析失敗時 exporter 現在略過該檔、照常 ready；這在部署前已由第 1 件事擋下。
 7. **舊切片由 Kubernetes 的垃圾回收移除，保留的範圍就是回滾的範圍。** assembler 給每片加上 label `dynamic-alerting.io/config-shard`，值是名稱的前綴（預設 `threshold-config`）。exporter 的每個 pod 有一個 init container（在主容器之前跑完的容器），把自己所屬的 ReplicaSet（Deployment 每一版 pod 模板對應的物件）加進它掛載的每個切片的 `ownerReferences`。Kubernetes 的垃圾回收在一個物件的擁有者全部消失後刪掉它，所以一個切片在最後一個掛過它的 ReplicaSet 被 Deployment 的 `revisionHistoryLimit`（預設 10）清掉時跟著消失。`helm rollback`（Deployment 由 helm 管，這是主要的回滾方式）與 `kubectl rollout undo` 都靠留著的 ReplicaSet 起 pod，所以切片留到的範圍與回滾做得到的範圍相同，算的是版數，不是天數。
 
-   寫法：以 server-side apply 寫入，每個 ReplicaSet 用自己的 field manager（`da-shard-owner-<ReplicaSet uid>`），擁有者因此累加；同一個 ReplicaSet 的 pod 重寫是同一筆；部署步驟重新套用切片時不帶 `ownerReferences`，也不會清掉它們。權限：chart 建一個 ServiceAccount，Role 只能 `get` ReplicaSet、只能 `patch` 清單上的那幾個名字，沒有刪除權；token 只掛進 init container，exporter 本身拿不到。init container 出錯時記一行日誌、以 0 結束，不擋 pod 啟動：那些切片少了這個擁有者，仍由其他擁有者留著（沒有擁有者就永遠不刪），代價是之後回滾到這一版時可能找不到。chart 值 `shardOwner.enabled`（預設開）關掉它；只在有切片清單時生效。
+   寫法：以 server-side apply 寫入，每個 ReplicaSet 用自己的 field manager（`da-shard-owner-<ReplicaSet uid>`），擁有者因此累加；同一個 ReplicaSet 的 pod 重寫是同一筆；部署步驟重新套用切片時不帶 `ownerReferences`，也不會清掉它們。權限：chart 建一個 ServiceAccount，Role 只能 `get` ReplicaSet、只能 `patch` 清單上的那幾個名字，沒有刪除權（ReplicaSet 的名字帶雜湊、無法事先列出，所以 `get` 涵蓋該 namespace 的每個 ReplicaSet，讀得到它們的 pod 模板）；token 只掛進 init container，exporter 本身拿不到。chart 的 egress NetworkPolicy 同時對 API server 的埠（`shardOwner.apiServerEgress`，預設 443 與 6443）放行。init container 出錯時記一行日誌、以 0 結束，不擋 pod 啟動：那些切片少了這個擁有者，仍由其他擁有者留著（沒有擁有者就永遠不刪），隨最後一個擁有者消失；之後回滾到這一版，或這一版仍在用時較舊的 ReplicaSet 被清掉（例如調低 `revisionHistoryLimit`）後它新起的 pod，都會找不到，已在跑的容器不受影響。chart 值 `shardOwner.enabled`（預設開）關掉它；只在有切片清單時生效。
 
    例：第 1 版掛 `a`、`b`，第 2 版掛 `b`、`c`，第 3 版掛 `c`、`d`，`revisionHistoryLimit: 1`。第 3 版上線後第 1 版的 ReplicaSet 被清掉，`a` 只屬於它所以被回收，`b` 還屬於第 2 版所以留著；再把上限調成 0，第 2 版被清掉，`b` 跟著被回收；刪掉 Deployment 後全部回收。
 
@@ -108,7 +108,7 @@ Kubernetes 對單一 ConfigMap 的資料上限是 1 MiB。現在整棵 conf.d �
   - 開了 Vector log-projection 的使用者：`logProjection.confd.configMapName` 換成 `logProjection.confd.indexName`，並在 threshold-exporter chart 開 `logProjectionReader.enabled`、把 `logProjectionReader.namespace` 設成 Vector release 的 namespace。
 - **`--kustomize-base` 的漂移檢查退役。** 它檢查的是「kustomize 的 `files:` 清單漏了 conf.d 的檔案」；assembler 讀整棵樹，這類漂移不再存在。
 - **超過 ReplicaSet 保留範圍的回滾會失敗。** 回滾到一個 ReplicaSet 已被清掉的版本時，它掛的切片可能已被回收，新 pod 停在建立中；舊 pod 因為 `maxUnavailable: 0` 不會被撤下，服務不中斷，但 rollout 停住。要回滾到更早的版本，先重跑該版本的 assembler 建回 ConfigMap。調低 `revisionHistoryLimit` 會一併縮短這個範圍。
-- **`helm uninstall` 會帶走所有切片。** 刪掉 Deployment 就刪掉它的 ReplicaSet，切片跟著被回收；重新安裝前要先重新套用切片。
+- **刪除或重建 Deployment 會帶走所有切片。** `helm uninstall`、`kubectl delete`、Argo CD 的 `Replace=true` 都會刪掉 Deployment 與它的 ReplicaSet，切片跟著被回收，連目前這一版在用的也是；Deployment 回來之前要先重新套用切片。
 - **沒被任何 pod 掛過的切片不會被回收。** 部署在 rollout 前就失敗時，新套用的切片沒有擁有者，會一直留著；依 label `dynamic-alerting.io/config-shard` 找出沒有 `ownerReferences` 的手動刪除。init container 出錯只寫在它自己的日誌裡，沒有指標。
 - **單檔上限 512 KiB。** 一個租戶檔超過它時 assembler 拒收；以目前每租戶不到 3 KB 的量，這是設定錯誤而不是容量問題。
 - **GitOps 使用者多一份產物。** 產物進 git 會讓每次改設定多一份生成檔的 diff；換來的是 Argo CD、Flux 不用跑任何外掛，只靠標準 annotation 與 `dependsOn`。

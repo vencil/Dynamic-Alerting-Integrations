@@ -22,7 +22,8 @@ service:
 # (k8s/03-monitoring/network-policies.yaml); a release installed anywhere else
 # got none, so the exporter silently lost its ingress isolation.
 # Ingress: the metrics port only. Egress: DNS only — the exporter reads its
-# mounted ConfigMap and talks to nothing else.
+# mounted ConfigMap and talks to nothing else — plus, with the shard list and
+# shardOwner, the API server ports in shardOwner.apiServerEgress.
 networkPolicy:
   enabled: true
   # true (default): any pod may reach the metrics port; the policy restricts
@@ -200,12 +201,17 @@ thresholdConfig:
 # `kubectl rollout undo` or `helm rollback` can still start pods, counted in
 # generations, not days. Nothing here can delete: the chart's ServiceAccount
 # `threshold-exporter` may `get` ReplicaSets and `patch` the listed shards
-# only. The exporter container itself gets no API token.
+# only. `get` cannot be narrowed to this Deployment's ReplicaSets (their
+# names carry a hash), so the token can read every ReplicaSet's pod template
+# in the namespace. The exporter container itself gets no API token.
 # The init container never fails the pod: on an error it logs and exits 0.
 # Those shards then lack this ReplicaSet as owner: they stay while another
-# ReplicaSet owns them (for good if none does), so a later rollback to this
-# one may find them collected. `helm uninstall` deletes the Deployment and so
-# every shard: apply them again before installing anew.
+# ReplicaSet owns them (for good if none does) and go with the last of them;
+# then a rollback to this one, or a new pod of it if older ReplicaSets are
+# pruned while it is current (revisionHistoryLimit lowered), finds them
+# missing. Deleting or recreating the Deployment (helm uninstall,
+# kubectl delete, Argo CD Replace=true) deletes its ReplicaSets and so every
+# shard: apply them again before it comes back.
 # A shard that no pod ever mounted (a deploy that failed before its rollout)
 # gets no owner either: remove it by its label `dynamic-alerting.io/config-shard`.
 shardOwner:
@@ -217,6 +223,18 @@ shardOwner:
   image:
     repository: alpine/kubectl
     tag: "1.37.3"
+  # Egress the init container needs, added to threshold-exporter-egress when
+  # networkPolicy.enabled (otherwise that policy allows DNS only and every
+  # owner write would time out). Most CNIs judge egress after the
+  # `kubernetes` Service address is rewritten to an API server endpoint, so
+  # the ports are the endpoints' (6443 on kubeadm, 443 on many managed
+  # clusters), not the Service's. cidrs empty: those ports to any address;
+  # set your API server endpoints' CIDRs to narrow it. The rule covers the
+  # whole pod (a NetworkPolicy cannot pick a container); the exporter
+  # container holds no token.
+  apiServerEgress:
+    ports: [443, 6443]
+    cidrs: []
   resources:
     requests:
       cpu: 10m
