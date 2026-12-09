@@ -74,9 +74,11 @@ helm install vector ./helm/vector -n vector \
 #    多租戶（logProjection.enabled，需 metrics.enabled）：log-projection 產生器
 #    （Deployment <vector>-log-projection）經 Kubernetes API 跨 namespace 讀
 #    tenant-api 的 `tenant-api-state` 與 conf.d 的 ConfigMap，不掛載、不複製；
-#    只要設 logProjection.state.namespace / .confd.namespace，chart 會在那兩個
-#    ns 各建一個只 `get` 該 ConfigMap 的 Role，綁給產生器自己的 service
-#    account（§8.2）。Vector 的 service account 不讀任何 ConfigMap。
+#    設 logProjection.state.namespace 後，chart 在那個 ns 建一個只 `get`
+#    該 ConfigMap 的 Role；conf.d 則由 threshold-exporter chart 授權（同一次
+#    安裝開它的 logProjectionReader.enabled、設 .namespace 為本 release 的
+#    ns），它只對自己的索引與所掛的 ConfigMap 授予 `get`。兩者都綁給產生器
+#    自己的 service account（§8.2）。Vector 的 service account 不讀任何 ConfigMap。
 #    全新安裝時，產生器第一次寫入前 Vector Pod 會退出重啟，屬預期。
 #
 #    ⛔ chart 0.10.0（#1288）起 origin split 同時綁「producer 的 namespace」：
@@ -703,8 +705,15 @@ logProjection:
     namespace: tenant-api        # tenant-api 與 tenant-api-state ConfigMap 所在
     # configMapName: tenant-api-state（預設）
   confd:
-    namespace: monitoring        # conf.d ConfigMap 所在
-    # configMapName: threshold-config（預設；單一的扁平 ConfigMap，還不讀 ADR-042 的切片）
+    namespace: monitoring        # threshold-exporter release 所在
+    # indexName: threshold-config-index（預設；須等於 exporter chart 的 logProjectionReader.indexName）
+```
+
+```yaml
+# helm/threshold-exporter values（同一次安裝）
+logProjectionReader:
+  enabled: true
+  namespace: vector              # helm/vector release 所在
 ```
 
 ```yaml
@@ -716,7 +725,7 @@ tenants:
 
 **運作**：chart 把 Vector 設定 render 成**樣板**（ConfigMap key `vector-template.yaml`），租戶相關的部分是佔位符：`__DA_ACCOUNT_MAP__`（租戶 → AccountID）、`__DA_VISIBLE_MAP__`（租戶 → 自選欄位），加上 `__DA_CONFIG_HASH__`（設定的雜湊）。元件不隨租戶增減。chart 0.16.0 以前的樣板帶 `__DA_ACCOUNT_ID__`（每租戶一個 sink），產生器一律拒收（`log-projection render` rc 1、`run` 沿用上一份設定），chart 與產生器映像要一起升。產生器是 Vector release namespace 裡的單副本 Deployment `<vector>-log-projection`（strategy `Recreate`），跑 tenant-api 的 `log-projection run`，樣板以 `<vector>-config` 掛進它的 Pod：
 
-1. 每 `logProjection.generator.interval`（預設 30s）經 Kubernetes API **唯讀**讀帳本、可見度紀錄（state ConfigMap）與 conf.d（conf.d ConfigMap）。權限是 chart 在兩個 namespace 各建的 Role：`get`，`resourceNames` 綁定那一個 ConfigMap，以跨 namespace 的 RoleBinding 給**產生器自己的** service account（`<vector>-log-projection`）。三份輸入各由唯一的讀者判讀：帳本 `account.Parse`、可見度 `logvis.Parse`／`logvis.Validate`、conf.d 用 exporter 的載入器。
+1. 每 `logProjection.generator.interval`（預設 30s）經 Kubernetes API **唯讀**讀帳本、可見度紀錄（state ConfigMap）與 conf.d。權限都是 `get`、`resourceNames` 綁定名字的 Role，以跨 namespace 的 RoleBinding 給**產生器自己的** service account（`<vector>-log-projection`）：state 那一份由 vector chart 建；conf.d 那一份由 threshold-exporter chart 建（`logProjectionReader`），因為 ADR-042 的切片名字隨內容變、只有掛載它們的那張 chart 寫得出來。產生器先讀 exporter 的索引 ConfigMap（`logProjection.confd.indexName`，鍵 `configmaps.json`，所掛名字的 JSON 陣列），再逐一讀清單上的 ConfigMap、合併後依 exporter 的路徑編碼還原成 conf.d 樹；同一個 key 出現在兩份 ConfigMap 裡時拒絕。三份輸入各由唯一的讀者判讀：帳本 `account.Parse`、可見度 `logvis.Parse`／`logvis.Validate`、conf.d 用 exporter 的載入器。
 2. 填佔位符（只填資料；VRL 與路由條件全在 chart 裡），寫進本 namespace 的輸出 ConfigMap `<vector>-projection`：data key `vector.yaml`（設定）、`accounts.json`（號碼紀錄，見下）與註記 `dynamic-alerting.io/log-projection-config-hash`，一次 Update。Update 帶著讀到的 resourceVersion（compare-and-swap）：讀取後有別人改過，API server 拒絕這次寫入（`da_log_projection_write_failures_total`）。結果與已存的相同就不寫。產生器對這個 ConfigMap 只有 `get`／`update`，沒有 list、watch、create、delete。chart render 這個 ConfigMap 時**不帶 data**（只有 metadata），所以 `helm upgrade`／GitOps sync 不會蓋掉產生器的內容。
 3. 每個 Vector Pod 把 `<vector>-projection` 整個掛成 `/etc/vector` 目錄（⛔ 不用 subPath：subPath 掛的檔永遠不更新），以 `--config /etc/vector/vector.yaml --watch-config --watch-config-method=poll --watch-config-poll-interval-seconds=<logProjection.watchPollIntervalSeconds>`（預設 15）跑。kubelet 換 ConfigMap 掛載時是切換 `..data` 符號連結，inotify（Vector 預設的監看方式）看不到，poll 看得到（Vector 0.62.0 實測）。生效時間 ≈ 產生器間隔 + kubelet 同步 ConfigMap（約 1 分鐘）+ 一次 poll。
 4. 確認載入靠雜湊：產生器把設定的 SHA-256 前 16 個 hex 填進 `__DA_CONFIG_HASH__`；每個 Vector Pod 以 `static_metrics` source 輸出 `vector_projection_config_info{config_hash}`，產生器輸出 `da_log_projection_config_info{config_hash}`。新設定無效時 Vector `reload aborted`、**繼續跑舊設定**，那個 Pod 就一直回報舊的雜湊（§8.9.4）。所以 `logProjection.enabled` 需要 `metrics.enabled`，沒開 render 失敗。
@@ -731,7 +740,7 @@ Vector 的 service account 只讀 `kubernetes_logs` 需要的 pods／namespaces�
 >
 > 預設 `logProjection.enabled: false` → 投影**整個關閉**，ConfigMap 的 `vector.yaml` 照常 render、Vector 直接載入（不 render 任何 `tenant_project`／`tenant_valid`／`tenant_fair`／`vl_tenant`，沒有產生器、沒有輸出 ConfigMap）。
 
-> ⚠️ **權限的實際範圍**：Role 只能限到 ConfigMap、限不到 key，所以產生器讀得到整份 `tenant-api-state` 與整份 conf.d ConfigMap（conf.d 可能含 SMTP 密碼與 webhook URL）。這正是產生器獨立成 Deployment、用自己 service account 的原因：這份讀取權限只在產生器的 Pod 上，Vector DaemonSet 的 Pod 沒有。
+> ⚠️ **權限的實際範圍**：Role 只能限到 ConfigMap、限不到 key，所以產生器讀得到整份 `tenant-api-state` 與 exporter 所掛的每一份 conf.d ConfigMap（conf.d 可能含 SMTP 密碼與 webhook URL）。這正是產生器獨立成 Deployment、用自己 service account 的原因：這份讀取權限只在產生器的 Pod 上，Vector DaemonSet 的 Pod 沒有。
 
 > **版號**：產生器用 tenant-api 的映像（`logProjection.generator.image`），讓帳本與可見度紀錄由 tenant-api 自己的解析函式讀。開 `logProjection.enabled` 時 `tag`（或 `digest`）**必填**：chart 從 repo 安裝、預設值就是會被拉的映像，所以在含 `log-projection` 的 tenant-api 版本發布前 chart 不給預設 tag，沒設就 render 失敗（[#4483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4483)）。tag 不必跟著每次 tenant-api 發版走，只有產生器或紀錄格式改變時才需要動；版本落差時產生器拒收（上面第一條），並由 `LogProjectionInputUnreadable` 告警。
 
@@ -874,7 +883,11 @@ kubectl get configmap tenant-api-state -n <tenant-api-ns>
 # RBAC：Role 與 RoleBinding 在對的 namespace、綁到產生器的 service account
 kubectl auth can-i get configmap/tenant-api-state -n <tenant-api-ns> \
   --as=system:serviceaccount:<vector-ns>:<vector>-log-projection
-# confd：同上換成 logProjection.confd；conf.d 有檔解析不了時，exporter 的 ConfigParseFailure 也會響
+# confd：索引在嗎？它列的每個 ConfigMap 都在嗎？（exporter 的 logProjectionReader 要開）
+kubectl get configmap threshold-config-index -n <exporter-ns> -o jsonpath='{.data.configmaps\.json}'
+kubectl auth can-i get configmap/threshold-config-index -n <exporter-ns> \
+  --as=system:serviceaccount:<vector-ns>:<vector>-log-projection
+#   conf.d 有檔解析不了時，exporter 的 ConfigParseFailure 也會響
 # output：輸出 ConfigMap <vector>-projection 由 chart 建立，不存在代表名稱或 namespace 錯；
 #   存在但 accounts.json 損壞或不見時，先查誰改過它（kubectl get configmap <vector>-projection -n <ns> -o yaml）
 ```

@@ -1,0 +1,74 @@
+{{- /*
+ADR-021 / ADR-042: what the Vector chart's log-projection generator needs to
+read this release's conf.d from its own namespace. The generator reads
+through the Kubernetes API (a projected volume cannot reach across
+namespaces), and the ConfigMaps' names change with their content, so a Role
+in the Vector chart could not name them. This chart can: it renders the
+index and the Role from the one list its Deployment mounts
+(threshold-exporter.configMaps, or the single ConfigMap without it), in the
+same `helm upgrade`. The generator takes the index once per read, then each
+ConfigMap it names.
+
+Between the Role and the index changing, a read may be refused once: the
+generator writes nothing that round and the last config stays in force.
+*/}}
+{{- $r := .Values.logProjectionReader | default dict }}
+{{- if $r.enabled }}
+{{- $ns := required "logProjectionReader.namespace is required when logProjectionReader.enabled: the namespace the Vector chart (its log-projection generator) is installed in" $r.namespace }}
+{{- $sa := required "logProjectionReader.serviceAccount is required when logProjectionReader.enabled: the generator's ServiceAccount (helm/vector: <chart name>-log-projection)" $r.serviceAccount }}
+{{- $index := required "logProjectionReader.indexName is required when logProjectionReader.enabled" $r.indexName }}
+{{- $list := include "threshold-exporter.configMaps" . | fromJsonArray }}
+{{- if not $list }}
+{{- $list = list (include "threshold-exporter.configMapName" .) }}
+{{- end }}
+{{- if has $index $list }}
+{{- fail (printf "logProjectionReader.indexName %q is also a conf.d ConfigMap: name the index something else" $index) }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $index }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: threshold-exporter
+    app.kubernetes.io/component: log-projection-reader
+data:
+  # The order the Deployment mounts them in (tenant-api ConfdIndexKey).
+  configmaps.json: {{ toJson $list | quote }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: threshold-exporter-log-projection-reader
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: threshold-exporter
+    app.kubernetes.io/component: log-projection-reader
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames:
+      - {{ $index | quote }}
+      {{- range $list }}
+      - {{ . | quote }}
+      {{- end }}
+    verbs: ["get"]
+---
+# Cross-namespace: the subject is the generator's ServiceAccount.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: threshold-exporter-log-projection-reader
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: threshold-exporter
+    app.kubernetes.io/component: log-projection-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: threshold-exporter-log-projection-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ $ns }}
+{{- end }}

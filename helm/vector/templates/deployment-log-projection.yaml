@@ -2,7 +2,8 @@
 Tenant log projection generator (ADR-021 §平台副本與租戶副本): tenant-api's
 `log-projection run`, one replica for the whole install. Every `interval` it
 reads the ledger and the visibility records (the state ConfigMap) and conf.d
-(the conf.d ConfigMap) through the Kubernetes API, fills the template
+(the ConfigMaps the threshold-exporter chart's index lists, ADR-042) through
+the Kubernetes API, fills the template
 (configmap.yaml, key vector-template.yaml) and writes the result into the
 output ConfigMap (configmap-log-projection.yaml) — an Update over the version
 it read, so a write never interleaves with another. An input it cannot use
@@ -73,8 +74,8 @@ spec:
             - --state-store=configmap
             - --state-configmap={{ ($lp.state | default dict).configMapName }}
             - --state-namespace={{ ($lp.state | default dict).namespace }}
-            - --confd-configmap={{ ($lp.confd | default dict).configMapName }}
-            - --confd-namespace={{ ($lp.confd | default dict).namespace }}
+            - --confd-index={{ required "logProjection.confd.indexName is required when logProjection.enabled" ($lp.confd | default dict).indexName }}
+            - --confd-namespace={{ required "logProjection.confd.namespace is required when logProjection.enabled: the threshold-exporter release's namespace" ($lp.confd | default dict).namespace }}
             - --interval={{ $gen.interval }}
             - --metrics-addr=:{{ $gen.metricsPort }}
           # Least-privilege: non-root, no capabilities. `required` for the
