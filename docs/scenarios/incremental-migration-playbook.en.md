@@ -2,7 +2,7 @@
 title: "Scenario: Incremental Migration Playbook"
 tags: [scenario, migration, adoption, playbook]
 audience: [platform-engineer, sre]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 
@@ -10,7 +10,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./incremental-migration-playbook.md)
 
-> **v2.9.0** | Related docs: [`migration-guide.md`](../migration-guide.md), [`shadow-monitoring-cutover.md`](shadow-monitoring-cutover.md), [`architecture-and-design.md` §2](../architecture-and-design.md)
+> **v2.10.0** | Related docs: [`migration-guide.md`](../migration-guide.md), [`shadow-monitoring-cutover.md`](shadow-monitoring-cutover.md), [`architecture-and-design.md` §2](../architecture-and-design.md)
 
 ## Overview
 
@@ -23,7 +23,7 @@ Each phase is **independently valuable**—you can stop at any phase without sys
 - Running Prometheus instance (`http://prometheus:9090`)
 - Running Alertmanager (`http://alertmanager:9093`)
 - Kubernetes cluster (Kind, EKS, GKE, etc.)
-- `da-tools` image pushed to private registry or publicly available (`ghcr.io/vencil/da-tools:v2.9.0`)
+- `da-tools` image pushed to private registry or publicly available (`ghcr.io/vencil/da-tools:v2.10.0`)
 - At least one namespace for monitoring (e.g., `monitoring`, `observability`)
 
 ## Migration Timeline (Typical Case)
@@ -68,7 +68,7 @@ da-tools onboard \
   --output-dir rule-audit
 ```
 
-`--rule-files` takes one or more paths (files or directories; a directory is walked recursively for `*.yaml` / `*.yml`), so rule files in several places can all be listed. It expands no glob: for a wildcard leave it unquoted and let the shell expand it; a quoted `'rules.d/*.yaml'` is taken as one path that is not there, rc=2. In a Kubernetes Job the `args` do not go through a shell, so give a directory. ⚠️ The v2.9.0 image still takes the value as one glob and one value only, and a directory selects no file there (a WARN, exit code 1); on that image give a quoted glob (`'rules/*.yaml'`) or a single file. <!-- image-caveat: v2.9.0 -->
+`--rule-files` takes one or more paths (files or directories; a directory is walked recursively for `*.yaml` / `*.yml`), so rule files in several places can all be listed. It expands no glob: for a wildcard leave it unquoted and let the shell expand it; a quoted `'rules.d/*.yaml'` is taken as one path that is not there, rc=2. In a Kubernetes Job the `args` do not go through a shell, so give a directory.
 
 **Expected output**: stderr prints a scan summary (`Scanned N file(s), M rule(s) in K group(s)`, how many alert rules are parseable / unparseable, how many recording rules), and these are written:
 - `rule-audit/phase2-rules/migration-plan.csv`: one row per alert rule with metric, threshold, operator, suggested aggregation, and `status` (`perfect` converts directly, `complex` needs a human check, `unparseable` could not be parsed)
@@ -168,7 +168,7 @@ thresholdConfig:
 
 ```bash
 helm upgrade --install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.10.0 \
   -n monitoring -f values-redis.yaml
 ```
 
@@ -277,7 +277,7 @@ da-tools generate-routes \
 
 **Expected output**: `Found 1 tenant(s) with routing config: redis-prod`, then the complete merged `alertmanager.yml`. The generated route matches `tenant="redis-prod"` and sends to the `tenant-redis-prod` receiver, plus two inhibit rules where the tenant's critical suppresses its warning (one for alerts carrying `da_cluster`, one for alerts without it). The tool always generates **every** tenant in conf.d that has `_routing`; generating a single tenant is not implemented yet, and a tenant without `_routing` gets no route.
 
-The generator no longer emits a fragment to paste in yourself: a run without a mode flag is exit 2, and the output is always the complete merged config ([#1211](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1211)). Your legacy config is the source (`--base-config`) and the merged result a separate output: your routes, receivers and inhibit rules in the legacy config are kept as written and the generated ones added; the output cannot be used as a base again. ⚠️ The v2.9.0 image has no `--output-alertmanager`, and its `--apply` and `--output-configmap --base-config` replace `route.routes` whole (every legacy sub-route disappears), so do not merge with that image during dual-run <!-- image-caveat: v2.9.0 -->
+The generator no longer emits a fragment to paste in yourself: a run without a mode flag is exit 2, and the output is always the complete merged config ([#1211](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1211)). Your legacy config is the source (`--base-config`) and the merged result a separate output: your routes, receivers and inhibit rules in the legacy config are kept as written and the generated ones added; the output cannot be used as a base again.
 
 ### Step 2.2: Prepare Dual-Run Configuration
 

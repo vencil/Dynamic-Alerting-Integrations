@@ -2,7 +2,7 @@
 title: "ADR-021: 租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束"
 tags: [adr, federation, multi-tenant, logs, observability, security]
 audience: [platform-engineers, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-021
 tracking_kind: adr

@@ -2,7 +2,7 @@
 title: "ADR-042: Configuration split into immutable ConfigMaps, changed by a rolling restart"
 tags: [adr, architecture, exporter, helm, deployment, conf.d]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 

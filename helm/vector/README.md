@@ -68,7 +68,7 @@ So **narrowing this selector so tenant-api is no longer tailed pages within ~15m
 - Removing tenant-api from the selector **while the canary event is also removed from `evidenceChannel.events`** — then nothing is expected and nothing alerts.
 - Pointing the alert at a reconciler that cannot reach VictoriaLogs at all: a query failure is fail-CLOSED and holds `channel_up` at its previous value, surfacing as `FederationRevocationReconcileStale` rather than as a dead channel. That is deliberate (an outage must not read as "the evidence path is severed"), but it means a *permanently* unreachable store shows up as staleness only.
 
-⚠️ Note on today's state: the two alerts above are currently **firing-by-default**, not quietly green — the reconciler's pinned `da-tools:v2.9.0` image does not yet contain `_federation_revocation_reconciler.py` (registered in the #1240 image-pin EXEMPTIONS; the fix is the next `tools/v*` release), so `ReconcileStale` fires. The silent false-green is what appears **after** that is fixed, which is exactly what the canary is here to prevent.
+⚠️ The reconciler's image must contain `_federation_revocation_reconciler.py` (da-tools images before `tools/v2.10.0` do not; `check_image_pin_capability.py` verifies the pin). With an image that lacks it, `ReconcileStale` fires instead of anything going quietly green; with a capable one, the silent false-green above is what the canary is here to prevent.
 
 ## Tenant-sanitized projection (ADR-021 §平台副本與租戶副本 — [#609](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/609))
 

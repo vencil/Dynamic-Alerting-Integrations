@@ -2,14 +2,14 @@
 title: "Scenario: Complete Tenant Lifecycle Management"
 tags: [scenario, tenant-lifecycle]
 audience: [all]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Scenario: Complete Tenant Lifecycle Management
 
 > **Language / 語言：** **English (Current)** | [中文](./tenant-lifecycle.md)
 
-> **v2.9.0** | Related docs: [`getting-started/for-platform-engineers.md`](../getting-started/for-platform-engineers.md), [`getting-started/for-tenants.md`](../getting-started/for-tenants.md), [`architecture-and-design.md` §2.1](../architecture-and-design.md)
+> **v2.10.0** | Related docs: [`getting-started/for-platform-engineers.md`](../getting-started/for-platform-engineers.md), [`getting-started/for-tenants.md`](../getting-started/for-tenants.md), [`architecture-and-design.md` §2.1](../architecture-and-design.md)
 
 ## Overview
 
@@ -430,7 +430,7 @@ tar czf archive/db-product-01-offboarding-$(date +%Y%m%d).tar.gz conf.d.archive/
 | **lint_custom_rules.py** | Custom rule validation | `rule-packs/custom/` |
 | **offboard_tenant.py** | Tenant offboarding | `<name> --config-dir conf.d/ --state <tenant-api state show JSON>` (pre-check only by default, `--execute` deletes; without `--state`, or when a record it uses carries a `problem`, `--execute` also needs `--skip-state-check`; no archiving — `cp` first, see 4.1) |
 | **deprecate_rule.py** | Rule offboarding | `rule-name-1 rule-name-2 --config-dir conf.d/ --execute` (without `--config-dir` it points at a path inside the repo) |
-| **onboard_platform.py** | Pre-migration scan | `--alertmanager-config <am.yml> --rule-files <rules-dir> --output-dir migration_input/`(on the v2.9.0 image a directory selects no file: give a quoted glob) <!-- image-caveat: v2.9.0 --> |
+| **onboard_platform.py** | Pre-migration scan | `--alertmanager-config <am.yml> --rule-files <rules-dir> --output-dir migration_input/` |
 | **migrate_rule.py** | Verbatim rule migration | `<legacy-rules.yaml> --tenant <name> --owner <owner> --expiry <YYYY-MM-DD> --output-dir migration_output/` |
 | **validate_migration.py** | Parallel migration test (compares the sets of alerts the legacy and migrated rules fire) | `--mapping migration_output/.migration/mapping/<tenant>.yaml --watch --auto-detect-convergence` |
 | **cutover_tenant.py** | Migration switch | `--tenant <name> --readiness-json file.json --dry-run` |

@@ -2,7 +2,7 @@
 title: "Dynamic Alerting Integrations"
 tags: [overview, introduction]
 audience: [all]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Dynamic Alerting Integrations
@@ -14,7 +14,7 @@ Config-driven multi-tenant alerting platform built on Prometheus `group_left` ve
 > **Managing 100 tenants: from 5,000 hand-written rules → 237 fixed rules.**
 > Tenants write YAML only — no PromQL, and even author their own alerts via parameterized recipes (v2.9.0 **Custom Alerts**). New-tenant **setup** in minutes (for rule-pack-covered metrics), changes in seconds; migrating an existing complex estate (custom exporters / topology metrics) depends on the metric shape — see the [Migration Guide](docs/migration-guide.en.md).
 
-![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/badge/version-v2.9.0-brightgreen) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-16-orange) ![Alerts](https://img.shields.io/badge/alerts-219-red) ![Bilingual](https://img.shields.io/badge/bilingual-102%20pairs-blue)
+![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/badge/version-v2.10.0-brightgreen) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-16-orange) ![Alerts](https://img.shields.io/badge/alerts-219-red) ![Bilingual](https://img.shields.io/badge/bilingual-104%20pairs-blue)
 
 ---
 
@@ -223,6 +223,8 @@ Tri-state mode (Normal / Silent / Maintenance with `expires` auto-expiry) · Fou
 - **Version-Aware Threshold — no false alarms during deploy / rollback**: thresholds follow the running version automatically ([ADR-024](docs/adr/024-version-aware-threshold-via-dimensional-label.en.md) Capability A).
 - **Tenant Federation — unified cross-cluster tenant-query governance without merging data planes** (deployable foundation, not yet GA; [ADR-020](docs/adr/020-tenant-federation.md)).
 - **Write-plane resilience — the self-service write path is production-safe**: no data loss or hangs under high concurrency / forge outages ([ADR-023](docs/adr/023-write-plane-single-writer-invariant.md)).
+- **One reading of a config tree — what the tools see is what production reads**: the exporter, da-guard, tenant-api, the route generator and da-tools share a single parser and key verdict; an unreadable file or an unserved value is always reported, and hierarchical conf.d deploys end to end ([ADR-036](docs/adr/036-single-parser-effective-config.en.md)).
+- **Multi-cluster / HA alert correctness**: every Prometheus carries a `da_cluster` identity, and alerts and severity dedup are judged per (tenant, cluster).
 
 ### Toolchain (da-tools CLI)
 

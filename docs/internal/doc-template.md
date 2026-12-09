@@ -2,7 +2,7 @@
 title: "文件模板規範"
 tags: [internal, dx]
 audience: [all]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 
@@ -35,7 +35,7 @@ lang: zh
 title: "da-tools CLI Reference"
 tags: [cli, reference, da-tools, tools]
 audience: [platform-engineer, sre, devops, tenant]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 ```
@@ -91,7 +91,7 @@ lang: zh
 或以表格形式（較為簡潔）：
 
 ```markdown
-> **v2.9.0** | 適用對象：Platform Engineer、SRE
+> **v2.10.0** | 適用對象：Platform Engineer、SRE
 >
 > 相關文件：[Architecture](./architecture-and-design.md) · [Troubleshooting](./troubleshooting.md)
 ```
@@ -341,7 +341,7 @@ frontmatter 是否存在，由 CI 的 `add_frontmatter.py --check`（`.github/wo
 title: "Your Document Title Here"
 tags: [tag1, tag2]
 audience: [platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 

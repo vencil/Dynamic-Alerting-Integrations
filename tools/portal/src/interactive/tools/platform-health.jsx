@@ -1,6 +1,6 @@
 ---
 title: "Platform Health Dashboard"
-version: v2.9.0
+version: v2.10.0
 lang: en
 dependencies: [
   "platform-health/fixtures/platform-data.js",

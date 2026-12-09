@@ -3,7 +3,7 @@ title: "告警該響之前：從資源飽和到症狀導向的告警設計"
 description: "告警設計入門——該對什麼告警：症狀 vs 原因、四大黃金訊號的不對稱、飽和訊號的正確去處"
 tags: [best-practices, alerting, sre, fundamentals]
 audience: [sre, domain-expert, tenant]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # 告警該響之前：從資源飽和到症狀導向的告警設計

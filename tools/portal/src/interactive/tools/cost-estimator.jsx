@@ -1,6 +1,6 @@
 ---
 title: "Cost Estimator"
-version: v2.9.0
+version: v2.10.0
 lang: en
 dependencies: [
   "cost-estimator/calc.js"

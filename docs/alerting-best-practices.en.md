@@ -3,7 +3,7 @@ title: "Beyond Actionable: From Alert Decisions to the Idempotency Spectrum of A
 description: "Alerting best practices — pushing 'alerts must be actionable' one step downstream: actions must be definable, testable, and safe to re-run"
 tags: [best-practices, alerting, sre, automation]
 audience: [sre, platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Beyond Actionable: From Alert Decisions to the Idempotency Spectrum of Automated Actions

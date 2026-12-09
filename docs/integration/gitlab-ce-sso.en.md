@@ -2,7 +2,7 @@
 title: "GitLab CE SSO Integration Guide"
 tags: [integration, gitlab, sso, oauth2-proxy, oidc]
 audience: [platform-engineer, sre]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 

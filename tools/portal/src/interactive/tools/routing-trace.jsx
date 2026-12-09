@@ -1,6 +1,6 @@
 ---
 title: "Routing Trace Wizard"
-version: v2.9.0
+version: v2.10.0
 lang: en
 dependencies: [
   "routing-trace/routing.js",

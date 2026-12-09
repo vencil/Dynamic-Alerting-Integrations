@@ -2,7 +2,7 @@
 title: "動手實驗：從零到生產告警"
 tags: [scenario, hands-on, lab, adoption, tutorial]
 audience: [platform-engineer, tenant]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 
@@ -10,11 +10,9 @@ lang: zh
 
 > **Language / 語言：** **中文 (Current)** | [English](./hands-on-lab.en.md)
 
-> **v2.9.0** | 預計時間：30–45 分鐘 | 前置需求：已安裝 Docker
+> **v2.10.0** | 預計時間：30–45 分鐘 | 前置需求：已安裝 Docker
 >
 > 相關文件：[GitOps CI/CD 整合指南](gitops-ci-integration.md) · [Tenant 生命週期](tenant-lifecycle.md) · [CLI 參考](../cli-reference.md)
-
-> ⚠️ **版本**：本頁的預期輸出是用 main 上的 da-tools 實測的，比目前的 `ghcr.io/vencil/da-tools:latest`（v2.9.0）新。下一個版本發布前用 `:latest` 照做，會看到五處不同：練習 3 只有 5 項檢查（沒有 `tenant_uniqueness`）；`schema` 另有 7 條 `unknown key … not in defaults`（`jvm_memory`、`kafka_broker_count`、`mysql_threads_running`、`oracle_sessions_active`、`oracle_sessions_active_critical`、`redis_memory_used_bytes`、`redis_memory_used_bytes_critical`）；本頁的 `mysql_connection_usage_percent` 在 v2.9.0 還不存在（那一版是絕對連線數的 `mysql_connections`，#3778），它與它的 `_critical` 也會被列為 unknown key；練習 8 的 `--strict` 在 v2.9.0 不存在，加上去會以結束碼 2 失敗（不加時 domain policy 的 WARN 照樣出現）；v2.9.0 也沒有 `--output-alertmanager`，練習 4 的指令在那裡會失敗。 <!-- image-caveat: v2.9.0 --> <!-- retired-key-mention: mysql_connections -->
 
 > 💡 **想先 1 分鐘看產品跑起來、而不是動手敲 CLI？** → [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)（推薦首站：瀏覽器看 da-portal UI + 真實告警紅燈，不需 K8s；`⏱️ <1 min · 🟢 只需 Docker`）。**本實驗**聚焦**動手跑 da-tools CLI 工作流**（配置 / 路由 / blast radius；`⏱️ 30–45 min · 🟡 中度 (CLI)`）—— 兩者互補、深度不同，不是擇一。
 
@@ -229,7 +227,7 @@ domain_policies:
       max_repeat_interval: 1h
 ```
 
-domain policy 用 `tenants:` 清單指名受約束的租戶。只有檔名是 `_domain_policy.yaml` 時這個區塊才會被讀；在租戶檔裡寫 `_domain_policy: finance` 不會套用任何政策，驗證會在 `routes` 那列報 `unread … (unregistered)`（點名 `_domain_policy`；⚠️ v2.9.0 映像沒有共用鍵判決，用 `:latest` 不會印出這一行 <!-- image-caveat: v2.9.0 -->）；`json_schema` 那列也會因為 `_` 命名空間是封閉的而 FAIL（⚠️ v2.9.0 映像沒有這一列 <!-- image-caveat: v2.9.0 -->）。
+domain policy 用 `tenants:` 清單指名受約束的租戶。只有檔名是 `_domain_policy.yaml` 時這個區塊才會被讀；在租戶檔裡寫 `_domain_policy: finance` 不會套用任何政策，驗證會在 `routes` 那列報 `unread … (unregistered)`（點名 `_domain_policy`）；`json_schema` 那列也會因為 `_` 命名空間是封閉的而 FAIL。
 
 ## 練習 3：驗證所有配置
 
@@ -285,8 +283,6 @@ docker run --rm \
 
 ## Exercise 4: Generate Alertmanager Routes
 
-> ⚠️ 下面的指令需要有 `--output-alertmanager` 的 da-tools；`:latest` 映像（v2.9.0）沒有這個旗標，見本頁開頭的版本說明。 <!-- image-caveat: v2.9.0 -->
-
 ```bash
 mkdir -p .output
 
@@ -317,7 +313,7 @@ Found 5 tenant(s) for severity dedup: prod-kafka, prod-mariadb, prod-oracle, pro
 Written to /data/output/alertmanager.yml (5 routes, 5 receivers, 2 inhibit rules)
 ```
 
-stderr 另有兩行 WARN，在這個練習裡是預期的：本練習沒給 `--base-config`，所以設定合併進內建 placeholder base，它的 root receiver `default` 與 `watchdog-heartbeat` 都沒有接任何通知管道。接你自己的 Alertmanager 時要帶 `--base-config <你自己的 Alertmanager 設定>`——那是來源，不是本工具寫出的 `alertmanager.yml`（產物拿來當 base 會被拒收、結束碼 1），見 [BYO Alertmanager 整合指南 Step 5](../integration/byo-alertmanager-integration.md#step-5-merge-into-alertmanager-configmap)。⚠️ v2.9.0 映像沒有 `--output-alertmanager`（`:latest` 在下一版發布前仍是它）；用那顆映像時拿掉 `--output-alertmanager`，它輸出的是只含租戶路由的片段 <!-- image-caveat: v2.9.0 -->
+stderr 另有兩行 WARN，在這個練習裡是預期的：本練習沒給 `--base-config`，所以設定合併進內建 placeholder base，它的 root receiver `default` 與 `watchdog-heartbeat` 都沒有接任何通知管道。接你自己的 Alertmanager 時要帶 `--base-config <你自己的 Alertmanager 設定>`——那是來源，不是本工具寫出的 `alertmanager.yml`（產物拿來當 base 會被拒收、結束碼 1），見 [BYO Alertmanager 整合指南 Step 5](../integration/byo-alertmanager-integration.md#step-5-merge-into-alertmanager-configmap)。
 
 第二次執行（`--validate`）：
 
@@ -442,5 +438,5 @@ cd ~ && rm -rf ~/da-lab
 
 ---
 
-**文件版本：** v2.9.0
+**文件版本：** v2.10.0
 **維護者：** Platform Engineering Team

@@ -2,7 +2,7 @@
 title: "Shadow Monitoring SRE SOP"
 tags: [migration, shadow-monitoring, sop]
 audience: [sre, platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Shadow Monitoring SRE SOP
@@ -11,7 +11,7 @@ lang: en
 >
 > **Audience**: SRE / Platform Engineer / DevOps
 > **Prerequisites**: Completed `da-tools migrate` conversion with the legacy rules and the migrated rules running simultaneously in Prometheus
-> **Note**: the current `da-tools migrate` migrates rules verbatim (alerts carry `da_migrated: "true"`) and its migration mapping is `.migration/mapping/<tenant>.yaml`; `da-tools validate` reads that mapping and compares the sets of alerts each side fires ([#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)). The numeric comparison (`--old` / `--new`, `prefix-mapping.yaml`, `--tolerance`) is removed. The cutover of §7 is the conf.d's `_routing_migrated: active` plus re-generated routes (the earlier migrate's `migration_status: shadow` label is no longer used). ⚠️ The v2.9.0 image still has the old, numeric validate; this SOP's validate commands do not apply on that image. <!-- image-caveat: v2.9.0 -->
+> **Note**: the current `da-tools migrate` migrates rules verbatim (alerts carry `da_migrated: "true"`) and its migration mapping is `.migration/mapping/<tenant>.yaml`; `da-tools validate` reads that mapping and compares the sets of alerts each side fires ([#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)). The numeric comparison (`--old` / `--new`, `prefix-mapping.yaml`, `--tolerance`) is removed. The cutover of §7 is the conf.d's `_routing_migrated: active` plus re-generated routes (the earlier migrate's `migration_status: shadow` label is no longer used).
 > **Tools**: `da-tools validate` (`--watch` continuous mode / single-run mode), `da-tools diagnose` (health checks)
 
 ---
@@ -83,8 +83,6 @@ Output includes p50/p90/p95/p99 statistics and threshold suggestions in CSV form
 
 ## 3. Launch Shadow Monitoring
 
-⚠️ The validate in this section's `ghcr.io/vencil/da-tools:v2.9.0` image is still the numeric comparison and cannot read `.migration/mapping/<tenant>.yaml`; until the next image is released, run it from the repo as `python3 scripts/tools/ops/validate_migration.py` (the same arguments). <!-- image-caveat: v2.9.0 -->
-
 ### 3.1 Local Port-Forward (Development/Small Environments)
 
 ```bash
@@ -92,7 +90,7 @@ kubectl port-forward svc/prometheus 9090:9090 -n monitoring &
 
 docker run --rm --network=host \
   -v $(pwd)/migration_output:/data:ro \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   validate --mapping /data/.migration/mapping/db-a.yaml \
   --prometheus http://localhost:9090 \
   --watch --interval 300 --rounds 4032
@@ -110,8 +108,6 @@ docker run --rm --network=host \
 
 ### 3.2 K8s Job (Recommended for Production)
 
-⚠️ The Job below uses the v2.9.0 image, whose validate is still the numeric comparison and cannot read the new migration mapping; until the next image is released, do not deploy this Job: run §3.1's `python3 scripts/tools/ops/validate_migration.py … --watch` from the repo on a machine that reaches Prometheus. <!-- image-caveat: v2.9.0 -->
-
 ```yaml
 apiVersion: batch/v1
 kind: Job
@@ -123,7 +119,7 @@ spec:
     spec:
       containers:
         - name: validator
-          image: ghcr.io/vencil/da-tools:v2.9.0
+          image: ghcr.io/vencil/da-tools:v2.10.0
           env:
             - name: PROMETHEUS_URL
               value: http://prometheus.monitoring.svc.cluster.local:9090
@@ -288,7 +284,7 @@ docker run --rm --network=host --user $(id -u):$(id -g) \
   -v $(pwd)/validation_output:/data:ro \
   -v $(pwd)/conf.d:/work/conf.d -w /work \
   -e PROMETHEUS_URL=http://localhost:9090 \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   cutover --readiness-json /data/cutover-readiness.json \
     --tenant db-a --config-dir conf.d --dry-run
 
@@ -320,14 +316,14 @@ docker run --rm --network=host --user $(id -u):$(id -g) \
   -v $(pwd)/validation_output:/data:ro \
   -v $(pwd)/conf.d:/work/conf.d -w /work \
   -e PROMETHEUS_URL=http://localhost:9090 \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   cutover --readiness-json /data/cutover-readiness.json --tenant db-a --config-dir conf.d
 
 # Step 3: re-generate the routes with the command step 4 printed (or GitOps' --output-configmap):
 #   until then, db-a's migrated alerts still go to migrated-alerts-shadow, which notifies no one
 docker run --rm -it --network=host \
   -v $(pwd)/conf.d:/work/conf.d:ro -w /work \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   generate-routes --config-dir conf.d --apply --namespace monitoring
 
 # Step 4: Batch cutover multiple tenants (one at a time; re-generate the routes once all are done)
@@ -336,11 +332,10 @@ for tenant in db-a db-b db-c; do
     -v "$(pwd)/validation_output/$tenant":/data:ro \
     -v $(pwd)/conf.d:/work/conf.d -w /work \
     -e PROMETHEUS_URL=http://localhost:9090 \
-    ghcr.io/vencil/da-tools:v2.9.0 \
+    ghcr.io/vencil/da-tools:v2.10.0 \
     cutover --readiness-json /data/cutover-readiness.json --tenant "$tenant" --config-dir conf.d
 done
 ```
-<!-- image-caveat: v2.9.0 — the v2.9.0 image's cutover has no --config-dir; its steps 3 and 4 are still kubectl label … migration_status- -->
 
 `--config-dir` takes the conf.d root. Step 3 writes into the one tenant file that declares the tenant (the generator merges a root platform file's `tenants:` first and the tenant's own file over it); the root platform file is not changed. No such file, two or more files declaring the tenant, or a write da-guard refuses: exit code 2 before any `kubectl` step, named, nothing written. When a `kubectl` step fails, no answer from the cluster (it cannot be reached, it does not accept the credentials, the kubeconfig cannot be used) or an answer that is RBAC refusing the identity is exit code 2 (the caller's environment, as an unreachable Prometheus is); a refusal the cluster answered with (an admission webhook or a ValidatingAdmissionPolicy, even with a 403; a 5xx) is exit code 1 (except a VAP that denies with `reason: Unauthorized`: `kubectl` prints it as `You must be logged in`, which cannot be told from a rejected credential, so it is `2`). Both print the step that failed and the rollback pointer ([#4621](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4621)). A readiness is one tenant's, so a batch cutover takes one `cutover-readiness.json` per tenant.
 
@@ -371,19 +366,17 @@ kubectl delete job shadow-monitor -n monitoring
 
 # 4. Re-generate the Alertmanager routes: only then do db-a's migrated alerts leave migrated-alerts-shadow
 docker run --rm -it --network=host -v $(pwd)/conf.d:/work/conf.d:ro -w /work \
-  ghcr.io/vencil/da-tools:v2.9.0 generate-routes --config-dir conf.d --apply
+  ghcr.io/vencil/da-tools:v2.10.0 generate-routes --config-dir conf.d --apply
 
 # 5. Verify alerts fire normally after cutover
-docker run --rm --network=host ghcr.io/vencil/da-tools:v2.9.0 \
+docker run --rm --network=host ghcr.io/vencil/da-tools:v2.10.0 \
   check-alert MariaDBHighConnections db-a
 
 # 6. Full tenant health check
-docker run --rm --network=host ghcr.io/vencil/da-tools:v2.9.0 diagnose db-a
+docker run --rm --network=host ghcr.io/vencil/da-tools:v2.10.0 diagnose db-a
 ```
 
 ### 7.2 Rollback (If Issues Occur)
-
-⚠️ The re-validation command below uses the v2.9.0 image; until the next image is released, run it from the repo as §3.1 does, `python3 scripts/tools/ops/validate_migration.py`, with `--mapping` given the host path `migration_output/.migration/mapping/db-a.yaml` (`/data/...` is the path inside the container), the other arguments the same. <!-- image-caveat: v2.9.0 -->
 
 ```bash
 # 1. Restore old Recording Rules (if original YAML preserved)
@@ -392,12 +385,12 @@ kubectl apply -f old-recording-rules.yaml
 # 2. Send the migrated alerts back to the shadow route: set the tenant file's `_routing_migrated`
 #    back to `shadow` (or delete the line: absent is shadow), then re-generate the routes
 docker run --rm -it --network=host -v $(pwd)/conf.d:/work/conf.d:ro -w /work \
-  ghcr.io/vencil/da-tools:v2.9.0 generate-routes --config-dir conf.d --apply
+  ghcr.io/vencil/da-tools:v2.10.0 generate-routes --config-dir conf.d --apply
 
 # 3. Restart Shadow Monitor
 docker run --rm --network=host \
   -v $(pwd)/migration_output:/data:ro \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   validate --mapping /data/.migration/mapping/db-a.yaml \
   --prometheus http://localhost:9090 \
   --watch --interval 300 --rounds 4032
@@ -412,7 +405,7 @@ rm -rf validation_output/
 
 # Batch deprecate custom_ prefix rules no longer needed
 docker run --rm --user $(id -u):$(id -g) \
-  -v $(pwd)/conf.d:/data/conf.d ghcr.io/vencil/da-tools:v2.9.0 \
+  -v $(pwd)/conf.d:/data/conf.d ghcr.io/vencil/da-tools:v2.10.0 \
   deprecate custom_mysql_connections custom_mysql_replication_lag \
   --config-dir /data/conf.d --execute
 ```

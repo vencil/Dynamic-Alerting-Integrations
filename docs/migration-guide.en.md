@@ -2,7 +2,7 @@
 title: "Migration Guide — From Traditional Monitoring to Dynamic Alerting Platform"
 tags: [migration, getting-started]
 audience: [tenant, devops, platform-engineer, sre]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Migration Guide — From Traditional Monitoring to Dynamic Alerting Platform
@@ -83,10 +83,10 @@ Install the toolkit before starting. Three delivery paths (Docker / static binar
 
 ```bash
 # Path A: Docker pull from ghcr.io (simplest)
-docker pull ghcr.io/vencil/da-tools:v2.9.0
+docker pull ghcr.io/vencil/da-tools:v2.10.0
 
 # Path B: Download a static binary to PATH
-curl -fsSLo da-guard.tar.gz https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/tools/v2.9.0/da-guard-linux-amd64.tar.gz
+curl -fsSLo da-guard.tar.gz https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/tools/v2.10.0/da-guard-linux-amd64.tar.gz
 tar xzf da-guard.tar.gz && sudo install -m 0755 da-guard-linux-amd64 /usr/local/bin/da-guard
 ```
 
@@ -97,7 +97,7 @@ Full command set, hash verification, air-gapped flow, cosign keyless verificatio
 For enterprises with mature monitoring stacks, `da-tools onboard` **reverse-analyzes** Alertmanager / Prometheus rules / scrape config and produces a migration plan (skip this step if you have no existing monitoring):
 
 - Alertmanager (`--alertmanager-config`) → `phase1-routing/routing-summary.csv` (a routing summary per tenant route), a `.onboard/conf.d/<tenant>.yaml` routing snippet, plus `onboard-hints.json` (when tenant routes are found)
-- Rule files (`--rule-files <file-or-dir>...`; on the v2.9.0 image a directory selects no file, so give a quoted glob <!-- image-caveat: v2.9.0 -->) → `phase2-rules/migration-plan.csv` (per alert rule `status`: `perfect` / `complex` / `unparseable`) and `.onboard/conf.d/_defaults.yaml` (suggested platform defaults)
+- Rule files (`--rule-files <file-or-dir>...`) → `phase2-rules/migration-plan.csv` (per alert rule `status`: `perfect` / `complex` / `unparseable`) and `.onboard/conf.d/_defaults.yaml` (suggested platform defaults)
 - Scrape config (`--scrape-config`) → `.onboard/`: `scrape-analysis.yaml` and a `<job>-relabel-suggestion.yaml` per job
 
 Full flags, output conditions and exit codes: [`cli-reference.md#onboard`](cli-reference.md#onboard). `onboard-hints.json` feeds `scaffold --from-onboard`; rule migration is `migrate`, which reads the old rule files directly.
@@ -118,7 +118,7 @@ The three ConfigMap injection paths (Helm / kubectl / GitOps): [threshold-export
 
 Teams with legacy Prometheus alert rules use `migrate` to move one tenant's rules **verbatim** into migrated rules (PromQL is read into Prometheus' own parse tree; a rule file its parser refuses ends the run with rc 2 — there is no fallback):
 
-⚠️ The v2.9.0 image still ships the old conversion engine (`custom_` keys and the three-piece set); until the next da-tools image is released, run the new engine from a repo checkout. It needs three Go binaries: `da-read` (`promql-pin` pins the selectors), `da-guard` (judges the output directory before writing) and `da-crdecode` (lints its own output); `make da-read-build da-guard-build da-crdecode-build` builds them into `.build/`, and environment variables point the tool at them (every example below runs this way, from the repo root) <!-- image-caveat: v2.9.0 -->
+Run from a repo checkout, the tool needs three Go binaries: `da-read` (`promql-pin` pins the selectors), `da-guard` (judges the output directory before writing) and `da-crdecode` (lints its own output); `make da-read-build da-guard-build da-crdecode-build` builds them into `.build/`, and environment variables point the tool at them (every example below runs this way, from the repo root; the da-tools image bundles all three).
 
 ```bash
 make da-read-build da-guard-build da-crdecode-build
@@ -147,7 +147,7 @@ Engine details (the injection table, recording rules migrated along, refusals): 
 
 Three deployment options:
 
-- **Option A (Recommended)**: OCI Registry — `helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 -n monitoring -f values-override.yaml`
+- **Option A (Recommended)**: OCI Registry — `helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version 2.10.0 -n monitoring -f values-override.yaml`
 - **Option B**: Local build — `docker build` + `kind load` + `make component-deploy`
 - **Option C**: Operator CRD path — `da-tools operator-generate` produces PrometheusRule / ServiceMonitor, replacing ConfigMap mounting; alert routing is produced by `generate-routes` and loaded through the Alertmanager CR's `configSecret` (suitable when kube-prometheus-stack is already installed)
 
@@ -177,7 +177,7 @@ da-tools generate-routes --config-dir conf.d/ --output-alertmanager \
 da-tools generate-routes --config-dir conf.d/ --apply --yes
 ```
 
-The output modes merge the generated routing into your own config (`--base-config`, the source) and emit a separate output: your own routes, receivers and inhibit rules are kept; when conf.d changes, run it again on the same source, never with the output as the base (its `tenant-*` receivers are refused, exit 1); a run without a mode flag is exit 2. ⚠️ The v2.9.0 image has no `--output-alertmanager` and prints a fragment when no mode flag is given <!-- image-caveat: v2.9.0 -->
+The output modes merge the generated routing into your own config (`--base-config`, the source) and emit a separate output: your own routes, receivers and inhibit rules are kept; when conf.d changes, run it again on the same source, never with the output as the base (its `tenant-*` receivers are refused, exit 1); a run without a mode flag is exit 2.
 
 The platform enforces guardrails on timing parameters (`group_wait` 5s–5m, `group_interval` 5s–5m, `repeat_interval` 1m–72h); out-of-range values are auto-clamped.
 

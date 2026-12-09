@@ -2,14 +2,14 @@
 title: "GitOps Deployment Guide"
 tags: [gitops, deployment, ci-cd]
 audience: [platform-engineer, devops]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # GitOps Deployment Guide
 
 > **Language / 語言：** **English (Current)** | [中文](gitops-deployment.md)
 
-> **Version**: v2.9.0
+> **Version**: v2.10.0
 > **Audience**: Platform Engineers, DevOps, SREs
 > **Prerequisite**: [BYO Prometheus Integration Guide](byo-prometheus-integration.md)
 
@@ -156,7 +156,7 @@ It can also be called without make (the da-tools image ships
 --out-dir <dir> [--name threshold-config] [--namespace monitoring]`.
 `--out-dir` may not be inside `--config-dir` (the next run would read
 `configmaps.yaml` as a config file); below a `.`-prefixed directory there it
-may. ⚠️ The v2.9.0 image's da-guard has no `confd-split` <!-- image-caveat: v2.9.0 -->; use the next image, or build it from this checkout.
+may.
 
 ⚠️ **da-guard is required**: in a checkout of this repo, `make` builds one
 into `.build/da-guard` when `DA_GUARD_BINARY` is unset (Go needed); or run
@@ -327,7 +327,7 @@ the make layer** — for it, call `da-tools guard confd-split` (or
 
 ```bash
 helm upgrade threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.10.0 \
   -n monitoring \
   -f values-override.yaml
 ```
@@ -344,7 +344,7 @@ python3 scripts/tools/ops/generate_alertmanager_routes.py \
   -o deploy/alertmanager-configmap.yaml
 ```
 
-The `alertmanager.yml` inside the ConfigMap always goes to Alertmanager's own config loader (`da-read`) first; its rejection exits 1 and `-o` is not written, whether or not `amtool` is on PATH (#2219, #3689, #3793). The da-tools image bundles `da-read`. ⚠️ The v2.9.0 image has no `da-read` <!-- image-caveat: v2.9.0 -->
+The `alertmanager.yml` inside the ConfigMap always goes to Alertmanager's own config loader (`da-read`) first; its rejection exits 1 and `-o` is not written, whether or not `amtool` is on PATH (#2219, #3689, #3793). The da-tools image bundles `da-read`.
 
 The resulting YAML is applied with `kubectl apply --server-side`, or auto-synced by ArgoCD/Flux (a client-side `kubectl apply -f` stores the whole object in the `last-applied-configuration` annotation, so a large ConfigMap hits Kubernetes' annotation limit; the generator WARNs when it is over. In Argo CD, turn on the `ServerSideApply=true` sync option). Use together with Method A (threshold-config) to achieve complete GitOps closure for threshold-exporter and Alertmanager configuration.
 

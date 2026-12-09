@@ -1,6 +1,6 @@
 ---
 title: "Migration ROI Calculator"
-version: v2.9.0
+version: v2.10.0
 lang: en
 dependencies: [
   "migration-roi-calculator/calc.js",

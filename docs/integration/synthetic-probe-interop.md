@@ -2,7 +2,7 @@
 title: "合成探測對接 (Synthetic-Probe Interop) — 用你現有的探測器驗證端到端投遞"
 tags: [integration, alerting, synthetic-probe, alertmanager]
 audience: [platform-engineer, sre]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # 合成探測對接 (Synthetic-Probe Interop)

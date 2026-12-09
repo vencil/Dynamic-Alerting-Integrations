@@ -2,7 +2,7 @@
 title: "ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定"
 tags: [adr, architecture, exporter, helm, deployment, conf.d]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-042
 tracking_kind: adr

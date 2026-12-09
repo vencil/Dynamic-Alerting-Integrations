@@ -2,7 +2,7 @@
 title: "ADR-027: tenant-api establishes caller identity only inside its own pod; human identity is never relayed over the network"
 tags: [adr, security, tenant-api, identity, rbac, GHSA-3g2h-rf85-5rrv]
 audience: [platform-engineers, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 

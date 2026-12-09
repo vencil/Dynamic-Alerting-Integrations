@@ -38,7 +38,7 @@ purpose: |
 // VERSION file. This side cannot read that file, so the tag is a literal that
 // `bump_docs.py --tools` rewrites at release together with VERSION (its
 // `tools/portal/src/**/*.js` rule) — that bump is what keeps it equal to the CLI.
-const CICD_DEFAULT_DA_TOOLS_IMAGE = 'ghcr.io/vencil/da-tools:v2.9.0';
+const CICD_DEFAULT_DA_TOOLS_IMAGE = 'ghcr.io/vencil/da-tools:v2.10.0';
 
 // ⛔ The threshold-exporter chart version the helm apply step pins (issue 2932).
 // Twin of `THRESHOLD_EXPORTER_CHART_VERSION` in scripts/tools/ops/init_project.py,
@@ -48,7 +48,7 @@ const CICD_DEFAULT_DA_TOOLS_IMAGE = 'ghcr.io/vencil/da-tools:v2.9.0';
 // the da-tools tag above; `bump_docs.py --exporter` rewrites this line at
 // release. Without `--version` the helm step installs whatever chart is newest
 // in the registry on the day it runs.
-const CICD_THRESHOLD_EXPORTER_CHART_VERSION = '2.9.0';
+const CICD_THRESHOLD_EXPORTER_CHART_VERSION = '2.10.0';
 
 // HELM_VERSION in scripts/tools/ops/init_project.py — the helm the generated
 // GitHub apply job installs. Not derived here: section 7 of

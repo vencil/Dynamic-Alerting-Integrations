@@ -24,9 +24,7 @@ GENERATOR CONTAINER (ADR-036 §3, required since #2903) — image {{ .Values.gen
   /conf.d read-only) before every write that changes a conf.d file; only a
   pass is committed. While it does not answer, every such write is refused
   (503 VALIDATOR_UNAVAILABLE); reads keep working.
-  That image MUST ship generator-service. tools/v2.9.0 — the chart's default
-  pin until the next da-tools release raises it — does NOT: set
-  generator.image to an image that does. With generator.image.digest set the
+  That image MUST ship generator-service. With generator.image.digest set the
   digest is what runs: changing only the tag changes nothing, so update (or
   clear) the digest too; both must name an image with generator-service.
   {{- if .Values.generator.policy.existingConfigMap }}
@@ -44,9 +42,8 @@ RECIPE-PREVIEW CONTAINER (ADR-027 §5, #1040) — image {{ .Values.recipePreview
   route returns 503 PREVIEW_UNAVAILABLE and nothing else is affected. While
   the container restarts (an OOM kill, a liveness restart), the whole pod is
   not Ready: Kubernetes counts every container. The image is built by the
-  tools/v* release, and its tag follows generator.image.tag. tools/v2.9.0
-  built NO recipe-preview image: until the next da-tools release, an image
-  that cannot be pulled keeps this pod from becoming Ready (Kubernetes counts
-  every container), so set recipePreview.enabled=false or point
-  recipePreview.image at an image you built.
+  tools/v* release, and its tag follows generator.image.tag. An image that
+  cannot be pulled keeps this pod from becoming Ready (Kubernetes counts every
+  container): if you point recipePreview.image elsewhere, name an image that
+  exists, or set recipePreview.enabled=false.
 {{- end }}

@@ -2,7 +2,7 @@
 title: "Recipe 預覽設計 — 填完當場確認告警會不會觸發"
 tags: [architecture, alerting, custom-alerts, recipe, would-fire, preview, design]
 audience: [platform-engineer, domain-expert, sre]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 parent: architecture-and-design.md
 ---

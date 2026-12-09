@@ -2,14 +2,14 @@
 title: "Scenario: Multi-Domain Hierarchical Configuration — conf.d/ Directory Restructuring (v2.7.0)"
 tags: [scenario, configuration, conf.d, hierarchy, multi-domain]
 audience: [platform-engineer, operator, devops]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Scenario: Multi-Domain Hierarchical Configuration — conf.d/ Directory Restructuring (v2.7.0)
 
 > **Language / 語言：** **English (Current)** | [中文](./multi-domain-conf-layout.md)
 
-> **v2.9.0** | Related docs: [ADR-016 (Architecture Decision)](../adr/016-conf-d-directory-hierarchy-mixed-mode.md), [ADR-017 (Inheritance)](../adr/017-defaults-yaml-inheritance-dual-hash.md)
+> **v2.10.0** | Related docs: [ADR-016 (Architecture Decision)](../adr/016-conf-d-directory-hierarchy-mixed-mode.md), [ADR-017 (Inheritance)](../adr/017-defaults-yaml-inheritance-dual-hash.md)
 
 ## Background and Problem
 
@@ -143,8 +143,7 @@ tenants:
 > `_domain_policy.yaml` allowed in subdirectories and scoped to their subtree; the same
 > tenant id declared in more than one file is a blocking error. Full semantics:
 > [ADR-017 Decision 9](../adr/017-defaults-yaml-inheritance-dual-hash.en.md#9-routing-settings-are-inherited-level-by-level-along-directories).
-> ⚠️ `_routing*` written **inside** a `defaults:` block is still read by nothing. The
-> v2.9.0 image's routing plane reads the top level only <!-- image-caveat: v2.9.0 -->
+> ⚠️ `_routing*` written **inside** a `defaults:` block is still read by nothing.
 >
 > ✅ **`validate_config.py` was made recursive in
 > [PR #1343](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1343)** (conf.d family ticket

@@ -2,7 +2,7 @@
 title: "Synthetic-Probe Interop — verify end-to-end delivery with your own prober"
 tags: [integration, alerting, synthetic-probe, alertmanager]
 audience: [platform-engineer, sre]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Synthetic-Probe Interop

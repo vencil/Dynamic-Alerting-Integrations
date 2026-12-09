@@ -2,7 +2,7 @@
 title: "跨機 A/A 稽核資料集（2026-08）—— ADR-032 的接受依據"
 tags: [audit-report, benchmark, perf-trend, measurement, adr]
 audience: [platform-engineers, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 

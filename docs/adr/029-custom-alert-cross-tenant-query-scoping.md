@@ -2,7 +2,7 @@
 title: "ADR-029: 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後"
 tags: [adr, threshold-exporter, custom-alerts, security, multi-tenant]
 audience: [platform-engineers, security, sre]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-029
 tracking_kind: adr

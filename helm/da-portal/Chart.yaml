@@ -4,9 +4,9 @@ description: Self-Hosted Interactive Tools Portal for the Dynamic Alerting Platf
 type: application
 # version: Helm Chart 版本（隨 Chart 結構/模板變更升級）
 # NB: release-coupled — version MUST equal appVersion (test_helm_portal).
-version: 2.9.0
+version: 2.10.0
 # appVersion: Portal image 版本
-appVersion: "2.9.0"
+appVersion: "2.10.0"
 keywords:
   - dynamic-alerting
   - portal

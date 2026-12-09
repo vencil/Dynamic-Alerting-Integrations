@@ -2,7 +2,7 @@
 title: "Alerting-Plane Self-Liveness — Watchdog + External Dead-Man's-Switch (Operator Guide)"
 tags: [operator, alerting, observability, prometheus, alertmanager, watchdog]
 audience: [platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 

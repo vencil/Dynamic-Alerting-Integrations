@@ -3,7 +3,7 @@ title: "多嚴才算嚴：用 SLO 與錯誤預算決定告警門檻"
 description: "告警最佳實務——該設多嚴、何時吵醒人：SLI/SLO/錯誤預算與 burn-rate 告警的最後一哩"
 tags: [best-practices, alerting, sre, slo]
 audience: [sre, domain-expert, tenant]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # 多嚴才算嚴：用 SLO 與錯誤預算決定告警門檻

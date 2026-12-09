@@ -2,7 +2,7 @@
 title: "Hands-on Lab: From Zero to Production Alerting"
 tags: [scenario, hands-on, lab, adoption, tutorial]
 audience: [platform-engineer, tenant]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 
@@ -10,11 +10,9 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./hands-on-lab.md)
 
-> **v2.9.0** | Estimated time: 30–45 minutes | Prerequisites: Docker installed
+> **v2.10.0** | Estimated time: 30–45 minutes | Prerequisites: Docker installed
 >
 > Related: [GitOps CI/CD Guide](gitops-ci-integration.en.md) · [Tenant Lifecycle](tenant-lifecycle.en.md) · [CLI Reference](../cli-reference.md)
-
-> ⚠️ **Version**: the expected outputs on this page were measured with da-tools from main, which is newer than the current `ghcr.io/vencil/da-tools:latest` (v2.9.0). Until the next release, following along with `:latest` shows five differences: Exercise 3 has only 5 checks (no `tenant_uniqueness`); `schema` shows 7 extra `unknown key … not in defaults` lines (`jvm_memory`, `kafka_broker_count`, `mysql_threads_running`, `oracle_sessions_active`, `oracle_sessions_active_critical`, `redis_memory_used_bytes`, `redis_memory_used_bytes_critical`); `mysql_connection_usage_percent` on this page does not exist yet in v2.9.0 (that release has the absolute-count `mysql_connections`, #3778), so it and its `_critical` are listed as unknown keys too; `--strict` in Exercise 8 does not exist in v2.9.0, so adding it fails with exit code 2 (without it, the domain policy WARN still appears); and v2.9.0 has no `--output-alertmanager`, so the Exercise 4 command fails there. <!-- image-caveat: v2.9.0 --> <!-- retired-key-mention: mysql_connections -->
 
 > 💡 **Want to see the product running in ~1 minute instead of typing CLI commands?** → [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) (recommended first stop: da-portal UI in the browser + a real firing alert, no K8s; `⏱️ <1 min · 🟢 Docker only`). **This lab** focuses on the hands-on **da-tools CLI workflow** (config / routing / blast radius; `⏱️ 30–45 min · 🟡 Medium (CLI)`) — complementary, different depth, not either/or.
 
@@ -234,7 +232,7 @@ domain_policies:
       max_repeat_interval: 1h
 ```
 
-A domain policy names the tenants it constrains in its `tenants:` list. The block is only read from a file named `_domain_policy.yaml`; writing `_domain_policy: finance` in a tenant file applies no policy, and validation reports `unread … (unregistered)` naming `_domain_policy` on the `routes` row (⚠️ the v2.9.0 image has no shared key verdict, so `:latest` does not print this line <!-- image-caveat: v2.9.0 -->); the `json_schema` row also FAILs, since the schema closes the `_` namespace (⚠️ the v2.9.0 image has no such row <!-- image-caveat: v2.9.0 -->).
+A domain policy names the tenants it constrains in its `tenants:` list. The block is only read from a file named `_domain_policy.yaml`; writing `_domain_policy: finance` in a tenant file applies no policy, and validation reports `unread … (unregistered)` naming `_domain_policy` on the `routes` row; the `json_schema` row also FAILs, since the schema closes the `_` namespace.
 
 ## Exercise 3: Validate All Configs
 
@@ -290,8 +288,6 @@ The exit code is `0`: it is non-zero only when a check is `fail` (`1`; `2` for a
 
 ## Exercise 4: Generate Alertmanager Routes
 
-> ⚠️ The command below needs a da-tools build with `--output-alertmanager`; the `:latest` image (v2.9.0) does not have it — see the version note at the top of this page. <!-- image-caveat: v2.9.0 -->
-
 ```bash
 mkdir -p .output
 
@@ -322,7 +318,7 @@ Found 5 tenant(s) for severity dedup: prod-kafka, prod-mariadb, prod-oracle, pro
 Written to /data/output/alertmanager.yml (5 routes, 5 receivers, 2 inhibit rules)
 ```
 
-stderr also carries two WARN lines, expected in this exercise: no `--base-config` is given, so the config is merged into the built-in placeholder base, whose root receiver `default` and `watchdog-heartbeat` are wired to nothing. For your own Alertmanager pass `--base-config <your own Alertmanager config>` — the source, not the `alertmanager.yml` this tool writes (an output passed as the base is refused, exit 1); see [BYO Alertmanager Integration Guide Step 5](../integration/byo-alertmanager-integration.en.md#step-5-merge-into-alertmanager-configmap). ⚠️ The v2.9.0 image has no `--output-alertmanager` (and `:latest` is that image until the next release); with it, drop `--output-alertmanager` and you get a fragment holding only the tenant routing <!-- image-caveat: v2.9.0 -->
+stderr also carries two WARN lines, expected in this exercise: no `--base-config` is given, so the config is merged into the built-in placeholder base, whose root receiver `default` and `watchdog-heartbeat` are wired to nothing. For your own Alertmanager pass `--base-config <your own Alertmanager config>` — the source, not the `alertmanager.yml` this tool writes (an output passed as the base is refused, exit 1); see [BYO Alertmanager Integration Guide Step 5](../integration/byo-alertmanager-integration.en.md#step-5-merge-into-alertmanager-configmap).
 
 Second run (`--validate`):
 
@@ -449,5 +445,5 @@ cd ~ && rm -rf ~/da-lab
 
 ---
 
-**Document version:** v2.9.0
+**Document version:** v2.10.0
 **Maintainer:** Platform Engineering Team

@@ -2,7 +2,7 @@
 title: "Operator Shadow Monitoring 策略"
 tags: [operator, shadow-monitoring, migration]
 audience: [platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # Operator Shadow Monitoring 策略
@@ -73,7 +73,7 @@ spec:
     spec:
       containers:
         - name: collector
-          image: ghcr.io/vencil/da-tools:v2.9.0
+          image: ghcr.io/vencil/da-tools:v2.10.0
           command:
             - python3
             - -c

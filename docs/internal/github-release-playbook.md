@@ -2,7 +2,7 @@
 title: "GitHub Release — 操作手冊 (Playbook)"
 tags: [documentation]
 audience: [all]
-version: v2.9.0
+version: v2.10.0
 verified-at-version: v2.9.0
 lang: zh
 ---
@@ -183,7 +183,7 @@ make pre-tag                    # 一鍵整合；實際包含哪些檢查，以 
 >   - 第二道（[#3228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3228)）：同一個 job 在建置 image **之前**跑 `check_image_pin_capability.py --chart helm/tenant-api --refuse-exemptions`——拉得到還不夠，pin 住的 image 要真的含 chart 讓它跑的程式（`generator-service`、recipe-preview image），且**不接受** `EXEMPTIONS` 登記的豁免（PR gate 接受、release 不接受）。被擋時不要刪或改登記豁免來過關：先發帶那些程式的 `tools/v*`、`bump_docs.py --tools` 移動 `generator.image.tag`、刪掉屆時不再對應任何 workload 的豁免（gate 會以 `ORPHANED EXEMPTION` 要求刪除），再重發 tenant-api。
 > - **recipe-preview** 沒有自己的線（#1040）：image 由 `tools/v*` 建置，版號 = da-tools `VERSION`。它打包平台 compiler 的快照，與同一個 tag 建出的 da-tools（generator 容器）是同一份 compiler；tenant-api chart 的 recipe-preview 容器 tag 預設跟隨 `generator.image.tag`，所以兩者一起移動。
 > - **tenant-api** chart 是 **per-change**（每次 PR bump，dev-rule #7），版號會走在平台線前面，故 tenant-api **以自己的 chart 版號發版**（如 chart 2.9.7 → `tenant-api/v2.9.7`），**不跟平台 2.9.0**。硬壓 chart 回平台版 = 降級，禁止。
->   - **只從 repo 安裝的 chart（`check_chart_pull_surface.GIT_ONLY`）不預先釘還沒發布的第一方映像**（[#4483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4483)）：`check_git_only_first_party_pins.py`（pre-commit）要求它們部署的每個 `ghcr.io/vencil/*` tag 都有對應的已發布 tag（`tenant-api/v*`、`tools/v*`…）。所以 `helm/vector` 的 `logProjection.generator.image.tag` 留空，**發布第一個含 `log-projection` 的 `tenant-api/v*` 之後**，在收尾 PR 把它設成那個版本（之後只在產生器或紀錄格式改變時再動）。
+>   - **只從 repo 安裝的 chart（`check_chart_pull_surface.GIT_ONLY`）不預先釘還沒發布的第一方映像**（[#4483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4483)）：`check_git_only_first_party_pins.py`（pre-commit）要求它們部署的每個 `ghcr.io/vencil/*` tag 都有對應的已發布 tag（`tenant-api/v*`、`tools/v*`…）。唯一的例外是該線**樹內自己的版號**（`components/da-tools/app/VERSION`、各 chart 的 `version`）：收尾 PR 把釘版升到它、tag 在收尾合併後立刻推，所以 `bump_docs.py` 升的 git-only 釘版（例如 `helm/federation-reconciler` 的 da-tools）不會和本檢查互相矛盾；樹內版號以外的未發布版本照樣擋。所以 `helm/vector` 的 `logProjection.generator.image.tag` 留空，**發布第一個含 `log-projection` 的 `tenant-api/v*` 之後**，在收尾 PR 把它設成那個版本（之後只在產生器或紀錄格式改變時再動）。
 >   - **tenant-api 的 `appVersion` 一律等於 `version`**（[#3228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3228)）：image 由同一個 commit 建、標 `:v<version>`，chart 預設跑 `:v<appVersion>`，兩者不同就是讓 chart 跑別版 binary。`bump_docs.py --tenant-api <ver>` 兩個一起改；`release-tenant-api` job 的 `Verify Chart.yaml appVersion matches version and tag` 與 `tests/helm/test_image_tag_derivation.py` 在不相等時 fail。
 
 ```bash

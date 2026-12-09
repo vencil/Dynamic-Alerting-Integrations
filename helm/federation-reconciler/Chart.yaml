@@ -17,14 +17,13 @@ type: application
 #         startup and `optional: true` on the volume is unchanged.
 # 0.4.0 — #1295: victorialogs.auth {username, existingSecret} -> VICTORIALOGS_USERNAME / VICTORIALOGS_PASSWORD env, sent as HTTP basic auth by the reconciler. ⚠️ Needs a da-tools image that carries #1295; an older one ignores the env and queries without credentials. No Secret = no change.
 # 0.4.1 — #2789: comments and descriptions only (they ship in the package): ADR-028 section references renamed after the ADR rewrite. No template or value change.
-version: 0.4.1
-# appVersion: the da-tools image the reconciler ships in.
-# ⛔ v2.9.0 does NOT contain the reconciler script — it was added to build.sh
-# TOOL_FILES after that tag was cut, so the chart is not runnable as pinned.
-# Full rationale + exit condition: values.yaml `image:` block. Bumped in
+# 0.4.2 — v2.10.0 wrap-up: image.tag / appVersion v2.9.0 -> v2.10.0, the first da-tools release whose image contains the reconciler script (the chart now runs as pinned; the v2.9.0 capability exemption is deleted). Comments updated to match.
+version: 0.4.2
+# appVersion: the da-tools image the reconciler ships in; it must contain the
+# reconciler script (values.yaml `image:` block). Bumped in
 # lockstep with values.yaml image.tag by `bump_docs.py --tools` (both are
 # registered rules there, so a release cannot move one and leave the other).
-appVersion: "v2.9.0"
+appVersion: "v2.10.0"
 keywords:
   - dynamic-alerting
   - federation

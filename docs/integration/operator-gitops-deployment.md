@@ -2,7 +2,7 @@
 title: "Operator GitOps 部署指南"
 tags: [operator, gitops, argocd, flux]
 audience: [platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # Operator GitOps 部署指南
@@ -140,8 +140,6 @@ jobs:
           git diff --cached --quiet || git commit -m "chore: update operator CRDs"
           git push
 ```
-
-⚠️ v2.9.0 映像沒有 `generate-routes --output-alertmanager`，`operator-generate` 的 `all` 也仍會讀 conf.d、產出 per-tenant AlertmanagerConfig；上面的 pipeline 需要比 v2.9.0 新的 da-tools。<!-- image-caveat: v2.9.0 -->
 
 ---
 

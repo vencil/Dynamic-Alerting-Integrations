@@ -21,9 +21,9 @@
 #   - oci://ghcr.io/vencil/charts/tenant-api         (Helm chart)
 #
 # ⛔ 宣告 ≠ 已發布（#1352）。上面每一列是「切了對應 tag 之後這支 workflow 會
-#   產出的東西」。recipe-preview image 從下一個 tools/v* 起才會產出：
-#   tools/v2.9.0 以前它只由從未被切過的 recipe-preview/v* 線建置，所以
-#   ghcr.io/vencil/recipe-preview 目前不存在。哪個 tools tag 建了它，由
+#   產出的東西」。recipe-preview image 隨 tools/v* 一起產出；更早的 tools
+#   tag 不建它（當時只由從未被切過的 recipe-preview/v* 線建置），那些版號在
+#   ghcr.io/vencil/recipe-preview 上不存在。哪個 tools tag 建了它，由
 #   scripts/tools/lint/check_image_pin_capability.py 解析該 tag 的本檔判定。
 #
 # 前置條件：

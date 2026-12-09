@@ -2,7 +2,7 @@
 title: "跨租戶 ConfigMap 硬化基線（operator RBAC + off-cluster 稽核）"
 tags: [governance, security, audit, rbac, hardening]
 audience: [platform-engineer, sre, security]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # 跨租戶 ConfigMap 硬化基線 — operator RBAC + off-cluster 稽核

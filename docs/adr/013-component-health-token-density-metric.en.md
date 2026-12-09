@@ -2,7 +2,7 @@
 title: "ADR-013: Component Health Tier Scoring and a Per-File Baseline for Tailwind Palette Classes"
 tags: [adr, metrics, component-health, design-tokens, tier-scoring, v2.7.0]
 audience: [frontend-developers, platform-engineers, maintainers]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 

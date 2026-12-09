@@ -2,7 +2,7 @@
 title: "ADR-028: 偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主"
 tags: [adr, tenant-api, federation, security, audit]
 audience: [platform-engineers, security, sre]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-028
 tracking_kind: adr
@@ -199,7 +199,7 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 - **事件格式漂移會靜默縮小覆蓋。** 帶撤銷事件標記但缺欄位或時間無法解析的列會被丟掉，數量記在 `federation_revocation_events_dropped`。全部列都解析不了時，對帳結果是零事件、看似健康；目前沒有對應的告警，只有這個指標。
 - **閒置的 gateway worker 不會重讀。** 重讀掛在請求上，收不到流量的 worker 既不更新撤銷集，也不產生任何警告。
 - **兩端讀的是同一份 ConfigMap 的不同 volume、時間點也不同。** 所以「reconciler 這邊乾淨」不等於「gateway 載入了」；兩個拒絕指標縮小這個落差，但不消除它。
-- **目前 chart 釘的映像跑不了 reconciler。** `helm/federation-reconciler` 釘 `da-tools:v2.9.0`，而那個映像不含 `_federation_revocation_reconciler.py`；部署後 `ReconcileStale` 會觸發，直到下一個 `tools/v*` 版本更新釘版。`check_image_pin_capability.py` 列管這個例外，釘版一變就要求移除。
+- **chart 釘的映像必須含 reconciler。** `_federation_revocation_reconciler.py` 在本 ADR 落地後才進入 da-tools 映像，所以 `helm/federation-reconciler` 一度釘在不含它的映像上（部署後 `ReconcileStale` 會觸發），直到下一個 `tools/v*` 版本更新釘版為止。`check_image_pin_capability.py` 驗證每個釘版都含它要跑的入口，不能再以舊映像出貨。
 
 ## 考慮過的替代方案
 

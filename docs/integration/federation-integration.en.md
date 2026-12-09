@@ -2,14 +2,14 @@
 title: "Federation Integration Guide"
 tags: [federation, multi-cluster]
 audience: [platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Federation Integration Guide
 
 > **Language / 語言：** **English (Current)** | [中文](federation-integration.md)
 
-> **v2.9.0** — Central Evaluation architecture: central threshold-exporter + multi-edge Prometheus scrape. §2–§7 describes Central Evaluation; §8 describes Edge Evaluation.
+> **v2.10.0** — Central Evaluation architecture: central threshold-exporter + multi-edge Prometheus scrape. §2–§7 describes Central Evaluation; §8 describes Edge Evaluation.
 
 ## 1. Overview
 

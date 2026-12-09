@@ -1,6 +1,6 @@
 ---
 title: "Config Lint Report"
-version: v2.9.0
+version: v2.10.0
 lang: en
 dependencies: [
   "config-lint/lint.js"

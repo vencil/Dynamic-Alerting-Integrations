@@ -3,7 +3,7 @@ title: "How Strict Is Strict Enough: Setting Alert Thresholds with SLOs and Erro
 description: "Alerting best practices — how strict to set thresholds and when to wake someone up: the last mile from SLI / SLO / error budgets to burn-rate alerting"
 tags: [best-practices, alerting, sre, slo]
 audience: [sre, domain-expert, tenant]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # How Strict Is Strict Enough: Setting Alert Thresholds with SLOs and Error Budgets

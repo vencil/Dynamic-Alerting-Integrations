@@ -2,7 +2,7 @@
 title: "ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline"
 tags: [adr, metrics, component-health, design-tokens, tier-scoring, v2.7.0]
 audience: [frontend-developers, platform-engineers, maintainers]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-013
 tracking_kind: adr

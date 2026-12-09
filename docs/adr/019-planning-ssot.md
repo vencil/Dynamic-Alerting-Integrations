@@ -2,7 +2,7 @@
 title: "ADR-019: 計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生"
 tags: [adr, dx, planning, ai-agent, governance]
 audience: [platform-engineers, contributors, ai-agents]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-019
 tracking_kind: adr

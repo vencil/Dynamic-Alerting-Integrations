@@ -2,7 +2,7 @@
 title: "Dynamic Alerting Integrations"
 tags: [overview, introduction]
 audience: [all]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # Dynamic Alerting Integrations
@@ -14,7 +14,7 @@ Config-driven 多租戶告警平台，基於 Prometheus `group_left` 向量匹�
 > **100 租戶的監控管理：從 5,000 條手寫規則 → 237 條固定規則。**
 > 租戶只寫 YAML、不碰 PromQL —— 連自訂告警都用參數化 recipe 自助產出（v2.9.0 **Custom Alerts**）。新租戶**設定**分鐘級（rule-pack 已涵蓋的指標）、變更秒級生效；遷移既有複雜告警（自訂 exporter / 拓樸指標）視形態而定，見[遷移指南](docs/migration-guide.md)。
 
-![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/badge/version-v2.9.0-brightgreen) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-16-orange) ![Alerts](https://img.shields.io/badge/alerts-219-red) ![Bilingual](https://img.shields.io/badge/bilingual-102%20pairs-blue)
+![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/badge/version-v2.10.0-brightgreen) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-16-orange) ![Alerts](https://img.shields.io/badge/alerts-219-red) ![Bilingual](https://img.shields.io/badge/bilingual-104%20pairs-blue)
 
 ---
 
@@ -216,6 +216,8 @@ O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volu
 - **Version-Aware Threshold — 部署 / 回滾期間消除假告警**：閾值隨執行版本自動切換（[ADR-024](docs/adr/024-version-aware-threshold-via-dimensional-label.md) 能力 A）。
 - **Tenant Federation — 多叢集統一治理租戶查詢、不需合併資料平面**（可部署基礎、非 GA；[ADR-020](docs/adr/020-tenant-federation.md)）。
 - **寫入平面韌性 — 自助寫入 production-safe**：高並發 / forge outage 下不丟資料、不卡死（[ADR-023](docs/adr/023-write-plane-single-writer-invariant.md)）。
+- **一棵設定只有一種讀法 — 工具看到的就是線上會讀到的**：exporter、da-guard、tenant-api、路由產生器與 da-tools 共用單一解析器與鍵判決，讀不了的檔、送不出的值一律出聲，分層 conf.d 端到端可部署（[ADR-036](docs/adr/036-single-parser-effective-config.md)）。
+- **多叢集 / HA 告警正確性**：每台 Prometheus 帶 `da_cluster` 叢集身分，告警與 severity dedup 逐（租戶, 叢集）判定。
 
 ### 工具鏈（da-tools CLI）
 

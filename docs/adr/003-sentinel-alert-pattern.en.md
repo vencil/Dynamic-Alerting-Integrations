@@ -2,7 +2,7 @@
 title: "ADR-003: Sentinel Alert Pattern"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # ADR-003: Sentinel Alert Pattern

@@ -2,7 +2,7 @@
 title: "Recipe Would-Fire Preview Design — confirm an alert fires, right in the form"
 tags: [architecture, alerting, custom-alerts, recipe, would-fire, preview, design]
 audience: [platform-engineer, domain-expert, sre]
-version: v2.9.0
+version: v2.10.0
 lang: en
 parent: architecture-and-design.en.md
 ---

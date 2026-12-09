@@ -2,7 +2,7 @@
 title: "Shadow Monitoring SRE SOP"
 tags: [migration, shadow-monitoring, sop]
 audience: [sre, platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # Shadow Monitoring SRE SOP
@@ -11,7 +11,7 @@ lang: zh
 
 > **受眾**: SRE / Platform Engineer / DevOps
 > **前提**: 已完成 `da-tools migrate` 轉換，legacy 規則與 migrated 規則同時在 Prometheus 運行
-> **注意**: 現在的 `da-tools migrate` 把規則原樣遷移（告警帶 `da_migrated: "true"`），遷移對照是 `.migration/mapping/<tenant>.yaml`；`da-tools validate` 讀這份對照、比對兩邊響的告警集合（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)）。數值比對（`--old`／`--new`、`prefix-mapping.yaml`、`--tolerance`）已移除。§7 的切換是 conf.d 的 `_routing_migrated: active` 加上重新產生路由（舊版 migrate 的 `migration_status: shadow` label 已不再使用）。⚠️ v2.9.0 映像還是數值比對的舊版 validate，本 SOP 的 validate 指令在那顆映像上不適用。 <!-- image-caveat: v2.9.0 -->
+> **注意**: 現在的 `da-tools migrate` 把規則原樣遷移（告警帶 `da_migrated: "true"`），遷移對照是 `.migration/mapping/<tenant>.yaml`；`da-tools validate` 讀這份對照、比對兩邊響的告警集合（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)）。數值比對（`--old`／`--new`、`prefix-mapping.yaml`、`--tolerance`）已移除。§7 的切換是 conf.d 的 `_routing_migrated: active` 加上重新產生路由（舊版 migrate 的 `migration_status: shadow` label 已不再使用）。
 > **工具**: `da-tools validate`（`--watch` 持續模式 / 單次模式）、`da-tools diagnose`（健康檢查）
 
 ---
@@ -83,8 +83,6 @@ python3 scripts/tools/ops/baseline_discovery.py --tenant db-a --duration 1800 --
 
 ## 3. 啟動 Shadow Monitoring
 
-⚠️ 本節的 `ghcr.io/vencil/da-tools:v2.9.0` 映像裡的 validate 還是數值比對，讀不了 `.migration/mapping/<tenant>.yaml`；下一版映像發布前，請從 repo 以 `python3 scripts/tools/ops/validate_migration.py`（參數相同）執行。 <!-- image-caveat: v2.9.0 -->
-
 ### 3.1 本地 port-forward（開發/小型環境）
 
 ```bash
@@ -92,7 +90,7 @@ kubectl port-forward svc/prometheus 9090:9090 -n monitoring &
 
 docker run --rm --network=host \
   -v $(pwd)/migration_output:/data:ro \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   validate --mapping /data/.migration/mapping/db-a.yaml \
   --prometheus http://localhost:9090 \
   --watch --interval 300 --rounds 4032
@@ -110,8 +108,6 @@ docker run --rm --network=host \
 
 ### 3.2 K8s Job（生產環境推薦）
 
-⚠️ 下面的 Job 用 v2.9.0 映像，它的 validate 還是數值比對，讀不了新的遷移對照；下一版映像發布前不要部署這個 Job，改在能連到 Prometheus 的機器上從 repo 執行 §3.1 的 `python3 scripts/tools/ops/validate_migration.py … --watch`。 <!-- image-caveat: v2.9.0 -->
-
 ```yaml
 apiVersion: batch/v1
 kind: Job
@@ -123,7 +119,7 @@ spec:
     spec:
       containers:
         - name: validator
-          image: ghcr.io/vencil/da-tools:v2.9.0
+          image: ghcr.io/vencil/da-tools:v2.10.0
           env:
             - name: PROMETHEUS_URL
               value: http://prometheus.monitoring.svc.cluster.local:9090
@@ -287,7 +283,7 @@ docker run --rm --network=host --user $(id -u):$(id -g) \
   -v $(pwd)/validation_output:/data:ro \
   -v $(pwd)/conf.d:/work/conf.d -w /work \
   -e PROMETHEUS_URL=http://localhost:9090 \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   cutover --readiness-json /data/cutover-readiness.json \
     --tenant db-a --config-dir conf.d --dry-run
 
@@ -319,14 +315,14 @@ docker run --rm --network=host --user $(id -u):$(id -g) \
   -v $(pwd)/validation_output:/data:ro \
   -v $(pwd)/conf.d:/work/conf.d -w /work \
   -e PROMETHEUS_URL=http://localhost:9090 \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   cutover --readiness-json /data/cutover-readiness.json --tenant db-a --config-dir conf.d
 
 # Step 3: 照第 4 步印出的指令重新產生路由（或走 GitOps 的 --output-configmap）：
 #   重新產生之前，db-a 的 migrated 告警仍送往 migrated-alerts-shadow，不通知任何人
 docker run --rm -it --network=host \
   -v $(pwd)/conf.d:/work/conf.d:ro -w /work \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   generate-routes --config-dir conf.d --apply --namespace monitoring
 
 # Step 4: 批次切換多個 tenant（逐一執行；全部切完再重新產生一次路由）
@@ -335,11 +331,10 @@ for tenant in db-a db-b db-c; do
     -v "$(pwd)/validation_output/$tenant":/data:ro \
     -v $(pwd)/conf.d:/work/conf.d -w /work \
     -e PROMETHEUS_URL=http://localhost:9090 \
-    ghcr.io/vencil/da-tools:v2.9.0 \
+    ghcr.io/vencil/da-tools:v2.10.0 \
     cutover --readiness-json /data/cutover-readiness.json --tenant "$tenant" --config-dir conf.d
 done
 ```
-<!-- image-caveat: v2.9.0 — v2.9.0 映像的 cutover 沒有 --config-dir，第 3、4 步仍是 kubectl label … migration_status- -->
 
 `--config-dir` 收 conf.d 根目錄。第 3 步寫進宣告該租戶的那一個租戶檔（產生器先合併根目錄平台檔的 `tenants:`、再以租戶自己的檔覆蓋），根目錄平台檔不動；找不到這個檔、有兩個以上的檔宣告它、或寫入被 da-guard 拒絕，都在任何 `kubectl` 步驟之前以結束碼 2 點名、什麼都不寫。`kubectl` 步驟失敗時，沒得到叢集的回答（連不上、憑證不被接受、kubeconfig 不能用）或叢集回答的是 RBAC 拒絕這次身分，是結束碼 2（呼叫端環境，與 Prometheus 連不上相同）；叢集有回答的拒絕（admission webhook 或 ValidatingAdmissionPolicy，即使回的是 403；5xx）是結束碼 1（以 `reason: Unauthorized` 拒絕的 VAP 除外：`kubectl` 把它印成 `You must be logged in`，與憑證被拒分不出來，是 `2`）。兩者都印出失敗的步驟與回滾指引（[#4621](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4621)）。readiness 只收同一個租戶的，所以批次切換時每個租戶各自一份 `cutover-readiness.json`。
 
@@ -370,19 +365,17 @@ kubectl delete job shadow-monitor -n monitoring
 
 # 4. 重新產生 Alertmanager 路由：之後 db-a 的 migrated 告警才離開 migrated-alerts-shadow
 docker run --rm -it --network=host -v $(pwd)/conf.d:/work/conf.d:ro -w /work \
-  ghcr.io/vencil/da-tools:v2.9.0 generate-routes --config-dir conf.d --apply
+  ghcr.io/vencil/da-tools:v2.10.0 generate-routes --config-dir conf.d --apply
 
 # 5. 驗證切換後 alert 正常觸發
-docker run --rm --network=host ghcr.io/vencil/da-tools:v2.9.0 \
+docker run --rm --network=host ghcr.io/vencil/da-tools:v2.10.0 \
   check-alert MariaDBHighConnections db-a
 
 # 6. 租戶健康總檢
-docker run --rm --network=host ghcr.io/vencil/da-tools:v2.9.0 diagnose db-a
+docker run --rm --network=host ghcr.io/vencil/da-tools:v2.10.0 diagnose db-a
 ```
 
 ### 7.2 回退（如有問題）
-
-⚠️ 下面重新驗證的指令用 v2.9.0 映像；下一版映像發布前，改照 §3.1 從 repo 執行 `python3 scripts/tools/ops/validate_migration.py`，`--mapping` 改用主機路徑 `migration_output/.migration/mapping/db-a.yaml`（`/data/...` 是容器內的路徑），其餘參數相同。 <!-- image-caveat: v2.9.0 -->
 
 ```bash
 # 1. 恢復舊 Recording Rule（如已保留原始 yaml）
@@ -391,12 +384,12 @@ kubectl apply -f old-recording-rules.yaml
 # 2. 讓 migrated 告警回到影子路由：把租戶檔的 `_routing_migrated` 改回 `shadow`
 #    （或刪掉這一行：沒寫就是 shadow），再重新產生路由
 docker run --rm -it --network=host -v $(pwd)/conf.d:/work/conf.d:ro -w /work \
-  ghcr.io/vencil/da-tools:v2.9.0 generate-routes --config-dir conf.d --apply
+  ghcr.io/vencil/da-tools:v2.10.0 generate-routes --config-dir conf.d --apply
 
 # 3. 重啟 Shadow Monitor
 docker run --rm --network=host \
   -v $(pwd)/migration_output:/data:ro \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   validate --mapping /data/.migration/mapping/db-a.yaml \
   --prometheus http://localhost:9090 \
   --watch --interval 300 --rounds 4032
@@ -411,7 +404,7 @@ rm -rf validation_output/
 
 # 批次下架不再需要的 custom_ prefix 規則
 docker run --rm --user $(id -u):$(id -g) \
-  -v $(pwd)/conf.d:/data/conf.d ghcr.io/vencil/da-tools:v2.9.0 \
+  -v $(pwd)/conf.d:/data/conf.d ghcr.io/vencil/da-tools:v2.10.0 \
   deprecate custom_mysql_connections custom_mysql_replication_lag \
   --config-dir /data/conf.d --execute
 ```

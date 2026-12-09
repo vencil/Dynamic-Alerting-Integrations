@@ -2,7 +2,7 @@
 title: "ADR-032 §待決 6 驗收指標：並行期逐夜觀察紀錄"
 tags: [adr, benchmark, measurement, observation]
 audience: [platform-engineers, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 

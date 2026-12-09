@@ -2,7 +2,7 @@
 title: "ADR-030: 告警遷移驗證：注入人造故障，量新規則接住多少"
 tags: [adr, migration, victoriametrics, validation]
 audience: [platform-engineers, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-030
 tracking_kind: adr

@@ -2,14 +2,14 @@
 title: "場景：Shadow Monitoring — 從告警健康評估到全自動切換"
 tags: [scenario, shadow-monitoring, cutover, alert-quality]
 audience: [platform-engineer, sre, devops, tenant]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # 場景：Shadow Monitoring — 從告警健康評估到全自動切換
 
 > **Language / 語言：** **中文 (Current)** | [English](./shadow-monitoring-cutover.en.md)
 
-> **v2.9.0** | 相關文件：[`shadow-monitoring-sop.md`](../shadow-monitoring-sop.md)、[`migration-guide.md`](../migration-guide.md)、[`CLI Reference`](../cli-reference.md)
+> **v2.10.0** | 相關文件：[`shadow-monitoring-sop.md`](../shadow-monitoring-sop.md)、[`migration-guide.md`](../migration-guide.md)、[`CLI Reference`](../cli-reference.md)
 
 本指南涵蓋從告警品質評估到完整遷移切換的端對端流程：Phase 0（評估）→ Phase 1–6（遷移 & 切換）。
 
@@ -32,7 +32,7 @@ lang: zh
 ```bash
 # 掃描全部 tenant，分析過去 30 天
 docker run --rm --network host \
-  ghcr.io/vencil/da-tools:v2.9.0 alert-quality \
+  ghcr.io/vencil/da-tools:v2.10.0 alert-quality \
   --prometheus http://localhost:9090 \
   --period 30d
 
@@ -166,7 +166,6 @@ python3 scripts/tools/ops/onboard_platform.py \
   --rule-files /path/to/old_rules/ \
   --output-dir migration_input/
 # --rule-files 收檔或目錄（可多個），不展開 glob；目錄遞迴取 *.yaml／*.yml
-# v2.9.0 映像給目錄選不到檔，改給加引號的 glob（'/path/to/old_rules/*.yaml'）
 # 產出（migration_input/）：
 #   - onboard-hints.json（租戶清單、路由提示、DB 類型；Alertmanager 設定裡
 #     找得到租戶 route 才會寫）
@@ -182,7 +181,6 @@ python3 scripts/tools/ops/validate_config.py \
   --config-dir conf.d/ \
   --policy .github/deployment-policy.yaml
 ```
-<!-- image-caveat: v2.9.0 -->
 
 > 直接跑 `validate_config.py` 需要 da-guard：先 `make da-guard-build` 並設 `DA_GUARD_BINARY=.build/da-guard`（da-tools 映像已內建）；詳見 [validate-config 的前置需求](../cli-reference.md#validate-config)。
 
@@ -200,8 +198,6 @@ python3 scripts/tools/ops/migrate_rule.py /path/to/old_rules/alerts.yaml \
 #   - .migration/mapping/db-a.yaml（每條規則的 selector 注入前後；validate_migration 以 --mapping 讀它）
 #   - migration-report-db-a.txt（遷移報告）
 # 選不出一個租戶的平台層級規則（kube_node_*、up）整批拒絕、結束碼 2、一個檔都不寫。
-# ⚠️ v2.9.0 映像的 migrate 仍是舊的轉換引擎（平台 recording／alert rule、租戶 conf.d 檔、
-#    prefix-mapping.yaml），用它時本節的產出不適用。
 
 # 2.2 部署新規則（shadow 狀態）：把規則檔交給抓取原始指標的那台 Prometheus
 #     （federation 架構下是 edge）載入（具體操作依環境：ConfigMap 或 Helm）
@@ -214,7 +210,6 @@ da-tools generate-routes --config-dir conf.d --apply
 kubectl rollout restart deployment prometheus -n monitoring
 kubectl rollout restart deployment alertmanager -n monitoring
 ```
-<!-- image-caveat: v2.9.0 — 上方區塊裡「v2.9.0 映像的 migrate」那段註解 -->
 
 ### 階段 3：驗證（Day 1–14）
 

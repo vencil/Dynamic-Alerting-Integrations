@@ -2,7 +2,7 @@
 title: "ADR-036: conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判"
 tags: [adr, config, routing, domain-policy, tenant-api, security]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-036
 tracking_kind: adr
@@ -229,7 +229,7 @@ tenant-api pod
 **判定要跑的程式必須跑成**：一次判定會跑三支 Go 程式：da-guard、da-read（Alertmanager 與 Prometheus 的設定載入器，§12）、da-crdecode（照 kubectl 的讀法讀 manifest）。其中任何一支沒跑成，那筆寫入就沒有結論，回 503 `tool_fault`，不論產生器少了它得出什麼結果。
 
 - 「沒跑成」是程式本身出問題：找不到、無法執行、逾時、被訊號結束、結束碼或輸出不在契約內。程式對輸入的回答不算：da-guard 判某個檔讀不了、da-read 拒收一份設定，照常是那筆寫入的結果。
-- da-read 與 da-crdecode 的拒收和用法錯一樣以結束碼 2 結束；分辨靠標準輸出：只有拒收會印出固定的被拒文件 `{"answer":"refused"}`，理由寫在 stderr。結束碼 2 而沒有這份文件就是沒跑成。所以 Python 工具與這兩支程式必須同版。⚠️ v2.9.0 映像沒有 da-crdecode，也沒有 da-read <!-- image-caveat: v2.9.0 -->。
+- da-read 與 da-crdecode 的拒收和用法錯一樣以結束碼 2 結束；分辨靠標準輸出：只有拒收會印出固定的被拒文件 `{"answer":"refused"}`，理由寫在 stderr。結束碼 2 而沒有這份文件就是沒跑成。所以 Python 工具與這兩支程式必須同版。
 - 因判定的記憶體上限而由 Go 執行期自己結束的程式不算故障：那筆寫入以 reason `memory` 拒收。
 - **就緒**：容器只在 policy 可用、產生器不比 policy 要求的舊、三支程式內建的自檢都通過、而且沒有還沒清除的工具故障時才回報就緒（`GET /v1/status` 的 `ready`）。自檢是每支程式自己的指令（`da-guard self-check`、`da-read self-check`、`da-crdecode --self-check`），以打包在 binary 裡的樣本把每個子指令跑一次，通過時印 `{"self_check":"passed"}`、結束碼 0。判定裡一出現工具故障，容器立刻回報未就緒並跑一輪自檢，只有通過的自檢清除故障。
 - 已知限制：自檢對每個子指令只跑一種輸入，判定實際走的旗標更多，所以自檢通過之後判定仍可能遇到工具故障；這時那筆請求回 503、容器回到未就緒，等下一輪自檢。

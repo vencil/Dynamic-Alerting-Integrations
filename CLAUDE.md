@@ -124,7 +124,7 @@ pre-commit run --hook-stage manual --all-files   # manual stage（較重）
 
 ## 專案概覽
 
-**Multi-Tenant Dynamic Alerting 平台 (v2.9.0)** — config-driven、SHA-256 hot-reload、Directory Scanner。架構見 [`architecture-and-design.md`](docs/architecture-and-design.md)；**版本歷程一律以 [`CHANGELOG.md`](CHANGELOG.md) 為準、in-flight 工作以 [`changelog.d/`](changelog.d/README.md) 為準**，本檔不複述。
+**Multi-Tenant Dynamic Alerting 平台 (v2.10.0)** — config-driven、SHA-256 hot-reload、Directory Scanner。架構見 [`architecture-and-design.md`](docs/architecture-and-design.md)；**版本歷程一律以 [`CHANGELOG.md`](CHANGELOG.md) 為準、in-flight 工作以 [`changelog.d/`](changelog.d/README.md) 為準**，本檔不複述。
 
 ⛔ 上面那個版號**不是裝飾**：`_lib_versions.read_platform_version()` 以 `## 專案概覽` 標題為錨、抓 `Multi-Tenant Dynamic Alerting 平台 (vX.Y.Z)` 這個確切句型，`check_frontmatter_versions` / doc-map / tool-map / version-consistency 四處共用它。**改動這一行或這個標題名會讓那四支 lint 一起 rc 2**——要改版號請連同 release 流程一起改，不要順手重寫句型。
 

@@ -2,7 +2,7 @@
 title: "ADR-017: _defaults.yaml 多層繼承與雙雜湊熱重載"
 tags: [adr, defaults, inheritance, hot-reload, dual-hash, v2.7.0]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-017
 tracking_kind: adr

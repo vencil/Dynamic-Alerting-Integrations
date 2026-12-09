@@ -2,14 +2,14 @@
 title: "GitOps 部署指南"
 tags: [gitops, deployment, ci-cd]
 audience: [platform-engineer, devops]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # GitOps 部署指南
 
 > **Language / 語言：** **中文 (Current)** | [English](./gitops-deployment.en.md)
 
-> **版本**：v2.9.0
+> **版本**：v2.10.0
 > **受眾**：Platform Engineers、DevOps、SREs
 > **前置文件**：[BYO Prometheus 整合指南](byo-prometheus-integration.md)
 
@@ -135,7 +135,7 @@ thresholdConfig:
 
 每個切片的名稱是 `threshold-config-<內容雜湊>`，帶 label `dynamic-alerting.io/config-shard: threshold-config` 與 annotation `argocd.argoproj.io/sync-options: ServerSideApply=true`。內容沒變的切片名稱不變，所以重跑寫出相同的位元組；改一個檔通常只換掉它所在那一片的名稱；只有那組 key 因為超過 512 KiB 被對半切過、這次修改又改變了切法時，同組的其他片也會換名，別組的切片不受影響。
 
-不經 make 也能直接呼叫（da-tools 映像內建 `/usr/local/bin/da-guard`）：`da-tools guard confd-split --config-dir <conf.d> --out-dir <dir> [--name threshold-config] [--namespace monitoring]`。`--out-dir` 不能在 `--config-dir` 裡面（下一次會把 `configmaps.yaml` 當設定檔讀；放在 `.` 開頭的子目錄下則可以）。⚠️ v2.9.0 映像的 da-guard 沒有 `confd-split` <!-- image-caveat: v2.9.0 -->，要用下一版的映像，或從本 checkout 建。
+不經 make 也能直接呼叫（da-tools 映像內建 `/usr/local/bin/da-guard`）：`da-tools guard confd-split --config-dir <conf.d> --out-dir <dir> [--name threshold-config] [--namespace monitoring]`。`--out-dir` 不能在 `--config-dir` 裡面（下一次會把 `configmaps.yaml` 當設定檔讀；放在 `.` 開頭的子目錄下則可以）。
 
 ⚠️ **需要 da-guard**：在本 repo 的 checkout 裡跑時，`make` 會在 `DA_GUARD_BINARY` 沒設時先建一份到 `.build/da-guard`（需要 Go）；也可以先 `make da-guard-build` 再帶 `DA_GUARD_BINARY=`，或讓 `da-guard` 在 `$PATH` 上。
 
@@ -194,7 +194,7 @@ steps:
 
 ```bash
 helm upgrade threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.10.0 \
   -n monitoring \
   -f values-override.yaml
 ```
@@ -211,7 +211,7 @@ python3 scripts/tools/ops/generate_alertmanager_routes.py \
   -o deploy/alertmanager-configmap.yaml
 ```
 
-ConfigMap 裡的 `alertmanager.yml` 一律先交給 Alertmanager 自己的設定載入器（`da-read`）；拒收就結束碼 1 且不寫出 `-o`，PATH 上有沒有 `amtool` 不影響結論（#2219、#3689、#3793）。da-tools 映像內含 `da-read`。⚠️ v2.9.0 映像沒有 `da-read` <!-- image-caveat: v2.9.0 -->
+ConfigMap 裡的 `alertmanager.yml` 一律先交給 Alertmanager 自己的設定載入器（`da-read`）；拒收就結束碼 1 且不寫出 `-o`，PATH 上有沒有 `amtool` 不影響結論（#2219、#3689、#3793）。da-tools 映像內含 `da-read`。
 
 產出的 YAML 以 `kubectl apply --server-side` 套用，或由 ArgoCD/Flux 自動 sync（client-side 的 `kubectl apply -f` 會把整個物件存進 `last-applied-configuration` annotation，ConfigMap 一大就撞到 Kubernetes 對 annotation 的上限；超過時產生器會印 WARN。Argo CD 請開 `ServerSideApply=true` sync option）。與方式 A（threshold-config）搭配使用，實現 threshold-exporter 和 Alertmanager 配置的完整 GitOps 閉環。
 

@@ -2,7 +2,7 @@
 title: "ADR-041: 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘"
 tags: [adr, architecture, exporter, testing, ci]
 audience: [platform-engineers, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-041
 tracking_kind: adr

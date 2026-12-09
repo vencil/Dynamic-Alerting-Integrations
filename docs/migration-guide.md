@@ -2,7 +2,7 @@
 title: "Migration Guide — 遷移指南"
 tags: [migration, getting-started]
 audience: [tenant, devops, platform-engineer, sre]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # Migration Guide — 遷移指南
@@ -83,10 +83,10 @@ flowchart TD
 
 ```bash
 # 路徑 A：Docker pull from ghcr.io（最簡單）
-docker pull ghcr.io/vencil/da-tools:v2.9.0
+docker pull ghcr.io/vencil/da-tools:v2.10.0
 
 # 路徑 B：下載靜態 binary 到 PATH
-curl -fsSLo da-guard.tar.gz https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/tools/v2.9.0/da-guard-linux-amd64.tar.gz
+curl -fsSLo da-guard.tar.gz https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/tools/v2.10.0/da-guard-linux-amd64.tar.gz
 tar xzf da-guard.tar.gz && sudo install -m 0755 da-guard-linux-amd64 /usr/local/bin/da-guard
 ```
 
@@ -97,7 +97,7 @@ tar xzf da-guard.tar.gz && sudo install -m 0755 da-guard-linux-amd64 /usr/local/
 對於已有成熟監控體系的企業，`da-tools onboard` **反向分析** Alertmanager / Prometheus rules / scrape config，自動產出遷移計畫（沒有既有監控可跳過此步）：
 
 - Alertmanager（`--alertmanager-config`）→ `phase1-routing/routing-summary.csv`（每個租戶 route 的路由摘要）、`.onboard/conf.d/<租戶>.yaml` 路由片段，以及 `onboard-hints.json`（找得到租戶 route 時）
-- 規則檔（`--rule-files <檔或目錄>...`；v2.9.0 映像給目錄選不到檔，改給加引號的 glob <!-- image-caveat: v2.9.0 -->）→ `phase2-rules/migration-plan.csv`（每條告警規則的 `status`：`perfect` / `complex` / `unparseable`）與 `.onboard/conf.d/_defaults.yaml`（平台預設值建議）
+- 規則檔（`--rule-files <檔或目錄>...`）→ `phase2-rules/migration-plan.csv`（每條告警規則的 `status`：`perfect` / `complex` / `unparseable`）與 `.onboard/conf.d/_defaults.yaml`（平台預設值建議）
 - scrape config（`--scrape-config`）→ `.onboard/`：`scrape-analysis.yaml` 與各 job 的 `<job>-relabel-suggestion.yaml`
 
 完整 flag、輸出條件與結束碼：[`cli-reference.md#onboard`](cli-reference.md#onboard)。`onboard-hints.json` 可餵 `scaffold --from-onboard`；規則遷移用 `migrate`，它直接吃舊規則檔。
@@ -118,7 +118,7 @@ da-tools scaffold --tenant redis-prod --db redis,mariadb --non-interactive -o /d
 
 已有傳統 Prometheus alert rules 的團隊，用 `migrate` 把一個租戶的規則**原樣**遷移成 migrated 規則（PromQL 由 Prometheus 自己的 parser 讀成語法樹；它拒收的規則檔以 rc 2 結束，沒有降級路徑）：
 
-⚠️ v2.9.0 映像仍是舊的轉換引擎（`custom_` key 與三件套），下一版 da-tools 映像發布前，新引擎要從 repo checkout 執行。它需要三支 Go 執行檔：`da-read`（`promql-pin` 釘 selector）、`da-guard`（寫入前判斷輸出目錄）與 `da-crdecode`（lint 自己的輸出）；`make da-read-build da-guard-build da-crdecode-build` 建到 `.build/`，再用環境變數指給它（以下範例都在 repo 根目錄、以這個方式執行） <!-- image-caveat: v2.9.0 -->
+從 repo checkout 執行時，它需要三支 Go 執行檔：`da-read`（`promql-pin` 釘 selector）、`da-guard`（寫入前判斷輸出目錄）與 `da-crdecode`（lint 自己的輸出）；`make da-read-build da-guard-build da-crdecode-build` 建到 `.build/`，再用環境變數指給它（以下範例都在 repo 根目錄、以這個方式執行；da-tools 映像已內建這三支）。
 
 ```bash
 make da-read-build da-guard-build da-crdecode-build
@@ -147,7 +147,7 @@ python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner
 
 三種部署選項：
 
-- **選項 A（推薦）**：OCI Registry — `helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 -n monitoring -f values-override.yaml`
+- **選項 A（推薦）**：OCI Registry — `helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version 2.10.0 -n monitoring -f values-override.yaml`
 - **選項 B**：本地建置 — `docker build` + `kind load` + `make component-deploy`
 - **選項 C**：Operator CRD 路徑 — `da-tools operator-generate` 產生 PrometheusRule／ServiceMonitor，取代 ConfigMap 掛載；告警路由由 `generate-routes` 產出、經 Alertmanager CR 的 `configSecret` 載入（已安裝 kube-prometheus-stack 環境適用）
 
@@ -177,7 +177,7 @@ da-tools generate-routes --config-dir conf.d/ --output-alertmanager \
 da-tools generate-routes --config-dir conf.d/ --apply --yes
 ```
 
-輸出模式把產生的路由合併進你自己的設定（`--base-config`，即來源），輸出另一份產物：你自己的路由、receiver、inhibit rule 保留；conf.d 改了就拿同一份來源再跑，不要拿產物當 base（含 `tenant-*` receiver 會被拒收，結束碼 1）；不帶模式旗標是結束碼 2。⚠️ v2.9.0 映像沒有 `--output-alertmanager`，不帶模式旗標時輸出片段 <!-- image-caveat: v2.9.0 -->
+輸出模式把產生的路由合併進你自己的設定（`--base-config`，即來源），輸出另一份產物：你自己的路由、receiver、inhibit rule 保留；conf.d 改了就拿同一份來源再跑，不要拿產物當 base（含 `tenant-*` receiver 會被拒收，結束碼 1）；不帶模式旗標是結束碼 2。
 
 平台對時序參數設 guardrails（`group_wait` 5s–5m、`group_interval` 5s–5m、`repeat_interval` 1m–72h），超限值自動 clamp。
 

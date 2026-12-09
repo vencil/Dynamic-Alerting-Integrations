@@ -2,14 +2,14 @@
 title: "場景：租戶完整生命週期管理"
 tags: [scenario, tenant-lifecycle]
 audience: [all]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # 場景：租戶完整生命週期管理
 
 > **Language / 語言：** **中文 (Current)** | [English](./tenant-lifecycle.en.md)
 
-> **v2.9.0** | 相關文件：[`getting-started/for-platform-engineers.md`](../getting-started/for-platform-engineers.md)、[`getting-started/for-tenants.md`](../getting-started/for-tenants.md)、[`architecture-and-design.md` §2.1](../architecture-and-design.md)
+> **v2.10.0** | 相關文件：[`getting-started/for-platform-engineers.md`](../getting-started/for-platform-engineers.md)、[`getting-started/for-tenants.md`](../getting-started/for-tenants.md)、[`architecture-and-design.md` §2.1](../architecture-and-design.md)
 
 ## 概述
 
@@ -429,7 +429,7 @@ tar czf archive/db-product-01-offboarding-$(date +%Y%m%d).tar.gz conf.d.archive/
 | **lint_custom_rules.py** | 自訂規則驗證 | `rule-packs/custom/` |
 | **offboard_tenant.py** | 租戶下架 | `<name> --config-dir conf.d/ --state <tenant-api state show 的 JSON>`（預設只做預檢，加 `--execute` 才刪；沒有 `--state`、或用到的紀錄帶 `problem` 時 `--execute` 要另加 `--skip-state-check`；不做歸檔，先自己 `cp`，見 4.1） |
 | **deprecate_rule.py** | 規則下架 | `rule-name-1 rule-name-2 --config-dir conf.d/ --execute`（不帶 `--config-dir` 會指向 repo 內部路徑） |
-| **onboard_platform.py** | 遷移前掃描 | `--alertmanager-config <am.yml> --rule-files <rules-dir> --output-dir migration_input/`（v2.9.0 映像給目錄選不到檔，改給加引號的 glob） <!-- image-caveat: v2.9.0 --> |
+| **onboard_platform.py** | 遷移前掃描 | `--alertmanager-config <am.yml> --rule-files <rules-dir> --output-dir migration_input/` |
 | **migrate_rule.py** | 規則原樣遷移 | `<legacy-rules.yaml> --tenant <name> --owner <owner> --expiry <YYYY-MM-DD> --output-dir migration_output/` |
 | **validate_migration.py** | 並行驗證（比對 legacy 與 migrated 規則響的告警集合） | `--mapping migration_output/.migration/mapping/<tenant>.yaml --watch --auto-detect-convergence` |
 | **cutover_tenant.py** | 遷移切換 | `--tenant <name> --readiness-json file.json --dry-run` |

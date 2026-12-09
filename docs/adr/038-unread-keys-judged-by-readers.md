@@ -2,7 +2,7 @@
 title: "ADR-038: 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告"
 tags: [adr, conf.d, validation, da-guard, routing, schema]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-038
 tracking_kind: adr

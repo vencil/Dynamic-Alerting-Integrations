@@ -1,6 +1,6 @@
 ---
 title: "Simulate Preview Widget"
-version: v2.9.0
+version: v2.10.0
 lang: en
 dependencies: [
   "_common/hooks/useDebouncedValue.js",

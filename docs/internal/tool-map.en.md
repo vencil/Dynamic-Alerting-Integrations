@@ -2,7 +2,7 @@
 title: "Tool Map"
 tags: [tooling, navigation, internal]
 audience: [maintainers, ai-agent]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 

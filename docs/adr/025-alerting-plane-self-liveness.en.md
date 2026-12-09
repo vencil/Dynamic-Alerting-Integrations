@@ -2,7 +2,7 @@
 title: "ADR-025: Alerting-Plane Self-Liveness — Detecting When the Alerting System Itself Dies"
 tags: [adr, alerting, observability, prometheus, alertmanager, gitops]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 

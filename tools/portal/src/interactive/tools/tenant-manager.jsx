@@ -1,6 +1,6 @@
 ---
 title: "Tenant Manager"
-version: v2.9.0
+version: v2.10.0
 lang: en
 dependencies: [
   "tenant-manager/fixtures/demo-tenants.js",

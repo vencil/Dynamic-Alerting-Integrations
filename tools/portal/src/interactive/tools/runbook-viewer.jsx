@@ -1,6 +1,6 @@
 ---
 title: "Runbook Viewer"
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 

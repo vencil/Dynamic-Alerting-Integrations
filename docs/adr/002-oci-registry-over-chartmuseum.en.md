@@ -2,7 +2,7 @@
 title: "ADR-002: OCI Registry over ChartMuseum"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # ADR-002: OCI Registry over ChartMuseum
@@ -48,14 +48,14 @@ Images and charts sit side by side in the same registry:
 
 | Artifact | Location |
 |:--|:--|
-| Container image | `ghcr.io/vencil/threshold-exporter:v2.9.0` |
+| Container image | `ghcr.io/vencil/threshold-exporter:v2.10.0` |
 | Helm chart | `oci://ghcr.io/vencil/charts/threshold-exporter`, version `2.9.0` |
 
 On the installing side there is no `helm repo add`; the OCI address is given directly:
 
 ```bash
 helm install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.10.0 \
   -n monitoring --create-namespace -f values-override.yaml
 ```
 

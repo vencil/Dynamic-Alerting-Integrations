@@ -243,10 +243,9 @@ resources:
 # tenants raises this with it; a factor too small fails the Job (OOM), and
 # the same alert fires.
 #
-# ⚠️ The image's validate-config is the one of its tools/v* tag: v2.9.0's
-# predates yaml_quoting, the shared key verdict, guard_errors
-# and json_schema, so with it this judges far less than CI on main does.
-# Bump `image.tag` to the next tools/v* release (bump_docs.py --tools does it).
+# ⚠️ The image's validate-config is the one of its tools/v* tag, so this
+# judges what that release's CI judges. Keep `image.tag` in step with the
+# tools/v* release (bump_docs.py --tools does it); an older tag judges less.
 configValidation:
   enabled: false
   schedule: "*/15 * * * *"
@@ -259,7 +258,7 @@ configValidation:
   cpuRequest: 100m
   image:
     repository: ghcr.io/vencil/da-tools
-    tag: "v2.9.0"
+    tag: "v2.10.0"
     # Optional digest pin (supply-chain; #566 T5 / #902). Empty = tag only.
     digest: ""
     pullPolicy: IfNotPresent

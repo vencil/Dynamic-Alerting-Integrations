@@ -2,7 +2,7 @@
 title: "編輯器 Schema 驗證設定 (conf.d Tenant YAML)"
 tags: [schema, editor, conf.d, authoring, internal]
 audience: [maintainers, ai-agent, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 

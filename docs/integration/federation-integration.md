@@ -2,14 +2,14 @@
 title: "Federation Integration Guide"
 tags: [federation, multi-cluster]
 audience: [platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # Federation Integration Guide
 
 > **Language / 語言：** **中文 (Current)** | [English](./federation-integration.en.md)
 
-> **v2.9.0** — 多叢集聯邦部署指南：中央評估與邊緣評估兩種架構
+> **v2.10.0** — 多叢集聯邦部署指南：中央評估與邊緣評估兩種架構
 
 ## 1. 概覽
 

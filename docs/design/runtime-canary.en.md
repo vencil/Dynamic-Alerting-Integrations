@@ -2,7 +2,7 @@
 title: "Runtime Canary Design — end-to-end liveness for the custom-alert compile pipeline"
 tags: [architecture, alerting, canary, self-liveness, design]
 audience: [platform-engineer, sre]
-version: v2.9.0
+version: v2.10.0
 lang: en
 parent: architecture-and-design.en.md
 ---

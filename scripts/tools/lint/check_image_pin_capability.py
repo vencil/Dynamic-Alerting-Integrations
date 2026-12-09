@@ -262,36 +262,6 @@ CAPABILITY_SOURCES = {
 # a lie about the deploy plane, and an un-self-cleaning registry only grows) —
 # the fix is to delete the two lines.
 EXEMPTIONS: dict[tuple[str, str, str], str] = {
-    ("helm/federation-reconciler", "_federation_revocation_reconciler.py", "v2.9.0"):
-        "#924 / ADR-028 added the reconciler to build.sh TOOL_FILES AFTER "
-        "tools/v2.9.0 was cut, so the pinned image has no such file. Not "
-        "disabled on purpose: FederationRevocationReconcileStale "
-        "(configmap-rules-platform.yaml) is severity:critical / for:10m with "
-        "an `or absent(...)` arm, so scaling the Deployment to zero pages "
-        "on-call within 10 minutes. EXIT: bump image.tag (and Chart "
-        "appVersion) in the next tools/v* release; then delete this entry "
-        "(the gate will demand it).",
-    ("helm/tenant-api", "generator-service", "v2.9.0"):
-        "#2901 added `generator-service` to entrypoint.py COMMAND_MAP after "
-        "tools/v2.9.0 was cut, so the pinned image cannot run the tenant-api "
-        "chart's generator container (#2902). Since #2903 the container is "
-        "required (no generator.enabled switch): with this tag it "
-        "crash-loops, keeps tenant-api out of Ready and every write is "
-        "refused, so values.yaml and NOTES tell the operator to point "
-        "generator.image at an image that ships generator-service until the "
-        "next tools release. EXIT: bump generator.image.tag in the next "
-        "tools/v* release (bump_docs.py --tools does it); then delete this "
-        "entry (the gate will demand it).",
-    ("helm/tenant-api", "recipe-preview", "v2.9.0"):
-        "#1040 moved the recipe-preview image onto the tools/v* release after "
-        "tools/v2.9.0 was cut (its release.yaml built the image only from a "
-        "recipe-preview/v* tag, and none was ever pushed), so "
-        "ghcr.io/vencil/recipe-preview:v2.9.0 does not exist and the "
-        "container, whose tag follows generator.image.tag, cannot be pulled. "
-        "Same release as the generator entry above, same instruction in "
-        "values.yaml. EXIT: the next tools/v* release builds the image and "
-        "bump_docs.py --tools moves generator.image.tag to it; then delete "
-        "this entry (the gate will demand it).",
 }
 
 # --- YAML loading (the strip path only) -------------------------------------
@@ -547,8 +517,59 @@ def tag_exists(git_tag: str) -> bool:
     return code == 0
 
 
+DA_TOOLS_VERSION_FILE = "components/da-tools/app/VERSION"
+
+# Whether a pin on the UNRELEASED da-tools version may be read from the
+# working tree.
+# The release wrap-up bumps every pin to tools/v<VERSION> before that tag
+# exists (bump_docs.py --tools), so without this the gate is red on the very
+# commit that is about to be tagged. The image that tag will build IS this
+# tree's source (pre-commit sees the working tree; in CI it equals HEAD), so
+# reading it is the honest answer — but only for that one version: any
+# other missing tag is still a CapabilityError. `--refuse-exemptions` (the
+# release job, which runs after tools/v* is pushed) turns this off: there the
+# real tag must resolve. Same shape as chart-image-flags reading the current
+# source for an unreleased exporter version equal to Chart.yaml.
+ALLOW_UNRELEASED_FROM_WORKTREE = True
+_unreleased_note_printed: set[str] = set()
+
+
+WORKTREE = "<working tree>"
+
+
+def unreleased_tools_tag() -> str | None:
+    """`tools/v<VERSION>` from the tree's da-tools VERSION file, or None."""
+    try:
+        version = (REPO_ROOT / DA_TOOLS_VERSION_FILE).read_text(
+            encoding="utf-8").strip()
+    except OSError:
+        return None
+    return f"tools/v{version}" if version else None
+
+
+def source_ref(git_tag: str) -> str | None:
+    """The git ref to read *git_tag*'s sources from, or None if unresolvable."""
+    if tag_exists(git_tag):
+        return git_tag
+    if ALLOW_UNRELEASED_FROM_WORKTREE and git_tag == unreleased_tools_tag():
+        if git_tag not in _unreleased_note_printed:
+            _unreleased_note_printed.add(git_tag)
+            print(f"NOTE: '{git_tag}' is the unreleased da-tools VERSION and "
+                  f"is not tagged yet; reading its sources from the working "
+                  f"tree (what that tag will build). --refuse-exemptions "
+                  f"turns this off.", file=sys.stderr)
+        return WORKTREE
+    return None
+
+
 def show_blob(git_tag: str, path: str) -> str | None:
-    code, out = _git(["show", f"{git_tag}:{path}"])
+    ref = source_ref(git_tag) or git_tag
+    if ref == WORKTREE:
+        try:
+            return (REPO_ROOT / path).read_text(encoding="utf-8")
+        except OSError:
+            return None
+    code, out = _git(["show", f"{ref}:{path}"])
     return out if code == 0 else None
 
 
@@ -574,7 +595,7 @@ def capabilities_for_tag(git_tag: str) -> tuple[dict[str, str], set[str]]:
     """Return (COMMAND_MAP, TOOL_FILES basenames) as of *git_tag*."""
     if git_tag in _capability_cache:
         return _capability_cache[git_tag]
-    if not tag_exists(git_tag):
+    if source_ref(git_tag) is None:
         raise CapabilityError(
             f"git tag '{git_tag}' does not resolve in this clone, so the image "
             f"pinned to it cannot be inspected.\n"
@@ -618,7 +639,7 @@ def builds_recipe_preview(git_tag: str) -> bool:
     (fail-closed)."""
     if git_tag in _builds_recipe_preview_cache:
         return _builds_recipe_preview_cache[git_tag]
-    if not tag_exists(git_tag):
+    if source_ref(git_tag) is None:
         raise CapabilityError(
             f"git tag '{git_tag}' does not resolve in this clone, so whether "
             f"its release built {RECIPE_PREVIEW_REPO} cannot be told.\n"
@@ -1296,6 +1317,9 @@ def main() -> int:
         ),
     )
     args = parser.parse_args()
+    global ALLOW_UNRELEASED_FROM_WORKTREE
+    if args.refuse_exemptions:
+        ALLOW_UNRELEASED_FROM_WORKTREE = False
 
     only_chart = args.chart
     if only_chart is not None and not _chart_dirs(only_chart):

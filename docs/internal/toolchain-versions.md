@@ -2,7 +2,7 @@
 title: "工具鏈版本對照 — 本地 / CI 同版的 SSOT 與守衛"
 tags: [internal, ci, dx, toolchain]
 audience: [contributors, maintainers, ai-agent]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 

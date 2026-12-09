@@ -2,7 +2,7 @@
 title: "ADR-020: 租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點"
 tags: [adr, federation, multi-tenant, security]
 audience: [platform-engineers, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-020
 tracking_kind: adr

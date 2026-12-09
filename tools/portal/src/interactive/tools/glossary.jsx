@@ -1,6 +1,6 @@
 ---
 title: "Interactive Glossary"
-version: v2.9.0
+version: v2.10.0
 lang: en
 dependencies: [
   "_common/components/EmptyState.jsx"

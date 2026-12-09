@@ -2,7 +2,7 @@
 title: "Migration Toolkit 安裝指南（da-tools / da-guard）"
 tags: [migration, toolkit, installation, da-guard, da-tools, phase-c, v2.8.0]
 audience: [platform-engineers, sre, customer-ops]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 
@@ -10,7 +10,7 @@ lang: zh
 
 > **Language / 語言：** **中文 (Current)** | [English](./migration-toolkit-installation.en.md)
 
-> **適用版本**：`tools/v2.9.0` 起（Migration Toolkit packaging 落地後的所有 release）。  
+> **適用版本**：`tools/v2.9.0` 起（Migration Toolkit packaging 落地後的所有 release）。 <!-- version-currency-ignore: cites the release this started in -->
 > 早期版本（≤ `tools/v2.7.0`）只有 Docker image 一條交付路徑。
 
 ## 為什麼需要 Migration Toolkit
@@ -51,22 +51,22 @@ Migration Toolkit 把這條 pipeline 打包成可離線跑、可在 air-gapped �
 
 ```bash
 # 拉最新 stable（版號會由 bump_docs.py 在 release 時同步至最新 tag）
-docker pull ghcr.io/vencil/da-tools:v2.9.0
+docker pull ghcr.io/vencil/da-tools:v2.10.0
 
 # 跑單次命令
-docker run --rm ghcr.io/vencil/da-tools:v2.9.0 --help
-docker run --rm ghcr.io/vencil/da-tools:v2.9.0 guard --help
+docker run --rm ghcr.io/vencil/da-tools:v2.10.0 --help
+docker run --rm ghcr.io/vencil/da-tools:v2.10.0 guard --help
 
 # 掛 conf.d 進去跑 guard
 docker run --rm \
     -v "$(pwd)/conf.d:/conf.d:ro" \
-    ghcr.io/vencil/da-tools:v2.9.0 \
+    ghcr.io/vencil/da-tools:v2.10.0 \
     guard defaults-impact --config-dir /conf.d --required-fields cpu,memory
 ```
 
 **內含**：Python `da-tools` CLI + bundled `da-guard` / `da-parser` Linux/amd64 binaries（`/usr/local/bin/`）。`da-tools guard` / `da-tools parser` 子命令會自動在 image 內找到對應 binary，不需另外設 `$DA_GUARD_BINARY` / `$DA_PARSER_BINARY`。
 
-**Trivy CVE scan** 在 release 時自動跑（`CRITICAL` / `HIGH` 級別 fail-fast）。Image SBOM + **cosign keyless 簽章**自 `tools/v2.9.0` 起隨每個 artefact 發佈（驗證方式見下方 [§Signature Verification](#signature-verification)）。
+**Trivy CVE scan** 在 release 時自動跑（`CRITICAL` / `HIGH` 級別 fail-fast）。Image SBOM + **cosign keyless 簽章**自 `tools/v2.9.0` 起隨每個 artefact 發佈（驗證方式見下方 [§Signature Verification](#signature-verification)）。 <!-- version-currency-ignore: cites the release this started in -->
 
 ---
 
@@ -102,7 +102,7 @@ docker run --rm \
 
 ```bash
 # 下載 + 驗 hash + 解壓 + 放 PATH
-TAG=tools/v2.9.0    # 版號由 bump_docs.py 在 release 時同步；可換成你要安裝的實際 release tag
+TAG=tools/v2.10.0    # 版號由 bump_docs.py 在 release 時同步；可換成你要安裝的實際 release tag
 OS=linux            # or darwin, windows
 ARCH=amd64          # or arm64
 URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/${TAG}
@@ -115,13 +115,13 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 tar xzf da-guard-${OS}-${ARCH}.tar.gz
 sudo install -m 0755 da-guard-${OS}-${ARCH} /usr/local/bin/da-guard
-da-guard --version    # 應印出 da-guard v2.9.0
+da-guard --version    # 應印出 da-guard v2.10.0
 ```
 
 ### 安裝範例（Windows）
 
 ```powershell
-$TAG = "tools/v2.9.0"    # Synced by bump_docs.py at release time; replace with the tag you want
+$TAG = "tools/v2.10.0"    # Synced by bump_docs.py at release time; replace with the tag you want
 $Url = "https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG"
 
 Invoke-WebRequest -Uri "$Url/da-guard-windows-amd64.zip" -OutFile da-guard.zip
@@ -154,7 +154,7 @@ Exit code：`0` 通過 / `1` 偵測到 error 級 finding（block CI）/ `2` call
 ### 一次性 import 流程
 
 ```bash
-TAG=tools/v2.9.0    # 版號由 bump_docs.py 在 release 時同步；可換成你要安裝的實際 release tag
+TAG=tools/v2.10.0    # 版號由 bump_docs.py 在 release 時同步；可換成你要安裝的實際 release tag
 VER=${TAG#tools/v}
 URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/${TAG}
 
@@ -169,14 +169,14 @@ sha256sum --check da-tools-image-v${VER}.tar.gz.sha256
 
 # 4. 在 air-gapped 環境裡 import 進本地 docker
 gunzip -c da-tools-image-v${VER}.tar.gz | docker load
-# 印出: Loaded image: ghcr.io/vencil/da-tools:v2.9.0
+# 印出: Loaded image: ghcr.io/vencil/da-tools:v2.10.0
 
 # 5. 重新 tag 到內網 registry（選用）
-docker tag ghcr.io/vencil/da-tools:v2.9.0 internal-registry.corp/da-tools:v2.9.0
-docker push internal-registry.corp/da-tools:v2.9.0
+docker tag ghcr.io/vencil/da-tools:v2.10.0 internal-registry.corp/da-tools:v2.10.0
+docker push internal-registry.corp/da-tools:v2.10.0
 ```
 
-之後客戶內部 CI / pre-commit 直接用 `internal-registry.corp/da-tools:v2.9.0` 即可。`da-guard` binary 已 bundle 在 image 內 `/usr/local/bin/da-guard`，無需另外傳輸。
+之後客戶內部 CI / pre-commit 直接用 `internal-registry.corp/da-tools:v2.10.0` 即可。`da-guard` binary 已 bundle 在 image 內 `/usr/local/bin/da-guard`，無需另外傳輸。
 
 ### 純 binary 走 air-gapped 也可以
 
@@ -195,7 +195,7 @@ docker push internal-registry.corp/da-tools:v2.9.0
 
 ## Signature Verification
 
-`tools/v2.9.0` 起，每個 Release artefact 都附帶 **cosign keyless 簽章**
+`tools/v2.9.0` 起，每個 Release artefact 都附帶 **cosign keyless 簽章** <!-- version-currency-ignore: cites the release this started in -->
 （[sigstore](https://www.sigstore.dev/) ecosystem，業界標準）+ **SBOM**
 （SPDX + CycloneDX 雙格式）。簽章證明 artefact 來自我方 GitHub
 Actions release workflow 在指定 `tools/v*` tag 觸發時的簽章紀錄
@@ -210,13 +210,13 @@ curl -fsSLo verify_release.sh \
 chmod +x verify_release.sh
 
 # 驗證單一 binary archive
-./verify_release.sh --tag tools/v2.9.0 --artefact da-parser-linux-amd64.tar.gz
+./verify_release.sh --tag tools/v2.10.0 --artefact da-parser-linux-amd64.tar.gz
 
 # 驗證 air-gapped image tar
-./verify_release.sh --tag tools/v2.9.0 --artefact da-tools-image-v2.8.0.tar.gz
+./verify_release.sh --tag tools/v2.10.0 --artefact da-tools-image-v2.10.0.tar.gz
 
 # 驗證 SBOM（CycloneDX 格式）
-./verify_release.sh --tag tools/v2.9.0 --artefact da-tools-image-v2.8.0.cyclonedx.json
+./verify_release.sh --tag tools/v2.10.0 --artefact da-tools-image-v2.10.0.cyclonedx.json
 ```
 
 Script 自動完成：(1) 下載 archive + .sig + .cert + SHA256SUMS；
@@ -230,7 +230,7 @@ release.yaml workflow path @ 指定 tag。
 **Binary archive**：
 
 ```bash
-TAG=tools/v2.9.0
+TAG=tools/v2.10.0
 ARTEFACT=da-parser-linux-amd64.tar.gz
 URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG
 
@@ -304,7 +304,7 @@ Authenticode 等其他簽章方式，請[開 issue](https://github.com/vencil/Dy
 | B (binary) | 重新走「下載 + 驗 hash + 替換 `/usr/local/bin/da-guard`」 |
 | C (air-gapped) | 重複 import 流程（每次 release 都要走一次）|
 
-跨主版本（例 `tools/v2.x → tools/v3.x`）升級時，請先讀對應 release notes 的 Breaking changes 段落。`tools/v2.9.0` 起 [Release notes 模板](https://github.com/vencil/Dynamic-Alerting-Integrations/releases/tag/tools/v2.9.0) 自動 generate（含 commit log 連結），人為 review 後才正式 publish。
+跨主版本（例 `tools/v2.x → tools/v3.x`）升級時，請先讀對應 release notes 的 Breaking changes 段落。`tools/v2.9.0` 起 [Release notes 模板](https://github.com/vencil/Dynamic-Alerting-Integrations/releases/tag/tools/v2.9.0) 自動 generate（含 commit log 連結），人為 review 後才正式 publish。 <!-- version-currency-ignore: cites the release this started in -->
 
 ## 驗證 da-guard 可在 customer repo 工作
 

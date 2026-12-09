@@ -2,7 +2,7 @@
 title: "Architecture and Design — Multi-Tenant Dynamic Alerting Platform Technical Whitepaper"
 tags: [architecture, core-design]
 audience: [platform-engineer, sre, decision-maker]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Architecture and Design — Multi-Tenant Dynamic Alerting Platform Technical Whitepaper
@@ -36,7 +36,7 @@ This is the **architecture Hub** for the "Multi-Tenant Dynamic Alerting Platform
 | [High Availability (HA)](design/high-availability.en.md) | 2-replica strategy, PDB, rolling update, SLA 99.9%+ | Platform / SRE |
 | [Runtime Canary Design](design/runtime-canary.en.md) | End-to-end liveness of the custom-alert compile pipeline, dead-man's-switch, two-layer bad-tenant isolation account (ADR-025 design-readiness) | Platform / SRE |
 | [Recipe Would-Fire Preview Design](design/recipe-would-fire-preview.en.md) | see whether a recipe fires in the same modal; compiler+promtool inverted-assert, facade host, synthetic input (#657 P1 design-readiness) | Platform / Domain Expert / SRE |
-| [Future Roadmap](design/roadmap-future.en.md) | v2.9.0 delivered + v2.10.0+ exploration | Platform / decision-maker |
+| [Future Roadmap](design/roadmap-future.en.md) | Delivered capabilities + exploration | Platform / decision-maker |
 | *Topics* | | |
 | [Benchmarks](benchmarks.en.md) | Scale / speed / capacity / stability measurements | Platform / SRE / decision-maker |
 | [Alert Design Fundamentals](alerting-design-fundamentals.en.md) · [SLOs & Error Budgets](alerting-slo-error-budget.en.md) · [Beyond Actionable](alerting-best-practices.en.md) | Alerting best-practices series: symptom-based design, SLO/burn-rate thresholds, the idempotency spectrum, action-layer guardrails, honest "practice × platform enforcement" mapping | SRE / Domain Expert / Tenant |
@@ -322,11 +322,13 @@ spec:
 
 ## 5. Roadmap
 
-> Version history (what each of v2.7.0 → v2.9.0 delivered) is in the [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md); this section is forward-looking only.
+> Version history (what each of v2.7.0 → v2.10.0 delivered) is in the [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md); this section is forward-looking only.
 
 **Current (the capability backbone delivered in v2.9.0)**: tenant self-service alerting (Custom Alerts — 6 platform-authored recipes, no PromQL) + Tenant Federation (read-path proxy + 2-tier policy + key rotation + offboarding) + write-plane single-writer resilience + platform log aggregation.
 
-**v2.10.0 in planning**: tenant federation deepening × reactive hardening continuation. Directions in the live milestone [v2.10.0](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/3).
+**v2.10.0 delivered (2026-12-09)**: one reading of a conf.d tree — the exporter, da-guard, tenant-api, the route generator and da-tools share a single parser and key verdict ([ADR-036](adr/036-single-parser-effective-config.en.md)); hierarchical conf.d deployable end to end; tenant-api trust boundary tightened (ADR-027); multi-cluster / HA alerts judged per (tenant, cluster); Rule Packs calibrated against real exporters. Details and upgrade notes are in the CHANGELOG.
+
+**v2.11.0 in planning**: work in progress is in the live milestone [v2.11.0](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/4).
 
 **Long-term exploration**:
 

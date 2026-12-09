@@ -2,7 +2,7 @@
 title: "ADR-002: OCI Registry 替代 ChartMuseum"
 tags: [adr, architecture]
 audience: [platform-engineers]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-002
 tracking_kind: adr
@@ -54,14 +54,14 @@ helm push .build/threshold-exporter-2.9.0.tgz oci://ghcr.io/vencil/charts
 
 | 製品 | 位置 |
 |:--|:--|
-| 容器映像 | `ghcr.io/vencil/threshold-exporter:v2.9.0` |
+| 容器映像 | `ghcr.io/vencil/threshold-exporter:v2.10.0` |
 | Helm chart | `oci://ghcr.io/vencil/charts/threshold-exporter`，版本 `2.9.0` |
 
 安裝端不需要 `helm repo add`，直接指定 OCI 位址：
 
 ```bash
 helm install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.10.0 \
   -n monitoring --create-namespace -f values-override.yaml
 ```
 

@@ -2,7 +2,7 @@
 title: "架構與設計 — 動態多租戶警報平台技術白皮書"
 tags: [architecture, core-design]
 audience: [platform-engineer, sre, decision-maker]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # 架構與設計 — 動態多租戶警報平台技術白皮書
@@ -38,7 +38,7 @@ lang: zh
 | [高可用性 (HA)](design/high-availability.md) | 2 副本策略、PDB、滾動更新、SLA 99.9%+ | Platform / SRE |
 | [Runtime Canary 設計](design/runtime-canary.md) | 自訂告警編譯管線端到端活性、dead-man's-switch、壞租戶隔離兩層說明（ADR-025 設計就緒） | Platform / SRE |
 | [Recipe would-fire 預覽設計](design/recipe-would-fire-preview.md) | 在同一 modal 看 recipe 會不會 fire；compiler+promtool inverted-assert、facade host、合成輸入（#657 P1 設計就緒） | Platform / Domain Expert / SRE |
-| [未來擴展路線](design/roadmap-future.md) | v2.9.0 已交付 + v2.10.0+ 長期探索 | Platform / 決策者 |
+| [未來擴展路線](design/roadmap-future.md) | 已交付能力 + 長期探索 | Platform / 決策者 |
 | *專題* | | |
 | [性能基準](benchmarks.md) | 規模 / 速度 / 容量 / 穩定的實測數字 | Platform / SRE / 決策者 |
 | [告警設計入門](alerting-design-fundamentals.md) · [SLO 與錯誤預算](alerting-slo-error-budget.md) · [告警動作與冪等](alerting-best-practices.md) | 告警最佳實務系列：症狀導向設計、SLO/burn-rate 門檻、冪等光譜、動作層護欄、「準則 × 平台 enforce」對照 | SRE / Domain Expert / 租戶 |
@@ -324,11 +324,13 @@ spec:
 
 ## 5. 未來路線 (Roadmap)
 
-> 版本歷史（v2.7.0 → v2.9.0 各版交付了什麼）見 [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md)；本節只談現況與前瞻。
+> 版本歷史（v2.7.0 → v2.10.0 各版交付了什麼）見 [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md)；本節只談現況與前瞻。
 
 **現況（v2.9.0 已交付的能力骨幹）**：租戶自助告警（Custom Alerts、不寫 PromQL；v2.9.0 交付 6 種平台 authored recipe，v2.10 增至 7 種——宣告式 SLO burn-rate，[ADR-031](adr/031-slo-burn-rate-recipe.md)）+ 租戶聯邦（讀路徑 proxy + 2-tier policy + 金鑰輪替 + offboarding）+ 寫入平面單寫者韌性 + 平台日誌彙整。
 
-**v2.10.0 規劃中**：租戶聯邦深化 × 反應式硬化延續。方向見 live milestone [v2.10.0](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/3)。
+**v2.10.0 已交付（2026-12-09）**：同一棵 conf.d 只有一種讀法——exporter、da-guard、tenant-api、路由產生器與 da-tools 共用單一解析器與鍵判決（[ADR-036](adr/036-single-parser-effective-config.md)）；分層 conf.d 端到端可部署；tenant-api 信任邊界收緊（ADR-027）；多叢集／HA 告警逐（租戶, 叢集）判定；Rule Pack 以真實 exporter 校準。細節與升級須知見 CHANGELOG。
+
+**v2.11.0 規劃中**：進行中的工作見 live milestone [v2.11.0](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/4)。
 
 **長期探索**：
 

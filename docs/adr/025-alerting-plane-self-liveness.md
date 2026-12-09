@@ -2,7 +2,7 @@
 title: "ADR-025: 告警平面自我存活性 — 讓告警系統能偵測自己的死亡"
 tags: [adr, alerting, observability, prometheus, alertmanager, gitops]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-025
 tracking_kind: adr

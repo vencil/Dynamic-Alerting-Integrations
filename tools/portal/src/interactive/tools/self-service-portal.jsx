@@ -1,6 +1,6 @@
 ---
 title: "Tenant Self-Service Portal"
-version: v2.9.0
+version: v2.10.0
 lang: en
 dependencies: [portal-shared.jsx, YamlValidatorTab.jsx, AlertPreviewTab.jsx, RoutingTraceTab.jsx, _common/components/ErrorBoundary.jsx]
 ---

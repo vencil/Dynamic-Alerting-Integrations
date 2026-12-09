@@ -2,7 +2,7 @@
 title: "多租戶客製化規則治理規範 (Custom Rule Governance Model)"
 tags: [governance, custom-rules]
 audience: [platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # 多租戶客製化規則治理規範 (Custom Rule Governance Model)
@@ -10,7 +10,7 @@ lang: zh
 > **Language / 語言：** **中文 (Current)** | [English](./custom-rule-governance.en.md)
 
 > **受眾**: Platform Engineering、Domain Experts (DBA/Infra)、Tenant Tech Leads
-> **版本**: v2.9.0
+> **版本**: v2.10.0
 > **相關文件**: [架構與設計](architecture-and-design.md)、[規則包目錄](rule-packs/README.md)、[遷移指南](migration-guide.md)
 
 ---
@@ -321,7 +321,7 @@ python3 scripts/tools/ops/lint_custom_rules.py rule-packs/custom/ --policy .gith
 # 透過 da-tools 容器執行（不需 clone 專案）
 docker run --rm \
   -v $(pwd)/my-custom-rules:/data/rules:ro \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   lint /data/rules --ci
 
 # 輸出範例

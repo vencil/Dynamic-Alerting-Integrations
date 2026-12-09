@@ -2,7 +2,7 @@
 title: "ADR-038: Keys No Reader Reads Are Judged by Measurement; Reserved Keys Are Declared in One Registry"
 tags: [adr, conf.d, validation, da-guard, routing, schema]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 

@@ -3,7 +3,7 @@ title: "Actionable 之後：從告警決策到自動化動作的冪等光譜"
 description: "告警最佳實務——把「alert 要 actionable」往下游延伸一格：動作要可定義、可測、可安全重跑"
 tags: [best-practices, alerting, sre, automation]
 audience: [sre, platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # Actionable 之後：從告警決策到自動化動作的冪等光譜

@@ -2,14 +2,14 @@
 title: "場景：GitOps CI/CD 整合指南"
 tags: [scenario, gitops, ci-cd, adoption]
 audience: [platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # 場景：GitOps CI/CD 整合指南
 
 > **Language / 語言：** **中文 (Current)** | [English](./gitops-ci-integration.en.md)
 
-> **v2.9.0** | 相關文件：[`architecture-and-design.md`](../architecture-and-design.md)、[`for-platform-engineers.md`](../getting-started/for-platform-engineers.md)、[`cli-reference.md`](../cli-reference.md) · 互動工具：[CI/CD Setup Wizard](../assets/jsx-loader.html?component=../interactive/tools/cicd-setup-wizard.jsx)
+> **v2.10.0** | 相關文件：[`architecture-and-design.md`](../architecture-and-design.md)、[`for-platform-engineers.md`](../getting-started/for-platform-engineers.md)、[`cli-reference.md`](../cli-reference.md) · 互動工具：[CI/CD Setup Wizard](../assets/jsx-loader.html?component=../interactive/tools/cicd-setup-wizard.jsx)
 
 ## 概述
 
@@ -64,7 +64,7 @@ docker run --rm -it \
 
 CLI 會引導你選擇：CI/CD 平台、部署方式、Rule Pack 組合、租戶名稱。
 
-**產生的設定固定 da-tools 版本**：GitHub workflow 的 `env`、GitLab 的 `variables` 與 `.pre-commit-config.da.yaml` 裡的 `DA_TOOLS_IMAGE`，預設是**執行 `init` 的那一版** da-tools 的版號 tag（`ghcr.io/vencil/da-tools:v<版號>`），不是 `:latest`——同一個 commit 在你的 CI 永遠用同一版產生器判定，也才能和 tenant-api chart 固定的 da-tools 版本對齊（[ADR-036](../adr/036-single-parser-effective-config.md) §6）。只升映像時，直接改產生物裡那一行 `DA_TOOLS_IMAGE`（建議做法）；對已初始化的專案重跑 `init` 會被拒絕，除非帶 `--force`，而 `--force` 會覆寫你改過的檔案（會在摘要逐一點名；先用不需 `--force` 的 `--dry-run` 看哪些被改過；產生時要指定別的映像就帶 `--da-tools-image`）。⚠️ v2.9.0 映像的 `init` 仍寫 `:latest`，下一版映像起才固定版號。 <!-- image-caveat: v2.9.0 -->
+**產生的設定固定 da-tools 版本**：GitHub workflow 的 `env`、GitLab 的 `variables` 與 `.pre-commit-config.da.yaml` 裡的 `DA_TOOLS_IMAGE`，預設是**執行 `init` 的那一版** da-tools 的版號 tag（`ghcr.io/vencil/da-tools:v<版號>`），不是 `:latest`——同一個 commit 在你的 CI 永遠用同一版產生器判定，也才能和 tenant-api chart 固定的 da-tools 版本對齊（[ADR-036](../adr/036-single-parser-effective-config.md) §6）。只升映像時，直接改產生物裡那一行 `DA_TOOLS_IMAGE`（建議做法）；對已初始化的專案重跑 `init` 會被拒絕，除非帶 `--force`，而 `--force` 會覆寫你改過的檔案（會在摘要逐一點名；先用不需 `--force` 的 `--dry-run` 看哪些被改過；產生時要指定別的映像就帶 `--da-tools-image`）。
 
 **非互動模式（CI 友好）：**
 
@@ -168,7 +168,6 @@ config-diff 比較的是兩側渲染出來的結果（exporter 送出的值與 A
 [ADR-037](../adr/037-config-diff-compares-rendered-output.md)），所以 `conf.d/_defaults.yaml`
 這類平台檔的變更會報出它影響的租戶。`_` 開頭檔裡值變了的鍵另在「Platform Settings」列出；
 兩支渲染程式都讀不到、或渲染結果沒有差異的，結束碼為 1，要人工審。GitHub 那一份也一樣。
-⚠️ v2.9.0 映像仍只比較頂層租戶檔：平台檔只列檔名，不列受影響的租戶。 <!-- image-caveat: v2.9.0 -->
 
 ## 2. 三階段 CI/CD Pipeline
 
@@ -204,8 +203,8 @@ graph LR
 
 | 檢查 | 工具 | 說明 | 違規時會擋下嗎 |
 |------|------|------|------|
-| YAML Schema | `da-tools validate-config` | 租戶 key 合法性 | **FAIL、exit 1**：沒有讀取端讀的 key 由 `routes` 那列擋（它報共用鍵判決），例如 `db-a.yaml: error: unread … (no_row)`；只有 `disable` 沒關到東西（`warning`）這類是 WARN、exit 0（[#3016](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3016)）。⚠️ v2.9.0 映像沒有共用鍵判決：它改在 `schema` 列報 unknown key，等級是 WARN（`tools/v2.9.0` 原始碼的 `check_schema`；見下方「故障排查」） <!-- image-caveat: v2.9.0 -->。⚠️ 另外，`_` 開頭但不是保留鍵的拼法（`_silense_mode`、租戶層的 `_routing_defaults`）：schema 已關閉 `_` 命名空間，`json_schema` 那列 **FAIL、exit 1**（#3016；⚠️ v2.9.0 映像沒有這一列 <!-- image-caveat: v2.9.0 -->）。⛔ **值**只擋 exporter 讀不了的：`mysql_connection_usage_percent: 'not-a-number'` 是 `guard_errors` 那列 **FAIL、exit 1**（da-guard 的 `value_not_served`）；讀得了但不合理的值（例如負數）照樣全綠。da-guard 判為 error 的其他情形也是這一列 **FAIL、exit 1**，例如子目錄 `_defaults.yaml` 寫了根目錄沒宣告的閾值鍵（`subtree_default_undeliverable`；先前 exit 0，[#3387](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3387)）——這份範本不另跑 da-guard，這一列就是它在 Stage 1 的閘門。⚠️ v2.9.0 映像沒有 `guard_errors` 這列，上述都是全綠 <!-- image-caveat: v2.9.0 --> |
-| Routing Guardrails | `da-tools validate-config` | group_wait 5s–5m、group_interval 5s–5m、repeat_interval 1m–72h | 超上界／低下界是 **WARN**，且**照常產出**（3 個參數 × 2＝6 種情境 exit 0）；**Alertmanager 讀不了的寫法**（`banana`、`1.5h`、`30m1h`，#2490）在 v2.9.0 之後是 **FAIL、exit 1**——那份設定 Alertmanager 會整份拒收。⚠️ 前提是值寫成加引號的字串：未加引號的數字（如 `repeat_interval: 999999`）會讓 `yaml_quoting` 那列 FAIL、exit 1。⚠️ 替代值分兩種、不是一種：超上界／低下界會 **clamp 成邊界值**，而**無法解析**（如 `repeat_interval: banana`）拿的是**平台預設值**、不是邊界值（`_grar_merge.py` 的 `_apply_timing_params`）。⚠️ v2.9.0 映像對無法解析的值也只有 WARN、exit 0，且把 `1h30m` 當成無法解析、把 `1.5h` 原樣輸出。⚠️ **不要照這句加 `--strict`**：那個旗標是 v2.9.0 之後才進 `validate-config` 的，**你手上這顆映像不接受**——實測 `rc=2`、`unrecognized arguments: --strict`、stdout 零位元組。等到映像有它之後也不影響本列：`--strict` 管的是 domain policy，不改變上述結束碼（原始碼實測） <!-- image-caveat: v2.9.0 --> |
+| YAML Schema | `da-tools validate-config` | 租戶 key 合法性 | **FAIL、exit 1**：沒有讀取端讀的 key 由 `routes` 那列擋（它報共用鍵判決），例如 `db-a.yaml: error: unread … (no_row)`；只有 `disable` 沒關到東西（`warning`）這類是 WARN、exit 0（[#3016](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3016)）。⚠️ 另外，`_` 開頭但不是保留鍵的拼法（`_silense_mode`、租戶層的 `_routing_defaults`）：schema 已關閉 `_` 命名空間，`json_schema` 那列 **FAIL、exit 1**（#3016）。⛔ **值**只擋 exporter 讀不了的：`mysql_connection_usage_percent: 'not-a-number'` 是 `guard_errors` 那列 **FAIL、exit 1**（da-guard 的 `value_not_served`）；讀得了但不合理的值（例如負數）照樣全綠。da-guard 判為 error 的其他情形也是這一列 **FAIL、exit 1**，例如子目錄 `_defaults.yaml` 寫了根目錄沒宣告的閾值鍵（`subtree_default_undeliverable`；先前 exit 0，[#3387](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3387)）——這份範本不另跑 da-guard，這一列就是它在 Stage 1 的閘門。 |
+| Routing Guardrails | `da-tools validate-config` | group_wait 5s–5m、group_interval 5s–5m、repeat_interval 1m–72h | 超上界／低下界是 **WARN**，且**照常產出**（3 個參數 × 2＝6 種情境 exit 0）；**Alertmanager 讀不了的寫法**（`banana`、`1.5h`、`30m1h`，#2490）在 v2.9.0 之後是 **FAIL、exit 1**——那份設定 Alertmanager 會整份拒收。⚠️ 前提是值寫成加引號的字串：未加引號的數字（如 `repeat_interval: 999999`）會讓 `yaml_quoting` 那列 FAIL、exit 1。⚠️ 替代值分兩種、不是一種：超上界／低下界會 **clamp 成邊界值**，而**無法解析**（如 `repeat_interval: banana`）拿的是**平台預設值**、不是邊界值（`_grar_merge.py` 的 `_apply_timing_params`）。⚠️ `--strict` 不影響本列：它管的是 domain policy，不改變上述結束碼（原始碼實測） |
 | Domain Policy | `da-tools evaluate-policy` | 業務域約束（如金融禁止 Slack） | ⚠️ **`da-tools init` 產出的 pre-commit hook 與 CI 都沒有呼叫這支命令**。同一套規則以 `policy_dsl` 的形式內嵌在 `validate-config` 裡，但它需要 `_defaults.yaml` 有 `_policies:` 區段，而 `init` 產出的那份沒有 ⇒ 新 repo 會直接印 `No _policies defined — skipped` |
 | Custom Rule Lint | `da-tools lint` | 自訂規則禁止列表檢查 | ⚠️ 不在 pre-commit hook 裡。產出的 GitHub workflow 有這一步，但它被 `if [ -d "rule-packs/custom" ]` 包住，而 `init` **不建立 `rule-packs/`** ⇒ 在新 repo 是 no-op，直到你自己建立那個目錄為止 |
 
@@ -223,7 +222,7 @@ da-tools validate-config --config-dir conf.d/
 
 ### 2.3 Stage 2: Generate
 
-僅在 PR 時執行。產出合併後的 Alertmanager 設定並計算變更影響範圍。⚠️ 下方註解說的「da-tools 映像內含 da-read」不適用於 v2.9.0 映像：它沒有 `da-read`；v2.9.0 映像也還是舊的產生器（不帶模式旗標時輸出片段、`--output-configmap` 整個取代 `route.routes`） <!-- image-caveat: v2.9.0 -->
+僅在 PR 時執行。產出合併後的 Alertmanager 設定並計算變更影響範圍。
 
 ```bash
 # 把租戶路由合併進你的 Alertmanager base，產出完整 ConfigMap
@@ -367,7 +366,7 @@ da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config
 # 釘住的 chart 必須認得 thresholdConfig.configMaps，見下方 ⛔
 kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml
 helm upgrade --install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.10.0 \
   -f environments/prod/values.yaml \
   -f .build/threshold-config/values.yaml \
   -n monitoring --wait --timeout 5m
@@ -375,15 +374,15 @@ helm upgrade --install threshold-exporter \
 
 第二個 `-f` 是切分片時寫出的 `thresholdConfig.configMaps`。GitHub workflow 在同一個 apply job 裡做完（切分片那一步以 `docker run` 執行 `DA_TOOLS_IMAGE`）。GitLab pipeline 拆成三個 job，因為沒有一個映像同時帶 da-tools、kubectl 與 helm：`split-config`（`DA_TOOLS_IMAGE`，不碰叢集，預設分支上自動跑）→ `apply-shards`（`DA_KUBECTL_IMAGE`，你手動按的那一個）→ `apply`（`DA_HELM_IMAGE`，接在 `apply-shards` 之後自動跑）。
 
-⛔ **pipeline 釘住的 chart 必須認得 `thresholdConfig.configMaps`。** 已發布的 chart 2.9.0 沒有 values schema，也不認得這個 key：它會默默忽略清單，改從 `thresholdConfig.tenants` 渲染自己的 ConfigMap，而那裡現在是空的——所有租戶的門檻值都會消失，且不報錯。所以 apply 在 `helm upgrade` 之前先用 `helm template` 試渲染：chart 沒有掛上清單裡的名稱，就以 exit 1 失敗並點名 chart 版本。下一個 chart 發布之前，釘住的 2.9.0 會被這一步擋下。 <!-- image-caveat: v2.9.0 -->
+⛔ **pipeline 釘住的 chart 必須認得 `thresholdConfig.configMaps`。** 已發布的 chart 2.9.0 沒有 values schema，也不認得這個 key：它會默默忽略清單，改從 `thresholdConfig.tenants` 渲染自己的 ConfigMap，而那裡現在是空的——所有租戶的門檻值都會消失，且不報錯。所以 apply 在 `helm upgrade` 之前先用 `helm template` 試渲染：chart 沒有掛上清單裡的名稱，就以 exit 1 失敗並點名 chart 版本。
 
-⚠️ `DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split`（v2.9.0 映像就沒有）時，切分片那一步失敗並點名映像。 <!-- image-caveat: v2.9.0 -->
+⚠️ `DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split` 時，切分片那一步失敗並點名映像。
 
 ⚠️ 被換掉的分片不會自動刪除；請依 label `dynamic-alerting.io/config-shard` 自行清理。
 
-**chart 版本是固定的**：`--deploy helm` 產生的 GitHub workflow 與 GitLab pipeline 裡，`helm upgrade --install` 一律帶 `--version`，值是**執行 `init` 那一版**對應的 threshold-exporter chart 版本（chart 自己的 `exporter/v*` 版號線，以 `helm/threshold-exporter/Chart.yaml` 的 `version` 為準，與 da-tools 映像的版號是兩回事）。少了 `--version`，helm 會在 job 執行當下抓 registry 上最新的 chart，你的部署會在你沒改任何東西的情況下換版。要升 chart，直接改產生物裡那一行的 `--version`（與升 `DA_TOOLS_IMAGE` 同一個做法）。⚠️ v2.9.0 映像的 `init` 產生的 helm 指令仍沒有 `--version`，下一版映像起才固定；用它產生的專案請自行在那一行補上 `--version`。 <!-- image-caveat: v2.9.0 -->
+**chart 版本是固定的**：`--deploy helm` 產生的 GitHub workflow 與 GitLab pipeline 裡，`helm upgrade --install` 一律帶 `--version`，值是**執行 `init` 那一版**對應的 threshold-exporter chart 版本（chart 自己的 `exporter/v*` 版號線，以 `helm/threshold-exporter/Chart.yaml` 的 `version` 為準，與 da-tools 映像的版號是兩回事）。少了 `--version`，helm 會在 job 執行當下抓 registry 上最新的 chart，你的部署會在你沒改任何東西的情況下換版。要升 chart，直接改產生物裡那一行的 `--version`（與升 `DA_TOOLS_IMAGE` 同一個做法）。
 
-**helm 本身的版本也是固定的**：GitLab pipeline 以 `DA_HELM_IMAGE`（`alpine/helm:4.3.2`）執行；GitHub workflow 的 apply job 在 `helm upgrade` 前用 `azure/setup-helm` 安裝同一版。runner 預裝的 helm 會跟著 runner 映像換版：`ubuntu-latest` 正從 Ubuntu 24.04（Helm 3.22.1）分批換成 26.04（Helm 4.3.1），2026-10-19 開始、GitHub 預定 2026-11-19 完成；被換到的 runner 上，沒有這一步的 workflow 會在你沒改任何東西的情況下跨到 Helm 4。⚠️ v2.9.0 映像的 `init` 產生的 GitHub workflow 沒有這一步；用它產生的專案請在 apply job 的 `actions/checkout` 之後自行加上 `- uses: azure/setup-helm@v5` 與 `with: {version: v3.22.1}`。 <!-- image-caveat: v2.9.0 -->
+**helm 本身的版本也是固定的**：GitLab pipeline 以 `DA_HELM_IMAGE`（`alpine/helm:4.3.2`）執行；GitHub workflow 的 apply job 在 `helm upgrade` 前用 `azure/setup-helm` 安裝同一版。runner 預裝的 helm 會跟著 runner 映像換版：`ubuntu-latest` 正從 Ubuntu 24.04（Helm 3.22.1）分批換成 26.04（Helm 4.3.1），2026-10-19 開始、GitHub 預定 2026-11-19 完成；被換到的 runner 上，沒有這一步的 workflow 會在你沒改任何東西的情況下跨到 Helm 4。
 
 ### 3.3 ArgoCD（你自己的 Application，不是 `--deploy` 的一個值）
 
@@ -442,7 +441,7 @@ spec:
 
 ⛔ **「合併」是指把下面的 `- repo: local` 這一項，接進你既有 `.pre-commit-config.yaml` 的 `repos:` 清單底下。** 下面整段是一份完整檔案（第一行就是 `repos:`），**整份附加在既有設定後面會多出第二個頂層 `repos:` 鍵，YAML 只留最後一個、而且不報錯**——實測 `pre-commit validate-config` 仍回 exit 0，你原本的 hook 全數消失。你若還沒有 `.pre-commit-config.yaml`，才可以整份採用。
 
-⚠️ 下面這段是**預設 image**（執行 `init` 那一版的版號 tag，本頁對應 `ghcr.io/vencil/da-tools:v2.9.0`）下的產出內容。⚠️ v2.9.0 映像的 `init` 實際寫的是 `ghcr.io/vencil/da-tools:latest`，下一版映像起才是下面的版號 tag。 <!-- image-caveat: v2.9.0 -->你若跑 `init` 時帶了 `--da-tools-image`，兩個 `entry` 的第一個 token 會是你指定的那顆——**以你 repo 根目錄那份 `.pre-commit-config.da.yaml` 為準**，不要照抄下面的 image。
+⚠️ 下面這段是**預設 image**（執行 `init` 那一版的版號 tag，本頁對應 `ghcr.io/vencil/da-tools:v2.10.0`）下的產出內容。你若跑 `init` 時帶了 `--da-tools-image`，兩個 `entry` 的第一個 token 會是你指定的那顆——**以你 repo 根目錄那份 `.pre-commit-config.da.yaml` 為準**，不要照抄下面的 image。
 
 <!-- mirrors-artifact: .pre-commit-config.da.yaml -->
 <!-- merge-mode: merge-items -->
@@ -458,7 +457,7 @@ repos:
       - id: da-validate-config
         name: Validate Dynamic Alerting config
         entry: >-
-          ghcr.io/vencil/da-tools:v2.9.0
+          ghcr.io/vencil/da-tools:v2.10.0
           validate-config --config-dir "/src/conf.d"
         language: docker_image
         files: ^conf\.d/.*\.ya?ml$
@@ -467,7 +466,7 @@ repos:
       - id: da-generate-routes
         name: Generate Alertmanager routes (validate)
         entry: >-
-          ghcr.io/vencil/da-tools:v2.9.0
+          ghcr.io/vencil/da-tools:v2.10.0
           generate-routes --config-dir "/src/conf.d" --validate --strict
         language: docker_image
         files: ^conf\.d/.*\.ya?ml$
@@ -513,7 +512,7 @@ git push origin feature/lower-connections
 > da-tools diagnose <tenant> --config-dir conf.d/ --show-inheritance
 > ```
 >
-> 輸出的 `declared` 段就是「你目前放棄了哪些保護」。⚠️ **你手上這顆映像（v2.9.0）的 `diagnose` 沒有這個段**——實測輸出只有 `chain` / `resolved` / `profile_name`，而且 rc=0、不會有任何提示。下一版映像起才有。完整的三類 key 判讀見[租戶快速入門指南](../getting-started/for-tenants.md)。 <!-- image-caveat: v2.9.0 -->
+> 輸出的 `declared` 段就是「你目前放棄了哪些保護」。完整的三類 key 判讀見[租戶快速入門指南](../getting-started/for-tenants.md)。
 
 ## 6. 多團隊 Sharded 模式
 
@@ -549,14 +548,13 @@ python3 scripts/tools/ops/assemble_config_dir.py \
 | 問題 | 診斷 | 解法 |
 |------|------|------|
 | `da-tools: command not found`（rc 127） | `da-tools` 不是可安裝的執行檔，只是映像裡的進入點 | 加上 `docker run` 前綴或自建 alias，見本頁開頭的「Docker 使用模式」一節；取得映像見 [Migration Toolkit 安裝指南](../migration-toolkit-installation.md) |
-| CI validate 失敗 | `da-tools validate-config --config-dir conf.d/` | 每個非 PASS 的檢查會附 `-> Suggested action:` 與 `-> See:`；加 `--json` 可得同樣資訊的機器可讀版。⚠️ **你手上這顆映像（v2.9.0）**只要 `conf.d/` 裡有**任何一個它處理不下去的檔案**，就是丟出 Python traceback 而不是報告（兩種模式皆然、stdout 零位元組）。⛔ **不要照著 traceback 找檔名**：只有 YAML 語法錯那一種的末尾會指出檔名與行號，其餘（存成非 UTF-8、頂層不是 mapping、`tenants:` 底下全被註解掉…）指的是 codec、位元組位移或**我們映像裡的路徑**——這裡不列窮舉，因為每次都會有沒列到的第 N 種。可靠的做法是二分法：把 `conf.d/` 的檔案分兩半各跑一次，縮到單一檔案為止。[#1448](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1448) 已修，**下一版映像起**會照常印出報告，並在 `yaml_syntax` 那一列指名讀不到的檔案 <!-- image-caveat: v2.9.0 --> |
-| 報告叫我「Remove unknown keys」，但那些 key 我還在用 | `da-tools validate-config --config-dir conf.d/` 的 `routes` 那一列（v2.9.0 映像是 `schema` 列） | ⛔ **先不要刪**。若你的 `_defaults.yaml` **沒有 `defaults:` 區塊**、是 `defaults: {}`，**或這棵樹根本沒有 `_defaults.yaml`**（最後這一種最常見），而且也沒有用 `optional_overrides:` 宣告任何 key，平台就沒有宣告任何 key，於是**每一個**租戶 override 都會被報成 `unknown key`——問題在平台側，不是你的租戶檔打錯字。⚠️ 上述三種形狀**不包含**寫成 `defaults:` 這個裸 key（值為 null）的那一種：你手上這顆映像對它是丟 `AttributeError`、rc=1、stdout 零位元組，走的是上一列、根本印不出任何建議（同樣到不了這一列的還有存成非 UTF-8 、頂層不是 mapping 的 `_defaults.yaml`）。**上述那三種形狀**才會走到這一列，而**你手上這顆映像（v2.9.0）對這三種印的建議是錯的**（照做會刪掉正在生效的閾值，且該次執行 exit 0）。修法是補上 `defaults:` 區塊——**這棵樹沒有 `_defaults.yaml` 就建一個**，被清空的才是「補回去」。下一版映像起這一列的建議改成：拼錯就改拼字，平台該提供的鍵在根層宣告，兩者都不是才刪（[#1448](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1448)） <!-- image-caveat: v2.9.0 --> |
+| CI validate 失敗 | `da-tools validate-config --config-dir conf.d/` | 每個非 PASS 的檢查會附 `-> Suggested action:` 與 `-> See:`；加 `--json` 可得同樣資訊的機器可讀版。`conf.d/` 裡有讀不到的檔案時照常印出報告，由 `yaml_syntax` 那一列指名該檔（[#1448](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1448)） |
 | 驗證全 PASS，但你改的東西沒生效 | `da-tools validate-config --config-dir conf.d/`（自己跑，不要只看 commit 時的綠勾） | 多數問題只會產生 **WARN**，而 WARN 不影響 exit code、也不會在 `git commit` 時顯示（pre-commit 只印失敗 hook 的輸出）。逐項對照 §2.2 的「違規時會擋下嗎」欄 |
 | ConfigMap 更新後 exporter 沒反應 | 確認 `reloadInterval` 設定、檢查 exporter logs | `kubectl logs -l app=threshold-exporter -n monitoring` |
 | Alertmanager 路由不生效 | `da-tools explain-route --tenant <name> --config-dir conf.d/` | 檢查四層合併順序 |
 | Kustomize build 失敗，訊息含 `is not in or below` | **不是 symlink 壞掉**——conf.d 的檔案在 `kustomize/base/` 之外，預設 load-restrictor 拒收。加旗標重跑（見 §3.1） | `kustomize build --load-restrictor LoadRestrictionsNone kustomize/overlays/prod` |
 | Kustomize build 失敗，訊息含 `no such file` | 這才是連結本身的問題（例如指向不存在的租戶檔） | `ls -la kustomize/base/` |
-| 配置全綠、告警卻從來不觸發 | `da-tools diagnose <tenant> --config-dir conf.d/ --show-inheritance` | 該 key 若出現在 `declared` 段，代表平台認得它但不主張值（⚠️ v2.9.0 映像不印該段，見 §5）——**你不填就是靜默且無錯誤訊息**，填上你自己 baseline 校準出的值即可 <!-- image-caveat: v2.9.0 --> |
+| 配置全綠、告警卻從來不觸發 | `da-tools diagnose <tenant> --config-dir conf.d/ --show-inheritance` | 該 key 若出現在 `declared` 段，代表平台認得它但不主張值——**你不填就是靜默且無錯誤訊息**，填上你自己 baseline 校準出的值即可 |
 
 ## 相關文件
 
@@ -568,5 +566,5 @@ python3 scripts/tools/ops/assemble_config_dir.py \
 
 ---
 
-**文件版本：** v2.9.0
+**文件版本：** v2.10.0
 **維護者：** Platform Engineering Team

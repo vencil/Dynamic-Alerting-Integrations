@@ -1,4 +1,4 @@
-# da-portal (v2.9.0)
+# da-portal (v2.10.0)
 
 <!-- 標題版號 = 最後 released portal tag（目前 v2.8.0）。Release wrap 切各線 tag 時，
      本標題 + 下方 helm --version 跟著批次同步 bump。 -->
@@ -60,11 +60,11 @@ make vendor-download
 
 # 2. Build image（從 repo root，因為 COPY 來源是 docs/ 與 tools/；
 #    工具 bundle 由 Dockerfile 的 portal-build stage 從 tools/portal/ 現場 build）
-make portal-image                                  # 預設 tag: ghcr.io/vencil/da-portal:v2.9.0
-# 或：docker build -t ghcr.io/vencil/da-portal:v2.9.0 -f components/da-portal/Dockerfile .
+make portal-image                                  # 預設 tag: ghcr.io/vencil/da-portal:v2.10.0
+# 或：docker build -t ghcr.io/vencil/da-portal:v2.10.0 -f components/da-portal/Dockerfile .
 
 # 3. Run
-docker run -p 8080:80 ghcr.io/vencil/da-portal:v2.9.0
+docker run -p 8080:80 ghcr.io/vencil/da-portal:v2.10.0
 # 開瀏覽器：http://localhost:8080  →  Hub
 ```
 
@@ -74,7 +74,7 @@ docker run -p 8080:80 ghcr.io/vencil/da-portal:v2.9.0
 
 ```bash
 helm install da-portal \
-  oci://ghcr.io/vencil/charts/da-portal --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/da-portal --version 2.10.0 \
   -n monitoring --create-namespace
 ```
 
@@ -141,7 +141,7 @@ docker run -p 8080:80 \
   -v ./my-platform-data.json:/usr/share/nginx/html/assets/platform-data.json \
   -v ./my-flows.json:/usr/share/nginx/html/assets/flows.json \
   -v ./my-tool-registry.yaml:/usr/share/nginx/html/assets/tool-registry.yaml \
-  ghcr.io/vencil/da-portal:v2.9.0
+  ghcr.io/vencil/da-portal:v2.10.0
 ```
 
 | Mount 檔 | 用途 | 來源 |
@@ -156,7 +156,7 @@ docker run -p 8080:80 \
 ```bash
 docker run -p 8080:80 \
   -v ./custom-nginx.conf:/etc/nginx/conf.d/default.conf \
-  ghcr.io/vencil/da-portal:v2.9.0
+  ghcr.io/vencil/da-portal:v2.10.0
 ```
 
 範本見 [`nginx.conf`](nginx.conf)。⚠️ 自行加 `proxy_pass` 把請求轉給 tenant-api 不會帶身分：tenant-api 只在自己 pod 內的 Unix socket 上接受身分（ADR-027 §1）。

@@ -2,14 +2,14 @@
 title: "Domain Expert (DBA) Quick Start Guide"
 tags: [getting-started, domain-config]
 audience: [domain-expert]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Domain Expert (DBA) Quick Start Guide
 
 > **Language / 語言：** **English (Current)** | [中文](./for-domain-experts.md)
 
-> **v2.9.0** | Audience: DBAs, Database Administrators, Domain Experts
+> **v2.10.0** | Audience: DBAs, Database Administrators, Domain Experts
 >
 > Related docs: [Rule Packs](../rule-packs/README.md) · [Rule Pack Design](../design/rule-packs.en.md) · [Custom Rule Governance](../custom-rule-governance.en.md) · [Alert Design Fundamentals](../alerting-design-fundamentals.en.md) · [Architecture](../architecture-and-design.en.md) §2.4 · [threshold-exporter config / recipe reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#4-配置參考)
 
@@ -175,8 +175,8 @@ python3 scripts/tools/ops/migrate_rule.py rules/alert.yml \
 # 3. Shadow comparison: migrated alerts go to the shadow receiver first, alongside the legacy rules
 ```
 
-- **Step 1**: `--rule-files` takes files or directories (one or more; a directory is walked for `*.yaml` / `*.yml`) and expands no glob (The v2.9.0 image still takes the value as one glob and one value only, and a directory selects no file there (a WARN, exit code 1); on that image give a quoted glob (`'rules/*.yaml'`) or a single file <!-- image-caveat: v2.9.0 -->). With rule files only, the output is a rule analysis; `onboard-hints.json` is written only when you also pass `--alertmanager-config` and tenants are found in it.
-- **Step 2**: the output is neither a Rule Pack file nor threshold config: the rules are kept as written, a tenant matcher is injected into every selector, and alerts get the `tenant` and `da_migrated: "true"` labels (the series' own `component` is kept), the `owner` and `expiry` annotations, plus the expiry companion alert `MigratedRulesExpiring` (it carries no `da_migrated`, so it arrives in the shadow period too). It writes `.migration/migrated/<tenant>/rules.yml` (loaded by the Prometheus that scrapes the raw metrics: a single Prometheus, or the edge in a federation setup), `.migration/mapping/<tenant>.yaml` (selectors before and after injection) and `migration-report-<tenant>.txt`. Cluster-scoped or platform-own series (`kube_node_*`, `up`) select no single tenant, so the run is refused, exit code 2; a `by(...)` / `on(...)` without `da_cluster` in the original expression is only flagged in the report. Every alert is migrated; platform rule-pack alerts reading the same raw metric are only listed in the report ([#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)). Details: [CLI Reference — migrate](../cli-reference.en.md#migrate). ⚠️ The migrate in the v2.9.0 image is still the old conversion engine (`custom_` keys, platform recording / alert rules, a tenant conf.d file) <!-- image-caveat: v2.9.0 -->
+- **Step 1**: `--rule-files` takes files or directories (one or more; a directory is walked for `*.yaml` / `*.yml`) and expands no glob. With rule files only, the output is a rule analysis; `onboard-hints.json` is written only when you also pass `--alertmanager-config` and tenants are found in it.
+- **Step 2**: the output is neither a Rule Pack file nor threshold config: the rules are kept as written, a tenant matcher is injected into every selector, and alerts get the `tenant` and `da_migrated: "true"` labels (the series' own `component` is kept), the `owner` and `expiry` annotations, plus the expiry companion alert `MigratedRulesExpiring` (it carries no `da_migrated`, so it arrives in the shadow period too). It writes `.migration/migrated/<tenant>/rules.yml` (loaded by the Prometheus that scrapes the raw metrics: a single Prometheus, or the edge in a federation setup), `.migration/mapping/<tenant>.yaml` (selectors before and after injection) and `migration-report-<tenant>.txt`. Cluster-scoped or platform-own series (`kube_node_*`, `up`) select no single tenant, so the run is refused, exit code 2; a `by(...)` / `on(...)` without `da_cluster` in the original expression is only flagged in the report. Every alert is migrated; platform rule-pack alerts reading the same raw metric are only listed in the report ([#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)). Details: [CLI Reference — migrate](../cli-reference.en.md#migrate).
 - **Step 3**: `validate_migration.py --mapping migration_output/.migration/mapping/<tenant>.yaml` reads the mapping step 2 writes: it first counts the series of every `legacy` / `pinned` selector pair (series on the legacy side and none pinned is exit code 2; none on either side is unverifiable, exit code 1), then compares the sets of alerts the legacy and migrated rules each fire; what cannot be verified never passes. Details are in [CLI Reference — validate](../cli-reference.en.md#validate); the full procedure is in the [Shadow Monitoring SOP](../shadow-monitoring-sop.en.md).
 
 ### Backtest threshold changes

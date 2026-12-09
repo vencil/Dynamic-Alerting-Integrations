@@ -2,7 +2,7 @@
 title: "Operator GitOps Deployment Guide"
 tags: [operator, gitops, argocd, flux]
 audience: [platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Operator GitOps Deployment Guide
@@ -119,7 +119,7 @@ jobs:
             -v ${{ github.workspace }}/conf.d:/conf.d:ro \
             -v ${{ github.workspace }}/rule-packs:/rule-packs:ro \
             -v ${{ github.workspace }}/prometheus-operator-crds:/output \
-            ghcr.io/vencil/da-tools:v2.9.0 \
+            ghcr.io/vencil/da-tools:v2.10.0 \
             operator-generate --gitops --rule-packs-dir /rule-packs --output-dir /output
       - name: Render Alertmanager config
         run: |
@@ -140,8 +140,6 @@ jobs:
           git diff --cached --quiet || git commit -m "chore: update operator CRDs"
           git push
 ```
-
-⚠️ The v2.9.0 image has no `generate-routes --output-alertmanager`, and its `operator-generate` `all` still reads conf.d and emits per-tenant AlertmanagerConfigs; the pipeline above needs a da-tools newer than v2.9.0. <!-- image-caveat: v2.9.0 -->
 
 ---
 

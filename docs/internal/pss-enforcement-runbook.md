@@ -2,7 +2,7 @@
 title: "Pod Security Standards Enforcement Runbook"
 tags: [internal, runbook, security, k8s, admission]
 audience: [platform-engineer, sre, maintainers]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 

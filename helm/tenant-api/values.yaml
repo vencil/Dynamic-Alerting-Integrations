@@ -110,7 +110,7 @@ portal:
     # this tag at release time (two-line repository/tag pin), as
     # `--tools` does generator.image. A first-party image, so not Renovate's.
     repository: ghcr.io/vencil/da-portal
-    tag: "v2.9.0"
+    tag: "v2.10.0"
     # Optional digest pin. Empty = tag only. ⛔ When set, the digest is what
     # runs: `--set portal.image.tag=…` alone would not change the image.
     digest: ""
@@ -470,14 +470,11 @@ federation:
 # content-changing write is refused with 503 VALIDATOR_UNAVAILABLE; reads
 # keep working.
 #
-# ⛔ IMAGE: the pin below (tools/v2.9.0) has NO `generator-service`
-# subcommand — with it the container crash-loops, keeps the pod out of Ready
-# and every write is refused. Until the next da-tools release (the tools/v*
-# release after v2.9.0 ships it, and `bump_docs.py --tools` raises this pin
-# with it), set generator.image to an image that ships generator-service. If
-# generator.image.digest is set, the DIGEST is what runs: changing only the
-# tag changes nothing — update (or clear) the digest too, and make both name
-# an image that ships generator-service.
+# ⛔ IMAGE: generator.image must ship the `generator-service` subcommand —
+# without it the container crash-loops, keeps the pod out of Ready and every
+# write is refused. If generator.image.digest is set, the DIGEST is what runs:
+# changing only the tag changes nothing — update (or clear) the digest too,
+# and make both name an image that ships generator-service.
 #
 # ⚠️ The chart sets git's `gc.auto=0` on the conf.d repository (init
 # containers git-clone / git-gc-off). Operational cost: git no longer packs or
@@ -501,11 +498,10 @@ generator:
   # Same da-tools release line and tag as helm/federation-reconciler.
   # `bump_docs.py --tools` rewrites this tag at release time (two-line
   # repository/tag pin). ⚠️ Keep `tag:` explicit: check_image_pin_capability.py
-  # reads it to verify the image contains generator-service, and registers
-  # v2.9.0 (which does not) as an exemption that a capable release turns stale.
+  # reads it to verify the image contains generator-service.
   image:
     repository: ghcr.io/vencil/da-tools
-    tag: "v2.9.0"
+    tag: "v2.10.0"
     # Optional digest pin. Empty = tag only. ⛔ When set, the digest is what
     # runs: `--set generator.image.tag=…` alone would not change the image.
     digest: ""
@@ -561,11 +557,7 @@ generator:
 # compiler (da-guard) as the generator above, which judges every write. Its
 # tag is NOT set here: it follows generator.image.tag, the one pin
 # `bump_docs.py --tools` rewrites. Set image.tag only to run a different image
-# on purpose. The pin above (v2.9.0) predates this: no recipe-preview image
-# exists for it, so the container cannot be pulled until the next tools
-# release (check_image_pin_capability.py registers v2.9.0 as an exemption that
-# release turns stale) — until then, run with recipePreview.enabled=false or
-# point image.tag at an image you built.
+# on purpose.
 recipePreview:
   enabled: true
   image:

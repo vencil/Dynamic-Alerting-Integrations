@@ -445,7 +445,7 @@ jobs:
           # customer actually gets. Same name, different artifact, different
           # question — which is why both legs exist.
           - name: delivered-da-tools # DA_TOOLS_IMAGE (init_project.py)
-            ref: "ghcr.io/vencil/da-tools:v2.9.0"
+            ref: "ghcr.io/vencil/da-tools:v2.10.0"
     steps:
       # Authenticated Docker Hub pulls (rate-limit headroom); guarded no-op without
       # creds. Two of the refs are Docker Hub (alpine/kubectl, alpine/helm).

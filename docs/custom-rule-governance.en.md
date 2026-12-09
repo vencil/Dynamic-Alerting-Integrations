@@ -2,7 +2,7 @@
 title: "Multi-Tenant Custom Rule Governance Model"
 tags: [governance, custom-rules]
 audience: [platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Multi-Tenant Custom Rule Governance Model
@@ -10,7 +10,7 @@ lang: en
 > **Language / 語言：** **English (Current)** | [中文](./custom-rule-governance.md)
 
 > **Audience**: Platform Engineering, Domain Experts (DBA/Infra), Tenant Tech Leads
-> **Version**: v2.9.0
+> **Version**: v2.10.0
 > **Related**: [Architecture and Design](architecture-and-design.en.md), [Rule Packs Directory](rule-packs/README.md), [Migration Guide](migration-guide.md)
 
 ---
@@ -318,7 +318,7 @@ python3 scripts/tools/ops/lint_custom_rules.py rule-packs/custom/ --policy .gith
 # Via da-tools container (no repo clone needed)
 docker run --rm \
   -v $(pwd)/my-custom-rules:/data/rules:ro \
-  ghcr.io/vencil/da-tools:v2.9.0 \
+  ghcr.io/vencil/da-tools:v2.10.0 \
   lint /data/rules --ci
 
 # Example output

@@ -2,14 +2,14 @@
 title: "Scenario: Shadow Monitoring — From Alert Health Assessment to Automated Cutover"
 tags: [scenario, shadow-monitoring, cutover, alert-quality]
 audience: [platform-engineer, sre, devops, tenant]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Scenario: Shadow Monitoring — From Alert Health Assessment to Automated Cutover
 
 > **Language / 語言：** **English (Current)** | [中文](./shadow-monitoring-cutover.md)
 
-> **v2.9.0** | Related docs: [`shadow-monitoring-sop.md`](../shadow-monitoring-sop.md), [`migration-guide.md`](../migration-guide.md), [`CLI Reference`](../cli-reference.en.md)
+> **v2.10.0** | Related docs: [`shadow-monitoring-sop.md`](../shadow-monitoring-sop.md), [`migration-guide.md`](../migration-guide.md), [`CLI Reference`](../cli-reference.en.md)
 
 This guide covers the end-to-end workflow from alert quality assessment through full migration cutover: Phase 0 (assessment) → Phase 1–6 (migration & cutover).
 
@@ -32,7 +32,7 @@ The report marks each alert GOOD / WARN / BAD; the thresholds are constants in `
 ```bash
 # Scan all tenants, analyze past 30 days
 docker run --rm --network host \
-  ghcr.io/vencil/da-tools:v2.9.0 alert-quality \
+  ghcr.io/vencil/da-tools:v2.10.0 alert-quality \
   --prometheus http://localhost:9090 \
   --period 30d
 
@@ -172,7 +172,6 @@ python3 scripts/tools/ops/onboard_platform.py \
   --output-dir migration_input/
 # --rule-files takes files or directories (one or more) and expands no glob;
 # a directory is walked for *.yaml / *.yml
-# On the v2.9.0 image a directory selects no file: give a quoted glob ('/path/to/old_rules/*.yaml')
 # Output (migration_input/):
 #   - onboard-hints.json (tenant list, routing hints, DB types; written only when
 #     the Alertmanager config has tenant routes)
@@ -188,7 +187,6 @@ python3 scripts/tools/ops/validate_config.py \
   --config-dir conf.d/ \
   --policy .github/deployment-policy.yaml
 ```
-<!-- image-caveat: v2.9.0 -->
 
 > Running `validate_config.py` directly needs da-guard: run `make da-guard-build` and set `DA_GUARD_BINARY=.build/da-guard` first (the da-tools image ships it); see [validate-config's prerequisite](../cli-reference.en.md#validate-config).
 
@@ -209,9 +207,6 @@ python3 scripts/tools/ops/migrate_rule.py /path/to/old_rules/alerts.yaml \
 #   - migration-report-db-a.txt (migration report)
 # Platform-level rules that select no single tenant (kube_node_*, up) are refused: exit 2,
 # nothing written.
-# ⚠️ The migrate in the v2.9.0 image is still the old conversion engine (platform
-#    recording / alert rules, a tenant conf.d file, prefix-mapping.yaml); on that image
-#    the outputs in this section do not apply.
 
 # 2.2 Deploy the new rules (shadow state): hand the rule file to the Prometheus that
 #     scrapes the raw metrics (the edge in a federation setup) to load
@@ -225,7 +220,6 @@ da-tools generate-routes --config-dir conf.d --apply
 kubectl rollout restart deployment prometheus -n monitoring
 kubectl rollout restart deployment alertmanager -n monitoring
 ```
-<!-- image-caveat: v2.9.0 — the "migrate in the v2.9.0 image" comment in the block above -->
 
 ### Phase 3: Validation (Days 1–14)
 

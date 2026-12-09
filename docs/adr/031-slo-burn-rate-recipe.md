@@ -2,7 +2,7 @@
 title: "ADR-031: slo_burn_rate recipe — 宣告式 SLO 告警編譯"
 tags: [adr, threshold-exporter, custom-alerts, alerting, slo]
 audience: [platform-engineers, sre, domain-experts]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-031
 tracking_kind: adr

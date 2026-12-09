@@ -2,14 +2,14 @@
 title: "Domain Expert (DBA) 快速入門指南"
 tags: [getting-started, domain-config]
 audience: [domain-expert]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # Domain Expert (DBA) 快速入門指南
 
 > **Language / 語言：** **中文 (Current)** | [English](./for-domain-experts.en.md)
 
-> **v2.9.0** | 適用對象：DBA、資料庫管理員、領域專家
+> **v2.10.0** | 適用對象：DBA、資料庫管理員、領域專家
 >
 > 相關文件：[Rule Packs](../rule-packs/README.md) · [Rule Pack 設計](../design/rule-packs.md) · [Custom Rule Governance](../custom-rule-governance.md) · [告警設計入門](../alerting-design-fundamentals.md) · [Architecture](../architecture-and-design.md) §2.4 · [threshold-exporter 配置 / recipe 參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#4-配置參考)
 
@@ -175,8 +175,8 @@ python3 scripts/tools/ops/migrate_rule.py rules/alert.yml \
 # 3. 影子比對：migrated 告警先送到 shadow receiver，與舊規則並行觀察
 ```
 
-- **步驟 1**：`--rule-files` 吃檔或目錄（可多個，目錄遞迴取 `*.yaml`／`*.yml`），不展開 glob（v2.9.0 映像仍把值當成一個 glob、只收一個值，給目錄什麼檔都選不到（WARN、結束碼 1）；用那個映像時給加引號的 glob（`'rules/*.yaml'`）或單一檔 <!-- image-caveat: v2.9.0 -->）。只給規則檔時，輸出是規則分析；`onboard-hints.json` 只有在另外給 `--alertmanager-config`、而且從中找到租戶時才會寫出。
-- **步驟 2**：輸出不是 Rule Pack 檔，也不是閾值設定：規則原樣保留，每個 selector 注入租戶 matcher，告警加 `tenant`、`da_migrated: "true"` label 與 `owner`、`expiry` annotation（序列自己的 `component` 原樣保留），另附到期伴隨告警 `MigratedRulesExpiring`（不帶 `da_migrated`，影子期也送得到）。寫出 `.migration/migrated/<tenant>/rules.yml`（由抓取原始指標的那台 Prometheus 載入：單一 Prometheus，或 federation 架構下的 edge）、`.migration/mapping/<tenant>.yaml`（selector 注入前後對照）與 `migration-report-<tenant>.txt`。叢集層級或平台自己的序列（`kube_node_*`、`up`）選不出一個租戶，整批拒絕、結束碼 2；原式子沒帶 `da_cluster` 的 `by(...)`／`on(...)` 只在報告標出。每條告警都遷移；平台 rule pack 讀同一個原始指標的告警只在報告列成對照（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）。細節見 [CLI Reference — migrate](../cli-reference.md#migrate)。⚠️ v2.9.0 映像的 migrate 仍是舊的轉換引擎（`custom_` key、平台 recording／alert rule、租戶 conf.d 檔） <!-- image-caveat: v2.9.0 -->
+- **步驟 1**：`--rule-files` 吃檔或目錄（可多個，目錄遞迴取 `*.yaml`／`*.yml`），不展開 glob。只給規則檔時，輸出是規則分析；`onboard-hints.json` 只有在另外給 `--alertmanager-config`、而且從中找到租戶時才會寫出。
+- **步驟 2**：輸出不是 Rule Pack 檔，也不是閾值設定：規則原樣保留，每個 selector 注入租戶 matcher，告警加 `tenant`、`da_migrated: "true"` label 與 `owner`、`expiry` annotation（序列自己的 `component` 原樣保留），另附到期伴隨告警 `MigratedRulesExpiring`（不帶 `da_migrated`，影子期也送得到）。寫出 `.migration/migrated/<tenant>/rules.yml`（由抓取原始指標的那台 Prometheus 載入：單一 Prometheus，或 federation 架構下的 edge）、`.migration/mapping/<tenant>.yaml`（selector 注入前後對照）與 `migration-report-<tenant>.txt`。叢集層級或平台自己的序列（`kube_node_*`、`up`）選不出一個租戶，整批拒絕、結束碼 2；原式子沒帶 `da_cluster` 的 `by(...)`／`on(...)` 只在報告標出。每條告警都遷移；平台 rule pack 讀同一個原始指標的告警只在報告列成對照（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）。細節見 [CLI Reference — migrate](../cli-reference.md#migrate)。
 - **步驟 3**：`validate_migration.py --mapping migration_output/.migration/mapping/<tenant>.yaml` 讀步驟 2 寫的對照：先數每組 `legacy`／`pinned` selector 的序列（legacy 有、注入後是 0 是結束碼 2；兩邊都是 0 是不可驗，結束碼 1），再比對 legacy 與 migrated 規則各自響的告警集合；不可驗的不放行。細節見 [CLI Reference — validate](../cli-reference.md#validate)，完整流程見 [Shadow Monitoring SOP](../shadow-monitoring-sop.md)。
 
 ### 回測閾值變更

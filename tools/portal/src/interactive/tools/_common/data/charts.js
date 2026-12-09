@@ -33,8 +33,8 @@ purpose: |
 // why `A || B` is the wrong shape: a partial live map would drop a chart and
 // the install command would lose its pin).
 const CHART_MIRROR = {
-  'threshold-exporter': '2.9.0',
-  'tenant-api': '2.9.8',
+  'threshold-exporter': '2.10.0',
+  'tenant-api': '2.10.0',
 };
 
 const PLATFORM_CHARTS = { ...CHART_MIRROR, ...(window.__PLATFORM_DATA?.charts || {}) };

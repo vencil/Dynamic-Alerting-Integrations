@@ -2,7 +2,7 @@
 title: "2-Tier 日誌可見度 Catalogue（ADR-021 / #609）"
 tags: [internal, governance, federation, logs, multi-tenant, visibility]
 audience: [platform-engineers, sre]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 

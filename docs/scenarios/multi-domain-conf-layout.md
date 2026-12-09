@@ -2,14 +2,14 @@
 title: "場景：多域名階層式配置 — conf.d/ 目錄結構重構（v2.7.0）"
 tags: [scenario, configuration, conf.d, hierarchy, multi-domain]
 audience: [platform-engineer, operator, devops]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # 場景：多域名階層式配置 — conf.d/ 目錄結構重構（v2.7.0）
 
 > **Language / 語言：** **中文 (Current)** | [English](./multi-domain-conf-layout.en.md)
 
-> **v2.9.0** | 相關文件：[ADR-016（架構決策）](../adr/016-conf-d-directory-hierarchy-mixed-mode.md)、[ADR-017（繼承機制）](../adr/017-defaults-yaml-inheritance-dual-hash.md)
+> **v2.10.0** | 相關文件：[ADR-016（架構決策）](../adr/016-conf-d-directory-hierarchy-mixed-mode.md)、[ADR-017（繼承機制）](../adr/017-defaults-yaml-inheritance-dual-hash.md)
 
 ## 背景與問題
 
@@ -139,7 +139,7 @@ tenants:
 > `_routing_profiles.yaml` 與 `_domain_policy.yaml` 可放在子目錄、只作用於所在子樹；同一個
 > 租戶 id 在多個檔案宣告是阻擋錯誤。完整語意見
 > [ADR-017 決策 9](../adr/017-defaults-yaml-inheritance-dual-hash.md#9-路由設定沿目錄逐層繼承)。
-> ⚠️ 寫在 `defaults:` 區塊**裡**的 `_routing*` 仍不會被讀。v2.9.0 映像的路由面只讀頂層 <!-- image-caveat: v2.9.0 -->
+> ⚠️ 寫在 `defaults:` 區塊**裡**的 `_routing*` 仍不會被讀。
 >
 > ✅ **`validate_config.py` 已於 [PR #1343](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1343)
 > 改為遞迴**（conf.d 家族票 [#1911](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1911)）——它先前對階層目錄回報 `PASS / exit 0` 卻掃到 **0 個租戶**（不是擋下來，

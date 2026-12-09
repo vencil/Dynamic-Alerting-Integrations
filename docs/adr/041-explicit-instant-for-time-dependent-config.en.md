@@ -2,7 +2,7 @@
 title: "ADR-041: Configuration decided by an instant takes the instant from its caller; the config library reads no wall clock"
 tags: [adr, architecture, exporter, testing, ci]
 audience: [platform-engineers, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 

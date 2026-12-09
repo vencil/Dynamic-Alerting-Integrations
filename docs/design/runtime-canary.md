@@ -2,7 +2,7 @@
 title: "Runtime Canary 設計 — 自訂告警編譯管線的端到端活性保證"
 tags: [architecture, alerting, canary, self-liveness, design]
 audience: [platform-engineer, sre]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 parent: architecture-and-design.md
 ---

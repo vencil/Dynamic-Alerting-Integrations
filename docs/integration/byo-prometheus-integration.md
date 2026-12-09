@@ -2,7 +2,7 @@
 title: "Bring Your Own Prometheus (BYOP) — 現有監控架構整合指南"
 tags: [integration, prometheus, byop]
 audience: [platform-engineer, sre]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 # Bring Your Own Prometheus (BYOP) — 現有監控架構整合指南
@@ -11,7 +11,7 @@ lang: zh
 
 > **受眾**：Platform Engineers、SREs
 > **前置閱讀**：[架構與設計](../architecture-and-design.md) §1–§3（向量匹配與 Projected Volume 原理）
-> **版本**：v2.9.0
+> **版本**：v2.10.0
 
 ---
 
@@ -386,7 +386,7 @@ da-tools diagnose db-a
 da-tools validate-config --config-dir /data/conf.d
 ```
 
-> **提示**：`da-tools` 不需要 clone 整個專案，只需 `docker pull ghcr.io/vencil/da-tools:v2.9.0` 即可使用。
+> **提示**：`da-tools` 不需要 clone 整個專案，只需 `docker pull ghcr.io/vencil/da-tools:v2.10.0` 即可使用。
 
 ---
 

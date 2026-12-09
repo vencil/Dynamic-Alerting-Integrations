@@ -1,6 +1,6 @@
 ---
 title: "Portal Shared Module"
-version: v2.9.0
+version: v2.10.0
 lang: en
 dependencies: [
   "_common/data/rule-packs.js"

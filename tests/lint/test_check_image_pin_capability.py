@@ -4,11 +4,15 @@ The gate asserts that every `ghcr.io/vencil/da-tools:vX.Y.Z` pin in the k8s /
 Helm surface points at a `tools/vX.Y.Z` tag whose tree actually contains the
 entry point the workload runs. Each test pins one branch of that contract:
 
-  - the LIVE repo is green, and green for the right reason: exactly the
-    registered EXEMPTIONS violate, there is no other, and every other da-tools
-    workload passes on its own merits (TestLiveRepoIsClean);
-  - counterfactual — de-registering either exemption turns the gate RED, so
-    the gate is demonstrably doing the catching, not the registry;
+  - the LIVE repo is green, and green for the right reason: no da-tools pin
+    is incapable even with an EMPTY registry (TestLiveRepoIsClean);
+  - counterfactual — on the frozen v2.9.0 state (the live workloads re-pinned
+    to the immutable tools/v2.9.0 tag, with the registry that shipped it),
+    de-registering any exemption turns the gate RED, so the gate is
+    demonstrably doing the catching, not the registry;
+  - a pin on the UNRELEASED da-tools VERSION is read from the working tree,
+    any other missing tag is still an error, and --refuse-exemptions turns
+    the working-tree read off (TestUnreleasedPin);
   - an exemption licenses ONE TAG: moving a pin to a different, equally
     incapable tag is a violation, not an inherited pass (TestExemptionIsTagScoped);
   - fail-closed — an unfetched tag / an unresolvable workload / an empty
@@ -47,6 +51,29 @@ _GENERATOR_KEY = ("helm/tenant-api", "generator-service", "v2.9.0")
 # for v2.9.0 (the image joined the tools/v* release after that tag).
 _RECIPE_PREVIEW_KEY = ("helm/tenant-api", "recipe-preview", "v2.9.0")
 _KNOWN_KEYS = (_RECONCILER_KEY, _GENERATOR_KEY, _RECIPE_PREVIEW_KEY)
+_KNOWN_PAIRS = {(source, entry) for source, entry, _ in _KNOWN_KEYS}
+
+# The registry exactly as it shipped while those three pins sat on v2.9.0.
+# v2.10.0 moved the pins to a capable tag and emptied gate.EXEMPTIONS; the
+# exemption machinery is exercised against this frozen state instead, which
+# is still REAL: tools/v2.9.0 is an immutable tag that lacks all three entry
+# points (test_v290_lacks_both_entry_points), so every counterfactual below
+# runs the actual capability lookup, not a stub.
+_HISTORICAL_EXEMPTIONS = {
+    _RECONCILER_KEY: "reconciler script joined TOOL_FILES after tools/v2.9.0. "
+                     "EXIT: bump image.tag in the next tools/v* release.",
+    _GENERATOR_KEY: "generator-service joined COMMAND_MAP after tools/v2.9.0. "
+                    "EXIT: bump generator.image.tag in the next tools/v* release.",
+    _RECIPE_PREVIEW_KEY: "recipe-preview image was not built for v2.9.0. "
+                         "EXIT: the next tools/v* release builds it.",
+}
+
+
+def _repin_to_v290(workloads):
+    """The live workloads with the three known pins moved back to v2.9.0."""
+    return [gate.Workload(w.source, w.where, "v2.9.0", w.kind, w.entry)
+            if (w.source, w.entry) in _KNOWN_PAIRS else w
+            for w in workloads]
 
 # A workload the pinned image CAN run — the positive control. The repo's last
 # capable live pin (a CronJob running `maintenance_scheduler.py`) went with
@@ -59,8 +86,8 @@ _CAPABLE = gate.Workload("k8s/90-synthetic/cronjob.yaml",
 
 
 @pytest.fixture(scope="module")
-def live():
-    """(workloads, errors) collected from the real repo."""
+def live_now():
+    """(workloads, errors) collected from the real repo, as it is."""
     errors: list[str] = []
     workloads = gate.union_workloads(
         gate.collect_k8s_workloads(errors) + gate.collect_helm_workloads(errors),
@@ -68,66 +95,73 @@ def live():
     return workloads, errors
 
 
+@pytest.fixture(scope="module")
+def live(live_now):
+    """The live workloads in the frozen v2.9.0 state (see _HISTORICAL_EXEMPTIONS)."""
+    workloads, errors = live_now
+    return _repin_to_v290(workloads), errors
+
+
+@pytest.fixture
+def v290_repo(monkeypatch):
+    """main() sees the frozen v2.9.0 state: re-pinned workloads + old registry."""
+    real_union = gate.union_workloads
+    monkeypatch.setattr(gate, "union_workloads",
+                        lambda *paths: _repin_to_v290(real_union(*paths)))
+    monkeypatch.setattr(gate, "EXEMPTIONS", dict(_HISTORICAL_EXEMPTIONS))
+
+
 # ── live repo ───────────────────────────────────────────────────────────────
 class TestLiveRepoIsClean:
-    def test_no_collection_errors(self, live):
+    def test_no_collection_errors(self, live_now):
         """Every da-tools pin in the repo is resolvable — nothing is skipped."""
-        _, errors = live
+        _, errors = live_now
         assert errors == [], "da-tools pins the gate could not check:\n" + "\n".join(errors)
 
-    def test_both_known_workloads_are_found(self, live):
-        """The two incident workloads are actually in the scanned set.
+    def test_the_known_workloads_are_found(self, live_now):
+        """The incident workloads are actually in the scanned set.
 
         Guards the failure mode where the gate passes because it found
-        NOTHING — in particular the Helm one, whose pin is split across
+        NOTHING — in particular the Helm ones, whose pin is split across
         `repository:` / `tag:` lines.
         """
-        workloads, _ = live
-        keys = {w.key for w in workloads}
-        assert _RECONCILER_KEY in keys
-        assert _GENERATOR_KEY in keys
-        assert _RECIPE_PREVIEW_KEY in keys
+        workloads, _ = live_now
+        assert _KNOWN_PAIRS <= {(w.source, w.entry) for w in workloads}
 
-    def test_only_the_registered_two_are_incapable(self, live):
-        """No THIRD incapable pin has crept in behind the registry."""
-        workloads, _ = live
-        violations, _, _, _ = gate.run_check(workloads, exemptions={})
-        assert len(violations) == len(_KNOWN_KEYS), (
-            f"expected exactly the {len(_KNOWN_KEYS)} registered incapable pins, got:\n"
-            + "\n".join(violations)
-        )
+    def test_no_live_pin_is_incapable(self, live_now):
+        """Green with an EMPTY registry: nothing hides behind an exemption."""
+        workloads, _ = live_now
+        violations, exempted, stale, orphaned = gate.run_check(workloads, exemptions={})
+        assert violations == [], "\n".join(violations)
+        assert exempted == [] and stale == [] and orphaned == []
 
-    def test_live_repo_passes_with_the_real_registry(self, live):
-        """With EXEMPTIONS applied the repo is green and nothing is stale."""
-        workloads, _ = live
+    def test_live_repo_passes_with_the_real_registry(self, live_now):
+        workloads, _ = live_now
         violations, exempted, stale, orphaned = gate.run_check(
             workloads, gate.EXEMPTIONS)
-        assert violations == []
-        assert stale == []
-        # Every registered entry still licenses a workload that resolves to it.
-        assert orphaned == []
-        assert len(exempted) == len(_KNOWN_KEYS)
+        assert violations == [] and stale == [] and orphaned == []
+        assert len(exempted) == len(gate.EXEMPTIONS)
 
-    def test_a_capable_workload_passes(self, live):
+    def test_a_capable_workload_passes(self):
         """A da-tools workload the image can run passes on its own merits.
 
         Positive control: without it, "0 violations" could equally mean the
-        capability lookup always returns success — and the incapable live
-        pins failing (test_only_the_registered_two_are_incapable) is the
-        negative half of the same lookup.
+        capability lookup always returns success — and the re-pinned v2.9.0
+        workloads failing (test_frozen_state_has_exactly_the_known_incapable_pins)
+        is the negative half of the same lookup.
         """
         assert gate.evaluate(_CAPABLE) is None, (
             "a workload tools/v2.9.0 can run was reported incapable — "
             "capability lookup is suspect")
 
-    def test_every_exemption_key_matches_a_real_workload(self, live):
+    def test_every_exemption_key_matches_a_real_workload(self, live_now):
         """A registry entry that matches nothing is dead weight (and hides drift)."""
-        workloads, _ = live
+        workloads, _ = live_now
         keys = {w.key for w in workloads}
         assert set(gate.EXEMPTIONS) <= keys
 
     def test_every_exemption_documents_an_exit_condition(self):
-        for key, rationale in gate.EXEMPTIONS.items():
+        for key, rationale in {**gate.EXEMPTIONS, **_HISTORICAL_EXEMPTIONS}.items():
             assert "EXIT:" in rationale, f"{key} has no exit condition"
 
     def test_cli_exits_zero(self):
@@ -139,13 +173,29 @@ class TestLiveRepoIsClean:
         assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_frozen_state_has_exactly_the_known_incapable_pins(live):
+    """The fixture the exemption tests stand on really is incapable, and only
+    in the three known places — else every counterfactual below proves nothing."""
+    workloads, _ = live
+    violations, _, _, _ = gate.run_check(workloads, exemptions={})
+    assert len(violations) == len(_KNOWN_KEYS), "\n".join(violations)
+
+
+def test_frozen_state_passes_with_its_registry(live):
+    workloads, _ = live
+    violations, exempted, stale, orphaned = gate.run_check(
+        workloads, _HISTORICAL_EXEMPTIONS)
+    assert violations == [] and stale == [] and orphaned == []
+    assert len(exempted) == len(_KNOWN_KEYS)
+
+
 # ── counterfactual: the gate, not the registry, does the catching ───────────
 @pytest.mark.parametrize("dropped", _KNOWN_KEYS,
                          ids=["federation-reconciler", "tenant-api-generator",
                               "tenant-api-recipe-preview"])
 def test_de_registering_an_exemption_turns_the_gate_red(live, dropped):
     workloads, _ = live
-    reduced = {k: v for k, v in gate.EXEMPTIONS.items() if k != dropped}
+    reduced = {k: v for k, v in _HISTORICAL_EXEMPTIONS.items() if k != dropped}
     violations, exempted, stale, orphaned = gate.run_check(workloads, reduced)
     assert len(violations) == 1, violations
     assert len(exempted) == len(_KNOWN_KEYS) - 1
@@ -172,7 +222,7 @@ class TestExemptionIsTagScoped:
                               "v2.8.0", pinned.kind, pinned.entry)
         # Precondition: the other tag really is incapable (else this proves nothing).
         assert gate.evaluate(moved) is not None
-        violations, exempted, _, _ = gate.run_check([moved], gate.EXEMPTIONS)
+        violations, exempted, _, _ = gate.run_check([moved], _HISTORICAL_EXEMPTIONS)
         assert exempted == []
         assert len(violations) == 1
         assert "tools/v2.8.0" in violations[0]
@@ -195,7 +245,7 @@ def test_stale_exemption_is_reported(live):
     capable = _CAPABLE
     assert gate.evaluate(capable) is None
     violations, _, stale, _ = gate.run_check(
-        workloads + [capable], {**gate.EXEMPTIONS, capable.key: "bogus — EXIT: never"})
+        workloads + [capable], {**_HISTORICAL_EXEMPTIONS, capable.key: "bogus — EXIT: never"})
     assert violations == []
     assert len(stale) == 1
     assert capable.source in stale[0]
@@ -994,7 +1044,7 @@ def test_an_exemption_no_workload_matches_is_reported(live):
     workloads, _ = live
     ghost = ("helm/deleted-chart", "gone.py", "v2.9.0")
     violations, _, stale, orphaned = gate.run_check(
-        workloads, {**gate.EXEMPTIONS, ghost: "bogus — EXIT: never"})
+        workloads, {**_HISTORICAL_EXEMPTIONS, ghost: "bogus — EXIT: never"})
     assert violations == []
     assert stale == []
     assert len(orphaned) == 1, orphaned
@@ -1010,7 +1060,7 @@ def test_a_re_pinned_workload_orphans_its_exemption(live):
     moved = gate.Workload(pinned.source, pinned.where, "v2.8.0",
                           pinned.kind, pinned.entry)
     others = [w for w in workloads if w.key != _RECONCILER_KEY]
-    _, _, _, orphaned = gate.run_check(others + [moved], gate.EXEMPTIONS)
+    _, _, _, orphaned = gate.run_check(others + [moved], _HISTORICAL_EXEMPTIONS)
     assert len(orphaned) == 1, orphaned
     assert _RECONCILER_KEY[0] in orphaned[0]
     assert "v2.9.0" in orphaned[0]
@@ -1359,7 +1409,7 @@ def _argv(monkeypatch, *args: str) -> None:
 def test_refused_exemptions_turn_every_exempted_workload_into_a_violation(live):
     workloads, _ = live
     violations, exempted, stale, orphaned = gate.run_check(
-        workloads, gate.EXEMPTIONS, refuse_exemptions=True)
+        workloads, _HISTORICAL_EXEMPTIONS, refuse_exemptions=True)
     assert exempted == []
     assert stale == [] and orphaned == []
     assert len(violations) == len(_KNOWN_KEYS), violations
@@ -1372,12 +1422,12 @@ def test_refused_exemptions_turn_every_exempted_workload_into_a_violation(live):
 
 def test_without_the_flag_exemptions_still_license(live):
     workloads, _ = live
-    violations, exempted, _, _ = gate.run_check(workloads, gate.EXEMPTIONS)
+    violations, exempted, _, _ = gate.run_check(workloads, _HISTORICAL_EXEMPTIONS)
     assert violations == []
     assert len(exempted) == len(_KNOWN_KEYS)
 
 
-def test_release_gate_on_tenant_api_fails_naming_each_refused_exemption(monkeypatch, capsys):
+def test_release_gate_on_tenant_api_fails_naming_each_refused_exemption(v290_repo, monkeypatch, capsys):
     _argv(monkeypatch, "--chart", "helm/tenant-api", "--refuse-exemptions")
     assert gate.main() == gate.EXIT_VIOLATION
     out = capsys.readouterr().out
@@ -1391,7 +1441,7 @@ def test_release_gate_on_tenant_api_fails_naming_each_refused_exemption(monkeypa
 
 
 @pytest.mark.parametrize("dropped", [(_GENERATOR_KEY,), _TENANT_API_KEYS])
-def test_refuse_mode_never_advises_registering_an_exemption(monkeypatch, capsys, dropped):
+def test_refuse_mode_never_advises_registering_an_exemption(v290_repo, monkeypatch, capsys, dropped):
     # Workloads whose exemption is dropped become ordinary violations (one
     # beside a refused exemption, or all of them with none refused). Under
     # --refuse-exemptions a new exemption would be refused too, so the advice
@@ -1406,7 +1456,7 @@ def test_refuse_mode_never_advises_registering_an_exemption(monkeypatch, capsys,
     assert "tools/v*" in out
 
 
-def test_chart_scope_alone_still_honours_exemptions(monkeypatch, capsys):
+def test_chart_scope_alone_still_honours_exemptions(v290_repo, monkeypatch, capsys):
     _argv(monkeypatch, "--chart", "helm/tenant-api")
     assert gate.main() == gate.EXIT_OK
     out = capsys.readouterr().out
@@ -1414,7 +1464,7 @@ def test_chart_scope_alone_still_honours_exemptions(monkeypatch, capsys):
     assert out.count("EXEMPT ") == len(_TENANT_API_KEYS)
 
 
-def test_refusing_exemptions_repo_wide_fails_on_all_of_them(monkeypatch, capsys):
+def test_refusing_exemptions_repo_wide_fails_on_all_of_them(v290_repo, monkeypatch, capsys):
     _argv(monkeypatch, "--refuse-exemptions")
     assert gate.main() == gate.EXIT_VIOLATION
     out = capsys.readouterr().out
@@ -1437,3 +1487,57 @@ def test_a_chart_with_nothing_to_check_is_a_caller_error_not_a_pass(monkeypatch,
     _argv(monkeypatch, "--chart", "helm/da-portal", "--refuse-exemptions")
     assert gate.main() == gate.EXIT_CALLER_ERROR
     assert "no da-tools" in capsys.readouterr().err
+
+
+# ── the unreleased da-tools VERSION is read from the working tree ───────────
+# The wrap-up bumps every pin to tools/v<VERSION> before that tag exists
+# (bump_docs.py --tools); the gate must judge it by the source that tag will
+# build — and ONLY that version, and never under --refuse-exemptions (the
+# release job runs after tools/v* is pushed, so there the real tag must
+# resolve). A synthetic version keeps these meaningful after the real tag
+# lands (once it does, the live pin takes the ordinary tag path).
+_UNRELEASED = "v99.99.98"
+
+
+class TestUnreleasedPin:
+    @pytest.fixture(autouse=True)
+    def _unreleased(self, monkeypatch):
+        monkeypatch.setattr(gate, "unreleased_tools_tag",
+                            lambda: f"{gate.TAG_PREFIX}{_UNRELEASED}")
+        monkeypatch.setattr(gate, "ALLOW_UNRELEASED_FROM_WORKTREE", True)
+        monkeypatch.setattr(gate, "_capability_cache", {})
+        monkeypatch.setattr(gate, "_builds_recipe_preview_cache", {})
+
+    def _workload(self, kind, entry, tag=_UNRELEASED):
+        return gate.Workload("k8s/x.yaml", "k8s/x.yaml (container c)", tag, kind, entry)
+
+    def test_precondition_the_synthetic_tag_does_not_exist(self):
+        assert not gate.tag_exists(f"{gate.TAG_PREFIX}{_UNRELEASED}")
+
+    def test_judged_by_the_working_tree(self):
+        """generator-service is in the tree's COMMAND_MAP (and absent from
+        tools/v2.9.0, so this is not a lookup that always says yes)."""
+        assert gate.evaluate(self._workload("subcommand", "generator-service")) is None
+        assert gate.evaluate(self._workload("subcommand", "generator-service",
+                                            "v2.9.0")) is not None
+
+    def test_an_entry_the_tree_lacks_is_still_a_violation(self):
+        assert gate.evaluate(self._workload("subcommand", "no-such-subcommand")) is not None
+
+    def test_another_missing_tag_is_still_an_error(self):
+        with pytest.raises(gate.CapabilityError):
+            gate.evaluate(self._workload("subcommand", "generator-service", "v99.99.97"))
+
+    def test_refuse_exemptions_turns_the_working_tree_read_off(self, monkeypatch):
+        monkeypatch.setattr(gate, "ALLOW_UNRELEASED_FROM_WORKTREE", False)
+        with pytest.raises(gate.CapabilityError) as excinfo:
+            gate.evaluate(self._workload("subcommand", "generator-service"))
+        assert "does not resolve" in str(excinfo.value)
+
+    def test_main_with_refuse_exemptions_sets_the_switch_off(self, monkeypatch):
+        """The CLI flag, not just the module constant, closes the path."""
+        monkeypatch.setattr(sys, "argv", ["check_image_pin_capability.py",
+                                          "--chart", "helm/tenant-api",
+                                          "--refuse-exemptions"])
+        gate.main()
+        assert gate.ALLOW_UNRELEASED_FROM_WORKTREE is False

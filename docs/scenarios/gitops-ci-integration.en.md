@@ -2,14 +2,14 @@
 title: "Scenario: GitOps CI/CD Integration Guide"
 tags: [scenario, gitops, ci-cd, adoption]
 audience: [platform-engineer]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Scenario: GitOps CI/CD Integration Guide
 
 > **Language / 語言：** **English (Current)** | [中文](./gitops-ci-integration.md)
 
-> **v2.9.0** | Related: [`architecture-and-design.md`](../architecture-and-design.md), [`for-platform-engineers.md`](../getting-started/for-platform-engineers.md), [`cli-reference.md`](../cli-reference.md) · Interactive: [CI/CD Setup Wizard](../assets/jsx-loader.html?component=../interactive/tools/cicd-setup-wizard.jsx)
+> **v2.10.0** | Related: [`architecture-and-design.md`](../architecture-and-design.md), [`for-platform-engineers.md`](../getting-started/for-platform-engineers.md), [`cli-reference.md`](../cli-reference.md) · Interactive: [CI/CD Setup Wizard](../assets/jsx-loader.html?component=../interactive/tools/cicd-setup-wizard.jsx)
 
 ## Overview
 
@@ -68,7 +68,7 @@ docker run --rm -it \
 
 The CLI guides you through: CI/CD platform, deployment method, Rule Pack selection, tenant names.
 
-**The generated configuration pins the da-tools version**: `DA_TOOLS_IMAGE` in the GitHub workflow `env`, the GitLab `variables` and `.pre-commit-config.da.yaml` defaults to the version tag of **the da-tools release that ran `init`** (`ghcr.io/vencil/da-tools:v<version>`), not `:latest` — so the same commit is always judged by the same generator in your CI, and that version can be aligned with the da-tools version the tenant-api chart pins ([ADR-036](../adr/036-single-parser-effective-config.en.md) §6). To upgrade only the image, edit that one `DA_TOOLS_IMAGE` line in the generated files (recommended); re-running `init` on an initialized project is refused unless you pass `--force`, and `--force` overwrites files you edited (it names them in the summary; preview which ones with `--dry-run`, which needs no `--force`; pass `--da-tools-image` at generation time to name a different image). ⚠️ The v2.9.0 image's `init` still writes `:latest`; the version pin starts with the next image. <!-- image-caveat: v2.9.0 -->
+**The generated configuration pins the da-tools version**: `DA_TOOLS_IMAGE` in the GitHub workflow `env`, the GitLab `variables` and `.pre-commit-config.da.yaml` defaults to the version tag of **the da-tools release that ran `init`** (`ghcr.io/vencil/da-tools:v<version>`), not `:latest` — so the same commit is always judged by the same generator in your CI, and that version can be aligned with the da-tools version the tenant-api chart pins ([ADR-036](../adr/036-single-parser-effective-config.en.md) §6). To upgrade only the image, edit that one `DA_TOOLS_IMAGE` line in the generated files (recommended); re-running `init` on an initialized project is refused unless you pass `--force`, and `--force` overwrites files you edited (it names them in the summary; preview which ones with `--dry-run`, which needs no `--force`; pass `--da-tools-image` at generation time to name a different image).
 
 **Non-interactive mode (CI-friendly):**
 
@@ -188,9 +188,7 @@ to a platform file such as `conf.d/_defaults.yaml` is reported for the tenants
 it reaches. Each key of a `_`-prefixed file whose value changed is also listed
 under "Platform Settings"; one neither render reads, or whose renders show no
 difference, exits 1 and is reviewed by hand. The GitHub artifact behaves the
-same way. ⚠️ The v2.9.0 image
-still compares top-level tenant files only: it names platform files without
-the tenants they reach. <!-- image-caveat: v2.9.0 -->
+same way.
 
 ## 2. Three-Stage CI/CD Pipeline
 
@@ -227,8 +225,8 @@ Runs automatically on every PR and push. Checks:
 
 | Check | Tool | Description | Does a violation block? |
 |-------|------|-------------|-------------|
-| YAML Schema | `da-tools validate-config` | Tenant key validity | **FAIL, exit 1**: the `routes` row (it reports the shared key verdict) blocks a key no reader reads, e.g. `db-a.yaml: error: unread … (no_row)`; only a `disable` that switches nothing off (a `warning`) and the like are a WARN, exit 0 ([#3016](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3016)). ⚠️ The v2.9.0 image has no shared key verdict: it reports unknown keys on its `schema` row instead, as a WARN (`check_schema` in the `tools/v2.9.0` source; see Troubleshooting below) <!-- image-caveat: v2.9.0 -->. ⚠️ Separately, a `_`-prefixed spelling that is not a reserved key (`_silense_mode`, a tenant-level `_routing_defaults`): the schema closes the `_` namespace, so the `json_schema` row is a **FAIL, exit 1** (#3016; ⚠️ the v2.9.0 image has no such row <!-- image-caveat: v2.9.0 -->). ⛔ **Values** are checked only for what the exporter cannot read: `mysql_connection_usage_percent: 'not-a-number'` is a **FAIL, exit 1** on the `guard_errors` row (da-guard's `value_not_served`); a readable but unreasonable value (a negative number, say) is still all green. Every other da-guard error is a **FAIL, exit 1** on that row too, e.g. a threshold key a subtree `_defaults.yaml` writes that the root does not declare (`subtree_default_undeliverable`; exit 0 before, [#3387](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3387)) — this template runs no da-guard of its own, so that row is its Stage 1 gate for them. ⚠️ The v2.9.0 image has no `guard_errors` row, so all of these are green there <!-- image-caveat: v2.9.0 --> |
-| Routing Guardrails | `da-tools validate-config` | group_wait 5s–5m, group_interval 5s–5m, repeat_interval 1m–72h | Above-max and below-min are **WARN only**, and the value is **emitted anyway** (3 parameters x 2 = 6 cases exit 0); **a spelling Alertmanager cannot read** (`banana`, `1.5h`, `30m1h`, #2490) is a **FAIL, exit 1** after v2.9.0 — Alertmanager would refuse that whole config. ⚠️ That assumes quoted string values: an unquoted number (e.g. `repeat_interval: 999999`) fails the `yaml_quoting` row and exits 1. ⚠️ The substitute is not one thing but two: above-max and below-min are **clamped to the bound**, while an **unparseable** value (e.g. `repeat_interval: banana`) takes the **platform default** instead (`_apply_timing_params` in `_grar_merge.py`). ⚠️ The v2.9.0 image only WARNs on an unparseable value too, exits 0, reads `1h30m` as unparseable and emits `1.5h` verbatim. ⚠️ **Do not add `--strict` on the strength of this row**: the flag landed in `validate-config` after v2.9.0 and **the image you have rejects it** — measured `rc=2`, `unrecognized arguments: --strict`, zero bytes on stdout. Once an image ships with it this row is unchanged anyway: `--strict` governs domain policy and changes none of these exit codes (measured on source) <!-- image-caveat: v2.9.0 --> |
+| YAML Schema | `da-tools validate-config` | Tenant key validity | **FAIL, exit 1**: the `routes` row (it reports the shared key verdict) blocks a key no reader reads, e.g. `db-a.yaml: error: unread … (no_row)`; only a `disable` that switches nothing off (a `warning`) and the like are a WARN, exit 0 ([#3016](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3016)). ⚠️ Separately, a `_`-prefixed spelling that is not a reserved key (`_silense_mode`, a tenant-level `_routing_defaults`): the schema closes the `_` namespace, so the `json_schema` row is a **FAIL, exit 1** (#3016). ⛔ **Values** are checked only for what the exporter cannot read: `mysql_connection_usage_percent: 'not-a-number'` is a **FAIL, exit 1** on the `guard_errors` row (da-guard's `value_not_served`); a readable but unreasonable value (a negative number, say) is still all green. Every other da-guard error is a **FAIL, exit 1** on that row too, e.g. a threshold key a subtree `_defaults.yaml` writes that the root does not declare (`subtree_default_undeliverable`; exit 0 before, [#3387](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3387)) — this template runs no da-guard of its own, so that row is its Stage 1 gate for them. |
+| Routing Guardrails | `da-tools validate-config` | group_wait 5s–5m, group_interval 5s–5m, repeat_interval 1m–72h | Above-max and below-min are **WARN only**, and the value is **emitted anyway** (3 parameters x 2 = 6 cases exit 0); **a spelling Alertmanager cannot read** (`banana`, `1.5h`, `30m1h`, #2490) is a **FAIL, exit 1** after v2.9.0 — Alertmanager would refuse that whole config. ⚠️ That assumes quoted string values: an unquoted number (e.g. `repeat_interval: 999999`) fails the `yaml_quoting` row and exits 1. ⚠️ The substitute is not one thing but two: above-max and below-min are **clamped to the bound**, while an **unparseable** value (e.g. `repeat_interval: banana`) takes the **platform default** instead (`_apply_timing_params` in `_grar_merge.py`). ⚠️ `--strict` leaves this row unchanged: it governs domain policy and changes none of these exit codes (measured on source) |
 | Domain Policy | `da-tools evaluate-policy` | Business domain constraints (e.g., finance forbids Slack) | ⚠️ **Neither the pre-commit hooks nor the CI that `da-tools init` generates ever calls this command.** The same engine is embedded in `validate-config` as `policy_dsl`, but it needs a `_policies:` section in `_defaults.yaml` and the one `init` writes has none ⇒ a fresh repo prints `No _policies defined — skipped` |
 | Custom Rule Lint | `da-tools lint` | Custom rules deny-list check | ⚠️ Not in the pre-commit hooks. The generated GitHub workflow has the step, but it is wrapped in `if [ -d "rule-packs/custom" ]` and `init` **does not create `rule-packs/`** ⇒ a no-op in a fresh repo until you create that directory yourself |
 
@@ -249,7 +247,7 @@ da-tools validate-config --config-dir conf.d/
 
 ### 2.3 Stage 2: Generate
 
-Runs only on PRs. Generates the merged Alertmanager config and computes blast radius. ⚠️ The comment below saying the da-tools image bundles da-read does not hold for the v2.9.0 image: it has no `da-read`; the v2.9.0 image also still has the old generator (a fragment when no mode flag is given, and an `--output-configmap` that replaces `route.routes` whole) <!-- image-caveat: v2.9.0 -->
+Runs only on PRs. Generates the merged Alertmanager config and computes blast radius.
 
 ```bash
 # Merge the tenant routing into your Alertmanager base, as a complete ConfigMap
@@ -401,7 +399,7 @@ da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config
 # the pinned chart must mount thresholdConfig.configMaps; see the ⛔ below
 kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml
 helm upgrade --install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.10.0 \
   -f environments/prod/values.yaml \
   -f .build/threshold-config/values.yaml \
   -n monitoring --wait --timeout 5m
@@ -409,15 +407,15 @@ helm upgrade --install threshold-exporter \
 
 The second `-f` is the `thresholdConfig.configMaps` the split wrote. The GitHub workflow does all of it in one apply job (the split step runs `DA_TOOLS_IMAGE` with `docker run`). The GitLab pipeline uses three jobs, because no one image carries da-tools, kubectl and helm: `split-config` (`DA_TOOLS_IMAGE`, no cluster access, runs on its own on the default branch) → `apply-shards` (`DA_KUBECTL_IMAGE`, the one you start by hand) → `apply` (`DA_HELM_IMAGE`, runs once `apply-shards` has).
 
-⛔ **The chart the pipeline pins must mount `thresholdConfig.configMaps`.** The published chart 2.9.0 has no values schema and does not know the key: it ignores the list without a word and renders its own ConfigMap from `thresholdConfig.tenants`, which is now empty — every tenant would lose its thresholds, with no error. So the apply renders the chart with `helm template` before `helm upgrade`, and fails (exit 1, naming the chart version) when the chart does not mount a listed name. Until the next chart release, the pinned 2.9.0 is refused by that step. <!-- image-caveat: v2.9.0 -->
+⛔ **The chart the pipeline pins must mount `thresholdConfig.configMaps`.** The published chart 2.9.0 has no values schema and does not know the key: it ignores the list without a word and renders its own ConfigMap from `thresholdConfig.tenants`, which is now empty — every tenant would lose its thresholds, with no error. So the apply renders the chart with `helm template` before `helm upgrade`, and fails (exit 1, naming the chart version) when the chart does not mount a listed name.
 
-⚠️ When the da-guard in `DA_TOOLS_IMAGE` has no `confd-split` (the v2.9.0 image has none), the split step fails and names the image. <!-- image-caveat: v2.9.0 -->
+⚠️ When the da-guard in `DA_TOOLS_IMAGE` has no `confd-split`, the split step fails and names the image.
 
 ⚠️ Replaced shards are not deleted; clean them up yourself by the label `dynamic-alerting.io/config-shard`.
 
-**The chart version is pinned**: in the GitHub workflow and GitLab pipeline that `--deploy helm` generates, `helm upgrade --install` always carries `--version`, set to the threshold-exporter chart version that belongs to **the release that ran `init`** (the chart's own `exporter/v*` release line, whose source of truth is `version` in `helm/threshold-exporter/Chart.yaml` — a different number from the da-tools image tag). Without `--version`, helm pulls whatever chart is newest in the registry when the job runs, so your deployment changes version without any change on your side. To upgrade the chart, edit the `--version` on that one line of the generated files (the same path as moving `DA_TOOLS_IMAGE`). ⚠️ The v2.9.0 image's `init` still writes the helm command without `--version`; the pin starts with the next image. For a project generated with it, add `--version` to that line yourself. <!-- image-caveat: v2.9.0 -->
+**The chart version is pinned**: in the GitHub workflow and GitLab pipeline that `--deploy helm` generates, `helm upgrade --install` always carries `--version`, set to the threshold-exporter chart version that belongs to **the release that ran `init`** (the chart's own `exporter/v*` release line, whose source of truth is `version` in `helm/threshold-exporter/Chart.yaml` — a different number from the da-tools image tag). Without `--version`, helm pulls whatever chart is newest in the registry when the job runs, so your deployment changes version without any change on your side. To upgrade the chart, edit the `--version` on that one line of the generated files (the same path as moving `DA_TOOLS_IMAGE`).
 
-**Helm itself is pinned too**: the GitLab pipeline runs `DA_HELM_IMAGE` (`alpine/helm:4.3.2`); the GitHub workflow's apply job installs the same version with `azure/setup-helm` before `helm upgrade`. The helm a runner ships follows the runner image: `ubuntu-latest` is being moved from Ubuntu 24.04 (Helm 3.22.1) to 26.04 (Helm 4.3.1) in stages — started 2026-10-19, scheduled by GitHub to finish 2026-11-19 — and on a runner that has moved, a workflow without that step crosses to Helm 4 with no change on your side. ⚠️ The v2.9.0 image's `init` writes a GitHub workflow without that step; for a project generated with it, add `- uses: azure/setup-helm@v5` with `with: {version: v3.22.1}` after `actions/checkout` in the apply job yourself. <!-- image-caveat: v2.9.0 -->
+**Helm itself is pinned too**: the GitLab pipeline runs `DA_HELM_IMAGE` (`alpine/helm:4.3.2`); the GitHub workflow's apply job installs the same version with `azure/setup-helm` before `helm upgrade`. The helm a runner ships follows the runner image: `ubuntu-latest` is being moved from Ubuntu 24.04 (Helm 3.22.1) to 26.04 (Helm 4.3.1) in stages — started 2026-10-19, scheduled by GitHub to finish 2026-11-19 — and on a runner that has moved, a workflow without that step crosses to Helm 4 with no change on your side.
 
 ### 3.3 ArgoCD (your own Application, not a `--deploy` value)
 
@@ -480,7 +478,7 @@ Until it is supported again, use the default `--config-source configmap` with th
 
 ⛔ **"Merge" means copying the `- repo: local` item below INTO the `repos:` list of your existing `.pre-commit-config.yaml`.** The block below is a complete file — its first line is `repos:` — so **appending it whole leaves two top-level `repos:` keys, and YAML keeps only the last one, silently**: measured, `pre-commit validate-config` still exits 0 while every hook you had is gone. Take the block as a whole file only if you do not have a `.pre-commit-config.yaml` yet.
 
-⚠️ The block below is what `init` writes with the **default image** (the version tag of the da-tools release that ran `init`; for this page, `ghcr.io/vencil/da-tools:v2.9.0`). ⚠️ The v2.9.0 image's `init` actually writes `ghcr.io/vencil/da-tools:latest`; the version tag below starts with the next image. <!-- image-caveat: v2.9.0 --> If you passed `--da-tools-image`, the first token of both `entry` values is the image you named — **go by the `.pre-commit-config.da.yaml` in your own repo root**, not by the image printed below.
+⚠️ The block below is what `init` writes with the **default image** (the version tag of the da-tools release that ran `init`; for this page, `ghcr.io/vencil/da-tools:v2.10.0`). If you passed `--da-tools-image`, the first token of both `entry` values is the image you named — **go by the `.pre-commit-config.da.yaml` in your own repo root**, not by the image printed below.
 
 <!-- mirrors-artifact: .pre-commit-config.da.yaml -->
 <!-- merge-mode: merge-items -->
@@ -497,7 +495,7 @@ repos:
       - id: da-validate-config
         name: Validate Dynamic Alerting config
         entry: >-
-          ghcr.io/vencil/da-tools:v2.9.0
+          ghcr.io/vencil/da-tools:v2.10.0
           validate-config --config-dir "/src/conf.d"
         language: docker_image
         files: ^conf\.d/.*\.ya?ml$
@@ -506,7 +504,7 @@ repos:
       - id: da-generate-routes
         name: Generate Alertmanager routes (validate)
         entry: >-
-          ghcr.io/vencil/da-tools:v2.9.0
+          ghcr.io/vencil/da-tools:v2.10.0
           generate-routes --config-dir "/src/conf.d" --validate --strict
         language: docker_image
         files: ^conf\.d/.*\.ya?ml$
@@ -552,7 +550,7 @@ git push origin feature/lower-connections
 > da-tools diagnose <tenant> --config-dir conf.d/ --show-inheritance
 > ```
 >
-> The `declared` section is the list of protections that tenant is going without. ⚠️ **The image you have (v2.9.0) does not print that section** — measured, its output holds only `chain` / `resolved` / `profile_name`, and it exits 0 without saying anything is missing. It arrives with the next image. Full three-group breakdown in the [Tenant Quick Start Guide](../getting-started/for-tenants.en.md). <!-- image-caveat: v2.9.0 -->
+> The `declared` section is the list of protections that tenant is going without. Full three-group breakdown in the [Tenant Quick Start Guide](../getting-started/for-tenants.en.md).
 
 ## 6. Multi-Team Sharded Mode
 
@@ -605,14 +603,13 @@ append-only.
 | Issue | Diagnosis | Solution |
 |-------|-----------|----------|
 | `da-tools: command not found` (rc 127) | `da-tools` is not an installable executable, only an entry point inside the image | Add the `docker run` prefix or define an alias — see [Docker Usage Pattern](#docker-usage-pattern) on this page; to obtain the image see the [Migration Toolkit installation guide](../migration-toolkit-installation.en.md) |
-| CI validate fails | `da-tools validate-config --config-dir conf.d/` | Every non-PASS check prints `-> Suggested action:` and `-> See:`; add `--json` for the machine-readable form of the same thing. ⚠️ **The image you have (v2.9.0)** raises a Python traceback instead of a report (in both modes, with zero bytes on stdout) whenever `conf.d/` holds **any file it cannot get through**. ⛔ **Do not try to read the filename off the traceback**: only the YAML-syntax one ends with a file and line. The others (saved as something other than UTF-8, a top level that is not a mapping, a `tenants:` block whose entries are all commented out, …) end with a codec, a byte offset, or **a path inside our image** — this list is deliberately not exhaustive, because there has been an Nth kind every time. Bisect instead: split `conf.d/` in half, run each half, repeat down to one file. [#1448](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1448) fixes this: **from the next image onward** the report is printed as usual and the `yaml_syntax` row names the files it could not read <!-- image-caveat: v2.9.0 --> |
-| The report says "Remove unknown keys" for keys I am still using | the `routes` row of `da-tools validate-config --config-dir conf.d/` (the `schema` row on the v2.9.0 image) | ⛔ **Do not delete them.** If your `_defaults.yaml` has **no `defaults:` block**, has `defaults: {}`, **or the tree has no `_defaults.yaml` at all** (that last shape is the common one in practice), and no key is declared under `optional_overrides:` either, then the platform declares no keys at all and **every** tenant override is reported as an `unknown key` — the gap is on the platform side, not a typo in your tenant files. ⚠️ The three shapes above do **not** include a bare `defaults:` key (null value): on the image you have that raises `AttributeError`, rc=1, zero bytes on stdout — it takes the row above and prints no advice at all. (Nor is it the only shape that misses this row: a `_defaults.yaml` saved as non-UTF-8, or with a non-mapping top level, also ends up there.) It is **the three shapes above** that reach this row, and **the advice the image you have (v2.9.0) prints for those three is wrong** (following it deletes thresholds that are in force, and the run exits 0 while doing so). The fix is to add a `defaults:` block — **create `_defaults.yaml` if the tree has none**; "restore" only applies to the case where one was emptied. From the next image onward this row advises instead: fix a misspelt key, declare at the root a key the platform should serve, and remove a key only when it is neither ([#1448](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1448)) <!-- image-caveat: v2.9.0 --> |
+| CI validate fails | `da-tools validate-config --config-dir conf.d/` | Every non-PASS check prints `-> Suggested action:` and `-> See:`; add `--json` for the machine-readable form of the same thing. When `conf.d/` holds a file that cannot be read, the report is still printed and the `yaml_syntax` row names that file ([#1448](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1448)) |
 | Everything PASSes but your change had no effect | `da-tools validate-config --config-dir conf.d/` (run it yourself — do not rely on the green tick at commit time) | Most problems produce only a **WARN**, which does not affect the exit code and is not shown during `git commit` (pre-commit prints a hook's output only when that hook fails). Walk the "Does a violation block?" column in §2.2 |
 | ConfigMap updated but exporter unresponsive | Check `reloadInterval` setting, exporter logs | `kubectl logs -l app=threshold-exporter -n monitoring` |
 | Alertmanager routes not effective | `da-tools explain-route --tenant <name> --config-dir conf.d/` | Check four-layer merge order |
 | Kustomize build fails with `is not in or below` | **Not a broken symlink** — the conf.d files live outside `kustomize/base/` and the default load restrictor refuses them. Re-run with the flag (see §3.1) | `kustomize build --load-restrictor LoadRestrictionsNone kustomize/overlays/prod` |
 | Kustomize build fails with `no such file` | That one IS the link — e.g. pointing at a tenant file that does not exist | `ls -la kustomize/base/` |
-| Config is green but an alert never fires | `da-tools diagnose <tenant> --config-dir conf.d/ --show-inheritance` | If the key appears in the `declared` section the platform recognises it but asserts no value (⚠️ the v2.9.0 image does not print that section — see §5) — **unset means silent, with no error message**. Supply a value calibrated against your own baseline <!-- image-caveat: v2.9.0 --> |
+| Config is green but an alert never fires | `da-tools diagnose <tenant> --config-dir conf.d/ --show-inheritance` | If the key appears in the `declared` section the platform recognises it but asserts no value — **unset means silent, with no error message**. Supply a value calibrated against your own baseline |
 
 ## Related Documents
 
@@ -624,5 +621,5 @@ append-only.
 
 ---
 
-**Document version:** v2.9.0
+**Document version:** v2.10.0
 **Maintainer:** Platform Engineering Team

@@ -114,9 +114,9 @@ spec:
         # ADR-036 §3 (#2902): gc.auto=0 on a repository that is already in a
         # pvc conf.d (no gitRepoUrl, so git-clone above does not run
         # and cannot set it). No repository yet = nothing to set: skipped, not
-        # failed. Same pinned alpine/git image as git-clone — tools/v2.9.0's
-        # da-tools image has no git, and a da-tools container running git is
-        # an entry point check_image_pin_capability.py cannot verify.
+        # failed. Same pinned alpine/git image as git-clone: a da-tools
+        # container running git is an entry point
+        # check_image_pin_capability.py cannot verify.
         - name: git-gc-off
           image: alpine/git:v2.54.1@sha256:27279f417b0d0f6267fe22468fb12ecc2dd84783e6b44a6642d1c31f61e174b7
           imagePullPolicy: IfNotPresent

@@ -2,7 +2,7 @@
 title: "Staged Rule Adoption Lifecycle"
 tags: [scenarios, lifecycle, custom-rules, golden-rules, rule-packs]
 audience: [platform-engineers, sre, tenant-admins]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 

@@ -3,7 +3,7 @@ title: "Before the Alert Fires: From Resource Saturation to Symptom-Based Alerti
 description: "An introduction to alert design — what to alert on: symptom vs cause, the asymmetry of the Four Golden Signals, and where saturation signals belong"
 tags: [best-practices, alerting, sre, fundamentals]
 audience: [sre, domain-expert, tenant]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Before the Alert Fires: From Resource Saturation to Symptom-Based Alerting

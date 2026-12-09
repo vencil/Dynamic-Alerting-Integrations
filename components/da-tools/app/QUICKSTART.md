@@ -20,7 +20,7 @@
 內附 fixture [`examples/cardinality-demo/conf.d/`](examples/cardinality-demo/conf.d/) 是一個**故意過度配置**的租戶（60 個 metric 閾值，都在根 `_defaults.yaml` 的 `optional_overrides:` 宣告過，所以 exporter 每個 key 送一條 series；da-guard 數的就是 exporter 實際會產生的列數，[#3380](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3380)）。對它跑 da-guard，預算設低 50（`--cardinality-limit` 只是 da-guard 的預算；exporter 自己的上限是根 `_defaults.yaml` 的 `max_metrics_per_tenant`，未設即 500，所以這 60 列在 runtime 不會被截斷——demo 示範的是把超出預算的變更擋在 CI）：
 
 ```sh
-docker run --rm -v "$(pwd)/examples:/work:ro" ghcr.io/vencil/da-tools:v2.9.0 \
+docker run --rm -v "$(pwd)/examples:/work:ro" ghcr.io/vencil/da-tools:v2.10.0 \
   guard defaults-impact --config-dir /work/cardinality-demo/conf.d --cardinality-limit 50
 ```
 
@@ -43,8 +43,6 @@ docker run --rm -v "$(pwd)/examples:/work:ro" ghcr.io/vencil/da-tools:v2.9.0 \
 | over-budget-tenant | — | cardinality_exceeded | tenant "over-budget-tenant": the exporter would produce 60 user_threshold rows at its busiest minute of the day, which exceeds the per-tenant cardinality limit of 50; the exporter's own max_metrics_per_tenant (500) truncates none of them |
 ```
 
-⚠️ v2.9.0 映像裡的 da-guard 對這棵樹判定相同（`cardinality_exceeded`、exit 1），但數的是租戶 effective config 的頂層鍵，報 61（`optional_overrides` 也被算成一個鍵），訊息也仍是舊寫法：`predicted metric count 61 exceeds the per-tenant cardinality limit of 50; runtime would silently truncate the excess (config_resolve.go::ResolveAt)`。<!-- image-caveat: v2.9.0 -->
-
 ```sh
 echo $?      # → 1（errors > 0 即 block merge）
 ```
@@ -55,7 +53,7 @@ echo $?      # → 1（errors > 0 即 block merge）
 - **`da-guard`** — conf.d 安全把關：schema + **cardinality** guard（上面 demo 的就是它；路由與 domain policy 自 #2904 起交給 `da-tools generate-routes --config-dir <conf.d> --validate --strict`，樹上有這類內容時 exit 4）
 - **`da-parser`** — PromRule → conf.d 解析匯入
 - **`fed-key`** — federation JWT 金鑰簽發（ops-only）
-- 全部子命令：`docker run --rm ghcr.io/vencil/da-tools:v2.9.0 --help`
+- 全部子命令：`docker run --rm ghcr.io/vencil/da-tools:v2.10.0 --help`
 
 ## Next
 - ← **先玩整套**：[`try-local/`](../../../try-local/)

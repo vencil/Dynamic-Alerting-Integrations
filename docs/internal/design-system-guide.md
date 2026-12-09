@@ -2,7 +2,7 @@
 title: "Design System Guide"
 tags: [documentation, internal, design]
 audience: [maintainers]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 
@@ -500,7 +500,7 @@ CSS 中應包含：
 
 ## 10. 舊工具遷移指引
 
-對於 v2.9.0 遺留的 hardcoded CSS 工具，遷移步驟如下：
+對於 v2.10.0 遺留的 hardcoded CSS 工具，遷移步驟如下：
 
 ### 10.1 色彩遷移
 
@@ -620,5 +620,5 @@ docs/
 
 ---
 
-**最後更新**：v2.9.0
+**最後更新**：v2.10.0
 **作者群**：Dynamic Alerting 核心團隊

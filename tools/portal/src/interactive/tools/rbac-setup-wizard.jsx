@@ -1,6 +1,6 @@
 ---
 title: "RBAC Setup Wizard"
-version: v2.9.0
+version: v2.10.0
 lang: en
 dependencies: [
   "rbac-setup-wizard/fixtures/wizard-defaults.js",

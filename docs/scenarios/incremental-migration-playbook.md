@@ -2,7 +2,7 @@
 title: "場景：漸進式遷移 Playbook"
 tags: [scenario, migration, adoption, playbook]
 audience: [platform-engineer, sre]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 ---
 
@@ -10,7 +10,7 @@ lang: zh
 
 > **Language / 語言：** **中文 (Current)** | [English](./incremental-migration-playbook.en.md)
 
-> **v2.9.0** | 相關文件：[`migration-guide.md`](../migration-guide.md)、[`shadow-monitoring-cutover.md`](shadow-monitoring-cutover.md)、[`architecture-and-design.md` §2](../architecture-and-design.md)
+> **v2.10.0** | 相關文件：[`migration-guide.md`](../migration-guide.md)、[`shadow-monitoring-cutover.md`](shadow-monitoring-cutover.md)、[`architecture-and-design.md` §2](../architecture-and-design.md)
 
 ## 概述
 
@@ -23,7 +23,7 @@ lang: zh
 - 運行中的 Prometheus 實例（`http://prometheus:9090`）
 - 運行中的 Alertmanager（`http://alertmanager:9093`）
 - Kubernetes 叢集（Kind、EKS、GKE 均可）
-- `da-tools` 映像已推送至私有 registry 或可公開存取（`ghcr.io/vencil/da-tools:v2.9.0`）
+- `da-tools` 映像已推送至私有 registry 或可公開存取（`ghcr.io/vencil/da-tools:v2.10.0`）
 - 叢集中至少有一個命名空間用於監控（如 `monitoring`、`observability`）
 
 ## 遷移時間表（典型案例）
@@ -68,7 +68,7 @@ da-tools onboard \
   --output-dir rule-audit
 ```
 
-`--rule-files` 收一個或多個路徑（檔或目錄，目錄遞迴取其中的 `*.yaml`／`*.yml`），規則檔散在多處時全部列出即可。它不展開 glob：要用萬用字元就不加引號、交給 shell 展開；加了引號的 `'rules.d/*.yaml'` 會被當成一個不存在的路徑，rc=2。在 Kubernetes Job 裡跑時 `args` 不經過 shell，直接給目錄。⚠️ v2.9.0 映像仍把值當成一個 glob、只收一個值，給目錄什麼檔都選不到（WARN、結束碼 1）；用那個映像時給加引號的 glob（`'rules/*.yaml'`）或單一檔。 <!-- image-caveat: v2.9.0 -->
+`--rule-files` 收一個或多個路徑（檔或目錄，目錄遞迴取其中的 `*.yaml`／`*.yml`），規則檔散在多處時全部列出即可。它不展開 glob：要用萬用字元就不加引號、交給 shell 展開；加了引號的 `'rules.d/*.yaml'` 會被當成一個不存在的路徑，rc=2。在 Kubernetes Job 裡跑時 `args` 不經過 shell，直接給目錄。
 
 **預期輸出**：stderr 印出掃描摘要（`Scanned N file(s), M rule(s) in K group(s)`、Alert rules 其中可解析／不可解析各幾條、Recording rules 幾條），並寫出：
 - `rule-audit/phase2-rules/migration-plan.csv`：每條告警規則一列，含 metric、閾值、運算子、建議的聚合方式，以及 `status`（`perfect` 可直接轉換、`complex` 需人工確認、`unparseable` 無法解析）
@@ -168,7 +168,7 @@ thresholdConfig:
 
 ```bash
 helm upgrade --install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.10.0 \
   -n monitoring -f values-redis.yaml
 ```
 
@@ -277,7 +277,7 @@ da-tools generate-routes \
 
 **預期輸出**：印 `Found 1 tenant(s) with routing config: redis-prod`，以及合併後的完整 `alertmanager.yml`。產生的 route 以 `tenant="redis-prod"` 比對、送往 `tenant-redis-prod` receiver；另有兩條同租戶 critical 抑制 warning 的 inhibit rule（帶 `da_cluster` 的告警一條、不帶的一條）。工具一次產生 conf.d 裡**所有**有 `_routing` 的租戶，沒有只產單一租戶的選項（尚未實作）；沒有 `_routing` 的租戶不會產生 route。
 
-產生器不再輸出「自己貼進去」的片段：不帶模式旗標是結束碼 2，輸出一律是合併後的完整設定（[#1211](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1211)）。你的舊設定是來源（`--base-config`），合併結果是另一份產物：舊設定裡你的路由、receiver、inhibit rule 原樣保留，加上產生的；產物不能再拿來當 base。⚠️ v2.9.0 映像沒有 `--output-alertmanager`，它的 `--apply` 與 `--output-configmap --base-config` 會整個取代 `route.routes`（舊子路由全部消失），雙軌期間不能用那顆映像做合併 <!-- image-caveat: v2.9.0 -->
+產生器不再輸出「自己貼進去」的片段：不帶模式旗標是結束碼 2，輸出一律是合併後的完整設定（[#1211](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1211)）。你的舊設定是來源（`--base-config`），合併結果是另一份產物：舊設定裡你的路由、receiver、inhibit rule 原樣保留，加上產生的；產物不能再拿來當 base。
 
 ### 步驟 2.2：準備雙軌配置
 

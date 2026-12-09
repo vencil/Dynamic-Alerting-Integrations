@@ -2,7 +2,7 @@
 title: "ADR-034: 合法值不得同時當作無法辨識時的 fallback"
 tags: [adr, config, reliability, dx]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: zh
 id: ADR-034
 tracking_kind: adr

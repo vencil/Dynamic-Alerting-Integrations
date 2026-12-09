@@ -399,7 +399,7 @@ DA_TOOLS_IMAGE: Optional[str] = (
 # pass to an already-published `init` that rejects unknown flags is a cost with
 # no matching need yet.
 THRESHOLD_EXPORTER_CHART = 'oci://ghcr.io/vencil/charts/threshold-exporter'
-THRESHOLD_EXPORTER_CHART_VERSION = '2.9.0'
+THRESHOLD_EXPORTER_CHART_VERSION = '2.10.0'
 
 # deploy method -> (GitLab CI variable name, pinned ref). Single source for
 # BOTH the `variables:` block and the apply stage's `image:` line, so the two

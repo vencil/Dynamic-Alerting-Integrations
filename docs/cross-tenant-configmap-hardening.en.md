@@ -2,7 +2,7 @@
 title: "Cross-Tenant ConfigMap Hardening Baseline (operator RBAC + off-cluster audit)"
 tags: [governance, security, audit, rbac, hardening]
 audience: [platform-engineer, sre, security]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 # Cross-Tenant ConfigMap Hardening — operator RBAC + off-cluster audit

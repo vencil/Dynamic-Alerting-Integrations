@@ -2,7 +2,7 @@
 title: "ADR-036: conf.d Is Parsed Once — Go Reads the YAML, the Generator Judges Routing and Policy"
 tags: [adr, config, routing, domain-policy, tenant-api, security]
 audience: [platform-engineers, sre, contributors]
-version: v2.9.0
+version: v2.10.0
 lang: en
 ---
 
@@ -223,7 +223,7 @@ The container's responses carry only closed codes and structured fields, no free
 **The programs of a judgement must run**: one judgement runs three Go programs: da-guard, da-read (the Alertmanager and Prometheus config loaders, §12) and da-crdecode (reads manifests the way kubectl does). If any of them did not run, that write has no verdict and gets a 503 `tool_fault`, whatever the generator concluded without it.
 
 - "Did not run" is the program itself failing: not found, not executable, timed out, ended by a signal, an exit code or output outside its contract. The program's answer about its input is not that: da-guard judging a file unreadable or da-read refusing a config is that write's result as usual.
-- da-read and da-crdecode exit 2 on a refusal as on a usage error; standard output tells them apart: only a refusal prints the fixed refused document `{"answer":"refused"}`, with the reason on stderr. Exit 2 without that document means the program did not run. So the Python tools and these two programs must be the same version. ⚠️ The v2.9.0 image has neither da-crdecode nor da-read <!-- image-caveat: v2.9.0 -->.
+- da-read and da-crdecode exit 2 on a refusal as on a usage error; standard output tells them apart: only a refusal prints the fixed refused document `{"answer":"refused"}`, with the reason on stderr. Exit 2 without that document means the program did not run. So the Python tools and these two programs must be the same version.
 - A program the Go runtime ends itself because of the judgement's memory limit is not a fault: that write is refused with reason `memory`.
 - **Readiness**: the container reports ready (`ready` in `GET /v1/status`) only when the policy is usable, the generator is not older than the policy requires, the three programs' built-in self-checks have all passed, and no tool fault is still uncleared. A self-check is each program's own command (`da-guard self-check`, `da-read self-check`, `da-crdecode --self-check`): it runs every subcommand once on samples packed in the binary and, on success, prints `{"self_check":"passed"}` with exit 0. As soon as a judgement meets a tool fault, the container reports not ready and runs a round of self-checks; only a passing self-check clears the fault.
 - Known limit: a self-check runs one input per subcommand, while judgements use more flags, so a judgement can still meet a tool fault after the self-check passed; that request then gets a 503 and the container goes back to not ready until the next round.
