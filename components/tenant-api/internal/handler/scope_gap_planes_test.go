@@ -170,16 +170,26 @@ func TestScopeGapsMatchEveryPlane(t *testing.T) {
 	}
 }
 
-// The one case the planes differ on, pinned so a change to either side is
-// seen: when only the root platform layer cannot be read, the list marks a
-// healthy tenant's metadata unknown (and the offline listing follows it with
-// a metadata_unknown gap), while the write plane answers from the tenant
-// file's own `_metadata` (platformMetadataOrNone).
-func TestScopeGapsRootPlatformUnreadableFollowsTheList(t *testing.T) {
+// #4648: when only the root platform layer cannot be read, every plane reads
+// every tenant's labels as unknown — the list (metadata unknown), the offline
+// listing (a metadata_unknown gap), the write scope (unlabeled: a rule
+// restricted on environments does not grant it, whatever the tenant file's
+// own `_metadata` says), the body a write proposes (unlabeled), the fresh
+// base a PR-mode write is judged on (unlabeled, judged) and the label guard
+// (unknown: only a platform administrator may write over it). A tenant read
+// from its own root file and one read from the file declaring it alike.
+func TestScopeGapsRootPlatformUnreadableIsUnknownOnEveryPlane(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "t-own.yaml"),
-		[]byte("tenants:\n  t-own:\n    _metadata:\n      environment: production\n"), 0o644); err != nil {
+	own := "tenants:\n  t-own:\n    _metadata:\n      environment: production\n"
+	if err := os.WriteFile(filepath.Join(dir, "t-own.yaml"), []byte(own), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "team"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "team", "shared.yaml"),
+		[]byte("tenants:\n  t-sub:\n    _metadata:\n      environment: production\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// A root `_` config file whose read fails: the root layer is unreadable.
@@ -192,20 +202,38 @@ func TestScopeGapsRootPlatformUnreadableFollowsTheList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 1 || !rows[0].MetadataUnknown() {
-		t.Fatalf("rows %+v: want t-own with its metadata unknown", rows)
+	unknown := map[string]bool{}
+	var labels []rbac.TenantLabels
+	for _, r := range rows {
+		unknown[r.ID] = r.MetadataUnknown()
+		labels = append(labels, rbac.TenantLabels{ID: r.ID, MetadataUnknown: r.MetadataUnknown()})
 	}
-	gaps := mgr.Get().UnlabeledScopeGaps([]rbac.TenantLabels{{ID: "t-own", MetadataUnknown: true}})
-	if len(gaps) != 1 || gaps[0].Reason != rbac.GapReasonMetadataUnknown {
-		t.Fatalf("gaps %+v: want one metadata_unknown gap", gaps)
+	if len(rows) != 2 || !unknown["t-own"] || !unknown["t-sub"] {
+		t.Fatalf("rows %+v: want t-own and t-sub, both with their metadata unknown", rows)
+	}
+	gaps := mgr.Get().UnlabeledScopeGaps(labels)
+	if len(gaps) != 2 || gaps[0].Reason != rbac.GapReasonMetadataUnknown || gaps[1].Reason != rbac.GapReasonMetadataUnknown {
+		t.Fatalf("gaps %+v: want one metadata_unknown gap per tenant", gaps)
 	}
 	p := &rbac.VerifiedPrincipal{Email: "u@example.com", Subject: "u@example.com", Groups: []string{"g-env"}}
-	if mgr.ScopeAllowedUnknownMetadata(p, "t-own", nil) {
-		t.Error("list plane shows t-own to g-env; the offline gap says it does not")
+	write := WriteScopeMeta(&Deps{ConfigDir: dir})
+	for _, id := range []string{"t-own", "t-sub"} {
+		if mgr.ScopeAllowedUnknownMetadata(p, id, nil) {
+			t.Errorf("list plane shows %s to g-env; the offline gap says it does not", id)
+		}
+		if OrgAllowed(mgr, orgs, p, id, rbac.PermWrite, write) {
+			t.Errorf("write plane grants %s to g-env from the tenant's own _metadata; "+
+				"the list and the offline gap read its labels as unknown", id)
+		}
+		if got := scopeLabelsOnTree(dir, id); got.known {
+			t.Errorf("label guard reads %s's labels as %+v; want unknown", id, got)
+		}
 	}
-	if !OrgAllowed(mgr, orgs, p, "t-own", rbac.PermWrite, WriteScopeMeta(&Deps{ConfigDir: dir})) {
-		t.Error("write plane refuses t-own: it no longer reads the tenant file's own _metadata " +
-			"when the root layer is unreadable — update the gap listing's file comment and this test")
+	if pair := scopePairOf(proposedScopeMeta(dir, own), "t-own"); pair != (scopePair{}) {
+		t.Errorf("a proposed body reads as %+v; want unlabeled", pair)
+	}
+	if pair, judged := freshWriteScope(dir, "t-own"); pair != (scopePair{}) || !judged {
+		t.Errorf("fresh base reads t-own as %+v judged=%v; want unlabeled and judged", pair, judged)
 	}
 }
 

@@ -46,7 +46,8 @@ package handler
 //   - a file that parses but does not declare the tenant (a `tenants: {}`
 //     shell): no file — it holds no labels of the tenant;
 //   - a file whose labels cannot be read (ambiguous, not a regular file,
-//     unparseable, undecodable `_metadata`):
+//     unparseable, undecodable `_metadata`), and every tenant while the root
+//     platform layer cannot be read (#4648):
 //     unknown. No write can be shown to leave unknown labels as they were —
 //     a body without labels may be removing the ones the file holds — so
 //     under the lock a write over such a file passes a platform
@@ -79,8 +80,9 @@ func labelChangeDeniedText(tenantID string, beforeKnown bool) string {
 		tenantID + ": they decide which RBAC rules' environments/domains cover it"
 	if !beforeKnown {
 		return head + ", and the labels it currently resolves to cannot be read — its file, a root platform entry " +
-			"or its profile writes a _metadata that does not decode (e.g. the string form, #3638) — so this write " +
-			"cannot be shown to leave them as they were and is refused (ADR-027)"
+			"or its profile writes a _metadata that does not decode (e.g. the string form, #3638), or the root " +
+			"platform files cannot be read — so this write cannot be shown to leave them as they were and is " +
+			"refused (ADR-027)"
 	}
 	return head + ", so this write, which would change them, is refused (ADR-027)"
 }
@@ -122,7 +124,7 @@ func scopeLabelsOf(src *platformMetadataSource, data []byte, tenantID string) la
 	if data == nil {
 		data = []byte("tenants:\n  " + tenantID + ": {}\n")
 	}
-	e, dm, ok, decoded := src.declaredIn(data, tenantID)
+	e, dm, ok, known := src.declaredIn(data, tenantID)
 	if !ok {
 		// A file that parses but does not declare the tenant (a
 		// `tenants: {}` shell) holds no labels of it: the platform layer
@@ -133,7 +135,7 @@ func scopeLabelsOf(src *platformMetadataSource, data []byte, tenantID string) la
 		}
 		return labelState{}
 	}
-	if !decoded {
+	if !known {
 		return labelState{}
 	}
 	return labelState{scopePair{e, dm}, true}

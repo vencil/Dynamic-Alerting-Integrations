@@ -238,21 +238,22 @@ func TestMetadataReadersMergePlatformLayerPerKey(t *testing.T) {
 	}
 }
 
-// platform file unreadable: both metadata readers return the tenant layer's
-// own values (the file on disk, the proposed body).
-func TestMetadataReadersFallBackToTenantLayerWhenPlatformFileUnreadable(t *testing.T) {
+// #4648: platform file unreadable: both metadata readers read the tenant as
+// unlabeled (the file on disk, the proposed body), as the list marks its
+// metadata unknown — not the tenant layer's own values.
+func TestMetadataReadersReadUnlabeledWhenPlatformFileUnreadable(t *testing.T) {
 	t.Parallel()
 	dir := setupConfigDir(t, map[string]string{
 		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      environment: staging\n      domain: finance\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      environment: production\n",
 	})
 	writeDanglingPlatformFile(t, dir)
-	if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})("tx"); env != "production" || domain != "" {
-		t.Errorf("on-disk read = (%q, %q), want (production, \"\")", env, domain)
+	if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})("tx"); env != "" || domain != "" {
+		t.Errorf("on-disk read = (%q, %q), want (\"\", \"\")", env, domain)
 	}
 	body := "tenants:\n  tx:\n    _metadata:\n      domain: payments\n"
-	if env, domain := proposedScopeMeta(dir, body)("tx"); env != "" || domain != "payments" {
-		t.Errorf("proposed-body read = (%q, %q), want (\"\", payments)", env, domain)
+	if env, domain := proposedScopeMeta(dir, body)("tx"); env != "" || domain != "" {
+		t.Errorf("proposed-body read = (%q, %q), want (\"\", \"\")", env, domain)
 	}
 }
 
@@ -264,38 +265,56 @@ const putFixtureGroups = `groups:
     environments: [production]
 `
 
-// A root platform file that cannot be read does not trip the metadata write
-// gate (it reads the tenant layer's metadata, as it did before #2370) — the
-// write reaches the Writer, which refuses it on the whole tree (#2939,
-// ADR-036 §4): the route generator refuses a tree holding a dangling
-// `_dangling.yaml`, so the write is 409 TENANT_TREE_UNREADABLE, not 403,
-// and nothing is written.
-func TestPutTenant_RootPlatformFileUnreadablePassesTheGateRefusedOnTheTree(t *testing.T) {
+// #4648: a root platform file that cannot be read leaves every tenant's
+// labels unreadable on the write plane, as on the list: a writer restricted
+// to production is refused at the scope gate (403) — its own `_metadata`
+// saying production does not grant it. A platform administrator passes the
+// gates and reaches the Writer, which refuses the write on the whole tree
+// (#2939, ADR-036 §4): the route generator refuses a tree holding a dangling
+// `_dangling.yaml`, so that write is 409 TENANT_TREE_UNREADABLE. Nothing is
+// written either way.
+func TestPutTenant_RootPlatformFileUnreadable(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
-		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
-		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      environment: production\n",
-	})
-	writeDanglingPlatformFile(t, configDir)
-	initGitRepo(t, configDir)
-	rbacMgr := newRBACManager(t, putFixtureGroups)
-	h := PutTenant(&Deps{
-		Writer:    newTestWriter(configDir),
-		ConfigDir: configDir,
-		RBAC:      rbacMgr,
-		WriteMode: WriteModeDirect,
-	})
-	body := "tenants:\n  tx:\n    _metadata:\n      environment: production\n      tier: gold\n"
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/tx", "id", "tx", bytes.NewBufferString(body))
-	req.Header.Set("X-Forwarded-Email", "ops@example.com")
-	req.Header.Set("X-Forwarded-Groups", "prod-ops")
-	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), string(errcode.TenantTreeUnreadable)) {
-		t.Fatalf("PUT status = %d, body %s; want 409 %s", w.Code, w.Body.String(), errcode.TenantTreeUnreadable)
-	}
-	if got, err := os.ReadFile(filepath.Join(configDir, "tx.yaml")); err != nil || string(got) == body {
-		t.Errorf("tx.yaml after the refused PUT = %q, %v; want it unchanged", got, err)
+	const groups = putFixtureGroups + `  - name: plat-admin
+    tenants: ["*"]
+    permissions: [read, write, admin]
+`
+	for _, tc := range []struct {
+		group    string
+		wantCode int
+		wantErr  errcode.Code
+	}{
+		{"prod-ops", http.StatusForbidden, errcode.Forbidden},
+		{"plat-admin", http.StatusConflict, errcode.TenantTreeUnreadable},
+	} {
+		t.Run(tc.group, func(t *testing.T) {
+			t.Parallel()
+			configDir := setupConfigDir(t, map[string]string{
+				"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
+				"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      environment: production\n",
+			})
+			writeDanglingPlatformFile(t, configDir)
+			initGitRepo(t, configDir)
+			rbacMgr := newRBACManager(t, groups)
+			h := PutTenant(&Deps{
+				Writer:    newTestWriter(configDir),
+				ConfigDir: configDir,
+				RBAC:      rbacMgr,
+				WriteMode: WriteModeDirect,
+			})
+			body := "tenants:\n  tx:\n    _metadata:\n      environment: production\n      tier: gold\n"
+			req := newRequestWithChiParam("PUT", "/api/v1/tenants/tx", "id", "tx", bytes.NewBufferString(body))
+			req.Header.Set("X-Forwarded-Email", "ops@example.com")
+			req.Header.Set("X-Forwarded-Groups", tc.group)
+			w := httptest.NewRecorder()
+			wrapWithRBACMiddleware(h, rbacMgr, rbac.PermWrite, TenantIDFromPath).ServeHTTP(w, req)
+			if w.Code != tc.wantCode || !strings.Contains(w.Body.String(), string(tc.wantErr)) {
+				t.Fatalf("PUT status = %d, body %s; want %d %s", w.Code, w.Body.String(), tc.wantCode, tc.wantErr)
+			}
+			if got, err := os.ReadFile(filepath.Join(configDir, "tx.yaml")); err != nil || string(got) == body {
+				t.Errorf("tx.yaml after the refused PUT = %q, %v; want it unchanged", got, err)
+			}
+		})
 	}
 }
 
