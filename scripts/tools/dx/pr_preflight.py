@@ -104,7 +104,7 @@ class PreflightReport:
         print()
 
 
-def run(cmd: List[str], capture: bool = True, timeout: int = 120,
+def run(cmd: List[str], timeout: int = 120,
         env: Optional[dict] = None) -> subprocess.CompletedProcess:
     """Run a command with sensible defaults.
 
@@ -117,7 +117,7 @@ def run(cmd: List[str], capture: bool = True, timeout: int = 120,
     try:
         return subprocess.run(
             cmd,
-            capture_output=capture,
+            capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",

@@ -191,6 +191,78 @@ def test_writes_past_the_text_layer_go_through_it():
     assert proc.stdout.endswith(b"\xff\n")  # a byte that does not decode passes as it came
 
 
+#: A child that writes HOSTILE to its fd 1 and 2 as bytes, then ends at 3.
+_HOSTILE_CHILD = (f"import os\nh = {HOSTILE!r}.encode('utf-8')\n"
+                  "os.write(1, h); os.write(2, h)\nraise SystemExit(3)\n")
+
+
+def test_a_relayed_childs_output_is_filtered():
+    """#4626: a child run by relay_child writes through the filter on both
+    streams, and its exit status is the call's."""
+    proc = _run(
+        "import _lib_compat\n"
+        f"rc = _lib_compat.relay_child([sys.executable, '-c', {_HOSTILE_CHILD!r}])\n"
+        "print('rc', rc)\n",
+        gha=True)
+    assert proc.returncode == 0, proc.stderr
+    for raw in (proc.stdout, proc.stderr):
+        text = raw.decode("utf-8")
+        _clean(text)
+        assert "ok 中文一 ✓" in text
+    assert proc.stdout.decode("utf-8").endswith("rc 3\n")
+
+
+def test_an_inherited_childs_output_is_not():
+    """The hazard relay_child is for: the same child, inheriting fd 1 and 2."""
+    proc = _run(
+        "import _lib_compat, subprocess\n"
+        f"subprocess.run([sys.executable, '-c', {_HOSTILE_CHILD!r}])\n",
+        gha=True)
+    assert "\x1b" in proc.stdout.decode("utf-8")
+    assert ("error", {}, "forged") in runner_commands(proc.stdout.decode("utf-8"))
+
+
+def test_a_character_cut_between_two_reads_is_judged_whole():
+    """U+009B (CSI) is two bytes in UTF-8. Read a byte at a time, each half
+    alone does not decode — passed as it came, the halves would meet on the
+    terminal as CSI."""
+    child = "import os\nfor b in 'a\\u009bb\\u4e2d\\n'.encode('utf-8'): os.write(1, bytes([b]))\n"
+    proc = _run(
+        "import _lib_compat\n"
+        "_lib_compat._RELAY_CHUNK = 1\n"
+        f"_lib_compat.relay_child([sys.executable, '-c', {child!r}])\n",
+        gha=False)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == "a?b中\n".encode()
+
+
+def test_a_failed_write_ends_the_child_and_is_raised(tmp_path):
+    """stdout's reader gone: the child's next write fails, as it would have
+    on the stream it once inherited (it does not run on to its end, nor
+    block on a full pipe), and the failure is the tool's own write failure
+    (_lib_exitcodes)."""
+    done = tmp_path / "child-ran-to-the-end"
+    child = ("import sys\nfor _ in range(200): sys.stdout.write('x' * 65536)\n"
+             f"open({str(done)!r}, 'w').close()\n")
+    code = (f"import sys; sys.path.insert(0, {str(TOOLS)!r})\n"
+            "import _lib_compat, _lib_exitcodes\n"
+            f"_lib_exitcodes.run(lambda: _lib_compat.relay_child([sys.executable, '-c', {child!r}]))\n")
+    proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE,
+                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    proc.stdout.read(1)
+    proc.stdout.close()  # the reader leaves, as `| head -c 1` does
+    try:
+        stderr = proc.stderr.read()
+        rc = proc.wait(timeout=60)
+    finally:
+        proc.kill()
+    assert rc == 2, (rc, stderr)
+    assert b"cannot write to stdout" in stderr, stderr
+    assert b"Traceback" not in stderr, stderr
+    assert not done.exists()
+
+
 # ── Gate: nothing writes to the interpreter's streams past the text layer
 
 _STREAMS = {"stdout", "stderr", "__stdout__", "__stderr__"}

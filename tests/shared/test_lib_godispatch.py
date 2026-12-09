@@ -18,7 +18,7 @@ Coverage:
   - FileNotFoundError + OSError during exec
   - Bilingual: DA_LANG=zh / en / default
 
-We mock subprocess.run + shutil.which so tests don't need real binaries.
+We mock _lib_compat.relay_child + shutil.which so tests don't need real binaries.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ import _lib_godispatch as gd
 @pytest.fixture
 def fake_binary(tmp_path):
     """Create an executable file standing in for the Go binary.
-    subprocess.run is patched in tests, so the contents don't matter —
+    relay_child is patched in tests, so the contents don't matter —
     only os.path.isfile() needs to return True."""
     p = tmp_path / "fake-binary"
     p.write_text("#!/bin/sh\nexit 0\n")
@@ -117,8 +117,8 @@ class TestSubcommandAllowlist:
     def test_valid_subcommand_proceeds_to_resolve(
             self, make_dispatcher, fake_binary):
         d = make_dispatcher()
-        with mock.patch("subprocess.run") as run:
-            run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+        with mock.patch("_lib_compat.relay_child") as run:
+            run.return_value = 0
             rc = d.dispatch([
                 "do-thing",
                 "--fake-binary-path", fake_binary,
@@ -134,8 +134,8 @@ class TestSubcommandAllowlist:
 class TestBinaryResolutionExplicitFlag:
     def test_space_form(self, make_dispatcher, fake_binary):
         d = make_dispatcher()
-        with mock.patch("subprocess.run") as run:
-            run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+        with mock.patch("_lib_compat.relay_child") as run:
+            run.return_value = 0
             rc = d.dispatch([
                 "do-thing", "--fake-binary-path", fake_binary, "--arg", "v",
             ])
@@ -145,8 +145,8 @@ class TestBinaryResolutionExplicitFlag:
 
     def test_equals_form(self, make_dispatcher, fake_binary):
         d = make_dispatcher()
-        with mock.patch("subprocess.run") as run:
-            run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+        with mock.patch("_lib_compat.relay_child") as run:
+            run.return_value = 0
             rc = d.dispatch([
                 "do-thing", f"--fake-binary-path={fake_binary}", "--arg", "v",
             ])
@@ -196,8 +196,8 @@ class TestBinaryResolutionEnvVar:
             self, make_dispatcher, fake_binary, monkeypatch):
         d = make_dispatcher()
         monkeypatch.setenv("FAKE_BINARY", fake_binary)
-        with mock.patch("subprocess.run") as run:
-            run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+        with mock.patch("_lib_compat.relay_child") as run:
+            run.return_value = 0
             rc = d.dispatch(["do-thing"])
         assert rc == 0
         assert run.call_args[0][0][0] == fake_binary
@@ -219,8 +219,8 @@ class TestBinaryResolutionEnvVar:
         env_binary.write_text("ignore me")
         monkeypatch.setenv("FAKE_BINARY", str(env_binary))
         d = make_dispatcher()
-        with mock.patch("subprocess.run") as run:
-            run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+        with mock.patch("_lib_compat.relay_child") as run:
+            run.return_value = 0
             d.dispatch([
                 "do-thing", "--fake-binary-path", fake_binary,
             ])
@@ -232,8 +232,8 @@ class TestBinaryResolutionPath:
             self, make_dispatcher, fake_binary):
         d = make_dispatcher()
         with mock.patch("shutil.which", return_value=fake_binary), \
-             mock.patch("subprocess.run") as run:
-            run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+             mock.patch("_lib_compat.relay_child") as run:
+            run.return_value = 0
             rc = d.dispatch(["do-thing"])
         assert rc == 0
         assert run.call_args[0][0][0] == fake_binary
@@ -264,8 +264,8 @@ class TestSubcommandForwarding:
         """guard pattern: the subcommand is a Python-side organising
         layer and must NOT be forwarded."""
         d = make_dispatcher(pass_subcommand=False)
-        with mock.patch("subprocess.run") as run:
-            run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+        with mock.patch("_lib_compat.relay_child") as run:
+            run.return_value = 0
             d.dispatch([
                 "do-thing", "--fake-binary-path", fake_binary,
                 "--arg", "v",
@@ -279,8 +279,8 @@ class TestSubcommandForwarding:
         """parser pattern: the Go binary itself is a multi-
         subcommand dispatcher; forward the subcommand as first arg."""
         d = make_dispatcher(pass_subcommand=True)
-        with mock.patch("subprocess.run") as run:
-            run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+        with mock.patch("_lib_compat.relay_child") as run:
+            run.return_value = 0
             d.dispatch([
                 "do-thing", "--fake-binary-path", fake_binary,
                 "--arg", "v",
@@ -294,8 +294,8 @@ class TestSubcommandForwarding:
         subcommand listed in forwarded_subcommands is forwarded."""
         d = make_dispatcher(pass_subcommand=False,
                             forwarded_subcommands=frozenset({"another-thing"}))
-        with mock.patch("subprocess.run") as run:
-            run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+        with mock.patch("_lib_compat.relay_child") as run:
+            run.return_value = 0
             d.dispatch(["another-thing", "--fake-binary-path", fake_binary, "--arg", "v"])
             d.dispatch(["do-thing", "--fake-binary-path", fake_binary, "--arg", "v"])
         forwarded = [c[0][0] for c in run.call_args_list]
@@ -313,8 +313,8 @@ class TestArgvPassthrough:
     def test_arg_order_preserved_and_binary_flag_stripped(
             self, make_dispatcher, fake_binary):
         d = make_dispatcher(pass_subcommand=False)
-        with mock.patch("subprocess.run") as run:
-            run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+        with mock.patch("_lib_compat.relay_child") as run:
+            run.return_value = 0
             d.dispatch([
                 "do-thing",
                 "--fake-binary-path", fake_binary,
@@ -345,8 +345,8 @@ class TestExitCode:
     @pytest.mark.parametrize("rc", [0, 1, 2, 42, 127])
     def test_returncode_passthrough(self, make_dispatcher, fake_binary, rc):
         d = make_dispatcher()
-        with mock.patch("subprocess.run") as run:
-            run.return_value = subprocess.CompletedProcess(args=[], returncode=rc)
+        with mock.patch("_lib_compat.relay_child") as run:
+            run.return_value = rc
             got = d.dispatch([
                 "do-thing", "--fake-binary-path", fake_binary,
             ])
@@ -362,7 +362,7 @@ class TestSubprocessErrors:
             self, make_dispatcher, fake_binary, capsys):
         """Race: binary disappears between resolve and exec."""
         d = make_dispatcher()
-        with mock.patch("subprocess.run", side_effect=FileNotFoundError):
+        with mock.patch("_lib_compat.relay_child", side_effect=FileNotFoundError):
             rc = d.dispatch([
                 "do-thing", "--fake-binary-path", fake_binary,
             ])
@@ -373,7 +373,7 @@ class TestSubprocessErrors:
     def test_oserror_during_exec_returns_two(
             self, make_dispatcher, fake_binary, capsys):
         d = make_dispatcher()
-        with mock.patch("subprocess.run", side_effect=OSError("boom")):
+        with mock.patch("_lib_compat.relay_child", side_effect=OSError("boom")):
             rc = d.dispatch([
                 "do-thing", "--fake-binary-path", fake_binary,
             ])

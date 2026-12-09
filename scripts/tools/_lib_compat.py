@@ -425,6 +425,88 @@ def write_document_bytes(data: bytes, *, stream=None) -> None:
     stream.buffer.flush()
 
 
+#: How much of a child's output one read takes.
+_RELAY_CHUNK = 65536
+
+
+class RelayOutputError(OSError):
+    """Writing a child's output (:func:`relay_child`) failed: this
+    process's stdout or stderr, not the child. Same errno as the failure,
+    so _lib_exitcodes' stdout contract reads it as any other write's."""
+
+
+def _relay(pipe, stream, failed: list) -> None:
+    """Copy *pipe* to *stream* through the filter until EOF. Decoded
+    incrementally: a character cut between two reads is held for the next,
+    so its bytes are judged together (two halves of U+009B would each pass
+    as an undecodable byte and meet again on the terminal). A write that
+    fails is kept in *failed* and the pipe closed: the child's next write
+    there fails as it would have on the stream it once inherited (``| head``
+    gone: EPIPE), instead of the child running on into a pipe nobody reads.
+    The caller raises it once the child is gone."""
+    import codecs
+    decoder = codecs.getincrementaldecoder("utf-8")("surrogateescape")
+    state = getattr(stream, "_da_state", None) or _OutputState()
+    with pipe:
+        while True:
+            data = os.read(pipe.fileno(), _RELAY_CHUNK)
+            text = decoder.decode(data, final=not data)
+            if text and stream is not None:
+                try:
+                    stream.flush()
+                    stream.buffer.write(
+                        _filter_output(text, state).encode("utf-8", "surrogateescape"))
+                    stream.buffer.flush()
+                except (OSError, ValueError) as exc:
+                    failed.append(exc)
+                    return
+            if not data:
+                return
+
+
+def relay_child(cmd) -> int:
+    """Run *cmd* the way a tool hands the terminal to a child (its output
+    shown as it comes), with that output through the same filter as the
+    tool's own: the child's stdout and stderr are read through pipes and
+    written to ``sys.stdout`` / ``sys.stderr``. A child that inherits fd 1
+    and 2 instead writes past the filter: a file name or a tenant key the
+    child prints reaches the terminal raw (#4626). Gate:
+    tests/shared/test_std_fds_stay_filtered.py.
+
+    Returns the child's exit status (``subprocess.run``'s: negative for a
+    signal). The child does not see a terminal on fd 1 and 2, and its two
+    streams are no longer ordered against each other. Ctrl-C reaches it from
+    the terminal as before; here, as ``subprocess.run`` does, it is given a
+    moment, then killed, and the KeyboardInterrupt raised. Raises what
+    starting it raises, and :class:`RelayOutputError` for the first failed
+    write of its output, once it has ended."""
+    import subprocess
+    import threading
+    # Bytes, decoded by _relay (incrementally, UTF-8 with surrogateescape).
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # subprocess-timeout: ignore
+    failed: list = []
+    relays = [threading.Thread(target=_relay, args=(pipe, stream, failed), daemon=True)
+              for pipe, stream in ((proc.stdout, sys.stdout), (proc.stderr, sys.stderr))]
+    for relay in relays:
+        relay.start()
+    try:
+        returncode = proc.wait()
+    except KeyboardInterrupt:
+        try:
+            proc.wait(timeout=0.25)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        raise
+    finally:
+        for relay in relays:
+            relay.join()
+    if failed:
+        exc = failed[0]
+        raise RelayOutputError(getattr(exc, "errno", None) or 0, str(exc)) from exc
+    return returncode
+
+
 install_output_filter()
 
 
