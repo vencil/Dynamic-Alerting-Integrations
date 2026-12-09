@@ -66,6 +66,10 @@ def _docs(chart: Path, ns: str, *args: str) -> list[dict]:
     return [d for d in yaml.safe_load_all(proc.stdout) if d]
 
 
+# The exporter chart has other Roles (in shard mode, the shard owner's).
+_READER_ROLE = "threshold-exporter-log-projection-reader"
+
+
 def _one(docs: list[dict], kind: str, name: str | None = None) -> dict:
     hits = [d for d in docs if d.get("kind") == kind
             and (name is None or d["metadata"]["name"] == name)]
@@ -138,7 +142,7 @@ def test_binding_subject_is_the_generator_service_account() -> None:
     sa, _ = _generator(_vector_docs())
     rb = _one(_exporter_docs(), "RoleBinding")
     assert rb["subjects"] == [{"kind": "ServiceAccount", "name": sa, "namespace": _VECTOR_NS}]
-    assert rb["roleRef"]["name"] == _one(_exporter_docs(), "Role")["metadata"]["name"]
+    assert rb["roleRef"]["name"] == _one(_exporter_docs(), "Role", _READER_ROLE)["metadata"]["name"]
 
 
 @_needs_helm
@@ -161,7 +165,7 @@ def test_index_and_role_name_exactly_what_is_mounted(extra: list[str]) -> None:
     name = _exporter_defaults()["logProjectionReader"]["indexName"]
     listed = json.loads(_one(docs, "ConfigMap", name)["data"][_go_index_key()])
     assert listed == mounted, "the index must list the mounted ConfigMaps in mount order"
-    (rule,) = _one(docs, "Role")["rules"]
+    (rule,) = _one(docs, "Role", _READER_ROLE)["rules"]
     assert rule["verbs"] == ["get"]
     assert rule["resources"] == ["configmaps"]
     assert rule["resourceNames"] == [name, *mounted]

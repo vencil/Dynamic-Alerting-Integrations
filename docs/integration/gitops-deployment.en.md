@@ -312,10 +312,8 @@ the make layer** — for it, call `da-tools guard confd-split` (or
 - ⚠️ **Not yet covered**: the pipeline `da-tools init --deploy helm`
   generates (and the portal wizard's GitHub preview) runs `confd-split` (see
   [GitOps CI integration §3.2](../scenarios/gitops-ci-integration.en.md#32-helm)),
-  while the `--deploy kustomize` base is still the single ConfigMap; replaced
-  shards are not deleted — clean them up yourself (by the label
-  `dynamic-alerting.io/config-shard`). Vector's log-projection reads the
-  shards through the exporter chart's index: turn on
+  while the `--deploy kustomize` base is still the single ConfigMap.
+  Vector's log-projection reads the shards through the exporter chart's index: turn on
   `logProjectionReader.enabled` in `helm/threshold-exporter` and set
   `logProjectionReader.namespace` to the vector release's namespace. ⛔ The
   break-glass path of [§6](#6-three-layer-change-flow) (`patch_config.py`)
@@ -324,6 +322,7 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   be patched. A deployment that uses break-glass stays on the single
   ConfigMap (the `da-tools init --deploy kustomize` base) until ADR-042's
   remaining implementation lands.
+- **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`, so shards are kept exactly as far back as a rollback reaches ([ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7). ⚠️ A shard no pod ever mounted (a deploy that failed before its rollout) is never collected: find the ones with the label `dynamic-alerting.io/config-shard` and no `ownerReferences` and delete them by hand. `helm uninstall` takes every shard with it; apply them again before installing anew.
 
 ### Method B: Helm values overlay
 

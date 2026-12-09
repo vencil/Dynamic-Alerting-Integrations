@@ -1,0 +1,54 @@
+{{- /*
+  ADR-042 point 7: the shards' collector is Kubernetes' garbage collector.
+  The Deployment's init container (shard-owner) adds the pod's ReplicaSet to
+  each listed shard's ownerReferences; these are its only permissions:
+  `get` on ReplicaSets (their names carry a pod-template hash, unknown here)
+  and `patch` on exactly the listed shards. No delete, list or watch.
+*/ -}}
+{{- if include "threshold-exporter.shardOwner" . }}
+{{- $list := include "threshold-exporter.configMaps" . | fromJsonArray }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: threshold-exporter
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: threshold-exporter
+# Mounted into the init container only (deployment.yaml).
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: threshold-exporter-shard-owner
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: threshold-exporter
+rules:
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames:
+      {{- range $list }}
+      - {{ . | quote }}
+      {{- end }}
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: threshold-exporter-shard-owner
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: threshold-exporter
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: threshold-exporter-shard-owner
+subjects:
+  - kind: ServiceAccount
+    name: threshold-exporter
+    namespace: {{ .Release.Namespace }}
+{{- end }}

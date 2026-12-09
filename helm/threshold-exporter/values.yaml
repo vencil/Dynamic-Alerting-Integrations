@@ -190,6 +190,40 @@ thresholdConfig:
   # name — the exporter keeps its previous config, and fails at startup.
   pathEncoded: true
 
+# ADR-042 point 7 — old shards are collected by Kubernetes' garbage collector,
+# not deleted by anyone. Only with thresholdConfig.configMaps (the shard list).
+# An init container in each exporter pod adds the pod's ReplicaSet to every
+# listed shard's ownerReferences (server-side apply, one field manager per
+# ReplicaSet, so owners accumulate and a re-apply of the shard keeps them). A
+# shard goes when the last ReplicaSet that mounted it is removed by the
+# Deployment's revisionHistoryLimit (default 10): exactly as far back as
+# `kubectl rollout undo` or `helm rollback` can still start pods, counted in
+# generations, not days. Nothing here can delete: the chart's ServiceAccount
+# `threshold-exporter` may `get` ReplicaSets and `patch` the listed shards
+# only. The exporter container itself gets no API token.
+# The init container never fails the pod: on an error it logs and exits 0.
+# Those shards then lack this ReplicaSet as owner: they stay while another
+# ReplicaSet owns them (for good if none does), so a later rollback to this
+# one may find them collected. `helm uninstall` deletes the Deployment and so
+# every shard: apply them again before installing anew.
+# A shard that no pod ever mounted (a deploy that failed before its rollout)
+# gets no owner either: remove it by its label `dynamic-alerting.io/config-shard`.
+shardOwner:
+  enabled: true
+  # The same image `da-tools init` uses for its kubectl steps
+  # (scripts/tools/ops/init_project.py GITLAB_KUBECTL_IMAGE, where the choice
+  # and its trivy measurements are recorded); tests/helm pins the two equal.
+  # kubectl is supported within one minor of the API server.
+  image:
+    repository: alpine/kubectl
+    tag: "1.37.3"
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
 # ADR-021 / ADR-042: lets the Vector chart's log-projection generator read
 # this release's conf.d. It runs in Vector's namespace and reads through the
 # Kubernetes API, so it cannot mount the ConfigMaps above, and their names
