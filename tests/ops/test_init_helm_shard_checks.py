@@ -21,6 +21,7 @@ pipeline's own message already names the cause; the docs say what to do.
 from __future__ import annotations
 
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -69,7 +70,11 @@ def _shim(bin_dir: Path, body: str) -> None:
 def _run_item(cwd: Path, item: str, bin_dir: Path, config_dir: str) -> subprocess.CompletedProcess:
     env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                CONFIG_DIR=config_dir, DA_TOOLS_IMAGE="example/da-tools:old")
-    return subprocess.run(["bash", "-e", "-c", item], cwd=str(cwd), capture_output=True,
+    # Resolved, never the bare name: on Windows a bare `bash` is WSL's
+    # (tests/shared/test_platform_fs.py).
+    bash = shutil.which("bash")
+    assert bash, "the generated CI step is bash: no bash on PATH to run it"
+    return subprocess.run([bash, "-e", "-c", item], cwd=str(cwd), capture_output=True,
                           text=True, encoding="utf-8", env=env, timeout=TIMEOUT_S)
 
 
