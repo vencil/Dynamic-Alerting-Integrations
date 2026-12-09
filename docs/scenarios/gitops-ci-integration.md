@@ -207,8 +207,9 @@ graph LR
 | Routing Guardrails | `da-tools validate-config` | group_wait 5s–5m、group_interval 5s–5m、repeat_interval 1m–72h | 超上界／低下界是 **WARN**，且**照常產出**（3 個參數 × 2＝6 種情境 exit 0）；**Alertmanager 讀不了的寫法**（`banana`、`1.5h`、`30m1h`，#2490）在 v2.9.0 之後是 **FAIL、exit 1**——那份設定 Alertmanager 會整份拒收。⚠️ 前提是值寫成加引號的字串：未加引號的數字（如 `repeat_interval: 999999`）會讓 `yaml_quoting` 那列 FAIL、exit 1。⚠️ 替代值分兩種、不是一種：超上界／低下界會 **clamp 成邊界值**，而**無法解析**（如 `repeat_interval: banana`）拿的是**平台預設值**、不是邊界值（`_grar_merge.py` 的 `_apply_timing_params`）。⚠️ `--strict` 不影響本列：它管的是 domain policy，不改變上述結束碼（原始碼實測） |
 | Domain Policy | `da-tools evaluate-policy` | 業務域約束（如金融禁止 Slack） | ⚠️ **`da-tools init` 產出的 pre-commit hook 與 CI 都沒有呼叫這支命令**。同一套規則以 `policy_dsl` 的形式內嵌在 `validate-config` 裡，但它需要 `_defaults.yaml` 有 `_policies:` 區段，而 `init` 產出的那份沒有 ⇒ 新 repo 會直接印 `No _policies defined — skipped` |
 | Custom Rule Lint | `da-tools lint` | 自訂規則禁止列表檢查 | ⚠️ 不在 pre-commit hook 裡。產出的 GitHub workflow 有這一步，但它被 `if [ -d "rule-packs/custom" ]` 包住，而 `init` **不建立 `rule-packs/`** ⇒ 在新 repo 是 no-op，直到你自己建立那個目錄為止 |
+| 切片試切（只有 `--deploy helm`） | `da-tools guard confd-split` | apply 階段會把 conf.d 切成 ConfigMap 切片（§3.2）；這裡以同一個命令切進暫存目錄、不套用 | **FAIL、exit 1**：路徑做不成 ConfigMap key、或單一檔案超過 512 KiB，點名該檔。`DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split` 時也是 FAIL、exit 1，並點名映像 |
 
-⛔ **這張表列的是「有沒有人在看」，不是「壞的東西過不去」。** 上面四列裡，會讓驗證 FAIL 的
+⛔ **這張表列的是「有沒有人在看」，不是「壞的東西過不去」。** 上面五列裡，會讓驗證 FAIL 的
 只有語法錯、讀不了租戶樹（例如找不到 da-guard，這時是 exit 2），以及表裡明寫「FAIL、exit 1」的那幾種；其他都是 WARN，而 **WARN 不影響 exit code**。
 閾值被 clamp、閾值填成負數——這些都會安靜地通過 commit 與 CI；租戶 key 打錯字、沒有讀取端讀時，`routes` 列 FAIL（exit 1；v2.9.0 之後的版本，見上表）。
 
@@ -372,11 +373,13 @@ helm upgrade --install threshold-exporter \
   -n monitoring --wait --timeout 5m
 ```
 
-第二個 `-f` 是切分片時寫出的 `thresholdConfig.configMaps`。GitHub workflow 在同一個 apply job 裡做完（切分片那一步以 `docker run` 執行 `DA_TOOLS_IMAGE`）。GitLab pipeline 拆成三個 job，因為沒有一個映像同時帶 da-tools、kubectl 與 helm：`split-config`（`DA_TOOLS_IMAGE`，不碰叢集，預設分支上自動跑）→ `apply-shards`（`DA_KUBECTL_IMAGE`，你手動按的那一個）→ `apply`（`DA_HELM_IMAGE`，接在 `apply-shards` 之後自動跑）。
+第二個 `-f` 是切分片時寫出的 `thresholdConfig.configMaps`。GitHub workflow 在同一個 apply job 裡做完（切分片那一步以 `docker run` 執行 `DA_TOOLS_IMAGE`）。GitLab pipeline 拆成四個 job，因為沒有一個映像同時帶 da-tools、kubectl 與 helm：`split-config`（`DA_TOOLS_IMAGE`，不碰叢集，預設分支上自動跑）與 `check-chart`（`DA_HELM_IMAGE`，只渲染 chart、不碰叢集，見下方 ⛔）→ `apply-shards`（`DA_KUBECTL_IMAGE`，你手動按的那一個，兩者都過了才能按）→ `apply`（`DA_HELM_IMAGE`，接在 `apply-shards` 之後自動跑）。切片是 `split-config` 的 artifacts，`expire_in` 設一週（專案開著「保留最近一次成功 job 的 artifacts」時，每個分支最新那輪不受此限）。artifacts 過期後才按 `apply-shards`，GitLab 會讓它無法啟動並顯示 `could not retrieve the needed artifacts`：在預設分支重跑 pipeline，再從新的那輪按。
 
-⛔ **pipeline 釘住的 chart 必須認得 `thresholdConfig.configMaps`。** 已發布的 chart 2.9.0 沒有 values schema，也不認得這個 key：它會默默忽略清單，改從 `thresholdConfig.tenants` 渲染自己的 ConfigMap，而那裡現在是空的——所有租戶的門檻值都會消失，且不報錯。所以 apply 在 `helm upgrade` 之前先用 `helm template` 試渲染：chart 沒有掛上清單裡的名稱，就以 exit 1 失敗並點名 chart 版本。
+PR（GitLab 的 merge request）階段的驗證也以同一個 `confd-split` 試切一次，輸出寫到暫存目錄、不套用：路徑做不成 ConfigMap key、或單一檔案超過 512 KiB 的 conf.d，在 merge 之前就擋下。
 
-⚠️ `DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split` 時，切分片那一步失敗並點名映像。
+⛔ **pipeline 釘住的 chart 必須認得 `thresholdConfig.configMaps`。** 已發布的 chart 2.9.0 沒有 values schema，也不認得這個 key：它會默默忽略清單，改從 `thresholdConfig.tenants` 渲染自己的 ConfigMap，而那裡現在是空的——所有租戶的門檻值都會消失，且不報錯。所以在寫入任何切片之前，先用 `helm template` 試渲染（GitHub 在 apply job 裡、GitLab 是 `check-chart`）：chart 沒有掛上清單裡的名稱，就以 exit 1 失敗並點名 chart 版本。
+
+⚠️ `DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split` 時，PR 階段的試切與 apply 的切分片都失敗並點名映像。
 
 ⚠️ 被換掉的分片不會自動刪除；請依 label `dynamic-alerting.io/config-shard` 自行清理。
 
