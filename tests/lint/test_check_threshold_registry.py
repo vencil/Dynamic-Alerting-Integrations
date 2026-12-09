@@ -891,13 +891,17 @@ def test_the_keys_waiting_for_a_ratio_form_are_these():
     reason — oracle_sessions_active and mongodb_connections_current: the
     share is its own alert, OracleHighSessionUtilization /
     MongoDBConnectionSaturation; clickhouse_active_connections: /metrics
-    exports no ceiling; db2_connections_active: MAXAPPLS defaults to
-    AUTOMATIC, which is no ceiling), and a key joins it only with #1320 told
-    about it. For the three left, no rule in their pack reads a ceiling yet."""
+    exports no ceiling; rabbitmq_connections: the broker's /metrics exports
+    neither connection_max nor the vhost and user limits, measured on the
+    pinned 4.4.1 image with each set; db2_connections_active: MAXAPPLS
+    defaults to AUTOMATIC, which is no ceiling), and a key joins it only with
+    #1320 told about it. For the two left, redis_exporter serves the ceiling
+    (redis_memory_max_bytes, redis_config_maxclients) but no rule in the pack
+    reads it yet."""
     doc = lib.load_registry()
     pending = sorted(k for k, e in doc["keys"].items()
                      if e.get("portability") == "ratio_pending")
-    assert pending == ["rabbitmq_connections", "redis_connected_clients",
+    assert pending == ["redis_connected_clients",
                        "redis_memory_used_bytes"], pending
 
 
