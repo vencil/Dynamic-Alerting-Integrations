@@ -29,13 +29,16 @@ process, and release.yaml calls nothing else that publishes
         nothing about the rest, so the scan used to pass arm64 unseen. Here
         the index is read from the registry, and each platform manifest in it
         (attestations — `os: unknown` — are not images) is scanned by its OWN
-        digest. Each JSON report must name that digest and that os/arch, or
-        the scan is not evidence and the run is rc 2. Any finding on any
-        platform → violation, nothing signed or tagged. What counts as a
-        finding is SCAN_FILTER. The scan cannot be configured from outside:
-        trivy runs at the version .devcontainer/install-trivy.sh pins (else
-        rc 2), with every TRIVY_* variable removed from its environment, in an
-        empty working directory (no trivy.yaml / trivy-secret.yaml /
+        digest, from the registry (`--image-src remote`, never a daemon's
+        copy). trivy is a registered engine (_lib_engine): each JSON report
+        must name that digest and that os/arch, and its exit status must be
+        the report's own verdict, or the scan is no evidence and the run is
+        rc 2 with trivy's stderr. Any finding on any platform → violation,
+        nothing signed or tagged. What counts as a finding is SCAN_FILTER.
+        The workflow cannot configure the scan: trivy runs at the version
+        .devcontainer/install-trivy.sh pins (else rc 2), with every TRIVY_*
+        variable and $GITHUB_TOKEN / $GH_TOKEN removed from its environment,
+        in an empty working directory (no trivy.yaml / trivy-secret.yaml /
         .trivyignore is read), and with components/<image>/.trivyignore.yaml
         as its only ignore file, when that file exists.
 
@@ -134,10 +137,13 @@ _REPO_ROOT = Path(_THIS_DIR).resolve().parents[2]
 #: Makefile and CI already share (tests/shared/test_toolchain_pin_parity.py).
 TRIVY_PIN_FILE = _REPO_ROOT / ".devcontainer" / "install-trivy.sh"
 _TRIVY_PIN = re.compile(r"^TRIVY_VERSION=(\S+)\s*$", re.MULTILINE)
-_TRIVY_VERSION = re.compile(r"^Version:\s*(\S+)\s*$", re.MULTILINE)
 _SCAN_TIMEOUT = 1800.0
 #: An index entry with this os is an attestation (provenance / SBOM), not an image.
 _ATTESTATION_OS = "unknown"
+#: Removed from trivy's environment besides every TRIVY_*: with no docker
+#: config, trivy 0.74 sends $GITHUB_TOKEN to ghcr.io as credentials (measured:
+#: a public image then answers DENIED). The registry login is docker's.
+_TRIVY_ENV_DROP = frozenset({"GITHUB_TOKEN", "GH_TOKEN"})
 
 
 def _filter_flags() -> List[str]:
@@ -152,14 +158,21 @@ def _filter_flags() -> List[str]:
     return flags
 
 
-def _trivy(argv: List[str], workdir: str, timeout: float) -> subprocess.CompletedProcess:
-    """Run trivy in *workdir* (empty: no config file to pick up), no TRIVY_* in its env."""
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("TRIVY_")}
-    try:
-        return RUN(["trivy", *argv], capture_output=True, text=True, encoding="utf-8",  # nosec B603
-                   errors="replace", timeout=timeout, cwd=workdir, env=env)
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise CallerError(f"trivy {' '.join(argv[:1])} failed to run: {exc}") from exc
+def _trivy(subcommand: str, args: List[str], workdir: str, timeout: float,
+           expect: Optional[dict] = None):
+    """trivy through _lib_engine, judged by its proof for *subcommand*; run in
+    *workdir* (empty: no trivy.yaml / trivy-secret.yaml / .trivyignore to
+    pick up), with no TRIVY_* and no GitHub token in its environment."""
+    located = _lib_engine.locate("trivy")
+    if isinstance(located, _lib_engine.NoVerdict):
+        raise CallerError(located.message())
+    env = {k: v for k, v in os.environ.items()
+           if not k.upper().startswith("TRIVY_") and k not in _TRIVY_ENV_DROP}
+    result = _lib_engine.run(located, subcommand, args, timeout=timeout, cwd=workdir,
+                             env=env, expect=expect, no_stdin=True)
+    if isinstance(result, _lib_engine.NoVerdict):
+        raise CallerError(result.message())
+    return result.data
 
 
 def trivy_pin() -> str:
@@ -174,29 +187,28 @@ def trivy_pin() -> str:
 
 def _check_trivy_version(workdir: str) -> str:
     want = trivy_pin()
-    proc = _trivy(["--version"], workdir, timeout=120)
-    got = _TRIVY_VERSION.findall(proc.stdout or "")
-    if proc.returncode != 0 or got != [want]:
-        raise CallerError(f"trivy on PATH is {got or (proc.stdout or '').strip()[:200]!r} "
-                          f"(rc {proc.returncode}), not the pinned {want} — install it with "
+    got = _trivy("version", ["--version"], workdir, timeout=120)
+    if got != want:
+        raise CallerError(f"trivy on PATH is {got}, not the pinned {want} — install it with "
                           f"{TRIVY_PIN_FILE.relative_to(_REPO_ROOT)}")
     return want
 
 
-def platform_targets(image: str, digest: str, timeout: float) -> List[Tuple[str, str]]:
-    """(platform, manifest digest) of every image the candidate *digest* stands for."""
+def platform_targets(image: str, digest: str, timeout: float) -> List[Tuple[Optional[str], str]]:
+    """(platform, manifest digest) of every image the candidate *digest* stands
+    for; platform None for a single-platform manifest."""
     repo, _ = immutable.repository(f"{image}@{digest}", timeout)
     found = repo.manifest(digest)
     if found is None:
         raise CallerError(f"{image}@{digest} is not in the registry — nothing to scan")
     if found.media_type in immutable.IMAGE_TYPES:
-        return [("<single-platform manifest>", digest)]
+        return [(None, digest)]
     if found.media_type not in immutable.INDEX_TYPES:
         raise CallerError(f"{image}@{digest} is {found.media_type}, not an image or an index")
     entries = found.document.get("manifests")
     if not isinstance(entries, list):
         raise CallerError(f"{image}@{digest}: image index has no `manifests` list")
-    targets: List[Tuple[str, str]] = []
+    targets: List[Tuple[Optional[str], str]] = []
     for entry in entries:
         child = entry.get("digest") if isinstance(entry, dict) else None
         if not isinstance(child, str) or not immutable._DIGEST.fullmatch(child):
@@ -213,52 +225,22 @@ def platform_targets(image: str, digest: str, timeout: float) -> List[Tuple[str,
     return targets
 
 
-def _findings(report: dict) -> List[str]:
-    out = []
-    for result in report.get("Results") or []:
-        if not isinstance(result, dict):
-            raise CallerError("trivy report: a Results entry is not an object")
-        for v in result.get("Vulnerabilities") or []:
-            out.append(f"{v.get('Severity')} {v.get('VulnerabilityID')} {v.get('PkgName')} "
-                       f"{v.get('InstalledVersion')} -> {v.get('FixedVersion')}")
-        for s in result.get("Secrets") or []:
-            out.append(f"{s.get('Severity')} secret {s.get('RuleID')} in {result.get('Target')}")
-    return out
-
-
-def scan_platform(image: str, platform: str, digest: str, workdir: str,
+def scan_platform(image: str, platform: Optional[str], digest: str, workdir: str,
                   ignorefile: Optional[Path]) -> List[str]:
     """Scan one platform manifest by its digest; its findings. Unprovable → CallerError."""
     ref = f"{image}@{digest}"
-    report_path = Path(workdir) / f"{digest.split(':', 1)[1]}.json"
-    argv = ["image", "--quiet", "--exit-code", "1", *_filter_flags(),
-            "--format", "json", "--output", str(report_path)]
+    report = Path(workdir) / f"{digest.split(':', 1)[1]}.json"
+    # --image-src remote: the registry's manifest, never a copy a daemon on the
+    # runner holds (the da-tools smoke pulls the candidate before this runs).
+    args = ["image", "--quiet", "--image-src", "remote", "--exit-code", "1", *_filter_flags(),
+            "--format", "json", "--output", str(report)]
     if ignorefile is not None:
-        argv += ["--ignorefile", str(ignorefile)]
-    proc = _trivy([*argv, ref], workdir, timeout=_SCAN_TIMEOUT)
-    if proc.returncode not in (0, 1):
-        raise CallerError(f"trivy could not scan {platform} {ref} (rc {proc.returncode}): "
-                          f"{(proc.stderr or '').strip()[-2000:]}")
+        args += ["--ignorefile", str(ignorefile)]
     try:
-        report = json.loads(report_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, RecursionError) as exc:
-        raise CallerError(f"no readable trivy report for {platform} {ref}: {exc}") from exc
-    if not isinstance(report, dict) or not isinstance(report.get("Metadata"), dict):
-        raise CallerError(f"trivy report for {platform} {ref} has no Metadata")
-    meta = report["Metadata"]
-    if ref not in (meta.get("RepoDigests") or []):
-        raise CallerError(f"trivy report for {platform} names {meta.get('RepoDigests')!r}, "
-                          f"not {ref} — it is no evidence that this platform was scanned")
-    if platform != "<single-platform manifest>":
-        config = meta.get("ImageConfig") if isinstance(meta.get("ImageConfig"), dict) else {}
-        scanned = f"{config.get('os')}/{config.get('architecture')}"
-        if not (platform == scanned or platform.startswith(scanned + "/")):
-            raise CallerError(f"trivy scanned {scanned} at {ref}, where the index says {platform}")
-    findings = _findings(report)
-    if bool(findings) != (proc.returncode == 1):
-        raise CallerError(f"trivy exited {proc.returncode} with {len(findings)} finding(s) in "
-                          f"its report for {platform} {ref} — the two disagree")
-    return findings
+        return _trivy("image", [*args, ref], workdir, timeout=_SCAN_TIMEOUT,
+                      expect={"output": str(report), "ref": ref, "platform": platform})
+    except CallerError as exc:
+        raise CallerError(f"{platform or 'single-platform manifest'} {ref}: {exc}") from exc
 
 
 def scan_candidate(image: str, digest: str, timeout: float) -> None:
@@ -273,11 +255,12 @@ def scan_candidate(image: str, digest: str, timeout: float) -> None:
         failed: Dict[str, List[str]] = {}
         for platform, child in targets:
             findings = scan_platform(image, platform, child, workdir, ignore)
-            print(f"   {'✗' if findings else '✓'} {platform} {child}: {len(findings)} finding(s)")
+            print(f"   {'✗' if findings else '✓'} {platform or 'single-platform manifest'} "
+                  f"{child}: {len(findings)} finding(s)")
             for line in findings:
                 print(f"       {line}")
             if findings:
-                failed[platform] = findings
+                failed[platform or child] = findings
     if failed:
         raise Violation(f"{image}@{digest}: {sum(map(len, failed.values()))} fixable "
                         f"{SCAN_FILTER['severity']} finding(s) on {', '.join(sorted(failed))} "

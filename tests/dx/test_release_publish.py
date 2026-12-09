@@ -65,6 +65,8 @@ class Commands:
         self.trivy_rc = trivy_rc or {}
         self.mangle = mangle
         self.version = version or rp.trivy_pin()
+        self.stderr = ""
+        self.no_report = set()                  # digests trivy writes no report for
 
     def _trivy(self, argv, kw):
         self.scans.append(list(argv))
@@ -83,7 +85,8 @@ class Commands:
                        "InstalledVersion": "1", "FixedVersion": "2"} for i in range(n)] or None}]}
         if self.mangle:
             self.mangle(report, digest)
-        Path(argv[argv.index("--output") + 1]).write_text(json.dumps(report), encoding="utf-8")
+        if digest not in self.no_report:
+            Path(argv[argv.index("--output") + 1]).write_text(json.dumps(report), encoding="utf-8")
         return self.trivy_rc.get(digest, 1 if n else 0), ""
 
     def __call__(self, argv, **kw):
@@ -91,7 +94,7 @@ class Commands:
         self.order.append(argv[0])
         if argv[0] == "trivy":
             rc, out = self._trivy(argv, kw)
-            return subprocess.CompletedProcess(argv, rc, out, "db boom" if rc > 1 else "")
+            return subprocess.CompletedProcess(argv, rc, out, self.stderr)
         self.calls.append(list(argv))
         out = ""
         rc = self.fail.get(tuple(argv[:2]), 0)
@@ -147,6 +150,11 @@ def _run_image(monkeypatch, reg, cmds, *extra, tags=("v1.0.0", "latest"), digest
                image=IMG):
     monkeypatch.setattr(rp.immutable, "TRANSPORT", reg)
     monkeypatch.setattr(rp, "RUN", cmds)
+    # trivy runs through _lib_engine (a registered engine, #3898): found on
+    # PATH as `trivy`, started with _lib_engine's own subprocess.run.
+    monkeypatch.setattr(rp._lib_engine, "locate",
+                        lambda engine, **kw: rp._lib_engine.Located(engine, "binary", path=engine))
+    monkeypatch.setattr(rp._lib_engine.subprocess, "run", cmds)
     argv = ["image", "--image", image, "--digest", digest, "--revision", SHA]
     for t in tags:
         argv += ["--tag", t]
@@ -319,10 +327,10 @@ def test_a_finding_on_one_platform_only_blocks_the_whole_release(env, monkeypatc
 
 @pytest.mark.parametrize("mangle, needle", [
     (lambda r, d: r["Metadata"].__setitem__("RepoDigests", [f"{IMG}@sha256:" + "e" * 64]),
-     "no evidence"),
-    (lambda r, d: r["Metadata"].__setitem__("RepoDigests", []), "no evidence"),
+     "the report names"),
+    (lambda r, d: r["Metadata"].__setitem__("RepoDigests", []), "the report names"),
     (lambda r, d: r["Metadata"]["ImageConfig"].__setitem__("architecture", "amd64"),
-     "where the index says"),
+     "was asked for"),
     (lambda r, d: r.pop("Metadata"), "has no Metadata"),
     (lambda r, d: r.__setitem__("Results", ["x"]), "not an object"),
 ], ids=["other-digest", "no-digest", "other-arch", "no-metadata", "bad-results"])
@@ -340,7 +348,7 @@ def test_a_report_that_does_not_prove_what_was_scanned_is_rc_2(env, monkeypatch,
 @pytest.mark.parametrize("rc_for, findings, needle", [
     (0, 1, "disagree"),          # findings, yet rc 0: the exit code no longer gates
     (1, 0, "disagree"),          # rc 1 and a clean report
-    (2, 0, "could not scan"),    # e.g. the DB download failed
+    (2, 0, "trivy exited 2"),
 ], ids=["findings-rc0", "clean-rc1", "rc2"])
 def test_an_exit_code_that_is_not_the_reports_verdict_is_rc_2(env, monkeypatch, capsys,
                                                               rc_for, findings, needle):
@@ -349,6 +357,33 @@ def test_an_exit_code_that_is_not_the_reports_verdict_is_rc_2(env, monkeypatch, 
     cmds.findings[child], cmds.trivy_rc[child] = findings, rc_for
     rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds)
     assert rc == 2 and cmds.calls == [] and needle in out.err
+
+
+def test_a_fatal_trivy_error_is_rc_2_and_says_why(env, monkeypatch, capsys):
+    """Measured, v0.74.0: a fatal error (registry DENIED, DB download failed,
+    image not found) exits 1 — the finding code — and writes no report. That
+    is no verdict, and the operator must see trivy's own reason."""
+    reg, digest, cmds = _publishable()
+    child = next(iter(cmds.platforms))
+    cmds.no_report.add(child)
+    cmds.trivy_rc[child] = 1
+    cmds.stderr = "FATAL\tFatal error\trun error: remote error: DENIED: denied"
+    rc, out = _scan_run(monkeypatch, capsys, reg, digest, cmds)
+    assert rc == 2 and cmds.calls == []
+    assert "no readable report" in out.err and "DENIED: denied" in out.err
+
+
+def test_no_trivy_on_path_is_rc_2(env, monkeypatch, capsys):
+    """The real _lib_engine.locate, on a PATH without trivy."""
+    reg, digest, cmds = _publishable()
+    monkeypatch.setattr(rp.immutable, "TRANSPORT", reg)
+    monkeypatch.setattr(rp, "RUN", cmds)
+    monkeypatch.setattr(rp._lib_engine.shutil, "which", lambda name: None)
+    monkeypatch.setattr(rp._lib_engine, "_on_path_not_executable", lambda name: None)
+    rc = rp.main(["image", "--image", IMG, "--digest", digest, "--revision", SHA,
+                  "--tag", "v1.0.0", "--sign"])
+    out = capsys.readouterr()
+    assert rc == 2 and cmds.calls == [] and "trivy is not available" in out.err
 
 
 def test_a_trivy_other_than_the_pinned_one_scans_nothing(env, monkeypatch, capsys):
@@ -364,7 +399,7 @@ def test_the_scan_cannot_be_configured_from_outside(env, monkeypatch, capsys):
     directory, so a trivy.yaml / trivy-secret.yaml / .trivyignore in the
     checkout it was started from is never read."""
     for k, v in {"TRIVY_SEVERITY": "LOW", "TRIVY_EXIT_CODE": "0", "trivy_scanners": "secret",
-                 "TRIVY_IGNOREFILE": "/x"}.items():
+                 "TRIVY_IGNOREFILE": "/x", "GITHUB_TOKEN": "t", "GH_TOKEN": "t"}.items():
         monkeypatch.setenv(k, v)
     monkeypatch.chdir(REPO_ROOT)
     reg, digest, cmds = _publishable()
@@ -372,6 +407,8 @@ def test_the_scan_cannot_be_configured_from_outside(env, monkeypatch, capsys):
     assert rc == 0
     for kw in cmds.trivy_kw:
         assert not [k for k in kw["env"] if k.upper().startswith("TRIVY_")]
+        assert not {"GITHUB_TOKEN", "GH_TOKEN"} & set(kw["env"]), \
+            "trivy sends $GITHUB_TOKEN to ghcr.io as credentials (measured)"
         assert Path(kw["cwd"]).resolve() != REPO_ROOT.resolve()
     assert cmds.trivy_kw[0]["workdir_files"] == [], "the working directory starts empty"
 
@@ -384,6 +421,8 @@ def test_the_scan_filter_is_passed_as_flags(env, monkeypatch, capsys):
         assert argv[argv.index("--exit-code") + 1] == "1"
         assert argv[argv.index("--severity") + 1] == rp.SCAN_FILTER["severity"] == "CRITICAL,HIGH"
         assert "--ignore-unfixed" in argv
+        assert argv[argv.index("--image-src") + 1] == "remote", \
+            "the registry's manifest, never a daemon's copy"
         assert not [a for a in argv if a.startswith("--scanners") or a.startswith("--skip")]
 
 

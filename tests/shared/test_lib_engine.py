@@ -640,3 +640,56 @@ def test_stdin_text_that_utf8_cannot_encode_is_sent_not_a_crash(tmp_path, monkey
     r = E.run(E.locate("kubectl"), "apply", ["-f", "-"], timeout=10, capture="file",
               stdin_text="a\udc80b\n")
     assert isinstance(r, E.Ran) and r.proc.stdout == "a?b\n"
+
+
+# ── trivy (#3898: the release scan, release_publish.py image) ───────────────
+
+_TRIVY_ARGS = ("trivy", "image", "--format", "json", "--output", "r.json", "--exit-code", "1")
+
+
+def _trivy_report(tmp_path, report, rc, ref="r@sha256:1", platform="linux/arm64"):
+    out = tmp_path / "r.json"
+    out.write_text(json.dumps(report), encoding="utf-8")
+    return E.PROOFS[("trivy", "image")](
+        _cp(rc, args=_TRIVY_ARGS), {"output": str(out), "ref": ref, "platform": platform})
+
+
+def _meta(ref="r@sha256:1", arch="arm64"):
+    return {"RepoDigests": [ref], "ImageConfig": {"os": "linux", "architecture": arch}}
+
+
+def test_trivy_version_needs_rc_0_and_a_version_line():
+    proof = E.PROOFS[("trivy", "version")]
+    assert proof(_cp(0, "Version: 0.74.0\nVulnerability DB:\n  Version: 2\n"), {}) == "0.74.0"
+    for proc in (_cp(1, "Version: 0.74.0\n"), _cp(0, "trivy 0.74.0\n")):
+        with pytest.raises(E.NoProof):
+            proof(proc, {})
+
+
+def test_a_secret_in_the_report_is_a_finding(tmp_path):
+    """`trivy image` scans vuln AND secret by default: a secret must fail the
+    gate the same as a CVE, and rc 1 with only a secret is consistent."""
+    report = {"Metadata": _meta(), "Results": [
+        {"Target": "/etc/key", "Secrets": [{"Severity": "HIGH", "RuleID": "private-key"}]}]}
+    assert _trivy_report(tmp_path, report, 1) == ["HIGH secret private-key in /etc/key"]
+    with pytest.raises(E.NoProof, match="disagree"):
+        _trivy_report(tmp_path, report, 0)
+
+
+def test_a_trivy_report_of_another_digest_or_platform_is_no_proof(tmp_path):
+    with pytest.raises(E.NoProof, match="names"):
+        _trivy_report(tmp_path, {"Metadata": _meta(ref="r@sha256:index"), "Results": []}, 0)
+    with pytest.raises(E.NoProof, match="asked for"):
+        _trivy_report(tmp_path, {"Metadata": _meta(arch="amd64"), "Results": []}, 0)
+    # A variant the report does not carry (arm/v7 → ImageConfig arm) still matches.
+    assert _trivy_report(tmp_path, {"Metadata": _meta(arch="arm"), "Results": []}, 0,
+                         platform="linux/arm/v7") == []
+    # None: a single-platform manifest, nothing to compare against.
+    assert _trivy_report(tmp_path, {"Metadata": _meta(arch="s390x"), "Results": []}, 0,
+                         platform=None) == []
+
+
+def test_trivy_image_proof_needs_its_flags():
+    with pytest.raises(ValueError, match="--output"):
+        E.PROOFS[("trivy", "image")](_cp(0, args=("trivy", "image", "--format", "json")),
+                                      {"output": "x", "ref": "r"})
