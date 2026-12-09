@@ -301,13 +301,19 @@ EOF
 # 2. 驗證自訂規則
 da-tools lint rule-packs/custom/ --ci
 
-# 3. 部署
-kubectl apply -f rule-packs/custom/db-product-01/custom-rules.yaml
+# 3. 部署：把規則檔交給你的 Prometheus 載入（具體操作依環境：ConfigMap 或 Helm）。
+#    載入點必須是抓取原始指標的那一台：單一 Prometheus，或 federation 架構下的 edge
+#    （原始序列不一定會被拉到中央，載入中央的話這條規則可能永遠不響）。
+#    那台的 rule_files 要涵蓋這個檔（副檔名是 .yaml）。
+#    ⚠️ 這是裸的 groups: 規則檔，不是 k8s 物件，不能 kubectl apply；
+#    參考 stack 的 projected volume 也不會自動掛載它（見下方說明）。
 
-# 4. 驗證加載
+# 4. 驗證加載（對載入它的那台 Prometheus 查）
 curl -s http://prometheus:9090/api/v1/rules | \
   jq '.data.groups[] | select(.name | contains("custom-"))'
 ```
+
+參考 stack（`k8s/03-monitoring`）的 Prometheus 只從 projected volume 讀平台 Rule Pack 的 `prometheus-rules-<pack>` ConfigMap，自訂規則檔不在裡面——與 [ADR-005](../adr/005-projected-volume-for-rule-packs.md) 對租戶自訂告警 `prometheus-rules-custom-alerts` 的處理相同，也與 [`migrate`](../cli-reference.md#migrate) 產出的 migrated 規則檔同一個載入方式。
 
 ### 3.2 多命名空間租戶
 
