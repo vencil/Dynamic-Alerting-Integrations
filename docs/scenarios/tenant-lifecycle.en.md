@@ -302,13 +302,20 @@ EOF
 # 2. Validate custom rules
 da-tools lint rule-packs/custom/ --ci
 
-# 3. Deploy
-kubectl apply -f rule-packs/custom/db-product-01/custom-rules.yaml
+# 3. Deploy: hand the rule file to your Prometheus to load (how depends on your setup: ConfigMap or Helm).
+#    It must be loaded by the Prometheus that scrapes the raw metrics: a single Prometheus,
+#    or the edge in a federation setup (the raw series are not necessarily federated
+#    to central, so loaded centrally this rule may never fire).
+#    That Prometheus's rule_files must cover this file (its extension is .yaml).
+#    ⚠️ This is a bare groups: rule file, not a k8s object: it cannot be kubectl-applied;
+#    the reference stack's projected volume does not mount it either (see below).
 
-# 4. Verify loaded
+# 4. Verify loaded (query the Prometheus that loads it)
 curl -s http://prometheus:9090/api/v1/rules | \
   jq '.data.groups[] | select(.name | contains("custom-"))'
 ```
+
+The reference stack's Prometheus (`k8s/03-monitoring`) reads only the platform Rule Packs' `prometheus-rules-<pack>` ConfigMaps from its projected volume; a custom rule file is not among them. This is the same as [ADR-005](../adr/005-projected-volume-for-rule-packs.en.md)'s handling of the tenant custom-alert ConfigMap `prometheus-rules-custom-alerts`, and the same way the migrated rule file from [`migrate`](../cli-reference.en.md#migrate) is loaded.
 
 ### 3.2 Multi-Namespace Tenants
 
