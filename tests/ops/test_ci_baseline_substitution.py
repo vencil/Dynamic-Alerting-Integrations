@@ -3298,18 +3298,23 @@ def test_the_resolved_targets_are_shown_through_the_filter_not_cat():
     """#4626: the TSV is a document, written past the output filter (a scope
     rewritten would name another directory), and a path in a PR may hold
     `##[`. The log shows the helper's `--echo` copy (filtered, on stderr);
-    no line of the chain reads the TSV the helper wrote with `cat`."""
+    no line of the chain hands the TSV the helper wrote to a command that
+    prints a file. Not seen: the TSV reached through another name (an env
+    var holding its path), or printed row by row by the shell."""
     chain, _env = _scope_pipeline()
-    lines = [ln for s in chain for ln in _executable_lines(s.script)]
+    lines = [re.sub(r"\$\{(\w+)\}", r"$\1", ln)
+             for s in chain for ln in _executable_lines(s.script)]
     calls = [ln for ln in lines if _invokes_scope_helper(ln)]
     assert calls
+    printer = re.compile(r"(^|[;&|(]\s*|\$\(\s*)(cat|head|tail|tee|less|more|nl|od|xxd|"
+                         r"column|sort|uniq|awk|sed|grep|cut|paste|tr)\b")
     for line in calls:
         assert "--echo" in line.split(), f"the helper's rows are not shown: {line!r}"
         written = re.search(r'>\s*"?([^"\s]+)"?\s*$', line)
         assert written, f"the helper's stdout is not written to a file: {line!r}"
-        catted = [ln for ln in lines
-                  if re.search(r'(^|[;&|]\s*)cat\b', ln) and written.group(1) in ln]
-        assert not catted, f"the TSV is printed raw: {catted!r}"
+        printed = [ln for ln in lines if ln is not line and printer.search(ln)
+                   and written.group(1) in ln]
+        assert not printed, f"the TSV is printed raw: {printed!r}"
 
 @needs_bash
 def test_the_listing_reaches_the_helper_byte_for_byte(tmp_path) -> None:

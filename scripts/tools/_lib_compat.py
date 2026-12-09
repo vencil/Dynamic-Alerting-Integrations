@@ -479,7 +479,11 @@ def relay_child(cmd) -> int:
     the terminal as before; here, as ``subprocess.run`` does, it is given a
     moment, then killed, and the KeyboardInterrupt raised. Raises what
     starting it raises, and :class:`RelayOutputError` for the first failed
-    write of its output, once it has ended."""
+    write of its output, once it has ended.
+
+    Returns once both pipes reach EOF: a process the child leaves behind
+    holding them (``cmd &``) keeps the call waiting until it exits too. The
+    binaries it runs (da-guard, da-parser) start no process."""
     import subprocess
     import threading
     # Bytes, decoded by _relay (incrementally, UTF-8 with surrogateescape).
@@ -503,7 +507,8 @@ def relay_child(cmd) -> int:
             relay.join()
     if failed:
         exc = failed[0]
-        raise RelayOutputError(getattr(exc, "errno", None) or 0, str(exc)) from exc
+        raise RelayOutputError(getattr(exc, "errno", None) or 0,
+                               getattr(exc, "strerror", None) or str(exc)) from exc
     return returncode
 
 

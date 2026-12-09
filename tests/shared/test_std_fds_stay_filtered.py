@@ -14,21 +14,24 @@ behind ``_lib_compat.relay_child``.
 
 Population: every ``.py`` file of the repository under ``scripts/``
 (``test_raw_write_sinks_are_listed.population``) — derived, nothing
-excluded; the filter's own module is in it, its writes listed.
+excluded (``_lib_compat`` too: none of its writes is one of the shapes).
 
 THE SHAPES
 ----------
 * ``subprocess.<run|call|check_call|check_output|Popen> inherits <stream>``:
   a call that leaves ``stdout`` or ``stderr`` to the parent — not given,
-  ``None``, ``sys.stdout`` / ``sys.stderr`` (and their ``__…__``), or the
-  number 1 / 2. ``capture_output=True`` gives both; ``check_output`` gives
+  ``None``, ``sys.stdout`` / ``sys.stderr`` (and their ``__…__``), their
+  ``.fileno()``, or the number 1 / 2. ``capture_output=True`` gives both; ``check_output`` gives
   stdout; ``stderr=subprocess.STDOUT`` follows stdout.
 * ``subprocess.<fn> via **``: a stream not given by name while a ``**``
   argument is there: what it holds is not read here.
 * ``os.<system|popen|posix_spawn*|exec*|spawn*>``, ``pty.spawn``: a child
   that inherits fd 1 and 2 by construction.
-* ``os.<write|writev|dup|dup2>``: a write to, or a copy of, a raw fd —
-  which fd is not read here.
+* ``os.<write|writev|pwrite|pwritev|sendfile|dup|dup2>``: a write to, or a
+  copy of, a raw fd — which fd is not read here.
+* ``open(1|2, …)`` / ``os.fdopen(1|2, …)`` / ``io.open(1|2, …)``: a new
+  stream over fd 1 or 2; ``open("/dev/tty" | "/dev/stdout" | "/dev/stderr"
+  | "/proc/self/fd/1" | "/proc/self/fd/2", …)``: the same by name.
 
 THE LIST (owner 2026-12-07: "existing sites listed, with a count and a
 reason, shrink-only")
@@ -48,8 +51,9 @@ WHAT IT DOES NOT SEE
 --------------------
 * **The reason is a person's judgement.** Nothing checks that a ``dup2``
   listed as "points fd 2 at a file" does; it was read when it was listed.
-* **A stream given through a variable** (``stdout=out``) is taken as not
-  inherited, whatever ``out`` holds — ``out = sys.stderr`` passes.
+* **A value it does not read**: a stream given through a variable
+  (``stdout=out`` passes whatever ``out`` holds), ``os.fdopen(fd)`` /
+  ``open(path)`` with a variable, an fd or path that is computed.
 * **A call through an alias** (``from subprocess import run``,
   ``import os as o``, ``w = os.write``) or ``getattr``; ``asyncio``'s
   subprocesses; ``multiprocessing``; a C extension.
@@ -82,7 +86,9 @@ _SUBPROCESS = frozenset({"run", "call", "check_call", "check_output", "Popen"})
 _STD = frozenset({"stdout", "stderr", "__stdout__", "__stderr__"})
 _OS_CHILD = frozenset({"system", "popen", "posix_spawn", "posix_spawnp"})
 _OS_CHILD_PREFIXES = ("exec", "spawn")
-_OS_FD = frozenset({"write", "writev", "dup", "dup2"})
+_OS_FD = frozenset({"write", "writev", "pwrite", "pwritev", "sendfile", "dup", "dup2"})
+_STD_PATHS = frozenset({"/dev/tty", "/dev/stdout", "/dev/stderr",
+                        "/proc/self/fd/1", "/proc/self/fd/2"})
 
 
 def _is_std(node: ast.AST) -> bool:
@@ -90,10 +96,28 @@ def _is_std(node: ast.AST) -> bool:
             and isinstance(node.value, ast.Name) and node.value.id == "sys")
 
 
+def _is_std_fd(value: ast.AST) -> bool:
+    """1, 2, or ``sys.std*.fileno()``."""
+    if isinstance(value, ast.Constant):
+        return value.value in (1, 2) and not isinstance(value.value, bool)
+    return (isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute)
+            and value.func.attr == "fileno" and _is_std(value.func.value))
+
+
 def _inherits(value: ast.AST) -> bool:
-    return ((isinstance(value, ast.Constant) and value.value in (None, 1, 2)
-             and not isinstance(value.value, bool))
-            or _is_std(value))
+    return ((isinstance(value, ast.Constant) and value.value is None)
+            or _is_std(value) or _is_std_fd(value))
+
+
+def _open_shape(call: ast.Call, name: str) -> str | None:
+    if not call.args:
+        return None
+    first = call.args[0]
+    if _is_std_fd(first):
+        return f"{name}(1|2)"
+    if isinstance(first, ast.Constant) and first.value in _STD_PATHS:
+        return f"{name}({first.value})"
+    return None
 
 
 def _subprocess_shape(call: ast.Call, fn: str) -> str | None:
@@ -125,13 +149,19 @@ def _subprocess_shape(call: ast.Call, fn: str) -> str | None:
 
 
 def _shape(node: ast.AST) -> str | None:
-    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+    if not isinstance(node, ast.Call):
+        return None
+    if isinstance(node.func, ast.Name) and node.func.id == "open":
+        return _open_shape(node, "open")
+    if not isinstance(node.func, ast.Attribute):
         return None
     owner, name = node.func.value, node.func.attr
     if not isinstance(owner, ast.Name):
         return None
     if owner.id == "subprocess" and name in _SUBPROCESS:
         return _subprocess_shape(node, name)
+    if (owner.id, name) in (("os", "fdopen"), ("io", "open")):
+        return _open_shape(node, f"{owner.id}.{name}")
     if owner.id == "os" and (name in _OS_CHILD or name.startswith(_OS_CHILD_PREFIXES)
                              or name in _OS_FD):
         return f"os.{name}"
@@ -200,6 +230,8 @@ LISTED: dict[str, dict[str, tuple[int, str]]] = {
                                              "device so the exit's own flush cannot fail again")),
         "sanitize_std_fds os.dup2": (1, ("fills a CLOSED fd 0–2 with the null device, read-only "
                                          "(no write reaches anything)")),
+        "sanitize_std_fds open(1|2)": (1, ("a sys.stdout the interpreter left None, over the fd 1 "
+                                           "it just filled with the read-only null device")),
     },
     "scripts/tools/dx/measure_judgement_budget.py": {
         "_judge_main os.dup2": (2, _REDIRECT + ": the judged child's own stdout / stderr files"),
@@ -328,6 +360,20 @@ def test_the_list_does_not_grow_since_the_base_commit():
     ("os.dup2(fd, 1)", "os.dup2"),
     ("sys.stdout.buffer.write(b)", None),  # test_output_filter's
     ("os.read(0, 1)", None),
+    ("subprocess.run(c, stdout=sys.stdout.fileno(), stderr=sys.stderr.fileno())",
+     "subprocess.run inherits stdout+stderr"),
+    ("subprocess.run(c, stdout=fh.fileno(), stderr=subprocess.PIPE)", None),
+    ("os.fdopen(1, 'w')", "os.fdopen(1|2)"),
+    ("os.fdopen(sys.stderr.fileno(), 'wb')", "os.fdopen(1|2)"),
+    ("os.fdopen(fd, 'w')", None),
+    ("open(2, 'w')", "open(1|2)"),
+    ("io.open(1, 'wb')", "io.open(1|2)"),
+    ("open('/dev/tty', 'w')", "open(/dev/tty)"),
+    ("open('/proc/self/fd/1', 'w')", "open(/proc/self/fd/1)"),
+    ("open(path, 'w')", None),
+    ("open(True)", None),
+    ("os.sendfile(1, f, 0, n)", "os.sendfile"),
+    ("os.pwrite(fd, b, 0)", "os.pwrite"),
     ("subprocess.PIPE", None),
 ])
 def test_the_scan_sees(code, shape):

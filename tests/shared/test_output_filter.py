@@ -242,7 +242,11 @@ def test_a_failed_write_ends_the_child_and_is_raised(tmp_path):
     block on a full pipe), and the failure is the tool's own write failure
     (_lib_exitcodes)."""
     done = tmp_path / "child-ran-to-the-end"
-    child = ("import sys\nfor _ in range(200): sys.stdout.write('x' * 65536)\n"
+    # SIGPIPE as a Go binary (and most programs) has it: the write that
+    # finds no reader ends the child. Python ignores it at start-up and
+    # would raise, printing a traceback of its own.
+    child = ("import signal, sys\nsignal.signal(signal.SIGPIPE, signal.SIG_DFL)\n"
+             "for _ in range(200): sys.stdout.write('x' * 65536)\n"
              f"open({str(done)!r}, 'w').close()\n")
     code = (f"import sys; sys.path.insert(0, {str(TOOLS)!r})\n"
             "import _lib_compat, _lib_exitcodes\n"
