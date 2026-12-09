@@ -248,21 +248,33 @@ def _own_lines(stderr: str) -> "list[str]":
 
 #: kubectl's own failure line (``error: …``, ``Error: …``), which a hint
 #: line may follow (``ensure CRDs are installed first``).
-_ERROR_LINE = re.compile(r"^(?:error|Error)\b")
+_ERROR_LINE = re.compile(r"(?:error|Error): ")
 
 
 def kubectl_reason(stderr: str) -> str:
-    """kubectl's failure in one line, for a table cell or a JSON detail,
-    read past client-go's log and any ``Warning:`` line: the cluster's
-    answer (``cluster_answer``), else kubectl's own ``error:`` line, else the
-    last line it wrote, else that it wrote none. Printable, at most 300
-    characters, as ``_last_line`` (#4626 review)."""
-    own = [line.strip() for line in _own_lines(stderr)
+    """kubectl's failure in one line, for a table cell or a JSON detail.
+
+    Read as ``environment_failure`` reads it: after client-go's last log
+    line (a credential plugin's stderr may stand before it, #4621 review)
+    and past any ``Warning:`` line. In order: the cluster's answer
+    (``cluster_answer``); kubectl's last line naming an environment failure
+    (``ENVIRONMENT_FAILURES``: kubectl writes it last, after an object's
+    error); its first ``error:`` line (a hint may follow it); its last line.
+    Printable, at most 300 characters, as ``_last_line`` (#4626 review).
+    Residual, as ``environment_failure``'s: a plugin that succeeds writes no
+    log line, so its own ``error:`` line can stand in front of kubectl's."""
+    lines, start = _split_lines(stderr)
+    own = [line.strip() for line in lines[start:]
            if line.strip() and not _WARNING_LINE.match(line)]
     said = (cluster_answer(stderr)
+            or next((line for line in reversed(own)
+                     for _, p in ENVIRONMENT_FAILURES if p.match(line)), None)
             or next((line for line in own if _ERROR_LINE.match(line)), None)
             or (own[-1] if own else None))
-    return said.strip().translate(_UNPRINTABLE)[:300] if said else "no message on stderr"
+    if said:
+        return said.translate(_UNPRINTABLE)[:300]
+    return ("no message of kubectl's own on stderr" if (stderr or "").strip()
+            else "no message on stderr")
 
 
 def kubectl_message(stderr: str, limit: int = 4000) -> str:

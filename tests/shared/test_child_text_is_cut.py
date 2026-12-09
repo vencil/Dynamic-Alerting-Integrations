@@ -26,7 +26,9 @@ parse_build_sh_tool_paths()``）的 AST 找出繞過它們的三種形狀，必�
 指派、而是從函式回傳值或 tuple 解開的名字（``generator_service`` 的
 ``rc, out, err = …``；``_lib_tenant_values`` 的 ``stderr = _stderr_text(…)`` 屬於
 「包進函式呼叫」）；``+=``、``:=``、條件式（``a if c else proc.stderr``）、
-``for line in proc.stderr.splitlines()`` 這類指派；先 ``.replace()`` 再切片；
+``for line in proc.stderr.splitlines()`` 這類指派；``.splitlines()`` 後索引
+（``lines[0]``：``_lib_compat`` 的 git 首行即此形狀，該模組刻意只依賴 stdlib、
+被單獨複製進 workflow，不改）；先 ``.replace()`` 再切片；
 ``CalledProcessError.output``；屬性與跨函式的傳遞；以讀取上限截斷的
 （``fh.read(N)``）；``.format()``、``%``；``str.join``；出貨清單以外的模組
 （``dx/``、多數 ``lint/``）。給程式解析的讀法（``json.loads``、regex、``in``）

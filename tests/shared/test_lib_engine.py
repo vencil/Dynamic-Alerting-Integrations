@@ -487,8 +487,7 @@ def test_helm_push_is_proven_by_its_exit_status_only():
 def test_helm_s_first_line_is_shown_cut(key):
     """helm's first stderr line is the peer's text: one line, bounded, its
     control characters replaced (``peer_text``), not shown as it came (#4626)."""
-    if key not in E.PROOFS:
-        pytest.skip(f"{key} is not a registered proof")
+    assert key in E.PROOFS, f"{key} is not a registered proof"
     said = "Error: \x1b[31m" + "x" * 5000 + "\n second line"
     with pytest.raises(E.NoProof) as caught:
         E.PROOFS[key](_proc(1, "", said), {})

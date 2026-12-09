@@ -1482,3 +1482,12 @@ class TestDisableWarnings:
         assert p.returncode == 0, p.stderr
         md = _run_cli(old, new).stdout
         assert "See the `disable` warnings above." in md
+
+
+def test_a_childs_last_line_is_shown_cut():
+    """da-guard's / the route generator's last stderr line reaches the
+    RenderFailure as a peer's text: one line, bounded, control characters
+    replaced (``peer_text``), not as it came (#4626)."""
+    shown = rd._last_line("first\n\x1b[31m" + "x" * 5000 + "\n  \n")
+    assert "\x1b" not in shown and "\n" not in shown and len(shown) < 300, shown[:80]
+    assert rd._last_line(" \n") == ""

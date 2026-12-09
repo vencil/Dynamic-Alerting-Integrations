@@ -638,9 +638,28 @@ def test_unreachable_warns_of_an_applied_step_on_a_write_only():
     ("", "no message on stderr"),
     # client-go's log only, a multi-line value included: no reason of kubectl's
     ("E1206 10:00:00.000000 1 memcache.go:265] couldn't get current server API group list\n",
-     "no message on stderr"),
+     "no message of kubectl's own on stderr"),
     ("I1206 10:00:00.000000 1 round_trippers.go:1] body=<\n\t{\"x\": 1}\n >\n",
-     "no message on stderr"),
+     "no message of kubectl's own on stderr"),
+    ("Warning: foo is deprecated\n", "no message of kubectl's own on stderr"),
+    # a credential plugin's stderr before client-go's last log line is not kubectl's
+    ('Error from server (Forbidden): secrets "tok" is forbidden: User "x" cannot get\n'
+     'E1206 10:00:00.000000   12 memcache.go:265] "Unhandled Error" err="getting credentials"\n'
+     "Unable to connect to the server: getting credentials: exec: executable p failed\n",
+     "Unable to connect to the server: getting credentials: exec: executable p failed"),
+    ("error: plugin: token cache is stale\n"
+     'E1206 10:00:00.000000   12 memcache.go:265] "Unhandled Error"\n'
+     "the server has asked for the client to provide credentials\n",
+     "the server has asked for the client to provide credentials"),
+    # kubectl's last environment failure, not an object's error written before it
+    ('error: unable to recognize "a.yaml": no matches for kind "Foo" in version "v1"\n'
+     "The connection to the server x:6443 was refused - did you specify the right host or port?\n",
+     "The connection to the server x:6443 was refused - did you specify the right host or port?"),
+    ("error: failed to refresh token: invalid_grant\n"
+     "Unable to connect to the server: getting credentials: exec: executable kubelogin failed\n",
+     "Unable to connect to the server: getting credentials: exec: executable kubelogin failed"),
+    # "error" as a word, not kubectl's "error: " prefix
+    ("error-ish: something\nhint\n", "hint"),
     # kubectl's error line followed by its hint
     ('error: resource mapping not found for name: "x": no matches for kind "Foo" in version "v1"\n'
      "ensure CRDs are installed first\n",

@@ -72,6 +72,7 @@ import _lib_confd  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: the generator's ConfigMap, read its consumers' way)
 import _lib_tenant_values as tv  # noqa: E402
 import _lib_key_verdict as kv  # noqa: E402  (#4600: what the base side has that this version refuses)
+from _lib_label import peer_text  # noqa: E402
 from _lib_redact import REDACTED, Secrets, credential_values, is_secret_field  # noqa: E402
 
 PLATFORM = "(platform)"
@@ -368,8 +369,9 @@ def _refusal(stderr: str) -> str:
 
 
 def _last_line(text: str) -> str:
+    """A child's last non-blank line, cut as a peer's text (#4626)."""
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    return lines[-1] if lines else ""
+    return peer_text(lines[-1]) if lines else ""
 
 
 # ── comparing ───────────────────────────────────────────────────────────
