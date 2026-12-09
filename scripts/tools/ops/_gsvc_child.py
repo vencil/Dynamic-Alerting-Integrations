@@ -75,6 +75,7 @@ import _lib_tenant_values  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 import _lib_parse_tree  # noqa: E402
 import _lib_tool_fault  # noqa: E402
+from _lib_label import printable_stderr  # noqa: E402  (#4626)
 from _lib_validation import shown_file  # noqa: E402  (#3961: the author's paths into a message)
 # #3981: every write under the job directory is a runtime class write.
 from _lib_output import (  # noqa: E402
@@ -179,7 +180,7 @@ def run_git(git: str, repo: str, *args: str, stdin=None) -> bytes:
                           capture_output=True, env=env, check=False,
                           timeout=_GIT_TIMEOUT_SECONDS)
     if proc.returncode != 0:
-        err = proc.stderr.decode("utf-8", "replace").strip()
+        err = printable_stderr(proc.stderr) or "no message on stderr"
         raise GitReadError(f"git {args[0]} exited {proc.returncode}: {err}")
     return proc.stdout
 

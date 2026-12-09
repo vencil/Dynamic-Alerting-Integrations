@@ -77,6 +77,7 @@ from _lib_consumer_read import ConsumerReadError, InputRefused  # noqa: E402, F4
 from _lib_kubectl import (  # noqa: E402  (#3539: the one place kubectl is started)
     CONFIGMAP_DATA_LIMIT_BYTES,
     KubectlError,
+    kubectl_message,
     kubectl_run,
 )
 from _grar_validate import (  # noqa: E402
@@ -1367,7 +1368,8 @@ def _read_existing_configmap(namespace: str, configmap_name: str, *,
         warnings.append(f"ERROR: Failed to read ConfigMap {configmap_name}: {exc}")
         return None, warnings, None, None
     if result.returncode != 0:
-        warnings.append(f"ERROR: Failed to read ConfigMap {configmap_name}: {result.stderr}")
+        warnings.append(f"ERROR: Failed to read ConfigMap {configmap_name}: "
+                        f"{kubectl_message(result.stderr) or 'no message on stderr'}")
         return None, warnings, None, None
 
     # ⛔ This function must not hand the caller a `None` it cannot explain:
@@ -1583,7 +1585,7 @@ def _apply_merged_configmap(body: str, namespace: str, configmap_name: str) -> b
         print(f"ERROR: kubectl replace failed: {exc}", file=sys.stderr)
         return False
     if result.returncode != 0:
-        print(f"ERROR: kubectl replace failed (nothing was applied): {result.stderr.strip()}\n"
+        print(f"ERROR: kubectl replace failed (nothing was applied): {kubectl_message(result.stderr) or 'no message on stderr'}\n"
               "       If the ConfigMap was changed after --apply read it, run --apply again: "
               "it reads the ConfigMap afresh.", file=sys.stderr)
         return False

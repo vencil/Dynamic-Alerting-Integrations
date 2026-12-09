@@ -623,3 +623,50 @@ def test_unreachable_warns_of_an_applied_step_on_a_write_only():
     assert "may have been applied" in lk.environment_failure_text("unreachable", write=True)
     assert "may have been applied" not in lk.environment_failure_text("unreachable", write=False)
     assert lk.environment_failure_text("refused", write=False) == lk.ENVIRONMENT_FAILURE_TEXT["refused"]
+
+
+@pytest.mark.parametrize("stderr, reason", [
+    # #4626 review: Warning lines before the answer, and an answer past the
+    # first 200 characters, still give the answer.
+    ("Warning: spec.a: deprecated field " + "w" * 300 + "\n"
+     "Warning: spec.b: deprecated field\n"
+     "Error from server (Forbidden): exceeded quota: compute\n",
+     "Error from server (Forbidden): exceeded quota: compute"),
+    ("E1206 10:00:00.000000 1 memcache.go:265] couldn't get current server API group list\n"
+     "error: the server doesn't have a resource type \"job\"\n",
+     "error: the server doesn't have a resource type \"job\""),
+    ("", "no message on stderr"),
+    # client-go's log only, a multi-line value included: no reason of kubectl's
+    ("E1206 10:00:00.000000 1 memcache.go:265] couldn't get current server API group list\n",
+     "no message of kubectl's own on stderr"),
+    ("I1206 10:00:00.000000 1 round_trippers.go:1] body=<\n\t{\"x\": 1}\n >\n",
+     "no message of kubectl's own on stderr"),
+    ("Warning: foo is deprecated\n", "no message of kubectl's own on stderr"),
+    # a credential plugin's stderr before client-go's last log line is not kubectl's
+    ('Error from server (Forbidden): secrets "tok" is forbidden: User "x" cannot get\n'
+     'E1206 10:00:00.000000   12 memcache.go:265] "Unhandled Error" err="getting credentials"\n'
+     "Unable to connect to the server: getting credentials: exec: executable p failed\n",
+     "Unable to connect to the server: getting credentials: exec: executable p failed"),
+    ("error: plugin: token cache is stale\n"
+     'E1206 10:00:00.000000   12 memcache.go:265] "Unhandled Error"\n'
+     "the server has asked for the client to provide credentials\n",
+     "the server has asked for the client to provide credentials"),
+    # kubectl's last environment failure, not an object's error written before it
+    ('error: unable to recognize "a.yaml": no matches for kind "Foo" in version "v1"\n'
+     "The connection to the server x:6443 was refused - did you specify the right host or port?\n",
+     "The connection to the server x:6443 was refused - did you specify the right host or port?"),
+    ("error: failed to refresh token: invalid_grant\n"
+     "Unable to connect to the server: getting credentials: exec: executable kubelogin failed\n",
+     "Unable to connect to the server: getting credentials: exec: executable kubelogin failed"),
+    # "error" as a word, not kubectl's "error: " prefix
+    ("error-ish: something\nhint\n", "hint"),
+    # kubectl's error line followed by its hint
+    ('error: resource mapping not found for name: "x": no matches for kind "Foo" in version "v1"\n'
+     "ensure CRDs are installed first\n",
+     'error: resource mapping not found for name: "x": no matches for kind "Foo" in version "v1"'),
+    # no prefix of its own: its last line
+    ("The connection to the server localhost:8080 was refused - did you specify the right host or port?\n",
+     "The connection to the server localhost:8080 was refused - did you specify the right host or port?"),
+])
+def test_kubectl_reason_is_the_answer_not_the_head(stderr, reason):
+    assert lk.kubectl_reason(stderr) == reason
