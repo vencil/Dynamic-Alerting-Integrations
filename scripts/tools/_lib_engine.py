@@ -328,7 +328,7 @@ def _helm_template(proc: subprocess.CompletedProcess, expect: dict) -> str:
     as "no objects", which is no scan at all."""
     if proc.returncode != 0:
         lines = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise NoProof(lines[0] if lines else "render failed")
+        raise NoProof(peer_text(lines[0]) if lines else "render failed")
     if not (proc.stdout or "").strip():
         raise NoProof("rendered nothing")
     return proc.stdout
@@ -344,7 +344,7 @@ def _helm_show_chart(proc: subprocess.CompletedProcess, expect: dict) -> str:
     a `name:` and a `version:` line. Anything else did not read a chart."""
     if proc.returncode != 0:
         lines = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise NoProof(lines[0] if lines else "helm show chart failed")
+        raise NoProof(peer_text(lines[0]) if lines else "helm show chart failed")
     out = proc.stdout or ""
     if not (_HELM_CHART_NAME.search(out) and _HELM_CHART_VERSION.search(out)):
         raise NoProof("printed no chart name / version")
@@ -357,7 +357,7 @@ def _helm_push(proc: subprocess.CompletedProcess, expect: dict) -> str:
     (release_publish.py chart)."""
     if proc.returncode != 0:
         lines = (proc.stderr or proc.stdout or "").strip().splitlines()
-        raise NoProof(lines[0] if lines else "helm push failed")
+        raise NoProof(peer_text(lines[0]) if lines else "helm push failed")
     return (proc.stdout or "") + (proc.stderr or "")
 
 

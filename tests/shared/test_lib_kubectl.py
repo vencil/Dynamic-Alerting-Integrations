@@ -636,6 +636,18 @@ def test_unreachable_warns_of_an_applied_step_on_a_write_only():
      "error: the server doesn't have a resource type \"job\"\n",
      "error: the server doesn't have a resource type \"job\""),
     ("", "no message on stderr"),
+    # client-go's log only, a multi-line value included: no reason of kubectl's
+    ("E1206 10:00:00.000000 1 memcache.go:265] couldn't get current server API group list\n",
+     "no message on stderr"),
+    ("I1206 10:00:00.000000 1 round_trippers.go:1] body=<\n\t{\"x\": 1}\n >\n",
+     "no message on stderr"),
+    # kubectl's error line followed by its hint
+    ('error: resource mapping not found for name: "x": no matches for kind "Foo" in version "v1"\n'
+     "ensure CRDs are installed first\n",
+     'error: resource mapping not found for name: "x": no matches for kind "Foo" in version "v1"'),
+    # no prefix of its own: its last line
+    ("The connection to the server localhost:8080 was refused - did you specify the right host or port?\n",
+     "The connection to the server localhost:8080 was refused - did you specify the right host or port?"),
 ])
 def test_kubectl_reason_is_the_answer_not_the_head(stderr, reason):
     assert lk.kubectl_reason(stderr) == reason

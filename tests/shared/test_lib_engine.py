@@ -483,6 +483,19 @@ def test_helm_push_is_proven_by_its_exit_status_only():
         proof(_proc(1, "", "Error: denied"), {})
 
 
+@pytest.mark.parametrize("key", [("helm", "template"), ("helm", "show-chart"), ("helm", "push")])
+def test_helm_s_first_line_is_shown_cut(key):
+    """helm's first stderr line is the peer's text: one line, bounded, its
+    control characters replaced (``peer_text``), not shown as it came (#4626)."""
+    if key not in E.PROOFS:
+        pytest.skip(f"{key} is not a registered proof")
+    said = "Error: \x1b[31m" + "x" * 5000 + "\n second line"
+    with pytest.raises(E.NoProof) as caught:
+        E.PROOFS[key](_proc(1, "", said), {})
+    shown = str(caught.value)
+    assert "\x1b" not in shown and "\n" not in shown and len(shown) < 300, shown[:80]
+
+
 # ── #3539: found but not startable; output read from files ──────────────────
 
 def test_an_engine_on_path_without_execute_permission_is_not_called_absent(tmp_path, monkeypatch):

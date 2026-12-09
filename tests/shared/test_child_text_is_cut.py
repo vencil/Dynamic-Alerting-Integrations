@@ -23,11 +23,18 @@ parse_build_sh_tool_paths()``）的 AST 找出繞過它們的三種形狀，必�
 
 已知盲點（構造上如此）：包進任何函式呼叫都算過（``f"{str(proc.stderr)}"``
 不會被抓：述詞認的是形狀，不認是哪個函式）；不是由 ``.stderr``／``.stdout``
-指派、而是從函式回傳值或 tuple 解開的名字（``_lib_tenant_values`` 從執行函式解開
-的 ``stderr``、``generator_service`` 的 ``rc, out, err = …``）；屬性與跨函式的
-傳遞；以讀取上限截斷的（``fh.read(N)``）；``.format()``、``%``；
-``str.join``；出貨清單以外的模組（``dx/``、多數 ``lint/``）。給程式解析的讀法
-（``json.loads``、regex、``in``）本來就不是顯示，不在形狀內。
+指派、而是從函式回傳值或 tuple 解開的名字（``generator_service`` 的
+``rc, out, err = …``；``_lib_tenant_values`` 的 ``stderr = _stderr_text(…)`` 屬於
+「包進函式呼叫」）；``+=``、``:=``、條件式（``a if c else proc.stderr``）、
+``for line in proc.stderr.splitlines()`` 這類指派；先 ``.replace()`` 再切片；
+``CalledProcessError.output``；屬性與跨函式的傳遞；以讀取上限截斷的
+（``fh.read(N)``）；``.format()``、``%``；``str.join``；出貨清單以外的模組
+（``dx/``、多數 ``lint/``）。給程式解析的讀法（``json.loads``、regex、``in``）
+本來就不是顯示，不在形狀內。
+
+已知誤抓（同樣因為不看流程與範圍）：重新指派成截過的值（``out =
+printable_stderr(out)``）、lambda 參數或 comprehension 變數與它同名、給程式解析
+的切片（``out[:4] == "JSON"``）。出貨樹目前零誤抓；遇到時改名，不設豁免。
 """
 from __future__ import annotations
 

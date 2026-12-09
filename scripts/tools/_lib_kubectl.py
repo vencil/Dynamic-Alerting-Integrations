@@ -246,12 +246,23 @@ def _own_lines(stderr: str) -> "list[str]":
     return _split_lines(stderr)[0]
 
 
+#: kubectl's own failure line (``error: …``, ``Error: …``), which a hint
+#: line may follow (``ensure CRDs are installed first``).
+_ERROR_LINE = re.compile(r"^(?:error|Error)\b")
+
+
 def kubectl_reason(stderr: str) -> str:
-    """kubectl's failure in one line, for a table cell or a JSON detail: the
-    cluster's answer (``cluster_answer``, past any ``Warning:`` line), else
-    its last stderr line, else that there was none. Not a cut of the head:
-    kubectl says why last (#4626 review)."""
-    return cluster_answer(stderr) or _last_line(stderr) or "no message on stderr"
+    """kubectl's failure in one line, for a table cell or a JSON detail,
+    read past client-go's log and any ``Warning:`` line: the cluster's
+    answer (``cluster_answer``), else kubectl's own ``error:`` line, else the
+    last line it wrote, else that it wrote none. Printable, at most 300
+    characters, as ``_last_line`` (#4626 review)."""
+    own = [line.strip() for line in _own_lines(stderr)
+           if line.strip() and not _WARNING_LINE.match(line)]
+    said = (cluster_answer(stderr)
+            or next((line for line in own if _ERROR_LINE.match(line)), None)
+            or (own[-1] if own else None))
+    return said.strip().translate(_UNPRINTABLE)[:300] if said else "no message on stderr"
 
 
 def kubectl_message(stderr: str, limit: int = 4000) -> str:
