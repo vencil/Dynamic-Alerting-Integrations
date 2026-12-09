@@ -662,9 +662,9 @@ keys:
     desc: Memory usage warning
     metric_class: saturation
     arming: operator
-    portability: ratio_pending
-    portability_reason: "Absolute bytes do not carry across deployments; the portable form is a share of maxmemory (redis_memory_max_bytes), pending #1320"
-    portability_reason_zh: "絕對位元組跨部署沒有意義；可攜的形式是佔 maxmemory 的比例（redis_memory_max_bytes），待 #1320"
+    portability: site_specific
+    portability_reason: "Absolute bytes depend on the instance size. The share of maxmemory on noeviction masters is a separate alert that needs no value, RedisMemoryNearMaxmemory (90%); under an eviction policy a cache sits at maxmemory by design, and maxmemory 0 has no share"
+    portability_reason_zh: "絕對位元組取決於實例大小。noeviction master 佔 maxmemory 的比例另有一條不必填值的告警 RedisMemoryNearMaxmemory（90%）；有 eviction policy 的快取本來就貼著 maxmemory，maxmemory 為 0 則沒有比例"
   redis_connected_clients:
     pack: redis
     value: 200
@@ -672,9 +672,9 @@ keys:
     desc: Connected clients warning
     metric_class: saturation
     arming: operator
-    portability: ratio_pending
-    portability_reason: "An absolute client count does not carry across deployments; the portable form is a share of maxclients (redis_config_maxclients), pending #1320"
-    portability_reason_zh: "絕對連線數跨部署沒有意義；可攜的形式是佔 maxclients 的比例（redis_config_maxclients），待 #1320"
+    portability: site_specific
+    portability_reason: "A healthy client count depends on the client pools in front of the server. The share of maxclients is a separate alert that needs no value, RedisConnectionSaturation (90%)"
+    portability_reason_zh: "正常的連線數取決於伺服器前面的客戶端連線池。佔 maxclients 的比例另有一條不必填值的告警 RedisConnectionSaturation（90%）"
   redis_evicted_keys_rate:
     pack: redis
     value: 100

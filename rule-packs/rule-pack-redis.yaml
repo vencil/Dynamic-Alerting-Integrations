@@ -15,9 +15,10 @@
 #
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   redis_memory_used_bytes: 4294967296   # bytes (4GB) — Memory usage warning
-#       未啟用（待改比值）：絕對位元組跨部署沒有意義；可攜的形式是佔 maxmemory 的比例（redis_memory_max_bytes），待 #1320
+#       未啟用（依部署而定）：絕對位元組取決於實例大小。noeviction master 佔 maxmemory 的比例另有一條不必填值的告警
+#       RedisMemoryNearMaxmemory（90%）；有 eviction policy 的快取本來就貼著 maxmemory，maxmemory 為 0 則沒有比例
 #   redis_connected_clients: 200   # count — Connected clients warning
-#       未啟用（待改比值）：絕對連線數跨部署沒有意義；可攜的形式是佔 maxclients 的比例（redis_config_maxclients），待 #1320
+#       未啟用（依部署而定）：正常的連線數取決於伺服器前面的客戶端連線池。佔 maxclients 的比例另有一條不必填值的告警 RedisConnectionSaturation（90%）
 #   redis_evicted_keys_rate: 100
 #       keys/s — Key eviction rate; #1196 B identity fix: renamed from redis_evicted_keys_total
 #       (alert demands _rate) + moved optional_overrides→defaults — unwired dead key, no alias
@@ -78,6 +79,52 @@ groups:
       # Replication lag (for replicas)
       - record: tenant:redis_replication_lag:max
         expr: max by(tenant, da_cluster) (redis_connected_slave_lag_seconds)
+
+      # Connections as a share of maxclients (#1320). redis_max_clients is
+      # INFO's maxclients, served when CONFIG is renamed or disabled (managed
+      # services); redis_config_maxclients is CONFIG GET's, the fallback for a
+      # server whose INFO lacks it. Divided per instance before the max, so
+      # two instances of one tenant are not mixed.
+      - record: tenant:redis_connection_usage:ratio
+        expr: |
+          max by(tenant, da_cluster) (
+            redis_connected_clients
+            / ((redis_max_clients or redis_config_maxclients) > 0)
+          )
+
+      # Memory as a share of maxmemory, on noeviction masters only (#1320).
+      # Under any eviction policy a cache sits at maxmemory by design; under
+      # noeviction, reaching it refuses writes. maxmemory 0 (the default) is
+      # no limit and has no share. A replica ignores maxmemory by default
+      # (replica-ignore-maxmemory), so its share mirrors its master's.
+      - record: tenant:redis_memory_usage_noeviction:ratio
+        expr: |
+          max by(tenant, da_cluster) (
+            (redis_memory_used_bytes / (redis_memory_max_bytes > 0))
+            and on(tenant, da_cluster, instance)
+            redis_instance_info{maxmemory_policy="noeviction", role="master"}
+          )
+
+      # Limit already hit (#1320): connections refused at maxclients, writes
+      # refused at maxmemory (errorstats, Redis 6.2+). Counted only on an
+      # instance scraped 5 minutes ago: MetricsQL's increase reads a series
+      # that starts inside the window as rising from 0, so a new instance
+      # label (an exporter redeployed onto a new address) would report the
+      # count Redis built up since it started. On Prometheus, an OOM series
+      # that first appears at its first error shows no increase until the next.
+      - record: tenant:redis_rejected_connections:increase5m
+        expr: |
+          sum by(tenant, da_cluster) (
+            increase(redis_rejected_connections_total[5m])
+            and on(tenant, da_cluster, instance) (redis_up offset 5m)
+          )
+
+      - record: tenant:redis_oom_errors:increase5m
+        expr: |
+          sum by(tenant, da_cluster) (
+            increase(redis_errors_total{err="OOM"}[5m])
+            and on(tenant, da_cluster, instance) (redis_up offset 5m)
+          )
 
   # -------------------------------------------------------
   # Threshold normalization: Redis
@@ -309,6 +356,93 @@ groups:
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis 副本嚴重落後 — 從副本讀到的資料過舊，此時故障轉移會遺失寫入；請立即檢查複製連線與 backlog"
           description: "Replication lag: {{ $value | printf \"%.1f\" }}s (critical threshold exceeded)"
           description_zh: "複製延遲: {{ $value | printf \"%.1f\" }}s（超過嚴重閾值）"
+
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Shares of a limit the server itself reports (#1320): no threshold to
+      # fill in. 90% is awesome-prometheus-alerts' "Redis too many
+      # connections" / "Redis out of configured maxmemory".
+      - alert: RedisConnectionSaturation
+        expr: |
+          tenant:redis_connection_usage:ratio > 0.9
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Redis connections near maxclients on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Redis 連線數接近 maxclients"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis connections near maxclients — new connections are refused at the limit; find the leaking client or raise maxclients"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis 連線數接近 maxclients — 到上限後新連線會被拒絕；請找出洩漏連線的客戶端或調高 maxclients"
+          description: "{{ $value | humanizePercentage }} of maxclients in use on the fullest instance"
+          description_zh: "最滿的實例已用 maxclients 的 {{ $value | humanizePercentage }}"
+
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: RedisMemoryNearMaxmemory
+        expr: |
+          tenant:redis_memory_usage_noeviction:ratio > 0.9
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Redis memory near maxmemory (noeviction) on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Redis 記憶體接近 maxmemory（noeviction）"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis memory near maxmemory under noeviction — writes are refused at the limit; free memory or raise maxmemory"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis 記憶體接近 maxmemory（noeviction）— 到上限後寫入會被拒絕；請釋放記憶體或調高 maxmemory"
+          description: "{{ $value | humanizePercentage }} of maxmemory in use on the fullest noeviction master"
+          description_zh: "最滿的 noeviction master 已用 maxmemory 的 {{ $value | humanizePercentage }}"
+
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # The limit already hit (#1320): the server refused something in the
+      # last 5 minutes. No threshold; resolves 5 minutes after the last one.
+      - alert: RedisRejectedConnections
+        expr: |
+          tenant:redis_rejected_connections:increase5m > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        labels:
+          severity: critical
+          maintenance: mute
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Redis refusing connections on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Redis 正在拒絕連線"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis refused connections at maxclients — clients are failing to connect; find the leaking client or raise maxclients"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis 在 maxclients 拒絕了連線 — 客戶端連不上；請找出洩漏連線的客戶端或調高 maxclients"
+          description: "Connections were refused at maxclients in the last 5 minutes"
+          description_zh: "過去 5 分鐘內有連線在 maxclients 被拒絕"
+
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: RedisOOMRejectingWrites
+        expr: |
+          tenant:redis_oom_errors:increase5m > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        labels:
+          severity: critical
+          maintenance: mute
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Redis refusing writes at maxmemory on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Redis 在 maxmemory 拒絕寫入"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis answered OOM to writes — maxmemory is full and nothing could be evicted; free memory, raise maxmemory or change the eviction policy"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis 對寫入回 OOM — maxmemory 已滿且沒有可驅逐的 key；請釋放記憶體、調高 maxmemory 或改 eviction policy"
+          description: "Commands were refused with OOM in the last 5 minutes"
+          description_zh: "過去 5 分鐘內有指令被以 OOM 拒絕"
 
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"

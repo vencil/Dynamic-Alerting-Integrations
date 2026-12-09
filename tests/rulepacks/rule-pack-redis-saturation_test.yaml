@@ -1,0 +1,218 @@
+# promtool unit test — #1320 Redis shares of a limit the server reports, and
+# the limit already hit. None of these alerts reads a threshold.
+# Run: promtool test rules tests/rulepacks/rule-pack-redis-saturation_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-redis.yaml
+
+evaluation_interval: 15s
+
+tests:
+  # RedisConnectionSaturation: connections over maxclients, per instance, then
+  # the max. t-fire's fuller instance is at 95%. t-config serves only CONFIG's
+  # maxclients (no INFO maxclients) at 95%. t-quiet is at 85%. t-mix has 900
+  # clients on an instance allowing 10000 and 50 on one allowing 100 (9% and
+  # 50%): dividing the tenant's largest count by its smallest limit would read
+  # 900%, so it fires only if the instances are mixed.
+  - interval: 15s
+    input_series:
+      - series: 'redis_connected_clients{tenant="t-fire", instance="a:9121"}'
+        values: "950x60"
+      - series: 'redis_max_clients{tenant="t-fire", instance="a:9121"}'
+        values: "1000x60"
+      - series: 'redis_config_maxclients{tenant="t-fire", instance="a:9121"}'
+        values: "1000x60"
+      - series: 'redis_connected_clients{tenant="t-fire", instance="b:9121"}'
+        values: "10x60"
+      - series: 'redis_max_clients{tenant="t-fire", instance="b:9121"}'
+        values: "10000x60"
+      - series: 'redis_connected_clients{tenant="t-config", instance="c:9121"}'
+        values: "95x60"
+      - series: 'redis_config_maxclients{tenant="t-config", instance="c:9121"}'
+        values: "100x60"
+      - series: 'redis_connected_clients{tenant="t-quiet", instance="d:9121"}'
+        values: "850x60"
+      - series: 'redis_max_clients{tenant="t-quiet", instance="d:9121"}'
+        values: "1000x60"
+      - series: 'redis_connected_clients{tenant="t-mix", instance="e:9121"}'
+        values: "900x60"
+      - series: 'redis_max_clients{tenant="t-mix", instance="e:9121"}'
+        values: "10000x60"
+      - series: 'redis_connected_clients{tenant="t-mix", instance="f:9121"}'
+        values: "50x60"
+      - series: 'redis_max_clients{tenant="t-mix", instance="f:9121"}'
+        values: "100x60"
+    promql_expr_test:
+      - expr: tenant:redis_connection_usage:ratio
+        eval_time: 1m
+        exp_samples:
+          - labels: 'tenant:redis_connection_usage:ratio{tenant="t-config"}'
+            value: 0.95
+          - labels: 'tenant:redis_connection_usage:ratio{tenant="t-fire"}'
+            value: 0.95
+          - labels: 'tenant:redis_connection_usage:ratio{tenant="t-mix"}'
+            value: 0.5
+          - labels: 'tenant:redis_connection_usage:ratio{tenant="t-quiet"}'
+            value: 0.85
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: RedisConnectionSaturation
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: RedisConnectionSaturation
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+              maintenance: "mute"
+              tenant: "t-config"
+            exp_annotations:
+              summary: "Redis connections near maxclients on t-config"
+              summary_zh: "t-config 的 Redis 連線數接近 maxclients"
+              platform_summary: "[] t-config: Redis connections near maxclients — new connections are refused at the limit; find the leaking client or raise maxclients"
+              platform_summary_zh: "[] t-config: Redis 連線數接近 maxclients — 到上限後新連線會被拒絕；請找出洩漏連線的客戶端或調高 maxclients"
+              description: "95% of maxclients in use on the fullest instance"
+              description_zh: "最滿的實例已用 maxclients 的 95%"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: "warning"
+              maintenance: "mute"
+              tenant: "t-fire"
+            exp_annotations:
+              summary: "Redis connections near maxclients on t-fire"
+              summary_zh: "t-fire 的 Redis 連線數接近 maxclients"
+              platform_summary: "[] t-fire: Redis connections near maxclients — new connections are refused at the limit; find the leaking client or raise maxclients"
+              platform_summary_zh: "[] t-fire: Redis 連線數接近 maxclients — 到上限後新連線會被拒絕；請找出洩漏連線的客戶端或調高 maxclients"
+              description: "95% of maxclients in use on the fullest instance"
+              description_zh: "最滿的實例已用 maxclients 的 95%"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+
+  # RedisMemoryNearMaxmemory: used over maxmemory on noeviction masters only.
+  # t-fire is a noeviction master at 95%. t-lru is at 95% under allkeys-lru (a
+  # cache at its limit by design), t-unbounded has maxmemory 0 (no limit),
+  # t-replica is a noeviction replica at 95%: none of the three fires.
+  - interval: 15s
+    input_series:
+      - series: 'redis_memory_used_bytes{tenant="t-fire", instance="a:9121"}'
+        values: "95x60"
+      - series: 'redis_memory_max_bytes{tenant="t-fire", instance="a:9121"}'
+        values: "100x60"
+      - series: 'redis_instance_info{tenant="t-fire", instance="a:9121", maxmemory_policy="noeviction", role="master", redis_version="7.4.11"}'
+        values: "1x60"
+      - series: 'redis_memory_used_bytes{tenant="t-lru", instance="b:9121"}'
+        values: "95x60"
+      - series: 'redis_memory_max_bytes{tenant="t-lru", instance="b:9121"}'
+        values: "100x60"
+      - series: 'redis_instance_info{tenant="t-lru", instance="b:9121", maxmemory_policy="allkeys-lru", role="master", redis_version="7.4.11"}'
+        values: "1x60"
+      - series: 'redis_memory_used_bytes{tenant="t-unbounded", instance="c:9121"}'
+        values: "95x60"
+      - series: 'redis_memory_max_bytes{tenant="t-unbounded", instance="c:9121"}'
+        values: "0x60"
+      - series: 'redis_instance_info{tenant="t-unbounded", instance="c:9121", maxmemory_policy="noeviction", role="master", redis_version="7.4.11"}'
+        values: "1x60"
+      - series: 'redis_memory_used_bytes{tenant="t-replica", instance="d:9121"}'
+        values: "95x60"
+      - series: 'redis_memory_max_bytes{tenant="t-replica", instance="d:9121"}'
+        values: "100x60"
+      - series: 'redis_instance_info{tenant="t-replica", instance="d:9121", maxmemory_policy="noeviction", role="slave", redis_version="7.4.11"}'
+        values: "1x60"
+    promql_expr_test:
+      - expr: tenant:redis_memory_usage_noeviction:ratio
+        eval_time: 1m
+        exp_samples:
+          - labels: 'tenant:redis_memory_usage_noeviction:ratio{tenant="t-fire"}'
+            value: 0.95
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: RedisMemoryNearMaxmemory
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: RedisMemoryNearMaxmemory
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+              maintenance: "mute"
+              tenant: "t-fire"
+            exp_annotations:
+              summary: "Redis memory near maxmemory (noeviction) on t-fire"
+              summary_zh: "t-fire 的 Redis 記憶體接近 maxmemory（noeviction）"
+              platform_summary: "[] t-fire: Redis memory near maxmemory under noeviction — writes are refused at the limit; free memory or raise maxmemory"
+              platform_summary_zh: "[] t-fire: Redis 記憶體接近 maxmemory（noeviction）— 到上限後寫入會被拒絕；請釋放記憶體或調高 maxmemory"
+              description: "95% of maxmemory in use on the fullest noeviction master"
+              description_zh: "最滿的 noeviction master 已用 maxmemory 的 95%"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+
+  # The limit already hit. t-fire's counters rise by 1 a minute from 8m to
+  # 11m, on an instance scraped from the start. t-new is an instance first
+  # scraped at 6m whose counters already stand at 7 (an exporter redeployed
+  # onto a new address): MetricsQL's increase would read that 7 as new, so
+  # the rules count only an instance scraped 5 minutes earlier. Both alerts
+  # resolve 5 minutes after the last refusal.
+  - interval: 1m
+    input_series:
+      - series: 'redis_up{tenant="t-fire", instance="a:9121"}'
+        values: "1x20"
+      - series: 'redis_rejected_connections_total{tenant="t-fire", instance="a:9121"}'
+        values: "0x7 1 2 3 4 4x8"
+      - series: 'redis_errors_total{tenant="t-fire", instance="a:9121", err="OOM"}'
+        values: "0x7 1 2 3 4 4x8"
+      - series: 'redis_up{tenant="t-new", instance="b:9121"}'
+        values: "_x6 1x14"
+      - series: 'redis_rejected_connections_total{tenant="t-new", instance="b:9121"}'
+        values: "_x6 7x14"
+      - series: 'redis_errors_total{tenant="t-new", instance="b:9121", err="OOM"}'
+        values: "_x6 7x14"
+      - series: 'redis_errors_total{tenant="t-new", instance="b:9121", err="ERR"}'
+        values: "_x6 0+5x14"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: RedisRejectedConnections
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: RedisOOMRejectingWrites
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: RedisRejectedConnections
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: RedisOOMRejectingWrites
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: RedisRejectedConnections
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-fire"
+            exp_annotations:
+              summary: "Redis refusing connections on t-fire"
+              summary_zh: "t-fire 的 Redis 正在拒絕連線"
+              platform_summary: "[] t-fire: Redis refused connections at maxclients — clients are failing to connect; find the leaking client or raise maxclients"
+              platform_summary_zh: "[] t-fire: Redis 在 maxclients 拒絕了連線 — 客戶端連不上；請找出洩漏連線的客戶端或調高 maxclients"
+              description: "Connections were refused at maxclients in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有連線在 maxclients 被拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+      - eval_time: 12m
+        alertname: RedisOOMRejectingWrites
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-fire"
+            exp_annotations:
+              summary: "Redis refusing writes at maxmemory on t-fire"
+              summary_zh: "t-fire 的 Redis 在 maxmemory 拒絕寫入"
+              platform_summary: "[] t-fire: Redis answered OOM to writes — maxmemory is full and nothing could be evicted; free memory, raise maxmemory or change the eviction policy"
+              platform_summary_zh: "[] t-fire: Redis 對寫入回 OOM — maxmemory 已滿且沒有可驅逐的 key；請釋放記憶體、調高 maxmemory 或改 eviction policy"
+              description: "Commands were refused with OOM in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有指令被以 OOM 拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
