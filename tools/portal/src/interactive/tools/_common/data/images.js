@@ -53,9 +53,9 @@ const IMAGE_MIRROR = {
   alertmanager: 'prom/alertmanager:v0.35.1',
   configReloader: 'quay.io/prometheus-operator/prometheus-config-reloader:v0.95.2',
   oauth2Proxy: 'quay.io/oauth2-proxy/oauth2-proxy:v7.15.6',
-  thresholdExporter: 'ghcr.io/vencil/threshold-exporter:v2.9.0',
-  daPortal: 'ghcr.io/vencil/da-portal:v2.9.0',
-  tenantApi: 'ghcr.io/vencil/tenant-api:v2.9.25',
+  thresholdExporter: 'ghcr.io/vencil/threshold-exporter:v2.10.0',
+  daPortal: 'ghcr.io/vencil/da-portal:v2.10.0',
+  tenantApi: 'ghcr.io/vencil/tenant-api:v2.10.0',
 };
 
 const PLATFORM_IMAGES = { ...IMAGE_MIRROR, ...(window.__PLATFORM_DATA?.images || {}) };

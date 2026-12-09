@@ -696,6 +696,17 @@ class TestSkipReleasedChangelog:
         assert "行為於 v0.0.9 調整" in changelog.read_text(encoding="utf-8")
 
 
+
+def _next_tools_version() -> str:
+    """The next minor after the tree's current da-tools version.
+
+    A literal target ("2.10.0") goes stale the release the real pins reach
+    it: the rules then (correctly) report "already up to date" and these
+    tests fail on the wrap-up PR itself. Derived, it is always a real bump.
+    """
+    major, minor, _patch = bump_docs.read_current_versions()["tools"].split(".")
+    return f"{major}.{int(minor) + 1}.0"
+
 class TestHelmTwoLinePin:
     """helm/federation-reconciler's `repository:` + `tag:` pin (F3).
 
@@ -737,16 +748,26 @@ class TestHelmTwoLinePin:
             (chart_dir / name).write_text(
                 (real / name).read_text(encoding="utf-8"), encoding="utf-8")
 
+        # The target is derived from the real pin (its next minor), never
+        # written down: a literal target goes stale the release the real pin
+        # reaches it, and the rules then (correctly) report "already up to
+        # date" — v2.10.0 wrap-up.
+        current = re.search(r'appVersion: "v(\d+)\.(\d+)\.(\d+)"',
+                            (real / "Chart.yaml").read_text(encoding="utf-8"))
+        assert current, "federation-reconciler Chart.yaml has no appVersion pin"
+        old = f"{current.group(1)}.{current.group(2)}.{current.group(3)}"
+        new = f"{current.group(1)}.{int(current.group(2)) + 1}.0"
+
         rules = (self._tools_rules_for("helm/federation-reconciler/values.yaml")
                  + self._tools_rules_for("helm/federation-reconciler/Chart.yaml"))
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        changes = bump_docs.apply_rules(rules, "2.10.0", check_only=False)
+        changes = bump_docs.apply_rules(rules, new, check_only=False)
 
         assert [c[0] for c in changes] == ["UPDATE", "UPDATE"], changes
         values_text = (chart_dir / "values.yaml").read_text(encoding="utf-8")
-        assert '  tag: "v2.10.0"\n' in values_text
-        assert '"v2.9.0"' not in values_text.split("image:")[1].split("store:")[0]
-        assert 'appVersion: "v2.10.0"' in (chart_dir / "Chart.yaml").read_text(
+        assert f'  tag: "v{new}"\n' in values_text
+        assert f'"v{old}"' not in values_text.split("image:")[1].split("store:")[0]
+        assert f'appVersion: "v{new}"' in (chart_dir / "Chart.yaml").read_text(
             encoding="utf-8")
 
     def test_pair_rule_ignores_a_sibling_image(self, tmp_path, monkeypatch):
@@ -822,10 +843,10 @@ class TestHelmTwoLinePin:
         rules = self._tools_rules_for("helm/tenant-api/values.yaml")
         assert len(rules) == 1 and rules[0].get("require_match")
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        changes = bump_docs.apply_rules(rules, "2.10.0", check_only=False)
+        changes = bump_docs.apply_rules(rules, _next_tools_version(), check_only=False)
         assert [c[0] for c in changes] == ["UPDATE"], changes
         after = target.read_text(encoding="utf-8")
-        assert yaml.safe_load(after)["generator"]["image"]["tag"] == "v2.10.0"
+        assert yaml.safe_load(after)["generator"]["image"]["tag"] == f"v{_next_tools_version()}"
         changed = [(a, b) for a, b in zip(before.splitlines(), after.splitlines())
                    if a != b]
         assert len(changed) == 1, changed
@@ -844,11 +865,11 @@ class TestHelmTwoLinePin:
         rules = self._tools_rules_for("helm/threshold-exporter/values.yaml")
         assert len(rules) == 1 and rules[0].get("require_match")
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        changes = bump_docs.apply_rules(rules, "2.10.0", check_only=False)
+        changes = bump_docs.apply_rules(rules, _next_tools_version(), check_only=False)
         assert [c[0] for c in changes] == ["UPDATE"], changes
         after = target.read_text(encoding="utf-8")
         parsed = yaml.safe_load(after)
-        assert parsed["configValidation"]["image"]["tag"] == "v2.10.0"
+        assert parsed["configValidation"]["image"]["tag"] == f"v{_next_tools_version()}"
         assert parsed["image"] == yaml.safe_load(before)["image"]
         changed = [(a, b) for a, b in zip(before.splitlines(), after.splitlines())
                    if a != b]
