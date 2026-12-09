@@ -22,11 +22,9 @@ package rbac
 // derived planes; the write plane reads an unusable tenant file as unlabeled,
 // ScopeMetaFunc), so each such rule × axis is a gap with reason
 // metadata_unknown — the fix is the file, not a label. A rule restricting no
-// metadata axis still grants it, so it yields no gap. One case the planes
-// differ on, and the listing follows the list: when only the root platform
-// layer cannot be read, the write plane answers from the tenant file's own
-// `_metadata` (platformMetadataOrNone) while the list marks the tenant
-// unknown.
+// metadata axis still grants it, so it yields no gap. When only the root
+// platform layer cannot be read, every plane reads every tenant this way
+// (#4648): the fix is the platform files.
 //
 // It does not judge whether a LABELED tenant passes the restriction: a label
 // outside every rule's allow-list is a policy choice, not a missing label.
