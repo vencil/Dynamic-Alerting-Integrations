@@ -113,8 +113,10 @@ tenants:
 選擇只能縮小平台策展的欄位，改了之後下一次讀取就套用到新寫入的列。
 
 平台端要在 `helm/vector` 開 `logProjection.enabled`（需要 `metrics.enabled`，chart 預設開），並設 `logProjection.state.namespace`（tenant-api
-所在的 namespace）、`logProjection.confd.namespace`（conf.d ConfigMap 所在的 namespace），以及 `logProjection.generator.image.tag`
+所在的 namespace）、`logProjection.confd.namespace`（threshold-exporter release 所在的 namespace），以及 `logProjection.generator.image.tag`
 （含 `log-projection` 的 tenant-api 版本；chart 在該版發布前不給預設值，沒設時 render 失敗）。
+同一次安裝也要在 `helm/threshold-exporter` 開 `logProjectionReader.enabled`、設 `logProjectionReader.namespace`（vector release 所在的 namespace）：
+conf.d 由那張 chart 授權讀取——它建一份列出自己所掛 ConfigMap 名字的索引，並只對索引與那些名字授予 `get`。
 
 詳細運作（fan-out 雙寫、淨化、Layer-1 護欄、`vector test` 自證）見
 [平台日誌彙整 runbook §8](../internal/platform-log-aggregation-runbook.md)。

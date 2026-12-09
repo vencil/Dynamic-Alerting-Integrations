@@ -21,7 +21,7 @@ pass_subcommand 方向、usage 文案），對每個 shim 跑同一組契約 cas
   - exit code passthrough
   - subprocess FileNotFoundError / OSError → exit 2
 
-subprocess.run 均被 mock，測試不需要真的 Go binary。
+_lib_compat.relay_child 均被 mock，測試不需要真的 Go binary。
 """
 from __future__ import annotations
 
@@ -155,7 +155,7 @@ def _en_lang_and_clean_env(monkeypatch):
 
 
 def _make_fake_binary(tmp_path, name):
-    """建立一個掛上執行位元的假 binary 檔。subprocess.run 都被 patch，
+    """建立一個掛上執行位元的假 binary 檔。relay_child 都被 patch，
     內容無所謂 —— _resolve_binary 只檢查檔案存在。"""
     p = tmp_path / name
     p.write_text("#!/bin/sh\nexit 0\n")
@@ -164,10 +164,10 @@ def _make_fake_binary(tmp_path, name):
 
 
 def _run_ok(main, argv):
-    """以 mock subprocess.run（rc=0）呼叫 shim main，回傳 (rc, forwarded_cmd)。"""
+    """以 mock relay_child（rc=0）呼叫 shim main，回傳 (rc, forwarded_cmd)。"""
     from unittest import mock
-    with mock.patch("subprocess.run") as run:
-        run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+    with mock.patch("_lib_compat.relay_child") as run:
+        run.return_value = 0
         rc = main(list(argv))
     return rc, (run.call_args[0][0] if run.called else None)
 
@@ -382,8 +382,8 @@ def test_exit_code_passes_through(spec, rc_in, tmp_path):
     """Go binary 回什麼，dispatcher 就回什麼。"""
     from unittest import mock
     fake = _make_fake_binary(tmp_path, spec.binary_name)
-    with mock.patch("subprocess.run") as run:
-        run.return_value = subprocess.CompletedProcess(args=[], returncode=rc_in)
+    with mock.patch("_lib_compat.relay_child") as run:
+        run.return_value = rc_in
         rc = spec.main([spec.subcommands[0], spec.binary_flag, fake])
     assert rc == rc_in
 
@@ -397,7 +397,7 @@ def test_subprocess_filenotfounderror_returns_two(spec, tmp_path, capsys):
     """Race：binary 在 resolve 與 exec 之間消失 → 視同 missing。"""
     from unittest import mock
     fake = _make_fake_binary(tmp_path, spec.binary_name)
-    with mock.patch("subprocess.run", side_effect=FileNotFoundError):
+    with mock.patch("_lib_compat.relay_child", side_effect=FileNotFoundError):
         rc = spec.main([spec.subcommands[0], spec.binary_flag, fake])
     captured = capsys.readouterr()
     assert rc == 2
@@ -408,7 +408,7 @@ def test_subprocess_filenotfounderror_returns_two(spec, tmp_path, capsys):
 def test_subprocess_oserror_returns_two(spec, tmp_path, capsys):
     from unittest import mock
     fake = _make_fake_binary(tmp_path, spec.binary_name)
-    with mock.patch("subprocess.run", side_effect=OSError("permission denied")):
+    with mock.patch("_lib_compat.relay_child", side_effect=OSError("permission denied")):
         rc = spec.main([spec.subcommands[0], spec.binary_flag, fake])
     captured = capsys.readouterr()
     assert rc == 2
