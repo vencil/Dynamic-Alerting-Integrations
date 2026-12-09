@@ -692,9 +692,6 @@ def _kubectl_exited(proc: subprocess.CompletedProcess, expect: dict) -> subproce
     return proc
 
 
-#: (engine, subcommand) → proof. The key is the pair, not the engine: one
-#: engine's subcommands prove a run differently (helm ``template`` vs
-#: ``package``; node runs a different driver for each tool).
 _TRIVY_VERSION = re.compile(r"^Version:\s*(\S+)\s*$", re.MULTILINE)
 
 
@@ -755,6 +752,9 @@ def _trivy_image(proc: subprocess.CompletedProcess, expect: dict) -> list[str]:
     return findings
 
 
+#: (engine, subcommand) → proof. The key is the pair, not the engine: one
+#: engine's subcommands prove a run differently (helm ``template`` vs
+#: ``package``; node runs a different driver for each tool).
 PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]] = {
     ("hadolint", "lint"): _hadolint,
     ("helm", "template"): _helm_template,

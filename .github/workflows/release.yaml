@@ -42,7 +42,8 @@
 #   簽章、Release）一件都不會出現。候選 tag 不刻意清理——理由見
 #   docs/internal/github-release-playbook.md §Release-gate 陷阱。
 #   掃描在發布動作「裡面」，不能從本檔調整：Trivy 版本取自
-#   .devcontainer/install-trivy.sh（不符就 rc 2）、TRIVY_* 一律不傳給它、在空目錄
+#   .devcontainer/install-trivy.sh（不符就 rc 2）、TRIVY_* 與 GITHUB_TOKEN／GH_TOKEN 一律不傳給它、只讀 registry
+#   （--image-src remote）、在空目錄
 #   執行（根目錄的 trivy.yaml 讀不到）、ignore 檔只會是該映像自己的
 #   components/<image>/.trivyignore.yaml、什麼算發現取 SCAN_FILTER；每份報告都要
 #   寫著那個平台的 digest 與 os/arch，否則 rc 2。單元測試在
