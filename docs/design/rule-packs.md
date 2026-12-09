@@ -27,7 +27,7 @@ parent: architecture-and-design.md
 |-----------|-----------------|-----------------|-------------|
 | MariaDB/MySQL | `prometheus-rules-mariadb` | 11 | 18 |
 | PostgreSQL | `prometheus-rules-postgresql` | 8 | 8 |
-| Redis | `prometheus-rules-redis` | 12 | 10 |
+| Redis | `prometheus-rules-redis` | 16 | 14 |
 | MongoDB | `prometheus-rules-mongodb` | 10 | 11 |
 | Elasticsearch | `prometheus-rules-elasticsearch` | 14 | 12 |
 | Oracle | `prometheus-rules-oracle` | 15 | 13 |
@@ -41,7 +41,7 @@ parent: architecture-and-design.md
 | Exporter Liveness | `prometheus-rules-liveness` | 0 | 6 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform | `prometheus-rules-platform` | 1 | 68 |
-| **總計** | | **176** | **219** (= **395** rules) |
+| **總計** | | **180** | **223** (= **403** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### 團隊切分（示意，**非**擁有權宣告）

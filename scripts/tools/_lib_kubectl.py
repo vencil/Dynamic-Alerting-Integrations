@@ -70,6 +70,10 @@ from typing import Any, Optional, Sequence
 
 import _lib_engine
 from _lib_exitcodes import CallerError
+# #4626: the one cut for a child's text kept in lines lives with peer_text;
+# re-exported here for kubectl's callers.
+from _lib_label import UNPRINTABLE_KEEP_LINES as _UNPRINTABLE
+from _lib_label import printable_stderr  # noqa: F401
 
 
 #: What a ConfigMap's `data` (with `binaryData`) may total: k8s core
@@ -242,6 +246,37 @@ def _own_lines(stderr: str) -> "list[str]":
     return _split_lines(stderr)[0]
 
 
+#: kubectl's own failure line (``error: …``, ``Error: …``), which a hint
+#: line may follow (``ensure CRDs are installed first``).
+_ERROR_LINE = re.compile(r"(?:error|Error): ")
+
+
+def kubectl_reason(stderr: str) -> str:
+    """kubectl's failure in one line, for a table cell or a JSON detail.
+
+    Read as ``environment_failure`` reads it: after client-go's last log
+    line (a credential plugin's stderr may stand before it, #4621 review)
+    and past any ``Warning:`` line. In order: the cluster's answer
+    (``cluster_answer``); kubectl's last line naming an environment failure
+    (``ENVIRONMENT_FAILURES``: kubectl writes it last, after an object's
+    error); its first ``error:`` line (a hint may follow it); its last line.
+    Printable, at most 300 characters, as ``_last_line`` (#4626 review).
+    Residual, as ``environment_failure``'s: a plugin that succeeds writes no
+    log line, so its own ``error:`` line can stand in front of kubectl's."""
+    lines, start = _split_lines(stderr)
+    own = [line.strip() for line in lines[start:]
+           if line.strip() and not _WARNING_LINE.match(line)]
+    said = (cluster_answer(stderr)
+            or next((line for line in reversed(own)
+                     for _, p in ENVIRONMENT_FAILURES if p.match(line)), None)
+            or next((line for line in own if _ERROR_LINE.match(line)), None)
+            or (own[-1] if own else None))
+    if said:
+        return said.strip().translate(_UNPRINTABLE)[:300]
+    return ("no message of kubectl's own on stderr" if (stderr or "").strip()
+            else "no message on stderr")
+
+
 def kubectl_message(stderr: str, limit: int = 4000) -> str:
     """kubectl's own message on *stderr*: every line but client-go's log
     (``E1206 … memcache.go:381] …``, written before it on an unreachable
@@ -300,20 +335,6 @@ def environment_failure(stderr: str) -> Optional[str]:
                 return kind
     return "no_answer"
 
-
-#: kubectl's stderr is a cluster's and a plugin's words: every control
-#: character but the line break and the tab is replaced before it is printed.
-_UNPRINTABLE = {c: "?" for c in [*range(0x20), *range(0x7f, 0xa0)] if c not in (0x0a, 0x09)}
-
-
-def printable_stderr(text: str, limit: int = 4000) -> str:
-    """kubectl's stderr for an operator's terminal: whole (its last *limit*
-    characters when longer, marked), control characters replaced by ``?``,
-    line breaks kept."""
-    text = (text or "").replace("\r\n", "\n").strip("\n").translate(_UNPRINTABLE)
-    if len(text) > limit:
-        text = f"… ({len(text) - limit} earlier characters not shown)\n{text[-limit:]}"
-    return text
 
 
 def kubectl_run(verb: str, args: Sequence[str], *, timeout: float,

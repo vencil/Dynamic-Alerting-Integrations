@@ -83,8 +83,17 @@ logProjection:
   state:
     namespace: tenant-api        # where tenant-api and its tenant-api-state ConfigMap run
   confd:
-    namespace: monitoring        # where the conf.d ConfigMap (threshold-config) lives
+    namespace: monitoring        # the threshold-exporter release's namespace
 ```
+
+```yaml
+# threshold-exporter values — the same install
+logProjectionReader:
+  enabled: true
+  namespace: logging             # this (vector) release's namespace
+```
+
+conf.d is read through the exporter chart, not by name from here: since ADR-042 the exporter mounts ConfigMaps named by their content hash, which a Role in this chart could not name in advance. The exporter chart renders an index ConfigMap (`logProjection.confd.indexName`, default `threshold-config-index`; key `configmaps.json`, a JSON array of the names it mounts, in mount order) and a Role with `get` on the index and on exactly those names, bound to this chart's generator ServiceAccount (`vector-log-projection`) across namespaces. The generator reads the index, then each listed ConfigMap, and decodes them as the exporter does. A ConfigMap key present in two listed ConfigMaps is refused.
 
 ```yaml
 # conf.d — per tenant
@@ -93,7 +102,7 @@ tenants:
     _log_projection: enable
 ```
 
-How it works: the chart renders the Vector config as a **template** (ConfigMap key `vector-template.yaml`) whose tenant parts are placeholders, and runs tenant-api's `log-projection run` as a separate one-replica Deployment, `<vector>-log-projection` (strategy `Recreate`), with its own ServiceAccount. Every `logProjection.generator.interval` (30s) the generator reads the ledger, the tenants' visibility selections and conf.d through the Kubernetes API — `get` on exactly the two named ConfigMaps, through a Role in each namespace — fills the template, and writes the result into one output ConfigMap, `<vector>-projection`, in the release namespace (`get`/`update` on that one ConfigMap only; no list, watch, create or delete). The write is an Update over the resourceVersion it read (compare-and-swap: the API server refuses it if anything changed the object since), and a result identical to the stored one is not rewritten. The output holds `vector.yaml` (the config), `accounts.json` (every tenant→AccountID ever written) and the annotation `dynamic-alerting.io/log-projection-config-hash`. The chart renders that ConfigMap **without data**, so `helm upgrade` or a GitOps sync never overwrites what the generator wrote.
+How it works: the chart renders the Vector config as a **template** (ConfigMap key `vector-template.yaml`) whose tenant parts are placeholders, and runs tenant-api's `log-projection run` as a separate one-replica Deployment, `<vector>-log-projection` (strategy `Recreate`), with its own ServiceAccount. Every `logProjection.generator.interval` (30s) the generator reads the ledger, the tenants' visibility selections and conf.d through the Kubernetes API — `get` on the named state ConfigMap through this chart's Role, and on conf.d's index and the ConfigMaps it lists through the exporter chart's Role — fills the template, and writes the result into one output ConfigMap, `<vector>-projection`, in the release namespace (`get`/`update` on that one ConfigMap only; no list, watch, create or delete). The write is an Update over the resourceVersion it read (compare-and-swap: the API server refuses it if anything changed the object since), and a result identical to the stored one is not rewritten. The output holds `vector.yaml` (the config), `accounts.json` (every tenant→AccountID ever written) and the annotation `dynamic-alerting.io/log-projection-config-hash`. The chart renders that ConfigMap **without data**, so `helm upgrade` or a GitOps sync never overwrites what the generator wrote.
 
 Every Vector pod mounts the output ConfigMap as a directory at `/etc/vector` (never with `subPath`, which is never updated) and runs `--watch-config --watch-config-method=poll --watch-config-poll-interval-seconds=<logProjection.watchPollIntervalSeconds>` (default 15): the kubelet updates a ConfigMap mount by swapping the directory's `..data` symlink, which inotify (Vector's default watch method) does not see and polling does (measured on Vector 0.62.0). A change therefore takes effect after the generator interval, the kubelet's ConfigMap sync (about a minute) and one poll. A tenant turned on or off takes effect that way, with no `helm upgrade` and no rollout. Every line of VRL and every routing condition stays in this chart; the generator only fills data in. On a fresh install, until the generator's first write the ConfigMap has no `vector.yaml` and Vector exits and restarts until it appears (first install only). Later, if the generator is down, Vector pods keep the last config: it lives in the API server, shared by every pod.
 

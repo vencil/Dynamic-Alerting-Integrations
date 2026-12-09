@@ -116,7 +116,7 @@ CRITICAL_SUFFIX = "_critical"
 #   arming       default | operator — does the chart ship this key's value,
 #                or must the operator supply it (not `off`: YAML 1.1 reads
 #                an unquoted `off` as the boolean false).
-#   portability  portable | ratio_pending | site_specific — does ONE value
+#   portability  portable | site_specific — does ONE value
 #                carry across deployments. Required on shipped keys too:
 #                that is what lets the gate catch a shipped absolute count.
 #   blocker      optional {kind, tracking, reason, reason_zh} — something
@@ -133,7 +133,7 @@ ARMING_DEFAULT = "default"
 ARMING_OFF = "operator"
 ARMING_STATES = (ARMING_DEFAULT, ARMING_OFF)
 PORTABLE = "portable"
-PORTABILITY_STATES = (PORTABLE, "ratio_pending", "site_specific")
+PORTABILITY_STATES = (PORTABLE, "site_specific")
 BLOCKER_KINDS = ("unwired", "aggregation_bug", "unmeasured", "value_disputed")
 #: The authored fields that make up one key's arming.
 ARMING_FIELDS = ("arming", "portability", "portability_reason",
@@ -152,7 +152,6 @@ PORTABILITY_REASON_FIELDS = ("portability_reason", "portability_reason_zh")
 _BLOCKER_FIELDS = ("kind", "tracking", "reason", "reason_zh")
 #: How each state reads in a generated Chinese surface.
 PORTABILITY_LABEL_ZH = {
-    "ratio_pending": "待改比值",
     "site_specific": "依部署而定",
 }
 BLOCKER_LABEL_ZH = {

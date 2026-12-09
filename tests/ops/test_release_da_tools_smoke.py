@@ -5,8 +5,9 @@ image nobody executed:
 
   * **Where** — `release.yaml`'s da-tools job has exactly one step that runs
     `scripts/ops/smoke_da_tools_image.sh` on `${IMG}@${DIGEST}`, where DIGEST
-    is the build step's own digest (the object Trivy scanned and promotion
-    re-tags), placed after Trivy and before every publishing step, and
+    is the build step's own digest (the object the publish step scans and
+    promotes), placed before every publishing step — the scan is inside the
+    image publish since #3898, so the smoke runs before it — and
     nothing on the step can turn its failure into a pass (`if:`,
     `continue-on-error`, a command after the call). Parsed from the YAML, not
     grepped, and each refusal is controlled with a synthetic job.
@@ -121,13 +122,6 @@ def check_smoke_gate(doc: dict) -> list[str]:
                             f"than what is promoted")
         if not str(env.get("IMG") or "").endswith("/da-tools"):
             problems.append(f"the smoke's IMG is {env.get('IMG')!r}")
-
-    trivy = [i for i, s in enumerate(steps)
-             if str(s.get("uses") or "").startswith("aquasecurity/trivy-action")]
-    if len(trivy) != 1:
-        problems.append(f"{JOB}: expected one Trivy step, found {len(trivy)}")
-    elif idx < trivy[0]:
-        problems.append(f"the smoke (#{idx}) runs before Trivy (#{trivy[0]})")
 
     publishing = [i for i, s in enumerate(steps)
                   if _PUBLISH.search("\n".join(_code(str(s.get("run") or ""))))]

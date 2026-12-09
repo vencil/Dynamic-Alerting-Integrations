@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-24
-updated_at: 2026-12-06
+updated_at: 2026-12-09
 ---
 
 # ADR-021: 租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束
@@ -26,6 +26,7 @@ updated_at: 2026-12-06
 - 2026-11-22 修訂：租戶自選的可見度子集已實作。租戶經 tenant-api 選擇自己的日誌副本保留哪些欄位，選擇存在 state store，Vector 在寫入時套用，只能縮小平台策展的欄位。見「租戶自選的可見度子集」。
 - 2026-12-03 修訂：投影對象與 AccountID 對映改由帳本與 conf.d 產生，不再手抄。投影對象＝帳本有 AccountID、且 conf.d 開了 `_log_projection: enable` 的租戶；一個獨立的 tenant-api 產生器（單副本 Deployment，有自己的 service account）讀這兩份輸入與可見度紀錄，填進 chart 產生的 Vector 設定樣板，寫進一個 ConfigMap；每個 Vector Pod 掛載它、定期檢查並自動重新載入。Vector 自己的 service account 不讀任何 ConfigMap。手抄的對映、比對手抄值的啟動檢查與它的告警一併移除。見「平台副本與租戶副本」。
 - 2026-12-06 修訂：所有租戶改走同一個 Vector sink，`AccountID` header 依每筆事件渲染；每租戶一個 sink 在數百個租戶就耗盡記憶體。sink 前加上帳號格式檢查與每租戶限流。見「平台副本與租戶副本」與「後果與已知限制」。
+- 2026-12-09 修訂：產生器改經 threshold-exporter chart 的索引讀 conf.d。conf.d 切成多個以內容雜湊命名的 ConfigMap（ADR-042）之後，名字隨內容變，Vector 的 chart 無法事先在 Role 裡寫出；改由掛載它們的 exporter chart 建一份固定名字的索引 ConfigMap，與只對索引和那些名字有 `get` 的 Role，綁給產生器的 service account。見「平台副本與租戶副本」。
 
 **範圍**：租戶查「平台**關於它**的營運日誌」（目前是它自己的 federation 查詢稽核紀錄）已實作。租戶查**自己工作負載的應用日誌**延後，要等日誌進入端的另一份設計（見「已知限制」）。
 
@@ -245,7 +246,7 @@ visible_map = {"tenant-beta":["status","path"]}
 - **租戶淨化副本**：Vector 對符合條件的稽核列，淨化後寫進對應的 `AccountID:X`（`ProjectID=0`）。租戶只有開始投影之後的歷史，不回填舊資料。
 - **關聯鍵**：淨化**之前**，Vector 為每一列注入全域唯一、無語意的 `log_event_id`（UUIDv7，帶時間序的隨機識別碼），兩份副本都帶它。值班拿到租戶的截圖時，可以用它回 `0:0` 找到含節點資訊的完整那一列。
 - **`tenant_id` 到 AccountID 的對映，由帳本產生**：不能直接拿字串當 AccountID。投影對象是帳本有 AccountID、**且** conf.d 設定寫了 `_log_projection: enable` 的租戶；帳本替每個租戶配號、退租也不收回，所以「有號碼」本身不是要投影的意思。查不到的 `tenant_id` 不進任何租戶分區，只留在 `0:0`。
-  - **誰產生**：一個獨立的產生器：在 Vector 的 release namespace 以單副本 Deployment（`<vector>-log-projection`，更新時先停舊的再起新的）執行 `tenant-api log-projection run`。它定期（預設 30 秒）經 Kubernetes API 唯讀讀取帳本與可見度紀錄（tenant-api 的 state ConfigMap）以及 conf.d 的 ConfigMap。它有自己的 service account，權限只有三項：對這兩個具名 ConfigMap 的 `get`（各自以跨 namespace 的 RoleBinding 授予），以及對自己 namespace 裡唯一一個輸出 ConfigMap（`<vector>-projection`）的 `get` 與 `update`；沒有 list、watch、create、delete。Vector DaemonSet 的 service account 不讀任何 ConfigMap，只讀 `kubernetes_logs` 需要的 pods、namespaces、nodes。三份輸入各由唯一的讀者判讀：帳本與可見度紀錄用 tenant-api 自己的解析函式，conf.d 用 threshold-exporter 的載入器，所以「這份帳本讀起來是什麼」只有一個答案。
+  - **誰產生**：一個獨立的產生器：在 Vector 的 release namespace 以單副本 Deployment（`<vector>-log-projection`，更新時先停舊的再起新的）執行 `tenant-api log-projection run`。它定期（預設 30 秒）經 Kubernetes API 唯讀讀取帳本與可見度紀錄（tenant-api 的 state ConfigMap）以及 conf.d。conf.d 可能是一份 ConfigMap，也可能是 ADR-042 那樣以內容雜湊命名的多份，所以產生器先讀 exporter 的索引 ConfigMap（`threshold-config-index`，內容是 exporter 所掛 ConfigMap 名字的 JSON 陣列），再逐一讀清單上的 ConfigMap；同一個 key 出現在兩份裡就拒絕。它有自己的 service account，權限只有三項：對 state ConfigMap 的 `get`（Vector chart 建的 Role），對索引與它列出的那些名字的 `get`（threshold-exporter chart 建的 Role，因為名字只有掛載它們的那張 chart 寫得出來），兩者都以跨 namespace 的 RoleBinding 授予；以及對自己 namespace 裡唯一一個輸出 ConfigMap（`<vector>-projection`）的 `get` 與 `update`；沒有 list、watch、create、delete。Vector DaemonSet 的 service account 不讀任何 ConfigMap，只讀 `kubernetes_logs` 需要的 pods、namespaces、nodes。三份輸入各由唯一的讀者判讀：帳本與可見度紀錄用 tenant-api 自己的解析函式，conf.d 用 threshold-exporter 的載入器，所以「這份帳本讀起來是什麼」只有一個答案。
   - **產生什麼**：chart 把 Vector 設定渲染成樣板，VRL 與路由條件全部寫在樣板裡，租戶資料的位置是佔位符：租戶 → AccountID 對照表與租戶 → 自選欄位對照表。設定裡的元件不隨租戶增減，多一個租戶只多對照表裡的一項。產生器只把資料填進佔位符，不寫邏輯。樣板由 chart 掛進產生器的 Pod（`<vector>-config` 的 `vector-template.yaml`）。
   - **寫到哪裡**：結果寫進輸出 ConfigMap 的 `vector.yaml`；同一次寫入一併更新 `accounts.json`（寫過的每一組租戶 → AccountID）與註記 `dynamic-alerting.io/log-projection-config-hash`（設定的雜湊）。寫入是對讀到的那個版本（resourceVersion）做 Update，也就是 compare-and-swap：讀取之後若有別人改過這個 ConfigMap，API server 拒絕這次寫入。結果與已存的相同就不寫。chart 渲染這個 ConfigMap 時只有 metadata、不帶資料，所以 `helm upgrade` 或 GitOps 同步不會蓋掉產生器寫的內容。
   - **怎麼生效**：每個 Vector Pod 把輸出 ConfigMap 整個掛成 `/etc/vector` 目錄（不用 subPath：以 subPath 掛的檔案不會隨 ConfigMap 更新），以 `--watch-config --watch-config-method=poll` 每 `logProjection.watchPollIntervalSeconds`（預設 15 秒）檢查一次設定。kubelet 更新 ConfigMap 掛載時，是切換目錄裡一個名為 `..data` 的符號連結；Vector 預設的監看方式（Linux 的 inotify 檔案事件通知）看不到這個切換，定期比對（poll）看得到，這在 Vector 0.62.0 實測過。所以一次變更的生效時間是產生器的間隔，加上 kubelet 同步 ConfigMap 的延遲（約一分鐘），再加上一次 poll 間隔。
@@ -346,7 +347,7 @@ VictoriaLogs 的查詢端點逐一列名放行，不用前綴比對。`helm/fede
 - **`/query` 的 `offset` 沒有上限。** 回傳筆數仍不超過 `limit`，但 VictoriaLogs 會把 `offset X | limit Y` 改寫成取前 X+Y 筆的排序，排序狀態放在記憶體、受同一個狀態預算限制，所以很大的 `offset` 花的是排序記憶體。
 - **查詢文字裡的 `| limit` 抬不高上限，靠的是 VictoriaLogs 的行為。** 「請求的 `limit` 是查詢的最後一個 pipe」是對照 VictoriaLogs v1.53.0（`helm/victorialogs` 目前釘的版本）原始碼確認的；gateway 的 E2E 用模擬日誌庫，驗證的是 gateway 擋下或放行哪些請求，驗不到這一點。升級 VictoriaLogs 時要重新確認。
 - **對映與選擇的變更有延遲。** 產生器每隔一段時間（預設 30 秒）才讀一次，寫入之後還要等 kubelet 同步 ConfigMap 與 Vector 的下一次檢查；讀不到輸入時沿用上一份，期間租戶的副本照舊（剛開旗標的租戶沒有副本、剛縮小的選擇還沒套用），仍在平台策展的範圍內。`GET` 回的是租戶的選擇，不是 Vector 此刻實際套用的設定。
-- **產生器讀得到兩份輸入 ConfigMap 的全部內容。** Kubernetes 的 Role 只能限到 ConfigMap、限不到 key，所以產生器的 service account 讀得到整份 state ConfigMap 與 conf.d ConfigMap（conf.d 可能含 SMTP 密碼與 webhook URL）。這份權限只在產生器自己的 Pod 上；Vector 的 Pod 不持有它。
+- **產生器讀得到兩份輸入 ConfigMap 的全部內容。** Kubernetes 的 Role 只能限到 ConfigMap、限不到 key，所以產生器的 service account 讀得到整份 state ConfigMap 與 exporter 所掛的每一份 conf.d ConfigMap（conf.d 可能含 SMTP 密碼與 webhook URL）。這份權限只在產生器自己的 Pod 上；Vector 的 Pod 不持有它。
 - **投影租戶數受 ConfigMap 大小限制，但上限遠高於規劃規模。** 整份 Vector 設定放在一個 ConfigMap 裡，而 ConfigMap 的內容上限是 1 MiB。以 chart 預設的樣板量測，基本約 50 KB；每個投影中的租戶在設定裡只多對照表一項（對照表出現兩次），租戶 ID 8 個字元時約 32 B、63 個字元時約 142 B。同一個 ConfigMap 還放著產生器的 `accounts.json`，記下每個**曾經**投影過的租戶的 AccountID，租戶下架後也不刪（帳本不會挪用或重用 ID，產生器靠這份紀錄擋下 ID 變動），每個再多約 16 B／71 B（四位數的 AccountID）。所以最長的 ID、沒有下架過的租戶時，約 4,600 個租戶就寫不進去；每個已下架的租戶仍佔約 71 B。有可見度選擇的租戶另加所選欄位名稱。產生器在寫入前以 API server 的算法量大小：超過 85% 時發 warning，超過上限時拒收這次結果（不送出），上一份設定照舊生效，新開旗標的租戶得不到副本。
 - **租戶隔離依賴 Vector `http` sink 的分批行為。** header 不再是每個 sink 的常數，而是逐筆渲染；「一個請求只含一個租戶」來自 Vector 依（URI, headers）分批。升級 Vector 時，抓包測試（`tests/shared/test_vector_tenant_sink_headers.py`）在 CI 以釘住的版本重跑，它轉紅就不能升。
 - **租戶副本是盡力而為。** 共用 sink 的 buffer（`tenantProjectionBufferTotalEvents`，所有租戶合計，預設 10,000 筆）滿了就丟最新的列，不回壓 `0:0`；超過每租戶限流的列也丟。丟掉的只是租戶副本，`0:0` 仍有完整的列。每個租戶分組各自成批，請求數隨同時活躍的租戶數成長。

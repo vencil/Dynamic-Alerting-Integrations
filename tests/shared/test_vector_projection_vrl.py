@@ -1242,7 +1242,7 @@ class TestLogProjectionGeneratorWiring:
         assert "--out-configmap=vector-projection" in args and "--out-namespace=monitoring" in args
         assert "--state-store=configmap" in args
         assert "--state-configmap=tenant-api-state" in args and "--state-namespace=tenant-api" in args
-        assert "--confd-configmap=threshold-config" in args and "--confd-namespace=monitoring" in args
+        assert "--confd-index=threshold-config-index" in args and "--confd-namespace=monitoring" in args
         assert not [a for a in args if a.startswith(("--out=", "--vector-metrics-url", "--reload-"))], args
         assert not gen.get("env"), "no env: tenant-api refuses an unknown TA_* variable"
         mounts = {m["name"]: m for m in gen["volumeMounts"]}
@@ -1322,15 +1322,16 @@ class TestLogProjectionGeneratorWiring:
 
     @_needs_helm
     def test_only_the_generator_reads_configmaps(self, repo_root: Path) -> None:
-        """Least privilege across namespaces: one Role per input, in that
-        input's namespace, `get` on that ConfigMap by name; `get`/`update` on
-        the one output ConfigMap — no list, watch, create or delete — all bound
-        to the generator's own service account. Vector's account reads no
-        ConfigMap: conf.d may hold SMTP passwords and webhook URLs."""
+        """Least privilege across namespaces: `get` on tenant-api's state
+        ConfigMap by name, in its namespace; `get`/`update` on the one output
+        ConfigMap — no list, watch, create or delete — all bound to the
+        generator's own service account. Vector's account reads no ConfigMap:
+        conf.d may hold SMTP passwords and webhook URLs. conf.d's read is not
+        granted here at all: its ConfigMaps are named by their content, so the
+        threshold-exporter chart grants it (tests/helm/test_log_projection_reader.py)."""
         docs = _render(repo_root / "helm/vector", sets=_PROJECTION_SETS)
         roles = {(d["metadata"]["namespace"], d["metadata"]["name"]): d for d in docs if d.get("kind") == "Role"}
         want = {("tenant-api", "vector-log-projection-state"): (["tenant-api-state"], ["get"]),
-                ("monitoring", "vector-log-projection-confd"): (["threshold-config"], ["get"]),
                 ("monitoring", "vector-log-projection-output"): (["vector-projection"], ["get", "update"])}
         assert set(roles) == set(want), sorted(roles)
         for key, (names, verbs) in want.items():

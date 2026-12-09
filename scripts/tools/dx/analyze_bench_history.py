@@ -227,11 +227,11 @@ class BenchStats:
         return ("NO-GO" if reasons else "GO", reasons)
 
 
-def _gh(cmd: list[str], capture: bool = True) -> str:
+def _gh(cmd: list[str]) -> str:
     """Run a `gh` command; return stdout. Raises CalledProcessError on non-zero."""
     proc = subprocess.run(
         ["gh", *cmd],
-        capture_output=capture,
+        capture_output=True,
         text=True,
         check=False,
         encoding="utf-8",

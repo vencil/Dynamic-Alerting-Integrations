@@ -32,21 +32,25 @@
 #
 # ⛔ 先掃再發布（#1278）。每個 component job 的順序是：
 #   build → push 到「候選 tag」`:candidate-<run_id>-<run_attempt>`
-#   → Trivy 掃 build step 輸出的那個 digest（hard gate，exit-code 1）
-#   →（da-tools / recipe-preview）cosign 簽 digest → `docker buildx imagetools
-#     create` 把正式 tag（`:latest`、`:v<version>`）指到「同一個 digest」並回讀
-#     驗證 → 之後才 SBOM、helm push、GitHub Release。
-#   所以掃到可修的 HIGH/CRITICAL 時，客戶拉得到的東西（正式 tag、chart、簽章、
-#   Release）一件都不會出現。候選 tag 不刻意清理——理由見
+#   → release_publish.py image：先確認版號不可變，再對候選 index 裡「每個平台」
+#     各自的 digest 跑 Trivy（hard gate，#3898——Trivy 拿到 index 只會掃一個
+#     平台，arm64 以前就這樣未經掃描發布），全過才（da-tools / recipe-preview）
+#     cosign 簽 digest、`docker buildx imagetools create` 把正式 tag（`:latest`、
+#     `:v<version>`）指到「同一個 digest」並回讀驗證 → 之後才 SBOM、helm push、
+#     GitHub Release。
+#   所以任一平台掃到可修的 HIGH/CRITICAL 時，客戶拉得到的東西（正式 tag、chart、
+#   簽章、Release）一件都不會出現。候選 tag 不刻意清理——理由見
 #   docs/internal/github-release-playbook.md §Release-gate 陷阱。
-#   順序由 tests/ops/test_release_scan_before_publish.py 解析本檔守住；同一支
-#   也守「掃描擋得住」（#3870）：Trivy 步驟只准 name/uses/with（無 if、
-#   continue-on-error、env），exit-code 字面 1，severity／ignore-unfixed 取
-#   tests/_trivy_contract.py（三個掃描共用的單一來源），trivyignores 只准該
-#   映像自己的 components/<image>/.trivyignore.yaml，掃描之後的步驟 if 不得
-#   呼叫狀態函式，任何層級的 env 不得設 TRIVY_*，repo 根目錄不得有 Trivy 預設
-#   會讀的 trivy.yaml／trivy-secret.yaml。
-#   da-tools 另在 Trivy 之後、簽章與 promote 之前，對同一個 digest 實際執行映像
+#   掃描在發布動作「裡面」，不能從本檔調整：Trivy 版本取自
+#   .devcontainer/install-trivy.sh（不符就 rc 2）、TRIVY_* 與 GITHUB_TOKEN／GH_TOKEN 一律不傳給它、只讀 registry
+#   （--image-src remote）、在空目錄
+#   執行（根目錄的 trivy.yaml 讀不到）、ignore 檔只會是該映像自己的
+#   components/<image>/.trivyignore.yaml、什麼算發現取 SCAN_FILTER；每份報告都要
+#   寫著那個平台的 digest 與 os/arch，否則 rc 2。單元測試在
+#   tests/dx/test_release_publish.py。本檔的順序（建置只推候選 tag、其他發布步驟
+#   都在映像發布之後、之後的步驟 if 不得呼叫狀態函式）由
+#   tests/ops/test_release_scan_before_publish.py 解析本檔守住。
+#   da-tools 另在映像發布之前，對同一個 digest 實際執行映像
 #   （scripts/ops/smoke_da_tools_image.sh，#3258）；不過就不發布。位置由
 #   tests/ops/test_release_da_tools_smoke.py 守住。
 #
@@ -131,7 +135,7 @@ jobs:
 
       # #1278: push ONLY a candidate tag. The formal `:v<version>` / `:latest`
       # tags appear later, by promotion of this step's digest, and only if the
-      # Trivy scan of that digest passes.
+      # scan of every platform in it passes (inside release_publish.py image).
       - name: Build and push threshold-exporter candidate image
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
@@ -195,25 +199,12 @@ jobs:
             --chart helm/threshold-exporter \
             --tgz .build/threshold-exporter-${{ steps.version.outputs.VERSION }}.tgz
 
-      # --- Security scan (PRE-publish hard gate — exit-code 1; #1278) ---
-      # Scans the candidate DIGEST the build step produced — the exact object
-      # the promotion step below re-tags — so "scanned" and "published" cannot
-      # diverge. A fixable HIGH/CRITICAL fails the job here, and nothing a
-      # customer pulls (formal tags, chart) has been created yet. (#1337 had
-      # to document the opposite: this used to run after the image AND the
-      # chart were already public.)
-      - name: Scan image with Trivy
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          # Trivy binary pinned (the action's own default moves with every
-          # action bump). Same version as Makefile TRIVY_VERSION and
-          # .devcontainer/install-trivy.sh — tests/shared/test_toolchain_pin_parity.py.
-          version: v0.74.0
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/threshold-exporter@${{ steps.build.outputs.digest }}
-          format: table
-          exit-code: 1
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
+      # Trivy for the per-platform release scan (#3898), which runs INSIDE the
+      # image publish step below (release_publish.py image): every platform of
+      # the candidate index, by its own digest, before anything is signed or
+      # tagged. sha256-pinned; the publish refuses any other trivy version.
+      - name: Install Trivy (pinned, for the publish step's scan)
+        run: bash .devcontainer/install-trivy.sh
 
       # #3848 fail-fast: a chart version already published with other content
       # fails the job here, before the image is published. Not the gate — the
@@ -390,33 +381,20 @@ jobs:
       - name: Verify multi-arch manifest (#463)
         run: bash scripts/ops/verify_multiarch.sh ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-tools@${{ steps.build.outputs.digest }}
 
-      # PRE-publish hard gate on the candidate digest (#1278).
-      - name: Scan image with Trivy
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          # Trivy binary pinned (the action's own default moves with every
-          # action bump). Same version as Makefile TRIVY_VERSION and
-          # .devcontainer/install-trivy.sh — tests/shared/test_toolchain_pin_parity.py.
-          version: v0.74.0
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-tools@${{ steps.build.outputs.digest }}
-          format: table
-          exit-code: 1
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          # Bundled-amtool (Alertmanager) binary CVEs only: every entry is
-          # scoped with `paths:` to usr/local/bin/amtool, so the same id in a
-          # first-party binary still fails this step. ⛔ WHICH ids, on what
-          # evidence and until when is NOT restated here — read the register
-          # (components/da-tools/.trivyignore.yaml + amtool.openvex.json).
-          # Gate stays HARD (exit-code 1).
-          trivyignores: components/da-tools/.trivyignore.yaml
+      # Trivy for the per-platform release scan (#3898), which runs INSIDE the
+      # image publish step below (release_publish.py image): every platform of
+      # the candidate index, by its own digest, before anything is signed or
+      # tagged. sha256-pinned; the publish refuses any other trivy version.
+      - name: Install Trivy (pinned, for the publish step's scan)
+        run: bash .devcontainer/install-trivy.sh
 
       # #3258: EXECUTE the candidate before it is signed or promoted. Trivy
       # reads the image's packages; nothing else in this release runs it, and
       # the PR-time build stubs tools/ and the Go binaries. So an entrypoint
       # that no longer matches COMMAND_MAP, a missing dependency, or an image
       # uid that cannot read mounted files would otherwise reach a customer's
-      # pipeline first. Same digest as Trivy and promotion (amd64 slice).
+      # pipeline first. Same digest as the scan and promotion (amd64 slice;
+      # it runs before the scan, which is inside the publish step).
       # tests/ops/test_release_da_tools_smoke.py pins this step's place.
       - name: Smoke-test candidate image (#3258)
         env:
@@ -738,19 +716,12 @@ jobs:
             --chart helm/da-portal \
             --tgz .build/da-portal-${{ steps.version.outputs.VERSION }}.tgz
 
-      # PRE-publish hard gate on the candidate digest (#1278).
-      - name: Scan image with Trivy
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          # Trivy binary pinned (the action's own default moves with every
-          # action bump). Same version as Makefile TRIVY_VERSION and
-          # .devcontainer/install-trivy.sh — tests/shared/test_toolchain_pin_parity.py.
-          version: v0.74.0
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/da-portal@${{ steps.build.outputs.digest }}
-          format: table
-          exit-code: 1
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
+      # Trivy for the per-platform release scan (#3898), which runs INSIDE the
+      # image publish step below (release_publish.py image): every platform of
+      # the candidate index, by its own digest, before anything is signed or
+      # tagged. sha256-pinned; the publish refuses any other trivy version.
+      - name: Install Trivy (pinned, for the publish step's scan)
+        run: bash .devcontainer/install-trivy.sh
 
       # #3848 fail-fast: a chart version already published with other content
       # fails the job here, before the image is published. Not the gate — the
@@ -892,28 +863,12 @@ jobs:
       - name: Verify multi-arch manifest (#463)
         run: bash scripts/ops/verify_multiarch.sh ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/recipe-preview@${{ steps.build.outputs.digest }}
 
-      # --- Security scan (PRE-publish hard gate on the candidate digest; #1278) ---
-      - name: Scan image with Trivy
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          # Trivy binary pinned (the action's own default moves with every
-          # action bump). Same version as Makefile TRIVY_VERSION and
-          # .devcontainer/install-trivy.sh — tests/shared/test_toolchain_pin_parity.py.
-          version: v0.74.0
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/recipe-preview@${{ steps.build.outputs.digest }}
-          format: table
-          exit-code: 1
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          # Bundled-promtool (Prometheus) binary CVEs only — recipe-preview ships no
-          # first-party Go. ⛔ WHICH ids are waived, on what evidence and until when is
-          # deliberately NOT summarised here — read the register. A prose summary of
-          # it has nothing asserting it, and the one that used to sit here had gone
-          # stale against a register that was rewritten under it. Evidence +
-          # governance: .trivyignore.yaml + promtool.openvex.json in
-          # components/recipe-preview/. Gate stays HARD (exit-code 1) — only the
-          # register's entries are waived.
-          trivyignores: components/recipe-preview/.trivyignore.yaml
+      # Trivy for the per-platform release scan (#3898), which runs INSIDE the
+      # image publish step below (release_publish.py image): every platform of
+      # the candidate index, by its own digest, before anything is signed or
+      # tagged. sha256-pinned; the publish refuses any other trivy version.
+      - name: Install Trivy (pinned, for the publish step's scan)
+        run: bash .devcontainer/install-trivy.sh
 
       # ⛔ #3848: the ONLY step that writes this image's release tags. The check
       # lives inside the publish (scripts/tools/dx/release_publish.py), so it
@@ -1080,19 +1035,12 @@ jobs:
             --chart helm/tenant-api \
             --tgz .build/tenant-api-${{ steps.version.outputs.VERSION }}.tgz
 
-      # --- Security scan (PRE-publish hard gate on the candidate digest; #1278) ---
-      - name: Scan image with Trivy
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          # Trivy binary pinned (the action's own default moves with every
-          # action bump). Same version as Makefile TRIVY_VERSION and
-          # .devcontainer/install-trivy.sh — tests/shared/test_toolchain_pin_parity.py.
-          version: v0.74.0
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/tenant-api@${{ steps.build.outputs.digest }}
-          format: table
-          exit-code: 1
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
+      # Trivy for the per-platform release scan (#3898), which runs INSIDE the
+      # image publish step below (release_publish.py image): every platform of
+      # the candidate index, by its own digest, before anything is signed or
+      # tagged. sha256-pinned; the publish refuses any other trivy version.
+      - name: Install Trivy (pinned, for the publish step's scan)
+        run: bash .devcontainer/install-trivy.sh
 
       # #3848 fail-fast: a chart version already published with other content
       # fails the job here, before the image is published. Not the gate — the

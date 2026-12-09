@@ -2,6 +2,9 @@
 # Dev-container Trivy install — pinned to the SAME version every CI Trivy scan
 # runs (the `version:` input of each aquasecurity/trivy-action step in
 # .github/workflows/**) and that `make trivy-scan-all` (pre-tag) checks for.
+# release.yaml installs Trivy with THIS script, and the release scan
+# (scripts/tools/dx/release_publish.py image, #3898) reads TRIVY_VERSION from
+# here and refuses any other trivy on PATH.
 #
 # What this codifies away: the container had no trivy at all, so `make pre-tag`
 # scanned with whatever the host happened to have on PATH — or nothing — while

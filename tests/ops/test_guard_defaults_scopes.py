@@ -1283,3 +1283,22 @@ def test_the_workflow_note_names_all_three_files():
     note = _WORKFLOW.read_text(encoding="utf-8")
     for rel in _THREE:
         assert Path(rel).name in note, rel
+
+
+def test_echo_shows_the_rows_filtered_and_leaves_the_document_alone():
+    """#4626: `--echo` writes the same rows to stderr through the output
+    filter (a person reads them in the CI log); stdout stays the document,
+    byte for byte what it is without the flag (`##[` and NEL are TSV)."""
+    path = "x##[error]forged\u0085/_defaults.yaml"
+    env = {**os.environ, "GITHUB_ACTIONS": "true", "PYTHONIOENCODING": "utf-8"}
+    runs = [subprocess.run([sys.executable, str(_REPO / "scripts" / "ops" / "guard_defaults_scopes.py"),
+                            *flags, "--null", "-"],
+                           input=(path + "\0").encode("utf-8"), capture_output=True,
+                           env=env, timeout=60, check=False)
+            for flags in ((), ("--echo",))]
+    plain, echoed = runs
+    assert plain.returncode == echoed.returncode == 0, (plain.stderr, echoed.stderr)
+    assert echoed.stdout == plain.stdout == f"unmanaged\t{path}\n".encode("utf-8")
+    assert plain.stderr == b""
+    shown = echoed.stderr.decode("utf-8")
+    assert shown == "unmanaged\tx##​[error]forged?/_defaults.yaml\n", shown
