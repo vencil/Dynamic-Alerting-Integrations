@@ -745,11 +745,12 @@ _EXPECTED_GL_JOBS = {
     "validate-config", "lint-custom-rules", "blast-radius", "apply",
 }
 
-# #4477: `--deploy helm` ships conf.d as ConfigMap shards, in two more jobs —
-# `split-config` (da-tools, read-only) and `apply-shards` (kubectl, a cluster
-# write under `environment:`) — because no one image carries da-tools,
-# kubectl and helm.
-_GL_HELM_SHARD_JOBS = {"split-config", "apply-shards"}
+# #4477: `--deploy helm` ships conf.d as ConfigMap shards, in three more jobs —
+# `split-config` (da-tools, read-only), `check-chart` (helm, render only; #4570:
+# asks the pinned chart before any shard is written) and `apply-shards`
+# (kubectl, a cluster write under `environment:`) — because no one image
+# carries da-tools, kubectl and helm.
+_GL_HELM_SHARD_JOBS = {"split-config", "check-chart", "apply-shards"}
 
 
 def _expected_gl_jobs(deploy: str) -> set[str]:
@@ -802,6 +803,7 @@ _EXPECTED_GL_JOB_STAGES = {
     "apply": "apply",
     # #4477, `--deploy helm` only.
     "split-config": "apply",
+    "check-chart": "apply",
     "apply-shards": "apply",
 }
 
@@ -841,7 +843,9 @@ def _expected_gl_job_rules(deploy: str) -> dict:
     ],
     # #4477: read-only (no cluster credentials), so not manual — but the
     # default branch only, the one branch `apply-shards` can run on.
-    **({"split-config": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}]}
+    **({"split-config": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}],
+        # #4570: render only, so not manual either.
+        "check-chart": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}]}
        if deploy == "helm" else {}),
     }
 
@@ -4315,10 +4319,15 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
             'exit "$rc"',
         ],
         "apply-shards": [
+            'if [ ! -f ".build/threshold-config/configmaps.yaml" ]; then',
+            'echo "ERROR: .build/threshold-config/configmaps.yaml is not here. split-config writes it as an artifact that GitLab keeps for 1 week: this job was started after that, or split-config did not pass. Run a new pipeline on the default branch and start apply-shards from it." >&2',
+            'exit 1',
+            'fi',
             'kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml"',
             'kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml"',
         ],
-        "apply": [
+        # #4570: the chart probe runs before `apply-shards`, in its own job.
+        "check-chart": [
             f'rendered="$(helm template threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -n "$MONITORING_NS" --set \'thresholdConfig.configMaps={{da-probe-shard}}\')" || {{',
             f'echo "ERROR: could not render chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above." >&2',
             'exit 1',
@@ -4328,6 +4337,12 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
             f'*) echo "ERROR: chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release." >&2',
             'exit 1 ;;',
             'esac',
+        ],
+        "apply": [
+            'if [ ! -f ".build/threshold-config/values.yaml" ]; then',
+            'echo "ERROR: .build/threshold-config/values.yaml is not here. split-config writes it as an artifact that GitLab keeps for 1 week: this job was started after that, or split-config did not pass. Run a new pipeline on the default branch and start apply-shards from it." >&2',
+            'exit 1',
+            'fi',
             f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f ".build/threshold-config/values.yaml" -n $MONITORING_NS --wait --timeout 5m',
         ],
     },

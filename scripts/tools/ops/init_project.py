@@ -1044,6 +1044,91 @@ def _github_split_too_old_lines(indent: str) -> str:
     return '\n'.join(indent + line for line in _split_too_old_lines('::error::'))
 
 
+def _github_split_check_step(deploy_method: str, indent: str) -> str:
+    """#4570: the validate job's step that runs `confd-split` on CONFIG_DIR
+    into a throwaway directory, or '' for a deploy that ships no shards.
+
+    The apply stage is the first to split, and it runs after merge: a path
+    that cannot be a ConfigMap key, or a file over 512 KiB, was refused only
+    once it had landed. This step asks the same command on every PR, so the
+    refusal comes before merge. The kustomize deploy's twin is
+    `_github_kustomize_drift_step`; a suffix of the line before it, as that.
+    """
+    if deploy_method != 'helm':
+        return ''
+    lines = [
+        '',
+        '- name: Refuse a conf.d the apply stage cannot split into ConfigMaps',
+        '  run: |',
+        '    # The apply stage ships conf.d as ConfigMap shards (issue 4477). A path',
+        '    # that cannot be a ConfigMap key, or one file over 512 KiB, is refused',
+        '    # here, before merge, by the same command; nothing is applied.',
+        '    out="$(mktemp -d)"',
+        '    err="$(mktemp)"',
+        '    # --user: the image runs as nonroot and must write into $out.',
+        '    # DA_LANG=en: the too-old check below matches da-tools\' English message.',
+        '    rc=0',
+        '    docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en \\',
+        '      -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\',
+        '      -v "$out:/data/out" \\',
+        '      ${{ env.DA_TOOLS_IMAGE }} \\',
+        '      guard confd-split --config-dir /data/conf.d --out-dir /data/out 2>"$err" || rc=$?',
+        '    cat "$err" >&2',
+        *('    ' + line for line in _split_too_old_lines('::error::')),
+        '    exit "$rc"',
+    ]
+    return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
+
+
+def _gitlab_split_check_line(deploy_method: str, indent: str) -> str:
+    """#4570: the GitLab twin of `_github_split_check_step` — one more
+    `script:` item of `validate-config`, or '' for a deploy that ships no
+    shards. A suffix of the line before it, as `_gitlab_kustomize_drift_line`."""
+    if deploy_method != 'helm':
+        return ''
+    lines = [
+        '# The apply stage ships conf.d as ConfigMap shards (issue 4477): refuse a',
+        '# path that cannot be a ConfigMap key, or one file over 512 KiB, before merge.',
+        '- |',
+        '  out="$(mktemp -d)"',
+        '  err="$(mktemp)"',
+        '  set +e',
+        '  # DA_LANG=en: the too-old check below matches da-tools\' English message.',
+        '  DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir "$out" 2>"$err"',
+        '  rc=$?',
+        '  set -e',
+        '  cat "$err" >&2',
+        *('  ' + line for line in _split_too_old_lines('ERROR: ')),
+        '  exit "$rc"',
+    ]
+    return '\n' + '\n'.join(indent + line for line in lines)
+
+
+#: How long GitLab keeps `split-config`'s shards; `apply-shards` is started by
+#: hand, so the guard below names this when it finds them gone.
+_SHARD_ARTIFACT_EXPIRY = '1 week'
+
+
+def _gitlab_shard_artifact_guard(path: str) -> str:
+    """#4570: one `script:` item (at column 0) that refuses to go on when
+    *path*, an artifact of `split-config`, is not in the job's checkout.
+
+    `apply-shards` is started by hand: started after the artifacts expired,
+    kubectl would answer only that the file does not exist, which does not
+    say why or what to do. The expiry named is the one `split-config` sets.
+    """
+    return '\n'.join([
+        '- |',
+        f'  if [ ! -f "{path}" ]; then',
+        f'    echo "ERROR: {path} is not here. split-config writes it as an artifact '
+        f'that GitLab keeps for {_SHARD_ARTIFACT_EXPIRY}: this job was started after '
+        'that, or split-config did not pass. Run a new pipeline on the default branch '
+        'and start apply-shards from it." >&2',
+        '    exit 1',
+        '  fi',
+    ])
+
+
 def _chart_probe_lines(indent: str, github: bool) -> str:
     """Refuse a pinned chart that does not mount `thresholdConfig.configMaps`.
 
@@ -1826,8 +1911,11 @@ def _gen_github_actions(
         # twice (validate-config and generate-routes), one rendering.
         policy_prelude=_github_policy_prelude(' ' * 10),
         # #4266: validate's steps sit at column 6 after dedent.
+        # #4570: the helm deploy's twin, also at column 6; at most one of
+        # the two is non-empty.
         kustomize_drift_step=_github_kustomize_drift_step(
-            deploy_method, ' ' * 6, _offset_path(offset, 'kustomize/base')),
+            deploy_method, ' ' * 6, _offset_path(offset, 'kustomize/base'))
+        + _github_split_check_step(deploy_method, ' ' * 6),
     )
 
 
@@ -1913,9 +2001,10 @@ def _build_gitlab_apply_stage(
     # issue 4477 (ADR-042): CONFIG_DIR is what deploys. `split-config` turns it into
     # immutable ConfigMap shards and a values file naming them; `apply-shards`
     # applies the shards; `apply` installs the chart, which mounts exactly the
-    # names that file lists. Three jobs because no one image carries da-tools,
-    # kubectl and helm. `apply-shards` is the one you start by hand; `apply`
-    # follows it.
+    # names that file lists. `check-chart` asks the pinned chart whether it
+    # mounts that list BEFORE any shard is written, so a refused chart leaves
+    # nothing behind. Four jobs because no one image carries da-tools, kubectl
+    # and helm. `apply-shards` is the one you start by hand; `apply` follows it.
     split-config:
       stage: apply
       image:
@@ -1940,7 +2029,20 @@ def _build_gitlab_apply_stage(
       artifacts:
         paths:
           - {shard_out}/
-        expire_in: 1 week
+        expire_in: {shard_expiry}
+
+    check-chart:
+      stage: apply
+      image:
+        name: ${image_var}
+        # ⛔ Load-bearing — see `apply` below.
+        entrypoint: [""]
+      # No cluster credentials: it only renders the chart.
+      rules:
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      script:
+        - |
+    {chart_probe}
 
     apply-shards:
       stage: apply
@@ -1948,7 +2050,7 @@ def _build_gitlab_apply_stage(
         name: ${kubectl_var}
         # ⛔ Load-bearing — see `apply` below.
         entrypoint: [""]
-      needs: [split-config]
+      needs: [split-config, check-chart]
       environment:
         name: production
       rules:
@@ -1971,6 +2073,7 @@ def _build_gitlab_apply_stage(
         - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
           when: manual
       script:
+    {manifest_guard}
         # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
         # client-side apply can copy into its annotation.
         - kubectl apply --server-side --force-conflicts --dry-run=server -f "{shard_out}/configmaps.yaml"
@@ -1994,8 +2097,7 @@ def _build_gitlab_apply_stage(
       rules:
         - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       script:
-        - |
-    {chart_probe}
+    {values_guard}
         # The second -f lists the shards (`thresholdConfig.configMaps`); the
         # first carries your other chart values and no tenant config.
         - |
@@ -2015,6 +2117,11 @@ def _build_gitlab_apply_stage(
                   shard_out=_SHARD_OUT_REL,
                   too_old='\n'.join(' ' * 6 + line for line in
                                      _split_too_old_lines('ERROR: ')),
+                  shard_expiry=_SHARD_ARTIFACT_EXPIRY,
+                  manifest_guard=textwrap.indent(_gitlab_shard_artifact_guard(
+                      f'{_SHARD_OUT_REL}/configmaps.yaml'), ' ' * 4),
+                  values_guard=textwrap.indent(_gitlab_shard_artifact_guard(
+                      f'{_SHARD_OUT_REL}/values.yaml'), ' ' * 4),
                   chart_probe=_chart_probe_lines(' ' * 6, github=False))
 
     else:
@@ -2944,8 +3051,11 @@ def _gen_gitlab_ci(
         # twice (validate-config and blast-radius), one rendering.
         policy_prelude=_gitlab_policy_prelude(' ' * 6),
         # #4266: `script:` items sit at column 4 after dedent.
+        # #4570: the helm deploy's twin, also at column 4; at most one of
+        # the two is non-empty.
         kustomize_drift_line=_gitlab_kustomize_drift_line(
-            deploy_method, ' ' * 4, _offset_path(offset, 'kustomize/base')),
+            deploy_method, ' ' * 4, _offset_path(offset, 'kustomize/base'))
+        + _gitlab_split_check_line(deploy_method, ' ' * 4),
     )
 
 

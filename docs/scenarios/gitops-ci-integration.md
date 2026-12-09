@@ -373,9 +373,11 @@ helm upgrade --install threshold-exporter \
   -n monitoring --wait --timeout 5m
 ```
 
-第二個 `-f` 是切分片時寫出的 `thresholdConfig.configMaps`。GitHub workflow 在同一個 apply job 裡做完（切分片那一步以 `docker run` 執行 `DA_TOOLS_IMAGE`）。GitLab pipeline 拆成三個 job，因為沒有一個映像同時帶 da-tools、kubectl 與 helm：`split-config`（`DA_TOOLS_IMAGE`，不碰叢集，預設分支上自動跑）→ `apply-shards`（`DA_KUBECTL_IMAGE`，你手動按的那一個）→ `apply`（`DA_HELM_IMAGE`，接在 `apply-shards` 之後自動跑）。
+第二個 `-f` 是切分片時寫出的 `thresholdConfig.configMaps`。GitHub workflow 在同一個 apply job 裡做完（切分片那一步以 `docker run` 執行 `DA_TOOLS_IMAGE`）。GitLab pipeline 拆成四個 job，因為沒有一個映像同時帶 da-tools、kubectl 與 helm：`split-config`（`DA_TOOLS_IMAGE`，不碰叢集，預設分支上自動跑）與 `check-chart`（`DA_HELM_IMAGE`，只渲染 chart、不碰叢集，見下方 ⛔）→ `apply-shards`（`DA_KUBECTL_IMAGE`，你手動按的那一個，兩者都過了才能按）→ `apply`（`DA_HELM_IMAGE`，接在 `apply-shards` 之後自動跑）。切片是 `split-config` 的 artifacts，GitLab 保留一週；超過一週才按 `apply-shards` 時，它會說明檔案已過期，請在預設分支重跑 pipeline 再按。
 
-⛔ **pipeline 釘住的 chart 必須認得 `thresholdConfig.configMaps`。** 已發布的 chart 2.9.0 沒有 values schema，也不認得這個 key：它會默默忽略清單，改從 `thresholdConfig.tenants` 渲染自己的 ConfigMap，而那裡現在是空的——所有租戶的門檻值都會消失，且不報錯。所以 apply 在 `helm upgrade` 之前先用 `helm template` 試渲染：chart 沒有掛上清單裡的名稱，就以 exit 1 失敗並點名 chart 版本。下一個 chart 發布之前，釘住的 2.9.0 會被這一步擋下。 <!-- image-caveat: v2.9.0 -->
+PR（GitLab 的 merge request）階段的驗證也以同一個 `confd-split` 試切一次，輸出寫到暫存目錄、不套用：路徑做不成 ConfigMap key、或單一檔案超過 512 KiB 的 conf.d，在 merge 之前就擋下。
+
+⛔ **pipeline 釘住的 chart 必須認得 `thresholdConfig.configMaps`。** 已發布的 chart 2.9.0 沒有 values schema，也不認得這個 key：它會默默忽略清單，改從 `thresholdConfig.tenants` 渲染自己的 ConfigMap，而那裡現在是空的——所有租戶的門檻值都會消失，且不報錯。所以在寫入任何切片之前，先用 `helm template` 試渲染（GitHub 在 apply job 裡、GitLab 是 `check-chart`）：chart 沒有掛上清單裡的名稱，就以 exit 1 失敗並點名 chart 版本。下一個 chart 發布之前，釘住的 2.9.0 會被這一步擋下。 <!-- image-caveat: v2.9.0 -->
 
 ⚠️ `DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split`（v2.9.0 映像就沒有）時，切分片那一步失敗並點名映像。 <!-- image-caveat: v2.9.0 -->
 
