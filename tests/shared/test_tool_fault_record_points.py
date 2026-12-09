@@ -14,9 +14,14 @@
 （``resolve_binary``、``DISPATCHER``、``da_read_binary`` …）。
 
 已知盲點（構造上如此）：程式路徑由參數傳進來、函式裡完全不提程式名的
-執行（``_lib_consumer_read._invoke`` 本身），本檔看不見；``_lib_godispatch``
-的通用轉送（``_lib_compat.relay_child``）只因 docstring 提到程式名才被撈到，列在豁免；前者是執行函式，另以結構斷言守住它仍在、仍記錄。述詞也會撈到
-執行別的程式、只是訊息提到 da-guard 的函式——那些列在豁免裡並寫明。
+執行，本檔看不見：
+- ``_lib_consumer_read._invoke`` 本身——它是執行函式，另以結構斷言守住它仍在、
+  仍記錄。
+- ``_lib_godispatch`` 的通用轉送（``dispatch`` → ``_lib_compat.relay_child``），
+  以及任何呼叫它們的地方：自己不呼叫 ``subprocess`` 的函式不會被撈到。
+  ``relay_child`` 本身只因 docstring 提到程式名才被撈到，列在豁免；豁免不代表
+  這一類有人在看。
+述詞也會撈到執行別的程式、只是訊息提到 da-guard 的函式——那些列在豁免裡並寫明。
 服務判定實際走到哪些 (程式, 子指令)，由
 ``tests/ops/test_gsvc_tool_fault_matrix.py`` 的故障注入矩陣回答。
 """
