@@ -298,6 +298,16 @@ packs:
         digest: sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
         flags: ["--", --prometheus.endpoint=/metrics, --prometheus.port=9363]
         states: [serving]
+    unchecked_alternatives:
+      - metric: ClickHouseAsyncMetrics_TCPSecureRejectedConnections
+        reason: >-
+          TLS 埠（tcp_port_secure）的被拒數；25.8.33.6 的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics 不輸出（#4660）
+      - metric: ClickHouseAsyncMetrics_HTTPSecureRejectedConnections
+        reason: >-
+          TLS 埠（https_port）的被拒數；25.8.33.6 的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics 不輸出（#4660）
+      - metric: ClickHouseAsyncMetrics_InterserverSecureRejectedConnections
+        reason: >-
+          TLS 埠（interserver_https_port）的被拒數；25.8.33.6 的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics 不輸出（#4660）
   kafka:
     display: Apache Kafka (danielqsj/kafka-exporter)
     exporter: danielqsj/kafka-exporter

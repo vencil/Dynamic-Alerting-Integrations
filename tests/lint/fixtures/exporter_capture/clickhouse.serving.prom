@@ -13,3 +13,21 @@ ClickHouseAsyncMetrics_MaxPartCountForPartition 0
 # HELP ClickHouseAsyncMetrics_ReplicasMaxQueueSize Maximum queue size (in the number of operations like get, merge) across Replicated tables.
 # TYPE ClickHouseAsyncMetrics_ReplicasMaxQueueSize gauge
 ClickHouseAsyncMetrics_ReplicasMaxQueueSize 0
+# HELP ClickHouseAsyncMetrics_TCPRejectedConnections Number of rejected connections for the TCP protocol (without TLS).
+# TYPE ClickHouseAsyncMetrics_TCPRejectedConnections gauge
+ClickHouseAsyncMetrics_TCPRejectedConnections 0
+# HELP ClickHouseAsyncMetrics_HTTPRejectedConnections Number of rejected connections for the HTTP interface (without TLS).
+# TYPE ClickHouseAsyncMetrics_HTTPRejectedConnections gauge
+ClickHouseAsyncMetrics_HTTPRejectedConnections 0
+# HELP ClickHouseAsyncMetrics_MySQLRejectedConnections Number of rejected connections for the MySQL compatibility protocol.
+# TYPE ClickHouseAsyncMetrics_MySQLRejectedConnections gauge
+ClickHouseAsyncMetrics_MySQLRejectedConnections 0
+# HELP ClickHouseAsyncMetrics_PostgreSQLRejectedConnections Number of rejected connections for the PostgreSQL compatibility protocol.
+# TYPE ClickHouseAsyncMetrics_PostgreSQLRejectedConnections gauge
+ClickHouseAsyncMetrics_PostgreSQLRejectedConnections 0
+# HELP ClickHouseAsyncMetrics_InterserverRejectedConnections Number of rejected connections for the replicas communication protocol (without TLS).
+# TYPE ClickHouseAsyncMetrics_InterserverRejectedConnections gauge
+ClickHouseAsyncMetrics_InterserverRejectedConnections 0
+# HELP ClickHouseProfileEvents_RejectedInserts Number of times the INSERT of a block to a MergeTree table was rejected with 'Too many parts' exception due to high number of active data parts for partition.
+# TYPE ClickHouseProfileEvents_RejectedInserts counter
+ClickHouseProfileEvents_RejectedInserts 0

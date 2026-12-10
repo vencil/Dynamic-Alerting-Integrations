@@ -18,7 +18,7 @@
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 155,
+  "tenantAlertRules": 157,
   "declaredKeys": {
     "mariadb": [
       {
@@ -569,8 +569,8 @@
       "category": "database",
       "exporter": "built-in /metrics",
       "configMap": "prometheus-rules-clickhouse",
-      "recordingRules": 10,
-      "alertRules": 7,
+      "recordingRules": 12,
+      "alertRules": 9,
       "required": false,
       "defaults": {},
       "metrics": [
