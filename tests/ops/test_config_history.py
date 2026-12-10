@@ -1550,3 +1550,22 @@ def test_an_index_the_writer_cannot_replace_is_written_in_place_with_a_warn(tmp_
     assert 'WARN' in r.stderr
     assert os.stat(index).st_ino == os.stat(other).st_ino
     assert len(json.loads(other.read_text(encoding='utf-8'))) == 2
+
+
+def test_a_snapshot_directory_left_by_a_failed_run_is_not_reused(tmp_path):
+    """#4072: a snap-N/ the index does not list (a snapshot that failed after
+    its copies) used to be written into, keeping the earlier run's files
+    beside this run's."""
+    confd, shard, run = _history_tree(tmp_path, 1)
+    orphan = tmp_path / '.da-history' / 'snap-2'
+    orphan.mkdir()
+    (orphan / 't2.yaml').write_text('tenants:\n  t2: {}\n', encoding='utf-8')
+    index = tmp_path / '.da-history' / 'history.json'
+    before = index.read_bytes()
+    with shard.open('a', encoding='utf-8') as fh:
+        fh.write('# changed\n')
+    r = run('snapshot', '-m', 'next')
+    assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
+    assert 'snap-2' in r.stderr and 'Traceback' not in r.stderr, r.stderr
+    assert index.read_bytes() == before
+    assert sorted(p.name for p in orphan.iterdir()) == ['t2.yaml']

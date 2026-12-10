@@ -824,6 +824,22 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    # #4054: only the draft mode writes -o. Every other mode used to take
+    # it and write nothing there — rc 0 and no file, the shape #1650 closed
+    # in generate-routes.
+    if args.output is not None:
+        mode = next((name for name, on in (
+            ("--check-consumed", args.check_consumed),
+            ("--assemble", args.assemble),
+            ("--fragments", args.fragments is not None),
+            ("--lint", args.lint is not None),
+            ("--check", args.check)) if on), None)
+        if mode is not None:
+            print(f"ERROR: -o/--output is not read by {mode}: only the draft "
+                  f"mode (no mode flag) writes it; drop -o, or redirect "
+                  f"standard output", file=sys.stderr)
+            return EXIT_CALLER_ERROR
+
     if args.check_consumed:
         return check_fragments_consumed(Path(__file__).resolve().parents[3])
 

@@ -218,6 +218,20 @@ def cmd_snapshot(config_dir, message=None):
         # batch made it (#4250); the batch would name the copy inside it.
         raise OutputWriteError(snap_dir, OSError(errno.EEXIST, os.strerror(errno.EEXIST)),
                                flag="--config-dir", action="create directory")
+    stale = (sorted(set(os.listdir(snap_dir)) - {f['name'] for f in files})
+             if os.path.isdir(snap_dir) else [])
+    if stale:
+        # #4072: the index has no entry with this id, so what is in snap-N/
+        # was left by a snapshot that failed before its index was written.
+        # A name this snapshot writes is replaced; one it does not would stay
+        # beside this run's copies — a file the index says is not there.
+        # Nothing is written.
+        raise OutputWriteError(snap_dir, OSError(
+            errno.EEXIST, f"holds {', '.join(safe_label(n) for n in stale)}, which "
+                          f"this snapshot does not write (left by a snapshot that "
+                          f"did not finish); move or remove the directory and "
+                          f"take the snapshot again"),
+            flag="--config-dir", action="create directory", previous_kept=True)
     history.append(entry)
     _save_history(config_dir, history, [(snap_dir / f['name'], f['content']) for f in files])
 

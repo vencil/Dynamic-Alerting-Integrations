@@ -851,3 +851,46 @@ def test_write_repo_artifact_takes_bytes_with_the_checkout_mode(tmp_path):
     write_repo_artifact(target, _RAW)
     assert target.read_bytes() == _RAW
     assert target.stat().st_mode & 0o777 == 0o755
+
+
+class TestAtomicOnlyReportsWhatFailed:
+    """#4047: the atomic-only path's three defects."""
+
+    def test_the_errno_is_the_failures_own(self, mod, tmp_path):
+        missing = tmp_path / "nodir" / "x.yml"
+        with pytest.raises(OSError) as exc:
+            mod.atomic_write_text(missing, NEW, atomic_only=True)
+        assert exc.value.errno == errno.ENOENT, str(exc.value)
+        assert "(errno 1)" not in str(exc.value)
+
+    @pytest.mark.parametrize("atomic_only", [True, False])
+    def test_a_trailing_separator_names_a_directory(self, mod, tmp_path, atomic_only):
+        with pytest.raises(OSError) as exc:
+            mod.atomic_write_text(str(tmp_path / "new.yml") + os.sep, NEW,
+                                  atomic_only=atomic_only)
+        assert exc.value.errno == errno.EISDIR, str(exc.value)
+        assert list(tmp_path.iterdir()) == []
+
+    @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs here")
+    def test_a_fifo_is_refused_not_written_in_place(self, mod, tmp_path):
+        fifo = tmp_path / "out.yml"
+        os.mkfifo(fifo)
+        # No reader: the in-place write this used to fall back to would
+        # block on it. Run in a child with a deadline so a regression fails
+        # instead of hanging the suite.
+        import subprocess
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); "
+                "import _lib_atomic_write as m\n"
+                "try:\n"
+                "    m.atomic_write_text(sys.argv[2], 'x', atomic_only=True)\n"
+                "except OSError as e:\n"
+                "    print(e); sys.exit(2)\n")
+        tools = Path(_SCRIPT).resolve().parent
+        try:
+            r = subprocess.run([sys.executable, "-c", code, str(tools), str(fifo)],
+                               capture_output=True, text=True, encoding="utf-8", timeout=20, check=False)
+        except subprocess.TimeoutExpired:
+            pytest.fail("atomic_only wrote into the FIFO in place (blocked)")
+        assert r.returncode == 2, (r.stdout, r.stderr)
+        assert "not a regular file" in r.stdout, r.stdout
+        assert stat.S_ISFIFO(os.stat(fifo).st_mode)
