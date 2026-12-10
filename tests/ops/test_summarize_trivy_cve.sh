@@ -139,4 +139,18 @@ bash "$SCRIPT" imgA >/dev/null
 if grep -q '🔕' frag-imgA.txt; then fail "case11 waiver line without a register"; fi
 echo "ok: case11 (no register → no line)"
 
+# --- Case 12: an entry past expired_at is no longer waived (Trivy reports it again),
+#     so it must not be counted as waived; quoted dates count the same ---
+TRIVY_WAIVER_REGISTER=reg.yaml WAIVER_TODAY=2027-04-01 bash "$SCRIPT" imgA >/dev/null
+grep -q '^🔕 \*\*imgA\*\* — 1 CVE ID(s) waived by `reg.yaml`, earliest expiry 2027-06-08' frag-imgA.txt \
+  || fail "case12 expired entry still counted as waived: $(grep '🔕' frag-imgA.txt || echo none)"
+grep -q '^⏰ \*\*imgA\*\* — 1 waiver entr(y/ies) in `reg.yaml` past expired_at' frag-imgA.txt \
+  || fail "case12 missing expired line"
+TRIVY_WAIVER_REGISTER=reg.yaml WAIVER_TODAY=2028-01-01 bash "$SCRIPT" imgA >/dev/null
+if grep -q '🔕' frag-imgA.txt; then fail "case12 all-expired register still claims a waiver"; fi
+sed "s/expired_at: 2027-03-01/expired_at: '2027-03-01'/" reg.yaml > regq.yaml
+TRIVY_WAIVER_REGISTER=regq.yaml bash "$SCRIPT" imgA >/dev/null
+grep -q 'earliest expiry 2027-03-01' frag-imgA.txt || fail "case12 quoted date not read"
+echo "ok: case12 (expired split out, quoted date read)"
+
 echo "PASS: all summarize_trivy_cve.sh cases"

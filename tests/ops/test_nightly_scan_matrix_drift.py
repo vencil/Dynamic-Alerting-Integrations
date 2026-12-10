@@ -1596,6 +1596,11 @@ def test_summarizer_names_the_register_its_trivy_step_applied() -> None:
             f"{len(trivy)} and {len(summ)} — the pairing below would be ambiguous")
         applied = str((trivy[0].get("with") or {}).get("trivyignores") or "")
         named = str((summ[0].get("env") or {}).get("TRIVY_WAIVER_REGISTER") or "")
+        # The `run:` line can override `env:` (`TRIVY_WAIVER_REGISTER= bash …`)
+        # and silently drop the waiver line; only `env:` may set it.
+        assert "TRIVY_WAIVER_REGISTER" not in str(summ[0].get("run", "")), (
+            f"{job_name}: the summarizer's run: line sets TRIVY_WAIVER_REGISTER, "
+            "overriding the env: value this test pins")
         assert applied == named, (
             f"{job_name}: Trivy applies trivyignores {applied!r} but the summarizer "
             f"is told TRIVY_WAIVER_REGISTER {named!r}; they must be the same "
@@ -1604,6 +1609,39 @@ def test_summarizer_names_the_register_its_trivy_step_applied() -> None:
     assert sum(1 for _, has in checked if has) >= 2, (
         f"anti-vacuity: expected the self-built and third-party buckets to apply a "
         f"register, saw {checked}")
+
+
+def test_summarizer_waiver_count_equals_a_yaml_parse_of_each_register(tmp_path) -> None:
+    """The summarizer counts a register with grep (the runner has no YAML
+    parser it can rely on); this pins that count to a real parse, so an entry
+    written in another valid YAML shape cannot be silently dropped from the
+    reported number (#1243 review)."""
+    clean = tmp_path / "trivy-x.json"
+    clean.write_text('{"Results": []}', encoding="utf-8")
+    today = datetime.date.today()
+    for rel in sorted(_WAIVER_BINARY):
+        entries = yaml.safe_load((ROOT / rel).read_text(encoding="utf-8"))["vulnerabilities"]
+        dates = []
+        for e in entries:
+            when = e["expired_at"]
+            when = datetime.date.fromisoformat(when) if isinstance(when, str) else when
+            dates.append(when)
+        active = sorted(d for d in dates if d >= today)
+        proc = subprocess.run(
+            ["bash", str(ROOT / "scripts/ops/summarize_trivy_cve.sh"), "x", str(clean)],
+            cwd=tmp_path, capture_output=True, encoding="utf-8", timeout=60,
+            env={**os.environ, "TRIVY_WAIVER_REGISTER": str(ROOT / rel),
+                 "WAIVER_TODAY": today.isoformat()},
+        )
+        assert proc.returncode == 0, proc.stderr
+        frag = (tmp_path / "frag-x.txt").read_text(encoding="utf-8")
+        m = re.search(r"— (\d+) CVE ID\(s\) waived by .*earliest expiry (\S+)", frag)
+        if active:
+            assert m and int(m.group(1)) == len(active) and m.group(2) == active[0].isoformat(), (
+                f"{rel}: YAML has {len(active)} active entries (earliest {active[0]}), "
+                f"the summarizer reported {m.groups() if m else None}")
+        else:
+            assert not m, f"{rel}: every entry expired, yet the summarizer reports a waiver"
 
 
 # The ONE path each register may waive: the bundled upstream release binary it

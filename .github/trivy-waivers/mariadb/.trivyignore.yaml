@@ -13,7 +13,8 @@
 # The owner is this directory's NAME, which must equal the nightly matrix entry
 # (`mariadb`); tests/ops/test_nightly_scan_matrix_drift.py derives it that way.
 # Waived entries stay visible: the summarizer prints a line per register into
-# the nightly issue body (scripts/ops/summarize_trivy_cve.sh).
+# the scan's step summary and the image's details in the nightly issue (an
+# auto-closed, all-clean issue body carries no details; scripts/ops/summarize_trivy_cve.sh).
 #
 # EVIDENCE and GOVERNANCE rules are the ones written in
 # components/recipe-preview/.trivyignore.yaml (two independent kinds of
@@ -222,7 +223,7 @@ vulnerabilities:
       itself is linked), on linux/amd64 and linux/arm64. Lever at expiry:
       re-pin mariadb once its gosu is built with a fixed Go, else re-run both
       checks before extending.
-    justification: vulnerable_code_not_present
+    justification: vulnerable_code_not_in_execute_path
     expired_at: 2027-06-08
   - id: CVE-2026-39836
     paths:
