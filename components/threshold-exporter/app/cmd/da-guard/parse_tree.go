@@ -350,7 +350,7 @@ func parseParseTreeFlags(args []string, errOut io.Writer) (*parseTreeFlags, erro
 			"JSON decoder may refuse (measured: Python 3.13's json raises RecursionError at 10,000\n"+
 			"nested arrays): a reader that cannot decode the document must treat the whole\n"+
 			"document as unusable, never a part of it as read.\n"+
-			"\"rendered_by\": for each readable `_` file, its platform carriers (defaults,\n"+
+			"\"rendered_by\": for each readable config file, its platform carriers (defaults,\n"+
 			"state_filters, optional_overrides, profiles, tenants, _routing_defaults,\n"+
 			"_routing_enforced, routing_profiles) and the renders a change to one there can\n"+
 			"alter; [] = read by nothing there; other keys are absent.\n\n"+

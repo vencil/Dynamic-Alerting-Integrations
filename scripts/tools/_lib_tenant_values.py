@@ -952,6 +952,27 @@ class KeyRefsTree(NamedTuple):
     stderr_lines: list[str]            # every non-empty line of da-guard's stderr, as written
 
 
+def key_refs_under(tree: KeyRefsTree, prefix: str) -> KeyRefsTree:
+    """The part of a root's `key-refs` answer under directory *prefix*
+    (root-relative, '/'), its paths relative to *prefix* (#2825) — the
+    exporter's verdicts left as the ROOT's run gave them. `key-refs` run on a
+    directory below the root judges it as a root (a subtree carrier's legal
+    value reads as a root default the exporter drops, and the references in
+    it go unlisted), as `parse-tree` would (`_lib_parse_tree.subtree_of`)."""
+    lead = prefix.rstrip("/") + "/"
+
+    def under(path: str) -> str | None:
+        return path[len(lead):] if path.startswith(lead) else None
+
+    return KeyRefsTree(
+        {m: [r._replace(file=under(r.file)) for r in refs if under(r.file) is not None]
+         for m, refs in tree.refs.items()},
+        [under(f) for f in tree.parse_failed if under(f) is not None],
+        [u._replace(file=under(u.file)) for u in tree.unreadable if under(u.file) is not None],
+        [u._replace(file=under(u.file)) for u in tree.unscanned if under(u.file) is not None],
+        tree.stderr_lines)
+
+
 class SeverityDedupProblem(NamedTuple):
     """A `_severity_dedup` value the exporter does not read (#3621), in the
     file and layer that writes it — Go's LayerValueProblem."""

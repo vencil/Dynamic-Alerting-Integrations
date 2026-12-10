@@ -415,3 +415,23 @@ def test_a_carrier_with_a_value_the_exporter_drops_is_refused_beside_an_unreadab
     with refuses("_defaults.yaml"):
         deprecate_rule.main()
     assert _bytes(conf_d) == before
+
+
+@pytest.mark.parametrize("via_link", [False, True], ids=["dir", "symlink"])
+def test_a_legacy_spelling_in_a_subtree_carrier_is_removed(tmp_path, da_guard_env, via_link):
+    """alias 表的舊名由 key-refs 回答；它對 conf.d 的 root 跑、再切到子樹（#2825）。
+    對子樹直接跑時，旁邊的 `[1]`（子樹載體合法、root 載體不收）讓它把載體判成讀不
+    進去、不列其中的引用 ⇒ 舊名原封不動卻回報下架完成。子樹以指向它的 symlink 給出
+    時，以真實路徑切。"""
+    conf_d = _tree(tmp_path, {
+        "_defaults.yaml": _DEFAULTS,
+        "team/_defaults.yaml": "defaults:\n  mysql_cpu: 70\n  other_metric: [1]\n",
+        "team/t2.yaml": "tenants:\n  t2:\n    disk_usage: '1'\n",
+    })
+    given = "team"
+    if via_link:
+        symlink_or_skip(conf_d / "team", conf_d / "teamlink")
+        given = "teamlink"
+    r = _run(conf_d, "--subtree", given, "--execute")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "mysql_cpu" not in (conf_d / "team" / "_defaults.yaml").read_text(encoding="utf-8")
