@@ -300,6 +300,10 @@ class OutputDirArg:
             raise argparse.ArgumentTypeError(
                 "'-' is standard output, and this flag takes a directory "
                 "(to write into a directory of that name, pass ./-)")
+        # #3798: the run's output-path record learns this directory, so a
+        # file under it that is this run's stdout is refused, not shared.
+        import _lib_exitcodes  # noqa: PLC0415  (#3798)
+        _lib_exitcodes.note_output_dir(os.path.realpath(value))
         return self.then(value) if self.then is not None else value
 
 

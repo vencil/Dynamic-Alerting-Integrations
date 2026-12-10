@@ -155,7 +155,9 @@ OUTPUT_ENTRY_POINTS: dict[str, tuple[str, ...]] = {
     # Not writers: they name the flag for a write made by other code — a raw
     # sink inside ``output_write``, the artifact's pre-read check.
     "names_flag_only": ("_lib_output.output_write", "_lib_output.check_repo_artifact",
-                        "_lib_output.check_writable_artifact"),
+                        "_lib_output.check_writable_artifact",
+                        # #3798: the refusal of a file this run already wrote.
+                        "_lib_output._refuse_written_twice"),
     # Call one of the above with the caller's ``flag``.
     "wrapper": ("_lib_io.write_onboard_hints", "_lib_yaml.write_yaml_crd"),
 }
@@ -199,6 +201,35 @@ def targets_stdout(path: str) -> bool:
         return _is_our_stdout(os.stat(path))
     except OSError:
         return False
+
+
+def _refuse_written_twice(path: str, st: Optional[os.stat_result],
+                          flag: Optional[str]) -> None:
+    """#3798: one run writes a file once. *st* (the target's stat, or None)
+    is a regular file this run already wrote as an output — under this
+    name or another — ⇒ :class:`OutputWriteError` naming *path*, before
+    anything is written: the second write would replace the first one's
+    content without a word, and the run would still end 0."""
+    if st is None or not stat.S_ISREG(st.st_mode):
+        return
+    other = _lib_exitcodes.written_output_file((st.st_dev, st.st_ino))
+    if other is not None:
+        raise OutputWriteError(path, OSError(
+            None, f"already written by this run (as {other}); two outputs of "
+                  f"one run cannot share a file"), flag=flag, previous_kept=True)
+
+
+def _record_written(path: str, st: Optional[os.stat_result]) -> None:
+    """Record the regular file *st* as written by this run (#3798)."""
+    if st is not None and stat.S_ISREG(st.st_mode):
+        _lib_exitcodes.claim_output_file((st.st_dev, st.st_ino), safe_label(path))
+
+
+def _under_output_dir(path: str) -> bool:
+    """Is *path* inside a directory a directory flag named this run (#4057)?"""
+    where = os.path.realpath(os.path.dirname(os.path.abspath(path)))
+    return any(where == d or where.startswith(d.rstrip(os.sep) + os.sep)
+               for d in _lib_exitcodes.output_dirs())
 
 
 class _StdoutSink(io.TextIOBase):
@@ -372,6 +403,16 @@ def open_operator_output(path: str, *, flag: Optional[str], mode: int = 0o600,
             # nothing is written — but nothing is known to measure after.
             pre, pre_known = None, False
             unresolvable = exc.errno in _UNRESOLVABLE
+        if path != STDOUT_PATH and _is_our_stdout(pre) and _under_output_dir(path):
+            # #4057: a file named under an output directory is the tool's
+            # choice, not the operator's choice of stdout — written through
+            # stdout, it would be mixed with what the tool prints there.
+            raise OutputWriteError(path, OSError(
+                None, "is this run's standard output, and a file in an output "
+                      "directory is never written through it (redirect stdout "
+                      "elsewhere)"), flag=flag, previous_kept=None)
+        if not append:
+            _refuse_written_twice(path, pre, flag)
         if path == STDOUT_PATH or _is_our_stdout(pre):
             claim_stdout(flag or path)
             sink = _StdoutSink()
@@ -392,6 +433,9 @@ def open_operator_output(path: str, *, flag: Optional[str], mode: int = 0o600,
                 sink.close()
             return
         fd, regular = _kernel_open_operator_output(path, mode, append, nofollow)
+        if not append:
+            with contextlib.suppress(OSError):
+                _record_written(path, os.fstat(fd))
         fh = _operator_text(fd)
         opened = True
         try:
@@ -531,6 +575,7 @@ def check_repo_artifact(path: Any, *, flag: Optional[str] = None) -> str:
         raise OutputWriteError(p, exc, flag=flag, previous_kept=True) from exc
     if st is not None and not stat.S_ISREG(st.st_mode):
         raise OutputWriteError(p, OSError(None, "not a regular file"), flag=flag)
+    _refuse_written_twice(p, st, flag)
     if st is not None:
         # /dev/stdout, /proc/self/fd/N … resolve (in userspace) to the file
         # the shell redirected; replacing it would discard that stream.
@@ -588,6 +633,8 @@ def write_repo_artifact(path: Any, content: "str | bytes", *, flag: Optional[str
     # Imported here: _lib_atomic_write imports this module (OutputWriteError).
     from _lib_atomic_write import atomic_write_text  # noqa: E402  (implementation)
     atomic_write_text(p, content, mode=mode, flag=flag, atomic_only=atomic_only)
+    with contextlib.suppress(OSError):
+        _record_written(p, os.stat(p))
 
 
 def _nearest_existing(path: str) -> str:
@@ -732,6 +779,16 @@ def write_repo_artifacts(items: Any, *, flag: Optional[str] = None,
     :class:`OutputBatchStopped` naming the ones before it (or, when none was
     written, the plain :class:`OutputWriteError`)."""
     batch = [(it[0], it[1], it[2] if len(it) > 2 else None) for it in items]
+    seen: "dict[str, str]" = {}
+    for path, _content, _mode in batch:
+        # #3798: one batch naming one file twice — the later content would
+        # replace the earlier one; refused before the first write.
+        real = os.path.realpath(os.fspath(path))
+        if real in seen:
+            raise OutputWriteError(path, OSError(
+                None, f"named twice in one write (as {seen[real]}); two outputs "
+                      f"of one run cannot share a file"), flag=flag, previous_kept=True)
+        seen[real] = safe_label(os.fspath(path))
     for path, _content, _mode in batch:
         check_writable_artifact(path, flag=flag, make_dirs=make_dirs, atomic_only=atomic_only)
     written: "list[str]" = []
