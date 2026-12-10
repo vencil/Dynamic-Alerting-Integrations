@@ -5,7 +5,7 @@
 # Run `make custom-alerts-compile` after editing recipes/conf.d.
 # Rule count = SHAPE count (vectorized, not per-tenant; ADR-024 §4).
 # Compiler: da-guard dev
-# Custom-alert semantics: 1 (recompile a pack below the compiler's level; its rules carry an older meaning)
+# Custom-alert semantics: 2 (recompile a pack below the compiler's level; its rules carry an older meaning)
 # ============================================================
 groups:
 - name: custom-alerts-normalization

@@ -59,7 +59,13 @@ const forecastMinSamples = 3
 // Bump it with such a change, and record the new level's fingerprint in
 // customAlertSemanticsFingerprints (custom_alert_semantics_test.go), which
 // turns red on any change to the compiled rules until that is decided.
-const CustomAlertSemantics = 1
+//
+// Level 2 (#4276): `<` / `<=` thresholds aggregate a group's instances with
+// `min` and raw-mode forecasts predict each instance before aggregating, so
+// the same recipe_id now fires when any one instance crosses the line, where
+// level 1 aggregated with `max` whatever the op (all instances had to be
+// below for `<` / `<=`).
+const CustomAlertSemantics = 2
 
 // orderedMap is a JSON object that keeps its key order, so the rule pack
 // compile_custom_alerts.py serialises from it is byte-stable (record/alert, expr, for,
