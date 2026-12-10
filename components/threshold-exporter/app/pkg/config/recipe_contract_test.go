@@ -120,6 +120,29 @@ func TestParseRecipeContract_FailsClosed(t *testing.T) {
 	bad["empty recipe params"] = mutateContract(t, func(m map[string]any) { recipeEntry(m, "rate")["params"] = []any{} })
 	bad["empty group_by enum"] = mutateContract(t, func(m map[string]any) { sub(m, "group_by")["enum"] = []any{} })
 	bad["empty metric pattern"] = mutateContract(t, func(m map[string]any) { sub(m, "patterns")["metric"] = "" })
+	// #4276: the instance semantics the compiler reads.
+	bad["drop recipe instances"] = mutateContract(t, func(m map[string]any) { delete(recipeEntry(m, "threshold"), "instances") })
+	bad["instances without default"] = mutateContract(t, func(m map[string]any) {
+		recipeEntry(m, "forecast")["instances"] = map[string]any{"capacity_metric": "tenant_total"}
+	})
+	bad["instances unknown semantic"] = mutateContract(t, func(m map[string]any) {
+		recipeEntry(m, "threshold")["instances"] = map[string]any{"default": "per_instance_all"}
+	})
+	bad["instances key not a mode field"] = mutateContract(t, func(m map[string]any) {
+		recipeEntry(m, "threshold")["instances"] = map[string]any{"default": "per_instance_any", "window": "tenant_total"}
+	})
+	bad["instances mode field the recipe does not take"] = mutateContract(t, func(m map[string]any) {
+		recipeEntry(m, "threshold")["instances"] = map[string]any{"default": "per_instance_any", "capacity_metric": "tenant_total"}
+	})
+	bad["instances semantic the compiler cannot emit"] = mutateContract(t, func(m map[string]any) {
+		recipeEntry(m, "ratio")["instances"] = map[string]any{"default": "per_instance_any"}
+	})
+	// `==` on a recipe whose metric side is built for every op: instanceAgg
+	// has no aggregation for it, so the compile would panic.
+	bad["eq_recipes lists a per_instance_any forecast"] = mutateContract(t, func(m map[string]any) {
+		op := sub(m, "op")
+		op["eq_recipes"] = append(op["eq_recipes"].([]any), "forecast")
+	})
 	for name, in := range bad {
 		if in == good {
 			t.Fatalf("%s: the replacement did not apply, so the case tests nothing", name)

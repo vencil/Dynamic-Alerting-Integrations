@@ -24,6 +24,7 @@ import (
 //     fingerprint, and say in the PR why the meaning is unchanged.
 var customAlertSemanticsFingerprints = map[int]string{
 	1: "46799ccbadd4957be758f1bf9ce4b4d5cd4128597f0663bc89b271ef6ea85645",
+	2: "41575c33ba39fff26f494c20de3397741580c8fc4fc51a60265d874634e32340",
 }
 
 // semanticsProbe is one entry per recipe and per operator family whose

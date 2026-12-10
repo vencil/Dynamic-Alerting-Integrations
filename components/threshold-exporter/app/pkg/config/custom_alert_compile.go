@@ -59,7 +59,13 @@ const forecastMinSamples = 3
 // Bump it with such a change, and record the new level's fingerprint in
 // customAlertSemanticsFingerprints (custom_alert_semantics_test.go), which
 // turns red on any change to the compiled rules until that is decided.
-const CustomAlertSemantics = 1
+//
+// Level 2 (#4276): `<` / `<=` thresholds aggregate a group's instances with
+// `min` and raw-mode forecasts predict each instance before aggregating, so
+// the same recipe_id now fires when any one instance crosses the line, where
+// level 1 aggregated with `max` whatever the op (all instances had to be
+// below for `<` / `<=`).
+const CustomAlertSemantics = 2
 
 // orderedMap is a JSON object that keeps its key order, so the rule pack
 // compile_custom_alerts.py serialises from it is byte-stable (record/alert, expr, for,
@@ -468,14 +474,40 @@ func thresholdRecord(id, metric string) orderedMap {
 	return record("custom:threshold:"+id, normVersion(inner))
 }
 
+// instanceAgg is the aggregation over a group's instances that realises the
+// shape's declared instance semantics (#4276, recipe_contract.json
+// `instances`). per_instance_any: under one threshold, `max > t` holds iff
+// some instance is > t and `min < t` iff some instance is < t, so `>`/`>=`
+// take max and `<`/`<=` take min (`==` never gets here: eqCoreRecord compares
+// each raw series first). tenant_total: the tenant's sum. Only the recipe
+// modes whose metric side is one aggregation of per-instance series call it;
+// the contract load refuses per_instance_any for the others
+// (instanceSemanticsSupported).
+func instanceAgg(sh customAlertShape) string {
+	switch sem := instanceSemantics(sh); sem {
+	case instancePerInstanceAny:
+		switch sh.Op {
+		case ">", ">=":
+			return "max"
+		case "<", "<=":
+			return "min"
+		}
+		panic(fmt.Sprintf("instanceAgg: %s op %q has no per-instance aggregation", sh.Recipe, sh.Op))
+	case instanceTenantTotal:
+		return "sum"
+	default:
+		panic(fmt.Sprintf("instanceAgg: %s declares unknown instance semantics %q", sh.Recipe, sem))
+	}
+}
+
 func metricRecord(id string, sh customAlertShape, sel string) orderedMap {
 	g := gbSuffix(sh.GroupBy)
 	var inner string
 	switch sh.Recipe {
 	case "threshold":
-		inner = "max by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
+		inner = instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
 	case "rate":
-		inner = "sum by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)) + ")"
+		inner = instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)) + ")"
 	case "ratio":
 		inner = "sum by(tenant" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)) + ")\n" +
 			"  /\n" +
@@ -487,12 +519,33 @@ func metricRecord(id string, sh customAlertShape, sel string) orderedMap {
 	return record("custom:metric:"+id, normVersion(inner))
 }
 
-// forecastRecords (ADR-024 §Forecast Recipe): custom:fcbase:{id} is the base
-// aggregate (ratio mode: avail/capacity headroom; raw mode: the gauge), and
-// custom:metric:{id} is predict_linear over it plus a cold-start gate. The
-// lookback is forecastLookbackSeconds, platform-derived (not
+// forecastInstanceBase prefixes the per-instance base record of a raw-mode
+// per_instance_any forecast (forecastRecords).
+const forecastInstanceBase = "custom:fcinst:"
+
+// forecastRecords (ADR-024 §Forecast Recipe): a base record and
+// custom:metric:{id}, predict_linear over the base plus a cold-start gate.
+// The lookback is forecastLookbackSeconds, platform-derived (not
 // tenant-settable), and every duration is integer seconds so `[lookback]` is
 // never a bad duration.
+//
+// Ratio mode (tenant_total): custom:fcbase:{id} is the tenant's
+// avail/capacity headroom, and the prediction is of that one series.
+//
+// Raw mode, per_instance_any (#4276): custom:fcinst:{id} is every instance's
+// own series (no aggregation), each instance is predicted and cold-start
+// gated on its own, and only then are the predictions aggregated (max for
+// `>`/`>=`, min for `<`/`<=`: instanceAgg). Aggregating first and predicting
+// the aggregate is not "any instance": min/max picks the instance whose
+// CURRENT value is extreme, so a steady instance masks a falling (rising) one
+// that is not yet the extreme, and a change of argmin/argmax puts a kink in
+// the aggregate that predict_linear reads as a slope. The record has its own
+// name, not custom:fcbase:{id}, so the history of the aggregate the previous
+// compilers recorded under that name never shares a lookback window with the
+// per-instance series: a recompiled pack starts from an empty history and the
+// cold-start gate holds it until each instance has its own samples.
+//
+// Raw mode, tenant_total: custom:fcbase:{id} is the tenant's sum, predicted.
 func forecastRecords(id string, sh customAlertShape, sel string) ([]any, error) {
 	hs, err := durationSeconds(sh.Horizon)
 	if err != nil {
@@ -516,9 +569,18 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]any, error) 
 			base + " < " + strconv.FormatFloat(contract.Forecast.CurrentBand, 'f', -1, 64) + "\n" +
 			"  and\n" +
 			"count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)
+	} else if instanceSemantics(sh) == instancePerInstanceAny {
+		// raw mode: an arbitrary gauge — no [0,1] clamp, no band (TRK-327,
+		// #936). Predict each instance, then aggregate (#4276).
+		base = forecastInstanceBase + id
+		baseInner = tenantRead(sh.Metric, sel, gauge(sh.Metric))
+		predictInner = instanceAgg(sh) + " by(tenant, version" + g + ") (\n" +
+			"  predict_linear(" + base + "[" + l + "s], " + h + ")\n" +
+			"    and\n" +
+			"  count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples) + "\n" +
+			")"
 	} else {
-		// raw mode: an arbitrary gauge — no [0,1] clamp, no band (TRK-327, #936).
-		baseInner = "max by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
+		baseInner = instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
 		predictInner = "predict_linear(" + base + "[" + l + "s], " + h + ")\n" +
 			"  and\n" +
 			"count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)
