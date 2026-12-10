@@ -3,7 +3,7 @@
 
 | Rule Pack | Exporter | Recording | Alert |
 |-----------|----------|-----------|-------|
-| clickhouse | built-in /metrics | 10 | 7 |
+| clickhouse | built-in /metrics | 12 | 9 |
 | db2 | query-exporter | 17 | 13 |
 | elasticsearch | elasticsearch_exporter | 14 | 12 |
 | jvm | Micrometer / client_java / jmx_exporter | 9 | 7 |
@@ -19,4 +19,4 @@
 | postgresql | postgres_exporter | 8 | 8 |
 | rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
 | redis | redis_exporter | 16 | 14 |
-| **Total** | | **180** | **223** |
+| **Total** | | **182** | **225** |

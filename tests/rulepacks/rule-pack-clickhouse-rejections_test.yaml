@@ -1,0 +1,230 @@
+# promtool unit test — #4660 ClickHouse limits already hit: connections the
+# server refused and INSERTs it refused for too many parts. Neither alert reads
+# a threshold. Run: promtool test rules tests/rulepacks/rule-pack-clickhouse-rejections_test.yaml
+#
+# Each count rises by 3 at 10m. Assertions sit 2 minutes from the rise and
+# from the 5-minute window's edges (#4666: the alert reads a recording rule of
+# another group, whose order promtool does not fix).
+rule_files:
+  - ../../rule-packs/rule-pack-clickhouse.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # ClickHouseRejectedConnections: one tenant per interface the alert sums
+  # (t-tcp, t-http, t-mysql, t-pg, t-inter, and the TLS t-tcps, t-https,
+  # t-inters); each fires. t-prom's refusals are
+  # on the Prometheus interface, which is not read. t-quiet stays at 0.
+  # t-restart restarts at 10m (40 -> 0): a reset, not a refusal. t-relabel's
+  # TCP count of 4 moves from job "old" to the tenant job at 10m: the new
+  # series has no sample 5 minutes earlier, so it is not counted (MetricsQL
+  # would read it as rising from 0; vmalert parity runs this file too).
+  # t-two serves TCP at 0 and HTTP rising on one instance: after increase()
+  # drops the names the two are alike, so without an iface label each `or`
+  # would keep TCP's 0 and drop HTTP's refusals.
+  - interval: 1m
+    input_series:
+      - series: 'ClickHouseAsyncMetrics_TCPRejectedConnections{tenant="t-tcp", job="tenant-exporters", instance="a:9363"}'
+        values: "0x9 3x20"
+      - series: 'ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant="t-http", job="tenant-exporters", instance="a:9363"}'
+        values: "0x9 3x20"
+      - series: 'ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant="t-mysql", job="tenant-exporters", instance="a:9363"}'
+        values: "0x9 3x20"
+      - series: 'ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant="t-pg", job="tenant-exporters", instance="a:9363"}'
+        values: "0x9 3x20"
+      - series: 'ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant="t-inter", job="tenant-exporters", instance="a:9363"}'
+        values: "0x9 3x20"
+      - series: 'ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant="t-tcps", job="tenant-exporters", instance="a:9363"}'
+        values: "0x9 3x20"
+      - series: 'ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant="t-https", job="tenant-exporters", instance="a:9363"}'
+        values: "0x9 3x20"
+      - series: 'ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant="t-inters", job="tenant-exporters", instance="a:9363"}'
+        values: "0x9 3x20"
+      - series: 'ClickHouseAsyncMetrics_TCPRejectedConnections{tenant="t-two", job="tenant-exporters", instance="a:9363"}'
+        values: "0x30"
+      - series: 'ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant="t-two", job="tenant-exporters", instance="a:9363"}'
+        values: "0x9 3x20"
+      - series: 'ClickHouseAsyncMetrics_PrometheusRejectedConnections{tenant="t-prom", job="tenant-exporters", instance="a:9363"}'
+        values: "0x9 3x20"
+      - series: 'ClickHouseAsyncMetrics_TCPRejectedConnections{tenant="t-quiet", job="tenant-exporters", instance="a:9363"}'
+        values: "0x30"
+      - series: 'ClickHouseAsyncMetrics_TCPRejectedConnections{tenant="t-restart", job="tenant-exporters", instance="a:9363"}'
+        values: "40x9 0x20"
+      - series: 'ClickHouseAsyncMetrics_TCPRejectedConnections{tenant="t-relabel", job="old", instance="a:9363"}'
+        values: "4x9"
+      - series: 'ClickHouseAsyncMetrics_TCPRejectedConnections{tenant="t-relabel", job="tenant-exporters", instance="a:9363"}'
+        values: "_x10 4x20"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ClickHouseRejectedConnections
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ClickHouseRejectedConnections
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-http"
+            exp_annotations:
+              summary: "ClickHouse refusing connections on t-http"
+              summary_zh: "t-http 的 ClickHouse 正在拒絕連線"
+              platform_summary: "[] t-http: ClickHouse refused connections at max_connections — clients are failing to connect; find the client holding connections or raise max_connections"
+              platform_summary_zh: "[] t-http：ClickHouse 在 max_connections 拒絕了連線 — 客戶端連不上；請找出佔住連線的客戶端或調高 max_connections"
+              description: "Connections were refused at max_connections in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有連線在 max_connections 被拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-https"
+            exp_annotations:
+              summary: "ClickHouse refusing connections on t-https"
+              summary_zh: "t-https 的 ClickHouse 正在拒絕連線"
+              platform_summary: "[] t-https: ClickHouse refused connections at max_connections — clients are failing to connect; find the client holding connections or raise max_connections"
+              platform_summary_zh: "[] t-https：ClickHouse 在 max_connections 拒絕了連線 — 客戶端連不上；請找出佔住連線的客戶端或調高 max_connections"
+              description: "Connections were refused at max_connections in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有連線在 max_connections 被拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-inter"
+            exp_annotations:
+              summary: "ClickHouse refusing connections on t-inter"
+              summary_zh: "t-inter 的 ClickHouse 正在拒絕連線"
+              platform_summary: "[] t-inter: ClickHouse refused connections at max_connections — clients are failing to connect; find the client holding connections or raise max_connections"
+              platform_summary_zh: "[] t-inter：ClickHouse 在 max_connections 拒絕了連線 — 客戶端連不上；請找出佔住連線的客戶端或調高 max_connections"
+              description: "Connections were refused at max_connections in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有連線在 max_connections 被拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-inters"
+            exp_annotations:
+              summary: "ClickHouse refusing connections on t-inters"
+              summary_zh: "t-inters 的 ClickHouse 正在拒絕連線"
+              platform_summary: "[] t-inters: ClickHouse refused connections at max_connections — clients are failing to connect; find the client holding connections or raise max_connections"
+              platform_summary_zh: "[] t-inters：ClickHouse 在 max_connections 拒絕了連線 — 客戶端連不上；請找出佔住連線的客戶端或調高 max_connections"
+              description: "Connections were refused at max_connections in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有連線在 max_connections 被拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-mysql"
+            exp_annotations:
+              summary: "ClickHouse refusing connections on t-mysql"
+              summary_zh: "t-mysql 的 ClickHouse 正在拒絕連線"
+              platform_summary: "[] t-mysql: ClickHouse refused connections at max_connections — clients are failing to connect; find the client holding connections or raise max_connections"
+              platform_summary_zh: "[] t-mysql：ClickHouse 在 max_connections 拒絕了連線 — 客戶端連不上；請找出佔住連線的客戶端或調高 max_connections"
+              description: "Connections were refused at max_connections in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有連線在 max_connections 被拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-pg"
+            exp_annotations:
+              summary: "ClickHouse refusing connections on t-pg"
+              summary_zh: "t-pg 的 ClickHouse 正在拒絕連線"
+              platform_summary: "[] t-pg: ClickHouse refused connections at max_connections — clients are failing to connect; find the client holding connections or raise max_connections"
+              platform_summary_zh: "[] t-pg：ClickHouse 在 max_connections 拒絕了連線 — 客戶端連不上；請找出佔住連線的客戶端或調高 max_connections"
+              description: "Connections were refused at max_connections in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有連線在 max_connections 被拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-tcp"
+            exp_annotations:
+              summary: "ClickHouse refusing connections on t-tcp"
+              summary_zh: "t-tcp 的 ClickHouse 正在拒絕連線"
+              platform_summary: "[] t-tcp: ClickHouse refused connections at max_connections — clients are failing to connect; find the client holding connections or raise max_connections"
+              platform_summary_zh: "[] t-tcp：ClickHouse 在 max_connections 拒絕了連線 — 客戶端連不上；請找出佔住連線的客戶端或調高 max_connections"
+              description: "Connections were refused at max_connections in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有連線在 max_connections 被拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-tcps"
+            exp_annotations:
+              summary: "ClickHouse refusing connections on t-tcps"
+              summary_zh: "t-tcps 的 ClickHouse 正在拒絕連線"
+              platform_summary: "[] t-tcps: ClickHouse refused connections at max_connections — clients are failing to connect; find the client holding connections or raise max_connections"
+              platform_summary_zh: "[] t-tcps：ClickHouse 在 max_connections 拒絕了連線 — 客戶端連不上；請找出佔住連線的客戶端或調高 max_connections"
+              description: "Connections were refused at max_connections in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有連線在 max_connections 被拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-two"
+            exp_annotations:
+              summary: "ClickHouse refusing connections on t-two"
+              summary_zh: "t-two 的 ClickHouse 正在拒絕連線"
+              platform_summary: "[] t-two: ClickHouse refused connections at max_connections — clients are failing to connect; find the client holding connections or raise max_connections"
+              platform_summary_zh: "[] t-two：ClickHouse 在 max_connections 拒絕了連線 — 客戶端連不上；請找出佔住連線的客戶端或調高 max_connections"
+              description: "Connections were refused at max_connections in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有連線在 max_connections 被拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+      - eval_time: 17m
+        alertname: ClickHouseRejectedConnections
+        exp_alerts: []
+
+  # ClickHouseRejectedInserts: t-ins is refused 3 INSERTs at 10m and fires.
+  # t-ins-quiet stays at 0; t-ins-relabel moves its count of 4 to the tenant
+  # job at 10m and is not counted.
+  - interval: 1m
+    input_series:
+      - series: 'ClickHouseProfileEvents_RejectedInserts{tenant="t-ins", job="tenant-exporters", instance="a:9363"}'
+        values: "0x9 3x20"
+      - series: 'ClickHouseProfileEvents_RejectedInserts{tenant="t-ins-quiet", job="tenant-exporters", instance="a:9363"}'
+        values: "0x30"
+      - series: 'ClickHouseProfileEvents_RejectedInserts{tenant="t-ins-relabel", job="old", instance="a:9363"}'
+        values: "4x9"
+      - series: 'ClickHouseProfileEvents_RejectedInserts{tenant="t-ins-relabel", job="tenant-exporters", instance="a:9363"}'
+        values: "_x10 4x20"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ClickHouseRejectedInserts
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ClickHouseRejectedInserts
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              maintenance: "mute"
+              tenant: "t-ins"
+            exp_annotations:
+              summary: "ClickHouse rejecting inserts on t-ins"
+              summary_zh: "t-ins 的 ClickHouse 正在拒絕寫入"
+              platform_summary: "[] t-ins: ClickHouse rejected INSERTs with Too many parts — writes are failing; insert in larger, less frequent batches and check that merges keep up"
+              platform_summary_zh: "[] t-ins：ClickHouse 以 Too many parts 拒絕了 INSERT — 寫入正在失敗；請改成較大、較少次的批次寫入，並確認 merge 跟得上"
+              description: "INSERTs were rejected for too many parts in the last 5 minutes"
+              description_zh: "過去 5 分鐘內有 INSERT 因 part 過多被拒絕"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+      - eval_time: 17m
+        alertname: ClickHouseRejectedInserts
+        exp_alerts: []

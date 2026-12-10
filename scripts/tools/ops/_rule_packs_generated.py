@@ -623,6 +623,18 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
                                          '--prometheus.endpoint=/metrics',
                                          '--prometheus.port=9363'],
                                'states': ['serving']}],
+                'unchecked_alternatives': [{'metric': 'ClickHouseAsyncMetrics_TCPSecureRejectedConnections',
+                                            'reason': 'TLS 埠（tcp_port_secure）的被拒數；25.8.33.6 的 '
+                                                      'binary 內有此名稱，但預設設定（capture 的設定）下 /metrics '
+                                                      '不輸出（#4660）'},
+                                           {'metric': 'ClickHouseAsyncMetrics_HTTPSecureRejectedConnections',
+                                            'reason': 'TLS 埠（https_port）的被拒數；25.8.33.6 的 binary '
+                                                      '內有此名稱，但預設設定（capture 的設定）下 /metrics '
+                                                      '不輸出（#4660）'},
+                                           {'metric': 'ClickHouseAsyncMetrics_InterserverSecureRejectedConnections',
+                                            'reason': 'TLS 埠（interserver_https_port）的被拒數；25.8.33.6 '
+                                                      '的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics '
+                                                      '不輸出（#4660）'}],
                 'thresholds': {'clickhouse_queries_rate': {'value': 500,
                                                            'unit': 'qps',
                                                            'desc': 'Query rate warning (5m)',

@@ -16,6 +16,13 @@
 #     映像：clickhouse/clickhouse-server@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
 #     啟動旗標（非預設，少了就有規則讀不到資料）：-- --prometheus.endpoint=/metrics --prometheus.port=9363
 #     核對對象：映像本身（/metrics 由伺服器自己提供）；狀態：serving
+#   另外也讀、但沒有核對的名稱：ClickHouseAsyncMetrics_TCPSecureRejectedConnections
+#       TLS 埠（tcp_port_secure）的被拒數；25.8.33.6 的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics 不輸出（#4660）
+#   另外也讀、但沒有核對的名稱：ClickHouseAsyncMetrics_HTTPSecureRejectedConnections
+#       TLS 埠（https_port）的被拒數；25.8.33.6 的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics 不輸出（#4660）
+#   另外也讀、但沒有核對的名稱：ClickHouseAsyncMetrics_InterserverSecureRejectedConnections
+#       TLS 埠（interserver_https_port）的被拒數；25.8.33.6 的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics
+#       不輸出（#4660）
 #
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   clickhouse_queries_rate: 500   # qps — Query rate warning (5m)
@@ -89,6 +96,72 @@ groups:
         expr: |
           sum by(tenant, da_cluster) (
             rate(ClickHouseProfileEvents_FailedQuery{tenant!=""}[5m])
+          )
+
+      # The limit already hit (#4660): connections the server refused, and
+      # INSERTs it refused for too many parts, in the last 5 minutes. The
+      # built-in /metrics serves no max_connections (#4191), so there is no
+      # share of it; these counts are the signal. On the pinned 25.8.33.6 the
+      # plain-text counts are served from boot at 0, and max_connections refuses
+      # both TCP and HTTP clients, so the client interfaces (native TCP, HTTP,
+      # MySQL, PostgreSQL) and the replica one (Interserver) are summed, each
+      # with its TLS variant where there is one (not served under the default
+      # config the capture runs: registry unchecked_alternatives). Not read: the Prometheus endpoint
+      # (a refused scrape serves nothing; the liveness alerts cover it), gRPC,
+      # and Keeper (the coordination service, not this server's clients).
+      # The *RejectedConnections counts are typed gauge but count up from boot
+      # and reset on restart, so increase() reads them.
+      # `and X offset 5m` counts only series scraped 5 minutes ago (full label
+      # set): MetricsQL reads a series new to the window as rising from 0, so
+      # an instance that changes address or job would otherwise count its
+      # whole history (same guard as redis, #1320).
+      # Each count gets its own iface label before the sum: increase() drops
+      # the name, and same-labelled series would collide in `or`.
+      # Within 5 minutes of an instance's first scrape neither alert can fire.
+      # Missed: ClickHouse restarting and reaching its old count again within
+      # 5 minutes (no counter reset is seen).
+      - record: tenant:clickhouse_rejected_connections:increase5m
+        expr: |
+          sum by(tenant, da_cluster) (
+            label_replace(
+              increase(ClickHouseAsyncMetrics_TCPRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_TCPRejectedConnections{tenant!=""} offset 5m,
+              "iface", "tcp", "", "")
+            or label_replace(
+              increase(ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant!=""} offset 5m,
+              "iface", "http", "", "")
+            or label_replace(
+              increase(ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant!=""} offset 5m,
+              "iface", "mysql", "", "")
+            or label_replace(
+              increase(ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant!=""} offset 5m,
+              "iface", "postgresql", "", "")
+            or label_replace(
+              increase(ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant!=""} offset 5m,
+              "iface", "interserver", "", "")
+            or label_replace(
+              increase(ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant!=""} offset 5m,
+              "iface", "tcp_secure", "", "")
+            or label_replace(
+              increase(ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant!=""} offset 5m,
+              "iface", "https", "", "")
+            or label_replace(
+              increase(ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant!=""} offset 5m,
+              "iface", "interserver_secure", "", "")
+          )
+
+      - record: tenant:clickhouse_rejected_inserts:increase5m
+        expr: |
+          sum by(tenant, da_cluster) (
+            increase(ClickHouseProfileEvents_RejectedInserts{tenant!=""}[5m])
+            and ClickHouseProfileEvents_RejectedInserts{tenant!=""} offset 5m
           )
 
   # ─────────────────────────────────────────────
@@ -291,6 +364,48 @@ groups:
           summary_zh: "ClickHouse 查詢失敗率 > 10/秒"
           description: "Failed query rate: {{ $value | printf \"%.1f\" }} queries/sec"
           description_zh: "查詢失敗率：{{ $value | printf \"%.1f\" }} 次查詢/秒"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # --- The limit already hit (#4660): no threshold; resolves 5 minutes
+      # after the last refusal ---
+      - alert: ClickHouseRejectedConnections
+        expr: |
+          tenant:clickhouse_rejected_connections:increase5m > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        labels:
+          severity: critical
+          maintenance: mute
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "ClickHouse refusing connections on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 ClickHouse 正在拒絕連線"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: ClickHouse refused connections at max_connections — clients are failing to connect; find the client holding connections or raise max_connections"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：ClickHouse 在 max_connections 拒絕了連線 — 客戶端連不上；請找出佔住連線的客戶端或調高 max_connections"
+          description: "Connections were refused at max_connections in the last 5 minutes"
+          description_zh: "過去 5 分鐘內有連線在 max_connections 被拒絕"
+
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: ClickHouseRejectedInserts
+        expr: |
+          tenant:clickhouse_rejected_inserts:increase5m > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        labels:
+          severity: critical
+          maintenance: mute
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "ClickHouse rejecting inserts on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 ClickHouse 正在拒絕寫入"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: ClickHouse rejected INSERTs with Too many parts — writes are failing; insert in larger, less frequent batches and check that merges keep up"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：ClickHouse 以 Too many parts 拒絕了 INSERT — 寫入正在失敗；請改成較大、較少次的批次寫入，並確認 merge 跟得上"
+          description: "INSERTs were rejected for too many parts in the last 5 minutes"
+          description_zh: "過去 5 分鐘內有 INSERT 因 part 過多被拒絕"
+
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
