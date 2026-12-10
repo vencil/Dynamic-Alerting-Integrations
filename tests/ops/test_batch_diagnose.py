@@ -9,6 +9,8 @@
   4. print_text_report() — 文字報告格式
 """
 
+import contextlib
+import io
 import json
 from pathlib import Path
 import os
@@ -77,10 +79,12 @@ def single_configmap_deployment(monkeypatch):
 
 
 def _fake_kubectl(tmp_path, rc, stdout="", stderr="",
-                  deployment=_deployment("threshold-config")):
-    """A real `kubectl` executable that answers `get deployment` with
-    *deployment* and everything else by printing *stdout* / *stderr* and
-    exiting *rc*; returns a PATH with it first."""
+                  deployment=_deployment("threshold-config"), configmaps=None):
+    """A real `kubectl` executable that answers `get deployment <its name>`
+    with *deployment* (any other Deployment: not found), `get configmap
+    <name>` with *configmaps[name]* when given, and everything else by
+    printing *stdout* / *stderr* and exiting *rc*; returns a PATH with it
+    first."""
     bindir = tmp_path / "bin"
     bindir.mkdir()
     exe = bindir / "kubectl"
@@ -88,7 +92,16 @@ def _fake_kubectl(tmp_path, rc, stdout="", stderr="",
         f"#!{sys.executable}\n"
         "import sys\n"
         "if 'deployment' in sys.argv:\n"
-        f"    sys.stdout.write({json.dumps(deployment)!r})\n"
+        f"    if {deployment['metadata']['name']!r} in sys.argv:\n"
+        f"        sys.stdout.write({json.dumps(deployment)!r})\n"
+        "    sys.exit(0)\n"
+        f"cms = {json.dumps(configmaps)!r}\n"
+        "if cms != 'null':\n"
+        "    import json\n"
+        "    cms = json.loads(cms)\n"
+        "    name = sys.argv[sys.argv.index('configmap') + 1]\n"
+        "    if name in cms:\n"
+        "        sys.stdout.write(json.dumps(cms[name]))\n"
         "    sys.exit(0)\n"
         f"sys.stdout.write({stdout!r})\n"
         f"sys.stderr.write({stderr!r})\n"
@@ -1110,14 +1123,50 @@ class TestMountedConfigMaps:
         assert exc.value.reason == "deployment_not_found"
 
     def test_the_cli_reads_what_the_named_deployment_mounts(self, tmp_path, da_guard_env):
-        """End to end: `--deployment` is the one kubectl is asked for, and
-        the projected list is what is read (every shard, one tree)."""
-        cm = {"data": {k: v.decode() for k, v in _cm_files().items()}}
-        path = _fake_kubectl(tmp_path, 0, stdout=json.dumps(cm),
-                             deployment=_deployment("tc-a", name="exp"))
+        """End to end: `--deployment` is the one kubectl is asked for (the
+        fake knows no other), and the projected list is what is read —
+        every shard, one tree."""
+        files = {k: v.decode() for k, v in _cm_files().items()}
+        path = _fake_kubectl(
+            tmp_path, 1, stderr="unexpected kubectl call\n",
+            deployment=_deployment("tc-a", "tc-b", name="exp"),
+            configmaps={"tc-a": {"data": {"_defaults.yaml": files["_defaults.yaml"]}},
+                        "tc-b": {"data": {"tenants.yaml": files["tenants.yaml"]}}})
         r = _batch_cli(tmp_path, path, "--deployment", "exp", "--dry-run", "--json")
         assert r.returncode == 0, r.stdout + r.stderr
         assert json.loads(r.stdout)["total_tenants"] == len(_CM_TENANTS)
+        # must-fire control: the default Deployment name is not there
+        r = _batch_cli(tmp_path, path, "--dry-run", "--json")
+        assert r.returncode == 2 and "Deployment 'threshold-exporter' not found" in r.stderr
+
+    def test_a_path_encoded_mount_is_read_as_the_tree_it_encodes(self, monkeypatch,
+                                                                 da_guard_env):
+        """The chart's default (`pathEncoded: true`): the shards carry the
+        marker and `..`-encoded keys; the tenants are the decoded tree's,
+        and the marker is not reported as a skipped hidden key."""
+        monkeypatch.setattr(bd, "read_deployment",
+                            lambda namespace, deployment: _deployment("tc-a", "tc-b"))
+        shards = {"tc-a": {".da-confd-encoding": b"path-v1",
+                           "_defaults.yaml": _DEFAULTS.encode()},
+                  "tc-b": {"team-x.._defaults.yaml": b"defaults:\n  cpu: 70\n",
+                           "team-x..db-x.yaml": b"tenants:\n  db-x: {}\n"}}
+        monkeypatch.setattr(bd, "read_configmap_files",
+                            lambda namespace, configmap: shards[configmap])
+        _, files = bd.read_mounted_files()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            tenants, chains = bd.resolve_tenants(files)
+        assert tenants == ["db-x"]
+        assert without_builtin(chains["db-x"]["resolved"]) == {"cpu": 70}
+        assert "WARNING" not in err.getvalue(), err.getvalue()
+
+    def test_an_optional_source_is_refused(self):
+        doc = _deployment("tc-a", "tc-b")
+        doc["spec"]["template"]["spec"]["volumes"][0]["projected"]["sources"][1][
+            "configMap"]["optional"] = True
+        with pytest.raises(bd.CallerError, match="as optional") as exc:
+            bd.mounted_config_maps(doc)
+        assert exc.value.reason == "deployment_unreadable"
 
 
 # ── #2954：--timeout 真的會中斷單一租戶的檢查 ─────────────────────

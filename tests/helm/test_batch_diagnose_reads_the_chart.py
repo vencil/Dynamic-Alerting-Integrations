@@ -47,9 +47,10 @@ def _deployment(*sets: str) -> dict:
 @_needs_helm
 @pytest.mark.parametrize("sets, want", [
     ((), ["threshold-config"]),
+    (("thresholdConfig.pathEncoded=false",), ["threshold-config"]),
     (("thresholdConfig.existingConfigMap=my-conf",), ["my-conf"]),
     (("thresholdConfig.configMaps={threshold-config-aaa,threshold-config-bbb}",),
      ["threshold-config-aaa", "threshold-config-bbb"]),
-], ids=["single", "existing", "shards"])
+], ids=["single", "single-flat", "existing", "shards"])
 def test_the_reader_names_what_the_chart_mounts(sets, want) -> None:
     assert bd.mounted_config_maps(_deployment(*sets)) == want

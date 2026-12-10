@@ -162,6 +162,11 @@ def mounted_config_maps(deployment, volume=CONFIG_VOLUME):
         cm = src.get("configMap") if isinstance(src, dict) else None
         if not isinstance(cm, dict) or len(src) != 1:
             raise unreadable(f"volume {volume!r} has a source that is not a ConfigMap")
+        if cm.get("optional"):
+            # The kubelet mounts nothing for a missing optional one; this
+            # tool would refuse it as not found — a different tree.
+            raise unreadable(f"volume {volume!r} mounts ConfigMap {cm.get('name')!r} "
+                             "as optional, which this tool does not model")
         if cm.get("items"):
             raise unreadable(f"volume {volume!r} remaps the keys of ConfigMap "
                              f"{cm.get('name')!r} (items:), which this tool does not model")
@@ -205,7 +210,13 @@ def read_mounted_files(namespace="monitoring", deployment="threshold-exporter"):
 @contextlib.contextmanager
 def configmap_tree(files, configmap="threshold-config"):
     """The ConfigMap written out as the flat conf.d threshold-exporter mounts
-    (one file per key), in a temporary directory removed on exit."""
+    (one file per key), in a temporary directory removed on exit.
+
+    #4477: a path-encoded mount (the chart's default, `thresholdConfig.
+    pathEncoded`; the marker key `.da-confd-encoding`) is decoded into the
+    tree the exporter serves by `da-guard confd-decode` — the decoder the
+    exporter's init container runs — and that tree is yielded; a key that
+    breaks the encoding raises (rc 2 through main), named."""
     with tempfile.TemporaryDirectory(prefix="batch-diagnose-") as tmp:
         root = os.path.join(tmp, configmap)
         os.mkdir(root)
@@ -219,7 +230,12 @@ def configmap_tree(files, configmap="threshold-config"):
                 raise CallerError(f"ConfigMap {configmap!r}: key {key!r} collides with "
                                   "another key on this filesystem",
                                   reason="configmap_unreadable") from None
-        yield root
+        if _lib_parse_tree.is_encoded_mount(root):
+            decoded = os.path.join(tmp, "conf.d")
+            _lib_parse_tree.confd_decode(root, decoded)
+            yield decoded
+        else:
+            yield root
 
 
 def resolve_tenants(files, requested=None, *, where="ConfigMap threshold-config",
@@ -247,6 +263,8 @@ def resolve_tenants(files, requested=None, *, where="ConfigMap threshold-config"
                   f"{root} for da-guard (removed on exit)", file=sys.stderr)
             raise
         for key in sorted(files):
+            if key == _lib_parse_tree.CONFD_MARKER_KEY:
+                continue   # the encoding's own marker, decoded above
             if named[key].cls == "hidden":
                 # The exporter's walk skips a hidden name, so agreeing with it
                 # is right — but a dropped key must not be silent: the symptom
