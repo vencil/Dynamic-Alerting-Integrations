@@ -3,7 +3,11 @@
   The Deployment's init container (shard-owner) adds the pod's ReplicaSet to
   each listed shard's ownerReferences; these are its only permissions:
   `get` on ReplicaSets (their names carry a pod-template hash, unknown here)
-  and `patch` on exactly the listed shards. No delete, list or watch.
+  and `patch` + `delete` on exactly the listed shards. No list or watch.
+  `delete` because the OwnerReferencesPermissionEnforcement admission plugin
+  (on by default in OpenShift) refuses an ownerReferences change from anyone
+  who cannot delete the object; it grants nothing new, since an owner that
+  does not exist, written with `patch` alone, gets the shard collected.
 */ -}}
 {{- if include "threshold-exporter.shardOwner" . }}
 {{- $list := include "threshold-exporter.configMaps" . | fromJsonArray }}
@@ -34,7 +38,7 @@ rules:
       {{- range $list }}
       - {{ . | quote }}
       {{- end }}
-    verbs: ["patch"]
+    verbs: ["patch", "delete"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

@@ -6,8 +6,9 @@ garbage collector then removes a shard once no retained ReplicaSet owns it.
 
 Held here:
   - render: the init container, its ServiceAccount and Role exist only in
-    shard mode with `shardOwner.enabled`; the Role patches only the listed
-    shards and reads ReplicaSets, nothing else; only the init container holds
+    shard mode with `shardOwner.enabled`; the Role patches and deletes only the
+    listed shards (delete: OwnerReferencesPermissionEnforcement) and reads
+    ReplicaSets, nothing else; only the init container holds
     an API token; its env carries the list and the Deployment's own name;
   - the image is the one the generated GitLab pipeline applies with
     (init_project.GITLAB_KUBECTL_IMAGE), one kubectl pin for the repo;
@@ -108,13 +109,14 @@ def test_nothing_is_rendered_without_shards_or_when_disabled(args):
 
 
 @_needs_helm
-def test_the_role_patches_only_the_listed_shards():
+def test_the_role_writes_only_the_listed_shards():
     docs = _docs(*_SHARDS)
     (role,) = [r for r in _of(docs, "Role")
                if r["metadata"]["name"] == "threshold-exporter-shard-owner"]
     assert role["rules"] == [
         {"apiGroups": ["apps"], "resources": ["replicasets"], "verbs": ["get"]},
-        {"apiGroups": [""], "resources": ["configmaps"], "verbs": ["patch"],
+        {"apiGroups": [""], "resources": ["configmaps"],
+         "verbs": ["patch", "delete"],
          "resourceNames": _NAMES},
     ]
     (rb,) = [r for r in _of(docs, "RoleBinding")
