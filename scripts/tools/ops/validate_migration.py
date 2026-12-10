@@ -72,6 +72,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_python import ensure_dir_or_die, write_operator_output_or_die, output_dir_type, add_prometheus_arg, prometheus_url  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, json_file_text  # noqa: E402
+import _lib_exitcodes  # noqa: E402  (#3798: next_output_round)
 from _lib_label import safe_label  # noqa: E402  (#4210: a key is file content)
 from _lib_validation import is_valid_tenant_id, operator_file_type, positive_int, positive_seconds, url_type  # noqa: E402
 import _lib_input  # noqa: E402  (#3445: --mapping is read by the lib)
@@ -576,6 +577,9 @@ def main():
     legacy_prom = args.legacy_prometheus or migrated_prom
 
     def one_round():
+        # --watch rewrites the CSV (and the readiness report) every round
+        # (#3798: one run writes a file once — per round here).
+        _lib_exitcodes.next_output_round()
         result = run_round(mapping, legacy_prom, migrated_prom, args.interval)
         print_summary(result)
         return result, write_csv_report(result, args.output_dir)

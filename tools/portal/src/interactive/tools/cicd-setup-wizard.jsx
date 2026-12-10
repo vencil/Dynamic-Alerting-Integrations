@@ -235,7 +235,7 @@ function StepTenants({ config, onChange }) {
               <button
                 onClick={() => removeTenant(name)}
                 aria-label={t(`移除 tenant ${name}`, `Remove tenant ${name}`)}
-                className="text-xs font-semibold text-[color:var(--da-color-error)] hover:opacity-80"
+                className="text-xs font-semibold text-[color:var(--da-color-error-text)] hover:opacity-80"
               >
                 {t('移除', 'Remove')}
               </button>
@@ -274,7 +274,7 @@ function StepReview({ config, onChange }) {
 
       {!isComplete && (
         <div
-          className="p-3 bg-[color:var(--da-color-warning-soft)] border border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)] rounded-lg text-sm text-[color:var(--da-color-warning)] mb-4"
+          className="p-3 bg-[color:var(--da-color-warning-soft)] border border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)] rounded-lg text-sm text-[color:var(--da-color-warning-text)] mb-4"
           role="alert"
           aria-live="polite"
         >

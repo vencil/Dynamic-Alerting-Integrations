@@ -82,7 +82,7 @@ function StepGroups({ groups, onChange }) {
                 <button
                   onClick={() => removeGroup(idx)}
                   aria-label={t(`移除群組 ${group.name || idx + 1}`, `Remove group ${group.name || idx + 1}`)}
-                  className="ml-2 px-2 py-1 text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-error)] hover:bg-[color:var(--da-color-error-soft)] rounded text-sm"
+                  className="ml-2 px-2 py-1 text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-error-text)] hover:bg-[color:var(--da-color-error-soft)] rounded text-sm"
                 >
                   ✕
                 </button>
@@ -388,11 +388,11 @@ function StepFilters({ groups, onChange }) {
               <label className="text-sm font-medium text-[color:var(--da-color-fg)] mb-2 block">{t('域名篩選', 'Domain Filter')}</label>
               <div className="flex flex-wrap gap-2 mb-2">
                 {group.domains.map(domain => (
-                  <span key={domain} className="inline-flex items-center gap-1.5 px-3 py-1 bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning)] rounded-full text-sm">
+                  <span key={domain} className="inline-flex items-center gap-1.5 px-3 py-1 bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)] rounded-full text-sm">
                     {domain}
                     <button
                       onClick={() => removeDomain(groupIdx, domain)}
-                      className="text-[color:var(--da-color-warning)] hover:opacity-80 font-bold"
+                      className="text-[color:var(--da-color-warning-text)] hover:opacity-80 font-bold"
                       aria-label={`Remove ${domain}`}
                     >
                       ×
@@ -646,8 +646,8 @@ function StepReview({ groups }) {
               key={idx}
               className={`p-3 rounded-lg text-sm ${
                 w.level === 'error'
-                  ? 'bg-[color:var(--da-color-error-soft)] border border-[color:color-mix(in_srgb,var(--da-color-error)_30%,transparent)] text-[color:var(--da-color-error)]'
-                  : 'bg-[color:var(--da-color-warning-soft)] border border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)] text-[color:var(--da-color-warning)]'
+                  ? 'bg-[color:var(--da-color-error-soft)] border border-[color:color-mix(in_srgb,var(--da-color-error)_30%,transparent)] text-[color:var(--da-color-error-text)]'
+                  : 'bg-[color:var(--da-color-warning-soft)] border border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)] text-[color:var(--da-color-warning-text)]'
               }`}
             >
               {w.level === 'error' ? '⚠️ ' : '⚡ '} {w.msg()}

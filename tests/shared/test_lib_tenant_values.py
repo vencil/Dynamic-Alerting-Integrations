@@ -959,7 +959,7 @@ def _fake_pack_binary(tmp_path, doc: dict):
 
 
 _PACK_DOC = {"schema": tv.CUSTOM_ALERT_PACK_SCHEMA, "config_hash": None, "groups": [], "shapes": 0, "not_compiled": [],
-             "declarations": {},
+             "declarations": {}, "compiler_version": "v2.9.0", "semantics": 1,
              "block_errors": {}, "lifecycle": [], "parse_failed": [], "skipped": [], "unreadable": []}
 
 
@@ -970,6 +970,10 @@ _PACK_DOC = {"schema": tv.CUSTOM_ALERT_PACK_SCHEMA, "config_hash": None, "groups
     ("not_compiled", [{"tenant": "t", "index": 0, "name": "a", "status": "served", "reason": ""}]),
     ("declarations", ["custom:x:warning:core"]),                          # not a mapping
     ("declarations", {"custom:x:warning:core": "two\nlines"}),            # would break out of its comment line
+    ("compiler_version", "v2.9.0\n# injected"),                           # would break out of its header line
+    ("compiler_version", ""),
+    ("semantics", 0),                                                      # 0 is "not recorded" to the pack's readers
+    ("semantics", "1"),
 ])
 def test_load_custom_alert_pack_refuses_a_document_not_of_its_shape(tmp_path, field, bad):
     """A field not of its shape is output that is not da-guard's (`broken`),
@@ -982,11 +986,14 @@ def test_load_custom_alert_pack_refuses_a_document_not_of_its_shape(tmp_path, fi
     assert tv.load_custom_alert_pack(tmp_path, binary=_fake_pack_binary(tmp_path, _PACK_DOC)).shapes == 0
 
 
-def test_a_pack_document_without_declarations_names_the_binary_as_older(tmp_path):
+@pytest.mark.parametrize("field", ["declarations", "compiler_version", "semantics"])
+def test_a_pack_document_without_a_field_this_tool_reads_names_the_binary_as_older(tmp_path, field):
     """`declarations` (#4097: the comment the serialiser writes above an
-    absence core) is a field every da-guard of this tool's version writes; a
-    document without it is an older binary, said so — not broken output."""
-    doc = {k: v for k, v in _PACK_DOC.items() if k != "declarations"}
+    absence core), `compiler_version` and `semantics` (what the pack's header
+    records, #4276 follow-up) are fields every da-guard of this tool's version
+    writes; a document without one is an older binary, said so — not broken
+    output."""
+    doc = {k: v for k, v in _PACK_DOC.items() if k != field}
     with pytest.raises(tv.CustomAlertPackError) as ei:
         tv.load_custom_alert_pack(tmp_path, binary=_fake_pack_binary(tmp_path, doc))
     assert ei.value.stale and not ei.value.broken, ei.value

@@ -1,0 +1,66 @@
+# promtool unit test — #4661 MongoDB connections as a share of the limit the
+# server reports, divided per instance before the tenant's max.
+# Run: promtool test rules tests/rulepacks/rule-pack-mongodb-saturation_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-mongodb.yaml
+
+evaluation_interval: 15s
+
+tests:
+  # t-fire's one instance is at 85% (current 850, available 150). t-quiet's
+  # is at 75%. t-mix has 900 of 10000 in use on one instance and 10 of 100 on
+  # the other (9% and 10%): taking the tenant's largest current over its
+  # largest current plus its smallest available would read 900 / 990, 91%,
+  # so it fires only if the instances are mixed. The exporter's other labels
+  # (rs_nm, rs_state) ride along, as in a real scrape.
+  - interval: 15s
+    input_series:
+      - series: 'mongodb_connections{tenant="t-fire", instance="a:9216", rs_nm="rs0", rs_state="1", state="current"}'
+        values: "850x60"
+      - series: 'mongodb_connections{tenant="t-fire", instance="a:9216", rs_nm="rs0", rs_state="1", state="available"}'
+        values: "150x60"
+      - series: 'mongodb_connections{tenant="t-fire", instance="a:9216", rs_nm="rs0", rs_state="1", state="totalCreated"}'
+        values: "5000x60"
+      - series: 'mongodb_connections{tenant="t-quiet", instance="b:9216", rs_nm="rs0", rs_state="1", state="current"}'
+        values: "750x60"
+      - series: 'mongodb_connections{tenant="t-quiet", instance="b:9216", rs_nm="rs0", rs_state="1", state="available"}'
+        values: "250x60"
+      - series: 'mongodb_connections{tenant="t-mix", instance="c:9216", rs_nm="rs0", rs_state="1", state="current"}'
+        values: "900x60"
+      - series: 'mongodb_connections{tenant="t-mix", instance="c:9216", rs_nm="rs0", rs_state="1", state="available"}'
+        values: "9100x60"
+      - series: 'mongodb_connections{tenant="t-mix", instance="d:9216", rs_nm="rs0", rs_state="2", state="current"}'
+        values: "10x60"
+      - series: 'mongodb_connections{tenant="t-mix", instance="d:9216", rs_nm="rs0", rs_state="2", state="available"}'
+        values: "90x60"
+    promql_expr_test:
+      - expr: tenant:mongodb_connection_usage:ratio
+        eval_time: 1m
+        exp_samples:
+          - labels: 'tenant:mongodb_connection_usage:ratio{tenant="t-fire"}'
+            value: 0.85
+          - labels: 'tenant:mongodb_connection_usage:ratio{tenant="t-mix"}'
+            value: 0.1
+          - labels: 'tenant:mongodb_connection_usage:ratio{tenant="t-quiet"}'
+            value: 0.75
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MongoDBConnectionSaturation
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: MongoDBConnectionSaturation
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+              maintenance: "mute"
+              tenant: "t-fire"
+            exp_annotations:
+              summary: "MongoDB connection pool near saturation on t-fire"
+              summary_zh: "t-fire 的 MongoDB 連線池接近飽和"
+              platform_summary: "[] t-fire: MongoDB connection pool near saturation — capacity action needed"
+              platform_summary_zh: "[] t-fire: MongoDB 連線池接近飽和 — 需要容量擴展"
+              description: "85% of connections used"
+              description_zh: "已使用 85% 的連線"
+              runbook_url: ""
+              owner: ""
+              tier: ""

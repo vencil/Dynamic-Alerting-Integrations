@@ -102,7 +102,7 @@ function Field({ label, hint, error, children }) {
         </span>
       )}
       {error && (
-        <span className="block text-xs font-semibold text-[color:var(--da-color-error)] mt-1" role="alert">
+        <span className="block text-xs font-semibold text-[color:var(--da-color-error-text)] mt-1" role="alert">
           {error}
         </span>
       )}
@@ -419,7 +419,7 @@ export default function AlertBuilder() {
                     type="button"
                     onClick={() => removeLabel(k)}
                     aria-label={t('移除', 'Remove')}
-                    className="px-2 text-sm font-bold text-[color:var(--da-color-error)]"
+                    className="px-2 text-sm font-bold text-[color:var(--da-color-error-text)]"
                   >
                     ✕
                   </button>
@@ -435,7 +435,7 @@ export default function AlertBuilder() {
               {Object.keys(config.labels).some(
                 (k) => k && !isValidLabelKey(k)
               ) && (
-                <p className="text-xs text-[color:var(--da-color-warning)]">
+                <p className="text-xs text-[color:var(--da-color-warning-text)]">
                   <><span aria-hidden="true">⚠</span> {t('Label key 慣例：[a-z][a-z0-9_]*（小寫 + 底線）', 'Label key convention: [a-z][a-z0-9_]* (lowercase + underscore)')}</>
                 </p>
               )}

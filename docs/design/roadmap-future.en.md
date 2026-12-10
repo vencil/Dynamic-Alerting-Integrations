@@ -14,9 +14,14 @@ parent: architecture-and-design.en.md
 
 DX tooling improvements are tracked in [dx-tooling-backlog.md](../internal/dx-tooling-backlog.md).
 
+## Current State
+
+- **Released versions**: the topmost version entry in [CHANGELOG.md](../CHANGELOG.md) is authoritative; this page does not repeat version numbers or delivery lists. Changes merged but not yet released live in the repository's `changelog.d/` fragments.
+- **What the next version will do**: see the Next Version Direction section below; progress is tracked in the GitHub milestones.
+
 ---
 
-## v2.8.0 Delivered (release wrap-up in progress)
+## v2.8.0 Delivered
 
 The Scale Foundation I laid in v2.7.0 (`conf.d/` hierarchy + `_defaults.yaml` inheritance + dual-hash + `/effective`) + component robustness (Design Token migration across 9 JSX tools + Component Health + dark mode ADR-015) + test infrastructure (1000-tenant fixture + Blast Radius CI bot) evolved in v2.8.0 into a **customer import pipeline (partially shipped, see below) + Scale production validation + automation consolidation**.
 
@@ -63,21 +68,27 @@ Upgraded "text rule → reviewer convention → AI reminder" to lint hooks that 
 ---
 
 
-## v2.9.0 Direction: Production-Grade Hardening (Customer Hardening)
+## v2.9.0 Delivered: Production-Grade Hardening (Customer Hardening)
 
-v2.9.0 shifts from "feature stacking" to "battle-hardening". Based on first onboarding customer feedback, we polish quality and stability rather than expanding the surface area.
+v2.9.0 shifted the cadence from feature accumulation to real-world hardening, polishing quality and validating stability from the first adopting customers' feedback. What shipped is in [CHANGELOG.md](../CHANGELOG.md) under v2.9.0 and the patch entries after it; the task list of that cycle stays in the [v2.9.0 Milestone](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/1).
 
-**Live tracking** — All development tasks, bug fixes, and progress are tracked on the GitHub Milestone (avoids the inevitable drift between static docs and the live issue tree):
+---
 
-👉 **[v2.9.0 Milestone — Customer Hardening](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/1)**
+## Next Version Direction
 
-**Core focus areas:**
+**Live tracking** — development tasks, bug fixes and progress are in the GitHub milestones; this page does not copy issue lists (so the document never disagrees with the issues):
 
-- **Stability hardening** — 4-hr soak / real customer corpus calibration / stricter release-time bench gate (main-only hard gate + Larger Runners)
-- **Permission granularity** — Field-level RBAC to support more complex enterprise authorization models
-- **Security governance** — Glossary-driven codename gate Layer 2 (self-healing; replaces the positive-enumeration whack-a-mole pattern)
-- **Ops automation** — Rule Pack × threshold-calculator data flow closure evaluation / Local try-it-yourself onboarding (exporter / tenant-api / portal / da-tools standalone paths)
-- **Migration tooling polish** — tenant-api SSE per-client idle timeout / server timeout & body-size moved to Helm value
+👉 **[v2.10.0 Milestone](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/3)** — the next version to be released
+
+👉 **[v2.11.0 Milestone](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/4)** — work after v2.10.0
+
+**v2.10.0 focus areas:**
+
+- **Tenant log federation** — Tenant Log Query integrated on the authorization plane only, decoupled from log ingestion (ADR-021)
+- **HA-aware alerting** — instance / cluster / quorum tiers, replacing the alert noise of multi-replica drains
+- **Alerting-plane self-monitoring** — alerting-plane Watchdog and an external dead-man's switch (ADR-025), plus detection of a single tenant's exporter going silent
+- **Tenant-scoped infrastructure alerting** — node-health alerts correlated pod → node → tenant
+- **Cashing out existing capabilities** — tenant-config schema wired into the editor, would-fire evaluation, threshold recommendation and distribution dashboard
 
 ---
 
@@ -99,6 +110,8 @@ v2.9.0 shifts from "feature stacking" to "battle-hardening". Based on first onbo
 
 | Version | Theme | Milestones |
 |---------|-------|-----------|
+| v2.9.0 | Tenant Self-Service Alerting (Custom Alerts) × Tenant Federation × Write-Plane Resilience | Full contents in the CHANGELOG |
+| v2.8.0 | Customer Import Pipeline × 1000-Tenant Scale Validation × Automation Consolidation | `da-parser` / `da-guard`, 1000-tenant baseline, server-side search, cosign signing and SBOM |
 | v2.7.0 | Scale Foundation × Component Robustness × Test Infrastructure | ADR-012~017 (6 new), `conf.d/` hierarchy + `_defaults.yaml` inheritance, dual-hash hot-reload, `/effective` endpoint, 5-dim Component Health, Design Token migration across 9 JSX tools |
 | v2.6.0 | Operator × PR Write-back × Design System | ADR-011, GitLab MR, axe-core WCAG |
 | v2.5.0 | Multi-Tenant Grouping × E2E Testing | Playwright foundation, Saved Views |

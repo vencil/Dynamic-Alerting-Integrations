@@ -147,7 +147,7 @@ const WIZARD_STEPS = [
 /* ── Step component (shared between journeys) ────────────────────── */
 function Step({ step, index, total }) {
   const deferredBadge = step.deferred ? (
-    <span className="ml-2 px-2 py-0.5 text-xs rounded-full bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning)]">
+    <span className="ml-2 px-2 py-0.5 text-xs rounded-full bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]">
       {t('規劃中', 'Planned')}
     </span>
   ) : null;

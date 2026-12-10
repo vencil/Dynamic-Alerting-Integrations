@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // #4458: one run, one instant. The LOAD decides `expires:` at the instant the
@@ -52,8 +54,10 @@ func TestCompileCustomAlerts_OneInstantDecidesExpires(t *testing.T) {
 }
 
 type compileDocForTest struct {
-	Schema string `json:"schema"`
-	Groups []struct {
+	Schema          string `json:"schema"`
+	CompilerVersion string `json:"compiler_version"`
+	Semantics       int    `json:"semantics"`
+	Groups          []struct {
 		Name  string           `json:"name"`
 		Rules []map[string]any `json:"rules"`
 	} `json:"groups"`
@@ -99,6 +103,10 @@ func TestCompileCustomAlerts_Document(t *testing.T) {
 	}
 	if doc.Schema != compileCustomAlertsSchema || doc.Shapes != 2 {
 		t.Fatalf("schema/shapes = %q/%d, want %q/2", doc.Schema, doc.Shapes, compileCustomAlertsSchema)
+	}
+	if doc.CompilerVersion != Version || doc.Semantics != config.CustomAlertSemantics {
+		t.Errorf("compiler_version/semantics = %q/%d, want %q/%d",
+			doc.CompilerVersion, doc.Semantics, Version, config.CustomAlertSemantics)
 	}
 	statuses := map[string]string{}
 	for _, e := range doc.NotCompiled {

@@ -48,6 +48,19 @@ import (
 // predict_linear is gated until at least this many exist (ADR-024 §Forecast).
 const forecastMinSamples = 3
 
+// CustomAlertSemantics is the meaning level of the rules this compiler emits
+// for a recipe_id. A recipe_id names a shape, not the rules compiled from it:
+// when a compiler change makes the same recipe_id fire on different series
+// or at different times (#4276), a pack compiled by an older da-tools keeps
+// the old meaning with nothing in it to say so. The pack's header records
+// this level (compile_custom_alerts.py), and a pack below it is named stale
+// by `compile_custom_alerts.py --check`.
+//
+// Bump it with such a change, and record the new level's fingerprint in
+// customAlertSemanticsFingerprints (custom_alert_semantics_test.go), which
+// turns red on any change to the compiled rules until that is decided.
+const CustomAlertSemantics = 1
+
 // orderedMap is a JSON object that keeps its key order, so the rule pack
 // compile_custom_alerts.py serialises from it is byte-stable (record/alert, expr, for,
 // labels, annotations — the order the pack has always had).

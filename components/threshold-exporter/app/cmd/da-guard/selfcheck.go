@@ -204,9 +204,12 @@ func runSelfCheckCase(c selfCheckCase, fixtures fs.FS) (selfCheckRun, error) {
 	}
 	// The build's version (main.Version, set by -ldflags) is no answer of the
 	// code: a release build and a test build answer alike.
+	// compile-custom-alerts writes it indented, as `compiler_version`.
 	if v, err := json.Marshal(Version); err == nil {
-		got.stdout = bytes.ReplaceAll(got.stdout,
-			append([]byte(`"da_guard_version":`), v...), []byte(`"da_guard_version":"`+selfCheckVersion+`"`))
+		for _, key := range []string{`"da_guard_version":`, `"compiler_version": `} {
+			got.stdout = bytes.ReplaceAll(got.stdout,
+				append([]byte(key), v...), []byte(key+`"`+selfCheckVersion+`"`))
+		}
 	}
 	return got, nil
 }

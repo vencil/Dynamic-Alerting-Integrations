@@ -120,6 +120,7 @@ da-tools <command> --help
 
 - **operator 輸出**：`generate-routes --findings-json`、`generate-routes --secret-mounts-out`、`fed-key --jwks-out`、`assemble_config_dir --manifest`。路徑交給 kernel 開檔，與 shell 的 `>` 相同。`-` 是 stdout；一次執行只准一個輸出寫 stdout，第二個結束碼 `2`。路徑正是 fd 1 已在寫的一般檔、pipe 或 socket 時（例如 `>` 或 `|` 之下的 `/dev/stdout`），視同 `-`；終端機與 `/dev/null` 不算。沒有 reader 的 FIFO 結束碼 `2`，不會卡住。本 euid 擁有、且不經 symlink 的一般檔，寫入前設成該輸出的權限（新建與既有的都是）：`--findings-json` 與 `--secret-mounts-out` 為 `0600`，公開內容的 `--jwks-out` 與 `--manifest` 為 `0644`。別人的檔、裝置、symlink 的目標，權限不動。寫入時出錯，一般檔留空檔，不留前半段；行程在寫入途中被殺掉時仍可能留下前半段。
 - **生成物（原子取代）**：`state-reconcile --manifest-path`。先寫暫存檔再改名，中途失敗時原檔不動。目標必須不存在或是一般檔：`-`、裝置、FIFO、socket、本行程的 stdout 都是結束碼 `2`。`configmap-assemble` 改由 `da-guard confd-split` 寫出（[`guard confd-split`](#guard)），契約見 [GitOps 部署 §3](integration/gitops-deployment.md#3-configmap-assembly)。
+- **一次執行、一個檔只寫一次**（[#3798](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3798)、[#4057](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4057)）：同一次執行裡，兩個輸出（同名，或經 hard link 指到同一個檔）寫同一個一般檔時，第二個在寫入前就以結束碼 `2` 結束並點名路徑，第一個的內容不動；以 append 寫入的不在此列。目錄旗標（例如 `--out`、`-o/--output-dir`）底下由工具命名的檔若正是本次 stdout（`--out D > D/<檔>`），結束碼 `2` 並點名路徑，不再視同 `-` 而與工具自己印到 stdout 的內容混在一起；operator 自己點名的單檔旗標照舊視同 `-`。⚠️ 這兩種情況以前是結束碼 `0`、輸出是壞的。
 - ⚠️ **行為變更**：
   - owner 2026-10-21 核可（逐項見 [#3107](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3107)）：非 root 寫別人的裝置或可寫一般檔 `2` → `0`；唯讀檔、懸空 link、socket、無 reader 的 FIFO `0` → `2`；本來會卡住的寫入改為 `2`；`-` 不再建出名為 `-` 的檔。
   - owner 2026-10-24 核可：`configmap-assemble --output` 為 `-`、裝置、FIFO 時 `0` → `2`，寫出的 manifest 為 `0600`。
@@ -2302,7 +2303,7 @@ da-tools scaffold [options]
 
 - `.scaffold/conf.d/<tenant>.yaml` — Tenant 配置檔案
 - `.scaffold/conf.d/_defaults.yaml` — 根層範本（`dimensions`、`state_filters`；不寫閾值，規則包的閾值內建在讀取端，[#3924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3924)）
-- `scaffold-report.txt` — 總結報告
+- `scaffold-report.txt` — 總結報告（`--from-onboard` 有多個 tenant 時，每個 tenant 的報告依序寫在同一份裡，[#3798](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3798)）
 
 `.scaffold/conf.d/` 是一棵草稿 conf.d：點開頭的目錄，conf.d 的讀取端都不讀，所以 `--output-dir` 就算指到服務中的 conf.d，草稿也不會被服務、不會蓋掉那裡的 `_defaults.yaml`（[#4014](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4014)）。要整棵驗，用 `validate-config --config-dir <輸出目錄>/.scaffold/conf.d`；審過後把租戶檔複製進 conf.d、`_defaults.yaml` 的內容合併進根層的 `_defaults.yaml`。`.scaffold/conf.d/` 裡已經有這次不寫的租戶檔（例如上一次另一個 `--tenant` 留下的租戶檔）時以 `2` 結束，什麼都不寫。
 

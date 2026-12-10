@@ -175,31 +175,6 @@ const styles = {
     borderColor: 'var(--da-color-card-hover-border)',
     boxShadow: 'var(--da-shadow-hover)',
   },
-  badge: {
-    display: 'inline-block',
-    padding: `var(--da-space-1) var(--da-space-2)`,
-    fontSize: 'var(--da-font-size-xs)',
-    fontWeight: 'var(--da-font-weight-semibold)',
-    backgroundColor: 'var(--da-color-tag-bg)',
-    color: 'var(--da-color-tag-fg)',
-    borderRadius: 'var(--da-radius-sm)',
-  },
-  badgeSuccess: {
-    backgroundColor: 'var(--da-color-success-soft)',
-    color: 'var(--da-color-success)',
-  },
-  badgeWarning: {
-    backgroundColor: 'var(--da-color-warning-soft)',
-    color: 'var(--da-color-warning-text)',
-  },
-  badgeError: {
-    backgroundColor: 'var(--da-color-error-soft)',
-    color: 'var(--da-color-error-text)',
-  },
-  badgeInfo: {
-    backgroundColor: 'var(--da-color-info-soft)',
-    color: 'var(--da-color-info)',
-  },
   tagContainer: {
     display: 'flex',
     flexWrap: 'wrap',

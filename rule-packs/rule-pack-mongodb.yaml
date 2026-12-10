@@ -57,13 +57,19 @@ groups:
       - record: tenant:mongodb_connections_current:max
         expr: max by(tenant, da_cluster) (mongodb_connections{state="current"})
 
-      # Connection usage ratio
+      # Connections as a share of the limit (current + available is the
+      # server's maxIncomingConnections). Divided per instance before the max,
+      # so two instances of one tenant are not mixed (#4661).
       - record: tenant:mongodb_connection_usage:ratio
         expr: |
-          max by(tenant, da_cluster) (mongodb_connections{state="current"})
-          / (
-            max by(tenant, da_cluster) (mongodb_connections{state="current"})
-            + min by(tenant, da_cluster) (mongodb_connections{state="available"})
+          max by(tenant, da_cluster) (
+            mongodb_connections{state="current"}
+            / ignoring(state)
+            (
+              mongodb_connections{state="current"}
+              + ignoring(state)
+              mongodb_connections{state="available"}
+            )
           )
 
       # Replication lag (seconds behind primary)

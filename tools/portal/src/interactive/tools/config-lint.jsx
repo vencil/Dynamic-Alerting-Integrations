@@ -49,13 +49,13 @@ const SEVERITY_COLORS = {
   error: {
     bg: 'bg-[color:var(--da-color-error-soft)]',
     border: 'border-[color:color-mix(in_srgb,var(--da-color-error)_30%,transparent)]',
-    text: 'text-[color:var(--da-color-error)]',
+    text: 'text-[color:var(--da-color-error-text)]',
     badge: 'bg-[color:color-mix(in_srgb,var(--da-color-error)_15%,transparent)] text-[color:var(--da-color-error-text)]',
   },
   warning: {
     bg: 'bg-[color:var(--da-color-warning-soft)]',
     border: 'border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)]',
-    text: 'text-[color:var(--da-color-warning)]',
+    text: 'text-[color:var(--da-color-warning-text)]',
     badge: 'bg-[color:color-mix(in_srgb,var(--da-color-warning)_15%,transparent)] text-[color:var(--da-color-warning-text)]',
   },
   info: {
@@ -108,8 +108,8 @@ export default function ConfigLint() {
               <h2 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-3">{t('摘要', 'Summary')}</h2>
               <div className="flex gap-4">
                 {[
-                  { label: t('錯誤', 'Errors'), count: counts.error, color: 'text-[color:var(--da-color-error)] bg-[color:var(--da-color-error-soft)]' },
-                  { label: t('警告', 'Warnings'), count: counts.warning, color: 'text-[color:var(--da-color-warning)] bg-[color:var(--da-color-warning-soft)]' },
+                  { label: t('錯誤', 'Errors'), count: counts.error, color: 'text-[color:var(--da-color-error-text)] bg-[color:var(--da-color-error-soft)]' },
+                  { label: t('警告', 'Warnings'), count: counts.warning, color: 'text-[color:var(--da-color-warning-text)] bg-[color:var(--da-color-warning-soft)]' },
                   { label: t('建議', 'Info'), count: counts.info, color: 'text-[color:var(--da-color-info)] bg-[color:var(--da-color-info-soft)]' },
                 ].map((s, i) => (
                   <div key={i} className={`flex-1 p-3 rounded-lg ${s.color} text-center`}>
@@ -129,7 +129,7 @@ export default function ConfigLint() {
             {/* Findings — role="alert" so screen readers announce parser errors immediately (TRK-202 fix). */}
             <div className="space-y-3 max-h-96 overflow-y-auto" role="alert" aria-live="polite" aria-atomic="false" aria-label={t('Lint 結果清單', 'Lint findings')}>
               {!results.ok && (
-                <div className="p-4 bg-[color:var(--da-color-error-soft)] border border-[color:color-mix(in_srgb,var(--da-color-error)_30%,transparent)] rounded-xl text-sm text-[color:var(--da-color-error)]">
+                <div className="p-4 bg-[color:var(--da-color-error-soft)] border border-[color:color-mix(in_srgb,var(--da-color-error)_30%,transparent)] rounded-xl text-sm text-[color:var(--da-color-error-text)]">
                   {t('YAML 解析錯誤', 'YAML parse error')}: {results.error}
                 </div>
               )}

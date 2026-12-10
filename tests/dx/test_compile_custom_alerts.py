@@ -1996,3 +1996,90 @@ def test_a_declaration_for_a_rule_the_pack_lacks_is_an_error():
     assert "  # why\n  - record: a:b\n" in cc._render(groups, declarations={"a:b": "why"})
     with pytest.raises(ValueError, match="does not record"):
         cc._render(groups, declarations={"a:c": "why"})
+
+
+# --- 7a. the header records what compiled the pack (#4276 follow-up) --------
+# A recipe_id names a shape, not the rules compiled from it: #4276 changes
+# what `<` means for an unchanged recipe_id. The header records the da-guard
+# version and its semantics level; --check names a pack below the level.
+def _compiled_pack(tmp_path, monkeypatch, capsys) -> Path:
+    out = tmp_path / "rule-pack-custom-alerts.yaml"
+    monkeypatch.setattr(sys, "argv", [
+        "compile", "--config-dir", str(_EXAMPLES), "--out", str(out)])
+    assert cc.main() == cc.EXIT_OK
+    capsys.readouterr()
+    return out
+
+
+def _check(out: Path, monkeypatch) -> int:
+    monkeypatch.setattr(sys, "argv", [
+        "compile", "--check", "--config-dir", str(_EXAMPLES), "--out", str(out)])
+    return cc.main()
+
+
+def _with_level(text: str, level: "int | None") -> str:
+    lines = text.split("\n")
+    i = next(i for i, line in enumerate(lines) if line.startswith("# Custom-alert semantics: "))
+    if level is None:
+        del lines[i]
+    else:
+        lines[i] = f"# Custom-alert semantics: {level}"
+    return "\n".join(lines)
+
+
+def test_the_header_records_the_compiler_and_its_semantics(tmp_path, monkeypatch, capsys):
+    out = _compiled_pack(tmp_path, monkeypatch, capsys)
+    pack = cc.build_pack(_EXAMPLES)
+    version, level = cc.recorded_compiler(out.read_text(encoding="utf-8"))
+    assert (version, level) == (pack.compiler_version, pack.semantics)
+    assert level >= 1 and version
+    assert _check(out, monkeypatch) == cc.EXIT_OK
+
+
+def test_another_compiler_version_alone_is_not_drift(tmp_path, monkeypatch, capsys):
+    """A da-tools release that changes no rule must not make a pack drift."""
+    out = _compiled_pack(tmp_path, monkeypatch, capsys)
+    text = out.read_text(encoding="utf-8")
+    version, _ = cc.recorded_compiler(text)
+    out.write_text(text.replace(f"# Compiler: da-guard {version}\n",
+                                "# Compiler: da-guard v0.0.1\n"), encoding="utf-8")
+    assert _check(out, monkeypatch) == cc.EXIT_OK
+
+
+@pytest.mark.parametrize("level", [None, 0])
+def test_check_names_a_pack_below_the_compilers_semantics(tmp_path, monkeypatch, capsys, level):
+    """Counterfactual pair: the same pack at the compiler's level passes (above)."""
+    out = _compiled_pack(tmp_path, monkeypatch, capsys)
+    out.write_text(_with_level(out.read_text(encoding="utf-8"), level), encoding="utf-8")
+    assert _check(out, monkeypatch) == cc.EXIT_VIOLATION
+    printed = capsys.readouterr()
+    assert "recompile it with this da-tools" in printed.out
+    assert "regenerate" in printed.err
+
+
+def test_check_refuses_to_advise_regenerating_a_newer_pack(tmp_path, monkeypatch, capsys):
+    out = _compiled_pack(tmp_path, monkeypatch, capsys)
+    current = cc.build_pack(_EXAMPLES).semantics
+    out.write_text(_with_level(out.read_text(encoding="utf-8"), current + 1), encoding="utf-8")
+    assert _check(out, monkeypatch) == cc.EXIT_VIOLATION
+    printed = capsys.readouterr()
+    assert "newer than this compiler's" in printed.out
+    assert "do not regenerate" in printed.err and "Run `" not in printed.err
+
+
+def test_writing_over_a_newer_pack_warns(tmp_path, monkeypatch, capsys):
+    out = _compiled_pack(tmp_path, monkeypatch, capsys)
+    current = cc.build_pack(_EXAMPLES).semantics
+    out.write_text(_with_level(out.read_text(encoding="utf-8"), current + 1), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", [
+        "compile", "--config-dir", str(_EXAMPLES), "--out", str(out)])
+    assert cc.main() == cc.EXIT_OK
+    assert "WARNING" in capsys.readouterr().err
+    assert cc.recorded_compiler(out.read_text(encoding="utf-8"))[1] == current
+
+
+def test_semantics_verdict_reads_only_the_header():
+    """A rule body that happens to contain the marker text is not a header."""
+    text = "# Custom-alert semantics: 1\ngroups: []\n# Custom-alert semantics: 9\n"
+    assert cc.semantics_verdict(text, 1) is None
+    assert cc.semantics_verdict("groups: []\n", 1)[0] == "older"

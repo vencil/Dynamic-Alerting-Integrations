@@ -570,6 +570,75 @@ def claim_stdout_owner(owner: str) -> Optional[str]:
     return None
 
 
+# #3798 / #4057: the output paths this run has taken. Files by the kernel's
+# identity of what was written ((st_dev, st_ino) → the path as given);
+# output directories (realpath) a directory flag named. Files are recorded
+# only while a run is in progress (``run()``, or ``output_round``): a library
+# caller — a test, a service — that calls a writer again and again in one
+# process is not one run.
+_output_files: dict = {}
+_output_dirs: set = set()
+_output_round_open = False
+
+
+def claim_output_file(key: tuple, label: str) -> Optional[str]:
+    """Record that this run wrote the regular file *key* (``(st_dev,
+    st_ino)``), described by *label*; return the earlier label when it was
+    already written this run (a conflict), or None. Outside a run nothing
+    is recorded."""
+    if not _output_round_open:
+        return None
+    other = _output_files.get(key)
+    if other is not None:
+        return other
+    _output_files[key] = label
+    return None
+
+
+def written_output_file(key: tuple) -> Optional[str]:
+    """The label this run recorded for the regular file *key*, or None."""
+    return _output_files.get(key) if _output_round_open else None
+
+
+def next_output_round() -> None:
+    """A loop that rewrites its outputs every round (a watch mode) starts
+    each round here: what the previous round wrote may be written again."""
+    _output_files.clear()
+
+
+class output_round:
+    """``with output_round():`` — one run's record of the output files it
+    wrote (``run()`` opens one around its entry)."""
+
+    def __enter__(self) -> "output_round":
+        global _output_round_open
+        _output_files.clear()
+        _output_round_open = True
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        global _output_round_open
+        _output_round_open = False
+        _output_files.clear()
+
+
+def note_output_dir(path: str) -> None:
+    """Record *path* (a realpath) as a directory a directory flag named."""
+    _output_dirs.add(path)
+
+
+def output_dirs() -> frozenset:
+    """The directories directory flags named this run (realpaths)."""
+    return frozenset(_output_dirs)
+
+
+def _reset_output_paths() -> None:
+    global _output_round_open
+    _output_round_open = False
+    _output_files.clear()
+    _output_dirs.clear()
+
+
 def reset_exit_state() -> None:
     """This module's process-global exit state back to its import-time
     value (tests/conftest.py, after every test: an idempotent reset)."""
@@ -582,6 +651,7 @@ def reset_exit_state() -> None:
     _failure_reported = False
     _best_effort = False
     _stdout_owner = None
+    _reset_output_paths()
     _stdout_failure_line = None
     _crash_exit_code = _IMPORT_CRASH_EXIT_CODE
     _caller_error_code = _IMPORT_CALLER_ERROR_CODE
@@ -1028,10 +1098,12 @@ def run(entry: Callable[[], Any]) -> NoReturn:
     """
     global _stdout_owner, _stdout_failure_line, _best_effort
     _stdout_owner = None
+    _reset_output_paths()
     _stdout_failure_line = None
     _best_effort = False
     try:
-        status = _contract_status(emit_result(entry()), entry)
+        with output_round():
+            status = _contract_status(emit_result(entry()), entry)
     except SystemExit as exc:
         status = _contract_status(exc.code, entry)
     except (Exception, InputChanged) as exc:  # noqa: BLE001 — that is the point
