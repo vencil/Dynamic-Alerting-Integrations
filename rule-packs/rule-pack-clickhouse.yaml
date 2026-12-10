@@ -118,8 +118,14 @@ groups:
       # Each count gets its own iface label before the sum: increase() drops
       # the name, and same-labelled series would collide in `or`.
       # Within 5 minutes of an instance's first scrape neither alert can fire.
+      # The count also rises when the server cannot start a thread for a
+      # connection (shared pool saturated, or the OS refuses a thread), so the
+      # annotations name max_connections as the usual cause, not the only one.
       # Missed: ClickHouse restarting and reaching its old count again within
-      # 5 minutes (no counter reset is seen).
+      # 5 minutes (no counter reset is seen); and refusals on any listen_host
+      # but the last one bound, because each listener writes the same metric
+      # name and the last write wins (measured on 25.8.33.6 with two bound
+      # listen_hosts; the image's default `::` + `0.0.0.0` binds one).
       - record: tenant:clickhouse_rejected_connections:increase5m
         expr: |
           sum by(tenant, da_cluster) (
@@ -381,10 +387,10 @@ groups:
         annotations:
           summary: "ClickHouse refusing connections on {{ $labels.tenant }}"
           summary_zh: "{{ $labels.tenant }} 的 ClickHouse 正在拒絕連線"
-          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: ClickHouse refused connections at max_connections — clients are failing to connect; find the client holding connections or raise max_connections"
-          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：ClickHouse 在 max_connections 拒絕了連線 — 客戶端連不上；請找出佔住連線的客戶端或調高 max_connections"
-          description: "Connections were refused at max_connections in the last 5 minutes"
-          description_zh: "過去 5 分鐘內有連線在 max_connections 被拒絕"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: ClickHouse refused connections — clients are failing to connect; usually max_connections is reached (find the client holding connections or raise it), otherwise check the thread and process limits"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：ClickHouse 拒絕了連線 — 客戶端連不上；通常是撞到 max_connections（找出佔住連線的客戶端或調高它），否則請查執行緒與行程數上限"
+          description: "Connections were refused in the last 5 minutes"
+          description_zh: "過去 5 分鐘內有連線被拒絕"
 
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"

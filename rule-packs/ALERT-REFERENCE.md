@@ -29,7 +29,7 @@ lang: zh
 | ClickHouseHighPartCount | warning | 靜音 | [tier] {{ $labels.tenant }}: ClickHouse partition merge pressure  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_max_part_count:max |
 | ClickHouseReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: ClickHouse replication queue high  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_replication_queue:max |
 | ClickHouseHighFailedQueryRate | warning | 靜音 | Failed query rate: {{ $value \| printf "%.1f" }} queries/sec | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_failed_queries:rate5m |
-| ClickHouseRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}: ClickHouse refused connections at max_connections  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_connections:increase5m |
+| ClickHouseRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}: ClickHouse refused connections  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_connections:increase5m |
 | ClickHouseRejectedInserts | critical | 靜音 | [tier] {{ $labels.tenant }}: ClickHouse rejected INSERTs with Too many parts  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_inserts:increase5m |
 | ClickHouseThresholdNotConfigured | info | 靜音 | {{ $labels.key }}: no threshold, so its alert never fires | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
