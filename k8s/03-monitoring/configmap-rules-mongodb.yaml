@@ -16,10 +16,10 @@ data:
   mongodb-recording.yml: "groups:\n- name: mongodb-normalization\n  interval: 15s\n\
     \  rules:\n  - record: tenant:mongodb_connections_current:max\n    expr: max by(tenant,\
     \ da_cluster) (mongodb_connections{state=\"current\"})\n  - record: tenant:mongodb_connection_usage:ratio\n\
-    \    expr: \"max by(tenant, da_cluster) (mongodb_connections{state=\\\"current\\\
-    \"})\\n/ (\\n  max by(tenant, da_cluster) (mongodb_connections{state=\\\"current\\\
-    \"})\\n  + min by(tenant, da_cluster) (mongodb_connections{state=\\\"available\\\
-    \"})\\n)\\n\"\n  - record: tenant:mongodb_replication_lag:max\n    expr: max by(tenant,\
+    \    expr: \"max by(tenant, da_cluster) (\\n  mongodb_connections{state=\\\"current\\\
+    \"}\\n  / ignoring(state)\\n  (\\n    mongodb_connections{state=\\\"current\\\"\
+    }\\n    + ignoring(state)\\n    mongodb_connections{state=\\\"available\\\"}\\\
+    n  )\\n)\\n\"\n  - record: tenant:mongodb_replication_lag:max\n    expr: max by(tenant,\
     \ da_cluster) (mongodb_mongod_replset_member_replication_lag)\n  - record: tenant:mongodb_opcounters:rate5m\n\
     \    expr: sum by(tenant, da_cluster) (rate(mongodb_op_counters_total[5m]))\n\
     \  - record: tenant:mongodb_page_faults:rate5m\n    expr: sum by(tenant, da_cluster)\
