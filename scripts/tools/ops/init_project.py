@@ -61,6 +61,7 @@ from _lib_io import (  # noqa: E402  (#4085)
     OutputWriteError, check_writable_artifact, write_repo_artifact,
 )
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_prompt import prompt_line  # noqa: E402  (#3822: an unreadable stdin is rc 2, named)
 from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-035)
 import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906)
@@ -6182,7 +6183,7 @@ def _build_parser() -> argparse.ArgumentParser:
     fourth deploy method is structurally validated the moment it is added
     rather than whenever someone remembers to extend a test list.
     """
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=_h('description'),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=_h('epilog'),

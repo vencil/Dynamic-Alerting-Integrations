@@ -63,7 +63,6 @@ exporter 丟掉整份載體。
 
 import sys
 import os
-import argparse
 import contextlib
 import io
 import shutil
@@ -88,6 +87,7 @@ import _lib_parse_tree  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 import _lib_input  # noqa: E402  (#3751: --config-dir is a declared input)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_tenant_values import (  # noqa: E402  (#1822 the exporter's own answer)
     DA_GUARD_PREFIX,
     DaGuardError,
@@ -900,7 +900,7 @@ def main():
 
 def _main():
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="規則/指標下架工具 — 三步安全淘汰 metric key"
     )
     parser.add_argument("metrics", nargs="+",

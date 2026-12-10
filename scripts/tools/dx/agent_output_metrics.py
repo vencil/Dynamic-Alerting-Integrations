@@ -44,6 +44,7 @@ from typing import Iterator, List, Optional, Sequence, Tuple
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR.parent))
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 
 DEFAULT_CHANGELOG = "CHANGELOG.md"
@@ -412,7 +413,7 @@ def _print_pr_bodies(r: dict) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         prog="agent_output_metrics.py",
         description=("Measure agent prose volume in CHANGELOG entries and PR bodies, "
                      "and how many PR bodies carry an evidence fence. Not a gate."),
@@ -420,7 +421,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     # `--json` is accepted both before and after the subcommand: the parent
     # parser owns it, and each subparser inherits it through `parents=`.
-    json_flag = argparse.ArgumentParser(add_help=False)
+    json_flag = ToolArgumentParser(add_help=False)
     json_flag.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
                            help="emit one JSON document on stdout and nothing else")
     parser.add_argument("--json", action="store_true",

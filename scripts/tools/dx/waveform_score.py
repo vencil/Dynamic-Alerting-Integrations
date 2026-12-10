@@ -88,7 +88,6 @@ passive soak）。fire-edge 入計分、resolve-edge 只揭露不計分（設計
 """
 from __future__ import annotations
 
-import argparse
 import json
 import math
 import os
@@ -101,6 +100,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report, encode_json  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import write_operator_output  # noqa: E402  (#3107 ③c)
 from _lib_validation import operator_file_type  # noqa: E402  (#3107 ③c)
 from _lib_io import OutputWriteError, safe_label  # noqa: E402  (#1789)
@@ -818,15 +818,20 @@ def _error_line(code: str, full: str, redact: bool) -> str:
     return f"ERROR [{code}]: {full}"
 
 
-class _RedactAwareParser(argparse.ArgumentParser):
+class _RedactAwareParser(ToolArgumentParser):
     """argparse 錯誤（未識別參數 / interleaved positional / leading-dash 路徑）發生在
     parse_args() 完成前——此時 args.redact 尚不存在、_emit_error 碰不到，預設 error()
     會把 message 內回顯的完整報告路徑（air-gap 常編 tenant/site 名）印到 stderr。故覆寫
     error()：偵測 sys.argv 有 --redact 就只印 code + 通用訊息、不回顯任何參數值。（post-fix
-    re-review HIGH——與例外訊息洩漏同類、不同通道。）"""
+    re-review HIGH——與例外訊息洩漏同類、不同通道。）
+
+    縮寫（#4056）：ToolArgumentParser 不收縮寫，``--red`` 不會再被當成 ``--redact``
+    而讓 redact 生效卻繞過這裡的判斷。打錯的前綴（``--red``、``--redac``）本身是
+    未識別參數；看得出 operator 想要 redact，錯誤訊息照樣不回顯參數值。"""
 
     def error(self, message):
-        if "--redact" in sys.argv[1:]:
+        if any(len(tok) > 2 and "--redact".startswith(tok.split("=", 1)[0])
+               for tok in sys.argv[1:]):
             self.exit(2, "ERROR [ERR_ARGS]: 參數解析失敗（--redact 抑制細節以防路徑出關；"
                          "本地不加 --redact 重跑看完整）\n")
         super().error(message)

@@ -78,6 +78,7 @@ from _lib_python import (  # noqa: E402
 )
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: the Alertmanager config as its consumers read it)
 from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
 import _lib_confedit  # noqa: E402  (ADR-036 §2: Go writes conf.d, #3206)
@@ -1716,7 +1717,7 @@ def _build_onboard_hints(phase1_results, phase2_results, phase3_results, cluster
 def main():
     """CLI entry point: Reverse-analyze existing configs for Dynamic Alerting onboarding."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Reverse-analyze existing configs for Dynamic Alerting onboarding",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=textwrap.dedent("""\

@@ -38,6 +38,7 @@ from _lib_python import (  # noqa: E402
     DOCS_INSTALL_URL, DOCS_SITE_BASE,
 )
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --from-onboard is read by the lib)
 from _lib_prompt import prompt_line  # noqa: E402  (#3822: an unreadable stdin is rc 2, named)
 from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
@@ -1198,7 +1199,7 @@ def run_from_onboard(args: argparse.Namespace) -> None:
 def main() -> None:
     """CLI entry point: Interactive tenant config generator for Dynamic Alerting."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=_h('description'),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=_h('epilog'),

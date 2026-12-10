@@ -52,7 +52,6 @@ Pre-check 項目:
 import sys
 import os
 import re
-import argparse
 from pathlib import Path
 
 # Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
@@ -63,6 +62,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_io import exit_on_yaml_file_error  # noqa: E402  (#1654 unreadable YAML → rc 2, named)
 import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906: parse-tree's selection and content)
@@ -541,7 +541,7 @@ def execute_offboard(tenant, config_dir):
 def main():
     """CLI entry point: 安全的 Tenant 下架工具。."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="安全的 Tenant 下架工具 — Pre-check + 安全移除"
     )
     parser.add_argument("tenant", help="要下架的 tenant 名稱 (例如 db-a)")

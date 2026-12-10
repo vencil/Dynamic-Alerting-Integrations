@@ -23,6 +23,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR,
     EXIT_VIOLATION,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_toolcount import helper_scope, tool_map_scope  # noqa: E402
 from _lib_versions import (  # noqa: E402
     PlatformVersionUnreadable,
@@ -325,7 +326,7 @@ def main():
     # #1542: the ledger is module-global; an in-process caller that already
     # walked a tree with an unreadable member must not make THIS run red.
     _UNREADABLE.clear()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Generate docs/internal/tool-map.md from scripts/tools/*.py",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,

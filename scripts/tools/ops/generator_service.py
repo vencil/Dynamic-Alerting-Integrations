@@ -109,6 +109,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_label import printable_stderr, safe_label  # noqa: E402  (#3415, #4626)
 # #3981: every write under --work-dir is a runtime class write.
@@ -1693,7 +1694,7 @@ def _kill_group(pid: int) -> None:
 # ── CLI ───────────────────────────────────────────────────────────────────
 
 def _build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(
+    p = ToolArgumentParser(
         prog="da-tools generator-service",
         description="The generator container's service (ADR-036 §3): judge a "
                     "conf.d tree plus writes with generate-routes --validate "

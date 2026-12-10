@@ -12,7 +12,6 @@ Usage:
   python check_bilingual_annotations.py --ci
 """
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -22,6 +21,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
 
@@ -219,7 +219,7 @@ class BilingualAnnotationChecker:
 
 def main():
     """CLI entry point: check_bilingual_annotations.py."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Check bilingual annotations in Prometheus rule packs"
     )
     parser.add_argument(

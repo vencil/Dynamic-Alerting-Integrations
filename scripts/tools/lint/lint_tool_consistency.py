@@ -30,7 +30,6 @@ Exit codes:
     2 = caller error (no registry, bad flag)
 """
 
-import argparse
 import contextlib
 import json
 import os
@@ -46,6 +45,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 # Resolve project root (three levels up: scripts/tools/lint/ -> repo root)
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -760,7 +760,7 @@ def check_markdown_tool_links(tools: list, errors: list, warnings: list):
 def main():
     """CLI entry point: 互動工具一致性驗證."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(description="Lint tool consistency")
+    parser = ToolArgumentParser(description="Lint tool consistency")
     parser.add_argument("--json", action="store_true", help="Output as JSON")
     parser.add_argument(
         "--fix-hint", action="store_true", help="Show fix suggestions"

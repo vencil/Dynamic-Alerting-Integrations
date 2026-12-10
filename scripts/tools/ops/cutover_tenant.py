@@ -62,6 +62,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_python import add_prometheus_arg, prometheus_url  # noqa: E402
 import _lib_input  # noqa: E402  (#3445: --readiness-json is read by the lib)
 from _lib_shadow_report import READINESS_FIELDS  # noqa: E402  (#4227: the one definition)
@@ -480,7 +481,7 @@ def apply_cutover(readiness_doc, tenant, prometheus_url, *, config_dir,
 
 def build_parser():
     """Build argparse parser."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="One-command Shadow Monitoring cutover (§7.1).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

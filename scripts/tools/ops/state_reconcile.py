@@ -67,6 +67,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, CallerError, Report, encode_json  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3446: which state files --state-dir selects)
 from _lib_validation import artifact_file_type  # noqa: E402  (#3107 ④)
 from _lib_paths import classify_path  # noqa: E402  (#3392)
@@ -503,7 +504,7 @@ def compute_exit_code(report: dict, *, ci: bool, dry_run: bool) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     """The state-reconcile parser (--state-dir declared with `_lib_input`)."""
-    ap = argparse.ArgumentParser(
+    ap = ToolArgumentParser(
         description="Reconcile migration state directory (schema + manifest).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(

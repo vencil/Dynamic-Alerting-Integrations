@@ -44,6 +44,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # #3981: the artifact entry, from the module that loads no PyYAML.
 from _lib_output import (  # noqa: E402
     OutputWriteError, exit_on_output_write_error, is_special_file,
@@ -294,7 +295,7 @@ def _tracked(root: Path) -> list[str]:
 
 @exit_on_output_write_error
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = ToolArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="exit 1 if a block is out of date")
     mode.add_argument("--write", action="store_true", help="rewrite the blocks")

@@ -16,7 +16,6 @@ missing or without a usable definitions.tenantId).
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import sys
@@ -75,7 +74,8 @@ def render(schema: dict) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    parser = ToolArgumentParser(
         description="Generate tenant-id.json from definitions.tenantId of the tenant-config schema")
     parser.add_argument("--check", action="store_true",
                         help="verify committed json copies match the schema; exit 1 on drift")

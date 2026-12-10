@@ -31,7 +31,6 @@ Usage:
   - da-guard ($DA_GUARD_BINARY or PATH): --config-dir reads `served-values`,
     --tenant-config reads the file with `parse-tree` (#2906)
 """
-import argparse
 import os
 import sys
 
@@ -60,6 +59,7 @@ from _lib_tenant_values import (  # noqa: E402  (#2115)
     ungathered_refusal,
 )
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, Report, json_file_text  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 # ---------------------------------------------------------------------------
 # Default paths (relative to script location for da-tools container)
@@ -363,7 +363,7 @@ def print_report(results):
 @_lib_parse_cache.exit_on_parse_tree_error  # #2906 / #3751: no usable parse-tree → rc 2
 def main():
     """CLI entry point: Rule Pack gap analysis for custom rules."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="List, for each custom_ metric, the platform rule-pack alerts that read it",
     )
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's

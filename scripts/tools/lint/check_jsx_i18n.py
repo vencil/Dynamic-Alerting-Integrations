@@ -25,7 +25,6 @@ v2.4.0 新增：解決 v2.3.0 release 過程中 jsx-loader.html 語言切換按�
     python3 scripts/tools/lint/check_jsx_i18n.py [--ci] [--json]
 """
 
-import argparse
 import re
 import sys
 from pathlib import Path
@@ -40,6 +39,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 JSX_LOADER = REPO_ROOT / "docs" / "assets" / "jsx-loader.html"
@@ -228,7 +228,7 @@ def run_checks() -> Tuple[List[Dict], Dict]:
 
 def main():
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="JSX 工具 i18n 完整性 lint")
     parser.add_argument("--ci", action="store_true",
                         help="CI 模式: 有 error 時 exit 1")

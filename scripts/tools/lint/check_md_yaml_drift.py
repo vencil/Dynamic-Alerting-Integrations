@@ -30,7 +30,6 @@ da-read 讀者的區塊另需 da-read。本工具不自己解析任何 YAML。
 import json
 import os
 import sys
-import argparse
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -42,6 +41,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_parse_tree  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 import _lib_doc_yaml_inventory as inventory  # noqa: E402  (#3416: the one inventory)
@@ -594,7 +594,7 @@ class MdYamlDriftChecker:
 
 def main():
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Check Markdown YAML examples against tenant-config schema"
     )
     parser.add_argument("--ci", action="store_true", help="CI mode: exit 1 on drift")

@@ -34,7 +34,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import sys
@@ -44,6 +43,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 import _waveform_lib as wf  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_python import ensure_dir_or_die  # noqa: E402
 from _lib_io import write_operator_output_or_die  # noqa: E402  (#3107 ③c)
 from _lib_validation import output_dir_type  # noqa: E402  (#3107 ③c)
@@ -97,7 +97,7 @@ def _compile_one(pack: dict, out_dir: str, seed: int, fanout: int) -> list[str]:
 
 def main() -> "int | Report":
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="fault-waveform pack 驗證/回讀/物化編譯器（ADR-030；"
                     "schema: docs/schemas/waveform-pack.schema.json）")
     parser.add_argument("packs", nargs="+", help="waveform pack YAML path(s)")

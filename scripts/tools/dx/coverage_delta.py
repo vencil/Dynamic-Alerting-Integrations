@@ -75,7 +75,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -87,6 +86,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276: stdlib only)
 
 
@@ -428,7 +428,7 @@ def evaluate_thresholds(
 
 
 def main(argv: Optional[list] = None) -> "int | Report":
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=(
             "Compute per-file + total coverage delta between two "
             "Cobertura XML reports."

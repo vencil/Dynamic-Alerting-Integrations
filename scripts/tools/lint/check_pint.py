@@ -54,7 +54,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -62,6 +61,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_engine  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -142,7 +142,7 @@ _PINT_ENTRIES_AT_MEASURE = 425
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="pint Prometheus rule linter (Vibe wrapper)")
     parser.add_argument("--ci", action="store_true",
                         help="CI mode: exit 1 on findings / a tripped entries floor")

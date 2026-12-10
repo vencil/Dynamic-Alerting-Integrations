@@ -48,7 +48,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import sys
@@ -63,6 +62,7 @@ except Exception:  # pragma: no cover - compat shim optional
     def try_utf8_stdout() -> None:  # type: ignore
         pass
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import find_project_root  # noqa: E402  (#2852)
 
 
@@ -243,7 +243,7 @@ def check_pack(repo: Path, name: str,
 
 def main() -> "int | Report":
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(description="Rule-pack copy semantic drift guard")
+    parser = ToolArgumentParser(description="Rule-pack copy semantic drift guard")
     parser.add_argument("--ci", action="store_true", help="exit 1 on any drift")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args()

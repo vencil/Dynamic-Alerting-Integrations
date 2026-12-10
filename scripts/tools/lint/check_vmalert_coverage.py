@@ -39,7 +39,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import sys
 from pathlib import Path
 
@@ -252,7 +251,8 @@ def check() -> int:
 
 @exit_on_output_write_error
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    ap = ToolArgumentParser(description=__doc__)
     ap.add_argument("--generate", action="store_true", help="rewrite the baseline from the tree")
     ap.add_argument("--ci", action="store_true", help="CI mode (exit 1 on drift)")
     ap.add_argument("files", nargs="*", help="ignored (pre-commit passes changed files)")

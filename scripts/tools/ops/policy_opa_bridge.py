@@ -135,6 +135,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_label import peer_text  # noqa: E402  (#4626: what OPA's side says, cut)
 from _lib_validation import url_type  # noqa: E402  (#3528)
@@ -756,7 +757,7 @@ _HELP = {
 def build_parser(lang: str = "en") -> argparse.ArgumentParser:
     """Build CLI argument parser (its text in *lang*, `_HELP`)."""
     h = _HELP["zh" if lang == "zh" else "en"]
-    parser = argparse.ArgumentParser(description=h["description"])
+    parser = ToolArgumentParser(description=h["description"])
     # #3902: a declared input, judged once in `main` (`declared_trees`); a
     # tree with no config file is refused (da-guard served-values refuses it).
     _lib_input.add_input(parser, "--config-dir", select=_lib_input.DA_GUARD_LISTS,

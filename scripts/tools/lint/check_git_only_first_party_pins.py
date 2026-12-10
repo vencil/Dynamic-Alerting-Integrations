@@ -44,7 +44,6 @@ first-party image or a tag that is no release tag; 2 the check could not run
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import sys
@@ -209,7 +208,7 @@ def check(root: Path, charts: Iterable[str], exists: TagExists,
 
 def main(argv: list[str] | None = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(description=i18n_text(
+    parser = _lib_exitcodes.ToolArgumentParser(description=i18n_text(
         "只從 repo 安裝的 chart（GIT_ONLY）所部署的第一方映像，tag 必須已經發布。",
         "Every first-party image a GIT_ONLY chart (installed from the repo) "
         "deploys must be a released tag of its line."))

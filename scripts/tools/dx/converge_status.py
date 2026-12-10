@@ -95,6 +95,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_OK,
     EXIT_VIOLATION,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 
 LEDGER_NAME = "ROUNDS.jsonl"
@@ -509,7 +510,7 @@ def format_report(path, rounds):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=("Judge whether a multi-round fix chain is converging, from "
                      "its dev/<scope>/ROUNDS.jsonl ledger. Protocol: the "
                      "vibe-converge skill."),

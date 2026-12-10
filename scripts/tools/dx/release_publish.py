@@ -49,7 +49,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -66,6 +65,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_VIOLATION,
     EXIT_CALLER_ERROR,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 import _lib_engine  # noqa: E402
@@ -238,7 +238,7 @@ def publish_assets(tag: str, title: str, files: List[str]) -> immutable.Decision
 @exit_on_output_write_error
 def main(argv: Optional[List[str]] = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(description=i18n_text(
+    parser = ToolArgumentParser(description=i18n_text(
         "release.yaml 唯一的發布入口：先確認版號不可變，再發布映像、chart 或 Release 資產。",
         "release.yaml's only way to publish: check the version is immutable, then "
         "publish the image, the chart or the Release assets."))

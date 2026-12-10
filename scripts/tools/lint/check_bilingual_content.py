@@ -22,7 +22,6 @@ Exit codes:
     2 = no Markdown files under the docs dir (nothing was checked)
 """
 
-import argparse
 import os
 import re
 import sys
@@ -32,6 +31,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent.parent
@@ -215,7 +215,7 @@ def json_document(findings: list) -> dict:
 
 def main():
     """CLI entry point."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Check bilingual content consistency in docs"
     )
     parser.add_argument("--ci", action="store_true",

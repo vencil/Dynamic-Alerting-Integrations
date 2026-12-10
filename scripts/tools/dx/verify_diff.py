@@ -65,6 +65,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 # `../lint` 取 decode_python_source——依直譯器方式解碼（BOM / PEP 263
@@ -783,7 +784,7 @@ def _read_changed_files(args, repo_root: Path) -> list:
 def main() -> "int | Report":
     """CLI entry point: diff-scoped Python 測試選擇器（W6-E）。"""
     try_utf8_stdout()  # 舊式 Windows console（cp950 等）防 UnicodeEncodeError
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="由 changed files 選出該跑的 Python 測試（規則映射 + fail-closed）")
     parser.add_argument("files", nargs="*",
                         help="changed files（或用 --stdin / --base）")

@@ -1385,7 +1385,8 @@ def load_policy_document(policy_path: str | None) -> PolicyDocument:
     import _lib_input  # noqa: PLC0415
     from _lib_exitcodes import CallerError  # noqa: PLC0415
     args = argparse.Namespace()
-    parser = argparse.ArgumentParser(add_help=False)
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    parser = ToolArgumentParser(add_help=False)
     _lib_input.add_input(parser, "--policy", decode=POLICY_DOCUMENT, remedy=POLICY_INPUT_REMEDY)
     try:  # `--policy=<path>`: a path that starts with "-" is the value, not a flag
         data = _lib_input.document(parser.parse_args([f"--policy={policy_path}"], args),

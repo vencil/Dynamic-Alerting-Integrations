@@ -24,7 +24,6 @@ Exit:
 
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -33,6 +32,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 
 # 上限。v2.8.0 Phase .a：500 行硬上限。
@@ -77,7 +77,7 @@ def find_repo_root() -> Path:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=f"Fail if {DEV_RULES_PATH} exceeds {MAX_LINES} lines."
     )
     parser.parse_args()  # no flags — just enforce unknown-arg rejection

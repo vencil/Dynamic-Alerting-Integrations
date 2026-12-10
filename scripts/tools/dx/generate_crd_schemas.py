@@ -33,7 +33,6 @@ Exit codes: 0 ok; 1 drift (``--check`` only); 2 caller error (fetch/parse failed
 """
 from __future__ import annotations
 
-import argparse
 import datetime as _dt
 import hashlib
 import json
@@ -49,6 +48,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_label import safe_label  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file,
@@ -280,7 +280,7 @@ def run(check_only: bool) -> int:
 @exit_on_output_write_error
 def main() -> int:
     try_utf8_stdout()
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = ToolArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true",
                     help="Only report drift between upstream and the vendored copies")
     args = ap.parse_args()

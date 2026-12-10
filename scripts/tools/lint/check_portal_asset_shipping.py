@@ -110,7 +110,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import posixpath
 import re
@@ -121,6 +120,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 
@@ -503,7 +503,7 @@ def main(argv: list[str] | None = None) -> int:
     # callable as a library function, unlike its sibling gate's. Legacy Windows
     # consoles are cp950/cp936 and cannot encode the CJK --help now carries.
     try_utf8_stdout()
-    argparse.ArgumentParser(
+    ToolArgumentParser(
         description=i18n_text(
             "驗證 portal 在 runtime 從 /assets/ URL 命名空間載入的每個資產，"
             "都確實被 da-portal image 出貨（Dockerfile 的 COPY 涵蓋集合）。",

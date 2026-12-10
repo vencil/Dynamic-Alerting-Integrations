@@ -16,7 +16,6 @@ import os
 import re
 import sys
 import fnmatch
-import argparse
 import logging
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional
@@ -25,6 +24,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 
 # Files/paths excluded from front matter scanning.
@@ -407,7 +407,7 @@ def find_markdown_files(base_dir: str) -> List[str]:
 
 def main():
     """CLI entry point: Add YAML front matter to documentation files for MkDocs/Docusaurus integration."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description='Add YAML front matter to documentation files'
     )
     parser.add_argument('--check', action='store_true',

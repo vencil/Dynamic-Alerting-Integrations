@@ -50,7 +50,6 @@ Usage
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from pathlib import Path
@@ -65,6 +64,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -155,7 +155,7 @@ def collect_default_paths() -> List[Path]:
 
 def main() -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Require TD-ticket justification for skipA11y: true (testing-playbook §LL §5)."
     )
     parser.add_argument("--ci", action="store_true", help="exit 1 on findings")

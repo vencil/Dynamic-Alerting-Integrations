@@ -31,7 +31,6 @@ Usage:
   python3 grafana_import.py --verify --namespace monitoring
 """
 
-import argparse
 import os
 import sys
 import tempfile
@@ -42,6 +41,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --dashboard is read by the lib)
 
 #: --dashboard: a Grafana dashboard, a JSON object (#3445: a list or a scalar
@@ -293,7 +293,7 @@ def auto_name(dashboard_path):
 
 def main():
     """CLI entry point: Grafana dashboard import via ConfigMap sidecar."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Grafana dashboard import via ConfigMap sidecar",
     )
     _lib_input.add_input(parser, "--dashboard", decode=DASHBOARD_DOCUMENT,

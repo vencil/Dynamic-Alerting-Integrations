@@ -10,7 +10,6 @@ Usage:
   python3 scripts/tools/lint/check_frontmatter_versions.py --json
   python3 scripts/tools/lint/check_frontmatter_versions.py --fix
 """
-import argparse
 import os
 import re
 import sys
@@ -23,6 +22,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_io import exit_on_output_write_error, write_repo_artifacts  # noqa: E402  (#3107, #4250)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_versions import (  # noqa: E402
     read_platform_version as _read_shared_platform_version,
 )
@@ -357,7 +357,7 @@ def json_document(
 @exit_on_output_write_error
 def main(argv: Optional[List[str]] = None) -> "Report | None":
     """CLI entry point."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Scan frontmatter version: fields across all docs/*.md",
     )
     parser.add_argument("--ci", action="store_true",

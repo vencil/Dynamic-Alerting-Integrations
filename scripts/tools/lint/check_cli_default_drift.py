@@ -524,7 +524,7 @@ def scan(docs: tuple[Path, ...] = DOCS,
 
 
 def main() -> "int | Report":
-    parser = argparse.ArgumentParser(
+    parser = _lib_exitcodes.ToolArgumentParser(
         description="cli-reference default column vs argparse defaults (#1556)")
     parser.add_argument("--ci", action="store_true",
                         help="Exit non-zero when drift is found")

@@ -188,7 +188,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import shutil
@@ -203,6 +202,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     parse_build_sh_array_text,
@@ -1265,7 +1265,7 @@ def main() -> int:
     # CJK in --help would raise UnicodeEncodeError on a legacy Windows console
     # (cp950/cp936), killing the tool before argparse ever prints.
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "斷言每個 pin 住的 da-tools image 真的含有該 workload 要跑的程式"
             "（entrypoint 子命令或 /opt/da-tools 下的 script）。",

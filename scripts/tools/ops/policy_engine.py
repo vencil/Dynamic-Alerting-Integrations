@@ -67,6 +67,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 # ---------------------------------------------------------------------------
 # Repo-layout import compatibility: the repo subdir layout needs the
@@ -1190,7 +1191,7 @@ def generate_json_report(result: PolicyResult) -> dict:
 def build_parser(lang: str = "en") -> argparse.ArgumentParser:
     """建構 CLI 解析器。"""
     if lang == "zh":
-        parser = argparse.ArgumentParser(
+        parser = ToolArgumentParser(
             description="Policy-as-Code 評估引擎 — 對 tenant 配置執行宣告式策略檢查。",
         )
         # #3751: a conf.d with no config file is a run with no rule and no
@@ -1214,7 +1215,7 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
             help="CI 模式：有 error 級違規時 exit 1",
         )
     else:
-        parser = argparse.ArgumentParser(
+        parser = ToolArgumentParser(
             description="Policy-as-Code evaluation engine — declarative policy checks for tenant configs.",
         )
         _lib_input.add_input(  # #3751: as the zh parser above

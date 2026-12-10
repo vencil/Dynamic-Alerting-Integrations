@@ -56,7 +56,6 @@ EXIT CODES
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import subprocess
@@ -430,7 +429,8 @@ def _read(path: str) -> Reading:
 @exit_on_output_write_error
 def main(argv: list[str] | None = None) -> int:
     try_utf8_stdout()
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    ap = ToolArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     nr = sub.add_parser("needs-replication",
                         help="print 'yes' when only timing rows were flagged")

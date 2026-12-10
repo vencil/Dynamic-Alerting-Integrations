@@ -61,7 +61,6 @@ Exit codes (_lib_exitcodes): 0 clean (or findings without ``--ci``) /
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -76,6 +75,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "ops"))
 from _lib_compat import require_git_project_root, try_utf8_stdout  # noqa: E402  (#2852)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import i18n_text  # noqa: E402
 import _registry_lib as registry_lib  # noqa: E402
 
@@ -429,7 +429,7 @@ def run_check(root: Path, files: Optional[list] = None,
 
 def main(argv: Optional[list] = None) -> int:
     try_utf8_stdout()
-    ap = argparse.ArgumentParser(
+    ap = ToolArgumentParser(
         description=i18n_text(
             "已退役的閾值 key（registry 的 retired_keys）不得出現在文件、範例、"
             "腳本與 portal（#1200）",

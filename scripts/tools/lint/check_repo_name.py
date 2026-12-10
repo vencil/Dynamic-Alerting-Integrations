@@ -28,7 +28,6 @@ Bypass (per lint-policy.md §4):
         bypass-lint: repo-name
         reason: <why this is legitimate, on this same line>
 """
-import argparse
 import os
 import re
 import subprocess
@@ -46,6 +45,7 @@ if hasattr(sys.stdout, "reconfigure"):
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(str(Path(__file__).parent), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     DiffScanError,
@@ -211,7 +211,7 @@ def _read_pr_body(pr_body_file):
 
 def main():
     """CLI entry point: Prevent wrong repository name in source files."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description='Check for wrong repository name in source files'
     )
     parser.add_argument(

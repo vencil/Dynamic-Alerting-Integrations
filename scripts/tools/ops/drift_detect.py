@@ -36,6 +36,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_python import detect_cli_lang, i18n_text  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_confd import warn_nested  # noqa: E402
 import _lib_parse_cache  # noqa: E402  (#3206: da-guard's listing)
 import _lib_input  # noqa: E402
@@ -514,7 +515,7 @@ def build_parser() -> argparse.ArgumentParser:
     lang = detect_cli_lang()
     h = {k: v[lang] for k, v in _HELP.items()}
 
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=h["description"],
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

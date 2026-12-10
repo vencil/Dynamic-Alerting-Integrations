@@ -64,7 +64,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import shlex
@@ -79,6 +78,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 import check_rulepack_sync as sync  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import find_project_root  # noqa: E402  (#2852)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
@@ -580,7 +580,7 @@ def _nothing_compiled_diagnosis(config_dir: Path, not_served: int) -> str:
 @exit_on_output_write_error
 def main() -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(description="Compile custom-alert recipes → rule pack")
+    parser = ToolArgumentParser(description="Compile custom-alert recipes → rule pack")
     parser.add_argument("--check", action="store_true",
                         help="verify committed pack matches source (semantic); exit 1 on drift")
     in_image = _repo_root() is None  # #4225: no repository, so no defaults

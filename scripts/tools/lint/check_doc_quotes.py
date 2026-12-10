@@ -102,7 +102,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import difflib
 import os
 import re
@@ -114,6 +113,7 @@ from pathlib import Path
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_doc_yaml_inventory as inventory  # noqa: E402  (the renderer and the fence vocabulary)
 
 #: The whole elision lines, once indentation and trailing whitespace are off.
@@ -476,7 +476,7 @@ def pair_errors(quotes: "list[Quote]", docs: "set[str]") -> "list[tuple[str, int
 
 
 def main(argv: "list[str] | None" = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="A ```<lang> {.quote src=...} block in docs/ must match its source (#1558).")
     parser.add_argument("--repo-root", default=".", help="repository root (default: .)")
     parser.add_argument("--report", action="store_true",

@@ -70,6 +70,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report, note_stdout_failure)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_python import positive_seconds  # noqa: E402
 import _lib_confedit  # noqa: E402  (ADR-036 §2, #3206: Go writes the key's text)
 from _lib_consumer_read import binary_data_bytes  # noqa: E402  (#3461: the one binaryData decode)
@@ -1648,7 +1649,7 @@ def _guarded(fn, *args):
 
 def build_parser():
     """The CLI's argument parser."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Patch threshold-config ConfigMap for a specific tenant",
         epilog=VERIFY_HELP,
         formatter_class=argparse.RawDescriptionHelpFormatter,

@@ -68,6 +68,7 @@ from _grar_routes import (  # noqa: E402
     _build_migrated_alert_routes, MIGRATED_SHADOW_RECEIVER, MIGRATED_LABEL, MIGRATED_VALUE,
     _build_sentinel_sinkhole_route)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, CallerError  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#3276)
 from _lib_confd import WARN_LIMIT  # noqa: E402  (#1211: the alert names a line lists)
 from _grar_merge import Finding  # noqa: E402  (#1211: the undelivered-custom-alert finding)
@@ -565,9 +566,8 @@ def load_base_config_file(path: str, *, show_loader_reason: bool = False) -> dic
     declaration (``BASE_CONFIG_DOCUMENT``) — a library caller's; a tool's
     ``--base-config`` is the declared document it reads. A file that cannot
     be judged or read raises BaseConfigInputError."""
-    import argparse  # noqa: PLC0415
     from _lib_exitcodes import CallerError  # noqa: PLC0415
-    parser = argparse.ArgumentParser(add_help=False)
+    parser = ToolArgumentParser(add_help=False)
     _lib_input.add_input(parser, "--base-config", decode=BASE_CONFIG_DOCUMENT,
                          remedy=BASE_CONFIG_REMEDY)
     try:  # `--base-config=<path>`: a path that starts with "-" is the value

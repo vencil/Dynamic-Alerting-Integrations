@@ -163,6 +163,7 @@ New subcommands MUST follow this contract — see docs/internal/dev-rules.md.
 """
 from __future__ import annotations
 
+import argparse
 import io
 import os
 import sys
@@ -350,6 +351,32 @@ EXIT_CALLER_ERROR: Final[int] = 2
 
 
 _caller_error_code: int = EXIT_CALLER_ERROR
+
+
+class ToolArgumentParser(argparse.ArgumentParser):
+    """The one ``ArgumentParser`` a tool under ``scripts/tools`` builds (#4056).
+
+    Abbreviated long flags are refused: argparse's default (``allow_abbrev``)
+    takes any unambiguous prefix of a long flag as that flag, so ``--red``
+    *is* ``--redact`` to the parser while every check written against
+    ``sys.argv`` — "was ``--redact`` given", "was ``-o`` given" — sees a
+    different word. A prefix is an unrecognised argument here (rc 2, named
+    by argparse), and the flag a tool reads is the flag the caller typed.
+
+    ``allow_abbrev`` cannot be turned back on: passing it true raises
+    TypeError. A sub-command parser made by ``add_subparsers().add_parser``
+    is built from this class too (argparse uses the parent's type), so it
+    refuses prefixes the same way. Gate: every parser built under
+    ``scripts/tools`` comes from this class —
+    ``tests/shared/test_tool_parsers_refuse_abbrev.py``.
+    """
+
+    def __init__(self, *args: Any, allow_abbrev: bool = False, **kwargs: Any) -> None:
+        if allow_abbrev:
+            raise TypeError(
+                "ToolArgumentParser refuses abbreviated flags; "
+                "allow_abbrev cannot be enabled (#4056)")
+        super().__init__(*args, allow_abbrev=False, **kwargs)
 
 
 def _check_code(what: str, code: Any) -> int:

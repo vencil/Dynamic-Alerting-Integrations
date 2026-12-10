@@ -20,7 +20,6 @@ SAST Rules:
     - No shell execution
 """
 
-import argparse
 import os
 import sys
 import difflib
@@ -31,6 +30,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_io import (  # noqa: E402  (#3981: the two references are repo artifacts)
     exit_on_output_write_error, write_repo_artifacts)
@@ -498,7 +498,7 @@ def _reference_paths(rule_packs_dir: str) -> Tuple[str, str]:
 @exit_on_output_write_error
 def main():
     """CLI entry point: generate_alert_reference.py - Auto-generate ALERT-REFERENCE.md from Rule Pack YAML files."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Auto-generate ALERT-REFERENCE.md from Rule Pack YAML files"
     )
     parser.add_argument(

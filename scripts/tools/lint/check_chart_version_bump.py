@@ -79,6 +79,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_VIOLATION,
     EXIT_CALLER_ERROR,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 from _lint_helpers import DiffBaseMissingError, resolve_diff_base_ref  # noqa: E402
@@ -284,7 +285,7 @@ def check(repo: Path, base: str, scratch: Path, pushed: Set[str]) -> Tuple[List[
 
 def main(argv: Optional[List[str]] = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "只從 git 取用的 chart：版號沒變時，打包內容（helm package 產出，逐檔比對）"
             "必須與該版號第一次出現的 commit 相同；版號變了則必須比 base 高。",

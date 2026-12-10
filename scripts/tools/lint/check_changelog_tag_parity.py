@@ -77,6 +77,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import workflow_command  # noqa: E402  (#4626)
 import _lint_helpers  # noqa: E402
 
@@ -249,7 +250,7 @@ def _fmt(v: Version) -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(
+    ap = ToolArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--ci", action="store_true", help="exit 1 on findings")

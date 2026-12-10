@@ -29,7 +29,6 @@ Exit 0 = clean; 1 = findings; usage: ``check_doc_k8s_refs.py [--ci] [--json]``.
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import sys
@@ -40,6 +39,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 K8S_DIR = REPO_ROOT / "k8s"
@@ -181,7 +181,7 @@ def main() -> "int | Report":
             _stream.reconfigure(encoding="utf-8")
         except Exception:
             pass
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = ToolArgumentParser(description=__doc__)
     ap.add_argument("--ci", action="store_true", help="exit 1 on any finding")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     args = ap.parse_args()

@@ -89,6 +89,7 @@ from _lib_tenant_values import (  # noqa: E402
 from _lib_io import OutputWriteError, safe_label  # noqa: E402  (#1538; #1641; #3276)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, Report, partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 import _observed_map_lib as observed_map_lib  # noqa: E402
@@ -2035,7 +2036,7 @@ def format_export_patch(reports: list[TenantRecommendation]) -> str:
 @_lib_parse_cache.exit_on_parse_tree_error  # #3751: no usable parse-tree → rc 2
 def main() -> "Report | None":
     """CLI entry point: threshold recommendation engine."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=_HELP['description'][_LANG],
     )
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's

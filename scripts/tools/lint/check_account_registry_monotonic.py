@@ -88,7 +88,6 @@ Exit codes (per scripts/tools/_lib_exitcodes.py)
 """
 from __future__ import annotations
 
-import argparse
 import os
 import subprocess
 import sys
@@ -105,6 +104,7 @@ except Exception:  # pragma: no cover - compat shim optional
     def try_utf8_stdout() -> None:  # type: ignore
         pass
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_parse_cache  # noqa: E402
 from _lib_parse_tree import FileUnreadable, scratch_root  # noqa: E402
 
@@ -294,7 +294,7 @@ def evaluate(registry_rel: str, base: Optional[str]) -> dict:
 def main() -> int:
     """CLI entry point: cross-commit monotonic guard for _account_registry.yaml."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Assert conf.d/_account_registry.yaml's next_account_id never "
         "DECREASES across a commit (revert/edit guard; #609 / ADR-021 cross-tenant "
         "leak prevention)."
