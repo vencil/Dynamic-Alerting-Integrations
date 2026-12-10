@@ -315,7 +315,11 @@ class TestBatchDeadline:
 
     def test_cli_leaves_no_orphan_and_exits_2(self, stuck_kubectl, cli_argv, capsys,
                                                monkeypatch, da_guard_env):
-        # #1525: the ConfigMap is read first (here, without kubectl).
+        # #1525: the ConfigMap is read first (here, without kubectl); #4477:
+        # the one the Deployment mounts.
+        monkeypatch.setattr(bd, "read_deployment", lambda namespace, deployment: {
+            "spec": {"template": {"spec": {"volumes": [
+                {"name": "config", "configMap": {"name": "threshold-config"}}]}}}})
         monkeypatch.setattr(bd, "read_configmap_files", lambda **kw: {
             "_defaults.yaml": b"defaults:\n  cpu: 50\n",
             "t.yaml": b"tenants:\n  t1: {}\n  t2: {}\n"})

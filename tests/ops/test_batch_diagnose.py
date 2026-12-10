@@ -2,7 +2,8 @@
 """test_batch_diagnose.py — batch_diagnose.py pytest 風格測試。
 
 驗證:
-  1. read_configmap_files() + resolve_tenants() — ConfigMap 落成樹、租戶取 Go 的答案（#1525）
+  1. read_configmap_files() + resolve_tenants() — ConfigMap 落成樹、租戶取 Go 的答案（#1525）；
+     read_mounted_files() — 樹是 Deployment 的 `config` volume 掛載的 ConfigMap（#4477）
   2. run_diagnose_for_tenant() — 單租戶診斷執行
   3. generate_report() — 報告產出 + health score
   4. print_text_report() — 文字報告格式
@@ -56,15 +57,39 @@ def mock_run(monkeypatch, da_guard_env):
     return fake
 
 
-def _fake_kubectl(tmp_path, rc, stdout="", stderr=""):
-    """A real `kubectl` executable that prints *stdout* / *stderr* and exits
-    *rc*; returns a PATH with it first."""
+def _deployment(*sources, volume="config", name="threshold-exporter"):
+    """An apps/v1 Deployment as `kubectl get -o json` serves it, mounting
+    *sources* (ConfigMap names) as *volume*: one name is a `configMap`
+    volume, several a `projected` one — the chart's two shapes."""
+    vol = ({"name": volume, "configMap": {"name": sources[0]}} if len(sources) == 1 else
+           {"name": volume, "projected": {"sources": [
+               {"configMap": {"name": n}} for n in sources]}})
+    return {"metadata": {"name": name},
+            "spec": {"template": {"spec": {"volumes": [vol]}}}}
+
+
+@pytest.fixture(autouse=True)
+def single_configmap_deployment(monkeypatch):
+    """main() first reads the Deployment (#4477); unless a test says
+    otherwise it mounts the one ConfigMap `threshold-config`."""
+    monkeypatch.setattr(bd, "read_deployment",
+                        lambda namespace, deployment: _deployment("threshold-config"))
+
+
+def _fake_kubectl(tmp_path, rc, stdout="", stderr="",
+                  deployment=_deployment("threshold-config")):
+    """A real `kubectl` executable that answers `get deployment` with
+    *deployment* and everything else by printing *stdout* / *stderr* and
+    exiting *rc*; returns a PATH with it first."""
     bindir = tmp_path / "bin"
     bindir.mkdir()
     exe = bindir / "kubectl"
     exe.write_text(
         f"#!{sys.executable}\n"
         "import sys\n"
+        "if 'deployment' in sys.argv:\n"
+        f"    sys.stdout.write({json.dumps(deployment)!r})\n"
+        "    sys.exit(0)\n"
         f"sys.stdout.write({stdout!r})\n"
         f"sys.stderr.write({stderr!r})\n"
         f"sys.exit({rc})\n", encoding="utf-8")
@@ -654,7 +679,8 @@ class TestMainCLI:
         monkeypatch.setattr(bd, "run_diagnose_for_tenant", lambda *a, **k: ran.append(a))
         cli_argv("batch_diagnose", "--tenants", "db-a,nope", "--namespace", "ops", "--json")
         with pytest.raises(bd.TenantNotFoundError,
-                           match="'nope' in ConfigMap ops/threshold-config"):
+                           match=r"'nope' in the ConfigMaps Deployment ops/threshold-exporter "
+                                 r"mounts \(threshold-config\)"):
             emit_result(bd.main())
         assert ran == []
 
@@ -1021,6 +1047,77 @@ class TestDiscoveryWithoutAnAnswer:
         assert "No tenants found" not in r.stderr
         assert "ConfigMap 'threshold-config' not found in namespace 'monitoring'" in r.stderr
         assert r.stdout == ""  # #3558: a caller error carries no document
+
+
+# ── #4477：樹是 Deployment 掛載的 ConfigMap，不是固定名稱、也不是 label ──
+
+
+class TestMountedConfigMaps:
+    """ADR-042 item 8: the shards' label also lists shards of old
+    ReplicaSets waiting for garbage collection, so the tree is the list the
+    pod template mounts."""
+
+    @pytest.mark.parametrize("sources", [("threshold-config",), ("tc-a", "tc-b", "tc-c")],
+                             ids=["configMap", "projected"])
+    def test_both_chart_shapes_name_their_configmaps_in_order(self, sources):
+        assert bd.mounted_config_maps(_deployment(*sources)) == list(sources)
+
+    @pytest.mark.parametrize("doc, why", [
+        (_deployment("x", volume="other"), "no volume 'config'"),
+        ({"metadata": {"name": "d"}, "spec": {"template": {"spec": {"volumes": [
+            {"name": "config", "emptyDir": {}}]}}}}, "neither a configMap nor a projected"),
+        ({"metadata": {"name": "d"}, "spec": {"template": {"spec": {"volumes": [
+            {"name": "config", "projected": {"sources": [{"secret": {"name": "s"}}]}}]}}}},
+         "not a ConfigMap"),
+        ({"metadata": {"name": "d"}, "spec": {"template": {"spec": {"volumes": [
+            {"name": "config", "configMap": {"name": "c", "items": [
+                {"key": "a.yaml", "path": "b.yaml"}]}}]}}}}, "remaps the keys"),
+        ({"metadata": {"name": "d"}, "spec": {"template": {"spec": {"volumes": [
+            {"name": "config", "projected": {"sources": []}}]}}}}, "mounts no ConfigMap"),
+    ], ids=["no-volume", "emptydir", "secret-source", "items", "no-sources"])
+    def test_a_shape_this_does_not_model_is_refused_by_name(self, doc, why):
+        with pytest.raises(bd.CallerError, match=why) as exc:
+            bd.mounted_config_maps(doc)
+        assert exc.value.reason == "deployment_unreadable"
+
+    def test_the_shards_merge_into_one_tree(self, monkeypatch, da_guard_env):
+        monkeypatch.setattr(bd, "read_deployment",
+                            lambda namespace, deployment: _deployment("tc-a", "tc-b"))
+        shards = {"tc-a": {"_defaults.yaml": _DEFAULTS.encode()},
+                  "tc-b": {"db-a.yaml": b"tenants:\n  db-a: {}\n"}}
+        monkeypatch.setattr(bd, "read_configmap_files",
+                            lambda namespace, configmap: shards[configmap])
+        names, files = bd.read_mounted_files()
+        assert names == ["tc-a", "tc-b"]
+        assert sorted(files) == ["_defaults.yaml", "db-a.yaml"]
+        assert bd.resolve_tenants(files)[0] == ["db-a"]
+
+    def test_a_key_two_mounted_configmaps_carry_is_refused(self, monkeypatch):
+        monkeypatch.setattr(bd, "read_deployment",
+                            lambda namespace, deployment: _deployment("tc-a", "tc-b"))
+        monkeypatch.setattr(bd, "read_configmap_files",
+                            lambda namespace, configmap: {"db-a.yaml": configmap.encode()})
+        with pytest.raises(bd.CallerError, match="'db-a.yaml' is in both ConfigMap 'tc-a' "
+                                                 "and 'tc-b'") as exc:
+            bd.read_mounted_files()
+        assert exc.value.reason == "configmap_unreadable"
+
+    def test_a_missing_deployment_is_named(self, monkeypatch):
+        monkeypatch.setattr(bd, "read_deployment", lambda namespace, deployment: None)
+        with pytest.raises(bd.CallerError, match="Deployment 'exp' not found in "
+                                                 "namespace 'ns'") as exc:
+            bd.read_mounted_files(namespace="ns", deployment="exp")
+        assert exc.value.reason == "deployment_not_found"
+
+    def test_the_cli_reads_what_the_named_deployment_mounts(self, tmp_path, da_guard_env):
+        """End to end: `--deployment` is the one kubectl is asked for, and
+        the projected list is what is read (every shard, one tree)."""
+        cm = {"data": {k: v.decode() for k, v in _cm_files().items()}}
+        path = _fake_kubectl(tmp_path, 0, stdout=json.dumps(cm),
+                             deployment=_deployment("tc-a", name="exp"))
+        r = _batch_cli(tmp_path, path, "--deployment", "exp", "--dry-run", "--json")
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert json.loads(r.stdout)["total_tenants"] == len(_CM_TENANTS)
 
 
 # ── #2954：--timeout 真的會中斷單一租戶的檢查 ─────────────────────

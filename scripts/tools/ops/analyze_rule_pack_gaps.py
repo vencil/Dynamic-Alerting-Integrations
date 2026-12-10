@@ -25,7 +25,8 @@ Usage:
   python3 analyze_rule_pack_gaps.py --config-dir conf.d/ --json
 
 需求:
-  - Tenant config YAML files (from threshold-config ConfigMap or local conf.d/)
+  - Tenant config YAML files: a local conf.d/ (or one --tenant-config file);
+    this tool does not read the cluster
   - the rule packs (bundled in da-tools container) and da-read: unreadable
     rule packs are rc 2, never "no platform alert reads it"
   - da-guard ($DA_GUARD_BINARY or PATH): --config-dir reads `served-values`,

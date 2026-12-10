@@ -18,7 +18,7 @@ updated_at: 2026-12-10
 
 ## 狀態
 
-✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。2026-12-09 修訂：Vector 的 log-projection 產生器不掛載切片，改經 exporter chart 建的索引 ConfigMap 讀取（見第 5 點）；舊切片不以天數寬限再由部署步驟刪除，改掛在掛載它的 ReplicaSet 下、由 Kubernetes 的垃圾回收移除（見第 7 點）。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init --deploy helm` 產生的管線改以切片部署；Vector 的 log-projection 經索引讀切片；舊切片由垃圾回收移除；assembler 給切片加上下面 Argo CD、Flux 一段的 sync-wave、prune 與 compare annotation；`--deploy kustomize` 的 base 還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
+✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。2026-12-09 修訂：Vector 的 log-projection 產生器不掛載切片，改經 exporter chart 建的索引 ConfigMap 讀取（見第 5 點）；舊切片不以天數寬限再由部署步驟刪除，改掛在掛載它的 ReplicaSet 下、由 Kubernetes 的垃圾回收移除（見第 7 點）。2026-12-10 修訂：讀取者讀 exporter 的 Deployment 掛載的清單，不依 label 列出切片（見第 8 點）。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init --deploy helm` 產生的管線改以切片部署；Vector 的 log-projection 經索引讀切片；舊切片由垃圾回收移除；assembler 給切片加上下面 Argo CD、Flux 一段的 sync-wave、prune 與 compare annotation；`batch_diagnose` 讀 Deployment 掛載的清單；`--deploy kustomize` 的 base 還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
 
 ## 決策
 
@@ -48,7 +48,7 @@ updated_at: 2026-12-10
 
    例：第 1 版掛 `a`、`b`，第 2 版掛 `b`、`c`，第 3 版掛 `c`、`d`，`revisionHistoryLimit: 1`。第 3 版上線後第 1 版的 ReplicaSet 被清掉，`a` 只屬於它所以被回收，`b` 還屬於第 2 版所以留著；再把上限調成 0，第 2 版被清掉，`b` 跟著被回收；刪掉 Deployment 後全部回收。
 
-8. **其他寫入者與讀取者跟著改。** `da-tools patch-config` 不再直接 patch ConfigMap（它不可變、名稱也不固定），改成修改 conf.d 的檔案、經同一條部署流程送出。以固定名稱 `threshold-config` 向 API 讀設定的命令列工具（`batch_diagnose`、`analyze_rule_pack_gaps`、`gitops-check`）改以第 7 件事的 label 列出切片，或直接讀本機的 conf.d。
+8. **其他寫入者與讀取者跟著改。** `da-tools patch-config` 不再直接 patch ConfigMap（它不可變、名稱也不固定），改成修改 conf.d 的檔案、經同一條部署流程送出。向 API 讀設定的命令列工具（`batch_diagnose`）不再讀固定名稱 `threshold-config`，改讀 exporter 的 Deployment 以 `config` volume 掛載的 ConfigMap 清單，不依第 7 件事的 label 列出：等垃圾回收的舊切片也帶同一個 label，照 label 讀會讀到舊值，同一個租戶也會出現好幾次。讀的是 pod 模板，所以 rollout 進行中讀到的是新版本的清單。`analyze_rule_pack_gaps` 與 `gitops-check` 只讀本機的檔案，不受影響。
 
 產生切片（以兩個檔的樹為例，名稱隨檔案內容而異；`out/configmaps.yaml` 是各切片的 manifest，多片時以 `---` 分隔）：
 

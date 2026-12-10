@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """batch_diagnose.py — Post-cutover multi-tenant health report.
 
-Reads the threshold-config ConfigMap — the conf.d threshold-exporter mounts —
-as a tree, takes its tenants and each one's inheritance chain from
+Reads the ConfigMaps threshold-exporter's Deployment mounts as its conf.d —
+the volume `config`: one ConfigMap, or the immutable shards of ADR-042 —
+as one tree, takes its tenants and each one's inheritance chain from
 threshold-exporter's own reading of it (`da-guard`, #1525), and runs diagnose
 checks on each in parallel, producing a unified health report.
 
@@ -23,7 +24,8 @@ Usage:
   python3 batch_diagnose.py --output /tmp/health-report.json
 
 需求:
-  - kubectl 可用且 ConfigMap threshold-config 存在（兩種模式都讀它；--tenants 只挑其中的租戶）
+  - kubectl 可用，能 get exporter 的 Deployment（--deployment，預設 threshold-exporter）
+    與它 `config` volume 掛載的每個 ConfigMap（兩種模式都讀；--tenants 只挑其中的租戶）
   - da-guard（映像內建）
   - Prometheus Query API 可達（health check 模式）
 """
@@ -117,6 +119,87 @@ def read_configmap_files(namespace="monitoring", configmap="threshold-config"):
             except ValueError:   # binascii.Error is a ValueError
                 raise unreadable(f"binaryData key {key!r} is not base64") from None
     return files
+
+
+#: The volume of threshold-exporter's Deployment that holds conf.d — the
+#: chart's `threshold-exporter.configSource`: a `configMap` (one ConfigMap)
+#: or a `projected` volume of `configMap` sources (ADR-042's shards).
+#: tests/helm/test_batch_diagnose_reads_the_chart.py renders both.
+CONFIG_VOLUME = "config"
+
+
+def mounted_config_maps(deployment, volume=CONFIG_VOLUME):
+    """The names of the ConfigMaps *deployment* (an apps/v1 Deployment, as
+    the API serves it) mounts as *volume*, in mount order.
+
+    #4477 (ADR-042 item 8): the shards' label lists every shard the garbage
+    collector has not removed yet — those of up to `revisionHistoryLimit`
+    old ReplicaSets too — so the tree is what the pod template mounts, not
+    what the label lists. A shape this does not model (another source kind,
+    `items` remapping keys, no such volume) is refused by name, never read
+    as a different tree.
+    """
+    name = (deployment.get("metadata") or {}).get("name", "?")
+
+    def unreadable(why):
+        return CallerError(f"Deployment {name!r}: {why}", reason="deployment_unreadable")
+
+    spec = (((deployment.get("spec") or {}).get("template") or {}).get("spec") or {})
+    vols = [v for v in spec.get("volumes") or [] if isinstance(v, dict)
+            and v.get("name") == volume]
+    if len(vols) != 1:
+        raise unreadable(f"no volume {volume!r} — not threshold-exporter's conf.d "
+                         "(--deployment names the exporter's Deployment)")
+    vol = vols[0]
+    if isinstance(vol.get("configMap"), dict):
+        sources = [{"configMap": vol["configMap"]}]
+    elif isinstance(vol.get("projected"), dict):
+        sources = vol["projected"].get("sources") or []
+    else:
+        raise unreadable(f"volume {volume!r} is neither a configMap nor a projected volume")
+    names = []
+    for src in sources:
+        cm = src.get("configMap") if isinstance(src, dict) else None
+        if not isinstance(cm, dict) or len(src) != 1:
+            raise unreadable(f"volume {volume!r} has a source that is not a ConfigMap")
+        if cm.get("items"):
+            raise unreadable(f"volume {volume!r} remaps the keys of ConfigMap "
+                             f"{cm.get('name')!r} (items:), which this tool does not model")
+        if not isinstance(cm.get("name"), str) or not cm["name"]:
+            raise unreadable(f"volume {volume!r} has a ConfigMap source with no name")
+        names.append(cm["name"])
+    if not names:
+        raise unreadable(f"volume {volume!r} mounts no ConfigMap")
+    return names
+
+
+def read_deployment(namespace, deployment):
+    """*deployment* as the API serves it, None when it is not there;
+    `KubectlError` when kubectl does not answer (#3349)."""
+    return kubectl_get("deployment", deployment, namespace=namespace, timeout=15)
+
+
+def read_mounted_files(namespace="monitoring", deployment="threshold-exporter"):
+    """``(names, files)``: the ConfigMaps *deployment* mounts as conf.d and
+    their files merged into one ``{key: bytes}``, as the kubelet lays the
+    projected volume out. A key two of them carry is refused, named: the
+    exporter would see one body, and which one is not this tool's to guess.
+    """
+    doc = read_deployment(namespace, deployment)
+    if doc is None:
+        raise CallerError(f"Deployment {deployment!r} not found in namespace {namespace!r}: "
+                          "nothing to read the tenants from (--deployment names "
+                          "threshold-exporter's Deployment)", reason="deployment_not_found")
+    names = mounted_config_maps(doc)
+    files, owner = {}, {}
+    for cm in names:
+        for key, body in read_configmap_files(namespace=namespace, configmap=cm).items():
+            if key in files:
+                raise CallerError(f"key {key!r} is in both ConfigMap {owner[key]!r} and "
+                                  f"{cm!r}, which Deployment {deployment!r} mounts together",
+                                  reason="configmap_unreadable")
+            files[key], owner[key] = body, cm
+    return names, files
 
 
 @contextlib.contextmanager
@@ -449,7 +532,12 @@ def main():
     )
     parser.add_argument(
         "--namespace", default="monitoring",
-        help="K8s namespace for threshold-config ConfigMap (default: monitoring)",
+        help="K8s namespace of threshold-exporter and its conf.d ConfigMaps (default: monitoring)",
+    )
+    parser.add_argument(
+        "--deployment", default="threshold-exporter",
+        help=("threshold-exporter's Deployment: the ConfigMaps its `config` volume "
+              "mounts are the tree read (default: threshold-exporter)"),
     )
     parser.add_argument(
         "--output", "-o",
@@ -468,12 +556,15 @@ def main():
     )
     args = parser.parse_args()
 
-    # #1525: both modes read the ConfigMap; --tenants picks among its tenants.
+    # #1525: both modes read the tree; --tenants picks among its tenants.
+    # #4477: the tree is the ConfigMaps the Deployment mounts, not a fixed name.
     requested = ([t.strip() for t in args.tenants.split(",") if t.strip()]
                  if args.tenants else None)
+    names, files = read_mounted_files(namespace=args.namespace, deployment=args.deployment)
     tenants, chains = resolve_tenants(
-        read_configmap_files(namespace=args.namespace, configmap="threshold-config"),
-        requested, where=f"ConfigMap {args.namespace}/threshold-config")
+        files, requested,
+        where=(f"the ConfigMaps Deployment {args.namespace}/{args.deployment} mounts "
+               f"({', '.join(names)})"))
 
     if not tenants:
         print("ERROR: No tenants found", file=sys.stderr)
