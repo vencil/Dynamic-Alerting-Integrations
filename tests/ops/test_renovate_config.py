@@ -73,10 +73,8 @@ EXPECTED_DEPNAMES = {
     # test_busybox_is_matched_in_both_consumer_charts is the one that proves it.
     "busybox",
     # ADR-042 item 7: the threshold-exporter shard-owner init container.
-    # Renovate bumps the chart pin only; init_project.GITLAB_KUBECTL_IMAGE
-    # (the tag-only ref da-tools init hands customers) has no updater, so
-    # test_the_image_is_the_repos_one_kubectl_pin goes red on that PR until
-    # it is moved to the same tag, on purpose.
+    # Independent of init_project.GITLAB_KUBECTL_IMAGE (the tag-only ref
+    # da-tools init hands customers), which no updater bumps.
     "alpine/kubectl",
 }
 

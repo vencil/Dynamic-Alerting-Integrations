@@ -76,23 +76,7 @@ volumes:
 Users of Argo CD or Flux commit the assembler's output (each shard's manifest and the values fragment) to git; CI re-runs the assembler and blocks when the output and conf.d disagree. These tools render the chart themselves and run no `helm upgrade`, so items 4 and 7 are done this way:
 
 - **ConfigMaps first.** The assembler gives the shards Argo CD's `argocd.argoproj.io/sync-wave: "-1"`, so they sync before the Deployment; with Flux the shards go in a separate Kustomization that the exporter's one `dependsOn`.
-- **Old shards are not pruned at once.** When an old shard leaves git, a tool with pruning on deletes it at once, and with pruning off never does. The assembler gives the shards Argo CD's `argocd.argoproj.io/sync-options: Prune=false` and Flux's `kustomize.toolkit.fluxcd.io/prune: disabled`, and item 7's garbage collection removes them. Until the assembler writes them (see Status), a kustomize patch over the shards' label adds both; the Argo CD value keeps `ServerSideApply=true`, because the patch replaces the one the assembler writes:
-
-  ```yaml
-  # kustomization.yaml next to the assembler's configmaps.yaml
-  resources: [configmaps.yaml]
-  patches:
-  - target:
-      kind: ConfigMap
-      labelSelector: dynamic-alerting.io/config-shard
-    patch: |-
-      - op: add
-        path: /metadata/annotations/argocd.argoproj.io~1sync-options
-        value: ServerSideApply=true,Prune=false
-      - op: add
-        path: /metadata/annotations/kustomize.toolkit.fluxcd.io~1prune
-        value: disabled
-  ```
+- **Old shards are not pruned at once.** When an old shard leaves git, a tool with pruning on deletes it at once, and with pruning off never does. The assembler gives the shards Argo CD's `argocd.argoproj.io/sync-options: Prune=false` with `argocd.argoproj.io/compare-options: IgnoreExtraneous` (with `Prune=false` alone, Argo CD shows the application out of sync for as long as an old shard is still in the cluster), and Flux's `kustomize.toolkit.fluxcd.io/prune: disabled`; item 7's garbage collection removes them.
 
 ## Context
 

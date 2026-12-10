@@ -213,17 +213,16 @@ thresholdConfig:
 # and its consequences.
 shardOwner:
   enabled: true
-  # The same image `da-tools init` uses for its kubectl steps
-  # (scripts/tools/ops/init_project.py GITLAB_KUBECTL_IMAGE, where the choice
-  # and its trivy measurements are recorded); tests/helm pins the two equal.
-  # kubectl is supported within one minor of the API server.
+  # kubectl is supported within one minor of the API server. Renovate owns
+  # this pin and its row in the nightly third-party scan; it is independent of
+  # the tag-only kubectl `da-tools init` writes into a customer's pipeline.
   image:
     # renovate: datasource=docker depName=alpine/kubectl
     repository: alpine/kubectl
     tag: "1.37.3"
-    # Pinned by digest like the other third-party images the charts deploy;
-    # the nightly third-party scan carries the same ref. Bump with
-    # `docker buildx imagetools inspect alpine/kubectl:<tag>`.
+    # Pinned by digest like the other third-party images the charts deploy.
+    # The digest wins over the tag: to run another tag, set its digest too,
+    # or set digest to "" to pull by tag.
     digest: "sha256:b35b0e25edaaa9ca3c2d2bd08a19a26983d82dfb82ab9e287f3c9610d0b5eb3d"
   # Egress the init container needs, added to threshold-exporter-egress when
   # networkPolicy.enabled (otherwise that policy allows DNS only and every

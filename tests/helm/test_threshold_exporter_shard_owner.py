@@ -10,8 +10,6 @@ Held here:
     listed shards (delete: OwnerReferencesPermissionEnforcement) and reads
     ReplicaSets, nothing else; only the init container holds
     an API token; its env carries the list and the Deployment's own name;
-  - the image is the one the generated GitLab pipeline applies with
-    (init_project.GITLAB_KUBECTL_IMAGE), one kubectl pin for the repo;
   - files/shard-owner.sh against a kubectl stub: one server-side apply per
     shard under a field manager named for the ReplicaSet, and exit 0 on every
     failure (a missed owner costs a later rollback to that ReplicaSet, never the
@@ -25,7 +23,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -37,7 +34,6 @@ from _helm_gate import helm_required
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _CHART = _REPO_ROOT / "helm" / "threshold-exporter"
 _SCRIPT = _CHART / "files" / "shard-owner.sh"
-_INIT = _REPO_ROOT / "scripts" / "tools" / "ops" / "init_project.py"
 _NAMES = ["threshold-config-3f9a1c2b7d", "threshold-config-8e04d6a1f2"]
 
 _HAS_HELM = shutil.which("helm") is not None
@@ -163,13 +159,17 @@ def test_the_init_container_runs_the_shipped_script():
     assert c["args"][0].strip() == _SCRIPT.read_text(encoding="utf-8").strip()
 
 
-def test_the_image_is_the_repos_one_kubectl_pin():
-    m = re.search(r"^GITLAB_KUBECTL_IMAGE = '([^':]+):([^']+)'$",
-                  _INIT.read_text(encoding="utf-8"), re.MULTILINE)
-    assert m, "GITLAB_KUBECTL_IMAGE not found in init_project.py"
-    image = yaml.safe_load(
-        (_CHART / "values.yaml").read_text(encoding="utf-8"))["shardOwner"]["image"]
-    assert (image["repository"], image["tag"]) == (m.group(1), m.group(2))
+@_needs_helm
+def test_the_image_is_pulled_by_digest_unless_the_digest_is_cleared():
+    """The digest wins over the tag, so another tag needs its own digest or
+    an empty one; the schema has to accept the empty one."""
+    values = yaml.safe_load((_CHART / "values.yaml").read_text(encoding="utf-8"))
+    img = values["shardOwner"]["image"]
+    assert _init(_docs(*_SHARDS))["image"] == (
+        f"{img['repository']}:{img['tag']}@{img['digest']}")
+    assert _init(_docs(*_SHARDS, "--set", "shardOwner.image.tag=1.36.4",
+                       "--set", "shardOwner.image.digest="))["image"] == (
+        f"{img['repository']}:1.36.4")
 
 
 @_needs_helm
