@@ -126,6 +126,36 @@
         }
       }
     },
+    "shardOwner": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "ADR-042 point 7: the init container that adds the pod's ReplicaSet to each listed shard's ownerReferences, so the garbage collector removes old shards. Only with thresholdConfig.configMaps.",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "tag"],
+          "properties": {
+            "repository": {"type": "string", "minLength": 1},
+            "tag": {"type": "string", "minLength": 1},
+            "digest": {"type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$"}
+          }
+        },
+        "apiServerEgress": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ports", "cidrs"],
+          "properties": {
+            "ports": {"type": "array", "minItems": 1, "uniqueItems": true,
+                      "items": {"type": "integer", "minimum": 1, "maximum": 65535}},
+            "cidrs": {"type": "array", "uniqueItems": true,
+                      "items": {"type": "string", "minLength": 1}}
+          }
+        },
+        "resources": {"type": "object"}
+      }
+    },
     "rules": {
       "type": "object",
       "additionalProperties": false,
