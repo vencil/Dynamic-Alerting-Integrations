@@ -23,11 +23,14 @@ var renderedByKeys = []string{
 // names only, exact spelling (_grar_parse._parse_profiles_and_policies).
 var routingProfilesNames = map[string]bool{"_routing_profiles.yaml": true, "_routing_profiles.yml": true}
 
-// renderedBy is one `_` file's rendered_by entry: for each modelled key the
-// file carries, the readers whose render a change to it can alter (#2962).
+// renderedBy is one readable file's rendered_by entry: for each modelled key
+// the file carries, the readers whose render a change to it can alter (#2962).
 // carrier: the file is its directory's selected defaults carrier.
 //
 // The rules (exporter = the served values, generator = the routes):
+//   - a tenant file (no `_` name), at any depth: tenants → exporter and
+//     generator; every other modelled key → no reader (applyBoundaryRules
+//     strips them, #1676; #2825: a caller asks this, not a table of its own);
 //   - root carrier: defaults / state_filters / optional_overrides /
 //     dimensions → exporter (flat_build applyBoundaryRules: only a
 //     carrier's are honoured; a subtree carrier's dimensions is WARNed and
@@ -50,9 +53,7 @@ var routingProfilesNames = map[string]bool{"_routing_profiles.yaml": true, "_rou
 // each other is not the oracle.
 func renderedBy(rel string, carrier bool, content parsetree.Content) map[string][]string {
 	base := path.Base(rel)
-	if !confdname.IsReserved(base) {
-		return nil
-	}
+	tenantFile := !confdname.IsReserved(base)
 	root := !strings.Contains(rel, "/")
 	out := map[string][]string{}
 	for _, key := range renderedByKeys {
@@ -60,35 +61,13 @@ func renderedBy(rel string, carrier bool, content parsetree.Content) map[string]
 			continue
 		}
 		var readers []string
-		switch key {
-		case "defaults":
-			if carrier {
-				readers = []string{readerExporter}
-			}
-		case "state_filters", "optional_overrides", "dimensions":
-			if carrier && root {
-				readers = []string{readerExporter}
-			}
-		case "profiles":
-			if root {
-				readers = []string{readerExporter}
-			}
-		case "tenants":
-			if root {
+		switch {
+		case tenantFile:
+			if key == "tenants" {
 				readers = []string{readerExporter, readerGenerator}
 			}
-		case "_routing_enforced":
-			if root {
-				readers = []string{readerGenerator}
-			}
-		case "_routing_defaults":
-			if root || carrier {
-				readers = []string{readerGenerator}
-			}
-		case "routing_profiles":
-			if routingProfilesNames[base] {
-				readers = []string{readerGenerator}
-			}
+		default:
+			readers = reservedReaders(key, base, root, carrier)
 		}
 		if readers == nil {
 			readers = []string{}
@@ -97,4 +76,40 @@ func renderedBy(rel string, carrier bool, content parsetree.Content) map[string]
 		out[key] = readers
 	}
 	return out
+}
+
+// reservedReaders is renderedBy's answer for key in a `_` file named base
+// (nil: no reader).
+func reservedReaders(key, base string, root, carrier bool) []string {
+	switch key {
+	case "defaults":
+		if carrier {
+			return []string{readerExporter}
+		}
+	case "state_filters", "optional_overrides", "dimensions":
+		if carrier && root {
+			return []string{readerExporter}
+		}
+	case "profiles":
+		if root {
+			return []string{readerExporter}
+		}
+	case "tenants":
+		if root {
+			return []string{readerExporter, readerGenerator}
+		}
+	case "_routing_enforced":
+		if root {
+			return []string{readerGenerator}
+		}
+	case "_routing_defaults":
+		if root || carrier {
+			return []string{readerGenerator}
+		}
+	case "routing_profiles":
+		if routingProfilesNames[base] {
+			return []string{readerGenerator}
+		}
+	}
+	return nil
 }

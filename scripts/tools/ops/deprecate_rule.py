@@ -33,9 +33,12 @@ key 以外的節點、註解、寫法（`~`、`!!float 1`、`0o17`）照原樣�
 拼法（目錄另有被選的那一個）不寫：其中若還有該 metric 的 key，結尾具名、rc 1。
 找不到可用的 da-guard（`$DA_GUARD_BINARY` → `$PATH`）是 rc 2。
 
+`--subtree` 的一輪，parse-tree 與 key-refs 都對 conf.d 的 root 跑、再切出子樹
+（#3206、#2825）：對子目錄直接跑會把它當 root 判。哪一區 exporter 讀不讀一律取自
+parse-tree 的 `rendered_by`（`readers_of`），本工具不另寫一份規則；本工具自己決定
+的只有它寫哪裡（`section_owner`）。
+
 NOT GUARDED（da-guard 也沒回答的）:
-  * 平面判定仍靠 `--subtree`: `da-guard key-refs` 把它拿到的目錄當 root 判，所以
-    給了 `--subtree` 時不採用它對 `_` 前綴檔的判定（租戶檔與拼法照用）。
   * 本工具依 parse-tree 讀出的型別判載體（`_node_verdicts`）；parse-tree 讀不了、
     exporter 其實收的檔（封閉清單以外的差異，ADR-036 §2）仍擋。
 
@@ -92,6 +95,7 @@ from _lib_tenant_values import (  # noqa: E402  (#1822 the exporter's own answer
     DA_GUARD_PREFIX,
     DaGuardError,
     DaGuardNotFoundError,
+    key_refs_under,
     load_key_refs,
 )
 from _lib_confd import warn_nested  # noqa: E402
@@ -290,65 +294,50 @@ OWNER_MANUAL = "manual"      # 本工具射程外，殘留要人去改（兩種�
 OWNER_EXPORTER = "exporter"  # exporter 自己會丟棄／不讀，不算殘留，只警告
 
 
-def _in_subtree(name, plane):
-    """子樹裡的檔: 子目錄裡的（`name` 含 `/`），或 `--subtree` 的這一層。"""
-    return "/" in name or plane == "subtree"
-
-
 #: Go 的 class：defaults 載體（`_defaults.yaml`／`.yml`，任何大小寫）；
 #: `_` 前綴的類別全體是 `_lib_parse_tree.RESERVED_CLASSES`（另一種是其他 `_` 前綴檔）。
 CLS_DEFAULTS = "defaults"
 
 
-def _nested_ignored(name, plane="root", *, cls):
-    """子樹裡 `_defaults` 以外的 `_` 前綴檔: exporter 完全不讀（`isNestedPlatformFile`）。
-    *cls*：這個檔的 Go class（`Entry.cls`，#3206：不以名稱自己判）。"""
-    return _in_subtree(name, plane) and cls in RESERVED_CLASSES and cls != CLS_DEFAULTS
+def readers_of(tree, name, section):
+    """parse-tree 的 `rendered_by`：檔 *name*（相對這一輪處理的目錄）的 `[section]`
+    那一區，exporter 與 route generator 誰讀（#2825）。exporter 讀不讀一律取自這裡
+    ——它由 conf.d root 的文件判（子樹的 reader 由 root 的文件切出），本工具不另寫
+    一份規則。parse-tree 沒回答（較舊的 da-guard，或被引用的檔不在它的回答裡）就是
+    ParseTreeError：沒有答案不等於沒人讀。"""
+    block = section.split(".", 1)[0]
+    readers = ((tree.rendered_by or {}).get(name) or {}).get(block)
+    if readers is None:
+        raise _lib_parse_tree.ParseTreeError(
+            f"da-guard parse-tree did not say who reads [{block}] in {name} "
+            f"(`rendered_by`, #2825): this da-guard is older than this tool, or the "
+            f"file is not one it answered for; rebuild da-guard (`make da-guard-build`)")
+    return readers
 
 
-def section_owner(name, section, plane="root", *, cls):
-    """掃描結果的 `[section]` 在檔 `name` 裡由誰清: 本工具／手動／exporter 丟棄。
+def section_owner(name, section, *, cls, readers):
+    """掃描結果的 `[section]` 在檔 `name` 裡由誰清: 本工具／手動／exporter 不讀。
 
-    root 層的規則來自 exporter 的 `applyBoundaryRules`（`flat_scanner.go`）:
-    `defaults`／`optional_overrides` 只從 defaults 載體讀（#1676；其他 `_` 檔的
-    這兩個區塊 exporter 出 WARN 後剝除，不是殘留）；`profiles` 從任何 `_` 前綴檔
-    讀；本工具只寫載體的平台區塊與非 `_` 檔的 `tenants:`。子樹裡 exporter 只讀
-    `_defaults.yaml` 的 `defaults:`（`parseDefaultsBytes`），其他 `_` 檔不讀；
-    本工具不遞迴寫入，所以本工具會寫的那兩類在子目錄裡是「手動」（對該子樹跑）。
-    *cls*：`name` 的 Go class（`Entry.cls`：`defaults` 是載體、`platform` 是
-    其他 `_` 前綴檔）。
+    exporter 不讀那一區（*readers* 是 `readers_of` 的答案，沒有 exporter）就不是
+    殘留。其餘看本工具自己的寫入範圍：只寫這一層（`name` 不含 `/`）defaults 載體的
+    `defaults:`／`optional_overrides:` 與非 `_` 檔的 `tenants:`；子目錄裡的這兩類
+    是「手動」（對該子樹跑），其他一律手動。*cls*：`name` 的 Go class（`Entry.cls`）。
     """
-    if _nested_ignored(name, plane, cls=cls):
+    if "exporter" not in readers:
         return OWNER_EXPORTER
-    nested = "/" in name
-    reserved = cls in RESERVED_CLASSES
     block = section.split(".", 1)[0]
-    if block in ("defaults", "optional_overrides"):
-        if cls == CLS_DEFAULTS:
-            return OWNER_MANUAL if nested else OWNER_TOOL
-        # #1676: 非載體（`_` 前綴或租戶檔）的這兩個區塊 exporter 都剝除。
-        return OWNER_EXPORTER
-    if reserved:
-        return OWNER_EXPORTER if _in_subtree(name, plane) else OWNER_MANUAL
-    if block == "profiles":
-        return OWNER_EXPORTER
-    return OWNER_MANUAL if nested else OWNER_TOOL
+    writes = (cls == CLS_DEFAULTS if block in ("defaults", "optional_overrides")
+              else block == "tenants" and cls not in RESERVED_CLASSES)
+    if not writes:
+        return OWNER_MANUAL
+    return OWNER_MANUAL if "/" in name else OWNER_TOOL
 
 
-def exporter_drop_reason(name, section, plane="root", *, cls):
-    """`OWNER_EXPORTER` 的那一句警告（接在檔名後面）。*cls* 同 `section_owner`。"""
-    reserved = cls in RESERVED_CLASSES
-    if _nested_ignored(name, plane, cls=cls):
-        return ("exporter 不讀子目錄裡 `_defaults` 以外的 `_` 前綴檔"
-                "（isNestedPlatformFile），本工具不寫入")
+def exporter_drop_reason(section):
+    """`OWNER_EXPORTER` 的那一句警告（接在檔名後面）。"""
     block = section.split(".", 1)[0]
-    if _in_subtree(name, plane) and reserved:
-        return (f"的 {block} 區塊 exporter 不讀（子樹 `_defaults.yaml` 只讀 "
-                f"defaults 區塊），本工具不寫入")
-    if block in ("defaults", "optional_overrides") and reserved:
-        return (f"的 {block} 區塊 exporter 會丟棄（只從 defaults 載體讀，#1676；"
-                f"exporter 會 WARN），本工具不寫入")
-    return f"的 {block} 區塊 exporter 會丟棄（只從 `_` 前綴檔讀），本工具不寫入"
+    return (f"的 {block} 區塊 exporter 不讀（parse-tree 的 rendered_by：這個位置沒有"
+            f"exporter 讀它），不是殘留，本工具不寫入")
 
 
 def manual_reason(name, section, key, val, root, *, reserved, rel=None):
@@ -368,8 +357,7 @@ def manual_reason(name, section, key, val, root, *, reserved, rel=None):
             f"{where}")
 
 
-def unclearable_occurrences(metric_key, findings, *, predict, plane="root",
-                            skip=frozenset()):
+def unclearable_occurrences(metric_key, findings, *, predict, skip=frozenset()):
     """掃描結果中本工具的處置**不會**（`predict=True`）或**沒有**清掉的引用。
 
     回傳 `[(filename, section, key, value, designed), ...]`，是 key 級完成度的
@@ -382,7 +370,8 @@ def unclearable_occurrences(metric_key, findings, *, predict, plane="root",
     for f in findings:
         name = f["filename"]
         for section, key, val in f["occurrences"]:
-            owner = section_owner(name, section, plane, cls=f["cls"])
+            owner = section_owner(name, section, cls=f["cls"],
+                                  readers=f["readers"][section])
             if owner == OWNER_EXPORTER:
                 continue
             if owner == OWNER_TOOL and name in skip:
@@ -436,6 +425,12 @@ def _top_files(config_dir, reader):
     return sorted(n for n, e in _top(reader).items() if e.config_file and n in selected)
 
 
+def _readers_by_section(reader, name, occurrences):
+    """`{section: readers}` for each occurrence (`readers_of`, #2825)."""
+    tree = reader.tree()
+    return {section: readers_of(tree, name, section) for section, _k, _v in occurrences}
+
+
 def scan_for_metric(metric_key, config_dir, spellings=(), *, reader=None):
     """平面掃描 conf.d 這一層引用該 metric 的檔（parse-tree 選的檔與讀法）。
 
@@ -457,6 +452,7 @@ def scan_for_metric(metric_key, config_dir, spellings=(), *, reader=None):
                 "occurrences": occurrences,
                 "reserved": e.reserved,
                 "cls": e.cls,
+                "readers": _readers_by_section(reader, filename, occurrences),
             })
     return findings
 
@@ -478,11 +474,12 @@ def nested_residue(metric_key, config_dir, spellings=(), *, reader=None):
         occurrences = _occurrences_in(_tree_read(reader, rel), metric_key, spellings)
         if occurrences:
             out.append({"filename": rel, "path": str(base / rel),
-                        "occurrences": occurrences, "reserved": e.reserved, "cls": e.cls})
+                        "occurrences": occurrences, "reserved": e.reserved, "cls": e.cls,
+                        "readers": _readers_by_section(reader, rel, occurrences)})
     return out
 
 
-def out_of_reach(config_dir, plane="root"):
+def out_of_reach(config_dir):
     """這一層本工具不寫的載體 `[(名字, 理由), ...]`: 子目錄、`_` 前綴檔的
     `tenants:`／`profiles:` 區塊（含 `_defaults.yaml` 自己的）、沒有讀取端的
     defaults 拼法（parse-tree 的 `not_read`）。
@@ -503,10 +500,11 @@ def out_of_reach(config_dir, plane="root"):
             out.append((name, f"沒有讀取端讀這個 defaults 拼法（parse-tree："
                                 f"{tree.not_read[name]}），本工具不寫它；"
                                 f"殘留需手動移除或刪掉此檔"))
-        elif name in tree.selected and listed.reserved and plane == "root":
+        elif name in tree.selected and listed.reserved:
             data = _tree_read(reader, name)
             for section in ("tenants", "profiles"):
-                if data.get(section):
+                # exporter 不讀的那一區不是殘留，不列（`readers_of`，#2825）。
+                if data.get(section) and "exporter" in readers_of(tree, name, section):
                     out.append((name, f"`_` 前綴檔的 `{section}:` 區塊，"
                                         f"本工具不寫，殘留需手動移除"))
     return out
@@ -956,7 +954,10 @@ def _deprecate(args, work, root, rel):
     """The run, once the arguments are parsed and --config-dir is judged:
     *work* is the directory this run reads and writes — *root* (the conf.d
     --config-dir names) itself, or the `--subtree` *rel* (root-relative) of it."""
-    plane = "root" if rel is None else "subtree"
+    # The one question this run asks of its own position: is it the conf.d
+    # root's top layer (the root's type rules, the after-write check)? Who
+    # reads a block is never asked here: `readers_of` (#2825).
+    at_root = rel is None
     mode = "執行" if args.execute else "預覽"
 
     print(f"{'='*60}")
@@ -975,7 +976,7 @@ def _deprecate(args, work, root, rel):
     # 就在任何寫入之前逐條點名、rc 2——不再「略過」或結尾列為未完成。
     listing = reader.listing()
     warn_nested(base, tool="deprecate_rule", listing=listing)
-    unreachable = out_of_reach(base, plane)
+    unreachable = out_of_reach(base)
     if unreachable:
         print("\n  ℹ️  本工具射程外（若仍持有該 metric 的 key，結尾會具名、rc 1）：")
         for name, reason in unreachable:
@@ -984,8 +985,13 @@ def _deprecate(args, work, root, rel):
 
     # #1822: 任何寫入之前（預覽與 --execute 一樣）問 exporter 一次。da-guard 的
     # stderr 整份照轉（每行加前綴）；問不到就明說「未體檢」，行為照舊。
-    oracle, unchecked, guard_lines = exporter_precheck(
-        work, args.metrics)
+    # #2825: asked of the conf.d ROOT and cut to this run's subtree — run on
+    # the subtree, key-refs judges it as a root. Cut by the subtree's real
+    # path, as its reader is (`subtree_reader`).
+    oracle, unchecked, guard_lines = exporter_precheck(root, args.metrics)
+    if oracle is not None and not at_root:
+        oracle = key_refs_under(oracle, Path(os.path.relpath(
+            os.path.realpath(work), os.path.realpath(root))).as_posix())
     _print_guard_lines("da-guard key-refs（現況）", guard_lines)
     if unchecked:
         print(f"\n  ⚠️  未體檢：{safe_label(unchecked)}——exporter 讀不讀得進這棵樹、"
@@ -1008,7 +1014,7 @@ def _deprecate(args, work, root, rel):
             continue
         items = carrier_health_at(e)
         name = safe_label(e.name)
-        if plane != "root":
+        if not at_root:
             # 子樹載體的字串值合法；本工具自己讀不了／讀不到的仍要擋寫入。
             if reader.entry(e.name).cls == CLS_DEFAULTS:
                 items = [i for i in items if i[2] == UNREADABLE]
@@ -1032,8 +1038,7 @@ def _deprecate(args, work, root, rel):
     # 的，略過。root 層 `_` 前綴檔看「本輪寫入之後」——本輪自己要刪的 key 可能
     # 正是讓它被丟的那一個（`old_metric: disable`），見 `exporter_after_writes`；
     # 那一次問不到就退回現況的答案（fail-closed，不放行）。讀不到的檔本工具修
-    # 不了，看現況。子樹平面不採用 `_` 前綴檔的判定：da-guard 把 --config-dir
-    # 當 root 判，子樹載體的值形狀規則不同。
+    # 不了，看現況。寫入後的那一次只問 root 這一層（子樹載體的值形狀規則不同）。
     if oracle is not None:
         # #3206: the current `parse_failed` / `unreadable` are paths da-guard
         # validation names, so they are empty on a run that got here; what is
@@ -1042,7 +1047,7 @@ def _deprecate(args, work, root, rel):
             print(f"  ⚠️  da-guard 列不出 {safe_label(u.file)} 的 key"
                   f"（{safe_label(u.reason)}）——這份檔的其他拼法未體檢")
         dropped = []
-        if plane == "root":
+        if at_root:
             after, after_why = exporter_after_writes(
                 work, args.metrics, spellings)
             if after is not None:
@@ -1057,14 +1062,20 @@ def _deprecate(args, work, root, rel):
             if ("/" in name or name == "." or entry is None or not entry.reserved
                     or name in blocked):
                 continue
-            if plane != "root":
+            if not at_root:
                 continue
             health.setdefault(name, []).append((None, why, EXPORTER_DROPPED))
             blocked.add(name)
-    if plane != "root" and carriers_here:
+    if not at_root and carriers_here:
         print("  ℹ️  子樹載體不做型別體檢：子樹平面的字串值合法"
               "（`computeEffectiveConfig` 走 map[string]any），"
               "root 的 map[string]float64 規則不適用於這一層。")
+
+    # Every reference, read before anything is written: a block parse-tree
+    # does not say who reads is refused here (`readers_of`), never after the
+    # writes (#2825).
+    findings_by_metric = {m: scan_for_metric(m, work, spellings[m]) for m in args.metrics}
+    nested_by_metric = {m: nested_residue(m, work, spellings[m]) for m in args.metrics}
 
     write = args.execute and not blocked
     if args.execute and blocked:
@@ -1102,19 +1113,15 @@ def _deprecate(args, work, root, rel):
                                    else "將移除")
 
     incomplete = []
-    findings_by_metric = {}
-    nested_by_metric = {}
 
     for metric in args.metrics:
         print(f"\n{'─'*40}")
         print(f"📌 Processing: {metric}")
         print(f"{'─'*40}\n")
 
-        # 掃描（印出的 Step 1 之前）
-        findings = scan_for_metric(metric, work, spellings[metric])
-        nested = nested_residue(metric, work, spellings[metric])
-        findings_by_metric[metric] = findings
-        nested_by_metric[metric] = nested
+        # 掃描（寫入之前就做了）
+        findings = findings_by_metric[metric]
+        nested = nested_by_metric[metric]
         if findings:
             print(f"  📂 發現 {sum(len(f['occurrences']) for f in findings)} 處引用:")
             for f in findings:
@@ -1133,18 +1140,18 @@ def _deprecate(args, work, root, rel):
         warned = set()
         for f in findings + nested:
             for section, _key, _val in f["occurrences"]:
-                if section_owner(f["filename"], section, plane,
-                                 cls=f["cls"]) != OWNER_EXPORTER:
+                if section_owner(f["filename"], section, cls=f["cls"],
+                                 readers=f["readers"][section]) != OWNER_EXPORTER:
                     continue
                 block = section.split(".", 1)[0]
                 if (f["filename"], block) in warned:
                     continue
                 warned.add((f["filename"], block))
                 print(f"  ⚠️  {safe_label(f['filename'])} "
-                      f"{safe_label(exporter_drop_reason(f['filename'], section, plane, cls=f['cls']))}")
+                      f"{safe_label(exporter_drop_reason(section))}")
 
         # Step 1 (as printed): 從每個 defaults 載體移除相關 key
-        if plane != "root" and not carriers_here:
+        if not at_root and not carriers_here:
             print("\n  Step 1: 此子樹沒有自己的載體，跳過")
             results = []
         else:
@@ -1159,9 +1166,9 @@ def _deprecate(args, work, root, rel):
                 icon, msg = "⛔", f"{msg}——但這份載體讀不進去，見結尾"
             print(f"  {icon} {safe_label(msg)}")
             for where, key, val in removed:
-                plane = "" if where == "defaults" else f"{where} 的 "
+                block = "" if where == "defaults" else f"{where} 的 "
                 print(f"     🗑️  {action if ok else '殘留（本工具不寫）'} "
-                      f"{plane}{safe_label(key)}（原值: {safe_label(val)}）")
+                      f"{block}{safe_label(key)}（原值: {safe_label(val)}）")
             if not ok and carrier.name not in health:
                 incomplete.append((metric, carrier.name, msg))
 
@@ -1192,7 +1199,7 @@ def _deprecate(args, work, root, rel):
     after = None
     if write:
         after = (_lib_parse_cache.subtree_reader(work, root, fresh=True)
-                 if plane == "subtree" else _lib_parse_cache.ConfdReader(work))
+                 if not at_root else _lib_parse_cache.ConfdReader(work))
     for metric in args.metrics:
         # After the writes: a NEW parse-tree read (the run's document is the
         # tree as it was before them).
@@ -1202,7 +1209,7 @@ def _deprecate(args, work, root, rel):
         findings = findings + nested_by_metric[metric]
         reserved = {f["filename"] for f in findings if f["reserved"]}
         for name, section, key, val, designed in unclearable_occurrences(
-                metric, findings, predict=not write, plane=plane):
+                metric, findings, predict=not write):
             if designed:
                 # The guidance names the conf.d ROOT (--config-dir) and the
                 # subtree relative to it (#3902).
