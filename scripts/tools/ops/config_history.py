@@ -167,6 +167,23 @@ def _save_history(config_dir, history, copies=()):
         flag="--config-dir", make_dirs=True)
 
 
+def _left_in(snap_dir, written):
+    """Every path under *snap_dir* (relative, at any depth) that is not one of
+    the names in *written* (#4072). *snap_dir* is a snapshot directory, not a
+    conf.d: anything there that this snapshot does not write is a leftover,
+    whatever its depth, so the whole directory is walked."""
+    if not os.path.isdir(snap_dir):
+        return []
+    left = []
+    for top, dirs, names in os.walk(snap_dir):
+        rel = os.path.relpath(top, snap_dir)
+        for n in (*dirs, *names):
+            p = n if rel == "." else os.path.join(rel, n)
+            if p not in written:
+                left.append(p)
+    return sorted(left)
+
+
 def cmd_snapshot(config_dir, message=None):
     """Take a configuration snapshot."""
     files = _scan_config_dir(config_dir)
@@ -218,8 +235,7 @@ def cmd_snapshot(config_dir, message=None):
         # batch made it (#4250); the batch would name the copy inside it.
         raise OutputWriteError(snap_dir, OSError(errno.EEXIST, os.strerror(errno.EEXIST)),
                                flag="--config-dir", action="create directory")
-    stale = (sorted(set(os.listdir(snap_dir)) - {f['name'] for f in files})
-             if os.path.isdir(snap_dir) else [])
+    stale = _left_in(snap_dir, {f['name'] for f in files})
     if stale:
         # #4072: the index has no entry with this id, so what is in snap-N/
         # was left by a snapshot that failed before its index was written.

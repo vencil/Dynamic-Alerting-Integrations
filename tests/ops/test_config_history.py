@@ -1569,3 +1569,20 @@ def test_a_snapshot_directory_left_by_a_failed_run_is_not_reused(tmp_path):
     assert 'snap-2' in r.stderr and 'Traceback' not in r.stderr, r.stderr
     assert index.read_bytes() == before
     assert sorted(p.name for p in orphan.iterdir()) == ['t2.yaml']
+
+
+def test_a_leftover_below_the_snapshot_directory_is_named_too(tmp_path):
+    """#4072: the snapshot directory is not a conf.d, so a leftover one level
+    down is as much a leftover as one at the top; it is named, nothing written."""
+    confd, shard, run = _history_tree(tmp_path, 1)
+    orphan = tmp_path / '.da-history' / 'snap-2'
+    (orphan / 'sub').mkdir(parents=True)
+    (orphan / 'sub' / 'old.yaml').write_text('x: 1\n', encoding='utf-8')
+    index = tmp_path / '.da-history' / 'history.json'
+    before = index.read_bytes()
+    with shard.open('a', encoding='utf-8') as fh:
+        fh.write('# changed\n')
+    r = run('snapshot', '-m', 'next')
+    assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
+    assert 'old.yaml' in r.stderr and 'Traceback' not in r.stderr, r.stderr
+    assert index.read_bytes() == before
