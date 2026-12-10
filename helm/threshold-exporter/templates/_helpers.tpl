@@ -117,3 +117,12 @@ configMap:
 16Mi
 {{- end -}}
 {{- end -}}
+
+{{- /*
+  ADR-042 point 7: "true" when the shard-owner init container, its
+  ServiceAccount and Role render — shardOwner.enabled and a shard list (the
+  single ConfigMap is not collected: its name never changes).
+*/ -}}
+{{- define "threshold-exporter.shardOwner" -}}
+{{- if and (.Values.shardOwner | default dict).enabled (include "threshold-exporter.configMaps" . | fromJsonArray) -}}true{{- end -}}
+{{- end -}}

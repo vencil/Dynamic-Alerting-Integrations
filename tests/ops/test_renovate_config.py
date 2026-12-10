@@ -72,6 +72,10 @@ EXPECTED_DEPNAMES = {
     # pinned to a stale digest with every test here green.
     # test_busybox_is_matched_in_both_consumer_charts is the one that proves it.
     "busybox",
+    # ADR-042 item 7: the threshold-exporter shard-owner init container.
+    # Independent of init_project.GITLAB_KUBECTL_IMAGE (the tag-only ref
+    # da-tools init hands customers), which no updater bumps.
+    "alpine/kubectl",
 }
 
 # #2442: pins Renovate owns that are NOT deployed images — test infrastructure
