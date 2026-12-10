@@ -935,11 +935,6 @@ keys:
     portability: site_specific
     portability_reason: "The normal wait profile differs per workload"
     portability_reason_zh: "正常的等待輪廓因工作負載而異"
-    blocker:
-      kind: unmeasured
-      tracking: 1320
-      reason: "No measurement yet; #1320 keeps it declared until there is a signal"
-      reason_zh: "尚無實測；#1320 在有訊號前維持宣告"
   oracle_hard_parse_time_percent:
     pack: oracle
     value: 20
@@ -1189,11 +1184,6 @@ keys:
     portability: site_specific
     portability_reason: "The normal queue depth depends on the replication topology"
     portability_reason_zh: "正常的佇列深度取決於複寫拓撲"
-    blocker:
-      kind: unmeasured
-      tracking: 1320
-      reason: "No measurement yet; #1320 keeps it declared until there is a signal"
-      reason_zh: "尚無實測；#1320 在有訊號前維持宣告"
   clickhouse_active_connections_critical:
     pack: clickhouse
     value: 300
