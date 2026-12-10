@@ -45,6 +45,51 @@ spec:
         runAsGroup: 65534
         seccompProfile:
           type: RuntimeDefault
+      {{- if include "threshold-exporter.shardOwner" . }}
+      {{- $so := .Values.shardOwner }}
+      # ADR-042 point 7: the shards are collected by the garbage collector once
+      # no retained ReplicaSet owns them (values.yaml shardOwner). Only the
+      # init container holds an API token (the shard-owner-token volume).
+      serviceAccountName: threshold-exporter
+      automountServiceAccountToken: false
+      initContainers:
+      - name: shard-owner
+        # .Values spelled out: check_image_pin_capability attributes the
+        # container to its pin by the values path the expression reads.
+        image: "{{ .Values.shardOwner.image.repository }}:{{ .Values.shardOwner.image.tag }}{{ with .Values.shardOwner.image.digest }}@{{ . }}{{ end }}"
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        env:
+        # The ReplicaSet is `<Deployment name>-<pod-template-hash>`.
+        - name: POD_TEMPLATE_HASH
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.labels['pod-template-hash']
+        # The ReplicaSet is <Deployment name>-<pod-template-hash>.
+        - name: DEPLOYMENT
+          value: threshold-exporter
+        - name: SHARDS
+          value: {{ include "threshold-exporter.configMaps" . | fromJsonArray | join " " | quote }}
+        # kubectl's discovery cache (the root filesystem is read-only).
+        - name: HOME
+          value: /tmp
+        command: ["/bin/sh", "-c"]
+        args:
+        - |
+          {{- .Files.Get "files/shard-owner.sh" | nindent 10 }}
+        volumeMounts:
+        - name: shard-owner-token
+          mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+          readOnly: true
+        - name: shard-owner-tmp
+          mountPath: /tmp
+        resources:
+          {{- toYaml $so.resources | nindent 10 }}
+      {{- end }}
       containers:
       - name: threshold-exporter
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}"
@@ -125,3 +170,26 @@ spec:
       {{- /* One definition with the config-validation CronJob: _helpers.tpl. */}}
       - name: config
         {{- include "threshold-exporter.configSource" . | nindent 8 }}
+      {{- if include "threshold-exporter.shardOwner" . }}
+      # The shape of the kube-api-access volume Kubernetes mounts by default,
+      # here for the init container alone.
+      - name: shard-owner-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              path: token
+              expirationSeconds: 3607
+          - configMap:
+              name: kube-root-ca.crt
+              items:
+              - key: ca.crt
+                path: ca.crt
+          - downwardAPI:
+              items:
+              - path: namespace
+                fieldRef:
+                  fieldPath: metadata.namespace
+      - name: shard-owner-tmp
+        emptyDir:
+          sizeLimit: 16Mi
+      {{- end }}
