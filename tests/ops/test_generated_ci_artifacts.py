@@ -6848,9 +6848,12 @@ def test_the_helm_apply_inputs_render_a_chart_that_mounts_the_shards(
                 and d["metadata"]["name"] == "threshold-config"], (
         "the chart still renders its own threshold-config ConfigMap")
     deploy = next(d for d in docs if d.get("kind") == "Deployment")
+    # Only the conf.d volume: the shard-owner token volume also projects
+    # a configMap (kube-root-ca.crt), which is not a shard.
     mounted = [
         src["configMap"]["name"]
         for vol in deploy["spec"]["template"]["spec"]["volumes"]
+        if vol["name"] == "config"
         for src in (vol.get("projected") or {}).get("sources", [])
         if "configMap" in src
     ]
