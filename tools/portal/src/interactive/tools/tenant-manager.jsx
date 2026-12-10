@@ -1126,7 +1126,7 @@ export default function TenantManager() {
               </div>
               {writable && <button
                 onClick={() => handleDeleteGroup(activeGroupId)}
-                style={{ ...styles.button, ...styles.buttonSecondary, color: 'var(--da-color-error-text)' }}
+                style={{ ...styles.button, ...styles.buttonDanger }}
               >
                 {t('刪除群組', 'Delete Group')}
               </button>}

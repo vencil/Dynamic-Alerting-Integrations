@@ -49,12 +49,12 @@ function getCellSeverity(value, min, max, percentile95) {
   }
   if (ratio < 0.66) {
     // Note: Yellow (medium) maps to warning-soft since there's no separate caution token
-    return { colorClass: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning)]', symbol: '\u26A0', tier: 'medium' }; // ⚠
+    return { colorClass: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]', symbol: '\u26A0', tier: 'medium' }; // ⚠
   }
   if (ratio < 0.85) {
-    return { colorClass: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning)]', symbol: '\u26A0\u26A0', tier: 'high' }; // ⚠⚠
+    return { colorClass: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]', symbol: '\u26A0\u26A0', tier: 'high' }; // ⚠⚠
   }
-  return { colorClass: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning)]', symbol: '\u26A0\u26A0', tier: 'high' };
+  return { colorClass: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]', symbol: '\u26A0\u26A0', tier: 'high' };
 }
 
 // Back-compat wrapper (preserves existing call-sites).
@@ -326,7 +326,7 @@ export default function ThresholdHeatmap() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[color:var(--da-color-muted)]">{t('P95 異常值', 'P95 (outlier)')}:</span>
-                  <span className="font-mono font-semibold text-[color:var(--da-color-error)]">{stats.p95.toFixed(1)}</span>
+                  <span className="font-mono font-semibold text-[color:var(--da-color-error-text)]">{stats.p95.toFixed(1)}</span>
                 </div>
               </div>
             </div>
@@ -413,11 +413,11 @@ export default function ThresholdHeatmap() {
                   <span className="text-[color:var(--da-color-muted)]">{t('低 (0–33%)', 'Low (0–33%)')}</span>
                 </div>
                 <div className="flex items-center gap-1" role="listitem">
-                  <div className="w-4 h-4 bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-surface-border)] flex items-center justify-center text-[color:var(--da-color-warning)] font-bold" aria-hidden="true">⚠</div>
+                  <div className="w-4 h-4 bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-surface-border)] flex items-center justify-center text-[color:var(--da-color-warning-text)] font-bold" aria-hidden="true">⚠</div>
                   <span className="text-[color:var(--da-color-muted)]">{t('中 (33–66%)', 'Medium (33–66%)')}</span>
                 </div>
                 <div className="flex items-center gap-1" role="listitem">
-                  <div className="w-4 h-4 bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-surface-border)] flex items-center justify-center text-[color:var(--da-color-warning)] font-bold text-[10px]" aria-hidden="true">⚠⚠</div>
+                  <div className="w-4 h-4 bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-surface-border)] flex items-center justify-center text-[color:var(--da-color-warning-text)] font-bold text-[10px]" aria-hidden="true">⚠⚠</div>
                   <span className="text-[color:var(--da-color-muted)]">{t('高 (66–85%)', 'High (66–85%)')}</span>
                 </div>
                 <div className="flex items-center gap-1" role="listitem">

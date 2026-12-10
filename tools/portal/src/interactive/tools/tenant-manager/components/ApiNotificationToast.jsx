@@ -3,8 +3,8 @@ title: "Tenant Manager — ApiNotificationToast"
 purpose: |
   Top-right transient toast for API events (error / warning / success).
   Three severity tiers, mapped to design tokens:
-    - error    → --da-color-error{,-soft} + ⚠️ icon
-    - warning  → --da-color-warning{,-soft} + ⏱️ icon (added in PR #150
+    - error    → --da-color-error{,-soft,-text} + ⚠️ icon
+    - warning  → --da-color-warning{,-soft,-text} + ⏱️ icon (added in PR #150
                  for the 429 retry surface)
     - success  → --da-color-success{,-soft} + ✅ icon
 
@@ -31,9 +31,11 @@ function ApiNotificationToast({ notification, onDismiss, t }) {
   const border = isError
     ? 'var(--da-color-error)'
     : (isWarning ? 'var(--da-color-warning)' : 'var(--da-color-success)');
+  // Text: the -text variants (WCAG AA on the -soft backgrounds, #1075);
+  // the saturated hue stays on the border only.
   const fg = isError
-    ? 'var(--da-color-error)'
-    : (isWarning ? 'var(--da-color-warning)' : 'var(--da-color-success)');
+    ? 'var(--da-color-error-text)'
+    : (isWarning ? 'var(--da-color-warning-text)' : 'var(--da-color-success)');
   const icon = isError ? '⚠️' : (isWarning ? '⏱️' : '✅');
 
   const toastStyle = {
