@@ -218,6 +218,7 @@ shardOwner:
   # and its trivy measurements are recorded); tests/helm pins the two equal.
   # kubectl is supported within one minor of the API server.
   image:
+    # renovate: datasource=docker depName=alpine/kubectl
     repository: alpine/kubectl
     tag: "1.37.3"
     # Pinned by digest like the other third-party images the charts deploy;
