@@ -18,7 +18,7 @@ updated_at: 2026-12-10
 
 ## 狀態
 
-✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。2026-12-09 修訂：Vector 的 log-projection 產生器不掛載切片，改經 exporter chart 建的索引 ConfigMap 讀取（見第 5 點）；舊切片不以天數寬限再由部署步驟刪除，改掛在掛載它的 ReplicaSet 下、由 Kubernetes 的垃圾回收移除（見第 7 點）。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init --deploy helm` 產生的管線改以切片部署；Vector 的 log-projection 經索引讀切片；舊切片由垃圾回收移除；`--deploy kustomize` 的 base，以及下面 Argo CD、Flux 一段的 sync-wave 與 prune annotation 還沒做（assembler 目前只加 `ServerSideApply=true`）；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
+✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。2026-12-09 修訂：Vector 的 log-projection 產生器不掛載切片，改經 exporter chart 建的索引 ConfigMap 讀取（見第 5 點）；舊切片不以天數寬限再由部署步驟刪除，改掛在掛載它的 ReplicaSet 下、由 Kubernetes 的垃圾回收移除（見第 7 點）。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init --deploy helm` 產生的管線改以切片部署；Vector 的 log-projection 經索引讀切片；舊切片由垃圾回收移除；assembler 給切片加上下面 Argo CD、Flux 一段的 sync-wave、prune 與 compare annotation；`--deploy kustomize` 的 base 還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
 
 ## 決策
 
@@ -82,7 +82,7 @@ volumes:
 用 Argo CD 或 Flux 的使用者，把 assembler 的產物（各切片的 manifest 與 values 片段）commit 進 git；CI 重跑 assembler 比對，產物與 conf.d 不一致就擋下。這兩個工具自己渲染 chart、不跑 `helm upgrade`，所以第 4、7 件事改這樣做：
 
 - **先建 ConfigMap。** assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-wave: "-1"`，讓它們比 Deployment 早同步；Flux 把切片放在另一個 Kustomization，讓 exporter 那個 `dependsOn` 它。
-- **舊切片不被 prune 立即刪掉。** 舊切片從 git 消失時，開著 prune 的工具會立刻刪除它，關著就永遠不刪。assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-options: Prune=false` 與 `argocd.argoproj.io/compare-options: IgnoreExtraneous`（只有 `Prune=false` 時，舊切片還在叢集裡的期間 Argo CD 會一直顯示應用未同步），以及 Flux 的 `kustomize.toolkit.fluxcd.io/prune: disabled`，回收交給第 7 件事的垃圾回收。
+- **舊切片不被 prune 立即刪掉。** 舊切片從 git 消失時，開著 prune 的工具會立刻刪除它，關著就永遠不刪。assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-options: ServerSideApply=true,Prune=false`（多個選項以逗號接在同一個 annotation）與 `argocd.argoproj.io/compare-options: IgnoreExtraneous`（只有 `Prune=false` 時，舊切片還在叢集裡的期間 Argo CD 會一直顯示應用未同步），以及 Flux 的 `kustomize.toolkit.fluxcd.io/prune: disabled`，回收交給第 7 件事的垃圾回收。
 
 ## 背景
 
