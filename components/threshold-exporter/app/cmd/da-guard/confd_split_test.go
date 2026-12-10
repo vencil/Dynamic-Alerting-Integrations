@@ -16,6 +16,16 @@ import (
 
 // splitRun runs confd-split on root into a fresh out-dir and returns the rc,
 // the decoded summary (exit 0 only), stderr and the out-dir.
+
+// wantShardAnnotations is spelled out, not built from the constants, so a
+// change to them shows here (ADR-042, GitOps tools).
+var wantShardAnnotations = map[string]string{
+	"argocd.argoproj.io/sync-options":    "ServerSideApply=true,Prune=false",
+	"argocd.argoproj.io/compare-options": "IgnoreExtraneous",
+	"argocd.argoproj.io/sync-wave":       "-1",
+	"kustomize.toolkit.fluxcd.io/prune":  "disabled",
+}
+
 func splitRun(t *testing.T, root string, extra ...string) (int, confdSplitOut, string, string) {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "split")
@@ -95,7 +105,7 @@ func TestConfdSplit_FlatTreeShipsEveryFileAsIs(t *testing.T) {
 		if cm.Metadata.Name != got.ConfigMaps[i] || cm.Metadata.Namespace != defaultSplitNamespace ||
 			!cm.Immutable || cm.APIVersion != "v1" || cm.Kind != "ConfigMap" ||
 			!reflect.DeepEqual(cm.Metadata.Labels, map[string]string{shardLabel: defaultSplitName}) ||
-			!reflect.DeepEqual(cm.Metadata.Annotations, map[string]string{argoCDSyncOptionsKey: argoCDSyncOptionsValue}) ||
+			!reflect.DeepEqual(cm.Metadata.Annotations, wantShardAnnotations) ||
 			len(cm.BinaryData) != 0 {
 			t.Fatalf("document %d = %+v", i, cm)
 		}
