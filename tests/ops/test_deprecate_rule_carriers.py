@@ -1463,6 +1463,22 @@ def test_a_nested_carriers_optional_overrides_is_not_a_residue(tmp_path):
     assert "team/_defaults.yaml 的 optional_overrides 區塊 exporter 不讀" in r.stdout, r.stdout
 
 
+def test_a_block_nobody_reads_that_the_run_clears_is_not_called_unwritten(tmp_path):
+    """子樹載體的 `optional_overrides:` exporter 不讀，但 Step 1 照樣清掉它：
+    警告只說「exporter 不讀、不是殘留」，不說「本工具不寫入」——同一輪不能
+    一邊說不寫、一邊印「已移除」（#2825 審查）。"""
+    root = tmp_path / "conf.d"
+    _write(root, "_defaults.yaml", "defaults:\n  mysql_connections: 80\n")
+    _write(root, "t1.yaml", "tenants:\n  t1: {}\n")
+    _write(root / "team", "_defaults.yaml", "defaults:\n  other: 1\noptional_overrides: [mysql_connections]\n")
+    _write(root / "team", "t2.yaml", "tenants:\n  t2: {}\n")
+    r = _run_metrics(root, ["mysql_connections"], "--subtree", "team", "--execute")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "_defaults.yaml 的 optional_overrides 區塊 exporter 不讀" in r.stdout, r.stdout
+    assert "已移除 optional_overrides 的 mysql_connections" in r.stdout, r.stdout
+    assert "本工具不寫入" not in r.stdout, r.stdout
+
+
 def test_no_answer_on_who_reads_a_block_is_not_nobody():
     """parse-tree 沒回答誰讀（較舊的 da-guard、或不在回答裡的檔）是錯誤，不是
     「沒有讀取端」——當成沒有讀取端就是把殘留放過（#2825）。"""

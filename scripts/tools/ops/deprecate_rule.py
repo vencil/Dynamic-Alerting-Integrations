@@ -334,10 +334,12 @@ def section_owner(name, section, *, cls, readers):
 
 
 def exporter_drop_reason(section):
-    """`OWNER_EXPORTER` 的那一句警告（接在檔名後面）。"""
+    """`OWNER_EXPORTER` 的那一句警告（接在檔名後面）。只說 exporter 不讀、不是殘留：
+    本工具寫不寫它由寫入計畫決定（這一層載體的 `optional_overrides:` 照樣清掉），
+    這一句不替它說。"""
     block = section.split(".", 1)[0]
-    return (f"的 {block} 區塊 exporter 不讀（parse-tree 的 rendered_by：這個位置沒有"
-            f"exporter 讀它），不是殘留，本工具不寫入")
+    return (f"的 {block} 區塊 exporter 不讀（parse-tree 的 rendered_by：這個位置沒有 "
+            f"exporter 讀它），不是殘留")
 
 
 def manual_reason(name, section, key, val, root, *, reserved, rel=None):
