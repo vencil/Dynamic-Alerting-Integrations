@@ -500,6 +500,10 @@ func metricRecord(id string, sh customAlertShape, sel string) orderedMap {
 	return record("custom:metric:"+id, normVersion(inner))
 }
 
+// forecastInstanceBase prefixes the per-instance base record of a raw-mode
+// per_instance_any forecast (forecastRecords).
+const forecastInstanceBase = "custom:fcinst:"
+
 // forecastRecords (ADR-024 §Forecast Recipe): a base record and
 // custom:metric:{id}, predict_linear over the base plus a cold-start gate.
 // The lookback is forecastLookbackSeconds, platform-derived (not
@@ -523,10 +527,6 @@ func metricRecord(id string, sh customAlertShape, sel string) orderedMap {
 // cold-start gate holds it until each instance has its own samples.
 //
 // Raw mode, tenant_total: custom:fcbase:{id} is the tenant's sum, predicted.
-// forecastInstanceBase prefixes the per-instance base record of a raw-mode
-// per_instance_any forecast (forecastRecords).
-const forecastInstanceBase = "custom:fcinst:"
-
 func forecastRecords(id string, sh customAlertShape, sel string) ([]any, error) {
 	hs, err := durationSeconds(sh.Horizon)
 	if err != nil {
