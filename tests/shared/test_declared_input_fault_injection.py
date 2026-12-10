@@ -418,7 +418,7 @@ LIVE.update({
     # #4227: tenant t's own file in the conf.d step 3 writes (a dry run).
     "cutover --readiness-json": {
         "argv": ["--readiness-json", "{F}", "--tenant", "t", "--config-dir", "{BOX}/conf.d",
-                 "--dry-run", "--json"],
+                 "--dry-run", "--json-output"],
         "box": {"conf.d": _files({"t.yaml": 'tenants:\n  t:\n    mysql_connections: "70"\n'})},
         "live": _file((HOOK / "fixtures" / "cutover-readiness-json" / "live.json")
                       .read_text(encoding="utf-8")),
@@ -429,7 +429,7 @@ LIVE.update({
     # against one where it already is (nothing to write).
     "cutover --config-dir": {
         "argv": ["--readiness-json", "{BOX}/ready.json", "--tenant", "t", "--config-dir", "{D}",
-                 "--dry-run", "--json"],
+                 "--dry-run", "--json-output"],
         "box": {"ready.json": _file((HOOK / "fixtures" / "cutover-readiness-json" / "live.json")
                                     .read_text(encoding="utf-8"))},
         "live": _files({"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
