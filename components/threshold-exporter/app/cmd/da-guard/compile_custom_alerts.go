@@ -52,6 +52,12 @@ type compileCustomAlertsDoc struct {
 	Schema string `json:"schema"`
 	// ConfigHash: the identity of the walk this document read (configHashField).
 	ConfigHash *string `json:"config_hash"`
+	// CompilerVersion: this da-guard's Version (v<da-tools VERSION> in a
+	// da-tools build, "dev" otherwise); Semantics:
+	// config.CustomAlertSemantics. The serialiser writes both into the
+	// pack's header, so a pack says which compiler meaning it carries.
+	CompilerVersion string `json:"compiler_version"`
+	Semantics       int    `json:"semantics"`
 	// Groups: the pack's `groups:` list, in pack order.
 	Groups any `json:"groups"`
 	Shapes int `json:"shapes"`
@@ -135,16 +141,18 @@ func compileCustomAlertsAt(args []string, stdout, errOut io.Writer, at time.Time
 	}
 
 	doc := compileCustomAlertsDoc{
-		Schema:       compileCustomAlertsSchema,
-		ConfigHash:   configHashField(rep.TreeIdentity),
-		Groups:       []any{},
-		Declarations: map[string]string{},
-		NotCompiled:  []notCompiledEntry{},
-		BlockErrors:  map[string]string{},
-		Lifecycle:    []lifecycleUse{},
-		ParseFailed:  rep.ParseFailed,
-		Skipped:      make([]skippedFile, 0, len(rep.NoTenant)),
-		Unreadable:   unreadableEntries(rep.Unreadable),
+		Schema:          compileCustomAlertsSchema,
+		ConfigHash:      configHashField(rep.TreeIdentity),
+		CompilerVersion: Version,
+		Semantics:       config.CustomAlertSemantics,
+		Groups:          []any{},
+		Declarations:    map[string]string{},
+		NotCompiled:     []notCompiledEntry{},
+		BlockErrors:     map[string]string{},
+		Lifecycle:       []lifecycleUse{},
+		ParseFailed:     rep.ParseFailed,
+		Skipped:         make([]skippedFile, 0, len(rep.NoTenant)),
+		Unreadable:      unreadableEntries(rep.Unreadable),
 	}
 	if doc.ParseFailed == nil {
 		doc.ParseFailed = []string{}
