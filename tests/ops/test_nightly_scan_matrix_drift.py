@@ -53,6 +53,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -1616,6 +1617,9 @@ def test_summarizer_waiver_count_equals_a_yaml_parse_of_each_register(tmp_path) 
     parser it can rely on); this pins that count to a real parse, so an entry
     written in another valid YAML shape cannot be silently dropped from the
     reported number (#1243 review)."""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("needs bash")
     clean = tmp_path / "trivy-x.json"
     clean.write_text('{"Results": []}', encoding="utf-8")
     today = datetime.date.today()
@@ -1628,7 +1632,7 @@ def test_summarizer_waiver_count_equals_a_yaml_parse_of_each_register(tmp_path) 
             dates.append(when)
         active = sorted(d for d in dates if d >= today)
         proc = subprocess.run(
-            ["bash", str(ROOT / "scripts/ops/summarize_trivy_cve.sh"), "x", str(clean)],
+            [bash, str(ROOT / "scripts/ops/summarize_trivy_cve.sh"), "x", str(clean)],
             cwd=tmp_path, capture_output=True, encoding="utf-8", timeout=60,
             env={**os.environ, "TRIVY_WAIVER_REGISTER": str(ROOT / rel),
                  "WAIVER_TODAY": today.isoformat()},
