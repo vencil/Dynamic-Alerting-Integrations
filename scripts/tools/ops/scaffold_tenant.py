@@ -1164,6 +1164,10 @@ def run_from_onboard(args: argparse.Namespace) -> None:
 
     all_confd: list = [defaults_confd_file(defaults_data)]
     all_writes: list = []
+    # #3798: one scaffold-report.txt for the run, every tenant's report in
+    # it (each tenant used to write the whole file; the last one won).
+    report_path = str(Path(output_dir) / "scaffold-report.txt")
+    reports: list = []
     for tenant_name, selected_dbs in per_tenant:
         print(f"\n  {tenant_name}: DBs={', '.join(selected_dbs)}")
         tenant_data = generate_tenant(tenant_name, selected_dbs, interactive=False)
@@ -1187,7 +1191,9 @@ def run_from_onboard(args: argparse.Namespace) -> None:
         confd, writes = _plan_outputs(output_dir, tenant_name, defaults_data,
                                       tenant_data, report, with_defaults=False)
         all_confd += confd
-        all_writes += writes
+        all_writes += [(path, text) for path, text in writes if path != report_path]
+        reports.append(report)
+    all_writes.append((report_path, "\n".join(reports)))
 
     # ADR-036 §2 (#2906, #3206 10c-3): every tenant's conf.d files go in one
     # `da-guard write` batch — all or nothing.

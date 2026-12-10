@@ -594,6 +594,12 @@ export CONFDIR
 # about the same directory the real run writes into, or its green means
 # something narrower than the operator reads it as (#1794).
 SHARDED_OUTDIR := .build/config-dir
+# assembler-render's own directory (#1832): it writes tenant files of the
+# same shape as a sharded assembly, so sharing SHARDED_OUTDIR made one
+# target's output read as the other's leftovers (sharded-assemble refuses
+# a tenant id that is already there). Never the same value as SHARDED_OUTDIR
+# (tests/ops/test_assemble_config_dir.py::TestAssemblerRenderHasItsOwnDirectory).
+ASSEMBLER_OUTDIR := .build/assembler-config-dir
 # Where configmap-assemble writes configmaps.yaml and values.yaml. Exported
 # for the same reason as CONFDIR: the recipe reads it as a shell variable.
 CONFIGMAP_OUTDIR := .build/threshold-config
@@ -613,15 +619,15 @@ configmap-assemble: ## 從 conf.d/ 產生 ADR-042 的不可變 ConfigMap 切片�
 
 .PHONY: assembler-render
 assembler-render: ## CRD Assembler: 離線渲染 CR → YAML (使用: make assembler-render CR=k8s/crd/example-thresholdconfig.yaml)
-	@mkdir -p .build/config-dir
+	@mkdir -p $(ASSEMBLER_OUTDIR)
 	@# #2476: --render-cr 以 da-crdecode（Kubernetes client 的 YAML→JSON）解碼 CR
 	@$(GO_BUILD) components/threshold-exporter/app ./cmd/da-crdecode $(CURDIR)/.build/da-crdecode
 	@# ADR-036 §2（#2906）：寫入前以 da-guard parse-tree 確認渲染結果
 	@$(GO_BUILD) components/threshold-exporter/app ./cmd/da-guard $(CURDIR)/.build/da-guard
 	@DA_CRDECODE_BINARY=$(CURDIR)/.build/da-crdecode DA_GUARD_BINARY=$(CURDIR)/.build/da-guard \
 		python3 ./scripts/tools/ops/da_assembler.py \
-		--render-cr $(CR) --config-dir .build/config-dir
-	@echo "✓ rendered to .build/config-dir/"
+		--render-cr $(CR) --config-dir $(ASSEMBLER_OUTDIR)
+	@echo "✓ rendered to $(ASSEMBLER_OUTDIR)/"
 
 .PHONY: assembler-install-crd
 assembler-install-crd: ## CRD Assembler: 安裝 ThresholdConfig CRD + RBAC
