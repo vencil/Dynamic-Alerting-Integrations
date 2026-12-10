@@ -260,6 +260,18 @@ def _fixed_point_doc():
      lambda d: d["keys"]["beta_lag"].__setitem__(
          "blocker", {**_BLOCKER, "tracking": True}),
      "blocker.tracking must be an issue number"),
+    ("an unmeasured blocker on a site_specific key",
+     lambda d: d["keys"]["beta_lag"].update(
+         portability="site_specific", portability_reason="r",
+         portability_reason_zh="r",
+         blocker={**_BLOCKER, "kind": "unmeasured"}),
+     "cannot lift it"),
+    ("a value_disputed blocker on a site_specific key",
+     lambda d: d["keys"]["beta_lag"].update(
+         portability="site_specific", portability_reason="r",
+         portability_reason_zh="r",
+         blocker={**_BLOCKER, "kind": "value_disputed"}),
+     "cannot lift it"),
     ("a blocker missing its Chinese reason",
      lambda d: d["keys"]["beta_lag"].__setitem__(
          "blocker", {k: v for k, v in _BLOCKER.items() if k != "reason_zh"}),

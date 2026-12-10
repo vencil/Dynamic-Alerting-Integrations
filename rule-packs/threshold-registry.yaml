@@ -59,6 +59,8 @@
 #   blocker      選填 {kind, tracking, reason, reason_zh}：kind 為 unwired（沒有資料源）、
 #                aggregation_bug、unmeasured、value_disputed；tracking 是負責拿掉這個 blocker
 #                的那張開著的 issue（證據寫在 reason，不靠 tracking）。
+#                unmeasured、value_disputed 等的是某個值的依據，site_specific 的 key 不得帶
+#                （沒有單一值，永遠拿不掉；要量就先改回 portable 再掛，#1320）。
 # 閘門：arming: default 必須 portable 且沒有 blocker；要出貨一個不可攜的值，得寫
 # default_exception: {tracking: <issue>}，tracking 同樣是承接它的那張開著的票。
 # 這兩種 tracking 指向的票關了（不論 completed 或 not_planned）、轉移或刪除，都由
@@ -935,11 +937,6 @@ keys:
     portability: site_specific
     portability_reason: "The normal wait profile differs per workload"
     portability_reason_zh: "正常的等待輪廓因工作負載而異"
-    blocker:
-      kind: unmeasured
-      tracking: 1320
-      reason: "No measurement yet; #1320 keeps it declared until there is a signal"
-      reason_zh: "尚無實測；#1320 在有訊號前維持宣告"
   oracle_hard_parse_time_percent:
     pack: oracle
     value: 20
@@ -1189,11 +1186,6 @@ keys:
     portability: site_specific
     portability_reason: "The normal queue depth depends on the replication topology"
     portability_reason_zh: "正常的佇列深度取決於複寫拓撲"
-    blocker:
-      kind: unmeasured
-      tracking: 1320
-      reason: "No measurement yet; #1320 keeps it declared until there is a signal"
-      reason_zh: "尚無實測；#1320 在有訊號前維持宣告"
   clickhouse_active_connections_critical:
     pack: clickhouse
     value: 300
