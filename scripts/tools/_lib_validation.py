@@ -329,8 +329,9 @@ class ArtifactFileArg:
     (an unset variable in a script): it names no file, and a tool that
     reads a falsy value as "not given" would print instead. Devices, FIFOs and
     the file this process's stdout already is are the write's to refuse
-    (``_lib_io.check_repo_artifact``): only ``-`` is decidable from the
-    string.
+    (``_lib_io.check_repo_artifact``): only ``-``, ``""`` and a value ending
+    in a path separator (``new.yml/``, a directory: #4047) are decidable
+    from the string.
     """
 
     def __init__(self, then: Any = None) -> None:
@@ -347,6 +348,14 @@ class ArtifactFileArg:
                 "'-' is standard output, and this flag names a file that is "
                 "replaced whole, never a stream (to write a file of that "
                 "name, pass ./-)")
+        # #4047: `new.yml/` names a directory. Judged here, on the string:
+        # a `then=Path` drops the separator, and the write would then make
+        # the file `new.yml`.
+        if value.endswith(tuple(s for s in (os.sep, os.altsep) if s)):
+            raise argparse.ArgumentTypeError(
+                f"{value!r} ends in a path separator, so it names a directory, "
+                "and this flag names a file; pass the file's path without "
+                "the trailing separator")
         return _then_keeping_the_file(self.then, value)
 
 
