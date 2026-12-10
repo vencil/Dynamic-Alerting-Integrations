@@ -338,7 +338,7 @@ function CustomAlertsModal(props) {
             <p className="text-sm text-[color:var(--da-color-muted)]" data-testid="loading">{t('載入中…', 'Loading…')}</p>
           )}
           {phase === 'error' && (
-            <p className="text-sm pl-2 border-l-2 border-[color:var(--da-color-error)] text-[color:var(--da-color-error)]" data-testid="load-error">
+            <p className="text-sm pl-2 border-l-2 border-[color:var(--da-color-error)] text-[color:var(--da-color-error-text)]" data-testid="load-error">
               {t('載入失敗：', 'Load failed: ')}{loadError}
             </p>
           )}
@@ -483,7 +483,7 @@ function CustomAlertsModal(props) {
                   data-testid={`recipe-${r.name}`}>
                   <div>
                     <div className="text-sm font-medium">{r.name}
-                      {violatedIdx.has(idx) && <span className="ml-2 text-xs px-1 rounded border border-[color:var(--da-color-error)] text-[color:var(--da-color-error)]">{t('無效', 'invalid')}</span>}
+                      {violatedIdx.has(idx) && <span className="ml-2 text-xs px-1 rounded border border-[color:var(--da-color-error)] text-[color:var(--da-color-error-text)]">{t('無效', 'invalid')}</span>}
                     </div>
                     <div className="text-xs text-[color:var(--da-color-muted)]">{summarizeRecipe(r)}</div>
                   </div>
@@ -511,7 +511,7 @@ function CustomAlertsModal(props) {
           {phase === 'form' && (
             <div data-testid="recipe-form">
               {collision && (
-                <p className="mb-2 text-sm pl-2 border-l-2 border-[color:var(--da-color-error)] text-[color:var(--da-color-error)]" data-testid="collision">{collision}</p>
+                <p className="mb-2 text-sm pl-2 border-l-2 border-[color:var(--da-color-error)] text-[color:var(--da-color-error-text)]" data-testid="collision">{collision}</p>
               )}
               <RecipeBuilder tenantId={tenantId} fetchMetrics={fetchMetrics}
                 onSubmit={handleRecipeSubmit} initialValue={editing} />

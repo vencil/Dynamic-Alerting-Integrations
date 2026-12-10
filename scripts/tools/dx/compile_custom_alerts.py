@@ -220,12 +220,26 @@ def _with_declarations(body: str, declarations: "dict[str, str]") -> str:
     return "\n".join(out)
 
 
+# The pack's header records what compiled it (#4276 follow-up): a recipe_id
+# names a shape, not the rules compiled from it, so a pack an older da-tools
+# compiled keeps that compiler's meaning with nothing else in it to say so.
+# The version is for a human (support, "which da-tools wrote this"); the
+# semantics level (config.CustomAlertSemantics, reported by da-guard) is what
+# `--check` compares. The version line is left out of the byte comparison: a
+# da-tools release that changes no rule must not make every pack drift.
+_COMPILER_LINE = re.compile(r"# Compiler: da-guard (?P<version>\S+)")
+_SEMANTICS_LINE = re.compile(r"# Custom-alert semantics: (?P<level>\d+)(?: .*)?")
+
+
 def _render(groups: List[dict], regenerate: str = "make custom-alerts-compile",
-            declarations: "dict[str, str] | None" = None) -> str:
+            declarations: "dict[str, str] | None" = None,
+            compiler: "tuple[str, int] | None" = None) -> str:
     """The pack as written: header + groups. *regenerate* is the command the
     header tells a reader to run (`_regenerate_command`): the shipped pack's
     make target by default, another file's own command otherwise (#3679).
-    *declarations* is the pack's `declarations` (`_with_declarations`)."""
+    *declarations* is the pack's `declarations` (`_with_declarations`).
+    *compiler* is (da-guard version, semantics level) as da-guard reported
+    them; None (a preview's scratch pack) writes no such lines."""
     header = (
         "# ============================================================\n"
         "# custom-alerts Rule Pack — Tenant-authored declarative alerts\n"
@@ -233,8 +247,15 @@ def _render(groups: List[dict], regenerate: str = "make custom-alerts-compile",
         "# scripts/tools/dx/compile_custom_alerts.py — DO NOT EDIT.\n"
         f"# Run `{regenerate}` after editing recipes/conf.d.\n"
         "# Rule count = SHAPE count (vectorized, not per-tenant; ADR-024 §4).\n"
-        "# ============================================================\n"
     )
+    if compiler is not None:
+        version, level = compiler
+        header += (
+            f"# Compiler: da-guard {version}\n"
+            f"# Custom-alert semantics: {level} (recompile a pack below the "
+            f"compiler's level; its rules carry an older meaning)\n"
+        )
+    header += "# ============================================================\n"
     body = yaml.dump(
         {"groups": groups},
         Dumper=_BlockDumper,
@@ -269,6 +290,59 @@ def _committed_rules(out_path: Path) -> dict:
         raise
     except Exception:
         return {}
+
+
+def _header_lines(text: str) -> List[str]:
+    """The pack's leading comment block (the header `_render` writes)."""
+    lines = []
+    for line in text.splitlines():
+        if not line.startswith("#"):
+            break
+        lines.append(line)
+    return lines
+
+
+def recorded_compiler(text: str) -> "tuple[str | None, int | None]":
+    """(da-guard version, semantics level) the pack's header records; None for
+    a part it does not record (a pack compiled before the header had them)."""
+    version = level = None
+    for line in _header_lines(text):
+        if m := _COMPILER_LINE.fullmatch(line):
+            version = m["version"]
+        elif m := _SEMANTICS_LINE.fullmatch(line):
+            level = int(m["level"])
+    return version, level
+
+
+def semantics_verdict(text: str, current: int) -> "tuple[str, str] | None":
+    """None when the pack's recorded semantics level is *current*; else
+    ("older" | "newer", why). A pack that records no level is older: every
+    compiler that writes the line writes level >= 1."""
+    version, level = recorded_compiler(text)
+    by = f"da-guard {version}" if version else "a da-tools that did not record its version"
+    if level is None:
+        return ("older", f"the pack records no custom-alert semantics level (compiled by {by}); "
+                         f"this compiler is at level {current}, so a recipe_id in it may compile "
+                         f"to rules with another meaning now — recompile it with this da-tools")
+    if level < current:
+        return ("older", f"the pack was compiled at custom-alert semantics {level} (by {by}); "
+                         f"this compiler is at {current}: the same recipe_id now compiles to rules "
+                         f"with another meaning — recompile it with this da-tools")
+    if level > current:
+        return ("newer", f"the pack was compiled at custom-alert semantics {level} (by {by}), "
+                         f"newer than this compiler's {current}: this da-tools is older than the "
+                         f"one that wrote it")
+    return None
+
+
+def _without_compiler_line(text: "str | None") -> "str | None":
+    """*text* without its header's `# Compiler:` line (see _COMPILER_LINE)."""
+    if text is None:
+        return None
+    head = len(_header_lines(text))
+    lines = text.split("\n")
+    return "\n".join(line for i, line in enumerate(lines)
+                     if not (i < head and _COMPILER_LINE.fullmatch(line)))
 
 
 def _committed_text(out_path: Path) -> "str | None":
@@ -743,9 +817,24 @@ def main() -> int:
         return EXIT_CALLER_ERROR
 
     regenerate = _regenerate_command(out_path, config_dir, repo)
-    rendered = _render(groups, _header_command(out_path, config_dir, repo), pack.declarations)
+    rendered = _render(groups, _header_command(out_path, config_dir, repo), pack.declarations,
+                       (pack.compiler_version, pack.semantics))
+    committed_text = _committed_text(out_path)
+    semantics = (semantics_verdict(committed_text, pack.semantics)
+                 if committed and committed_text is not None else None)
     if args.check:
+        if semantics is not None and semantics[0] == "newer":
+            # ⛔ NOT "regenerate": that is this older compiler writing its older
+            # meaning over the newer one's — the very reversal the level exists
+            # to catch.
+            print(f"  ❌ {_shown_path(out_path, repo)}: {semantics[1]}.")
+            print(f"\n❌ custom-alerts rule pack compiled by a newer da-tools. Run --check with "
+                  f"that da-tools (or a newer one); do not regenerate with this one.",
+                  file=sys.stderr)
+            return EXIT_VIOLATION
         findings = sync._diff_maps(produced, committed)
+        if semantics is not None:
+            findings = [semantics[1]] + findings
         # ⛔ THE FILE IS THE COMPILER'S WHOLE, SO IT IS COMPARED WHOLE (#3679).
         # The rule-identity comparison above is blind to what it does not key
         # on: a second rule under an existing name overwrites the first in its
@@ -754,7 +843,7 @@ def main() -> int:
         # writes is exactly `rendered`; anything else is a hand edit.
         # An empty pack is compared too: `groups: []` with a hand-edited or
         # missing header is still not what the compiler writes.
-        if not findings and _committed_text(out_path) != rendered:
+        if not findings and _without_compiler_line(committed_text) != _without_compiler_line(rendered):
             findings = [f"not byte-for-byte the compiler's output (a hand edit the rule "
                         f"comparison does not key on: a duplicate rule, a group field, "
                         f"the header or layout)"]
@@ -815,6 +904,14 @@ def main() -> int:
               f"   Fix or remove those declarations; the flag is for a source that is "
               f"genuinely empty.", file=sys.stderr)
         return EXIT_VIOLATION
+
+    if semantics is not None and semantics[0] == "newer":
+        # A warning, not a refusal: rolling da-tools back on purpose is a
+        # legitimate choice. But it reverses the rules' meaning, and the write
+        # below is the last moment anything can say so.
+        print(f"⚠ WARNING: {_shown_path(out_path, repo)}: {semantics[1]}. Writing it with this "
+              f"da-tools compiles the older meaning back; upgrade da-tools unless that is "
+              f"intended.", file=sys.stderr)
 
     # #3982: atomic replace — a failed write leaves the previous pack whole
     # (it used to leave a truncated one that --check read as an older pack).
