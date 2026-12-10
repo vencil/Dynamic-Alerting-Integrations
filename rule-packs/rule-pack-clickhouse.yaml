@@ -35,7 +35,6 @@
 #       未啟用（依部署而定）：安全的 part 數依 ClickHouse 版本而定：舊版在 300 個 part 就拒絕寫入，現行版本要到
 #       3000（parts_to_throw_insert）
 #   clickhouse_replication_queue: 50   # count — Replication queue size
-#       未啟用（尚未量測，#1320）：尚無實測；#1320 在有訊號前維持宣告
 #       未啟用（依部署而定）：正常的佇列深度取決於複寫拓撲
 #
 # <base>_critical（critical 層；沒有平台值）：租戶、子目錄或 profile 寫了就送一條

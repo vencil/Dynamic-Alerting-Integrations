@@ -135,6 +135,9 @@ ARMING_STATES = (ARMING_DEFAULT, ARMING_OFF)
 PORTABLE = "portable"
 PORTABILITY_STATES = (PORTABLE, "site_specific")
 BLOCKER_KINDS = ("unwired", "aggregation_bug", "unmeasured", "value_disputed")
+#: Blockers that wait on evidence for one value. A site_specific key says no
+#: single value exists, so these could never be lifted there (#1320).
+VALUE_BLOCKER_KINDS = ("unmeasured", "value_disputed")
 #: The authored fields that make up one key's arming.
 ARMING_FIELDS = ("arming", "portability", "portability_reason",
                  "portability_reason_zh", "blocker", "default_exception",
@@ -560,6 +563,11 @@ def arming_problems(keys: dict[str, dict], *, strict: bool) -> list[str]:
                 if blocker["kind"] not in BLOCKER_KINDS:
                     out.append(f"{key!r} blocker.kind {blocker['kind']!r} is not "
                                f"one of {list(BLOCKER_KINDS)}")
+                elif blocker["kind"] in VALUE_BLOCKER_KINDS and port != PORTABLE:
+                    out.append(f"{key!r} is {port} but its blocker is "
+                               f"{blocker['kind']!r}, which waits on evidence for "
+                               "one value — a key with no single value cannot "
+                               "lift it; remove the blocker")
                 p = _tracking_problem(key, "blocker", blocker["tracking"])
                 if p:
                     out.append(p)
