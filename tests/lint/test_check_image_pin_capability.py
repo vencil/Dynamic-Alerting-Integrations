@@ -9,6 +9,9 @@ entry point the workload runs. Each test pins one branch of that contract:
     workload passes on its own merits (TestLiveRepoIsClean);
   - counterfactual — de-registering either exemption turns the gate RED, so
     the gate is demonstrably doing the catching, not the registry;
+  - a pin on the UNRELEASED da-tools VERSION is read from the working tree,
+    any other missing tag is still an error, and --refuse-exemptions turns
+    the working-tree read off (TestUnreleasedPin);
   - an exemption licenses ONE TAG: moving a pin to a different, equally
     incapable tag is a violation, not an inherited pass (TestExemptionIsTagScoped);
   - fail-closed — an unfetched tag / an unresolvable workload / an empty
@@ -1437,3 +1440,57 @@ def test_a_chart_with_nothing_to_check_is_a_caller_error_not_a_pass(monkeypatch,
     _argv(monkeypatch, "--chart", "helm/da-portal", "--refuse-exemptions")
     assert gate.main() == gate.EXIT_CALLER_ERROR
     assert "no da-tools" in capsys.readouterr().err
+
+
+# ── the unreleased da-tools VERSION is read from the working tree ───────────
+# The wrap-up bumps every pin to tools/v<VERSION> before that tag exists
+# (bump_docs.py --tools); the gate must judge it by the source that tag will
+# build — and ONLY that version, and never under --refuse-exemptions (the
+# release job runs after tools/v* is pushed, so there the real tag must
+# resolve). A synthetic version keeps these meaningful after the real tag
+# lands (once it does, the live pin takes the ordinary tag path).
+_UNRELEASED = "v99.99.98"
+
+
+class TestUnreleasedPin:
+    @pytest.fixture(autouse=True)
+    def _unreleased(self, monkeypatch):
+        monkeypatch.setattr(gate, "unreleased_tools_tag",
+                            lambda: f"{gate.TAG_PREFIX}{_UNRELEASED}")
+        monkeypatch.setattr(gate, "ALLOW_UNRELEASED_FROM_WORKTREE", True)
+        monkeypatch.setattr(gate, "_capability_cache", {})
+        monkeypatch.setattr(gate, "_builds_recipe_preview_cache", {})
+
+    def _workload(self, kind, entry, tag=_UNRELEASED):
+        return gate.Workload("k8s/x.yaml", "k8s/x.yaml (container c)", tag, kind, entry)
+
+    def test_precondition_the_synthetic_tag_does_not_exist(self):
+        assert not gate.tag_exists(f"{gate.TAG_PREFIX}{_UNRELEASED}")
+
+    def test_judged_by_the_working_tree(self):
+        """generator-service is in the tree's COMMAND_MAP (and absent from
+        tools/v2.9.0, so this is not a lookup that always says yes)."""
+        assert gate.evaluate(self._workload("subcommand", "generator-service")) is None
+        assert gate.evaluate(self._workload("subcommand", "generator-service",
+                                            "v2.9.0")) is not None
+
+    def test_an_entry_the_tree_lacks_is_still_a_violation(self):
+        assert gate.evaluate(self._workload("subcommand", "no-such-subcommand")) is not None
+
+    def test_another_missing_tag_is_still_an_error(self):
+        with pytest.raises(gate.CapabilityError):
+            gate.evaluate(self._workload("subcommand", "generator-service", "v99.99.97"))
+
+    def test_refuse_exemptions_turns_the_working_tree_read_off(self, monkeypatch):
+        monkeypatch.setattr(gate, "ALLOW_UNRELEASED_FROM_WORKTREE", False)
+        with pytest.raises(gate.CapabilityError) as excinfo:
+            gate.evaluate(self._workload("subcommand", "generator-service"))
+        assert "does not resolve" in str(excinfo.value)
+
+    def test_main_with_refuse_exemptions_sets_the_switch_off(self, monkeypatch):
+        """The CLI flag, not just the module constant, closes the path."""
+        monkeypatch.setattr(sys, "argv", ["check_image_pin_capability.py",
+                                          "--chart", "helm/tenant-api",
+                                          "--refuse-exemptions"])
+        gate.main()
+        assert gate.ALLOW_UNRELEASED_FROM_WORKTREE is False
