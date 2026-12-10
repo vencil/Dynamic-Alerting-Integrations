@@ -220,6 +220,10 @@ shardOwner:
   image:
     repository: alpine/kubectl
     tag: "1.37.3"
+    # Pinned by digest like the other third-party images the charts deploy;
+    # the nightly third-party scan carries the same ref. Bump with
+    # `docker buildx imagetools inspect alpine/kubectl:<tag>`.
+    digest: "sha256:b35b0e25edaaa9ca3c2d2bd08a19a26983d82dfb82ab9e287f3c9610d0b5eb3d"
   # Egress the init container needs, added to threshold-exporter-egress when
   # networkPolicy.enabled (otherwise that policy allows DNS only and every
   # owner write would time out). Most CNIs judge egress after the
