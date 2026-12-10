@@ -592,8 +592,9 @@ def test_forecast_ratio_mode_slug_and_records(tmp_path):
 
 
 def test_forecast_raw_mode_no_capacity(tmp_path):
-    # raw mode: no capacity_metric → predict the gauge itself (max by tenant,version);
-    # no den_ part; lookback 2·12h = 24h = 86400s, horizon 12h = 43200s.
+    # raw mode: no capacity_metric → predict each instance of the gauge itself
+    # (custom:fcinst, unaggregated), then max by(tenant, version, da_cluster) (#4665
+    # review); no den_ part; lookback 2·12h = 24h = 86400s, horizon 12h = 43200s.
     _write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: forecast, name: q, metric: queue_depth, op: ">", horizon: 12h, threshold: "10000:warning"}\n',
@@ -601,7 +602,10 @@ def test_forecast_raw_mode_no_capacity(tmp_path):
     txt = cc._render(cc.build_pack(tmp_path).groups)
     assert "forecast__queue_depth__gt__h12h__for1m" in txt
     assert "den_" not in txt
-    assert "max by(tenant, version, da_cluster) (queue_depth)" in txt
+    assert "max by(tenant, version, da_cluster) (queue_depth)" not in txt
+    assert "custom:fcbase:" not in txt
+    assert "max by(tenant, version, da_cluster) (" in txt
+    assert "predict_linear(custom:fcinst:" in txt
     assert "[86400s], 43200)" in txt
     # W1: raw mode (arbitrary gauge — may exceed 1 or go legitimately negative) gets
     # NEITHER the ratio clamp NOR the [0,1] current-state band (those are ratio-mode only).

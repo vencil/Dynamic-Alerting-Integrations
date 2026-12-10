@@ -154,6 +154,28 @@ def test_instance_semantics_reach_the_governance_yaml(tmp_path):
     assert rate["instances"] == "per_instance_any"
 
 
+def test_the_instances_line_is_placed_after_status_and_refuses_a_malformed_input():
+    """#4276: a recipe yaml without an `instances:` line gets one right after
+    `status:`; two of them, or a contract recipe without instances.default,
+    is a ContractError rather than a guess."""
+    recipe = {"name": "rate", "instances": {"default": "tenant_total"}}
+    text = "recipe: rate\nstatus: active\nsummary: s\n"
+    out = gen._set_instances_line(text, recipe, "rate.yaml")
+    lines = out.split("\n")
+    assert lines[1] == "status: active"
+    assert lines[2].startswith("instances: tenant_total   # "), lines
+    assert lines[3] == "summary: s"
+    assert yaml.safe_load(out)["instances"] == "tenant_total"
+    # idempotent: the line is rewritten in place, not added again
+    assert gen._set_instances_line(out, recipe, "rate.yaml") == out
+    with pytest.raises(gen.ContractError, match="at most one top-level instances"):
+        gen._set_instances_line(text + "instances: a\ninstances: b\n", recipe, "rate.yaml")
+    for bad in ({"name": "rate"}, {"name": "rate", "instances": {"capacity_metric": "tenant_total"}},
+                {"name": "rate", "instances": "tenant_total"}):
+        with pytest.raises(gen.ContractError, match="has no instances.default"):
+            gen._set_instances_line(text, bad, "rate.yaml")
+
+
 def test_op_enum_is_per_recipe():
     # `==` is threshold-only: the governance yamls offer it there and nowhere else.
     for path in sorted((_REPO / gen.RECIPES_DIR_REL).glob("*.yaml")):

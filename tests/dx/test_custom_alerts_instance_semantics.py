@@ -21,6 +21,13 @@ Before #4276 threshold and raw-mode forecast aggregated with ``max`` for every
 op, so ``<``/``<=`` fired only when ALL instances were below — the cells
 ``threshold-default-lt`` / ``-le`` and ``forecast-default-lt`` / ``-le`` were
 red against that compiler.
+
+The matrix feeds constant gauges, so a forecast cell cannot tell "predict each
+instance, then aggregate" from "aggregate, then predict". The trend-masked
+cases (test_a_steady_instance_does_not_mask_a_trending_one) can: one instance
+steady, one trending toward the threshold whose current value is never the
+extreme. Their expectation is written here, not read from the contract, so a
+contract that declared the wrong semantic would not move it.
 """
 from __future__ import annotations
 
@@ -208,6 +215,43 @@ _BUILDERS: dict[tuple[str, str], Builder] = {
 }
 
 
+@dataclass(frozen=True)
+class TrendMasked:
+    """A raw-mode forecast case where aggregating first hides the alert:
+    ``steady`` holds one value; ``trend`` starts at ``start`` and moves
+    ``slope`` a minute toward ``threshold`` without ever becoming the extreme
+    the op aggregates with, and is predicted across it within the horizon."""
+    op: str
+    threshold: float
+    steady: float
+    start: float
+    slope: float
+
+    @property
+    def tenant(self) -> str:
+        return f"t-forecast-trend-masked-{_slug(self.op)}"
+
+    def decl(self) -> str:
+        return (f"{{recipe: forecast, metric: inst_trend, op: '{self.op}', horizon: 1h, "
+                f"threshold: '{self.threshold:g}:warning'}}")
+
+    def series(self) -> list[tuple[str, str]]:
+        sign = "+" if self.slope >= 0 else "-"
+        return [(f"inst_trend{_labels(self.tenant, 0)}", _gauge(self.steady)),
+                (f"inst_trend{_labels(self.tenant, 1)}", f"{self.start:g}{sign}{abs(self.slope):g}x{_MINUTES}")]
+
+
+#: The trend-masked cases: ``<`` is the #4665 review's reproduction (A steady
+#: at 50, B falling from 110 by 0.5/min: 60 at 100m, 30 predicted an hour on,
+#: threshold 40), ``>`` its mirror.
+_TREND_MASKED = (
+    TrendMasked(op="<", threshold=40, steady=50, start=110, slope=-0.5),
+    TrendMasked(op=">", threshold=60, steady=50, start=-10, slope=0.5),
+)
+_TREND_EVAL_MIN = _MINUTES
+_HORIZON_MIN = 60
+
+
 def _tenant(recipe, mode, op):
     return f"t-{recipe}-{mode}-{_slug(op)}".replace("_", "-")
 
@@ -233,6 +277,10 @@ def compiled(tmp_path_factory, da_guard_binary):
         tenant = _tenant(recipe, mode, op)
         (confd / f"{tenant}.yaml").write_text(
             f"tenants:\n  {tenant}:\n    _custom_alerts:\n      - {{name: a, {b.decl(op)[1:]}\n",
+            encoding="utf-8")
+    for c in _TREND_MASKED:
+        (confd / f"{c.tenant}.yaml").write_text(
+            f"tenants:\n  {c.tenant}:\n    _custom_alerts:\n      - {{name: a, {c.decl()[1:]}\n",
             encoding="utf-8")
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DA_GUARD_BINARY", da_guard_binary)
@@ -310,3 +358,47 @@ def test_one_instance_crossing(recipe, mode, op, semantic, compiled):
     assert r.returncode == 0, (
         f"{recipe}/{mode} op {op} declares {semantic}: two instances {values} (each {each}), "
         f"threshold {t}, expected {'FIRING' if fires else 'silent'}\n{r.stdout}\n{r.stderr}")
+
+
+@pytest.mark.parametrize("case", _TREND_MASKED, ids=[f"trend-masked-{_slug(c.op)}" for c in _TREND_MASKED])
+def test_a_steady_instance_does_not_mask_a_trending_one(case, compiled):
+    """A raw-mode forecast fires when ONE instance is predicted across the
+    threshold, even while another, steady instance holds the extreme current
+    value. Predicting the min/max aggregate reads the steady instance alone
+    (flat, never across) and stays silent; predicting each instance and then
+    aggregating fires. The expectation is fixed here, independent of the
+    contract's declaration (#4665 review)."""
+    cmp = _OPS[case.op]
+    extreme = min if case.op in ("<", "<=") else max
+    trend = [case.start + case.slope * m for m in range(_TREND_EVAL_MIN + 1)]
+    # Premise: the aggregate is the steady instance at every sample up to the
+    # evaluation, so a prediction of it is flat and does not cross ...
+    assert all(extreme(case.steady, v) == case.steady for v in trend), trend
+    assert not cmp(case.steady, case.threshold)
+    # ... while the trending instance, not across now, is predicted across.
+    now, predicted = trend[-1], trend[-1] + case.slope * _HORIZON_MIN
+    assert not cmp(now, case.threshold) and cmp(predicted, case.threshold)
+
+    root, served = compiled
+    assert case.tenant in served, f"{case.tenant} is not served: {sorted(served)}"
+    series = case.series() + _threshold_series(case.tenant, served[case.tenant])
+    eval_time = f"{_TREND_EVAL_MIN}m"
+    (root / f"{case.tenant}.test.yaml").write_text(yaml.safe_dump({
+        "rule_files": ["pack.yaml"],
+        "evaluation_interval": "1m",
+        "tests": [{
+            "interval": "1m",
+            "input_series": [{"series": s, "values": v} for s, v in series],
+            "promql_expr_test": [
+                {"expr": f'max by (tenant) (ALERTS{{alertstate="firing", component="custom", tenant="{case.tenant}"}})',
+                 "eval_time": eval_time,
+                 "exp_samples": [{"labels": f'{{tenant="{case.tenant}"}}', "value": 1}]},
+            ],
+        }],
+    }, sort_keys=False), encoding="utf-8")
+    r = subprocess.run([_PROMTOOL, "test", "rules", f"{case.tenant}.test.yaml"], cwd=root,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert r.returncode == 0, (
+        f"raw forecast op {case.op} threshold {case.threshold:g}: steady instance at {case.steady:g}, "
+        f"trending one at {now:g}, predicted {predicted:g} in {_HORIZON_MIN}m: expected FIRING at "
+        f"{eval_time}\n{r.stdout}\n{r.stderr}")

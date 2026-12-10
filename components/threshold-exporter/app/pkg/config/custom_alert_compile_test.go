@@ -438,7 +438,7 @@ func TestCompiledRulesKeepTheClusterPerRecipe(t *testing.T) {
 				`sum by(tenant, da_cluster) (m_avail)`,
 				`(sum by(tenant, da_cluster) (m_cap) > 0)`}},
 		{"forecast raw mode", `- {recipe: forecast, name: a, metric: m_raw, op: "<", horizon: 4h, threshold: "10"}`,
-			"custom:fcbase:", []string{`min by(tenant, version, da_cluster) (m_raw)`}},
+			"custom:metric:", []string{"min by(tenant, version, da_cluster) (\n  predict_linear(custom:fcinst:"}},
 		{"slo ratio window", `- {recipe: slo_burn_rate, name: a, metric: m_err, denominator_metric: m_req, objective: "99.9"}`,
 			"custom:metric:", []string{
 				`sum by(tenant, da_cluster) (rate(m_err[`,
@@ -494,7 +494,7 @@ func TestInstanceAggFollowsDeclaredSemanticsAndOp(t *testing.T) {
 	}{
 		{"threshold", `window: 5m`, "custom:metric:", `(m_i)`},
 		{"rate", `window: 5m`, "custom:metric:", `(rate(m_i[5m]))`},
-		{"forecast", `horizon: 1h`, "custom:fcbase:", `(m_i)`},
+		{"forecast", `horizon: 1h`, "custom:metric:", "(\n  predict_linear(custom:fcinst:"},
 	}
 	judged := 0
 	for _, m := range modes {
@@ -535,6 +535,47 @@ func TestInstanceAggFollowsDeclaredSemanticsAndOp(t *testing.T) {
 	}
 	if judged == 0 {
 		t.Fatal("judged nothing")
+	}
+}
+
+// A raw-mode per_instance_any forecast predicts each instance before it
+// aggregates (#4665 review): its base is the instances' own series, under a
+// name of its own so a recompiled pack never reads the aggregate the previous
+// compilers recorded as custom:fcbase:{id}; the cold-start gate is per series
+// inside the aggregation. The behaviour (a steady instance must not mask a
+// falling one) is tests/dx/test_custom_alerts_instance_semantics.py's.
+func TestRawForecastPredictsEachInstanceBeforeAggregating(t *testing.T) {
+	for op, agg := range map[string]string{"<": "min", ">": "max"} {
+		spec := `- {recipe: forecast, name: a, metric: m_i, op: "` + op + `", horizon: 1h, threshold: "1"}`
+		e := caEntry(t, CustomAlertServed, []string{"warning"}, spec)
+		p, err := CompileCustomAlertPack([]TenantCustomAlerts{{Tenant: "t", Entries: []CustomAlertEntry{e}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var base, metric string
+		for name, rule := range packRules(t, p) {
+			switch {
+			case strings.HasPrefix(name, "custom:fcbase:"):
+				t.Errorf("op %q: raw mode still records %s, the name the aggregate was recorded under", op, name)
+			case strings.HasPrefix(name, forecastInstanceBase):
+				base = name
+				if got := rule.get("expr").(string); got != "m_i" {
+					t.Errorf("op %q: %s aggregates the instances: %q", op, name, got)
+				}
+			case strings.HasPrefix(name, "custom:metric:"):
+				metric = rule.get("expr").(string)
+			}
+		}
+		if base == "" {
+			t.Fatalf("op %q: no %s record", op, forecastInstanceBase)
+		}
+		want := agg + " by(tenant, version, da_cluster) (\n" +
+			"  predict_linear(" + base + "[7200s], 3600)\n" +
+			"    and\n" +
+			"  count_over_time(" + base + "[7200s]) > 3\n)"
+		if !strings.Contains(metric, want) {
+			t.Errorf("op %q: custom:metric does not predict each instance, then %s:\n%s\nwant within:\n%s", op, agg, metric, want)
+		}
 	}
 }
 
@@ -700,7 +741,7 @@ func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
 		{"p99_latency", `- {recipe: p99_latency, name: a, metric: kubelet_http_requests_duration_seconds, window: 5m, threshold: "1"}`,
 			"custom:metric:", []string{derived(`rate(kubelet_http_requests_duration_seconds_bucketSEL[5m])`)}},
 		{"forecast raw mode", `- {recipe: forecast, name: a, metric: kubelet_volume_stats_used_bytes, op: ">", horizon: 4h, threshold: "10"}`,
-			"custom:fcbase:", []string{derived(`kubelet_volume_stats_used_bytesSEL`)}},
+			"custom:fcinst:", []string{derived(`kubelet_volume_stats_used_bytesSEL`)}},
 		{"slo ratio window", `- {recipe: slo_burn_rate, name: a, metric: container_fs_reads_total, denominator_metric: container_fs_writes_total, objective: "99.9"}`,
 			"custom:metric:", []string{`(label_replace(rate(container_fs_reads_total{tenant=""}[`, `or rate(container_fs_reads_total{tenant!=""}[`,
 				`(label_replace(rate(container_fs_writes_total{tenant=""}[`, `or rate(container_fs_writes_total{tenant!=""}[`}},

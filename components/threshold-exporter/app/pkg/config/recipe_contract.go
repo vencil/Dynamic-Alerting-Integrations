@@ -251,7 +251,7 @@ func parseRecipeContract(data []byte) (recipeContract, error) {
 		if r.FixedOp != "" && !contains(c.Op.Enum, r.FixedOp) {
 			return c, fmt.Errorf("recipe %q fixed_op %q is not in %v", r.Name, r.FixedOp, c.Op.Enum)
 		}
-		if err := checkInstances(r); err != nil {
+		if err := checkInstances(r, c.Op.EqRecipes); err != nil {
 			return c, err
 		}
 	}
@@ -323,10 +323,20 @@ func parseRecipeContract(data []byte) (recipeContract, error) {
 	return c, nil
 }
 
+// metricSideOnEveryOp are the recipes whose metric-side records the compiler
+// emits for every op, `==` included: customAlertRecords emits forecastRecords
+// before it looks at the op, while the other recipes skip their metric record
+// for `==` (eqCoreRecord compares the raw series instead).
+var metricSideOnEveryOp = map[string]bool{"forecast": true}
+
 // checkInstances: a recipe's instances map has a "default", every other key
 // is a mode-switching field the recipe takes, and every semantic is one the
-// compiler emits for that mode (instanceSemanticsSupported).
-func checkInstances(r recipeContractRecipe) error {
+// compiler emits for that mode (instanceSemanticsSupported). A recipe that
+// takes `==` (eqRecipes) and builds its metric side for every op
+// (metricSideOnEveryOp) cannot declare per_instance_any: instanceAgg has no
+// aggregation for `==`, so the compile would panic where the load should
+// refuse the contract.
+func checkInstances(r recipeContractRecipe, eqRecipes []string) error {
 	if _, ok := r.Instances["default"]; !ok {
 		return fmt.Errorf("recipe %q instances has no \"default\"", r.Name)
 	}
@@ -339,6 +349,10 @@ func checkInstances(r recipeContractRecipe) error {
 		if !contains(instanceSemanticsSupported[r.Name][mode], sem) {
 			return fmt.Errorf("recipe %q instances %q = %q: the compiler emits %v for that mode",
 				r.Name, mode, sem, instanceSemanticsSupported[r.Name][mode])
+		}
+		if sem == instancePerInstanceAny && metricSideOnEveryOp[r.Name] && contains(eqRecipes, r.Name) {
+			return fmt.Errorf("recipe %q instances %q = %q and op.eq_recipes lists it: per_instance_any "+
+				"has no aggregation for == on a recipe whose metric side is built for every op", r.Name, mode, sem)
 		}
 	}
 	return nil

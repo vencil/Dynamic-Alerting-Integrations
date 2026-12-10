@@ -137,6 +137,12 @@ func TestParseRecipeContract_FailsClosed(t *testing.T) {
 	bad["instances semantic the compiler cannot emit"] = mutateContract(t, func(m map[string]any) {
 		recipeEntry(m, "ratio")["instances"] = map[string]any{"default": "per_instance_any"}
 	})
+	// `==` on a recipe whose metric side is built for every op: instanceAgg
+	// has no aggregation for it, so the compile would panic.
+	bad["eq_recipes lists a per_instance_any forecast"] = mutateContract(t, func(m map[string]any) {
+		op := sub(m, "op")
+		op["eq_recipes"] = append(op["eq_recipes"].([]any), "forecast")
+	})
 	for name, in := range bad {
 		if in == good {
 			t.Fatalf("%s: the replacement did not apply, so the case tests nothing", name)

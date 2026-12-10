@@ -19,25 +19,35 @@ params:
 emitted_shape: |
   # ratio mode (capacity_metric set):
   custom:fcbase:<id> = sum by(tenant,da_cluster)(<metric><sel>) / (sum by(tenant,da_cluster)(<capacity><sel>) > 0)
-  # raw mode (no capacity_metric):
-  custom:fcbase:<id> = <agg> by(tenant, version, da_cluster)(<metric><sel>)
-  # <agg> follows `instances` default per_instance_any (#4276): max for >/>=,
-  # min for </<=, so ANY instance predicted across fires (before #4276: max for
-  # every op). Ratio mode is tenant_total: the ratio of the sums.
-  # Per cluster (ADR-006 "one tenant in several clusters"): the base keeps
-  # `da_cluster` (and each group_by dimension after it), so every cluster — and a
-  # PVC of the same name in two clusters — is forecast on its own and the alert
-  # carries its `da_cluster`. Series without the label group exactly as before.
+  # raw mode (no capacity_metric): every instance's own series, NOT aggregated:
+  custom:fcinst:<id> = <metric><sel>
+  # `instances` default per_instance_any (#4276): each instance is predicted
+  # (and cold-start gated) on its own, THEN <agg> = max for >/>=, min for </<=
+  # takes the most extreme PREDICTION, so ANY instance predicted across fires.
+  # Predicting an aggregate is not that: min/max picks the instance whose
+  # CURRENT value is extreme, so a steady instance masks a falling (or rising)
+  # one that is not yet the extreme. Before #4276 raw mode recorded
+  # custom:fcbase:<id> = max by(tenant, version, da_cluster)(<metric><sel>) and
+  # predicted that; the new base has its own name so that history is never
+  # read with the per-instance series (a recompiled pack starts cold).
+  # Ratio mode is tenant_total: the ratio of the sums.
+  # Per cluster (ADR-006 "one tenant in several clusters"): the ratio base and
+  # the raw-mode aggregation keep `da_cluster` (and each group_by dimension
+  # after it), so every cluster — and a PVC of the same name in two clusters —
+  # is forecast on its own and the alert carries its `da_cluster`. Series
+  # without the label group exactly as before.
   # custom:metric — RATIO MODE (headroom ratio is non-negative, bounded [0,1]):
   custom:metric:<id> = label_replace(
       clamp_min(predict_linear(custom:fcbase:<id>[<lookback>s], <horizon_s>), 0)
       and custom:fcbase:<id> < 0.5        # current-state sanity floor (anti transient-burst FP)
       and count_over_time(custom:fcbase:<id>[<lookback>s]) > 3,   # cold-start gate
       "version","default","version","^$")
-  # custom:metric — RAW MODE (arbitrary gauge): no clamp, no band:
+  # custom:metric — RAW MODE (arbitrary gauge): no clamp, no band; predict
+  # each instance, gate each instance, then aggregate:
   custom:metric:<id> = label_replace(
-      predict_linear(custom:fcbase:<id>[<lookback>s], <horizon_s>)
-      and count_over_time(custom:fcbase:<id>[<lookback>s]) > 3,
+      <agg> by(tenant, version, da_cluster)(
+        predict_linear(custom:fcinst:<id>[<lookback>s], <horizon_s>)
+        and count_over_time(custom:fcinst:<id>[<lookback>s]) > 3),
       "version","default","version","^$")
   # the standard per-severity core then compares custom:metric <op> custom:threshold.
   # The ratio-mode band (0.5) fires only if CURRENT headroom < 0.5 — kills the
@@ -50,7 +60,8 @@ emitted_shape: |
   # lookback = max(2*horizon, 1h), emitted as INTEGER seconds (never a bad duration
   # like 1.5h). The cold-start gate suppresses wild slopes from sparse/just-deployed
   # series. predict_linear cannot range-select a division/aggregation inline — hence
-  # the recorded base. Raw `and`: both operands share custom:fcbase's label set.
+  # the recorded base. Raw `and`: both operands share the base's label set (in
+  # raw mode one instance's series, so the gate is per instance).
   #
   # WHY not raw predict_linear exposed to tenants: it is the classic false-positive
   # factory (a transient spike extrapolated linearly → "disk full in 30m" at 3am).

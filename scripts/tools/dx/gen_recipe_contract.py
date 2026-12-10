@@ -509,7 +509,7 @@ def render_recipe_yaml(text, c, rel):
         raise ContractError(f"{rel}: expected exactly one top-level status: line")
     text = _STATUS_LINE.sub(lambda _m: status, text, count=1)
     text = _set_instances_line(text, recipe, rel)
-    required =set(c["base_required"]) | set(recipe["required"])
+    required = set(c["base_required"]) | set(recipe["required"])
     seen = []
     out, in_params = [], False
     for line in text.split("\n"):

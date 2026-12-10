@@ -500,12 +500,33 @@ func metricRecord(id string, sh customAlertShape, sel string) orderedMap {
 	return record("custom:metric:"+id, normVersion(inner))
 }
 
-// forecastRecords (ADR-024 §Forecast Recipe): custom:fcbase:{id} is the base
-// aggregate (ratio mode: avail/capacity headroom; raw mode: the gauge), and
-// custom:metric:{id} is predict_linear over it plus a cold-start gate. The
-// lookback is forecastLookbackSeconds, platform-derived (not
+// forecastRecords (ADR-024 §Forecast Recipe): a base record and
+// custom:metric:{id}, predict_linear over the base plus a cold-start gate.
+// The lookback is forecastLookbackSeconds, platform-derived (not
 // tenant-settable), and every duration is integer seconds so `[lookback]` is
 // never a bad duration.
+//
+// Ratio mode (tenant_total): custom:fcbase:{id} is the tenant's
+// avail/capacity headroom, and the prediction is of that one series.
+//
+// Raw mode, per_instance_any (#4276): custom:fcinst:{id} is every instance's
+// own series (no aggregation), each instance is predicted and cold-start
+// gated on its own, and only then are the predictions aggregated (max for
+// `>`/`>=`, min for `<`/`<=`: instanceAgg). Aggregating first and predicting
+// the aggregate is not "any instance": min/max picks the instance whose
+// CURRENT value is extreme, so a steady instance masks a falling (rising) one
+// that is not yet the extreme, and a change of argmin/argmax puts a kink in
+// the aggregate that predict_linear reads as a slope. The record has its own
+// name, not custom:fcbase:{id}, so the history of the aggregate the previous
+// compilers recorded under that name never shares a lookback window with the
+// per-instance series: a recompiled pack starts from an empty history and the
+// cold-start gate holds it until each instance has its own samples.
+//
+// Raw mode, tenant_total: custom:fcbase:{id} is the tenant's sum, predicted.
+// forecastInstanceBase prefixes the per-instance base record of a raw-mode
+// per_instance_any forecast (forecastRecords).
+const forecastInstanceBase = "custom:fcinst:"
+
 func forecastRecords(id string, sh customAlertShape, sel string) ([]any, error) {
 	hs, err := durationSeconds(sh.Horizon)
 	if err != nil {
@@ -529,8 +550,17 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]any, error) 
 			base + " < " + strconv.FormatFloat(contract.Forecast.CurrentBand, 'f', -1, 64) + "\n" +
 			"  and\n" +
 			"count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)
+	} else if instanceSemantics(sh) == instancePerInstanceAny {
+		// raw mode: an arbitrary gauge — no [0,1] clamp, no band (TRK-327,
+		// #936). Predict each instance, then aggregate (#4276).
+		base = forecastInstanceBase + id
+		baseInner = tenantRead(sh.Metric, sel, gauge(sh.Metric))
+		predictInner = instanceAgg(sh) + " by(tenant, version" + g + ") (\n" +
+			"  predict_linear(" + base + "[" + l + "s], " + h + ")\n" +
+			"    and\n" +
+			"  count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples) + "\n" +
+			")"
 	} else {
-		// raw mode: an arbitrary gauge — no [0,1] clamp, no band (TRK-327, #936).
 		baseInner = instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
 		predictInner = "predict_linear(" + base + "[" + l + "s], " + h + ")\n" +
 			"  and\n" +
