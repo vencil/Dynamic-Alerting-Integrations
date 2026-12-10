@@ -403,8 +403,24 @@ def _stub_payload(path: str) -> tuple[int, bytes, str]:
     return j({"status": "success", "data": {}})
 
 
+STUB_HEADER = "X-Stub"
+
+
 class _StubHandler(BaseHTTPRequestHandler):
+    """Every response carries ``X-Stub: <pid>`` (#3939).
+
+    It is set in ``end_headers`` rather than ``_respond`` so that the error
+    replies ``http.server`` writes on its own (``send_error``) carry it too.
+    When a tool reports an HTTP error from a stub URL, the header tells
+    whether this process's stub answered or something else did on that
+    port; ``_stub_upstream.diagnose`` reads it.
+    """
+
     protocol_version = "HTTP/1.1"
+
+    def end_headers(self):
+        self.send_header(STUB_HEADER, str(os.getpid()))
+        super().end_headers()
 
     def _respond(self):
         status, body, ctype = _stub_payload(self.path)

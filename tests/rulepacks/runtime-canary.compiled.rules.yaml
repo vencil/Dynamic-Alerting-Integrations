@@ -4,6 +4,8 @@
 # scripts/tools/dx/compile_custom_alerts.py — DO NOT EDIT.
 # Run `bash scripts/ops/with_da_binaries.sh python3 scripts/tools/dx/compile_custom_alerts.py --config-dir tests/rulepacks/runtime-canary-recipe --out tests/rulepacks/runtime-canary.compiled.rules.yaml` after editing recipes/conf.d.
 # Rule count = SHAPE count (vectorized, not per-tenant; ADR-024 §4).
+# Compiler: da-guard dev
+# Custom-alert semantics: 1 (recompile a pack below the compiler's level; its rules carry an older meaning)
 # ============================================================
 groups:
 - name: custom-alerts-normalization

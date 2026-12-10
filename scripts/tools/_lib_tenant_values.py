@@ -1001,6 +1001,11 @@ class CustomAlertPack(NamedTuple):
     # rule (compile_custom_alerts._render): the `da_cluster: tenant-wide …`
     # declaration of an absence core, which check_cluster_identity.py reads.
     declarations: dict[str, str] = {}
+    # The da-guard that compiled the pack (`v<da-tools VERSION>`, or `dev`)
+    # and config.CustomAlertSemantics: what the serialiser writes into the
+    # pack's header (compile_custom_alerts._render).
+    compiler_version: str = ""
+    semantics: int = 0
 
 
 class DaGuardNotFoundError(FileNotFoundError):
@@ -1354,7 +1359,8 @@ def _dropped_error(conf_d: str | Path, parse_failed: "list[str]", unreadable: "l
 # `fields_added_since=()`.
 _FIELDS_ADDED_SINCE = (("skipped",), ("unreadable",), ("parse_failed",),
                        ("dead_entries",),   # #3502: effective's
-                       ("declarations",))   # #4097: compile-custom-alerts'
+                       ("declarations",),    # #4097: compile-custom-alerts'
+                       ("compiler_version",), ("semantics",))  # #4276 follow-up: compile-custom-alerts'
 
 
 def _accepts(cmd: list[str], timeout: float) -> bool:
@@ -2395,12 +2401,18 @@ def load_custom_alert_pack(
                 isinstance(k, str) and isinstance(v, str) and v and "\n" not in v
                 for k, v in declarations.items()):
             raise _ShapeError(f"declarations is {shown_value(declarations)}")
+        compiler_version, semantics = doc["compiler_version"], doc["semantics"]
+        if (not isinstance(compiler_version, str) or not compiler_version
+                or any(c.isspace() for c in compiler_version)):
+            raise _ShapeError(f"compiler_version is {shown_value(compiler_version)}")
+        if type(semantics) is not int or semantics < 1:
+            raise _ShapeError(f"semantics is {shown_value(semantics)}")
         return CustomAlertPack(
             groups, shapes, not_compiled, block_errors, uses,
             [SkippedFile(str(e["file"]), str(e["reason"])) for e in doc["skipped"]],
             [str(f) for f in doc["parse_failed"]],
             [UnreadableFile(str(e["file"]), str(e["reason"])) for e in doc["unreadable"]], [],
-            dict(declarations))
+            dict(declarations), compiler_version, semantics)
 
     pack, _returncode, stderr = _run_da_guard(
         CUSTOM_ALERT_PACK_SUBCOMMAND, [], conf_d, binary, timeout, CustomAlertPackError,
