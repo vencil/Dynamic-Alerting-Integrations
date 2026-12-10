@@ -76,7 +76,7 @@ volumes:
 Users of Argo CD or Flux commit the assembler's output (each shard's manifest and the values fragment) to git; CI re-runs the assembler and blocks when the output and conf.d disagree. These tools render the chart themselves and run no `helm upgrade`, so items 4 and 7 are done this way:
 
 - **ConfigMaps first.** The assembler gives the shards Argo CD's `argocd.argoproj.io/sync-wave: "-1"`, so they sync before the Deployment; with Flux the shards go in a separate Kustomization that the exporter's one `dependsOn`.
-- **Old shards are not pruned at once.** When an old shard leaves git, a tool with pruning on deletes it at once, and with pruning off never does. The assembler gives the shards Argo CD's `argocd.argoproj.io/sync-options: Prune=false` with `argocd.argoproj.io/compare-options: IgnoreExtraneous` (with `Prune=false` alone, Argo CD shows the application out of sync for as long as an old shard is still in the cluster), and Flux's `kustomize.toolkit.fluxcd.io/prune: disabled`; item 7's garbage collection removes them.
+- **Old shards are not pruned at once.** When an old shard leaves git, a tool with pruning on deletes it at once, and with pruning off never does. The assembler gives the shards Argo CD's `argocd.argoproj.io/sync-options: ServerSideApply=true,Prune=false` (several options are comma-separated in one annotation) with `argocd.argoproj.io/compare-options: IgnoreExtraneous` (with `Prune=false` alone, Argo CD shows the application out of sync for as long as an old shard is still in the cluster), and Flux's `kustomize.toolkit.fluxcd.io/prune: disabled`; item 7's garbage collection removes them.
 
 ## Context
 

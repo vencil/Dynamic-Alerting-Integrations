@@ -82,7 +82,7 @@ volumes:
 用 Argo CD 或 Flux 的使用者，把 assembler 的產物（各切片的 manifest 與 values 片段）commit 進 git；CI 重跑 assembler 比對，產物與 conf.d 不一致就擋下。這兩個工具自己渲染 chart、不跑 `helm upgrade`，所以第 4、7 件事改這樣做：
 
 - **先建 ConfigMap。** assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-wave: "-1"`，讓它們比 Deployment 早同步；Flux 把切片放在另一個 Kustomization，讓 exporter 那個 `dependsOn` 它。
-- **舊切片不被 prune 立即刪掉。** 舊切片從 git 消失時，開著 prune 的工具會立刻刪除它，關著就永遠不刪。assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-options: Prune=false` 與 `argocd.argoproj.io/compare-options: IgnoreExtraneous`（只有 `Prune=false` 時，舊切片還在叢集裡的期間 Argo CD 會一直顯示應用未同步），以及 Flux 的 `kustomize.toolkit.fluxcd.io/prune: disabled`，回收交給第 7 件事的垃圾回收。
+- **舊切片不被 prune 立即刪掉。** 舊切片從 git 消失時，開著 prune 的工具會立刻刪除它，關著就永遠不刪。assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-options: ServerSideApply=true,Prune=false`（多個選項以逗號接在同一個 annotation）與 `argocd.argoproj.io/compare-options: IgnoreExtraneous`（只有 `Prune=false` 時，舊切片還在叢集裡的期間 Argo CD 會一直顯示應用未同步），以及 Flux 的 `kustomize.toolkit.fluxcd.io/prune: disabled`，回收交給第 7 件事的垃圾回收。
 
 ## 背景
 

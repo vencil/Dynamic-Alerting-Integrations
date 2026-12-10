@@ -14,9 +14,6 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/confdmount"
 )
 
-// splitRun runs confd-split on root into a fresh out-dir and returns the rc,
-// the decoded summary (exit 0 only), stderr and the out-dir.
-
 // wantShardAnnotations is spelled out, not built from the constants, so a
 // change to them shows here (ADR-042, GitOps tools).
 var wantShardAnnotations = map[string]string{
@@ -26,6 +23,8 @@ var wantShardAnnotations = map[string]string{
 	"kustomize.toolkit.fluxcd.io/prune":  "disabled",
 }
 
+// splitRun runs confd-split on root into a fresh out-dir and returns the rc,
+// the decoded summary (exit 0 only), stderr and the out-dir.
 func splitRun(t *testing.T, root string, extra ...string) (int, confdSplitOut, string, string) {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "split")

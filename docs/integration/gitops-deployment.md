@@ -139,10 +139,10 @@ thresholdConfig:
 |---|---|---|
 | `argocd.argoproj.io/sync-options` | `ServerSideApply=true,Prune=false` | Argo CD 以 server-side apply 套用（見下方注意事項）；舊切片離開 git 時不刪，留給垃圾回收 |
 | `argocd.argoproj.io/compare-options` | `IgnoreExtraneous` | 舊切片還在叢集裡的期間，應用不因它顯示未同步 |
-| `argocd.argoproj.io/sync-wave` | `"-1"` | 切片在 Deployment 所在的 wave 之前同步並就緒 |
+| `argocd.argoproj.io/sync-wave` | `"-1"` | 切片與 Deployment 在同一個 Application 時，在 Deployment 所在的 wave 之前同步並就緒 |
 | `kustomize.toolkit.fluxcd.io/prune` | `disabled` | Flux 的 prune 不刪舊切片 |
 
-舊切片由 Kubernetes 的垃圾回收隨最後一個掛載它的 ReplicaSet 移除（[ADR-042](../adr/042-immutable-configmap-shards.md) 第 7 點）。內容沒變的切片名稱不變，所以重跑寫出相同的位元組；改一個檔通常只換掉它所在那一片的名稱；只有那組 key 因為超過 512 KiB 被對半切過、這次修改又改變了切法時，同組的其他片也會換名，別組的切片不受影響。
+Flux 沒有 wave：把切片放在另一個 Kustomization，讓 exporter 那個以 `dependsOn` 等它。舊切片由 Kubernetes 的垃圾回收隨最後一個掛載它的 ReplicaSet 移除（[ADR-042](../adr/042-immutable-configmap-shards.md) 第 7 點）。內容沒變的切片名稱不變，所以重跑寫出相同的位元組；改一個檔通常只換掉它所在那一片的名稱；只有那組 key 因為超過 512 KiB 被對半切過、這次修改又改變了切法時，同組的其他片也會換名，別組的切片不受影響。
 
 不經 make 也能直接呼叫（da-tools 映像內建 `/usr/local/bin/da-guard`）：`da-tools guard confd-split --config-dir <conf.d> --out-dir <dir> [--name threshold-config] [--namespace monitoring]`。`--out-dir` 不能在 `--config-dir` 裡面（下一次會把 `configmaps.yaml` 當設定檔讀；放在 `.` 開頭的子目錄下則可以）。⚠️ v2.9.0 映像的 da-guard 沒有 `confd-split` <!-- image-caveat: v2.9.0 -->，要用下一版的映像，或從本 checkout 建。
 

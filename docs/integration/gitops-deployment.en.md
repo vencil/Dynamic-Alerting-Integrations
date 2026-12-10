@@ -149,10 +149,10 @@ Each shard is named `threshold-config-<content hash>` and carries the label
 |---|---|---|
 | `argocd.argoproj.io/sync-options` | `ServerSideApply=true,Prune=false` | Argo CD applies it server-side (see the caveats below); an old shard that leaves git is not deleted, but left to garbage collection |
 | `argocd.argoproj.io/compare-options` | `IgnoreExtraneous` | an old shard still in the cluster does not hold the app out of sync |
-| `argocd.argoproj.io/sync-wave` | `"-1"` | shards sync, and are healthy, before the wave the Deployment is in |
+| `argocd.argoproj.io/sync-wave` | `"-1"` | when the shards and the Deployment are in the same Application, shards sync, and are healthy, before the wave the Deployment is in |
 | `kustomize.toolkit.fluxcd.io/prune` | `disabled` | Flux's prune does not delete old shards |
 
-Old shards are removed by Kubernetes' garbage collector with the last ReplicaSet that mounts them ([ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7).
+Flux has no waves: put the shards in a separate Kustomization, and have the exporter's one wait for it with `dependsOn`. Old shards are removed by Kubernetes' garbage collector with the last ReplicaSet that mounts them ([ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7).
 
 A shard whose
 content did not change keeps its name, so a rerun writes the same bytes;

@@ -99,8 +99,10 @@ ANNOTATION_TOTAL_LIMIT_BYTES = 256 * 1024
 #: `last-applied-configuration` and fails at ANNOTATION_TOTAL_LIMIT_BYTES,
 #: a quarter of the data limit — so both producers of it (`make
 #: configmap-assemble`, i.e. `da-guard confd-split`, and the kustomize base
-#: `da-tools init --deploy kustomize` writes) put this on the object, and `gitops-check
-#: --kustomize-base` refuses a base without it.
+#: `da-tools init --deploy kustomize` writes) put `ServerSideApply=true` among
+#: that annotation's comma-separated options (confd-split adds `Prune=false`
+#: for its shards, ADR-042), and `gitops-check --kustomize-base` refuses a
+#: base without it.
 #: #4477: how the threshold-config ConfigMap is applied, the one form every
 #: remedy prints. Server-side, so no last-applied annotation (256 KiB) caps
 #: it; --force-conflicts keeps the overwrite the client-side apply it
