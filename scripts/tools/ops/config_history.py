@@ -171,11 +171,17 @@ def _left_in(snap_dir, written):
     """Every path under *snap_dir* (relative, at any depth) that is not one of
     the names in *written* (#4072). *snap_dir* is a snapshot directory, not a
     conf.d: anything there that this snapshot does not write is a leftover,
-    whatever its depth, so the whole directory is walked."""
+    whatever its depth, so the whole directory is walked. A directory that
+    cannot be listed raises its OSError: os.walk would skip it, and an
+    unread directory is not one with nothing left in it."""
     if not os.path.isdir(snap_dir):
         return []
     left = []
-    for top, dirs, names in os.walk(snap_dir):
+
+    def _unread(err):
+        raise err
+
+    for top, dirs, names in os.walk(snap_dir, onerror=_unread):
         rel = os.path.relpath(top, snap_dir)
         for n in (*dirs, *names):
             p = n if rel == "." else os.path.join(rel, n)
@@ -235,7 +241,13 @@ def cmd_snapshot(config_dir, message=None):
         # batch made it (#4250); the batch would name the copy inside it.
         raise OutputWriteError(snap_dir, OSError(errno.EEXIST, os.strerror(errno.EEXIST)),
                                flag="--config-dir", action="create directory")
-    stale = _left_in(snap_dir, {f['name'] for f in files})
+    try:
+        stale = _left_in(snap_dir, {f['name'] for f in files})
+    except OSError as err:
+        # A snap-N/ that cannot be listed may hold leftovers; the write
+        # needs only write and search permission, so it would go ahead.
+        raise OutputWriteError(snap_dir, err, flag="--config-dir",
+                               action="create directory", previous_kept=True) from err
     if stale:
         # #4072: the index has no entry with this id, so what is in snap-N/
         # was left by a snapshot that failed before its index was written.

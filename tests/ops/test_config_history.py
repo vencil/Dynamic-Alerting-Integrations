@@ -1586,3 +1586,35 @@ def test_a_leftover_below_the_snapshot_directory_is_named_too(tmp_path):
     assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
     assert 'old.yaml' in r.stderr and 'Traceback' not in r.stderr, r.stderr
     assert index.read_bytes() == before
+
+
+def test_a_snapshot_directory_that_cannot_be_listed_is_refused(tmp_path, monkeypatch):
+    """#4072: os.walk skips a directory it cannot list, so a snap-N/ whose
+    listing fails (mode 0300 for a non-root user) read as empty and the
+    snapshot went ahead beside whatever it held. The listing's error now
+    stops the snapshot before anything is written. Listing is made to fail
+    in-process: the suite may run as root, which a chmod would not stop."""
+    confd, shard, _run = _history_tree(tmp_path, 1)
+    orphan = tmp_path / '.da-history' / 'snap-2'
+    orphan.mkdir()
+    (orphan / 'old.yaml').write_text('x: 1\n', encoding='utf-8')
+    index = tmp_path / '.da-history' / 'history.json'
+    before = index.read_bytes()
+    with shard.open('a', encoding='utf-8') as fh:
+        fh.write('# changed\n')
+    real_scandir = os.scandir
+
+    def scandir(path='.'):
+        if os.fspath(path) == os.fspath(orphan):
+            raise PermissionError(13, 'Permission denied', os.fspath(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, 'scandir', scandir)
+    with pytest.raises(PermissionError):
+        ch._left_in(orphan, set())
+    with pytest.raises(ch.OutputWriteError) as ei:
+        ch.cmd_snapshot(str(confd), 'next')
+    assert 'snap-2' in str(ei.value), str(ei.value)
+    monkeypatch.undo()
+    assert index.read_bytes() == before
+    assert sorted(p.name for p in orphan.iterdir()) == ['old.yaml']
