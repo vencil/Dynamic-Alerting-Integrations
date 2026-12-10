@@ -391,7 +391,7 @@ function SimulatePreview() {
             <div
               data-testid="simulate-preview-state-error"
               role="alert"
-              className="p-3 rounded border border-[color:var(--da-color-error)] bg-[color:var(--da-color-error-soft)] text-sm text-[color:var(--da-color-error)]"
+              className="p-3 rounded border border-[color:var(--da-color-error)] bg-[color:var(--da-color-error-soft)] text-sm text-[color:var(--da-color-error-text)]"
             >
               <div className="font-semibold">
                 {errorInfo.status

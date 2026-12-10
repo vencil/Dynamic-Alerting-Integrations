@@ -20,6 +20,25 @@
 # evicts least-recently-used, so a PR saving its own entry — or main keeping
 # every one — would evict every other cache this repository has.
 #
+# An interrupted restore is not a miss (#4388). When the download or the
+# extraction fails, actions/cache logs a warning, then "Cache not found", and
+# sets neither `cache-matched-key` nor `cache-hit` — exactly what a real miss
+# looks like, so the job went on to fetch every module from the network (a
+# flaky network had just aborted the download, so that failed too). Hence:
+# when the restore matched nothing, look the keys up again (`lookup-only`, no
+# download); an entry found means the restore was interrupted, so restore
+# once more, on emptied caches (a failed extraction leaves read-only module
+# files the next extraction cannot overwrite). Interrupted twice, a job fails
+# and says so (`on-interrupted: fail`); the writer passes `build` instead and
+# deletes the entry it could not restore (output `unrestorable`) before it
+# saves, so that a broken entry is replaced by the next push to main rather
+# than failing every run that could replace it — even under the exact key,
+# which a save cannot overwrite. Whatever is not restored is built cold on an
+# emptied cache: whether Go would take a half-extracted module directory as
+# complete depends on the order the archive was extracted in (its
+# .ziphash), and the writer would save it. ⚠️ If the lookup itself fails,
+# the interruption still reads as a miss (a cold build, as before).
+#
 # Not for `go test` / benchmark jobs: `-race` and test binaries compile to
 # other cache entries, so this cache would not hold what they need
 # (tests/ops/test_go_build_cache.py states which jobs must use it).
@@ -29,16 +48,26 @@ inputs:
   go-version-file:
     description: The go.mod whose go line sets the toolchain (the Go SSOT).
     default: components/threshold-exporter/app/go.mod
+  on-interrupted:
+    description: >-
+      What to do when an entry exists but restoring it failed twice: `fail`
+      the job, or empty the caches and `build` cold (the writer's choice).
+    default: fail
 outputs:
   key:
     description: The exact cache key for this tree (go-build-cache.yaml saves under it).
     value: ${{ steps.key.outputs.key }}
   cache-hit:
-    description: '"true" when the exact key was restored.'
-    value: ${{ steps.restore.outputs.cache-hit }}
+    description: '"true" when the exact key was restored (by the restore or its retry).'
+    value: ${{ steps.verdict.outputs.cache-hit }}
   paths:
     description: The cache paths (GOCACHE, GOMODCACHE), newline-separated.
     value: ${{ steps.paths.outputs.paths }}
+  unrestorable:
+    description: >-
+      The entry that was found but failed to restore twice (only with
+      `on-interrupted: build`); empty otherwise.
+    value: ${{ steps.verdict.outputs.unrestorable }}
 runs:
   using: composite
   steps:
@@ -90,3 +119,71 @@ runs:
         key: ${{ steps.key.outputs.key }}
         restore-keys: |
           ${{ steps.key.outputs.prefix }}
+
+    # Only when the restore matched nothing: the outputs of an interrupted
+    # restore and of a real miss are the same (the header says why).
+    - name: Look the keys up again (nothing was restored)
+      id: lookup
+      if: steps.restore.outputs.cache-matched-key == ''
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ steps.paths.outputs.paths }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: |
+          ${{ steps.key.outputs.prefix }}
+        lookup-only: true
+
+    - name: Empty what the interrupted restore left
+      if: steps.restore.outputs.cache-matched-key == '' && steps.lookup.outputs.cache-matched-key != ''
+      shell: bash
+      run: go clean -cache -modcache
+
+    - name: Retry the interrupted restore
+      id: retry
+      if: steps.restore.outputs.cache-matched-key == '' && steps.lookup.outputs.cache-matched-key != ''
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ steps.paths.outputs.paths }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: |
+          ${{ steps.key.outputs.prefix }}
+
+    - name: Go cache restore verdict
+      id: verdict
+      shell: bash
+      env:
+        KEY: ${{ steps.key.outputs.key }}
+        RESTORED: ${{ steps.restore.outputs.cache-matched-key }}
+        FOUND: ${{ steps.lookup.outputs.cache-matched-key }}
+        RETRIED: ${{ steps.retry.outputs.cache-matched-key }}
+        ON_INTERRUPTED: ${{ inputs.on-interrupted }}
+      run: |
+        set -euo pipefail
+        case "$ON_INTERRUPTED" in
+          fail|build) ;;
+          *) echo "::error title=Go build cache::on-interrupted is '$ON_INTERRUPTED'; expected fail or build"
+             exit 2 ;;
+        esac
+        matched="${RESTORED:-$RETRIED}"
+        if [ -n "$RESTORED" ]; then
+          echo "Restored $RESTORED."
+        elif [ -z "$FOUND" ]; then
+          echo "No Go build cache entry for $KEY or its prefix: building cold."
+        elif [ -n "$RETRIED" ]; then
+          echo "::warning title=Go build cache::restoring $FOUND was interrupted; the retry restored $RETRIED"
+        else
+          why="restoring $FOUND was interrupted twice, or it was deleted in between (the actions/cache warnings above say which)"
+          if [ "$ON_INTERRUPTED" = fail ]; then
+            echo "::error title=Go build cache::$why. Not falling back to fetching every module (#4388): re-run the job; if it fails the same way again, the entry is broken: gh cache delete '$FOUND'"
+            exit 1
+          fi
+          echo "::warning title=Go build cache::$why; building cold"
+          echo "unrestorable=$FOUND" >> "$GITHUB_OUTPUT"
+        fi
+        if [ -z "$matched" ]; then
+          # Anything a failed extraction left behind (the header says why).
+          go clean -cache -modcache
+        fi
+        hit=false
+        if [ "$matched" = "$KEY" ]; then hit=true; fi
+        echo "cache-hit=$hit" >> "$GITHUB_OUTPUT"

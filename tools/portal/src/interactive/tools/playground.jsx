@@ -256,7 +256,7 @@ export default function TenantYAMLPlayground() {
               <pre className="font-mono text-xs leading-relaxed">
                 {diff.map((d, i) => {
                   if (d.type === 'same') return null;
-                  const color = d.type === 'added' ? 'text-[color:var(--da-color-success)] bg-[color:var(--da-color-success-soft)]' : d.type === 'removed' ? 'text-[color:var(--da-color-error)] bg-[color:var(--da-color-error-soft)]' : 'text-[color:var(--da-color-warning)] bg-[color:var(--da-color-warning-soft)]';
+                  const color = d.type === 'added' ? 'text-[color:var(--da-color-success)] bg-[color:var(--da-color-success-soft)]' : d.type === 'removed' ? 'text-[color:var(--da-color-error-text)] bg-[color:var(--da-color-error-soft)]' : 'text-[color:var(--da-color-warning-text)] bg-[color:var(--da-color-warning-soft)]';
                   return (
                     <div key={i} className={`${color} px-2 py-0.5 rounded`}>
                       <span className="text-[color:var(--da-color-muted)] mr-2">{d.num}</span>
@@ -304,7 +304,7 @@ export default function TenantYAMLPlayground() {
                   {validation.valid ? (
                     <span className="text-[color:var(--da-color-success)]"><span aria-hidden="true">✓</span></span>
                   ) : (
-                    <span className="text-[color:var(--da-color-error)]"><span aria-hidden="true">✗</span></span>
+                    <span className="text-[color:var(--da-color-error-text)]"><span aria-hidden="true">✗</span></span>
                   )}
                 </div>
               </div>
@@ -322,16 +322,16 @@ export default function TenantYAMLPlayground() {
             {/* Errors */}
             {validation.errors.length > 0 && (
               <div>
-                <h3 className="font-semibold text-[color:var(--da-color-error)] mb-3 flex items-center gap-2">
+                <h3 className="font-semibold text-[color:var(--da-color-error-text)] mb-3 flex items-center gap-2">
                   <span className="text-lg"><span aria-hidden="true">✗</span></span> {t('錯誤', 'Errors')} ({validation.errors.length})
                 </h3>
                 <div className="space-y-2">
                   {validation.errors.map((err, i) => (
                     <div
                       key={i}
-                      className="bg-[color:var(--da-color-error-soft)] border border-[color:var(--da-color-error)] rounded-md p-3 text-sm text-[color:var(--da-color-error)]"
+                      className="bg-[color:var(--da-color-error-soft)] border border-[color:var(--da-color-error)] rounded-md p-3 text-sm text-[color:var(--da-color-error-text)]"
                     >
-                      <div className="font-mono font-bold text-xs text-[color:var(--da-color-error)] mb-1">{err.rule}</div>
+                      <div className="font-mono font-bold text-xs text-[color:var(--da-color-error-text)] mb-1">{err.rule}</div>
                       <div>{err.message}</div>
                     </div>
                   ))}

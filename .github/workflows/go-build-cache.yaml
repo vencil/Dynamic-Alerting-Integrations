@@ -46,6 +46,34 @@ jobs:
       - name: Set up Go and restore the newest entry
         id: go
         uses: ./.github/actions/go-build-cache
+        # Interrupted twice, build cold and save instead of failing: a broken
+        # entry is then deleted and replaced below, not kept by every run
+        # that fails on it (#4388).
+        with:
+          on-interrupted: build
+
+      # A save cannot overwrite an existing key (it only logs that), and the
+      # cleanup below keeps this tree's key: an unrestorable entry under it
+      # would stay and fail every PR on the same tree (#4388).
+      - name: Delete the entry that could not be restored
+        if: steps.go.outputs.unrestorable != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BROKEN: ${{ steps.go.outputs.unrestorable }}
+        # What has to hold is that the key is gone, not that this delete did
+        # it: the entry can vanish after the lookup (eviction, another run).
+        # So a failed delete is fine only if a listing no longer shows the key.
+        run: |
+          set -euo pipefail
+          if gh cache delete --repo "$GITHUB_REPOSITORY" "$BROKEN"; then exit 0; fi
+          # A failed listing fails the step: it must not read as "gone".
+          gh cache list --repo "$GITHUB_REPOSITORY" --key "$BROKEN" \
+            --limit 100 --json key --jq '.[].key' > left.txt
+          if grep -qxF "$BROKEN" left.txt; then
+            echo "::error::$BROKEN is still listed after the delete failed"
+            exit 1
+          fi
+          echo "$BROKEN was already gone"
 
       - name: Build the binaries the CI jobs build
         if: steps.go.outputs.cache-hit != 'true'

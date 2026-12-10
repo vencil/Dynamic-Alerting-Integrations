@@ -382,7 +382,7 @@ PR（GitLab 的 merge request）階段的驗證也以同一個 `confd-split` 試
 
 ⚠️ `DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split`（v2.9.0 映像就沒有）時，PR 階段的試切與 apply 的切分片都失敗並點名映像。 <!-- image-caveat: v2.9.0 -->
 
-⚠️ 被換掉的分片不會自動刪除；請依 label `dynamic-alerting.io/config-shard` 自行清理。
+被換掉的分片由 Kubernetes 的垃圾回收移除：exporter chart（`shardOwner.enabled`，預設開）把每片掛在掛載它的 ReplicaSet 下，最後一個這樣的 ReplicaSet 被 Deployment 的 `revisionHistoryLimit` 清掉時分片跟著消失。保留多久（與 `helm rollback` 的 release 歷史不同）、刪除或重建 Deployment 時怎麼處理切片、哪些切片不會被回收，以及怎麼安全地手動清理，見 [ADR-042](../adr/042-immutable-configmap-shards.md) 第 7 點與「後果與已知限制」。
 
 **chart 版本是固定的**：`--deploy helm` 產生的 GitHub workflow 與 GitLab pipeline 裡，`helm upgrade --install` 一律帶 `--version`，值是**執行 `init` 那一版**對應的 threshold-exporter chart 版本（chart 自己的 `exporter/v*` 版號線，以 `helm/threshold-exporter/Chart.yaml` 的 `version` 為準，與 da-tools 映像的版號是兩回事）。少了 `--version`，helm 會在 job 執行當下抓 registry 上最新的 chart，你的部署會在你沒改任何東西的情況下換版。要升 chart，直接改產生物裡那一行的 `--version`（與升 `DA_TOOLS_IMAGE` 同一個做法）。⚠️ v2.9.0 映像的 `init` 產生的 helm 指令仍沒有 `--version`，下一版映像起才固定；用它產生的專案請自行在那一行補上 `--version`。 <!-- image-caveat: v2.9.0 -->
 

@@ -438,7 +438,7 @@ func TestCompiledRulesKeepTheClusterPerRecipe(t *testing.T) {
 				`sum by(tenant, da_cluster) (m_avail)`,
 				`(sum by(tenant, da_cluster) (m_cap) > 0)`}},
 		{"forecast raw mode", `- {recipe: forecast, name: a, metric: m_raw, op: "<", horizon: 4h, threshold: "10"}`,
-			"custom:fcbase:", []string{`max by(tenant, version, da_cluster) (m_raw)`}},
+			"custom:metric:", []string{"min by(tenant, version, da_cluster) (\n  predict_linear(custom:fcinst:"}},
 		{"slo ratio window", `- {recipe: slo_burn_rate, name: a, metric: m_err, denominator_metric: m_req, objective: "99.9"}`,
 			"custom:metric:", []string{
 				`sum by(tenant, da_cluster) (rate(m_err[`,
@@ -479,6 +479,103 @@ func TestCompiledRulesKeepTheClusterPerRecipe(t *testing.T) {
 				t.Fatalf("no %q record in the pack: %v", tc.rule, keys(packRules(t, p)))
 			}
 		})
+	}
+}
+
+// #4276: a per_instance_any recipe mode aggregates its instances with max for
+// `>`/`>=` and min for `<`/`<=`, so ANY instance crossing fires; a
+// tenant_total one sums. Every (recipe mode × op) whose metric side goes
+// through instanceAgg, from the contract — a new op lands in the panic
+// branch of instanceAgg, not silently on max. The behaviour (two instances,
+// one crossing) is tests/dx/test_custom_alerts_instance_semantics.py's.
+func TestInstanceAggFollowsDeclaredSemanticsAndOp(t *testing.T) {
+	modes := []struct {
+		recipe, extra, rule, read string
+	}{
+		{"threshold", `window: 5m`, "custom:metric:", `(m_i)`},
+		{"rate", `window: 5m`, "custom:metric:", `(rate(m_i[5m]))`},
+		{"forecast", `horizon: 1h`, "custom:metric:", "(\n  predict_linear(custom:fcinst:"},
+	}
+	judged := 0
+	for _, m := range modes {
+		r, _ := contractRecipe(m.recipe)
+		for _, op := range contract.Op.Enum {
+			if op == "==" || (r.FixedOp != "" && op != r.FixedOp) {
+				continue // == compares raw series first (eqCoreRecord)
+			}
+			spec := `- {recipe: ` + m.recipe + `, name: a, metric: m_i, op: "` + op + `", ` + m.extra + `, threshold: "1"}`
+			e := caEntry(t, CustomAlertServed, []string{"warning"}, spec)
+			p, err := CompileCustomAlertPack([]TenantCustomAlerts{{Tenant: "t", Entries: []CustomAlertEntry{e}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "sum"
+			if r.Instances["default"] == instancePerInstanceAny {
+				want = map[string]string{">": "max", ">=": "max", "<": "min", "<=": "min"}[op]
+				if want == "" {
+					t.Fatalf("%s op %q: per_instance_any has no expected aggregation; add it here and in instanceAgg", m.recipe, op)
+				}
+			}
+			found := false
+			for name, rule := range packRules(t, p) {
+				if !strings.HasPrefix(name, m.rule) {
+					continue
+				}
+				found = true
+				judged++
+				expr := rule.get("expr").(string)
+				if !strings.Contains(expr, want+" by(tenant, version, da_cluster) "+m.read) {
+					t.Errorf("%s op %q (%s): %s does not aggregate with %s:\n%s", m.recipe, op, r.Instances["default"], name, want, expr)
+				}
+			}
+			if !found {
+				t.Fatalf("%s op %q: no %s record", m.recipe, op, m.rule)
+			}
+		}
+	}
+	if judged == 0 {
+		t.Fatal("judged nothing")
+	}
+}
+
+// A raw-mode per_instance_any forecast predicts each instance before it
+// aggregates (#4665 review): its base is the instances' own series, under a
+// name of its own so a recompiled pack never reads the aggregate the previous
+// compilers recorded as custom:fcbase:{id}; the cold-start gate is per series
+// inside the aggregation. The behaviour (a steady instance must not mask a
+// falling one) is tests/dx/test_custom_alerts_instance_semantics.py's.
+func TestRawForecastPredictsEachInstanceBeforeAggregating(t *testing.T) {
+	for op, agg := range map[string]string{"<": "min", ">": "max"} {
+		spec := `- {recipe: forecast, name: a, metric: m_i, op: "` + op + `", horizon: 1h, threshold: "1"}`
+		e := caEntry(t, CustomAlertServed, []string{"warning"}, spec)
+		p, err := CompileCustomAlertPack([]TenantCustomAlerts{{Tenant: "t", Entries: []CustomAlertEntry{e}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var base, metric string
+		for name, rule := range packRules(t, p) {
+			switch {
+			case strings.HasPrefix(name, "custom:fcbase:"):
+				t.Errorf("op %q: raw mode still records %s, the name the aggregate was recorded under", op, name)
+			case strings.HasPrefix(name, forecastInstanceBase):
+				base = name
+				if got := rule.get("expr").(string); got != "m_i" {
+					t.Errorf("op %q: %s aggregates the instances: %q", op, name, got)
+				}
+			case strings.HasPrefix(name, "custom:metric:"):
+				metric = rule.get("expr").(string)
+			}
+		}
+		if base == "" {
+			t.Fatalf("op %q: no %s record", op, forecastInstanceBase)
+		}
+		want := agg + " by(tenant, version, da_cluster) (\n" +
+			"  predict_linear(" + base + "[7200s], 3600)\n" +
+			"    and\n" +
+			"  count_over_time(" + base + "[7200s]) > 3\n)"
+		if !strings.Contains(metric, want) {
+			t.Errorf("op %q: custom:metric does not predict each instance, then %s:\n%s\nwant within:\n%s", op, agg, metric, want)
+		}
 	}
 }
 
@@ -644,7 +741,7 @@ func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
 		{"p99_latency", `- {recipe: p99_latency, name: a, metric: kubelet_http_requests_duration_seconds, window: 5m, threshold: "1"}`,
 			"custom:metric:", []string{derived(`rate(kubelet_http_requests_duration_seconds_bucketSEL[5m])`)}},
 		{"forecast raw mode", `- {recipe: forecast, name: a, metric: kubelet_volume_stats_used_bytes, op: ">", horizon: 4h, threshold: "10"}`,
-			"custom:fcbase:", []string{derived(`kubelet_volume_stats_used_bytesSEL`)}},
+			"custom:fcinst:", []string{derived(`kubelet_volume_stats_used_bytesSEL`)}},
 		{"slo ratio window", `- {recipe: slo_burn_rate, name: a, metric: container_fs_reads_total, denominator_metric: container_fs_writes_total, objective: "99.9"}`,
 			"custom:metric:", []string{`(label_replace(rate(container_fs_reads_total{tenant=""}[`, `or rate(container_fs_reads_total{tenant!=""}[`,
 				`(label_replace(rate(container_fs_writes_total{tenant=""}[`, `or rate(container_fs_writes_total{tenant!=""}[`}},

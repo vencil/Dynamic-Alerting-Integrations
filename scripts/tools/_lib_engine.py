@@ -70,6 +70,7 @@ ENGINES: dict[str, str] = {
     "node": "node",
     "pint": "pint",
     "promtool": "promtool",
+    "trivy": "trivy",
 }
 
 #: Exit status a timed-out engine is reported with in a NoVerdict reason
@@ -690,6 +691,66 @@ def _kubectl_exited(proc: subprocess.CompletedProcess, expect: dict) -> subproce
     return proc
 
 
+_TRIVY_VERSION = re.compile(r"^Version:\s*(\S+)\s*$", re.MULTILINE)
+
+
+def _trivy_version(proc: subprocess.CompletedProcess, expect: dict) -> str:
+    """``trivy --version``: rc 0 and its first ``Version:`` line (later ones
+    are the vulnerability DB's, indented)."""
+    found = _TRIVY_VERSION.findall(proc.stdout or "")
+    if proc.returncode != 0 or not found:
+        raise NoProof("no `Version:` line from trivy --version")
+    return found[0]
+
+
+def _trivy_findings(report: dict) -> list[str]:
+    out = []
+    for result in report.get("Results") or []:
+        if not isinstance(result, dict):
+            raise NoProof("a Results entry of the report is not an object")
+        for v in result.get("Vulnerabilities") or []:
+            out.append(f"{v.get('Severity')} {v.get('VulnerabilityID')} {v.get('PkgName')} "
+                       f"{v.get('InstalledVersion')} -> {v.get('FixedVersion')}")
+        for sec in result.get("Secrets") or []:
+            out.append(f"{sec.get('Severity')} secret {sec.get('RuleID')} in {result.get('Target')}")
+    return out
+
+
+def _trivy_image(proc: subprocess.CompletedProcess, expect: dict) -> list[str]:
+    """``trivy image --format json --output <expect.output> --exit-code 1 <ref>``
+    scanned exactly ``expect["ref"]`` (#3898): the report names that ref in
+    ``Metadata.RepoDigests`` — Trivy given an index names the INDEX there
+    even with ``--platform`` (measured, v0.74.0), so a platform scanned by
+    its own digest is the only one a report can prove — its ImageConfig is
+    the os/arch ``expect["platform"]`` says (``None``: not checked, a single
+    manifest), and the exit status is the report's own verdict (1 iff it
+    holds a finding). A fatal error also exits 1, with no report: that is
+    no proof, and the caller gets trivy's stderr with it. The findings."""
+    _requires(proc, "--format", "--output", "--exit-code")
+    ref, platform = expect["ref"], expect.get("platform")
+    if proc.returncode not in (0, 1):
+        raise NoProof(f"trivy exited {proc.returncode}")
+    try:
+        report = json.loads(Path(expect["output"]).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError) as exc:
+        raise NoProof(f"no readable report ({exc})") from exc
+    meta = report.get("Metadata") if isinstance(report, dict) else None
+    if not isinstance(meta, dict):
+        raise NoProof("the report has no Metadata")
+    if ref not in (meta.get("RepoDigests") or []):
+        raise NoProof(f"the report names {meta.get('RepoDigests')!r}, not {ref}")
+    if platform is not None:
+        config = meta.get("ImageConfig") if isinstance(meta.get("ImageConfig"), dict) else {}
+        scanned = f"{config.get('os')}/{config.get('architecture')}"
+        if not (platform == scanned or platform.startswith(scanned + "/")):
+            raise NoProof(f"the report is of {scanned}, where {platform} was asked for")
+    findings = _trivy_findings(report)
+    if bool(findings) != (proc.returncode == 1):
+        raise NoProof(f"exit {proc.returncode} with {len(findings)} finding(s) in the "
+                      f"report — the two disagree")
+    return findings
+
+
 #: (engine, subcommand) → proof. The key is the pair, not the engine: one
 #: engine's subcommands prove a run differently (helm ``template`` vs
 #: ``package``; node runs a different driver for each tool).
@@ -716,4 +777,6 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("pint", "lint"): _pint_lint,
     ("promtool", "check-rules"): _promtool_check_rules,
     ("promtool", "test-rules"): _promtool_test_rules,
+    ("trivy", "version"): _trivy_version,
+    ("trivy", "image"): _trivy_image,  # #3898: release_publish.py image
 }

@@ -493,6 +493,24 @@ class TestOutputFormatting:
         assert "| Key |" in md
         assert "db-a" in md
 
+    @pytest.mark.parametrize("fmt", ["text", "markdown"])
+    def test_a_tenants_text_cannot_forge_a_report_line(self, fmt):
+        """#1583：key 名、它的值、租戶 id 都是租戶寫的字；帶換行時仍只佔一行，
+        JSON 照原值。"""
+        forged = "[PASS] FORGED"
+        reports = [tr.TenantRecommendation(
+            tenant=f"t\n{forged}-TENANT",
+            keys=[tr.KeyRecommendation(f"pg\n{forged}-KEY", f"70\n{forged}-VALUE",
+                                       recommended=None, reason="skipped: unmapped")],
+            total_keys=1, recommended_changes=0)]
+        render = tr.format_text_report if fmt == "text" else tr.format_markdown_report
+        out = render(reports)
+        assert "FORGED-KEY" in out and "FORGED-VALUE" in out
+        assert not [ln for ln in out.splitlines() if "FORGED" in ln and ln.startswith("[PASS]")], out
+        doc = tr.json_document(reports)
+        assert doc["tenants"][0]["tenant"] == f"t\n{forged}-TENANT"
+        assert doc["tenants"][0]["keys"][0]["key"] == f"pg\n{forged}-KEY"
+
     def test_markdown_empty(self):
         """空 Markdown 輸出。"""
         md = tr.format_markdown_report([])

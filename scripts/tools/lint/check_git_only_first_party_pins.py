@@ -34,9 +34,11 @@ left to the render path (and, for `logProjection.generator.image`, the
 template refuses to render the generator without a tag). A digest names no
 line tag and is accepted as the operator's own choice.
 
-Pinning the next version before it is released is what this refuses on
-purpose: leave the tag empty until the release exists, then set it (the
-release wrap-up step in docs/internal/github-release-playbook.md).
+Pinning a version no release is about to cut is what this refuses on purpose:
+leave the tag empty until the release exists, then set it (the release
+wrap-up step in docs/internal/github-release-playbook.md). The one version
+accepted untagged is the line's own in-tree version (LINE_VERSION_SOURCES):
+the wrap-up sets it and its tag is pushed as soon as the wrap-up merges.
 
 Exit codes: 0 every pin is released; 1 a pin names a missing tag, an unknown
 first-party image or a tag that is no release tag; 2 the check could not run
@@ -96,6 +98,55 @@ def tag_exists_here_or_on_origin(root: Path) -> TagExists:
                          or tag_on_origin(root, tag))
         return seen[tag]
     return exists
+
+
+#: Where each release line's IN-TREE version lives: what the release wrap-up
+#: sets (bump_docs.py) and the tag pushed right after the wrap-up merges
+#: (each release job verifies this same source against its tag). A pin on
+#: exactly that version is accepted although its tag does not exist yet:
+#: bump_docs moves git-only pins to it (helm/federation-reconciler's da-tools
+#: pin is a registered rule there), so refusing it made the wrap-up PR choose
+#: between this gate and version-check. Any OTHER missing tag — the #4483
+#: shape, a pin on a version no release will ever cut — is still refused.
+LINE_VERSION_SOURCES: dict[str, str] = {
+    "tools/": "components/da-tools/app/VERSION",
+    "exporter/": "helm/threshold-exporter/Chart.yaml",
+    "portal/": "helm/da-portal/Chart.yaml",
+    "tenant-api/": "helm/tenant-api/Chart.yaml",
+}
+_CHART_VERSION_RE = re.compile(r'^version:[ \t]*"?(\d+\.\d+\.\d+)"?[ \t]*$', re.M)
+
+
+def pending_release_tags(root: Path) -> set[str]:
+    """`<line>v<in-tree version>` for every line whose version source reads."""
+    tags: set[str] = set()
+    for line, rel in LINE_VERSION_SOURCES.items():
+        try:
+            text = (root / rel).read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if rel.endswith("Chart.yaml"):
+            m = _CHART_VERSION_RE.search(text)
+            version = m.group(1) if m else ""
+        else:
+            version = text.strip()
+        if re.fullmatch(r"\d+\.\d+\.\d+", version):
+            tags.add(f"{line}v{version}")
+    return tags
+
+
+def with_pending_release(exists: TagExists, pending: set[str],
+                         notes: list[str] | None = None) -> TagExists:
+    """*exists*, also accepting a tag of *pending* (noted when it is untagged)."""
+    def accept(tag: str) -> bool:
+        if exists(tag):
+            return True
+        if tag in pending:
+            if notes is not None and tag not in notes:
+                notes.append(tag)
+            return True
+        return False
+    return accept
 
 
 def judge(where: str, repo: str, tag: str | None, digest: str | None,
@@ -214,10 +265,16 @@ def main(argv: list[str] | None = None) -> int:
         "deploys must be a released tag of its line."))
     parser.parse_args(argv)
     try:
-        findings, errors = check(REPO_ROOT, GIT_ONLY, tag_exists_here_or_on_origin(REPO_ROOT))
+        notes: list[str] = []
+        exists = with_pending_release(tag_exists_here_or_on_origin(REPO_ROOT),
+                                      pending_release_tags(REPO_ROOT), notes)
+        findings, errors = check(REPO_ROOT, GIT_ONLY, exists)
     except CallerError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
+    for tag in notes:
+        print(f"NOTE: {tag} is this tree's own release version and is not tagged "
+              f"yet; accepted (it is pushed when the wrap-up merges).", file=sys.stderr)
     for line in findings:
         print(f"FAIL: {line}")
     for line in errors:

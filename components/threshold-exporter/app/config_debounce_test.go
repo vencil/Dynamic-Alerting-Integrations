@@ -111,6 +111,21 @@ func TestTriggerDebouncedReload_TimerResetExtendsWindow(t *testing.T) {
 	m.triggerDebouncedReload(ReloadReasonSource)
 	time.Sleep(window / 2)
 	m.triggerDebouncedReload(ReloadReasonSource) // resets timer
+	secondTriggerDone := time.Since(start)
+
+	// Precondition: the second trigger must have landed while the first
+	// timer was still pending. The timer was armed after `start`, so if the
+	// second call returned before one window had elapsed, its Stop() ran
+	// before expiry. Under load Sleep(window/2) can oversleep by a whole
+	// window (#2726: fired after 49.7ms with window 40ms) — then the first
+	// timer fires on its own, the product behaves correctly, and the
+	// assertion below would measure ~1 window and report a false
+	// "reset ineffective". That run says nothing about reset, so skip it
+	// with the measured numbers instead of widening the bound.
+	if secondTriggerDone >= window || m.DebounceFiredCount() >= 1 {
+		t.Skipf("precondition broken by oversleep: Sleep(%v) returned and the second trigger completed %v after the first (window %v, fired count %d) — the first timer could expire before the reset, so this run cannot measure reset",
+			window/2, secondTriggerDone, window, m.DebounceFiredCount())
+	}
 
 	// Wait for fire.
 	ok := waitFor(t, 500*time.Millisecond, func() bool {

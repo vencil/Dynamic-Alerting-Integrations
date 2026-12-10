@@ -1150,10 +1150,12 @@ def generate_text_report(result: PolicyResult, lang: str = "en") -> str:
         by_tenant.setdefault(v.tenant, []).append(v)
 
     for tenant in sorted(by_tenant):
-        lines.append(f"[{tenant}]")
+        # #1583: the tenant's id, and the value its config holds that the
+        # message quotes, are the tenant's own text; each stays one line.
+        lines.append(f"[{safe_label(tenant)}]")
         for v in by_tenant[tenant]:
             icon = "✗" if v.severity == "error" else "⚠"
-            lines.append(f"  {icon} {v.rule_name}: {v.message}")
+            lines.append(f"  {icon} {safe_label(v.rule_name)}: {safe_label(v.message)}")
         lines.append("")
 
     status = "FAIL" if not result.passed else "PASS"

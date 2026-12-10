@@ -167,6 +167,29 @@ def _save_history(config_dir, history, copies=()):
         flag="--config-dir", make_dirs=True)
 
 
+def _left_in(snap_dir, written):
+    """Every path under *snap_dir* (relative, at any depth) that is not one of
+    the names in *written* (#4072). *snap_dir* is a snapshot directory, not a
+    conf.d: anything there that this snapshot does not write is a leftover,
+    whatever its depth, so the whole directory is walked. A directory that
+    cannot be listed raises its OSError: os.walk would skip it, and an
+    unread directory is not one with nothing left in it."""
+    if not os.path.isdir(snap_dir):
+        return []
+    left = []
+
+    def _unread(err):
+        raise err
+
+    for top, dirs, names in os.walk(snap_dir, onerror=_unread):
+        rel = os.path.relpath(top, snap_dir)
+        for n in (*dirs, *names):
+            p = n if rel == "." else os.path.join(rel, n)
+            if p not in written:
+                left.append(p)
+    return sorted(left)
+
+
 def cmd_snapshot(config_dir, message=None):
     """Take a configuration snapshot."""
     files = _scan_config_dir(config_dir)
@@ -218,6 +241,25 @@ def cmd_snapshot(config_dir, message=None):
         # batch made it (#4250); the batch would name the copy inside it.
         raise OutputWriteError(snap_dir, OSError(errno.EEXIST, os.strerror(errno.EEXIST)),
                                flag="--config-dir", action="create directory")
+    try:
+        stale = _left_in(snap_dir, {f['name'] for f in files})
+    except OSError as err:
+        # A snap-N/ that cannot be listed may hold leftovers; the write
+        # needs only write and search permission, so it would go ahead.
+        raise OutputWriteError(snap_dir, err, flag="--config-dir",
+                               action="create directory", previous_kept=True) from err
+    if stale:
+        # #4072: the index has no entry with this id, so what is in snap-N/
+        # was left by a snapshot that failed before its index was written.
+        # A name this snapshot writes is replaced; one it does not would stay
+        # beside this run's copies — a file the index says is not there.
+        # Nothing is written.
+        raise OutputWriteError(snap_dir, OSError(
+            errno.EEXIST, f"holds {', '.join(safe_label(n) for n in stale)}, which "
+                          f"this snapshot does not write (left by a snapshot that "
+                          f"did not finish); move or remove the directory and "
+                          f"take the snapshot again"),
+            flag="--config-dir", action="create directory", previous_kept=True)
     history.append(entry)
     _save_history(config_dir, history, [(snap_dir / f['name'], f['content']) for f in files])
 

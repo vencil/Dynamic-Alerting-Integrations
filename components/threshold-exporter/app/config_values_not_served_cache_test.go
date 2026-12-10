@@ -172,6 +172,18 @@ func (c *cacheTree) step(t *testing.T, fc *clockwork.FakeClock) string {
 	}
 }
 
+// underReload runs f holding reloadMu, the lock every reload of m holds
+// (fireDebounced, the zero-window path, the single-file tick). A fake-clock
+// Advance past a ValidUntil starts the manager's own expiry reload (#4263)
+// on a goroutine of its own; holding the same lock orders f against it.
+// #4405: the pass counters read bare after such an Advance raced that
+// reload's write in valuesNotServedCache.verdicts.
+func underReload(m *ConfigManager, f func()) {
+	m.reloadMu.Lock()
+	defer m.reloadMu.Unlock()
+	f()
+}
+
 func TestValuesNotServedCache_MatchesFullRecomputeOverReloads(t *testing.T) {
 	t.Parallel()
 	var full, partial, resolves int
@@ -202,9 +214,11 @@ func TestValuesNotServedCache_MatchesFullRecomputeOverReloads(t *testing.T) {
 			}
 			assertRejectedIsEffective(t, m, c.dir, fmt.Sprintf("seed %d step %d (%s)", seed, i, what), now)
 		}
-		resolves += m.rejectedShown.Resolves
-		full += m.valuesNotServedCache.fullPasses
-		partial += m.valuesNotServedCache.tenantPasses
+		underReload(m, func() {
+			resolves += m.rejectedShown.Resolves
+			full += m.valuesNotServedCache.fullPasses
+			partial += m.valuesNotServedCache.tenantPasses
+		})
 	}
 	// The property is only worth something if the cache was actually used.
 	if partial == 0 || full == 0 || resolves == 0 {
@@ -285,6 +299,7 @@ func TestValuesNotServedCache_SingleFileModeMatchesFullRecompute(t *testing.T) {
 		fc := clockwork.NewFakeClockAt(cacheStart)
 		fresh, _ := freshMetrics(t)
 		m := NewConfigManager(path)
+		t.Cleanup(m.Close)
 		m.SetMetrics(fresh)
 		m.SetLogger(log.New(io.Discard, "", 0))
 		m.SetClock(fc)
@@ -308,7 +323,11 @@ func TestValuesNotServedCache_SingleFileModeMatchesFullRecompute(t *testing.T) {
 				bodies[id] = c.tenantBody(id)
 			}
 			writeTestYAML(t, path, render())
-			if err := m.Load(); err != nil {
+			// A reload of a single-file config takes reloadMu around Load
+			// (tickOnce); a bare Load is the cold path, run once.
+			var err error
+			underReload(m, func() { err = m.Load() })
+			if err != nil {
 				t.Fatalf("seed %d step %d: Load: %v", seed, i, err)
 			}
 			cfg, now := m.GetConfig(), fc.Now()
@@ -317,7 +336,7 @@ func TestValuesNotServedCache_SingleFileModeMatchesFullRecompute(t *testing.T) {
 				t.Fatalf("seed %d step %d (%s) at %s:\ncached %v\nfull   %v", seed, i, what, now, got, want)
 			}
 		}
-		partial += m.valuesNotServedCache.tenantPasses
+		underReload(m, func() { partial += m.valuesNotServedCache.tenantPasses })
 	}
 	if partial == 0 {
 		t.Error("no per-tenant pass: the cache was never used")

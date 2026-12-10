@@ -143,8 +143,18 @@ thresholdConfig:
 ```
 
 Each shard is named `threshold-config-<content hash>` and carries the label
-`dynamic-alerting.io/config-shard: threshold-config` and the annotation
-`argocd.argoproj.io/sync-options: ServerSideApply=true`. A shard whose
+`dynamic-alerting.io/config-shard: threshold-config` and these annotations:
+
+| Annotation | Value | Effect |
+|---|---|---|
+| `argocd.argoproj.io/sync-options` | `ServerSideApply=true,Prune=false` | Argo CD applies it server-side (see the caveats below); an old shard that leaves git is not deleted, but left to garbage collection |
+| `argocd.argoproj.io/compare-options` | `IgnoreExtraneous` | an old shard still in the cluster does not hold the app out of sync |
+| `argocd.argoproj.io/sync-wave` | `"-1"` | when the shards and the Deployment are in the same Application, shards sync, and are healthy, before the wave the Deployment is in |
+| `kustomize.toolkit.fluxcd.io/prune` | `disabled` | Flux's prune does not delete old shards |
+
+Flux has no waves: put the shards in a separate Kustomization, and have the exporter's one wait for it with `dependsOn`. Old shards are removed by Kubernetes' garbage collector with the last ReplicaSet that mounts them ([ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7).
+
+A shard whose
 content did not change keeps its name, so a rerun writes the same bytes;
 changing one file usually renames only the shard holding it. Only when that
 group of keys was halved for exceeding 512 KiB and the edit moves the cut do
@@ -296,8 +306,8 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   `kubectl.kubernetes.io/last-applied-configuration` annotation, and k8s
   caps an object's annotations at **256 KiB** in total — half a shard's
   limit; past it the answer is `metadata.annotations: Too long`, **naming no
-  file**. So every shard carries the annotation
-  `argocd.argoproj.io/sync-options: ServerSideApply=true`, and Argo CD
+  file**. So every shard's
+  `argocd.argoproj.io/sync-options` annotation includes `ServerSideApply=true`, and Argo CD
   applies those objects server-side without a change to the Application's
   sync options. The single-ConfigMap kustomize base
   `da-tools init --deploy kustomize` generates carries the same annotation
@@ -312,10 +322,8 @@ the make layer** — for it, call `da-tools guard confd-split` (or
 - ⚠️ **Not yet covered**: the pipeline `da-tools init --deploy helm`
   generates (and the portal wizard's GitHub preview) runs `confd-split` (see
   [GitOps CI integration §3.2](../scenarios/gitops-ci-integration.en.md#32-helm)),
-  while the `--deploy kustomize` base is still the single ConfigMap; replaced
-  shards are not deleted — clean them up yourself (by the label
-  `dynamic-alerting.io/config-shard`). Vector's log-projection reads the
-  shards through the exporter chart's index: turn on
+  while the `--deploy kustomize` base is still the single ConfigMap.
+  Vector's log-projection reads the shards through the exporter chart's index: turn on
   `logProjectionReader.enabled` in `helm/threshold-exporter` and set
   `logProjectionReader.namespace` to the vector release's namespace. ⛔ The
   break-glass path of [§6](#6-three-layer-change-flow) (`patch_config.py`)
@@ -324,6 +332,7 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   be patched. A deployment that uses break-glass stays on the single
   ConfigMap (the `da-tools init --deploy kustomize` base) until ADR-042's
   remaining implementation lands.
+- **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7 and its consequences.
 
 ### Method B: Helm values overlay
 
