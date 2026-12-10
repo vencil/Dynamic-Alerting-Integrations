@@ -81,6 +81,21 @@ else
   printf '✅ **%s** — clean (0 fixable HIGH/CRITICAL)\n' "$NAME" >> "$FRAG"
 fi
 
+# A waiver register hides its entries from the JSON above, so without this line
+# a waived finding would vanish from the report. TRIVY_WAIVER_REGISTER is the
+# same expression the Trivy step passed as `trivyignores:` (the drift guard pins
+# the two equal); empty means this image has no register. Counted from the
+# register itself, the one source, and fail-loud if it is named but unreadable.
+REGISTER="${TRIVY_WAIVER_REGISTER:-}"
+if [ -n "$REGISTER" ]; then
+  [ -f "$REGISTER" ] || { echo "ERROR: waiver register ${REGISTER} not found" >&2; exit 1; }
+  WAIVED="$(grep -c '^  - id:' "$REGISTER" || true)"
+  [ "$WAIVED" -gt 0 ] || { echo "ERROR: waiver register ${REGISTER} has no entries" >&2; exit 1; }
+  EARLIEST="$(grep -E '^    expired_at:' "$REGISTER" | awk '{print $2}' | sort | head -n 1)"
+  printf '🔕 **%s** — %s CVE ID(s) waived by `%s`, earliest expiry %s (not counted above; the register states the evidence per ID)\n' \
+    "$NAME" "$WAIVED" "$REGISTER" "$EARLIEST" >> "$FRAG"
+fi
+
 # Mirror into the job's Step Summary too (no-op when GITHUB_STEP_SUMMARY unset).
 { tail -n +2 "$FRAG"; echo; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 echo "scanned ${NAME}: ${COUNT} fixable HIGH/CRITICAL"

@@ -1,0 +1,359 @@
+# Trivy ignore / VEX-style risk register — THIRD-PARTY image, bundled gosu binary only.
+#
+# The nightly scan-thirdparty bucket scans images we do not build. This register
+# is the one exception there (#1243, owner decision 2026-12-10): the official
+# `mariadb` image ships a pre-compiled `gosu` (usr/local/bin/gosu) built with
+# Go 1.24.6. Its Go stdlib findings follow every mariadb tag (11.8, lts, latest
+# and the UBI variants all carry the same binary), so no bump on our side clears
+# them — only upstream gosu rebuilding with a newer Go, and the mariadb image
+# picking that build up. Base-image (OS package) findings are NOT covered: every
+# entry is scoped with `paths:` to usr/local/bin/gosu, so the same CVE in any
+# other file of the image still reports.
+#
+# The owner is this directory's NAME, which must equal the nightly matrix entry
+# (`mariadb`); tests/ops/test_nightly_scan_matrix_drift.py derives it that way.
+# Waived entries stay visible: the summarizer prints a line per register into
+# the nightly issue body (scripts/ops/summarize_trivy_cve.sh).
+#
+# EVIDENCE and GOVERNANCE rules are the ones written in
+# components/recipe-preview/.trivyignore.yaml (two independent kinds of
+# evidence, weakest justification the evidence supports, no pre-emptive
+# entries, re-validate when the pin moves or an entry expires) — they are not
+# repeated here.
+#
+# Evidence (1), govulncheck binary mode against the binary INSIDE the pinned
+# image, not a gosu release download (the build in the image is what runs),
+# committed as ./gosu-<arch>.openvex.json.
+# Regenerate after any mariadb re-pin, for linux/amd64 and linux/arm64:
+#   cid=$(docker create --platform linux/<arch> <the mariadb ref in nightly-image-scan.yaml>)
+#   docker cp "$cid:/usr/local/bin/gosu" /tmp/gosu
+#   docker rm "$cid"
+#   govulncheck -mode binary -format openvex /tmp/gosu \
+#     > .github/trivy-waivers/mariadb/gosu-<arch>.openvex.json
+# Evidence (2), symbol presence in the same binary:
+#   go tool nm /tmp/gosu | grep -c ' <vulnerable package path>\.'
+#   rm /tmp/gosu
+#
+# Measured 2026-12-10 against mariadb:11.8.10@sha256:73c35e84… (gosu v1.20.0,
+# go1.24.6, govulncheck v1.11.0, trivy 0.74.0), both arches identical.
+#
+# Why not "never executed" (helm/mariadb-instance runs as runAsUser 999, so the
+# entrypoint never calls gosu): that argument depends on deployment settings;
+# the evidence above holds for the binary itself, whoever runs it.
+
+vulnerabilities:
+  - id: CVE-2025-61726
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib net/url (GO-2026-4341), fixed in Go 1.24.12, 1.25.6. gosu
+      links none of net/url: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2025-61729
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib crypto/x509 (GO-2025-4155), fixed in Go 1.24.11, 1.25.5. gosu
+      links none of crypto/x509: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2025-68121
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib crypto/tls (GO-2026-4337), fixed in Go 1.24.13, 1.25.7,
+      1.26.0-rc.3. gosu links none of crypto/tls: govulncheck binary mode
+      reports not_affected (gosu-<arch>.openvex.json) and `go tool nm` finds 0
+      symbols of that package, on linux/amd64 and linux/arm64. Lever at
+      expiry: re-pin mariadb once its gosu is built with a fixed Go, else
+      re-run both checks before extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-111943
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib crypto/x509 (GO-2026-6809), fixed in Go 1.26.10, 1.27.3. gosu
+      links none of crypto/x509: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-25679
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib net/url (GO-2026-4601), fixed in Go 1.25.8, 1.26.1. gosu links
+      none of net/url: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-27145
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib crypto/x509 (GO-2026-5037), fixed in Go 1.25.11, 1.26.4. gosu
+      links none of crypto/x509: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-32280
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib crypto/x509 (GO-2026-4947), fixed in Go 1.25.9, 1.26.2. gosu
+      links none of crypto/x509: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-32281
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib crypto/x509 (GO-2026-4946), fixed in Go 1.25.9, 1.26.2. gosu
+      links none of crypto/x509: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-32283
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib crypto/tls (GO-2026-4870), fixed in Go 1.25.9, 1.26.2. gosu
+      links none of crypto/tls: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-33811
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib net (GO-2026-4981), fixed in Go 1.25.10, 1.26.3. gosu links
+      none of net: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-33814
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib golang.org/x/net/http2, net/http (GO-2026-4918), fixed in Go
+      1.25.10, 1.26.3. gosu links none of golang.org/x/net/http2, net/http:
+      govulncheck binary mode reports not_affected (gosu-<arch>.openvex.json)
+      and `go tool nm` finds 0 symbols of those packages, on linux/amd64 and
+      linux/arm64. Lever at expiry: re-pin mariadb once its gosu is built with
+      a fixed Go, else re-run both checks before extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-33818
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib encoding/asn1 (GO-2026-5972), fixed in Go 1.25.13, 1.26.6,
+      1.27.0-rc.3. gosu links none of encoding/asn1: govulncheck binary mode
+      reports not_affected (gosu-<arch>.openvex.json) and `go tool nm` finds 0
+      symbols of that package, on linux/amd64 and linux/arm64. Lever at
+      expiry: re-pin mariadb once its gosu is built with a fixed Go, else
+      re-run both checks before extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-39820
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib net/mail (GO-2026-4986), fixed in Go 1.25.10, 1.26.3. gosu
+      links none of net/mail: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-39821
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib golang.org/x/net/idna, net/http, net/http/internal/http2
+      (GO-2026-5026), fixed in Go 1.25.13, 1.26.6, 1.27.0-rc.3. gosu links
+      none of golang.org/x/net/idna, net/http, net/http/internal/http2:
+      govulncheck binary mode reports not_affected (gosu-<arch>.openvex.json)
+      and `go tool nm` finds 0 symbols of those packages, on linux/amd64 and
+      linux/arm64. Lever at expiry: re-pin mariadb once its gosu is built with
+      a fixed Go, else re-run both checks before extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-39822
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib os (GO-2026-4970), fixed in Go 1.25.12, 1.26.5, 1.27.0-rc.2.
+      gosu links package os but none of the vulnerable os.Root / OpenInRoot /
+      rootFS symbols: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 of those symbols (os
+      itself is linked), on linux/amd64 and linux/arm64. Lever at expiry:
+      re-pin mariadb once its gosu is built with a fixed Go, else re-run both
+      checks before extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-39836
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib net (GO-2026-4971), fixed in Go 1.25.10, 1.26.3. gosu links
+      none of net: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-42499
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib net/mail (GO-2026-4977), fixed in Go 1.25.10, 1.26.3. gosu
+      links none of net/mail: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-42504
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib mime (GO-2026-5038), fixed in Go 1.25.11, 1.26.4. gosu links
+      none of mime: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-56853
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib net/http (GO-2026-6089), fixed in Go 1.25.13, 1.26.6,
+      1.27.0-rc.3. gosu links none of net/http: govulncheck binary mode
+      reports not_affected (gosu-<arch>.openvex.json) and `go tool nm` finds 0
+      symbols of that package, on linux/amd64 and linux/arm64. Lever at
+      expiry: re-pin mariadb once its gosu is built with a fixed Go, else
+      re-run both checks before extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-56858
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib html/template (GO-2026-6091), fixed in Go 1.25.13, 1.26.6,
+      1.27.0-rc.3. gosu links none of html/template: govulncheck binary mode
+      reports not_affected (gosu-<arch>.openvex.json) and `go tool nm` finds 0
+      symbols of that package, on linux/amd64 and linux/arm64. Lever at
+      expiry: re-pin mariadb once its gosu is built with a fixed Go, else
+      re-run both checks before extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-56859
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib encoding/xml (GO-2026-6088), fixed in Go 1.25.13, 1.26.6,
+      1.27.0-rc.3. gosu links none of encoding/xml: govulncheck binary mode
+      reports not_affected (gosu-<arch>.openvex.json) and `go tool nm` finds 0
+      symbols of that package, on linux/amd64 and linux/arm64. Lever at
+      expiry: re-pin mariadb once its gosu is built with a fixed Go, else
+      re-run both checks before extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-56860
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib net/url (GO-2026-6218), fixed in Go 1.25.13, 1.26.6,
+      1.27.0-rc.3. gosu links none of net/url: govulncheck binary mode reports
+      not_affected (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols
+      of that package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin
+      mariadb once its gosu is built with a fixed Go, else re-run both checks
+      before extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-56862
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib crypto/tls (GO-2026-6090), fixed in Go 1.25.13, 1.26.6,
+      1.27.0-rc.3. gosu links none of crypto/tls: govulncheck binary mode
+      reports not_affected (gosu-<arch>.openvex.json) and `go tool nm` finds 0
+      symbols of that package, on linux/amd64 and linux/arm64. Lever at
+      expiry: re-pin mariadb once its gosu is built with a fixed Go, else
+      re-run both checks before extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-78667
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib net/http (GO-2026-6609), fixed in Go 1.26.9, 1.27.2. gosu
+      links none of net/http: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-78669
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib golang.org/x/net/http2, net/http, net/http/internal/http2
+      (GO-2026-6611), fixed in Go 1.26.9, 1.27.2. gosu links none of
+      golang.org/x/net/http2, net/http, net/http/internal/http2: govulncheck
+      binary mode reports not_affected (gosu-<arch>.openvex.json) and `go tool
+      nm` finds 0 symbols of those packages, on linux/amd64 and linux/arm64.
+      Lever at expiry: re-pin mariadb once its gosu is built with a fixed Go,
+      else re-run both checks before extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
+  - id: CVE-2026-97031
+    paths:
+      - usr/local/bin/gosu
+    statement: >-
+      Go stdlib crypto/tls (GO-2026-6607), fixed in Go 1.26.9, 1.27.2. gosu
+      links none of crypto/tls: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of that
+      package, on linux/amd64 and linux/arm64. Lever at expiry: re-pin mariadb
+      once its gosu is built with a fixed Go, else re-run both checks before
+      extending.
+    justification: vulnerable_code_not_present
+    expired_at: 2027-06-08
