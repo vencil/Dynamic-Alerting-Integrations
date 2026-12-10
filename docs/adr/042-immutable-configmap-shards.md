@@ -44,7 +44,7 @@ updated_at: 2026-12-09
 6. **滾動重啟的安全條件。** 維持現在的 `replicaCount: 2`、`maxUnavailable: 0`、`maxSurge: 1` 與 `replicaCount > 1` 時的 PodDisruptionBudget。新 pod 第一次載入失敗時程式結束（現在的行為），pod 反覆重啟、永遠不 ready，舊 pod 因 `maxUnavailable: 0` 留著繼續服務，rollout 停在那裡直到逾時，不會自動回滾。個別檔案解析失敗時 exporter 現在略過該檔、照常 ready；這在部署前已由第 1 件事擋下。
 7. **舊切片由 Kubernetes 的垃圾回收移除，保留的範圍就是 ReplicaSet 的保留範圍。** assembler 給每片加上 label `dynamic-alerting.io/config-shard`，值是名稱的前綴（預設 `threshold-config`）。exporter 的每個 pod 有一個 init container（在主容器之前跑完的容器），把自己所屬的 ReplicaSet（Deployment 每一版 pod 模板對應的物件）加進它掛載的每個切片的 `ownerReferences`。Kubernetes 的垃圾回收在一個物件的擁有者全部消失後刪掉它，所以一個切片在最後一個掛過它的 ReplicaSet 被 Deployment 的 `revisionHistoryLimit`（預設 10）清掉時跟著消失。`kubectl rollout undo` 只能回到留著的 ReplicaSet，所以它做得到的回滾都找得到切片。`helm rollback`（Deployment 由 helm 管，這是主要的回滾方式）依 helm 自己存的 release 歷史（`--history-max`，預設 10），與 ReplicaSet 的保留各算各的：`kubectl rollout restart` 只增加 ReplicaSet、不增加 release，沒改 pod 模板的升級只增加 release。回到一個 ReplicaSet 已被清掉的 release 前，先重跑該版本的 assembler、重新套用它的切片（見下面的「後果」）。保留以版數計，不是天數。
 
-   寫法：以 server-side apply 寫入，每個 ReplicaSet 用自己的 field manager（`da-shard-owner-<ReplicaSet uid>`），擁有者因此累加；同一個 ReplicaSet 的 pod 重寫是同一筆；部署步驟重新套用切片時不帶 `ownerReferences`，也不會清掉它們。權限：chart 建一個 ServiceAccount，Role 只能 `get` ReplicaSet（ReplicaSet 的名字帶雜湊、無法事先列出，所以涵蓋該 namespace 的每個 ReplicaSet，讀得到它們的 pod 模板），以及對清單上的那幾個名字 `patch` 與 `delete`。`delete` 是 Kubernetes 的 `OwnerReferencesPermissionEnforcement` 准入控制（OpenShift 預設開）改 `ownerReferences` 時的要求，少了它每次寫入都被拒；它不多給能力：能寫 `ownerReferences` 的人寫一個不存在的擁有者，垃圾回收就會刪掉那個切片。token 只掛進 init container，exporter 本身拿不到。chart 的 egress NetworkPolicy 同時對 API server 的埠（`shardOwner.apiServerEgress`，預設 443 與 6443）放行。init container 出錯時記一行日誌、以 0 結束，不擋 pod 啟動：那些切片少了這個擁有者，仍由其他擁有者留著（沒有擁有者就永遠不刪），隨最後一個擁有者消失；之後回滾到這一版，或這一版仍在用時較舊的 ReplicaSet 被清掉（例如調低 `revisionHistoryLimit`）後它新起的 pod，都會找不到，已在跑的容器不受影響。chart 值 `shardOwner.enabled`（預設開）關掉它；只在有切片清單時生效。
+   寫法：以 server-side apply 寫入，每個 ReplicaSet 用自己的 field manager（`da-shard-owner-<ReplicaSet uid>`），擁有者因此累加；同一個 ReplicaSet 的 pod 重寫是同一筆；部署步驟重新套用切片時不帶 `ownerReferences`，也不會清掉它們。權限：chart 建一個 ServiceAccount，Role 只能 `get` ReplicaSet（ReplicaSet 的名字帶雜湊、無法事先列出，所以涵蓋該 namespace 的每個 ReplicaSet，讀得到它們的 pod 模板），以及對清單上的那幾個名字 `patch` 與 `delete`。`delete` 是 Kubernetes 的 `OwnerReferencesPermissionEnforcement` 准入控制（OpenShift 預設開）改 `ownerReferences` 時的要求，少了它每次寫入都被拒。它讓 init container 能直接刪掉這幾個切片；在沒開這個准入控制的叢集上，只有 `patch` 也已經能讓它們被刪：寫一個不存在的擁有者即可。token 只掛進 init container，exporter 本身拿不到。chart 的 egress NetworkPolicy 同時對 API server 的埠（`shardOwner.apiServerEgress`，預設 443 與 6443）放行。init container 出錯時記一行日誌、以 0 結束，不擋 pod 啟動：那些切片少了這個擁有者，仍由其他擁有者留著（沒有擁有者就永遠不刪），隨最後一個擁有者消失；之後回滾到這一版，或這一版仍在用時較舊的 ReplicaSet 被清掉（例如調低 `revisionHistoryLimit`）後它新起的 pod，都會找不到，已在跑的容器不受影響。chart 值 `shardOwner.enabled`（預設開）關掉它；只在有切片清單時生效。
 
    例：第 1 版掛 `a`、`b`，第 2 版掛 `b`、`c`，第 3 版掛 `c`、`d`，`revisionHistoryLimit: 1`。第 3 版上線後第 1 版的 ReplicaSet 被清掉，`a` 只屬於它所以被回收，`b` 還屬於第 2 版所以留著；再把上限調成 0，第 2 版被清掉，`b` 跟著被回收；刪掉 Deployment 後全部回收。
 
@@ -82,7 +82,23 @@ volumes:
 用 Argo CD 或 Flux 的使用者，把 assembler 的產物（各切片的 manifest 與 values 片段）commit 進 git；CI 重跑 assembler 比對，產物與 conf.d 不一致就擋下。這兩個工具自己渲染 chart、不跑 `helm upgrade`，所以第 4、7 件事改這樣做：
 
 - **先建 ConfigMap。** assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-wave: "-1"`，讓它們比 Deployment 早同步；Flux 把切片放在另一個 Kustomization，讓 exporter 那個 `dependsOn` 它。
-- **舊切片不被 prune 立即刪掉。** 舊切片從 git 消失時，開著 prune 的工具會立刻刪除它，關著就永遠不刪。assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-options: Prune=false` 與 Flux 的 `kustomize.toolkit.fluxcd.io/prune: disabled`，回收交給第 7 件事的垃圾回收。
+- **舊切片不被 prune 立即刪掉。** 舊切片從 git 消失時，開著 prune 的工具會立刻刪除它，關著就永遠不刪。assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-options: Prune=false` 與 Flux 的 `kustomize.toolkit.fluxcd.io/prune: disabled`，回收交給第 7 件事的垃圾回收。assembler 還沒寫這兩個 annotation 之前（見「狀態」），用 kustomize 依切片的 label 加上；Argo CD 那個值保留 `ServerSideApply=true`，因為這個 patch 會取代 assembler 寫的那一個：
+
+  ```yaml
+  # 與 assembler 產出的 configmaps.yaml 放在同一個目錄的 kustomization.yaml
+  resources: [configmaps.yaml]
+  patches:
+  - target:
+      kind: ConfigMap
+      labelSelector: dynamic-alerting.io/config-shard
+    patch: |-
+      - op: add
+        path: /metadata/annotations/argocd.argoproj.io~1sync-options
+        value: ServerSideApply=true,Prune=false
+      - op: add
+        path: /metadata/annotations/kustomize.toolkit.fluxcd.io~1prune
+        value: disabled
+  ```
 
 ## 背景
 

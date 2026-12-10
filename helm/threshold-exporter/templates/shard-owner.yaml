@@ -6,8 +6,9 @@
   and `patch` + `delete` on exactly the listed shards. No list or watch.
   `delete` because the OwnerReferencesPermissionEnforcement admission plugin
   (on by default in OpenShift) refuses an ownerReferences change from anyone
-  who cannot delete the object; it grants nothing new, since an owner that
-  does not exist, written with `patch` alone, gets the shard collected.
+  who cannot delete the object. It lets the init container delete those
+  shards directly; without that plugin, `patch` alone already can get them
+  deleted, by writing an owner that does not exist.
 */ -}}
 {{- if include "threshold-exporter.shardOwner" . }}
 {{- $list := include "threshold-exporter.configMaps" . | fromJsonArray }}
