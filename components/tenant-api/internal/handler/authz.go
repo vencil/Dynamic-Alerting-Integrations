@@ -465,7 +465,12 @@ func fixedScopeMeta(pair scopePair) ScopeMetaFunc {
 // judged, as a new tenant is; so is every tenant when the base's root
 // platform layer cannot be read (#4648) — that is the platform's state, not
 // the tenant file's, and WriteScopeMeta reads it the same way.
-func freshWriteScope(configDir, tenantID string) (pair scopePair, judged bool) {
+//
+// The root platform layer is read through src, the one read the rest of the
+// in-lock verdict reads (treeJudge.platformSource, #4668): the pre-state, the
+// post-state and the labels before the write all answer from one read.
+func freshWriteScope(src *platformMetadataSource, tenantID string) (pair scopePair, judged bool) {
+	configDir := src.configDir
 	path, err := confd.ResolveTenantFile(configDir, tenantID)
 	if errors.Is(err, confd.ErrTenantFileNotFound) {
 		return scopePair{}, true
@@ -477,12 +482,11 @@ func freshWriteScope(configDir, tenantID string) (pair scopePair, judged bool) {
 	if problem != confd.ProblemNone {
 		return scopePair{}, false
 	}
-	root, known := platformMetadataOrNone(configDir, "write")
-	meta, ok, decoded := root.MetadataResolver().ResolveFile(tenantID, data)
+	meta, ok, decoded := src.resolver().ResolveFile(tenantID, data)
 	if !ok || !decoded {
 		return scopePair{}, false
 	}
-	if !known {
+	if src.platformUnread() {
 		return scopePair{}, true
 	}
 	return scopePair{meta.Environment, meta.Domain}, true
