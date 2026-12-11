@@ -973,7 +973,7 @@ def _github_split_check_step(deploy_method: str, indent: str, rendered: str = ''
     line indented by `indent`), so a deploy without it adds not even an
     empty line to the file.
     """
-    if deploy_method not in ('helm', 'kustomize'):
+    if deploy_method not in ('kustomize', 'helm'):
         return ''
     kustomize = deploy_method == 'kustomize'
     name = ('Refuse a conf.d whose committed shards are not its split' if kustomize
@@ -1027,7 +1027,7 @@ def _gitlab_split_check_line(deploy_method: str, indent: str, rendered: str = ''
     `script:` item of `validate-config`, or '' for a deploy that ships no
     shards; for `--deploy kustomize` it also compares the split with the
     committed *rendered* (#4477). A suffix of the line before it."""
-    if deploy_method not in ('helm', 'kustomize'):
+    if deploy_method not in ('kustomize', 'helm'):
         return ''
     kustomize = deploy_method == 'kustomize'
     ns = ' --namespace "$MONITORING_NS"' if kustomize else ''
@@ -4703,8 +4703,11 @@ def run_init(config: dict, output_dir: str,
     render_problem = None
     if deploy == 'kustomize':
         rendered, render_problem = _render_kustomize_shards(out / 'conf.d', namespace)
-        for name, text in rendered.items():
-            _write_file(str(out / _RENDERED_REL / name), text, created)
+        if rendered:  # both or neither; each target was judged writable up front
+            _write_file(str(out / _RENDERED_REL / 'configmaps.yaml'),
+                        rendered['configmaps.yaml'], created)
+            _write_file(str(out / _RENDERED_REL / 'values.yaml'),
+                        rendered['values.yaml'], created)
         if render_problem is not None:
             print(f"WARN: init_project: conf.d/ could not be split into ConfigMap "
                   f"shards, so {_RENDERED_REL}/ was not written; the CI validate "
