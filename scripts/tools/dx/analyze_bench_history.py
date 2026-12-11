@@ -97,6 +97,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981)
     OutputWriteError, ensure_dir, ensure_dir_or_die, is_special_file, write_repo_artifact,
 )
@@ -461,7 +462,7 @@ def _at_least(minimum: int):
 
 def main() -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = ToolArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--limit", type=_at_least(1), default=28,
                         help="Number of recent successful runs to analyze (default: 28).")
     parser.add_argument("--workflow", default=WORKFLOW_FILE,

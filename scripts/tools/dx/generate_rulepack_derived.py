@@ -75,7 +75,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import sys
@@ -94,6 +93,7 @@ from check_leftouterjoin_enrichment import METADATA_ANNOTATIONS  # noqa: E402
 # sync_metadata writes each template between double quotes, unescaped.
 assert not any('"' in v or "\\" in v for v in METADATA_ANNOTATIONS.values())
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     exit_on_output_write_error, write_repo_artifacts)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
@@ -681,7 +681,7 @@ def _pack(path: Path) -> str | None:
 @exit_on_output_write_error
 def main(argv: list[str] | None = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Write the maintenance clause of tenant rule-pack alerts from their "
                     "`maintenance: mute|page` label (#3309).")
     parser.add_argument("--check", action="store_true",

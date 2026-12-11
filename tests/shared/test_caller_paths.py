@@ -181,11 +181,11 @@ OPS_SITES = [
     ("validate --mapping", "validate_migration.py", ["--mapping", "{F}"], "--mapping", None),
     ("cutover --readiness-json", "cutover_tenant.py",
      ["--readiness-json", "{F}", "--tenant", "t", "--config-dir", "{CONF}", "--dry-run",
-      "--json"], "--readiness-json", None),
+      "--json-output"], "--readiness-json", None),
     # #4227: the conf.d step 3 writes `_routing_migrated: active` into.
     ("cutover --config-dir", "cutover_tenant.py",
      ["--readiness-json", "{BOX}/cutover-readiness.json", "--tenant", "t", "--config-dir", "{D}",
-      "--dry-run", "--json"], "--config-dir", None),
+      "--dry-run", "--json-output"], "--config-dir", None),
     ("scaffold --from-onboard", "scaffold_tenant.py", ["--from-onboard", "{F}"],
      "--from-onboard", None),
     ("rule-pack-split --rule-packs-dir", "generate_rule_pack_split.py",

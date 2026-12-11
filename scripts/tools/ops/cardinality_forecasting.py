@@ -35,6 +35,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402  (#3528)
 
 # ---------------------------------------------------------------------------
@@ -564,7 +565,7 @@ def duration_arg(value: str) -> str:
 def build_parser(lang: str = "en") -> argparse.ArgumentParser:
     """建構 CLI 解析器。"""
     if lang == "zh":
-        parser = argparse.ArgumentParser(
+        parser = ToolArgumentParser(
             description="基數預測工具 — 分析 per-tenant time series 成長趨勢，預測觸頂時間。",
         )
         add_prometheus_arg(parser, help_text="Prometheus 端點 URL"
@@ -584,7 +585,7 @@ def build_parser(lang: str = "en") -> argparse.ArgumentParser:
         parser.add_argument("--ci", action="store_true",
                             help="CI 模式：有 critical 風險時 exit 1")
     else:
-        parser = argparse.ArgumentParser(
+        parser = ToolArgumentParser(
             description="Cardinality forecasting — analyze per-tenant time series growth and predict limit breach.",
         )
         add_prometheus_arg(parser, help_text="Prometheus endpoint URL "

@@ -47,7 +47,6 @@ error, including a write asked for without --exporter-digest.
 """
 from __future__ import annotations
 
-import argparse
 import math
 import os
 import shutil
@@ -339,7 +338,7 @@ def run(config_dir: str, *, apply: bool, digests: list[str], keep: set[str]) -> 
 
 @exit_on_yaml_file_error  # #1654: an unreadable YAML file → rc 2, named
 def main(argv: Optional[list[str]] = None) -> int:
-    p = argparse.ArgumentParser(prog="migrate-builtin-defaults", description=_h("description"))
+    p = _lib_exitcodes.ToolArgumentParser(prog="migrate-builtin-defaults", description=_h("description"))
     # An empty conf.d is refused naming the flag (#3751), as explain-keys'.
     _lib_input.add_input(p, "--config-dir", select=_lib_input.DA_GUARD_LISTS,
                          empty=_lib_input.EMPTY_REFUSED, required=True, help=_h("config_dir"))

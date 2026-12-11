@@ -49,7 +49,6 @@ Exit codes (per scripts/tools/_lib_exitcodes.py):
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import sys
@@ -64,6 +63,7 @@ except Exception:  # pragma: no cover - compat shim optional
     def try_utf8_stdout() -> None:  # type: ignore
         pass
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 
 _SKIP_DIRS = {".git", "node_modules", ".claude", "site", "__pycache__",
@@ -251,7 +251,7 @@ def scan_repo(root: Path) -> List[Finding]:
 
 def main() -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Block unpinned pip/go/npm dependency installs in "
         "CI/build files (#1158). Pin via requirements/ci-constraints.txt "
         "(pip -c) or an explicit @version (go install).")

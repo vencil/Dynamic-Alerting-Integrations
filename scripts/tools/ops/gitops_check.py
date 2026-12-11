@@ -41,6 +41,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from _lib_python import detect_cli_lang  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # ADR-036 step 4 (#2906): the conf.d is read through `da-guard parse-tree`.
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -322,7 +323,7 @@ def check_kustomize_base(dir_path: str, base_dir: str) -> CheckResult:
 # ---------------------------------------------------------------------------
 def main() -> "Report | None":
     """CLI entry point."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         prog="da-tools gitops-check",
         description=_h(
             "conf.d 本機結構檢查",

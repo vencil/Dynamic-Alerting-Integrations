@@ -14,7 +14,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -33,6 +32,7 @@ import _lib_parse_cache  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_confd import (  # noqa: E402
     list_config_tree,
     overlay_platform_tenants,
@@ -367,7 +367,7 @@ def validate(data: dict, *, strict: bool = False) -> list[str]:
 # an ERROR finding, rc 1, and keeps checking the rest), so a decorator would
 # be unreachable and its "rc 2" promise false.
 def main() -> None:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Lint routing profiles and domain policies (ADR-007)")
     parser.add_argument("--config-dir", required=True,
                         help="Config directory path")

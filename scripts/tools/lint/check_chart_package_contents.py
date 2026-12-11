@@ -54,7 +54,6 @@ Usage
 """
 from __future__ import annotations
 
-import argparse
 import os
 import shutil
 import subprocess  # nosec B404 — fixed argv, no shell, helm only
@@ -72,6 +71,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_VIOLATION,
     EXIT_CALLER_ERROR,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 
@@ -229,7 +229,7 @@ def check_archive(chart: str, tgz: Path) -> List[str]:
 
 def main(argv: List[str] | None = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "斷言 helm package 產出的 .tgz 裡實際有什麼：根目錄檔案集合必須等於 "
             "check_chart_ship_surface.DECLARED 標 SHIP 的集合，子目錄只能是 "

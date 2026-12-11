@@ -234,8 +234,8 @@ def load_state_file(path: Any, *, lang: str) -> "TenantState":
     """``load_state`` of the file at *path* (``-``: stdin), through the same
     declaration — a library caller's; a tool's ``--state`` is
     ``add_state_argument``'s."""
-    import argparse  # noqa: PLC0415
-    parser = argparse.ArgumentParser(add_help=False)
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    parser = ToolArgumentParser(add_help=False)
     add_state_argument(parser, help="")
     return load_state(parser.parse_args([f"--state={path}"]), lang=lang)
 

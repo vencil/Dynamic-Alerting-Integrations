@@ -47,6 +47,7 @@ from _lib_tenant_values import (  # noqa: E402
 )
 from _lib_validation import shown_key  # noqa: E402  (#3961: a key from the tree, shown)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_prometheus import prometheus_targets  # noqa: E402
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -285,7 +286,7 @@ def render_report(results):
 
 def build_parser():
     """Build CLI argument parser."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Scan cluster targets and find unmonitored instances",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=textwrap.dedent("""

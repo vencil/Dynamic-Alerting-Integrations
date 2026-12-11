@@ -25,7 +25,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -39,6 +38,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 import check_rulepack_sync as sync  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     exit_on_output_write_error, write_repo_artifacts)
@@ -109,7 +109,7 @@ def target_name(pack: str) -> str:
 @exit_on_output_write_error
 def main() -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(description="Generate rule-pack ConfigMaps from source")
+    parser = ToolArgumentParser(description="Generate rule-pack ConfigMaps from source")
     parser.add_argument("--check", action="store_true",
                         help="verify committed configmaps match source (semantic); exit 1 on drift")
     parser.add_argument("--namespace", default="monitoring")

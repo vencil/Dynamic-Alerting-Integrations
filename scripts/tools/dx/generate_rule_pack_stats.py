@@ -30,6 +30,7 @@ from _lib_output import (  # noqa: E402  (#2128, #3981, #4250)
     check_repo_artifact, exit_on_output_write_error, write_repo_artifacts)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 # ---------------------------------------------------------------------------
 # Repo root detection
@@ -370,7 +371,7 @@ def _needs_write(path: Path, text: str) -> bool:
 def main():
     """CLI entry point: Rule Pack 統計單一來源產生器."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Generate Rule Pack statistics from source YAML files",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,

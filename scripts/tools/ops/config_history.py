@@ -13,7 +13,6 @@ Usage:
 
 Snapshots are stored in .da-history/ (gitignored by default).
 """
-import argparse
 import errno
 import hashlib
 import json
@@ -32,6 +31,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, CallerError, encode_json  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_python import detect_cli_lang  # noqa: E402
 from _lib_confd import warn_nested  # noqa: E402
 import _lib_parse_cache  # noqa: E402  (#3206: da-guard's listing)
@@ -450,7 +450,7 @@ def _judge_history(config_dir):
 @_lib_parse_cache.session()  # #3751: the reader `declared_trees` judged is the one read
 def main():
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=_t('Config Snapshot & History — 配置快照與歷史追蹤',
                        'Config Snapshot & History — track configuration changes over time'))
     # #3751: read by `snapshot` alone (declared: judged there, once); the

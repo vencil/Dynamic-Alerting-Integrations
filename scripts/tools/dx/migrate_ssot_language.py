@@ -51,7 +51,6 @@ silently cause migration drift on the file pairs it touches.
 status: superseded) + dev-rules.md §9b（trigger conditions）
 """
 
-import argparse
 import re
 import sys
 from pathlib import Path
@@ -66,6 +65,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     check_repo_artifact, exit_on_output_write_error, write_repo_artifact)
 
@@ -499,7 +499,7 @@ def print_plan(plan: MigrationPlan):
 @exit_on_output_write_error
 def main():
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="SSOT 語言切換遷移工具 — .en.md → .zh.md 反轉")
     parser.add_argument("--dry-run", action="store_true",
                         help="Show migration plan without executing")

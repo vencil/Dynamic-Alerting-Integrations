@@ -54,6 +54,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import exit_on_output_write_error, write_operator_output  # noqa: E402  (#1789; #3982)
 from _lib_validation import operator_file_type  # noqa: E402  (#3982)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
@@ -354,7 +355,7 @@ def _git_index_or_exit(conf_d: Path, ok: "list[dict]") -> "tuple[GitIndex | None
 @_lib_parse_cache.exit_on_parse_tree_error  # ADR-036 §2: no usable da-guard → rc 2
 def main() -> None:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Migrate flat conf.d/ to hierarchical layout (ADR-016).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,

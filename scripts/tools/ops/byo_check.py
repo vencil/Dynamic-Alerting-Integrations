@@ -23,7 +23,6 @@ Usage:
   python3 byo_check.py all --json
 """
 
-import argparse
 import os
 import re
 import sys
@@ -46,6 +45,7 @@ from _lib_cluster_identity import (  # noqa: E402
     external_labels)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # #1132 structural check is the SINGLE implementation in _grar_validate.py (the
 # generator's fail-closed invariant); reuse it here so the BYO runtime check and
 # the generation-time guard can never disagree on "is this equal-label gated".
@@ -1103,7 +1103,7 @@ def format_output(section, checks, json_output=False):
 
 def main():
     """CLI entry point: BYO Prometheus & Alertmanager integration verification."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="BYO Prometheus & Alertmanager integration verification",
     )
     parser.add_argument(

@@ -27,7 +27,6 @@ jvm / nginx / liveness 三個 pack 整個漏列。#1246 手動校正後 **不到
   python3 scripts/tools/dx/generate_byo_rulepack_table.py --generate # 就地寫入目標文件
   python3 scripts/tools/dx/generate_byo_rulepack_table.py --generate --lang all
 """
-import argparse
 import os
 import re
 import sys
@@ -40,6 +39,7 @@ from _lib_output import (  # noqa: E402  (#2128, #3981, #4250)
     check_repo_artifact, exit_on_output_write_error, write_repo_artifacts)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: the Deployment, read kubectl's way)
 from generate_rule_pack_stats import gather_stats  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: its errors, raised by gather_stats)
@@ -195,7 +195,7 @@ def replace_sentinel_block(content: str, table: str, doc: Path) -> str:
 @exit_on_output_write_error
 def main() -> int:
     """CLI 入口。回傳 0（無 drift／已寫入）、1（drift，`--check`）、2（caller error）。"""
-    ap = argparse.ArgumentParser(
+    ap = ToolArgumentParser(
         description="產生 BYO Prometheus 文件內的規則包表（sentinel 就地注入）。",
     )
     ap.add_argument("--check", action="store_true",

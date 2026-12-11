@@ -102,6 +102,7 @@ from _grar_merge import SecretBinding  # noqa: E402  (#1560)
 from _lib_validation import find_credential_refs, ref_path_text  # noqa: E402  (#1560)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 _LANG = detect_cli_lang()
 
@@ -1055,7 +1056,7 @@ def json_document(reports: list[TenantTestReport], *,
 @exit_on_yaml_file_error  # #1654: unreadable tenant file → rc 2, named
 def main() -> None:
     """CLI entry point: multi-channel notification connectivity testing."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=_HELP['description'][_LANG],
     )
     # #3751: a conf.d with no config file is a run with no receiver to test

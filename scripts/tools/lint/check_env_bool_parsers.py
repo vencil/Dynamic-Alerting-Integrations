@@ -52,7 +52,6 @@ Exit:    0 clean | 1 findings (with --ci) | 2 caller error
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import sys
@@ -62,6 +61,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lint_helpers import (  # noqa: E402
     get_diff_added_lines,
     bypass_template,
@@ -147,7 +147,7 @@ def _read_pr_body(pr_body_file: str | None) -> str | None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap = ToolArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("files", nargs="*", help="Files to scan (pre-commit passes these).")
     ap.add_argument("--ci", action="store_true", help="Exit 1 on findings.")
     ap.add_argument("--pr-body-file", default=None, help="File holding the PR body (bypass tag).")

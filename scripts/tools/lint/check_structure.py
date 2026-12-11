@@ -21,7 +21,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -193,7 +192,8 @@ def check_banned_dirs(project_root: Path, tracked: list[str]) -> list[str]:
 
 def main() -> int:
     """CLI entry point: Project structure enforcement."""
-    parser = argparse.ArgumentParser(
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    parser = ToolArgumentParser(
         description="Validate project directory structure",
     )
     parser.add_argument(

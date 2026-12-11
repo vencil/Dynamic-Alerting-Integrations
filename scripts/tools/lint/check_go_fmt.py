@@ -61,7 +61,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import shutil
 import subprocess
@@ -77,6 +76,7 @@ except Exception:  # pragma: no cover
     def try_utf8_stdout() -> None:  # type: ignore
         pass
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 HOOK_ID = "go-fmt"
 _TIMEOUT = 120
@@ -160,7 +160,7 @@ def unformatted(gofmt: str, files: Sequence[str]) -> List[str]:
 
 def main(argv: Optional[List[str]] = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Fail when gofmt -s -l lists any of the given .go files (#2583)")
     parser.add_argument("files", nargs="*", help=".go files (pre-commit passes the staged ones)")
     args = parser.parse_args(argv)

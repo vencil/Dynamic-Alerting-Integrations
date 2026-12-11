@@ -87,7 +87,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import subprocess
@@ -99,6 +98,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_parse_tree  # noqa: E402  (ADR-036 §12: _domain_policy.yaml is a conf.d file)
 from _lib_consumer_read import (  # noqa: E402  (ADR-036 §12: the one way to run da-crdecode)
     ConsumerReadError,
@@ -492,7 +492,7 @@ def validate_embedded_file(path: str, key_path: tuple, schema: dict, validator,
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Validate tenant-api admin meta-config "
                     "(_rbac / _domain_policy / _tenant_orgs + the Helm-embedded RBAC): "
                     "tenant-api's own parse (`tenant-api config check`) plus the "

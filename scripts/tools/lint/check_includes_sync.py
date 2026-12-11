@@ -12,7 +12,6 @@ Usage:
     check_includes_sync.py --fix         # create missing .en.md stubs
 """
 
-import argparse
 import os
 import re
 import sys
@@ -26,6 +25,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file, write_repo_artifact,
     write_repo_artifacts)
@@ -155,7 +155,7 @@ def _create_en_stub(zh_path: Path, en_path: Path) -> None:
 def main() -> int:
     """CLI entry point: Check that Chinese and English include snippets stay in sync."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Check Chinese/English include snippet sync"
     )
     parser.add_argument(

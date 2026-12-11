@@ -129,7 +129,6 @@ and CI job that builds the inventory installs them.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -992,7 +991,7 @@ def as_json(inv: Inventory) -> dict:
 
 
 def main(argv: "list[str] | None" = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = _lib_exitcodes.ToolArgumentParser(
         description="The inventory of the ```yaml examples in docs/**/*.md (#3416).")
     parser.add_argument("--repo-root", default=".", help="repository root (default: .)")
     parser.add_argument("--json", action="store_true", help="print the inventory as JSON")

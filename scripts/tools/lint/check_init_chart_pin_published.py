@@ -51,7 +51,6 @@ Exit codes (scripts/tools/_lib_exitcodes.py): 0 clean / 1 finding /
 """
 from __future__ import annotations
 
-import argparse
 import fnmatch
 import re
 import subprocess
@@ -60,6 +59,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import i18n_text  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -215,7 +215,7 @@ def check(root: Path, require_tag: bool) -> tuple[int, list[str]]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "檢查 da-tools init 釘的 threshold-exporter chart 就是樹裡的 chart："
             "helm/threshold-exporter/ 在 exporter/v<pin> 之後有改動時失敗",

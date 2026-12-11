@@ -36,6 +36,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCAN_DIRS = ("helm", "k8s")
@@ -73,7 +74,7 @@ def find_violations(root: Path | None = None) -> list[tuple[str, int, str]]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(
+    ap = ToolArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--ci", action="store_true", help="exit 1 on findings")

@@ -29,7 +29,6 @@ it is undetermined, never empty. Without --state custom_groups is empty and
 stderr says why; a `_groups.yaml` left in conf.d is no longer read
 (tenant-api moved it in #2856).
 """
-import argparse
 import json
 import os
 import subprocess
@@ -45,6 +44,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_VIOLATION, EXIT_CALLER_ERROR, OutputNotSerializable, Report, encode_json  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import (  # noqa: E402  (#2137 one presence rule)
     FIELD_NOT_STRING,
     FIELD_SET,
@@ -461,7 +461,7 @@ def _strip_volatile(data: dict) -> None:
 def main():
     """CLI entry point: 租戶元資料產生器."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Generate tenant metadata from conf.d/ YAML files",
     )
     parser.add_argument(

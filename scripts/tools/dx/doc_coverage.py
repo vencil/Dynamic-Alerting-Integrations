@@ -12,7 +12,6 @@
 import os
 import re
 import sys
-import argparse
 from pathlib import Path
 from collections import defaultdict
 from typing import Dict, List, Tuple, Set
@@ -30,6 +29,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), "..", "lint"))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _version_patterns import DOCS_TREE_SYMLINK_ALIAS_PATHS  # noqa: E402
 
@@ -517,7 +517,7 @@ class DocCoverageAnalyzer:
 def main():
     """CLI entry point: 文件覆蓋率 Dashboard."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Documentation coverage dashboard"
     )
     parser.add_argument(

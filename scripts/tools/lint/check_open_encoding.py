@@ -175,7 +175,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import ast
 import json
 import os
@@ -192,6 +191,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import exit_on_output_write_error, write_repo_artifact  # noqa: E402  (#3981)
 from _lint_helpers import PythonSourceError, parse_python_file  # noqa: E402
 
@@ -738,7 +738,7 @@ _LINE_ENDING_FIX = (
 @exit_on_output_write_error
 def main() -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Text-I/O hygiene: flag open() / subprocess text mode without "
                     "encoding=, and text writes without a literal newline=.",
     )

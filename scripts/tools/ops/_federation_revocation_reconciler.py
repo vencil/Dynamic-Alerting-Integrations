@@ -44,7 +44,6 @@ Design notes (ADR-028 §考慮過的替代方案):
 """
 from __future__ import annotations
 
-import argparse
 import base64
 import dataclasses
 import http.client
@@ -824,7 +823,8 @@ def _serve_forever(cfg: Config, metrics: Metrics, clock=time.time) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Federation revocation reconciler (ADR-028 detection design, #924).")
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    p = ToolArgumentParser(description="Federation revocation reconciler (ADR-028 detection design, #924).")
     # #3528: judged at parse time, so an unusable URL is exit 2 at start —
     # not a reconcile loop that fails every interval.
     p.add_argument("--victorialogs-url", type=url_type(empty="refuse"),

@@ -61,6 +61,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 # scripts/tools/ is enumerated too and this file IS under that contract
 # (--help → 0, unknown flag → 2).
 from _lib_exitcodes import EXIT_CALLER_ERROR, Report, encode_json  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_consumer_read import absolute_reader_binaries  # noqa: E402  (#3424)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -1113,7 +1114,7 @@ def _generate_diff_report(failed_checks: dict, tools_dir: Path,
 def main():
     """CLI entry point: Unified validation entry point for all documentation and config validation tools."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Unified validation for documentation and configuration.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,

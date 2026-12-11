@@ -27,7 +27,6 @@ Usage:
   - da-guard（映像內建）
   - Prometheus Query API 可達（health check 模式）
 """
-import argparse
 import contextlib
 import os
 import sys
@@ -59,6 +58,7 @@ from _lib_io import write_operator_output_or_die  # noqa: E402  (#3107 ③b)
 from _lib_validation import operator_file_type  # noqa: E402  (#3107 ③b)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report, json_file_text)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_consumer_read import binary_data_bytes  # noqa: E402  (#3461: the one binaryData decode)
 import _lib_parse_cache  # noqa: E402  (#1525: exit_on_parse_tree_error)
 import _lib_parse_tree  # noqa: E402  (ADR-036 §7 step 9: Go classes the key names)
@@ -424,7 +424,7 @@ def batch_exit_code(results, environment_errors=()) -> int:
 @_lib_parse_cache.exit_on_parse_tree_error
 def main():
     """CLI entry point: Post-cutover multi-tenant health report."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Post-cutover multi-tenant health report",
     )
     parser.add_argument(

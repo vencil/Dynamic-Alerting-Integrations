@@ -24,7 +24,6 @@ Returns JSON: {"alert", "tenant", "state": "firing"|"pending"|"inactive"}
 """
 import os
 import sys
-import argparse
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
@@ -34,6 +33,7 @@ from _lib_python import add_prometheus_arg, prometheus_url  # noqa: E402
 # QueryError (rc 2) — never "inactive".
 from _lib_prometheus import QueryError, prometheus_alerts  # noqa: E402
 from _lib_exitcodes import CallerError, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 
 def check_alert(alert_name, tenant, prom_url) -> Report:
@@ -79,7 +79,7 @@ def check_alert(alert_name, tenant, prom_url) -> Report:
 
 def main():
     """CLI entry point."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Check Prometheus alert state for a specific tenant",
     )
     parser.add_argument("alert_name", help="Alert name (e.g. HighConnectionCount)")

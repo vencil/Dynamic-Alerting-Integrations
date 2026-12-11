@@ -53,6 +53,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import ensure_dir, exit_on_output_write_error, output_write  # noqa: E402  (#1789, #3982)
 from _lib_validation import output_dir_type  # noqa: E402  (#3982)
 from _lib_validation import (  # noqa: E402  (#3457)
@@ -711,7 +712,7 @@ def _die(message: str) -> None:
 @exit_on_output_write_error
 def main() -> None:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Generate synthetic tenant fixtures for benchmark & integration testing.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,

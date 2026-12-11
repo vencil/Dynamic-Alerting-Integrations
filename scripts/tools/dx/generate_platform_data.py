@@ -11,7 +11,6 @@ Usage:
     python3 scripts/tools/dx/generate_platform_data.py --check      # CI 模式（drift 偵測）
     python3 scripts/tools/dx/generate_platform_data.py --dry-run    # 只印出 JSON 不寫檔
 """
-import argparse
 import importlib.util
 import json
 import os
@@ -31,6 +30,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, OutputNotSerializable, Report, encode_json  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: Chart.yaml, read Helm's way)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file,
@@ -922,7 +922,7 @@ def build_platform_data(at: str | None = None, release_charts: bool = False) -> 
 def main():
     """CLI entry point: 共用平台資料產生器."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Generate docs/assets/platform-data.json from source YAML",
     )
     parser.add_argument("--check", action="store_true",

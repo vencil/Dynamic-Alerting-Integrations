@@ -14,7 +14,6 @@ minor 版本，觸發「知識退火」review（固化 / 標記已自動化 / �
   python scripts/tools/lint/check_playbook_freshness.py --check   # CI 模式
 """
 
-import argparse
 import re
 import sys
 from pathlib import Path
@@ -29,6 +28,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 
 # Playbook 檔案清單（相對於 repo root）
@@ -155,7 +155,7 @@ def scan_ll_entries(filepath: Path, current: Tuple[int, int, int]) -> list:
 
 def main() -> None:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="檢查 Playbook verified-at-version 是否需要知識退火"
     )
     parser.add_argument(

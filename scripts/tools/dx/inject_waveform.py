@@ -66,7 +66,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import http.client
 import importlib.util
 import json
@@ -84,6 +83,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 import _waveform_lib as wf  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report, encode_json  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import OutputWriteError, safe_label  # noqa: E402  (#1789; #3276)
 from _lib_io import write_operator_output  # noqa: E402  (#3107 ④)
 from _lib_label import peer_text  # noqa: E402  (#4626)
@@ -651,7 +651,7 @@ def _print_human(report: dict) -> None:
 
 def main() -> "int | Report":
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="fault-waveform 注入執行器（ADR-030）：pack → 編譯 → 注入隔離 "
                     "vmsingle → vmalert -replay 候選規則 → per-signature 開火紀錄"
                     "（PR-3 catch-rate 原料；不算 catch-rate、不做 temporal-match）")

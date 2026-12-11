@@ -91,6 +91,7 @@ from _grar_merge import (  # noqa: E402
 from _lib_python import detect_cli_lang  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR, CallerError, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402
@@ -1390,7 +1391,7 @@ def main(argv: list[str] | None = None) -> int | Report:
     def _h(key: str) -> str:
         return _HELP[key].get(lang, _HELP[key]["en"])
 
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Routing merge pipeline debugger (ADR-007)",
     )
     # #3751: a conf.d with no config file is explained as one with no

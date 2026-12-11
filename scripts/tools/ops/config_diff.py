@@ -61,6 +61,7 @@ import _lib_parse_tree  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, die_caller_error,
     partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _threshold_alerts import alerts_for_key  # noqa: E402
 import _render_diff as rd  # noqa: E402
 
@@ -1697,7 +1698,7 @@ def now_at():
 
 def build_parser():
     """Build CLI argument parser."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Compare what two conf.d/ directories render to — "
                     "per-tenant blast radius report",
         formatter_class=argparse.RawDescriptionHelpFormatter,

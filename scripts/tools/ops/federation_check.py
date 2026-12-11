@@ -24,7 +24,6 @@ Usage:
   python3 federation_check.py central --prometheus http://central:9090 --json
 """
 
-import argparse
 import os
 import sys
 import urllib.parse
@@ -45,6 +44,7 @@ from _lib_cluster_identity import (  # noqa: E402
     external_labels)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # #4434: the one judgement of `tenant` among the external labels.
 import _lib_metric_sources  # noqa: E402
 
@@ -374,7 +374,7 @@ def format_output(section, checks):
 
 def main():
     """CLI entry point: Multi-cluster federation integration verification."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Multi-cluster federation integration verification",
     )
     parser.add_argument(

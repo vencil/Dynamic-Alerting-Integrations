@@ -28,7 +28,6 @@ Exit codes: 0 全部開著（或沒加 ``--ci``）／1 有違規（``--ci``）�
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -44,6 +43,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "ops"))
 from _lib_exitcodes import EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 from _lib_prometheus import TRANSPORT_ERRORS, transport_error_text  # noqa: E402
@@ -111,7 +111,7 @@ def fetch_issue(n: int, owner: str, repo: str, token: str) -> tuple[int, object]
 
 def main(argv: list[str] | None = None) -> "int | Report":
     try_utf8_stdout()
-    ap = argparse.ArgumentParser(description=i18n_text(
+    ap = ToolArgumentParser(description=i18n_text(
         "斷言 threshold registry 的 blocker／default_exception 都指向本 repo 開著的 issue。",
         "Assert every blocker / default_exception in the threshold registry "
         "points at an open issue of this repository."))

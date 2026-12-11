@@ -23,7 +23,6 @@ missing or unreadable, or a chart's source declares no family.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import sys
@@ -34,6 +33,7 @@ _TOOLS = os.path.join(_THIS_DIR, "..")
 sys.path.insert(0, _TOOLS)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import OutputWriteError, write_repo_artifact  # noqa: E402
 from _lib_validation import detect_cli_lang  # noqa: E402
 import _lib_metric_sources  # noqa: E402
@@ -60,7 +60,7 @@ def render(repo_root: Path) -> str:
 def main() -> int:
     try_utf8_stdout()
     zh = detect_cli_lang() == "zh"
-    parser = argparse.ArgumentParser(description=(
+    parser = ToolArgumentParser(description=(
         "產生 scripts/tools/metric_labels.json：各 chart 的 Go 原始碼宣告的 metric family 與 label（#4387）"
         if zh else __doc__.splitlines()[0]))
     parser.add_argument("--check", action="store_true",

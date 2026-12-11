@@ -68,6 +68,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # #3981: sync_schema's reader and writer of generated targets — the output
 # entries from `_lib_output`, which does not load `_lib_constants` (a target).
 from sync_schema import (  # noqa: E402
@@ -582,7 +583,7 @@ def run(root, update):
 
 def main(argv=None):
     """CLI entry point: generate (--update) or check (--check) the copies."""
-    parser = argparse.ArgumentParser(description=__doc__,
+    parser = ToolArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", default=None,
                         help="repository root (default: the repository this script is in)")

@@ -27,7 +27,6 @@ Exit codes follow the dev-rules #13 convention: 0 clean, 1 violation,
 """
 from __future__ import annotations
 
-import argparse
 import os
 import pathlib
 import re
@@ -47,6 +46,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_OK,
     EXIT_VIOLATION,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
 PIN = REPO / ".github" / "bench-reference.yaml"
@@ -89,7 +89,7 @@ def main() -> int:
     # being silently ignored — tests/shared/test_tool_exit_codes.py asserts
     # exactly that, and a lint that ignores its own argv is a lint whose
     # invocation nobody can trust.
-    argparse.ArgumentParser(
+    ToolArgumentParser(
         description="Fail if the literal workload-closure helper lists in "
         ".github/workflows/bench-workload-effect.yaml disagree with their SSOT "
         "in .github/bench-reference.yaml."

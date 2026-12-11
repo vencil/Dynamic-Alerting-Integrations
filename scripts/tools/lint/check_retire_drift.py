@@ -95,7 +95,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -109,6 +108,7 @@ except Exception:  # pragma: no cover - compat shim optional
     def try_utf8_stdout() -> None:  # type: ignore
         pass
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import exit_on_yaml_file_error  # noqa: E402
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 from _lib_io import YamlFileError, safe_label  # noqa: E402
@@ -273,7 +273,7 @@ def evaluate(config_dir: Path, helm_dir: Path, namespaces_file: Path,
 def main() -> "int | Report":
     """CLI entry point: RETIRE-ordering conf.d↔K8s drift gate (#869)."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Forbid de-provisioning a K8s exporter target while its conf.d "
         "_expected_exporters declaration remains (#869 false-positive guard)."
     )

@@ -32,7 +32,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from pathlib import Path
@@ -222,7 +221,8 @@ def check() -> int:
 
 @exit_on_output_write_error
 def main() -> int:
-    ap = argparse.ArgumentParser(description=i18n_text(
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    ap = ToolArgumentParser(description=i18n_text(
         "以百分比渲染的 annotation（humanizePercentage、}}% 或 printf 的 %%）必須有一個 "
         "exp_alerts 非空的測試，在 exp_annotations 逐字寫出同一個 key 的渲染結果（#978）。"
         "既有缺口列在 tests/rulepacks/percent_render_baseline.yaml，雙向比對。",

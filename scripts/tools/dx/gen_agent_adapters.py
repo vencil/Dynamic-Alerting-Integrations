@@ -91,6 +91,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_OK,
     EXIT_VIOLATION,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, check_repo_artifact, exit_on_output_write_error,
     write_repo_artifacts)
@@ -596,7 +597,7 @@ def _remove(remove, path):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=("Project the neutral .agents/ SSOT into the per-vendor "
                      "adapter files (.claude/**), and refresh the AGENTS.md "
                      "skill index."),
