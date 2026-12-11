@@ -54,7 +54,7 @@ const CICD_THRESHOLD_EXPORTER_CHART_VERSION = '2.9.0';
 // GitHub apply job installs. Not derived here: section 7 of
 // tests/ops/test_generated_ci_artifacts.py compares this preview to the CLI's
 // output byte for byte, so a drift between the two reds there.
-const CICD_HELM_VERSION = '4.3.2';
+const CICD_HELM_VERSION = '4.3.3';
 
 // SETUP_HELM_ACTION in scripts/tools/ops/init_project.py — the action that
 // installs it. Kept equal to the CLI by the same byte-for-byte comparison.
