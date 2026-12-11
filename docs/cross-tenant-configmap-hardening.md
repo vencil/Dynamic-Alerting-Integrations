@@ -115,37 +115,9 @@ rules:
   #   - apps/deployments 對 federation-gateway / vector / tenant-api 的 patch / update
 ```
 
-**`patch-config` apply 需要的權限（不屬於上面的基線）**：`da-tools patch-config` 寫入後會逐 pod 向 threshold-exporter 驗收（#1950），所以跑它的身分除了 `threshold-config` 的 `get` / `patch` 之外，還要在 exporter 所在 namespace 有下面兩條。它改的是**跨租戶**的 `threshold-config`，本來就不是上面那個 operator 該做的事——這是平台管理員（break-glass）的身分，另開 Role 綁給那個身分，不要併進 `tenant-operator-baseline`。
-
-```yaml
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["list"]            # 以 -l app=threshold-exporter 找出每個 exporter pod
-  - apiGroups: [""]
-    resources: ["pods/proxy"]
-    verbs: ["get"]             # kubectl get --raw …/pods/<pod>:<port>/proxy/{metrics,api/v1/config}
-```
-
-- **為什麼是 `pods/proxy` 而不是 port-forward**：`create pods/portforward` 是 §2.1 第四條要拒絕的 runtime 旁路（§2.3 腳本斷言它為 `no`）；Service 走負載均衡，驗不到每一個 pod。
-- **範圍**：只用 GET。但 pod 名稱是生成的，`resourceNames` 縮不到 exporter ⇒ 這條等於能對該 namespace **每個 pod 的每個 port** 發 GET，包含平常由 sidecar（例如認證 proxy）擋在前面的 container port。RBAC 無法把它縮到 exporter pod，所以只把這兩條綁給執行 apply 的那個身分，並且用 exporter 所在 namespace 的 Role＋RoleBinding（不要 ClusterRole／ClusterRoleBinding）；要更窄，就把 exporter 放在自己的 namespace 並用 `--exporter-namespace` 指過去。
-- §2.3 的腳本對 `pods/proxy` **不做任何斷言**（不要求有、也不要求沒有）；授予與否由導入者決定。
+`da-tools patch-config` 自 [#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477) 起只改本機 conf.d、不連叢集，不再需要 `list pods`／`get pods/proxy`；先前為它授予的這兩條可以收回。§2.3 的腳本對 `pods/proxy` 不做任何斷言，授予與否由導入者決定。
 
 > **驗收方式不是讀這份 YAML，而是查有效權限**——因為權限是所有綁定的聯集，光看單一 Role 無法保證別處沒補上危險 grant。用 §2.3 的腳本對**活叢集**驗證。
-
-#### NetworkPolicy 要放行 apiserver
-
-`pods/proxy` 的連線是 **apiserver 撥進 pod**，不是從哪個 pod 來。exporter 的 NetworkPolicy 收緊來源時（threshold-exporter chart 的 `networkPolicy.allowExternal: false` 只放行 scraper 的 pod），這條連線多半不在放行之列（例外是 apiserver 從 pod 所在節點連入，NetworkPolicy 一律放行），patch-config 就讀不到 pod：寫入前讀不到時 rc 4、什麼都沒寫，寫入後讀不到時嘗試回滾（回滾失敗、或已被別人改過而不回滾時結束碼不同，見 [CLI 參考〈patch-config〉](cli-reference.md#patch-config)）。讀不到時 patch-config 會依錯誤內容提示可能的原因（工具讀不到 policy，只能說「可能」）。
-
-收緊之後要驗證，用 patch-config 寫入前讀的同一條路徑，唯讀、不寫任何東西（apply 一個等於現值的值是 no-op，不會讀 pod，驗不到）：
-
-```bash
-kubectl get --raw /api/v1/namespaces/<exporter-ns>/pods/<pod>:<port>/proxy/api/v1/config/identity
-```
-
-怎麼放行 apiserver 取決於 CNI，chart 沒有對應欄位，本文也不抄範本：
-
-- Kubernetes NetworkPolicy 對 ingress 只保證放行 pod 所在節點來的連線，見 [The two sorts of pod isolation](https://kubernetes.io/docs/concepts/services-networking/network-policies/#the-two-sorts-of-pod-isolation)；apiserver 不在那個節點上時要另外放行：控制平面在叢集外時可用 `ipBlock` 寫它的位址，否則用 CNI 自己的機制。
-- Cilium：用 `fromEntities: [kube-apiserver]`，見 [Entities based](https://docs.cilium.io/en/stable/security/policy/layer3/#entities-based)；Cilium 註明這個 entity 在某些發行版（例如 AKS、GKE）對 ingress 可能不生效，那裡 apiserver 經工作節點連入，要照同一頁的說明改用節點的身分；apiserver 跑在叢集節點上時（自架控制平面），預設設定下 CIDR／`ipBlock` 選不到叢集內的節點，所以選不到它，見 [Selecting pods or nodes with CIDR / ipBlock](https://docs.cilium.io/en/stable/security/policy/layer3/#cidr-select-nodes)。
 
 ### 2.3 驗證腳本 `scripts/ops/verify_operator_rbac.sh`
 

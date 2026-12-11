@@ -43,7 +43,7 @@ lang: zh
 | 2 | Helm field-manager conflict | 見 [Windows-MCP Playbook → Helm 防衝突](windows-mcp-playbook.md#helm-upgrade-防衝突) |
 | 3 | ConfigMap volume 更新延遲 30-90s | hot-reload 驗證需等 45+ 秒 |
 | 4 | Metrics label 順序 (`component,metric,severity,tenant`) | grep 用 `metric=.*tenant=`，不要反過來 |
-| 5 | 手動改值／demo 殘留值 | 測試前用 `patch_config.py` 恢復預設，負載測試用 `make load-cleanup` |
+| 5 | 手動改值／demo 殘留值 | 測試前把 conf.d 改回並重新部署（或 `kubectl patch configmap`）恢復預設，負載測試用 `make load-cleanup` |
 
 ## Projected Volume 架構
 
@@ -202,7 +202,6 @@ da-tools Python 工具與 Go binary（da-guard / da-parser）共用同一 exit-c
 
 **認可例外**（非 0/1/2 純式）——改動須連帶遷移文件 + CHANGELOG：
 - `diag_pr_ci.py`：`0/1/2/3`，exit 3 = `EXIT_NETWORK_BLOCKED`（api.github.com 不可達 → 換 host），[windows-mcp-playbook](windows-mcp-playbook.md) trap #64 載明。
-- `patch_config.py` apply：`1` = 寫後驗收失敗（已回滾），另有 ≥3 的結束碼區分寫入前後的其他結果，對照表在 [cli-reference](../cli-reference.md) §patch-config（#1950）。
 - bad-flag-exit-2 gate 的 2 個豁免（`check_aria_references.py` / `axe_lite_static.py`）：positional-path CLI，未知 flag 被當路徑 → uncaught FileNotFoundError → crash（[#3090](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3090) 前是 exit 1，之後經 `_lib_exitcodes` 的 crash hook 是 exit 2，但仍是 traceback 而非拒絕 flag）；於 `INVALID_ARG_EXIT2_EXEMPT` 明文列管。
 
 ## Performance Benchmark

@@ -250,6 +250,10 @@ TOOLS: dict[str, Tool] = {
     "cutover_tenant": Tool((_PY, _T + "ops/cutover_tenant.py", "--readiness-json",
                             "{cell}/ready.json", "--tenant", "a", "--config-dir", "{conf}",
                             "--dry-run"), prep=_cutover_readiness),
+    # A preview (#4477): the conf.d is read and the edit judged (`da-guard
+    # write --dry-run`), nothing written.
+    "patch_config": Tool((_PY, _T + "ops/patch_config.py", "--config-dir", "{conf}", "--diff",
+                          "a", "mysql_connection_usage_percent", "90")),
     "explain_keys": Tool((_PY, _T + "ops/explain_keys.py", "--config-dir", "{conf}")),
     "migrate_builtin_defaults": Tool((_PY, _T + "ops/migrate_builtin_defaults.py",
                                       "--config-dir", "{conf}")),
@@ -348,7 +352,6 @@ NOT_IN_MATRIX: dict[str, str] = {
                                     "it as a tree through the shared exit (#1525), but needs a cluster "
                                     "and a live Prometheus; tests/ops/test_batch_diagnose.py holds "
                                     "its refusal"),
-    "tools/ops/patch_config.py": "reads a ConfigMap through kubectl (flat keys), not a conf.d tree",
     "tools/ops/diagnose.py": ("reads conf.d, but needs a live Prometheus: without one it exits 2 "
                               "whatever the tree (a precondition the sandbox does not provide)"),
     "tools/ops/byo_check.py": "queries a live Prometheus / Alertmanager; takes no conf.d operand",

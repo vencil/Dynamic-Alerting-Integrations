@@ -241,13 +241,13 @@ Dynamic Alerting provides Normal / Silent / Maintenance three-state operational 
 Common operations:
 
 ```bash
-# 1. Enable silent mode (during maintenance): positional <tenant> <key> <value>; the key is _silent_mode
-#    Patches the ConfigMap directly via hot-reload, bypassing GitOps; waits for every exporter pod to reload and verifies, rolling back otherwise (exit codes: cli-reference §patch-config)
-#    ⚠️ A key starting with `_` is checked only for other tenants and parse failures: this tenant's own series changes are just listed on stderr, so a mistake (a wrong `_profile`, say) is not rolled back automatically
-#    ⚠️ Replace expires with this maintenance window's end (a future RFC3339 UTC time); 2099 is only a stand-in so the line works as pasted
-da-tools patch-config db-product-01 _silent_mode '{target: all, expires: "2099-12-31T23:59:59Z"}'
-#    If no expiry is needed, use a scalar instead: warning / critical / all (never ends on its own; clear it manually)
-#    da-tools patch-config db-product-01 _silent_mode warning
+# 1. Enable silent mode (during maintenance): change it in a conf.d checkout, review with git diff, commit, then deploy the tree
+#    patch-config edits a local conf.d and does not touch the cluster (cli-reference §patch-config); its value is always the
+#    command-line string, so only a scalar works: warning / critical / all (never ends on its own; clear it manually)
+da-tools patch-config db-product-01 _silent_mode all --config-dir conf.d/
+#    To have it end on its own, write the mapping in the tenant file directly (patch-config cannot write a mapping):
+#      _silent_mode: {target: all, expires: "2099-12-31T23:59:59Z"}
+#    ⚠️ Replace expires with this maintenance window's end (a future RFC3339 UTC time); 2099 is only a stand-in
 
 # 2. Verify current mode (after the exporter reloads and Prometheus scrapes; returns maintenance if the tenant is also in maintenance)
 da-tools diagnose db-product-01
@@ -255,7 +255,7 @@ da-tools diagnose db-product-01
 # the operational_mode field appears only when an active maintenance or silence is found)
 
 # 3. Maintenance done: clear silent mode early
-da-tools patch-config db-product-01 _silent_mode disable
+da-tools patch-config db-product-01 _silent_mode disable --config-dir conf.d/
 ```
 
 ⚠️ `expires` must be a full RFC3339 timestamp (with `T` and a zone, e.g. `2099-12-31T23:59:59Z`; quoting it is recommended). When the exporter cannot parse it, it logs a WARN (on every scrape) and **ignores the whole setting** — nothing is silenced and alerts keep notifying ([#2000](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2000)); always confirm with the `diagnose` in step 2 above that the tenant really entered silent mode. Common parse failures: a quoted date with no time (`"2099-12-31"`), or a space between date and time (`2099-12-31 23:59:59+00:00`). If `expires` is already in the past, the silence counts as expired as soon as it is written: nothing is muted, and a `da_config_event{event="silence_expired"}` event is emitted instead. Keep a space after `target:`; the JSON form (`{"target": …}`) is not recognized.

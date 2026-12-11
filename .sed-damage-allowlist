@@ -303,3 +303,12 @@ tests/ops/test_migrate_ast.py
 tests/ops/test_migrate_v3.py
 # #4212: the projection gate retired; the fragment keeps only the tenant-api `state show/restore --from` fix.
 changelog.d/4164-projection-gate-reads-tenant-api.md
+
+# #4477 (ADR-042 item 8): patch_config.py rewritten from a live-cluster
+# editor (apply, per-pod verification, rollback) to a local conf.d editor;
+# 1847 → ~420 lines. The removed behaviour is gone, not moved. Genuine
+# rewrite, not damage.
+scripts/tools/ops/patch_config.py
+# #4477: its test file, rewritten with it (61 KB → 13 KB); the cluster
+# verification and rollback tests went with the behaviour.
+tests/ops/test_patch_config.py

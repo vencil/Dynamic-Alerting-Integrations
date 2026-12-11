@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-06
-updated_at: 2026-12-10
+updated_at: 2026-12-11
 ---
 
 # ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定
@@ -18,7 +18,7 @@ updated_at: 2026-12-10
 
 ## 狀態
 
-✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。2026-12-09 修訂：Vector 的 log-projection 產生器不掛載切片，改經 exporter chart 建的索引 ConfigMap 讀取（見第 5 點）；舊切片不以天數寬限再由部署步驟刪除，改掛在掛載它的 ReplicaSet 下、由 Kubernetes 的垃圾回收移除（見第 7 點）。2026-12-10 修訂：讀取者讀 exporter 的 Deployment 掛載的清單，不依 label 列出切片（見第 8 點）。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init --deploy helm` 產生的管線改以切片部署；Vector 的 log-projection 經索引讀切片；舊切片由垃圾回收移除；assembler 給切片加上下面 Argo CD、Flux 一段的 sync-wave、prune 與 compare annotation；`batch_diagnose` 讀 Deployment 掛載的清單；`--deploy kustomize` 的 base 還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
+✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。2026-12-09 修訂：Vector 的 log-projection 產生器不掛載切片，改經 exporter chart 建的索引 ConfigMap 讀取（見第 5 點）；舊切片不以天數寬限再由部署步驟刪除，改掛在掛載它的 ReplicaSet 下、由 Kubernetes 的垃圾回收移除（見第 7 點）。2026-12-10 修訂：讀取者讀 exporter 的 Deployment 掛載的清單，不依 label 列出切片（見第 8 點）。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init --deploy helm` 產生的管線改以切片部署；Vector 的 log-projection 經索引讀切片；舊切片由垃圾回收移除；assembler 給切片加上下面 Argo CD、Flux 一段的 sync-wave、prune 與 compare annotation；`batch_diagnose` 讀 Deployment 掛載的清單；`patch-config` 改成修改本機 conf.d 的檔案、不再連叢集；`--deploy kustomize` 的 base 還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
 
 ## 決策
 

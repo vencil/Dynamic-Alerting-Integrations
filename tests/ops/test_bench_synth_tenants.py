@@ -26,7 +26,6 @@ _spec = importlib.util.spec_from_file_location("bench_synth_tenants", SCRIPT)
 bst = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(bst)
 
-import patch_config as pc  # noqa: E402  (tests/conftest.py puts ops/ on sys.path)
 
 
 def _cm(**data):
@@ -46,12 +45,13 @@ def test_one_key_per_tenant_and_the_key_stem_is_the_tenant():
         assert list(doc["tenants"]) == [key[:-len(".yaml")]]
 
 
-def test_injected_keys_are_located_by_the_patch_config_locator():
-    """Stem-based readers and the content-based locator agree on every key."""
+def test_injected_keys_are_declared_where_their_stem_says():
+    """Stem-based readers and the content-based reading agree on every key."""
     cm = _cm(**{"_defaults.yaml": "defaults: {}"}, **bst.build_synth_carriers(4))
+    declared = bst.tenant_declarations(cm)
     for i in range(4):
         name = bst.synth_tenant_name(i)
-        assert pc.locate_tenant_key(cm, name) == f"{name}.yaml"
+        assert declared[name] == {f"{name}.yaml"}
 
 
 def test_clean_configmap_has_no_conflicts():
@@ -76,8 +76,25 @@ def test_stale_thresholds_yaml_declaring_synth_tenants_is_a_conflict():
 
 def test_unparseable_carrier_refuses_injection():
     cm = _cm(**{"_defaults.yaml": "defaults: {}", "broken.yaml": "a: [\n"})
-    with pytest.raises(pc.ConfigMapShapeError):
+    with pytest.raises(bst.ConfigMapShapeError):
         bst.injection_conflicts(cm, ["synth-0000.yaml"])
+
+
+def test_keys_that_differ_only_in_case_refuse_injection():
+    """On a case-insensitive filesystem the two keys would be one scratch
+    file, and the tenant set would come from a ConfigMap that does not exist."""
+    cm = _cm(**{"_defaults.yaml": "defaults: {}", "db-a.yaml": "tenants:\n  db-a: {}\n",
+                "DB-A.yaml": "tenants:\n  db-b: {}\n"})
+    with pytest.raises(bst.ConfigMapShapeError, match="differ only in case"):
+        bst.tenant_declarations(cm)
+
+
+def test_a_lone_surrogate_is_judged_not_a_crash():
+    """A value carrying a lone surrogate (JSON `\\udcXX`) is written as its
+    bytes for parse-tree to judge: a named refusal, not UnicodeEncodeError."""
+    cm = _cm(**{"_defaults.yaml": "defaults: {}", "x.yaml": "tenants:\n  db-\udc80: {}\n"})
+    with pytest.raises(bst.ConfigMapShapeError, match="x.yaml"):
+        bst.tenant_declarations(cm)
 
 
 def test_cleanup_patch_nulls_exactly_the_injected_keys():

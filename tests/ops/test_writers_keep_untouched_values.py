@@ -3,7 +3,7 @@
 as the exporter read them (#2220).
 
 `deprecate_rule --execute` (Step 1 `_defaults.yaml` carriers, Step 2 tenant
-files) and `patch_config` (`_patch_carrier`, legacy and multi-file) delete or
+files) and `patch_config` (the tenant's file of a local conf.d) delete or
 set ONE key of a file. Through `safe_load` + `safe_dump` every other unquoted
 value was retyped on the way: `010` → `8`, `12:30` → `750`, `0x1F` → `31`,
 `yes` → `true`, `2099-01-01T00:00:00Z` → `2099-01-01 00:00:00+00:00` — and
@@ -22,7 +22,7 @@ scalar as a string — would quote them, and the exporter then refuses the
 whole file (`parse_failed`, which `load_served_values` raises on).
 
 No `go` → skip with the reason; `VIBE_REQUIRE_GO=1` (CI's python-tests-run)
-makes a missing `go` a failure instead, as in `test_patch_config_exporter`.
+makes a missing `go` a failure instead.
 """
 from __future__ import annotations
 
@@ -55,8 +55,7 @@ needs_go = pytest.mark.skipif(
 
 # ── the tree ─────────────────────────────────────────────────────────────
 #
-# One tenant per file, so patch_config's multi-file mode (one tenant per
-# key) can rewrite each. Every tenant carries `mysql_slave_lag`, so
+# One tenant per file, so patch_config rewrites one file per tenant. Every tenant carries `mysql_slave_lag`, so
 # deprecate_rule's Step 2 rewrites every file.
 
 _DEFAULTS = """\
@@ -130,12 +129,6 @@ def _multi_file() -> dict[str, str]:
     files = {"_defaults.yaml": _DEFAULTS}
     files.update({f"{tid}.yaml": _tenant_text(tid) for tid in _TENANT_BODIES})
     return files
-
-
-def _legacy() -> dict[str, str]:
-    tenants = "".join(_tenant_text(tid)[len("tenants:\n"):]
-                      for tid in _TENANT_BODIES)
-    return {"config.yaml": _DEFAULTS + "tenants:\n" + tenants}
 
 
 def _write_tree(root: Path, files: dict[str, str]) -> Path:
@@ -226,61 +219,36 @@ def test_deprecate_rule_changes_only_the_deprecated_key(tmp_path, da_guard):
         assert line in after_text["_defaults.yaml"], after_text["_defaults.yaml"]
 
 
-# ── patch_config (_patch_carrier) ────────────────────────────────────────
+# ── patch_config (a local conf.d since #4477) ────────────────────────────
 
-def _patched(files: dict[str, str], mode: str, tid: str, key: str,
+def _patched(tmp_path: Path, files: dict[str, str], tid: str, key: str,
              value: str) -> dict[str, str]:
-    cm = {"metadata": {"resourceVersion": "1"}, "data": dict(files)}
-    assert pc.detect_mode(cm) == mode
-    patch = pc.build_patch(cm, mode, tid, key, value)
-    assert patch is not None
-    return {**files, **patch["data"]}
-
-
-def _as_confd(files: dict[str, str]) -> dict[str, str]:
-    """The tree da-guard is pointed at. Multi-file: the keys as they are.
-    Legacy: da-guard has no single-file mode, and in a directory the
-    exporter ignores a tenant file's `defaults:` — so the ONE written
-    `config.yaml` is cut, as text (nothing re-serialised), at its top-level
-    `tenants:` line: the part above becomes `_defaults.yaml`, the rest the
-    tenant file. Single-file mode reads those same two parts as one config;
-    every byte the rewrite produced is decoded by the exporter."""
-    if set(files) != {"config.yaml"}:
-        return files
-    text = files["config.yaml"]
-    head, sep, tail = text.partition("\ntenants:\n")
-    assert sep and "\ntenants:" not in tail, text
-    return {"_defaults.yaml": head + "\n", "config.yaml": "tenants:\n" + tail}
+    """*files* as a conf.d under *tmp_path*, *tid*'s *key* patched to
+    *value* by patch-config in place: every file's text after."""
+    root = _write_tree(tmp_path / "patched", files)
+    doc = pc.patch(str(root), tid, key, value, dry_run=False)
+    assert doc["written"], doc
+    return {name: (root / name).read_text(encoding="utf-8") for name in files}
 
 
 @needs_go
 @pytest.mark.parametrize("tid", sorted(_TENANT_BODIES))
-@pytest.mark.parametrize("layout", ["multi-file", "legacy"])
-def test_patch_config_changes_only_the_patched_key(tmp_path, da_guard,
-                                                   layout, tid):
-    files = _multi_file() if layout == "multi-file" else _legacy()
-    # #3832: patch_config judges a legacy `config.yaml` as a tree with no
-    # root carrier (its `defaults:` is no root platform file there), so the
-    # patched key is one the built-in layer arms — read in such a tree too.
-    key = "mysql_threads_running" if layout == "multi-file" else "container_memory"
-    before = _served(_write_tree(tmp_path / "before", _as_confd(files)),
-                     da_guard)
-    written = _patched(files, layout, tid, key, "50")
-    after = _served(_write_tree(tmp_path / "after", _as_confd(written)),
-                    da_guard)
+def test_patch_config_changes_only_the_patched_key(tmp_path, da_guard, da_guard_env, tid):
+    files = _multi_file()
+    key = "mysql_threads_running"
+    before = _served(_write_tree(tmp_path / "before", files), da_guard)
+    written = _patched(tmp_path, files, tid, key, "50")
+    after = _served(_write_tree(tmp_path / "after", written), da_guard)
     assert _changes(_minus(before, key, {tid}),
                     _minus(after, key, {tid})) == []
     assert after[tid][0][key] == 50.0
-    # The rewritten key: what was not patched is written as it was read; the
+    # The rewritten file: what was not patched is written as it was read; the
     # new value is a canonical decimal, so da-guard write writes it as a number
     # (#3206; it was `'50'`, a quoted string, while PyYAML wrote the text).
-    rewritten = "config.yaml" if layout == "legacy" else f"{tid}.yaml"
+    rewritten = f"{tid}.yaml"
     for line in _KEPT_LINES[tid]:
         assert line in written[rewritten], written[rewritten]
     assert f"{key}: 50\n" in written[rewritten], written[rewritten]
-    if layout == "legacy":
-        for line in ("mysql_threads_running: 010", "max_metrics_per_tenant: 500"):
-            assert line in written["config.yaml"], written["config.yaml"]
 
 
 # ── a file the non-rewrite read refuses is not rewritten either ──────────
@@ -331,73 +299,41 @@ def test_deprecate_rule_does_not_rewrite_a_file_its_scan_cannot_read(
 
 
 @pytest.mark.parametrize("bad", _UNREADABLE)
-@pytest.mark.parametrize("layout", ["multi-file", "legacy"])
-def test_patch_config_refuses_a_key_its_reader_cannot_construct(layout, bad):
-    """Run in a FRESH interpreter: `generate_crd_schemas` used to register a
-    `!!value` constructor on the global `yaml.SafeLoader` at import, so in a
-    pytest worker that imported it `=` became constructible for every loader
-    and this test went green-then-red by test order. #2335 moved it to a
-    private loader (pinned by `tests/dx/test_generate_crd_schemas.py`); the
-    fresh interpreter stays so that no OTHER process-global import can mask
-    the refusal again."""
-    tenant = _unreadable_tenant(bad)
-    data = ({"_defaults.yaml": "defaults:\n  m: 1\n", "t.yaml": tenant}
-            if layout == "multi-file" else
-            {"config.yaml": "defaults:\n  m: 1\n" + tenant})
-    cm = {"metadata": {"resourceVersion": "1"}, "data": data}
-    script = (
-        "import json, sys\n"
-        "from unittest import mock\n"
-        "import yaml\n"
-        "import patch_config as pc\n"
-        "cm, layout = json.loads(sys.argv[1]), sys.argv[2]\n"
-        "try:\n"
-        "    pc.build_patch(cm, layout, 't1', 'mysql_slave_lag', '5')\n"
-        "    built = 'built'\n"
-        "except pc.ConfigMapShapeError as e:\n"
-        "    built = 'refused: ' + str(e).splitlines()[0]\n"
-        "argv = ['patch_config.py', '--diff', 't1', 'mysql_slave_lag', '5']\n"
-        "with mock.patch('patch_config.run_cmd', return_value=json.dumps(cm)) as run, \\\n"
-        "        mock.patch('sys.argv', argv):\n"
-        "    try:\n"
-        "        import _lib_exitcodes  # #3558: main answers; run() would exit with it\n"
-        "        rc = _lib_exitcodes.emit_result(pc.main()) or 0\n"
-        "    except SystemExit as e:\n"
-        "        rc = e.code\n"
-        "sent = [c.args[0] for c in run.call_args_list if 'patch' in c.args[0]]\n"
-        "print(json.dumps({'built': built, 'rc': rc, 'sent': sent}))\n")
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join(
-        [str(REPO / "scripts" / "tools"), str(REPO / "scripts" / "tools" / "ops")])}
-    p = subprocess.run([sys.executable, "-c", script, json.dumps(cm), layout],
-                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, env=env)
-    got = json.loads(p.stdout.strip().splitlines()[-1])
+def test_patch_config_refuses_a_file_its_reader_cannot_read(tmp_path, bad):
+    """Run as its own process (the CLI), so that no process-global import
+    in this worker can mask the refusal (a `!!value` constructor once
+    registered on the global `yaml.SafeLoader`, #2335)."""
+    root = _write_tree(tmp_path / "conf.d", {"_defaults.yaml": "defaults:\n  m: 1\n",
+                                             "t.yaml": _unreadable_tenant(bad)})
+    before = (root / "t.yaml").read_text(encoding="utf-8")
+    p = subprocess.run([sys.executable, str(Path(pc.__file__).resolve()), "--config-dir",
+                        str(root), "t1", "mysql_slave_lag", "5"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=60)
     # ADR-036 §2 (#2906): the read is parse-tree's. yaml.v3 reads `=` as a
     # string, and the rewrite is da-guard write's (#3206), so the key is
     # patched (it was refused while PyYAML, which cannot construct `=`,
-    # produced the text); `--diff` sends nothing either way. A plain `<<`
-    # value is outside parse-tree's closed list (tag_not_allowed): the key is
-    # unreadable, refused.
+    # produced the text). A plain `<<` value is outside parse-tree's closed
+    # list (tag_not_allowed): the tree is refused, nothing written.
     if bad == "=":
-        assert got == {"built": "built", "rc": 0, "sent": []}, (got, p.stderr)
+        assert p.returncode == 0, p.stdout + p.stderr
+        assert "mysql_slave_lag: 5" in (root / "t.yaml").read_text(encoding="utf-8")
         return
-    assert got["built"].startswith("refused: ") and "tag_not_allowed" in got["built"], (
-        got, p.stderr)
-    assert got["rc"] == 2 and got["sent"] == [], got
+    assert p.returncode == 2 and "tag_not_allowed" in p.stderr, p.stdout + p.stderr
+    assert (root / "t.yaml").read_text(encoding="utf-8") == before
 
 
-def test_patch_config_writes_a_typed_severity_value_as_a_string():
+def test_patch_config_writes_a_typed_severity_value_as_a_string(tmp_path, da_guard_env):
     """`70:critical` typed on the CLI is not canonical decimal: it goes to
     da-guard write as a string and is written double-quoted (#3206; PyYAML
-    wrote it plain), and reads back as that same string."""
-    written = _patched(_multi_file(), "multi-file", "t-clock",
-                       "mysql_connections", "70:critical")
+    wrote it plain), and reads back as that same string — typed again, it
+    is a no-op."""
+    written = _patched(tmp_path, _multi_file(), "t-clock", "mysql_connections", "70:critical")
     assert 'mysql_connections: "70:critical"\n' in written["t-clock.yaml"]
     assert "mysql_slave_lag: 20\n" in written["t-clock.yaml"]
-    cm = {"data": written}
-    assert pc.tenant_block(cm, "t-clock")[1]["mysql_connections"] == {
-        "text": "70:critical", "tag": "!!str", "value": "70:critical"}
-    assert pc.build_patch(cm, "multi-file", "t-clock", "mysql_connections",
-                          "70:critical") is None
+    again = pc.patch(str(tmp_path / "patched"), "t-clock", "mysql_connections",
+                     "70:critical", dry_run=False)
+    assert (again["changed"], again["status"]) == (False, "no-op"), again
 
 
 def test_deprecate_rule_still_names_a_scalar_defaults_by_its_yaml_type(tmp_path):

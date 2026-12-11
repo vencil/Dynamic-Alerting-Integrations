@@ -95,7 +95,7 @@ docker run --rm \
 | **Validate** | Platform（custom rules 含 Domain） | Commit / PR 前驗 schema、routing、cardinality、policy | `validate-config`、`guard`、`evaluate-policy`、`opa-evaluate`、`lint`、`analyze-gaps`、`config-diff`、`drift-detect` |
 | **Cutover** | Platform | Shadow Monitoring → 正式切換 | `validate`、`shadow-verify`、`backtest`、`cutover` |
 | **Operate** | Platform（自己租戶含 Tenant） | 日常健康檢查、噪音治理、容量預測 | `diagnose`、`batch-diagnose`、`check-alert`、`alert-quality`、`alert-correlate`、`cardinality-forecast` |
-| **Tune** | Domain（含 Tenant） | 觀測 baseline、推薦閾值、改 ConfigMap | `baseline`、`threshold-recommend`、`patch-config`、`explain-route`、`explain-keys` |
+| **Tune** | Domain（含 Tenant） | 觀測 baseline、推薦閾值、改 conf.d | `baseline`、`threshold-recommend`、`patch-config`、`explain-route`、`explain-keys` |
 | **GitOps** | Platform | 產生合併後的 Alertmanager 設定、快照比對 | `generate-routes`、`generator-service`、`config-history`、`gitops-check`、`tenant-verify`、`state-reconcile` |
 | **Migrate** | Platform | ConfigMap → Operator CRD、edge/central 拆分 | `migrate-to-operator`、`operator-generate`、`operator-check`、`runtime-audit`、`rule-pack-split`、`rule-pack-diff`、`silencer-drift-check` |
 | **Decommission** | Platform | 下架 tenant、棄用 metric | `offboard`、`deprecate` |
@@ -158,7 +158,7 @@ docker run --rm \
 | `baseline` | 觀測指標 + 閾值建議 | `--tenant <name>` |
 | `threshold-recommend` | 閾值推薦引擎（歷史 P50/P95/P99） | `--config-dir <dir>`（可加 `--tenant <name>`） |
 | `threshold-govern` | 閾值治理報告（#656）：推薦→過濾→列出該調的腐敗閾值（唯讀，不寫入任何東西） | `--config-dir <dir>`（可加 `--min-delta-pct <n>`、`--json`） |
-| `patch-config` | ConfigMap 局部更新（`--diff` 模式預覽） | `<tenant> <metric> <value>` 或 `--diff` |
+| `patch-config` | 本機 conf.d 的單一閾值編輯（`--diff` 模式預覽；不連叢集） | `--config-dir <conf.d> <tenant> <metric> <value>` 或 `--diff` |
 | `explain-route` | 路由 merge pipeline 除錯器（四層展開 + profile） | `--tenant <name>` |
 | `explain-keys` | 逐鍵列出來源、讀取端、判決與 `disable` 的作用；`--assert` 對照預期結果（ADR-038）；需要 da-guard | `--config-dir <dir>` |
 

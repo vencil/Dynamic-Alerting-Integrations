@@ -240,13 +240,13 @@ Dynamic Alerting 提供 Normal / Silent / Maintenance 三態運營模式，均�
 常用操作：
 
 ```bash
-# 1. 啟用靜默模式（維護期間）：位置參數 <tenant> <key> <value>，key 是 _silent_mode
-#    直接 patch ConfigMap、走 hot-reload，不經 GitOps；會等每個 exporter pod reload 並驗收，不合即回滾（結束碼見 cli-reference §patch-config）
-#    ⚠️ `_` 開頭的 key 只驗其他租戶與 parse failure：本租戶 series 的增減只列在 stderr，寫錯（例如 `_profile`）不會自動回滾
-#    ⚠️ 把 expires 換成本次維護的結束時間（未來的 RFC3339 UTC）；2099 只是讓整行照抄也能生效的示意值
-da-tools patch-config db-product-01 _silent_mode '{target: all, expires: "2099-12-31T23:59:59Z"}'
-#    不需要期限時可改用 scalar：warning / critical / all（不會自動結束，須手動解除）
-#    da-tools patch-config db-product-01 _silent_mode warning
+# 1. 啟用靜默模式（維護期間）：在 conf.d 的 checkout 裡改，git diff 檢查、commit，再照部署流程送上叢集
+#    patch-config 只改本機 conf.d、不連叢集（cli-reference §patch-config）；值一律取自命令列字串，
+#    所以只能寫 scalar：warning / critical / all（不會自動結束，須手動解除）
+da-tools patch-config db-product-01 _silent_mode all --config-dir conf.d/
+#    要到期自動結束，直接在租戶檔寫成 mapping（patch-config 寫不了 mapping）：
+#      _silent_mode: {target: all, expires: "2099-12-31T23:59:59Z"}
+#    ⚠️ 把 expires 換成本次維護的結束時間（未來的 RFC3339 UTC）；2099 只是示意值
 
 # 2. 驗證目前模式（等 exporter reload 且 Prometheus scrape 之後；租戶同時在 maintenance 時回 maintenance）
 da-tools diagnose db-product-01
@@ -254,7 +254,7 @@ da-tools diagnose db-product-01
 # 只有查到生效中的維護或靜默時才會出現 operational_mode 這個欄位）
 
 # 3. 維護結束、提前解除靜默
-da-tools patch-config db-product-01 _silent_mode disable
+da-tools patch-config db-product-01 _silent_mode disable --config-dir conf.d/
 ```
 
 ⚠️ `expires` 必須是完整的 RFC3339 時戳（含 `T` 與時區，如 `2099-12-31T23:59:59Z`，建議加引號）。exporter 解析不了時會印 WARN（每次 scrape 都會出現）並**忽略這筆設定**——不會靜音，告警照常通知（[#2000](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2000)）；寫完務必用上方第 2 步的 `diagnose` 確認真的進入 silent。常見的解析失敗：只寫日期且加了引號（`"2099-12-31"`）、日期與時間以空白分隔（`2099-12-31 23:59:59+00:00`）。`expires` 已在過去 ⇒ 寫入後立即視為過期、不靜音，並發出 `da_config_event{event="silence_expired"}` 事件。`target:` 冒號後要留空白；JSON 寫法（`{"target": …}`）不會被認得。

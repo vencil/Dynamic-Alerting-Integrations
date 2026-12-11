@@ -514,10 +514,9 @@ def main():
     # actually has — but "可直接執行" was still not true of it, so the
     # prerequisite is stated rather than implied.
     print(f"（`da-tools` 的取得方式見 {DOCS_INSTALL_URL}）")
-    print("⛔ patch-config 改的是叢集裡的 ConfigMap，需要 kubectl 與叢集存取權，"
-          "而 da-tools 映像本身不含 kubectl。")
-    print("   走 GitOps 的話請直接把下面的值寫進你 repo 的 conf.d/<tenant>.yaml，"
-          "再 commit。\n")
+    print("⛔ patch-config 改的是你本機的 conf.d（--config-dir 指向你 repo 的 conf.d/），"
+          "不連叢集。")
+    print("   寫完用 git diff 檢查、commit，再照你的部署流程把 conf.d 送上叢集。\n")
 
     for key, info in metrics.items():
         suggestion = suggest_threshold(all_stats[key], key)
@@ -535,9 +534,9 @@ def main():
                 print(f"  #   no tenant threshold key for this one: {info['no_key_reason']}")
                 print()
                 continue
-            print(f"  da-tools patch-config {args.tenant} {config_key} {suggestion['warning']}")
+            print(f"  da-tools patch-config {args.tenant} {config_key} {suggestion['warning']} --config-dir conf.d/")
             if suggestion["critical"] is not None:
-                print(f"  da-tools patch-config {args.tenant} {config_key}_critical {suggestion['critical']}")
+                print(f"  da-tools patch-config {args.tenant} {config_key}_critical {suggestion['critical']} --config-dir conf.d/")
             print()
 
     if failed_queries:

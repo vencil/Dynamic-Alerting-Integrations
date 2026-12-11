@@ -103,8 +103,8 @@ da-tools <command> --help
 | 子命令自己的結束碼 | 原封透傳 | 工具在同一行程內以 `__main__` 執行，無重映射——語意見各命令章節的結束碼表與 SSOT [`_lib_exitcodes.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/_lib_exitcodes.py) |
 | 子命令拋出未捕捉的例外（traceback） | `2` | 內部錯誤（[#3090](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3090) 起；之前是直譯器預設的 `1`，與「有發現」撞碼）。stderr 先是 `Traceback`，最後一行是 `ERROR: unexpected internal error (<例外型別>): <訊息>`；工具在 crash 前已寫出的 stdout 保留。**帶 `--json` 也不會在 stdout 補任何東西**（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558) 起；[#3094](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3094)～#3558 之間 stdout 會多一份 `"reason": "internal_error"` 的 envelope，⚠️ Breaking）——消費端以結束碼判斷，見下一列。`config-diff` 與 `operator-generate` 自己接住例外的路徑同樣以 `2` 結束、stdout 為空。分派層只攔 `Exception`，工具自己的 `sys.exit(N)` 與 Ctrl-C 照舊原封透傳。`tenant-verify` 自 [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393) 起也是 `2`（之前它的 crash 是 `1`） |
 | 子命令以結束碼 `2` 結束（呼叫端錯誤），帶 `--json` | `2` | 原因只在 stderr（`ERROR:` 開頭的那一行）；**stdout 是空的**；唯一的例外是**部分答案**：這次執行回答了一部分、另一部分沒能回答（例如 `operator-check` 有一項 kubectl 沒回答），文件照常輸出、裡面標明沒回答的部分。各命令的結束碼表說明它哪些 `2` 是部分答案。這條由 `_lib_exitcodes.Report` 在執行期強制：以 `2` 交回文件必須點名沒回答的部分（`unanswered`），否則該次執行就是 crash（[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)；之前工具的早退會輸出一份「沿用自己 schema、值歸零、加 `status`／`reason`」的文件，⚠️ Breaking）。[#3115](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3115)～[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558) 之間這些路徑在 stdout 印一份共用的 `"status": "caller_error"` envelope（帶 `reason`／`error`），#3558 起移除，⚠️ Breaking。**消費端契約**（同 Terraform 的 `-json`）：先看結束碼——結束碼是該命令會帶文件的碼（一般是 `0`／`1`，另有部分答案的 `2`），**且** stdout 可 parse，文件才是這次執行的答案；`jq '.status // "ok"'` 這類寫法在 stdout 為空時沒有輸出，不要拿它判斷成敗 |
-| 讀端先關掉 pipe（`… \| head -c1`、`… \| true`）、stdout 寫不進去（磁碟滿、`/dev/full`），或 stdout 被關閉（`>&-`、執行中關掉 fd 1） | `2` | 寫 stdout 失敗（執行中或結束前最後一次 flush）一律以 `2` 結束、**永不為 `0`**，stderr 一行 `ERROR: cannot write to stdout: <原因>`（[#3124](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3124)；之前是直譯器自己的 `120`）。啟動前就被 shell 關掉的 fd 0／1／2，工具一啟動就以唯讀的 `/dev/null` 補上（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)）：`>&-` 因此是一般的寫入失敗，有輸出就是 `2`（之前輸出被丟棄、結束碼 `0`，⚠️ 結束碼變更）；`2>&-` 不再讓 stderr 的訊息混進 stdout；`<&-` 與 `< /dev/null` 相同、讀到空輸入（[#3602](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3602)；之前讀 stdin 的工具在 `<&-` 下 crash、結束碼 `2`，例如 `guard_defaults_scopes --null -` 現在與空輸入一樣是 `0`，⚠️ 結束碼變更）。訊息 `ERROR: stdout was closed before all output was written` 自 #3558 起不再使用，一律是上面那行。`patch-config` 的寫入結果例外：stdout 寫不進去、或 `--json` 文件本身編碼失敗（[#4046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4046)；之前是內部錯誤的 `2`，而 ConfigMap 可能已寫入）時照印一行，但結束碼保留它說明 ConfigMap 實況的碼（見該命令章節）。⚠️ **這一列的 `2` 不代表什麼都沒做**：有副作用的命令（例如 `deprecate-rule --execute` 改寫 conf.d、`maintenance-scheduler` 建立 silence）是做完之後才寫 stdout，看到這一行時副作用可能已經發生——先確認實際狀態（檔案、Alertmanager 的 silence），再決定要不要重跑；它們各自結束碼表裡的 `2` 也不一律是寫入前就停下：`deprecate-rule --execute` 改寫到一半失敗時同樣回 `2`，stderr 列出已寫入的檔（[#3561](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3561)）。**已知限制**（[dev-rules §13](internal/dev-rules.md)）：argparse 自己的 `--help`／用法輸出會吞掉寫入錯誤；`PYTHONUNBUFFERED=1` 下的部分寫入（CPython gh-85393，[#3554](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3554)）；工具自己吞掉的寫入錯誤；子行程直接寫它繼承的 stdout；stderr 那一行可能歸錯原因（寫入撞上 ENOSPC／EBADF 時印成 `unexpected internal error (OSError)`：無緩衝模式（`PYTHONUNBUFFERED=1`／`-u`）下任何大小的寫入都可能，緩衝模式下是超過一個緩衝區（`io.DEFAULT_BUFFER_SIZE`，Python 3.13 為 8 KiB、3.14 為 128 KiB）的寫入），結束碼不受影響；`guard` 等 Go 透傳命令回傳的是子行程自己的結束碼 |
-| stderr 寫不進去（讀端先關掉 pipe、`2>/dev/full`） | 工具本來的碼；`0` 改 `2` | stderr 寫入失敗只丟掉那段文字，工具繼續執行、stdout 照常交付；結束時工具回 `0` 改成 `2`（有訊息沒送到，這次的「沒問題」不完整），非零碼（`1`、`2`、`patch-config` 的 `3`～`7` 等）原樣保留；`patch-config` 交回的寫入結果連 `0` 也保留（[#3599](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3599)；之前第一次寫 stderr 就走 crash 路徑：中止、stdout 不交付、一律 `2`，⚠️ 結束碼變更）。`2>&-` 不在此列（見上一列：stderr 被補成可寫的 null device，寫得進去）。⚠️ `da-tools` 分派層自己印的錯誤行（未知命令、找不到工具）不在此列 |
+| 讀端先關掉 pipe（`… \| head -c1`、`… \| true`）、stdout 寫不進去（磁碟滿、`/dev/full`），或 stdout 被關閉（`>&-`、執行中關掉 fd 1） | `2` | 寫 stdout 失敗（執行中或結束前最後一次 flush）一律以 `2` 結束、**永不為 `0`**，stderr 一行 `ERROR: cannot write to stdout: <原因>`（[#3124](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3124)；之前是直譯器自己的 `120`）。啟動前就被 shell 關掉的 fd 0／1／2，工具一啟動就以唯讀的 `/dev/null` 補上（[#3558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3558)）：`>&-` 因此是一般的寫入失敗，有輸出就是 `2`（之前輸出被丟棄、結束碼 `0`，⚠️ 結束碼變更）；`2>&-` 不再讓 stderr 的訊息混進 stdout；`<&-` 與 `< /dev/null` 相同、讀到空輸入（[#3602](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3602)；之前讀 stdin 的工具在 `<&-` 下 crash、結束碼 `2`，例如 `guard_defaults_scopes --null -` 現在與空輸入一樣是 `0`，⚠️ 結束碼變更）。訊息 `ERROR: stdout was closed before all output was written` 自 #3558 起不再使用，一律是上面那行。⚠️ **這一列的 `2` 不代表什麼都沒做**：有副作用的命令（例如 `deprecate-rule --execute` 改寫 conf.d、`maintenance-scheduler` 建立 silence）是做完之後才寫 stdout，看到這一行時副作用可能已經發生——先確認實際狀態（檔案、Alertmanager 的 silence），再決定要不要重跑；它們各自結束碼表裡的 `2` 也不一律是寫入前就停下：`deprecate-rule --execute` 改寫到一半失敗時同樣回 `2`，stderr 列出已寫入的檔（[#3561](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3561)）。**已知限制**（[dev-rules §13](internal/dev-rules.md)）：argparse 自己的 `--help`／用法輸出會吞掉寫入錯誤；`PYTHONUNBUFFERED=1` 下的部分寫入（CPython gh-85393，[#3554](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3554)）；工具自己吞掉的寫入錯誤；子行程直接寫它繼承的 stdout；stderr 那一行可能歸錯原因（寫入撞上 ENOSPC／EBADF 時印成 `unexpected internal error (OSError)`：無緩衝模式（`PYTHONUNBUFFERED=1`／`-u`）下任何大小的寫入都可能，緩衝模式下是超過一個緩衝區（`io.DEFAULT_BUFFER_SIZE`，Python 3.13 為 8 KiB、3.14 為 128 KiB）的寫入），結束碼不受影響；`guard` 等 Go 透傳命令回傳的是子行程自己的結束碼 |
+| stderr 寫不進去（讀端先關掉 pipe、`2>/dev/full`） | 工具本來的碼；`0` 改 `2` | stderr 寫入失敗只丟掉那段文字，工具繼續執行、stdout 照常交付；結束時工具回 `0` 改成 `2`（有訊息沒送到，這次的「沒問題」不完整），非零碼（`1`、`2` 等）原樣保留（[#3599](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3599)；之前第一次寫 stderr 就走 crash 路徑：中止、stdout 不交付、一律 `2`，⚠️ 結束碼變更）。`2>&-` 不在此列（見上一列：stderr 被補成可寫的 null device，寫得進去）。⚠️ `da-tools` 分派層自己印的錯誤行（未知命令、找不到工具）不在此列 |
 | 已宣告的輸入在判定之後才變動（目錄或檔案被刪、目錄下被選中的檔消失，例如 GitOps 換掉掛載的 `..data`） | `2` | stderr 一行 `ERROR:` 點名旗標與路徑（da-guard 之後的讀取看到的，附 da-guard 自己的那一行）；不會用比呼叫端給的更少的輸入作答，也不會降級成提示、某列「未檢查」或怪到 da-guard 頭上。⚠️ 先前依命令而異：`generate-routes` 與 `explain-route` 印出沒有租戶的結果、rc 0；`config-diff` 少掉 inhibit 變更；`lint --rule-pack-dir` 記成一條 ERROR、rc 0；`drift-detect` 與 `migrate-credentials` crash 或交出降級的計畫；`deprecate` 略過讀不到的載體；`grafana-import --dashboard-dir` 以點錯旗標（`--dashboard`）的部分答案結束、前面的 dashboard 已 apply；`state-reconcile` 列為無法解決的 drift、rc 1（[#3724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3724)）。已宣告的 conf.d 樹（[#3965](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3965)）：判定時記下 da-guard 這次 walk 的身分（`config_hash`，[cli-reference §guard](#guard)），之後 da-guard 每份走過這棵樹的文件都拿來比對，讀到的是另一棵樹（少一個檔、多一個檔、改名、改內容）就以這一行拒絕，不論 da-guard 的結束碼；工具自己的寫入以判定的身分為前置條件（`da-guard write` 在寫任何東西之前拒絕另一棵樹），寫完改以寫後的身分為準；da-guard 一次執行內各次 walk 讀到不同的樹時也以 `2` 拒絕。故障注入閘門在每個已宣告輸入判定後的每次讀取處（含啟動子行程之前）讓它消失，已宣告的 conf.d 樹另在判定當下與每個子行程啟動前逐一移除樹中的每個檔；⚠️ 涵蓋不到：conf.d 以外的輸入由 Go 讀者在自己行程內的讀取，以及旗標指向的 symlink 在判定後被換成另一棵可讀的樹（那是內容被換，不是消失） |
 | 已宣告的 YAML／JSON 輸入裡，同一個 mapping 的鍵（JSON 物件的名稱）寫了兩次 | `2` | stderr 一行點名旗標、路徑與那個鍵，YAML 另附兩次出現的行號（例如 `ERROR: --policy p.yaml: not valid YAML: the key 'denied_functions' at line 2 is given again (first at line 1); a mapping takes a key once`）。鍵的比對照 yaml.v3（節點種類＋原文）；`<<` merge 帶進來的鍵不算，顯式鍵可以覆蓋它，但同一個 mapping 只能有一個 `<<`。鍵若以 alias 寫成（`*a : 1`），訊息改點名該 mapping 的行，因為 alias 的位置就是錨點的位置。讀同一類檔案的其他路徑判法相同：`grafana-import --dashboard-dir` 與 ConfigMap 檢查讀的 dashboard（該檔一列 fail，點名檔名），以及 `state-reconcile --state-dir` 讀的 state 檔。⚠️ 先前一律靜默取後寫的值：lint 政策 `denied_functions: [x]` 後接 `denied_functions: []` 就不再禁止 x，部署端 policy 後接 `allowed_domains: ['*']` 就放行任何網域（[#4064](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4064)，⚠️ Breaking） |
 
@@ -182,7 +182,7 @@ da-tools <command> --help
 | 命令 | 用途 | 最小參數 |
 |------|------|----------|
 | `generate-routes` | Tenant YAML → route + receiver + inhibit，合併進你的 Alertmanager 設定（alertmanager.yml／ConfigMap／apply） | `--config-dir <dir>` + 一個模式旗標 |
-| `patch-config` | ConfigMap 局部更新（含 `--diff` preview） | `<tenant> <metric> <value>` 或 `--diff` |
+| `patch-config` | 本機 conf.d 的單一閾值編輯（含 `--diff` preview；不連叢集） | `--config-dir <conf.d> <tenant> <metric> <value>` 或 `--diff` |
 | `generator-service` | 產生器容器的服務：經 Unix socket 判定寫入後的 conf.d 能否通過 `generate-routes --validate --strict`（ADR-036 §3） | `--socket <path> --repo <dir> --config-subdir <path> --work-dir <dir>` |
 
 ### 檔案系統工具（離線可用）
@@ -457,7 +457,7 @@ da-tools baseline --tenant <name> [options]
 | `slow_queries` | 每分鐘 | 沒有租戶 key：`MariaDBHighSlowQueries` 比的是固定值 |
 | `disk_io` | KiB/s | 沒有租戶 key：沒有 rule pack 告警讀這個量 |
 
-`cpu`／`memory` 直接用 cAdvisor 用量除以 kube-state-metrics 的 limit，算法與 rule pack 的 `tenant:container_{cpu,memory}_percent:by_container` 相同，需要 kube-state-metrics。沒設 limit 的容器量不到（rule pack 對這種容器的 CPU 改用 node share，baseline 不涵蓋）。`connections` 是連線使用率（threads_connected ÷ max_connections，與 rule pack 的 `tenant:mysql_connection_usage:percent` 同一算法，#3778）。`connections`／`cpu`／`memory` 都有上界（到 100% 就拒絕新連線、OOMKill 或被節流），所以不用 p95×1.2／p99×1.5 算門檻，那樣 p99 超過約 67% 時會給出永遠不會響的 >100 門檻。改為對照平台預設（取自 scaffold，目前 `mysql_connection_usage_percent` 80、`container_cpu` 80、`container_memory` 85）：p99 低於預設時印「預設可用，不需覆寫」；p99 已達預設時印「照預設會常響」，並附讓 p99 落在預設九成所需的上限倍數（`connections` 是調高 max_connections 或縮小應用端連線池，`cpu`／`memory` 是調高 limit）。其餘指標的建議以 `patch-config <tenant> <key> <值>` 的寫法印出，沒有租戶 key 的只印觀測值與原因。⚠️ v2.9.0 映像仍是舊行為：`cpu` 是單核 %、`memory` 是 MiB，建議的 key 一律拼成 `mysql_<指標>`（`mysql_connections` 是已退役的絕對連線數 key，#3778），其中 `mysql_memory`／`mysql_disk_io`／`mysql_slow_queries` 沒有任何告警讀，`mysql_cpu` 其實是 threads_running 的閾值（後來改名為 `mysql_threads_running`）。用 v2.9.0 時不要照抄它印的 patch-config。 <!-- image-caveat: v2.9.0 --> <!-- retired-key-mention: mysql_connections -->
+`cpu`／`memory` 直接用 cAdvisor 用量除以 kube-state-metrics 的 limit，算法與 rule pack 的 `tenant:container_{cpu,memory}_percent:by_container` 相同，需要 kube-state-metrics。沒設 limit 的容器量不到（rule pack 對這種容器的 CPU 改用 node share，baseline 不涵蓋）。`connections` 是連線使用率（threads_connected ÷ max_connections，與 rule pack 的 `tenant:mysql_connection_usage:percent` 同一算法，#3778）。`connections`／`cpu`／`memory` 都有上界（到 100% 就拒絕新連線、OOMKill 或被節流），所以不用 p95×1.2／p99×1.5 算門檻，那樣 p99 超過約 67% 時會給出永遠不會響的 >100 門檻。改為對照平台預設（取自 scaffold，目前 `mysql_connection_usage_percent` 80、`container_cpu` 80、`container_memory` 85）：p99 低於預設時印「預設可用，不需覆寫」；p99 已達預設時印「照預設會常響」，並附讓 p99 落在預設九成所需的上限倍數（`connections` 是調高 max_connections 或縮小應用端連線池，`cpu`／`memory` 是調高 limit）。其餘指標的建議以 `patch-config <tenant> <key> <值> --config-dir conf.d/` 的寫法印出，沒有租戶 key 的只印觀測值與原因。⚠️ v2.9.0 映像仍是舊行為：`cpu` 是單核 %、`memory` 是 MiB，建議的 key 一律拼成 `mysql_<指標>`（`mysql_connections` 是已退役的絕對連線數 key，#3778），其中 `mysql_memory`／`mysql_disk_io`／`mysql_slow_queries` 沒有任何告警讀，`mysql_cpu` 其實是 threads_running 的閾值（後來改名為 `mysql_threads_running`）。用 v2.9.0 時不要照抄它印的 patch-config。 <!-- image-caveat: v2.9.0 --> <!-- retired-key-mention: mysql_connections -->
 
 **範例**
 
@@ -2119,67 +2119,53 @@ da-tools generate-routes --config-dir ./conf.d --apply --yes
 
 #### patch-config
 
-ConfigMap 局部更新工具，支援 preview（--diff）和直接應用。
+本機 conf.d 的單一閾值編輯器，支援 preview（`--diff`）和直接寫入。
 
-**用途**：運維期間快速調整單一 metric 閾值；避免完整 ConfigMap 重新部署。
+**用途**：在 conf.d 的 checkout 裡改一個租戶的一個 key，不必手改 YAML；改完照一般的 conf.d 變更流程送上叢集（review、commit、部署）。⚠️ **不連叢集**（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)，[ADR-042](adr/042-immutable-configmap-shards.md)）：以切片部署後叢集裡沒有可以 patch 的單一 ConfigMap，切片又是 `immutable: true`；叢集端的改動也會被下一次部署蓋回去。先前的直接寫叢集、逐 pod 驗收與回滾、`--namespace`／`--configmap`／`--exporter-*`／`--reload-timeout`／`--poll-interval` 與結束碼 `3`～`7` 都已移除。
 
 **語法**
 
 ```bash
-python3 scripts/tools/ops/patch_config.py [--diff] [--json] [--namespace NS] [--configmap NAME] [--exporter-namespace NS] [--exporter-selector LABELS] [--exporter-port PORT] [--reload-timeout SECONDS] [--poll-interval SECONDS] <tenant> <metric> <value>
+python3 scripts/tools/ops/patch_config.py --config-dir <conf.d> [--diff] [--json] <tenant> <metric> <value>
 ```
 
-讀寫 `--namespace`（預設 `monitoring`）裡名為 `--configmap`（預設 `threshold-config`）的 ConfigMap，需要 PATH 上的 `kubectl` 與可用的 kubeconfig。`<value>` 是具體值、`default`（刪掉租戶的 key）或 `disable`。apply（不帶 `--diff`）另需在 exporter 所在 namespace 有 `list pods` 與 `get pods/proxy`（理由與範圍見[跨租戶 ConfigMap 硬化基線 §2.2](cross-tenant-configmap-hardening.md)）。
+`<value>` 是具體值、`default`（刪掉租戶的 key）或 `disable`。不需要 kubectl 與任何叢集權限。
 
 **選項**
 
 | 參數 | 說明 |
 |------|------|
-| `--diff` | 只預覽，不套用 |
-| `--json` | stdout 只印一份 JSON：`--diff` 時是預覽，否則是 apply 的結果；其餘輸出走 stderr |
-| `--namespace` | ConfigMap 所在 namespace：chart 安裝的 namespace（`helm -n`），ConfigMap 由 kustomize 產生時則是 kustomize 的 namespace（預設 `monitoring`） |
-| `--configmap` | ConfigMap 名稱：chart 設了 `thresholdConfig.existingConfigMap` 時填那個名字（預設 `threshold-config`） |
-| `--exporter-namespace` | apply 驗收用的 exporter pod 所在 namespace（預設同 `--namespace`：chart 把兩者放在同一個 namespace） |
-| `--exporter-selector` | 那些 pod 的 label selector（預設取自 chart） |
-| `--exporter-port` | 其 HTTP listener 的 container port 名稱或號碼（預設取自 chart） |
-| `--reload-timeout` | 等每個 pod 服務本次寫入的位元組的期限（秒），於每輪輪詢之間檢查 |
-| `--poll-interval` | 等待期間讀各 pod `/api/v1/config/identity`（舊 exporter 則讀 `Last reload`）的間隔秒數 |
+| `--config-dir` | 必填。conf.d 的根目錄（含子目錄），經 da-guard 讀寫；不存在或不是目錄時結束碼 `2` |
+| `--diff` | 只預覽，不寫入 |
+| `--json` | stdout 只印一份 JSON，其餘輸出走 stderr |
 
-**租戶定位**：要改的 key 是 `threshold-config` 裡 `tenants:` 宣告了該租戶的**那一個** YAML key（不論檔名、大小寫或 `.yml`），patch 寫回該 key。`_defaults` key 不分大小寫、`.yaml`／`.yml` 皆可。沒有 key 宣告該租戶時，具體值在 multi-file 版面建立 `<tenant>.yaml`，在 legacy 版面寫進 `config.yaml`。`default` 在租戶未設該 metric 時是 no-op（結束碼 `0`），目標格原文已等於新值時亦同（該格照原樣不動，型別與寫法保留：`'50'` 打 `50` 仍是字串）；但 no-op 也要過 `da-guard write` 的判定：該 key 驗證會點名時照樣拒寫（`read_back_mismatch`）。讓租戶區塊變空時區塊保留。只有註解的 key 當成空檔改，註解留在最前面。
+**租戶定位**：要改的檔是 `tenants:` 宣告了該租戶的**那一個**租戶檔（含子目錄；不論檔名）。沒有檔宣告該租戶時，具體值在根目錄新建 `<tenant>.yaml`（租戶名稱必須是合法的租戶 id——[ADR-035](adr/035-tenant-id-single-source.md) 的 DNS-1123 label——否則拒絕，拼錯不會新建一個壞檔）；`default` 則什麼都不改（結束碼 `0`）。目標格原文已等於新值時同樣不寫（該格照原樣，型別與寫法保留：`'50'` 打 `50` 仍是字串），但仍要過 `da-guard write` 的判定。讓租戶區塊變空時區塊保留。
 
 **讀取**：純量取原文、不做型別轉換（`010` 就是 `010`）。
 
-**拒絕（結束碼 `2`、什麼都不寫）**：多個 key 宣告同一租戶；沒有讀得了的 key 宣告該租戶、又有 key 讀不了（訊息點名那些 key）；ConfigMap 的 `data` 不是 mapping；兩個 `_defaults`、既無 `_defaults` 也無 `config.yaml`；租戶區塊不是 mapping；要改的 key 宣告了一個以上的租戶（legacy 版面的 `config.yaml` 除外）；要新建的 key 以 `.` 或 `_` 開頭；`da-guard write` 拒絕的改寫（見下一段）。exporter 讀不進去、驗證會點名的 key（例如租戶的值是 list）照樣改得了：把那個值改成合法的就修好了它，但改完仍讀不進去的改寫會被拒絕。改寫只動被改的那一個值：該 key 其他的節點、註解、flow（`{k: v}`）與每個純量的寫法（`010`、`12:30`、`!!float 1`、`~`）都照原樣，只重排版面（縮排 2 格、行尾註解前一個空格、空行可能消失）。⚠️ 寫入的值：標準十進位（`50`、`-1`、`0.5`）寫成數字，其他一律寫成雙引號字串（`"70:critical"`、`"010"`、`"disable"`）；先前一律寫成字串（`'50'`）。
+**拒絕（結束碼 `2`、什麼都不寫）**：兩個檔宣告同一租戶（`reason: tenant_declared_twice`）；沒有檔宣告該租戶、又有檔讀不了（`reason: tree_unreadable`，訊息點名那些檔）；`--config-dir` 有讀不了的檔或不是 conf.d（da-guard 的判定）；租戶的檔 `tenants:` 或租戶區塊不是 mapping；`da-guard write` 拒絕的改寫（`reason: write_refused`，見下一段）；寫到一半停下（`reason: partial_write`）。exporter 讀不進去、驗證會點名的值照樣改得了：把那個值改成合法的就修好了它，但改完仍讀不進去、或讓整棵樹變壞（例如寫入已退役的 key）的改寫會被拒絕。改寫只動被改的那一個值：該檔其他的節點、註解、flow（`{k: v}`）與每個純量的寫法（`010`、`12:30`、`!!float 1`、`~`）都照原樣，只重排版面（縮排 2 格、行尾註解前一個空格、空行可能消失）。寫入的值：標準十進位（`50`、`-1`、`0.5`）寫成數字，其他一律寫成雙引號字串（`"70:critical"`、`"010"`、`"disable"`）。
 
-**讀法與寫入（[ADR-036](adr/036-single-parser-effective-config.md) §2，#2906／[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）**：誰宣告租戶、租戶區塊裡有什麼、寫不寫，一律取自 `da-guard parse-tree`（把 ConfigMap 的 key 當成 exporter 掛載的那個平面目錄，以 yaml.v3 的讀法讀：例如 `yes:`、`on:` 是字串鍵，`<<` merge 照展開）。改寫的文字也是 Go 的：ConfigMap 的 key 放進私有暫存目錄（同一個平面目錄），對要改的 key 以編輯跑 `da-guard write --dry-run`（新建的 `<tenant>.yaml` 以新建跑），patch 送的就是它回的文字。da-guard 拒寫（例如重新輸出會連帶改到 anchor 共用的另一個租戶：`not_round_trippable`；要寫的文字驗證仍會點名：`read_back_mismatch`）或回呼叫錯誤時什麼都不寫（結束碼 `2`、`reason: write_refused`，訊息帶 da-guard 的 reason 與說明）；parse-tree 讀不了的 key（重複鍵、語法錯、多份文件、不在允許清單的 tag 等）一律當成讀不了（`reason: configmap_shape`）。找不到可用的 da-guard（`$DA_GUARD_BINARY` → `$PATH`）結束碼 `2`、`reason: da_guard_unavailable`。
+**讀法與寫入（[ADR-036](adr/036-single-parser-effective-config.md) §2）**：誰宣告租戶、租戶區塊裡有什麼、寫不寫，一律取自 `da-guard parse-tree`；改寫的文字也是 Go 的：對要改的檔以編輯（新建的 `<tenant>.yaml` 以新建）跑 `da-guard write`，整棵樹一起判。找不到可用的 da-guard（`$DA_GUARD_BINARY` → `$PATH`）結束碼 `2`。
 
-**寫後驗收（apply）**：新位元組與該 key 現有位元組相同 ⇒ 不寫、不等，結束碼 `0`。否則先經 `kubectl get --raw …/pods/<pod>:<port>/proxy/…`（只用 GET）逐一讀 Running 且未在刪除中的 pod 的 [`/api/v1/config/identity`](api/README.md)（`config_hash`：它服務的是哪一版位元組；`parse_failed`：因無法 parse 而被排除的 key）與 `/metrics`。送出 patch 之前，先對寫入後的 ConfigMap 取得 exporter 服務該版本時應回報的 `config_hash`：把各 key 照 kubelet 掛載的方式寫成檔案，由 `da-guard parse-tree` 回報（即 exporter 自己的 walk 身分，檔名也在其中；da-guard 答不出來就什麼都不寫；single-file 模式的 pod 則為 `config.yaml` 的 SHA-256）。patch 後等每個 pod 回報相同值；以 `items:` 改名掛載的 ConfigMap 不是 exporter 走的那棵樹，驗收不會通過；之後的 `/metrics` 夾在兩次 identity 之間讀，兩次是同一次安裝才採用，否則重讀（有上限，超過視同逾時）。再逐 pod 比對全部 `user_*` series；parse 失敗看寫入後的 `parse_failed`：含被 patch 的 key、或含寫入前沒有的其他 key ⇒ 失敗，寫入前就已在其中的其他 key 只警告。⇒ 驗收通過代表每個 pod 服務的正是本次寫入產生的那一版整份位元組、且沒有把被 patch 的 key 當成無法 parse 排除；位元組生效後是否合預期（例如非數值被退回 default、未知 key 被忽略）不在此列，見 `patch-config --help`。對 identity 回 404 的舊 exporter，該 pod 退回舊驗法（等 `/api/v1/config` 的 `Last reload` 改變、比對 `da_config_parse_failure_total`），stderr 會提示、`--json` 的 `pods.<pod>.identity` 標為 `unavailable (404)`（否則為 `checked`）。`_` 開頭的 key（`_silent_mode`、`_profile` 等）不判目標租戶自己的 series，只列在 stderr（與 `--json`）。不合、逾時、途中連不到、寫入後被 Ctrl-C／SIGTERM 中斷或發生意外錯誤 ⇒ patch 回舊位元組（原本沒有的 key 會刪掉）並非 0 結束；寫入與回滾都以 ConfigMap 的 `resourceVersion` 為前置條件：讀取後被別人改過就不寫；回滾時同一個 key 已被別人改過就不回滾（不覆蓋對方）；驗收結束時 ConfigMap 必須仍是本次寫入產生的版本。patch 呼叫本身失敗時會重讀 ConfigMap 判定是否已套用。判準細節與已知殘留限制見 `patch-config --help`。
+**`--diff`**：說要寫的檔（`file`）、寫入什麼（`after`）與會不會寫（`changed`，與寫入同一判定），以 `da-guard write --dry-run` 判，什麼都不寫。**不顯示目前生效的值**：那要問 exporter（[#1950](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1950)）。`default` 的 `after.state` 是 `key removed`，不推斷刪掉後生效的值。
 
-**`--diff`**：只說要寫入什麼（`after`）與 apply 會不會寫（`changed`，與 apply 同一判定——apply 不送 patch 時為 `false`）。**不顯示目前值**：`--json` 的 `before` 恆為 `null`，文字輸出改印一行請讀者到 exporter 確認（要在本工具內讀出單一 key 的現值，得在 Python 端重做 exporter 的 key→series 對應，[#1950](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1950) 決策排除）。`default` 的 `after.state` 是 `key removed`，不推斷刪掉後生效的值。
-
-**`--json`**：每條結束路徑的 stdout 都是一份 JSON（stdout 已關閉，或寫入前就被信號結束的行程除外）；`--json --help` 為結束碼 `0`、`status: "help"`。結束碼 `2` 時 stdout 為空、原因只在 stderr（⚠️ Breaking，[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)：先前是鍵與預覽相同、值清空的文件，另加 `status: "caller_error"` 與 `reason`）。apply 的文件沿用預覽的鍵（`before`／`after` 為 `null`），另加 `status`（`no-op`／`applied`／`verify-failed-rolled-back`／`timeout`／`unreachable`／`rollback-failed`／`interrupted-rolled-back`／`error-rolled-back`／`state-unknown`／`overwritten-by-another-writer`）、`exit_code`、`written`（結束時 ConfigMap 是否為新位元組；不明為 `null`）、`rolled_back`、`message`，以及 `pods.<pod>` 的 `identity`（`checked`／`unavailable (404)`）、`problems`／`warnings`／`target_changes`（目標租戶變動的 series，`before`／`after` 為 `null` 表示不存在）。
+**`--json`**：成功時 stdout 是一份 `{tenant, metric_key, file, after, changed, status, written, affected_alerts}`：`file` 是相對於 `--config-dir` 的路徑（不寫也沒有檔時為 `null`），`status` 為 `dry_run`／`applied`／`no-op`，`written` 是這次是否寫了檔，`affected_alerts` 是讀這個 key 的告警（量不到時為 `null`）。結束碼 `2` 時 stdout 為空、原因只在 stderr（[#3617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3617)）。
 
 **範例**
 
 ```bash
-python3 scripts/tools/ops/patch_config.py --diff db-a mysql_connection_usage_percent 100
-python3 scripts/tools/ops/patch_config.py --diff --json db-a mysql_connection_usage_percent 100 | jq .changed
-python3 scripts/tools/ops/patch_config.py db-a mysql_connection_usage_percent 100
-python3 scripts/tools/ops/patch_config.py --json db-a mysql_connection_usage_percent 100 | jq .status
+python3 scripts/tools/ops/patch_config.py --config-dir conf.d --diff db-a mysql_connection_usage_percent 100
+python3 scripts/tools/ops/patch_config.py --config-dir conf.d --diff --json db-a mysql_connection_usage_percent 100 | jq .changed
+python3 scripts/tools/ops/patch_config.py --config-dir conf.d db-a mysql_connection_usage_percent 100
+git diff conf.d/   # review，再 commit 並照部署流程送上叢集
 ```
 
 **結束碼**
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 成功（已在每個 exporter pod 驗收）；含 `default` 與位元組相同的 no-op |
-| `1` | 寫後驗收失敗（非目標租戶的 series 變了、目標租戶變動超出上限、新的 parse failure 等）；已回滾 |
-| `2` | 呼叫端錯誤，**什麼都沒寫**：讀 ConfigMap 或送出 patch 時 `kubectl` 無法執行或非零結束（例如不在 PATH、叢集連不上、ConfigMap 不存在、無權限；列 pod 失敗屬 `4`）、上述任一種拒絕、讀取後 ConfigMap 已被別人改動（`reason: configmap_changed`，重跑即可）、argparse 拒絕的參數、寫入前發生的未預期例外 |
-| `3` | `--reload-timeout` 到期時仍有 pod 沒在服務本次寫入的位元組（回報的 `config_hash` 不符；舊 exporter：沒 reload）；已回滾 |
-| `4` | 連不到 exporter（沒有符合 selector 的 pod、pods/proxy 失敗、回應形狀不對）：寫入前發生則什麼都沒寫，寫入後發生則已回滾 |
-| `5` | 回滾本身失敗：ConfigMap 可能仍是新位元組，需人工處理 |
-| `6` | 寫入後被 Ctrl-C／SIGTERM 中斷，或發生意外錯誤；已回滾（寫入前被中斷則照一般方式結束，什麼都沒寫） |
-| `7` | 無法判定 ConfigMap 現在的內容（讀不到，或新舊皆非），或寫入後另一個寫者改了同一個 key（不回滾）：需人工確認 |
+| `0` | 已寫入、不必寫（含 `default` 與原文相同的 no-op），或 `--diff` 預覽 |
+| `2` | 呼叫端錯誤，**什麼都沒寫**：上述任一種拒絕、argparse 拒絕的參數、沒有可用的 da-guard（`partial_write` 例外：有檔可能已寫入，訊息逐檔說明） |
 
 #### generator-service
 

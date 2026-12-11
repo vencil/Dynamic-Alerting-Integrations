@@ -55,7 +55,7 @@ lang: en
 | `operator_check.py` | Verify Prometheus Operator CRD deployment status. |
 | `operator_generate.py` | operator-generate — Generate the Prometheus Operator CRD YAML of the dynamic alerting stack. |
 | `parser_dispatch.py` | `da-tools parser` Python entrypoint. |
-| `patch_config.py` | Patch threshold-config ConfigMap for a specific tenant. |
+| `patch_config.py` | Patch one tenant's threshold in a local conf.d. |
 | `policy_engine.py` | Policy-as-Code 引擎（Path A — 內建 DSL）。 |
 | `policy_opa_bridge.py` | OPA (Open Policy Agent) bridge for tenant config policy evaluation. |
 | `rule_pack_diff.py` | Rule Pack version diff for upgrade audits. |
