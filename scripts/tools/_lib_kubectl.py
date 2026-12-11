@@ -92,39 +92,6 @@ CONFIGMAP_DATA_LIMIT_BYTES = 1024 * 1024
 #: `kubectl replace` store no such annotation (#3900).
 ANNOTATION_TOTAL_LIMIT_BYTES = 256 * 1024
 
-#: The per-object annotation that makes Argo CD sync an object with
-#: server-side apply (its `ServerSideApply=true` sync option, set on the
-#: object rather than on the Application). #4477: `threshold-config` is
-#: applied server-side only — a client-side apply stores the whole object in
-#: `last-applied-configuration` and fails at ANNOTATION_TOTAL_LIMIT_BYTES,
-#: a quarter of the data limit — so both producers of it (`make
-#: configmap-assemble`, i.e. `da-guard confd-split`, and the kustomize base
-#: `da-tools init --deploy kustomize` writes) put `ServerSideApply=true` among
-#: that annotation's comma-separated options (confd-split adds `Prune=false`
-#: for its shards, ADR-042), and `gitops-check --kustomize-base` refuses a
-#: base without it.
-#: #4477: how the threshold-config ConfigMap is applied, the one form every
-#: remedy prints. Server-side, so no last-applied annotation (256 KiB) caps
-#: it; --force-conflicts keeps the overwrite the client-side apply it
-#: replaces always did (git wins over a break-glass `kubectl patch`).
-SERVER_SIDE_APPLY = "kubectl apply --server-side --force-conflicts"
-ARGOCD_SSA_ANNOTATION = ("argocd.argoproj.io/sync-options", "ServerSideApply=true")
-
-#: How many of the largest values a size refusal names.
-OVERFLOW_NAMED = 5
-
-
-def configmap_data_overflow(sizes: "dict[str, int]") -> "list[tuple[str, int]] | None":
-    """The ConfigMap size rule (CONFIGMAP_DATA_LIMIT_BYTES) for values of
-    *sizes* bytes, by key: None when their sum is within it, else the
-    largest OVERFLOW_NAMED (key, bytes), largest first — what a refusal
-    names, since the API server's own refusal names no key. Asked by
-    `gitops-check --kustomize-base` (#4477); `make configmap-assemble` is
-    `da-guard confd-split`, whose shards stop at 512 KiB each (ADR-042)."""
-    if sum(sizes.values()) <= CONFIGMAP_DATA_LIMIT_BYTES:
-        return None
-    return sorted(sizes.items(), key=lambda kv: (-kv[1], kv[0]))[:OVERFLOW_NAMED]
-
 
 class KubectlError(CallerError):
     """kubectl gave no exit status of its own, or no usable answer to a read

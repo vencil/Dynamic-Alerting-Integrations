@@ -753,14 +753,20 @@ _EXPECTED_GL_JOBS = {
 _GL_HELM_SHARD_JOBS = {"split-config", "check-chart", "apply-shards"}
 
 
+# `--deploy kustomize` commits the split (`kustomize/base/rendered/`), so it has
+# no `split-config`; it asks the chart and writes the shards the same way.
+_GL_KUSTOMIZE_SHARD_JOBS = {"check-chart", "apply-shards"}
+
+
 def _expected_gl_jobs(deploy: str) -> set[str]:
     """The exact job set of the `--deploy <deploy>` GitLab pipeline."""
-    return _EXPECTED_GL_JOBS | (_GL_HELM_SHARD_JOBS if deploy == "helm" else set())
+    return _EXPECTED_GL_JOBS | (_GL_HELM_SHARD_JOBS if deploy == "helm"
+                                else _GL_KUSTOMIZE_SHARD_JOBS)
 
 
 #: Jobs that write to the cluster (and carry `environment:`), per `--deploy`.
 def _expected_gl_deploy_jobs(deploy: str) -> set[str]:
-    return {"apply"} | ({"apply-shards"} if deploy == "helm" else set())
+    return {"apply", "apply-shards"}
 
 # ⛔ The NON-deploy jobs' gates, pinned exactly. The deploy-trigger guard selects
 # on `environment:`, so the three validation jobs were graded by nothing but
@@ -843,10 +849,10 @@ def _expected_gl_job_rules(deploy: str) -> dict:
     ],
     # #4477: read-only (no cluster credentials), so not manual — but the
     # default branch only, the one branch `apply-shards` can run on.
-    **({"split-config": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}],
-        # #4570: render only, so not manual either.
-        "check-chart": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}]}
+    **({"split-config": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}]}
        if deploy == "helm" else {}),
+    # #4570: render only, so not manual either — under either deploy.
+    "check-chart": [{"if": "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"}],
     }
 
 
@@ -1045,8 +1051,9 @@ def _runs_under(name: str, event: str, jobs: dict, label: str,
 # ⚠️ `configmap` is the only `--config-source` since #1349 withdrew GitOps
 # Native Mode, which used to widen `kustomize` back in under every `--deploy`.
 _CLI_TRIGGER_TREES: dict[str, tuple[str, ...]] = {
-    # base + overlays are written, and the apply step builds overlays/prod.
-    "kustomize": ("conf.d", "kustomize", "rule-packs"),
+    # base + overlays are written, and the apply step builds overlays/prod;
+    # #4477: it upgrades the chart with `-f environments/prod/values.yaml` too.
+    "kustomize": ("conf.d", "environments", "kustomize", "rule-packs"),
     # `environments/` is never WRITTEN (issue 1454 B) — the apply step reads
     # `-f environments/prod/values.yaml`, and being read is what the filter has
     # to answer for.
@@ -1093,11 +1100,12 @@ def _cli_gh_triggers(deploy: str) -> dict:
 # `test_the_delivered_action_pins_track_the_platforms_own` reads the majors out
 # of `.github/workflows/**`, so the platform's own bump is what reds this.
 def _cli_gh_uses(deploy: str) -> list[str]:
-    # ⛔ helm adds `azure/setup-helm`: without it the apply job runs whatever
-    # helm the runner image carries, and `ubuntu-latest` moved to a Helm 4 image
-    # in 2026-10/11 (actions/runner-images#14748) — across the major the GitLab
-    # pin holds. kustomize still uses the runner's kubectl/kustomize.
-    extra = ["azure/setup-helm@v5"] if deploy == "helm" else []
+    # ⛔ `azure/setup-helm`: without it the apply job runs whatever helm the
+    # runner image carries, and `ubuntu-latest` moved to a Helm 4 image in
+    # 2026-10/11 (actions/runner-images#14748) — across the major the GitLab
+    # pin holds. Under either deploy (#4477: kustomize upgrades the chart too);
+    # kustomize still uses the runner's kubectl/kustomize for the shards.
+    extra = ["azure/setup-helm@v5"]
     return sorted(["actions/checkout@v6"] * 3
                   + ["marocchino/sticky-pull-request-comment@v2"] + extra)
 
@@ -1391,6 +1399,13 @@ def test_generated_precommit_hooks_can_actually_run(generated, ci, deploy) -> No
         # pattern contained "conf". Derived from what `run_init` actually wrote,
         # so renaming the config directory moves both together.
         expected_files = rf"^{re.escape(config_dir)}/.*\.ya?ml$"
+        if hook.get("id") == "da-render-shards":
+            # #4477: it re-renders the committed split, so it fires on conf.d
+            # AND on a hand edit of that split (which it then undoes).
+            (rendered,) = {p.rsplit("/", 1)[0] for p in _files_written(root)
+                           if p.endswith("/rendered/configmaps.yaml")}
+            expected_files = (rf"^({re.escape(config_dir)}/.*\.ya?ml|"
+                              rf"{re.escape(rendered)}/.*)$")
         assert str(hook.get("files", "")) == expected_files, (
             f"hook {hook.get('id')!r} filters on {hook.get('files')!r}, but "
             f"`da-tools init` writes tenant config into {config_dir!r} "
@@ -1454,7 +1469,8 @@ _MIRROR_DOC_PAGES = (
 #
 # So the marker says which artifact, and the exhaustiveness test below
 # says every pre-commit block must carry one. Neither half is optional.
-_MIRROR_MARKER = re.compile(r"<!--\s*mirrors-artifact:\s*(?P<path>\S+?)\s*-->")
+_MIRROR_MARKER = re.compile(
+    r"<!--\s*mirrors-artifact:\s*(?P<path>\S+?)(?:\s+deploy=(?P<deploy>[\w-]+))?\s*-->")
 
 # The artifact whose mirror carries a `da-tools` argv. Other artifacts may be
 # mirrored with the same marker (a `_defaults.yaml` sample, say) and must not
@@ -1521,6 +1537,21 @@ def _marked_fences(text: str) -> dict[int, str]:
         hit = _fence_after(text, marker.end())
         if hit is not None:
             out[hit[0]] = marker.group("path")
+    return out
+
+
+def _marked_fence_deploys(text: str) -> dict[int, str | None]:
+    """Start offset -> the `deploy=` a marker scopes its block to (None: any).
+
+    #4477: `.pre-commit-config.da.yaml` stopped being `--deploy`-independent —
+    `--deploy kustomize` adds `da-render-shards`. A page shows one run's file
+    and says so with `deploy=<method>`; every other deploy's file must then be
+    that block with hooks left out, never a hook the page does not show."""
+    out: dict[int, str | None] = {}
+    for marker in _MIRROR_MARKER.finditer(text):
+        hit = _fence_after(text, marker.end())
+        if hit is not None:
+            out[hit[0]] = marker.group("deploy")
     return out
 
 
@@ -2222,6 +2253,7 @@ def test_docs_mirrored_block_matches_the_shipped_artifact(
         "releases without a single test noticing."
     )
 
+    scopes = _marked_fence_deploys(text)
     for start, rel in marked.items():
         artifact = root / rel
         assert artifact.is_file(), (
@@ -2246,6 +2278,20 @@ def test_docs_mirrored_block_matches_the_shipped_artifact(
             "that is nothing a customer can copy, and it would make the "
             "comparison below vacuously true."
         )
+        scope = scopes.get(start)
+        if scope is not None and scope != deploy:
+            # The page shows the `--deploy <scope>` file: this deploy's must be
+            # that block with hooks left out, each one it keeps unchanged.
+            page_hooks = {h["id"]: h for r in doc_cfg["repos"] for h in r["hooks"]}
+            art_hooks = [h for r in art_cfg["repos"] for h in r["hooks"]]
+            assert art_hooks and all(page_hooks.get(h["id"]) == h for h in art_hooks), (
+                f"{page} shows the --deploy {scope} {rel}; the one "
+                f"`da-tools init --ci {ci} --deploy {deploy}` writes has a hook "
+                f"the page does not show, or shows differently.\n"
+                f"  page:     {doc_cfg}\n  artifact: {art_cfg}")
+            assert [r for r in art_cfg["repos"] if r.get("repo") != "local"] == [
+                r for r in doc_cfg["repos"] if r.get("repo") != "local"]
+            continue
         assert doc_cfg == art_cfg, (
             f"{page} no longer matches the {rel} that "
             f"`da-tools init --ci {ci} --deploy {deploy}` writes.\n"
@@ -4255,14 +4301,30 @@ def _normalized_commands(text: str) -> list[str]:
 # same dry-run with no assertion either. The old per-branch tests used
 # `'kustomize build' in yaml_str`, so a whole branch vanishing turned red while
 # anything INSIDE a branch could be rewritten freely.
+# #4477: the probe that refuses a chart unable to mount the shards, before
+# any is written — the same lines under either deploy.
+_GH_CHART_PROBE: list[str] = [
+    f'rendered="$(helm template threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -n "$MONITORING_NS" --set \'thresholdConfig.configMaps={{da-probe-shard}}\')" || {{',
+    f'echo "::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above."',
+    'exit 1',
+    '}',
+    'case "$rendered" in',
+    '*da-probe-shard*) ;;',
+    f'*) echo "::error::chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release."',
+    'exit 1 ;;',
+    'esac',
+]
+
 _EXPECTED_GH_APPLY: dict[str, list[str]] = {
     "kustomize": [
-        'kustomize build --load-restrictor LoadRestrictionsNone "kustomize/overlays/prod" > /tmp/manifests.yaml',
+        # #4477 (ADR-042): the committed shards (the prod overlay), then the
+        # chart told their names. No `--load-restrictor` (the base lists a
+        # file inside it) and no Prometheus restart (the exporter reloads).
+        *_GH_CHART_PROBE,
+        'kustomize build "kustomize/overlays/prod" > /tmp/manifests.yaml',
         "kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml",
-        'echo "--- Dry-run passed. Applying... ---"',
         "kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml",
-        "kubectl rollout restart deployment/prometheus "
-        "-n ${{ env.MONITORING_NS }}",
+        f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f "kustomize/base/rendered/values.yaml" -n ${{{{ env.MONITORING_NS }}}} --wait --timeout 5m',
     ],
     "helm": [
         # #4477: split conf.d into shards, refuse a chart that cannot mount
@@ -4277,15 +4339,7 @@ _EXPECTED_GH_APPLY: dict[str, list[str]] = {
         'exit 1',
         'fi',
         'exit "$rc"',
-        f'rendered="$(helm template threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -n "$MONITORING_NS" --set \'thresholdConfig.configMaps={{da-probe-shard}}\')" || {{',
-        f'echo "::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above."',
-        'exit 1',
-        '}',
-        'case "$rendered" in',
-        '*da-probe-shard*) ;;',
-        f'*) echo "::error::chart oci://ghcr.io/vencil/charts/threshold-exporter {ip.THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release."',
-        'exit 1 ;;',
-        'esac',
+        *_GH_CHART_PROBE,
         'kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml"',
         'kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml"',
         f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f ".build/threshold-config/values.yaml" -n ${{{{ env.MONITORING_NS }}}} --wait --timeout 5m',
@@ -4295,12 +4349,17 @@ _EXPECTED_GH_APPLY: dict[str, list[str]] = {
 # job name -> commands, for every job in the `apply` stage.
 _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
     "kustomize": {
-        "apply": [
-            # `kubectl kustomize`: the GitLab apply image ships kubectl only.
-            'kubectl kustomize --load-restrictor LoadRestrictionsNone "kustomize/overlays/prod" > /tmp/manifests.yaml',
+        # #4477: the shards are committed, so no split job; the chart probe,
+        # the shards (the prod overlay), then the chart told their names.
+        "apply-shards": [
+            # `kubectl kustomize`: the shard image ships kubectl only.
+            'kubectl kustomize "kustomize/overlays/prod" > /tmp/manifests.yaml',
             "kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml",
             "kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml",
-            "kubectl rollout restart deployment/prometheus -n $MONITORING_NS",
+        ],
+        # "check-chart": the helm leg's, set below.
+        "apply": [
+            f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {ip.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f "kustomize/base/rendered/values.yaml" -n $MONITORING_NS --wait --timeout 5m',
         ],
     },
     "helm": {
@@ -4339,6 +4398,7 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
         ],
     },
 }
+_EXPECTED_GL_APPLY["kustomize"]["check-chart"] = _EXPECTED_GL_APPLY["helm"]["check-chart"]
 
 
 # ⛔ `generate` is the stage whose OUTPUT is the product promise — the
@@ -6753,26 +6813,21 @@ _HELM_VALUES = Path("environments") / "prod" / "values.yaml"
 
 
 @pytest.mark.parametrize("ci,deploy", MATRIX)
-def test_the_helm_values_file_exists_for_helm_and_only_for_helm(
+def test_the_helm_values_file_exists_under_either_deploy(
     generated, ci, deploy
 ) -> None:
-    """⛔ issue 1454 B, and its scope. Written for `--deploy helm` because the
-    helm apply step is what reads it; `--deploy kustomize` mounts `conf.d/`
-    through its `configMapGenerator` and `--deploy argocd` reads no repository
-    path at all, so a values file there would be the dead artifact that issue
-    1473 ① is about, one level out from the trigger.
+    """⛔ issue 1454 B. Written for `--deploy helm` because the helm apply step
+    is what reads it. #4477 (ADR-042): `--deploy kustomize` reads it too — the
+    shard names change with conf.d, so its apply stage upgrades the chart with
+    this file and `kustomize/base/rendered/values.yaml`. A values file no job
+    reads would be the dead artifact issue 1473 ① is about; this one is read
+    by the apply stage of both legs (`_EXPECTED_GH_APPLY` / `_EXPECTED_GL_APPLY`).
     """
     path = generated[(ci, deploy)] / _HELM_VALUES
-    if deploy == "helm":
-        assert path.is_file(), (
-            f"--deploy helm wrote no {_HELM_VALUES.as_posix()}, but both apply "
-            "stages pass it to `helm upgrade -f`. That is issue 1454 B."
-        )
-    else:
-        assert not path.exists(), (
-            f"--deploy {deploy} wrote {_HELM_VALUES.as_posix()}, which no job "
-            "in that mode reads."
-        )
+    assert path.is_file(), (
+        f"--deploy {deploy} wrote no {_HELM_VALUES.as_posix()}, but both apply "
+        "stages pass it to `helm upgrade -f`. That is issue 1454 B."
+    )
 
 
 def test_the_helm_values_file_carries_no_tenant_config(generated) -> None:

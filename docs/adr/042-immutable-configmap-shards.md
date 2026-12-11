@@ -18,7 +18,7 @@ updated_at: 2026-12-11
 
 ## 狀態
 
-✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。2026-12-09 修訂：Vector 的 log-projection 產生器不掛載切片，改經 exporter chart 建的索引 ConfigMap 讀取（見第 5 點）；舊切片不以天數寬限再由部署步驟刪除，改掛在掛載它的 ReplicaSet 下、由 Kubernetes 的垃圾回收移除（見第 7 點）。2026-12-10 修訂：讀取者讀 exporter 的 Deployment 掛載的清單，不依 label 列出切片（見第 8 點）。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init --deploy helm` 產生的管線改以切片部署；Vector 的 log-projection 經索引讀切片；舊切片由垃圾回收移除；assembler 給切片加上下面 Argo CD、Flux 一段的 sync-wave、prune 與 compare annotation；`batch_diagnose` 讀 Deployment 掛載的清單；`patch-config` 改成修改本機 conf.d 的檔案、不再連叢集；`--deploy kustomize` 的 base 還沒做；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
+✅ **Accepted**（2026-12-06）；2026-12-07 修訂：assembler 定為 Go 工具 `da-guard` 的子命令 `confd-split`，Python 的 `configmap_assemble.py` 與單一 ConfigMap 的輸出一起退場。2026-12-09 修訂：Vector 的 log-projection 產生器不掛載切片，改經 exporter chart 建的索引 ConfigMap 讀取（見第 5 點）；舊切片不以天數寬限再由部署步驟刪除，改掛在掛載它的 ReplicaSet 下、由 Kubernetes 的垃圾回收移除（見第 7 點）。2026-12-10 修訂：讀取者讀 exporter 的 Deployment 掛載的清單，不依 label 列出切片（見第 8 點）。2026-12-11 修訂：GitOps 的切片不靠 Flux `dependsOn` 排序，Pod 會等它掛載的 ConfigMap 出現（見下面 Argo CD、Flux 一段）；`--deploy kustomize` 的 base 改為提交 assembler 的產物。實作中：`da-guard confd-split` 寫出切片與 values 片段，`make configmap-assemble` 與 `da-tools guard confd-split` 都呼叫它，Python 版已移除；threshold-exporter chart 讀得到這份清單（exporter 與 config-validation CronJob 掛載第 5 點的 projected volume），清單為空時仍走單一 ConfigMap；`da-tools init --deploy helm` 產生的管線改以切片部署；Vector 的 log-projection 經索引讀切片；舊切片由垃圾回收移除；assembler 給切片加上下面 Argo CD、Flux 一段的 sync-wave、prune 與 compare annotation；`batch_diagnose` 讀 Deployment 掛載的清單；`patch-config` 改成修改本機 conf.d 的檔案、不再連叢集；`da-tools init --deploy kustomize` 的 base 提交切片與 values 片段，產生的 pipeline 重切比對後套用切片、再以該 values 片段升級 chart，`gitops-check --kustomize-base` 已移除；下文的「現在」指本篇寫下時 main 上的行為，「改成」指實作後的行為。實作落地時再修訂 [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5 與 [ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 對 Kubernetes 上熱重載的描述。
 
 ## 決策
 
@@ -79,9 +79,9 @@ volumes:
 
 ### GitOps 工具
 
-用 Argo CD 或 Flux 的使用者，把 assembler 的產物（各切片的 manifest 與 values 片段）commit 進 git；CI 重跑 assembler 比對，產物與 conf.d 不一致就擋下。這兩個工具自己渲染 chart、不跑 `helm upgrade`，所以第 4、7 件事改這樣做：
+用 Argo CD 或 Flux 的使用者，把 assembler 的產物（各切片的 manifest 與 values 片段）commit 進 git；CI 重跑 assembler 比對，產物與 conf.d 不一致就擋下。`da-tools init --deploy kustomize` 產生的就是這個形狀：產物放在 `kustomize/base/rendered/`，base 只列它的 `configmaps.yaml`，另附一個重切產物的 pre-commit hook。這兩個工具自己渲染 chart、不跑 `helm upgrade`，所以第 4、7 件事改這樣做：
 
-- **先建 ConfigMap。** assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-wave: "-1"`，讓它們比 Deployment 早同步；Flux 把切片放在另一個 Kustomization，讓 exporter 那個 `dependsOn` 它。
+- **先建 ConfigMap。** assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-wave: "-1"`，讓它們比 Deployment 早同步。這個順序只是省掉等待，不是必要條件：先到的 Deployment 起的新 pod 會停在建立中、等 ConfigMap 出現後自己起來，舊 pod 照常服務（第 4 件事）。所以 Flux 不另加 `dependsOn`：它只能指向同種資源（Kustomization 等 Kustomization、HelmRelease 等 HelmRelease），而切片與 exporter 通常分屬 Kustomization 與 HelmRelease。
 - **舊切片不被 prune 立即刪掉。** 舊切片從 git 消失時，開著 prune 的工具會立刻刪除它，關著就永遠不刪。assembler 給切片加上 Argo CD 的 `argocd.argoproj.io/sync-options: ServerSideApply=true,Prune=false`（多個選項以逗號接在同一個 annotation）與 `argocd.argoproj.io/compare-options: IgnoreExtraneous`（只有 `Prune=false` 時，舊切片還在叢集裡的期間 Argo CD 會一直顯示應用未同步），以及 Flux 的 `kustomize.toolkit.fluxcd.io/prune: disabled`，回收交給第 7 件事的垃圾回收。
 
 ## 背景
@@ -106,12 +106,12 @@ Kubernetes 對單一 ConfigMap 的資料上限是 1 MiB。現在整棵 conf.d �
   - 用 `thresholdConfig.existingConfigMap` 或 kustomize base 的使用者：改用 assembler 產生的清單。
   - 用 `patch-config` 就地改 ConfigMap 的使用者：改成修改 conf.d 的檔案。
   - 開了 Vector log-projection 的使用者：`logProjection.confd.configMapName` 換成 `logProjection.confd.indexName`，並在 threshold-exporter chart 開 `logProjectionReader.enabled`、把 `logProjectionReader.namespace` 設成 Vector release 的 namespace。
-- **`--kustomize-base` 的漂移檢查退役。** 它檢查的是「kustomize 的 `files:` 清單漏了 conf.d 的檔案」；assembler 讀整棵樹，這類漂移不再存在。
+- **`gitops-check --kustomize-base` 移除。** 它檢查的是「kustomize 的 `files:` 清單漏了 conf.d 的檔案」；assembler 讀整棵樹，這類漂移不再存在。提交的產物與 conf.d 不一致，改由 CI 重切比對擋下。
 - **超過 ReplicaSet 保留範圍的回滾會失敗。** helm 的 release 歷史可能比 ReplicaSet 長。回滾到一個 ReplicaSet 已被清掉的版本時，它掛的切片可能已被回收，新 pod 停在建立中；舊 pod 因為 `maxUnavailable: 0` 不會被撤下，服務不中斷，但 rollout 停住。要回滾到更早的版本，先重跑該版本的 assembler 建回 ConfigMap。調低 `revisionHistoryLimit` 會一併縮短這個範圍。
 - **刪除或重建 Deployment 會帶走所有切片。** `helm uninstall`、`kubectl delete`、Argo CD 的 `Replace=true,Force=true`（先刪再建）都會刪掉 Deployment 與它的 ReplicaSet，切片跟著被回收，連目前這一版在用的也是。回收完成前就重新套用，同名的切片還帶著已消失的擁有者，可能在新 pod 寫上擁有者之前被回收；所以刪掉 Deployment 後，先自己刪掉這個前綴的全部切片（`kubectl delete configmap -l dynamic-alerting.io/config-shard=<前綴> --wait=true`，前綴預設 `threshold-config`；連帶清掉從未被掛載的殘留），再重新套用、讓 Deployment 回來。Argo CD 的 `Replace=true,Force=true` 在同一次 sync 裡先套用 ConfigMap 才重建 Deployment（Argo CD 依資源種類排序），避不開這個順序：sync 後若有切片不見，再 sync 一次（或開 self-heal）會把它們建回來。
 - **沒被任何 pod 掛過的切片不會被回收。** 部署在 rollout 前就失敗時，新套用的切片沒有擁有者，會一直留著；依 label `dynamic-alerting.io/config-shard` 找出沒有 `ownerReferences` 的，確認沒有任何 ReplicaSet 引用它（`kubectl get replicaset -o jsonpath='{..configMap.name}'` 列出所有被引用的名字）再手動刪除：init container 寫入失敗時，在用的切片也可能沒有 `ownerReferences`。init container 出錯只寫在它自己的日誌裡，沒有指標。
 - **單檔上限 512 KiB。** 一個租戶檔超過它時 assembler 拒收；以目前每租戶不到 3 KB 的量，這是設定錯誤而不是容量問題。
-- **GitOps 使用者多一份產物。** 產物進 git 會讓每次改設定多一份生成檔的 diff；換來的是 Argo CD、Flux 不用跑任何外掛，只靠標準 annotation 與 `dependsOn`。
+- **GitOps 使用者多一份產物。** 產物進 git 會讓每次改設定多一份生成檔的 diff；換來的是 Argo CD、Flux 不用跑任何外掛，只靠標準 annotation，同步的就是 review 看過的內容。
 
 ## 考慮過的替代方案
 
