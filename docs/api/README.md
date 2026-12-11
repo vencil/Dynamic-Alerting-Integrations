@@ -183,7 +183,7 @@ Resolved thresholds:
 
 ### 說明
 
-回報這個 exporter **目前服務的是哪一版設定位元組**，以及那一版裡哪些檔案因無法 parse 而被排除。這是**給機器讀的契約**，以 `schema` 欄位版本化（目前為 `1`；欄位改變意義或移除時才升版，新增欄位不升版）；人讀的除錯頁仍是上方的 `/api/v1/config`。`patch-config` 用它做寫後驗收（見 [cli-reference](../cli-reference.md) §patch-config）。所有欄位在同一次安裝的同一個鎖窗內取值，不會混到兩次 reload 的狀態。
+回報這個 exporter **目前服務的是哪一版設定位元組**，以及那一版裡哪些檔案因無法 parse 而被排除。這是**給機器讀的契約**，以 `schema` 欄位版本化（目前為 `1`；欄位改變意義或移除時才升版，新增欄位不升版）；人讀的除錯頁仍是上方的 `/api/v1/config`。所有欄位在同一次安裝的同一個鎖窗內取值，不會混到兩次 reload 的狀態。
 
 ```bash
 curl -s http://localhost:8080/api/v1/config/identity

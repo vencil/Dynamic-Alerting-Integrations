@@ -214,8 +214,7 @@ LIB = "_lib_exitcodes.py"
 #: sys.stdout)`. Not seen: a method or a nested function returning JSON
 #: text; a conditional expression (`a if c else b`); a stream held in a name
 #: (`sink = sys.stdout`); a value passed through a call, a container or an
-#: attribute before it is printed (patch_config's `_emit`, which answers with
-#: SIGINT / SIGTERM ignored first, is one); a write entry given `-`. Each of
+#: attribute before it is printed; a write entry given `-`. Each of
 #: them still encodes with `json` itself, and each reference to its
 #: encoders is counted per file by `JSON_CALLS` below (#4206): a new one is
 #: red, aliased or passed on too (what that count does not see: its docstring).
@@ -501,7 +500,6 @@ JSON_CALLS: dict[str, int] = {
     "ops/migrate_credentials.py": 3,
     "ops/migrate_rule.py": 7,
     "ops/notification_tester.py": 4,
-    "ops/patch_config.py": 2,
     "ops/policy_opa_bridge.py": 3,
     "ops/validate_migration.py": 1,
 }

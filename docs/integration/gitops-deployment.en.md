@@ -325,13 +325,7 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   while the `--deploy kustomize` base is still the single ConfigMap.
   Vector's log-projection reads the shards through the exporter chart's index: turn on
   `logProjectionReader.enabled` in `helm/threshold-exporter` and set
-  `logProjectionReader.namespace` to the vector release's namespace. ⛔ The
-  break-glass path of [§6](#6-three-layer-change-flow) (`patch_config.py`)
-  still writes the single `threshold-config` ConfigMap: deployed as shards,
-  that object does not exist, and a shard is `immutable: true`, so it cannot
-  be patched. A deployment that uses break-glass stays on the single
-  ConfigMap (the `da-tools init --deploy kustomize` base) until ADR-042's
-  remaining implementation lands.
+  `logProjectionReader.namespace` to the vector release's namespace.
 - **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7 and its consequences.
 
 ### Method B: Helm values overlay
@@ -438,10 +432,10 @@ spec:
                              ArgoCD / Flux sync (auto)    │
                                                           ▼
                ┌──────────────┐                  ┌────────────────┐
-               │ ② Break-Glass│   patch_config.py│   ConfigMap    │
-  Incident ───►│  SRE         ├─────────────────►│   (K8s)        │
-  Emergency    │  Runtime     │                  └───────┬────────┘
-  Bypass       │  Patch       │                         │
+               │ ② Break-Glass│  local commit +  │   ConfigMap    │
+  Incident ───►│  SRE skips   ├─────────────────►│   (K8s)        │
+  Emergency    │  PR review   │  §3 deploy steps └───────┬────────┘
+  Bypass       │              │                         │
                └──────┬───────┘                 SHA-256 hot-reload
                       │                                 ▼
                ┌──────▼───────┐                 ┌────────────────┐
@@ -455,15 +449,19 @@ spec:
 
 **① Standard Pathway** — Tenant edits YAML → PR → CI → merge → GitOps sync → ConfigMap → hot-reload. Average deployment time: < 2 minutes after PR merge.
 
-**② Break-Glass** — During P0 incidents, SRE can bypass Git and patch runtime directly:
+**② Break-Glass** — During P0 incidents, SRE can skip PR review: change the value in a conf.d checkout, commit, and run the [§3](#3-configmap-assembly) assembly and apply steps from that checkout directly:
 
 ```bash
-python3 scripts/tools/ops/patch_config.py <tenant> <key> <value>
+test -z "$(git status --porcelain)"   # start from a clean checkout (index included), so the commit holds only this change
+da-tools patch-config <tenant> <key> <value> --config-dir conf.d/
+git add conf.d/ && git diff --cached --stat   # only the tenant file changed (or created) here
+git commit -m "break-glass: <tenant> <key>"
+# then §3's make configmap-assemble → kubectl apply --server-side → helm upgrade
 ```
 
-ConfigMap updates immediately, threshold-exporter auto-applies the change in the next reload cycle. It patches the key whose `tenants:` mapping declares the tenant; it refuses when that key cannot be determined (see [`cli-reference.en.md` patch-config](../cli-reference.en.md#patch-config)).
+`patch-config` changes the file whose `tenants:` mapping declares the tenant; it refuses when that file cannot be determined (see [`cli-reference.en.md` patch-config](../cli-reference.en.md#patch-config)). It does not touch the cluster: deployed as shards ([ADR-042](../adr/042-immutable-configmap-shards.en.md)) there is no ConfigMap to patch in place, and a value takes effect through new shards and `helm upgrade`.
 
-**③ Drift Reconciliation** — After break-glass patching, SRE **must** backfill a PR to sync changes back to Git. Otherwise, the next GitOps sync will overwrite the K8s config back to the Git version — this is GitOps' built-in self-healing feature, naturally preventing "emergency fix but forgot to update the code" technical debt.
+**③ Drift Reconciliation** — After break-glass, SRE **must** open a PR with that commit to merge it back to Git. Otherwise, the next GitOps sync will overwrite the K8s config back to the Git version — this is GitOps' built-in self-healing feature, naturally preventing "emergency fix but forgot to update the code" technical debt.
 
 ## 7. Tenant Self-Service Configuration Scope
 

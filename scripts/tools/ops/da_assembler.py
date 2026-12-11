@@ -192,7 +192,7 @@ def _ignore_signals() -> None:
 
 def _die_by_signal(signum: int) -> int:
     """End the process the way *signum* would have ended it (rc 128+N in a
-    shell), as `ops/patch_config` does before its write. Returns only where
+    shell). Returns only where
     the signal does not end the process."""
     _ignore_signals()
     signal.signal(signum, signal.SIG_DFL)

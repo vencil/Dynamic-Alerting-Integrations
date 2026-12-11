@@ -197,7 +197,7 @@ steps:
 - **副檔名大小寫與 exporter 一致**：`DB-A.YAML`、`db-b.YML` 這類載體**會**出貨。⚠️ 連帶效果：如果你同時有 `db-a.yaml` 與 `DB-A.YAML` 且兩者宣告同一個租戶，這一步會擋下來。
 - **這一步失敗時不會刪掉舊產物**：`.build/threshold-config/` 裡若是前一次跑出來的兩個檔，它們會**原封不動留著**。⛔ 所以套用那一步一定要接在 assemble **成功**之後——非 fail-fast 的 pipeline 會把**舊**設定推上去。兩個檔都以暫存檔加改名原子取代，寫出來是 `0600`；`configmaps.yaml` 先寫，所以成功的一次不會留下列出 manifest 裡沒有的名稱的 `values.yaml`。⚠️ `values.yaml` 寫入失敗時（結束碼 2，訊息說 manifest 已寫入），舊的 `values.yaml` 還在、列的是舊名稱，不要拿它部署。
 - **⛔ 切片只支援 server-side apply**（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）：`kubectl apply --server-side --force-conflicts`，不是 `kubectl apply -f`。client-side apply 會把**整個物件**寫進 `kubectl.kubernetes.io/last-applied-configuration` 這個 annotation，而 k8s 對一個物件的 annotation 總量上限是 **256 KiB**——切片上限的一半，超過時回 `metadata.annotations: Too long`、**不點名任何檔**。為此每個切片的 `argocd.argoproj.io/sync-options` annotation 含 `ServerSideApply=true`，Argo CD 對這些物件就走 server-side，不必改 Application 的 sync options。`da-tools init --deploy kustomize` 產生的單一 ConfigMap kustomize base 以 `generatorOptions.annotations` 帶同一個 annotation，產生的 pipeline 以同一條指令套用（kustomize base 要用 `kustomize build --load-restrictor LoadRestrictionsNone` 建再接 `-f -`：`kubectl apply -k` 沒有那個旗標，建不起連結到 base 之外的檔），`da-tools gitops-check local --kustomize-base` 在 base 沒帶它、或總量超過 1 MiB 時失敗（已有其他 sync option 時以逗號接在後面即可）。`--force-conflicts` 讓 git 照舊蓋過其他管理者改的欄位。
-- ⚠️ **尚未涵蓋**：`da-tools init --deploy helm` 產生的管線（與 portal 精靈的 GitHub 預覽）已改跑 `confd-split`（見 [GitOps CI 整合 §3.2](../scenarios/gitops-ci-integration.md#32-helm)），`--deploy kustomize` 的 base 仍是單一 ConfigMap。Vector 的 log-projection 經 exporter chart 的索引讀切片：在 `helm/threshold-exporter` 開 `logProjectionReader.enabled` 並設 `logProjectionReader.namespace`（vector release 的 namespace）。⛔ [§6](#6-三層變更流程) 的破窗（`patch_config.py`）仍寫單一的 `threshold-config` ConfigMap：以切片部署後那個物件不存在，切片又是 `immutable: true`、不能 patch。用破窗的部署先留在單一 ConfigMap（`da-tools init --deploy kustomize` 的 base），等 ADR-042 的後續實作。
+- ⚠️ **尚未涵蓋**：`da-tools init --deploy helm` 產生的管線（與 portal 精靈的 GitHub 預覽）已改跑 `confd-split`（見 [GitOps CI 整合 §3.2](../scenarios/gitops-ci-integration.md#32-helm)），`--deploy kustomize` 的 base 仍是單一 ConfigMap。Vector 的 log-projection 經 exporter chart 的索引讀切片：在 `helm/threshold-exporter` 開 `logProjectionReader.enabled` 並設 `logProjectionReader.namespace`（vector release 的 namespace）。
 - **舊切片由垃圾回收移除**：exporter chart（`shardOwner.enabled`，預設開）把每片掛在掛載它的 ReplicaSet 下，最後一個這樣的 ReplicaSet 被 Deployment 的 `revisionHistoryLimit` 清掉時切片跟著消失。保留多久（與 `helm rollback` 的 release 歷史不同）、刪除或重建 Deployment 時怎麼處理切片、哪些切片不會被回收，以及怎麼安全地手動清理，見 [ADR-042](../adr/042-immutable-configmap-shards.md) 第 7 點與「後果與已知限制」。
 
 ### Method B: Helm values overlay
@@ -304,9 +304,9 @@ spec:
                             ArgoCD / Flux sync (自動)      │
                                                            ▼
                ┌──────────────┐                   ┌────────────────┐
-               │ ② Break-Glass│   patch_config.py │   ConfigMap    │
-  P0 事故 ────►│  SRE 直接     ├──────────────────►│   (K8s)        │
-  緊急 bypass  │  runtime patch│                   └───────┬────────┘
+               │ ② Break-Glass│  本機 commit +    │   ConfigMap    │
+  P0 事故 ────►│  SRE 跳過     ├──────────────────►│   (K8s)        │
+  緊急 bypass  │  PR review    │  §3 部署步驟      └───────┬────────┘
                └──────┬───────┘                            │
                       │                          SHA-256 hot-reload
                       │                                    ▼
@@ -320,15 +320,19 @@ spec:
 
 **① 常規流程 (Standard Pathway)** — Tenant 修改 YAML → PR → CI → merge → GitOps sync → ConfigMap → hot-reload。平均落地時間：PR merge 後 < 2 分鐘。
 
-**② 緊急破窗 (Break-Glass)** — P0 事故期間，SRE 可跳過 Git 直接 runtime patch：
+**② 緊急破窗 (Break-Glass)** — P0 事故期間，SRE 可跳過 PR review：在 conf.d 的 checkout 裡改值、commit，再從那份 checkout 直接跑 [§3](#3-configmap-assembly) 的組裝與套用步驟：
 
 ```bash
-python3 scripts/tools/ops/patch_config.py <tenant> <key> <value>
+test -z "$(git status --porcelain)"   # 從乾淨的 checkout 開始（含暫存區），commit 才只帶這次的改動
+da-tools patch-config <tenant> <key> <value> --config-dir conf.d/
+git add conf.d/ && git diff --cached --stat   # 只該有這次改的（或新建的）租戶檔
+git commit -m "break-glass: <tenant> <key>"
+# 接著跑 §3 的 make configmap-assemble → kubectl apply --server-side → helm upgrade
 ```
 
-ConfigMap 立即更新，threshold-exporter 在下一個 reload 週期自動套用。它改的是 `tenants:` 宣告了該租戶的那個 key；無法判定時拒絕（見 [`cli-reference.md` patch-config](../cli-reference.md#patch-config)）。
+`patch-config` 改的是 `tenants:` 宣告了該租戶的那個檔；無法判定時拒絕（見 [`cli-reference.md` patch-config](../cli-reference.md#patch-config)）。它不連叢集：以切片部署（[ADR-042](../adr/042-immutable-configmap-shards.md)）後沒有可以就地 patch 的 ConfigMap，值一律經新的切片與 `helm upgrade` 生效。
 
-**③ 飄移收斂 (Drift Reconciliation)** — 破窗修改後，SRE **必須**事後補 PR 同步回 Git。否則下一次 GitOps sync 會將 K8s 配置覆蓋回 Git 版本——這正是 GitOps 的自癒特性，天然防止「急救後忘記改程式碼」造成永久技術債。
+**③ 飄移收斂 (Drift Reconciliation)** — 破窗修改後，SRE **必須**事後把那個 commit 開 PR 合回 Git。否則下一次 GitOps sync 會將 K8s 配置覆蓋回 Git 版本——這正是 GitOps 的自癒特性，天然防止「急救後忘記改程式碼」造成永久技術債。
 
 ## 7. Tenant 自助設定範圍
 

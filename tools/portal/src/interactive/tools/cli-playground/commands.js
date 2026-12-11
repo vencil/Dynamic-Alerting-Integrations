@@ -209,19 +209,21 @@ Next steps:
   },
   'patch-config': {
     label: 'patch-config',
-    description: t('部分更新 ConfigMap，包含預覽 (--diff) 和應用', 'Partial ConfigMap update with preview (--diff) and apply'),
+    description: t('改本機 conf.d 的單一閾值，包含預覽 (--diff) 和寫入；不連叢集', "Edit one threshold in a local conf.d, with preview (--diff) and write; no cluster access"),
     category: t('配置生成', 'Configuration Generation'),
     // issue 1379: this used to offer --namespace / --configmap / --dry-run,
     // none of which patch_config.py declares (rc=2), and no positionals, which
-    // it requires. The argparse is `tenant metric_key value [--diff] [--json]`.
+    // it requires. The argparse is `--config-dir DIR tenant metric_key value
+    // [--diff] [--json]` (#4477: a local conf.d editor).
     args: [
       { name: 'tenant', label: t('租戶 ID', 'Tenant ID'), required: true, placeholder: 'e.g., db-a' },
       { name: 'metric_key', label: t('指標鍵', 'Metric Key'), required: true, placeholder: 'e.g., mysql_connection_usage_percent' },
       { name: 'value', label: t('新值（或 default / disable）', "New value (or 'default' / 'disable')"), required: true, placeholder: 'e.g., 80' }
     ],
     flags: [
-      { name: '--diff', label: t('差異預覽（不套用）', 'Diff preview (do not apply)'), required: false, type: 'checkbox' },
-      { name: '--json', label: t('JSON 輸出（預覽或套用結果）', 'JSON output (preview or apply result)'), required: false, type: 'checkbox' }
+      { name: '--config-dir', label: t('conf.d 目錄', 'conf.d Directory'), required: true, placeholder: 'conf.d/' },
+      { name: '--diff', label: t('差異預覽（不寫入）', 'Diff preview (do not write)'), required: false, type: 'checkbox' },
+      { name: '--json', label: t('JSON 輸出（預覽或寫入結果）', 'JSON output (preview or write result)'), required: false, type: 'checkbox' }
     ]
   },
   'explain-route': {

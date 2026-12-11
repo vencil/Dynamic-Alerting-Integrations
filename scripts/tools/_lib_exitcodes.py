@@ -92,12 +92,12 @@ tool said something that did not arrive (gnulib ``close_stdout``'s "never
 0") — while a non-zero code keeps its meaning. A stderr a test harness or
 the caller rebound is left alone.
 
-``Report(..., delivery="best_effort")`` (patch-config only; gate:
-tests/shared/test_json_stdout_contract.py): stdout failing — or the document
-failing to encode (#4046) — still prints the line, but the run keeps the
-tool's status — patch-config's exit code says
-what the ConfigMap holds, which a lost stdout does not change. A lost
-stderr keeps that status too, a 0 included.
+``Report(..., delivery="best_effort")`` (only the tools the gate lists:
+tests/shared/test_json_stdout_contract.py — none since #4477, when
+patch-config, whose exit code said what the ConfigMap held after a write,
+became a local conf.d editor): stdout failing — or the document failing to
+encode (#4046) — still prints the line, but the run keeps the tool's
+status. A lost stderr keeps that status too, a 0 included.
 
 Known limits (dev-rules §13): argparse's own ``--help`` / usage output
 swallows a write error; the unbuffered partial write (CPython gh-85393,
@@ -119,11 +119,6 @@ decision (#3611). The rows, and why each exists:
 * diag_pr_ci.py's EXIT_NETWORK_BLOCKED = 3 (documented in
   docs/internal/windows-mcp-playbook.md trap #64 — "switch host" hint,
   distinct from exit 2 "gh missing/unauthenticated").
-* ops/patch_config.py's apply (#1950): its module-level EXIT_* constants
-  >= 3 name what happened after (or around) the write — rolled back, may
-  still be written, or unknown — which exit 2's "nothing written" cannot
-  say; its verification failure stays EXIT_VIOLATION (1). Table in
-  docs/cli-reference.md §patch-config.
 * da-guard's exitParseFailed = 3 (#2123; `da-tools guard` passes it
   through): config files the exporter cannot decode (docs/cli-reference.md
   §guard). Author-actionable
@@ -770,8 +765,7 @@ class Report:
     *delivery* (#3558): ``"all"`` (the default) — stdout failing is the
     run's failure, the caller-error exit. ``"best_effort"`` — the same
     stderr line, but the run keeps *status*: for a tool whose exit code
-    states something a lost stdout does not change (patch-config's: what
-    the ConfigMap holds after a write). Only the tools the gate lists
+    states something a lost stdout does not change. Only the tools the gate lists
     (tests/shared/test_json_stdout_contract.py) may ask for it.
 
     *unanswered* / *of* (#3617): ⛔ a caller error carries a document only as
@@ -838,7 +832,7 @@ def partial_answer(document: Any, status: int, *, unanswered: "Sequence[str]",
 
 
 #: Report's *delivery* values: stdout's failure ends the run at the
-#: caller-error code, or (patch-config) is said and the status kept.
+#: caller-error code, or (best effort) is said and the status kept.
 DELIVERIES: Final[tuple[str, ...]] = ("all", "best_effort")
 
 
@@ -1083,8 +1077,8 @@ def _write_report(report: Report) -> int:
     except Exception as exc:  # noqa: BLE001 — best effort: the status was fixed before
         # #4046: a best-effort document that cannot be made (MemoryError, an
         # encoder fault) is lost as a failed stdout is: the status stands —
-        # patch-config's says what the ConfigMap holds after a write, and the
-        # crash code (2, "nothing written") would say otherwise.
+        # it states something the crash code (2, "nothing written") would
+        # contradict.
         if report.delivery != "best_effort":
             raise
         _to_stderr(f"ERROR: the --json document could not be written "
@@ -1157,8 +1151,6 @@ PASSTHROUGH: Final[str] = "passthrough"
 EXTENDED_EXIT_CODES: Final = MappingProxyType({
     # Network-blocked host: "switch host", not 2's "gh missing" (diag_pr_ci).
     "diag_pr_ci": frozenset({3}),
-    # What happened after or around the write (#1950, docs/cli-reference.md).
-    "patch_config": frozenset({3, 4, 5, 6, 7}),
     # da-guard's 3 (cannot decode) and 4 (not judged), passed through (#2123, #2904).
     "guard_dispatch": frozenset({3, 4}),
     # Wrappers of an arbitrary command (#3577 R3): `--run` ends at the wrapped
@@ -1316,9 +1308,9 @@ def note_stdout_failure(exc: BaseException) -> None:
     """A stdout write the tool caught itself failed (*exc*): say so, and
     deliver the rest of this run best effort — as
     ``Report(..., delivery="best_effort")`` does — so the run keeps the
-    tool's status. For patch-config only (the gate's list): its output is
-    written mid-apply, where a raise would change what apply does; the
-    failure is said, not swallowed."""
+    tool's status. Only for the tools the gate lists (none since #4477):
+    output written mid-operation, where a raise would change what the tool
+    does; the failure is said, not swallowed."""
     global _best_effort
     _best_effort = True
     _report_stdout_failure(exc)

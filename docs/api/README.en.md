@@ -183,7 +183,7 @@ A test runs this example: it loads the two yaml files above from an empty direct
 
 ### Description
 
-Reports **which config bytes this exporter is serving right now**, and which files of that version it left out because they did not parse. This is a **machine-read contract**, versioned by its `schema` field (currently `1`; bumped only when a field changes meaning or goes away, not when one is added); the human-read debug page stays `/api/v1/config` above. `patch-config` uses it for its post-write verification (see [cli-reference](../cli-reference.en.md) §patch-config). Every field is read in the same lock window as the install that wrote it, so it never mixes the state of two reloads.
+Reports **which config bytes this exporter is serving right now**, and which files of that version it left out because they did not parse. This is a **machine-read contract**, versioned by its `schema` field (currently `1`; bumped only when a field changes meaning or goes away, not when one is added); the human-read debug page stays `/api/v1/config` above. Every field is read in the same lock window as the install that wrote it, so it never mixes the state of two reloads.
 
 ```bash
 curl -s http://localhost:8080/api/v1/config/identity

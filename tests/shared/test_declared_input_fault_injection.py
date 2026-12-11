@@ -436,6 +436,16 @@ LIVE.update({
                         "team/t.yaml": 'tenants:\n  t:\n    mysql_connections: "70"\n'}),
         "minimal": _files({"t.yaml": "tenants:\n  t:\n    _routing_migrated: active\n"}),
     },
+    # #4477: the tenant's file patch-config previews a change of, against one
+    # holding that value already (nothing to write).
+    "patch-config --config-dir": {
+        "argv": ["--config-dir", "{D}", "--json", "--diff", "t",
+                 "mysql_connection_usage_percent", "80"],
+        "live": _files({"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n",
+                        "team/t.yaml": "tenants:\n  t:\n    mysql_connection_usage_percent: 70\n"}),
+        "minimal": _files({"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n",
+                           "t.yaml": "tenants:\n  t:\n    mysql_connection_usage_percent: 80\n"}),
+    },
     "shadow-verify --mapping": {
         "live": _file((HOOK / "fixtures" / "shadow-verify-mapping" / "live.yaml")
                       .read_text(encoding="utf-8")),

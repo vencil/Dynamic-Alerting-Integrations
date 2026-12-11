@@ -148,6 +148,10 @@ EXTRA_ARGS: dict[str, list[str]] = {
     # readiness file is SANDBOX_FILES'.
     "cutover_tenant.py": ["--readiness-json", "ready.json", "--tenant", "evilt",
                           "--dry-run"],
+    # #4477: patch-config reads --config-dir to find the file declaring the
+    # tenant (the hostile file name declares `evilt`) and names it; `--diff`
+    # writes nothing.
+    "patch_config.py": ["--diff", "evilt", "pg_connections", "95"],
 }
 
 # Files a tool reads besides the conf.d, written into its sandbox (its cwd)

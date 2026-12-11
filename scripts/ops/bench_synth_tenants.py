@@ -4,8 +4,9 @@
 One key per tenant, `synth-NNNN.yaml`, holding `tenants: {synth-NNNN: {...}}`.
 
 Refused before anything is written: a `synth-NNNN.yaml` key already exists;
-any carrier already declares a `synth-*` tenant
-(`patch_config.tenant_declarations`); a carrier cannot be read.
+any carrier already declares a `synth-*` tenant (`tenant_declarations`: the
+keys written out as files and read by `da-guard parse-tree`, as the
+exporter mounts them); a carrier cannot be read.
 ⚠️ Not refused: an emptied `thresholds.yaml: "tenants: {}"` declares nothing.
 
 Cleanup removes exactly the keys this run injected (JSON merge patch → null),
@@ -33,7 +34,7 @@ sys.path.insert(0, str(_TOOLS / "ops"))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry — `cleanup` reads it back)
     OutputWriteError, exit_on_output_write_error, write_repo_artifact)
-import patch_config  # noqa: E402
+import _lib_parse_tree  # noqa: E402  (ADR-036 §2: who declares a tenant is parse-tree's)
 from _lib_kubectl import KubectlError, kubectl_run  # noqa: E402  (#3539)
 
 NAMESPACE = "monitoring"
@@ -68,14 +69,79 @@ def build_synth_carriers(n: int) -> dict[str, str]:
     return carriers
 
 
+class ConfigMapShapeError(Exception):
+    """A key of the ConfigMap that may declare a tenant cannot be read."""
+
+
+_PARSE_TREE_TIMEOUT_S = 120
+
+
+def tenant_declarations(cm_data: dict) -> dict[str, set[str]]:
+    """tenant id → the keys whose `tenants:` declares it: the ConfigMap's
+    keys written out as one flat directory (as the exporter mounts them)
+    and read by `da-guard parse-tree` (ADR-036 §2) — both halves of the
+    tenant scope. A key that may declare a tenant and cannot be read raises
+    ConfigMapShapeError, naming it. (Moved here from patch_config when it
+    became a local conf.d editor, #4477.)"""
+    data = cm_data.get("data") or {}
+    if not isinstance(data, dict):
+        raise ConfigMapShapeError(f"{CONFIGMAP} `data` is not a mapping")
+    # Two keys that differ only in case are two files in the exporter's mount
+    # but one file in a scratch directory on a case-insensitive filesystem
+    # (macOS, Windows): one would overwrite the other and parse-tree would
+    # read a ConfigMap that does not exist. Refused.
+    folded: dict[str, list[str]] = {}
+    for key in data:
+        if isinstance(key, str):
+            folded.setdefault(key.casefold(), []).append(key)
+    twins = sorted(sorted(ks) for ks in folded.values() if len(ks) > 1)
+    if twins:
+        raise ConfigMapShapeError(
+            f"{CONFIGMAP} has keys that differ only in case ("
+            + "; ".join(", ".join(ks) for ks in twins)
+            + "); they are read as files, and on a case-insensitive filesystem "
+            "they would be one file — rename one of them")
+    tmp = _lib_parse_tree.scratch_dir("bench-synth-")
+    with tmp:
+        for key, text in data.items():
+            if not isinstance(key, str) or key in ("", ".", "..") or "/" in key or "\0" in key:
+                continue  # not a ConfigMap key: the mount has no such file
+            try:
+                with open(os.path.join(tmp.name, key), "wb") as fh:
+                    # A lone surrogate (JSON `\udcXX`) is written as the bytes
+                    # it stands for, for parse-tree to judge — not a crash.
+                    fh.write(("" if text is None else text).encode(
+                        "utf-8", "surrogateescape"))
+            except OSError as e:
+                raise _lib_parse_tree.scratch_failed(
+                    _lib_parse_tree.SUBCOMMAND, "write the ConfigMap's keys out", e) from e
+        tree = _lib_parse_tree.load(tmp.name, None, _PARSE_TREE_TIMEOUT_S)
+        scope = _lib_parse_tree.tenant_scope(tree.entries, None, _PARSE_TREE_TIMEOUT_S)
+    if scope.unknown:
+        raise ConfigMapShapeError("cannot tell which keys declare a tenant: " + "; ".join(
+            f"{u.file} ({u.kind})" for u in scope.unknown))
+    declared: dict[str, set[str]] = {}
+    for key in scope.files:
+        try:
+            root = tree.node(key)
+        except _lib_parse_tree.FileUnreadable as exc:
+            raise ConfigMapShapeError(f"{key} cannot be read (da-guard parse-tree: "
+                                      f"{exc.kind}: {exc.message})") from None
+        tenants = root.get("tenants") if isinstance(root, dict) else None
+        if isinstance(tenants, dict) and not _lib_parse_tree.is_scalar(tenants):
+            for tenant in tenants:
+                declared.setdefault(tenant, set()).add(key)
+    return declared
+
+
 def injection_conflicts(cm_data: dict, keys: list[str]) -> list[str]:
     """Why injecting `keys` into this ConfigMap would be unsafe; [] if it is not.
 
-    Raises `patch_config.ConfigMapShapeError` when a carrier cannot be read.
+    Raises `ConfigMapShapeError` when a carrier cannot be read.
     """
     data = cm_data.get("data") or {}
     problems = [f"key {k} already exists" for k in sorted(set(keys) & set(data))]
-    declared = patch_config.tenant_declarations(cm_data)
+    declared = tenant_declarations(cm_data)
     for tenant in sorted(t for t in declared if t.startswith(SYNTH_PREFIX)):
         problems.append(
             f"tenant {tenant} is already declared by "
@@ -124,7 +190,7 @@ def cmd_inject(n: int, state_file: Path) -> int:
     keys = sorted(carriers)
     try:
         problems = injection_conflicts(read_configmap(), keys)
-    except patch_config.ConfigMapShapeError as exc:
+    except ConfigMapShapeError as exc:
         print(f"ERROR: refusing to inject synthetic tenants: {exc}",
               file=sys.stderr)
         return EXIT_CALLER_ERROR

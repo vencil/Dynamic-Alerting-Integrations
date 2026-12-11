@@ -172,6 +172,9 @@ MIGRATED: dict[Key, int] = {
     # sat in NOT_CALLS: a prerequisite tuple headed "helm"). The helm row now
     # names "kubectl / helm", so the literal the scanner counted is gone.
     ("scripts/tools/ops/init_project.py", "helm"): 1,
+    # #4477: not a migration either — patch-config became a local conf.d
+    # editor and starts no kubectl at all (its argv lists were NOT_CALLS).
+    ("scripts/tools/ops/patch_config.py", "kubectl"): 5,
 }
 
 #: Baseline sites the scanner counts that are not engine calls. They stay in
@@ -184,9 +187,6 @@ NOT_CALLS: dict[Key, str] = {
         "a tuple of directory names to scan, headed by helm/",
     ("scripts/tools/ops/init_project.py", "kubectl"):
         "a data tuple (prerequisite name, env var, description), not argv",
-    ("scripts/tools/ops/patch_config.py", "kubectl"):
-        "argv lists handed to run_cmd, which starts kubectl through "
-        "_lib_kubectl.kubectl_run (#4640)",
 }
 
 
