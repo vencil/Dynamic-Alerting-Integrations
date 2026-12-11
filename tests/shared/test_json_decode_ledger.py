@@ -5,14 +5,14 @@ mirrored.
 (strict UTF-8, a name given twice in one object refused, nesting too deep a
 `DocumentError`). Nothing held that: #4693 (`--state`) and #4694
 (`.da-history/`) each read a caller's file with a bare `json.loads`, and a
-name given twice kept its last value.
+name given twice kept its last value — both since moved to `_lib_input`.
 
 Outside `_lib_input.py`, a file under scripts/tools may reach json's decoder
 (`json.load` / `json.loads` / `json.JSONDecoder`, under any import alias —
 `_json_refs` says what a reference is and what it does not see) only as many
 times as `JSON_DECODE_CALLS` says. A new reference, or a new file, is red
 until it is `_lib_input`'s, or is written here by its PR, in view of review.
-A count above the file's is red too (stale), so the ledger only shrinks.
+A count above the file's is red too (stale): a read moved away lowers it.
 
 The count does not say what is read: a subprocess's output (da-guard,
 kubectl, opa), an HTTP answer, the repo's own files and a caller's file all
@@ -102,7 +102,6 @@ JSON_DECODE_CALLS: dict[str, int] = {
     "ops/_gsvc_proto.py": 3,
     "ops/_registry_lib.py": 1,
     "ops/_render_diff.py": 1,
-    "ops/config_history.py": 1,
     "ops/da_assembler.py": 1,
     "ops/policy_opa_bridge.py": 3,
     "ops/validate_config.py": 2,
@@ -112,7 +111,6 @@ JSON_DECODE_CALLS: dict[str, int] = {
 #: (file, scope) -> (issue, the `_lib_input` entry it is to take): references
 #: known to read a caller's input with json's own decoder.
 DECODE_DEBT: dict[tuple[str, str], tuple[str, str]] = {
-    ("ops/config_history.py", "_load_history"): ("#4694", "read_bytes + decode_bytes(fmt='json')"),
     # The generator service's request body: tenant-api writes it with Go's
     # encoding/json and both sides keep a name's last value, so they agree,
     # but neither refuses it; a name given twice is to be a RequestError.
