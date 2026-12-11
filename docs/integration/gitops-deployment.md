@@ -323,6 +323,7 @@ spec:
 **② 緊急破窗 (Break-Glass)** — P0 事故期間，SRE 可跳過 PR review：在 conf.d 的 checkout 裡改值、commit，再從那份 checkout 直接跑 [§3](#3-configmap-assembly) 的組裝與套用步驟：
 
 ```bash
+test -z "$(git status --porcelain)"   # 從乾淨的 checkout 開始（含暫存區），commit 才只帶這次的改動
 da-tools patch-config <tenant> <key> <value> --config-dir conf.d/
 git add conf.d/ && git diff --cached --stat   # 只該有這次改的（或新建的）租戶檔
 git commit -m "break-glass: <tenant> <key>"

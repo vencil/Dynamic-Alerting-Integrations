@@ -452,6 +452,7 @@ spec:
 **② Break-Glass** — During P0 incidents, SRE can skip PR review: change the value in a conf.d checkout, commit, and run the [§3](#3-configmap-assembly) assembly and apply steps from that checkout directly:
 
 ```bash
+test -z "$(git status --porcelain)"   # start from a clean checkout (index included), so the commit holds only this change
 da-tools patch-config <tenant> <key> <value> --config-dir conf.d/
 git add conf.d/ && git diff --cached --stat   # only the tenant file changed (or created) here
 git commit -m "break-glass: <tenant> <key>"
