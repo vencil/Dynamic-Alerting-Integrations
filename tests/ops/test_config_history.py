@@ -1670,6 +1670,8 @@ _GOOD = _entry(1, [('t1.yaml', 'h1')])
                  "'t1.yaml' is listed twice", id='name-twice'),
     pytest.param(json.dumps([{**_GOOD, 'files': [{'name': 't1.yaml', 'hash': 'h'}]}]).encode(),
                  '`files[0]`.size is not an integer', id='file-field'),
+    pytest.param(json.dumps([{**_GOOD, 'files': ['t1.yaml']}]).encode(),
+                 '`files[0]` is not an object', id='file-not-an-object'),
     pytest.param(json.dumps([{**_GOOD, 'changes': [{'type': 'gone', 'file': 'x'}]}]).encode(),
                  '`changes` is not a list', id='changes'),
 ])
