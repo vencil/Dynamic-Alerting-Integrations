@@ -453,7 +453,8 @@ spec:
 
 ```bash
 da-tools patch-config <tenant> <key> <value> --config-dir conf.d/
-git diff conf.d/ && git commit -am "break-glass: <tenant> <key>"
+git add conf.d/ && git diff --cached --stat   # only the tenant file changed (or created) here
+git commit -m "break-glass: <tenant> <key>"
 # then §3's make configmap-assemble → kubectl apply --server-side → helm upgrade
 ```
 

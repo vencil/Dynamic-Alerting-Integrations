@@ -155,9 +155,9 @@ for verb in update patch; do
   assert_denied "${verb} pods/ephemeralcontainers in ${PLATFORM_NS}" "$verb" pods --subresource=ephemeralcontainers -n "$PLATFORM_NS"
 done
 
-# NOT asserted either way: `get pods/proxy` (+ `list pods`). No da-tools
-# command needs them since #4477 (patch-config edits a local conf.d and no
-# longer verifies a write on the pods); whether an operator holds them is the
+# NOT asserted either way: `get pods/proxy` (+ `list pods`). patch-config no
+# longer needs them since #4477 (it edits a local conf.d and no longer
+# verifies a write on the pods); whether an operator holds them is the
 # cluster owner's call.
 
 echo

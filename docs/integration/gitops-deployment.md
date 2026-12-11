@@ -324,7 +324,8 @@ spec:
 
 ```bash
 da-tools patch-config <tenant> <key> <value> --config-dir conf.d/
-git diff conf.d/ && git commit -am "break-glass: <tenant> <key>"
+git add conf.d/ && git diff --cached --stat   # 只該有這次改的（或新建的）租戶檔
+git commit -m "break-glass: <tenant> <key>"
 # 接著跑 §3 的 make configmap-assemble → kubectl apply --server-side → helm upgrade
 ```
 

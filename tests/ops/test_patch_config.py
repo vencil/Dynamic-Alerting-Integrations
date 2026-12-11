@@ -113,6 +113,20 @@ class TestWhichFile:
         assert "a.yaml" in r.stderr and "b.yaml" in r.stderr
         assert _snapshot(root) == before
 
+    def test_an_unreadable_path_refuses_even_when_a_file_declares_the_tenant(
+            self, tmp_path, monkeypatch):
+        """The unreadable path may declare the tenant too, so the file found
+        is not known to be the only one (the CLI's tree read refuses this
+        first; the lookup does not lean on that)."""
+        import types
+        root = _tree(tmp_path, {"a.yaml": "tenants:\n  db-a: {}\n"})
+        unknown = [types.SimpleNamespace(file="broken.yaml", kind="syntax_error")]
+        monkeypatch.setattr(pc._lib_parse_cache, "declared_tenants",
+                            lambda reader: ({"db-a": ["a.yaml"]}, unknown))
+        with pytest.raises(pc.CallerError, match="broken.yaml") as exc:
+            pc.tenant_file(str(root), "db-a")
+        assert exc.value.reason == "tree_unreadable"
+
     @pytest.mark.parametrize("tenant", ["_hidden", ".dot", "a b", "CON", "-x", "a:b",
                                         "a\nb", "x\\y", "../evil", ""])
     def test_a_new_file_for_a_name_that_is_not_a_tenant_id_is_refused(self, tmp_path,

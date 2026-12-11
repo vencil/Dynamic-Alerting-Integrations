@@ -182,7 +182,7 @@ da-tools <command> --help
 | 命令 | 用途 | 最小參數 |
 |------|------|----------|
 | `generate-routes` | Tenant YAML → route + receiver + inhibit，合併進你的 Alertmanager 設定（alertmanager.yml／ConfigMap／apply） | `--config-dir <dir>` + 一個模式旗標 |
-| `patch-config` | 本機 conf.d 的單一閾值編輯（含 `--diff` preview；不連叢集） | `--config-dir <conf.d> <tenant> <metric> <value>` 或 `--diff` |
+| `patch-config` | 本機 conf.d 的單一閾值編輯（含 `--diff` preview；不連叢集） | `--config-dir <conf.d> <tenant> <metric> <value>`（預覽另加 `--diff`） |
 | `generator-service` | 產生器容器的服務：經 Unix socket 判定寫入後的 conf.d 能否通過 `generate-routes --validate --strict`（ADR-036 §3） | `--socket <path> --repo <dir> --config-subdir <path> --work-dir <dir>` |
 
 ### 檔案系統工具（離線可用）
@@ -2143,7 +2143,7 @@ python3 scripts/tools/ops/patch_config.py --config-dir <conf.d> [--diff] [--json
 
 **讀取**：純量取原文、不做型別轉換（`010` 就是 `010`）。
 
-**拒絕（結束碼 `2`、什麼都不寫）**：兩個檔宣告同一租戶（`reason: tenant_declared_twice`）；沒有檔宣告該租戶、又有檔讀不了（`reason: tree_unreadable`，訊息點名那些檔）；`--config-dir` 有讀不了的檔或不是 conf.d（da-guard 的判定）；租戶的檔 `tenants:` 或租戶區塊不是 mapping；`da-guard write` 拒絕的改寫（`reason: write_refused`，見下一段）；寫到一半停下（`reason: partial_write`）。exporter 讀不進去、驗證會點名的值照樣改得了：把那個值改成合法的就修好了它，但改完仍讀不進去、或讓整棵樹變壞（例如寫入已退役的 key）的改寫會被拒絕。改寫只動被改的那一個值：該檔其他的節點、註解、flow（`{k: v}`）與每個純量的寫法（`010`、`12:30`、`!!float 1`、`~`）都照原樣，只重排版面（縮排 2 格、行尾註解前一個空格、空行可能消失）。寫入的值：標準十進位（`50`、`-1`、`0.5`）寫成數字，其他一律寫成雙引號字串（`"70:critical"`、`"010"`、`"disable"`）。
+**拒絕（結束碼 `2`、什麼都不寫）**：兩個檔宣告同一租戶（`reason: tenant_declared_twice`）；有檔讀不了、可能也宣告該租戶（`reason: tree_unreadable`，訊息點名那些檔）；`--config-dir` 裡沒有任何設定檔（空目錄；先建 `_defaults.yaml` 或以 `da-tools scaffold` 建第一個租戶）；`--config-dir` 有讀不了的檔或不是 conf.d（da-guard 的判定）；租戶的檔 `tenants:` 或租戶區塊不是 mapping；`da-guard write` 拒絕的改寫（`reason: write_refused`，見下一段）；寫到一半停下（`reason: partial_write`）。exporter 讀不進去、驗證會點名的值照樣改得了：把那個值改成合法的就修好了它，但改完仍讀不進去、或讓整棵樹變壞（例如寫入已退役的 key）的改寫會被拒絕。改寫只動被改的那一個值：該檔其他的節點、註解、flow（`{k: v}`）與每個純量的寫法（`010`、`12:30`、`!!float 1`、`~`）都照原樣，只重排版面（縮排 2 格、行尾註解前一個空格、空行可能消失）。寫入的值：標準十進位（`50`、`-1`、`0.5`）寫成數字，其他一律寫成雙引號字串（`"70:critical"`、`"010"`、`"disable"`）。
 
 **讀法與寫入（[ADR-036](adr/036-single-parser-effective-config.md) §2）**：誰宣告租戶、租戶區塊裡有什麼、寫不寫，一律取自 `da-guard parse-tree`；改寫的文字也是 Go 的：對要改的檔以編輯（新建的 `<tenant>.yaml` 以新建）跑 `da-guard write`，整棵樹一起判。找不到可用的 da-guard（`$DA_GUARD_BINARY` → `$PATH`）結束碼 `2`。
 
@@ -2165,7 +2165,7 @@ git diff conf.d/   # review，再 commit 並照部署流程送上叢集
 | 代碼 | 說明 |
 |------|------|
 | `0` | 已寫入、不必寫（含 `default` 與原文相同的 no-op），或 `--diff` 預覽 |
-| `2` | 呼叫端錯誤，**什麼都沒寫**：上述任一種拒絕、argparse 拒絕的參數、沒有可用的 da-guard（`partial_write` 例外：有檔可能已寫入，訊息逐檔說明） |
+| `2` | 呼叫端錯誤，**什麼都沒寫**：上述任一種拒絕、argparse 拒絕的參數、沒有可用的 da-guard。例外：寫到一半停下（`partial_write`，訊息逐檔說明），或寫入之後 stdout 寫不進去——這兩種情況檔案可能已改，先看 `git diff` |
 
 #### generator-service
 

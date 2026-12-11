@@ -182,7 +182,7 @@ These tools only need HTTP access to Prometheus API and can run from anywhere.
 | Command | Purpose | Minimum Parameters |
 |---------|---------|-------------------|
 | `generate-routes` | Tenant YAML → route + receiver + inhibit, merged into your Alertmanager config (alertmanager.yml / ConfigMap / apply) | `--config-dir <dir>` + one mode flag |
-| `patch-config` | Edit one threshold in a local conf.d, with `--diff` preview (no cluster access) | `--config-dir <conf.d> <tenant> <metric> <value>` or `--diff` |
+| `patch-config` | Edit one threshold in a local conf.d, with `--diff` preview (no cluster access) | `--config-dir <conf.d> <tenant> <metric> <value>` (add `--diff` to preview) |
 | `generator-service` | Generator container service: judges whether conf.d with writes applied passes `generate-routes --validate --strict`, over a Unix socket (ADR-036 §3) | `--socket <path> --repo <dir> --config-subdir <path> --work-dir <dir>` |
 
 ### Filesystem Tools (Offline Available)
@@ -2158,7 +2158,7 @@ python3 scripts/tools/ops/patch_config.py --config-dir <conf.d> [--diff] [--json
 
 **Reading**: scalars are taken as written, with no type conversion (`010` is `010`).
 
-**Refusals (exit `2`, nothing written)**: two files declare the tenant (`reason: tenant_declared_twice`); no file declares it and some file cannot be read (`reason: tree_unreadable`, naming those files); `--config-dir` holds a file that cannot be read or is not a conf.d (da-guard's verdict); the tenant file's `tenants:` or the tenant block is not a mapping; a change `da-guard write` refuses (`reason: write_refused`, next paragraph); a write that stopped half-way (`reason: partial_write`). A value the exporter cannot read and validation names can still be changed — changing it to a valid one fixes it — but a change that still cannot be read, or that worsens the tree (writing a retired key, say), is refused. The change touches only the one value: the file's other nodes, comments, flow style (`{k: v}`) and the spelling of every scalar (`010`, `12:30`, `!!float 1`, `~`) stay as written; only the layout is redone (2-space indentation, one space before a trailing comment, blank lines may go). Written values: canonical decimals (`50`, `-1`, `0.5`) are written as numbers, anything else as a double-quoted string (`"70:critical"`, `"010"`, `"disable"`).
+**Refusals (exit `2`, nothing written)**: two files declare the tenant (`reason: tenant_declared_twice`); a file that cannot be read may declare it too (`reason: tree_unreadable`, naming those files); `--config-dir` holds no config file at all (an empty directory; create `_defaults.yaml` or the first tenant with `da-tools scaffold` first); `--config-dir` holds a file that cannot be read or is not a conf.d (da-guard's verdict); the tenant file's `tenants:` or the tenant block is not a mapping; a change `da-guard write` refuses (`reason: write_refused`, next paragraph); a write that stopped half-way (`reason: partial_write`). A value the exporter cannot read and validation names can still be changed — changing it to a valid one fixes it — but a change that still cannot be read, or that worsens the tree (writing a retired key, say), is refused. The change touches only the one value: the file's other nodes, comments, flow style (`{k: v}`) and the spelling of every scalar (`010`, `12:30`, `!!float 1`, `~`) stay as written; only the layout is redone (2-space indentation, one space before a trailing comment, blank lines may go). Written values: canonical decimals (`50`, `-1`, `0.5`) are written as numbers, anything else as a double-quoted string (`"70:critical"`, `"010"`, `"disable"`).
 
 **Reading and writing ([ADR-036](adr/036-single-parser-effective-config.en.md) §2)**: who declares a tenant, what its block holds and whether to write all come from `da-guard parse-tree`; the new text is Go's too: the file is changed by an edit (a new `<tenant>.yaml` by a create) through `da-guard write`, judged with the whole tree. No usable da-guard (`$DA_GUARD_BINARY` → `$PATH`) is exit `2`.
 
@@ -2180,7 +2180,7 @@ git diff conf.d/   # review, then commit and deploy the tree
 | Code | Description |
 |------|-------------|
 | `0` | Written, nothing to write (including `default` and a no-op where the text already matches), or the `--diff` preview |
-| `2` | Caller error, **nothing written**: any refusal above, arguments argparse rejects, no usable da-guard (`partial_write` is the exception: a file may have been written, and the message says which) |
+| `2` | Caller error, **nothing written**: any refusal above, arguments argparse rejects, no usable da-guard. Exceptions: a write that stopped half-way (`partial_write`, the message says which file), or stdout failing after the write — in both a file may have changed, so check `git diff` |
 
 #### generator-service
 

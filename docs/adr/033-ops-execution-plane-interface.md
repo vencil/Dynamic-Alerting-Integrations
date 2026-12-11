@@ -63,7 +63,7 @@ updated_at: 2026-12-11
 - **更粗的等價機制早就存在。** 租戶設定 `_silent_mode: critical` 就是整個租戶的 critical 靜音，機器可以呼叫 `da-tools patch-config <tenant> _silent_mode critical --config-dir <conf.d>` 寫進 conf.d，經部署流程生效。它不是即時的（要等部署與 pod 滾動重啟），但入口已經在。
 - **它依賴一張會漂移的身分對照，而漂移的後果是靜音錯的租戶。** 以租戶為單位的靜音要 DAI 的 tenant id；呼叫端結構上只知道 namespace 與 MariaDB CR 名，換算只能靠決定 2 那張宣告式對照表。表一漂移，就是把別人家的 critical 藏起來，而上述任何護欄都不檢查 tenant 對不對。
 
-計畫性作業的靜音因此走既有的兩條路：宣告式用租戶設定的 `_state_maintenance`（可帶 `expires` 自動到期），只擋標 `mute` 的告警；臨時用 `patch-config <tenant> _silent_mode critical` 改 conf.d 再部署（粗、要等部署，但存在）。
+計畫性作業的靜音因此走既有的兩條路：宣告式用租戶設定的 `_state_maintenance`（可帶 `expires` 自動到期），只擋標 `mute` 的告警；臨時用 `patch-config <tenant> _silent_mode critical` 改 conf.d 再部署（粗、要等部署，但存在）；它不會自動到期，作業結束後以同一條路寫 `_silent_mode disable` 解除（見[租戶生命週期](../scenarios/tenant-lifecycle.md) §2.3）。
 
 **重新評估的觸發條件**：前兩點任一被獨立的理由改掉時，例如 Alertmanager 前面多了一個帶認證的 API gateway，或 silent-mode 的 inhibit 改成分 alertname。即使如此，重開前也必須先解掉下一節的座標重用問題。
 

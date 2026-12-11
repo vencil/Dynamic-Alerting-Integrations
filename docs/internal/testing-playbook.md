@@ -43,7 +43,7 @@ lang: zh
 | 2 | Helm field-manager conflict | 見 [Windows-MCP Playbook → Helm 防衝突](windows-mcp-playbook.md#helm-upgrade-防衝突) |
 | 3 | ConfigMap volume 更新延遲 30-90s | hot-reload 驗證需等 45+ 秒 |
 | 4 | Metrics label 順序 (`component,metric,severity,tenant`) | grep 用 `metric=.*tenant=`，不要反過來 |
-| 5 | 手動改值／demo 殘留值 | 測試前把 conf.d 改回並重新部署（或 `kubectl patch configmap`）恢復預設，負載測試用 `make load-cleanup` |
+| 5 | 手動改值／demo 殘留值 | 測試前把 conf.d 改回並重新部署恢復預設，負載測試用 `make load-cleanup` |
 
 ## Projected Volume 架構
 

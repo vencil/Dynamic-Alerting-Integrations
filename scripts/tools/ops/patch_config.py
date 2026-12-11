@@ -79,8 +79,10 @@ which file: the one tenant file whose `tenants:` declares <tenant>
   read that may declare it: refused, nothing written. No file declaring it:
   `<tenant>.yaml` is created at the root (`default` then changes nothing).
 exit codes: 0 written, or nothing to change (`--json` status `no-op`), or
-  the --diff preview; 2 caller error, nothing written: the tree or the change
-  refused by da-guard, or no usable da-guard.
+  the --diff preview; 2 caller error: the tree or the change refused by
+  da-guard, or no usable da-guard — nothing written, except a write that
+  stopped half-way (`partial_write`) or a report that could not be printed
+  after the write: check `git diff`.
 """
 
 
@@ -172,7 +174,9 @@ def tenant_file(config_dir, tenant):
             f"({', '.join(printable_name(f) for f in files)}) — threshold-exporter rejects "
             "such a tree; keep the tenant in one file; nothing was written",
             reason="tenant_declared_twice")
-    if not files and unknown:
+    # Unknown paths refuse even when one file is found: any of them may
+    # declare the tenant too, so that file is not known to be the only one.
+    if unknown:
         raise CallerError(
             f"cannot tell which file declares tenant '{shown}': da-guard parse-tree cannot "
             f"read {len(unknown)} path(s) that are or may hide a tenant file: " + "; ".join(
