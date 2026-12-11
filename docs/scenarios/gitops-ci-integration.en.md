@@ -364,9 +364,10 @@ da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered
 ```
 
 - The split is deterministic: the same `conf.d/` always gives byte-identical files; changing one tenant usually replaces only the shard it is in.
-- The pre-commit hook `da-render-shards` that `init` writes re-splits on every commit that touches `conf.d/` (or `rendered/`); when the files change, the commit stops — `git add` them and commit again.
+- The pre-commit hook `da-render-shards` that `init` writes re-splits on every commit (one that only deletes a conf.d file too: pre-commit's `files:` filter does not see deletions); when the files change, the commit stops — `git add` them and commit again.
 - The CI validate stage splits once more and compares the result with the committed `rendered/`, failing on any difference (see §2.2). So `rendered/` is never edited by hand, and a conf.d change without its re-split does not merge.
 - No write access to the repository is needed: the author re-splits on their own branch; CI only compares.
+- ⚠️ init writes the shards' namespace into the pre-commit hook's and the README's `--namespace`, while CI uses `MONITORING_NS`: change both together, or the hook re-splits with the old value and CI keeps refusing.
 - ⚠️ tenant-api does not re-split when it writes `conf.d/`: its commit or PR to such a repo is blocked by the comparison above until someone runs the command in the error message and commits `rendered/` with it.
 
 **Apply in CI** (GitHub in one job; GitLab as `check-chart` → `apply-shards` → `apply`):
@@ -528,7 +529,7 @@ repos:
           guard confd-split --config-dir "/src/conf.d"
           --out-dir "/src/kustomize/base/rendered" --namespace monitoring
         language: docker_image
-        files: ^(conf\.d/.*\.ya?ml|kustomize/base/rendered/.*)$
+        always_run: true
         pass_filenames: false
 ```
 

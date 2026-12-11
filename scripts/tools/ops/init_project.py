@@ -113,16 +113,17 @@ _HELP = {
     },
     'deploy': {
         'zh': ('部署方式: kustomize, helm (預設: kustomize)。kustomize 產生的 '
-               'ConfigMap 是扁平的：既有 conf.d 的子目錄裡有 exporter 會讀的檔時'
-               '拒絕執行（rc 1），不寫入任何檔案。helm 的 apply 階段以 '
-               '`da-tools guard confd-split` 把 conf.d 切成 ConfigMap 分片部署，'
-               '租戶設定只寫在 conf.d'),
+               '把 conf.d 以 `da-tools guard confd-split` 切成的 ConfigMap 分片'
+               '提交進 kustomize/base/rendered/，pipeline 重切比對；helm 在 '
+               'apply 階段才切。兩者都以分片部署，租戶設定只寫在 conf.d；'
+               'conf.d 切不成分片時拒絕執行（rc 1），不寫入任何檔案'),
         'en': ('Deployment method: kustomize, helm (default: kustomize). The '
-               'kustomize ConfigMap is flat: when the subdirectories of an '
-               'existing conf.d hold files the exporter reads, init refuses '
-               '(rc 1) and writes nothing. The helm apply stage deploys conf.d '
-               'as ConfigMap shards (`da-tools guard confd-split`); tenant '
-               'config lives in conf.d only'),
+               'kustomize tree commits conf.d split into ConfigMap shards '
+               '(`da-tools guard confd-split`) under kustomize/base/rendered/, '
+               'which the pipeline re-splits and compares; helm splits in its '
+               'apply stage. Both deploy the shards, and tenant config lives '
+               'in conf.d only; when conf.d cannot be split, init refuses '
+               '(rc 1) and writes nothing'),
     },
     'output_dir': {
         'zh': '輸出根目錄 (預設: 當前目錄)',
@@ -3081,7 +3082,7 @@ def _gen_kustomize_base_readme(namespace: str = 'monitoring') -> str:
     ```
 
     The pre-commit hook `da-render-shards` (`.pre-commit-config.da.yaml`) runs
-    it on every commit that touches `conf.d/`. The split is deterministic: the
+    it on every commit. The split is deterministic: the
     same `conf.d/` always gives the same bytes. The CI validate job splits
     `conf.d/` again and fails on any difference, naming it — so `rendered/` is
     never edited by hand, and a change to `conf.d/` without it does not merge.
@@ -3260,20 +3261,23 @@ def _gen_precommit_snippet(da_tools_image: str, offset: str = '',
 def _precommit_render_hook(da_tools_image: str, offset: str, config_dir: str,
                            namespace: str) -> str:
     """#4477 (`--deploy kustomize`): the hook that re-splits conf.d into the
-    committed `kustomize/base/rendered/`. It runs on a commit touching
-    either side; when the split changes the files, pre-commit fails the
+    committed `kustomize/base/rendered/`. It runs on every commit
+    (`always_run`): a `files:` filter cannot see a commit that only deletes a
+    conf.d file — pre-commit selects staged files with
+    `--diff-filter=ACMRTUXB` — and that commit must re-split too. When the
+    split changes the files, pre-commit fails the
     commit with them modified, to be added — the CI validate job refuses the
     same difference. `language: docker_image` runs it as the committing
     user (pre-commit passes `-u uid:gid`), so the files it writes are theirs.
     """
     rendered = _offset_path(offset, _RENDERED_REL)
-    files_regex = (rf"^({re.escape(config_dir)}/.*\.ya?ml"
-                   rf"|{re.escape(rendered)}/.*)$")
     return (
         "\n"
         "      # Keeps kustomize/base/rendered/ the split of conf.d (ADR-042):\n"
         "      # a commit that changes conf.d without it is stopped here, with\n"
-        "      # the re-split files left modified for you to add.\n"
+        "      # the re-split files left modified for you to add. It runs on\n"
+        "      # every commit: a `files:` filter misses a commit that only\n"
+        "      # deletes a conf.d file.\n"
         "      - id: da-render-shards\n"
         "        name: Split conf.d into the committed ConfigMap shards\n"
         "        entry: >-\n"
@@ -3281,7 +3285,7 @@ def _precommit_render_hook(da_tools_image: str, offset: str, config_dir: str,
         f'          guard confd-split --config-dir "{_PRECOMMIT_REPO_MOUNT}/{config_dir}"\n'
         f'          --out-dir "{_PRECOMMIT_REPO_MOUNT}/{rendered}" --namespace {shlex.quote(namespace)}\n'
         "        language: docker_image\n"
-        f"        files: {files_regex}\n"
+        "        always_run: true\n"
         "        pass_filenames: false\n"
     )
 

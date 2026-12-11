@@ -46,11 +46,13 @@ WHAT THIS GUARD DOES **NOT** BUY
   ``argocd`` binary — that job fails at execution time and this file stays
   green. Tracked as issue #1350.
 * **It does not build the generated kustomize tree.** ``--deploy kustomize``
-  scaffolds ``kustomize/`` + a README telling the user to create symlinks; the
-  workflow's ``kustomize build`` step is never exercised HERE. It is exercised
-  in ``tests/ops/test_generated_kustomize_build.py`` (issue #1349), which runs
-  the README setup and the pipeline's own build line against a real, pinned
-  ``kustomize`` in the ``lint-rule-packs`` job.
+  scaffolds ``kustomize/`` with the committed shards under
+  ``kustomize/base/rendered/`` (#4477); the workflow's ``kustomize build`` step
+  is never exercised HERE. It is exercised in
+  ``tests/ops/test_generated_kustomize_build.py`` (issue #1349), which runs the
+  pipeline's own build line against a real, pinned ``kustomize`` in the
+  ``lint-rule-packs`` job (the README's re-split command is run in
+  ``tests/ops/test_init_customer_instructions.py``).
 * **It does not verify the portal preview's YAML matches the CLI's.** The portal
   wizard's sample workflow is a SEPARATE hand-written string; this file only
   proves it is a loadable workflow with no unreachable job. On the actionlint
@@ -1400,18 +1402,18 @@ def test_generated_precommit_hooks_can_actually_run(generated, ci, deploy) -> No
         # so renaming the config directory moves both together.
         expected_files = rf"^{re.escape(config_dir)}/.*\.ya?ml$"
         if hook.get("id") == "da-render-shards":
-            # #4477: it re-renders the committed split, so it fires on conf.d
-            # AND on a hand edit of that split (which it then undoes).
-            (rendered,) = {p.rsplit("/", 1)[0] for p in _files_written(root)
-                           if p.endswith("/rendered/configmaps.yaml")}
-            expected_files = (rf"^({re.escape(config_dir)}/.*\.ya?ml|"
-                              rf"{re.escape(rendered)}/.*)$")
-        assert str(hook.get("files", "")) == expected_files, (
-            f"hook {hook.get('id')!r} filters on {hook.get('files')!r}, but "
-            f"`da-tools init` writes tenant config into {config_dir!r} "
-            f"(expected {expected_files!r}). A filter that matches nothing is a "
-            "shift-left hook that never fires, on every commit, silently."
-        )
+            # #4477: it re-renders the committed split on EVERY commit — a
+            # `files:` filter never sees a commit that only deletes a conf.d
+            # file (pre-commit's --diff-filter=ACMRTUXB), and that commit must
+            # re-split too. test_init_rendered_shards runs that commit.
+            assert hook.get("always_run") is True and "files" not in hook, hook
+        else:
+            assert str(hook.get("files", "")) == expected_files, (
+                f"hook {hook.get('id')!r} filters on {hook.get('files')!r}, but "
+                f"`da-tools init` writes tenant config into {config_dir!r} "
+                f"(expected {expected_files!r}). A filter that matches nothing is a "
+                "shift-left hook that never fires, on every commit, silently."
+            )
 
         # (b) pre-commit appends the matched filenames to argv unless
         # `pass_filenames: false` — and ⛔ its DEFAULT is true, so omitting the
@@ -7164,8 +7166,10 @@ def test_the_precommit_hook_matches_the_real_files_under_a_subdirectory(
     hooks = [h for entry in doc["repos"] for h in entry["hooks"]]
     assert hooks, "the generated pre-commit snippet declares no hook"
     for hook in hooks:
-        regex = hook["files"]
-        unmatched = [f for f in tenant_files if not re.search(regex, f)]
+        # A hook that runs on every commit (#4477's da-render-shards) has no
+        # filter to miss these files; its --config-dir is still checked below.
+        regex = None if hook.get("always_run") is True else hook["files"]
+        unmatched = [f for f in tenant_files if regex and not re.search(regex, f)]
         assert not unmatched, (
             f"hook {hook['id']!r} filters on {regex!r}, which matches none of "
             f"{unmatched} — the files this run wrote. pre-commit would report "

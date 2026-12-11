@@ -330,9 +330,10 @@ da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered
 ```
 
 - 切法是決定性的：同一份 `conf.d/` 永遠切出逐位元組相同的檔案；改一個租戶通常只換掉它所在的那一片。
-- `init` 產出的 pre-commit hook `da-render-shards` 會在每個動到 `conf.d/`（或 `rendered/`）的 commit 自動重切；檔案有變時 commit 會停下，把變更 `git add` 後再 commit 一次。
+- `init` 產出的 pre-commit hook `da-render-shards` 每個 commit 都會重切（只刪掉 conf.d 檔的 commit 也是：pre-commit 的 `files:` 篩選看不到刪除）；檔案有變時 commit 會停下，把變更 `git add` 後再 commit 一次。
 - CI 的 validate 階段重切一次並與提交的 `rendered/` 比對，不同就 FAIL（見 §2.2）。所以 `rendered/` 不要手改，沒重切的 conf.d 變更也合不進去。
 - 不需要任何對 repo 的寫入權限：重切是作者在自己的分支上做，CI 只比對。
+- ⚠️ 切片的 namespace 在 init 時寫進 pre-commit hook 與 README 的 `--namespace`，CI 用 `MONITORING_NS`：改 namespace 時兩處一起改，否則 hook 會照舊值重切、CI 一直擋。
 - ⚠️ tenant-api 寫入 `conf.d/` 時不會重切：它寫進這種 repo 的 commit 或 PR 會被上面的比對擋下，要有人照錯誤訊息裡的命令重切、把 `rendered/` 一起 commit。
 
 **CI 中 apply**（GitHub 在同一個 job；GitLab 拆成 `check-chart` → `apply-shards` → `apply`）：
@@ -489,7 +490,7 @@ repos:
           guard confd-split --config-dir "/src/conf.d"
           --out-dir "/src/kustomize/base/rendered" --namespace monitoring
         language: docker_image
-        files: ^(conf\.d/.*\.ya?ml|kustomize/base/rendered/.*)$
+        always_run: true
         pass_filenames: false
 ```
 

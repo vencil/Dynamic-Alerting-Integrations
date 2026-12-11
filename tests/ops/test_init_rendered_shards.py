@@ -12,16 +12,19 @@ each held here by running it, not by matching its text:
    GitHub step runs the split in docker, so it is held to carry the same
    comparison as the GitLab one.
 2. init writes `rendered/` itself, so the tree it leaves passes that check.
-3. The pre-commit hook `da-render-shards` re-renders on every commit that
-   touches conf.d, with the same arguments the README gives.
+3. The pre-commit hook `da-render-shards` re-renders on every commit — a
+   commit that only deletes a conf.d file included, run through real
+   pre-commit — with the same arguments the README gives.
 
 Not held here: that a built overlay ships the shards (see
 ``tests/ops/test_generated_kustomize_build.py``).
 """
 from __future__ import annotations
 
+import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -197,15 +200,45 @@ def test_the_hook_runs_the_readme_command(kust_repo):
     assert hook["pass_filenames"] is False
 
 
-@pytest.mark.parametrize("path,fires", [
-    ("conf.d/t-one.yaml", True),
-    ("conf.d/team/eu/t-deep.yml", True),
-    (f"{_RENDERED}/configmaps.yaml", True),  # a hand edit is undone
-    ("conf.d/README.md", False),
-    ("kustomize/overlays/prod/kustomization.yaml", False),
-])
-def test_the_hook_fires_on_conf_d_and_on_rendered(kust_repo, path, fires):
-    assert bool(re.search(_hook(kust_repo)["files"], path)) is fires
+def _run_hook_selection(repo: Path, hook: dict, tmp_path: Path) -> bool:
+    """Run real pre-commit on a commit that only DELETES a conf.d file, with a
+    hook that keeps *hook*'s selection keys but whose entry just leaves a
+    marker. True when pre-commit ran it."""
+    git = ["git", "-C", str(repo), "-c", "user.email=t@example.invalid",
+           "-c", "user.name=t", "-c", "core.hooksPath=/dev/null"]
+    subprocess.run([*git[:3], "init", "-q"], check=True, timeout=TIMEOUT_S)
+    subprocess.run([*git, "add", "-A"], check=True, timeout=TIMEOUT_S)
+    subprocess.run([*git, "commit", "-qm", "init"], check=True, timeout=TIMEOUT_S)
+    subprocess.run([*git, "rm", "-q", "conf.d/t-one.yaml"], check=True, timeout=TIMEOUT_S)
+    marker = tmp_path / "hook-ran"
+    probe = {k: v for k, v in hook.items() if k not in ("entry", "language")}
+    probe.update(entry=f"touch {marker}", language="system")
+    cfg = tmp_path / "probe-pre-commit.yaml"
+    cfg.write_text(yaml.safe_dump({"repos": [{"repo": "local", "hooks": [probe]}]}),
+                   encoding="utf-8")
+    proc = subprocess.run(["pre-commit", "run", "--config", str(cfg)], cwd=repo,
+                          capture_output=True, text=True, encoding="utf-8",
+                          timeout=TIMEOUT_S, env={**os.environ,
+                                                  "PRE_COMMIT_HOME": str(tmp_path / "pc-home")})
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    return marker.exists()
+
+
+@pytest.mark.skipif(shutil.which("pre-commit") is None, reason="pre-commit not installed")
+def test_the_hook_runs_on_a_commit_that_only_deletes_a_conf_d_file(kust_repo, tmp_path):
+    """pre-commit selects staged files with --diff-filter=ACMRTUXB, so a
+    deletion matches no `files:` filter; `rendered/` would keep shipping the
+    deleted tenant until CI refuses it."""
+    assert _run_hook_selection(kust_repo, _hook(kust_repo), tmp_path)
+
+
+@pytest.mark.skipif(shutil.which("pre-commit") is None, reason="pre-commit not installed")
+def test_a_files_filter_would_miss_that_commit(kust_repo, tmp_path):
+    """Control: the same probe with a conf.d `files:` filter in place of
+    `always_run` is skipped — the selection, not the probe, is what fires."""
+    hook = {k: v for k, v in _hook(kust_repo).items() if k != "always_run"}
+    hook["files"] = r"^conf\.d/.*\.ya?ml$"
+    assert not _run_hook_selection(kust_repo, hook, tmp_path)
 
 
 def test_the_hook_is_offered_only_for_kustomize(tmp_path, da_guard_env):
