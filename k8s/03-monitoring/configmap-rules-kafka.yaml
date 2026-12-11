@@ -75,7 +75,7 @@ data:
     \  - alert: KafkaUnderReplicatedPartitions\n    expr: \"(\\n  tenant:kafka_under_replicated_partitions:sum\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:kafka_under_replicated_partitions\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 30s\n    labels:\n      maintenance: mute\n      metric_group: kafka_under_replicated_partitions\n\
+    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      metric_group: kafka_under_replicated_partitions\n\
     \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: 'Under-replicated partitions: {{ $value | printf \"%.0f\"\
     \ }} (warning threshold exceeded)'\n      description_zh: '複製不足的分割區數: {{ $value\
@@ -96,7 +96,7 @@ data:
     \   expr: \"(\\n  tenant:kafka_under_replicated_partitions:sum\\n  > on(tenant)\
     \ group_left\\n  tenant:alert_threshold:kafka_under_replicated_partitions_critical\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 30s\n    labels:\n      maintenance: mute\n      metric_group: kafka_under_replicated_partitions\n\
+    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      metric_group: kafka_under_replicated_partitions\n\
     \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: 'Under-replicated partitions: {{ $value | printf \"%.0f\"\
     \ }} (critical threshold exceeded)'\n      description_zh: '複製不足的分割區數: {{ $value\
