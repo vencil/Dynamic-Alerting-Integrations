@@ -277,11 +277,18 @@ def test_a_name_given_twice_is_refused(state_show, where, lang):
     assert lts._say(lang, "dup_name", name=name) in msg and lts.how_to_get_state(lang) in msg
 
 
-def test_a_document_nested_too_deeply_is_refused(tmp_path):
+def test_a_document_nested_too_deeply_is_refused(tmp_path, monkeypatch):
     """#4693: a document deeper than the parser's recursion limit is a
-    refusal of --state, not a RecursionError past it."""
+    refusal of --state, not a RecursionError past it. Whether a given depth
+    is one is the Python build's business (3.13 raised it at 100 000; CI's
+    3.14 did not), so the error is forced, as test_lib_input.py does."""
+    import json
+
+    def deep(*_a, **_k):
+        raise RecursionError("maximum recursion depth exceeded")
+    monkeypatch.setattr(json, "loads", deep)
     p = tmp_path / "deep.json"
-    p.write_text("[" * 100_000, encoding="utf-8")
+    p.write_text("[[1]]", encoding="utf-8")
     with pytest.raises(lts.StateInputError) as e:
         _load(p, lang="en")
     assert lts._say("en", "too_deep") in str(e.value)
