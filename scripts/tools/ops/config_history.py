@@ -15,7 +15,6 @@ Snapshots are stored in .da-history/ (gitignored by default).
 """
 import errno
 import hashlib
-import json
 import os
 import stat
 import sys
@@ -111,26 +110,139 @@ def _history_dir(config_dir):
 
 
 def _load_history(config_dir):
-    """Load existing history entries ([] when there is none). Creates
-    nothing (#3751: a read-only subcommand made ``.da-history`` beside any
-    path it was given)."""
+    """The history beside *config_dir* ([] when there is none), judged as a
+    caller's input is (#4694, #3445): read and decoded through
+    `_lib_input` (strict UTF-8, a name given twice in one object refused),
+    then every entry checked against what `snapshot` writes. Anything else
+    is refused, rc 2, naming --config-dir and the file: the history is
+    derived from it, and an index read past what it says (an id another
+    entry holds, a file name with a path in it) would answer for the wrong
+    snapshot or read outside the history. Creates nothing (#3751)."""
     history_file = _history_path(config_dir) / 'history.json'
-    if history_file.exists():
-        # ⚠️ NOT GUARDED (#1789), on purpose: this is a READ, and the ticket's
-        # axis is the WRITE direction — "the output path the operator named is
-        # unusable ⇒ rc 2 naming the flag". An unreadable history.json is a
-        # corrupt state directory, not a mistyped flag, and wrapping it would
-        # print "cannot write …" for a read. It stays an uncaught traceback —
-        # which since #3090 ends at rc=2 via _lib_exitcodes' crash hook
-        # ("ERROR: unexpected internal error …"), no longer the interpreter's
-        # rc=1 — and it MASKS the guarded write at `_save_history` below
-        # for any shape that makes history.json unreadable — which is why no
-        # row drives that sink and only the static pin speaks for it.
-        # ⛔ It is not in that pin's NOT_GUARDED list either: the list is
-        # exit-locked against SINKS, and a read is not one, so an entry for
-        # this line would be rejected as stale. This comment is the record.
-        return json.loads(history_file.read_text(encoding='utf-8'))
-    return []
+    if not os.path.lexists(history_file):
+        return []
+    label = f"--config-dir {safe_label(str(history_file))}"
+    raw = _lib_input.read_bytes(history_file, flag='--config-dir', lang=_LANG)
+    try:
+        history = _lib_input.decode_bytes(raw, fmt='json', name=str(history_file))
+    except _lib_input.DocumentError as exc:
+        raise CallerError(f"{label}: {safe_label(exc.detail(_LANG))}", "file_unreadable") from None
+    if not isinstance(history, list):
+        raise _lib_input.refuse_top(label, _lib_input.kind_of(history), list, lang=_LANG)
+    for i, entry in enumerate(history):
+        problem = _entry_problem(entry, i + 1)
+        if problem:
+            raise CallerError(_t(f"{label}：第 {i + 1} 筆{problem}",
+                                 f"{label}: entry {i + 1} {problem}"), "file_unreadable")
+    return history
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+#: What `snapshot` writes in a history entry: key -> (check, what it is).
+_ENTRY_FIELDS = {
+    'id': (_is_int, ('整數', 'an integer')),
+    'timestamp': (lambda v: isinstance(v, str), ('字串', 'a string')),
+    'composite_hash': (lambda v: isinstance(v, str), ('字串', 'a string')),
+    'file_count': (_is_int, ('整數', 'an integer')),
+    'files': (lambda v: isinstance(v, list), ('list', 'a list')),
+}
+_FILE_FIELDS = {
+    'name': (lambda v: isinstance(v, str), ('字串', 'a string')),
+    'hash': (lambda v: isinstance(v, str), ('字串', 'a string')),
+    'size': (_is_int, ('整數', 'an integer')),
+}
+_CHANGE_TYPES = ('added', 'modified', 'removed')
+
+
+#: What splits a path here: `/`, the platform's separators (`\` on
+#: Windows), NUL. Not `\` on POSIX, where it is a name's character and
+#: `snapshot` records it (#4694 review: refusing it there refused a history
+#: `snapshot` had just written).
+_NOT_IN_A_NAME = {c for c in ('/', os.sep, os.altsep, '\0') if c}
+
+
+def _flat_name(name):
+    """Whether *name* is one name in a directory — what `_scan_config_dir`
+    records (depth 0, `f.name`): never a path out of `snap-N/`."""
+    return name not in ('', '.', '..') and not any(c in name for c in _NOT_IN_A_NAME)
+
+
+def _entry_problem(entry, n):
+    """What is wrong with *entry*, the history's *n*-th (1-based), in the
+    caller's language; None when it is what `snapshot` writes. Its id is
+    *n*: `snapshot` numbers an entry len(history)+1 and keeps its copies in
+    `snap-<id>/`, and `show`/`diff` take the first entry of an id."""
+    if not isinstance(entry, dict):
+        return _t("不是物件", "is not an object")
+    for key, (ok, (zh, en)) in _ENTRY_FIELDS.items():
+        if key not in entry:
+            return _t(f"缺少 `{key}`", f"has no `{key}`")
+        if not ok(entry[key]):
+            return _t(f"的 `{key}` 不是{zh}", f"`{key}` is not {en}")
+    if entry['id'] != n:
+        return _t(f"的 `id` 是 {entry['id']}，應為 {n}（快照依序編號）",
+                  f"`id` is {entry['id']}, not {n} (snapshots are numbered in order)")
+    if not isinstance(entry.get('message', ''), str):
+        return _t("的 `message` 不是字串", "`message` is not a string")
+    names = set()
+    for k, f in enumerate(entry['files']):
+        where = _t(f"的 `files[{k}]`", f"`files[{k}]`")
+        if not isinstance(f, dict):
+            return _t(f"{where} 不是物件", f"{where} is not an object")
+        for key, (ok, (zh, en)) in _FILE_FIELDS.items():
+            if not ok(f.get(key)):
+                return _t(f"{where}.{key} 不是{zh}", f"{where}.{key} is not {en}")
+        if not _flat_name(f['name']):
+            return _t(f"{where}.name {safe_label(repr(f['name']))} 不是單一檔名",
+                      f"{where}.name {safe_label(repr(f['name']))} is not one file name")
+        if f['name'] in names:
+            return _t(f"{where}.name {safe_label(repr(f['name']))} 重複",
+                      f"{where}.name {safe_label(repr(f['name']))} is listed twice")
+        names.add(f['name'])
+    changes = entry.get('changes', [])
+    if not isinstance(changes, list) or not all(
+            isinstance(c, dict) and c.get('type') in _CHANGE_TYPES and isinstance(c.get('file'), str)
+            for c in changes):
+        return _t("的 `changes` 不是 {type: added|modified|removed, file} 的 list",
+                  "`changes` is not a list of {type: added|modified|removed, file}")
+    return None
+
+
+def _snapshot_copy(config_dir, snap_id, f):
+    """The text of *f* (an entry's `files[]` item) as snapshot *snap_id*
+    kept it. `snapshot` writes the copies before the index (#4250), so an
+    index naming a copy that is not there, or one whose hash is not the
+    index's, is a history someone changed: refused, rc 2 (#4694, owner
+    2026-12-11), naming the copy — never a diff with that part left out."""
+    path = _history_path(config_dir) / f"snap-{snap_id}" / f['name']
+    label = f"--config-dir {safe_label(str(path))}"
+    if not os.path.lexists(path):
+        raise CallerError(_t(
+            f"{label}：快照 #{snap_id} 的副本不在（索引記有它）；快照歷史被改過，"
+            f"重新建立快照（`snapshot`）後再比較",
+            f"{label}: snapshot #{snap_id}'s copy is not there (the index lists it); the "
+            f"history was changed — take a new snapshot (`snapshot`) and compare that"),
+            "file_unreadable")
+    raw = _lib_input.read_bytes(path, flag='--config-dir', lang=_LANG)
+    try:
+        text = _lib_input.decode_bytes(raw, fmt='text', name=str(path))
+    except _lib_input.DocumentError as exc:
+        raise CallerError(f"{label}: {safe_label(exc.detail(_LANG))}", "file_unreadable") from None
+    if _sha256(text) != f['hash']:
+        # Before #1363 `snapshot` hashed `read_text` (LF) and wrote the copy
+        # with `write_text`, which on Windows puts CRLF on disk: that copy is
+        # the index's once its CRLF is LF again — the text `diff` read then.
+        lf = text.replace('\r\n', '\n')
+        if lf != text and _sha256(lf) == f['hash']:
+            return lf
+        raise CallerError(_t(
+            f"{label}：內容與索引記的 hash {f['hash']} 不符；快照歷史被改過",
+            f"{label}: its content does not match the index's hash {f['hash']}; the "
+            f"history was changed"), "file_unreadable")
+    return text
 
 
 def _index_mode(path):
@@ -354,50 +466,44 @@ def cmd_diff(config_dir, id_a, id_b):
               file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    hdir = _history_path(config_dir)
-    snap_a = hdir / f"snap-{id_a}"
-    snap_b = hdir / f"snap-{id_b}"
-
     files_a = {f['name']: f for f in entry_a['files']}
     files_b = {f['name']: f for f in entry_b['files']}
-
-    all_names = sorted(set(list(files_a.keys()) + list(files_b.keys())))
+    all_names = sorted(set(files_a) | set(files_b))
+    # #4694: every copy the diff shows is read and judged against the index
+    # before anything is printed — a refused one never ends a half report.
+    modified = {name: (_snapshot_copy(config_dir, id_a, files_a[name]).splitlines(),
+                       _snapshot_copy(config_dir, id_b, files_b[name]).splitlines())
+                for name in all_names
+                if name in files_a and name in files_b
+                and files_a[name]['hash'] != files_b[name]['hash']}
 
     print(_t(f"快照 #{id_a} vs #{id_b} 差異", f"Snapshot #{id_a} vs #{id_b} diff"))
     print()
 
     has_diff = False
     for name in all_names:
-        in_a = name in files_a
-        in_b = name in files_b
-
-        if in_a and not in_b:
+        if name not in files_b:
             print(f"  [-] {name} ({_t('已移除', 'removed')})")
             has_diff = True
-        elif not in_a and in_b:
+        elif name not in files_a:
             print(f"  [+] {name} ({_t('新增', 'added')})")
             has_diff = True
-        elif files_a[name]['hash'] != files_b[name]['hash']:
+        elif name in modified:
             print(f"  [~] {name} ({_t('已修改', 'modified')})")
             has_diff = True
-            # Show content diff if snapshot files exist
-            file_a = snap_a / name
-            file_b = snap_b / name
-            if file_a.exists() and file_b.exists():
-                lines_a = file_a.read_text(encoding='utf-8').splitlines()
-                lines_b = file_b.read_text(encoding='utf-8').splitlines()
-                # Simple line-by-line diff
-                for i, (la, lb) in enumerate(zip(lines_a, lines_b)):
-                    if la != lb:
-                        print(f"      L{i+1}: - {la}")
-                        print(f"      L{i+1}: + {lb}")
-                # Extra lines
-                if len(lines_b) > len(lines_a):
-                    for i in range(len(lines_a), len(lines_b)):
-                        print(f"      L{i+1}: + {lines_b[i]}")
-                elif len(lines_a) > len(lines_b):
-                    for i in range(len(lines_b), len(lines_a)):
-                        print(f"      L{i+1}: - {lines_a[i]}")
+            lines_a, lines_b = modified[name]
+            # Simple line-by-line diff
+            for i, (la, lb) in enumerate(zip(lines_a, lines_b)):
+                if la != lb:
+                    print(f"      L{i+1}: - {la}")
+                    print(f"      L{i+1}: + {lb}")
+            # Extra lines
+            if len(lines_b) > len(lines_a):
+                for i in range(len(lines_a), len(lines_b)):
+                    print(f"      L{i+1}: + {lines_b[i]}")
+            elif len(lines_a) > len(lines_b):
+                for i in range(len(lines_b), len(lines_a)):
+                    print(f"      L{i+1}: - {lines_a[i]}")
 
     if not has_diff:
         print(_t('  ⊘ 無差異', '  ⊘ No differences'))
