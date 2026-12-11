@@ -29,7 +29,6 @@ the server.
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -66,6 +65,8 @@ _MSG: dict[str, dict[str, str]] = {
         "empty_hint": " (if the state store really is empty, drop --state and add --skip-state-check)",
         "not_json": ("not JSON (a saved ConfigMap or a state directory is not read any "
                      "more: tenant-api reads its own records)"),
+        "dup_name": "the name {name!r} is given twice in one object (a JSON object takes a name once)",
+        "too_deep": "nested too deeply to read",
         "bad_schema": "not a {schema} document (schema {got!r})",
         "records_not_list": "`records` is not a list",
         "empty": ("holds no records — the state store is empty, so nothing can be read "
@@ -85,6 +86,8 @@ _MSG: dict[str, dict[str, str]] = {
         "sep": "。",
         "empty_hint": "（state store 若確實是空的，不給 --state、改加 --skip-state-check）",
         "not_json": "不是 JSON（已不再讀存下來的 ConfigMap 或 state 目錄：tenant-api 讀自己的紀錄）",
+        "dup_name": "同一個物件裡名稱 {name!r} 出現兩次（JSON 物件的每個名稱只能出現一次）",
+        "too_deep": "巢狀層數太深，無法讀取",
         "bad_schema": "不是 {schema} 文件（schema 為 {got!r}）",
         "records_not_list": "`records` 不是 list",
         "empty": "沒有任何紀錄——state store 是空的，讀不到任何東西",
@@ -261,10 +264,16 @@ def load_state(args: Any, *, lang: str) -> "TenantState | None":
         return None
     path = args.state
     source = "<stdin>" if str(path) == "-" else str(path)
-    raw = text.encode("utf-8")
+    # #4693: decoded as every caller file is (`_lib_input.decode_bytes`): a
+    # name given twice in one object, at any depth, is refused — kept last,
+    # it would drop the first value's references and let an offboarding pass.
     try:
-        doc = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+        doc = _lib_input.decode_bytes(text.encode("utf-8"), fmt="json", name=source)
+    except _lib_input.DocumentError as exc:
+        if isinstance(exc.cause, _lib_input.DuplicateName):
+            raise _refuse(source, lang, "dup_name", name=exc.cause.name) from None
+        if isinstance(exc.cause, RecursionError):
+            raise _refuse(source, lang, "too_deep") from None
         raise _refuse(source, lang, "not_json") from None
     if not isinstance(doc, dict) or doc.get("schema") != STATE_SHOW_SCHEMA:
         got = doc.get("schema") if isinstance(doc, dict) else None

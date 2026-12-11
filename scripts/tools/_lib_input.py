@@ -331,13 +331,23 @@ def decode_bytes(raw: bytes, *, fmt: str, name: str) -> Any:
                             exc) from exc
 
 
+class DuplicateName(ValueError):
+    """A JSON object names *name* twice (``_unique_names``). A
+    ``DocumentError``'s ``cause`` when that is why it was raised, so a caller
+    that words its own refusals can name the repeated name (#4693)."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        super().__init__(f"the name {name!r} is given twice in one object")
+
+
 def _unique_names(pairs: "list[tuple[str, Any]]") -> "dict[str, Any]":
     """``json.loads``' ``object_pairs_hook``: one object's members, a name
     given twice refused (#4064, see ``decode_bytes``)."""
     out: "dict[str, Any]" = {}
     for key, value in pairs:
         if key in out:
-            raise ValueError(f"the name {key!r} is given twice in one object")
+            raise DuplicateName(key)
         out[key] = value
     return out
 
