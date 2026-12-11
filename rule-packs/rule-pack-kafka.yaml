@@ -17,9 +17,10 @@
 #   kafka_consumer_lag: 1000   # messages — Consumer lag warning
 #       未啟用（依部署而定）：可容忍的訊息延遲隨各 topic 的吞吐量而定
 #   kafka_under_replicated_partitions: 0   # count — Under-replicated partitions (should be 0)
-#       未啟用（尚未量測，#3979）：broker 重啟時，它上面的 partition 全部會複製不足，持續停機時間加約 25 秒（以釘住的映像實測，#3979），所以兩條告警都等 5
-#       分鐘（Grafana Labs 與 Redpanda 出貨 5 分鐘），每個 broker 停機約 4.5 分鐘以內的重啟才不會觸發；實際部署一次停機多久（排 pod、掛
-#       volume、log recovery、追資料）尚未量測
+#       未啟用（尚未量測，#3979）：broker 重啟時，它上面的 partition 全部會複製不足，持續停機時間加約 25 秒（以釘住的同版映像另搭 3 個 broker
+#       實測，#3979），所以兩條告警都等 5 分鐘（Grafana Labs 與 Redpanda 出貨 5 分鐘）：單一 broker 停機約 4.5
+#       分鐘以內不會觸發；滾動重啟要等數值回到 0 才換下一台，否則租戶層的加總不歸零，for: 會跨 broker 一直累計；實際部署一次停機多久（排 pod、掛 volume、log
+#       recovery、追資料）尚未量測
 #   kafka_broker_count: 3   # count — Minimum broker count warning
 #       未啟用（依部署而定）：預期的 broker 數是各部署的拓撲
 #

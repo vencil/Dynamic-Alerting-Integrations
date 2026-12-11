@@ -14,12 +14,21 @@
 # 最後兩組釘住 for: 5m（#3979）：
 #   - 90 秒的複製不足（實測停機 60 秒的一次 broker 重啟）兩條都不響；
 #     for 改回 30s 會在 1m15s 響
-#   - 持續的複製不足在 4m45s 還不響、5m 響；for 拉長到 5m 以上會讓 5m 不響
+#   - 持續的複製不足在 4m45s 還不響、5m 響；for 縮短（例如 4m45s）會讓 4m45s 響，
+#     拉長會讓 5m 不響（評估順序由下方 group_eval_order 固定，兩端才是確定的）
 # Run: promtool test rules tests/rulepacks/rule-pack-kafka-urp_test.yaml
 rule_files:
   - ../../rule-packs/rule-pack-kafka.yaml
 
 evaluation_interval: 15s
+
+# 固定評估順序：recording rule 先算，告警才在同一個時間點讀得到值。不固定時順序是任意的，
+# 告警排在前面那次要晚一個週期才開始計 for:，「5m 起響」的斷言會間歇失敗。
+group_eval_order:
+  - kafka-normalization
+  - kafka-threshold-normalization
+  - kafka-alerts
+  - kafka-unset-thresholds
 
 tests:
   # 多個 partition under-replicated：3 個 > critical 門檻 2 > warning 門檻 1。
