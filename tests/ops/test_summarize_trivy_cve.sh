@@ -102,4 +102,55 @@ if TRIVY_ALLOW_NO_INVENTORY=true bash "$SCRIPT" imgC >/dev/null 2>&1; then
 fi
 echo "ok: case8 (marked + drifted schema → abort)"
 
+# --- Case 9: a waiver register is named → one line with its count and earliest expiry,
+#     carrying no CVE id (file_cve_report.sh greps ids from the body as new-finding tokens) ---
+cat > reg.yaml <<'YAML'
+vulnerabilities:
+  - id: CVE-2026-3333
+    paths:
+      - usr/local/bin/gosu
+    expired_at: 2027-06-08
+  - id: CVE-2026-4444
+    paths:
+      - usr/local/bin/gosu
+    expired_at: 2027-03-01
+YAML
+TRIVY_WAIVER_REGISTER=reg.yaml bash "$SCRIPT" imgA >/dev/null
+[ "$(head -n1 frag-imgA.txt)" = "$(printf 'imgA\t2')" ] || fail "case9 a register must not change the count header"
+grep -q '^🔕 \*\*imgA\*\* — 2 CVE ID(s) waived by `reg.yaml`, earliest expiry 2027-03-01' frag-imgA.txt \
+  || fail "case9 missing or wrong waiver line: $(grep '🔕' frag-imgA.txt || echo none)"
+if grep '🔕' frag-imgA.txt | grep -qE 'CVE-[0-9]{4}-[0-9]+'; then
+  fail "case9 waiver line carries a CVE id"
+fi
+echo "ok: case9 (register → waiver line, count unchanged)"
+
+# --- Case 10: register named but missing, or with no entries → abort (no silent hide) ---
+if TRIVY_WAIVER_REGISTER=nope.yaml bash "$SCRIPT" imgA >/dev/null 2>&1; then
+  fail "case10 missing register should abort, but exited 0"
+fi
+printf 'vulnerabilities: []\n' > empty.yaml
+if TRIVY_WAIVER_REGISTER=empty.yaml bash "$SCRIPT" imgA >/dev/null 2>&1; then
+  fail "case10 empty register should abort, but exited 0"
+fi
+echo "ok: case10 (missing / empty register → abort)"
+
+# --- Case 11: no register → no waiver line ---
+bash "$SCRIPT" imgA >/dev/null
+if grep -q '🔕' frag-imgA.txt; then fail "case11 waiver line without a register"; fi
+echo "ok: case11 (no register → no line)"
+
+# --- Case 12: an entry past expired_at is no longer waived (Trivy reports it again),
+#     so it must not be counted as waived; quoted dates count the same ---
+TRIVY_WAIVER_REGISTER=reg.yaml WAIVER_TODAY=2027-04-01 bash "$SCRIPT" imgA >/dev/null
+grep -q '^🔕 \*\*imgA\*\* — 1 CVE ID(s) waived by `reg.yaml`, earliest expiry 2027-06-08' frag-imgA.txt \
+  || fail "case12 expired entry still counted as waived: $(grep '🔕' frag-imgA.txt || echo none)"
+grep -q '^⏰ \*\*imgA\*\* — 1 waiver entr(y/ies) in `reg.yaml` past expired_at' frag-imgA.txt \
+  || fail "case12 missing expired line"
+TRIVY_WAIVER_REGISTER=reg.yaml WAIVER_TODAY=2028-01-01 bash "$SCRIPT" imgA >/dev/null
+if grep -q '🔕' frag-imgA.txt; then fail "case12 all-expired register still claims a waiver"; fi
+sed "s/expired_at: 2027-03-01/expired_at: '2027-03-01'/" reg.yaml > regq.yaml
+TRIVY_WAIVER_REGISTER=regq.yaml bash "$SCRIPT" imgA >/dev/null
+grep -q 'earliest expiry 2027-03-01' frag-imgA.txt || fail "case12 quoted date not read"
+echo "ok: case12 (expired split out, quoted date read)"
+
 echo "PASS: all summarize_trivy_cve.sh cases"

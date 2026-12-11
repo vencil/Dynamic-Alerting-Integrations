@@ -53,6 +53,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -1574,12 +1575,90 @@ def test_every_matrix_waiver_expression_pairs_image_with_its_own_register() -> N
     )
 
 
+def test_summarizer_names_the_register_its_trivy_step_applied() -> None:
+    """A waived finding must not vanish from the nightly report (#1243).
+
+    Trivy drops waived entries from the JSON the summarizer reads, so the
+    summarizer can only report them if it is told which register was applied.
+    It is told through TRIVY_WAIVER_REGISTER, which must be the SAME expression
+    as the Trivy step's `trivyignores:` in the same job — both directions: a
+    register applied but not named hides findings, and a register named but not
+    applied would report a waiver that never happened.
+    """
+    checked = []
+    for job_name, job in _nightly()["jobs"].items():
+        steps = job.get("steps") or []
+        trivy = [s for s in steps if "trivy-action" in str(s.get("uses", ""))]
+        summ = [s for s in steps if "summarize_trivy_cve.sh" in str(s.get("run", ""))]
+        if not trivy or not summ:
+            continue
+        assert len(trivy) == 1 and len(summ) == 1, (
+            f"{job_name}: expected one Trivy step and one summarizer step, saw "
+            f"{len(trivy)} and {len(summ)} — the pairing below would be ambiguous")
+        applied = str((trivy[0].get("with") or {}).get("trivyignores") or "")
+        named = str((summ[0].get("env") or {}).get("TRIVY_WAIVER_REGISTER") or "")
+        # The `run:` line can override `env:` (`TRIVY_WAIVER_REGISTER= bash …`)
+        # and silently drop the waiver line; only `env:` may set it.
+        assert "TRIVY_WAIVER_REGISTER" not in str(summ[0].get("run", "")), (
+            f"{job_name}: the summarizer's run: line sets TRIVY_WAIVER_REGISTER, "
+            "overriding the env: value this test pins")
+        assert applied == named, (
+            f"{job_name}: Trivy applies trivyignores {applied!r} but the summarizer "
+            f"is told TRIVY_WAIVER_REGISTER {named!r}; they must be the same "
+            "expression, or waived findings disappear from the report unannounced")
+        checked.append((job_name, bool(applied)))
+    assert sum(1 for _, has in checked if has) >= 2, (
+        f"anti-vacuity: expected the self-built and third-party buckets to apply a "
+        f"register, saw {checked}")
+
+
+def test_summarizer_waiver_count_equals_a_yaml_parse_of_each_register(tmp_path) -> None:
+    """The summarizer counts a register with grep (the runner has no YAML
+    parser it can rely on); this pins that count to a real parse, so an entry
+    written in another valid YAML shape cannot be silently dropped from the
+    reported number (#1243 review)."""
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("needs bash")
+    clean = tmp_path / "trivy-x.json"
+    clean.write_text('{"Results": []}', encoding="utf-8")
+    today = datetime.date.today()
+    for rel in sorted(_WAIVER_BINARY):
+        entries = yaml.safe_load((ROOT / rel).read_text(encoding="utf-8"))["vulnerabilities"]
+        dates = []
+        for e in entries:
+            when = e["expired_at"]
+            when = datetime.date.fromisoformat(when) if isinstance(when, str) else when
+            dates.append(when)
+        active = sorted(d for d in dates if d >= today)
+        proc = subprocess.run(
+            [bash, str(ROOT / "scripts/ops/summarize_trivy_cve.sh"), "x", str(clean)],
+            cwd=tmp_path, capture_output=True, encoding="utf-8", timeout=60,
+            env={**os.environ, "TRIVY_WAIVER_REGISTER": str(ROOT / rel),
+                 "WAIVER_TODAY": today.isoformat()},
+        )
+        assert proc.returncode == 0, proc.stderr
+        frag = (tmp_path / "frag-x.txt").read_text(encoding="utf-8")
+        m = re.search(r"— (\d+) CVE ID\(s\) waived by .*earliest expiry (\S+)", frag)
+        if active:
+            assert m and int(m.group(1)) == len(active) and m.group(2) == active[0].isoformat(), (
+                f"{rel}: YAML has {len(active)} active entries (earliest {active[0]}), "
+                f"the summarizer reported {m.groups() if m else None}")
+        else:
+            assert not m, f"{rel}: every entry expired, yet the summarizer reports a waiver"
+
+
 # The ONE path each register may waive: the bundled upstream release binary it
 # was written for, as Trivy reports it for an image scan (no leading slash).
 # Keyed by register so a new register has to be argued here.
 _WAIVER_BINARY = {
     "components/recipe-preview/.trivyignore.yaml": "usr/local/bin/promtool",
     "components/da-tools/.trivyignore.yaml": "usr/local/bin/amtool",
+    # Third-party: the official mariadb image's pre-compiled gosu (#1243). No
+    # components/ directory exists for an image we do not build, so the
+    # register sits under .github/trivy-waivers/<matrix name>/ — the directory
+    # name is still the owner the guards above derive.
+    ".github/trivy-waivers/mariadb/.trivyignore.yaml": "usr/local/bin/gosu",
 }
 
 # Longest a waiver may run before someone has to re-run the evidence.
@@ -2318,15 +2397,18 @@ _RUNS_DESPITE_UPSTREAM_FAILURE = frozenset({"always()", "!cancelled()"})
 # neutral is written once, next to the definition.
 _TRIVY_NEUTRAL_KEYS = NEUTRAL_KEYS  # SSOT: tests/_trivy_contract.py (#3870)
 
-# Vetted exceptions, per bucket, with the reason. `scan` legitimately carries a
-# waiver file, but ONLY conditionally and ONLY for an image that bundles an
-# upstream release binary and owns a register on disk (recipe-preview's
-# promtool, da-tools' amtool): the expression evaluates to '' for every other
-# image in that matrix, so it is a no-op there. The other two buckets scan images we do not build and have no
-# waiver story at all — an entry appearing in either is a finding, not config.
+# Vetted exceptions, per bucket, with the reason. `scan` and `scan-thirdparty`
+# legitimately carry a waiver file, but ONLY conditionally and ONLY for an image
+# that bundles a pre-compiled upstream binary and owns a register on disk
+# (recipe-preview's promtool, da-tools' amtool; mariadb's gosu in the
+# third-party bucket, #1243): the expression evaluates to '' for every other
+# image in that matrix, so it is a no-op there, and every entry is scoped by
+# `paths:` to that one binary (_WAIVER_BINARY). `scan-delivered` has no waiver
+# story at all: it reports what customers hold until a release replaces it, so
+# an entry appearing there is a finding, not config.
 _TRIVY_EXTRA_ALLOWED: dict[str, frozenset[str]] = {
     "scan": frozenset({"trivyignores"}),
-    "scan-thirdparty": frozenset(),
+    "scan-thirdparty": frozenset({"trivyignores"}),
     "scan-delivered": frozenset(),
 }
 
