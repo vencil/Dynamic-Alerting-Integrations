@@ -7,9 +7,14 @@
 #   - 全部健康不響
 #   - 兩個 exporter 副本（逐 pod scrape，#3723）回報同一 partition 不重複計數
 #   - 兩個副本對同一 partition 一報 1、一報 0 時仍計 1
+# 兩條告警都是 for: 5m（#3979），所以上面幾組都在 6m 評估。
 # 突變：改回 `max by(tenant)` 會讓 3-partition 的值變 1、critical 不響；拿掉內層
 # `max by(tenant, topic, partition)` 會讓雙副本的值變 2、critical 誤響；內層改成
 # `min` 會讓 1／0 不一致的值變 0、warning 不響。
+# 最後兩組釘住 for: 5m（#3979）：
+#   - 90 秒的複製不足（實測停機 60 秒的一次 broker 重啟）兩條都不響；
+#     for 改回 30s 會在 1m15s 響
+#   - 持續的複製不足在 4m45s 還不響、5m 響；for 拉長到 5m 以上會讓 5m 不響
 # Run: promtool test rules tests/rulepacks/rule-pack-kafka-urp_test.yaml
 rule_files:
   - ../../rule-packs/rule-pack-kafka.yaml
@@ -21,25 +26,25 @@ tests:
   - interval: 15s
     input_series:
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
-        values: '1x10'
+        values: '1x30'
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1"}'
-        values: '1x10'
+        values: '1x30'
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="payments", partition="0"}'
-        values: '1x10'
+        values: '1x30'
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="payments", partition="1"}'
-        values: '0x10'
+        values: '0x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
-        values: '1x10'
+        values: '1x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="critical"}'
-        values: '2x10'
+        values: '2x30'
     promql_expr_test:
       - expr: tenant:kafka_under_replicated_partitions:sum
-        eval_time: 1m
+        eval_time: 6m
         exp_samples:
           - labels: 'tenant:kafka_under_replicated_partitions:sum{tenant="t1"}'
             value: 3
     alert_rule_test:
-      - eval_time: 1m
+      - eval_time: 6m
         alertname: KafkaUnderReplicatedPartitions
         exp_alerts:
           - exp_labels:
@@ -57,7 +62,7 @@ tests:
               runbook_url: ""
               owner: ""
               tier: ""
-      - eval_time: 1m
+      - eval_time: 6m
         alertname: KafkaUnderReplicatedPartitionsCritical
         exp_alerts:
           - exp_labels:
@@ -80,21 +85,21 @@ tests:
   - interval: 15s
     input_series:
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
-        values: '1x10'
+        values: '1x30'
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1"}'
-        values: '0x10'
+        values: '0x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
-        values: '0x10'
+        values: '0x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="critical"}'
-        values: '1x10'
+        values: '1x30'
     promql_expr_test:
       - expr: tenant:kafka_under_replicated_partitions:sum
-        eval_time: 1m
+        eval_time: 6m
         exp_samples:
           - labels: 'tenant:kafka_under_replicated_partitions:sum{tenant="t1"}'
             value: 1
     alert_rule_test:
-      - eval_time: 1m
+      - eval_time: 6m
         alertname: KafkaUnderReplicatedPartitions
         exp_alerts:
           - exp_labels:
@@ -112,7 +117,7 @@ tests:
               runbook_url: ""
               owner: ""
               tier: ""
-      - eval_time: 1m
+      - eval_time: 6m
         alertname: KafkaUnderReplicatedPartitionsCritical
         exp_alerts: []
 
@@ -120,24 +125,24 @@ tests:
   - interval: 15s
     input_series:
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
-        values: '0x10'
+        values: '0x30'
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1"}'
-        values: '0x10'
+        values: '0x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
-        values: '0x10'
+        values: '0x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="critical"}'
-        values: '1x10'
+        values: '1x30'
     promql_expr_test:
       - expr: tenant:kafka_under_replicated_partitions:sum
-        eval_time: 1m
+        eval_time: 6m
         exp_samples:
           - labels: 'tenant:kafka_under_replicated_partitions:sum{tenant="t1"}'
             value: 0
     alert_rule_test:
-      - eval_time: 1m
+      - eval_time: 6m
         alertname: KafkaUnderReplicatedPartitions
         exp_alerts: []
-      - eval_time: 1m
+      - eval_time: 6m
         alertname: KafkaUnderReplicatedPartitionsCritical
         exp_alerts: []
 
@@ -146,25 +151,25 @@ tests:
   - interval: 15s
     input_series:
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
-        values: '1x10'
+        values: '1x30'
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.2:9308", topic="orders", partition="0"}'
-        values: '1x10'
+        values: '1x30'
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t2", instance="10.0.1.1:9308", topic="orders", partition="0"}'
-        values: '1x10'
+        values: '1x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
-        values: '0x10'
+        values: '0x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="critical"}'
-        values: '1x10'
+        values: '1x30'
     promql_expr_test:
       - expr: tenant:kafka_under_replicated_partitions:sum
-        eval_time: 1m
+        eval_time: 6m
         exp_samples:
           - labels: 'tenant:kafka_under_replicated_partitions:sum{tenant="t1"}'
             value: 1
           - labels: 'tenant:kafka_under_replicated_partitions:sum{tenant="t2"}'
             value: 1
     alert_rule_test:
-      - eval_time: 1m
+      - eval_time: 6m
         alertname: KafkaUnderReplicatedPartitionsCritical
         exp_alerts: []
 
@@ -173,19 +178,19 @@ tests:
   - interval: 15s
     input_series:
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
-        values: '1x10'
+        values: '1x30'
       - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.2:9308", topic="orders", partition="0"}'
-        values: '0x10'
+        values: '0x30'
       - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
-        values: '0x10'
+        values: '0x30'
     promql_expr_test:
       - expr: tenant:kafka_under_replicated_partitions:sum
-        eval_time: 1m
+        eval_time: 6m
         exp_samples:
           - labels: 'tenant:kafka_under_replicated_partitions:sum{tenant="t1"}'
             value: 1
     alert_rule_test:
-      - eval_time: 1m
+      - eval_time: 6m
         alertname: KafkaUnderReplicatedPartitions
         exp_alerts:
           - exp_labels:
@@ -200,6 +205,91 @@ tests:
               platform_summary_zh: "[] t1: 複製不足分割區 — 請檢查 broker 健康狀態"
               description: "Under-replicated partitions: 1 (warning threshold exceeded)"
               description_zh: "複製不足的分割區數: 1 (超過警告閾值)"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+
+  # 一次 broker 重啟（#3979 實測：停機 60 秒，複製不足約 90 秒）：3 個 partition
+  # 複製不足 90 秒後恢復。for: 5m 兩條都不響；改回 30s 會在 1m15s 響。
+  - interval: 15s
+    input_series:
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
+        values: '1x5 0x25'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1"}'
+        values: '1x5 0x25'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="2"}'
+        values: '1x5 0x25'
+      - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
+        values: '0x30'
+      - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="critical"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 1m15s
+        alertname: KafkaUnderReplicatedPartitions
+        exp_alerts: []
+      - eval_time: 1m15s
+        alertname: KafkaUnderReplicatedPartitionsCritical
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: KafkaUnderReplicatedPartitions
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: KafkaUnderReplicatedPartitionsCritical
+        exp_alerts: []
+
+  # 持續的複製不足：4m45s 還在等，5m 起響。
+  - interval: 15s
+    input_series:
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="0"}'
+        values: '1x30'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="1"}'
+        values: '1x30'
+      - series: 'kafka_topic_partition_under_replicated_partition{tenant="t1", instance="10.0.0.1:9308", topic="orders", partition="2"}'
+        values: '1x30'
+      - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="warning"}'
+        values: '0x30'
+      - series: 'user_threshold{tenant="t1", component="kafka", metric="under_replicated_partitions", severity="critical"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 4m45s
+        alertname: KafkaUnderReplicatedPartitions
+        exp_alerts: []
+      - eval_time: 4m45s
+        alertname: KafkaUnderReplicatedPartitionsCritical
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: KafkaUnderReplicatedPartitions
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              maintenance: mute
+              metric_group: kafka_under_replicated_partitions
+              tenant: t1
+            exp_annotations:
+              summary: "Under-replicated partitions detected on t1"
+              summary_zh: "t1 偵測到複製不足的分割區"
+              platform_summary: "[] t1: under-replicated partitions — broker health check"
+              platform_summary_zh: "[] t1: 複製不足分割區 — 請檢查 broker 健康狀態"
+              description: "Under-replicated partitions: 3 (warning threshold exceeded)"
+              description_zh: "複製不足的分割區數: 3 (超過警告閾值)"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+      - eval_time: 5m
+        alertname: KafkaUnderReplicatedPartitionsCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              maintenance: mute
+              metric_group: kafka_under_replicated_partitions
+              tenant: t1
+            exp_annotations:
+              summary: "Critical under-replicated partitions on t1"
+              summary_zh: "t1 的複製不足分割區情況嚴重"
+              platform_summary: "[] t1: critical under-replication — data durability at risk, escalate"
+              platform_summary_zh: "[] t1: 複製不足情況嚴重 — 資料耐久性有風險，請上報"
+              description: "Under-replicated partitions: 3 (critical threshold exceeded)"
+              description_zh: "複製不足的分割區數: 3 (超過嚴重閾值)"
               runbook_url: ""
               owner: ""
               tier: ""

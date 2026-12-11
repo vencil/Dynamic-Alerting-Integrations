@@ -17,8 +17,9 @@
 #   kafka_consumer_lag: 1000   # messages — Consumer lag warning
 #       未啟用（依部署而定）：可容忍的訊息延遲隨各 topic 的吞吐量而定
 #   kafka_under_replicated_partitions: 0   # count — Under-replicated partitions (should be 0)
-#       未啟用（尚未量測，#3979）：來源都在 > 0 告警（Strimzi 與 Google Cloud Managed Prometheus 都讀這個 exporter
-#       的指標，Zabbix 讀 broker 的 JMX），但沒有來源給出滾動重啟不會誤觸的 for: 長度：Strimzi 10 秒、Google Cloud 1 分鐘、Zabbix 沒有
+#       未啟用（尚未量測，#3979）：broker 重啟時，它上面的 partition 全部會複製不足，持續停機時間加約 25 秒（以釘住的映像實測，#3979），所以兩條告警都等 5
+#       分鐘（Grafana Labs 與 Redpanda 出貨 5 分鐘），每個 broker 停機約 4.5 分鐘以內的重啟才不會觸發；實際部署一次停機多久（排 pod、掛
+#       volume、log recovery、追資料）尚未量測
 #   kafka_broker_count: 3   # count — Minimum broker count warning
 #       未啟用（依部署而定）：預期的 broker 數是各部署的拓撲
 #
@@ -163,7 +164,8 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 30s
+        # 5m，不是 30s：broker 重啟時它的 partition 全會短暫複製不足，理由見 threshold-registry 的 kafka_under_replicated_partitions
+        for: 5m
         labels:
           severity: warning
           maintenance: mute
@@ -190,7 +192,8 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 30s
+        # 5m，不是 30s：broker 重啟時它的 partition 全會短暫複製不足，理由見 threshold-registry 的 kafka_under_replicated_partitions
+        for: 5m
         labels:
           severity: critical
           maintenance: mute
