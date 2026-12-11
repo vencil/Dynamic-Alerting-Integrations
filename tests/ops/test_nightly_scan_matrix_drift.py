@@ -1853,7 +1853,7 @@ def test_every_waiver_entry_has_expiry_and_justification() -> None:
     assert not bad, "Waiver entries missing required fields:\n  " + "\n  ".join(bad)
 
 
-@pytest.mark.parametrize("emptied", ["_GITLAB_APPLY_IMAGES", "DA_TOOLS_IMAGE"])
+@pytest.mark.parametrize("emptied", ["_GITLAB_APPLY_IMAGES", "_GITLAB_HELM_SHARD_IMAGE", "DA_TOOLS_IMAGE"])
 def test_delivered_refs_refuses_a_half_empty_pin_table(tmp_path, emptied: str) -> None:
     """⛔ The PER-SOURCE emptiness guard, pinned by counter-example.
 
@@ -1879,7 +1879,9 @@ def test_delivered_refs_refuses_a_half_empty_pin_table(tmp_path, emptied: str) -
     # Neutralise ONE source while leaving the other intact — the case a union
     # check cannot see.
     target.write_text(
-        src + f"\n\n{emptied} = " + ("{}" if emptied.endswith("IMAGES") else '""') + "\n",
+        src + f"\n\n{emptied} = " + {"_GITLAB_APPLY_IMAGES": "{}",
+                                      "_GITLAB_HELM_SHARD_IMAGE": '("DA_KUBECTL_IMAGE", "")',
+                                      }.get(emptied, '""') + "\n",
         encoding="utf-8",
     )
 

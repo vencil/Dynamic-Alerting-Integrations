@@ -301,6 +301,13 @@ def delivered_refs(root: Path) -> set[str]:
     non_empty = [ref for _var, ref in table.values()
                  if isinstance(ref, str) and ref.strip()]
     apply_refs = {ref.strip() for ref in non_empty}
+    # ⛔ SECOND cluster-writing pin (#4477, ADR-042): every deploy's
+    # `apply-shards` job runs kubectl from this one, outside the per-deploy
+    # table above — reading only that table dropped the kubectl image from the
+    # delivered set the day both deploys moved to the helm image.
+    shard = getattr(mod, "_GITLAB_HELM_SHARD_IMAGE", ("", ""))
+    shard_ref = (shard[1].strip() if isinstance(shard, tuple) and len(shard) == 2
+                 and isinstance(shard[1], str) else "")
     # ⛔ THIRD source, and it is the one every generated project gets. Review
     # derived the delivered surface from the artifact instead of from this table:
     # across all 18 `--ci` × `--deploy` × `--config-source` combinations,
@@ -316,7 +323,9 @@ def delivered_refs(root: Path) -> set[str]:
     da_tools = getattr(mod, "DA_TOOLS_IMAGE", "")
     da_tools = da_tools.strip() if isinstance(da_tools, str) else ""
     empty = [name for name, value in
-             (("_GITLAB_APPLY_IMAGES", apply_refs), ("DA_TOOLS_IMAGE", da_tools))
+             (("_GITLAB_APPLY_IMAGES", apply_refs),
+              ("_GITLAB_HELM_SHARD_IMAGE", shard_ref),
+              ("DA_TOOLS_IMAGE", da_tools))
              if not value]
     if table and len(non_empty) < len(table):
         empty.append(
@@ -327,7 +336,7 @@ def delivered_refs(root: Path) -> set[str]:
             f"check_image_refs_resolve: the customer-delivered pin table in {path} "
             f"is missing or EMPTY: {', '.join(empty)} — refusing to report a clean "
             "scope over a table that resolved to nothing.")
-    return apply_refs | {da_tools}
+    return apply_refs | {shard_ref, da_tools}
 
 
 def _repo_of(ref: str) -> str:

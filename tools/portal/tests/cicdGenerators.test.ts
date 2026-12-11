@@ -81,7 +81,8 @@ const writableMountViolations = (cmd: string): string[] => {
   if (writable.length === 0) return [];
   const imageAt = cmd.indexOf(IMAGE_REF);
   if (imageAt === -1) return [`cannot find ${IMAGE_REF} in a command with writable mount(s) ${writable.join(', ')}`];
-  const userAt = cmd.indexOf('--user $(id -u):$(id -g)');
+  // Quoted or bare: the shard split step writes `--user "$(id -u):$(id -g)"`.
+  const userAt = cmd.search(/--user "?\$\(id -u\):\$\(id -g\)"?/);
   if (userAt === -1) return [`writable mount(s) without --user: ${writable.join(', ')}`];
   if (userAt > imageAt) return [`--user after the image, where docker passes it to the container: ${writable.join(', ')}`];
   return [];
@@ -251,15 +252,20 @@ describe('cicdGenerateGitHubActionsPreview — writable mounts', () => {
   });
 
   it('runs every container that mounts something writable as the runner', () => {
-    // Derived, not enumerated: walk every `docker run` command and apply
-    // #1495's rule to each. Today no command mounts anything writable (the
-    // row above), so this is the tripwire for the next one someone adds — and
-    // the test after this one proves the tripwire can still fire.
-    const runs = dockerRuns(cicdGenerateGitHubActionsPreview(baseConfig()));
-    expect(runs.length).toBeGreaterThan(0);
-    for (const cmd of runs) {
-      expect(cmd, 'every docker run must name the image through env:').toContain(IMAGE_REF);
-      expect(writableMountViolations(cmd), cmd).toEqual([]);
+    // Derived, not enumerated: walk every `docker run` command of both
+    // deploys and apply #1495's rule to each. The shard split step mounts its
+    // scratch output dir writable (ADR-042), so this rule is live, not a
+    // tripwire waiting for a first writable mount; the test after this one
+    // proves it can still fire.
+    for (const deploy of ['kustomize', 'helm']) {
+      const runs = dockerRuns(cicdGenerateGitHubActionsPreview(baseConfig({ deploy })));
+      expect(runs.length).toBeGreaterThan(0);
+      expect(runs.some((cmd) => writableMountViolations(cmd.replace(/--user "[^"]*"/, '')).length > 0),
+        `${deploy}: some docker run mounts something writable`).toBe(true);
+      for (const cmd of runs) {
+        expect(cmd, 'every docker run must name the image through env:').toContain(IMAGE_REF);
+        expect(writableMountViolations(cmd), cmd).toEqual([]);
+      }
     }
   });
 
@@ -352,6 +358,8 @@ describe('cicdGenerateFileTree', () => {
       .toEqual([
         'kustomize/base/kustomization.yaml',
         'kustomize/base/README.md',
+        'kustomize/base/rendered/configmaps.yaml',
+        'kustomize/base/rendered/values.yaml',
         'kustomize/overlays/dev/kustomization.yaml',
         'kustomize/overlays/prod/kustomization.yaml',
       ]);
@@ -383,7 +391,10 @@ describe('cicdGenerateFileTree', () => {
   // issue 1454 B gave `--deploy helm` a values skeleton. The two trees it
   // still promises nothing for are named in the title now, because "no
   // deployment files" is the kind of claim that goes stale silently.
-  it('scaffolds the helm values skeleton for deploy=helm only', () => {
+  // ⛔ Renamed again from "… for deploy=helm only" (ADR-042, #4477): the
+  // kustomize pipeline now upgrades the chart too, with this file and the
+  // committed shard list, so both deploys write it.
+  it('scaffolds the helm values skeleton under either deploy', () => {
     // Set equality per tenant-independent path, same discipline as the
     // kustomize case above: an added path has to be justified against the CLI,
     // and tests/ops/test_generated_ci_artifacts.py cross-checks both against
@@ -391,7 +402,7 @@ describe('cicdGenerateFileTree', () => {
     expect(cicdGeneratedPaths(baseConfig({ deploy: 'helm' })).filter(p => p.startsWith('environments/')))
       .toEqual(['environments/prod/values.yaml']);
     expect(cicdGeneratedPaths(baseConfig({ deploy: 'kustomize' })).filter(p => p.startsWith('environments/')))
-      .toEqual([]);
+      .toEqual(['environments/prod/values.yaml']);
   });
 
   it('draws a well-formed tree for multiple tenants', () => {
@@ -422,8 +433,9 @@ describe('cicdGenerateGitHubActionsPreview', () => {
     // it concluded that editing a rule pack starts nothing. The per-deploy set
     // is the point, so this asserts the DIFFERENCE between the methods rather
     // than a single string: helm's apply step reads
-    // environments/prod/values.yaml and kustomize's builds
-    // kustomize/overlays/prod.
+    // environments/prod/values.yaml, and kustomize's builds
+    // kustomize/overlays/prod and then upgrades the chart with that same
+    // values file (ADR-042, #4477).
     // The two legs are held equal by
     // tests/ops/test_generated_ci_artifacts.py, which compares this output
     // against a real `run_init()` run; this one keeps the wizard's own side
@@ -447,7 +459,7 @@ describe('cicdGenerateGitHubActionsPreview', () => {
       expect(lists[0]).toBe(lists[1]);
       return lists[0];
     };
-    expect(paths('kustomize')).toBe("- 'conf.d/**' - 'kustomize/**' - 'rule-packs/**'");
+    expect(paths('kustomize')).toBe("- 'conf.d/**' - 'environments/**' - 'kustomize/**' - 'rule-packs/**'");
     expect(paths('helm')).toBe("- 'conf.d/**' - 'environments/**' - 'rule-packs/**'");
   });
 
@@ -700,12 +712,22 @@ describe('helm apply step pins the chart version (issue 2932)', () => {
     expect(CICD_THRESHOLD_EXPORTER_CHART_VERSION).toMatch(/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/);
   });
 
-  it('reaches the helm command in the preview, and only the helm preview', () => {
-    const helm = cicdGenerateGitHubActionsPreview(baseConfig({ deploy: 'helm' }));
-    expect(helm).toContain(
-      `oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\`,
-    );
-    expect(cicdGenerateGitHubActionsPreview(baseConfig({ deploy: 'kustomize' })))
-      .not.toContain('oci://ghcr.io/vencil/charts/');
+  // ⛔ Was "… and only the helm preview": since ADR-042 (#4477) the kustomize
+  // pipeline upgrades the chart after applying the committed shards, so an
+  // unpinned chart there is the same defect.
+  it('reaches the helm command in both previews, always pinned', () => {
+    for (const deploy of ['helm', 'kustomize']) {
+      const out = cicdGenerateGitHubActionsPreview(baseConfig({ deploy }));
+      expect(out, deploy).toContain(
+        `oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\`,
+      );
+      // Every helm argument line naming the chart (the probe's and the
+      // upgrade's) carries the same pin; error messages only quote it.
+      const args = out.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('oci://'));
+      expect(args, deploy).toEqual([
+        `oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\`,
+        `oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\`,
+      ]);
+    }
   });
 });
