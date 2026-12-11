@@ -553,6 +553,9 @@ FLAT_OUTSIDE_POPULATION: dict[str, str] = {
         "`--rules` is a PrometheusRule candidate file/dir (glob *.yaml/*.yml), not a tenant conf.d",
     "dx/pr_preflight.py":
         "globs .github/workflows",
+    "dx/scan_image_platforms.py":
+        "iterdir over its own --out directory, only to refuse a non-empty one "
+        "(a report left from another run must not be read as this one; #4657)",
     "lint/check_image_caveats.py":
         "iterdir over .github/workflows — the repo's own CI workflows, for "
         "image-caveat markers in their comments (issue 1420)",
