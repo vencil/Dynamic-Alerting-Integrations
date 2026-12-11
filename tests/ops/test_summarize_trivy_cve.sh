@@ -216,4 +216,16 @@ WAIVER_TODAY=2026-12-11 bash "$SCRIPT" imgJ scanJ >/dev/null
 grep -qF '| CRITICAL | CVE-2026-1111 | libfoo 1.0 → 1.1 | all |' frag-imgJ.txt || fail "case18 severity not the highest across platforms"
 echo "ok: case18 (severity across platforms: the highest)"
 
+# --- Case 19: findings larger than one argv argument (128 KiB) are still summarised ---
+mkdir -p scanK
+jq -n '{Results: [{Target: "k", Vulnerabilities: [range(0; 3000) | {Severity: "HIGH",
+  VulnerabilityID: "CVE-2026-\(10000 + .)", PkgName: "libbig\(.)", InstalledVersion: "1.0", FixedVersion: "1.1"}]}]}' \
+  > scanK/linux-amd64.json
+cp scanK/linux-amd64.json scanK/linux-arm64.json
+jq '.register = null' scanD/scan.json > scanK/scan.json
+[ "$(stat -c %s scanK/linux-amd64.json)" -gt 131072 ] || fail "case19 fixture is not larger than one argv argument"
+bash "$SCRIPT" imgK scanK >/dev/null || fail "case19 large report aborted the summary"
+[ "$(head -n1 frag-imgK.txt)" = "$(printf 'imgK\t3000')" ] || fail "case19 expected 3000 CVEs, got '$(head -n1 frag-imgK.txt)'"
+echo "ok: case19 (findings beyond the argv limit)"
+
 echo "PASS: all summarize_trivy_cve.sh cases"

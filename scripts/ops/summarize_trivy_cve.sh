@@ -107,7 +107,9 @@ for i in "${!JSONS[@]}"; do
       | {s: .Severity, id: .VulnerabilityID,
          pkg: "\(.PkgName) \(.InstalledVersion) → \(.FixedVersion // "?")", p: $p}
     ]' "${JSONS[$i]}")"
-  ALL="$(jq -cn --argjson a "$ALL" --argjson b "$PART" '$a + $b')"
+  # Through stdin, not --argjson: a report's findings can outgrow the kernel's
+  # per-argument limit (128 KiB), and jq then cannot start at all (rc 126).
+  ALL="$(printf '%s\n%s\n' "$ALL" "$PART" | jq -cs '.[0] + .[1]')"
 done
 RAW="$(jq -r --argjson n "${#JSONS[@]}" '
   group_by(.id)[]
