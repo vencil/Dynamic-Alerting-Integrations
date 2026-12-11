@@ -4,19 +4,19 @@
 WHY THIS FILE EXISTS
 --------------------
 `--deploy kustomize` 是 init 的預設 deploy。它產出的樹曾經 `kustomize build`
-直接失敗（`configMapGenerator.files` 指向 `kustomize/base/` 裡不存在的檔），
-而全 repo 對這棵樹的斷言只有 `yaml.safe_load` 與 `'kustomize build' in
-yaml_str` 這種子字串——檔案是合法 YAML、字串也在，每一條都成立，產物卻不能用。
-修好之後（#1454 A 的 A2：README 教 symlink、產出的 workflow 帶
-`--load-restrictor`），守著它的仍然只是 issue 留言裡的三條手動讀數。
+直接失敗，而全 repo 對這棵樹的斷言只有 `yaml.safe_load` 與子字串——檔案是合法
+YAML、字串也在，每一條都成立，產物卻不能用。
 
-這個檔把那三條讀數變成閘門。判準是 **rc 與 ConfigMap 的鍵集合**，不是字串：
+這個檔把「建得起來、建出來的是對的東西」變成閘門。判準是 **rc 與 ConfigMap 的
+內容**，不是字串：
 
-* 客戶路徑逐字照產物執行——README 的 `ln -s` 行、README 的 `cp` fallback 行、
-  兩份 workflow 裡的 `kustomize build` 那一行都是**從產物裡讀出來**再跑的，
-  不是在這裡另寫一份。README 或 workflow 改了而另一邊沒跟上，這裡會紅。
-* 產出的 ConfigMap 鍵必須等於 `conf.d/` 的檔名集合，也等於
-  `kustomization.yaml` 的 `files:` 清單——三者任一漂移都紅。
+* 兩份 pipeline 裡的 `kustomize build`／`kubectl kustomize` 那一行是**從產物裡
+  讀出來**再跑的，不是在這裡另寫一份。
+* ADR-042（#4477）：base 只列 `rendered/configmaps.yaml`——`conf.d/` 切成的
+  不可變分片，由 `da-tools guard confd-split` 寫出並提交。建出來的 ConfigMap
+  必須逐一等於那份檔（名稱、資料、`immutable`），名稱集合等於
+  `rendered/values.yaml` 要 chart 掛載的那張清單，資料鍵的聯集等於 `conf.d/`
+  的檔案集合——任一漂移都紅。
 * 產物在 `-o alerting/` 子目錄、在真的 git repo 裡產生：non-repo 的 tmp 目錄會讓
   路徑 offset 為空，量到的是另一種產物。
 
@@ -31,7 +31,8 @@ skip。``test_ci_runs_this_module_with_the_pinned_kustomize`` 從 ci.yml 解析�
 誠實邊界
 --------
 * 只驗到 `kustomize build`，不驗 `kubectl apply`（沒有 cluster）。
-* symlink 路徑只在 POSIX 跑：README 的 `ln -s` 本來就是 POSIX 指令。
+* 「提交的分片等於 conf.d 的切分」是 pipeline 的 validate 步驟在驗，不在這裡；
+  見 ``tests/ops/test_init_rendered_shards.py``。
 * gitops overlay（``--config-source git``）已撤下（issue #1349）：它的 git-sync
   patch 以 ``Deployment/threshold-exporter`` 為目標，而這棵樹只有 ConfigMap，
   kustomize 把它當成 no-op。拒絕行為由 ``tests/ops/test_init_project.py`` 釘。
@@ -68,10 +69,6 @@ KUSTOMIZE_PIN = "5.8.1"
 
 TENANTS = ("tenant-one", "tenant-two")
 TIMEOUT_S = 120
-
-pytestmark = pytest.mark.skipif(
-    os.name == "nt", reason="README 的 setup 是 POSIX `ln -s`；見模組 docstring")
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # kustomize binary
@@ -137,35 +134,9 @@ def _base(out: Path) -> Path:
     return out / "kustomize" / "base"
 
 
-def _readme(out: Path) -> str:
-    return (_base(out) / "README.md").read_text(encoding="utf-8")
-
-
-def _readme_symlink_commands(out: Path) -> list[list[str]]:
-    cmds = [shlex.split(line) for line in _readme(out).splitlines()
-            if line.startswith("ln -s ")]
-    assert cmds, "kustomize/base/README.md no longer carries any `ln -s` line"
-    return cmds
-
-
-def _readme_cp_fallback(out: Path) -> str:
-    lines = [line for line in _readme(out).splitlines()
-             if line.startswith("find -L ")]
-    assert len(lines) == 1, (
-        f"expected exactly one `find -L …` cp-fallback line in the README, "
-        f"got {len(lines)}")
-    return lines[0]
-
-
 def _run(argv: list[str], cwd: Path) -> subprocess.CompletedProcess:
     return subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True,
                           encoding="utf-8", timeout=TIMEOUT_S)
-
-
-def _setup_symlinks(out: Path) -> None:
-    for argv in _readme_symlink_commands(out):
-        proc = _run(argv, _base(out))
-        assert proc.returncode == 0, f"README step {argv} failed: {proc.stderr}"
 
 
 # `kustomize build …` (GitHub leg: the runner ships kustomize) or
@@ -223,17 +194,13 @@ def _workflow_build_commands(out: Path) -> dict[str, list[str]]:
     return {leg: cmds[0] for leg, cmds in found.items()}
 
 
-def _configmap(stdout: str) -> dict:
-    docs = [d for d in yaml.safe_load_all(stdout) if d]
-    cms = [d for d in docs if d.get("kind") == "ConfigMap"
-           and d.get("metadata", {}).get("name") == "threshold-config"]
-    assert len(cms) == 1, f"expected one threshold-config ConfigMap, got {docs}"
-    return cms[0]
+def _docs(text: str) -> list[dict]:
+    return [d for d in yaml.safe_load_all(text) if d]
 
 
-def _expected_keys(out: Path) -> set[str]:
+def _conf_keys(out: Path) -> set[str]:
     """The keys of conf.d/ (a file in a subdirectory under its path with `/`
-    written `..`, `.`-prefixed entries skipped), each one in `files:`."""
+    written `..`, `.`-prefixed entries skipped)."""
     conf_root = out / "conf.d"
     conf = set()
     for dirpath, dirnames, filenames in os.walk(conf_root):
@@ -243,26 +210,32 @@ def _expected_keys(out: Path) -> set[str]:
                 continue
             rel = Path(dirpath, name).relative_to(conf_root).as_posix()
             conf.add(rel.replace("/", ".."))
-    listed = set(yaml.safe_load((_base(out) / "kustomization.yaml").read_text(
-        encoding="utf-8"))["configMapGenerator"][0]["files"])
-    assert conf == listed, (
-        f"kustomization.yaml `files:` {sorted(listed)} != conf.d/ "
-        f"{sorted(conf)} — a key would be missing from (or dangling in) "
-        "the ConfigMap")
     assert {f"{t}.yaml" for t in TENANTS} <= conf, conf
     return conf
 
 
 def _assert_built(proc: subprocess.CompletedProcess, out: Path) -> None:
     assert proc.returncode == 0, f"kustomize build rc={proc.returncode}: {proc.stderr[-800:]}"
-    cm = _configmap(proc.stdout)
-    want = _expected_keys(out)
+    built = {d["metadata"]["name"]: d for d in _docs(proc.stdout)}
+    assert built and all(d.get("kind") == "ConfigMap" for d in built.values()), built
+    rendered = _base(out) / "rendered"
+    committed = {d["metadata"]["name"]: d
+                 for d in _docs((rendered / "configmaps.yaml").read_text(encoding="utf-8"))}
+    assert set(built) == set(committed), (
+        f"built {sorted(built)} != committed rendered/configmaps.yaml {sorted(committed)}")
+    for name, cm in built.items():
+        assert cm["data"] == committed[name]["data"], f"{name}: data differs from rendered/"
+        assert cm.get("immutable") is True, f"{name} is not immutable"
+        assert cm["metadata"].get("namespace") == "monitoring", cm["metadata"]
+    mounted = yaml.safe_load((rendered / "values.yaml").read_text(
+        encoding="utf-8"))["thresholdConfig"]["configMaps"]
+    assert sorted(mounted) == sorted(built), (
+        f"values.yaml mounts {mounted}, the build has {sorted(built)}")
+    keys = set().union(*(cm["data"] for cm in built.values()))
+    want = _conf_keys(out)
     if any(".." in k for k in want):  # #4266: the decoder's marker beside them
         want |= {".da-confd-encoding"}
-        assert cm["data"][".da-confd-encoding"] == "path-v1", cm["data"]
-    assert set(cm.get("data", {})) == want, (
-        f"ConfigMap keys {sorted(cm.get('data', {}))} != conf.d/ files")
-    assert cm["metadata"].get("namespace") == "monitoring", cm["metadata"]
+    assert keys == want, f"ConfigMap keys {sorted(keys)} != conf.d/ files {sorted(want)}"
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -270,51 +243,24 @@ def _assert_built(proc: subprocess.CompletedProcess, out: Path) -> None:
 # ═══════════════════════════════════════════════════════════════════════════
 @pytest.mark.parametrize("nested", [False, True], ids=["flat", "nested"])
 @pytest.mark.parametrize("leg", ["github", "gitlab"])
-def test_pipeline_build_command_after_readme_setup(leg, nested, kustomize, tmp_path):
-    """README 的 `ln -s` → 產出 pipeline 的那一行 `kustomize build`（從 repo 根）。
-    #4266：conf.d 有子目錄時也一樣，子目錄檔以路徑編碼的 key 進 ConfigMap。"""
+def test_pipeline_build_command_builds_the_committed_shards(leg, nested, kustomize, tmp_path):
+    """產出 pipeline 的那一行 build（從 repo 根、不需任何 setup）建出的正是
+    提交的分片。#4266：conf.d 有子目錄時，子目錄檔以路徑編碼的 key 進分片。"""
     root, out = _generate(tmp_path, nested=nested)
-    _setup_symlinks(out)
     argv = _workflow_build_commands(out)[leg]
     _assert_built(_run([kustomize, "build", *_build_args(argv)], root), out)
 
 
-@pytest.mark.parametrize("nested", [False, True], ids=["flat", "nested"])
-def test_readme_cp_fallback_then_bare_build(nested, kustomize, tmp_path):
-    """README 的 cp fallback → 不帶旗標的 `kustomize build`（README 說這樣就能過）。
-    #4266：子目錄檔也複製進 base（以它的 key 為檔名），所以預設的 load
-    restrictor 照樣建得起來。README 說這條指令要 bash。"""
-    _root, out = _generate(tmp_path, nested=nested)
-    bash = shutil.which("bash") or pytest.skip("bash is not on PATH")
-    proc = _run([bash, "-c", _readme_cp_fallback(out)], _base(out))
-    assert proc.returncode == 0, f"README cp fallback failed: {proc.stderr}"
-    assert not any(p.is_symlink() for p in _base(out).iterdir())
-    _assert_built(_run([kustomize, "build", "kustomize/overlays/prod"], out), out)
+def test_the_build_reads_the_rendered_shards(kustomize, tmp_path):
+    """對照組：拿掉 `rendered/configmaps.yaml`，同一行 pipeline 指令必須失敗。
 
-
-def test_symlink_without_the_flag_fails_the_way_the_readme_says(kustomize,
-                                                                tmp_path):
-    """README 逐字寫出不帶 `--load-restrictor` 時的錯誤；那句話必須仍然是真的。"""
-    _root, out = _generate(tmp_path)
-    _setup_symlinks(out)
-    proc = _run([kustomize, "build", "kustomize/overlays/prod"], out)
-    assert proc.returncode != 0, "bare build over symlinks now succeeds — the README's warning is stale"
-    # README 把那句錯誤折成多行；比對前先把空白正規化。
-    readme = " ".join(_readme(out).split())
-    for phrase in ("security; file", "is not in or below"):
-        assert phrase in proc.stderr, (phrase, proc.stderr[-800:])
-        assert phrase in readme, f"README no longer quotes {phrase!r}"
-
-
-def test_the_readme_setup_is_load_bearing(kustomize, tmp_path):
-    """對照組：沒做 README 的 setup，同一行 pipeline 指令必須失敗。
-
-    否則上面那幾條就說明不了 setup 步驟有沒有作用。
+    否則上面那條說明不了建出來的分片是從提交的檔來的。
     """
     root, out = _generate(tmp_path)
+    (_base(out) / "rendered" / "configmaps.yaml").unlink()
     argv = _workflow_build_commands(out)["github"]
     proc = _run([kustomize, "build", *_build_args(argv)], root)
-    assert proc.returncode != 0, "raw generated tree builds without the README setup"
+    assert proc.returncode != 0, "the base builds without rendered/configmaps.yaml"
 
 
 OVERLAYS = ("dev", "prod")
@@ -331,11 +277,9 @@ def test_the_overlays_under_test_are_all_the_overlays_init_writes(tmp_path):
 @pytest.mark.parametrize("overlay", OVERLAYS)
 def test_every_generated_overlay_builds(overlay, kustomize, tmp_path):
     root, out = _generate(tmp_path)
-    _setup_symlinks(out)
     overlay_dir = out / "kustomize" / "overlays" / overlay
     assert overlay_dir.is_dir(), f"init did not generate overlays/{overlay}"
-    _assert_built(_run([kustomize, "build", "--load-restrictor",
-                        "LoadRestrictionsNone", str(overlay_dir)], root), out)
+    _assert_built(_run([kustomize, "build", str(overlay_dir)], root), out)
 
 
 

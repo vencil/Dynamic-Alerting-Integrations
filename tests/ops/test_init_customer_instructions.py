@@ -9,9 +9,10 @@ WHY THIS FILE EXISTS
 1. `.pre-commit-config.da.yaml` 開頭的合併指示（`_gen_precommit_snippet`）。
    機器標記 `# merge-mode: merge-items` 另有測試在釘，但**給人讀的那段**沒有——
    把它換成「整份 append」，標記照舊，一切照綠。
-2. `kustomize/base/README.md` 叫客戶打的那條 `kustomize build …`
-   （`_gen_kustomize_base_readme`）。拿掉指令裡的 `--load-restrictor` 後，客戶
-   照抄必失敗，但 README 的說明文字仍在，所以既有的字串比對也仍綠。
+2. `kustomize/base/README.md` 叫客戶在每次改 conf.d 後打的那條重切指令
+   （`_gen_kustomize_base_readme`；ADR-042，#4477）。指令寫錯輸出目錄或命名空間，
+   客戶照抄後提交的分片就不是 base 列的那份、或與 CI 重切的結果不同，而說明
+   文字仍在，字串比對也仍綠。
 
 ⛔ 這裡**不比對固定句子**（#1446 停止的正是列舉式寫法）。兩段各自這樣守：
 
@@ -21,9 +22,10 @@ WHY THIS FILE EXISTS
   執行合併，斷言原有 hook 與新 hook 都在；解析不出來（例如只剩一句「append this
   file」）就是紅。對照組照「整份 append」在文字層接上去，斷言原有 hook 消失——那
   是警告句所說的事，以行為證明它為真。
-* `--load-restrictor`：從 README 的 bash fenced block 抽出 `kustomize build …`
-  那一行，在照 README `ln -s` 過的產出樹上**原樣執行**，斷言 rc 0 且產出
-  ConfigMap；再把 `--load-restrictor` 那個選項拿掉重跑，斷言失敗——旗標是必要的。
+* 重切指令：從 README 的 bash fenced block 抽出 `da-tools guard confd-split …`
+  那一行，在產出樹上加一個租戶後**原樣執行**（`da-tools guard` 換成本 checkout
+  的 da-guard），再 `kustomize build` prod overlay，斷言建出的分片等於 conf.d、
+  帶著新租戶；對照組不跑那條指令，斷言新租戶不在建出的分片裡——重切是必要的。
 
 誠實邊界
 --------
@@ -43,6 +45,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -57,18 +60,12 @@ from test_generated_kustomize_build import (  # noqa: E402
     _assert_built,
     _base,
     _generate,
-    _readme,
     _run,
-    _setup_symlinks,
     kustomize,  # noqa: F401 — pytest fixture，缺 binary 時 skip／KUSTOMIZE_REQUIRE 時 fail
 )
 
 REPO_ROOT = _TESTS_OPS.parents[1]
 THIS_MODULE = "tests/ops/test_init_customer_instructions.py"
-
-_posix_only = pytest.mark.skipif(
-    os.name == "nt", reason="README 的 setup 是 POSIX `ln -s`")
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # 1. pre-commit snippet 的合併指示
@@ -183,61 +180,58 @@ def test_appending_the_file_whole_silently_drops_existing_hooks(snippet_text):
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# 2. kustomize/base/README.md 叫客戶打的 `kustomize build`
+# 2. kustomize/base/README.md 叫客戶在改 conf.d 後打的重切指令
 # ═══════════════════════════════════════════════════════════════════════════
 _BASH_FENCE = re.compile(r"^```bash\n(.*?)^```", re.MULTILINE | re.DOTALL)
+_NEW_TENANT = "tenant-three"
 
 
-def _readme_build_command(out: Path) -> list[str]:
-    """README bash fenced block 裡的那一條 `kustomize build …`（argv）。"""
+def _readme_split_command(out: Path) -> list[str]:
+    """README bash fenced block 裡的那一條 `da-tools guard confd-split …`（argv）。"""
+    readme = (_base(out) / "README.md").read_text(encoding="utf-8")
     cmds = [shlex.split(line)
-            for block in _BASH_FENCE.findall(_readme(out))
+            for block in _BASH_FENCE.findall(readme)
             for line in block.splitlines()
-            if line.split()[:2] == ["kustomize", "build"]]
+            if line.split()[:3] == ["da-tools", "guard", "confd-split"]]
     assert len(cmds) == 1, (
-        "expected exactly one `kustomize build …` line in a ```bash block of "
-        f"kustomize/base/README.md, found {cmds}")
+        "expected exactly one `da-tools guard confd-split …` line in a ```bash "
+        f"block of kustomize/base/README.md, found {cmds}")
     return cmds[0]
 
 
-def _without_load_restrictor(argv: list[str]) -> list[str]:
-    stripped: list[str] = []
-    skip = False
-    for arg in argv:
-        if skip:
-            skip = False
-        elif arg == "--load-restrictor":
-            skip = True
-        elif not arg.startswith("--load-restrictor="):
-            stripped.append(arg)
-    return stripped
+def _add_tenant(out: Path) -> None:
+    (out / "conf.d" / f"{_NEW_TENANT}.yaml").write_text(
+        f"tenants:\n  {_NEW_TENANT}: {{}}\n", encoding="utf-8")
 
 
-@_posix_only
-def test_readme_build_command_builds_the_tree_as_written(kustomize, tmp_path):  # noqa: F811
-    """README 的 `ln -s` setup → README 的 `kustomize build` 原樣執行 → rc 0＋ConfigMap。"""
+def _built_keys(proc: subprocess.CompletedProcess) -> set[str]:
+    assert proc.returncode == 0, proc.stderr[-800:]
+    return {k for d in yaml.safe_load_all(proc.stdout) if d for k in d["data"]}
+
+
+def test_readme_split_command_renders_what_the_base_ships(kustomize, tmp_path):  # noqa: F811
+    """改 conf.d → README 的重切指令原樣執行 → build 出的分片等於 conf.d、帶著新租戶。"""
+    guard = os.environ.get("DA_GUARD_BINARY") or pytest.skip(
+        "DA_GUARD_BINARY is not set (the session conftest builds it)")
     _root, out = _generate(tmp_path)
-    _setup_symlinks(out)
-    argv = _readme_build_command(out)
-    _assert_built(_run([kustomize, *argv[1:]], out), out)
+    _add_tenant(out)
+    argv = _readme_split_command(out)
+    proc = _run([guard, *argv[2:]], out)
+    assert proc.returncode == 0, f"README split command failed: {proc.stderr}"
+    built = _run([kustomize, "build", "kustomize/overlays/prod"], out)
+    _assert_built(built, out)
+    assert f"{_NEW_TENANT}.yaml" in _built_keys(built)
 
 
-@_posix_only
-def test_readme_build_command_needs_its_load_restrictor(kustomize, tmp_path):  # noqa: F811
-    """同一條 README 指令拿掉 `--load-restrictor` 就失敗：旗標是必要的，不是裝飾。"""
+def test_without_the_readme_split_the_change_does_not_ship(kustomize, tmp_path):  # noqa: F811
+    """對照組：改了 conf.d 卻不跑那條指令，build 出的分片沒有新租戶。
+
+    否則上面那條說明不了重切指令有沒有作用（README 的 ⛔ 是真的）。
+    """
     _root, out = _generate(tmp_path)
-    _setup_symlinks(out)
-    argv = _readme_build_command(out)
-    bare = _without_load_restrictor(argv)
-    assert bare != argv, (
-        f"the README's build command {argv} passes no --load-restrictor, yet "
-        "the README's own setup links conf.d/ files from outside the base")
-    proc = _run([kustomize, *bare[1:]], out)
-    assert proc.returncode != 0, (
-        "the README build command succeeds WITHOUT --load-restrictor over the "
-        "README's symlink setup — the flag (and its ⛔ section) went stale")
-    assert any(p.is_symlink() for p in _base(out).iterdir()), (
-        "the README setup linked nothing — this failure says nothing about the flag")
+    _add_tenant(out)
+    built = _run([kustomize, "build", "kustomize/overlays/prod"], out)
+    assert f"{_NEW_TENANT}.yaml" not in _built_keys(built)
 
 
 def test_this_module_is_covered_by_the_kustomize_ci_guard():

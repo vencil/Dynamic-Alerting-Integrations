@@ -496,7 +496,6 @@ JSON_CALLS: dict[str, int] = {
     "ops/federation_keygen.py": 1,
     "ops/generate_rule_pack_split.py": 1,
     "ops/generator_service.py": 1,
-    "ops/init_project.py": 3,
     "ops/migrate_credentials.py": 3,
     "ops/migrate_rule.py": 7,
     "ops/notification_tester.py": 4,

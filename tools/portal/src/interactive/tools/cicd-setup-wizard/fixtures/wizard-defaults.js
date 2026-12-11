@@ -52,7 +52,7 @@ const CICD_CI_OPTIONS = [
 ];
 
 const CICD_DEPLOY_OPTIONS = [
-  { id: 'kustomize', label: 'Kustomize', icon: '📦', desc: () => t('推薦入門：configMapGenerator 自動產生 ConfigMap', 'Recommended to start: configMapGenerator auto-creates ConfigMap.') },
+  { id: 'kustomize', label: 'Kustomize', icon: '📦', desc: () => t('推薦入門：切好的 ConfigMap 提交進 git，GitOps 控制器同步的就是 review 看過的內容', 'Recommended to start: the split ConfigMaps are committed to git, so a GitOps controller syncs exactly what review saw.') },
   { id: 'helm', label: 'Helm', icon: '⛵', desc: () => t('使用 threshold-exporter Helm chart 管理', 'Managed via threshold-exporter Helm chart.') },
 ];
 
