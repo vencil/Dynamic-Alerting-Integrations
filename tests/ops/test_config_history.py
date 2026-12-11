@@ -1391,7 +1391,14 @@ if __name__ == '__main__':
 
 @pytest.mark.real_crash_exit_code
 @pytest.mark.usefixtures("da_guard_env")
-def test_a_history_holding_nan_is_refused_not_written_back(tmp_path):
+@pytest.mark.parametrize('key, said', [
+    # A key `snapshot` does not write is not judged on read: the encoder is
+    # what refuses its NaN.
+    pytest.param('note', '[0].note: nan is not a JSON number', id='encoder'),
+    # #4694: a field `snapshot` writes is judged on read, before the encoder.
+    pytest.param('file_count', 'entry 1 `file_count` is not an integer', id='on-read'),
+])
+def test_a_history_holding_nan_is_refused_not_written_back(tmp_path, key, said):
     """#3216 (owner-approved 0→2): `json.loads` takes `NaN`, which is not
     JSON; the old formatter wrote it back and the snapshot was rc 0. Through
     `encode_json` the run is refused at rc 2, naming where the value sits,
@@ -1410,14 +1417,14 @@ def test_a_history_holding_nan_is_refused_not_written_back(tmp_path):
     assert first.returncode == 0, first.stderr
     history = tmp_path / '.da-history' / 'history.json'
     entries = json.loads(history.read_text(encoding='utf-8'))
-    entries[0]['file_count'] = float('nan')
+    entries[0][key] = float('nan')
     history.write_text(json.dumps(entries), encoding='utf-8')  # NaN, as json.dumps spells it
     before = history.read_bytes()
     (confd / '_defaults.yaml').write_text('defaults: {cpu: 1}\n', encoding='utf-8')
 
     second = snapshot()
     assert second.returncode == 2, (second.stdout, second.stderr)
-    assert '[0].file_count: nan is not a JSON number' in second.stderr
+    assert said in second.stderr, second.stderr
     assert history.read_bytes() == before
     assert sorted(p.name for p in history.parent.iterdir()) == ['history.json', 'snap-1']
 
@@ -1618,3 +1625,206 @@ def test_a_snapshot_directory_that_cannot_be_listed_is_refused(tmp_path, monkeyp
     monkeypatch.undo()
     assert index.read_bytes() == before
     assert sorted(p.name for p in orphan.iterdir()) == ['old.yaml']
+
+
+# ── #4694: the history is judged as a caller's input is ─────────────────
+
+def _entry(i, files):
+    return {'id': i, 'timestamp': 't', 'composite_hash': f'c{i}', 'file_count': len(files),
+            'files': [{'name': n, 'hash': h, 'size': 1} for n, h in files]}
+
+
+def _history_of(tmp_path, body):
+    """A conf.d beside a `.da-history/history.json` holding *body* (bytes)."""
+    conf = tmp_path / 'conf.d'
+    conf.mkdir()
+    hdir = tmp_path / '.da-history'
+    hdir.mkdir()
+    (hdir / 'history.json').write_bytes(body)
+    return conf, hdir
+
+
+_GOOD = _entry(1, [('t1.yaml', 'h1')])
+
+
+@pytest.mark.parametrize('body, said', [
+    pytest.param(b'[{', 'not valid JSON', id='not-json'),
+    pytest.param(b'[\xff]', 'UTF-8', id='not-utf8'),
+    pytest.param(b'[{"id": 1, "id": 2}]', "the name 'id' is given twice", id='dup-name'),
+    pytest.param(b'{"a": 1}', 'the top level is not a list', id='not-a-list'),
+    pytest.param(b'[1]', 'entry 1 is not an object', id='entry-not-object'),
+    pytest.param(json.dumps([{'id': 1}]).encode(), 'entry 1 has no `timestamp`', id='no-key'),
+    pytest.param(json.dumps([{**_GOOD, 'id': True}]).encode(), '`id` is not an integer',
+                 id='id-bool'),
+    pytest.param(json.dumps([{**_GOOD, 'id': 2}]).encode(), '`id` is 2, not 1', id='id-gap'),
+    pytest.param(json.dumps([_GOOD, _GOOD]).encode(), 'entry 2 `id` is 1, not 2', id='id-twice'),
+    pytest.param(json.dumps([{**_GOOD, 'message': 3}]).encode(), '`message` is not a string',
+                 id='message'),
+    pytest.param(json.dumps([_entry(1, [('../t1.yaml', 'h')])]).encode(),
+                 "'../t1.yaml' is not one file name", id='name-climbs'),
+    pytest.param(json.dumps([_entry(1, [('a/b.yaml', 'h')])]).encode(),
+                 "'a/b.yaml' is not one file name", id='name-has-a-path'),
+    pytest.param(json.dumps([_entry(1, [('..', 'h')])]).encode(),
+                 "'..' is not one file name", id='name-dotdot'),
+    pytest.param(json.dumps([_entry(1, [('t1.yaml', 'h'), ('t1.yaml', 'h')])]).encode(),
+                 "'t1.yaml' is listed twice", id='name-twice'),
+    pytest.param(json.dumps([{**_GOOD, 'files': [{'name': 't1.yaml', 'hash': 'h'}]}]).encode(),
+                 '`files[0]`.size is not an integer', id='file-field'),
+    pytest.param(json.dumps([{**_GOOD, 'files': ['t1.yaml']}]).encode(),
+                 '`files[0]` is not an object', id='file-not-an-object'),
+    pytest.param(json.dumps([{**_GOOD, 'changes': [{'type': 'gone', 'file': 'x'}]}]).encode(),
+                 '`changes` is not a list', id='changes'),
+])
+def test_a_history_not_as_snapshot_writes_it_is_refused(tmp_path, body, said):
+    """Measured on main before #4694: a duplicate id, a `../` name and a
+    missing copy were rc 0 (the `../` name read outside the history); a
+    list-less or key-less index and a directory were a traceback. Each is
+    now rc 2, naming --config-dir and the file, with no traceback."""
+    conf, hdir = _history_of(tmp_path, body)
+    for argv in (('log',), ('show', '1')):
+        r = _cli('--config-dir', str(conf), *argv)
+        assert r.returncode == EXIT_CALLER_ERROR, (argv, r.stdout, r.stderr)
+        assert f"--config-dir {hdir / 'history.json'}" in r.stderr, r.stderr
+        assert said in r.stderr, r.stderr
+        assert 'Traceback' not in r.stderr
+
+
+def test_a_history_index_that_is_a_directory_is_refused(tmp_path):
+    conf = tmp_path / 'conf.d'
+    conf.mkdir()
+    (tmp_path / '.da-history' / 'history.json').mkdir(parents=True)
+    r = _cli('--config-dir', str(conf), 'log')
+    assert r.returncode == EXIT_CALLER_ERROR, r.stderr
+    assert f"--config-dir {tmp_path / '.da-history' / 'history.json'}" in r.stderr
+    assert 'Traceback' not in r.stderr
+
+
+def test_an_entry_refusal_is_in_the_callers_language(tmp_path):
+    conf, _ = _history_of(tmp_path, json.dumps([{**_GOOD, 'id': 2}]).encode())
+    r = _cli('--config-dir', str(conf), 'log', lang='zh')
+    assert r.returncode == EXIT_CALLER_ERROR, r.stderr
+    assert '第 1 筆的 `id` 是 2，應為 1' in r.stderr, r.stderr
+
+
+def _two_snapshots(tmp_path, old, new):
+    h1, h2 = ch._sha256(old), ch._sha256(new)
+    conf, hdir = _history_of(tmp_path, json.dumps(
+        [_entry(1, [('t1.yaml', h1)]), _entry(2, [('t1.yaml', h2)])]).encode())
+    for n, text in ((1, old), (2, new)):
+        (hdir / f'snap-{n}').mkdir()
+        # bytes, not write_text: on Windows that writes CRLF (#4694 review)
+        (hdir / f'snap-{n}' / 't1.yaml').write_bytes(text.encode('utf-8'))
+    return conf, hdir
+
+
+def test_diff_reads_the_copies_the_index_names(tmp_path):
+    conf, _ = _two_snapshots(tmp_path, 'a: 1\n', 'a: 2\n')
+    r = _cli('--config-dir', str(conf), 'diff', '1', '2')
+    assert r.returncode == 0, r.stderr
+    assert '- a: 1' in r.stdout and '+ a: 2' in r.stdout
+
+
+@pytest.mark.parametrize('lang, said', [
+    pytest.param('en', "snapshot #2's copy is not there", id='en'),
+    pytest.param('zh', '快照 #2 的副本不在', id='zh'),
+])
+def test_diff_refuses_a_copy_the_index_lists_but_is_not_there(tmp_path, lang, said):
+    """Owner ruling 2026-12-11 (#4694): rc 2 — before, rc 0 with that file's
+    change left out and nothing said. Refused before anything is printed."""
+    conf, hdir = _two_snapshots(tmp_path, 'a: 1\n', 'a: 2\n')
+    (hdir / 'snap-2' / 't1.yaml').unlink()
+    r = _cli('--config-dir', str(conf), 'diff', '1', '2', lang=lang)
+    assert r.returncode == EXIT_CALLER_ERROR, (r.stdout, r.stderr)
+    assert f"--config-dir {hdir / 'snap-2' / 't1.yaml'}" in r.stderr
+    assert said in r.stderr, r.stderr
+    # `snapshot` skips when conf.d has not changed: a new one is no remedy
+    # (#4694 review); what is there to compare, `log` lists.
+    assert '`log`' in r.stderr and 'snapshot`' not in r.stderr, r.stderr
+    assert r.stdout == ''
+
+
+def test_a_hash_with_a_line_break_is_said_on_one_line(tmp_path):
+    """The index's hash goes into the diagnostic through safe_label
+    (#4694 review): an index someone wrote cannot add lines to it."""
+    conf, hdir = _two_snapshots(tmp_path, 'a: 1\n', 'a: 2\n')
+    idx = hdir / 'history.json'
+    history = json.loads(idx.read_text(encoding='utf-8'))
+    history[0]['files'][0]['hash'] = 'h\nFORGED: line'
+    idx.write_text(json.dumps(history), encoding='utf-8')
+    r = _cli('--config-dir', str(conf), 'diff', '1', '2')
+    assert r.returncode == EXIT_CALLER_ERROR, (r.stdout, r.stderr)
+    assert "does not match the index's hash" in r.stderr, r.stderr
+    assert not any(line.startswith('FORGED') for line in r.stderr.splitlines()), r.stderr
+
+
+@pytest.mark.skipif(os.name == 'nt', reason="`:` is no name's character on Windows")
+def test_a_colon_is_a_names_character_on_posix():
+    assert ch._flat_name('a:b.yaml')
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='a drive is a Windows path part')
+def test_a_name_with_a_drive_is_refused_on_windows():
+    """`snap-N` / `C:x.yaml` is `C:x.yaml`, off the snapshot (#4694 review)."""
+    assert not ch._flat_name('C:x.yaml')
+
+
+def test_diff_refuses_a_copy_whose_content_is_not_the_indexs(tmp_path):
+    conf, hdir = _two_snapshots(tmp_path, 'a: 1\n', 'a: 2\n')
+    (hdir / 'snap-1' / 't1.yaml').write_text('a: 9\n', encoding='utf-8')
+    r = _cli('--config-dir', str(conf), 'diff', '1', '2')
+    assert r.returncode == EXIT_CALLER_ERROR, (r.stdout, r.stderr)
+    assert f"--config-dir {hdir / 'snap-1' / 't1.yaml'}" in r.stderr
+    assert "does not match the index's hash" in r.stderr, r.stderr
+    assert r.stdout == ''
+
+
+def test_diff_refuses_a_copy_that_is_not_utf8(tmp_path):
+    conf, hdir = _two_snapshots(tmp_path, 'a: 1\n', 'a: 2\n')
+    (hdir / 'snap-2' / 't1.yaml').write_bytes(b'a: \xff\n')
+    r = _cli('--config-dir', str(conf), 'diff', '1', '2')
+    assert r.returncode == EXIT_CALLER_ERROR, (r.stdout, r.stderr)
+    assert f"--config-dir {hdir / 'snap-2' / 't1.yaml'}" in r.stderr
+    assert 'Traceback' not in r.stderr
+
+
+@pytest.mark.usefixtures("da_guard_env")
+def test_a_bom_and_crlf_tree_snapshots_and_diffs(tmp_path):
+    """What `snapshot` writes is read back: a copy keeps its BOM and CRLF,
+    and its hash is the index's (#4694 review: nothing pinned this)."""
+    confd = tmp_path / 'conf.d'
+    confd.mkdir()
+    shard = confd / 't1.yaml'
+    shard.write_bytes(b'\xef\xbb\xbftenants:\r\n  t1:\r\n    cpu: "1"\r\n')
+    assert _cli('--config-dir', str(confd), 'snapshot').returncode == 0
+    shard.write_bytes(b'\xef\xbb\xbftenants:\r\n  t1:\r\n    cpu: "2"\r\n')
+    assert _cli('--config-dir', str(confd), 'snapshot').returncode == 0
+    r = _cli('--config-dir', str(confd), 'diff', '1', '2')
+    assert r.returncode == 0, r.stderr
+    assert '-     cpu: "1"' in r.stdout and '+     cpu: "2"' in r.stdout, r.stdout
+
+
+@pytest.mark.skipif(os.sep == '\\', reason='a backslash is a separator on Windows')
+@pytest.mark.usefixtures("da_guard_env")
+def test_a_name_with_a_backslash_is_one_name_on_posix(tmp_path):
+    """On POSIX `a\\b.yaml` is one file; `snapshot` records it, so reading
+    the history back takes it (#4694 review: it was refused, and every later
+    run with it)."""
+    confd = tmp_path / 'conf.d'
+    confd.mkdir()
+    (confd / 'a\\b.yaml').write_text('tenants:\n  t1:\n    cpu: "1"\n', encoding='utf-8')
+    assert _cli('--config-dir', str(confd), 'snapshot').returncode == 0
+    for argv in (('log',), ('show', '1'), ('snapshot',)):
+        r = _cli('--config-dir', str(confd), *argv)
+        assert r.returncode == 0, (argv, r.stderr)
+
+
+def test_a_copy_an_older_snapshot_wrote_with_crlf_is_the_indexs(tmp_path):
+    """Before #1363 the hash was of `read_text` (LF) and the copy went out
+    through `write_text`, CRLF on Windows: `diff` reads it as it did then."""
+    conf, hdir = _two_snapshots(tmp_path, 'a: 1\nb: 1\n', 'a: 2\nb: 1\n')
+    for n in (1, 2):
+        copy = hdir / f'snap-{n}' / 't1.yaml'
+        copy.write_bytes(copy.read_bytes().replace(b'\n', b'\r\n'))
+    r = _cli('--config-dir', str(conf), 'diff', '1', '2')
+    assert r.returncode == 0, r.stderr
+    assert '- a: 1' in r.stdout and '+ a: 2' in r.stdout, r.stdout
