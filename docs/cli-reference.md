@@ -1331,7 +1331,7 @@ da-tools config-history --config-dir conf.d/ diff 1 2
 
 `--deploy helm` 時，租戶設定只寫在 `conf.d/`：產生的 apply 以 `da-tools guard confd-split` 把 conf.d 切成 [ADR-042](adr/042-immutable-configmap-shards.md) 的不可變 ConfigMap 切片、server-side 套用，再以 `-f environments/prod/values.yaml -f <切片清單>` 執行 `helm upgrade`；`environments/prod/values.yaml` 產生時是空的 mapping，只放其他 chart 設定（BREAKING：以前它帶 `thresholdConfig.tenants`，而 conf.d 只驗證不部署）。`helm upgrade` 之前先以 `helm template` 確認釘住的 chart 認得 `thresholdConfig.configMaps`，不認得就失敗；`DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split` 時，切片那一步失敗並點名映像。PR 階段的驗證也以 `confd-split` 試切一次、不套用。GitLab 拆成 `split-config`、`check-chart` → `apply-shards`（手動）→ `apply` 四個 job（見 [GitOps CI 整合 §3.2](scenarios/gitops-ci-integration.md#32-helm)，[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）。
 
-`--deploy kustomize`（預設）時，既有 `conf.d` 子目錄裡的設定檔（例如 `conf.d/prod/db-c.yaml`、子目錄 `_defaults.yaml`）以**路徑編碼的 key** 進產生的 ConfigMap：key 是把 `/` 寫成 `..` 的路徑（`prod..db-c.yaml`），README 以這個名稱把檔連結（`ln -s ../../conf.d/prod/db-c.yaml prod..db-c.yaml`）或複製進 `kustomize/base/`、`configMapGenerator.files` 列這個名稱，另加 `literals: [".da-confd-encoding=path-v1"]` 標記；exporter 在 chart 值 `thresholdConfig.pathEncoded`（預設開啟）下把 key 解碼回目錄樹（見 [GitOps 部署 §3](integration/gitops-deployment.md#3-configmap-assembly)）。沒有子目錄檔時輸出與以前相同。路徑做不成那樣的 key（某一段含 `..`、以 `.` 開頭或結尾，或兩個路徑只差大小寫）時，init 在寫入任何檔之前拒絕：結束碼 `1`、逐條具名，`--dry-run` 也一樣（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）。`.` 開頭的目錄不讀、不出貨。`files:` 是產生當下的清單，之後加進 conf.d 的檔（頂層或子目錄）要自己補上；產生的 pipeline 在 validate job（GitLab 是 `validate-config` job）跑 `da-tools gitops-check local --dir <conf.d> --kustomize-base <kustomize/base>`，清單與 conf.d 不一致時失敗、apply 不會跑（見 [gitops-check](#gitops-check)）。`DA_TOOLS_IMAGE` 太舊、它的 gitops-check 沒有 `--kustomize-base` 時，這一步也失敗（結束碼 `1`）並印一行說明：升到包含 #4266 的 da-tools，或用與 image 同版的 da-tools 重跑 init；不會略過這項檢查。
+`--deploy kustomize`（預設）時，init 把寫好的 `conf.d/` 以 `da-tools guard confd-split` 切成 ADR-042 的不可變 ConfigMap 切片，寫進 `kustomize/base/rendered/`（`configmaps.yaml` 與切片清單 `values.yaml`），要你連同 conf.d 一起提交；base 唯一的 resource 就是 `rendered/configmaps.yaml`，不再有 `configMapGenerator`、symlink 或 `--load-restrictor`。子目錄裡的檔（例如 `conf.d/prod/db-c.yaml`）以路徑編碼的 key（`prod..db-c.yaml`）進切片，旁邊帶 `.da-confd-encoding` 標記；`.` 開頭的目錄不讀、不出貨。之後每次改 conf.d 都要重切（指令印在摘要與 `kustomize/base/README.md`；產生的 pre-commit hook `da-render-shards` 自動做），產生的 pipeline 在 validate job（GitLab 是 `validate-config` job）重切一次並與提交的 `rendered/` 逐檔比對，不同就失敗並印出差異與該跑的指令。apply 先以 `helm template` 確認釘住的 chart 認得 `thresholdConfig.configMaps`，再 server-side 套用 `kustomize/overlays/prod`、以 `-f environments/prod/values.yaml -f kustomize/base/rendered/values.yaml` 執行 `helm upgrade`；所以 kustomize 模式也寫 `environments/prod/values.yaml`（BREAKING：以前 chart 另以 `existingConfigMap` 掛這棵樹的 `threshold-config`）。GitLab 拆成 `check-chart` → `apply-shards`（手動）→ `apply`。既有 conf.d 切不成切片（路徑做不成 ConfigMap key、單一檔案超過 512 KiB）時，init 在寫入任何檔之前拒絕：結束碼 `1`、逐條列出 da-guard 的原因，`--dry-run` 也一樣（見 [GitOps CI 整合](scenarios/gitops-ci-integration.md) §3.1，[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）。
 
 ```bash
 da-tools init [--ci <github|gitlab|both>] [--tenants <list>] [--rule-packs <list>] [--deploy <kustomize|helm>] [-o <dir>] [--non-interactive] [--dry-run] [--force]
@@ -1373,7 +1373,7 @@ conf.d 本機結構檢查：根目錄 defaults 載體在不在、每個檔經 `d
 conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
 
 ```bash
-da-tools gitops-check local --dir <path> [--kustomize-base <dir>] [--json]
+da-tools gitops-check local --dir <path> [--json]
 ```
 
 **選項**
@@ -1381,7 +1381,6 @@ da-tools gitops-check local --dir <path> [--kustomize-base <dir>] [--json]
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
 | `--dir <PATH>` | 本地配置目錄（必填） | （無） |
-| `--kustomize-base <DIR>` | `da-tools init --deploy kustomize` 產生的 kustomize base：它 `threshold-config` 的 `configMapGenerator.files` 必須正好列出 `--dir` 的每個設定檔（子目錄檔以路徑編碼的 key，`/` 寫成 `..`；`key=path` 取 `=` 前的 key），有子目錄檔時 `literals:` 要有 `.da-confd-encoding`、沒有時不能有。少列的 conf.d 檔、多列而沒有檔的 key、標記不對都 fail，具名列出，`--json` 時在 `details.missing` / `extra` / `marker`（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）。清單對得上之後再量兩件事（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）：這些檔與 `literals:` 的值合計超過 k8s 對 ConfigMap 的 1 MiB 上限時 fail，具名最大的幾個 key（`details.largest`）；`commonAnnotations`、`generatorOptions.annotations` 或該 generator 自己的 `options.annotations` 合起來（kustomize 的合併順序）的 `argocd.argoproj.io/sync-options` 不含 `ServerSideApply=true`（逗號分隔的選項之一即可）時 fail（`details.annotation`）；值的大小量的是 base 實際出貨的檔（連結跟到 conf.d 的檔，複製的就量複本）——這個 ConfigMap 只支援 server-side apply | （不檢查） |
 | `--json` | JSON 輸出 | false |
 
 **`local` 的讀法**（ADR-036 步驟 4，[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）：哪些檔、各寫了什麼，一律經 `da-guard parse-tree`（yaml.v3，exporter 的選檔）。根目錄的 defaults 載體是 exporter 讀的那一份（任何大小寫，`.yaml` 優先）；租戶檔算**整棵樹**（子目錄裡的也算），exporter 讀的每個檔（含 `_` 平台檔）讀不了時，整棵樹以 `2` 拒收、逐條點名（上述共用的拒絕，`--json` 時 stdout 為空）。需要 da-guard（`$DA_GUARD_BINARY`，否則 `$PATH`）；沒有或執行失敗時結束碼 2，不給結論。⚠️ **Breaking**：先前只看根目錄、子目錄的租戶檔不算也不驗，`_` 平台檔讀不了也不 fail。
@@ -1391,17 +1390,18 @@ da-tools gitops-check local --dir <path> [--kustomize-base <dir>] [--json]
 | 代碼 | 說明 |
 |------|------|
 | `0` | 通過 |
-| `1` | 有 fail：缺根目錄 defaults 載體；帶 `--kustomize-base` 時 kustomize base 的清單與 conf.d 不一致、值合計超過 1 MiB，或沒帶 server-side apply 的 annotation |
+| `1` | 有 fail：缺根目錄 defaults 載體 |
 | `2` | 沒有結論：沒給子命令（印出說明）、argparse 拒絕的參數（未知子命令、缺 `--dir`、未知旗標）；conf.d 有讀不了的檔；`--dir` 指到的不是目錄，或判斷不了是不是目錄、例如上層目錄執行者進不去（這三種原因只在 stderr，`--json` 時 stdout 為空）；找不到可用的 `da-guard parse-tree`（`$DA_GUARD_BINARY`，否則 `$PATH`）或它執行失敗；工具未預期的例外 |
 
 ⚠️ **行為變更（[#3376](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3376)、[#3348](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3348)）**：`repo`、`sidecar` 子命令與 `--ci` 移除。它們檢查的是 GitOps Native Mode，自 [#1349](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1349) 起不支援：chart 不部署 git-sync 容器，`sidecar` 只會 fail；`repo` 在 GitHub 上驗不了 `--path`（不支援 `git archive --remote`）。帶它們的呼叫結束碼 `0`／`1` → `2`。
+
+⚠️ **行為變更（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）**：`--kustomize-base` 移除。它檢查 `init --deploy kustomize` 的 `configMapGenerator.files` 有沒有漏列 conf.d 的檔，而 kustomize base 改為提交 conf.d 的切片之後，已沒有清單會漏列；提交的切片是否與 conf.d 一致，由產生的 pipeline 重切比對（見 [`init`](#init)）。帶它的呼叫結束碼 `2`（argparse 的未知旗標）。
 
 **範例**
 
 ```bash
 da-tools gitops-check local --dir conf.d
 da-tools gitops-check local --dir conf.d --json
-da-tools gitops-check local --dir conf.d --kustomize-base kustomize/base   # init 產生的 kustomize base
 ```
 
 ---

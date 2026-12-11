@@ -123,7 +123,7 @@ def test_an_image_without_confd_split_is_red_and_named(helm_repo, tmp_path):
     assert "example/da-tools:old) is too old" in run.stderr, run.stderr
 
 
-def test_both_validate_jobs_split_only_for_helm(tmp_path, helm_repo):
+def test_both_validate_jobs_split_under_either_deploy(tmp_path, helm_repo, da_guard_env):
     kust = tmp_path / "k"
     _init(kust, "kustomize")
     gh = yaml.safe_load((helm_repo / _GH).read_text(encoding="utf-8"))
@@ -136,9 +136,11 @@ def test_both_validate_jobs_split_only_for_helm(tmp_path, helm_repo):
     # helm PR goes red.
     assert '--user "$(id -u):$(id -g)"' in split[0], split[0]
     assert "--namespace" not in split[0]  # the namespace changes no verdict
+    # kustomize splits too, and compares the result with its committed copy
+    # (tests/ops/test_init_rendered_shards.py runs that comparison).
     kgh = yaml.safe_load((kust / _GH).read_text(encoding="utf-8"))
-    assert not [s for s in kgh["jobs"]["validate"]["steps"] if _SPLIT in s.get("run", "")]
-    assert not [s for s in _gitlab(kust)["validate-config"]["script"] if _SPLIT in s]
+    assert len([s for s in kgh["jobs"]["validate"]["steps"] if _SPLIT in s.get("run", "")]) == 1
+    assert len([s for s in _gitlab(kust)["validate-config"]["script"] if _SPLIT in s]) == 1
 
 
 def _needs(doc: dict, job: str) -> set[str]:

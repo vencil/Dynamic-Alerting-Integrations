@@ -209,18 +209,18 @@ function cicdGeneratedPaths(config) {
     // brownfield caveat in prose.
     paths.push('.gitlab-ci.yml');
   }
-  if (config.deploy === 'helm') {
-    // issue 1454 B. Both apply stages already passed `-f
-    // environments/prod/values.yaml` while no code path created it, so the
-    // customer's first manual deploy died on `no such file or directory`.
-    // `init` now writes a skeleton; helm only, because it is the helm apply
-    // step that reads it (kustomize mounts conf.d/ through its
-    // configMapGenerator instead).
-    paths.push('environments/prod/values.yaml');
-  }
+  // issue 1454 B. Both apply stages already passed `-f
+  // environments/prod/values.yaml` while no code path created it, so the
+  // customer's first manual deploy died on `no such file or directory`.
+  // `init` now writes a skeleton — under either deploy since #4477, whose
+  // kustomize apply upgrades the chart with it too.
+  paths.push('environments/prod/values.yaml');
   if (config.deploy === 'kustomize') {
     paths.push('kustomize/base/kustomization.yaml');
     paths.push('kustomize/base/README.md');
+    // #4477 (ADR-042): conf.d's split, committed (`da-tools guard confd-split`).
+    paths.push('kustomize/base/rendered/configmaps.yaml');
+    paths.push('kustomize/base/rendered/values.yaml');
     paths.push('kustomize/overlays/dev/kustomization.yaml');
     paths.push('kustomize/overlays/prod/kustomization.yaml');
   }
@@ -281,9 +281,9 @@ function cicdGenerateFileTree(config) {
 function _cicdTriggerTrees(config) {
   const trees = ['conf.d'];
   if (config.deploy === 'kustomize') trees.push('kustomize');
-  // issue 1454 B — helm's apply step reads environments/prod/values.yaml, so an
-  // edit there must start this pipeline.
-  if (config.deploy === 'helm') trees.push('environments');
+  // issue 1454 B — the apply step reads environments/prod/values.yaml, so an
+  // edit there must start this pipeline (#4477: kustomize's apply too).
+  trees.push('environments');
   trees.push('rule-packs');
   return trees.sort();
 }
@@ -323,29 +323,56 @@ function _cicdTriggerTrees(config) {
 //   * the Stage 3 header comment and the apply steps, per deploy method
 // CONFIG_DIR and MONITORING_NS are the CLI's defaults (`conf.d`, `monitoring`),
 // which is also what the wizard's own `da-tools init` command line asks for.
+// #4477: the helm pin and the chart probe, the same text under either deploy
+// (init_project.py `_chart_probe_lines`' output, with the helm pin before it).
+const _CICD_GH_SETUP_HELM_AND_PROBE = `      # Pins helm: the runner's own helm follows the runner image, which
+      # moves across Helm majors on GitHub's schedule, not ours.
+      - uses: ${CICD_SETUP_HELM_ACTION}
+        with:
+          version: v${CICD_HELM_VERSION}
+      - name: Refuse a chart that cannot mount the shards
+        run: |
+          # A chart that predates thresholdConfig.configMaps ignores the list and
+          # renders its own ConfigMap with no tenants in it (issue 4477).
+          rendered="$(helm template threshold-exporter \\
+            oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\
+            -n "$MONITORING_NS" \\
+            --set 'thresholdConfig.configMaps={da-probe-shard}')" || {
+            echo "::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above."
+            exit 1
+          }
+          case "$rendered" in
+            *da-probe-shard*) ;;
+            *) echo "::error::chart oci://ghcr.io/vencil/charts/threshold-exporter ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release."
+               exit 1 ;;
+          esac
+`;
+
 const _CICD_APPLY_BLOCKS = {
   kustomize: {
     header: `  # ── Stage 3: Apply (manual trigger only) ──────────────
 `,
-    steps: `      - name: Build ConfigMaps via Kustomize
+    steps: `      # issue 4477 (ADR-042): the shards are committed, split from conf.d
+      # (the validate job refused any other content), so this job applies
+      # what review saw; nothing is rendered here.
+${_CICD_GH_SETUP_HELM_AND_PROBE}      - name: Apply the shards (dry-run first)
         run: |
-          # --load-restrictor: conf.d files are symlinked into
-          # kustomize/base/, and the default restrictor refuses a
-          # symlink whose target sits outside that directory.
-          kustomize build --load-restrictor LoadRestrictionsNone "kustomize/overlays/prod" > /tmp/manifests.yaml
-      - name: Apply to cluster (dry-run first)
-        run: |
-          # --server-side: client-side apply copies the whole object into
-          # an annotation capped at 256 KiB, a quarter of the ConfigMap's
-          # own 1 MiB limit, so a large conf.d would fail to apply.
-          # --force-conflicts: git wins over a break-glass \`kubectl patch\`,
-          # as the client-side apply this replaces always overwrote it.
+          kustomize build "kustomize/overlays/prod" > /tmp/manifests.yaml
+          # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
+          # client-side apply can copy into its annotation.
           kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml
-          echo "--- Dry-run passed. Applying... ---"
           kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
-      - name: Reload Prometheus
+      - name: Helm upgrade threshold-exporter
         run: |
-          kubectl rollout restart deployment/prometheus -n \${{ env.MONITORING_NS }}
+          # The second -f lists the shards just applied
+          # (\`thresholdConfig.configMaps\`); the first carries your other
+          # chart values and no tenant config.
+          helm upgrade --install threshold-exporter \\
+            oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\
+            -f "environments/prod/values.yaml" \\
+            -f "kustomize/base/rendered/values.yaml" \\
+            -n \${{ env.MONITORING_NS }} \\
+            --wait --timeout 5m
 `,
   },
   helm: {
@@ -375,28 +402,7 @@ const _CICD_APPLY_BLOCKS = {
             exit 1
           fi
           exit "$rc"
-      # Pins helm: the runner's own helm follows the runner image, which
-      # moves across Helm majors on GitHub's schedule, not ours.
-      - uses: ${CICD_SETUP_HELM_ACTION}
-        with:
-          version: v${CICD_HELM_VERSION}
-      - name: Refuse a chart that cannot mount the shards
-        run: |
-          # A chart that predates thresholdConfig.configMaps ignores the list and
-          # renders its own ConfigMap with no tenants in it (issue 4477).
-          rendered="$(helm template threshold-exporter \\
-            oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\
-            -n "$MONITORING_NS" \\
-            --set 'thresholdConfig.configMaps={da-probe-shard}')" || {
-            echo "::error::could not render chart oci://ghcr.io/vencil/charts/threshold-exporter ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} to check it mounts thresholdConfig.configMaps; see the helm error above."
-            exit 1
-          }
-          case "$rendered" in
-            *da-probe-shard*) ;;
-            *) echo "::error::chart oci://ghcr.io/vencil/charts/threshold-exporter ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} does not mount thresholdConfig.configMaps, so it would deploy no tenant config. Pin a threshold-exporter chart that includes issue 4477 in the --version of the helm lines, or re-run da-tools init with a matching da-tools release."
-               exit 1 ;;
-          esac
-      - name: Apply the shards (dry-run first)
+${_CICD_GH_SETUP_HELM_AND_PROBE}      - name: Apply the shards (dry-run first)
         run: |
           # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
           # client-side apply can copy into its annotation.
@@ -460,33 +466,39 @@ function cicdGenerateGitHubActionsPreview(config) {
     ? `# ${image} can be repointed at different code without this file changing - :latest moves by design, any other tag at its registry's discretion. Pin a digest if this pipeline has to be reproducible.\n`
     : '';
   const triggerPaths = _cicdTriggerTrees(config).map((t) => `      - '${t}/**'`).join('\n');
-  // #4266 — init_project.py `_github_kustomize_drift_step`: the kustomize
-  // base's `files:` is the list init wrote, so validate refuses a base that
-  // no longer lists every conf.d file, before apply.
-  const kustomizeDriftStep = config.deploy === 'kustomize' ? `
+  // #4477 — init_project.py `_github_split_check_step` under kustomize: the
+  // committed shards (`kustomize/base/rendered/`) must be conf.d's split, so
+  // validate splits again and refuses any difference, before merge.
+  const kustomizeSplitStep = config.deploy === 'kustomize' ? `
 
-      - name: Refuse a kustomize base that does not list every conf.d file
+      - name: Refuse a conf.d whose committed shards are not its split
         run: |
-          # The kustomize base lists conf.d's files by name (kustomize does not
-          # glob): a file added later would get routes from generate-routes and no
-          # thresholds in the cluster (issue 4266).
+          # The apply stage ships conf.d as ConfigMap shards (issue 4477). A path
+          # that cannot be a ConfigMap key, or one file over 512 KiB, is refused
+          # here, before merge, by the same command; nothing is applied.
+          out="$(mktemp -d)"
           err="$(mktemp)"
-          set +e
-          docker run --rm \\
+          # --user: the image runs as nonroot and must write into $out.
+          # DA_LANG=en: the too-old check below matches da-tools' English message.
+          rc=0
+          docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en \\
             -v "\${{ github.workspace }}/\${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\
-            -v "\${{ github.workspace }}/kustomize/base:/data/kustomize-base:ro" \\
+            -v "$out:/data/out" \\
             \${{ env.DA_TOOLS_IMAGE }} \\
-            gitops-check local --dir /data/conf.d --kustomize-base /data/kustomize-base 2>"$err"
-          rc=$?
-          set -e
+            guard confd-split --config-dir /data/conf.d --out-dir /data/out \\
+            --namespace "\${{ env.MONITORING_NS }}" 2>"$err" || rc=$?
           cat "$err" >&2
-          if [ "$rc" -eq 2 ] && grep -q -- 'unrecognized arguments: --kustomize-base' "$err"; then
-            echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this check: its gitops-check has no --kustomize-base, so it cannot tell whether the kustomize base lists every conf.d file (issue 4266). Pin a da-tools release that includes issue 4266 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
+          if [ "$rc" -eq 2 ] && grep -q -F -- "unknown guard subcommand 'confd-split'" "$err"; then
+            echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split, so it cannot turn CONFIG_DIR into the ConfigMaps the chart mounts (issue 4477). Pin a da-tools release that includes issue 4477 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
             exit 1
           fi
-          exit "$rc"` : '';
+          [ "$rc" -eq 0 ] || exit "$rc"
+          if ! diff -ru "kustomize/base/rendered" "$out"; then
+            echo "::error::kustomize/base/rendered is not the split of $CONFIG_DIR (the diff above: - committed, + what conf.d renders to). Re-render and commit it: da-tools guard confd-split --config-dir $CONFIG_DIR --out-dir kustomize/base/rendered --namespace $MONITORING_NS (the pre-commit hook da-render-shards does this)."
+            exit 1
+          fi` : '';
   // #4570 — init_project.py `_github_split_check_step`: the helm deploy's
-  // twin of the step above. The apply stage ships conf.d as ConfigMap shards,
+  // twin of the step above (no committed copy to compare). The apply stage ships conf.d as ConfigMap shards,
   // so validate runs the same split on every PR, before merge.
   const helmSplitStep = config.deploy === 'helm' ? `
 
@@ -638,7 +650,7 @@ ${_CICD_GH_POLICY_PRELUDE}
             -v "\${{ github.workspace }}/\${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\
             "\${policy_mount[@]}" \\
             \${{ env.DA_TOOLS_IMAGE }} \\
-            validate-config --config-dir /data/conf.d "\${policy_args[@]}"${kustomizeDriftStep}${helmSplitStep}
+            validate-config --config-dir /data/conf.d "\${policy_args[@]}"${kustomizeSplitStep}${helmSplitStep}
 
       - name: Lint custom rules (if any)
         run: |

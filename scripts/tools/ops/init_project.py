@@ -28,7 +28,6 @@ from __future__ import annotations
 import argparse
 import errno
 import hashlib
-import json
 import os
 import re
 import shlex
@@ -67,12 +66,7 @@ from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-035)
 import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906)
 import _lib_parse_tree  # noqa: E402
 import _lib_write_check  # noqa: E402
-import _lib_kubectl  # noqa: E402  (#4477: the Argo CD server-side apply annotation)
 import _lib_confedit  # noqa: E402  (ADR-036 §2: conf.d goes to da-guard write)
-from _lib_confd import (  # noqa: E402
-    configmap_key_problem,
-    printable_name,
-)
 # #3475: the labels a dimensional key may carry, shared with scaffold_tenant so
 # the two `_defaults.yaml` producers declare the same `dimensions:`.
 from _registry_lib import shipped_dimensions_for_packs  # noqa: E402
@@ -119,16 +113,17 @@ _HELP = {
     },
     'deploy': {
         'zh': ('部署方式: kustomize, helm (預設: kustomize)。kustomize 產生的 '
-               'ConfigMap 是扁平的：既有 conf.d 的子目錄裡有 exporter 會讀的檔時'
-               '拒絕執行（rc 1），不寫入任何檔案。helm 的 apply 階段以 '
-               '`da-tools guard confd-split` 把 conf.d 切成 ConfigMap 分片部署，'
-               '租戶設定只寫在 conf.d'),
+               '把 conf.d 以 `da-tools guard confd-split` 切成的 ConfigMap 分片'
+               '提交進 kustomize/base/rendered/，pipeline 重切比對；helm 在 '
+               'apply 階段才切。兩者都以分片部署，租戶設定只寫在 conf.d；'
+               'conf.d 切不成分片時拒絕執行（rc 1），不寫入任何檔案'),
         'en': ('Deployment method: kustomize, helm (default: kustomize). The '
-               'kustomize ConfigMap is flat: when the subdirectories of an '
-               'existing conf.d hold files the exporter reads, init refuses '
-               '(rc 1) and writes nothing. The helm apply stage deploys conf.d '
-               'as ConfigMap shards (`da-tools guard confd-split`); tenant '
-               'config lives in conf.d only'),
+               'kustomize tree commits conf.d split into ConfigMap shards '
+               '(`da-tools guard confd-split`) under kustomize/base/rendered/, '
+               'which the pipeline re-splits and compares; helm splits in its '
+               'apply stage. Both deploy the shards, and tenant config lives '
+               'in conf.d only; when conf.d cannot be split, init refuses '
+               '(rc 1) and writes nothing'),
     },
     'output_dir': {
         'zh': '輸出根目錄 (預設: 當前目錄)',
@@ -214,8 +209,8 @@ def _h(key: str) -> str:
 # stage is a GitLab `script:` block, which the runner executes through a shell
 # inside this image, so it needs a shell and `kubectl` — and nothing else:
 # the overlay is built with `kubectl kustomize` (kubectl embeds kustomize;
-# 1.37.1 through 1.37.3 ship kustomize v5.8.1, which takes the same `--load-restrictor`
-# flag), not with a standalone `kustomize` binary.
+# 1.37.1 through 1.37.3 ship kustomize v5.8.1), not with a standalone
+# `kustomize` binary.
 # `alpine/kubectl` is that and only that (busybox + kubectl). It replaced
 # `alpine/k8s`, same publisher, whose fixable HIGH/CRITICAL findings (32 on
 # 1.34.12) sat almost entirely in the side tools it bundles — Python, krew,
@@ -410,16 +405,16 @@ THRESHOLD_EXPORTER_CHART_VERSION = '2.9.0'
 # deploy method -> (GitLab CI variable name, pinned ref). Single source for
 # BOTH the `variables:` block and the apply stage's `image:` line, so the two
 # cannot drift apart.
+# #4477 (ADR-042): both deploys end in `helm upgrade` (the chart mounts the
+# shards a values file names), so both apply with the helm image.
 _GITLAB_APPLY_IMAGES = {
-    'kustomize': ('DA_KUBECTL_IMAGE', GITLAB_KUBECTL_IMAGE),
+    'kustomize': ('DA_HELM_IMAGE', GITLAB_HELM_IMAGE),
     'helm': ('DA_HELM_IMAGE', GITLAB_HELM_IMAGE),
 }
 
-# ⛔ `--deploy helm` runs a SECOND cluster-writing image: its `apply-shards`
-# job applies the ConfigMap shards with kubectl before `apply` runs helm
-# (#4477). Same variable and pin as the kustomize apply, so one override
-# moves both.
-_GITLAB_HELM_SHARD_IMAGE = _GITLAB_APPLY_IMAGES['kustomize']
+# ⛔ Both deploys run a SECOND cluster-writing image: the `apply-shards` job
+# applies the ConfigMap shards with kubectl before `apply` runs helm (#4477).
+_GITLAB_HELM_SHARD_IMAGE = ('DA_KUBECTL_IMAGE', GITLAB_KUBECTL_IMAGE)
 
 
 def _gitlab_apply_image(deploy_method: str) -> tuple[str, str]:
@@ -773,14 +768,14 @@ def _offset_path(offset: str, path: str) -> str:
 #   conf.d       written always; every validate job reads it.
 #   rule-packs   never written — the custom-rule governance lint reads
 #                `rule-packs/custom/`, which is tenant-authored.
-#   kustomize    written by `--deploy kustomize` (base + overlays, and the
-#                apply step builds `kustomize/overlays/prod`), and by GitOps
-#                Native Mode under any `--deploy`.
-#   environments never written — that gap is issue 1454 B — but the helm apply
-#                step reads `environments/prod/values.yaml`. Being READ is
-#                enough: the trigger has to see the file whether or not this
-#                tool created it, which is what the ticket asks for in so many
-#                words.
+#   kustomize    written by `--deploy kustomize` (base + overlays + the
+#                committed split under `kustomize/base/rendered/`, which the
+#                validate job compares with conf.d's; the apply step builds
+#                `kustomize/overlays/prod`).
+#   environments written by both deploys since issue 1454 B / #4477, and both
+#                apply steps read `environments/prod/values.yaml`. Being READ
+#                is enough: the trigger has to see the file whether or not
+#                this tool created it.
 #
 # ⚠️ There used to be a third case here, and it is worth saying why it is gone
 # rather than letting the list look like it shrank by tidying: `--deploy argocd`
@@ -793,8 +788,8 @@ def _ci_trigger_trees(deploy_method: str) -> tuple[str, ...]:
     trees = {'conf.d', 'rule-packs'}
     if deploy_method == 'kustomize':
         trees.add('kustomize')
-    if deploy_method == 'helm':
-        trees.add('environments')
+    # #4477: both apply stages read environments/prod/values.yaml.
+    trees.add('environments')
     return tuple(sorted(trees))
 
 
@@ -910,98 +905,6 @@ def _gitlab_policy_prelude(indent: str) -> str:
     return '\n'.join(indent + line for line in lines)
 
 
-def _github_kustomize_drift_step(deploy_method: str, indent: str, base: str) -> str:
-    """#4266: the validate job's step that refuses a kustomize base whose
-    `configMapGenerator.files` no longer ships the conf.d, or '' for a deploy
-    that builds no kustomize ConfigMap.
-
-    The base's `files:` is the list init wrote when it ran, and kustomize
-    does not glob: a conf.d file added later (at the top or in a subdirectory)
-    passes `validate-config`, gets routes from `generate-routes`, and never
-    becomes a ConfigMap key — a tenant with routes and no thresholds. This
-    step asks `gitops-check local --kustomize-base` on every run; `apply` has
-    `needs: [validate]`, so a red here keeps it from running. *base* is the
-    base directory, repo-root-relative (offset applied by the caller).
-
-    Returned as a suffix of the line before it (a blank line, then the step
-    with every line indented by `indent`), so a deploy without the step adds
-    not even an empty line to the file.
-    """
-    if deploy_method != 'kustomize':
-        return ''
-    lines = [
-        '',
-        '- name: Refuse a kustomize base that does not list every conf.d file',
-        '  run: |',
-        "    # The kustomize base lists conf.d's files by name (kustomize does not",
-        '    # glob): a file added later would get routes from generate-routes and no',
-        '    # thresholds in the cluster (issue 4266).',
-        '    err="$(mktemp)"',
-        '    set +e',
-        '    docker run --rm \\',
-        '      -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\',
-        f'      -v "${{{{ github.workspace }}}}/{base}:/data/kustomize-base:ro" \\',
-        '      ${{ env.DA_TOOLS_IMAGE }} \\',
-        '      gitops-check local --dir /data/conf.d --kustomize-base /data/kustomize-base 2>"$err"',
-        '    rc=$?',
-        '    set -e',
-        '    cat "$err" >&2',
-        *_drift_too_old_lines('::error::'),
-        '    exit "$rc"',
-    ]
-    return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
-
-
-#: argparse's own words when an image's gitops-check predates `--kustomize-base`.
-_DRIFT_UNKNOWN = 'unrecognized arguments: --kustomize-base'
-
-
-def _drift_too_old_lines(prefix: str) -> list[str]:
-    """#4266: the drift step's answer to an image whose gitops-check has no
-    `--kustomize-base` — argparse's rc 2 naming the flag — at 4 spaces (the
-    `run:` / `- |` body margin of both callers).
-
-    ⛔ Fail-closed, never a skip: an image too old to ASK the question has not
-    answered it, so the step stays red, with one line that says which image
-    and what to do instead of argparse's usage text. Only that exact refusal
-    is re-worded; every other exit, 2 included, passes through unchanged.
-    """
-    stderr = '' if prefix.startswith('::') else ' >&2'
-    return [
-        f'    if [ "$rc" -eq 2 ] && grep -q -- \'{_DRIFT_UNKNOWN}\' "$err"; then',
-        f'      echo "{prefix}DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this '
-        'check: its gitops-check has no --kustomize-base, so it cannot tell whether '
-        'the kustomize base lists every conf.d file (issue 4266). Pin a da-tools release '
-        'that includes issue 4266 in DA_TOOLS_IMAGE, or re-run da-tools init with the '
-        f'same da-tools version as the image."{stderr}',
-        '      exit 1',
-        '    fi',
-    ]
-
-
-def _gitlab_kustomize_drift_line(deploy_method: str, indent: str, base: str) -> str:
-    """#4266: the GitLab twin of `_github_kustomize_drift_step` — one more
-    `script:` item of `validate-config` (a non-zero item fails the job, and
-    `apply` is a later stage), or '' for a deploy that builds no kustomize
-    ConfigMap. A suffix of the line before it, as the GitHub twin."""
-    if deploy_method != 'kustomize':
-        return ''
-    lines = [
-        "# The kustomize base lists conf.d's files by name: a file added later would",
-        '# get routes and no thresholds (issue 4266).',
-        '- |',
-        '  err="$(mktemp)"',
-        '  set +e',
-        f'  da-tools gitops-check local --dir "$CONFIG_DIR" --kustomize-base "{base}" 2>"$err"',
-        '  rc=$?',
-        '  set -e',
-        '  cat "$err" >&2',
-        *(line[2:] for line in _drift_too_old_lines('ERROR: ')),
-        '  exit "$rc"',
-    ]
-    return ''.join('\n' + indent + line for line in lines)
-
-
 # ── `--deploy helm`: conf.d/ ships as ConfigMap shards (#4477, ADR-042) ──
 #
 # The apply stage splits conf.d/ with `da-tools guard confd-split`, applies the
@@ -1014,6 +917,11 @@ def _gitlab_kustomize_drift_line(deploy_method: str, indent: str, base: str) -> 
 #: (GitLab artifacts must sit inside the project directory). Not under
 #: CONFIG_DIR: confd-split refuses an out-dir its own walk would read.
 _SHARD_OUT_REL = '.build/threshold-config'
+
+#: #4477 (ADR-042): where `--deploy kustomize` keeps conf.d's split, committed.
+#: Inside the kustomize base, so the base lists it as a resource with no
+#: symlink and kustomize's default load restrictor builds it.
+_RENDERED_REL = 'kustomize/base/rendered'
 
 #: The da-tools dispatcher's words when its da-guard predates confd-split.
 _SPLIT_UNKNOWN = "unknown guard subcommand 'confd-split'"
@@ -1050,21 +958,34 @@ def _github_split_too_old_lines(indent: str) -> str:
     return '\n'.join(indent + line for line in _split_too_old_lines('::error::'))
 
 
-def _github_split_check_step(deploy_method: str, indent: str) -> str:
+def _github_split_check_step(deploy_method: str, indent: str, rendered: str = '') -> str:
     """#4570: the validate job's step that runs `confd-split` on CONFIG_DIR
     into a throwaway directory, or '' for a deploy that ships no shards.
 
-    The apply stage is the first to split, and it runs after merge: a path
-    that cannot be a ConfigMap key, or a file over 512 KiB, was refused only
-    once it had landed. This step asks the same command on every PR, so the
-    refusal comes before merge. The kustomize deploy's twin is
-    `_github_kustomize_drift_step`; a suffix of the line before it, as that.
+    The helm apply stage is the first to split, and it runs after merge: a
+    path that cannot be a ConfigMap key, or a file over 512 KiB, was refused
+    only once it had landed. This step asks the same command on every PR, so
+    the refusal comes before merge.
+
+    #4477 (ADR-042): `--deploy kustomize` commits the split's output under
+    *rendered* (repo-root-relative, offset applied by the caller) and Argo CD
+    or Flux syncs that, so here the step also compares the fresh split with
+    the committed one and fails on any difference: conf.d stays the one
+    source, the committed shards only its image. The split is deterministic
+    (the same tree gives the same bytes), so a difference is always a commit
+    that edited conf.d without re-rendering, or edited the rendered files.
+    A suffix of the line before it (a blank line, then the step with every
+    line indented by `indent`), so a deploy without it adds not even an
+    empty line to the file.
     """
-    if deploy_method != 'helm':
+    if deploy_method not in ('kustomize', 'helm'):
         return ''
+    kustomize = deploy_method == 'kustomize'
+    name = ('Refuse a conf.d whose committed shards are not its split' if kustomize
+            else 'Refuse a conf.d the apply stage cannot split into ConfigMaps')
     lines = [
         '',
-        '- name: Refuse a conf.d the apply stage cannot split into ConfigMaps',
+        f'- name: {name}',
         '  run: |',
         '    # The apply stage ships conf.d as ConfigMap shards (issue 4477). A path',
         '    # that cannot be a ConfigMap key, or one file over 512 KiB, is refused',
@@ -1078,34 +999,59 @@ def _github_split_check_step(deploy_method: str, indent: str) -> str:
         '      -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\',
         '      -v "$out:/data/out" \\',
         '      ${{ env.DA_TOOLS_IMAGE }} \\',
-        '      guard confd-split --config-dir /data/conf.d --out-dir /data/out 2>"$err" || rc=$?',
+        '      guard confd-split --config-dir /data/conf.d --out-dir /data/out'
+        + (' \\' if kustomize else ' 2>"$err" || rc=$?'),
+        *(['      --namespace "${{ env.MONITORING_NS }}" 2>"$err" || rc=$?'] if kustomize else []),
         '    cat "$err" >&2',
         *('    ' + line for line in _split_too_old_lines('::error::')),
-        '    exit "$rc"',
+        *(['    [ "$rc" -eq 0 ] || exit "$rc"', *('    ' + line for line in _rendered_diff_lines(rendered, '::error::'))]
+          if kustomize else ['    exit "$rc"']),
     ]
     return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
 
 
-def _gitlab_split_check_line(deploy_method: str, indent: str) -> str:
+def _rendered_diff_lines(rendered: str, prefix: str) -> list[str]:
+    """#4477: compare the split just written to `$out` with the one committed
+    at *rendered*, at column 0 of a script body; any difference fails, with
+    the command that fixes it. `diff -r` compares both files byte for byte
+    and names a file present on one side only."""
+    stderr = '' if prefix.startswith('::') else ' >&2'
+    return [
+        f'if ! diff -ru "{rendered}" "$out"; then',
+        f'  echo "{prefix}{rendered} is not the split of $CONFIG_DIR (the diff above: '
+        '- committed, + what conf.d renders to). Re-render and commit it: '
+        f'da-tools guard confd-split --config-dir $CONFIG_DIR --out-dir {rendered} '
+        f'--namespace $MONITORING_NS (the pre-commit hook da-render-shards does this)."{stderr}',
+        '  exit 1',
+        'fi',
+    ]
+
+
+def _gitlab_split_check_line(deploy_method: str, indent: str, rendered: str = '') -> str:
     """#4570: the GitLab twin of `_github_split_check_step` — one more
     `script:` item of `validate-config`, or '' for a deploy that ships no
-    shards. A suffix of the line before it, as `_gitlab_kustomize_drift_line`."""
-    if deploy_method != 'helm':
+    shards; for `--deploy kustomize` it also compares the split with the
+    committed *rendered* (#4477). A suffix of the line before it."""
+    if deploy_method not in ('kustomize', 'helm'):
         return ''
+    kustomize = deploy_method == 'kustomize'
+    ns = ' --namespace "$MONITORING_NS"' if kustomize else ''
     lines = [
         '# The apply stage ships conf.d as ConfigMap shards (issue 4477): refuse a',
         '# path that cannot be a ConfigMap key, or one file over 512 KiB, before merge.',
+        *(['# The committed shards must be exactly conf.d\'s split.'] if kustomize else []),
         '- |',
         '  out="$(mktemp -d)"',
         '  err="$(mktemp)"',
         '  set +e',
         '  # DA_LANG=en: the too-old check below matches da-tools\' English message.',
-        '  DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir "$out" 2>"$err"',
+        f'  DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir "$out"{ns} 2>"$err"',
         '  rc=$?',
         '  set -e',
         '  cat "$err" >&2',
         *('  ' + line for line in _split_too_old_lines('ERROR: ')),
-        '  exit "$rc"',
+        *(['  [ "$rc" -eq 0 ] || exit "$rc"', *('  ' + line for line in _rendered_diff_lines(rendered, 'ERROR: '))]
+          if kustomize else ['  exit "$rc"']),
     ]
     return '\n' + '\n'.join(indent + line for line in lines)
 
@@ -1214,26 +1160,43 @@ def _build_github_apply_stage(
           cancel-in-progress: false
         steps:
           - uses: actions/checkout@v6
-          - name: Build ConfigMaps via Kustomize
+          # issue 4477 (ADR-042): the shards are committed, split from conf.d
+          # (the validate job refused any other content), so this job applies
+          # what review saw; nothing is rendered here.
+          # Pins helm: the runner's own helm follows the runner image, which
+          # moves across Helm majors on GitHub's schedule, not ours.
+          - uses: {setup_helm}
+            with:
+              version: v{helm_version}
+          - name: Refuse a chart that cannot mount the shards
             run: |
-              # --load-restrictor: conf.d files are symlinked into
-              # kustomize/base/, and the default restrictor refuses a
-              # symlink whose target sits outside that directory.
-              kustomize build --load-restrictor LoadRestrictionsNone "{kustomize_overlay}" > /tmp/manifests.yaml
-          - name: Apply to cluster (dry-run first)
+      {chart_probe}
+          - name: Apply the shards (dry-run first)
             run: |
-              # --server-side: client-side apply copies the whole object into
-              # an annotation capped at 256 KiB, a quarter of the ConfigMap's
-              # own 1 MiB limit, so a large conf.d would fail to apply.
-              # --force-conflicts: git wins over a break-glass `kubectl patch`,
-              # as the client-side apply this replaces always overwrote it.
+              kustomize build "{kustomize_overlay}" > /tmp/manifests.yaml
+              # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
+              # client-side apply can copy into its annotation.
               kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml
-              echo "--- Dry-run passed. Applying... ---"
               kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
-          - name: Reload Prometheus
+          - name: Helm upgrade threshold-exporter
             run: |
-              kubectl rollout restart deployment/prometheus -n ${{{{ env.MONITORING_NS }}}}
+              # The second -f lists the shards just applied
+              # (`thresholdConfig.configMaps`); the first carries your other
+              # chart values and no tenant config.
+              helm upgrade --install threshold-exporter \\
+                {chart} --version {chart_version} \\
+                -f "{helm_values}" \\
+                -f "{rendered}/values.yaml" \\
+                -n ${{{{ env.MONITORING_NS }}}} \\
+                --wait --timeout 5m
     """).format(namespace=namespace,
+                helm_version=HELM_VERSION,
+                setup_helm=SETUP_HELM_ACTION,
+                chart=THRESHOLD_EXPORTER_CHART,
+                chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
+                helm_values=_offset_path(offset, _HELM_VALUES_REL.as_posix()),
+                rendered=_offset_path(offset, _RENDERED_REL),
+                chart_probe=_chart_probe_lines(' ' * 8, github=True),
                 kustomize_overlay=_offset_path(
                     offset, 'kustomize/overlays/prod'))
 
@@ -1522,7 +1485,7 @@ def _gen_github_actions(
                 -v "${{{{ github.workspace }}}}/${{{{ env.CONFIG_DIR }}}}:/data/conf.d:ro" \\
                 "${{policy_mount[@]}}" \\
                 ${{{{ env.DA_TOOLS_IMAGE }}}} \\
-                validate-config --config-dir /data/conf.d "${{policy_args[@]}}"{kustomize_drift_step}
+                validate-config --config-dir /data/conf.d "${{policy_args[@]}}"{split_check_step}
 
           - name: Lint custom rules (if any)
             run: |
@@ -1891,12 +1854,9 @@ def _gen_github_actions(
         # #2900: both `run:` bodies sit at column 10 after dedent. Substituted
         # twice (validate-config and generate-routes), one rendering.
         policy_prelude=_github_policy_prelude(' ' * 10),
-        # #4266: validate's steps sit at column 6 after dedent.
-        # #4570: the helm deploy's twin, also at column 6; at most one of
-        # the two is non-empty.
-        kustomize_drift_step=_github_kustomize_drift_step(
-            deploy_method, ' ' * 6, _offset_path(offset, 'kustomize/base'))
-        + _github_split_check_step(deploy_method, ' ' * 6),
+        # #4570: validate's steps sit at column 6 after dedent.
+        split_check_step=_github_split_check_step(
+            deploy_method, ' ' * 6, _offset_path(offset, _RENDERED_REL)),
     )
 
 
@@ -1921,19 +1881,37 @@ def _build_gitlab_apply_stage(
     stage_no = len(_GL_STAGES)
 
     if deploy_method == 'kustomize':
+        kubectl_var, _ = _GITLAB_HELM_SHARD_IMAGE
         return textwrap.dedent("""\
 
     # ── Stage {stage_no}: Apply ─────────────────────────────────────
-    apply:
+    # issue 4477 (ADR-042): the shards are committed, split from CONFIG_DIR
+    # (validate-config refused any other content), so these jobs apply what
+    # review saw; nothing is rendered here. `check-chart` asks the pinned
+    # chart whether it mounts `thresholdConfig.configMaps` BEFORE any shard is
+    # written; `apply-shards` applies the kustomize overlay; `apply` installs
+    # the chart with the values file the split wrote. `apply-shards` is the
+    # one you start by hand; `apply` follows it.
+    check-chart:
       stage: apply
       image:
         name: ${image_var}
-        # ⛔ Load-bearing, not boilerplate. GitLab runs `script:` through a shell
-        # INSIDE this image, so an image whose ENTRYPOINT is the tool itself
-        # (alpine/helm is `ENTRYPOINT ["helm"]`) turns that shell invocation into
-        # arguments to the tool and the job dies before the first script line.
-        # Harmless for images that already start a shell.
+        # ⛔ Load-bearing — see `apply` below.
         entrypoint: [""]
+      # No cluster credentials: it only renders the chart.
+      rules:
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      script:
+        - |
+    {chart_probe}
+
+    apply-shards:
+      stage: apply
+      image:
+        name: ${kubectl_var}
+        # ⛔ Load-bearing — see `apply` below.
+        entrypoint: [""]
+      needs: [check-chart]
       environment:
         name: production
       rules:
@@ -1956,21 +1934,49 @@ def _build_gitlab_apply_stage(
         - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
           when: manual
       script:
-        # --load-restrictor: conf.d files are symlinked into kustomize/base/,
-        # and the default restrictor refuses a symlink whose target sits
-        # outside that directory. `kubectl kustomize`, not `kustomize build`:
-        # the apply image (GITLAB_KUBECTL_IMAGE) ships kubectl only.
-        - kubectl kustomize --load-restrictor LoadRestrictionsNone "{kustomize_overlay}" > /tmp/manifests.yaml
-        # --server-side: client-side apply copies the whole object into an
-        # annotation capped at 256 KiB, a quarter of the ConfigMap's own
-        # 1 MiB limit, so a large conf.d would fail to apply.
-        # --force-conflicts: git wins over a break-glass `kubectl patch`, as
-        # the client-side apply this replaces always overwrote it.
+        # `kubectl kustomize`, not `kustomize build`: this image ships kubectl
+        # only. Server-side: the shards carry up to 512 KiB, past the 256 KiB
+        # a client-side apply can copy into its annotation.
+        - kubectl kustomize "{kustomize_overlay}" > /tmp/manifests.yaml
         - kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml
         - kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
-        - kubectl rollout restart deployment/prometheus -n $MONITORING_NS
+
+    apply:
+      stage: apply
+      image:
+        name: ${image_var}
+        # ⛔ Load-bearing, not boilerplate. GitLab runs `script:` through a shell
+        # INSIDE this image, so an image whose ENTRYPOINT is the tool itself
+        # (alpine/helm is `ENTRYPOINT ["helm"]`) turns that shell invocation into
+        # arguments to the tool and the job dies before the first script line.
+        # Harmless for images that already start a shell.
+        entrypoint: [""]
+      # Runs once `apply-shards` has: the values file lists the shards it
+      # applied, and a pod waits for a listed ConfigMap until it exists.
+      needs: [apply-shards]
+      environment:
+        name: production
+      rules:
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      script:
+        # The second -f lists the shards (`thresholdConfig.configMaps`); the
+        # first carries your other chart values and no tenant config.
+        - |
+          helm upgrade --install threshold-exporter \\
+            {chart} --version {chart_version} \\
+            -f "{helm_values}" \\
+            -f "{rendered}/values.yaml" \\
+            -n $MONITORING_NS \\
+            --wait --timeout 5m
     """).format(namespace=namespace, image_var=image_var,
+                  kubectl_var=kubectl_var,
                   stage_no=stage_no,
+                  chart=THRESHOLD_EXPORTER_CHART,
+                  chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
+                  helm_values=_offset_path(
+                      offset, _HELM_VALUES_REL.as_posix()),
+                  rendered=_offset_path(offset, _RENDERED_REL),
+                  chart_probe=_chart_probe_lines(' ' * 6, github=False),
                   kustomize_overlay=_offset_path(
                       offset, 'kustomize/overlays/prod'))
 
@@ -2811,7 +2817,7 @@ def _gen_gitlab_ci(
       script:
         - |
     {policy_prelude}
-          da-tools validate-config --config-dir $CONFIG_DIR "$@"{kustomize_drift_line}
+          da-tools validate-config --config-dir $CONFIG_DIR "$@"{split_check_line}
 
     lint-custom-rules:
       stage: validate
@@ -3007,11 +3013,9 @@ def _gen_gitlab_ci(
         custom_rules_glob=_offset_path(offset, 'rule-packs/custom/**/*'),
         apply_image_var=apply_image_var,
         apply_image_ref=apply_image_ref,
-        # #4477: `--deploy helm` also runs `apply-shards` (kubectl). Two
+        # #4477: both deploys also run `apply-shards` (kubectl). Two
         # spaces: the column `variables:` entries land on after dedent.
-        shard_image_line=(
-            '\n  {}: {}'.format(*_GITLAB_HELM_SHARD_IMAGE)
-            if deploy_method == 'helm' else ''),
+        shard_image_line='\n  {}: {}'.format(*_GITLAB_HELM_SHARD_IMAGE),
         # Same rule as the GitHub leg: declare the knob only where a script
         # reads it. Both surviving branches read it (`kubectl rollout restart
         # -n`, `helm upgrade -n`), so it is unconditional; the branch that read
@@ -3024,12 +3028,9 @@ def _gen_gitlab_ci(
         # #2900: both `- |` bodies sit at column 6 after dedent. Substituted
         # twice (validate-config and blast-radius), one rendering.
         policy_prelude=_gitlab_policy_prelude(' ' * 6),
-        # #4266: `script:` items sit at column 4 after dedent.
-        # #4570: the helm deploy's twin, also at column 4; at most one of
-        # the two is non-empty.
-        kustomize_drift_line=_gitlab_kustomize_drift_line(
-            deploy_method, ' ' * 4, _offset_path(offset, 'kustomize/base'))
-        + _gitlab_split_check_line(deploy_method, ' ' * 4),
+        # #4570: `script:` items sit at column 4 after dedent.
+        split_check_line=_gitlab_split_check_line(
+            deploy_method, ' ' * 4, _offset_path(offset, _RENDERED_REL)),
     )
 
 
@@ -3037,363 +3038,104 @@ def _gen_gitlab_ci(
 # Configuration File Generators (YAML templates & Kustomize)
 # ============================================================
 
-def _kustomize_carrier_files(
-    tenants: list[str], conf_dir: Optional[Path] = None,
-    *, write_defaults: bool = True, plan: "Optional[_ConfdPlan]" = None,
-) -> list[str]:
-    """Basenames of the conf.d files that become `threshold-config` keys.
+def _gen_kustomize_base(namespace: str) -> str:
+    """Generate kustomize/base/kustomization.yaml (#4477, ADR-042).
 
-    ⛔ THE one enumeration behind both the kustomization `files:` list and the
-    README's `ln -s` lines (#1791). They used to be two hand-built lists, both
-    `_defaults.yaml` + `<tenant>.yaml` for `--tenants` only, so a carrier the
-    exporter reads but this run did not write — `db-c.yml`, or any tenant file
-    added before a `--force` re-run — was absent from the ConfigMap while
-    every conf.d reader in the family reported it present (#1911's shape).
-
-    The set is the UNION of
-      * the carriers this run writes (`_defaults.yaml` + `<tenant>.yaml`) —
-        `tenants` is the tenants it GENERATES and `write_defaults` whether it
-        writes `_defaults.yaml` (#1942: a carrier left to the customer is
-        listed through the enumeration below, under the customer's name,
-        never as an init-spelled file that does not exist), and
-      * the config files already at the TOP LEVEL of `conf_dir`, as `da-guard
-        parse-tree` enumerates them (ADR-036 §2: the exporter's own walk —
-        both spellings, any case, dotfiles skipped; a `_defaults` spelling
-        its directory does not select is listed too, from `not_read`).
-    The planned half means the answer does not depend on `conf.d/` already
-    existing (a first `init`) or on the order `run_init` writes files in.
-    (`--dry-run` never calls this: it previews paths, not file contents.)
-
-    ⚠️ Deduplicated by FILENAME only, never by tenant stem. `db-c.yml` and
-    `db-c.yaml` side by side are two ConfigMap keys because they are two
-    files; collapsing them here would hide that defect, not fix it. The same
-    holds for two defaults spellings side by side: both are listed. (Since
-    #1942 `run_init` never CREATES either pair — it skips a tenant or
-    `_defaults.yaml` another carrier already covers, and refuses a tree where
-    its own path already sits beside one — so a pair seen here is one the
-    customer made.)
-
-    Order: the defaults carrier(s) first, then plain sorted — deterministic,
-    so a re-run over an unchanged tree regenerates byte-identical output.
-
-    ⛔ Two kinds of entry are LEFT OUT, and each is named on stderr, never
-    dropped in silence (a tenant missing behind a green light is #1911's
-    shape). None of them changes the exit code: by the time this runs, init
-    has already written conf.d/ and the CI files, and rc != 0 would read as
-    "nothing happened" while most of the tree was replaced — the same reason
-    the rest of init's post-write findings (`_print_summary`) are notices.
-      * below the top level — not left out (#4266 D′) but not listed HERE:
-        those ship as `key=path` entries under path-encoded keys, which
-        `_plan_confd` asks da-guard for before any write
-        (`_KustomizeAnswers.nested`, `_gen_kustomize_base`).
-      * a name that can never be a ConfigMap key (`db b.yaml`, `a=b.yaml`,
-        `#h.yaml`) — `configmap_key_problem`, the ONE transcription of k8s
-        `IsConfigMapKey` (da-guard's Go copy is `confdmount`).
-    A config-NAMED entry nothing can be read from (a broken symlink, a
-    `db-x.yaml/` directory) is not left out here: `_plan_confd` refused the
-    tree before any write (#3206), so none can be in it.
-
-    ⛔ *plan* (`run_init` passes it): every da-guard answer this needs was
-    taken by `_plan_confd` BEFORE the first write — the conf.d snapshot and
-    Go's class of each name — so nothing here can fail on da-guard after
-    init has written conf.d/ and the CI files (a partial tree at rc 2).
-    Without *plan* (a direct caller), they are asked here.
-    """
-    names, confd, classes = _kustomize_names(tenants, conf_dir, write_defaults, plan)
-    illegal = sorted((n, why) for n in names
-                     if (why := configmap_key_problem(n)) is not None)
-    for name, why in illegal:
-        print(f"WARN: init_project: {printable_name(name)!r} cannot be a "
-              f"ConfigMap key ({why}); it is left out of kustomize/base "
-              f"(files: and README), so the exporter never sees it. Rename "
-              f"it to match [-._a-zA-Z0-9]+ and list it in files:.",
-              file=sys.stderr)
-    names -= {n for n, _ in illegal}
-    # The defaults carrier first: Go's class of each name (names mode — some
-    # are written by this run and not on disk yet; #3206, no name rule here).
-    return sorted(names, key=lambda n: (classes[n] != "defaults", n))
-
-
-def _kustomize_names(tenants: list[str], conf_dir: Optional[Path], write_defaults: bool,
-                     plan: "Optional[_ConfdPlan]" = None,
-                     confd: "Optional[_ConfdTree]" = None,
-                     ) -> "tuple[set[str], Optional[_ConfdTree], dict[str, str]]":
-    """(the kustomize base's candidate names, the conf.d snapshot they were
-    taken from, Go's class of each name) — *plan*'s when given (taken before
-    any write), else asked now (*confd*: a snapshot the caller holds).
-
-    The names: the carriers this run writes, and the config files already at
-    the top level of `conf_dir` (Go's `role`, the snapshot's entries — never
-    `is_file()`, False for a file it may not stat). Their class: names mode
-    (`classify_names`), since some are not on disk yet."""
-    if plan is not None and plan.kustomize is not None:
-        return set(plan.kustomize.classes), plan.kustomize.confd, dict(plan.kustomize.classes)
-    names = {f'{t}.yaml' for t in tenants}
-    if write_defaults:
-        names.add('_defaults.yaml')
-    if conf_dir is not None:
-        if confd is None:
-            confd = _ConfdTree(Path(conf_dir))
-        listing = confd.listing()
-        top = [n for n in {*confd.files(), *confd.root_defaults()} if "/" not in n]
-        entry = (lambda n: None) if listing is None else listing.entry
-        names |= {n for n in top if entry(n) is not None and entry(n).config_file}
-    named = (_lib_parse_tree.classify_names(sorted(names), None, _PARSE_TREE_TIMEOUT_S)
-             if names else {})
-    return names, confd, {n: e.cls for n, e in named.items()}
-
-
-class _KustomizeAnswers(NamedTuple):
-    """What `_kustomize_carrier_files` asks da-guard, asked by `_plan_confd`
-    before any write (#3206): the conf.d snapshot and each candidate name's
-    Go class — and the conf.d files below the top level with their
-    path-encoded ConfigMap keys (#4266 D′), `[(key, conf.d-relative path)]`."""
-
-    confd: "Optional[_ConfdTree]"
-    classes: "dict[str, str]"
-    nested: "list[tuple[str, str]]" = []
-
-
-def _kustomize_nested(confd: "Optional[_ConfdTree]", top: "set[str]",
-                      ) -> "tuple[list[tuple[str, str]], list[str]]":
-    """(the config files below conf.d's top level as `(key, path)`, sorted;
-    the reasons the set cannot be ConfigMap keys) — #4266 D′.
-
-    The keys are `da-guard confd-encode`'s for the WHOLE ConfigMap (the
-    top-level names *top* included, so a case collision across levels is
-    found); nothing nested: no da-guard call, no keys."""
-    listing = None if confd is None else confd.listing()
-    rels = [] if listing is None else sorted(
-        e.path for e in listing.config_files() if "/" in e.path)
-    if not rels:
-        return [], []
-    enc = _lib_parse_tree.confd_encode(sorted(top) + rels, None, _PARSE_TREE_TIMEOUT_S)
-    if enc.problems:
-        return [], list(enc.problems)
-    return [(enc.keys[r], r) for r in rels], []
-
-
-def _gen_kustomize_base(
-    tenants: list[str], namespace: str, files: Optional[list[str]] = None,
-    nested: "Optional[list[tuple[str, str]]]" = None,
-) -> str:
-    """Generate kustomize/base/kustomization.yaml.
-
-    `files` is `_kustomize_carrier_files(...)`'s result; when omitted, the
-    planned carriers for `tenants` alone (no conf.d to read). `nested` is
-    `[(key, conf.d-relative path)]` for the files below the top level
-    (#4266 D′): each listed under its KEY, a file of this directory like the
-    top-level ones (the README links or copies `conf.d/<path>` here under
-    that name, so the default load restrictor builds a copied base), plus
-    the encoding marker as a literal — the exporter decodes the keys back
-    into the tree (chart value thresholdConfig.pathEncoded). Without `nested`
-    the output is the same as before #4266.
-    """
-
-    configmap_files = (files if files is not None
-                       else _kustomize_carrier_files(tenants))
-    # ⛔ Quoted, every entry: these are file names from the customer's tree,
-    # not ours. Written plain, `#h.yaml` became a comment (a null entry),
-    # `%p.yaml` was invalid YAML, and a name like `null` or `1.10` would load
-    # as a non-string. A JSON string is a valid YAML double-quoted scalar
-    # (#1791 blind review).
-    file_lines = '\n'.join(f'    - {json.dumps(f)}' for f in configmap_files)
-    literal_lines = ''
-    if nested:
-        file_lines += '\n' + '\n'.join(
-            f'    - {json.dumps(key)}' for key, _rel in nested)
-        literal_lines = (
-            "    # #4266: the files above whose key holds `..` are in conf.d\n"
-            "    # subdirectories (`/` written `..`). This marker tells the exporter\n"
-            "    # to decode them back into the tree (the chart's\n"
-            "    # thresholdConfig.pathEncoded, on by default).\n"
-            "    literals:\n"
-            f"    - {json.dumps(_lib_parse_tree.CONFD_MARKER_KEY + '=path-v1')}\n")
-
+    The base lists one resource, the ConfigMap shards `da-guard confd-split`
+    wrote into `rendered/` beside it — committed, so Argo CD or Flux syncs
+    exactly what review saw. No `configMapGenerator`: the split names every
+    conf.d file itself (subdirectories included), so there is no file list
+    here to fall behind conf.d, no symlink and no load-restrictor flag.
+    `rendered/values.yaml` is not a resource: it is the helm values file the
+    chart takes (`thresholdConfig.configMaps`)."""
     return (
-        "# kustomization.yaml — Dynamic Alerting ConfigMap generator\n"
+        "# kustomization.yaml — Dynamic Alerting ConfigMap shards\n"
         "# Generated by: da-tools init\n"
         "#\n"
-        "# Generates threshold-config ConfigMap from conf.d/ files.\n"
-        "# Each file becomes a key in the ConfigMap.\n"
-        "# `files:` is an explicit list — kustomize does not glob. A conf.d\n"
-        "# file added later (.yaml or .yml) must be linked into this directory\n"
-        "# AND listed here, or it never becomes a ConfigMap key.\n"
+        "# rendered/ is conf.d split into immutable ConfigMaps (ADR-042), written\n"
+        "# by `da-tools guard confd-split` (the pre-commit hook da-render-shards)\n"
+        "# and committed. Do not edit rendered/: the CI validate job re-splits\n"
+        "# conf.d and fails on any difference. See README.md.\n"
         "\n"
         "apiVersion: kustomize.config.k8s.io/v1beta1\n"
         "kind: Kustomization\n"
         "\n"
         f"namespace: {namespace}\n"
         "\n"
-        "configMapGenerator:\n"
-        "  - name: threshold-config\n"
-        "    behavior: create\n"
-        "    files:\n"
-        f"{file_lines}\n"
-        f"{literal_lines}"
-        "\n"
-        "generatorOptions:\n"
-        "  disableNameSuffixHash: true\n"
-        "  # Apply this ConfigMap server-side only (`kustomize build\n"
-        "  # --load-restrictor LoadRestrictionsNone <overlay> | kubectl apply\n"
-        "  # --server-side --force-conflicts -f -`, as the pipelines do).\n"
-        "  # Client-side apply copies the whole object into an annotation capped\n"
-        "  # at 256 KiB; this one tells Argo CD to sync it server-side.\n"
-        "  # `da-tools gitops-check --kustomize-base` requires it.\n"
-        "  annotations:\n"
-        f"    {_lib_kubectl.ARGOCD_SSA_ANNOTATION[0]}: {_lib_kubectl.ARGOCD_SSA_ANNOTATION[1]}\n"
+        "resources:\n"
+        "  - rendered/configmaps.yaml\n"
     )
 
 
-#: The README's copy-instead-of-link command, run from `kustomize/base/`.
-#: ⛔ Not `cp ../../conf.d/*.yaml .` (#1791): that skipped every `.yml` carrier
-#: the exporter reads, and a second `*.yml` glob would make bash pass the
-#: unmatched pattern through literally, so `cp` fails on any tree that uses
-#: only one spelling. `find -iname` matches both spellings in any case (the
-#: exporter's rule), `-name '.*' -prune` skips dotfiles and `.`-prefixed
-#: directories as the exporter's walk does, and zero matches is rc 0. #4266
-#: D′: the whole tree, a file in a subdirectory copied under its path-encoded
-#: key (`team/x.yaml` -> `./team..x.yaml`, bash's `${k//\//..}`, hence `bash`
-#: rather than `sh`) — the name `files:` lists it under, so a copied base
-#: builds with kustomize's default load restrictor.
-#: ⛔ `-L`: `iter_config_files` follows symlinks, so a carrier that is a
-#: link (`db-s.yaml -> ../shared/db-s.yaml`) IS in `files:`; plain `-type f`
-#: skipped it and the copied tree could not build. Under `-L`, `-type f` tests
-#: the target, so a broken link is still skipped — the same file set
-#: `files:` holds.
-#: ⚠️ The price of `-L`: a symlink LOOP (`loop.yaml -> loop.yaml`) makes find
-#: print "Too many levels of symbolic links" and exit 1 after copying the
-#: rest (measured; without `-L` it was rc 0). Left loud on purpose — the loop
-#: is not a carrier and `init` already names it as unreadable. The README
-#: says so.
-#: ⛔ `rm -f` BEFORE `cp` (CodeRabbit on PR #1944): this command is the
-#: fallback for readers who ran the `ln -s` setup above and then hit the load
-#: restrictor, so `kustomize/base/` usually already holds a link per carrier.
-#: `cp src ./name` onto a link to `src` is "the same file" — measured: cp
-#: refused every file, the links stayed links, and the build still failed.
-#: ⛔ `{} +` with an explicit `exit 1`, not `-exec cp {} . \;`: find ignores
-#: the exit status of a `\;` command, so the old form returned rc 0 while cp
-#: failed on every file (measured, same run). Under `+` find exits non-zero
-#: when the command does.
-_KUSTOMIZE_COPY_CMD = (
-    "find -L ../../conf.d -name '.*' -prune -o -type f "
-    "\\( -iname '*.yaml' -o -iname '*.yml' \\) "
-    "-exec bash -c 'for f; do k=${f#../../conf.d/}; k=${k//\\//..}; "
-    "rm -f -- \"./$k\" && cp -- \"$f\" \"./$k\" || exit 1; done' bash {} +"
-)
-
-
-def _gen_kustomize_base_readme(files: list[str], namespace: str = 'monitoring',
-                               nested: "Optional[list[tuple[str, str]]]" = None) -> str:
-    """Generate kustomize/base/README.md from the SAME list as `files:`.
-
-    ⛔ The names come from `_kustomize_carrier_files`, never re-derived here.
-    An earlier version wrote a literal `db-a` whatever the customer had asked
-    for (rc=0 and a dangling symlink); the next one derived `<tenant>.yaml`
-    from `--tenants` on its own, and so could not link a `.yml` carrier that
-    `files:` also missed (#1791).
-    """
-    links = '\n'.join(
-        [f'ln -s {shlex.quote("../../conf.d/" + name)} .' for name in files]
-        + [f'ln -s {shlex.quote("../../conf.d/" + rel)} {shlex.quote(key)}'
-           for key, rel in (nested or [])]
-    )
+def _gen_kustomize_base_readme(namespace: str = 'monitoring') -> str:
+    """Generate kustomize/base/README.md (#4477, ADR-042)."""
     return textwrap.dedent("""\
     # Kustomize Base
 
-    This directory uses `configMapGenerator` to create the `threshold-config`
-    ConfigMap from your `conf.d/` files.
+    `rendered/` is `conf.d/` split into immutable ConfigMap shards (ADR-042):
 
-    **Setup:** link `conf.d/` files into this directory:
+    - `rendered/configmaps.yaml` — the shards, each named
+      `threshold-config-<content hash>`, at most 512 KiB of values each. This
+      base lists it as its one resource.
+    - `rendered/values.yaml` — the helm values naming those shards
+      (`thresholdConfig.configMaps`), for the threshold-exporter chart.
 
-    ```bash
-    {links}
-    ```
-
-    ## ⛔ A file added to `conf.d/` later is NOT picked up automatically
-
-    `configMapGenerator.files` in `kustomization.yaml` is an explicit list —
-    kustomize does not glob. The list above is every config file that
-    `conf.d/` held when this was generated, except entries that cannot be
-    read or whose name can never be a ConfigMap key (anything outside
-    `[-._a-zA-Z0-9]`); `init` named those on stderr. A file you add
-    afterwards — `.yaml` or `.yml`, at the top or in a subdirectory — has to
-    be linked here AND added to `files:`; otherwise it never becomes a
-    ConfigMap key, while every `conf.d/` tool (and `da-tools
-    validate-config`) still reports it: a tenant with Alertmanager routes and
-    no thresholds. The generated pipeline stops that before apply: its
-    validate job runs `da-tools gitops-check local --dir conf.d
-    --kustomize-base kustomize/base`, which fails (exit 1) naming every
-    `conf.d/` file `files:` does not list, every key it lists with no file,
-    and a missing or stray encoding marker.
-
-    ## Files in `conf.d/` subdirectories ship under path-encoded keys
-
-    ConfigMap keys are flat, so a file below the top level of `conf.d/` is
-    linked (or copied) here under its key — the path with `/` written `..`
-    (`team/db-x.yaml` → `team..db-x.yaml`) — and listed in `files:` under that
-    name, and the ConfigMap carries the marker key
-    `.da-confd-encoding`.{nested_note} The exporter decodes such a ConfigMap
-    back into the tree (the chart's `thresholdConfig.pathEncoded`, on by
-    default); with it turned off, it refuses the mount by name and keeps
-    serving its previous config. A path that cannot be such a key (a segment
-    holding `..`, or starting or ending with `.`; two paths that differ only
-    in case) is refused by `da-tools init`, named.
-
-    ## ⛔ `kustomize build` needs `--load-restrictor` for this layout
-
-    A symlink pointing outside this directory is refused by kustomize's
-    default load restrictor, which fails the build with
-    `security; file '.../kustomize/base/_defaults.yaml' is not in or
-    below '.../kustomize/base'`. That is the documented behaviour, not
-    a broken link — verified against kustomize as shipped in kubectl.
-
-    Build with:
+    ## ⛔ Re-render after every conf.d change, and commit the result
 
     ```bash
-    kustomize build --load-restrictor LoadRestrictionsNone kustomize/overlays/prod
+    da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered --namespace {namespace}
     ```
 
-    The generated CI workflow already passes this flag. If your
-    deployment tool cannot pass it (some ArgoCD setups need
-    `kustomize.buildOptions` configured cluster-side), copy the files
-    in instead of linking them. This copies every config file, both `.yaml`
-    and `.yml`, at the top level under its name and in subdirectories under
-    its path-encoded key, following symlinks (a broken link is skipped) and
-    skipping dotfiles and `.`-prefixed directories, and replaces any link or
-    file already here with the same name (so it also works after the `ln -s`
-    setup above). It needs `bash`:
+    The pre-commit hook `da-render-shards` (`.pre-commit-config.da.yaml`) runs
+    it on every commit. The split is deterministic: the
+    same `conf.d/` always gives the same bytes. The CI validate job splits
+    `conf.d/` again and fails on any difference, naming it — so `rendered/` is
+    never edited by hand, and a change to `conf.d/` without it does not merge.
 
-    ```bash
-    {copy_cmd}
-    ```
+    ## Deploying
 
-    A symlink loop in `conf.d/` (a link that points at itself) makes `find`
-    report it and exit 1 after copying everything else; remove the loop.
+    The pipeline's apply stage applies `kustomize/overlays/prod` (the shards)
+    server-side, then upgrades the chart release, pinned to the version below,
+    with `environments/prod/values.yaml` (your other chart values) and
+    `rendered/values.yaml`. A GitOps controller does the same in two parts:
 
-    It builds with the default restrictor, at the cost of having to re-copy
-    whenever `conf.d/` changes — and `files:` still has to name every file.
+    - **Argo CD**: one Application for `kustomize/overlays/prod`, and one for
+      the chart (`{chart}`, version {chart_version}) whose `valueFiles` are
+      `environments/prod/values.yaml` and `kustomize/base/rendered/values.yaml`
+      (a multi-source Application, `ref: values`).
+    - **Flux**: a Kustomization for `kustomize/overlays/prod`, and a
+      HelmRelease whose values carry the same two files.
 
-    ## ⛔ This tree builds the ConfigMap only — install the exporter with it
-
-    The tree above contains no Deployment: the exporter comes from the
-    `threshold-exporter` Helm chart, which by default renders its OWN
-    `threshold-config` ConfigMap from its values. Two writers of one
-    ConfigMap overwrite each other on every apply. Tell the chart to mount
-    this tree's ConfigMap instead, and install it into the SAME namespace
-    the overlays set (`init --namespace`):
-
-    ```bash
-    helm upgrade --install threshold-exporter {chart} \\
-      --version {chart_version} -n {namespace} \\
-      --set thresholdConfig.existingConfigMap=threshold-config
-    ```
-    """).format(links=links, copy_cmd=_KUSTOMIZE_COPY_CMD,
-                nested_note=(f" This base lists {len(nested)} such file(s)." if nested
-                             else " This base lists none."),
+    The shards carry what each controller needs: server-side apply (they are
+    larger than client-side apply's 256 KiB annotation), `Prune=false` and
+    Flux `prune: disabled` (a pod still running the previous release mounts
+    the previous shards; they are removed once no ReplicaSet references them),
+    and Argo CD sync-wave `-1`. Ordering is not load-bearing: a pod waits for
+    a ConfigMap it mounts until it exists, and the previous pods keep serving.
+    """).format(namespace=shlex.quote(namespace),
                 chart=THRESHOLD_EXPORTER_CHART,
-                chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
-                namespace=shlex.quote(namespace))
+                chart_version=THRESHOLD_EXPORTER_CHART_VERSION)
+
+
+def _render_kustomize_shards(confd: Path, namespace: str
+                             ) -> "tuple[dict[str, str], str | None]":
+    """#4477: split *confd* as the pre-commit hook and the CI check do, into
+    a scratch directory. Returns ({file name: text} of `configmaps.yaml` and
+    `values.yaml}, None), or ({}, the reason in da-guard's words: the tree
+    cannot ship as shards, or no da-guard). The caller writes the texts
+    through `_write_file`, so they enter the ledger as every file init
+    writes. Called after conf.d is written — a refusal is a notice, never a
+    different exit code (the rest of the tree is already written; the CI
+    validate job fails on the same tree, naming it)."""
+    try:
+        with _lib_parse_tree.scratch_dir("da-init-shards-", _lib_parse_tree.CONFD_SPLIT) as tmp:
+            _lib_parse_tree.confd_split(confd, tmp, namespace, None, _PARSE_TREE_TIMEOUT_S)
+            return ({n: (Path(tmp) / n).read_text(encoding="utf-8")
+                     for n in ("configmaps.yaml", "values.yaml")}, None)
+    except _lib_parse_tree.ParseTreeError as exc:
+        return {}, str(exc)
+    except OSError as exc:
+        return {}, f"cannot read the split back: {exc}"
 
 
 def _gen_kustomize_overlay(env_name: str, namespace: str) -> str:
@@ -3420,7 +3162,8 @@ def _gen_kustomize_overlay(env_name: str, namespace: str) -> str:
 _PRECOMMIT_REPO_MOUNT = '/src'
 
 
-def _gen_precommit_snippet(da_tools_image: str, offset: str = '') -> str:
+def _gen_precommit_snippet(da_tools_image: str, offset: str = '',
+                           render_namespace: Optional[str] = None) -> str:
     # ⛔ RAW docstring: it quotes `^conf\.d/` and `\.` twice below, and a plain
     # docstring makes those invalid escape sequences — a DeprecationWarning
     # today, a SyntaxError in a future Python. Found while bumping this file for
@@ -3486,7 +3229,7 @@ def _gen_precommit_snippet(da_tools_image: str, offset: str = '') -> str:
         "# read-only conf.d mount the broken form asked for — but it is pre-commit's\n"
         "# own mechanism, and a hook that cannot run protects nothing.\n"
         "#\n"
-        "# Webhook domains are NOT checked here: neither hook passes `--policy`.\n"
+        "# Webhook domains are NOT checked here: no hook passes `--policy`.\n"
         "# The deployment policy file lives outside this repository on purpose,\n"
         "# and a docker_image hook mounts only the repository, so it cannot reach\n"
         "# that file. CI is the gate: set DA_TOOLS_POLICY there (see the\n"
@@ -3514,6 +3257,40 @@ def _gen_precommit_snippet(da_tools_image: str, offset: str = '') -> str:
         f'          generate-routes --config-dir "{_PRECOMMIT_REPO_MOUNT}/{config_dir}" --validate --strict\n'
         "        language: docker_image\n"
         f"        files: {files_regex}\n"
+        "        pass_filenames: false\n"
+        + (_precommit_render_hook(da_tools_image, offset, config_dir, render_namespace)
+           if render_namespace is not None else '')
+    )
+
+
+def _precommit_render_hook(da_tools_image: str, offset: str, config_dir: str,
+                           namespace: str) -> str:
+    """#4477 (`--deploy kustomize`): the hook that re-splits conf.d into the
+    committed `kustomize/base/rendered/`. It runs on every commit
+    (`always_run`): a `files:` filter cannot see a commit that only deletes a
+    conf.d file — pre-commit selects staged files with
+    `--diff-filter=ACMRTUXB` — and that commit must re-split too. When the
+    split changes the files, pre-commit fails the
+    commit with them modified, to be added — the CI validate job refuses the
+    same difference. `language: docker_image` runs it as the committing
+    user (pre-commit passes `-u uid:gid`), so the files it writes are theirs.
+    """
+    rendered = _offset_path(offset, _RENDERED_REL)
+    return (
+        "\n"
+        "      # Keeps kustomize/base/rendered/ the split of conf.d (ADR-042):\n"
+        "      # a commit that changes conf.d without it is stopped here, with\n"
+        "      # the re-split files left modified for you to add. It runs on\n"
+        "      # every commit: a `files:` filter misses a commit that only\n"
+        "      # deletes a conf.d file.\n"
+        "      - id: da-render-shards\n"
+        "        name: Split conf.d into the committed ConfigMap shards\n"
+        "        entry: >-\n"
+        f"          {da_tools_image}\n"
+        f'          guard confd-split --config-dir "{_PRECOMMIT_REPO_MOUNT}/{config_dir}"\n'
+        f'          --out-dir "{_PRECOMMIT_REPO_MOUNT}/{rendered}" --namespace {shlex.quote(namespace)}\n'
+        "        language: docker_image\n"
+        "        always_run: true\n"
         "        pass_filenames: false\n"
     )
 
@@ -3970,7 +3747,7 @@ class _Conflict(NamedTuple):
     """One reason the run is refused (rendered by `_conflict_message`)."""
 
     kind: str
-    """'duplicate' | 'defaults' | 'clobber' | 'drops' | 'case' | 'keys'."""
+    """'duplicate' | 'defaults' | 'clobber' | 'drops' | 'case' | 'shards'."""
 
     tenant: str
     """The tenant concerned ('' for defaults / case)."""
@@ -3981,7 +3758,7 @@ class _Conflict(NamedTuple):
     detail: str = ''
     """'clobber': the tenant whose init path would be overwritten; 'drops':
     the unrequested tenants it declares, comma-joined (never empty);
-    'keys': da-guard confd-encode's reasons, one per line (#4266 D′)."""
+    'shards': da-guard confd-split's reasons, one per line."""
 
 
 class _ConfdPlan(NamedTuple):
@@ -4005,10 +3782,6 @@ class _ConfdPlan(NamedTuple):
     """Every tenant file (output-relative POSIX) -> the requested tenants it
     possibly mentions. The parity matrix asserts it covers what the
     exporter reads."""
-
-    kustomize: "Optional[_KustomizeAnswers]" = None
-    """`--deploy kustomize`: the da-guard answers the kustomize base needs,
-    taken here so no da-guard call follows the first write."""
 
     @property
     def write_defaults(self) -> bool:
@@ -4123,24 +3896,23 @@ def _plan_confd(config: dict, output_dir: str) -> _ConfdPlan:
         conflicts.append(_Conflict(
             'defaults', '', [_rel(p) for p in own_defaults + other_defaults]))
 
-    kustomize = None
-    if config.get('deploy') == 'kustomize':
-        # #3206: every da-guard question the kustomize base asks, asked now —
-        # before init writes anything — and handed to `run_init`.
-        names, _confd, classes = _kustomize_names(
-            generate, conf_dir, not defaults_carriers, confd=confd)
-        kustomize = _KustomizeAnswers(confd, classes)
-        # #4266 D′: a file the exporter reads below the top level ships
-        # under a path-encoded key (`key=path` in configMapGenerator.files,
-        # pkg/confdmount's rules through `da-guard confd-encode`), asked now
-        # — before any write. A path that cannot be such a key refuses the
-        # run, every one named.
-        nested, problems = _kustomize_nested(confd, names)
-        kustomize = _KustomizeAnswers(confd, classes, nested)
-        if problems:
-            conflicts.append(_Conflict('keys', '', [], '\n'.join(problems)))
+    if config.get('deploy') == 'kustomize' and confd.files():
+        # #4477: kustomize commits conf.d's split, so a tree that cannot ship
+        # as shards (a path that cannot be a ConfigMap key, a file over
+        # 512 KiB) is refused now, before any write — every one named. The
+        # files init adds are its own names, which always can. Any other
+        # failure of the split is left to the post-write render, which
+        # names it.
+        try:
+            with _lib_parse_tree.scratch_dir("da-init-plan-", _lib_parse_tree.CONFD_SPLIT) as tmp:
+                _lib_parse_tree.confd_split(conf_dir, tmp, config.get('namespace') or 'monitoring',
+                                            None, _PARSE_TREE_TIMEOUT_S)
+        except _lib_parse_tree.InputRefused as exc:
+            conflicts.append(_Conflict('shards', '', [], exc.reasons))
+        except _lib_parse_tree.ParseTreeError:
+            pass
     plan = _ConfdPlan(generate, skipped, defaults_carriers, conflicts,
-                      {f: sorted(ts) for f, ts in mentions.items()}, kustomize)
+                      {f: sorted(ts) for f, ts in mentions.items()})
     # F4: every path this run would write, not only conf.d's — the preview is
     # the one list of them (`test_dry_run_preview_matches_what_run_init_writes`
     # pins it equal to the writes).
@@ -4245,15 +4017,16 @@ def _conflict_row(c: _Conflict, is_zh: bool) -> str:
                 f"declaration disappear. Move {c.detail} into a file of its own "
                 f"(e.g. conf.d/{first}.yaml) and re-run, or add {c.detail} to "
                 f"--tenants too (if init should generate it).")
-    if c.kind == 'keys':
-        # The reasons are da-guard confd-encode's (pkg/confdmount), shared
-        # with `da-guard confd-split` — not re-worded here.
-        return ((f"`--deploy kustomize` 把 conf.d 子目錄裡的檔以路徑編碼的 key "
-                 f"放進 ConfigMap（`/` 寫成 `..`，#4266），下列路徑做不成那樣的 "
-                 f"key，請改名：\n" if is_zh else
-                 f"`--deploy kustomize` ships the files in conf.d subdirectories "
-                 f"under path-encoded ConfigMap keys (`/` written `..`, #4266); "
-                 f"these paths cannot be such keys — rename them:\n")
+    if c.kind == 'shards':
+        # The reasons are da-guard confd-split's — not re-worded here.
+        return (("`--deploy kustomize` 提交的是 conf.d 切成的 ConfigMap 分片"
+                 "（子目錄的檔以路徑編碼的 key 放進分片，`/` 寫成 `..`）；"
+                 "da-guard confd-split 不能切分這棵樹，請先修正下列項目：\n"
+                 if is_zh else
+                 "`--deploy kustomize` commits conf.d split into ConfigMap "
+                 "shards (a file in a subdirectory under a path-encoded key, "
+                 "`/` written `..`); da-guard confd-split cannot split this "
+                 "tree — fix these first:\n")
                 + c.detail)
     # 'case'
     own, existing = c.files
@@ -4324,14 +4097,13 @@ def _preview_files(config: dict, output_dir: str,
         # `--dry-run` exists to settle.
         if _gitlab_root_shell_is_needed(output_dir):
             _add(out / _GL_ROOT_SHELL_REL)
-    if deploy == 'helm':
-        # issue 1454 B. Conditional on `--deploy helm` because it is the helm
-        # apply step that reads it; kustomize mounts conf.d/ through its
-        # configMapGenerator instead.
-        _add(out / _HELM_VALUES_REL)
+    # issue 1454 B; #4477: both apply stages end in `helm upgrade -f` it.
+    _add(out / _HELM_VALUES_REL)
     if deploy == 'kustomize':
         _add(out / 'kustomize' / 'base' / 'kustomization.yaml')
         _add(out / 'kustomize' / 'base' / 'README.md')
+        _add(out / _RENDERED_REL / 'configmaps.yaml')
+        _add(out / _RENDERED_REL / 'values.yaml')
         _add(out / 'kustomize' / 'overlays' / 'dev' / 'kustomization.yaml')
         _add(out / 'kustomize' / 'overlays' / 'prod' / 'kustomization.yaml')
     _add(out / '.pre-commit-config.da.yaml')
@@ -4903,36 +4675,24 @@ def run_init(config: dict, output_dir: str,
     # issue 1454 B: both apply stages already passed `-f
     # environments/prod/values.yaml` and no code path created it, so the
     # customer's first manual deploy died on `no such file or directory`.
-    if deploy == 'helm':
-        _write_file(
-            str(out / _HELM_VALUES_REL),
-            _gen_helm_values(),
-            created,
-        )
+    # #4477: both deploys end in `helm upgrade -f` this file (the kustomize
+    # one with the committed shards' values beside it).
+    _write_file(
+        str(out / _HELM_VALUES_REL),
+        _gen_helm_values(),
+        created,
+    )
 
     if deploy == 'kustomize':
         kust_base = out / 'kustomize' / 'base'
-        # #1791: ONE enumeration feeds both files below — the planned
-        # carriers unioned with conf.d's top level as the plan saw it before
-        # step 1 (init writes only planned files there), so the answer does
-        # not depend on that ordering. #3206: from the plan's da-guard
-        # answers; no da-guard call after a write.
-        carriers = _kustomize_carrier_files(
-            plan.generate, conf_dir, write_defaults=plan.write_defaults, plan=plan)
-        # Issue 1462: the plan read conf.d before step 1 deleted the stale
-        # files in it; listing them would point configMapGenerator (and the
-        # README's ln -s lines) at files that no longer exist.
-        gone = {r[len('conf.d/'):] for r in confd_prune}
-        carriers = [c for c in carriers if c not in gone]
-        nested = [] if plan.kustomize is None else list(plan.kustomize.nested)
         _write_file(
             str(kust_base / 'kustomization.yaml'),
-            _gen_kustomize_base(plan.generate, namespace, carriers, nested),
+            _gen_kustomize_base(namespace),
             created,
         )
         _write_file(
             str(kust_base / 'README.md'),
-            _gen_kustomize_base_readme(carriers, namespace, nested),
+            _gen_kustomize_base_readme(namespace),
             created,
         )
 
@@ -4943,10 +4703,29 @@ def run_init(config: dict, output_dir: str,
                 created,
             )
 
+    # ── 3b. conf.d's split, committed (--deploy kustomize, #4477) ──
+    # After conf.d/ is final: the split is of the tree as written.
+    render_problem = None
+    if deploy == 'kustomize':
+        rendered, render_problem = _render_kustomize_shards(out / 'conf.d', namespace)
+        if rendered:  # both or neither; each target was judged writable up front
+            _write_file(str(out / _RENDERED_REL / 'configmaps.yaml'),
+                        rendered['configmaps.yaml'], created)
+            _write_file(str(out / _RENDERED_REL / 'values.yaml'),
+                        rendered['values.yaml'], created)
+        if render_problem is not None:
+            print(f"WARN: init_project: conf.d/ could not be split into ConfigMap "
+                  f"shards, so {_RENDERED_REL}/ was not written; the CI validate "
+                  f"job fails on the same tree until it can. Fix conf.d/, then run "
+                  f"`da-tools guard confd-split --config-dir conf.d --out-dir "
+                  f"{_RENDERED_REL} --namespace {shlex.quote(namespace)}` and "
+                  f"commit the result. da-guard: {render_problem}", file=sys.stderr)
+
     # ── 4. Pre-commit config ───────────────────────────────
     _write_file(
         str(out / '.pre-commit-config.da.yaml'),
-        _gen_precommit_snippet(da_tools_image, offset),
+        _gen_precommit_snippet(da_tools_image, offset,
+                               namespace if deploy == 'kustomize' else None),
         created,
     )
 
@@ -5102,32 +4881,21 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
 
     step = 1
     if config['deploy'] == 'kustomize':
+        # #4477 (ADR-042): rendered/ is conf.d's split, committed; the CI
+        # validate job fails when it is not.
+        rendered_rel = _as_typed_here(output_dir, _RENDERED_REL + '/')
         if is_zh:
-            print(f"  {step}. 建立 {_as_typed_here(output_dir, 'conf.d/')} 到 "
-                  f"{_as_typed_here(output_dir, 'kustomize/base/')} 的符號連結")
+            print(f"  {step}. 每次改完 conf.d/ 都重新切片並把 {rendered_rel} 一起 commit"
+                  f"（pre-commit hook da-render-shards 會自動做；CI 會重切並比對，"
+                  f"不一致就擋）：")
         else:
-            print(f"  {step}. Create symlinks from "
-                  f"{_as_typed_here(output_dir, 'conf.d/')} to "
-                  f"{_as_typed_here(output_dir, 'kustomize/base/')}")
-        step += 1
-        # #1425: the tree builds `threshold-config` and no Deployment; the
-        # chart that supplies the exporter renders a ConfigMap of the same
-        # name unless told not to, and the two overwrite each other.
-        helm_line = (f"helm upgrade --install threshold-exporter "
-                     f"{THRESHOLD_EXPORTER_CHART} --version "
-                     f"{THRESHOLD_EXPORTER_CHART_VERSION} "
-                     f"-n {shlex.quote(config['namespace'])} "
-                     f"--set thresholdConfig.existingConfigMap=threshold-config")
-        if is_zh:
-            print(f"  {step}. kustomize 樹只產生 threshold-config ConfigMap；"
-                  f"exporter 用 chart 安裝在同一個 namespace，並讓 chart "
-                  f"不要再建自己的 ConfigMap：")
-        else:
-            print(f"  {step}. The kustomize tree builds only the threshold-config "
-                  f"ConfigMap. Install the exporter chart into the same "
-                  f"namespace, mounting that ConfigMap instead of creating "
-                  f"its own:")
-        print(f"     {helm_line}")
+            print(f"  {step}. After every conf.d/ change, re-split it and commit "
+                  f"{rendered_rel} with it (the pre-commit hook da-render-shards "
+                  f"does this; CI re-splits and fails on any difference):")
+        print(f"     da-tools guard confd-split --config-dir "
+              f"{shlex.quote(_as_typed_here(output_dir, 'conf.d'))} --out-dir "
+              f"{shlex.quote(_as_typed_here(output_dir, _RENDERED_REL))} "
+              f"--namespace {shlex.quote(config['namespace'])}")
         step += 1
 
     # ⛔ Point at the file that carries the defaults. When the run skipped
@@ -5183,9 +4951,14 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
     # an ArgoCD Application this generator never created — and it is why that
     # method is retired rather than patched (#1351).
     _apply_needs = {
-        'kustomize': ('kubectl / kustomize', 'KUBECONFIG',
-                      'conf.d/ 已連結進 kustomize/base/（見上面的步驟）',
-                      'conf.d/ linked into kustomize/base/ (the step above)'),
+        'kustomize': ('kubectl / helm', 'KUBECONFIG',
+                      f'pipeline 裡釘的 threshold-exporter chart（{THRESHOLD_EXPORTER_CHART_VERSION}）'
+                      '認得 thresholdConfig.configMaps（含 issue 4477 的版本）；'
+                      '不認得時 apply 階段會直接拒絕',
+                      f'the threshold-exporter chart the pipeline pins '
+                      f'({THRESHOLD_EXPORTER_CHART_VERSION}) to mount '
+                      'thresholdConfig.configMaps (a release that includes issue '
+                      '4477); the apply stage refuses one that does not'),
         # #4477: conf.d/ deploys as ConfigMap shards, so the target needs a
         # chart that mounts them — the pinned one, until the next release
         # cuts one that does, does not; the apply stage refuses it by name.
