@@ -232,7 +232,7 @@ func TestScopeGapsRootPlatformUnreadableIsUnknownOnEveryPlane(t *testing.T) {
 	if pair := scopePairOf(proposedScopeMeta(dir, own), "t-own"); pair != (scopePair{}) {
 		t.Errorf("a proposed body reads as %+v; want unlabeled", pair)
 	}
-	if pair, judged := freshWriteScope(dir, "t-own"); pair != (scopePair{}) || !judged {
+	if pair, judged := freshWriteScope(&platformMetadataSource{configDir: dir}, "t-own"); pair != (scopePair{}) || !judged {
 		t.Errorf("fresh base reads t-own as %+v judged=%v; want unlabeled and judged", pair, judged)
 	}
 }

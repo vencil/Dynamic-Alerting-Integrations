@@ -322,7 +322,101 @@ func TestPutTreeCheck_PlatformReadsDisagreeingRefuseLabelChange(t *testing.T) {
 		t.Fatalf("putTreeCheck = %v, want a label refusal over unknown labels", err)
 	}
 	if n := calls.Load(); n != 1 {
-		t.Errorf("platform layer read %d times by the label check, want 1", n)
+		t.Errorf("platform layer read %d times by the verdict, want 1", n)
+	}
+}
+
+// #4668: batchOpMerge, the batch twin of the PUT check above, over the same
+// layer. The first read fails and the verdict reads the layer once, so the
+// post-state and the labels before the op are both unknown and the op
+// setting a label is refused. Were the labels before read again, they would
+// be a known empty pair equal to the unknown post-state, and the op would
+// pass; were the pre-state given a read of its own through the judge, it
+// would take the failing read and the labels would be known. That the
+// pre-state reads through the judge at all is the next test's.
+func TestBatchOpMerge_PlatformReadsDisagreeingRefuseLabelChange(t *testing.T) {
+	t.Parallel()
+	dir := setupConfigDir(t, map[string]string{
+		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
+		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      tier: gold\n",
+	})
+	mgr := newRBACManager(t, "groups:\n  - name: all-writers\n    tenants: [\"*\"]\n    permissions: [read, write]\n")
+	var calls atomic.Int32
+	j := treeJudge{
+		rbac: mgr,
+		p:    principalWithGroups("all-writers"),
+		orgs: func(string, string) ([]string, error) { return nil, nil },
+		platform: func(configDir string) (cfg.RootPlatform, bool) {
+			if calls.Add(1) == 1 {
+				return cfg.RootPlatform{}, false
+			}
+			return platformMetadataOrNone(configDir, "test")
+		},
+	}
+	op := BatchOperation{TenantID: "tx", Patch: map[string]string{"_profile": "prod"}}
+	if !touchesScopeMetadata(op) {
+		t.Fatal("op does not touch a scope key; the label check would not run")
+	}
+	merged := "tenants:\n  tx:\n    _metadata:\n      tier: gold\n      environment: production\n"
+	merge := j.batchOpMerge(batchOp{op: op, firstOp: true, absent: new(bool),
+		merge: func([]byte) (string, error) { return merged, nil }})
+	existing := []byte("tenants:\n  tx:\n    _metadata:\n      tier: gold\n")
+	_, err := merge(dir, existing)
+	var refusal *freshBaseScopeError
+	if !errors.As(err, &refusal) || !refusal.Labels || !refusal.LabelsUnknown {
+		t.Fatalf("batchOpMerge = %v, want a label refusal over unknown labels", err)
+	}
+	if n := calls.Load(); n != 1 {
+		t.Errorf("platform layer read %d times by the verdict, want 1", n)
+	}
+}
+
+// #4668: the pre-state of an in-lock verdict reads the root platform layer
+// through the judge's one read (treeJudge.platform), not on its own. The
+// tree on disk labels tx nothing; the layer the judge reads labels it
+// production. A writer restricted to production writes tx without touching
+// its labels: allowed, read once. Were the pre-state read from disk, tx
+// would be unlabeled there and the writer refused on the pre-state.
+func TestTreeJudge_PreStateReadsTheJudgesPlatformRead(t *testing.T) {
+	t.Parallel()
+	tenant := "tenants:\n  tx:\n    _metadata:\n      tier: gold\n"
+	for _, tc := range []struct {
+		name string
+		run  func(j treeJudge, dir string) error
+	}{
+		{"put", func(j treeJudge, dir string) error {
+			return j.putTreeCheck("tx", tenant, writeGate{}, writeGate{})(dir)
+		}},
+		{"batch", func(j treeJudge, dir string) error {
+			op := BatchOperation{TenantID: "tx", Patch: map[string]string{"_silent_mode": "warning"}}
+			_, err := j.batchOpMerge(batchOp{op: op, firstOp: true, absent: new(bool),
+				merge: func([]byte) (string, error) { return tenant, nil }})(dir, []byte(tenant))
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := setupConfigDir(t, map[string]string{"tx.yaml": tenant})
+			labelled := setupConfigDir(t, map[string]string{
+				"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      environment: production\n",
+			})
+			var calls atomic.Int32
+			j := treeJudge{
+				rbac: newRBACManager(t, putFixtureGroups),
+				p:    principalWithGroups("prod-ops"),
+				orgs: func(string, string) ([]string, error) { return nil, nil },
+				platform: func(string) (cfg.RootPlatform, bool) {
+					calls.Add(1)
+					return platformMetadataOrNone(labelled, "test")
+				},
+			}
+			if err := tc.run(j, dir); err != nil {
+				t.Fatalf("verdict = %v, want allowed: tx is production in the layer the judge reads", err)
+			}
+			if n := calls.Load(); n != 1 {
+				t.Errorf("platform layer read %d times by the verdict, want 1", n)
+			}
+		})
 	}
 }
 
