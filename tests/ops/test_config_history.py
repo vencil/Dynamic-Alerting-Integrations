@@ -1712,7 +1712,8 @@ def _two_snapshots(tmp_path, old, new):
         [_entry(1, [('t1.yaml', h1)]), _entry(2, [('t1.yaml', h2)])]).encode())
     for n, text in ((1, old), (2, new)):
         (hdir / f'snap-{n}').mkdir()
-        (hdir / f'snap-{n}' / 't1.yaml').write_text(text, encoding='utf-8')
+        # bytes, not write_text: on Windows that writes CRLF (#4694 review)
+        (hdir / f'snap-{n}' / 't1.yaml').write_bytes(text.encode('utf-8'))
     return conf, hdir
 
 
@@ -1736,7 +1737,35 @@ def test_diff_refuses_a_copy_the_index_lists_but_is_not_there(tmp_path, lang, sa
     assert r.returncode == EXIT_CALLER_ERROR, (r.stdout, r.stderr)
     assert f"--config-dir {hdir / 'snap-2' / 't1.yaml'}" in r.stderr
     assert said in r.stderr, r.stderr
+    # `snapshot` skips when conf.d has not changed: a new one is no remedy
+    # (#4694 review); what is there to compare, `log` lists.
+    assert '`log`' in r.stderr and 'snapshot`' not in r.stderr, r.stderr
     assert r.stdout == ''
+
+
+def test_a_hash_with_a_line_break_is_said_on_one_line(tmp_path):
+    """The index's hash goes into the diagnostic through safe_label
+    (#4694 review): an index someone wrote cannot add lines to it."""
+    conf, hdir = _two_snapshots(tmp_path, 'a: 1\n', 'a: 2\n')
+    idx = hdir / 'history.json'
+    history = json.loads(idx.read_text(encoding='utf-8'))
+    history[0]['files'][0]['hash'] = 'h\nFORGED: line'
+    idx.write_text(json.dumps(history), encoding='utf-8')
+    r = _cli('--config-dir', str(conf), 'diff', '1', '2')
+    assert r.returncode == EXIT_CALLER_ERROR, (r.stdout, r.stderr)
+    assert "does not match the index's hash" in r.stderr, r.stderr
+    assert not any(line.startswith('FORGED') for line in r.stderr.splitlines()), r.stderr
+
+
+@pytest.mark.skipif(os.name == 'nt', reason="`:` is no name's character on Windows")
+def test_a_colon_is_a_names_character_on_posix():
+    assert ch._flat_name('a:b.yaml')
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='a drive is a Windows path part')
+def test_a_name_with_a_drive_is_refused_on_windows():
+    """`snap-N` / `C:x.yaml` is `C:x.yaml`, off the snapshot (#4694 review)."""
+    assert not ch._flat_name('C:x.yaml')
 
 
 def test_diff_refuses_a_copy_whose_content_is_not_the_indexs(tmp_path):

@@ -162,6 +162,10 @@ _CHANGE_TYPES = ('added', 'modified', 'removed')
 #: `snapshot` records it (#4694 review: refusing it there refused a history
 #: `snapshot` had just written).
 _NOT_IN_A_NAME = {c for c in ('/', os.sep, os.altsep, '\0') if c}
+if os.name == 'nt':
+    # A drive (`C:x.yaml`) moves the joined path off `snap-N/`; Windows
+    # names never hold `:` (#4694 review).
+    _NOT_IN_A_NAME.add(':')
 
 
 def _flat_name(name):
@@ -221,10 +225,11 @@ def _snapshot_copy(config_dir, snap_id, f):
     label = f"--config-dir {safe_label(str(path))}"
     if not os.path.lexists(path):
         raise CallerError(_t(
-            f"{label}：快照 #{snap_id} 的副本不在（索引記有它）；快照歷史被改過，"
-            f"重新建立快照（`snapshot`）後再比較",
+            f"{label}：快照 #{snap_id} 的副本不在（索引記有它）；快照歷史被改過。"
+            f"從備份還原這份副本，或改比較副本都在的快照（`log` 列出全部）",
             f"{label}: snapshot #{snap_id}'s copy is not there (the index lists it); the "
-            f"history was changed — take a new snapshot (`snapshot`) and compare that"),
+            f"history was changed — restore the copy from a backup, or compare "
+            f"snapshots whose copies are there (`log` lists them)"),
             "file_unreadable")
     raw = _lib_input.read_bytes(path, flag='--config-dir', lang=_LANG)
     try:
@@ -238,9 +243,10 @@ def _snapshot_copy(config_dir, snap_id, f):
         lf = text.replace('\r\n', '\n')
         if lf != text and _sha256(lf) == f['hash']:
             return lf
+        want = safe_label(f['hash'])
         raise CallerError(_t(
-            f"{label}：內容與索引記的 hash {f['hash']} 不符；快照歷史被改過",
-            f"{label}: its content does not match the index's hash {f['hash']}; the "
+            f"{label}：內容與索引記的 hash {want} 不符；快照歷史被改過",
+            f"{label}: its content does not match the index's hash {want}; the "
             f"history was changed"), "file_unreadable")
     return text
 
