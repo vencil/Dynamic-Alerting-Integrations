@@ -1224,8 +1224,8 @@ keys:
     blocker:
       kind: unmeasured
       tracking: 3979
-      reason: "Sources agree on > 0 (Strimzi and Google Cloud Managed Prometheus both on this exporter's metric, Zabbix on the broker's JMX), but none gives a for: that a rolling restart will not trip: Strimzi 10s, Google Cloud 1m, Zabbix none"
-      reason_zh: "來源都在 > 0 告警（Strimzi 與 Google Cloud Managed Prometheus 都讀這個 exporter 的指標，Zabbix 讀 broker 的 JMX），但沒有來源給出滾動重啟不會誤觸的 for: 長度：Strimzi 10 秒、Google Cloud 1 分鐘、Zabbix 沒有"
+      reason: "A broker restart leaves every partition it hosts under-replicated for its downtime plus about 25 s (measured on a 3-broker cluster built from the pinned image tags, #3979), so both alerts wait 5m (Grafana Labs and Redpanda ship 5m): one broker down for under about 4.5 min does not fire, and a rolling restart stays quiet only if it waits for the count to read 0 before the next broker, since the tenant-wide sum otherwise keeps for: running across brokers; how long a real deployment keeps a broker down (pod scheduling, volume attach, log recovery, catch-up) is unmeasured"
+      reason_zh: "broker 重啟時，它上面的 partition 全部會複製不足，持續停機時間加約 25 秒（以釘住的同版映像另搭 3 個 broker 實測，#3979），所以兩條告警都等 5 分鐘（Grafana Labs 與 Redpanda 出貨 5 分鐘）：單一 broker 停機約 4.5 分鐘以內不會觸發；滾動重啟要等數值回到 0 才換下一台，否則租戶層的加總不歸零，for: 會跨 broker 一直累計；實際部署一次停機多久（排 pod、掛 volume、log recovery、追資料）尚未量測"
   kafka_broker_count:
     pack: kafka
     value: 3
