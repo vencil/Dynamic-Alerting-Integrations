@@ -636,96 +636,40 @@ class TestGenGitlabCi:
 # ============================================================
 
 class TestGenKustomizeBase:
-    """Tests for _gen_kustomize_base — Kustomize base generation."""
+    """Tests for _gen_kustomize_base — the base lists the committed shards
+    (#4477, ADR-042)."""
 
     def test_valid_kustomization_yaml(self):
-        """Generated kustomization.yaml is valid YAML."""
-        yaml_str = ip._gen_kustomize_base(['db-a', 'db-b'], 'monitoring')
-        config = yaml.safe_load(yaml_str)
-        assert config is not None
-        assert 'apiVersion' in config
+        config = yaml.safe_load(ip._gen_kustomize_base('monitoring'))
         assert config['apiVersion'] == 'kustomize.config.k8s.io/v1beta1'
-
-    def test_kind_is_kustomization(self):
-        """Kind must be Kustomization."""
-        yaml_str = ip._gen_kustomize_base(['db-a'], 'monitoring')
-        config = yaml.safe_load(yaml_str)
         assert config['kind'] == 'Kustomization'
 
     def test_namespace_set(self):
-        """Namespace is set in kustomization."""
-        yaml_str = ip._gen_kustomize_base(['db-a'], 'custom-ns')
-        config = yaml.safe_load(yaml_str)
+        config = yaml.safe_load(ip._gen_kustomize_base('custom-ns'))
         assert config['namespace'] == 'custom-ns'
 
-    def test_configmap_generator_present(self):
-        """ConfigMapGenerator is configured."""
-        yaml_str = ip._gen_kustomize_base(['db-a', 'db-b'], 'monitoring')
-        config = yaml.safe_load(yaml_str)
-        assert 'configMapGenerator' in config
-        assert len(config['configMapGenerator']) > 0
-
-    def test_configmap_name(self):
-        """ConfigMap is named threshold-config."""
-        yaml_str = ip._gen_kustomize_base(['db-a'], 'monitoring')
-        config = yaml.safe_load(yaml_str)
-        cm = config['configMapGenerator'][0]
-        assert cm['name'] == 'threshold-config'
-
-    def test_defaults_file_included(self):
-        """_defaults.yaml is included in files list."""
-        yaml_str = ip._gen_kustomize_base(['db-a'], 'monitoring')
-        config = yaml.safe_load(yaml_str)
-        files = config['configMapGenerator'][0]['files']
-        assert '_defaults.yaml' in files
-
-    def test_all_tenant_files_included(self):
-        """All tenant YAML files are included."""
-        yaml_str = ip._gen_kustomize_base(['db-a', 'db-b', 'db-c'], 'monitoring')
-        config = yaml.safe_load(yaml_str)
-        files = config['configMapGenerator'][0]['files']
-        assert 'db-a.yaml' in files
-        assert 'db-b.yaml' in files
-        assert 'db-c.yaml' in files
-
-    def test_behavior_create(self):
-        """ConfigMapGenerator behavior is create."""
-        yaml_str = ip._gen_kustomize_base(['db-a'], 'monitoring')
-        config = yaml.safe_load(yaml_str)
-        cm = config['configMapGenerator'][0]
-        assert cm['behavior'] == 'create'
-
-    def test_generator_options_disable_hash(self):
-        """generatorOptions disables name suffix hash."""
-        yaml_str = ip._gen_kustomize_base(['db-a'], 'monitoring')
-        config = yaml.safe_load(yaml_str)
-        assert 'generatorOptions' in config
-        assert config['generatorOptions']['disableNameSuffixHash'] is True
-
-    def test_generator_options_ask_argo_for_server_side_apply(self):
-        """#4477: the base is server-side apply only, and says so to Argo CD."""
-        import _lib_kubectl  # noqa: PLC0415
-        config = yaml.safe_load(ip._gen_kustomize_base(['db-a'], 'monitoring'))
-        key, value = _lib_kubectl.ARGOCD_SSA_ANNOTATION
-        assert config['generatorOptions']['annotations'] == {key: value}
+    def test_the_one_resource_is_the_rendered_shards(self):
+        """No configMapGenerator: there is no file list here to fall behind
+        conf.d (#1791's shape), the split names every file itself."""
+        config = yaml.safe_load(ip._gen_kustomize_base('monitoring'))
+        assert config['resources'] == ['rendered/configmaps.yaml']
+        assert 'configMapGenerator' not in config
+        assert 'generatorOptions' not in config
 
     def test_comment_header(self):
-        """Comment header references da-tools init."""
-        yaml_str = ip._gen_kustomize_base(['db-a'], 'monitoring')
+        yaml_str = ip._gen_kustomize_base('monitoring')
         assert 'da-tools init' in yaml_str
-        assert 'ConfigMap' in yaml_str
+        assert 'confd-split' in yaml_str
 
 
 # ============================================================
-# ── 8b. kustomize base carriers come from conf.d itself (#1791) ──
+# ── 8b. the committed shards come from conf.d on disk (#1791, #4477) ──
 # ============================================================
 #
-# `files:` in kustomize/base/kustomization.yaml IS the set of ConfigMap keys.
-# It used to be `_defaults.yaml` + `<tenant>.yaml` for `--tenants` only, so a
-# `.yml` carrier the exporter reads never became a key, while every conf.d
-# tool reported it (#1911's shape). The README's `ln -s` lines were a second
-# hand-built copy of the same list, and its fallback `cp ../../conf.d/*.yaml`
-# a third.
+# The ConfigMap keys used to be a hand-built `files:` list (`_defaults.yaml` +
+# `<tenant>.yaml` for `--tenants`), so a `.yml` carrier the exporter reads
+# never became a key. The shards are now the split of conf.d as written, so
+# every carrier on disk is a key and nothing init did not write is.
 
 _KUST_CFG = {
     'ci': 'github',
@@ -736,12 +680,10 @@ _KUST_CFG = {
 }
 
 
-def _kust_files(out):
-    path = os.path.join(out, 'kustomize', 'base', 'kustomization.yaml')
+def _shard_keys(out):
+    path = os.path.join(out, 'kustomize', 'base', 'rendered', 'configmaps.yaml')
     with open(path, encoding='utf-8') as fh:
-        doc = yaml.safe_load(fh)
-    (gen,) = doc['configMapGenerator']
-    return gen['files']
+        return {k for d in yaml.safe_load_all(fh) if d for k in d['data']}
 
 
 def _readme_text(out):
@@ -750,412 +692,25 @@ def _readme_text(out):
         return fh.read()
 
 
-def _readme_link_targets(out):
-    """Basenames the README's `ln -s <target> .` lines link, in order."""
-    import shlex
-    targets = []
-    for line in _readme_text(out).splitlines():
-        if line.startswith('ln -s '):
-            argv = shlex.split(line)
-            assert argv[:2] == ['ln', '-s'] and argv[-1] == '.', line
-            targets.append(os.path.basename(argv[2]))
-    return targets
+class TestKustomizeShardsFollowConfd:
 
-
-def _top_level_config_names(conf_dir):
-    """The oracle: top-level config files, by the shared exporter-mirror rule."""
-    from _lib_confd import iter_config_files
-    return {p.name for p in iter_config_files(conf_dir, recursive=False)}
-
-
-class TestKustomizeBaseEnumeratesConfd:
-
-    def test_a_failing_names_run_writes_nothing(self, tmp_path):
-        """#3206: every da-guard question the kustomize base asks is asked
-        by the plan, before the first write. A da-guard that fails on
-        `--names` (and on nothing else) ends the run at rc 2 with NOTHING
-        written — not conf.d/ and the workflow written, then a traceback."""
-        import stat
-        import subprocess
-        import sys
-        from pathlib import Path
-
-        if sys.platform == 'win32':
-            pytest.skip('the da-guard wrapper is a POSIX shell script')
-        real = os.environ.get('DA_GUARD_BINARY')
-        if not real:
-            pytest.skip('needs $DA_GUARD_BINARY (the session build sets it)')
-        wrapper = tmp_path / 'da-guard-no-names'
-        wrapper.write_text(
-            '#!/bin/sh\n'
-            'for a in "$@"; do [ "$a" = "--names" ] && { echo "names: boom" >&2; exit 1; }; done\n'
-            f'exec "{real}" "$@"\n', encoding='utf-8')
-        wrapper.chmod(wrapper.stat().st_mode | stat.S_IXUSR)
-        out = tmp_path / 'out'
-        (out / 'conf.d').mkdir(parents=True)
-        (out / 'conf.d' / 'db-old.yaml').write_text('tenants:\n  db-old: {}\n', encoding='utf-8')
-        before = sorted(p.relative_to(out).as_posix() for p in out.rglob('*'))
-        tool = str(Path(ip.__file__).resolve())
-        env = {**os.environ, 'PYTHONUTF8': '1', 'DA_LANG': 'en',
-               'PYTHONDONTWRITEBYTECODE': '1', 'DA_GUARD_BINARY': str(wrapper)}
-        r = subprocess.run(
-            [sys.executable, tool, '-o', str(out), '--non-interactive', '--tenants', 'db-a',
-             '--rule-packs', 'mariadb', '--deploy', 'kustomize', '--ci', 'github'],
-            capture_output=True, text=True, encoding='utf-8', errors='replace',
-            env=env, timeout=180)
-        assert r.returncode == 2, (r.returncode, r.stderr[-600:])
-        assert 'names: boom' in r.stderr, r.stderr[-600:]  # failed AT the names run
-        assert 'Traceback' not in r.stderr, r.stderr[-600:]
-        after = sorted(p.relative_to(out).as_posix() for p in out.rglob('*'))
-        assert after == before, f"written although the run was refused: {set(after) - set(before)}"
-
-    def test_yml_carrier_present_before_rerun_is_a_configmap_key(self):
-        """A `.yml` tenant already in conf.d is in `files:` AND linked."""
+    def test_tenants_flag_carrier_is_a_key(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cfg = dict(_KUST_CFG, tenants=['t-one', 't-two'])
-            ip.run_init(cfg, tmp)
-            with open(os.path.join(tmp, 'conf.d', 't-three.yml'), 'w',
-                      encoding='utf-8') as fh:
-                fh.write('tenants:\n  t-three:\n    mysql_connection_usage_percent: "80"\n')
-            ip.run_init(cfg, tmp)  # the `--force` re-run, same flags
-            assert 't-three.yml' in _kust_files(tmp)
-            assert 't-three.yml' in _readme_link_targets(tmp)
-
-    def test_tenants_flag_carrier_is_listed_in_both(self):
-        """Must-fire control: a `--tenants` carrier is listed in both files."""
-        with tempfile.TemporaryDirectory() as tmp:
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
-            assert 't-one.yaml' in _kust_files(tmp)
-            assert 't-one.yaml' in _readme_link_targets(tmp)
-
-    @pytest.mark.parametrize('preexisting', [
-        (),
-        ('t-yml.yml',),
-        ('UPPER.YAML', 'mixed.Yml', '.hidden.yaml', 'notes.txt'),
-    ])
-    def test_files_equal_the_top_level_config_files_on_disk(self, preexisting):
-        """Property: `files:` == README links == top-level config files.
-
-        The right-hand side is derived from the generated tree through
-        `_lib_confd`, not written out here, so a new carrier kind cannot be
-        missing from both the product and the expectation at once.
-        """
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, 'conf.d')
-            os.makedirs(conf)
-            for name in preexisting:
-                with open(os.path.join(conf, name), 'w', encoding='utf-8') as fh:
-                    fh.write('tenants: {}\n')
             ip.run_init(dict(_KUST_CFG, tenants=['t-one', 't-two']), tmp)
-            on_disk = _top_level_config_names(conf)
-            files = _kust_files(tmp)
-            assert len(files) == len(set(files))
-            assert set(files) == on_disk
-            assert _readme_link_targets(tmp) == files
-            import _lib_parse_tree  # Go's class of the name (#3206)
-            assert _lib_parse_tree.classify_names([files[0]])[files[0]].cls == "defaults"
-            assert files[1:] == sorted(files[1:])
+            assert _shard_keys(tmp) == {'_defaults.yaml', 't-one.yaml', 't-two.yaml'}
 
-    def test_dedup_is_by_filename_not_by_tenant_stem(self):
-        """`x.yml` and `x.yaml` are two files, so two keys — not collapsed."""
+    def test_yml_carrier_present_before_init_is_a_key(self):
         with tempfile.TemporaryDirectory() as tmp:
             conf = os.path.join(tmp, 'conf.d')
             os.makedirs(conf)
-            with open(os.path.join(conf, 't-one.yml'), 'w', encoding='utf-8') as fh:
-                fh.write('tenants: {}\n')
-            files = ip._kustomize_carrier_files(['t-one'], ip.Path(conf))
-            assert files.count('t-one.yaml') == 1
-            assert files.count('t-one.yml') == 1
-
-    def test_planned_carriers_do_not_need_conf_d_to_exist(self):
-        """A first `init`: nothing is on disk yet, the planned set stands alone."""
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = ip.Path(tmp) / 'conf.d'  # does not exist
-            assert ip._kustomize_carrier_files(['t-one', 't-two'], conf) == [
-                '_defaults.yaml', 't-one.yaml', 't-two.yaml']
-            assert not conf.exists()
-
-    def test_planned_carriers_union_existing_yml(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = ip.Path(tmp) / 'conf.d'
-            conf.mkdir()
-            (conf / 't-old.yml').write_text('tenants: {}\n', encoding='utf-8')
-            assert ip._kustomize_carrier_files(['t-new'], conf) == [
-                '_defaults.yaml', 't-new.yaml', 't-old.yml']
-
-    def test_nested_files_ship_under_path_encoded_keys(self):
-        """#4266 D′: the top-level enumeration stays top-level (the README's
-        `ln -s` lines), and a nested file is a `key=path` entry of its own,
-        beside the encoding marker."""
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = ip.Path(tmp) / 'conf.d'
-            (conf / 'team').mkdir(parents=True)
-            (conf / 'team' / 't-deep.yaml').write_text('tenants: {}\n',
-                                                        encoding='utf-8')
-            files = ip._kustomize_carrier_files(['t-one'], conf)
-            assert 't-deep.yaml' not in files and 'team/t-deep.yaml' not in files
+            with open(os.path.join(conf, 't-old.yml'), 'w', encoding='utf-8') as fh:
+                fh.write('tenants:\n  t-old: {}\n')
             ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
-            assert 'team..t-deep.yaml' in _kust_files(tmp)
-            assert ('ln -s ../../conf.d/team/t-deep.yaml team..t-deep.yaml'
-                    in _readme_text(tmp))
+            assert 't-old.yml' in _shard_keys(tmp)
 
-    def test_readme_says_later_additions_need_link_and_files_entry(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
-            text = _readme_text(tmp)
-            assert 'kustomize does not glob' in text
-            assert '`.yaml` or `.yml`' in text
-            assert 'cp ../../conf.d/*.yaml' not in text
-
-    @staticmethod
-    def _copy_command(out):
-        """The fallback copy command, extracted from the generated README."""
-        blocks = re.findall(r'```bash\n(.*?)```', _readme_text(out), re.S)
-        cmds = [b.strip() for b in blocks if 'cp ' in b]
-        assert len(cmds) == 1, blocks
-        return cmds[0]
-
-    @pytest.mark.skipif(
-        __import__('shutil').which('bash') is None
-        or __import__('shutil').which('find') is None,
-        reason='bash and find are needed to execute the README command')
-    @pytest.mark.parametrize('names,links,expected', [
-        (('a.yaml', 'b.yml', '.hidden.yaml'), {}, {'a.yaml', 'b.yml'}),
-        (('a.yaml',), {}, {'a.yaml'}),
-        (('b.yml',), {}, {'b.yml'}),
-        (('UP.YAML', 'x.Yml', 'readme.txt'), {}, {'UP.YAML', 'x.Yml'}),
-        ((), {}, set()),
-        # A carrier that is a symlink is in `files:` (iter_config_files
-        # follows links), so the copy must bring it. (A broken one refuses
-        # the run, #3206.)
-        (('_defaults.yaml',),
-         {'db-s.yaml': '../shared/db-s.yaml'},
-         {'_defaults.yaml', 'db-s.yaml'}),
-    ])
-    def test_readme_copy_command_copies_every_carrier_under_its_key(
-            self, names, links, expected):
-        """#4266 D′: the top-level carriers under their names, a file in a
-        subdirectory under its path-encoded key (`sub/deep.yaml` ->
-        `sub..deep.yaml`, the name `files:` lists it under), nothing from a
-        `.`-prefixed directory."""
-        import subprocess
-        with tempfile.TemporaryDirectory() as gen:
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), gen)
-            cmd = self._copy_command(gen)
-        with tempfile.TemporaryDirectory() as tmp:
-            if links and not _symlinks_usable(os.path.join(tmp, 'probe')):
-                pytest.skip('this machine cannot create symlinks')
-            conf = os.path.join(tmp, 'conf.d')
-            base = os.path.join(tmp, 'kustomize', 'base')
-            os.makedirs(os.path.join(conf, 'sub'))
-            os.makedirs(os.path.join(tmp, 'shared'))
-            os.makedirs(base)
-            with open(os.path.join(tmp, 'shared', 'db-s.yaml'), 'w',
-                      encoding='utf-8') as fh:
-                fh.write('tenants: {}\n')
-            os.makedirs(os.path.join(conf, '.draft'))
-            for name in names + ('sub/deep.yaml', '.draft/hidden.yaml'):
-                with open(os.path.join(conf, name), 'w', encoding='utf-8') as fh:
-                    fh.write('tenants: {}\n')
-            for name, target in links.items():
-                symlink_or_skip(target, os.path.join(conf, name))
-            run = subprocess.run([_BASH, '-c', cmd], cwd=base,
-                                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-            assert run.returncode == 0, run.stderr
-            assert set(os.listdir(base)) == expected | {'sub..deep.yaml'}
-            # …and it is the very set `files:` is built from.
-            assert set(os.listdir(base)) == _top_level_config_names(conf) | {'sub..deep.yaml'}
-
-    @pytest.mark.skipif(
-        __import__('shutil').which('bash') is None
-        or __import__('shutil').which('find') is None,
-        reason='bash and find are needed to execute the README command')
-    def test_readme_copy_command_replaces_the_setup_links(self):
-        """The copy fallback is for readers who already ran the `ln -s` setup
-        and then hit the load restrictor, so `kustomize/base/` holds a link per
-        carrier. Copying onto a link to the same file is refused by cp ("are
-        the same file"); the old command left every link in place at rc 0
-        (CodeRabbit on PR #1944, measured). Every carrier must end up a
-        regular file with the source bytes."""
-        import subprocess
-        with tempfile.TemporaryDirectory() as gen:
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), gen)
-            cmd = self._copy_command(gen)
-        with tempfile.TemporaryDirectory() as tmp:
-            if not _symlinks_usable(os.path.join(tmp, 'probe')):
-                pytest.skip('this machine cannot create symlinks')
-            conf = os.path.join(tmp, 'conf.d')
-            base = os.path.join(tmp, 'kustomize', 'base')
-            os.makedirs(conf)
-            os.makedirs(base)
-            for name in ('a.yaml', 'b.yml'):
-                with open(os.path.join(conf, name), 'w', encoding='utf-8') as fh:
-                    fh.write(f'tenants: {{{name[0]}: {{}}}}\n')
-                symlink_or_skip(os.path.join('..', '..', 'conf.d', name), os.path.join(base, name))
-            run = subprocess.run([_BASH, '-c', cmd], cwd=base,
-                                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-            assert run.returncode == 0, run.stderr
-            for name in ('a.yaml', 'b.yml'):
-                dst = os.path.join(base, name)
-                assert not os.path.islink(dst), f'{name} is still a symlink'
-                with open(dst, encoding='utf-8') as got, \
-                        open(os.path.join(conf, name), encoding='utf-8') as want:
-                    assert got.read() == want.read()
-
-    @pytest.mark.skipif(
-        __import__('shutil').which('bash') is None
-        or __import__('shutil').which('find') is None,
-        reason='bash and find are needed to execute the README command')
-    def test_readme_copy_command_fails_loudly_when_a_copy_fails(self):
-        """`find -exec … \\;` ignores the command's exit status, so a copy that
-        failed on every file still returned rc 0. A destination that cannot be
-        replaced (a directory with the carrier's name) must make it non-zero."""
-        import subprocess
-        with tempfile.TemporaryDirectory() as gen:
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), gen)
-            cmd = self._copy_command(gen)
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, 'conf.d')
-            base = os.path.join(tmp, 'kustomize', 'base')
-            os.makedirs(conf)
-            os.makedirs(os.path.join(base, 'a.yaml'))   # cannot be rm -f'd
-            with open(os.path.join(conf, 'a.yaml'), 'w', encoding='utf-8') as fh:
-                fh.write('tenants: {}\n')
-            run = subprocess.run([_BASH, '-c', cmd], cwd=base,
-                                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
-            assert run.returncode != 0, (run.stdout, run.stderr)
-
-    # ── blind-review round (#1791): names from the customer's tree ──
-
-    @pytest.mark.parametrize('name', [
-        'null', 'true', '1.10', '~', '#h.yaml', '%p.yaml', 'a: b.yaml',
-        '-x.yaml', "'q'.yaml", '"d".yaml', 'é.yaml', '[x].yaml', '*a.yaml',
-    ])
-    def test_every_files_entry_is_quoted_and_round_trips(self, name):
-        """Quoting is independent of key legality: whatever reaches `files:`
-        must load back as exactly that string."""
-        text = ip._gen_kustomize_base([], 'monitoring',
-                                      files=['_defaults.yaml', name])
-        assert yaml.safe_load(text)['configMapGenerator'][0]['files'] == [
-            '_defaults.yaml', name]
-
-    def test_legal_names_from_disk_round_trip_through_files(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, 'conf.d')
-            os.makedirs(conf)
-            for n in ('null.yaml', '1.10.yml', '-x.yaml', 'A_b.YAML'):
-                with open(os.path.join(conf, n), 'w', encoding='utf-8') as fh:
-                    fh.write('tenants: {}\n')
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
-            assert set(_kust_files(tmp)) == _top_level_config_names(conf)
-
-    @pytest.mark.parametrize('bad', [
-        'a=b.yaml', '#h.yaml', '%p.yaml', 'db b.yaml', 'x,y.yaml', '..x.yaml',
-    ])
-    def test_a_name_that_cannot_be_a_configmap_key_is_named_and_left_out(
-            self, bad, capsys):
-        from _lib_confd import configmap_key_problem
-        assert configmap_key_problem(bad) is not None  # the shared oracle
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, 'conf.d')
-            os.makedirs(conf)
-            for n in (bad, 't-ok.yml'):
-                with open(os.path.join(conf, n), 'w', encoding='utf-8') as fh:
-                    fh.write('tenants: {}\n')
-            capsys.readouterr()
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
-            err = capsys.readouterr().err
-            files = _kust_files(tmp)
-            if bad.startswith('.'):
-                # Hidden: the exporter never reads it, so there is nothing
-                # to lose and nothing to say.
-                assert bad not in files
-                return
-            assert bad not in files
-            assert bad not in _readme_link_targets(tmp)
-            assert repr(bad) in err and 'cannot be a ConfigMap key' in err
-            # Must-fire control in the same tree: the legal one survives.
-            assert 't-ok.yml' in files
-
-    def test_every_illegal_name_is_named_in_one_run(self, capsys):
-        """All offending names in ONE run, each named and each left out.
-
-        ⚠️ This path never calls kubectl (it writes a kustomize base), so
-        "refused before the subprocess" is not one of its properties and is
-        not asserted here."""
-        bad = ['a=b.yaml', 'db b.yaml']
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, 'conf.d')
-            os.makedirs(conf)
-            for n in (*bad, 't-ok.yml'):
-                with open(os.path.join(conf, n), 'w', encoding='utf-8') as fh:
-                    fh.write('tenants: {}\n')
-            capsys.readouterr()
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
-            err = capsys.readouterr().err
-            files = _kust_files(tmp)
-            for name in bad:
-                assert f"{name!r} cannot be a ConfigMap key" in err, (name, err)
-                assert name not in files
-            assert 't-ok.yml' in files
-
-    def test_illegal_name_leaves_the_cli_at_rc_0(self):
-        """Post-write finding: a notice, not a failure (see the docstring)."""
-        import subprocess
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, 'conf.d')
-            os.makedirs(conf)
-            with open(os.path.join(conf, 'a=b.yaml'), 'w', encoding='utf-8') as fh:
-                fh.write('tenants: {}\n')
-            run = subprocess.run(
-                [sys.executable, os.path.join(REPO_ROOT, 'scripts', 'tools',
-                                              'ops', 'init_project.py'),
-                 '--non-interactive', '--tenants', 't-one', '--rule-packs',
-                 'mariadb', '-o', tmp, '--force'],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
-            assert run.returncode == 0, run.stderr
-            assert "'a=b.yaml' cannot be a ConfigMap key" in run.stderr
-            assert 'a=b.yaml' not in _kust_files(tmp)
-
-    def test_unreadable_config_named_entries_refuse_the_run(self, capsys):
-        """#3206: a config-named entry nothing can be read from is a path
-        da-guard validation names — the run is refused before any write,
-        each one named, exit 2 (it was a WARN and a base without it)."""
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = os.path.join(tmp, 'conf.d')
-            os.makedirs(os.path.join(conf, 't-dir.yaml'))
-            broken = _symlinks_usable(os.path.join(tmp, 'probe'))
-            if broken:
-                symlink_or_skip('nowhere.yaml', os.path.join(conf, 't-gone.yaml'))
-            capsys.readouterr()
-            with pytest.raises(SystemExit) as ei:
-                ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
-            assert ei.value.code == 2
-            err = capsys.readouterr().err
-            assert not os.path.exists(os.path.join(tmp, 'kustomize'))
-            assert 'ERROR: t-dir.yaml:' in err and '(not_regular_file: a directory' in err
-            if broken:
-                assert 'ERROR: t-gone.yaml:' in err and '(read_failure: the path cannot be statted' in err
-
-    def test_a_second_defaults_spelling_is_listed_not_collapsed(self):
-        """Two defaults spellings side by side are two keys, never collapsed.
-
-        Before #1942 `run_init` itself produced this pair (it wrote
-        `_defaults.yaml` next to a customer's `_defaults.yml`), and this test
-        pinned that shape as-is. Now the run leaves the customer's carrier
-        alone (see `test_init_project_existing_carriers.py`), so the pair
-        can only be the customer's own — the helper still lists both."""
-        with tempfile.TemporaryDirectory() as tmp:
-            conf = ip.Path(tmp) / 'conf.d'
-            conf.mkdir()
-            (conf / '_defaults.yml').write_text('defaults: {}\n',
-                                                 encoding='utf-8')
-            files = ip._kustomize_carrier_files(['t-one'], conf)
-            assert files[:2] == ['_defaults.yaml', '_defaults.yml']
-
-    def test_a_skipped_defaults_carrier_is_listed_under_its_own_name(self):
+    def test_a_skipped_defaults_carrier_is_a_key_under_its_own_name(self):
         """#1942: `_defaults.yaml` is not written beside the customer's
-        `_defaults.yml`, so `files:` names the customer's carrier and never
+        `_defaults.yml`, so the shards carry the customer's carrier and never
         the file init did not write."""
         with tempfile.TemporaryDirectory() as tmp:
             conf = os.path.join(tmp, 'conf.d')
@@ -1168,64 +723,99 @@ class TestKustomizeBaseEnumeratesConfd:
                 fh.write('defaults:\n  mysql_connection_usage_percent: 80\n'
                          '  mysql_replication_lag: 30\n  mysql_threads_running: 50\n')
             ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
-            files = _kust_files(tmp)
-            assert files[0] == '_defaults.yml'
-            assert '_defaults.yaml' not in files
+            keys = _shard_keys(tmp)
+            assert '_defaults.yml' in keys
+            assert '_defaults.yaml' not in keys
             assert not os.path.exists(os.path.join(conf, '_defaults.yaml'))
+
+    def test_nested_files_ship_under_path_encoded_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sub = os.path.join(tmp, 'conf.d', 'team', 'eu')
+            os.makedirs(sub)
+            with open(os.path.join(sub, 't-deep.yaml'), 'w', encoding='utf-8') as fh:
+                fh.write('tenants:\n  t-deep: {}\n')
+            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
+            keys = _shard_keys(tmp)
+            assert {'team..eu..t-deep.yaml', '.da-confd-encoding'} <= keys
+
+    def test_a_tree_that_cannot_split_is_refused_before_any_write(self):
+        """A path that cannot be a ConfigMap key: refused by the plan, every
+        reason da-guard gives named, nothing written."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, 'conf.d')
+            os.makedirs(conf)
+            with open(os.path.join(conf, 'bad name.yaml'), 'w', encoding='utf-8') as fh:
+                fh.write('tenants:\n  t-bad: {}\n')
+            with pytest.raises(ValueError, match='bad name.yaml') as exc:
+                ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
+            assert 'confd-split' in str(exc.value)
+            assert sorted(os.listdir(tmp)) == ['conf.d']
+            assert os.listdir(conf) == ['bad name.yaml']
+
+    def test_the_helm_deploy_does_not_split_at_init(self):
+        """Control: helm commits no shards, so the same tree is not refused."""
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, 'conf.d')
+            os.makedirs(conf)
+            with open(os.path.join(conf, 'bad name.yaml'), 'w', encoding='utf-8') as fh:
+                fh.write('tenants:\n  t-bad: {}\n')
+            ip.run_init(dict(_KUST_CFG, tenants=['t-one'], deploy='helm'), tmp)
+            assert not os.path.exists(os.path.join(tmp, 'kustomize'))
+
+    def test_a_render_that_fails_after_the_writes_warns_and_keeps_rc(
+            self, capsys, monkeypatch):
+        """Any other failure of the split (the plan's check passed): the rest
+        of the tree is written, rendered/ is not, and the reason is named."""
+        monkeypatch.setattr(ip, '_render_kustomize_shards',
+                            lambda confd, ns: ({}, 'simulated da-guard failure'))
+        with tempfile.TemporaryDirectory() as tmp:
+            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
+            err = capsys.readouterr().err
+            assert 'could not be split into ConfigMap shards' in err, err
+            assert 'simulated da-guard failure' in err, err
+            assert not os.path.exists(os.path.join(tmp, 'kustomize', 'base', 'rendered'))
+            assert os.path.exists(os.path.join(tmp, 'kustomize', 'base', 'kustomization.yaml'))
 
 
 # ============================================================
 # ── 9. _gen_kustomize_overlay ──
 # ============================================================
 
-class TestKustomizeTreeTellsTheChartNotToOwnTheConfigMap:
-    """#1425: the kustomize tree builds `threshold-config` and no Deployment;
-    the chart that supplies the exporter renders a ConfigMap of the same name
-    unless `thresholdConfig.existingConfigMap` says someone else owns it. Both
-    places a customer reads must say so, in the namespace the tree uses."""
+class TestKustomizeTreeTellsHowToReRender:
+    """#4477: the customer re-splits conf.d after every change; the README and
+    the next steps both give the command, in the namespace the tree uses."""
 
-    _SET = '--set thresholdConfig.existingConfigMap=threshold-config'
-
-    def test_the_value_named_is_one_the_chart_declares(self):
-        values = yaml.safe_load(
-            (ip.Path(REPO_ROOT) / 'helm' / 'threshold-exporter'
-             / 'values.yaml').read_text(encoding='utf-8'))
-        assert 'existingConfigMap' in values['thresholdConfig']
-
-    def test_readme_says_to_mount_this_trees_configmap(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            ip.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
-            text = _readme_text(tmp)
-        assert self._SET in text
-        assert ip.THRESHOLD_EXPORTER_CHART in text
-        assert f'--version {ip.THRESHOLD_EXPORTER_CHART_VERSION}' in text
+    _CMD = 'da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered'
 
     def test_readme_names_the_trees_namespace_quoted(self):
-        """The README's helm line is pasted as is: it must carry the overlays'
-        namespace (not a placeholder), shell-quoted."""
         with tempfile.TemporaryDirectory() as tmp:
             ip.run_init(dict(_KUST_CFG, tenants=['t-one'], namespace='obs'), tmp)
             text = _readme_text(tmp)
-        assert ' -n obs ' in text and "<the overlays' namespace>" not in text
-        quoted = ip._gen_kustomize_base_readme(['_defaults.yaml'], 'my obs')
-        assert " -n 'my obs' " in quoted
+        assert f'{self._CMD} --namespace obs\n' in text
+        quoted = ip._gen_kustomize_base_readme('my obs')
+        assert f"{self._CMD} --namespace 'my obs'" in quoted
+
+    def test_readme_names_the_chart_it_pins(self):
+        text = ip._gen_kustomize_base_readme('monitoring')
+        assert ip.THRESHOLD_EXPORTER_CHART in text
+        assert f'version {ip.THRESHOLD_EXPORTER_CHART_VERSION}' in text
 
     def test_next_steps_name_the_trees_namespace(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = dict(_KUST_CFG, tenants=['t-one'], namespace='obs')
             created = ip.run_init(cfg, tmp)
             out = _summary_text(tmp, cfg, created)
-        lines = [ln for ln in out.splitlines() if self._SET in ln]
+        lines = [ln for ln in out.splitlines() if 'guard confd-split' in ln]
         assert len(lines) == 1, out
-        assert ' -n obs ' in lines[0]
+        assert lines[0].rstrip().endswith('--namespace obs'), lines[0]
 
     def test_helm_deploy_does_not_get_the_kustomize_step(self):
-        """Control: under --deploy helm the chart DOES own the ConfigMap."""
+        """Control: under --deploy helm the pipeline splits; nothing is committed."""
         with tempfile.TemporaryDirectory() as tmp:
             cfg = dict(_KUST_CFG, tenants=['t-one'], deploy='helm')
             created = ip.run_init(cfg, tmp)
             out = _summary_text(tmp, cfg, created)
-        assert 'existingConfigMap' not in out
+        assert 'kustomize/base/rendered' not in out
 
 
 class TestGenKustomizeOverlay:
@@ -2588,7 +2178,7 @@ class TestFileContentValidation:
             with open(base_path, 'r', encoding='utf-8') as f:
                 base = yaml.safe_load(f)
             assert base is not None
-            assert 'configMapGenerator' in base
+            assert base['resources'] == ['rendered/configmaps.yaml']
 
     def test_precommit_parses_as_yaml(self):
         """Generated pre-commit config is valid YAML."""
@@ -3349,8 +2939,14 @@ class TestCustomerDeliveredImagePins:
     # "the image can run the branch's commands". `vendor/kubectl-notreally:v1`
     # passes. Capability cannot be checked offline at all — see
     # `_MEASURED_UNUSABLE` for the one thing that CAN be pinned about it.
+    #
+    # #4477 (ADR-042): under either deploy the `apply` job is the chart's
+    # `helm upgrade` (kustomize too: the shard names change with conf.d, so
+    # the chart must be told them). The shards are written by `apply-shards`
+    # in the kubectl image, held by
+    # `test_the_shard_job_runs_kubectl_in_the_kubectl_image`.
     _IMAGE_IDENTITY = {
-        'kustomize': ('k8s', 'kubectl'),
+        'kustomize': ('helm',),
         'helm': ('helm',),
     }
 
@@ -3468,11 +3064,25 @@ class TestCustomerDeliveredImagePins:
     # runs. Used to check the image against the script rather than trusting
     # that both were derived from the same lookup.
     _SCRIPT_MARKER = {
-        # GitLab builds with the kubectl-embedded kustomize: the apply image
-        # (alpine/kubectl) ships no standalone `kustomize` binary.
-        'kustomize': 'kubectl kustomize',
-        'helm': 'helm upgrade',
+        # #4477: both `apply` jobs upgrade the chart; what tells the two
+        # deploys apart is the values file the shard names come from.
+        'kustomize': 'kustomize/base/rendered/values.yaml',
+        'helm': '.build/threshold-config/values.yaml',
     }
+
+    @pytest.mark.parametrize('deploy', ['kustomize', 'helm'])
+    def test_the_shard_job_runs_kubectl_in_the_kubectl_image(self, deploy):
+        """`apply-shards` writes the ConfigMaps with kubectl: its image must be
+        the declared kubectl pin, never one measured unusable."""
+        doc = self._pipeline(deploy)
+        job = doc['apply-shards']
+        name = job['image']['name']
+        assert name == '$' + ip._GITLAB_HELM_SHARD_IMAGE[0], name
+        ref = doc['variables'][name[1:]]
+        assert ref == ip._GITLAB_HELM_SHARD_IMAGE[1], ref
+        repo = self._repo_of(ref)
+        assert 'kubectl' in repo.lower() and repo not in self._MEASURED_UNUSABLE, repo
+        assert any(line.startswith('kubectl apply') for line in job['script']), job['script']
 
     @pytest.mark.parametrize('deploy', ['kustomize', 'helm'])
     def test_apply_image_matches_the_command_it_runs(self, deploy):
@@ -5336,13 +4946,14 @@ class TestRoundEightMutationSurvivors:
     # 移了一格——修的是類別，不是被點名的那一格。
     @pytest.mark.parametrize('lang,prereq_idx', [('en', 3), ('zh', 2)])
     @pytest.mark.parametrize('deploy,binary,secret,prereqs', [
-        ('kustomize', 'kubectl / kustomize', 'KUBECONFIG',
-         ('conf.d/ 已連結進 kustomize/base/',
-          'conf.d/ linked into kustomize/base/')),
         # The pin follows the sentence, and the zh/en halves are graded
         # separately (that is what this test exists for). #4477: conf.d deploys as ConfigMap shards, applied with kubectl and
         # listed to helm; what the target still needs is a chart that mounts
         # the list — the pinned one, until a release cuts one that does.
+        # Under kustomize too: its apply stage now upgrades the chart.
+        ('kustomize', 'kubectl / helm', 'KUBECONFIG',
+         ('pipeline 裡釘的 threshold-exporter chart',
+          'the threshold-exporter chart the pipeline pins')),
         ('helm', 'kubectl / helm', 'KUBECONFIG',
          ('pipeline 裡釘的 threshold-exporter chart',
           'the threshold-exporter chart the pipeline pins')),
@@ -5650,9 +5261,9 @@ def test_next_step_paths_work_where_init_was_run(lang, out, tmp_path):
         assert "--config-dir conf.d/" in validate[0], validate[0]
 
 
-def test_kustomize_and_restore_paths_are_prefixed_too(tmp_path):
-    """同一段摘要裡另外兩處路徑：kustomize 的符號連結步驟，以及覆寫警告的
-    `git checkout -- <conf.d>`（只在覆寫既有檔時印）。"""
+def test_kustomize_and_restore_paths_are_prefixed_too(tmp_path, da_guard_env):
+    """同一段摘要裡另外兩處路徑：kustomize 的重新切片指令（#4477），以及覆寫
+    警告的 `git checkout -- <conf.d>`（只在覆寫既有檔時印）。"""
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     (repo / "alerting" / "conf.d").mkdir(parents=True)
@@ -5661,10 +5272,12 @@ def test_kustomize_and_restore_paths_are_prefixed_too(tmp_path):
     # issue 1465: the pre-existing t1.yaml is not init's (no marker), so the
     # overwrite whose restore hint this measures needs --force.
     summary = _init_in(repo, "alerting", "en_US.UTF-8", "kustomize", "--force")
-    link = re.search(r"Create symlinks from (\S+) to (\S+)", summary)
-    assert link, summary
-    for p in link.groups():
-        assert (repo / p).is_dir(), f"{p} is not a directory from {repo}"
+    split = re.search(r"--config-dir (\S+) --out-dir (\S+) --namespace", summary)
+    assert split, summary
+    conf, rendered = split.groups()
+    assert (repo / conf).is_dir(), f"{conf} is not a directory from {repo}"
+    assert (repo / rendered / "configmaps.yaml").is_file(), (
+        f"{rendered} is not the rendered directory from {repo}")
     restore = re.search(r"git checkout -- (\S+?)\)", summary)
     assert restore, summary
     assert (repo / restore.group(1)).is_dir(), restore.group(1)
@@ -6164,20 +5777,21 @@ class TestStaleFiles:
         assert self._DROPPED <= self._files(out)
 
     # ── adversarial review of the stale handling ──
-    def test_kustomize_stops_listing_a_removed_tenant(self, tmp_path):
-        """The kustomize carriers come from the plan, read before the stale
-        tenant file was deleted; listing it pointed configMapGenerator and
-        the README's ln -s at a file that no longer exists."""
+    def test_kustomize_stops_listing_a_removed_tenant(self, tmp_path, da_guard_env):
+        """The kustomize carriers used to come from the plan, read before the
+        stale tenant file was deleted; listing it pointed configMapGenerator
+        at a file that no longer exists. #4477: the shards are the split of
+        conf.d after the deletion."""
         out = tmp_path / 'repo'
         base = ('--deploy', 'kustomize', '--ci', 'github', '--rule-packs', 'mariadb')
         assert self._cli(out, '--tenants', 'acme-a,acme-c', *base).returncode == 0
         run = self._cli(out, '--tenants', 'acme-a', *base, '--force')
         assert run.returncode == 0, run.stderr[-800:]
         assert not (out / 'conf.d' / 'acme-c.yaml').exists()
-        kbase = out / 'kustomize' / 'base'
-        assert 'acme-c' not in (kbase / 'kustomization.yaml').read_text(encoding='utf-8')
-        assert 'acme-c' not in (kbase / 'README.md').read_text(encoding='utf-8')
-        assert 'acme-a.yaml' in (kbase / 'kustomization.yaml').read_text(encoding='utf-8')
+        shards = (out / 'kustomize' / 'base' / 'rendered' / 'configmaps.yaml')
+        keys = {k for d in yaml.safe_load_all(shards.read_text(encoding='utf-8'))
+                if d for k in d['data']}
+        assert 'acme-c.yaml' not in keys and 'acme-a.yaml' in keys, keys
 
     def test_a_ledger_with_a_repeated_key_is_its_own_state(self, tmp_path):
         """#4111: `files:` written twice kept only the second ledger (PyYAML
