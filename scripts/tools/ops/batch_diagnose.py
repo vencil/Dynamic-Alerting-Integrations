@@ -178,6 +178,37 @@ def mounted_config_maps(deployment, volume=CONFIG_VOLUME):
     return names
 
 
+def decodes_mount(deployment, volume=CONFIG_VOLUME):
+    """Whether *deployment*'s exporter decodes the path-encoded mount: a
+    container mounting *volume* is passed a non-empty `-config-decode-dir`
+    (the chart does so only with `thresholdConfig.pathEncoded`).
+
+    #4477: without it the exporter refuses a mount carrying the marker key
+    (confdmount.RefuseEncodedRoot) instead of decoding it, so this tool must
+    not read one as the decoded tree either. Go's flag syntax: one or two
+    dashes, the value as the next argument or after `=`.
+    """
+    spec = (((deployment.get("spec") or {}).get("template") or {}).get("spec") or {})
+    for c in spec.get("containers") or []:
+        if not isinstance(c, dict) or not any(
+                isinstance(m, dict) and m.get("name") == volume
+                for m in c.get("volumeMounts") or []):
+            continue
+        argv = [a for a in (c.get("command") or []) + (c.get("args") or [])
+                if isinstance(a, str)]
+        for i, tok in enumerate(argv):
+            flag = tok[2:] if tok.startswith("--") else tok[1:] if tok.startswith("-") else None
+            if flag == "config-decode-dir":
+                value = argv[i + 1] if i + 1 < len(argv) else ""
+            elif flag is not None and flag.startswith("config-decode-dir="):
+                value = flag.split("=", 1)[1]
+            else:
+                continue
+            if value:
+                return True
+    return False
+
+
 def read_deployment(namespace, deployment):
     """*deployment* as the API serves it, None when it is not there;
     `KubectlError` when kubectl does not answer (#3349)."""
@@ -204,6 +235,13 @@ def read_mounted_files(namespace="monitoring", deployment="threshold-exporter"):
                                   f"{cm!r}, which Deployment {deployment!r} mounts together",
                                   reason="configmap_unreadable")
             files[key], owner[key] = body, cm
+    marker = _lib_parse_tree.CONFD_MARKER_KEY
+    if marker in files and not decodes_mount(doc):
+        raise CallerError(f"ConfigMap {owner[marker]!r} carries the path-encoding marker "
+                          f"{marker!r}, but Deployment {deployment!r} does not pass "
+                          "-config-decode-dir (chart value thresholdConfig.pathEncoded): "
+                          "threshold-exporter refuses this mount, so there is no tree "
+                          "to read the tenants from", reason="configmap_unreadable")
     return names, files
 
 

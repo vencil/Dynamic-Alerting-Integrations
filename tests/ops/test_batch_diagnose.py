@@ -59,15 +59,22 @@ def mock_run(monkeypatch, da_guard_env):
     return fake
 
 
-def _deployment(*sources, volume="config", name="threshold-exporter"):
+def _deployment(*sources, volume="config", name="threshold-exporter", decode=True):
     """An apps/v1 Deployment as `kubectl get -o json` serves it, mounting
     *sources* (ConfigMap names) as *volume*: one name is a `configMap`
-    volume, several a `projected` one — the chart's two shapes."""
+    volume, several a `projected` one — the chart's two shapes. *decode*:
+    the exporter container is passed `-config-decode-dir`, as the chart's
+    default (`thresholdConfig.pathEncoded`) does."""
     vol = ({"name": volume, "configMap": {"name": sources[0]}} if len(sources) == 1 else
            {"name": volume, "projected": {"sources": [
                {"configMap": {"name": n}} for n in sources]}})
+    args = ["-config-dir", "/etc/threshold-exporter/conf.d"]
+    if decode:
+        args += ["-config-decode-dir", "/var/run/threshold-exporter/conf.d"]
+    container = {"name": "threshold-exporter", "args": args,
+                 "volumeMounts": [{"name": volume, "mountPath": "/etc/threshold-exporter/conf.d"}]}
     return {"metadata": {"name": name},
-            "spec": {"template": {"spec": {"volumes": [vol]}}}}
+            "spec": {"template": {"spec": {"volumes": [vol], "containers": [container]}}}}
 
 
 @pytest.fixture(autouse=True)
@@ -1159,6 +1166,56 @@ class TestMountedConfigMaps:
         assert tenants == ["db-x"]
         assert without_builtin(chains["db-x"]["resolved"]) == {"cpu": 70}
         assert "WARNING" not in err.getvalue(), err.getvalue()
+
+    @staticmethod
+    def _encoded_shards(monkeypatch, doc):
+        monkeypatch.setattr(bd, "read_deployment", lambda namespace, deployment: doc)
+        shards = {"tc-a": {".da-confd-encoding": b"path-v1",
+                           "_defaults.yaml": _DEFAULTS.encode()},
+                  "tc-b": {"team-x..db-x.yaml": b"tenants:\n  db-x: {}\n"}}
+        monkeypatch.setattr(bd, "read_configmap_files",
+                            lambda namespace, configmap: shards[configmap])
+
+    def test_a_marker_the_deployment_does_not_decode_is_refused(self, monkeypatch):
+        """`thresholdConfig.pathEncoded=false` passes no -config-decode-dir,
+        and the exporter then refuses a mount carrying the marker
+        (confdmount.RefuseEncodedRoot): there is no tree to diagnose, and
+        reading the decoded one would report tenants the exporter serves
+        nothing for."""
+        self._encoded_shards(monkeypatch, _deployment("tc-a", "tc-b", decode=False))
+        with pytest.raises(bd.CallerError, match="ConfigMap 'tc-a' carries the "
+                                                 "path-encoding marker") as exc:
+            bd.read_mounted_files()
+        assert exc.value.reason == "configmap_unreadable"
+        assert "-config-decode-dir" in str(exc.value)
+
+    def test_a_marker_the_deployment_decodes_is_read(self, monkeypatch):
+        """Control for the test above: the same shards, decoding on."""
+        self._encoded_shards(monkeypatch, _deployment("tc-a", "tc-b"))
+        _, files = bd.read_mounted_files()
+        assert ".da-confd-encoding" in files
+
+    @pytest.mark.parametrize("args, want", [
+        (["-config-decode-dir", "/d"], True),
+        (["--config-decode-dir", "/d"], True),
+        (["-config-decode-dir=/d"], True),
+        (["--config-decode-dir=/d"], True),
+        (["-config-decode-dir="], False),
+        (["-config-decode-dir"], False),
+        (["-config-dir", "/etc"], False),
+        (["-config-decode-dirx", "/d"], False),
+    ], ids=["one-dash", "two-dash", "eq", "two-dash-eq", "empty-eq", "no-value",
+            "absent", "other-flag"])
+    def test_decoding_is_read_as_go_flags_parse_it(self, args, want):
+        doc = _deployment("c", decode=False)
+        doc["spec"]["template"]["spec"]["containers"][0]["args"] = args
+        assert bd.decodes_mount(doc) is want
+
+    def test_only_a_container_mounting_the_volume_counts(self):
+        doc = _deployment("c", decode=False)
+        doc["spec"]["template"]["spec"]["containers"].append(
+            {"name": "sidecar", "args": ["-config-decode-dir", "/d"]})
+        assert bd.decodes_mount(doc) is False
 
     def test_an_optional_source_is_refused(self):
         doc = _deployment("tc-a", "tc-b")

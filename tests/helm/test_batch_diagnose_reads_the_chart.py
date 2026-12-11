@@ -6,7 +6,8 @@ item 8), not by a fixed name or by the shards' label. That volume's name and
 shape are the chart's (`threshold-exporter.configSource`), so this renders
 the chart in both of its shapes — the single ConfigMap and the projected
 shards — and runs the tool's own reader on the rendered Deployment: a rename
-of the volume, or a new shape, fails here instead of in an operator's run.
+of the volume or of `-config-decode-dir`, or a new shape, fails here instead
+of in an operator's run.
 """
 from __future__ import annotations
 
@@ -45,12 +46,17 @@ def _deployment(*sets: str) -> dict:
 
 
 @_needs_helm
-@pytest.mark.parametrize("sets, want", [
-    ((), ["threshold-config"]),
-    (("thresholdConfig.pathEncoded=false",), ["threshold-config"]),
-    (("thresholdConfig.existingConfigMap=my-conf",), ["my-conf"]),
+@pytest.mark.parametrize("sets, want, decodes", [
+    ((), ["threshold-config"], True),
+    (("thresholdConfig.pathEncoded=false",), ["threshold-config"], False),
+    (("thresholdConfig.existingConfigMap=my-conf",), ["my-conf"], True),
     (("thresholdConfig.configMaps={threshold-config-aaa,threshold-config-bbb}",),
-     ["threshold-config-aaa", "threshold-config-bbb"]),
+     ["threshold-config-aaa", "threshold-config-bbb"], True),
 ], ids=["single", "single-flat", "existing", "shards"])
-def test_the_reader_names_what_the_chart_mounts(sets, want) -> None:
-    assert bd.mounted_config_maps(_deployment(*sets)) == want
+def test_the_reader_names_what_the_chart_mounts(sets, want, decodes) -> None:
+    """The ConfigMaps, and whether the exporter decodes them: a marker on a
+    mount the exporter does not decode is refused by the exporter, so the
+    tool must see the same `-config-decode-dir` the chart passes."""
+    doc = _deployment(*sets)
+    assert bd.mounted_config_maps(doc) == want
+    assert bd.decodes_mount(doc) is decodes
