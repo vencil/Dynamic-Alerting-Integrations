@@ -138,6 +138,12 @@ _REPO_ROOT = Path(_THIS_DIR).resolve().parents[2]
 TRIVY_PIN_FILE = _REPO_ROOT / ".devcontainer" / "install-trivy.sh"
 _TRIVY_PIN = re.compile(r"^TRIVY_VERSION=(\S+)\s*$", re.MULTILINE)
 _SCAN_TIMEOUT = 1800.0
+#: The platforms every image we release is built for — release.yaml's
+#: `platforms:` on each build, held equal to this by
+#: tests/ops/test_nightly_scan_platforms.py. A deployment of ours runs only
+#: where our own images run, so these are also the platforms the nightly scan
+#: covers for the third-party and customer-delivered images (#4657).
+PLATFORMS: Tuple[str, ...] = ("linux/amd64", "linux/arm64")
 #: An index entry with this os is an attestation (provenance / SBOM), not an image.
 _ATTESTATION_OS = "unknown"
 #: Removed from trivy's environment besides every TRIVY_*: with no docker
@@ -201,6 +207,13 @@ def platform_targets(image: str, digest: str, timeout: float) -> List[Tuple[Opti
     found = repo.manifest(digest)
     if found is None:
         raise CallerError(f"{image}@{digest} is not in the registry — nothing to scan")
+    return targets_of(image, found)
+
+
+def targets_of(image: str, found: "immutable.registry.Manifest") -> List[Tuple[Optional[str], str]]:
+    """platform_targets for a manifest already read (the nightly scan reads
+    it once, with its own credentials: scan_image_platforms.py, #4657)."""
+    digest = found.digest
     if found.media_type in immutable.IMAGE_TYPES:
         return [(None, digest)]
     if found.media_type not in immutable.INDEX_TYPES:

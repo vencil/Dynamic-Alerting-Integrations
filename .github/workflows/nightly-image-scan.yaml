@@ -56,7 +56,8 @@ name: Nightly Image CVE Scan
 # envoy, oauth2-proxy, prom-label-proxy, python, mariadb, mysqld-exporter, grafana,
 # prometheus, alertmanager, kube-state-metrics, prometheus-config-reloader, alpine/git,
 # busybox) are NOT
-# built here — the scan-thirdparty job pulls each ref and Trivy-scans it directly. They
+# built here — the scan-thirdparty job Trivy-scans each ref from its registry, every
+# platform we ship, each by its own digest (#4657). They
 # had ZERO automated CVE detection before #902 (PR/release/this job's build path
 # all scan only self-built images). Keep each ref in sync with the chart values /
 # k8s manifest it deploys from.
@@ -233,7 +234,7 @@ jobs:
       matrix:
         # Third-party upstream images our charts / k8s manifests PULL (not build),
         # plus the two the try-local demo stack alone pulls (#1337).
-        # Trivy pulls each ref and scans it directly — these had ZERO automated CVE
+        # Each ref is scanned from its registry, per platform (#4657) — these had ZERO automated CVE
         # detection before #902. Keep each ref in sync with the source-of-truth file
         # noted alongside it.
         #
@@ -325,36 +326,33 @@ jobs:
       # for scripts/ops/summarize_trivy_cve.sh
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      # No build: Trivy pulls the upstream ref and scans it directly. SAME contract
-      # as the scan job (CRITICAL,HIGH + ignore-unfixed, exit-code 0 — capture,
-      # don't gate; the report job decides on alerting).
-      - name: Trivy scan (JSON)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          # Trivy binary pinned (the action's own default moves with every
-          # action bump). Same version as Makefile TRIVY_VERSION and
-          # .devcontainer/install-trivy.sh — tests/shared/test_toolchain_pin_parity.py.
-          version: v0.74.0
-          image-ref: ${{ matrix.ref }}
-          format: json
-          output: trivy-${{ matrix.name }}.json
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: 0
-          # ONE register in this bucket (#1243): mariadb's bundled gosu, whose Go
-          # stdlib findings no mariadb tag clears and whose vulnerable code is
-          # not in the binary (evidence beside the register). Scoped by
-          # `paths:` to usr/local/bin/gosu, so the image's base-OS findings
-          # still report. Empty → no-op for every other third-party image.
-          trivyignores: ${{ matrix.name == 'mariadb' && '.github/trivy-waivers/mariadb/.trivyignore.yaml' || '' }}
+      # Trivy for the per-platform scan below: sha256-pinned, and the scan
+      # refuses any other version.
+      - name: Install Trivy (pinned)
+        run: bash .devcontainer/install-trivy.sh
+
+      # No build: the upstream ref is scanned where it is published. Not by
+      # handing Trivy the ref: Trivy given a multi-platform index scans ONE
+      # platform (the runner's, amd64), so arm64 was in no scan (#4657, the
+      # #3898 hole in this bucket). The tool runs the release scan's own code
+      # on every platform we ship (release_publish.PLATFORMS), each by its own
+      # digest with a report that proves it, and the same filter as the
+      # release gate (CRITICAL,HIGH + ignore-unfixed). Capture, don't gate:
+      # findings are rc 0, only an unprovable scan fails the step. The waiver
+      # register is the tool's choice, not this file's: .github/trivy-waivers/
+      # <matrix name>/ when it exists (mariadb's bundled gosu, #1243 — scoped
+      # by `paths:`, so the base-OS findings still report).
+      - name: Trivy scan (every platform we ship)
+        env:
+          REF: ${{ matrix.ref }}
+          NAME: ${{ matrix.name }}
+        run: python3 -X utf8 scripts/tools/dx/scan_image_platforms.py --ref "$REF" --name "$NAME" --bucket thirdparty --out "trivy-$NAME"
 
       - name: Summarize findings
         env:
           TRIVY_ALLOW_NO_INVENTORY: ${{ matrix.no_inventory && 'true' || '' }}
-          # The same expression as the Trivy step's `trivyignores:` (equality
-          # pinned by the drift guard), so the report names what was waived.
-          TRIVY_WAIVER_REGISTER: ${{ matrix.name == 'mariadb' && '.github/trivy-waivers/mariadb/.trivyignore.yaml' || '' }}
-        run: bash scripts/ops/summarize_trivy_cve.sh '${{ matrix.name }}'
+        # The register the scan applied is in the directory's scan.json.
+        run: bash scripts/ops/summarize_trivy_cve.sh '${{ matrix.name }}' 'trivy-${{ matrix.name }}'
 
       - name: Upload fragment
         if: always()
@@ -474,28 +472,26 @@ jobs:
       # for scripts/ops/summarize_trivy_cve.sh
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      # SAME contract as the other two scan jobs (CRITICAL,HIGH + ignore-unfixed,
-      # exit-code 0 — capture, don't gate). No trivyignores, on purpose: this
-      # bucket reports what the customer is holding, so a finding in a published
-      # image stays listed (delivered-da-tools included, bundled amtool and all)
-      # until a release replaces that image. The per-image registers apply to the
-      # self-built bucket and the release gate only.
-      - name: Trivy scan (JSON)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          # Trivy binary pinned (the action's own default moves with every
-          # action bump). Same version as Makefile TRIVY_VERSION and
-          # .devcontainer/install-trivy.sh — tests/shared/test_toolchain_pin_parity.py.
-          version: v0.74.0
-          image-ref: ${{ matrix.ref }}
-          format: json
-          output: trivy-${{ matrix.name }}.json
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: 0
+      # Trivy for the per-platform scan below: sha256-pinned, and the scan
+      # refuses any other version.
+      - name: Install Trivy (pinned)
+        run: bash .devcontainer/install-trivy.sh
+
+      # The same per-platform scan as scan-thirdparty (#4657): every platform
+      # we ship, each by its own digest, the release gate's filter, capture
+      # don't gate. Bucket `delivered` applies NO waiver register, on purpose
+      # and by the tool, not this file: this bucket reports what the customer
+      # is holding, so a finding in a published image stays listed
+      # (delivered-da-tools included, bundled amtool and all) until a release
+      # replaces that image.
+      - name: Trivy scan (every platform we ship)
+        env:
+          REF: ${{ matrix.ref }}
+          NAME: ${{ matrix.name }}
+        run: python3 -X utf8 scripts/tools/dx/scan_image_platforms.py --ref "$REF" --name "$NAME" --bucket delivered --out "trivy-$NAME"
 
       - name: Summarize findings
-        run: bash scripts/ops/summarize_trivy_cve.sh '${{ matrix.name }}'
+        run: bash scripts/ops/summarize_trivy_cve.sh '${{ matrix.name }}' 'trivy-${{ matrix.name }}'
 
       # `dl-` prefix: a THIRD artifact namespace, disjoint from `sb-` and `tp-`,
       # so the report job's three download patterns cannot cross-match.

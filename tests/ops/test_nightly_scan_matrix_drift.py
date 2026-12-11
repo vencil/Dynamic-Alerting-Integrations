@@ -1366,12 +1366,65 @@ def test_label_naming_is_exact_and_family_agnostic() -> None:
 # job -> (what its Trivy step must scan, why it differs).
 # Derived from what each bucket's matrix carries, not copied from the workflow:
 # `scan` builds images locally and tags them, the other two scan published refs.
-_SCAN_TARGETS = {
+_TRIVY_ACTION_TARGETS = {
     "scan": "local-scan/${{ matrix.name }}:nightly",
-    "scan-thirdparty": "${{ matrix.ref }}",
-    "scan-delivered": "${{ matrix.ref }}",
 }
+# The buckets that scan a ref from its registry do it per platform (#4657):
+# not through trivy-action, whose single multi-platform ref Trivy reads as
+# the runner's platform only. The step is pinned whole — env, run and nothing
+# else — because everything that decides the scan lives in the tool:
+# platforms, filter, trivy version, waiver register (by bucket), and the
+# proof each report has to carry (tests/dx/test_scan_image_platforms.py).
+_PLATFORM_SCAN_TOOL = "scripts/tools/dx/scan_image_platforms.py"
+_PLATFORM_SCAN_BUCKETS = {"scan-thirdparty": "thirdparty", "scan-delivered": "delivered"}
+
+
+def _platform_scan_step(bucket: str) -> dict:
+    return {
+        "name": "Trivy scan (every platform we ship)",
+        "env": {"REF": "${{ matrix.ref }}", "NAME": "${{ matrix.name }}"},
+        "run": (f'python3 -X utf8 {_PLATFORM_SCAN_TOOL} --ref "$REF" --name "$NAME" '
+                f'--bucket {bucket} --out "trivy-$NAME"'),
+    }
+
+
+def test_the_registry_buckets_scan_every_platform_of_their_own_matrix_ref() -> None:
+    """The scan step of each registry bucket IS the pinned step, and the
+    summarizer reads the directory that step wrote (#4657).
+
+    The ref and the name come from the matrix through env (the scan cannot be
+    of a literal), the bucket picks the waiver policy (`delivered` applies
+    none), and the summarizer is handed the scan directory: it reads every
+    platform's report and the register scan.json says was applied, so the
+    report cannot name a register other than the one the scan used.
+    """
+    wf = _nightly()
+    for job_name, bucket in _PLATFORM_SCAN_BUCKETS.items():
+        steps = wf["jobs"][job_name].get("steps") or []
+        assert not [s for s in steps if "trivy-action" in str(s.get("uses", ""))], (
+            f"{job_name} uses trivy-action again: Trivy given the multi-platform "
+            "ref scans amd64 only (#4657)")
+        scans = [s for s in steps if _PLATFORM_SCAN_TOOL in str(s.get("run", ""))]
+        assert scans == [_platform_scan_step(bucket)], (
+            f"{job_name}'s scan step is {scans!r}, not exactly "
+            f"{_platform_scan_step(bucket)!r}. Any other key (`if:`, "
+            "`continue-on-error:`, more env) or argument changes what is scanned "
+            "or whether a failure shows; argue it here first.")
+        names = [s.get("name") for s in steps]
+        installs = [s for s in steps if s.get("run") == "bash .devcontainer/install-trivy.sh"]
+        assert len(installs) == 1 and names.index(installs[0]["name"]) < names.index(scans[0]["name"]), (
+            f"{job_name} must install the pinned Trivy once, before the scan")
+        summ = [s for s in steps if "summarize_trivy_cve.sh" in str(s.get("run", ""))]
+        assert len(summ) == 1 and summ[0]["run"] == (
+            "bash scripts/ops/summarize_trivy_cve.sh '${{ matrix.name }}' "
+            "'trivy-${{ matrix.name }}'"), (
+            f"{job_name}'s summarizer is {summ!r}; it must read the scan directory, "
+            "or the per-platform reports are written and never counted")
+        assert "TRIVY_WAIVER_REGISTER" not in (summ[0].get("env") or {}), (
+            f"{job_name}: the register comes from scan.json; the summarizer refuses both")
 _FRAG_PREFIXES = {"scan": "sb", "scan-thirdparty": "tp", "scan-delivered": "dl"}
+#: Every scan bucket (job name), however it scans.
+_BUCKETS = tuple(_FRAG_PREFIXES)
 
 
 def _nightly() -> dict:
@@ -1401,7 +1454,7 @@ def test_every_scan_job_actually_scans_its_own_matrix() -> None:
     added would leave the same defect in the sibling it was copied from.
     """
     wf = _nightly()
-    for job_name, expected in _SCAN_TARGETS.items():
+    for job_name, expected in _TRIVY_ACTION_TARGETS.items():
         job = wf["jobs"][job_name]
         trivy = [
             s for s in (job.get("steps") or [])
@@ -1607,9 +1660,10 @@ def test_summarizer_names_the_register_its_trivy_step_applied() -> None:
             f"is told TRIVY_WAIVER_REGISTER {named!r}; they must be the same "
             "expression, or waived findings disappear from the report unannounced")
         checked.append((job_name, bool(applied)))
-    assert sum(1 for _, has in checked if has) >= 2, (
-        f"anti-vacuity: expected the self-built and third-party buckets to apply a "
-        f"register, saw {checked}")
+    # The third-party register is applied by the per-platform scan and named
+    # in its scan.json (#4657); only the self-built bucket pairs the two here.
+    assert sum(1 for _, has in checked if has) >= 1, (
+        f"anti-vacuity: expected the self-built bucket to apply a register, saw {checked}")
 
 
 def test_summarizer_waiver_count_equals_a_yaml_parse_of_each_register(tmp_path) -> None:
@@ -2379,7 +2433,7 @@ def test_the_report_job_waits_for_every_bucket() -> None:
     report = _nightly()["jobs"]["report"]
     needs = report.get("needs") or []
     needs = [needs] if isinstance(needs, str) else list(needs)
-    missing = sorted(set(_SCAN_TARGETS) - set(needs))
+    missing = sorted(set(_BUCKETS) - set(needs))
     assert not missing, (
         f"`report` does not declare needs on {missing} (needs: {needs}). Every "
         "bucket whose fragments it downloads has to be a dependency, or it "
@@ -2408,8 +2462,6 @@ _TRIVY_NEUTRAL_KEYS = NEUTRAL_KEYS  # SSOT: tests/_trivy_contract.py (#3870)
 # an entry appearing there is a finding, not config.
 _TRIVY_EXTRA_ALLOWED: dict[str, frozenset[str]] = {
     "scan": frozenset({"trivyignores"}),
-    "scan-thirdparty": frozenset({"trivyignores"}),
-    "scan-delivered": frozenset(),
 }
 
 
@@ -2608,7 +2660,7 @@ def test_the_three_buckets_cannot_collect_each_others_fragments() -> None:
     """
     wf = _nightly()
     uploads, downloads = {}, {}
-    for job_name in _SCAN_TARGETS:
+    for job_name in _BUCKETS:
         for step in (wf["jobs"][job_name].get("steps") or []):
             if "upload-artifact" in str(step.get("uses", "")):
                 uploads[job_name] = str((step.get("with") or {}).get("name", ""))
@@ -2617,11 +2669,11 @@ def test_the_three_buckets_cannot_collect_each_others_fragments() -> None:
         if pat:
             downloads[str((step.get("with") or {}).get("path", "")) or pat] = pat
 
-    assert len(uploads) == len(_SCAN_TARGETS), (
+    assert len(uploads) == len(_BUCKETS), (
         f"only found uploads for {sorted(uploads)} — expected one per bucket"
     )
-    assert len(downloads) == len(_SCAN_TARGETS), (
-        f"expected {len(_SCAN_TARGETS)} download patterns in `report`, found "
+    assert len(downloads) == len(_BUCKETS), (
+        f"expected {len(_BUCKETS)} download patterns in `report`, found "
         f"{len(downloads)}: {downloads}"
     )
     for job_name, name in uploads.items():
