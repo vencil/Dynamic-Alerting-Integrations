@@ -52,7 +52,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import sys
@@ -64,7 +63,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR  # noqa: E402
-from _lib_exitcodes import ToolArgumentParser  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser, json_file_text  # noqa: E402
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 import release_publish as rp  # noqa: E402
@@ -165,7 +164,7 @@ def scan(ref: str, name: str, bucket: str, out: Path, timeout: float) -> Dict[st
     summary = {"ref": ref, "index": found.digest,
                "register": register.as_posix() if register else None, "platforms": platforms}
     # Last: its presence says every platform above was scanned and proven.
-    write_operator_output(str(out / "scan.json"), json.dumps(summary, indent=2) + "\n", flag="--out")
+    write_operator_output(str(out / "scan.json"), json_file_text(summary, flag="--out"), flag="--out")
     return summary
 
 
