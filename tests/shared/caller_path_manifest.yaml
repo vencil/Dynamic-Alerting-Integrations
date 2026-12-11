@@ -44,6 +44,7 @@ commands:
     "--prometheus": url
     "--tenant": not_path
   batch-diagnose:
+    "--deployment": not_path
     "--namespace": not_path
     "--output": output
     "--prometheus": url
