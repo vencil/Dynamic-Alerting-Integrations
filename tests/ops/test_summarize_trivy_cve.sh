@@ -208,4 +208,12 @@ if TRIVY_ALLOW_NO_INVENTORY=true bash "$SCRIPT" imgH scanH >/dev/null 2>&1; then
 fi
 echo "ok: case17 (no inventory: all platforms or abort)"
 
+# --- Case 18: a CVE whose severity differs across platforms → reported at the highest ---
+mkdir -p scanJ
+jq '.Results[0].Vulnerabilities[0].Severity = "CRITICAL"' scanD/linux-arm64.json > scanJ/linux-arm64.json
+cp scanD/linux-amd64.json scanD/scan.json scanJ/
+WAIVER_TODAY=2026-12-11 bash "$SCRIPT" imgJ scanJ >/dev/null
+grep -qF '| CRITICAL | CVE-2026-1111 | libfoo 1.0 → 1.1 | all |' frag-imgJ.txt || fail "case18 severity not the highest across platforms"
+echo "ok: case18 (severity across platforms: the highest)"
+
 echo "PASS: all summarize_trivy_cve.sh cases"

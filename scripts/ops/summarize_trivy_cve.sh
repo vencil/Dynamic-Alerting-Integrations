@@ -112,7 +112,10 @@ done
 RAW="$(jq -r --argjson n "${#JSONS[@]}" '
   group_by(.id)[]
   | (map(.p) | unique) as $ps
-  | "\(.[0].s)|\(.[0].id)|\(.[0].pkg)|\(if ($ps | length) == $n then "all" else ($ps | join(", ")) end)"
+  # A severity the platforms disagree on is reported at its highest: a CVE
+  # CRITICAL on one platform is not shown as HIGH because another came first.
+  | (if any(.[]; .s == "CRITICAL") then "CRITICAL" else .[0].s end) as $s
+  | "\($s)|\(.[0].id)|\(.[0].pkg)|\(if ($ps | length) == $n then "all" else ($ps | join(", ")) end)"
 ' <<< "$ALL")"
 if [ -n "$RAW" ]; then mapfile -t LINES <<< "$RAW"; else LINES=(); fi
 COUNT="${#LINES[@]}"

@@ -3006,6 +3006,17 @@ NO_ROW: dict[Key, str] = {
         "sentinel that cannot be written skips that run / degrades to "
         "not-cached, named; a cached file that is a FIFO or not UTF-8 is "
         "skipped, named, not a hang or an internal error.",
+    ("dx/scan_image_platforms.py", "--out"):
+        "#4657. A clean run needs a registry (the image index, read over "
+        "HTTPS) and the pinned trivy pulling each platform; this suite is "
+        "offline. The tool's own writes there are the directory "
+        "(ensure_dir, flag --out), one report per platform and scan.json "
+        "last (write_operator_output, flag --out). What speaks for them: "
+        "tests/dx/test_scan_image_platforms.py — a --out that cannot be a "
+        "directory is rc 2, one line naming the flag, before the registry "
+        "is asked; a non-empty one is refused the same way; a report that "
+        "proves nothing leaves no scan.json; the summarizer reads the "
+        "directory a faked run writes.",
     ("dx/generate_rulepack_derived.py", "--rule-packs-dir"):
         "#3981, fifth batch. The flag names the INPUT directory, whose packs "
         "the tool rewrites in place: a row's bad-path shapes (a missing "
@@ -3088,7 +3099,7 @@ NO_ROW: dict[Key, str] = {
         "`test_a_timings_file_that_cannot_be_written_names_the_flag` (the file "
         "write, with gh stubbed out).",
 }
-_NO_ROW_CEILING = 10
+_NO_ROW_CEILING = 11
 
 
 def test_every_flag_named_at_a_writer_has_a_row():

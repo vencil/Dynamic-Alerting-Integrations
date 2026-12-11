@@ -44,9 +44,12 @@ that is not X. Its contract is narrower than :func:`resolve`'s:
   :class:`Credentials` (with GITHUB_TOKEN, ghcr.io answers a repository it does
   not have with token 200 and manifest 404 ``MANIFEST_UNKNOWN`` — measured
   2026-11-13, Actions run 43448765258). Those are sent only after the
-  anonymous attempt is refused, only as HTTP Basic to the registry's own
-  token service (a realm on another host is refused, not followed), so a
-  reply that a public repository gives anonymously stays the measured one;
+  anonymous attempt is refused (unless the caller asks ``credentials_first``:
+  Docker Hub counts an anonymous manifest GET against a per-IP limit, #4657),
+  only as HTTP Basic to the registry's own token service or the one host
+  TOKEN_SERVICE_HOSTS names for it (any other realm host is refused, not
+  followed), so a reply that a public repository gives anonymously stays the
+  measured one;
 * everything else — a 5xx, a 429, no connection, a body that is not what was
   asked for, bytes whose digest differs — is :class:`NoAnswer`.
 """
@@ -84,6 +87,13 @@ DOCKER_HUB = "registry-1.docker.io"
 #: Names a ref may give Docker Hub by; all are asked at DOCKER_HUB, and a
 #: single-component name under any of them is under ``library/``.
 DOCKER_HUB_ALIASES = frozenset({"docker.io", "index.docker.io", DOCKER_HUB})
+#: A registry whose token service is on another host, and that host: the
+#: one place credentials may go besides the registry's own host. Docker Hub
+#: answers registry-1.docker.io's challenge with realm auth.docker.io, so
+#: without this entry credentials can never be used there (#4657). A fixed
+#: pair, not "whatever realm the challenge names": a challenge is the
+#: registry's word, and a realm it names on a third host is still refused.
+TOKEN_SERVICE_HOSTS = {DOCKER_HUB: "auth.docker.io"}
 
 #: A digest as the OCI image spec writes it: ``<algorithm>:<encoded>``.
 _DIGEST = re.compile(r"[a-z0-9]+(?:[.+_-][a-z0-9]+)*:[a-zA-Z0-9=_-]+")
@@ -389,9 +399,14 @@ class Repository:
 
     def __init__(self, host: str, repository: str, *, timeout: float,
                  transport: Transport = _urllib_transport,
-                 credentials: Optional[Credentials] = None) -> None:
+                 credentials: Optional[Credentials] = None,
+                 credentials_first: bool = False) -> None:
         self.host, self.repository, self.timeout = host, repository, timeout
         self.transport, self.credentials = transport, credentials
+        # credentials_first: skip the anonymous token. Where an anonymous read
+        # is counted against a per-IP limit (Docker Hub; #4657), a read with
+        # credentials the caller holds anyway is the one to make.
+        self.credentials_first = credentials_first and credentials is not None
         self._token: Optional[str] = None
         self._challenge: Optional[dict] = None
         self._anonymous_tried = self._credentials_used = False
@@ -408,10 +423,12 @@ class Repository:
     def _credential_token(self) -> str:
         challenge = self._challenge or {}
         realm = challenge.get("realm") or ""
+        own = self.host.split(":", 1)[0]
         if urllib.parse.urlsplit(realm).scheme != "https" \
-                or urllib.parse.urlsplit(realm).hostname != self.host.split(":", 1)[0]:
+                or urllib.parse.urlsplit(realm).hostname not in {own, TOKEN_SERVICE_HOSTS.get(own)}:
             raise NoAnswer(f"refusing to send credentials to the token service {peer_text(realm) or '<none>'}: "
-                           f"not https on the registry's own host {self.host}")
+                           f"not https on the registry's own host {self.host}"
+                           + (f" or {TOKEN_SERVICE_HOSTS[own]}" if own in TOKEN_SERVICE_HOSTS else ""))
         query = {"scope": challenge.get("scope") or f"repository:{self.repository}:pull"}
         if challenge.get("service"):
             query["service"] = challenge["service"]
@@ -441,7 +458,7 @@ class Repository:
                 self._challenge = _bearer_challenge(reply) or self._challenge
             if status not in (401, 403) or self._challenge is None:
                 return status, reply, body
-            if not self._anonymous_tried:
+            if not self._anonymous_tried and not self.credentials_first:
                 self._anonymous_tried = True
                 token = _anonymous_token(self._challenge, self.repository, self.timeout,
                                          self.transport)

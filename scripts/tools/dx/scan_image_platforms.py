@@ -37,9 +37,13 @@ file exists; bucket `delivered` reads none, ever — it reports what a customer
 holds, waived or not. scan.json names the register applied, so the summary
 names exactly the register the scan used.
 
-The index is read anonymously (one manifest GET; on Docker Hub that counts
-against the anonymous pull limit, and a refusal is rc 2, never a pass). trivy
-pulls the platform images with docker's login.
+Docker Hub counts every manifest GET against a pull limit, per IP when
+anonymous — and runners share IPs. So on Docker Hub the index is read with
+$DOCKERHUB_USERNAME / $DOCKERHUB_TOKEN when both are set (the same account
+the workflow's docker login uses; credentials first, sent only to Docker
+Hub's own token service), anonymously otherwise (a fork). Any other registry
+is read anonymously. A refusal or a 429 is rc 2, never a pass. trivy pulls
+the platform images with docker's login.
 
 Exit codes
     0  every platform scanned and proven (with or without findings)
@@ -51,7 +55,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -65,6 +68,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 import release_publish as rp  # noqa: E402
+from _lib_output import OutputWriteError, ensure_dir, write_operator_output  # noqa: E402
 
 immutable = rp.immutable
 registry = immutable.registry
@@ -76,6 +80,24 @@ BUCKETS = ("thirdparty", "delivered")
 #: matrix name that owns it.
 WAIVER_ROOT = Path(".github") / "trivy-waivers"
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
+
+
+def repository(ref: str, timeout: float) -> Tuple["registry.Repository", str]:
+    """(Repository, reference) for *ref*: Docker Hub with the Docker Hub
+    account when one is given, credentials first; anything else anonymous."""
+    user = os.environ.get("DOCKERHUB_USERNAME", "")
+    token = os.environ.get("DOCKERHUB_TOKEN", "")
+    if bool(user) != bool(token):
+        raise CallerError("set both DOCKERHUB_USERNAME and DOCKERHUB_TOKEN, or neither")
+    kwargs = {"transport": immutable.TRANSPORT} if immutable.TRANSPORT is not None else {}
+    try:
+        repo, reference = registry.Repository.of(ref, timeout=timeout, **kwargs)
+    except registry.InvalidRef as exc:
+        raise CallerError(str(exc)) from exc
+    if user and repo.host == registry.DOCKER_HUB:
+        repo.credentials = registry.Credentials(user, token)
+        repo.credentials_first = True
+    return repo, reference
 
 
 def image_of(ref: str) -> str:
@@ -115,9 +137,12 @@ def scan(ref: str, name: str, bucket: str, out: Path, timeout: float) -> Dict[st
         raise CallerError(f"--bucket {bucket!r} is not one of {', '.join(BUCKETS)}")
     if not _NAME.fullmatch(name):
         raise CallerError(f"--name {name!r} is not a matrix name ([a-z0-9-])")
-    # check_release_immutable.repository: its TRANSPORT seam, and no
-    # credentials unless $REGISTRY_* are set (the nightly sets none).
-    repo, reference = immutable.repository(ref, timeout)
+    # The output directory first: a --out that cannot hold the reports is
+    # refused before a registry is asked or a scanner run.
+    ensure_dir(out, flag="--out")
+    if any(out.iterdir()):
+        raise CallerError(f"{out} is not empty — a report left from another run could be read as this one")
+    repo, reference = repository(ref, timeout)
     found = repo.manifest(reference)
     if found is None:
         raise CallerError(f"{ref} does not resolve — nothing to scan")
@@ -125,9 +150,6 @@ def scan(ref: str, name: str, bucket: str, out: Path, timeout: float) -> Dict[st
     picked = pick(ref, rp.targets_of(image, found))
     register = register_for(bucket, name)
     ignore = rp._REPO_ROOT / register if register else None
-    out.mkdir(parents=True, exist_ok=True)
-    if any(out.iterdir()):
-        raise CallerError(f"{out} is not empty — a report left from another run could be read as this one")
     platforms = []
     with tempfile.TemporaryDirectory(prefix="nightly-scan-") as workdir:
         version = rp._check_trivy_version(workdir)
@@ -136,13 +158,14 @@ def scan(ref: str, name: str, bucket: str, out: Path, timeout: float) -> Dict[st
         for platform, digest in picked:
             findings = rp.scan_platform(image, platform, digest, workdir, ignore)
             report = "-".join(platform.split("/")[:2]) + ".json"
-            shutil.copyfile(Path(workdir) / f"{digest.split(':', 1)[1]}.json", out / report)
+            proof = Path(workdir) / f"{digest.split(':', 1)[1]}.json"
+            write_operator_output(str(out / report), proof.read_text(encoding="utf-8"), flag="--out")
             print(f"   {platform} {digest}: {len(findings)} finding(s)")
             platforms.append({"platform": platform, "digest": digest, "report": report})
     summary = {"ref": ref, "index": found.digest,
                "register": register.as_posix() if register else None, "platforms": platforms}
-    (out / "scan.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8",
-                                  newline="\n")
+    # Last: its presence says every platform above was scanned and proven.
+    write_operator_output(str(out / "scan.json"), json.dumps(summary, indent=2) + "\n", flag="--out")
     return summary
 
 
@@ -162,6 +185,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         scan(args.ref, args.name, args.bucket, Path(args.out), args.timeout)
     except CallerError as exc:
         print(f"❌ nightly scan of {args.ref} could not run: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+    except OutputWriteError as exc:
+        print(f"❌ nightly scan of {args.ref} could not write its reports: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
     except registry.NoAnswer as exc:
         print(f"❌ nightly scan of {args.ref} got no answer from the registry: {exc}", file=sys.stderr)

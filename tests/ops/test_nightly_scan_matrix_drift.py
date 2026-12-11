@@ -1382,7 +1382,9 @@ _PLATFORM_SCAN_BUCKETS = {"scan-thirdparty": "thirdparty", "scan-delivered": "de
 def _platform_scan_step(bucket: str) -> dict:
     return {
         "name": "Trivy scan (every platform we ship)",
-        "env": {"REF": "${{ matrix.ref }}", "NAME": "${{ matrix.name }}"},
+        "env": {"REF": "${{ matrix.ref }}", "NAME": "${{ matrix.name }}",
+                "DOCKERHUB_USERNAME": "${{ secrets.DOCKERHUB_USERNAME }}",
+                "DOCKERHUB_TOKEN": "${{ secrets.DOCKERHUB_TOKEN }}"},
         "run": (f'python3 -X utf8 {_PLATFORM_SCAN_TOOL} --ref "$REF" --name "$NAME" '
                 f'--bucket {bucket} --out "trivy-$NAME"'),
     }

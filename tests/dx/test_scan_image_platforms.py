@@ -193,6 +193,34 @@ def test_a_directory_holding_reports_already_is_refused(monkeypatch, tmp_path, c
     assert "not empty" in capsys.readouterr().err and cmds.scanned() == []
 
 
+def test_a_directory_holding_reports_already_is_refused_before_the_registry_is_asked(
+        monkeypatch, tmp_path):
+    reg = fx.Registry()
+    digest, children = index(reg)
+    out = tmp_path / "o"
+    out.mkdir()
+    (out / "scan.json").write_text("{}", encoding="utf-8")
+    assert run(monkeypatch, reg, trp.Commands(platforms=children), f"{HOST}/o/x@{digest}", out) == 2
+    assert reg.asked == []
+
+
+@pytest.mark.parametrize("shape", ["parent_is_file", "out_is_file"])
+def test_an_out_that_cannot_be_a_directory_is_rc_2_naming_the_flag_before_any_read(
+        monkeypatch, tmp_path, capsys, shape):
+    """NO_ROW's reason for this tool (tests/shared/test_output_path_write_failure.py):
+    the bad-path half of the write contract, held offline."""
+    reg = fx.Registry()
+    digest, children = index(reg)
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x", encoding="utf-8")
+    out = blocker / "o" if shape == "parent_is_file" else blocker
+    cmds = trp.Commands(platforms=children)
+    assert run(monkeypatch, reg, cmds, f"{HOST}/o/x@{digest}", out) == 2
+    err = capsys.readouterr().err
+    assert "--out" in err and "Traceback" not in err and len(err.strip().splitlines()) == 1
+    assert reg.asked == [] and cmds.scanned() == []
+
+
 @pytest.mark.parametrize("ref, image", [
     ("mariadb:11.8.10@sha256:" + "a" * 64, "mariadb"),
     ("alpine/helm:4.3.3", "alpine/helm"),
@@ -254,3 +282,31 @@ def test_the_summarizer_reads_the_directory_the_scan_writes(monkeypatch, tmp_pat
     assert "| HIGH | CVE-2026-1 | pkg 1 → 2 | linux/amd64 |" in frag
     assert "(scanned linux/amd64, linux/arm64/v8)" in frag
     assert "waived by `.github/trivy-waivers/mariadb/.trivyignore.yaml`" in frag
+
+
+@pytest.mark.parametrize("ref, hub", [
+    ("mariadb:11.8.10", True), ("docker.io/alpine/helm:4.3.3", True),
+    ("quay.io/o/x:v1", False), ("ghcr.io/vencil/da-tools:v2.9.0", False),
+])
+def test_docker_hub_is_read_with_the_account_and_nothing_else_is(monkeypatch, ref, hub):
+    """The Docker Hub account goes to Docker Hub only, and first: an
+    anonymous read there counts against the shared runner IP's limit."""
+    monkeypatch.setenv("DOCKERHUB_USERNAME", "u")
+    monkeypatch.setenv("DOCKERHUB_TOKEN", "t")
+    repo, _ = sip.repository(ref, 5)
+    assert (repo.credentials is not None, repo.credentials_first) == (hub, hub)
+
+
+def test_a_half_given_docker_hub_account_is_refused(monkeypatch, capsys, tmp_path):
+    monkeypatch.setenv("DOCKERHUB_USERNAME", "u")
+    monkeypatch.delenv("DOCKERHUB_TOKEN", raising=False)
+    assert sip.main(["--ref", "mariadb:1", "--name", "x", "--bucket", "thirdparty",
+                     "--out", str(tmp_path / "o")]) == 2
+    assert "DOCKERHUB_TOKEN" in capsys.readouterr().err
+
+
+def test_without_an_account_docker_hub_is_read_anonymously(monkeypatch):
+    for k in ("DOCKERHUB_USERNAME", "DOCKERHUB_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    repo, _ = sip.repository("mariadb:1", 5)
+    assert repo.credentials is None and repo.credentials_first is False
