@@ -630,6 +630,8 @@ def test_without_credentials_first_the_anonymous_token_is_still_asked_first():
 @pytest.mark.parametrize("host, realm_host", [
     (R.DOCKER_HUB, "evil.example"),       # Docker Hub's pair is auth.docker.io only
     ("ghcr.io", "auth.docker.io"),        # and the pair is Docker Hub's, not everyone's
+    ("ghcr.io", ""),                      # a realm with no host is no host of ours
+    (R.DOCKER_HUB, ""),
 ])
 def test_credentials_go_to_no_token_service_but_the_registrys_own_pair(host, realm_host):
     challenge = f'Bearer realm="https://{realm_host}/token",service="s",scope="repository:o/p:pull"'

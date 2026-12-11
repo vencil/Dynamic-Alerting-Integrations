@@ -424,8 +424,11 @@ class Repository:
         challenge = self._challenge or {}
         realm = challenge.get("realm") or ""
         own = self.host.split(":", 1)[0]
+        # The allowed hosts never include None: a realm with no host (https:///token)
+        # is refused here, not left to the transport to fail on.
+        allowed = {h for h in (own, TOKEN_SERVICE_HOSTS.get(own)) if h}
         if urllib.parse.urlsplit(realm).scheme != "https" \
-                or urllib.parse.urlsplit(realm).hostname not in {own, TOKEN_SERVICE_HOSTS.get(own)}:
+                or urllib.parse.urlsplit(realm).hostname not in allowed:
             raise NoAnswer(f"refusing to send credentials to the token service {peer_text(realm) or '<none>'}: "
                            f"not https on the registry's own host {self.host}"
                            + (f" or {TOKEN_SERVICE_HOSTS[own]}" if own in TOKEN_SERVICE_HOSTS else ""))
