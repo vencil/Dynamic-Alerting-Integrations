@@ -189,7 +189,7 @@ ALLOWED = {
         (1, 'the prefix-mapping file (YAML), the readiness JSON and the report CSV (text), migration inputs read only by Python tools'),
     # #3797: the G1 `file` / Python-read `reader` inputs, declared documents now.
     ('scripts/tools/_lib_tenant_state.py', 'load_state'):
-        (1, "`tenant-api state show` JSON (--state), read through _lib_input.document as text (#3797): no YAML is parsed in Python, then json.loads"),
+        (2, "`tenant-api state show` JSON (--state), read through _lib_input.document as text (#3797), then _lib_input.decode_bytes as JSON (#4693): no YAML is parsed in Python"),
     ('scripts/tools/ops/_grar_render.py', 'load_base_config_file'):
         (1, "the base Alertmanager config by path (a library caller's), read through _lib_input.document as text (#3797): no YAML is parsed in Python, da-read alertmanager reads it"),
     ('scripts/tools/ops/explain_keys.py', '_main'):
