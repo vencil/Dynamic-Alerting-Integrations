@@ -504,6 +504,18 @@ if "get" in argv and "threshold-config" in argv:
     }))
     sys.exit(0)
 
+# `kubectl get deployment threshold-exporter` — batch_diagnose reads the
+# ConfigMaps its `config` volume mounts (#4477): the chart's default, the one
+# ConfigMap above.
+if "get" in argv and "deployment" in argv and "threshold-exporter" in argv:
+    print(json.dumps({
+        "apiVersion": "apps/v1", "kind": "Deployment",
+        "metadata": {"name": "threshold-exporter", "namespace": "monitoring"},
+        "spec": {"template": {"spec": {"volumes": [
+            {"name": "config", "configMap": {"name": "threshold-config"}}]}}},
+    }))
+    sys.exit(0)
+
 if argv and argv[0] == "version":
     print(json.dumps({"clientVersion": {"gitVersion": "v1.29.0"}}))
     sys.exit(0)
