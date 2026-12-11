@@ -77,8 +77,7 @@ SCOPE — WHAT THIS GATE ASSERTS
   ``doc_check`` that asserts it.
 * **``expect_caller_error`` recipes assert the exit code as well**: the tool
   must reject the invocation with exit 2. Whether that path carries a
-  document is ``expect_document``: ``patch_config``'s early exits do (its
-  own ``Report(doc, 2)``); the shared exits — the ``exit_on_*`` decorators,
+  document is ``expect_document``; the shared exits — the ``exit_on_*`` decorators,
   ``die_caller_error``, a hand-written ``sys.exit(2)`` — do not since #3558.
 * **A crash is a terminal path too** (#3094 → #3558): every tool is driven
   once more with an exception injected right after ``parse_args`` returns,
@@ -99,9 +98,8 @@ HOW THE MODES ARE DRIVEN (every dependency is mocked, none is contacted)
   on no-data can also be driven down its happy path.
 * *kubectl* → a fake ``kubectl`` on ``PATH`` (``fake_kubectl_dir``).  This is what
   makes the cluster-facing modes testable **and** safe: with the real binary
-  shadowed there is no cluster to reach, so ``patch_config`` apply and
-  ``cutover_tenant`` apply are exercised for real rather than skipped on danger
-  grounds.
+  shadowed there is no cluster to reach, so ``cutover_tenant`` apply is
+  exercised for real rather than skipped on danger grounds.
 
 The HTTP stub is an *out-of-process server* rather than the in-process
 ``monkeypatch(_lib_prometheus.http_get_json)`` seam used by
@@ -121,8 +119,9 @@ SCOPE — WHAT THIS GATE DOES *NOT* ASSERT (honest boundaries)
    is no terminal path to speak of.  That boundary is already gated by
    ``test_tool_exit_codes.py::test_invalid_args_exits_caller_error``.  The
    contract here covers paths the tool itself reaches after accepting its args.
-   Exceptions: ``patch_config[bad-arguments]`` and ``assemble_config_dir``'s
-   contradictory-flag recipes (#1828/#1829), tools that answer them too.
+   Exceptions: ``patch_config[bad-arguments]`` (an argparse refusal, no
+   document) and ``assemble_config_dir``'s contradictory-flag recipes
+   (#1828/#1829), tools that answer them too.
 2. Windows
    ``CreateProcess`` resolves a bare ``kubectl`` to ``kubectl.exe`` and ignores
    ``PATHEXT``, so the fake-kubectl shim is bypassed and the REAL kubectl would
@@ -147,7 +146,7 @@ SCOPE — WHAT THIS GATE DOES *NOT* ASSERT (honest boundaries)
    `threshold_recommend --markdown` itself) lets `--json` win, so this is an
    outlier, not a convention.  It is deliberately **not** gated yet: two output
    formats on one stdout is a genuine contradiction and the resolution
-   (fail-loud `EXIT_CALLER_ERROR` plus an envelope like `patch_config[bad-arguments]`, or an argparse
+   (fail-loud `EXIT_CALLER_ERROR`, or an argparse
    mutually-exclusive group) is a caller-facing behaviour decision for the
    owner, not something this gate should decide by fiat.  Once decided, add the
    recipe with `expect_caller_error=True`.
@@ -403,8 +402,24 @@ def _stub_payload(path: str) -> tuple[int, bytes, str]:
     return j({"status": "success", "data": {}})
 
 
+STUB_HEADER = "X-Stub"
+
+
 class _StubHandler(BaseHTTPRequestHandler):
+    """Every response carries ``X-Stub: <pid>`` (#3939).
+
+    It is set in ``end_headers`` rather than ``_respond`` so that the error
+    replies ``http.server`` writes on its own (``send_error``) carry it too.
+    When a tool reports an HTTP error from a stub URL, the header tells
+    whether this process's stub answered or something else did on that
+    port; ``_stub_upstream.diagnose`` reads it.
+    """
+
     protocol_version = "HTTP/1.1"
+
+    def end_headers(self):
+        self.send_header(STUB_HEADER, str(os.getpid()))
+        super().end_headers()
 
     def _respond(self):
         status, body, ctype = _stub_payload(self.path)
@@ -449,7 +464,7 @@ def stub_url():
 #
 # Two jobs at once:
 #   1. makes the cluster-facing modes *testable* with no cluster, and
-#   2. makes the mutating modes (`patch_config` apply, `cutover_tenant` apply)
+#   2. makes the mutating modes (`cutover_tenant` apply)
 #      *safe* to exercise: with the real binary shadowed there is no cluster to
 #      reach, so no ConfigMap can be written by a test run.
 # ═══════════════════════════════════════════════════════════════════════════
@@ -467,8 +482,8 @@ if "get" in argv and "threshold-config" in argv and os.environ.get("FAKE_KUBECTL
     print(os.environ["FAKE_KUBECTL_CM"])
     sys.exit(0)
 
-# `kubectl get configmap threshold-config -n monitoring -o json` — patch_config,
-# batch_diagnose tenant auto-discovery.
+# `kubectl get configmap threshold-config -n monitoring -o json` — batch_diagnose
+# tenant auto-discovery.
 if "get" in argv and "threshold-config" in argv:
     print(json.dumps({
         "apiVersion": "v1", "kind": "ConfigMap",
@@ -485,6 +500,18 @@ if "get" in argv and "threshold-config" in argv:
                 "tenants:\n  db-b:\n    max_connections: '80'\n"
             ),
         },
+    }))
+    sys.exit(0)
+
+# `kubectl get deployment threshold-exporter` — batch_diagnose reads the
+# ConfigMaps its `config` volume mounts (#4477): the chart's default, the one
+# ConfigMap above.
+if "get" in argv and "deployment" in argv and "threshold-exporter" in argv:
+    print(json.dumps({
+        "apiVersion": "apps/v1", "kind": "Deployment",
+        "metadata": {"name": "threshold-exporter", "namespace": "monitoring"},
+        "spec": {"template": {"spec": {"volumes": [
+            {"name": "config", "configMap": {"name": "threshold-config"}}]}}},
     }))
     sys.exit(0)
 
@@ -890,6 +917,14 @@ def _confd_copy(tmp: Path, name: str) -> Path:
     return d
 
 
+def _confd_with_twin(tmp: Path) -> str:
+    """Seed conf.d plus a second file declaring `tenant-x`, twice."""
+    d = _confd_copy(tmp, "confd_twin")
+    _write(d / "a.yaml", "tenants:\n  tenant-x: {}\n")
+    _write(d / "b.yaml", "tenants:\n  tenant-x: {}\n")
+    return str(d)
+
+
 def _confd_with_broken_yaml(tmp: Path) -> str:
     """Seed conf.d plus one unparseable file: drives `unusable_files` et al."""
     d = _confd_copy(tmp, "confd_broken")
@@ -1283,45 +1318,30 @@ RECIPES: list[Recipe] = [
                     "--dry-run", "--kustomize", "--json"],
       doc_check=_kustomization_doc),
 
-    # ── patch_config  (⚠ known multi-mode trap: apply vs --diff) ───────────
+    # ── patch_config  (⚠ multi-mode: apply vs --diff; a local conf.d since #4477) ──
     R("patch_config", "diff",
-      lambda t, s: ["db-a", "max_connections", "150", "--diff", "--json"], needs_kubectl=True),
-    R("patch_config", "json-help", lambda t, s: ["--json", "-h"],
-      doc_check=lambda d: None if isinstance(d, dict) and d.get("status") == "help"
-      else f"status must be 'help', got {d!r:.100}"),
-    # apply under --json: the fake kubectl lists no exporter pod, so a real
-    # change ends `unreachable` before anything is written; the current value
-    # is a no-op that never asks for pods.
-    R("patch_config", "apply-unreachable",
-      lambda t, s: ["db-a", "max_connections", "150", "--json"], needs_kubectl=True,
-      doc_check=_status_doc("unreachable")),
+      lambda t, s: ["--config-dir", str(_confd_copy(t, "pc_diff")), "db-demo",
+                    "mysql_connection_usage_percent", "60", "--diff", "--json"],
+      doc_check=_status_doc("dry_run")),
+    R("patch_config", "apply",
+      lambda t, s: ["--config-dir", str(_confd_copy(t, "pc_apply")), "db-demo",
+                    "mysql_connection_usage_percent", "60", "--json"],
+      doc_check=_status_doc("applied")),
     R("patch_config", "apply-noop",
-      lambda t, s: ["db-a", "max_connections", "120", "--json"], needs_kubectl=True,
+      lambda t, s: ["--config-dir", str(_confd_copy(t, "pc_noop")), "db-demo",
+                    "mysql_connection_usage_percent", "50", "--json"],
       doc_check=_status_doc("no-op")),
-    # Caller-error early exits: exit 2 and no document (#3617: it was the
-    # --diff keys emptied plus status / reason). The third column is the
-    # reason each path is refused for, kept for the reader.
-    *[R("patch_config", mode, (lambda a: lambda t, s: a)(argv),
-        needs_kubectl=True, expect_caller_error=True, expect_document=False,
-        fake_cm=cm)
-      for mode, argv, _reason, cm in [
-        ("bad-arguments", ["tenant-x", "--diff", "--json"], "bad_arguments", None),
-        ("json-equals", ["tenant-x", "cpu", "1", "--diff", "--json=x"],
-         "bad_arguments", None),
-        ("diff-configmap-shape", _PC_DIFF, "configmap_shape",
-         json.dumps({"data": {"_defaults.yaml": "defaults: {}",
-                              "a.yaml": "tenants:\n  tenant-x: {}\n",
-                              "b.yaml": "tenants:\n  tenant-x: {}\n"}})),
-        ("diff-data-not-mapping", _PC_DIFF, "configmap_shape",
-         json.dumps({"data": ["_defaults.yaml"]})),
-        # `--diff` reads only tenant keys since #1950 PR 2 (not `_defaults`),
-        # so the unreadable key that reaches these two paths is a tenant key.
-        ("diff-too-deep", _PC_DIFF, "configmap_shape",
-         json.dumps({"data": {"_defaults.yaml": "defaults: {}",
-                              "t.yaml": "[" * 5000 + "]" * 5000}})),
-        ("diff-kubectl-failed", _PC_DIFF, "kubectl_failed", "fail"),
-        ("diff-unexpected-error", _PC_DIFF, "unexpected_error",
-         json.dumps({"data": {"_defaults.yaml": "defaults: {}", "t.yaml": 5}})),
+    # Caller-error early exits: exit 2 and no document (#3617).
+    *[R("patch_config", mode, argv, expect_caller_error=True, expect_document=False)
+      for mode, argv in [
+        ("bad-arguments", lambda t, s: ["--config-dir", str(SEED_CONF_D), "tenant-x",
+                                        "--diff", "--json"]),
+        ("missing-config-dir", lambda t, s: ["--config-dir", str(t / "no-such-conf.d"),
+                                             *_PC_DIFF]),
+        ("tenant-declared-twice", lambda t, s: ["--config-dir", _confd_with_twin(t),
+                                                *_PC_DIFF]),
+        ("write-refused", lambda t, s: ["--config-dir", str(_confd_copy(t, "pc_refused")),
+                                        "db-demo", "mysql_connections", "60", "--json"]),
       ]],
 
     # ── explain_keys ───────────────────────────────────────────────────────
@@ -1654,11 +1674,13 @@ def _private_tree(tmp_path: Path, breaker: Callable[[Path], None]) -> Path:
 
 def _run(recipe: Recipe, tmp_path: Path, stub: str, sandbox_root: Path,
          fake_bin: Path, net_log: Path | None = None,
-         report_log: Path | None = None) -> subprocess.CompletedProcess:
+         report_log: Path | None = None,
+         knock_out: str | None = None) -> subprocess.CompletedProcess:
     """Run *recipe*. With *net_log*, under ``_net_hook_runner`` — the tool's
     network use is logged there (``test_ops_http_through_lib``, #3215). With
     *report_log*, under ``_report_probe_runner`` — every Report the tool
-    hands back to ``run()`` is logged there (#3558)."""
+    hands back to ``run()`` is logged there (#3558). With *knock_out*, under
+    ``_unfiltered_runner`` with that #4626 defence taken off."""
     root = sandbox_root if recipe.sandbox else REPO_ROOT
     if recipe.private_tree is not None:
         root = _private_tree(tmp_path, recipe.private_tree)
@@ -1670,7 +1692,7 @@ def _run(recipe: Recipe, tmp_path: Path, stub: str, sandbox_root: Path,
     # artefact, not the contract under test.
     env["PYTHONIOENCODING"] = "utf-8"
     # Shadow the real kubectl: no cluster can be reached, so even the mutating
-    # modes (patch_config apply, cutover_tenant apply) are safe to exercise.
+    # mode (cutover_tenant apply) is safe to exercise.
     env["PATH"] = str(fake_bin) + os.pathsep + env.get("PATH", "")
     env.pop("PROMETHEUS_URL", None)      # never let a stray env var redirect us
     env.pop("ALERTMANAGER_URL", None)
@@ -1687,6 +1709,9 @@ def _run(recipe: Recipe, tmp_path: Path, stub: str, sandbox_root: Path,
         env["REPORT_PROBE_LOG"] = str(report_log)
         env["REPORT_PROBE_TOOLS"] = str(root / "scripts" / "tools")
         argv.insert(1, str(Path(__file__).with_name("_report_probe_runner.py")))
+    elif knock_out is not None:
+        argv[1:1] = [str(Path(__file__).with_name("_unfiltered_runner.py")),
+                     f"--knock-out={knock_out}"]
     return subprocess.run(argv, capture_output=True, timeout=TIMEOUT_S, cwd=str(root), env=env)
 
 
@@ -1890,9 +1915,10 @@ def test_a_crash_in_json_mode_leaves_stdout_empty(
 # ═══════════════════════════════════════════════════════════════════════════
 #: The tools allowed `Report(..., delivery=<anything but "all">)` and
 #: `note_stdout_failure` — a stdout failure that keeps the tool's status.
-#: patch-config only: its exit code says what the ConfigMap holds after a
-#: write (dev-rules §13). Adding a tool here is an owner decision.
-BEST_EFFORT_ALLOWED = frozenset({"scripts/tools/ops/patch_config.py"})
+#: None since #4477: patch-config, whose exit code said what the ConfigMap
+#: held after a write, became a local conf.d editor answering like every
+#: other tool. Adding a tool here is an owner decision.
+BEST_EFFORT_ALLOWED: frozenset = frozenset()
 
 
 def _best_effort_uses(tree: ast.AST) -> list[str]:
@@ -1922,9 +1948,8 @@ def test_only_the_listed_tools_deliver_best_effort():
         uses = _best_effort_uses(ast.parse(f.read_text(encoding="utf-8"), filename=str(f)))
         if uses:
             seen[str(f.relative_to(REPO_ROOT))] = uses
-    # anti-vacuity: the allowed tool really uses it (both halves)
-    pc = seen.get("scripts/tools/ops/patch_config.py", [])
-    assert any("delivery=" in u for u in pc) and any("note_stdout_failure" in u for u in pc), seen
+    # anti-vacuity: the predicate's own known shapes are pinned below
+    # (test_best_effort_predicate_on_known_shapes).
     extra = {p: u for p, u in seen.items() if p not in BEST_EFFORT_ALLOWED}
     assert not extra, f"best-effort delivery outside {sorted(BEST_EFFORT_ALLOWED)}: {extra}"
 

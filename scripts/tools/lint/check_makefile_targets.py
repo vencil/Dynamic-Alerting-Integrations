@@ -19,7 +19,6 @@ error（對齊 check_lint_toolchain_fit.py 的 stale-allowlist 自檢）。
     python3 scripts/tools/lint/check_makefile_targets.py [--ci] [--json]
 """
 
-import argparse
 import re
 import sys
 from pathlib import Path
@@ -34,6 +33,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -153,7 +153,7 @@ def check_exempt_hygiene(exempt: Dict[str, str], refs: Set[str]) -> List[Dict]:
 
 def main():
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="自動化入口與 DX 工具聯動檢查")
     parser.add_argument("--ci", action="store_true",
                         help="CI 模式: 有 error 時 exit 1")

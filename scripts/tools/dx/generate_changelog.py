@@ -23,7 +23,6 @@ Usage:
     generate_changelog.py --check-consumed   # make pre-tag: none may be left
 """
 
-import argparse
 import os
 import re
 import subprocess
@@ -46,6 +45,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo tools root
 from _lib_io import write_operator_output_or_die  # noqa: E402  (#3107 ③c)
 from _lib_validation import operator_file_type  # noqa: E402  (#3107 ③c)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 # ⛔ ONE base resolver for the whole repo. This file used to carry a second
@@ -751,7 +751,7 @@ def assemble_fragments(paths: List[Path]) -> Tuple[str, List[str], List[str]]:
 def main() -> int:
     """CLI entry point: Generate CHANGELOG draft entries from conventional commits."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Generate CHANGELOG draft from conventional commits"
     )
     parser.add_argument(
@@ -823,6 +823,22 @@ def main() -> int:
              "commit being tagged must have assembled all of them)",
     )
     args = parser.parse_args()
+
+    # #4054: only the draft mode writes -o. Every other mode used to take
+    # it and write nothing there — rc 0 and no file, the shape #1650 closed
+    # in generate-routes.
+    if args.output is not None:
+        mode = next((name for name, on in (
+            ("--check-consumed", args.check_consumed),
+            ("--assemble", args.assemble),
+            ("--fragments", args.fragments is not None),
+            ("--lint", args.lint is not None),
+            ("--check", args.check)) if on), None)
+        if mode is not None:
+            print(f"ERROR: -o/--output is not read by {mode}: only the draft "
+                  f"mode (no mode flag) writes it; drop -o, or redirect "
+                  f"standard output", file=sys.stderr)
+            return EXIT_CALLER_ERROR
 
     if args.check_consumed:
         return check_fragments_consumed(Path(__file__).resolve().parents[3])

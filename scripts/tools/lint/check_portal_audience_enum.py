@@ -42,7 +42,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import sys
@@ -54,6 +53,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = REPO_ROOT / "docs" / "assets" / "tool-registry.yaml"
@@ -112,7 +112,7 @@ def main() -> int:
     # argparse with no flags — enforces the repo-wide CLI contract
     # (test_help_exits_zero / test_invalid_args_exits_nonzero): `--help`
     # exits 0; unknown flags exit 2 (argparse default).
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=(
             "Validate that every portal `audience` / `data-audience` value "
             "is in the closed vocabulary "

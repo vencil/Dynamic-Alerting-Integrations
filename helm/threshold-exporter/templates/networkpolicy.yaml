@@ -57,7 +57,8 @@ spec:
         - protocol: TCP
           port: http
 ---
-# Stateless: it serves metrics from its mounted ConfigMap and needs only DNS.
+# Stateless: it serves metrics from its mounted ConfigMap and needs only DNS
+# (and, for the shard-owner init container, the API server).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -79,4 +80,20 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
+    {{- if include "threshold-exporter.shardOwner" . }}
+    {{- $egress := .Values.shardOwner.apiServerEgress }}
+    # The shard-owner init container's API calls (values.yaml shardOwner).
+    - ports:
+        {{- range $egress.ports }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+      {{- with $egress.cidrs }}
+      to:
+        {{- range . }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
 {{- end }}

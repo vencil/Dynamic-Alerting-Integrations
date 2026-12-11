@@ -250,7 +250,7 @@ func TestOAuth2ProxyAnswers401(t *testing.T) {
 | `ops/test_lint_custom_rules.py` | lint_custom_rules.py 規則 lint | |
 | `ops/test_offboard_deprecate.py` | offboard/deprecate 生命週期 | |
 | `ops/test_cutover_tenant.py` | cutover_tenant.py 自動切換 | |
-| `ops/test_patch_config.py` | patch_config.py 局部更新 | 覆蓋率 54→99% |
+| `ops/test_patch_config.py` | patch_config.py 本機 conf.d 編輯（#4477 起不連叢集） | 全面改寫 |
 | `ops/test_diagnose_inheritance.py` | diagnose 繼承鏈 | |
 | `ops/test_da_assembler.py` | da_assembler 組裝 | 覆蓋率 48→70% |
 | `shared/test_lib_helpers.py` | _lib 輔助函式 | |

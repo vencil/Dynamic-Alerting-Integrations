@@ -38,6 +38,7 @@ from _lib_python import (  # noqa: E402
     DOCS_INSTALL_URL, DOCS_SITE_BASE,
 )
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --from-onboard is read by the lib)
 from _lib_prompt import prompt_line  # noqa: E402  (#3822: an unreadable stdin is rc 2, named)
 from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
@@ -679,8 +680,8 @@ def generate_report(tenant_name: str, selected_dbs: list[str], output_dir: str, 
         "# 方法 1: 複製到你的 conf.d/（GitOps 流程走這條）",
         f"cp {output_dir}/{CONFD_DIR}/{tenant_name}.yaml conf.d/",
         "",
-        "# 方法 2: 直接改叢集裡的 ConfigMap（見下方 ⛔ 的先決條件）",
-        f"da-tools patch-config {tenant_name} <metric_key> <value>",
+        "# 方法 2: 複製後只改單一閾值（編輯本機 conf.d，不連叢集）",
+        f"da-tools patch-config {tenant_name} <metric_key> <value> --config-dir conf.d/",
         "```",
         "",
         "## 驗證",
@@ -1164,6 +1165,10 @@ def run_from_onboard(args: argparse.Namespace) -> None:
 
     all_confd: list = [defaults_confd_file(defaults_data)]
     all_writes: list = []
+    # #3798: one scaffold-report.txt for the run, every tenant's report in
+    # it (each tenant used to write the whole file; the last one won).
+    report_path = str(Path(output_dir) / "scaffold-report.txt")
+    reports: list = []
     for tenant_name, selected_dbs in per_tenant:
         print(f"\n  {tenant_name}: DBs={', '.join(selected_dbs)}")
         tenant_data = generate_tenant(tenant_name, selected_dbs, interactive=False)
@@ -1187,7 +1192,9 @@ def run_from_onboard(args: argparse.Namespace) -> None:
         confd, writes = _plan_outputs(output_dir, tenant_name, defaults_data,
                                       tenant_data, report, with_defaults=False)
         all_confd += confd
-        all_writes += writes
+        all_writes += [(path, text) for path, text in writes if path != report_path]
+        reports.append(report)
+    all_writes.append((report_path, "\n".join(reports)))
 
     # ADR-036 §2 (#2906, #3206 10c-3): every tenant's conf.d files go in one
     # `da-guard write` batch — all or nothing.
@@ -1198,7 +1205,7 @@ def run_from_onboard(args: argparse.Namespace) -> None:
 def main() -> None:
     """CLI entry point: Interactive tenant config generator for Dynamic Alerting."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=_h('description'),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=_h('epilog'),

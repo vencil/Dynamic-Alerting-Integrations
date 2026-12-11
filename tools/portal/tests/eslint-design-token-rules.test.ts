@@ -241,8 +241,15 @@ ruleTester.run('da/no-saturated-text-token', noSaturatedTextToken, {
     "const css = 'color: var(--da-color-fg); background: var(--da-color-error)';",
     // Hyphenated CSS keys are not `color`.
     "const css = 'background-color: var(--da-color-error); border-color: var(--da-color-warning)';",
-    // Indirection is not followed (known limit).
-    "const c = 'var(--da-color-error)'; const s = { color: c };",
+    // Names are followed (#1075), but only to what reaches the foreground:
+    // a name used as a background, the -text variant, a parameter (a JSX
+    // prop handed down by another component; known limit), a reassigned
+    // variable, an object picked whole.
+    "const c = 'var(--da-color-error)'; const s = { background: c, borderColor: c };",
+    "const c = 'var(--da-color-error-text)'; const s = { color: c };",
+    'function Tag({ accent }) { return { color: accent }; }',
+    "let c = 'var(--da-color-error)'; c = 'var(--da-color-fg)'; const s = { color: c };",
+    "const SEV = { crit: { fg: 'var(--da-color-error-text)', bg: 'var(--da-color-error)' } }; const s = { color: SEV.crit.fg };",
     // Comments are not code.
     "// color: 'var(--da-color-error)'\nconst a = 1;",
     "/* text-[color:var(--da-color-error)] */ const a = 1;",
@@ -273,6 +280,13 @@ ruleTester.run('da/no-saturated-text-token', noSaturatedTextToken, {
     { code: "const s = { color: pick('x', 'var(--da-color-error)') };", errors: tok('error') },
     { code: "const s = { color: `${bad ? 'var(--da-color-error)' : ''}` };", errors: tok('error') },
     { code: "const s = { textColor: fmt(`${lvl > 2 ? 'var(--da-color-warning)' : 'var(--da-color-fg)'}`) };", errors: tok('warning') },
+    // Through a name this file declares (#1075): a const, a chain of them,
+    // a ternary of names, a member of an object literal, a `${…}`.
+    { code: "const c = 'var(--da-color-error)'; const s = { color: c };", errors: tok('error') },
+    { code: "const a = 'var(--da-color-warning)'; const b = a; const el = <i style={{ color: b }} />;", errors: tok('warning') },
+    { code: "const bad = 'var(--da-color-error)'; const ok = 'var(--da-color-fg)'; const s = { color: x ? bad : ok };", errors: tok('error') },
+    { code: "const SEV = { crit: { fg: 'var(--da-color-error)' } }; const s = { color: SEV.crit.fg };", errors: tok('error') },
+    { code: "const c = x ? 'var(--da-color-warning)' : 'var(--da-color-fg)'; const s = { textColor: `${c}` };", errors: tok('warning') },
     // Counted once under nested foreground keys.
     { code: "const s = { color: { text: 'var(--da-color-error)' } };", errors: tok('error') },
   ],

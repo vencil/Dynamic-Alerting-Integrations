@@ -71,6 +71,7 @@ except ImportError:
 
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, die_caller_error, partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
 import _registry_lib  # noqa: E402  (#4270: the exporter kinds' metric prefixes)
 import _lib_metric_sources  # noqa: E402  (#4219: the series Prometheus manufactures)
@@ -683,7 +684,7 @@ def process_rule_packs(
 def main():
     """Main entry point."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=t(
             "將規則包分割為邊緣和中央 YAML 檔案",
             "Split Rule Packs into edge and central YAML files"

@@ -74,6 +74,7 @@ from _lib_exitcodes import (  # noqa: E402
     CallerError,
     die_caller_error,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 
 
@@ -330,7 +331,7 @@ def format_sha_short(sha: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Batch-reword commit subject lines via git commit-tree "
         "(preserves tree + author/committer identity).",
         formatter_class=argparse.RawDescriptionHelpFormatter,

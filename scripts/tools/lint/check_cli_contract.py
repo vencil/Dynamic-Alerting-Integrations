@@ -1416,9 +1416,11 @@ def _calls_argument_parser(source: str) -> bool:
     Parser(…)`` under any module alias, ``from argparse import
     ArgumentParser as X`` then ``X(…)``, and a class this file derives from
     any of those (``class _P(argparse.ArgumentParser)`` then ``_P(…)``,
-    ``waveform_score.py``) — through any number of local subclasses."""
+    ``waveform_score.py``) — through any number of local subclasses. The
+    tools' own class, ``_lib_exitcodes.ToolArgumentParser`` (#4056), counts
+    the same way, by either spelling."""
     tree = ast.parse(source)
-    names = {"ArgumentParser"}
+    names = {"ArgumentParser", "ToolArgumentParser"}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module == "argparse":
             names |= {a.asname for a in node.names
@@ -1426,7 +1428,8 @@ def _calls_argument_parser(source: str) -> bool:
 
     def _is_parser(f: ast.expr) -> bool:
         return (isinstance(f, ast.Name) and f.id in names) \
-            or (isinstance(f, ast.Attribute) and f.attr == "ArgumentParser")
+            or (isinstance(f, ast.Attribute)
+                and f.attr in ("ArgumentParser", "ToolArgumentParser"))
 
     classes = [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]
     grew = True
@@ -2759,7 +2762,7 @@ def _not_scored_lines(stats: dict[str, int]) -> list[str]:
 
 @exit_on_output_write_error
 def main() -> "int | Report":
-    ap = argparse.ArgumentParser(
+    ap = _lib_exitcodes.ToolArgumentParser(
         description="documented da-tools invocations vs the live argparse contract (#1379)")
     ap.add_argument("--ci", action="store_true", help="Exit non-zero on findings")
     ap.add_argument("--json", action="store_true", help="One JSON document on stdout")

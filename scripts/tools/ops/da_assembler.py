@@ -76,6 +76,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_consumer_read import CRDECODE_ENV  # noqa: E402  (the env-name register, #3424)
 from _lib_io import (  # noqa: E402  (#1789)
     ensure_dir,  # #3982
@@ -191,7 +192,7 @@ def _ignore_signals() -> None:
 
 def _die_by_signal(signum: int) -> int:
     """End the process the way *signum* would have ended it (rc 128+N in a
-    shell), as `ops/patch_config` does before its write. Returns only where
+    shell). Returns only where
     the signal does not end the process."""
     _ignore_signals()
     signal.signal(signum, signal.SIG_DFL)
@@ -1456,7 +1457,7 @@ def _default_value_error(value: Any) -> str:
 @exit_on_output_write_error
 def main() -> int:
     """CLI entry point: Lightweight ThresholdConfig CRD → YAML renderer."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Lightweight ThresholdConfig CRD → YAML assembler.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,

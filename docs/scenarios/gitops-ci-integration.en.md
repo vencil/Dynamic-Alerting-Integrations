@@ -94,9 +94,15 @@ your-repo/
 ├── .gitlab-ci.d/
 │   └── dynamic-alerting.yml     # GitLab CI pipeline (the real stages / jobs)
 ├── .gitlab-ci.yml               # GitLab root pipeline shell (one include line)
+├── environments/prod/
+│   └── values.yaml              # your other chart values (no tenant config)
 ├── kustomize/
 │   ├── base/
-│   │   └── kustomization.yaml   # ConfigMap generator
+│   │   ├── kustomization.yaml   # one resource: rendered/configmaps.yaml
+│   │   ├── README.md
+│   │   └── rendered/            # conf.d split into ConfigMap shards, committed (§3.1)
+│   │       ├── configmaps.yaml
+│   │       └── values.yaml      # the shard names, for the chart's thresholdConfig.configMaps
 │   └── overlays/
 │       ├── dev/
 │       └── prod/
@@ -231,8 +237,9 @@ Runs automatically on every PR and push. Checks:
 | Routing Guardrails | `da-tools validate-config` | group_wait 5s–5m, group_interval 5s–5m, repeat_interval 1m–72h | Above-max and below-min are **WARN only**, and the value is **emitted anyway** (3 parameters x 2 = 6 cases exit 0); **a spelling Alertmanager cannot read** (`banana`, `1.5h`, `30m1h`, #2490) is a **FAIL, exit 1** after v2.9.0 — Alertmanager would refuse that whole config. ⚠️ That assumes quoted string values: an unquoted number (e.g. `repeat_interval: 999999`) fails the `yaml_quoting` row and exits 1. ⚠️ The substitute is not one thing but two: above-max and below-min are **clamped to the bound**, while an **unparseable** value (e.g. `repeat_interval: banana`) takes the **platform default** instead (`_apply_timing_params` in `_grar_merge.py`). ⚠️ The v2.9.0 image only WARNs on an unparseable value too, exits 0, reads `1h30m` as unparseable and emits `1.5h` verbatim. ⚠️ **Do not add `--strict` on the strength of this row**: the flag landed in `validate-config` after v2.9.0 and **the image you have rejects it** — measured `rc=2`, `unrecognized arguments: --strict`, zero bytes on stdout. Once an image ships with it this row is unchanged anyway: `--strict` governs domain policy and changes none of these exit codes (measured on source) <!-- image-caveat: v2.9.0 --> |
 | Domain Policy | `da-tools evaluate-policy` | Business domain constraints (e.g., finance forbids Slack) | ⚠️ **Neither the pre-commit hooks nor the CI that `da-tools init` generates ever calls this command.** The same engine is embedded in `validate-config` as `policy_dsl`, but it needs a `_policies:` section in `_defaults.yaml` and the one `init` writes has none ⇒ a fresh repo prints `No _policies defined — skipped` |
 | Custom Rule Lint | `da-tools lint` | Custom rules deny-list check | ⚠️ Not in the pre-commit hooks. The generated GitHub workflow has the step, but it is wrapped in `if [ -d "rule-packs/custom" ]` and `init` **does not create `rule-packs/`** ⇒ a no-op in a fresh repo until you create that directory yourself |
+| Shard dry run | `da-tools guard confd-split` | conf.d deploys as ConfigMap shards (§3.1, §3.2); this runs the same command into a temporary directory and applies nothing. Under `--deploy kustomize` it also compares the result with the committed `kustomize/base/rendered/`, file by file | **FAIL, exit 1**: a path that cannot be a ConfigMap key, or one file over 512 KiB, naming the file; under kustomize also committed shards that differ from the re-split (conf.d changed without a re-split, or `rendered/` edited by hand), printing the difference and the command to run. Also a FAIL, exit 1, naming the image, when the da-guard in `DA_TOOLS_IMAGE` has no `confd-split` (the v2.9.0 image has none) <!-- image-caveat: v2.9.0 --> |
 
-⛔ **This table says who is looking, not what gets stopped.** Of the four rows,
+⛔ **This table says who is looking, not what gets stopped.** Of the five rows,
 only syntax errors, a tenant tree that cannot be read (da-guard missing, say — that
 one exits 2), and the cases the table marks "FAIL, exit 1" make validation FAIL; everything else is a WARN, and **WARN does not affect the exit code**. A
 clamped threshold or a negative threshold passes commit and CI silently; a misspelled
@@ -346,42 +353,42 @@ The workflow reads it through the step's `env:` (the value is never expanded int
 
 ### 3.1 Kustomize (Recommended for Getting Started)
 
-Best for: teams already managing K8s resources with Kustomize.
+Best for: teams already managing K8s resources with Kustomize, or syncing the repository with Argo CD or Flux.
 
-**Concept**: `configMapGenerator` creates the `threshold-config` ConfigMap from `conf.d/` files. Kubernetes mounts it into the threshold-exporter Pod, which auto-reloads on SHA-256 change detection.
+**Concept**: `conf.d/` is split into immutable ConfigMap shards named by a hash of their content ([ADR-042](../adr/042-immutable-configmap-shards.md)), and **the split is committed**: `kustomize/base/rendered/configmaps.yaml` holds the shards, `rendered/values.yaml` the list of their names (`thresholdConfig.configMaps`). The base's one resource is `rendered/configmaps.yaml`, so `kustomize build` needs no flag, and a GitOps controller syncs exactly what review saw.
 
-**Link conf.d/ to kustomize/base/:**
-
-```bash
-cd kustomize/base/
-ln -s ../../conf.d/_defaults.yaml .
-ln -s ../../conf.d/prod-mariadb.yaml .
-ln -s ../../conf.d/prod-redis.yaml .
-```
-
-⛔ **Those symlinks point outside `kustomize/base/`, so `kustomize build` needs `--load-restrictor LoadRestrictionsNone`** — without it, the build fails with:
-
-```text
-security; file '.../kustomize/base/_defaults.yaml' is not in or below '.../kustomize/base'
-```
-
-That is kustomize's default load restrictor doing its job, not a broken link. The workflow `da-tools init` generates already passes the flag. If your deployment tool cannot pass it (some ArgoCD setups need `kustomize.buildOptions` configured cluster-side), copy the files in instead of linking them — at the cost of re-copying whenever `conf.d/` changes. Copy both spellings the exporter reads (`.yaml` and `.yml`, any case), follow symlinks (`-L`; a broken link is skipped), skip dotfiles, and first remove any same-named link or file in `kustomize/base/` (after the `ln -s` setup above, a plain `cp` reports `are the same file` and leaves every link in place); a single `cp ../../conf.d/*.yaml .` silently leaves `.yml` tenants out:
+**Re-split after every conf.d change, and commit the result with it:**
 
 ```bash
-find -L ../../conf.d -maxdepth 1 -type f \( -iname '*.yaml' -o -iname '*.yml' \) ! -name '.*' -exec sh -c 'for f; do rm -f -- "./${f##*/}" && cp -- "$f" . || exit 1; done' sh {} +
+da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered --namespace monitoring
 ```
 
-⛔ **Linking or copying is not enough on its own: `configMapGenerator.files` in `kustomization.yaml` is an explicit list — kustomize does not glob.** A file that is not named there never becomes a ConfigMap key, so the exporter in the cluster never sees that tenant, while every `conf.d/` tool still reports it. `da-tools init` lists every top-level config file `conf.d/` holds when it runs (both spellings); a name that can never be a ConfigMap key (anything outside `[-._a-zA-Z0-9]`, e.g. a space or `=`) and an unreadable entry are left out and named on stderr; a tenant file you add afterwards has to be linked **and** added to `files:`.
+- The split is deterministic: the same `conf.d/` always gives byte-identical files; changing one tenant usually replaces only the shard it is in.
+- The pre-commit hook `da-render-shards` that `init` writes re-splits on every commit (one that only deletes a conf.d file too: pre-commit's `files:` filter does not see deletions); when the files change, the commit stops — `git add` them and commit again.
+- The CI validate stage splits once more and compares the result with the committed `rendered/`, failing on any difference (see §2.2). So `rendered/` is never edited by hand, and a conf.d change without its re-split does not merge.
+- No write access to the repository is needed: the author re-splits on their own branch; CI only compares.
+- ⚠️ init writes the shards' namespace into the pre-commit hook's and the README's `--namespace`, while CI uses `MONITORING_NS`: change both together, or the hook re-splits with the old value and CI keeps refusing.
+- ⚠️ tenant-api does not re-split when it writes `conf.d/`: its commit or PR to such a repo is blocked by the comparison above until someone runs the command in the error message and commits `rendered/` with it.
 
-**CI apply:**
+**Apply in CI** (GitHub in one job; GitLab as `check-chart` → `apply-shards` → `apply`):
 
 ```bash
-kustomize build --load-restrictor LoadRestrictionsNone kustomize/overlays/prod > /tmp/manifests.yaml
-kubectl apply --server-side --force-conflicts --dry-run=server -f /tmp/manifests.yaml
+# The pinned chart must know thresholdConfig.configMaps — see the ⛔ in §3.2
+kustomize build kustomize/overlays/prod > /tmp/manifests.yaml
 kubectl apply --server-side --force-conflicts -f /tmp/manifests.yaml
+helm upgrade --install threshold-exporter \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  -f environments/prod/values.yaml \
+  -f kustomize/base/rendered/values.yaml \
+  -n monitoring --wait --timeout 5m
 ```
 
-⛔ **This tree builds the `threshold-config` ConfigMap only — not the exporter.** The exporter is installed with the threshold-exporter Helm chart, which by default renders its own `threshold-config` from its values; the two overwrite each other on every apply. Install the chart with `--set thresholdConfig.existingConfigMap=threshold-config` (the chart then creates no ConfigMap and mounts this tree's), and with `-n` set to the overlays' namespace ([#1425](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1425); `existingConfigMap` exists from the chart version after 2.9.0, and the README and Next steps `init` generates print the full command).
+⛔ **The shard names follow their content, so every conf.d change upgrades the chart** to mount the new shards. That is why the kustomize mode now writes `environments/prod/values.yaml` too, and its apply runs `helm upgrade`; the chart renders no ConfigMap of its own, and `existingConfigMap` is no longer used. A GitOps controller does the same in two parts:
+
+- **Argo CD**: one Application for `kustomize/overlays/prod` (the shards), and one for the chart whose `valueFiles` are `environments/prod/values.yaml` and `kustomize/base/rendered/values.yaml` (a multi-source Application, `ref: values`).
+- **Flux**: a Kustomization for `kustomize/overlays/prod`, and a HelmRelease whose values carry the same two files.
+
+The shards already carry what each controller needs, so the overlays add nothing: server-side apply (a shard can reach 512 KiB, past client-side apply's 256 KiB annotation), Argo CD `Prune=false` and Flux `prune: disabled` (a pod still running the previous release mounts the previous shards; Kubernetes garbage collection removes them once no ReplicaSet references them — see the end of §3.2), and Argo CD sync-wave `-1`. Ordering is not load-bearing: a pod waits for a ConfigMap it mounts until it exists, and the previous pods keep serving.
 
 ### 3.2 Helm
 
@@ -407,17 +414,19 @@ helm upgrade --install threshold-exporter \
   -n monitoring --wait --timeout 5m
 ```
 
-The second `-f` is the `thresholdConfig.configMaps` the split wrote. The GitHub workflow does all of it in one apply job (the split step runs `DA_TOOLS_IMAGE` with `docker run`). The GitLab pipeline uses three jobs, because no one image carries da-tools, kubectl and helm: `split-config` (`DA_TOOLS_IMAGE`, no cluster access, runs on its own on the default branch) → `apply-shards` (`DA_KUBECTL_IMAGE`, the one you start by hand) → `apply` (`DA_HELM_IMAGE`, runs once `apply-shards` has).
+The second `-f` is the `thresholdConfig.configMaps` the split wrote. The GitHub workflow does all of it in one apply job (the split step runs `DA_TOOLS_IMAGE` with `docker run`). The GitLab pipeline uses four jobs, because no one image carries da-tools, kubectl and helm: `split-config` (`DA_TOOLS_IMAGE`, no cluster access, runs on its own on the default branch) and `check-chart` (`DA_HELM_IMAGE`, only renders the chart, no cluster access; see the ⛔ below) → `apply-shards` (`DA_KUBECTL_IMAGE`, the one you start by hand, once both have passed) → `apply` (`DA_HELM_IMAGE`, runs once `apply-shards` has). The shards are `split-config`'s artifacts, with `expire_in` set to one week (when the project keeps artifacts from the most recent successful jobs, the latest pipeline on each ref is exempt). `apply-shards` started after they expired does not start: GitLab shows `could not retrieve the needed artifacts`. Run the pipeline again on the default branch and start it from the new one.
 
-⛔ **The chart the pipeline pins must mount `thresholdConfig.configMaps`.** The published chart 2.9.0 has no values schema and does not know the key: it ignores the list without a word and renders its own ConfigMap from `thresholdConfig.tenants`, which is now empty — every tenant would lose its thresholds, with no error. So the apply renders the chart with `helm template` before `helm upgrade`, and fails (exit 1, naming the chart version) when the chart does not mount a listed name. Until the next chart release, the pinned 2.9.0 is refused by that step. <!-- image-caveat: v2.9.0 -->
+The PR (GitLab merge request) validation also runs the same `confd-split` once, into a temporary directory, applying nothing: a conf.d with a path that cannot be a ConfigMap key, or one file over 512 KiB, is refused before merge.
 
-⚠️ When the da-guard in `DA_TOOLS_IMAGE` has no `confd-split` (the v2.9.0 image has none), the split step fails and names the image. <!-- image-caveat: v2.9.0 -->
+⛔ **The chart the pipeline pins must mount `thresholdConfig.configMaps`.** The published chart 2.9.0 has no values schema and does not know the key: it ignores the list without a word and renders its own ConfigMap from `thresholdConfig.tenants`, which is now empty — every tenant would lose its thresholds, with no error. So before any shard is written it renders the chart with `helm template` (in the apply job on GitHub, in `check-chart` on GitLab), and fails (exit 1, naming the chart version) when the chart does not mount a listed name. Until the next chart release, the pinned 2.9.0 is refused by that step. <!-- image-caveat: v2.9.0 -->
 
-⚠️ Replaced shards are not deleted; clean them up yourself by the label `dynamic-alerting.io/config-shard`.
+⚠️ When the da-guard in `DA_TOOLS_IMAGE` has no `confd-split` (the v2.9.0 image has none), both the PR-stage dry run and the apply's split fail and name the image. <!-- image-caveat: v2.9.0 -->
+
+Replaced shards are removed by Kubernetes' garbage collector: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7 and its consequences.
 
 **The chart version is pinned**: in the GitHub workflow and GitLab pipeline that `--deploy helm` generates, `helm upgrade --install` always carries `--version`, set to the threshold-exporter chart version that belongs to **the release that ran `init`** (the chart's own `exporter/v*` release line, whose source of truth is `version` in `helm/threshold-exporter/Chart.yaml` — a different number from the da-tools image tag). Without `--version`, helm pulls whatever chart is newest in the registry when the job runs, so your deployment changes version without any change on your side. To upgrade the chart, edit the `--version` on that one line of the generated files (the same path as moving `DA_TOOLS_IMAGE`). ⚠️ The v2.9.0 image's `init` still writes the helm command without `--version`; the pin starts with the next image. For a project generated with it, add `--version` to that line yourself. <!-- image-caveat: v2.9.0 -->
 
-**Helm itself is pinned too**: the GitLab pipeline runs `DA_HELM_IMAGE` (`alpine/helm:4.3.2`); the GitHub workflow's apply job installs the same version with `azure/setup-helm` before `helm upgrade`. The helm a runner ships follows the runner image: `ubuntu-latest` is being moved from Ubuntu 24.04 (Helm 3.22.1) to 26.04 (Helm 4.3.1) in stages — started 2026-10-19, scheduled by GitHub to finish 2026-11-19 — and on a runner that has moved, a workflow without that step crosses to Helm 4 with no change on your side. ⚠️ The v2.9.0 image's `init` writes a GitHub workflow without that step; for a project generated with it, add `- uses: azure/setup-helm@v5` with `with: {version: v3.22.1}` after `actions/checkout` in the apply job yourself. <!-- image-caveat: v2.9.0 -->
+**Helm itself is pinned too**: the GitLab pipeline runs `DA_HELM_IMAGE` (the `alpine/helm` image, at the version `da-tools init` writes into the generated pipeline); the GitHub workflow's apply job installs the same version with `azure/setup-helm` before `helm upgrade`. The helm a runner ships follows the runner image: `ubuntu-latest` is being moved from Ubuntu 24.04 (Helm 3.22.1) to 26.04 (Helm 4.3.1) in stages — started 2026-10-19, scheduled by GitHub to finish 2026-11-19 — and on a runner that has moved, a workflow without that step crosses to Helm 4 with no change on your side. ⚠️ The v2.9.0 image's `init` writes a GitHub workflow without that step; for a project generated with it, add `- uses: azure/setup-helm@v5` with `with: {version: v3.22.1}` after `actions/checkout` in the apply job yourself. <!-- image-caveat: v2.9.0 -->
 
 ### 3.3 ArgoCD (your own Application, not a `--deploy` value)
 
@@ -433,7 +442,8 @@ not ours to decide, so the option was retired
 
 **How to do it**: generate the tree to be synced with `--deploy kustomize`, then
 point **your own** Application at it. A starting reference follows; fill in
-`repoURL` and your ArgoCD conventions:
+`repoURL` and your ArgoCD conventions. ⚠️ It syncs the shards only; the chart
+is deployed by a second Application that carries `rendered/values.yaml` (see §3.1):
 
 ```yaml
 # You own this file — da-tools init does not generate it
@@ -480,9 +490,9 @@ Until it is supported again, use the default `--config-source configmap` with th
 
 ⛔ **"Merge" means copying the `- repo: local` item below INTO the `repos:` list of your existing `.pre-commit-config.yaml`.** The block below is a complete file — its first line is `repos:` — so **appending it whole leaves two top-level `repos:` keys, and YAML keeps only the last one, silently**: measured, `pre-commit validate-config` still exits 0 while every hook you had is gone. Take the block as a whole file only if you do not have a `.pre-commit-config.yaml` yet.
 
-⚠️ The block below is what `init` writes with the **default image** (the version tag of the da-tools release that ran `init`; for this page, `ghcr.io/vencil/da-tools:v2.9.0`). ⚠️ The v2.9.0 image's `init` actually writes `ghcr.io/vencil/da-tools:latest`; the version tag below starts with the next image. <!-- image-caveat: v2.9.0 --> If you passed `--da-tools-image`, the first token of both `entry` values is the image you named — **go by the `.pre-commit-config.da.yaml` in your own repo root**, not by the image printed below.
+⚠️ The block below is what `init` writes with `--deploy kustomize` and the **default image** (the version tag of the da-tools release that ran `init`; for this page, `ghcr.io/vencil/da-tools:v2.9.0`). ⚠️ The v2.9.0 image's `init` actually writes `ghcr.io/vencil/da-tools:latest`; the version tag below starts with the next image. <!-- image-caveat: v2.9.0 --> If you passed `--da-tools-image`, the first token of every `entry` value is the image you named — **go by the `.pre-commit-config.da.yaml` in your own repo root**, not by the image printed below.
 
-<!-- mirrors-artifact: .pre-commit-config.da.yaml -->
+<!-- mirrors-artifact: .pre-commit-config.da.yaml deploy=kustomize -->
 <!-- merge-mode: merge-items -->
 <!-- ⛔ The line above is machine-read. tests/ops/test_generated_ci_artifacts.py
      takes the file `da-tools init` actually writes and compares it against the
@@ -511,7 +521,19 @@ repos:
         language: docker_image
         files: ^conf\.d/.*\.ya?ml$
         pass_filenames: false
+
+      - id: da-render-shards
+        name: Split conf.d into the committed ConfigMap shards
+        entry: >-
+          ghcr.io/vencil/da-tools:v2.9.0
+          guard confd-split --config-dir "/src/conf.d"
+          --out-dir "/src/kustomize/base/rendered" --namespace monitoring
+        language: docker_image
+        always_run: true
+        pass_filenames: false
 ```
+
+`da-render-shards` is written for `--deploy kustomize` only (§3.1): it re-splits `conf.d/` into `kustomize/base/rendered/`, and when that changes anything it stops the commit and leaves the re-split files for you to `git add`.
 
 ⚠️ **`language: docker_image` and the `/src`-relative paths go together — do not split them.** pre-commit splits `entry` with `shlex` and then execs it **without a shell**, so the `language: system` + `docker run -v ${PWD}/conf.d:...` form hands docker the literal string `${PWD}` and fails on every commit that touches `conf.d/`. `docker_image` makes pre-commit build the `docker run` itself and mount your work tree at `/src` (`-v <cwd>:/src:rw,Z --workdir /src`) — which is why `--config-dir` must be `/src`-relative. ⚠️ That path is **quoted**, and the quotes are not decoration: `shlex` splits an unquoted space into two arguments, so an install location with a space in it (`-o "alerting app/"`) would hand `--config-dir` nothing but `/src/alerting`.
 
@@ -610,8 +632,7 @@ append-only.
 | Everything PASSes but your change had no effect | `da-tools validate-config --config-dir conf.d/` (run it yourself — do not rely on the green tick at commit time) | Most problems produce only a **WARN**, which does not affect the exit code and is not shown during `git commit` (pre-commit prints a hook's output only when that hook fails). Walk the "Does a violation block?" column in §2.2 |
 | ConfigMap updated but exporter unresponsive | Check `reloadInterval` setting, exporter logs | `kubectl logs -l app=threshold-exporter -n monitoring` |
 | Alertmanager routes not effective | `da-tools explain-route --tenant <name> --config-dir conf.d/` | Check four-layer merge order |
-| Kustomize build fails with `is not in or below` | **Not a broken symlink** — the conf.d files live outside `kustomize/base/` and the default load restrictor refuses them. Re-run with the flag (see §3.1) | `kustomize build --load-restrictor LoadRestrictionsNone kustomize/overlays/prod` |
-| Kustomize build fails with `no such file` | That one IS the link — e.g. pointing at a tenant file that does not exist | `ls -la kustomize/base/` |
+| CI validate fails: `kustomize/base/rendered is not the split of conf.d` | conf.d changed without a re-split, or `rendered/` was edited by hand; the diff above it is the committed copy (`-`) against the re-split (`+`) | Re-split as the message says and commit: `da-tools guard confd-split --config-dir conf.d --out-dir kustomize/base/rendered --namespace monitoring` (with the pre-commit hook `da-render-shards` installed this does not recur) |
 | Config is green but an alert never fires | `da-tools diagnose <tenant> --config-dir conf.d/ --show-inheritance` | If the key appears in the `declared` section the platform recognises it but asserts no value (⚠️ the v2.9.0 image does not print that section — see §5) — **unset means silent, with no error message**. Supply a value calibrated against your own baseline <!-- image-caveat: v2.9.0 --> |
 
 ## Related Documents

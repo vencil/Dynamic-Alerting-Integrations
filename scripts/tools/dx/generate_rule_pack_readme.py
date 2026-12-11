@@ -12,7 +12,6 @@ Usage:
     python3 generate_rule_pack_readme.py --check          # CI mode (exit 1 if drift)
 """
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -23,6 +22,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_io import (  # noqa: E402  (#3981: the committed README is a repo artifact)
     exit_on_output_write_error, write_repo_artifact)
@@ -287,7 +287,7 @@ def _readme_path(rule_packs_dir: Path) -> Path:
 @exit_on_output_write_error
 def main():
     """CLI entry point: Generate rule-packs/README.md from actual YAML rule pack files."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Auto-generate rule-packs/README.md from YAML files"
     )
     parser.add_argument(

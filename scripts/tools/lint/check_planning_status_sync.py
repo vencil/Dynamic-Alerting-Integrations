@@ -57,7 +57,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import subprocess
@@ -74,6 +73,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "dx"))
 sys.path.insert(0, str(SCRIPT_DIR))  # Docker flat layout
 sys.path.insert(0, str(SCRIPT_DIR.parent))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import workflow_command  # noqa: E402  (#4626)
 try:
     from generate_planning_index import discover_all, PlanningEntry  # noqa: E402
@@ -310,7 +310,7 @@ def _emit_gha_warnings(issues: List[ValidationIssue], stream=None) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(
+    ap = ToolArgumentParser(
         description="Validate PR trailers ↔ planning frontmatter sync (ADR-019, CI status-sync layer).",
     )
     ap.add_argument(

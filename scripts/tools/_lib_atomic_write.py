@@ -136,7 +136,7 @@ class OutputNoSpaceError(OutputWriteError):
 class _Opts:
     """What one call asked for, handed to the internals as one value."""
 
-    __slots__ = ("encoding", "newline", "mode", "flag", "atomic_only")
+    __slots__ = ("encoding", "newline", "mode", "flag", "atomic_only", "gave_up_on")
 
     def __init__(self, encoding: str, newline: Optional[str], mode: int,
                  flag: Optional[str], atomic_only: bool = False) -> None:
@@ -145,6 +145,8 @@ class _Opts:
         self.mode = mode
         self.flag = flag
         self.atomic_only = atomic_only
+        #: #4047: the OSError that made ``_try_atomic`` give up, if one did.
+        self.gave_up_on: Optional[OSError] = None
 
 
 def _output_error(out: Path, exc: OSError, opts: _Opts, *,
@@ -563,12 +565,27 @@ def atomic_write_text(
     """
     out = Path(path)
     opts = _Opts(encoding, newline, mode, flag, atomic_only)
+    given = os.fspath(path)
+    if isinstance(given, str) and given.endswith(tuple(
+            sep for sep in (os.sep, os.altsep) if sep)):
+        # #4047: a trailing separator names a directory; `Path` drops it, and
+        # `new.yml/` used to be written as the file `new.yml`.
+        raise _output_error(out, OSError(errno.EISDIR, os.strerror(errno.EISDIR)),
+                            opts, previous_kept=True)
     try:
         st = os.stat(out)  # follows symlinks, /proc magic links included
     except FileNotFoundError:
         st = None
     except OSError as exc:
         raise _output_error(out, exc, opts, previous_kept=True) from exc
+    if atomic_only and st is not None and not stat.S_ISREG(st.st_mode):
+        # #4047: atomic_only never falls back to the in-place write — a
+        # FIFO swapped in after the caller's check would block it, a device
+        # would be written through. Nothing is written.
+        code = errno.EISDIR if stat.S_ISDIR(st.st_mode) else errno.EINVAL
+        raise _output_error(out, OSError(code, "not a regular file, cannot be "
+                                               "replaced atomically"),
+                            opts, previous_kept=True)
 
     regular = st is None or stat.S_ISREG(st.st_mode)
     eligible = st is None or (
@@ -583,7 +600,11 @@ def atomic_write_text(
     if eligible:
         done, why = _try_atomic(out, content, st, opts)
         if not done and atomic_only:
-            raise _output_error(out, OSError(errno.EPERM, f"cannot be replaced atomically: {why or 'no reason given'}"),
+            # #4047: the errno of what really failed (ENOENT for a missing
+            # directory, EACCES, EBUSY …), not EPERM for every one of them.
+            cause = opts.gave_up_on
+            code = cause.errno if cause is not None and cause.errno else errno.EPERM
+            raise _output_error(out, OSError(code, f"cannot be replaced atomically: {why or 'no reason given'}"),
                                 opts, previous_kept=True)
         if done:
             return
@@ -615,7 +636,9 @@ def _try_atomic(out: Path, content: Union[str, bytes], st: Optional[os.stat_resu
                 opts: _Opts) -> "tuple[bool, Optional[str]]":
     """Replace *out* atomically: ``(True, None)``, or ``(False, why)`` to fall back.
 
-    ``why`` is the WARN text, or ``None`` when no WARN is due. On a
+    ``why`` is the WARN text, or ``None`` when no WARN is due. The
+    ``OSError`` that made it give up, when one did, is left in
+    ``opts.gave_up_on`` — ``atomic_only`` reports its errno (#4047). On a
     ``False`` return nothing has changed on disk — the tmp is gone. It gives
     up (``False``) exactly where the in-place write would still have
     produced the old result:
@@ -675,6 +698,7 @@ def _try_atomic(out: Path, content: Union[str, bytes], st: Optional[os.stat_resu
             # work (an unwritable or read-only directory holding a writable
             # file — readOnlyRootFilesystem + a subPath / `-v file:file`
             # mount), and where it cannot, it reports the real error itself.
+            opts.gave_up_on = exc
             return False, f"cannot create a temporary file beside it ({exc.strerror})"
         # The tmp's group is measured, not assumed to be our egid: a setgid
         # directory hands it the directory's group (#4456).
@@ -684,6 +708,7 @@ def _try_atomic(out: Path, content: Union[str, bytes], st: Optional[os.stat_resu
                 os.fchown(fd, st.st_uid, st.st_gid)
             except OSError as exc:
                 if st.st_uid != os.geteuid() and not opts.atomic_only:
+                    opts.gave_up_on = exc
                     return False, (f"it belongs to uid {st.st_uid} and a replacement "
                                    f"could not keep that owner ({exc.strerror})")
         if hasattr(os, "fchmod"):
@@ -695,6 +720,7 @@ def _try_atomic(out: Path, content: Union[str, bytes], st: Optional[os.stat_resu
                 # path already handles as a WARN; anything else stays an error.
                 if exc.errno != errno.EPERM:
                     raise
+                opts.gave_up_on = exc
                 return False, f"cannot set the temporary file's mode ({exc.strerror})"
         else:  # Windows before 3.13: only the read-only bit exists anyway
             os.chmod(tmp_name, opts.mode)
@@ -722,6 +748,7 @@ def _try_atomic(out: Path, content: Union[str, bytes], st: Optional[os.stat_resu
         except OSError as exc:
             if exc.errno not in _REPLACE_REFUSED_ERRNOS:
                 raise
+            opts.gave_up_on = exc
             return False, f"it cannot be replaced ({exc.strerror})"
         replaced = True
         return True, None

@@ -92,12 +92,12 @@ tool said something that did not arrive (gnulib ``close_stdout``'s "never
 0") — while a non-zero code keeps its meaning. A stderr a test harness or
 the caller rebound is left alone.
 
-``Report(..., delivery="best_effort")`` (patch-config only; gate:
-tests/shared/test_json_stdout_contract.py): stdout failing — or the document
-failing to encode (#4046) — still prints the line, but the run keeps the
-tool's status — patch-config's exit code says
-what the ConfigMap holds, which a lost stdout does not change. A lost
-stderr keeps that status too, a 0 included.
+``Report(..., delivery="best_effort")`` (only the tools the gate lists:
+tests/shared/test_json_stdout_contract.py — none since #4477, when
+patch-config, whose exit code said what the ConfigMap held after a write,
+became a local conf.d editor): stdout failing — or the document failing to
+encode (#4046) — still prints the line, but the run keeps the tool's
+status. A lost stderr keeps that status too, a 0 included.
 
 Known limits (dev-rules §13): argparse's own ``--help`` / usage output
 swallows a write error; the unbuffered partial write (CPython gh-85393,
@@ -119,11 +119,6 @@ decision (#3611). The rows, and why each exists:
 * diag_pr_ci.py's EXIT_NETWORK_BLOCKED = 3 (documented in
   docs/internal/windows-mcp-playbook.md trap #64 — "switch host" hint,
   distinct from exit 2 "gh missing/unauthenticated").
-* ops/patch_config.py's apply (#1950): its module-level EXIT_* constants
-  >= 3 name what happened after (or around) the write — rolled back, may
-  still be written, or unknown — which exit 2's "nothing written" cannot
-  say; its verification failure stays EXIT_VIOLATION (1). Table in
-  docs/cli-reference.md §patch-config.
 * da-guard's exitParseFailed = 3 (#2123; `da-tools guard` passes it
   through): config files the exporter cannot decode (docs/cli-reference.md
   §guard). Author-actionable
@@ -163,6 +158,7 @@ New subcommands MUST follow this contract — see docs/internal/dev-rules.md.
 """
 from __future__ import annotations
 
+import argparse
 import io
 import os
 import sys
@@ -350,6 +346,32 @@ EXIT_CALLER_ERROR: Final[int] = 2
 
 
 _caller_error_code: int = EXIT_CALLER_ERROR
+
+
+class ToolArgumentParser(argparse.ArgumentParser):
+    """The one ``ArgumentParser`` a tool under ``scripts/tools`` builds (#4056).
+
+    Abbreviated long flags are refused: argparse's default (``allow_abbrev``)
+    takes any unambiguous prefix of a long flag as that flag, so ``--red``
+    *is* ``--redact`` to the parser while every check written against
+    ``sys.argv`` — "was ``--redact`` given", "was ``-o`` given" — sees a
+    different word. A prefix is an unrecognised argument here (rc 2, named
+    by argparse), and the flag a tool reads is the flag the caller typed.
+
+    ``allow_abbrev`` cannot be turned back on: passing it true raises
+    TypeError. A sub-command parser made by ``add_subparsers().add_parser``
+    is built from this class too (argparse uses the parent's type), so it
+    refuses prefixes the same way. Gate: every parser built under
+    ``scripts/tools`` comes from this class —
+    ``tests/shared/test_tool_parsers_refuse_abbrev.py``.
+    """
+
+    def __init__(self, *args: Any, allow_abbrev: bool = False, **kwargs: Any) -> None:
+        if allow_abbrev:
+            raise TypeError(
+                "ToolArgumentParser refuses abbreviated flags; "
+                "allow_abbrev cannot be enabled (#4056)")
+        super().__init__(*args, allow_abbrev=False, **kwargs)
 
 
 def _check_code(what: str, code: Any) -> int:
@@ -570,6 +592,75 @@ def claim_stdout_owner(owner: str) -> Optional[str]:
     return None
 
 
+# #3798 / #4057: the output paths this run has taken. Files by the kernel's
+# identity of what was written ((st_dev, st_ino) → the path as given);
+# output directories (realpath) a directory flag named. Files are recorded
+# only while a run is in progress (``run()``, or ``output_round``): a library
+# caller — a test, a service — that calls a writer again and again in one
+# process is not one run.
+_output_files: dict = {}
+_output_dirs: set = set()
+_output_round_open = False
+
+
+def claim_output_file(key: tuple, label: str) -> Optional[str]:
+    """Record that this run wrote the regular file *key* (``(st_dev,
+    st_ino)``), described by *label*; return the earlier label when it was
+    already written this run (a conflict), or None. Outside a run nothing
+    is recorded."""
+    if not _output_round_open:
+        return None
+    other = _output_files.get(key)
+    if other is not None:
+        return other
+    _output_files[key] = label
+    return None
+
+
+def written_output_file(key: tuple) -> Optional[str]:
+    """The label this run recorded for the regular file *key*, or None."""
+    return _output_files.get(key) if _output_round_open else None
+
+
+def next_output_round() -> None:
+    """A loop that rewrites its outputs every round (a watch mode) starts
+    each round here: what the previous round wrote may be written again."""
+    _output_files.clear()
+
+
+class output_round:
+    """``with output_round():`` — one run's record of the output files it
+    wrote (``run()`` opens one around its entry)."""
+
+    def __enter__(self) -> "output_round":
+        global _output_round_open
+        _output_files.clear()
+        _output_round_open = True
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        global _output_round_open
+        _output_round_open = False
+        _output_files.clear()
+
+
+def note_output_dir(path: str) -> None:
+    """Record *path* (a realpath) as a directory a directory flag named."""
+    _output_dirs.add(path)
+
+
+def output_dirs() -> frozenset:
+    """The directories directory flags named this run (realpaths)."""
+    return frozenset(_output_dirs)
+
+
+def _reset_output_paths() -> None:
+    global _output_round_open
+    _output_round_open = False
+    _output_files.clear()
+    _output_dirs.clear()
+
+
 def reset_exit_state() -> None:
     """This module's process-global exit state back to its import-time
     value (tests/conftest.py, after every test: an idempotent reset)."""
@@ -582,6 +673,7 @@ def reset_exit_state() -> None:
     _failure_reported = False
     _best_effort = False
     _stdout_owner = None
+    _reset_output_paths()
     _stdout_failure_line = None
     _crash_exit_code = _IMPORT_CRASH_EXIT_CODE
     _caller_error_code = _IMPORT_CALLER_ERROR_CODE
@@ -673,8 +765,7 @@ class Report:
     *delivery* (#3558): ``"all"`` (the default) — stdout failing is the
     run's failure, the caller-error exit. ``"best_effort"`` — the same
     stderr line, but the run keeps *status*: for a tool whose exit code
-    states something a lost stdout does not change (patch-config's: what
-    the ConfigMap holds after a write). Only the tools the gate lists
+    states something a lost stdout does not change. Only the tools the gate lists
     (tests/shared/test_json_stdout_contract.py) may ask for it.
 
     *unanswered* / *of* (#3617): ⛔ a caller error carries a document only as
@@ -741,7 +832,7 @@ def partial_answer(document: Any, status: int, *, unanswered: "Sequence[str]",
 
 
 #: Report's *delivery* values: stdout's failure ends the run at the
-#: caller-error code, or (patch-config) is said and the status kept.
+#: caller-error code, or (best effort) is said and the status kept.
 DELIVERIES: Final[tuple[str, ...]] = ("all", "best_effort")
 
 
@@ -986,8 +1077,8 @@ def _write_report(report: Report) -> int:
     except Exception as exc:  # noqa: BLE001 — best effort: the status was fixed before
         # #4046: a best-effort document that cannot be made (MemoryError, an
         # encoder fault) is lost as a failed stdout is: the status stands —
-        # patch-config's says what the ConfigMap holds after a write, and the
-        # crash code (2, "nothing written") would say otherwise.
+        # it states something the crash code (2, "nothing written") would
+        # contradict.
         if report.delivery != "best_effort":
             raise
         _to_stderr(f"ERROR: the --json document could not be written "
@@ -1028,10 +1119,12 @@ def run(entry: Callable[[], Any]) -> NoReturn:
     """
     global _stdout_owner, _stdout_failure_line, _best_effort
     _stdout_owner = None
+    _reset_output_paths()
     _stdout_failure_line = None
     _best_effort = False
     try:
-        status = _contract_status(emit_result(entry()), entry)
+        with output_round():
+            status = _contract_status(emit_result(entry()), entry)
     except SystemExit as exc:
         status = _contract_status(exc.code, entry)
     except (Exception, InputChanged) as exc:  # noqa: BLE001 — that is the point
@@ -1058,8 +1151,6 @@ PASSTHROUGH: Final[str] = "passthrough"
 EXTENDED_EXIT_CODES: Final = MappingProxyType({
     # Network-blocked host: "switch host", not 2's "gh missing" (diag_pr_ci).
     "diag_pr_ci": frozenset({3}),
-    # What happened after or around the write (#1950, docs/cli-reference.md).
-    "patch_config": frozenset({3, 4, 5, 6, 7}),
     # da-guard's 3 (cannot decode) and 4 (not judged), passed through (#2123, #2904).
     "guard_dispatch": frozenset({3, 4}),
     # Wrappers of an arbitrary command (#3577 R3): `--run` ends at the wrapped
@@ -1217,9 +1308,9 @@ def note_stdout_failure(exc: BaseException) -> None:
     """A stdout write the tool caught itself failed (*exc*): say so, and
     deliver the rest of this run best effort — as
     ``Report(..., delivery="best_effort")`` does — so the run keeps the
-    tool's status. For patch-config only (the gate's list): its output is
-    written mid-apply, where a raise would change what apply does; the
-    failure is said, not swallowed."""
+    tool's status. Only for the tools the gate lists (none since #4477):
+    output written mid-operation, where a raise would change what the tool
+    does; the failure is said, not swallowed."""
     global _best_effort
     _best_effort = True
     _report_stdout_failure(exc)

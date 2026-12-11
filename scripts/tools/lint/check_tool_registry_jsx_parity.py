@@ -44,7 +44,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -55,6 +54,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = REPO_ROOT / "docs" / "assets" / "tool-registry.yaml"
@@ -108,7 +108,7 @@ def main() -> int:
     # test_invalid_args_exits_nonzero in
     # tests/shared/test_tool_exit_codes.py): `--help` exits 0; unknown
     # flags exit 2 (argparse default behaviour).
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=(
             "Validate that every tool-registry.yaml entry has a backing "
             ".jsx file (and vice versa, except internal opt-out paths)."

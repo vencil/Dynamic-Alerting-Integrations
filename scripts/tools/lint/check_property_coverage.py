@@ -60,7 +60,6 @@ reasons against:
 """
 from __future__ import annotations
 
-import argparse
 import ast
 import os
 import re
@@ -73,6 +72,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_MANIFEST = REPO_ROOT / "tests" / "shared" / "property-coverage.yaml"
@@ -377,7 +377,7 @@ def _is_unittest_case(cls: ast.ClassDef, top: dict, _seen=None) -> bool:
 
 
 def main(argv: Optional[list] = None) -> "int | Report":
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Validate property-pilot coverage manifest vs source + tests.",
     )
     parser.add_argument(

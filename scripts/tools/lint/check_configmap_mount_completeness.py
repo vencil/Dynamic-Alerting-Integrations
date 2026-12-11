@@ -37,6 +37,7 @@ from typing import Dict, List, Set
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/tools
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # ADR-036 §12 (#3206): every manifest is read the way kubectl reads it.
 import _lib_consumer_read  # noqa: E402
 
@@ -181,7 +182,7 @@ def check(packs: Dict[str, Set[str]], mounts: Dict[str, Set[str]]) -> List[str]:
 
 
 def main(argv: List[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = ToolArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ci", action="store_true", help="CI mode (machine-terse output)")
     parser.add_argument("--monitor-dir", type=Path, default=MONITOR_DIR)
     parser.add_argument("--deployment", type=Path, default=None,

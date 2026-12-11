@@ -91,6 +91,7 @@ from _lib_python import (  # noqa: E402
     positive_seconds,
 )
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
+from _lib_label import peer_text  # noqa: E402  (#4626)
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402
@@ -101,6 +102,7 @@ from _grar_merge import SecretBinding  # noqa: E402  (#1560)
 from _lib_validation import find_credential_refs, ref_path_text  # noqa: E402  (#1560)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 _LANG = detect_cli_lang()
 
@@ -606,6 +608,7 @@ def _classify_connection_error(cause: object, message: str) -> tuple[str, str]:
     string; a string reason is never a refused connection (urllib always
     passes the ConnectionRefusedError object), so it is CONNECTION_ERROR.
     """
+    message = peer_text(message)    # a proxy's reason, a peer's words (#4626)
     if message.startswith(_PROXY_TUNNEL_PREFIX):
         return STATUS_CONNECTION_ERROR, ("via proxy: " + message)[:80]
     if isinstance(cause, ConnectionRefusedError):
@@ -674,7 +677,7 @@ def _send_test_request(
             receiver_type=rtype,
             status=status,
             latency_ms=latency,
-            detail=f"HTTP {exc.code}: {exc.reason}",
+            detail=f"HTTP {exc.code}: {peer_text(exc.reason)}",
             url_tested=target_url,
         )
 
@@ -750,7 +753,7 @@ def _send_test_request(
             receiver_type=rtype,
             status=STATUS_HTTP_ERROR,
             latency_ms=latency,
-            detail=f"malformed response: {type(exc).__name__}: {exc}"[:80],
+            detail=f"malformed response: {type(exc).__name__}: {peer_text(exc)}"[:80],
             url_tested=target_url,
         )
 
@@ -1053,7 +1056,7 @@ def json_document(reports: list[TenantTestReport], *,
 @exit_on_yaml_file_error  # #1654: unreadable tenant file → rc 2, named
 def main() -> None:
     """CLI entry point: multi-channel notification connectivity testing."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=_HELP['description'][_LANG],
     )
     # #3751: a conf.d with no config file is a run with no receiver to test

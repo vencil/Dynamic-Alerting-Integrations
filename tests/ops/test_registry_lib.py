@@ -233,7 +233,7 @@ def _fixed_point_doc():
      "remove ['portability_reason']"),
     ("a shipped key that is not portable, with no exception",
      lambda d: d["keys"]["alpha_conn"].update(
-         portability="ratio_pending", portability_reason="r",
+         portability="site_specific", portability_reason="r",
          portability_reason_zh="r"),
      "a shipped value must be portable"),
     ("a default_exception on a portable key",
@@ -260,6 +260,18 @@ def _fixed_point_doc():
      lambda d: d["keys"]["beta_lag"].__setitem__(
          "blocker", {**_BLOCKER, "tracking": True}),
      "blocker.tracking must be an issue number"),
+    ("an unmeasured blocker on a site_specific key",
+     lambda d: d["keys"]["beta_lag"].update(
+         portability="site_specific", portability_reason="r",
+         portability_reason_zh="r",
+         blocker={**_BLOCKER, "kind": "unmeasured"}),
+     "cannot lift it"),
+    ("a value_disputed blocker on a site_specific key",
+     lambda d: d["keys"]["beta_lag"].update(
+         portability="site_specific", portability_reason="r",
+         portability_reason_zh="r",
+         blocker={**_BLOCKER, "kind": "value_disputed"}),
+     "cannot lift it"),
     ("a blocker missing its Chinese reason",
      lambda d: d["keys"]["beta_lag"].__setitem__(
          "blocker", {k: v for k, v in _BLOCKER.items() if k != "reason_zh"}),
@@ -495,9 +507,9 @@ def test_notes_say_why_and_render_nothing_for_a_clean_default():
         f"未啟用（{lib.CANDIDATE_LABEL_ZH}）：{lib.CANDIDATE_BASED_NOTE_ZH}"]
     assert lib.arming_notes_zh({**cand, "value": 5, "validation": basis}) == [
         f"未啟用（{lib.CANDIDATE_LABEL_ZH}）：{lib.CANDIDATE_NOTE_ZH}"]
-    exc = {"arming": "default", "portability": "ratio_pending",
+    exc = {"arming": "default", "portability": "site_specific",
            "portability_reason_zh": "絕對值", "default_exception": {"tracking": 1320}}
-    assert lib.arming_notes_zh(exc) == ["出貨例外（待改比值，#1320）：絕對值"]
+    assert lib.arming_notes_zh(exc) == ["出貨例外（依部署而定，#1320）：絕對值"]
     assert lib.arming_notes_zh({"arming": "default", "portability": "portable"}) == []
 
 

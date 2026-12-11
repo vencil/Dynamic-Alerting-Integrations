@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: dx
 created_at: 2026-04-18
-updated_at: 2026-12-05
+updated_at: 2026-12-09
 ---
 # ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline
 
@@ -30,6 +30,8 @@ updated_at: 2026-12-05
 2026-12-04 修訂：Tailwind 改在 portal 建置時產生 CSS（見 [ADR-015](./015-data-theme-single-track-dark-mode.md)），終態的 `theme.colors` 改寫在 `tools/portal/tailwind.config.mjs`，不再寫在 jsx-loader。決策不變。
 
 2026-12-05 修訂：diff 檢查除了比每檔每規則的計數，也逐一比對改動過的檔裡每個報告的內容，同檔同規則換成另一個值會擋；規則本身放寬、讓舊程式碼多出報告時，計數上升列為說明，不算新增。hex 規則把只由數字組成、又不在樣式語境的 `#123` 當成票號；掃描器的 hex 計數改讀這條規則的 suppressions。px 規則擴到 `styles` 樣式表、同檔宣告後經名稱傳入的物件、`px(12)` 與字串裡的 CSS 區塊。決策不變。
+
+2026-12-09 修訂：飽和 token 規則也追同檔宣告的名稱（`const c = 'var(--da-color-error)'; … { color: c }`）；既有的飽和 token 違規已全數改用 `-text` 變體，suppressions 裡該規則為 0。決策不變。
 
 ## 決策
 
@@ -179,7 +181,7 @@ function severityBadgeClass(severity) {
 
 三條規則和色票規則一樣只讀 parser 給的字串與物件屬性，註解一律不看，字串裡的 `/*`、`//` 不會讓後面的程式碼被略過。
 
-px 規則的「style 物件」是：JSX `style={…}` 裡的物件字面值，經三元運算式、邏輯運算子 `&&` 與 `||`、函式呼叫的引數（`merge({ … })`）與物件內的展開（`...(open && { padding: 12 })`）取得的都算；名為 `style` 或以 `Style` 結尾的變數（`const badgeStyle = { … }`）；名為 `styles` 或以 `Styles` 結尾的樣式表（`const styles = { td: { … } }`），它每個屬性的值都是 style 物件，箭頭函式回傳的物件（`badge: (c) => ({ … })`）也算；以及經過名稱取得、而名稱在同一檔以 `const`／`let`／`var` 宣告且之後沒有再賦值的物件（`style={s}`、`style={t.td}`、`{ ...base }`）。同一個物件從幾條路徑到達都只算一次。值是 `px(12)` 這種呼叫（函式名就是 `px`、引數是數字）時，引數當成 px。字串與 template 裡，除了 HTML 的 `style="…"`，`{ … }` 區塊裡小寫屬性名的 CSS 宣告也算（`<style>` 元素的內容、`style.textContent = \`…\``）。飽和 token 規則看前景鍵的整個值：三元運算式與 `&&`、`||` 的每個分支、template 的 `${…}`、函式呼叫的引數都算。
+px 規則的「style 物件」是：JSX `style={…}` 裡的物件字面值，經三元運算式、邏輯運算子 `&&` 與 `||`、函式呼叫的引數（`merge({ … })`）與物件內的展開（`...(open && { padding: 12 })`）取得的都算；名為 `style` 或以 `Style` 結尾的變數（`const badgeStyle = { … }`）；名為 `styles` 或以 `Styles` 結尾的樣式表（`const styles = { td: { … } }`），它每個屬性的值都是 style 物件，箭頭函式回傳的物件（`badge: (c) => ({ … })`）也算；以及經過名稱取得、而名稱在同一檔以 `const`／`let`／`var` 宣告且之後沒有再賦值的物件（`style={s}`、`style={t.td}`、`{ ...base }`）。同一個物件從幾條路徑到達都只算一次。值是 `px(12)` 這種呼叫（函式名就是 `px`、引數是數字）時，引數當成 px。字串與 template 裡，除了 HTML 的 `style="…"`，`{ … }` 區塊裡小寫屬性名的 CSS 宣告也算（`<style>` 元素的內容、`style.textContent = \`…\``）。飽和 token 規則看前景鍵的整個值：三元運算式與 `&&`、`||` 的每個分支、template 的 `${…}`、函式呼叫的引數都算；值是名稱時，照 px 規則同樣的方式追到同一檔的宣告（`color: c`、`color: SEV.crit.fg`、名稱接名稱），看它的值裡有沒有裸的飽和 token。
 
 hex 規則的色碼只要含 `a`–`f` 任一字母就算。只由數字組成的（`#333`、`#1302`）可能是票號，只在樣式語境才算：在 Tailwind 任意值或任意屬性的方括號裡（`bg-[#333]`、`text-[color:#444]`、`[background:#333]`）；字串就是那個色碼本身（JSX 文字除外，`<p>#304</p>` 是給讀者看的編號）；在 CSS 宣告的值裡（`border: 1px solid #333`、`.x{color:#444}`，屬性名小寫），但色碼前是一個不接函式名的左括號時不算（`tiers: busy 10–30 (#944)` 不算）；是 CSS 函式的引數（`linear-gradient(#111, #222)`）；是 markup 屬性的值（`fill="#333"`）；或字串是名稱與顏色有關的屬性、JSX 屬性、`x.style.y =` 賦值的值（經三元、`&&`／`||`、函式呼叫的引數、陣列元素都算）。名稱與顏色有關，指以 `color`／`colour`、`shadow`、`gradient` 結尾（`borderColor`、`stopColor`、`boxShadow`），或就是 `background`、`backgroundImage`、`border` 與各邊的 `border…`、`outline`、`fill`、`stroke`（大小寫、駝峰或連字號都可）；`backgroundJob`、`fillRate` 不算。連結目標不算，即使字串就是色碼的樣子，但只限兩處：JSX 屬性 `href`、`xlinkHref`、`xlink:href`、`to`、`id`、`action`、`src` 的值（`<a href="#303">`、`<Link to="#303">`），以及 markup 字串裡 `href`、`xlink:href` 的值。物件屬性不算連結，`{ from: '#111', to: '#222' }`、`{ id: '#333' }` 照報；markup 字串裡的其他屬性也不算，SVG 的 `<animate to="#333">` 照報；JSX 的 SVG 動畫元素（`animate`、`set`、`animateColor`、`animateTransform`、`animateMotion`）的 `to` 是動畫值，也照報。以 `data:` 開頭（不分大小寫，template literal 看第一段）的字串是資源本身，不吃 JSX 屬性的連結豁免：`<img src={`data:image/svg+xml,<svg><rect fill="#333"/></svg>`} />` 照報。
 
@@ -195,7 +197,7 @@ hex 規則的色碼只要含 `a`–`f` 任一字母就算。只由數字組成�
 
 - 同一檔追不到的物件：函式參數（`({ s }) => <div style={s} />`）、從別的檔 import 的物件（宣告它的那一檔若名為 `styles`／`…Style` 會在那裡檢查）、宣告後又被賦值的變數、計算出來的成員（`t[k]`）、函式回傳的物件（`style={getStyle(x)}`）。
 - 名稱不是 `style`／`…Style`／`styles`／`…Styles`、也沒有在同一檔傳進 `style` 的物件。
-- 經過變數的值：`color: c`、`padding: gap`。
+- 經過變數的 px 值：`padding: gap`。飽和 token 規則會追同一檔的名稱，但同樣追不到函式參數（例如別的元件傳下來的 JSX prop：`accent="var(--da-color-error)"` 傳進子元件、子元件寫 `color: accent`）與 import。
 - 名稱不是 `px` 的 helper（`spacing(3)`、`rem(12)`），以及 `px(n)` 這種引數不是數字字面值的呼叫。
 - 不在 `{ … }` 裡、也不在 `style="…"` 裡的 CSS 片段，例如單獨的 `'padding: 12px'` 字串，以及屬性名有大寫的宣告。巢狀 CSS（`.a { margin: 9px; .b { padding: 12px } }`）只看最內層的區塊：`padding` 會報，外層在巢狀區塊之前的 `margin` 不會。
 - 不在 style 物件裡的 px：Tailwind 任意值 `p-[42px]`、DOM 賦值 `el.style.padding = '12px'`。
@@ -256,7 +258,7 @@ export { accent };
 - **需要 node 與 portal 的 npm 相依。** `make portal-deps` 裝 `tools/portal/node_modules`；沒有就失敗，不會當成通過。ESLint 與 `@typescript-eslint/parser` 與 `tests/e2e` 鎖同一版，由 `tests/shared/test_toolchain_pin_parity.py` 比對兩份 lockfile。
 - **拼接出來的 class 看不到。** 見上文終態；在那之前靠 review。以 `theme()` 取色（例如 `bg-[theme(colors.red.500)]`）的寫法同樣不算。
 - **新增豁免要作者在 PR 描述具名放行，再由人審。** 在舊的色票行上加豁免指令，就空出一個計數，可以同時在別行新增一個不帶豁免的色票，suppressions 的總數不變而過關；在已豁免的行多加色票、或一個指令壓住整段多行 template literal，diff 裡也看不到新的指令行。所以被壓住的報告數上升就擋，合法的豁免以該規則的 bypass 名稱（例如 `bypass-lint: palette-exemption`）放行：放行留在 PR 描述裡，reviewer 對照檢查列出的每個豁免（檔案、行號、理由、數量）確認。代價是每次合法地新增豁免，作者都要多寫這個區塊。比的是每檔每條規則被壓住的報告總數與訊息，同一個值在豁免行之間搬動擋不到：某個豁免行少一個 `bg-white`、別的豁免行多一個 `bg-white`，總數與訊息都不變，不會失敗也沒有清單，要靠 review 看 diff；換成別的值（同一行把 `bg-white` 換成 `bg-black`）會列出並失敗。
-- **既有的 hex、px 與飽和 token 違規一次記進 suppressions。** 前一版只看 diff 新增的行，既有的從未被要求修；引入三條規則時全部記為基準：hex 4 處、px 123 處、飽和 token 39 處。px 的 123 處裡有 91 處在 `…Style` 變數裡（`multi-tenant-comparison.jsx` 佔大半），前一版完全看不到。hex 的 4 處都是字串裡的票號（`(#3778)`、`#1302` 這類全由數字組成的號碼），規則改成只在樣式語境認數字色碼之後歸零。px 規則擴到樣式表、經名稱傳入的物件與字串裡的 CSS 區塊後，既有程式碼多出 76 處（9 個檔：`tenant-manager/styles.js`、`_common/components/` 的 `ErrorBoundary.jsx`、`EmptyState.jsx`、`Loading.jsx`，以及 `component-health.jsx`、`cost-estimator.jsx`、`migration-roi-calculator.jsx`、`notification-previewer.jsx`、`roi-calculator.jsx`），同樣記為基準，px 共 199 處。
+- **既有的 hex、px 與飽和 token 違規一次記進 suppressions。** 前一版只看 diff 新增的行，既有的從未被要求修；引入三條規則時全部記為基準：hex 4 處、px 123 處、飽和 token 39 處。px 的 123 處裡有 91 處在 `…Style` 變數裡（`multi-tenant-comparison.jsx` 佔大半），前一版完全看不到。hex 的 4 處都是字串裡的票號（`(#3778)`、`#1302` 這類全由數字組成的號碼），規則改成只在樣式語境認數字色碼之後歸零。px 規則擴到樣式表、經名稱傳入的物件與字串裡的 CSS 區塊後，既有程式碼多出 76 處（9 個檔：`tenant-manager/styles.js`、`_common/components/` 的 `ErrorBoundary.jsx`、`EmptyState.jsx`、`Loading.jsx`，以及 `component-health.jsx`、`cost-estimator.jsx`、`migration-roi-calculator.jsx`、`notification-previewer.jsx`、`roi-calculator.jsx`），同樣記為基準，px 共 199 處。飽和 token 的基準後來已全數改用 `-text` 變體修掉，suppressions 裡該規則為 0；規則改為追同檔名稱時多找到的 1 處（`ApiNotificationToast.jsx` 的錯誤／警告提示文字）一併修掉，沒有記進基準。
 - **px 規則以名稱與同檔的宣告判斷樣式物件。** 物件在 JSX 之外定義、又沒有在同一檔傳進 `style` 時，規則只能靠變數名（`style`、`…Style`、`styles`、`…Styles`）判斷它是樣式；別的名稱的設定物件與樣式物件形狀相同，分不出來。追名稱只在同一檔、只追宣告後沒有再賦值的變數，不追跨檔的 import、函式參數與函式的回傳值：那要做跨檔的資料流分析。`px()` 只認名稱就是 `px` 的呼叫：別的 helper（`spacing(3)`、`rem(12)`）的引數不一定是 px，報出來多半是誤報；目前 portal 裡沒有任何 `px()` helper，這條是預先擋住。字串裡的 CSS 只認 `{ … }` 區塊與 `style="…"`，不在兩者裡的單獨宣告字串，與一般文案無法區分。
 - **只由數字組成的 hex 靠語境判斷。** 票號只由數字組成，所以含 `a`–`f` 的一律是色碼；`#333` 這類只由數字組成的，只在上文「其他三條規則」列的樣式語境才算。判斷靠字串的形狀，兩個方向都會錯：文案裡寫成 CSS 宣告或函式呼叫的樣子（`note: see #123`，小寫字後接冒號；`foo(#12)`）會被當成色碼；顏色屬性的值經函式呼叫傳入時，引數一律當樣式，所以 `{ color: t('see #304') }` 的翻譯鍵也會被當成色碼；文案裡方括號接小寫字與冒號（`see [issue:#123]`）會被當成 Tailwind 任意屬性；以 `-` 開頭的 CSS 變數任意屬性 `[--brand:#333]` 則不報；data URI 裡 markup 的 `href="#333"` 在沒有 `;utf8` 這類參數時，`data:` 會被當成 CSS 宣告而報，有參數時當錨點不報；非連結屬性的值若就是一個票號（`title="#305"`、`aria-label="#304"`）會被當成色碼，這是刻意的，形狀與色碼分不出來，而誤報的代價只是一筆豁免；名稱不在清單裡的屬性值（`{ primary: '1px solid #333' }`）、單獨的值字串、屬性名有大寫的宣告、JSX 文字裡的色碼（`<code>#333</code>`）會被當成票號。改成以 Python 舊版的方式「凡是 hex 都報」，前一版的 4 處票號誤報就會回來；要分得更準得知道字串最後被拿去做什麼，那要追資料流。
 - **layout 用的 px 也要逐行豁免。** 版面寬度這類沒有對應 token 的 px，前一版在行尾寫 `/* token-exempt: 理由 */` 就過；現在改寫成豁免指令，新增時要在 PR 描述以 `px-exemption` 放行。`/* token-exempt */` 不再有作用。

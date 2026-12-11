@@ -51,7 +51,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import subprocess
@@ -70,6 +69,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_VIOLATION,
     EXIT_CALLER_ERROR,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 import _lib_consumer_read  # noqa: E402
@@ -274,7 +274,7 @@ def main(argv: List[str] | None = None) -> int:
     # because CJK in --help raises UnicodeEncodeError on a legacy Windows
     # console (cp950/cp936) before argparse ever prints.
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "斷言每個「文件教客戶用 oci:// 拉取」的 chart，都真的有對應的 "
             "helm push；兩邊都從 repo 靜態推導，不需要打 registry。",

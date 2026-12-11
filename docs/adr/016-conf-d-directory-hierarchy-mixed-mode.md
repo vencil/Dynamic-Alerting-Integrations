@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-04-18
-updated_at: 2026-12-02
+updated_at: 2026-12-11
 ---
 # ADR-016: conf.d/ 目錄分層 + 混合模式 + 遷移策略
 
@@ -28,6 +28,8 @@ updated_at: 2026-12-02
 2026-11-24 修訂（owner 裁決）：撤回「由目錄路徑推斷 `_metadata` 預設值」，`_metadata` 是唯一來源，目錄路徑與它矛盾時 CI 擋下；補上分層在標準部署下不成立的限制。
 
 2026-12-02 修訂（owner 裁決）：分層可以部署——ConfigMap 以路徑編碼的 key 帶整棵目錄樹，exporter 載入時解碼回目錄樹（決策 5）。
+
+2026-12-11 修訂：`--deploy kustomize` 的 base 改為提交切好的 ConfigMap，pipeline 重切比對（見「後果」）。
 
 ## 決策
 
@@ -133,7 +135,7 @@ Run with --apply to move them. (1 files will be moved)
 
 - **`_metadata` 是 domain／region／environment 的唯一來源，目錄路徑不提供預設值。** 其中 domain 與 environment 是 tenant-api 判定 RBAC 範圍的輸入，只有不受範圍限制的管理員能改（[ADR-027](027-tenant-api-caller-identity.md) §7）；若由路徑推斷，任何能移動檔案的人都能改變一個租戶的授權範圍。而且推斷出來的值幾乎沒有讀者：tenant-api 只讀根目錄的租戶檔，exporter 與路由生成器以 `_metadata` 為準、不讀路徑當 metadata。所以分層之後 `_metadata` 仍要手填；`migrate-conf-d` 依 `_metadata` 決定檔案放哪個目錄，方向一致。`check_path_metadata_consistency.py --ci` 在目錄第一段與 `domain` 矛盾、或某一段是已知環境名而與 `environment` 矛盾時擋下（結束碼 1），讓目錄結構不會誤導讀者。
 - **chart 預設就解碼。** `thresholdConfig.pathEncoded` 預設為 true：exporter 每次掃描前把掛載點複製進一個 emptyDir（`sizeLimit` 16Mi）——帶標記就解碼、沒有就原樣複製——所以平的與編碼的 ConfigMap 都能直接用，不會有「沒開解碼卻收到編碼的 ConfigMap、啟動失敗」的錯配。代價是每次 watch tick 多讀一遍掛載點：1000 個約 800 bytes 的 key、內容沒變時約 10 ms 與 4 MB 的短期配置（`BenchmarkMaterializeUnchanged`）。關掉它時 exporter 照舊直接讀掛載點，遇到帶標記的掛載具名拒收、保留上一份設定（啟動時則失敗）。`make sharded-assemble` 的輸出是一個目錄而不是 ConfigMap，所以它把來源的子目錄檔放到相同的相對路徑；要部署成 ConfigMap 時再對那個目錄跑 `make configmap-assemble`。
-- **kustomize base 的檔案清單會落後 conf.d，由 pipeline 擋下。** `da-tools init --deploy kustomize` 產生的 kustomize base 以檔名列出 conf.d 的每個檔（子目錄檔以它的 key 為名，連結或複製進 base），kustomize 不支援萬用字元，所以之後加進 conf.d 的檔不會自己進 ConfigMap：它會有路由、沒有閾值。init 產生的 pipeline 在 validate 階段、apply 之前跑 `da-tools gitops-check local --kustomize-base`，清單少了 conf.d 的檔、多了沒有檔的 key、或標記不對都會失敗並具名（[GitOps 部署](../integration/gitops-deployment.md) §3）。沒採用「把 ConfigMap 物化成檔案 commit 進 repo、pipeline 重產比對」：da-tools 映像沒有 kubectl，重產要第二份 ConfigMap 產生器；而且 conf.d 每次改內容（包括 tenant-api 的寫入）都得重產 commit，清單只在增刪檔時才變。
+- **kustomize base 提交的切片會落後 conf.d，由 pipeline 擋下。** `da-tools init --deploy kustomize` 產生的 kustomize base 提交的是 conf.d 切好的 ConfigMap（`kustomize/base/rendered/`，[ADR-042](042-immutable-configmap-shards.md)），子目錄檔以它的 key 進切片。改了 conf.d 沒重切，叢集拿到的就是舊設定。init 產生的 pipeline 在 validate 階段、apply 之前重切一次、與提交的那份逐檔比對，不同就失敗並印出重切的命令；另附一個 pre-commit hook 在 commit 前重切（[GitOps CI 整合](../scenarios/gitops-ci-integration.md) §3.1）。重切用的是 da-tools 映像裡的 `da-guard confd-split`，不需要 kubectl。代價是 conf.d 每次改內容都要連產物一起 commit：tenant-api 寫入 conf.d 時不會重切，寫進這種 repo 後 pipeline 會擋下，要有人重切再 commit。
 - **解碼中途失敗時，解碼目錄留下一部分新檔。** 寫檔或改名被磁碟拒絕時，解碼回傳錯誤，目錄裡已經換掉的檔留著。這時沒有讀者讀它：tick 在掃描前就因錯誤返回、也不重試讀取失敗的 merged hash，重載在掃描前就返回，服務中的設定在記憶體裡。下一次成功的解碼會把不同的檔補齊。
 - **大小上限沒有改變。** 整棵樹仍要放進一個 ConfigMap（`data` 總和 1 MiB；client-side `kubectl apply` 另有 256 KiB 的 annotation 上限，改用 `--server-side` 可避開）。編碼只讓 key 變長，值不變。把一棵樹拆到多個 ConfigMap 目前不支援，組裝在超過上限時擋下並具名最大的幾個檔。
 - **metric 不帶路徑。** 目錄深度不影響 metric label，`tenant` 仍是唯一的租戶鍵；搬目錄不會改變任何 series。

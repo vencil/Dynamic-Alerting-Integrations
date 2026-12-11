@@ -47,7 +47,6 @@ import io
 import json
 import time
 import math
-import argparse
 from pathlib import Path
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -70,6 +69,7 @@ from _lib_prometheus import QueryError, prometheus_instant, vector_sample  # noq
 # The query seam tests replace (the lib's raising reader).
 query_prometheus = prometheus_instant
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import ensure_dir, exit_on_output_write_error, output_write, write_operator_output  # noqa: E402  (#1789, #3107, #3982)
 from _lib_validation import output_dir_type  # noqa: E402  (#3982)
 
@@ -274,7 +274,7 @@ def suggest_threshold(stats, metric_name):
 def main():
     """CLI entry point: Baseline Discovery 工具。."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Baseline Discovery — 負載觀測 + 閾值建議工具",
     )
     parser.add_argument("--tenant", required=True, help="Tenant namespace (e.g. db-a)")
@@ -514,10 +514,9 @@ def main():
     # actually has — but "可直接執行" was still not true of it, so the
     # prerequisite is stated rather than implied.
     print(f"（`da-tools` 的取得方式見 {DOCS_INSTALL_URL}）")
-    print("⛔ patch-config 改的是叢集裡的 ConfigMap，需要 kubectl 與叢集存取權，"
-          "而 da-tools 映像本身不含 kubectl。")
-    print("   走 GitOps 的話請直接把下面的值寫進你 repo 的 conf.d/<tenant>.yaml，"
-          "再 commit。\n")
+    print("⛔ patch-config 改的是你本機的 conf.d（--config-dir 指向你 repo 的 conf.d/），"
+          "不連叢集。")
+    print("   寫完用 git diff 檢查、commit，再照你的部署流程把 conf.d 送上叢集。\n")
 
     for key, info in metrics.items():
         suggestion = suggest_threshold(all_stats[key], key)
@@ -535,9 +534,9 @@ def main():
                 print(f"  #   no tenant threshold key for this one: {info['no_key_reason']}")
                 print()
                 continue
-            print(f"  da-tools patch-config {args.tenant} {config_key} {suggestion['warning']}")
+            print(f"  da-tools patch-config {args.tenant} {config_key} {suggestion['warning']} --config-dir conf.d/")
             if suggestion["critical"] is not None:
-                print(f"  da-tools patch-config {args.tenant} {config_key}_critical {suggestion['critical']}")
+                print(f"  da-tools patch-config {args.tenant} {config_key}_critical {suggestion['critical']} --config-dir conf.d/")
             print()
 
     if failed_queries:

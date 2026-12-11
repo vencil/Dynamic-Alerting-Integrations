@@ -425,56 +425,46 @@ def test_force_still_regenerates_inits_own_paths_but_not_the_customers(tmp_path)
     assert not (conf / "db-c.yaml").exists()
 
 
+def _shard_keys(out: Path) -> set:
+    path = out / "kustomize" / "base" / "rendered" / "configmaps.yaml"
+    return {k for d in yaml.safe_load_all(path.read_text(encoding="utf-8"))
+            if d for k in d["data"]}
+
+
 def test_the_deploy_artifacts_name_the_customers_carrier(tmp_path):
-    """kustomize 的 `files:` 列客戶的載體、不列沒寫的；marker 記下誰是客戶的。"""
+    """kustomize 提交的分片帶客戶的載體、不帶沒寫的；marker 記下誰是客戶的。"""
     out = _brownfield(tmp_path)
     _place(out, "db-c.yml", _ONE)
     run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize")
     assert run.returncode == 0, run.stderr[-800:]
-    kust = yaml.safe_load((out / "kustomize" / "base" / "kustomization.yaml")
-                          .read_text(encoding="utf-8"))
-    files = kust["configMapGenerator"][0]["files"]
-    assert "db-c.yml" in files and "db-c.yaml" not in files
-    assert "not in the kustomize ConfigMap" not in run.stderr
+    keys = _shard_keys(out)
+    assert "db-c.yml" in keys and "db-c.yaml" not in keys, keys
     marker = yaml.safe_load((out / ".da-init.yaml").read_text(encoding="utf-8"))
     assert marker["tenants"] == ["db-a", "db-b", "db-c"]
     assert marker["tenants_declared_by_existing_files"] == {
         "db-c": ["conf.d/db-c.yml"]}
 
 
-def _kustomization(out: Path) -> dict:
-    return yaml.safe_load((out / "kustomize" / "base" / "kustomization.yaml")
-                          .read_text(encoding="utf-8"))
-
-
 def test_a_nested_carrier_ships_under_a_path_encoded_key(tmp_path):
     """#4266 D′：子目錄裡 exporter 會讀的檔以它的 key（把 `/` 寫成 `..` 的相對
-    路徑）列進 configMapGenerator.files、README 以同一個名稱連結（或複製）進
-    base，並帶上標記 literal。（第一步曾在寫入前拒絕；更早只 WARN、子目錄租戶
-    不在 ConfigMap 裡。）"""
+    路徑）進提交的分片，旁邊帶著編碼標記（#4477 起由 confd-split 切出）。"""
     out = _brownfield(tmp_path)
     _place(out, "prod/db-c.yaml", _ONE)
     _place(out, "prod/_defaults.yaml", "defaults:\n  mysql_connections: 70\n")
     run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize")
     assert run.returncode == 0, run.stderr[-800:]
-    gen = _kustomization(out)["configMapGenerator"][0]
-    assert "prod..db-c.yaml" in gen["files"], gen
-    assert "prod.._defaults.yaml" in gen["files"], gen
-    assert not any("=" in f for f in gen["files"]), gen
-    assert gen["literals"] == [".da-confd-encoding=path-v1"], gen
-    readme = (out / "kustomize" / "base" / "README.md").read_text(encoding="utf-8")
-    assert "ln -s ../../conf.d/prod/db-c.yaml prod..db-c.yaml" in readme
+    keys = _shard_keys(out)
+    assert {"prod..db-c.yaml", "prod.._defaults.yaml", ".da-confd-encoding"} <= keys, keys
     assert not (out / "conf.d" / "db-c.yaml").exists()
 
 
 def test_a_flat_tree_has_no_encoding(tmp_path):
-    """必響對照組：沒有子目錄檔就沒有編碼的 key、沒有 literal——與 #4266 之前的
-    輸出相同。"""
+    """必響對照組：沒有子目錄檔就沒有編碼的 key、沒有編碼標記。"""
     out = _brownfield(tmp_path)
     run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize")
     assert run.returncode == 0, run.stderr[-800:]
-    gen = _kustomization(out)["configMapGenerator"][0]
-    assert "literals" not in gen and not any(".." in f for f in gen["files"]), gen
+    keys = _shard_keys(out)
+    assert ".da-confd-encoding" not in keys and not any(".." in k for k in keys), keys
 
 
 @pytest.mark.parametrize("dry", [False, True], ids=["run", "dry-run"])
@@ -488,26 +478,27 @@ def test_a_path_that_cannot_be_an_encoded_key_is_refused(tmp_path, dry):
                  *(["--dry-run"] if dry else []))
     assert run.returncode == 1, (run.returncode, run.stderr[-800:])
     assert "team./db-c.yaml" in run.stderr and "ends with" in run.stderr, run.stderr
+    assert "init refused" in run.stderr, run.stderr
     assert _snapshot(out) == before, "拒絕時不得寫入任何檔案"
 
 
 def test_the_key_refusal_follows_the_cli_language(tmp_path):
     out = _brownfield(tmp_path)
     _place(out, "team./db-c.yaml", _ONE)
-    run = _rerun(out, RERUN_TENANTS, lang="zh_TW.UTF-8")
+    run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize", lang="zh_TW.UTF-8")
     assert run.returncode == 1, (run.returncode, run.stderr[-800:])
     assert "init 拒絕執行" in run.stderr, run.stderr
     assert "路徑編碼" in run.stderr and "team./db-c.yaml" in run.stderr, run.stderr
 
 
 def test_a_hidden_subdirectory_is_not_shipped(tmp_path):
-    """exporter 的 walk 不進 `.` 開頭的目錄，那裡的檔誰都不讀，也不進 ConfigMap。"""
+    """exporter 的 walk 不進 `.` 開頭的目錄，那裡的檔誰都不讀，也不進分片。"""
     out = _brownfield(tmp_path)
     _place(out, ".draft/db-c.yaml", _ONE)
     run = _rerun(out, RERUN_TENANTS, "--deploy", "kustomize")
     assert run.returncode == 0, run.stderr[-800:]
-    gen = _kustomization(out)["configMapGenerator"][0]
-    assert "literals" not in gen and not any(".draft" in f for f in gen["files"]), gen
+    keys = _shard_keys(out)
+    assert ".da-confd-encoding" not in keys and not any(".draft" in k for k in keys), keys
 
 
 def test_helm_values_name_no_tenant_not_even_a_skipped_one(tmp_path):

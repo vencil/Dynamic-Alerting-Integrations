@@ -59,11 +59,23 @@ const (
 	// shardLabel carries the --name prefix on every shard: what the deploy
 	// step selects one deployment's shards by (ADR-042, seventh item).
 	shardLabel = "dynamic-alerting.io/config-shard"
-	// argoCDSyncOptions makes Argo CD apply this one object server-side:
-	// a client-side apply stores the whole object in an annotation capped
-	// at 256 KiB, a quarter of the data limit (#4477).
-	argoCDSyncOptionsKey   = "argocd.argoproj.io/sync-options"
-	argoCDSyncOptionsValue = "ServerSideApply=true"
+	// GitOps annotations on every shard (ADR-042, GitOps tools):
+	//   - ServerSideApply=true: a client-side apply stores the whole object
+	//     in an annotation capped at 256 KiB, a quarter of the data limit.
+	//   - Prune=false: an old shard that leaves git stays until the garbage
+	//     collector removes it with its last ReplicaSet (seventh item);
+	//     IgnoreExtraneous keeps it from holding the app out of sync.
+	//   - sync-wave -1: shards sync, and are healthy, before the wave the
+	//     Deployment is in.
+	//   - Flux prune disabled: the same as Prune=false, for Flux.
+	argoCDSyncOptionsKey    = "argocd.argoproj.io/sync-options"
+	argoCDSyncOptionsValue  = "ServerSideApply=true,Prune=false"
+	argoCDCompareOptionsKey = "argocd.argoproj.io/compare-options"
+	argoCDCompareOptionsVal = "IgnoreExtraneous"
+	argoCDSyncWaveKey       = "argocd.argoproj.io/sync-wave"
+	argoCDSyncWaveValue     = "-1"
+	fluxPruneKey            = "kustomize.toolkit.fluxcd.io/prune"
+	fluxPruneValue          = "disabled"
 
 	splitManifestFile = "configmaps.yaml"
 	splitValuesFile   = "values.yaml"
@@ -215,6 +227,16 @@ func valuesFragment(names []string) string {
 	return b.String()
 }
 
+// shardAnnotations is the GitOps annotation set every shard carries.
+func shardAnnotations() map[string]string {
+	return map[string]string{
+		argoCDSyncOptionsKey:    argoCDSyncOptionsValue,
+		argoCDCompareOptionsKey: argoCDCompareOptionsVal,
+		argoCDSyncWaveKey:       argoCDSyncWaveValue,
+		fluxPruneKey:            fluxPruneValue,
+	}
+}
+
 // shardManifest is one shard serialized as kubectl serializes a ConfigMap.
 func shardManifest(name, namespace, prefix string, group []string, values map[string][]byte) ([]byte, error) {
 	cm := splitConfigMap{
@@ -224,7 +246,7 @@ func shardManifest(name, namespace, prefix string, group []string, values map[st
 			Name:        name,
 			Namespace:   namespace,
 			Labels:      map[string]string{shardLabel: prefix},
-			Annotations: map[string]string{argoCDSyncOptionsKey: argoCDSyncOptionsValue},
+			Annotations: shardAnnotations(),
 		},
 		Immutable: true,
 	}

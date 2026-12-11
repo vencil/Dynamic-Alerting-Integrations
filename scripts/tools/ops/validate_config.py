@@ -109,7 +109,6 @@ Usage:
 
 from __future__ import annotations
 
-import argparse
 import contextlib
 import io
 import json
@@ -134,6 +133,7 @@ from _lib_python import YamlFileError, detect_cli_lang  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_exitcodes import (  # noqa: E402
     CRASH_LINE_PREFIX, EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_confd import (  # noqa: E402
     WARN_LIMIT,
     FlatRead,
@@ -3299,7 +3299,7 @@ def main() -> "Report | None":
 
 def _main() -> "Report | None":
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=_h('description'))
     # #3755: a declared conf.d (`_lib_input`, listed by da-guard), judged
     # once by `_lib_parse_cache.declared_trees` below, before any row runs.

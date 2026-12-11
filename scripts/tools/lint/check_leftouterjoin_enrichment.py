@@ -50,7 +50,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import sys
@@ -65,6 +64,7 @@ except Exception:  # pragma: no cover
     def try_utf8_stdout() -> None:  # type: ignore
         pass
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 import _lib_consumer_read  # noqa: E402  (#3471 / ADR-036 §12: rule packs as Prometheus reads them)
 
@@ -184,7 +184,7 @@ def rule_violations(rule: dict, tree: "dict | None" = None) -> List[str]:
 
 def main() -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Tenant metadata reaches alerts through annotations only (#3483)")
     parser.add_argument("--ci", action="store_true", help="exit 1 on violation")
     args = parser.parse_args()

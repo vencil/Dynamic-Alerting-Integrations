@@ -118,3 +118,48 @@ def test_vector_pins_no_unreleased_generator_image():
     """#4483: the vector chart pinned tenant-api:v2.9.25 before it existed."""
     findings, errors = gate.check(_REPO_ROOT, ["vector"], lambda tag: False, render=False)
     assert errors == [] and findings == [], findings
+
+
+# ── the line's in-tree version (the tag the wrap-up merge is about to push) ──
+def _version_sources(root: Path, tools: str = "2.10.0", tenant_api: str = "2.10.0") -> None:
+    (root / "components" / "da-tools" / "app").mkdir(parents=True)
+    (root / "components" / "da-tools" / "app" / "VERSION").write_text(tools + "\n", encoding="utf-8")
+    (root / "helm" / "tenant-api").mkdir(parents=True)
+    (root / "helm" / "tenant-api" / "Chart.yaml").write_text(
+        f"apiVersion: v2\nname: tenant-api\nversion: {tenant_api}\nappVersion: \"v{tenant_api}\"\n",
+        encoding="utf-8")
+
+
+def test_pending_release_tags_read_each_lines_own_source(tmp_path):
+    _version_sources(tmp_path)
+    assert gate.pending_release_tags(tmp_path) == {"tools/v2.10.0", "tenant-api/v2.10.0"}
+
+
+def test_the_in_tree_version_is_accepted_untagged(tmp_path):
+    _version_sources(tmp_path)
+    _chart(tmp_path, _values("ghcr.io/vencil/da-tools", "v2.10.0"))
+    notes: list[str] = []
+    exists = gate.with_pending_release(released, gate.pending_release_tags(tmp_path), notes)
+    assert gate.check(tmp_path, ["demo"], exists, render=False) == ([], [])
+    assert notes == ["tools/v2.10.0"]
+    # Counterfactual: without the in-tree version the same pin is refused.
+    findings, _ = gate.check(tmp_path, ["demo"], released, render=False)
+    assert len(findings) == 1 and "tools/v2.10.0" in findings[0], findings
+
+
+def test_a_version_no_release_will_cut_is_still_refused(tmp_path):
+    """The #4483 shape: a pin on a version that is neither tagged nor this
+    tree's own release version stays a finding."""
+    _version_sources(tmp_path)
+    _chart(tmp_path, _values("ghcr.io/vencil/tenant-api", "v2.9.25"))
+    exists = gate.with_pending_release(released, gate.pending_release_tags(tmp_path))
+    findings, _ = gate.check(tmp_path, ["demo"], exists, render=False)
+    assert len(findings) == 1 and "tenant-api/v2.9.25" in findings[0], findings
+
+
+def test_the_in_tree_version_of_one_line_licenses_no_other(tmp_path):
+    _version_sources(tmp_path, tools="2.10.0", tenant_api="2.9.8")
+    _chart(tmp_path, _values("ghcr.io/vencil/tenant-api", "v2.10.0"))
+    exists = gate.with_pending_release(released, gate.pending_release_tags(tmp_path))
+    findings, _ = gate.check(tmp_path, ["demo"], exists, render=False)
+    assert len(findings) == 1 and "tenant-api/v2.10.0" in findings[0], findings

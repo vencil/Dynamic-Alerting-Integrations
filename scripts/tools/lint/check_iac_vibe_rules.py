@@ -136,6 +136,7 @@ if hasattr(sys.stdout, "reconfigure"):
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_engine  # noqa: E402
 from _lint_helpers import bypass_template, parse_bypass_tag  # noqa: E402
 import _iac_warn_baseline  # noqa: E402  (#3863: the WARN register + generated table)
@@ -660,7 +661,7 @@ def check_warn_baseline(warns: list[dict], write: bool) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=__doc__.strip().splitlines()[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

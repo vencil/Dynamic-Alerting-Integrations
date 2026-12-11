@@ -90,7 +90,6 @@ Exit codes
 """
 from __future__ import annotations
 
-import argparse
 import fnmatch
 import os
 import re
@@ -106,6 +105,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_VIOLATION,
     EXIT_CALLER_ERROR,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 
@@ -594,7 +594,7 @@ def main(argv: List[str] | None = None) -> int:
     # because CJK in --help would raise UnicodeEncodeError on a legacy
     # Windows console (cp950/cp936) before argparse ever prints.
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "斷言每個會出貨的 Helm chart，其根目錄的每個檔案都已宣告："
             "要嘛刻意隨 .tgz 到客戶手上，要嘛被該 chart 的 .helmignore 排除。",

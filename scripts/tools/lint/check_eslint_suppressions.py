@@ -78,7 +78,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -548,7 +547,7 @@ def _report_exemptions(added: List[Dict], rules: Dict[str, str], base_rules,
 
 
 def main(argv: List[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = _lib_exitcodes.ToolArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--diff-base", default=None,
                         help="Base ref (default: LINT_DIFF_BASE / GITHUB_BASE_REF / origin/main merge base).")
     parser.add_argument("--pr-body-file", default=None,

@@ -41,7 +41,6 @@ Exit codes (_lib_exitcodes): 0 clean / 1 violation (--ci) / 2 caller error.
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -72,6 +71,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import i18n_text  # noqa: E402
 # ADR-036 step 4 (#2906): the tracked defaults artifacts (conf.d files) are
 # read by `da-guard parse-tree`; so is the `_defaults.yaml` a generator writes
@@ -1018,7 +1018,7 @@ def run_check(
 
 def main(argv: list[str] | None = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "閾值 key 可達性與生產器政策：每個 alert 讀的閾值 key 都要在登錄表裡；出貨的生產器與範例不得把登錄表的鍵寫進根層 defaults（TRK-337、#3924）",
             "Threshold-key reachability and producer policy: every alert-read key "

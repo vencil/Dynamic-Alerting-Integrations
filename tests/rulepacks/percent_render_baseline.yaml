@@ -35,10 +35,6 @@ unpinned:
     MariaDBHighConnectionsCritical:
     - description
     - description_zh
-  rule-pack-mongodb.yaml:
-    MongoDBConnectionSaturation:
-    - description
-    - description_zh
   rule-pack-postgresql.yaml:
     PostgreSQLHighConnections:
     - description

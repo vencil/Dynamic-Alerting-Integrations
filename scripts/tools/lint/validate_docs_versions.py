@@ -77,6 +77,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, check_repo_artifact, exit_on_output_write_error, is_special_file,
     write_repo_artifacts)
@@ -1298,7 +1299,7 @@ def check_mkdocs_extra_versions(versions: Dict[str, str]) -> List[Issue]:
 def main() -> "Report | None":
     """CLI entry point: 文件版號與計數一致性檢查."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Validate version numbers and counts across documentation",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,

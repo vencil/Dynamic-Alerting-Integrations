@@ -28,6 +28,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // treeJudge is one request's in-lock verdict: who writes, and where the
@@ -40,6 +41,20 @@ type treeJudge struct {
 	// direct: the serving tree, not a PR's fresh base — the refusals say
 	// what the gates outside the lock say (freshBaseScopeError.Direct).
 	direct bool
+	// platform reads the root platform layer; nil is platformMetadataOrNone.
+	// Every read of the layer a verdict makes goes through it, once
+	// (platformSource). Tests set it.
+	platform func(configDir string) (cfg.RootPlatform, bool)
+}
+
+// platformSource is one read of the root platform layer at configDir, shared
+// by everything one verdict reads it for: the pre-state (freshWriteScope), the
+// post-state and the labels before the write (scopeLabelsOnTreeFrom). Were
+// they separate reads, the layer breaking between them would make one unknown
+// and another known, and the verdict would compare readings of two states
+// (#4648, #4668).
+func (j treeJudge) platformSource(configDir string) *platformMetadataSource {
+	return &platformMetadataSource{configDir: configDir, read: j.platform}
 }
 
 // prTreeJudge reads the organizations from the fresh base's own
@@ -80,18 +95,19 @@ func (j treeJudge) scopeAllowed(configDir, tenantID string, gate writeGate, now 
 func (j treeJudge) putTreeCheck(tenantID, body string, gatePre, gatePost writeGate) gitops.TreeCheck {
 	return func(configDir string) error {
 		refusal := freshBaseScopeError{TenantID: tenantID, Put: true, Direct: j.direct}
-		pre, judged := freshWriteScope(configDir, tenantID)
+		src := j.platformSource(configDir)
+		pre, judged := freshWriteScope(src, tenantID)
 		if judged {
 			if ok, err := j.scopeAllowed(configDir, tenantID, gatePre, pre, true); err != nil || !ok {
 				refusal.PreState = true
 				return orFreshScopeError(err, &refusal)
 			}
 		}
-		post := scopePairOf(proposedScopeMeta(configDir, body), tenantID)
+		post := scopePairOf(src.scopeMetaOver([]byte(body)), tenantID)
 		if ok, err := j.scopeAllowed(configDir, tenantID, gatePost, post, !judged); err != nil || !ok {
 			return orFreshScopeError(err, &refusal)
 		}
-		if before := scopeLabelsOnTree(configDir, tenantID); !labelChangeAllowed(j.rbac, j.p, before, post) {
+		if before := scopeLabelsOnTreeFrom(src, tenantID); !labelChangeAllowed(j.rbac, j.p, before, post) {
 			refusal.Labels, refusal.LabelsUnknown = true, !before.known
 			return &refusal
 		}
@@ -128,7 +144,8 @@ func (j treeJudge) batchOpMerge(o batchOp) func(configDir string, existing []byt
 		}
 		refusal := freshBaseScopeError{TenantID: op.TenantID, Op: o.index, Direct: j.direct}
 		countOrg := o.firstOp
-		pre, judged := freshWriteScope(configDir, op.TenantID)
+		src := j.platformSource(configDir)
+		pre, judged := freshWriteScope(src, op.TenantID)
 		if judged {
 			if ok, err := j.scopeAllowed(configDir, op.TenantID, o.comparePre, pre, countOrg); err != nil || !ok {
 				refusal.PreState = true
@@ -148,14 +165,14 @@ func (j treeJudge) batchOpMerge(o batchOp) func(configDir string, existing []byt
 		if !touchesScopeMetadata(op) && judged {
 			return merged, nil
 		}
-		post := scopePairOf(proposedScopeMeta(configDir, merged), op.TenantID)
+		post := scopePairOf(src.scopeMetaOver([]byte(merged)), op.TenantID)
 		if ok, err := j.scopeAllowed(configDir, op.TenantID, o.gatePost, post, countOrg); err != nil || !ok {
 			return "", orFreshScopeError(err, &refusal)
 		}
 		if !touchesScopeMetadata(op) {
 			return merged, nil
 		}
-		before := scopeLabelsOf(&platformMetadataSource{configDir: configDir}, existing, op.TenantID)
+		before := scopeLabelsOf(src, existing, op.TenantID)
 		if !labelChangeAllowed(j.rbac, j.p, before, post) {
 			refusal.Labels, refusal.LabelsUnknown = true, !before.known
 			return "", &refusal

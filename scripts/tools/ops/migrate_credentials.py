@@ -218,7 +218,7 @@ def _parse_args(argv: Optional[list[str]]) -> argparse.Namespace:
     import generate_alertmanager_routes as gar
     lang = "zh" if detect_cli_lang() == "zh" else "en"
     h = _HELP[lang]
-    p = argparse.ArgumentParser(prog="da-tools migrate-credentials",
+    p = _lib_exitcodes.ToolArgumentParser(prog="da-tools migrate-credentials",
                                 description=h["description"])
     # #3751: a conf.d with no config file is a run with no credential to
     # migrate (rc 0), as before; the path and a root da-guard cannot list

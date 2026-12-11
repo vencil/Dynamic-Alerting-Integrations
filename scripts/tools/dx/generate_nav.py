@@ -25,7 +25,6 @@ mkdocs 手上，就把這半邊刪掉，不留兩份互相矛盾的答案。
 讀取）；#1884 把它刪掉，不留一個說謊的介面。
 """
 
-import argparse
 import re
 import sys
 from pathlib import Path
@@ -39,6 +38,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 import _lib_site_pages  # noqa: E402  (#4347: the bridge's page list)
 
@@ -157,7 +157,7 @@ def classify_section(tags_str: str) -> str:
 def main():
     """CLI entry point: 從 docs/ 的 front matter 產生一份 MkDocs nav 草稿."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description='Draft a MkDocs nav skeleton from docs/ front matter '
                     '(read-only; the nav gate lives in mkdocs.yml)'
     )

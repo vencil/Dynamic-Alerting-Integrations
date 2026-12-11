@@ -157,10 +157,11 @@ def test_forecast_raw_mode_is_judged_per_cluster(tmp_path, da_guard_env):
     example tree does not declare: a raw-mode forecast (no capacity_metric).
     East sits high and flat (900, under the 1000 threshold, predicted to stay
     there); west is low and climbing 10/min, predicted over 1000 within the
-    hour. Per cluster, west fires. Merged with `max by(tenant, version)` the
-    tenant reads east's flat 900 until west overtakes it, the prediction is
-    flat, and nothing fires — so the alert below exists only while the base
-    record keeps `da_cluster`."""
+    hour. Per cluster, west fires, and the alert carries west's `da_cluster`
+    alone — so it exists in this shape only while the aggregation of the
+    per-instance predictions keeps `da_cluster` (#4665 review: the raw-mode
+    base is each instance's own series, custom:fcinst:<id>, predicted before
+    it is aggregated)."""
     import yaml
 
     confd = tmp_path / "conf.d"
@@ -173,9 +174,9 @@ def test_forecast_raw_mode_is_judged_per_cluster(tmp_path, da_guard_env):
     pack = cc.build_pack(confd)
     (tmp_path / "pack.yaml").write_text(cc._render(pack.groups), encoding="utf-8")
     bases = [r["record"] for g in pack.groups for r in g["rules"]
-             if r.get("record", "").startswith("custom:fcbase:")]
+             if r.get("record", "").startswith("custom:fcinst:")]
     assert len(bases) == 1, bases
-    rid = bases[0].removeprefix("custom:fcbase:")
+    rid = bases[0].removeprefix("custom:fcinst:")
     threshold = ('user_threshold{component="custom", metric="queue_backlog", '
                  f'recipe_id="{rid}", tenant="ta", severity="warning", name="backlog_will_overflow"}}')
     (tmp_path / "test.yaml").write_text(yaml.safe_dump({
@@ -192,8 +193,8 @@ def test_forecast_raw_mode_is_judged_per_cluster(tmp_path, da_guard_env):
                 # the premise: west's own current value is still under east's
                 {"expr": f"{bases[0]}", "eval_time": "80m",
                  "exp_samples": [
-                     {"labels": f'{bases[0]}{{tenant="ta", da_cluster="east"}}', "value": 900},
-                     {"labels": f'{bases[0]}{{tenant="ta", da_cluster="west"}}', "value": 800}]},
+                     {"labels": f'{bases[0]}{{tenant="ta", da_cluster="east", pod="q-0"}}', "value": 900},
+                     {"labels": f'{bases[0]}{{tenant="ta", da_cluster="west", pod="q-0"}}', "value": 800}]},
                 {"expr": 'count by (tenant, da_cluster) (ALERTS{alertstate="firing", component="custom"})',
                  "eval_time": "80m",
                  "exp_samples": [{"labels": '{tenant="ta", da_cluster="west"}', "value": 1}]},

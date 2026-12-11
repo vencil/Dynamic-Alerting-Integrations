@@ -35,7 +35,7 @@ da-tools command quick reference. Full docs at [cli-reference.en.md](cli-referen
 | `cardinality-forecast` | Per-tenant cardinality trend prediction with limit-breach warning | --prometheus <URL>, --limit <N>, --warn-days <N>, --ci | `da-tools cardinality-forecast --help` |
 | `evaluate-policy` | Policy-as-Code evaluation: declarative DSL policy checks | --config-dir <PATH>, --policy <FILE>, --ci | `da-tools evaluate-policy --help` |
 | `generate-routes` | Generate Alertmanager route + receiver + inhibit from tenant YAML | --config-dir <PATH>, --output <FILE>, --output-configmap | `da-tools generate-routes --help` |
-| `patch-config` | ConfigMap partial update with preview (--diff) | --diff, --json, --exporter-namespace <NS> | `da-tools patch-config --help` |
+| `patch-config` | Edit one threshold in a local conf.d, with preview (--diff) or a direct write; no cluster access | --config-dir <conf.d>, --diff, --json | `da-tools patch-config --help` |
 | `generator-service` | Generator container service: judge conf.d writes over a Unix socket (ADR-036 §3) | --socket <PATH>, --repo <DIR>, --config-subdir <PATH>, --work-dir <DIR>, --policy <FILE> | `da-tools generator-service --help` |
 | `scaffold` | Generate new tenant config (interactive or non-interactive) | --non-interactive, --tenant <NAME>, --db <LIST> | `da-tools scaffold --help` |
 | `migrate` | Migrate one tenant's legacy Prometheus rules verbatim into migrated rules (tenant isolation injected) | --tenant <ID>, --owner <OWNER>, --expiry <YYYY-MM-DD>, -o <DIR>, --dry-run | `da-tools migrate --help` |
@@ -86,7 +86,7 @@ da-tools command quick reference. Full docs at [cli-reference.en.md](cli-referen
 
 - **Config Generation Tools**
   - `generate-routes` — Tenant YAML → merged into your Alertmanager config (`--output-alertmanager` / `--output-configmap` / `--apply`; `--validate` only checks)
-  - `patch-config` — ConfigMap partial update
+  - `patch-config` — edit one threshold in a local conf.d
   - `generator-service` — Generator container service (judges tenant-api writes)
 
 - **Filesystem Tools** (offline capable)

@@ -105,6 +105,10 @@ SHAPES: dict[str, list[list[str]]] = {
     "deprecate_rule.py": [["{metric}"], ["{metric}", "--execute"]],
     "offboard_tenant.py": [["{tenant}"], ["{tenant}", "--execute", "--skip-state-check"]],
     "diagnose.py": [["{tenant}"]],
+    # #4477: a local conf.d editor — its one write is the tenant's file in
+    # the tree it is given.
+    "patch_config.py": [["--diff", "{tenant}", "{metric}", "90"],
+                        ["{tenant}", "{metric}", "90"]],
     # #4227: a dry run only — a real one starts kubectl against whatever
     # cluster the environment names; step 3's write is the conf.d's own
     # (tests/ops/test_cutover_tenant.py).
@@ -126,7 +130,7 @@ SHAPES: dict[str, list[list[str]]] = {
 # measured shapes are all in SHAPES.
 NO_BARE_SHAPE = {"run_chaos_soak.py", "config_history.py", "deprecate_rule.py",
                  "offboard_tenant.py", "diagnose.py", "generate_alertmanager_routes.py",
-                 "cutover_tenant.py"}
+                 "cutover_tenant.py", "patch_config.py"}
 # Tools reading a required `--source-dir` beside their `--config-dir`. (#3572:
 # `migrate_to_operator`, the one such tool, reads no conf.d any more and left
 # the population with `operator_generate`.)
@@ -141,6 +145,8 @@ EXPECTED_WRITES: dict[tuple[str, tuple[str, ...]], dict[str, str]] = {
     # In-place edits of the tree pointed at, which is what --execute is for.
     ("deprecate_rule.py", ("{metric}", "--execute")): {"config": ""},
     ("offboard_tenant.py", ("{tenant}", "--execute", "--skip-state-check")): {"config": ""},
+    # #4477: patch-config's apply edits the tenant's file in place.
+    ("patch_config.py", ("{tenant}", "{metric}", "90")): {"config": ""},
     # Offline render of a CR into the tree --config-dir names.
     ("da_assembler.py", ("--render-cr", "{named}/tc.yaml")): {"config": ""},
 }

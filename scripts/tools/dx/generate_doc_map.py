@@ -43,6 +43,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR,
     EXIT_VIOLATION,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _version_patterns import DOCS_TREE_SYMLINK_ALIAS_PATHS  # noqa: E402
 
 REPO_ROOT = SCRIPT_DIR.parent.parent.parent
@@ -465,7 +466,7 @@ def _get_map_path(lang: str) -> Path:
 def main():
     """CLI entry point: 文件導覽自動生成."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Generate docs/internal/doc-map.md from front matter",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,

@@ -216,8 +216,13 @@ def test_every_real_marker_expires_when_the_version_moves() -> None:
         for p in gate.iter_markdown(_REPO_ROOT)
         for line in p.read_text(encoding="utf-8").splitlines()
     )
-    assert markers > 0, "no markers in the tree; this control measures nothing"
+    # Zero markers is a legitimate state right after a release (the wrap-up
+    # removes every caveat it outlived), so the count is not required to be
+    # positive: the stale-on-bump mechanism itself is proven on a synthetic
+    # tree by test_a_marker_older_than_version_is_stale. What this live
+    # control still pins: the bump reports exactly the markers, as stale, and
+    # nothing else (e.g. no malformed or unmarked finding appears).
     bumped = (current[0], current[1] + 1, 0)
     findings = gate.scan(_REPO_ROOT, bumped)
-    assert {f["kind"] for f in findings} == {"stale"}, findings
+    assert {f["kind"] for f in findings} <= {"stale"}, findings
     assert len(findings) == markers

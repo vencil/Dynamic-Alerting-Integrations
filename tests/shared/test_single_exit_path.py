@@ -21,8 +21,8 @@ flush), so every behavioural case runs a subprocess:
   ``>&-`` is then an ordinary failing write (rc 2), ``2>&-`` keeps a tool's
   stderr line off stdout, and a later ``open()`` can never be handed fd 1.
 
-* **``Report(..., delivery="best_effort")``** (patch-config, #3558 P2): the
-  stdout line is printed, the tool's status is kept.
+* **``Report(..., delivery="best_effort")``** (#3558 P2; no tool asks for it
+  since #4477): the stdout line is printed, the tool's status is kept.
 """
 from __future__ import annotations
 
@@ -82,10 +82,12 @@ _UNBUFFERED_ENV = dict(_ENV, PYTHONUNBUFFERED="1")
 _BUFFERING = {"buffered": _ENV, "unbuffered": _UNBUFFERED_ENV}
 
 
-#: A registered entry name (#3611): its 3..7 are the tool's own codes, so a
-#: toy tool that must end at a code of its own other than 0/1/2 is written
-#: under this name — any other name ends such a code as a caller error.
-_CODED_TOOL = "patch_config.py"
+#: A registered entry name (#3611): its row lets a code of its own through
+#: (dx_run's is PASSTHROUGH: any code), so a toy tool that must end at a code
+#: other than 0/1/2 is written under this name — any other name ends such a
+#: code as a caller error. (It was patch_config.py until #4477 retired that
+#: tool's 3..7.)
+_CODED_TOOL = "dx_run.py"
 
 
 def _coded(tmp_path: Path, body: str) -> Path:
@@ -2333,8 +2335,7 @@ def _deliver(tmp_path: Path, kwargs: str, way: str, buffering: str) -> tuple[int
 @pytest.mark.parametrize("way", sorted(_DELIVERY_WAYS))
 def test_best_effort_keeps_the_status_and_says_the_failure(tmp_path, way, buffering):
     """P2: the document cannot be delivered — the line is printed once, and
-    the run keeps the Report's status (5 here: patch-config's codes say what
-    the ConfigMap holds)."""
+    the run keeps the Report's status (5 here: a code the tool states)."""
     rc, err = _deliver(tmp_path, ", delivery='best_effort'", way, buffering)
     assert rc == 5, err
     assert err.count(STDOUT_CLOSED_LINE) == 1, err
@@ -2371,7 +2372,7 @@ def test_delivery_must_be_one_of_the_two(bad):
 @pytest.mark.parametrize("buffering", sorted(_BUFFERING))
 @pytest.mark.parametrize("then", ["return-int", "best-effort-report"])
 def test_a_noted_stdout_failure_keeps_the_status(tmp_path, then, buffering):
-    """`note_stdout_failure` (patch-config's `_say`): the tool caught its own
+    """`note_stdout_failure`: the tool caught its own
     stdout write's error and handed it over — one line, and the run keeps
     the code it ends with, even with bytes still owed to stdout."""
     ending = ("return 6" if then == "return-int"
@@ -2831,7 +2832,7 @@ def test_a_lost_stderr_keeps_a_non_zero_code(tmp_path, how, buffering, code):
 
 @pytest.mark.parametrize("how", _STDERR_FAILS)
 def test_a_lost_stderr_keeps_a_best_effort_0(tmp_path, how):
-    """W: a Report delivered best effort (patch-config) keeps even its 0."""
+    """W: a Report delivered best effort keeps even its 0."""
     body = _armed("print('progress', file=sys.stderr)\n"
                   "return _lib_exitcodes.Report({'n': 1}, 0, delivery='best_effort')\n")
     proc = _with_broken_stderr(tmp_path, body, how, "buffered", name=_CODED_TOOL)

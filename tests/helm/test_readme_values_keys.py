@@ -148,6 +148,8 @@ _UNCOMPARABLE_DEFAULTS = {
         "prose summary of an endpoint list",
     ("federation-gateway", "`preflight.image.*`"):
         "subtree shown as repository:tag plus a digest note",
+    ("threshold-exporter", "`shardOwner.image.*`"):
+        "names the repository only; Renovate moves the tag and digest, so a literal would go stale",
     ("federation-gateway", "`rateLimit.perToken.*` / `perTenant.*` / `perIp.*`"):
         "defers to values.yaml, states no value",
     ("federation-gateway", "`auditLog.metrics.image.*`"):

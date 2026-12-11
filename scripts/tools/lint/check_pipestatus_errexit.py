@@ -77,7 +77,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import os
 import re
 import subprocess
@@ -94,6 +93,7 @@ except Exception:  # pragma: no cover
     def try_utf8_stdout() -> None:  # type: ignore
         pass
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_git_project_root  # noqa: E402  (#2852)
 
 _COMMENT_LINE = re.compile(r"^\s*#")
@@ -255,7 +255,7 @@ def _repo_root() -> Path:
 
 def main(argv: Optional[List[str]] = None) -> "int | Report":
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="PIPESTATUS read in a file that never relaxes errexit (#1845)")
     parser.add_argument("--ci", action="store_true", help="exit 1 on violation")
     parser.add_argument("--json", action="store_true", help="machine-readable output")

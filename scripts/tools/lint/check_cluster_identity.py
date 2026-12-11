@@ -150,7 +150,6 @@ Exit codes: 0 no finding; 1 a finding or a declaration that excuses nothing;
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from collections import Counter
@@ -634,7 +633,8 @@ def check() -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    ap = ToolArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--ci", action="store_true", help="accepted for hook symmetry")
     ap.add_argument("files", nargs="*", help="ignored (pre-commit passes changed files)")
     ap.parse_args()

@@ -52,6 +52,7 @@ from _lib_compat import try_utf8_stdout, find_project_root  # noqa: E402
 from _lib_confd import duplicate_declarations, tenant_declarations  # noqa: E402  (#2049)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report, encode_json)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import (  # noqa: E402  (#1789; #3276)
     YamlFileError, exit_on_output_write_error, safe_label, write_operator_output)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
@@ -486,7 +487,7 @@ def _print_lines(lines: "list[str]", head: str) -> None:
 @exit_on_output_write_error
 def main() -> "int | Report":
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Describe effective tenant config as da-guard effective resolves it (ADR-017, ADR-036).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,

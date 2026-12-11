@@ -16,7 +16,6 @@
 #       上限的比例另有一條不必填值的告警 OracleHighSessionUtilization（85%）
 #   oracle_tablespace_used_percent: 85   [chart-default]   # % — Tablespace usage warning
 #   oracle_wait_time_rate: 50   # s/s — Wait time rate (5m)
-#       未啟用（尚未量測，#1320）：尚無實測；#1320 在有訊號前維持宣告
 #       未啟用（依部署而定）：正常的等待輪廓因工作負載而異
 #   oracle_hard_parse_time_percent: 20
 #       % of DB time — Hard parse time warning: v$sys_time_model "hard parse elapsed time" as a

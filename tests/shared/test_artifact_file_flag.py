@@ -53,6 +53,17 @@ def test_an_empty_value_is_refused():
         _lib_validation.artifact_file_type()("")
 
 
+def test_a_trailing_separator_is_refused_before_the_tools_own_type():
+    """`new.yml/` names a directory (#4047). `Path` drops the separator, so
+    it is judged on the string, before *then* runs."""
+    for kind in (_lib_validation.artifact_file_type(),
+                 _lib_validation.artifact_file_type(then=Path)):
+        with pytest.raises(argparse.ArgumentTypeError,
+                           match="ends in a path separator"):
+            kind("new.yml/")
+    assert _lib_validation.artifact_file_type(then=Path)("new.yml") == Path("new.yml")
+
+
 def test_the_tools_own_type_runs_after_it():
     kind = _lib_validation.artifact_file_type(then=Path)
     assert kind("x.yml") == Path("x.yml")
@@ -122,6 +133,30 @@ def test_an_artifact_flag_given_an_empty_value_is_refused_at_parse_time(tool, fl
     assert f"error: argument {flag}: an empty value names no file" in proc.stderr, \
         proc.stderr[-800:]
     assert proc.stdout == ""
+    assert list(cwd.iterdir()) == []
+
+
+@pytest.mark.parametrize("tool,flag", ARTIFACT_FILE_FLAGS,
+                         ids=[Path(t).stem for t, _f in ARTIFACT_FILE_FLAGS])
+def test_an_artifact_flag_given_a_trailing_separator_is_refused(tool, flag, tmp_path):
+    """`--manifest-path new.yml/` (#4047): a directory, not a file. With a
+    `then=Path` the separator was dropped and the run wrote `new.yml`."""
+    row = next(r for r in ROWS if (r.tool, r.flag) == (tool, flag))
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    target = tmp_path / "new.yml"
+    argv = [str(target) + os.sep if a == str(target) else a
+            for a in row.build(Ctx(tmp_path, "http://127.0.0.1:1"), target)]
+    assert str(target) + os.sep in argv, argv
+    proc = subprocess.run(
+        [sys.executable, str(TOOLS_DIR / tool), *argv],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=120, cwd=cwd,
+        env={**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
+    assert proc.returncode == 2, proc.stderr[-800:]
+    assert f"error: argument {flag}: " in proc.stderr, proc.stderr[-800:]
+    assert "ends in a path separator" in proc.stderr, proc.stderr[-800:]
+    assert not target.exists(), "the run wrote the file the separator was dropped from"
     assert list(cwd.iterdir()) == []
 
 

@@ -241,13 +241,13 @@ Dynamic Alerting provides Normal / Silent / Maintenance three-state operational 
 Common operations:
 
 ```bash
-# 1. Enable silent mode (during maintenance): positional <tenant> <key> <value>; the key is _silent_mode
-#    Patches the ConfigMap directly via hot-reload, bypassing GitOps; waits for every exporter pod to reload and verifies, rolling back otherwise (exit codes: cli-reference §patch-config)
-#    ⚠️ A key starting with `_` is checked only for other tenants and parse failures: this tenant's own series changes are just listed on stderr, so a mistake (a wrong `_profile`, say) is not rolled back automatically
-#    ⚠️ Replace expires with this maintenance window's end (a future RFC3339 UTC time); 2099 is only a stand-in so the line works as pasted
-da-tools patch-config db-product-01 _silent_mode '{target: all, expires: "2099-12-31T23:59:59Z"}'
-#    If no expiry is needed, use a scalar instead: warning / critical / all (never ends on its own; clear it manually)
-#    da-tools patch-config db-product-01 _silent_mode warning
+# 1. Enable silent mode (during maintenance): change it in a conf.d checkout, review with git diff, commit, then deploy the tree
+#    patch-config edits a local conf.d and does not touch the cluster (cli-reference §patch-config); its value is always the
+#    command-line string, so only a scalar works: warning / critical / all (never ends on its own; clear it manually)
+da-tools patch-config db-product-01 _silent_mode all --config-dir conf.d/
+#    To have it end on its own, write the mapping in the tenant file directly (patch-config cannot write a mapping):
+#      _silent_mode: {target: all, expires: "2099-12-31T23:59:59Z"}
+#    ⚠️ Replace expires with this maintenance window's end (a future RFC3339 UTC time); 2099 is only a stand-in
 
 # 2. Verify current mode (after the exporter reloads and Prometheus scrapes; returns maintenance if the tenant is also in maintenance)
 da-tools diagnose db-product-01
@@ -255,7 +255,7 @@ da-tools diagnose db-product-01
 # the operational_mode field appears only when an active maintenance or silence is found)
 
 # 3. Maintenance done: clear silent mode early
-da-tools patch-config db-product-01 _silent_mode disable
+da-tools patch-config db-product-01 _silent_mode disable --config-dir conf.d/
 ```
 
 ⚠️ `expires` must be a full RFC3339 timestamp (with `T` and a zone, e.g. `2099-12-31T23:59:59Z`; quoting it is recommended). When the exporter cannot parse it, it logs a WARN (on every scrape) and **ignores the whole setting** — nothing is silenced and alerts keep notifying ([#2000](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2000)); always confirm with the `diagnose` in step 2 above that the tenant really entered silent mode. Common parse failures: a quoted date with no time (`"2099-12-31"`), or a space between date and time (`2099-12-31 23:59:59+00:00`). If `expires` is already in the past, the silence counts as expired as soon as it is written: nothing is muted, and a `da_config_event{event="silence_expired"}` event is emitted instead. Keep a space after `target:`; the JSON form (`{"target": …}`) is not recognized.
@@ -302,13 +302,20 @@ EOF
 # 2. Validate custom rules
 da-tools lint rule-packs/custom/ --ci
 
-# 3. Deploy
-kubectl apply -f rule-packs/custom/db-product-01/custom-rules.yaml
+# 3. Deploy: hand the rule file to your Prometheus to load (how depends on your setup: ConfigMap or Helm).
+#    It must be loaded by the Prometheus that scrapes the raw metrics: a single Prometheus,
+#    or the edge in a federation setup (the raw series are not necessarily federated
+#    to central, so loaded centrally this rule may never fire).
+#    That Prometheus's rule_files must cover this file (its extension is .yaml).
+#    ⚠️ This is a bare groups: rule file, not a k8s object: it cannot be kubectl-applied;
+#    the reference stack's projected volume does not mount it either (see below).
 
-# 4. Verify loaded
+# 4. Verify loaded (query the Prometheus that loads it)
 curl -s http://prometheus:9090/api/v1/rules | \
   jq '.data.groups[] | select(.name | contains("custom-"))'
 ```
+
+The reference stack's Prometheus (`k8s/03-monitoring`) reads only the platform Rule Packs' `prometheus-rules-<pack>` ConfigMaps from its projected volume; a custom rule file is not among them. This is the same as [ADR-005](../adr/005-projected-volume-for-rule-packs.en.md)'s handling of the tenant custom-alert ConfigMap `prometheus-rules-custom-alerts`, and the same way the migrated rule file from [`migrate`](../cli-reference.en.md#migrate) is loaded.
 
 ### 3.2 Multi-Namespace Tenants
 

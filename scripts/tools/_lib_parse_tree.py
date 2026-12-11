@@ -235,6 +235,16 @@ class TreeRefused(ParseTreeError):
     cannot list, …) — not a binary that did not run (#3965)."""
 
 
+class InputRefused(ParseTreeError):
+    """da-guard answered exit 1 with no document: its verdict that the input
+    fails (for `confd-split`, a tree that cannot ship as shards). `reasons`
+    is its stderr, one reason per line, as da-guard worded them."""
+
+    def __init__(self, msg: str, reasons: str) -> None:
+        super().__init__(msg)
+        self.reasons = reasons
+
+
 class NotThisDocument(ParseTreeError):
     """da-guard answered, but not with the document this reader reads: a
     document of another schema (an older or newer da-guard), or exit 2
@@ -440,6 +450,8 @@ def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float]
             _fault(sub, "unexpected_exit")
         if proc.returncode == _EXIT_CALLER_ERR:
             raise TreeRefused(msg)
+        if proc.returncode == 1:
+            raise InputRefused(msg, stderr)
         raise ParseTreeError(msg)
     return proc.stdout
 
@@ -1558,6 +1570,22 @@ def confd_encode(paths: "Iterable[str]", binary: Optional[str] = None,
         raise ParseTreeError(f"da-guard {what} wrote no answer this tool can read ({error_text(e)}); "
                              "nothing of it is used") from e
     return ConfdKeys(MappingProxyType(dict(keys)), tuple(lines), doc["marker"], doc["marker_value"])
+
+
+CONFD_SPLIT = "confd-split"
+
+
+def confd_split(config_dir: "Path | str", out_dir: "Path | str", namespace: str,
+                binary: Optional[str] = None, timeout: Optional[float] = None) -> None:
+    """Write *config_dir* as ADR-042's ConfigMap shards into *out_dir*
+    (`configmaps.yaml`, `values.yaml`): one `da-guard confd-split` run.
+    Raises as `run` does (`BinaryMissing`, `NotThisDocument` for a da-guard
+    older than this tool, `TreeRefused` for a tree it cannot read whole) and
+    `InputRefused` when the tree cannot ship (exit 1, da-guard's reasons in
+    its `reasons`)."""
+    _run_stdout([CONFD_SPLIT, "--config-dir", str(config_dir), "--out-dir", str(out_dir),
+                 "--namespace", namespace], binary, timeout, what=CONFD_SPLIT,
+                accept=frozenset({0, 1}))
 
 
 def is_encoded_mount(config_dir: "Path | str") -> bool:

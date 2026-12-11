@@ -243,7 +243,7 @@ def test_non_carrier_files_with_a_defaults_block_follow_the_exporter_rule(
 
     assert r.returncode == 0, r.stdout + r.stderr
     assert "下架完成" in r.stdout
-    assert "alpha.yaml 的 defaults 區塊 exporter 會丟棄" in r.stdout, r.stdout
+    assert "alpha.yaml 的 defaults 區塊 exporter 不讀" in r.stdout, r.stdout
     assert "未寫入" not in r.stdout, r.stdout
 
     root2 = tmp_path / "conf.d2"
@@ -254,8 +254,7 @@ def test_non_carrier_files_with_a_defaults_block_follow_the_exporter_rule(
     r = _run(root2, "--execute")
 
     assert r.returncode == 0, r.stdout + r.stderr
-    assert ("_defaults-multidb.yaml 的 defaults 區塊 exporter 會丟棄"
-            "（只從 defaults 載體讀") in r.stdout, r.stdout
+    assert "_defaults-multidb.yaml 的 defaults 區塊 exporter 不讀" in r.stdout, r.stdout
     assert "未寫入" not in r.stdout, r.stdout
     assert "cpu_usage" not in (
         root2 / "_defaults.yaml").read_text(encoding="utf-8")
@@ -272,7 +271,7 @@ def test_a_tenant_file_hit_names_the_block_the_exporter_drops(tmp_path):
     r = _run(root, "--execute")
 
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "alpha.yaml 的 optional_overrides 區塊 exporter 會丟棄" in r.stdout, r.stdout
+    assert "alpha.yaml 的 optional_overrides 區塊 exporter 不讀" in r.stdout, r.stdout
     assert "alpha.yaml 的 defaults 區塊" not in r.stdout, r.stdout
 
 
@@ -415,7 +414,7 @@ def test_a_nested_tenant_files_platform_block_is_a_warning_not_a_residue(tmp_pat
     r = _run(root, "--execute")
 
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "finance/t1.yaml 的 defaults 區塊 exporter 會丟棄" in r.stdout, r.stdout
+    assert "finance/t1.yaml 的 defaults 區塊 exporter 不讀" in r.stdout, r.stdout
 
     _write(root / "finance", "_defaults.yaml", "defaults:\n  cpu_usage: 70\n")
     r2 = _run(root, "--execute")
@@ -466,7 +465,7 @@ def test_a_nested_underscore_file_other_than_defaults_is_not_read_by_the_exporte
     r = _run(root, "--execute")
 
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "finance/_shared.yaml exporter 不讀子目錄裡" in r.stdout, r.stdout
+    assert "finance/_shared.yaml 的 defaults 區塊 exporter 不讀" in r.stdout, r.stdout
     assert "併進全域" not in r.stdout, r.stdout
 
     (root / "finance" / "_shared.yaml").rename(root / "finance" / "_defaults.yaml")
@@ -853,7 +852,7 @@ def test_under_plane_subtree_a_root_style_underscore_file_is_not_read(tmp_path):
 
     r2 = _run(sub.parent, "--subtree", sub.name, "--execute")
     assert r2.returncode == 0, r2.stdout + r2.stderr
-    assert "_shared.yaml exporter 不讀" in r2.stdout, r2.stdout
+    assert "_shared.yaml 的 defaults 區塊 exporter 不讀" in r2.stdout, r2.stdout
     assert "併進全域" not in r2.stdout, r2.stdout
     assert "cpu_usage" not in (sub / "t1.yaml").read_text(encoding="utf-8")
     assert "cpu_usage: 60" in (sub / "_shared.yaml").read_text(encoding="utf-8")
@@ -867,7 +866,7 @@ def test_under_plane_subtree_a_root_style_underscore_file_is_not_read(tmp_path):
     assert r4.returncode == 1, r4.stdout + r4.stderr
     assert "_shared.yaml" not in _tail(r4.stdout), r4.stdout
     assert "併進全域" not in r4.stdout, r4.stdout
-    assert "_shared.yaml 的 defaults 區塊 exporter 會丟棄（只從 defaults 載體讀" in r4.stdout, r4.stdout
+    assert "_shared.yaml 的 defaults 區塊 exporter 不讀" in r4.stdout, r4.stdout
 
 
 def test_a_subtree_carriers_tenants_and_profiles_blocks_are_not_read(tmp_path):
@@ -886,7 +885,7 @@ def test_a_subtree_carriers_tenants_and_profiles_blocks_are_not_read(tmp_path):
 
     r = _run(root, "--execute")
     assert r.returncode == 1, r.stdout + r.stderr
-    assert "子樹 `_defaults.yaml` 只讀 defaults 區塊" in r.stdout, r.stdout
+    assert "finance/_defaults.yaml 的 tenants 區塊 exporter 不讀" in r.stdout, r.stdout
     tail = _tail(r.stdout)
     assert "tenants.t9" not in tail and "profiles.p" not in tail, tail
 
@@ -1228,7 +1227,7 @@ def test_deleting_the_last_default_removes_the_block_and_a_null_block_stays_null
 def test_a_non_carrier_underscore_file_declaring_the_metric_is_inert(
         tmp_path):
     """#1676：`_shared.yaml` 的 `optional_overrides:` exporter 會 WARN 後剝除，
-    不是會生效的殘留——掃描仍列出、點名「exporter 會丟棄」，但不讓整輪失敗。
+    不是會生效的殘留——掃描仍列出、點名「exporter 不讀」，但不讓整輪失敗。
     （#1676 之前 exporter 會把它併進全域，這裡判手動、rc 1。）"""
     root = tmp_path / "conf.d"
     root.mkdir()
@@ -1239,8 +1238,7 @@ def test_a_non_carrier_underscore_file_declaring_the_metric_is_inert(
 
     assert r.returncode == 0, r.stdout + r.stderr
     assert "下架完成！" in r.stdout, r.stdout
-    assert ("_shared.yaml 的 optional_overrides 區塊 exporter 會丟棄"
-            "（只從 defaults 載體讀") in r.stdout, r.stdout
+    assert "_shared.yaml 的 optional_overrides 區塊 exporter 不讀" in r.stdout, r.stdout
     assert "需手動處理" not in r.stdout, r.stdout
 
 
@@ -1407,3 +1405,89 @@ def test_the_printed_subtree_guidance_is_runnable_from_either_plane(tmp_path):
     assert any(s.endswith("--subtree team1/sub") for s in seen), seen
     for carrier in ("team1/_defaults.yaml", "team1/sub/_defaults.yaml"):
         assert "cpu_usage" not in (root / carrier).read_text(encoding="utf-8"), carrier
+
+
+# ── #2825: the subtree is judged where it really is ──────────────────────
+# Who reads a block is parse-tree's `rendered_by` (Go), asked of the conf.d
+# ROOT and cut to the subtree; key-refs likewise. Each test below is red on
+# the tool before #2825.
+
+def _team_tree(tmp_path: Path, carrier: str, *extra: "tuple[str, str]") -> Path:
+    root = tmp_path / "conf.d"
+    _write(root, "_defaults.yaml", "defaults:\n  mysql_connections: 80\n")
+    _write(root, "t1.yaml", "tenants:\n  t1:\n    other_metric: '1'\n")
+    team = root / "team"
+    _write(team, "_defaults.yaml", carrier)
+    _write(team, "t2.yaml", "tenants:\n  t2:\n    mysql_connections: '91'\n")
+    for name, body in extra:
+        _write(team, name, body)
+    return root
+
+
+@pytest.mark.parametrize("mode", [(), ("--execute",)], ids=["preview", "execute"])
+def test_a_subtree_underscore_file_nobody_reads_is_never_a_residue(tmp_path, mode):
+    """`--subtree` 的一輪自始至終用同一個判定：Step 1 之後也不改用 root 的規則
+    （#2825：迴圈變數蓋掉了判定子樹的那個變數，結尾把 exporter 不讀的
+    `_profiles.yaml` 判成「請手動移除」、rc 1）。"""
+    root = _team_tree(tmp_path, "defaults:\n  mysql_connections: 70\n",
+                      ("_profiles.yaml", "profiles:\n  p:\n    mysql_connections: 60\n"))
+    r = _run_metrics(root, ["mysql_connections"], "--subtree", "team", *mode)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "_profiles.yaml 的 profiles 區塊 exporter 不讀" in r.stdout, r.stdout
+    assert "下架未完成" not in r.stdout, r.stdout
+
+
+def test_a_subtree_carrier_value_a_root_carrier_may_not_hold_is_written(tmp_path):
+    """子樹載體可以有 root 載體不能有的值（`[1]`）：exporter 從 root 載入時照收。
+    `--execute` 寫完後的重讀仍以 root 的文件判，不會把子樹當 root 判、在寫完之後
+    說「什麼都沒讀、沒寫」、rc 2（#2825）。"""
+    root = _team_tree(tmp_path, "defaults:\n  mysql_connections: 70\n  other_metric: [1]\n")
+    r = _run_metrics(root, ["mysql_connections"], "--subtree", "team", "--execute")
+    assert r.returncode == 0, r.stdout + r.stderr
+    team = root / "team"
+    assert "mysql_connections" not in (team / "_defaults.yaml").read_text(encoding="utf-8")
+    assert "mysql_connections" not in (team / "t2.yaml").read_text(encoding="utf-8")
+
+
+def test_a_nested_carriers_optional_overrides_is_not_a_residue(tmp_path):
+    """子目錄載體的 `optional_overrides:` exporter 不讀（它只讀那一層的
+    `defaults:`）：root 這一輪不把它列成未完成（#2825：Python 自己那份規則判成
+    手動、rc 1；parse-tree 的 rendered_by 說沒有讀取端）。"""
+    root = tmp_path / "conf.d"
+    _write(root, "_defaults.yaml", "defaults:\n  mysql_connections: 80\n")
+    _write(root, "t1.yaml", "tenants:\n  t1:\n    mysql_connections: '90'\n")
+    _write(root / "team", "_defaults.yaml", "defaults:\n  other: 1\noptional_overrides: [mysql_connections]\n")
+    _write(root / "team", "t2.yaml", "tenants:\n  t2: {}\n")
+    r = _run_metrics(root, ["mysql_connections"], "--execute")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "team/_defaults.yaml 的 optional_overrides 區塊 exporter 不讀" in r.stdout, r.stdout
+
+
+def test_a_block_nobody_reads_that_the_run_clears_is_not_called_unwritten(tmp_path):
+    """子樹載體的 `optional_overrides:` exporter 不讀，但 Step 1 照樣清掉它：
+    警告只說「exporter 不讀、不是殘留」，不說「本工具不寫入」——同一輪不能
+    一邊說不寫、一邊印「已移除」（#2825 審查）。"""
+    root = tmp_path / "conf.d"
+    _write(root, "_defaults.yaml", "defaults:\n  mysql_connections: 80\n")
+    _write(root, "t1.yaml", "tenants:\n  t1: {}\n")
+    _write(root / "team", "_defaults.yaml", "defaults:\n  other: 1\noptional_overrides: [mysql_connections]\n")
+    _write(root / "team", "t2.yaml", "tenants:\n  t2: {}\n")
+    r = _run_metrics(root, ["mysql_connections"], "--subtree", "team", "--execute")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "_defaults.yaml 的 optional_overrides 區塊 exporter 不讀" in r.stdout, r.stdout
+    assert "已移除 optional_overrides 的 mysql_connections" in r.stdout, r.stdout
+    assert "本工具不寫入" not in r.stdout, r.stdout
+
+
+def test_no_answer_on_who_reads_a_block_is_not_nobody():
+    """parse-tree 沒回答誰讀（較舊的 da-guard、或不在回答裡的檔）是錯誤，不是
+    「沒有讀取端」——當成沒有讀取端就是把殘留放過（#2825）。"""
+    import _lib_parse_tree
+
+    class _Tree:
+        rendered_by = {"t.yaml": {"tenants": ("exporter", "generator")}}
+
+    assert deprecate_rule.readers_of(_Tree, "t.yaml", "tenants.t") == ("exporter", "generator")
+    for name, section in (("t.yaml", "profiles.p"), ("u.yaml", "tenants.u")):
+        with pytest.raises(_lib_parse_tree.ParseTreeError):
+            deprecate_rule.readers_of(_Tree, name, section)

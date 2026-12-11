@@ -39,7 +39,6 @@ Exit codes:
 """
 from __future__ import annotations
 
-import argparse
 import fnmatch
 import os
 import shutil
@@ -53,6 +52,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: rendered manifests read kubectl's way)
 from typing import Iterable, Optional
 
@@ -259,7 +259,7 @@ def lint_chart(chart_dir: Path, manifests: list[dict], allow_globs: list[str]) -
 
 
 def main(argv: Optional[list[str]] = None) -> "Report | None":
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Egress allowlist + env-override gate for log-aggregation charts (#566 T4)."
     )
     parser.add_argument("--chart", action="append", default=[],

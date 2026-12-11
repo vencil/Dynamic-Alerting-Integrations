@@ -70,6 +70,7 @@ import _lib_key_verdict as kv  # noqa: E402
 import _lib_tenant_values as tv  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, CallerError, Report)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import YamlFileError, safe_label  # noqa: E402
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -287,7 +288,7 @@ _HELP = {
 
 def build_parser() -> argparse.ArgumentParser:
     h = _HELP["zh" if detect_cli_lang() == "zh" else "en"]
-    p = argparse.ArgumentParser(prog="da-tools explain-keys", description=h["description"],
+    p = ToolArgumentParser(prog="da-tools explain-keys", description=h["description"],
                                 epilog=h["epilog"])
     # #3751: an empty conf.d is refused naming the flag (it was da-guard's
     # "no .yaml files found in <path>", rc 2, the flag unnamed).

@@ -49,7 +49,6 @@ Usage:
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 import tempfile
@@ -60,6 +59,7 @@ import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat
 import _lib_consumer_read  # noqa: E402  (rule packs as Prometheus reads them)
 import _lib_metric_sources  # noqa: E402
 from _lib_exitcodes import Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import i18n_text  # noqa: E402
 
 try:
@@ -616,7 +616,7 @@ def db2_value_findings(samples: "list[tuple[str, dict[str, str], float]]", facts
 
 
 def main() -> "int | Report":
-    ap = argparse.ArgumentParser(description=i18n_text(
+    ap = ToolArgumentParser(description=i18n_text(
         "rule pack 讀的原始指標必須由它在 registry 登記的 query-exporter 查詢設定產生；"
         "名稱以 query-exporter 自己的程式推導（#3833）。另查宣告的 metric 都有 query "
         "列出、gauge 有 expiration、沒有 increment: true、沒有對 gauge 做 rate()。",

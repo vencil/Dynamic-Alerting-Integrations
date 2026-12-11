@@ -90,7 +90,14 @@ TOOLS_DIR = REPO_ROOT / "scripts" / "tools"
 # message says WHICH one leaked.
 FN_MARK = "[PASS] FORGED-BY-FILENAME"
 TN_MARK = "[PASS] FORGED-BY-TENANT"
+# #1583: what a tenant writes INSIDE its block — a threshold key's name, a
+# threshold's value, a `_metadata` field — is the same untrusted channel as its
+# id, and reaches reports through other print sites. The "values" tree below.
+KEY_MARK = "[PASS] FORGED-BY-KEY"
+VALUE_MARK = "[PASS] FORGED-BY-VALUE"
+META_MARK = "[PASS] FORGED-BY-METADATA"
 ESC = "\x1b"
+VARIANTS = ("malformed", "valid", "values")
 
 
 # ── population ────────────────────────────────────────────────────────
@@ -141,6 +148,10 @@ EXTRA_ARGS: dict[str, list[str]] = {
     # readiness file is SANDBOX_FILES'.
     "cutover_tenant.py": ["--readiness-json", "ready.json", "--tenant", "evilt",
                           "--dry-run"],
+    # #4477: patch-config reads --config-dir to find the file declaring the
+    # tenant (the hostile file name declares `evilt`) and names it; `--diff`
+    # writes nothing.
+    "patch_config.py": ["--diff", "evilt", "pg_connections", "95"],
 }
 
 # Files a tool reads besides the conf.d, written into its sandbox (its cwd)
@@ -228,6 +239,35 @@ def _write_hostile_tree(root: Path, *, malformed: bool) -> None:
             encoding="utf-8")
 
 
+def _write_hostile_values_tree(root: Path) -> None:
+    """#1583: a conf.d whose file names are plain and whose tenant writes a line
+    break into what it controls inside its block — a threshold key's name, a
+    threshold's value, every ``_metadata`` field — next to a tenant whose id
+    carries one. Filed under ``finance/prod/`` so the path/metadata check
+    compares, and with a ``_policies`` rule on ``_metadata.owner`` so the policy
+    engine reports the value it read (a report a tool prints only when a policy
+    fails: neither tree above has one)."""
+    meta = json.dumps(f"m\n{META_MARK}\nq")
+    (root / "finance" / "prod").mkdir(parents=True, exist_ok=True)
+    (root / "_defaults.yaml").write_text(
+        "defaults:\n  pg_connections: 80\n"
+        "_policies:\n  - name: owner-is-team\n    target: _metadata.owner\n"
+        "    operator: equals\n    value: team\n    severity: error\n",
+        encoding="utf-8")
+    (root / "finance" / "prod" / "tenants.yaml").write_text(
+        "tenants:\n"
+        f"  {json.dumps(f'tv{chr(10)}{TN_MARK}{chr(10)}z')}:\n"
+        f"    pg_connections: 93\n    _metadata:\n      owner: {meta}\n"
+        "  meta:\n    pg_connections: 91\n"
+        f"    {json.dumps(f'pg{chr(10)}{KEY_MARK}{chr(10)}x')}: 5\n"
+        f"    redis_memory: {json.dumps(f'70{chr(10)}{VALUE_MARK}{chr(10)}q')}\n"
+        "    _expected_exporters: [postgresql]\n"
+        "    _metadata:\n"
+        + "".join(f"      {field}: {meta}\n" for field in (
+            "domain", "environment", "region", "owner", "tier", "runbook_url")),
+        encoding="utf-8")
+
+
 @pytest.fixture(scope="session")
 def hostile_dirs(tmp_path_factory) -> dict[str, str]:
     base = tmp_path_factory.mktemp("confd_hostile")
@@ -236,6 +276,8 @@ def hostile_dirs(tmp_path_factory) -> dict[str, str]:
         d = base / name
         _write_hostile_tree(d, malformed=malformed)
         out[name] = str(d)
+    _write_hostile_values_tree(base / "values")
+    out["values"] = str(base / "values")
     return out
 
 
@@ -320,7 +362,7 @@ def _print_region(stdout: bytes, stderr: bytes) -> bytes:
 # the predicate answers "did a hostile name get here", never "was it escaped" —
 # that second question is what the assertions are for.
 _UNTRUSTED_NAME_REACHED_OUTPUT = re.compile(
-    rb"FORGED-BY-FILENAME|FORGED-BY-TENANT|\[31mred")
+    rb"FORGED-BY-(?:FILENAME|TENANT|KEY|VALUE|METADATA)|\[31mred")
 
 
 def _observe(tool: Path, config_dir: str, sandbox: Path) -> bytes:
@@ -340,7 +382,7 @@ def _first_line(stdout: bytes, stderr: bytes) -> str:
 
 # ── the assertions ────────────────────────────────────────────────────
 @pytest.mark.parametrize("tool", ALL_TOOLS, ids=[t.name for t in ALL_TOOLS])
-@pytest.mark.parametrize("variant", ["malformed", "valid"])
+@pytest.mark.parametrize("variant", VARIANTS)
 def test_untrusted_names_cannot_forge_a_report_line(
     tool: Path, variant: str, hostile_dirs, tmp_path,
 ):
@@ -356,7 +398,10 @@ def test_untrusted_names_cannot_forge_a_report_line(
     region = _print_region(stdout, stderr)
     text = region.decode("utf-8", errors="replace")
 
-    for mark, channel in ((FN_MARK, "filename"), (TN_MARK, "tenant name")):
+    for mark, channel in ((FN_MARK, "filename"), (TN_MARK, "tenant name"),
+                          (KEY_MARK, "threshold key name"),
+                          (VALUE_MARK, "threshold value"),
+                          (META_MARK, "_metadata value")):
         bad = [ln for ln in text.splitlines() if ln.startswith(mark)]
         assert not bad, (
             f"{tool.name} [{variant}]: a {channel} forged {len(bad)} report "
@@ -406,7 +451,7 @@ KNOWN_UNMEASURABLE: dict[str, str] = {
 }
 
 
-@pytest.mark.parametrize("variant", ["malformed", "valid"])
+@pytest.mark.parametrize("variant", VARIANTS)
 def test_the_unmeasurable_set_is_named(variant: str, hostile_dirs, tmp_path):
     """"Could not measure" must stay a short, named list — never a silent gap.
 
@@ -493,6 +538,20 @@ MEASURED: set[tuple[str, str]] = {
     ("valid", "deprecate_rule.py"),
     ("valid", "offboard_tenant.py"),
     ("valid", "threshold_recommend.py"),
+    # #1583: the "values" tree (a key's name, a value, `_metadata`, next to a
+    # hostile tenant id). All eight turn red with `safe_label` made the
+    # identity; policy_engine, threshold_recommend and
+    # check_path_metadata_consistency were also red on the unfixed tools
+    # (forged `[PASS]` lines from the tenant id, the metadata value, the key's
+    # name and its value), the other five already escaped these fields.
+    ("values", "check_confd_schema.py"),
+    ("values", "check_path_metadata_consistency.py"),
+    ("values", "deprecate_rule.py"),
+    ("values", "explain_keys.py"),
+    ("values", "policy_engine.py"),
+    ("values", "threshold_govern.py"),
+    ("values", "threshold_recommend.py"),
+    ("values", "validate_config.py"),
 }
 
 
@@ -504,7 +563,7 @@ def test_the_measured_set_does_not_shrink(hostile_dirs, tmp_path):
     printing names would look like an improvement.
     """
     measured: set[tuple[str, str]] = set()
-    for variant in ("malformed", "valid"):
+    for variant in VARIANTS:
         for tool in ALL_TOOLS:
             try:
                 stdout, stderr, _ = _run(tool, hostile_dirs[variant],
@@ -532,14 +591,10 @@ def test_the_measured_set_does_not_shrink(hostile_dirs, tmp_path):
 # output layer to escape a stack trace. Recorded here so the channel is visible
 # instead of being quietly excluded by `_print_region`.
 #
-# Latent, related, and also NOT fixed. First measured 2026-08-27 (this fixture
-# never reaches these lines, so nothing here is proven safe), then independently
-# REPRODUCED by an adversarial blind review that built a dedicated fixture for
-# each and confirmed the hole is real. Left unfixed only because the owner's
-# ruling scoped #1538 to nineteen tools and these three are outside it:
-#   policy_engine.py:545                     lines.append(f"[{tenant}]")
-#   check_retire_drift.py:185,197            f"tenant '{tenant}' declares ..."
-#   check_path_metadata_consistency.py:204   f"WARN path/metadata mismatch: {display}"
+# The three latent sites #1538 left outside its ruling (#1583) are now closed:
+# policy_engine's `[{tenant}]` report line and check_path_metadata_consistency's
+# mismatch lines by #1583, measured by the "values" tree above;
+# check_retire_drift's VIOLATION / WARN lines by #4026.
 KNOWN_CRASH_DUMP_LEAKS = {
     "analyze_rule_pack_gaps.py", "backtest_threshold.py", "blind_spot_discovery.py",
     "notification_tester.py", "policy_opa_bridge.py",
@@ -569,7 +624,7 @@ def test_uncaught_traceback_channel_is_a_known_gap(hostile_dirs, tmp_path):
 
 def _sweep_every_tool(hostile_dirs, tmp_path) -> None:
     """Run every tool against both fixtures. Shared by the two containment tests."""
-    for variant in ("malformed", "valid"):
+    for variant in VARIANTS:
         for tool in ALL_TOOLS:
             try:
                 _run(tool, hostile_dirs[variant], tmp_path / f"{variant}_{tool.stem}")

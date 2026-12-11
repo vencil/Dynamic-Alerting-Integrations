@@ -104,6 +104,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import json_file_text  # noqa: E402  (#4206: the one format)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import (  # noqa: E402  (#1789; #3982)
     ensure_dir, exit_on_output_write_error, write_operator_output)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
@@ -354,7 +355,7 @@ def read_workload_digest(path: pathlib.Path | None) -> dict:
 
 @exit_on_output_write_error
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
+    ap = ToolArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--reference", type=pathlib.Path, required=True,
                     help="bench output of the fixed reference version")

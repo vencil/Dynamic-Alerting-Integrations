@@ -418,7 +418,7 @@ LIVE.update({
     # #4227: tenant t's own file in the conf.d step 3 writes (a dry run).
     "cutover --readiness-json": {
         "argv": ["--readiness-json", "{F}", "--tenant", "t", "--config-dir", "{BOX}/conf.d",
-                 "--dry-run", "--json"],
+                 "--dry-run", "--json-output"],
         "box": {"conf.d": _files({"t.yaml": 'tenants:\n  t:\n    mysql_connections: "70"\n'})},
         "live": _file((HOOK / "fixtures" / "cutover-readiness-json" / "live.json")
                       .read_text(encoding="utf-8")),
@@ -429,12 +429,22 @@ LIVE.update({
     # against one where it already is (nothing to write).
     "cutover --config-dir": {
         "argv": ["--readiness-json", "{BOX}/ready.json", "--tenant", "t", "--config-dir", "{D}",
-                 "--dry-run", "--json"],
+                 "--dry-run", "--json-output"],
         "box": {"ready.json": _file((HOOK / "fixtures" / "cutover-readiness-json" / "live.json")
                                     .read_text(encoding="utf-8"))},
         "live": _files({"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
                         "team/t.yaml": 'tenants:\n  t:\n    mysql_connections: "70"\n'}),
         "minimal": _files({"t.yaml": "tenants:\n  t:\n    _routing_migrated: active\n"}),
+    },
+    # #4477: the tenant's file patch-config previews a change of, against one
+    # holding that value already (nothing to write).
+    "patch-config --config-dir": {
+        "argv": ["--config-dir", "{D}", "--json", "--diff", "t",
+                 "mysql_connection_usage_percent", "80"],
+        "live": _files({"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n",
+                        "team/t.yaml": "tenants:\n  t:\n    mysql_connection_usage_percent: 70\n"}),
+        "minimal": _files({"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n",
+                           "t.yaml": "tenants:\n  t:\n    mysql_connection_usage_percent: 80\n"}),
     },
     "shadow-verify --mapping": {
         "live": _file((HOOK / "fixtures" / "shadow-verify-mapping" / "live.yaml")

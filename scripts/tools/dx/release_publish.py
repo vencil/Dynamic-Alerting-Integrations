@@ -12,7 +12,8 @@ process, and release.yaml calls nothing else that publishes
     image --image <registry>/<repo> --digest <candidate> --revision <commit>
           --tag <tag> [--tag latest] [--sign]
         Every tag except `latest` is checked (check_release_immutable.judge_image).
-        All absent → (with --sign) `cosign sign` the candidate digest, then
+        All absent → scan EVERY platform of the candidate (#3898, below), then
+        (with --sign) `cosign sign` the candidate digest, then
         `docker buildx imagetools create` one tag at a time, `latest` FIRST and
         the versioned tags LAST, each read back with `imagetools inspect`.
         Versioned last: a run that stops half way leaves the version absent, so
@@ -22,6 +23,24 @@ process, and release.yaml calls nothing else that publishes
         touched. Mixed, or published from anything else → violation.
         $GITHUB_OUTPUT gets `publish=` and `digest=` (the digest the version
         tag names after this run: the candidate, or the one already published).
+
+        The scan (#3898). A multi-platform candidate is an image index; Trivy
+        given an index scans ONE platform (the runner's, amd64) and says
+        nothing about the rest, so the scan used to pass arm64 unseen. Here
+        the index is read from the registry, and each platform manifest in it
+        (attestations — `os: unknown` — are not images) is scanned by its OWN
+        digest, from the registry (`--image-src remote`, never a daemon's
+        copy). trivy is a registered engine (_lib_engine): each JSON report
+        must name that digest and that os/arch, and its exit status must be
+        the report's own verdict, or the scan is no evidence and the run is
+        rc 2 with trivy's stderr. Any finding on any platform → violation,
+        nothing signed or tagged. What counts as a finding is SCAN_FILTER.
+        The workflow cannot configure the scan: trivy runs at the version
+        .devcontainer/install-trivy.sh pins (else rc 2), with every TRIVY_*
+        variable and $GITHUB_TOKEN / $GH_TOKEN removed from its environment,
+        in an empty working directory (no trivy.yaml / trivy-secret.yaml /
+        .trivyignore is read), and with components/<image>/.trivyignore.yaml
+        as its only ignore file, when that file exists.
 
     chart --tgz <packaged.tgz> --registry oci://<registry>/<path>
         check_release_immutable.judge_chart, then `helm push` only when absent,
@@ -42,21 +61,21 @@ Credentials for the registry read: $REGISTRY_USERNAME / $REGISTRY_PASSWORD
 
 Exit codes
     0  published, or nothing to publish
-    1  violation — the version is published with other content, or a
-       Release holds part of the asset set
+    1  violation — the version is published with other content, a platform
+       of the candidate has a finding, or a Release holds part of the asset set
     2  could not decide or could not publish (registry or gh gave no usable
        answer, a command failed, a read-back did not match). Never a silent pass.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
 import subprocess  # nosec B404 — fixed argv, no shell
 import sys
+import tempfile
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
@@ -66,6 +85,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_VIOLATION,
     EXIT_CALLER_ERROR,
 )
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_validation import i18n_text  # noqa: E402
 import _lib_engine  # noqa: E402
@@ -98,6 +118,155 @@ def _run(argv: List[str], timeout: float) -> str:
     return proc.stdout or ""
 
 
+# ── scan every platform of the candidate (#3898) ────────────────────────────
+
+#: What counts as a finding — the one filter every CI scan of our images uses.
+#: The release gate is where it decides something, so it is defined here;
+#: tests/_trivy_contract.py re-exports it and holds the nightly and PR-time
+#: trivy-action steps to it, so they keep predicting what blocks a release.
+#: `ignore-unfixed` is a stance (see tests/_trivy_contract.py): the gate blocks
+#: on what a rebuild or a bump can fix. Every key needs a flag in
+#: _filter_flags(), or the scan refuses to run.
+SCAN_FILTER: Dict[str, object] = {
+    "severity": "CRITICAL,HIGH",
+    "ignore-unfixed": True,
+}
+
+_REPO_ROOT = Path(_THIS_DIR).resolve().parents[2]
+#: The Trivy pin (version + sha256 of the tarball) the dev container, the
+#: Makefile and CI already share (tests/shared/test_toolchain_pin_parity.py).
+TRIVY_PIN_FILE = _REPO_ROOT / ".devcontainer" / "install-trivy.sh"
+_TRIVY_PIN = re.compile(r"^TRIVY_VERSION=(\S+)\s*$", re.MULTILINE)
+_SCAN_TIMEOUT = 1800.0
+#: An index entry with this os is an attestation (provenance / SBOM), not an image.
+_ATTESTATION_OS = "unknown"
+#: Removed from trivy's environment besides every TRIVY_*: with no docker
+#: config, trivy 0.74 sends $GITHUB_TOKEN to ghcr.io as credentials (measured:
+#: a public image then answers DENIED). The registry login is docker's.
+_TRIVY_ENV_DROP = frozenset({"GITHUB_TOKEN", "GH_TOKEN"})
+
+
+def _filter_flags() -> List[str]:
+    flags: List[str] = []
+    for key, value in SCAN_FILTER.items():
+        if key == "severity" and isinstance(value, str) and value:
+            flags += ["--severity", value]
+        elif key == "ignore-unfixed" and value is True:
+            flags.append("--ignore-unfixed")
+        else:
+            raise CallerError(f"SCAN_FILTER {key}={value!r} has no trivy flag here")
+    return flags
+
+
+def _trivy(subcommand: str, args: List[str], workdir: str, timeout: float,
+           expect: Optional[dict] = None):
+    """trivy through _lib_engine, judged by its proof for *subcommand*; run in
+    *workdir* (empty: no trivy.yaml / trivy-secret.yaml / .trivyignore to
+    pick up), with no TRIVY_* and no GitHub token in its environment."""
+    located = _lib_engine.locate("trivy")
+    if isinstance(located, _lib_engine.NoVerdict):
+        raise CallerError(located.message())
+    env = {k: v for k, v in os.environ.items()
+           if not k.upper().startswith("TRIVY_") and k not in _TRIVY_ENV_DROP}
+    result = _lib_engine.run(located, subcommand, args, timeout=timeout, cwd=workdir,
+                             env=env, expect=expect, no_stdin=True)
+    if isinstance(result, _lib_engine.NoVerdict):
+        raise CallerError(result.message())
+    return result.data
+
+
+def trivy_pin() -> str:
+    try:
+        found = _TRIVY_PIN.findall(TRIVY_PIN_FILE.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise CallerError(f"cannot read the trivy pin {TRIVY_PIN_FILE}: {exc}") from exc
+    if len(found) != 1:
+        raise CallerError(f"{TRIVY_PIN_FILE} pins TRIVY_VERSION {len(found)} times, not once")
+    return found[0]
+
+
+def _check_trivy_version(workdir: str) -> str:
+    want = trivy_pin()
+    got = _trivy("version", ["--version"], workdir, timeout=120)
+    if got != want:
+        raise CallerError(f"trivy on PATH is {got}, not the pinned {want} — install it with "
+                          f"{TRIVY_PIN_FILE.relative_to(_REPO_ROOT)}")
+    return want
+
+
+def platform_targets(image: str, digest: str, timeout: float) -> List[Tuple[Optional[str], str]]:
+    """(platform, manifest digest) of every image the candidate *digest* stands
+    for; platform None for a single-platform manifest."""
+    repo, _ = immutable.repository(f"{image}@{digest}", timeout)
+    found = repo.manifest(digest)
+    if found is None:
+        raise CallerError(f"{image}@{digest} is not in the registry — nothing to scan")
+    if found.media_type in immutable.IMAGE_TYPES:
+        return [(None, digest)]
+    if found.media_type not in immutable.INDEX_TYPES:
+        raise CallerError(f"{image}@{digest} is {found.media_type}, not an image or an index")
+    entries = found.document.get("manifests")
+    if not isinstance(entries, list):
+        raise CallerError(f"{image}@{digest}: image index has no `manifests` list")
+    targets: List[Tuple[Optional[str], str]] = []
+    for entry in entries:
+        child = entry.get("digest") if isinstance(entry, dict) else None
+        if not isinstance(child, str) or not immutable._DIGEST.fullmatch(child):
+            raise CallerError(f"{image}@{digest}: index entry without a sha256 digest: {entry!r}")
+        platform = entry.get("platform")
+        if not isinstance(platform, dict) or not all(
+                isinstance(platform.get(k), str) and platform[k] for k in ("os", "architecture")):
+            raise CallerError(f"{image}@{digest}: index entry {child} has no os/architecture")
+        if platform["os"] == _ATTESTATION_OS:
+            continue
+        targets.append((immutable._platform(entry), child))
+    if not targets:
+        raise CallerError(f"{image}@{digest}: the index lists no platform image")
+    return targets
+
+
+def scan_platform(image: str, platform: Optional[str], digest: str, workdir: str,
+                  ignorefile: Optional[Path]) -> List[str]:
+    """Scan one platform manifest by its digest; its findings. Unprovable → CallerError."""
+    ref = f"{image}@{digest}"
+    report = Path(workdir) / f"{digest.split(':', 1)[1]}.json"
+    # --image-src remote: the registry's manifest, never a copy a daemon on the
+    # runner holds (the da-tools smoke pulls the candidate before this runs).
+    args = ["image", "--quiet", "--image-src", "remote", "--exit-code", "1", *_filter_flags(),
+            "--format", "json", "--output", str(report)]
+    if ignorefile is not None:
+        args += ["--ignorefile", str(ignorefile)]
+    try:
+        return _trivy("image", [*args, ref], workdir, timeout=_SCAN_TIMEOUT,
+                      expect={"output": str(report), "ref": ref, "platform": platform})
+    except CallerError as exc:
+        raise CallerError(f"{platform or 'single-platform manifest'} {ref}: {exc}") from exc
+
+
+def scan_candidate(image: str, digest: str, timeout: float) -> None:
+    """Scan every platform of the candidate; Violation if any has a finding."""
+    targets = platform_targets(image, digest, timeout)
+    ignorefile = _REPO_ROOT / "components" / image.rsplit("/", 1)[1] / ".trivyignore.yaml"
+    ignore = ignorefile if ignorefile.is_file() else None
+    with tempfile.TemporaryDirectory(prefix="release-scan-") as workdir:
+        version = _check_trivy_version(workdir)
+        print(f"   scanning {len(targets)} platform(s) of {image}@{digest} with trivy {version}"
+              + (f", ignore file {ignore.relative_to(_REPO_ROOT)}" if ignore else ""))
+        failed: Dict[str, List[str]] = {}
+        for platform, child in targets:
+            findings = scan_platform(image, platform, child, workdir, ignore)
+            print(f"   {'✗' if findings else '✓'} {platform or 'single-platform manifest'} "
+                  f"{child}: {len(findings)} finding(s)")
+            for line in findings:
+                print(f"       {line}")
+            if findings:
+                failed[platform or child] = findings
+    if failed:
+        raise Violation(f"{image}@{digest}: {sum(map(len, failed.values()))} fixable "
+                        f"{SCAN_FILTER['severity']} finding(s) on {', '.join(sorted(failed))} "
+                        f"— nothing is signed or tagged")
+
+
 # ── image ───────────────────────────────────────────────────────────────────
 
 
@@ -126,6 +295,7 @@ def publish_image(image: str, digest: str, revision: str, tags: List[str], sign:
     if any(not d.publish for d in decisions):
         raise Violation(f"{image}: some of {versioned} are already published and some are "
                         f"not — a version is published whole or not at all; ship a new version")
+    scan_candidate(image, digest, timeout)
     if sign:
         print(_run(["cosign", "sign", "--yes", f"{image}@{digest}"], timeout=600), end="")
     ordered = [t for t in tags if t in MUTABLE_TAGS] + versioned
@@ -238,7 +408,7 @@ def publish_assets(tag: str, title: str, files: List[str]) -> immutable.Decision
 @exit_on_output_write_error
 def main(argv: Optional[List[str]] = None) -> int:
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(description=i18n_text(
+    parser = ToolArgumentParser(description=i18n_text(
         "release.yaml 唯一的發布入口：先確認版號不可變，再發布映像、chart 或 Release 資產。",
         "release.yaml's only way to publish: check the version is immutable, then "
         "publish the image, the chart or the Release assets."))

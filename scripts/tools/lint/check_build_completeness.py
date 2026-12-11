@@ -26,7 +26,6 @@ v2.4.0 新增：解決 v2.3.0 release 過程中 opa-evaluate 加入 COMMAND_MAP
     python3 scripts/tools/lint/check_build_completeness.py [--ci] [--json]
 """
 
-import argparse
 import ast
 import re
 import sys
@@ -53,6 +52,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 # Shipped tools live under scripts/tools/ (build.sh TOOL_FILES paths are
 # relative to this dir; cp flattens them into the image's /app).
@@ -714,7 +714,7 @@ def json_document(errors: list, command_map: dict, build_tools: set) -> dict:
 
 def main():
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="build.sh ↔ COMMAND_MAP 雙向同步檢查")
     parser.add_argument("--ci", action="store_true",
                         help="CI 模式: 有 error 時 exit 1")

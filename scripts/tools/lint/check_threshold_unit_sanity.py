@@ -66,7 +66,6 @@ Exit codes (_lib_exitcodes): 0 clean / 1 violation (--ci) / 2 caller error.
 """
 from __future__ import annotations
 
-import argparse
 import io
 import json
 import math
@@ -87,6 +86,7 @@ sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_validation import (  # noqa: E402
     i18n_text, shown_value, threshold_number_text, threshold_trim)
 # ADR-036 step 4 (#2906): the conf.d trees are read by `da-guard parse-tree`
@@ -796,7 +796,7 @@ def run_check(
 
 def main(argv: list[str] | None = None) -> "int | Report":
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=i18n_text(
             "閾值 unit 合理性 gate：以 threshold-registry 的 unit 為 SoT，驗宣告一致與值域"
             "（#992 承諾但未建的 value-range validation）",

@@ -29,6 +29,8 @@ lang: zh
 | ClickHouseHighPartCount | warning | 靜音 | [tier] {{ $labels.tenant }}: ClickHouse partition merge pressure  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_max_part_count:max |
 | ClickHouseReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: ClickHouse replication queue high  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_replication_queue:max |
 | ClickHouseHighFailedQueryRate | warning | 靜音 | Failed query rate: {{ $value \| printf "%.1f" }} queries/sec | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_failed_queries:rate5m |
+| ClickHouseRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}: ClickHouse refused connections  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_connections:increase5m |
+| ClickHouseRejectedInserts | critical | 靜音 | [tier] {{ $labels.tenant }}: ClickHouse rejected INSERTs with Too many parts  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_inserts:increase5m |
 | ClickHouseThresholdNotConfigured | info | 靜音 | {{ $labels.key }}: no threshold, so its alert never fires | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -290,6 +292,10 @@ lang: zh
 | RedisHighKeyEvictions | warning | 靜音 | [tier] {{ $labels.tenant }}: key eviction rate elevated  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_evicted_keys:rate5m |
 | RedisReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis replication lag  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_replication_lag:max |
 | RedisReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis replica far behind  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_replication_lag:max |
+| RedisConnectionSaturation | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis connections near maxclients  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_connection_usage:ratio |
+| RedisMemoryNearMaxmemory | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis memory near maxmemory under noeviction  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_memory_usage_noeviction:ratio |
+| RedisRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis refused connections at maxclients  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_rejected_connections:increase5m |
+| RedisOOMRejectingWrites | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis answered OOM to writes  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_oom_errors:increase5m |
 | RedisLowHitRatio | warning | 靜音 | [tier] {{ $labels.tenant }}: low cache hit ratio  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_keyspace_hit_ratio:avg |
 | RedisThresholdNotConfigured | info | 靜音 | {{ $labels.key }}: no threshold, so its alert never fires | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 

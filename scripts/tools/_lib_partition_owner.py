@@ -65,7 +65,6 @@ Standard library only.
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 from pathlib import Path
@@ -304,7 +303,7 @@ def rewrite(text: str, kind: str, name: str, expr: str) -> str:
 @exit_on_output_write_error
 def main(argv: list[str] | None = None) -> int:
     zh = detect_cli_lang() == "zh"
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = _lib_exitcodes.ToolArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write", action="store_true",
                         help=("依分區表改寫各規則的 expr" if zh
                               else "rewrite the rules' expr from the partition table"))

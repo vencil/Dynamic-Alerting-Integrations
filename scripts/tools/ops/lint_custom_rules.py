@@ -40,7 +40,6 @@ manifest，否則以讀者理由回報 ERROR，不會當成「沒有 rule」略�
 參考: docs/custom-rule-governance.md §4
 """
 
-import argparse
 import copy
 import os
 import re
@@ -1094,7 +1093,7 @@ def collect_files(paths, exclude=()):
 def main():
     """CLI entry point: Custom Rule deny-list linter。."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = _lib_exitcodes.ToolArgumentParser(
         description="Lint custom Prometheus rules against platform governance policy."
     )
     # #3901: the scan targets are a declared input — each a file or a

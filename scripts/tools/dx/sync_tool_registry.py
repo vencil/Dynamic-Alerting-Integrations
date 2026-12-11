@@ -23,7 +23,6 @@ Exit codes:
     1 = 有變更寫入（或 dry-run 發現差異）
 """
 
-import argparse
 import os
 import re
 import sys
@@ -37,6 +36,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file,
     write_repo_artifacts)
@@ -392,7 +392,7 @@ def scan_appears_in(tools: list, verbose: bool) -> dict:
 def main():
     """CLI entry point: 從 tool-registry.yaml 同步 Hub 卡片 + TOOL_META."""
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Sync tool-registry.yaml → Hub + TOOL_META"
     )
     parser.add_argument("--dry-run", action="store_true", help="Show changes only")

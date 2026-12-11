@@ -59,8 +59,10 @@ tests:
           neither the AccountID ledger nor the conf.d `_log_projection`
           flags until this clears: a tenant turned on since gets no copy, a
           tenant turned off keeps one. state: tenant-api's state ConfigMap
-          (logProjection.state); confd: the conf.d ConfigMap
-          (logProjection.confd); output: the generator's own ConfigMap
+          (logProjection.state); confd: the threshold-exporter's conf.d
+          index and the ConfigMaps it lists (logProjection.confd; a
+          `forbidden` in the log means the exporter chart's
+          logProjectionReader is off or binds another account); output: the generator's own ConfigMap
           (<vector>-projection) and the record of AccountIDs in it. The
           reason is in the generator log
           (`kubectl logs deploy/<vector>-log-projection`).

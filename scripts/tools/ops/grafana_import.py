@@ -31,7 +31,6 @@ Usage:
   python3 grafana_import.py --verify --namespace monitoring
 """
 
-import argparse
 import os
 import sys
 import tempfile
@@ -42,6 +41,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --dashboard is read by the lib)
 
 #: --dashboard: a Grafana dashboard, a JSON object (#3445: a list or a scalar
@@ -50,7 +50,8 @@ import _lib_input  # noqa: E402  (#3445: --dashboard is read by the lib)
 DASHBOARD_DOCUMENT = _lib_input.Document("json", dict)
 #: ``--dashboard-dir``: its top-level ``*.json`` entries (#3693).
 DASHBOARD_FILES = _lib_input.TopLevel("*.json")
-from _lib_kubectl import KubectlError, kubectl_list, kubectl_run  # noqa: E402  (#3349, #3539)
+from _lib_kubectl import KubectlError, kubectl_list, kubectl_reason, kubectl_run  # noqa: E402  (#3349, #3539)
+from _lib_label import peer_text  # noqa: E402  (#4626)
 
 #: Seconds one kubectl command of an import may take.
 _KUBECTL_TIMEOUT_S = 120
@@ -185,7 +186,7 @@ def import_dashboard(dashboard_path, cm_name, namespace, dry_run=False, dashboar
                     "action": "create_configmap",
                     "status": "fail",
                     "caller_error": True,  # kubectl apply transport/env failure = caller-error
-                    "detail": f"kubectl apply failed: {proc.stderr[:60]}",
+                    "detail": f"kubectl apply failed: {peer_text(kubectl_reason(proc.stderr))}",
                 })
                 return results
         except KubectlError as e:
@@ -292,7 +293,7 @@ def auto_name(dashboard_path):
 
 def main():
     """CLI entry point: Grafana dashboard import via ConfigMap sidecar."""
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description="Grafana dashboard import via ConfigMap sidecar",
     )
     _lib_input.add_input(parser, "--dashboard", decode=DASHBOARD_DOCUMENT,

@@ -1550,3 +1550,71 @@ def test_an_index_the_writer_cannot_replace_is_written_in_place_with_a_warn(tmp_
     assert 'WARN' in r.stderr
     assert os.stat(index).st_ino == os.stat(other).st_ino
     assert len(json.loads(other.read_text(encoding='utf-8'))) == 2
+
+
+def test_a_snapshot_directory_left_by_a_failed_run_is_not_reused(tmp_path):
+    """#4072: a snap-N/ the index does not list (a snapshot that failed after
+    its copies) used to be written into, keeping the earlier run's files
+    beside this run's."""
+    confd, shard, run = _history_tree(tmp_path, 1)
+    orphan = tmp_path / '.da-history' / 'snap-2'
+    orphan.mkdir()
+    (orphan / 't2.yaml').write_text('tenants:\n  t2: {}\n', encoding='utf-8')
+    index = tmp_path / '.da-history' / 'history.json'
+    before = index.read_bytes()
+    with shard.open('a', encoding='utf-8') as fh:
+        fh.write('# changed\n')
+    r = run('snapshot', '-m', 'next')
+    assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
+    assert 'snap-2' in r.stderr and 'Traceback' not in r.stderr, r.stderr
+    assert index.read_bytes() == before
+    assert sorted(p.name for p in orphan.iterdir()) == ['t2.yaml']
+
+
+def test_a_leftover_below_the_snapshot_directory_is_named_too(tmp_path):
+    """#4072: the snapshot directory is not a conf.d, so a leftover one level
+    down is as much a leftover as one at the top; it is named, nothing written."""
+    confd, shard, run = _history_tree(tmp_path, 1)
+    orphan = tmp_path / '.da-history' / 'snap-2'
+    (orphan / 'sub').mkdir(parents=True)
+    (orphan / 'sub' / 'old.yaml').write_text('x: 1\n', encoding='utf-8')
+    index = tmp_path / '.da-history' / 'history.json'
+    before = index.read_bytes()
+    with shard.open('a', encoding='utf-8') as fh:
+        fh.write('# changed\n')
+    r = run('snapshot', '-m', 'next')
+    assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
+    assert 'old.yaml' in r.stderr and 'Traceback' not in r.stderr, r.stderr
+    assert index.read_bytes() == before
+
+
+def test_a_snapshot_directory_that_cannot_be_listed_is_refused(tmp_path, monkeypatch):
+    """#4072: os.walk skips a directory it cannot list, so a snap-N/ whose
+    listing fails (mode 0300 for a non-root user) read as empty and the
+    snapshot went ahead beside whatever it held. The listing's error now
+    stops the snapshot before anything is written. Listing is made to fail
+    in-process: the suite may run as root, which a chmod would not stop."""
+    confd, shard, _run = _history_tree(tmp_path, 1)
+    orphan = tmp_path / '.da-history' / 'snap-2'
+    orphan.mkdir()
+    (orphan / 'old.yaml').write_text('x: 1\n', encoding='utf-8')
+    index = tmp_path / '.da-history' / 'history.json'
+    before = index.read_bytes()
+    with shard.open('a', encoding='utf-8') as fh:
+        fh.write('# changed\n')
+    real_scandir = os.scandir
+
+    def scandir(path='.'):
+        if os.fspath(path) == os.fspath(orphan):
+            raise PermissionError(13, 'Permission denied', os.fspath(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, 'scandir', scandir)
+    with pytest.raises(PermissionError):
+        ch._left_in(orphan, set())
+    with pytest.raises(ch.OutputWriteError) as ei:
+        ch.cmd_snapshot(str(confd), 'next')
+    assert 'snap-2' in str(ei.value), str(ei.value)
+    monkeypatch.undo()
+    assert index.read_bytes() == before
+    assert sorted(p.name for p in orphan.iterdir()) == ['old.yaml']

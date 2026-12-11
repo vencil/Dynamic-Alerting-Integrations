@@ -44,6 +44,7 @@ commands:
     "--prometheus": url
     "--tenant": not_path
   batch-diagnose:
+    "--deployment": not_path
     "--namespace": not_path
     "--output": output
     "--prometheus": url
@@ -156,8 +157,6 @@ commands:
     "--warm-ref": not_path
     "--warm-seconds": not_path
     "--work-dir": {kind: runtime, by: "_prepare_work_dir, at start, through the runtime entry (#3981): created 0700 if missing, its jobs directory emptied and nothing else in it touched; a symlink, a directory another uid owns or one with any group/other mode bit, a path that cannot be a directory, or a jobs entry that is a file or a symlink, refuses to start naming --work-dir with the reason, removes nothing and leaves an old socket at --socket alone; a jobs directory that cannot be emptied whole refuses with rmtree's reason after what could be removed is gone", pinned_by: "tests/ops/test_generator_service.py::test_a_work_dir_that_cannot_be_one_is_named_and_nothing_there_is_removed"}
-  gitops-check local:
-    "--kustomize-base": {kind: reader, by: "_lib_paths at start (a directory holding a regular kustomization.yaml), rc 2 naming --kustomize-base; then kustomization.yaml read the way kustomize reads it (da-crdecode)", pinned_by: "tests/shared/test_caller_path_manifest.py::test_a_reader_refuses_a_missing_input_by_name"}
   grafana-import:
     "--name": not_path
     "--namespace": not_path
@@ -221,13 +220,6 @@ commands:
     "--secret-name": not_path
     "--selector-label": not_path
   patch-config:
-    "--configmap": not_path
-    "--exporter-namespace": not_path
-    "--exporter-port": not_path
-    "--exporter-selector": not_path
-    "--namespace": not_path
-    "--poll-interval": not_path
-    "--reload-timeout": not_path
     metric_key: not_path
     tenant: not_path
     value: not_path

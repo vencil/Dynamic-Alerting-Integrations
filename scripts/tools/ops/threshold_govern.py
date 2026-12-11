@@ -68,6 +68,7 @@ from _lib_tenant_values import exit_on_served_values_error  # noqa: E402  (#2116
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, Report, partial_answer)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 
@@ -701,7 +702,7 @@ def run(args: argparse.Namespace) -> GovernanceResult:
 @recommend.observed_map_lib.exit_on_observed_map_error  # #3017: no usable observed-map → rc 2, named
 @_lib_parse_cache.exit_on_parse_tree_error  # #3751: no usable parse-tree → rc 2
 def main() -> "Report | None":
-    parser = argparse.ArgumentParser(
+    parser = ToolArgumentParser(
         description=(
             "閾值治理報告 — 列出值得回頭調的腐敗閾值（唯讀，不寫入；#656）"
             if _LANG == "zh" else

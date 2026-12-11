@@ -457,6 +457,13 @@ When you **cannot** reshape the metric into label-form (off-the-shelf exporter, 
 
 `==` is **threshold-recipe-only** (both validators reject it for every other recipe: float equality on a computed value is fragile, and absence compares no value at all). Its semantics are **any-match**: each replica's raw value is compared to the code *before* aggregating, so it fires if **any** instance equals the code — replicas holding different codes do not mask each other.
 
+For the other ops, what several instances mean is the recipe's, declared as `instances` in [`recipe_contract.json`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/pkg/config/recipe_contract.json) ([#4276](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4276)):
+
+- **`per_instance_any`** (`threshold`, and `forecast` in raw mode, without `capacity_metric`): it fires when **any** instance in one group (tenant, cluster, `group_by` dimensions) crosses. `>`/`>=` aggregate with `max`, `<`/`<=` with `min` — under one threshold each is exactly "some instance crosses". A raw-mode `forecast` **predicts each instance first** (each with its own cold-start gate) and only then takes the `max`/`min` of the predictions: predicting the aggregate would follow the instance whose *current* value is the extreme, so a steady instance would mask one that is falling (or rising) toward the threshold but is not yet the extreme.
+- **`tenant_total`** (`rate`, `ratio`, `p99_latency`, `forecast` in ratio mode, `slo_burn_rate`, `absence`): the tenant's aggregate is compared (a sum, a ratio of sums, a quantile of the merged histogram, presence), not any single instance.
+
+⚠️ Before this, `threshold` and raw-mode `forecast` took `max` for every op: with `<`/`<=` they fired only when **all** instances were below, and raw-mode `forecast` predicted that `max` rather than each instance. A pack compiled by an older tool keeps the old semantics; recompile it with a da-tools / da-guard that has the fix. Raw-mode `forecast` records its per-instance base under a new name, `custom:fcinst:<id>` (it was the aggregate, `custom:fcbase:<id>`), so after the recompile its history starts empty: the cold-start gate keeps the alert silent until each instance has more than 3 samples, and for one lookback (2 × horizon, at least 1h) the slope is fitted over the shorter history, as for a newly added alert. It never fits across the old aggregate, so no step from the old `max` to the new series is read as a slope. The base now has one series per instance rather than one per group.
+
 **Decision tree**
 
 1. Can the exporter / a relabel put the code in a **label**? → Yes: use **label-form** (preferred).

@@ -1861,7 +1861,8 @@ def render(result):
 @exit_on_output_write_error
 def main(argv=None):
     try_utf8_stdout()
-    parser = argparse.ArgumentParser(
+    from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
+    parser = ToolArgumentParser(
         description="Paired-measurement trend verdict (ADR-032 phase 2). "
                     "SUMMARY ONLY — never opens, updates or closes an issue.")
     source = parser.add_mutually_exclusive_group(required=True)

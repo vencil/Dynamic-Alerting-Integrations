@@ -26,7 +26,7 @@
 #       % — Node memory warning: resident memory as % of the memory high watermark, fullest node
 #       (#3929: 80 → 90, measured per node)
 #   rabbitmq_connections: 1000   # count — Connection count warning
-#       未啟用（待改比值）：絕對連線數跨部署沒有意義；exporter 的 sockets_used／sockets_available 是候選分母，但它由檔案描述符推得，由 #1320 決定
+#       未啟用（依部署而定）：正常的連線數取決於客戶端數量。/metrics 不匯出連線上限（connection_max、vhost 與 user 上限都不輸出），沒有比例可以告警
 #   rabbitmq_consumers: 5   # count — Minimum consumer count warning
 #       未啟用（依部署而定）：預期的 consumer 數是各部署的拓撲
 #   rabbitmq_unacked_messages: 10000   # messages — Unacknowledged messages warning

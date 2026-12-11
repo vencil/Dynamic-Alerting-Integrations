@@ -284,6 +284,7 @@ _REPO = os.path.abspath(os.path.join(_TOOLS, "..", ".."))
 sys.path.insert(0, _TOOLS)
 sys.path.insert(0, os.path.join(_TOOLS, "ops"))
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_output import OutputWriteError, ensure_dir, write_operator_output  # noqa: E402  (#3981)
@@ -999,7 +1000,7 @@ def summarise(limits: dict, cpus, per_write: "list[dict]", seen: "dict | None",
 # ── the command ──────────────────────────────────────────────────────────
 
 def main(argv: "list[str] | None" = None) -> int:
-    p = argparse.ArgumentParser(
+    p = ToolArgumentParser(
         description="Measure one complete generator-container judgement (git read, "
                     "parse-tree tree mode, generate-routes --validate --strict, "
                     "the key verdict), for a tenant-file and a defaults-file write, "

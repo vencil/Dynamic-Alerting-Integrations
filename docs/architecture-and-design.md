@@ -241,7 +241,7 @@ Config-Driven 是平台核心：租戶與平台只改 YAML、不寫 PromQL，由
 <!-- RULE_PACK_STATS_START -->
 | 規則包 | Exporter | Recording | Alert |
 |--------|----------|-----------|-------|
-| clickhouse | built-in /metrics | 10 | 7 |
+| clickhouse | built-in /metrics | 12 | 9 |
 | db2 | query-exporter | 17 | 13 |
 | elasticsearch | elasticsearch_exporter | 14 | 12 |
 | jvm | Micrometer / client_java / jmx_exporter | 9 | 7 |
@@ -256,8 +256,8 @@ Config-Driven 是平台核心：租戶與平台只改 YAML、不寫 PromQL，由
 | platform | threshold-exporter 自監控 | 1 | 68 |
 | postgresql | postgres_exporter | 8 | 8 |
 | rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
-| redis | redis_exporter | 12 | 10 |
-| **合計** | | **176** | **219** |
+| redis | redis_exporter | 16 | 14 |
+| **合計** | | **182** | **225** |
 <!-- RULE_PACK_STATS_END -->
 
 
