@@ -18,6 +18,10 @@ the json module that is not one of its other attributes (`getattr(json,
 (`importlib`, `__import__`, `sys.modules`) is not seen. Each use of a
 submodule imported under its own name (`import json.decoder as D`) counts,
 whatever attribute it reaches.
+
+The checkout is read as git lists it (`tests/_tree.repo_files`): an
+ignored scratch file under scripts/tools is no tool (#4695 review). A root
+outside the checkout (a test's tmp_path) is walked as it is.
 """
 from __future__ import annotations
 
@@ -25,7 +29,11 @@ import ast
 import importlib
 import inspect
 import pathlib
+import sys
 from typing import NamedTuple, Optional
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from _tree import REPO_ROOT, repo_files  # noqa: E402
 
 
 class Side(NamedTuple):
@@ -75,10 +83,18 @@ def _scope(node: ast.AST, parent: "dict[ast.AST, ast.AST]") -> str:
     return ".".join(reversed(names)) or "<module>"
 
 
+def _py_files(root: pathlib.Path) -> "list[pathlib.Path]":
+    """The `.py` files under *root*: git's listing inside the checkout."""
+    if not root.is_relative_to(REPO_ROOT):
+        return list(root.rglob("*.py"))
+    return [p for p in repo_files(".py") if p.is_relative_to(root)]
+
+
 def json_refs(root: pathlib.Path, side: Side, *, skip: str = "") -> "list[Ref]":
     """Every reference to *side* under *root* (not the file *skip*)."""
     out: "list[Ref]" = []
-    for path in sorted(root.rglob("*.py")):
+    root = root.resolve()
+    for path in sorted(_py_files(root)):
         rel = path.relative_to(root).as_posix()
         if rel == skip:
             continue

@@ -185,3 +185,23 @@ def test_a_reference_names_its_scope(tmp_path):
         "            return json.loads('1')\n", encoding="utf-8")
     [ref] = json_refs(tmp_path, DECODE, skip=LIB)
     assert (ref.path, ref.scope) == ("t.py", "C.m.inner")
+
+
+def test_the_checkout_is_read_as_git_lists_it(tmp_path, monkeypatch):
+    """An ignored scratch file under the tools root is no tool (#4695
+    review): inside the checkout the files are git's listing, not a walk."""
+    import subprocess
+
+    import _json_refs
+    import _tree
+
+    repo = tmp_path / "repo"
+    (repo / "tools" / "tmp").mkdir(parents=True)
+    (repo / ".gitignore").write_text("tools/tmp/\n", encoding="utf-8")
+    for rel in ("tools/a.py", "tools/tmp/probe.py"):
+        (repo / rel).write_text("import json\njson.loads('1')\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, timeout=60)
+    monkeypatch.setattr(_json_refs, "REPO_ROOT", repo.resolve())
+    monkeypatch.setattr(_json_refs, "repo_files",
+                        lambda *s: _tree.repo_files(*s, root=repo.resolve()))
+    assert json_counts(repo / "tools", DECODE) == {"a.py": 1}
