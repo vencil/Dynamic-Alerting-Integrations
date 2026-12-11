@@ -404,7 +404,7 @@ services:
     # the demo on a known-vulnerable layer permanently and — unlike a tag — it
     # could not self-heal. The tag being mutable is the lesser evil here; on the
     # deploy surface, where we DO own the bump loop, the trade goes the other way.
-    image: alpine/git:v2.54.1
+    image: alpine/git:v2.56.1
     entrypoint: ["/bin/sh"]
     command: ["/seed/git-init.sh"]
     environment:
