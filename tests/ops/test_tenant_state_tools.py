@@ -240,7 +240,67 @@ def test_the_language_is_the_callers_and_has_no_default(tmp_path):
         _load(tmp_path / "x.json", lang="fr")
 
 
-@pytest.mark.parametrize("make", ["not-json", "missing", "empty"])
+def _with_a_name_twice(state: str, where: str) -> str:
+    """tenant-api's *state* document, rewritten with one name given twice:
+    ``top`` — ``records`` again after the real one, holding the views only;
+    ``nested`` — ``g-fin`` again inside the groups record, with no members.
+    Either way the value kept last drops db-a's group membership (#4693)."""
+    doc = json.loads(Path(state).read_text(encoding="utf-8"))
+    if where == "top":
+        views = [r for r in doc["records"] if r["key"] == "_views.yaml"]
+        text = json.dumps(doc)[:-1] + ', "records": ' + json.dumps(views) + "}"
+    else:
+        rec = next(r for r in doc["records"] if r["key"] == "_groups.yaml")
+        groups = rec["record"]["groups"]
+        assert "db-a" in groups["g-fin"]["members"]
+        rec["record"]["groups"] = "@GROUPS@"
+        again = json.dumps(groups)[:-1] + ', "g-fin": {"label": "Finance", "members": []}}'
+        text = json.dumps(doc).replace('"@GROUPS@"', again)
+    out = Path(state).with_name(f"dup-{where}.json")
+    out.write_text(text, encoding="utf-8")
+    return str(out)
+
+
+@pytest.mark.parametrize("where", ["top", "nested"])
+@pytest.mark.parametrize("lang", ["en", "zh"])
+def test_a_name_given_twice_is_refused(state_show, where, lang):
+    """#4693 (#3445, #4064): ``--state`` is decoded as every caller file is
+    (`_lib_input.decode_bytes`). A name given twice in one object, at any
+    depth, is refused, naming it — never kept last, which dropped the first
+    value (db-a's group membership) without a word."""
+    path = _with_a_name_twice(state_show(RECORDS), where)
+    with pytest.raises(lts.StateInputError) as e:
+        _load(path, lang=lang)
+    msg = str(e.value)
+    name = "records" if where == "top" else "g-fin"
+    assert msg.startswith(f"--state {path}: ") and repr(name) in msg, msg
+    assert lts._say(lang, "dup_name", name=name) in msg and lts.how_to_get_state(lang) in msg
+
+
+def test_a_document_nested_too_deeply_is_refused(tmp_path):
+    """#4693: a document deeper than the parser's recursion limit is a
+    refusal of --state, not a RecursionError past it."""
+    p = tmp_path / "deep.json"
+    p.write_text("[" * 100_000, encoding="utf-8")
+    with pytest.raises(lts.StateInputError) as e:
+        _load(p, lang="en")
+    assert lts._say("en", "too_deep") in str(e.value)
+
+
+def test_offboard_execute_refused_on_a_name_given_twice(tmp_path, state_show):
+    """#4693, end to end: db-a is a member of g-fin, and the document gives
+    g-fin again with no members. Kept last, the reference check found nothing
+    and --execute deleted db-a's file; now the state is refused, rc 2, and
+    nothing is deleted."""
+    conf = _confd(tmp_path)
+    state = _with_a_name_twice(state_show(RECORDS), "nested")
+    r = _run_offboard(conf, "--state", state, "--execute")
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "'g-fin'" in r.stderr
+    assert (conf / "db-a.yaml").exists()
+
+
+@pytest.mark.parametrize("make", ["not-json", "missing", "empty", "dup-name"])
 def test_offboard_says_its_state_refusal_in_chinese(tmp_path, make):
     """offboard-tenant is a Chinese tool: its --state refusal is one Chinese
     line (it used to be the module's English, with a Chinese hint after it)."""
@@ -250,6 +310,8 @@ def test_offboard_says_its_state_refusal_in_chinese(tmp_path, make):
     elif make == "empty":
         p.write_text(json.dumps({"schema": lts.STATE_SHOW_SCHEMA, "records": []}),
                      encoding="utf-8")
+    elif make == "dup-name":
+        p.write_text('{"schema": "x", "schema": "y"}', encoding="utf-8")
     proc = subprocess.run([sys.executable, str(OFFBOARD), "db-x", "--state", str(p)],
                           capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert proc.returncode == 2, proc.stderr
@@ -260,6 +322,8 @@ def test_offboard_says_its_state_refusal_in_chinese(tmp_path, make):
                        "deploy", "tenant", "api", "docker", "run", "rm", "from", "c", "i"}]
     assert not any(w in {"not", "no", "such", "file", "directory", "holds", "takes",
                          "the", "is", "nothing"} for w in ascii_words), line
+    if make == "dup-name":   # #4693: the refusal is the repeated name's, not not_json's
+        assert lts._say("zh", "dup_name", name="schema") in line, line
 
 
 # ── offboard_tenant ─────────────────────────────────────────────────────
