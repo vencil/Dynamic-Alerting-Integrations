@@ -230,6 +230,8 @@ def _h(key: str) -> str:
 # modules, which no image bump on our side clears. alpine/helm 3.22.1 carries
 # 26 and is still the newest Helm 3 tag; the Helm 4 move is recorded at
 # HELM_VERSION (alpine/helm 4.3.2: 7, same date and flags).
+# Re-measured 2026-12-10 (same flags, trivy 0.74.0): alpine/helm 4.3.2 7 ->
+# 4.3.3 0, which is why HELM_VERSION moved to 4.3.3.
 # ⛔ Two images were rejected on measurement, not on preference:
 #   * `bitnami/kubectl` is no longer pinnable at all — Broadcom moved the
 #     versioned catalog behind a subscription and deleted the free version tags
@@ -267,6 +269,9 @@ GITLAB_KUBECTL_IMAGE = 'alpine/kubectl:1.37.3'
 #   * `--server-side` defaults to `auto`: per helm.sh/docs/overview, a release
 #     Helm 3 installed keeps client-side apply on upgrade, and a fresh install
 #     uses server-side apply.
+#   * 4.3.2 -> 4.3.3 (2026-12-10): 4.3.3 also accepts every emitted flag (same
+#     stop at the cluster connection; an unknown flag is still refused at parse
+#     time), and the chart 2.9.0 render is byte-identical between the two.
 #   * Per helm.sh/blog/helm-v3-end-of-life, "Helm 4 can manage existing Helm 3
 #     releases without any migration steps" (upstream's word, not measured here).
 # ⓘ Measured: ships a shell, but `ENTRYPOINT ["helm"]` — see the
@@ -279,7 +284,7 @@ GITLAB_KUBECTL_IMAGE = 'alpine/kubectl:1.37.3'
 #: `ubuntu-latest` moving from 24.04 (Helm 3.22.1) to 26.04 (Helm 4.3.1) between
 #: 2026-10-19 and 2026-11-19 (actions/runner-images#14748) walked every GitHub
 #: customer across a major boundary while this pin still held Helm 3.
-HELM_VERSION = '4.3.2'
+HELM_VERSION = '4.3.3'
 GITLAB_HELM_IMAGE = f'alpine/helm:{HELM_VERSION}'
 #: The action the generated GitHub apply job installs HELM_VERSION with.
 #: Renovate cannot see this string; its major follows the `azure/setup-helm`

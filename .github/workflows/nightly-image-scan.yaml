@@ -426,7 +426,7 @@ jobs:
           - name: delivered-kubectl # GITLAB_KUBECTL_IMAGE (init_project.py)
             ref: "alpine/kubectl:1.37.3"
           - name: delivered-helm # GITLAB_HELM_IMAGE (init_project.py)
-            ref: "alpine/helm:4.3.2"
+            ref: "alpine/helm:4.3.3"
           # ⛔ The PUBLISHED tool image, and the only delivered ref that reaches
           # 100% of generated projects — measured across all 6 `--ci` x
           # `--deploy` combinations, while no single project carries more than
