@@ -12,7 +12,10 @@
 //   - every object, at any depth, names each member once (RFC 7493 §2.3);
 //   - an object read into a struct names only the struct's fields, spelled as
 //     their json tag spells them — case included;
-//   - the body is one JSON value, with nothing after it.
+//   - the body is one JSON value, with nothing after it;
+//   - the body is UTF-8, and every \u escape of a surrogate is half of a
+//     valid pair (CheckText) — encoding/json would put U+FFFD in place of
+//     either, so two different bodies would read as one value.
 //
 // A value read into a map, an interface or a json.Unmarshaler (json.RawMessage
 // among them) is free-form: its names are not fields of anything, so only the
@@ -54,12 +57,16 @@ var unmarshalerType = reflect.TypeFor[json.Unmarshaler]()
 // Decode reads data, which must be exactly one JSON value, into v (a non-nil
 // pointer). It refuses a duplicate name in any object, a name that is not a
 // field of the struct it is read into (case included), and anything after the
-// value. A refusal of the shape is an *Error; a value encoding/json cannot
-// store in its field is encoding/json's own error.
+// value, and text CheckText refuses. A refusal of the shape or the text is
+// an *Error; a value encoding/json cannot store in its field is
+// encoding/json's own error.
 func Decode(data []byte, v any) error {
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return errors.New("strictjson: Decode needs a non-nil pointer")
+	}
+	if err := CheckText(data); err != nil {
+		return &Error{Path: "$", Reason: err.Error()}
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	// Numbers are only skipped here; UseNumber keeps Token from converting

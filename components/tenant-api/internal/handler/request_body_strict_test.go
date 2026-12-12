@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -15,7 +16,8 @@ import (
 
 // #4714: the two bodies that plain encoding/json read as `custom_alerts: []`
 // — delete every recipe — with no error. Each is now a 400 naming the
-// member, and the tenant file is untouched.
+// member, and the tenant file is untouched. So is a body whose text
+// encoding/json reads by replacing part of it (#4722).
 func TestPutCustomAlerts_OneReadingOfTheBody(t *testing.T) {
 	t.Parallel()
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
@@ -26,6 +28,11 @@ func TestPutCustomAlerts_OneReadingOfTheBody(t *testing.T) {
 			`$.custom_alerts: name given twice`},
 		{"duplicate inside a recipe", `{"custom_alerts":[{"name":"a","name":"b"}],"base_hash":"` + h + `"}`,
 			`$.custom_alerts[0].name: name given twice`},
+		// #4722: encoding/json would store U+FFFD in place of each of these.
+		{"lone surrogate in a recipe", `{"custom_alerts":[{"name":"a\udc00"}],"base_hash":"` + h + `"}`,
+			`$: an unpaired surrogate escape \uDC00 at byte 28`},
+		{"bytes that are not UTF-8", "{\"custom_alerts\":[{\"name\":\"a\xfe\"}],\"base_hash\":\"" + h + `"}`,
+			`$: not valid UTF-8 (byte 28)`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -37,8 +44,10 @@ func TestPutCustomAlerts_OneReadingOfTheBody(t *testing.T) {
 
 			resp := putCustomAlerts(t, deps, "db-a", tc.body, "alice@example.com", []string{"dba"})
 			body, _ := readBody(resp)
-			if resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "invalid JSON: "+tc.want) {
-				t.Fatalf("status %d body %s, want 400 containing %q", resp.StatusCode, body, tc.want)
+			var got struct{ Error string }
+			_ = json.Unmarshal([]byte(body), &got)
+			if resp.StatusCode != http.StatusBadRequest || !strings.HasPrefix(got.Error, "invalid JSON: "+tc.want) {
+				t.Fatalf("status %d body %s, want 400 starting %q", resp.StatusCode, body, "invalid JSON: "+tc.want)
 			}
 			assertFileUnchanged(t, path, before)
 		})

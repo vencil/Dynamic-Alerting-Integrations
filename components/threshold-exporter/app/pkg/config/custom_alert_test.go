@@ -3,9 +3,11 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -648,6 +650,36 @@ func TestSloBurnRate_MinEventsRawCharsetGate(t *testing.T) {
 		if _, err := RecipeID(spec); err == nil {
 			t.Errorf("min_events raw %q must be rejected by the digit-only gate", raw)
 		}
+	}
+}
+
+// TestSloBurnRate_MinEventsOverMaximum: a value past the schema maximum is the
+// same "exceeds the maximum" error whether or not it also overflows the 32-bit
+// parse — 2^32+5 must not wrap to 5 and pass, nor read as an unparseable text.
+func TestSloBurnRate_MinEventsOverMaximum(t *testing.T) {
+	for _, raw := range []string{
+		strconv.FormatInt(sloMinEventsMax+1, 10),
+		strconv.FormatInt(math.MaxInt32+1, 10),
+		"4294967301", // 2^32+5
+		"99999999999999999999",
+	} {
+		me := strictInt{raw: raw, tag: "!!int"}
+		spec := CustomAlertSpec{Recipe: "slo_burn_rate", Name: "avail", Metric: "err_total",
+			DenominatorMetric: "req_total", Objective: taggedScalar{value: "99.9", tag: "!!str"},
+			MinEvents: &me}
+		_, err := RecipeID(spec)
+		if err == nil || !strings.Contains(err.Error(), "exceeds the maximum") {
+			t.Errorf("min_events %s: want an \"exceeds the maximum\" error, got %v", raw, err)
+		}
+	}
+}
+
+// TestSloMinEventsMaxFitsInt32: sloMinEvents parses at 32 bits so its int
+// conversion cannot wrap; a schema maximum past int32 would make legal values
+// unparseable, so raising it that far must change the parse first.
+func TestSloMinEventsMaxFitsInt32(t *testing.T) {
+	if sloMinEventsMax > math.MaxInt32 {
+		t.Fatalf("min_events maximum %d exceeds int32; sloMinEvents parses at 32 bits", sloMinEventsMax)
 	}
 }
 

@@ -105,7 +105,12 @@ def _consumer_read():
 # same concern already read `values*` (check_iac_helm.py, check_image_pin_capability.py);
 # this one was the odd one out, and da-portal's overlays had drifted two months
 # behind the base pin underneath that asymmetry.
-SOURCE_GLOBS = ("helm/*/values*.yaml", "k8s/**/*.yaml", "k8s/**/*.yml")
+# #1337: the two halves are named so a caller can read the k8s/ manifests alone
+# (the nightly drift guard derives the chart half from `helm template`
+# renders instead) without restating which files they are.
+HELM_VALUES_GLOBS = ("helm/*/values*.yaml",)
+K8S_MANIFEST_GLOBS = ("k8s/**/*.yaml", "k8s/**/*.yml")
+SOURCE_GLOBS = HELM_VALUES_GLOBS + K8S_MANIFEST_GLOBS
 
 # Images BUILT LOCALLY by a chart's own Dockerfile and NOT published to a public
 # registry (the deployer builds/loads them, or pushes to their own registry). They
@@ -140,17 +145,18 @@ SKIP_REPO_PREFIXES = ("ghcr.io/vencil/",)
 # the GitLab apply stage (which carries `environment: name: production` plus
 # cluster-write credentials). (The git-sync image of GitOps Native Mode left
 # this face when that mode was withdrawn in issue #1349.)
-# Those refs live in `scripts/**`, so SOURCE_GLOBS above cannot see them and
-# neither can Renovate (all three of its customManagers key on `@sha256:`,
-# which these deliberately do not carry). They were in NO automated view of the
-# registry at all.
+# Those refs live in `scripts/**`, so SOURCE_GLOBS above cannot see them. They
+# were in NO automated view of the registry at all until this scope; since
+# #4653 the two third-party ones are also `tag@sha256:<index digest>` and
+# Renovate moves them (depName `delivered/<image>`, its own PR).
 #
 # ⛔ A SEPARATE SCOPE, not a widened SOURCE_GLOBS, and the reason is mechanical
 # rather than stylistic: the nightly `scan-thirdparty` matrix is pinned to
 # `--list`'s output by SET EQUALITY (test_thirdparty_matrix_equals_deployed_refs).
 # Folding these four into the default output would therefore FORCE them into the
 # production supply-chain scan face — a face whose whole contract is "images we
-# deploy", digest-pinned and Renovate-bumped. They are neither. So `--list` with
+# deploy". These are images the CUSTOMER runs, triaged with a different lever
+# (the nightly delivered issue says which). So `--list` with
 # the default scope must stay byte-for-byte what it was; the delivered set gets
 # its own scope, its own workflow step, and its own nightly bucket.
 #
@@ -431,13 +437,14 @@ def _keep(r: str) -> bool:
     return repo not in LOCAL_BUILT_IMAGES and not repo.startswith(SKIP_REPO_PREFIXES)
 
 
-def _walk_sources(root: Path, dropped: set[str] | None = None) -> set[str]:
-    """Refs in every SOURCE_GLOBS file, each read as kubectl / Helm read it
+def _walk_sources(root: Path, dropped: set[str] | None = None, *,
+                  globs: tuple[str, ...] = SOURCE_GLOBS) -> set[str]:
+    """Refs in every *globs* file (default SOURCE_GLOBS), each read as kubectl / Helm read it
     (`da-crdecode`, ADR-036 §12). A file that cannot be read that way — or no
     da-crdecode — ends the run at rc 2: a skipped file is a clean-looking run
     that checked less (it used to be a `::warning::` and a skip)."""
     cr = _consumer_read()
-    paths = [path for pattern in SOURCE_GLOBS for path in sorted(root.glob(pattern))]
+    paths = [path for pattern in globs for path in sorted(root.glob(pattern))]
     # #3426: a Helm values file is no Kubernetes manifest — it is read with
     # the same conversion but no object shape (`any_yaml_documents_of`); the
     # k8s/ files are manifests, every document an object kubectl applies.
@@ -526,9 +533,10 @@ def rendered_refs(root: Path, chart: str) -> set[str]:
     return refs
 
 
-def discover_refs(root: Path) -> set[str]:
-    # L1-B = public third-party; see _keep.
-    return {r for r in _walk_sources(root) if _keep(r)}
+def discover_refs(root: Path, globs: tuple[str, ...] = SOURCE_GLOBS) -> set[str]:
+    # L1-B = public third-party; see _keep. *globs* narrows the files read
+    # (K8S_MANIFEST_GLOBS for the k8s/ half alone, #1337).
+    return {r for r in _walk_sources(root, globs=globs) if _keep(r)}
 
 
 def discover_dropped_refs(root: Path) -> set[str]:

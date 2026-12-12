@@ -16,9 +16,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"unicode/utf8"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
+	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
 // keySpellingsCmd is the subcommand name: `da-guard key-spellings`.
@@ -92,13 +92,10 @@ var errNotKeyList = errors.New("not a JSON array of strings")
 // strings. Anything else — another JSON value, null, a non-string element,
 // trailing data, bytes that are not UTF-8 or an unpaired \uD800-\uDFFF
 // escape (encoding/json would replace either with U+FFFD and answer for a
-// key nobody asked; `write` refuses the same, checkSurrogates) — is an
+// key nobody asked; `write` refuses the same, strictjson.CheckText) — is an
 // error, never a partial answer.
 func decodeKeyList(raw []byte) ([]string, error) {
-	if !utf8.Valid(raw) {
-		return nil, fmt.Errorf("%w: not UTF-8", errNotKeyList)
-	}
-	if err := checkSurrogates(raw); err != nil {
+	if err := strictjson.CheckText(raw); err != nil {
 		return nil, fmt.Errorf("%w: %v", errNotKeyList, err)
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))

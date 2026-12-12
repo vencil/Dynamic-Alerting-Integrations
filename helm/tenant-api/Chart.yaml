@@ -43,6 +43,9 @@ type: application
 #          a local PV holding the repository). values.schema.json now constrains
 #          confDir (type enum, no unknown keys), so `confDir.type=PVC` fails
 #          instead of silently becoming emptyDir.
+#          #1337: the git init containers' image (alpine/git) moved out of
+#          templates/deployment.yaml into values `gitInit.image` (same default
+#          ref), so a mirror can be named; the schema constrains its keys.
 version: 2.9.25
 # appVersion == version == release tag (#3228). release.yaml publishes the
 # tenant-api image as `:v<version>` from the same commit as the chart, and the

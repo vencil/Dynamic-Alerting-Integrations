@@ -367,6 +367,11 @@ func TestSimulateHandler_OneReading(t *testing.T) {
 			"$.TENANT_ID: not a field of this request (names match case"},
 		{"trailing value", `{"tenant_id":"t1","tenant_yaml":` + yaml + `} {}`,
 			"$: data after the JSON value"},
+		// #4722: encoding/json would read either as "t1\uFFFD".
+		{"lone surrogate", `{"tenant_id":"t1\udc00","tenant_yaml":` + yaml + `}`,
+			"$: an unpaired surrogate escape"},
+		{"bytes that are not UTF-8", "{\"tenant_id\":\"t1\xff\",\"tenant_yaml\":" + yaml + "}",
+			"$: not valid UTF-8 (byte 16)"},
 	} {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/tenants/simulate", strings.NewReader(tc.body))
 		rec := httptest.NewRecorder()
