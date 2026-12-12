@@ -135,9 +135,11 @@ func TestANestedDefaultsCapIsIgnoredLoudly(t *testing.T) {
 //
 // This pins the watch path, not incrementalLoadFrom: any `_defaults` carrier
 // makes the reload hierarchical (sticky), so the reload here is a full flat
-// rebuild, and incrementalLoadFrom refuses any scan holding a carrier.
-// config.PatchTenants still copies the cap: free, and it keeps PatchTenants a
-// pure "prev with tenants patched".
+// rebuild, and incrementalLoadFrom refuses any scan holding a carrier. The
+// cap is set only by the ROOT carrier, so on the incremental path it is
+// always 0: config.PatchTenants' copy of it carries nothing, and no test here
+// guards that copy (setting it to 0 leaves this test green). It stays because
+// it is free and keeps PatchTenants a pure "prev with tenants patched".
 func TestTheCapSurvivesATenantOnlyReload(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)

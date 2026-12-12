@@ -18,8 +18,9 @@
 //
 // The checks, and the order they run in, are the check* calls in
 // CheckDefaultsImpact (run.go); each check's doc comment, in its own file,
-// states what it flags and at which severity, and every finding's Kind is
-// declared in package findingkind. This header deliberately does not list
+// states what it flags, the Severity of each Finding it builds is set where
+// it builds it (SeverityError blocks merge, SeverityWarn does not), and every
+// finding's Kind is declared in package findingkind. This header deliberately does not list
 // them: a second list here is one more place to forget when a check is
 // added. Where a check reads a set the exporter's own build computed
 // (CheckInput.UndeliverableInherited, SubtreeReservedKeys, ValuesNotServed,
@@ -61,7 +62,8 @@ type Finding struct {
 
 	// TenantID identifies which tenant the finding applies to.
 	// Empty for findings that span the whole defaults change rather
-	// than any one tenant (a platform file's finding).
+	// than any one tenant (a platform file's finding, or one over the
+	// whole tree such as checkMetricsNotGatherable's).
 	TenantID string `json:"tenant_id,omitempty"`
 
 	// Field is a dotted-path pointer into the merged config map,
