@@ -87,3 +87,40 @@ func TestApplyProfilesStillLogsItsWarnings(t *testing.T) {
 		}
 	}
 }
+
+// A root defaults carrier that exists but does not parse hands the merge an
+// empty platform surface. The merge runs per request, so it must not say so
+// in the process log; the caller learns it from ValidateTenantKeys' notices,
+// split or not.
+func TestMergeTenantUnparseableCarrierWritesNoLogAndIsANotice(t *testing.T) {
+	dir := t.TempDir()
+	writeMergeTree(t, dir, map[string]string{
+		"_defaults.yaml": "defaults: [unclosed\n",
+		"tx.yaml":        "tenants:\n  tx:\n    mysql_connections: \"5\"\n",
+	})
+	body, err := os.ReadFile(filepath.Join(dir, "tx.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := captureGlobalLog(t)
+	m := MergeTenantWithRootDefaults(dir, "tx", body, fixedNow)
+	v := m.ValidateTenantKeys()
+	byTenant := m.ValidateTenantKeysByTenant()
+	if buf.Len() != 0 {
+		t.Errorf("the tenant-api merge core wrote to the global log:\n%s", buf.String())
+	}
+	hasCarrierNotice := func(ns []string) bool {
+		for _, n := range ns {
+			if strings.Contains(n, "_defaults.yaml") && strings.Contains(n, "ALL platform defaults are ignored") {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasCarrierNotice(v.Notices) {
+		t.Errorf("ValidateTenantKeys notices do not report the unparseable carrier: %q", v.Notices)
+	}
+	if !hasCarrierNotice(byTenant.Platform.Notices) {
+		t.Errorf("ValidateTenantKeysByTenant platform notices do not report the unparseable carrier: %q", byTenant.Platform.Notices)
+	}
+}

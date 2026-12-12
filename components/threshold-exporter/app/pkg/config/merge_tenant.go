@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"log"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -106,6 +105,19 @@ type TenantMerge struct {
 	// notice. profileFileOrder is those files in merge order.
 	profileFiles     map[string]map[string]string
 	profileFileOrder []string
+	// carrierNotice reports a root defaults carrier that exists but does
+	// not parse (the merge then has no platform defaults); "" otherwise.
+	carrierNotice string
+}
+
+// platformNotices is the platform-side notices both ValidateTenantKeys and
+// ValidateTenantKeysByTenant open with.
+func (m *TenantMerge) platformNotices() []string {
+	n := m.defaultsKeyNotices()
+	if m.carrierNotice != "" {
+		n = append([]string{m.carrierNotice}, n...)
+	}
+	return n
 }
 
 // ResolveAt is ThresholdConfig.ResolveAt without the resolver's log lines —
@@ -171,7 +183,7 @@ type platformSupply struct {
 func (m *TenantMerge) ValidateTenantKeys() KeyValidation {
 	// The tenant layer: one ownLayerKeys per tenant, the judgement
 	// ValidateTenantKeysByTenant gives each — so the two cannot part.
-	v := KeyValidation{Notices: m.defaultsKeyNotices()}
+	v := KeyValidation{Notices: m.platformNotices()}
 	for tid := range m.own {
 		o := m.ownLayerKeys(tid)
 		v.Errors = append(v.Errors, o.Errors...)
@@ -198,7 +210,7 @@ func (m *TenantMerge) ValidateTenantKeys() KeyValidation {
 // profile keys as the tenant's.
 func (m *TenantMerge) ValidateTenantKeysByTenant() KeyValidationByTenant {
 	out := KeyValidationByTenant{
-		Platform: KeyValidation{Notices: m.defaultsKeyNotices()},
+		Platform: KeyValidation{Notices: m.platformNotices()},
 		Tenants:  make(map[string]KeyValidation, len(m.own)),
 	}
 	canonDeclared := canonicalizeOptionalOverrides(m.OptionalOverrides)
@@ -629,14 +641,12 @@ func mergeTenantConfig(root rootPlatform, tenantCfg ThresholdConfig) TenantMerge
 			// ValidateTenantKeys then judges legitimate tenant keys "unknown"
 			// and refuses the write — through the only supported writer.
 			//
-			// Note the asymmetry this closes. The exporter's own loader has
-			// been loud about exactly this since the cycle-6 RCA
-			// (parsePartialConfig logs ERROR and increments parse_failure for
-			// `_`-prefixed files); this path had no signal at all. The decode
-			// result is still discarded — unchanged behaviour — it just no
-			// longer happens without a word.
-			log.Printf("ERROR: %s exists but failed to parse, ALL platform defaults "+
-				"are being ignored: %v", c.absPath, c.parsed.err)
+			// The decode result is still discarded. The caller learns why from
+			// ValidateTenantKeys' notices, not from the process log: this runs
+			// per request (up to three times per merge, mergeTenantAt).
+			out.carrierNotice = fmt.Sprintf(
+				"NOTICE: platform file %s exists but failed to parse, ALL platform defaults are ignored: %v",
+				filepath.Base(c.absPath), c.parsed.err)
 		} else {
 			defaults := c.parsed.cfg
 			for k, v := range defaults.Defaults {
