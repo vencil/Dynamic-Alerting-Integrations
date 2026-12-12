@@ -273,7 +273,11 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
                                                                 "the primary's view reads 10s on "
                                                                 'about one scrape in six, never '
                                                                 'two in a row, which for: 2m '
-                                                                'absorbs',
+                                                                'absorbs; the exporter reports '
+                                                                'whole seconds and the alert is a '
+                                                                'strict >, so that reading never '
+                                                                'crosses 10. Shipped by default '
+                                                                '(#4719)',
                                                         'metric_class': 'replication'},
                             'mongodb_opcounters_rate': {'value': 10000,
                                                         'unit': 'ops/s',
@@ -681,7 +685,17 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
                           'kafka_under_replicated_partitions': {'value': 0,
                                                                 'unit': 'count',
                                                                 'desc': 'Under-replicated '
-                                                                        'partitions (should be 0)',
+                                                                        'partitions (should be 0). '
+                                                                        'Shipped by default '
+                                                                        '(#4719). kafka_exporter '
+                                                                        'counts len(ISR) < '
+                                                                        'len(replicas), so '
+                                                                        'replicas a reassignment '
+                                                                        'is still adding count too '
+                                                                        '(broker JMX does not): a '
+                                                                        'reassignment longer than '
+                                                                        'for: 5m fires; mute it '
+                                                                        'with maintenance',
                                                                 'metric_class': 'replication'},
                           'kafka_broker_count': {'value': 3,
                                                  'unit': 'count',
@@ -869,6 +883,6 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
                                                      'desc': 'Waiting connections critical',
                                                      'metric_class': 'saturation'}}}}
 
-BUILTIN_DEFAULT_KEYS = frozenset({'container_cpu', 'container_cpu_throttle', 'container_memory', 'db2_log_usage_percent', 'db2_storage_path_used_percent', 'db2_tablespace_used_percent', 'es_disk_usage_percent', 'es_heap_usage_percent', 'mysql_connection_usage_percent', 'mysql_replication_lag', 'oracle_process_usage_percent', 'oracle_tablespace_used_percent', 'pg_connections', 'pg_replication_lag', 'rabbitmq_node_mem_percent'})
+BUILTIN_DEFAULT_KEYS = frozenset({'container_cpu', 'container_cpu_throttle', 'container_memory', 'db2_log_usage_percent', 'db2_storage_path_used_percent', 'db2_tablespace_used_percent', 'es_disk_usage_percent', 'es_heap_usage_percent', 'kafka_under_replicated_partitions', 'mongodb_replication_lag', 'mysql_connection_usage_percent', 'mysql_replication_lag', 'oracle_process_usage_percent', 'oracle_tablespace_used_percent', 'pg_connections', 'pg_replication_lag', 'rabbitmq_node_mem_percent'})
 
 EXPECTED_EXPORTER_KINDS = ('clickhouse', 'db2', 'elasticsearch', 'jvm', 'kafka', 'mariadb', 'mongodb', 'nginx', 'oracle', 'postgresql', 'rabbitmq', 'redis',)

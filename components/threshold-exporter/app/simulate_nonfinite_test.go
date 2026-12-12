@@ -55,7 +55,7 @@ func TestSimulateHandler_NonFiniteFloat_ReadableWithPythonHash(t *testing.T) {
 	// ensure_ascii=False) of the same tenant body with the built-in table
 	// laid under it, first 16 hex (same fixture as pkg/config's
 	// TestScopeEffective_RoutingOverrideInf_ResolvesWithPythonHash).
-	if resp.MergedHash != "9faaef91e3c5b555" {
-		t.Errorf("merged_hash = %q, want Python's 9faaef91e3c5b555", resp.MergedHash)
+	if resp.MergedHash != "ea93228879926136" {
+		t.Errorf("merged_hash = %q, want Python's ea93228879926136", resp.MergedHash)
 	}
 }

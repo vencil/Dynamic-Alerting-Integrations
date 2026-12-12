@@ -43,7 +43,7 @@ tenants:
 
 ⚠️ **「預設閾值」不等於「全部閾值」；而「設得動」也不等於「告警活了」。** 平台給值的 key 只有少數，由讀取端內建（根層 `_defaults.yaml` 不必另寫這些值）。其餘 key 分**兩類**，都不需要平台 operator 先動手：
 
-- **平台不給值的 key**（目前 35 個）— 讀取端的內建層以 off 宣告它們：你直接在自己的 `conf.d/<tenant>.yaml` 填值就生效，根層 `_defaults.yaml` 不必寫進 `defaults:` 或列在 `optional_overrides:`（[#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)）。但平台刻意不給它們預設值，所以**你不填就是靜默，預設也不會有任何錯誤訊息**（可以訂閱提醒，見下方的 `<Pack>ThresholdNotConfigured`）——那是設計，不是漏掉的預設：這些閾值（例如 Oracle PGA 佔 `PGA_AGGREGATE_LIMIT` 的比例、DB2 每 5 分鐘的 deadlock 次數、MariaDB 的 `mysql_threads_running`——健康的 running threads 數隨主機 CPU 核數而定，#3778）只有你自己的 baseline 校準得出來，平台替你選一個數字，**兩個方向都可能出錯**——可能對你的正常運作誤警，也可能寬到接不到真的故障。⚠️ 別把它讀成「平台的數字一律偏低」：目前量到的反例都是誤警方向，但沒量到漏抓不代表不會漏抓。平台自家參考庫實際量到反例的 key，會逐條標在該規則包標頭（`rule-packs/rule-pack-<pack>.yaml`）該 key 底下（`⚠ 參考庫實測反例`），沒有標的就是沒測過。
+- **平台不給值的 key**（目前 33 個）— 讀取端的內建層以 off 宣告它們：你直接在自己的 `conf.d/<tenant>.yaml` 填值就生效，根層 `_defaults.yaml` 不必寫進 `defaults:` 或列在 `optional_overrides:`（[#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)）。但平台刻意不給它們預設值，所以**你不填就是靜默，預設也不會有任何錯誤訊息**（可以訂閱提醒，見下方的 `<Pack>ThresholdNotConfigured`）——那是設計，不是漏掉的預設：這些閾值（例如 Oracle PGA 佔 `PGA_AGGREGATE_LIMIT` 的比例、DB2 每 5 分鐘的 deadlock 次數、MariaDB 的 `mysql_threads_running`——健康的 running threads 數隨主機 CPU 核數而定，#3778）只有你自己的 baseline 校準得出來，平台替你選一個數字，**兩個方向都可能出錯**——可能對你的正常運作誤警，也可能寬到接不到真的故障。⚠️ 別把它讀成「平台的數字一律偏低」：目前量到的反例都是誤警方向，但沒量到漏抓不代表不會漏抓。平台自家參考庫實際量到反例的 key，會逐條標在該規則包標頭（`rule-packs/rule-pack-<pack>.yaml`）該 key 底下（`⚠ 參考庫實測反例`），沒有標的就是沒測過。
 - **`<base>_critical`**（目前 34 個）— **你今天就設得動**，不必先寫 base：base 由內建層給平台值或 off，只寫 `<base>_critical` 也送出 critical 告警列。透過 Portal / Tenant API 寫入不會被擋，直接推 GitOps 也一樣。
 
 第一類你沒填時：沒有閾值 series ⇒ 規則配不到 ⇒ 回空，這是 config-driven join 的機制本身。

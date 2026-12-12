@@ -68,13 +68,6 @@
         "metricClass": "saturation"
       },
       {
-        "key": "mongodb_replication_lag",
-        "value": 10,
-        "unit": "seconds",
-        "desc": "Replication lag warning; #1196 C identity fix: renamed from mongodb_repl_lag_seconds (alert demands mongodb_replication_lag) — unwired dead key, no alias. The pinned exporter serves the name (#3833); on an idle healthy set the primary's view reads 10s on about one scrape in six, never two in a row, which for: 2m absorbs",
-        "metricClass": "replication"
-      },
-      {
         "key": "mongodb_opcounters_rate",
         "value": 10000,
         "unit": "ops/s",
@@ -219,13 +212,6 @@
         "unit": "messages",
         "desc": "Consumer lag warning",
         "metricClass": "saturation"
-      },
-      {
-        "key": "kafka_under_replicated_partitions",
-        "value": 0,
-        "unit": "count",
-        "desc": "Under-replicated partitions (should be 0)",
-        "metricClass": "replication"
       },
       {
         "key": "kafka_broker_count",
@@ -426,7 +412,14 @@
       "recordingRules": 10,
       "alertRules": 11,
       "required": false,
-      "defaults": {},
+      "defaults": {
+        "mongodb_replication_lag": {
+          "value": 10,
+          "unit": "seconds",
+          "desc": "Replication lag warning; #1196 C identity fix: renamed from mongodb_repl_lag_seconds (alert demands mongodb_replication_lag) — unwired dead key, no alias. The pinned exporter serves the name (#3833); on an idle healthy set the primary's view reads 10s on about one scrape in six, never two in a row, which for: 2m absorbs; the exporter reports whole seconds and the alert is a strict >, so that reading never crosses 10. Shipped by default (#4719)",
+          "metricClass": "replication"
+        }
+      },
       "metrics": [
         "connections",
         "memory",
@@ -596,7 +589,14 @@
       "recordingRules": 8,
       "alertRules": 6,
       "required": false,
-      "defaults": {},
+      "defaults": {
+        "kafka_under_replicated_partitions": {
+          "value": 0,
+          "unit": "count",
+          "desc": "Under-replicated partitions (should be 0). Shipped by default (#4719). kafka_exporter counts len(ISR) < len(replicas), so replicas a reassignment is still adding count too (broker JMX does not): a reassignment longer than for: 5m fires; mute it with maintenance",
+          "metricClass": "replication"
+        }
+      },
       "metrics": [
         "consumer_lag",
         "broker_active",
