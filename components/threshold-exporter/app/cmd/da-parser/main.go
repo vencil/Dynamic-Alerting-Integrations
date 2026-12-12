@@ -67,16 +67,22 @@ const (
 )
 
 func main() {
+	configureGlobalLog()
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// configureGlobalLog sets up the process-global `log`: no timestamps, on
+// the binary's stderr. ⛔ Called from main, never from run(): run() pointing
+// the global logger at its caller's errOut hands every parallel test's
+// buffer to every other (#2444).
+func configureGlobalLog() {
+	log.SetFlags(0)
 }
 
 // run is the testable entry point. Dispatches the first arg to a
 // subcommand's runX(). errOut receives caller-facing diagnostics;
 // stdout receives the actual payload (JSON, allowlist, etc.).
 func run(args []string, stdout, errOut io.Writer) int {
-	log.SetOutput(errOut)
-	log.SetFlags(0)
-
 	if len(args) == 0 || isHelpArg(args[0]) {
 		printRootUsage(errOut)
 		return exitOK
