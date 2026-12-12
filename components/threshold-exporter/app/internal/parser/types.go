@@ -3,14 +3,9 @@
 // ParsedRule record, emitted as JSON by `da-tools parser import`
 // (cmd/da-parser) for corpus triage and portability checks.
 //
-// PR-1 shipped the parser core + dialect detection. PR-2 adds:
-//   - external `vm_only_functions.yaml` + freshness CI gate,
-//   - `prom_compatible: bool` (requires prometheus/promql/parser dep),
-//   - CLI `da-tools parser import` (cmd/da-parser).
-//
 // Single source of truth for "what makes a rule MetricsQL-only" is
 // vm_only_functions.yaml (loaded by vm_only_functions.go). Keeping
-// the allowlist tight is a hard requirement for C-8's
+// the allowlist tight is a hard requirement for the
 // "anti-vendor-lock-in" promise — any rule we mis-classify as `prom`
 // may surprise customers when they try to roll back to vanilla
 // Prometheus. The freshness CI gate

@@ -1,6 +1,6 @@
 package main
 
-// #2117: da-guard's redundant-override check reads EffectiveConfig
+// da-guard's redundant-override check reads EffectiveConfig
 // .MergedDefaults as "what the tenant falls back to if it deletes the key".
 // For a tenant on a profile that fallback is the PROFILE's value (/metrics
 // fills a deleted key in from the profile, ApplyProfiles), not the defaults

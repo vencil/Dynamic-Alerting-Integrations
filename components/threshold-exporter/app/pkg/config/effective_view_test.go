@@ -120,7 +120,7 @@ func TestEffectiveView_MatchesMetricsPerThreshold(t *testing.T) {
 			layer: KeyLayerTenant, file: "tx.yaml", level: -1,
 			row: twin("65"),
 		},
-		// A canonical spelling written as null shadows nothing (#2418): the
+		// A canonical spelling written as null shadows nothing: the
 		// level's legacy value is what it hands down.
 		{
 			name: "f1-subtree-canonical-null-beside-legacy", diverged: true,
@@ -275,7 +275,7 @@ func twin(v string) []string {
 // servedRowsAt is every row /metrics serves for tenantID at `at`, rendered
 // like resolvedRows.
 //
-// The built-in layer's rows (#3832) are left out: no tree here writes a
+// The built-in layer's rows are left out: no tree here writes a
 // built-in key (the scalar/schedule cases use redis_connected_clients for
 // that reason), and every tenant gets them whatever it writes.
 func servedRowsAt(c *ThresholdConfig, tenantID string, at time.Time) []string {
@@ -291,7 +291,7 @@ func servedRowsAt(c *ThresholdConfig, tenantID string, at time.Time) []string {
 }
 
 // thresholdKeysJSON is m without its `_` keys and without the built-in
-// layer's keys (#3832; see servedRowsAt), as JSON (sorted keys).
+// layer's keys (see servedRowsAt), as JSON (sorted keys).
 func thresholdKeysJSON(t *testing.T, m map[string]any) string {
 	t.Helper()
 	th := map[string]any{}
@@ -307,7 +307,7 @@ func thresholdKeysJSON(t *testing.T, m map[string]any) string {
 	return string(b)
 }
 
-// TestEffectiveView_SimulateIsTheEffectiveAnswer (#2115 round 2, E2): the
+// TestEffectiveView_SimulateIsTheEffectiveAnswer (E2): the
 // /simulate contract is "the config and hashes /effective would produce for
 // the same tree", so its effective_config is the per-threshold view too.
 // Measured on 26229806 (simulate still returned the merge): the alias tree

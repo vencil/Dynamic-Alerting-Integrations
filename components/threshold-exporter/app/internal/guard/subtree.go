@@ -1,6 +1,6 @@
 package guard
 
-// Subtree defaults the exporter cannot deliver (#1976).
+// Subtree defaults the exporter cannot deliver.
 //
 // A key that only a subtree `_defaults.yaml` names — not the conf.d root
 // `_defaults.yaml`, not `optional_overrides:` — shows in the tenant's
@@ -11,7 +11,7 @@ package guard
 // the change merges, the keys of that set for which "declare it at the root"
 // is the fix: not the reserved keys, not the keys the exporter never serves
 // as a threshold row (`_silent_*`, `_state_*`, …; both reported by
-// checkSubtreeReservedKeys, #2388), and not keys
+// checkSubtreeReservedKeys), and not keys
 // the subtree switches off (pkg/config undeliverableThresholds). Since #3379
 // the exporter's ERROR and gauge count exactly this set.
 //
@@ -71,14 +71,14 @@ func checkSubtreeUndeliverable(input CheckInput) []Finding {
 }
 
 // undeliverableFix is the finding's fix sentence for key k. No `_` key
-// reaches it: the row generator skips every one (baseRowsSkipKey, #3045),
+// reaches it: the row generator skips every one (baseRowsSkipKey),
 // so undeliverableThresholds leaves them to subtree_default_reserved_key.
 //
 // A dimensional key (`<base>{…}`) is served only when every label its row
 // serves is declared for its base under the root `dimensions:` (ADR-038
-// §11, #3475): declaring the key or its base fixes nothing, so its sentence
+// §11): declaring the key or its base fixes nothing, so its sentence
 // names `dimensions:` instead — except for a `_critical` tier as base
-// (config.DimensionBaseRefused, #3556), which no declaration serves.
+// (config.DimensionBaseRefused), which no declaration serves.
 func undeliverableFix(k string) string {
 	if base, _, ok := strings.Cut(k, "{"); ok {
 		if config.DimensionBaseRefused(base) {

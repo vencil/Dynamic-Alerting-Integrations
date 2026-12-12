@@ -1,8 +1,8 @@
 package config
 
-// not_served_test.go — EffectiveConfig.NotServed / ChainParseFailed (#2296)
+// not_served_test.go — EffectiveConfig.NotServed / ChainParseFailed
 // per tree shape: every reason, and the shapes that must name nothing (the
-// controls, the #1231 retired spellings, `"60:critical"`, an unparseable
+// controls, the retired spellings, `"60:critical"`, an unparseable
 // value whose fallback IS the value shown). Each row is checked through both
 // readers that fill the fields — EffectiveTree (da-guard effective) and
 // ResolveEffective (tenant-api /effective) — which must agree exactly.
@@ -15,7 +15,7 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// retiredCPU is the #1231 retired spelling of mysql_threads_running, built
+// retiredCPU is the retired spelling of mysql_threads_running, built
 // so the repo's re-introduction guard (forbid-legacy-mysql-cpu-key) does not
 // read these fixtures as live config.
 const retiredCPU = "mysql_" + "cpu"
@@ -33,7 +33,7 @@ func TestNotServed_Table(t *testing.T) {
 			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_connections: 80\n  " + retiredCPU + ": 5\n",
 			"tx.yaml":        "tenants:\n  tx: {}\n",
 		}},
-		// #3250: a root value that is not a number no longer drops the file;
+		// A root value that is not a number no longer drops the file;
 		// the key is refused alone and served like an optional_overrides one
 		// (no default row, nothing for a tenant that does not write it — as a
 		// root `.nan` since #3140), and the file's other keys are served.
@@ -42,7 +42,7 @@ func TestNotServed_Table(t *testing.T) {
 			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_connections: abc\n  " + retiredCPU + ": 5\n",
 			"tx.yaml":        "tenants:\n  tx: {}\n",
 		}, want: map[string]NotServedKey{"mysql_connections": ns(NotServedRootDefaultRefused, "_defaults.yaml")}},
-		// #3250: a registered `_` key under the root `defaults:` reaches no
+		// A registered `_` key under the root `defaults:` reaches no
 		// tenant; an unregistered one is `unregistered` in every layer.
 		{name: "L0 root reserved key", files: map[string]string{
 			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_connections: 80\n  _silent_mode: warning\n  _myth: 1\n",
@@ -92,7 +92,7 @@ func TestNotServed_Table(t *testing.T) {
 			"tx.yaml": "tenants:\n  tx:\n    mysql_connections:\n      default: \"60\"\n" +
 				"      overrides:\n        - window: \"00:00-00:01\"\n          value: \"abc\"\n",
 		}, want: map[string]NotServedKey{"mysql_connections": ns(NotServedValueUnparsed, "tx.yaml")}},
-		// #2065: a window parseTimeWindow refuses never applies.
+		// A window parseTimeWindow refuses never applies.
 		{name: "window separator not a dash", files: map[string]string{
 			"_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  mysql_connections: 30\n",
 			"tx.yaml": "tenants:\n  tx:\n    mysql_connections:\n      default: \"60\"\n" +
@@ -164,7 +164,7 @@ func TestNotServed_Table(t *testing.T) {
 			"team/_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  " + retiredCPU + ": 50\n",
 			"team/tx.yaml":        "tenants:\n  tx: {}\n",
 		}},
-		// #2065: tx sets the threshold under the other spelling (platform
+		// tx sets the threshold under the other spelling (platform
 		// layer), so the build refuses the subtree value for tw only; tw's
 		// file must not make tx's verdict value_rejected.
 		{name: "subtree value rejected for a neighbour, tenant sets the alias", files: map[string]string{
@@ -173,7 +173,7 @@ func TestNotServed_Table(t *testing.T) {
 			"sub/_defaults.yaml": "dimensions:\n  mysql_connections: [db]\ndefaults:\n  " + retiredCPU + ":\n    default: \"33\"\n    overrides: \"01:00-09:00\"\n",
 			"sub/tx.yaml":        "tenants:\n  tx:\n    mysql_connections: \"70\"\n",
 			"sub/tw.yaml":        "tenants:\n  tw:\n    mysql_connections: \"70\"\n",
-			// #4163: the root writes no spelling of mysql_threads_running, but
+			// The root writes no spelling of mysql_threads_running, but
 			// the built-in layer values it off, so the base phase reads tx's
 			// value and drops it as unreadable (no default to fall back to) —
 			// under both spellings the effective config shows; still no
@@ -256,7 +256,7 @@ func TestNotServed_Table(t *testing.T) {
 }
 
 // TestNotServed_ScopeEffectiveFillsNotServed: the gate (ScopeEffective)
-// names what /metrics does not serve, as EffectiveTree does (#2065: da-guard's
+// names what /metrics does not serve, as EffectiveTree does (da-guard's
 // value_not_served reads it), and keeps stopping on an undecodable chain
 // file where EffectiveTree reads it as empty.
 func TestNotServed_ScopeEffectiveFillsNotServed(t *testing.T) {

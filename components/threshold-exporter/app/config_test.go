@@ -1,14 +1,14 @@
 package main
 
-// Core test fixtures + loader-domain residuals after the PR-2 split.
+// Core test fixtures + loader-domain residuals.
 // Houses:
 //   - SV / SVScheduled — ScheduledValue builders used by every sibling
 //     *_test.go file (Go same-package _test.go files share helpers)
 //   - writeTestFile — directory-mode YAML helper, ditto
-//   - ConfigManagerBasics — single-file Load + state-filter Load
-//   - UtilityFunctionsAndHelpers — IsDisabled,
+//   - config manager basics — single-file Load + state-filter Load
+//   - utility functions and helpers — IsDisabled,
 //     LogConfigStats_Format, WatchLoop_Integration
-//   - ConfigSourceDetectionAndReload — DetectConfigSource +
+//   - config source detection and reload — TestDetectConfigSource +
 //     FailSafeReload_InvalidYAML
 //
 // Subject-themed tests live in:
@@ -42,7 +42,7 @@ func SV(s string) ScheduledValue {
 
 // SVYAML is a test helper to create a ScheduledValue from YAML text, as a
 // conf.d file's value is decoded (ScheduledValue.UnmarshalYAML): a mapping or
-// sequence comes out structured (#3638), a scalar as the scalar it is.
+// sequence comes out structured, a scalar as the scalar it is.
 func SVYAML(text string) ScheduledValue {
 	var sv ScheduledValue
 	if err := yaml.Unmarshal([]byte(text), &sv); err != nil {
@@ -65,7 +65,7 @@ func newTestLogger() (*log.Logger, *bytes.Buffer) {
 	return log.New(buf, "", 0), buf
 }
 
-// region ConfigManagerBasics — single-file and directory loading
+// region Config manager basics — single-file and directory loading
 
 func TestConfigManager_LoadFile(t *testing.T) {
 	content := `
@@ -95,7 +95,7 @@ tenants:
 	}
 
 	cfg := mgr.GetConfig()
-	// #3832: the built-in layer goes under the file's own two defaults.
+	// The built-in layer goes under the file's own two defaults.
 	if want := 2 + layerKeysNotIn("mysql_threads_running"); len(cfg.Defaults) != want {
 		t.Errorf("expected %d defaults, got %d", want, len(cfg.Defaults))
 	}
@@ -105,7 +105,7 @@ tenants:
 }
 
 // endregion
-// region UtilityFunctionsAndHelpers — duration parsing, helper utilities, and logging
+// region Utility functions and helpers — duration parsing, helper utilities, and logging
 
 // ============================================================
 // logConfigStats — unit test
@@ -166,7 +166,7 @@ func TestLogConfigStats_Format(t *testing.T) {
 	}
 }
 
-// A tenant's null on a reserved key is no entry (#3341): the resolvers take
+// A tenant's null on a reserved key is no entry: the resolvers take
 // their no-key branch for it, so the log does not count it as a state entry
 // or a silent mode either. The null comes from the one decode (ParseConfigFile).
 func TestLogConfigStats_TenantReservedNullIsNoEntry(t *testing.T) {
@@ -274,7 +274,7 @@ tenants:
 }
 
 // endregion
-// region ConfigSourceDetectionAndReload — config source detection and fail-safe reloading
+// region Config source detection and reload — config source detection and fail-safe reloading
 
 // ============================================================
 // detectConfigSource Unit Test
@@ -305,8 +305,8 @@ func TestDetectConfigSource(t *testing.T) {
 				}
 				writeTestFile(t, dir, ".git-revision", commit+"\n")
 			}
-			// t.Setenv codifies the save/restore the manual defer used to
-			// do, and self-guards against t.Parallel (panics if this test or
+			// t.Setenv does the save/restore and self-guards against
+			// t.Parallel (panics if this test or
 			// a parent ever calls it) — so this test stays intentionally
 			// non-parallel.
 			if tt.withEnv {

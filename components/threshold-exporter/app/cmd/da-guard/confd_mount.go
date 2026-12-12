@@ -1,6 +1,6 @@
 package main
 
-// confd-encode / confd-decode (#4266, ADR-016): the path-encoded ConfigMap
+// confd-encode / confd-decode (ADR-016): the path-encoded ConfigMap
 // that carries a conf.d tree, for the Python side. The assemblies ask
 // confd-encode for the keys of the files they ship; a tool that reads a
 // mounted ConfigMap (validate-config in the chart's CronJob) asks

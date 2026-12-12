@@ -1,7 +1,7 @@
 package main
 
 // docs/api/threshold-exporter-openapi.yaml keeps only what this test can hold
-// against the running handlers (#2998); its old metric list, examples and
+// against the running handlers; its old metric list, examples and
 // unused schemas had drifted with nothing reading them.
 //
 //   - paths: every route buildMux registers (read with go/ast, as

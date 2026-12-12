@@ -1,6 +1,6 @@
 package config
 
-// `_expected_exporters` (#4097): the exporters a tenant says it runs.
+// `_expected_exporters`: the exporters a tenant says it runs.
 //
 // A top-level reserved key whose value is a YAML list of entries —
 // `_expected_exporters: [mariadb@east, mariadb@west, redis]`. An entry is a
@@ -120,7 +120,7 @@ func isExpectedClusterID(id string) bool {
 // expectedExportersOf is the one reading of an `_expected_exporters` value:
 // the entries it declares, in the order written, or the reason the exporter
 // reads none of it. A problem is a sentence of constants, indexes and the
-// allowed kinds — never the entry itself (#3703).
+// allowed kinds — never the entry itself.
 func expectedExportersOf(sv ScheduledValue) (entries []ExpectedExporter, problem string) {
 	if sv.deleted {
 		return nil, ""

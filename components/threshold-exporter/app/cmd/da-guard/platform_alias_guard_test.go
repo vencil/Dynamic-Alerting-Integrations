@@ -1,6 +1,6 @@
 package main
 
-// #2368: da-guard's redundant-override advice across the #1231 alias
+// da-guard's redundant-override advice across the #1231 alias
 // spellings. MergedDefaults is "what deleting this override falls back to";
 // once the platform `tenants:` layer and the tenant stack per THRESHOLD, a
 // platform value under the OTHER spelling is that fallback, not the chain's

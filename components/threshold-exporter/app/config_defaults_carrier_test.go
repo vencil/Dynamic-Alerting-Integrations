@@ -38,7 +38,7 @@ func chainBases(chain []string) []string {
 	return out
 }
 
-// A (#1676): a root `_` file that is not the defaults carrier cannot
+// A: a root `_` file that is not the defaults carrier cannot
 // contribute defaults / state_filters / optional_overrides, and says so.
 func TestNonCarrierRootUnderscoreFileCannotSmuggleDefaults(t *testing.T) {
 	t.Parallel()
@@ -72,7 +72,7 @@ profiles:
 
 	// Control: the carrier's own key IS served — so an empty map below is not
 	// the explanation for the smuggled keys' absence.
-	// The built-in layer (#3832) lies under the carrier's values; the
+	// The built-in layer lies under the carrier's values; the
 	// question is which file's values joined it.
 	if want := withBuiltinDefaults(map[string]float64{"cpu_pct": 50}); !sameDefaults(cfg.Defaults, want) {
 		t.Errorf("GetConfig().Defaults = %v, want %v — only the defaults carrier may feed the global map", cfg.Defaults, want)
@@ -111,7 +111,7 @@ profiles:
 	}
 }
 
-// B (#1674): a root `.yaml` + `.yml` pair is ONE file on every plane.
+// B: a root `.yaml` + `.yml` pair is ONE file on every plane.
 func TestRootCarrierPairIsOneFileOnEveryPlane(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -155,8 +155,8 @@ func TestRootCarrierPairIsOneFileOnEveryPlane(t *testing.T) {
 			pe.DefaultsChain, pe.MergedHash, chainBases(ec.DefaultsChain), ec.MergedHash)
 	}
 
-	// ⛔ Not on the quiet tick: a misconfigured tree must not WARN every
-	// WatchInterval.
+	// ⛔ Not on the quiet tick: a misconfigured tree must not WARN on every
+	// watch tick.
 	logBuf.Reset()
 	if changed, _, err := m.detectChange(); err != nil || changed {
 		t.Fatalf("quiet detectChange: changed=%v err=%v", changed, err)
@@ -224,13 +224,9 @@ tenants:
 // A reload re-merges from CACHED partials; the selection must be applied at
 // merge time, not baked into the cache.
 //
-// ⚠️ SINCE #1577 THIS PINS THE WATCH PATH, NOT THE GUARD IT WAS WRITTEN FOR.
-// It used to drive the removed `IncrementalLoad()` into incrementalLoadFrom's
-// root-carrier redirect (`anyRootCarrierKey`). The watch path never gets
-// there with a carrier in the tree — any carrier makes the reload
-// hierarchical — so the reload here is a full flat rebuild. #2593 deleted the
-// redirect, which neither a test nor production could reach, and made
-// incrementalLoadFrom refuse any scan holding a carrier instead.
+// This pins the watch path, not incrementalLoadFrom: any `_defaults` carrier
+// makes the reload hierarchical (sticky), so the reload here is a full flat
+// rebuild, and incrementalLoadFrom refuses any scan holding a carrier.
 func TestRootCarrierSelectionMovesOnReload(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -258,20 +254,12 @@ func TestRootCarrierSelectionMovesOnReload(t *testing.T) {
 	}
 }
 
-// Historical (the guard below no longer exists, see the ⚠️ paragraph): this
-// was written for the other arm of the incremental guard — nothing added or
-// removed, but the root held two carriers and the UNSELECTED one changed.
-// Without the `Ambiguous > 1` arm the incremental path parsed the `.yml` and
-// merged it over the `.yaml` (blind review of #1674 round 2: mutating the
-// guard to `anyRootCarrierKey(added, removed)` alone left the suite green).
+// The root holds two carriers and the UNSELECTED one changes, with nothing
+// added or removed: the served value must not move.
 //
-// ⚠️ SINCE #1577 THIS PINS THE WATCH PATH, NOT THE GUARD IT WAS WRITTEN FOR.
-// It used to drive the removed `IncrementalLoad()` into incrementalLoadFrom's
-// root-carrier redirect (`anyRootCarrierKey`). The watch path never gets
-// there with a carrier in the tree — any carrier makes the reload
-// hierarchical — so the reload here is a full flat rebuild. #2593 deleted the
-// redirect, which neither a test nor production could reach, and made
-// incrementalLoadFrom refuse any scan holding a carrier instead.
+// This pins the watch path, not incrementalLoadFrom: any `_defaults` carrier
+// makes the reload hierarchical (sticky), so the reload here is a full flat
+// rebuild, and incrementalLoadFrom refuses any scan holding a carrier.
 func TestEditingTheUnselectedRootCarrierChangesNothing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

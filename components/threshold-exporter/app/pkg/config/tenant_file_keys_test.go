@@ -1,6 +1,6 @@
 package config
 
-// #3504 / #3671: the top-level keys a tenant file may hold are the
+// The top-level keys a tenant file may hold are the
 // tenant-config schema's, the schema that check_confd_schema holds every
 // tenant file to (additionalProperties false). tenant-api's
 // TenantFileManagement and the shared key verdict read them from

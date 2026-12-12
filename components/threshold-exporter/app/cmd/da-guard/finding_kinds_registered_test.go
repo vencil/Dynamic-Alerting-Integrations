@@ -1,7 +1,7 @@
 package main
 
 // finding_kinds_registered_test.go — every finding da-guard reports on the
-// fixture trees carries a registered kind (#2904).
+// fixture trees carries a registered kind.
 //
 // findingkind.Kind is closed: a finding's kind is one of findingkind.All()
 // or the zero Kind, which is what a finding gets when its check chose no

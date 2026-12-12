@@ -9,8 +9,8 @@ import (
 )
 
 // A `_custom_alerts` entry the exporter drops because an earlier entry
-// already serves its series (#2031), or a row of its shape and severity under
-// another name or mode (#3112), is refused by the gate; another severity of
+// already serves its series, or a row of its shape and severity under
+// another name or mode, is refused by the gate; another severity of
 // the shape is not.
 func TestGuard_CustomAlertDuplicateSeries(t *testing.T) {
 	t.Parallel()

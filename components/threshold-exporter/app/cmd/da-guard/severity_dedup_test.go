@@ -10,7 +10,7 @@ import (
 )
 
 // sdDoc is the part of the --config-facts document the severity-dedup
-// fields are (#4535: the retired `da-guard severity-dedup`'s).
+// fields are (the retired `da-guard severity-dedup`'s).
 type sdDoc struct {
 	Schema  string `json:"schema"`
 	Tenants map[string]struct {
@@ -52,10 +52,10 @@ func modesOf(doc *sdDoc) map[string]string {
 
 const sdRoot = "defaults:\n  cpu: 80\n"
 
-// #3621: each spelling is read as the exporter's resolver reads it; a value
+// Each spelling is read as the exporter's resolver reads it; a value
 // it does not read is served as enable and named in problems, with the
 // exporter's own words — one fixed sentence that does not quote the value
-// (#3703) — and the value as written, in its own field.
+// — and the value as written, in its own field.
 func TestConfigFactsSeverityDedup_Spellings(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -100,7 +100,7 @@ func TestConfigFactsSeverityDedup_Spellings(t *testing.T) {
 				p.Problem != "unknown severity_dedup value (valid: enable, disable)" {
 				t.Errorf("%s: problem %+v", c.yaml, p)
 			}
-			// #3703: the sentence no longer quotes the value, so what was
+			// The sentence no longer quotes the value, so what was
 			// written is pinned on the field that carries it.
 			if p.Value != c.value {
 				t.Errorf("%s: value %q, want %q", c.yaml, p.Value, c.value)
@@ -150,7 +150,7 @@ func TestConfigFactsSeverityDedup_Layers(t *testing.T) {
 // A value written with a time window or expires: the exporter reads its
 // `default` alone; every such `tenants:` entry is named, in a tenant file and
 // a platform `tenants:` entry alike. A profile's is not: the exporter does not
-// apply a profile's `_severity_dedup` at all (#2914), as no problem is
+// apply a profile's `_severity_dedup` at all, as no problem is
 // reported of it either. `{default: x}` alone is no schedule.
 func TestConfigFactsSeverityDedup_Schedules(t *testing.T) {
 	t.Parallel()
@@ -220,7 +220,7 @@ func TestConfigFactsSeverityDedup_MatchesServedValues(t *testing.T) {
 // Exit codes: a tenant declared twice and a tree with no config file are
 // trees the exporter's load rejects (2, no document); a file the load drops
 // is 3 with the document naming it; and the retired subcommand is no longer
-// dispatched (#4535).
+// dispatched.
 func TestConfigFactsSeverityDedup_ExitCodes(t *testing.T) {
 	t.Parallel()
 	if code, doc, errOut := runSD(t, map[string]string{

@@ -1,7 +1,7 @@
 package main
 
 // confd_name_classification_parity_test.go — the threshold-exporter half of
-// the cross-language conf.d name-classification pin (#1537, the #1911 family).
+// the cross-language conf.d name-classification pin (the #1911 family).
 //
 // One conf.d tree is read by several independent enumerators, each with a
 // hand-written name rule. The exporter is the ORACLE of that group: what it
@@ -14,7 +14,7 @@ package main
 // legitimate artifacts were proposed for cleanup while this process served it.
 //
 // ⛔ Neither side asserts the other, and no side reads the other's source.
-// This repo measured (#1448 blind review) that a guard asserting things about
+// This repo measured that a guard asserting things about
 // another language's source text goes red on legitimate refactors and states
 // the opposite of the truth when it does. Every reader asserts the shared
 // matrix instead, which makes their agreement transitive rather than claimed.

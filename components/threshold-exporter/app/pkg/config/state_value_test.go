@@ -1,8 +1,8 @@
 package config
 
-// state_value_test.go (#3620) — the one reading of a `_state_<filter>`
+// state_value_test.go — the one reading of a `_state_<filter>`
 // value (stateValueOf), every row of its rules, and the readers that use it:
-// resolveStateFiltersAt, resolveMaintenanceExpiriesAt, and the recurring windows (#3639).
+// resolveStateFiltersAt, resolveMaintenanceExpiriesAt, and the recurring windows.
 
 import (
 	"fmt"
@@ -56,7 +56,7 @@ func TestStateValueOf_Rules(t *testing.T) {
 
 		// The switch: target.
 		{"target enable", "maintenance", "target: enable\n", stateValueOn, true, 0, ""},
-		// #3638: a scalar that reads like the mapping is the scalar it was
+		// A scalar that reads like the mapping is the scalar it was
 		// written as — not read, not on.
 		{"a scalar that reads like the mapping", "maintenance", "\"target: enable\"", stateValueProblem, false, 0, `it is neither`},
 		{"a scalar that reads like a list", "maintenance", "\"[enable]\"", stateValueProblem, false, 0, `it is neither`},
@@ -126,7 +126,7 @@ func TestStateValueOf_Rules(t *testing.T) {
 		{"unknown field", "maintenance", "targt: disable\n", stateValueProblem, false, 0, "1 unknown field(s) (valid: "},
 		{"recurring entry not a mapping", "maintenance", "recurring: [x]\n", stateValueProblem, false, 0, "must be a mapping"},
 
-		// #3639: the exporter evaluates the windows itself.
+		// The exporter evaluates the windows itself.
 		{"recurring only, in its window", "maintenance", open, stateValueRecurringOnly, true, 1, ""},
 		{"expires past, in a window", "maintenance", "expires: \"" + svPast + "\"\n" + open, stateValueOn, true, 1, ""},
 		{"switch off, in a window", "maintenance", "enabled: false\n" + open, stateValueOff, false, 0, ""},
@@ -329,7 +329,7 @@ func TestKeyValidation_StateFilterValues(t *testing.T) {
 		{"_state_maintenance", "\n      target: enable\n      enabled: false"},
 		{"_state_maintenance", "\n      reason: planned"},
 		{"_state_maintenance", "\n      expires: \"2026-07-01\""},
-		// #3639: the retired cron form, with or without a switch, is refused
+		// The retired cron form, with or without a switch, is refused
 		// at the gate — not only unread by the exporter.
 		{"_state_maintenance", "\n      recurring:\n        - cron: \"0 2 * * 0\"\n          duration: 4h"},
 		{"_state_maintenance", "\n      target: enable\n      recurring:\n        - cron: \"0 2 * * 0\"\n          duration: 4h"},
@@ -404,7 +404,7 @@ func TestKeyValidation_StateFilterValues(t *testing.T) {
 	}
 }
 
-// #3639: a passed expires does not end the recurring windows, and the
+// A passed expires does not end the recurring windows, and the
 // exporter says so; a future one, or no windows, is not warned about.
 func TestMaintenanceExpiries_WarnWhenExpiredButRecurring(t *testing.T) {
 	t.Parallel()

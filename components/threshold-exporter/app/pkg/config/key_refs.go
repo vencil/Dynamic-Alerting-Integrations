@@ -1,7 +1,7 @@
 package config
 
-// key_refs.go — which keys of a conf.d tree belong to a platform metric key
-// (#1822), for `da-guard key-refs` and through it `deprecate_rule`.
+// key_refs.go — which keys of a conf.d tree belong to a platform metric key,
+// for `da-guard key-refs` and through it `deprecate_rule`.
 //
 // A tool that retires metric `m` has to find every key that stops being
 // valid once `m` leaves the platform surface: `m` itself, but also a #1231
@@ -38,7 +38,7 @@ const (
 // overrideKeyShape classifies a CANONICAL override key (canonicalKeyFor
 // already applied) and returns the platform key — the `defaults:` /
 // `optional_overrides:` entry — its membership is judged against. The one
-// classifier of validateOverrideKeys and PlatformKeyFor (#1822).
+// classifier of validateOverrideKeys and PlatformKeyFor.
 func overrideKeyShape(canonKey string) (overrideShape, string) {
 	if validReservedKeys[canonKey] {
 		return shapeReserved, ""
@@ -60,7 +60,7 @@ func overrideKeyShape(canonKey string) (overrideShape, string) {
 
 // PlatformKeyFor is the platform key (a `defaults:` / `optional_overrides:`
 // entry, in its canonical spelling) a tenant override key belongs to, in any
-// spelling the exporter accepts: a #1231 retired
+// spelling the exporter accepts: a retired
 // spelling, a `_critical` tier, a dimensional key however its labels are
 // written. ok is false for a reserved key, which needs no platform key.
 //
@@ -71,7 +71,7 @@ func overrideKeyShape(canonKey string) (overrideShape, string) {
 //	redis_queue_length{queue="x"} → redis_queue_length
 //
 // A `<base>_critical{…}` key — a `_critical` tier with dimensions, which the
-// exporter serves no row for (DimensionBaseRefused, #3556) — belongs to
+// exporter serves no row for (DimensionBaseRefused) — belongs to
 // `<base>` like `<base>_critical` does, so a tool retiring `<base>` finds it.
 // Only this answer maps it: validateOverrideKeys' membership is unchanged.
 func PlatformKeyFor(key string) (string, bool) {
@@ -144,7 +144,7 @@ type writtenSections struct {
 // The error is LoadDirReportAt's: a tree the exporter refuses (no config file,
 // a tenant declared twice) is refused here. A tree whose every config file
 // is unreadable is not refused: the report then carries no reference and
-// the files in Load.Unreadable (#2627). at is LoadDirReportAt's (required).
+// the files in Load.Unreadable. at is LoadDirReportAt's (required).
 func KeyRefs(dir string, metrics []string, logger *log.Logger, at time.Time) (KeyRefsReport, error) {
 	_, rep, scan, _, err := loadDirReport(dir, logger, at)
 	out := KeyRefsReport{Load: rep, Refs: make(map[string][]KeyRef, len(metrics))}

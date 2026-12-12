@@ -254,7 +254,7 @@ func TestValue_RefusesAmbiguousInput(t *testing.T) {
 		`{"null": 0}`, `{"map": {"a": {"str": "1"}}}`, `{"map": [["a", {"str": "1"}], ["a", {"str": "2"}]]}`,
 		`{"map": [["<<", {"str": "1"}]]}`, `{"map": [["a"]]}`, `{"seq": {"str": "a"}}`, `{"date": "2001-01-01"}`,
 		`{"int": "1234567890123456789"}`,
-		// #3866: exponent spellings YAML 1.1 reads as strings, or not normalized.
+		// Exponent spellings YAML 1.1 reads as strings, or not normalized.
 		`{"float": "1e22"}`, `{"float": "1.0e22"}`, `{"float": "1.0E+22"}`, `{"float": "10.0e+2"}`,
 		`{"float": "0.5e+1"}`, `{"float": "1.0e+05"}`, `{"float": "+1.0e+22"}`, `{"float": "1.e+22"}`,
 		`{"float": "1.50e+3"}`, `{"float": "-1.0e-0"}`,
@@ -269,7 +269,7 @@ func TestValue_RefusesAmbiguousInput(t *testing.T) {
 	}
 }
 
-// TestValue_ExponentFloatIsWrittenAsItsNumber (#3866): a float in the
+// TestValue_ExponentFloatIsWrittenAsItsNumber: a float in the
 // exponent form is taken, written as it is, and read back by parse-tree as
 // the !!float it is — so a number past 20 digits in plain decimal can be
 // written in a form the exporter reads.
@@ -326,7 +326,7 @@ func TestContentEdits(t *testing.T) {
 	}
 }
 
-// TestValue_NumberGrammarIsTheContracts (#3866): the writer reads the one
+// TestValue_NumberGrammarIsTheContracts: the writer reads the one
 // grammar of a number it takes from the contract (pkg/config edit_number),
 // whose Python copy is generated — not a regexp of its own that would drift.
 func TestValue_NumberGrammarIsTheContracts(t *testing.T) {

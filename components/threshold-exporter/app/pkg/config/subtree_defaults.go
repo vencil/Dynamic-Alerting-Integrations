@@ -1,6 +1,6 @@
 package config
 
-// Subtree defaults on the OUTPUT plane (#1521, second half).
+// Subtree defaults on the OUTPUT plane (second half).
 //
 // Making the flat scanner recurse put nested tenants into `GetConfig()`, so
 // their alerts can fire at all. It did NOT make them fire at the right number.
@@ -12,7 +12,7 @@ package config
 // the series read 50.
 //
 // ⛔ That residual is worse than the absence it replaced in one specific way:
-// the tenant is now present everywhere, so the divergence audit (#1526) sees a
+// the tenant is now present everywhere, so the divergence audit sees a
 // reconciled tree and says nothing. Silence plus a wrong number.
 //
 // ⛔ WHY AN OVERLAY AND NOT A SCOPED `Defaults`. Giving `Defaults` subtree
@@ -45,16 +45,15 @@ import (
 // number of (tenant, key) pairs filled in — 0 for a flat tree, which is what
 // makes it free for deployments that never nest.
 //
-// ⛔ ROOT DEFAULTS ARE SKIPPED BY PATH, NOT BY INDEX. The earlier version
-// dropped `chain[0]` on the assumption that it is always the conf.d root's
-// `_defaults.yaml`. It is not: `collectDefaultsChain` appends only the levels
-// that actually HAVE a defaults file, so on a tree whose root carries none,
-// `chain[0]` is the shallowest SUBTREE file — and skipping it dropped every
-// key that level introduced. Measured on root(none) → finance(60) →
-// finance/us(70): `/effective` reported both keys, the series reported
-// neither. Comparing the file's directory against the scan root answers the
+// ⛔ ROOT DEFAULTS ARE SKIPPED BY PATH, NOT BY INDEX. `chain[0]` is not
+// always the conf.d root's `_defaults.yaml`: `chainFromCarriers` appends only
+// the levels that actually HAVE a defaults file, so on a tree whose root
+// carries none, `chain[0]` is the shallowest SUBTREE file, and skipping it by
+// index would drop every key that level introduces (root(none) → finance(60)
+// → finance/us(70): `/effective` reports both keys, the series would report
+// neither). Comparing the file's directory against the scan root answers the
 // real question ("is this the global defaults file?") instead of a proxy for
-// it. (#1569 blind review.)
+// it.
 //
 // ⛔ Root defaults are still skipped, and for the original reason: they are
 // already in `cfg.Defaults` and already applied to every tenant, so writing
@@ -67,7 +66,7 @@ import (
 // re-enabling a threshold a tenant switched off would be the worst possible
 // failure mode for this function.
 //
-// ⛔ A RESERVED KEY A SUBTREE DOES NOT CARRY IS NEVER WRITTEN (#3341):
+// ⛔ A RESERVED KEY A SUBTREE DOES NOT CARRY IS NEVER WRITTEN:
 // subtreeReservedUnsupported — `_state_*`, `_silent_mode`, `_severity_dedup`,
 // `_metadata`, … — whatever its value, `disable` and numbers included. Until
 // #3341 this overlay applied a `disable` or a number of some of them and
@@ -85,7 +84,7 @@ func applySubtreeDefaults(
 	}
 	// ⛔ ABSOLUTE, because the chain is. `scanDirTree` stores every defaults
 	// path under the absolutised, cleaned AND symlink-resolved root
-	// (`absScanRoot`), while `m.path` is whatever `-config-dir` was given —
+	// (`AbsScanRoot`), while `m.path` is whatever `-config-dir` was given —
 	// frequently relative. Comparing a relative root against an absolute
 	// chain entry never matches, so EVERY defaults file looked like a
 	// subtree file, including the root's. Measured on the repo's own golden
@@ -101,16 +100,16 @@ func applySubtreeDefaults(
 	// root-first, so a later level overwrites; a level whose value fails
 	// scheduledValueFromRaw / isThresholdShaped is skipped above and leaves
 	// the shallower value). The value is scheduledValueFromRaw's rendering —
-	// normalised (a YAML `1e6` becomes "1e+06"), not the file's text (#1976:
-	// `da-guard served-values` lists threshold keys in `unserved`).
+	// normalised (a YAML `1e6` becomes "1e+06"), not the file's text
+	// (`da-guard served-values` lists threshold keys in `unserved`).
 	unreachable := map[string]map[string]ScheduledValue{}
-	// ⛔ WHICH VALUES THIS OVERLAY REFUSES (#2296): defaults file (absolute)
+	// ⛔ WHICH VALUES THIS OVERLAY REFUSES: defaults file (absolute)
 	// → the keys whose value is not threshold-shaped (refusedKeys), so
 	// /effective can say why it shows a value /metrics does not serve
 	// (FlatBuild.RejectedChainValues). A property of the file's bytes, read
 	// once per file of some tenant's chain (nil: read, nothing refused) —
 	// not "refused for some tenant under it", which moved one tenant's
-	// verdict with another tenant's file (#2065). The tenants it does not
+	// verdict with another tenant's file. The tenants it does not
 	// apply to are recorded apart, in tenantSets: tenant → file → the keys
 	// of that file it sets itself under any spelling (tenantAuthoredThreshold,
 	// asked where the overlay asks it). Rare, so a reload of a tree whose
@@ -149,10 +148,10 @@ func applySubtreeDefaults(
 			}
 			for key, raw := range level {
 				if subtreeReservedUnsupported(key) {
-					continue // not carried by a subtree (#3341; subtreeReservedKeys reports it)
+					continue // not carried by a subtree (subtreeReservedKeys reports it)
 				}
 				// ⛔ "THE TENANT AUTHORED IT" IS ASKED PER THRESHOLD, NOT PER
-				// SPELLING (#2414). A tenant writing the retired spelling has
+				// SPELLING. A tenant writing the retired spelling has
 				// set the same threshold a subtree file names canonically;
 				// asking `overrides[key]` alone let the subtree value in beside
 				// it, and resolve's canonical-wins dedup then served the
@@ -219,8 +218,8 @@ func applySubtreeDefaults(
 					overrides = map[string]ScheduledValue{}
 					cfg.Tenants[tenantID] = overrides
 				}
-				// #4413: held under the canonical key, as the decode holds a
-				// tenant's own lines (#4253) — the spelling the level wrote
+				// held under the canonical key, as the decode holds a
+				// tenant's own lines — the spelling the level wrote
 				// rides on the value (fold.written), for what names the line.
 				// From here on key is the key the tenant's map holds.
 				if canon, retired := canonicalKeyFor(key); retired {
@@ -237,7 +236,7 @@ func applySubtreeDefaults(
 					filled++ // count keys filled, not times overwritten
 				}
 				inherited[key] = struct{}{}
-				// value is already servedValue's (subtreeLevelValue, #3295):
+				// value is already servedValue's (subtreeLevelValue):
 				// a reserved key's window was dropped before any verdict.
 				overrides[key] = value
 			}
@@ -263,7 +262,7 @@ type subtreeLevelVerdict int
 
 const (
 	// subtreeNotCarried: a reserved key a subtree does not carry
-	// (subtreeReservedUnsupported, #3341) — not applied, whatever the value.
+	// (subtreeReservedUnsupported) — not applied, whatever the value.
 	subtreeNotCarried subtreeLevelVerdict = iota
 	// subtreeRefused: not threshold-shaped — not applied (refusedKeys).
 	subtreeRefused
@@ -294,8 +293,8 @@ func subtreeLevelValue(cfg *ThresholdConfig, key string, raw any) (ScheduledValu
 }
 
 // familyHeadSwitchOff reports whether a subtree level's value of key is a
-// `disable` (in some part of the day) of a base only `dimensions:` names
-// (#3046): such a base has no row of its own, but its `disable` switches its
+// `disable` (in some part of the day) of a base only `dimensions:` names:
+// such a base has no row of its own, but its `disable` switches its
 // dimensional family off (familyHeadOff), so the overlay carries it to the
 // tenant. Any other value of that key is read by no phase and stays
 // unreachable — subtree_default_undeliverable, as before.
@@ -321,18 +320,18 @@ func familyHeadSwitchOff(cfg *ThresholdConfig, key string, value ScheduledValue)
 //
 // written is false for a value that writes nothing — the level is as if it
 // did not name key: a null; a schedule with a null `default:` and no window
-// (nullSchedule, #2708); and a reserved key's schedule whose `default:` is
-// null, since its `default` alone is what is read (#3295). A `default: ""`
+// (nullSchedule); and a reserved key's schedule whose `default:` is
+// null, since its `default` alone is what is read. A `default: ""`
 // is written (an empty string, not a null), as before.
 //
-// ⛔ STRIP FIRST, THEN JUDGE (#3295). The readers of a reserved key read its
-// `default` alone (#3269), so judging the whole schedule let a window decide
+// ⛔ STRIP FIRST, THEN JUDGE. The readers of a reserved key read its
+// `default` alone, so judging the whole schedule let a window decide
 // what is handed down although no reader sees it: `_silent_mode: {default:
 // warning, overrides: [{value: 90}]}` passed on the window's 90 and silenced
 // the tenant's warnings, while the scalar `warning` is refused. Stripped
 // first, a windowed reserved key is exactly its `default` written alone at
 // the same level. A threshold key is untouched: servedValue returns it
-// whole, and its `default: ""` + windows shape still passes (#1569).
+// whole, and its `default: ""` + windows shape still passes.
 func subtreeLevelRead(key string, raw any) (value ScheduledValue, written, shaped bool) {
 	if raw == nil || nullSchedule(raw) {
 		return value, false, false
@@ -365,7 +364,7 @@ type chainRejections struct {
 // itself. A value that writes nothing (a null) is not refused: it fills
 // nothing; nor is a reserved key a subtree does not carry
 // (subtreeReservedUnsupported): no value of it is applied, so the overlay
-// does not judge one (subtreeReservedKeys reports it, #3341). nil when none.
+// does not judge one (subtreeReservedKeys reports it). nil when none.
 func refusedKeys(level map[string]any) map[string]bool {
 	var out map[string]bool
 	for key, raw := range level {
@@ -482,11 +481,11 @@ func levelWritesSpelling(level map[string]any, s string) bool {
 // ANY spelling — hasAliasEquivalent, with the overlay's own writes excluded.
 //
 // ⚠️ A threshold the tenant (or a platform entry, or a profile) wrote as
-// null is not in overrides at all: ParseConfigFile drops it (#2518,
-// null_threshold.go), so presence here already means "wrote a value" and
+// null is not in overrides at all: ParseConfigFile drops it
+// (null_threshold.go), so presence here already means "wrote a value" and
 // the subtree value fills a null exactly as it fills an absent key.
 //
-// #4413: overrides and inherited are keyed canonically (the decode and this
+// overrides and inherited are keyed canonically (the decode and this
 // overlay both hold a threshold under its canonical key), so key — a level's
 // spelling — is looked up by its canonical key.
 func tenantAuthoredThreshold(overrides map[string]ScheduledValue, inherited map[string]struct{}, key string) bool {
@@ -518,27 +517,26 @@ func tenantAuthoredThreshold(overrides map[string]ScheduledValue, inherited map[
 // (#1569 blind review.)
 //
 // ⚠️ The overlay asks this only of the keys a subtree carries — thresholds
-// and the routing keys (subtreeReservedUnsupported, #3341); every other `_`
+// and the routing keys (subtreeReservedUnsupported); every other `_`
 // key is skipped before any verdict.
 func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 	if base, critical := criticalRowBase(key); critical {
 		// One reader of a `<base>_critical` key on the output plane:
-		// resolveCriticalRows, over a valued base (#4173: a root
+		// resolveCriticalRows, over a valued base (a root
 		// `defaults:` that values the `_critical` key itself gives that
 		// phase its default; resolveBaseRows no longer walks it).
 		return criticalBaseValued(cfg, base)
 	}
 	if isDimensionalKey(key) {
-		// resolveDimensionalRows' entry condition (ADR-038 §11, #3475):
+		// resolveDimensionalRows' entry condition (ADR-038 §11):
 		// every label of the key declared under `dimensions:` for its base.
 		return dimensionDeclared(key, cfg.Dimensions)
 	}
 	if declaredAnywhere(cfg, key) {
 		return true
 	}
-	// ⛔ CANONICALIZE BEFORE GIVING UP. `Resolve` runs
-	// `canonicalizeDefaults`/`canonicalizeOverrides` before any row is built,
-	// so a subtree key written with a retired spelling emits under its
+	// ⛔ CANONICALIZE BEFORE GIVING UP. The decode keys the defaults and the
+	// overrides canonically before `Resolve` builds any row, so a subtree key written with a retired spelling emits under its
 	// canonical name. Measured: with `mysql_threads_running` as a root default
 	// and the retired spelling carrying 42 inherited from a subtree, a tenant authoring
 	// `mysql_cpu` emitted 42 on both the canonical and the legacy twin while
@@ -558,26 +556,25 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 // Getting that wrong is #1911's shape one directory down — two mechanisms
 // enumerating one key space with different predicates.
 //
-// ⛔ A `_critical` KEY IS NOT ANSWERED HERE (#3378): resolveCriticalRows'
+// ⛔ A `_critical` KEY IS NOT ANSWERED HERE: resolveCriticalRows'
 // entry condition is not the suffix but `defaults[base]` — a base the root
 // `defaults:` holds a value for — and keyCanReachTheOutputPlane asks exactly
 // that (criticalBaseValued) before this function — the one reader of such a
-// key since #4173 (resolveBaseRows no longer walks a root-valued
-// `_critical`). This arm used to pass every
-// `_critical` on the suffix alone, on the ground that the resolver WARNs when
-// the base is missing; but that WARN is a log line on every scrape, while a
-// subtree value written into the tenant's map then reached no row and no
-// report — `x_critical` in a subtree with `x` only in `optional_overrides:`
-// (or nowhere at the root) was served by nothing and named by nothing. Asking
+// key (resolveBaseRows does not walk a root-valued
+// `_critical`). Passing every `_critical` on the suffix alone is not enough,
+// even though the resolver WARNs when the base is missing: that WARN is a log
+// line on every scrape, while a subtree value written into the tenant's map
+// would reach no row and no report — `x_critical` in a subtree with `x` only
+// in `optional_overrides:` (or nowhere at the root) would be served by
+// nothing and named by nothing. Asking
 // the resolver's own condition makes it the overlay's unreachable value
 // (subtree_default_undeliverable, the exporter's ERROR and gauge), and keeps
 // the common case — the base IS a root default — delivered.
 //
 // ⛔ A DIMENSIONAL KEY IS NOT ANSWERED HERE EITHER (ADR-038 §11): its
-// resolver serves it only when the platform names its base
-// (dimensionalBaseNamed), and keyCanReachTheOutputPlane asks that before
-// this function. It used to pass unconditionally, when the resolver served
-// a dimensional key whatever its base. An unparseable label set still WARNs
+// resolver serves it only when the platform declares its labels for its
+// base (dimensionDeclared), and keyCanReachTheOutputPlane asks that before
+// this function. An unparseable label set still WARNs
 // on its own.
 //
 // The exclusions below are not invented here. They are copied from what
@@ -585,7 +582,7 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 // predicate models those two functions, so where they refuse a key it must
 // not claim they will read it.
 //
-// ⛔ NO RESERVED-KEY ARM (#3341). The `_state_<declared filter>`,
+// ⛔ NO RESERVED-KEY ARM. The `_state_<declared filter>`,
 // `_silent_mode` and `_severity_dedup` arms answered for keys
 // ResolveStateFiltersAt / ResolveSilentModesAt / ResolveSeverityDedup read
 // from the tenant's map; a subtree no longer hands any of them down
@@ -596,11 +593,11 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 
 // criticalBaseValued is resolveCriticalRows' entry condition for a critical
 // key with base base (criticalRowBase), asked of the config the resolver will
-// read: the canonical root defaults (canonicalizeDefaults) hold base. Both
-// #1231 directions, as declaredAnywhere's legacy arm: the subtree may spell
-// the key either way (the resolver canonicalizes the override map first), and
-// the root may still hold the retired spelling of the base (it canonicalizes
-// the defaults too). Existence only, as the resolver asks it: a root value
+// read: the canonical root defaults (keyed canonically by the decode) hold
+// base. Both #1231 directions, as declaredAnywhere's legacy arm: the subtree
+// may spell the key either way (the override map is keyed canonically too),
+// and the root may still hold the retired spelling of the base (the decode
+// folds it). Existence only, as the resolver asks it: a root value
 // the decode refused (a NaN there, RefusedRootDefaults) still passes the
 // lookup.
 func criticalBaseValued(cfg *ThresholdConfig, base string) bool {
@@ -608,8 +605,8 @@ func criticalBaseValued(cfg *ThresholdConfig, base string) bool {
 }
 
 // rootDefaultsHold reports whether the root defaults the resolver walks hold
-// key under either #1231 spelling — cfg.Defaults is keyed canonically (the
-// decode folds a retired spelling, #4253), so by its canonical key.
+// key under either spelling — cfg.Defaults is keyed canonically (the
+// decode folds a retired spelling), so by its canonical key.
 func rootDefaultsHold(cfg *ThresholdConfig, key string) bool {
 	canon, _ := canonicalKeyFor(key)
 	_, ok := cfg.Defaults[canon]
@@ -625,8 +622,8 @@ func reservedShapeWins(key string) bool {
 		IsRoutingLayerKey(key)
 }
 
-// dimensionsNameBase reports whether key (any #1231 spelling) is a base the
-// root `dimensions:` names (#3046): a family head, whose `disable`
+// dimensionsNameBase reports whether key (any spelling) is a base the
+// root `dimensions:` names: a family head, whose `disable`
 // resolveDimensionalRows reads through familyHeadOff, though no `defaults:`
 // value or `optional_overrides:` entry declares it. A `_` key and a
 // `<base>_critical` name (DimensionBaseRefused) are none.
@@ -667,8 +664,7 @@ func declaredAnywhere(cfg *ThresholdConfig, key string) bool {
 	//
 	// ⚠️ RESERVED KEYS ARE NOT GATED — resolveDeclaredRows is not their
 	// consumer; they keep the pre-#2707 rule. The only reserved keys the
-	// overlay still asks about are the routing keys (subtreeReservedUnsupported,
-	// #3341).
+	// overlay still asks about are the routing keys (subtreeReservedUnsupported).
 	//
 	// The gate is on `key`, the spelling resolveDeclaredRows sees: the
 	// declared set is canonicalized, so it gates the legacy listing below
@@ -685,7 +681,7 @@ func declaredAnywhere(cfg *ThresholdConfig, key string) bool {
 	// It does not cover the other, more common transition state: the ROOT
 	// still uses the retired spelling and the subtree has already moved to
 	// the canonical one — the very spelling the rename NOTICE tells authors
-	// to switch to. `resolveBaseRows` walks `canonicalizeDefaults(c.Defaults)`,
+	// to switch to. `resolveBaseRows` walks `c.Defaults`, keyed canonically by the decode,
 	// so the root's legacy default is already canonical by the time rows are
 	// built and the subtree's key DOES reach the plane. Measured with
 	// the retired spelling as the only root default: a tenant AUTHORING
@@ -702,7 +698,7 @@ func declaredAnywhere(cfg *ThresholdConfig, key string) bool {
 	// reads a live `key: value` pair anywhere in the repo, comments included,
 	// and it is right to — the exemption belongs to the one test file that
 	// needs the fixture, not to prose.
-	// cfg.Defaults is canonical (#4253); `optional_overrides:` is a list of
+	// cfg.Defaults is canonical; `optional_overrides:` is a list of
 	// names as written, so a retired one is matched here.
 	if legacy, aliased := legacySpellingFor(key); aliased {
 		for _, d := range cfg.OptionalOverrides {
@@ -729,7 +725,7 @@ func optionalOverridesCanDeclare(key string) bool {
 // undeliverableThresholds splits the build's unreachable set — every key a
 // tenant inherits from a subtree `_defaults.yaml` that nothing on the output
 // plane iterates (keyCanReachTheOutputPlane) — into the two answers a reader
-// gets (#1976, #3379). BuildFlatConfig is its only caller: the build stores
+// gets. BuildFlatConfig is its only caller: the build stores
 // both as FlatBuild.Undeliverable and FlatBuild.DisabledUndeclared, and every
 // reader takes them from there — the exporter's ERROR and
 // da_config_subtree_undeliverable_tenants, LoadReport.Undeliverable,
@@ -757,18 +753,17 @@ func optionalOverridesCanDeclare(key string) bool {
 //     conflicting threshold row (measured: a root `_namespaces: 1` grows a
 //     user_threshold row, a root `_metadata` makes served-values fail), and
 //     declaring it in `optional_overrides:` silences the verdict while the
-//     subtree value still does not take effect (measured, before #3295,
-//     with a scheduled `_state_maintenance`). Since #3341 the overlay does
+//     subtree value still does not take effect. The overlay does
 //     not carry a reserved key at all (subtreeReservedUnsupported), so the
 //     only ones that still reach this set are the routing keys
 //     (`_routing_bogus: 5`): the route generator's checks own them
 //     (`--validate --strict`), so neither da-guard nor the exporter reports
-//     them (#3379).
+//     them.
 //  2. baseRowsSkipKey(k) — the keys resolveBaseRows itself never turns into a
-//     row: every `_` key (#3045), whether declared or not — `_silent_bogus`,
+//     row: every `_` key, whether declared or not — `_silent_bogus`,
 //     `_myth2` or `_namespaces` declared at the root still serves nothing, so
-//     the advice cannot help. Reported by subtreeReservedKeys instead
-//     (#2388); like 1, the overlay no longer carries them (#3341), so a
+//     the advice cannot help. Reported by subtreeReservedKeys instead;
+//     like 1, the overlay no longer carries them, so a
 //     subtree `_myth: 5` never reaches this set.
 //  3. disabledEverywhere(v) — a key the subtree switches OFF (isDisabled, the
 //     resolver's own disable test, on the default and every window). /metrics
@@ -805,7 +800,7 @@ func undeliverableThresholds(byTenant map[string]map[string]ScheduledValue) (und
 }
 
 // subtreeDefaultsRefusedKey reports whether k is a key a subtree
-// `_defaults.yaml` is not meant to carry in its defaults (#2388): a reserved
+// `_defaults.yaml` is not meant to carry in its defaults: a reserved
 // key (IsReservedKey) or one resolveBaseRows never turns into a row
 // (baseRowsSkipKey). The one definition both reports use: #1976's
 // undeliverableThresholds leaves these keys out (declaring them at the root
@@ -816,7 +811,7 @@ func subtreeDefaultsRefusedKey(k string) bool {
 }
 
 // subtreeReservedUnsupported reports whether a subtree `_defaults.yaml` does
-// not carry k (#2388, #3341): subtreeDefaultsRefusedKey less the routing keys
+// not carry k: subtreeDefaultsRefusedKey less the routing keys
 // (IsRoutingKey: `_routing`, `_routing_<…>`), which the route generator's
 // checks own (see subtreeReservedKeys). The one definition the overlay
 // (applySubtreeDefaults: never written), the walker's reported view
@@ -838,8 +833,8 @@ type SubtreeReservedWrite struct {
 // subtreeReservedKeys is, per tenant, the subtreeReservedUnsupported keys a
 // SUBTREE level of its defaults chain writes: tenantID → key → each subtree
 // defaults file writing it with its value, in chain order (root-first). nil
-// when there is none (#2388). da-guard reports each as the error
-// subtree_default_reserved_key; the exporter applies none of them (#3341).
+// when there is none. da-guard reports each as the error
+// subtree_default_reserved_key; the exporter applies none of them.
 //
 // Same inputs and the same "is this the root's file" test as
 // applySubtreeDefaults (the conf.d root `_defaults.yaml` is skipped by path),
@@ -855,7 +850,7 @@ type SubtreeReservedWrite struct {
 // routing_in_unread_location (an error), `_routing_enforced` below the root
 // is routing_enforced_below_root (an error), and a top-level
 // `_routing_defaults` in a subtree `_defaults.yaml` with no `defaults:`
-// wrapper is the route generator's documented spelling (#2326) — which
+// wrapper is the route generator's documented spelling — which
 // `parsed` holds too, because the merge then reads the whole document.
 // Listing them here would repeat an error, or report a valid file. A key
 // under the `_routing` reserved prefix that is NOT a routing key
@@ -872,7 +867,7 @@ type SubtreeReservedWrite struct {
 // defaults level writes nothing, so a null reserved key is treated as not
 // written. A shallower level writing the same key non-null is still listed.
 // "Writes nothing" is subtreeLevelRead's: a schedule whose `default:` is
-// null is a null too (#2708, #3295).
+// null is a null too.
 //
 // ⚠️ The `_custom_alerts` (and any other guard.TopLevelReadElsewhere) key at
 // the TOP level of an unwrapped subtree file is listed here — `parsed` cannot
@@ -1038,7 +1033,7 @@ func scheduledValueFromRaw(raw any) (ScheduledValue, bool) {
 // floatsInTheGrammar is raw with every float yaml.v3 would write outside the
 // grammar of a threshold number replaced by the text of the same number that
 // is in it (thresholdNumberText) — in the scalar and anywhere in a scheduled
-// form (`default:`, a window's `value:`) alike (#3457).
+// form (`default:`, a window's `value:`) alike.
 //
 // yaml.v3 writes a float in strconv's 'g' form, which spells some finite
 // numbers with more digits than a threshold number may have:
@@ -1090,7 +1085,7 @@ func floatsInTheGrammar(raw any) any {
 // to parse them — so nothing is lost by leaving them where they already work.
 //
 // ⚠️ Reserved keys other than the routing keys never get here: a subtree
-// does not carry them (subtreeReservedUnsupported, #3341).
+// does not carry them (subtreeReservedUnsupported).
 // ⛔⛔ THE ADMISSION RULE IS DELIBERATELY LOOSER THAN `defaults:`'s OWN TYPE,
 // AND THIS IS THE SPEC FOR WHY.
 //
@@ -1149,8 +1144,8 @@ func floatsInTheGrammar(raw any) any {
 // ⚠️ THE COST, STATED. Because the admitted domain is wider than the source
 // block's declared type, this function can admit key/value pairs that a ROOT
 // `_defaults.yaml` could not legally contain — which is why the reachability
-// gate below had to adjudicate reserved-key shapes, until #3341 stopped
-// handing those down. Every "silent shape"
+// gate below would otherwise have to adjudicate reserved-key shapes; the
+// overlay does not hand those down. Every "silent shape"
 // found by the #1569 sweeps is downstream of this coercion, not of any one
 // predicate. Narrowing the coercion is a real option and was considered; it was
 // not taken because it would break `"disable"` inheritance and the ADR-017
@@ -1182,7 +1177,7 @@ func isThresholdShaped(sv ScheduledValue) bool {
 	// NOT introduced here (the tenant-authored control behaves identically, so
 	// the overlay adds no divergence of its own) and fixing it means changing
 	// `ScheduledValue.UnmarshalYAML`, which is a wider blast radius than this
-	// PR. Recorded rather than fixed. (#1569, prompted by re-measuring a stale
+	// PR. Recorded rather than fixed. (prompted by re-measuring a stale
 	// CodeRabbit note that claimed the `default: ""` + windows shape was
 	// dropped — that one is fixed and emits 90.)
 	for _, window := range sv.Overrides {
@@ -1204,8 +1199,8 @@ func thresholdScalar(value string) bool {
 		return true
 	}
 	// `value:severity` is the inline-severity form resolveBaseRows accepts —
-	// read by the same function, so a severity it refuses (#3071), a
-	// non-finite number (#3140) and `disable:<severity>` (#3141) are refused
+	// read by the same function, so a severity it refuses, a
+	// non-finite number and `disable:<severity>` are refused
 	// here too.
 	_, _, ok := parseThresholdValue(raw)
 	return ok

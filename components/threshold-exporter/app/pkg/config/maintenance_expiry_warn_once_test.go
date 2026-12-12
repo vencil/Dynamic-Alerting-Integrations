@@ -1,6 +1,6 @@
 package config
 
-// #2426: ResolveMaintenanceExpiriesAfterStateFiltersAt stays quiet about the
+// ResolveMaintenanceExpiriesAfterStateFiltersAt stays quiet about the
 // _state_maintenance WARNs exactly when the scrape's ResolveStateFiltersAt
 // (through OperationalStatesAt) has already logged them. That rests on an
 // invariant the code only states in a comment — with `state_filters.maintenance`

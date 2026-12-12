@@ -1,7 +1,7 @@
 package main
 
 // threshold-values: how the exporter reads each of a list of threshold value
-// texts, as JSON (#3267), for the unit-sanity lint — so that lint judges the
+// texts, as JSON, for the unit-sanity lint — so that lint judges the
 // number the exporter reads instead of reading the text with a Python copy
 // of the exporter's grammar.
 //

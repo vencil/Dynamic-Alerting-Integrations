@@ -1,6 +1,6 @@
 package config
 
-// retired_threshold_keys.go — threshold keys retired from the contract (#3829).
+// retired_threshold_keys.go — threshold keys retired from the contract.
 //
 // A retired threshold key is one no rule pack reads any more, recorded in the
 // threshold registry's `retired_keys:` section (rule-packs/threshold-registry.yaml)

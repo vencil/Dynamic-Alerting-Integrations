@@ -1,7 +1,7 @@
 package main
 
 // config_broken_tenant_file_reload_test.go — #1980 (owner ruling D4 P1) and
-// #2022: a tenant file that breaks (a syntax error, a tenant body of the
+// A tenant file that breaks (a syntax error, a tenant body of the
 // wrong type), becomes unreadable, or breaks and is then deleted drops every
 // tenant it declared, on EVERY reload path — the flat tree's incremental
 // reload (incrementalLoadFrom → config.PatchTenants), the hierarchical reload, and a
@@ -98,12 +98,12 @@ var brokenFileCases = []struct {
 	{"syntax error", []brokenFileStep{writeA("tenants:\n  acme: [1\n")}, "zeta=critical", true},
 	{"tenant body is a scalar", []brokenFileStep{writeA("tenants:\n  acme: 5\n")}, "zeta=critical", true},
 	{"replaced by a directory (unreadable as a file)", []brokenFileStep{replaceAWithDir}, "zeta=critical", false},
-	// #2022: broken on one reload, deleted on the next.
+	// Broken on one reload, deleted on the next.
 	{"broken then deleted (#2022)", []brokenFileStep{writeA("tenants:\n  acme: [1\n"), removeA}, "zeta=critical", false},
 	// The broken file's tenant is taken over by another file in the same
 	// reload: dropping it unconditionally would be wrong (fresh Load serves it).
 	{"broken while moved to another file", []brokenFileStep{brokenFileMovedTo}, "acme=critical,zeta=critical", true},
-	// #2913: a non-scalar key beside a merge key `<<` made yaml.v3's typed
+	// A non-scalar key beside a merge key `<<` made yaml.v3's typed
 	// decode panic (hash of unhashable type), taking the reload — and the
 	// exporter — down. It is an ordinary parse failure now.
 	{"non-scalar key beside a merge of an alias (#2913)",

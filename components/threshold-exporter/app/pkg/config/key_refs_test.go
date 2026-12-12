@@ -1,6 +1,6 @@
 package config
 
-// key_refs_test.go — PlatformKeyFor and KeyRefs (#1822).
+// key_refs_test.go — PlatformKeyFor and KeyRefs.
 
 import (
 	"path/filepath"
@@ -23,7 +23,7 @@ func TestPlatformKeyFor(t *testing.T) {
 		{"mysql_threads_running_critical", "mysql_threads_running", true},
 		{`mysql_cpu{db="a"}`, "mysql_threads_running", true},
 		{`mysql_cpu{db='a', z = "b"}`, "mysql_threads_running", true},
-		// #3556: a `_critical` tier with dimensions belongs to its base, in
+		// A `_critical` tier with dimensions belongs to its base, in
 		// either spelling.
 		{`mysql_cpu_critical{db="a"}`, "mysql_threads_running", true},
 		{`mysql_threads_running_critical{db="a"}`, "mysql_threads_running", true},

@@ -1,6 +1,6 @@
 package config
 
-// Reserved values judged where they are written (#3591, ADR-038 decision
+// Reserved values judged where they are written (ADR-038 decision
 // 10): the shared key verdict's reading of the values the exporter does not
 // read.
 //
@@ -45,7 +45,7 @@ type LayerValueProblem struct {
 	// Problem: the reader's tenant-free reason (CheckReservedValue, or
 	// unknownProfileProblem for `_profile`).
 	//
-	// ⛔ CONSTANTS ONLY (#3703). It is the key verdict's `reason`, which the
+	// ⛔ CONSTANTS ONLY. It is the key verdict's `reason`, which the
 	// CI readers print as it is (the route generator's `--validate` and
 	// `--findings-json`, validate-config): a sentence built from the
 	// platform's own words, an index or a count — never the value, a field
@@ -56,19 +56,19 @@ type LayerValueProblem struct {
 	Problem string
 	// Value: the value as the file wrote it (its `default` for a schedule,
 	// a list or mapping as the decode re-serialised it), for a reader that
-	// shows the value apart from Problem's own quoting of it (#3621).
+	// shows the value apart from Problem's own quoting of it.
 	Value string
 	// Reading: the value as the reader reads it (ValueReading) — two values
 	// whose readings are equal are the same unread value, so a write that
 	// swaps one unread value for another makes a new one (the Ratchet's
 	// rule, readAlike).
 	Reading string
-	// Schedule (#3834): the problem is not the value but the schedule it is
-	// written with (scheduledReserved, #3269) — LayerScheduleProblems'.
+	// Schedule: the problem is not the value but the schedule it is
+	// written with (scheduledReserved) — LayerScheduleProblems'.
 	// Reading is then the schedule as written (ScheduleReading), not a
 	// reader's reading of the `default`.
 	Schedule bool
-	// EveryLayer (#4097): the problem is an error in whichever layer writes
+	// EveryLayer: the problem is an error in whichever layer writes
 	// it, not only in a tenant file (valueCheck.everyLayer): an
 	// `_expected_exporters` the exporter does not read, a `_metadata` that
 	// still writes the removed `db_type`.
@@ -97,7 +97,7 @@ func LayerValueProblems(scan *TreeScan, built *FlatBuild) []LayerValueProblem {
 		for key, sv := range values {
 			p := layerValueProblem(layer, key, sv, values, profiles)
 			if canon, read := checkReaderReadsIn(layer, key, values); p == "" && read && canon == partitionOwnersKey {
-				// #4391: each entry's tenant against the tree's tenants (the
+				// Each entry's tenant against the tree's tenants (the
 				// key is read in a tenant's own layers only — a profile is
 				// not_read_in_profile, ADR-040 — so owner is a tenant).
 				if known == nil {
@@ -120,7 +120,7 @@ func LayerValueProblems(scan *TreeScan, built *FlatBuild) []LayerValueProblem {
 	return out
 }
 
-// LayerScheduleProblems (#3834) is every reserved value of built's files
+// LayerScheduleProblems is every reserved value of built's files
 // written with a schedule its readers ignore (scheduledReserved, #3269:
 // they read the `default` alone), in the file and layer that writes it —
 // LayerValueProblems' files and layers, sorted alike. A key judged is one
@@ -238,8 +238,8 @@ func ValueReading(k string, sv ScheduledValue) string {
 }
 
 // checkReaderReadsIn reports whether the reader key's value check belongs
-// to (valueReader: the exporter, unless the check is another reader's,
-// #4358) reads reserved key key,
+// to (valueReader: the exporter, unless the check is another reader's)
+// reads reserved key key,
 // written in layer beside the other keys of its map (values), and its
 // canonical spelling: not for a threshold key, a key the registry declares
 // no exporter reader for in layer, or a deprecated spelling its canonical

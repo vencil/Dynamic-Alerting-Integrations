@@ -1,14 +1,14 @@
 package main
 
 // parse_failed_contract_test.go — exit 3 is defined by the exporter, not by
-// da-guard (#2179).
+// da-guard.
 //
 // The contract (docs/cli-reference.md §guard): da-guard exits 3 and names
 // exactly the files the exporter's own load drops — config.LoadDirAt's
 // parseFailed — plus the files da-guard itself cannot decode, restricted to
 // the files that bear on --scope. A file only the route generator refuses (a
-// key it counts twice that yaml.v3 lets through, #2295) is no longer in it:
-// since ADR-036 step 3 (#2905) that file is undetermined evidence (exit 4,
+// key it counts twice that yaml.v3 lets through) is no longer in it:
+// since ADR-036 step 3 that file is undetermined evidence (exit 4,
 // generator_duplicates_test.go), not exit 3. Both halves are derived here independently
 // of da-guard's output (LoadDirAt; the untyped yaml decode its chain merge
 // uses), so a guard that starts judging "broken" on its own (another decode,
@@ -75,7 +75,7 @@ func contractCases() map[string]map[string]string {
 		"N1_nested_defaults_type":   base(map[string]string{"db/_defaults.yaml": "defaults:\n  mem: abc\n  disk: 50\n"}),
 		"N2_nested_defaults_syntax": base(map[string]string{"db/_defaults.yaml": "defaults:\n  mem: [90\n"}),
 		"N3_nested_defaults_dupkey": base(map[string]string{"db/_defaults.yaml": "defaults:\n  mem: 90\n  mem: 91\n"}),
-		// #2439: a tag the untyped decode refuses. The nested carrier is read
+		// A tag the untyped decode refuses. The nested carrier is read
 		// (dropped); a nested file the exporter never reads is not, unless
 		// the parser itself refuses it.
 		"N4_nested_defaults_tag": base(map[string]string{"db/_defaults.yaml": "defaults:\n  mem: 90\nnote: !!null x\n"}),
@@ -93,12 +93,12 @@ func contractCases() map[string]map[string]string {
 		"T4_tenant_value_type": base(map[string]string{"db/tenant-b.yaml": "tenants:\n  tenant-b:\n    mem:\n      a: [1]\n"}),
 
 		// The exporter keeps these (unknown top-level field; parseFailed is
-		// empty) but da-guard's untyped decode rejects the repeated key (#2179).
+		// empty) but da-guard's untyped decode rejects the repeated key.
 		"U1_tenant_dupkey_unknown_field":        base(map[string]string{"tenant-a.yaml": tenantA + "extra: {k: 1, k: 2}\n"}),
 		"U2_root_defaults_dupkey_unknown_field": base(map[string]string{"_defaults.yaml": goodDefaults + "extra: {k: 1, k: 2}\n"}),
 
 		// yaml.v3 keeps these (an alias key beside its anchor is not a repeat
-		// to it); the route generator refuses each file whole (#2295).
+		// to it); the route generator refuses each file whole.
 		"G1_tenant_alias_dupkey":           base(map[string]string{"db/tenant-b.yaml": "tenants:\n  tenant-b:\n    &m mem : \"60\"\n    *m : \"61\"\n"}),
 		"G2_root_defaults_alias_dupkey":    base(map[string]string{"_defaults.yaml": "defaults:\n  &c cpu : 70\n  *c : 75\n  mem: 80\n"}),
 		"G3_nested_defaults_alias_dupkey":  base(map[string]string{"db/_defaults.yaml": "defaults:\n  &m mem : 90\n  *m : 91\n"}),
@@ -107,7 +107,7 @@ func contractCases() map[string]map[string]string {
 		"G6_domain_policy_alias_dupkey":    base(map[string]string{"_domain_policy.yaml": "domain_policies:\n  &d d1 :\n    tenants: [tenant-a]\n  *d :\n    tenants: [tenant-a]\n"}),
 		"G7_tenant_merge_override_control": base(map[string]string{"tenant-a.yaml": "base: &b\n  cpu: \"70\"\ntenants:\n  tenant-a:\n    <<: *b\n    cpu: \"80\"\n"}),
 	}
-	// ADR-036 step 6 (#3206): the shapes the exporter read before it and
+	// ADR-036 step 6: the shapes the exporter read before it and
 	// drops since, because parse-tree refuses them (parseTreeDropped pins
 	// which file each one drops, independently of LoadDirAt).
 	for name, c := range parseTreeDropped {
@@ -320,7 +320,7 @@ func TestExitThree_RootDefaultsTypeError_IsNeverSafe(t *testing.T) {
 	}
 }
 
-// -h / --help print the usage and exit 0 (#2179: they printed nothing).
+// -h / --help print the usage and exit 0 (they printed nothing).
 func TestRun_HelpPrintsUsage(t *testing.T) {
 	t.Parallel()
 	for _, arg := range []string{"-h", "--help", "-help"} {

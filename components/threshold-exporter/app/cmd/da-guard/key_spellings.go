@@ -1,7 +1,7 @@
 package main
 
 // key-spellings: every #1231 spelling of each of a list of tenant-config
-// keys, as JSON (#3556), so a Python reader that compares keys across
+// keys, as JSON, so a Python reader that compares keys across
 // spellings (Policy-as-Code, diagnose, backtest-threshold,
 // threshold-recommend) asks the exporter's rule instead of keeping a copy.
 //

@@ -1,6 +1,6 @@
 package main
 
-// root_null_undeclared_test.go — #2518: a threshold the conf.d root
+// root_null_undeclared_test.go — a threshold the conf.d root
 // `_defaults.yaml` writes as null is no write, so the root does not declare
 // it and a tenant's own value for it is not served (before #2518 the null
 // was a 0 that declared the key, and the tenant's value WAS served).
@@ -36,7 +36,7 @@ const rootNullDefaults = "defaults:\n  mysql_connections: null\n  mysql_slow_que
 
 // reportedFinding is one finding of a da-guard JSON report as any reader of
 // the report decodes it: the kind is a string. findingkind.Kind has no
-// decoder on purpose (#2904: no string becomes a Kind), so a test that reads
+// decoder on purpose (no string becomes a Kind), so a test that reads
 // the report compares f.Kind with findingkind.FindingXxx.String().
 type reportedFinding struct {
 	Severity guard.Severity `json:"severity"`
@@ -163,7 +163,7 @@ func TestGuard_RootNullOneFindingPerCause(t *testing.T) {
 			"_defaults.yaml": rootNullDefaults,
 			"tx.yaml":        "tenants:\n  tx:\n    mysql_connections: disable\n",
 		}, findingkind.Kind{}, "", ""},
-		// #4163: a root null is no write, so a key of the built-in layer
+		// A root null is no write, so a key of the built-in layer
 		// keeps the layer's value — off for the alias pair — and the
 		// tenant's value is read: nothing for the root null to cause.
 		{"root legacy null, tenant canonical", map[string]string{
@@ -187,8 +187,8 @@ func TestGuard_RootNullOneFindingPerCause(t *testing.T) {
 	}
 }
 
-// The critical tier (#2518): a tenant-side `<base>_critical` is served as
-// <base>'s critical row only when the root defaults hold <base>. #4163: the
+// The critical tier: a tenant-side `<base>_critical` is served as
+// <base>'s critical row only when the root defaults hold <base>. The
 // built-in layer values the alias pair's base off, so whatever the root
 // writes for it — a number, null (no write), nothing, a listing under
 // optional_overrides — the critical row is served and no root null is the
@@ -294,7 +294,7 @@ func TestGuard_RootNullCriticalFixServesTheRow(t *testing.T) {
 
 // The message quotes what the root file holds (blind review B2): it names
 // the root's spelling, so a grep of the root for the quoted text finds it.
-// #4163: the one alias pair is a key of the built-in layer, so a root null of
+// The one alias pair is a key of the built-in layer, so a root null of
 // either spelling is no cause (the layer values it off and the tenant's value
 // is read) and no message names "the other spelling" any more; the
 // same-spelling message is kept on a key outside the layer.
@@ -324,10 +324,10 @@ func TestGuard_RootNullMessageNamesTheRootSpelling(t *testing.T) {
 }
 
 // A `_` key the reserved-key registry does not list (`_myth`) is served in
-// no layer (#3045), so no root declaration is a fix for it and
+// no layer, so no root declaration is a fix for it and
 // root_default_null_undeclared — whose advice is a declaration — does not
 // name it: not with the root null listed under optional_overrides: (whose
-// reader, resolveDeclaredRows, skips every `_` key, #2707), and not with a
+// reader, resolveDeclaredRows, skips every `_` key), and not with a
 // root number either, which before #3045 served the tenant's 50. The
 // tenant's 50 stays in `unserved`, unregistered. The non-`_` control — the
 // same listing serving the tenant's value with no finding — is

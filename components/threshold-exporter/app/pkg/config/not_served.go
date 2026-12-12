@@ -1,7 +1,7 @@
 package config
 
 // not_served: which keys of an effective config /metrics does not serve as
-// written, and why (#2296).
+// written, and why.
 //
 // /effective (ResolveEffective, EffectiveTree) is the WRITTEN view: every
 // layer's value as the author wrote it, laid per threshold (effectiveView).
@@ -25,12 +25,12 @@ package config
 //     (not threshold-shaped) and the tenant keeps a shallower one
 //     (FlatBuild.RejectedChainValues, less the keys the tenant sets itself:
 //     FlatBuild.rejectedTenantSets); or a subtree level writes a reserved
-//     key a subtree does not carry (subtreeReservedUnsupported, #3341) and
+//     key a subtree does not carry (subtreeReservedUnsupported) and
 //     the tenant side sets none — not shown in the effective config, since
 //     neither it nor /metrics lays that value (withNotCarried; the other
 //     such entry is profile_not_filled).
 //   - value_unparsed: resolveBaseRows cannot parse the tenant's value (a
-//     non-finite number included, #3140; `disable:<severity>` too, #3141) and
+//     non-finite number included, #3140; `disable:<severity>` too) and
 //     serves the platform default instead (rejectRecorder).
 //   - value_unparsed_dropped: the critical / dimensional / declared phase
 //     cannot parse the value and serves no row for it — and so does the base
@@ -38,18 +38,18 @@ package config
 //     default to fall back to (rejectRecorder).
 //   - window_invalid: a `window:` of the value's schedule is one
 //     parseTimeWindow refuses — the window the resolver WARNs about and
-//     matches at no minute (#2065; rejectRecorder, at the phases' resolveValue
+//     matches at no minute (rejectRecorder, at the phases' resolveValue
 //     call, the read that WARNs).
-//   - undeliverable: a subtree key the output plane never iterates (#1976,
-//     FlatBuild.Undeliverable, undeliverableThresholds' filter).
-//   - root_null_undeclared: the root writes the key as null (#2518,
-//     FlatBuild.RootNullUndeclared).
+//   - undeliverable: a subtree key the output plane never iterates
+//     (FlatBuild.Undeliverable, undeliverableThresholds' filter).
+//   - root_null_undeclared: the root writes the key as null
+//     (FlatBuild.RootNullUndeclared).
 //   - root_default_refused: the root `defaults:` writes the key as a value
-//     the root decode refuses (#3250, readRootDefault: `0x1F`, `abc`,
+//     the root decode refuses (readRootDefault: `0x1F`, `abc`,
 //     `.nan`), so the resolver serves no default row for it
 //     (ThresholdConfig.RefusedRootDefaults).
 //   - root_defaults_reserved: the root `defaults:` writes a `_` key the
-//     registry lists (#3250). The root decode reads that mapping for
+//     registry lists. The root decode reads that mapping for
 //     thresholds only and no row phase reads a `_` key (baseRowsSkipKey), so
 //     no tenant gets it (ThresholdConfig.ReservedRootDefaults); a subtree
 //     level, a platform entry or a profile hands such a key to the tenant's
@@ -59,8 +59,8 @@ package config
 //     (normalizeKeys, #2031; keyed by the losing spelling as written).
 //   - unregistered: a `_` key the reserved-key registry does not list
 //     (IsUnregisteredUnderscoreKey): nothing reads it, and no row phase
-//     reads any `_` key (baseRowsSkipKey, #3045).
-//   - unconsumed (#3378): a threshold key of the tenant's built map that no
+//     reads any `_` key (baseRowsSkipKey).
+//   - unconsumed: a threshold key of the tenant's built map that no
 //     row phase reads (rejectRecorder: each phase claims the keys it reads,
 //     and resolveAtWithStats records the rest once the tenant's phases have
 //     run — noteUnclaimed). Two sources reach it: a flat key the root
@@ -87,9 +87,9 @@ package config
 //     in a profile or a platform file — and #3016 leaves the key-name
 //     judgement with that verdict alone; a second, uniform error here would
 //     contradict it for the profile and platform layers.
-//   - profile_not_filled (#3395): the tenant's profile writes a key the
+//   - profile_not_filled: the tenant's profile writes a key the
 //     root declares without a platform value (`optional_overrides:` only),
-//     and profileFill skips it (#1189: a profile may not arm the declared
+//     and profileFill skips it (a profile may not arm the declared
 //     tier) — the decision ApplyProfiles WARNs about on /metrics, recorded
 //     at the same profileFill's onDeclared on the walker plane
 //     (PlatformProfiles.expand). Named with the profile file and only when
@@ -104,10 +104,10 @@ package config
 //     ⛔ Like unconsumed, NOT one of the reasons ValueNotServedAsWritten
 //     selects: not da-guard's value_not_served, not the exporter's
 //     da_config_values_not_served. How severe it is belongs to ADR-038's
-//     shared verdict (#3394), not a uniform error here
+//     shared verdict, not a uniform error here
 //     (TestValueNotServedAsWritten_NotProfileNotFilled pins it).
 //
-//   - base_disabled (#3046): the critical / dimensional phase reads a
+//   - base_disabled: the critical / dimensional phase reads a
 //     `<base>_critical` or `<base>{…}` key of the tenant's map and serves
 //     no row for it because the tenant switches its base off
 //     (familyHeadOff: `<base>: disable`, wherever the merge took it from)
@@ -125,7 +125,7 @@ package config
 //
 // The effective side only answers WHOSE value the effective config shows
 // (keySources, the winning layer and file) and looks that up in the tables
-// above. A #1231 retired spelling is not a reason: /metrics serves it under
+// above. A retired spelling is not a reason: /metrics serves it under
 // the canonical spelling (`da-guard key-spellings` maps one to the other).
 
 import (
@@ -148,30 +148,30 @@ const (
 	NotServedWindowInvalid         = "window_invalid"
 	NotServedUndeliverable         = "undeliverable"
 	NotServedRootNullUndeclared    = "root_null_undeclared"
-	// NotServedRootDefaultRefused (#3250): the root `defaults:` value is one
+	// NotServedRootDefaultRefused: the root `defaults:` value is one
 	// the root decode refuses; the resolver serves no default row for it.
 	NotServedRootDefaultRefused = "root_default_refused"
-	// NotServedRootDefaultsReserved (#3250): a registered `_` key under the
+	// NotServedRootDefaultsReserved: a registered `_` key under the
 	// root `defaults:`, which reaches no tenant.
 	NotServedRootDefaultsReserved = "root_defaults_reserved"
-	// NotServedSpellingDuplicate (#2031): one layer — one file's map —
+	// NotServedSpellingDuplicate: one layer — one file's map —
 	// writes a threshold under two spellings (two spellings of one
-	// dimensional key, or both #1231 spellings); /metrics serves one of them
+	// dimensional key, or both spellings); /metrics serves one of them
 	// (keySpellings.dups).
 	NotServedSpellingDuplicate = "spelling_duplicate"
-	// NotServedUnregistered (#3045): a `_` key the reserved-key registry does
+	// NotServedUnregistered: a `_` key the reserved-key registry does
 	// not list (IsUnregisteredUnderscoreKey); /metrics serves it in no layer.
 	NotServedUnregistered = "unregistered"
-	// NotServedUnconsumed (#3378): a threshold key of the tenant's built map
+	// NotServedUnconsumed: a threshold key of the tenant's built map
 	// that no row phase reads — undeclared at the root, or a `_critical`
 	// whose base the root `defaults:` does not value (noteUnclaimed).
 	NotServedUnconsumed = "unconsumed"
-	// NotServedProfileNotFilled (#3395): a key the tenant's profile writes
+	// NotServedProfileNotFilled: a key the tenant's profile writes
 	// that profileFill does not fill in, the root declaring it without a
-	// platform value (#1189); not in the effective config
+	// platform value; not in the effective config
 	// (withProfileNotFilled).
 	NotServedProfileNotFilled = "profile_not_filled"
-	// NotServedBaseDisabled (#3046): a `<base>_critical` or dimensional
+	// NotServedBaseDisabled: a `<base>_critical` or dimensional
 	// `<base>{…}` key of the tenant's map whose base the tenant switches off
 	// (familyHeadOff), so its row is not served — what the `disable` asks.
 	// Recorded by the critical / dimensional phase once the key passed the
@@ -201,7 +201,7 @@ var notServedReasonTable = []struct {
 
 // notServedKeyServed reports whether a key not_served for reason still has
 // its value served in some part of the day (notServedReasonTable) — and so
-// whether entries of its schedule can be dead (#3502): a key /metrics serves
+// whether entries of its schedule can be dead: a key /metrics serves
 // nothing of has no entry that serves, and listing them would say otherwise.
 func notServedKeyServed(reason string) bool {
 	for _, r := range notServedReasonTable {
@@ -219,10 +219,10 @@ type NotServedKey struct {
 	Reason string `json:"reason"`
 	// File is the root-relative slash path of the file whose value the
 	// effective config shows (the key's winning layer) — or, for a `_` key a
-	// subtree level writes non-null that the effective config does not show
-	// (#3341), the deepest subtree file writing it; or, for a
+	// subtree level writes non-null that the effective config does not show,
+	// the deepest subtree file writing it; or, for a
 	// profile_not_filled key, which the effective config does not show
-	// either, the profile file writing it (#3395); empty when no single file
+	// either, the profile file writing it; empty when no single file
 	// applies.
 	File string `json:"file,omitempty"`
 }
@@ -257,7 +257,7 @@ func RootDecodedKeys() map[string]bool {
 // registry; ADR-038) are the `_`-prefixed keys another reader takes from the
 // top level of a defaults file: the route generator's `_routing_defaults` /
 // `_routing_enforced`, the custom-alert compiler's `_custom_alerts`, and
-// Policy-as-Code's `_policies` (moved from internal/guard, #2296).
+// Policy-as-Code's `_policies` (moved from internal/guard).
 
 // TopLevelReadElsewhere is a copy of topLevelReadElsewhere, for da-guard.
 func TopLevelReadElsewhere() []string {
@@ -275,8 +275,8 @@ func TopLevelReadElsewhere() []string {
 // other `_` key (e.g. `_x: &x`, a key that only carries a YAML anchor).
 //
 // ONE predicate for da-guard's root_defaults_unwrapped /
-// defaults_toplevel_ignored findings and the build's RootDefaultsUnread
-// (#2296), so the two cannot name different keys.
+// defaults_toplevel_ignored findings and the build's RootDefaultsUnread,
+// so the two cannot name different keys.
 func ActsWhenMerged(k string) bool {
 	if k == "defaults" || rootDecodedKeySet[k] || mergeDroppedKeys[k] {
 		return false
@@ -337,13 +337,13 @@ type UnreadKey struct {
 }
 
 // rejectRecorder collects, while the resolver runs, the tenant values it
-// cannot parse (#2296): tenant → canonical key → reason (NotServedValueUnparsed,
+// cannot parse: tenant → canonical key → reason (NotServedValueUnparsed,
 // NotServedValueUnparsedDropped, NotServedWindowInvalid from
 // noteInvalidWindows, or NotServedUnconsumed from noteUnclaimed). nil = record nothing, which is what every scrape
 // passes: the record sites sit inside the resolver's existing WARN branches,
 // so the steady state pays one nil check per unparseable value.
 //
-// #3378: it also collects, per tenant, the keys of the tenant's map a row
+// It also collects, per tenant, the keys of the tenant's map a row
 // phase reads (claim) — each phase claims at the place it looks the key up —
 // and once the tenant's phases have run, resolveAtWithStats records every
 // threshold key none of them claimed as NotServedUnconsumed (noteUnclaimed).
@@ -362,9 +362,9 @@ type rejectRecorder struct {
 }
 
 // recordedRank orders the reasons a recorder keeps for one key: a value no
-// row phase reads (#3378) outranks a dropped row, which outranks a value
+// row phase reads outranks a dropped row, which outranks a value
 // the resolver fell back from, which outranks a window that never applies
-// (#2065) — a key read at several minutes, or with both a bad value and a
+// — a key read at several minutes, or with both a bad value and a
 // bad window, keeps the strongest verdict. unconsumed is the strongest
 // because its fix is the key itself: no value written for it, at any
 // minute, can be served, while a dropped row is a value a phase read and
@@ -383,7 +383,7 @@ func recordedRank(reason string) int {
 	case NotServedWindowInvalid:
 		return 1
 	case NotServedBaseDisabled:
-		// #3046: the weakest — a family switched off at some minute is no
+		// The weakest — a family switched off at some minute is no
 		// defect; a refused value or window at another minute is.
 		return 0
 	}
@@ -411,7 +411,7 @@ func (r *rejectRecorder) note(tenant, key, reason string) {
 }
 
 // claim records that a row phase read key (a canonical key of the tenant's
-// map) for the tenant being resolved (#3378). Called only with a recorder,
+// map) for the tenant being resolved. Called only with a recorder,
 // at the place the phase looks the key up: whether the phase then serves
 // it, falls back to the default, drops it or finds it switched off is that
 // phase's own verdict, recorded (or not) by note.
@@ -424,7 +424,7 @@ func (r *rejectRecorder) claim(key string) {
 
 // noteUnclaimed records NotServedUnconsumed for each key of overrides (the
 // tenant's canonical map, as the phases read it) that no phase claimed,
-// then forgets the claims for the next tenant (#3378). Left out: a `_` key
+// then forgets the claims for the next tenant. Left out: a `_` key
 // — no row phase reads one (baseRowsSkipKey), and NotServedUnregistered or
 // the reserved-key findings name it — and a value switched off in every
 // window (disabledEverywhere, the rule undeliverableThresholds' exclusion 3
@@ -451,9 +451,9 @@ func (r *rejectRecorder) noteUnclaimed(tenant string, overrides map[string]Sched
 }
 
 // ValueNotServedAsWritten reports whether a NotServed verdict on key is about
-// a threshold value as written that /metrics does not serve as written
-// (#2065): reason is value_unparsed, value_unparsed_dropped, window_invalid,
-// value_rejected or spelling_duplicate (#2031), and key is a threshold key — not `_`-prefixed
+// a threshold value as written that /metrics does not serve as written:
+// reason is value_unparsed, value_unparsed_dropped, window_invalid,
+// value_rejected or spelling_duplicate, and key is a threshold key — not `_`-prefixed
 // ("not reserved ⇒ is a threshold", the tenant schema's rule; a reserved
 // key a subtree `_defaults.yaml` writes is refused by the same overlay and
 // named by da-guard's subtree_default_reserved_key, or by the route
@@ -461,7 +461,7 @@ func (r *rejectRecorder) noteUnclaimed(tenant string, overrides map[string]Sched
 // exporter's da_config_values_not_served and da-guard's value_not_served
 // both select with it.
 //
-// ⛔ NOT unconsumed (#3378, owner ruling): a value no row phase reads is a
+// ⛔ NOT unconsumed (owner ruling): a value no row phase reads is a
 // key nobody reads, and how severe that is belongs to ADR-038's one shared
 // verdict — an error in a tenant file, a notice in a profile or a platform
 // file; #3016 keeps the key-name judgement in that verdict alone. Selecting
@@ -481,7 +481,7 @@ func ValueNotServedAsWritten(key, reason string) bool {
 }
 
 // valueNotServedReason is one reason ValueNotServedAsWritten selects, with
-// the words every reader of the list says it in (#3502: the gauge's HELP and
+// the words every reader of the list says it in (the gauge's HELP and
 // the exporter's WARN were hand-written lists, and both had missed
 // spelling_duplicate).
 type valueNotServedReason struct {
@@ -495,9 +495,9 @@ type valueNotServedReason struct {
 }
 
 // valueNotServedReasonTable is the reasons ValueNotServedAsWritten selects:
-// the ones whose cause is a value as written. spelling_duplicate (#2031): a
+// the ones whose cause is a value as written. spelling_duplicate: a
 // spelling of a threshold the same map also writes under the spelling
-// /metrics serves. Not unconsumed (#3378; see ValueNotServedAsWritten).
+// /metrics serves. Not unconsumed (see ValueNotServedAsWritten).
 var valueNotServedReasonTable = []valueNotServedReason{
 	{NotServedValueUnparsed, "a tenant value that is not a number the exporter reads, or whose `:severity` is not " +
 		"warning or critical, e.g. `70:high` or `70:` (#3071); the platform default is served instead",
@@ -566,8 +566,8 @@ func joinWithAnd(parts []string) string {
 // ValuesNotServed is what the resolver behind /metrics records about the
 // tenant values of c it does not serve as written, over the whole UTC day:
 // tenant → canonical key → NotServedValueUnparsed,
-// NotServedValueUnparsedDropped, NotServedWindowInvalid (#2065) or
-// NotServedUnconsumed (#3378: no row phase reads the key). It is
+// NotServedValueUnparsedDropped, NotServedWindowInvalid or
+// NotServedUnconsumed (no row phase reads the key). It is
 // the table `da-guard effective`'s not_served reads. Silent; c is not
 // modified. nil when nothing is recorded.
 //
@@ -654,7 +654,7 @@ func (r *rejectRecorder) noteInvalidWindows(tenant, key string, sv ScheduledValu
 }
 
 // servedVerdicts is one build's not-served tables, for the effective
-// resolver (#2296). Built from the build ScopeEffective / ResolveEffective
+// resolver. Built from the build ScopeEffective / ResolveEffective
 // already ran over the same scan.
 type servedVerdicts struct {
 	parseFailed   map[string]bool                       // root-relative scan keys (FlatBuild.ParseFailed)
@@ -674,7 +674,7 @@ type servedVerdicts struct {
 	unparsed map[string]map[string]string
 	done     bool
 	// now is the instant ValuesNotServed reads expires: at — the caller's
-	// (#3368: pkg/config reads no wall clock).
+	// (pkg/config reads no wall clock).
 	now time.Time
 
 	// noUnparsed skips ValuesNotServed: the caller reads only verdicts the
@@ -682,7 +682,7 @@ type servedVerdicts struct {
 	// (RejectedShownCache.Shown reads value_rejected).
 	noUnparsed bool
 
-	// gate is set for ScopeEffective (da-guard's gate, #2065): the tables
+	// gate is set for ScopeEffective (da-guard's gate): the tables
 	// name what /metrics does not serve, but a chain file the build dropped
 	// is not read as an empty file — the gate keeps stopping on it
 	// (chainFileUnread).
@@ -828,7 +828,7 @@ func (v *servedVerdicts) notServed(tenantID string, view map[string]any, ks map[
 			// resolver reads.
 			reason = NotServedUnconsumed
 		case unparsed[canon] == NotServedBaseDisabled:
-			// #3046: the weakest verdict, recorded only when the day holds no
+			// The weakest verdict, recorded only when the day holds no
 			// other for the key.
 			reason = NotServedBaseDisabled
 		default:

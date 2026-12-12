@@ -168,7 +168,7 @@ func TestAScheduledSubtreeDefaultAgreesOnBothPlanes(t *testing.T) {
 // TestTheShallowestDefaultsFileIsNotMistakenForTheRoot keeps the `chain[0]`
 // fix pinned now that a subtree-only key is refused rather than delivered.
 //
-// ⛔ `collectDefaultsChain` appends only levels that actually HAVE a defaults
+// ⛔ `chainFromCarriers` appends only levels that actually HAVE a defaults
 // file, so with no `_defaults.yaml` at the conf.d root, `chain[0]` is the
 // shallowest SUBTREE file. Skipping it by index treated it as the root's —
 // already-merged — when its keys are in fact in no merged surface at all.
@@ -437,7 +437,7 @@ func TestARelativeConfigDirStillTellsTheRootApart(t *testing.T) {
 	// passed, because `ValidateTenantKeys` then logs
 	// `WARN: unknown key "redis_evicted_keys" not in defaults` for the very
 	// same key. The control was matching the symptom of the bug it was meant
-	// to rule out. (#1569 blind review.)
+	// to rule out.
 	assertUndeliverableLineNames(t, logBuf.String(), "redis_evicted_keys")
 }
 
@@ -454,7 +454,6 @@ func TestARelativeConfigDirStillTellsTheRootApart(t *testing.T) {
 // version had only non-threshold keys plus one globally-declared threshold, so
 // the reachability gate could be deleted outright with this test staying green
 // — it never reached the branch whose ORDERING its own name claims to pin.
-// (#1569 blind review.)
 func TestNonThresholdSubtreeKeysStayOutOfTheCollectorPlane(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),
@@ -481,7 +480,7 @@ func TestNonThresholdSubtreeKeysStayOutOfTheCollectorPlane(t *testing.T) {
 				t.Errorf("non-threshold key %q was added to the declared surface", key)
 			}
 		}
-		// #2065: the values-not-served WARN names such a key as
+		// The values-not-served WARN names such a key as
 		// value_rejected (its value is not threshold-shaped), so the check
 		// reads the undeliverable ERROR lines only.
 		for _, line := range strings.Split(logBuf.String(), "\n") {
@@ -560,21 +559,19 @@ func TestTheGaugeHelpStatesTheCurrentCause(t *testing.T) {
 // tenant keeps its subtree default across an ordinary edit, through the watch
 // path's reload.
 //
-// ⚠️ IT DOES NOT GUARD THE `anyNestedKey` REDIRECT (#1577 blind review). This
+// ⚠️ IT DOES NOT GUARD THE `anyNestedKey` REDIRECT. This
 // tree has `_defaults` carriers, so the watch path reloads it hierarchically
 // and never reaches incrementalLoadFrom; making `anyNestedKey` return false
 // leaves this test green. The redirect is pinned by
 // TestConfigIdentity_IncrementalNestedRedirect (config_identity_test.go),
 // whose carrier-less nested tree does go red under that mutation.
 //
-// ⛔ MEASURED when it was written (#1569, through the since-removed
-// `IncrementalLoad()`): making `anyNestedKey` return false — the obvious future
-// optimisation, since the redirect is what costs nested trees their
-// tenant-patch fast path — left the package green while a nested tenant
-// silently reverted to the ROOT threshold after an ordinary edit: 60 became
-// 80 while `/effective` still said 60. Presence with the wrong number, this
-// ticket's exact residual, reachable through the reload path rather than the
-// cold one. (#1569 blind review.)
+// ⛔ What that mutation costs: making `anyNestedKey` return false — the
+// obvious future optimisation, since the redirect is what costs nested trees
+// their tenant-patch fast path — lets a nested tenant silently revert to the
+// ROOT threshold after an ordinary edit (60 becomes 80 while `/effective`
+// still says 60): presence with the wrong number, reachable through the
+// reload path rather than the cold one.
 func TestANestedTenantKeepsItsSubtreeDefaultAcrossAnIncrementalReload(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),
@@ -743,7 +740,7 @@ func TestKeysServedByTheirOwnResolverAreNeverRefused(t *testing.T) {
 	}
 
 	// `_state_` gets its own body because the assertion is behavioural: the
-	// subtree's disable is not applied (#3341), so the filter follows the
+	// subtree's disable is not applied, so the filter follows the
 	// root's default_state.
 	t.Run("state-filter-disable-is-not-carried", func(t *testing.T) {
 		dir := t.TempDir()
@@ -836,7 +833,7 @@ func TestTheReportAttributesEachKeyToItsOwnTenant(t *testing.T) {
 // rewriting `finance/_defaults.yaml` from `redis_evicted_keys` to
 // `kafka_lag_seconds` printed ZERO lines on the second load while the gauge
 // correctly stayed at 1, leaving the operator's only line naming a key that no
-// longer existed and never naming the new one. (#1569 blind review.)
+// longer existed and never naming the new one.
 func TestAChangedUnreachableSetRePrintsTheReport(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n")
@@ -875,17 +872,9 @@ func TestAChangedUnreachableSetRePrintsTheReport(t *testing.T) {
 // the ROOT `_defaults.yaml` clears the refused set the audit reports, on the
 // watch path's reload.
 //
-// ⚠️ SINCE #1577 THIS PINS THE WATCH PATH, NOT THE GUARD IT WAS WRITTEN FOR.
-// It used to drive the removed `IncrementalLoad()` into incrementalLoadFrom,
-// where the refused set was written in ONE loader while `tenantSources` was
-// snapshotted on every commit (the fix: incrementalLoadFrom's
-// `refreshRefused`). A refused key needs a SUBTREE `_defaults.yaml`, and any
-// `_defaults` carrier makes the reload hierarchical (sticky), so the watch
-// path never reaches incrementalLoadFrom with a refused set to refresh: the
-// reload here is a full flat rebuild. MEASURED: dropping incrementalLoadFrom's
-// `refreshRefused(&merged)` call left this test green. #2593 removed that
-// call: incrementalLoadFrom now refuses any scan holding a carrier, so the
-// refused set it would recompute is always empty there.
+// This pins the watch path, not incrementalLoadFrom: any `_defaults` carrier
+// makes the reload hierarchical (sticky), so the reload here is a full flat
+// rebuild, and incrementalLoadFrom refuses any scan holding a carrier.
 func TestTheRefusedSetIsRefreshedWhenTheTreeIsRepaired(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n")

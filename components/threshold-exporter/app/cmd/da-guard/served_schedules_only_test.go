@@ -1,6 +1,6 @@
 package main
 
-// served_schedules_only_test.go — served-values --schedules-only (#3877):
+// served_schedules_only_test.go — served-values --schedules-only:
 // the whole UTC day and nothing read at --at alone, so the time of day of
 // --at (default: the run's clock) cannot change the outcome. With
 // --schedules, an --at inside a part of the day /metrics cannot be gathered

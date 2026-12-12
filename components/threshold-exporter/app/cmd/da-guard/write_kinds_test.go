@@ -1,6 +1,6 @@
 package main
 
-// `da-guard write` (#3206): one batch of edits, creates and moves, judged
+// `da-guard write`: one batch of edits, creates and moves, judged
 // once; a move carries a file byte for byte; comments in a created value are
 // written as comments and are never content. Tenant ids are fixture names
 // (CLAUDE.md #9).
@@ -286,7 +286,7 @@ func TestWrite_AFootCommentEndsTheFile(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			// A platform file: a tenant file holds `tenants` alone (#3671),
+			// A platform file: a tenant file holds `tenants` alone,
 			// and these shapes need a top-level block and sequence.
 			root := writeTreeDeclared(t, map[string]string{})
 			in := `{"files":[{"path":"_t.yaml","head_comment":"head","foot_comment":"declared:\n\n  cpu: 80","create":` + tc.create + `}]}`

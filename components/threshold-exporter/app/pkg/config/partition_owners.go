@@ -1,6 +1,6 @@
 package config
 
-// `_partition_owners` (#4391, ADR-040): the partitions of a shared database
+// `_partition_owners` (ADR-040): the partitions of a shared database
 // instance its owner hands to other tenants.
 //
 // A top-level reserved key of the tenant that OWNS the exporter (the
@@ -69,7 +69,7 @@ const (
 var partitionFields = []string{partitionFieldInstance, partitionFieldLabel, partitionFieldValue, partitionFieldTenant}
 
 // maxPartitionOwnerEntries is the most entries one owner's
-// `_partition_owners` may hold (#4533). Each entry is one da_partition_owner
+// `_partition_owners` may hold. Each entry is one da_partition_owner
 // series per exporter replica and one more row on the right-hand side of
 // every partition-level rule's join, so the count is the owner's own
 // cardinality: unbounded, one file could grow both without limit. It is the
@@ -103,8 +103,7 @@ func (p PartitionOwner) partitionKey() [3]string { return [3]string{p.Instance, 
 
 // partitionOwnersOf is the one reading of a `_partition_owners` value: the
 // entries in the order written, or the reason the exporter reads none of it.
-// A problem is built from constants and indexes only — never from the value
-// (#3703).
+// A problem is built from constants and indexes only — never from the value.
 func partitionOwnersOf(sv ScheduledValue) (entries []PartitionOwner, problem string) {
 	if sv.deleted {
 		return nil, ""

@@ -1,6 +1,6 @@
 package config
 
-// Resolve with Keys (#2115) must be the resolve without them plus the keys,
+// Resolve with Keys must be the resolve without them plus the keys,
 // nothing else: pairing a row with its key cannot change a row, add one, drop one, or
 // move the cardinality cut — and the key must be the key of THAT row.
 
@@ -18,7 +18,7 @@ import (
 )
 
 // keyedTree reaches every row source the resolver has — base, `:severity`,
-// `_critical`, dimensional (exact and regex), declared, a #1231 alias (and so
+// `_critical`, dimensional (exact and regex), declared, a alias (and so
 // a legacy twin), custom alerts, a schedule — with tenant-a over the
 // cardinality cap, so the sorted-and-cut path runs with keys too.
 var keyedTree = map[string]string{
@@ -156,7 +156,7 @@ func TestResolveAtWithKeys_EveryKeyDescribesItsRow(t *testing.T) {
 		for _, k := range keyed {
 			component, metric, custom, regex, critical := expectedIdentity(k.Key)
 			if k.legacyTwinOf != "" {
-				// A #1231 twin carries its key's value under the legacy name.
+				// A twin carries its key's value under the legacy name.
 				legacy, ok := LegacySpellingFor(k.legacyTwinOf)
 				if !ok {
 					t.Errorf("%s: twin of %q has no legacy spelling", at, k.legacyTwinOf)
@@ -269,7 +269,7 @@ func TestCheckKeyed_RejectsAMissingPair(t *testing.T) {
 	}
 }
 
-// #3140: a NaN is no threshold. The tenant's "NaN" serves the default; a
+// A NaN is no threshold. The tenant's "NaN" serves the default; a
 // root NaN serves no default row, and the tenant's own value is served. It
 // used to pin one NaN row.
 func TestResolveAtWithKeys_NaNThreshold(t *testing.T) {

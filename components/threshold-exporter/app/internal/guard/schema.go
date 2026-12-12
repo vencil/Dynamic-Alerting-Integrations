@@ -1,8 +1,8 @@
 package guard
 
-// Schema validation — the first of the three planning §C-12 layers.
+// Schema validation.
 //
-// Contract for PR-1: every required dotted-path field must resolve
+// Contract: every required dotted-path field must resolve
 // to a non-nil value in every tenant's effective config (post-merge).
 // A missing field or an explicit YAML null at the path produces a
 // SeverityError finding scoped to that tenant + field.
@@ -12,24 +12,20 @@ package guard
 // exporter to act on, however it got there. That is the
 // dangling-defaults scenario this guard exists to catch.
 //
-// ⚠️ Rationale updated by #1339. It used to read "YAML null in an
-// override DELETES the inherited key", which was the blanket ADR-017
-// rule at the time. The rule is now per-key: null deletes only a
+// The null rule is per-key: null in an override deletes only a
 // reserved (`_`-prefixed) key; on a THRESHOLD key it is a no-op,
 // because the emitting path (collector.go → Resolve)
 // ignores it and falls back to the platform default. Deleting it here
-// would have flagged a tenant whose series is being exported fine.
+// would flag a tenant whose series is being exported fine.
 //
-// So `cpu: ~` in a tenant override no longer reaches this check as
+// So `cpu: ~` in a tenant override does not reach this check as
 // missing. The reachable ways a required path still lands on nil are
 // (a) neither the defaults chain nor the tenant ever supplied it, and
 // (b) a nil nested inside a subtree the tenant introduced wholesale —
 // deepMerge copies a brand-new subtree verbatim, nils included.
 //
-// PR-1 doesn't enforce field types or value ranges. PR-2/3 may add
-// a `RequiredFieldSpec` shape with type + range constraints once
-// the v2.8.0 mandatory-fields list locks down. Until then the
-// caller's RequiredFields list captures pure presence assertions.
+// Field types and value ranges are not checked: the caller's
+// RequiredFields list is pure presence assertions.
 
 import (
 	"fmt"

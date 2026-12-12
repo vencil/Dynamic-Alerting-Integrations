@@ -1,12 +1,12 @@
 package main
 
-// Reload membership of the platform per-tenant layer (#2019).
+// Reload membership of the platform per-tenant layer.
 //
 // A root platform file's `tenants:` block feeds a tenant's merged_hash
 // (config.ComputeMergedHash's overlay) without being in that tenant's
 // defaults CHAIN — `_profiles.yaml` never is, and `_defaults.yaml` is only
 // because it is also the L0 carrier. classifyTenant's chain comparison
-// (#1964) therefore cannot see an edit to it; these helpers are the second
+// therefore cannot see an edit to it; these helpers are the second
 // input set it compares, per tenant, so that editing only a platform
 // file's entry for tx recomputes tx's merged_hash and attributes the
 // reload, and an edit to ty's entry leaves tx's cached hash alone.
@@ -122,7 +122,7 @@ func profileDeltaFor(tid, srcPath string, prior reloadPriorState, scan reloadSca
 		return nil, nil
 	}
 	// Through ParseTenantDoc, not a generic decode: tid is the flat plane's
-	// tenant id, so a bare `010:` key must be looked up as "010" (#2118).
+	// tenant id, so a bare `010:` key must be looked up as "010".
 	raw, err := config.ParseTenantDoc(b).TenantRaw(tid)
 	if err != nil {
 		return nil, nil

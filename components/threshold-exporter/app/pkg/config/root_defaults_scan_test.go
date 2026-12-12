@@ -1,7 +1,7 @@
 package config
 
-// root_defaults_scan_test.go — the walker's root-only mode (scanRootDefaults,
-// #1674 round 2) must pick the SAME root carrier, with the same bytes, as a
+// root_defaults_scan_test.go — the walker's root-only mode (scanRootDefaults)
+// must pick the SAME root carrier, with the same bytes, as a
 // full ScanDirTree, on the trees where the two could plausibly differ: case
 // variants, a dangling carrier (dropped by the read, not by the name), hidden
 // entries, and carriers below the root (which a root-only walk must not see

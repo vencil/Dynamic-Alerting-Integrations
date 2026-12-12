@@ -10,7 +10,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
-// #4414: da_config_last_reload_successful is whether the committed config
+// da_config_last_reload_successful is whether the committed config
 // answers for the source as it now stands — 1 after a load or reload that
 // committed (or found nothing to commit), 0 after one that failed, held until
 // the next attempt succeeds.

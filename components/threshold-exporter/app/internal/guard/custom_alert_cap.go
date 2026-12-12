@@ -1,13 +1,13 @@
 package guard
 
-// A tenant's own `_custom_alerts` over the per-tenant cap (#3042).
+// A tenant's own `_custom_alerts` over the per-tenant cap.
 //
 // Each custom-alert recipe of its own shape is a rule of its own, so the
 // rule count grows with the tenants × their own recipes; the cap bounds it.
 // Counted is what the exporter serves (config.CustomAlertRowCount, the
 // resolver's own reading), as tenant-api's write check counts; a list a
 // profile fills in is a shape the profile's tenants share and is not
-// counted. validate-config reports it through its guard_errors row (#3387).
+// counted. validate-config reports it through its guard_errors row.
 //
 // ⛔ NO VERDICT OF ITS OWN: the counts are handed in as
 // CheckInput.CustomAlertsOverCap.

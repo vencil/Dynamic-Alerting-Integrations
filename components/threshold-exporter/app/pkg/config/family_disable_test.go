@@ -135,7 +135,7 @@ func TestFamilyDisable_ABaseOnlyDimensionsNames(t *testing.T) {
 	}
 }
 
-// `disable:<severity>` is no disable (#3141), so it switches no family off.
+// `disable:<severity>` is no disable, so it switches no family off.
 func TestFamilyDisable_DisableWithASeverityIsNone(t *testing.T) {
 	t.Parallel()
 	cfg := &ThresholdConfig{

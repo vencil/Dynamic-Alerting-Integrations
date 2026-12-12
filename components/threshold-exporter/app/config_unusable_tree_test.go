@@ -1,6 +1,6 @@
 package main
 
-// #2592: the configuration mistakes whose signal did not match the state.
+// The configuration mistakes whose signal did not match the state.
 //
 //   §1 a root that cannot be listed, or a tree emptied of config files: the
 //      tree was already frozen, but the scan counted as clean (the last-scan
@@ -395,7 +395,7 @@ func TestUnreadableFilesGauge_PermissionDenied(t *testing.T) {
 	}
 }
 
-// §2, non-root, the mtime fast-path side of the test above (#4458): a file
+// §2, non-root, the mtime fast-path side of the test above: a file
 // past config.TreeScanMtimeGuard whose stat still equals the prior scan's
 // is not opened, so a chmod to 0 alone (no mtime / size change) is NOT seen
 // — read_error stays 0 and the tenant keeps being served from the prior
@@ -409,7 +409,7 @@ func TestUnreadableFilesGauge_PermissionDeniedPastGuard(t *testing.T) {
 	p := filepath.Join(dir, "tenant-b.yaml")
 	pinWalkClock(t, m, p, time.Hour) // well past the guard
 	// The load read the fresh fixture inside the guard, so the first tick
-	// past it reads every file once more (ReadInsideGuard, #4632) and its
+	// past it reads every file once more (ReadInsideGuard) and its
 	// scan becomes the prior. Only a prior read past the guard is reused
 	// unopened — the case this test pins.
 	m.tickOnce()
@@ -673,7 +673,7 @@ func TestDetectChange_RejectsUnlistableRoot(t *testing.T) {
 	}
 }
 
-// #4415: a root platform file other than `_defaults` (`_profiles.yaml`, or
+// A root platform file other than `_defaults` (`_profiles.yaml`, or
 // any root `_*.yaml` that may carry `profiles:` or `tenants:` entries) that
 // does not parse drops everything it carries. The gauge reads 1 on every
 // tick while it stays broken, 0 once fixed — in both directory modes.
@@ -700,7 +700,7 @@ func TestPlatformFilesUnusableGauge_ParseFailureHeldUntilFixed(t *testing.T) {
 	}
 }
 
-// #4415, cold start: a broken root platform file at Load is counted too.
+// Cold start: a broken root platform file at Load is counted too.
 func TestPlatformFilesUnusableGauge_ColdLoad(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -719,7 +719,7 @@ func TestPlatformFilesUnusableGauge_ColdLoad(t *testing.T) {
 	}
 }
 
-// #4415, the counting rule on synthetic input: root `_` files other than
+// The counting rule on synthetic input: root `_` files other than
 // `_defaults` count; a `_defaults` file (its own gauge), a nested `_` file
 // (never merged) and a tenant file do not.
 func TestSetPlatformFilesUnusable_CountsOnlyRootPlatformFiles(t *testing.T) {

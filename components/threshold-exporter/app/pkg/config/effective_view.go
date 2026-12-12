@@ -9,7 +9,7 @@ import "strings"
 // The merge that feeds merged_hash (deepMerge over every layer) is not that
 // in two shapes, both measured on main fc5438c4:
 //
-//   - F1, one threshold under two #1231 spellings across layers. Root
+//   - F1, one threshold under two spellings across layers. Root
 //     `mysql_threads_running` at 30, subtree `_defaults.yaml` the retired
 //     spelling at 40: the merge kept both keys (40 and 30) while /metrics
 //     serves 40 — applySubtreeDefaults hands the deeper level down per
@@ -28,7 +28,7 @@ import "strings"
 // first), then the tenant side (tenant file + platform `tenants:` + profile,
 // already one map: effectiveParts.override) — first deduplicated the way
 // /metrics dedups one layer (both spellings written → the canonical one
-// stays, as the decode folds them, #4253), then laid over the layers
+// stays, as the decode folds them), then laid over the layers
 // below PER THRESHOLD: a threshold key (a key not starting with `_`) whose
 // value is a scalar, a list or a schedule replaces whatever the lower layers
 // hold under ANY of its spellings, whole. The winning layer's own spelling
@@ -54,12 +54,12 @@ import "strings"
 //
 // A reserved key a subtree `_defaults.yaml` does not carry
 // (subtreeReservedUnsupported) is not laid from that level at all
-// (withoutSubtreeReserved, #3341): /metrics applies none of them, so neither
+// (withoutSubtreeReserved): /metrics applies none of them, so neither
 // does the view. A reserved key the tenant side writes as null
 // (reservedNull — `~`, a bare `key:`, `{default: null}`) deletes the value
 // below, as on /metrics (reservedNullMarker).
 //
-// A reserved key written with a schedule (#3269) is shown as the `default`
+// A reserved key written with a schedule is shown as the `default`
 // it wrote — what every reader of it reads (withRawServedValues, the
 // walker's form of servedValue) — once the layers are laid, so a schedule
 // merged leaf by leaf across layers is judged as the one value it became.
@@ -121,7 +121,7 @@ func mappingNotSchedule(v any) bool {
 }
 
 // writesThreshold reports whether a layer's value for threshold key k is a
-// write — not null, not a schedule that writes nothing (#2518, #2708).
+// write — not null, not a schedule that writes nothing.
 func writesThreshold(k string, v any) bool {
 	return v != nil && !nullThreshold(k, v)
 }
@@ -129,8 +129,8 @@ func writesThreshold(k string, v any) bool {
 // shadowedInLayer reports whether k is a retired spelling whose canonical
 // spelling the same layer also writes: /metrics serves only the canonical
 // one (canonical wins inside one layer). A canonical spelling written as
-// null shadows nothing — /metrics serves the retired spelling's value then
-// (#2418), as levelWritesSpelling rules for the chain.
+// null shadows nothing — /metrics serves the retired spelling's value then,
+// as levelWritesSpelling rules for the chain.
 func shadowedInLayer(layer map[string]any, k string) bool {
 	canon, isAlias := canonicalKeyFor(k)
 	if !isAlias {
@@ -144,7 +144,7 @@ func shadowedInLayer(layer map[string]any, k string) bool {
 // subtreeReservedUnsupported key taken out of each SUBTREE level — every
 // level but rootLevel (-1: none is the root's) — and, per such key a subtree
 // level writes (subtreeLevelRead; a null writes nothing), the index of the
-// deepest level writing it (#3341). A level holding none is not copied; nil
+// deepest level writing it. A level holding none is not copied; nil
 // when no level holds one.
 func withoutSubtreeReserved(blocks []map[string]any, rootLevel int) ([]map[string]any, map[string]int) {
 	var out []map[string]any

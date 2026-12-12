@@ -1,6 +1,6 @@
 package guard
 
-// A null inside a schedule that has override windows (#2708).
+// A null inside a schedule that has override windows.
 //
 // Owner's ruling: `{default: null}` with no window is plain null — no write
 // at that layer (pkg/config nullSchedule). A null anywhere in a schedule

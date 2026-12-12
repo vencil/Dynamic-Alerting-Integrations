@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Phase 5 integration tests — hierarchy wired into Load path
+// Integration tests — hierarchy wired into Load path
 // ============================================================
 //
 // These tests exercise the end-to-end pipeline:
@@ -12,7 +12,7 @@ package main
 //
 // They complement the pure-scanner tests in config_hierarchy_test.go and
 // the pure-merge tests in pkg/config/inheritance_test.go by covering the
-// integration seams that previously existed only in the §8.11.2 pre-plan.
+// integration seams between them.
 
 import (
 	"os"
@@ -26,7 +26,7 @@ import (
 
 // TestFullDirLoad_PopulatesHierarchyState verifies that a fresh Load on
 // a directory with _defaults.yaml populates tenantSources, mergedHashes,
-// and inheritanceGraph — so the /effective handler works without needing
+// and hierarchy.graph — so the /effective handler works without needing
 // a reload cycle first.
 func TestFullDirLoad_PopulatesHierarchyState(t *testing.T) {
 	dir := t.TempDir()
@@ -63,7 +63,7 @@ func TestFullDirLoad_PopulatesHierarchyState(t *testing.T) {
 
 // TestFullDirLoad_FlatMode_NoHierarchyActivation verifies that a flat
 // conf.d (no _defaults.yaml anywhere) does NOT flip hierarchicalMode —
-// we preserve the v2.6.0 fast path for legacy deployments.
+// flat deployments keep the flat incremental fast path.
 func TestFullDirLoad_FlatMode_NoHierarchyActivation(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "tenant-only.yaml"), `
@@ -127,18 +127,12 @@ func TestHierarchicalLoad_CommitsChainAndServesOverride(t *testing.T) {
 // detect-change → trigger debounced reload → diffAndReload → new
 // mergedHash pipeline.
 //
-// TRK-011 (PR #325 follow-up): the previous version of this test was the
-// canonical entry in flaky-tests.yaml — it spun up WatchLoop in a
-// goroutine with a real 20ms ticker + 10ms debounce window, then polled
-// with a 3s deadline. CI runner load occasionally pushed the
-// tick + debounce + fsync + diff above 3s, producing a flake that ate
-// ~1h of release toil in v2.7.0 PR #26.
-//
-// The fix is architectural, not retry-based: route the test through
-// `tickOnce()` (extracted from WatchLoop's body) with a synchronous
+// The test routes through `tickOnce()` (WatchLoop's body) with a synchronous
 // debounce window (`NewConfigManager(dir, WithDebounce(0))` makes
 // triggerDebouncedReload call diffAndReload inline). No goroutine, no
-// ticker, no time.Sleep, no waitFor — the test asserts deterministically
+// ticker, no time.Sleep, no waitFor — a real ticker plus a polled deadline
+// flakes under CI load; this asserts deterministically after a single
+// tickOnce() call that the hash changed.
 // after a single tickOnce() call that the hash changed.
 //
 // The flat-scan/hierarchical-scan + debounce + atomic-swap pipeline is
@@ -196,20 +190,13 @@ tenants:
 	}
 }
 
-// TestConfigManager_DeletedTenantCleanup (A-8c, planning §12.2) locks the
+// TestConfigManager_DeletedTenantCleanup locks the
 // behavior contract that when a tenant file is removed from disk and a
 // reload is triggered, every ConfigManager per-tenant map entry for that
 // tenant is cleared **in the same atomic swap** — not only the visible
 // `tenantSources` / `mergedHashes` maps but also the internal
 // `m.hierarchy.hashes` lookup, the retained scan (`m.flat.tree`) and the
-// `inheritanceGraph.TenantDefaults` chain entry.
-//
-// The test is behavior-lock; no product code changes are required — the
-// atomic-swap at config_debounce.go L346-353 already clears all four maps.
-// But A-10 (GitHub issue #52) surfaced that the WatchLoop → diffAndReload
-// path has an empty window on slow CI runners; A-8c extends coverage to
-// the deletion path so any future regression of the swap logic is caught
-// before it ships.
+// `m.hierarchy.graph.TenantDefaults` chain entry.
 //
 // Also asserts no goroutine leak: the test fires an entire reload cycle
 // then closes the manager; runtime.NumGoroutine() before/after should
@@ -296,7 +283,7 @@ defaults:
 	// root — the earlier relative-key lookup here could never be found and
 	// so never measured anything. The per-file stats now live only on the
 	// retained scan (flatScanState.tree, root-relative keys); the hierarchy
-	// plane's own mtimes map was write-only and is gone (#1568 round 2).
+	// plane's own mtimes map was write-only and is gone.
 	if _, stillHere := m.hierarchy.hashes[filepath.Join(config.AbsScanRoot(dir), "team-a", "tenant-b.yaml")]; stillHere {
 		t.Errorf("m.hierarchy.hashes still has team-a/tenant-b.yaml")
 	}

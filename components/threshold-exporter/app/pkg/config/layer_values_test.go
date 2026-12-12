@@ -1,6 +1,6 @@
 package config
 
-// layer_values_test.go (#3591) — the reserved values the exporter does not
+// layer_values_test.go — the reserved values the exporter does not
 // read are judged in the file and layer that writes them, never on a merged
 // value; and the two new value checks (`metadata`, `severity_dedup`) read a
 // value as the exporter does.
@@ -232,7 +232,7 @@ func yamlUnmarshalForTest(s string, out *map[string]ScheduledValue) error {
 	return yaml.Unmarshal([]byte(s), out)
 }
 
-// #3703: LayerValueProblem.Problem is the key verdict's `reason`, which the
+// LayerValueProblem.Problem is the key verdict's `reason`, which the
 // CI readers print as it is — so every sentence a value check gives is built
 // from constants (an index or a count at most), never from the value, a
 // field name the author wrote, or a parser's error. Every check the registry
@@ -261,7 +261,7 @@ func TestLayerValueProblems_CarryNoAuthorText(t *testing.T) {
 		"{target: " + q + ", enabled: true}",
 		"{target: enable, reason: [" + q + "]}",
 		"{recurring: " + q + "}",
-		// #4097: the removed `_metadata.db_type`, whose problem prints a
+		// The removed `_metadata.db_type`, whose problem prints a
 		// line to write — from the kind table, never from the value.
 		"{db_type: " + q + "}",
 		"{db_type: [mariadb, " + q + "]}",
