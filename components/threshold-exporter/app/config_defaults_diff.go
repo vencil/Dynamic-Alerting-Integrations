@@ -25,6 +25,7 @@ package main
 // See Issue #61 (RFC) and ADR-017 (defaults inheritance + dual-hash).
 
 import (
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -271,6 +272,11 @@ func pathOverriddenIn(node any, segs []string) bool {
 	return pathOverriddenIn(val, segs[1:])
 }
 
+// effectUnknown is the blast-radius effect of a tenant whose merged_hash did
+// not move on a defaults change, when classifyDefaultsNoOpEffect could not
+// tell shadowed from cosmetic.
+const effectUnknown = "unknown"
+
 // classifyDefaultsNoOpEffect distinguishes "shadowed" from "cosmetic"
 // for a tenant whose merged_hash did NOT move despite a defaults-chain
 // hash change. Called from diffAndReload's noOp branch to set the
@@ -312,8 +318,11 @@ func pathOverriddenIn(node any, segs []string) bool {
 //
 // All disk-I/O is deliberately scoped to this rare path (tenants in
 // the noOp set are by definition the "quiet defaults edit" minority).
-// On parse failure of the tenant file we return "cosmetic" with a
-// log line — same policy as logMergeSkip elsewhere in the package.
+//
+// An error means the effect cannot be determined: the tenant source does
+// not parse, or a chain file whose hash moved has no parse on one side to
+// diff. The caller reports it as effectUnknown and logs the error — never as
+// cosmetic, which claims that no key changed.
 func classifyDefaultsNoOpEffect(
 	tenantBytes []byte,
 	tid string,
@@ -325,7 +334,7 @@ func classifyDefaultsNoOpEffect(
 	overlay []config.PlatformBlock,
 	profileKeys []string,
 	profiles *config.PlatformProfiles,
-) string {
+) (string, error) {
 	var allChanged []string
 	// #1964: a file that joined the chain contributes its whole content
 	// (diffed against an empty map below), not its diff against whatever
@@ -340,12 +349,11 @@ func classifyDefaultsNoOpEffect(
 		}
 		prev := priorParsed[dp]
 		next := newParsed[dp]
-		// If either side is unparseable (cache miss / parse error),
-		// fall back to "cosmetic" — we can't claim shadow without
-		// evidence, and the alternative ("applied") would be wrong
-		// because merged_hash didn't move.
+		// Either side unparseable (cache miss / parse error): no evidence
+		// for shadowed or cosmetic, and "applied" would be wrong because
+		// merged_hash did not move.
 		if prev == nil || next == nil {
-			continue
+			return "", fmt.Errorf("defaults file %s changed but has no %s parse to diff", dp, missingSide(prev == nil))
 		}
 		allChanged = append(allChanged, changedDefaultsKeys(prev, next)...)
 	}
@@ -385,13 +393,13 @@ func classifyDefaultsNoOpEffect(
 		}
 	}
 	if len(allChanged) == 0 && len(overlayKeys) == 0 && len(profileKeys) == 0 {
-		return "cosmetic"
+		return "cosmetic", nil
 	}
 	// ParseTenantDoc keys `tenants:` as the flat plane does, so tid ("010")
 	// finds a bare `010:` key (#2118); the generic decode re-spelled it "8".
 	overrides, err := config.ParseTenantDoc(tenantBytes).TenantRaw(tid)
 	if err != nil {
-		return "cosmetic"
+		return "", fmt.Errorf("tenant source: %w", err)
 	}
 	// #2019: a chain change is shadowed by whatever the tenant's own layer
 	// sets over the chain — its file AND its root platform entries
@@ -404,17 +412,25 @@ func classifyDefaultsNoOpEffect(
 	// change (the platform entry beats the profile).
 	own := config.ApplyPlatformOverlay(overrides, overlay)
 	if !tenantOverridesAll(profiles.Expand(own), allChanged) {
-		return "cosmetic"
+		return "cosmetic", nil
 	}
 	if !config.ProfileKeysSetBy(own, profileKeys) {
-		return "cosmetic"
+		return "cosmetic", nil
 	}
 	// A platform key is shadowed when the tenant file writes the threshold
 	// under ANY spelling (#2368: the tenant's `mysql_cpu` beats a platform
 	// `mysql_threads_running`). ProfileKeysSetBy is that question — the
 	// name is the profile path's, the predicate is the spelling-aware one.
 	if !config.ProfileKeysSetBy(overrides, overlayKeys) {
-		return "cosmetic"
+		return "cosmetic", nil
 	}
-	return "shadowed"
+	return "shadowed", nil
+}
+
+// missingSide names the side of a defaults diff that has no parse.
+func missingSide(prior bool) string {
+	if prior {
+		return "prior"
+	}
+	return "current"
 }

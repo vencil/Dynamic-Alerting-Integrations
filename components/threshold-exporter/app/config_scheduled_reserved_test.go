@@ -121,3 +121,30 @@ func TestLoad_DirMode_WarnsSubtreeScheduledReserved(t *testing.T) {
 		t.Errorf("reload log = %q, want %q", got, unapplied)
 	}
 }
+
+// The subtree defaults the commit judges are the ones installed in its own
+// lock window: a hook that replaces the live hierarchy's parsedDefaults
+// right after the swap must not change what this commit WARNs about.
+func TestCommit_ScheduledReservedJudgesParsedDefaultsOfItsLockWindow(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  key_0: 10\n")
+	writeTestYAML(t, filepath.Join(dir, "sub", "_defaults.yaml"), "defaults:\n"+
+		"  _silent_mode: {default: disable, expires: \"2099-01-01T00:00:00Z\"}\n")
+	writeTestYAML(t, filepath.Join(dir, "sub", "t-a.yaml"), "tenants:\n  t-a:\n    key_0: \"1\"\n")
+
+	var buf syncBuffer
+	m := NewConfigManagerWithDebounce(dir, 0)
+	m.SetLogger(log.New(&buf, "", 0))
+	m.SetAfterCommitUnlockForTest(func() {
+		m.mu.Lock()
+		m.hierarchy.parsedDefaults = nil
+		m.mu.Unlock()
+	})
+	if err := m.Load(); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if want := "sub/_defaults.yaml: defaults._silent_mode — not applied at all"; !strings.Contains(buf.String(), want) {
+		t.Errorf("log = %q, want %q: the commit read parsedDefaults after its lock window", buf.String(), want)
+	}
+}

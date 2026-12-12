@@ -343,3 +343,45 @@ func TestReadInputBytes_StdinPath(t *testing.T) {
 		t.Errorf("label = %q, want '<stdin>'", label)
 	}
 }
+
+// A subcommand's --help prints that subcommand's usage and exits 0.
+func TestRun_SubcommandHelpPrintsUsage(t *testing.T) {
+	t.Parallel()
+	for _, sub := range []string{cmdImport, cmdAllowlist} {
+		for _, arg := range []string{"-h", "--help"} {
+			t.Run(sub+" "+arg, func(t *testing.T) {
+				code, _, errOut := runWith([]string{sub, arg})
+				if code != exitOK {
+					t.Errorf("code = %d, want %d", code, exitOK)
+				}
+				if want := "Usage: " + programName + " " + sub; !strings.Contains(errOut, want) {
+					t.Errorf("stderr %q does not contain %q", errOut, want)
+				}
+			})
+		}
+	}
+}
+
+// A positional argument a subcommand does not take is a caller error, not
+// silently ignored.
+func TestRun_SubcommandRejectsPositionalArgs(t *testing.T) {
+	t.Parallel()
+	in := filepath.Join(fixtureRoot(t), "promrule_basic.yaml")
+	for name, args := range map[string][]string{
+		"import":    {cmdImport, "--input", in, "extra.yaml"},
+		"allowlist": {cmdAllowlist, "extra"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, out, errOut := runWith(args)
+			if code != exitCallerErr {
+				t.Errorf("code = %d, want %d", code, exitCallerErr)
+			}
+			if !strings.Contains(errOut, `unexpected argument "extra`) {
+				t.Errorf("stderr %q does not name the unexpected argument", errOut)
+			}
+			if out != "" {
+				t.Errorf("stdout = %q, want nothing on a caller error", out)
+			}
+		})
+	}
+}

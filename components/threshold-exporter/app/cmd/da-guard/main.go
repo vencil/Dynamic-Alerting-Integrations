@@ -253,6 +253,11 @@ func parseFlags(args []string, errOut io.Writer) (*flags, error) {
 		fmt.Fprintf(errOut, "       %s %s --config-dir <dir> --input <file|-> [--dry-run] [--json]\n", programName, writeCmd)
 		fmt.Fprintf(errOut, "       %s %s < values.json\n", programName, thresholdValuesCmd)
 		fmt.Fprintf(errOut, "       %s %s < keys.json\n", programName, keySpellingsCmd)
+		fmt.Fprintf(errOut, "       %s %s --config-dir <dir>\n", programName, compileCustomAlertsCmd)
+		fmt.Fprintf(errOut, "       %s %s --reader client-golang|exposition --root DIR [--skip NAME,...]\n", programName, metricLabelsCmd)
+		fmt.Fprintf(errOut, "       %s %s < paths.json\n", programName, confdEncodeCmd)
+		fmt.Fprintf(errOut, "       %s %s --from MOUNT (--into DIR | --list)\n", programName, confdDecodeCmd)
+		fmt.Fprintf(errOut, "       %s %s --config-dir <conf.d> --out-dir <dir> [--name P] [--namespace NS]\n", programName, confdSplitCmd)
 		fmt.Fprintf(errOut, "       %s %s\n", programName, selfCheckCmd)
 		fmt.Fprintf(errOut, "Validate a conf.d/ tree against the C-12 Dangling Defaults Guard.\n")
 		fmt.Fprintf(errOut, "'%s' prints the values the exporter's /metrics serves per tenant, as JSON "+
@@ -271,7 +276,17 @@ func parseFlags(args []string, errOut io.Writer) (*flags, error) {
 		fmt.Fprintf(errOut, "'%s' prints how the exporter reads each threshold value text of a JSON array on stdin, "+
 			"as JSON (see '%s %s -h').\n", thresholdValuesCmd, programName, thresholdValuesCmd)
 		fmt.Fprintf(errOut, "'%s' prints every #1231 spelling of each tenant-config key of a JSON array on stdin, "+
-			"canonical first, as JSON (see '%s %s -h').\n\n", keySpellingsCmd, programName, keySpellingsCmd)
+			"canonical first, as JSON (see '%s %s -h').\n", keySpellingsCmd, programName, keySpellingsCmd)
+		fmt.Fprintf(errOut, "'%s' prints the tree's custom-alert rule pack (ADR-024), as JSON (see '%s %s -h').\n",
+			compileCustomAlertsCmd, programName, compileCustomAlertsCmd)
+		fmt.Fprintf(errOut, "'%s' prints {labels, type} for every metric family a directory's Go files declare, "+
+			"as JSON (see '%s %s -h').\n", metricLabelsCmd, programName, metricLabelsCmd)
+		fmt.Fprintf(errOut, "'%s' / '%s' encode conf.d paths as ConfigMap keys and decode a mounted ConfigMap "+
+			"back into a conf.d tree (see '%s %s -h', '%s %s -h').\n",
+			confdEncodeCmd, confdDecodeCmd, programName, confdEncodeCmd, programName, confdDecodeCmd)
+		fmt.Fprintf(errOut, "'%s' writes the tree as size-bounded immutable ConfigMaps plus the helm values "+
+			"listing them (see '%s %s -h').\n", confdSplitCmd, programName, confdSplitCmd)
+		fmt.Fprintf(errOut, "'%s' runs every subcommand on built-in fixtures.\n\n", selfCheckCmd)
 		fs.PrintDefaults()
 		fmt.Fprintf(errOut, "\nExit codes:\n  0  clean\n  1  guard found errors\n"+
 			"  2  caller error, or a conf.d path that is not valid UTF-8 (no output can carry it)\n"+
@@ -443,7 +458,7 @@ func runDefault(args []string, stdout, errOut io.Writer, check checkFunc) int {
 				fmt.Fprintf(errOut, "%s: %v\n", programName, werr)
 				return exitCallerErr
 			}
-			reportParseFailed(errOut, []string{de.Path})
+			reportParseFailed(errOut, programName, []string{de.Path})
 			if len(unreadable) > 0 {
 				reportUnreadable(errOut, programName, unreadable)
 			}
@@ -580,7 +595,7 @@ func reportDroppedFiles(errOut io.Writer, scoped *config.ScopedTenants, otherwis
 		return otherwise
 	}
 	if len(scoped.ParseFailed) > 0 {
-		reportParseFailed(errOut, scoped.ParseFailed)
+		reportParseFailed(errOut, programName, scoped.ParseFailed)
 	}
 	if len(scoped.Unreadable) > 0 {
 		reportUnreadable(errOut, programName, unreadableEntries(scoped.Unreadable))
@@ -1342,11 +1357,12 @@ func unreadableOrNil(us []config.UnreadableFile) []skippedFile {
 }
 
 // reportParseFailed is the stderr line for exit 3, so a CI log names the
-// files even when the report went to --output.
-func reportParseFailed(errOut io.Writer, files []string) {
+// files even when the report went to --output. who is the line's prefix:
+// programName, or programName and the subcommand (as reportUnreadable).
+func reportParseFailed(errOut io.Writer, who string, files []string) {
 	fmt.Fprintf(errOut, "%s: %d file(s) cannot be decoded: %s — "+
 		"fix them and re-run (exit 3)\n",
-		programName, len(files), strings.Join(files, ", "))
+		who, len(files), strings.Join(files, ", "))
 }
 
 // reportedPaths is the set of paths a run names under exit 3: the files it
@@ -1399,14 +1415,17 @@ func reportUnreadable(errOut io.Writer, who string, files []skippedFile) {
 
 func main() {
 	args := os.Args[1:]
-	// The report path prints dependency WARNs (pkg/config, the collector —
-	// they log through the process-global `log`) without timestamps.
-	// ⛔ Set here, once, and never in run(): run() pointing the global logger
-	// at its errOut made every t.Parallel test calling run() hand its buffer
-	// to every other test's resolver, and -race failed whichever pair
-	// overlapped (#2444). The global keeps the binary's own stderr.
-	if len(args) == 0 || args[0] != servedValuesCmd {
-		log.SetFlags(0)
-	}
+	configureGlobalLog()
 	os.Exit(run(args, os.Stdout, os.Stderr))
+}
+
+// configureGlobalLog sets up the process-global `log` the binary's
+// dependencies (pkg/config, the collector) write their WARNs through: no
+// timestamps, for every subcommand.
+// ⛔ Called from main, once, and never from run(): run() pointing the global
+// logger at its errOut made every t.Parallel test calling run() hand its
+// buffer to every other test's resolver, and -race failed whichever pair
+// overlapped (#2444). The global keeps the binary's own stderr.
+func configureGlobalLog() {
+	log.SetFlags(0)
 }

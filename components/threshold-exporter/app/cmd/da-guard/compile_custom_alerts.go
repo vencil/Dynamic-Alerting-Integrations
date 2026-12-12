@@ -248,7 +248,7 @@ func compileCustomAlertsAt(args []string, stdout, errOut io.Writer, at time.Time
 		return fail(err)
 	}
 	if len(doc.ParseFailed) > 0 {
-		reportParseFailed(errOut, doc.ParseFailed)
+		reportParseFailed(errOut, programName+" "+compileCustomAlertsCmd, doc.ParseFailed)
 	}
 	if len(doc.Unreadable) > 0 {
 		reportUnreadable(errOut, programName+" "+compileCustomAlertsCmd, doc.Unreadable)

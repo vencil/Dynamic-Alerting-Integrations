@@ -35,11 +35,13 @@ func TestServedValuesChildProcess(t *testing.T) {
 	if args == "" {
 		t.Skip("child process of TestServedValues_EachResolverWarnOnce")
 	}
-	os.Exit(run(strings.Split(args, "\n"), os.Stdout, os.Stderr))
+	argv := strings.Split(args, "\n")
+	configureGlobalLog() // as main does
+	os.Exit(run(argv, os.Stdout, os.Stderr))
 }
 
 // servedValuesWarnCounts runs served-values over files in a child process and
-// counts each distinct WARN line of its stderr (log timestamps stripped).
+// counts each distinct WARN line of its stderr.
 func servedValuesWarnCounts(t *testing.T, files map[string]string) (map[string]int, string) {
 	t.Helper()
 	tmp := t.TempDir()
@@ -60,10 +62,14 @@ func servedValuesWarnCounts(t *testing.T, files map[string]string) (map[string]i
 	if !strings.HasPrefix(stdout.String(), "{") {
 		t.Fatalf("child stdout is not the JSON document:\n%s", stdout.String())
 	}
+	// The binary's WARNs carry no log timestamp, served-values' as every
+	// other subcommand's.
 	stamp := regexp.MustCompile(`^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} `)
 	count := map[string]int{}
 	for _, line := range strings.Split(stderr.String(), "\n") {
-		line = stamp.ReplaceAllString(line, "")
+		if stamp.MatchString(line) {
+			t.Errorf("stderr line carries a log timestamp: %q", line)
+		}
 		if strings.HasPrefix(line, "WARN") {
 			count[line]++
 		}

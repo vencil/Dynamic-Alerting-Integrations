@@ -16,9 +16,11 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"path"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -332,5 +334,59 @@ func TestRun_HelpPrintsUsage(t *testing.T) {
 			!strings.Contains(stdout+stderr, "-config-dir") {
 			t.Errorf("%s: usage not printed. stdout=%q stderr=%q", arg, stdout, stderr)
 		}
+	}
+}
+
+// The root usage names every subcommand the dispatch table runs, with its
+// synopsis line, so `--help` is a complete list of what da-guard can do.
+func TestRun_HelpNamesEverySubcommand(t *testing.T) {
+	t.Parallel()
+	_, stdout, stderr := runOnce(t, "--help")
+	lines := strings.Split(stdout+stderr, "\n")
+	names := append([]string{selfCheckCmd}, slices.Sorted(maps.Keys(subcommands))...)
+	for _, name := range names {
+		synopsis := programName + " " + name
+		found := false
+		for _, l := range lines {
+			l = strings.TrimPrefix(strings.TrimSpace(l), "Usage: ")
+			if l == synopsis || strings.HasPrefix(l, synopsis+" ") {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("root usage has no synopsis line for subcommand %q", name)
+		}
+	}
+}
+
+// The exit-3 summary line of a subcommand names the subcommand, as its
+// unreadable-path line does: `da-guard <cmd>: N file(s) cannot be decoded`.
+func TestParseFailedSummaryNamesTheSubcommand(t *testing.T) {
+	t.Parallel()
+	dir := writeParityTree(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
+		"tenant-a.yaml":  "tenants:\n  tenant-a: {}\n",
+		"tenant-b.yaml":  "tenants:\n  tenant-b: [1]\n",
+	})
+	for _, args := range [][]string{
+		{servedValuesCmd, "--config-dir", dir},
+		{effectiveCmd, "--config-dir", dir},
+		{keyVerdictCmd, "--config-dir", dir},
+		{keyRefsCmd, "--config-dir", dir, "--metric", "mysql_connections"},
+		{compileCustomAlertsCmd, "--config-dir", dir},
+	} {
+		code, _, stderr := runOnce(t, args...)
+		if code != exitParseFailed {
+			t.Errorf("%v: exit = %d, want %d (stderr %q)", args, code, exitParseFailed, stderr)
+			continue
+		}
+		if want := programName + " " + args[0] + ": 1 file(s) cannot be decoded"; !strings.Contains(stderr, want) {
+			t.Errorf("%v: stderr lacks %q:\n%s", args, want, stderr)
+		}
+	}
+	code, _, stderr := runOnce(t, "--config-dir", dir)
+	if want := programName + ": 1 file(s) cannot be decoded"; code != exitParseFailed || !strings.Contains(stderr, want) {
+		t.Errorf("default check: exit %d, stderr lacks %q:\n%s", code, want, stderr)
 	}
 }
