@@ -88,7 +88,7 @@ func TestDefaultsPathLevel_SkipsK8sConfigMapSymlinkSegments(t *testing.T) {
 	}
 	for _, tc := range cases {
 		got := defaultsPathLevel(filepath.FromSlash(tc.path), root)
-		if got != tc.want {
+		if string(got) != tc.want {
 			t.Errorf("path %s: want %q got %q", tc.path, tc.want, got)
 		}
 	}
@@ -450,5 +450,5 @@ func TestClassifyDefaultsNoOpEffect_ShadowedAcrossMultipleChainEntries(t *testin
 // to "unknown"; returns "" if no file in the chain actually changed
 // (caller should not enter the defaults-effect branch in that case).
 func widestChangedScope(chain []string, hashes, priorHashes map[string]string, root string) string {
-	return widestPathScope(hashChangedChainPaths(chain, hashes, priorHashes), root)
+	return string(widestPathScope(hashChangedChainPaths(chain, hashes, priorHashes), root))
 }

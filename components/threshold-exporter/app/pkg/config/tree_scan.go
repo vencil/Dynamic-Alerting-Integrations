@@ -521,18 +521,18 @@ type ScanOptions struct {
 	// OverlayMakesDirs is ScanDirTreeFilesWith's mkdirs for them.
 	Overlays         []FileOverlay
 	OverlayMakesDirs bool
-	// SkipDuplicated (ScopeEffectiveWith): a tenant declared in two or more
+	// SkipDuplicated (ScopeEffective): a tenant declared in two or more
 	// files is set aside (ScopedTenants.Duplicated) instead of stopping the
 	// scope with a DuplicateTenantError, so every other tenant is still
 	// judged — what `da-guard write` compares a tree's validation by
 	// (#3206). The scan ignores it.
 	SkipDuplicated bool
-	// Tenants, when non-nil, is the only tenants EffectiveTreeWith resolves
+	// Tenants, when non-nil, is the only tenants EffectiveTree resolves
 	// (`da-guard effective --tenant`, ADR-038 §5): the walk, the platform
 	// files and every file's verdict are the whole tree's as always; a
 	// tenant outside it is not resolved. The scan ignores it.
 	Tenants map[string]bool
-	// QuietBuild (ScopeEffectiveWith / EffectiveTreeWith): the build's
+	// QuietBuild (ScopeEffective / EffectiveTree): the build's
 	// profile WARNs (a tenant electing an unknown profile), which otherwise
 	// reach the process log (scopeParseFailed, #2513), are discarded — for a
 	// reader that resolves a tree only to judge it (`da-guard write`'s key

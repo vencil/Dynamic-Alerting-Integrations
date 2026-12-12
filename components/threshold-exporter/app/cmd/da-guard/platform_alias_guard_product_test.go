@@ -79,7 +79,7 @@ func aliasServed(t *testing.T, dir, body string) string {
 // same scope + input builder the CLI uses.
 func aliasRedundant(t *testing.T, dir string) map[string]bool {
 	t.Helper()
-	scoped, err := config.ScopeEffective(dir, dir, fixedNow)
+	scoped, err := config.ScopeEffective(dir, dir, config.ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatalf("ScopeEffective: %v", err)
 	}

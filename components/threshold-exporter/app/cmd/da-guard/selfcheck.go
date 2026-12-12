@@ -68,8 +68,9 @@ type selfCheckCase struct {
 	rc   int
 }
 
-// selfCheckCases covers every entry of `subcommands` and the default check
-// (caseMode names which); selfCheck fails on one without a case.
+// selfCheckCases covers every entry of `subcommands` but the self-check, and
+// the default check (caseMode names which); selfCheck fails on one without a
+// case.
 var selfCheckCases = []selfCheckCase{
 	// 4: the tree's `_severity_dedup` (read by served-values --config-facts) is a key only
 	// the route generator judges
@@ -98,7 +99,7 @@ var selfCheckCases = []selfCheckCase{
 // for the default check.
 func caseMode(args []string) string {
 	if len(args) > 0 {
-		if _, ok := subcommands[args[0]]; ok {
+		if _, ok := lookupSubcommand(args[0]); ok {
 			return args[0]
 		}
 	}
@@ -106,21 +107,23 @@ func caseMode(args []string) string {
 }
 
 // runSelfCheck is `da-guard self-check`.
-func runSelfCheck(operands []string, stdout, errOut io.Writer) int {
+func runSelfCheck(c *cmdCtx, operands []string) int {
 	if len(operands) != 0 {
-		fmt.Fprintf(errOut, "usage: %s %s\n", programName, selfCheckCmd)
+		fmt.Fprintf(c.errOut, "usage: %s %s\n", programName, selfCheckCmd)
 		return exitCallerErr
 	}
-	failed := selfCheck(dispatchNames(), selfCheckCases, selfCheckFixtures, errOut)
-	return selfCheckReport(failed, stdout, errOut)
+	failed := selfCheck(dispatchNames(), selfCheckCases, selfCheckFixtures, c.errOut)
+	return selfCheckReport(failed, c.stdout, c.errOut)
 }
 
-// dispatchNames is every subcommand of the dispatch table and the default
-// check (defaultMode), sorted.
+// dispatchNames is every subcommand of the dispatch table but the
+// self-check itself, and the default check (defaultMode), sorted.
 func dispatchNames() []string {
 	names := []string{defaultMode}
-	for name := range subcommands {
-		names = append(names, name)
+	for _, s := range subcommands {
+		if s.name != selfCheckCmd {
+			names = append(names, s.name)
+		}
 	}
 	sort.Strings(names)
 	return names

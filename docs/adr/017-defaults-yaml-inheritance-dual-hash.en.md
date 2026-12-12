@@ -266,7 +266,7 @@ Known gap: the tenant-file branch does not compare `merged_hash`, so a comment-o
 | `da_config_reload_trigger_total` | counter | `reason`: `source` / `defaults` / `new` / `delete` | per-tenant count of changes recorded as applied |
 | `da_config_defaults_change_noop_total` | counter | — | count recorded as cosmetic |
 | `da_config_defaults_shadowed_total` | counter | — | count recorded as shadowed |
-| `da_config_blast_radius_tenants_affected` | histogram | `reason` / `scope` / `effect` | distribution of tenants affected per reload; `effect` is `applied` / `shadowed` / `cosmetic`, or `unknown` when a merged_hash-steady change cannot be told shadowed from cosmetic (a file it needs does not parse) |
+| `da_config_blast_radius_tenants_affected` | histogram | `reason` / `scope` / `effect` | distribution of tenants affected per reload; the list of each label's values is the one in the /metrics HELP |
 
 Hashes are never used as metric labels, to keep the series count from exploding; `_defaults.yaml` produces no series of its own either — its values count towards each tenant's thresholds and are subject to `max_metrics_per_tenant`.
 

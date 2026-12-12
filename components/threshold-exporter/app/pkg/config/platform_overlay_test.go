@@ -40,7 +40,7 @@ func TestScopeEffective_AppliesPlatformOverlay(t *testing.T) {
 		"tx.yaml":        "tenants:\n  tx:\n    redis_x: \"7\"\n",
 		"ty.yaml":        "tenants:\n  ty: {}\n",
 	})
-	scoped, err := ScopeEffective(dir, dir, fixedNow)
+	scoped, err := ScopeEffective(dir, dir, ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

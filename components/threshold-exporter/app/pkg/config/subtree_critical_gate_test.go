@@ -5,7 +5,7 @@ package config
 // `defaults:` (criticalBaseValued, either #1231 spelling). Otherwise the key
 // is the overlay's undeliverable value (subtree_default_undeliverable), not a
 // value written into the tenant's map that no row reads. Each case is
-// measured on the output: the rows /metrics serves (ResolveAtWithKeys over
+// measured on the output: the rows /metrics serves (Resolve (Keys) over
 // the exporter's own build, LoadDirAt).
 
 import (
@@ -96,7 +96,7 @@ func TestSubtreeCritical_DeliveredOnlyOverAValuedBase(t *testing.T) {
 			if _, got := rep.Undeliverable["tx"][tc.key]; got != tc.undeliverable {
 				t.Errorf("undeliverable %v, want %v (%v)", got, tc.undeliverable, rep.Undeliverable)
 			}
-			keyed, _, err := cfg.ResolveAtWithKeys(fixedNow)
+			keyed, _, err := keyedOf(cfg.Resolve(fixedNow, ResolveOptions{Keys: true}))
 			if err != nil {
 				t.Fatal(err)
 			}

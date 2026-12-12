@@ -84,8 +84,7 @@ func (w *Writer) checkTenantFileClean(filePath string) error {
 		return fmt.Errorf("check the tenant file against HEAD: %w", err)
 	}
 	// #3685: the root platform files too — the write's key checks read
-	// them from this worktree (MergeParsedTenantWithRootDefaults →
-	// loadRootPlatform), while the shared key verdict judges the HEAD the
+	// them from this worktree (LoadRootPlatform → RootPlatform.Merge), while the shared key verdict judges the HEAD the
 	// commit lands on.
 	rootPaths, err := w.rootPlatformCleanPaths(top)
 	if err != nil {

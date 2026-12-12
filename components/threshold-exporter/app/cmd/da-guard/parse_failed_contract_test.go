@@ -16,11 +16,9 @@ package main
 
 import (
 	"encoding/json"
-	"maps"
 	"path"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -343,8 +341,8 @@ func TestRun_HelpNamesEverySubcommand(t *testing.T) {
 	t.Parallel()
 	_, stdout, stderr := runOnce(t, "--help")
 	lines := strings.Split(stdout+stderr, "\n")
-	names := append([]string{selfCheckCmd}, slices.Sorted(maps.Keys(subcommands))...)
-	for _, name := range names {
+	for _, spec := range subcommands {
+		name := spec.name
 		synopsis := programName + " " + name
 		found := false
 		for _, l := range lines {

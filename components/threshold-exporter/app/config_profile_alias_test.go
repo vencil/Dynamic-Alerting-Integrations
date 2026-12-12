@@ -66,7 +66,7 @@ func patchTenantA(t *testing.T, m *ConfigManager, dir, cpu string) {
 func TestProfileEditSurvivesAReusedPartial(t *testing.T) {
 	t.Parallel()
 	dir := profileAliasTree(t, "95")
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	t.Cleanup(m.Close)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -110,7 +110,7 @@ func TestProfileEditSurvivesAReusedPartial(t *testing.T) {
 func TestProfileEditReachesAPatchedTenantOnIncrementalReload(t *testing.T) {
 	t.Parallel()
 	dir := profileAliasTree(t, "95")
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	t.Cleanup(m.Close)
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)

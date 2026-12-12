@@ -31,7 +31,7 @@ package main
 // plane it is on, so a fixture that silently changed plane cannot pass for
 // the other.
 //
-// Seams: NewConfigManagerWithDebounce(root, 0) makes the tick's debounced
+// Seams: NewConfigManager(root, WithDebounce(0)) makes the tick's debounced
 // reload synchronous (no timer); SetMetrics(fresh) + SetLogger(buffer) per
 // the test-map seam table. No sleeps: the guard window is escaped by aging
 // mtimes into the past, the way config_tree_scan_test.go does.
@@ -323,7 +323,7 @@ func TestSymlinkedConfD_HotReloadsOnTargetChange(t *testing.T) {
 
 					fresh, _ := freshMetrics(t)
 					var logBuf bytes.Buffer
-					m := NewConfigManagerWithDebounce(root, 0)
+					m := NewConfigManager(root, WithDebounce(0))
 					m.SetMetrics(fresh)
 					m.SetLogger(log.New(&logBuf, "", 0))
 					t.Cleanup(m.Close)

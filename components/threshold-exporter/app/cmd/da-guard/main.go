@@ -135,6 +135,37 @@
 // readers that compare keys across #1231 spellings. It reads no tree. Exit
 // codes: 0 ok, 2 caller error.
 //
+// Subcommand `key-verdict` (key_verdict.go) prints, as JSON, the shared key
+// verdict (ADR-038) over the tree: for every key of every tenant whether some
+// reader reads it in some part of the UTC day, and the findings a report
+// prints. Exit codes: 0 ok, 2 caller error or a tree the verdict cannot
+// judge, 3 files the load skips or cannot read (named as served-values names
+// them).
+//
+// Subcommand `write` (write.go) edits, creates, moves and copies conf.d
+// files in one batch from the caller's JSON input, every file judged with
+// parse-tree before any is written. Exit codes: 0 written, unchanged or a dry
+// run; 1 refused, nothing written; 2 caller error or a write that failed
+// part-way.
+//
+// Subcommand `metric-labels` (metric_labels.go) prints, as JSON, {labels,
+// type} for every metric family a directory's Go files declare. It reads no
+// tree. Exit codes: 0 ok, 2 caller error.
+//
+// Subcommands `confd-encode` and `confd-decode` (confd_mount.go) encode
+// conf.d paths as ConfigMap keys and decode a mounted ConfigMap back into a
+// conf.d tree (pkg/confdmount). Exit codes: 0 ok, 1 a set the encoding
+// cannot carry, 2 caller error.
+//
+// Subcommand `confd-split` (confd_split.go) writes the tree as size-bounded
+// immutable ConfigMaps plus the helm values listing them (ADR-042). Exit
+// codes: 0 written, 1 the tree cannot ship (nothing written), 2 caller error
+// or a tree not read whole.
+//
+// Every subcommand is an entry of the dispatch table (`subcommands`,
+// subcommands.go), which the root usage is written from; a test holds this
+// comment to naming each of them.
+//
 // Subcommand `self-check` (#3943, selfcheck.go) runs every subcommand of the
 // dispatch table (`subcommands`) and the default check on a fixture built
 // into the binary and compares the answers with those built in: exit 0 and
@@ -245,48 +276,11 @@ func parseFlags(args []string, errOut io.Writer) (*flags, error) {
 
 	fs.Usage = func() {
 		fmt.Fprintf(errOut, "Usage: %s [flags]\n", programName)
-		fmt.Fprintf(errOut, "       %s %s --config-dir <dir> [--at <RFC3339>]\n", programName, servedValuesCmd)
-		fmt.Fprintf(errOut, "       %s %s --config-dir <dir>\n", programName, effectiveCmd)
-		fmt.Fprintf(errOut, "       %s %s --config-dir <dir> [--at <RFC3339>]\n", programName, keyVerdictCmd)
-		fmt.Fprintf(errOut, "       %s %s --config-dir <dir> --metric <key> [--metric <key> ...]\n", programName, keyRefsCmd)
-		fmt.Fprintf(errOut, "       %s %s --config-dir <dir> [--path <rel> --input <file|->]\n", programName, parseTreeCmd)
-		fmt.Fprintf(errOut, "       %s %s --config-dir <dir> --input <file|-> [--dry-run] [--json]\n", programName, writeCmd)
-		fmt.Fprintf(errOut, "       %s %s < values.json\n", programName, thresholdValuesCmd)
-		fmt.Fprintf(errOut, "       %s %s < keys.json\n", programName, keySpellingsCmd)
-		fmt.Fprintf(errOut, "       %s %s --config-dir <dir>\n", programName, compileCustomAlertsCmd)
-		fmt.Fprintf(errOut, "       %s %s --reader client-golang|exposition --root DIR [--skip NAME,...]\n", programName, metricLabelsCmd)
-		fmt.Fprintf(errOut, "       %s %s < paths.json\n", programName, confdEncodeCmd)
-		fmt.Fprintf(errOut, "       %s %s --from MOUNT (--into DIR | --list)\n", programName, confdDecodeCmd)
-		fmt.Fprintf(errOut, "       %s %s --config-dir <conf.d> --out-dir <dir> [--name P] [--namespace NS]\n", programName, confdSplitCmd)
-		fmt.Fprintf(errOut, "       %s %s\n", programName, selfCheckCmd)
+		synopses, summaries := rootUsage()
+		fmt.Fprint(errOut, synopses)
 		fmt.Fprintf(errOut, "Validate a conf.d/ tree against the C-12 Dangling Defaults Guard.\n")
-		fmt.Fprintf(errOut, "'%s' prints the values the exporter's /metrics serves per tenant, as JSON "+
-			"(see '%s %s -h').\n", servedValuesCmd, programName, servedValuesCmd)
-		fmt.Fprintf(errOut, "'%s' prints every tenant's effective config as tenant-api's /effective resolves it, "+
-			"with profile binding and per-key sources, as JSON (see '%s %s -h').\n", effectiveCmd, programName, effectiveCmd)
-		fmt.Fprintf(errOut, "'%s' prints every tenant key the shared key verdict reads as unread at severity ERROR, "+
-			"as JSON (see '%s %s -h').\n", keyVerdictCmd, programName, keyVerdictCmd)
-		fmt.Fprintf(errOut, "'%s' prints every key that belongs to the given metric keys as the exporter judges it "+
-			"(retired alias spellings, _critical, dimensional keys), as JSON (see '%s %s -h').\n",
-			keyRefsCmd, programName, keyRefsCmd)
-		fmt.Fprintf(errOut, "'%s' prints which conf.d files each reader reads and what each holds as yaml.v3 decodes it, "+
-			"or why it cannot be read, as JSON (see '%s %s -h').\n", parseTreeCmd, programName, parseTreeCmd)
-		fmt.Fprintf(errOut, "'%s' edits, creates and moves conf.d files from the caller's ops, values or paths, "+
-			"every file of the call judged with parse-tree before any is written (see '%s %s -h').\n", writeCmd, programName, writeCmd)
-		fmt.Fprintf(errOut, "'%s' prints how the exporter reads each threshold value text of a JSON array on stdin, "+
-			"as JSON (see '%s %s -h').\n", thresholdValuesCmd, programName, thresholdValuesCmd)
-		fmt.Fprintf(errOut, "'%s' prints every #1231 spelling of each tenant-config key of a JSON array on stdin, "+
-			"canonical first, as JSON (see '%s %s -h').\n", keySpellingsCmd, programName, keySpellingsCmd)
-		fmt.Fprintf(errOut, "'%s' prints the tree's custom-alert rule pack (ADR-024), as JSON (see '%s %s -h').\n",
-			compileCustomAlertsCmd, programName, compileCustomAlertsCmd)
-		fmt.Fprintf(errOut, "'%s' prints {labels, type} for every metric family a directory's Go files declare, "+
-			"as JSON (see '%s %s -h').\n", metricLabelsCmd, programName, metricLabelsCmd)
-		fmt.Fprintf(errOut, "'%s' / '%s' encode conf.d paths as ConfigMap keys and decode a mounted ConfigMap "+
-			"back into a conf.d tree (see '%s %s -h', '%s %s -h').\n",
-			confdEncodeCmd, confdDecodeCmd, programName, confdEncodeCmd, programName, confdDecodeCmd)
-		fmt.Fprintf(errOut, "'%s' writes the tree as size-bounded immutable ConfigMaps plus the helm values "+
-			"listing them (see '%s %s -h').\n", confdSplitCmd, programName, confdSplitCmd)
-		fmt.Fprintf(errOut, "'%s' runs every subcommand on built-in fixtures.\n\n", selfCheckCmd)
+		fmt.Fprint(errOut, summaries)
+		fmt.Fprint(errOut, "\n")
 		fs.PrintDefaults()
 		fmt.Fprintf(errOut, "\nExit codes:\n  0  clean\n  1  guard found errors\n"+
 			"  2  caller error, or a conf.d path that is not valid UTF-8 (no output can carry it)\n"+
@@ -319,41 +313,6 @@ func run(args []string, stdout, errOut io.Writer) int {
 // unregistered kind, #2904).
 type checkFunc func(guard.CheckInput) (*guard.GuardReport, error)
 
-// subcommand runs one subcommand on the arguments after its name.
-type subcommand func(args []string, stdin io.Reader, stdout, errOut io.Writer) int
-
-// subcommands is da-guard's dispatch table: every subcommand, by name; with
-// no subcommand named, the arguments are the default check's flags
-// (defaultMode). ⛔ The one list of them: `self-check` (selfcheck.go) runs
-// its fixtures through dispatch() and fails on an entry here, or on the
-// default check, it has no fixture for — so a subcommand added without one
-// turns the self-check, and its test, red.
-var subcommands = map[string]subcommand{
-	servedValuesCmd: func(args []string, _ io.Reader, stdout, errOut io.Writer) int {
-		return runServedValues(args, stdout, errOut)
-	},
-	effectiveCmd: func(args []string, _ io.Reader, stdout, errOut io.Writer) int {
-		return runEffective(args, stdout, errOut)
-	},
-	keyVerdictCmd: func(args []string, _ io.Reader, stdout, errOut io.Writer) int {
-		return runKeyVerdict(args, stdout, errOut)
-	},
-	keyRefsCmd: func(args []string, _ io.Reader, stdout, errOut io.Writer) int {
-		return runKeyRefs(args, stdout, errOut)
-	},
-	parseTreeCmd: runParseTree,
-	compileCustomAlertsCmd: func(args []string, _ io.Reader, stdout, errOut io.Writer) int {
-		return runCompileCustomAlerts(args, stdout, errOut)
-	},
-	writeCmd:           runWriteCmd,
-	thresholdValuesCmd: runThresholdValues,
-	keySpellingsCmd:    runKeySpellings,
-	metricLabelsCmd:    runMetricLabels,
-	confdEncodeCmd:     runConfdEncode,
-	confdDecodeCmd:     runConfdDecode,
-	confdSplitCmd:      runConfdSplit,
-}
-
 // defaultMode names the default check (no subcommand) where the self-check
 // lists what it covers.
 const defaultMode = ""
@@ -363,65 +322,50 @@ func runWith(args []string, stdout, errOut io.Writer, check checkFunc) int {
 	return dispatch(args, os.Stdin, stdout, errOut, check)
 }
 
-// dispatch runs the subcommand args[0] names, `self-check`, or else the
-// default check.
+// dispatch runs the subcommand args[0] names, or else the default check.
 func dispatch(args []string, stdin io.Reader, stdout, errOut io.Writer, check checkFunc) int {
 	// run() never touches the process-global `log` (see main, #2444).
-	if len(args) > 0 && args[0] == selfCheckCmd {
-		return runSelfCheck(args[1:], stdout, errOut)
-	}
 	if len(args) > 0 {
-		if cmd, ok := subcommands[args[0]]; ok {
-			return cmd(args[1:], stdin, stdout, errOut)
+		if spec, ok := lookupSubcommand(args[0]); ok {
+			return spec.run(&cmdCtx{name: spec.name, stdin: stdin, stdout: stdout, errOut: errOut}, args[1:])
 		}
 	}
-	return runDefault(args, stdout, errOut, check)
+	return runDefault(&cmdCtx{name: defaultMode, stdin: stdin, stdout: stdout, errOut: errOut}, args, check)
 }
 
 // runDefault is the default check: the arguments are its flags.
-func runDefault(args []string, stdout, errOut io.Writer, check checkFunc) int {
+func runDefault(c *cmdCtx, args []string, check checkFunc) int {
+	stdout, errOut := c.stdout, c.errOut
 	f, err := parseFlags(args, errOut)
-	if errors.Is(err, flag.ErrHelp) {
-		// -h / -help / --help: the flag package already printed fs.Usage
-		// to errOut; asking for help is not an error.
-		return exitOK
-	}
 	if err != nil {
-		// flag.ContinueOnError already printed the message; just
-		// return the code.
-		return exitCallerErr
+		return flagParseExit(err)
 	}
 	if f.showVersion {
 		fmt.Fprintf(stdout, "%s %s\n", programName, Version)
 		return exitOK
 	}
 	if f.configDir == "" {
-		fmt.Fprintf(errOut, "%s: --config-dir is required\n", programName)
-		return exitCallerErr
+		return c.fail("--config-dir is required")
 	}
 	if f.format != "md" && f.format != "json" {
-		fmt.Fprintf(errOut, "%s: --format must be 'md' or 'json' (got %q)\n", programName, f.format)
-		return exitCallerErr
+		return c.fail("--format must be 'md' or 'json' (got %q)", f.format)
 	}
 	if f.cardinalityWarnRatio < 0 || f.cardinalityWarnRatio >= 1 {
-		fmt.Fprintf(errOut, "%s: --cardinality-warn-ratio must be in [0, 1) (got %v)\n",
-			programName, f.cardinalityWarnRatio)
-		return exitCallerErr
+		return c.fail("--cardinality-warn-ratio must be in [0, 1) (got %v)", f.cardinalityWarnRatio)
 	}
 
 	if field := routingRequiredField(splitNonEmpty(f.requiredFields)); field != "" {
-		fmt.Fprintf(errOut, "%s: --required-fields %q: routing is no longer judged by da-guard; "+
-			"require it in the route generator's checks instead (%s)\n", programName, field, undeterminedRemedy(f.configDir))
-		return exitCallerErr
+		return c.fail("--required-fields %q: routing is no longer judged by da-guard; "+
+			"require it in the route generator's checks instead (%s)", field, undeterminedRemedy(f.configDir))
 	}
 
-	if refuseNonUTF8Tree(f.configDir, programName, errOut) {
+	if c.refusesTree(f.configDir) {
 		return exitCallerErr // utf8_names.go: every subcommand that walks conf.d (#3206)
 	}
 	// The run's one instant (#3368): the effective resolve's not_served and
 	// the /metrics gather verdict read `expires:` at it.
 	now := time.Now().UTC()
-	scoped, err := config.ScopeEffective(f.configDir, f.scopeDir, now)
+	scoped, err := config.ScopeEffective(f.configDir, f.scopeDir, config.ScanOptions{}, now)
 	if betweenWalks != nil {
 		betweenWalks(f.configDir)
 	}

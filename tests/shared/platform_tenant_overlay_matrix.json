@@ -47,7 +47,7 @@
     "critical row /metrics serves for <base>. Measured on main 9079583d before",
     "the fix: p1/p2/p3/p6/p7 walker disagreed with /metrics (80 / 70, no",
     "pg_connections_critical).",
-    "#2208 tenant_api = the tenant-api merge core (pkg/config MergeTenantWithRootDefaults:",
+    "#2208 tenant_api = the tenant-api merge core (pkg/config RootPlatform.Merge:",
     "GET /api/v1/tenants/{id}, POST .../validate and the write gate) handed the tenant's",
     "declaring file: the mysql_connections warning row it resolves. null = not reached",
     "(tenant declared by no file, or only by one below the root: tenant-api serves",

@@ -19,7 +19,7 @@ func TestFlatToHierarchical_TransitionTickCountsOnlyTheDefaultsChange(t *testing
 	writeTestYAML(t, filepath.Join(dir, "t1.yaml"), "tenants:\n  t1:\n    mysql_connections: \"5\"\n")
 	writeTestYAML(t, filepath.Join(dir, "t2.yaml"), "tenants:\n  t2:\n    mysql_connections: \"5\"\n")
 
-	m := NewConfigManagerWithDebounce(dir, 0)
+	m := NewConfigManager(dir, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(io.Discard, "", 0))
 	defer m.Close()

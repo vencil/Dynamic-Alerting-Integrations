@@ -67,11 +67,9 @@ func (m *ConfigManager) Identity() ConfigIdentity {
 		ConfigHash:  m.lastHash,
 		ParseFailed: []string{},
 	}
-	if m.isDir {
-		// A copy: the slice is replaced wholesale on every commit and never
-		// mutated, but the caller owns what it is handed.
-		id.ParseFailed = append(id.ParseFailed, m.flat.parseFailed...)
-	}
+	// A copy: the slice is replaced wholesale on every commit and never
+	// mutated, but the caller owns what it is handed.
+	id.ParseFailed = append(id.ParseFailed, m.src().parseFailed(m)...)
 	return id
 }
 

@@ -78,7 +78,7 @@ func peakMetricsRows(t *testing.T, cfg *config.ThresholdConfig, tenant string) i
 // over the tree at dir, resolved at fixedNow.
 func predictedRows(t *testing.T, dir, tenant string) int {
 	t.Helper()
-	scoped, err := config.ScopeEffective(dir, "", fixedNow)
+	scoped, err := config.ScopeEffective(dir, "", config.ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +288,7 @@ func TestCardinality_ScopedRunPredictsInScopeTenantsAsTheWholeTree(t *testing.T)
 	})
 	cfg := loadTree(t, dir)
 	whole := cfg.PeakTenantRowCounts(fixedNow)
-	scoped, err := config.ScopeEffective(dir, "a", fixedNow)
+	scoped, err := config.ScopeEffective(dir, "a", config.ScanOptions{}, fixedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

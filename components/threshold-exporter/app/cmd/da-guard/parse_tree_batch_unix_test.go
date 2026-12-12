@@ -95,7 +95,7 @@ func TestParseTreeBatch_IsFileModeLineForLine(t *testing.T) {
 					t.Fatal(err)
 				}
 				var out, errOut bytes.Buffer
-				code := runParseTree([]string{"--config-dir", conf, "--path", it.Path,
+				code := runParseTreeIO([]string{"--config-dir", conf, "--path", it.Path,
 					"--input", inputFile}, strings.NewReader(""), &out, &errOut)
 				if code != exitOK {
 					wantCode = code
@@ -108,7 +108,7 @@ func TestParseTreeBatch_IsFileModeLineForLine(t *testing.T) {
 				t.Fatal(err)
 			}
 			var got, errOut bytes.Buffer
-			code := runParseTree([]string{"--config-dir", conf, "--inputs", "-"},
+			code := runParseTreeIO([]string{"--config-dir", conf, "--inputs", "-"},
 				bytes.NewReader(raw), &got, &errOut)
 			if code != wantCode {
 				t.Fatalf("batch exit %d, file mode %d: %s", code, wantCode, errOut.String())
@@ -158,7 +158,7 @@ func TestParseTreeBatch_CallerErrors(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
-			code := runParseTree(tc.args, strings.NewReader(tc.stdin), &out, &errOut)
+			code := runParseTreeIO(tc.args, strings.NewReader(tc.stdin), &out, &errOut)
 			if code != exitCallerErr || out.Len() != 0 {
 				t.Fatalf("exit %d, stdout %q, want exit %d and nothing: %s",
 					code, out.String(), exitCallerErr, errOut.String())
@@ -166,7 +166,7 @@ func TestParseTreeBatch_CallerErrors(t *testing.T) {
 		})
 	}
 	var out, errOut bytes.Buffer
-	if code := runParseTree([]string{"--config-dir", conf, "--inputs", "-"},
+	if code := runParseTreeIO([]string{"--config-dir", conf, "--inputs", "-"},
 		strings.NewReader(`[]`), &out, &errOut); code != exitOK || out.Len() != 0 {
 		t.Fatalf("empty batch: exit %d, stdout %q: %s", code, out.String(), errOut.String())
 	}

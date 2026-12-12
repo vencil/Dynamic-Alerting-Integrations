@@ -43,7 +43,7 @@ func counterfactualTree(t *testing.T) string {
 func TestServedUnchangedWithout_RoundsMatchOneAtATime(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
-	scope, err := EffectiveTree(counterfactualTree(t), now)
+	scope, err := EffectiveTree(counterfactualTree(t), nil, ScanOptions{}, now)
 	if err != nil {
 		t.Fatal(err)
 	}

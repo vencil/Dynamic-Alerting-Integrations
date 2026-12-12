@@ -49,12 +49,14 @@ var readsNoTree = map[string]string{
 	confdEncodeCmd:     "reads paths on stdin, no tree",
 	confdDecodeCmd:     "reads a ConfigMap mount (flat keys), not a conf.d tree; its output is one",
 	confdSplitCmd:      "walks the tree but answers with the files it wrote; each shard's name is the hash of what it ships",
+	selfCheckCmd:       "runs built-in fixtures on its own copies of a built-in tree",
 }
 
 func TestConfigHash_EverySubcommandIsClassified(t *testing.T) {
 	t.Parallel()
 	var missing []string
-	for name := range subcommands {
+	for _, spec := range subcommands {
+		name := spec.name
 		_, walks := walksTheTree[name]
 		_, not := readsNoTree[name]
 		if walks == not {

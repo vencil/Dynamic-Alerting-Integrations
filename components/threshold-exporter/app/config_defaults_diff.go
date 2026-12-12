@@ -30,6 +30,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/vencil/threshold-exporter/internal/scrape"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -38,12 +39,12 @@ import (
 // single tick. RFC #61 §"Scope tie-breaker": widest wins, because a
 // global change is operationally scarier than a per-env change and
 // that's what blast-radius alerting wants to surface.
-var scopeRank = map[string]int{
-	"global":  0,
-	"domain":  1,
-	"region":  2,
-	"env":     3,
-	"unknown": 4,
+var scopeRank = map[scrape.BlastScope]int{
+	scrape.BlastScopeGlobal:  0,
+	scrape.BlastScopeDomain:  1,
+	scrape.BlastScopeRegion:  2,
+	scrape.BlastScopeEnv:     3,
+	scrape.BlastScopeUnknown: 4,
 }
 
 // defaultsPathLevel classifies a _defaults.yaml absolute path by its
@@ -67,20 +68,20 @@ var scopeRank = map[string]int{
 // CM-mounted scan doesn't downgrade a real `global` defaults change to
 // `domain` just because Walk saw the symlink dir. Production-named
 // dirs never start with `..`.
-func defaultsPathLevel(path, root string) string {
+func defaultsPathLevel(path, root string) scrape.BlastScope {
 	rel, err := filepath.Rel(root, filepath.Dir(path))
 	if err != nil {
-		return "unknown"
+		return scrape.BlastScopeUnknown
 	}
 	rel = filepath.ToSlash(rel)
 	// filepath.Rel returns ".." prefixed when path is not a descendant
 	// of root. Treat as unknown — should not happen in production but
 	// guards against caller misuse.
 	if rel == ".." || strings.HasPrefix(rel, "../") {
-		return "unknown"
+		return scrape.BlastScopeUnknown
 	}
 	if rel == "." {
-		return "global"
+		return scrape.BlastScopeGlobal
 	}
 	// Drop K8s ConfigMap symlink artifacts (`..data` / `..2026_*`) before
 	// counting depth. A segment starting with `..` is never a legitimate
@@ -94,15 +95,15 @@ func defaultsPathLevel(path, root string) string {
 	}
 	switch depth {
 	case 0:
-		return "global"
+		return scrape.BlastScopeGlobal
 	case 1:
-		return "domain"
+		return scrape.BlastScopeDomain
 	case 2:
-		return "region"
+		return scrape.BlastScopeRegion
 	case 3:
-		return "env"
+		return scrape.BlastScopeEnv
 	default:
-		return "unknown"
+		return scrape.BlastScopeUnknown
 	}
 }
 
@@ -145,8 +146,8 @@ func chainMembershipDelta(prev, next []string) (removed, added []string) {
 
 // widestPathScope returns the widest (smallest scopeRank) level among the
 // given defaults paths, or "" when paths is empty.
-func widestPathScope(paths []string, root string) string {
-	widest := ""
+func widestPathScope(paths []string, root string) scrape.BlastScope {
+	var widest scrape.BlastScope
 	widestRank := 999
 	for _, p := range paths {
 		lvl := defaultsPathLevel(p, root)
@@ -272,11 +273,6 @@ func pathOverriddenIn(node any, segs []string) bool {
 	return pathOverriddenIn(val, segs[1:])
 }
 
-// effectUnknown is the blast-radius effect of a tenant whose merged_hash did
-// not move on a defaults change, when classifyDefaultsNoOpEffect could not
-// tell shadowed from cosmetic.
-const effectUnknown = "unknown"
-
 // classifyDefaultsNoOpEffect distinguishes "shadowed" from "cosmetic"
 // for a tenant whose merged_hash did NOT move despite a defaults-chain
 // hash change. Called from diffAndReload's noOp branch to set the
@@ -334,7 +330,7 @@ func classifyDefaultsNoOpEffect(
 	overlay []config.PlatformBlock,
 	profileKeys []string,
 	profiles *config.PlatformProfiles,
-) (string, error) {
+) (scrape.BlastEffect, error) {
 	var allChanged []string
 	// #1964: a file that joined the chain contributes its whole content
 	// (diffed against an empty map below), not its diff against whatever
@@ -393,7 +389,7 @@ func classifyDefaultsNoOpEffect(
 		}
 	}
 	if len(allChanged) == 0 && len(overlayKeys) == 0 && len(profileKeys) == 0 {
-		return "cosmetic", nil
+		return scrape.BlastEffectCosmetic, nil
 	}
 	// ParseTenantDoc keys `tenants:` as the flat plane does, so tid ("010")
 	// finds a bare `010:` key (#2118); the generic decode re-spelled it "8".
@@ -412,19 +408,19 @@ func classifyDefaultsNoOpEffect(
 	// change (the platform entry beats the profile).
 	own := config.ApplyPlatformOverlay(overrides, overlay)
 	if !tenantOverridesAll(profiles.Expand(own), allChanged) {
-		return "cosmetic", nil
+		return scrape.BlastEffectCosmetic, nil
 	}
 	if !config.ProfileKeysSetBy(own, profileKeys) {
-		return "cosmetic", nil
+		return scrape.BlastEffectCosmetic, nil
 	}
 	// A platform key is shadowed when the tenant file writes the threshold
 	// under ANY spelling (#2368: the tenant's `mysql_cpu` beats a platform
 	// `mysql_threads_running`). ProfileKeysSetBy is that question — the
 	// name is the profile path's, the predicate is the spelling-aware one.
 	if !config.ProfileKeysSetBy(overrides, overlayKeys) {
-		return "cosmetic", nil
+		return scrape.BlastEffectCosmetic, nil
 	}
-	return "shadowed", nil
+	return scrape.BlastEffectShadowed, nil
 }
 
 // missingSide names the side of a defaults diff that has no parse.

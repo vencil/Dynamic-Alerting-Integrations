@@ -3,7 +3,7 @@ package config
 // merge_tenant_platform_bench_test.go — what the root platform layer (#2208)
 // costs the tenant-api merge core on the reviewer's 1000-file tree
 // (buildMergeBenchTree) plus one root `_platform.yaml` carrying 0 / 1000 /
-// 10000 `tenants:` entries: MergeParsedTenantWithRootDefaults +
+// 10000 `tenants:` entries: RootPlatform.Merge +
 // ValidateTenantKeys, the work gitops.validate does inside the writer token.
 //
 // Cached = the decode cache hits (a platform file that did not change since
@@ -57,17 +57,17 @@ func benchPlatformMerge(b *testing.B, entries int, uncached bool) {
 		if uncached {
 			rootPlatformParses.reset()
 		}
-		m := MergeParsedTenantWithRootDefaults(dir, body, fixedNow)
+		m := LoadRootPlatform(dir).Merge(body, fixedNow)
 		if kv := m.ValidateTenantKeys(); len(kv.Errors) != 0 {
 			b.Fatalf("errors: %v", kv.Errors)
 		}
 		// #3832: the root's 100 plus the built-in layer's — its table of
 		// values and its off table (#4163).
-		if want := 100 + len(builtinDefaults) + len(builtinOffKeys); len(m.Defaults) != want {
-			b.Fatalf("Defaults = %d keys, want %d", len(m.Defaults), want)
+		if want := 100 + len(builtinDefaults) + len(builtinOffKeys); len(m.display.Defaults) != want {
+			b.Fatalf("Defaults = %d keys, want %d", len(m.display.Defaults), want)
 		}
-		if entries > 1 && m.Tenants["tenant-001"]["metric_002"].Default != want {
-			b.Fatalf("platform layer not applied: %+v", m.Tenants["tenant-001"])
+		if entries > 1 && m.display.Tenants["tenant-001"]["metric_002"].Default != want {
+			b.Fatalf("platform layer not applied: %+v", m.display.Tenants["tenant-001"])
 		}
 	}
 }

@@ -1055,8 +1055,7 @@ func ReportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics S
 func ReportNestedPlatformTenants(name string, probe any, logger *log.Logger) {
 	reportNestedPlatformTenants(name, probe, logger)
 }
-func IsPlatformKey(key string) bool     { return isPlatformKey(key) }
-func SortFlatMergeOrder(names []string) { sortFlatMergeOrder(names) }
+func IsPlatformKey(key string) bool { return isPlatformKey(key) }
 func TenantExistenceFor(configs map[string]ThresholdConfig, scan *TreeScan) map[string]struct{} {
 	return tenantExistenceFor(configs, scan)
 }

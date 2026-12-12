@@ -330,7 +330,7 @@ func scanKeysOfBytes(m map[string][]byte) []string {
 func scanWalks(t *testing.T, fresh *configMetrics) uint64 {
 	t.Helper()
 	reg := prometheus.NewRegistry()
-	if err := reg.Register(fresh.scanDuration); err != nil {
+	if err := reg.Register(fresh.ScanDuration); err != nil {
 		t.Fatalf("register scanDuration: %v", err)
 	}
 	families, err := reg.Gather()
@@ -382,12 +382,12 @@ func TestManagerWalksTheTreeOncePerPath(t *testing.T) {
 
 			fresh, _ := freshMetrics(t)
 			var buf bytes.Buffer
-			m := NewConfigManagerWithDebounce(root, 0) // 0 → the tick reloads synchronously
+			m := NewConfigManager(root, WithDebounce(0)) // 0 → the tick reloads synchronously
 			m.SetMetrics(fresh)
 			m.SetLogger(log.New(&buf, "", 0))
 			t.Cleanup(m.Close)
 
-			gauge := func() float64 { return testutil.ToFloat64(fresh.subtreeUndeliverableTenants) }
+			gauge := func() float64 { return testutil.ToFloat64(fresh.SubtreeUndeliverableTenants) }
 			expectWalks := func(step string, want uint64, run func()) {
 				t.Helper()
 				before := scanWalks(t, fresh)
@@ -477,7 +477,7 @@ func TestManagerWalksTheTreeOncePerPath(t *testing.T) {
 // parseFailureCount reads da_config_parse_failure_total for one basename
 // through the fresh-metrics seam.
 func parseFailureCount(fresh *configMetrics, basename string) float64 {
-	return testutil.ToFloat64(fresh.parseFailures.WithLabelValues(basename))
+	return testutil.ToFloat64(fresh.ParseFailures.WithLabelValues(basename))
 }
 
 // TestBrokenFileIsReReadOnEveryTick pins the fast-path carve-out for a file
@@ -493,7 +493,7 @@ func TestBrokenFileIsReReadOnEveryTick(t *testing.T) {
 
 	fresh, _ := freshMetrics(t)
 	var buf bytes.Buffer
-	m := NewConfigManagerWithDebounce(root, 0)
+	m := NewConfigManager(root, WithDebounce(0))
 	m.SetMetrics(fresh)
 	m.SetLogger(log.New(&buf, "", 0))
 	t.Cleanup(m.Close)
