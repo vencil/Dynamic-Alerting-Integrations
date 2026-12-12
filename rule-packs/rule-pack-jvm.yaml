@@ -50,7 +50,7 @@
 #       % of time — GC time warning: % of wall-clock time the busiest JVM of the tenant (per
 #       cluster) spends in GC pauses, averaged over 5m (#4116). Per JVM, never summed over JVMs: ten
 #       JVMs at 7.5% each read 7.5
-#       未啟用（可攜，待驗證）：這個值可跨部署沿用，出貨依據已登記，還差綁定的 promtool 測試，通過後才出貨
+#       未啟用（可攜，待驗證）：這個值可跨部署沿用，出貨依據已登記；是否預設出貨另行決定
 #   jvm_memory: 80
 #       % — Heap memory warning: the whole heap as % of its max, fullest JVM (#3928: pools summed
 #       before dividing)
