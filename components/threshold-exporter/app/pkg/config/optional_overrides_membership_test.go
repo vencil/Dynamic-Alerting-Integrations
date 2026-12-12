@@ -1,19 +1,18 @@
 package config
 
-// Membership pins for the third slot (#1189 / TRK-337). PR-A wired the FIELD
-// through every merge path without changing behaviour; this is the pass where
-// ValidateTenantKeys starts consulting it, so a key the platform declares
-// without a value becomes something a tenant can actually set.
+// Membership pins for the third slot (#1189). ValidateTenantKeys consults the
+// field, so a key the platform declares without a value is something a tenant
+// can set.
 //
-// The membership universe is now TWO sets, and the interesting content of this
+// The membership universe is TWO sets, and the interesting content of this
 // file is where they are deliberately NOT unioned:
 //
-//	flat        accepted   — the point of the change, and since
-//	                         resolveDeclaredRows landed it also EMITS (State 1
-//	                         only: a row exists iff the tenant supplied a value)
+//	flat        accepted   — the point of the field, and
+//	                         resolveDeclaredRows EMITS it (State 1 only: a
+//	                         row exists iff the tenant supplied a value)
 //	dimensional accepted   — resolveDimensionalRows does not need defaults[base],
 //	                         so the row emits once root `dimensions:` declares
-//	                         its labels (#3475)
+//	                         its labels
 //	_critical   REFUSED    — resolveCriticalRows keys off defaults[base] and
 //	                         drops the row otherwise; accepting would mean
 //	                         "write succeeds, nothing emits, log-only signal".
@@ -25,15 +24,12 @@ package config
 //	                         defaults-first, so a key in BOTH sets keeps its
 //	                         time-box and still fires its expiry event —
 //	                         TestDeclaredKey_AlsoValuedKeepsExpiryWorkingAndEmitting
-//	                         pins exactly that, and reading this row as a blanket
-//	                         refusal is how the two got out of step once already
+//	                         pins exactly that; this row is not a blanket
+//	                         refusal
 //
 // So the rule this file pins is: never accept what the resolver will silently
-// drop. When PR-B shipped, the flat row was an exception held shut by a
-// temporary tripwire (no supported producer could put a key on the list);
-// that exception is now closed by the emission loop rather than by the
-// tripwire, which is deleted. A future pass that widens membership "for
-// consistency" still has to delete a test that says why not.
+// drop. A change that widens membership "for consistency" has to delete a test
+// that says why not.
 
 import (
 	"sort"
@@ -142,7 +138,7 @@ func TestDeclaredKey_TenantUsesRetiredSpellingOfDeclaredKey(t *testing.T) {
 
 // resolveDimensionalRows does not need defaults[base], so a dimensional
 // override on a declared base resolves and emits once root `dimensions:`
-// declares its labels (#3475).
+// declares its labels.
 // Accepting it promises nothing the resolver won't deliver.
 func TestDeclaredKey_DimensionalOverrideIsAccepted(t *testing.T) {
 	t.Parallel()

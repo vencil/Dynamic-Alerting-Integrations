@@ -1,7 +1,7 @@
 package main
 
 // unregistered_kind_test.go — a finding whose kind is not registered is
-// still reported, as unregistered_finding_kind, and blocks (#2904).
+// still reported, as unregistered_finding_kind, and blocks.
 //
 // No real check produces one (TestDaGuard_FixtureFindingsHaveRegisteredKinds),
 // so the check is wrapped to add two: one with the zero Kind, one forged

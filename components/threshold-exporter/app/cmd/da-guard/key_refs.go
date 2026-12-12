@@ -1,7 +1,7 @@
 package main
 
 // key-refs: which keys of a conf.d tree belong to the metrics a caller is
-// about to retire, as JSON (#1822), for `deprecate_rule` — so that tool asks
+// about to retire, as JSON, for `deprecate_rule` — so that tool asks
 // the exporter, instead of guessing, (i) whether the exporter reads the
 // tree's files at all and (ii) which keys, in which spelling, still name a
 // metric once its canonical key is gone.
@@ -116,9 +116,9 @@ func runKeyRefs(c *cmdCtx, args []string) int {
 	if c.refusesTree(configDir) {
 		return exitCallerErr // utf8_names.go (#3206)
 	}
-	// The run's one instant (#4458): the load decides `expires:` at it.
+	// The run's one instant: the load decides `expires:` at it.
 	rep, err := config.KeyRefs(configDir, metrics, log.New(c.errOut, "", 0), time.Now().UTC())
-	// As served-values (#2627): a tree whose every config file is unreadable
+	// As served-values: a tree whose every config file is unreadable
 	// is exit 3 with the files named, not the "no .yaml files" refusal.
 	allUnreadable := errors.Is(err, config.ErrNoYAMLFiles) && len(rep.Load.Unreadable) > 0
 	if err != nil && !allUnreadable {

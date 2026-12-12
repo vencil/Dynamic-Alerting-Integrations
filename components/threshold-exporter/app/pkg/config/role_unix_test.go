@@ -116,7 +116,7 @@ func TestScanRecordsWhetherAStatFoundNothing(t *testing.T) {
 // refused) are config files whose read fails — never not_a_file; a
 // directory that cannot be listed is unlistable_dir; a dangling link, the
 // control, is not_a_file. A walk that took any stat failure for "no file"
-// would let those tenant files vanish (#3206).
+// would let those tenant files vanish.
 func TestRoleUnderRealModes(t *testing.T) {
 	if !testutil.RunUnprivileged(t, "TestRoleUnderRealModes") {
 		return

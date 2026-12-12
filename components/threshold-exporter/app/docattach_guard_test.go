@@ -1,6 +1,6 @@
 package main
 
-// go/ast tripwire for doc-comment ATTACHMENT (#1736, the unexported half).
+// go/ast tripwire for doc-comment ATTACHMENT (the unexported half).
 //
 // The defect: Go ends a doc comment at a blank line, so a paragraph that is
 // not separated from the next one gets merged and attaches to the FOLLOWING
@@ -21,7 +21,7 @@ package main
 //
 // SCOPE is components/** on purpose, not the whole repo. It was drawn that way
 // when this leg was path-gated, so that what the test READS stayed inside
-// what TRIGGERED it. The leg runs on every PR since #3756, so that reason is
+// what TRIGGERED it. The leg runs on every PR, so that reason is
 // gone; widening the scan to the repo's other Go modules is now only a
 // question of what the walk costs and what it would newly report.
 //
@@ -201,7 +201,7 @@ func scanDocAttachment(root string) ([]docAttachFinding, int, error) {
 		}
 		if d.IsDir() {
 			switch d.Name() {
-			// third_party holds vendored upstream source (#2681), pinned
+			// third_party holds vendored upstream source, pinned
 			// byte for byte by tests/ops/test_vendored_yaml_v3.py: a finding
 			// there could not be fixed without breaking that pin.
 			case "vendor", "third_party", "testdata", "node_modules", ".git":

@@ -26,8 +26,7 @@ package main
 // diffAndReload's hierarchical pipeline; a tree without one stays flat, so
 // the tick is detectChange (composite hash) → diffAndReload →
 // incrementalLoadFrom. diffAndReload is also driven on its own, without the
-// tick's detectChange in front of it (it walks the tree itself; this row used
-// to drive the removed `IncrementalLoad()`, #1577). Each row asserts which
+// tick's detectChange in front of it (it walks the tree itself). Each row asserts which
 // plane it is on, so a fixture that silently changed plane cannot pass for
 // the other.
 //

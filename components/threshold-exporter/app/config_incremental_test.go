@@ -3,8 +3,7 @@ package main
 // Incremental hot-reload tests — scanDirFileHashes, the watch-path reload
 // (initial / modified / added / removed / no-change paths), boundary
 // enforcement during reload, profile reload, defaults-modified, cache
-// only-reparses-changed-files invariant, mergePartialConfigs. Split out
-// of config_test.go in PR-2; shared helpers live in config_test.go.
+// only-reparses-changed-files invariant, mergePartialConfigs. Shared helpers live in config_test.go.
 
 import (
 	"io"
@@ -19,7 +18,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// region IncrementalReloading — hot-reload, file hash detection, and directory watching
+// region Incremental reloading — hot-reload, file hash detection, and directory watching
 
 // requireFlatWatchPath fails a test whose reloads are meant to exercise
 // incrementalLoadFrom when the manager would not take it: the watch path
@@ -40,15 +39,14 @@ func requireFlatWatchPath(t testing.TB, m *ConfigManager) {
 // watchReload runs ONE reload under the same lock and through the same entry
 // point as the watch loop's debounced fire: reloadMu held, then diffAndReload
 // (fireDebounced and the zero-window branch of triggerDebouncedReload). It is
-// the synchronous test entry for "a file changed, now reload" (#1577). Unlike
+// the synchronous test entry for "a file changed, now reload". Unlike
 // those callers it does not ObserveReloadDuration, call maybeFreeOSMemory, or
 // log the ERROR line — it returns the error instead (so the reload benchmarks
 // do not include maybeFreeOSMemory's cost).
 //
-// ⛔ IT IS NOT A RENAMED IncrementalLoad, AND THE DIFFERENCES ARE THE POINT.
-// That method walked the tree and went straight to incrementalLoadFrom; the
-// watch path decides first, and tests written against the method asserted on
-// a path the exporter never took:
+// ⛔ IT IS NOT A DIRECT CALL TO incrementalLoadFrom, AND THE DIFFERENCES ARE
+// THE POINT. The watch path decides first, and a test that went straight to
+// incrementalLoadFrom would assert on a path the exporter never takes:
 //
 //   - a duplicate tenant (TreeScan.Conflict) is an error here, never served;
 //   - a tree with any `_defaults` carrier is hierarchical, and reloads through
@@ -68,7 +66,7 @@ func watchReload(m *ConfigManager) error {
 }
 
 // ============================================================
-// Incremental Hot-Reload Tests (v2.1.0 §5.6)
+// Incremental Hot-Reload Tests
 // ============================================================
 
 func TestScanDirFileHashes(t *testing.T) {
@@ -320,7 +318,7 @@ tenants:
 // TestIncrementalLoad_NoChange: a reload over an unchanged tree commits
 // nothing — lastReload does not move.
 //
-// ⚠️ TWO GATES, ONE PER MODE (#1577). In production nothing reloads unless a
+// ⚠️ TWO GATES, ONE PER MODE. In production nothing reloads unless a
 // tick's detectChange says the tree moved, so the tick is asserted in both
 // modes, with a zero debounce window so a spurious "changed" would reload
 // synchronously and show up here (a real window would only arm a timer and
@@ -390,8 +388,8 @@ tenants:
 // convergence Load built a byte composite that never matched what the tick
 // recomputed, forcing a full reload on every cold start.
 //
-// ⚠️ BOTH MODES, because detectChange compares different things in each
-// (#1577): the composite hash in flat mode — the comparison the convergence
+// ⚠️ BOTH MODES, because detectChange compares different things in each:
+// the composite hash in flat mode — the comparison the convergence
 // fixed — and the per-file hierarchy hashes once a `_defaults` carrier turns
 // hierarchical mode on. The tick runs with a zero debounce window so a
 // spurious change reloads synchronously and moves LastReload.
@@ -464,7 +462,7 @@ tenants:
 	if !mgr.IsLoaded() {
 		t.Error("should be loaded")
 	}
-	// fileHashes should remain nil (single-file mode doesn't use incremental)
+	// flat.hashes should remain nil (single-file mode doesn't use incremental)
 	if mgr.flat.hashes != nil {
 		t.Error("fileHashes should be nil for single-file mode")
 	}
@@ -503,7 +501,7 @@ tenants:
 }
 
 // TestIncrementalLoad_ProfilesAfterIncremental: a `_profiles.yaml` edit reaches
-// the tenant that uses the profile. No `_defaults` carrier on purpose (#1577):
+// the tenant that uses the profile. No `_defaults` carrier on purpose:
 // with one, the watch path reloads hierarchically and the incremental
 // full-rebuild branch this pins is never taken.
 func TestIncrementalLoad_ProfilesAfterIncremental(t *testing.T) {
@@ -880,7 +878,7 @@ tenants:
 func TestIncrementalLoad_TenantMovedBetweenFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	// No `_defaults` carrier (#1577): with one the watch path reloads
+	// No `_defaults` carrier: with one the watch path reloads
 	// hierarchically, a full rebuild, and config.PatchTenants never runs.
 	// db-a initially lives in pool-1.yaml.
 	writeTestFile(t, dir, "pool-1.yaml", `
@@ -942,11 +940,10 @@ tenants:
 // TestTheIncrementalReloadRefusesACarrierScan pins the invariant #2593 put at
 // the top of incrementalLoadFrom: a scan holding a `_defaults` carrier is
 // refused and the previous config stays live. The watch path never hands it
-// one (a carrier sends the reload down the hierarchical path), and the code
-// that used to cope with one — the root-carrier redirect, the refused-set
-// recomputation — was deleted on that strength, so a caller that breaks the
-// precondition must fail loudly rather than merge a carrier the function no
-// longer knows how to select. The scan is built by hand because no production
+// one (a carrier sends the reload down the hierarchical path), and the
+// function has no code to cope with one, so a caller that breaks the
+// precondition must fail loudly rather than merge a carrier the function does
+// not know how to select. The scan is built by hand because no production
 // caller can produce it; the second half is the control that the same tree
 // reloads fine through the watch path.
 func TestTheIncrementalReloadRefusesACarrierScan(t *testing.T) {

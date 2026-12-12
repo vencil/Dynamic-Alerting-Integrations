@@ -27,20 +27,20 @@ type ValueFinding struct {
 	Problem string
 	// Message is the Errors entry, word for word.
 	Message string
-	// schedule marks the #3269 kind (newScheduleFinding): a reserved key
+	// schedule marks the kind (newScheduleFinding): a reserved key
 	// written with a schedule its readers ignore.
 	schedule bool
-	// threshold marks the #3267 kind (newThresholdFinding): a threshold
+	// threshold marks the kind (newThresholdFinding): a threshold
 	// key's value the row resolvers refuse. Value is compared by the
 	// resolver's reading (readAlike), like a reserved value.
 	threshold bool
 	// refusal is the threshold kind's thresholdRefusal.
 	refusal thresholdRefusal
-	// dead is the #3502 kind's entries (newDeadEntryFinding): a threshold
+	// dead is the kind's entries (newDeadEntryFinding): a threshold
 	// key's schedule with entries /metrics never serves. nil for any other
 	// kind.
 	dead []DeadEntry
-	// invalid is the #3683 kind's entries (newInvalidWindowFinding): a
+	// invalid is the kind's entries (newInvalidWindowFinding): a
 	// threshold key's schedule with a `window:` parseTimeWindow refuses.
 	// nil for any other kind.
 	invalid []invalidWindow
@@ -66,7 +66,7 @@ func newThresholdFinding(tenant string, key string, sv ScheduledValue) (ValueFin
 
 // newDeadEntryFinding is the finding for sv, the value of threshold key key
 // (canonical spelling), when its schedule has entries /metrics serves at no
-// minute of the day (ScheduledValue.DeadEntries, #3502).
+// minute of the day (ScheduledValue.DeadEntries).
 func newDeadEntryFinding(tenant, key string, sv ScheduledValue) (ValueFinding, bool) {
 	des := sv.DeadEntries()
 	if len(des) == 0 {
@@ -136,7 +136,7 @@ const invalidWindowProblem = "with a `window:` that is not a UTC HH:MM-HH:MM wit
 
 // newInvalidWindowFinding is the finding for sv, the value of threshold key
 // key (canonical spelling), when a `window:` of its schedule is one
-// parseTimeWindow refuses (#3683) — the not_served verdict window_invalid,
+// parseTimeWindow refuses — the not_served verdict window_invalid,
 // refused where it is written as a dead entry is.
 func newInvalidWindowFinding(tenant, key string, sv ScheduledValue) (ValueFinding, bool) {
 	ws := invalidWindowsOf(sv)
@@ -171,12 +171,12 @@ func invalidWindowWhat(ws []invalidWindow) string {
 // of two spellings of one dimensional key, the one normalizeKeys keeps). A
 // key no reader reads is the shared key verdict's unread, and a losing
 // spelling is spelling_duplicate; neither serves its schedule, so neither
-// has a dead entry to report (#3502).
+// has a dead entry to report.
 //
-// "May serve" is the resolver's own entry test for the key's shape (#3718),
+// "May serve" is the resolver's own entry test for the key's shape,
 // the question the shared key verdict asks of the served reading:
 //   - a dimensional key: dimensionalRowRead on the root `dimensions:` dims —
-//     every label declared under its base (#3684), whether or not the base
+//     every label declared under its base, whether or not the base
 //     has a platform value (ADR-038 §11: `dimensions:` is the declaration);
 //   - a `<key>_critical` key: criticalRowRead — its base valued in the root
 //     `defaults:` (`optional_overrides:` declares no critical tier) — or, as
@@ -201,7 +201,7 @@ func deadEntriesJudged(key, canonKey string, sv ScheduledValue, normalized map[s
 			return false
 		}
 	case strings.HasSuffix(canonKey, criticalSuffix):
-		// The critical phase reads it when its base is valued (#4173: the
+		// The critical phase reads it when its base is valued (the
 		// one reader; a root `<key>_critical` is its default).
 		if _, read := criticalRowRead(canonKey, canonDefaults); !read {
 			return false
@@ -263,7 +263,7 @@ func newValueFinding(tenant, key string, sv ScheduledValue, problem string) Valu
 const scheduleProblem = "a reserved key does not support a time window or expires"
 
 // newScheduleFinding is the finding for sv, the value of reserved key key
-// written with a schedule (scheduledReserved, #3269).
+// written with a schedule (scheduledReserved).
 func newScheduleFinding(tenant, key string, sv ScheduledValue) ValueFinding {
 	return ValueFinding{
 		Tenant:  tenant,
@@ -288,14 +288,14 @@ func (f ValueFinding) unchanged(prev ScheduledValue) bool {
 		return sameSchedule(prev, f.Value)
 	}
 	if f.dead != nil {
-		// #3502: the dead entries as written — entry, window, value,
+		// The dead entries as written — entry, window, value,
 		// reason (DeadEntriesReading, the reading da-guard write's ratchet
 		// compares too), so a write that changes one or makes another dead
 		// is not "unchanged".
 		return DeadEntriesReading(prev.DeadEntries()) == DeadEntriesReading(f.dead)
 	}
 	if f.invalid != nil {
-		// #3683: as a dead entry — the entries as written, value included:
+		// As a dead entry — the entries as written, value included:
 		// the value under such a window is not judged as a threshold
 		// (thresholdRefusalIn), so a write that changes it is new.
 		return invalidWindowsReading(invalidWindowsOf(prev)) == invalidWindowsReading(f.invalid)

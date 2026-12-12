@@ -146,7 +146,7 @@ func TestCompileCustomAlertPack_EmptyHasNoGroups(t *testing.T) {
 	}
 }
 
-// #3483: the threshold record emits a join key only while the replicas agree
+// The threshold record emits a join key only while the replicas agree
 // on its (name, mode) — no tie-break, so Prometheus and VictoriaMetrics behave
 // the same during a reload. Behaviour is pinned by promtool and vmalert-tool in
 // tests/rulepacks/rule-pack-custom-alerts-reload-skew_test.yaml; this pins the
@@ -192,7 +192,7 @@ func TestAssertTemplateSafe(t *testing.T) {
 			t.Errorf("%q accepted", bad)
 		}
 	}
-	// #3483: exactly the three metadata annotation templates pass (alone or
+	// exactly the three metadata annotation templates pass (alone or
 	// inside prose); a near variant — another query, a range form, another
 	// label — is template code the compiler did not author, and fails.
 	for _, l := range metadataLabels {
@@ -260,7 +260,7 @@ func TestRecipeShapeIDIsRecipeID(t *testing.T) {
 	}
 }
 
-// #3309: every compiled alert carries the `maintenance` label, and the label
+// Every compiled alert carries the `maintenance` label, and the label
 // says what the rule does: `mute` exactly when the :core record it reads ends
 // in maintenanceTail, `page` (the silent-mode sentinel) when nothing does.
 // The recurring-maintenance silences select on this label, so a compiled
@@ -482,7 +482,7 @@ func TestCompiledRulesKeepTheClusterPerRecipe(t *testing.T) {
 	}
 }
 
-// #4276: a per_instance_any recipe mode aggregates its instances with max for
+// A per_instance_any recipe mode aggregates its instances with max for
 // `>`/`>=` and min for `<`/`<=`, so ANY instance crossing fires; a
 // tenant_total one sums. Every (recipe mode × op) whose metric side goes
 // through instanceAgg, from the contract — a new op lands in the panic
@@ -539,7 +539,7 @@ func TestInstanceAggFollowsDeclaredSemanticsAndOp(t *testing.T) {
 }
 
 // A raw-mode per_instance_any forecast predicts each instance before it
-// aggregates (#4665 review): its base is the instances' own series, under a
+// aggregates: its base is the instances' own series, under a
 // name of its own so a recompiled pack never reads the aggregate the previous
 // compilers recorded as custom:fcbase:{id}; the cold-start gate is per series
 // inside the aggregation. The behaviour (a steady instance must not mask a
@@ -708,7 +708,7 @@ func TestAbsenceCoreIsDeclaredTenantWide(t *testing.T) {
 	}
 }
 
-// #4178: a metric the platform scrapes itself (cAdvisor, the kubelet's volume
+// A metric the platform scrapes itself (cAdvisor, the kubelet's volume
 // stats, kube-state-metrics: namespaceKeyedPrefixes, generated from the
 // threshold registry) names the tenant only as `namespace` on every install.
 // Every read a recipe makes of one keeps a scrape-written `tenant` and takes

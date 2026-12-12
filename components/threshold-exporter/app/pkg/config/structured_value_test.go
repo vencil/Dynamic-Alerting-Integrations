@@ -132,7 +132,7 @@ func TestSilentModeOf_StructureWithoutTargetIsUnknown(t *testing.T) {
 }
 
 // valueAsWritten is a value as a conf.d file holding text would give it:
-// text decoded as YAML (a mapping or sequence comes out structured, #3638),
+// text decoded as YAML (a mapping or sequence comes out structured),
 // or — text that is no YAML, such as "expires: [" — the scalar a file
 // holds when it quotes that text.
 func valueAsWritten(text string) ScheduledValue {
@@ -205,7 +205,7 @@ func TestCustomAlertSpecsOf_StructureNotText(t *testing.T) {
 	}
 }
 
-// _metadata (#3638): no value is no metadata and no error; a string is an
+// _metadata: no value is no metadata and no error; a string is an
 // error whatever its text reads like; a mapping decodes.
 func TestDecodeTenantMetadata_StructureNotText(t *testing.T) {
 	t.Parallel()

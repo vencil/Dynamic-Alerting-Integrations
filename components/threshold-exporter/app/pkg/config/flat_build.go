@@ -13,7 +13,7 @@ package config
 //   applyBoundaryRules(...)  — enforce "state_filters / defaults /
 //                              optional_overrides only in a defaults
 //                              carrier; profiles only in `_` files"
-//                              convention (#1676).
+//                              convention.
 //   mergePartialConfigs(...) — deep-merge per-file partials into a
 //                              single ThresholdConfig (used by
 //                              BuildFlatConfig + package main's
@@ -47,13 +47,13 @@ type FlatBuildInput struct {
 	Obs            ScanObserver               // parse-failure counter; may be nil
 	Logger         *log.Logger                // must be non-nil
 	// ProfileLogf receives the profile expansion's WARNs (unknown profile,
-	// declared-key fill); nil = Logger.Printf (#2513). Only ScopeEffective
+	// declared-key fill); nil = Logger.Printf. Only ScopeEffective
 	// sets it, to keep those WARNs on the process log while discarding the
 	// rest of the build's lines, as it did before.
 	ProfileLogf func(format string, args ...any)
 	// At is the instant the build answers for: a threshold value whose
-	// `expires:` has passed at At is merged as if not written (expiry.go,
-	// #4263). Required: a zero At panics (mustAt, #4458).
+	// `expires:` has passed at At is merged as if not written (expiry.go).
+	// Required: a zero At panics (mustAt).
 	At time.Time
 }
 
@@ -77,7 +77,7 @@ type FlatBuild struct {
 	// YAML bool, is skipped), normalised by scheduledValueFromRaw (a YAML
 	// `1e6` is "1e+06") — not the file's text. nil when there is none.
 	//
-	// ⛔ THE ONE SET (#3379). The exporter's ERROR and
+	// ⛔ THE ONE SET. The exporter's ERROR and
 	// da_config_subtree_undeliverable_tenants (UndeliverableKeys), da-guard's
 	// subtree_default_undeliverable (ScopedTenants.Undeliverable), `da-guard
 	// served-values` (LoadReport.Undeliverable) and the not_served
@@ -92,7 +92,7 @@ type FlatBuild struct {
 	// /metrics is the same as if the root served the key and the subtree
 	// disabled it. Not undeliverable — the exporter logs a WARN for it when
 	// the set changes (a disable of a key with no root value changes no
-	// output; it may be a typo) and does not count it on the gauge (#3379).
+	// output; it may be a typo) and does not count it on the gauge.
 	// nil when there is none.
 	DisabledUndeclared map[string][]string
 	// ParseFailed is the scan keys (root-relative slash paths, in scan.Keys
@@ -100,8 +100,8 @@ type FlatBuild struct {
 	// because they failed to parse: a tenant file the walker rejected
 	// (TreeFile.ParseFailed), a `_`-prefixed file parsePartialConfig
 	// rejected, and a nested `_` file the syntax probe rejected — the three
-	// places that count da_config_parse_failure_total on this build (#1988
-	// W1). nil when every file parsed. The exporter does not read it: it has
+	// places that count da_config_parse_failure_total on this build. nil
+	// when every file parsed. The exporter does not read it: it has
 	// the counter and the log line. A reader without either (tenant-api via
 	// LoadDirAt) would otherwise see a broken tenant file as a tenant that
 	// does not exist.
@@ -110,7 +110,7 @@ type FlatBuild struct {
 	// config sets (its own file, a root platform `tenants:` entry or a
 	// profile) that /metrics does not serve because the root
 	// `_defaults.yaml` writes it — or, for a `<base>_critical` key, its base
-	// — as null, which is no write (#2518; rootNullUndeclared). da-guard reports it as
+	// — as null, which is no write (rootNullUndeclared). da-guard reports it as
 	// root_default_null_undeclared. nil when there is none.
 	//
 	// ⚠️ Filled only when this build decoded the root carrier's bytes —
@@ -122,7 +122,7 @@ type FlatBuild struct {
 	// mapping, each of its top-level keys that act when merged
 	// (ActsWhenMerged — da-guard's root_defaults_unwrapped predicate: not a
 	// ThresholdConfig field, not a key another reader takes from the top
-	// level such as `_routing_defaults`), sorted by key (#2296). The defaults-chain merge
+	// level such as `_routing_defaults`), sorted by key. The defaults-chain merge
 	// behind /effective reads the whole document then and shows them;
 	// /metrics does not carry them. nil when there is none, and when the
 	// root carrier failed to parse (it is in ParseFailed then).
@@ -132,7 +132,7 @@ type FlatBuild struct {
 	RootDefaultsUnread []UnreadKey
 	// RootDefaultsRefused is the root carrier's RootDefaultRefusals: every
 	// key under its `defaults:` whose value the root decode refuses, with the
-	// text the file wrote (#3250). The value in Config.Defaults is the
+	// text the file wrote. The value in Config.Defaults is the
 	// verdict (refusedDefault); this is the only place the text is kept. nil
 	// when there is none, and when the root carrier failed to parse.
 	//
@@ -147,19 +147,19 @@ type FlatBuild struct {
 	// value (seedBuiltinDefaults' answer): the merged `defaults:` holds no
 	// finite value for them — not written, written as null, or refused —
 	// sorted. A built-in key not listed takes the value `defaults:` gives
-	// (Config.Defaults). nil when BuiltinWithheld (#3832).
+	// (Config.Defaults). nil when BuiltinWithheld.
 	BuiltinSeeded []string
 	// BuiltinWithheld: the root carrier exists but this build could not read
 	// it (unreadable on the walk, or dropped whole), so the built-in layer is
-	// withheld and no built-in key has a value (builtin_defaults.go, #3832).
+	// withheld and no built-in key has a value (builtin_defaults.go).
 	BuiltinWithheld bool
 	// RejectedChainValues is, per subtree defaults file of some tenant's
 	// chain (root-relative slash path), the keys whose value
 	// applySubtreeDefaults refuses as not threshold-shaped, so a tenant under
 	// it that does not set the key itself keeps a shallower level's value or
-	// none (#2296). A property of the file's bytes alone: the tenants under
-	// it that do set the key, under any spelling, are rejectedTenantSets
-	// (#2065). nil when there is none.
+	// none. A property of the file's bytes alone: the tenants under
+	// it that do set the key, under any spelling, are rejectedTenantSets.
+	// nil when there is none.
 	RejectedChainValues map[string]map[string]bool
 	// rejectedTenantSets is, per tenant, the keys of RejectedChainValues
 	// (file → keys) the tenant sets itself, under any spelling — the
@@ -170,7 +170,7 @@ type FlatBuild struct {
 	// respelledChain is the defaults files (absolute, as ParsedDefaults keys
 	// them) whose parsed block holds a dimensional key, or both #1231
 	// spellings of a threshold — the files whose decode may have re-spelled a
-	// key or found a threshold written twice (#2031; spellingCandidates). A
+	// key or found a threshold written twice (spellingCandidates). A
 	// superset for dimensional keys: the parsed block, already re-spelled, no
 	// longer tells how the file wrote them. nil when none.
 	respelledChain map[string]bool
@@ -179,7 +179,7 @@ type FlatBuild struct {
 // BuildFlatConfig builds the merged ThresholdConfig from a scan: parse each
 // file (or reuse its prior partial), apply the boundary rules, merge, expand
 // profiles, then overlay each tenant's subtree defaults. It is package main's
-// commitFlatFrom without the commit (#1988) — no manager state is read or
+// commitFlatFrom without the commit — no manager state is read or
 // written here, so the exporter and any other reader of a conf.d tree build
 // the same config from the same scan.
 //
@@ -191,23 +191,23 @@ type FlatBuild struct {
 // partial (it failed to parse last time, or it is a nested platform file
 // this plane never caches) is re-read and re-judged, so its ERROR/WARN and
 // its parse-failure count fire again exactly as on a cold load. A tenant
-// file is never re-judged here: the walker parses it (#1957) and has already
+// file is never re-judged here: the walker parses it and has already
 // logged and counted a failure on this scan (TreeFile.ParseFailed).
 func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
-	at := mustAt(in.At) // before any return: a zero At is the caller's bug on every tree (#4458)
+	at := mustAt(in.At) // before any return: a zero At is the caller's bug on every tree
 	if len(scan.Files) == 0 {
 		return FlatBuild{}, fmt.Errorf("%w in %s", ErrNoYAMLFiles, in.Root)
 	}
 	logger := in.Logger
 
-	// The root carrier the chain selects (#1674). Computed before the loop:
+	// The root carrier the chain selects. Computed before the loop:
 	// an unselected root carrier is ignored on every plane, so it is not even
 	// parsed here, let alone merged or cached.
 	rootCarrier := rootCarrierKey(scan, logger)
 
 	fileConfigs := make(map[string]ThresholdConfig, len(scan.Files))
 	var parseFailed []string
-	var rootNull []string // the root carrier's null `defaults:` keys (#2518)
+	var rootNull []string // the root carrier's null `defaults:` keys
 	var rootUnread []UnreadKey
 	var rootRefused []RootDefaultRefusal
 	for _, name := range scan.Keys {
@@ -215,7 +215,7 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 			continue
 		}
 		f := scan.Files[name]
-		// ⛔ THE WALKER ALREADY JUDGED IT (#1957). A tenant file whose one
+		// ⛔ THE WALKER ALREADY JUDGED IT. A tenant file whose one
 		// decode failed was logged and counted by the walker on THIS scan;
 		// re-reading it here would count it twice per scan (the historical
 		// double count for syntax errors) and log it twice.
@@ -223,7 +223,7 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 			parseFailed = append(parseFailed, name)
 			continue
 		}
-		// ⛔ THE WALKER ALREADY DECODED IT (#1957). A tenant file this scan
+		// ⛔ THE WALKER ALREADY DECODED IT. A tenant file this scan
 		// parsed comes with its ThresholdConfig in scan.Partials, decoded by
 		// the same config.ParseConfigFile parsePartialConfig calls — so the
 		// walker's tenant set and this plane's are one verdict, and the bytes
@@ -297,13 +297,13 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 	// tenant no tenant file declares is dropped and named.
 	exists := tenantExistenceFor(fileConfigs, scan)
 	reportPlatformOrphans(fileConfigs, exists, logger)
-	// #3832: the built-in layer, under the root carrier's values — withheld
+	// The built-in layer, under the root carrier's values — withheld
 	// when the root carrier exists but cannot be read (builtin_defaults.go).
 	rootDropped := rootCarrier != "" && slices.Contains(parseFailed, rootCarrier)
 	// (rootDropped is RootBuiltinWithheld's DropsConfFile half, already
 	// known here without decoding the carrier again.)
 	withheld := rootDropped || scan.RootDefaultsUnreadable()
-	// #2513: the profile WARNs go to the caller's logger like every other
+	// The profile WARNs go to the caller's logger like every other
 	// line of this build, not to the process-global log. The exporter passes
 	// log.Default() (same output as ApplyProfiles' log.Printf); LoadDirAt with a
 	// nil logger (tenant-api's snapshot reload) discards them.
@@ -314,7 +314,7 @@ func BuildFlatConfig(scan *TreeScan, in FlatBuildInput) (FlatBuild, error) {
 	// The merge of one set of inputs: the partials, the built-in layer under
 	// them, the profiles and the subtree chain. Run on the tree as it stands
 	// at the build's instant — and, when the tree holds a time-boxed value,
-	// twice more for decideExpiry (#4263): the merge is the one definition of
+	// twice more for decideExpiry: the merge is the one definition of
 	// what a value gives way to.
 	type mergeRun struct {
 		cfg         ThresholdConfig
@@ -385,7 +385,7 @@ func decodeBuildFile(name, fullPath string, data []byte, obs ScanObserver, logge
 // DropsConfFile reports whether the exporter's build drops the config file
 // at rel (a root-relative slash scan key) holding data — whether it is in
 // FlatBuild.ParseFailed, and so in da-guard validation's parse_failed
-// (#3206) — judged alone: decodeBuildFile, BuildFlatConfig's own per-file
+// — judged alone: decodeBuildFile, BuildFlatConfig's own per-file
 // decode, nothing logged or counted. selectedCarrier is false only for a
 // defaults carrier its directory's chain does not select: an unselected ROOT
 // carrier is never parsed (isUnselectedRootCarrier), an unselected nested one
@@ -400,7 +400,7 @@ func DropsConfFile(rel string, data []byte, selectedCarrier bool) bool {
 
 // DroppedFiles is DropsConfFile over every file a ScanDirTreeFiles walk
 // kept, sorted: FlatBuild.ParseFailed of a cold build of that tree, without
-// the build (`da-guard parse-tree`, #3206). TestDroppedFiles_IsTheBuilds
+// the build (`da-guard parse-tree`). TestDroppedFiles_IsTheBuilds
 // holds the two equal.
 func (s *TreeScan) DroppedFiles() []string {
 	root := selectedRootCarrierKey(s)
@@ -413,7 +413,7 @@ func (s *TreeScan) DroppedFiles() []string {
 	return out
 }
 
-// bothSpellings reports whether block also holds another #1231 spelling of k.
+// bothSpellings reports whether block also holds another spelling of k.
 func bothSpellings(block map[string]any, k string) bool {
 	var buf [2]string
 	for _, s := range otherSpellings(k, &buf) {
@@ -443,7 +443,7 @@ func respelledChainFiles(parsed map[string]map[string]any) map[string]bool {
 }
 
 // scanKeyBase is the underscore convention's unit of judgement: the FILE NAME,
-// not the whole scan key. Keys are root-relative slash paths since #1521
+// not the whole scan key. Keys are root-relative slash paths
 // (`nested/_defaults.yaml`), and every `_`-prefix test in this package means
 // "is this file platform-scoped" — a question the directory part cannot answer.
 // One helper so the three call sites cannot drift apart, and so
@@ -477,14 +477,14 @@ func isNestedPlatformFile(key string) bool {
 // only "can this file be read at all" answers the right question — the same
 // one `ERROR:` has always meant here.
 //
-// ⛔ "BROKEN" IS parse-tree's VERDICT (ADR-036 step 6, #3206), for a nested
+// ⛔ "BROKEN" IS parse-tree's VERDICT (ADR-036 step 6), for a nested
 // carrier and every other nested `_` file alike. The route generator reads
 // every `_` file below the root (`_domain_policy.yaml`,
 // `_routing_profiles.yaml`, `_profiles.yaml`, a notes file) through
 // `da-guard parse-tree` and refuses the whole tree when one cannot be read, so
 // a file parse-tree refuses is a parse failure here too — counted, ERROR-
 // logged, in LoadDirAt's parseFailed (da-guard exit 3) — exactly as a syntax
-// error always was. Before step 6 (#2439) only what the YAML parser refused
+// error always was. Before step 6 only what the YAML parser refused
 // counted for a non-carrier, and a tag or repeated key the `any` decode
 // refuses was silent; parse-tree refuses those (decode_error,
 // duplicate_key), so that line is gone. What parse-tree reads, the `any`
@@ -504,7 +504,7 @@ func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics S
 	}
 	if err == nil {
 		// Syntactically fine; its content simply is not for this plane —
-		// except a key that exists ONLY on this plane (#2028). Subtree
+		// except a key that exists ONLY on this plane. Subtree
 		// inheritance carries `defaults:` down the tree, but the per-tenant
 		// cap is one global value read from the root carrier alone, so a
 		// nested one would otherwise vanish without a word.
@@ -512,7 +512,7 @@ func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics S
 			if _, set := top["max_metrics_per_tenant"]; set {
 				logger.Printf("WARN: max_metrics_per_tenant found in %s — only the ROOT _defaults.yaml may set it (one global cap, not inherited per subtree), ignoring", fullPath)
 			}
-			// #3475: same shape — `dimensions:` is read from the root
+			// Same shape — `dimensions:` is read from the root
 			// carrier alone (one declaration for the whole tree), so a
 			// subtree one is ignored and says so.
 			if _, set := top["dimensions"]; set {
@@ -527,7 +527,7 @@ func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics S
 }
 
 // parsePartialConfig decodes one config file's bytes with the ONE decode,
-// config.ParseConfigFile (#1957) — the same function the conf.d walker judges
+// config.ParseConfigFile — the same function the conf.d walker judges
 // tenant files with, so a file this rejects declares no tenant on any plane.
 // On parse failure it records the parse_failure metric and logs — ERROR for
 // underscore-prefixed files (a broken _defaults/_profiles silently nullifies an
@@ -538,7 +538,7 @@ func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics S
 // logs and the metric basename. Shared by incrementalLoadFrom and fullDirLoad so
 // the flat-mode parse paths report failures identically.
 func parsePartialConfig(name, path string, data []byte, metrics ScanObserver, logger *log.Logger) (ThresholdConfig, bool) {
-	decode := ParseTenantFile // same verdict as the walker's (#2266)
+	decode := ParseTenantFile // same verdict as the walker's
 	if strings.HasPrefix(scanKeyBase(name), "_") {
 		decode = ParseConfigFile
 	}
@@ -560,7 +560,7 @@ func parsePartialConfig(name, path string, data []byte, metrics ScanObserver, lo
 // in a platform (`_`-prefixed) file. logger may be nil → falls back to
 // log.Default() (production safety).
 //
-// ⛔ TWO QUESTIONS, NOT ONE (#1676). This used to ask only "is the basename
+// ⛔ TWO QUESTIONS, NOT ONE. This used to ask only "is the basename
 // `_`-prefixed" and let every platform file through, so a root
 // `_defaults-multidb.yaml` or `_profiles.yaml` carrying a `defaults:` block
 // had it merged into the ONE global Defaults map served on /metrics — while
@@ -578,7 +578,7 @@ func applyBoundaryRules(name string, partial *ThresholdConfig, logger *log.Logge
 	if logger == nil {
 		logger = log.Default()
 	}
-	// ⛔ BASENAME, not the whole key. Keys are root-relative since #1521, so
+	// ⛔ BASENAME, not the whole key. Keys are root-relative, so
 	// `HasPrefix(name, "_")` would read `nested/_defaults.yaml` as a TENANT file
 	// and strip its platform sections with a WARN — quietly, and for a file the
 	// convention plainly marks as platform-scoped.
@@ -638,7 +638,7 @@ func applyBoundaryRules(name string, partial *ThresholdConfig, logger *log.Logge
 			logger.Printf("WARN: defaults found in %s — should only be in _defaults.yaml, ignoring", name)
 			partial.Defaults = nil
 		}
-		// ⛔ SECURITY (#2028): the cap exists to bound what ONE tenant can make
+		// ⛔ SECURITY: the cap exists to bound what ONE tenant can make
 		// the exporter emit. A tenant file that could set it would raise its
 		// own ceiling — or disable it with a negative value — via a direct
 		// GitOps push. Same boundary as Defaults above.
@@ -657,7 +657,7 @@ func applyBoundaryRules(name string, partial *ThresholdConfig, logger *log.Logge
 }
 
 // WarnRefusedDimensionBases logs each `dimensions:` base that is a
-// `_critical` tier (DimensionBaseRefused, #3556): it declares nothing, so no
+// `_critical` tier (DimensionBaseRefused): it declares nothing, so no
 // key of that shape is served. Sorted, so the log is the same every reload.
 // applyBoundaryRules calls it for every directory-mode file; the single-file
 // Load, which applies no boundary rules, calls it itself.
@@ -745,7 +745,7 @@ func declaredTenantIDs(scan *TreeScan) map[string]struct{} {
 // file in `configs` carries a `tenants:` block, and nil otherwise.
 //
 // ⛔ nil MEANS "NOTHING TO FILTER", and every consumer reads it that way
-// (mergePartialConfigs, patchTenants, reportPlatformOrphans). With no
+// (mergePartialConfigs, PatchTenants, reportPlatformOrphans). With no
 // platform `tenants:` entry in the merge, every tenant in it came from a
 // tenant file and therefore exists — so the set would answer "yes" to every
 // question asked of it. Not building it keeps the common tree (no platform
@@ -763,7 +763,7 @@ func tenantExistenceFor(configs map[string]ThresholdConfig, scan *TreeScan) map[
 // reportPlatformOrphans WARNs once per (platform file, tenant) for every
 // tenant a root platform file's `tenants:` block names that no tenant file
 // declares. The merge drops those entries (mergePartialConfigs,
-// patchTenants); this is the sentence that says so. Called on every commit
+// PatchTenants); this is the sentence that says so. Called on every commit
 // that builds the flat config, never on a quiet tick, so it repeats once per
 // load/reload like the other boundary WARNs.
 func reportPlatformOrphans(configs map[string]ThresholdConfig, exists map[string]struct{}, logger *log.Logger) {
@@ -790,7 +790,7 @@ func reportPlatformOrphans(configs map[string]ThresholdConfig, exists map[string
 		sort.Strings(ids)
 		for _, tid := range ids {
 			if !utf8.ValidString(tid) {
-				// Never a declared tenant (ParseTenantFile, #2266); the line
+				// Never a declared tenant (ParseTenantFile); the line
 				// below would write the raw bytes into the log.
 				logger.Printf("WARN: tenants entry %q in platform file %q ignored — tenant id is not valid UTF-8, so no tenant file can declare it", tid, name)
 				continue
@@ -830,7 +830,7 @@ func reportNestedPlatformTenants(name string, probe any, logger *log.Logger) {
 	}
 	sort.Strings(ids)
 	for i, tid := range ids {
-		ids[i] = fmt.Sprintf("%q", tid) // a key is data: never raw bytes in the log (#2266)
+		ids[i] = fmt.Sprintf("%q", tid) // a key is data: never raw bytes in the log
 	}
 	logger.Printf("WARN: tenants: block in nested platform file %q ignored (tenants %s) — "+
 		"the tenants: block of a nested platform file is not read by any plane; "+
@@ -844,7 +844,7 @@ func reportNestedPlatformTenants(name string, probe any, logger *log.Logger) {
 // block regardless of either filename. A platform file's entry for a tenant
 // not in `exists` (tenantExistenceFor; nil = nothing to filter) is dropped: a
 // platform file cannot create a tenant (reportPlatformOrphans says so).
-// An unselected root defaults carrier never reaches `configs` (#1674; see
+// An unselected root defaults carrier never reaches `configs` (see
 // isUnselectedRootCarrier), so every file merged here is one the chain reads
 // or a non-carrier the boundary rules have already judged.
 func mergePartialConfigs(configs map[string]ThresholdConfig, exists map[string]struct{}) ThresholdConfig {
@@ -896,10 +896,10 @@ func mergePartialConfigs(configs map[string]ThresholdConfig, exists map[string]s
 
 // isRootPlatformKey reports whether a scan key is a ROOT platform file whose
 // `tenants:` block the flat merge reads: `_`-prefixed (isPlatformKey), not
-// below the root (isNestedPlatformFile, #1576), and not a root carrier the
-// chain did not select (isUnselectedRootCarrier, #1674). It is the
+// below the root (isNestedPlatformFile), and not a root carrier the
+// chain did not select (isUnselectedRootCarrier). It is the
 // conjunction BuildFlatConfig applies file by file before
-// mergePartialConfigs, stated once so the walker plane (#2019) reads the
+// mergePartialConfigs, stated once so the walker plane reads the
 // same files instead of restating the rules.
 func isRootPlatformKey(key, rootCarrier string) bool {
 	return isPlatformKey(key) && !isNestedPlatformFile(key) && !isUnselectedRootCarrier(key, rootCarrier)
@@ -930,14 +930,14 @@ func isRootCarrierKey(key string) bool {
 // carrier other than the one the chain selected (rootCarrierKey).
 //
 // ⛔ Such a file contributes NOTHING to the flat plane — not defaults, not
-// state_filters, not optional_overrides, and not profiles or tenants either
-// (#1674). The multi-carrier WARN says it "is ignored on every plane", and a
+// state_filters, not optional_overrides, and not profiles or tenants either.
+// The multi-carrier WARN says it "is ignored on every plane", and a
 // version that dropped only the three carrier sections left an unselected
 // `_defaults.yml` still adding a `profiles:` entry and a `tenants:` entry to
 // /metrics (blind review). It is therefore never parsed or cached here
 // (BuildFlatConfig skips it). A cached partial cannot outlive a selection
 // that moved: any tree holding a carrier reloads hierarchically, through a
-// full flat build, never through the exporter's incremental path (#2593).
+// full flat build, never through the exporter's incremental path.
 func isUnselectedRootCarrier(key, rootCarrier string) bool {
 	return isRootCarrierKey(key) && key != rootCarrier
 }
@@ -948,13 +948,13 @@ func isUnselectedRootCarrier(key, rootCarrier string) bool {
 //
 // ⛔ CALLED ONLY WHERE A FULL LOAD BUILDS THE FLAT CONFIG (BuildFlatConfig),
 // never on the quiet watch tick — detectChange does not merge — so a
-// misconfigured tree logs once per load/reload, not every WatchInterval.
+// misconfigured tree logs once per load/reload, not on every watch tick.
 // The selection is the scan's own (TreeScan.DefaultsCarriers), the one that
 // scan's inheritance graph is built from, so within one load /metrics' root
 // Defaults and the chain's L0 are the same file. ⚠️ That is a statement
 // about a single scan, not about merged_hash across reloads: a reload that
 // deletes a chain file can leave the exporter's cached merged_hash stale
-// (#1964, pre-existing, not addressed here).
+// (pre-existing, not addressed here).
 func rootCarrierKey(scan *TreeScan, logger *log.Logger) string {
 	for _, w := range scan.DefaultsCarriers().AmbiguityWarnings() {
 		logger.Print(w)
@@ -964,7 +964,7 @@ func rootCarrierKey(scan *TreeScan, logger *log.Logger) string {
 
 // selectedRootCarrierKey is rootCarrierKey's selection without its WARNs,
 // for readers that must not log per call: the walker plane's resolver and a
-// reload tick's platform-overlay rebuild (#2019).
+// reload tick's platform-overlay rebuild.
 func selectedRootCarrierKey(scan *TreeScan) string {
 	chosen, ok := scan.DefaultsCarriers().ByDir[scan.AbsRoot]
 	if !ok {
@@ -1015,7 +1015,7 @@ func mergePartialInto(merged *ThresholdConfig, partial ThresholdConfig) {
 		}
 		merged.Dimensions[base] = unionLabels(merged.Dimensions[base], labels)
 	}
-	// #2028: this field was never copied, so in directory mode (the mode the
+	// This field was never copied, so in directory mode (the mode the
 	// Helm chart runs) the cap was always the built-in DefaultMaxMetricsPerTenant
 	// whatever `_defaults.yaml` said. Order-independent by construction:
 	// applyBoundaryRules zeroes it in every file except a defaults carrier, and
@@ -1036,10 +1036,10 @@ func mergePartialInto(merged *ThresholdConfig, partial ThresholdConfig) {
 		if merged.Tenants[tenant] == nil {
 			merged.Tenants[tenant] = make(map[string]ScheduledValue, len(overrides))
 		}
-		// Per THRESHOLD, not per spelling (#2368): a later file writing
+		// Per THRESHOLD, not per spelling: a later file writing
 		// `mysql_cpu` drops an earlier file's `mysql_threads_running`, or
 		// the canonical-wins dedup at resolve served the earlier one.
-		// `_metadata` merges per key across files (#2370, metadata_layers.go).
+		// `_metadata` merges per key across files (metadata_layers.go).
 		overlayTenantLayer(merged.Tenants[tenant], overrides)
 	}
 }

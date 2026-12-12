@@ -2,8 +2,7 @@ package main
 
 // Silent-mode + Maintenance-mode tests — _silent_mode (warning / critical
 // / all / disable), _state_maintenance (with expires + recurring), and
-// related ResolveStateFilters branches. Split out of config_test.go in
-// PR-2; shared helpers live in config_test.go.
+// related ResolveStateFiltersAt branches. Shared helpers live in config_test.go.
 
 import (
 	"fmt"
@@ -15,7 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// region SilentModeResolution — silent mode states and expiry handling
+// region Silent mode resolution — silent mode states and expiry handling
 
 // ============================================================
 // Silent Mode Tests
@@ -126,7 +125,7 @@ func TestResolveSilentModes_MixedTenants(t *testing.T) {
 }
 
 // ============================================================
-// v1.2.0 Severity Dedup Tests
+// Severity Dedup Tests
 // ============================================================
 
 func TestResolveSeverityDedup(t *testing.T) {
@@ -480,7 +479,7 @@ tenants:
 }
 
 // ============================================================
-// Cardinality Guard (v1.5.0)
+// Cardinality Guard
 // ============================================================
 
 func TestCardinalityGuard(t *testing.T) {
@@ -515,7 +514,7 @@ func TestCardinalityGuard(t *testing.T) {
 }
 
 // ============================================================
-// Resolve — per-tenant over-limit magnitudes (#652)
+// Resolve — per-tenant over-limit magnitudes
 // ============================================================
 //
 // Covers the side-channel ResolveStats return value that drives the
@@ -676,7 +675,7 @@ func disableAll(defaults map[string]float64) map[string]ScheduledValue {
 }
 
 // ============================================================
-// ValidateTenantKeys (v1.5.0)
+// ValidateTenantKeys
 // ============================================================
 
 func TestValidateTenantKeys(t *testing.T) {
@@ -707,7 +706,7 @@ func TestValidateTenantKeys(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// #1231 c2: the pre-existing warning kinds all live on the
+			// The pre-existing warning kinds all live on the
 			// Errors channel; these fixtures carry no deprecated aliases.
 			w := tt.cfg.ValidateTenantKeys().Errors
 			if len(w) != tt.wantLen {
@@ -721,7 +720,7 @@ func TestValidateTenantKeys(t *testing.T) {
 }
 
 // ============================================================
-// Structured Silent Mode Tests (v1.7.0)
+// Structured Silent Mode Tests
 // ============================================================
 
 func TestResolveSilentModes_Structured(t *testing.T) {
@@ -785,10 +784,10 @@ func TestResolveSilentModes_Structured(t *testing.T) {
 
 // endregion
 
-// region MaintenanceModeResolution — maintenance mode states, expiry handling, and validation
+// region Maintenance mode resolution — maintenance mode states, expiry handling, and validation
 
 // ============================================================
-// Structured Maintenance Mode Tests (v1.7.0)
+// Structured Maintenance Mode Tests
 // ============================================================
 
 func TestResolveMaintenanceExpiries(t *testing.T) {
@@ -893,9 +892,8 @@ func TestResolveStateFilters_MaintenanceScalarBackwardCompat(t *testing.T) {
 	}
 }
 
-// TestOperationalStatesAt_Maintenance replaces TestIsMaintenanceActive (#1988):
-// that helper was deleted because it disagreed with the collector, and the
-// reading that survives is the collector's — a `maintenance` state-filter row.
+// TestOperationalStatesAt_Maintenance pins the collector's reading of
+// maintenance — a `maintenance` state-filter row — which is the only one.
 // The first three rows are the old table; the `""` / `~` rows are the shapes
 // it got wrong (it said inactive, the collector emits the filter), and the
 // last row is the one it could not see at all: no platform filter, no row.
@@ -913,8 +911,8 @@ func TestOperationalStatesAt_Maintenance(t *testing.T) {
 		{"ScalarEnable", declared, SV("enable"), true},
 		{"Expired", declared, SVYAML("expires: " + past + "\ntarget: enable\n"), false},
 		{"NotExpiredYet", declared, SVYAML("expires: " + future + "\ntarget: enable\n"), true},
-		// #3620: "" is neither `enable` nor a disable word — a value the
-		// reader does not read, so not on (fail-closed); it used to be on.
+		// "" is neither `enable` nor a disable word — a value the
+		// reader does not read, so not on (fail-closed).
 		// A zero ScheduledValue reads as "" too (a null in a loaded tree is
 		// the null marker instead: no key, so default_state).
 		{"EmptyString", declared, SV(""), false},

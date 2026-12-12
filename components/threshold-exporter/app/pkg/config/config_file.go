@@ -9,7 +9,7 @@ import (
 )
 
 // ParseConfigFile is the ONE decode of a conf.d file's bytes into a
-// ThresholdConfig (#1957). Every plane that asks "is this file valid, and
+// ThresholdConfig. Every plane that asks "is this file valid, and
 // which tenants does it declare" asks it here:
 //
 //   - the conf.d walker (ScanDirTree → parseTenantDecls): a file this
@@ -20,9 +20,9 @@ import (
 //     decoded partials the walker hands over in TreeScan.Partials), which
 //     builds /metrics.
 //
-// ⛔ WHY ONE FUNCTION. Before #1957 the walker decoded only the shape it
-// needed (`tenants:` into map[string]yaml.Node) while the flat plane decoded
-// the whole ThresholdConfig, so the two disagreed on every file the lenient
+// ⛔ WHY ONE FUNCTION. If the walker decoded only the shape it needed
+// (`tenants:` into map[string]yaml.Node) while the flat plane decoded the
+// whole ThresholdConfig, the two would disagree on every file the lenient
 // decode accepted and the full one rejected: a tenant whose body is a scalar,
 // or a sibling `defaults:` / `max_metrics_per_tenant:` block of the wrong
 // shape. Such a tenant resolved through /effective while /metrics never
@@ -44,20 +44,20 @@ import (
 // plane's historical decode — pinned against that oracle over a variant
 // corpus by config_file_test.go, with FOUR post-decode steps: a reserved
 // key's mapping is kept whole even when it has a `default` key
-// (keepReservedMappings, #2859), a value written
+// (keepReservedMappings), a value written
 // as null is no write (dropNullThresholds, #2518 — a `defaults:` key, and a
 // threshold key of a `tenants:` / `profiles:` body), inside `defaults:`
 // a spelling that writes nothing beside one that does is dropped
-// (foldRootSpellings, #2418, #4253), and a reserved key written with a
+// (foldRootSpellings), and a reserved key written with a
 // schedule keeps only its `default` — the part its readers read
 // (stripScheduledReserved, #3269; recorded in ScheduledReservedEntries). The
 // tenant set of a file is the key set of the returned Tenants. It also
 // records, without changing any value, which entries write `_metadata` as a
-// string (StringMetadataEntries, #2859).
+// string (StringMetadataEntries).
 //
 // ⚠️ A TENANT FILE ASKS ParseTenantFile, NOT THIS. This accepts a tenant id
-// that is not valid UTF-8, and a document only the typed decode accepts
-// (#3063). A `_`-prefixed platform file keeps both (see ParseTenantFile);
+// that is not valid UTF-8, and a document only the typed decode accepts.
+// A `_`-prefixed platform file keeps both (see ParseTenantFile);
 // a file that DECLARES tenants must not.
 //
 // ⛔ parse-tree's verdict first (ADR-036 step 6, #3206; parse_verdict.go): a
@@ -76,12 +76,12 @@ func ParseConfigFile(data []byte) (ThresholdConfig, error) {
 // parseConfigFileDoc is ParseConfigFile after the verdict: the decode of
 // data, reading doc, the verdict's parse of data, when there is one
 // (judgeConfDoc; nil: data is parsed here). generic additionally requires the
-// generic decode of the same parsed node to succeed (ParseTenantFile, #3063),
+// generic decode of the same parsed node to succeed (ParseTenantFile),
 // before the post-decode steps run.
 func parseConfigFileDoc(data []byte, doc *yaml.Node, generic bool) (ThresholdConfig, error) {
 	cfg, err := decodeConfigFile(data, doc, generic)
 	if err == nil {
-		// #3269: a reserved key's schedule is read by no one; what every
+		// A reserved key's schedule is read by no one; what every
 		// reader of this decode sees is its `default` alone, and where the
 		// file wrote one is recorded for the load's WARN.
 		if sr := append(stripScheduledReserved("tenants", cfg.Tenants),
@@ -99,10 +99,10 @@ func parseConfigFileDoc(data []byte, doc *yaml.Node, generic bool) (ThresholdCon
 // keys' schedules are still in the values, as written. For the one reader
 // that judges what a tenant wrote rather than what is served —
 // RootPlatform.Merge's tenant layer (DecodeTenantBody), which its ValidateTenantKeys
-// judges as the write gate judges a body (#3269).
+// judges as the write gate judges a body.
 //
 // It decodes parsed — the verdict's parse of data (judgeConfDoc), handed over
-// so the file is parsed once per decode entry (#4535) — or, when nil,
+// so the file is parsed once per decode entry — or, when nil,
 // yaml.Unmarshal's node of data: the same node from the same parser
 // (TestJudgeDocumentIsUnmarshalsNode), so the result does not depend on
 // which. parsed is read, never written: what splitRootDefaults returns is a
@@ -112,11 +112,11 @@ func decodeConfigFile(data []byte, parsed *yaml.Node, generic bool) (ThresholdCo
 	// Through a yaml.Node rather than straight into cfg: yaml.Unmarshal builds
 	// that node anyway, so the typed decode costs the same, and the node still
 	// shows what the typed decode erases — whether `_metadata` was written as
-	// a string (stringMetadataEntries, #2859).
+	// a string (stringMetadataEntries).
 	docp, err := parsedOrUnmarshal(data, parsed)
 	doc := *docp
 	if err == nil && doc.Kind != 0 {
-		// #3250: `defaults:` is read value by value as text
+		// `defaults:` is read value by value as text
 		// (readRootDefaults), not by the typed decode into float64.
 		rest, defaults := splitRootDefaults(&doc)
 		err = rest.Decode(&cfg)
@@ -148,7 +148,7 @@ func decodeConfigFile(data []byte, parsed *yaml.Node, generic bool) (ThresholdCo
 }
 
 // normalizeConfigKeys re-keys every threshold map of one file's decode to the
-// canonical dimensional spelling (normalizeKeys, #2031) — after the null
+// canonical dimensional spelling (normalizeKeys) — after the null
 // drops above, which look keys up by the text the file wrote. The maps keep
 // their identity when nothing is re-spelled.
 func normalizeConfigKeys(cfg *ThresholdConfig) {
@@ -171,7 +171,7 @@ func normalizeBodies(m map[string]map[string]ScheduledValue) bool {
 	return spelled
 }
 
-// foldConfigSpellings is the decode's #1231 fold (foldSpellings, #4253):
+// foldConfigSpellings is the decode's fold (foldSpellings):
 // after it no map of cfg holds a retired spelling. Every decode runs it; a
 // config assembled by hand (a test's) runs it to be one a decode produced.
 // It reports whether some map wrote one threshold under both spellings —
@@ -183,7 +183,7 @@ func foldConfigSpellings(cfg *ThresholdConfig) bool {
 }
 
 // foldRootSpellings folds the root `defaults:` map's retired #1231
-// spellings into their canonical keys (foldSpellings, #4253). A line the root
+// spellings into their canonical keys (foldSpellings). A line the root
 // takes is a number it serves or its `disable`; a refused value (`abc`,
 // `"off"`, `0x10`, ±Inf, NaN — readRootDefault) is a line it does not take,
 // so beside the other spelling's value that value is the threshold's, the
@@ -201,11 +201,11 @@ func rootTakes(v float64) bool { return finiteThreshold(v) || RootDisabledDefaul
 // ParseTenantFile is ParseConfigFile for a file that declares tenants — a
 // non-`_` conf.d file (the walker's parseTenantDecls) or the single config
 // file of file mode — plus two rejections: a tenant id that is not valid
-// UTF-8 (#2266; YAML can spell one with `!!binary`), and a document whose
-// generic decode fails (#3063). The non-UTF-8 error names every such id,
+// UTF-8 (YAML can spell one with `!!binary`), and a document whose
+// generic decode fails. The non-UTF-8 error names every such id,
 // sorted, so the message is the same on every run.
 //
-// ⛔ WHY THE GENERIC DECODE (#3063). The typed decode is not the strictest
+// ⛔ WHY THE GENERIC DECODE. The typed decode is not the strictest
 // reader of a tenant file. ScheduledValue's scalar branch keeps the scalar's
 // text and never resolves its tag, and a top-level key ThresholdConfig has no
 // field for is skipped unread, so `mysql_connection_usage_percent: !!int zzleak42` — an
@@ -241,7 +241,7 @@ func rootTakes(v float64) bool { return finiteThreshold(v) || RootDisabledDefaul
 //
 // ⚠️ A `_` platform file keeps ParseConfigFile's verdict (WHY NOT IN
 // ParseConfigFile below): rejecting one drops every tenant's defaults, a
-// different decision from this one, which #3063 did not take (#3131).
+// different decision from this one, which #3063 did not take.
 //
 // ⛔ WHY REJECT THE FILE, NOT THE TENANT. A declared tenant id becomes a
 // Prometheus label value, and client_golang's WithLabelValues panics on
@@ -259,11 +259,11 @@ func rootTakes(v float64) bool { return finiteThreshold(v) || RootDisabledDefaul
 // platform file instead dropped every tenant's defaults with it (#2266
 // blind review, F1).
 //
-// ⛔ parse-tree's verdict first, as in ParseConfigFile (ADR-036 step 6,
-// #3206). It refuses everything the generic decode refuses (parse-tree decodes
+// ⛔ parse-tree's verdict first, as in ParseConfigFile (ADR-036 step 6).
+// It refuses everything the generic decode refuses (parse-tree decodes
 // the whole document into `any` too) and more — a second document, a tag
 // outside its allowed set (`!custom` included, which both decodes read as a
-// string), a byte order mark past the start, a null key — so the #3063 decode
+// string), a byte order mark past the start, a null key — so the decode
 // below now refuses nothing parse-tree lets through; it stays as the decode
 // this function's verdict was built on.
 func ParseTenantFile(data []byte) (ThresholdConfig, error) {
@@ -299,7 +299,7 @@ func parseTenantFileDecodeDoc(data []byte, doc *yaml.Node) (ThresholdConfig, err
 }
 
 // keepReservedMappings undoes ScheduledValue's structured decode for reserved
-// keys (#2859). ScheduledValue.UnmarshalYAML cannot see the key its value sits
+// keys. ScheduledValue.UnmarshalYAML cannot see the key its value sits
 // under, so a mapping with a `default` key is decoded as a scheduled
 // threshold — {default, overrides, expires, reason} — and every other key is
 // dropped. For a threshold that is the format; for a reserved key such as
@@ -310,7 +310,7 @@ func parseTenantFileDecodeDoc(data []byte, doc *yaml.Node) (ThresholdConfig, err
 //
 // Only the reserved keys whose value is a mapping by schema
 // (mappingReservedKeys). A name reference such as `_profile` keeps its
-// `{default: <name>}` form, which elects that name (#2433), and keys whose
+// `{default: <name>}` form, which elects that name, and keys whose
 // schema admits a string or a mapping keep their decode.
 //
 // The bytes are re-read generically, as dropNullThresholds does, and only
@@ -326,7 +326,7 @@ func keepReservedMappings(cfg *ThresholdConfig, data []byte) {
 	}
 	if yaml.Unmarshal(data, &raw) != nil {
 		// Cannot happen for a tenant file: ParseTenantFile's generic decode
-		// of the same node succeeded first (#3063). A file read through
+		// of the same node succeeded first. A file read through
 		// ParseConfigFile alone can get here — a scalar in a body whose
 		// explicit tag its text does not satisfy (the typed decode never
 		// resolves it) — and keeps the typed decode, as before.
@@ -405,8 +405,8 @@ func (c *ThresholdConfig) StringMetadataEntries() []string {
 }
 
 // TenantWritesStringMetadata reports whether a tenant config document writes
-// tenants.<tenantID>._metadata as a string. The write side refuses that
-// (#2859): the schema says `_metadata` is a mapping, and after the decode a
+// tenants.<tenantID>._metadata as a string. The write side refuses that:
+// the schema says `_metadata` is a mapping, and after the decode a
 // string that reads as YAML is indistinguishable from one. Bytes that do not
 // parse report false; the caller's own decode is what refuses them.
 func TenantWritesStringMetadata(data []byte, tenantID string) bool {
@@ -486,8 +486,8 @@ type nodePair struct {
 	value *yaml.Node
 }
 
-// effectivePairs is mapping m's keys as the typed decode sees them (#2859
-// review): every explicit key, in document order, then each key a merge key
+// effectivePairs is mapping m's keys as the typed decode sees them:
+// every explicit key, in document order, then each key a merge key
 // (`<<`) brings in that no explicit key and no earlier merge source already
 // set. That is yaml.v3's precedence: an explicit key wins over a merged one,
 // and among the sources of `<<: [*a, *b]` the earlier wins. Without it,
@@ -566,7 +566,7 @@ func hasMergeKey(m *yaml.Node) bool {
 // which no parsed node reaches: yaml.v3 drops the non-specific tag when it
 // builds the node, so `! "<<"` is the literal key "<<" (Tag !!str) here as in
 // the typed decode. A file that writes `!` is refused by parse-tree before
-// any decode anyway (non_specific_tag; ADR-036 step 8, #3206).
+// any decode anyway (non_specific_tag; ADR-036 step 8).
 func isMergeKey(k *yaml.Node) bool {
 	return k.Kind == yaml.ScalarNode && k.Value == "<<" &&
 		(k.Tag == "" || k.Tag == "!!merge" || k.Tag == "tag:yaml.org,2002:merge")

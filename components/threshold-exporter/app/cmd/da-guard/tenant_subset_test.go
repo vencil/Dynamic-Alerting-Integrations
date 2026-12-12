@@ -49,7 +49,7 @@ func decodeDoc(t *testing.T, stdout string) map[string]any {
 
 // normalize reads every string that is a re-serialized YAML mapping back
 // into its value: the load writes some of them with an unstable key order
-// (a mapping with timestamp keys, #3323), which is the same value.
+// (a mapping with timestamp keys), which is the same value.
 func normalize(v any) any {
 	switch x := v.(type) {
 	case map[string]any:

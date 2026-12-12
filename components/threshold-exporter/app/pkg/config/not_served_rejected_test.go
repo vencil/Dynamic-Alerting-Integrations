@@ -68,7 +68,7 @@ func TestRejectedShownCache_FailedResolveIsNotCached(t *testing.T) {
 
 // TestRejectedShownCache_AnotherTenantDoesNotMoveTheVerdict (#2065
 // follow-up): a tenant's value_rejected verdict depends on its own inputs
-// only. mysql_cpu is an alias (the retired #1231 spelling) of
+// only. mysql_cpu is an alias (the retired spelling) of
 // mysql_threads_running; tx sets mysql_threads_running at the platform
 // layer (a time-boxed unparseable value), so the build — which asks "the
 // tenant sets this threshold" under any spelling — refuses team/sub's

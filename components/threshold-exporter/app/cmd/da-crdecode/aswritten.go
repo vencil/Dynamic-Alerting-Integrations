@@ -12,7 +12,7 @@ import (
 )
 
 // The file as written, set against the conversion's reading of it (ADR-036
-// §7 step 11, #3206).
+// §7 step 11).
 //
 // YAMLToJSON reads `010:` as the key "8" and `yes:` as "true": a consumer that
 // takes a key or a string from the converted JSON as a NAME (a tenant id, an

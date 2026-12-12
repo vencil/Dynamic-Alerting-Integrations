@@ -1,6 +1,6 @@
 package config
 
-// partition_owners_schema_parity_test.go (#4533) — the tenant schema's cap
+// partition_owners_schema_parity_test.go — the tenant schema's cap
 // on `_partition_owners` is the reader's (maxPartitionOwnerEntries). A schema
 // cap above the reader's passes a value at author time that the key verdict
 // then refuses whole; one below it refuses a value the exporter would serve.

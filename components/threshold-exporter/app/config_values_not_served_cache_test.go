@@ -1,6 +1,6 @@
 package main
 
-// #2065: valuesNotServedCache recomputes only the tenants whose resolver
+// valuesNotServedCache recomputes only the tenants whose resolver
 // inputs moved. The property: after any sequence of reloads (tenant values,
 // subtree defaults, profiles, root platform entries, root defaults and
 // optional_overrides, tenants added and removed) and of clock moves across
@@ -174,9 +174,9 @@ func (c *cacheTree) step(t *testing.T, fc *clockwork.FakeClock) string {
 
 // underReload runs f holding reloadMu, the lock every reload of m holds
 // (fireDebounced, the zero-window path, the single-file tick). A fake-clock
-// Advance past a ValidUntil starts the manager's own expiry reload (#4263)
+// Advance past a ValidUntil starts the manager's own expiry reload
 // on a goroutine of its own; holding the same lock orders f against it.
-// #4405: the pass counters read bare after such an Advance raced that
+// The pass counters read bare after such an Advance raced that
 // reload's write in valuesNotServedCache.verdicts.
 func underReload(m *ConfigManager, f func()) {
 	m.reloadMu.Lock()
@@ -243,7 +243,7 @@ func assertRejectedIsEffective(t *testing.T, m *ConfigManager, dir, step string,
 	if hash != scan.Composite {
 		t.Fatalf("%s: the commit is not of the tree on disk (a reload was missed)", step)
 	}
-	// #4263: the commit answers for the manager's clock; so must the
+	// The commit answers for the manager's clock; so must the
 	// effective tree it is checked against.
 	tree, err := config.EffectiveTree(dir, nil, config.ScanOptions{}, now)
 	if err != nil {
@@ -363,7 +363,7 @@ func TestValuesNotServedCache_ClockSetBackUnexpires(t *testing.T) {
 	if got := m.valuesNotServedCache.verdicts(m.GetConfig(), fc.Now()); len(got) != 0 {
 		t.Fatalf("expired value recorded: %v", got)
 	}
-	// #4263: the committed config answers for the instant it was built at;
+	// The committed config answers for the instant it was built at;
 	// with the clock set back before the `expires:` it saw pass it no
 	// longer does (ValidAt), and the next tick merges the tree again.
 	fc.Advance(-10 * time.Hour)

@@ -1,6 +1,6 @@
 package config
 
-// #2065: the window_invalid verdict, the rank a recorder keeps per key, and
+// The window_invalid verdict, the rank a recorder keeps per key, and
 // ValuesNotServed's per-tenant reading of the day.
 
 import (

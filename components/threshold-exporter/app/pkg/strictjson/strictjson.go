@@ -1,6 +1,5 @@
 // Package strictjson is the one reading of a caller's JSON request body,
-// shared by threshold-exporter's /simulate and every tenant-api handler
-// (#4714).
+// shared by threshold-exporter's /simulate and every tenant-api handler.
 //
 // encoding/json reads one document three ways without saying so: a name it
 // does not know is dropped, a name given twice keeps its last value, and a
@@ -96,7 +95,7 @@ type segment struct {
 // walker reads the token stream once. The path to the current value is a
 // stack of segments, made into text only for a refusal: a path string built
 // at every level costs its length at every depth, quadratic in the nesting
-// of one body (#4714 review: a 1 MB body allocated 4.6 GB).
+// of one body.
 type walker struct {
 	dec    *json.Decoder
 	path   []segment

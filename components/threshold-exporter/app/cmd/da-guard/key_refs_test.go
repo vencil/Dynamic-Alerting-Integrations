@@ -1,6 +1,6 @@
 package main
 
-// key_refs_test.go — `da-guard key-refs` (#1822): the document, and the exit
+// key_refs_test.go — `da-guard key-refs`: the document, and the exit
 // codes it shares with served-values / effective.
 
 import (

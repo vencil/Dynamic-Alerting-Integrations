@@ -9,7 +9,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// #2065: one error per (tenant, key) of ValuesNotServed whose reason is one
+// One error per (tenant, key) of ValuesNotServed whose reason is one
 // of the four written-value reasons, only for tenants in EffectiveConfigs,
 // sorted; the message starts with the reason and names the file.
 func TestCheckValuesNotServed(t *testing.T) {
@@ -78,7 +78,7 @@ func TestCheckValuesNotServed_NilSkips(t *testing.T) {
 	}
 }
 
-// #3140 / #3141: both value_unparsed messages name a non-finite number among
+// Both value_unparsed messages name a non-finite number among
 // the values the exporter cannot read, and the two spellings a
 // `disable:<severity>` may have meant — with the key's own critical tier for
 // a plain key.
@@ -99,7 +99,7 @@ func TestValueNotServedMessage_NamesNonFiniteAndDisableSpellings(t *testing.T) {
 	}
 }
 
-// #3209: CustomAlertsRefused alone — no ValuesNotServed at all — is one
+// CustomAlertsRefused alone — no ValuesNotServed at all — is one
 // value_not_served error per entry, after the tenant's keys, only for tenants
 // in EffectiveConfigs; the message starts with value_unparsed_dropped (no
 // default to fall back to) and names the entry, its threshold and the

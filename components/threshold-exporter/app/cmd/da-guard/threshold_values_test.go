@@ -87,7 +87,7 @@ func TestThresholdValues_ReadsAsTheExporter(t *testing.T) {
 		{"cpu", "70", thresholdValuesAnswer{Number: num(70), Severity: "warning"}},
 		{"cpu", "1e3", thresholdValuesAnswer{Number: num(1000), Severity: "warning"}},
 		{"cpu", "+.5", thresholdValuesAnswer{Number: num(0.5), Severity: "warning"}},
-		// #3457: outside the grammar of a threshold number, whatever
+		// Outside the grammar of a threshold number, whatever
 		// strconv.ParseFloat reads it as.
 		{"cpu", "1_000", thresholdValuesAnswer{Severity: "warning", Refused: "unparsed"}},
 		{"cpu", "0x1p4", thresholdValuesAnswer{Severity: "warning", Refused: "unparsed"}},

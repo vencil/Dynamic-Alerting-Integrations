@@ -11,7 +11,7 @@ package main
 //   - configViewHandler(*ConfigManager) — closure, captures the manager
 //
 // Keeping these in their own file isolates the transport layer from
-// boot wiring (main.go) and config logic (config.go / config_resolve.go).
+// boot wiring (main.go) and config logic (config*.go).
 
 import (
 	"fmt"
@@ -53,7 +53,7 @@ func readyHandler(manager *ConfigManager) http.HandlerFunc {
 //
 // `?at=<RFC3339>` overrides the resolve clock for inspecting future
 // scheduled-override windows without waiting wall-clock time. Without it
-// the page resolves at the manager's clock, the one /metrics reads (#3368).
+// the page resolves at the manager's clock, the one /metrics reads.
 // Both the silent modes and the thresholds are read at that one instant.
 func configViewHandler(manager *ConfigManager) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -79,7 +79,7 @@ func configViewHandler(manager *ConfigManager) http.HandlerFunc {
 			}
 		}
 
-		// #4163: the built-in layer's off value (a key the platform ships no
+		// The built-in layer's off value (a key the platform ships no
 		// value for) is no default a reader of this page can act on: not
 		// listed, as a key the root does not write was not before.
 		valued := 0

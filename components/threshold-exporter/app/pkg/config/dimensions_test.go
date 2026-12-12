@@ -33,7 +33,7 @@ func TestDimensionDeclared(t *testing.T) {
 		{`container_cpu{version="v2",pod="a"}`, false}, // one label undeclared
 		{`container_cpu{env="prod"}`, false},           // label not declared for this base
 		{`container_memory{version="v2"}`, false},      // label not declared for this base
-		{`mysql_cpu{instance="a"}`, true},              // retired spelling of a declared base (#1231)
+		{`mysql_cpu{instance="a"}`, true},              // retired spelling of a declared base
 		{`mysql_threads_running{instance="a"}`, true},
 		{`container_cpu{}`, false}, // no label
 		{`container_cpu`, false},   // not dimensional
@@ -149,8 +149,8 @@ func TestMergeTenant_CarriesRootDimensions(t *testing.T) {
 	}
 }
 
-// #3556: a `<base>_critical` base under `dimensions:` is a tier, not a base.
-// It declares nothing, in either #1231 spelling, so no `<base>_critical{…}`
+// A `<base>_critical` base under `dimensions:` is a tier, not a base.
+// It declares nothing, in either spelling, so no `<base>_critical{…}`
 // key is served — the exporter used to serve one, when declared, as a metric
 // of its own (`<base>_critical`, severity=warning) no rule pack reads.
 func TestDimensionBaseRefused(t *testing.T) {
@@ -187,7 +187,7 @@ func TestResolve_CriticalTierBaseDeclaresNothing(t *testing.T) {
 		}
 		rows := dimRows(t, cfg)
 		if _, ok := rows["mysql/threads_running/critical"]; !ok || len(rows) != 2 {
-			// the z row and its #1231 twin (mysql/cpu/critical)
+			// the z row and its twin (mysql/cpu/critical)
 			t.Errorf("declared %q: want only the z row and its twin, got %v", declared, rows)
 		}
 		for k := range rows {

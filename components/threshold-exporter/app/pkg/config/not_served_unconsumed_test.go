@@ -1,6 +1,6 @@
 package config
 
-// #3378: unconsumed — a threshold key of the tenant's built map that no row
+// unconsumed — a threshold key of the tenant's built map that no row
 // phase of the /metrics resolver reads: the RECORD (the resolver's table,
 // ValuesNotServed, and the effective config's NotServed), and that it is not
 // one of the reasons da-guard's value_not_served and the exporter's
@@ -54,13 +54,13 @@ var unconsumedCases = []struct {
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 		"tx.yaml":        "tenants:\n  tx:\n    mysql_connections_critical: \"95\"\n",
 	}},
-	// #4173: a root `_critical` is the critical phase's default, read only
+	// A root `_critical` is the critical phase's default, read only
 	// over a valued base; resolveBaseRows no longer walks it.
 	{name: "a _critical key the root values itself, no base: unconsumed", files: map[string]string{
 		"_defaults.yaml": "defaults:\n  redis_queue_length_critical: 9\n",
 		"tx.yaml":        "tenants:\n  tx:\n    redis_queue_length_critical: \"5\"\n",
 	}, want: map[string]NotServedKey{"redis_queue_length_critical": {Reason: NotServedUnconsumed, File: "tx.yaml"}}},
-	// ADR-038 §11 (#3475): a dimensional key is served only when its label is
+	// ADR-038 §11: a dimensional key is served only when its label is
 	// declared under `dimensions:` for its base; valuing or declaring the base
 	// is not enough.
 	{name: "dimensional key, base valued, label undeclared: unconsumed", files: map[string]string{
@@ -182,7 +182,7 @@ func TestNotServedUnconsumed_IsWhatMetricsDoesNotServe(t *testing.T) {
 				read(cfg.AtMinuteOfDay(m))
 			}
 			verdicts := cfg.ValuesNotServed(fixedNow)["tx"]
-			canonTx := cfg.Tenants["tx"] // keyed canonically (#4253, #4413)
+			canonTx := cfg.Tenants["tx"] // keyed canonically
 			for k, sv := range canonTx {
 				if baseRowsSkipKey(k) {
 					continue
@@ -288,7 +288,7 @@ func writeUnconsumedTree(t *testing.T, files map[string]string) string {
 	return filepath.Join(tmp, "conf.d")
 }
 
-// TestValueNotServedAsWritten_NotUnconsumed (#3378, owner ruling): unconsumed
+// TestValueNotServedAsWritten_NotUnconsumed (owner ruling): unconsumed
 // is named in not_served only. How severe a key nobody reads is, is ADR-038's
 // shared verdict (an error in a tenant file, a notice in a profile or a
 // platform file), so neither da-guard's value_not_served nor the exporter's
@@ -305,7 +305,7 @@ func TestValueNotServedAsWritten_NotUnconsumed(t *testing.T) {
 	}
 }
 
-// ADR-038 §11 (#3475): a root dimensional default whose label `dimensions:`
+// ADR-038 §11: a root dimensional default whose label `dimensions:`
 // declares is served to every tenant, though its base is neither valued nor
 // in optional_overrides — and a tenant's override of that key replaces the
 // root's row, not unconsumed.

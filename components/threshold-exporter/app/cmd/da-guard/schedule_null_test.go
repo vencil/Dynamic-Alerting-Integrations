@@ -1,6 +1,6 @@
 package main
 
-// schedule_null_test.go — #2708: a null inside a schedule-shaped threshold.
+// schedule_null_test.go — a null inside a schedule-shaped threshold.
 //
 // Owner's ruling: `{default: null}` (and `{default: null, overrides: []}`)
 // is exactly plain null — no write at that layer, the layer below shows
@@ -39,7 +39,7 @@ type scheduleNullLayer struct {
 	name     string
 	files    func(v string) map[string]string
 	below    float64
-	layer    string // config.KeyLayer* of the value below
+	layer    string // config.KeyLayerTenant… of the value below
 	file     string // its file
 	finding  string // the schedule_null_value Field when v is refused
 	tenantID string // the finding's TenantID

@@ -37,7 +37,7 @@ import (
 // without re-reading file contents. This reduces NoChange cost from O(N×read)
 // to O(N×stat) — typically 4-5× faster at 1000 tenants.
 //
-// ⛔ THIS IS A WRAPPER OVER scanDirTree (#1568). The walk, the skip rules and
+// ⛔ THIS IS A WRAPPER OVER scanDirTree. The walk, the skip rules and
 // the mtime guard live in pkg/config/tree_scan.go, shared with the hierarchical
 // scanner, so the two planes can no longer disagree about which files exist.
 // What this function keeps is its projection: root-relative slash-path keys
@@ -83,7 +83,7 @@ func treeScanPriorFromFlat(oldHashes map[string]string, oldMtimes map[string]fil
 
 // treeScanAbsMtimes is the hierarchy plane's stat projection (keys are Clean
 // absolute paths). A free function, not a method: treeScan is an alias of
-// config.TreeScan since #1941, and this projection is test-only.
+// config.TreeScan, and this projection is test-only.
 func treeScanAbsMtimes(s *treeScan) map[string]fileStat {
 	out := make(map[string]fileStat, len(s.Files))
 	for _, f := range s.Files {

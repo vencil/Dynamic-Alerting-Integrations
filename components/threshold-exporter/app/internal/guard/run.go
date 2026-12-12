@@ -23,7 +23,7 @@ import (
 // thrown via panic — invalid input becomes a fatal error return so
 // CI runners can distinguish "input bad" from "tenant bad".
 //
-// No tenants (empty EffectiveConfigs) is a valid input (#2991): the
+// No tenants (empty EffectiveConfigs) is a valid input: the
 // per-tenant checks then find nothing, and what is judged without a tenant
 // — the defaults carriers (DefaultsFiles), the /metrics gather verdict — is
 // reported as with tenants. A caller with an empty scope decides
@@ -80,10 +80,8 @@ func newGuardReport(findings []Finding, totalTenants int) *GuardReport {
 	}
 
 	// Stable sort: errors before warnings, then by tenant id, then
-	// by field path. Within the same (severity, tenant, field) we
-	// don't expect duplicates from PR-1 checks but the final tie-
-	// breaker on Kind keeps the order defined if PR-2/3 ever produce
-	// overlapping findings.
+	// by field path; the final tie-breaker on Kind keeps the order
+	// defined when two checks report the same (severity, tenant, field).
 	sort.SliceStable(findings, func(i, j int) bool {
 		fi, fj := findings[i], findings[j]
 		if fi.Severity != fj.Severity {

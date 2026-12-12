@@ -1,6 +1,6 @@
 package main
 
-// #2419: da-guard's redundant-override advice on DIMENSIONAL keys
+// da-guard's redundant-override advice on DIMENSIONAL keys
 // (`pg_connections{env="prod"}`). Before #2031 the root `_defaults.yaml`'s
 // dimensional key was served as a row of its own (metric
 // `connections{env="prod"}`, no labels), so a tenant key equal to it was not
@@ -17,7 +17,7 @@ package main
 // selector is declared under `dimensions:` (a regex label as `<label>_re`),
 // so each case declares its labels: without them neither arm serves a
 // labelled series, the oracle's two sets are trivially equal, and the case
-// tests nothing (#4329). The premise therefore also requires the labelled
+// tests nothing. The premise therefore also requires the labelled
 // series to be on /metrics with the override.
 
 import (

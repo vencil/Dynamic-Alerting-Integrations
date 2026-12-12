@@ -58,7 +58,7 @@ func (dirSource) reload(m *ConfigManager) (int, int, error) {
 	return m.reloadDir()
 }
 
-// revisionDir is the conf.d directory — or, in decode mode (#4266), the
+// revisionDir is the conf.d directory — or, in decode mode, the
 // mount: the decoded tree holds no hidden file.
 func (dirSource) revisionDir(m *ConfigManager) string {
 	if m.decodeSrc != "" {

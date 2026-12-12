@@ -1,6 +1,6 @@
 package keyverdict
 
-// #3502: a read key whose schedule has entries /metrics never serves is a
+// A read key whose schedule has entries /metrics never serves is a
 // dead_entry error on the file its value comes from. Tenant ids are fixture
 // names (CLAUDE.md #9).
 
@@ -155,7 +155,7 @@ func TestJudge_EveryRowCarriesDeadEntriesAsAList(t *testing.T) {
 	}
 }
 
-// #3835: the served reading is the whole day's, so a key read in some part
+// The served reading is the whole day's, so a key read in some part
 // of it (Exporter) is judged on its dead entries whatever its `disable`
 // does elsewhere — and one whose every unread part reads a noop `disable`
 // is read in no part: disable_noop, its entries not judged on top of it.

@@ -1,6 +1,6 @@
 package main
 
-// #2000: a structured _silent_mode / _state_maintenance whose `expires:` is
+// A structured _silent_mode / _state_maintenance whose `expires:` is
 // not RFC3339 fails CLOSED — the setting is ignored as a whole (nothing is
 // silenced, maintenance is not active). Before #2000 it failed open: the
 // mute stayed on with no end, i.e. alerts were lost without anyone saying so.

@@ -1,6 +1,6 @@
 package main
 
-// unregistered_underscore_test.go — #3045: a `_` key the reserved-key
+// unregistered_underscore_test.go — a `_` key the reserved-key
 // registry does not list serves no /metrics row in any layer, the root
 // `defaults:` included, and every shape of it (base, `_critical`,
 // dimensional). served-values lists it in `unserved` (keys reason
@@ -23,7 +23,7 @@ import (
 // a root platform `tenants:` entry, a subtree `_defaults.yaml` and the
 // tenant's own file. The root declares each, which before #3045 is what made
 // it a threshold. tb writes none of them. The subtree's `_msub` is laid on
-// neither plane (#3341: a subtree carries no `_` key but a routing key), so
+// neither plane (a subtree carries no `_` key but a routing key), so
 // ta has the root's.
 func unregisteredTree() map[string]string {
 	return map[string]string{

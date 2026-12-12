@@ -241,7 +241,7 @@ func (w *writer) makeDirs(dir string, created *[]string) error {
 		case err == nil:
 			*created = append(*created, missing[i])
 			// The umask narrowed what mkdir made; a conf.d directory is
-			// another uid's to enter (#3535).
+			// another uid's to enter.
 			if cerr := os.Chmod(missing[i], config.ConfDDirMode); cerr != nil {
 				return cerr
 			}
