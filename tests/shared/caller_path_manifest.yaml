@@ -14,6 +14,7 @@ dispatched_to_go: [guard, parser]
 
 commands:
   alert-correlate:
+    "--alertmanager": url
     "--lookback": not_path
     "--min-score": not_path
     "--prometheus": url

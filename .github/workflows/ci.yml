@@ -1401,6 +1401,11 @@ jobs:
       # (shutil.which); this job sets Go up below, so a missing binary is a
       # failure, not a skip.
       VIBE_REQUIRE_GO: "1"
+      # tests/ops/test_datools_deadcode_ratchet.py runs vulture (pip step
+      # below, pinned in requirements/ci-constraints.txt) over the da-tools
+      # shipped set; without it the ratchet skips — this var makes that a
+      # failure.
+      VIBE_REQUIRE_VULTURE: "1"
       # #2293: `explain_route --trace` takes its verdict from amtool, so the
       # tests of that verdict need it; this job installs it below. Absent means
       # the install step regressed — tests/conftest.py `amtool_required` fails.
@@ -1621,7 +1626,7 @@ jobs:
         # already installs it, but this job did not, and the wiring assertions live
         # here. VIBE_REQUIRE_PRE_COMMIT above makes its absence a failure
         # rather than a silent skip.
-        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown cmarkgfm pymdown-extensions mkdocs -c requirements/ci-constraints.txt
+        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown cmarkgfm pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt
 
       # There is deliberately NO separate collect-only step before the real
       # run: it collected the same tree a second time (~30s of the job's

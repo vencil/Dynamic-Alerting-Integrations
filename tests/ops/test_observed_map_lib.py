@@ -95,7 +95,7 @@ class TestExtraction:
         assert e["observed_series"] == "tenant:bar_count:max"
         assert e["direction"] == "<"
         assert not e.get("needs_review") and L.MODE_FIELD not in e
-        series, why = L.usable_for_recommend(e)
+        series, why = L.resolve_observed(e)
         assert series is None and "lower-bound (<)" in why
         assert L.usable_for_backtest(e) == ("tenant:bar_count:max", "below", None)
 
@@ -419,13 +419,13 @@ class TestLookupAndPolicies:
 
     def test_recommend_policy_ignores_the_fact_shape(self):
         """改記事實（#3017）不改推薦判定：每個出廠條目換回舊形狀
-        （candidates 而非 observed_series）時，usable_for_recommend 結果相同。"""
+        （candidates 而非 observed_series）時，resolve_observed 結果相同。"""
         for key, entry in L.load_observed_map().items():
             if not entry.get(L.MODE_FIELD) == "not-applicable":
                 continue
             old_shape = {k: v for k, v in entry.items() if k != "observed_series"}
             old_shape["candidates"] = [entry["observed_series"]]
-            assert L.usable_for_recommend(old_shape) == L.usable_for_recommend(entry), key
+            assert L.resolve_observed(old_shape) == L.resolve_observed(entry), key
 
 
 class TestCommittedMap:
@@ -991,7 +991,7 @@ class TestLowerBoundClassification:
         assert "candidates" not in e
         assert L._NOT_APPLICABLE_MARKER in e["reason"]
         assert "lower-bound (<)" not in e["reason"]      # must not collide with T3 marker
-        series, why = L.usable_for_recommend(e)
+        series, why = L.resolve_observed(e)
         assert series is None and L._NOT_APPLICABLE_MARKER in why
         assert L.usable_for_backtest(e) == ("tenant:kafka_broker_count:max", "below", None)
 
@@ -1014,7 +1014,7 @@ class TestLowerBoundClassification:
         e = m["db2_bufferpool_hit_ratio"]
         assert L.MODE_FIELD not in e
         assert e["observed_series"] == "tenant:db2_bufferpool_hit_ratio:avg"
-        series, why = L.usable_for_recommend(e)
+        series, why = L.resolve_observed(e)
         assert series is None and "lower-bound (<)" in why
         errs = L.check_consistency(m, [p])["errors"]
         assert any("LOWER_BOUND_RESOLVED pick" in x and ":min" in x for x in errs), errs

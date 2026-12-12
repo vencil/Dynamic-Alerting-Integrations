@@ -77,13 +77,14 @@ def _scan_config_dir(config_dir):
     for f in [config_path / e.path for e in listing.config_files() if e.depth == 0]:
         # #3751: a file gone since the listing is refused, named — never a
         # traceback (`_lib_input.read_bytes`, the one read of a selected file).
-        content = _lib_input.read_bytes(f, flag="--config-dir", lang=_LANG).decode('utf-8')
+        raw = _lib_input.read_bytes(f, flag="--config-dir", lang=_LANG)
+        content = raw.decode('utf-8')
         h = _sha256(content)
         files.append({
             'name': f.name,
             'hash': h,
             'content': content,
-            'size': len(content),
+            'size': len(raw),  # bytes on disk: `log`/`show` print it as "(N bytes)"
         })
     return files
 

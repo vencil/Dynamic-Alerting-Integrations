@@ -315,3 +315,7 @@ tests/ops/test_patch_config.py
 # #4477 (ADR-042 4d): the chart takes no conf.d values any more, so the
 # local overlay lost its thresholdConfig block (2603 → 1289 bytes).
 environments/local/threshold-exporter.yaml
+# da-tools refactor W1: the unreachable no-PyYAML fallback (`_dict_to_yaml`)
+# and its golden tests were deleted (3046 → 1270 and 7509 → 2409 bytes).
+scripts/tools/_lib_yaml.py
+tests/ops/test_lib_yaml.py

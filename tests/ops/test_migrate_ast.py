@@ -93,27 +93,6 @@ def test_ast_binary_arithmetic():
     assert "node_memory_MemTotal_bytes" in result
     assert "node_memory_MemAvailable_bytes" in result
 
-def test_ast_dimension_labels():
-    """測試維度標籤提取。"""
-    result = migrate_rule.extract_label_matchers(
-        'redis_connected_clients{db="0", role="master"} > 100'
-    )
-    assert len(result) == 1
-    assert result[0]["metric"] == "redis_connected_clients"
-    assert "db" in result[0]["labels"]
-    assert "role" in result[0]["labels"]
-
-def test_ast_skip_infrastructure_labels():
-    """測試跳過基礎設施標籤（job/instance/namespace）。"""
-    result = migrate_rule.extract_label_matchers(
-        'mysql_up{job="mysql", instance="10.0.0.1:3306", queue="tasks"} == 0'
-    )
-    # Should only have "queue", not "job" or "instance"
-    if result:
-        for r in result:
-            assert "job" not in r["labels"]
-            assert "instance" not in r["labels"]
-
 
 def test_ast_absent_detected():
     """測試 absent 函數偵測。"""

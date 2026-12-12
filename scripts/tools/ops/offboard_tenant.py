@@ -226,6 +226,15 @@ def _texts(nodes, *, values=False):
     return out
 
 
+def _mentions(tenant, texts):
+    """Whether *tenant* appears in any of *texts* as a whole token: not
+    preceded or followed by a character a tenant id is made of (ADR-035:
+    letters, digits, ``-``). A substring test took ``t-1`` for a reference
+    in a file that only names ``t-10`` (or ``t-1-replica``)."""
+    pat = re.compile(r"(?<![A-Za-z0-9-])" + re.escape(tenant) + r"(?![A-Za-z0-9-])")
+    return any(pat.search(t) for t in texts)
+
+
 def check_cross_references(tenant, configs, carriers=None):
     """檢查其他設定檔中是否有引用此 tenant（configs 取自 `load_all_configs`）。
 
@@ -237,9 +246,10 @@ def check_cross_references(tenant, configs, carriers=None):
         if (filename in carriers) if carriers is not None else info["tenant_named"] == tenant:
             continue  # 跳過自己
         # 搜尋檔案內容中是否出現 tenant 名稱：每個 key 與純量的原文（parse-tree，
-        # 所以 `[010]` 這種以值點名租戶的清單也找得到，#2216）。
+        # 所以 `[010]` 這種以值點名租戶的清單也找得到，#2216）。整個 token
+        # 才算（`_mentions`）：子字串會把 `t-10` 當成 `t-1` 的引用。
         texts = _texts(info["nodes"])
-        if any(tenant in t for t in texts):
+        if _mentions(tenant, texts):
             references.append(filename)
     return references
 
@@ -285,7 +295,7 @@ def _legacy_refs(tenant, state, config_dir):
             continue
         if name not in tree.selected:
             continue
-        if any(tenant in t for t in _texts(tree.node(name))):
+        if _mentions(tenant, _texts(tree.node(name))):
             refs.append((f"conf.d 的 {safe_label(name)}（state store 沒有這筆紀錄，tenant-api 下次開機會匯入）",
                          f"刪除 {safe_label(str(path))}，或先讓 tenant-api 匯入後再以 API 清除"))
     if not state.has(subset_key(tenant)):

@@ -121,7 +121,6 @@ modules:
       site_path_text: "#1560 ⑤-b spelling of one CREDENTIAL_REF_SITES path (keys joined by '.', '*' kept, '[]' appended); every row's text pinned by tests/ops/test_grar_secret_ref.py::test_shared_secret_fields_are_the_table_paths"
       shared_secret_field_texts: "#1560 ⑤-b set of site_path_text over CREDENTIAL_REF_SITES (data, no law); pinned with site_path_text by tests/ops/test_grar_secret_ref.py::test_shared_secret_fields_are_the_table_paths"
       credential_shape_problems: "#1560 ⑤-b a walk of the credential site tables (data-table-driven, not a numeric/string law); example-pinned"
-      value_paths_to_mask: "#1560 ⑤-a the masking list (every written-out scalar on or below a credential row); example-pinned by tests/shared/test_credential_plaintext_policy.py and the canary tests of tests/ops/test_migrate_credentials.py"
 
   scripts/tools/_lib_label.py:
     covered:
@@ -147,9 +146,6 @@ modules:
       write_onboard_hints: "json.dump through open_operator_output (#3107); the entry, the bytes and the mode pinned by tests/shared/test_write_failure_class.py::TestLibraryPassthrough"
       root_profiles_schema: "#3647 a dict lookup of definitions.rootPlatformProfiles; no value computation — its shape pinned by tests/lint/test_check_confd_schema.py::TestRootPlatformProfilesBlock::test_the_definition_is_a_reference_not_a_copy"
       confd_quoting_schemas: "#3647 a branch table over a da-guard parse-tree Entry's flags (defaults_document / reserved / root_platform_file); pinned by example over real parse-tree listings in tests/lint/test_check_confd_schema.py::TestRootPlatformProfilesBlock and ::TestRootPlatformTenantsBlock, and through validate-config in tests/ops/test_validate_config.py"
-      add_config_dir_arg: "argparse boilerplate; not a value computation"
-      add_json_arg: "argparse boilerplate"
-      add_ci_arg: "argparse boilerplate"
       add_prometheus_arg: "argparse boilerplate"
       prometheus_url: "#3528 flag → env → default precedence with the env judged by url_problem; example-pinned by tests/shared/test_lib_python.py::TestAddPrometheusArg and the per-tool env-fallback tests"
       exit_on_yaml_file_error: "CLI-entry decorator (stderr + sys.exit on YamlFileError, #1654); example-pinned in tests/shared/test_yaml_file_error.py, no value computation to fuzz"
@@ -244,11 +240,11 @@ modules:
   scripts/tools/_lib_yaml.py:
     excluded:
       write_yaml_crd: "Side-effecting I/O (writes YAML to disk via write_operator_output, #3107); the entry is held by the write audit of tests/shared/test_output_path_write_failure.py (operator_generate, migrate_to_operator rows)"
-      _dict_to_yaml: "Pure minimal-YAML fallback emitter; byte-output locked by golden characterization tests in tests/ops/test_lib_yaml.py (nested/list/bool/quote/unicode/empty-container cases)"
 
   scripts/tools/_lib_prometheus.py:
     covered:
       - _validate_url_scheme
+      - label_value
     excluded:
       _answered_error: "One line: peer_text of a Prometheus answer's `error` (#4626); against a peer answering 3000 characters in every recipe, tests/shared/test_transport_errors_guard.py"
       transport_error_text: "Formats one exception's text (#3519); each branch (non-HTTP reply cut to one line, connection error kept, with_type) pinned by example, and against a real non-HTTP peer, in tests/shared/test_transport_errors_guard.py"
@@ -443,8 +439,6 @@ modules:
       _ignored_hint: "#2960 message wording only (AM field / did-you-mean / read set); example-pinned by test_routing_ignored_keys.py"
       unknown_routing_keys: "#2983 closed filter (string key, `_routing` prefix, not in the layer's fixed set) over one mapping; every layer example-pinned by the shared table routing_unknown_keys_cases.json"
       _unknown_routing_hint: "#2983 message wording only (cross-layer / flat receiver type / did-you-mean / read set); example-pinned by test_routing_unknown_keys.py"
-      is_null_schedule: "#2708 closed shape predicate (a mapping whose only keys are a null `default`, an empty/null `overrides`, `expires`, `reason`), Go copy pkg/config nullSchedule; closed case list example-pinned by test_validate_config.py::TestScheduleNullHelpers::test_is_null_schedule_shapes (calls it directly) and cross-language by the n5-n13 rows of platform_tenant_overlay_matrix.json via describe_tenant"
-      writes_nothing: "#2708 one-line disjunction (reserved key excluded; null or is_null_schedule), Go copy pkg/config nullThreshold; example-pinned by test_validate_config.py::TestScheduleNullHelpers::test_is_null_schedule_shapes"
       _validate_profile_refs: "Covered by test_e2e_routing_profile.py integration"
       check_domain_policies: "Multi-branch policy validator; covered by test_e2e_routing_profile.py + test_domain_policy.py + test_grar_strict_hardening.py (strict fail-open closures)"
       list_tenant_subroutes: "#2243 sub-route lister feeding check_domain_policies (overrides, and since #2245 ADR-007 routes → (ref, match, effective config, inherited keys); #2252 back-fills undeclared timing/group_by from the tenant route); its skip rules mirror expand_routing_overrides' structural skips and share route_entry_matchers with expand_routing_routes, closed case lists example-pinned by test_generate_alertmanager_routes.py::TestDomainPolicyOverrideSubroutes + test_routing_profile_routes.py"

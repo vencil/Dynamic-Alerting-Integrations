@@ -1315,7 +1315,10 @@ class TestGeneratorVerdict:
         ValueError；要在送出前標 INVALID_URL，不得 traceback。"""
         result = nt.test_receiver(_webhook("http://[1:2]/hook"), timeout=2, dry_run=dry_run)
         assert result.status == nt.STATUS_INVALID_URL, result.detail
-        assert result.detail.startswith("invalid URL 'http://[1:2]/hook':"), result.detail
+        # 重構 W2：URL 是憑證欄位，detail 裡的那一串遮掉（產生器的判定同樣
+        # 寫 `<masked>`，見上一則）。
+        assert result.detail.startswith("invalid URL '<redacted>':"), result.detail
+        assert "[1:2]/hook" not in result.detail, result.detail
 
     @pytest.mark.parametrize("port", ["99999", "0", "65536"])
     @pytest.mark.parametrize("dry_run", [False, True], ids=["live", "dry-run"])
@@ -1544,3 +1547,35 @@ class TestPayloadBuilders:
         data = json.loads(payload)
         assert data["routing_key"] == "test-key"
         assert data["event_action"] == "trigger"
+
+
+# ── 重構 W2：--json 不印 receiver 的 URL 憑證 ──────────────────────────
+class TestJsonRedactsReceiverUrls:
+    """`url`／`api_url`／`webhook_url` 是 `_lib_redact` 認定的憑證欄位（Slack／
+    Teams 的 webhook URL 路徑本身就是 token），以前 `--json` 的 `url_tested`
+    原樣印出整串。"""
+
+    def _doc(self, url):
+        r = nt.ReceiverTestResult(receiver_name="t-main", receiver_type="slack",
+                                  status=nt.STATUS_DRY_RUN, url_tested=url)
+        return nt.json_document([nt.TenantTestReport(tenant="t", receivers=[r])])
+
+    def test_the_path_and_userinfo_are_redacted_the_origin_kept(self):
+        doc = self._doc("https://user:pw@hooks.slack.com:8443/services/T0/B0/SECRETXYZ?token=q1")
+        text = json.dumps(doc)
+        for leak in ("SECRETXYZ", "pw@", "token=q1", "/services/"):
+            assert leak not in text, text
+        got = doc["tenants"][0]["receivers"][0]["url_tested"]
+        assert got == "https://hooks.slack.com:8443/<redacted>", got
+
+    def test_an_empty_url_stays_empty(self):
+        assert self._doc("")["tenants"][0]["receivers"][0]["url_tested"] == ""
+
+    def test_a_detail_that_quotes_the_url_is_masked(self):
+        """`_port_problem` 把整串 URL 放進 detail；文字報告與 --json 都印 detail。"""
+        recv = {"type": "webhook", "_label": "t-main",
+                "url": "https://hooks.example.com:99999/secret-token-abc"}
+        result = nt.test_receiver(recv, dry_run=True)
+        assert result.status == nt.STATUS_INVALID_URL, result
+        assert "secret-token-abc" not in result.detail, result.detail
+        assert "<redacted>" in result.detail, result.detail

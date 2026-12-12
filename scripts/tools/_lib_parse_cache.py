@@ -1136,18 +1136,6 @@ def read_text_as(root: "str | os.PathLike[str]", rel: str, data: bytes,
     return mode.convert(tree.node(rel))
 
 
-def read_file_alone(path: "str | os.PathLike[str]", mode: ParseMode = VALUES, *,
-                    binary: Optional[str] = None,
-                    timeout: Optional[float] = None) -> Any:
-    """A YAML file that belongs to no conf.d tree, by path: its bytes,
-    then ``read_text_alone``. Raises OSError (the file cannot be read),
-    FileUnreadable (``file`` is *path*) and ParseTreeError. A caller's
-    input file is a declared document (#3797): `_lib_input` reads it once
-    and its text goes to ``read_text_alone``, never this."""
-    return read_text_alone(Path(path).read_bytes(), mode, label=str(path),
-                           binary=binary, timeout=timeout)
-
-
 def read_text_alone(data: "str | bytes", mode: ParseMode = VALUES, *, label: str,
                     binary: Optional[str] = None,
                     timeout: Optional[float] = None) -> Any:

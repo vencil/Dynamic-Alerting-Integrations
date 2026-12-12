@@ -53,8 +53,10 @@ def check_alert(alert_name, tenant, prom_url) -> Report:
         # 檢查 alertname
         if labels.get('alertname') != alert_name:
             continue
-        # 檢查 tenant (可能存在於 tenant 或 instance 標籤中)
-        if labels.get('tenant') == tenant or labels.get('instance') == tenant or tenant in str(labels):
+        # 檢查 tenant (可能存在於 tenant 或 instance 標籤中)。整個 label 值
+        # 相等才算：以前還有 `tenant in str(labels)` 的子字串比對，
+        # `tenant-1` 會吃到 `tenant-10`（或任何含它的 label）的告警。
+        if labels.get('tenant') == tenant or labels.get('instance') == tenant:
             matched_alerts.append(a)
 
     if not matched_alerts:

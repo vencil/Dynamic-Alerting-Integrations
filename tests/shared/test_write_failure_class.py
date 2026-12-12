@@ -272,9 +272,11 @@ class TestLibraryPassthrough:
     def test_facade_re_exports_the_new_names(self):
         for name in ("OutputWriteError", "ensure_dir", "ensure_dir_or_die", "write_operator_output",
                      "write_operator_output_or_die", "open_operator_output"):
-            assert getattr(_lib_python, name) is getattr(_lib_io, name), name
             # #4223: one object, defined in _lib_output — not a second copy.
             assert getattr(_lib_io, name) is getattr(_lib_output, name), name
+        # The facade keeps only the names a tool imports through it.
+        for name in ("OutputWriteError", "ensure_dir_or_die", "write_operator_output_or_die"):
+            assert getattr(_lib_python, name) is getattr(_lib_io, name), name
 
 
 def test_helper_module_has_no_import_cycle_with_exitcodes():

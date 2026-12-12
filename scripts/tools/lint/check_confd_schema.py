@@ -585,13 +585,13 @@ def validate_dir(config_dir: str, schema: dict, validator,
             skipped.append(rel)
             if not holds_tenants:
                 continue
-            file_schema = file_schema_name = None
+            file_schema = None
         elif is_profiles:
-            file_schema, file_schema_name = profiles_schema, PROFILES_SCHEMA_NAME
+            file_schema = profiles_schema
         elif is_defaults:
-            file_schema, file_schema_name = platform_schema, PLATFORM_SCHEMA_NAME
+            file_schema = platform_schema
         else:
-            file_schema, file_schema_name = schema, TENANT_SCHEMA_NAME
+            file_schema = schema
         # The selection `validate-config`'s yaml_quoting row makes too — one
         # function (`_lib_io.confd_quoting_schemas`). The tenant schema's only
         # top-level key is `tenants`, `rootPlatformProfiles`' only `profiles`:

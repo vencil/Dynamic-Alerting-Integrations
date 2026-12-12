@@ -122,6 +122,14 @@ class QueryError(CallerError):
 REPLICA_LABELS = ("instance", "pod")
 
 
+def label_value(value: str) -> str:
+    """*value* as the inside of a PromQL double-quoted label value: ``\\``,
+    ``"`` and newline escaped (PromQL string-literal rules). A value put in
+    a matcher unescaped can end the string and add matchers of its own
+    (``x",tenant=~".+`` selects every tenant)."""
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
 def collapse_replicas(selector: str) -> str:
     """*selector* with the per-replica copies of each series collapsed to one.
 
