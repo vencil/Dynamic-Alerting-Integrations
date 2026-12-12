@@ -43,8 +43,8 @@ from _lib_prometheus import (  # noqa: E402
 from _lib_cluster_identity import (  # noqa: E402
     CLUSTER_IDENTITY_LABEL, CLUSTER_IDENTITY_UNSET, NotAConfigRendering, cluster_identity,
     external_labels)
-from _lib_exitcodes import (  # noqa: E402
-    EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, partial_answer)
+from _lib_exitcodes import partial_answer  # noqa: E402
+import _lib_checks  # noqa: E402  (the checklist's exit rule and rendering)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # #1132 structural check is the SINGLE implementation in _grar_validate.py (the
 # generator's fail-closed invariant); reuse it here so the BYO runtime check and
@@ -1089,15 +1089,7 @@ def format_output(section, checks, json_output=False):
     if json_output:
         return {"section": section, "checks": checks}
 
-    passed = sum(1 for c in checks if c["status"] == "pass")
-    total = len(checks)
-
-    print(f"\n{'='*60}")
-    print(f"  {section.upper()} ({passed}/{total} passed)")
-    print(f"{'='*60}")
-    for c in checks:
-        symbol = {"pass": "✓", "fail": "✗", "warn": "⚠", "skip": "⊘"}.get(c["status"], "?")
-        print(f"  {symbol} {c['check']:40s} {c['detail']}")
+    _lib_checks.print_section(section, checks, 40)
     return None
 
 
@@ -1122,8 +1114,7 @@ def main():
     args = parser.parse_args()
 
     all_results = []
-    has_failure = False
-    caller_error = False  # #452/#737: transport/load failure → exit 2, not 1
+    every_row = []  # #452/#737: a transport/load failure → exit 2, not 1 (_lib_checks)
 
     targets = (
         ["prometheus", "alertmanager"]
@@ -1139,11 +1130,7 @@ def main():
         else:
             continue
 
-        if any(c["status"] == "fail" for c in checks):
-            has_failure = True
-        if any(c["status"] == "fail" and c.get("caller_error") for c in checks):
-            caller_error = True
-
+        every_row.extend(dict(c, section=target) for c in checks)
         if args.json:
             all_results.append({"section": target, "checks": checks})
         else:
@@ -1151,25 +1138,21 @@ def main():
 
     # #452/#737: caller-error (cannot reach Prometheus/AM, query/API failed)
     # wins over violation — the tool could not do its job.
+    status = _lib_checks.exit_code(every_row)
     if args.json:
         # #3617: a check whose read got no answer is named; the rest is the
         # partial answer (none answered: rc 2, stdout empty).
-        checks = [(s["section"], c) for s in all_results for c in s["checks"]]
         return partial_answer({  # #3216: run() encodes it
             "tool": "byo-check",
-            "status": "fail" if has_failure else "pass",
+            "status": _lib_checks.overall(every_row),
             "sections": all_results,
-        }, EXIT_CALLER_ERROR if caller_error else EXIT_VIOLATION if has_failure else EXIT_OK,
-            unanswered=[f"{s} {c['check']}: {c.get('detail', '')}" for s, c in checks
-                        if c["status"] == "fail" and c.get("caller_error")],
-            of=len(checks))
+        }, status,
+            unanswered=_lib_checks.unanswered(
+                every_row, lambda c: f"{c['section']} {c['check']}: {c.get('detail', '')}"),
+            of=len(every_row))
 
-    print(f"\n{'='*60}")
-    print(f"  Overall: {'FAIL' if has_failure else 'PASS'}")
-    print(f"{'='*60}\n")
-    if caller_error:
-        sys.exit(EXIT_CALLER_ERROR)
-    sys.exit(EXIT_VIOLATION if has_failure else EXIT_OK)
+    _lib_checks.print_overall(_lib_checks.has_failure(every_row))
+    sys.exit(status)
 
 
 if __name__ == "__main__":

@@ -208,6 +208,7 @@ TOOL_FILES=(
     # ops/migrate_rule and ops/generate_alertmanager_routes. Imports
     # _lib_exitcodes (above).
     _lib_prompt.py
+    _lib_checks.py
     # #1911 (conf.d family) — single answer to "what is in a conf.d/" (iter_config_files /
     # nested_yaml_warning). Imported by validate_config, _grar_parse and
     # every other tool that enumerates a tenant config dir; without it the

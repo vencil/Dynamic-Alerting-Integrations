@@ -68,9 +68,8 @@ import _lib_input  # noqa: E402  (#3462: what --rule-packs-dir selects)
 from _lib_prometheus import QueryError, prometheus_targets  # noqa: E402  (#3133)
 from _lib_kubectl import KubectlError, kubectl_get, kubectl_list  # noqa: E402  (#3207)
 import _lib_consumer_read  # noqa: E402  (#3426: rule_pack_files, the one declaration)
-from _lib_exitcodes import (  # noqa: E402
-    EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, die_caller_error,
-    partial_answer)
+from _lib_exitcodes import CallerError, die_caller_error, partial_answer  # noqa: E402
+import _lib_checks  # noqa: E402  (the checklist's exit rule)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # #1560: the mount-list document generate-routes writes, and the Operator's
 # mount root (the generator's default) — one definition, the generator's.
@@ -587,15 +586,8 @@ class OperatorChecker:
         could not do its job. Genuine "fail" findings only gate
         the run in --ci mode (EXIT_VIOLATION).
         """
-        caller_error = any(
-            c.status == "fail" and c.caller_error for c in self.checks
-        )
-        if caller_error:
-            return EXIT_CALLER_ERROR
-        if not self.args.ci:
-            return EXIT_OK
-        fail_count = sum(1 for c in self.checks if c.status == "fail")
-        return EXIT_VIOLATION if fail_count > 0 else EXIT_OK
+        return _lib_checks.exit_code([c.to_dict() for c in self.checks],
+                                     findings_gate=self.args.ci)
 
 
 def build_parser(lang: str) -> argparse.ArgumentParser:
@@ -659,8 +651,8 @@ def main():
         # at all (the causes on stderr, stdout empty).
         return partial_answer(  # #3216: run() encodes it
             checker.json_document(), checker.exit_code(),
-            unanswered=[f"{c.name}: {c.detail}" for c in checker.checks
-                        if c.status == "fail" and c.caller_error],
+            unanswered=_lib_checks.unanswered(
+                [c.to_dict() for c in checker.checks], lambda c: f"{c['check']}: {c['detail']}"),
             of=len(checker.checks))
     checker.print_human_report()
 

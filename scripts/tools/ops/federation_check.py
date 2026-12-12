@@ -42,8 +42,8 @@ from _lib_prometheus import (  # noqa: E402
 from _lib_cluster_identity import (  # noqa: E402
     CLUSTER_IDENTITY_LABEL, CLUSTER_IDENTITY_UNSET, NotAConfigRendering, cluster_identity,
     external_labels)
-from _lib_exitcodes import (  # noqa: E402
-    EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, partial_answer)
+from _lib_exitcodes import EXIT_CALLER_ERROR, partial_answer  # noqa: E402
+import _lib_checks  # noqa: E402  (the checklist's exit rule and rendering)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # #4434: the one judgement of `tenant` among the external labels.
 import _lib_metric_sources  # noqa: E402
@@ -361,15 +361,7 @@ def check_e2e(prom_url, edge_urls):
 
 def format_output(section, checks):
     """Format and print check results."""
-    passed = sum(1 for c in checks if c["status"] == "pass")
-    total = len(checks)
-
-    print(f"\n{'='*60}")
-    print(f"  {section.upper()} ({passed}/{total} passed)")
-    print(f"{'='*60}")
-    for c in checks:
-        symbol = {"pass": "✓", "fail": "✗", "warn": "⚠", "skip": "⊘"}.get(c["status"], "?")
-        print(f"  {symbol} {c['check']:45s} {c['detail']}")
+    _lib_checks.print_section(section, checks, 45)
 
 
 def main():
@@ -408,12 +400,9 @@ def main():
     else:
         sys.exit(EXIT_CALLER_ERROR)
 
-    has_failure = any(c["status"] == "fail" for c in checks)
     # #452/#737: transport/connectivity failures (cannot reach Prometheus,
     # query/API failed) are caller-errors (exit 2), not findings (exit 1).
-    caller_error = any(
-        c["status"] == "fail" and c.get("caller_error") for c in checks
-    )
+    status = _lib_checks.exit_code(checks)
 
     if args.json:
         # #3617: see byo-check — the unanswered checks named, or rc 2 with
@@ -421,19 +410,15 @@ def main():
         return partial_answer({  # #3216: run() encodes it
             "tool": "federation-check",
             "section": section,
-            "status": "fail" if has_failure else "pass",
+            "status": _lib_checks.overall(checks),
             "checks": checks,
-        }, EXIT_CALLER_ERROR if caller_error else EXIT_VIOLATION if has_failure else EXIT_OK,
-            unanswered=[f"{c['check']}: {c.get('detail', '')}" for c in checks
-                        if c["status"] == "fail" and c.get("caller_error")],
+        }, status,
+            unanswered=_lib_checks.unanswered(
+                checks, lambda c: f"{c['check']}: {c.get('detail', '')}"),
             of=len(checks))
     format_output(section, checks)
-    print(f"\n{'='*60}")
-    print(f"  Overall: {'FAIL' if has_failure else 'PASS'}")
-    print(f"{'='*60}\n")
-    if caller_error:
-        sys.exit(EXIT_CALLER_ERROR)
-    sys.exit(EXIT_VIOLATION if has_failure else EXIT_OK)
+    _lib_checks.print_overall(_lib_checks.has_failure(checks))
+    sys.exit(status)
 
 
 if __name__ == "__main__":
