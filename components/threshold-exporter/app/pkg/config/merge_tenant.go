@@ -49,14 +49,14 @@ func CheckTenantRootKeys(yamlContent []byte) []string {
 			"additionalProperties:false)", bad)}
 }
 
-// TenantMerge is the tenant-api merge core's result (#2208): the config GET
+// TenantMerge is the tenant-api merge core's result: the config GET
 // resolves, plus what it takes to validate only what the TENANT wrote.
 //
 // It holds the display merge — the root defaults carrier's Defaults /
 // OptionalOverrides / StateFilters, then per tenant the root platform files'
 // `tenants:` entries (the layer /metrics applies), then the tenant body, key
 // by key, and finally the profile the tenant elects, filling in only the
-// keys neither of those sets (#1385). Resolving it serves what /metrics
+// keys neither of those sets. Resolving it serves what /metrics
 // serves for the tenant (see mergeTenantConfig).
 //
 // ⛔ The display merge is an unexported field, not an embedded
@@ -71,7 +71,7 @@ func CheckTenantRootKeys(yamlContent []byte) []string {
 //     naming the file. ThresholdConfig's own would judge the platform and
 //     profile keys as if the tenant had written them — a write refused for a
 //     key the tenant cannot fix in its own file.
-//   - The threshold resolve entry points (#2397) return exactly
+//   - The threshold resolve entry points return exactly
 //     ThresholdConfig's rows and stats, but write none of the resolver's
 //     ERROR/WARN lines (cardinality truncation, unknown / invalid values,
 //     dangling `_critical`, bad dimensional keys, bad time windows, rejected
@@ -147,7 +147,7 @@ type platformSupply struct {
 //   - A tenant LEGACY key whose canonical spelling a platform file also
 //     writes (tenant `mysql_cpu`, platform `mysql_threads_running`) is the
 //     tenant's: supplyFor never supplies a threshold the body writes under
-//     any spelling (#2368), so the usual rename notice ("the old name still
+//     any spelling, so the usual rename notice ("the old name still
 //     resolves") is true, and it is the one given.
 //   - Notices: the tenant layer's Notices, then one notice per problem in a
 //     platform file's entry — every message ValidateTenantKeys would give
@@ -198,7 +198,7 @@ func (m *TenantMerge) ValidateTenantKeys() KeyValidation {
 
 // ValidateTenantKeysByTenant is ValidateTenantKeys split by tenant: the
 // same messages, each under the tenant it is about (tenant-api tells a
-// reader only about the tenants it may read, #3039). TenantMerge's own for
+// reader only about the tenants it may read). TenantMerge's own for
 // the same reason as ValidateTenantKeys: ThresholdConfig's would judge the
 // platform and profile keys as the tenant's.
 func (m *TenantMerge) ValidateTenantKeysByTenant() KeyValidationByTenant {
@@ -257,7 +257,7 @@ func (m *TenantMerge) platformLayerNotices(tid string) []string {
 //
 // ⚠️ It judges what validateOverrideKeys judges — key names, `expires:`,
 // `_critical` bases, version labels, a reserved value its reader ignores and
-// (#3267) a threshold value the row resolvers refuse
+// a threshold value the row resolvers refuse
 // (`mysql_connection_usage_percent: abc`) — and nothing else.
 func (m *TenantMerge) profileLayerNotices() []string {
 	if len(m.display.Profiles) == 0 || len(m.own) == 0 {
@@ -378,7 +378,7 @@ func platformLayerNotice(file, tenantID, msg string) string {
 // the content-hash cache when its bytes are unchanged). It is independent of
 // any tenant, which is why it is split out of the per-tenant merge
 // (RootPlatform.Merge): the tenant-api GET shares one in-flight read among
-// concurrent requests (#2208, PR #2214 review) and then merges each tenant
+// concurrent requests (PR #2214 review) and then merges each tenant
 // over it.
 //
 // ⛔ A SNAPSHOT, NOT A CACHE. It holds what the files said when
@@ -395,7 +395,7 @@ type RootPlatform struct {
 // surface — the historical "no platform defaults" answer.
 //
 // ⚠️ It reads files and takes no deadline: a read can block (a hung mount;
-// a FIFO is never opened, #2939). The tenant-api GET path bounds it; the write paths walk the whole
+// a FIFO is never opened). The tenant-api GET path bounds it; the write paths walk the whole
 // tree, bounded, before they get here.
 func LoadRootPlatform(configDir string) RootPlatform {
 	return RootPlatform{r: loadRootPlatform(configDir)}
@@ -404,11 +404,11 @@ func LoadRootPlatform(configDir string) RootPlatform {
 // DecodeTenantBody is the exporter's decode of a tenant file or body as its
 // key checks (ValidateTenantKeys) judge it: parse-tree's verdict, then
 // ParseConfigFile but for its last step (decodeConfigFile) — a threshold
-// written as null is no write (#2518), dimensional keys take the canonical
-// spelling (#2031), and a reserved key keeps its schedule as written for
+// written as null is no write, dimensional keys take the canonical
+// spelling, and a reserved key keeps its schedule as written for
 // the #3269 finding. The one decode both GET's tenant layer and tenant-api's
 // write gate — body and the file it replaces alike, the ADR-038 decision 12
-// ratchet's two sides — judge a tenant's values on (#3267).
+// ratchet's two sides — judge a tenant's values on.
 //
 // On an error the config is the zero value: a body that does not decode
 // contributes no overrides to RootPlatform.Merge (YAML validity is the
@@ -427,8 +427,8 @@ func DecodeTenantBody(data []byte) (ThresholdConfig, error) {
 
 // Merge merges a decoded tenant body over r, the ROOT platform surface: the
 // root defaults carrier the exporter's chain selects (any casing, `.yaml`
-// over `.yml`; #1674) and the per-tenant `tenants:` entries of the root
-// platform files (#2208), then the profile the tenant elects. It populates
+// over `.yml`) and the per-tenant `tenants:` entries of the root
+// platform files, then the profile the tenant elects. It populates
 // Defaults + StateFilters + OptionalOverrides from the carrier so a caller
 // can run ValidateTenantKeys against a *tenant-only* body (the real
 // conf.d/{id}.yaml shape — see db-a.yaml "Only 'tenants' block") and have
@@ -445,7 +445,7 @@ func DecodeTenantBody(data []byte) (ThresholdConfig, error) {
 // profile supply it, #2518; a reserved key keeps its schedule as written,
 // for ValidateTenantKeys' #3269 notice). The write gate hands in that
 // decode too, falling back to a plain yaml.Unmarshal of the body when the
-// exporter's decode refuses it (#708): there a key written as null is in
+// exporter's decode refuses it: there a key written as null is in
 // the tenant map with an empty value — and keeps the platform entry's and
 // the profile's value for that key (under any spelling) out of this merge,
 // with any platform-file or profile Notice about it. The gate reads only
@@ -454,7 +454,7 @@ func DecodeTenantBody(data []byte) (ThresholdConfig, error) {
 // still refused) — stricter than GET, never looser.
 //
 // A tenant gets keys only from a `tenants.<id>` block it declares, exactly
-// as /metrics reads it (#3504): the tenant-config schema requires that
+// as /metrics reads it: the tenant-config schema requires that
 // block.
 //
 // It is intentionally NOT the full L0..Ln cascade that ResolveEffective walks
@@ -464,7 +464,7 @@ func DecodeTenantBody(data []byte) (ThresholdConfig, error) {
 // conf.d root (confd.ResolveTenantFile), and the chain /metrics walks for a
 // root tenant file is the root carrier alone, so the two coincide for every
 // tenant it merges. A tenant file below the root, merged here, gets the root
-// value where /metrics serves its subtree's (#4302). For GET this is pinned
+// value where /metrics serves its subtree's. For GET this is pinned
 // by tenant-api's TestGetTenant_ResolvedMatchesExporterOnANestedTree; the
 // write gate never gets a tenant file below the root because the #2078
 // guard (ensureNotDeclaredElsewhereIn) compares the walker's answer with
@@ -473,8 +473,8 @@ func DecodeTenantBody(data []byte) (ThresholdConfig, error) {
 // and /effective share (chainFromCarriers) instead.
 //
 // at is the instant the merge answers for: a value whose `expires:` has
-// passed at at is merged as if not written (#4263). Required: a zero at
-// panics (mustAt, #4458) — the caller takes the instant once, at its entry.
+// passed at at is merged as if not written. Required: a zero at
+// panics (mustAt) — the caller takes the instant once, at its entry.
 //
 // Silent: ApplyProfiles' WARNs would be written on every request; the same
 // facts reach the caller through ValidateTenantKeys.
@@ -500,8 +500,8 @@ func (r RootPlatform) Merge(body ThresholdConfig, at time.Time) TenantMerge {
 //   - PRECEDENCE: per top-level key, a later platform file (sort order) over
 //     an earlier one, the tenant body over all of them — mergePartialInto's
 //     map overwrite. A reserved key the body writes, even as null, is the
-//     body's; a threshold key written as null is not written at all (#2518,
-//     DecodeTenantBody decodes through ParseConfigFile).
+//     body's; a threshold key written as null is not written at all
+//     (DecodeTenantBody decodes through ParseConfigFile).
 //   - ⚠️ `_metadata` is NOT carried by this core: nothing resolved from it
 //     (ResolveAt, ValidateTenantKeys, GET /api/v1/tenants/{id}) reads a
 //     tenant's metadata, and the walker plane (/effective) carries none
@@ -512,13 +512,13 @@ func (r RootPlatform) Merge(body ThresholdConfig, at time.Time) TenantMerge {
 //     MetadataResolver, /metrics through the flat merge
 //     — with ONE rule: per key, the tenant file over the platform files, a
 //     later platform file over an earlier one, the elected profile's only
-//     when no layer writes it (#2370, #2830, metadata_layers.go). The pin that this core stays out of it is
+//     when no layer writes it (metadata_layers.go). The pin that this core stays out of it is
 //     TestMergeTenantPlatformLayerMatchesMetrics' `_metadata` tree.
 //   - VALUES are the typed decode's ScheduledValue, the one /metrics resolves
 //     — never a round trip through an untyped `any` (which would turn
 //     `0x1F` into 31 while /metrics keeps the text).
 //
-// PROFILES (#1385) are /metrics', rule for rule — mergeTenantAt runs
+// PROFILES are /metrics', rule for rule — mergeTenantAt runs
 // the flat plane's own expansion (ApplyProfiles' core, applyProfiles,
 // without its log lines: a GET must not write the exporter's WARNs to the
 // process log per request; the caller gets them as an Error / notices from
@@ -556,7 +556,7 @@ func mergeTenantConfig(root rootPlatform, tenantCfg ThresholdConfig) TenantMerge
 	// join a root holding only `_defaults.yml` or `_DEFAULTS.YAML` — both served
 	// by the exporter — read as NO platform surface, so the tenant-api write
 	// gate refused valid keys as unknown and GET under-reported (blind review).
-	// #3832: the built-in layer goes under the root carrier's values, as on
+	// The built-in layer goes under the root carrier's values, as on
 	// /metrics (BuildFlatConfig) — withheld when the root carrier exists but
 	// cannot be read or parsed (builtin_defaults.go).
 	c := root.carrier()
@@ -600,9 +600,9 @@ func mergeTenantConfig(root rootPlatform, tenantCfg ThresholdConfig) TenantMerge
 			for k, v := range defaults.StateFilters {
 				merged.StateFilters[k] = v
 			}
-			// #2369: the per-tenant cap /metrics truncates at, so GET's
+			// The per-tenant cap /metrics truncates at, so GET's
 			// ResolveAt cuts where the exporter cuts. Only the ROOT carrier
-			// (this one) may set it — the exporter's rule (#2028) and
+			// (this one) may set it — the exporter's rule and
 			// RootMaxMetricsPerTenant's; the tenant body's value is never
 			// read. READ-side only: nothing in ValidateTenantKeys consults
 			// it, so the write gate is unchanged (pinned by
@@ -617,7 +617,7 @@ func mergeTenantConfig(root rootPlatform, tenantCfg ThresholdConfig) TenantMerge
 		// metric thresholds, so sizing the destination lets the copy below
 		// fill without incremental map growth/rehashing (#708 review nit).
 		//
-		// #3269: the display copy holds what the readers read — a reserved
+		// The display copy holds what the readers read — a reserved
 		// key's `default` alone (servedValue), as ParseConfigFile hands
 		// /metrics — while own keeps the schedule as written, for
 		// ValidateTenantKeys to refuse.
@@ -662,7 +662,7 @@ type rootPlatform struct {
 	// own decode error (parsedPlatformFile.err, the same decode the build
 	// drops a file on) it is TreeScan.RootBuiltinWithheld, here without
 	// decoding the carrier a second time per merge. The built-in layer is
-	// withheld (#3832).
+	// withheld.
 	rootUnreadable bool
 	// carrierPos is 1 + the index into files of the selected root carrier;
 	// 0 = none. Offset by one so the ZERO rootPlatform (and so the zero
@@ -735,7 +735,7 @@ func (r rootPlatform) supplyFor(tenant string, own map[string]ScheduledValue) []
 			if k == "_metadata" {
 				continue
 			}
-			// Per THRESHOLD, not per spelling (#2368): the body writing
+			// Per THRESHOLD, not per spelling: the body writing
 			// `mysql_cpu` owns `mysql_threads_running` too, and a later
 			// file's spelling drops an earlier file's other one — the
 			// flat plane's overlayAcrossSpellings, applied to ownership.
@@ -889,7 +889,7 @@ func (c *platformParseCache) get(hash string, data []byte) *parsedPlatformFile {
 // 1000-file tree). The mode shares the full walk's listing, readability and
 // classification code, so the carrier chosen here is the one the exporter's
 // chain reads. Its caller is RootMaxMetricsPerTenant; the tenant-api merge
-// core reads the carrier through loadRootPlatform instead (#2208), in the
+// core reads the carrier through loadRootPlatform instead, in the
 // same single walk as the other root platform files.
 func rootDefaultsCarrier(configDir string) (path string, data []byte, ok bool) {
 	scan, err := scanRootDefaults(configDir)
@@ -903,7 +903,7 @@ func rootDefaultsCarrier(configDir string) (path string, data []byte, ok bool) {
 // carrier this scan's chain selects, with the bytes the walk read (an
 // overlay's included). da-guard's key verdict reads Policy-as-Code's
 // `_policies` from it, as policy_engine reads them from parse-tree's
-// selection of the same carrier (#3489).
+// selection of the same carrier.
 func (s *TreeScan) RootCarrier() (path string, data []byte, ok bool) { return rootCarrierOf(s) }
 
 // rootCarrierOf is the root defaults carrier scan's chain selects: its path
@@ -925,10 +925,10 @@ func rootCarrierOf(scan *TreeScan) (path string, data []byte, ok bool) {
 }
 
 // mergeTenantAt is the per-tenant merge (mergeTenantConfig, then the
-// profiles) answering for at (required: mustAt, #4458): run on the platform files
+// profiles) answering for at (required: mustAt): run on the platform files
 // and the tenant body with what expired at at left out, and — when they hold
 // a time-boxed value — twice more for decideExpiry, exactly as the tree's
-// build does (#4263). own keeps the body as written: the write check judges
+// build does. own keeps the body as written: the write check judges
 // what the tenant wrote.
 func mergeTenantAt(root rootPlatform, tenantCfg ThresholdConfig, at time.Time) TenantMerge {
 	at = mustAt(at)

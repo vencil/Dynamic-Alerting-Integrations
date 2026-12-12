@@ -1,6 +1,6 @@
 package config
 
-// A threshold written as YAML null writes nothing (#2518).
+// A threshold written as YAML null writes nothing.
 //
 // ⛔ ONE PREDICATE, EVERY LAYER, BOTH PLANES. The owner's ruling (option a):
 // a threshold override whose value is null means "this layer has no value
@@ -34,7 +34,7 @@ package config
 // /metrics, by reservedNullMarker: the null stays in the body as a marker,
 // which displaces a platform `tenants:` entry's and a profile's value like
 // any written value, and which the readers take as no key at all
-// (tenantReserved, #3341). Before, the null decoded to a present `""`
+// (tenantReserved). Before, the null decoded to a present `""`
 // indistinguishable from a written `""`, and `_state_<f>: null` turned the
 // filter ON even under `default_state: disable`.
 // Threshold keys are exactly the non-`_` keys (deepMerge's comment has the
@@ -53,7 +53,7 @@ import (
 
 // nullThreshold reports whether (key, raw) is a threshold written as null —
 // a write of nothing. raw is the generic YAML decode of the value: a null, or
-// a schedule that writes nothing (nullSchedule, #2708).
+// a schedule that writes nothing (nullSchedule).
 func nullThreshold(key string, raw any) bool {
 	return (raw == nil || nullSchedule(raw)) && !strings.HasPrefix(key, "_")
 }
@@ -61,7 +61,7 @@ func nullThreshold(key string, raw any) bool {
 // nullSchedule reports whether raw (a generic YAML decode) is a schedule that
 // writes nothing: a mapping whose `default:` is null, with no override window
 // (`overrides:` absent, `[]` or null) and no key other than ScheduledValue's
-// own `expires:` / `reason:` (#2708). By the owner's ruling it is plain null.
+// own `expires:` / `reason:`. By the owner's ruling it is plain null.
 // Before, /metrics kept it as a present empty value (resolve fell back to the
 // ROOT default) while the walker showed it as that layer's own value.
 //
@@ -95,7 +95,7 @@ func nullSchedule(raw any) bool {
 // for a key whose mapping is kept whole (mappingReservedKeys), where
 // `default:` is a field of the mapping, not a schedule's. raw is the generic
 // YAML decode of the value. A schedule whose `default:` is null beside a
-// window is not one: the write gate refuses that form (#3269).
+// window is not one: the write gate refuses that form.
 func reservedNull(key string, raw any) bool {
 	if !strings.HasPrefix(key, "_") {
 		return false
@@ -104,7 +104,7 @@ func reservedNull(key string, raw any) bool {
 }
 
 // reservedNullMarker is the value a reserved key written as null holds in a
-// decoded `tenants:` / `profiles:` body (#3341): present, so the flat merge
+// decoded `tenants:` / `profiles:` body: present, so the flat merge
 // and the profile fill treat it as this layer's write and the layers below
 // do not show through; and read as no key by tenantReserved, so each reader
 // takes its no-key branch — the platform default.
@@ -177,7 +177,7 @@ func dropNullThresholds(cfg *ThresholdConfig, data []byte) {
 	}
 	if yaml.Unmarshal(data, &raw) != nil {
 		// Cannot happen for a tenant file: ParseTenantFile's generic decode
-		// of the same node succeeded first (#3063). A file read through
+		// of the same node succeeded first. A file read through
 		// ParseConfigFile alone can get here — a scalar in a body whose
 		// explicit tag its text does not satisfy (the typed decode never
 		// resolves it) — and keeps its nulls undropped, as before.
@@ -205,7 +205,7 @@ func nullDefaultKeys(defaults map[string]any) []string {
 
 // rootNullDefaults is nullDefaultKeys over a file's bytes: the `defaults:`
 // keys ParseConfigFile dropped from it because they are written as null. For
-// the conf.d root carrier those keys are not declared at all (#2518), so a
+// the conf.d root carrier those keys are not declared at all, so a
 // tenant that sets one gets no series (rootNullUndeclared). Call it only on
 // bytes ParseConfigFile accepted.
 func rootNullDefaults(data []byte) []string {
@@ -219,8 +219,8 @@ func rootNullDefaults(data []byte) []string {
 }
 
 // RootNullKey is one key a tenant's config sets that is not served because
-// the conf.d root `_defaults.yaml` writes the key it depends on as null
-// (#2518): FlatBuild.RootNullUndeclared, ScopedTenants.RootNullUndeclared.
+// the conf.d root `_defaults.yaml` writes the key it depends on as null:
+// FlatBuild.RootNullUndeclared, ScopedTenants.RootNullUndeclared.
 type RootNullKey struct {
 	// Key is the tenant-side key as the tenant's config spells it.
 	Key string
@@ -255,7 +255,7 @@ type RootNullKey struct {
 //     the canonical root defaults — the lookup resolveCriticalRows drops
 //     the row on — and the `_critical` key itself not valued in the root
 //     defaults, where resolveBaseRows would serve it (the two readers
-//     keyCanReachTheOutputPlane asks of a `_critical` key, #3378). Only a
+//     keyCanReachTheOutputPlane asks of a `_critical` key). Only a
 //     key on the tenant side reaches this arm: a subtree `_critical` over a
 //     root-null base is not delivered at all (the overlay asks the same
 //     condition) and is subtree_default_undeliverable instead. A
@@ -293,7 +293,7 @@ func rootNullUndeclared(cfg *ThresholdConfig, rootNull []string) map[string][]Ro
 		sort.Strings(out)
 		return out
 	}
-	canonDefaults := cfg.Defaults // canonical (#4253)
+	canonDefaults := cfg.Defaults // canonical
 	var out map[string][]RootNullKey
 	add := func(tenantID string, rk RootNullKey) {
 		if out == nil {
@@ -347,8 +347,8 @@ func dropNullBodies(typed map[string]map[string]ScheduledValue, raw map[string]m
 
 // hasNullCandidate reports whether the typed decode holds a value a null
 // decodes to: a 0 default, or a ScheduledValue with no default and no window
-// (its expiry is not asked: `{default: null, expires: …}` is null too,
-// #2708), under a threshold key or a reserved one (#3341).
+// (its expiry is not asked: `{default: null, expires: …}` is null too),
+// under a threshold key or a reserved one.
 func hasNullCandidate(cfg *ThresholdConfig) bool {
 	for _, v := range cfg.Defaults {
 		if v == 0 {

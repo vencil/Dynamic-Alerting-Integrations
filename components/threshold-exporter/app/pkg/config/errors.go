@@ -6,7 +6,7 @@ import (
 )
 
 // DecodeError is a resolve failure caused by one file's bytes failing decode
-// during resolve (chainParseError / tenantParseError; #2123). It exists
+// during resolve (chainParseError / tenantParseError). It exists
 // because `_`-prefixed files are never decoded by the walker, so
 // TreeFile.ParseFailed cannot name a broken defaults file.
 //

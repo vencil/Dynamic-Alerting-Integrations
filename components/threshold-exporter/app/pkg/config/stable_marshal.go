@@ -10,7 +10,7 @@ import (
 )
 
 // marshalStable is yaml.Marshal with a fixed key order for every mapping in
-// the tree (#3323).
+// the tree.
 //
 // yaml.v3 sorts map keys before writing them, but its comparator ranks two
 // keys of the same non-string, non-numeric kind as equal. In practice that is
@@ -33,7 +33,7 @@ import (
 // Unicode digits: yaml.v3's natural sort reads them as `r-'0'` and is not
 // transitive there, so such keys can come out in varying order on either path.
 //
-// #4370: yaml.v3 writes a string holding a line break as a literal block
+// yaml.v3 writes a string holding a line break as a literal block
 // (`|`), and its readers decode this output again. A literal block whose
 // first line starts with a tab is one yaml.v3's own reader refuses ("found a
 // tab character where an indentation space is expected"), so a tenant's
@@ -99,7 +99,7 @@ func hasUnkeptBlockString(v interface{}) bool {
 }
 
 // quoteUnkeptBlockStrings is v with every string value hasUnkeptBlockString
-// names replaced by a double-quoted string node (marshalStable, #4370). The
+// names replaced by a double-quoted string node (marshalStable). The
 // containers on the way are copied; v itself is left as it was.
 func quoteUnkeptBlockStrings(v interface{}) interface{} {
 	switch t := v.(type) {

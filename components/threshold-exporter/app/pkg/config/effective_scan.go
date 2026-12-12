@@ -1,7 +1,7 @@
 package config
 
 // ResolveEffectiveFromScan: one tenant's effective config from a scan the
-// caller already has — typically a WARM one (#1977), made with a prior, whose
+// caller already has — typically a WARM one, made with a prior, whose
 // files took the mtime fast-path and carry no bytes, and which the caller
 // keeps as the next walk's prior (ReleaseData'd, so no Partials either).
 
@@ -21,7 +21,7 @@ import (
 // ErrScanStale is returned by ResolveEffectiveFromScan when a file the resolve
 // needs no longer holds the bytes the scan hashed (rewritten, removed or
 // unreadable since the walk). Nothing was answered from mixed snapshots: the
-// caller walks again and retries (#1977).
+// caller walks again and retries.
 var ErrScanStale = errors.New("conf.d changed since the scan")
 
 // ResolveEffectiveFromScan is ResolveEffective over a scan the caller already
@@ -88,7 +88,7 @@ func ResolveEffectiveFromScan(scan *TreeScan, tenantID string, now time.Time) (*
 	}
 	r.served = newServedVerdicts(&built, false, now)
 	ec, err := r.resolve(tenantID)
-	// #2031: tenant-api's /effective shows every key as written.
+	// tenant-api's /effective shows every key as written.
 	return ec.AsWritten(), err
 }
 
@@ -127,7 +127,7 @@ func effectiveScanView(scan *TreeScan, tenantID, tenantFile string) (*TreeScan, 
 			view.Defaults[abs] = true
 		}
 	}
-	// #3832: a root carrier the walk could not read withholds the built-in
+	// A root carrier the walk could not read withholds the built-in
 	// layer (TreeScan.RootDefaultsUnreadable); the view keeps that record.
 	for _, u := range scan.Unreadable {
 		if !strings.Contains(u.RelKey, "/") && confdname.IsDefaults(u.RelKey) {

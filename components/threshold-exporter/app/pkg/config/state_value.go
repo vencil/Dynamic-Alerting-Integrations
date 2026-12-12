@@ -1,6 +1,6 @@
 package config
 
-// state_value.go (#3620) — the ONE reading of a `_state_<filter>` value.
+// state_value.go — the ONE reading of a `_state_<filter>` value.
 //
 // ⛔ ONE READER. resolveStateFiltersAt (user_state_filter rows),
 // resolveMaintenanceExpiriesAt (da_config_event{event="maintenance_expired"}),
@@ -9,7 +9,7 @@ package config
 // own guess — any value that was not a disable word switched the filter on,
 // so `{target: disable}`, "yes" and garbage all muted alerts.
 //
-// The reading (owner-approved semantics, #3620):
+// The reading (owner-approved semantics):
 //
 //   - Scalar: `enable` (trimmed, any case) is on; a disable word (isDisabled)
 //     is off; anything else is a problem.
@@ -25,7 +25,7 @@ package config
 //     off (still not on; the exporter WARNs and the write gate refuses).
 //   - Switch on → on, until `expires` when given (RFC3339; past → off).
 //   - No switch: `expires` → on until it; only `recurring` → on inside a
-//     window (#3639); neither → a problem.
+//     window; neither → a problem.
 //   - `recurring` (maintenance_window.go): weekly UTC windows, on inside
 //     any of them whatever the switch's expires says; an entry the reader
 //     does not read makes the whole value a problem.
@@ -52,7 +52,7 @@ const (
 	// on — until expires, when it has one (stateValueReading.onAt).
 	stateValueOn
 	// stateValueRecurringOnly: a mapping with recurring windows and neither
-	// a switch nor expires — the filter is on inside a window (#3639).
+	// a switch nor expires — the filter is on inside a window.
 	stateValueRecurringOnly
 	// stateValueInvalidExpires: #2000 — an expires that is not RFC3339; the
 	// whole setting is ignored.
@@ -76,13 +76,13 @@ type stateValueReading struct {
 	expires     time.Time
 	expiresText string
 	reason      string
-	// windows: the recurring maintenance windows (#3639), which turn the
+	// windows: the recurring maintenance windows, which turn the
 	// filter on while now is inside one; nil unless the value is on or
 	// recurring-only. Not time-boxed by expires.
 	windows []maintenanceWindow
 	// problem: why the value is not read (kind stateValueProblem) —
 	// tenant-free and built from constants only, never from the value
-	// (#3703: it is the key verdict's sentence; an index or a count is the
+	// (it is the key verdict's sentence; an index or a count is the
 	// most it carries).
 	problem string
 	// expiresErr: the parse error of an invalid expires (kind
@@ -93,7 +93,7 @@ type stateValueReading struct {
 
 // stateValueOf classifies sv, the value of `_state_<filterName>`.
 //
-// #3638: whether the value is a mapping is the structure's (structureOf),
+// whether the value is a mapping is the structure's (structureOf),
 // never the text's — a scalar `"target: enable"` is the scalar it was written
 // as, not the mapping its text reads like, and every scalar is read without
 // a YAML decode. A sequence is its text read as a scalar, as before.
@@ -109,7 +109,7 @@ func stateValueOf(filterName string, sv ScheduledValue) stateValueReading {
 	if err != nil {
 		// Not reachable for a value UnmarshalYAML built; named as a broken
 		// mapping — structured, so the expiry reader names it too when the
-		// state-filter reader does not reach it (#2426).
+		// state-filter reader does not reach it.
 		return stateValueReading{kind: stateValueProblem, structured: true,
 			problem: "it does not parse as YAML"}
 	}
@@ -231,7 +231,7 @@ func structuredStateValueOf(filterName string, node *yaml.Node, m map[string]any
 
 // onAt reports whether r turns its filter on at now: an on value until its
 // expires, and — on or recurring-only — inside any recurring window, which
-// expires does not limit (#3639).
+// expires does not limit.
 func (r stateValueReading) onAt(now time.Time) bool {
 	if r.kind == stateValueOn && (!r.hasExpires || !now.After(r.expires)) {
 		return true
@@ -261,7 +261,7 @@ func (r stateValueReading) warn(tenant, filterName, value string) string {
 
 // writeProblem is r's problem for the write gate and the key verdict (""
 // when the reader reads r): a problem, or #2000's invalid expires. Constants
-// only (#3703) — the parse error of an expires quotes the value, so it stays
+// only — the parse error of an expires quotes the value, so it stays
 // in the reader's WARN (warn).
 func (r stateValueReading) writeProblem() string {
 	switch r.kind {
@@ -325,7 +325,7 @@ func disabledWordList() string {
 // stateFilterValueProblem is the registry check `state_filter`
 // (prefixes._state_.value.check): "" when the reader reads sv as the value
 // of key, otherwise why it does not.
-// A tenant-side null is no key (tenantReserved, #3341): nothing to judge.
+// A tenant-side null is no key (tenantReserved): nothing to judge.
 func stateFilterValueProblem(key string, sv ScheduledValue) string {
 	if sv.deleted {
 		return ""

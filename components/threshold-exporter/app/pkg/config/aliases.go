@@ -1,6 +1,6 @@
 package config
 
-// aliases.go — deprecated tenant-config key aliases (#1231).
+// aliases.go — deprecated tenant-config key aliases.
 //
 // The mysql_cpu → mysql_threads_running rename (#944 semantic fix, #1200 WS1a,
 // #1231 owner-approved execution) retires a poisoned key name: the metric has
@@ -19,11 +19,11 @@ package config
 // drifted mirror fails CI. To open/close an alias window: edit the registry's
 // deprecated_aliases section, then update this mirror to match. It is the
 // only one: Python asks this package's rule through `da-guard key-spellings`
-// and keeps no copy of the table or the rule (#3556).
+// and keeps no copy of the table or the rule.
 //
 // Lookup contract: EXACT key match only, plus the two derived shapes that
 // canonicalKeyFor handles structurally, alone or together: "<base>_critical"
-// and dimensional "<base>{...}" ("<base>_critical{...}" is both, #3556).
+// and dimensional "<base>{...}" ("<base>_critical{...}" is both).
 // ⛔ Never prefix-match against this table: "mysql_cpu" is a string prefix of
 // BOTH "mysql_cpu_critical" (legitimate, handled via suffix derivation) and of
 // typos like "mysql_cpu_util" (must keep failing unknown-key validation). A
@@ -39,7 +39,7 @@ const criticalSuffix = "_critical"
 // canonical key) for the 2-release transition window, then the entry is
 // removed and the old name is permanently retired.
 var deprecatedKeyAliases = map[string]string{
-	// #944 / #1231: threads_running saturation, NOT host CPU%.
+	// threads_running saturation, NOT host CPU%.
 	"mysql_cpu": "mysql_threads_running",
 }
 
@@ -66,7 +66,7 @@ func CanonicalKeyFor(key string) (string, bool) { return canonicalKeyFor(key) }
 // (canonicalKeyFor, then its legacySpellingFor): `[key]` for a key no alias
 // touches. It is what `da-guard key-spellings` prints, so a reader that
 // compares keys across #1231 spellings (Policy-as-Code, diagnose, the
-// threshold tools) asks this rule instead of keeping its own (#3556).
+// threshold tools) asks this rule instead of keeping its own.
 func SpellingsOf(key string) (canonical string, spellings []string) {
 	canonical, _ = canonicalKeyFor(key)
 	spellings = []string{canonical}
@@ -107,13 +107,12 @@ func LegacySpellingFor(canonical string) (string, bool) { return legacySpellingF
 //	mysql_cpu                    → mysql_threads_running                    (exact)
 //	mysql_cpu_critical           → mysql_threads_running_critical           (suffix-derived)
 //	mysql_cpu{version="v2"}      → mysql_threads_running{version="v2"}      (dimensional base)
-//	mysql_cpu_critical{db="a"}   → mysql_threads_running_critical{db="a"}   (both, #3556)
+//	mysql_cpu_critical{db="a"}   → mysql_threads_running_critical{db="a"}   (both)
 //
 // Everything else — including typos that merely share the prefix, like
 // mysql_cpu_util — is returned unchanged (exact-match contract, see the
 // package comment's ⛔ note). The one rule serves every reader: the Python
-// tools ask it through `da-guard key-spellings` and write none of their own
-// (#3556).
+// tools ask it through `da-guard key-spellings` and write none of their own.
 func canonicalKeyFor(key string) (string, bool) {
 	head, rest := splitKeyHead(key)
 	if canon, ok := aliasHead(head, deprecatedKeyAliases); ok {
@@ -129,7 +128,7 @@ func canonicalKeyFor(key string) (string, bool) {
 type spellingFold struct{ written, folded string }
 
 // foldSpellings is m with every retired #1231 spelling folded into its
-// canonical key (#4253) — the one rule for which line of a map a threshold
+// canonical key — the one rule for which line of a map a threshold
 // is: with one spelling written, that line, now under the canonical key;
 // with both, the line the layer adopts (adopts: the layer's own reading — a
 // refused, null or non-finite value is a line it does not take), and the
@@ -176,7 +175,7 @@ func foldSpellings[V any](m map[string]V, adopts func(key string, v V) bool) (ma
 }
 
 // valueFold is ScheduledValue.fold: what the decode's #1231 fold did to the
-// line (#4253).
+// line.
 type valueFold struct {
 	// written is the retired spelling the line was written in; "" for the
 	// canonical one.
@@ -191,7 +190,7 @@ type valueFold struct {
 	other *ScheduledValue
 }
 
-// foldBodies folds every body of m (foldSpellings, #4253), in place: a line
+// foldBodies folds every body of m (foldSpellings), in place: a line
 // the layer takes is a threshold-shaped one (isThresholdShaped — a number,
 // a `disable`, a schedule); a value no reader takes is no line. The kept
 // line carries what was folded (valueFold).
@@ -247,7 +246,7 @@ func levelTakes(key string, raw any) bool {
 func rootTakesRaw(key string, raw any) bool { return raw != nil && !rootRefusesRaw(key, raw) }
 
 // normalizeKeysTaking is normalizeKeys, then the #1231 twin rule with takes,
-// the layer's reading (foldSpellings, #4253): of two spellings of one
+// the layer's reading (foldSpellings): of two spellings of one
 // threshold in the map, the line the layer does not take is no line, and the
 // canonical one wins when it takes both or neither. The walker's maps are
 // what the layers wrote (/effective names a line as written), so the line
@@ -274,7 +273,7 @@ func normalizeKeysTaking[V any](m map[string]V, takes func(string, V) bool) (map
 		if s != nil {
 			delete(s.written, f.folded)
 		}
-		// A null is no line (#2418): beside the other spelling it is no
+		// A null is no line: beside the other spelling it is no
 		// duplicate.
 		if nullThreshold(f.folded, any(normalized[f.folded])) {
 			continue
@@ -298,7 +297,7 @@ func normalizeKeysTaking[V any](m map[string]V, takes func(string, V) bool) (map
 }
 
 // TwinSpelledThresholds is, for one decoded tenant body (DecodeTenantBody),
-// every threshold it writes under both #1231 spellings (#4253) — canonical
+// every threshold it writes under both #1231 spellings — canonical
 // key → the two spellings as written, the kept line's first. For the
 // tenant-api write gate, which refuses such a pair only where the write
 // puts it there.
@@ -316,7 +315,7 @@ func TwinSpelledThresholds(section map[string]ScheduledValue) map[string][2]stri
 	return out
 }
 
-// TenantAsWritten is one tenant's decoded map (canonical keys, #4253) keyed
+// TenantAsWritten is one tenant's decoded map (canonical keys) keyed
 // as the layers wrote its lines: each line under its own spelling, and the
 // line the decode folded away beside another spelling's back beside it — the
 // map the decode read, for the readers that name a tenant's lines (da-guard's
@@ -348,7 +347,7 @@ func TenantAsWritten(m map[string]ScheduledValue) map[string]ScheduledValue {
 }
 
 // writesRetired reports whether sv's line, or the line the decode folded
-// away beside it, is written in a retired spelling (#4253) — one retired key
+// away beside it, is written in a retired spelling — one retired key
 // the tenant writes either way.
 func writesRetired(sv ScheduledValue) bool {
 	if sv.fold == nil {
@@ -362,7 +361,7 @@ func writesRetired(sv ScheduledValue) bool {
 }
 
 // FoldedLine is the other spelling's line the decode folded away beside sv's
-// (#4253) — a line the tenant layer wrote and does not serve — with the
+// — a line the tenant layer wrote and does not serve — with the
 // spelling it was written in; ok is false when there is none.
 func FoldedLine(sv ScheduledValue) (spelling string, line ScheduledValue, ok bool) {
 	if sv.fold == nil || sv.fold.other == nil {
@@ -372,7 +371,7 @@ func FoldedLine(sv ScheduledValue) (spelling string, line ScheduledValue, ok boo
 }
 
 // WrittenSpellingOf is the spelling the tenant wrote its line of threshold
-// canon in, overrides being its decoded map (keyed canonically, #4253): the
+// canon in, overrides being its decoded map (keyed canonically): the
 // retired one where that is the line the tenant layer kept. canon itself
 // when the tenant writes no line of it.
 func WrittenSpellingOf(overrides map[string]ScheduledValue, canon string) string {
@@ -444,7 +443,7 @@ func aliasHead(head string, table map[string]string) (string, bool) {
 // canonicalizeOptionalOverrides returns the platform's declared-without-value
 // key list as a canonical membership SET — the other half of the membership
 // universe ValidateTenantKeys checks against, beside the root defaults the
-// decode keys canonically (#4253).
+// decode keys canonically.
 //
 // ⛔ Canonicalizing is not a nicety. ValidateTenantKeys compares the tenant's
 // CANONICALIZED key against the canonical root defaults, so a list entry left
@@ -484,8 +483,8 @@ func canonicalizeOptionalOverrides(keys []string) map[string]struct{} {
 }
 
 // deprecatedKeys is how many of a tenant's lines are written in a #1231
-// retired spelling — da_config_deprecated_keys. The map is keyed canonically
-// (#4253, #4413); the spelling each line was written in rides on its value.
+// retired spelling — da_config_deprecated_keys. The map is keyed canonically;
+// the spelling each line was written in rides on its value.
 func deprecatedKeys(overrides map[string]ScheduledValue) int {
 	n := 0
 	for _, sv := range overrides {
@@ -504,7 +503,7 @@ func deprecatedKeys(overrides map[string]ScheduledValue) int {
 // Generic so the walker plane's profile expansion (profile_overlay.go, over
 // raw YAML values) canonicalizes a profile with THIS rule rather than a copy
 // of it — ApplyProfiles (typed, /metrics) and the walker (untyped,
-// /effective) must pick the same keys (#2117).
+// /effective) must pick the same keys.
 func canonicalView[V any](m map[string]V) map[string]V {
 	clean := true
 	for k := range m {
@@ -532,7 +531,7 @@ func canonicalView[V any](m map[string]V) map[string]V {
 }
 
 // appendWithLegacyTwin appends row and, when canonicalKey is the target of a
-// deprecated alias still inside the transition window (#1231), a second row
+// deprecated alias still inside the transition window, a second row
 // carrying the legacy metric identity — same tenant/value/severity, with
 // Component/Metric derived from the legacy key. Emitting the twin at the
 // resolve layer (not the collector) keeps the cardinality guard counting it,
@@ -541,10 +540,10 @@ func canonicalView[V any](m map[string]V) map[string]V {
 // canonicalKey is the row's BASE key (no `_critical` suffix, no `{labels}`):
 // it drives the twin, which is keyed on the base. sink (nil on every public
 // path) is told, for each row appended here, the tenant-config key the row
-// serves: servedKey, the whole canonical key the caller resolved (#2115). The
+// serves: servedKey, the whole canonical key the caller resolved. The
 // twin is reported under the same servedKey — it is that key's value served a
 // second time under the old metric name, not a key of its own. sink is also
-// told the metric key each row's component / metric labels come from (#2750):
+// told the metric key each row's component / metric labels come from:
 // canonicalKey for row — every caller parsed row's labels from it — and
 // legacyKey for the twin, and which of the two rows is the twin.
 func appendWithLegacyTwin(rows []ResolvedThreshold, canonicalKey string, row ResolvedThreshold, sink rowSink, servedKey string) []ResolvedThreshold {
@@ -627,7 +626,7 @@ func otherSpellings(key string, buf *[2]string) []string {
 }
 
 // overlayAcrossSpellings writes src over dst key by key, where "key" means
-// the THRESHOLD, not its spelling (#2368): a key src writes also removes
+// the THRESHOLD, not its spelling: a key src writes also removes
 // from dst every other spelling of the same threshold that src does not
 // write itself. It is the per-key "later layer wins" of every plane that
 // stacks a tenant's layers — the flat merge (mergePartialInto, the
@@ -668,7 +667,7 @@ func overlayAcrossSpellings[V any](dst, src map[string]V) {
 }
 
 // JudgeableTenantOverrides is TenantOverridesRaw without every threshold the
-// tenant's block writes twice (#2368, #4253): deleting the line kept serves
+// tenant's block writes twice: deleting the line kept serves
 // the other one's value, which no inherited value can stand for — so the
 // redundant-override check judges none of them.
 func (ec *EffectiveConfig) JudgeableTenantOverrides() map[string]any {

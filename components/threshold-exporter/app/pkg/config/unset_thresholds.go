@@ -1,7 +1,7 @@
 package config
 
 // unset_thresholds.go — which operator-supplied threshold keys serve a tenant
-// no threshold (#1200 D-A A3, #1175).
+// no threshold (#1200 D-A A3).
 //
 // The platform ships a value only for the keys the threshold registry marks
 // `arming: default`. Every other key a rule pack reads is supplied by the
@@ -26,7 +26,7 @@ package config
 //     any severity — an inline `5:critical` arms the critical alert) at some
 //     part of the tenant's UTC day, judged before the max_metrics_per_tenant
 //     cut — a `<key>_critical` row included, which arms the critical alert
-//     (#4163: the built-in layer values every key of the table, so a
+//     (the built-in layer values every key of the table, so a
 //     tenant's `_critical` is served even with no base value). A value the
 //     resolver refuses ("abc", `disable:critical`) or a value for a key the
 //     root does not declare serves nothing and is NOT configured; or
@@ -100,8 +100,8 @@ func (c *ThresholdConfig) UnsetThresholdsAt(now time.Time, subscribed map[string
 	canonOptional := canonicalizeOptionalOverrides(c.OptionalOverrides)
 	// Only the generated keys: the phases read nothing else for them.
 	defaults := map[string]float64{}
-	for k, v := range c.Defaults { // canonical (#4253)
-		// unsetFamilyBase: a root `<key>_critical` (#4173, every tenant's
+	for k, v := range c.Defaults { // canonical
+		// unsetFamilyBase: a root `<key>_critical` (every tenant's
 		// critical default) reaches the critical phase beside its base.
 		if inTable[unsetFamilyBase(k)] {
 			defaults[k] = v
@@ -118,7 +118,7 @@ func (c *ThresholdConfig) UnsetThresholdsAt(now time.Time, subscribed map[string
 
 	out := make([]UnsetThreshold, 0, len(tenants)*len(unsetThresholdKeys))
 	for _, t := range tenants {
-		all := c.Tenants[t] // canonical (#4253, #4413)
+		all := c.Tenants[t] // canonical
 		overrides := map[string]ScheduledValue{}
 		for k, sv := range all {
 			if inTable[unsetFamilyBase(k)] {
@@ -133,7 +133,7 @@ func (c *ThresholdConfig) UnsetThresholdsAt(now time.Time, subscribed map[string
 			c.resolveBaseRows(t, defaults, overrides, at, sink, quiet, nil)
 			c.resolveDimensionalRows(t, defaults, overrides, at, sink, quiet, nil)
 			c.resolveDeclaredRows(t, defaults, canonOptional, overrides, at, sink, quiet, nil)
-			// #4163: a `<key>_critical` row arms the critical alert — the
+			// A `<key>_critical` row arms the critical alert — the
 			// sink is handed its base key, so it counts as configured.
 			c.resolveCriticalRows(t, defaults, overrides, at, sink, quiet, nil)
 		}
@@ -174,7 +174,7 @@ func dayInstants(now time.Time, overrides map[string]ScheduledValue) []time.Time
 
 // unsetFamilyBase is the base key of key's family: its head before `{`,
 // without a `_critical` suffix — so a tenant's `<key>_critical` reaches the
-// critical phase beside its base (#4163).
+// critical phase beside its base.
 func unsetFamilyBase(key string) string {
 	head := keyBase(key)
 	if base, critical := criticalRowBase(head); critical {

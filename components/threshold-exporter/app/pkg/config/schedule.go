@@ -72,7 +72,7 @@ func (sv ScheduledValue) dayCuts() []int {
 }
 
 // DeadEntry is one entry of a threshold value's schedule that /metrics serves
-// at no minute of the UTC day (#3502): the windows before it, or the windows
+// at no minute of the UTC day: the windows before it, or the windows
 // together, cover every minute it would serve. The key itself is served —
 // what never applies is this entry.
 type DeadEntry struct {
@@ -186,7 +186,7 @@ func DeadEntriesReading(des []DeadEntry) string {
 // config as shown) written as a schedule, its DeadEntries — read from the
 // value as /metrics reads it (scheduledValueFromRaw, the build's one
 // decode of a raw value); nil when no key has one. A reserved key's
-// schedule is not read (#3269: only its `default` is), so it has none; nor
+// schedule is not read (only its `default` is), so it has none; nor
 // has a key notServed names for a reason under which /metrics serves none of
 // its value (notServedKeyServed: undeliverable, unconsumed, …).
 func deadEntriesOfView(view map[string]any, notServed map[string]NotServedKey) map[string][]DeadEntry {

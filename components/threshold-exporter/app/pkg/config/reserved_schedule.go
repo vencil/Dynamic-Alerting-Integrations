@@ -1,6 +1,6 @@
 package config
 
-// #3269: a reserved key has no schedule. Its readers — the silent-mode,
+// A reserved key has no schedule. Its readers — the silent-mode,
 // state-filter, severity-dedup and profile readers, the route generator —
 // read the value's `default` alone; `overrides:` (a time window) and
 // `expires:` / `reason:` are honoured on thresholds only. Yet
@@ -20,7 +20,7 @@ package config
 //     carries the window: not /metrics, not da-guard's served-values;
 //   - the planes that do not decode through it take servedValue too: the
 //     subtree defaults overlay (applySubtreeDefaults, which judges the
-//     stripped value — subtreeLevelRead, #3295), tenant-api's merge
+//     stripped value — subtreeLevelRead), tenant-api's merge
 //     (mergeTenantConfig's display copy, which keeps the tenant layer as
 //     written for the write gate), and the walker's reported config
 //     (effectiveView, rawServedValue);
@@ -43,7 +43,7 @@ import (
 // or `expires` is a field of the mapping, not a schedule.
 //
 // The structure is the judge, not "the mapping has a `default` key":
-// `{default: x}` alone (the `_profile` election form, #2433) is no
+// `{default: x}` alone (the `_profile` election form) is no
 // schedule, and a mapping key's `default` field is none either.
 func scheduledReserved(k string, sv ScheduledValue) bool {
 	if len(sv.Overrides) == 0 && sv.Expiry == nil {
@@ -63,7 +63,7 @@ func servedValue(k string, sv ScheduledValue) ScheduledValue {
 
 // ScheduledReservedEntry is one `tenants:` / `profiles:` entry of a file
 // whose reserved key the file wrote with a schedule (scheduledReserved): the
-// decode kept only its `default` (#3269).
+// decode kept only its `default`.
 type ScheduledReservedEntry struct {
 	// File: the scan key (root-relative slash path) of the file; "" in a
 	// file's own record (ThresholdConfig.ScheduledReservedEntries), which
@@ -106,7 +106,7 @@ func stripScheduledReserved(section string, bodies map[string]map[string]Schedul
 // ScheduledReservedEntries is the file's `tenants:` / `profiles:` entries
 // whose reserved key was written with a schedule, as
 // "tenants.<id>.<key>" / "profiles.<name>.<key>": the decode kept only
-// each one's `default` (#3269). Set by ParseConfigFile only; nil for a
+// each one's `default`. Set by ParseConfigFile only; nil for a
 // merged config.
 func (c *ThresholdConfig) ScheduledReservedEntries() []string {
 	if c.notes == nil || c.notes.scheduledReserved == nil {
@@ -121,7 +121,7 @@ func (c *ThresholdConfig) ScheduledReservedEntries() []string {
 
 // scheduledReservedOfFiles is, over the files the flat merge read
 // (FlatBuild.FileConfigs), every ScheduledReservedEntry of each, File set,
-// sorted by file then Entry (LoadReport.ScheduledReserved, #3621). nil when
+// sorted by file then Entry (LoadReport.ScheduledReserved). nil when
 // none.
 func scheduledReservedOfFiles(files map[string]ThresholdConfig) []ScheduledReservedEntry {
 	var out []ScheduledReservedEntry
@@ -206,7 +206,7 @@ func scheduleHint(k string) string {
 // sameSchedule reports whether a and b are the same value as written:
 // default, every window and the expiry, field for field.
 func sameSchedule(a, b ScheduledValue) bool {
-	// #3638: the same text written as a scalar and as a mapping is not the
+	// The same text written as a scalar and as a mapping is not the
 	// same value — a block scalar `|` holding "target: critical\n" and the
 	// mapping {target: critical} have one Default.
 	if a.Default != b.Default || a.structured != b.structured || len(a.Overrides) != len(b.Overrides) {
@@ -224,7 +224,7 @@ func sameSchedule(a, b ScheduledValue) bool {
 }
 
 // SubtreeScheduledReserved is ScheduledReservedEntries for the subtree
-// defaults files of a tree (#3269): every reserved key a conf.d subtree
+// defaults files of a tree: every reserved key a conf.d subtree
 // `_defaults.yaml` writes with a schedule, as "<root-relative path>:
 // defaults.<key>", sorted, split by what the overlay does with it — the
 // same verdict applySubtreeDefaults acts on (subtreeLevelValue, over cfg,
@@ -233,8 +233,8 @@ func sameSchedule(a, b ScheduledValue) bool {
 //   - defaultOnly: applied to the tenants that do not set the key, as its
 //     `default` alone (servedValue);
 //   - notApplied: not applied at all — exactly as its `default` written
-//     alone would not be (#3295): every reserved key but a routing key,
-//     which a subtree does not carry (subtreeReservedUnsupported, #3341),
+//     alone would not be: every reserved key but a routing key,
+//     which a subtree does not carry (subtreeReservedUnsupported),
 //     and a routing key's default the overlay refuses or no resolver reads.
 //
 // parsed is the defaults-chain cache (absolute path → the file's defaults

@@ -1,6 +1,6 @@
 package config
 
-// The collector's reading of silent mode and maintenance, in one place (#1988).
+// The collector's reading of silent mode and maintenance, in one place.
 //
 // ⛔ ONE READING, TWO CONSUMERS. The exporter's collector turns these into
 // user_silent_mode / da_config_event{event="silence_expired"} /
@@ -52,7 +52,7 @@ func (c *ThresholdConfig) OperationalStatesAt(now time.Time) OperationalStates {
 // OperationalStatesAtLogf is OperationalStatesAt with the resolvers' WARN sink
 // as a parameter; nil = silent. The states are identical whatever the sink.
 //
-// ⛔ A PARAMETER, NOT A PROCESS-GLOBAL SWITCH OR A CONFIG FLAG (#2467, as
+// ⛔ A PARAMETER, NOT A PROCESS-GLOBAL SWITCH OR A CONFIG FLAG (as
 // #2397 did for the threshold resolve): tenant-api's tenant list / search call
 // this per request (nil — a request must not write the tenant's findings to
 // the log each time) while, in the same process or a test binary, the

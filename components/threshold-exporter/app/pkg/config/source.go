@@ -226,7 +226,7 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 
 	for p, data := range corpus {
 		// ⛔ The hidden test is on the whole PATH below the root, not on
-		// the basename (#1589). The disk walker prunes hidden DIRECTORIES
+		// the basename. The disk walker prunes hidden DIRECTORIES
 		// with `fs.SkipDir`, so it never visits `<root>/.git/inside.yaml`
 		// at all. This loop sees a flat map, where that path's basename is
 		// `inside.yaml` — not dot-prefixed, so a basename test admitted it
@@ -267,8 +267,8 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 		// EqualFold was measured to turn that test red).
 		//
 		// The carrier test is `confdname.IsDefaults` — the walker's own
-		// predicate (tree_scan.go) — no longer a private copy of it (#1674;
-		// the reserved test beside it is confdname too since #3206).
+		// predicate (tree_scan.go) — no longer a private copy of it
+		// (the reserved test beside it is confdname too since #3206).
 		if confdname.IsReserved(name) {
 			if confdname.IsDefaults(name) {
 				defaults[p] = true
@@ -330,7 +330,7 @@ func ScanFromConfigSource(src ConfigSource, rootPath string) (
 	}
 
 	graph = NewInheritanceGraph()
-	// One carrier selection for the whole corpus (#1674): the rule the disk
+	// One carrier selection for the whole corpus: the rule the disk
 	// walker's graph uses, over POSIX paths.
 	byDir := selectDefaultsCarriers(defaults, posixPathOps).ByDir
 	chainCache := make(map[string][]string)

@@ -34,7 +34,7 @@ func RejectDuplicateTenant(scan *TreeScan) error {
 // config file from: the exporter refuses to load it. When the walk dropped
 // files it could not read (every config file of the tree is unreadable), the
 // error comes with a LoadReport whose Unreadable names them, so a caller can
-// tell that tree from one with no config file at all (#2627). A root the walk
+// tell that tree from one with no config file at all. A root the walk
 // cannot list is refused with it too, Unreadable holding RootUnreadable.
 var ErrNoYAMLFiles = errors.New("no .yaml files found")
 
@@ -46,7 +46,7 @@ const NoTenantReason = "declares no tenant: a file whose name does not start wit
 // the config it built.
 type LoadReport struct {
 	// TreeIdentity is the identity of the walk this load read
-	// (TreeScan.Composite, pkg/config treeIdentity, #3965): the value
+	// (TreeScan.Composite, pkg/config treeIdentity): the value
 	// `da-guard parse-tree` reports as config_hash for the same tree, so a
 	// reader can tell two walks of one tree read the same thing. Set on
 	// every return once the walk ran, an error return included. ⚠️ It is
@@ -69,14 +69,14 @@ type LoadReport struct {
 	// not list (everything under them is lost), each with a closed-set
 	// reason. The exporter
 	// logs a WARN for each and serves the rest of the tree without it — the
-	// load still succeeds (#2115). A symlink to a directory is not listed.
+	// load still succeeds. A symlink to a directory is not listed.
 	// nil when there is none.
 	Unreadable []UnreadableFile
 	// RootListErr is set only beside ErrNoYAMLFiles, when the root itself
 	// cannot be read: `cannot list configDir` with the walk's reason
 	// (Unreadable is then RootUnreadable), or `stat configDir` when the
-	// process may not stat it (RootStatUnreadable), for the caller to print
-	// (#2627). The walk's own WARN for the root is not logged then: this
+	// process may not stat it (RootStatUnreadable), for the caller to print.
+	// The walk's own WARN for the root is not logged then: this
 	// error carries the same reason.
 	RootListErr error
 	// Undeliverable is the build's FlatBuild.Undeliverable (filtered by
@@ -87,38 +87,38 @@ type LoadReport struct {
 	// (the deepest threshold-shaped one, normalised). The exporter serves no
 	// series for such a key, logs an ERROR and counts the tenant on
 	// da_config_subtree_undeliverable_tenants; the key is in no tenant map of
-	// the config. nil when there is none (#1976).
+	// the config. nil when there is none.
 	Undeliverable map[string]map[string]ScheduledValue
 	// RootDefaultsUnread is the build's FlatBuild.RootDefaultsUnread: when
 	// the root `_defaults.yaml` has no `defaults:` mapping, its top-level
 	// keys that act when merged (ActsWhenMerged), so /metrics does not carry
-	// them while /effective shows them (#2296). nil when there is none.
+	// them while /effective shows them. nil when there is none.
 	RootDefaultsUnread []UnreadKey
 	// RootDefaultsRefused is the build's FlatBuild.RootDefaultsRefused: the
 	// root `defaults:` keys whose value the root decode refuses, with the
-	// text the file wrote (#3250).
+	// text the file wrote.
 	RootDefaultsRefused []RootDefaultRefusal
 	// RootDefaultsUnjudged is the build's FlatBuild.RootDefaultsUnjudged: the
 	// root carrier is in ParseFailed, so RootDefaultsRefused is no verdict.
 	RootDefaultsUnjudged bool
-	// ValueProblems (#3591): every reserved value the exporter does not
+	// ValueProblems: every reserved value the exporter does not
 	// read, judged in the file and layer that writes it, never on a merged
 	// value (LayerValueProblems). Set by LoadDirFromScanAt only — the shared
 	// key verdict's reading; nil from every other load.
 	ValueProblems []LayerValueProblem
-	// ScheduledReserved (#3621): every `tenants:` / `profiles:` entry of the
+	// ScheduledReserved: every `tenants:` / `profiles:` entry of the
 	// files the flat merge read (FlatBuild.FileConfigs: the root platform
 	// files and the tenant files) whose reserved key the file wrote with a
 	// schedule — the decode kept only its `default`, which is all the
-	// exporter reads (#3269) — sorted by file then entry. The per-file record
+	// exporter reads — sorted by file then entry. The per-file record
 	// the exporter's WARN reads (ScheduledReservedEntries), with the file
 	// named. Set by LoadDirFromScanAt only, as ValueProblems; nil when none.
 	ScheduledReserved []ScheduledReservedEntry
-	// ScheduleProblems (#3834): ScheduledReserved judged as ValueProblems
+	// ScheduleProblems: ScheduledReserved judged as ValueProblems
 	// are — in the file and layer that writes each, only where the exporter
 	// reads the key (LayerScheduleProblems). Set by LoadDirFromScanAt only.
 	ScheduleProblems []LayerValueProblem
-	// SubtreeReserved (#3881): subtreeReservedKeys over the chain the build
+	// SubtreeReserved: subtreeReservedKeys over the chain the build
 	// was given — tenantID → each key a subtree `_defaults.yaml` writes and
 	// does not carry, with its writes — the set ScopedTenants.SubtreeReserved
 	// reads for the in-scope tenants (da-guard's
@@ -133,7 +133,7 @@ type LoadReport struct {
 
 // LoadDirAt is a cold, stateless load of a conf.d directory answering for
 // the instant at: the ThresholdConfig the exporter's ConfigManager.Load()
-// commits for the same tree at that instant (#1988). It runs the exporter's
+// commits for the same tree at that instant. It runs the exporter's
 // own steps in the exporter's order — one ScanDirTree with no prior,
 // RejectDuplicateTenant, the empty-tree refusal, the subtree defaults chain
 // and ParseDefaultsFiles the hierarchy plane derives from that scan, then
@@ -141,9 +141,9 @@ type LoadReport struct {
 // config instead of a re-derivation of it.
 //
 // at is required: a threshold value whose `expires:` has passed at at is
-// merged as if not written (expiry.go, #4263), and the config holds until its
+// merged as if not written (expiry.go), and the config holds until its
 // ValidUntil. A zero at panics (mustAt): pkg/config never reads the wall
-// clock, the caller's entry point takes the instant once (#4458).
+// clock, the caller's entry point takes the instant once.
 //
 // Directory mode only: the exporter's single-file mode (a path to one YAML
 // file) is not a conf.d tree and is not served here.
@@ -179,7 +179,7 @@ func LoadDirAt(dir string, logger *log.Logger, at time.Time) (cfg *ThresholdConf
 // RootUnreadable alone when the walk could not list the root at all, the
 // error then reading `cannot list configDir` with the walk's reason, or
 // RootStatUnreadable when the root cannot even be stat'ed for a reason other
-// than a wrong path (StatErrIsWrongPath) (#2627). at is LoadDirAt's.
+// than a wrong path (StatErrIsWrongPath). at is LoadDirAt's.
 func LoadDirReportAt(dir string, logger *log.Logger, at time.Time) (cfg *ThresholdConfig, rep LoadReport, err error) {
 	cfg, rep, _, _, err = loadDirReport(dir, logger, at)
 	return cfg, rep, err
@@ -187,10 +187,10 @@ func LoadDirReportAt(dir string, logger *log.Logger, at time.Time) (cfg *Thresho
 
 // LoadDirReportWrittenAt is LoadDirReportAt plus, per tenant whose effective
 // config shows a key in another spelling than the config keys it by, that
-// tenant's EffectiveConfig.KeySpellings (#2031; nil when none): the config
+// tenant's EffectiveConfig.KeySpellings (nil when none): the config
 // keys every dimensional key by its canonical spelling, and `da-guard
 // served-values` spells its keys through it (WrittenKey), as `da-guard
-// effective` does. at is LoadDirAt's (FlatBuildInput.At, #4263).
+// effective` does. at is LoadDirAt's (FlatBuildInput.At).
 func LoadDirReportWrittenAt(dir string, logger *log.Logger, at time.Time) (cfg *ThresholdConfig, rep LoadReport, written map[string]map[string]string, err error) {
 	cfg, rep, scan, built, err := loadDirReport(dir, logger, at)
 	if err != nil || built == nil {
@@ -200,7 +200,7 @@ func LoadDirReportWrittenAt(dir string, logger *log.Logger, at time.Time) (cfg *
 }
 
 func loadDirReport(dir string, logger *log.Logger, at time.Time) (cfg *ThresholdConfig, rep LoadReport, scan *TreeScan, built *FlatBuild, err error) {
-	at = mustAt(at) // before the walk: a refused tree is no excuse for a zero instant (#4458)
+	at = mustAt(at) // before the walk: a refused tree is no excuse for a zero instant
 	if logger == nil {
 		logger = discardLogger
 	}
@@ -228,12 +228,12 @@ func loadDirReport(dir string, logger *log.Logger, at time.Time) (cfg *Threshold
 // already has (ScanDirTree / ScanDirTreeWith — not ScanDirTreeFiles, which
 // decodes no tenant): the very post-walk half of the exporter's load, so a
 // tree read with overlays (`da-guard write` judging the tree its batch
-// leaves, #3489) is built exactly as served-values builds the disk. dir is
+// leaves) is built exactly as served-values builds the disk. dir is
 // what names the tree in the build and in errors (LoadDirReportAt's
-// argument). at is LoadDirAt's (FlatBuildInput.At, #4263).
+// argument). at is LoadDirAt's (FlatBuildInput.At).
 func LoadDirFromScanAt(scan *TreeScan, dir string, logger *log.Logger, at time.Time) (cfg *ThresholdConfig, rep LoadReport,
 	written map[string]map[string]string, err error) {
-	at = mustAt(at) // before the refusals, as loadDirReport (#4458)
+	at = mustAt(at) // before the refusals, as loadDirReport
 	if logger == nil {
 		logger = discardLogger
 	}
@@ -248,8 +248,8 @@ func LoadDirFromScanAt(scan *TreeScan, dir string, logger *log.Logger, at time.T
 // LoadDirReportLayersAt is LoadDirReportWrittenAt whose LoadReport also
 // carries what LoadDirFromScanAt adds — ValueProblems, ScheduledReserved,
 // ScheduleProblems, DefaultsFiles (addLayerReports) — so a reader that needs
-// those and the load's own root handling reads the tree once (#4535:
-// `da-guard served-values --config-facts`).
+// those and the load's own root handling reads the tree once
+// (`da-guard served-values --config-facts`).
 func LoadDirReportLayersAt(dir string, logger *log.Logger, at time.Time) (cfg *ThresholdConfig, rep LoadReport, written map[string]map[string]string, err error) {
 	cfg, rep, scan, built, err := loadDirReport(dir, logger, at)
 	if err != nil || built == nil {
@@ -308,7 +308,7 @@ func loadDirFromScan(scan *TreeScan, dir string, logger *log.Logger, reported bo
 // the files whose name does not start with `_` that the walker parsed and
 // found no tenant in. One function for LoadDirReportAt and EffectiveTree
 // (ScopedTenants.NoTenant), so `da-guard served-values` and `da-guard
-// effective` name the same files (#2115). nil when there is none.
+// effective` name the same files. nil when there is none.
 func noTenantKeys(scan *TreeScan) []string {
 	var out []string
 	for _, k := range scan.Keys { // sorted
@@ -325,14 +325,14 @@ func noTenantKeys(scan *TreeScan) []string {
 // and the walk failed on the root itself. It decides both that RootListErr is
 // set and that the walker's root WARN is dropped, so the two cannot drift: a
 // root whose listing failed part-way (files kept) is not reported this way,
-// and its WARN is logged (#2627).
+// and its WARN is logged.
 func rootListReported(scan *TreeScan, scanErr error) bool {
 	return scanErr == nil && scan != nil && len(scan.Files) == 0 && scan.RootWalkErr != nil
 }
 
 // withRootWalkWarnHeld is logger with the walker's WARN for the root
 // directory itself (`WARN: walk error at <absRoot>: …`) held back until the
-// caller knows whether RootListErr will carry the same reason (#2627): the
+// caller knows whether RootListErr will carry the same reason: the
 // returned filter's release(true) drops it (the caller prints RootListErr),
 // release(false) logs it — after the walk's other lines. Every other line
 // goes to logger at once, unchanged, through its own prefix and flags.
@@ -378,7 +378,7 @@ func (f *rootWarnFilter) release(drop bool) {
 // subtree defaults chain and ParseDefaultsFiles derived from that scan, then
 // BuildFlatConfig. Split out so ScopeEffective can take the exporter's
 // parse-failure verdict (FlatBuild.ParseFailed) from its own scan instead of
-// re-deriving "which files are broken" (#2179).
+// re-deriving "which files are broken".
 //
 // A scan with a duplicate-tenant Conflict has no inheritance graph (the
 // exporter rejects such a tree before this step; ScopeEffective does not
@@ -395,7 +395,7 @@ func loadDirBuild(scan *TreeScan, dir string, logger *log.Logger, profileLogf fu
 
 // loadDirBuildInput is loadDirBuild's input: the subtree defaults chain and
 // ParseDefaultsFiles derived from the scan. Split out so ScopeEffective reads
-// the subtree chain the build was given (subtreeReservedKeys, #2388) rather
+// the subtree chain the build was given (subtreeReservedKeys) rather
 // than deriving its own.
 func loadDirBuildInput(scan *TreeScan, dir string, logger *log.Logger, profileLogf func(format string, args ...any)) FlatBuildInput {
 	// Mirrors populateHierarchyStateFrom: a tree with neither a defaults file
@@ -421,7 +421,7 @@ func loadDirBuildInput(scan *TreeScan, dir string, logger *log.Logger, profileLo
 // scanDefaultsSource serves ParseDefaultsFiles from the bytes this scan
 // already read (a cold scan has no priors, so every file it read carries
 // Data), falling back to the disk for a file it did not. Each file is parsed
-// once, as the cold load does (#1978).
+// once, as the cold load does.
 func scanDefaultsSource(scan *TreeScan) DefaultsSource {
 	data := make(map[string][]byte, len(scan.Files))
 	for _, f := range scan.Files {

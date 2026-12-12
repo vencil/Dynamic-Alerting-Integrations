@@ -25,13 +25,13 @@ const (
 // exporter's own reading of the value, in the two forms the write gate needs.
 type valueCheck struct {
 	// reader is the registry reader (reserved_keys.json `readers`) whose
-	// reading this is (#4358): a value is judged in the layers that reader
+	// reading this is: a value is judged in the layers that reader
 	// reads the key in, and a finding names it. Every key naming the check
 	// lists the reader in its `read_by` (TestValueChecks_BoundBothWays).
 	reader string
 	// problem judges a value of key k: "" when the exporter reads it,
 	// otherwise the reason it ignores it, in one tenant-free sentence built
-	// from constants only — never from the value (#3703: it is
+	// from constants only — never from the value (it is
 	// LayerValueProblem.Problem, which the CI readers print as it is;
 	// TestLayerValueProblems_CarryNoAuthorText feeds every check a canary).
 	// k is the key itself, so a check bound to a prefix (`_state_`) knows
@@ -47,7 +47,7 @@ type valueCheck struct {
 	// effect is what happens while the reader ignores the value, for the
 	// write gate's message ("nothing is silenced while it is set").
 	effect string
-	// everyLayer (#4097) reports whether a problem of this value is an error
+	// everyLayer reports whether a problem of this value is an error
 	// in whichever layer writes it — a root platform file's `tenants:` entry
 	// and a profile too, where a problem is otherwise a notice (ADR-038
 	// decision 10). nil = never. For a value whose unread form silently
@@ -60,7 +60,7 @@ type valueCheck struct {
 // TestValueChecks_BoundBothWays keeps it equal to the names the registry
 // uses, in both directions.
 var valueChecks = map[string]valueCheck{
-	// #4358: `_log_projection`, by the log projection generator's reading
+	// `_log_projection`, by the log projection generator's reading
 	// (LogProjectionOf).
 	"log_projection": {
 		reader:  readerLogProjection,
@@ -77,7 +77,7 @@ var valueChecks = map[string]valueCheck{
 		},
 		effect: "nothing is silenced while it is set",
 	},
-	// #3620: every `_state_<filter>` (prefixes._state_), by the one reading
+	// Every `_state_<filter>` (prefixes._state_), by the one reading
 	// of such a value (stateValueOf).
 	"state_filter": {
 		reader:  readerExporter,
@@ -85,7 +85,7 @@ var valueChecks = map[string]valueCheck{
 		reading: stateFilterValueReading,
 		effect:  "the state filter is not switched on while it is set",
 	},
-	// #3591: `_metadata`, by the decode tenant_metadata_info is served from
+	// `_metadata`, by the decode tenant_metadata_info is served from
 	// (decodeTenantMetadata); a field TenantMetadata does not know is a part
 	// the exporter ignores.
 	"metadata": {
@@ -93,11 +93,11 @@ var valueChecks = map[string]valueCheck{
 		problem: metadataProblem,
 		reading: metadataReading,
 		effect:  "what the exporter cannot read of it is not served",
-		// #4097: only the removed `db_type` — any other unread field stays
+		// Only the removed `db_type` — any other unread field stays
 		// a notice outside the tenant's own file.
 		everyLayer: func(_ string, sv ScheduledValue) bool { return metadataWritesRetiredField(sv) },
 	},
-	// #4097: `_expected_exporters`, by the one reading the collector serves
+	// `_expected_exporters`, by the one reading the collector serves
 	// tenant_expected_exporter from (expectedExportersOf).
 	"expected_exporters": {
 		reader:     readerExporter,
@@ -106,7 +106,7 @@ var valueChecks = map[string]valueCheck{
 		effect:     "no exporter is expected (TenantExporterAbsent stays off for every kind) while it is set",
 		everyLayer: func(string, ScheduledValue) bool { return true },
 	},
-	// #4391: `_partition_owners`, by the one reading the collector serves
+	// `_partition_owners`, by the one reading the collector serves
 	// da_partition_owner from (partitionOwnersOf). Whether each entry's
 	// tenant exists is judged against the tree where the tree is known
 	// (validateOverrideKeys, LayerValueProblems), not here.
@@ -117,7 +117,7 @@ var valueChecks = map[string]valueCheck{
 		effect:     "none of its partitions is handed over (they stay with the tenant that declares them) while it is set",
 		everyLayer: func(string, ScheduledValue) bool { return true },
 	},
-	// #3591: `_severity_dedup`, by the resolver's own words
+	// `_severity_dedup`, by the resolver's own words
 	// (severityDedupModeOf).
 	"severity_dedup": {
 		reader:  readerExporter,
@@ -149,7 +149,7 @@ func PatchableAsString(k string) (ok bool, reason string) {
 
 // BatchUnsettable reports whether a batch op's `unset` may remove k: the
 // registry's `batch.unset` keys and every retired key — the reserved
-// registry's and the threshold registry's `retired_keys:` (#3829), with
+// registry's and the threshold registry's `retired_keys:`, with
 // their `_critical` and dimensional `<key>{…}` spellings: while one is on
 // disk the key verdict refuses it, so the tenant must be able to remove it
 // through the API.
@@ -183,7 +183,7 @@ func ScopeMetadataKeys() []string { return sortedCopy(scopeMetadataKeys) }
 
 // CheckReservedValue judges sv as the value of reserved key k with the
 // function its registry `value.check` names — the key's own, or else the
-// one of the prefix k is under (#3620: `_state_`): "" when k has no check,
+// one of the prefix k is under (`_state_`): "" when k has no check,
 // or the value is one the exporter reads; otherwise the problem.
 func CheckReservedValue(k string, sv ScheduledValue) string {
 	return checkReservedValue(k, sv, reservedValueChecks, reservedPrefixValueChecks, valueChecks)
@@ -227,11 +227,11 @@ func reservedCheck(k string) (valueCheck, bool) {
 // `value.check` is bound to — a reserved key with no check is never
 // "alike": with nothing to say how the reader reads it, the caller must
 // treat the value as changed; for a threshold key by its row resolver's
-// reading (thresholdReadAlike, #3267). ValueFinding.unchanged's one
+// reading (thresholdReadAlike). ValueFinding.unchanged's one
 // comparison of a value as read.
 func readAlike(k string, a, b ScheduledValue) bool {
 	if !baseRowsSkipKey(k) {
-		// A threshold key: its row resolver's reading (#3267).
+		// A threshold key: its row resolver's reading.
 		return thresholdReadAlike(k, a, b)
 	}
 	c, ok := reservedCheck(k)
@@ -290,8 +290,8 @@ func sortedCopy(in []string) []string {
 var redundancyLayers = []string{"tenant", "platform_tenants", "profile"}
 
 // RedundancyJudgedByValue reports whether da-guard may judge a tenant's
-// reserved key k redundant by comparing its value with the inherited one
-// (#4331). Only when the registry (reserved_keys.json) names the exporter
+// reserved key k redundant by comparing its value with the inherited one.
+// Only when the registry (reserved_keys.json) names the exporter
 // as k's one reader, the exporter reads k in every layer it can be
 // inherited from, and k's value shape is no mapping or list: then the
 // exporter's reading of a scalar is the only effect of the line, and an

@@ -1,6 +1,6 @@
 package config
 
-// The `dimensions:` declaration (ADR-038 §11, #3475): which labels a
+// The `dimensions:` declaration (ADR-038 §11): which labels a
 // dimensional key of a base threshold may carry and still be served.
 //
 // The shipped rule packs normalise thresholds `max by(tenant)` and drop every
@@ -34,7 +34,7 @@ func unionLabels(a, b []string) []string {
 	return out
 }
 
-// canonicalDimensionBase is a declared base in its canonical (#1231)
+// canonicalDimensionBase is a declared base in its canonical
 // spelling, so a declaration under a retired spelling names the same base.
 func canonicalDimensionBase(base string) string {
 	if canon, ok := canonicalKeyFor(base); ok {
@@ -44,9 +44,9 @@ func canonicalDimensionBase(base string) string {
 }
 
 // DimensionBaseRefused reports whether a `dimensions:` base (in either #1231
-// spelling, which share the suffix) is a `<base>_critical` name (#3556). That
+// spelling, which share the suffix) is a `<base>_critical` name. That
 // name is the severity=critical tier of `<base>` — everywhere, a root
-// `defaults:` value included (#4173: every tenant's critical default; with
+// `defaults:` value included (every tenant's critical default; with
 // no base value it serves nothing, root_defaults_critical_key). A
 // dimensional `<base>_critical{…}` is no tier:
 // when declared it was served as a metric of its own, `<base>_critical` at

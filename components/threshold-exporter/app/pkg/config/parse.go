@@ -75,9 +75,9 @@ func (sv *ScheduledValue) UnmarshalYAML(value *yaml.Node) error {
 		if err := value.Decode(&raw); err != nil {
 			return err
 		}
-		// #3370: the generic decode types a bare `threshold: 0x1F` as 31;
+		// The generic decode types a bare `threshold: 0x1F` as 31;
 		// the text goes back where YAML misstates it, as for every other
-		// threshold leaf (#3250).
+		// threshold leaf.
 		CustomAlertThresholdTexts(raw, value)
 		out, err := marshalStable(raw) // #3323: fixed key order
 		if err != nil {
@@ -101,7 +101,7 @@ func (sv ScheduledValue) ResolveValue(now time.Time) string {
 }
 
 // resolveValue is ResolveValue with the invalid-window WARN sink as a
-// parameter (#2397; nil = silent) — see resolveAtWithStats.
+// parameter (nil = silent) — see resolveAtWithStats.
 func (sv ScheduledValue) resolveValue(now time.Time, logf func(format string, args ...any)) string {
 	utcNow := now.UTC()
 	return sv.valueAtMinute(utcNow.Hour()*60+utcNow.Minute(), logf)
@@ -126,7 +126,7 @@ const entryDefault = -1
 // nil = silent, is told).
 //
 // ⛔ The one reading of "which entry serves": valueAtMinute (the value
-// /metrics serves) and DeadEntries (#3502: the entries that never serve)
+// /metrics serves) and DeadEntries (the entries that never serve)
 // both ask it, so the analysis cannot disagree with what is served. Reading
 // the VALUE instead cannot tell two entries apart that write the same value.
 func (sv ScheduledValue) entryAtMinute(minute int, logf func(format string, args ...any)) int {
@@ -150,7 +150,7 @@ func firstWindowAt(n int, window func(i int) (start, end int, ok bool), minute i
 
 // parseTimeWindow parses a UTC "HH:MM-HH:MM" window into its start and end
 // minute of the day. ok is false for a window that is not of that form, and
-// for one whose start equals its end (#2065: such a window matches no minute,
+// for one whose start equals its end (such a window matches no minute,
 // so it was never what its author meant — it is refused, and told, like any
 // other window that never applies); logf (nil = silent) is told why.
 //
@@ -185,7 +185,7 @@ func parseTimeWindow(window string, logf func(format string, args ...any)) (star
 // windowContains reports whether minute (of the UTC day) falls in the window
 // [start, end); a window whose start is after its end crosses midnight. One
 // whose start equals its end would contain no minute; parseTimeWindow refuses
-// it (#2065), so it never reaches here.
+// it, so it never reaches here.
 func windowContains(start, end, minute int) bool {
 	if start <= end {
 		// Same day: e.g., 01:00-09:00
@@ -218,7 +218,7 @@ func parseHHMM(s string) (int, int, error) {
 // logf (ResolveRoutingLogf's; must not be nil) what it did. Returns the
 // original string if within bounds, or the clamped value.
 //
-// #2490: the value is read the way Alertmanager reads it —
+// The value is read the way Alertmanager reads it —
 // prometheus/common model.ParseDuration, ordered integer units
 // y/w/d/h/m/s/ms plus the bare "0" — so a value Alertmanager refuses (1.5h,
 // 30m1h, 1ns, " 1h") is dropped here instead of being clamped or passed
@@ -279,7 +279,7 @@ func DisabledAt(sv ScheduledValue, now time.Time) bool {
 // definition of that vocabulary: tests read the words from this switch
 // (disabledWords in disabled_words_test.go) rather than keep a copy. It is a
 // switch over constants, not a scan of a word slice, because every resolve
-// on every scrape asks it of every value (#3262).
+// on every scrape asks it of every value.
 func isDisabled(lower string) bool {
 	switch lower {
 	case disabledSpelling, "disabled", "off", "false":

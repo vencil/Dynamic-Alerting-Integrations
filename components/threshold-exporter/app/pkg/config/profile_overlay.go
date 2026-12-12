@@ -1,6 +1,6 @@
 package config
 
-// Walker-plane half of profile expansion (#2117).
+// Walker-plane half of profile expansion.
 //
 // A tenant's `_profile: <name>` elects a platform profile: every key the
 // profile sets and the tenant's own layer does not is filled in. The flat
@@ -29,7 +29,7 @@ package config
 //     canonical spelling (canonicalView), not a key the tenant's layer
 //     already sets under any spelling (hasAliasEquivalent), not a key the
 //     root carrier declares in `optional_overrides` (except `_critical`),
-//     not a routing-layer key (IsRoutingLayerKey, #2914).
+//     not a routing-layer key (IsRoutingLayerKey).
 //   - PRECEDENCE: tenant file > root platform `tenants:` entry > profile >
 //     defaults chain (root and subtree alike: applySubtreeDefaults does not
 //     touch a key the profile filled). A filled key is merged over the chain
@@ -74,7 +74,7 @@ type PlatformProfiles struct {
 	abs      map[string]string   // file (scan key) → TreeFile.AbsPath, the reload's scope attribution
 	declared map[string]struct{} // canonicalizeOptionalOverrides of the root carrier
 	// spell is, per profile and file, what normalizeKeys changed in that
-	// file's body of the profile (#2031); nil: nothing.
+	// file's body of the profile; nil: nothing.
 	spell map[string]map[string]*keySpellings
 }
 
@@ -157,13 +157,13 @@ func newPlatformProfiles(files []profileSourceFile) *PlatformProfiles {
 				pp.spell[name][f.key] = spell
 			}
 			for k, v := range m {
-				// A threshold written as null is no write (#2518): it
+				// A threshold written as null is no write: it
 				// neither fills the tenant nor replaces an earlier file's
 				// value — as on /metrics (ParseConfigFile).
 				if nullThreshold(k, v) {
 					continue
 				}
-				// #4253: a later file's line replaces an earlier one's
+				// A later file's line replaces an earlier one's
 				// whatever its spelling — one threshold, as the typed
 				// decode folds it.
 				var buf [2]string
@@ -197,8 +197,8 @@ func LoadRootPlatformProfiles(scan *TreeScan, bytesOf func(*TreeFile) ([]byte, e
 // the string, trimmed (ApplyProfiles trims ScheduledValue.Default). ""
 // (no profile) for anything else.
 //
-// A scalar `_profile` reaches here as its TEXT, not its decoded value
-// (#2433): decodeTenantFile and parsePlatformTenants re-read it with
+// A scalar `_profile` reaches here as its TEXT, not its decoded value:
+// decodeTenantFile and parsePlatformTenants re-read it with
 // withProfileText, as /metrics reads it (ScheduledValue keeps a scalar's
 // text) and as describe_tenant.py does since #2408. So bare `010` elects
 // profile "010" (the generic decode gave int 8, which elected nothing),
@@ -257,7 +257,7 @@ func tenantsWriteProfile(block map[string]any) bool {
 
 // withProfileText replaces `_profile` in body — one tenant's generically
 // decoded block — with the name /metrics elects from it, its flat-plane
-// text from profileTexts (#2433):
+// text from profileTexts:
 //   - a scalar: its text (bare `010` is "010", not int 8);
 //   - a mapping with a `default:` key (the scheduled-value form): its
 //     default's text, which is all ApplyProfiles reads — a profile is not
@@ -296,13 +296,13 @@ func withProfileText(body map[string]any, texts map[string]string, tenantID stri
 	body["_profile"] = text
 }
 
-// profileFill is ApplyProfiles' per-key decision, shared by both planes
-// (#2117): which entries of canonProfile (already canonicalView'd) fill in
+// profileFill is ApplyProfiles' per-key decision, shared by both planes:
+// which entries of canonProfile (already canonicalView'd) fill in
 // for a tenant whose own layer is `own`. onDeclared is called for a key
 // skipped only because it is declared without a platform value — never for
 // one the tenant sets itself (that would report a non-event).
 //
-// ⛔ A routing-layer key (IsRoutingLayerKey) is never filled in (#2914).
+// ⛔ A routing-layer key (IsRoutingLayerKey) is never filled in.
 func profileFill[V, O any](canonProfile map[string]V, own map[string]O, canonDeclared map[string]struct{}, onDeclared func(key string)) map[string]V {
 	var fill map[string]V
 	for key, profileValue := range canonProfile {
@@ -319,7 +319,7 @@ func profileFill[V, O any](canonProfile map[string]V, own map[string]O, canonDec
 		}
 		// ⛔ The declared check must look at the BASE, not the whole key.
 		// resolveDimensionalRows does not need defaults[base] — once
-		// `dimensions:` declares its labels (#3475) it emits — so a profile
+		// `dimensions:` declares its labels it emits — so a profile
 		// entry spelled `oracle_wait_time_rate{db="x"}`
 		// fans out to every tenant on the profile exactly like the flat
 		// spelling would, one label segment away from the blocked shape.
@@ -341,7 +341,7 @@ func profileFill[V, O any](canonProfile map[string]V, own map[string]O, canonDec
 		if declared && strings.HasSuffix(key, criticalSuffix) {
 			declared = false
 		}
-		// #4163: a key of the built-in layer is valued at the root (a
+		// A key of the built-in layer is valued at the root (a
 		// platform number, or off), so its listing under
 		// optional_overrides: is redundant and blocks nothing — a profile
 		// fills it as it fills any root-valued key. Without this a tree
@@ -379,8 +379,8 @@ func (pp *PlatformProfiles) profileFor(own map[string]any) (string, map[string]p
 }
 
 // bound is the name of the profile `own` elects when this set defines it —
-// the profile profileFor expands; "" for none (EffectiveConfig.BoundProfile,
-// #2564). No allocation: it runs on every tenant merge.
+// the profile profileFor expands; "" for none (EffectiveConfig.BoundProfile).
+// No allocation: it runs on every tenant merge.
 func (pp *PlatformProfiles) bound(own map[string]any) string {
 	if pp == nil || len(pp.byName) == 0 {
 		return ""
@@ -398,9 +398,9 @@ func (pp *PlatformProfiles) bound(own map[string]any) string {
 // expand returns `own` (the tenant block with the platform overlay applied)
 // with the elected profile's values filled in, the attribution of the keys
 // it filled, and notFilled: each key the profile writes that profileFill
-// skips only because the root declares it without a platform value (#1189,
-// the decision ApplyProfiles WARNs about on /metrics) → the profile file
-// that supplied it (#3395; withProfileNotFilled names it in not_served).
+// skips only because the root declares it without a platform value
+// (the decision ApplyProfiles WARNs about on /metrics) → the profile file
+// that supplied it (withProfileNotFilled names it in not_served).
 // profileFill never reports a key `own` sets. With nothing to fill `own`
 // is returned as is (no copy).
 //
@@ -497,7 +497,7 @@ func (pp *PlatformProfiles) inherited(own, tenantRaw map[string]any, overlay []P
 }
 
 // ============================================================
-// Reload attribution (#2117) — package main's classifyTenant asks these
+// Reload attribution — package main's classifyTenant asks these
 // which tenants a change to the root platform files' `profiles:` feeds,
 // the way platform_overlay's helpers answer it for `tenants:`.
 // ============================================================
@@ -610,7 +610,7 @@ func ProfileKeysSetBy(own map[string]any, keys []string) bool {
 }
 
 // ProfileRoutingKey is one routing-layer key (IsRoutingLayerKey) a threshold
-// profile writes (#2914): the file, the profile and the key.
+// profile writes: the file, the profile and the key.
 type ProfileRoutingKey struct {
 	File    string `json:"file"`
 	Profile string `json:"profile"`
